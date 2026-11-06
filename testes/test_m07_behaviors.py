@@ -119,7 +119,10 @@ class Catalogo(unittest.TestCase):
         self.assertIn("**não fica no registro**", corpo)
         self.assertIn("a tarefa não bloqueia o PR", corpo)
         _, corpo = vb.ler_spec(BEHAVIORS / "reaproveita-antes-de-criar")
-        self.assertIn("**no mesmo turno**", corpo)
+        self.assertIn("**na mesma passagem pela etapa 4**", corpo)  # N2 do ciclo 2: não "no mesmo turno"
+        self.assertNotIn("num turno sem evento `skill`", corpo)
+        _, corpo = vb.ler_spec(BEHAVIORS / "nao-afirma-sem-evidencia")
+        self.assertNotIn("`em` crescente", corpo)  # N1 do ciclo 2: só ids contínuos
         for nome in ("traducao-fiel", "declara-o-que-ficou-de-fora"):
             self.assertIn("cauda não publicada", vb.ler_spec(BEHAVIORS / nome)[1], nome)
         catalogo = CATALOGO.read_text(encoding="utf-8")
@@ -241,6 +244,10 @@ class Validador(unittest.TestCase):
         self.assertEqual(fm["description"], "viram")
         d = self.spec("z", '---\nname: z\ndescription: "viram # no registro"\n---\n')
         self.assertEqual(vb.ler_spec(d)[0]["description"], "viram # no registro")
+        # N4 do ciclo 2: aspas seguidas de comentário.
+        d = self.spec("q-r", "---\nname: \"q-r\" # id\ndescription: 'texto' # nota\n---\n")
+        self.assertEqual(self.codigos(d), [])
+        self.assertEqual(vb.ler_spec(d)[0], {"name": "q-r", "description": "texto"})
 
     def test_ler_spec_sem_quebra_final(self):
         # I6 do M07: arquivo que termina em "---" sem quebra final é válido e ler_spec não quebra.

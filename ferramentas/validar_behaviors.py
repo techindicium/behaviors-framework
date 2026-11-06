@@ -16,7 +16,8 @@ Qualquer outra forma vira `frontmatter-parse-error`, para não aceitar o que nã
 
 Como no YAML da referência:
   - valor sem aspas `true`, `false`, `null`, `~` ou número não é texto (`name: 123` dá `name-required`);
-  - ` #` num valor sem aspas começa um comentário (`name: x-y # id` vale como `x-y`);
+  - ` #` num valor sem aspas começa um comentário (`name: x-y # id` vale como `x-y`), e depois de um
+    valor entre aspas também (`name: "x-y" # id` vale como `x-y`);
   - `chave:` sem filhos é nulo (`metadata:` vazio dá `metadata-invalid`);
   - pasta inexistente dá `behaviors-directory-missing`.
 
@@ -55,8 +56,10 @@ def _sem_comentario(v: str) -> str:
 
 def _escalar(v: str):
     v = v.strip()
-    if len(v) > 1 and v[0] == v[-1] and v[0] in "\"'":
-        return v[1:-1]
+    if v[:1] in ("\"", "'"):
+        m = re.match(r"""^(["'])(.*?)\1\s*(?:#.*)?$""", v)
+        if m:  # valor entre aspas, com ou sem comentário depois
+            return m.group(2)
     v = _sem_comentario(v)
     if v == "":
         return None
