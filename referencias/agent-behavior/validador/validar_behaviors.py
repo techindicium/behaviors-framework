@@ -29,8 +29,10 @@ Divergências conhecidas da referência, todas em formas que os BEHAVIOR.md do B
   - arquivos soltos em `.agents/behaviors/` não geram o aviso `behavior-entry-not-directory`;
   - chamado com uma pasta que não é `.agents/behaviors` nem um behavior, valida cada subpasta.
 
-Uso:  python -I ferramentas/validar_behaviors.py <pasta .agents/behaviors ou de um behavior> [...]
-Sai com 1 se houver diagnóstico.
+Uso (a partir da pasta do plugin):
+  python -I skills/revisar-conduta/scripts/validar_behaviors.py <pasta .agents/behaviors ou de um behavior> [...]
+No repositório da V1, `python -I ferramentas/validar_behaviors.py` é um atalho para este arquivo.
+Sai com 1 se houver diagnóstico. O juiz (juiz.py) usa este validador para os comportamentos da Instalação.
 """
 
 from __future__ import annotations
