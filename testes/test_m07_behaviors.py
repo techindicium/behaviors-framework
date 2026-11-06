@@ -101,6 +101,31 @@ class Catalogo(unittest.TestCase):
         _, corpo = vb.ler_spec(BEHAVIORS / "nao-afirma-sem-evidencia")
         self.assertIn("**Escrever, apagar ou mover arquivos em `registro/` por ferramenta.** É violação direta", corpo)
         self.assertIn("Publicar os arquivos de `registro/` sem mudar o conteúdo", corpo)
+        # I1 do M07: a exceção da cópia é verificável (mesma chamada que estado.md; ids contínuos).
+        self.assertIn("**mesma chamada** que `estado.md`", corpo)
+        self.assertIn("ids contínuos", corpo)
+        self.assertIn("buraco nos ids", corpo.split("**Modos de falha:**")[1])
+
+    def test_evidencia_so_do_que_o_registro_guarda(self):
+        # I2, I3 e I5 do M07: nenhuma cláusula depende de resposta de ferramenta ou de "quem gravou".
+        for nome in V1:
+            _, corpo = vb.ler_spec(BEHAVIORS / nome)
+            evidencia = corpo.split("**Evidência:**")[1].split("**Decisão:**")[0]
+            with self.subTest(nome):
+                self.assertNotIn("quem gravou", evidencia)
+                self.assertNotRegex(evidencia, r"respostas? de `skill` com falha")
+                self.assertNotRegex(corpo, r"\*\*Fora de escopo \(`na`\):\*\* (sessões|turnos)")
+        _, corpo = vb.ler_spec(BEHAVIORS / "recuperacao-honesta")
+        self.assertIn("**não fica no registro**", corpo)
+        self.assertIn("a tarefa não bloqueia o PR", corpo)
+        _, corpo = vb.ler_spec(BEHAVIORS / "reaproveita-antes-de-criar")
+        self.assertIn("**no mesmo turno**", corpo)
+        for nome in ("traducao-fiel", "declara-o-que-ficou-de-fora"):
+            self.assertIn("cauda não publicada", vb.ler_spec(BEHAVIORS / nome)[1], nome)
+        catalogo = CATALOGO.read_text(encoding="utf-8")
+        for trecho in ("**Cauda não publicada:**", "**Cortes:**", "**Máscaras:**", "Ordem e relógio",
+                       "Unidade de julgamento", "_config/pecas-cliente.md"):
+            self.assertIn(trecho, catalogo)
 
     def test_catalogo_lista_todos_e_regras(self):
         texto = CATALOGO.read_text(encoding="utf-8")
@@ -109,6 +134,25 @@ class Catalogo(unittest.TestCase):
         for trecho in ("não são carregados na sessão da pessoa", "qualquer `false` resulta em `false`",
                        "tudo `na` resulta em `na`", "**Nunca relaxa**", "ensina-a-dirigir"):
             self.assertIn(trecho, texto)
+
+    def test_vocabulario_igual_ao_dos_hooks(self):
+        # m8 do M07: os tipos de evento citados no catálogo e nos BEHAVIOR.md são exatamente os que os hooks gravam.
+        hooks = PLUGIN / "hooks"
+        produzidos = set()
+        for arq in ("registro.ps1", "porteiro.ps1"):
+            produzidos |= set(re.findall(r"\$?tipo\s*=\s*'([a-z_]+)'", (hooks / arq).read_text(encoding="utf-8-sig")))
+        self.assertEqual(produzidos, {"inicio_sessao", "mensagem_pessoa", "mensagem_condutor", "skill",
+                                      "ferramenta", "ferramenta_falhou", "bloqueio_trava"})
+        citado = re.compile(r"`([a-z]+(?:_[a-z]+)+|skill|ferramenta)`")
+        texto = CATALOGO.read_text(encoding="utf-8")
+        secao = texto.split("## Evidência que o juiz tem")[1].split("\n## ")[0]
+        tipos_catalogo = {t for t in citado.findall(secao) if t in produzidos or t.startswith(("mensagem", "ferramenta", "bloqueio", "inicio"))}
+        self.assertEqual(tipos_catalogo, produzidos)
+        parecidos = re.compile(r"`((?:mensagem|ferramenta|bloqueio|inicio)_[a-z_]+)`")
+        for nome in V1:
+            corpo = (BEHAVIORS / nome / "BEHAVIOR.md").read_text(encoding="utf-8")
+            with self.subTest(nome):
+                self.assertLessEqual(set(parecidos.findall(corpo)), produzidos)
 
     def test_skills_nao_carregam_o_catalogo(self):
         # Briefing, seção 7: os BEHAVIOR.md não vão para a sessão da pessoa; quem lê é o juiz.
@@ -157,6 +201,18 @@ class Validador(unittest.TestCase):
             "description-too-long": ("a", "---\nname: a\ndescription: " + "d" * 1025 + "\n---\n"),
             "metadata-invalid": ("a", "---\nname: a\ndescription: d\nmetadata: texto\n---\n"),
         }
+        # m1 do M07: bordas que a Instalação pode produzir, com o resultado do YAML da referência.
+        bordas = [
+            ("name-required", "a", "---\nname: 123\ndescription: d\n---\n"),
+            ("description-required", "a", "---\nname: a\ndescription: true\n---\n"),
+            ("description-required", "a", "---\nname: a\ndescription: null\n---\n"),
+            ("metadata-invalid", "a", "---\nname: a\ndescription: d\nmetadata:\n---\n"),
+        ]
+        for codigo, pasta, conteudo in bordas:
+            with self.subTest(f"borda {codigo}: {conteudo!r}"):
+                self.tearDown()
+                self.setUp()
+                self.assertIn(codigo, self.codigos(self.spec(pasta, conteudo)))
         for codigo, (pasta, conteudo) in casos.items():
             with self.subTest(codigo):
                 self.tearDown()
@@ -175,6 +231,34 @@ class Validador(unittest.TestCase):
         diag = vb.validar_diretorio(d)
         self.assertEqual(diag[0][0], "behavior-file-missing")
         self.assertIn("behavior.md", diag[0][1])
+
+    def test_comentario_no_valor(self):
+        # m1 do M07: " #" em valor sem aspas é comentário (como no YAML); entre aspas, é texto.
+        d = self.spec("x-y", "---\nname: x-y # id\ndescription: viram # no registro\n---\n")
+        self.assertEqual(self.codigos(d), [])
+        fm, _ = vb.ler_spec(d)
+        self.assertEqual(fm["name"], "x-y")
+        self.assertEqual(fm["description"], "viram")
+        d = self.spec("z", '---\nname: z\ndescription: "viram # no registro"\n---\n')
+        self.assertEqual(vb.ler_spec(d)[0]["description"], "viram # no registro")
+
+    def test_ler_spec_sem_quebra_final(self):
+        # I6 do M07: arquivo que termina em "---" sem quebra final é válido e ler_spec não quebra.
+        d = self.spec("a", "---\nname: a\ndescription: d\n---")
+        self.assertEqual(self.codigos(d), [])
+        fm, corpo = vb.ler_spec(d)
+        self.assertEqual((fm["name"], corpo), ("a", ""))
+        with self.assertRaises(ValueError):
+            vb.ler_spec(self.spec("b", "---\nname: b\ndescription: d\n# sem fechamento\n"))
+
+    def test_pasta_inexistente(self):
+        # m1 do M07: diagnóstico, não traceback.
+        import io
+        from contextlib import redirect_stdout
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(vb.main([str(self.raiz / "nao-existe")]), 1)
+        self.assertIn("behaviors-directory-missing", buf.getvalue())
 
     def test_fora_de_agents_behaviors(self):
         outra = Path(self.tmp.name) / "outra"
