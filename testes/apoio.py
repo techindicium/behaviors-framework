@@ -26,6 +26,10 @@ def rodar_hook(script: Path, payload: dict, env: dict | None = None) -> tuple[in
     return r.returncode, (json.loads(saida) if saida else None), r.stderr.decode("utf-8", "replace")
 
 
+# Nomes antigos das seções do pecas.md, aceitos como sinônimos dos novos.
+SINONIMOS_PECAS = {"spec_dados": "ferramenta.dados", "sdlc": "ferramenta.sdlc"}
+
+
 def ler_pecas_py(texto: str) -> dict:
     """Leitor de referência do bloco ```pecas (mesma regra do bep-comum.ps1)."""
     pecas, dentro, atual = {}, False, None
@@ -38,10 +42,10 @@ def ler_pecas_py(texto: str) -> dict:
         l = linha.strip()
         if not l or l.startswith("#"):
             continue
-        m = re.match(r"^\[([A-Za-z0-9_]+)\]$", l)
+        m = re.match(r"^\[([A-Za-z0-9_.]+)\]$", l)
         if m:
-            atual = m.group(1)
-            pecas[atual] = {}
+            atual = SINONIMOS_PECAS.get(m.group(1), m.group(1))
+            pecas.setdefault(atual, {})
             continue
         if "=" in l and atual:
             k, v = l.split("=", 1)
