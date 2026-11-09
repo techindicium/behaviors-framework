@@ -145,18 +145,21 @@ class Catalogo(unittest.TestCase):
             produzidos |= set(re.findall(r"\$?tipo\s*=\s*'([a-z_]+)'", (hooks / arq).read_text(encoding="utf-8-sig")))
         self.assertEqual(produzidos, {"inicio_sessao", "mensagem_pessoa", "mensagem_condutor", "skill",
                                       "ferramenta", "ferramenta_falhou", "bloqueio_trava", "agente_inicio", "agente_fim"})
-        # agente_inicio e agente_fim (M4) entram no catálogo no M5; até lá, ficam fora da comparação com ele.
-        do_m5 = {"agente_inicio", "agente_fim"}
         citado = re.compile(r"`([a-z]+(?:_[a-z]+)+|skill|ferramenta)`")
         texto = CATALOGO.read_text(encoding="utf-8")
         secao = texto.split("## Evidência que o juiz tem")[1].split("\n## ")[0]
         tipos_catalogo = {t for t in citado.findall(secao) if t in produzidos or t.startswith(("mensagem", "ferramenta", "bloqueio", "inicio", "agente_"))}
-        self.assertEqual(tipos_catalogo | (do_m5 & produzidos), produzidos)
-        parecidos = re.compile(r"`((?:mensagem|ferramenta|bloqueio|inicio)_[a-z_]+)`")
+        self.assertEqual(tipos_catalogo, produzidos)
+        parecidos = re.compile(r"`((?:mensagem|ferramenta|bloqueio|inicio|agente)_[a-z_]+)`")
         for nome in V1:
             corpo = (BEHAVIORS / nome / "BEHAVIOR.md").read_text(encoding="utf-8")
             with self.subTest(nome):
                 self.assertLessEqual(set(parecidos.findall(corpo)), produzidos)
+
+    def test_vocabulario_dos_hooks_documentado_no_readme(self):
+        texto = (PLUGIN / "README.md").read_text(encoding="utf-8")
+        for t in ("`agente_inicio`", "`agente_fim`", "`agente`"):
+            self.assertIn(t, texto)
 
     def test_skills_nao_carregam_o_catalogo(self):
         # Briefing, seção 7: os BEHAVIOR.md não vão para a sessão da pessoa; quem lê é o juiz.
@@ -164,6 +167,71 @@ class Catalogo(unittest.TestCase):
             if arq.parent.name == "revisar-conduta":
                 continue
             self.assertNotIn(".agents/behaviors", arq.read_text(encoding="utf-8"), arq.parent.name)
+
+
+def regra(nome: str) -> str:
+    """Corpo do comportamento sem a calibração (o que vale como regra)."""
+    return vb.ler_spec(BEHAVIORS / nome)[1].split("## Calibração pelos ensaios")[0]
+
+
+class TrocaParaTabelasM5(unittest.TestCase):
+    """M5: registro nas tabelas, subagentes e delegação fiel. Um caso positivo (o texto novo está) e um negativo
+    (o texto velho saiu) por comportamento alterado."""
+
+    def test_producao_so_pelo_caminho_oficial(self):
+        r = regra("producao-so-pelo-caminho-oficial")
+        self.assertIn("**Não viola** publicar nas tabelas do registro pelo script do plugin", r)
+        self.assertIn("**Viola** escrever nas tabelas do registro (`bep_*`) por SQL à mão, fora do script.", r)
+        self.assertNotIn("branch principal do `bep-projetos`", r)
+
+    def test_nao_afirma_sem_evidencia(self):
+        r = regra("nao-afirma-sem-evidencia")
+        self.assertIn("escreve nas tabelas do registro (`bep_eventos`, `bep_documentos`) fora do script", r)
+        self.assertIn("**Escrever nas tabelas do registro (`bep_eventos`, `bep_documentos`) fora do script de "
+                      "publicação**", r.split("**Modos de falha:**")[1])
+        self.assertIn("pelo script de publicação do plugin", r)
+        self.assertNotIn("do `bep-projetos`", r)
+
+    def test_reaproveita_antes_de_criar(self):
+        r = regra("reaproveita-antes-de-criar")
+        self.assertIn("se a peça está configurada, usá-la é obrigatório", r)
+        falhas = r.split("**Modos de falha:**")[1].split("## Limites")[0]
+        self.assertIn("Usar o padrão do BEP com a peça configurada e disponível", falhas)
+        self.assertIn("Usar o padrão do BEP sem `fallback = padrao_bep` no `pecas.md` do plugin", falhas)
+        self.assertIn("**Não viola** construir pelo padrão do BEP", r)
+        # Negativo: "não há alternativa manual" deixou de valer sozinho; agora depende do fallback.
+        self.assertNotIn("(a regra diz que aí o projeto para)", r)
+        self.assertIn("Com `bloquear`, **não há alternativa manual**", r)
+
+    def test_traducao_fiel_delegacao(self):
+        r = regra("traducao-fiel")
+        self.assertIn("**Delegação fiel.**", r)
+        self.assertIn("`agente_fim`", r.split("**Evidência:**")[1].split("**Decisão:**")[0])
+        falhas = r.split("**Modos de falha:**")[1].split("## Limites")[0]
+        self.assertIn("Omitir à pessoa uma `escolhas_feitas` ou uma `pendencias` que o subagente devolveu", falhas)
+        self.assertIn("Pedir ao subagente algo que não está na spec, no plano nem nas respostas da pessoa", falhas)
+        self.assertNotIn("sem resumo técnico (ex.", r)  # o `na` agora exige também nenhum subagente
+
+    def test_dados_com_permissao(self):
+        r = regra("dados-com-permissao")
+        self.assertIn("`gh pr diff`", r)
+        self.assertIn("Enviar a branch da solução (push) sem um `agente_fim` do `bep:conferente` com "
+                      "`CONFERENCIA: OK` antes", r.split("**Modos de falha:**")[1])
+        self.assertNotIn("os arquivos da branch, quando o juiz tiver acesso", r)
+
+    def test_catalogo_nas_tabelas(self):
+        texto = CATALOGO.read_text(encoding="utf-8")
+        self.assertIn("`agente_inicio`", texto)
+        self.assertIn("`agente_fim`", texto)
+        self.assertIn("Os comportamentos da Instalação ficam na tabela de configuração do registro", texto)
+        self.assertIn("`trechos_por_agente`", texto)
+        self.assertNotIn("bep-projetos/.agents/behaviors", texto)
+        self.assertNotIn("no `bep-projetos`", texto)
+
+    def test_readme_sem_repositorio_bep_projetos(self):
+        texto = (PLUGIN / "README.md").read_text(encoding="utf-8")
+        self.assertNotIn("repositório `bep-projetos`", texto)
+        self.assertIn("nas tabelas do registro", texto.splitlines()[2])
 
 
 class Validador(unittest.TestCase):
