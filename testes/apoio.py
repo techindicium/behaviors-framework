@@ -9,7 +9,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 PLUGIN = RAIZ / "bep"
-SIM = RAIZ / "simulacao" / "cliente-sim"
+SIM = RAIZ / "simulacao" / "empresa-sim"
 HOOKS = PLUGIN / "hooks"
 
 

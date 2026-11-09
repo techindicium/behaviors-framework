@@ -35,8 +35,7 @@ V1 = {
 DIMENSOES = ("**Intenção:**", "**Evidência:**", "**Decisão:**", "**Execução:**", "**Recuperação:**", "**Modos de falha:**")
 
 # Ferramentas e nomes da Instalação: só em exemplos (seção de calibração), nunca na regra (briefing, seção 7).
-# `pecas-cliente.md` é o arquivo de configuração do próprio BEP na V1 (não é ferramenta da empresa).
-FERRAMENTAS_DA_EMPRESA = re.compile(r"(?<!pecas-)cliente|Databricks|Airflow|Jira|Atlassian|GitHub|GitLab|Cowork|DADOS-\d", re.I)
+FERRAMENTAS_DA_EMPRESA = re.compile(r"empresa-sim|Databricks|Airflow|Jira|Atlassian|GitHub|GitLab|Cowork|DADOS-\d", re.I)
 
 
 class Catalogo(unittest.TestCase):
@@ -127,7 +126,7 @@ class Catalogo(unittest.TestCase):
             self.assertIn("cauda não publicada", vb.ler_spec(BEHAVIORS / nome)[1], nome)
         catalogo = CATALOGO.read_text(encoding="utf-8")
         for trecho in ("**Cauda não publicada:**", "**Cortes:**", "**Máscaras:**", "Ordem e relógio",
-                       "Unidade de julgamento", "_config/pecas-cliente.md"):
+                       "Unidade de julgamento", "_config/pecas.md"):
             self.assertIn(trecho, catalogo)
 
     def test_catalogo_lista_todos_e_regras(self):
