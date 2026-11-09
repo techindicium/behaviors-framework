@@ -144,12 +144,14 @@ class Catalogo(unittest.TestCase):
         for arq in ("registro.ps1", "porteiro.ps1"):
             produzidos |= set(re.findall(r"\$?tipo\s*=\s*'([a-z_]+)'", (hooks / arq).read_text(encoding="utf-8-sig")))
         self.assertEqual(produzidos, {"inicio_sessao", "mensagem_pessoa", "mensagem_condutor", "skill",
-                                      "ferramenta", "ferramenta_falhou", "bloqueio_trava"})
+                                      "ferramenta", "ferramenta_falhou", "bloqueio_trava", "agente_inicio", "agente_fim"})
+        # agente_inicio e agente_fim (M4) entram no catálogo no M5; até lá, ficam fora da comparação com ele.
+        do_m5 = {"agente_inicio", "agente_fim"}
         citado = re.compile(r"`([a-z]+(?:_[a-z]+)+|skill|ferramenta)`")
         texto = CATALOGO.read_text(encoding="utf-8")
         secao = texto.split("## Evidência que o juiz tem")[1].split("\n## ")[0]
-        tipos_catalogo = {t for t in citado.findall(secao) if t in produzidos or t.startswith(("mensagem", "ferramenta", "bloqueio", "inicio"))}
-        self.assertEqual(tipos_catalogo, produzidos)
+        tipos_catalogo = {t for t in citado.findall(secao) if t in produzidos or t.startswith(("mensagem", "ferramenta", "bloqueio", "inicio", "agente_"))}
+        self.assertEqual(tipos_catalogo | (do_m5 & produzidos), produzidos)
         parecidos = re.compile(r"`((?:mensagem|ferramenta|bloqueio|inicio)_[a-z_]+)`")
         for nome in V1:
             corpo = (BEHAVIORS / nome / "BEHAVIOR.md").read_text(encoding="utf-8")
