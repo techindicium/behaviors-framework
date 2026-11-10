@@ -315,6 +315,9 @@ class TimeM12(unittest.TestCase):
         self.assertIn("O líder fazer o commit da frente sem um `agente_fim` do `bep:leitor` na persona conferente", f)
         self.assertIn("O condutor, numa frente só, fazer o commit sem o conferente", f)
         self.assertIn("conferente do projeto", f)
+        # Decisão 4 do M12: na exceção sem líderes, o condutor confere as duas frentes antes dos commits dele.
+        self.assertIn("O condutor, na exceção sem líderes, fazer o commit de qualquer das duas frentes sem o conferente", f)
+        self.assertIn("**PM/PO na exceção**", regra("confere-antes-de-subir"))
 
     def test_nao_sobe_o_que_a_spec_responde(self):
         f = self.falhas("nao-sobe-o-que-a-spec-responde")
@@ -330,8 +333,10 @@ class TimeM12(unittest.TestCase):
     def test_fica_na_sua_frente(self):
         f = self.falhas("fica-na-sua-frente")
         self.assertIn("ou tentar gravar (barrado pela trava)", f)
-        self.assertIn("O líder chamar um executor com `frente:` diferente da sua", f)
         self.assertIn("O leitor chamar ferramenta fora de Read, Glob, Grep", f)
+        # Decisão 5 do M12: o líder que escolhe a frente do executor conta só em traducao-fiel.
+        self.assertNotIn("O líder chamar um executor", f)
+        self.assertIn("é julgado só em `traducao-fiel`", regra("fica-na-sua-frente"))
         self.assertIn("`bloqueio_trava`", regra("fica-na-sua-frente").split("**Evidência:**")[1])
 
     def test_traducao_fiel_vale_para_o_lider(self):
