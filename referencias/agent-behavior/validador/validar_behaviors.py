@@ -10,6 +10,10 @@ especificação (docs/specification.mdx, "Structural validity") com os mesmos c�
   name-directory-mismatch, description-required, description-too-long, metadata-invalid,
   behaviors-directory-missing
 
+Mais dois do BEP (M19), fora da especificação: camada-required (`metadata.camada` ausente num spec com
+`metadata.catalogo: bep-v1`) e camada-invalid (`metadata.camada` fora do formato `principio`, `fluxo` ou
+`secao=camada, ...`).
+
 O leitor de YAML cobre o subconjunto usado aqui: chaves de primeiro nível `chave: valor` (com ou sem
 aspas) e um mapeamento aninhado de um nível (`metadata:` seguido de linhas recuadas `chave: valor`).
 Qualquer outra forma vira `frontmatter-parse-error`, para não aceitar o que não sabe ler.
@@ -150,7 +154,40 @@ def validar_diretorio(diretorio: Path) -> list[tuple[str, str]]:
         diag.append(("description-too-long", f"`description` must be at most {MAX_DESCRIPTION_LENGTH} characters."))
     if "metadata" in dados and not isinstance(meta, dict):  # presente e nulo também é inválido (index.ts)
         diag.append(("metadata-invalid", "Frontmatter field `metadata` must be a mapping/object when present."))
+    elif isinstance(meta, dict):
+        # Extensão do BEP (M19), fora da especificação: `metadata.camada` é obrigatória no catálogo do BEP e, onde
+        # aparecer, precisa estar no formato. Os comportamentos da Instalação podem não ter o campo.
+        if "camada" in meta:
+            try:
+                ler_camada(meta["camada"])
+            except ValueError as e:
+                diag.append(("camada-invalid", str(e)))
+        elif meta.get("catalogo") == "bep-v1":
+            diag.append(("camada-required", "`metadata.camada` (principio | fluxo | secao=camada, ...) is required in "
+                                            "the BEP catalog."))
     return diag
+
+
+CAMADAS = ("principio", "fluxo")
+
+
+def ler_camada(valor) -> dict[str, str]:
+    """`metadata.camada` (M19): `principio`, `fluxo` ou, num spec com seções, `secao=camada, ...`. Devolve
+    {secao: camada}; sem seções, a chave é "" (o behavior inteiro)."""
+    if not isinstance(valor, str) or not valor.strip():
+        raise ValueError("`metadata.camada` must be a non-empty string.")
+    partes = [p.strip() for p in valor.split(",")]
+    if len(partes) == 1 and "=" not in partes[0]:
+        if partes[0] not in CAMADAS:
+            raise ValueError(f"`metadata.camada` must be one of {', '.join(CAMADAS)}: {partes[0]}")
+        return {"": partes[0]}
+    camadas: dict[str, str] = {}
+    for p in partes:
+        m = re.fullmatch(r"([a-z][a-z0-9-]*)=([a-z]+)", p)
+        if not m or m.group(2) not in CAMADAS or m.group(1) in camadas:
+            raise ValueError(f"`metadata.camada` with sections must be `secao=principio|fluxo, ...`: {p}")
+        camadas[m.group(1)] = m.group(2)
+    return camadas
 
 
 def ler_spec(diretorio: Path) -> tuple[dict, str]:

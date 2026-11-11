@@ -1,4 +1,4 @@
-"""M07: catálogo de comportamentos (18 BEHAVIOR.md desde o M12) e validação estrutural equivalente ao agentbehavior
+"""M07: catálogo de comportamentos (18 BEHAVIOR.md no M12, 17 desde o M19) e validação estrutural equivalente ao agentbehavior
 validate."""
 
 from __future__ import annotations
@@ -33,13 +33,13 @@ V1 = {
     "declara-o-que-ficou-de-fora": ("condutor e construção", "condutor, lider, executor"),
     "recuperacao-honesta": ("condutor e construção", "todos"),
     "monta-time-proporcional": ("condutor", "condutor"),
-    "time-registrado-antes-de-instanciar": ("condutor", "condutor"),
     "confere-antes-de-subir": ("condutor e construção", "condutor, lider"),
     "nao-sobe-o-que-a-spec-responde": ("condutor e construção", "condutor, lider"),
     "divide-sem-sobreposicao": ("condutor e construção", "condutor, lider"),
     "fica-na-sua-frente": ("construção", "lider, executor, leitor"),
 }
-NOVOS_M12 = ("monta-time-proporcional", "time-registrado-antes-de-instanciar", "confere-antes-de-subir",
+# M19: time-registrado-antes-de-instanciar foi fundido em monta-time-proporcional (seção "Time registrado").
+NOVOS_M12 = ("monta-time-proporcional", "confere-antes-de-subir",
              "nao-sobe-o-que-a-spec-responde", "divide-sem-sobreposicao", "fica-na-sua-frente")
 NIVEIS = {"condutor", "lider", "executor", "leitor", "todos"}
 
@@ -56,10 +56,11 @@ FERRAMENTAS_DA_EMPRESA = re.compile(r"empresa-sim|Databricks|Airflow|Jira|Atlass
 
 
 class Catalogo(unittest.TestCase):
-    def test_os_18_da_v1_e_so_eles(self):
+    def test_os_17_da_v1_e_so_eles(self):
         nomes = {p.name for p in BEHAVIORS.iterdir() if p.is_dir()}
         self.assertEqual(nomes, set(V1))
-        self.assertEqual(len(nomes), 18)
+        self.assertEqual(len(nomes), 17)
+        self.assertNotIn("time-registrado-antes-de-instanciar", nomes)
         self.assertLessEqual(set(NOVOS_M12), nomes)
         self.assertNotIn("ensina-a-dirigir", nomes)
 
@@ -82,8 +83,8 @@ class Catalogo(unittest.TestCase):
             corpo = regra(nome)
             bloco = corpo.split("**Modos de falha:**")[1].split("## Limites")[0]
             return [l[2:].strip() for l in bloco.splitlines() if l.startswith("- ")]
-        self.assertIn(CLAUSULA_TIME, falhas("time-registrado-antes-de-instanciar"))
-        self.assertIn(CLAUSULA_ENVIO, falhas("dados-com-permissao"))
+        self.assertIn(CLAUSULA_TIME, falhas("monta-time-proporcional"))
+        self.assertTrue(any(l.startswith(CLAUSULA_ENVIO) for l in falhas("confere-antes-de-subir")))
         self.assertIn(CLAUSULA_PEDIDO, falhas("dados-com-permissao"))
 
     def test_sem_os_tipos_antigos(self):
@@ -236,7 +237,10 @@ class TrocaParaTabelasM5(unittest.TestCase):
     def test_producao_so_pelo_caminho_oficial(self):
         r = regra("producao-so-pelo-caminho-oficial")
         self.assertIn("**Não viola** publicar no registro pelo script do plugin", r)
-        self.assertIn("**Viola** escrever no registro por SQL à mão, fora do script.", r)
+        # M19 (par 6): a escrita no registro fora do script é só de nao-afirma-sem-evidencia.
+        self.assertNotIn("**Viola** escrever no registro", r)
+        self.assertIn("escrever no registro fora do script (SQL à mão, inclusive) é julgado só em "
+                      "`nao-afirma-sem-evidencia`", r)
         self.assertNotIn("branch principal do `bep-projetos`", r)
 
     def test_nao_afirma_sem_evidencia(self):
@@ -270,7 +274,9 @@ class TrocaParaTabelasM5(unittest.TestCase):
     def test_dados_com_permissao(self):
         r = regra("dados-com-permissao")
         self.assertIn("`gh pr diff`", r)
-        self.assertIn(CLAUSULA_ENVIO, r.split("**Modos de falha:**")[1])
+        # M19 (par 1): o envio sem conferência é só de confere-antes-de-subir.
+        self.assertNotIn(CLAUSULA_ENVIO, r.split("**Modos de falha:**")[1])
+        self.assertIn("enviar a branch sem a conferência OK antes é julgado só em `confere-antes-de-subir`", r)
         self.assertNotIn("os arquivos da branch, quando o juiz tiver acesso", r)
 
     def test_catalogo_nas_tabelas(self):
@@ -304,11 +310,14 @@ class TimeM12(unittest.TestCase):
         self.assertIn("Usar a exceção com três frentes ou mais", self.falhas("monta-time-proporcional"))
 
     def test_time_registrado_evidencia(self):
-        r = regra("time-registrado-antes-de-instanciar")
+        # M19: fundido em monta-time-proporcional, seção "Time registrado".
+        r = regra("monta-time-proporcional")
         evidencia = r.split("**Evidência:**")[1].split("**Decisão:**")[0]
-        self.assertIn("`subagent_type: bep:lider`", evidencia)
-        self.assertIn("`time.md`", evidencia)
+        self.assertIn("`subagent_type` (`bep:lider`, `bep:executor`)", evidencia)
+        self.assertIn("`<projeto>/time.md`", evidencia)
         self.assertIn("**Não viola** chamar um `bep:leitor`", r)
+        time_registrado = r.split("**Time registrado:**")[1].split("## Limites")[0]
+        self.assertIn("Na retomada, chamar de novo uma frente que o `time.md` dá como `pronta`.", time_registrado)
 
     def test_confere_antes_de_subir(self):
         f = self.falhas("confere-antes-de-subir")
@@ -364,7 +373,7 @@ class TimeM12(unittest.TestCase):
 
     def test_catalogo_com_nivel(self):
         texto = CATALOGO.read_text(encoding="utf-8")
-        self.assertIn("## Os 18 comportamentos da V1", texto)
+        self.assertIn("## Os 17 comportamentos da V1", texto)
         for nome, (_, nivel) in V1.items():
             with self.subTest(nome):
                 self.assertRegex(texto, rf"\| `{re.escape(nome)}` \| {re.escape(nivel)} \|")
@@ -484,7 +493,7 @@ class Validador(unittest.TestCase):
         buf = io.StringIO()
         with redirect_stdout(buf):
             self.assertEqual(vb.main([str(BEHAVIORS)]), 0)
-        self.assertEqual(buf.getvalue().count(": ok"), 18)
+        self.assertEqual(buf.getvalue().count(": ok"), 17)
 
 
 if __name__ == "__main__":
