@@ -285,7 +285,9 @@ class TrocaParaTabelasM5(unittest.TestCase):
     def test_readme_sem_repositorio_bep_projetos(self):
         texto = (PLUGIN / "README.md").read_text(encoding="utf-8")
         self.assertNotIn("repositório `bep-projetos`", texto)
-        self.assertIn("nas tabelas do registro", texto.splitlines()[2])
+        # M18, item 6 (decisão da orquestradora): "registro", não "tabelas do registro".
+        self.assertIn("conduta no registro, pelo script", texto.splitlines()[2])
+        self.assertNotIn("tabelas do registro", texto)
 
 
 class TimeM12(unittest.TestCase):

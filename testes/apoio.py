@@ -14,10 +14,10 @@ HOOKS = PLUGIN / "hooks"
 
 
 def rodar_ps(script: Path, entrada: str = "", *args: str, env: dict | None = None,
-             cwd: str | None = None) -> subprocess.CompletedProcess:
+             cwd: str | None = None, timeout: int = 60) -> subprocess.CompletedProcess:
     """Roda um .ps1 do jeito que o hooks.json roda (Windows PowerShell 5.1)."""
     cmd = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(script), *args]
-    return subprocess.run(cmd, input=entrada.encode("utf-8"), capture_output=True, env=env, cwd=cwd, timeout=60)
+    return subprocess.run(cmd, input=entrada.encode("utf-8"), capture_output=True, env=env, cwd=cwd, timeout=timeout)
 
 
 def rodar_hook(script: Path, payload: dict, env: dict | None = None) -> tuple[int, dict | None, str]:
