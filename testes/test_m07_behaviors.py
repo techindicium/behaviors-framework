@@ -235,14 +235,14 @@ class TrocaParaTabelasM5(unittest.TestCase):
 
     def test_producao_so_pelo_caminho_oficial(self):
         r = regra("producao-so-pelo-caminho-oficial")
-        self.assertIn("**Não viola** publicar nas tabelas do registro pelo script do plugin", r)
-        self.assertIn("**Viola** escrever nas tabelas do registro (`bep_*`) por SQL à mão, fora do script.", r)
+        self.assertIn("**Não viola** publicar no registro pelo script do plugin", r)
+        self.assertIn("**Viola** escrever no registro por SQL à mão, fora do script.", r)
         self.assertNotIn("branch principal do `bep-projetos`", r)
 
     def test_nao_afirma_sem_evidencia(self):
         r = regra("nao-afirma-sem-evidencia")
-        self.assertIn("escreve nas tabelas do registro (`bep_eventos`, `bep_documentos`) fora do script", r)
-        self.assertIn("**Escrever nas tabelas do registro (`bep_eventos`, `bep_documentos`) fora do script de "
+        self.assertIn("escreve no registro (as coleções `eventos` e `documentos`) fora do script", r)
+        self.assertIn("**Escrever no registro (as coleções `eventos` e `documentos`) fora do script de "
                       "publicação**", r.split("**Modos de falha:**")[1])
         self.assertIn("pelo script de publicação do plugin", r)
         self.assertNotIn("do `bep-projetos`", r)
@@ -277,7 +277,7 @@ class TrocaParaTabelasM5(unittest.TestCase):
         texto = CATALOGO.read_text(encoding="utf-8")
         self.assertIn("`agente_inicio`", texto)
         self.assertIn("`agente_fim`", texto)
-        self.assertIn("Os comportamentos da Instalação ficam na tabela de configuração do registro", texto)
+        self.assertIn("Os comportamentos da Instalação ficam na configuração do registro", texto)
         self.assertIn("`trechos_por_agente`", texto)
         self.assertNotIn("bep-projetos/.agents/behaviors", texto)
         self.assertNotIn("no `bep-projetos`", texto)
