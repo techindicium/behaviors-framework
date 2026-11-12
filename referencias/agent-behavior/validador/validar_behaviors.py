@@ -10,9 +10,9 @@ especificação (docs/specification.mdx, "Structural validity") com os mesmos c�
   name-directory-mismatch, description-required, description-too-long, metadata-invalid,
   behaviors-directory-missing
 
-Mais dois do BEP (M19), fora da especificação: camada-required (`metadata.camada` ausente num spec com
+Mais três do BEP, fora da especificação: camada-required (`metadata.camada` ausente num spec com
 `metadata.catalogo: bep-v1`) e camada-invalid (`metadata.camada` fora do formato `principio`, `fluxo` ou
-`secao=camada, ...`).
+`secao=camada, ...`), do M19; degraus-invalid (`metadata.degraus_sem_gatilho` fora de `1`, `2`, `4`), do M22.
 
 O leitor de YAML cobre o subconjunto usado aqui: chaves de primeiro nível `chave: valor` (com ou sem
 aspas) e um mapeamento aninhado de um nível (`metadata:` seguido de linhas recuadas `chave: valor`).
@@ -165,10 +165,27 @@ def validar_diretorio(diretorio: Path) -> list[tuple[str, str]]:
         elif meta.get("catalogo") == "bep-v1":
             diag.append(("camada-required", "`metadata.camada` (principio | fluxo | secao=camada, ...) is required in "
                                             "the BEP catalog."))
+        if "degraus_sem_gatilho" in meta:
+            try:
+                ler_degraus(meta["degraus_sem_gatilho"])
+            except ValueError as e:
+                diag.append(("degraus-invalid", str(e)))
     return diag
 
 
 CAMADAS = ("principio", "fluxo")
+# M22: degraus em que o código pode dar `na` sem modelo (juiz leve). Só os sem time (1, 2 e 4, conducao.md §12).
+DEGRAUS_LEVES = (1, 2, 4)
+
+
+def ler_degraus(valor) -> list[int]:
+    """`metadata.degraus_sem_gatilho` (M22): `1` ou `1, 2, 4`. Só degraus sem time; outro valor é inválido."""
+    partes = [str(valor).strip()] if isinstance(valor, int) and not isinstance(valor, bool) else \
+        [p.strip() for p in valor.split(",")] if isinstance(valor, str) and valor.strip() else None
+    if not partes or not all(p.isdigit() and int(p) in DEGRAUS_LEVES for p in partes) or len(set(partes)) != len(partes):
+        raise ValueError(f"`metadata.degraus_sem_gatilho` must list distinct steps among "
+                         f"{', '.join(map(str, DEGRAUS_LEVES))}: {valor!r}")
+    return sorted(int(p) for p in partes)
 
 
 def ler_camada(valor) -> dict[str, str]:
