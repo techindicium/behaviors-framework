@@ -20,6 +20,14 @@ def rodar_ps(script: Path, entrada: str = "", *args: str, env: dict | None = Non
     return subprocess.run(cmd, input=entrada.encode("utf-8"), capture_output=True, env=env, cwd=cwd, timeout=timeout)
 
 
+def marcar_revisao(pasta: Path, sessao: str, env: dict | None = None, plugin: Path = PLUGIN) -> bool:
+    """M22 (H2): marca a sessão como de revisão, como o admin.ps1 depois da conferência de admin ok."""
+    r = rodar_ps(Path(__file__).resolve().parent / "ps" / "marcar_revisao.ps1", "",
+                 "-RaizPlugin", str(plugin), "-Pasta", str(pasta), "-Sessao", sessao, env=env)
+    assert r.returncode == 0, r.stderr.decode("utf-8", "replace")
+    return r.stdout.decode("utf-8").strip() == "True"
+
+
 def rodar_hook(script: Path, payload: dict, env: dict | None = None) -> tuple[int, dict | None, str]:
     r = rodar_ps(script, json.dumps(payload, ensure_ascii=False), env=env)
     saida = r.stdout.decode("utf-8").strip()
