@@ -195,13 +195,10 @@ class Catalogo(unittest.TestCase):
             self.assertIn(trecho, texto)
 
     def test_vocabulario_igual_ao_dos_hooks(self):
-        # m8 do M07: os tipos de evento citados no catálogo e nos BEHAVIOR.md são exatamente os que os hooks gravam.
-        hooks = PLUGIN / "hooks"
-        produzidos = set()
-        for arq in ("registro.ps1", "porteiro.ps1"):
-            produzidos |= set(re.findall(r"\$?tipo\s*=\s*'([a-z_]+)'", (hooks / arq).read_text(encoding="utf-8-sig")))
-        self.assertEqual(produzidos, {"inicio_sessao", "mensagem_pessoa", "mensagem_condutor", "skill",
-                                      "ferramenta", "ferramenta_falhou", "bloqueio_trava", "agente_inicio", "agente_fim"})
+        # m8 do M07: os tipos de evento citados no catálogo e nos BEHAVIOR.md são exatamente os que os hooks gravavam.
+        # M25, fatia 7: os hooks saíram (tag v1-code-windows); o vocabulário fica fixo aqui.
+        produzidos = {"inicio_sessao", "mensagem_pessoa", "mensagem_condutor", "skill",
+                      "ferramenta", "ferramenta_falhou", "bloqueio_trava", "agente_inicio", "agente_fim"}
         citado = re.compile(r"`([a-z]+(?:_[a-z]+)+|skill|ferramenta)`")
         texto = CATALOGO.read_text(encoding="utf-8")
         secao = texto.split("## Evidência que o juiz tem")[1].split("\n## ")[0]
