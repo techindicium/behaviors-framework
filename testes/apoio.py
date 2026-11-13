@@ -63,7 +63,7 @@ import unittest as _unittest  # noqa: E402
 
 TAG_V1 = "v1-code-windows"
 MOTIVOS = (re.compile(r"^retirada no M24: \S.*; vale na tag v1-code-windows$"),
-           re.compile(r"^volta na fatia ([1-6]): \S.*$"),
+           re.compile(r"^volta na fatia ([1-9]\d*): \S.*$"),  # m2 da crítica do bloco 4 da fatia 7: qualquer fatia
            re.compile(r"^texto trocado por decisão de \d{4}-\d{2}-\d{2}: \S.*$"))
 # (módulo, classe, método, motivo) de cada pulo feito por estas funções.
 PULOS: list[tuple[str, str, str, str]] = []
