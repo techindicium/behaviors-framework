@@ -72,3 +72,37 @@ def frontmatter(arq: Path) -> dict:
             k, v = linha.split(":", 1)
             campos[k.strip()] = v.strip()
     return campos
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# M25, triagem da suíte (ciclo 5 da fatia 1): o que é da V1 fica na tag e sai da conta, sem apagar teste nenhum.
+# ---------------------------------------------------------------------------------------------------------------------
+
+import unittest as _unittest  # noqa: E402
+
+V1_RETIRADA = "V1, peça retirada no M24; vale na tag v1-code-windows"
+TEXTO_V1 = ("V1: texto trocado no M25 por decisão (fatias 1 e 2: degraus 1 e 2, sem time, sem juiz, registro no "
+            "repositório); vale na tag v1-code-windows")
+
+
+def _pular_metodos(cls, nomes, motivo: str) -> None:
+    for nome in nomes:
+        f = cls.__dict__.get(nome)
+        if callable(f) and not getattr(f, "__unittest_skip__", False):
+            setattr(cls, nome, _unittest.skip(motivo)(f))
+
+
+def pular_modulo(ns: dict, motivo: str = V1_RETIRADA) -> None:
+    """Pula cada teste das classes definidas no módulo, método a método (não vaza para as subclasses de outros
+    módulos, que só herdam o que importam)."""
+    for c in list(ns.values()):
+        if isinstance(c, type) and issubclass(c, _unittest.TestCase) and c.__module__ == ns["__name__"]:
+            _pular_metodos(c, [n for n in vars(c) if n.startswith("test")], motivo)
+
+
+def pular(ns: dict, motivo: str, *alvos: str) -> None:
+    """Pula 'Classe' (todos os testes dela) ou 'Classe.metodo'."""
+    for alvo in alvos:
+        classe, _, metodo = alvo.partition(".")
+        c = ns[classe]
+        _pular_metodos(c, [metodo] if metodo else [n for n in vars(c) if n.startswith("test")], motivo)
