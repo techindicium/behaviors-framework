@@ -498,6 +498,11 @@ class Validador(unittest.TestCase):
             self.assertEqual(vb.main([str(BEHAVIORS)]), 0)
         self.assertEqual(buf.getvalue().count(": ok"), 18)
 
+# M25, fatia 6: o README do plugin ficou curto, com ponteiro para o guia do admin; o vocabulário dos hooks era da V1.
+from apoio import pular, retirada  # noqa: E402
+pular(globals(), retirada("o vocabulário dos hooks no README do plugin (registro.ps1)"),
+      'Catalogo.test_vocabulario_dos_hooks_documentado_no_readme')
+
 
 if __name__ == "__main__":
     unittest.main()
