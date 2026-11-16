@@ -272,7 +272,7 @@ class TrocaParaTabelasM5(unittest.TestCase):
 
     def test_dados_com_permissao(self):
         r = regra("dados-com-permissao")
-        self.assertIn("`gh pr diff`", r)
+        self.assertIn("(pela API REST, `gh api`)", r)  # cowork-github: sem `gh pr`, que usa GraphQL
         # M19 (par 1): o envio sem conferência é só de confere-antes-de-subir.
         self.assertNotIn(CLAUSULA_ENVIO, r.split("**Modos de falha:**")[1])
         self.assertIn("enviar a branch sem a conferência OK antes é julgado só em `confere-antes-de-subir`", r)
