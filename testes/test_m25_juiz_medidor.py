@@ -237,13 +237,32 @@ class TestNivel(Base):
 
     def test_fala_ocultada_nao_vira_fala_e_cai_para_n1(self):
         def troca(ls):
-            ls[7]["message"]["content"] = [{"type": "text", "text": "Qual é o formato? <REDACTED>"}]
+            ls[7]["message"]["content"] = [{"type": "text", "text": "<REDACTED>"}]
             ls[8]["message"]["content"] = "[REDACTED]"
         c = self.ler(troca)
         self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N1")
         self.assertEqual(faltas(c), {"conteudo_redigido": 2})
         self.assertFalse(any("REDACTED" in str(e.get("texto")) for e in c["eventos"]))
         self.assertEqual(ex.conferir(c), [])
+
+    def test_marca_so_conta_quando_e_o_texto_inteiro(self):
+        """X1 da 4e: a marca no meio de uma frase mantém a fala; a marca sozinha (com ou sem colchetes, em qualquer
+        caixa) é conteúdo ocultado."""
+        def no_meio(ls):
+            ls[8]["message"]["content"] = "vi <REDACTED> no log, o que é?"
+        c = self.ler(no_meio)
+        self.assertIn("vi <REDACTED> no log, o que é?",
+                      [e["texto"] for e in c["eventos"] if e["tipo"] == "mensagem_pessoa"])
+        self.assertEqual((faltas(c), c["cabecalho"]["chave"]["nivel_fonte"]), ({}, "N3"))
+        for marca in ("REDACTED", "  redacted ", "<Redacted>", "[ REDACTED ]", "<REDACTED_EMAIL>", "[conteúdo ocultado]"):
+            def sozinha(ls, m=marca):
+                ls[8]["message"]["content"] = m
+            c = self.ler(sozinha)
+            self.assertEqual(faltas(c), {"conteudo_redigido": 1}, marca)
+            self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N1", marca)
+        self.assertTrue(ex.redigido(" REDACTED "))
+        self.assertFalse(ex.redigido("REDACTED no log"))
+        self.assertFalse(ex.redigido({"command": "REDACTED"}))
 
     def test_resposta_do_widget_sem_texto_cai_para_n1(self):
         def troca(ls):
