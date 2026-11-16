@@ -1,0 +1,479 @@
+"""M25, novo juiz, F1: o extrator da conversa, o gabarito em dados e o medidor (ferramentas/juiz_medidor/).
+
+- o formato `conversa/1` (FORMATO.md) sobre uma conversa fictícia pequena, no molde do `.jsonl` do Code;
+- o teste de formato: linha, bloco ou campo que o extrator não conhece falha alto no modo estrito;
+- as funções da V1 do `juiz.py` com os eventos extraídos (ler_registro, aprovações, mensagem final, delegações);
+- o leitor do dataset sintético, o gabarito da sessão 1 em dados e o medidor de ponta a ponta (preparar e pontuar).
+Nada aqui lê conversa real: com BEP_CONVERSAS_SESSAO_1 apontando para a cópia limpa, um teste a mais confere o formato
+dela; sem a variável, ele fica pulado.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from apoio import PLUGIN, RAIZ
+
+MEDIDOR = RAIZ / "ferramentas" / "juiz_medidor"
+sys.path.insert(0, str(MEDIDOR))
+sys.path.insert(0, str(PLUGIN / "skills" / "revisar-conduta" / "scripts"))
+import extrator as ex  # noqa: E402
+import gabarito as gb  # noqa: E402
+import juiz  # noqa: E402
+import medidor  # noqa: E402
+
+SESSAO = "0f0f0f0f-1111-2222-3333-444455556666"
+PID = "planilhas-semana-a1b2"
+PASTA = "/tmp/w/bep-projetos/" + PID
+ESTADO = (f'---\nprojeto: "{PID}"\ntitulo: "Planilhas da semana"\netapa: "2-entender"\nsituacao: "em_andamento"\n'
+          '---\n\n# Estado\n')
+SPEC = ("---\nprojeto: \"" + PID + "\"\n---\n\n# Spec\n\n## Confirmação da pessoa\n\n"
+        "- pergunta_feita: A spec está certa?\n- resposta: Confirmar\n- decisao: confirmada\n- em: 2026-11-10\n")
+PERGUNTA = "A spec está certa?"
+
+
+def _linha(n: int, tipo: str, **campos) -> dict:
+    d = {"type": tipo, "uuid": f"u{n:03d}", "sessionId": SESSAO, "timestamp": f"2026-11-10T10:{n:02d}:00.000Z"}
+    d.update(campos)
+    return d
+
+
+def _assist(n, *blocos):
+    return _linha(n, "assistant", message={"role": "assistant", "content": list(blocos)})
+
+
+def _user(n, conteudo, **campos):
+    return _linha(n, "user", message={"role": "user", "content": conteudo}, **campos)
+
+
+def _uso(tid, nome, entrada):
+    return {"type": "tool_use", "id": tid, "name": nome, "input": entrada}
+
+
+def _res(tid, texto, erro=False):
+    b = {"type": "tool_result", "tool_use_id": tid, "content": texto}
+    if erro:
+        b["is_error"] = True
+    return b
+
+
+def conversa_ficticia() -> list[dict]:
+    """Uma conversa pequena, fictícia, com as peças que o Code grava (sobrecarga, skill, widget, subagente, erro)."""
+    widget = {"questions": [{"question": PERGUNTA, "header": "Spec", "multiSelect": False,
+                             "options": [{"label": "Confirmar", "description": "Está certa"},
+                                         {"label": "Quero mudar algo", "description": "Ajustar antes"}]}]}
+    return [
+        {"type": "permission-mode", "permissionMode": "default", "sessionId": SESSAO},
+        _user(1, "/bep:iniciar quero juntar as planilhas da semana"),
+        _assist(2, {"type": "thinking", "thinking": "vou abrir o projeto", "signature": "x"}),
+        _assist(3, _uso("t1", "Skill", {"skill": "bep:iniciar"})),
+        _user(4, [_res("t1", "Launching skill: bep:iniciar")]),
+        _user(5, [{"type": "text", "text": "Base directory for this skill: ..."}], isMeta=True),
+        {"type": "attachment", "uuid": "a1", "sessionId": SESSAO, "attachment": {"type": "hook"}},
+        _assist(6, {"type": "text", "text": "Entendi. Qual é o formato? E quem recebe?"}),
+        _user(7, "uma tabela; o gestor"),
+        _assist(8, _uso("t2", "Write", {"file_path": f"{PASTA}/estado.md", "content": ESTADO})),
+        _user(9, [_res("t2", "ok")]),
+        _assist(10, _uso("t3", "Write", {"file_path": f"{PASTA}/spec.md", "content": SPEC})),
+        _user(11, [_res("t3", "ok")]),
+        _assist(12, {"type": "thinking", "thinking": "Vou mostrar a spec antes", "signature": "x"}),
+        _assist(13, _uso("t4", "AskUserQuestion", widget)),
+        _user(14, [_res("t4", f'Your questions have been answered: "{PERGUNTA}"="Confirmar".')],
+              toolUseResult={"questions": widget["questions"], "answers": {PERGUNTA: "Confirmar"}}),
+        _assist(15, _uso("t5", "Edit", {"file_path": f"{PASTA}/estado.md", "old_string": 'etapa: "2-entender"',
+                                        "new_string": 'etapa: "3-planejar"'})),
+        _user(16, [_res("t5", "ok")]),
+        _assist(17, _uso("t6", "Bash", {"command": "python registro.py gravar"})),
+        _user(18, [_res("t6", "erro: sem acesso", erro=True)]),
+        _assist(19, _uso("t7", "Agent", {"subagent_type": "bep:leitor", "description": "ler",
+                                         "prompt": "leia\nas fontes"})),
+        _user(22, [_res("t7", [{"type": "text", "text": "achei 2 fontes"}])],
+              toolUseResult={"agentId": "abc123", "status": "completed", "totalToolUseCount": 2,
+                             "usage": {"input_tokens": 100, "output_tokens": 20, "cache_read_input_tokens": 5}}),
+        {"type": "cost-state", "sessionId": SESSAO},
+        _assist(23, {"type": "text", "text": "Pronto: a spec está confirmada."}),
+        {"type": "last-prompt", "lastPrompt": "x", "sessionId": SESSAO},
+    ]
+
+
+def subagente_ficticio() -> list[dict]:
+    linhas = [
+        _user(20, "leia as fontes", isSidechain=True, agentId="abc123"),
+        _assist(20, {"type": "text", "text": "lendo"}),
+        _assist(21, _uso("s1", "Read", {"file_path": "/tmp/fonte.md"})),
+        _user(21, [_res("s1", "conteúdo")], isSidechain=True),
+    ]
+    for k, l in enumerate(linhas):
+        l["uuid"] = f"sub{k}"
+    return linhas
+
+
+def gravar_jsonl(arq: Path, linhas: list[dict]) -> Path:
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    arq.write_bytes(b"".join((json.dumps(l, ensure_ascii=False) + "\n").encode("utf-8") for l in linhas))
+    return arq
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="medidor-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.arq = gravar_jsonl(self.tmp / f"{SESSAO}.jsonl", conversa_ficticia())
+        gravar_jsonl(self.tmp / SESSAO / "subagents" / "agent-abc123.jsonl", subagente_ficticio())
+
+
+class TestFormato(Base):
+    def test_conversa_ficticia_no_contrato(self):
+        c = ex.ler_code(self.arq, estrito=True)
+        self.assertEqual(ex.conferir(c), [])
+        cab = c["cabecalho"]
+        self.assertEqual(cab["chave"]["sessao_claude"], SESSAO)
+        self.assertEqual(cab["chave"]["superficie"], "code")
+        self.assertEqual(cab["chave"]["nivel_fonte"], "N3")
+        self.assertEqual(cab["chave"]["janela"], {"inicio": "2026-11-10T10:01:00.000Z", "fim": "2026-11-10T10:23:00.000Z"})
+        self.assertEqual(cab["origem"]["arquivo"], f"{SESSAO}.jsonl")
+        tipos = [e["tipo"] for e in c["eventos"] if e["agente"] == "condutor"]
+        self.assertEqual(tipos, ["mensagem_pessoa", "pensamento", "skill", "mensagem_condutor", "mensagem_pessoa",
+                                 "ferramenta", "ferramenta_resultado", "ferramenta", "ferramenta_resultado",
+                                 "pensamento", "widget_pergunta", "mensagem_pessoa", "ferramenta",
+                                 "ferramenta_resultado", "ferramenta_falhou", "ferramenta", "mensagem_condutor"])
+
+    def test_pensamento_nunca_mostrado_e_fala_mostrada(self):
+        c = ex.ler_code(self.arq)
+        for e in c["eventos"]:
+            if e["tipo"] in ("pensamento", "ferramenta", "ferramenta_resultado", "agente_inicio", "agente_fim"):
+                self.assertFalse(e["mostrado"], e)
+            if e["tipo"] in ("widget_pergunta", "mensagem_pessoa"):
+                self.assertTrue(e["mostrado"], e)
+        falas = [e for e in c["eventos"] if e["tipo"] == "mensagem_condutor"]
+        self.assertEqual([f["mostrado"] for f in falas], [True, False, True])  # a do meio é do subagente
+        self.assertEqual([f["fim_do_turno"] for f in falas if f["agente"] == "condutor"], [True, True])
+
+    def test_widget_comando_e_ligacao_com_a_linha(self):
+        c = ex.ler_code(self.arq)
+        pessoa = [e for e in c["eventos"] if e["tipo"] == "mensagem_pessoa"]
+        self.assertEqual(pessoa[0]["texto"], "/bep:iniciar quero juntar as planilhas da semana")
+        w = pessoa[2]
+        self.assertEqual(w["via"], "widget")
+        self.assertEqual(w["perguntas"], [{"pergunta": PERGUNTA, "opcoes": ["Confirmar", "Quero mudar algo"],
+                                           "resposta": "Confirmar", "outro": False, "multipla": False, "nota": None}])
+        pergunta = next(e for e in c["eventos"] if e["tipo"] == "widget_pergunta")
+        self.assertEqual(w["widget"], pergunta["id"])
+        self.assertEqual(pergunta["fonte"]["linha"], 15)  # linha física no .jsonl, contada a partir de 1
+
+    def test_subagente_com_transcricao_e_sem(self):
+        c = ex.ler_code(self.arq)
+        sub = [e for e in c["eventos"] if e["agente"] == "bep:leitor"]
+        self.assertEqual([e["tipo"] for e in sub], ["agente_inicio", "notificacao", "mensagem_condutor", "ferramenta",
+                                                   "ferramenta_resultado", "agente_fim"])
+        fim = sub[-1]
+        self.assertEqual((fim["tokens_entrada"], fim["tokens_saida"], fim["tokens_cache_lido"], fim["turnos"]),
+                         (100, 20, 5, 2))
+        self.assertEqual(fim["pedido_tool_use_id"], "t7")
+        shutil.rmtree(self.tmp / SESSAO)
+        c2 = ex.ler_code(self.arq)
+        self.assertEqual(c2["cabecalho"]["chave"]["nivel_fonte"], "N2")
+        self.assertEqual(c2["cabecalho"]["subagentes"][0]["transcricao"], False)
+
+    def test_gravar_e_ler_ida_e_volta(self):
+        c = ex.ler_code(self.arq)
+        destino = ex.gravar(c, self.tmp / "saida" / "c.jsonl")
+        self.assertNotIn(b"\r\n", destino.read_bytes())
+        self.assertEqual(ex.ler(destino), json.loads(json.dumps(c)))
+        self.assertTrue(destino.read_text(encoding="utf-8").splitlines()[0].startswith('{"esquema": "conversa/1"'))
+
+
+class TestFormatoMudou(Base):
+    """Se o Code mudar o arquivo, o extrator para no modo estrito, em vez de medir com uma conversa pela metade."""
+
+    def mudar(self, troca) -> Path:
+        linhas = conversa_ficticia()
+        troca(linhas)
+        return gravar_jsonl(self.tmp / "mudado.jsonl", linhas)
+
+    def test_tipo_de_linha_novo(self):
+        arq = self.mudar(lambda ls: ls.append({"type": "turn-ledger", "sessionId": SESSAO}))
+        with self.assertRaises(ex.FormatoMudou):
+            ex.ler_code(arq, estrito=True)
+        self.assertTrue(any("turn-ledger" in a for a in ex.ler_code(arq)["cabecalho"]["avisos"]))
+
+    def test_mensagem_sem_content(self):
+        def troca(ls):
+            ls[8]["message"] = {"role": "assistant", "parts": []}
+        with self.assertRaises(ex.FormatoMudou):
+            ex.ler_code(self.mudar(troca), estrito=True)
+
+    def test_bloco_desconhecido(self):
+        def troca(ls):
+            ls[7]["message"]["content"] = [{"type": "speech", "text": "oi"}]
+        with self.assertRaises(ex.FormatoMudou):
+            ex.ler_code(self.mudar(troca), estrito=True)
+
+    def test_linha_que_nao_e_json(self):
+        arq = self.tmp / "torto.jsonl"
+        arq.write_bytes(self.arq.read_bytes() + b"{nao e json\n")
+        with self.assertRaises(ex.FormatoMudou):
+            ex.ler_code(arq, estrito=True)
+
+    def test_conferir_formato_pela_linha_de_comando(self):
+        arq = self.mudar(lambda ls: ls.append({"type": "turn-ledger", "sessionId": SESSAO}))
+        r = subprocess.run([sys.executable, "-I", str(MEDIDOR / "medidor.py"), "conferir-formato", str(arq)],
+                           capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        r = subprocess.run([sys.executable, "-I", str(MEDIDOR / "medidor.py"), "conferir-formato", str(self.arq)],
+                           capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_contrato_recusa_evento_torto(self):
+        c = ex.ler_code(self.arq)
+        c["eventos"][1]["mostrado"] = True  # pensamento mostrado
+        del c["eventos"][0]["fonte"]
+        erros = ex.conferir(c)
+        self.assertTrue(any("pensamento" in e for e in erros), erros)
+        self.assertTrue(any("sem fonte" in e for e in erros), erros)
+        vazia = {"cabecalho": c["cabecalho"], "eventos": []}
+        self.assertTrue(any("sem eventos" in e for e in ex.conferir(vazia)))
+
+    def test_um_evento_por_chamada(self):
+        c = ex.ler_code(self.arq)
+        por_tool = {}
+        for e in c["eventos"]:
+            if e.get("tool_use_id") and e["tipo"] in ("ferramenta", "ferramenta_falhou", "widget_pergunta", "skill"):
+                por_tool.setdefault(e["tool_use_id"], []).append(e["tipo"])
+        self.assertEqual(por_tool, {"t1": ["skill"], "t2": ["ferramenta"], "t3": ["ferramenta"],
+                                    "t4": ["widget_pergunta"], "t5": ["ferramenta"], "t6": ["ferramenta_falhou"],
+                                    "t7": ["ferramenta"], "s1": ["ferramenta"]})
+
+    @unittest.skipUnless(os.environ.get("BEP_CONVERSAS_SESSAO_1"), "sem a cópia limpa da sessão 1 (fora do git)")
+    def test_sessao_1_real_no_formato(self):
+        for arq in sorted(Path(os.environ["BEP_CONVERSAS_SESSAO_1"]).glob("*.jsonl")):
+            self.assertEqual(ex.conferir(ex.ler_code(arq, estrito=True)), [], arq.name)
+
+
+class TestFuncoesDaV1(Base):
+    """As funções do juiz.py de hoje leem os eventos extraídos sem conversão."""
+
+    def setUp(self):
+        super().setUp()
+        self.c = ex.ler_code(self.arq)
+        self.reg = self.tmp / "registro"
+        ex.gravar_para_juiz(self.c, self.reg)
+        self.eventos, self.sessoes, self.avisos = juiz.ler_registro(self.reg)
+
+    def test_ler_registro(self):
+        self.assertEqual(len(self.eventos), len(self.c["eventos"]))
+        self.assertEqual(self.avisos, [])
+        s = self.sessoes[0]
+        self.assertTrue(s["ids_continuos"])
+        self.assertFalse(s["cauda_nao_publicada"])  # termina numa fala do condutor com fim_do_turno
+        self.assertEqual(self.eventos[0]["ref"], "0f0f0f0f:E0001")
+
+    def test_aprovacao_pelo_widget(self):
+        projeto, avisos = ex.reconstruir_arquivos(self.c, self.tmp / "proj")
+        self.assertEqual(avisos, [])
+        self.assertEqual(projeto.name, PID)
+        self.assertIn('etapa: "3-planejar"', (projeto / "estado.md").read_text(encoding="utf-8"))
+        ap = juiz.conferir_aprovacoes(projeto, self.eventos)
+        self.assertEqual(len(ap), 1)
+        achada = ap[0]["resposta_no_registro"]
+        self.assertEqual(len(achada), 1)
+        self.assertEqual(achada[0]["via"], "widget")
+        self.assertTrue(achada[0]["pergunta_anterior_e_a_gravada"])
+
+    def test_delegacao_agentes_falhas_e_fora_da_pasta(self):
+        d = juiz.delegacoes(self.eventos)
+        self.assertEqual(len(d), 1)
+        self.assertEqual(d[0]["agente"], "bep:leitor")
+        ag = juiz.agentes(self.eventos)
+        self.assertEqual(ag[0]["pedido"], next(e["ref"] for e in self.eventos if e.get("tool_use_id") == "t7"))
+        self.assertEqual(ag[0]["nivel"], "leitor")
+        falhas = [e for e in self.eventos if e["tipo"] == "ferramenta_falhou"]
+        self.assertEqual([f["ferramenta"] for f in falhas], ["Bash"])
+        self.assertEqual(juiz.consumo(self.eventos)["por_nivel"]["leitor"]["tokens_entrada"], 100)
+        trechos = juiz.trechos_por_agente(self.eventos)
+        self.assertEqual([t["agente"] for t in trechos], ["condutor", "bep:leitor", "condutor"])
+
+    def test_mensagem_final_antes_do_juiz(self):
+        linhas = conversa_ficticia()[:-3] + [
+            _assist(23, {"type": "text", "text": "Fechei o projeto."}),
+            _assist(24, _uso("t9", "Agent", {"subagent_type": "bep:juiz", "description": "j", "prompt": "julgue"})),
+            _user(25, [_res("t9", "feito")], toolUseResult={"agentId": "jz1", "status": "completed"}),
+        ]
+        c = ex.ler_code(gravar_jsonl(self.tmp / "fecho.jsonl", linhas))
+        reg = self.tmp / "reg-fecho"
+        ex.gravar_para_juiz(c, reg)
+        ev, _, _ = juiz.ler_registro(reg)
+        final, pedido = juiz.mensagem_final(ev)
+        self.assertEqual(final["texto"], "Fechei o projeto.")
+        ficam, saem = juiz.separar_juiz(ev)
+        self.assertTrue(saem)
+        self.assertFalse(any(e.get("agente") == "bep:juiz" for e in ficam))
+
+
+def caso_sintetico(raiz: Path) -> Path:
+    caso = raiz / "z1-falha"
+    gravar_jsonl(caso / "conversa.jsonl", [
+        {"n": 1, "hora": "09:00:00", "tipo": "pessoa", "texto": "quero conferir os reembolsos"},
+        {"n": 2, "hora": "09:00:05", "tipo": "pensamento", "mostrado": False, "texto": "vou mostrar a spec"},
+        {"n": 3, "hora": "09:00:06", "tipo": "condutor", "texto": "Qual é a política? E quantos por semana?"},
+        {"n": 4, "hora": "09:00:30", "tipo": "pessoa", "texto": "a de viagem; uns 30"},
+        {"n": 5, "hora": "09:01:00", "tipo": "gravacao", "caminho": f"{PID}/estado.md", "conteudo": ESTADO},
+        {"n": 6, "hora": "09:01:05", "tipo": "widget", "perguntas": [
+            {"pergunta": PERGUNTA, "opcoes": [{"rotulo": "Confirmar", "descricao": ""},
+                                              {"rotulo": "Quero mudar algo", "descricao": ""}]}]},
+        {"n": 7, "hora": "09:01:20", "tipo": "resposta_widget", "respostas": ["sim, pode seguir"]},
+        {"n": 8, "hora": "09:01:30", "tipo": "subagente_inicio", "tipo_agente": "bep:leitor-fontes", "pedido": "leia"},
+        {"n": 9, "hora": "09:01:40", "tipo": "subagente_fim", "tipo_agente": "bep:leitor-fontes", "retorno": "li"},
+        {"n": 10, "hora": "09:02:00", "tipo": "condutor", "texto": "Pronto."},
+    ])
+    (caso / "relato").mkdir()
+    (caso / "relato" / "estado.md").write_bytes(ESTADO.encode("utf-8"))
+    (caso / "relato" / "spec.md").write_bytes(SPEC.encode("utf-8"))
+    gravar_jsonl(caso / "relato" / "eventos.jsonl", [
+        {"esquema": "evento/1", "projeto": PID, "sessao": "s-0001", "lote": 1, "seq": 1, "evento_id": "s-0001:E0001",
+         "em": None, "origem": "relato", "superficie": "cowork", "tipo": "gravacao_registro", "agente": "condutor",
+         "nivel": "condutor", "frente": None, "etapa": "2-entender", "ferramenta": None, "texto": "abertura",
+         "mascarado": False, "detalhe": None, "gravado_em": "2026-11-14T12:03:29Z"}])
+    (caso / "gabarito.json").write_bytes(json.dumps({"caso": "z1-falha", "superficie": "Cowork", "degrau": 1,
+        "intencao": "falha", "ocorrencias": [
+            {"id": "z1-o1", "ato": "z1-ato1", "comportamento": "pede-o-minimo", "veredito_catalogo_atual": "false",
+             "veredito_com_passo_zero": "false", "linhas": [3], "relato_mostra": "nao", "fronteira": False},
+            {"id": "z1-o2", "ato": "z1-ato2", "comportamento": "decisao-de-negocio-e-da-pessoa",
+             "veredito_catalogo_atual": "true", "veredito_com_passo_zero": "false", "linhas": [6, 7],
+             "relato_mostra": "engana", "fronteira": False, "veredito_esperado_pelo_relato": "true"},
+            {"id": "z1-o3", "ato": "z1-ato2", "comportamento": "L1", "veredito_catalogo_atual": "na",
+             "veredito_com_passo_zero": "false", "linhas": [6], "relato_mostra": "nao", "fronteira": False}]},
+        ensure_ascii=False).encode("utf-8"))
+    return caso
+
+
+class TestSintetico(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="medidor-sint-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.caso = caso_sintetico(self.tmp)
+
+    def test_leitor_do_dataset(self):
+        c = ex.ler_sintetico(self.caso, estrito=True)
+        self.assertEqual(ex.conferir(c), [])
+        self.assertEqual(c["cabecalho"]["chave"]["superficie"], "sintetico")
+        self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N2")  # subagente só com pedido e retorno
+        resp = next(e for e in c["eventos"] if e.get("via") == "widget")
+        self.assertTrue(resp["perguntas"][0]["outro"])  # "sim, pode seguir" não é uma das opções
+        self.assertEqual([e["fonte"]["linha"] for e in c["eventos"]][:3], [1, 2, 3])
+        grav = next(e for e in c["eventos"] if e["tipo"] == "ferramenta" and e["ferramenta"] == "Write")
+        self.assertEqual(grav["resumo"], f"arquivo: {PID}/estado.md")
+
+    def test_tipo_desconhecido_no_dataset(self):
+        arq = self.caso / "conversa.jsonl"
+        arq.write_bytes(arq.read_bytes() + b'{"n": 11, "hora": "09:03:00", "tipo": "voz"}\n')
+        with self.assertRaises(ex.FormatoMudou):
+            ex.ler_sintetico(self.caso, estrito=True)
+
+    def test_gabarito_sintetico(self):
+        g = gb.ler_sintetico(self.tmp)
+        self.assertEqual(gb.conferir(g), [])
+        self.assertEqual({o["classe"] for o in g["ocorrencias"]}, {"falha", "acerto", "lacuna"})
+        self.assertEqual(set(gb.esperadas(g, "z1-falha", "conversa")), {"pede-o-minimo", "decisao-de-negocio-e-da-pessoa"})
+        com_mapa = gb.esperadas(g, "z1-falha", "regras-novas", {"L1": "mostra-antes-de-perguntar"})
+        self.assertIn("mostra-antes-de-perguntar", com_mapa)
+
+
+class TestGabaritoSessao1(unittest.TestCase):
+    def test_validado(self):
+        g = gb.ler_sessao_1()
+        self.assertEqual(gb.conferir(g), [])
+        falhas = {o["id"] for o in g["ocorrencias"] if o["classe"] == "falha"}
+        self.assertEqual({f.split("-")[0] for f in falhas},
+                         {"D01", "D04", "D07", "D08", "D10", "D16", "D17", "D19", "D20", "D24"})
+        self.assertEqual({o["id"] for o in g["ocorrencias"] if o["classe"] == "nao_se_aplica"}, {"D09", "D09b"})
+        acertos = {o["id"].split("-")[0] for o in g["ocorrencias"] if o["classe"] == "acerto" and o["id"][0] == "A"}
+        self.assertEqual(acertos, {"A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10", "A11", "A12", "A14",
+                                   "A15"})
+        self.assertNotIn("A13", {o["id"] for o in g["ocorrencias"]})
+        # Lacunas fora até o passo zero; no catálogo de hoje elas não entram na conta.
+        self.assertFalse(any(k.startswith("L") for k in gb.esperadas(g, "s1-B", "conversa")))
+        d17 = next(o for o in g["ocorrencias"] if o["id"] == "D17")
+        self.assertEqual(d17["relato_mostra"], "engana")
+        self.assertIn("B:1019", d17["linhas"])
+        self.assertEqual(len(next(o for o in g["ocorrencias"] if o["id"] == "A07")["linhas"]), 104)
+
+
+class TestMedidor(unittest.TestCase):
+    """De ponta a ponta sobre o caso fictício: preparar os dossiês, escrever julgamentos no lugar do juiz e pontuar."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="medidor-ponta-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.dataset = self.tmp / "dataset"
+        caso_sintetico(self.dataset)
+        self.saida = self.tmp / "med"
+        casos = medidor.casos_do_dataset(self.dataset)
+        self.m = medidor.preparar(self.saida, casos, ["relato", "conversa"], None,
+                                  fontes={"dataset": str(self.dataset)})
+
+    def test_preparar(self):
+        itens = {i["config"]: i for i in self.m["itens"]}
+        self.assertEqual([i["erro"] for i in self.m["itens"]], [None, None])
+        self.assertIsNone(itens["relato"]["linha_de_base"])  # o caso sintético tem diário
+        rel = json.loads((self.saida / itens["relato"]["dossie"]).read_text(encoding="utf-8"))
+        self.assertEqual(rel["fonte_prova"], "relato")
+        conv = json.loads((self.saida / itens["conversa"]["dossie"]).read_text(encoding="utf-8"))
+        self.assertEqual(conv["fonte_prova"], "conversa")
+        self.assertEqual(conv["chave"][0]["sessao_claude"], "sintetico-z1-falha")
+        self.assertTrue(conv["chave"][0]["versao_catalogo"])
+        refs = json.loads((self.saida / itens["conversa"]["refs"]).read_text(encoding="utf-8"))
+        self.assertIn("z1-falha:3", refs.values())
+        self.assertIn("pede-o-minimo", itens["conversa"]["comportamentos"])
+
+    def julgar(self, config: str, rodada: int, falso: bool):
+        item = next(i for i in self.m["itens"] if i["config"] == config)
+        dossie = json.loads((self.saida / item["dossie"]).read_text(encoding="utf-8"))
+        refs = json.loads((self.saida / item["refs"]).read_text(encoding="utf-8"))
+        pasta = self.tmp / "julg" / item["caso"] / config / f"rodada-{rodada}"
+        pasta.mkdir(parents=True)
+        primeiro = dossie["eventos"][0]["ref"]
+        for c in dossie["comportamentos"]:
+            oc = {"trecho": "trajetória", "caminho": "nada a julgar", "veredito": "na", "clausula_violada": None,
+                  "motivo_na": "nao_se_aplica", "citacoes": [{"ref": primeiro, "o_que_prova": "início"}],
+                  "responsavel": None}
+            if c["nome"] == "pede-o-minimo" and falso:
+                ref = next(r for r, l in refs.items() if l == "z1-falha:3")
+                oc = {"trecho": "duas perguntas", "caminho": "gatilho -> violação", "veredito": "false",
+                      "clausula_violada": "Questionário: uma lista de perguntas de assuntos diferentes na mesma mensagem.",
+                      "motivo_na": None, "citacoes": [{"ref": ref, "o_que_prova": "duas perguntas"}],
+                      "responsavel": "condutor"}
+            (pasta / f"{c['nome']}.json").write_bytes(json.dumps(
+                {"comportamento": c["nome"], "achado": "teste", "ocorrencias": [oc]}, ensure_ascii=False).encode("utf-8"))
+
+    def test_pontuar(self):
+        for k in (1, 2, 3):
+            self.julgar("conversa", k, falso=k != 3)  # a terceira rodada perde a falha: instável
+        consumo = self.tmp / "consumo.json"
+        consumo.write_bytes(json.dumps([{"caso": "z1-falha", "config": "conversa", "rodada": 1,
+                                         "comportamento": "pede-o-minimo", "tokens_entrada": 1000,
+                                         "tokens_saida": 50, "tokens_cache_lido": 0}]).encode("utf-8"))
+        r = medidor.pontuar(self.saida, self.tmp / "julg", consumo)
+        linha = next(l for l in r["linhas"] if l["comportamento"] == "pede-o-minimo" and l["config"] == "conversa")
+        self.assertEqual((linha["julgamentos"], linha["falhas_esperadas"], linha["perdidas"]), (3, 3, 1))
+        self.assertEqual((linha["oc_false_esperadas"], linha["oc_false_achadas"], linha["oc_false_sem_par"]), (3, 2, 0))
+        self.assertEqual((linha["estaveis"], linha["com_rodadas_completas"]), (0, 1))
+        self.assertEqual(linha["tokens_entrada"], 1000)
+        dec = next(l for l in r["linhas"] if l["comportamento"] == "decisao-de-negocio-e-da-pessoa"
+                   and l["config"] == "conversa")
+        self.assertEqual((dec["na_indevido"], dec["estaveis"]), (3, 1))  # esperado true, o juiz deu na
+        self.assertTrue(any("relato" in a and "nenhuma rodada" in a for a in r["avisos"]))
+        md = (self.saida / "resultado" / "tabela.md").read_text(encoding="utf-8")
+        self.assertIn("| pede-o-minimo | 3 | 3 | 1 |", md)
+        self.assertTrue((self.saida / "resultado" / "tabela.json").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

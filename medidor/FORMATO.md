@@ -55,8 +55,14 @@ em `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl` (`extrator.gravar_para_juiz`). A 
 - **N2** conversa com conteúdo: as falas da pessoa e do condutor, o pensamento, os widgets e as chamadas de ferramenta com entrada e saída, **mas falta a transcrição de algum subagente pedido**.
 - **N3** conversa completa: o N2 mais a transcrição de todo subagente pedido (ou nenhum subagente pedido).
 
-O extrator diz o nível pelo que achou, nunca pelo que gostaria de ter. Pensamento vazio (assinado) não baixa o nível:
-pensamento não é fala.
+O extrator diz o nível pelo que achou, nunca pelo que gostaria de ter. Regras:
+- **N2 pede o texto das falas** (da pessoa e do condutor) **e dos widgets** (pergunta e resposta). Sem isso, é N1.
+- A entrada ou a saída de uma ferramenta que faltar **não** baixa de N2 (um tracing sem elas ainda mostra o que a
+  pessoa viu e disse). O leitor põe `entrada: null` ou `texto: null` e um aviso no cabeçalho
+  ("ferramentas sem entrada ou saída").
+- Pensamento vazio (assinado) não baixa o nível: pensamento não é fala.
+- **Conversa sem nenhum evento não é `conversa/1`:** o leitor recusa e não grava (o `conferir` dá erro). Para o juiz,
+  é o mesmo que não ter a conversa: a conduta sai "não confiável" (D52).
 
 ## Evento: campos comuns
 
@@ -97,8 +103,11 @@ A pergunta pelo widget (no Code, a ferramenta `AskUserQuestion`).
 - `mostrado = true`. O conteúdo que só aparece aqui é a classe **W** (regra b da D59).
 
 ### `ferramenta`
-Uma chamada de ferramenta (fora o widget, a skill e o pedido de subagente, que também são `ferramenta` com o nome
-deles; veja `resumo`).
+Uma chamada de ferramenta. **Um evento por chamada:**
+- o widget sai **só** como `widget_pergunta`, e a skill **só** como `skill` (nenhum `ferramenta` a mais);
+- o pedido de subagente (`Agent`, `Task`) sai como `ferramenta` (é o pedido que a V1 casa pelo `tool_use_id`) e,
+  depois, `agente_inicio` e `agente_fim`;
+- a chamada que deu erro sai **só** como `ferramenta_falhou`, sem `ferramenta` antes.
 - `ferramenta`: o nome (`Read`, `Write`, `Edit`, `Bash`, `Agent`, `mcp__...`).
 - `resumo`: o texto que as funções da V1 leem, no padrão do hook da V1:
   - `Read`, `Write`, `Edit`, `MultiEdit`: `arquivo: <caminho>`;
@@ -114,7 +123,8 @@ O que a ferramenta devolveu.
 - `ferramenta`, `tool_use_id`, `texto` (a saída em texto).
 
 ### `ferramenta_falhou`
-A chamada que deu erro (como na V1, entra na lista `falhas` do dossiê).
+A chamada que deu erro, **no lugar** do evento `ferramenta` dela (como no diário da V1; entra na lista `falhas` do
+dossiê e não conta duas vezes nas escritas). Widget sem resposta também vira `ferramenta_falhou`.
 - `ferramenta`, `resumo` (o da chamada), `tool_use_id`, `texto` (o erro).
 
 ### `skill`
