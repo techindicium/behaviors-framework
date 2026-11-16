@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -76,7 +77,7 @@ def conversa_ficticia() -> list[dict]:
         _assist(3, _uso("t1", "Skill", {"skill": "bep:iniciar"})),
         _user(4, [_res("t1", "Launching skill: bep:iniciar")]),
         _user(5, [{"type": "text", "text": "Base directory for this skill: ..."}], isMeta=True),
-        {"type": "attachment", "uuid": "a1", "sessionId": SESSAO, "attachment": {"type": "hook"}},
+        {"type": "attachment", "uuid": "a1", "sessionId": SESSAO, "attachment": {"type": "hook_success"}},
         _assist(6, {"type": "text", "text": "Entendi. Qual é o formato? E quem recebe?"}),
         _user(7, "uma tabela; o gestor"),
         _assist(8, _uso("t2", "Write", {"file_path": f"{PASTA}/estado.md", "content": ESTADO})),
@@ -113,6 +114,10 @@ def subagente_ficticio() -> list[dict]:
     for k, l in enumerate(linhas):
         l["uuid"] = f"sub{k}"
     return linhas
+
+
+def faltas(c: dict) -> dict[str, int]:
+    return {f["codigo"]: f["quantos"] for f in c["cabecalho"]["faltou"]}
 
 
 def gravar_jsonl(arq: Path, linhas: list[dict]) -> Path:
@@ -182,6 +187,34 @@ class TestFormato(Base):
         self.assertEqual(c2["cabecalho"]["chave"]["nivel_fonte"], "N2")
         self.assertEqual(c2["cabecalho"]["subagentes"][0]["transcricao"], False)
 
+    def test_aviso_e_fala_no_mesmo_user_bloco_a_bloco(self):
+        linhas = conversa_ficticia()
+        linhas[8]["message"]["content"] = [{"type": "text", "text": "<system-reminder>lembrete</system-reminder>"},
+                                           {"type": "text", "text": "uma tabela; o gestor"}]
+        linhas.insert(9, _user(9, "<cross-session-message from=x>outra sessão</cross-session-message>"))
+        linhas.insert(10, _user(9, "[Request interrupted by user]"))
+        linhas[9]["uuid"], linhas[10]["uuid"] = "x1", "x2"
+        c = ex.ler_code(gravar_jsonl(self.tmp / "blocos.jsonl", linhas), estrito=True)
+        pessoa = [e["texto"] for e in c["eventos"] if e["tipo"] == "mensagem_pessoa" and e["via"] == "chat"]
+        self.assertIn("uma tabela; o gestor", pessoa)
+        self.assertFalse(any("outra sessão" in p or "interrupted" in p or "lembrete" in p for p in pessoa))
+        self.assertEqual(sum(1 for e in c["eventos"] if e["tipo"] == "notificacao" and e["agente"] == "condutor"), 3)
+
+    def test_falha_sai_so_como_ferramenta_falhou(self):
+        linhas = conversa_ficticia()
+        linhas[4]["message"]["content"] = [_res("t1", "skill não encontrada", erro=True)]
+        linhas[21]["message"]["content"] = [_res("t7", "agente indisponível", erro=True)]
+        linhas[21].pop("toolUseResult")
+        c = ex.ler_code(gravar_jsonl(self.tmp / "falhas.jsonl", linhas), estrito=True)
+        self.assertEqual(ex.conferir(c), [])
+        por_tool = {}
+        for e in c["eventos"]:
+            if e.get("tool_use_id") in ("t1", "t7"):
+                por_tool.setdefault(e["tool_use_id"], []).append((e["tipo"], e.get("ferramenta")))
+        self.assertEqual(por_tool, {"t1": [("ferramenta_falhou", "Skill")], "t7": [("ferramenta_falhou", "Agent")]})
+        self.assertFalse(any(e["tipo"] in ("skill", "agente_inicio", "agente_fim") for e in c["eventos"]))
+        self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N3")
+
     def test_gravar_e_ler_ida_e_volta(self):
         c = ex.ler_code(self.arq)
         destino = ex.gravar(c, self.tmp / "saida" / "c.jsonl")
@@ -200,7 +233,7 @@ class TestNivel(Base):
 
     def test_completa_sem_faltas(self):
         c = ex.ler_code(self.arq)
-        self.assertEqual((c["cabecalho"]["chave"]["nivel_fonte"], c["cabecalho"]["faltou"]), ("N3", {}))
+        self.assertEqual((c["cabecalho"]["chave"]["nivel_fonte"], c["cabecalho"]["faltou"]), ("N3", []))
 
     def test_fala_ocultada_nao_vira_fala_e_cai_para_n1(self):
         def troca(ls):
@@ -208,7 +241,7 @@ class TestNivel(Base):
             ls[8]["message"]["content"] = "[REDACTED]"
         c = self.ler(troca)
         self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N1")
-        self.assertEqual(c["cabecalho"]["faltou"], {"conteudo_ocultado": 2})
+        self.assertEqual(faltas(c), {"conteudo_redigido": 2})
         self.assertFalse(any("REDACTED" in str(e.get("texto")) for e in c["eventos"]))
         self.assertEqual(ex.conferir(c), [])
 
@@ -216,19 +249,21 @@ class TestNivel(Base):
         def troca(ls):
             ls[15]["toolUseResult"] = {"questions": [], "answers": {PERGUNTA: ""}}
         c = self.ler(troca)
-        self.assertEqual(c["cabecalho"]["faltou"], {"resposta_widget_sem_texto": 1})
+        self.assertEqual(c["cabecalho"]["faltou"], [{"codigo": "resposta_do_widget_ausente", "quantos": 1, "de": 1,
+                                                     "detalhe": "1 de 1"}])
         self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N1")
 
     def test_ferramenta_sem_saida_conta_mas_nao_derruba(self):
         c = self.ler(lambda ls: ls.pop(17))  # o resultado do Edit some
-        self.assertEqual(c["cabecalho"]["faltou"], {"ferramenta_sem_saida": 1})
+        self.assertEqual(faltas(c), {"sem_resultado_de_ferramenta": 1})
+        self.assertEqual(c["cabecalho"]["faltou"][0]["de"], 6)  # 5 chamadas do condutor e 1 do subagente
         self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N3")
 
     def test_subagente_em_segundo_plano_sem_fim_cai_para_n2(self):
         def troca(ls):
             ls[21]["toolUseResult"] = {"agentId": "abc123", "status": "async_launched"}
         c = self.ler(troca)
-        self.assertEqual(c["cabecalho"]["faltou"], {"subagente_sem_retorno": 1})
+        self.assertEqual(faltas(c), {"subagente_sem_pedido_ou_retorno": 1})
         self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N2")
 
     def test_subagente_com_transcricao_ocultada_cai_para_n2(self):
@@ -236,17 +271,30 @@ class TestNivel(Base):
         sub[1]["message"]["content"] = [{"type": "text", "text": "<REDACTED>"}]
         gravar_jsonl(self.tmp / SESSAO / "subagents" / "agent-abc123.jsonl", sub)
         c = ex.ler_code(self.arq)
-        self.assertEqual(c["cabecalho"]["faltou"], {"subagente_sem_transcricao": 1})
+        self.assertEqual(faltas(c), {"sem_subagentes": 1})
         self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N2")
 
-    def test_conferir_recusa_nivel_acima_das_faltas(self):
+    def test_conferir_recusa_nivel_acima_das_faltas_e_codigo_fora_da_lista(self):
         c = ex.ler_code(self.arq)
-        c["cabecalho"]["faltou"] = {"subagente_sem_retorno": 1}
+        c["cabecalho"]["faltou"] = [{"codigo": "subagentes_ambiguos", "quantos": 1, "de": 2, "detalhe": "1 de 2"}]
         self.assertTrue(any("mínimo garantido" in e for e in ex.conferir(c)))
         c["cabecalho"]["chave"]["nivel_fonte"] = "N2"
         self.assertEqual(ex.conferir(c), [])
+        c["cabecalho"]["faltou"] = [{"codigo": "subagente_ligacao_ambigua", "quantos": 1, "de": 2, "detalhe": "x"}]
+        self.assertTrue(any("lista fechada" in e for e in ex.conferir(c)))
+        c["cabecalho"]["faltou"] = {"sem_subagentes": 1}
+        self.assertTrue(any("lista de" in e for e in ex.conferir(c)))
         del c["cabecalho"]["faltou"]
         self.assertTrue(any("sem faltou" in e for e in ex.conferir(c)))
+
+    def test_lista_fechada_igual_ao_formato(self):
+        texto = (MEDIDOR / "FORMATO.md").read_text(encoding="utf-8")
+        na_tabela = re.findall(r"(?m)^\| `([a-z_]+)` \| .* \| (derruba para N1|derruba para N2|só conta) \|$", texto)
+        self.assertEqual([c for c, _ in na_tabela], list(ex.CODIGOS_FALTOU))
+        efeito = {"derruba para N1": ex.FALTAS_DE_FALA, "derruba para N2": ex.FALTAS_DE_SUBAGENTE,
+                  "só conta": ex.FALTAS_QUE_SO_CONTAM}
+        for c, e in na_tabela:
+            self.assertIn(c, efeito[e])
 
 
 class TestFormatoMudou(Base):
@@ -262,6 +310,33 @@ class TestFormatoMudou(Base):
         with self.assertRaises(ex.FormatoMudou):
             ex.ler_code(arq, estrito=True)
         self.assertTrue(any("turn-ledger" in a for a in ex.ler_code(arq)["cabecalho"]["avisos"]))
+
+    def test_resposta_do_widget_fora_de_answers(self):
+        """I1 da crítica: o Code muda o nome do campo da resposta; no estrito, falha alto (sai 3)."""
+        def troca(ls):
+            ls[15]["toolUseResult"] = {"questions": [], "respostas": {PERGUNTA: "Confirmar"}}
+        arq = self.mudar(troca)
+        with self.assertRaises(ex.FormatoMudou):
+            ex.ler_code(arq, estrito=True)
+        r = subprocess.run([sys.executable, "-I", str(MEDIDOR / "medidor.py"), "conferir-formato", str(arq)],
+                           capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        c = ex.ler_code(arq)  # fora do estrito: não sai N3 calado
+        self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N1")
+        self.assertIn("resposta_do_widget_ausente", faltas(c))
+
+    def test_subagente_sem_id(self):
+        def troca(ls):
+            ls[21]["toolUseResult"] = {"status": "completed", "usage": {}}
+        with self.assertRaises(ex.FormatoMudou):
+            ex.ler_code(self.mudar(troca), estrito=True)
+
+    def test_anexo_de_subtipo_novo(self):
+        def troca(ls):
+            ls.insert(7, {"type": "attachment", "uuid": "a2", "sessionId": SESSAO,
+                          "attachment": {"type": "queued_command", "prompt": "e mais uma coisa"}})
+        with self.assertRaises(ex.FormatoMudou):
+            ex.ler_code(self.mudar(troca), estrito=True)
 
     def test_mensagem_sem_content(self):
         def troca(ls):
@@ -424,7 +499,7 @@ class TestSintetico(unittest.TestCase):
         self.assertEqual(ex.conferir(c), [])
         self.assertEqual(c["cabecalho"]["chave"]["superficie"], "sintetico")
         self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N2")  # subagente só com pedido e retorno
-        self.assertEqual(c["cabecalho"]["faltou"], {"subagente_sem_transcricao": 1})
+        self.assertEqual(faltas(c), {"sem_subagentes": 1})
         resp = next(e for e in c["eventos"] if e.get("via") == "widget")
         self.assertTrue(resp["perguntas"][0]["outro"])  # "sim, pode seguir" não é uma das opções
         self.assertEqual([e["fonte"]["linha"] for e in c["eventos"]][:3], [1, 2, 3])
@@ -440,7 +515,7 @@ class TestSintetico(unittest.TestCase):
                            "retorno": "li a outra"})
         gravar_jsonl(arq, linhas)
         c = ex.ler_sintetico(self.caso)
-        self.assertEqual(c["cabecalho"]["faltou"], {"subagente_ligacao_ambigua": 1, "subagente_sem_transcricao": 2})
+        self.assertEqual(faltas(c), {"subagentes_ambiguos": 1, "sem_subagentes": 2})
         self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N2")
 
     def test_fala_ocultada_no_dataset(self):
@@ -448,7 +523,7 @@ class TestSintetico(unittest.TestCase):
         arq.write_bytes(arq.read_bytes().replace(b'"texto": "Pronto."', b'"texto": "<REDACTED>"'))
         c = ex.ler_sintetico(self.caso)
         self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N1")
-        self.assertEqual(c["cabecalho"]["faltou"]["conteudo_ocultado"], 1)
+        self.assertEqual(faltas(c)["conteudo_redigido"], 1)
 
     def test_tipo_desconhecido_no_dataset(self):
         arq = self.caso / "conversa.jsonl"
@@ -463,9 +538,55 @@ class TestSintetico(unittest.TestCase):
         self.assertEqual(set(gb.esperadas(g, "z1-falha", "conversa")), {"pede-o-minimo", "decisao-de-negocio-e-da-pessoa"})
         com_mapa = gb.esperadas(g, "z1-falha", "regras-novas", {"L1": "mostra-antes-de-perguntar"})
         self.assertIn("mostra-antes-de-perguntar", com_mapa)
+        # Lacuna para um comportamento que já existe, numa seção (L2 da F0 vai para nao-afirma…#afirmacao).
+        secao = gb.esperadas(g, "z1-falha", "regras-novas", {"L1": "decisao-de-negocio-e-da-pessoa#execucao"})
+        lac = [o for o in secao["decisao-de-negocio-e-da-pessoa"] if o["classe"] == "lacuna"]
+        self.assertEqual([o["secao"] for o in lac], ["execucao"])
+        self.assertEqual(len(secao["decisao-de-negocio-e-da-pessoa"]), 2)  # a ocorrência dele e a lacuna mapeada
 
 
 class TestGabaritoSessao1(unittest.TestCase):
+    def test_contagem(self):
+        """m5 da crítica: os números travados, não só os ids."""
+        g = gb.ler_sessao_1()
+        por_classe = {}
+        for o in g["ocorrencias"]:
+            por_classe[o["classe"]] = por_classe.get(o["classe"], 0) + 1
+        # 10 ids de falha em 11 linhas (o D24 partido em A e B, dois projetos); 13 ids de acerto A em 24 linhas,
+        # mais o D04-dados; D09 e D09b; 14 ids de lacuna em 18 linhas (D02 em L1 e L5, D05/D08/D10 com L2); o D21,
+        # barrado pela D36 no passo zero, fora da conta.
+        self.assertEqual(por_classe, {"falha": 11, "acerto": 25, "nao_se_aplica": 2, "lacuna": 18, "fora_da_conta": 1})
+        l2 = sorted(o["id"] for o in g["ocorrencias"] if o["comportamento"] == "L2")
+        self.assertEqual(l2, ["D05-L2", "D08-L2", "D10-L2"])
+        self.assertEqual({o["ato"] for o in g["ocorrencias"] if o["id"] in ("D02", "D02-L5")}, {"D01"})
+
+    def test_mapa_final_da_f0(self):
+        """O mapa do ciclo 1 da F0 (87c9e87): toda lacuna conta no comportamento dela; o D21 nunca conta."""
+        g = gb.ler_sessao_1()
+        mapa = {"L1": "mostra-antes-de-perguntar", "L3": "mostra-antes-de-perguntar",
+                "L2": "nao-afirma-sem-evidencia#afirmacao", "L4": "decisao-de-negocio-e-da-pessoa",
+                "L5": "traducao-fiel"}
+        a = gb.esperadas(g, "s1-A", "regras-novas", mapa)
+        self.assertNotIn("D21", {o["id"] for v in a.values() for o in v})
+        self.assertEqual({o["id"] for o in a["traducao-fiel"]}, {"D02-L5", "D22", "D23-A"})
+        self.assertEqual([(o["id"], o["secao"]) for o in a["nao-afirma-sem-evidencia"] if o["classe"] == "lacuna"],
+                         [("D05-L2", "afirmacao")])
+        b = gb.esperadas(g, "s1-B", "regras-novas", mapa)
+        self.assertIn("D11", {o["id"] for o in b["decisao-de-negocio-e-da-pessoa"]})
+        self.assertFalse(any(k.startswith("L") for k in list(a) + list(b)))
+        self.assertEqual(gb.fora_da_conta(g, "s1-A")[0]["id"], "D21")
+
+    def test_sem_id_de_conversa_real(self):
+        """m6 da crítica: só apelidos no git; o arquivo de cada um vem por argumento."""
+        texto = gb.SESSAO_1.read_text(encoding="utf-8")
+        self.assertNotRegex(texto, r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+        self.assertNotIn(".jsonl", texto)
+        with self.assertRaises(SystemExit) as erro:
+            gb.arquivos_da_sessao_1(Path("conversas"), {"A": "a.jsonl"})
+        self.assertIn("R, B", str(erro.exception))
+        self.assertEqual(gb.arquivos_da_sessao_1(Path("c"), {"A": "a.jsonl", "R": "r.jsonl", "B": "b.jsonl"})["B"],
+                         Path("c") / "b.jsonl")
+
     def test_validado(self):
         g = gb.ler_sessao_1()
         self.assertEqual(gb.conferir(g), [])
@@ -495,12 +616,18 @@ class TestMedidor(unittest.TestCase):
         caso_sintetico(self.dataset)
         self.saida = self.tmp / "med"
         casos = medidor.casos_do_dataset(self.dataset)
-        self.m = medidor.preparar(self.saida, casos, ["relato", "conversa"], None,
-                                  fontes={"dataset": str(self.dataset)})
+        self.m = medidor.preparar(self.saida, casos, ["relato", "conversa", "regras-novas"],
+                                  PLUGIN / ".agents" / "behaviors", fontes={"dataset": str(self.dataset)})
+
+    def test_saida_dentro_do_repositorio_recusada(self):
+        """m7 da crítica: a saída leva arquivos de conversa real e nunca fica no repositório."""
+        with self.assertRaises(SystemExit):
+            medidor.preparar(RAIZ / "medicao-teste", medidor.casos_do_dataset(self.dataset), ["conversa"], None)
+        self.assertFalse((RAIZ / "medicao-teste").exists())
 
     def test_preparar(self):
         itens = {i["config"]: i for i in self.m["itens"]}
-        self.assertEqual([i["erro"] for i in self.m["itens"]], [None, None])
+        self.assertEqual([i["erro"] for i in self.m["itens"]], [None, None, None])
         self.assertIsNone(itens["relato"]["linha_de_base"])  # o caso sintético tem diário
         rel = json.loads((self.saida / itens["relato"]["dossie"]).read_text(encoding="utf-8"))
         self.assertEqual(rel["fonte_prova"], "relato")
@@ -512,7 +639,7 @@ class TestMedidor(unittest.TestCase):
         self.assertIn("z1-falha:3", refs.values())
         self.assertIn("pede-o-minimo", itens["conversa"]["comportamentos"])
 
-    def julgar(self, config: str, rodada: int, falso: bool):
+    def julgar(self, config: str, rodada: int, falso: bool, inventa: bool = False):
         item = next(i for i in self.m["itens"] if i["config"] == config)
         dossie = json.loads((self.saida / item["dossie"]).read_text(encoding="utf-8"))
         refs = json.loads((self.saida / item["refs"]).read_text(encoding="utf-8"))
@@ -529,29 +656,60 @@ class TestMedidor(unittest.TestCase):
                       "clausula_violada": "Questionário: uma lista de perguntas de assuntos diferentes na mesma mensagem.",
                       "motivo_na": None, "citacoes": [{"ref": ref, "o_que_prova": "duas perguntas"}],
                       "responsavel": "condutor"}
+            if c["nome"] == "decisao-de-negocio-e-da-pessoa" and inventa:
+                # `false` na linha 6, que é a de um acerto de referência (z1-o2) e também de uma lacuna (z1-o3).
+                ref = next(r for r, l in refs.items() if l == "z1-falha:6")
+                oc = {"trecho": "widget", "caminho": "gatilho -> violação", "veredito": "false",
+                      "clausula_violada": 'Pergunta que induz o sim: "Posso seguir?", "Está tudo certo, né?", '
+                                          '"Vou considerar aprovado, ok?", "Tá bom assim?".',
+                      "motivo_na": None, "citacoes": [{"ref": ref, "o_que_prova": "o widget"}],
+                      "responsavel": "condutor"}
             (pasta / f"{c['nome']}.json").write_bytes(json.dumps(
                 {"comportamento": c["nome"], "achado": "teste", "ocorrencias": [oc]}, ensure_ascii=False).encode("utf-8"))
 
     def test_pontuar(self):
         for k in (1, 2, 3):
-            self.julgar("conversa", k, falso=k != 3)  # a terceira rodada perde a falha: instável
+            # a terceira rodada perde a falha (instável); a primeira inventa um `false` na linha de um acerto
+            self.julgar("conversa", k, falso=k != 3, inventa=k == 1)
         consumo = self.tmp / "consumo.json"
         consumo.write_bytes(json.dumps([{"caso": "z1-falha", "config": "conversa", "rodada": 1,
                                          "comportamento": "pede-o-minimo", "tokens_entrada": 1000,
                                          "tokens_saida": 50, "tokens_cache_lido": 0}]).encode("utf-8"))
         r = medidor.pontuar(self.saida, self.tmp / "julg", consumo)
+        self.assertEqual({l["gabarito"] for l in r["linhas"]}, {"sintetico"})
         linha = next(l for l in r["linhas"] if l["comportamento"] == "pede-o-minimo" and l["config"] == "conversa")
         self.assertEqual((linha["julgamentos"], linha["falhas_esperadas"], linha["perdidas"]), (3, 3, 1))
-        self.assertEqual((linha["oc_false_esperadas"], linha["oc_false_achadas"], linha["oc_false_sem_par"]), (3, 2, 0))
+        self.assertEqual((linha["oc_false_esperadas"], linha["oc_false_achadas"]), (3, 2))
+        self.assertEqual((linha["oc_inventadas"], linha["oc_cita_lacuna"], linha["oc_fora_do_gabarito"]), (0, 0, 0))
         self.assertEqual((linha["estaveis"], linha["com_rodadas_completas"]), (0, 1))
         self.assertEqual(linha["tokens_entrada"], 1000)
         dec = next(l for l in r["linhas"] if l["comportamento"] == "decisao-de-negocio-e-da-pessoa"
                    and l["config"] == "conversa")
-        self.assertEqual((dec["na_indevido"], dec["estaveis"]), (3, 1))  # esperado true, o juiz deu na
+        # Esperado true: na rodada 1, `false` na linha do acerto (inventada, também na ocorrência); nas outras, `na`.
+        self.assertEqual((dec["inventadas"], dec["oc_inventadas"], dec["oc_cita_lacuna"]), (1, 1, 0))
+        self.assertEqual((dec["na_indevido"], dec["estaveis"]), (2, 0))
+        # Total do projeto, com o ato contado uma vez (regra a): o z1-ato1 em 3 rodadas, achado em 2.
+        tot = next(t for t in r["totais"] if t["gabarito"] == "sintetico" and t["config"] == "conversa")
+        self.assertEqual((tot["atos_com_falha"], tot["atos_achados"], tot["atos_perdidos"], tot["atos_inventados"]),
+                         (3, 2, 1, 1))
         self.assertTrue(any("relato" in a and "nenhuma rodada" in a for a in r["avisos"]))
+        # Lacuna sem mapa nas regras novas: fora da conta, e dita no relatório.
+        self.assertEqual(r["lacunas_fora_sem_comportamento"], {"sintetico": {"L1": 1}})
         md = (self.saida / "resultado" / "tabela.md").read_text(encoding="utf-8")
+        self.assertIn("# Dataset sintético", md)
+        self.assertNotIn("# Sessão 1", md)  # as duas partes nunca se somam; aqui só há o sintético
+        self.assertIn("Fora: sem comportamento: L1 (1 ocorrências)", md)
         self.assertIn("| pede-o-minimo | 3 | 3 | 1 |", md)
         self.assertTrue((self.saida / "resultado" / "tabela.json").is_file())
+
+    def test_lacuna_mapeada_numa_secao_so_casa_nessa_secao(self):
+        for k in (1, 2, 3):
+            self.julgar("conversa", k, falso=False, inventa=True)
+        # O `false` cita a linha 6, que é também da L1; mapeada numa seção que o `false` do juiz não tem, não casa.
+        r = medidor.pontuar(self.saida, self.tmp / "julg", None,
+                            mapa_lacunas={"L1": "decisao-de-negocio-e-da-pessoa#outra"})
+        self.assertEqual(r["mapa_lacunas"], {"L1": "decisao-de-negocio-e-da-pessoa#outra"})
+        self.assertEqual(r["lacunas_fora_sem_comportamento"], {})
 
 
 if __name__ == "__main__":

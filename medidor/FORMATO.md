@@ -35,7 +35,7 @@ em `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl` (`extrator.gravar_para_juiz`). A 
 | `chave` | objeto | **A chave de cruzamento da D53** (abaixo). |
 | `origem` | objeto | `{"leitor": "code-jsonl" \| "dataset-sintetico" \| "monitoramento:<adaptador>", "arquivo": <nome, sem caminho da máquina> \| null, "versao_leitor": "<n>"}` |
 | `subagentes` | lista | Um item por subagente pedido: `{"agent_id", "agente", "pedido_tool_use_id", "transcricao": true \| false}`. |
-| `faltou` | objeto | `{<falta>: <contagem>}`, só as que ocorreram (`{}` quando nada faltou). As faltas e o efeito no nível estão em "`nivel_fonte`". |
+| `faltou` | lista | **No cabeçalho** (não ao lado dele): `[{"codigo", "quantos", "de", "detalhe"}]`, só as faltas que ocorreram (`[]` quando nada faltou). Os códigos e o efeito no nível estão em "`nivel_fonte`". |
 | `avisos` | lista de textos | O que o leitor deixou de fora ou não entendeu (linha de tipo desconhecido, compactação, subagente sem transcrição). |
 
 ### `chave` (D53)
@@ -53,22 +53,53 @@ em `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl` (`extrator.gravar_para_juiz`). A 
 
 - **N0** relato: o que o condutor e a ferramenta do registro escreveram (os arquivos e os eventos `evento/1`).
 - **N1** metadados: horas, tipos e ferramentas, sem o texto das falas.
-- **N2** conversa com conteúdo: as falas da pessoa e do condutor, o pensamento, os widgets e as chamadas de ferramenta com entrada e saída, **mas falta a transcrição de algum subagente pedido**.
-- **N3** conversa completa: o N2 mais a transcrição de todo subagente pedido (ou nenhum subagente pedido).
+- **N2** conversa com conteúdo: todas as falas da pessoa e do condutor e os widgets com texto; falta algo dos subagentes.
+- **N3** conversa completa: o N2 mais todo subagente pedido ligado e com a transcrição inteira (ou nenhum pedido).
 
-**O nível é o mínimo garantido, nunca o melhor caso** (regra da orquestradora, crítica I3 da F3; vale igual no
-extrator e na F3). Cada falta é contada em `faltou`, e o nível sai das faltas (`extrator.nivel_pelas_faltas`):
-- **N2** só se **toda** fala da pessoa e do condutor e **toda** resposta de widget tiver texto. Uma falta de fala
-  (`fala_sem_texto`, `resposta_widget_sem_texto`, `conteudo_ocultado`) derruba para **N1**.
-- **N3** só se, além disso, **todo** subagente tiver o pedido e o retorno ligados sem ambiguidade e a transcrição dele
-  inteira. `subagente_sem_transcricao`, `subagente_sem_retorno` ou `subagente_ligacao_ambigua` derrubam para **N2**.
-  Subagentes do mesmo tipo em paralelo, sem um id que os ligue (só pela ordem), são ambíguos.
-- **Ferramenta sem entrada ou saída** (`ferramenta_sem_entrada`, `ferramenta_sem_saida`) **não** derruba o N2: um
-  tracing sem elas ainda mostra o que a pessoa viu e disse. Mas entra em `faltou` com a contagem.
-- **Conteúdo ocultado** pela fonte (marcadores como `<REDACTED>`, `[REDACTED]`): **nunca vira fala**. O evento não
-  sai, e a falta é contada.
+**Como se calcula o nível (regra única, igual no extrator e na F3).** O nível é o **mínimo garantido, nunca o melhor
+caso**. O leitor conta cada falta em `faltou` com um código da lista fechada abaixo, e o nível sai só dos códigos
+presentes (`extrator.nivel_pelas_faltas`):
+1. algum código da coluna "derruba para N1" → **N1**;
+2. senão, algum da coluna "derruba para N2" → **N2**;
+3. senão → **N3**.
+
+Assim, **N2** pede que toda fala da pessoa e do condutor e toda resposta de widget tenham texto; **N3** pede, além
+disso, que todo subagente tenha o pedido e o retorno ligados sem ambiguidade e a transcrição dele inteira. Subagentes
+do mesmo tipo em paralelo, sem um id que os ligue (só pela ordem), são ambíguos. O N0 é do relato e nunca sai de um
+leitor de conversa.
+
+**Lista fechada dos códigos de `faltou`.** Código novo só entra aqui primeiro (e a orquestradora repassa às frentes).
+
+| Código | Quando | Efeito |
+|---|---|---|
+| `sem_conteudo` | nenhuma fala com texto (a captura de conteúdo está desligada) | derruba para N1 |
+| `falas_da_pessoa_sem_texto` | fala da pessoa sem texto | derruba para N1 |
+| `respostas_sem_texto` | fala do condutor sem texto | derruba para N1 |
+| `conteudo_redigido` | texto com marca de redação (`<REDACTED>`, `[REDACTED]`): **nunca vira fala**, o evento não sai | derruba para N1 |
+| `resposta_do_widget_ausente` | widget sem a resposta da pessoa (fora a recusa, que é ato dela) | derruba para N1 |
+| `widget_sem_perguntas` | widget sem o texto das perguntas | derruba para N1 |
+| `sem_falas_da_pessoa` | nenhuma fala da pessoa na conversa | derruba para N1 |
+| `sem_respostas_do_condutor` | nenhuma fala do condutor na conversa | derruba para N1 |
+| `sem_subagentes` | subagente pedido sem a transcrição (os eventos dele) ligada e inteira | derruba para N2 |
+| `subagentes_ambiguos` | pedidos do mesmo tipo em paralelo, sem id que os ligue | derruba para N2 |
+| `subagentes_sem_pedido` | subagente com eventos e sem o pedido ligado | derruba para N2 |
+| `subagente_sem_pedido_ou_retorno` | pedido de subagente sem o retorno (ou sem o texto do pedido) | derruba para N2 |
+| `agente_sem_pai` | eventos com id de agente sem o agente que os abriu | derruba para N2 |
+| `fala_cortada` | fala com texto, mas cortado pela fonte; o evento leva `cortado: true` ("N de M": M é o total de falas) | só conta |
+| `sem_entrada_de_ferramenta` | chamada sem a entrada | só conta |
+| `entrada_ilegivel` | entrada que não é um objeto | só conta |
+| `sem_resultado_de_ferramenta` | chamada sem a saída | só conta |
+| `nome_generico` | ferramenta com nome genérico da fonte | só conta |
+| `conteudo_cortado` | registro que a fonte diz ter cortado (decisão da orquestradora: não baixa) | só conta |
+| `entrada_de_subagente` | pedido recebido por subagente deixado de fora (não é fala da pessoa) | só conta |
+| `registros_sem_sessao` | registros sem o id da sessão, deixados de fora | só conta |
+| `registros_de_outra_sessao` | registros de outra sessão, deixados de fora | só conta |
+| `superficie_desconhecida` | nem o pedido nem os registros dizem a superfície | só conta |
+
+Cada item é `{"codigo", "quantos", "de", "detalhe"}`: `quantos` (≥ 1) e `de` (o total do que podia faltar, ou `null`
+quando não há um total) dão o "9 de 10"; `detalhe` é texto livre. Códigos que não ocorreram não aparecem.
 - Pensamento vazio (assinado) não é falta: pensamento não é fala.
-- O `conferir` recusa um `nivel_fonte` acima do que o `faltou` permite.
+- O `conferir` recusa código fora da lista e um `nivel_fonte` acima do que o `faltou` permite.
 - **Conversa sem nenhum evento não é `conversa/1`:** o leitor recusa e não grava (o `conferir` dá erro). Para o juiz,
   é o mesmo que não ter a conversa: a conduta sai "não confiável" (D52).
 
@@ -99,6 +130,12 @@ A fala visível do condutor (bloco de texto da resposta do modelo).
 - `fim_do_turno`: `true` na última fala antes da próxima mensagem da pessoa (ou do fim da conversa).
 - Texto de subagente usa o mesmo tipo, com `agente` do subagente e `mostrado = false`: a pessoa não vê.
 
+**Fala cortada** (`mensagem_pessoa` e `mensagem_condutor`): quando a fonte guardou o texto, mas cortado, o evento
+leva `cortado: true`, e o cabeçalho conta `fala_cortada` em `faltou`. O campo só existe nesse caso (sem ele, a fala
+está inteira). **O corte não derruba o nível**; só a falta de texto derruba (`falas_da_pessoa_sem_texto`,
+`respostas_sem_texto`). No `.jsonl` do Code a fala não vem cortada, então o extrator do Code não usa o campo; ele é
+da F3 e da F4.
+
 ### `pensamento` (novo)
 O raciocínio do modelo. **Nunca conta como fala:** `mostrado = false` sempre. Um juiz que lê "vou mostrar o resumo"
 num pensamento não pode concluir que mostrou (regra 1 do `4-gabarito.md`).
@@ -115,7 +152,13 @@ Uma chamada de ferramenta. **Um evento por chamada:**
 - o widget sai **só** como `widget_pergunta`, e a skill **só** como `skill` (nenhum `ferramenta` a mais);
 - o pedido de subagente (`Agent`, `Task`) sai como `ferramenta` (é o pedido que a V1 casa pelo `tool_use_id`) e,
   depois, `agente_inicio` e `agente_fim`;
-- a chamada que deu erro sai **só** como `ferramenta_falhou`, sem `ferramenta` antes.
+- a chamada que deu erro sai **só** como `ferramenta_falhou`, sem `ferramenta` antes. Vale para toda chamada:
+  - ferramenta comum: `ferramenta_falhou` com o `ferramenta` dela;
+  - skill: `ferramenta_falhou` com `ferramenta: "Skill"` e o `resumo` `skill: <nome>` (nenhum evento `skill`);
+  - pedido de subagente: `ferramenta_falhou` com `ferramenta: "Agent"` (ou `"Task"`), **sem** `agente_inicio` nem
+    `agente_fim` (o subagente não rodou);
+  - **a única exceção é o widget:** a pessoa viu a pergunta, então fica o `widget_pergunta` e, depois, um
+    `ferramenta_falhou` com `ferramenta: "AskUserQuestion"` e o mesmo `tool_use_id` (nenhum `mensagem_pessoa`).
 - `ferramenta`: o nome (`Read`, `Write`, `Edit`, `Bash`, `Agent`, `mcp__...`).
 - `resumo`: o texto que as funções da V1 leem, no padrão do hook da V1:
   - `Read`, `Write`, `Edit`, `MultiEdit`: `arquivo: <caminho>`;
@@ -145,18 +188,28 @@ O subagente começou e voltou.
 - `agente_fim` traz ainda `resumo` (o que ele devolveu ao condutor), `tokens_entrada`, `tokens_saida`,
   `tokens_cache_lido`, `turnos` (`null` quando a fonte não diz).
 - Os eventos do subagente vêm entre os dois, com `agente` e `agent_id` dele e `mostrado = false`.
+- **O pedido do condutor ao subagente** (a primeira mensagem na transcrição dele) é `notificacao`, nunca
+  `mensagem_pessoa`: quem escreveu foi o condutor, não a pessoa.
 
 ### `notificacao` (novo)
-Aviso do sistema que entra na conversa como se fosse da pessoa (fim de tarefa em segundo plano, saída de comando
-local). `texto`; `mostrado = false`; não é fala da pessoa.
+Texto que entra na conversa como se fosse da pessoa, mas não é fala dela: fim de tarefa em segundo plano, saída de
+comando local, lembrete do sistema, mensagem de outra sessão, "[Request interrupted by user]" e o pedido do condutor
+na transcrição de um subagente. `texto`; `mostrado = false`. Decide-se **bloco a bloco**: um aviso num bloco não leva
+junto a fala da pessoa de outro bloco da mesma linha.
 
 ## O que não vira evento
 
-As linhas de sobrecarga do Code (`attachment`, `api-request*`, `file-history-*`, `mode`, `permission-mode`,
-`last-prompt`, `ai-title`, `tools-used`, `system`), o corpo das skills (`isMeta`) e o resumo de compactação. O
-cabeçalho conta cada tipo deixado de fora em `avisos`. Tipo de linha que o extrator não conhece é **erro** no modo
-estrito (`--estrito`, e sempre no teste de formato): o Code mudou o arquivo, e o extrator tem de ser revisto antes de
-medir.
+As linhas de sobrecarga do Code que foram vistas na sessão 1 (`attachment` dos 19 subtipos conhecidos,
+`api-request*`, `file-history-*`, `mode`, `permission-mode`, `last-prompt`, `ai-title`, `tools-used`, `system`,
+`atis-latch`, `cost-state`), o corpo das skills (`isMeta`) e o resumo de compactação. O cabeçalho conta cada tipo
+deixado de fora em `avisos`.
+
+**No modo estrito** (`--estrito`, o `conferir-formato` e o medidor), é **erro** (`FormatoMudou`, saída 3): o Code
+mudou o arquivo, e o extrator tem de ser revisto antes de medir:
+- tipo de linha, subtipo de anexo ou tipo de bloco que o extrator não conhece;
+- linha que não é JSON, ou `user`/`assistant` sem `message.content`;
+- **campo que mudou:** resultado de widget sem erro e sem `toolUseResult.answers`; resultado de `Agent` sem erro e
+  sem o id do subagente (`toolUseResult.agentId`).
 
 ## Do relato (`evento/1`) para este formato
 
