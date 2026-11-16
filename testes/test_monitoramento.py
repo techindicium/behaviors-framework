@@ -181,7 +181,8 @@ class SessaoAchada(unittest.TestCase):
         self.assertEqual(c["chave"], {"sessao_claude": S, "superficie": "code",
                                       "janela": {"inicio": "2026-11-20T14:01:00Z", "fim": "2026-11-20T14:09:00Z"},
                                       "nivel_fonte": "N3", "versao_juiz": None, "versao_catalogo": None})
-        self.assertEqual(c["origem"], {"leitor": "monitoramento:mentira", "arquivo": None, "versao_leitor": "2"})
+        self.assertEqual(c["origem"], {"leitor": "monitoramento:mentira", "arquivo": None, "versao_leitor": "3"})
+        self.assertEqual(c["faltou"], [], "o faltou vai dentro do cabeçalho (FORMATO, 0f08615)")
         self.assertIn("a nota da pessoa no widget não é lida desta fonte: `nota: null` quer dizer não lida",
                       c["avisos"])
         self.assertEqual(self.r["nivel"], "N3")
@@ -208,7 +209,8 @@ class OQueFalta(unittest.TestCase):
         self.assertEqual(codigos[0], "sem_conteudo")
         self.assertIn("sem_entrada_de_ferramenta", codigos)
         self.assertIn("sem_resultado_de_ferramenta", codigos)
-        self.assertTrue(any(a.startswith("sem_conteudo: ") for a in r["cabecalho"]["avisos"]))
+        self.assertEqual(r["cabecalho"]["faltou"][0]["quantos"], 2)
+        self.assertEqual(r["cabecalho"]["faltou"][0]["de"], 2)
 
     def test_sem_subagentes_e_n2(self):
         regs = [reg(1, "user_prompt", 1, prompt="oi"), reg(2, "assistant_response", 2, response="olá"),
@@ -233,7 +235,9 @@ class OQueFalta(unittest.TestCase):
         entrada = {k: v for k, v in WIDGET_ENTRADA.items() if k != "answers"}
         r = buscar([reg(1, "user_prompt", 1, prompt="oi"), reg(2, "assistant_response", 2, response="olá"),
                     ferramenta(3, 3, "AskUserQuestion", entrada)])
-        self.assertEqual([e["tipo"] for e in r["eventos"]][-1], "widget_pergunta")
+        # como o extrator da F1: o widget fica, e a falta da resposta vira `ferramenta_falhou` com o mesmo id
+        self.assertEqual([e["tipo"] for e in r["eventos"]][-2:], ["widget_pergunta", "ferramenta_falhou"])
+        self.assertEqual(r["eventos"][-1]["tool_use_id"], r["eventos"][-2]["tool_use_id"])
         self.assertIn("resposta_do_widget_ausente", [f["codigo"] for f in r["faltou"]])
 
     def test_resposta_do_widget_pelo_texto_da_saida(self):
@@ -348,7 +352,9 @@ class Ciclo1Redacao(unittest.TestCase):
                 r = buscar(falas(("oi", "olá")) + [reg(9, "assistant_response", 50, response=marca)])
                 self.assertNotIn(marca, [e.get("texto") for e in r["eventos"]])
                 self.assertEqual(r["nivel"], "N1")
-                self.assertEqual(detalhe(r, "respostas_sem_texto"), "1 de 2 respostas do condutor sem texto")
+                item = next(f for f in r["faltou"] if f["codigo"] == "conteudo_redigido")
+                self.assertEqual((item["quantos"], item["de"]), (1, 3))
+                self.assertNotIn("respostas_sem_texto", codigos(r), "a fala ocultada conta uma vez, como ocultada")
 
     def test_marca_na_resposta_do_widget_e_na_saida(self):
         entrada = dict(WIDGET_ENTRADA, answers={"Confirma a spec?": "<REDACTED>"})
@@ -357,7 +363,8 @@ class Ciclo1Redacao(unittest.TestCase):
         self.assertFalse([e for e in r["eventos"] if e.get("via") == "widget"])
         self.assertFalse([e for e in r["eventos"] if e["tipo"] == "ferramenta_resultado"])
         self.assertEqual(r["nivel"], "N1")
-        self.assertIn("resposta_do_widget_ausente", codigos(r))
+        self.assertIn("conteudo_redigido", codigos(r))
+        self.assertIn("sem_resultado_de_ferramenta", codigos(r), "saída ocultada é saída que falta, só conta")
 
 
 class Ciclo1Subagente(unittest.TestCase):
@@ -373,11 +380,17 @@ class Ciclo1Subagente(unittest.TestCase):
         self.assertIn("NÃO CONFIRMADO", detalhe(r, "agente_sem_pai"))
         self.assertEqual(r["nivel"], "N2", "subagente sem pedido ligado impede o N3")
 
-    def test_entrada_de_subagente_nao_e_fala_da_pessoa(self):
+    def test_pedido_ao_subagente_e_notificacao_nunca_fala_da_pessoa(self):
         r = buscar(falas(("oi", "olá")) + [reg(9, "user_prompt", 50, prompt="pedido do condutor", agent_id="A",
                                                 parent_agent_id="p")])
-        self.assertNotIn("pedido do condutor", [e.get("texto") for e in r["eventos"]])
+        e = next(x for x in r["eventos"] if x.get("texto") == "pedido do condutor")
+        self.assertEqual((e["tipo"], e["mostrado"], e["agent_id"]), ("notificacao", False, "A"))
+        self.assertNotIn("entrada_de_subagente", codigos(r))
+
+    def test_pedido_ao_subagente_sem_texto_so_conta(self):
+        r = buscar(falas(("oi", "olá")) + [reg(9, "user_prompt", 50, agent_id="A", parent_agent_id="p")])
         self.assertIn("entrada_de_subagente", codigos(r))
+        self.assertNotIn("notificacao", [e["tipo"] for e in r["eventos"]])
 
     def test_dois_do_mesmo_tipo_em_paralelo_nao_se_ligam_nem_se_trocam(self):
         # A começa antes e termina depois de B; os dois são bep:executor.
@@ -432,7 +445,7 @@ class Ciclo1Nivel(unittest.TestCase):
     def test_ferramenta_sem_entrada_ou_saida_nao_derruba_o_n2(self):
         r = buscar(falas(("oi", "olá")) + [ferramenta(9, 50, "Write")])
         self.assertEqual(r["nivel"], "N3")
-        self.assertEqual(detalhe(r, "sem_entrada_de_ferramenta"), "1 chamadas sem a entrada")
+        self.assertEqual(detalhe(r, "sem_entrada_de_ferramenta"), "1 de 1 chamadas sem a entrada")
         self.assertIn("sem_resultado_de_ferramenta", codigos(r))
 
     def test_sem_falas_de_um_lado_e_n1(self):
@@ -472,19 +485,108 @@ class Ciclo1Sessao(unittest.TestCase):
 class Ciclo1Menores(unittest.TestCase):
     """m1, m3 e m6 da crítica."""
 
-    def test_falhas_saem_como_ferramenta_falhou_no_lugar(self):
-        for nome, entrada in (("AskUserQuestion", WIDGET_ENTRADA), ("Skill", {"skill_name": "bep:x"}),
-                              ("Agent", {"subagent_type": "bep:leitor", "prompt": "p"})):
+    def test_falhas_como_o_formato_diz(self):
+        # FORMATO (0f08615): um evento só, `ferramenta_falhou`; a skill com "Skill" e "skill: <nome>"; o Agent sem
+        # agente_inicio nem agente_fim; a única exceção é o widget, que fica e ganha o `ferramenta_falhou`.
+        casos = (("Skill", {"skill_name": "bep:x"}, [("ferramenta_falhou", False, "Skill", "skill: bep:x")]),
+                 ("Agent", {"subagent_type": "bep:leitor", "prompt": "p"},
+                  [("ferramenta_falhou", False, "Agent", "subagent_type: bep:leitor; descricao: ; prompt: p")]),
+                 ("AskUserQuestion", WIDGET_ENTRADA, [("widget_pergunta", True, None, None),
+                                                      ("ferramenta_falhou", False, "AskUserQuestion",
+                                                       "widget sem resposta")]))
+        for nome, entrada, esperado in casos:
             with self.subTest(nome=nome):
                 r = buscar(falas(("oi", "olá")) + [ferramenta(9, 50, nome, entrada, success="false", error="erro")])
                 extra = [e for e in r["eventos"] if e["fonte"]["uuid"] == "r9"]
-                self.assertEqual([(e["tipo"], e["mostrado"]) for e in extra], [("ferramenta_falhou", False)])
+                self.assertEqual([(e["tipo"], e["mostrado"], e.get("ferramenta"), e.get("resumo")) for e in extra],
+                                 esperado)
+                self.assertEqual(len({e["tool_use_id"] for e in extra}), 1)
+                self.assertEqual(r["nivel"], "N3", "recusar o widget é ato da pessoa, não falta da fonte")
 
     def test_fala_que_e_json_nao_some(self):
         for texto in ('["a", "b"]', '{"ok": true}'):
             with self.subTest(texto=texto):
                 r = buscar([reg(1, "user_prompt", 1, prompt="oi"), reg(2, "assistant_response", 2, response=texto)])
                 self.assertEqual([e["texto"] for e in r["eventos"] if e["tipo"] == "mensagem_condutor"], [texto])
+
+
+# A tabela "Lista fechada dos códigos de `faltou`" do FORMATO.md da F1 (0f08615), copiada: código -> efeito.
+TABELA_FORMATO = {
+    "sem_conteudo": "N1", "falas_da_pessoa_sem_texto": "N1", "respostas_sem_texto": "N1", "conteudo_redigido": "N1",
+    "resposta_do_widget_ausente": "N1", "widget_sem_perguntas": "N1", "sem_falas_da_pessoa": "N1",
+    "sem_respostas_do_condutor": "N1",
+    "sem_subagentes": "N2", "subagentes_ambiguos": "N2", "subagentes_sem_pedido": "N2",
+    "subagente_sem_pedido_ou_retorno": "N2", "agente_sem_pai": "N2",
+    "fala_cortada": "conta", "sem_entrada_de_ferramenta": "conta", "entrada_ilegivel": "conta",
+    "sem_resultado_de_ferramenta": "conta", "nome_generico": "conta", "conteudo_cortado": "conta",
+    "entrada_de_subagente": "conta", "registros_sem_sessao": "conta", "registros_de_outra_sessao": "conta",
+    "superficie_desconhecida": "conta"}
+FORMATO_NA_JUNCAO = RAIZ / "ferramentas" / "juiz_medidor" / "FORMATO.md"
+
+
+def tabela_do_codigo() -> dict:
+    return {**{c: "N1" for c in telemetria.FALTAS_DE_FALA}, **{c: "N2" for c in telemetria.FALTAS_DE_SUBAGENTE},
+            **{c: "conta" for c in telemetria.FALTAS_QUE_SO_CONTAM}}
+
+
+def tabela_do_formato(texto: str) -> dict:
+    efeito = {"derruba para N1": "N1", "derruba para N2": "N2", "só conta": "conta"}
+    linhas = re.findall(r"^\| `([a-z_]+)` \|.*\| ([^|]+?) \|\s*$", texto, re.M)
+    return {c: efeito.get(e.strip(), e.strip()) for c, e in linhas if e.strip() in efeito}
+
+
+class Ciclo2Formato(unittest.TestCase):
+    """O alinhamento ao FORMATO.md final da F1 (0f08615): `faltou` no cabeçalho, códigos da lista fechada, fala
+    cortada."""
+
+    def test_a_tabela_do_codigo_e_a_do_formato(self):
+        self.assertEqual(tabela_do_codigo(), TABELA_FORMATO)
+        self.assertEqual(len(telemetria.CODIGOS), len(set(telemetria.CODIGOS)))
+
+    def test_a_tabela_do_arquivo_quando_ele_esta_na_arvore(self):
+        # Na `juiz-novo`, o FORMATO.md da F1 e este módulo estão juntos: a tabela do arquivo prende o código. Nesta
+        # branch o arquivo não existe, e vale a cópia acima.
+        if FORMATO_NA_JUNCAO.is_file():
+            self.assertEqual(tabela_do_formato(FORMATO_NA_JUNCAO.read_text(encoding="utf-8")), tabela_do_codigo())
+        self.assertEqual(tabela_do_formato("| `x_y` | quando | derruba para N2 |\n"), {"x_y": "N2"})
+
+    def test_faltou_dentro_do_cabecalho_com_quantos_e_de(self):
+        regs = falas(("oi", "olá")) + [reg(9, "user_prompt", 50, prompt_length="3"), ferramenta(10, 51, "Write")]
+        r = buscar(regs)
+        self.assertIs(r["faltou"], r["cabecalho"]["faltou"])
+        for f in r["faltou"]:
+            self.assertEqual(set(f), {"codigo", "quantos", "de", "detalhe"})
+            self.assertIn(f["codigo"], telemetria.CODIGOS)
+            self.assertGreaterEqual(f["quantos"], 1)
+        item = next(f for f in r["faltou"] if f["codigo"] == "falas_da_pessoa_sem_texto")
+        self.assertEqual((item["quantos"], item["de"]), (1, 2))
+        self.assertEqual(r["nivel"], telemetria.nivel_pelas_faltas(r["faltou"]))
+        linha1 = json.loads(para_jsonl(r).split(b"\n")[0])
+        self.assertEqual(linha1["faltou"], r["faltou"])
+
+    def test_fala_cortada_leva_cortado_e_nao_derruba(self):
+        regs = [reg(1, "user_prompt", 1, prompt="começo da fala...", prompt_truncated="true"),
+                reg(2, "assistant_response", 2, response="resposta inteira"),
+                reg(3, "user_prompt", 3, prompt="outra fala inteira"),
+                reg(4, "assistant_response", 4, response="cortada no fim", **{"response.truncated": True})]
+        r = buscar(regs)
+        cortes = {e["texto"]: e.get("cortado") for e in r["eventos"]}
+        self.assertEqual(cortes, {"começo da fala...": True, "resposta inteira": None, "outra fala inteira": None,
+                                  "cortada no fim": True})
+        item = next(f for f in r["faltou"] if f["codigo"] == "fala_cortada")
+        self.assertEqual((item["quantos"], item["de"]), (2, 4))
+        self.assertEqual(r["nivel"], "N3", "o corte só conta")
+
+    def test_ferramenta_cortada_e_conteudo_cortado(self):
+        r = buscar(falas(("oi", "olá")) + [ferramenta(9, 50, "Read", {"file_path": "a"}, "x", tool_input_truncated=True)])
+        self.assertIn("conteudo_cortado", codigos(r))
+        self.assertEqual(r["nivel"], "N3")
+
+    def test_sem_eventos_nao_e_conversa(self):
+        r = buscar([reg(1, "tool_decision", 1, tool_name="Read", decision="accept")])
+        self.assertEqual(r["eventos"], [])
+        with self.assertRaises(ValueError):
+            para_jsonl(r)
 
 
 class Lugar(unittest.TestCase):

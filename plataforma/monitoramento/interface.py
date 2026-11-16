@@ -124,8 +124,9 @@ def buscar_conversa(fonte: Fonte, sessao_claude: str, inicio, fim, superficie: s
       - `cabecalho`: a linha 1 do `conversa/1` da F1 (`ferramentas/juiz_medidor/FORMATO.md`), com a chave da D53;
       - `eventos`: os eventos do `conversa/1`, na ordem da conversa;
       - `nivel`: None (nada achado), "N1", "N2" ou "N3" (o mesmo de `cabecalho.chave.nivel_fonte`);
-      - `faltou`: [{codigo, detalhe}], o que a fonte não trouxe (`sem_conteudo`, `sem_subagentes`,
-        `resposta_do_widget_ausente`...); cada item também vai, em texto, nos `avisos` do cabeçalho;
+      - `faltou`: o mesmo `cabecalho.faltou`, `[{codigo, quantos, de, detalhe}]`, com os códigos da lista fechada do
+        FORMATO (`sem_conteudo`, `sem_subagentes`, `resposta_do_widget_ausente`, `fala_cortada`...); o nível sai
+        só deles (`telemetria.nivel_pelas_faltas`). Fora do FORMATO, só aqui: `nada_na_janela`, com nível None;
       - `janela_pedida` {inicio, fim}, `adaptador` e `registros` {lidos, usados, fora_da_janela, ignorados}.
     `para_jsonl` grava isso como o arquivo `conversa/1`.
     """
@@ -155,8 +156,8 @@ def para_jsonl(resultado: dict) -> bytes:
     fim de linha não depender do sistema). Sem nível (nada achado) ou sem superfície, recusa: o `conversa/1` exige
     os dois na chave, e um arquivo vazio passaria por conversa sem nada a julgar."""
     chave = resultado["cabecalho"]["chave"]
-    if chave.get("nivel_fonte") is None:
-        raise ValueError("nada achado na janela: não há conversa a gravar")
+    if chave.get("nivel_fonte") is None or not resultado["eventos"]:
+        raise ValueError("nada achado na janela, ou nenhum evento: conversa sem eventos não é conversa/1")
     if chave.get("superficie") not in SUPERFICIES:
         raise ValueError("superfície desconhecida: diga a superfície na busca")
     import json

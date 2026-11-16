@@ -14,11 +14,12 @@ Regras:
   só sobrar isso, a busca falha alto;
 - o pensamento só sai se a fonte o trouxer, como `pensamento`, sempre `mostrado: false`; nunca vira fala;
 - evento com `agent_id` é de subagente: nunca é fala do condutor nem é mostrado;
-- o nível é o **mínimo garantido** (regra da orquestradora no ciclo 1 da F3, a mesma do extrator da F1):
-  - N1: há registros, mas falta texto em alguma fala ou resposta de widget;
-  - N2: toda fala da pessoa e do condutor e toda resposta de widget têm texto;
-  - N3: o N2 e, além disso, todo subagente tem o pedido e o retorno ligados sem ambiguidade;
-  - ferramenta sem entrada ou sem saída não derruba o N2, mas entra em `faltou` com a contagem.
+- o nível é o **mínimo garantido** e sai só dos códigos de `faltou` (`nivel_pelas_faltas`, igual ao do extrator
+  da F1): a lista fechada e o efeito de cada código estão no FORMATO.md (0f08615) e em `FALTAS_*` abaixo;
+- o `faltou` vai no cabeçalho, `[{codigo, quantos, de, detalhe}]`;
+- fala cortada pela fonte leva `cortado: true` e conta em `fala_cortada`, sem derrubar o nível;
+- o pedido do condutor ao subagente sai como `notificacao`, nunca como fala da pessoa;
+- chamada que falhou é um evento só, `ferramenta_falhou`; o widget é a exceção (fica o `widget_pergunta`).
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ import re
 
 from .interface import SUPERFICIES, RespostaForaDoFormato, hora_iso, ler_hora
 
-VERSAO_LEITOR = "2"
+VERSAO_LEITOR = "3"
 
 # Nomes dos atributos, por ordem de preferência. Os marcados (?) são NÃO CONFIRMADOS na documentação lida: a sessão 2
 # confere contra um registro real e corrige aqui, num lugar só. `input` e `output` são onde o adaptador põe a entrada
@@ -59,8 +60,36 @@ GENERICOS = ("mcp_tool", "custom", "third-party")
 RECUSAS = ("reject", "rejected", "deny", "denied")
 WIDGET, SKILL, PEDIDO_DE_AGENTE = "AskUserQuestion", "Skill", ("Agent", "Task")
 _RESPOSTA_NO_TEXTO = re.compile(r'"([^"]*)"="([^"]*)"')
-# A marca que a telemetria põe no lugar do conteúdo desligado (`<REDACTED>` no `response` do Code) e variantes.
-REDACAO = re.compile(r"\s*(<\s*redacted\s*>|\[\s*redacted\s*\]|redacted)\s*", re.I)
+# A marca que a telemetria põe no lugar do conteúdo desligado (`<REDACTED>` no `response` do Code) e variantes; as
+# mesmas do `OCULTADO` do extrator da F1, mais a palavra sozinha.
+REDACAO = re.compile(r"\s*(<\s*redacted\s*>|\[\s*redacted\s*\]|<\s*redacted_[a-z_]*\s*>|\[\s*conte[uú]do ocultado\s*\]|"
+                     r"redacted)\s*", re.I)
+
+# A lista fechada dos códigos de `faltou` e o efeito de cada um no nível: a tabela do FORMATO.md da F1 (0f08615,
+# "Lista fechada dos códigos de `faltou`"). Código novo entra lá primeiro. O teste prende esta tabela à de lá.
+FALTAS_DE_FALA = ("sem_conteudo", "falas_da_pessoa_sem_texto", "respostas_sem_texto", "conteudo_redigido",
+                  "resposta_do_widget_ausente", "widget_sem_perguntas", "sem_falas_da_pessoa",
+                  "sem_respostas_do_condutor")  # derrubam para N1
+FALTAS_DE_SUBAGENTE = ("sem_subagentes", "subagentes_ambiguos", "subagentes_sem_pedido",
+                       "subagente_sem_pedido_ou_retorno", "agente_sem_pai")  # derrubam para N2
+FALTAS_QUE_SO_CONTAM = ("fala_cortada", "sem_entrada_de_ferramenta", "entrada_ilegivel", "sem_resultado_de_ferramenta",
+                        "nome_generico", "conteudo_cortado", "entrada_de_subagente", "registros_sem_sessao",
+                        "registros_de_outra_sessao", "superficie_desconhecida")
+CODIGOS = FALTAS_DE_FALA + FALTAS_DE_SUBAGENTE + FALTAS_QUE_SO_CONTAM
+# Fora do FORMATO, só desta frente: a janela sem registro nenhum. Não vai num `conversa/1` (conversa sem eventos não é
+# `conversa/1`, e o `para_jsonl` recusa); aparece só no resultado da busca.
+NADA_NA_JANELA = "nada_na_janela"
+
+
+def nivel_pelas_faltas(faltou: list) -> str:
+    """O mesmo cálculo do `extrator.nivel_pelas_faltas` da F1: N1 com falta de fala; N2 com falta de subagente; N3
+    sem nenhuma. As que só contam (fala cortada, ferramenta sem entrada ou saída...) não derrubam."""
+    codigos = {f["codigo"] for f in faltou}
+    if codigos & set(FALTAS_DE_FALA):
+        return "N1"
+    if codigos & set(FALTAS_DE_SUBAGENTE):
+        return "N2"
+    return "N3"
 
 
 def _attr(atrs: dict, chave: str):
@@ -250,46 +279,49 @@ def montar(registros: list, sessao: str, ini, fim, superficie, adaptador: str) -
         if aid and _attr(a, "agente_pai") is None and nome != "subagent_completed":
             conta("agente_sem_pai")
         k = (em, 1, seq, i)
-        if _cortado(a):
+        cortado = _cortado(a)
+        if cortado and nome not in ("user_prompt", "assistant_response"):
             conta("cortado")
         if nome == "user_prompt":
-            if aid:  # m2: a entrada de um subagente é o pedido do condutor, não fala da pessoa
-                conta("entrada_de_subagente")
+            texto, red = _conteudo(_attr(a, "fala_pessoa"))
+            if aid:  # o pedido do condutor ao subagente: `notificacao`, nunca fala da pessoa (FORMATO, 0f08615)
+                if texto:
+                    novo(k, "notificacao", em, ref, aid, False, texto=texto)
+                else:
+                    conta("entrada_de_subagente")
                 continue
             conta("pessoa_total")
-            texto, red = _conteudo(_attr(a, "fala_pessoa"))
             if texto:
-                novo(k, "mensagem_pessoa", em, ref, None, True, texto=texto, via="chat")
+                ev = novo(k, "mensagem_pessoa", em, ref, None, True, texto=texto, via="chat")
+                if cortado:
+                    ev["cortado"] = True
+                    conta("fala_cortada")
+            elif red:
+                conta("pessoa_redigida")
             else:
                 conta("pessoa_sem_texto")
-                if red:
-                    conta("redigido")
         elif nome == "assistant_response":
             if not aid:
                 conta("assistente_total")
             bruto = _attr(a, "fala_assistente")
             blocos = _blocos(bruto)
-            achou = False
-            if blocos is None:
-                texto, red = _conteudo(bruto)
+            trechos = [bruto] if blocos is None else [b.get("text") for b in blocos if b.get("type") == "text"]
+            achou = ocultou = False
+            for b in blocos or []:
+                if b.get("type") in ("thinking", "redacted_thinking"):
+                    novo(k, "pensamento", em, ref, aid, False, texto=str(b.get("thinking") or ""))
+            for trecho in trechos:
+                texto, red = _conteudo(trecho)
+                ocultou = ocultou or red
                 if texto:
-                    novo(k, "mensagem_condutor", em, ref, aid, aid is None, texto=texto, fim_do_turno=False)
+                    ev = novo(k, "mensagem_condutor", em, ref, aid, aid is None, texto=texto, fim_do_turno=False)
                     achou = True
-                elif red:
-                    conta("redigido")
-            else:
-                for b in blocos:
-                    if b.get("type") == "text":
-                        texto, red = _conteudo(b.get("text"))
-                        if texto:
-                            novo(k, "mensagem_condutor", em, ref, aid, aid is None, texto=texto, fim_do_turno=False)
-                            achou = True
-                        elif red:
-                            conta("redigido")
-                    elif b.get("type") in ("thinking", "redacted_thinking"):
-                        novo(k, "pensamento", em, ref, aid, False, texto=str(b.get("thinking") or ""))
+                    if cortado:
+                        ev["cortado"] = True
+            if achou and cortado and not aid:
+                conta("fala_cortada")
             if not achou and not aid:
-                conta("assistente_sem_texto")
+                conta("assistente_redigido" if ocultou else "assistente_sem_texto")
         elif nome == "tool_decision":
             if str(_attr(a, "decisao") or "").lower() in RECUSAS:
                 avisos_extra.append(f"permissão recusada: {_attr(a, 'ferramenta')} em {hora_iso(em)} ({ref})")
@@ -323,26 +355,13 @@ def montar(registros: list, sessao: str, ini, fim, superficie, adaptador: str) -
                    "transcricao": bool(p["agent_id"]) and any(e["agent_id"] == p["agent_id"] for e in eventos)}
                   for p in pedidos]
     cont["ambiguos"] = ambiguos
-    cont["subs_sem_pedido"] = len(subs_sem_pedido)
-    cont["sem_sessao"], cont["outra_sessao"] = sem_sessao, outra_sessao
+    cont["subs_sem_pedido"], cont["subs_total"] = len(subs_sem_pedido), len(ordem_sub)
+    cont["sem_sessao"], cont["outra_sessao"], cont["lidos"] = sem_sessao, outra_sessao, lidos
 
-    completa = (cont.get("pessoa_total", 0) > 0 and cont.get("assistente_total", 0) > 0
-                and not cont.get("pessoa_sem_texto") and not cont.get("assistente_sem_texto")
-                and not cont.get("widget_sem_resposta") and not cont.get("widget_sem_perguntas"))
-    subs_ok = (not subs_sem_pedido and not ambiguos
-               and all(s["transcricao"] for s in subagentes)
-               and all(p["tem_pedido"] and p["tem_retorno"] for p in pedidos))
-    if not usados:
-        nivel = None
-    elif not completa:
-        nivel = "N1"
-    elif subs_ok:
-        nivel = "N3"
-    else:
-        nivel = "N2"
-
+    # O nível sai só dos códigos de `faltou` (regra única do FORMATO, a mesma do extrator da F1).
     faltou = _faltou(usados, cont, subagentes, pedidos, sup)
-    avisos = [f"{f['codigo']}: {f['detalhe']}" for f in faltou] + avisos_extra
+    nivel = nivel_pelas_faltas(faltou) if usados else None
+    avisos = list(avisos_extra)
     if any(e["tipo"] == "mensagem_pessoa" and e.get("via") == "widget" for e in eventos):
         avisos.append("a nota da pessoa no widget não é lida desta fonte: `nota: null` quer dizer não lida")
     if ignorados:
@@ -356,7 +375,7 @@ def montar(registros: list, sessao: str, ini, fim, superficie, adaptador: str) -
                                       "fim": com_hora[-1] if com_hora else None},
                            "nivel_fonte": nivel, "versao_juiz": None, "versao_catalogo": None},
                  "origem": {"leitor": f"monitoramento:{adaptador}", "arquivo": None, "versao_leitor": VERSAO_LEITOR},
-                 "subagentes": subagentes, "avisos": avisos}
+                 "subagentes": subagentes, "faltou": faltou, "avisos": avisos}
     return {"cabecalho": cabecalho, "eventos": eventos, "faltou": faltou,
             "registros": {"lidos": lidos, "usados": len(usados), "fora_da_janela": fora, "ignorados": ignorados,
                           "sem_sessao": sem_sessao, "de_outra_sessao": outra_sessao}}
@@ -366,9 +385,9 @@ def _ferramenta(a, ref, em, k, aid, por_ref, decisoes, primeiro_do_sub, novo, co
     nome = _attr(a, "ferramenta")
     if not isinstance(nome, str) or not nome:
         raise RespostaForaDoFormato(f"registro {ref}: resultado de ferramenta sem o nome da ferramenta")
+    conta("ferramentas_total")
     bruto = _attr(a, "entrada")
-    if redigido(bruto):
-        conta("redigido")
+    if redigido(bruto):  # entrada ocultada: conta como sem entrada, que não derruba o N2 (não é fala)
         bruto = None
     bruto = _json(bruto)
     entrada = bruto if isinstance(bruto, dict) or bruto is None else None
@@ -383,16 +402,17 @@ def _ferramenta(a, ref, em, k, aid, por_ref, decisoes, primeiro_do_sub, novo, co
             nome = f"mcp__{srv}__{fer}"
         else:
             conta("nome_generico")
-    saida, red = _conteudo(_attr(a, "saida"))
-    if red:
-        conta("redigido")
+    saida, _ = _conteudo(_attr(a, "saida"))  # saída ocultada: conta como sem saída, que não derruba o N2
     sucesso, erro = _bool(_attr(a, "sucesso")), _texto(_attr(a, "erro"))
     tuid = _texto(_attr(a, "tool_use_id"))
     sub = aid is not None
 
-    if sucesso is False:  # m1: a chamada que falhou sai como ferramenta_falhou, no lugar do tipo dela
-        novo(k, "ferramenta_falhou", em, ref, aid, False, ferramenta=nome, resumo=resumo_da_ferramenta(nome, entrada),
-             tool_use_id=tuid, texto=erro)
+    nome_skill = (entrada or {}).get("skill_name") or (entrada or {}).get("skill") if nome == SKILL else None
+    resumo = f"skill: {nome_skill or ''}" if nome == SKILL else resumo_da_ferramenta(nome, entrada)
+    if sucesso is False and nome != WIDGET:
+        # FORMATO (0f08615): a chamada que falhou é um evento só, `ferramenta_falhou`, no lugar do tipo dela; a skill
+        # com `ferramenta: "Skill"` e `resumo: "skill: <nome>"`; o `Agent` sem `agente_inicio` nem `agente_fim`.
+        novo(k, "ferramenta_falhou", em, ref, aid, False, ferramenta=nome, resumo=resumo, tool_use_id=tuid, texto=erro)
         return
     if nome == WIDGET:
         perguntas = []
@@ -407,15 +427,22 @@ def _ferramenta(a, ref, em, k, aid, por_ref, decisoes, primeiro_do_sub, novo, co
             if not perguntas:
                 conta("widget_sem_perguntas")
         w = novo(k, "widget_pergunta", em, ref, aid, not sub, perguntas=perguntas, tool_use_id=tuid)
+        if sucesso is False:
+            # A única exceção do FORMATO: a pessoa viu a pergunta; fica o `widget_pergunta` e vem o `ferramenta_falhou`
+            # com o mesmo `tool_use_id`, sem `mensagem_pessoa`. Recusar é ato da pessoa, não falta da fonte.
+            novo(k, "ferramenta_falhou", em, ref, aid, False, ferramenta=WIDGET, resumo="widget sem resposta",
+                 tool_use_id=tuid, texto=erro)
+            return
         respostas = (entrada or {}).get("answers")
         if not isinstance(respostas, dict) or not respostas:
             respostas = dict(_RESPOSTA_NO_TEXTO.findall(saida or ""))
-        itens = []
+        itens, faltam = [], 0
         for q in perguntas:
             r, red = _conteudo(respostas.get(q["pergunta"]))
-            if red:
-                conta("redigido")
+            if red and not sub:
+                conta("widget_redigido")
             if r is None:
+                faltam += 0 if red else 1
                 continue
             rotulos = [o["rotulo"] for o in q["opcoes"]]
             partes = [x.strip() for x in r.split(",")] if q["multipla"] else [r]
@@ -424,15 +451,16 @@ def _ferramenta(a, ref, em, k, aid, por_ref, decisoes, primeiro_do_sub, novo, co
         if itens:
             novo(k, "mensagem_pessoa", em, ref, aid, not sub, via="widget", perguntas=itens, _widget=w,
                  texto="\n".join(f"{x['pergunta']} = {x['resposta']}" for x in itens))
-        if perguntas and len(itens) < len(perguntas) and not sub:
+        if faltam and not sub:  # resposta ocultada conta em `conteudo_redigido`, não aqui
             conta("widget_sem_resposta")
+        if not itens:  # como o extrator da F1: o widget sem resposta também vira `ferramenta_falhou`
+            novo(k, "ferramenta_falhou", em, ref, aid, False, ferramenta=WIDGET, resumo="widget sem resposta",
+                 tool_use_id=tuid, texto=saida)
         return
     if nome == SKILL:
-        nome_skill = (entrada or {}).get("skill_name") or (entrada or {}).get("skill")
         if not nome_skill:
             conta("nome_generico")
-        novo(k, "skill", em, ref, aid, False, ferramenta=SKILL, nome=nome_skill, resumo=f"skill: {nome_skill or ''}",
-             tool_use_id=tuid)
+        novo(k, "skill", em, ref, aid, False, ferramenta=SKILL, nome=nome_skill, resumo=resumo, tool_use_id=tuid)
         return
     if nome in PEDIDO_DE_AGENTE and not sub:
         p = por_ref[ref]
@@ -461,72 +489,68 @@ def _ferramenta(a, ref, em, k, aid, por_ref, decisoes, primeiro_do_sub, novo, co
 
 
 def _faltou(usados, cont, subagentes, pedidos, sup) -> list:
+    """O `faltou` do cabeçalho: `[{codigo, quantos, de, detalhe}]`, só os códigos que ocorreram, da lista fechada do
+    FORMATO. `de` é o total do que podia faltar, ou None quando não há um total."""
     if not usados:
-        return [{"codigo": "nada_na_janela", "detalhe": "nenhum registro desta sessão na janela pedida"}]
+        return [{"codigo": NADA_NA_JANELA, "quantos": 1, "de": None,
+                 "detalhe": "nenhum registro desta sessão na janela pedida"}]
     f = []
-    pt, ps = cont.get("pessoa_total", 0), cont.get("pessoa_sem_texto", 0)
-    at, as_ = cont.get("assistente_total", 0), cont.get("assistente_sem_texto", 0)
-    if (pt or at) and ps == pt and as_ == at:
-        f.append({"codigo": "sem_conteudo", "detalhe": f"nenhuma fala com texto ({pt} da pessoa, {at} do condutor): a "
-                                                      "captura de conteúdo está desligada ou a ferramenta não a "
-                                                      "guardou"})
+
+    def falta(codigo, quantos, de, detalhe):
+        if quantos:
+            f.append({"codigo": codigo, "quantos": quantos, "de": de, "detalhe": detalhe})
+
+    pt, ps, pr = cont.get("pessoa_total", 0), cont.get("pessoa_sem_texto", 0), cont.get("pessoa_redigida", 0)
+    at, as_, ar = cont.get("assistente_total", 0), cont.get("assistente_sem_texto", 0), cont.get("assistente_redigido", 0)
+    wt, wr = cont.get("widget_total", 0), cont.get("widget_redigido", 0)
+    ft = cont.get("ferramentas_total", 0)
+    if (pt or at) and ps + pr == pt and as_ + ar == at:
+        falta("sem_conteudo", pt + at, pt + at, f"nenhuma fala com texto ({pt} da pessoa, {at} do condutor): a captura "
+                                                 "de conteúdo está desligada ou a ferramenta não a guardou")
     else:
-        if ps:
-            f.append({"codigo": "falas_da_pessoa_sem_texto", "detalhe": f"{ps} de {pt} falas da pessoa sem texto"})
-        if as_:
-            f.append({"codigo": "respostas_sem_texto", "detalhe": f"{as_} de {at} respostas do condutor sem texto"})
-    if not pt:
-        f.append({"codigo": "sem_falas_da_pessoa", "detalhe": "nenhuma fala da pessoa na janela"})
-    if not at:
-        f.append({"codigo": "sem_respostas_do_condutor", "detalhe": "nenhuma resposta do condutor na janela"})
-    if cont.get("redigido"):
-        f.append({"codigo": "conteudo_redigido",
-                  "detalhe": f"{cont['redigido']} campos só com a marca de redação (<REDACTED>), contados como sem "
-                             "texto"})
-    wt = cont.get("widget_total", 0)
-    if cont.get("widget_sem_resposta"):
-        f.append({"codigo": "resposta_do_widget_ausente",
-                  "detalhe": f"{cont['widget_sem_resposta']} de {wt} perguntas pelo widget sem a resposta da pessoa"})
-    if cont.get("widget_sem_perguntas"):
-        f.append({"codigo": "widget_sem_perguntas",
-                  "detalhe": f"{cont['widget_sem_perguntas']} de {wt} widgets sem o texto das perguntas"})
+        falta("falas_da_pessoa_sem_texto", ps, pt, f"{ps} de {pt} falas da pessoa sem texto")
+        falta("respostas_sem_texto", as_, at, f"{as_} de {at} respostas do condutor sem texto")
+    falta("sem_falas_da_pessoa", int(not pt), None, "nenhuma fala da pessoa na janela")
+    falta("sem_respostas_do_condutor", int(not at), None, "nenhuma resposta do condutor na janela")
+    falta("conteudo_redigido", pr + ar + wr, pt + at + wt,
+          f"{pr + ar + wr} falas ou respostas de widget só com a marca de redação (<REDACTED>): não viram fala")
+    falta("resposta_do_widget_ausente", cont.get("widget_sem_resposta", 0), wt,
+          f"{cont.get('widget_sem_resposta', 0)} de {wt} perguntas pelo widget sem a resposta da pessoa")
+    falta("widget_sem_perguntas", cont.get("widget_sem_perguntas", 0), wt,
+          f"{cont.get('widget_sem_perguntas', 0)} de {wt} widgets sem o texto das perguntas")
     sem = [s for s in subagentes if not s["transcricao"]]
-    if sem:
-        f.append({"codigo": "sem_subagentes",
-                  "detalhe": f"{len(sem)} de {len(subagentes)} subagentes pedidos sem os eventos deles ligados"})
-    if cont.get("ambiguos"):
-        f.append({"codigo": "subagentes_ambiguos",
-                  "detalhe": f"{cont['ambiguos']} pedidos de subagente com outro do mesmo tipo: sem um id que os "
-                             "ligue, nenhum foi ligado"})
-    if cont.get("subs_sem_pedido"):
-        f.append({"codigo": "subagentes_sem_pedido",
-                  "detalhe": f"{cont['subs_sem_pedido']} subagentes com eventos e sem o pedido ligado"})
+    falta("sem_subagentes", len(sem), len(subagentes),
+          f"{len(sem)} de {len(subagentes)} subagentes pedidos sem os eventos deles ligados")
+    falta("subagentes_ambiguos", cont.get("ambiguos", 0), len(pedidos),
+          f"{cont.get('ambiguos', 0)} pedidos de subagente com outro do mesmo tipo: sem um id que os ligue, nenhum "
+          "foi ligado")
+    falta("subagentes_sem_pedido", cont.get("subs_sem_pedido", 0), cont.get("subs_total", 0),
+          f"{cont.get('subs_sem_pedido', 0)} subagentes com eventos e sem o pedido ligado")
     incompletos = [p for p in pedidos if not (p["tem_pedido"] and p["tem_retorno"])]
-    if incompletos:
-        f.append({"codigo": "subagente_sem_pedido_ou_retorno",
-                  "detalhe": f"{len(incompletos)} de {len(pedidos)} pedidos de subagente sem o texto do pedido ou do "
-                             "retorno"})
-    if cont.get("agente_sem_pai"):
-        f.append({"codigo": "agente_sem_pai",
-                  "detalhe": f"{cont['agente_sem_pai']} registros com agent_id e sem parent_agent_id, tratados como "
-                             "de subagente e não mostrados (a documentação diz, por resumo, que o pai falta quando "
-                             "quem abriu foi a sessão principal: NÃO CONFIRMADO)"})
-    if cont.get("entrada_de_subagente"):
-        f.append({"codigo": "entrada_de_subagente",
-                  "detalhe": f"{cont['entrada_de_subagente']} pedidos recebidos por subagente deixados de fora (não "
-                             "são fala da pessoa)"})
-    for chave, codigo, texto in (("sem_entrada", "sem_entrada_de_ferramenta", "chamadas sem a entrada"),
-                                 ("entrada_ilegivel", "entrada_ilegivel", "entradas que não são um objeto (cortadas?)"),
-                                 ("sem_saida", "sem_resultado_de_ferramenta", "chamadas sem a saída"),
-                                 ("nome_generico", "nome_generico", "nomes genéricos (mcp_tool, custom, third-party "
-                                                                   "ou skill sem nome)"),
-                                 ("cortado", "conteudo_cortado", "registros que a fonte diz ter cortado"),
-                                 ("sem_sessao", "registros_sem_sessao", "registros sem o id da sessão, deixados de "
-                                                                        "fora"),
-                                 ("outra_sessao", "registros_de_outra_sessao", "registros de outra sessão, deixados "
-                                                                               "de fora")):
-        if cont.get(chave):
-            f.append({"codigo": codigo, "detalhe": f"{cont[chave]} {texto}"})
-    if sup not in SUPERFICIES:
-        f.append({"codigo": "superficie_desconhecida", "detalhe": "nem o pedido nem os registros dizem a superfície"})
+    falta("subagente_sem_pedido_ou_retorno", len(incompletos), len(pedidos),
+          f"{len(incompletos)} de {len(pedidos)} pedidos de subagente sem o texto do pedido ou do retorno")
+    falta("agente_sem_pai", cont.get("agente_sem_pai", 0), None,
+          f"{cont.get('agente_sem_pai', 0)} registros com agent_id e sem parent_agent_id, tratados como de subagente e "
+          "não mostrados (a documentação diz, por resumo, que o pai falta quando quem abriu foi a sessão principal: "
+          "NÃO CONFIRMADO)")
+    falta("fala_cortada", cont.get("fala_cortada", 0), pt + at,
+          f"{cont.get('fala_cortada', 0)} de {pt + at} falas com o texto cortado pela fonte (o evento leva cortado)")
+    falta("sem_entrada_de_ferramenta", cont.get("sem_entrada", 0), ft,
+          f"{cont.get('sem_entrada', 0)} de {ft} chamadas sem a entrada")
+    falta("entrada_ilegivel", cont.get("entrada_ilegivel", 0), ft,
+          f"{cont.get('entrada_ilegivel', 0)} de {ft} entradas que não são um objeto (cortadas?)")
+    falta("sem_resultado_de_ferramenta", cont.get("sem_saida", 0), ft,
+          f"{cont.get('sem_saida', 0)} de {ft} chamadas sem a saída")
+    falta("nome_generico", cont.get("nome_generico", 0), None,
+          f"{cont.get('nome_generico', 0)} nomes genéricos (mcp_tool, custom, third-party ou skill sem nome)")
+    falta("conteudo_cortado", cont.get("cortado", 0), None,
+          f"{cont.get('cortado', 0)} registros de ferramenta que a fonte diz ter cortado")
+    falta("entrada_de_subagente", cont.get("entrada_de_subagente", 0), None,
+          f"{cont.get('entrada_de_subagente', 0)} pedidos recebidos por subagente sem texto, deixados de fora")
+    falta("registros_sem_sessao", cont.get("sem_sessao", 0), cont.get("lidos"),
+          f"{cont.get('sem_sessao', 0)} registros sem o id da sessão, deixados de fora")
+    falta("registros_de_outra_sessao", cont.get("outra_sessao", 0), cont.get("lidos"),
+          f"{cont.get('outra_sessao', 0)} registros de outra sessão, deixados de fora")
+    falta("superficie_desconhecida", int(sup not in SUPERFICIES), None,
+          "nem o pedido nem os registros dizem a superfície")
     return f
