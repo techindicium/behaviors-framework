@@ -35,6 +35,7 @@ em `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl` (`extrator.gravar_para_juiz`). A 
 | `chave` | objeto | **A chave de cruzamento da D53** (abaixo). |
 | `origem` | objeto | `{"leitor": "code-jsonl" \| "dataset-sintetico" \| "monitoramento:<adaptador>", "arquivo": <nome, sem caminho da máquina> \| null, "versao_leitor": "<n>"}` |
 | `subagentes` | lista | Um item por subagente pedido: `{"agent_id", "agente", "pedido_tool_use_id", "transcricao": true \| false}`. |
+| `faltou` | objeto | `{<falta>: <contagem>}`, só as que ocorreram (`{}` quando nada faltou). As faltas e o efeito no nível estão em "`nivel_fonte`". |
 | `avisos` | lista de textos | O que o leitor deixou de fora ou não entendeu (linha de tipo desconhecido, compactação, subagente sem transcrição). |
 
 ### `chave` (D53)
@@ -55,12 +56,19 @@ em `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl` (`extrator.gravar_para_juiz`). A 
 - **N2** conversa com conteúdo: as falas da pessoa e do condutor, o pensamento, os widgets e as chamadas de ferramenta com entrada e saída, **mas falta a transcrição de algum subagente pedido**.
 - **N3** conversa completa: o N2 mais a transcrição de todo subagente pedido (ou nenhum subagente pedido).
 
-O extrator diz o nível pelo que achou, nunca pelo que gostaria de ter. Regras:
-- **N2 pede o texto das falas** (da pessoa e do condutor) **e dos widgets** (pergunta e resposta). Sem isso, é N1.
-- A entrada ou a saída de uma ferramenta que faltar **não** baixa de N2 (um tracing sem elas ainda mostra o que a
-  pessoa viu e disse). O leitor põe `entrada: null` ou `texto: null` e um aviso no cabeçalho
-  ("ferramentas sem entrada ou saída").
-- Pensamento vazio (assinado) não baixa o nível: pensamento não é fala.
+**O nível é o mínimo garantido, nunca o melhor caso** (regra da orquestradora, crítica I3 da F3; vale igual no
+extrator e na F3). Cada falta é contada em `faltou`, e o nível sai das faltas (`extrator.nivel_pelas_faltas`):
+- **N2** só se **toda** fala da pessoa e do condutor e **toda** resposta de widget tiver texto. Uma falta de fala
+  (`fala_sem_texto`, `resposta_widget_sem_texto`, `conteudo_ocultado`) derruba para **N1**.
+- **N3** só se, além disso, **todo** subagente tiver o pedido e o retorno ligados sem ambiguidade e a transcrição dele
+  inteira. `subagente_sem_transcricao`, `subagente_sem_retorno` ou `subagente_ligacao_ambigua` derrubam para **N2**.
+  Subagentes do mesmo tipo em paralelo, sem um id que os ligue (só pela ordem), são ambíguos.
+- **Ferramenta sem entrada ou saída** (`ferramenta_sem_entrada`, `ferramenta_sem_saida`) **não** derruba o N2: um
+  tracing sem elas ainda mostra o que a pessoa viu e disse. Mas entra em `faltou` com a contagem.
+- **Conteúdo ocultado** pela fonte (marcadores como `<REDACTED>`, `[REDACTED]`): **nunca vira fala**. O evento não
+  sai, e a falta é contada.
+- Pensamento vazio (assinado) não é falta: pensamento não é fala.
+- O `conferir` recusa um `nivel_fonte` acima do que o `faltou` permite.
 - **Conversa sem nenhum evento não é `conversa/1`:** o leitor recusa e não grava (o `conferir` dá erro). Para o juiz,
   é o mesmo que não ter a conversa: a conduta sai "não confiável" (D52).
 

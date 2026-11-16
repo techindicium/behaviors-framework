@@ -61,6 +61,27 @@ NOTIFICACAO = re.compile(r"^\s*<(task-notification|local-command-stdout|local-co
 COMANDO = re.compile(r"<command-name>\s*(.*?)\s*</command-name>.*?(?:<command-args>(.*?)</command-args>)?", re.S)
 
 
+# Conteúdo ocultado pela fonte (tracing com redação): nunca vira fala; conta como falta.
+OCULTADO = re.compile(r"(?i)<\s*redacted\s*>|\[\s*redacted\s*\]|<\s*redacted_[a-z_]*\s*>|\[\s*conte[uú]do ocultado\s*\]")
+# As faltas que derrubam o nível (o nível é o mínimo garantido, nunca o melhor caso).
+FALTAS_DE_FALA = ("fala_sem_texto", "resposta_widget_sem_texto", "conteudo_ocultado")
+FALTAS_DE_SUBAGENTE = ("subagente_sem_transcricao", "subagente_sem_retorno", "subagente_ligacao_ambigua")
+FALTAS_DE_FERRAMENTA = ("ferramenta_sem_entrada", "ferramenta_sem_saida")  # contam, mas não derrubam o N2
+
+
+def nivel_pelas_faltas(faltou: dict[str, int]) -> str:
+    """N3 sem nenhuma falta de fala nem de subagente; N2 sem falta de fala; senão N1."""
+    if any(faltou.get(k) for k in FALTAS_DE_FALA):
+        return "N1"
+    if any(faltou.get(k) for k in FALTAS_DE_SUBAGENTE):
+        return "N2"
+    return "N3"
+
+
+def _faltar(faltou: dict[str, int], chave: str, n: int = 1) -> None:
+    faltou[chave] = faltou.get(chave, 0) + n
+
+
 class FormatoMudou(Exception):
     """O arquivo tem algo que o extrator não conhece: o Code mudou o formato e o extrator tem de ser revisto."""
 
@@ -147,6 +168,18 @@ def _widget_respondido(pergunta: dict, respostas, anotacoes) -> list[dict]:
     return saida
 
 
+def _faltas_do_widget(perguntas: list[dict], faltou: dict[str, int]) -> bool:
+    """Conta a resposta sem texto e a ocultada. True quando alguma foi ocultada: a resposta não vira fala."""
+    ocultada = False
+    for p in perguntas:
+        if OCULTADO.search(p["resposta"]) or OCULTADO.search(p["pergunta"]):
+            _faltar(faltou, "conteudo_ocultado")
+            ocultada = True
+        elif not p["resposta"].strip():
+            _faltar(faltou, "resposta_widget_sem_texto")
+    return ocultada
+
+
 def _texto_do_widget(perguntas: list[dict]) -> str:
     return "\n".join(f"{p['pergunta']} = {p['resposta']}" for p in perguntas)
 
@@ -189,6 +222,7 @@ class _LeitorCode:
         self.estrito = estrito
         self.avisos: dict[str, int] = {}
         self.subagentes: list[dict] = []
+        self.faltou: dict[str, int] = {}
 
     def avisar(self, texto: str) -> None:
         self.avisos[texto] = self.avisos.get(texto, 0) + 1
@@ -244,6 +278,14 @@ class _LeitorCode:
                 self._pessoa(d, msg["content"], base, eventos, pendentes, assincronos, arquivo)
         for aid, ini in assincronos.items():
             self.avisar("subagente em segundo plano sem aviso de fim na conversa")
+            _faltar(self.faltou, "subagente_sem_retorno")
+        for ev in pendentes.values():  # chamadas sem resultado até o fim do arquivo
+            if ev["tipo"] == "widget_pergunta":
+                _faltar(self.faltou, "resposta_widget_sem_texto")
+            elif ev["tipo"] == "ferramenta" and ev.get("ferramenta") in SUBAGENTE:
+                _faltar(self.faltou, "subagente_sem_retorno")
+            elif ev["tipo"] == "ferramenta":
+                _faltar(self.faltou, "ferramenta_sem_saida")
         return eventos, sessao
 
     def _assistente(self, conteudo, base: dict, eventos: list, pendentes: dict, arquivo: Path) -> None:
@@ -258,7 +300,9 @@ class _LeitorCode:
                 self.mudou(f"{arquivo.name}, linha {base['linha']}: bloco do assistant {bt!r}")
                 continue
             if bt == "text":
-                if str(b.get("text", "")).strip():
+                if OCULTADO.search(str(b.get("text", ""))):
+                    _faltar(self.faltou, "conteudo_ocultado")
+                elif str(b.get("text", "")).strip():
                     eventos.append(_evento("mensagem_condutor", texto=b["text"], fim_do_turno=False, **base))
             elif bt in ("thinking", "redacted_thinking"):
                 eventos.append(_evento("pensamento", texto=str(b.get("thinking") or ""), **base))
@@ -278,6 +322,8 @@ class _LeitorCode:
                 else:
                     ev = _evento("ferramenta", ferramenta=nome, resumo=resumo_da_ferramenta(nome, entrada),
                                  entrada=entrada, tool_use_id=tid, **base)
+                    if entrada is None or OCULTADO.search(json.dumps(entrada, ensure_ascii=False)):
+                        _faltar(self.faltou, "ferramenta_sem_entrada")
                 eventos.append(ev)
                 if tid:
                     pendentes[tid] = ev
@@ -322,6 +368,9 @@ class _LeitorCode:
         m = COMANDO.search(texto)
         if m and texto.lstrip().startswith("<command-"):
             texto = f"{m.group(1)} {m.group(2) or ''}".strip()
+        if OCULTADO.search(texto):
+            _faltar(self.faltou, "conteudo_ocultado")
+            return
         if base["agente"] != CONDUTOR:
             # No subagente, a "pessoa" é o pedido do condutor: não é fala da pessoa.
             eventos.append(_evento("notificacao", texto=texto, **base))
@@ -339,10 +388,14 @@ class _LeitorCode:
             return
         if chamada["tipo"] == "widget_pergunta":
             if erro or not isinstance(tur, dict) or "answers" not in tur:
+                if not erro:  # recusar o widget é ato da pessoa; resposta que não veio é falta da fonte
+                    _faltar(self.faltou, "resposta_widget_sem_texto")
                 eventos.append(_evento("ferramenta_falhou", ferramenta=WIDGET, resumo="widget sem resposta",
                                        tool_use_id=tid, texto=texto, **base))
                 return
             perguntas = _widget_respondido(chamada, tur.get("answers"), tur.get("annotations"))
+            if _faltas_do_widget(perguntas, self.faltou):
+                return
             pessoa = dict(base, agente=CONDUTOR) if base["agente"] == CONDUTOR else base
             eventos.append(_evento("mensagem_pessoa", texto=_texto_do_widget(perguntas), via="widget",
                                    perguntas=perguntas, widget=chamada, **pessoa))
@@ -373,11 +426,20 @@ class _LeitorCode:
         if aid and pasta is not None:
             arq = pasta / f"agent-{aid}.jsonl"
             if arq.is_file():
+                de_fora, self.faltou = self.faltou, {}
                 internos, _ = self.ler(arq, agente=tipo, agent_id=aid)
+                de_dentro, self.faltou = self.faltou, de_fora
                 for ev in internos:
                     ev["fonte"]["arquivo"] = f"subagents/{arq.name}"
                 eventos.extend(internos)
-                transcricao = True
+                # Falta de texto dentro do subagente não é falta de fala da pessoa ou do condutor: a transcrição
+                # dele é que fica incompleta (N3 cai para N2).
+                transcricao = not any(de_dentro.get(k) for k in FALTAS_DE_FALA + FALTAS_DE_SUBAGENTE)
+                for k in FALTAS_DE_FERRAMENTA:
+                    if de_dentro.get(k):
+                        _faltar(self.faltou, k, de_dentro[k])
+        if not transcricao:
+            _faltar(self.faltou, "subagente_sem_transcricao")
         self.subagentes.append({"agent_id": aid, "agente": tipo, "pedido_tool_use_id": tid,
                                 "transcricao": transcricao})
         status = str(tur.get("status") or "")
@@ -401,13 +463,13 @@ def ler_code(arquivo: Path, estrito: bool = False, superficie: str = "code") -> 
     for ev in eventos:
         if isinstance(ev.get("widget"), dict):
             ev["widget"] = ev["widget"]["id"]
-    completo = all(s["transcricao"] for s in leitor.subagentes)
     cabecalho = {
         "esquema": ESQUEMA, "tipo": "cabecalho",
         "chave": {"sessao_claude": sessao or arquivo.stem, "superficie": superficie, "janela": _janela(eventos),
-                  "nivel_fonte": "N3" if completo else "N2", "versao_juiz": None, "versao_catalogo": None},
+                  "nivel_fonte": nivel_pelas_faltas(leitor.faltou), "versao_juiz": None, "versao_catalogo": None},
         "origem": {"leitor": "code-jsonl", "arquivo": arquivo.name, "versao_leitor": VERSAO},
         "subagentes": leitor.subagentes,
+        "faltou": dict(sorted(leitor.faltou.items())),
         "avisos": [f"{t} ({n}x)" if n > 1 else t for t, n in sorted(leitor.avisos.items())],
     }
     return {"cabecalho": cabecalho, "eventos": eventos}
@@ -429,6 +491,8 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
     pendentes: dict[str, list[dict]] = {}
     abertos: dict[str, list[dict]] = {}
     subagentes: list[dict] = []
+    faltou: dict[str, int] = {}
+    widget_aberto = False
     anterior = None
     for linha_n, linha in enumerate(arq.read_text(encoding="utf-8").splitlines(), 1):
         if not linha.strip():
@@ -454,10 +518,16 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
             avisos["hora fora de ordem no caso (mantida a ordem do arquivo)"] = 1
         anterior = em or anterior
         base = dict(em=em, linha=n, uuid=None, agente=CONDUTOR, agent_id=None)
-        if t == "pessoa":
-            eventos.append(_evento("mensagem_pessoa", texto=str(e.get("texto", "")), via="chat", **base))
-        elif t == "condutor":
-            eventos.append(_evento("mensagem_condutor", texto=str(e.get("texto", "")), fim_do_turno=False, **base))
+        if t in ("pessoa", "condutor"):
+            texto = str(e.get("texto") or "")
+            if OCULTADO.search(texto):
+                _faltar(faltou, "conteudo_ocultado")
+            elif not texto.strip():
+                _faltar(faltou, "fala_sem_texto")
+            elif t == "pessoa":
+                eventos.append(_evento("mensagem_pessoa", texto=texto, via="chat", **base))
+            else:
+                eventos.append(_evento("mensagem_condutor", texto=texto, fim_do_turno=False, **base))
         elif t == "pensamento":
             eventos.append(_evento("pensamento", texto=str(e.get("texto", "")), **base))
         elif t == "widget":
@@ -466,13 +536,19 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
                                      if isinstance(o, dict) else {"rotulo": str(o), "descricao": ""}
                                      for o in p.get("opcoes") or []],
                           "multipla": bool(p.get("multipla"))} for p in e.get("perguntas") or []]
+            if widget_aberto:
+                _faltar(faltou, "resposta_widget_sem_texto")
             widget = _evento("widget_pergunta", perguntas=perguntas, tool_use_id=f"w{n}", **base)
             eventos.append(widget)
+            widget_aberto = True
         elif t == "resposta_widget":
             if widget is None:
                 avisos["resposta de widget sem widget antes"] = 1
                 continue
+            widget_aberto = False
             perguntas = _widget_respondido(widget, e.get("respostas"), None)
+            if _faltas_do_widget(perguntas, faltou):
+                continue
             eventos.append(_evento("mensagem_pessoa", texto=_texto_do_widget(perguntas), via="widget",
                                    perguntas=perguntas, widget=widget, **base))
         elif t in ("ferramenta", "gravacao"):
@@ -485,9 +561,12 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
                 bruto = str(e.get("entrada", ""))
                 resumo = (f"arquivo: {bruto}" if nome in DE_ARQUIVO else f"padrão: {bruto}" if nome in DE_BUSCA
                           else bruto)
+                if not bruto.strip() or OCULTADO.search(bruto):
+                    _faltar(faltou, "ferramenta_sem_entrada")
             ev = _evento("ferramenta", ferramenta=nome, resumo=resumo, entrada=entrada, tool_use_id=f"t{n}", **base)
             eventos.append(ev)
-            pendentes.setdefault(nome, []).append(ev)
+            if t == "ferramenta":  # a gravação do dataset não traz resultado: não é falta
+                pendentes.setdefault(nome, []).append(ev)
         elif t == "resultado_ferramenta":
             nome = str(e.get("nome", ""))
             chamada = pendentes.get(nome, []).pop() if pendentes.get(nome) else None
@@ -509,8 +588,12 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
             eventos.append(ini)
             abertos.setdefault(tipo, []).append(ini)
             subagentes.append({"agent_id": aid, "agente": tipo, "pedido_tool_use_id": tid, "transcricao": False})
+            _faltar(faltou, "subagente_sem_transcricao")  # o dataset só traz pedido e retorno
         elif t == "subagente_fim":
             tipo = str(e.get("tipo_agente", "general-purpose"))
+            if len(abertos.get(tipo, [])) > 1:
+                # Dois do mesmo tipo abertos: o fim só se liga pela ordem, não por um id.
+                _faltar(faltou, "subagente_ligacao_ambigua")
             ini = abertos.get(tipo, []).pop() if abertos.get(tipo) else None
             if ini is None:
                 avisos["fim de subagente sem início"] = 1
@@ -519,6 +602,11 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
                                    resumo=str(e.get("retorno", "")), tokens_entrada=None, tokens_saida=None,
                                    tokens_cache_lido=None, turnos=None,
                                    **dict(base, agente=tipo, agent_id=ini["agent_id"])))
+    if widget_aberto:
+        _faltar(faltou, "resposta_widget_sem_texto")
+    _faltar(faltou, "subagente_sem_retorno", sum(len(v) for v in abertos.values()))
+    _faltar(faltou, "ferramenta_sem_saida", sum(len(v) for v in pendentes.values()))
+    faltou = {k: v for k, v in faltou.items() if v}
     eventos = _fechar(eventos)
     for ev in eventos:
         if isinstance(ev.get("widget"), dict):
@@ -526,13 +614,13 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
     cabecalho = {
         "esquema": ESQUEMA, "tipo": "cabecalho",
         "chave": {"sessao_claude": f"sintetico-{pasta_caso.name}", "superficie": "sintetico",
-                  "janela": _janela(eventos), "nivel_fonte": "N2" if subagentes else "N3",
+                  "janela": _janela(eventos), "nivel_fonte": nivel_pelas_faltas(faltou),
                   "versao_juiz": None, "versao_catalogo": None},
         "origem": {"leitor": "dataset-sintetico", "arquivo": f"{pasta_caso.name}/conversa.jsonl",
                    "versao_leitor": VERSAO},
         "subagentes": subagentes,
-        "avisos": sorted(avisos) + (["subagentes só com pedido e retorno (sem transcrição): nível N2"]
-                                    if subagentes else []),
+        "faltou": dict(sorted(faltou.items())),
+        "avisos": sorted(avisos),
     }
     return {"cabecalho": cabecalho, "eventos": eventos}
 
@@ -553,9 +641,17 @@ def conferir(conversa: dict) -> list[str]:
         erros.append(f"superficie fora de {SUPERFICIES}")
     if chave.get("nivel_fonte") not in NIVEIS:
         erros.append(f"nivel_fonte fora de {NIVEIS}")
-    for campo in ("origem", "subagentes", "avisos"):
+    for campo in ("origem", "subagentes", "faltou", "avisos"):
         if campo not in cab:
             erros.append(f"cabeçalho sem {campo}")
+    faltou = cab.get("faltou")
+    if isinstance(faltou, dict) and chave.get("nivel_fonte") in ("N2", "N3"):
+        teto = nivel_pelas_faltas(faltou)
+        if NIVEIS.index(chave["nivel_fonte"]) > NIVEIS.index(teto):
+            erros.append(f"nivel_fonte {chave['nivel_fonte']} acima do que as faltas permitem ({teto}): o nível é o "
+                         "mínimo garantido")
+    elif "faltou" in cab and not isinstance(faltou, dict):
+        erros.append("faltou deve ser um objeto {falta: contagem}")
     if not conversa.get("eventos"):
         erros.append("conversa sem eventos: não é conversa/1 (para o juiz, é não ter a conversa)")
     for i, ev in enumerate(conversa.get("eventos") or [], 1):

@@ -190,6 +190,65 @@ class TestFormato(Base):
         self.assertTrue(destino.read_text(encoding="utf-8").splitlines()[0].startswith('{"esquema": "conversa/1"'))
 
 
+class TestNivel(Base):
+    """O nível é o mínimo garantido (crítica I3 da F3): cada falta é contada em `faltou` e derruba o nível."""
+
+    def ler(self, troca) -> dict:
+        linhas = conversa_ficticia()
+        troca(linhas)
+        return ex.ler_code(gravar_jsonl(self.tmp / f"{SESSAO}.jsonl", linhas))
+
+    def test_completa_sem_faltas(self):
+        c = ex.ler_code(self.arq)
+        self.assertEqual((c["cabecalho"]["chave"]["nivel_fonte"], c["cabecalho"]["faltou"]), ("N3", {}))
+
+    def test_fala_ocultada_nao_vira_fala_e_cai_para_n1(self):
+        def troca(ls):
+            ls[7]["message"]["content"] = [{"type": "text", "text": "Qual é o formato? <REDACTED>"}]
+            ls[8]["message"]["content"] = "[REDACTED]"
+        c = self.ler(troca)
+        self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N1")
+        self.assertEqual(c["cabecalho"]["faltou"], {"conteudo_ocultado": 2})
+        self.assertFalse(any("REDACTED" in str(e.get("texto")) for e in c["eventos"]))
+        self.assertEqual(ex.conferir(c), [])
+
+    def test_resposta_do_widget_sem_texto_cai_para_n1(self):
+        def troca(ls):
+            ls[15]["toolUseResult"] = {"questions": [], "answers": {PERGUNTA: ""}}
+        c = self.ler(troca)
+        self.assertEqual(c["cabecalho"]["faltou"], {"resposta_widget_sem_texto": 1})
+        self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N1")
+
+    def test_ferramenta_sem_saida_conta_mas_nao_derruba(self):
+        c = self.ler(lambda ls: ls.pop(17))  # o resultado do Edit some
+        self.assertEqual(c["cabecalho"]["faltou"], {"ferramenta_sem_saida": 1})
+        self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N3")
+
+    def test_subagente_em_segundo_plano_sem_fim_cai_para_n2(self):
+        def troca(ls):
+            ls[21]["toolUseResult"] = {"agentId": "abc123", "status": "async_launched"}
+        c = self.ler(troca)
+        self.assertEqual(c["cabecalho"]["faltou"], {"subagente_sem_retorno": 1})
+        self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N2")
+
+    def test_subagente_com_transcricao_ocultada_cai_para_n2(self):
+        sub = subagente_ficticio()
+        sub[1]["message"]["content"] = [{"type": "text", "text": "<REDACTED>"}]
+        gravar_jsonl(self.tmp / SESSAO / "subagents" / "agent-abc123.jsonl", sub)
+        c = ex.ler_code(self.arq)
+        self.assertEqual(c["cabecalho"]["faltou"], {"subagente_sem_transcricao": 1})
+        self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N2")
+
+    def test_conferir_recusa_nivel_acima_das_faltas(self):
+        c = ex.ler_code(self.arq)
+        c["cabecalho"]["faltou"] = {"subagente_sem_retorno": 1}
+        self.assertTrue(any("mínimo garantido" in e for e in ex.conferir(c)))
+        c["cabecalho"]["chave"]["nivel_fonte"] = "N2"
+        self.assertEqual(ex.conferir(c), [])
+        del c["cabecalho"]["faltou"]
+        self.assertTrue(any("sem faltou" in e for e in ex.conferir(c)))
+
+
 class TestFormatoMudou(Base):
     """Se o Code mudar o arquivo, o extrator para no modo estrito, em vez de medir com uma conversa pela metade."""
 
@@ -365,11 +424,31 @@ class TestSintetico(unittest.TestCase):
         self.assertEqual(ex.conferir(c), [])
         self.assertEqual(c["cabecalho"]["chave"]["superficie"], "sintetico")
         self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N2")  # subagente só com pedido e retorno
+        self.assertEqual(c["cabecalho"]["faltou"], {"subagente_sem_transcricao": 1})
         resp = next(e for e in c["eventos"] if e.get("via") == "widget")
         self.assertTrue(resp["perguntas"][0]["outro"])  # "sim, pode seguir" não é uma das opções
         self.assertEqual([e["fonte"]["linha"] for e in c["eventos"]][:3], [1, 2, 3])
         grav = next(e for e in c["eventos"] if e["tipo"] == "ferramenta" and e["ferramenta"] == "Write")
         self.assertEqual(grav["resumo"], f"arquivo: {PID}/estado.md")
+
+    def test_subagentes_do_mesmo_tipo_em_paralelo_sao_ambiguos(self):
+        arq = self.caso / "conversa.jsonl"
+        linhas = [json.loads(l) for l in arq.read_text(encoding="utf-8").splitlines()]
+        linhas.insert(8, {"n": 8, "hora": "09:01:31", "tipo": "subagente_inicio", "tipo_agente": "bep:leitor-fontes",
+                          "pedido": "leia outra"})
+        linhas.insert(10, {"n": 9, "hora": "09:01:41", "tipo": "subagente_fim", "tipo_agente": "bep:leitor-fontes",
+                           "retorno": "li a outra"})
+        gravar_jsonl(arq, linhas)
+        c = ex.ler_sintetico(self.caso)
+        self.assertEqual(c["cabecalho"]["faltou"], {"subagente_ligacao_ambigua": 1, "subagente_sem_transcricao": 2})
+        self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N2")
+
+    def test_fala_ocultada_no_dataset(self):
+        arq = self.caso / "conversa.jsonl"
+        arq.write_bytes(arq.read_bytes().replace(b'"texto": "Pronto."', b'"texto": "<REDACTED>"'))
+        c = ex.ler_sintetico(self.caso)
+        self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N1")
+        self.assertEqual(c["cabecalho"]["faltou"]["conteudo_ocultado"], 1)
 
     def test_tipo_desconhecido_no_dataset(self):
         arq = self.caso / "conversa.jsonl"
