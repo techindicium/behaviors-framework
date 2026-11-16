@@ -75,7 +75,7 @@ leitor de conversa.
 | `sem_conteudo` | nenhuma fala com texto (a captura de conteúdo está desligada) | derruba para N1 |
 | `falas_da_pessoa_sem_texto` | fala da pessoa sem texto | derruba para N1 |
 | `respostas_sem_texto` | fala do condutor sem texto | derruba para N1 |
-| `conteudo_redigido` | texto com marca de redação (`<REDACTED>`, `[REDACTED]`): **nunca vira fala**, o evento não sai | derruba para N1 |
+| `conteudo_redigido` | o texto **inteiro** é a marca de redação (lista abaixo): **nunca vira fala**, o evento não sai | derruba para N1 |
 | `resposta_do_widget_ausente` | widget sem a resposta da pessoa (fora a recusa, que é ato dela) | derruba para N1 |
 | `widget_sem_perguntas` | widget sem o texto das perguntas | derruba para N1 |
 | `sem_falas_da_pessoa` | nenhuma fala da pessoa na conversa | derruba para N1 |
@@ -95,6 +95,18 @@ leitor de conversa.
 | `registros_sem_sessao` | registros sem o id da sessão, deixados de fora | só conta |
 | `registros_de_outra_sessao` | registros de outra sessão, deixados de fora | só conta |
 | `superficie_desconhecida` | nem o pedido nem os registros dizem a superfície | só conta |
+
+**Marca de redação** (decisão da orquestradora, X1 da 4e; a mesma no extrator e na F3). Conta como conteúdo ocultado
+**só quando é o texto inteiro**, sem os espaços das pontas, em qualquer caixa. As formas:
+- `<REDACTED>` (também com espaços dentro: `< redacted >`);
+- `[REDACTED]`;
+- `<REDACTED_...>` (com sufixo: `<REDACTED_EMAIL>`);
+- `[conteúdo ocultado]` (também sem acento);
+- `REDACTED` sozinho.
+
+A marca **no meio de uma frase** de verdade ("vi <REDACTED> no log, o que é?") não é conteúdo ocultado: a fala fica,
+com o texto como veio, e nada entra em `faltou`. Vale para fala, resposta e pergunta de widget, e entrada de
+ferramenta (entrada que é só a marca conta `sem_entrada_de_ferramenta`).
 
 Cada item é `{"codigo", "quantos", "de", "detalhe"}`: `quantos` (≥ 1) e `de` (o total do que podia faltar, ou `null`
 quando não há um total) dão o "9 de 10"; `detalhe` é texto livre. Códigos que não ocorreram não aparecem.

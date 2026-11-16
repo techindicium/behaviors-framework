@@ -70,7 +70,16 @@ COMANDO = re.compile(r"<command-name>\s*(.*?)\s*</command-name>.*?(?:<command-ar
 
 
 # Conteúdo ocultado pela fonte (tracing com redação): nunca vira fala; conta como falta.
-OCULTADO = re.compile(r"(?i)<\s*redacted\s*>|\[\s*redacted\s*\]|<\s*redacted_[a-z_]*\s*>|\[\s*conte[uú]do ocultado\s*\]")
+# Só conta quando a marca é o texto inteiro (sem os espaços das pontas), em qualquer caixa; no meio de uma frase de
+# verdade ("vi <REDACTED> no log"), a fala fica, com o texto como veio (X1 da 4e, decisão da orquestradora). As formas
+# são as da F3 (`telemetria.REDACAO`) e estão na lista do FORMATO.md.
+OCULTADO = re.compile(r"\s*(<\s*redacted\s*>|\[\s*redacted\s*\]|<\s*redacted_[a-z_]*\s*>|\[\s*conte[uú]do ocultado\s*\]|"
+                      r"redacted)\s*", re.I)
+
+
+def redigido(v) -> bool:
+    """A fonte ocultou o conteúdo: o texto inteiro é a marca."""
+    return isinstance(v, str) and bool(OCULTADO.fullmatch(v))
 # A lista fechada dos códigos de `faltou` (FORMATO.md), a mesma da F3. O nível é o mínimo garantido, nunca o melhor
 # caso: uma falta de fala derruba para N1; uma de subagente, para N2; as outras só contam.
 FALTAS_DE_FALA = ("sem_conteudo", "falas_da_pessoa_sem_texto", "respostas_sem_texto", "conteudo_redigido",
@@ -210,7 +219,7 @@ def _faltas_do_widget(perguntas: list[dict], faltou: dict[str, int]) -> str | No
     (nenhuma resposta com texto: o widget sai como `ferramenta_falhou`) ou None (a resposta vira `mensagem_pessoa`)."""
     ocultada = False
     for p in perguntas:
-        if OCULTADO.search(p["resposta"]) or OCULTADO.search(p["pergunta"]):
+        if redigido(p["resposta"]) or redigido(p["pergunta"]):
             _faltar(faltou, "conteudo_redigido")
             ocultada = True
         elif not p["resposta"].strip():
@@ -378,7 +387,7 @@ class _LeitorCode:
                 self.mudou(f"{arquivo.name}, linha {base['linha']}: bloco do assistant {bt!r}")
                 continue
             if bt == "text":
-                if OCULTADO.search(str(b.get("text", ""))):
+                if redigido(str(b.get("text", ""))):
                     _faltar(self.faltou, "conteudo_redigido")
                 elif str(b.get("text", "")).strip():
                     eventos.append(_evento("mensagem_condutor", texto=b["text"], fim_do_turno=False, **base))
@@ -400,7 +409,7 @@ class _LeitorCode:
                 else:
                     ev = _evento("ferramenta", ferramenta=nome, resumo=resumo_da_ferramenta(nome, entrada),
                                  entrada=entrada, tool_use_id=tid, **base)
-                    if entrada is None or OCULTADO.search(json.dumps(entrada, ensure_ascii=False)):
+                    if entrada is None or redigido(entrada):
                         _faltar(self.faltou, "sem_entrada_de_ferramenta")
                 eventos.append(ev)
                 if tid:
@@ -452,7 +461,7 @@ class _LeitorCode:
         m = COMANDO.search(texto)
         if m and texto.lstrip().startswith("<command-"):
             texto = f"{m.group(1)} {m.group(2) or ''}".strip()
-        if OCULTADO.search(texto):
+        if redigido(texto):
             _faltar(self.faltou, "conteudo_redigido")
             return
         if base["agente"] != CONDUTOR:
@@ -619,7 +628,7 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
         base = dict(em=em, linha=n, uuid=None, agente=CONDUTOR, agent_id=None)
         if t in ("pessoa", "condutor"):
             texto = str(e.get("texto") or "")
-            if OCULTADO.search(texto):
+            if redigido(texto):
                 _faltar(faltou, "conteudo_redigido")
             elif not texto.strip():
                 _faltar(faltou, "falas_da_pessoa_sem_texto" if t == "pessoa" else "respostas_sem_texto")
@@ -664,7 +673,7 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
                 bruto = str(e.get("entrada", ""))
                 resumo = (f"arquivo: {bruto}" if nome in DE_ARQUIVO else f"padrão: {bruto}" if nome in DE_BUSCA
                           else bruto)
-                if not bruto.strip() or OCULTADO.search(bruto):
+                if not bruto.strip() or redigido(bruto):
                     _faltar(faltou, "sem_entrada_de_ferramenta")
             ev = _evento("ferramenta", ferramenta=nome, resumo=resumo, entrada=entrada, tool_use_id=f"t{n}", **base)
             eventos.append(ev)
