@@ -252,6 +252,23 @@ class TestNivel(Base):
         self.assertEqual(c["cabecalho"]["faltou"], [{"codigo": "resposta_do_widget_ausente", "quantos": 1, "de": 1,
                                                      "detalhe": "1 de 1"}])
         self.assertEqual(c["cabecalho"]["chave"]["nivel_fonte"], "N1")
+        self.assertEqual([e["tipo"] for e in c["eventos"] if e.get("tool_use_id") == "t4"],
+                         ["widget_pergunta", "ferramenta_falhou"])
+        self.assertFalse(any(e.get("via") == "widget" for e in c["eventos"]))
+
+    def test_widget_recusado_e_widget_sem_resultado(self):
+        """Os dois saem com ferramenta_falhou; só o sem resposta conta como falta."""
+        def recusa(ls):
+            ls[15]["message"]["content"] = [_res("t4", "The user declined to answer", erro=True)]
+            ls[15].pop("toolUseResult")
+        c = self.ler(recusa)
+        self.assertEqual([e["tipo"] for e in c["eventos"] if e.get("tool_use_id") == "t4"],
+                         ["widget_pergunta", "ferramenta_falhou"])
+        self.assertEqual((faltas(c), c["cabecalho"]["chave"]["nivel_fonte"]), ({}, "N3"))
+        c = self.ler(lambda ls: ls.pop(15))  # o resultado do widget nunca veio
+        self.assertEqual([e["tipo"] for e in c["eventos"] if e.get("tool_use_id") == "t4"],
+                         ["widget_pergunta", "ferramenta_falhou"])
+        self.assertEqual(faltas(c), {"resposta_do_widget_ausente": 1})
 
     def test_ferramenta_sem_saida_conta_mas_nao_derruba(self):
         c = self.ler(lambda ls: ls.pop(17))  # o resultado do Edit some

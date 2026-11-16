@@ -205,8 +205,9 @@ def _widget_respondido(pergunta: dict, respostas, anotacoes) -> list[dict]:
     return saida
 
 
-def _faltas_do_widget(perguntas: list[dict], faltou: dict[str, int]) -> bool:
-    """Conta a resposta sem texto e a ocultada. True quando alguma foi ocultada: a resposta não vira fala."""
+def _faltas_do_widget(perguntas: list[dict], faltou: dict[str, int]) -> str | None:
+    """Conta a resposta sem texto e a ocultada. Devolve "ocultada" (a resposta não vira fala, e nada sai), "ausente"
+    (nenhuma resposta com texto: o widget sai como `ferramenta_falhou`) ou None (a resposta vira `mensagem_pessoa`)."""
     ocultada = False
     for p in perguntas:
         if OCULTADO.search(p["resposta"]) or OCULTADO.search(p["pergunta"]):
@@ -214,7 +215,21 @@ def _faltas_do_widget(perguntas: list[dict], faltou: dict[str, int]) -> bool:
             ocultada = True
         elif not p["resposta"].strip():
             _faltar(faltou, "resposta_do_widget_ausente")
-    return ocultada
+    if ocultada:
+        return "ocultada"
+    if not any(p["resposta"].strip() for p in perguntas):
+        return "ausente"
+    return None
+
+
+def _base_de(ev: dict) -> dict:
+    return dict(em=ev["em"], linha=ev["fonte"]["linha"], uuid=None, agente=ev["agente"], agent_id=ev["agent_id"])
+
+
+def _widget_sem_resposta(widget: dict, base: dict, texto: str = "") -> dict:
+    """O widget sem resposta da pessoa sai como `ferramenta_falhou`, como o recusado (só este conta como falta)."""
+    return _evento("ferramenta_falhou", ferramenta=WIDGET, resumo="widget sem resposta",
+                   tool_use_id=widget.get("tool_use_id"), texto=texto, **base)
 
 
 def _texto_do_widget(perguntas: list[dict]) -> str:
@@ -341,9 +356,10 @@ class _LeitorCode:
         for aid, ini in assincronos.items():
             self.avisar("subagente em segundo plano sem aviso de fim na conversa")
             _faltar(self.faltou, "subagente_sem_pedido_ou_retorno")
-        for ev in pendentes.values():  # chamadas sem resultado até o fim do arquivo
+        for ev in list(pendentes.values()):  # chamadas sem resultado até o fim do arquivo
             if ev["tipo"] == "widget_pergunta":
                 _faltar(self.faltou, "resposta_do_widget_ausente")
+                eventos.append(_widget_sem_resposta(ev, _base_de(ev)))
             elif ev["tipo"] == "ferramenta" and ev.get("ferramenta") in SUBAGENTE:
                 _faltar(self.faltou, "subagente_sem_pedido_ou_retorno")
             elif ev["tipo"] == "ferramenta":
@@ -465,7 +481,10 @@ class _LeitorCode:
                                        tool_use_id=tid, texto=texto, **base))
                 return
             perguntas = _widget_respondido(chamada, tur.get("answers"), tur.get("annotations"))
-            if _faltas_do_widget(perguntas, self.faltou):
+            estado = _faltas_do_widget(perguntas, self.faltou)
+            if estado == "ausente":
+                eventos.append(_widget_sem_resposta(chamada, base, texto))
+            if estado:
                 return
             pessoa = dict(base, agente=CONDUTOR) if base["agente"] == CONDUTOR else base
             eventos.append(_evento("mensagem_pessoa", texto=_texto_do_widget(perguntas), via="widget",
@@ -618,6 +637,7 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
                           "multipla": bool(p.get("multipla"))} for p in e.get("perguntas") or []]
             if widget_aberto:
                 _faltar(faltou, "resposta_do_widget_ausente")
+                eventos.append(_widget_sem_resposta(widget, _base_de(widget)))
             widget = _evento("widget_pergunta", perguntas=perguntas, tool_use_id=f"w{n}", **base)
             eventos.append(widget)
             widget_aberto = True
@@ -627,7 +647,10 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
                 continue
             widget_aberto = False
             perguntas = _widget_respondido(widget, e.get("respostas"), None)
-            if _faltas_do_widget(perguntas, faltou):
+            estado = _faltas_do_widget(perguntas, faltou)
+            if estado == "ausente":
+                eventos.append(_widget_sem_resposta(widget, base))
+            if estado:
                 continue
             eventos.append(_evento("mensagem_pessoa", texto=_texto_do_widget(perguntas), via="widget",
                                    perguntas=perguntas, widget=widget, **base))
@@ -684,6 +707,7 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
                                    **dict(base, agente=tipo, agent_id=ini["agent_id"])))
     if widget_aberto:
         _faltar(faltou, "resposta_do_widget_ausente")
+        eventos.append(_widget_sem_resposta(widget, _base_de(widget)))
     _faltar(faltou, "subagente_sem_pedido_ou_retorno", sum(len(v) for v in abertos.values()))
     _faltar(faltou, "sem_resultado_de_ferramenta", sum(len(v) for v in pendentes.values()))
     eventos = _fechar(eventos)
