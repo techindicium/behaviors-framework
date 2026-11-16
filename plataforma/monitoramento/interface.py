@@ -11,16 +11,21 @@ N3, como lá) e o que faltou. Nunca inventa evento: cada evento leva em `fonte.u
 Como se escreve um adaptador novo (D4: o nome da ferramenta só aparece no adaptador e nos exemplos):
 1. um arquivo em `adaptadores/<nome>.py`, com uma classe `Adaptador(Fonte)`;
 2. `buscar_registros(sessao_claude, inicio, fim, superficie)` devolve uma lista de registros, cada um um dict
-   `{"evento", "em", "atributos", "ref", "sequencia"}` (ver `conferir_registro`):
+   `{"evento", "em", "atributos", "ref", "sequencia", "sessao"}` (ver `conferir_registro`):
    - `evento`: o nome do evento da telemetria do Claude (`user_prompt`, `claude_code.tool_result` etc.);
    - `em`: a hora do evento, ISO 8601 com fuso;
    - `atributos`: os atributos do evento como a ferramenta os guardou (dict);
    - `ref`: o id do registro na ferramenta, para a citação voltar ao lugar;
    - `sequencia`: o `event.sequence`, ou None;
+   - `sessao` (opcional): a sessão que a ferramenta dá ao registro (o id da sessão do trace, por exemplo), nunca a
+     sessão pedida copiada. O núcleo só aceita o registro com uma confirmação positiva: o `session.id` dos atributos
+     ou esta; sem nenhuma, ou com outra, o registro fica de fora, e se só sobrar isso a busca falha alto;
 3. a credencial vem do ambiente, por nome de variável, lida a cada chamada; nunca de arquivo, nunca guardada no
    objeto, nunca em mensagem de erro nem em log;
-4. rede só pela biblioteca padrão (`urllib`), com o transporte injetável para o teste com dublê;
-5. erro de credencial vira `ErroDeAutenticacao`; resposta que não tem o formato esperado vira
+4. rede só pela biblioteca padrão (`urllib`), com o transporte injetável para o teste com dublê; sem seguir
+   redirecionamento (a credencial iria a outro endereço) e com `http://` só para endereço local;
+5. paginação até o fim: sem os metadados de página, falha alto; nunca devolve só a primeira página;
+6. erro de credencial vira `ErroDeAutenticacao`; resposta que não tem o formato esperado vira
    `RespostaForaDoFormato` (falha alto, nunca devolve lista parcial); o resto, `ErroDeFonte`.
 """
 
@@ -98,6 +103,8 @@ def conferir_registro(r, i: int) -> None:
         raise RespostaForaDoFormato(f"{onde}: atributos não são um objeto")
     if not isinstance(r["ref"], str) or not r["ref"]:
         raise RespostaForaDoFormato(f"{onde}: sem ref")
+    if r.get("sessao") is not None and not isinstance(r["sessao"], str):
+        raise RespostaForaDoFormato(f"{onde}: sessão não é texto")
     seq = r.get("sequencia")
     if seq is not None and (isinstance(seq, bool) or not isinstance(seq, int)):
         raise RespostaForaDoFormato(f"{onde}: sequência não é inteira")

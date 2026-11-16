@@ -13,7 +13,9 @@ de log da telemetria (não só os spans) cheguem como observações.
 
 Credencial: autenticação básica com a chave pública e a secreta, lidas do ambiente a cada chamada, pelos nomes das
 variáveis (padrão: LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY e LANGFUSE_HOST). Nunca lidas de arquivo, nunca guardadas
-no objeto, nunca em mensagem de erro; este módulo não escreve log nem imprime nada. Rede só por `urllib`.
+no objeto, nunca em mensagem de erro; este módulo não escreve log nem imprime nada. Rede só por `urllib`, sem seguir
+redirecionamento e com `http://` só para endereço local. Paginação até `meta.totalPages`; sem ele, falha alto. Cada
+registro leva a sessão do trace (`sessionId`), que o núcleo usa como confirmação; o adaptador não a copia do pedido.
 """
 
 from __future__ import annotations
@@ -29,14 +31,26 @@ from ..interface import ErroDeAutenticacao, ErroDeFonte, Fonte, RespostaForaDoFo
 
 POR_PAGINA = 100
 MAX_PAGINAS = 50
+LOCAIS = ("127.0.0.1", "localhost", "::1")
+
+
+class _SemRedirecionar(urllib.request.HTTPRedirectHandler):
+    """Não segue redirecionamento: o `urllib` reenviaria o `Authorization` ao endereço novo (I4 da crítica). O 3xx
+    volta como status e vira `ErroDeFonte`."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_ABRIDOR = urllib.request.build_opener(_SemRedirecionar)
 
 
 def transporte_urllib(url: str, cabecalhos: dict, tempo_limite: float) -> tuple:
-    """GET pela biblioteca padrão. Devolve (status, corpo em bytes). O corpo de erro não é lido: pode ecoar o
-    pedido."""
+    """GET pela biblioteca padrão, sem seguir redirecionamento. Devolve (status, corpo em bytes). O corpo de erro
+    não é lido: pode ecoar o pedido."""
     pedido = urllib.request.Request(url, headers=cabecalhos, method="GET")
     try:
-        with urllib.request.urlopen(pedido, timeout=tempo_limite) as resposta:
+        with _ABRIDOR.open(pedido, timeout=tempo_limite) as resposta:
             return resposta.status, resposta.read()
     except urllib.error.HTTPError as e:
         e.close()
@@ -68,8 +82,12 @@ class Adaptador(Fonte):
 
     def _get(self, caminho: str, parametros: dict) -> dict:
         endereco = self._ambiente(self.var_endereco).rstrip("/")
-        if not endereco.startswith(("http://", "https://")):
+        partes = urllib.parse.urlsplit(endereco)
+        if partes.scheme not in ("http", "https") or not partes.hostname:
             raise ErroDeFonte(f"o endereço em {self.var_endereco} não começa por http:// ou https://")
+        if partes.scheme == "http" and partes.hostname not in LOCAIS:
+            raise ErroDeFonte(f"o endereço em {self.var_endereco} usa http:// fora da máquina: a credencial iria em "
+                              "claro; use https://")
         par = f"{self._ambiente(self.var_chave_publica)}:{self._ambiente(self.var_chave_secreta)}"
         cabecalhos = {"Authorization": "Basic " + base64.b64encode(par.encode("utf-8")).decode("ascii"),
                       "Accept": "application/json"}
@@ -78,6 +96,9 @@ class Adaptador(Fonte):
         del cabecalhos, par
         if status in (401, 403):
             raise ErroDeAutenticacao(f"a ferramenta recusou a credencial (HTTP {status})")
+        if 300 <= status < 400:
+            raise ErroDeFonte(f"HTTP {status} em {caminho}: redirecionamento recusado (a credencial não sai do "
+                              "endereço configurado)")
         if status != 200:
             raise ErroDeFonte(f"HTTP {status} em {caminho}")
         try:
@@ -89,12 +110,21 @@ class Adaptador(Fonte):
         return dado
 
     def _todas(self, caminho: str, parametros: dict) -> list:
-        itens, pagina = [], 1
+        """Todas as páginas, até `meta.totalPages` (I6 da crítica): sem esse número, falha alto, porque não há como
+        saber se a lista acabou; página vazia antes do fim também falha alto."""
+        itens, pagina, total = [], 1, None
         while True:
             dado = self._get(caminho, {**parametros, "page": pagina, "limit": POR_PAGINA})
+            t = (dado.get("meta") or {}).get("totalPages") if isinstance(dado.get("meta"), dict) else None
+            if isinstance(t, bool) or not isinstance(t, int) or t < 0:
+                raise RespostaForaDoFormato(f"{caminho}: a resposta não diz o total de páginas (meta.totalPages)")
+            total = t if total is None else total
+            if t != total:
+                raise RespostaForaDoFormato(f"{caminho}: o total de páginas mudou no meio da leitura")
+            if not dado["data"] and pagina < total:
+                raise RespostaForaDoFormato(f"{caminho}: página {pagina} vazia antes da última ({total})")
             itens.extend(dado["data"])
-            total = (dado.get("meta") or {}).get("totalPages")
-            if not dado["data"] or not isinstance(total, int) or pagina >= total:
+            if pagina >= total:
                 return itens
             pagina += 1
             if pagina > MAX_PAGINAS:
@@ -107,14 +137,13 @@ class Adaptador(Fonte):
         for t in traces:
             if not isinstance(t, dict) or not isinstance(t.get("id"), str) or not t["id"]:
                 raise RespostaForaDoFormato("trace sem id")
-            if t.get("sessionId") not in (None, sessao_claude):
-                raise RespostaForaDoFormato(f"trace {t['id']}: é de outra sessão")
+            sessao = t.get("sessionId") if isinstance(t.get("sessionId"), str) else None
             for o in self._todas("/api/public/observations", {"traceId": t["id"]}):
-                registros.append(self._registro(o, t["id"]))
+                registros.append(self._registro(o, t["id"], sessao))
         return registros
 
     @staticmethod
-    def _registro(o, trace_id: str) -> dict:
+    def _registro(o, trace_id: str, sessao) -> dict:
         if not isinstance(o, dict) or not isinstance(o.get("id"), str) or not o["id"]:
             raise RespostaForaDoFormato(f"trace {trace_id}: observação sem id")
         meta = o.get("metadata")
@@ -131,5 +160,5 @@ class Adaptador(Fonte):
         if isinstance(seq, str) and seq.isdigit():
             seq = int(seq)
         return {"evento": evento, "em": atributos.get("event.timestamp") or o.get("startTime"),
-                "atributos": atributos, "ref": f"{trace_id}/{o['id']}",
+                "atributos": atributos, "ref": f"{trace_id}/{o['id']}", "sessao": sessao,
                 "sequencia": seq if isinstance(seq, int) and not isinstance(seq, bool) else None}

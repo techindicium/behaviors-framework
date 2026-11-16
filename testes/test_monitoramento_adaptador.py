@@ -58,10 +58,11 @@ SEM_CONTEUDO = {"t9": [obs("o9", "user_prompt", 1, 1, prompt_length="31"),
 
 
 class Duble:
-    """O servidor dublê. `modo`: normal | auth | lixo | sem_data | obs_sem_id | obs_sem_hora | outra_sessao."""
+    """O servidor dublê. `modo`: normal | auth | lixo | sem_data | obs_sem_id | obs_sem_hora | outra_sessao |
+    sem_meta | sem_sessao | redireciona (302 para `self.destino`)."""
 
     def __init__(self, traces: dict):
-        self.traces, self.modo, self.pedidos = traces, "normal", []
+        self.traces, self.modo, self.pedidos, self.destino = traces, "normal", [], None
         duble = self
 
         class Tratador(BaseHTTPRequestHandler):
@@ -72,6 +73,11 @@ class Duble:
                 url = urlparse(self.path)
                 q = {k: v[0] for k, v in parse_qs(url.query).items()}
                 duble.pedidos.append((url.path, q, self.headers.get("Authorization")))
+                if duble.modo == "redireciona":
+                    self.send_response(302)
+                    self.send_header("Location", duble.destino + self.path)
+                    self.end_headers()
+                    return
                 status, corpo = duble.responder(url.path, q, self.headers.get("Authorization"))
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
@@ -100,18 +106,26 @@ class Duble:
             ids = list(self.traces) if q.get("sessionId") == S else []
             sessao = "outra" if self.modo == "outra_sessao" else S
             dados = [{"id": t, "sessionId": sessao} for t in ids]
+            if self.modo == "sem_sessao":
+                dados = [{"id": t} for t in self.traces]  # a ferramenta ignorou o filtro e não diz a sessão
             return 200, json.dumps({"data": dados, "meta": {"page": 1, "totalPages": 1}}).encode()
         if caminho == "/api/public/observations":
-            todas = [dict(o) for o in self.traces.get(q.get("traceId"), [])]
+            todas = [json.loads(json.dumps(o)) for o in self.traces.get(q.get("traceId"), [])]
             if self.modo == "obs_sem_id" and todas:
                 todas[0].pop("id")
             if self.modo == "obs_sem_hora" and todas:
                 todas[0]["startTime"] = None
                 todas[0]["metadata"] = {"attributes": {"event.name": "user_prompt"}}
+            if self.modo == "sem_sessao":
+                for o in todas:
+                    o["metadata"]["attributes"].pop("session.id")
             # duas observações por página, para o teste passar pela paginação
             paginas = [todas[i:i + 2] for i in range(0, len(todas), 2)] or [[]]
-            return 200, json.dumps({"data": paginas[pagina - 1],
-                                    "meta": {"page": pagina, "totalPages": len(paginas)}}).encode()
+            corpo = {"data": paginas[pagina - 1] if pagina <= len(paginas) else [],
+                     "meta": {"page": pagina, "totalPages": len(paginas)}}
+            if self.modo == "sem_meta":
+                corpo.pop("meta")
+            return 200, json.dumps(corpo).encode()
         return 404, b"{}"
 
 
@@ -157,6 +171,56 @@ class SessaoAchada(ComDuble):
         self.duble.modo = "outra_sessao"
         with self.assertRaises(RespostaForaDoFormato):
             self.buscar()
+
+    def test_sem_confirmacao_da_sessao_falha_alto(self):
+        # I5: a ferramenta ignorou o filtro, o trace não diz a sessão e os registros também não.
+        self.duble.modo = "sem_sessao"
+        with self.assertRaises(RespostaForaDoFormato):
+            self.buscar()
+
+    def test_paginacao_sem_metadados_falha_alto(self):
+        # I6: sem meta.totalPages, não dá para saber se a lista acabou.
+        self.duble.modo = "sem_meta"
+        with self.assertRaises(RespostaForaDoFormato):
+            self.buscar()
+
+    def test_pagina_vazia_antes_do_fim_falha_alto(self):
+        respostas = iter([b'{"data": [{"id": "t1", "sessionId": "%s"}], "meta": {"totalPages": 1}}' % S.encode(),
+                          b'{"data": [], "meta": {"totalPages": 3}}'])
+        a = langfuse.Adaptador(**VARS, transporte=lambda url, c, t: (200, next(respostas)))
+        with self.assertRaises(RespostaForaDoFormato):
+            buscar_conversa(a, S, INI, FIM)
+
+
+class Redirecionamento(ComDuble):
+    """I4: a credencial nunca sai do endereço configurado."""
+
+    def test_nao_segue_o_redirecionamento(self):
+        outro = Duble(COM_CONTEUDO)
+        self.addCleanup(outro.fechar)
+        self.duble.modo, self.duble.destino = "redireciona", outro.endereco
+        with self.assertRaises(ErroDeFonte) as ctx:
+            self.buscar()
+        self.assertIn("redirecionamento recusado", str(ctx.exception))
+        self.assertEqual(outro.pedidos, [], "o outro endereço não recebeu nada, nem a credencial")
+
+    def test_http_fora_da_maquina_recusado_sem_rede(self):
+        chamadas = []
+        a = langfuse.Adaptador(**VARS, transporte=lambda url, c, t: chamadas.append(url) or (200, b"{}"))
+        for endereco in ("http://monitor.invalid", "http://10.0.0.5:3000", "ftp://127.0.0.1"):
+            with self.subTest(endereco=endereco), mock.patch.dict(os.environ, {VARS["var_endereco"]: endereco}):
+                with self.assertRaises(ErroDeFonte):
+                    buscar_conversa(a, S, INI, FIM)
+        self.assertEqual(chamadas, [])
+
+    def test_https_fora_da_maquina_e_http_local_aceitos(self):
+        chamadas = []
+        resposta = b'{"data": [], "meta": {"totalPages": 0}}'
+        a = langfuse.Adaptador(**VARS, transporte=lambda url, c, t: chamadas.append(url) or (200, resposta))
+        for endereco in ("https://monitor.invalid", "http://localhost:3000"):
+            with mock.patch.dict(os.environ, {VARS["var_endereco"]: endereco}):
+                self.assertIsNone(buscar_conversa(a, S, INI, FIM)["nivel"])
+        self.assertEqual([u.split("/api")[0] for u in chamadas], ["https://monitor.invalid", "http://localhost:3000"])
 
 
 class SemConteudo(ComDuble):
