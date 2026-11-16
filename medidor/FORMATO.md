@@ -136,6 +136,7 @@ entra aqui primeiro:
 | `resposta_do_widget_ausente` | o widget foi respondido, e a resposta não chegou ao log |
 | `sem_falas` | o log tem eventos e nenhuma fala da pessoa nem do condutor |
 | `sessao_sem_log` | uma conversa que gravou no projeto não tem log (posta pela ferramenta do registro, não pelo conversor) |
+| `marcada_pelo_anotador` | o próprio anotador gravou uma linha `LACUNA` (por exemplo, o teto atingido) |
 
 **Não são lacuna** (as lacunas falsas da `anotador-critica.md`):
 - a vez em curso da sessão do fecho, em que o juiz roda;
@@ -158,6 +159,10 @@ sai `na` com o motivo `lacuna` (`juiz.py`).
 Cowork, o log.
 
 **No evento**, o `fonte` do log traz ainda `seq` e `vez`; o `fonte.linha` é a linha no arquivo do log.
+
+**A ordem** vem primeiro dos ids da entrada (`prompt_id`, `tool_use_id`, `message_id` com o `index`). A hora só desempata:
+o `ns_shell` (a hora do shell; inteiro, "segundos.nanos" ou 19 dígitos) quando toda linha da sessão o tem, e senão o
+`ns` (a hora do Python), sem misturar os dois. O último desempate é o `ns` e o `pid`, nunca o nome do arquivo.
 
 ## Evento: campos comuns
 
