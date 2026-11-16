@@ -165,8 +165,10 @@ conferências por código só se calam quando a janela `seq_de`..`seq_ate` de um
 **A cobertura** (no resultado da conduta, em números, sem texto): `cobertura.conversas_com_log` e
 `cobertura.conversas_sem_log`, entre as conversas que gravaram no projeto.
 
-**A fonte, por superfície** (`conversor.escolher_fonte`): no Code, a transcrição, e o log quando ela não existe; no
-Cowork, o log.
+**A fonte, nesta versão:** o log do anotador nas duas superfícies, Code e Cowork (decisão da orquestradora, A3 da
+crítica do N3). É um plugin só, que se comporta igual, sem o widget de aprovação da leitura da transcrição. A
+transcrição do Code como reserva, com o extrator no pacote, fica para a próxima versão. Hoje o extrator do Code serve à
+medição (fora do pacote).
 
 **No evento**, o `fonte` do log traz ainda `seq` e `vez`; o `fonte.linha` é a linha no arquivo do log.
 
