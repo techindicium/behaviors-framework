@@ -1,0 +1,135 @@
+"""Adaptador de exemplo: Langfuse, pela API pública de leitura (D55; o nome da ferramenta só aqui, D4).
+
+O caminho, NÃO CONFIRMADO contra uma instância real (a sessão 2 confere):
+1. `GET <endereço>/api/public/traces?sessionId=<sessão>&fromTimestamp=<início>&toTimestamp=<fim>&page=<n>&limit=<n>`
+   devolve `{"data": [traces], "meta": {"page", "totalPages"}}`; cada trace tem `id` e `sessionId`;
+2. `GET <endereço>/api/public/observations?traceId=<id>&page=<n>&limit=<n>` devolve as observações do trace, cada
+   uma com `id`, `name`, `startTime`, `metadata` (os atributos da telemetria, em `metadata.attributes` ou direto em
+   `metadata`), `input` e `output`;
+3. cada observação vira um registro da interface: o evento é `event.name` ou o `name` da observação; a hora é
+   `event.timestamp` ou `startTime`; a sequência é `event.sequence`.
+Também NÃO CONFIRMADO: que o `session.id` da telemetria do Claude chegue como `sessionId` do trace, e que os eventos
+de log da telemetria (não só os spans) cheguem como observações.
+
+Credencial: autenticação básica com a chave pública e a secreta, lidas do ambiente a cada chamada, pelos nomes das
+variáveis (padrão: LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY e LANGFUSE_HOST). Nunca lidas de arquivo, nunca guardadas
+no objeto, nunca em mensagem de erro; este módulo não escreve log nem imprime nada. Rede só por `urllib`.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from ..interface import ErroDeAutenticacao, ErroDeFonte, Fonte, RespostaForaDoFormato, hora_iso
+
+POR_PAGINA = 100
+MAX_PAGINAS = 50
+
+
+def transporte_urllib(url: str, cabecalhos: dict, tempo_limite: float) -> tuple:
+    """GET pela biblioteca padrão. Devolve (status, corpo em bytes). O corpo de erro não é lido: pode ecoar o
+    pedido."""
+    pedido = urllib.request.Request(url, headers=cabecalhos, method="GET")
+    try:
+        with urllib.request.urlopen(pedido, timeout=tempo_limite) as resposta:
+            return resposta.status, resposta.read()
+    except urllib.error.HTTPError as e:
+        e.close()
+        return e.code, b""
+    except (urllib.error.URLError, OSError) as e:
+        motivo = getattr(e, "reason", None) or type(e).__name__
+        raise ErroDeFonte(f"a ferramenta não respondeu ({motivo})") from None
+
+
+class Adaptador(Fonte):
+    nome = "langfuse"
+
+    def __init__(self, var_chave_publica: str = "LANGFUSE_PUBLIC_KEY", var_chave_secreta: str = "LANGFUSE_SECRET_KEY",
+                 var_endereco: str = "LANGFUSE_HOST", transporte=None, tempo_limite: float = 30.0):
+        self.var_chave_publica = var_chave_publica
+        self.var_chave_secreta = var_chave_secreta
+        self.var_endereco = var_endereco
+        self.transporte = transporte or transporte_urllib
+        self.tempo_limite = tempo_limite
+
+    def __repr__(self) -> str:
+        return f"Adaptador({self.nome}, credencial em ${self.var_chave_publica} e ${self.var_chave_secreta})"
+
+    def _ambiente(self, var: str) -> str:
+        valor = os.environ.get(var, "")
+        if not valor:
+            raise ErroDeAutenticacao(f"credencial ausente: defina a variável de ambiente {var}")
+        return valor
+
+    def _get(self, caminho: str, parametros: dict) -> dict:
+        endereco = self._ambiente(self.var_endereco).rstrip("/")
+        if not endereco.startswith(("http://", "https://")):
+            raise ErroDeFonte(f"o endereço em {self.var_endereco} não começa por http:// ou https://")
+        par = f"{self._ambiente(self.var_chave_publica)}:{self._ambiente(self.var_chave_secreta)}"
+        cabecalhos = {"Authorization": "Basic " + base64.b64encode(par.encode("utf-8")).decode("ascii"),
+                      "Accept": "application/json"}
+        url = f"{endereco}{caminho}?{urllib.parse.urlencode(parametros)}"
+        status, corpo = self.transporte(url, cabecalhos, self.tempo_limite)
+        del cabecalhos, par
+        if status in (401, 403):
+            raise ErroDeAutenticacao(f"a ferramenta recusou a credencial (HTTP {status})")
+        if status != 200:
+            raise ErroDeFonte(f"HTTP {status} em {caminho}")
+        try:
+            dado = json.loads(corpo.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise RespostaForaDoFormato(f"{caminho}: a resposta não é JSON") from None
+        if not isinstance(dado, dict) or not isinstance(dado.get("data"), list):
+            raise RespostaForaDoFormato(f"{caminho}: a resposta não tem a lista `data`")
+        return dado
+
+    def _todas(self, caminho: str, parametros: dict) -> list:
+        itens, pagina = [], 1
+        while True:
+            dado = self._get(caminho, {**parametros, "page": pagina, "limit": POR_PAGINA})
+            itens.extend(dado["data"])
+            total = (dado.get("meta") or {}).get("totalPages")
+            if not dado["data"] or not isinstance(total, int) or pagina >= total:
+                return itens
+            pagina += 1
+            if pagina > MAX_PAGINAS:
+                raise ErroDeFonte(f"{caminho}: mais de {MAX_PAGINAS} páginas; estreite a janela")
+
+    def buscar_registros(self, sessao_claude, inicio, fim, superficie) -> list:
+        traces = self._todas("/api/public/traces", {"sessionId": sessao_claude, "fromTimestamp": hora_iso(inicio),
+                                                    "toTimestamp": hora_iso(fim)})
+        registros = []
+        for t in traces:
+            if not isinstance(t, dict) or not isinstance(t.get("id"), str) or not t["id"]:
+                raise RespostaForaDoFormato("trace sem id")
+            if t.get("sessionId") not in (None, sessao_claude):
+                raise RespostaForaDoFormato(f"trace {t['id']}: é de outra sessão")
+            for o in self._todas("/api/public/observations", {"traceId": t["id"]}):
+                registros.append(self._registro(o, t["id"]))
+        return registros
+
+    @staticmethod
+    def _registro(o, trace_id: str) -> dict:
+        if not isinstance(o, dict) or not isinstance(o.get("id"), str) or not o["id"]:
+            raise RespostaForaDoFormato(f"trace {trace_id}: observação sem id")
+        meta = o.get("metadata")
+        meta = {} if meta is None else meta
+        if not isinstance(meta, dict):
+            raise RespostaForaDoFormato(f"observação {o['id']}: metadata não é um objeto")
+        atributos = meta.get("attributes") if isinstance(meta.get("attributes"), dict) else meta
+        atributos = dict(atributos)
+        for campo in ("input", "output"):
+            if o.get(campo) is not None and campo not in atributos:
+                atributos[campo] = o[campo]
+        evento = atributos.get("event.name") or o.get("name")
+        seq = atributos.get("event.sequence")
+        if isinstance(seq, str) and seq.isdigit():
+            seq = int(seq)
+        return {"evento": evento, "em": atributos.get("event.timestamp") or o.get("startTime"),
+                "atributos": atributos, "ref": f"{trace_id}/{o['id']}",
+                "sequencia": seq if isinstance(seq, int) and not isinstance(seq, bool) else None}
