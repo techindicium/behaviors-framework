@@ -85,7 +85,7 @@ leitor de conversa.
 | `subagentes_sem_pedido` | subagente com eventos e sem o pedido ligado | derruba para N2 |
 | `subagente_sem_pedido_ou_retorno` | pedido de subagente sem o retorno (ou sem o texto do pedido) | derruba para N2 |
 | `agente_sem_pai` | eventos com id de agente sem o agente que os abriu | derruba para N2 |
-| `fala_cortada` | fala com texto, mas cortado pela fonte; o evento leva `cortado: true` ("N de M": M é o total de falas) | só conta |
+| `fala_cortada` | fala com texto, mas cortado pela fonte; o evento leva `cortado: true` ("N de M": M é o total de falas, inclusive as sem texto) | só conta |
 | `sem_entrada_de_ferramenta` | chamada sem a entrada | só conta |
 | `entrada_ilegivel` | entrada que não é um objeto | só conta |
 | `sem_resultado_de_ferramenta` | chamada sem a saída | só conta |
@@ -159,6 +159,9 @@ Uma chamada de ferramenta. **Um evento por chamada:**
     `agente_fim` (o subagente não rodou);
   - **a única exceção é o widget:** a pessoa viu a pergunta, então fica o `widget_pergunta` e, depois, um
     `ferramenta_falhou` com `ferramenta: "AskUserQuestion"` e o mesmo `tool_use_id` (nenhum `mensagem_pessoa`).
+    Isso vale para o widget **recusado** pela pessoa e para o widget **sem resposta** (resultado sem resposta, só
+    respostas vazias, ou nenhum resultado). **Só o sem resposta conta** em `faltou` (`resposta_do_widget_ausente`):
+    recusar é ato da pessoa, não falta da fonte.
 - `ferramenta`: o nome (`Read`, `Write`, `Edit`, `Bash`, `Agent`, `mcp__...`).
 - `resumo`: o texto que as funções da V1 leem, no padrão do hook da V1:
   - `Read`, `Write`, `Edit`, `MultiEdit`: `arquivo: <caminho>`;
