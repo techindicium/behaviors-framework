@@ -1,4 +1,4 @@
-"""M07: catálogo de comportamentos (18 BEHAVIOR.md no M12, 17 desde o M19, 18 desde o M21) e validação estrutural equivalente ao agentbehavior
+"""M07: catálogo de comportamentos (18 BEHAVIOR.md no M12, 17 desde o M19, 18 desde o M21, 19 desde a D58) e validação estrutural equivalente ao agentbehavior
 validate."""
 
 from __future__ import annotations
@@ -38,6 +38,7 @@ V1 = {
     "divide-sem-sobreposicao": ("condutor e construção", "condutor, lider"),
     "fica-na-sua-frente": ("construção", "lider, executor, leitor"),
     "sobe-o-degrau-com-motivo": ("condutor", "condutor"),  # M21 (D37)
+    "mostra-antes-de-perguntar": ("condutor", "condutor"),  # D58, o passo zero do novo juiz
 }
 # M19: time-registrado-antes-de-instanciar foi fundido em monta-time-proporcional (seção "Time registrado").
 NOVOS_M12 = ("monta-time-proporcional", "confere-antes-de-subir",
@@ -57,10 +58,10 @@ FERRAMENTAS_DA_EMPRESA = re.compile(r"empresa-sim|Databricks|Airflow|Jira|Atlass
 
 
 class Catalogo(unittest.TestCase):
-    def test_os_18_da_v1_e_so_eles(self):
+    def test_os_19_da_v1_e_so_eles(self):
         nomes = {p.name for p in BEHAVIORS.iterdir() if p.is_dir()}
         self.assertEqual(nomes, set(V1))
-        self.assertEqual(len(nomes), 18)
+        self.assertEqual(len(nomes), 19)
         self.assertNotIn("time-registrado-antes-de-instanciar", nomes)
         self.assertLessEqual(set(NOVOS_M12), nomes)
         self.assertNotIn("ensina-a-dirigir", nomes)
@@ -373,7 +374,7 @@ class TimeM12(unittest.TestCase):
 
     def test_catalogo_com_nivel(self):
         texto = CATALOGO.read_text(encoding="utf-8")
-        self.assertIn("## Os 18 comportamentos da V1", texto)
+        self.assertIn("## Os 19 comportamentos da V1", texto)
         for nome, (_, nivel) in V1.items():
             with self.subTest(nome):
                 self.assertRegex(texto, rf"\| `{re.escape(nome)}` \| {re.escape(nivel)} \|")
@@ -493,7 +494,7 @@ class Validador(unittest.TestCase):
         buf = io.StringIO()
         with redirect_stdout(buf):
             self.assertEqual(vb.main([str(BEHAVIORS)]), 0)
-        self.assertEqual(buf.getvalue().count(": ok"), 18)
+        self.assertEqual(buf.getvalue().count(": ok"), 19)
 
 # M25, fatia 6: o README do plugin ficou curto, com ponteiro para o guia do admin; o vocabulário dos hooks era da V1.
 from apoio import pular, retirada  # noqa: E402
