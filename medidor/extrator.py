@@ -92,6 +92,10 @@ FALTAS_QUE_SO_CONTAM = ("fala_cortada", "sem_entrada_de_ferramenta", "entrada_il
                         "registros_de_outra_sessao", "superficie_desconhecida")
 FALTAS_DE_FERRAMENTA = ("sem_entrada_de_ferramenta", "sem_resultado_de_ferramenta")
 CODIGOS_FALTOU = FALTAS_DE_FALA + FALTAS_DE_SUBAGENTE + FALTAS_QUE_SO_CONTAM
+# As lacunas do log do anotador (D60; FORMATO.md, "lacunas"): a lista fechada, a mesma do `bep/ferramentas/conversor.py`
+# (um teste confere). O extrator do Code não dá lacuna: a transcrição não perde pedaço.
+LACUNAS = ("fim_perdido", "vez_sem_inicio", "fala_da_pessoa_ausente", "pedaco_de_fala_ausente",
+           "resposta_do_widget_ausente", "sem_falas", "sessao_sem_log")
 
 
 def _codigos(faltou) -> set[str]:
@@ -768,9 +772,20 @@ def conferir(conversa: dict) -> list[str]:
                 erros.append(f"faltou {f['codigo']}: precisa de quantos (>= 1), de e detalhe")
         if chave.get("nivel_fonte") in NIVEIS:
             teto = nivel_pelas_faltas(faltou)
+            if cab.get("lacunas") and teto == "N3":
+                teto = "N2"  # com lacuna, a conversa não está inteira (D60)
             if NIVEIS.index(chave["nivel_fonte"]) > NIVEIS.index(teto):
                 erros.append(f"nivel_fonte {chave['nivel_fonte']} acima do que as faltas permitem ({teto}): o nível é "
                              "o mínimo garantido")
+    lacunas = cab.get("lacunas", [])
+    if not isinstance(lacunas, list):
+        erros.append("lacunas deve ser uma lista de {codigo, vez, seq_de, seq_ate, detalhe}")
+    else:
+        for l in lacunas:
+            if not isinstance(l, dict) or l.get("codigo") not in LACUNAS:
+                erros.append(f"lacuna com código fora da lista fechada: {l!r:.80}")
+            elif not all(isinstance(l.get(k), int) for k in ("vez", "seq_de", "seq_ate")) or "detalhe" not in l:
+                erros.append(f"lacuna {l['codigo']}: precisa de vez, seq_de, seq_ate e detalhe")
     if not conversa.get("eventos"):
         erros.append("conversa sem eventos: não é conversa/1 (para o juiz, é não ter a conversa)")
     for i, ev in enumerate(conversa.get("eventos") or [], 1):

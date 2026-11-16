@@ -33,10 +33,11 @@ em `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl` (`extrator.gravar_para_juiz`). A 
 | `esquema` | `"conversa/1"` | |
 | `tipo` | `"cabecalho"` | |
 | `chave` | objeto | **A chave de cruzamento da D53** (abaixo). |
-| `origem` | objeto | `{"leitor": "code-jsonl" \| "dataset-sintetico" \| "monitoramento:<adaptador>", "arquivo": <nome, sem caminho da máquina> \| null, "versao_leitor": "<n>"}` |
+| `origem` | objeto | `{"leitor": "code-jsonl" \| "dataset-sintetico" \| "monitoramento:<adaptador>" \| "anotador", "arquivo": <nome, sem caminho da máquina> \| null, "versao_leitor": "<n>"}` |
 | `subagentes` | lista | Um item por subagente pedido: `{"agent_id", "agente", "pedido_tool_use_id", "transcricao": true \| false}`. |
 | `faltou` | lista | **No cabeçalho** (não ao lado dele): `[{"codigo", "quantos", "de", "detalhe"}]`, só as faltas que ocorreram (`[]` quando nada faltou). Os códigos e o efeito no nível estão em "`nivel_fonte`". |
 | `avisos` | lista de textos | O que o leitor deixou de fora ou não entendeu (linha de tipo desconhecido, compactação, subagente sem transcrição). |
+| `lacunas` | lista | Só do log do anotador (D60); os outros leitores não dão o campo, e a ausência vale `[]`. Abaixo, em "`lacunas`". |
 
 ### `chave` (D53)
 
@@ -114,6 +115,49 @@ quando não há um total) dão o "9 de 10"; `detalhe` é texto livre. Códigos q
 - O `conferir` recusa código fora da lista e um `nivel_fonte` acima do que o `faltou` permite.
 - **Conversa sem nenhum evento não é `conversa/1`:** o leitor recusa e não grava (o `conferir` dá erro). Para o juiz,
   é o mesmo que não ter a conversa: a conduta sai "não confiável" (D52).
+
+### `lacunas` (D60, o log do anotador)
+
+O log do anotador vem dos ganchos, que rodam em segundo plano e podem perder um evento. O contêiner do Cowork também
+pode cair antes de o log chegar à pasta. **Lacuna** é a janela em que o log pode não ter o que aconteceu. Ela não é
+falta de texto: o que o log tem está inteiro, e o que falta ficou marcado. Quem converte é o
+`bep/ferramentas/conversor.py`, no pacote.
+
+Cada item é `{"codigo", "vez", "seq_de", "seq_ate", "detalhe"}`. A `vez` é a da pessoa (a vez 0 é a de antes da primeira
+fala). `seq_de` e `seq_ate` são a ordem no log, a mesma do `fonte.seq` dos eventos. A lista é fechada, e lacuna nova
+entra aqui primeiro:
+
+| Código | Quando |
+|---|---|
+| `fim_perdido` | a conversa de uma sessão que já acabou termina sem o fim da vez: o resto não chegou ao log |
+| `vez_sem_inicio` | eventos de uma vez sem a fala da pessoa que a abriu |
+| `fala_da_pessoa_ausente` | a fala da pessoa chegou sem texto |
+| `pedaco_de_fala_ausente` | uma fala do condutor chegou sem o pedaço final; a fala vai com `cortado: true` |
+| `resposta_do_widget_ausente` | o widget foi respondido, e a resposta não chegou ao log |
+| `sem_falas` | o log tem eventos e nenhuma fala da pessoa nem do condutor |
+| `sessao_sem_log` | uma conversa que gravou no projeto não tem log (posta pela ferramenta do registro, não pelo conversor) |
+
+**Não são lacuna** (as lacunas falsas da `anotador-critica.md`):
+- a vez em curso da sessão do fecho, em que o juiz roda;
+- o subagente em segundo plano com ferramenta em curso quando a vez para;
+- a vez que começa pelo aviso de um agente (vira `notificacao`);
+- a vez sem o fim e com outra depois (a pessoa interrompeu): só aviso;
+- a vez que termina numa ferramenta sem texto.
+
+**O nível, com o log** (a regra da D53, curta):
+- do log não sai falta de fala: o que ele perdeu é lacuna;
+- sem lacuna nem subagente, N3;
+- com subagente, N2, porque o log não traz a transcrição dele (`sem_subagentes`);
+- com lacuna, no máximo N2.
+
+Assim, o log com eventos dá sempre N2 ou N3, e o juiz roda (D60, que revê a D52 nesse ponto). "Não confiável" fica só
+para o projeto sem log nenhum, ou com a conversa que não se liga ao projeto. O comportamento cuja prova cai numa lacuna
+sai `na` com o motivo `lacuna` (`juiz.py`).
+
+**A fonte, por superfície** (`conversor.escolher_fonte`): no Code, a transcrição, e o log quando ela não existe; no
+Cowork, o log.
+
+**No evento**, o `fonte` do log traz ainda `seq` e `vez`; o `fonte.linha` é a linha no arquivo do log.
 
 ## Evento: campos comuns
 
