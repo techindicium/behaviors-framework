@@ -95,7 +95,8 @@ CODIGOS_FALTOU = FALTAS_DE_FALA + FALTAS_DE_SUBAGENTE + FALTAS_QUE_SO_CONTAM
 # As lacunas do log do anotador (D60; FORMATO.md, "lacunas"): a lista fechada, a mesma do `bep/ferramentas/conversor.py`
 # (um teste confere). O extrator do Code não dá lacuna: a transcrição não perde pedaço.
 LACUNAS = ("fim_perdido", "vez_sem_inicio", "fala_da_pessoa_ausente", "pedaco_de_fala_ausente",
-           "resposta_do_widget_ausente", "sem_falas", "sessao_sem_log", "marcada_pelo_anotador")
+           "resposta_do_widget_ausente", "sem_falas", "sessao_sem_log", "marcada_pelo_anotador",
+           "fala_do_stop")
 
 
 def _codigos(faltou) -> set[str]:

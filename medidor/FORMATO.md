@@ -129,21 +129,27 @@ entra aqui primeiro:
 
 | Código | Quando |
 |---|---|
-| `fim_perdido` | a conversa de uma sessão que já acabou termina sem o fim da vez: o resto não chegou ao log |
+| `fim_perdido` | a conversa de uma sessão que não é a atual termina sem o fim da vez: o resto não chegou ao log. A janela é o fim da vez, depois do último evento anotado |
 | `vez_sem_inicio` | eventos de uma vez sem a fala da pessoa que a abriu |
 | `fala_da_pessoa_ausente` | a fala da pessoa chegou sem texto |
-| `pedaco_de_fala_ausente` | uma fala do condutor chegou sem o pedaço final; a fala vai com `cortado: true` |
-| `resposta_do_widget_ausente` | o widget foi respondido, e a resposta não chegou ao log |
+| `pedaco_de_fala_ausente` | uma fala do condutor chegou com um lote faltando (o `index` pula) ou sem o lote `final`; a fala vai com `cortado: true` |
+| `resposta_do_widget_ausente` | o widget da última vez ficou sem a resposta no log; a janela começa no widget |
 | `sem_falas` | o log tem eventos e nenhuma fala da pessoa nem do condutor |
 | `sessao_sem_log` | uma conversa que gravou no projeto não tem log (posta pela ferramenta do registro, não pelo conversor) |
-| `marcada_pelo_anotador` | o próprio anotador gravou uma linha `LACUNA` (por exemplo, o teto atingido) |
+| `marcada_pelo_anotador` | o próprio anotador gravou uma linha `LACUNA` (o teto atingido) ou trocou uma entrada grande demais pela marca `grande_demais` |
+| `fala_do_stop` | o texto final da vez, do `last_assistant_message` do Stop, não está entre as falas do log: um MessageDisplay se perdeu. A fala entra reconstruída, com `do_stop: true`, e a janela é a vez inteira |
 
 **Não são lacuna** (as lacunas falsas da `anotador-critica.md`):
 - a vez em curso da sessão do fecho, em que o juiz roda;
 - o subagente em segundo plano com ferramenta em curso quando a vez para;
 - a vez que começa pelo aviso de um agente (vira `notificacao`);
 - a vez sem o fim e com outra depois (a pessoa interrompeu): só aviso;
+- a pessoa que fala no chat com o widget aberto, sem responder: o aviso `widget_interrompido`, e o widget sai como
+  `ferramenta_falhou`;
 - a vez que termina numa ferramenta sem texto.
+
+**A sessão atual** (a do fecho, cuja última vez está em curso), nesta ordem: a que o comando recebe (`--sessao`); a do
+`atual.json` que o `juntar` grava ao lado dos logs; a do último evento do log; o `CLAUDE_CODE_SESSION_ID`, só no Code.
 
 **O nível, com o log** (a regra da D53, curta):
 - do log não sai falta de fala: o que ele perdeu é lacuna;
@@ -153,14 +159,19 @@ entra aqui primeiro:
 
 Assim, o log com eventos dá sempre N2 ou N3, e o juiz roda (D60, que revê a D52 nesse ponto). "Não confiável" fica só
 para o projeto sem log nenhum, ou com a conversa que não se liga ao projeto. O comportamento cuja prova cai numa lacuna
-sai `na` com o motivo `lacuna` (`juiz.py`).
+sai `na` com o motivo `lacuna` (`juiz.py`), e só citando um evento de uma vez com lacuna ou da janela dela. As
+conferências por código só se calam quando a janela `seq_de`..`seq_ate` de uma lacuna toca o trecho que elas olham.
+
+**A cobertura** (no resultado da conduta, em números, sem texto): `cobertura.conversas_com_log` e
+`cobertura.conversas_sem_log`, entre as conversas que gravaram no projeto.
 
 **A fonte, por superfície** (`conversor.escolher_fonte`): no Code, a transcrição, e o log quando ela não existe; no
 Cowork, o log.
 
 **No evento**, o `fonte` do log traz ainda `seq` e `vez`; o `fonte.linha` é a linha no arquivo do log.
 
-**A ordem** vem primeiro dos ids da entrada (`prompt_id`, `tool_use_id`, `message_id` com o `index`). A hora só desempata:
+**A ordem** vem primeiro dos ids da entrada: a vez pelo `prompt_id`, o Post depois do Pre pelo `tool_use_id`, e os lotes
+de cada texto pelo `message_id`, na ordem do `index` (o número do lote dentro da mensagem). A hora só desempata:
 o `ns_shell` (a hora do shell; inteiro, "segundos.nanos" ou 19 dígitos) quando toda linha da sessão o tem, e senão o
 `ns` (a hora do Python), sem misturar os dois. O último desempate é o `ns` e o `pid`, nunca o nome do arquivo.
 
