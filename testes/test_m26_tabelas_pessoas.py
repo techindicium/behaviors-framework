@@ -16,6 +16,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 PESSOAS = RAIZ / "plataforma" / "pessoas"
 sys.path.insert(0, str(PESSOAS))
 
+import catalogo  # noqa: E402
 import contrato  # noqa: E402
 import semantica  # noqa: E402
 import tabelas_pessoas as tp  # noqa: E402
@@ -24,6 +25,7 @@ from fontes import sintetico  # noqa: E402
 
 AGORA = "2026-11-18T12:00:00Z"
 CRU = "valor-cru-de-teste"
+CAT = catalogo.carregar()
 
 
 def consolidado():
@@ -50,7 +52,7 @@ class Colunas(unittest.TestCase):
         self.assertFalse(self.partes("pessoa_ocorrencia") & self.PROIBIDAS)
 
     def test_listas_vao_como_texto_com_virgula(self):
-        dados, _ = tp.linhas_da_carga(consolidado(), AGORA)
+        dados, _ = tp.linhas_da_carga(consolidado(), AGORA, CAT)
         tipo = dict(tp.TABELAS["conversa_julgada"][0])["dimensoes_com_gatilho"]
         self.assertEqual(tipo, "texto")
         for l in dados["conversa_julgada"]:
@@ -59,7 +61,7 @@ class Colunas(unittest.TestCase):
 
     def test_vereditos_da_tabela_e_so_confirmadas(self):
         c = consolidado()
-        dados, recusadas = tp.linhas_da_carga(c, AGORA)
+        dados, recusadas = tp.linhas_da_carga(c, AGORA, CAT)
         self.assertEqual(recusadas, [])
         self.assertEqual(len(dados["pessoa_ocorrencia"]),
                          sum(1 for l in c if l["tipo"] == "ocorrencia" and l["confirmada"]))
@@ -73,7 +75,7 @@ class Recusadas(unittest.TestCase):
         c = consolidado()
         oc = next(l for l in c if l["tipo"] == "ocorrencia")
         mexer(c, oc)
-        return tp.linhas_da_carga(c, AGORA)
+        return tp.linhas_da_carga(c, AGORA, CAT)
 
     def test_campo_proibido_vira_codigo_sem_valor_nem_chave(self):
         dados, recusadas = self.linha_ruim(lambda c, oc: oc.update(texto=CRU))
@@ -111,8 +113,35 @@ class Recusadas(unittest.TestCase):
         dados, recusadas = self.linha_ruim(mexer)
         motivos = {r["motivo"] for r in recusadas}
         self.assertEqual(motivos, {"conversa_repetida", "conversa_recusada"})
-        self.assertNotIn(next(l for l in consolidado() if l["tipo"] == "ocorrencia")["conversa_id"],
-                         {l["conversa_id"] for l in dados["pessoa_ocorrencia"]})
+        alvo = next(l for l in consolidado() if l["tipo"] == "ocorrencia")["conversa_id"]
+        self.assertNotIn(alvo, {l["conversa_id"] for l in dados["pessoa_ocorrencia"]})
+        # C2: as duas linhas da conversa repetida saem; ela não conta na janela sem as ocorrências
+        self.assertNotIn(alvo, {l["conversa_id"] for l in dados["conversa_julgada"]})
+        self.assertEqual(sum(1 for r in recusadas if r["motivo"] == "conversa_repetida"), 2)
+
+    def test_behavior_fora_do_catalogo(self):
+        """C3: a forma certa não basta; o par (behavior, dimensão) tem de estar no catálogo da carga."""
+        nome = "pessoa-" + CRU
+        for mexer in (lambda c, oc: oc.update(behavior=nome),
+                      lambda c, oc: oc.update(dimensao=next(d for d in contrato.DIMENSOES if d != oc["dimensao"]))):
+            with self.subTest():
+                dados, recusadas = self.linha_ruim(mexer)
+                self.assertEqual([r["motivo"] for r in recusadas], ["behavior_fora_do_catalogo"])
+                self.assertNotIn(CRU, json.dumps([dados, recusadas]))
+
+    def test_nenhuma_chave_repetida(self):
+        """C5: o dublê engole a chave repetida (`ON CONFLICT`), e o `MERGE` da plataforma falha com ela. As linhas
+        da carga nunca a trazem, nem com linhas ruins no meio."""
+        import job
+        _, ruins = job.ler_entrada(RAIZ / "testes" / "fixtures" / "pessoas" / "consolidado-1c.jsonl")
+        repetida = consolidado()
+        repetida += [dict(l) for l in repetida[:4]]
+        for c in (consolidado(), sintetico.gerar(11, 40), ruins, repetida):
+            dados, _ = tp.linhas_da_carga(c, AGORA, CAT)
+            for nome, linhas in dados.items():
+                chave = tp.TABELAS[nome][1]
+                chaves = [tuple(l[k] for k in chave) for l in linhas]
+                self.assertEqual(len(chaves), len(set(chaves)), nome)
 
     def test_mensagem_desconhecida_vira_outro(self):
         self.assertEqual(tp.codigo_do_motivo("linha 3: algo novo " + CRU), "outro")
@@ -136,7 +165,7 @@ class Sqlite(unittest.TestCase):
             c.close()
 
     def test_merge_idempotente(self):
-        dados, recusadas = tp.linhas_da_carga(consolidado(), AGORA)
+        dados, recusadas = tp.linhas_da_carga(consolidado(), AGORA, CAT)
         self.d.gravar("sintetico", "m1", AGORA, dados, recusadas)
         antes = self.contar()
         self.d.gravar("sintetico", "m1", AGORA, copy.deepcopy(dados), recusadas)
@@ -145,13 +174,48 @@ class Sqlite(unittest.TestCase):
         self.assertEqual(self.d.ultima_marca("sintetico"), "m1")
 
     def test_ocorrencias_antigas_da_conversa_saem(self):
-        dados, _ = tp.linhas_da_carga(consolidado(), AGORA)
+        dados, _ = tp.linhas_da_carga(consolidado(), AGORA, CAT)
         self.d.gravar("sintetico", "m1", AGORA, dados, [])
         alvo = dados["pessoa_ocorrencia"][0]["conversa_id"]
         dados["pessoa_ocorrencia"] = [o for o in dados["pessoa_ocorrencia"] if o["conversa_id"] != alvo]
         self.d.gravar("sintetico", "m2", AGORA, dados, [])
         self.assertEqual([o for o in self.d.ocorrencias([dados["pessoa"][0]["pessoa_id"]])
                           if o["conversa_id"] == alvo], [])
+
+    def linhas_de(self, tabela, pessoa) -> list:
+        c = sqlite3.connect(str(self.arquivo))
+        try:
+            return c.execute(f"SELECT * FROM {tabela} WHERE pessoa_id = ?", (pessoa,)).fetchall()
+        finally:
+            c.close()
+
+    def nivel(self, pessoa):
+        self.d.gravar_nivel([{"pessoa_id": pessoa, "em": "2026-10-01", "nivel_observado": 1, "situacao": "completa",
+                              "conversas_na_janela": 6, "regra_versao": "1", "versao_catalogo": "x",
+                              "time_id_no_momento": None, "carregado_em": AGORA}])
+
+    def test_a_fonte_substitui_o_que_trouxe_antes(self):
+        """C1: a conversa que não vem mais na entrada sai da conversa julgada, das ocorrências e do nível; a pessoa
+        sem nenhuma conversa sai inteira. A outra fonte não é tocada."""
+        dados, _ = tp.linhas_da_carga(consolidado(), AGORA, CAT, "entrada")
+        outra, _ = tp.linhas_da_carga(sintetico.gerar(9, 2), AGORA, CAT, "sintetico")
+        self.d.gravar("sintetico", "s1", AGORA, outra, [])
+        self.d.gravar("entrada", "m1", AGORA, dados, [])
+        p1, p2 = dados["pessoa"][0]["pessoa_id"], dados["pessoa"][1]["pessoa_id"]
+        for p in (p1, p2):
+            self.nivel(p)
+        sai = next(l["conversa_id"] for l in dados["conversa_julgada"] if l["pessoa_id"] == p1
+                   and any(o["conversa_id"] == l["conversa_id"] for o in dados["pessoa_ocorrencia"]))
+        nova, _ = tp.linhas_da_carga([l for l in consolidado() if l["conversa_id"] != sai and l["pessoa_id"] != p2],
+                                     AGORA, CAT, "entrada")
+        antes_outra = self.contar()["conversa_julgada"] - len(dados["conversa_julgada"])
+        self.d.gravar("entrada", "m2", AGORA, nova, [])
+        self.assertNotIn(sai, {r[0] for r in self.linhas_de("conversa_julgada", p1)})
+        self.assertEqual([o for o in self.d.ocorrencias([p1]) if o["conversa_id"] == sai], [])
+        self.assertEqual(self.linhas_de("pessoa_nivel_observado", p1), [])  # o job o recalcula no `em`
+        for tabela in ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado"):
+            self.assertEqual(self.linhas_de(tabela, p2), [], tabela)
+        self.assertEqual(self.contar()["conversa_julgada"] - len(nova["conversa_julgada"]), antes_outra)
 
     def test_recusadas_da_fonte_sao_trocadas(self):
         self.d.gravar("entrada", "m1", AGORA, {}, [{"linha": 3, "motivo": "outro"}])
@@ -213,7 +277,7 @@ class Plataforma(unittest.TestCase):
 
     def test_nenhum_valor_de_linha_no_sql(self):
         self.d.preparar()
-        dados, _ = tp.linhas_da_carga(consolidado(), AGORA)
+        dados, _ = tp.linhas_da_carga(consolidado(), AGORA, CAT)
         self.d.gravar("sintetico", "m1", AGORA, dados, [{"linha": 1, "motivo": "outro"}])
         texto = "\n".join(t for t, _ in self.ex.sql_feito)
         for l in dados["pessoa_ocorrencia"] + dados["conversa_julgada"]:
@@ -223,11 +287,45 @@ class Plataforma(unittest.TestCase):
         self.assertEqual(len(self.ex.temporarias["pessoas_carga_pessoa_ocorrencia"]), len(dados["pessoa_ocorrencia"]))
 
     def test_ordem_da_gravacao_estado_por_ultimo(self):
-        dados, _ = tp.linhas_da_carga(consolidado(), AGORA)
+        dados, _ = tp.linhas_da_carga(consolidado(), AGORA, CAT)
         self.d.gravar("sintetico", "m1", AGORA, dados, [])
         textos = [t for t, _ in self.ex.sql_feito]
-        self.assertTrue(textos[0].startswith("DELETE FROM `cat_teste`.`sch_teste`.`pessoa_ocorrencia`"))
+        # C1: o nível de quem perde conversa sai primeiro; depois as conversas antigas da fonte, com as ocorrências
+        self.assertTrue(textos[0].startswith("DELETE FROM `cat_teste`.`sch_teste`.`pessoa_nivel_observado`"))
+        self.assertTrue(textos[1].startswith("DELETE FROM `cat_teste`.`sch_teste`.`pessoa_ocorrencia`"))
+        self.assertTrue(textos[2].startswith("DELETE FROM `cat_teste`.`sch_teste`.`conversa_julgada` WHERE "
+                                             "fonte_carga = :fonte"))
+        self.assertEqual(self.ex.sql_feito[2][1], {"fonte": "sintetico"})
+        self.assertIn("NOT IN (SELECT pessoa_id FROM `cat_teste`.`sch_teste`.`conversa_julgada`)", textos[-2])
         self.assertIn("capacitacao_carga_estado", textos[-1])
+
+    def test_entrada_vazia_ainda_substitui(self):
+        """C1: a entrada sem nenhuma conversa válida tira tudo o que a fonte trouxe (a visão vai vazia)."""
+        self.d.gravar("entrada", "m1", AGORA, {"pessoa": [], "conversa_julgada": [], "pessoa_ocorrencia": []}, [])
+        self.assertEqual(self.ex.temporarias["pessoas_carga_conversas"], [])
+        self.assertTrue(any(t.startswith("DELETE FROM `cat_teste`.`sch_teste`.`conversa_julgada`")
+                            for t, _ in self.ex.sql_feito))
+
+    def test_catalogo_nao_mexe_nas_conversas(self):
+        self.d.gravar("catalogo", "c1", AGORA, {"comportamento_catalogo": []}, [])
+        self.assertFalse(any("conversa_julgada" in t for t, _ in self.ex.sql_feito))
+
+    def test_tabela_marcada_com_outras_colunas_falha(self):
+        """C4: uma versão anterior da própria carga (marcada) com outras colunas falha antes de qualquer gravação."""
+        class Velha(Anotador):
+            def sql(self, texto, parametros=None):
+                super().sql(texto, parametros)
+                if "information_schema" in texto:
+                    return [("coluna_velha",)] if parametros["tabela"] == "pessoa" else []
+                if texto.startswith("SHOW TBLPROPERTIES"):
+                    return [(databricks.PROPRIEDADE, "v0")]
+                return []
+        ex = Velha()
+        d = databricks.Adaptador({"catalogo": "cat_teste", "schema": "sch_teste"}, ex)
+        with self.assertRaises(tp.ErroDoDestino) as e:
+            d.preparar()
+        self.assertIn("versão anterior", str(e.exception))
+        self.assertFalse(any(t.startswith(("CREATE", "DELETE", "MERGE", "DROP")) for t, _ in ex.sql_feito))
 
     def test_erro_da_plataforma_so_com_o_tipo(self):
         def quebra(texto, parametros=None):
@@ -262,7 +360,7 @@ class Semantica(unittest.TestCase):
         c = consolidado()
         oc = next(l for l in c if l["tipo"] == "ocorrencia" and l["confirmada"])
         oc.update(veredito="na", motivo_na="desacordo", clausula_id=None)
-        dados, recusadas = tp.linhas_da_carga(c, AGORA)
+        dados, recusadas = tp.linhas_da_carga(c, AGORA, CAT)
         self.assertEqual(recusadas, [])
         self.assertIn("desacordo", {l["motivo_na"] for l in dados["pessoa_ocorrencia"]})
         valores = semantica.carregar()["pecas"]["pessoa_ocorrencia"]["colunas"]["motivo_na"]["valores"]

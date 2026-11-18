@@ -6,7 +6,9 @@ ordem:
 2. o catálogo: as linhas de `comportamento_catalogo` desta versão, em toda rodada, como a fonte `catalogo`;
 3. as fontes, cada uma com uma marca: o **sintético** (`--sintetico S:P`, pessoas fictícias geradas aqui, marca
    `sintetico:S:P`) e a **entrada** (`--entrada`, um `consolidado-pessoa/1` exportado, marca do conteúdo). A fonte com
-   a mesma marca da última carga é pulada (com `reler`, não). A linha fora do contrato vai às recusadas, com código;
+   a mesma marca da última carga é pulada (com `reler`, não). A linha fora do contrato vai às recusadas, com código.
+   **Cada fonte substitui o que trouxe antes** (C1): a conversa que não vem mais na entrada sai da `conversa_julgada`,
+   da `pessoa_ocorrencia` e do nível; retirar uma conversa ou uma pessoa é mandar a entrada sem ela;
 4. o nível observado de cada pessoa das fontes na data `--em`, calculado **sobre o que a tabela tem** (as ocorrências
    e as conversas julgadas lidas de volta do destino), com a regra de `nivel_observado.py`;
 5. a semântica (`semantica/`), aplicada pelo destino.
@@ -114,7 +116,7 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     pessoas: dict[str, str | None] = {}
     for fonte, marca, consolidado in fontes:
         pulada = not reler and destino.ultima_marca(fonte) == marca
-        dados, recusadas = tabelas_pessoas.linhas_da_carga(consolidado, carregado_em)
+        dados, recusadas = tabelas_pessoas.linhas_da_carga(consolidado, carregado_em, cat, fonte)
         if not pulada:
             destino.gravar(fonte, marca, carregado_em, dados, recusadas)
         motivos: dict[str, int] = {}

@@ -162,6 +162,10 @@ O esquema JSON vai a `bep/esquemas/pratica/1.schema.json` na fase 2.
 
 **Conversa julgada, para o nível observado** (E4 da 7a): é a conversa com pelo menos uma linha na janela, **qualquer que seja a linha**: conta também a só com linhas `conduzida`, a só com behavior `em_calibracao` e a só com `na`. É essa contagem, com as semanas, que decide entre `completa` e `parcial`. **Os dois lados contam a mesma janela:** na sessão, pelas linhas do `pratica/1` (que traz também as não confirmadas); no módulo, pela `conversa_julgada` da pessoa, mesmo a conversa sem nenhuma ocorrência confirmada na `pessoa_ocorrencia` (o `job.py` passa essas linhas ao `nivel_observado.calcular`, no parâmetro `conversas`). Já o gatilho, o contado e o praticado de cada behavior usam só as linhas confirmadas, não conduzidas, de behavior `medido`, com `true` ou `false` (`nivel_observado.py`).
 
+**A oportunidade sustentada vale só no behavior contado** (N1 da 7a, decisão da orquestradora). Isso **aperta a letra da §3.1 da spec**, que não pedia amostra: a sustentada só existe com a mesma amostra mínima do contado (gatilho em 3 conversas na `completa`, em 2 na `parcial`). Um `false` isolado, de um behavior sem amostra para contar, não derruba o nível: o caso 3 da spec, com V `false` na única conversa dele, continua 1.
+
+**Cada fonte da carga substitui o que trouxe antes** (C1 da 7a): a `conversa_julgada` guarda a fonte (`fonte_carga`), e a conversa que não vem mais na entrada sai da `conversa_julgada`, da `pessoa_ocorrencia` e do nível observado (o nível de quem perdeu conversa é recalculado no `em`; o histórico dela, nos dias anteriores, sai). A pessoa sem nenhuma conversa julgada sai da `pessoa`. Retirar uma conversa ou uma pessoa é mandar a entrada sem ela. Na carga, a conversa repetida sai inteira (as duas linhas, `conversa_repetida`), e a ocorrência cujo par (behavior, dimensão) não está no catálogo é recusada (`behavior_fora_do_catalogo`).
+
 ## `retrato-pessoa/1`: o retrato de uma pessoa
 
 O que a pessoa vê de si, sem agregado e sem comparação com colegas. Na fase 1, o relatório o grava fora do git.

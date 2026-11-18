@@ -70,6 +70,15 @@ class Adaptador(Destino):
         c = self.conectar()
         try:
             with c:  # uma transação: tudo ou nada
+                if "conversa_julgada" in dados:  # a fonte substitui o que trouxe antes (C1)
+                    novas = {cid for (cid,) in conversas}
+                    antigas = c.execute("SELECT conversa_id, pessoa_id FROM conversa_julgada WHERE fonte_carga = ?",
+                                        (fonte,)).fetchall()
+                    c.executemany("DELETE FROM pessoa_nivel_observado WHERE pessoa_id = ?",
+                                  sorted({(p,) for cid, p in antigas if cid not in novas}))
+                    c.execute("DELETE FROM pessoa_ocorrencia WHERE conversa_id IN "
+                              "(SELECT conversa_id FROM conversa_julgada WHERE fonte_carga = ?)", (fonte,))
+                    c.execute("DELETE FROM conversa_julgada WHERE fonte_carga = ?", (fonte,))
                 c.executemany("DELETE FROM pessoa_ocorrencia WHERE conversa_id = ?", conversas)
                 c.execute("DELETE FROM capacitacao_carga_recusada WHERE fonte = ?", (fonte,))
                 for nome in ("comportamento_catalogo", "pessoa", "conversa_julgada", "pessoa_ocorrencia"):
@@ -79,6 +88,9 @@ class Adaptador(Destino):
                 c.executemany(_merge("capacitacao_carga_recusada", colunas, chave),
                               _linhas(colunas, [{**r, "fonte": fonte, "marca": marca, "carregado_em": carregado_em}
                                                 for r in recusadas]))
+                for nome in ("pessoa_nivel_observado", "pessoa") if "conversa_julgada" in dados else ():
+                    # a pessoa sem conversa julgada sai, com o nível
+                    c.execute(f"DELETE FROM {nome} WHERE pessoa_id NOT IN (SELECT pessoa_id FROM conversa_julgada)")
                 colunas, chave = TABELAS["capacitacao_carga_estado"]
                 c.execute(_merge("capacitacao_carga_estado", colunas, chave),
                           (fonte, marca, sum(len(dados.get(n, [])) for n in ("conversa_julgada", "pessoa_ocorrencia")),

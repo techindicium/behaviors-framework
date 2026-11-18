@@ -19,9 +19,16 @@ nome de uma chave com texto. A ocorrência de uma conversa recusada é recusada 
 Como se escreve um adaptador (`adaptadores/<nome>.py`, uma classe `Adaptador(Destino)` que recebe a configuração):
 1. `preparar()` cria as tabelas que não existem e falha na de outro dono;
 2. `ultima_marca(fonte)` devolve a marca guardada em `capacitacao_carga_estado`, ou None;
-3. `gravar(fonte, marca, carregado_em, dados, recusadas)`: tira as ocorrências antigas das conversas que chegam e as
-   recusadas antigas da fonte, grava cada tabela por `MERGE` e, por último, o estado. Numa transação, quando a
-   plataforma tem; sem ela, nessa ordem (se cair no meio, a próxima vez refaz o mesmo, sem duplicar);
+3. `gravar(fonte, marca, carregado_em, dados, recusadas)`, nesta ordem:
+   - quando os `dados` trazem `conversa_julgada`, **a fonte substitui o que trouxe antes** (C1): o nível observado
+     das pessoas que perdem alguma conversa da fonte sai (o job o recalcula no `em`), e as conversas antigas da fonte
+     (`fonte_carga`) saem, com as ocorrências delas. Uma conversa que não vem mais na entrada sai de todas as tabelas;
+   - as ocorrências antigas das conversas que chegam e as recusadas antigas da fonte saem;
+   - cada tabela por `MERGE`;
+   - a pessoa sem nenhuma conversa julgada sai, com o nível dela;
+   - por último, o estado.
+   Numa transação, quando a plataforma tem; sem ela, nessa ordem (se cair no meio, a marca não mudou e a próxima vez
+   refaz a carga, sem duplicar);
 4. `ocorrencias(pessoas)` e `conversas(pessoas)` devolvem as linhas de `pessoa_ocorrencia` e de `conversa_julgada`
    (pessoa, conversa e dia) das pessoas pedidas; `gravar_nivel(linhas)` grava
    `pessoa_nivel_observado` por `MERGE`;
@@ -61,7 +68,7 @@ TABELAS = {
          ("nivel_fonte", "texto"), ("dia", "data"), ("idioma", "texto"), ("estado", "texto"),
          ("eventos", "inteiro"), ("dimensoes_com_gatilho", "texto"), ("juizes", "inteiro"),
          ("julgado_em", "data_hora"), ("versao_juiz", "texto"), ("versao_catalogo", "texto"),
-         ("carregado_em", "data_hora")),
+         ("fonte_carga", "texto"), ("carregado_em", "data_hora")),
         ("conversa_id",)),
     "pessoa_ocorrencia": (
         (("conversa_id", "texto"), ("comportamento", "texto"), ("n", "inteiro"), ("pessoa_id", "texto"),
@@ -91,7 +98,8 @@ CONTROLE = ("capacitacao_carga_estado", "capacitacao_carga_recusada")
 # a que nenhum pedaço reconhece vira `outro`. O valor e o nome da chave nunca vão à tabela.
 MOTIVOS = ("nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da_lista", "falta_campo",
            "fora_do_formato", "conversa_repetida", "sem_conversa", "pessoa_diferente", "ocorrencia_repetida",
-           "false_sem_clausula", "na_sem_motivo", "motivo_fora_de_na", "conversa_recusada", "outro")
+           "false_sem_clausula", "na_sem_motivo", "motivo_fora_de_na", "conversa_recusada",
+           "behavior_fora_do_catalogo", "outro")
 _MOTIVO_DA_MENSAGEM = (
     ("não é um objeto", "nao_e_objeto"), ("tipo deve ser", "tipo_desconhecido"), ("campo proibido", "campo_proibido"),
     ("campo fora da lista", "campo_fora_da_lista"), ("falta `", "falta_campo"), ("fora do formato", "fora_do_formato"),
@@ -133,26 +141,46 @@ def marca_de(conteudo: bytes) -> str:
     return hashlib.sha256(conteudo).hexdigest()[:16]
 
 
-def _recusas(linhas: list[dict]) -> dict[int, str]:
-    """{nº da linha (de 1): código} das linhas recusadas, com a ocorrência da conversa recusada."""
+def _recusas(linhas: list[dict], dimensao_de: dict[str, str]) -> dict[int, str]:
+    """{nº da linha (de 1): código} das linhas recusadas:
+    - as que o `validar_consolidado` recusa;
+    - a conversa repetida inteira (C2): o validador recusa a segunda linha, e a primeira sai também;
+    - a ocorrência da conversa recusada (`conversa_recusada`);
+    - a ocorrência cujo par (behavior, dimensão) não está no catálogo da carga (C3, `behavior_fora_do_catalogo`): o
+      `behavior` é a única coluna de texto sem lista fechada no contrato."""
     recusa: dict[int, str] = {}
     for erro in contrato.validar_consolidado(linhas):
         m = _LINHA.match(erro)
         if m:
             recusa.setdefault(int(m.group(1)), codigo_do_motivo(erro))
-    ruins = {l.get("conversa_id") for i, l in enumerate(linhas, 1)
-             if i in recusa and isinstance(l, dict) and l.get("tipo") == "conversa"}
+
+    def conversa(l):
+        return isinstance(l, dict) and l.get("tipo") == "conversa"
+
+    repetidas = {l.get("conversa_id") for i, l in enumerate(linhas, 1)
+                 if conversa(l) and recusa.get(i) == "conversa_repetida"}
     for i, l in enumerate(linhas, 1):
-        if i not in recusa and isinstance(l, dict) and l.get("tipo") == "ocorrencia" and l.get("conversa_id") in ruins:
+        if i not in recusa and conversa(l) and l.get("conversa_id") in repetidas:
+            recusa[i] = "conversa_repetida"
+    ruins = {l.get("conversa_id") for i, l in enumerate(linhas, 1) if i in recusa and conversa(l)}
+    for i, l in enumerate(linhas, 1):
+        if i in recusa or not isinstance(l, dict) or l.get("tipo") != "ocorrencia":
+            continue
+        if l.get("conversa_id") in ruins:
             recusa[i] = "conversa_recusada"
+        elif dimensao_de.get(l.get("behavior")) != l.get("dimensao"):
+            recusa[i] = "behavior_fora_do_catalogo"
     return recusa
 
 
-def linhas_da_carga(consolidado: list, carregado_em: str) -> tuple[dict[str, list[dict]], list[dict]]:
+def linhas_da_carga(consolidado: list, carregado_em: str, catalogo,
+                    fonte: str | None = None) -> tuple[dict[str, list[dict]], list[dict]]:
     """({lógico: linhas} de `pessoa`, `conversa_julgada` e `pessoa_ocorrencia`, [{linha, motivo}]) de um
     `consolidado-pessoa/1`. Só a ocorrência confirmada vai a `pessoa_ocorrencia`; a não confirmada sai calada (não é
-    erro). O catálogo entra à parte (`job.py`)."""
-    recusa = _recusas(consolidado)
+    erro). O catálogo entra à parte (`job.py`); aqui, `catalogo` (a lista do `catalogo.carregar`) só confere o behavior
+    de cada ocorrência (C3). `fonte` vai para `conversa_julgada.fonte_carga`: a fonte substitui o que trouxe antes
+    (C1)."""
+    recusa = _recusas(consolidado, {c["name"]: c["dimensao"] for c in catalogo})
     conversas = {l["conversa_id"]: l for i, l in enumerate(consolidado, 1)
                  if i not in recusa and l["tipo"] == "conversa"}
     pessoas: dict[str, dict] = {}
@@ -169,7 +197,7 @@ def linhas_da_carga(consolidado: list, carregado_em: str) -> tuple[dict[str, lis
             "dia": c["dia"], "idioma": c.get("idioma"), "estado": c["estado"], "eventos": c["eventos"],
             "dimensoes_com_gatilho": ",".join(c["dimensoes_com_gatilho"]), "juizes": c["juizes"],
             "julgado_em": c["julgado_em"], "versao_juiz": c["versao_juiz"], "versao_catalogo": c["versao_catalogo"],
-            "carregado_em": carregado_em})
+            "fonte_carga": fonte, "carregado_em": carregado_em})
     for i, o in enumerate(consolidado, 1):
         if i in recusa or o["tipo"] != "ocorrencia" or not o["confirmada"]:
             continue

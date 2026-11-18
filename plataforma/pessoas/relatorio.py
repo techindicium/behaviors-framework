@@ -64,6 +64,12 @@ def clausula(comp: dict, clausula_id: str | None) -> str | None:
     return itens[int(n) - 1].split(" Prova:")[0].strip()
 
 
+def ponto(clausula_id: str | None) -> str:
+    """O que a pessoa lê quando a cláusula não é achada: "o ponto N do catálogo", nunca o `clausula_id` cru (C6)."""
+    n = str(clausula_id or "").rsplit(":", 1)[-1]
+    return f"o ponto {int(n)} do catálogo" if n.isdigit() else "um ponto do catálogo"
+
+
 def _por_nome(catalogo) -> dict[str, dict]:
     return {c["name"]: c for c in catalogo}
 
@@ -92,8 +98,8 @@ def relatorio_conversa(linhas: list[dict], catalogo: list[dict], numero: int) ->
         titulo = comp.get("titulo_pt", o["behavior"]) if comp else o["behavior"]
         linha = f"- **{titulo}**{_marca(comp) if comp else ''}: {PALAVRA[o['veredito']]}"
         if o["veredito"] == "false" and comp:
-            texto = clausula(comp, o.get("clausula_id")) or o.get("clausula_id")
-            linha += f" (o ponto do catálogo: {texto.rstrip('.')})"
+            texto = clausula(comp, o.get("clausula_id"))
+            linha += f" (o ponto do catálogo: {texto.rstrip('.')})" if texto else f" ({ponto(o.get('clausula_id'))})"
         if o["veredito"] == "na" and o.get("motivo_na"):
             linha += f" ({o['motivo_na']})"
         if o.get("conduzida"):
@@ -173,7 +179,7 @@ def retrato_md(r: dict, catalogo: list[dict]) -> str:
         saida.append(linha + ".")
         for o in b["oportunidades"]:
             texto = clausula(comp, o["clausula_id"]) if comp else None
-            saida.append(f"  - {o['dia']}, evento {o['ref']}: {texto or o['clausula_id']}")
+            saida.append(f"  - {o['dia']}, evento {o['ref']}: {texto or ponto(o['clausula_id'])}")
     saida += ["", "## Dimensões", ""]
     for d, v in r["dimensoes"].items():
         saida.append(f"- {d}: " + ("sem ocorrência" if v["taxa"] is None else f"taxa {v['taxa']:.0%}"))

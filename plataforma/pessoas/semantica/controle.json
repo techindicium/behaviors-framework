@@ -29,7 +29,7 @@
     "fonte": {"descricao": {"pt": "A fonte da linha.", "en": null}, "formato": "texto", "valores": ["catalogo", "sintetico", "entrada"], "de_onde": "a carga"},
     "marca": {"descricao": {"pt": "A marca da entrada de onde a linha veio.", "en": null}, "formato": "texto", "de_onde": "a carga"},
     "linha": {"descricao": {"pt": "O número da linha no consolidado, de 1 em diante.", "en": null}, "formato": "inteiro", "de_onde": "a carga"},
-    "motivo": {"descricao": {"pt": "Por que a linha foi recusada, num código fechado.", "en": null}, "formato": "texto", "valores": ["nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da_lista", "falta_campo", "fora_do_formato", "conversa_repetida", "sem_conversa", "pessoa_diferente", "ocorrencia_repetida", "false_sem_clausula", "na_sem_motivo", "motivo_fora_de_na", "conversa_recusada", "outro"], "de_onde": "tabelas_pessoas.codigo_do_motivo"},
+    "motivo": {"descricao": {"pt": "Por que a linha foi recusada, num código fechado.", "en": null}, "formato": "texto", "valores": ["nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da_lista", "falta_campo", "fora_do_formato", "conversa_repetida", "sem_conversa", "pessoa_diferente", "ocorrencia_repetida", "false_sem_clausula", "na_sem_motivo", "motivo_fora_de_na", "conversa_recusada", "behavior_fora_do_catalogo", "outro"], "de_onde": "tabelas_pessoas.codigo_do_motivo"},
     "carregado_em": {"descricao": {"pt": "Quando a carga gravou a linha.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"}
    }
   }

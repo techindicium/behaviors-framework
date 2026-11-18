@@ -7,11 +7,12 @@ Unity Catalog. Escrito de novo, sem importar de `plataforma/tabelas/` (D-P23).
   as linhas numa visão temporária da sessão. No job, é o `ExecutorSpark`; no teste, um que só anota o SQL.
 - **Sem dado no SQL:** as linhas entram por uma visão temporária, e os valores das consultas, por parâmetro. Os nomes
   passam por `nome_valido` e vão entre crases. O único texto nosso no SQL é o da semântica (`semantica/`).
-- **Tabela de outro dono:** a de mesmo nome com outras colunas e sem a marca `bep.semantica.pessoas` faz a carga
-  falhar dizendo o nome, sem apagar nada. Na fase 1 não há versão anterior a recriar.
+- **Tabela com outras colunas:** a carga falha dizendo o nome, sem apagar nada. Sem a marca `bep.semantica.pessoas`,
+  é de outro dono; com ela, é uma versão anterior da carga, que só se recria com o OK do admin (C4). Na fase 1 não há
+  recriação.
 - **Erros:** a mensagem leva só o tipo da exceção da plataforma, nunca o texto dela, que pode trazer um valor de linha.
-- **Ordem da gravação:** tira as ocorrências antigas das conversas que chegam e as recusadas antigas da fonte; depois
-  as tabelas e, por último, o estado. O Delta não tem transação de várias instruções; se cair no meio, a próxima
+- **Ordem da gravação:** a da interface (`tabelas_pessoas.py`): a fonte substitui o que trouxe antes (C1), as
+  recusadas antigas da fonte saem, depois as tabelas, a pessoa sem conversa julgada sai e, por último, o estado. O Delta não tem transação de várias instruções; se cair no meio, a próxima
   rodada refaz a mesma carga (a marca só muda no fim), e o `MERGE` não duplica.
 """
 
@@ -77,7 +78,10 @@ class Adaptador(Destino):
         """Cria as tabelas que não existem; confere todas antes de criar qualquer uma."""
         for logico, (colunas, _) in TABELAS.items():
             tem = self._colunas_de(logico)
-            if tem and tem != [c for c, _ in colunas] and not self._marcada(logico):
+            if tem and tem != [c for c, _ in colunas]:
+                if self._marcada(logico):  # C4: uma versão anterior da própria carga; o MERGE falharia no meio
+                    raise ErroDoDestino(f"a tabela {logico} é de uma versão anterior da carga, com outras colunas: "
+                                        "recriar com o OK do admin; nada foi apagado")
                 raise ErroDoDestino(f"a tabela {logico} já existe com outras colunas e não é da carga: nada foi "
                                     "apagado")
         sem = semantica.carregar()
@@ -100,15 +104,26 @@ class Adaptador(Destino):
     def gravar(self, fonte: str, marca: str, carregado_em: str, dados: dict[str, list[dict]],
                recusadas: list[dict]) -> None:
         conversas = [{"conversa_id": l["conversa_id"]} for l in dados.get("conversa_julgada", [])]
-        if conversas:
+        julgada, ocorrencia = self._nome("conversa_julgada"), self._nome("pessoa_ocorrencia")
+        if "conversa_julgada" in dados:  # a fonte substitui o que trouxe antes (C1); a visão vai mesmo vazia
             self._temporaria("pessoas_carga_conversas", (("conversa_id", "texto"),), conversas)
-            self._sql(f"DELETE FROM {self._nome('pessoa_ocorrencia')} WHERE conversa_id IN "
+            self._sql(f"DELETE FROM {self._nome('pessoa_nivel_observado')} WHERE pessoa_id IN (SELECT j.pessoa_id "
+                      f"FROM {julgada} AS j LEFT ANTI JOIN pessoas_carga_conversas AS n ON j.conversa_id = "
+                      "n.conversa_id WHERE j.fonte_carga = :fonte)", {"fonte": fonte})
+            self._sql(f"DELETE FROM {ocorrencia} WHERE conversa_id IN (SELECT conversa_id FROM {julgada} WHERE "
+                      "fonte_carga = :fonte)", {"fonte": fonte})
+            self._sql(f"DELETE FROM {julgada} WHERE fonte_carga = :fonte", {"fonte": fonte})
+            self._sql(f"DELETE FROM {ocorrencia} WHERE conversa_id IN "
                       "(SELECT conversa_id FROM pessoas_carga_conversas)")
         self._sql(f"DELETE FROM {self._nome('capacitacao_carga_recusada')} WHERE fonte = :fonte", {"fonte": fonte})
         for logico in DADOS:
             self._merge(logico, dados.get(logico, []))
         self._merge("capacitacao_carga_recusada", [{**r, "fonte": fonte, "marca": marca, "carregado_em": carregado_em}
                                                    for r in recusadas])
+        if "conversa_julgada" in dados:  # a pessoa sem conversa julgada sai, com o nível
+            for logico in ("pessoa_nivel_observado", "pessoa"):
+                self._sql(f"DELETE FROM {self._nome(logico)} WHERE pessoa_id NOT IN "
+                          f"(SELECT pessoa_id FROM {julgada})")
         self._merge("capacitacao_carga_estado", [{
             "fonte": fonte, "marca": marca, "carregado_em": carregado_em, "recusadas": len(recusadas),
             "linhas": sum(len(dados.get(n, [])) for n in ("conversa_julgada", "pessoa_ocorrencia"))}])

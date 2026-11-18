@@ -1,7 +1,7 @@
 """A regra do nível observado (M26, frente 1c; D99, a D-P24 da spec). Código num lugar só: o `perfil.py` a usa na
 sessão, sobre o `pratica/1`, e o módulo, sobre a tabela `pessoa_ocorrencia`, também num cliente sem o BEP.
 
-A regra é a da spec, §3.1, "A regra do nível observado, em casos", sem acréscimo:
+A regra é a da spec, §3.1, "A regra do nível observado, em casos", com um aperto (N1, abaixo):
   - **entrada:** as linhas da pessoa na janela de 90 dias antes da data do cálculo (`em - 90 dias <= dia <= em`).
     Contam só as ocorrências confirmadas, não conduzidas, de behavior `medido`, com veredito `true` ou `false`. Uma
     conversa julgada é uma conversa com pelo menos uma linha na janela, qualquer que seja o veredito (no módulo,
@@ -10,9 +10,11 @@ A regra é a da spec, §3.1, "A regra do nível observado, em casos", sem acrés
     conversas julgadas ou mais em 3 semanas ISO diferentes ou mais; `parcial` com 2 ou mais que não fecham a completa;
     `poucos_dados` com menos de 2;
   - **contado:** o behavior com gatilho em 3 conversas ou mais (`completa`) ou em 2 ou mais (`parcial`).
-    **Praticado:** `true` em 2/3 ou mais das ocorrências dele. **Oportunidade sustentada:** `false` em mais da metade
-    das últimas 5 conversas com gatilho dele (ou das que houver); a conversa tem `false` quando tem ao menos uma
-    ocorrência `false`, e as últimas são as mais recentes pelo dia (e pelo id, no empate);
+    **Praticado:** `true` em 2/3 ou mais das ocorrências dele. **Oportunidade sustentada:** só no behavior contado
+    (N1, decisão da orquestradora, que aperta a letra da §3.1: um `false` isolado, sem amostra para contar, não derruba
+    o nível), `false` em mais da metade das últimas 5 conversas com gatilho dele (ou das que houver); a conversa tem
+    `false` quando tem ao menos uma ocorrência `false`, e as últimas são as mais recentes pelo dia (e pelo id, no
+    empate);
   - **retrato OK para N** (1 ou 2): pelo menos 2 behaviors de nível N contados, todos os contados de nível N
     praticados, e nenhum behavior de nível até N em oportunidade sustentada;
   - **valor:** nulo ("sem evidência"); 1 com retrato OK para 1; 2 com OK para 1 e para 2; nunca 3 nem 4. Em
@@ -104,7 +106,7 @@ def calcular(linhas, catalogo, em, janela_dias: int = JANELA_DIAS, conversas=Non
         ultimas = sorted(com_gatilho.items(), key=lambda kv: (kv[1][0], str(kv[0])))[-ULTIMAS:]
         por[b] = {"conversas_com_gatilho": len(com_gatilho), "praticou": praticou, "oportunidade": oportunidade,
                   "contado": contado, "praticado": contado and 3 * praticou >= 2 * len(ocs),
-                  "oportunidade_sustentada": bool(ultimas) and 2 * sum(1 for _, (_, f) in ultimas if f) > len(ultimas)}
+                  "oportunidade_sustentada": contado and 2 * sum(1 for _, (_, f) in ultimas if f) > len(ultimas)}
 
     def retrato_ok(n: int) -> bool:
         contados = [b for b in por if cat[b]["nivel_esperado"] == n and por[b]["contado"]]
