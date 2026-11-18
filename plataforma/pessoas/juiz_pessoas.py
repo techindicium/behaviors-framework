@@ -439,6 +439,10 @@ ARQ_CONTEXTO, ARQ_EVENTOS, ARQ_RESTO = "contexto.json", "eventos.jsonl", "evento
 ARQ_EVENTOS_TRECHOS, ARQ_RESTO_TRECHOS = "eventos-trechos.jsonl", "eventos-trechos-resto.jsonl"
 ARQ_DOSSIE, ARQ_JULGAMENTO, ARQ_VOLTA = "dossie.json", "julgamento.json", "volta.json"
 ARQ_RESULTADO, ARQ_PRATICA = "resultado.json", "pratica.jsonl"
+# A instrução do juiz vai dentro da P (crítica da aa à 2d): o bep:juiz só tem Read e Write e não acha o plugin. No
+# módulo, ela está ao lado deste arquivo; no pacote, em referencias/, ao lado de ferramentas/.
+ARQ_PEDIDO = "juiz-pessoas.md"
+PEDIDO_ORIGEM = (AQUI / ARQ_PEDIDO, AQUI.parent / "referencias" / ARQ_PEDIDO)
 SEGUNDA = "segunda"
 JUIZES = (1, 4)
 
@@ -513,6 +517,10 @@ def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalo
     else:
         grupos = {TODAS: [c for c in comps if c["dimensao"] in com_gatilho]} if com_gatilho else {}
     pasta.mkdir(parents=True, exist_ok=True)
+    origem = next((p for p in PEDIDO_ORIGEM if p.is_file()), None)
+    if origem is None:
+        raise ValueError(f"sem o {ARQ_PEDIDO} ao lado do juiz_pessoas.py nem em referencias/")
+    (pasta / ARQ_PEDIDO).write_bytes(origem.read_bytes())
     leituras = {}  # com_trecho → (eventos, resto, faixas, partes)
     for com_trecho in sorted({False} | {_pede_trecho(cs) for cs in grupos.values()}):
         leituras[com_trecho] = _gravar_eventos(pasta, enxugar(eventos, com_trecho), com_trecho)
