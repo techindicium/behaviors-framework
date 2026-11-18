@@ -234,8 +234,8 @@ def _topo_sugestao(lacunas: list[dict], config: dict) -> dict:
 
 
 def _vista(id_: str, titulo: dict, pergunta: dict, colunas: list[dict], linhas: list[dict],
-           notas: list[dict] = ()) -> dict:
-    return {"id": id_, "titulo": titulo, "pergunta": pergunta, "faixa": FAIXA, "colunas": colunas,
+           notas: list[dict] = (), faixa: dict = FAIXA) -> dict:
+    return {"id": id_, "titulo": titulo, "pergunta": pergunta, "faixa": faixa, "colunas": colunas,
             "linhas": linhas, "notas": list(notas)}
 
 
@@ -453,6 +453,142 @@ def _v6(frentes_delta: list[dict], catalogo, config) -> dict:
                    L("Δ nos outros times", "Δ in other teams")], linhas, [COMPARACAO])
 
 
+# o funil (D107): as etapas da `projeto_funil` (`plataforma/tabelas/funil.py`, escritas de novo aqui, D-P23)
+ETAPA_FUNIL = {"contou_uma_dor": L("Contou uma dor", "Told a pain point"),
+               "abriu_projeto": L("Abriu projeto", "Opened a project"), "entender": L("Entender", "Understand"),
+               "sabatina": L("Sabatina", "Grilling"), "planejar": L("Planejar", "Plan"),
+               "construir": L("Construir", "Build"), "validar": L("Validar", "Validate"),
+               "publicar": L("Publicar", "Publish"), "concluido": L("Concluído", "Done")}
+FAIXA_FUNIL = L("Projetos do BEP, pelo registro da empresa. Conta projetos e donos de projeto, nunca uma pessoa.",
+                "BEP projects, from the company registry. It counts projects and project owners, never a person.")
+REGISTRO_NOTA = L("O funil protege quem vê este painel; quem tem acesso ao registro da empresa vê os projetos.",
+                  "The funnel protects those who see this dashboard; anyone with access to the company registry "
+                  "sees the projects.")
+
+
+def _funil_do_mes(linhas: list[dict], fim: date) -> list[dict]:
+    """As linhas da última carga até o fim do mês (a carga pode rodar em qualquer dia)."""
+    refs = sorted({str(l["mes_ref"])[:10] for l in linhas if str(l["mes_ref"])[:10] <= fim.isoformat()})
+    return [l for l in linhas if refs and str(l["mes_ref"])[:10] == refs[-1]]
+
+
+def _rotulo_funil(mes: str, degrau: str) -> dict:
+    if degrau == "todos":
+        return L(f"{mes}, todas as conversas", f"{mes}, all conversations")
+    if degrau == "a_definir":
+        return L(f"{mes}, degrau a definir", f"{mes}, step not chosen yet")
+    return L(f"{mes}, degrau {degrau}", f"{mes}, step {degrau}")
+
+
+def _quantos(faixa_texto: str | None) -> dict | None:
+    """A faixa (R5) de parados ou desistentes; nada quando é zero."""
+    return None if faixa_texto in (None, "0") else _pessoas(faixa_texto)
+
+
+def _celula_funil(l: dict | None, anterior: dict | None) -> dict:
+    if l is None:
+        return _celula(TRACO)
+    if l["fonte"] == "sem_dado":
+        return _celula(SEM_DADOS)
+    if l["suprimida"]:
+        return _celula(PROTEGIDA)
+    if l["chegaram"] is None:
+        n = _pessoas(l["chegaram_faixa"])
+    else:
+        n = _texto(l["chegaram"])
+    unidade = {"sessoes": L("sessões", "sessions"), "usuarios": L("usuários", "users")}.get(
+        l["unidade"], L("chegaram", "reached"))
+    pt, en = [f"{n['pt']} {unidade['pt']}"], [f"{n['en']} {unidade['en']}"]
+    # a razão só com as duas células à vista, na mesma unidade (F2)
+    if anterior and not anterior["suprimida"] and anterior["unidade"] == l["unidade"] and anterior["chegaram"] \
+            and l["chegaram"] is not None:
+        x = _de_cada_10(100 * l["chegaram"] // anterior["chegaram"])
+        pt.append(f"{x} de cada 10 da etapa anterior")
+        en.append(f"{x} in 10 from the previous step")
+    for campo, rot in (("parados", L("parados", "stalled")), ("desistiram", L("desistiram", "gave up"))):
+        q = _quantos(l.get(campo))
+        if q:
+            pt.append(f"{q['pt']} {rot['pt']}")
+            en.append(f"{q['en']} {rot['en']}")
+    return _celula(L("; ".join(pt), "; ".join(en)))
+
+
+def _reais(centavos: int) -> dict:
+    inteiro, resto = divmod(int(centavos), 100)
+    return L(f"R$ {inteiro:,}".replace(",", ".") + f",{resto:02d}", f"BRL {inteiro:,}.{resto:02d}")
+
+
+def _celula_tempo(l: dict | None) -> dict:
+    if l is None:
+        return _celula(TRACO)
+    if l["suprimida"]:
+        return _celula(PROTEGIDA)
+    dias, custo = l["mediana_dias_ate_chegar"], l["mediana_custo_centavos_brl"]
+    if dias is None and custo is None:
+        return _celula(TRACO)
+    pt, en = [], []
+    if dias is not None:
+        pt.append(f"dia {dias}")
+        en.append(f"day {dias}")
+    if custo is not None:
+        r = _reais(custo)
+        pt.append(r["pt"])
+        en.append(r["en"])
+    return _celula(L("; ".join(pt), "; ".join(en)))
+
+
+def _vistas_funil(funil_mes: list[dict], dias_parado: int | None) -> list[dict]:
+    idx = {(l["mes_inicio"], l["degrau"], l["etapa"]): l for l in funil_mes}
+    # do mês mais novo para o mais antigo; em cada mês, a primeira etapa, o degrau a definir e os degraus
+    ordem = {"todos": 0, "a_definir": 1}
+    chaves = sorted({(l["mes_inicio"], l["degrau"]) for l in funil_mes}, key=lambda k: (ordem.get(k[1], 2), k[1]))
+    chaves = sorted(chaves, key=lambda k: k[0], reverse=True)
+    etapas = list(ETAPA_FUNIL)
+    linhas, tempo, sessoes = [], [], False
+    for mes, degrau in chaves:
+        celulas, anterior = [], None
+        for e in etapas:
+            l = idx.get((mes, degrau, e))
+            celulas.append(_celula_funil(l, anterior))
+            anterior = l
+            sessoes = sessoes or bool(l and l["unidade"] == "sessoes" and not l["suprimida"]
+                                      and l["fonte"] != "sem_dado")
+        linhas.append(_linha(_rotulo_funil(mes, degrau), celulas))
+        if degrau != "todos":
+            tempo.append(_linha(_rotulo_funil(mes, degrau), [_celula_tempo(idx.get((mes, degrau, e)))
+                                                              for e in etapas[1:]]))
+    parado = L(f"Parado: sem movimento no registro há {dias_parado} dias ou mais.",
+               f"Stalled: no movement in the registry for {dias_parado} days or more.") if dias_parado else \
+        L("Parado: sem movimento no registro.", "Stalled: no movement in the registry.")
+    notas = [L("Cada célula conta projetos de pelo menos 5 donos diferentes; com menos, fica oculta. A oculta é "
+               "sempre o fim da linha, e não há totais.",
+               "Each cell counts projects from at least 5 different owners; with fewer, it is hidden. A hidden "
+               "cell is always the end of the row, and there are no totals."),
+             L("Chegar a uma etapa conta também as anteriores. Vale a última situação do projeto.",
+               "Reaching a step also counts the earlier ones. The project's latest status is what counts."),
+             parado,
+             L("Desistiu: o projeto foi encerrado a pedido. Concluído não é parado nem desistiu.",
+               "Gave up: the project was closed on request. Done is neither stalled nor gave up.")]
+    if sessoes:
+        notas.append(L("A primeira etapa está em sessões, não pessoas; abaixo de 20, fica oculta.",
+                       "The first step is in sessions, not people; below 20, it is hidden."))
+    notas.append(REGISTRO_NOTA)
+    return [
+        _vista("funil", L("Onde os projetos param", "Where projects stop"),
+               L("De quem começa, quantos chegam a cada etapa, e onde param ou desistem?",
+                 "Of those who start, how many reach each step, and where do they stall or give up?"),
+               [ETAPA_FUNIL[e] for e in etapas], linhas, notas, faixa=FAIXA_FUNIL),
+        _vista("funil_tempo", L("Tempo e custo por etapa", "Time and cost per step"),
+               L("Quantos dias levam até cada etapa, e quanto custa cada uma?",
+                 "How many days does it take to reach each step, and what does each one cost?"),
+               [ETAPA_FUNIL[e] for e in etapas[1:]], tempo,
+               [L("Medianas, só com 5 projetos ou mais. Dias contados do início do projeto; custo do uso na "
+                  "etapa, por projeto.",
+                  "Medians, only with 5 projects or more. Days counted from the project's start; usage cost in "
+                  "the step, per project."), REGISTRO_NOTA], faixa=FAIXA_FUNIL),
+    ]
+
+
 def dados(tabelas: dict[str, list[dict]], catalogo: list[dict], config: dict | None, mes_ref) -> dict:
     """O `painel-capacitacao/1` do `mes_ref`, das tabelas da empresa (de um ou mais meses)."""
     config = config or {}
@@ -467,6 +603,8 @@ def dados(tabelas: dict[str, list[dict]], catalogo: list[dict], config: dict | N
     frentes = _frentes_com_delta(tabelas.get("capacitacao_frente", []), pratica, fim)
     gravado = sorted({str(l["gravado_em"]) for l in pratica_mes + cobertura_mes if l.get("gravado_em")})
     versoes = sorted({l["versao_catalogo"] for l in pratica_mes if l.get("versao_catalogo")})
+    funil_mes = _funil_do_mes(tabelas.get("projeto_funil", []), fim)
+    funil = _vistas_funil(funil_mes, funil_mes[0].get("dias_parado")) if funil_mes else []
     return {
         "esquema": ESQUEMA, "mes_ref": mes, "janela_inicio": (fim - timedelta(days=agregados.JANELA_DIAS)).isoformat(),
         "versao_catalogo": versoes[0] if len(versoes) == 1 else None,
@@ -483,7 +621,7 @@ def dados(tabelas: dict[str, list[dict]], catalogo: list[dict], config: dict | N
         "lacunas_nota": LACUNAS_NOTA,
         "vistas": [_v1(cobertura_mes, grupos, config), _v2(pratica_mes, grupos, config),
                    _v3(pratica_mes, pratica_antes, catalogo), _v4(nivel_mes, grupos, config),
-                   _v5(cobertura_mes, grupos, config), _v6(frentes, catalogo, config)],
+                   _v5(cobertura_mes, grupos, config), _v6(frentes, catalogo, config)] + funil,
         "rodape": RODAPE,
     }
 
