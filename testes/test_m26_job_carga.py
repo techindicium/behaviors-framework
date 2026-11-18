@@ -199,6 +199,24 @@ class EntradaDaPlataforma(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--texto-livre", "sim"])
 
+    def test_parametros_do_3b_vazios_valem_o_padrao(self):
+        """O job passa o parâmetro vazio quando ninguém o preenche: vale o padrão, nunca um erro."""
+        from adaptadores import databricks, databricks_job
+        a = databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--restrito", "",
+                                       "--retencao-historico-horas", "", "--rejulgar", "nao"])
+        self.assertEqual(a.retencao_historico_horas, databricks.RETENCAO_PADRAO_HORAS)
+        self.assertFalse(a.restrito)
+        self.assertEqual(databricks_job._config(a), {})
+
+    def test_parametros_do_3b_chegam_ao_destino_e_ao_job(self):
+        from adaptadores import databricks_job
+        a = databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--retencao-historico-horas", "720",
+                                       "--teto-por-pessoa", "3", "--orcamento-conversas", "40"])
+        self.assertEqual(a.retencao_historico_horas, 720)
+        self.assertEqual(databricks_job._config(a), {"teto_por_pessoa": 3, "orcamento_conversas": 40})
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--retencao-historico-horas", "-1"])
+
 
 if __name__ == "__main__":
     unittest.main()
