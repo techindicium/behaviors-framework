@@ -41,7 +41,7 @@ Leia `P/volta.json` com o Read. Se o arquivo do seu `saida` estiver na lista `co
 - corrija só o que os `erros` apontam, sem mudar os outros vereditos;
 - grave-o de novo e devolva (passo 5).
 
-O erro de trecho diz a `ref` e a linha certas no `eventos.jsonl`. O erro "falta o julgamento" pede o arquivo inteiro: siga para o passo 2.
+O erro de trecho diz a `ref` e a linha certas no arquivo de `eventos`. O erro "falta o julgamento" pede o arquivo inteiro: siga para o passo 2.
 
 Na segunda leitura, **não leia** o julgamento da primeira (`P/<dimensao>/julgamento.json`). A segunda vale porque não conhece a primeira.
 
@@ -49,16 +49,18 @@ Na segunda leitura, **não leia** o julgamento da primeira (`P/<dimensao>/julgam
 
 1. **O dossiê**, numa leitura só. Ele traz:
    - `comportamentos`: os behaviors a julgar, cada um com o `texto` inteiro;
+   - `eventos` e `resto`: os dois arquivos da conversa, na pasta P;
    - `faixas`: como ler a conversa;
    - `partes`: onde está o fim de cada evento longo;
    - `avisos`: o que o código viu e só avisa, sem dar veredito;
    - `contexto`: `bep` (`sim` se a conversa é de um projeto do BEP) e o `degrau`;
    - `saida`: onde gravar.
-2. **`P/eventos.jsonl`, pelas `faixas`:** um Read por faixa, com o `offset` e o `limit` dela, em ordem, até a última. Cada linha é um evento:
+2. **O arquivo de `eventos`, pelas `faixas`:** um Read por faixa, com o `offset` e o `limit` dela, em ordem, até a última. Cada linha é um evento:
    - a `ref` citável (`E0012`), o `tipo`, o `agente` e a `etapa`;
-   - o `texto`, um só: a fala, a pergunta e as opções do widget, ou a entrada da ferramenta.
+   - o `texto`, um só: a fala, a pergunta e as opções do widget, ou a linha do que o subagente devolveu.
+   - A ferramenta vem só com o nome, o `efeito` (`gravacao`, `envio`, `execucao`, `delegacao` ou `leitura`), o `nome_arquivo` e `ok`. Com `trecho_ferramenta`, o `texto` é um trecho curto: o começo do que foi gravado ou enviado, ou o fim do que foi lido.
 3. **O fim de um evento longo:** a linha com `continua` não traz o texto inteiro.
-   - As partes estão em `P/eventos-resto.jsonl`. Leia-as com o `offset` e o `limit` de `partes[<ref>]`.
+   - As partes estão no arquivo de `resto`. Leia-as com o `offset` e o `limit` de `partes[<ref>]`.
    - O texto inteiro é o `texto` da linha seguido do `texto` de cada parte, sem nada entre eles.
    - Leia o evento inteiro antes de julgar que falta algo nele.
 

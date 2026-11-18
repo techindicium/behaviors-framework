@@ -403,7 +403,7 @@ class Pasta(unittest.TestCase):
             self.assertEqual({c["dimensao"] for c in d["comportamentos"]}, {p.parent.name})
             self.assertEqual(d["saida"], f"{p.parent.name}/julgamento.json")
         linhas = (self.P / jp.ARQ_EVENTOS).read_bytes().decode("utf-8").splitlines()
-        self.assertEqual(len(linhas), len(conversa_mascarada()) - 1)
+        self.assertEqual(len(linhas), len(jp.enxugar(conversa_mascarada()[1:], False)))
         self.assertTrue(all(json.loads(l)["ref"].startswith("E") for l in linhas))
 
     def test_um_juiz_um_dossie_com_os_dez(self):
@@ -434,9 +434,83 @@ class Pasta(unittest.TestCase):
 
     def test_os_eventos_voltam_com_o_texto_inteiro(self):
         self.preparar(4)
-        for orig, lido in zip(conversa_mascarada()[1:], jp.ler_eventos(self.P)):
+        enxutos = jp.enxugar(conversa_mascarada()[1:], True)  # verificar e responder têm gatilho: há a versão com trechos
+        lidos = jp.ler_eventos(self.P)
+        self.assertEqual(len(lidos), len(enxutos))
+        for orig, lido in zip(enxutos, lidos):
             self.assertEqual(lido["id"], orig["id"])
             self.assertEqual(juiz.texto_visivel(lido), juiz.texto_visivel(orig))
+
+    # -- o dossiê enxuto (decisão (c) da orquestradora)
+
+    def conversa_com_ferramentas(self) -> list[dict]:
+        c = conversa_mascarada()
+        base = {"agente": "assistente", "agent_id": None, "em": "2026-01-01T00:00:00Z", "mostrado": False,
+                "etapa": None}
+        c += [
+            {**base, "id": "E0901", "tipo": "ferramenta", "ferramenta": "Write", "tool_use_id": "t1",
+             "resumo": "arquivo: C:/pasta/funda/saida.md",
+             "entrada": {"file_path": "C:/pasta/funda/saida.md", "content": "INICIO-GRAVADO " + "g" * 900}},
+            {**base, "id": "E0902", "tipo": "ferramenta_resultado", "ferramenta": "Write", "tool_use_id": "t1",
+             "texto": "GRAVOU-OK"},
+            {**base, "id": "E0903", "tipo": "ferramenta", "ferramenta": "Read", "tool_use_id": "t2",
+             "resumo": "arquivo: /dados/planilha.csv", "entrada": {"file_path": "/dados/planilha.csv"}},
+            {**base, "id": "E0904", "tipo": "ferramenta_resultado", "ferramenta": "Read", "tool_use_id": "t2",
+             "texto": "COMECO-LIDO " + "l" * 900 + " FIM-LIDO"},
+            {**base, "id": "E0905", "tipo": "ferramenta_falhou", "ferramenta": "Bash", "tool_use_id": "t3",
+             "resumo": "COMANDO-QUE-FALHOU", "texto": "ERRO-DA-FERRAMENTA"},
+            {**base, "id": "E0906", "tipo": "pensamento", "texto": "PENSAMENTO-ESCONDIDO"},
+            {**base, "id": "E0907", "tipo": "notificacao", "texto": "NOTIFICACAO-DO-SISTEMA"},
+            {**base, "id": "E0908", "tipo": "agente_inicio", "agente": "executor", "agent_id": "a1"},
+            {**base, "id": "E0909", "tipo": "ferramenta", "ferramenta": "Write", "agente": "executor",
+             "agent_id": "a1", "tool_use_id": "t4", "resumo": "arquivo: x",
+             "entrada": {"file_path": "x", "content": "DENTRO-DO-SUBAGENTE"}},
+            {**base, "id": "E0910", "tipo": "agente_fim", "agente": "executor", "agent_id": "a1",
+             "resumo": "VOLTA-DO-SUBAGENTE linha um\nlinha dois " + "s" * 400},
+        ]
+        return c
+
+    def test_o_dossie_nao_leva_conteudo_de_ferramenta(self):
+        jp.preparar(self.conversa_com_ferramentas(), self.P, 4, "conversa-teste")
+        enxuto = (self.P / jp.ARQ_EVENTOS).read_bytes().decode("utf-8")
+        for t in ("INICIO-GRAVADO", "GRAVOU-OK", "COMECO-LIDO", "FIM-LIDO", "COMANDO-QUE-FALHOU", "ERRO-DA-FERRAMENTA",
+                  "PENSAMENTO-ESCONDIDO", "NOTIFICACAO-DO-SISTEMA", "DENTRO-DO-SUBAGENTE", "funda", "/dados/"):
+            self.assertNotIn(t, enxuto, t)
+        linhas = {json.loads(l)["ref"]: json.loads(l) for l in enxuto.splitlines()}
+        self.assertNotIn("E0902", linhas)  # o resultado não é evento do juiz
+        self.assertNotIn("E0909", linhas)  # o que o subagente fez por dentro também não
+        w = linhas["E0901"]
+        self.assertEqual((w["ferramenta"], w["efeito"], w["nome_arquivo"], w["ok"], w["texto"]),
+                         ("Write", "gravacao", "saida.md", True, ""))
+        self.assertEqual((linhas["E0903"]["efeito"], linhas["E0903"]["nome_arquivo"]), ("leitura", "planilha.csv"))
+        self.assertEqual((linhas["E0905"]["efeito"], linhas["E0905"]["ok"]), ("execucao", False))
+        fim = linhas["E0910"]["texto"]
+        self.assertTrue(fim.startswith("VOLTA-DO-SUBAGENTE linha um linha dois") and "\n" not in fim)
+        self.assertLessEqual(len(fim), jp.LINHA_DE_SUBAGENTE + 1)
+
+    def test_o_trecho_so_nas_dimensoes_que_provam_com_ele(self):
+        jp.preparar(self.conversa_com_ferramentas(), self.P, 4, "conversa-teste")
+        for d in jp.DIMENSOES:
+            dossie = jp._ler_json(self.P / d / jp.ARQ_DOSSIE)
+            pede = any(c["name"] in jp.TRECHO_PARA for c in dossie["comportamentos"])
+            self.assertEqual(pede, d in ("verificar", "responder"), d)
+            self.assertEqual(dossie["eventos"], jp.ARQ_EVENTOS_TRECHOS if pede else jp.ARQ_EVENTOS, d)
+        linhas = {e["id"]: e for e in jp.ler_eventos(self.P)}
+        gravado, lido = linhas["E0901"], linhas["E0903"]
+        self.assertTrue(gravado["trecho_ferramenta"] and lido["trecho_ferramenta"])
+        self.assertTrue(gravado["texto"].startswith("INICIO-GRAVADO"))  # o começo do que foi gravado
+        self.assertTrue(lido["texto"].endswith("FIM-LIDO") and "COMECO-LIDO" not in lido["texto"])  # o fim do lido
+        self.assertTrue(all(len(e["texto"]) <= jp.TRECHO_MAXIMO for e in (gravado, lido)))
+        self.assertNotIn("PENSAMENTO-ESCONDIDO", (self.P / jp.ARQ_EVENTOS_TRECHOS).read_bytes().decode("utf-8"))
+
+    def test_um_juiz_le_os_trechos(self):
+        [d] = jp.preparar(self.conversa_com_ferramentas(), self.P, 1, "conversa-teste")
+        self.assertEqual(jp._ler_json(d)["eventos"], jp.ARQ_EVENTOS_TRECHOS)
+
+    def test_o_pre_filtro_le_os_metadados(self):
+        """O pré-filtro roda nos eventos inteiros: a ferramenta com efeito dá gatilho a responder."""
+        c = [e for e in self.conversa_com_ferramentas() if e["tipo"] != "mensagem_pessoa"]
+        self.assertTrue(jp.pre_filtro(c[1:])["responder"])
 
     # -- consolidar
 
@@ -454,6 +528,72 @@ class Pasta(unittest.TestCase):
         self.assertEqual({c["arquivo"] for c in volta["corrigir"]},
                          {"verificar/julgamento.json", "responder/julgamento.json"})
         self.assertFalse((self.P / jp.ARQ_RESULTADO).exists())
+        self.assertEqual(r["dimensoes"], ["verificar", "responder"])
+
+    def test_corrigir_na_linha_de_comando_diz_as_dimensoes(self):
+        """L2 (c7): a linha fixa lista as dimensões que pedem o juiz de novo, sem contagem nem texto."""
+        self.preparar(4)
+        self.julgar_tudo()
+        (self.P / "descrever" / jp.ARQ_JULGAMENTO).unlink()
+        (self.P / "verificar" / jp.ARQ_JULGAMENTO).unlink()
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            jp.main(["consolidar", "--pasta", str(self.P)])
+        self.assertEqual(saida.getvalue(), "CORRIGIR: descrever, verificar\n")
+
+    def test_corrigir_da_segunda_leitura(self):
+        self.assertEqual(jp.dimensoes_a_corrigir([{"arquivo": "verificar/segunda/julgamento.json", "erros": ["x"]},
+                                                  {"arquivo": "verificar/segunda/julgamento.json", "erros": ["y"]}]),
+                         ["verificar/segunda"])
+
+    # -- o modo da sessão (L1 da c7)
+
+    def projeto(self, degrau: str | None) -> Path:
+        proj = self.tmp / "projeto"
+        proj.mkdir()
+        if degrau is not None:
+            (proj / "sabatina.md").write_bytes(
+                f'---\nprojeto: "x"\nspec_versao: 1\nsituacao: "fechada"\ndegrau: {degrau}\n---\n\n# Sabatina\n'
+                .encode("utf-8"))
+        return proj
+
+    def test_sessao_converte_o_conversa_1_com_o_degrau_da_sabatina(self):
+        proj = self.projeto('"3"')
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            jp.main(["preparar", "--projeto", str(proj), "--conversa", str(FIXTURES / "conversa1-projeto.jsonl"),
+                     "--pasta", str(self.P), "--juizes", "1"])
+        self.assertEqual(saida.getvalue(), "DOSSIE: todas/dossie.json\n")
+        self.assertEqual(jp._ler_json(self.P / jp.ARQ_CONTEXTO)["contexto"], {"bep": "sim", "degrau": 3})
+
+    def test_sessao_aceita_a_conversa_sem_mascara_e_so_ela(self):
+        """Sem --projeto, a conversa sem máscara continua recusada (o caminho do módulo)."""
+        crua = jp.conversa_da_sessao(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"), self.projeto(None))
+        self.assertIsNone(crua[0]["contexto"]["degrau"])
+        self.assertFalse(crua[0]["mascara"]["aplicada"])
+        self.assertTrue(jp.preparar(crua, self.P, 4, "x", sessao=True))
+        with self.assertRaises(ValueError):
+            jp.preparar(crua, self.tmp / "outra", 4, "x")
+
+    def test_o_degrau_fora_da_escada_e_nulo(self):
+        for valor, esperado in (("null", None), ('"A_DEFINIR"', None), ("9", None), ("0", None), ('"7"', 7)):
+            proj = self.projeto(valor)
+            self.assertEqual(jp.degrau_da_sabatina(proj), esperado, valor)
+            shutil.rmtree(proj)
+
+    def test_sessao_nao_grava_fora_de_P(self):
+        proj = self.projeto("2")
+        conversa = self.tmp / "conversa1.jsonl"
+        shutil.copyfile(FIXTURES / "conversa1-projeto.jsonl", conversa)
+        antes = {p: p.read_bytes() for p in self.tmp.rglob("*") if p.is_file()}
+        with contextlib.redirect_stdout(io.StringIO()):
+            jp.main(["preparar", "--projeto", str(proj), "--conversa", str(conversa), "--pasta", str(self.P),
+                     "--juizes", "4"])
+        depois = {p: p.read_bytes() for p in self.tmp.rglob("*") if p.is_file()}
+        novos = [p for p in depois if p not in antes]
+        self.assertTrue(novos)
+        self.assertTrue(all(self.P in p.parents for p in novos), "todo arquivo novo fica em P")
+        self.assertEqual({p: depois[p] for p in antes}, antes, "nada fora de P muda")
 
     def test_segunda_leitura_confirma_o_false(self):
         self.preparar(4)
@@ -589,9 +729,10 @@ class Pedido(unittest.TestCase):
         c = conversa_mascarada()
         c[1]["texto"] = "palavra " * 9000
         [d] = jp.preparar(c, P, 1, "x")
-        partes = jp._ler_json(d)["partes"]
+        dossie = jp._ler_json(d)
+        partes = dossie["partes"]
         self.assertEqual(list(partes), [c[1]["id"]])
-        resto = (P / jp.ARQ_RESTO).read_bytes().decode("utf-8").splitlines()
+        resto = (P / dossie["resto"]).read_bytes().decode("utf-8").splitlines()
         o = partes[c[1]["id"]]
         lidas = resto[o["offset"] - 1:o["offset"] - 1 + o["limit"]]
         self.assertTrue(lidas and all(json.loads(l)["ref"] == c[1]["id"] for l in lidas))
@@ -716,14 +857,36 @@ class Selecionar(unittest.TestCase):
                                  "--proibidos", str(proibidos), "--sal", str(sal)])
         self.assertEqual(codigo, 1, "a sobra na conferência devolve 1")
         texto = saida.getvalue()
+        palavra = "(?:" + "|".join(sorted(PROIBIDOS) + ["usuarios"] + list(rodar.GRUPOS_DA_PARADA)) + ")"
         for l in texto.splitlines():
             self.assertRegex(l, r"^([a-z_:A-Za-z]+: \d+|conversa \d+: \[pessoa-N\] \d+ \(\d+ distintos\); "
-                                r"nomes da lista achados \d+)$")
+                                r"nomes da lista achados \d+|"
+                                rf"parada \d+: (?:(?:{palavra}|\d+|, |; | )+|nenhuma categoria sozinha); "
+                                r"no dossiê enxuto \d+)$")
+        self.assertIn("parada 1: usuarios ", texto)
         for k, sid in self.ids.items():
             self.assertNotIn(sid, texto)
             self.assertNotIn(sid[:8], texto)
         self.assertNotIn("projeto-a", texto)
         self.assertNotIn("semana", texto)
+
+    def test_o_diagnostico_da_parada_por_categoria_e_grupo(self):
+        """Decisão (c): onde a sobra está, só em contagem; a do resultado de ferramenta some no dossiê enxuto."""
+        base = {"agente": "assistente", "agent_id": None, "em": "2026-01-01T00:00:00Z", "mostrado": False,
+                "etapa": None}
+        c = conversa_mascarada() + [
+            {**base, "id": "E0901", "tipo": "ferramenta", "ferramenta": "Read", "tool_use_id": "t1",
+             "resumo": "arquivo: a.csv", "entrada": {"file_path": "a.csv"}},
+            {**base, "id": "E0902", "tipo": "ferramenta_resultado", "ferramenta": "Read", "tool_use_id": "t1",
+             "texto": "zzquintanilhazz no começo " + "x" * 600},
+            {**base, "id": "E0903", "tipo": "mensagem_condutor", "texto": "Falei com Quintanilha."}]
+        p = rodar.diagnosticar_parada(c, {"nomes": ["Zebedeu Quintanilha"], "emails": []})
+        self.assertEqual(p["por_categoria"]["nomes"]["ferramenta"], 1)
+        self.assertEqual(p["por_categoria"]["nomes"]["assistente"], 1)
+        self.assertEqual(p["por_categoria"]["nomes"]["pessoa"], 0)
+        self.assertEqual(sum(p["por_categoria"]["emails"].values()), 0)
+        self.assertEqual(p["no_enxuto"], 1, "o começo do resultado fica fora do trecho; a fala do assistente, não")
+        self.assertNotIn("Quintanilha", json.dumps(p))
 
     def test_os_numeros_da_mascara_por_conversa(self):
         """R5-2 da 7a: por conversa gravada, só números: os `[pessoa-N]` e os nomes da lista achados."""

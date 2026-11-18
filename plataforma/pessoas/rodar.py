@@ -114,11 +114,43 @@ def numeros_da_mascara(antes: list[dict], depois: list[dict], nomes: list[str]) 
     return {"pessoa_n": len(marcas), "pessoa_n_distintos": len(set(marcas)), "nomes_da_lista": da_lista}
 
 
-def preparar_uma(arquivo: Path, proibidos: dict, aceite: str, numeros: list | None = None
-                 ) -> tuple[list[dict] | None, str, str | None]:
+GRUPOS_DA_PARADA = ("cabecalho", "pessoa", "assistente", "ferramenta", "subagente", "outro")
+
+
+def grupo_do_evento(ev: dict) -> str:
+    """Onde a sobra está: a fala da pessoa, a do assistente, a ferramenta (a chamada, o resultado ou a falha), o que o
+    subagente fez por dentro ou o resto (pensamento, notificação, widget, skill)."""
+    if ev.get("agent_id") and ev.get("tipo") not in ("agente_inicio", "agente_fim"):
+        return "subagente"
+    tipo = ev.get("tipo")
+    if tipo == "mensagem_pessoa":
+        return "pessoa"
+    if tipo == "mensagem_condutor":
+        return "assistente"
+    if tipo in ("ferramenta", "ferramenta_resultado", "ferramenta_falhou"):
+        return "ferramenta"
+    return "outro"
+
+
+def diagnosticar_parada(conversa: list[dict], proibidos: dict) -> dict:
+    """Decisão (c) da orquestradora: onde a conferência achou sobra, só em contagem, sem valor nem posição.
+    {"por_categoria": {categoria: {grupo: sobras}}, "no_enxuto": sobras}. O `no_enxuto` é o que sobraria nos eventos
+    do dossiê enxuto com os trechos (o que o juiz leria)."""
+    grupos = {"cabecalho": [conversa[0]]}
+    for ev in conversa[1:]:
+        grupos.setdefault(grupo_do_evento(ev), []).append(ev)
+    por_categoria = {}
+    for cat in sorted(proibidos):
+        so = {cat: proibidos[cat]}
+        por_categoria[cat] = {g: mascara.conferir(grupos[g], so) for g in GRUPOS_DA_PARADA if g in grupos}
+    return {"por_categoria": por_categoria, "no_enxuto": mascara.conferir(jp.enxugar(conversa[1:], True), proibidos)}
+
+
+def preparar_uma(arquivo: Path, proibidos: dict, aceite: str, numeros: list | None = None,
+                 paradas: list | None = None) -> tuple[list[dict] | None, str, str | None]:
     """(o `conversa/2` mascarado, "gravada", o id cru da sessão) ou (None, o motivo, None). O id cru só serve ao
     HMAC do nome do arquivo e é lido antes da máscara. Nunca devolve texto de erro. Na conversa gravada, os números
-    da máscara vão a `numeros`."""
+    da máscara vão a `numeros`; na parada pela conferência, o diagnóstico vai a `paradas`."""
     try:
         bruta = extrator.ler_code(arquivo, estrito=True)
     except extrator.FormatoMudou:
@@ -134,6 +166,8 @@ def preparar_uma(arquivo: Path, proibidos: dict, aceite: str, numeros: list | No
         antes = conversa
         conversa = mascara.mascarar_conversa(conversa, nomes=proibidos["nomes"])
         if mascara.conferir(conversa, proibidos):
+            if paradas is not None:
+                paradas.append(diagnosticar_parada(conversa, proibidos))
             return None, "parada_pela_conferencia", None
         if contrato.validar_conversa(conversa):
             return None, "fora_do_conversa_2", None
@@ -145,9 +179,10 @@ def preparar_uma(arquivo: Path, proibidos: dict, aceite: str, numeros: list | No
 
 
 def selecionar(raiz: Path | None, saida: Path, proibidos: dict, sal: bytes, excluir_pastas: list[Path],
-               de_pastas: list[Path], aceite: str = ACEITE_DA_FASE_1, numeros: list | None = None) -> Counter:
+               de_pastas: list[Path], aceite: str = ACEITE_DA_FASE_1, numeros: list | None = None,
+               paradas: list | None = None) -> Counter:
     """A contagem por motivo. Grava só o mascarado e conferido, pelo `conversa_id` (HMAC). Os números da máscara de
-    cada conversa gravada vão a `numeros`, na ordem, sem o nome dela."""
+    cada conversa gravada vão a `numeros`, e o diagnóstico de cada parada a `paradas`, na ordem, sem o nome dela."""
     excluir = {p.stem for pasta in excluir_pastas for p in pasta.glob("*.jsonl")}
     conta: Counter = Counter()
     conta["excluidas_pela_pasta"] = sum(1 for a in (sorted(raiz.glob("*/*.jsonl")) if raiz else [])
@@ -160,7 +195,7 @@ def selecionar(raiz: Path | None, saida: Path, proibidos: dict, sal: bytes, excl
         if not interativa:
             conta["simuladas_fora"] += 1
             continue
-        conversa, motivo, sessao = preparar_uma(arq, proibidos, aceite, numeros)
+        conversa, motivo, sessao = preparar_uma(arq, proibidos, aceite, numeros, paradas)
         conta[motivo] += 1
         if conversa is not None:
             contrato.gravar_jsonl(conversa, saida / "conversas" / f"{contrato.conversa_id(sessao, sal)}.jsonl")
@@ -359,13 +394,18 @@ def main(argv: list[str] | None = None) -> int:
         if not a.raiz and not a.de_pasta:
             raise SystemExit("dê a --raiz ou uma --de-pasta")
         numeros: list = []
+        paradas: list = []
         conta = selecionar(a.raiz, a.saida, ler_proibidos(a.proibidos), ler_sal(a.sal), a.excluir_pasta,
-                           a.de_pasta, a.aceite, numeros)
+                           a.de_pasta, a.aceite, numeros, paradas)
         for motivo in sorted(conta):
             print(f"{motivo}: {conta[motivo]}")
         for i, n in enumerate(numeros, 1):  # R5-2: só números, sem o nome da conversa
             print(f"conversa {i}: [pessoa-N] {n['pessoa_n']} ({n['pessoa_n_distintos']} distintos); "
                   f"nomes da lista achados {n['nomes_da_lista']}")
+        for i, p in enumerate(paradas, 1):  # decisão (c): só contagens, sem valor, posição nem nome da conversa
+            partes = [f"{cat} " + ", ".join(f"{g} {n}" for g, n in grupos.items() if n)
+                      for cat, grupos in p["por_categoria"].items() if any(grupos.values())]
+            print(f"parada {i}: {'; '.join(partes) or 'nenhuma categoria sozinha'}; no dossiê enxuto {p['no_enxuto']}")
         return 1 if conta["parada_pela_conferencia"] else 0
     if a.comando in ("preparar", "consolidar"):
         conta = preparar_todas(a.conversas, a.saida, a.juizes) if a.comando == "preparar" else \

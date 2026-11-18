@@ -121,6 +121,101 @@ def avisos_de_codigo(cabecalho: dict, eventos: list[dict]) -> list[str]:
     return avisos
 
 
+# ------------------------------------------------------------------------------------------------ o dossiê enxuto
+
+# Decisão (c) da orquestradora: o juiz de pessoas lê as falas, os widgets e as permissões com o texto; a ferramenta só
+# com metadados. Os três behaviors que provam com o conteúdo dela levam também um trecho curto, nas dimensões deles.
+TRECHO_PARA = ("pessoa-confere-antes-de-usar", "pessoa-aponta-o-erro", "pessoa-ve-antes-de-mandar-agir")
+TRECHO_MAXIMO = 400
+LINHA_DE_SUBAGENTE = 200
+ENVIA = ("SendMessage", "WebFetch")
+DELEGA = ("Agent", "Task")
+CAMPOS_DE_ARQUIVO = ("file_path", "notebook_path", "path")
+CAMPOS_DE_CONTEUDO = ("content", "new_string", "new_source", "message", "body", "text", "command")
+_FALA = ("mensagem_pessoa", "mensagem_condutor", "widget_pergunta", "decisao_permissao")
+
+
+def efeito(ferramenta: str) -> str:
+    """`gravacao`, `envio`, `execucao`, `delegacao` ou `leitura`. Na dúvida (a ferramenta que não é de leitura nem
+    está numa lista), `execucao`."""
+    if ferramenta in GRAVA:
+        return "gravacao"
+    if ferramenta in DELEGA:
+        return "delegacao"
+    if ferramenta in ENVIA or ferramenta.startswith("mcp__") and any(p in ferramenta.lower() for p in
+                                                                     ("send", "post", "create", "update")):
+        return "envio"
+    if ferramenta in SO_LEITURA:
+        return "leitura"
+    return "execucao"
+
+
+def _arquivo(entrada) -> str | None:
+    """O nome do arquivo, sem o caminho."""
+    if isinstance(entrada, dict):
+        for k in CAMPOS_DE_ARQUIVO:
+            v = entrada.get(k)
+            if isinstance(v, str) and v.strip():
+                return re.split(r"[\\/]", v.rstrip("\\/"))[-1] or None
+    return None
+
+
+def _enviado(ev: dict) -> str:
+    """O que a ferramenta grava ou envia, para o começo do trecho."""
+    entrada = ev.get("entrada")
+    if isinstance(entrada, dict):
+        for k in CAMPOS_DE_CONTEUDO:
+            if isinstance(entrada.get(k), str) and entrada[k].strip():
+                return entrada[k]
+    return str(ev.get("resumo") or "")
+
+
+def _linha_unica(t: str, teto: int) -> str:
+    t = " ".join(str(t or "").split())
+    return t if len(t) <= teto else t[:teto].rstrip() + "…"
+
+
+def enxugar(eventos: list[dict], com_trecho: bool) -> list[dict]:
+    """Os eventos que o juiz de pessoas lê:
+    - as falas da pessoa e do assistente, os widgets e as decisões de permissão do assistente principal, inteiros;
+    - a `ferramenta` e a `ferramenta_falhou` principais só com a ferramenta, o `efeito`, o `nome_arquivo` sem o caminho e
+      `ok`; com `com_trecho`, também `trecho_ferramenta` no `texto` (até TRECHO_MAXIMO caracteres: o começo do que foi
+      gravado ou enviado, ou o fim do resultado), tirado da conversa já mascarada;
+    - a `skill` e o `agente_inicio` só com o nome; o `agente_fim` numa linha só;
+    - fora: o `pensamento`, a `notificacao`, o `ferramenta_resultado` (vira o trecho) e o que o subagente fez por dentro.
+    A `ref` de cada evento é a da conversa."""
+    resultado = {}
+    for e in eventos:
+        if e.get("tipo") == "ferramenta_resultado" and _principal(e) and e.get("tool_use_id"):
+            resultado[e["tool_use_id"]] = str(e.get("texto") or "")
+    saida = []
+    for e in eventos:
+        tipo = e.get("tipo")
+        comum = {k: e[k] for k in ("id", "tipo", "agente", "em", "etapa", "mostrado", "fonte") if k in e}
+        if tipo in _FALA and _principal(e):
+            saida.append(e)
+        elif tipo in ("ferramenta", "ferramenta_falhou") and _principal(e):
+            f = str(e.get("ferramenta") or "")
+            novo = {**comum, "ferramenta": f, "efeito": efeito(f), "nome_arquivo": _arquivo(e.get("entrada")),
+                    "ok": tipo == "ferramenta"}
+            if com_trecho:
+                if novo["efeito"] in ("gravacao", "envio"):
+                    trecho = _enviado(e)[:TRECHO_MAXIMO]
+                else:
+                    trecho = (resultado.get(e.get("tool_use_id")) or str(e.get("texto") or ""))[-TRECHO_MAXIMO:]
+                if trecho.strip():
+                    novo.update({"trecho_ferramenta": True, "texto": trecho})
+            saida.append(novo)
+        elif tipo == "skill" and _principal(e):
+            saida.append({**comum, "nome": e.get("nome")})
+        elif tipo == "agente_inicio":
+            saida.append({**comum, "agent_id": e.get("agent_id")})
+        elif tipo == "agente_fim":
+            saida.append({**comum, "agent_id": e.get("agent_id"),
+                          "texto": _linha_unica(e.get("resumo"), LINHA_DE_SUBAGENTE)})
+    return saida
+
+
 # ------------------------------------------------------------------------------------------------ a cláusula
 
 _ITEM = re.compile(r"^\s*-\s+(.*)$")
@@ -339,6 +434,7 @@ def escolher_segunda(conversa: str, itens: list[dict]) -> list[str]:
 # P/pratica.jsonl             o `pratica/1`, uma linha por ocorrência (o grão que o `nivel_observado` conta)
 
 ARQ_CONTEXTO, ARQ_EVENTOS, ARQ_RESTO = "contexto.json", "eventos.jsonl", "eventos-resto.jsonl"
+ARQ_EVENTOS_TRECHOS, ARQ_RESTO_TRECHOS = "eventos-trechos.jsonl", "eventos-trechos-resto.jsonl"
 ARQ_DOSSIE, ARQ_JULGAMENTO, ARQ_VOLTA = "dossie.json", "julgamento.json", "volta.json"
 ARQ_RESULTADO, ARQ_PRATICA = "resultado.json", "pratica.jsonl"
 SEGUNDA = "segunda"
@@ -354,36 +450,15 @@ def _ler_json(p: Path):
     return json.loads(p.read_bytes().decode("utf-8-sig"))
 
 
-def _dossie(conversa: str, dimensao: str, leitura: str, comps: list[dict], faixas: list[dict], avisos: list[str],
-            contexto: dict, versao: str, partes: dict) -> dict:
-    """`partes`: {ref: {offset, limit}} das partes de cada evento longo no eventos-resto.jsonl (o juiz só tem o Read,
-    sem busca; é por aqui que ele acha o fim de um evento com `continua`)."""
-    pasta = dimensao if leitura == "primeira" else f"{dimensao}/{SEGUNDA}"
-    return {"esquema": "dossie-pessoa/1", "conversa": conversa, "dimensao": dimensao, "leitura": leitura,
-            "versao_catalogo": versao, "versao_juiz": VERSAO_JUIZ, "contexto": contexto,
-            "eventos": ARQ_EVENTOS, "resto": ARQ_RESTO, "faixas": faixas, "partes": partes, "avisos": avisos,
-            "comportamentos": [{"name": c["name"], "dimensao": c["dimensao"], "texto": catalogo.texto_citavel(c)}
-                               for c in comps],
-            "saida": f"{pasta}/{ARQ_JULGAMENTO}", "volta": ARQ_VOLTA}
+def _pede_trecho(comps: list[dict]) -> bool:
+    return any(c["name"] in TRECHO_PARA for c in comps)
 
 
-def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalogo_pasta=None) -> list[Path]:
-    """Monta P a partir de um `conversa/2` mascarado e devolve os dossiês, na ordem das dimensões. A dimensão sem
-    gatilho não ganha dossiê: o consolidar a põe `na` (`sem_gatilho`). Com um juiz só, o dossiê `todas` leva os
-    behaviors das dimensões com gatilho (todos os 10 quando as quatro têm)."""
-    if juizes not in JUIZES:
-        raise ValueError("juizes deve ser 1 ou 4")
-    erros = contrato.validar_conversa(linhas)
-    if erros:
-        raise ValueError(f"a conversa não está no conversa/2 ({len(erros)} erro(s))")
-    cab, eventos = linhas[0], linhas[1:]
-    if not (cab.get("mascara") or {}).get("aplicada"):
-        raise ValueError("a conversa não foi mascarada: o juiz de pessoas só lê conversa mascarada")
-    comps = catalogo.carregar(catalogo_pasta)
-    versao = catalogo.versao_catalogo(catalogo_pasta)
-    gatilhos = pre_filtro(eventos)
-    avisos = avisos_de_codigo(cab, eventos)
-
+def _gravar_eventos(pasta: Path, eventos: list[dict], com_trecho: bool) -> tuple:
+    """Grava as linhas do juiz (a versão com trechos em arquivos à parte) e devolve (eventos, resto, faixas, partes).
+    `partes`: {ref: {offset, limit}} das partes de cada evento longo no arquivo de resto (o juiz só tem o Read, sem
+    busca; é por aqui que ele acha o fim de um evento com `continua`)."""
+    arq_ev, arq_resto = (ARQ_EVENTOS_TRECHOS, ARQ_RESTO_TRECHOS) if com_trecho else (ARQ_EVENTOS, ARQ_RESTO)
     principais, resto, onde = [], [], {}
     for e in eventos:
         linha, partes = juiz.linhas_do_evento(dict(e, ref=e["id"]))
@@ -391,21 +466,58 @@ def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalo
         if partes:
             onde[e["id"]] = {"offset": len(resto) + 1, "limit": len(partes)}
         resto += partes
-    pasta.mkdir(parents=True, exist_ok=True)
-    (pasta / ARQ_EVENTOS).write_bytes("".join(l + "\n" for l in principais).encode("utf-8"))
-    (pasta / ARQ_RESTO).write_bytes("".join(l + "\n" for l in resto).encode("utf-8"))
-    faixas = juiz.faixas(principais)
-    contexto = {"bep": cab["contexto"]["bep"], "degrau": cab["contexto"]["degrau"]}
+    (pasta / arq_ev).write_bytes("".join(l + "\n" for l in principais).encode("utf-8"))
+    (pasta / arq_resto).write_bytes("".join(l + "\n" for l in resto).encode("utf-8"))
+    return arq_ev, arq_resto, juiz.faixas(principais), onde
 
+
+def _dossie(conversa: str, dimensao: str, leitura: str, comps: list[dict], avisos: list[str], contexto: dict,
+            versao: str, lido: tuple) -> dict:
+    """`lido`: o que o `_gravar_eventos` devolveu para esta leitura."""
+    pasta = dimensao if leitura == "primeira" else f"{dimensao}/{SEGUNDA}"
+    arq_ev, arq_resto, faixas, partes = lido
+    return {"esquema": "dossie-pessoa/1", "conversa": conversa, "dimensao": dimensao, "leitura": leitura,
+            "versao_catalogo": versao, "versao_juiz": VERSAO_JUIZ, "contexto": contexto,
+            "eventos": arq_ev, "resto": arq_resto, "faixas": faixas, "partes": partes, "avisos": avisos,
+            "comportamentos": [{"name": c["name"], "dimensao": c["dimensao"], "texto": catalogo.texto_citavel(c)}
+                               for c in comps],
+            "saida": f"{pasta}/{ARQ_JULGAMENTO}", "volta": ARQ_VOLTA}
+
+
+def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalogo_pasta=None,
+             sessao: bool = False) -> list[Path]:
+    """Monta P a partir de um `conversa/2` mascarado e devolve os dossiês, na ordem das dimensões. A dimensão sem
+    gatilho não ganha dossiê: o consolidar a põe `na` (`sem_gatilho`). Com um juiz só, o dossiê `todas` leva os
+    behaviors das dimensões com gatilho (todos os 10 quando as quatro têm). Os eventos vão enxutos (`enxugar`); o
+    dossiê que tem um behavior de TRECHO_PARA lê a versão com os trechos.
+    `sessao`: a conversa da sessão, que fica na pasta da própria pessoa (D97), entra sem máscara."""
+    if juizes not in JUIZES:
+        raise ValueError("juizes deve ser 1 ou 4")
+    erros = contrato.validar_conversa(linhas)
+    if erros:
+        raise ValueError(f"a conversa não está no conversa/2 ({len(erros)} erro(s))")
+    cab, eventos = linhas[0], linhas[1:]
+    if not sessao and not (cab.get("mascara") or {}).get("aplicada"):
+        raise ValueError("a conversa não foi mascarada: o juiz de pessoas só lê conversa mascarada")
+    comps = catalogo.carregar(catalogo_pasta)
+    versao = catalogo.versao_catalogo(catalogo_pasta)
+    gatilhos = pre_filtro(eventos)
+    avisos = avisos_de_codigo(cab, eventos)
+
+    contexto = {"bep": cab["contexto"]["bep"], "degrau": cab["contexto"]["degrau"]}
     com_gatilho = [d for d in DIMENSOES if gatilhos[d]]
     if juizes == 4:
         grupos = {d: [c for c in comps if c["dimensao"] == d] for d in com_gatilho}
     else:
         grupos = {TODAS: [c for c in comps if c["dimensao"] in com_gatilho]} if com_gatilho else {}
+    pasta.mkdir(parents=True, exist_ok=True)
+    leituras = {}  # com_trecho → (eventos, resto, faixas, partes)
+    for com_trecho in sorted({False} | {_pede_trecho(cs) for cs in grupos.values()}):
+        leituras[com_trecho] = _gravar_eventos(pasta, enxugar(eventos, com_trecho), com_trecho)
     dossies = []
     for d, cs in grupos.items():
         arq = pasta / d / ARQ_DOSSIE
-        _gravar_json(arq, _dossie(conversa, d, "primeira", cs, faixas, avisos, contexto, versao, onde))
+        _gravar_json(arq, _dossie(conversa, d, "primeira", cs, avisos, contexto, versao, leituras[_pede_trecho(cs)]))
         dossies.append(arq)
     chave = cab.get("chave") or {}
     _gravar_json(pasta / ARQ_CONTEXTO, {
@@ -420,16 +532,41 @@ def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalo
     return dossies
 
 
+DEGRAU_DA_SABATINA = re.compile(r'^degrau:\s*"?(\d+)"?\s*$', re.M)
+
+
+def degrau_da_sabatina(projeto: Path) -> int | None:
+    """O degrau do cabeçalho da `sabatina.md` do projeto (1 a 7), ou None: sem o arquivo, sem a chave, `null` ou
+    fora da escada (o mesmo corte do `degrau_de` do conferidor do projeto)."""
+    arq = projeto / "sabatina.md"
+    if not arq.is_file():
+        return None
+    texto = arq.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
+    if not texto.startswith("---\n") or texto.find("\n---", 4) < 0:
+        return None
+    m = DEGRAU_DA_SABATINA.search(texto[4:texto.find("\n---", 4)])
+    return int(m.group(1)) if m and 1 <= int(m.group(1)) <= 7 else None
+
+
+def conversa_da_sessao(linhas: list[dict], projeto: Path) -> list[dict]:
+    """L1 (c7): na sessão, o `conversa/1` do conversor vira `conversa/2` em memória, com o degrau da `sabatina.md`
+    (D81, D84). Nada se grava: a conversa não sai da pasta da pessoa (D97)."""
+    return contrato.converter_1_2(linhas, {"bep": "sim", "degrau": degrau_da_sabatina(projeto)})
+
+
 def ler_eventos(pasta: Path) -> list[dict]:
     """Os eventos de volta, pelas linhas do juiz: a `ref` vira o `id`, e o `texto` junta as partes do resto. É o que a
-    validação confere (o `juiz.texto_visivel` do evento lido dá o mesmo texto que o juiz leu)."""
+    validação confere (o `juiz.texto_visivel` do evento lido dá o mesmo texto que o juiz leu). Quando há a versão com
+    trechos, é ela: tem os mesmos eventos, e o texto dos outros é o mesmo."""
+    com_trecho = (pasta / ARQ_EVENTOS_TRECHOS).is_file()
+    arq_ev, arq_resto = (ARQ_EVENTOS_TRECHOS, ARQ_RESTO_TRECHOS) if com_trecho else (ARQ_EVENTOS, ARQ_RESTO)
     partes: dict[str, list] = {}
-    for l in (pasta / ARQ_RESTO).read_bytes().decode("utf-8").splitlines():
+    for l in (pasta / arq_resto).read_bytes().decode("utf-8").splitlines():
         if l.strip():
             p = json.loads(l)
             partes.setdefault(p["ref"], []).append((p["parte"], p["texto"]))
     eventos = []
-    for l in (pasta / ARQ_EVENTOS).read_bytes().decode("utf-8").splitlines():
+    for l in (pasta / arq_ev).read_bytes().decode("utf-8").splitlines():
         if not l.strip():
             continue
         e = json.loads(l)
@@ -475,6 +612,18 @@ def _juntar(item: dict, comp: dict) -> list[dict]:
     return saida
 
 
+def dimensoes_a_corrigir(corrigir: list[dict]) -> list[str]:
+    """L2 (c7): as dimensões que pedem o juiz de novo, pelo caminho do julgamento no volta.json: `<d>` na primeira
+    leitura, `<d>/segunda` na segunda. Sem repetir, na ordem do volta.json."""
+    saida = []
+    for c in corrigir:
+        partes = c["arquivo"].split("/")
+        d = "/".join(partes[:2]) if len(partes) == 3 else partes[0]
+        if d not in saida:
+            saida.append(d)
+    return saida
+
+
 def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None) -> dict:
     """Valida, pede a segunda leitura e consolida P. Devolve {situacao, corrigir, segunda}:
     - `corrigir`: há julgamento que falta ou não passa; os erros vão ao volta.json (nada consolidado);
@@ -498,7 +647,8 @@ def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None) -> dict:
             primeiras[d] = j
     if corrigir and not fechar:
         _gravar_json(pasta / ARQ_VOLTA, {"esquema": "volta-pessoa/1", "corrigir": corrigir, SEGUNDA: []})
-        return {"situacao": "corrigir", "corrigir": sum(len(c["erros"]) for c in corrigir), SEGUNDA: []}
+        return {"situacao": "corrigir", "corrigir": sum(len(c["erros"]) for c in corrigir),
+                "dimensoes": dimensoes_a_corrigir(corrigir), SEGUNDA: []}
 
     segundas: dict[str, dict] = {}
     escolhas: dict[str, list[str]] = {}
@@ -511,9 +661,9 @@ def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None) -> dict:
         base = pasta / d / SEGUNDA
         if not (base / ARQ_DOSSIE).is_file():
             dossie = _ler_json(pasta / d / ARQ_DOSSIE)
+            lido = (dossie["eventos"], dossie["resto"], dossie["faixas"], dossie["partes"])
             _gravar_json(base / ARQ_DOSSIE, _dossie(conversa, d, SEGUNDA, [comps[n] for n in escolhidos],
-                                                    dossie["faixas"], dossie["avisos"], dossie["contexto"], versao,
-                                                    dossie["partes"]))
+                                                    dossie["avisos"], dossie["contexto"], versao, lido))
         s, erros = _ler_julgamento(base / ARQ_JULGAMENTO, [comps[n] for n in escolhidos], eventos, d, SEGUNDA,
                                    versao)
         if s is not None:
@@ -526,7 +676,8 @@ def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None) -> dict:
         _gravar_json(pasta / ARQ_VOLTA, {"esquema": "volta-pessoa/1", "corrigir": corrigir,
                                          SEGUNDA: [f"{d}/{SEGUNDA}/{ARQ_DOSSIE}" for d in pendentes]})
         if corrigir:
-            return {"situacao": "corrigir", "corrigir": sum(len(c["erros"]) for c in corrigir), SEGUNDA: []}
+            return {"situacao": "corrigir", "corrigir": sum(len(c["erros"]) for c in corrigir),
+                    "dimensoes": dimensoes_a_corrigir(corrigir), SEGUNDA: []}
         return {"situacao": SEGUNDA, "corrigir": 0, SEGUNDA: pendentes}
 
     etapa = {e["id"]: e.get("etapa") for e in eventos}
@@ -602,11 +753,14 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="juiz_pessoas.py", description="O motor do juiz de pessoas")
     sub = ap.add_subparsers(dest="comando", required=True)
     p = sub.add_parser("preparar")
-    p.add_argument("--conversa", type=Path, required=True, help="o conversa/2 mascarado")
+    p.add_argument("--conversa", type=Path, required=True,
+                   help="o conversa/2 mascarado; com --projeto, o conversa/1 do conversor")
     p.add_argument("--pasta", type=Path, required=True, help="a pasta P")
     p.add_argument("--juizes", type=int, choices=JUIZES, required=True)
     p.add_argument("--id", help="o id local da conversa (padrão: o nome do arquivo)")
     p.add_argument("--catalogo", type=Path)
+    p.add_argument("--projeto", type=Path,
+                   help="o modo da sessão: a pasta do projeto, de onde vem o degrau (sabatina.md); sem máscara")
     c = sub.add_parser("consolidar")
     c.add_argument("--pasta", type=Path, required=True)
     c.add_argument("--fechar", action="store_true", help="consolida o que houver (a sessão que fechou no meio)")
@@ -618,12 +772,14 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.comando == "preparar":
         linhas = contrato.ler_jsonl(a.conversa)
-        for arq in preparar(linhas, a.pasta, a.juizes, a.id or a.conversa.stem, a.catalogo):
+        if a.projeto:
+            linhas = conversa_da_sessao(linhas, a.projeto)
+        for arq in preparar(linhas, a.pasta, a.juizes, a.id or a.conversa.stem, a.catalogo, sessao=bool(a.projeto)):
             print(f"DOSSIE: {arq.relative_to(a.pasta).as_posix()}")
         return 0
     r = consolidar(a.pasta, a.fechar, a.catalogo)
     if r["situacao"] == "corrigir":
-        print(f"CORRIGIR: {r['corrigir']}")
+        print(f"CORRIGIR: {', '.join(r['dimensoes'])}")
     elif r["situacao"] == SEGUNDA:
         print(f"SEGUNDA: {', '.join(r[SEGUNDA])}")
     else:
