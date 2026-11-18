@@ -620,7 +620,11 @@ class Lugar(unittest.TestCase):
 
     def test_fora_do_plugin_e_do_pacote(self):
         self.assertFalse(list(PLUGIN.rglob("monitoramento*")))
-        self.assertNotIn("plataforma", (RAIZ / "ferramentas" / "pacote_fatia.py").read_text(encoding="utf-8"))
+        texto = (RAIZ / "ferramentas" / "pacote_fatia.py").read_text(encoding="utf-8")
+        self.assertNotIn("monitoramento", texto)
+        # M26, 2b1 (D-P1): da Plataforma, o pacote só leva as peças do módulo de pessoas
+        self.assertEqual(len(re.findall(r"plataforma", texto)),
+                         len(re.findall(r'plataforma(?:/|" / ")pessoas', texto)))
 
     def test_atributos_num_lugar_so(self):
         self.assertEqual(set(telemetria.ATRIBUTOS["sessao"]), {"session.id"})
