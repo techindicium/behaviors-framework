@@ -26,10 +26,11 @@ import datetime as dt
 import re
 
 import semantica
-from tabelas_pessoas import (DA_EMPRESA, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS, VERSOES_ANTERIORES, Destino,
+from tabelas_pessoas import (DA_EMPRESA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS, VERSOES_ANTERIORES, Destino,
                              ErroDoDestino, conferir_config, nome_valido, tabelas_da_consulta)
 
-TIPO = {"texto": "STRING", "inteiro": "BIGINT", "logico": "BOOLEAN", "data": "DATE", "data_hora": "TIMESTAMP"}
+TIPO = {"texto": "STRING", "inteiro": "BIGINT", "logico": "BOOLEAN", "data": "DATE", "data_hora": "TIMESTAMP",
+        "decimal": "DOUBLE"}
 PROPRIEDADE = "bep.semantica.pessoas"
 DADOS = ("comportamento_catalogo", "pessoa", "conversa_julgada", "pessoa_ocorrencia")
 ACESSOS = "capacitacao_acesso_individual_registro"
@@ -294,7 +295,7 @@ class Adaptador(Destino):
         do expurgo fica para o `limpar_pendentes`, quando a retenção tiver passado."""
         registrados, limpar = 0, set()
         for p in pedidos:
-            afetadas = [t for t in INDIVIDUAIS + (ACESSOS,) if self._sql(
+            afetadas = [t for t in DO_APAGAR if self._sql(
                 f"SELECT 1 FROM {self._nome(t)} WHERE pessoa_id = :p LIMIT 1", {"p": p["pessoa_id"]},
                 f"o apagar: procurar em {t}")]
             if not afetadas:  # nada a apagar; o registro que caiu antes da marca a ganha agora (B5)
@@ -422,7 +423,10 @@ class Adaptador(Destino):
 
 
 def _valor(tipo: str, v):
-    """O texto ISO do núcleo no tipo do Spark: data vira `date`, data e hora vira `datetime` em UTC."""
+    """O texto ISO do núcleo no tipo do Spark: data vira `date`, data e hora vira `datetime` em UTC; o decimal vai
+    como `float` (o `DOUBLE` não aceita `int`)."""
+    if v is not None and tipo == "decimal":
+        return float(v)
     if v is None or tipo not in ("data", "data_hora"):
         return v
     if tipo == "data":

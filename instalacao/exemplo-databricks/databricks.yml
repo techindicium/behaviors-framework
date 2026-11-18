@@ -22,6 +22,10 @@
 #   que o apagar tira); vazio o deixa de fora. retencao_historico_horas é a retenção do histórico das tabelas que a
 #   Instalação usa (padrão 168, o do Delta); o expurgo vale a maior entre ela e a da tabela. O job nunca muda a
 #   propriedade da tabela. rejulgar=sim julga de novo as conversas já julgadas.
+# - 3b-custo (D106): precos=<arquivo num volume>, a cópia do base/precos.json (vazio deixa o custo vazio, e os tokens
+#   ficam); folga_dias é a folga depois do fim do mês para o total do mês sair (padrão 7); limiar_divergencia, a
+#   fração acima da qual o custo da fonte diverge do calculado (padrão 0.10). A capacitacao_carga_custo da versão
+#   anterior (com zeros fixos) faz o job falhar sem apagar: recriar é com o OK do admin.
 # - Sobem para o workspace só o módulo de pessoas, a interface de monitoramento (plataforma/monitoramento, que as
 #   fontes de telemetria usam) e quatro arquivos do plugin: juiz.py, validar_behaviors.py e checar_projeto.py (a
 #   pasta scripts da revisar-conduta tem só esses três) e frontmatter.py. Nada do registro.py, nada de conversa.
@@ -71,6 +75,12 @@ resources:
           default: ""
         - name: retencao_historico_horas
           default: "168"
+        - name: precos
+          default: ""
+        - name: folga_dias
+          default: "7"
+        - name: limiar_divergencia
+          default: "0.10"
       tasks:
         - task_key: carregar
           spark_python_task:
@@ -94,6 +104,12 @@ resources:
               - "{{job.parameters.restrito}}"
               - --retencao-historico-horas
               - "{{job.parameters.retencao_historico_horas}}"
+              - --precos
+              - "{{job.parameters.precos}}"
+              - --folga-dias
+              - "{{job.parameters.folga_dias}}"
+              - --limiar-divergencia
+              - "{{job.parameters.limiar_divergencia}}"
               - --texto-livre
               - nao
           environment_key: padrao

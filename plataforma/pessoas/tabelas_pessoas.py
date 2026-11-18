@@ -3,7 +3,7 @@ do destino. Agnóstico: o nome da plataforma de dados só aparece em `adaptadore
 
 O módulo tem as tabelas, o leitor da semântica e os adaptadores dele, e não importa de `plataforma/tabelas/` (D-P23):
 as regras que valem lá valem aqui, escritas de novo:
-- **cinco tipos neutros** (`TIPOS`); o adaptador grava cada um no tipo da plataforma. As listas vão como texto
+- **seis tipos neutros** (`TIPOS`); o adaptador grava cada um no tipo da plataforma. As listas vão como texto
   separado por vírgula;
 - **nomes só pela `nome_valido`**: nada de texto livre no SQL;
 - **idempotente:** o destino grava por `MERGE` na chave; rodar de novo não duplica;
@@ -47,7 +47,7 @@ from datetime import timedelta
 
 import contrato
 
-TIPOS = ("texto", "inteiro", "logico", "data", "data_hora")
+TIPOS = ("texto", "inteiro", "logico", "data", "data_hora", "decimal")
 # `origem_cadastro` (§6.1): o cadastro (`instalacao`, `bep`) ou as fontes da fase 1 (`sintetico`, `teste_r2`). Só a
 # pessoa das fontes da fase 1 sai da tabela quando fica sem conversa julgada; a do cadastro fica (3b)
 ORIGENS_CADASTRO = ("instalacao", "bep")
@@ -137,11 +137,20 @@ TABELAS = {
         (("acesso_id", "texto"), ("pessoa_id", "texto"), ("leitor_papel", "texto"), ("leitor_ref", "texto"),
          ("motivo", "texto"), ("pedido_ref", "texto"), ("tabelas_lidas", "texto"), ("em", "data_hora")),
         ("acesso_id",)),
-    # o custo de cada rodada, sem pessoa
+    # o custo das rodadas e dos meses, sem pessoa (D106, X5 da 7a; `custo_rodada.py`). As colunas de custo são as do
+    # `monitoramento/custo.py` (COLUNAS), na mesma ordem
     "capacitacao_carga_custo": (
-        (("carregado_em", "data_hora"), ("etapa", "texto"), ("conversas", "inteiro"), ("tokens_entrada", "inteiro"),
-         ("tokens_saida", "inteiro"), ("fora_por_teto", "inteiro"), ("fora_por_orcamento", "inteiro")),
-        ("carregado_em", "etapa")),
+        (("periodo", "texto"), ("carregado_em", "data_hora"), ("mes", "data"), ("etapa", "texto"),
+         ("dimensao", "texto"), ("origem_uso", "texto"), ("pessoas", "texto"), ("atrasado", "logico"),
+         ("conversas", "inteiro"), ("fora_por_teto", "inteiro"), ("fora_por_orcamento", "inteiro"),
+         ("modelo", "texto"), ("tokens_entrada", "inteiro"), ("tokens_saida", "inteiro"),
+         ("tokens_cache_lido", "inteiro"), ("tokens_cache_gravado_5m", "inteiro"),
+         ("tokens_cache_gravado_1h", "inteiro"), ("custo_usd", "decimal"), ("custo_entrada_brl", "decimal"),
+         ("custo_saida_brl", "decimal"), ("custo_cache_lido_brl", "decimal"), ("custo_cache_gravado_brl", "decimal"),
+         ("custo_brl", "decimal"), ("economia_cache_usd", "decimal"), ("economia_cache_brl", "decimal"),
+         ("precos_versao", "inteiro"), ("cambio", "decimal"), ("custo_usd_fonte", "decimal"),
+         ("diverge_da_fonte", "logico")),
+        ("periodo", "carregado_em", "etapa", "dimensao", "modelo")),
 }
 INDIVIDUAIS = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado")
 AGREGADOS = ("comportamento_catalogo", "capacitacao_pratica", "capacitacao_nivel", "capacitacao_cobertura",
@@ -150,8 +159,14 @@ AGREGADOS = ("comportamento_catalogo", "capacitacao_pratica", "capacitacao_nivel
 DA_EMPRESA = AGREGADOS[1:]
 CONTROLE = ("capacitacao_carga_estado", "capacitacao_carga_recusada", "capacitacao_exclusao_registro",
             "capacitacao_acesso_individual_registro", "capacitacao_carga_custo")
+# o apagar (§6.4): as tabelas onde ele procura a pessoa. N8 da 7a: toda tabela com `pessoa_id` tem de estar aqui (há
+# teste); no registro de acessos, o `pessoa_id` vira nulo em vez de a linha sair (B1)
+DO_APAGAR = INDIVIDUAIS + ("capacitacao_acesso_individual_registro",)
 # as colunas de uma versão anterior da carga: a tabela assim é nossa, e recriar é com o OK do admin
-VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem", "carregado_em")}
+VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem", "carregado_em"),
+                      # a da 1c, com zeros fixos (3b-custo)
+                      "capacitacao_carga_custo": ("carregado_em", "etapa", "conversas", "tokens_entrada",
+                                                  "tokens_saida", "fora_por_teto", "fora_por_orcamento")}
 # a consulta individual (§6.4, §6.6 revista): o motivo único e as tabelas que se podem pedir
 MOTIVO_CONSULTA = "contestacao_a_pedido"
 TABELAS_CONSULTA = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado")

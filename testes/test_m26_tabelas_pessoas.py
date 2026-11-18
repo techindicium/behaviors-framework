@@ -19,6 +19,7 @@ sys.path.insert(0, str(PESSOAS))
 
 import catalogo  # noqa: E402
 import contrato  # noqa: E402
+import custo_rodada  # noqa: E402
 import semantica  # noqa: E402
 import tabelas_pessoas as tp  # noqa: E402
 from adaptadores import databricks, sqlite  # noqa: E402
@@ -383,11 +384,13 @@ class Sqlite3b(unittest.TestCase):
                        "pessoa"):
             with self.subTest(errado), self.assertRaises(tp.ErroDoDestino):
                 self.d.ler_individual(p, errado)
-        custo ={"carregado_em": AGORA, "etapa": "juiz", "conversas": 3, "tokens_entrada": 100, "tokens_saida": 10,
-                 "fora_por_teto": 1, "fora_por_orcamento": 0}
-        self.d.gravar_custo([custo])
-        self.d.gravar_custo([custo])
-        self.assertEqual(self.contar()["capacitacao_carga_custo"], 1)
+        # 3b-custo: o grão novo (rodada × etapa × dimensão × modelo), idempotente pela chave
+        uso = [{"dimensao": "d1", "modelo": "modelo-a", "tokens_entrada": 100, "tokens_saida": 10}]
+        linhas = custo_rodada.linhas_da_rodada(AGORA, 5, {"conversas": 3, "fora_por_teto": 1,
+                                                          "fora_por_orcamento": 0}, uso, None)
+        self.d.gravar_custo(linhas)
+        self.d.gravar_custo(linhas)
+        self.assertEqual(self.contar()["capacitacao_carga_custo"], 2)
 
 
 class Anotador:

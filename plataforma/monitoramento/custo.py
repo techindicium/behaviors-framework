@@ -17,6 +17,8 @@ pelo job das tabelas da conduta e dos projetos e pelo job das tabelas de pessoas
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 ESQUEMA = "precos/1"
 A_CONFIRMAR = "A_CONFIRMAR"
 PRECOS = ("entrada", "saida", "cache_lido", "cache_gravado_5m", "cache_gravado_1h")
@@ -113,6 +115,27 @@ def custo(uso: dict, precos: dict | None, limiar: float = DIVERGENCIA) -> dict:
 
 
 K_MINIMO = 5  # a supressão da 3c (k = 5): a célula com menos que isso de projetos ou de pessoas não mostra valor
+FOLGA_DIAS = 7  # X2 da 7a: o total do mês sai só depois de o mês fechar, com esta folga, e daí não muda
+
+
+def mes_de(texto) -> str:
+    """O primeiro dia do mês de uma data ou data e hora ISO (`AAAA-MM-01`)."""
+    return str(texto)[:7] + "-01"
+
+
+def proximo_mes(mes: str) -> str:
+    a, m = int(mes[:4]), int(mes[5:7])
+    return f"{a + (m == 12)}-{m % 12 + 1:02d}-01"
+
+
+def _segundos(texto) -> float:
+    d = datetime.fromisoformat(str(texto).strip().replace("Z", "+00:00"))
+    return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def publicavel(mes: str, agora, folga_dias: int = FOLGA_DIAS) -> bool:
+    """O mês M sai a partir do dia `folga_dias` de M+1 (X2)."""
+    return _segundos(agora) >= _segundos(proximo_mes(mes) + "T00:00:00+00:00") + folga_dias * 86400
 
 
 def faixa(n: int) -> str:

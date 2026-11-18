@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import sqlite3
 
-from tabelas_pessoas import (DA_EMPRESA, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS, VERSOES_ANTERIORES, Destino,
+from tabelas_pessoas import (DA_EMPRESA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS, VERSOES_ANTERIORES, Destino,
                              ErroDoDestino, conferir_config, tabelas_da_consulta)
 
 ACESSOS = "capacitacao_acesso_individual_registro"
-TIPO = {"texto": "TEXT", "inteiro": "INTEGER", "logico": "INTEGER", "data": "TEXT", "data_hora": "TEXT"}
+TIPO = {"texto": "TEXT", "inteiro": "INTEGER", "logico": "INTEGER", "data": "TEXT", "data_hora": "TEXT",
+        "decimal": "REAL"}
 LOGICAS = {nome: [c for c, t in colunas if t == "logico"] for nome, (colunas, _) in TABELAS.items()}
 
 
@@ -168,7 +169,7 @@ class Adaptador(Destino):
             colunas, chave = TABELAS["capacitacao_exclusao_registro"]
             for p in pedidos:
                 pid = p["pessoa_id"]
-                afetadas = [t for t in INDIVIDUAIS + (ACESSOS,)
+                afetadas = [t for t in DO_APAGAR
                             if c.execute(f"SELECT 1 FROM {t} WHERE pessoa_id = ? LIMIT 1", (pid,)).fetchone()]
                 if afetadas:
                     if not c.execute("SELECT 1 FROM capacitacao_exclusao_registro WHERE pedido_id = ?",
