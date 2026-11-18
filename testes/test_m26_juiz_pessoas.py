@@ -311,6 +311,41 @@ def conversa_mascarada(sem_fala_da_pessoa: bool = False) -> list[dict]:
     return mascara.mascarar_conversa(c, nomes=[])
 
 
+ESQUEMA_PRATICA = FIXTURES / "pratica-1.schema.json"  # cópia do bep/esquemas/pratica/1.schema.json da fatia 15 (2a)
+DATA_HORA = __import__("re").compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+
+def erros_do_esquema(linha: dict, esquema: dict) -> list[str]:
+    """Só as palavras que o esquema do `pratica/1` usa (o `jsonschema` não está instalado)."""
+    import re
+    tipos = {"string": str, "integer": int, "boolean": bool, "object": dict, "null": type(None)}
+    erros = [f"falta {k}" for k in esquema["required"] if k not in linha]
+    if esquema.get("additionalProperties") is False:
+        erros += [f"campo a mais {k}" for k in linha if k not in esquema["properties"]]
+    for k, v in linha.items():
+        p = esquema["properties"].get(k)
+        if p is None:
+            continue
+        if "const" in p and v != p["const"]:
+            erros.append(f"{k}: const")
+        if "enum" in p and v not in p["enum"]:
+            erros.append(f"{k}: enum")
+        if "type" in p:
+            ts = p["type"] if isinstance(p["type"], list) else [p["type"]]
+            if not any(isinstance(v, tipos[t]) and not (t == "integer" and isinstance(v, bool)) for t in ts):
+                erros.append(f"{k}: tipo")
+        if isinstance(v, str):
+            if "pattern" in p and not re.search(p["pattern"], v):
+                erros.append(f"{k}: pattern")
+            if "maxLength" in p and len(v) > p["maxLength"]:
+                erros.append(f"{k}: maxLength")
+            if p.get("format") == "date-time" and not DATA_HORA.match(v):
+                erros.append(f"{k}: date-time")
+        if isinstance(v, int) and "minimum" in p and v < p["minimum"]:
+            erros.append(f"{k}: minimum")
+    return erros
+
+
 class Pasta(unittest.TestCase):
     ATO = "E0003"  # a fala da pessoa depois da primeira mensagem do assistente, na fixture
 
@@ -500,6 +535,10 @@ class Pasta(unittest.TestCase):
             self.assertEqual((l["projeto"], l["conversa"], l["juizes"]), ("projeto-teste", "anotada-1", 1))
             self.assertEqual(l["gatilho"], l["veredito"] in ("true", "false"))
             self.assertFalse({"texto", "trecho", "trecho_literal", "achado", "clausula", "citacoes"} & set(l))
+            self.assertEqual(erros_do_esquema(l, jp._ler_json(ESQUEMA_PRATICA)), [], l["behavior"])
+        esquema = jp._ler_json(ESQUEMA_PRATICA)  # a conferência pega o que o esquema recusa
+        self.assertEqual(erros_do_esquema(dict(linhas[0], projeto=None), esquema), ["projeto: tipo"])
+        self.assertEqual(erros_do_esquema(dict(linhas[0], texto="x"), esquema), ["campo a mais texto"])
         bruto = (self.P / jp.ARQ_PRATICA).read_bytes().decode("utf-8") + \
             (self.P / jp.ARQ_RESULTADO).read_bytes().decode("utf-8")
         self.assertNotIn(self.trecho(self.ATO), bruto)

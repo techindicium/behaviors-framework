@@ -160,8 +160,9 @@ Uma linha por ocorrência de um behavior julgado numa conversa (o grão da `pess
 | `gatilho` | verdadeiro em `true` e `false` |
 | `versao_catalogo`, `versao_juiz` | versões |
 | `juizes` | `1` ou `4` |
+| `n`, `motivo_na`, `etapa` | opcionais no esquema, como no consolidado; o `consolidar` grava os três |
 
-O esquema JSON vai a `bep/esquemas/pratica/1.schema.json` na fase 2.
+O esquema JSON é o `bep/esquemas/pratica/1.schema.json` (2a, fatia 15). O `projeto` é texto obrigatório nele; na fase 1, sem projeto, o `pratica.jsonl` sai com `projeto` nulo e fica só em `fase1-local/`, fora do registro. O teste confere as linhas contra uma cópia do esquema (`testes/fixtures/pessoas/pratica-1.schema.json`).
 
 **Conversa julgada, para o nível observado** (E4 da 7a): é a conversa com pelo menos uma linha na janela, **qualquer que seja a linha**: conta também a só com linhas `conduzida`, a só com behavior `em_calibracao` e a só com `na`. É essa contagem, com as semanas, que decide entre `completa` e `parcial`. **Os dois lados contam a mesma janela:** na sessão, pelas linhas do `pratica/1` (que traz também as não confirmadas); no módulo, pela `conversa_julgada` da pessoa, mesmo a conversa sem nenhuma ocorrência confirmada na `pessoa_ocorrencia` (o `job.py` passa essas linhas ao `nivel_observado.calcular`, no parâmetro `conversas`). Já o gatilho, o contado e o praticado de cada behavior usam só as linhas confirmadas, não conduzidas, de behavior `medido`, com `true` ou `false` (`nivel_observado.py`).
 

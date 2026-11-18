@@ -576,8 +576,9 @@ def pratica(resultado: dict, em: str, conversa: str | None = None, projeto: str 
     """As linhas `pratica/1` de uma conversa consolidada: uma por ocorrência, sem texto (é o grão que o
     `nivel_observado` conta, igual ao da `pessoa_ocorrencia`)."""
     return [{"esquema": "pratica/1", "em": em, "conversa": conversa if conversa is not None else resultado["conversa"],
-             "projeto": projeto, "behavior": o["behavior"], "dimensao": o["dimensao"], "veredito": o["veredito"],
-             "clausula_id": o["clausula_id"], "ref": o["ref"], "conduzida": o["conduzida"],
+             "projeto": projeto, "behavior": o["behavior"], "dimensao": o["dimensao"], "n": o["n"],
+             "veredito": o["veredito"], "motivo_na": o["motivo_na"], "clausula_id": o["clausula_id"], "ref": o["ref"],
+             "etapa": o["etapa"], "conduzida": o["conduzida"],
              "confirmada": o["confirmada"], "gatilho": o["veredito"] in ("true", "false"),
              "versao_catalogo": resultado["versao_catalogo"], "versao_juiz": resultado["versao_juiz"],
              "juizes": resultado["juizes"]} for o in resultado["ocorrencias"]]
