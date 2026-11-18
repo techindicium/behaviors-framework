@@ -136,7 +136,8 @@ def aceite_ref(a: dict) -> str:
 
 def pessoas(aceites, sal, carregado_em: str, origem: str = ORIGEM) -> list[dict]:
     """As linhas de `pessoa`, nas colunas da §6.1: só de quem aceitou até `carregado_em` (vigente ou revogado sem
-    pedido de apagar), pelo pseudônimo. Nenhuma coluna com a identidade."""
+    pedido de apagar), pelo pseudônimo. Nenhuma coluna com a identidade. O `aceite_em` vai só com o dia, em UTC (R1
+    da 7a: a hora do clique identifica a pessoa); o instante fica aqui, para a coleta."""
     if origem not in tp.ORIGENS_CADASTRO:
         raise ValueError(f"origem do cadastro fora de {tp.ORIGENS_CADASTRO}")
     agora = _limite(carregado_em)
@@ -146,7 +147,7 @@ def pessoas(aceites, sal, carregado_em: str, origem: str = ORIGEM) -> list[dict]
             continue
         linhas.append({"pessoa_id": contrato.pessoa_id(a["identidade"], sal), "time_id": a["time_id"],
                        "aceite_estado": a["estado"], "aceite_versao_termo": a["versao_termo"],
-                       "aceite_em": contrato.texto_utc(contrato.instante_utc(a["em"])),
+                       "aceite_ref": aceite_ref(a), "aceite_em": contrato.instante_utc(a["em"]).date().isoformat(),
                        "revogado_em": a["revogado_em"], "origem_cadastro": origem, "atualizado_em": carregado_em})
     return sorted(linhas, key=lambda l: l["pessoa_id"])
 

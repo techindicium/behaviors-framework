@@ -300,6 +300,10 @@ class Sqlite3b(unittest.TestCase):
         self.d.gravar("manual", "r2", "2026-11-19T12:00:00Z", dados, [], substituir=False)
         self.nivel(p)
         outro = dados["pessoa"][1]["pessoa_id"]
+        acesso = {"acesso_id": "d" * 32, "pessoa_id": p, "leitor_papel": "enablement", "leitor_ref": "leitor-1",
+                  "motivo": tp.MOTIVO_CONSULTA, "pedido_ref": "pedido-1", "tabelas_lidas": "pessoa", "em": AGORA}
+        self.d.registrar_acesso(acesso)
+        self.d.registrar_acesso({**acesso, "acesso_id": "e" * 32, "pessoa_id": outro})
         n = self.d.apagar_pessoas([{"pessoa_id": p, "pedido_id": "a" * 32, "pedido_em": "2026-11-20"}],
                                   "2026-11-21T06:00:00Z")
         self.assertEqual(n, 1)
@@ -309,11 +313,19 @@ class Sqlite3b(unittest.TestCase):
         c = sqlite3.connect(str(self.arquivo))
         try:
             registro = c.execute("SELECT * FROM capacitacao_exclusao_registro").fetchall()
+            acessos = c.execute("SELECT acesso_id, pessoa_id FROM capacitacao_acesso_individual_registro "
+                                "ORDER BY acesso_id").fetchall()
         finally:
             c.close()
+        # B2: o SQLite não guarda histórico; o expurgo é o próprio apagar
+        self.assertFalse(self.d.guarda_historico)
         self.assertEqual(registro, [("a" * 32, "2026-11-20", "2026-11-21T06:00:00Z",
-                                     "pessoa,conversa_julgada,pessoa_ocorrencia,pessoa_nivel_observado")])
+                                     "pessoa,conversa_julgada,pessoa_ocorrencia,pessoa_nivel_observado,"
+                                     "capacitacao_acesso_individual_registro", "2026-11-21T06:00:00Z")])
         self.assertNotIn(p, json.dumps(registro))
+        # B1: a linha do acesso fica como prova, sem o pseudônimo; a de outra pessoa não muda
+        self.assertEqual(acessos, [("d" * 32, None), ("e" * 32, outro)])
+        self.assertEqual(self.d.acessos(p), [])
         # de novo: nada a tirar, nada a registrar
         self.assertEqual(self.d.apagar_pessoas([{"pessoa_id": p, "pedido_id": "b" * 32, "pedido_em": "2026-11-20"}],
                                                "2026-11-22T06:00:00Z"), 0)
@@ -363,7 +375,12 @@ class Sqlite3b(unittest.TestCase):
         lido = self.d.ler_individual(p, ["pessoa", "conversa_julgada"])
         self.assertEqual(len(lido["pessoa"]), 1)
         self.assertTrue(all(l["pessoa_id"] == p for l in lido["conversa_julgada"]))
-        custo = {"carregado_em": AGORA, "etapa": "juiz", "conversas": 3, "tokens_entrada": 100, "tokens_saida": 10,
+        # R3 da 7a: o destino é a última porta; tabela fora da lista não se lê
+        for errado in (["capacitacao_acesso_individual_registro"], ["pessoa", "capacitacao_carga_custo"], [],
+                       "pessoa"):
+            with self.subTest(errado), self.assertRaises(tp.ErroDoDestino):
+                self.d.ler_individual(p, errado)
+        custo ={"carregado_em": AGORA, "etapa": "juiz", "conversas": 3, "tokens_entrada": 100, "tokens_saida": 10,
                  "fora_por_teto": 1, "fora_por_orcamento": 0}
         self.d.gravar_custo([custo])
         self.d.gravar_custo([custo])
@@ -458,12 +475,39 @@ class Plataforma(unittest.TestCase):
         p = "e" * 64
         self.assertEqual(self.d.apagar_pessoas([{"pessoa_id": p, "pedido_id": "f" * 32, "pedido_em": "2026-11-20"}],
                                                AGORA), 1)
-        self.assertNotIn(p, "\n".join(t for t, _ in self.ex.sql_feito))
+        textos = [t for t, _ in self.ex.sql_feito]
+        self.assertNotIn(p, "\n".join(textos))
+        # B2: com histórico, o expurgo é o apagar mais a retenção (o padrão, 168 h) e um dia da limpeza diária
+        self.assertTrue(self.d.guarda_historico)
         self.assertEqual(self.ex.temporarias["pessoas_carga_capacitacao_exclusao_registro"],
                          [{"pedido_id": "f" * 32, "pedido_em": "2026-11-20", "executado_em": AGORA,
-                           "tabelas_afetadas": "pessoa,conversa_julgada,pessoa_nivel_observado"}])
+                           "tabelas_afetadas": "pessoa,conversa_julgada,pessoa_nivel_observado,"
+                                               "capacitacao_acesso_individual_registro",
+                           "expurgo_ate": "2026-11-26T12:00:00Z"}])
+        # B1: o registro de acessos perde o pseudônimo, por parâmetro, e não perde a linha
+        i = textos.index("UPDATE `cat_teste`.`sch_teste`.`capacitacao_acesso_individual_registro` SET pessoa_id = "
+                         "NULL WHERE pessoa_id = :p")
+        self.assertEqual(self.ex.sql_feito[i][1], {"p": p})
+        self.assertFalse(any("DELETE" in t and "capacitacao_acesso" in t for t in textos))
+        # B2: a limpeza do histórico de cada tabela afetada, sem forçar a retenção, antes do registro
+        vacuum = [t for t in textos if t.startswith("VACUUM")]
+        self.assertEqual(vacuum, [f"VACUUM `cat_teste`.`sch_teste`.`{t}`" for t in sorted(
+            ["pessoa", "conversa_julgada", "pessoa_nivel_observado", "capacitacao_acesso_individual_registro"])])
+        self.assertFalse(any("RETAIN" in t or "retentionDuration" in t for t in textos))
         self.assertTrue(self.ex.sql_feito[-1][0].startswith(
             "MERGE INTO `cat_teste`.`sch_teste`.`capacitacao_exclusao_registro`"))
+
+    def test_a_retencao_do_historico_vem_da_instalacao(self):
+        d = databricks.Adaptador({"catalogo": "c", "schema": "s", "retencao_historico_horas": 720}, self.ex)
+        self.assertEqual(d.expurgo_ate("2026-11-01T00:00:00Z"), "2026-12-02T00:00:00Z")
+        for errado in (0, -1, "168", True, 1.5):
+            with self.subTest(errado), self.assertRaises(ValueError):
+                databricks.Adaptador({"catalogo": "c", "schema": "s", "retencao_historico_horas": errado}, self.ex)
+
+    def test_ler_individual_so_da_lista(self):
+        with self.assertRaises(tp.ErroDoDestino):
+            self.d.ler_individual("e" * 64, ["capacitacao_acesso_individual_registro"])
+        self.assertEqual(self.ex.sql_feito, [])
 
     def test_pessoa_com_as_colunas_velhas_e_versao_anterior(self):
         class Velha(Anotador):

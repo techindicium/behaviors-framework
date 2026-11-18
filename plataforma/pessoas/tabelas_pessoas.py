@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from datetime import timedelta
 
 import contrato
 
@@ -67,10 +68,11 @@ TABELAS = {
          ("forca_grau", "texto"), ("forca_origem", "texto"), ("forca_tipo", "texto"), ("ponte_log", "texto"),
          ("estado_medicao", "texto"), ("gabarito", "texto"), ("medido_em", "data")),
         ("comportamento", "versao_catalogo")),
-    # §6.1 (3b): o aceite em colunas; o `aceite_em` é instante (P6)
+    # §6.1 (3b): o aceite em colunas. O `aceite_em` é só o dia (R1 da 7a: o instante identifica quem clicou); o
+    # instante fica no cadastro, em memória, para a coleta (P6). `aceite_ref` é a referência da decisão (R4)
     "pessoa": (
         (("pessoa_id", "texto"), ("time_id", "texto"), ("aceite_estado", "texto"), ("aceite_versao_termo", "texto"),
-         ("aceite_em", "data_hora"), ("revogado_em", "data"), ("origem_cadastro", "texto"),
+         ("aceite_ref", "texto"), ("aceite_em", "data"), ("revogado_em", "data"), ("origem_cadastro", "texto"),
          ("atualizado_em", "data_hora")),
         ("pessoa_id",)),
     "conversa_julgada": (
@@ -123,9 +125,11 @@ TABELAS = {
         (("fonte", "texto"), ("marca", "texto"), ("linha", "inteiro"), ("motivo", "texto"),
          ("carregado_em", "data_hora")),
         ("fonte", "marca", "linha")),
-    # o controle da 3b (§6.4). Prova do apagar, sem de quem era
+    # o controle da 3b (§6.4). Prova do apagar, sem de quem era; `expurgo_ate` é quando o histórico da plataforma
+    # deixa de ter as linhas (B2 da 7a)
     "capacitacao_exclusao_registro": (
-        (("pedido_id", "texto"), ("pedido_em", "data"), ("executado_em", "data_hora"), ("tabelas_afetadas", "texto")),
+        (("pedido_id", "texto"), ("pedido_em", "data"), ("executado_em", "data_hora"), ("tabelas_afetadas", "texto"),
+         ("expurgo_ate", "data_hora")),
         ("pedido_id",)),
     # cada leitura do individual pelo time de enablement, gravada antes de ler
     "capacitacao_acesso_individual_registro": (
@@ -157,11 +161,12 @@ ETAPAS_CUSTO = ("juiz", "segunda_leitura", "descoberta")
 MOTIVOS = ("nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da_lista", "falta_campo",
            "fora_do_formato", "conversa_repetida", "sem_conversa", "pessoa_diferente", "ocorrencia_repetida",
            "false_sem_clausula", "na_sem_motivo", "motivo_fora_de_na", "conversa_recusada",
-           "behavior_fora_do_catalogo", "sem_identidade", "identidade_diferente", "antes_do_aceite", "data_ilegivel", "outro")
+           "behavior_fora_do_catalogo", "sem_identidade", "identidade_diferente", "antes_do_aceite", "data_ilegivel", "sem_aceite", "outro")
 # `sem_identidade` (3a): a sessão listada pela fonte sem identidade; a `linha` é a posição dela na listagem da coleta.
 # `identidade_diferente` (F2 da 7a na 3a): o cabeçalho da conversa buscada diz outro dono; a conversa fica fora.
 # `antes_do_aceite` (F1-b): o início no cabeçalho buscado é anterior ao instante do aceite; a conversa fica fora.
-# `data_ilegivel` (3b): o início da sessão ou do cabeçalho falta ou não se lê como instante; a conversa fica fora
+# `data_ilegivel` (3b): o início da sessão ou do cabeçalho falta ou não se lê como instante; a conversa fica fora.
+# `sem_aceite` (3b): com cadastro, a conversa de quem não tem aceite vigente; as ocorrências dela, `conversa_recusada`
 _MOTIVO_DA_MENSAGEM = (
     ("não é um objeto", "nao_e_objeto"), ("tipo deve ser", "tipo_desconhecido"), ("campo proibido", "campo_proibido"),
     ("campo fora da lista", "campo_fora_da_lista"), ("falta `", "falta_campo"), ("fora do formato", "fora_do_formato"),
@@ -182,6 +187,14 @@ def nome_valido(nome, onde: str = "nome") -> str:
     if not isinstance(nome, str) or not _NOME.fullmatch(nome):
         raise ValueError(f"{onde}: nome inválido; só letras, dígitos e _")
     return nome
+
+
+def tabelas_da_consulta(tabelas) -> list[str]:
+    """R3 da 7a: o destino é a última porta da consulta individual; só lê as tabelas de `TABELAS_CONSULTA`."""
+    if (not isinstance(tabelas, (list, tuple)) or not tabelas
+            or any(not isinstance(t, str) or t not in TABELAS_CONSULTA for t in tabelas)):
+        raise ErroDoDestino("ler_individual: só as tabelas individuais da lista; nada foi lido")
+    return list(tabelas)
 
 
 def codigo_do_motivo(mensagem: str) -> str:
@@ -208,7 +221,7 @@ def marca_de(conteudo: bytes) -> str:
     return hashlib.sha256(conteudo).hexdigest()[:16]
 
 
-def _recusas(linhas: list[dict], dimensao_de: dict[str, str]) -> dict[int, str]:
+def _recusas(linhas: list[dict], dimensao_de: dict[str, str], com_aceite: dict | None = None) -> dict[int, str]:
     """{nº da linha (de 1): código} das linhas recusadas:
     - as que o `validar_consolidado` recusa;
     - a conversa repetida inteira (C2): o validador recusa a segunda linha, e a primeira sai também;
@@ -229,7 +242,10 @@ def _recusas(linhas: list[dict], dimensao_de: dict[str, str]) -> dict[int, str]:
     for i, l in enumerate(linhas, 1):
         if i not in recusa and conversa(l) and l.get("conversa_id") in repetidas:
             recusa[i] = "conversa_repetida"
-    ruins = {l.get("conversa_id") for i, l in enumerate(linhas, 1) if i in recusa and conversa(l)}
+        # 3b: com cadastro, só entra a conversa de quem tem aceite vigente
+        elif i not in recusa and conversa(l) and com_aceite is not None and l.get("pessoa_id") not in com_aceite:
+            recusa[i] = "sem_aceite"
+    ruins ={l.get("conversa_id") for i, l in enumerate(linhas, 1) if i in recusa and conversa(l)}
     for i, l in enumerate(linhas, 1):
         if i in recusa or not isinstance(l, dict) or l.get("tipo") != "ocorrencia":
             continue
@@ -240,24 +256,31 @@ def _recusas(linhas: list[dict], dimensao_de: dict[str, str]) -> dict[int, str]:
     return recusa
 
 
-def linhas_da_carga(consolidado: list, carregado_em: str, catalogo,
-                    fonte: str | None = None) -> tuple[dict[str, list[dict]], list[dict]]:
+def linhas_da_carga(consolidado: list, carregado_em: str, catalogo, fonte: str | None = None,
+                    com_aceite: dict | None = None) -> tuple[dict[str, list[dict]], list[dict]]:
     """({lógico: linhas} de `pessoa`, `conversa_julgada` e `pessoa_ocorrencia`, [{linha, motivo}]) de um
     `consolidado-pessoa/1`. Só a ocorrência confirmada vai a `pessoa_ocorrencia`; a não confirmada sai calada (não é
     erro). O catálogo entra à parte (`job.py`); aqui, `catalogo` (a lista do `catalogo.carregar`) só confere o behavior
     de cada ocorrência (C3). `fonte` vai para `conversa_julgada.fonte_carga`: a fonte substitui o que trouxe antes
-    (C1)."""
-    recusa = _recusas(consolidado, {c["name"]: c["dimensao"] for c in catalogo})
+    (C1).
+
+    `com_aceite` ({pessoa_id: time_id}, 3b) é o cadastro: a conversa de quem não está nele é recusada (`sem_aceite`,
+    sem valor), o time vem dele, e `pessoa` sai vazia (quem grava a pessoa é o cadastro)."""
+    recusa = _recusas(consolidado, {c["name"]: c["dimensao"] for c in catalogo}, com_aceite)
     conversas = {l["conversa_id"]: l for i, l in enumerate(consolidado, 1)
                  if i not in recusa and l["tipo"] == "conversa"}
     pessoas: dict[str, dict] = {}
     julgadas, ocorrencias = [], []
     for c in conversas.values():
         sint = c["aceite_ref"] == "sintetico"
-        time_id = time_ficticio(c["pessoa_id"]) if sint else None
-        # as fontes da fase 1 não têm termo: a versão é a referência da decisão (`aceite_ref`), sem data de aceite
+        if com_aceite is not None:
+            time_id = com_aceite[c["pessoa_id"]]
+        else:
+            time_id = time_ficticio(c["pessoa_id"]) if sint else None
+        # as fontes da fase 1 não têm termo: só a referência da decisão (`aceite_ref`), sem versão nem data de aceite
         pessoas[c["pessoa_id"]] = {"pessoa_id": c["pessoa_id"], "time_id": time_id, "aceite_estado": "ativo",
-                                   "aceite_versao_termo": c["aceite_ref"], "aceite_em": None, "revogado_em": None,
+                                   "aceite_versao_termo": None, "aceite_ref": c["aceite_ref"], "aceite_em": None,
+                                   "revogado_em": None,
                                    "origem_cadastro": "sintetico" if sint else "teste_r2",
                                    "atualizado_em": carregado_em}
         julgadas.append({
@@ -278,6 +301,8 @@ def linhas_da_carga(consolidado: list, carregado_em: str, catalogo,
             "veredito": VEREDITO_DA_TABELA[o["veredito"]], "motivo_na": o.get("motivo_na"),
             "clausula_id": o.get("clausula_id"), "ref": o["ref"], "etapa": o["etapa"], "conduzida": o["conduzida"],
             "julgado_por": o.get("julgado_por"), "carregado_em": carregado_em})
+    if com_aceite is not None:
+        pessoas = {}
     dados = {"pessoa": sorted(pessoas.values(), key=lambda p: p["pessoa_id"]), "conversa_julgada": julgadas,
              "pessoa_ocorrencia": ocorrencias}
     return dados, [{"linha": i, "motivo": m} for i, m in sorted(recusa.items())]
@@ -287,6 +312,23 @@ class Destino:
     """Base dos adaptadores de plataforma de dados das tabelas de pessoas. `nome` identifica o adaptador."""
 
     nome = ""
+    # B2 da 7a: se a plataforma guarda as versões anteriores da tabela, a linha apagada se lê até a limpeza do
+    # histórico. O adaptador declara isso e o prazo (a retenção configurada da plataforma, nunca forçada a zero)
+    guarda_historico = False
+    retencao_historico_horas = 0
+
+    def expurgo_ate(self, executado_em: str) -> str:
+        """Quando o histórico deixa de ter as linhas apagadas em `executado_em`: o próprio instante, sem histórico; com
+        ele, o instante mais a retenção e mais um dia, porque a limpeza roda na carga, uma vez por dia."""
+        agora = contrato.instante_utc(executado_em)
+        if not self.guarda_historico:
+            return contrato.texto_utc(agora)
+        return contrato.texto_utc(agora + timedelta(hours=self.retencao_historico_horas + 24))
+
+    def limpar_historico(self, tabelas) -> None:
+        """Limpa o histórico das tabelas, com a retenção configurada da plataforma. Sem histórico, nada."""
+        if self.guarda_historico:
+            raise NotImplementedError
 
     def preparar(self) -> None:
         raise NotImplementedError
@@ -308,9 +350,11 @@ class Destino:
 
     def apagar_pessoas(self, pedidos: list[dict], executado_em: str) -> int:
         """O apagar (§5.2): `pedidos` = [{pessoa_id, pedido_id, pedido_em}]. Tira as linhas dessas pessoas das quatro
-        individuais, também as de rodadas anteriores, e grava em `capacitacao_exclusao_registro` uma linha por pedido
-        que tirou alguma coisa (`pedido_id`, `pedido_em`, `executado_em`, as tabelas afetadas), sem o `pessoa_id`.
-        Devolve quantos pedidos registrou. Rodar de novo não acha nada e não registra."""
+        individuais, também as de rodadas anteriores; troca o `pessoa_id` por nulo em
+        `capacitacao_acesso_individual_registro`, que fica como prova de auditoria (B1 da 7a); e grava em
+        `capacitacao_exclusao_registro` uma linha por pedido que tirou alguma coisa (`pedido_id`, `pedido_em`,
+        `executado_em`, as tabelas afetadas, `expurgo_ate`), sem o `pessoa_id`. Com histórico, termina pela limpeza
+        dele (`limpar_historico`). Devolve quantos pedidos registrou. Rodar de novo não acha nada e não registra."""
         raise NotImplementedError
 
     def individuais(self) -> dict[str, list[dict]]:
@@ -335,7 +379,7 @@ class Destino:
         raise NotImplementedError
 
     def ler_individual(self, pessoa_id: str, tabelas: list[str]) -> dict[str, list[dict]]:
-        """As linhas da pessoa em cada tabela pedida (de `TABELAS_CONSULTA`)."""
+        """As linhas da pessoa em cada tabela pedida, só de `TABELAS_CONSULTA` (`tabelas_da_consulta`)."""
         raise NotImplementedError
 
     def gravar_custo(self, linhas: list[dict]) -> None:

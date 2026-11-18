@@ -10,8 +10,9 @@ from __future__ import annotations
 import sqlite3
 
 from tabelas_pessoas import (DA_EMPRESA, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS, VERSOES_ANTERIORES, Destino,
-                             ErroDoDestino, conferir_config)
+                             ErroDoDestino, conferir_config, tabelas_da_consulta)
 
+ACESSOS = "capacitacao_acesso_individual_registro"
 TIPO = {"texto": "TEXT", "inteiro": "INTEGER", "logico": "INTEGER", "data": "TEXT", "data_hora": "TEXT"}
 LOGICAS = {nome: [c for c, t in colunas if t == "logico"] for nome, (colunas, _) in TABELAS.items()}
 
@@ -159,15 +160,20 @@ class Adaptador(Destino):
         self._gravar_por_merge("pessoa", linhas, "as pessoas do cadastro não entraram")
 
     def apagar_pessoas(self, pedidos: list[dict], executado_em: str) -> int:
+        """Sem histórico: o SQLite não guarda versão anterior da tabela, e o `expurgo_ate` é o próprio apagar."""
         registrados = []
 
         def passos(c):
             for p in pedidos:
                 afetadas = [t for t in INDIVIDUAIS
                             if c.execute(f"DELETE FROM {t} WHERE pessoa_id = ?", (p["pessoa_id"],)).rowcount]
+                if c.execute(f"UPDATE {ACESSOS} SET pessoa_id = NULL WHERE pessoa_id = ?",
+                             (p["pessoa_id"],)).rowcount:
+                    afetadas.append(ACESSOS)
                 if afetadas:
                     registrados.append({"pedido_id": p["pedido_id"], "pedido_em": p["pedido_em"],
-                                        "executado_em": executado_em, "tabelas_afetadas": ",".join(afetadas)})
+                                        "executado_em": executado_em, "tabelas_afetadas": ",".join(afetadas),
+                                        "expurgo_ate": self.expurgo_ate(executado_em)})
             colunas, chave = TABELAS["capacitacao_exclusao_registro"]
             c.executemany(_merge("capacitacao_exclusao_registro", colunas, chave), _linhas(colunas, registrados))
 
@@ -212,7 +218,7 @@ class Adaptador(Destino):
                          (pessoa_id,))
 
     def ler_individual(self, pessoa_id: str, tabelas: list[str]) -> dict[str, list[dict]]:
-        return {t: self._ler(t, "WHERE pessoa_id = ?", (pessoa_id,)) for t in tabelas}
+        return {t: self._ler(t, "WHERE pessoa_id = ?", (pessoa_id,)) for t in tabelas_da_consulta(tabelas)}
 
     def gravar_custo(self, linhas: list[dict]) -> None:
         self._gravar_por_merge("capacitacao_carga_custo", linhas, "o custo não entrou")

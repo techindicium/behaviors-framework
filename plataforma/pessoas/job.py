@@ -1,22 +1,38 @@
-"""A carga das tabelas de pessoas (M26, frente 1c; arquitetura §7, partes 2 e 8, na versão da fase 1).
+"""A carga das tabelas de pessoas (M26, frentes 1c e 3b; arquitetura §7, partes 2, 4, 5, 8 e 11).
 
 Peça da **Plataforma**: roda sem sessão aberta, com a credencial da empresa, por um destino (`adaptadores/`). Na
-ordem:
-1. `preparar`: cria as tabelas que não existem (e falha na de outro dono, sem apagar);
+ordem, e cada parte falha sem esconder a outra (a falha vai ao resumo só com o tipo):
+1. `preparar`: cria as tabelas que não existem (e falha na de outro dono, ou de uma versão anterior, sem apagar);
 2. o catálogo: as linhas de `comportamento_catalogo` desta versão, em toda rodada, como a fonte `catalogo`;
-3. as fontes, cada uma com uma marca: o **sintético** (`--sintetico S:P`, pessoas fictícias geradas aqui, marca
-   `sintetico:S:P`) e a **entrada** (`--entrada`, um `consolidado-pessoa/1` exportado, marca do conteúdo). A fonte com
-   a mesma marca da última carga é pulada (com `reler`, não). A linha fora do contrato vai às recusadas, com código.
-   **Cada fonte substitui o que trouxe antes** (C1): a conversa que não vem mais na entrada sai da `conversa_julgada`,
-   da `pessoa_ocorrencia` e do nível; retirar uma conversa ou uma pessoa é mandar a entrada sem ela;
-4. o nível observado de cada pessoa das fontes na data `--em`, calculado **sobre o que a tabela tem** (as ocorrências
-   e as conversas julgadas lidas de volta do destino), com a regra de `nivel_observado.py`;
-5. a semântica (`semantica/`), aplicada pelo destino.
+3. **o cadastro** (parte 2, com `cadastro`): o sal do ambiente, os aceites, as linhas de `pessoa` (§6.1) e as
+   revogações. Quem pediu para apagar sai das quatro individuais, também das rodadas anteriores, e o pedido fica em
+   `capacitacao_exclusao_registro`, sem de quem era. Sem cadastro que se leia, nada é coletado nem carregado (o padrão
+   é fechado);
+4. **a coleta** (parte 4, com `fontes` e o cadastro): para cada fonte, `fontes.interface.coletar` na janela que vai da
+   marca dela (`coleta:<NOME>`) a `fechadas_ate` = `carregado_em` − 24 horas. A conversa já julgada com o mesmo par
+   (`versao_juiz`, `versao_catalogo`) é pulada (`rejulgar` muda isso). Qualquer exceção do adaptador vira a falha da
+   fonte, com o tipo e um texto fixo (F3 da 7a: nunca a mensagem, que pode trazer a identidade), e a marca não anda;
+5. **o teto e o orçamento** (parte 5): no máximo `teto_por_pessoa` conversas por pessoa, pela ordem do `conversa_id`
+   (que já é um HMAC: determinístico e sem viés de data), e no máximo `orcamento_conversas` na rodada. Para sem erro
+   e conta o que ficou de fora. O que sobra vai, mascarado, a `<restrito>/conversas/<dia>/`, para o juiz;
+6. as fontes de consolidados, cada uma com uma marca: o **sintético** (`--sintetico S:P`), a **entrada** (`--entrada`,
+   que substitui o que trouxe antes, C1) e o **manual** (`--manual <pasta>`: os `consolidado-pessoa/1` que a sessão
+   da orquestradora exportou, carregados pelo mesmo caminho da entrada, mas incrementais: nada sai). Com cadastro, só
+   entra a conversa de quem tem aceite vigente (a outra vai às recusadas como `sem_aceite`), e o time vem dele;
+7. o nível observado de cada pessoa que entrou, calculado **sobre o que a tabela tem**;
+8. **os agregados** (parte 8): recalculados sempre das individuais (`destino.individuais()`), no mês do `em` e no
+   anterior, e gravados por `gravar_agregados`, que troca as linhas desses meses: a revogação reflete no painel;
+9. **a retenção** (parte 11): apaga do armazenamento restrito as pastas `<dia>` vencidas (`retencao`, padrões de 30
+   dias para as conversas e 7 para as consultas). A data sai do nome da pasta, nunca do relógio do arquivo;
+10. a semântica (`semantica/`), aplicada pelo destino, e o custo da rodada, em `capacitacao_carga_custo`.
+
+Fora da rodada, **`consulta_individual`**: só com o pedido completo, grava o acesso antes de ler, e falha fechada.
 
 O resumo só tem contagens: nenhum `pessoa_id`, nenhuma conversa, nenhum valor de linha.
 
 Linha de comando local (o dublê SQLite; a carga na plataforma é `adaptadores/<plataforma>_job.py`):
-`python -I job.py --sqlite <arquivo> [--sintetico 7:20] [--entrada <consolidado.jsonl>] --em AAAA-MM-DD [--reler]`
+`python -I job.py --sqlite <arquivo> [--sintetico 7:20] [--entrada <consolidado.jsonl>] [--manual <pasta>]
+ --em AAAA-MM-DD [--reler]`
 """
 
 from __future__ import annotations
@@ -24,6 +40,9 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
+import secrets
+import shutil
 import sys
 from pathlib import Path
 
@@ -31,15 +50,36 @@ _AQUI = Path(__file__).resolve().parent
 if str(_AQUI) not in sys.path:
     sys.path.insert(0, str(_AQUI))
 
+import agregados  # noqa: E402
+import cadastro as cadastro_mod  # noqa: E402
 import catalogo  # noqa: E402
+import contrato  # noqa: E402
 import nivel_observado  # noqa: E402
 import semantica  # noqa: E402
 import tabelas_pessoas  # noqa: E402
+from fontes import interface as fontes_interface  # noqa: E402
 from fontes import sintetico  # noqa: E402
 
 FONTE_CATALOGO = "catalogo"
 FONTE_SINTETICO = "sintetico"
 FONTE_ENTRADA = "entrada"
+FONTE_MANUAL = "manual"
+PREFIXO_COLETA = "coleta:"
+VERSAO_JUIZ = "pessoas-1.0"  # a do motor da 1d (`juiz_pessoas.versao_juiz`)
+FECHADA_HA = dt.timedelta(hours=24)
+PADROES = {"teto_por_pessoa": 20, "orcamento_conversas": None, "janela_dias": 30,
+           "retencao": {"conversas_dias": 30, "consultas_dias": 7}}
+_DIA = re.compile(r"\d{4}-\d{2}-\d{2}")
+_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+ACESSOS = "capacitacao_acesso_individual_registro"
+PARTES_DO_RESTRITO = ("conversas", "consultas")
+TABELAS_LIDAS = "tabelas_lidas"
+FALHA_DA_FONTE ="a fonte falhou; a mensagem do adaptador não é mostrada, porque pode trazer um identificador"
+
+
+class ConsultaRecusada(Exception):
+    """A consulta individual não roda: o pedido não está completo. Nada foi lido."""
 
 
 def agora_utc() -> str:
@@ -57,10 +97,8 @@ def semente_e_pessoas(texto: str) -> tuple[int, int]:
     return s, p
 
 
-def ler_entrada(arquivo) -> tuple[str, list]:
-    """(marca, linhas) de um consolidado. A linha que não é JSON vira None, e a conferência a recusa
-    (`nao_e_objeto`); as linhas em branco saem antes da contagem."""
-    conteudo = Path(arquivo).read_bytes()
+def _linhas_jsonl(conteudo: bytes) -> list:
+    """A linha que não é JSON vira None, e a conferência a recusa (`nao_e_objeto`); as linhas em branco saem antes."""
     linhas = []
     for l in conteudo.decode("utf-8").splitlines():
         if not l.strip():
@@ -69,7 +107,37 @@ def ler_entrada(arquivo) -> tuple[str, list]:
             linhas.append(json.loads(l))
         except ValueError:
             linhas.append(None)
-    return tabelas_pessoas.marca_de(conteudo), linhas
+    return linhas
+
+
+def ler_entrada(arquivo) -> tuple[str, list]:
+    """(marca, linhas) de um consolidado."""
+    conteudo = Path(arquivo).read_bytes()
+    return tabelas_pessoas.marca_de(conteudo), _linhas_jsonl(conteudo)
+
+
+def ler_manual(pasta) -> tuple[str, list]:
+    """(marca, linhas) dos `consolidado-pessoa/1` de uma pasta (`*.jsonl`, na ordem do nome). A marca é a do
+    conteúdo de todos, na mesma ordem: a mesma pasta, a mesma marca."""
+    arquivos = sorted(Path(pasta).glob("*.jsonl"))
+    if not arquivos:
+        raise ValueError("--manual: a pasta não tem nenhum consolidado (*.jsonl)")
+    conteudos = [a.read_bytes() for a in arquivos]
+    return tabelas_pessoas.marca_de(b"\n".join(conteudos)), [l for c in conteudos for l in _linhas_jsonl(c)]
+
+
+def _config(config: dict | None) -> dict:
+    c = {**PADROES, **(config or {})}
+    c["retencao"] = {**PADROES["retencao"], **((config or {}).get("retencao") or {})}
+    for chave in ("conversas_dias", "consultas_dias"):
+        if not isinstance(c["retencao"][chave], int) or c["retencao"][chave] < 1:
+            raise ValueError(f"retencao.{chave}: um inteiro de 1 em diante")
+    if not isinstance(c["teto_por_pessoa"], int) or c["teto_por_pessoa"] < 1:
+        raise ValueError("teto_por_pessoa: um inteiro de 1 em diante")
+    if c["orcamento_conversas"] is not None and (not isinstance(c["orcamento_conversas"], int)
+                                                 or c["orcamento_conversas"] < 0):
+        raise ValueError("orcamento_conversas: um inteiro de 0 em diante, ou nulo")
+    return c
 
 
 def _nivel(destino, pessoas: dict[str, str | None], cat: list[dict], versao: str, em: str,
@@ -93,32 +161,220 @@ def _nivel(destino, pessoas: dict[str, str | None], cat: list[dict], versao: str
     return contagem
 
 
+# ------------------------------------------------------------------------------------------------ parte 2
+
+def apagar_do_restrito(restrito: Path, pessoa_ids) -> int:
+    """Tira do armazenamento restrito as pastas das pessoas (`<parte>/<dia>/<pessoa_id>`), nas conversas e nas
+    consultas, antes da retenção. Devolve quantas pastas saíram."""
+    fora, n = set(pessoa_ids), 0
+    for parte in PARTES_DO_RESTRITO:
+        base = restrito / parte
+        if not base.is_dir():
+            continue
+        for dia in sorted(base.iterdir()):
+            for p in (sorted(dia.iterdir()) if dia.is_dir() else ()):
+                if p.is_dir() and p.name in fora:
+                    shutil.rmtree(p)
+                    n += 1
+    return n
+
+
+def _parte_cadastro(destino, cadastro, sal, carregado_em: str,
+                    restrito: Path | None) -> tuple[dict, object, dict, set]:
+    """(resumo, ligação, {pessoa_id: time_id} de quem tem aceite vigente, quem pediu para apagar). Grava `pessoa` e
+    aplica o apagar, em toda rodada enquanto o pedido estiver no cadastro (rodar de novo não acha nada)."""
+    aceites = cadastro_mod.conferir(cadastro.ler())
+    origem = getattr(cadastro, "origem", cadastro_mod.ORIGEM)
+    destino.gravar_pessoas(cadastro_mod.pessoas(aceites, sal, carregado_em, origem))
+    ligacao = cadastro_mod.Ligacao(aceites, carregado_em)
+    com_aceite = {contrato.pessoa_id(a["identidade"], sal): a["time_id"] for a in aceites
+                  if ligacao.canonica(a["identidade"]) is not None}
+    pedidos = [{"pessoa_id": contrato.pessoa_id(a["identidade"], sal), "pedido_id": secrets.token_hex(16),
+                "pedido_em": a["revogado_em"]} for a in aceites if a["apagar"]]
+    apagar = {p["pessoa_id"] for p in pedidos}
+    apagados = destino.apagar_pessoas(pedidos, carregado_em) if pedidos else 0
+    if pedidos and not apagados and destino.guarda_historico:
+        # B2: o histórico da plataforma só some depois da retenção; a limpeza segue em toda rodada com pedido
+        destino.limpar_historico(tabelas_pessoas.INDIVIDUAIS + (ACESSOS,))
+    pastas = apagar_do_restrito(restrito, apagar) if restrito is not None and apagar else 0
+    revogados = sum(1 for a in aceites if a["estado"] == "revogado")
+    return ({"aceites": len(aceites), "vigentes": len(com_aceite), "revogados": revogados,
+             "pedidos_de_apagar_executados": apagados, "pastas_do_restrito_apagadas": pastas},
+            ligacao, com_aceite, apagar)
+
+
+# ------------------------------------------------------------------------------------------------ partes 4 e 5
+
+def aplicar_teto(conversas: list[dict], teto: int, orcamento: int | None) -> tuple[list[dict], int, int]:
+    """(as que ficam, fora pelo teto, fora pelo orçamento). Por pessoa, as primeiras `teto` pela ordem do
+    `conversa_id`; depois, as primeiras `orcamento` da rodada, na mesma ordem."""
+    por_pessoa: dict[str, int] = {}
+    ficam, fora_teto = [], 0
+    for c in sorted(conversas, key=lambda c: c["conversa_id"]):
+        por_pessoa[c["pessoa_id"]] = por_pessoa.get(c["pessoa_id"], 0) + 1
+        if por_pessoa[c["pessoa_id"]] > teto:
+            fora_teto += 1
+        else:
+            ficam.append(c)
+    if orcamento is None or len(ficam) <= orcamento:
+        return ficam, fora_teto, 0
+    return ficam[:orcamento], fora_teto, len(ficam) - orcamento
+
+
+def _gravar_conversa(restrito: Path, dia: str, conversa: dict) -> None:
+    pasta = restrito / "conversas" / dia / conversa["pessoa_id"]  # por pessoa: o apagar tira a pasta dela
+    pasta.mkdir(parents=True, exist_ok=True)
+    (pasta / f"{conversa['conversa_id']}.jsonl").write_bytes(
+        b"".join(json.dumps(l, ensure_ascii=False).encode("utf-8") + b"\n" for l in conversa["linhas"]))
+
+
+def _parte_coleta(destino, fontes, ligacao, sal, config: dict, carregado_em: str, versao_catalogo: str,
+                  restrito: Path | None, rejulgar: bool) -> tuple[dict, dict]:
+    """({fonte: resumo}, custo). Uma fonte que falha não avança a marca e não para as outras."""
+    agora = contrato.instante_utc(carregado_em)
+    fechadas_ate = contrato.texto_utc(agora - FECHADA_HA)
+    resumo, guardar = {}, []
+    for fonte in fontes:
+        nome = PREFIXO_COLETA + str(getattr(fonte, "NOME", "") or "sem_nome")
+        inicio = destino.ultima_marca(nome) or contrato.texto_utc(agora - FECHADA_HA
+                                                                  - dt.timedelta(days=config["janela_dias"]))
+        try:
+            conversas, r = fontes_interface.coletar(fonte, {"inicio": inicio, "fim": fechadas_ate}, ligacao, sal,
+                                                    config, fechadas_ate, config.get("nomes"),
+                                                    config.get("proibidos"))
+        except Exception as e:  # F3: o tipo e um texto fixo; a marca não anda
+            resumo[nome] = {"falha": type(e).__name__, "detalhe": FALHA_DA_FONTE}
+            continue
+        ja = {} if rejulgar else destino.julgadas([c["conversa_id"] for c in conversas])
+        novas = [c for c in conversas if ja.get(c["conversa_id"]) != (VERSAO_JUIZ, versao_catalogo)]
+        destino.gravar(nome, fechadas_ate, carregado_em, {}, r["recusadas"])
+        resumo[nome] = {**{k: v for k, v in r.items() if k != "recusadas"}, "recusadas": len(r["recusadas"]),
+                        "ja_julgadas": len(conversas) - len(novas)}
+        guardar += novas
+    ficam, fora_teto, fora_orcamento = aplicar_teto(guardar, config["teto_por_pessoa"],
+                                                    config["orcamento_conversas"])
+    if restrito is not None:
+        for c in ficam:
+            _gravar_conversa(restrito, carregado_em[:10], c)
+    custo = {"carregado_em": carregado_em, "etapa": "juiz", "conversas": 0, "tokens_entrada": 0, "tokens_saida": 0,
+             "fora_por_teto": fora_teto, "fora_por_orcamento": fora_orcamento}
+    return {"fontes": resumo, "para_o_juiz": len(ficam) if restrito is not None else 0,
+            "fora_por_teto": fora_teto, "fora_por_orcamento": fora_orcamento}, custo
+
+
+# ------------------------------------------------------------------------------------------------ parte 8
+
+def _parte_agregados(destino, cat: list[dict], em: str, carregado_em: str, frentes=(),
+                     origem_frentes: str | None = None) -> dict:
+    fim = agregados.fim_do_mes(em[:7])
+    meses = [agregados.meses_antes(fim, 1), fim]
+    individuais = destino.individuais()
+    dados: dict[str, list] = {}
+    for mes in meses:
+        for nome, linhas in agregados.calcular(individuais, cat, mes.isoformat(), carregado_em, frentes,
+                                               origem_frentes).items():
+            if nome == "capacitacao_frente":  # a frente não tem mês: as duas contas trazem as mesmas linhas
+                dados[nome] = linhas
+            else:
+                dados.setdefault(nome, []).extend(linhas)
+    destino.gravar_agregados([m.isoformat() for m in meses], dados)
+    return {"meses": [m.isoformat() for m in meses],
+            "linhas": {n: len(v) for n, v in sorted(dados.items())}}
+
+
+# ------------------------------------------------------------------------------------------------ parte 11
+
+def reter(restrito: Path, hoje: str, retencao: dict) -> dict[str, int]:
+    """Apaga as pastas `<restrito>/<parte>/<AAAA-MM-DD>` mais velhas que o prazo da parte. A data é a do nome da
+    pasta; o que não tem nome de dia fica (e não é contado)."""
+    limite_de = {"conversas": retencao["conversas_dias"], "consultas": retencao["consultas_dias"]}
+    hoje_d = dt.date.fromisoformat(hoje)
+    apagadas = {}
+    for parte, dias in limite_de.items():
+        apagadas[parte] = 0
+        base = restrito / parte
+        if not base.is_dir():
+            continue
+        for p in sorted(base.iterdir()):
+            if not p.is_dir() or not _DIA.fullmatch(p.name):
+                continue
+            try:
+                dia = dt.date.fromisoformat(p.name)
+            except ValueError:
+                continue
+            if (hoje_d - dia).days > dias:
+                shutil.rmtree(p)
+                apagadas[parte] += 1
+    return apagadas
+
+
+# ------------------------------------------------------------------------------------------------ a rodada
+
 def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, catalogo_pasta=None,
-          reler: bool = False, carregado_em: str | None = None) -> dict:
+          reler: bool = False, carregado_em: str | None = None, cadastro=None, fontes=(), manual=None,
+          restrito=None, config: dict | None = None, rejulgar: bool = False, sal=None, frentes=None) -> dict:
     """A carga inteira. Devolve {fontes: {fonte: {marca, pulada, linhas, recusadas, motivos}}, pessoas,
-    niveis: {situação: quantas}, semantica: [tabelas]}."""
+    niveis: {situação: quantas}, semantica: [tabelas]} e, quando rodam, `cadastro`, `coleta`, `agregados`, `retencao`
+    e `falhas` ({parte: tipo})."""
     dt.date.fromisoformat(em)  # a data inválida falha antes de qualquer gravação
     carregado_em = carregado_em or agora_utc()
+    if contrato.instante_utc(carregado_em) is None:
+        raise ValueError("carregado_em deve ser uma data e hora")
+    cfg = _config(config)
+    restrito = Path(restrito) if restrito is not None else None
     destino.preparar()
     cat = catalogo.carregar(catalogo_pasta)
     versao = cat[0]["versao_catalogo"]
     # o catálogo entra em toda rodada, como fonte própria: muda de versão sem que a entrada mude
     destino.gravar(FONTE_CATALOGO, f"catalogo:{versao}", carregado_em,
                    {"comportamento_catalogo": catalogo.linhas_comportamento_catalogo(catalogo_pasta)}, [])
-    fontes = []
+    resumo = {"fontes": {}, "pessoas": 0, "niveis": {}, "semantica": []}
+    falhas: dict[str, str] = {}
+    com_aceite, ligacao, fechado, apagar = None, None, False, set()
+    if cadastro is not None:
+        try:
+            sal = sal if sal is not None else cadastro_mod.ler_sal()
+            resumo["cadastro"], ligacao, com_aceite, apagar = _parte_cadastro(destino, cadastro, sal, carregado_em,
+                                                                              restrito)
+        except tabelas_pessoas.ErroDoDestino:
+            raise
+        except Exception as e:  # sem cadastro que se leia, nada é coletado nem carregado
+            falhas["cadastro"], fechado = type(e).__name__, True
+    custo = None
+    if fontes and not fechado:
+        if ligacao is None:
+            falhas["coleta"] = "sem cadastro: a coleta não roda"
+        else:
+            resumo["coleta"], custo = _parte_coleta(destino, list(fontes), ligacao, sal, cfg, carregado_em, versao,
+                                                    restrito, rejulgar)
+            resumo["falhas_das_fontes"] = sorted(n for n, r in resumo["coleta"]["fontes"].items() if "falha" in r)
+    cargas = []
     if sintetico_sp:
         s, p = semente_e_pessoas(sintetico_sp)
-        fontes.append((FONTE_SINTETICO, f"sintetico:{s}:{p}", sintetico.gerar(s, p)))
+        cargas.append((FONTE_SINTETICO, f"sintetico:{s}:{p}", sintetico.gerar(s, p), True))
     if entrada:
         marca, linhas = ler_entrada(entrada)
-        fontes.append((FONTE_ENTRADA, marca, linhas))
-    resumo = {"fontes": {}, "pessoas": 0, "niveis": {}, "semantica": []}
+        cargas.append((FONTE_ENTRADA, marca, linhas, True))
+    if manual:
+        marca, linhas = ler_manual(manual)
+        cargas.append((FONTE_MANUAL, marca, linhas, False))
     pessoas: dict[str, str | None] = {}
-    for fonte, marca, consolidado in fontes:
+    for fonte, marca, consolidado, substituir in cargas:
+        if fechado and fonte != FONTE_SINTETICO:
+            continue
         pulada = not reler and destino.ultima_marca(fonte) == marca
-        dados, recusadas = tabelas_pessoas.linhas_da_carga(consolidado, carregado_em, cat, fonte)
+        aceite = None if fonte == FONTE_SINTETICO else com_aceite
+        dados, recusadas = tabelas_pessoas.linhas_da_carga(consolidado, carregado_em, cat, fonte, aceite)
+        # quem pediu para apagar não volta pela entrada, em nenhuma rodada enquanto o pedido estiver no cadastro
+        dados = cadastro_mod.sem_as_pessoas(dados, apagar)
+        if not substituir and not rejulgar:  # o manual é incremental: o par de versões já carregado não volta
+            ja = destino.julgadas([c["conversa_id"] for c in dados["conversa_julgada"]])
+            repetidas = {c["conversa_id"] for c in dados["conversa_julgada"]
+                         if ja.get(c["conversa_id"]) == (c["versao_juiz"], c["versao_catalogo"])}
+            dados = {t: [l for l in v if l.get("conversa_id") not in repetidas] if t != "pessoa" else v
+                     for t, v in dados.items()}
         if not pulada:
-            destino.gravar(fonte, marca, carregado_em, dados, recusadas)
+            destino.gravar(fonte, marca, carregado_em, dados, recusadas, substituir=substituir)
         motivos: dict[str, int] = {}
         for r in recusadas:
             motivos[r["motivo"]] = motivos.get(r["motivo"], 0) + 1
@@ -126,17 +382,79 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
                                    "linhas": len(dados["conversa_julgada"]) + len(dados["pessoa_ocorrencia"]),
                                    "recusadas": len(recusadas), "motivos": motivos}
         pessoas.update({p["pessoa_id"]: p["time_id"] for p in dados["pessoa"]})
+        pessoas.update({c["pessoa_id"]: c["time_id_no_momento"] for c in dados["conversa_julgada"]})
     resumo["pessoas"] = len(pessoas)
     resumo["niveis"] = _nivel(destino, pessoas, cat, versao, em, carregado_em)
+    try:
+        lidas, origem_frentes = (agregados.ler_frentes(frentes, cat)[0], "instalacao") if frentes else ((), None)
+        resumo["agregados"] = _parte_agregados(destino, cat, em, carregado_em, lidas, origem_frentes)
+    except tabelas_pessoas.ErroDoDestino:
+        raise
+    except Exception as e:
+        falhas["agregados"] = type(e).__name__
+    if restrito is not None:
+        resumo["retencao"] = reter(restrito, carregado_em[:10], cfg["retencao"])
+    if custo is not None:
+        destino.gravar_custo([custo])
     resumo["semantica"] = destino.aplicar_semantica(semantica.carregar())
+    if falhas:
+        resumo["falhas"] = falhas
     return resumo
 
+
+# ------------------------------------------------------------------------------------------------ consulta
+
+def conferir_pedido(pedido) -> dict:
+    """O pedido da consulta individual, completo: `pessoa_id` (64 hexadecimais), `motivo` (`contestacao_a_pedido`),
+    `pedido_ref`, `tabelas_lidas` (uma lista sem repetição de `TABELAS_CONSULTA`; o nome é o da coluna do registro)
+    e `leitor_ref`. Qualquer falta, ou algo a mais, recusa sem ler; o erro não traz valor."""
+    campos = {"pessoa_id", "motivo", "pedido_ref", TABELAS_LIDAS, "leitor_ref"}
+    ok = (isinstance(pedido, dict) and set(pedido) == campos
+          and isinstance(pedido["pessoa_id"], str) and bool(_HEX64.fullmatch(pedido["pessoa_id"]))
+          and pedido["motivo"] == tabelas_pessoas.MOTIVO_CONSULTA
+          and isinstance(pedido["pedido_ref"], str) and bool(_REF.fullmatch(pedido["pedido_ref"]))
+          and isinstance(pedido["leitor_ref"], str) and bool(_REF.fullmatch(pedido["leitor_ref"]))
+          and isinstance(pedido[TABELAS_LIDAS], list) and bool(pedido[TABELAS_LIDAS])
+          and len(set(map(str, pedido[TABELAS_LIDAS]))) == len(pedido[TABELAS_LIDAS])
+          and all(t in tabelas_pessoas.TABELAS_CONSULTA for t in pedido[TABELAS_LIDAS]))
+    if not ok:
+        raise ConsultaRecusada("a consulta individual precisa do pedido completo: pessoa_id, motivo "
+                               f"{tabelas_pessoas.MOTIVO_CONSULTA}, pedido_ref, tabelas da lista e leitor_ref; "
+                               "nada foi lido")
+    return pedido
+
+
+def consulta_individual(destino, pedido, restrito, em: str | None = None) -> dict:
+    """Grava o acesso em `capacitacao_acesso_individual_registro` e só então lê; se a gravação falha, não lê. A saída
+    vai a `<restrito>/consultas/<dia>/<acesso_id>.json`. Devolve {acesso_id, arquivo, linhas: {tabela: n}}."""
+    pedido = conferir_pedido(pedido)
+    if restrito is None:
+        raise ConsultaRecusada("a consulta individual precisa do armazenamento restrito; nada foi lido")
+    em = em or agora_utc()
+    if contrato.instante_utc(em) is None:
+        raise ConsultaRecusada("em deve ser uma data e hora; nada foi lido")
+    acesso_id = secrets.token_hex(16)
+    destino.registrar_acesso({"acesso_id": acesso_id, "pessoa_id": pedido["pessoa_id"], "leitor_papel": "enablement",
+                              "leitor_ref": pedido["leitor_ref"], "motivo": pedido["motivo"],
+                              "pedido_ref": pedido["pedido_ref"], TABELAS_LIDAS: ",".join(pedido[TABELAS_LIDAS]),
+                              "em": em})
+    lido = destino.ler_individual(pedido["pessoa_id"], pedido[TABELAS_LIDAS])
+    pasta = Path(restrito) / "consultas" / em[:10] / pedido["pessoa_id"]
+    pasta.mkdir(parents=True, exist_ok=True)
+    arquivo = pasta / f"{acesso_id}.json"
+    arquivo.write_bytes(json.dumps(lido, ensure_ascii=False, indent=1).encode("utf-8") + b"\n")
+    return {"acesso_id": acesso_id, "arquivo": str(arquivo), "linhas": {t: len(v) for t, v in lido.items()}}
+
+
+# ------------------------------------------------------------------------------------------------ linha de comando
 
 def argumentos(argv=None):
     p = argparse.ArgumentParser(description="Carga local das tabelas de pessoas, no dublê SQLite.")
     p.add_argument("--sqlite", required=True)
     p.add_argument("--sintetico")
     p.add_argument("--entrada")
+    p.add_argument("--manual")
+    p.add_argument("--restrito")
     p.add_argument("--em", required=True)
     p.add_argument("--catalogo")
     p.add_argument("--reler", action="store_true")
@@ -148,7 +466,8 @@ def main(argv=None) -> int:
     from adaptadores import sqlite
     try:
         resumo = rodar(sqlite.Adaptador({"arquivo": a.sqlite, "texto_livre": "nao"}), sintetico_sp=a.sintetico,
-                       entrada=a.entrada, em=a.em, catalogo_pasta=a.catalogo, reler=a.reler)
+                       entrada=a.entrada, manual=a.manual, restrito=a.restrito, em=a.em, catalogo_pasta=a.catalogo,
+                       reler=a.reler)
     except (ValueError, OSError, tabelas_pessoas.ErroDoDestino) as e:
         print(f"CARGA: falhou ({type(e).__name__})", file=sys.stderr)
         return 2

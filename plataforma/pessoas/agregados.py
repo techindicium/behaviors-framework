@@ -425,7 +425,8 @@ def calcular(individuais: dict[str, list[dict]], catalogo: list[dict], mes_ref, 
     `motivos_internos` só serve aos testes, para ver qual regra escondeu a célula, e o job nunca o passa."""
     fim = fim_do_mes(mes_ref)
     inicio = fim - timedelta(days=JANELA_DIAS)
-    pessoas = individuais.get("pessoa", [])
+    # R2 da 7a (3b): só quem tem o aceite vigente conta; quem revogou sai de tudo, mesmo sem pedir para apagar
+    pessoas = [p for p in individuais.get("pessoa", []) if p.get("aceite_estado", "ativo") == "ativo"]
     g = grupos(pessoas)
     ocorrencias = [o for o in individuais.get("pessoa_ocorrencia", []) if o["pessoa_id"] in g]
     conversas = [c for c in individuais.get("conversa_julgada", []) if c["pessoa_id"] in g]

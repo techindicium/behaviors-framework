@@ -123,8 +123,9 @@ class TabelaPessoa(unittest.TestCase):
             self.assertIn(l["origem_cadastro"], tp.ORIGENS_CADASTRO)
         por_id = {l["pessoa_id"]: l for l in linhas}
         a, b = por_id[contrato.pessoa_id(A, SAL)], por_id[contrato.pessoa_id(B, SAL)]
-        self.assertEqual((a["time_id"], a["aceite_estado"], a["aceite_em"], a["revogado_em"]),
-                         ("time-1", "ativo", "2026-10-01T15:00:00Z", None))
+        # R1 da 7a: na tabela, só o dia do aceite; o instante fica no cadastro (R4: a referência na sua coluna)
+        self.assertEqual((a["time_id"], a["aceite_estado"], a["aceite_em"], a["revogado_em"], a["aceite_ref"]),
+                         ("time-1", "ativo", "2026-10-01", None, cadastro.aceite_ref(aceite(A))))
         self.assertEqual((b["aceite_estado"], b["revogado_em"]), ("revogado", "2026-11-01"))
         self.assertRegex(cadastro.aceite_ref(aceite(A)), contrato.ACEITE_REF)
         with self.assertRaises(ValueError):

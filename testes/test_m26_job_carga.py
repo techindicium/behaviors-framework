@@ -65,8 +65,9 @@ class Carga(unittest.TestCase):
     def test_sintetico_so_pessoas_ficticias(self):
         r = self.rodar(sintetico_sp="7:20")
         self.assertEqual(r["pessoas"], 20)
-        self.assertEqual(self.consulta("SELECT DISTINCT aceite_versao_termo, origem_cadastro FROM pessoa"),
-                         [("sintetico", "sintetico")])
+        # R4 da 7a: sem termo, a versão fica nula, e a referência vai na sua coluna
+        self.assertEqual(self.consulta("SELECT DISTINCT aceite_versao_termo, aceite_ref, origem_cadastro FROM pessoa"),
+                         [(None, "sintetico", "sintetico")])
         times = {t for (t,) in self.consulta("SELECT DISTINCT time_id FROM pessoa")}
         self.assertTrue(times <= {t for t, _ in tp.TIMES_FICTICIOS})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM pessoa_nivel_observado")[0][0], 20)

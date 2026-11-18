@@ -27,11 +27,13 @@ import re
 
 import semantica
 from tabelas_pessoas import (DA_EMPRESA, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS, VERSOES_ANTERIORES, Destino,
-                             ErroDoDestino, conferir_config, nome_valido)
+                             ErroDoDestino, conferir_config, nome_valido, tabelas_da_consulta)
 
 TIPO = {"texto": "STRING", "inteiro": "BIGINT", "logico": "BOOLEAN", "data": "DATE", "data_hora": "TIMESTAMP"}
 PROPRIEDADE = "bep.semantica.pessoas"
 DADOS = ("comportamento_catalogo", "pessoa", "conversa_julgada", "pessoa_ocorrencia")
+ACESSOS = "capacitacao_acesso_individual_registro"
+RETENCAO_PADRAO_HORAS = 168  # o padrão do Delta; a Instalação informa o seu
 
 
 _CLASSE = re.compile(r"[A-Z][A-Z0-9_.]{0,119}")
@@ -74,12 +76,26 @@ def merge(nome: str, fonte: str, colunas, chave) -> str:
 
 
 class Adaptador(Destino):
+    """O Delta guarda as versões anteriores da tabela (viagem no tempo): a linha apagada se lê até o `VACUUM` tirar os
+    arquivos que passaram da retenção da tabela (`delta.deletedFileRetentionDuration`, sete dias no padrão). O
+    adaptador não muda essa retenção (é configuração da plataforma); o admin informa o prazo que vale na Instalação em
+    `retencao_historico_horas`, e o `VACUUM` roda no apagar e em toda carga (`limpar_historico`)."""
     nome = "databricks"
+    guarda_historico = True
 
     def __init__(self, config: dict, executor=None):
         conferir_config(config)
         self.catalogo, self.schema = (nome_valido(config.get(k), k) for k in ("catalogo", "schema"))
+        horas = config.get("retencao_historico_horas", RETENCAO_PADRAO_HORAS)
+        if isinstance(horas, bool) or not isinstance(horas, int) or horas < 1:
+            raise ValueError("retencao_historico_horas: um inteiro de 1 em diante (a retenção da plataforma)")
+        self.retencao_historico_horas = horas
         self.executor = executor
+
+    def limpar_historico(self, tabelas) -> None:
+        """`VACUUM` de cada tabela, sem `RETAIN`: vale a retenção configurada na tabela, nunca zero."""
+        for t in tabelas:
+            self._sql(f"VACUUM {self._nome(t)}", rotulo=f"o apagar: limpar o histórico de {t}")
 
     def _nome(self, logico: str) -> str:
         return f"`{self.catalogo}`.`{self.schema}`.`{nome_valido(logico)}`"
@@ -227,18 +243,26 @@ class Adaptador(Destino):
         self._merge("pessoa", linhas)
 
     def apagar_pessoas(self, pedidos: list[dict], executado_em: str) -> int:
-        """Lê quais tabelas têm a pessoa, apaga por `MERGE ... DELETE` e grava o registro por último: se cair no meio,
-        a próxima rodada acha o que sobrou e registra."""
-        registrados = []
+        """Lê quais tabelas têm a pessoa, apaga por `MERGE ... DELETE`, tira o `pessoa_id` do registro de acessos (B1),
+        limpa o histórico das tabelas afetadas (B2) e grava o registro por último: se cair no meio, a próxima rodada
+        acha o que sobrou e registra."""
+        registrados, limpar = [], set()
         for p in pedidos:
-            afetadas = [t for t in INDIVIDUAIS if self._sql(
+            afetadas = [t for t in INDIVIDUAIS + (ACESSOS,) if self._sql(
                 f"SELECT 1 FROM {self._nome(t)} WHERE pessoa_id = :p LIMIT 1", {"p": p["pessoa_id"]},
                 f"o apagar: procurar em {t}")]
             for t in afetadas:
-                self._apagar(t, "pessoa_id", [p["pessoa_id"]], f"o apagar: em {t}")
+                if t == ACESSOS:
+                    self._sql(f"UPDATE {self._nome(t)} SET pessoa_id = NULL WHERE pessoa_id = :p",
+                              {"p": p["pessoa_id"]}, "o apagar: o registro de acessos")
+                else:
+                    self._apagar(t, "pessoa_id", [p["pessoa_id"]], f"o apagar: em {t}")
             if afetadas:
+                limpar.update(afetadas)
                 registrados.append({"pedido_id": p["pedido_id"], "pedido_em": p["pedido_em"],
-                                    "executado_em": executado_em, "tabelas_afetadas": ",".join(afetadas)})
+                                    "executado_em": executado_em, "tabelas_afetadas": ",".join(afetadas),
+                                    "expurgo_ate": self.expurgo_ate(executado_em)})
+        self.limpar_historico(sorted(limpar))
         self._merge("capacitacao_exclusao_registro", registrados)
         return len(registrados)
 
@@ -275,7 +299,7 @@ class Adaptador(Destino):
 
     def ler_individual(self, pessoa_id: str, tabelas: list[str]) -> dict[str, list[dict]]:
         return {t: self._ler(t, f"a consulta individual: {t}", "WHERE pessoa_id = :p", {"p": pessoa_id})
-                for t in tabelas}
+                for t in tabelas_da_consulta(tabelas)}
 
     def gravar_custo(self, linhas: list[dict]) -> None:
         self._merge("capacitacao_carga_custo", linhas)
