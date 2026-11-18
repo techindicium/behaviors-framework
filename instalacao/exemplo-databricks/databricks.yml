@@ -1,0 +1,88 @@
+# Exemplo da Indicium (Databricks): o job que carrega as tabelas de pessoas do BEP (M26, fase 1).
+#
+# Implantação a partir desta pasta, com o perfil que o admin escolher e os nomes da Instalação passados na hora
+# (nenhum fica neste arquivo). A implantação e cada rodada só com o OK do dono do produto:
+#   VARS="--var catalogo=<catalogo> --var schema=<schema>"
+#   databricks bundle validate --strict -p <perfil> $VARS
+#   databricks bundle deploy -p <perfil> $VARS
+#   databricks bundle run capacitacao_carga -p <perfil> $VARS --params sintetico=7:20
+# O horário diário sobe pausado (horario=PAUSED) e fica assim na fase 1.
+#
+# - Fontes: o sintético (pessoas fictícias geradas no job, parâmetro sintetico=<semente>:<pessoas>) e a entrada (um
+#   consolidado-pessoa/1 exportado pelo rodar.py, parâmetro entrada=<caminho num volume>). Vazio deixa a fonte fora.
+# - O consolidado só leva números, códigos e pseudônimos; a linha fora do contrato vai para
+#   capacitacao_carga_recusada com um código fechado, nunca com o valor.
+# - O texto livre fica desligado e fixo (--texto-livre nao): na fase 1 as tabelas de pessoas não gravam texto.
+# - O schema fica com 7 tabelas do BEP de pessoas: comportamento_catalogo, pessoa, conversa_julgada,
+#   pessoa_ocorrencia, pessoa_nivel_observado e as duas de controle (capacitacao_carga_estado e _recusada). O job
+#   cria as que não existem, falha sem apagar na de mesmo nome que não é dele e aplica a semântica (semantica/).
+# - Sobem para o workspace só o módulo de pessoas e quatro arquivos do plugin: juiz.py, validar_behaviors.py e
+#   checar_projeto.py (a pasta scripts da revisar-conduta tem só esses três) e frontmatter.py. Nada do registro.py,
+#   nada de rede, nada de conversa.
+bundle:
+  name: bep-capacitacao-carga
+
+sync:
+  paths:
+    - ../../plataforma/pessoas
+    - ../../bep/skills/revisar-conduta/scripts
+    - ../../bep/ferramentas/frontmatter.py
+
+variables:
+  catalogo:
+    description: Catálogo das tabelas de pessoas (já existe). Sem padrão; passe com --var.
+  schema:
+    description: Schema das tabelas de pessoas (já existe). Sem padrão; passe com --var.
+  horario:
+    description: O horário diário, PAUSED ou UNPAUSED. Fica pausado na fase 1.
+    default: PAUSED
+
+resources:
+  jobs:
+    capacitacao_carga:
+      name: capacitacao-carga (BEP)
+      description: Carrega as tabelas de pessoas do BEP (fase 1, sintético e teste R2), sem texto.
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      schedule:
+        quartz_cron_expression: "0 30 6 * * ?"
+        timezone_id: America/Sao_Paulo
+        pause_status: ${var.horario}
+      parameters:
+        - name: sintetico
+          default: ""
+        - name: entrada
+          default: ""
+        - name: em
+          default: ""
+        - name: reler
+          default: nao
+      tasks:
+        - task_key: carregar
+          spark_python_task:
+            python_file: ../../plataforma/pessoas/adaptadores/databricks_job.py
+            parameters:
+              - --catalogo
+              - ${var.catalogo}
+              - --schema
+              - ${var.schema}
+              - --sintetico
+              - "{{job.parameters.sintetico}}"
+              - --entrada
+              - "{{job.parameters.entrada}}"
+              - --em
+              - "{{job.parameters.em}}"
+              - --reler
+              - "{{job.parameters.reler}}"
+              - --texto-livre
+              - nao
+          environment_key: padrao
+      environments:
+        - environment_key: padrao
+          spec:
+            environment_version: "2"
+
+targets:
+  indicium:
+    default: true

@@ -1,0 +1,161 @@
+"""M26, frente 1c: a carga das tabelas de pessoas (`job.py`) no dublê SQLite. O sintético só gera pessoas fictícias;
+a entrada de fixture (`consolidado-1c.jsonl`, inventada) entra com as recusadas em código; a carga é idempotente; o
+nível observado é gravado para cada pessoa; nada usa a rede nem o relógio."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import re
+import shutil
+import socket
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+RAIZ = Path(__file__).resolve().parents[1]
+PESSOAS = RAIZ / "plataforma" / "pessoas"
+sys.path.insert(0, str(PESSOAS))
+
+import job  # noqa: E402
+import tabelas_pessoas as tp  # noqa: E402
+from adaptadores import sqlite  # noqa: E402
+
+ENTRADA = RAIZ / "testes" / "fixtures" / "pessoas" / "consolidado-1c.jsonl"
+EM = "2026-11-30"
+AGORA = "2026-11-30T09:00:00Z"
+HEX64 = re.compile(r"\b[0-9a-f]{64}\b")
+
+
+def sem_rede(*a, **k):
+    raise AssertionError("a carga tentou usar a rede")
+
+
+class Carga(unittest.TestCase):
+    def setUp(self):
+        self.pasta = Path(tempfile.mkdtemp())
+        self.arquivo = self.pasta / "t.db"
+        self.rede = mock.patch.object(socket, "socket", sem_rede)
+        self.rede.start()
+
+    def tearDown(self):
+        self.rede.stop()
+        shutil.rmtree(self.pasta, ignore_errors=True)
+
+    def destino(self):
+        return sqlite.Adaptador({"arquivo": self.arquivo, "texto_livre": "nao"})
+
+    def rodar(self, **k):
+        return job.rodar(self.destino(), em=EM, carregado_em=AGORA, **k)
+
+    def consulta(self, sql):
+        c = sqlite3.connect(str(self.arquivo))
+        try:
+            return c.execute(sql).fetchall()
+        finally:
+            c.close()
+
+    def contar(self):
+        return {n: self.consulta(f"SELECT COUNT(*) FROM {n}")[0][0] for n in tp.TABELAS}
+
+    def test_sintetico_so_pessoas_ficticias(self):
+        r = self.rodar(sintetico_sp="7:20")
+        self.assertEqual(r["pessoas"], 20)
+        self.assertEqual(self.consulta("SELECT DISTINCT aceite_ref, origem FROM pessoa"), [("sintetico", "sintetico")])
+        times = {t for (t,) in self.consulta("SELECT DISTINCT time_id FROM pessoa")}
+        self.assertTrue(times <= {f"time-ficticio-{i}" for i in (1, 2, 3)})
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM pessoa_nivel_observado")[0][0], 20)
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM comportamento_catalogo")[0][0], 10)
+
+    def test_entrada_com_recusadas_em_codigo(self):
+        r = self.rodar(entrada=ENTRADA)
+        f = r["fontes"]["entrada"]
+        self.assertEqual(f["recusadas"], 4)
+        self.assertEqual(f["motivos"], {"fora_do_formato": 1, "conversa_recusada": 1, "campo_proibido": 1,
+                                        "nao_e_objeto": 1})
+        motivos = {m for (m,) in self.consulta("SELECT motivo FROM capacitacao_carga_recusada")}
+        self.assertTrue(motivos <= set(tp.MOTIVOS))
+        self.assertEqual(self.consulta("SELECT DISTINCT origem, time_id FROM pessoa"), [("teste_r2", None)])
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada WHERE conversa_id = '" + "f" * 64 + "'"),
+                         [(0,)])
+        despejo = "\n".join(str(l) for n in tp.TABELAS for l in self.consulta(f"SELECT * FROM {n}"))
+        self.assertNotIn("valor-cru-de-teste", despejo)
+        self.assertNotIn("ontem", despejo)
+
+    def test_carga_idempotente_e_pula_a_mesma_marca(self):
+        self.rodar(sintetico_sp="3:4", entrada=ENTRADA)
+        antes = self.contar()
+        r = self.rodar(sintetico_sp="3:4", entrada=ENTRADA)
+        self.assertTrue(r["fontes"]["sintetico"]["pulada"] and r["fontes"]["entrada"]["pulada"])
+        self.assertEqual(self.contar(), antes)
+        r = self.rodar(sintetico_sp="3:4", entrada=ENTRADA, reler=True)
+        self.assertFalse(r["fontes"]["entrada"]["pulada"])
+        self.assertEqual(self.contar(), antes)
+
+    def test_nivel_calculado_sobre_a_tabela(self):
+        self.rodar(sintetico_sp="7:20")
+        situacoes = {s for (s,) in self.consulta("SELECT DISTINCT situacao FROM pessoa_nivel_observado")}
+        # o catálogo de hoje está todo em calibração: nenhum behavior decide nada
+        self.assertEqual(situacoes, {"sem_medidos"})
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM pessoa_nivel_observado WHERE nivel_observado IS NOT "
+                                       "NULL"), [(0,)])
+
+    def test_data_invalida_falha_antes_de_gravar(self):
+        with self.assertRaises(ValueError):
+            job.rodar(self.destino(), sintetico_sp="1:1", em="30/11/2026", carregado_em=AGORA)
+        self.assertFalse(self.arquivo.exists())
+
+    def test_sintetico_mal_escrito(self):
+        for errado in ("7", "a:b", "7:0", "7:5000"):
+            with self.subTest(errado), self.assertRaises(ValueError):
+                job.semente_e_pessoas(errado)
+
+    def test_linha_de_comando_so_contagens(self):
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            codigo = job.main(["--sqlite", str(self.arquivo), "--sintetico", "7:5", "--entrada", str(ENTRADA),
+                               "--em", EM])
+        self.assertEqual(codigo, 0)
+        texto = saida.getvalue()
+        self.assertIsNone(HEX64.search(texto))
+        self.assertEqual(json.loads(texto)["pessoas"], 7)
+
+    def test_linha_de_comando_falha_sem_texto(self):
+        erro = io.StringIO()
+        with contextlib.redirect_stderr(erro), contextlib.redirect_stdout(io.StringIO()):
+            codigo = job.main(["--sqlite", str(self.arquivo), "--entrada", str(self.pasta / "nao-existe.jsonl"),
+                               "--em", EM])
+        self.assertEqual(codigo, 2)
+        self.assertNotIn("nao-existe", erro.getvalue())
+
+
+class EntradaDaPlataforma(unittest.TestCase):
+    """O ponto de entrada do job na plataforma, com um executor que só anota (sem Spark)."""
+
+    def test_falha_so_com_o_tipo(self):
+        from adaptadores import databricks_job
+
+        class Quebra:
+            def sql(self, texto, parametros=None):
+                raise RuntimeError("valor-cru-de-teste")
+
+            def fonte_temporaria(self, *a):
+                raise RuntimeError("valor-cru-de-teste")
+
+        a = databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--sintetico", "1:1", "--em", EM])
+        r = databricks_job.rodar(a, Quebra())
+        self.assertIn("falha", r)
+        self.assertNotIn("valor-cru-de-teste", r["falha"])
+
+    def test_texto_livre_so_nao(self):
+        from adaptadores import databricks_job
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--texto-livre", "sim"])
+
+
+if __name__ == "__main__":
+    unittest.main()

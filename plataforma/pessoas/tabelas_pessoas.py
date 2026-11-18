@@ -1,0 +1,216 @@
+"""As tabelas de pessoas (M26, frente 1c; arquitetura §6, D-P23): colunas, chaves, as linhas da carga e a interface
+do destino. Agnóstico: o nome da plataforma de dados só aparece em `adaptadores/`.
+
+O módulo tem as tabelas, o leitor da semântica e os adaptadores dele, e não importa de `plataforma/tabelas/` (D-P23):
+as regras que valem lá valem aqui, escritas de novo:
+- **cinco tipos neutros** (`TIPOS`); o adaptador grava cada um no tipo da plataforma. As listas vão como texto
+  separado por vírgula;
+- **nomes só pela `nome_valido`**: nada de texto livre no SQL;
+- **idempotente:** o destino grava por `MERGE` na chave; rodar de novo não duplica;
+- **tabela de outro dono:** a de mesmo nome com outras colunas não é da carga; o destino falha (`ErroDoDestino`) sem
+  apagar nada. Na fase 1 não há versão anterior a recriar;
+- **nenhum texto de conversa:** `conversa_julgada` não tem tokens nem texto; `pessoa_ocorrencia` não tem texto livre
+  nem o nível da pessoa no momento (o nível observado mora na tabela dele).
+
+**Recusadas** (E1 da 7a): a linha do consolidado que não passa no `contrato.validar_consolidado` não entra; vai para
+`capacitacao_carga_recusada` com um **código fechado** (`MOTIVOS`), nunca a mensagem do validador, que pode trazer o
+nome de uma chave com texto. A ocorrência de uma conversa recusada é recusada também (`conversa_recusada`).
+
+Como se escreve um adaptador (`adaptadores/<nome>.py`, uma classe `Adaptador(Destino)` que recebe a configuração):
+1. `preparar()` cria as tabelas que não existem e falha na de outro dono;
+2. `ultima_marca(fonte)` devolve a marca guardada em `capacitacao_carga_estado`, ou None;
+3. `gravar(fonte, marca, carregado_em, dados, recusadas)`: tira as ocorrências antigas das conversas que chegam e as
+   recusadas antigas da fonte, grava cada tabela por `MERGE` e, por último, o estado. Numa transação, quando a
+   plataforma tem; sem ela, nessa ordem (se cair no meio, a próxima vez refaz o mesmo, sem duplicar);
+4. `ocorrencias(pessoas)` devolve as linhas de `pessoa_ocorrencia` das pessoas pedidas; `gravar_nivel(linhas)` grava
+   `pessoa_nivel_observado` por `MERGE`;
+5. `aplicar_semantica(semantica)` faz da semântica o que a plataforma tiver (comentários, chaves);
+6. não aceita `texto_livre` diferente de `nao` na configuração (na fase 1, o módulo não grava texto);
+7. a credencial vem do ambiente da plataforma, nunca de arquivo, nunca em mensagem de erro nem em log.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+
+import contrato
+
+TIPOS = ("texto", "inteiro", "logico", "data", "data_hora")
+ORIGENS_PESSOA = ("sintetico", "teste_r2")
+TIMES_FICTICIOS = 3
+VEREDITO_DA_TABELA = {"true": "praticou", "false": "oportunidade", "na": "na"}
+
+# lógico → (colunas [(nome, tipo)], chave). A ordem é a das colunas na tabela.
+TABELAS = {
+    "comportamento_catalogo": (
+        (("comportamento", "texto"), ("versao_catalogo", "texto"), ("titulo_pt", "texto"), ("titulo_en", "texto"),
+         ("dimensao", "texto"), ("nivel_esperado", "inteiro"), ("pilar_estudo", "texto"), ("origem", "texto"),
+         ("contexto", "texto"), ("conduzido_etapas", "texto"), ("conduzido_degraus", "texto"),
+         ("forca_grau", "texto"), ("forca_origem", "texto"), ("forca_tipo", "texto"), ("ponte_log", "texto"),
+         ("estado_medicao", "texto"), ("gabarito", "texto"), ("medido_em", "data")),
+        ("comportamento", "versao_catalogo")),
+    "pessoa": (
+        (("pessoa_id", "texto"), ("aceite_ref", "texto"), ("time_id", "texto"), ("origem", "texto"),
+         ("carregado_em", "data_hora")),
+        ("pessoa_id",)),
+    "conversa_julgada": (
+        (("conversa_id", "texto"), ("pessoa_id", "texto"), ("time_id_no_momento", "texto"), ("fonte_tipo", "texto"),
+         ("adaptador", "texto"), ("superficie", "texto"), ("contexto_bep", "texto"), ("degrau", "inteiro"),
+         ("nivel_fonte", "texto"), ("dia", "data"), ("idioma", "texto"), ("estado", "texto"),
+         ("eventos", "inteiro"), ("dimensoes_com_gatilho", "texto"), ("juizes", "inteiro"),
+         ("julgado_em", "data_hora"), ("versao_juiz", "texto"), ("versao_catalogo", "texto"),
+         ("carregado_em", "data_hora")),
+        ("conversa_id",)),
+    "pessoa_ocorrencia": (
+        (("conversa_id", "texto"), ("comportamento", "texto"), ("n", "inteiro"), ("pessoa_id", "texto"),
+         ("time_id_no_momento", "texto"), ("dia", "data"), ("dimensao", "texto"), ("veredito", "texto"),
+         ("motivo_na", "texto"), ("clausula_id", "texto"), ("ref", "texto"), ("etapa", "inteiro"),
+         ("conduzida", "logico"), ("julgado_por", "texto"), ("carregado_em", "data_hora")),
+        ("conversa_id", "comportamento", "n")),
+    "pessoa_nivel_observado": (
+        (("pessoa_id", "texto"), ("em", "data"), ("nivel_observado", "inteiro"), ("situacao", "texto"),
+         ("conversas_na_janela", "inteiro"), ("regra_versao", "texto"), ("versao_catalogo", "texto"),
+         ("time_id_no_momento", "texto"), ("carregado_em", "data_hora")),
+        ("pessoa_id", "em")),
+    "capacitacao_carga_estado": (
+        (("fonte", "texto"), ("marca", "texto"), ("linhas", "inteiro"), ("recusadas", "inteiro"),
+         ("carregado_em", "data_hora")),
+        ("fonte",)),
+    "capacitacao_carga_recusada": (
+        (("fonte", "texto"), ("marca", "texto"), ("linha", "inteiro"), ("motivo", "texto"),
+         ("carregado_em", "data_hora")),
+        ("fonte", "marca", "linha")),
+}
+INDIVIDUAIS = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado")
+AGREGADOS = ("comportamento_catalogo",)
+CONTROLE = ("capacitacao_carga_estado", "capacitacao_carga_recusada")
+
+# E1: os códigos fechados do motivo. Cada mensagem do `validar_consolidado` vira um deles pelo pedaço fixo do texto;
+# a que nenhum pedaço reconhece vira `outro`. O valor e o nome da chave nunca vão à tabela.
+MOTIVOS = ("nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da_lista", "falta_campo",
+           "fora_do_formato", "conversa_repetida", "sem_conversa", "pessoa_diferente", "ocorrencia_repetida",
+           "false_sem_clausula", "na_sem_motivo", "motivo_fora_de_na", "conversa_recusada", "outro")
+_MOTIVO_DA_MENSAGEM = (
+    ("não é um objeto", "nao_e_objeto"), ("tipo deve ser", "tipo_desconhecido"), ("campo proibido", "campo_proibido"),
+    ("campo fora da lista", "campo_fora_da_lista"), ("falta `", "falta_campo"), ("fora do formato", "fora_do_formato"),
+    ("conversa repetida", "conversa_repetida"), ("sem a linha da conversa", "sem_conversa"),
+    ("pessoa_id diferente", "pessoa_diferente"), ("ocorrência repetida", "ocorrencia_repetida"),
+    ("`false` sem clausula_id", "false_sem_clausula"), ("`na` sem motivo_na", "na_sem_motivo"),
+    ("motivo_na fora de `na`", "motivo_fora_de_na"))
+_LINHA = re.compile(r"^linha (\d+): ")
+_NOME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
+
+
+class ErroDoDestino(Exception):
+    """A plataforma de dados não gravou. A mensagem nunca leva credencial nem valor de linha."""
+
+
+def nome_valido(nome, onde: str = "nome") -> str:
+    """Nome de catálogo, schema ou tabela vindo da configuração: só letras, dígitos e `_`."""
+    if not isinstance(nome, str) or not _NOME.fullmatch(nome):
+        raise ValueError(f"{onde}: nome inválido; só letras, dígitos e _")
+    return nome
+
+
+def codigo_do_motivo(mensagem: str) -> str:
+    """O código fechado de uma mensagem do `validar_consolidado` (E1)."""
+    for pedaco, codigo in _MOTIVO_DA_MENSAGEM:
+        if pedaco in mensagem:
+            return codigo
+    return "outro"
+
+
+def time_ficticio(pessoa_id: str) -> str:
+    """O time de uma pessoa sintética: `time-ficticio-1` a `-3`, pelo pseudônimo. A pessoa real não tem time na fase
+    1 (nulo)."""
+    return f"time-ficticio-{int(pessoa_id[:8], 16) % TIMES_FICTICIOS + 1}"
+
+
+def marca_de(conteudo: bytes) -> str:
+    """A marca de uma entrada: o sha256 do conteúdo, em 16 hexadecimais. A mesma entrada, a mesma marca."""
+    return hashlib.sha256(conteudo).hexdigest()[:16]
+
+
+def _recusas(linhas: list[dict]) -> dict[int, str]:
+    """{nº da linha (de 1): código} das linhas recusadas, com a ocorrência da conversa recusada."""
+    recusa: dict[int, str] = {}
+    for erro in contrato.validar_consolidado(linhas):
+        m = _LINHA.match(erro)
+        if m:
+            recusa.setdefault(int(m.group(1)), codigo_do_motivo(erro))
+    ruins = {l.get("conversa_id") for i, l in enumerate(linhas, 1)
+             if i in recusa and isinstance(l, dict) and l.get("tipo") == "conversa"}
+    for i, l in enumerate(linhas, 1):
+        if i not in recusa and isinstance(l, dict) and l.get("tipo") == "ocorrencia" and l.get("conversa_id") in ruins:
+            recusa[i] = "conversa_recusada"
+    return recusa
+
+
+def linhas_da_carga(consolidado: list, carregado_em: str) -> tuple[dict[str, list[dict]], list[dict]]:
+    """({lógico: linhas} de `pessoa`, `conversa_julgada` e `pessoa_ocorrencia`, [{linha, motivo}]) de um
+    `consolidado-pessoa/1`. Só a ocorrência confirmada vai a `pessoa_ocorrencia`; a não confirmada sai calada (não é
+    erro). O catálogo entra à parte (`job.py`)."""
+    recusa = _recusas(consolidado)
+    conversas = {l["conversa_id"]: l for i, l in enumerate(consolidado, 1)
+                 if i not in recusa and l["tipo"] == "conversa"}
+    pessoas: dict[str, dict] = {}
+    julgadas, ocorrencias = [], []
+    for c in conversas.values():
+        sint = c["aceite_ref"] == "sintetico"
+        time_id = time_ficticio(c["pessoa_id"]) if sint else None
+        pessoas[c["pessoa_id"]] = {"pessoa_id": c["pessoa_id"], "aceite_ref": c["aceite_ref"], "time_id": time_id,
+                                   "origem": "sintetico" if sint else "teste_r2", "carregado_em": carregado_em}
+        julgadas.append({
+            "conversa_id": c["conversa_id"], "pessoa_id": c["pessoa_id"], "time_id_no_momento": time_id,
+            "fonte_tipo": c["fonte_tipo"], "adaptador": c.get("adaptador"), "superficie": c["superficie"],
+            "contexto_bep": c["contexto_bep"], "degrau": c["degrau"], "nivel_fonte": c.get("nivel_fonte"),
+            "dia": c["dia"], "idioma": c.get("idioma"), "estado": c["estado"], "eventos": c["eventos"],
+            "dimensoes_com_gatilho": ",".join(c["dimensoes_com_gatilho"]), "juizes": c["juizes"],
+            "julgado_em": c["julgado_em"], "versao_juiz": c["versao_juiz"], "versao_catalogo": c["versao_catalogo"],
+            "carregado_em": carregado_em})
+    for i, o in enumerate(consolidado, 1):
+        if i in recusa or o["tipo"] != "ocorrencia" or not o["confirmada"]:
+            continue
+        c = pessoas[o["pessoa_id"]]
+        ocorrencias.append({
+            "conversa_id": o["conversa_id"], "comportamento": o["behavior"], "n": o["n"], "pessoa_id": o["pessoa_id"],
+            "time_id_no_momento": c["time_id"], "dia": conversas[o["conversa_id"]]["dia"], "dimensao": o["dimensao"],
+            "veredito": VEREDITO_DA_TABELA[o["veredito"]], "motivo_na": o.get("motivo_na"),
+            "clausula_id": o.get("clausula_id"), "ref": o["ref"], "etapa": o["etapa"], "conduzida": o["conduzida"],
+            "julgado_por": o.get("julgado_por"), "carregado_em": carregado_em})
+    dados = {"pessoa": sorted(pessoas.values(), key=lambda p: p["pessoa_id"]), "conversa_julgada": julgadas,
+             "pessoa_ocorrencia": ocorrencias}
+    return dados, [{"linha": i, "motivo": m} for i, m in sorted(recusa.items())]
+
+
+class Destino:
+    """Base dos adaptadores de plataforma de dados das tabelas de pessoas. `nome` identifica o adaptador."""
+
+    nome = ""
+
+    def preparar(self) -> None:
+        raise NotImplementedError
+
+    def ultima_marca(self, fonte: str) -> str | None:
+        raise NotImplementedError
+
+    def gravar(self, fonte: str, marca: str, carregado_em: str, dados: dict[str, list[dict]],
+               recusadas: list[dict]) -> None:
+        raise NotImplementedError
+
+    def ocorrencias(self, pessoas: list[str]) -> list[dict]:
+        raise NotImplementedError
+
+    def gravar_nivel(self, linhas: list[dict]) -> None:
+        raise NotImplementedError
+
+    def aplicar_semantica(self, semantica: dict[str, dict]) -> list[str]:
+        """Devolve os nomes lógicos das tabelas em que aplicou alguma coisa."""
+        raise NotImplementedError
+
+
+def conferir_config(config: dict) -> None:
+    """O que todo adaptador confere na configuração: o texto livre desligado (na fase 1 o módulo não grava texto)."""
+    if str(config.get("texto_livre", "nao")) != "nao":
+        raise ValueError("texto_livre: na fase 1 as tabelas de pessoas não gravam texto; só `nao`")

@@ -1,0 +1,37 @@
+{
+ "formato": "semantica/1",
+ "nota": "A camada semântica do controle da carga das tabelas de pessoas (M26): até onde cada fonte foi lida e o que foi recusado. Nada de valor de linha: a recusada leva só o número da linha e um código.",
+ "idiomas": ["pt", "en"],
+ "pecas": {
+  "capacitacao_carga_estado": {
+   "tipo": "tabela",
+   "descricao": {"pt": "Até onde a carga leu cada fonte: a marca da última entrada carregada e quantas linhas entraram e foram recusadas.", "en": null},
+   "grao": {"pt": "Uma fonte da carga.", "en": null},
+   "chave": ["fonte"],
+   "relacoes": [],
+   "dimensoes": ["fonte"],
+   "colunas": {
+    "fonte": {"descricao": {"pt": "A fonte: catalogo (o catálogo, em toda rodada), sintetico ou entrada.", "en": null}, "formato": "texto", "valores": ["catalogo", "sintetico", "entrada"], "de_onde": "a carga"},
+    "marca": {"descricao": {"pt": "A marca da última entrada carregada: o sha256 do conteúdo, ou a semente e o número de pessoas do sintético. A mesma marca não é carregada de novo.", "en": null}, "formato": "texto", "de_onde": "a carga"},
+    "linhas": {"descricao": {"pt": "Quantas linhas do consolidado entraram.", "en": null}, "formato": "inteiro", "de_onde": "a carga"},
+    "recusadas": {"descricao": {"pt": "Quantas linhas do consolidado foram recusadas.", "en": null}, "formato": "inteiro", "de_onde": "a carga"},
+    "carregado_em": {"descricao": {"pt": "Quando a carga gravou o estado.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"}
+   }
+  },
+  "capacitacao_carga_recusada": {
+   "tipo": "tabela",
+   "descricao": {"pt": "As linhas do consolidado que não passaram na conferência do contrato, com um código fechado. Nunca o valor da linha nem a mensagem do validador.", "en": null},
+   "grao": {"pt": "Uma linha recusada de uma entrada.", "en": null},
+   "chave": ["fonte", "marca", "linha"],
+   "relacoes": [{"colunas": ["fonte"], "peca": "capacitacao_carga_estado", "colunas_da_peca": ["fonte"], "cardinalidade": "N:1"}],
+   "dimensoes": ["fonte", "motivo"],
+   "colunas": {
+    "fonte": {"descricao": {"pt": "A fonte da linha.", "en": null}, "formato": "texto", "valores": ["catalogo", "sintetico", "entrada"], "de_onde": "a carga"},
+    "marca": {"descricao": {"pt": "A marca da entrada de onde a linha veio.", "en": null}, "formato": "texto", "de_onde": "a carga"},
+    "linha": {"descricao": {"pt": "O número da linha no consolidado, de 1 em diante.", "en": null}, "formato": "inteiro", "de_onde": "a carga"},
+    "motivo": {"descricao": {"pt": "Por que a linha foi recusada, num código fechado.", "en": null}, "formato": "texto", "valores": ["nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da_lista", "falta_campo", "fora_do_formato", "conversa_repetida", "sem_conversa", "pessoa_diferente", "ocorrencia_repetida", "false_sem_clausula", "na_sem_motivo", "motivo_fora_de_na", "conversa_recusada", "outro"], "de_onde": "tabelas_pessoas.codigo_do_motivo"},
+    "carregado_em": {"descricao": {"pt": "Quando a carga gravou a linha.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"}
+   }
+  }
+ }
+}

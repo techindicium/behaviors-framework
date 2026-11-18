@@ -1,0 +1,35 @@
+{
+ "formato": "semantica/1",
+ "nota": "A camada semântica das tabelas de pessoas sem pessoa (M26). Na fase 1, só o catálogo de behaviors; os agregados por time e por dimensão entram na fase 3.",
+ "idiomas": ["pt", "en"],
+ "pecas": {
+  "comportamento_catalogo": {
+   "tipo": "tabela",
+   "descricao": {"pt": "O catálogo de behaviors de pessoas (pessoas-v1), uma linha por behavior em cada versão do catálogo. Diz o nível esperado, a dimensão, quando a prática é conduzida pelo BEP e se o behavior já decide alguma coisa (medido) ou ainda está em calibração.", "en": null},
+   "grao": {"pt": "Um behavior numa versão do catálogo.", "en": null},
+   "chave": ["comportamento", "versao_catalogo"],
+   "relacoes": [],
+   "dimensoes": ["dimensao", "nivel_esperado", "pilar_estudo", "origem", "contexto", "estado_medicao", "gabarito"],
+   "colunas": {
+    "comportamento": {"descricao": {"pt": "O nome do behavior.", "en": null}, "formato": "texto (pessoa-...)", "de_onde": "BEHAVIOR.md: name"},
+    "versao_catalogo": {"descricao": {"pt": "A versão do catálogo: muda quando qualquer behavior ou o CATALOGO.md muda.", "en": null}, "formato": "12 caracteres hexadecimais", "de_onde": "catalogo.versao_catalogo"},
+    "titulo_pt": {"descricao": {"pt": "O título do behavior em português.", "en": null}, "formato": "texto", "de_onde": "BEHAVIOR.md: o título"},
+    "titulo_en": {"descricao": {"pt": "O título em inglês; nulo na fase 1.", "en": null}, "formato": "texto ou nulo", "de_onde": "a fase 3"},
+    "dimensao": {"descricao": {"pt": "A dimensão do behavior.", "en": null}, "formato": "texto", "valores": ["delegar", "descrever", "verificar", "responder"], "de_onde": "BEHAVIOR.md: metadata.dimensao"},
+    "nivel_esperado": {"descricao": {"pt": "O nível de uso da IA em que se espera o behavior, de 1 a 4.", "en": null}, "formato": "inteiro", "valores": ["1", "2", "3", "4"], "de_onde": "BEHAVIOR.md: metadata.nivel_esperado"},
+    "pilar_estudo": {"descricao": {"pt": "O pilar do estudo de mercado de onde vem o behavior.", "en": null}, "formato": "texto", "de_onde": "BEHAVIOR.md: metadata.pilar_estudo"},
+    "origem": {"descricao": {"pt": "Quem escreveu o behavior: o core, ou a Instalação.", "en": null}, "formato": "texto", "valores": ["core"], "de_onde": "o catálogo do módulo"},
+    "contexto": {"descricao": {"pt": "Em que conversas o behavior vale.", "en": null}, "formato": "texto", "de_onde": "BEHAVIOR.md: metadata.contexto"},
+    "conduzido_etapas": {"descricao": {"pt": "As etapas do BEP em que a prática é conduzida, separadas por vírgula; vazio quando nunca.", "en": null}, "formato": "texto separado por vírgula", "de_onde": "BEHAVIOR.md: metadata.conduzido_etapas"},
+    "conduzido_degraus": {"descricao": {"pt": "Os degraus em que a condução vale, separados por vírgula, ou todos; vazio quando nunca.", "en": null}, "formato": "texto separado por vírgula", "de_onde": "BEHAVIOR.md: metadata.conduzido_degraus"},
+    "forca_grau": {"descricao": {"pt": "O grau da evidência que sustenta o behavior.", "en": null}, "formato": "texto", "de_onde": "BEHAVIOR.md: metadata.forca_grau"},
+    "forca_origem": {"descricao": {"pt": "De onde vem a evidência.", "en": null}, "formato": "texto", "de_onde": "BEHAVIOR.md: metadata.forca_origem"},
+    "forca_tipo": {"descricao": {"pt": "O tipo da evidência.", "en": null}, "formato": "texto", "de_onde": "BEHAVIOR.md: metadata.forca_tipo"},
+    "ponte_log": {"descricao": {"pt": "Quanto o log da conversa mostra do behavior.", "en": null}, "formato": "texto", "de_onde": "BEHAVIOR.md: metadata.ponte_log"},
+    "estado_medicao": {"descricao": {"pt": "Se o behavior já decide o nível observado (medido) ou só se mostra (em_calibracao).", "en": null}, "formato": "texto", "valores": ["medido", "em_calibracao"], "de_onde": "BEHAVIOR.md: metadata.estado"},
+    "gabarito": {"descricao": {"pt": "No behavior medido, se o gabarito que o mediu foi validado; o medido com gabarito não validado é provisório. Nulo em calibração.", "en": null}, "formato": "texto ou nulo", "valores": ["validado", "nao_validado"], "de_onde": "BEHAVIOR.md: metadata.gabarito"},
+    "medido_em": {"descricao": {"pt": "Quando o behavior passou a medido; nulo na fase 1.", "en": null}, "formato": "data ou nulo", "de_onde": "a medição (fase 2)"}
+   }
+  }
+ }
+}
