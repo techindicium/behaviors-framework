@@ -102,6 +102,41 @@ class Nomes(unittest.TestCase):
             with self.subTest(texto):
                 self.assertEqual(mascara.Mascara().texto(texto), texto)
 
+    def test_sem_sinal_nao_e_nome(self):
+        """Retorno da 7a na máscara: a sequência com maiúscula só vira pessoa com um sinal (primeiro nome comum,
+        título, saudação, artigo ou preposição antes, e-mail depois, lista da Instalação)."""
+        for texto in ("Segue o fechamento por região: Norte 1.200, Sul 800, Leste 950.",
+                      "Resumo: orçamento aprovado e contratação adiada.",
+                      "Selecione os dados, vá em Inserir, Tabela Dinâmica, arraste Região para linhas e Vendas.",
+                      "Envia para o grupo: Pessoal, a reunião mudou.",
+                      "1) Novidades de novembro; 2) O mês em resumo; 3) Fechando o ano.",
+                      "o relatório anual do Observatório do Trabalho Remoto",
+                      "The Friday meeting has been rescheduled.",
+                      "A Tabela de preços saiu.",
+                      "cole na aba Resumo e confira",
+                      "o mesmo para o Time Comercial"):
+            with self.subTest(texto):
+                self.assertEqual(mascara.Mascara().texto(texto), texto)
+
+    def test_com_sinal_e_nome(self):
+        casos = (("Bruno pediu o relatório.", "[pessoa-1] pediu o relatório."),
+                 ("- Carla\n- Revisar", "- [pessoa-1]\n- Revisar"),
+                 ("ligue para Quintela amanhã", "ligue para [pessoa-1] amanhã"),
+                 ("cc Teodora Quintela", "cc [pessoa-1]"),
+                 ("a Sra. Quitéria Bastos assinou", "a Sra. [pessoa-1] assinou"))
+        for texto, esperado in casos:
+            with self.subTest(texto):
+                self.assertEqual(mascara.Mascara().texto(texto), esperado)
+
+    def test_primeiros_nomes_so_dados(self):
+        import primeiros_nomes
+        self.assertGreater(len(primeiros_nomes.PRIMEIROS_NOMES), 100)
+        self.assertTrue(all(n == mascara._chave(n) and " " not in n for n in primeiros_nomes.PRIMEIROS_NOMES))
+        fonte = (PESSOAS / "primeiros_nomes.py").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^(?:import|from|def|class) ", fonte, re.M), [])
+        # nada da lista é palavra que nunca é nome
+        self.assertEqual(primeiros_nomes.PRIMEIROS_NOMES & (mascara.PULAR | mascara.ORGANIZACAO), set())
+
 
 class Deslocamento(unittest.TestCase):
     """Retorno da 7a na 1b (M1, item 1): a troca recortava o original nas posições da cópia sem acento."""

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import shutil
 import sqlite3
 import sys
@@ -404,6 +405,22 @@ class Plataforma(unittest.TestCase):
         self.assertIn("FOREIGN KEY (pessoa_id) REFERENCES `cat_teste`.`sch_teste`.`pessoa`", texto)
         self.assertIn("bep.semantica.pessoas", texto)
 
+    def test_toda_fk_cita_a_chave_do_destino(self):
+        """Retorno da segunda rodada na plataforma: a FK que não cita a PK inteira do destino é recusada
+        (SQLSTATE XXKCM). Cada FK cita exatamente as colunas da chave do destino, na ordem, com os mesmos tipos."""
+        fks = [s for _, s in self.d.sql_da_semantica(semantica.carregar(), list(tp.TABELAS)) if "FOREIGN KEY" in s]
+        self.assertTrue(fks)
+        for s in fks:
+            with self.subTest(s[:60]):
+                m = re.search(r"`(\w+)` ADD CONSTRAINT \w+ FOREIGN KEY \(([^)]*)\) REFERENCES `[^`]+`\.`[^`]+`\."
+                              r"`(\w+)` \(([^)]*)\)", s)
+                de, cols, para, cols_para = m.group(1), m.group(2).split(", "), m.group(3), m.group(4).split(", ")
+                self.assertEqual(tuple(cols_para), tuple(tp.TABELAS[para][1]))
+                tipos, tipos_para = dict(tp.TABELAS[de][0]), dict(tp.TABELAS[para][0])
+                self.assertEqual([tipos[c] for c in cols], [tipos_para[c] for c in cols_para])
+        # a relação com o catálogo, que não leva a versão, fica só no comentário
+        self.assertFalse(any("REFERENCES `cat_teste`.`sch_teste`.`comportamento_catalogo`" in s for s in fks))
+
 
 class Semantica(unittest.TestCase):
     GRUPOS = {"individuais.json": tp.INDIVIDUAIS, "agregados.json": tp.AGREGADOS, "controle.json": tp.CONTROLE}
@@ -446,6 +463,9 @@ class Semantica(unittest.TestCase):
             "falta descrição, formato": lambda p: p["conversa_julgada"]["colunas"]["dia"].pop("de_onde"),
             "as colunas não são": lambda p: p["conversa_julgada"]["colunas"].pop("dia"),
             "tabela sem semântica": lambda p: p.pop("pessoa_nivel_observado"),
+            "não cita a chave de comportamento_catalogo": lambda p: p["pessoa_ocorrencia"]["relacoes"][2].pop(
+                "so_descritiva"),
+            "so_descritiva da relação": lambda p: p["pessoa_ocorrencia"]["relacoes"][2].update(so_descritiva="sim"),
         }
         for pedaco, mexer in casos.items():
             with self.subTest(pedaco):
