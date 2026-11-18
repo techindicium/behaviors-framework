@@ -51,10 +51,23 @@ ATRIBUTOS = {
     "agente_pai": ("parent_agent_id", "parent_agent.id"),
     "agente_tipo": ("agent_type",),
     "servico": ("service.name",),
+    # o uso (D106, `uso.py`): os atributos do `api_request` da telemetria do Claude. O cache gravado vem num número só;
+    # os dois marcados (?) são a divisão em 5 minutos e 1 hora, que a documentação lida não traz: sem eles, tudo vai
+    # para 5 minutos, com a marca `cache_sem_divisao`
+    "modelo": ("model",),
+    "tokens_entrada": ("input_tokens",),
+    "tokens_saida": ("output_tokens",),
+    "tokens_cache_lido": ("cache_read_tokens",),
+    "tokens_cache_gravado": ("cache_creation_tokens",),
+    "tokens_cache_gravado_5m": ("cache_creation_5m_tokens",),  # (?)
+    "tokens_cache_gravado_1h": ("cache_creation_1h_tokens",),  # (?)
+    "custo_usd": ("cost_usd",),
+    # quem usa o Claude, só para contar pessoas distintas no `chamadas_de_skill` (X4); nunca sai da operação
+    "usuario": ("user.account_uuid", "user.id", "user.email"),
 }
 
 # Os eventos da telemetria que viram conversa. O resto (api_request, api_error, plugin_loaded...) é contado e fica
-# de fora, como as linhas de sobrecarga no extrator da F1.
+# de fora, como as linhas de sobrecarga no extrator da F1. O `api_request` é lido à parte, pelo `uso.py` (D106).
 TRATADOS = ("user_prompt", "assistant_response", "tool_result", "tool_decision", "subagent_completed")
 GENERICOS = ("mcp_tool", "custom", "third-party")
 RECUSAS = ("reject", "rejected", "deny", "denied")
