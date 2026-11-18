@@ -770,15 +770,19 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--fechar", action="store_true", help="consolida o que houver (a sessão que fechou no meio)")
     c.add_argument("--sessao", action="store_true", help="grava também o P/pratica.jsonl (o modo da sessão)")
     c.add_argument("--projeto")
-    c.add_argument("--conversa-local")
     c.add_argument("--em", help="data e hora UTC do fecho (padrão: agora)")
     c.add_argument("--catalogo", type=Path)
     a = ap.parse_args(argv)
     if a.comando == "preparar":
         linhas = contrato.ler_jsonl(a.conversa)
+        conversa = a.id or a.conversa.stem
         if a.projeto:
+            # na sessão, a conversa é o `sessao_claude`, o nome da P: é por ele que o `julgadas` do perfil a acha
+            conversa = Path(a.pasta).resolve().name
+            if a.id and a.id != conversa:
+                raise SystemExit("na sessão, o id da conversa é o nome da pasta P (o sessao_claude); --id diferente")
             linhas = conversa_da_sessao(linhas, a.projeto)
-        for arq in preparar(linhas, a.pasta, a.juizes, a.id or a.conversa.stem, a.catalogo, sessao=bool(a.projeto)):
+        for arq in preparar(linhas, a.pasta, a.juizes, conversa, a.catalogo, sessao=bool(a.projeto)):
             print(f"DOSSIE: {arq.relative_to(a.pasta).as_posix()}")
         return 0
     r = consolidar(a.pasta, a.fechar, a.catalogo)
@@ -789,7 +793,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         if a.sessao:
             res = _ler_json(a.pasta / ARQ_RESULTADO)
-            gravar_pratica(a.pasta, pratica(res, a.em or _agora(), a.conversa_local, a.projeto))
+            gravar_pratica(a.pasta, pratica(res, a.em or _agora(), Path(a.pasta).resolve().name, a.projeto))
         print("CONSOLIDADO: ok")
     return 0
 

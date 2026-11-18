@@ -173,6 +173,16 @@ class Consumo(unittest.TestCase):
         self.assertEqual((l["leitura"], l["dimensao"], l["config"], l["caso"]),
                          ("primeira", "todas", "pessoas-1", "aponta-t1"))
 
+    def test_o_texto_depois_do_pedido_fica_fora_da_pasta(self):
+        """O workflow da rodada 1 pôs uma instrução depois do ponto final, na mesma linha; o caminho tem ponto e
+        espaço (usuario, Iniciativas IA)."""
+        arq = self.tmp / "agent-e.jsonl"
+        transcricao(arq, "C:/u/m.lima/Iniciativas IA/pessoas-4/e92165e86236")
+        texto = arq.read_bytes().decode("utf-8").replace("e92165e86236.", "e92165e86236. Ao terminar, responda só ok.")
+        arq.write_bytes(texto.encode("utf-8"))
+        l = mp.ler_transcricao(arq)
+        self.assertEqual((l["config"], l["caso"]), ("pessoas-4", "e92165e86236"))
+
     def test_segunda_leitura_e_o_que_nao_e_juiz(self):
         transcricao(self.tmp / "agent-b.jsonl", "/x/pessoas-4/c1", leitura="Segunda leitura")
         self.assertEqual(mp.ler_transcricao(self.tmp / "agent-b.jsonl")["leitura"], "segunda")

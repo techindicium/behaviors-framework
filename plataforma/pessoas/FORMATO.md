@@ -153,7 +153,7 @@ Uma linha por ocorrência de um behavior julgado numa conversa (o grão da `pess
 |---|---|
 | `esquema` | `"pratica/1"` |
 | `em` | data e hora UTC do fecho |
-| `conversa` | o id local da conversa anotada |
+| `conversa` | o `sessao_claude` da conversa julgada, que é o nome da pasta `<P>`; o `preparar --projeto` e o `consolidar --sessao` o tiram do nome da `<P>`, e é por ele que o `julgadas` do perfil casa a conversa com a `<P>` (sem isso, a prática contaria duas vezes) |
 | `projeto` | o id do projeto |
 | `behavior`, `dimensao`, `veredito`, `clausula_id`, `ref` | como no consolidado |
 | `conduzida`, `confirmada` | lógicos |

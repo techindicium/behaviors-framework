@@ -42,7 +42,9 @@ BYTES_POR_TOKEN = 3  # conservador para português com JSON (o juiz de conduta u
 SAIDA_POR_AGENTE = 3000
 ABAIXO_POR_BEHAVIOR, ABAIXO_NO_TOTAL = 1, 3
 COMPONENTES = ("entrada", "saida", "cache_lido", "cache_escrito_5m", "cache_escrito_1h")
-PEDIDO = re.compile(r"(Revisão|Segunda leitura) da prática da pessoa, dimensão (\w+), na pasta (.+?)\.?\s*$", re.M)
+# a pasta vai até o ponto final do pedido; o que o orquestrador põe depois, na mesma linha, fica fora
+PEDIDO = re.compile(r"(Revisão|Segunda leitura) da prática da pessoa, dimensão (\w+), na pasta (.+?)(?:\.(?=\s|$)|\s*$)",
+                    re.M)
 
 
 # ------------------------------------------------------------------------------------------------ estimar

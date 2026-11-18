@@ -581,6 +581,46 @@ class Pasta(unittest.TestCase):
             self.assertEqual(jp.degrau_da_sabatina(proj), esperado, valor)
             shutil.rmtree(proj)
 
+    def test_sessao_de_ponta_a_ponta_o_pratica_casa_com_a_P(self):
+        """A condição da aa para a junção: o `conversa` do `pratica/1` é o `sessao_claude`, o nome da `<P>`; é por
+        ele que o `julgadas` do perfil (2b1) acha a conversa já julgada. Outro id faria a prática contar duas vezes."""
+        proj = self.projeto("2")
+        P = self.tmp / "pessoas" / "0f3c9a2e-sessao-teste"
+        with contextlib.redirect_stdout(io.StringIO()):
+            jp.main(["preparar", "--projeto", str(proj), "--conversa", str(FIXTURES / "conversa1-projeto.jsonl"),
+                     "--pasta", str(P), "--juizes", "1"])
+        self.assertEqual(jp._ler_json(P / jp.ARQ_CONTEXTO)["conversa"], P.name)
+        primeiro = next(e for e in jp.ler_eventos(P) if e["id"] == "E0001")
+        for leitura, esperado in (("primeira", "SEGUNDA: todas"), ("segunda", "CONSOLIDADO: ok")):
+            base = P / jp.TODAS / ("" if leitura == "primeira" else "segunda")
+            dossie = jp._ler_json(base / jp.ARQ_DOSSIE)
+            self.assertEqual(dossie["conversa"], P.name)
+            itens = [{"comportamento": c["name"], "achado": "visto", "ocorrencias": [
+                {"responsavel": "pessoa", "veredito": "na", "ref": "E0001", "motivo_na": "lacuna",
+                 "citacoes": [{"ref": "E0001", "trecho_literal": juiz.texto_visivel(primeiro).strip()[:12]}]}]}
+                     for c in dossie["comportamentos"]]
+            jp._gravar_json(base / jp.ARQ_JULGAMENTO, {
+                "esquema": jp.ESQUEMA_JULGAMENTO, "conversa": P.name, "dimensao": jp.TODAS, "leitura": leitura,
+                "versao_catalogo": dossie["versao_catalogo"], "versao_juiz": jp.VERSAO_JUIZ, "julgamentos": itens})
+            saida = io.StringIO()
+            with contextlib.redirect_stdout(saida):
+                jp.main(["consolidar", "--pasta", str(P), "--sessao", "--em", "2026-11-18T12:00:00Z",
+                         "--projeto", "projeto-teste"])
+            self.assertEqual(saida.getvalue().splitlines(), [esperado])
+        linhas = contrato.ler_jsonl(P / jp.ARQ_PRATICA)
+        self.assertTrue(linhas)
+        # no lugar do `julgadas` da 2b1: as conversas do pratica.jsonl casam com as pastas P, uma a uma
+        julgadas = {l["conversa"] for l in linhas}
+        self.assertEqual(julgadas, {p.name for p in P.parent.iterdir() if p.is_dir()})
+        for l in linhas:
+            self.assertEqual(erros_do_esquema(l, jp._ler_json(ESQUEMA_PRATICA)), [], l["behavior"])
+
+    def test_sessao_recusa_id_diferente_do_nome_da_P(self):
+        proj = self.projeto("2")
+        with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
+            jp.main(["preparar", "--projeto", str(proj), "--conversa", str(FIXTURES / "conversa1-projeto.jsonl"),
+                     "--pasta", str(self.tmp / "abcdef12-sessao"), "--juizes", "1", "--id", "outro-id-1"])
+
     def test_sessao_nao_grava_fora_de_P(self):
         proj = self.projeto("2")
         conversa = self.tmp / "conversa1.jsonl"
@@ -685,13 +725,13 @@ class Pasta(unittest.TestCase):
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
             jp.main(["consolidar", "--pasta", str(self.P), "--sessao", "--em", "2026-11-18T12:00:00Z",
-                     "--projeto", "projeto-teste", "--conversa-local", "anotada-1"])
+                     "--projeto", "projeto-teste"])
         self.assertEqual(saida.getvalue().splitlines(), ["CONSOLIDADO: ok"])
         linhas = contrato.ler_jsonl(self.P / jp.ARQ_PRATICA)
         self.assertEqual(len(linhas), len(self.resultado()["ocorrencias"]))
         for l in linhas:
             self.assertEqual(l["esquema"], "pratica/1")
-            self.assertEqual((l["projeto"], l["conversa"], l["juizes"]), ("projeto-teste", "anotada-1", 1))
+            self.assertEqual((l["projeto"], l["conversa"], l["juizes"]), ("projeto-teste", self.P.name, 1))
             self.assertEqual(l["gatilho"], l["veredito"] in ("true", "false"))
             self.assertFalse({"texto", "trecho", "trecho_literal", "achado", "clausula", "citacoes"} & set(l))
             self.assertEqual(erros_do_esquema(l, jp._ler_json(ESQUEMA_PRATICA)), [], l["behavior"])
