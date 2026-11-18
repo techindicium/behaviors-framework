@@ -111,16 +111,19 @@ def preparar_uma(arquivo: Path, proibidos: dict, aceite: str) -> tuple[list[dict
         return None, "formato_mudou", None
     except Exception as e:  # o tipo só (a mensagem pode trazer o id cru)
         return None, f"erro_na_extracao:{type(e).__name__}", None
-    sessao = bruta["cabecalho"]["chave"]["sessao_claude"]
-    linhas = [bruta["cabecalho"]] + bruta["eventos"]
-    fonte = {"tipo": "conversa_pronta", "adaptador": "arquivo", "versao_adaptador": extrator.VERSAO}
-    conversa = contrato.converter_1_2(linhas, {"bep": "sim", "degrau": None, "aceite_ref": aceite, "fonte": fonte,
-                                               "superficie": "code"})
-    conversa = mascara.mascarar_conversa(conversa, nomes=proibidos["nomes"])
-    if mascara.conferir(conversa, proibidos):
-        return None, "parada_pela_conferencia", None
-    if contrato.validar_conversa(conversa):
-        return None, "fora_do_conversa_2", None
+    try:  # D6 da 7a: o resto do preparo também pula e conta, só pelo tipo do erro
+        sessao = bruta["cabecalho"]["chave"]["sessao_claude"]
+        linhas = [bruta["cabecalho"]] + bruta["eventos"]
+        fonte = {"tipo": "conversa_pronta", "adaptador": "arquivo", "versao_adaptador": extrator.VERSAO}
+        conversa = contrato.converter_1_2(linhas, {"bep": "sim", "degrau": None, "aceite_ref": aceite,
+                                                   "fonte": fonte, "superficie": "code"})
+        conversa = mascara.mascarar_conversa(conversa, nomes=proibidos["nomes"])
+        if mascara.conferir(conversa, proibidos):
+            return None, "parada_pela_conferencia", None
+        if contrato.validar_conversa(conversa):
+            return None, "fora_do_conversa_2", None
+    except Exception as e:
+        return None, f"erro_no_preparo:{type(e).__name__}", None
     return conversa, "gravada", sessao
 
 
@@ -144,6 +147,37 @@ def selecionar(raiz: Path | None, saida: Path, proibidos: dict, sal: bytes, excl
         if conversa is not None:
             contrato.gravar_jsonl(conversa, saida / "conversas" / f"{contrato.conversa_id(sessao, sal)}.jsonl")
     return conta
+
+
+# ------------------------------------------------------------------------------------------------ o gabarito da rodada
+
+DOMINIO_CASO = "caso"
+RESTO_DO_ID = re.compile(r"-[tfn][12]\b")  # o fim do id do caso, que diz o veredito esperado
+
+
+def gabarito_neutro(conversas: Path, sal: bytes, mapa: Path) -> int:
+    """D1 da 7a: copia as 60 conversas do `pessoas-v1` para `conversas/`, cada uma com um nome neutro (os 12 primeiros
+    hexadecimais do HMAC do id do caso com o sal da rodada), também no `sessao_claude` do cabeçalho. O mapa
+    {nome: caso}, que só o `pontuar` lê, vai a `mapa`, fora de git. Recusa a cópia que ainda traga o id do caso."""
+    if relatorio.dentro_de_git(mapa):
+        raise SystemExit("o mapa dos casos fica fora de git")
+    nomes = {}
+    for c in mp.ler_gabarito()["casos"]:
+        nome = contrato._hmac(DOMINIO_CASO, c["caso"], sal)[:12]
+        linhas = contrato.ler_jsonl(mp.GABARITO / c["arquivo"])
+        linhas[0]["chave"]["sessao_claude"] = f"gabarito-{nome}"
+        # o id do caso também está nos ids fictícios (o `agent_id` dos subagentes, `ag-divide-t1-03`): vira o nome
+        linhas = [json.loads(json.dumps(l, ensure_ascii=False).replace(c["caso"], nome)) for l in linhas]
+        bruto = json.dumps(linhas, ensure_ascii=False)
+        if c["caso"] in bruto or RESTO_DO_ID.search(bruto):
+            raise SystemExit("uma conversa do gabarito ainda traz o id do caso")
+        contrato.gravar_jsonl(linhas, conversas / f"{nome}.jsonl")
+        nomes[nome] = c["caso"]
+    if len(nomes) != len(mp.ler_gabarito()["casos"]):
+        raise SystemExit("dois casos com o mesmo nome neutro: troque o sal da rodada")
+    mapa.parent.mkdir(parents=True, exist_ok=True)
+    mapa.write_bytes((json.dumps(nomes, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+    return len(nomes)
 
 
 # ------------------------------------------------------------------------------------------------ preparar e consolidar
@@ -225,24 +259,29 @@ def relatorios(consolidado: Path, pasta: Path) -> int:
     return len(ids)
 
 
-def pontuar_na_tela(saidas: list[Path], consumo: Path | None, todos: bool, resultado: Path | None) -> int:
+def pontuar_na_tela(saidas: list[Path], consumo: Path | None, mapa: Path | None, resultado: Path | None) -> int:
     """O placar do `medidor_pessoas.pontuar` e a recomendação da M1. Na tela, só nomes de behavior e números."""
     if not saidas:
         raise SystemExit("medir --pontuar: dê ao menos uma --saida")
     raizes = {p.name: p for p in saidas}
     linhas = contrato.ler_jsonl(consumo) if consumo else None
-    r = mp.pontuar(raizes, mp.ler_gabarito(), so_prova=not todos, consumo_linhas=linhas)
-    print(f"casos: {r['casos']}")
+    nomes = jp._ler_json(mapa) if mapa else None
+    r = mp.pontuar(raizes, mp.ler_gabarito(), consumo_linhas=linhas, mapa=nomes)
+    print(f"casos: {r['casos']} (prova: {r['casos_prova']}); rodadas: {r['rodadas']}")
     for chave, t in r["por_behavior"].items():
-        print(f"{chave}: {t['acertos']}/{t['casos']} (false errado {t['false_errado']}, ato certo {t['ato_certo']}, "
-              f"sem resultado {t['sem_resultado']})")
+        p = r["por_behavior_prova"][chave]
+        marca = "; medido provisório (gabarito não validado, uma rodada)" if chave in r["medido_provisorio"] else ""
+        print(f"{chave}: {t['acertos']}/{t['casos']} (prova {p['acertos']}/{p['casos']}; false errado "
+              f"{t['false_errado']}, ato certo {t['ato_certo']}, sem resultado {t['sem_resultado']}){marca}")
     rec = r["recall_pre_filtro"]
     print(f"recall do pré-filtro: {rec.get('com_gatilho', 0)}/{rec.get('casos', 0)}")
     for chave, g in r["gasto"].items():
         print(f"gasto {chave}: {g['agentes']} agentes, custo {g['custo']}, espera média {g['espera_media']} s")
     if set(mp.CONFIGS) <= set(raizes):
         r["recomendacao"] = mp.recomendar(r)
-        print(f"recomendação: {r['recomendacao']['juizes']} juiz(es); {r['recomendacao']['porque']}")
+        juizes = r["recomendacao"]["juizes"]
+        print(f"recomendação (o dono do produto escolhe): {'nenhuma' if juizes is None else f'{juizes} juiz(es)'}; "
+              f"{r['recomendacao']['porque']}")
     if resultado:
         resultado.parent.mkdir(parents=True, exist_ok=True)
         resultado.write_bytes((json.dumps(r, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
@@ -282,7 +321,11 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--consumo", type=Path, help="onde gravar o consumo, uma linha por agente (com --pontuar, lê)")
     m.add_argument("--pontuar", action="store_true",
                    help="o placar contra o gabarito pessoas-v1 nas --saida (o nome da pasta é a configuração)")
-    m.add_argument("--todos", action="store_true", help="com --pontuar, os 60 casos, e não só os da prova")
+    m.add_argument("--mapa", type=Path, help="com --pontuar, o mapa dos nomes neutros (o do comando gabarito)")
+    g = sub.add_parser("gabarito", help="as conversas do pessoas-v1 com nomes neutros, para a rodada (D1)")
+    g.add_argument("--conversas", type=Path, required=True)
+    g.add_argument("--sal-rodada", type=Path, required=True)
+    g.add_argument("--mapa", type=Path, required=True, help="o mapa {nome: caso}, fora de git")
     m.add_argument("--resultado", type=Path, help="com --pontuar, onde gravar o placar inteiro (JSON)")
     s = sub.add_parser("selecionar")
     s.add_argument("--raiz", type=Path, help="a pasta das transcrições do Code (uma subpasta por projeto)")
@@ -315,17 +358,21 @@ def main(argv: list[str] | None = None) -> int:
         print(f"conversas: {sum(l['tipo'] == 'conversa' for l in linhas)}")
         print(f"ocorrencias: {sum(l['tipo'] == 'ocorrencia' for l in linhas)}")
         return 0
+    if a.comando == "gabarito":
+        print(f"casos: {gabarito_neutro(a.conversas, ler_sal(a.sal_rodada), a.mapa)}")
+        return 0
     if a.comando == "relatorio":
         print(f"relatorios: {relatorios(a.consolidado, a.pasta)}")
         return 0
     if a.estimar:
         r = mp.estimar(a.saida, AQUI / "juiz-pessoas.md")
-        print(f"subagentes: {r['subagentes']} (teto {mp.TETO_SUBAGENTES})")
-        print(f"tokens: {r['tokens']} (teto {mp.TETO_TOKENS})")
+        print(f"subagentes, no pior caso: {r['subagentes']}")
+        print(f"tokens da rodada: {r['tokens']} (teto {mp.TETO_TOKENS})")
+        print(f"tokens em 3 rodadas: {r['tokens_3_rodadas']}")
         print("teto: passou, não rode" if r["passou"] else "teto: ok")
         return 2 if r["passou"] else 0
     if a.pontuar:
-        return pontuar_na_tela(a.saida, a.consumo, a.todos, a.resultado)
+        return pontuar_na_tela(a.saida, a.consumo, a.mapa, a.resultado)
     if not (a.subagentes and a.precos and a.consumo):
         raise SystemExit("medir: --subagentes, --precos e --consumo (ou --estimar com --saida)")
     precos = json.loads(a.precos.read_bytes().decode("utf-8"))

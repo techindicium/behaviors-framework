@@ -682,6 +682,15 @@ class Selecionar(unittest.TestCase):
         self.assertEqual(conta["gravada"], 0)
         self.assertEqual(self.gravadas(), [])
 
+    def test_erro_no_preparo_pula_e_conta_so_o_tipo(self):
+        """D6 da 7a: um erro depois da extração (aqui, na máscara) não derruba a rodada nem leva a mensagem."""
+        from unittest import mock
+        with mock.patch.object(rodar.mascara, "mascarar_conversa", side_effect=ValueError(self.ids["a"])):
+            conta = self.rodar()
+        self.assertEqual(conta["erro_no_preparo:ValueError"], 2)
+        self.assertEqual(self.gravadas(), [])
+        self.assertFalse(any(self.ids["a"] in k for k in conta))
+
     def test_excluir_pasta_e_de_pasta(self):
         conta = self.rodar(excluir=[self.fora], de=[self.extra])
         self.assertEqual(conta["excluidas_pela_pasta"], 1)
