@@ -316,18 +316,23 @@ def relatorios(consolidado: Path, pasta: Path) -> int:
     return len(ids)
 
 
-def pontuar_na_tela(saidas: list[Path], consumo: Path | None, mapa: Path | None, resultado: Path | None) -> int:
-    """O placar do `medidor_pessoas.pontuar` e a recomendação da M1. Na tela, só nomes de behavior e números."""
+def pontuar_na_tela(saidas: list[Path], consumo: Path | None, mapa: Path | None, resultado: Path | None,
+                    fora_por_custo: list[str] | None = None) -> int:
+    """O placar do `medidor_pessoas.pontuar` e a recomendação da M1. Na tela, só nomes de behavior e números (e os
+    ids dos casos do gabarito cortados por custo, que são fictícios)."""
     if not saidas:
         raise SystemExit("medir --pontuar: dê ao menos uma --saida")
     raizes = {p.name: p for p in saidas}
     linhas = contrato.ler_jsonl(consumo) if consumo else None
     nomes = jp._ler_json(mapa) if mapa else None
-    r = mp.pontuar(raizes, mp.ler_gabarito(), consumo_linhas=linhas, mapa=nomes)
-    print(f"casos: {r['casos']} (prova: {r['casos_prova']}); rodadas: {r['rodadas']}")
+    r = mp.pontuar(raizes, mp.ler_gabarito(), consumo_linhas=linhas, mapa=nomes, fora_por_custo=fora_por_custo)
+    print(f"casos: {r['casos']} (prova: {r['casos_prova']}); rodadas: {r['rodadas']}; marca: {r['marca']}")
+    if r["fora_por_custo"]:
+        print(f"fora da rodada por custo: {', '.join(r['fora_por_custo'])}")
     for chave, t in r["por_behavior"].items():
-        p = r["por_behavior_prova"][chave]
-        marca = "; medido provisório (gabarito não validado, uma rodada)" if chave in r["medido_provisorio"] else ""
+        p = r["por_behavior_prova"].get(chave) or {"acertos": 0, "casos": 0}
+        marca = f"; medido provisório ({r['marca']}, gabarito não validado)" if chave in r["medido_provisorio"] \
+            else ""
         print(f"{chave}: {t['acertos']}/{t['casos']} (prova {p['acertos']}/{p['casos']}; false errado "
               f"{t['false_errado']}, ato certo {t['ato_certo']}, sem resultado {t['sem_resultado']}){marca}")
     rec = r["recall_pre_filtro"]
@@ -382,6 +387,7 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--pontuar", action="store_true",
                    help="o placar contra o gabarito pessoas-v1 nas --saida (o nome da pasta é a configuração)")
     m.add_argument("--mapa", type=Path, help="com --pontuar, o mapa dos nomes neutros (o do comando gabarito)")
+    m.add_argument("--fora-por-custo", help="com --pontuar, os casos da prova cortados por custo (ids, por vírgula)")
     g = sub.add_parser("gabarito", help="as conversas do pessoas-v1 com nomes neutros, para a rodada (D1)")
     g.add_argument("--conversas", type=Path, required=True)
     g.add_argument("--sal-rodada", type=Path, required=True)
@@ -441,7 +447,8 @@ def main(argv: list[str] | None = None) -> int:
         print("teto: passou, não rode" if r["passou"] else "teto: ok")
         return 2 if r["passou"] else 0
     if a.pontuar:
-        return pontuar_na_tela(a.saida, a.consumo, a.mapa, a.resultado)
+        return pontuar_na_tela(a.saida, a.consumo, a.mapa, a.resultado,
+                               [c for c in (a.fora_por_custo or "").split(",") if c])
     if not (a.subagentes and a.precos and a.consumo):
         raise SystemExit("medir: --subagentes, --precos e --consumo (ou --estimar com --saida)")
     precos = json.loads(a.precos.read_bytes().decode("utf-8"))

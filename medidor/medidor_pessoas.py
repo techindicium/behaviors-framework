@@ -169,10 +169,13 @@ MARCA_DE_UMA_RODADA = {"situacao": "medido_provisorio", "gabarito": "nao_validad
 
 
 def _placar(raizes: dict[str, Path], casos: list[dict], nome: dict[str, str], recall: Counter | None) -> dict:
+    """O caso sem pasta P na configuração não entrou na rodada: fica fora da conta (`casos` é quantos rodaram)."""
     por: dict = {}
     for config, raiz in raizes.items():
         for c in casos:
             P = raiz / nome[c["caso"]]
+            if not P.is_dir():
+                continue
             obtido, refs = veredito_obtido(P, c["behavior"])
             t = por.setdefault((c["behavior"], config), {"casos": 0, "acertos": 0, "false_errado": 0,
                                                           "ato_certo": 0, "sem_resultado": 0})
@@ -187,8 +190,19 @@ def _placar(raizes: dict[str, Path], casos: list[dict], nome: dict[str, str], re
     return {f"{b}|{cfg}": v for (b, cfg), v in sorted(por.items())}
 
 
+def _marca(raizes: dict[str, Path], gabarito: dict, nome: dict[str, str]) -> dict:
+    """A marca de uma rodada só, com o que ela deixou de fora: "só a prova" quando nenhum caso fora da prova rodou, e
+    "sem segunda leitura" quando alguma P foi consolidada com `sem_segunda`."""
+    rodaram = [c for c in gabarito["casos"] if any((r / nome[c["caso"]]).is_dir() for r in raizes.values())]
+    so_prova = bool(rodaram) and all(c["prova"] for c in rodaram)
+    sem_segunda = any("sem_segunda" in jp._ler_json(P / jp.ARQ_RESULTADO) for r in raizes.values()
+                      for P in _pastas_p(r) if (P / jp.ARQ_RESULTADO).is_file())
+    texto = "1 rodada" + (", só a prova" if so_prova else "") + (", sem segunda leitura" if sem_segunda else "")
+    return {**MARCA_DE_UMA_RODADA, "marca": texto, "so_a_prova": so_prova, "sem_segunda_leitura": sem_segunda}
+
+
 def pontuar(raizes: dict[str, Path], gabarito: dict, consumo_linhas: list[dict] | None = None,
-            mapa: dict[str, str] | None = None) -> dict:
+            mapa: dict[str, str] | None = None, fora_por_custo: list[str] | None = None) -> dict:
     """`raizes`: {config: a pasta com uma P por caso e por conversa real (pelo `conversa_id`)}. O nome da pasta de cada
     caso é o neutro do `mapa` ({nome: caso}, D1 da 7a: o juiz nunca vê o id do caso); sem mapa, o próprio id.
 
@@ -203,8 +217,9 @@ def pontuar(raizes: dict[str, Path], gabarito: dict, consumo_linhas: list[dict] 
     recall = Counter()
     por = _placar(raizes, gabarito["casos"], nome, recall)
     prova = _placar(raizes, [c for c in gabarito["casos"] if c["prova"]], nome, None)
-    medidos = {k: MARCA_DE_UMA_RODADA for k, t in por.items()
-               if 6 * t["acertos"] >= 5 * t["casos"] and not t["false_errado"]}
+    marca = _marca(raizes, gabarito, nome)
+    medidos = {k: marca for k, t in por.items()
+               if t["casos"] and 6 * t["acertos"] >= 5 * t["casos"] and not t["false_errado"]}
     nomes_do_gabarito = set(nome.values())
     gasto: dict = {}
     for l in consumo_linhas or []:
@@ -227,7 +242,8 @@ def pontuar(raizes: dict[str, Path], gabarito: dict, consumo_linhas: list[dict] 
     return {"por_behavior": por, "por_behavior_prova": prova, "medido_provisorio": medidos,
             "recall_pre_filtro": dict(recall), "gasto": {f"{cfg}|{gr}": v for (cfg, gr), v in sorted(gasto.items())},
             "casos": len(gabarito["casos"]), "casos_prova": sum(c["prova"] for c in gabarito["casos"]),
-            "rodadas": 1}
+            "casos_rodados": {k: t["casos"] for k, t in por.items()}, "marca": marca["marca"],
+            "fora_por_custo": sorted(fora_por_custo or []), "rodadas": 1}
 
 
 def nao_inferior(r: dict, um: str = "pessoas-1", quatro: str = "pessoas-4") -> bool:
@@ -235,7 +251,8 @@ def nao_inferior(r: dict, um: str = "pessoas-1", quatro: str = "pessoas-4") -> b
     behaviors = {k.split("|")[0] for k in r["por_behavior"]}
     total1 = total4 = 0
     for b in behaviors:
-        a1, a4 = r["por_behavior"][f"{b}|{um}"]["acertos"], r["por_behavior"][f"{b}|{quatro}"]["acertos"]
+        a1 = r["por_behavior"].get(f"{b}|{um}", {}).get("acertos", 0)
+        a4 = r["por_behavior"].get(f"{b}|{quatro}", {}).get("acertos", 0)
         if a1 < a4 - ABAIXO_POR_BEHAVIOR:
             return False
         total1, total4 = total1 + a1, total4 + a4

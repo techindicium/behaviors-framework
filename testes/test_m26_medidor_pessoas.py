@@ -220,16 +220,34 @@ class Pontuar(unittest.TestCase):
         resultado_falso(r4 / "c-f", "b-um", "false")
         resultado_falso(r1 / "c-t", "b-um", "false", gatilho=False)
         resultado_falso(r1 / "c-f", "b-um", None)
+        resultado_falso(r4 / "c-n", "b-um", "false")
+        resultado_falso(r1 / "c-n", "b-um", None)
         r = mp.pontuar({"pessoas-4": r4, "pessoas-1": r1}, self.GAB)
         self.assertEqual((r["casos"], r["casos_prova"], r["rodadas"]), (3, 2, 1))
         self.assertEqual(r["por_behavior"]["b-um|pessoas-4"],
-                         {"casos": 3, "acertos": 2, "false_errado": 0, "ato_certo": 1, "sem_resultado": 1})
+                         {"casos": 3, "acertos": 2, "false_errado": 1, "ato_certo": 1, "sem_resultado": 0})
         self.assertEqual(r["por_behavior_prova"]["b-um|pessoas-4"],
                          {"casos": 2, "acertos": 2, "false_errado": 0, "ato_certo": 1, "sem_resultado": 0})
         self.assertEqual(r["por_behavior"]["b-um|pessoas-1"],
                          {"casos": 3, "acertos": 0, "false_errado": 1, "ato_certo": 0, "sem_resultado": 2})
         self.assertEqual(r["recall_pre_filtro"], {"casos": 4, "com_gatilho": 3})
         self.assertEqual(r["medido_provisorio"], {})  # 2 de 3 fica abaixo de 5/6
+        self.assertEqual(r["marca"], "1 rodada")
+
+    def test_rodada_so_da_prova_sem_segunda(self):
+        """A opção (a): o caso sem P não entrou na rodada; o placar diz quantos rodaram, a marca e os cortados."""
+        r4, r1 = self.tmp / "pessoas-4", self.tmp / "pessoas-1"
+        for raiz in (r4, r1):
+            resultado_falso(raiz / "c-t", "b-um", "true")
+            resultado_falso(raiz / "c-f", "b-um", "false")
+        res = jp._ler_json(r4 / "c-t" / jp.ARQ_RESULTADO)
+        jp._gravar_json(r4 / "c-t" / jp.ARQ_RESULTADO, {**res, "sem_segunda": "rodada de medição, teto de 8M"})
+        r = mp.pontuar({"pessoas-4": r4, "pessoas-1": r1}, self.GAB, fora_por_custo=["c-x"])
+        self.assertEqual(r["casos_rodados"], {"b-um|pessoas-1": 2, "b-um|pessoas-4": 2})
+        self.assertEqual(r["marca"], "1 rodada, só a prova, sem segunda leitura")
+        self.assertEqual(r["fora_por_custo"], ["c-x"])
+        self.assertEqual(r["medido_provisorio"]["b-um|pessoas-4"]["marca"], r["marca"])
+        self.assertEqual(r["por_behavior"]["b-um|pessoas-4"]["sem_resultado"], 0)
 
     def test_nome_neutro_pelo_mapa_e_a_marca_de_uma_rodada(self):
         r4 = self.tmp / "pessoas-4"
@@ -454,9 +472,13 @@ class Rodar(unittest.TestCase):
         codigo, tela = self.cli("medir", "--pontuar", "--saida", str(r4), "--saida", str(r1),
                                 "--consumo", str(consumo), "--mapa", str(mapa), "--resultado", str(res))
         self.assertEqual(codigo, 0)
-        self.assertEqual(tela[0], "casos: 60 (prova: 20); rodadas: 1")
+        self.assertEqual(tela[0], "casos: 60 (prova: 20); rodadas: 1; marca: 1 rodada")
         self.assertTrue(any(l.startswith("pessoa-aponta-o-erro|pessoas-1: 6/6 (prova 2/2; false errado 0,")
-                            and l.endswith("medido provisório (gabarito não validado, uma rodada)") for l in tela))
+                            and l.endswith("medido provisório (1 rodada, gabarito não validado)") for l in tela))
+        self.assertEqual(jp._ler_json(res)["casos_rodados"]["pessoa-aponta-o-erro|pessoas-4"], 6)
+        _, cortados = self.cli("medir", "--pontuar", "--saida", str(r4), "--saida", str(r1), "--mapa", str(mapa),
+                               "--fora-por-custo", "aponta-f2,confere-t2")
+        self.assertEqual(cortados[1], "fora da rodada por custo: aponta-f2, confere-t2")
         self.assertEqual(tela[-1], "recomendação (o dono do produto escolhe): 1 juiz(es); não-inferior, e não custa nem "
                                    "espera mais")
         self.assertEqual(jp._ler_json(res)["recomendacao"]["juizes"], 1)
