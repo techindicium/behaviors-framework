@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import unicodedata
 import unittest
 
 from apoio import RAIZ
@@ -65,6 +66,62 @@ class Nomes(unittest.TestCase):
         self.assertIn("Março", saida)
         self.assertNotIn("[pessoa-", saida)
 
+    def test_lugares_comuns_de_conversa_de_negocio(self):
+        """Retorno da 7a na 1b (M1, itens 2 a 4): dois-pontos, item de lista, começo de linha com duas palavras e o
+        título com ponto."""
+        casos = (
+            ("Os aprovadores são: Carla e Bruno.", ("Carla", "Bruno"), "Os aprovadores são: [pessoa-1] e [pessoa-2]."),
+            ("Responsável: Teodora Quintela", ("Teodora", "Quintela"), "Responsável: [pessoa-1]"),
+            ("Para: Bruno Lacerda", ("Bruno", "Lacerda"), "Para: [pessoa-1]"),
+            ("Lista:\n- Carla Mendes\n- Otávio Lins", ("Carla", "Otávio", "Lins"), "Lista:\n- [pessoa-1]\n- [pessoa-2]"),
+            ("Carla Mendes, financeiro.", ("Carla", "Mendes"), "[pessoa-1], financeiro."),
+            ("a Dra. Teodora assinou", ("Teodora",), "a Dra. [pessoa-1] assinou"),
+            ("o fornecedor é o Sr. Teodoro", ("Teodoro",), "o fornecedor é o Sr. [pessoa-1]"),
+        )
+        for texto, nomes, esperado in casos:
+            with self.subTest(texto):
+                saida = mascara.Mascara().texto(texto)
+                self.assertEqual(saida, esperado)
+                for nome in nomes:
+                    self.assertNotIn(nome, saida)
+
+    def test_uma_palavra_no_comeco_fica(self):
+        for texto in ("Revisar o relatório amanhã.", "Lista:\n- Revisar\n- Enviar"):
+            with self.subTest(texto):
+                self.assertEqual(mascara.Mascara().texto(texto), texto)
+
+
+class Deslocamento(unittest.TestCase):
+    """Retorno da 7a na 1b (M1, item 1): a troca recortava o original nas posições da cópia sem acento."""
+
+    def test_acento_decomposto_antes_do_nome(self):
+        texto = unicodedata.normalize("NFD", "Reunião com a Fernanda Rocha amanhã")
+        self.assertNotEqual(texto, unicodedata.normalize("NFC", texto))
+        self.assertEqual(mascara.Mascara().texto(texto), "Reunião com a [pessoa-1] amanhã")
+
+    def test_esse_tse_antes_do_nome(self):
+        self.assertEqual(mascara.Mascara().texto("Straße com a Fernanda Rocha amanhã"),
+                         "Straße com a [pessoa-1] amanhã")
+
+    def test_nome_da_lista_com_acento_decomposto(self):
+        texto = unicodedata.normalize("NFD", "ação: o Otávio Lins e a JOANA PRATES aprovaram")
+        saida = mascara.Mascara(NOMES).texto(texto)
+        self.assertEqual(saida, "ação: o [pessoa-1] e a [pessoa-2] aprovaram")
+
+
+class Produtos(unittest.TestCase):
+    """Retorno da 7a na 1b (M3 e o pedido da orquestradora): produto não vira [pessoa-N]."""
+
+    def test_produto_fica(self):
+        for texto in ("exporta do Excel e sobe no Power BI pelo Python", "mandei pelo Teams e pelo Outlook",
+                      "a planilha no Google Sheets e o texto no Word"):
+            with self.subTest(texto):
+                self.assertEqual(mascara.Mascara().texto(texto), texto)
+
+    def test_nome_depois_do_produto_sai(self):
+        saida = mascara.Mascara().texto("abri o Excel da Fernanda Rocha")
+        self.assertEqual(saida, "abri o Excel da [pessoa-1]")
+
 
 class Dados(unittest.TestCase):
     def test_trocas(self):
@@ -83,6 +140,18 @@ class Dados(unittest.TestCase):
             ("cartão 4111 1111 1111 1111", "4111", "numero_longo"),
             (r"arquivo: C:\Users\usuario.ficticio\Desktop\x.md", "usuario.ficticio", "caminho_usuario"),
             ("/home/usuario-ficticio/projeto", "usuario-ficticio", "caminho_usuario"),
+            # retorno da 7a na 1b (M1, item 5)
+            ("export PGPASSWORD=hunter2x", "hunter2x", "credencial"),
+            ("DB_PASS=Xy7#pq", "Xy7#pq", "credencial"),
+            ("aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "wJalrXUtnFEMI", "credencial"),
+            ("a chave nova: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "bPxRfiCYEXAMPLEKEY", "credencial"),
+            ("a senha do banco é Abc!2026", "Abc!2026", "credencial"),
+            ("fala com @carla.mendes no canal", "carla.mendes", "usuario"),
+            ("o PR do @bruno-lacerda", "bruno-lacerda", "usuario"),
+            ("git config user.name fulano.silva_acme", "fulano.silva_acme", "usuario"),
+            (r"C:\x\.claude\projects\C--Users-fulano-silva-acme-Desktop-x\a.jsonl", "fulano-silva", "caminho_usuario"),
+            ("/y/.claude/projects/-Users-fulano-silva-acme-x/a.jsonl", "fulano-silva", "caminho_usuario"),
+            ("passaporte FA123456", "FA123456", "documento"),
         )
         for texto, cru, tipo in casos:
             with self.subTest(tipo=tipo, texto=texto[:30]):
@@ -96,6 +165,9 @@ class Dados(unittest.TestCase):
         texto = "Reunião em 2026-11-18T10:00:00Z, às 14:30, no dia 18/11/2026; são 12 itens e 350 linhas."
         self.assertEqual(m.texto(texto), texto)
         self.assertEqual(m.texto("ids E0012 e tu-03 ficam"), "ids E0012 e tu-03 ficam")
+        for fica in ("max_tokens: 4096 e tokens_entrada: 12",
+                     "veja plataforma/pessoas/catalogo/pessoa-descreve-o-pedido/BEHAVIOR.md"):
+            self.assertEqual(m.texto(fica), fica)
 
     def test_nao_texto_volta_como_veio(self):
         m = mascara.Mascara()
@@ -140,8 +212,52 @@ class OValorCruNaoSai(unittest.TestCase):
 
     def test_o_codigo_nao_grava_nem_imprime(self):
         fonte = (PESSOAS / "mascara.py").read_text(encoding="utf-8")
-        for proibido in ("print(", "open(", "write_text", "write_bytes", "logging", "raise "):
+        for proibido in ("print(", "open(", "write_text", "write_bytes", "read_text", "read_bytes", "logging"):
             self.assertNotIn(proibido, fonte, proibido)
+        # o único erro é o da lista fora do formato, com texto fixo: nenhum valor entra numa mensagem
+        self.assertEqual(re.findall(r"raise \w+\((f?)\"", fonte), [""])
+
+
+class Conferir(unittest.TestCase):
+    """Retorno da 7a na 1b (M2): a conferência depois da máscara, com uma lista fictícia de valores proibidos."""
+
+    PROIBIDOS = {"nomes": ["Ana Souza", "Teodora Quintela", "Ana"], "usuarios": ["fulano.silva_acme"],
+                 "emails": ["contato.ficticio@exemplo.invalid"], "organizacoes": ["Empresa Ficticia"]}
+
+    def test_limpo_da_zero(self):
+        saida = mascara.mascarar_conversa(
+            contrato.converter_1_2(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "sim", "degrau": 2}))
+        self.assertEqual(mascara.conferir(saida, self.PROIBIDOS), 0)
+
+    def test_o_que_sobra_conta(self):
+        casos = (
+            ("falei com ana ontem", 1),  # minúscula: a heurística não pega, a conferência pega
+            ("o arquivo relatorio_ana_souza.xlsx", 2),  # "Ana Souza" e "Ana", dentro do identificador
+            ("a pasta C--Users-fulano-silva-acme-Desktop", 1),  # o usuário com outro separador
+            ("o login contato-ficticio no portal", 1),  # a parte antes da arroba
+            ("a EMPRESA FICTÍCIA mandou", 1),  # sem caixa e sem acento
+            ("Ana Souza", 2),
+        )
+        for texto, esperado in casos:
+            with self.subTest(texto):
+                self.assertEqual(mascara.conferir(texto, self.PROIBIDOS), esperado)
+
+    def test_palavra_dentro_de_outra_nao_conta(self):
+        self.assertEqual(mascara.conferir("banana e analise do plano", {"nomes": ["Ana"]}), 0)
+
+    def test_pega_o_que_a_heuristica_deixou(self):
+        conversa = contrato.converter_1_2(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"),
+                                          {"bep": "sim", "degrau": 2})
+        conversa[2]["texto"] = "falei com teodora quintela sobre o fechamento"
+        saida = mascara.mascarar_conversa(conversa)
+        self.assertEqual(mascara.conferir(saida, self.PROIBIDOS), 1)
+
+    def test_so_numero_e_lista_fora_do_formato_recusa_sem_valor(self):
+        self.assertIsInstance(mascara.conferir("x", self.PROIBIDOS), int)
+        for ruim in ({"nomes": "Ana Souza"}, {"pessoas": ["Ana Souza"]}, ["Ana Souza"], {"nomes": [3]}):
+            with self.subTest(repr(ruim)), self.assertRaises(ValueError) as cm:
+                mascara.conferir("x", ruim)
+            self.assertNotIn("Souza", str(cm.exception))
 
 
 class FalsosNegativosConhecidos(unittest.TestCase):

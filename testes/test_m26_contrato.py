@@ -198,6 +198,39 @@ class Consolidado(unittest.TestCase):
                 linhas[linha][campo] = valor
                 self.assertTrue(contrato.validar_consolidado(linhas))
 
+    def test_os_quatro_codigos_recusam_identificador(self):
+        """Retorno da 7a na 1b: nenhum dos quatro campos de código aceita o UUID de uma sessão, um nome de usuário ou
+        um apelido (o que o antigo `CURTO` deixava passar)."""
+        intrusos = ("0b7c2f4e-9a1d-4c3b-8e6f-2d5a7b9c1e30", "fulano.silva_acme", "conta-ficticia-a", "sessao-ficticia-0001")
+        for campo in ("aceite_ref", "adaptador", "versao_catalogo", "versao_juiz"):
+            for valor in intrusos:
+                with self.subTest(campo=campo, valor=valor):
+                    linhas = consolidado_minimo()
+                    linhas[0][campo] = valor
+                    erros = contrato.validar_consolidado(linhas)
+                    self.assertTrue(erros)
+                    self.assertNotIn(valor, " ".join(erros))
+        c = contrato.converter_1_2(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "sim", "degrau": 2})
+        c[0]["aceite_ref"] = intrusos[0]
+        self.assertTrue(contrato.validar_conversa(c))
+
+    def test_os_formatos_aceitos(self):
+        for campo, valor in (("aceite_ref", "R2-2026-11-18"), ("aceite_ref", "sintetico"), ("adaptador", "arquivo"),
+                             ("adaptador", None), ("versao_catalogo", "0123456789ab"), ("versao_juiz", "pessoas-1.0"),
+                             ("versao_juiz", "sintetico-1")):
+            with self.subTest(campo=campo, valor=valor):
+                linhas = consolidado_minimo()
+                linhas[0][campo] = valor
+                self.assertEqual(contrato.validar_consolidado(linhas), [])
+
+    def test_a_lista_de_adaptadores_bate_com_fontes(self):
+        import importlib
+        nomes = set()
+        for arq in sorted((PESSOAS / "fontes").glob("*.py")):
+            if arq.stem != "__init__":
+                nomes.add(importlib.import_module(f"fontes.{arq.stem}").Adaptador.NOME)
+        self.assertEqual(nomes, set(contrato.ADAPTADORES))
+
     def test_regras_entre_linhas(self):
         casos = {
             "false sem clausula": lambda l: l[2].pop("clausula_id"),

@@ -186,7 +186,16 @@ def converter_1_2(linhas: list[dict], contexto: dict) -> list[dict]:
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 REF = re.compile(r"^E\d{4,6}$")
-CURTO = re.compile(r"^[A-Za-z0-9._:+-]{1,64}$")  # códigos e versões: nada de espaço, nada de texto livre
+# Os quatro campos de código têm cada um o seu formato (retorno da 7a na 1b): nenhum aceita um UUID de sessão nem um
+# nome de usuário. O aceite: `R<n>-AAAA-MM-DD` (a autorização do dono do produto; os formatos do A2 entram quando existirem) ou
+# `sintetico`. O adaptador: os `NOME` de `fontes/` (o teste confere que a lista bate). A versão do catálogo: os 12
+# hexadecimais do `catalogo.versao_catalogo`. A versão do juiz: um prefixo da lista mais uma versão numérica (a 1d fixa
+# o prefixo do motor; até lá, a lista fechada).
+ACEITE_REF = re.compile(r"^(?:R\d{1,3}-\d{4}-\d{2}-\d{2}|sintetico)$")
+ADAPTADORES = ("arquivo", "sintetico")
+VERSAO_CATALOGO = re.compile(r"^[0-9a-f]{12}$")
+PREFIXOS_VERSAO_JUIZ = ("sintetico", "pessoas")
+VERSAO_JUIZ = re.compile(rf"^(?:{'|'.join(PREFIXOS_VERSAO_JUIZ)})-\d{{1,3}}(?:\.\d{{1,3}}){{0,2}}$")
 DIA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DATA_HORA = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
 BEHAVIOR = re.compile(r"^pessoa-[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -213,7 +222,7 @@ def validar_conversa(linhas: list[dict]) -> list[str]:
         erros.append("cabeçalho: falta chave.sessao_claude")
     if cab.get("pessoa_id") is not None and not HEX64.match(str(cab.get("pessoa_id"))):
         erros.append("cabeçalho: pessoa_id não é um pseudônimo (64 hexadecimais)")
-    if cab.get("aceite_ref") is not None and not CURTO.match(str(cab.get("aceite_ref"))):
+    if cab.get("aceite_ref") is not None and not ACEITE_REF.match(str(cab.get("aceite_ref"))):
         erros.append("cabeçalho: aceite_ref fora do formato")
     fonte = cab.get("fonte") if isinstance(cab.get("fonte"), dict) else None
     if fonte is None or fonte.get("tipo") not in FONTE_TIPOS:
@@ -272,10 +281,6 @@ def _erros_anexos(anexos) -> list[str]:
 
 # ------------------------------------------------------------------------------------------------ o consolidado
 
-def _texto_curto(v) -> bool:
-    return isinstance(v, str) and bool(CURTO.match(v))
-
-
 def _inteiro(v, minimo: int = 0) -> bool:
     return isinstance(v, int) and not isinstance(v, bool) and v >= minimo
 
@@ -286,10 +291,10 @@ CAMPOS_CONVERSA = {
     "tipo": lambda v: v == "conversa",
     "conversa_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
     "pessoa_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
-    "aceite_ref": _texto_curto,
+    "aceite_ref": lambda v: isinstance(v, str) and bool(ACEITE_REF.match(v)),
     "superficie": lambda v: v in SUPERFICIES,
     "fonte_tipo": lambda v: v in FONTE_TIPOS,
-    "adaptador": lambda v: v is None or _texto_curto(v),
+    "adaptador": lambda v: v is None or v in ADAPTADORES,
     "contexto_bep": lambda v: v in CONTEXTO_BEP,
     "degrau": lambda v: v is None or _inteiro(v, 1),
     "eventos": lambda v: _inteiro(v),
@@ -297,8 +302,8 @@ CAMPOS_CONVERSA = {
                                        and len(set(v)) == len(v),
     "julgado_em": lambda v: isinstance(v, str) and bool(DATA_HORA.match(v)),
     "dia": lambda v: isinstance(v, str) and bool(DIA.match(v)),
-    "versao_catalogo": _texto_curto,
-    "versao_juiz": _texto_curto,
+    "versao_catalogo": lambda v: isinstance(v, str) and bool(VERSAO_CATALOGO.match(v)),
+    "versao_juiz": lambda v: isinstance(v, str) and bool(VERSAO_JUIZ.match(v)),
     "juizes": lambda v: v in (1, 4),
     "nivel_fonte": lambda v: v in NIVEIS_FONTE,
     "idioma": lambda v: v in IDIOMAS,

@@ -19,11 +19,25 @@ O superconjunto do `conversa/1` (o contrato do juiz de conduta, em `ferramentas/
 | `aceite_ref` | o aceite que deixou a conversa entrar: `R2-2026-11-18` nas conversas do teste autorizadas, `sintetico` nas fictícias, ou nulo na sessão |
 | `fonte` | `{tipo, adaptador, versao_adaptador}`. O `tipo` é `telemetria`, `conversa_pronta`, `vereditos_prontos` ou `sintetico`. O nome da ferramenta só aparece em `adaptador` |
 | `contexto` | `{bep, degrau}`, e nada mais. `bep` vale `sim`, `nao` ou `desconhecido`; `degrau` é inteiro ou nulo e vem do projeto (o `degrau` do `sabatina.md`), nunca da conversa. A etapa não fica aqui: vai em cada evento |
-| `mascara` | `{versao, aplicada, tipos, contagem}`. `aplicada: false` até passar pela `mascara.py`. A `contagem` só tem números por tipo |
+| `mascara` | `{versao, aplicada, tipos, contagem}`. `aplicada: false` até passar pela `mascara.py`. A `contagem` só tem números por tipo (`credencial`, `email`, `usuario`, `caminho_usuario`, `documento`, `numero_longo`, `nome`; versão `2` desde o retorno da 7a) |
 | `idioma` | `pt`, `en` ou `outro`, achado por código nas falas da pessoa (`contrato.detectar_idioma`) |
 | `subagentes`, `faltou`, `lacunas`, `avisos` | os mesmos do `conversa/1` |
 
 O `origem` do `conversa/1` sai; o leitor de origem passa a `fonte.adaptador`.
+
+**A conferência depois da máscara** (retorno da 7a na 1b, M2). Uma conversa real só é lida depois de passar por
+duas barreiras:
+1. a máscara (`mascara.mascarar_conversa`);
+2. a conferência (`mascara.conferir(conversa, proibidos)`). Ela procura no resultado inteiro uma lista local de
+   valores que não podem sobrar, sem caixa nem acento e também dentro de identificadores, e devolve **só a
+   contagem**.
+
+Com qualquer sobra, quem chama (o `rodar.py selecionar`, da 1d) **para, não grava nada e imprime só a contagem**, sem
+o valor nem a sessão.
+
+A lista é um JSON com as chaves `nomes`, `usuarios`, `emails` e `organizacoes`, cada uma uma lista de textos. Ela fica
+fora do git; na fase 1, em `construcao-pmo/marcos/M26/fase1-local/valores-proibidos.json`, escrita pela
+orquestradora. Os testes usam uma lista fictícia. Sem a lista, a conversa real não se lê.
 
 ### Eventos
 
@@ -80,7 +94,8 @@ Fica só na pasta do projeto (na sessão) ou na pasta local da fase 1. Nunca vai
 
 JSON Lines, uma linha por item, com dois tipos. Sai do `rodar.py exportar` (ou do `fontes/sintetico.py`) e só leva números, códigos e pseudônimos. **O `contrato.validar_consolidado` recusa:**
 - toda chave fora da lista. Isso pega `texto`, `achado`, `trecho_literal`, `trecho`, `clausula` em texto, `citacoes`, `nome`, `identificador`, `email`, `sessao` e `conteudo`;
-- todo valor fora do formato. Os códigos e as versões só passam por um padrão curto e sem espaço.
+- todo valor fora do formato. Cada código tem o seu formato, e nenhum aceita o UUID de uma sessão, um nome de usuário
+  ou um apelido (retorno da 7a na 1b).
 
 **Linha `tipo: conversa`**. Todo campo é obrigatório, menos os marcados "opcional".
 
@@ -89,17 +104,18 @@ JSON Lines, uma linha por item, com dois tipos. Sai do `rodar.py exportar` (ou d
 | `esquema` | `"consolidado-pessoa/1"` |
 | `conversa_id` | 64 hexadecimais: o HMAC do id da sessão com o sal (`contrato.conversa_id`) |
 | `pessoa_id` | 64 hexadecimais |
-| `aceite_ref` | código curto |
+| `aceite_ref` | `R<n>-AAAA-MM-DD` (a autorização; `R2-2026-11-18` nas conversas do dono do produto) ou `sintetico`. Os formatos do aceite A2 entram quando existirem |
 | `superficie` | a lista do `conversa/2` |
 | `fonte_tipo` | a lista do `conversa/2` |
-| `adaptador` | código curto ou nulo (opcional) |
+| `adaptador` | um `NOME` de `fontes/` (`contrato.ADAPTADORES`: `arquivo`, `sintetico`), ou nulo (opcional) |
 | `contexto_bep` | `sim`, `nao`, `desconhecido` |
 | `degrau` | inteiro de 1 em diante, ou nulo |
 | `eventos` | inteiro |
 | `dimensoes_com_gatilho` | lista sem repetição de `delegar`, `descrever`, `verificar`, `responder` |
 | `julgado_em` | data e hora UTC, `AAAA-MM-DDTHH:MM:SSZ` |
 | `dia` | `AAAA-MM-DD`, o dia da conversa (a janela do nível observado sai daqui) |
-| `versao_catalogo`, `versao_juiz` | código curto |
+| `versao_catalogo` | 12 hexadecimais (`catalogo.versao_catalogo`) |
+| `versao_juiz` | `<prefixo>-<versão>`, com o prefixo de `contrato.PREFIXOS_VERSAO_JUIZ` (`sintetico`, `pessoas`) e a versão numérica (`pessoas-1.0`). A 1d fixa o do motor |
 | `juizes` | `1` ou `4` |
 | `estado` | `julgada`, `nao_confiavel`, `erro` |
 | `nivel_fonte` | `N0` a `N3` (opcional) |
