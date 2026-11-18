@@ -18,14 +18,20 @@ O que troca, nesta ordem (os tipos de `TIPOS`):
   - `numero_longo`: 8 dígitos ou mais, juntos ou com separador (telefone, conta, cartão), fora de data e hora;
   - `nome`: os nomes da lista da Instalação (só em memória) e os da heurística, trocados por `[pessoa-N]`, estável
     na conversa. A heurística acha a sequência de palavras com inicial maiúscula e só a troca com um destes sinais
-    (retorno da 7a na máscara: sem sinal, "Resumo", "Norte" e "Tabela Dinâmica" viravam pessoa):
+    (retorno da 7a na máscara, rodadas 3 e 4):
       - uma das palavras é um primeiro nome comum (`primeiros_nomes.py`, só dados, sem nome de ninguém): "Carla
         Mendes", "Responsável: Teodora", "- Bruno";
       - vem depois de um título ("Dra.", "Sr.") ou de uma saudação ("Oi", "Dear");
       - vem logo depois, sem pontuação no meio, de um artigo ou de uma preposição em minúscula ("com o", "para a",
-        "da", "with", "to"), como o nome de pessoa costuma vir no meio da frase;
+        "da", "with", "to");
       - vem antes de um e-mail;
-      - está na lista de nomes da Instalação.
+      - está na lista de nomes da Instalação;
+      - e, só se nenhuma palavra dela está em `NUNCA_NOME` (os sinais da v2, de volta na v4): está no meio da frase,
+        depois de uma palavra e não de dois-pontos ("que Edinaldo fez"); tem duas palavras ou mais ("Quitéria
+        Bastos"); vem depois de um rótulo de cabeçalho ("Para:", "Responsável:"); ou vem na linha de baixo de um
+        fecho ("Abraços,").
+    O começo da frase, da linha e do item de lista (também o numerado, "3)") não é sinal: a palavra sozinha ali só
+    sai com um dos sinais de cima.
     Toda ocorrência de um nome já achado na mesma conversa sai também, inclusive no começo da frase; o primeiro nome
     de um nome já visto ("Ana", depois de "Ana Souza") recebe o mesmo N.
 
@@ -33,9 +39,10 @@ O que troca, nesta ordem (os tipos de `TIPOS`):
     saudação, o título e os produtos de `PRODUTOS` ("Excel", "Power BI"), que a heurística pula antes de decidir; e a
     sequência que começa por uma palavra de organização (`ORGANIZACAO`: "Observatório do ...", "Banco ...").
 
-**O limite fica escrito:** a heurística erra para os dois lados. Troca palavra que não é nome (um setor ou um produto
-fora da lista, depois de "o" ou "da") e deixa passar o que está em `testes/fixtures/pessoas/falsos_negativos.json`
-(o sobrenome sozinho sem artigo, o nome fora da lista no começo da frase). Por isso há a segunda barreira, `conferir`: depois de mascarar, ela
+**O limite fica escrito:** a heurística erra para os dois lados. Troca palavra que não é nome (um setor depois de
+"o" ou "da", "Receita Federal", o menu "Inserir" no meio da frase) e deixa passar o que está em
+`testes/fixtures/pessoas/falsos_negativos.json` (o nome fora da lista, sozinho, no começo da frase ou no vocativo).
+Por isso há a segunda barreira, `conferir`: depois de mascarar, ela
 procura no resultado a lista local de valores proibidos e devolve só quantos sobraram; com qualquer um, o chamador
 para. E o achado do juiz nunca copia texto da pessoa e fica só na pasta dela ou no armazenamento restrito.
 
@@ -54,7 +61,7 @@ import unicodedata
 
 from primeiros_nomes import PRIMEIROS_NOMES
 
-VERSAO = "3"
+VERSAO = "4"
 TIPOS = ("credencial", "email", "usuario", "caminho_usuario", "documento", "numero_longo", "nome")
 
 _MAI = "A-ZÀ-ÖØ-Þ"
@@ -153,7 +160,15 @@ DATA_HORA = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:[.,]
                        r"|\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b")
 NUMERO = re.compile(r"(?<![\w])\+?(?:\(\d{1,4}\)\s?)?\d+(?:[ .\-/]\d+)*(?![\w])")
 MINIMO_DE_DIGITOS = 8
-PULAR = SAUDACOES | NAO_NOME | NUNCA_NOME | ABREVIATURAS | PRODUTOS
+# o começo de uma frase: o começo do texto, ou depois de ponto, exclamação, interrogação, ponto e vírgula, quebra de
+# linha ou marcador de lista (também o numerado, "1)" e "2."). Os dois-pontos não abrem frase: a palavra com maiúscula
+# depois deles é nome ("Responsável: Teodora Quintela").
+COMECO_DE_FRASE = re.compile(r"(?:^|[.!?;\n])\s*(?:(?:[-*•]|\d{1,3}[.)])\s*)?[\"'(“]?\s*$")
+# o rótulo de cabeçalho ou de ata antes do nome, e o fecho de mensagem na linha de cima (a assinatura)
+ROTULO_ANTES = re.compile(r"(?i)\b(?:respons[aá]vel|para|de|cc|cco|autor|autora|dono|dona|aprovador|aprovadora|"
+                          r"contato|owner|from|to|assignee)\s*:\s*$")
+FECHO_ANTES = re.compile(r"(?i)\b(?:abra[cç]os|att|atenciosamente|obrigad[oa]|regards|best|cheers)\s*[,.]?\s*\n\s*$")
+PULAR =SAUDACOES | NAO_NOME | NUNCA_NOME | ABREVIATURAS | PRODUTOS
 
 
 def _sem_acento(t: str) -> str:
@@ -189,10 +204,23 @@ def _tem_sinal(antes: str, puladas: list[str], resto: str) -> bool:
         return True
     if chaves and chaves[0] in PRODUTOS and re.fullmatch(LIGA, chaves[-1]):  # "Excel da Fernanda"
         return True
-    if all(c in PRODUTOS for c in chaves):  # "da Excel Prates" sim; "o Time Comercial" não
-        m = PALAVRA_ANTES.search(antes)
-        return bool(m) and m.group(1) in ANTES_DE_NOME  # só em minúscula: "A Tabela" no começo da frase fica
-    return False
+    if not all(c in PRODUTOS for c in chaves):  # começou por palavra de seção: "o Time Comercial" fica
+        return False
+    m = PALAVRA_ANTES.search(antes)
+    if m and m.group(1) in ANTES_DE_NOME:  # só em minúscula: "A Tabela" no começo da frase fica
+        return True
+    # os sinais da v2 (rodada 4 da 7a, R4-1), sempre depois das listas do que nunca é nome
+    if any(p in NUNCA_NOME for p in partes):
+        return False
+    # no meio da frase: depois de uma palavra, não de dois-pontos ("texto: Informamos" fica; o rótulo de cabeçalho,
+    # "Para: Rosângela", é o sinal de baixo)
+    meio = not _comeco(antes) and not antes.rstrip().endswith(":")
+    return meio or len(partes) >= 2 or bool(ROTULO_ANTES.search(antes)) or bool(FECHO_ANTES.search(antes))
+
+
+def _comeco(antes: str) -> bool:
+    """Se o que vem depois de `antes` abre uma frase (o título com ponto, "Dra.", não abre)."""
+    return bool(COMECO_DE_FRASE.search(antes)) and not ABREVIATURA_NO_FIM.search(antes)
 
 
 class Mascara:
