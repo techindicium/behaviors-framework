@@ -16,6 +16,7 @@ import tempfile
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
+from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
 PESSOAS = RAIZ / "plataforma" / "pessoas"
@@ -206,6 +207,166 @@ class Celulas(unittest.TestCase):
             c["estado"] = "medido" if c["name"] == B else c["estado"]
         d = celula(agregados.calcular(m.tabelas(), cat, MES, AGORA), "time-a", dim)
         self.assertEqual((d["estado_medicao"], d["taxa_pessoas"]), ("medido", 50))
+
+
+class Subtracao(unittest.TestCase):
+    """S1 da 7a na 3c: a célula escondida de um time não sai pela diferença entre a empresa e os times visíveis. Em
+    cada item (e em cada faixa do nível, e no movimento), se a empresa mostra número e algum time está escondido, há
+    ao menos dois escondidos, e eles somam 5 pessoas ou mais (10 reavaliadas, no movimento)."""
+
+    def sonda(self) -> Montagem:
+        """A sonda da 7a: time-a com 6 pessoas, 3 elegíveis que não praticam; time-b com 22 e time-c com 21, todas
+        praticando."""
+        m = Montagem()
+        for i in range(6):
+            p = m.pessoa(f"a-{i}", "time-a")
+            if i < 3:
+                m.gatilhos(p, 0, 3)
+        for t, n in (("time-b", 22), ("time-c", 21)):
+            for i in range(n):
+                m.gatilhos(m.pessoa(f"{t}-{i}", t), 3, 0)
+        return m
+
+    def conferir_pratica(self, individuais: dict, agg: dict) -> int:
+        """Confere a regra em cada item; devolve quantos itens tinham time escondido com a empresa visível."""
+        g = agregados.grupos(individuais["pessoa"])
+        gat: dict = {}
+        for o in individuais["pessoa_ocorrencia"]:
+            if not o.get("conduzida") and o["veredito"] in ("praticou", "oportunidade"):
+                gat[(o["pessoa_id"], o["comportamento"])] = gat.get((o["pessoa_id"], o["comportamento"]), 0) + 1
+        vistos = 0
+        for (item_tipo, item), linhas in self.por_item(agg["capacitacao_pratica"]).items():
+            empresa = next(l for l in linhas if l["recorte"] == agregados.EMPRESA)
+            escondidos = [l for l in linhas if l["recorte"] == "time" and l["suprimida"]]
+            if empresa["suprimida"] or not escondidos or empresa["motivo_supressao"] == "em_calibracao":
+                continue
+            vistos += 1
+            bs = [item] if item_tipo == "comportamento" else [c["name"] for c in CAT_MEDIDO if c["dimensao"] == item]
+            eleg = sum(1 for p, x in g.items() if x in {l["grupo"] for l in escondidos}
+                       and sum(gat.get((p, b), 0) for b in bs) >= agregados.GATILHOS_ELEGIVEL)
+            with self.subTest(item=item):
+                self.assertGreaterEqual(len(escondidos), 2)
+                self.assertGreaterEqual(eleg, agregados.K)
+                for l in escondidos:
+                    self.assertTrue(all(l[c] is None for c in ("pessoas_elegiveis", "pessoas_praticam",
+                                                                "taxa_pessoas", "gatilhos_com_teto",
+                                                                "praticou_com_teto", "conduzidas")))
+        return vistos
+
+    @staticmethod
+    def por_item(linhas: list[dict]) -> dict:
+        saida: dict = {}
+        for l in linhas:
+            saida.setdefault((l["item_tipo"], l["item"]), []).append(l)
+        return saida
+
+    def test_a_sonda_da_7a(self):
+        m = self.sonda()
+        agg = agregados.calcular(m.tabelas(), CAT_MEDIDO, MES, AGORA)
+        a, b, c = (celula(agg, t) for t in ("time-a", "time-b", "time-c"))
+        self.assertEqual(a["motivo_supressao"], "menos_de_k_pessoas")
+        # o menor time visível sai junto, com o motivo novo; o maior fica
+        self.assertEqual((c["suprimida"], c["motivo_supressao"]), (True, "complementar"))
+        self.assertFalse(b["suprimida"])
+        self.assertFalse(celula(agg, agregados.EMPRESA)["suprimida"])
+        self.assertGreaterEqual(self.conferir_pratica(m.tabelas(), agg), 1)
+
+    def test_sem_visivel_para_esconder_junto_sai_a_empresa(self):
+        m = Montagem()
+        for i in range(6):
+            p = m.pessoa(f"a-{i}", "time-a")
+            if i < 3:
+                m.gatilhos(p, 3, 0)
+        for i in range(8):
+            m.gatilhos(m.pessoa(f"b-{i}", "time-b"), 3, 0)
+        agg = agregados.calcular(m.tabelas(), CAT_MEDIDO, MES, AGORA)
+        # time-a escondido (3), time-b sai junto (8): os dois somam 11, e a empresa pode ficar
+        self.assertEqual(celula(agg, "time-b")["motivo_supressao"], "complementar")
+        self.assertFalse(celula(agg, agregados.EMPRESA)["suprimida"])
+        um = Montagem()
+        for i in range(6):
+            p = um.pessoa(f"a-{i}", "time-a")
+            if i < 3:
+                um.gatilhos(p, 3, 0)
+        agg = agregados.calcular(um.tabelas(), CAT_MEDIDO, MES, AGORA)
+        # um time só, escondido: a empresa seria ele mesmo
+        self.assertEqual(sorted({l["grupo"] for l in agg["capacitacao_pratica"]}), ["empresa", "time-a"])
+        self.assertTrue(celula(agg, agregados.EMPRESA)["suprimida"])
+
+    def test_nos_sinteticos(self):
+        vistos = 0
+        for semente in range(12):
+            dados = tp.linhas_da_carga(sintetico.gerar(semente, 25 + 7 * semente, conversas_max=12), AGORA,
+                                       CAT_MEDIDO, "sintetico")[0]
+            agg = agregados.calcular(dados, CAT_MEDIDO, MES, AGORA)
+            vistos += self.conferir_pratica(dados, agg)
+        self.assertGreater(vistos, 0)
+
+    def test_nivel_e_movimento(self):
+        for semente in range(8):
+            dados = tp.linhas_da_carga(sintetico.gerar(semente, 30 + 9 * semente, conversas_max=12), AGORA,
+                                       CAT_MEDIDO, "sintetico")[0]
+            agg = agregados.calcular(dados, CAT_MEDIDO, MES, AGORA)
+            g = agregados.grupos(dados["pessoa"])
+            fim = agregados.fim_do_mes(MES)
+            agora = agregados._faixas(list(g), dados["pessoa_ocorrencia"], dados["conversa_julgada"], CAT_MEDIDO,
+                                      fim)
+            antes = agregados._faixas(list(g), dados["pessoa_ocorrencia"], dados["conversa_julgada"], CAT_MEDIDO,
+                                      agregados.meses_antes(fim, agregados.MESES_TENDENCIA))
+            nivel = agg["capacitacao_nivel"]
+            for f in agregados.FAIXAS_NIVEL:
+                da_faixa = [l for l in nivel if l["faixa"] == f]
+                empresa = next(l for l in da_faixa if l["recorte"] == agregados.EMPRESA)
+                escondidos = {l["grupo"] for l in da_faixa if l["recorte"] == "time" and l["suprimida"]}
+                if empresa["suprimida"] or not escondidos:
+                    continue
+                with self.subTest(semente=semente, faixa=f):
+                    self.assertGreaterEqual(len(escondidos), 2)
+                    self.assertGreaterEqual(sum(1 for p, x in g.items() if x in escondidos and agora[p] == f),
+                                            agregados.K)
+            por_grupo = {(l["recorte"], l["grupo"]): l for l in nivel}
+            empresa = por_grupo[(agregados.EMPRESA, agregados.EMPRESA)]
+            nulos = {gr for (r, gr), l in por_grupo.items() if r == "time" and l["movimento_trimestre"] is None}
+            if empresa["movimento_trimestre"] is not None and nulos:
+                reav = sum(1 for p, x in g.items() if x in nulos
+                           and agora[p] != "sem_evidencia" and antes[p] != "sem_evidencia")
+                with self.subTest(semente=semente, movimento=True):
+                    self.assertGreaterEqual(len(nulos), 2)
+                    self.assertGreaterEqual(reav, agregados.REAVALIADAS_MIN)
+            # entre as faixas da empresa: nunca uma só escondida
+            esc = [l for l in nivel if l["recorte"] == agregados.EMPRESA and l["suprimida"]]
+            self.assertNotEqual(len(esc), 1)
+
+    def test_nivel_e_movimento_montados(self):
+        """O caso da 7a no nível, com as faixas fixadas: time-a (6) com 3 no `2_ou_mais`, time-b (22) com 10 e time-c
+        (21) com 8; antes, todos no `1`."""
+        m = Montagem()
+        quantos = {"time-a": (6, 3), "time-b": (22, 10), "time-c": (21, 8)}
+        dois = set()
+        for t, (n, d) in quantos.items():
+            for i in range(n):
+                p = m.pessoa(f"{t}-{i}", t)
+                if i < d:
+                    dois.add(p)
+        fim = agregados.fim_do_mes(MES)
+
+        def faixas(pessoas, _o, _c, _cat, em):
+            return {p: ("2_ou_mais" if p in dois else "1") if em == fim else "1" for p in pessoas}
+
+        with mock.patch.object(agregados, "_faixas", faixas):
+            agg = agregados.calcular(m.tabelas(), CAT_MEDIDO, MES, AGORA)
+        nivel = {(l["grupo"], l["faixa"]): l for l in agg["capacitacao_nivel"]}
+        self.assertEqual(nivel[("time-a", "2_ou_mais")]["motivo_supressao"], "menos_de_k_pessoas")
+        self.assertEqual(nivel[("time-c", "2_ou_mais")]["motivo_supressao"], "complementar")
+        self.assertFalse(nivel[("time-b", "2_ou_mais")]["suprimida"])
+        # o movimento do time-a (6 reavaliadas) é nulo; o do menor visível (time-c, 21) sai junto
+        self.assertIsNone(nivel[("time-a", "1")]["movimento_trimestre"])
+        self.assertIsNone(nivel[("time-c", "1")]["movimento_trimestre"])
+        self.assertIsNotNone(nivel[("time-b", "1")]["movimento_trimestre"])
+        self.assertIsNotNone(nivel[("empresa", "1")]["movimento_trimestre"])
+        # a faixa `sem_evidencia` da empresa (0) está escondida; com o total da empresa à vista, outra sai junto
+        esc = [f for f in agregados.FAIXAS_NIVEL if nivel[("empresa", f)]["suprimida"]]
+        self.assertGreaterEqual(len(esc), 2)
 
 
 class PorPessoa(unittest.TestCase):

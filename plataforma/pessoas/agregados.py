@@ -15,6 +15,11 @@ As regras (os números são de partida, A_CONFIRMAR, painel §8):
   empate, o primeiro pelo nome), até passar de 4 ou não sobrar time visível;
 - **a célula (R3):** com menos de 5 elegíveis, `suprimida` (`menos_de_k_pessoas`), sem número; o behavior em
   calibração, `suprimida` (`em_calibracao`), sem número;
+- **a supressão complementar (S1 da 7a):** a empresa é a soma dos grupos, então a célula escondida de um time sairia
+  pela diferença. Em cada item da prática, em cada faixa do nível, no movimento (com 10 reavaliadas) e na cobertura,
+  se um time está escondido, os menores visíveis saem junto (`complementar`) até os escondidos somarem 5 pessoas e
+  serem ao menos dois; sem visível, sai a da empresa. Entre as faixas da empresa, vale o mesmo (o total dela está à
+  vista). As colunas exatas (`gatilhos_com_teto`, `praticou_com_teto`, `conduzidas`) somem com a célula;
 - **a taxa por conversa (R4):** os 10 gatilhos mais recentes de cada pessoa no item (pelo dia, pela conversa, pelo
   behavior e pelo `n`); com menos de 20 conversas entre eles, as duas colunas ficam nulas;
 - **as contagens de pessoas (R5)** são texto: `<5`, `5-9`, `10-19`, ou o número de 20 em diante. As taxas são
@@ -24,7 +29,7 @@ As regras (os números são de partida, A_CONFIRMAR, painel §8):
   conta quem passou de `1` para `2_ou_mais` desde o `mes_ref` de 3 meses antes, e fica nulo com menos de 10
   reavaliadas (com faixa de número nas duas datas);
 - **a cobertura (V1):** `pessoas_com_aceite` só no recorte `empresa`; as conversas viram razões (julgadas e não
-  confiáveis sobre as recebidas), nunca contagem, que é vaidade (§5);
+  confiáveis sobre as recebidas), nunca contagem, que é vaidade (§5); as conduzidas também, sobre as ocorrências;
 - **as frentes (V6):** de um arquivo da configuração (`frentes/1`), sem pessoa. Campo fora da lista recusa a frente
   inteira.
 
@@ -53,7 +58,7 @@ OUTROS = "outros_times"
 RECORTES = (EMPRESA, "time")
 ITENS = ("comportamento", "dimensao")
 FAIXAS_NIVEL = ("1", "2_ou_mais", "sem_evidencia")
-MOTIVOS_SUPRESSAO = ("menos_de_k_pessoas", "em_calibracao")
+MOTIVOS_SUPRESSAO = ("menos_de_k_pessoas", "em_calibracao", "complementar")
 
 ESQUEMA_FRENTES = "frentes/1"
 TIPOS_FRENTE = ("workshop", "trilha", "champions", "desafio", "tempo_protegido", "acesso")
@@ -131,6 +136,27 @@ def _na_janela(dia, inicio: date, fim: date) -> bool:
     return inicio <= _dia(dia) <= fim
 
 
+def _complementar(times: list[dict], empresa: dict | None, peso, oculta, ocultar, minimo: int = K) -> None:
+    """S1 da 7a na 3c: a supressão complementar dentro de um item (ou de uma faixa). O recorte `empresa` é a soma dos
+    grupos, então a célula escondida de um grupo sairia pela diferença. Se há célula escondida entre os `times`,
+    escondem-se também as visíveis de menor `peso` (no empate, a primeira pelo nome do grupo) até as escondidas
+    somarem `minimo` ou mais e serem ao menos duas; sem visível para esconder junto, esconde-se a da `empresa`.
+    `peso(l)` é a contagem de pessoas por trás da célula; `oculta(l)` diz se ela está escondida; `ocultar(l)` a
+    esconde com o motivo `complementar`."""
+    escondidas = [l for l in times if oculta(l)]
+    if not escondidas:
+        return
+    visiveis = sorted((l for l in times if not oculta(l)), key=lambda l: (peso(l), l["grupo"]))
+    while sum(peso(l) for l in escondidas) < minimo or len(escondidas) < 2:
+        if not visiveis:
+            if empresa is not None and not oculta(empresa):
+                ocultar(empresa)
+            return
+        l = visiveis.pop(0)
+        ocultar(l)
+        escondidas.append(l)
+
+
 def _pratica(recortes, ocorrencias, catalogo, inicio, fim, base) -> list[dict]:
     gat: dict = {}  # (pessoa, behavior) → [(dia, conversa, behavior, n, praticou)]
     conduzidas: dict = {}  # (pessoa, behavior) → quantas
@@ -171,6 +197,7 @@ def _pratica(recortes, ocorrencias, catalogo, inicio, fim, base) -> list[dict]:
                 gt += len(ultimos)
                 pt += sum(1 for x in ultimos if x[4])
                 conversas.update(x[1] for x in ultimos)
+            linha["_peso"] = elegiveis
             if elegiveis < K:
                 linha["motivo_supressao"] = "menos_de_k_pessoas"
                 linhas.append(linha)
@@ -181,6 +208,18 @@ def _pratica(recortes, ocorrencias, catalogo, inicio, fim, base) -> list[dict]:
             if len(conversas) >= CONVERSAS_TAXA:
                 linha.update(gatilhos_com_teto=gt, praticou_com_teto=pt)
             linhas.append(linha)
+
+    def ocultar(l: dict) -> None:
+        l.update(suprimida=True, motivo_supressao="complementar", pessoas_elegiveis=None, pessoas_praticam=None,
+                 taxa_pessoas=None, gatilhos_com_teto=None, praticou_com_teto=None, conduzidas=None)
+
+    for item_tipo, item, medidos, _, _ in itens:
+        if not medidos:
+            continue
+        do_item = [l for l in linhas if (l["item_tipo"], l["item"]) == (item_tipo, item)]
+        _complementar([l for l in do_item if l["recorte"] != EMPRESA],
+                      next((l for l in do_item if l["recorte"] == EMPRESA), None),
+                      lambda l: l["_peso"], lambda l: l["suprimida"], ocultar)
     return linhas
 
 
@@ -191,17 +230,26 @@ def _cobertura(recortes, conversas, ocorrencias, inicio, fim, base) -> list[dict
         cs = [c for c in conversas if c["pessoa_id"] in dele and _na_janela(c["dia"], inicio, fim)]
         linha = {**base, "recorte": recorte, "grupo": grupo, "pessoas_com_aceite": None, "pessoas_observadas": None,
                  "cobertura_julgada": None, "nao_confiaveis": None, "fontes": None, "conduzidas": None,
-                 "suprimida": len(pessoas) < K}
+                 "suprimida": len(pessoas) < K, "_peso": len(pessoas)}
         if not linha["suprimida"]:
+            os_ = [o for o in ocorrencias if o["pessoa_id"] in dele and _na_janela(o["dia"], inicio, fim)]
             linha.update(
                 pessoas_com_aceite=faixa(len(pessoas)) if recorte == EMPRESA else None,
                 pessoas_observadas=faixa(len({c["pessoa_id"] for c in cs})),
                 cobertura_julgada=pontos(sum(1 for c in cs if c["estado"] == "julgada"), len(cs)),
                 nao_confiaveis=pontos(sum(1 for c in cs if c["estado"] == "nao_confiavel"), len(cs)),
                 fontes=",".join(sorted({c["fonte_tipo"] for c in cs if c.get("fonte_tipo")})),
-                conduzidas=sum(1 for o in ocorrencias if o["pessoa_id"] in dele and o.get("conduzida")
-                               and _na_janela(o["dia"], inicio, fim)))
+                # a razão, e não a contagem (V-1 da 7a: a contagem de ocorrências é placar, e era número exato)
+                conduzidas=pontos(sum(1 for o in os_ if o.get("conduzida")), len(os_)))
         linhas.append(linha)
+
+    def ocultar(l: dict) -> None:
+        l.update(suprimida=True, pessoas_com_aceite=None, pessoas_observadas=None, cobertura_julgada=None,
+                 nao_confiaveis=None, fontes=None, conduzidas=None)
+
+    _complementar([l for l in linhas if l["recorte"] != EMPRESA],
+                  next((l for l in linhas if l["recorte"] == EMPRESA), None),
+                  lambda l: l["_peso"], lambda l: l["suprimida"], ocultar)
     return linhas
 
 
@@ -226,19 +274,42 @@ def _nivel(recortes, ocorrencias, conversas, catalogo, fim, base) -> list[dict]:
     todas = recortes[0][2]
     agora = _faixas(todas, ocorrencias, conversas, catalogo, fim)
     antes = _faixas(todas, ocorrencias, conversas, catalogo, meses_antes(fim, MESES_TENDENCIA))
-    linhas = []
+    # o movimento é do grupo (o mesmo nas três faixas): nulo com menos de 10 reavaliadas, e com a complementar entre
+    # os grupos, para o do grupo nulo não sair da diferença com a empresa
+    movs = []
     for recorte, grupo, pessoas in recortes:
         reav = [p for p in pessoas if agora[p] != "sem_evidencia" and antes[p] != "sem_evidencia"]
         subiram = sum(1 for p in reav if antes[p] == "1" and agora[p] == "2_ou_mais")
-        mov = {"reavaliadas_trimestre": None, "movimento_trimestre": None}
+        mov = {"recorte": recorte, "grupo": grupo, "_peso": len(reav), "reavaliadas_trimestre": None,
+               "movimento_trimestre": None}
         if len(reav) >= REAVALIADAS_MIN:
-            mov = {"reavaliadas_trimestre": faixa(len(reav)), "movimento_trimestre": pontos(subiram, len(reav))}
+            mov.update(reavaliadas_trimestre=faixa(len(reav)), movimento_trimestre=pontos(subiram, len(reav)))
+        movs.append(mov)
+    _complementar([m for m in movs if m["recorte"] != EMPRESA], movs[0], lambda m: m["_peso"],
+                  lambda m: m["movimento_trimestre"] is None,
+                  lambda m: m.update(reavaliadas_trimestre=None, movimento_trimestre=None),
+                  minimo=REAVALIADAS_MIN)
+    linhas = []
+    for (recorte, grupo, pessoas), mov in zip(recortes, movs):
         for f in FAIXAS_NIVEL:
             n = sum(1 for p in pessoas if agora[p] == f)
             linhas.append({**base, "recorte": recorte, "grupo": grupo, "faixa": f,
-                           "pessoas": faixa(n) if n >= K else None, **mov, "suprimida": n < K,
+                           "pessoas": faixa(n) if n >= K else None, "reavaliadas_trimestre": mov["reavaliadas_trimestre"],
+                           "movimento_trimestre": mov["movimento_trimestre"], "suprimida": n < K,
                            "motivo_supressao": None if n >= K else "menos_de_k_pessoas",
-                           "regra_versao": nivel_observado.REGRA_VERSAO})
+                           "regra_versao": nivel_observado.REGRA_VERSAO, "_peso": n})
+
+    def ocultar(l: dict) -> None:
+        l.update(suprimida=True, motivo_supressao="complementar", pessoas=None)
+
+    # em cada faixa, entre os grupos; depois, entre as faixas da empresa (o total dela sai em `pessoas_com_aceite`)
+    for f in FAIXAS_NIVEL:
+        da_faixa = [l for l in linhas if l["faixa"] == f]
+        _complementar([l for l in da_faixa if l["recorte"] != EMPRESA],
+                      next((l for l in da_faixa if l["recorte"] == EMPRESA), None),
+                      lambda l: l["_peso"], lambda l: l["suprimida"], ocultar)
+    _complementar([l for l in linhas if l["recorte"] == EMPRESA], None, lambda l: l["_peso"],
+                  lambda l: l["suprimida"], ocultar)
     return linhas
 
 

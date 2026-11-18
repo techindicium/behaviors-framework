@@ -294,6 +294,23 @@ class Gravar(unittest.TestCase):
         self.assertFalse((RAIZ / "painel-teste.html").exists())
 
 
+class RetornoDaCritica(unittest.TestCase):
+    """O retorno da 7a na 3c: o rótulo da V1 e a célula escondida junto com outra."""
+
+    def test_rotulo_da_v1_e_conduzidas_em_razao(self):
+        d = painel.dados(tabelas(), CAT_MEDIDO, {}, MES)
+        v1 = next(v for v in d["vistas"] if v["id"] == "v1")
+        rotulos = [c["pt"] for c in v1["colunas"]]
+        self.assertIn("Conversas julgadas (das recebidas)", rotulos)
+        for l in v1["linhas"]:
+            texto = l["celulas"][-1]["texto"]["pt"]
+            self.assertTrue(texto == "—" or texto.endswith("%"), texto)
+
+    def test_celula_complementar_nao_diz_menos_de_5(self):
+        c = painel._celula_pratica({"motivo_supressao": "complementar", "suprimida": True})
+        self.assertEqual(c["texto"], painel.PROTEGIDA)
+
+
 class RelatorioMensal(unittest.TestCase):
     def test_frases_lacunas_e_rodape(self):
         d = painel.dados(tabelas(), CAT_MEDIDO, {}, MES)
@@ -301,6 +318,8 @@ class RelatorioMensal(unittest.TestCase):
         for frase in d["topo"]:
             self.assertIn(frase["pt"], md)
         self.assertIn("## As duas maiores lacunas", md)
+        # V-2 da 7a na 3c: a lista não vira ranking de times
+        self.assertIn("Não compara times; mostra onde a capacitação ajuda mais.", md)
         self.assertTrue(md.rstrip().endswith("O relatório nunca cita pessoas e não serve para avaliação de "
                                              "desempenho. Mostra onde a empresa precisa de apoio."))
         self.assertIsNone(HEX64.search(md))

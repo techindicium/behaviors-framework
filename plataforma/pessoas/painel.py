@@ -56,6 +56,9 @@ SEM_3_E_4 = L("O catálogo de hoje não alcança os níveis 3 e 4: esta vista mo
               "Today's catalogue does not reach levels 3 and 4: this view only goes up to 2.")
 REGUA = L("O nível é uma régua interna de capacitação, em teste. Nunca é meta.",
           "The level is an internal enablement scale, under test. It is never a target.")
+# ao lado das duas maiores lacunas (V-2 da 7a na 3c: a lista não vira ranking dos times de baixo)
+LACUNAS_NOTA = L("Não compara times; mostra onde a capacitação ajuda mais.",
+                 "It does not compare teams; it shows where enablement helps most.")
 COMPARACAO = L("Comparação, não prova: outras coisas também mudaram no período.",
                "Comparison, not proof: other things also changed in the period.")
 DIMENSAO = {"delegar": L("Delegar", "Delegate"), "descrever": L("Descrever", "Describe"),
@@ -71,6 +74,8 @@ TIPO_FRENTE = {"workshop": L("Oficina", "Workshop"), "trilha": L("Trilha", "Lear
 SITUACAO_FRENTE = {"planejada": L("planejada", "planned"), "em_andamento": L("em andamento", "in progress"),
                    "concluida": L("concluída", "done"), "cancelada": L("cancelada", "cancelled")}
 MENOS_DE_5 = L("menos de 5 pessoas", "fewer than 5 people")
+# a célula escondida junto com outra (a supressão complementar), ou a da cobertura, que não diz o motivo
+PROTEGIDA = L("oculta, para proteger um grupo pequeno", "hidden, to protect a small group")
 EM_CALIBRACAO = L("em calibração", "calibrating")
 SEM_DADOS = L("sem dados", "no data")
 TRACO = L("—", "—")
@@ -107,7 +112,7 @@ def _celula_pratica(l: dict | None) -> dict:
     if l["motivo_supressao"] == "em_calibracao":
         return {"texto": EM_CALIBRACAO, "intensidade": None}
     if l["suprimida"]:
-        return {"texto": MENOS_DE_5, "intensidade": None}
+        return {"texto": PROTEGIDA if l["motivo_supressao"] == "complementar" else MENOS_DE_5, "intensidade": None}
     x = _de_cada_10(l["taxa_pessoas"])
     return {"texto": L(f"{x} de cada 10 praticam", f"{x} in 10 practise"), "intensidade": _intensidade(l["taxa_pessoas"])}
 
@@ -248,12 +253,13 @@ def _v1(cobertura_mes, grupos, config) -> dict:
     for g in grupos:
         l = idx.get((g,))
         if l is None or l["suprimida"]:
-            linhas.append(_linha(_nome_do_grupo(g, config), [_celula(MENOS_DE_5)] + [_celula(TRACO)] * 4))
+            linhas.append(_linha(_nome_do_grupo(g, config), [_celula(PROTEGIDA if l else MENOS_DE_5)]
+                                 + [_celula(TRACO)] * 4))
             continue
         linhas.append(_linha(_nome_do_grupo(g, config), [
             _celula(_pessoas(l["pessoas_observadas"])), _celula(_pontos(l["cobertura_julgada"])),
             _celula(_pontos(l["nao_confiaveis"])), _celula(_texto(l["fontes"] or "—")),
-            _celula(_texto(l["conduzidas"]))]))
+            _celula(_pontos(l["conduzidas"]))]))
         if l["pessoas_observadas"] == "<5" and g != agregados.EMPRESA:
             n = _nome_do_grupo(g, config)
             notas.append(L(f"{n['pt']}: poucas pessoas observadas; não concluir nada sobre o time. O primeiro passo é "
@@ -273,9 +279,11 @@ def _v1(cobertura_mes, grupos, config) -> dict:
     return _vista("v1", L("O que o painel enxerga", "What the dashboard sees"),
                   L("Quanto da empresa este painel enxerga, e de que fontes?",
                     "How much of the company does this dashboard see, and from which sources?"),
-                  [L("Pessoas observadas", "People observed"), L("Conversas julgadas", "Conversations judged"),
+                  [L("Pessoas observadas", "People observed"),
+                   L("Conversas julgadas (das recebidas)", "Conversations judged (of those received)"),
                    L("Não confiáveis", "Unreliable"), L("Fontes", "Sources"),
-                   L("Conduzidas pelo BEP (à parte)", "Guided by BEP (kept apart)")], linhas, notas)
+                   L("Conduzidas pelo BEP (das ocorrências, à parte)", "Guided by BEP (of occurrences, kept apart)")],
+                  linhas, notas)
 
 
 def _v2(pratica_mes, grupos, config) -> dict:
@@ -329,10 +337,12 @@ def _v4(nivel_mes, grupos, config) -> dict:
         cels = []
         for f in agregados.FAIXAS_NIVEL:
             l = idx.get((g, f))
-            cels.append(_celula(MENOS_DE_5 if l is None or l["suprimida"] else _pessoas(l["pessoas"])))
+            cels.append(_celula(MENOS_DE_5 if l is None or (l["suprimida"] and l["motivo_supressao"] != "complementar")
+                                else PROTEGIDA if l["suprimida"] else _pessoas(l["pessoas"])))
         l = idx.get((g, "1"))
         mov = None if l is None else l["movimento_trimestre"]
-        cels.append(_celula(L("poucas reavaliações", "few reassessments") if mov is None else _pontos(mov)))
+        cels.append(_celula(L("poucas reavaliações ou oculto", "few reassessments, or hidden") if mov is None
+                            else _pontos(mov)))
         linhas.append(_linha(_nome_do_grupo(g, config), cels))
     return _vista("v4", L("Os níveis observados", "Observed levels"),
                   L("Onde as pessoas estão na régua de capacitação, e a régua está se movendo?",
@@ -351,7 +361,7 @@ def _v5(cobertura_mes, grupos, config) -> dict:
         if g == agregados.EMPRESA:
             continue
         l = idx.get((g,))
-        obs = MENOS_DE_5 if l is None or l["suprimida"] else _pessoas(l["pessoas_observadas"])
+        obs = MENOS_DE_5 if l is None else PROTEGIDA if l["suprimida"] else _pessoas(l["pessoas_observadas"])
         n = programa.get(g)
         linhas.append(_linha(_nome_do_grupo(g, config), [
             _celula(obs), _celula(_texto(n) if isinstance(n, int) else TRACO),
@@ -471,6 +481,7 @@ def dados(tabelas: dict[str, list[dict]], catalogo: list[dict], config: dict | N
                       f"{_de_cada_10(l['taxa_pessoas'])} de cada 10 praticam.",
                       f"{_nome_do_grupo(l['grupo'], config)['en']} in {DIMENSAO[l['item']]['en']}: "
                       f"{_de_cada_10(l['taxa_pessoas'])} in 10 practise.") for l in lacunas[:2]],
+        "lacunas_nota": LACUNAS_NOTA,
         "vistas": [_v1(cobertura_mes, grupos, config), _v2(pratica_mes, grupos, config),
                    _v3(pratica_mes, pratica_antes, catalogo), _v4(nivel_mes, grupos, config),
                    _v5(cobertura_mes, grupos, config), _v6(frentes, catalogo, config)],
@@ -510,7 +521,7 @@ def relatorio_mensal(d: dict) -> str:
     if d.get("empresa"):
         saida += [f"{d['empresa']}.", ""]
     saida += [f"{i}. {t['pt']}" for i, t in enumerate(d["topo"], 1)]
-    saida += ["", f"> {d['faixa']['pt']}", "", "## As duas maiores lacunas", ""]
+    saida += ["", f"> {d['faixa']['pt']}", "", "## As duas maiores lacunas", "", d["lacunas_nota"]["pt"], ""]
     saida += [f"- {l['pt']}" for l in d["lacunas"]] or ["- Nenhuma lacuna com número no período."]
     v6 = next(v for v in d["vistas"] if v["id"] == "v6")
     if v6["linhas"]:

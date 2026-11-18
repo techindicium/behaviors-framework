@@ -364,13 +364,14 @@
     },
     "motivo_supressao": {
      "descricao": {
-      "pt": "Por que a célula não tem número.",
+      "pt": "Por que a célula não tem número. `complementar`: a célula tinha número, mas sai junto com a de um time escondido, para a dela não sair pela diferença com a empresa.",
       "en": null
      },
      "formato": "texto ou nulo",
      "valores": [
       "menos_de_k_pessoas",
-      "em_calibracao"
+      "em_calibracao",
+      "complementar"
      ],
      "de_onde": "agregados.py"
     },
@@ -485,12 +486,13 @@
     },
     "motivo_supressao": {
      "descricao": {
-      "pt": "Por que a faixa não tem número.",
+      "pt": "Por que a faixa não tem número. `complementar`: sai junto com a faixa escondida de outro grupo, ou com outra faixa da empresa, para a escondida não sair pela diferença.",
       "en": null
      },
      "formato": "texto ou nulo",
      "valores": [
-      "menos_de_k_pessoas"
+      "menos_de_k_pessoas",
+      "complementar"
      ],
      "de_onde": "agregados.py"
     },
@@ -613,10 +615,10 @@
     },
     "conduzidas": {
      "descricao": {
-      "pt": "Ocorrências conduzidas pelo BEP, fora da conta da prática.",
+      "pt": "Ocorrências conduzidas pelo BEP sobre todas as ocorrências do grupo na janela, em pontos percentuais. Fica fora da conta da prática; é contexto, não placar.",
       "en": null
      },
-     "formato": "inteiro ou nulo",
+     "formato": "inteiro de 0 a 100, ou nulo",
      "de_onde": "pessoa_ocorrencia.conduzida"
     },
     "suprimida": {
