@@ -665,9 +665,9 @@ class TestMedidor(unittest.TestCase):
         itens = {i["config"]: i for i in self.m["itens"]}
         self.assertEqual([i["erro"] for i in self.m["itens"]], [None, None, None])
         self.assertIsNone(itens["relato"]["linha_de_base"])  # o caso sintético tem diário
-        rel = json.loads((self.saida / itens["relato"]["dossie"]).read_text(encoding="utf-8"))
+        rel = juiz.dossie_completo(self.saida / itens["relato"]["dossie"])
         self.assertEqual(rel["fonte_prova"], "relato")
-        conv = json.loads((self.saida / itens["conversa"]["dossie"]).read_text(encoding="utf-8"))
+        conv = juiz.dossie_completo(self.saida / itens["conversa"]["dossie"])
         self.assertEqual(conv["fonte_prova"], "conversa")
         self.assertEqual(conv["chave"][0]["sessao_claude"], "sintetico-z1-falha")
         self.assertTrue(conv["chave"][0]["versao_catalogo"])
@@ -677,7 +677,7 @@ class TestMedidor(unittest.TestCase):
 
     def julgar(self, config: str, rodada: int, falso: bool, inventa: bool = False):
         item = next(i for i in self.m["itens"] if i["config"] == config)
-        dossie = json.loads((self.saida / item["dossie"]).read_text(encoding="utf-8"))
+        dossie = juiz.dossie_completo(self.saida / item["dossie"])
         refs = json.loads((self.saida / item["refs"]).read_text(encoding="utf-8"))
         pasta = self.tmp / "julg" / item["caso"] / config / f"rodada-{rodada}"
         pasta.mkdir(parents=True)
