@@ -709,12 +709,31 @@ class Selecionar(unittest.TestCase):
         self.assertEqual(codigo, 1, "a sobra na conferência devolve 1")
         texto = saida.getvalue()
         for l in texto.splitlines():
-            self.assertRegex(l, r"^[a-z_:A-Za-z]+: \d+$")
+            self.assertRegex(l, r"^([a-z_:A-Za-z]+: \d+|conversa \d+: \[pessoa-N\] \d+ \(\d+ distintos\); "
+                                r"nomes da lista achados \d+)$")
         for k, sid in self.ids.items():
             self.assertNotIn(sid, texto)
             self.assertNotIn(sid[:8], texto)
         self.assertNotIn("projeto-a", texto)
         self.assertNotIn("semana", texto)
+
+    def test_os_numeros_da_mascara_por_conversa(self):
+        """R5-2 da 7a: por conversa gravada, só números: os `[pessoa-N]` e os nomes da lista achados."""
+        proibidos = self.tmp / "proibidos.json"
+        proibidos.write_bytes(json.dumps(PROIBIDOS).encode("utf-8"))
+        sal = self.tmp / "sal"
+        sal.write_bytes(self.sal)
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            codigo = rodar.main(["selecionar", "--raiz", str(self.raiz), "--saida", str(self.saida),
+                                 "--proibidos", str(proibidos), "--sal", str(sal)])
+        self.assertEqual(codigo, 0)
+        linhas = [l for l in saida.getvalue().splitlines() if l.startswith("conversa ")]
+        self.assertEqual(len(linhas), len(self.gravadas()))
+        for l in linhas:
+            self.assertRegex(l, r"^conversa \d+: \[pessoa-N\] \d+ \(\d+ distintos\); nomes da lista achados \d+$")
+        self.assertIn("nomes da lista achados 1", "\n".join(linhas))  # a sessão com o nome da lista
+        self.assertNotIn("Zuleica", saida.getvalue())
 
     def test_o_prefixo_do_hmac_separa_pessoa_e_conversa(self):
         mesmo = "0000-texto-igual"

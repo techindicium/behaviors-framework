@@ -102,9 +102,22 @@ def candidatas(raiz: Path | None, de_pastas: list[Path], excluir: set[str]) -> l
     return [a for a in achados if a.stem not in excluir]
 
 
-def preparar_uma(arquivo: Path, proibidos: dict, aceite: str) -> tuple[list[dict] | None, str, str | None]:
+PESSOA_N = re.compile(r"\[pessoa-(\d+)\]")
+
+
+def numeros_da_mascara(antes: list[dict], depois: list[dict], nomes: list[str]) -> dict[str, int]:
+    """R5-2 da 7a, só números: quantos `[pessoa-N]` saíram (e quantos N distintos) e quantos nomes distintos da
+    lista local estavam na conversa antes da máscara. Uma razão alta de N por nome da lista é ruído para o juiz."""
+    marcas = PESSOA_N.findall(json.dumps(depois, ensure_ascii=False))
+    da_lista = sum(1 for n in nomes if mascara.conferir(antes, {"nomes": [n]}) > 0)
+    return {"pessoa_n": len(marcas), "pessoa_n_distintos": len(set(marcas)), "nomes_da_lista": da_lista}
+
+
+def preparar_uma(arquivo: Path, proibidos: dict, aceite: str, numeros: list | None = None
+                 ) -> tuple[list[dict] | None, str, str | None]:
     """(o `conversa/2` mascarado, "gravada", o id cru da sessão) ou (None, o motivo, None). O id cru só serve ao
-    HMAC do nome do arquivo e é lido antes da máscara. Nunca devolve texto de erro."""
+    HMAC do nome do arquivo e é lido antes da máscara. Nunca devolve texto de erro. Na conversa gravada, os números
+    da máscara vão a `numeros`."""
     try:
         bruta = extrator.ler_code(arquivo, estrito=True)
     except extrator.FormatoMudou:
@@ -117,19 +130,23 @@ def preparar_uma(arquivo: Path, proibidos: dict, aceite: str) -> tuple[list[dict
         fonte = {"tipo": "conversa_pronta", "adaptador": "arquivo", "versao_adaptador": extrator.VERSAO}
         conversa = contrato.converter_1_2(linhas, {"bep": "sim", "degrau": None, "aceite_ref": aceite,
                                                    "fonte": fonte, "superficie": "code"})
+        antes = conversa
         conversa = mascara.mascarar_conversa(conversa, nomes=proibidos["nomes"])
         if mascara.conferir(conversa, proibidos):
             return None, "parada_pela_conferencia", None
         if contrato.validar_conversa(conversa):
             return None, "fora_do_conversa_2", None
+        if numeros is not None:
+            numeros.append(numeros_da_mascara(antes, conversa, proibidos["nomes"]))
     except Exception as e:
         return None, f"erro_no_preparo:{type(e).__name__}", None
     return conversa, "gravada", sessao
 
 
 def selecionar(raiz: Path | None, saida: Path, proibidos: dict, sal: bytes, excluir_pastas: list[Path],
-               de_pastas: list[Path], aceite: str = ACEITE_DA_FASE_1) -> Counter:
-    """A contagem por motivo. Grava só o mascarado e conferido, pelo `conversa_id` (HMAC)."""
+               de_pastas: list[Path], aceite: str = ACEITE_DA_FASE_1, numeros: list | None = None) -> Counter:
+    """A contagem por motivo. Grava só o mascarado e conferido, pelo `conversa_id` (HMAC). Os números da máscara de
+    cada conversa gravada vão a `numeros`, na ordem, sem o nome dela."""
     excluir = {p.stem for pasta in excluir_pastas for p in pasta.glob("*.jsonl")}
     conta: Counter = Counter()
     conta["excluidas_pela_pasta"] = sum(1 for a in (sorted(raiz.glob("*/*.jsonl")) if raiz else [])
@@ -142,7 +159,7 @@ def selecionar(raiz: Path | None, saida: Path, proibidos: dict, sal: bytes, excl
         if not interativa:
             conta["simuladas_fora"] += 1
             continue
-        conversa, motivo, sessao = preparar_uma(arq, proibidos, aceite)
+        conversa, motivo, sessao = preparar_uma(arq, proibidos, aceite, numeros)
         conta[motivo] += 1
         if conversa is not None:
             contrato.gravar_jsonl(conversa, saida / "conversas" / f"{contrato.conversa_id(sessao, sal)}.jsonl")
@@ -340,10 +357,14 @@ def main(argv: list[str] | None = None) -> int:
     if a.comando == "selecionar":
         if not a.raiz and not a.de_pasta:
             raise SystemExit("dê a --raiz ou uma --de-pasta")
+        numeros: list = []
         conta = selecionar(a.raiz, a.saida, ler_proibidos(a.proibidos), ler_sal(a.sal), a.excluir_pasta,
-                           a.de_pasta, a.aceite)
+                           a.de_pasta, a.aceite, numeros)
         for motivo in sorted(conta):
             print(f"{motivo}: {conta[motivo]}")
+        for i, n in enumerate(numeros, 1):  # R5-2: só números, sem o nome da conversa
+            print(f"conversa {i}: [pessoa-N] {n['pessoa_n']} ({n['pessoa_n_distintos']} distintos); "
+                  f"nomes da lista achados {n['nomes_da_lista']}")
         return 1 if conta["parada_pela_conferencia"] else 0
     if a.comando in ("preparar", "consolidar"):
         conta = preparar_todas(a.conversas, a.saida, a.juizes) if a.comando == "preparar" else \
