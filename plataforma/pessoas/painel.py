@@ -481,8 +481,8 @@ def _rotulo_funil(mes: str, degrau: str) -> dict:
 
 
 def _quantos(faixa_texto: str | None) -> dict | None:
-    """A faixa (R5) de parados ou desistentes; nada quando é zero."""
-    return None if faixa_texto in (None, "0") else _pessoas(faixa_texto)
+    """A faixa (R5) de parados ou desistentes; nada abaixo de 5 (a faixa `<5` inclui o zero)."""
+    return None if faixa_texto in (None, "0", "<5") else _pessoas(faixa_texto)
 
 
 def _celula_funil(l: dict | None, anterior: dict | None) -> dict:
@@ -567,6 +567,8 @@ def _vistas_funil(funil_mes: list[dict], dias_parado: int | None) -> list[dict]:
              L("Chegar a uma etapa conta também as anteriores. Vale a última situação do projeto.",
                "Reaching a step also counts the earlier ones. The project's latest status is what counts."),
              parado,
+             L("Parados e desistentes só aparecem a partir de 5 na etapa.",
+               "Stalled and given-up projects only show from 5 in the step."),
              L("Desistiu: o projeto foi encerrado a pedido. Concluído não é parado nem desistiu.",
                "Gave up: the project was closed on request. Done is neither stalled nor gave up.")]
     if sessoes:
