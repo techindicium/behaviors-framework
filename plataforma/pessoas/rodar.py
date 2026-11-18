@@ -225,6 +225,30 @@ def relatorios(consolidado: Path, pasta: Path) -> int:
     return len(ids)
 
 
+def pontuar_na_tela(saidas: list[Path], consumo: Path | None, todos: bool, resultado: Path | None) -> int:
+    """O placar do `medidor_pessoas.pontuar` e a recomendação da M1. Na tela, só nomes de behavior e números."""
+    if not saidas:
+        raise SystemExit("medir --pontuar: dê ao menos uma --saida")
+    raizes = {p.name: p for p in saidas}
+    linhas = contrato.ler_jsonl(consumo) if consumo else None
+    r = mp.pontuar(raizes, mp.ler_gabarito(), so_prova=not todos, consumo_linhas=linhas)
+    print(f"casos: {r['casos']}")
+    for chave, t in r["por_behavior"].items():
+        print(f"{chave}: {t['acertos']}/{t['casos']} (false errado {t['false_errado']}, ato certo {t['ato_certo']}, "
+              f"sem resultado {t['sem_resultado']})")
+    rec = r["recall_pre_filtro"]
+    print(f"recall do pré-filtro: {rec.get('com_gatilho', 0)}/{rec.get('casos', 0)}")
+    for chave, g in r["gasto"].items():
+        print(f"gasto {chave}: {g['agentes']} agentes, custo {g['custo']}, espera média {g['espera_media']} s")
+    if set(mp.CONFIGS) <= set(raizes):
+        r["recomendacao"] = mp.recomendar(r)
+        print(f"recomendação: {r['recomendacao']['juizes']} juiz(es); {r['recomendacao']['porque']}")
+    if resultado:
+        resultado.parent.mkdir(parents=True, exist_ok=True)
+        resultado.write_bytes((json.dumps(r, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+    return 0
+
+
 # ------------------------------------------------------------------------------------------------ a linha de comando
 
 def _agora() -> str:
@@ -255,7 +279,11 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--saida", type=Path, action="append", default=[], help="uma pasta de configuração (repetível)")
     m.add_argument("--subagentes", type=Path, help="a pasta subagents/ da sessão que rodou os juízes")
     m.add_argument("--precos", type=Path, help="a tabela de preços (JSON com data e por_milhao)")
-    m.add_argument("--consumo", type=Path, help="onde gravar o consumo, uma linha por agente")
+    m.add_argument("--consumo", type=Path, help="onde gravar o consumo, uma linha por agente (com --pontuar, lê)")
+    m.add_argument("--pontuar", action="store_true",
+                   help="o placar contra o gabarito pessoas-v1 nas --saida (o nome da pasta é a configuração)")
+    m.add_argument("--todos", action="store_true", help="com --pontuar, os 60 casos, e não só os da prova")
+    m.add_argument("--resultado", type=Path, help="com --pontuar, onde gravar o placar inteiro (JSON)")
     s = sub.add_parser("selecionar")
     s.add_argument("--raiz", type=Path, help="a pasta das transcrições do Code (uma subpasta por projeto)")
     s.add_argument("--de-pasta", type=Path, action="append", default=[], help="uma pasta de `.jsonl` a mais")
@@ -296,6 +324,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"tokens: {r['tokens']} (teto {mp.TETO_TOKENS})")
         print("teto: passou, não rode" if r["passou"] else "teto: ok")
         return 2 if r["passou"] else 0
+    if a.pontuar:
+        return pontuar_na_tela(a.saida, a.consumo, a.todos, a.resultado)
     if not (a.subagentes and a.precos and a.consumo):
         raise SystemExit("medir: --subagentes, --precos e --consumo (ou --estimar com --saida)")
     precos = json.loads(a.precos.read_bytes().decode("utf-8"))

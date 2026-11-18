@@ -360,6 +360,28 @@ class Rodar(unittest.TestCase):
             codigo, tela = self.cli("medir", "--estimar", "--saida", str(self.saida))
         self.assertEqual((codigo, tela[-1]), (2, "teto: passou, não rode"))
 
+    def test_medir_pontuar_na_linha_de_comando(self):
+        g = gabarito()
+        prova = [c for c in g["casos"] if c["prova"]]
+        r4, r1 = self.tmp / "pessoas-4", self.tmp / "pessoas-1"
+        for c in prova:
+            resultado_falso(r4 / c["caso"], c["behavior"], c["esperado"], dimensao=c["dimensao"])
+            resultado_falso(r1 / c["caso"], c["behavior"], c["esperado"], dimensao=c["dimensao"])
+        consumo = self.tmp / "consumo.jsonl"
+        contrato.gravar_jsonl([{"config": cfg, "caso": "real1", "leitura": "primeira", "segundos": s, "custo": cu,
+                                **{k: 1 for k in mp.COMPONENTES}}
+                               for cfg, s, cu in (("pessoas-4", 60, 2.0), ("pessoas-1", 50, 1.0))], consumo)
+        res = self.tmp / "placar.json"
+        codigo, tela = self.cli("medir", "--pontuar", "--saida", str(r4), "--saida", str(r1),
+                                "--consumo", str(consumo), "--resultado", str(res))
+        self.assertEqual(codigo, 0)
+        self.assertEqual(tela[0], f"casos: {len(prova)}")
+        self.assertTrue(any(l.startswith("pessoa-aponta-o-erro|pessoas-1: 2/2 (false errado 0,") for l in tela))
+        self.assertEqual(tela[-1], "recomendação: 1 juiz(es); não-inferior, e não custa nem espera mais")
+        self.assertEqual(jp._ler_json(res)["recomendacao"]["juizes"], 1)
+        for linha in tela:  # só nomes de behavior e números
+            self.assertNotIn("trecho", linha)
+
     def test_medir_o_consumo(self):
         sub = self.tmp / "subagents"
         sub.mkdir()
