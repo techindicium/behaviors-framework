@@ -47,24 +47,26 @@ COMANDO_BEP = re.compile(r"^\s*/bep:([a-z][a-z0-9-]*)\b")
 
 # ------------------------------------------------------------------------------------------------ pseudônimo
 
-def _hmac(valor: str, sal) -> str:
+def _hmac(dominio: str, valor: str, sal) -> str:
+    """O HMAC de `<dominio>:<valor>` (1d, ponto 2 da 7a): o mesmo texto como pessoa e como sessão dá pseudônimos
+    diferentes."""
     if not isinstance(valor, str) or not valor.strip():
         raise ValueError("identificador vazio")
     if isinstance(sal, str):
         sal = sal.encode("utf-8")
     if not isinstance(sal, (bytes, bytearray)) or not sal:
         raise ValueError("sal vazio")
-    return hmac.new(bytes(sal), valor.encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.new(bytes(sal), f"{dominio}:{valor}".encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def pessoa_id(identificador: str, sal) -> str:
     """O pseudônimo da pessoa: 64 hexadecimais. O identificador canônico é sem espaço nas pontas e em minúsculas."""
-    return _hmac(identificador.strip().lower() if isinstance(identificador, str) else identificador, sal)
+    return _hmac("pessoa", identificador.strip().lower() if isinstance(identificador, str) else identificador, sal)
 
 
 def conversa_id(sessao: str, sal) -> str:
     """O id da conversa no consolidado: o HMAC do id da sessão com o mesmo sal (o id cru não sai da máquina)."""
-    return _hmac(sessao.strip() if isinstance(sessao, str) else sessao, sal)
+    return _hmac("conversa", sessao.strip() if isinstance(sessao, str) else sessao, sal)
 
 
 # ------------------------------------------------------------------------------------------------ a etapa (D84)

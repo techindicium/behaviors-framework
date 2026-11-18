@@ -17,21 +17,32 @@ O que troca, nesta ordem (os tipos de `TIPOS`):
   - `documento`: CPF e CNPJ com a pontuação, e o número depois de "passaporte";
   - `numero_longo`: 8 dígitos ou mais, juntos ou com separador (telefone, conta, cartão), fora de data e hora;
   - `nome`: os nomes da lista da Instalação (só em memória) e os da heurística, trocados por `[pessoa-N]`, estável
-    na conversa. A heurística, agnóstica de idioma:
-      - a palavra com inicial maiúscula fora do começo da frase (o que pega o nome depois de "com o", "para a", de
-        dois-pontos, de "Oi", "Dear" e de "Dra.");
-      - no começo da frase, da linha ou do item de lista, duas palavras ou mais seguidas com maiúscula ("Carla
-        Mendes"); uma sozinha fica ("Revisar o relatório");
-      - a sequência antes de um e-mail;
-      - toda ocorrência de um nome já achado na mesma conversa, inclusive no começo da frase. O primeiro nome de um
-        nome já visto ("Ana", depois de "Ana Souza") recebe o mesmo N.
+    na conversa. A heurística acha a sequência de palavras com inicial maiúscula e só a troca com um destes sinais
+    (retorno da 7a na máscara, rodadas 3 e 4):
+      - uma das palavras é um primeiro nome comum (`primeiros_nomes.py`, só dados, sem nome de ninguém): "Carla
+        Mendes", "Responsável: Teodora", "- Bruno";
+      - vem depois de um título ("Dra.", "Sr.") ou de uma saudação ("Oi", "Dear");
+      - vem logo depois, sem pontuação no meio, de um artigo ou de uma preposição em minúscula ("com o", "para a",
+        "da", "with", "to");
+      - vem antes de um e-mail;
+      - está na lista de nomes da Instalação;
+      - e, só se nenhuma palavra dela está em `NUNCA_NOME` (os sinais da v2, de volta na v4): está no meio da frase,
+        depois de uma palavra e não de dois-pontos ("que Edinaldo fez"); tem duas palavras ou mais ("Quitéria
+        Bastos"); vem depois de um rótulo de cabeçalho ("Para:", "Responsável:"); ou vem na linha de baixo de um
+        fecho ("Abraços,").
+    O começo da frase, da linha e do item de lista (também o numerado, "3)") não é sinal: a palavra sozinha ali só
+    sai com um dos sinais de cima.
+    Toda ocorrência de um nome já achado na mesma conversa sai também, inclusive no começo da frase; o primeiro nome
+    de um nome já visto ("Ana", depois de "Ana Souza") recebe o mesmo N.
 
-    Não são nome: o mês, o dia da semana, a saudação, o título ("Dra.") e os produtos de `PRODUTOS` ("Excel",
-    "Power BI"), que a heurística pula antes de decidir.
+    Nunca são nome: o mês, o dia da semana, os pontos cardeais, as palavras de título e de seção (`NUNCA_NOME`), a
+    saudação, o título e os produtos de `PRODUTOS` ("Excel", "Power BI"), que a heurística pula antes de decidir; e a
+    sequência que começa por uma palavra de organização (`ORGANIZACAO`: "Observatório do ...", "Banco ...").
 
-**O limite fica escrito:** a heurística erra para os dois lados. Troca palavra que não é nome (um setor ou um produto
-fora da lista, com maiúscula no meio da frase) e deixa passar o que está em
-`testes/fixtures/pessoas/falsos_negativos.json`. Por isso há a segunda barreira, `conferir`: depois de mascarar, ela
+**O limite fica escrito:** a heurística erra para os dois lados. Troca palavra que não é nome (um setor depois de
+"o" ou "da", "Receita Federal", o menu "Inserir" no meio da frase) e deixa passar o que está em
+`testes/fixtures/pessoas/falsos_negativos.json` (o nome fora da lista, sozinho, no começo da frase ou no vocativo).
+Por isso há a segunda barreira, `conferir`: depois de mascarar, ela
 procura no resultado a lista local de valores proibidos e devolve só quantos sobraram; com qualquer um, o chamador
 para. E o achado do juiz nunca copia texto da pessoa e fica só na pasta dela ou no armazenamento restrito.
 
@@ -48,7 +59,9 @@ import copy
 import re
 import unicodedata
 
-VERSAO = "2"
+from primeiros_nomes import PRIMEIROS_NOMES
+
+VERSAO = "4"
 TIPOS = ("credencial", "email", "usuario", "caminho_usuario", "documento", "numero_longo", "nome")
 
 _MAI = "A-ZÀ-ÖØ-Þ"
@@ -69,6 +82,32 @@ NAO_NOME = {
     "october", "november", "december", "segunda", "terça", "terca", "quarta", "quinta", "sexta", "sábado", "sabado",
     "domingo", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "eu", "i", "ok", "claude",
 }
+# o que nunca é nome, com maiúscula no começo de um título, de uma seção ou de um item: os pontos cardeais e as
+# palavras de título e de seção comuns (chave sem acento)
+NUNCA_NOME = {
+    "norte", "sul", "leste", "oeste", "nordeste", "noroeste", "sudeste", "sudoeste", "centro-oeste", "north", "south",
+    "east", "west", "resumo", "assunto", "objetivo", "contexto", "conclusao", "introducao", "observacao",
+    "observacoes", "nota", "notas", "anexo", "anexos", "pauta", "ata", "agenda", "tabela", "grafico", "figura", "item",
+    "itens", "total", "subtotal", "proposta", "novidades", "pessoal", "galera", "equipe", "time", "todos", "prazo",
+    "prazos", "regiao", "vendas", "status", "tarefa", "tarefas", "pendencias", "proximos", "passos", "referencias",
+    "sumario", "topicos", "fechamento", "resultado", "resultados", "summary", "subject", "overview", "note", "notes",
+    "team", "all", "everyone", "the",
+}
+# a primeira palavra de um nome de organização: a sequência que começa por ela não é pessoa
+ORGANIZACAO = {
+    "observatorio", "instituto", "universidade", "faculdade", "banco", "secretaria", "ministerio", "associacao",
+    "fundacao", "conselho", "departamento", "diretoria", "gerencia", "empresa", "grupo", "comite", "prefeitura",
+    "governo", "tribunal", "hospital", "escola", "centro", "agencia", "camara", "sindicato", "cooperativa",
+    "companhia", "university", "institute", "department", "bank", "ministry", "council", "foundation", "committee",
+    "office", "group",
+}
+# o artigo ou a preposição em minúscula logo antes do nome, no meio da frase ("com o Caio", "para a Fernanda")
+ANTES_DE_NOME = {
+    "o", "a", "os", "as", "do", "da", "dos", "das", "no", "na", "nos", "nas", "ao", "aos", "à", "às", "com", "para",
+    "pra", "pro", "pela", "pelo", "por", "de", "sem", "entre", "el", "la", "con", "del", "al", "with", "to", "from",
+    "for", "by", "cc",
+}
+PALAVRA_ANTES = re.compile(r"(?<!\S)(\w+)[ \t]+[\"'(“]?$")
 # a saudação abre a frase: o que vem depois dela já é o meio da frase ("Oi Bruno", "Dear Ana")
 SAUDACOES = {"oi", "olá", "ola", "alô", "alo", "hi", "hello", "hey", "dear", "caro", "cara", "prezado", "prezada",
              "obrigado", "obrigada", "valeu", "thanks", "bom", "boa", "dia", "tarde", "noite"}
@@ -122,10 +161,14 @@ DATA_HORA = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:[.,]
 NUMERO = re.compile(r"(?<![\w])\+?(?:\(\d{1,4}\)\s?)?\d+(?:[ .\-/]\d+)*(?![\w])")
 MINIMO_DE_DIGITOS = 8
 # o começo de uma frase: o começo do texto, ou depois de ponto, exclamação, interrogação, ponto e vírgula, quebra de
-# linha ou marcador de lista. Os dois-pontos não abrem frase: a palavra com maiúscula depois deles é nome
-# ("Responsável: Teodora Quintela"), e errar para o lado de trocar é o certo aqui.
-COMECO_DE_FRASE = re.compile(r"(?:^|[.!?;\n]|^\s*[-*•]|\n\s*[-*•])\s*[\"'(“]?\s*$")
-PULAR = SAUDACOES | NAO_NOME | ABREVIATURAS | PRODUTOS
+# linha ou marcador de lista (também o numerado, "1)" e "2."). Os dois-pontos não abrem frase: a palavra com maiúscula
+# depois deles é nome ("Responsável: Teodora Quintela").
+COMECO_DE_FRASE = re.compile(r"(?:^|[.!?;\n])\s*(?:(?:[-*•]|\d{1,3}[.)])\s*)?[\"'(“]?\s*$")
+# o rótulo de cabeçalho ou de ata antes do nome, e o fecho de mensagem na linha de cima (a assinatura)
+ROTULO_ANTES = re.compile(r"(?i)\b(?:respons[aá]vel|para|de|cc|cco|autor|autora|dono|dona|aprovador|aprovadora|"
+                          r"contato|owner|from|to|assignee)\s*:\s*$")
+FECHO_ANTES = re.compile(r"(?i)\b(?:abra[cç]os|att|atenciosamente|obrigad[oa]|regards|best|cheers)\s*[,.]?\s*\n\s*$")
+PULAR =SAUDACOES | NAO_NOME | NUNCA_NOME | ABREVIATURAS | PRODUTOS
 
 
 def _sem_acento(t: str) -> str:
@@ -145,6 +188,34 @@ def _dobrar(texto: str) -> tuple[str, list[int]]:
         partes.append(d)
         mapa.extend([i] * len(d))
     return "".join(partes), mapa
+
+
+def _tem_sinal(antes: str, puladas: list[str], resto: str) -> bool:
+    """Se a sequência `resto` (achada depois de `antes`, e das palavras `puladas` do começo dela) tem um sinal de nome
+    de pessoa: um primeiro nome comum, o título ou a saudação antes, ou o artigo ou a preposição em minúscula logo
+    antes. A que começa por palavra de organização nunca tem."""
+    partes = [_chave(p) for p in resto.split()]
+    if partes[0] in ORGANIZACAO:
+        return False
+    if any(p in PRIMEIROS_NOMES for p in partes):
+        return True
+    chaves = [_chave(p) for p in puladas]
+    if any(p in SAUDACOES or p in ABREVIATURAS for p in chaves) or ABREVIATURA_NO_FIM.search(antes):
+        return True
+    if chaves and chaves[0] in PRODUTOS and re.fullmatch(LIGA, chaves[-1]):  # "Excel da Fernanda"
+        return True
+    if not all(c in PRODUTOS for c in chaves):  # começou por palavra de seção: "o Time Comercial" fica
+        return False
+    m = PALAVRA_ANTES.search(antes)
+    if m and m.group(1) in ANTES_DE_NOME:  # só em minúscula: "A Tabela" no começo da frase fica
+        return True
+    # os sinais da v2 (rodada 4 da 7a, R4-1), sempre depois das listas do que nunca é nome
+    if any(p in NUNCA_NOME for p in partes):
+        return False
+    # no meio da frase: depois de uma palavra, não de dois-pontos ("texto: Informamos" fica; o rótulo de cabeçalho,
+    # "Para: Rosângela", é o sinal de baixo)
+    meio = not _comeco(antes) and not antes.rstrip().endswith(":")
+    return meio or len(partes) >= 2 or bool(ROTULO_ANTES.search(antes)) or bool(FECHO_ANTES.search(antes))
 
 
 def _comeco(antes: str) -> bool:
@@ -205,9 +276,9 @@ class Mascara:
                 self._numero(resto)
         texto = self._sem_dados(texto, contar=False)
         for m in NOME_NO_TEXTO.finditer(texto):
-            k, resto = self._sem_o_que_pula(m.group(1).split())
-            # depois de uma palavra pulada ("Oi", "Excel da"), já é o meio da frase; no começo, só duas palavras ou mais
-            if resto and (k > 0 or not _comeco(texto[:m.start()]) or len(resto.split()) >= 2):
+            palavras = m.group(1).split()
+            k, resto = self._sem_o_que_pula(palavras)
+            if resto and _tem_sinal(texto[:m.start()], palavras[:k], resto):
                 self._numero(resto)
         chave = _sem_acento(texto).casefold()
         for nome in self._lista:

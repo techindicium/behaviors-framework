@@ -10,7 +10,11 @@ Unity Catalog. Escrito de novo, sem importar de `plataforma/tabelas/` (D-P23).
 - **Tabela com outras colunas:** a carga falha dizendo o nome, sem apagar nada. Sem a marca `bep.semantica.pessoas`,
   é de outro dono; com ela, é uma versão anterior da carga, que só se recria com o OK do admin (C4). Na fase 1 não há
   recriação.
-- **Erros:** a mensagem leva só o tipo da exceção da plataforma, nunca o texto dela, que pode trazer um valor de linha.
+- **Erros:** a mensagem leva o rótulo fixo da operação (o `MERGE` de uma tabela, uma retirada da C1, uma peça da
+  semântica), o tipo da exceção e a classe de erro e o SQLSTATE da plataforma, quando há. Nunca o texto da exceção
+  nem o SQL, que podem trazer um valor de linha.
+- **Retiradas sem subconsulta:** o que sai (C1) é calculado em Python, de leituras simples de identificadores, e
+  apagado por `MERGE ... WHEN MATCHED THEN DELETE` contra uma visão temporária.
 - **Ordem da gravação:** a da interface (`tabelas_pessoas.py`): a fonte substitui o que trouxe antes (C1), as
   recusadas antigas da fonte saem, depois as tabelas, a pessoa sem conversa julgada sai e, por último, o estado. O Delta não tem transação de várias instruções; se cair no meio, a próxima
   rodada refaz a mesma carga (a marca só muda no fim), e o `MERGE` não duplica.
@@ -19,6 +23,7 @@ Unity Catalog. Escrito de novo, sem importar de `plataforma/tabelas/` (D-P23).
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 import semantica
 from tabelas_pessoas import TABELAS, Destino, ErroDoDestino, conferir_config, nome_valido
@@ -26,6 +31,33 @@ from tabelas_pessoas import TABELAS, Destino, ErroDoDestino, conferir_config, no
 TIPO = {"texto": "STRING", "inteiro": "BIGINT", "logico": "BOOLEAN", "data": "DATE", "data_hora": "TIMESTAMP"}
 PROPRIEDADE = "bep.semantica.pessoas"
 DADOS = ("comportamento_catalogo", "pessoa", "conversa_julgada", "pessoa_ocorrencia")
+
+
+_CLASSE = re.compile(r"[A-Z][A-Z0-9_.]{0,119}")
+_SQLSTATE = re.compile(r"[0-9A-Z]{5}")
+
+
+def _tipo_do_erro(e: Exception) -> str:
+    """O tipo da exceção, mais a classe de erro e o SQLSTATE da plataforma quando há (`getErrorClass`,
+    `getCondition`, `getSqlState`, ou os atributos). Só códigos de forma fixa: o texto da exceção nunca sai."""
+    def chamar(*nomes):
+        for nome in nomes:
+            v = getattr(e, nome, None)
+            try:
+                v = v() if callable(v) else v
+            except Exception:
+                v = None
+            if isinstance(v, str) and v:
+                return v
+        return None
+    partes = [type(e).__name__]
+    classe = chamar("getErrorClass", "getCondition", "errorClass", "error_class")
+    if classe and _CLASSE.fullmatch(classe):
+        partes.append(classe)
+    estado = chamar("getSqlState", "sqlState", "sql_state")
+    if estado and _SQLSTATE.fullmatch(estado):
+        partes.append(f"SQLSTATE {estado}")
+    return ", ".join(partes)
 
 
 def ddl(colunas) -> str:
@@ -51,28 +83,46 @@ class Adaptador(Destino):
     def _nome(self, logico: str) -> str:
         return f"`{self.catalogo}`.`{self.schema}`.`{nome_valido(logico)}`"
 
-    def _sql(self, texto: str, parametros: dict | None = None) -> list:
+    def _sql(self, texto: str, parametros: dict | None = None, rotulo: str = "sql") -> list:
+        """Roda uma instrução. Na falha, o `ErroDoDestino` diz o rótulo da operação (nosso, fixo), o tipo da exceção e a
+        classe de erro da plataforma, quando há: nunca o texto da exceção nem o SQL, que podem trazer um valor."""
         try:
             return self.executor.sql(texto, parametros)
         except ErroDoDestino:
             raise
         except Exception as e:
-            raise ErroDoDestino(f"a plataforma recusou: {type(e).__name__}") from None
+            raise ErroDoDestino(f"{rotulo}: a plataforma recusou ({_tipo_do_erro(e)})") from None
 
-    def _temporaria(self, nome: str, colunas, linhas: list[dict]) -> None:
+    def _temporaria(self, nome: str, colunas, linhas: list[dict], rotulo: str | None = None) -> None:
         try:
             self.executor.fonte_temporaria(nome, colunas, linhas)
         except Exception as e:
-            raise ErroDoDestino(f"a plataforma recusou as linhas: {type(e).__name__}") from None
+            raise ErroDoDestino(f"{rotulo or 'visão temporária ' + nome}: a plataforma recusou as linhas "
+                                f"({_tipo_do_erro(e)})") from None
+
+    def _apagar(self, logico: str, coluna: str, valores, rotulo: str) -> None:
+        """Apaga de `logico` as linhas com `coluna` em `valores`, por `MERGE ... WHEN MATCHED THEN DELETE` contra uma
+        visão temporária (o `DELETE` com subconsulta numa visão temporária pode ser recusado pela plataforma)."""
+        valores = sorted(set(valores))
+        if not valores:
+            return
+        temp = f"pessoas_apagar_{logico}"
+        self._temporaria(temp, ((coluna, "texto"),), [{coluna: v} for v in valores], f"{rotulo} (visão)")
+        self._sql(f"MERGE INTO {self._nome(logico)} AS t USING {temp} AS s ON t.{coluna} = s.{coluna} "
+                  "WHEN MATCHED THEN DELETE", rotulo=rotulo)
+
+    def _valores(self, texto: str, parametros: dict | None, rotulo: str) -> list:
+        return [r[0] for r in self._sql(texto, parametros, rotulo)]
 
     def _colunas_de(self, logico: str) -> list[str]:
         return [str(r[0]).lower() for r in self._sql(
             f"SELECT column_name FROM `{self.catalogo}`.information_schema.columns WHERE lower(table_schema) = "
             ":schema AND lower(table_name) = :tabela ORDER BY ordinal_position",
-            {"schema": self.schema.lower(), "tabela": logico})]
+            {"schema": self.schema.lower(), "tabela": logico}, f"preparar: as colunas de {logico}")]
 
     def _marcada(self, logico: str) -> bool:
-        return PROPRIEDADE in {r[0] for r in self._sql(f"SHOW TBLPROPERTIES {self._nome(logico)}")}
+        return PROPRIEDADE in {r[0] for r in self._sql(f"SHOW TBLPROPERTIES {self._nome(logico)}",
+                                                       rotulo=f"preparar: a marca de {logico}")}
 
     def preparar(self) -> None:
         """Cria as tabelas que não existem; confere todas antes de criar qualquer uma."""
@@ -87,43 +137,49 @@ class Adaptador(Destino):
         sem = semantica.carregar()
         for logico, (colunas, _) in TABELAS.items():
             self._sql(f"CREATE TABLE IF NOT EXISTS {self._nome(logico)} ({ddl(colunas)}) USING DELTA "
-                      f"COMMENT '{semantica.comentario_da_peca(sem, logico)}'")
+                      f"COMMENT '{semantica.comentario_da_peca(sem, logico)}'", rotulo=f"preparar: criar {logico}")
 
     def ultima_marca(self, fonte: str) -> str | None:
         r = self._sql(f"SELECT marca FROM {self._nome('capacitacao_carga_estado')} WHERE fonte = :fonte",
-                      {"fonte": fonte})
+                      {"fonte": fonte}, "a última marca da fonte")
         return r[0][0] if r else None
 
     def _merge(self, logico: str, linhas: list[dict]) -> None:
         if linhas:
             colunas, chave = TABELAS[logico]
             temp = f"pessoas_carga_{logico}"
-            self._temporaria(temp, colunas, linhas)
-            self._sql(merge(self._nome(logico), temp, colunas, chave))
+            self._temporaria(temp, colunas, linhas, f"MERGE de {logico} (visão)")
+            self._sql(merge(self._nome(logico), temp, colunas, chave), rotulo=f"MERGE de {logico}")
 
     def gravar(self, fonte: str, marca: str, carregado_em: str, dados: dict[str, list[dict]],
                recusadas: list[dict]) -> None:
-        conversas = [{"conversa_id": l["conversa_id"]} for l in dados.get("conversa_julgada", [])]
-        julgada, ocorrencia = self._nome("conversa_julgada"), self._nome("pessoa_ocorrencia")
-        if "conversa_julgada" in dados:  # a fonte substitui o que trouxe antes (C1); a visão vai mesmo vazia
-            self._temporaria("pessoas_carga_conversas", (("conversa_id", "texto"),), conversas)
-            self._sql(f"DELETE FROM {self._nome('pessoa_nivel_observado')} WHERE pessoa_id IN (SELECT j.pessoa_id "
-                      f"FROM {julgada} AS j LEFT ANTI JOIN pessoas_carga_conversas AS n ON j.conversa_id = "
-                      "n.conversa_id WHERE j.fonte_carga = :fonte)", {"fonte": fonte})
-            self._sql(f"DELETE FROM {ocorrencia} WHERE conversa_id IN (SELECT conversa_id FROM {julgada} WHERE "
-                      "fonte_carga = :fonte)", {"fonte": fonte})
-            self._sql(f"DELETE FROM {julgada} WHERE fonte_carga = :fonte", {"fonte": fonte})
-            self._sql(f"DELETE FROM {ocorrencia} WHERE conversa_id IN "
-                      "(SELECT conversa_id FROM pessoas_carga_conversas)")
-        self._sql(f"DELETE FROM {self._nome('capacitacao_carga_recusada')} WHERE fonte = :fonte", {"fonte": fonte})
+        """A ordem da interface. As retiradas da C1 são calculadas aqui, de leituras simples (só identificadores, que
+        não saem deste processo), e aplicadas por `MERGE ... DELETE`: nada de `DELETE` com subconsulta."""
+        julgada = self._nome("conversa_julgada")
+        novas = {l["conversa_id"] for l in dados.get("conversa_julgada", [])}
+        if "conversa_julgada" in dados:  # a fonte substitui o que trouxe antes (C1)
+            antigas = self._sql(f"SELECT conversa_id, pessoa_id FROM {julgada} WHERE fonte_carga = :fonte",
+                                {"fonte": fonte}, "C1: as conversas antigas da fonte")
+            self._apagar("pessoa_nivel_observado", "pessoa_id", {p for c, p in antigas if c not in novas},
+                         "C1: o nível de quem perde conversa")
+            self._apagar("pessoa_ocorrencia", "conversa_id", {c for c, _ in antigas},
+                         "C1: as ocorrências das conversas antigas")
+            self._sql(f"DELETE FROM {julgada} WHERE fonte_carga = :fonte", {"fonte": fonte},
+                      "C1: as conversas antigas")
+        self._apagar("pessoa_ocorrencia", "conversa_id", novas, "as ocorrências antigas das conversas que chegam")
+        self._sql(f"DELETE FROM {self._nome('capacitacao_carga_recusada')} WHERE fonte = :fonte", {"fonte": fonte},
+                  "as recusadas antigas da fonte")
         for logico in DADOS:
             self._merge(logico, dados.get(logico, []))
         self._merge("capacitacao_carga_recusada", [{**r, "fonte": fonte, "marca": marca, "carregado_em": carregado_em}
                                                    for r in recusadas])
         if "conversa_julgada" in dados:  # a pessoa sem conversa julgada sai, com o nível
+            com_conversa = set(self._valores(f"SELECT DISTINCT pessoa_id FROM {julgada}", None,
+                                             "C1: as pessoas com conversa"))
             for logico in ("pessoa_nivel_observado", "pessoa"):
-                self._sql(f"DELETE FROM {self._nome(logico)} WHERE pessoa_id NOT IN "
-                          f"(SELECT pessoa_id FROM {julgada})")
+                sem = set(self._valores(f"SELECT DISTINCT pessoa_id FROM {self._nome(logico)}", None,
+                                        f"C1: as pessoas de {logico}")) - com_conversa
+                self._apagar(logico, "pessoa_id", sem, f"C1: a pessoa sem conversa julgada, em {logico}")
         self._merge("capacitacao_carga_estado", [{
             "fonte": fonte, "marca": marca, "carregado_em": carregado_em, "recusadas": len(recusadas),
             "linhas": sum(len(dados.get(n, [])) for n in ("conversa_julgada", "pessoa_ocorrencia"))}])
@@ -132,17 +188,21 @@ class Adaptador(Destino):
         if not pessoas:
             return []
         colunas = [c for c, _ in TABELAS["pessoa_ocorrencia"][0]]
-        self._temporaria("pessoas_carga_pessoas", (("pessoa_id", "texto"),), [{"pessoa_id": p} for p in pessoas])
+        self._temporaria("pessoas_carga_pessoas", (("pessoa_id", "texto"),), [{"pessoa_id": p} for p in pessoas],
+                         "o nível: as pessoas (visão)")
         linhas = self._sql(f"SELECT {', '.join(colunas)} FROM {self._nome('pessoa_ocorrencia')} WHERE pessoa_id IN "
-                           "(SELECT pessoa_id FROM pessoas_carga_pessoas) ORDER BY dia, conversa_id, comportamento, n")
+                           "(SELECT pessoa_id FROM pessoas_carga_pessoas) ORDER BY dia, conversa_id, comportamento, n",
+                           rotulo="o nível: ler as ocorrências")
         return [{c: (v.isoformat() if isinstance(v, dt.date) else v) for c, v in zip(colunas, r)} for r in linhas]
 
     def conversas(self, pessoas: list[str]) -> list[dict]:
         if not pessoas:
             return []
-        self._temporaria("pessoas_carga_pessoas", (("pessoa_id", "texto"),), [{"pessoa_id": p} for p in pessoas])
+        self._temporaria("pessoas_carga_pessoas", (("pessoa_id", "texto"),), [{"pessoa_id": p} for p in pessoas],
+                         "o nível: as pessoas (visão)")
         linhas = self._sql(f"SELECT pessoa_id, conversa_id, dia FROM {self._nome('conversa_julgada')} WHERE pessoa_id "
-                           "IN (SELECT pessoa_id FROM pessoas_carga_pessoas) ORDER BY dia, conversa_id")
+                           "IN (SELECT pessoa_id FROM pessoas_carga_pessoas) ORDER BY dia, conversa_id",
+                           rotulo="o nível: ler as conversas julgadas")
         return [{"pessoa_id": r[0], "conversa_id": r[1],
                  "dia": r[2].isoformat() if isinstance(r[2], dt.date) else r[2]} for r in linhas]
 
@@ -154,33 +214,45 @@ class Adaptador(Destino):
         marca de alguma tabela não é a versão de hoje da semântica, reaplica em todas: tirar a chave primária de uma
         (`CASCADE`) tira as estrangeiras das outras que apontam para ela."""
         versao = sem["versao"]
-        if all({r[0]: r[1] for r in self._sql(f"SHOW TBLPROPERTIES {self._nome(l)}")}.get(PROPRIEDADE) == versao
+        if all({r[0]: r[1] for r in self._sql(f"SHOW TBLPROPERTIES {self._nome(l)}",
+                                              rotulo=f"semântica: a marca de {l}")}.get(PROPRIEDADE) == versao
                for l in TABELAS):
             return []
-        for texto in self.sql_da_semantica(sem, list(TABELAS)):
-            self._sql(texto)
+        for rotulo, texto in self.sql_da_semantica(sem, list(TABELAS)):
+            self._sql(texto, rotulo=rotulo)
         for l in TABELAS:
-            self._sql(f"ALTER TABLE {self._nome(l)} SET TBLPROPERTIES ('{PROPRIEDADE}' = '{versao}')")
+            self._sql(f"ALTER TABLE {self._nome(l)} SET TBLPROPERTIES ('{PROPRIEDADE}' = '{versao}')",
+                      rotulo=f"semântica: marcar {l}")
         return list(TABELAS)
 
-    def sql_da_semantica(self, sem: dict, logicos: list[str]) -> list[str]:
+    def sql_da_semantica(self, sem: dict, logicos: list[str]) -> list[tuple[str, str]]:
+        """[(rótulo, SQL)]: tirar as restrições antigas, os comentários, o NOT NULL e a chave primária, e por último as
+        estrangeiras. O rótulo diz qual operação caiu, na falha."""
         tirar, chaves, estrangeiras = [], [], []
         for l in logicos:
             p, completo = sem["pecas"][l], self._nome(l)
             pk = nome_valido(f"pk_{l}")
-            tirar.append(f"ALTER TABLE {completo} DROP CONSTRAINT IF EXISTS {pk} CASCADE")
-            chaves.append(f"COMMENT ON TABLE {completo} IS '{semantica.comentario_da_peca(sem, l)}'")
+            tirar.append((f"semântica: tirar a chave de {l}",
+                          f"ALTER TABLE {completo} DROP CONSTRAINT IF EXISTS {pk} CASCADE"))
+            chaves.append((f"semântica: o comentário de {l}",
+                           f"COMMENT ON TABLE {completo} IS '{semantica.comentario_da_peca(sem, l)}'"))
             for c in p["colunas"]:
-                chaves.append(f"ALTER TABLE {completo} ALTER COLUMN {c} COMMENT "
-                              f"'{semantica.comentario_da_coluna(sem, l, c)}'")
-            chaves += [f"ALTER TABLE {completo} ALTER COLUMN {c} SET NOT NULL" for c in p["chave"]]
-            chaves.append(f"ALTER TABLE {completo} ADD CONSTRAINT {pk} PRIMARY KEY ({', '.join(p['chave'])})")
+                chaves.append((f"semântica: o comentário de {l}.{c}", f"ALTER TABLE {completo} ALTER COLUMN {c} "
+                               f"COMMENT '{semantica.comentario_da_coluna(sem, l, c)}'"))
+            chaves += [(f"semântica: NOT NULL em {l}.{c}", f"ALTER TABLE {completo} ALTER COLUMN {c} SET NOT NULL")
+                       for c in p["chave"]]
+            chaves.append((f"semântica: a chave primária de {l}",
+                           f"ALTER TABLE {completo} ADD CONSTRAINT {pk} PRIMARY KEY ({', '.join(p['chave'])})"))
             for r in p.get("relacoes", []):
                 fk = nome_valido(f"fk_{l}_{r['peca']}")
-                tirar.insert(0, f"ALTER TABLE {completo} DROP CONSTRAINT IF EXISTS {fk}")
-                estrangeiras.append(f"ALTER TABLE {completo} ADD CONSTRAINT {fk} FOREIGN KEY "
-                                    f"({', '.join(r['colunas'])}) REFERENCES {self._nome(r['peca'])} "
-                                    f"({', '.join(r['colunas_da_peca'])})")
+                tirar.insert(0, (f"semântica: tirar a FK de {l} para {r['peca']}",
+                                 f"ALTER TABLE {completo} DROP CONSTRAINT IF EXISTS {fk}"))
+                if r.get("so_descritiva"):  # não cita a chave do destino: fica só no comentário
+                    continue
+                estrangeiras.append((f"semântica: a FK de {l} para {r['peca']}",
+                                     f"ALTER TABLE {completo} ADD CONSTRAINT {fk} FOREIGN KEY "
+                                     f"({', '.join(r['colunas'])}) REFERENCES {self._nome(r['peca'])} "
+                                     f"({', '.join(r['colunas_da_peca'])})"))
         return tirar + chaves + estrangeiras
 
 

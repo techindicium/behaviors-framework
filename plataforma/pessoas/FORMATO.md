@@ -85,15 +85,18 @@ Fica só na pasta do projeto (na sessão) ou na pasta local da fase 1. Nunca vai
   - `conversa`: o id local da conversa;
   - `dimensao`: `delegar`, `descrever`, `verificar`, `responder` ou `todas`;
   - `leitura`: `primeira` ou `segunda`;
-  - `versao_catalogo` e `versao_juiz`.
-- **Itens:** os campos do julgamento da conduta (`comportamento`, `achado`, `ocorrencias`; os `CAMPOS_JULGAMENTO` do `juiz.py`). Cada ocorrência leva:
+  - `versao_catalogo` e `versao_juiz`;
+  - `julgamentos`: a lista dos itens, um por behavior do dossiê, nem a mais nem a menos.
+- **Itens:** só `comportamento`, `achado` e `ocorrencias` (ao menos uma; no `na`, onde o julgamento parou). Cada ocorrência leva só:
   - `responsavel: "pessoa"`;
   - `veredito`: `true`, `false` ou `na`;
   - `ref`: o id do evento;
-  - `ato_ref`: o evento do ato da pessoa, obrigatório em `false`;
-  - `clausula`: o texto literal do catálogo, obrigatório em `false`;
-  - `motivo_na`: `escopo`, `sem_gatilho`, `lacuna` ou `nao_julgavel`, obrigatório em `na`;
-  - `citacoes`: `[{ref, trecho_literal}]`, cada trecho com até 200 caracteres.
+  - `ato_ref`: o evento do ato da pessoa (a fala dela, a resposta a um widget ou a decisão de permissão), obrigatório em `false`, e é a primeira citação;
+  - `clausula`: o texto literal do catálogo, obrigatório em `false`, com 20 caracteres ou mais, de dentro de um item de "Modos de falha" ou de "Limites" (aspas, travessões e negrito não contam);
+  - `motivo_na`: `escopo`, `sem_gatilho`, `lacuna` ou `nao_julgavel`, obrigatório em `na` e proibido fora dele;
+  - `citacoes`: `[{ref, trecho_literal}]`, cada trecho com até 200 caracteres e de dentro do texto do evento da `ref`.
+
+A validação é a do `juiz_pessoas.validar_arquivo`. O erro diz onde está o problema (o behavior, a ocorrência, o evento e a linha), nunca o texto.
 
 ## `consolidado-pessoa/1`: o que o job carrega
 
@@ -107,7 +110,7 @@ JSON Lines, uma linha por item, com dois tipos. Sai do `rodar.py exportar` (ou d
 | Campo | Formato |
 |---|---|
 | `esquema` | `"consolidado-pessoa/1"` |
-| `conversa_id` | 64 hexadecimais: o HMAC do id da sessão com o sal (`contrato.conversa_id`) |
+| `conversa_id` | 64 hexadecimais: o HMAC de `conversa:<id da sessão>` com o sal (`contrato.conversa_id`; o do `pessoa_id` é de `pessoa:<identificador>`) |
 | `pessoa_id` | 64 hexadecimais |
 | `aceite_ref` | `R<n>-AAAA-MM-DD` (a autorização; `R2-2026-11-18` nas conversas do dono do produto) ou `sintetico`. Os formatos do aceite A2 entram quando existirem |
 | `superficie` | a lista do `conversa/2` |
@@ -144,21 +147,22 @@ JSON Lines, uma linha por item, com dois tipos. Sai do `rodar.py exportar` (ou d
 
 ## `pratica/1`: o `.bep-perfil/pratica.jsonl` da pessoa
 
-Uma linha por behavior julgado numa conversa, sem trecho nem achado. A regra do nível observado lê este formato na sessão, e lê as linhas de `pessoa_ocorrencia` no módulo.
+Uma linha por ocorrência de um behavior julgado numa conversa (o grão da `pessoa_ocorrencia`, que o `nivel_observado` conta), sem trecho nem achado. Sai do `juiz_pessoas.py consolidar --sessao`, em `P/pratica.jsonl`. A regra do nível observado lê este formato na sessão, e lê as linhas de `pessoa_ocorrencia` no módulo.
 
 | Campo | O que é |
 |---|---|
 | `esquema` | `"pratica/1"` |
 | `em` | data e hora UTC do fecho |
-| `conversa` | o id local da conversa anotada |
+| `conversa` | o `sessao_claude` da conversa julgada, que é o nome da pasta `<P>`; o `preparar --projeto` e o `consolidar --sessao` o tiram do nome da `<P>`, e é por ele que o `julgadas` do perfil casa a conversa com a `<P>` (sem isso, a prática contaria duas vezes) |
 | `projeto` | o id do projeto |
 | `behavior`, `dimensao`, `veredito`, `clausula_id`, `ref` | como no consolidado |
 | `conduzida`, `confirmada` | lógicos |
 | `gatilho` | verdadeiro em `true` e `false` |
 | `versao_catalogo`, `versao_juiz` | versões |
 | `juizes` | `1` ou `4` |
+| `n`, `motivo_na`, `etapa` | opcionais no esquema, como no consolidado; o `consolidar` grava os três |
 
-O esquema JSON vai a `bep/esquemas/pratica/1.schema.json` na fase 2.
+O esquema JSON é o `bep/esquemas/pratica/1.schema.json` (2a, fatia 15). O `projeto` é texto obrigatório nele; na fase 1, sem projeto, o `pratica.jsonl` sai com `projeto` nulo e fica só em `fase1-local/`, fora do registro. O teste confere as linhas contra uma cópia do esquema (`testes/fixtures/pessoas/pratica-1.schema.json`).
 
 **Conversa julgada, para o nível observado** (E4 da 7a): é a conversa com pelo menos uma linha na janela, **qualquer que seja a linha**: conta também a só com linhas `conduzida`, a só com behavior `em_calibracao` e a só com `na`. É essa contagem, com as semanas, que decide entre `completa` e `parcial`. **Os dois lados contam a mesma janela:** na sessão, pelas linhas do `pratica/1` (que traz também as não confirmadas); no módulo, pela `conversa_julgada` da pessoa, mesmo a conversa sem nenhuma ocorrência confirmada na `pessoa_ocorrencia` (o `job.py` passa essas linhas ao `nivel_observado.calcular`, no parâmetro `conversas`). Já o gatilho, o contado e o praticado de cada behavior usam só as linhas confirmadas, não conduzidas, de behavior `medido`, com `true` ou `false` (`nivel_observado.py`).
 

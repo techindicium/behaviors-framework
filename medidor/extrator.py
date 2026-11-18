@@ -23,16 +23,47 @@ ESQUEMA = "conversa/1"
 CONDUTOR = "condutor"
 
 # Linhas do Code que não são conversa (FORMATO.md, "O que não vira evento"). Só o que foi visto nas conversas da
-# sessão 1 (m2 da crítica): tipo novo, como `queue-operation`, pode levar fala da pessoa e falha alto no estrito.
+# sessão 1 (m2 da crítica): tipo novo pode levar fala da pessoa e falha alto no estrito. M26 (1d): a `queue-operation`
+# (a fila do que a pessoa digitou com o assistente ocupado) e o `pr-link` entram. A fala da fila não se perde: ela volta
+# numa linha `user` ou no anexo `queued_command` (que vira fala); a que não volta em nenhum dos dois só vai aos avisos.
 SOBRECARGA = {"attachment", "api-request", "api-request-blob", "api-request-shape", "file-history-snapshot",
               "file-history-delta", "mode", "permission-mode", "last-prompt", "ai-title", "tools-used", "system",
-              "atis-latch", "cost-state"}
-# Subtipos de anexo vistos na sessão 1 (ganchos, ambiente, listas; nenhum com fala). Outro subtipo (como o
-# `queued_command`, que leva o que a pessoa escreveu no meio do turno) falha alto no estrito.
+              "atis-latch", "cost-state", "queue-operation", "pr-link"}
+FILA = "queue-operation"
+
+
+def _junto(t: str) -> str:
+    """O texto com os espaços juntados: a fila e a linha `user` da mesma fala podem diferir só nisso."""
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _falas_do_arquivo(linhas: list[str]) -> str:
+    """Os textos das linhas `user` do arquivo, juntados num só (para achar a fala da fila por pedaço: a fala enfileirada
+    pode voltar colada a outra)."""
+    textos = []
+    for linha in linhas:
+        try:
+            d = json.loads(linha)
+        except ValueError:
+            continue
+        msg = d.get("message") if isinstance(d, dict) and d.get("type") == "user" else None
+        if not isinstance(msg, dict):
+            continue
+        c = msg.get("content")
+        blocos = c if isinstance(c, list) else [{"type": "text", "text": c}] if isinstance(c, str) else []
+        textos += [str(b.get("text") or "") for b in blocos if isinstance(b, dict) and b.get("type") == "text"]
+    return " ".join(_junto(t) for t in textos)
+# Subtipos de anexo vistos (ganchos, ambiente, listas, avisos de limite; nenhum com fala). O `queued_command` leva o que
+# a pessoa escreveu no meio do turno: vira `mensagem_pessoa` quando o texto não está numa linha `user` (M26, 1d).
+# Outro subtipo falha alto no estrito.
+ANEXO_DA_FILA = "queued_command"
 ANEXOS_CONHECIDOS = {"agent_listing_delta", "command_permissions", "credential_org", "date", "deferred_tools_delta",
                      "deferred_tools_record", "environment", "file", "hook_additional_context", "hook_success",
                      "invoked_skills", "mcp_instructions_delta", "model", "plan_mode_exit", "prompt_snapshot",
-                     "remote_session_change", "session_context", "silent_turn_reminder", "skill_listing"}
+                     "remote_session_change", "session_context", "silent_turn_reminder", "skill_listing",
+                     "auto_mode", "nested_memory", "read_truncation_notice", "hook_non_blocking_error",
+                     "edited_text_file", "budget_usd", "max_turns_reached", "total_tokens_reminder", "instructions",
+                     ANEXO_DA_FILA}
 CONVERSA = {"user", "assistant"}
 BLOCOS_ASSISTENTE = {"text", "thinking", "redacted_thinking", "tool_use", "server_tool_use", "web_search_tool_result"}
 BLOCOS_PESSOA = {"text", "tool_result", "image", "document"}
@@ -325,6 +356,9 @@ class _LeitorCode:
         vistos: set[str] = set()
         sessao = None
         linhas = arquivo.read_text(encoding="utf-8-sig").splitlines()
+        ditas = _falas_do_arquivo(linhas)  # o que a pessoa disse em linhas `user`, para a fila não dobrar a fala
+        enfileiradas: list[str] = []
+        da_fila: list[str] = []
         for n, linha in enumerate(linhas, 1):
             if not linha.strip():
                 continue
@@ -337,10 +371,20 @@ class _LeitorCode:
                 self.mudou(f"{arquivo.name}, linha {n}: sem o campo type")
                 continue
             t = d["type"]
+            if t == FILA and d.get("operation") == "enqueue" and isinstance(d.get("content"), str):
+                enfileiradas.append(_junto(d["content"]))
             if t == "attachment":
                 sub = (d.get("attachment") or {}).get("type") if isinstance(d.get("attachment"), dict) else None
                 if sub not in ANEXOS_CONHECIDOS:
                     self.mudou(f"{arquivo.name}, linha {n}: anexo de subtipo {sub!r}")
+                    continue
+                prompt = d["attachment"].get("prompt")
+                if sub == ANEXO_DA_FILA and agente == CONDUTOR and isinstance(prompt, str) and prompt.strip():
+                    da_fila.append(_junto(prompt))
+                    if _junto(prompt) not in ditas:
+                        base = dict(em=_hora(d.get("timestamp")), linha=n, uuid=d.get("uuid"), agente=agente,
+                                    agent_id=agent_id)
+                        eventos.append(_evento("mensagem_pessoa", texto=prompt.strip(), via="chat", **base))
                     continue
             if t in SOBRECARGA:
                 self.avisar(f"linhas de sobrecarga do Code deixadas de fora ({t})")
@@ -367,6 +411,10 @@ class _LeitorCode:
                 self._assistente(msg["content"], base, eventos, pendentes, arquivo)
             else:
                 self._pessoa(d, msg["content"], base, eventos, pendentes, assincronos, arquivo)
+        voltaram = ditas + " " + " ".join(da_fila)
+        sem_linha = sum(1 for e in enfileiradas if e and e not in voltaram)
+        if sem_linha:
+            self.avisar(f"fala enfileirada que não voltou como fala ({sem_linha}x)")
         for aid, ini in assincronos.items():
             self.avisar("subagente em segundo plano sem aviso de fim na conversa")
             _faltar(self.faltou, "subagente_sem_pedido_ou_retorno")
