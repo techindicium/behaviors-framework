@@ -355,11 +355,13 @@ def _ler_json(p: Path):
 
 
 def _dossie(conversa: str, dimensao: str, leitura: str, comps: list[dict], faixas: list[dict], avisos: list[str],
-            contexto: dict, versao: str) -> dict:
+            contexto: dict, versao: str, partes: dict) -> dict:
+    """`partes`: {ref: {offset, limit}} das partes de cada evento longo no eventos-resto.jsonl (o juiz só tem o Read,
+    sem busca; é por aqui que ele acha o fim de um evento com `continua`)."""
     pasta = dimensao if leitura == "primeira" else f"{dimensao}/{SEGUNDA}"
     return {"esquema": "dossie-pessoa/1", "conversa": conversa, "dimensao": dimensao, "leitura": leitura,
             "versao_catalogo": versao, "versao_juiz": VERSAO_JUIZ, "contexto": contexto,
-            "eventos": ARQ_EVENTOS, "resto": ARQ_RESTO, "faixas": faixas, "avisos": avisos,
+            "eventos": ARQ_EVENTOS, "resto": ARQ_RESTO, "faixas": faixas, "partes": partes, "avisos": avisos,
             "comportamentos": [{"name": c["name"], "dimensao": c["dimensao"], "texto": catalogo.texto_citavel(c)}
                                for c in comps],
             "saida": f"{pasta}/{ARQ_JULGAMENTO}", "volta": ARQ_VOLTA}
@@ -382,10 +384,12 @@ def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalo
     gatilhos = pre_filtro(eventos)
     avisos = avisos_de_codigo(cab, eventos)
 
-    principais, resto = [], []
+    principais, resto, onde = [], [], {}
     for e in eventos:
         linha, partes = juiz.linhas_do_evento(dict(e, ref=e["id"]))
         principais.append(linha)
+        if partes:
+            onde[e["id"]] = {"offset": len(resto) + 1, "limit": len(partes)}
         resto += partes
     pasta.mkdir(parents=True, exist_ok=True)
     (pasta / ARQ_EVENTOS).write_bytes("".join(l + "\n" for l in principais).encode("utf-8"))
@@ -401,7 +405,7 @@ def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalo
     dossies = []
     for d, cs in grupos.items():
         arq = pasta / d / ARQ_DOSSIE
-        _gravar_json(arq, _dossie(conversa, d, "primeira", cs, faixas, avisos, contexto, versao))
+        _gravar_json(arq, _dossie(conversa, d, "primeira", cs, faixas, avisos, contexto, versao, onde))
         dossies.append(arq)
     chave = cab.get("chave") or {}
     _gravar_json(pasta / ARQ_CONTEXTO, {
@@ -508,7 +512,8 @@ def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None) -> dict:
         if not (base / ARQ_DOSSIE).is_file():
             dossie = _ler_json(pasta / d / ARQ_DOSSIE)
             _gravar_json(base / ARQ_DOSSIE, _dossie(conversa, d, SEGUNDA, [comps[n] for n in escolhidos],
-                                                    dossie["faixas"], dossie["avisos"], dossie["contexto"], versao))
+                                                    dossie["faixas"], dossie["avisos"], dossie["contexto"], versao,
+                                                    dossie["partes"]))
         s, erros = _ler_julgamento(base / ARQ_JULGAMENTO, [comps[n] for n in escolhidos], eventos, d, SEGUNDA,
                                    versao)
         if s is not None:

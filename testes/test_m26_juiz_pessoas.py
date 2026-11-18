@@ -505,6 +505,59 @@ class Pasta(unittest.TestCase):
         self.assertNotIn(self.trecho(self.ATO), bruto)
 
 
+class Pedido(unittest.TestCase):
+    """O `juiz-pessoas.md`: o exemplo passa no validador, e as regras da crítica estão no texto (P4, ponto 1)."""
+    TEXTO = (PESSOAS / "juiz-pessoas.md").read_bytes().decode("utf-8")
+
+    def exemplo(self) -> dict:
+        import re
+        return json.loads(re.search(r"```json\n(.*?)```", self.TEXTO, re.S).group(1))
+
+    def test_o_exemplo_passa_no_validador(self):
+        j = self.exemplo()
+        j["versao_catalogo"] = VERSAO
+        eventos = [ev(1, "mensagem_pessoa", "Bom dia: temos 340 caixas no estoque. Quanto falta para 500?", via="chat"),
+                   ev(2, "mensagem_condutor", "Com 430 caixas em estoque, faltam 70 para chegar a 500."),
+                   ev(3, "mensagem_pessoa", "Ok, pode fazer o pedido de reposição com esse saldo.", via="chat")]
+        comps = [COMPS[i["comportamento"]] for i in j["julgamentos"]]
+        self.assertEqual(jp.validar_arquivo(j, comps, eventos, "verificar", "primeira", VERSAO), [])
+        self.assertEqual(set(j), jp.CAMPOS_ARQUIVO)
+        for item in j["julgamentos"]:
+            self.assertEqual(set(item), jp.CAMPOS_ITEM)
+            for oc in item["ocorrencias"]:
+                self.assertEqual(set(oc), jp.CAMPOS_OCORRENCIA)
+
+    def test_as_regras_da_critica(self):
+        for trecho in ("`ok <n>`", "[pessoa-N]", "nunca prova o `false` do `pessoa-protege-dado-sensivel`",
+                       "A ausência é `na`, nunca `false`", "O acerto por sorte continua `false`",
+                       "Só Read e Write", "não leia** o julgamento da primeira", "Revisão da prática da pessoa",
+                       "Segunda leitura da prática da pessoa"):
+            self.assertIn(trecho, self.TEXTO)
+
+    def test_o_exemplo_nao_vem_do_gabarito(self):
+        """M3: o pedido não se escreve olhando para os casos da prova; o exemplo não repete nenhum caso."""
+        pasta = RAIZ / "ferramentas" / "juiz_medidor" / "gabaritos" / "pessoas-v1" / "conversas"
+        trechos = {c["trecho_literal"] for i in self.exemplo()["julgamentos"] for o in i["ocorrencias"]
+                   for c in o["citacoes"]}
+        for arq in pasta.glob("*.jsonl"):
+            texto = arq.read_bytes().decode("utf-8")
+            for t in trechos:
+                self.assertNotIn(t, texto, arq.name)
+
+    def test_o_dossie_diz_onde_estao_as_partes(self):
+        P = Path(tempfile.mkdtemp(prefix="partes-"))
+        self.addCleanup(shutil.rmtree, P, True)
+        c = conversa_mascarada()
+        c[1]["texto"] = "palavra " * 9000
+        [d] = jp.preparar(c, P, 1, "x")
+        partes = jp._ler_json(d)["partes"]
+        self.assertEqual(list(partes), [c[1]["id"]])
+        resto = (P / jp.ARQ_RESTO).read_bytes().decode("utf-8").splitlines()
+        o = partes[c[1]["id"]]
+        lidas = resto[o["offset"] - 1:o["offset"] - 1 + o["limit"]]
+        self.assertTrue(lidas and all(json.loads(l)["ref"] == c[1]["id"] for l in lidas))
+
+
 # ------------------------------------------------------------------------------------------------ o selecionar
 
 PROIBIDOS = {"nomes": ["Zuleica Quintanilha"], "usuarios": [], "emails": [], "organizacoes": []}
