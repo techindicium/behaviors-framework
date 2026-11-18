@@ -191,8 +191,9 @@ REF = re.compile(r"^E\d{4,6}$")
 # `sintetico`. O adaptador: os `NOME` de `fontes/` (o teste confere que a lista bate). A versão do catálogo: os 12
 # hexadecimais do `catalogo.versao_catalogo`. A versão do juiz: um prefixo da lista mais uma versão numérica (a 1d fixa
 # o prefixo do motor; até lá, a lista fechada).
-ACEITE_REF = re.compile(r"^(?:R\d{1,3}-\d{4}-\d{2}-\d{2}|sintetico)$")
-ADAPTADORES = ("arquivo", "sintetico")
+# R<n>: a decisão da fase 1; T<versão do termo>: o aceite do cadastro (3a, `cadastro.aceite_ref`)
+ACEITE_REF = re.compile(r"^(?:[RT]\d{1,3}-\d{4}-\d{2}-\d{2}|sintetico)$")
+ADAPTADORES = ("arquivo", "sintetico", "telemetria")
 VERSAO_CATALOGO = re.compile(r"^[0-9a-f]{12}$")
 PREFIXOS_VERSAO_JUIZ = ("sintetico", "pessoas")
 VERSAO_JUIZ = re.compile(rf"^(?:{'|'.join(PREFIXOS_VERSAO_JUIZ)})-\d{{1,3}}(?:\.\d{{1,3}}){{0,2}}$")

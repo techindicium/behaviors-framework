@@ -45,7 +45,7 @@ import re
 import contrato
 
 TIPOS = ("texto", "inteiro", "logico", "data", "data_hora")
-ORIGENS_PESSOA = ("sintetico", "teste_r2")
+ORIGENS_PESSOA = ("sintetico", "teste_r2", "cadastro")
 # os times fictícios são desiguais de propósito (3c): os agregados precisam de time grande, de time pequeno (que vai a
 # `outros_times`) e de time que mal existe. (time, fatia em 100)
 TIMES_FICTICIOS = (("time-ficticio-1", 45), ("time-ficticio-2", 30), ("time-ficticio-3", 15),
@@ -128,7 +128,8 @@ CONTROLE = ("capacitacao_carga_estado", "capacitacao_carga_recusada")
 MOTIVOS = ("nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da_lista", "falta_campo",
            "fora_do_formato", "conversa_repetida", "sem_conversa", "pessoa_diferente", "ocorrencia_repetida",
            "false_sem_clausula", "na_sem_motivo", "motivo_fora_de_na", "conversa_recusada",
-           "behavior_fora_do_catalogo", "outro")
+           "behavior_fora_do_catalogo", "sem_identidade", "outro")
+# `sem_identidade` (3a): a sessão listada pela fonte sem identidade; a `linha` é a posição dela na listagem da coleta
 _MOTIVO_DA_MENSAGEM = (
     ("não é um objeto", "nao_e_objeto"), ("tipo deve ser", "tipo_desconhecido"), ("campo proibido", "campo_proibido"),
     ("campo fora da lista", "campo_fora_da_lista"), ("falta `", "falta_campo"), ("fora do formato", "fora_do_formato"),

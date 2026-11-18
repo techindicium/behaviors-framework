@@ -112,7 +112,7 @@ JSON Lines, uma linha por item, com dois tipos. Sai do `rodar.py exportar` (ou d
 | `aceite_ref` | `R<n>-AAAA-MM-DD` (a autorização; `R2-2026-11-18` nas conversas do dono do produto) ou `sintetico`. Os formatos do aceite A2 entram quando existirem |
 | `superficie` | a lista do `conversa/2` |
 | `fonte_tipo` | a lista do `conversa/2` |
-| `adaptador` | um `NOME` de `fontes/` (`contrato.ADAPTADORES`: `arquivo`, `sintetico`), ou nulo (opcional) |
+| `adaptador` | um `NOME` de `fontes/` (`contrato.ADAPTADORES`: `arquivo`, `sintetico`, `telemetria`), ou nulo (opcional) |
 | `contexto_bep` | `sim`, `nao`, `desconhecido` |
 | `degrau` | inteiro de 1 em diante, ou nulo |
 | `eventos` | inteiro |
