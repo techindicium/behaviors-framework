@@ -247,6 +247,8 @@ class Adaptador(Destino):
                 fk = nome_valido(f"fk_{l}_{r['peca']}")
                 tirar.insert(0, (f"semântica: tirar a FK de {l} para {r['peca']}",
                                  f"ALTER TABLE {completo} DROP CONSTRAINT IF EXISTS {fk}"))
+                if r.get("so_descritiva"):  # não cita a chave do destino: fica só no comentário
+                    continue
                 estrangeiras.append((f"semântica: a FK de {l} para {r['peca']}",
                                      f"ALTER TABLE {completo} ADD CONSTRAINT {fk} FOREIGN KEY "
                                      f"({', '.join(r['colunas'])}) REFERENCES {self._nome(r['peca'])} "

@@ -56,7 +56,7 @@
    "relacoes": [
     {"colunas": ["conversa_id"], "peca": "conversa_julgada", "colunas_da_peca": ["conversa_id"], "cardinalidade": "N:1"},
     {"colunas": ["pessoa_id"], "peca": "pessoa", "colunas_da_peca": ["pessoa_id"], "cardinalidade": "N:1"},
-    {"colunas": ["comportamento"], "peca": "comportamento_catalogo", "colunas_da_peca": ["comportamento"], "cardinalidade": "N:1"}
+    {"colunas": ["comportamento"], "peca": "comportamento_catalogo", "colunas_da_peca": ["comportamento"], "cardinalidade": "N:1", "so_descritiva": true}
    ],
    "dimensoes": ["comportamento", "dimensao", "veredito", "motivo_na", "etapa", "conduzida", "julgado_por"],
    "colunas": {
