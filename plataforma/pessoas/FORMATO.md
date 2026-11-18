@@ -110,7 +110,7 @@ JSON Lines, uma linha por item, com dois tipos. Sai do `rodar.py exportar` (ou d
 | Campo | Formato |
 |---|---|
 | `esquema` | `"consolidado-pessoa/1"` |
-| `conversa_id` | 64 hexadecimais: o HMAC do id da sessão com o sal (`contrato.conversa_id`) |
+| `conversa_id` | 64 hexadecimais: o HMAC de `conversa:<id da sessão>` com o sal (`contrato.conversa_id`; o do `pessoa_id` é de `pessoa:<identificador>`) |
 | `pessoa_id` | 64 hexadecimais |
 | `aceite_ref` | `R<n>-AAAA-MM-DD` (a autorização; `R2-2026-11-18` nas conversas do dono do produto) ou `sintetico`. Os formatos do aceite A2 entram quando existirem |
 | `superficie` | a lista do `conversa/2` |
@@ -147,7 +147,7 @@ JSON Lines, uma linha por item, com dois tipos. Sai do `rodar.py exportar` (ou d
 
 ## `pratica/1`: o `.bep-perfil/pratica.jsonl` da pessoa
 
-Uma linha por behavior julgado numa conversa, sem trecho nem achado. A regra do nível observado lê este formato na sessão, e lê as linhas de `pessoa_ocorrencia` no módulo.
+Uma linha por ocorrência de um behavior julgado numa conversa (o grão da `pessoa_ocorrencia`, que o `nivel_observado` conta), sem trecho nem achado. Sai do `juiz_pessoas.py consolidar --sessao`, em `P/pratica.jsonl`. A regra do nível observado lê este formato na sessão, e lê as linhas de `pessoa_ocorrencia` no módulo.
 
 | Campo | O que é |
 |---|---|

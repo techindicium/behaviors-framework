@@ -16,9 +16,12 @@ Imports: só a biblioteca padrão, o `catalogo`, o `contrato` e o `juiz.py` (pel
 
 from __future__ import annotations
 
+import argparse
 import hashlib
+import json
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -322,3 +325,308 @@ def escolher_segunda(conversa: str, itens: list[dict]) -> list[str]:
             amostra = {min(grupo, key=lambda i: peso(i["comportamento"]))["comportamento"]}
         escolhidos |= amostra
     return sorted(escolhidos)
+
+
+# ------------------------------------------------------------------------------------------------ a pasta P
+#
+# P/contexto.json             o que o código guarda para o consolidar (sem texto)
+# P/eventos.jsonl             uma linha por evento, pelas `faixas` (o `juiz.linhas_do_evento`, com a `ref` = o `id`)
+# P/eventos-resto.jsonl       as partes da fala longa
+# P/<dimensao>/dossie.json    o pedido de um juiz (`todas`, com um juiz só); ele grava P/<dimensao>/julgamento.json
+# P/<dimensao>/segunda/...    a segunda leitura, com o mesmo par de arquivos, só com os behaviors escolhidos
+# P/volta.json                o que o consolidar devolve ao juiz: os erros de cada arquivo e as segundas leituras
+# P/resultado.json            as ocorrências consolidadas, sem texto (o `exportar` e o relatório leem daqui)
+# P/pratica.jsonl             o `pratica/1`, uma linha por ocorrência (o grão que o `nivel_observado` conta)
+
+ARQ_CONTEXTO, ARQ_EVENTOS, ARQ_RESTO = "contexto.json", "eventos.jsonl", "eventos-resto.jsonl"
+ARQ_DOSSIE, ARQ_JULGAMENTO, ARQ_VOLTA = "dossie.json", "julgamento.json", "volta.json"
+ARQ_RESULTADO, ARQ_PRATICA = "resultado.json", "pratica.jsonl"
+SEGUNDA = "segunda"
+JUIZES = (1, 4)
+
+
+def _gravar_json(p: Path, d) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes((json.dumps(d, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+
+
+def _ler_json(p: Path):
+    return json.loads(p.read_bytes().decode("utf-8-sig"))
+
+
+def _dossie(conversa: str, dimensao: str, leitura: str, comps: list[dict], faixas: list[dict], avisos: list[str],
+            contexto: dict, versao: str) -> dict:
+    pasta = dimensao if leitura == "primeira" else f"{dimensao}/{SEGUNDA}"
+    return {"esquema": "dossie-pessoa/1", "conversa": conversa, "dimensao": dimensao, "leitura": leitura,
+            "versao_catalogo": versao, "versao_juiz": VERSAO_JUIZ, "contexto": contexto,
+            "eventos": ARQ_EVENTOS, "resto": ARQ_RESTO, "faixas": faixas, "avisos": avisos,
+            "comportamentos": [{"name": c["name"], "dimensao": c["dimensao"], "texto": catalogo.texto_citavel(c)}
+                               for c in comps],
+            "saida": f"{pasta}/{ARQ_JULGAMENTO}", "volta": ARQ_VOLTA}
+
+
+def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalogo_pasta=None) -> list[Path]:
+    """Monta P a partir de um `conversa/2` mascarado e devolve os dossiês, na ordem das dimensões. A dimensão sem
+    gatilho não ganha dossiê: o consolidar a põe `na` (`sem_gatilho`). Com um juiz só, o dossiê `todas` leva os
+    behaviors das dimensões com gatilho (todos os 10 quando as quatro têm)."""
+    if juizes not in JUIZES:
+        raise ValueError("juizes deve ser 1 ou 4")
+    erros = contrato.validar_conversa(linhas)
+    if erros:
+        raise ValueError(f"a conversa não está no conversa/2 ({len(erros)} erro(s))")
+    cab, eventos = linhas[0], linhas[1:]
+    if not (cab.get("mascara") or {}).get("aplicada"):
+        raise ValueError("a conversa não foi mascarada: o juiz de pessoas só lê conversa mascarada")
+    comps = catalogo.carregar(catalogo_pasta)
+    versao = catalogo.versao_catalogo(catalogo_pasta)
+    gatilhos = pre_filtro(eventos)
+    avisos = avisos_de_codigo(cab, eventos)
+
+    principais, resto = [], []
+    for e in eventos:
+        linha, partes = juiz.linhas_do_evento(dict(e, ref=e["id"]))
+        principais.append(linha)
+        resto += partes
+    pasta.mkdir(parents=True, exist_ok=True)
+    (pasta / ARQ_EVENTOS).write_bytes("".join(l + "\n" for l in principais).encode("utf-8"))
+    (pasta / ARQ_RESTO).write_bytes("".join(l + "\n" for l in resto).encode("utf-8"))
+    faixas = juiz.faixas(principais)
+    contexto = {"bep": cab["contexto"]["bep"], "degrau": cab["contexto"]["degrau"]}
+
+    com_gatilho = [d for d in DIMENSOES if gatilhos[d]]
+    if juizes == 4:
+        grupos = {d: [c for c in comps if c["dimensao"] == d] for d in com_gatilho}
+    else:
+        grupos = {TODAS: [c for c in comps if c["dimensao"] in com_gatilho]} if com_gatilho else {}
+    dossies = []
+    for d, cs in grupos.items():
+        arq = pasta / d / ARQ_DOSSIE
+        _gravar_json(arq, _dossie(conversa, d, "primeira", cs, faixas, avisos, contexto, versao))
+        dossies.append(arq)
+    chave = cab.get("chave") or {}
+    _gravar_json(pasta / ARQ_CONTEXTO, {
+        "esquema": "contexto-pessoa/1", "conversa": conversa, "juizes": juizes, "versao_catalogo": versao,
+        "versao_juiz": VERSAO_JUIZ, "gatilhos": gatilhos, "dossies": list(grupos), "eventos": len(eventos),
+        "contexto": contexto, "superficie": chave.get("superficie"), "nivel_fonte": chave.get("nivel_fonte"),
+        "dia": str((chave.get("janela") or {}).get("inicio") or "")[:10] or None,
+        "aceite_ref": cab.get("aceite_ref"), "fonte_tipo": (cab.get("fonte") or {}).get("tipo"),
+        "adaptador": (cab.get("fonte") or {}).get("adaptador"), "idioma": cab.get("idioma"),
+        "avisos": len(avisos)})
+    _gravar_json(pasta / ARQ_VOLTA, {"esquema": "volta-pessoa/1", "corrigir": [], SEGUNDA: []})
+    return dossies
+
+
+def ler_eventos(pasta: Path) -> list[dict]:
+    """Os eventos de volta, pelas linhas do juiz: a `ref` vira o `id`, e o `texto` junta as partes do resto. É o que a
+    validação confere (o `juiz.texto_visivel` do evento lido dá o mesmo texto que o juiz leu)."""
+    partes: dict[str, list] = {}
+    for l in (pasta / ARQ_RESTO).read_bytes().decode("utf-8").splitlines():
+        if l.strip():
+            p = json.loads(l)
+            partes.setdefault(p["ref"], []).append((p["parte"], p["texto"]))
+    eventos = []
+    for l in (pasta / ARQ_EVENTOS).read_bytes().decode("utf-8").splitlines():
+        if not l.strip():
+            continue
+        e = json.loads(l)
+        e.pop("continua", None)
+        e["id"] = e["ref"]
+        e["texto"] = str(e.get("texto") or "") + "".join(t for _, t in sorted(partes.get(e["ref"], [])))
+        eventos.append(e)
+    return eventos
+
+
+def _ler_julgamento(arq: Path, comps: list[dict], eventos: list[dict], dimensao: str, leitura: str,
+                    versao: str) -> tuple[dict | None, list[str]]:
+    """(o julgamento válido, []) ou (None, os erros). Sem o arquivo: (None, ["falta"])."""
+    if not arq.is_file():
+        return None, ["falta o julgamento"]
+    try:
+        j = _ler_json(arq)
+    except (ValueError, UnicodeDecodeError):
+        return None, ["o arquivo não é JSON válido"]
+    erros = validar_arquivo(j, comps, eventos, dimensao, leitura, versao)
+    return (None, erros) if erros else (j, [])
+
+
+def _chave_do_ato(oc: dict) -> str:
+    return oc.get("ato_ref") or oc["ref"]
+
+
+def _juntar(item: dict, comp: dict) -> list[dict]:
+    """As ocorrências de um behavior, uma por ato: duas pelo mesmo `ato_ref` (ou a mesma `ref`) contam uma
+    oportunidade só, com o veredito dobrado (D-P, a junção). Sem texto: só os códigos."""
+    grupos: dict[str, list[dict]] = {}
+    for oc in item["ocorrencias"]:
+        grupos.setdefault(_chave_do_ato(oc), []).append(oc)
+    saida = []
+    for ato, ocs in grupos.items():
+        v = juiz.dobrar([o["veredito"] for o in ocs])
+        principal = next(o for o in ocs if o["veredito"] == v)
+        saida.append({"veredito": v, "ref": ato,
+                      "motivo_na": principal.get("motivo_na") if v == "na" else None,
+                      "clausula_id": clausula_id(comp, principal["clausula"]) if v == "false" else None,
+                      "refs_citadas": sorted({c["ref"] for o in ocs for c in o["citacoes"]}),
+                      "julgado_por": "modelo"})
+    return saida
+
+
+def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None) -> dict:
+    """Valida, pede a segunda leitura e consolida P. Devolve {situacao, corrigir, segunda}:
+    - `corrigir`: há julgamento que falta ou não passa; os erros vão ao volta.json (nada consolidado);
+    - `segunda`: a primeira leitura passou e faltam segundas leituras (os dossiês delas já estão gravados);
+    - `consolidado`: P/resultado.json gravado.
+    Com `fechar` (a sessão que fechou no meio), consolida o que houver: a dimensão sem julgamento válido fica fora, e o
+    behavior que pedia segunda leitura e não a teve fica com as ocorrências não confirmadas."""
+    ctx = _ler_json(pasta / ARQ_CONTEXTO)
+    versao, conversa = ctx["versao_catalogo"], ctx["conversa"]
+    comps = {c["name"]: c for c in catalogo.carregar(catalogo_pasta)}
+    eventos = ler_eventos(pasta)
+    corrigir: list[dict] = []
+    primeiras: dict[str, dict] = {}
+    for d in ctx["dossies"]:
+        nomes = [c["name"] for c in _ler_json(pasta / d / ARQ_DOSSIE)["comportamentos"]]
+        j, erros = _ler_julgamento(pasta / d / ARQ_JULGAMENTO, [comps[n] for n in nomes], eventos, d, "primeira",
+                                   versao)
+        if erros:
+            corrigir.append({"arquivo": f"{d}/{ARQ_JULGAMENTO}", "erros": erros})
+        else:
+            primeiras[d] = j
+    if corrigir and not fechar:
+        _gravar_json(pasta / ARQ_VOLTA, {"esquema": "volta-pessoa/1", "corrigir": corrigir, SEGUNDA: []})
+        return {"situacao": "corrigir", "corrigir": sum(len(c["erros"]) for c in corrigir), SEGUNDA: []}
+
+    segundas: dict[str, dict] = {}
+    escolhas: dict[str, list[str]] = {}
+    pendentes: list[str] = []
+    for d, j in primeiras.items():
+        escolhidos = escolher_segunda(conversa, j["julgamentos"])
+        escolhas[d] = escolhidos
+        if not escolhidos:
+            continue
+        base = pasta / d / SEGUNDA
+        if not (base / ARQ_DOSSIE).is_file():
+            dossie = _ler_json(pasta / d / ARQ_DOSSIE)
+            _gravar_json(base / ARQ_DOSSIE, _dossie(conversa, d, SEGUNDA, [comps[n] for n in escolhidos],
+                                                    dossie["faixas"], dossie["avisos"], dossie["contexto"], versao))
+        s, erros = _ler_julgamento(base / ARQ_JULGAMENTO, [comps[n] for n in escolhidos], eventos, d, SEGUNDA,
+                                   versao)
+        if s is not None:
+            segundas[d] = s
+        elif erros == ["falta o julgamento"]:
+            pendentes.append(d)
+        else:
+            corrigir.append({"arquivo": f"{d}/{SEGUNDA}/{ARQ_JULGAMENTO}", "erros": erros})
+    if (corrigir or pendentes) and not fechar:
+        _gravar_json(pasta / ARQ_VOLTA, {"esquema": "volta-pessoa/1", "corrigir": corrigir,
+                                         SEGUNDA: [f"{d}/{SEGUNDA}/{ARQ_DOSSIE}" for d in pendentes]})
+        if corrigir:
+            return {"situacao": "corrigir", "corrigir": sum(len(c["erros"]) for c in corrigir), SEGUNDA: []}
+        return {"situacao": SEGUNDA, "corrigir": 0, SEGUNDA: pendentes}
+
+    etapa = {e["id"]: e.get("etapa") for e in eventos}
+    primeiro = eventos[0]["id"] if eventos else None
+    bep, degrau = ctx["contexto"]["bep"], ctx["contexto"]["degrau"]
+    julgados = {it["comportamento"]: (d, it) for d, j in primeiras.items() for it in j["julgamentos"]}
+    da_segunda = {it["comportamento"]: it for s in segundas.values() for it in s["julgamentos"]}
+    escolhidos = {n for ns in escolhas.values() for n in ns}
+    ocorrencias = []
+    for nome, comp in sorted(comps.items()):
+        if not ctx["gatilhos"][comp["dimensao"]]:
+            ocs = [{"veredito": "na", "ref": primeiro, "motivo_na": "sem_gatilho", "clausula_id": None,
+                    "confirmada": True, "julgado_por": "codigo"}]
+        elif nome not in julgados:
+            continue  # a dimensão sem julgamento válido (só com `fechar`) fica fora da conta
+        else:
+            item = julgados[nome][1]
+            ocs = _juntar(item, comp)
+            if nome not in escolhidos:
+                for oc in ocs:
+                    oc["confirmada"] = True
+            elif nome not in da_segunda:
+                for oc in ocs:
+                    oc["confirmada"] = False
+            elif leitura(da_segunda[nome]) != leitura(item):
+                ocs = [{"veredito": "na", "ref": ocs[0]["ref"], "motivo_na": "desacordo", "clausula_id": None,
+                        "confirmada": True, "julgado_por": "codigo"}]
+            else:
+                vistos = {(o["veredito"], c["ref"]) for o in da_segunda[nome]["ocorrencias"] for c in o["citacoes"]}
+                for oc in ocs:
+                    oc["confirmada"] = any((oc["veredito"], r) in vistos for r in oc["refs_citadas"])
+        for n, oc in enumerate(ocs, 1):
+            oc.pop("refs_citadas", None)
+            et = etapa.get(oc["ref"])
+            ocorrencias.append({"behavior": nome, "dimensao": comp["dimensao"], "n": n, **oc, "etapa": et,
+                                "conduzida": catalogo.conduzida(comp, bep, et, degrau)})
+    resultado = {"esquema": "resultado-pessoa/1", "conversa": conversa, "juizes": ctx["juizes"],
+                 "versao_catalogo": versao, "versao_juiz": VERSAO_JUIZ, "gatilhos": ctx["gatilhos"],
+                 "dimensoes_julgadas": sorted(primeiras), "completo": not (corrigir or pendentes),
+                 "ocorrencias": ocorrencias}
+    _gravar_json(pasta / ARQ_RESULTADO, resultado)
+    _gravar_json(pasta / ARQ_VOLTA, {"esquema": "volta-pessoa/1", "corrigir": [], SEGUNDA: []})
+    return {"situacao": "consolidado", "corrigir": 0, SEGUNDA: []}
+
+
+def pratica(resultado: dict, em: str, conversa: str | None = None, projeto: str | None = None) -> list[dict]:
+    """As linhas `pratica/1` de uma conversa consolidada: uma por ocorrência, sem texto (é o grão que o
+    `nivel_observado` conta, igual ao da `pessoa_ocorrencia`)."""
+    return [{"esquema": "pratica/1", "em": em, "conversa": conversa if conversa is not None else resultado["conversa"],
+             "projeto": projeto, "behavior": o["behavior"], "dimensao": o["dimensao"], "veredito": o["veredito"],
+             "clausula_id": o["clausula_id"], "ref": o["ref"], "conduzida": o["conduzida"],
+             "confirmada": o["confirmada"], "gatilho": o["veredito"] in ("true", "false"),
+             "versao_catalogo": resultado["versao_catalogo"], "versao_juiz": resultado["versao_juiz"],
+             "juizes": resultado["juizes"]} for o in resultado["ocorrencias"]]
+
+
+def gravar_pratica(pasta: Path, linhas: list[dict]) -> Path:
+    arq = pasta / ARQ_PRATICA
+    arq.write_bytes("".join(json.dumps(l, ensure_ascii=False) + "\n" for l in linhas).encode("utf-8"))
+    return arq
+
+
+# ------------------------------------------------------------------------------------------------ a linha de comando
+
+def _agora() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def main(argv: list[str] | None = None) -> int:
+    """As saídas não levam texto da conversa (P4): os dossiês pelo caminho; CORRIGIR e SEGUNDA só com contagens e
+    dimensões; os erros vão ao volta.json."""
+    ap = argparse.ArgumentParser(prog="juiz_pessoas.py", description="O motor do juiz de pessoas")
+    sub = ap.add_subparsers(dest="comando", required=True)
+    p = sub.add_parser("preparar")
+    p.add_argument("--conversa", type=Path, required=True, help="o conversa/2 mascarado")
+    p.add_argument("--pasta", type=Path, required=True, help="a pasta P")
+    p.add_argument("--juizes", type=int, choices=JUIZES, required=True)
+    p.add_argument("--id", help="o id local da conversa (padrão: o nome do arquivo)")
+    p.add_argument("--catalogo", type=Path)
+    c = sub.add_parser("consolidar")
+    c.add_argument("--pasta", type=Path, required=True)
+    c.add_argument("--fechar", action="store_true", help="consolida o que houver (a sessão que fechou no meio)")
+    c.add_argument("--sessao", action="store_true", help="grava também o P/pratica.jsonl (o modo da sessão)")
+    c.add_argument("--projeto")
+    c.add_argument("--conversa-local")
+    c.add_argument("--em", help="data e hora UTC do fecho (padrão: agora)")
+    c.add_argument("--catalogo", type=Path)
+    a = ap.parse_args(argv)
+    if a.comando == "preparar":
+        linhas = contrato.ler_jsonl(a.conversa)
+        for arq in preparar(linhas, a.pasta, a.juizes, a.id or a.conversa.stem, a.catalogo):
+            print(f"DOSSIE: {arq.relative_to(a.pasta).as_posix()}")
+        return 0
+    r = consolidar(a.pasta, a.fechar, a.catalogo)
+    if r["situacao"] == "corrigir":
+        print(f"CORRIGIR: {r['corrigir']}")
+    elif r["situacao"] == SEGUNDA:
+        print(f"SEGUNDA: {', '.join(r[SEGUNDA])}")
+    else:
+        if a.sessao:
+            res = _ler_json(a.pasta / ARQ_RESULTADO)
+            gravar_pratica(a.pasta, pratica(res, a.em or _agora(), a.conversa_local, a.projeto))
+        print("CONSOLIDADO: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

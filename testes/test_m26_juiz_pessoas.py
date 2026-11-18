@@ -297,6 +297,214 @@ class ImportadasDoJuiz(unittest.TestCase):
         self.assertEqual(sum(f["limit"] for f in fx), len(linhas))
 
 
+# ------------------------------------------------------------------------------------------------ preparar e consolidar
+
+FIXTURES = RAIZ / "testes" / "fixtures" / "pessoas"
+import mascara  # noqa: E402
+import nivel_observado  # noqa: E402
+
+
+def conversa_mascarada(sem_fala_da_pessoa: bool = False) -> list[dict]:
+    c = contrato.converter_1_2(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "sim", "degrau": 2})
+    if sem_fala_da_pessoa:
+        c = [c[0]] + [e for e in c[1:] if e["tipo"] == "mensagem_condutor"]
+    return mascara.mascarar_conversa(c, nomes=[])
+
+
+class Pasta(unittest.TestCase):
+    ATO = "E0003"  # a fala da pessoa depois da primeira mensagem do assistente, na fixture
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="pasta-p-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.P = self.tmp / "P"
+
+    def preparar(self, juizes: int = 4, **k) -> list[Path]:
+        return jp.preparar(conversa_mascarada(**k), self.P, juizes, "conversa-teste")
+
+    def trecho(self, ref: str) -> str:
+        e = next(e for e in jp.ler_eventos(self.P) if e["id"] == ref)
+        return juiz.texto_visivel(e).strip()[:12]
+
+    def ocorrencia(self, nome: str, veredito: str) -> dict:
+        if veredito == "na":
+            return {"responsavel": "pessoa", "veredito": "na", "ref": "E0001", "motivo_na": "lacuna",
+                    "citacoes": [{"ref": "E0001", "trecho_literal": self.trecho("E0001")}]}
+        oc = {"responsavel": "pessoa", "veredito": veredito, "ref": self.ATO,
+              "citacoes": [{"ref": self.ATO, "trecho_literal": self.trecho(self.ATO)}]}
+        if veredito == "false":
+            oc.update(ato_ref=self.ATO, clausula=clausula_de(COMPS[nome]))
+        return oc
+
+    def julgar(self, d: str, vereditos: dict | None = None, leitura: str = "primeira", extra: dict | None = None):
+        base = self.P / d / ("" if leitura == "primeira" else "segunda")
+        dossie = jp._ler_json(base / jp.ARQ_DOSSIE)
+        itens = []
+        for c in dossie["comportamentos"]:
+            v = (vereditos or {}).get(c["name"], "na")
+            ocs = [self.ocorrencia(c["name"], v)] + ((extra or {}).get(c["name"]) or [])
+            itens.append({"comportamento": c["name"], "achado": "visto", "ocorrencias": ocs})
+        jp._gravar_json(base / jp.ARQ_JULGAMENTO, {
+            "esquema": jp.ESQUEMA_JULGAMENTO, "conversa": "conversa-teste", "dimensao": d, "leitura": leitura,
+            "versao_catalogo": VERSAO, "versao_juiz": jp.VERSAO_JUIZ, "julgamentos": itens})
+
+    def julgar_tudo(self, vereditos: dict | None = None):
+        for d in jp._ler_json(self.P / jp.ARQ_CONTEXTO)["dossies"]:
+            self.julgar(d, vereditos)
+
+    def resultado(self) -> dict:
+        return jp._ler_json(self.P / jp.ARQ_RESULTADO)
+
+    def das(self, nome: str) -> list[dict]:
+        return [o for o in self.resultado()["ocorrencias"] if o["behavior"] == nome]
+
+    # -- preparar
+
+    def test_quatro_juizes_um_dossie_por_dimensao_com_gatilho(self):
+        dossies = self.preparar(4)
+        self.assertEqual([p.parent.name for p in dossies], list(jp.DIMENSOES))
+        for p in dossies:
+            d = jp._ler_json(p)
+            self.assertEqual({c["dimensao"] for c in d["comportamentos"]}, {p.parent.name})
+            self.assertEqual(d["saida"], f"{p.parent.name}/julgamento.json")
+        linhas = (self.P / jp.ARQ_EVENTOS).read_bytes().decode("utf-8").splitlines()
+        self.assertEqual(len(linhas), len(conversa_mascarada()) - 1)
+        self.assertTrue(all(json.loads(l)["ref"].startswith("E") for l in linhas))
+
+    def test_um_juiz_um_dossie_com_os_dez(self):
+        dossies = self.preparar(1)
+        self.assertEqual([p.parent.name for p in dossies], [jp.TODAS])
+        self.assertEqual(len(jp._ler_json(dossies[0])["comportamentos"]), 10)
+
+    def test_dimensao_sem_gatilho_sem_dossie_e_na_pelo_codigo(self):
+        dossies = self.preparar(4, sem_fala_da_pessoa=True)
+        sem = {d for d in jp.DIMENSOES} - {p.parent.name for p in dossies}
+        self.assertTrue(sem, "sem fala da pessoa, alguma dimensão fica sem gatilho")
+        self.julgar_tudo()
+        r = jp.consolidar(self.P)
+        while r["situacao"] == "segunda":
+            for d in r["segunda"]:
+                self.julgar(d, leitura="segunda")
+            r = jp.consolidar(self.P)
+        self.assertEqual(r["situacao"], "consolidado")
+        for o in self.resultado()["ocorrencias"]:
+            if o["dimensao"] in sem:
+                self.assertEqual((o["veredito"], o["motivo_na"], o["julgado_por"]), ("na", "sem_gatilho", "codigo"))
+
+    def test_so_conversa_mascarada(self):
+        crua = contrato.converter_1_2(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "sim",
+                                                                                                "degrau": 2})
+        with self.assertRaises(ValueError):
+            jp.preparar(crua, self.P, 4, "x")
+
+    def test_os_eventos_voltam_com_o_texto_inteiro(self):
+        self.preparar(4)
+        for orig, lido in zip(conversa_mascarada()[1:], jp.ler_eventos(self.P)):
+            self.assertEqual(lido["id"], orig["id"])
+            self.assertEqual(juiz.texto_visivel(lido), juiz.texto_visivel(orig))
+
+    # -- consolidar
+
+    def test_corrigir_sem_consolidar(self):
+        self.preparar(4)
+        self.julgar_tudo()
+        torto = jp._ler_json(self.P / "verificar" / jp.ARQ_JULGAMENTO)
+        torto["julgamentos"][0]["ocorrencias"][0]["motivo_na"] = None
+        jp._gravar_json(self.P / "verificar" / jp.ARQ_JULGAMENTO, torto)
+        (self.P / "responder" / jp.ARQ_JULGAMENTO).unlink()
+        r = jp.consolidar(self.P)
+        self.assertEqual(r["situacao"], "corrigir")
+        self.assertEqual(r["corrigir"], 2)
+        volta = jp._ler_json(self.P / jp.ARQ_VOLTA)
+        self.assertEqual({c["arquivo"] for c in volta["corrigir"]},
+                         {"verificar/julgamento.json", "responder/julgamento.json"})
+        self.assertFalse((self.P / jp.ARQ_RESULTADO).exists())
+
+    def test_segunda_leitura_confirma_o_false(self):
+        self.preparar(4)
+        self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
+        r = jp.consolidar(self.P)
+        self.assertEqual(r["situacao"], "segunda")
+        seg = jp._ler_json(self.P / "verificar" / "segunda" / jp.ARQ_DOSSIE)
+        self.assertIn("pessoa-aponta-o-erro", [c["name"] for c in seg["comportamentos"]])
+        self.assertEqual(seg["leitura"], "segunda")
+        for d in r["segunda"]:
+            self.julgar(d, {"pessoa-aponta-o-erro": "false"}, leitura="segunda")
+        self.assertEqual(jp.consolidar(self.P)["situacao"], "consolidado")
+        [o] = self.das("pessoa-aponta-o-erro")
+        self.assertEqual((o["veredito"], o["clausula_id"], o["ref"], o["confirmada"]),
+                         ("false", "modos-de-falha:1", self.ATO, True))
+        self.assertTrue(self.resultado()["completo"])
+
+    def test_desacordo_vira_na(self):
+        self.preparar(4)
+        self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
+        for d in jp.consolidar(self.P)["segunda"]:
+            self.julgar(d, {"pessoa-aponta-o-erro": "true"}, leitura="segunda")
+        jp.consolidar(self.P)
+        [o] = self.das("pessoa-aponta-o-erro")
+        self.assertEqual((o["veredito"], o["motivo_na"], o["julgado_por"]), ("na", "desacordo", "codigo"))
+
+    def test_pasta_incompleta_deixa_de_fora_o_nao_confirmado(self):
+        self.preparar(4)
+        self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
+        self.assertEqual(jp.consolidar(self.P)["situacao"], "segunda")
+        self.assertEqual(jp.consolidar(self.P, fechar=True)["situacao"], "consolidado")
+        self.assertFalse(self.resultado()["completo"])
+        [o] = self.das("pessoa-aponta-o-erro")
+        self.assertFalse(o["confirmada"])
+        linhas = jp.pratica(self.resultado(), "2026-11-18T12:00:00Z")
+        n = nivel_observado.calcular(linhas, catalogo.carregar(), "2026-11-18")
+        self.assertIn("situacao", n)
+
+    def test_a_juncao_conta_um_ato_uma_vez(self):
+        self.preparar(4)
+        dois = [self.ocorrencia("pessoa-aponta-o-erro", "false")]
+        self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
+        self.julgar("verificar", {"pessoa-aponta-o-erro": "false"}, extra={"pessoa-aponta-o-erro": dois})
+        jp.consolidar(self.P, fechar=True)
+        self.assertEqual(len(self.das("pessoa-aponta-o-erro")), 1)
+
+    def test_a_conduzida_segue_o_catalogo(self):
+        self.preparar(4)
+        self.julgar_tudo({"pessoa-descreve-o-pedido": "true"})
+        jp.consolidar(self.P, fechar=True)
+        etapas = {e["id"]: e.get("etapa") for e in conversa_mascarada()[1:]}
+        comp = COMPS["pessoa-descreve-o-pedido"]
+        for o in self.das("pessoa-descreve-o-pedido"):
+            self.assertEqual(o["etapa"], etapas[o["ref"]])
+            self.assertEqual(o["conduzida"], catalogo.conduzida(comp, "sim", etapas[o["ref"]], 2))
+
+    def test_linha_de_comando_e_o_pratica_da_sessao(self):
+        conv = self.tmp / "conversa-teste.jsonl"
+        contrato.gravar_jsonl(conversa_mascarada(), conv)
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            jp.main(["preparar", "--conversa", str(conv), "--pasta", str(self.P), "--juizes", "1"])
+        self.assertEqual(saida.getvalue().splitlines(), ["DOSSIE: todas/dossie.json"])
+        self.julgar(jp.TODAS, {"pessoa-aponta-o-erro": "false"})
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            jp.main(["consolidar", "--pasta", str(self.P), "--sessao"])
+        self.assertEqual(saida.getvalue().splitlines(), ["SEGUNDA: todas"])
+        self.julgar(jp.TODAS, {"pessoa-aponta-o-erro": "false"}, leitura="segunda")
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            jp.main(["consolidar", "--pasta", str(self.P), "--sessao", "--em", "2026-11-18T12:00:00Z",
+                     "--projeto", "projeto-teste", "--conversa-local", "anotada-1"])
+        self.assertEqual(saida.getvalue().splitlines(), ["CONSOLIDADO: ok"])
+        linhas = contrato.ler_jsonl(self.P / jp.ARQ_PRATICA)
+        self.assertEqual(len(linhas), len(self.resultado()["ocorrencias"]))
+        for l in linhas:
+            self.assertEqual(l["esquema"], "pratica/1")
+            self.assertEqual((l["projeto"], l["conversa"], l["juizes"]), ("projeto-teste", "anotada-1", 1))
+            self.assertEqual(l["gatilho"], l["veredito"] in ("true", "false"))
+            self.assertFalse({"texto", "trecho", "trecho_literal", "achado", "clausula", "citacoes"} & set(l))
+        bruto = (self.P / jp.ARQ_PRATICA).read_bytes().decode("utf-8") + \
+            (self.P / jp.ARQ_RESULTADO).read_bytes().decode("utf-8")
+        self.assertNotIn(self.trecho(self.ATO), bruto)
+
+
 # ------------------------------------------------------------------------------------------------ o selecionar
 
 PROIBIDOS = {"nomes": ["Zuleica Quintanilha"], "usuarios": [], "emails": [], "organizacoes": []}
@@ -406,6 +614,12 @@ class Selecionar(unittest.TestCase):
             self.assertNotIn(sid[:8], texto)
         self.assertNotIn("projeto-a", texto)
         self.assertNotIn("semana", texto)
+
+    def test_o_prefixo_do_hmac_separa_pessoa_e_conversa(self):
+        mesmo = "0000-texto-igual"
+        self.assertNotEqual(contrato.pessoa_id(mesmo, self.sal), contrato.conversa_id(mesmo, self.sal))
+        self.assertRegex(contrato.conversa_id(mesmo, self.sal), r"^[0-9a-f]{64}$")
+        self.assertEqual(contrato.pessoa_id(" Fulano.Teste ", self.sal), contrato.pessoa_id("fulano.teste", self.sal))
 
     def test_lista_de_proibidos_so_com_as_quatro_chaves(self):
         ruim = self.tmp / "ruim.json"
