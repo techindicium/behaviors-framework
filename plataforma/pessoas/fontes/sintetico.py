@@ -1,0 +1,90 @@
+"""A fonte sintética (M26, frente 1b; D98): pessoas fictícias geradas dentro do job, sem arquivo de entrada.
+
+`gerar(semente, pessoas)` devolve linhas `consolidado-pessoa/1` (já julgadas, como o `rodar.py exportar` entrega),
+determinísticas pela semente e sem relógio: a mesma semente dá as mesmas linhas. Ninguém real: o identificador é
+`ficticia-<semente>-<n>`, o pseudônimo usa o sal fixo de teste `SAL` (escrito aqui, de propósito: protege só de quem
+não tem este arquivo) e o `aceite_ref` é `sintetico`.
+
+O catálogo vem do `catalogo.py`, e a marca `conduzida`, da regra do catálogo (D84): o sintético não decide nada que a
+regra decide.
+"""
+
+from __future__ import annotations
+
+import random
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+from . import Fonte
+
+_PESSOAS = Path(__file__).resolve().parents[1]
+if str(_PESSOAS) not in sys.path:
+    sys.path.insert(0, str(_PESSOAS))
+
+import catalogo  # noqa: E402
+import contrato  # noqa: E402
+
+SAL = b"m26-sal-de-teste-sintetico"
+ACEITE = "sintetico"
+VERSAO_JUIZ = "sintetico-1"
+INICIO = date(2026, 9, 1)  # a janela fictícia: 90 dias a partir daqui (fixa: o teste não depende do relógio)
+DIAS = 90
+SUPERFICIES = ("code", "cowork", "chat")
+FILTRA_POR_USUARIO = "sim"
+
+
+class Adaptador(Fonte):
+    NOME = "sintetico"
+    TIPO = "sintetico"
+    FILTRA_POR_USUARIO = FILTRA_POR_USUARIO
+
+
+def identificador(semente: int, n: int) -> str:
+    return f"ficticia-{semente}-{n}"
+
+
+def gerar(semente: int, pessoas: int, juizes: int = 4) -> list[dict]:
+    """Linhas `consolidado-pessoa/1` de `pessoas` pessoas fictícias: para cada uma, de 1 a 8 conversas na janela, e,
+    em cada conversa, ocorrências dos behaviors das dimensões com gatilho."""
+    if juizes not in (1, 4):
+        raise ValueError("juizes deve ser 1 ou 4")
+    rng = random.Random(semente)
+    comps = catalogo.carregar()
+    versao = comps[0]["versao_catalogo"]
+    linhas: list[dict] = []
+    for p in range(1, pessoas + 1):
+        pid = contrato.pessoa_id(identificador(semente, p), SAL)
+        for c in range(1, rng.randint(1, 8) + 1):
+            cid = contrato.conversa_id(f"sessao-ficticia-{semente}-{p}-{c}", SAL)
+            dia = INICIO + timedelta(days=rng.randrange(DIAS))
+            superficie = rng.choice(SUPERFICIES)
+            bep = "nao" if superficie == "chat" else rng.choice(("sim", "sim", "desconhecido"))
+            degrau = rng.choice((1, 2, 3)) if bep == "sim" else None
+            eventos = rng.randint(6, 60)
+            dimensoes = sorted(rng.sample(contrato.DIMENSOES, rng.randint(1, 4)), key=contrato.DIMENSOES.index)
+            linhas.append({
+                "esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "conversa", "conversa_id": cid, "pessoa_id": pid,
+                "aceite_ref": ACEITE, "superficie": superficie, "fonte_tipo": "sintetico", "adaptador": "sintetico",
+                "contexto_bep": bep, "degrau": degrau, "eventos": eventos, "dimensoes_com_gatilho": dimensoes,
+                "julgado_em": f"{dia.isoformat()}T18:00:00Z", "dia": dia.isoformat(), "versao_catalogo": versao,
+                "versao_juiz": VERSAO_JUIZ, "juizes": juizes, "estado": "julgada", "nivel_fonte": "N2",
+                "idioma": rng.choice(("pt", "pt", "en")),
+            })
+            for comp in comps:
+                if comp["dimensao"] not in dimensoes or rng.random() < 0.4:
+                    continue
+                for n in range(1, rng.choice((1, 1, 2)) + 1):
+                    veredito = rng.choice(("true", "true", "false", "na"))
+                    etapa = rng.choice((None, 1, 2, 3, 4, 5, 6)) if bep == "sim" else None
+                    linhas.append({
+                        "esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "ocorrencia", "conversa_id": cid,
+                        "pessoa_id": pid, "behavior": comp["name"], "dimensao": comp["dimensao"], "n": n,
+                        "veredito": veredito,
+                        "motivo_na": rng.choice(contrato.MOTIVOS_NA) if veredito == "na" else None,
+                        "clausula_id": f"modos-de-falha:{rng.randint(1, 3)}" if veredito == "false" else None,
+                        "ref": f"E{rng.randint(1, eventos):04d}", "etapa": etapa,
+                        "conduzida": catalogo.conduzida(comp, bep, etapa, degrau),
+                        "confirmada": rng.random() < 0.9, "julgado_por": "modelo",
+                    })
+    return linhas

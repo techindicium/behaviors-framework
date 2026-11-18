@@ -1,0 +1,401 @@
+"""Os contratos do módulo de enablement de pessoas (M26, frente 1b; D81, D84, D98). O detalhe está no `FORMATO.md`.
+
+  - `conversa/2`: o superconjunto do `conversa/1`, com a identidade em pseudônimo, o contexto do BEP, a etapa em cada
+    evento, a máscara e o idioma. O conversor `1 → 2` não perde evento.
+  - `consolidado-pessoa/1`: o que o job carrega. Só números, códigos e pseudônimos: o validador recusa toda chave fora
+    da lista e todo valor fora do formato, para nenhum texto da conversa entrar por um campo permitido.
+  - o pseudônimo: o HMAC-SHA256 do identificador canônico com o sal. Quem calcula é o núcleo, nunca o adaptador.
+
+Nenhuma mensagem de erro traz valor cru (só o nome do campo e a linha). É uma das seis peças que o pacote leva (D76):
+só importa a biblioteca padrão.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import hmac
+import json
+import re
+from pathlib import Path
+
+ESQUEMA = "conversa/2"
+ESQUEMA_1 = "conversa/1"
+ESQUEMA_CONSOLIDADO = "consolidado-pessoa/1"
+ASSISTENTE = "assistente"
+CONDUTOR = "condutor"
+
+SUPERFICIES = ("code", "cowork", "chat", "api", "outra", "sintetico")
+FONTE_TIPOS = ("telemetria", "conversa_pronta", "vereditos_prontos", "sintetico")
+CONTEXTO_BEP = ("sim", "nao", "desconhecido")
+IDIOMAS = ("pt", "en", "outro")
+NIVEIS_FONTE = ("N0", "N1", "N2", "N3")
+DIMENSOES = ("delegar", "descrever", "verificar", "responder")
+VEREDITOS = ("true", "false", "na")
+MOTIVOS_NA = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel")
+ESTADOS_CONVERSA = ("julgada", "nao_confiavel", "erro")
+DECISOES_PERMISSAO = ("aceitou", "recusou", "automatica")
+TIPOS_ANEXO = ("documento", "imagem", "planilha", "outro")
+
+# D84: a etapa de cada skill do BEP; `retomar` zera a etapa até a próxima skill de etapa.
+ETAPA_DA_SKILL = {"iniciar": 1, "entender": 2, "sabatina": 3, "planejar": 3, "construir": 4, "validar": 5,
+                  "publicar": 6}
+RETOMAR = "retomar"
+PREFIXO_BEP = "bep:"
+COMANDO_BEP = re.compile(r"^\s*/bep:([a-z][a-z0-9-]*)\b")
+
+
+# ------------------------------------------------------------------------------------------------ pseudônimo
+
+def _hmac(valor: str, sal) -> str:
+    if not isinstance(valor, str) or not valor.strip():
+        raise ValueError("identificador vazio")
+    if isinstance(sal, str):
+        sal = sal.encode("utf-8")
+    if not isinstance(sal, (bytes, bytearray)) or not sal:
+        raise ValueError("sal vazio")
+    return hmac.new(bytes(sal), valor.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def pessoa_id(identificador: str, sal) -> str:
+    """O pseudônimo da pessoa: 64 hexadecimais. O identificador canônico é sem espaço nas pontas e em minúsculas."""
+    return _hmac(identificador.strip().lower() if isinstance(identificador, str) else identificador, sal)
+
+
+def conversa_id(sessao: str, sal) -> str:
+    """O id da conversa no consolidado: o HMAC do id da sessão com o mesmo sal (o id cru não sai da máquina)."""
+    return _hmac(sessao.strip() if isinstance(sessao, str) else sessao, sal)
+
+
+# ------------------------------------------------------------------------------------------------ a etapa (D84)
+
+def etapa_da_skill(nome) -> int | str | None:
+    """A etapa de uma skill do BEP pelo nome (`bep:planejar` ou `planejar`): 1 a 6, `"retomar"`, ou None (outra skill,
+    outro prefixo)."""
+    if not isinstance(nome, str):
+        return None
+    n = nome.strip()
+    if ":" in n:
+        if not n.startswith(PREFIXO_BEP):
+            return None
+        n = n[len(PREFIXO_BEP):]
+    n = n.split()[0] if n.split() else ""
+    if n == RETOMAR:
+        return RETOMAR
+    return ETAPA_DA_SKILL.get(n)
+
+
+def _chamada_de_etapa(ev: dict):
+    """A etapa que um evento chama (1 a 6, `"retomar"`) ou None. Conta a skill do assistente principal e o comando
+    `/bep:<skill>` digitado pela pessoa (no Code, o comando digitado não gera evento `skill`)."""
+    if ev.get("tipo") == "skill" and not ev.get("agent_id"):
+        return etapa_da_skill(ev.get("nome"))
+    if ev.get("tipo") == "mensagem_pessoa" and ev.get("via") == "chat" and not ev.get("agent_id"):
+        m = COMANDO_BEP.match(str(ev.get("texto") or ""))
+        if m:
+            return etapa_da_skill(m.group(1))
+    return None
+
+
+def marcar_etapas(eventos: list[dict], bep: str) -> None:
+    """Grava `etapa` em cada evento (no lugar): a da última skill de etapa chamada até ele, inclusive a do próprio
+    evento da chamada; `retomar` zera; sem o BEP (`bep` diferente de `sim`), nenhuma."""
+    atual = None
+    for ev in eventos:
+        if bep == "sim":
+            chamada = _chamada_de_etapa(ev)
+            if chamada == RETOMAR:
+                atual = None
+            elif chamada is not None:
+                atual = chamada
+        ev["etapa"] = atual if bep == "sim" else None
+
+
+# ------------------------------------------------------------------------------------------------ o idioma
+
+_PALAVRAS = {
+    "pt": {"de", "que", "não", "nao", "uma", "para", "com", "por", "você", "voce", "isso", "está", "esta", "mas", "como",
+           "mais", "também", "tambem", "preciso", "quero", "fazer", "é", "o", "os", "as", "do", "da", "no", "na"},
+    "en": {"the", "and", "that", "is", "you", "for", "with", "this", "it", "not", "are", "can", "please", "need", "want",
+           "what", "how", "to", "of", "in", "on", "make"},
+}
+
+
+def detectar_idioma(textos) -> str:
+    """`pt`, `en` ou `outro`, pelas palavras comuns das falas (só contagem; nenhuma palavra é guardada)."""
+    contagem = {"pt": 0, "en": 0}
+    for t in textos or []:
+        for p in re.findall(r"[a-zà-ú]+", str(t).lower()):
+            for idioma, palavras in _PALAVRAS.items():
+                if p in palavras:
+                    contagem[idioma] += 1
+    total = contagem["pt"] + contagem["en"]
+    if total < 3:
+        return "outro"
+    if contagem["pt"] >= 2 * contagem["en"]:
+        return "pt"
+    if contagem["en"] >= 2 * contagem["pt"]:
+        return "en"
+    return "outro"
+
+
+# ------------------------------------------------------------------------------------------------ 1 → 2
+
+def converter_1_2(linhas: list[dict], contexto: dict) -> list[dict]:
+    """Do `conversa/1` (cabeçalho na linha 1) ao `conversa/2`, sem perder evento.
+
+    `contexto`: `bep` (`sim`, `nao`, `desconhecido`; padrão `sim`, a conversa do anotador) e `degrau` (int ou None);
+    opcionais: `pessoa_id`, `aceite_ref`, `fonte` ({tipo, adaptador, versao_adaptador}) e `superficie`."""
+    if not linhas or not isinstance(linhas[0], dict) or linhas[0].get("esquema") != ESQUEMA_1:
+        raise ValueError("a entrada não é um conversa/1 (a linha 1 é o cabeçalho)")
+    contexto = dict(contexto or {})
+    bep = contexto.get("bep", "sim")
+    if bep not in CONTEXTO_BEP:
+        raise ValueError("contexto.bep fora da lista")
+    degrau = contexto.get("degrau")
+    if degrau is not None and (isinstance(degrau, bool) or not isinstance(degrau, int)):
+        raise ValueError("contexto.degrau deve ser inteiro ou nulo")
+    cab1 = linhas[0]
+    eventos = copy.deepcopy(linhas[1:])
+    for ev in eventos:
+        if ev.get("agente") == CONDUTOR:
+            ev["agente"] = ASSISTENTE
+    marcar_etapas(eventos, bep)
+    origem = cab1.get("origem") or {}
+    fonte = contexto.get("fonte") or {"tipo": "conversa_pronta", "adaptador": origem.get("leitor"),
+                                      "versao_adaptador": origem.get("versao_leitor")}
+    chave = copy.deepcopy(cab1.get("chave") or {})
+    if contexto.get("superficie"):
+        chave["superficie"] = contexto["superficie"]
+    falas = [e.get("texto") for e in eventos if e.get("tipo") == "mensagem_pessoa" and e.get("via") == "chat"]
+    cab2 = {
+        "esquema": ESQUEMA, "tipo": "cabecalho", "chave": chave,
+        "pessoa_id": contexto.get("pessoa_id"), "aceite_ref": contexto.get("aceite_ref"),
+        "fonte": fonte, "contexto": {"bep": bep, "degrau": degrau},
+        "mascara": {"versao": None, "aplicada": False, "tipos": [], "contagem": {}},
+        "idioma": detectar_idioma(falas),
+        "subagentes": copy.deepcopy(cab1.get("subagentes") or []),
+        "faltou": copy.deepcopy(cab1.get("faltou") or []),
+        "lacunas": copy.deepcopy(cab1.get("lacunas") or []),
+        "avisos": copy.deepcopy(cab1.get("avisos") or []),
+    }
+    return [cab2] + eventos
+
+
+# ------------------------------------------------------------------------------------------------ validar o conversa/2
+
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+REF = re.compile(r"^E\d{4,6}$")
+CURTO = re.compile(r"^[A-Za-z0-9._:+-]{1,64}$")  # códigos e versões: nada de espaço, nada de texto livre
+DIA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+DATA_HORA = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
+BEHAVIOR = re.compile(r"^pessoa-[a-z0-9]+(?:-[a-z0-9]+)*$")
+CLAUSULA_ID = re.compile(r"^[a-z][a-z0-9-]{0,40}:\d{1,2}$")  # a seção e o número do modo de falha
+
+
+def _etapa_ok(v) -> bool:
+    return v is None or (isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 6)
+
+
+def validar_conversa(linhas: list[dict]) -> list[str]:
+    """Os erros de um `conversa/2` (cabeçalho na linha 1), sem valor cru; vazia quando passa."""
+    if not linhas or not isinstance(linhas[0], dict):
+        return ["linha 1: falta o cabeçalho"]
+    cab, erros = linhas[0], []
+    if cab.get("esquema") != ESQUEMA or cab.get("tipo") != "cabecalho":
+        erros.append("linha 1: esquema ou tipo do cabeçalho errado")
+    chave = cab.get("chave") if isinstance(cab.get("chave"), dict) else {}
+    if chave.get("superficie") not in SUPERFICIES:
+        erros.append("cabeçalho: chave.superficie fora da lista")
+    if chave.get("nivel_fonte") not in NIVEIS_FONTE:
+        erros.append("cabeçalho: chave.nivel_fonte fora da lista")
+    if not isinstance(chave.get("sessao_claude"), str) or not chave.get("sessao_claude"):
+        erros.append("cabeçalho: falta chave.sessao_claude")
+    if cab.get("pessoa_id") is not None and not HEX64.match(str(cab.get("pessoa_id"))):
+        erros.append("cabeçalho: pessoa_id não é um pseudônimo (64 hexadecimais)")
+    if cab.get("aceite_ref") is not None and not CURTO.match(str(cab.get("aceite_ref"))):
+        erros.append("cabeçalho: aceite_ref fora do formato")
+    fonte = cab.get("fonte") if isinstance(cab.get("fonte"), dict) else None
+    if fonte is None or fonte.get("tipo") not in FONTE_TIPOS:
+        erros.append("cabeçalho: fonte.tipo fora da lista")
+    ctx = cab.get("contexto") if isinstance(cab.get("contexto"), dict) else None
+    if ctx is None or set(ctx) != {"bep", "degrau"}:
+        erros.append("cabeçalho: contexto deve ter só bep e degrau (a etapa vai em cada evento)")
+    else:
+        if ctx.get("bep") not in CONTEXTO_BEP:
+            erros.append("cabeçalho: contexto.bep fora da lista")
+        if ctx.get("degrau") is not None and (isinstance(ctx["degrau"], bool) or not isinstance(ctx["degrau"], int)):
+            erros.append("cabeçalho: contexto.degrau deve ser inteiro ou nulo")
+    masc = cab.get("mascara")
+    if not isinstance(masc, dict) or not isinstance(masc.get("aplicada"), bool) or not isinstance(masc.get("tipos"), list):
+        erros.append("cabeçalho: mascara deve ter aplicada (lógico) e tipos (lista)")
+    if cab.get("idioma") not in IDIOMAS:
+        erros.append("cabeçalho: idioma fora da lista")
+    for campo in ("subagentes", "faltou", "lacunas", "avisos"):
+        if not isinstance(cab.get(campo), list):
+            erros.append(f"cabeçalho: {campo} deve ser lista")
+    if len(linhas) < 2:
+        erros.append("conversa sem evento")
+    ids = set()
+    bep = ctx.get("bep") if isinstance(ctx, dict) else None
+    for n, ev in enumerate(linhas[1:], 2):
+        if not isinstance(ev, dict):
+            erros.append(f"linha {n}: o evento não é um objeto")
+            continue
+        if not isinstance(ev.get("id"), str) or not REF.match(ev["id"]) or ev["id"] in ids:
+            erros.append(f"linha {n}: id ausente, fora do formato ou repetido")
+        ids.add(ev.get("id"))
+        if ev.get("agente") == CONDUTOR:
+            erros.append(f"linha {n}: agente `condutor` no conversa/2 (é `assistente`)")
+        if "etapa" not in ev or not _etapa_ok(ev.get("etapa")):
+            erros.append(f"linha {n}: etapa ausente ou fora de 1 a 6")
+        elif bep != "sim" and ev.get("etapa") is not None:
+            erros.append(f"linha {n}: etapa sem o BEP")
+        if ev.get("tipo") == "decisao_permissao" and ev.get("decisao") not in DECISOES_PERMISSAO:
+            erros.append(f"linha {n}: decisao_permissao.decisao fora da lista")
+        if "anexos" in ev:
+            erros += [f"linha {n}: {e}" for e in _erros_anexos(ev["anexos"])]
+    return erros
+
+
+def _erros_anexos(anexos) -> list[str]:
+    """`anexos`: [{tipo, quantos}], nunca o conteúdo nem o nome do arquivo."""
+    if not isinstance(anexos, list):
+        return ["anexos deve ser lista"]
+    erros = []
+    for a in anexos:
+        if not isinstance(a, dict) or set(a) != {"tipo", "quantos"} or a.get("tipo") not in TIPOS_ANEXO \
+                or not isinstance(a.get("quantos"), int) or isinstance(a.get("quantos"), bool) or a["quantos"] < 1:
+            erros.append("anexos: cada item é só {tipo, quantos}, com o tipo da lista")
+    return erros
+
+
+# ------------------------------------------------------------------------------------------------ o consolidado
+
+def _texto_curto(v) -> bool:
+    return isinstance(v, str) and bool(CURTO.match(v))
+
+
+def _inteiro(v, minimo: int = 0) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v >= minimo
+
+
+# campo → conferência do valor; a lista é fechada: chave fora dela é erro
+CAMPOS_CONVERSA = {
+    "esquema": lambda v: v == ESQUEMA_CONSOLIDADO,
+    "tipo": lambda v: v == "conversa",
+    "conversa_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
+    "pessoa_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
+    "aceite_ref": _texto_curto,
+    "superficie": lambda v: v in SUPERFICIES,
+    "fonte_tipo": lambda v: v in FONTE_TIPOS,
+    "adaptador": lambda v: v is None or _texto_curto(v),
+    "contexto_bep": lambda v: v in CONTEXTO_BEP,
+    "degrau": lambda v: v is None or _inteiro(v, 1),
+    "eventos": lambda v: _inteiro(v),
+    "dimensoes_com_gatilho": lambda v: isinstance(v, list) and all(d in DIMENSOES for d in v)
+                                       and len(set(v)) == len(v),
+    "julgado_em": lambda v: isinstance(v, str) and bool(DATA_HORA.match(v)),
+    "dia": lambda v: isinstance(v, str) and bool(DIA.match(v)),
+    "versao_catalogo": _texto_curto,
+    "versao_juiz": _texto_curto,
+    "juizes": lambda v: v in (1, 4),
+    "nivel_fonte": lambda v: v in NIVEIS_FONTE,
+    "idioma": lambda v: v in IDIOMAS,
+    "estado": lambda v: v in ESTADOS_CONVERSA,
+}
+CAMPOS_OCORRENCIA = {
+    "esquema": lambda v: v == ESQUEMA_CONSOLIDADO,
+    "tipo": lambda v: v == "ocorrencia",
+    "conversa_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
+    "pessoa_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
+    "behavior": lambda v: isinstance(v, str) and bool(BEHAVIOR.match(v)),
+    "dimensao": lambda v: v in DIMENSOES,
+    "n": lambda v: _inteiro(v, 1),
+    "veredito": lambda v: v in VEREDITOS,
+    "motivo_na": lambda v: v is None or v in MOTIVOS_NA,
+    "clausula_id": lambda v: v is None or (isinstance(v, str) and bool(CLAUSULA_ID.match(v))),
+    "ref": lambda v: isinstance(v, str) and bool(REF.match(v)),
+    "etapa": _etapa_ok,
+    "conduzida": lambda v: isinstance(v, bool),
+    "confirmada": lambda v: isinstance(v, bool),
+    "julgado_por": lambda v: v in ("codigo", "modelo"),
+}
+OBRIGATORIOS_CONVERSA = ("esquema", "tipo", "conversa_id", "pessoa_id", "aceite_ref", "superficie", "fonte_tipo",
+                         "contexto_bep", "degrau", "eventos", "dimensoes_com_gatilho", "julgado_em", "dia",
+                         "versao_catalogo", "versao_juiz", "juizes", "estado")
+OBRIGATORIOS_OCORRENCIA = ("esquema", "tipo", "conversa_id", "pessoa_id", "behavior", "dimensao", "n", "veredito",
+                           "ref", "etapa", "conduzida", "confirmada")
+# o que nunca entra, dito pelo nome (a lista fechada já recusa; o nome deixa a mensagem clara)
+PROIBIDOS = ("texto", "achado", "trecho_literal", "trecho", "clausula", "citacoes", "nome", "identificador",
+             "email", "sessao", "sessao_claude", "conteudo")
+
+
+def validar_consolidado(linhas: list[dict]) -> list[str]:
+    """Os erros de um `consolidado-pessoa/1` (uma linha por item), sem valor cru; vazia quando passa.
+
+    Cada ocorrência aponta uma conversa do mesmo arquivo, com o mesmo `pessoa_id`; `false` pede `clausula_id`; `na`
+    pede `motivo_na`; a chave (`conversa_id`, `behavior`, `n`) não se repete."""
+    erros: list[str] = []
+    conversas: dict[str, str] = {}
+    chaves: set[tuple] = set()
+    ocorrencias = []
+    for n, l in enumerate(linhas, 1):
+        if not isinstance(l, dict):
+            erros.append(f"linha {n}: não é um objeto")
+            continue
+        campos, obrig = (CAMPOS_CONVERSA, OBRIGATORIOS_CONVERSA) if l.get("tipo") == "conversa" else \
+            (CAMPOS_OCORRENCIA, OBRIGATORIOS_OCORRENCIA) if l.get("tipo") == "ocorrencia" else (None, None)
+        if campos is None:
+            erros.append(f"linha {n}: tipo deve ser conversa ou ocorrencia")
+            continue
+        for k in l:
+            if k in PROIBIDOS:
+                erros.append(f"linha {n}: campo proibido `{k}` (o consolidado não leva texto, achado nem identidade)")
+            elif k not in campos:
+                erros.append(f"linha {n}: campo fora da lista `{k[:40]}`")
+        for k in obrig:
+            if k not in l:
+                erros.append(f"linha {n}: falta `{k}`")
+        for k, ok in campos.items():
+            if k in l and not ok(l[k]):
+                erros.append(f"linha {n}: `{k}` fora do formato")
+        if l.get("tipo") == "conversa" and isinstance(l.get("conversa_id"), str):
+            if l["conversa_id"] in conversas:
+                erros.append(f"linha {n}: conversa repetida")
+            conversas[l["conversa_id"]] = l.get("pessoa_id")
+        elif l.get("tipo") == "ocorrencia":
+            ocorrencias.append((n, l))
+    for n, l in ocorrencias:
+        cid = l.get("conversa_id")
+        if cid not in conversas:
+            erros.append(f"linha {n}: ocorrência sem a linha da conversa")
+        elif conversas[cid] != l.get("pessoa_id"):
+            erros.append(f"linha {n}: pessoa_id diferente do da conversa")
+        chave = (cid, l.get("behavior"), l.get("n"))
+        if chave in chaves:
+            erros.append(f"linha {n}: ocorrência repetida (conversa, behavior, n)")
+        chaves.add(chave)
+        if l.get("veredito") == "false" and not l.get("clausula_id"):
+            erros.append(f"linha {n}: `false` sem clausula_id")
+        if l.get("veredito") == "na" and not l.get("motivo_na"):
+            erros.append(f"linha {n}: `na` sem motivo_na")
+        if l.get("veredito") != "na" and l.get("motivo_na"):
+            erros.append(f"linha {n}: motivo_na fora de `na`")
+    return erros
+
+
+# ------------------------------------------------------------------------------------------------ arquivo
+
+def ler_jsonl(arquivo) -> list[dict]:
+    """Um objeto por linha (as linhas em branco saem)."""
+    texto = Path(arquivo).read_bytes().decode("utf-8")
+    return [json.loads(l) for l in texto.splitlines() if l.strip()]
+
+
+def gravar_jsonl(linhas: list[dict], arquivo) -> Path:
+    """JSON Lines em UTF-8 com LF (grava bytes: Python 3.9)."""
+    arquivo = Path(arquivo)
+    arquivo.parent.mkdir(parents=True, exist_ok=True)
+    arquivo.write_bytes(b"".join((json.dumps(l, ensure_ascii=False) + "\n").encode("utf-8") for l in linhas))
+    return arquivo

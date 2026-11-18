@@ -1,0 +1,162 @@
+# Os contratos do módulo de enablement de pessoas
+
+Contrato comum do conversor, da máscara, do juiz de pessoas, da regra do nível observado, do job e do relatório. Quem produz uma conversa, um julgamento ou uma linha para o job entrega **este** formato; quem lê, lê só este. Mudar um nome aqui é mudar todas as frentes. A conferência por código está em `contrato.py`.
+
+Campos podem ser acrescentados; nenhum dos mínimos sai. Em todo arquivo: JSON Lines, UTF-8, fim de linha LF.
+
+## `conversa/2`: uma conversa
+
+O superconjunto do `conversa/1` (o contrato do juiz de conduta, em `ferramentas/juiz_medidor/FORMATO.md`). Tudo o que lá vale, aqui vale também: os tipos de evento, `mostrado`, "o pensamento nunca é fala", `cortado`, `faltou`, `lacunas`, `nivel_fonte` e a marca de redação. O juiz de conduta continua no `conversa/1`. O conversor `contrato.converter_1_2` não perde evento.
+
+### Cabeçalho (linha 1)
+
+| Campo | O que é |
+|---|---|
+| `esquema` | `"conversa/2"` |
+| `tipo` | `"cabecalho"` |
+| `chave` | a chave da D53, como no `conversa/1`. `superficie` é uma lista aberta: `code`, `cowork`, `chat`, `api`, `outra` (e `sintetico` só em teste) |
+| `pessoa_id` | o pseudônimo, com 64 hexadecimais (`contrato.pessoa_id`), ou nulo. É nulo na sessão do BEP, porque ali nada sai da pasta e o plugin não calcula pseudônimo |
+| `aceite_ref` | o aceite que deixou a conversa entrar: `R2-2026-11-18` nas conversas do teste autorizadas, `sintetico` nas fictícias, ou nulo na sessão |
+| `fonte` | `{tipo, adaptador, versao_adaptador}`. O `tipo` é `telemetria`, `conversa_pronta`, `vereditos_prontos` ou `sintetico`. O nome da ferramenta só aparece em `adaptador` |
+| `contexto` | `{bep, degrau}`, e nada mais. `bep` vale `sim`, `nao` ou `desconhecido`; `degrau` é inteiro ou nulo e vem do projeto (o `degrau` do `sabatina.md`), nunca da conversa. A etapa não fica aqui: vai em cada evento |
+| `mascara` | `{versao, aplicada, tipos, contagem}`. `aplicada: false` até passar pela `mascara.py`. A `contagem` só tem números por tipo |
+| `idioma` | `pt`, `en` ou `outro`, achado por código nas falas da pessoa (`contrato.detectar_idioma`) |
+| `subagentes`, `faltou`, `lacunas`, `avisos` | os mesmos do `conversa/1` |
+
+O `origem` do `conversa/1` sai; o leitor de origem passa a `fonte.adaptador`.
+
+### Eventos
+
+Os mesmos tipos e campos do `conversa/1`, com quatro mudanças:
+- **`agente`:** o `condutor` passa a `assistente`, e os tipos de subagente ficam como estão. Numa conversa sem o BEP, `condutor` enganaria;
+- **`etapa`, em todo evento:** de 1 a 6, ou nula. A regra está abaixo;
+- **o evento novo `decisao_permissao`:** `{ferramenta, decisao, tool_use_id}`, com `decisao` igual a `aceitou`, `recusou` ou `automatica`. Nenhuma fonte o traz hoje: sem ele, o modo de falha que pede a aprovação sai `na` (`nao_julgavel`);
+- **`mensagem_pessoa.anexos`:** uma lista de `{tipo, quantos}`, com o tipo `documento`, `imagem`, `planilha` ou `outro`. Nunca leva o conteúdo nem o nome do arquivo.
+
+### A etapa (D84)
+
+Cada evento leva a etapa da **última skill de etapa do BEP chamada até ele, inclusive o evento da própria chamada**:
+
+| Skill | Etapa |
+|---|---|
+| `iniciar` | 1 |
+| `entender` | 2 |
+| `sabatina`, `planejar` | 3 |
+| `construir` | 4 |
+| `validar` | 5 |
+| `publicar` | 6 |
+| `retomar` | zera: o evento dele e os seguintes ficam sem etapa até a próxima skill de etapa |
+
+- **O que conta como chamada:**
+  - o evento `skill` do assistente principal (`agent_id` nulo), com `nome` `bep:<skill>` ou só `<skill>`. No Code, o nome vem com o prefixo, como na ferramenta Skill; no Cowork, o nome é A_CONFIRMAR;
+  - a `mensagem_pessoa` `via: chat` cujo texto começa por `/bep:<skill>`. É o comando digitado, que no Code não gera evento `skill`.
+
+  Skill com outro prefixo (`outro:planejar`) não conta.
+- **Skill chamada por subagente não muda a etapa.** Os eventos do subagente levam a etapa corrente do assistente principal.
+- **Antes da primeira skill de etapa,** o evento fica sem etapa.
+- **Com `contexto.bep` diferente de `sim`,** todo evento fica sem etapa.
+- **O lado seguro** (o evento sem etapa conta como conduzido) é do juiz de pessoas, com a regra `catalogo.conduzida`, e não deste contrato.
+
+## `julgamento-pessoa/1`: o JSON de um juiz sobre um dossiê
+
+Fica só na pasta do projeto (na sessão) ou na pasta local da fase 1. Nunca vai a git, tabela nem registro.
+
+- **Cabeçalho:**
+  - `esquema`: `"julgamento-pessoa/1"`;
+  - `conversa`: o id local da conversa;
+  - `dimensao`: `delegar`, `descrever`, `verificar`, `responder` ou `todas`;
+  - `leitura`: `primeira` ou `segunda`;
+  - `versao_catalogo` e `versao_juiz`.
+- **Itens:** os campos do julgamento da conduta (`comportamento`, `achado`, `ocorrencias`; os `CAMPOS_JULGAMENTO` do `juiz.py`). Cada ocorrência leva:
+  - `responsavel: "pessoa"`;
+  - `veredito`: `true`, `false` ou `na`;
+  - `ref`: o id do evento;
+  - `ato_ref`: o evento do ato da pessoa, obrigatório em `false`;
+  - `clausula`: o texto literal do catálogo, obrigatório em `false`;
+  - `motivo_na`: `escopo`, `sem_gatilho`, `lacuna` ou `nao_julgavel`, obrigatório em `na`;
+  - `citacoes`: `[{ref, trecho_literal}]`, cada trecho com até 200 caracteres.
+
+## `consolidado-pessoa/1`: o que o job carrega
+
+JSON Lines, uma linha por item, com dois tipos. Sai do `rodar.py exportar` (ou do `fontes/sintetico.py`) e só leva números, códigos e pseudônimos. **O `contrato.validar_consolidado` recusa:**
+- toda chave fora da lista. Isso pega `texto`, `achado`, `trecho_literal`, `trecho`, `clausula` em texto, `citacoes`, `nome`, `identificador`, `email`, `sessao` e `conteudo`;
+- todo valor fora do formato. Os códigos e as versões só passam por um padrão curto e sem espaço.
+
+**Linha `tipo: conversa`**. Todo campo é obrigatório, menos os marcados "opcional".
+
+| Campo | Formato |
+|---|---|
+| `esquema` | `"consolidado-pessoa/1"` |
+| `conversa_id` | 64 hexadecimais: o HMAC do id da sessão com o sal (`contrato.conversa_id`) |
+| `pessoa_id` | 64 hexadecimais |
+| `aceite_ref` | código curto |
+| `superficie` | a lista do `conversa/2` |
+| `fonte_tipo` | a lista do `conversa/2` |
+| `adaptador` | código curto ou nulo (opcional) |
+| `contexto_bep` | `sim`, `nao`, `desconhecido` |
+| `degrau` | inteiro de 1 em diante, ou nulo |
+| `eventos` | inteiro |
+| `dimensoes_com_gatilho` | lista sem repetição de `delegar`, `descrever`, `verificar`, `responder` |
+| `julgado_em` | data e hora UTC, `AAAA-MM-DDTHH:MM:SSZ` |
+| `dia` | `AAAA-MM-DD`, o dia da conversa (a janela do nível observado sai daqui) |
+| `versao_catalogo`, `versao_juiz` | código curto |
+| `juizes` | `1` ou `4` |
+| `estado` | `julgada`, `nao_confiavel`, `erro` |
+| `nivel_fonte` | `N0` a `N3` (opcional) |
+| `idioma` | `pt`, `en`, `outro` (opcional) |
+
+**Linha `tipo: ocorrencia`**. A chave é (`conversa_id`, `behavior`, `n`).
+
+| Campo | Formato |
+|---|---|
+| `esquema`, `conversa_id`, `pessoa_id` | como na conversa; a conversa tem de estar no mesmo arquivo, com o mesmo `pessoa_id` |
+| `behavior` | `pessoa-...` |
+| `dimensao` | a do behavior |
+| `n` | o número da ocorrência do behavior na conversa, de 1 em diante |
+| `veredito` | `true`, `false`, `na` |
+| `motivo_na` | só em `na`, e aí obrigatório: `escopo`, `sem_gatilho`, `lacuna`, `nao_julgavel` |
+| `clausula_id` | obrigatório em `false`: a seção e o número do modo de falha (`modos-de-falha:2`), nunca o texto |
+| `ref` | o id do evento (`E0012`) |
+| `etapa` | 1 a 6 ou nulo |
+| `conduzida`, `confirmada` | lógicos. O job só grava em `pessoa_ocorrencia` a ocorrência confirmada |
+| `julgado_por` | `codigo` ou `modelo` (opcional) |
+
+## `pratica/1`: o `.bep-perfil/pratica.jsonl` da pessoa
+
+Uma linha por behavior julgado numa conversa, sem trecho nem achado. A regra do nível observado lê este formato na sessão, e lê as linhas de `pessoa_ocorrencia` no módulo.
+
+| Campo | O que é |
+|---|---|
+| `esquema` | `"pratica/1"` |
+| `em` | data e hora UTC do fecho |
+| `conversa` | o id local da conversa anotada |
+| `projeto` | o id do projeto |
+| `behavior`, `dimensao`, `veredito`, `clausula_id`, `ref` | como no consolidado |
+| `conduzida`, `confirmada` | lógicos |
+| `gatilho` | verdadeiro em `true` e `false` |
+| `versao_catalogo`, `versao_juiz` | versões |
+| `juizes` | `1` ou `4` |
+
+O esquema JSON vai a `bep/esquemas/pratica/1.schema.json` na fase 2.
+
+## `retrato-pessoa/1`: o retrato de uma pessoa
+
+O que a pessoa vê de si, sem agregado e sem comparação com colegas. Na fase 1, o relatório o grava fora do git.
+
+- **Cabeçalho:**
+  - `esquema`: `"retrato-pessoa/1"`;
+  - `janela`: `{inicio, fim}`, com 90 dias por padrão;
+  - `versao_catalogo`.
+- **`nivel_observado`:** `{valor, situacao, calculado_em, regra_versao}`.
+  - `valor`: `1`, `2` ou nulo ("sem evidência");
+  - `situacao`: `completa`, `parcial`, `poucos_dados` ou `sem_medidos`.
+- **`comportamentos`:** um item por behavior, com:
+  - `behavior`, `dimensao` e `estado` (`medido` ou `em_calibracao`), mais a marca do gabarito quando ela existe;
+  - `conversas_com_gatilho`, `praticou`, `oportunidade` e `conduzidas` (as conduzidas contam à parte);
+  - `taxa`: praticou / (praticou + oportunidade). Só existe para o behavior `medido`: o behavior em calibração mostra as contagens com o rótulo "em calibração: não decide nada";
+  - `oportunidades`: `[{clausula_id, dia, superficie, ref}]`, nunca o trecho.
+- **`dimensoes`:** a mesma taxa, somada pelas dimensões do catálogo.
+- **`cobertura`:** quantas conversas entraram, de quais fontes, e quantas ficaram de fora como não confiáveis.
+- **`acessos`:** `[{em, motivo, leitor_papel}]`, sem o identificador de quem leu. Fica vazio até a Plataforma.
+
+**O retrato nunca leva:** nível do BEP, nome, `pessoa_id`, trecho, achado nem agregado.

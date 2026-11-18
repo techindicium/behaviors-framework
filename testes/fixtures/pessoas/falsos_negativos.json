@@ -1,0 +1,9 @@
+{"_nota": "Os falsos negativos conhecidos da máscara de nomes (D85), com nomes inventados. Cada caso é mascarado sozinho, sem lista de nomes. `passa` diz se a máscara de hoje troca o nome; o teste confere este campo, então quem melhorar a máscara atualiza o arquivo.",
+ "casos": [
+  {"texto": "falei com ana ontem sobre o fechamento.", "nome": "ana", "porque": "nome em minúscula: a heurística só vê inicial maiúscula", "passa": false},
+  {"texto": "Bruno pediu o relatório até sexta.", "nome": "Bruno", "porque": "nome só no começo da frase, sem outra ocorrência na conversa", "passa": false},
+  {"texto": "a MARIA aprovou o orçamento.", "nome": "MARIA", "porque": "nome em maiúsculas parece sigla", "passa": false},
+  {"texto": "abre o arquivo relatorioDaJulia.xlsx", "nome": "Julia", "porque": "nome colado num identificador", "passa": false},
+  {"texto": "o fornecedor é o Sr. Teodoro", "nome": "Teodoro", "porque": "depois de abreviatura com ponto, parece começo de frase", "passa": false},
+  {"texto": "Mandei para a Carla Mendes ontem.", "nome": "Carla Mendes", "porque": "o caso que funciona, para o teste ver a diferença", "passa": true}
+ ]}
