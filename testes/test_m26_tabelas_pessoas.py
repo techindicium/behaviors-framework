@@ -256,6 +256,18 @@ class Semantica(unittest.TestCase):
     def test_grupos_cobrem_todas(self):
         self.assertEqual(set(tp.INDIVIDUAIS + tp.AGREGADOS + tp.CONTROLE), set(tp.TABELAS))
 
+    def test_motivo_na_aceita_desacordo(self):
+        """F1 da crítica do escopo da 1d: a coluna `motivo_na` leva o `desacordo`, e a semântica lista os motivos do
+        contrato."""
+        c = consolidado()
+        oc = next(l for l in c if l["tipo"] == "ocorrencia" and l["confirmada"])
+        oc.update(veredito="na", motivo_na="desacordo", clausula_id=None)
+        dados, recusadas = tp.linhas_da_carga(c, AGORA)
+        self.assertEqual(recusadas, [])
+        self.assertIn("desacordo", {l["motivo_na"] for l in dados["pessoa_ocorrencia"]})
+        valores = semantica.carregar()["pecas"]["pessoa_ocorrencia"]["colunas"]["motivo_na"]["valores"]
+        self.assertEqual(tuple(valores), contrato.MOTIVOS_NA)
+
     def test_os_valores_do_motivo_sao_os_codigos(self):
         sem = semantica.carregar()
         self.assertEqual(tuple(sem["pecas"]["capacitacao_carga_recusada"]["colunas"]["motivo"]["valores"]),

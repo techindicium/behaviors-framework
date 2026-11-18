@@ -32,6 +32,9 @@ INICIO = date(2026, 9, 1)  # a janela fictícia: 90 dias a partir daqui (fixa: o
 DIAS = 90
 SUPERFICIES = ("code", "cowork", "chat")
 FILTRA_POR_USUARIO = "sim"
+# os motivos do `na` que o sintético sorteia: o `desacordo` só sai da segunda leitura, que ele não simula (e a lista
+# fixa deixa as linhas iguais para a mesma semente)
+MOTIVOS_NA = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel")
 
 
 class Adaptador(Fonte):
@@ -81,7 +84,7 @@ def gerar(semente: int, pessoas: int, juizes: int = 4) -> list[dict]:
                         "esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "ocorrencia", "conversa_id": cid,
                         "pessoa_id": pid, "behavior": comp["name"], "dimensao": comp["dimensao"], "n": n,
                         "veredito": veredito,
-                        "motivo_na": rng.choice(contrato.MOTIVOS_NA) if veredito == "na" else None,
+                        "motivo_na": rng.choice(MOTIVOS_NA) if veredito == "na" else None,
                         "clausula_id": f"modos-de-falha:{rng.randint(1, 3)}" if veredito == "false" else None,
                         "ref": f"E{rng.randint(1, eventos):04d}", "etapa": etapa,
                         "conduzida": catalogo.conduzida(comp, bep, etapa, degrau),

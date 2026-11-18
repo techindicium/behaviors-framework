@@ -336,5 +336,25 @@ class Sintetico(unittest.TestCase):
         self.assertTrue(any(not o["conduzida"] for o in ocorrencias))
 
 
+class Desacordo(unittest.TestCase):
+    """F1 da crítica do escopo da 1d: o `na` da segunda leitura que discorda (`desacordo`) é um motivo do contrato."""
+
+    def com_motivo(self, motivo):
+        linhas = sintetico.gerar(2, 1)
+        oc = next(l for l in linhas if l["tipo"] == "ocorrencia")
+        oc.update(veredito="na", motivo_na=motivo, clausula_id=None)
+        return contrato.validar_consolidado(linhas)
+
+    def test_desacordo_passa(self):
+        self.assertIn("desacordo", contrato.MOTIVOS_NA)
+        self.assertEqual(self.com_motivo("desacordo"), [])
+
+    def test_motivo_fora_da_lista_continua_recusado(self):
+        self.assertTrue(any("motivo_na" in e for e in self.com_motivo("discordou")))
+
+    def test_o_sintetico_nao_sorteia_desacordo(self):
+        self.assertNotIn("desacordo", {l.get("motivo_na") for l in sintetico.gerar(7, 20)})
+
+
 if __name__ == "__main__":
     unittest.main()

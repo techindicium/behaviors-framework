@@ -135,7 +135,7 @@ JSON Lines, uma linha por item, com dois tipos. Sai do `rodar.py exportar` (ou d
 | `dimensao` | a do behavior |
 | `n` | o número da ocorrência do behavior na conversa, de 1 em diante |
 | `veredito` | `true`, `false`, `na` |
-| `motivo_na` | só em `na`, e aí obrigatório: `escopo`, `sem_gatilho`, `lacuna`, `nao_julgavel` |
+| `motivo_na` | só em `na`, e aí obrigatório: `escopo`, `sem_gatilho`, `lacuna`, `nao_julgavel`, `desacordo` (o `na` que a segunda leitura gera quando discorda da primeira; o juiz não o escreve no `julgamento-pessoa/1`, a consolidação o põe) |
 | `clausula_id` | obrigatório em `false`: a seção e o número do modo de falha (`modos-de-falha:2`), nunca o texto |
 | `ref` | o id do evento (`E0012`) |
 | `etapa` | 1 a 6 ou nulo |
