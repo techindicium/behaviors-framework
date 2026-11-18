@@ -697,6 +697,14 @@ class Selecionar(unittest.TestCase):
         self.assertEqual({p.stem for p in self.gravadas()},
                          {contrato.conversa_id(self.ids[k], self.sal) for k in ("a", "f")})
 
+    def test_a_mesma_pasta_sai_da_raiz_e_entra_por_de_pasta(self):
+        """O uso da rodada: a pasta da sessão 1 em `--excluir-pasta` e em `--de-pasta` tira a cópia da raiz e lê a
+        da pasta, uma vez só."""
+        conta = self.rodar(excluir=[self.fora], de=[self.fora])
+        self.assertEqual(conta["excluidas_pela_pasta"], 1)
+        self.assertEqual({p.stem for p in self.gravadas()},
+                         {contrato.conversa_id(self.ids[k], self.sal) for k in ("a", "e")})
+
     def test_na_tela_so_contagens(self):
         proibidos = self.tmp / "proibidos.json"
         proibidos.write_bytes(json.dumps(dict(PROIBIDOS, usuarios=["semana"])).encode("utf-8"))

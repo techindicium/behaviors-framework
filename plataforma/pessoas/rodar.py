@@ -95,11 +95,12 @@ def ler_sal(arquivo) -> bytes:
 
 
 def candidatas(raiz: Path | None, de_pastas: list[Path], excluir: set[str]) -> list[Path]:
-    """Os `.jsonl` de `<raiz>/*/` e das pastas dadas, sem os da exclusão (pelo nome do arquivo, sem abri-lo)."""
-    achados = sorted(raiz.glob("*/*.jsonl")) if raiz else []
+    """Os `.jsonl` de `<raiz>/*/`, sem os da exclusão (pelo nome do arquivo, sem abri-lo), e os das pastas dadas. A
+    exclusão vale só para a raiz: a pasta da sessão 1 entra por `--de-pasta` e sai da raiz por `--excluir-pasta`."""
+    achados = [a for a in (sorted(raiz.glob("*/*.jsonl")) if raiz else []) if a.stem not in excluir]
     for p in de_pastas:
         achados += sorted(p.glob("*.jsonl"))
-    return [a for a in achados if a.stem not in excluir]
+    return achados
 
 
 PESSOA_N = re.compile(r"\[pessoa-(\d+)\]")
