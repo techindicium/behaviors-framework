@@ -67,7 +67,7 @@ class Carga(unittest.TestCase):
         self.assertEqual(r["pessoas"], 20)
         self.assertEqual(self.consulta("SELECT DISTINCT aceite_ref, origem FROM pessoa"), [("sintetico", "sintetico")])
         times = {t for (t,) in self.consulta("SELECT DISTINCT time_id FROM pessoa")}
-        self.assertTrue(times <= {f"time-ficticio-{i}" for i in (1, 2, 3)})
+        self.assertTrue(times <= {t for t, _ in tp.TIMES_FICTICIOS})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM pessoa_nivel_observado")[0][0], 20)
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM comportamento_catalogo")[0][0], 10)
 

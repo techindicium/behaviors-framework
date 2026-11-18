@@ -46,7 +46,10 @@ import contrato
 
 TIPOS = ("texto", "inteiro", "logico", "data", "data_hora")
 ORIGENS_PESSOA = ("sintetico", "teste_r2")
-TIMES_FICTICIOS = 3
+# os times fictícios são desiguais de propósito (3c): os agregados precisam de time grande, de time pequeno (que vai a
+# `outros_times`) e de time que mal existe. (time, fatia em 100)
+TIMES_FICTICIOS = (("time-ficticio-1", 45), ("time-ficticio-2", 30), ("time-ficticio-3", 15),
+                   ("time-ficticio-4", 7), ("time-ficticio-5", 3))
 VEREDITO_DA_TABELA = {"true": "praticou", "false": "oportunidade", "na": "na"}
 
 # lógico → (colunas [(nome, tipo)], chave). A ordem é a das colunas na tabela.
@@ -81,6 +84,29 @@ TABELAS = {
          ("conversas_na_janela", "inteiro"), ("regra_versao", "texto"), ("versao_catalogo", "texto"),
          ("time_id_no_momento", "texto"), ("carregado_em", "data_hora")),
         ("pessoa_id", "em")),
+    # os agregados da empresa (3c, `agregados.py`): sem pessoa, já com os grupos juntos e as células suprimidas
+    "capacitacao_pratica": (
+        (("recorte", "texto"), ("grupo", "texto"), ("item_tipo", "texto"), ("item", "texto"), ("mes_ref", "data"),
+         ("janela_inicio", "data"), ("versao_catalogo", "texto"), ("estado_medicao", "texto"),
+         ("pessoas_elegiveis", "texto"), ("pessoas_praticam", "texto"), ("taxa_pessoas", "inteiro"),
+         ("gatilhos_com_teto", "inteiro"), ("praticou_com_teto", "inteiro"), ("conduzidas", "inteiro"),
+         ("suprimida", "logico"), ("motivo_supressao", "texto"), ("gravado_em", "data_hora")),
+        ("recorte", "grupo", "item_tipo", "item", "mes_ref")),
+    "capacitacao_nivel": (
+        (("recorte", "texto"), ("grupo", "texto"), ("faixa", "texto"), ("mes_ref", "data"), ("pessoas", "texto"),
+         ("reavaliadas_trimestre", "texto"), ("movimento_trimestre", "inteiro"), ("suprimida", "logico"),
+         ("motivo_supressao", "texto"), ("regra_versao", "texto"), ("gravado_em", "data_hora")),
+        ("recorte", "grupo", "faixa", "mes_ref")),
+    "capacitacao_cobertura": (
+        (("recorte", "texto"), ("grupo", "texto"), ("mes_ref", "data"), ("janela_inicio", "data"),
+         ("pessoas_com_aceite", "texto"), ("pessoas_observadas", "texto"), ("cobertura_julgada", "inteiro"),
+         ("nao_confiaveis", "inteiro"), ("fontes", "texto"), ("conduzidas", "inteiro"), ("suprimida", "logico"),
+         ("gravado_em", "data_hora")),
+        ("recorte", "grupo", "mes_ref")),
+    "capacitacao_frente": (
+        (("frente_id", "texto"), ("time_id", "texto"), ("tipo", "texto"), ("alvo_tipo", "texto"), ("alvo", "texto"),
+         ("inicio", "data"), ("fim", "data"), ("situacao", "texto"), ("origem", "texto"), ("gravado_em", "data_hora")),
+        ("frente_id", "time_id")),
     "capacitacao_carga_estado": (
         (("fonte", "texto"), ("marca", "texto"), ("linhas", "inteiro"), ("recusadas", "inteiro"),
          ("carregado_em", "data_hora")),
@@ -91,7 +117,10 @@ TABELAS = {
         ("fonte", "marca", "linha")),
 }
 INDIVIDUAIS = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado")
-AGREGADOS = ("comportamento_catalogo",)
+AGREGADOS = ("comportamento_catalogo", "capacitacao_pratica", "capacitacao_nivel", "capacitacao_cobertura",
+             "capacitacao_frente")
+# as tabelas da empresa (3c): nenhuma tem `pessoa_id`
+DA_EMPRESA = AGREGADOS[1:]
 CONTROLE = ("capacitacao_carga_estado", "capacitacao_carga_recusada")
 
 # E1: os códigos fechados do motivo. Cada mensagem do `validar_consolidado` vira um deles pelo pedaço fixo do texto;
@@ -131,9 +160,14 @@ def codigo_do_motivo(mensagem: str) -> str:
 
 
 def time_ficticio(pessoa_id: str) -> str:
-    """O time de uma pessoa sintética: `time-ficticio-1` a `-3`, pelo pseudônimo. A pessoa real não tem time na fase
-    1 (nulo)."""
-    return f"time-ficticio-{int(pessoa_id[:8], 16) % TIMES_FICTICIOS + 1}"
+    """O time de uma pessoa sintética, pelo pseudônimo, nas fatias desiguais de `TIMES_FICTICIOS`. A pessoa real não
+    tem time na fase 1 (nulo)."""
+    resto = int(pessoa_id[:8], 16) % 100
+    for time_id, fatia in TIMES_FICTICIOS:
+        if resto < fatia:
+            return time_id
+        resto -= fatia
+    raise AssertionError("as fatias de TIMES_FICTICIOS somam 100")
 
 
 def marca_de(conteudo: bytes) -> str:

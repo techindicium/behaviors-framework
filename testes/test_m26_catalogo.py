@@ -8,6 +8,7 @@ catálogo da conduta e o de pessoas não se veem; a pasta se acha nas duas árvo
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import sys
@@ -291,7 +292,7 @@ class LinhasDaTabela(unittest.TestCase):
         for l in linhas.values():
             self.assertEqual(set(l), self.COLUNAS)
             self.assertEqual(l["origem"], "core")
-            self.assertIsNone(l["titulo_en"])
+            self.assertTrue(l["titulo_en"])
             self.assertIsNone(l["medido_em"])
             self.assertIsNone(l["gabarito"])
             self.assertEqual(l["estado_medicao"], "em_calibracao")
@@ -304,6 +305,36 @@ class LinhasDaTabela(unittest.TestCase):
         self.assertEqual(linhas["pessoa-descreve-o-pedido"]["titulo_pt"], "Descreve o pedido")
         self.assertEqual(linhas["pessoa-aponta-o-erro"]["conduzido_etapas"], "")
         self.assertEqual(len({l["versao_catalogo"] for l in linhas.values()}), 1)
+        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["titulo_en"], "Describes the request")
+
+
+class TitulosEn(unittest.TestCase):
+    """3c: o `titulo_en` vem do `titulos_en.json`, um para cada behavior, e entra na versão do catálogo."""
+
+    def test_um_para_cada_behavior(self):
+        self.assertEqual({c["name"]: bool(c["titulo_en"]) for c in catalogo.carregar()}, {n: True for n in DEZ})
+
+    def test_falta_ou_sobra_e_erro(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pasta = _copia(Path(tmp))
+            arq = pasta / catalogo.ARQUIVO_TITULOS_EN
+            dados = json.loads(arq.read_text(encoding="utf-8"))
+            dados["titulos"].pop("pessoa-aponta-o-erro")
+            dados["titulos"]["pessoa-que-nao-existe"] = "Nope"
+            arq.write_bytes(json.dumps(dados).encode("utf-8"))
+            erros = catalogo.validar(pasta)
+            self.assertTrue(any("falta o título de pessoa-aponta-o-erro" in e for e in erros), erros)
+            self.assertTrue(any("pessoa-que-nao-existe não é um behavior" in e for e in erros), erros)
+            arq.unlink()
+            self.assertTrue(any("falta o arquivo" in e for e in catalogo.validar(pasta)))
+
+    def test_entra_na_versao(self):
+        original = catalogo.versao_catalogo()
+        with tempfile.TemporaryDirectory() as tmp:
+            pasta = _copia(Path(tmp))
+            _trocar(pasta / catalogo.ARQUIVO_TITULOS_EN, "Points out the error", "Points out the mistake")
+            self.assertNotEqual(catalogo.versao_catalogo(pasta), original)
+            self.assertEqual(catalogo.validar(pasta), [])
 
 
 class Versao(unittest.TestCase):

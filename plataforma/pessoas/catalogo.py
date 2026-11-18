@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import sys
 from pathlib import Path
@@ -41,6 +42,10 @@ import juiz  # noqa: E402  (o validador estrutural, o mesmo do juiz de conduta)
 vb = juiz.vb
 NOME_DO_CATALOGO = "pessoas-v1"
 ARQUIVO_DO_CATALOGO = "CATALOGO.md"
+# o título em inglês de cada behavior (o painel é PT | EN): num arquivo à parte, porque o `metadata` do BEHAVIOR.md
+# não aceita chave fora da lista
+ARQUIVO_TITULOS_EN = "titulos_en.json"
+ESQUEMA_TITULOS_EN = "titulos-en/1"
 PREFIXO = "pessoa-"
 # o único diagnóstico estrutural que não vale aqui: o lugar da pasta (o catálogo não está em .agents/behaviors/)
 LUGAR_DA_PASTA = "behavior-directory-location-invalid"
@@ -202,18 +207,41 @@ def validar(pasta: str | Path | None = None) -> list[str]:
         erros.append(f"{raiz}: nenhum behavior")
     for d in pastas:
         erros += [f"{d.name}: {e}" for e in _validar_um(d)[1]]
+    return erros + _erros_titulos_en(raiz, [d.name for d in pastas])
+
+
+def _ler_titulos_en(raiz: Path):
+    try:
+        dados = json.loads((raiz / ARQUIVO_TITULOS_EN).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(dados, dict) or dados.get("esquema") != ESQUEMA_TITULOS_EN \
+            or not isinstance(dados.get("titulos"), dict):
+        return None
+    return dados["titulos"]
+
+
+def _erros_titulos_en(raiz: Path, nomes: list[str]) -> list[str]:
+    """Um título em inglês, texto não vazio, para cada behavior, e nenhum a mais."""
+    titulos = _ler_titulos_en(raiz)
+    if titulos is None:
+        return [f"{ARQUIVO_TITULOS_EN}: falta o arquivo, ou ele não é `{ESQUEMA_TITULOS_EN}`"]
+    erros = [f"{ARQUIVO_TITULOS_EN}: falta o título de {n}" for n in nomes
+             if not isinstance(titulos.get(n), str) or not titulos[n].strip()]
+    erros += [f"{ARQUIVO_TITULOS_EN}: {n[:60]} não é um behavior do catálogo" for n in sorted(set(titulos) - set(nomes))]
     return erros
 
 
 def versao_catalogo(pasta: str | Path | None = None) -> str:
-    """12 hexadecimais do sha256 do `CATALOGO.md` e de cada `BEHAVIOR.md`, pelo nome, sem diferença de fim de linha
-    (como a versão do catálogo da conduta, D53)."""
+    """12 hexadecimais do sha256 do `CATALOGO.md`, de cada `BEHAVIOR.md`, pelo nome, e do `titulos_en.json`, sem
+    diferença de fim de linha (como a versão do catálogo da conduta, D53)."""
     raiz = achar_pasta(pasta)
     h = hashlib.sha256()
-    cat = raiz / ARQUIVO_DO_CATALOGO
+    cat, en = raiz / ARQUIVO_DO_CATALOGO, raiz / ARQUIVO_TITULOS_EN
     textos = [cat.read_text(encoding="utf-8") if cat.is_file() else ""]
     for d in _pastas(raiz):
         textos += [d.name, (d / vb.BEHAVIOR_FILE).read_text(encoding="utf-8")]
+    textos.append(en.read_text(encoding="utf-8") if en.is_file() else "")
     for t in textos:
         h.update(t.replace("\r\n", "\n").encode("utf-8") + b"\0")
     return h.hexdigest()[:12]
@@ -226,10 +254,12 @@ def carregar(pasta: str | Path | None = None) -> list[dict]:
         raise ValueError("catálogo de pessoas inválido:\n" + "\n".join(erros))
     raiz = achar_pasta(pasta)
     versao = versao_catalogo(raiz)
+    titulos = _ler_titulos_en(raiz)
     comps = []
     for d in _pastas(raiz):
         comp, _ = _validar_um(d)
         comp["versao_catalogo"] = versao
+        comp["titulo_en"] = titulos[comp["name"]].strip()
         comps.append(comp)
     return comps
 
@@ -243,7 +273,7 @@ def linhas_comportamento_catalogo(pasta: str | Path | None = None) -> list[dict]
     texto separado por vírgula (`"3,4,5,6"`, `"todos"`, `""` em `nenhum`; D98); `medido_em` é nulo nesta fase."""
     return [{
         "comportamento": c["name"], "versao_catalogo": c["versao_catalogo"], "titulo_pt": c["titulo_pt"],
-        "titulo_en": None, "dimensao": c["dimensao"], "nivel_esperado": c["nivel_esperado"],
+        "titulo_en": c["titulo_en"], "dimensao": c["dimensao"], "nivel_esperado": c["nivel_esperado"],
         "pilar_estudo": c["pilar_estudo"], "origem": "core", "contexto": c["contexto"],
         "conduzido_etapas": _texto_lista(c["conduzido_etapas"]),
         "conduzido_degraus": _texto_lista(c["conduzido_degraus"]),

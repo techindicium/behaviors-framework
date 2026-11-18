@@ -47,18 +47,21 @@ def identificador(semente: int, n: int) -> str:
     return f"ficticia-{semente}-{n}"
 
 
-def gerar(semente: int, pessoas: int, juizes: int = 4) -> list[dict]:
-    """Linhas `consolidado-pessoa/1` de `pessoas` pessoas fictícias: para cada uma, de 1 a 8 conversas na janela, e,
-    em cada conversa, ocorrências dos behaviors das dimensões com gatilho."""
+def gerar(semente: int, pessoas: int, juizes: int = 4, conversas_max: int = 8) -> list[dict]:
+    """Linhas `consolidado-pessoa/1` de `pessoas` pessoas fictícias: para cada uma, de 1 a `conversas_max` conversas
+    na janela, e, em cada conversa, ocorrências dos behaviors das dimensões com gatilho. O padrão (8) dá as mesmas
+    linhas de antes para a mesma semente; os agregados (3c) usam mais, para ter quem converse muito."""
     if juizes not in (1, 4):
         raise ValueError("juizes deve ser 1 ou 4")
+    if isinstance(conversas_max, bool) or not isinstance(conversas_max, int) or conversas_max < 1:
+        raise ValueError("conversas_max deve ser um inteiro de 1 em diante")
     rng = random.Random(semente)
     comps = catalogo.carregar()
     versao = comps[0]["versao_catalogo"]
     linhas: list[dict] = []
     for p in range(1, pessoas + 1):
         pid = contrato.pessoa_id(identificador(semente, p), SAL)
-        for c in range(1, rng.randint(1, 8) + 1):
+        for c in range(1, rng.randint(1, conversas_max) + 1):
             cid = contrato.conversa_id(f"sessao-ficticia-{semente}-{p}-{c}", SAL)
             dia = INICIO + timedelta(days=rng.randrange(DIAS))
             superficie = rng.choice(SUPERFICIES)
