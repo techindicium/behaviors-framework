@@ -2,11 +2,11 @@
 
 São **10 boas práticas de uso de IA**, observáveis numa conversa da pessoa com o assistente de IA da empresa. Cada uma tem a sua pasta, no formato Agent Behavior, em `<nome>/BEHAVIOR.md`, ao lado deste arquivo. O catálogo é do módulo de enablement de pessoas, que é a única origem dele: o plugin leva uma cópia para `.agents/pessoas/`, separada do catálogo da conduta. O mesmo catálogo julga a conversa no fecho de um projeto, na sessão da pessoa, e qualquer conversa que chegue ao módulo pelo contrato de entrada, também sem o plugin.
 
-**Estado:** todos nascem `em_calibracao`. Um behavior passa a `medido` só quando a medição contra o gabarito `pessoas-v1` passa no limiar da decisão do catálogo (6 casos por behavior: 5 de 6 certos na maioria de 3 rodadas, nenhum `false` indevido e estável). Behavior em calibração não decide nada: não conta no nível observado, na regra de subida nem no painel.
+**Estado:** todos nascem `em_calibracao`. Um behavior passa a `medido` só quando a medição contra o gabarito `pessoas-v1` passa no limiar da decisão do catálogo (6 casos por behavior: 5 de 6 certos na maioria de 3 rodadas, nenhum `false` indevido e estável). Behavior em calibração não decide nada: não conta no nível observado, na regra de subida nem no painel. Enquanto o gabarito não for validado, o `medido` é provisório e leva a marca `gabarito: nao_validado`; com o gabarito validado, `gabarito: validado`. A marca é obrigatória com `medido` e não existe em calibração. O medido provisório conta no nível observado, e o relatório mostra a marca.
 
 **O estudo é norte, não regra.** Cada behavior diz, na seção "Ligação com o estudo", o pilar, a citação, a força e o que é opinião. Toda ponte entre uma prática e o log é opinião, a provar com o medidor.
 
-**Leitura e validação:** `catalogo.py`, ao lado desta pasta (`python -I catalogo.py [--catalogo <pasta>]`).
+**Leitura e validação:** `catalogo.py`, no módulo, ao lado desta pasta (no pacote, em `ferramentas/`): `python -I catalogo.py [--catalogo <pasta>]`.
 
 ## Como ler cada arquivo
 

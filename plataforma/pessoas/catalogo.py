@@ -66,6 +66,12 @@ FECHADOS = {
     "estado": ESTADOS,
 }
 OBRIGATORIOS = tuple(FECHADOS) + ("nivel_esperado", "conduzido_etapas", "conduzido_degraus")
+# A marca do gabarito (decisões, "três pontos que o plano conjunto deixou abertos"): o `medido` provisório, sobre um
+# gabarito ainda não validado, leva `gabarito: nao_validado`. Obrigatória com `medido`; proibida com `em_calibracao`.
+GABARITOS = ("validado", "nao_validado")
+# toda chave do `metadata` está aqui: uma chave desconhecida (um erro de digitação) é erro, e não some em silêncio
+CONHECIDOS = OBRIGATORIOS + ("gabarito",)
+CONTEXTOS_BEP = ("sim", "nao", "desconhecido")
 
 
 def _raiz_do_plugin(aqui: Path) -> Path | None:
@@ -142,6 +148,15 @@ def _validar_um(d: Path) -> tuple[dict | None, list[str]]:
     for campo in OBRIGATORIOS:
         if campo not in meta or meta[campo] is None or meta[campo] == "":
             erros.append(f"falta `metadata.{campo}`")
+    for campo in sorted(set(meta) - set(CONHECIDOS)):
+        erros.append(f"`metadata.{campo[:40]}` não é um campo do catálogo")
+    gabarito = meta.get("gabarito")
+    if "gabarito" in meta and gabarito not in GABARITOS:
+        erros.append(f"`metadata.gabarito` fora da lista ({', '.join(GABARITOS)}): {gabarito!r}")
+    elif meta.get("estado") == "medido" and gabarito is None:
+        erros.append("`metadata.gabarito` (validado | nao_validado) é obrigatório com `estado: medido`")
+    elif meta.get("estado") == "em_calibracao" and "gabarito" in meta:
+        erros.append("`metadata.gabarito` só existe com `estado: medido`")
     for campo, valores in FECHADOS.items():
         v = meta.get(campo)
         if v is None or v == "":
@@ -170,7 +185,7 @@ def _validar_um(d: Path) -> tuple[dict | None, list[str]]:
         "name": fm["name"], "titulo_pt": titulo.group(1).strip() if titulo else None,
         "descricao": fm["description"], "arquivo": str(d / vb.BEHAVIOR_FILE),
         "nivel_esperado": nivel_esperado, "dimensao": meta["dimensao"], "estado": meta["estado"],
-        "contexto": meta["contexto"], "conduzido_etapas": etapas, "conduzido_degraus": degraus,
+        "gabarito": meta.get("gabarito"), "contexto": meta["contexto"], "conduzido_etapas": etapas, "conduzido_degraus": degraus,
         "pilar_estudo": meta["pilar_estudo"], "forca_grau": meta["forca_grau"], "forca_origem": meta["forca_origem"],
         "forca_tipo": meta["forca_tipo"], "ponte_log": meta["ponte_log"], "fonte_minima": meta["fonte_minima"],
     }, []
@@ -233,7 +248,7 @@ def linhas_comportamento_catalogo(pasta: str | Path | None = None) -> list[dict]
         "conduzido_etapas": _texto_lista(c["conduzido_etapas"]),
         "conduzido_degraus": _texto_lista(c["conduzido_degraus"]),
         "forca_grau": c["forca_grau"], "forca_origem": c["forca_origem"], "forca_tipo": c["forca_tipo"],
-        "ponte_log": c["ponte_log"], "estado_medicao": c["estado"], "medido_em": None,
+        "ponte_log": c["ponte_log"], "estado_medicao": c["estado"], "gabarito": c["gabarito"], "medido_em": None,
     } for c in carregar(pasta)]
 
 
@@ -250,7 +265,10 @@ def conduzida(comp: dict, bep: str, etapa: int | None, degrau: int | None) -> bo
     - sem etapa conduzida no behavior, ou numa conversa sem o BEP (`bep = "nao"`): nunca;
     - `bep = "desconhecido"`, ou `"sim"` sem etapa: sempre (o lado seguro);
     - `bep = "sim"` com etapa: a etapa na lista e, se os degraus não são `todos`, o degrau na lista; sem o degrau
-      nesse caso, sempre (o lado seguro)."""
+      nesse caso, sempre (o lado seguro).
+    `bep` fora de `sim | nao | desconhecido` é ValueError: um erro do conversor não passa por "desconhecido"."""
+    if bep not in CONTEXTOS_BEP:
+        raise ValueError("contexto.bep deve ser sim, nao ou desconhecido")
     etapas, degraus = comp["conduzido_etapas"], comp["conduzido_degraus"]
     if not etapas or bep == "nao":
         return False
@@ -283,7 +301,8 @@ def main(argv: list[str]) -> int:
         print("\n".join(erros))
         return 1
     for c in carregar(raiz):
-        print(f"{c['name']}: ok ({c['dimensao']}, nível {c['nivel_esperado']}, {c['estado']})")
+        marca = f", gabarito {c['gabarito']}" if c["gabarito"] else ""
+        print(f"{c['name']}: ok ({c['dimensao']}, nível {c['nivel_esperado']}, {c['estado']}{marca})")
     print(f"versão do catálogo: {versao_catalogo(raiz)}")
     return 0
 

@@ -89,6 +89,11 @@ class ValoresFechados(unittest.TestCase):
         ("degraus_nenhum_sozinho", "  conduzido_degraus: todos\n", "  conduzido_degraus: nenhum\n"),
         ("sem_campo", "  ponte_log: parcial\n", ""),
         ("sem_calibracao", "## Calibração\n", "## Casos\n"),
+        # a marca do gabarito (retorno da 7a na 1a)
+        ("medido_sem_marca", "  estado: em_calibracao\n", "  estado: medido\n"),
+        ("marca_fora_da_lista", "  estado: em_calibracao\n", "  estado: medido\n  gabarito: talvez\n"),
+        ("marca_em_calibracao", "  estado: em_calibracao\n", "  estado: em_calibracao\n  gabarito: nao_validado\n"),
+        ("chave_desconhecida", "  ponte_log: parcial\n", "  ponte_log: parcial\n  ponte_logg: parcial\n"),
     )
 
     def test_valor_fora_da_lista_da_erro(self):
@@ -107,6 +112,29 @@ class ValoresFechados(unittest.TestCase):
             _trocar(pasta / "pessoa-aponta-o-erro" / "BEHAVIOR.md", "  conduzido_degraus: nenhum\n",
                     "  conduzido_degraus: todos\n")
             self.assertTrue(catalogo.validar(pasta))
+
+    def test_medido_com_marca_passa_e_aparece(self):
+        for marca in catalogo.GABARITOS:
+            with self.subTest(marca), tempfile.TemporaryDirectory() as tmp:
+                pasta = _copia(Path(tmp))
+                _trocar(pasta / "pessoa-descreve-o-pedido" / "BEHAVIOR.md", "  estado: em_calibracao\n",
+                        f"  estado: medido\n  gabarito: {marca}\n")
+                self.assertEqual(catalogo.validar(pasta), [])
+                comps = {c["name"]: c for c in catalogo.carregar(pasta)}
+                self.assertEqual(comps["pessoa-descreve-o-pedido"]["gabarito"], marca)
+                self.assertIsNone(comps["pessoa-aponta-o-erro"]["gabarito"])
+                linha = next(l for l in catalogo.linhas_comportamento_catalogo(pasta)
+                             if l["comportamento"] == "pessoa-descreve-o-pedido")
+                self.assertEqual((linha["estado_medicao"], linha["gabarito"]), ("medido", marca))
+
+    def test_chave_desconhecida_nao_ecoa_o_valor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pasta = _copia(Path(tmp))
+            _trocar(pasta / "pessoa-descreve-o-pedido" / "BEHAVIOR.md", "  ponte_log: parcial\n",
+                    "  ponte_log: parcial\n  extra: valor-que-nao-sai\n")
+            erros = catalogo.validar(pasta)
+            self.assertTrue(any("metadata.extra" in e for e in erros), erros)
+            self.assertFalse(any("valor-que-nao-sai" in e for e in erros))
 
     def test_nome_sem_prefixo_da_erro(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -193,6 +221,11 @@ class Conduzida(unittest.TestCase):
             with self.subTest(porque):
                 self.assertIs(catalogo.conduzida(comp, bep, e, d), esperado)
 
+    def test_bep_fora_da_lista_da_erro(self):
+        for bep in ("talvez", None, True):
+            with self.subTest(bep), self.assertRaises(ValueError):
+                catalogo.conduzida(self.comps["pessoa-descreve-o-pedido"], bep, 1, 1)
+
 
 class CatalogosSeparados(unittest.TestCase):
     def test_a_conduta_nao_ve_os_de_pessoas(self):
@@ -250,7 +283,7 @@ class AcharPasta(unittest.TestCase):
 class LinhasDaTabela(unittest.TestCase):
     COLUNAS = {"comportamento", "versao_catalogo", "titulo_pt", "titulo_en", "dimensao", "nivel_esperado",
                "pilar_estudo", "origem", "contexto", "conduzido_etapas", "conduzido_degraus", "forca_grau",
-               "forca_origem", "forca_tipo", "ponte_log", "estado_medicao", "medido_em"}
+               "forca_origem", "forca_tipo", "ponte_log", "estado_medicao", "gabarito", "medido_em"}
 
     def test_colunas_e_valores(self):
         linhas = {l["comportamento"]: l for l in catalogo.linhas_comportamento_catalogo()}
@@ -260,6 +293,7 @@ class LinhasDaTabela(unittest.TestCase):
             self.assertEqual(l["origem"], "core")
             self.assertIsNone(l["titulo_en"])
             self.assertIsNone(l["medido_em"])
+            self.assertIsNone(l["gabarito"])
             self.assertEqual(l["estado_medicao"], "em_calibracao")
             self.assertIsInstance(l["nivel_esperado"], int)
             self.assertIsInstance(l["conduzido_etapas"], str)
