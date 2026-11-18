@@ -120,6 +120,13 @@ class Nomes(unittest.TestCase):
             with self.subTest(texto):
                 self.assertEqual(mascara.Mascara().texto(texto), texto)
 
+    def test_lista_de_presentes(self):
+        """R5-1 da 7a: a lista separada por vírgula e "e" depois de um rótulo de ata; o primeiro item escapava."""
+        for rotulo in ("Presentes", "Participantes", "Ausentes", "Attendees"):
+            with self.subTest(rotulo):
+                saida = mascara.Mascara().texto(f"{rotulo}: Eustáquio, Olegária e Teotônio")
+                self.assertEqual(saida, f"{rotulo}: [pessoa-1], [pessoa-2] e [pessoa-3]")
+
     def test_falso_positivo_conhecido(self):
         """O limite escrito da v4: a palavra com maiúscula depois de uma palavra em minúscula é nome (o sinal da v2,
         rodada 4 da 7a). O menu de um programa citado no meio da frase vira pessoa; erra para o lado seguro."""
