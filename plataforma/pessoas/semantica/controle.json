@@ -20,7 +20,7 @@
   },
   "capacitacao_carga_recusada": {
    "tipo": "tabela",
-   "descricao": {"pt": "As linhas do consolidado que não passaram na conferência do contrato, com um código fechado. Nunca o valor da linha nem a mensagem do validador.", "en": null},
+   "descricao": {"pt": "As linhas do consolidado que não passaram na conferência do contrato, com um código fechado. Nunca o valor da linha nem a mensagem do validador. Guarda só a última rodada de cada fonte: a gravação de uma fonte troca as recusadas dela.", "en": null},
    "grao": {"pt": "Uma linha recusada de uma entrada.", "en": null},
    "chave": ["fonte", "marca", "linha"],
    "relacoes": [{"colunas": ["fonte"], "peca": "capacitacao_carga_estado", "colunas_da_peca": ["fonte"], "cardinalidade": "N:1"}],
@@ -41,11 +41,12 @@
    "relacoes": [],
    "dimensoes": [],
    "colunas": {
-    "pedido_id": {"descricao": {"pt": "Um identificador aleatório do pedido, sem ligação com a pessoa.", "en": null}, "formato": "32 caracteres hexadecimais", "de_onde": "a carga, ao executar"},
+    "pedido_id": {"descricao": {"pt": "O identificador do pedido: o mesmo pedido dá sempre o mesmo id, para a retomada achar uma exclusão pela metade. É um HMAC com o sal do pseudônimo; sem o sal, não leva à pessoa.", "en": null}, "formato": "32 caracteres hexadecimais", "de_onde": "a carga, ao executar"},
     "pedido_em": {"descricao": {"pt": "O dia do pedido: o dia da revogação com o pedido de apagar.", "en": null}, "formato": "data", "de_onde": "o cadastro: revogado_em"},
     "executado_em": {"descricao": {"pt": "Quando a carga tirou as linhas.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"},
     "tabelas_afetadas": {"descricao": {"pt": "As tabelas de onde a pessoa saiu, separadas por vírgula: as individuais, de onde as linhas saíram, e capacitacao_acesso_individual_registro, onde a linha fica como prova e só perde o pseudônimo.", "en": null}, "formato": "texto (lista)", "de_onde": "a carga"},
-    "expurgo_ate": {"descricao": {"pt": "Até quando as linhas apagadas ainda se leem no histórico da plataforma (as versões anteriores da tabela): o apagar mais a retenção configurada na plataforma e um dia da limpeza diária. Na plataforma sem histórico, é o próprio apagar.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga e a retenção da plataforma"}
+    "expurgo_ate": {"descricao": {"pt": "A estimativa de até quando as linhas apagadas ainda se leem no histórico da plataforma (as versões anteriores da tabela): o apagar mais a retenção (a maior entre a informada pela Instalação e a da tabela) e um dia, se a carga rodar todo dia. É o prazo para o termo; a prova é expurgo_confirmado_em. Na plataforma sem histórico, é o próprio apagar.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga e a retenção da plataforma"},
+    "expurgo_confirmado_em": {"descricao": {"pt": "Quando a limpeza do histórico rodou depois de passada a retenção desde o apagar: a partir daí, as linhas não se leem mais em nenhuma versão. Nulo enquanto falta; até lá, toda carga refaz a purga e a limpeza das tabelas afetadas, mesmo que a pessoa já tenha saído do cadastro. Com a carga parada, a confirmação atrasa. Na plataforma sem histórico, é o próprio apagar.", "en": null}, "formato": "data e hora UTC ou nulo", "de_onde": "a carga"}
    }
   },
   "capacitacao_acesso_individual_registro": {

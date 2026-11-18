@@ -34,6 +34,19 @@ PROPRIEDADE = "bep.semantica.pessoas"
 DADOS = ("comportamento_catalogo", "pessoa", "conversa_julgada", "pessoa_ocorrencia")
 ACESSOS = "capacitacao_acesso_individual_registro"
 RETENCAO_PADRAO_HORAS = 168  # o padrão do Delta; a Instalação informa o seu
+PROP_VETORES = "delta.enableDeletionVectors"
+PROP_RETENCAO = "delta.deletedFileRetentionDuration"
+_INTERVALO = re.compile(r"(?:interval\s+)?(\d+)\s*(week|day|hour|minute|second)s?", re.I)
+_HORAS_POR = {"week": 168, "day": 24, "hour": 1, "minute": 1 / 60, "second": 1 / 3600}
+
+
+def horas_do_intervalo(texto) -> int | None:
+    """`interval 7 days` → 168. Arredonda para cima; o que não se lê dá None (e vale a retenção da Instalação)."""
+    m = _INTERVALO.fullmatch(str(texto or "").strip())
+    if not m:
+        return None
+    horas = int(m.group(1)) * _HORAS_POR[m.group(2).lower()]
+    return int(horas) if horas == int(horas) else int(horas) + 1
 
 
 _CLASSE = re.compile(r"[A-Z][A-Z0-9_.]{0,119}")
@@ -77,9 +90,14 @@ def merge(nome: str, fonte: str, colunas, chave) -> str:
 
 class Adaptador(Destino):
     """O Delta guarda as versões anteriores da tabela (viagem no tempo): a linha apagada se lê até o `VACUUM` tirar os
-    arquivos que passaram da retenção da tabela (`delta.deletedFileRetentionDuration`, sete dias no padrão). O
-    adaptador não muda essa retenção (é configuração da plataforma); o admin informa o prazo que vale na Instalação em
-    `retencao_historico_horas`, e o `VACUUM` roda no apagar e em toda carga (`limpar_historico`)."""
+    arquivos que passaram da retenção da tabela (`delta.deletedFileRetentionDuration`, sete dias no padrão).
+
+    Com vetores de exclusão (`delta.enableDeletionVectors`), o `DELETE` só marca a linha, e o arquivo que a contém
+    continua sendo o atual: o `VACUUM` não o toca. Por isso a limpeza é `REORG TABLE … APPLY (PURGE)` nas tabelas que
+    têm os vetores (lido da propriedade de cada uma), e depois o `VACUUM` (B2-b.1 da 7a).
+
+    O adaptador nunca muda propriedade de tabela: nem os vetores, nem a retenção. A retenção que vale é a maior entre a
+    que a Instalação informa (`retencao_historico_horas`) e a da própria tabela (B2-b.3)."""
     nome = "databricks"
     guarda_historico = True
 
@@ -92,9 +110,26 @@ class Adaptador(Destino):
         self.retencao_historico_horas = horas
         self.executor = executor
 
-    def limpar_historico(self, tabelas) -> None:
-        """`VACUUM` de cada tabela, sem `RETAIN`: vale a retenção configurada na tabela, nunca zero."""
+    def _propriedades(self, logico: str) -> dict[str, str]:
+        return {str(r[0]): str(r[1]) for r in self._sql(f"SHOW TBLPROPERTIES {self._nome(logico)}",
+                                                        rotulo=f"o apagar: as propriedades de {logico}")
+                if len(r) > 1}
+
+    def retencao_horas(self, tabelas) -> int:
+        """A maior entre a retenção da Instalação e a `delta.deletedFileRetentionDuration` de cada tabela."""
+        horas = [self.retencao_historico_horas]
         for t in tabelas:
+            h = horas_do_intervalo(self._propriedades(t).get(PROP_RETENCAO))
+            if h is not None:
+                horas.append(h)
+        return max(horas)
+
+    def limpar_historico(self, tabelas) -> None:
+        """Em cada tabela: a purga, se ela tem vetores de exclusão, e depois o `VACUUM` sem `RETAIN` (vale a retenção
+        da tabela, nunca zero)."""
+        for t in tabelas:
+            if self._propriedades(t).get(PROP_VETORES, "").strip().lower() == "true":
+                self._sql(f"REORG TABLE {self._nome(t)} APPLY (PURGE)", rotulo=f"o apagar: purgar {t}")
             self._sql(f"VACUUM {self._nome(t)}", rotulo=f"o apagar: limpar o histórico de {t}")
 
     def _nome(self, logico: str) -> str:
@@ -243,28 +278,45 @@ class Adaptador(Destino):
         self._merge("pessoa", linhas)
 
     def apagar_pessoas(self, pedidos: list[dict], executado_em: str) -> int:
-        """Lê quais tabelas têm a pessoa, apaga por `MERGE ... DELETE`, tira o `pessoa_id` do registro de acessos (B1),
-        limpa o histórico das tabelas afetadas (B2) e grava o registro por último: se cair no meio, a próxima rodada
-        acha o que sobrou e registra."""
-        registrados, limpar = [], set()
+        """Por pedido: lê quais tabelas têm a pessoa; grava o registro, se o pedido ainda não tem (N1: antes de apagar,
+        para a retomada achar a exclusão pela metade); apaga por `DELETE` com parâmetro e tira o `pessoa_id` do
+        registro de acessos (B1). No fim, a limpeza das tabelas afetadas: a purga e o `VACUUM` (B2-b.1). A confirmação
+        do expurgo fica para o `limpar_pendentes`, quando a retenção tiver passado."""
+        registrados, limpar = 0, set()
         for p in pedidos:
             afetadas = [t for t in INDIVIDUAIS + (ACESSOS,) if self._sql(
                 f"SELECT 1 FROM {self._nome(t)} WHERE pessoa_id = :p LIMIT 1", {"p": p["pessoa_id"]},
                 f"o apagar: procurar em {t}")]
+            if not afetadas:
+                continue
+            if not self._sql(f"SELECT 1 FROM {self._nome('capacitacao_exclusao_registro')} WHERE pedido_id = :id "
+                             "LIMIT 1", {"id": p["pedido_id"]}, "o apagar: o registro já existe"):
+                self._merge("capacitacao_exclusao_registro", [{
+                    "pedido_id": p["pedido_id"], "pedido_em": p["pedido_em"], "executado_em": executado_em,
+                    "tabelas_afetadas": ",".join(afetadas),
+                    "expurgo_ate": self.expurgo_ate(executado_em, self.retencao_horas(afetadas)),
+                    "expurgo_confirmado_em": None}])
+                registrados += 1
             for t in afetadas:
                 if t == ACESSOS:
                     self._sql(f"UPDATE {self._nome(t)} SET pessoa_id = NULL WHERE pessoa_id = :p",
                               {"p": p["pessoa_id"]}, "o apagar: o registro de acessos")
                 else:
-                    self._apagar(t, "pessoa_id", [p["pessoa_id"]], f"o apagar: em {t}")
-            if afetadas:
-                limpar.update(afetadas)
-                registrados.append({"pedido_id": p["pedido_id"], "pedido_em": p["pedido_em"],
-                                    "executado_em": executado_em, "tabelas_afetadas": ",".join(afetadas),
-                                    "expurgo_ate": self.expurgo_ate(executado_em)})
+                    self._sql(f"DELETE FROM {self._nome(t)} WHERE pessoa_id = :p", {"p": p["pessoa_id"]},
+                              f"o apagar: em {t}")
+            limpar.update(afetadas)
         self.limpar_historico(sorted(limpar))
-        self._merge("capacitacao_exclusao_registro", registrados)
-        return len(registrados)
+        return registrados
+
+    def pendentes_de_expurgo(self) -> list[dict]:
+        return self._ler("capacitacao_exclusao_registro", "o expurgo: os pendentes",
+                         "WHERE expurgo_confirmado_em IS NULL ORDER BY pedido_id")
+
+    def confirmar_expurgo(self, pedido_ids: list[str], em: str) -> None:
+        for p in pedido_ids:
+            self._sql(f"UPDATE {self._nome('capacitacao_exclusao_registro')} SET expurgo_confirmado_em = "
+                      "CAST(:em AS TIMESTAMP) WHERE pedido_id = :id", {"em": em, "id": p},
+                      "o expurgo: confirmar")
 
     def individuais(self) -> dict[str, list[dict]]:
         return {t: self._ler(t, f"os agregados: ler {t}") for t in ("pessoa", "conversa_julgada", "pessoa_ocorrencia")}

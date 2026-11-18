@@ -317,11 +317,13 @@ class Sqlite3b(unittest.TestCase):
                                 "ORDER BY acesso_id").fetchall()
         finally:
             c.close()
-        # B2: o SQLite não guarda histórico; o expurgo é o próprio apagar
+        # B2: o SQLite não guarda histórico; o expurgo é o próprio apagar, e já sai confirmado
         self.assertFalse(self.d.guarda_historico)
         self.assertEqual(registro, [("a" * 32, "2026-11-20", "2026-11-21T06:00:00Z",
                                      "pessoa,conversa_julgada,pessoa_ocorrencia,pessoa_nivel_observado,"
-                                     "capacitacao_acesso_individual_registro", "2026-11-21T06:00:00Z")])
+                                     "capacitacao_acesso_individual_registro", "2026-11-21T06:00:00Z",
+                                     "2026-11-21T06:00:00Z")])
+        self.assertEqual(self.d.pendentes_de_expurgo(), [])
         self.assertNotIn(p, json.dumps(registro))
         # B1: a linha do acesso fica como prova, sem o pseudônimo; a de outra pessoa não muda
         self.assertEqual(acessos, [("d" * 32, None), ("e" * 32, outro)])
@@ -465,37 +467,93 @@ class Plataforma(unittest.TestCase):
                                                                                "`conversa_julgada`")))
         self.assertIn("capacitacao_carga_estado", textos[-1])
 
-    def test_o_apagar_sem_valor_no_sql_e_registro_sem_pessoa(self):
+    def achou(self, propriedades=None, registrado=False):
+        """Um executor em que a pessoa está em todas as tabelas, menos na `pessoa_ocorrencia`; `propriedades` são as
+        da tabela ({lógico: {chave: valor}}), e `registrado` diz se o pedido já tem linha no registro."""
+        propriedades = propriedades or {}
+
         class Achou(Anotador):
             def sql(self, texto, parametros=None):
                 super().sql(texto, parametros)
+                if texto.startswith("SHOW TBLPROPERTIES"):
+                    return list(propriedades.get(texto.split("`")[-2], {}).items())
+                if texto.startswith("SELECT 1 FROM") and "`capacitacao_exclusao_registro`" in texto:
+                    return [(1,)] if registrado else []
                 return [(1,)] if texto.startswith("SELECT 1 FROM") and "`pessoa_ocorrencia`" not in texto else []
         self.ex = Achou()
         self.d = databricks.Adaptador({"catalogo": "cat_teste", "schema": "sch_teste"}, self.ex)
+
+    def test_o_apagar_sem_valor_no_sql_e_registro_sem_pessoa(self):
+        self.achou()
         p = "e" * 64
         self.assertEqual(self.d.apagar_pessoas([{"pessoa_id": p, "pedido_id": "f" * 32, "pedido_em": "2026-11-20"}],
                                                AGORA), 1)
         textos = [t for t, _ in self.ex.sql_feito]
         self.assertNotIn(p, "\n".join(textos))
-        # B2: com histórico, o expurgo é o apagar mais a retenção (o padrão, 168 h) e um dia da limpeza diária
+        # B2: com histórico, o expurgo é o apagar mais a retenção (o padrão, 168 h) e um dia; a confirmação, depois
         self.assertTrue(self.d.guarda_historico)
         self.assertEqual(self.ex.temporarias["pessoas_carga_capacitacao_exclusao_registro"],
                          [{"pedido_id": "f" * 32, "pedido_em": "2026-11-20", "executado_em": AGORA,
                            "tabelas_afetadas": "pessoa,conversa_julgada,pessoa_nivel_observado,"
                                                "capacitacao_acesso_individual_registro",
-                           "expurgo_ate": "2026-11-26T12:00:00Z"}])
+                           "expurgo_ate": "2026-11-26T12:00:00Z", "expurgo_confirmado_em": None}])
+        # N1: o registro sai antes de apagar
+        registro = next(i for i, t in enumerate(textos)
+                        if t.startswith("MERGE INTO `cat_teste`.`sch_teste`.`capacitacao_exclusao_registro`"))
+        deletes = [i for i, t in enumerate(textos) if t.startswith("DELETE FROM")]
+        self.assertTrue(deletes and registro < min(deletes))
+        # B2-b.1: DELETE com parâmetro, e não MERGE … DELETE
+        i = textos.index("DELETE FROM `cat_teste`.`sch_teste`.`pessoa` WHERE pessoa_id = :p")
+        self.assertEqual(self.ex.sql_feito[i][1], {"p": p})
+        self.assertFalse(any(t.endswith("WHEN MATCHED THEN DELETE") for t in textos))
         # B1: o registro de acessos perde o pseudônimo, por parâmetro, e não perde a linha
         i = textos.index("UPDATE `cat_teste`.`sch_teste`.`capacitacao_acesso_individual_registro` SET pessoa_id = "
                          "NULL WHERE pessoa_id = :p")
         self.assertEqual(self.ex.sql_feito[i][1], {"p": p})
         self.assertFalse(any("DELETE" in t and "capacitacao_acesso" in t for t in textos))
-        # B2: a limpeza do histórico de cada tabela afetada, sem forçar a retenção, antes do registro
+        # B2: a limpeza do histórico de cada tabela afetada, no fim, sem forçar a retenção nem mexer em propriedade
         vacuum = [t for t in textos if t.startswith("VACUUM")]
         self.assertEqual(vacuum, [f"VACUUM `cat_teste`.`sch_teste`.`{t}`" for t in sorted(
             ["pessoa", "conversa_julgada", "pessoa_nivel_observado", "capacitacao_acesso_individual_registro"])])
-        self.assertFalse(any("RETAIN" in t or "retentionDuration" in t for t in textos))
-        self.assertTrue(self.ex.sql_feito[-1][0].startswith(
-            "MERGE INTO `cat_teste`.`sch_teste`.`capacitacao_exclusao_registro`"))
+        self.assertGreater(textos.index(vacuum[0]), max(deletes))
+        self.assertFalse(any(t.startswith("REORG") for t in textos))  # nenhuma tabela com vetores de exclusão
+        self.assertFalse(any("RETAIN" in t or "SET TBLPROPERTIES" in t or "ALTER TABLE" in t for t in textos))
+
+    def test_com_vetores_de_exclusao_a_purga_vem_antes_da_limpeza(self):
+        """B2-b.1: só nas tabelas com `delta.enableDeletionVectors = true`, lido da propriedade."""
+        self.achou({"pessoa": {databricks.PROP_VETORES: "true"},
+                    "conversa_julgada": {databricks.PROP_VETORES: "TRUE", "delta.enableRowTracking": "true"},
+                    "pessoa_nivel_observado": {databricks.PROP_VETORES: "false"}})
+        self.d.apagar_pessoas([{"pessoa_id": "e" * 64, "pedido_id": "f" * 32, "pedido_em": "2026-11-20"}], AGORA)
+        textos = [t for t, _ in self.ex.sql_feito]
+        limpeza = [t for t in textos if t.startswith(("REORG", "VACUUM"))]
+        n = "`cat_teste`.`sch_teste`"
+        self.assertEqual(limpeza, [f"VACUUM {n}.`capacitacao_acesso_individual_registro`",
+                                   f"REORG TABLE {n}.`conversa_julgada` APPLY (PURGE)",
+                                   f"VACUUM {n}.`conversa_julgada`",
+                                   f"REORG TABLE {n}.`pessoa` APPLY (PURGE)", f"VACUUM {n}.`pessoa`",
+                                   f"VACUUM {n}.`pessoa_nivel_observado`"])
+        self.assertFalse(any("SET TBLPROPERTIES" in t or "ALTER TABLE" in t for t in textos))
+
+    def test_a_retencao_maior_da_tabela_vale(self):
+        """B2-b.3: a maior entre a da Instalação (168 h) e a da tabela."""
+        self.achou({"conversa_julgada": {databricks.PROP_RETENCAO: "interval 30 days"}})
+        self.d.apagar_pessoas([{"pessoa_id": "e" * 64, "pedido_id": "f" * 32, "pedido_em": "2026-11-20"}], AGORA)
+        linha, = self.ex.temporarias["pessoas_carga_capacitacao_exclusao_registro"]
+        self.assertEqual(linha["expurgo_ate"], "2026-12-19T12:00:00Z")  # 720 h + 24 h
+        for texto, horas in (("interval 7 days", 168), ("interval 1 weeks", 168), ("interval 36 hours", 36),
+                             ("interval 90 minutes", 2), ("2 days", 48), ("sem forma", None), (None, None)):
+            with self.subTest(texto):
+                self.assertEqual(databricks.horas_do_intervalo(texto), horas)
+
+    def test_o_pedido_ja_registrado_nao_registra_de_novo_mas_apaga(self):
+        """N1: a retomada de uma exclusão pela metade acha o registro e só termina o apagar."""
+        self.achou(registrado=True)
+        self.assertEqual(self.d.apagar_pessoas([{"pessoa_id": "e" * 64, "pedido_id": "f" * 32,
+                                                 "pedido_em": "2026-11-20"}], AGORA), 0)
+        textos = [t for t, _ in self.ex.sql_feito]
+        self.assertNotIn("pessoas_carga_capacitacao_exclusao_registro", self.ex.temporarias)
+        self.assertTrue(any(t.startswith("DELETE FROM") for t in textos))
 
     def test_a_retencao_do_historico_vem_da_instalacao(self):
         d = databricks.Adaptador({"catalogo": "c", "schema": "s", "retencao_historico_horas": 720}, self.ex)

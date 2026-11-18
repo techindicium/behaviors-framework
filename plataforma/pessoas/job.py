@@ -7,7 +7,8 @@ ordem, e cada parte falha sem esconder a outra (a falha vai ao resumo só com o 
 3. **o cadastro** (parte 2, com `cadastro`): o sal do ambiente, os aceites, as linhas de `pessoa` (§6.1) e as
    revogações. Quem pediu para apagar sai das quatro individuais, também das rodadas anteriores, e o pedido fica em
    `capacitacao_exclusao_registro`, sem de quem era. Sem cadastro que se leia, nada é coletado nem carregado (o padrão
-   é fechado);
+   é fechado), e o `--manual` sem cadastro falha antes de ler (B4). A limpeza do histórico da plataforma segue o
+   registro, e não o cadastro: toda rodada a refaz até confirmar o expurgo (`limpar_pendentes`, B2-b.2);
 4. **a coleta** (parte 4, com `fontes` e o cadastro): para cada fonte, `fontes.interface.coletar` na janela que vai da
    marca dela (`coleta:<NOME>`) a `fechadas_ate` = `carregado_em` − 24 horas. A conversa já julgada com o mesmo par
    (`versao_juiz`, `versao_catalogo`) é pulada (`rejulgar` muda isso). Qualquer exceção do adaptador vira a falha da
@@ -39,6 +40,8 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
+import hmac
 import json
 import re
 import secrets
@@ -163,6 +166,13 @@ def _nivel(destino, pessoas: dict[str, str | None], cat: list[dict], versao: str
 
 # ------------------------------------------------------------------------------------------------ parte 2
 
+def pedido_id(pessoa_id: str, revogado_em: str, sal) -> str:
+    """N1 da 7a: o mesmo pedido, o mesmo id (32 hexadecimais), por HMAC com o sal do pseudônimo e um rótulo à parte.
+    Sem o sal, não se volta do id à pessoa."""
+    chave = sal if isinstance(sal, bytes) else str(sal).encode("utf-8")
+    return hmac.new(chave, f"exclusao|{pessoa_id}|{revogado_em}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+
+
 def apagar_do_restrito(restrito: Path, pessoa_ids) -> int:
     """Tira do armazenamento restrito as pastas das pessoas (`<parte>/<dia>/<pessoa_id>`), nas conversas e nas
     consultas, antes da retenção. Devolve quantas pastas saíram."""
@@ -189,13 +199,14 @@ def _parte_cadastro(destino, cadastro, sal, carregado_em: str,
     ligacao = cadastro_mod.Ligacao(aceites, carregado_em)
     com_aceite = {contrato.pessoa_id(a["identidade"], sal): a["time_id"] for a in aceites
                   if ligacao.canonica(a["identidade"]) is not None}
-    pedidos = [{"pessoa_id": contrato.pessoa_id(a["identidade"], sal), "pedido_id": secrets.token_hex(16),
-                "pedido_em": a["revogado_em"]} for a in aceites if a["apagar"]]
+    pedidos = []
+    for a in aceites:
+        if a["apagar"]:
+            pid = contrato.pessoa_id(a["identidade"], sal)
+            pedidos.append({"pessoa_id": pid, "pedido_id": pedido_id(pid, a["revogado_em"], sal),
+                            "pedido_em": a["revogado_em"]})
     apagar = {p["pessoa_id"] for p in pedidos}
     apagados = destino.apagar_pessoas(pedidos, carregado_em) if pedidos else 0
-    if pedidos and not apagados and destino.guarda_historico:
-        # B2: o histórico da plataforma só some depois da retenção; a limpeza segue em toda rodada com pedido
-        destino.limpar_historico(tabelas_pessoas.INDIVIDUAIS + (ACESSOS,))
     pastas = apagar_do_restrito(restrito, apagar) if restrito is not None and apagar else 0
     revogados = sum(1 for a in aceites if a["estado"] == "revogado")
     return ({"aceites": len(aceites), "vigentes": len(com_aceite), "revogados": revogados,
@@ -317,6 +328,8 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     niveis: {situação: quantas}, semantica: [tabelas]} e, quando rodam, `cadastro`, `coleta`, `agregados`, `retencao`
     e `falhas` ({parte: tipo})."""
     dt.date.fromisoformat(em)  # a data inválida falha antes de qualquer gravação
+    if manual and cadastro is None:  # B4 da 7a: o manual traz conversas reais; sem cadastro, nada entra
+        raise ValueError("--manual exige o cadastro: sem ele, não há como saber quem aceitou; nada foi lido")
     carregado_em = carregado_em or agora_utc()
     if contrato.instante_utc(carregado_em) is None:
         raise ValueError("carregado_em deve ser uma data e hora")
@@ -340,6 +353,8 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
             raise
         except Exception as e:  # sem cadastro que se leia, nada é coletado nem carregado
             falhas["cadastro"], fechado = type(e).__name__, True
+    # B2-b.2: a limpeza do histórico segue o registro do apagar, com ou sem cadastro, até a confirmação
+    resumo["expurgo"] = destino.limpar_pendentes(carregado_em)
     custo = None
     if fontes and not fechado:
         if ligacao is None:

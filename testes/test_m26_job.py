@@ -253,6 +253,72 @@ class Apagar(Base):
         self.assertNotEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada WHERE pessoa_id = ?", (PA,)), [(0,)])
 
 
+class ComHistorico(sqlite.Adaptador):
+    """O dublê SQLite fingindo uma plataforma com histórico de 168 h: anota cada limpeza."""
+    guarda_historico = True
+    retencao_historico_horas = 168
+
+    def __init__(self, config, limpezas):
+        super().__init__(config)
+        self.limpezas = limpezas
+
+    def limpar_historico(self, tabelas):
+        self.limpezas.append(list(tabelas))
+
+
+class Expurgo(Base):
+    """B2-b.2 da 7a: a limpeza segue o registro do apagar, e não o cadastro; a confirmação só depois da retenção."""
+
+    def setUp(self):
+        super().setUp()
+        self.limpezas = []
+
+    def destino(self):
+        return ComHistorico({"arquivo": self.arquivo, "texto_livre": "nao"}, self.limpezas)
+
+    def apagar_b(self):
+        self.rodar(entrada=self.entrada(consolidado_de_a_e_b()))
+        pedido = Cadastro(aceite(A), aceite(B, "revogado", "2026-11-29", apagar=True))
+        r = self.rodar(cadastro=pedido, carregado_em="2026-12-01T09:00:00Z")
+        self.assertEqual(r["cadastro"]["pedidos_de_apagar_executados"], 1)
+        (ate, confirmado), = self.consulta("SELECT expurgo_ate, expurgo_confirmado_em FROM "
+                                           "capacitacao_exclusao_registro")
+        self.assertEqual((ate, confirmado), ("2026-12-09T09:00:00Z", None))
+        self.assertEqual(r["expurgo"], {"pendentes": 1, "confirmados": 0, "retencao_horas": 168})
+        return len(self.limpezas)
+
+    def test_a_pessoa_tirada_do_cadastro_segue_sendo_limpa_ate_a_confirmacao(self):
+        antes = self.apagar_b()
+        sem_b = Cadastro(aceite(A))  # o admin tirou a pessoa do cadastro
+        r = self.rodar(cadastro=sem_b, carregado_em="2026-12-05T09:00:00Z")
+        self.assertEqual(r["expurgo"]["pendentes"], 1)
+        self.assertEqual(len(self.limpezas), antes + 1)
+        r = self.rodar(cadastro=sem_b, carregado_em="2026-12-08T09:00:00Z")  # 168 h depois do apagar
+        self.assertEqual(r["expurgo"]["confirmados"], 1)
+        self.assertEqual(self.consulta("SELECT expurgo_confirmado_em FROM capacitacao_exclusao_registro"),
+                         [("2026-12-08T09:00:00Z",)])
+        depois = len(self.limpezas)
+        r = self.rodar(cadastro=sem_b, carregado_em="2026-12-09T09:00:00Z")
+        self.assertEqual((r["expurgo"], len(self.limpezas)), ({"pendentes": 0, "confirmados": 0}, depois))
+
+    def test_a_carga_pausada_confirma_quando_volta(self):
+        self.apagar_b()
+        # a carga ficou parada um mês: a confirmação é a da primeira limpeza depois de voltar, e não a estimativa
+        r = self.rodar(carregado_em="2027-01-02T09:00:00Z")
+        self.assertEqual(r["expurgo"]["confirmados"], 1)
+        self.assertEqual(self.consulta("SELECT expurgo_ate, expurgo_confirmado_em FROM capacitacao_exclusao_registro"),
+                         [("2026-12-09T09:00:00Z", "2027-01-02T09:00:00Z")])
+
+    def test_o_pedido_id_e_o_mesmo_para_o_mesmo_pedido(self):
+        self.assertEqual(job.pedido_id(PB, "2026-11-29", SAL), job.pedido_id(PB, "2026-11-29", SAL))
+        self.assertNotEqual(job.pedido_id(PB, "2026-11-29", SAL), job.pedido_id(PB, "2026-11-30", SAL))
+        self.assertNotEqual(job.pedido_id(PB, "2026-11-29", SAL), job.pedido_id(PB, "2026-11-29", b"outro-sal"))
+        self.assertRegex(job.pedido_id(PB, "2026-11-29", SAL), r"^[0-9a-f]{32}$")
+        self.apagar_b()
+        (registrado,), = self.consulta("SELECT pedido_id FROM capacitacao_exclusao_registro")
+        self.assertEqual(registrado, job.pedido_id(PB, "2026-11-29", SAL))
+
+
 class Agregados(Base):
     def test_os_dois_meses_sao_recalculados_da_tabela_e_sem_quem_revogou(self):
         """R2 da 7a: quem revogou, mesmo sem pedir para apagar, sai da conta."""
@@ -357,6 +423,29 @@ class Manual(Base):
         self.assertEqual(r["fontes"]["manual"]["linhas"], 0)
         r = self.rodar(cadastro=Cadastro(aceite(A), aceite(B, time_id="time-2")), manual=dois)
         self.assertTrue(r["fontes"]["manual"]["pulada"])
+
+    def test_sem_cadastro_o_manual_falha_antes_de_ler(self):
+        """B4 da 7a (a sonda): seis pessoas de verdade (`aceite_ref` T1-…) numa pasta exportada, sem cadastro."""
+        linhas = sintetico.gerar(3, 6)
+        for l in linhas:
+            if l["tipo"] == "conversa":
+                l["aceite_ref"] = "T1-2026-10-01"
+        pasta = self.pasta / "manual"
+        pasta.mkdir()
+        contrato.gravar_jsonl(linhas, pasta / "a.jsonl")
+        with mock.patch.object(job, "ler_manual", side_effect=AssertionError("leu a pasta")), \
+                self.assertRaises(ValueError):
+            self.rodar(manual=pasta)
+        self.assertFalse(self.arquivo.exists())
+
+    def test_quem_pediu_para_apagar_nao_volta_pelo_manual(self):
+        pasta = self.pasta / "manual"
+        pasta.mkdir()
+        contrato.gravar_jsonl(consolidado_de_a_e_b(), pasta / "a.jsonl")
+        pedido = Cadastro(aceite(A), aceite(B, "revogado", "2026-11-29", apagar=True))
+        r = self.rodar(cadastro=pedido, manual=pasta)
+        self.assertEqual({p for (p,) in self.consulta("SELECT DISTINCT pessoa_id FROM conversa_julgada")}, {PA})
+        self.assertGreater(r["fontes"]["manual"]["motivos"]["sem_aceite"], 0)
 
     def test_pasta_vazia_falha(self):
         vazia = self.pasta / "vazia"

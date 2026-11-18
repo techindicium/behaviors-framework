@@ -125,11 +125,11 @@ TABELAS = {
         (("fonte", "texto"), ("marca", "texto"), ("linha", "inteiro"), ("motivo", "texto"),
          ("carregado_em", "data_hora")),
         ("fonte", "marca", "linha")),
-    # o controle da 3b (§6.4). Prova do apagar, sem de quem era; `expurgo_ate` é quando o histórico da plataforma
-    # deixa de ter as linhas (B2 da 7a)
+    # o controle da 3b (§6.4). Prova do apagar, sem de quem era; `expurgo_ate` é a estimativa de quando o histórico
+    # da plataforma deixa de ter as linhas, e `expurgo_confirmado_em`, a prova (B2 e B2-b da 7a)
     "capacitacao_exclusao_registro": (
         (("pedido_id", "texto"), ("pedido_em", "data"), ("executado_em", "data_hora"), ("tabelas_afetadas", "texto"),
-         ("expurgo_ate", "data_hora")),
+         ("expurgo_ate", "data_hora"), ("expurgo_confirmado_em", "data_hora")),
         ("pedido_id",)),
     # cada leitura do individual pelo time de enablement, gravada antes de ler
     "capacitacao_acesso_individual_registro": (
@@ -313,22 +313,54 @@ class Destino:
 
     nome = ""
     # B2 da 7a: se a plataforma guarda as versões anteriores da tabela, a linha apagada se lê até a limpeza do
-    # histórico. O adaptador declara isso e o prazo (a retenção configurada da plataforma, nunca forçada a zero)
+    # histórico. O adaptador declara isso e o prazo (a retenção da plataforma, nunca forçada a zero)
     guarda_historico = False
     retencao_historico_horas = 0
 
-    def expurgo_ate(self, executado_em: str) -> str:
-        """Quando o histórico deixa de ter as linhas apagadas em `executado_em`: o próprio instante, sem histórico; com
-        ele, o instante mais a retenção e mais um dia, porque a limpeza roda na carga, uma vez por dia."""
+    def retencao_horas(self, tabelas) -> int:
+        """A retenção do histórico que vale para as tabelas (B2-b.3: no adaptador com histórico, a maior entre a da
+        Instalação e a das próprias tabelas)."""
+        return self.retencao_historico_horas
+
+    def expurgo_ate(self, executado_em: str, horas: int | None = None) -> str:
+        """A estimativa de quando o histórico deixa de ter as linhas apagadas em `executado_em`: o próprio instante, sem
+        histórico; com ele, o instante mais a retenção e mais um dia, se a carga rodar todo dia. A prova é o
+        `expurgo_confirmado_em`."""
         agora = contrato.instante_utc(executado_em)
         if not self.guarda_historico:
             return contrato.texto_utc(agora)
-        return contrato.texto_utc(agora + timedelta(hours=self.retencao_historico_horas + 24))
+        horas = self.retencao_historico_horas if horas is None else horas
+        return contrato.texto_utc(agora + timedelta(hours=horas + 24))
 
     def limpar_historico(self, tabelas) -> None:
-        """Limpa o histórico das tabelas, com a retenção configurada da plataforma. Sem histórico, nada."""
+        """Limpa o histórico das tabelas, com a retenção da plataforma. Sem histórico, nada."""
         if self.guarda_historico:
             raise NotImplementedError
+
+    def pendentes_de_expurgo(self) -> list[dict]:
+        """As linhas de `capacitacao_exclusao_registro` sem `expurgo_confirmado_em`."""
+        raise NotImplementedError
+
+    def confirmar_expurgo(self, pedido_ids: list[str], em: str) -> None:
+        """Grava `expurgo_confirmado_em` = `em` nesses pedidos."""
+        raise NotImplementedError
+
+    def limpar_pendentes(self, agora: str) -> dict:
+        """B2-b.2: a limpeza segue o registro do apagar, e não o cadastro. Enquanto houver pedido sem
+        `expurgo_confirmado_em`, toda rodada limpa o histórico das tabelas afetadas, e confirma o pedido cuja
+        retenção já passou desde o apagar: a limpeza desta rodada é a que tira as linhas dele. A carga parada só
+        atrasa a confirmação; ela não acontece antes."""
+        pendentes = self.pendentes_de_expurgo()
+        if not pendentes:
+            return {"pendentes": 0, "confirmados": 0}
+        tabelas = sorted({t for p in pendentes for t in str(p["tabelas_afetadas"] or "").split(",") if t})
+        self.limpar_historico(tabelas)
+        horas = self.retencao_horas(tabelas)
+        limite = contrato.instante_utc(agora) - timedelta(hours=horas)
+        prontos = sorted(p["pedido_id"] for p in pendentes if contrato.instante_utc(p["executado_em"]) <= limite)
+        if prontos:
+            self.confirmar_expurgo(prontos, agora)
+        return {"pendentes": len(pendentes) - len(prontos), "confirmados": len(prontos), "retencao_horas": horas}
 
     def preparar(self) -> None:
         raise NotImplementedError
@@ -350,11 +382,14 @@ class Destino:
 
     def apagar_pessoas(self, pedidos: list[dict], executado_em: str) -> int:
         """O apagar (§5.2): `pedidos` = [{pessoa_id, pedido_id, pedido_em}]. Tira as linhas dessas pessoas das quatro
-        individuais, também as de rodadas anteriores; troca o `pessoa_id` por nulo em
-        `capacitacao_acesso_individual_registro`, que fica como prova de auditoria (B1 da 7a); e grava em
-        `capacitacao_exclusao_registro` uma linha por pedido que tirou alguma coisa (`pedido_id`, `pedido_em`,
-        `executado_em`, as tabelas afetadas, `expurgo_ate`), sem o `pessoa_id`. Com histórico, termina pela limpeza
-        dele (`limpar_historico`). Devolve quantos pedidos registrou. Rodar de novo não acha nada e não registra."""
+        individuais, também as de rodadas anteriores, e troca o `pessoa_id` por nulo em
+        `capacitacao_acesso_individual_registro`, que fica como prova de auditoria (B1 da 7a).
+        O registro em `capacitacao_exclusao_registro` (`pedido_id`, `pedido_em`, `executado_em`, as tabelas afetadas,
+        `expurgo_ate`, `expurgo_confirmado_em`), sem o `pessoa_id`, sai **antes** de apagar, para o pedido que achou
+        alguma coisa e ainda não tem linha (N1: o `pedido_id` é determinístico, e a retomada acha a exclusão pela
+        metade). Com histórico, termina pela limpeza dele (`limpar_historico`) e deixa a confirmação para o
+        `limpar_pendentes`; sem histórico, confirma no ato. Devolve quantos pedidos registrou agora. Rodar de novo não
+        acha nada e não registra."""
         raise NotImplementedError
 
     def individuais(self) -> dict[str, list[dict]]:

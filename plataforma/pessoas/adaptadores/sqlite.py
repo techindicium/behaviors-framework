@@ -160,25 +160,45 @@ class Adaptador(Destino):
         self._gravar_por_merge("pessoa", linhas, "as pessoas do cadastro não entraram")
 
     def apagar_pessoas(self, pedidos: list[dict], executado_em: str) -> int:
-        """Sem histórico: o SQLite não guarda versão anterior da tabela, e o `expurgo_ate` é o próprio apagar."""
-        registrados = []
+        """Sem histórico: o SQLite não guarda versão anterior da tabela; o `expurgo_ate` é o próprio apagar, e a
+        confirmação também. Tudo numa transação."""
+        registrados, limpar = [], set()
 
         def passos(c):
-            for p in pedidos:
-                afetadas = [t for t in INDIVIDUAIS
-                            if c.execute(f"DELETE FROM {t} WHERE pessoa_id = ?", (p["pessoa_id"],)).rowcount]
-                if c.execute(f"UPDATE {ACESSOS} SET pessoa_id = NULL WHERE pessoa_id = ?",
-                             (p["pessoa_id"],)).rowcount:
-                    afetadas.append(ACESSOS)
-                if afetadas:
-                    registrados.append({"pedido_id": p["pedido_id"], "pedido_em": p["pedido_em"],
-                                        "executado_em": executado_em, "tabelas_afetadas": ",".join(afetadas),
-                                        "expurgo_ate": self.expurgo_ate(executado_em)})
             colunas, chave = TABELAS["capacitacao_exclusao_registro"]
-            c.executemany(_merge("capacitacao_exclusao_registro", colunas, chave), _linhas(colunas, registrados))
+            for p in pedidos:
+                pid = p["pessoa_id"]
+                afetadas = [t for t in INDIVIDUAIS + (ACESSOS,)
+                            if c.execute(f"SELECT 1 FROM {t} WHERE pessoa_id = ? LIMIT 1", (pid,)).fetchone()]
+                if not afetadas:
+                    continue
+                if not c.execute("SELECT 1 FROM capacitacao_exclusao_registro WHERE pedido_id = ?",
+                                 (p["pedido_id"],)).fetchone():  # o registro antes de apagar (N1)
+                    linha = {"pedido_id": p["pedido_id"], "pedido_em": p["pedido_em"], "executado_em": executado_em,
+                             "tabelas_afetadas": ",".join(afetadas),
+                             "expurgo_ate": self.expurgo_ate(executado_em, self.retencao_horas(afetadas)),
+                             "expurgo_confirmado_em": None if self.guarda_historico else executado_em}
+                    c.execute(_merge("capacitacao_exclusao_registro", colunas, chave), _linhas(colunas, [linha])[0])
+                    registrados.append(p["pedido_id"])
+                for t in afetadas:
+                    if t == ACESSOS:
+                        c.execute(f"UPDATE {ACESSOS} SET pessoa_id = NULL WHERE pessoa_id = ?", (pid,))
+                    else:
+                        c.execute(f"DELETE FROM {t} WHERE pessoa_id = ?", (pid,))
+                limpar.update(afetadas)
 
         self._transacao("o apagar não entrou", passos)
+        if limpar and self.guarda_historico:
+            self.limpar_historico(sorted(limpar))
         return len(registrados)
+
+    def pendentes_de_expurgo(self) -> list[dict]:
+        return self._ler("capacitacao_exclusao_registro", "WHERE expurgo_confirmado_em IS NULL ORDER BY pedido_id")
+
+    def confirmar_expurgo(self, pedido_ids: list[str], em: str) -> None:
+        self._transacao("a confirmação do expurgo não entrou", lambda c: c.executemany(
+            "UPDATE capacitacao_exclusao_registro SET expurgo_confirmado_em = ? WHERE pedido_id = ?",
+            [(em, p) for p in pedido_ids]))
 
     def individuais(self) -> dict[str, list[dict]]:
         return {t: self._ler(t) for t in ("pessoa", "conversa_julgada", "pessoa_ocorrencia")}
