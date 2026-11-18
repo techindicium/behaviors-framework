@@ -159,7 +159,10 @@ class Celulas(unittest.TestCase):
             for col in ("pessoas_elegiveis", "pessoas_praticam", "pessoas_com_aceite", "pessoas_observadas",
                         "pessoas", "reavaliadas_trimestre"):
                 v = l.get(col)
-                self.assertTrue(v is None or v in ("<5", "5-9", "10-19") or (v.isdigit() and int(v) >= 20), (col, v))
+                # o "0" só no nível (a faixa vazia fica à vista; decisão da orquestradora na rodada 2)
+                zero = v == "0" and col == "pessoas"
+                self.assertTrue(v is None or zero or v in ("<5", "5-9", "10-19") or (v.isdigit() and int(v) >= 20),
+                                (col, v))
 
     def test_aceite_so_na_empresa(self):
         for l in self.agg["capacitacao_cobertura"]:
@@ -336,6 +339,10 @@ class Subtracao(unittest.TestCase):
             # entre as faixas da empresa: nunca uma só escondida
             esc = [l for l in nivel if l["recorte"] == agregados.EMPRESA and l["suprimida"]]
             self.assertNotEqual(len(esc), 1)
+            with self.subTest(semente=semente, cadeia=True):
+                self.conferir_cadeia({(l["grupo"], l["faixa"]): l for l in nivel},
+                                     lambda gr, f: sum(1 for p, x in g.items()
+                                                       if (gr == agregados.EMPRESA or x == gr) and agora[p] == f))
 
     def test_nivel_e_movimento_montados(self):
         """O caso da 7a no nível, com as faixas fixadas: time-a (6) com 3 no `2_ou_mais`, time-b (22) com 10 e time-c
@@ -364,9 +371,78 @@ class Subtracao(unittest.TestCase):
         self.assertIsNone(nivel[("time-c", "1")]["movimento_trimestre"])
         self.assertIsNotNone(nivel[("time-b", "1")]["movimento_trimestre"])
         self.assertIsNotNone(nivel[("empresa", "1")]["movimento_trimestre"])
-        # a faixa `sem_evidencia` da empresa (0) está escondida; com o total da empresa à vista, outra sai junto
-        esc = [f for f in agregados.FAIXAS_NIVEL if nivel[("empresa", f)]["suprimida"]]
-        self.assertGreaterEqual(len(esc), 2)
+        # a faixa `sem_evidencia` da empresa tem 0 pessoas: fica à vista e não leva outra faixa junto
+        self.assertEqual((nivel[("empresa", "sem_evidencia")]["pessoas"],
+                          nivel[("empresa", "sem_evidencia")]["suprimida"]), ("0", False))
+        self.assertFalse(any(nivel[("empresa", f)]["suprimida"] for f in agregados.FAIXAS_NIVEL))
+
+    @staticmethod
+    def contagem(quantos: dict):
+        def n(g, f):
+            return sum(q.get(f, 0) for t, q in quantos.items() if g in (t, agregados.EMPRESA))
+        return n
+
+    @staticmethod
+    def nivel_montado(quantos: dict) -> dict:
+        """O nível com as faixas fixadas: {time: {faixa: pessoas}}; antes e agora iguais."""
+        m, de = Montagem(), {}
+        for t, por_faixa in quantos.items():
+            i = 0
+            for f, n in por_faixa.items():
+                for _ in range(n):
+                    de[m.pessoa(f"{t}-{i}", t)] = f
+                    i += 1
+
+        def faixas(pessoas, _o, _c, _cat, _em):
+            return {p: de[p] for p in pessoas}
+
+        with mock.patch.object(agregados, "_faixas", faixas):
+            agg = agregados.calcular(m.tabelas(), CAT_MEDIDO, MES, AGORA)
+        return {(l["grupo"], l["faixa"]): l for l in agg["capacitacao_nivel"]}
+
+    def conferir_cadeia(self, nivel: dict, n) -> None:
+        """S1-b: toda faixa escondida da empresa tem um time escondido nela, com gente; o zero nunca é escondido.
+        `n(grupo, faixa)` é a contagem verdadeira de pessoas da célula."""
+        grupos = {g for g, _ in nivel} - {agregados.EMPRESA}
+        for f in agregados.FAIXAS_NIVEL:
+            if nivel[(agregados.EMPRESA, f)]["suprimida"]:
+                self.assertTrue(any(nivel[(g, f)]["suprimida"] and n(g, f) > 0 for g in grupos), f)
+        for (g, f), l in nivel.items():
+            if n(g, f) == 0:
+                self.assertEqual((l["pessoas"], l["suprimida"]), ("0", False), (g, f))
+
+    def test_s1b_a_cadeia_da_7a(self):
+        """A sonda da rodada 2: empresa 86; time-b 20, 1 e 20; time-c 21, 2 e 22 (no 1, no 2 ou mais e sem
+        evidência). Antes, o 1 da empresa (41) voltava pela soma dos times, e 86 − 41 − 42 = 3."""
+        quantos = {"time-b": {"1": 20, "2_ou_mais": 1, "sem_evidencia": 20},
+                   "time-c": {"1": 21, "2_ou_mais": 2, "sem_evidencia": 22}}
+        nivel = self.nivel_montado(quantos)
+        e = agregados.EMPRESA
+        self.assertEqual(nivel[(e, "2_ou_mais")]["motivo_supressao"], "menos_de_k_pessoas")
+        self.assertEqual(nivel[(e, "1")]["motivo_supressao"], "complementar")
+        self.assertFalse(nivel[(e, "sem_evidencia")]["suprimida"])
+        # o 1 da empresa não volta pela soma: o menor time visível dele (time-b, 20) sai junto
+        self.assertEqual(nivel[("time-b", "1")]["motivo_supressao"], "complementar")
+        self.assertFalse(nivel[("time-c", "1")]["suprimida"])
+        self.conferir_cadeia(nivel, self.contagem(quantos))
+
+    def test_o_zero_aparece_e_nao_e_parceiro(self):
+        """Decisão da orquestradora: a faixa com 0 pessoas aparece ("nenhuma pessoa") e nunca conta como a segunda
+        escondida. Empresa: 3 no 1, 0 no 2 ou mais, 22 sem evidência."""
+        quantos = {"time-a": {"1": 3, "sem_evidencia": 10}, "time-b": {"sem_evidencia": 12}}
+        nivel = self.nivel_montado(quantos)
+        e = agregados.EMPRESA
+        self.assertEqual(nivel[(e, "1")]["motivo_supressao"], "menos_de_k_pessoas")
+        # com o 0 à vista e o total exato, o 1 sairia pela diferença: a outra faixa com gente sai junto
+        self.assertEqual((nivel[(e, "2_ou_mais")]["pessoas"], nivel[(e, "2_ou_mais")]["suprimida"]), ("0", False))
+        self.assertEqual(nivel[(e, "sem_evidencia")]["motivo_supressao"], "complementar")
+        # o zero do time-b no 1 fica à vista e não é parceiro do time-a
+        self.assertEqual(nivel[("time-b", "1")]["pessoas"], "0")
+        self.assertEqual(nivel[("time-a", "sem_evidencia")]["motivo_supressao"], "complementar")
+        self.assertFalse(nivel[("time-b", "sem_evidencia")]["suprimida"])
+        self.conferir_cadeia(nivel, self.contagem(quantos))
+        import painel
+        self.assertEqual(painel._pessoas("0"), painel.L("nenhuma pessoa", "no one"))
 
 
 class PorPessoa(unittest.TestCase):

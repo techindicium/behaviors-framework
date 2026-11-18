@@ -454,10 +454,10 @@
     },
     "pessoas": {
      "descricao": {
-      "pt": "Pessoas do grupo na faixa. Nulo com menos de 5 (R6).",
+      "pt": "Pessoas do grupo na faixa. Nulo de 1 a 4 (R6) e na célula escondida junto (complementar); 0 quando ninguém do grupo está na faixa.",
       "en": null
      },
-     "formato": "texto: <5, 5-9, 10-19, ou o número de 20 em diante (R5)",
+     "formato": "texto: 0, 5-9, 10-19, ou o número de 20 em diante (R5)",
      "de_onde": "agregados.py"
     },
     "reavaliadas_trimestre": {

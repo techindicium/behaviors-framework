@@ -136,17 +136,19 @@ def _na_janela(dia, inicio: date, fim: date) -> bool:
     return inicio <= _dia(dia) <= fim
 
 
-def _complementar(times: list[dict], empresa: dict | None, peso, oculta, ocultar, minimo: int = K) -> None:
+def _complementar(times: list[dict], empresa: dict | None, peso, oculta, ocultar, minimo: int = K,
+                  parceiro=lambda l: True) -> None:
     """S1 da 7a na 3c: a supressão complementar dentro de um item (ou de uma faixa). O recorte `empresa` é a soma dos
     grupos, então a célula escondida de um grupo sairia pela diferença. Se há célula escondida entre os `times`,
     escondem-se também as visíveis de menor `peso` (no empate, a primeira pelo nome do grupo) até as escondidas
     somarem `minimo` ou mais e serem ao menos duas; sem visível para esconder junto, esconde-se a da `empresa`.
     `peso(l)` é a contagem de pessoas por trás da célula; `oculta(l)` diz se ela está escondida; `ocultar(l)` a
-    esconde com o motivo `complementar`."""
+    esconde com o motivo `complementar`; `parceiro(l)` diz se a visível pode ser escondida junto (no nível, a faixa
+    com zero pessoas nunca é: fica à vista e não protege nada)."""
     escondidas = [l for l in times if oculta(l)]
     if not escondidas:
         return
-    visiveis = sorted((l for l in times if not oculta(l)), key=lambda l: (peso(l), l["grupo"]))
+    visiveis = sorted((l for l in times if not oculta(l) and parceiro(l)), key=lambda l: (peso(l), l["grupo"]))
     while sum(peso(l) for l in escondidas) < minimo or len(escondidas) < 2:
         if not visiveis:
             if empresa is not None and not oculta(empresa):
@@ -293,23 +295,46 @@ def _nivel(recortes, ocorrencias, conversas, catalogo, fim, base) -> list[dict]:
     for (recorte, grupo, pessoas), mov in zip(recortes, movs):
         for f in FAIXAS_NIVEL:
             n = sum(1 for p in pessoas if agora[p] == f)
+            # a faixa vazia fica à vista ("0"): "ninguém está aqui" é um fato sobre o grupo inteiro, não um grupo pequeno
+            mostra = n == 0 or n >= K
             linhas.append({**base, "recorte": recorte, "grupo": grupo, "faixa": f,
-                           "pessoas": faixa(n) if n >= K else None, "reavaliadas_trimestre": mov["reavaliadas_trimestre"],
-                           "movimento_trimestre": mov["movimento_trimestre"], "suprimida": n < K,
-                           "motivo_supressao": None if n >= K else "menos_de_k_pessoas",
+                           "pessoas": ("0" if n == 0 else faixa(n)) if mostra else None,
+                           "reavaliadas_trimestre": mov["reavaliadas_trimestre"],
+                           "movimento_trimestre": mov["movimento_trimestre"], "suprimida": not mostra,
+                           "motivo_supressao": None if mostra else "menos_de_k_pessoas",
                            "regra_versao": nivel_observado.REGRA_VERSAO, "_peso": n})
 
     def ocultar(l: dict) -> None:
         l.update(suprimida=True, motivo_supressao="complementar", pessoas=None)
 
-    # em cada faixa, entre os grupos; depois, entre as faixas da empresa (o total dela sai em `pessoas_com_aceite`)
+    def peso(l):
+        return l["_peso"]
+
+    def oculta(l):
+        return l["suprimida"]
+
+    def com_gente(l):
+        return l["_peso"] > 0
+
+    # em cada faixa, entre os grupos; depois, entre as faixas da empresa (o total dela sai em `pessoas_com_aceite`).
+    # O zero nunca é parceiro: com ele à vista e o total exato, a outra faixa pequena sairia pela diferença.
     for f in FAIXAS_NIVEL:
         da_faixa = [l for l in linhas if l["faixa"] == f]
         _complementar([l for l in da_faixa if l["recorte"] != EMPRESA],
-                      next((l for l in da_faixa if l["recorte"] == EMPRESA), None),
-                      lambda l: l["_peso"], lambda l: l["suprimida"], ocultar)
-    _complementar([l for l in linhas if l["recorte"] == EMPRESA], None, lambda l: l["_peso"],
-                  lambda l: l["suprimida"], ocultar)
+                      next((l for l in da_faixa if l["recorte"] == EMPRESA), None), peso, oculta, ocultar,
+                      parceiro=com_gente)
+    _complementar([l for l in linhas if l["recorte"] == EMPRESA], None, peso, oculta, ocultar, parceiro=com_gente)
+    # S1-b da 7a (rodada 2): a faixa escondida da empresa não pode voltar pela soma dos times. Se nenhum time está
+    # escondido nela, esconde-se junto o menor time visível dela (no empate, o primeiro pelo nome)
+    for f in FAIXAS_NIVEL:
+        da_faixa = [l for l in linhas if l["faixa"] == f]
+        emp = next((l for l in da_faixa if l["recorte"] == EMPRESA), None)
+        times = [l for l in da_faixa if l["recorte"] != EMPRESA]
+        if emp is None or not oculta(emp) or any(oculta(l) and com_gente(l) for l in times):
+            continue
+        visiveis = sorted((l for l in times if com_gente(l)), key=lambda l: (peso(l), l["grupo"]))
+        if visiveis:
+            ocultar(visiveis[0])
     return linhas
 
 

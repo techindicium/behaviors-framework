@@ -89,6 +89,8 @@ def _pessoas(faixa_texto: str | None) -> dict:
     """A contagem em faixa (R5) nas duas línguas."""
     if faixa_texto is None:
         return MENOS_DE_5
+    if faixa_texto == "0":
+        return L("nenhuma pessoa", "no one")
     if faixa_texto == "<5":
         return L("menos de 5", "fewer than 5")
     if "-" in faixa_texto:
