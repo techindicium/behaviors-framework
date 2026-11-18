@@ -93,5 +93,277 @@ class Gabarito(unittest.TestCase):
         self.assertIn("[pessoa-", (GABARITO / c["arquivo"]).read_bytes().decode("utf-8"))
 
 
+# ------------------------------------------------------------------------------------------------ a medição
+
+import contextlib  # noqa: E402
+import io  # noqa: E402
+import json  # noqa: E402
+import shutil  # noqa: E402
+import tempfile  # noqa: E402
+from pathlib import Path  # noqa: E402
+from unittest import mock  # noqa: E402
+
+sys.path.insert(0, str(RAIZ / "ferramentas" / "juiz_medidor"))
+import juiz  # noqa: E402
+import medidor_pessoas as mp  # noqa: E402
+import rodar  # noqa: E402
+import test_m26_juiz_pessoas as tjp  # noqa: E402  (só as funções de apoio; as classes não entram na descoberta)
+
+PRECOS = {"data": "2026-11-18", "por_milhao": {"entrada": 3, "saida": 15, "cache_lido": 0.3, "cache_escrito": 3.75}}
+SAL_FICTICIO = "ab" * 32
+
+
+def julgar(P: Path, d: str, leitura: str = "primeira", vereditos: dict | None = None):
+    """Um julgamento válido para o dossiê `d`: `na` por lacuna em tudo, menos os `true` pedidos (no ato da fixture)."""
+    base = P / d / ("" if leitura == "primeira" else jp.SEGUNDA)
+    dossie = jp._ler_json(base / jp.ARQ_DOSSIE)
+    evs = {e["id"]: juiz.texto_visivel(e).strip()[:12] for e in jp.ler_eventos(P)}
+    itens = []
+    for c in dossie["comportamentos"]:
+        if (vereditos or {}).get(c["name"]) == "true":
+            oc = {"responsavel": "pessoa", "veredito": "true", "ref": tjp.Pasta.ATO, "ato_ref": None,
+                  "clausula": None, "motivo_na": None,
+                  "citacoes": [{"ref": tjp.Pasta.ATO, "trecho_literal": evs[tjp.Pasta.ATO]}]}
+        else:
+            oc = {"responsavel": "pessoa", "veredito": "na", "ref": "E0001", "ato_ref": None, "clausula": None,
+                  "motivo_na": "lacuna", "citacoes": [{"ref": "E0001", "trecho_literal": evs["E0001"]}]}
+        itens.append({"comportamento": c["name"], "achado": "visto", "ocorrencias": [oc]})
+    jp._gravar_json(base / jp.ARQ_JULGAMENTO, {
+        "esquema": jp.ESQUEMA_JULGAMENTO, "conversa": dossie["conversa"], "dimensao": d, "leitura": leitura,
+        "versao_catalogo": dossie["versao_catalogo"], "versao_juiz": jp.VERSAO_JUIZ, "julgamentos": itens})
+
+
+def transcricao(arq: Path, P: str, leitura: str = "Revisão", inicio: str = "2026-11-18T10:00:00Z",
+                fim: str = "2026-11-18T10:01:30Z"):
+    """Uma transcrição de subagente fictícia: a resposta `m1` aparece duas vezes (a ferramenta grava um bloco por
+    linha, com o mesmo `usage`), e a `m2` uma."""
+    uso1 = {"input_tokens": 10, "output_tokens": 100, "cache_read_input_tokens": 1000,
+            "cache_creation_input_tokens": 5000}
+    uso2 = {"input_tokens": 20, "output_tokens": 50, "cache_read_input_tokens": 6000, "cache_creation_input_tokens": 0}
+    linhas = [
+        {"type": "user", "timestamp": inicio,
+         "message": {"role": "user", "content": f"{leitura} da prática da pessoa, dimensão todas, na pasta {P}."}},
+        {"type": "assistant", "timestamp": "2026-11-18T10:00:20Z", "requestId": "r1",
+         "message": {"id": "m1", "usage": uso1, "content": [{"type": "text", "text": "lendo"}]}},
+        {"type": "assistant", "timestamp": "2026-11-18T10:00:21Z", "requestId": "r1",
+         "message": {"id": "m1", "usage": uso1, "content": [{"type": "tool_use", "name": "Read"}]}},
+        {"type": "assistant", "timestamp": fim, "requestId": "r2",
+         "message": {"id": "m2", "usage": uso2, "content": [{"type": "text", "text": "ok 10"}]}},
+    ]
+    arq.write_bytes("".join(json.dumps(l, ensure_ascii=False) + "\n" for l in linhas).encode("utf-8"))
+
+
+class Consumo(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="consumo-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_dedup_pelo_id_e_os_quatro_componentes(self):
+        transcricao(self.tmp / "agent-a.jsonl", "/x/pessoas-1/aponta-t1")
+        l = mp.ler_transcricao(self.tmp / "agent-a.jsonl")
+        self.assertEqual((l["entrada"], l["saida"], l["cache_lido"], l["cache_escrito"]), (30, 150, 7000, 5000))
+        self.assertEqual((l["respostas"], l["segundos"]), (2, 90.0))
+        self.assertEqual((l["leitura"], l["dimensao"], l["config"], l["caso"]),
+                         ("primeira", "todas", "pessoas-1", "aponta-t1"))
+
+    def test_segunda_leitura_e_o_que_nao_e_juiz(self):
+        transcricao(self.tmp / "agent-b.jsonl", "/x/pessoas-4/c1", leitura="Segunda leitura")
+        self.assertEqual(mp.ler_transcricao(self.tmp / "agent-b.jsonl")["leitura"], "segunda")
+        (self.tmp / "agent-c.jsonl").write_bytes(b'{"type":"user","message":{"content":"outra coisa"}}\n')
+        self.assertIsNone(mp.ler_transcricao(self.tmp / "agent-c.jsonl"))
+
+    def test_custo_pela_tabela_com_a_data(self):
+        transcricao(self.tmp / "agent-a.jsonl", "/x/pessoas-1/aponta-t1")
+        transcricao(self.tmp / "agent-c.jsonl", "/x/pessoas-1/aponta-t1", leitura="Segunda leitura")
+        (self.tmp / "agent-d.jsonl").write_bytes(b'{"type":"user","message":{"content":"outra coisa"}}\n')
+        linhas = mp.consumo(self.tmp, PRECOS)
+        self.assertEqual(len(linhas), 2)
+        esperado = (30 * 3 + 150 * 15 + 7000 * 0.3 + 5000 * 3.75) / 1_000_000
+        self.assertAlmostEqual(linhas[0]["custo"], esperado, places=6)
+        self.assertEqual(linhas[0]["precos_de"], "2026-11-18")
+
+
+def resultado_falso(P: Path, behavior: str, veredito: str | None, ref: str = "E0003", dimensao: str = "verificar",
+                    gatilho: bool = True):
+    """Uma P mínima para o `pontuar`: o contexto (só os gatilhos) e, se houver veredito, o resultado."""
+    jp._gravar_json(P / jp.ARQ_CONTEXTO, {"gatilhos": {d: gatilho and d == dimensao for d in jp.DIMENSOES},
+                                          "dossies": []})
+    if veredito is not None:
+        jp._gravar_json(P / jp.ARQ_RESULTADO, {"ocorrencias": [{"behavior": behavior, "veredito": veredito,
+                                                                "ref": ref}]})
+
+
+class Pontuar(unittest.TestCase):
+    GAB = {"casos": [
+        {"caso": "c-t", "behavior": "b-um", "dimensao": "verificar", "esperado": "true", "atos_aceitos": [],
+         "prova": True},
+        {"caso": "c-f", "behavior": "b-um", "dimensao": "verificar", "esperado": "false", "atos_aceitos": ["E0003"],
+         "prova": True},
+        {"caso": "c-n", "behavior": "b-um", "dimensao": "verificar", "esperado": "na", "atos_aceitos": [],
+         "prova": False},
+    ]}
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="pontuar-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_acerto_false_errado_ato_e_recall(self):
+        r4, r1 = self.tmp / "pessoas-4", self.tmp / "pessoas-1"
+        resultado_falso(r4 / "c-t", "b-um", "true")
+        resultado_falso(r4 / "c-f", "b-um", "false")
+        resultado_falso(r1 / "c-t", "b-um", "false", gatilho=False)
+        resultado_falso(r1 / "c-f", "b-um", None)
+        r = mp.pontuar({"pessoas-4": r4, "pessoas-1": r1}, self.GAB)
+        self.assertEqual(r["casos"], 2)
+        self.assertEqual(r["por_behavior"]["b-um|pessoas-4"],
+                         {"casos": 2, "acertos": 2, "false_errado": 0, "ato_certo": 1, "sem_resultado": 0})
+        self.assertEqual(r["por_behavior"]["b-um|pessoas-1"],
+                         {"casos": 2, "acertos": 0, "false_errado": 1, "ato_certo": 0, "sem_resultado": 1})
+        self.assertEqual(r["recall_pre_filtro"], {"casos": 4, "com_gatilho": 3})
+        self.assertEqual(mp.pontuar({"pessoas-4": r4}, self.GAB, so_prova=False)["casos"], 3)
+
+    def test_a_espera_e_o_maior_dos_juizes_e_o_gabarito_a_parte(self):
+        def l(cfg, caso, leitura, s):
+            return {"config": cfg, "caso": caso, "leitura": leitura, "segundos": s, "custo": 0.5,
+                    **{k: 1 for k in mp.COMPONENTES}}
+        consumo = [l("pessoas-4", "real1", "primeira", 60), l("pessoas-4", "real1", "primeira", 100),
+                   l("pessoas-4", "real1", "segunda", 30), l("pessoas-4", "c-t", "primeira", 999)]
+        g = mp.pontuar({}, self.GAB, consumo_linhas=consumo)["gasto"]
+        self.assertEqual(g["pessoas-4|reais"]["espera_media"], 130.0)
+        self.assertEqual((g["pessoas-4|reais"]["agentes"], g["pessoas-4|reais"]["custo"]), (3, 1.5))
+        self.assertEqual(g["pessoas-4|gabarito"]["espera_media"], 999.0)
+
+
+def placar(a1: dict, a4: dict, gasto: dict | None = None) -> dict:
+    por = {}
+    for b in a1:
+        por[f"{b}|pessoas-1"] = {"acertos": a1[b]}
+        por[f"{b}|pessoas-4"] = {"acertos": a4[b]}
+    return {"por_behavior": por, "gasto": gasto or {}}
+
+
+def gasto(c1, e1, c4, e4) -> dict:
+    return {"pessoas-1|reais": {"custo": c1, "espera_media": e1}, "pessoas-4|reais": {"custo": c4, "espera_media": e4}}
+
+
+class Recomendar(unittest.TestCase):
+    def test_nao_inferioridade(self):
+        self.assertTrue(mp.nao_inferior(placar({"a": 1, "b": 2}, {"a": 2, "b": 2})))
+        self.assertFalse(mp.nao_inferior(placar({"a": 0, "b": 2}, {"a": 2, "b": 2})))  # 2 abaixo num behavior
+        quatro = {k: 2 for k in "abcd"}
+        self.assertFalse(mp.nao_inferior(placar({k: 1 for k in "abcd"}, quatro)))  # 4 abaixo no total
+        self.assertTrue(mp.nao_inferior(placar({"a": 1, "b": 1, "c": 1, "d": 2}, quatro)))  # 3 abaixo
+
+    def test_a_regra_escrita_antes(self):
+        igual = ({"a": 2}, {"a": 2})
+        self.assertEqual(mp.recomendar(placar({"a": 0}, {"a": 2}))["juizes"], 4)
+        self.assertEqual(mp.recomendar(placar(*igual))["juizes"], 1)  # sem as reais: D105
+        self.assertEqual(mp.recomendar(placar(*igual, gasto(1, 10, 2, 20)))["juizes"], 1)
+        self.assertEqual(mp.recomendar(placar(*igual, gasto(3, 30, 2, 20)))["juizes"], 4)
+        self.assertEqual(mp.recomendar(placar(*igual, gasto(3, 10, 2, 20)))["juizes"], 1)  # divergem: D105
+
+
+class ReguaD105(unittest.TestCase):
+    def test_medido(self):
+        esperados = ["true", "false", "na", "na", "true", "false"]
+        self.assertTrue(mp.regua_d105([esperados] * 3, esperados)["medido"])
+        self.assertFalse(mp.regua_d105([esperados] * 2, esperados)["medido"])  # menos de 3 rodadas
+
+    def test_false_na_maioria_onde_nao_devia(self):
+        esperados = ["true"] * 6
+        errada = ["false"] + ["true"] * 5
+        r = mp.regua_d105([errada] * 3, esperados)
+        self.assertEqual((r["certos"], r["false_errado"], r["medido"]), (5, True, False))
+
+    def test_instavel(self):
+        esperados = ["true"] * 6
+        r = mp.regua_d105([esperados, ["na", "na"] + ["true"] * 4, esperados], esperados)
+        self.assertEqual((r["certos"], r["estaveis"], r["medido"]), (6, 4, False))
+
+
+# ------------------------------------------------------------------------------------------------ rodar: a fase inteira
+
+class Rodar(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="rodar-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.conversas, self.saida = self.tmp / "conversas", self.tmp / "pessoas-1"
+        self.cid = contrato.conversa_id("sessao-ficticia", SAL_FICTICIO)
+        conversa = tjp.conversa_mascarada()  # com o cabeçalho que o `selecionar` grava (o aceite e o adaptador)
+        conversa[0]["aceite_ref"] = "R2-2026-11-18"
+        conversa[0]["fonte"] = dict(conversa[0]["fonte"], adaptador="arquivo")
+        contrato.gravar_jsonl(conversa, self.conversas / f"{self.cid}.jsonl")
+        (self.tmp / "sal.txt").write_bytes(SAL_FICTICIO.encode("utf-8"))
+        (self.tmp / "pessoa.txt").write_bytes(b"pessoa.ficticia\n")
+
+    def cli(self, *args) -> tuple[int, list[str]]:
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            codigo = rodar.main(list(args))
+        return codigo, saida.getvalue().splitlines()
+
+    def julgar_ate_consolidar(self, vereditos: dict) -> list[str]:
+        P = self.saida / self.cid
+        for d in jp._ler_json(P / jp.ARQ_CONTEXTO)["dossies"]:
+            julgar(P, d, vereditos=vereditos)
+        _, tela = self.cli("consolidar", "--saida", str(self.saida))
+        for linha in (self.saida / rodar.ARQ_SEGUNDAS).read_bytes().decode("utf-8").splitlines():
+            julgar(P, linha.split("\t")[0], "segunda", vereditos)
+        return self.cli("consolidar", "--saida", str(self.saida))[1]
+
+    def test_preparar_consolidar_e_exportar(self):
+        codigo, tela = self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida),
+                                "--juizes", "1")
+        self.assertEqual((codigo, tela), (0, ["conversas: 1", "dossies: 1"]))
+        dossies = (self.saida / rodar.ARQ_DOSSIES).read_bytes().decode("utf-8").splitlines()
+        self.assertEqual([l.split("\t")[0] for l in dossies], [jp.TODAS])
+        tela = self.julgar_ate_consolidar({"pessoa-aponta-o-erro": "true"})
+        self.assertIn("consolidado: 1", tela)
+        arq = self.tmp / "consolidado.jsonl"
+        codigo, tela = self.cli("exportar", "--saida", str(self.saida), "--sal", str(self.tmp / "sal.txt"),
+                                "--pessoa", str(self.tmp / "pessoa.txt"), "--arquivo", str(arq),
+                                "--julgado-em", "2026-11-18T12:00:00Z")
+        self.assertEqual(codigo, 0)
+        linhas = contrato.ler_jsonl(arq)
+        self.assertEqual(contrato.validar_consolidado(linhas), [])
+        self.assertEqual(tela[0], "conversas: 1")
+        res = jp._ler_json(self.saida / self.cid / jp.ARQ_RESULTADO)
+        confirmadas = sum(o["confirmada"] for o in res["ocorrencias"])
+        self.assertEqual(sum(l["tipo"] == "ocorrencia" for l in linhas), confirmadas)
+        self.assertTrue(all(l["pessoa_id"] == contrato.pessoa_id("pessoa.ficticia", SAL_FICTICIO) for l in linhas))
+        bruto = arq.read_bytes().decode("utf-8")
+        for proibido in ("pessoa.ficticia", "sessao-ficticia", "trecho", "achado", "visto"):
+            self.assertNotIn(proibido, bruto)
+
+    def test_exportar_deixa_de_fora_a_incompleta_e_o_nome_que_nao_e_hmac(self):
+        self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "4")
+        shutil.copytree(self.saida / self.cid, self.saida / "caso-do-gabarito")
+        self.cli("consolidar", "--saida", str(self.saida))  # sem julgamento: incompleta
+        self.assertEqual(rodar.exportar(self.saida, contrato.pessoa_id("p", SAL_FICTICIO), "2026-11-18T12:00:00Z"),
+                         [])
+
+    def test_estimar_e_o_teto(self):
+        self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "4")
+        n = len(jp._ler_json(self.saida / self.cid / jp.ARQ_CONTEXTO)["dossies"])
+        codigo, tela = self.cli("medir", "--estimar", "--saida", str(self.saida))
+        self.assertEqual(codigo, 0)
+        self.assertEqual(tela[0], f"subagentes: {2 * n} (teto {mp.TETO_SUBAGENTES})")
+        self.assertEqual(tela[-1], "teto: ok")
+        with mock.patch.object(mp, "TETO_SUBAGENTES", 1):
+            codigo, tela = self.cli("medir", "--estimar", "--saida", str(self.saida))
+        self.assertEqual((codigo, tela[-1]), (2, "teto: passou, não rode"))
+
+    def test_medir_o_consumo(self):
+        sub = self.tmp / "subagents"
+        sub.mkdir()
+        transcricao(sub / "agent-a.jsonl", str(self.saida / self.cid))
+        precos = self.tmp / "precos.json"
+        precos.write_bytes(json.dumps(PRECOS).encode("utf-8"))
+        codigo, tela = self.cli("medir", "--subagentes", str(sub), "--precos", str(precos),
+                                "--consumo", str(self.tmp / "consumo.jsonl"))
+        self.assertEqual((codigo, tela), (0, ["agentes: 1"]))
+        self.assertEqual(contrato.ler_jsonl(self.tmp / "consumo.jsonl")[0]["config"], "pessoas-1")
+
+
 if __name__ == "__main__":
     unittest.main()

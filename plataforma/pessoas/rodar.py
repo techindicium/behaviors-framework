@@ -24,6 +24,7 @@ import json
 import re
 import sys
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -35,7 +36,9 @@ if str(_MEDIDOR) not in sys.path:
 
 import contrato  # noqa: E402
 import extrator  # noqa: E402
+import juiz_pessoas as jp  # noqa: E402
 import mascara  # noqa: E402
+import medidor_pessoas as mp  # noqa: E402
 
 ACEITE_DA_FASE_1 = "R2-2026-11-18"
 INTERATIVA = "cli"
@@ -141,11 +144,101 @@ def selecionar(raiz: Path | None, saida: Path, proibidos: dict, sal: bytes, excl
     return conta
 
 
+# ------------------------------------------------------------------------------------------------ preparar e consolidar
+
+ARQ_DOSSIES, ARQ_SEGUNDAS = "dossies.txt", "segundas.txt"
+
+
+def preparar_todas(conversas: Path, saida: Path, juizes: int) -> Counter:
+    """Uma pasta P por conversa (`<saida>/<nome do arquivo>/`) e a lista dos dossiês em `<saida>/dossies.txt`, com o
+    caminho de cada P e a dimensão: é dela que a orquestradora monta os pedidos. A conversa já está mascarada."""
+    conta, linhas = Counter(), []
+    for arq in sorted(conversas.glob("*.jsonl")):
+        P = saida / arq.stem
+        for d in jp.preparar(contrato.ler_jsonl(arq), P, juizes, arq.stem):
+            linhas.append(f"{d.parent.name}\t{P.resolve()}")
+        conta["conversas"] += 1
+    conta["dossies"] = len(linhas)
+    saida.mkdir(parents=True, exist_ok=True)
+    (saida / ARQ_DOSSIES).write_bytes("".join(l + "\n" for l in linhas).encode("utf-8"))
+    return conta
+
+
+def consolidar_todas(saida: Path, fechar: bool = False) -> Counter:
+    """Consolida cada P de `saida`; as segundas leituras que faltam vão a `<saida>/segundas.txt`, como os dossiês."""
+    conta, segundas = Counter(), []
+    for P in mp._pastas_p(saida):
+        r = jp.consolidar(P, fechar)
+        conta[r["situacao"]] += 1
+        segundas += [f"{d}\t{P.resolve()}" for d in r[jp.SEGUNDA]]
+    (saida / ARQ_SEGUNDAS).write_bytes("".join(l + "\n" for l in segundas).encode("utf-8"))
+    conta["segundas_pedidas"] = len(segundas)
+    return conta
+
+
+# ------------------------------------------------------------------------------------------------ exportar
+
+def exportar(saida: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
+    """O `consolidado-pessoa/1` de todas as P consolidadas de `saida`: a linha da conversa e só as ocorrências
+    confirmadas, sem texto. O nome de cada P é o `conversa_id` (o HMAC); a que não for um HMAC, ou não estiver
+    completa, fica fora."""
+    linhas = []
+    for P in mp._pastas_p(saida):
+        if not contrato.HEX64.match(P.name) or not (P / jp.ARQ_RESULTADO).is_file():
+            continue
+        ctx, res = jp._ler_json(P / jp.ARQ_CONTEXTO), jp._ler_json(P / jp.ARQ_RESULTADO)
+        if not res["completo"]:
+            continue
+        base = {"esquema": contrato.ESQUEMA_CONSOLIDADO, "conversa_id": P.name, "pessoa_id": pessoa_id}
+        conversa = {**base, "tipo": "conversa", "aceite_ref": ctx["aceite_ref"], "superficie": ctx["superficie"],
+                    "fonte_tipo": ctx["fonte_tipo"], "adaptador": ctx["adaptador"],
+                    "contexto_bep": ctx["contexto"]["bep"], "degrau": ctx["contexto"]["degrau"],
+                    "eventos": ctx["eventos"], "dimensoes_com_gatilho": [d for d in jp.DIMENSOES if ctx["gatilhos"][d]],
+                    "julgado_em": julgado_em, "dia": ctx["dia"], "versao_catalogo": res["versao_catalogo"],
+                    "versao_juiz": res["versao_juiz"], "juizes": res["juizes"], "estado": "julgada"}
+        for k in ("nivel_fonte", "idioma"):
+            if ctx.get(k):
+                conversa[k] = ctx[k]
+        linhas.append(conversa)
+        for o in res["ocorrencias"]:
+            if o["confirmada"]:
+                linhas.append({**base, "tipo": "ocorrencia", **{k: o[k] for k in (
+                    "behavior", "dimensao", "n", "veredito", "motivo_na", "clausula_id", "ref", "etapa", "conduzida",
+                    "confirmada", "julgado_por")}})
+    erros = contrato.validar_consolidado(linhas)
+    if erros:
+        raise SystemExit(f"o consolidado não passou no contrato ({len(erros)} erro(s)); nada foi gravado")
+    return linhas
+
+
 # ------------------------------------------------------------------------------------------------ a linha de comando
+
+def _agora() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="A fase 1 do módulo de pessoas (só contagens na tela)")
     sub = ap.add_subparsers(dest="comando", required=True)
+    p = sub.add_parser("preparar")
+    p.add_argument("--conversas", type=Path, required=True, help="a pasta das conversas mascaradas")
+    p.add_argument("--saida", type=Path, required=True, help="a pasta da configuração (uma P por conversa)")
+    p.add_argument("--juizes", type=int, choices=jp.JUIZES, required=True)
+    c = sub.add_parser("consolidar")
+    c.add_argument("--saida", type=Path, required=True)
+    c.add_argument("--fechar", action="store_true")
+    e = sub.add_parser("exportar")
+    e.add_argument("--saida", type=Path, required=True)
+    e.add_argument("--sal", type=Path, required=True)
+    e.add_argument("--pessoa", type=Path, required=True, help="um arquivo com o identificador da pessoa (uma linha)")
+    e.add_argument("--arquivo", type=Path, required=True, help="onde gravar o consolidado-pessoa/1")
+    e.add_argument("--julgado-em")
+    m = sub.add_parser("medir")
+    m.add_argument("--estimar", action="store_true", help="só o previsto, antes de rodar (M4)")
+    m.add_argument("--saida", type=Path, action="append", default=[], help="uma pasta de configuração (repetível)")
+    m.add_argument("--subagentes", type=Path, help="a pasta subagents/ da sessão que rodou os juízes")
+    m.add_argument("--precos", type=Path, help="a tabela de preços (JSON com data e por_milhao)")
+    m.add_argument("--consumo", type=Path, help="onde gravar o consumo, uma linha por agente")
     s = sub.add_parser("selecionar")
     s.add_argument("--raiz", type=Path, help="a pasta das transcrições do Code (uma subpasta por projeto)")
     s.add_argument("--de-pasta", type=Path, action="append", default=[], help="uma pasta de `.jsonl` a mais")
@@ -164,7 +257,32 @@ def main(argv: list[str] | None = None) -> int:
         for motivo in sorted(conta):
             print(f"{motivo}: {conta[motivo]}")
         return 1 if conta["parada_pela_conferencia"] else 0
-    return 2
+    if a.comando in ("preparar", "consolidar"):
+        conta = preparar_todas(a.conversas, a.saida, a.juizes) if a.comando == "preparar" else \
+            consolidar_todas(a.saida, a.fechar)
+        for k in sorted(conta):
+            print(f"{k}: {conta[k]}")
+        return 0
+    if a.comando == "exportar":
+        ident = Path(a.pessoa).read_bytes().decode("utf-8").strip()
+        linhas = exportar(a.saida, contrato.pessoa_id(ident, ler_sal(a.sal)), a.julgado_em or _agora())
+        contrato.gravar_jsonl(linhas, a.arquivo)
+        print(f"conversas: {sum(l['tipo'] == 'conversa' for l in linhas)}")
+        print(f"ocorrencias: {sum(l['tipo'] == 'ocorrencia' for l in linhas)}")
+        return 0
+    if a.estimar:
+        r = mp.estimar(a.saida, AQUI / "juiz-pessoas.md")
+        print(f"subagentes: {r['subagentes']} (teto {mp.TETO_SUBAGENTES})")
+        print(f"tokens: {r['tokens']} (teto {mp.TETO_TOKENS})")
+        print("teto: passou, não rode" if r["passou"] else "teto: ok")
+        return 2 if r["passou"] else 0
+    if not (a.subagentes and a.precos and a.consumo):
+        raise SystemExit("medir: --subagentes, --precos e --consumo (ou --estimar com --saida)")
+    precos = json.loads(a.precos.read_bytes().decode("utf-8"))
+    linhas = mp.consumo(a.subagentes, precos)
+    contrato.gravar_jsonl(linhas, a.consumo)
+    print(f"agentes: {len(linhas)}")
+    return 0
 
 
 if __name__ == "__main__":
