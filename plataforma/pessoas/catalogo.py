@@ -1,0 +1,292 @@
+"""O catálogo de behaviors de pessoas (`pessoas-v1`): leitura e validação (M26, frente 1a; D76, D82, D84).
+
+O catálogo é do módulo de enablement de pessoas, e esta é a única peça que o lê: o motor do juiz de pessoas, a regra do
+nível observado, as tabelas e o job leem por aqui, nunca pelo leitor do `juiz.py` da conduta (que trocaria
+`nivel: pessoa` por `todos` em silêncio).
+
+Duas validações, e um behavior só entra se passar nas duas:
+  - a estrutural, a mesma do juiz de conduta (`validar_behaviors.validar_diretorio`, que vem pelo `juiz.py`), menos o
+    lugar da pasta: aqui o catálogo não está em `.agents/behaviors/`;
+  - a dos valores fechados do `CATALOGO.md` ("Valores fechados"): campo que falta ou valor fora da lista é erro.
+
+Onde a pasta fica (D76): `--catalogo` vence; sem ele, `catalogo/` ao lado deste arquivo (o repositório); sem ela,
+`.agents/pessoas/` na raiz do plugin, a primeira pasta acima com `.claude-plugin/` (o pacote, onde este arquivo fica em
+`ferramentas/`). Sem nenhuma, falha alto.
+
+Imports: só a biblioteca padrão e o `juiz.py` (vizinho no pacote; no repositório, pelo ajuste de caminho, como em
+`plataforma/tabelas/interface.py`). É uma das seis peças que o pacote leva.
+
+Uso:
+  python -I catalogo.py [--catalogo <pasta>]     uma linha por behavior; sai com 1 se houver erro
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import re
+import sys
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+if str(AQUI) not in sys.path:
+    sys.path.insert(0, str(AQUI))
+if not (AQUI / "juiz.py").is_file():  # no repositório; no pacote, o juiz.py é vizinho
+    _SCRIPTS = AQUI.parents[1] / "bep" / "skills" / "revisar-conduta" / "scripts"
+    if str(_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(_SCRIPTS))
+
+import juiz  # noqa: E402  (o validador estrutural, o mesmo do juiz de conduta)
+
+vb = juiz.vb
+NOME_DO_CATALOGO = "pessoas-v1"
+ARQUIVO_DO_CATALOGO = "CATALOGO.md"
+PREFIXO = "pessoa-"
+# o único diagnóstico estrutural que não vale aqui: o lugar da pasta (o catálogo não está em .agents/behaviors/)
+LUGAR_DA_PASTA = "behavior-directory-location-invalid"
+
+DIMENSOES = ("delegar", "descrever", "verificar", "responder")
+ESTADOS = ("em_calibracao", "medido")
+ETAPAS = (1, 2, 3, 4, 5, 6)
+DEGRAUS = (1, 2, 3, 4, 5, 6)
+# os valores fechados (CATALOGO.md); `conduzido_*` e `nivel_esperado` têm regra própria, abaixo
+FECHADOS = {
+    "quem": ("pessoa",),
+    "nivel": ("pessoa",),
+    "camada": ("principio",),
+    "catalogo": (NOME_DO_CATALOGO,),
+    "dimensao": DIMENSOES,
+    "contexto": ("todos", "bep"),
+    "pilar_estudo": None,  # texto livre curto (o pilar do estudo), só obrigatório
+    "forca_grau": ("forte", "forte-limiar", "emergente", "em-disputa", "opiniao"),
+    "forca_origem": ("ind", "com", "nenhuma"),
+    "forca_tipo": ("medido", "prescricao", "vocabulario"),
+    "ponte_log": ("direta", "parcial"),
+    "fonte_minima": ("N2",),
+    "estado": ESTADOS,
+}
+OBRIGATORIOS = tuple(FECHADOS) + ("nivel_esperado", "conduzido_etapas", "conduzido_degraus")
+
+
+def _raiz_do_plugin(aqui: Path) -> Path | None:
+    for p in aqui.parents:
+        if (p / ".claude-plugin").is_dir():
+            return p
+    return None
+
+
+def achar_pasta(pasta: str | Path | None = None) -> Path:
+    """A pasta do catálogo: `pasta` (o `--catalogo`), senão `catalogo/` vizinha, senão `.agents/pessoas/` na raiz do
+    plugin. Sem nenhuma, FileNotFoundError."""
+    if pasta is not None:
+        p = Path(pasta)
+        if not p.is_dir():
+            raise FileNotFoundError(f"catálogo de pessoas não encontrado em {p}")
+        return p
+    if (AQUI / "catalogo").is_dir():
+        return AQUI / "catalogo"
+    raiz = _raiz_do_plugin(AQUI)
+    if raiz is not None and (raiz / ".agents" / "pessoas").is_dir():
+        return raiz / ".agents" / "pessoas"
+    raise FileNotFoundError("catálogo de pessoas não encontrado: nem catalogo/ ao lado de catalogo.py, nem "
+                            ".agents/pessoas/ na raiz do plugin; use --catalogo")
+
+
+def _pastas(raiz: Path) -> list[Path]:
+    return sorted(p for p in raiz.iterdir() if p.is_dir() and (p / vb.BEHAVIOR_FILE).is_file())
+
+
+def _lista(valor, permitidos: tuple[int, ...]) -> tuple[int, ...]:
+    """`"3,4,5,6"` ou `2` em (3, 4, 5, 6); números distintos da lista; vazio ou outra forma é ValueError."""
+    if isinstance(valor, bool):
+        raise ValueError(repr(valor))
+    partes = [str(valor).strip()] if isinstance(valor, int) else \
+        [p.strip() for p in valor.split(",")] if isinstance(valor, str) and valor.strip() else None
+    if not partes or not all(p.isdigit() and int(p) in permitidos for p in partes) or len(set(partes)) != len(partes):
+        raise ValueError(repr(valor))
+    return tuple(sorted(int(p) for p in partes))
+
+
+def _conduzido(meta: dict) -> tuple[tuple[int, ...], str | tuple[int, ...], list[str]]:
+    erros: list[str] = []
+    etapas_bruto, degraus_bruto = meta.get("conduzido_etapas"), meta.get("conduzido_degraus")
+    etapas: tuple[int, ...] = ()
+    degraus: str | tuple[int, ...] = ()
+    if etapas_bruto != "nenhum":
+        try:
+            etapas = _lista(etapas_bruto, ETAPAS)
+        except ValueError:
+            erros.append(f"`conduzido_etapas` deve ser `nenhum` ou etapas distintas entre 1 e 6: {etapas_bruto!r}")
+    if degraus_bruto == "todos":
+        degraus = "todos"
+    elif degraus_bruto != "nenhum":
+        try:
+            degraus = _lista(degraus_bruto, DEGRAUS)
+        except ValueError:
+            erros.append(f"`conduzido_degraus` deve ser `nenhum`, `todos` ou degraus distintos entre 1 e 6: "
+                         f"{degraus_bruto!r}")
+    if not erros and (etapas_bruto == "nenhum") != (degraus_bruto == "nenhum"):
+        erros.append("`conduzido_etapas` e `conduzido_degraus` valem `nenhum` juntos, ou nenhum dos dois")
+    return etapas, degraus, erros
+
+
+def _validar_um(d: Path) -> tuple[dict | None, list[str]]:
+    """Os erros de um behavior, nos dois validadores, e o dicionário dele quando não há erro."""
+    erros = [f"{c}: {m}" for c, m in vb.validar_diretorio(d) if c != LUGAR_DA_PASTA]
+    if erros:
+        return None, erros
+    fm, corpo = vb.ler_spec(d)
+    meta = fm.get("metadata") if isinstance(fm.get("metadata"), dict) else {}
+    if not fm["name"].startswith(PREFIXO):
+        erros.append(f"`name` deve começar com `{PREFIXO}`")
+    for campo in OBRIGATORIOS:
+        if campo not in meta or meta[campo] is None or meta[campo] == "":
+            erros.append(f"falta `metadata.{campo}`")
+    for campo, valores in FECHADOS.items():
+        v = meta.get(campo)
+        if v is None or v == "":
+            continue
+        if valores is None:
+            if not isinstance(v, str):
+                erros.append(f"`metadata.{campo}` deve ser texto: {v!r}")
+        elif v not in valores:
+            erros.append(f"`metadata.{campo}` fora da lista ({', '.join(valores)}): {v!r}")
+    nivel_esperado = meta.get("nivel_esperado")
+    if "nivel_esperado" in meta and (isinstance(nivel_esperado, bool) or nivel_esperado not in (1, 2, 3, 4)):
+        erros.append(f"`metadata.nivel_esperado` deve ser 1, 2, 3 ou 4: {nivel_esperado!r}")
+    etapas, degraus = (), ()
+    if "conduzido_etapas" in meta and "conduzido_degraus" in meta:
+        etapas, degraus, e = _conduzido(meta)
+        erros += e
+    corpo_sem = corpo.replace("\r\n", "\n")
+    if corpo_sem.count("\n## Calibração") != 1:
+        erros.append("o corpo deve ter um `## Calibração` (o corte do texto citável)")
+    elif "**Modos de falha:**" not in corpo_sem.split("\n## Calibração")[0]:
+        erros.append("os `**Modos de falha:**` devem vir antes de `## Calibração`")
+    if erros:
+        return None, erros
+    titulo = re.search(r"^# (.+)$", corpo_sem, re.M)
+    return {
+        "name": fm["name"], "titulo_pt": titulo.group(1).strip() if titulo else None,
+        "descricao": fm["description"], "arquivo": str(d / vb.BEHAVIOR_FILE),
+        "nivel_esperado": nivel_esperado, "dimensao": meta["dimensao"], "estado": meta["estado"],
+        "contexto": meta["contexto"], "conduzido_etapas": etapas, "conduzido_degraus": degraus,
+        "pilar_estudo": meta["pilar_estudo"], "forca_grau": meta["forca_grau"], "forca_origem": meta["forca_origem"],
+        "forca_tipo": meta["forca_tipo"], "ponte_log": meta["ponte_log"], "fonte_minima": meta["fonte_minima"],
+    }, []
+
+
+def validar(pasta: str | Path | None = None) -> list[str]:
+    """Os erros do catálogo, nos dois validadores, um por linha (`<behavior>: <erro>`); vazia quando tudo passa."""
+    raiz = achar_pasta(pasta)
+    erros: list[str] = []
+    if not (raiz / ARQUIVO_DO_CATALOGO).is_file():
+        erros.append(f"{ARQUIVO_DO_CATALOGO}: falta o arquivo do catálogo")
+    pastas = _pastas(raiz)
+    if not pastas:
+        erros.append(f"{raiz}: nenhum behavior")
+    for d in pastas:
+        erros += [f"{d.name}: {e}" for e in _validar_um(d)[1]]
+    return erros
+
+
+def versao_catalogo(pasta: str | Path | None = None) -> str:
+    """12 hexadecimais do sha256 do `CATALOGO.md` e de cada `BEHAVIOR.md`, pelo nome, sem diferença de fim de linha
+    (como a versão do catálogo da conduta, D53)."""
+    raiz = achar_pasta(pasta)
+    h = hashlib.sha256()
+    cat = raiz / ARQUIVO_DO_CATALOGO
+    textos = [cat.read_text(encoding="utf-8") if cat.is_file() else ""]
+    for d in _pastas(raiz):
+        textos += [d.name, (d / vb.BEHAVIOR_FILE).read_text(encoding="utf-8")]
+    for t in textos:
+        h.update(t.replace("\r\n", "\n").encode("utf-8") + b"\0")
+    return h.hexdigest()[:12]
+
+
+def carregar(pasta: str | Path | None = None) -> list[dict]:
+    """Um dicionário por behavior, na ordem do nome. Falha alto (ValueError) se algum não passa nos dois validadores."""
+    erros = validar(pasta)
+    if erros:
+        raise ValueError("catálogo de pessoas inválido:\n" + "\n".join(erros))
+    raiz = achar_pasta(pasta)
+    versao = versao_catalogo(raiz)
+    comps = []
+    for d in _pastas(raiz):
+        comp, _ = _validar_um(d)
+        comp["versao_catalogo"] = versao
+        comps.append(comp)
+    return comps
+
+
+def _texto_lista(valor) -> str:
+    return valor if isinstance(valor, str) else ",".join(str(n) for n in valor)
+
+
+def linhas_comportamento_catalogo(pasta: str | Path | None = None) -> list[dict]:
+    """As linhas da tabela `comportamento_catalogo` (uma por behavior nesta versão do catálogo). As listas vão como
+    texto separado por vírgula (`"3,4,5,6"`, `"todos"`, `""` em `nenhum`; D98); `medido_em` é nulo nesta fase."""
+    return [{
+        "comportamento": c["name"], "versao_catalogo": c["versao_catalogo"], "titulo_pt": c["titulo_pt"],
+        "titulo_en": None, "dimensao": c["dimensao"], "nivel_esperado": c["nivel_esperado"],
+        "pilar_estudo": c["pilar_estudo"], "origem": "core", "contexto": c["contexto"],
+        "conduzido_etapas": _texto_lista(c["conduzido_etapas"]),
+        "conduzido_degraus": _texto_lista(c["conduzido_degraus"]),
+        "forca_grau": c["forca_grau"], "forca_origem": c["forca_origem"], "forca_tipo": c["forca_tipo"],
+        "ponte_log": c["ponte_log"], "estado_medicao": c["estado"], "medido_em": None,
+    } for c in carregar(pasta)]
+
+
+def mapa_dimensoes(pasta: str | Path | None = None) -> dict[str, list[str]]:
+    """O dicionário de dimensões: cada uma das quatro com os nomes dos seus behaviors, em ordem."""
+    mapa: dict[str, list[str]] = {d: [] for d in DIMENSOES}
+    for c in carregar(pasta):
+        mapa[c["dimensao"]].append(c["name"])
+    return mapa
+
+
+def conduzida(comp: dict, bep: str, etapa: int | None, degrau: int | None) -> bool:
+    """A marca de prática conduzida (D84), pelos campos fechados do behavior:
+    - sem etapa conduzida no behavior, ou numa conversa sem o BEP (`bep = "nao"`): nunca;
+    - `bep = "desconhecido"`, ou `"sim"` sem etapa: sempre (o lado seguro);
+    - `bep = "sim"` com etapa: a etapa na lista e, se os degraus não são `todos`, o degrau na lista; sem o degrau
+      nesse caso, sempre (o lado seguro)."""
+    etapas, degraus = comp["conduzido_etapas"], comp["conduzido_degraus"]
+    if not etapas or bep == "nao":
+        return False
+    if bep != "sim" or etapa is None:
+        return True
+    if etapa not in etapas:
+        return False
+    if degraus == "todos":
+        return True
+    return degrau is None or degrau in degraus
+
+
+def texto_citavel(comp: dict) -> str:
+    """O corpo do behavior antes de `## Calibração`: o único texto de onde sai a cláusula de um `false`."""
+    _, corpo = vb.ler_spec(Path(comp["arquivo"]).parent)
+    return corpo.replace("\r\n", "\n").split("\n## Calibração")[0]
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description="Lê e valida o catálogo de behaviors de pessoas.")
+    ap.add_argument("--catalogo", help="a pasta do catálogo (sem ela, a vizinha ou a do plugin)")
+    a = ap.parse_args(argv)
+    try:
+        raiz = achar_pasta(a.catalogo)
+    except FileNotFoundError as e:
+        print(e)
+        return 1
+    erros = validar(raiz)
+    if erros:
+        print("\n".join(erros))
+        return 1
+    for c in carregar(raiz):
+        print(f"{c['name']}: ok ({c['dimensao']}, nível {c['nivel_esperado']}, {c['estado']})")
+    print(f"versão do catálogo: {versao_catalogo(raiz)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
