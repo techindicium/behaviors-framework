@@ -334,6 +334,13 @@ class Rodar(unittest.TestCase):
         bruto = arq.read_bytes().decode("utf-8")
         for proibido in ("pessoa.ficticia", "sessao-ficticia", "trecho", "achado", "visto"):
             self.assertNotIn(proibido, bruto)
+        codigo, tela = self.cli("relatorio", "--consolidado", str(arq), "--pasta", str(self.tmp / "relatorios"))
+        self.assertEqual((codigo, tela), (0, ["relatorios: 1"]))
+        texto = (self.tmp / "relatorios" / "conversa-01.md").read_bytes().decode("utf-8")
+        self.assertNotIn(self.cid, texto)
+        with self.assertRaises(ValueError):  # dentro de git, não grava
+            self.cli("relatorio", "--consolidado", str(arq), "--pasta", str(RAIZ / "nao-grava-aqui"))
+        self.assertFalse((RAIZ / "nao-grava-aqui").exists())
 
     def test_exportar_deixa_de_fora_a_incompleta_e_o_nome_que_nao_e_hmac(self):
         self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "4")

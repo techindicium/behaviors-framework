@@ -34,11 +34,13 @@ _MEDIDOR = AQUI.parents[1] / "ferramentas" / "juiz_medidor"
 if str(_MEDIDOR) not in sys.path:
     sys.path.insert(0, str(_MEDIDOR))
 
+import catalogo  # noqa: E402
 import contrato  # noqa: E402
 import extrator  # noqa: E402
 import juiz_pessoas as jp  # noqa: E402
 import mascara  # noqa: E402
 import medidor_pessoas as mp  # noqa: E402
+import relatorio  # noqa: E402
 
 ACEITE_DA_FASE_1 = "R2-2026-11-18"
 INTERATIVA = "cli"
@@ -211,6 +213,18 @@ def exportar(saida: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
     return linhas
 
 
+def relatorios(consolidado: Path, pasta: Path) -> int:
+    """Um relatório da 1c por conversa do consolidado, numerados na ordem do arquivo (o nome não leva o HMAC). O
+    `relatorio.gravar` recusa pasta dentro de git."""
+    linhas = contrato.ler_jsonl(consolidado)
+    comps = catalogo.carregar()
+    ids = list(dict.fromkeys(l["conversa_id"] for l in linhas if l["tipo"] == "conversa"))
+    for n, cid in enumerate(ids, 1):
+        texto = relatorio.relatorio_conversa([l for l in linhas if l["conversa_id"] == cid], comps, n)
+        relatorio.gravar(texto, pasta / f"conversa-{n:02d}.md")
+    return len(ids)
+
+
 # ------------------------------------------------------------------------------------------------ a linha de comando
 
 def _agora() -> str:
@@ -233,6 +247,9 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--pessoa", type=Path, required=True, help="um arquivo com o identificador da pessoa (uma linha)")
     e.add_argument("--arquivo", type=Path, required=True, help="onde gravar o consolidado-pessoa/1")
     e.add_argument("--julgado-em")
+    r = sub.add_parser("relatorio")
+    r.add_argument("--consolidado", type=Path, required=True)
+    r.add_argument("--pasta", type=Path, required=True, help="onde gravar um relatório por conversa (fora de git)")
     m = sub.add_parser("medir")
     m.add_argument("--estimar", action="store_true", help="só o previsto, antes de rodar (M4)")
     m.add_argument("--saida", type=Path, action="append", default=[], help="uma pasta de configuração (repetível)")
@@ -269,6 +286,9 @@ def main(argv: list[str] | None = None) -> int:
         contrato.gravar_jsonl(linhas, a.arquivo)
         print(f"conversas: {sum(l['tipo'] == 'conversa' for l in linhas)}")
         print(f"ocorrencias: {sum(l['tipo'] == 'ocorrencia' for l in linhas)}")
+        return 0
+    if a.comando == "relatorio":
+        print(f"relatorios: {relatorios(a.consolidado, a.pasta)}")
         return 0
     if a.estimar:
         r = mp.estimar(a.saida, AQUI / "juiz-pessoas.md")
