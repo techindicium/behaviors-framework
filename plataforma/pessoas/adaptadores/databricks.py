@@ -122,6 +122,15 @@ class Adaptador(Destino):
                            "(SELECT pessoa_id FROM pessoas_carga_pessoas) ORDER BY dia, conversa_id, comportamento, n")
         return [{c: (v.isoformat() if isinstance(v, dt.date) else v) for c, v in zip(colunas, r)} for r in linhas]
 
+    def conversas(self, pessoas: list[str]) -> list[dict]:
+        if not pessoas:
+            return []
+        self._temporaria("pessoas_carga_pessoas", (("pessoa_id", "texto"),), [{"pessoa_id": p} for p in pessoas])
+        linhas = self._sql(f"SELECT pessoa_id, conversa_id, dia FROM {self._nome('conversa_julgada')} WHERE pessoa_id "
+                           "IN (SELECT pessoa_id FROM pessoas_carga_pessoas) ORDER BY dia, conversa_id")
+        return [{"pessoa_id": r[0], "conversa_id": r[1],
+                 "dia": r[2].isoformat() if isinstance(r[2], dt.date) else r[2]} for r in linhas]
+
     def gravar_nivel(self, linhas: list[dict]) -> None:
         self._merge("pessoa_nivel_observado", linhas)
 

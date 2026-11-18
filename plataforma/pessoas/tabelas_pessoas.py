@@ -22,7 +22,8 @@ Como se escreve um adaptador (`adaptadores/<nome>.py`, uma classe `Adaptador(Des
 3. `gravar(fonte, marca, carregado_em, dados, recusadas)`: tira as ocorrências antigas das conversas que chegam e as
    recusadas antigas da fonte, grava cada tabela por `MERGE` e, por último, o estado. Numa transação, quando a
    plataforma tem; sem ela, nessa ordem (se cair no meio, a próxima vez refaz o mesmo, sem duplicar);
-4. `ocorrencias(pessoas)` devolve as linhas de `pessoa_ocorrencia` das pessoas pedidas; `gravar_nivel(linhas)` grava
+4. `ocorrencias(pessoas)` e `conversas(pessoas)` devolvem as linhas de `pessoa_ocorrencia` e de `conversa_julgada`
+   (pessoa, conversa e dia) das pessoas pedidas; `gravar_nivel(linhas)` grava
    `pessoa_nivel_observado` por `MERGE`;
 5. `aplicar_semantica(semantica)` faz da semântica o que a plataforma tiver (comentários, chaves);
 6. não aceita `texto_livre` diferente de `nao` na configuração (na fase 1, o módulo não grava texto);
@@ -200,6 +201,11 @@ class Destino:
         raise NotImplementedError
 
     def ocorrencias(self, pessoas: list[str]) -> list[dict]:
+        raise NotImplementedError
+
+    def conversas(self, pessoas: list[str]) -> list[dict]:
+        """[{pessoa_id, conversa_id, dia}] de `conversa_julgada` das pessoas pedidas: a janela do nível observado
+        conta por aqui, também a conversa sem ocorrência confirmada."""
         raise NotImplementedError
 
     def gravar_nivel(self, linhas: list[dict]) -> None:

@@ -160,7 +160,7 @@ Uma linha por behavior julgado numa conversa, sem trecho nem achado. A regra do 
 
 O esquema JSON vai a `bep/esquemas/pratica/1.schema.json` na fase 2.
 
-**Conversa julgada, para o nível observado** (E4 da 7a): é a conversa com pelo menos uma linha na janela, **qualquer que seja a linha**: conta também a só com linhas `conduzida`, a só com behavior `em_calibracao` e a só com `na`. É essa contagem, com as semanas, que decide entre `completa` e `parcial`. Já o gatilho, o contado e o praticado de cada behavior usam só as linhas confirmadas, não conduzidas, de behavior `medido`, com `true` ou `false` (`nivel_observado.py`).
+**Conversa julgada, para o nível observado** (E4 da 7a): é a conversa com pelo menos uma linha na janela, **qualquer que seja a linha**: conta também a só com linhas `conduzida`, a só com behavior `em_calibracao` e a só com `na`. É essa contagem, com as semanas, que decide entre `completa` e `parcial`. **Os dois lados contam a mesma janela:** na sessão, pelas linhas do `pratica/1` (que traz também as não confirmadas); no módulo, pela `conversa_julgada` da pessoa, mesmo a conversa sem nenhuma ocorrência confirmada na `pessoa_ocorrencia` (o `job.py` passa essas linhas ao `nivel_observado.calcular`, no parâmetro `conversas`). Já o gatilho, o contado e o praticado de cada behavior usam só as linhas confirmadas, não conduzidas, de behavior `medido`, com `true` ou `false` (`nivel_observado.py`).
 
 ## `retrato-pessoa/1`: o retrato de uma pessoa
 

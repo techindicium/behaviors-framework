@@ -56,7 +56,8 @@ def caso4(dd: list[str], conduzida_d: bool = False) -> list[dict]:
 
 
 def para_tabela(ls: list[dict]) -> list[dict]:
-    """As mesmas linhas, no formato de `pessoa_ocorrencia` (só as confirmadas chegam à tabela)."""
+    """As mesmas linhas, no formato de `pessoa_ocorrencia` (só as confirmadas chegam à tabela). Os 11 casos não têm
+    linha não confirmada: ali as duas formas dão o mesmo sem a `conversa_julgada`."""
     nome = {"true": "praticou", "false": "oportunidade", "na": "na"}
     return [{"conversa_id": x["conversa"], "dia": x["em"], "comportamento": x["behavior"],
              "veredito": nome[x["veredito"]], "conduzida": x["conduzida"]} for x in ls if x["confirmada"]]
@@ -154,6 +155,28 @@ class Regras(unittest.TestCase):
         res = nivel_observado.calcular(ls, cat(**{C: "em_calibracao"}), EM)
         self.assertEqual((res["conversas_na_janela"], res["situacao"], res["valor"]), (6, "completa", 1))
         self.assertEqual(res["por_behavior"][D]["conversas_com_gatilho"], 0)
+
+    def test_sessao_e_modulo_contam_a_mesma_janela(self):
+        """Retorno da orquestradora na 1c: a conversa julgada só com ocorrências não confirmadas conta nos dois lados.
+        Na sessão, o `pratica/1` traz as linhas; no módulo, a `pessoa_ocorrencia` não as tem, e a janela conta pela
+        `conversa_julgada`."""
+        dd = dias(6, 3)
+        ls = caso3(dd)
+        for x in ls:
+            if x["behavior"] == A and x["conversa"] in ("c03", "c04", "c05"):
+                x["confirmada"] = False
+        julgadas = [{"conversa_id": f"c{i:02d}", "dia": dd[i]} for i in range(6)]
+        sessao = nivel_observado.calcular(ls, cat(), EM)
+        modulo = nivel_observado.calcular(para_tabela(ls), cat(), EM, conversas=julgadas)
+        self.assertEqual((sessao["situacao"], sessao["valor"], sessao["conversas_na_janela"]), ("completa", 1, 6))
+        self.assertEqual(modulo, sessao)
+        # sem a conversa_julgada, o módulo veria só 3 conversas: é a divergência que o parâmetro fecha
+        self.assertEqual(nivel_observado.calcular(para_tabela(ls), cat(), EM)["situacao"], "parcial")
+
+    def test_conversa_julgada_fora_da_janela_nao_conta(self):
+        julgadas = [{"conversa_id": "velha", "dia": "2026-01-01"}]
+        res = nivel_observado.calcular([linha(0, "2026-10-20", P, "true")], cat(), EM, conversas=julgadas)
+        self.assertEqual(res["conversas_na_janela"], 1)
 
     def test_aceita_a_lista_do_catalogo(self):
         lista = [dict(c, estado="medido") for c in catalogo.carregar()]

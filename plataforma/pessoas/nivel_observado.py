@@ -4,7 +4,8 @@ sessão, sobre o `pratica/1`, e o módulo, sobre a tabela `pessoa_ocorrencia`, t
 A regra é a da spec, §3.1, "A regra do nível observado, em casos", sem acréscimo:
   - **entrada:** as linhas da pessoa na janela de 90 dias antes da data do cálculo (`em - 90 dias <= dia <= em`).
     Contam só as ocorrências confirmadas, não conduzidas, de behavior `medido`, com veredito `true` ou `false`. Uma
-    conversa julgada é uma conversa com pelo menos uma linha na janela, qualquer que seja o veredito;
+    conversa julgada é uma conversa com pelo menos uma linha na janela, qualquer que seja o veredito (no módulo,
+    também a que só está em `conversa_julgada`, pelo parâmetro `conversas`);
   - **situação:** `sem_medidos` quando o catálogo não tem behavior `medido` (vence as outras); `completa` com 6
     conversas julgadas ou mais em 3 semanas ISO diferentes ou mais; `parcial` com 2 ou mais que não fecham a completa;
     `poucos_dados` com menos de 2;
@@ -61,17 +62,22 @@ def _catalogo(catalogo) -> dict[str, dict]:
     return {c["name"]: {"nivel_esperado": int(c["nivel_esperado"]), "estado": c["estado"]} for c in catalogo}
 
 
-def calcular(linhas, catalogo, em, janela_dias: int = JANELA_DIAS) -> dict:
+def calcular(linhas, catalogo, em, janela_dias: int = JANELA_DIAS, conversas=None) -> dict:
     """O nível observado de uma pessoa em `em` (`AAAA-MM-DD`): {valor, situacao, calculado_em, regra_versao,
-    conversas_na_janela, semanas, por_behavior}. `por_behavior` só tem os behaviors `medido`."""
+    conversas_na_janela, semanas, por_behavior}. `por_behavior` só tem os behaviors `medido`.
+
+    `conversas`: no módulo, as linhas de `conversa_julgada` da pessoa (`conversa_id`, `dia`). A tabela de ocorrências
+    só tem as confirmadas, e a conversa julgada sem ocorrência confirmada contaria na sessão (o `pratica/1` traz a
+    linha) e não no módulo; com `conversas`, os dois lados contam a mesma janela."""
     em_d = _dia(em)
     cat = _catalogo(catalogo)
     medidos = sorted(b for b, c in cat.items() if c["estado"] == "medido")
     inicio = em_d - timedelta(days=janela_dias)
     na_janela = [n for n in map(_normalizar, linhas) if inicio <= n["dia"] <= em_d]
-    conversas: dict = {}
-    for n in na_janela:
-        conversas[n["conversa"]] = min(n["dia"], conversas.get(n["conversa"], n["dia"]))
+    julgadas = [(c.get("conversa", c.get("conversa_id")), _dia(c.get("dia") or c.get("em"))) for c in conversas or ()]
+    conversas = {}
+    for cid, dia in [(n["conversa"], n["dia"]) for n in na_janela] + [j for j in julgadas if inicio <= j[1] <= em_d]:
+        conversas[cid] = min(dia, conversas.get(cid, dia))
     semanas = {d.isocalendar()[:2] for d in conversas.values()}
     if not medidos:
         situacao = "sem_medidos"

@@ -104,6 +104,23 @@ class Carga(unittest.TestCase):
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM pessoa_nivel_observado WHERE nivel_observado IS NOT "
                                        "NULL"), [(0,)])
 
+    def test_janela_conta_pela_conversa_julgada(self):
+        """Retorno da orquestradora na 1c: a conversa sem ocorrência confirmada fica fora da `pessoa_ocorrencia`, mas
+        conta na janela do nível, como na sessão."""
+        import contrato
+        from fontes import sintetico
+        linhas = sintetico.gerar(5, 1)
+        primeira = next(l["conversa_id"] for l in linhas if l["tipo"] == "conversa")
+        for l in linhas:
+            if l["tipo"] == "ocorrencia" and l["conversa_id"] == primeira:
+                l["confirmada"] = False
+        entrada = contrato.gravar_jsonl(linhas, self.pasta / "uma.jsonl")
+        self.rodar(entrada=entrada)
+        esperado = len({l["conversa_id"] for l in linhas if l["tipo"] == "conversa" and "2026-09-01" <= l["dia"] <= EM})
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM pessoa_ocorrencia WHERE conversa_id = '"
+                                       + primeira + "'"), [(0,)])
+        self.assertEqual(self.consulta("SELECT conversas_na_janela FROM pessoa_nivel_observado"), [(esperado,)])
+
     def test_data_invalida_falha_antes_de_gravar(self):
         with self.assertRaises(ValueError):
             job.rodar(self.destino(), sintetico_sp="1:1", em="30/11/2026", carregado_em=AGORA)

@@ -103,6 +103,15 @@ class Adaptador(Destino):
             c.close()
         return linhas
 
+    def conversas(self, pessoas: list[str]) -> list[dict]:
+        c = self.conectar()
+        try:
+            return [{"pessoa_id": p, "conversa_id": cid, "dia": dia} for p in pessoas
+                    for cid, dia in c.execute("SELECT conversa_id, dia FROM conversa_julgada WHERE pessoa_id = ? "
+                                              "ORDER BY dia, conversa_id", (p,))]
+        finally:
+            c.close()
+
     def gravar_nivel(self, linhas: list[dict]) -> None:
         colunas, chave = TABELAS["pessoa_nivel_observado"]
         c = self.conectar()

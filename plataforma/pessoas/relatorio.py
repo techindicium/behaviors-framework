@@ -110,13 +110,13 @@ def _normalizar(l: dict) -> dict:
             "fonte_tipo": l.get("fonte_tipo")}
 
 
-def retrato(linhas: list[dict], catalogo: list[dict], em: str, nao_confiaveis: int = 0) -> dict:
+def retrato(linhas: list[dict], catalogo: list[dict], em: str, nao_confiaveis: int = 0, conversas=None) -> dict:
     """O `retrato-pessoa/1` de uma pessoa, das linhas dela (`pratica/1` ou `pessoa_ocorrencia`) na janela de 90 dias
-    até `em`."""
+    até `em`. No módulo, `conversas` são as linhas de `conversa_julgada` dela (a janela conta por elas)."""
     fim = date.fromisoformat(em)
     inicio = fim - timedelta(days=nivel_observado.JANELA_DIAS)
     ls = [n for n in map(_normalizar, linhas) if n["confirmada"] and inicio.isoformat() <= n["dia"] <= em]
-    nivel = nivel_observado.calcular(linhas, catalogo, em)
+    nivel = nivel_observado.calcular(linhas, catalogo, em, conversas=conversas)
     medidos = [c for c in catalogo if c["estado"] == "medido"]
     comportamentos, dimensoes = [], {}
     for c in catalogo:

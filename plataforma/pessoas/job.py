@@ -8,7 +8,7 @@ ordem:
    `sintetico:S:P`) e a **entrada** (`--entrada`, um `consolidado-pessoa/1` exportado, marca do conteúdo). A fonte com
    a mesma marca da última carga é pulada (com `reler`, não). A linha fora do contrato vai às recusadas, com código;
 4. o nível observado de cada pessoa das fontes na data `--em`, calculado **sobre o que a tabela tem** (as ocorrências
-   lidas de volta do destino), com a regra de `nivel_observado.py`;
+   e as conversas julgadas lidas de volta do destino), com a regra de `nivel_observado.py`;
 5. a semântica (`semantica/`), aplicada pelo destino.
 
 O resumo só tem contagens: nenhum `pessoa_id`, nenhuma conversa, nenhum valor de linha.
@@ -74,11 +74,14 @@ def _nivel(destino, pessoas: dict[str, str | None], cat: list[dict], versao: str
            carregado_em: str) -> dict[str, int]:
     """Grava o nível observado de cada pessoa (`{pessoa_id: time_id}`) e devolve a contagem por situação."""
     por_pessoa: dict[str, list] = {p: [] for p in pessoas}
+    conversas: dict[str, list] = {p: [] for p in pessoas}
     for o in destino.ocorrencias(sorted(pessoas)):
         por_pessoa.setdefault(o["pessoa_id"], []).append(o)
+    for c in destino.conversas(sorted(pessoas)):  # a janela conta pela conversa_julgada, como na sessão
+        conversas.setdefault(c["pessoa_id"], []).append(c)
     linhas, contagem = [], {}
     for p, ocs in sorted(por_pessoa.items()):
-        r = nivel_observado.calcular(ocs, cat, em)
+        r = nivel_observado.calcular(ocs, cat, em, conversas=conversas.get(p))
         contagem[r["situacao"]] = contagem.get(r["situacao"], 0) + 1
         linhas.append({"pessoa_id": p, "em": r["calculado_em"], "nivel_observado": r["valor"],
                        "situacao": r["situacao"], "conversas_na_janela": r["conversas_na_janela"],
