@@ -188,6 +188,9 @@ class EntradaDaPlataforma(unittest.TestCase):
         r = databricks_job.rodar(a, Quebra())
         self.assertIn("falha", r)
         self.assertNotIn("valor-cru-de-teste", r["falha"])
+        # o ErroDoDestino diz a operação que caiu (retorno da primeira rodada na plataforma)
+        self.assertEqual(r["falha"], "carga: ErroDoDestino: preparar: as colunas de comportamento_catalogo: a "
+                                     "plataforma recusou (RuntimeError)")
 
     def test_texto_livre_so_nao(self):
         from adaptadores import databricks_job
