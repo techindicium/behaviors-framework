@@ -31,7 +31,8 @@ AGORA = "2026-11-10T06:00:00Z"
 A, B, C = "pessoa-a@exemplo.invalid", "pessoa-b@exemplo.invalid", "pessoa-c@exemplo.invalid"
 
 
-def aceite(identidade, outras=(), estado="ativo", em="2026-10-01", revogado_em=None, apagar=False, time_id=None):
+def aceite(identidade, outras=(), estado="ativo", em="2026-10-01T15:00:00Z", revogado_em=None, apagar=False,
+           time_id=None):
     return {"identidade": identidade, "outras": list(outras), "time_id": time_id, "versao_termo": "2",
             "estado": estado, "em": em, "revogado_em": revogado_em, "apagar": apagar}
 
@@ -39,7 +40,7 @@ def aceite(identidade, outras=(), estado="ativo", em="2026-10-01", revogado_em=N
 ACEITES = [aceite(A, ["Conta-A-Noutra-Fonte"], time_id="time-1"),
            aceite(B, estado="revogado", revogado_em="2026-11-01"),
            aceite(C, estado="revogado", revogado_em="2026-11-02", apagar=True),
-           aceite("pessoa-d@exemplo.invalid", em="2026-12-01")]
+           aceite("pessoa-d@exemplo.invalid", em="2026-12-01T09:30:00-03:00")]
 CRUS = [A, B, C, "pessoa-d@exemplo.invalid", "Conta-A-Noutra-Fonte"]
 
 
@@ -54,7 +55,7 @@ class Interface(unittest.TestCase):
         self.assertLessEqual(times, {t for t, _ in tp.TIMES_FICTICIOS})
 
     def test_o_adaptador_de_uma_pessoa(self):
-        cad = cadastro.AdaptadorUmaPessoa(A, "1", "2026-10-01", outras=["conta-a"])
+        cad = cadastro.AdaptadorUmaPessoa(A, "1", "2026-10-01T15:00:00Z", outras=["conta-a"])
         lig = cadastro.Ligacao(cad.ler(), "2026-11-10")
         self.assertEqual(lig.identidades(), {A, "conta-a"})
         self.assertNotIn(A, repr(cad) + repr(lig))
@@ -62,6 +63,7 @@ class Interface(unittest.TestCase):
 
     def test_aceite_fora_do_formato_recusa_sem_valor(self):
         ruins = [dict(aceite(A), estado="talvez"), dict(aceite(A), versao_termo="v1"), dict(aceite(A), em="ontem"),
+                 dict(aceite(A), em="2026-10-01"),  # P6: o dia sozinho não serve; o aceite vale do instante
                  dict(aceite(A), apagar=True), aceite(A, estado="revogado"), dict(aceite(A), outras=A),
                  dict(aceite(A), time_id="Time Um"), {"identidade": A}]
         for r in ruins:
@@ -97,8 +99,12 @@ class Ligacao(unittest.TestCase):
         self.assertIsNone(lig.canonica(B))  # revogado
         self.assertIsNone(lig.canonica("pessoa-d@exemplo.invalid"))  # o aceite é de depois
         self.assertIsNone(lig.canonica(None))
-        # o aceite conta a partir da data dele
-        self.assertIn("pessoa-d@exemplo.invalid", cadastro.Ligacao(ACEITES, "2026-12-01").identidades())
+        # o aceite conta a partir do instante dele (P6), em UTC: 09h30 em −03:00 são 12h30 UTC
+        self.assertNotIn("pessoa-d@exemplo.invalid",
+                         cadastro.Ligacao(ACEITES, "2026-12-01T12:29:59Z").identidades())
+        lig = cadastro.Ligacao(ACEITES, "2026-12-01T12:30:00Z")
+        self.assertIn("pessoa-d@exemplo.invalid", lig.identidades())
+        self.assertEqual(lig.desde("pessoa-d@exemplo.invalid"), "2026-12-01T12:30:00Z")
 
     def test_sem_cadastro_nada_e_coletado(self):
         self.assertEqual(cadastro.Ligacao([], "2026-11-10").identidades(), set())
@@ -112,10 +118,17 @@ class TabelaPessoa(unittest.TestCase):
         self.assertEqual(ids, {contrato.pessoa_id(A, SAL), contrato.pessoa_id(B, SAL)})
         for l in linhas:
             self.assertEqual(list(l), [c for c, _ in tp.TABELAS["pessoa"][0]])
-            self.assertEqual(l["origem"], "cadastro")
-            self.assertIn(l["origem"], tp.ORIGENS_PESSOA)
-            self.assertRegex(l["aceite_ref"], contrato.ACEITE_REF)
-        self.assertEqual(next(l for l in linhas if l["pessoa_id"] == contrato.pessoa_id(A, SAL))["time_id"], "time-1")
+            self.assertEqual((l["origem_cadastro"], l["aceite_versao_termo"], l["atualizado_em"]),
+                             ("instalacao", "2", AGORA))
+            self.assertIn(l["origem_cadastro"], tp.ORIGENS_CADASTRO)
+        por_id = {l["pessoa_id"]: l for l in linhas}
+        a, b = por_id[contrato.pessoa_id(A, SAL)], por_id[contrato.pessoa_id(B, SAL)]
+        self.assertEqual((a["time_id"], a["aceite_estado"], a["aceite_em"], a["revogado_em"]),
+                         ("time-1", "ativo", "2026-10-01T15:00:00Z", None))
+        self.assertEqual((b["aceite_estado"], b["revogado_em"]), ("revogado", "2026-11-01"))
+        self.assertRegex(cadastro.aceite_ref(aceite(A)), contrato.ACEITE_REF)
+        with self.assertRaises(ValueError):
+            cadastro.pessoas(ACEITES, SAL, AGORA, origem="sintetico")
 
 
 class Revogacao(unittest.TestCase):

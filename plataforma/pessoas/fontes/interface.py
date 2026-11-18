@@ -11,12 +11,12 @@ aparece no arquivo do adaptador (D4). Cada adaptador declara três constantes, c
 1. o adaptador recebe só as identidades de quem tem aceite vigente (`cadastro.Ligacao`) e lista as sessões delas;
 2. a sessão sem identidade fica fora e é contada, sem valor; a de identidade fora da lista é descartada sem contar
    nada (com `"nao"`) ou derruba a coleta (com `"sim"`: é quebra de contrato do adaptador);
-3. a sessão que começa, em UTC, antes do dia do aceite da pessoa (`Ligacao.desde`), ou que vem sem início, é
-   descartada sem busca e sem contar (§5.2);
+3. a sessão que começa antes do instante do aceite da pessoa (`Ligacao.desde`, os dois em UTC) é descartada sem
+   busca e sem contar (§5.2); a que vem sem início legível fica fora sem busca, com o motivo `data_ilegivel`;
 4. a conversa aberta (termina depois de `fechadas_ate`, ou não tem fim) fica fora e é contada;
 5. só então o núcleo calcula o `pessoa_id` e o `conversa_id` (o adaptador nunca calcula pseudônimo) e busca o texto.
-   Antes da máscara, o `chave.janela.inicio` do cabeçalho buscado é conferido de novo contra o aceite: antes dele, ou
-   sem ele, a conversa fica fora com o motivo `antes_do_aceite`. Se o cabeçalho diz o dono e ele não é a pessoa da
+   Antes da máscara, o `chave.janela.inicio` do cabeçalho buscado é conferido de novo contra o instante do aceite:
+   antes dele, a conversa fica fora com o motivo `antes_do_aceite`; sem ele legível, com `data_ilegivel`. Se o cabeçalho diz o dono e ele não é a pessoa da
    listagem, fica fora com `identidade_diferente`. Depois, mascara e, com a lista de valores proibidos, confere; com
    sobra, fica fora.
 
@@ -25,7 +25,6 @@ Nenhuma mensagem de erro e nenhum resumo levam identidade, sessão ou texto. O e
 
 from __future__ import annotations
 
-import datetime as dt
 import re
 import sys
 from pathlib import Path
@@ -88,24 +87,15 @@ def _aberta(fim, fechadas_ate: str) -> bool:
     return not isinstance(fim, str) or not fim or fim > fechadas_ate
 
 
-def _dia_utc(texto) -> str | None:
-    """O dia (AAAA-MM-DD) em UTC de uma data e hora ISO; sem fuso, UTC. Fora do formato, None."""
-    if not isinstance(texto, str) or not texto.strip():
-        return None
-    try:
-        quando = dt.datetime.fromisoformat(texto.strip().replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if quando.tzinfo is not None:
-        quando = quando.astimezone(dt.timezone.utc)
-    return quando.date().isoformat()
-
-
-def _depois_do_aceite(inicio, desde) -> bool:
-    """O início, em UTC, cai no dia do aceite ou depois. Sem início (ou fora do formato), fica fora: o fim não diz
-    quando a conversa começou (F1-b da 7a)."""
-    dia = _dia_utc(inicio)
-    return dia is not None and isinstance(desde, str) and dia >= desde
+def _antes_do_aceite(inicio, desde) -> str | None:
+    """None se o início é o instante do aceite ou depois, os dois em UTC (P6: por instante, não por dia). Senão, o
+    motivo: `data_ilegivel` (sem início, ou fora do formato: o fim não diz quando a conversa começou; F1-b) ou
+    `antes_do_aceite`."""
+    import contrato
+    comeco, aceite = contrato.instante_utc(inicio), contrato.instante_utc(desde)
+    if comeco is None or aceite is None:
+        return "data_ilegivel"
+    return "antes_do_aceite" if comeco < aceite else None
 
 
 def _inicio_do_cabecalho(linhas):
@@ -164,8 +154,12 @@ def coletar(fonte, janela: dict | None, ligacao, sal, config: dict | None, fecha
         if canonica is None:
             continue  # quem não aceitou (só na fonte `nao`): nem contado, nem pseudônimo, nem busca
         desde = ligacao.desde(canonica)
-        if not _depois_do_aceite(s.get("inicio"), desde):
-            continue  # F1: a conversa de antes do aceite é de quem ainda não tinha dito sim
+        motivo = _antes_do_aceite(s.get("inicio"), desde)
+        if motivo == "antes_do_aceite":
+            continue  # F1: a conversa de antes do aceite é de quem ainda não tinha dito sim; nem contada
+        if motivo:  # sem início legível: fora, sem busca, contada sem valor
+            resumo["recusadas"].append({"linha": posicao, "motivo": motivo})
+            continue
         resumo["listadas"] += 1
         if _aberta(s.get("fim"), fechadas_ate):
             resumo["abertas"] += 1
@@ -174,8 +168,9 @@ def coletar(fonte, janela: dict | None, ligacao, sal, config: dict | None, fecha
         cid = contrato.conversa_id(s["sessao"], sal)
         brutas = fonte.buscar_conversa(s["sessao"])
         # F1-b: a lista e o cabeçalho podem divergir; o início que vale é também o da conversa buscada
-        if not _depois_do_aceite(_inicio_do_cabecalho(brutas), desde):
-            resumo["recusadas"].append({"linha": posicao, "motivo": "antes_do_aceite"})
+        motivo = _antes_do_aceite(_inicio_do_cabecalho(brutas), desde)
+        if motivo:
+            resumo["recusadas"].append({"linha": posicao, "motivo": motivo})
             continue
         if not _dono_confere(brutas, ligacao, canonica):
             resumo["recusadas"].append({"linha": posicao, "motivo": "identidade_diferente"})

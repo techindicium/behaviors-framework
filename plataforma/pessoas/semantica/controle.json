@@ -11,7 +11,7 @@
    "relacoes": [],
    "dimensoes": ["fonte"],
    "colunas": {
-    "fonte": {"descricao": {"pt": "A fonte: catalogo (o catálogo, em toda rodada), sintetico ou entrada.", "en": null}, "formato": "texto", "valores": ["catalogo", "sintetico", "entrada"], "de_onde": "a carga"},
+    "fonte": {"descricao": {"pt": "A fonte: catalogo (o catálogo, em toda rodada), sintetico, entrada, manual (os consolidados do modo manual) ou coleta:<adaptador> (até onde a coleta de uma fonte de conversas chegou; a que falha não avança).", "en": null}, "formato": "texto", "de_onde": "a carga"},
     "marca": {"descricao": {"pt": "A marca da última entrada carregada: o sha256 do conteúdo, ou a semente e o número de pessoas do sintético. A mesma marca não é carregada de novo.", "en": null}, "formato": "texto", "de_onde": "a carga"},
     "linhas": {"descricao": {"pt": "Quantas linhas do consolidado entraram.", "en": null}, "formato": "inteiro", "de_onde": "a carga"},
     "recusadas": {"descricao": {"pt": "Quantas linhas do consolidado foram recusadas.", "en": null}, "formato": "inteiro", "de_onde": "a carga"},
@@ -26,11 +26,60 @@
    "relacoes": [{"colunas": ["fonte"], "peca": "capacitacao_carga_estado", "colunas_da_peca": ["fonte"], "cardinalidade": "N:1"}],
    "dimensoes": ["fonte", "motivo"],
    "colunas": {
-    "fonte": {"descricao": {"pt": "A fonte da linha.", "en": null}, "formato": "texto", "valores": ["catalogo", "sintetico", "entrada"], "de_onde": "a carga"},
+    "fonte": {"descricao": {"pt": "A fonte da linha: sintetico, entrada, manual ou coleta:<adaptador>.", "en": null}, "formato": "texto", "de_onde": "a carga"},
     "marca": {"descricao": {"pt": "A marca da entrada de onde a linha veio.", "en": null}, "formato": "texto", "de_onde": "a carga"},
     "linha": {"descricao": {"pt": "O número da linha no consolidado, de 1 em diante; no motivo sem_identidade, a posição da sessão na listagem da coleta.", "en": null}, "formato": "inteiro", "de_onde": "a carga"},
-    "motivo": {"descricao": {"pt": "Por que a linha foi recusada, num código fechado. sem_identidade: a fonte listou uma sessão sem dono, que fica fora sem nenhum valor. identidade_diferente: a conversa buscada diz no cabeçalho outro dono que não o da listagem, e fica fora sem ser mascarada nem gravada. antes_do_aceite: o início da conversa buscada, em UTC, é de antes do dia do aceite, ou falta; ela fica fora sem ser mascarada nem gravada.", "en": null}, "formato": "texto", "valores": ["nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da_lista", "falta_campo", "fora_do_formato", "conversa_repetida", "sem_conversa", "pessoa_diferente", "ocorrencia_repetida", "false_sem_clausula", "na_sem_motivo", "motivo_fora_de_na", "conversa_recusada", "behavior_fora_do_catalogo", "sem_identidade", "identidade_diferente", "antes_do_aceite", "outro"], "de_onde": "tabelas_pessoas.codigo_do_motivo e fontes.interface.coletar"},
+    "motivo": {"descricao": {"pt": "Por que a linha foi recusada, num código fechado. sem_identidade: a fonte listou uma sessão sem dono, que fica fora sem nenhum valor. identidade_diferente: a conversa buscada diz no cabeçalho outro dono que não o da listagem, e fica fora sem ser mascarada nem gravada. antes_do_aceite: o início da conversa buscada é de antes do instante do aceite (os dois em UTC); ela fica fora sem ser mascarada nem gravada. data_ilegivel: o início da sessão ou da conversa buscada falta ou não se lê como data e hora; ela fica fora, sem valor.", "en": null}, "formato": "texto", "valores": ["nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da_lista", "falta_campo", "fora_do_formato", "conversa_repetida", "sem_conversa", "pessoa_diferente", "ocorrencia_repetida", "false_sem_clausula", "na_sem_motivo", "motivo_fora_de_na", "conversa_recusada", "behavior_fora_do_catalogo", "sem_identidade", "identidade_diferente", "antes_do_aceite", "data_ilegivel", "outro"], "de_onde": "tabelas_pessoas.codigo_do_motivo e fontes.interface.coletar"},
     "carregado_em": {"descricao": {"pt": "Quando a carga gravou a linha.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"}
+   }
+  },
+  "capacitacao_exclusao_registro": {
+   "tipo": "tabela",
+   "descricao": {"pt": "A prova de que um pedido de apagar foi feito, sem guardar de quem era: nenhum pseudônimo. A linha só existe quando o apagar tirou alguma coisa.", "en": null},
+   "grao": {"pt": "Um pedido de apagar executado.", "en": null},
+   "chave": ["pedido_id"],
+   "relacoes": [],
+   "dimensoes": [],
+   "colunas": {
+    "pedido_id": {"descricao": {"pt": "Um identificador aleatório do pedido, sem ligação com a pessoa.", "en": null}, "formato": "32 caracteres hexadecimais", "de_onde": "a carga, ao executar"},
+    "pedido_em": {"descricao": {"pt": "O dia do pedido: o dia da revogação com o pedido de apagar.", "en": null}, "formato": "data", "de_onde": "o cadastro: revogado_em"},
+    "executado_em": {"descricao": {"pt": "Quando a carga tirou as linhas.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"},
+    "tabelas_afetadas": {"descricao": {"pt": "As tabelas individuais de onde saíram linhas, separadas por vírgula.", "en": null}, "formato": "texto (lista)", "de_onde": "a carga"}
+   }
+  },
+  "capacitacao_acesso_individual_registro": {
+   "tipo": "tabela",
+   "descricao": {"pt": "Cada leitura do individual de uma pessoa pelo time de enablement, gravada antes de ler; só no caso que a pessoa contesta e pede. A pessoa vê as dela no retrato, sem quem leu.", "en": null},
+   "grao": {"pt": "Uma leitura do individual de uma pessoa.", "en": null},
+   "chave": ["acesso_id"],
+   "relacoes": [{"colunas": ["pessoa_id"], "peca": "pessoa", "colunas_da_peca": ["pessoa_id"], "cardinalidade": "N:1", "so_descritiva": true}],
+   "dimensoes": ["leitor_papel", "motivo"],
+   "colunas": {
+    "acesso_id": {"descricao": {"pt": "Um identificador aleatório da leitura.", "en": null}, "formato": "32 caracteres hexadecimais", "de_onde": "a consulta_individual"},
+    "pessoa_id": {"descricao": {"pt": "O pseudônimo de quem teve o individual lido.", "en": null}, "formato": "64 caracteres hexadecimais", "de_onde": "o pedido da consulta_individual"},
+    "leitor_papel": {"descricao": {"pt": "O papel de quem leu.", "en": null}, "formato": "texto", "valores": ["enablement"], "de_onde": "a consulta_individual"},
+    "leitor_ref": {"descricao": {"pt": "A referência de quem leu na Instalação (um pseudônimo). Não vai ao retrato da pessoa.", "en": null}, "formato": "texto", "de_onde": "o pedido da consulta_individual"},
+    "motivo": {"descricao": {"pt": "Por que leu: só a contestação que a pessoa pediu.", "en": null}, "formato": "texto", "valores": ["contestacao_a_pedido"], "de_onde": "o pedido da consulta_individual"},
+    "pedido_ref": {"descricao": {"pt": "A referência da contestação que abriu a leitura.", "en": null}, "formato": "texto", "de_onde": "o pedido da consulta_individual"},
+    "tabelas_lidas": {"descricao": {"pt": "As tabelas lidas, separadas por vírgula.", "en": null}, "formato": "texto (lista)", "de_onde": "o pedido da consulta_individual"},
+    "em": {"descricao": {"pt": "Quando a leitura foi registrada; a leitura vem depois.", "en": null}, "formato": "data e hora UTC", "de_onde": "a consulta_individual"}
+   }
+  },
+  "capacitacao_carga_custo": {
+   "tipo": "tabela",
+   "descricao": {"pt": "O custo de cada rodada da carga, por etapa, sem pessoa: as conversas julgadas, os tokens e o que ficou de fora pelo teto e pelo orçamento.", "en": null},
+   "grao": {"pt": "Uma etapa de uma rodada.", "en": null},
+   "chave": ["carregado_em", "etapa"],
+   "relacoes": [],
+   "dimensoes": ["etapa"],
+   "colunas": {
+    "carregado_em": {"descricao": {"pt": "Quando a rodada começou.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"},
+    "etapa": {"descricao": {"pt": "A etapa da rodada que gastou.", "en": null}, "formato": "texto", "valores": ["juiz", "segunda_leitura", "descoberta"], "de_onde": "a carga"},
+    "conversas": {"descricao": {"pt": "Quantas conversas a etapa julgou. Não mede a qualidade do julgamento.", "en": null}, "formato": "inteiro", "de_onde": "a carga"},
+    "tokens_entrada": {"descricao": {"pt": "Os tokens de entrada da etapa.", "en": null}, "formato": "inteiro", "de_onde": "o modelo"},
+    "tokens_saida": {"descricao": {"pt": "Os tokens de saída da etapa.", "en": null}, "formato": "inteiro", "de_onde": "o modelo"},
+    "fora_por_teto": {"descricao": {"pt": "Quantas conversas ficaram de fora pelo teto por pessoa.", "en": null}, "formato": "inteiro", "de_onde": "a carga"},
+    "fora_por_orcamento": {"descricao": {"pt": "Quantas conversas ficaram de fora porque o orçamento da rodada acabou.", "en": null}, "formato": "inteiro", "de_onde": "a carga"}
    }
   }
  }

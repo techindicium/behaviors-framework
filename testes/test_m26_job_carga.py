@@ -65,7 +65,8 @@ class Carga(unittest.TestCase):
     def test_sintetico_so_pessoas_ficticias(self):
         r = self.rodar(sintetico_sp="7:20")
         self.assertEqual(r["pessoas"], 20)
-        self.assertEqual(self.consulta("SELECT DISTINCT aceite_ref, origem FROM pessoa"), [("sintetico", "sintetico")])
+        self.assertEqual(self.consulta("SELECT DISTINCT aceite_versao_termo, origem_cadastro FROM pessoa"),
+                         [("sintetico", "sintetico")])
         times = {t for (t,) in self.consulta("SELECT DISTINCT time_id FROM pessoa")}
         self.assertTrue(times <= {t for t, _ in tp.TIMES_FICTICIOS})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM pessoa_nivel_observado")[0][0], 20)
@@ -79,7 +80,7 @@ class Carga(unittest.TestCase):
                                         "nao_e_objeto": 1})
         motivos = {m for (m,) in self.consulta("SELECT motivo FROM capacitacao_carga_recusada")}
         self.assertTrue(motivos <= set(tp.MOTIVOS))
-        self.assertEqual(self.consulta("SELECT DISTINCT origem, time_id FROM pessoa"), [("teste_r2", None)])
+        self.assertEqual(self.consulta("SELECT DISTINCT origem_cadastro, time_id FROM pessoa"), [("teste_r2", None)])
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada WHERE conversa_id = '" + "f" * 64 + "'"),
                          [(0,)])
         despejo = "\n".join(str(l) for n in tp.TABELAS for l in self.consulta(f"SELECT * FROM {n}"))

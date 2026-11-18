@@ -5,17 +5,20 @@
  "pecas": {
   "pessoa": {
    "tipo": "tabela",
-   "descricao": {"pt": "As pessoas cujas conversas o módulo julgou, só pelo pseudônimo. Nenhum nome, e-mail nem identificador da conta.", "en": null},
+   "descricao": {"pt": "As pessoas que deram o aceite (vigente ou revogado sem pedido de apagar), só pelo pseudônimo, e as pessoas das fontes da fase 1. Nenhum nome, e-mail nem identificador da conta. Quem nunca aceitou não tem linha.", "en": null},
    "grao": {"pt": "Uma pessoa.", "en": null},
    "chave": ["pessoa_id"],
    "relacoes": [],
-   "dimensoes": ["aceite_ref", "time_id", "origem"],
+   "dimensoes": ["time_id", "aceite_estado", "aceite_versao_termo", "origem_cadastro"],
    "colunas": {
-    "pessoa_id": {"descricao": {"pt": "O pseudônimo da pessoa: o HMAC-SHA256 do identificador dela com o sal da Instalação. Sem o sal, não se volta ao identificador.", "en": null}, "formato": "64 caracteres hexadecimais", "de_onde": "consolidado-pessoa/1: pessoa_id"},
-    "aceite_ref": {"descricao": {"pt": "A autorização que permite julgar as conversas da pessoa: a referência da decisão (R<n>-AAAA-MM-DD), o aceite do cadastro (T<versão do termo>-AAAA-MM-DD) ou sintetico.", "en": null}, "formato": "texto", "de_onde": "consolidado-pessoa/1: aceite_ref, ou cadastro.aceite_ref"},
-    "time_id": {"descricao": {"pt": "O time da pessoa. Na fase 1 só a pessoa sintética tem time (fictício); a real fica nula.", "en": null}, "formato": "texto ou nulo", "de_onde": "calculado na carga, do pseudônimo, só para a pessoa sintética"},
-    "origem": {"descricao": {"pt": "De onde vieram as conversas da pessoa.", "en": null}, "formato": "texto", "valores": ["sintetico", "teste_r2", "cadastro"], "de_onde": "calculado na carga, do aceite_ref; cadastro: cadastro.pessoas"},
-    "carregado_em": {"descricao": {"pt": "Quando a carga gravou a linha.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"}
+    "pessoa_id": {"descricao": {"pt": "O pseudônimo da pessoa: o HMAC-SHA256 do identificador dela com o sal da Instalação. Sem o sal, não se volta ao identificador.", "en": null}, "formato": "64 caracteres hexadecimais", "de_onde": "consolidado-pessoa/1: pessoa_id, ou cadastro.pessoas"},
+    "time_id": {"descricao": {"pt": "O código do time da pessoa na Instalação, nunca um nome. A pessoa do cadastro tem o time do cadastro; a sintética, um time fictício; a das conversas da fase 1, nulo.", "en": null}, "formato": "texto ou nulo", "de_onde": "o cadastro; na pessoa sintética, calculado na carga do pseudônimo"},
+    "aceite_estado": {"descricao": {"pt": "O estado do aceite: ativo ou revogado. A revogada sem pedido de apagar continua aqui, porque as conversas antigas dela ainda apontam para a linha.", "en": null}, "formato": "texto", "valores": ["ativo", "revogado"], "de_onde": "o cadastro; nas fontes da fase 1, ativo"},
+    "aceite_versao_termo": {"descricao": {"pt": "A versão do termo que a pessoa aceitou. Nas fontes da fase 1, que não têm termo, a referência da decisão (R<n>-AAAA-MM-DD) ou sintetico.", "en": null}, "formato": "texto", "de_onde": "o cadastro; nas fontes da fase 1, consolidado-pessoa/1: aceite_ref"},
+    "aceite_em": {"descricao": {"pt": "O instante do aceite, em UTC: só a conversa que começa nele ou depois entra. Nulo nas fontes da fase 1.", "en": null}, "formato": "data e hora UTC ou nulo", "de_onde": "o cadastro"},
+    "revogado_em": {"descricao": {"pt": "O dia da revogação; nulo enquanto o aceite vale.", "en": null}, "formato": "data ou nulo", "de_onde": "o cadastro"},
+    "origem_cadastro": {"descricao": {"pt": "De onde veio a pessoa: o cadastro da Instalação (instalacao), o aceite pelo BEP (bep) ou as fontes da fase 1 (sintetico, teste_r2). Só a pessoa das fontes da fase 1 sai quando fica sem conversa julgada.", "en": null}, "formato": "texto", "valores": ["instalacao", "bep", "sintetico", "teste_r2"], "de_onde": "a carga"},
+    "atualizado_em": {"descricao": {"pt": "Quando a carga gravou a linha pela última vez.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"}
    }
   },
   "conversa_julgada": {

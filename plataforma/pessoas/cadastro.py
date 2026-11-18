@@ -4,7 +4,8 @@ O adaptador do cadastro só lê; o núcleo decide. `Cadastro.ler()` devolve um a
 `{identidade, outras, time_id, versao_termo, estado, em, revogado_em, apagar}`, em que:
 - `identidade` é a identidade principal da pessoa, e `outras`, as dela noutras fontes (a mesma pessoa, o mesmo
   pseudônimo);
-- `estado` é `ativo` ou `revogado`; `em` e `revogado_em` são datas (AAAA-MM-DD);
+- `estado` é `ativo` ou `revogado`; `em` é a data e hora do aceite (`AAAA-MM-DDTHH:MM:SSZ`, P6: só a conversa que
+  começa depois dele entra) e `revogado_em`, uma data (AAAA-MM-DD);
 - `apagar` é o pedido de apagar o passado, só com a revogação.
 
 Sem cadastro, nada é coletado (fechado por padrão). Daqui saem, só em memória:
@@ -26,7 +27,7 @@ import tabelas_pessoas as tp
 
 ESTADOS = ("ativo", "revogado")
 CAMPOS = ("identidade", "outras", "time_id", "versao_termo", "estado", "em", "revogado_em", "apagar")
-ORIGEM = "cadastro"
+ORIGEM = "instalacao"  # o cadastro da Instalação; `bep` é o aceite que vem do BEP pelo canal (fase 3)
 SAL_VARIAVEL = "BEP_PESSOAS_SAL"
 _DIA = re.compile(r"\d{4}-\d{2}-\d{2}")
 _VERSAO = re.compile(r"\d{1,3}")
@@ -66,8 +67,9 @@ def conferir(aceites) -> list[dict]:
             raise CadastroRecusado(f"{onde}: time_id fora do formato")
         if not isinstance(a["versao_termo"], str) or not _VERSAO.fullmatch(a["versao_termo"]):
             raise CadastroRecusado(f"{onde}: versao_termo deve ser um número de até 3 dígitos")
-        if a["estado"] not in ESTADOS or not isinstance(a["em"], str) or not _DIA.fullmatch(a["em"]):
-            raise CadastroRecusado(f"{onde}: estado fora de {ESTADOS}, ou em fora de AAAA-MM-DD")
+        if a["estado"] not in ESTADOS or contrato.instante_utc(a["em"]) is None:
+            raise CadastroRecusado(f"{onde}: estado fora de {ESTADOS}, ou em fora de data e hora "
+                                   "(AAAA-MM-DDTHH:MM:SSZ; P6: o aceite vale do instante, não do dia)")
         revogado = a["estado"] == "revogado"
         if revogado != (isinstance(a["revogado_em"], str) and bool(_DIA.fullmatch(a["revogado_em"]))) \
                 or (not revogado and a["revogado_em"] is not None):
@@ -81,23 +83,32 @@ def conferir(aceites) -> list[dict]:
     return aceites
 
 
-def _vigente(a: dict, em: str) -> bool:
-    return a["estado"] == "ativo" and a["em"] <= em
+def _limite(em: str):
+    """O instante até onde o aceite já vale: a data e hora dada ou, com a data sozinha, o fim daquele dia (UTC)."""
+    if isinstance(em, str) and _DIA.fullmatch(em):
+        return contrato.instante_utc(f"{em}T23:59:59Z")
+    quando = contrato.instante_utc(em)
+    if quando is None:
+        raise ValueError("em deve ser AAAA-MM-DD ou uma data e hora")
+    return quando
+
+
+def _vigente(a: dict, limite) -> bool:
+    return a["estado"] == "ativo" and contrato.instante_utc(a["em"]) <= limite
 
 
 class Ligacao:
-    """As identidades de quem tem aceite vigente em `em` (AAAA-MM-DD), só em memória. O aceite conta a partir da
-    data dele; o revogado não conta mais."""
+    """As identidades de quem tem aceite vigente em `em` (a data e hora da rodada; a data sozinha vale até o fim do
+    dia), só em memória. O aceite conta a partir do instante dele (P6); o revogado não conta mais."""
 
     def __init__(self, aceites, em: str):
-        if not isinstance(em, str) or not _DIA.fullmatch(em[:10]):
-            raise ValueError("em deve começar por AAAA-MM-DD")
+        limite = _limite(em)
         self._de: dict[str, str] = {}
         self._desde: dict[str, str] = {}
         for a in conferir(aceites):
-            if _vigente(a, em[:10]):
+            if _vigente(a, limite):
                 principal = _chave(a["identidade"])
-                self._desde[principal] = a["em"]
+                self._desde[principal] = contrato.texto_utc(contrato.instante_utc(a["em"]))
                 for x in [a["identidade"], *a["outras"]]:
                     self._de[_chave(x)] = principal
 
@@ -110,7 +121,8 @@ class Ligacao:
         return self._de.get(_chave(bruta)) if isinstance(bruta, str) and bruta.strip() else None
 
     def desde(self, canonica: str) -> str | None:
-        """O dia (AAAA-MM-DD) do aceite da pessoa: só a sessão que começa nele ou depois entra (§5.2)."""
+        """O instante do aceite da pessoa, em UTC (`AAAA-MM-DDTHH:MM:SSZ`): só a sessão que começa nele ou depois
+        entra (§5.2, P6)."""
         return self._desde.get(canonica)
 
     def __repr__(self) -> str:
@@ -118,20 +130,24 @@ class Ligacao:
 
 
 def aceite_ref(a: dict) -> str:
-    """A referência do aceite na tabela: a versão do termo e a data (`T<versão>-AAAA-MM-DD`)."""
-    return f"T{a['versao_termo']}-{a['em']}"
+    """A referência do aceite no consolidado: a versão do termo e o dia, em UTC, do aceite (`T<versão>-AAAA-MM-DD`)."""
+    return f"T{a['versao_termo']}-{contrato.instante_utc(a['em']).date().isoformat()}"
 
 
 def pessoas(aceites, sal, carregado_em: str, origem: str = ORIGEM) -> list[dict]:
-    """As linhas de `pessoa`: só de quem aceitou até `carregado_em` (vigente ou revogado sem pedido de apagar),
-    pelo pseudônimo. Nenhuma coluna com a identidade."""
-    hoje = carregado_em[:10]
+    """As linhas de `pessoa`, nas colunas da §6.1: só de quem aceitou até `carregado_em` (vigente ou revogado sem
+    pedido de apagar), pelo pseudônimo. Nenhuma coluna com a identidade."""
+    if origem not in tp.ORIGENS_CADASTRO:
+        raise ValueError(f"origem do cadastro fora de {tp.ORIGENS_CADASTRO}")
+    agora = _limite(carregado_em)
     linhas = []
     for a in conferir(aceites):
-        if a["em"] > hoje or a["apagar"]:
+        if contrato.instante_utc(a["em"]) > agora or a["apagar"]:
             continue
-        linhas.append({"pessoa_id": contrato.pessoa_id(a["identidade"], sal), "aceite_ref": aceite_ref(a),
-                       "time_id": a["time_id"], "origem": origem, "carregado_em": carregado_em})
+        linhas.append({"pessoa_id": contrato.pessoa_id(a["identidade"], sal), "time_id": a["time_id"],
+                       "aceite_estado": a["estado"], "aceite_versao_termo": a["versao_termo"],
+                       "aceite_em": contrato.texto_utc(contrato.instante_utc(a["em"])),
+                       "revogado_em": a["revogado_em"], "origem_cadastro": origem, "atualizado_em": carregado_em})
     return sorted(linhas, key=lambda l: l["pessoa_id"])
 
 
@@ -165,7 +181,7 @@ class AdaptadorSintetico(Cadastro):
 
     nome = "sintetico"
 
-    def __init__(self, semente: int, quantas: int, em: str = "2026-09-01"):
+    def __init__(self, semente: int, quantas: int, em: str = "2026-09-01T00:00:00Z"):
         self.semente, self.quantas, self.em = semente, quantas, em
 
     def ler(self) -> list[dict]:

@@ -13,6 +13,7 @@ só importa a biblioteca padrão.
 from __future__ import annotations
 
 import copy
+import datetime as dt
 import hashlib
 import hmac
 import json
@@ -65,6 +66,35 @@ def pessoa_id(identificador: str, sal) -> str:
 def conversa_id(sessao: str, sal) -> str:
     """O id da conversa no consolidado: o HMAC do id da sessão com o mesmo sal (o id cru não sai da máquina)."""
     return _hmac(sessao.strip() if isinstance(sessao, str) else sessao, sal)
+
+
+# ------------------------------------------------------------------------------------------------ o instante
+
+INSTANTE = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:\d{2})?")
+
+
+def instante_utc(texto) -> dt.datetime | None:
+    """Uma data e hora ISO (`AAAA-MM-DDTHH:MM[:SS[.f]]`, com `Z`, com fuso ou sem, que conta como UTC), em UTC.
+    A fração vai de 1 a 9 dígitos (o `fromisoformat` do 3.9 só lê 3 ou 6: aqui ela é ajustada a 6 antes). A data
+    sozinha e o que não é instante dão None: comparar por dia deixa entrar o que veio antes no mesmo dia."""
+    m = INSTANTE.fullmatch(texto.strip()) if isinstance(texto, str) else None
+    if not m:
+        return None
+    base, segundos, fracao, fuso = m.groups()
+    normal = f"{base}:{segundos or '00'}.{(fracao or '0')[:6].ljust(6, '0')}"
+    normal += "+00:00" if fuso in (None, "Z") else fuso
+    try:
+        quando = dt.datetime.fromisoformat(normal)
+    except ValueError:
+        return None
+    if quando.tzinfo is None:
+        return quando.replace(tzinfo=dt.timezone.utc)
+    return quando.astimezone(dt.timezone.utc)
+
+
+def texto_utc(quando: dt.datetime) -> str:
+    """O instante em texto, UTC, até os segundos: `AAAA-MM-DDTHH:MM:SSZ`."""
+    return quando.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 # ------------------------------------------------------------------------------------------------ a etapa (D84)

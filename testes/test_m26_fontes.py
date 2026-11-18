@@ -41,7 +41,7 @@ NAO_ACEITOU = "pessoa-b@exemplo.invalid"
 TEXTO_DE_B = "texto-que-so-a-pessoa-b-escreveu"
 
 
-def aceite(identidade, outras=(), estado="ativo", em="2026-10-01", revogado_em=None, apagar=False):
+def aceite(identidade, outras=(), estado="ativo", em="2026-10-01T00:00:00Z", revogado_em=None, apagar=False):
     return {"identidade": identidade, "outras": list(outras), "time_id": None, "versao_termo": "1", "estado": estado,
             "em": em, "revogado_em": revogado_em, "apagar": apagar}
 
@@ -141,7 +141,7 @@ class Listagem(SemRede):
     def test_o_adaptador_recebe_so_as_identidades_vigentes(self):
         d = Duble([sessao(1, ACEITOU)])
         lig = ligacao(aceite(ACEITOU, [OUTRA_DA_A]), aceite(NAO_ACEITOU, estado="revogado", revogado_em="2026-11-01"),
-                      aceite("pessoa-c@exemplo.invalid", em="2026-12-01"))
+                      aceite("pessoa-c@exemplo.invalid", em="2026-12-01T00:00:00Z"))
         interface.coletar(d, JANELA, lig, SAL, None, FECHADAS_ATE)
         self.assertEqual(sorted(d.listou_com), sorted([ACEITOU, OUTRA_DA_A]))
 
@@ -338,15 +338,19 @@ class DonoEDataDoAceite(SemRede):
                    s(2, "2026-10-25T09:00:00Z", "2026-10-25T10:00:00Z"),
                    s(3, None, "2026-10-26T10:00:00Z"),   # F1-b: sem início, fica fora (o fim não diz o começo)
                    s(4, None, None),
-                   s(5, "2026-10-20T00:30:00Z", "2026-10-20T01:00:00Z"),  # no dia do aceite, entra
-                   s(6, "2026-10-20T03:00:00+05:00", "2026-10-20T04:00:00+05:00"),  # P11: 19/10 em UTC, fora
-                   s(7, "2026-10-19T22:00:00-03:00", "2026-10-19T23:00:00-03:00")])  # 20/10 em UTC, entra
-        lig = cadastro.Ligacao([aceite(ACEITOU, em="2026-10-20")], "2026-11-01")
+                   s(5, "2026-10-20T00:30:00Z", "2026-10-20T01:00:00Z"),  # P6: no dia, antes da hora do aceite
+                   s(6, "2026-10-20T19:59:59+05:00", "2026-10-20T21:00:00+05:00"),  # P11: 14h59 UTC; fora
+                   s(7, "2026-10-20T13:00:00-03:00", "2026-10-20T14:00:00-03:00"),  # 16h UTC, depois; entra
+                   s(8, "2026-10-20T15:00:00Z", "2026-10-20T15:30:00Z")])  # no instante do aceite, entra
+        lig = cadastro.Ligacao([aceite(ACEITOU, em="2026-10-20T15:00:00Z")], "2026-11-01")
         janela = {"inicio": "2026-10-01T00:00:00Z", "fim": "2026-11-01T00:00:00Z"}
         conversas, resumo = interface.coletar(d, janela, lig, SAL, None, "2026-11-01T00:00:00Z")
-        self.assertEqual(d.buscadas, ["sessao-2", "sessao-5", "sessao-7"])
+        self.assertEqual(d.buscadas, ["sessao-2", "sessao-7", "sessao-8"])
         self.assertEqual((len(conversas), resumo["listadas"], resumo["abertas"]), (3, 3, 0))
-        self.assertEqual(lig.desde(ACEITOU), "2026-10-20")
+        # a sem início sai sem busca, contada como data ilegível; a de antes do aceite nem é contada
+        self.assertEqual(resumo["recusadas"], [{"linha": 3, "motivo": "data_ilegivel"},
+                                               {"linha": 4, "motivo": "data_ilegivel"}])
+        self.assertEqual(lig.desde(ACEITOU), "2026-10-20T15:00:00Z")
         self.assertIsNone(lig.desde(NAO_ACEITOU))
 
     def test_f1b_o_inicio_do_cabecalho_e_conferido_antes_da_mascara(self):
@@ -356,18 +360,45 @@ class DonoEDataDoAceite(SemRede):
                     "inicio": "2026-10-25T09:00:00Z", "fim": "2026-10-25T10:00:00Z", "texto": TEXTO_DE_B,
                     "inicio_no_cabecalho": no_cabecalho}
 
-        d = Duble([s(1, "2026-10-05T09:00:00Z"), s(2, None), s(3, "não é data"), s(4, "2026-10-20T03:00:00+05:00")])
+        d = Duble([s(1, "2026-10-05T09:00:00Z"), s(2, None), s(3, "não é data"), s(4, "2026-10-20T03:00:00+05:00"),
+                   s(5, "2026-10-20")])  # o dia sozinho não é instante
         mascaradas = []
         masc = mascara.mascarar_conversa
-        lig = cadastro.Ligacao([aceite(ACEITOU, em="2026-10-20")], "2026-11-01")
+        lig = cadastro.Ligacao([aceite(ACEITOU, em="2026-10-20T00:00:00Z")], "2026-11-01")
         with mock.patch.object(mascara, "mascarar_conversa", lambda l, n=None: mascaradas.append(l) or masc(l, n)):
             conversas, resumo = interface.coletar(d, {"inicio": "2026-10-01T00:00:00Z", "fim": "2026-11-01T00:00:00Z"},
                                                   lig, SAL, None, "2026-11-01T00:00:00Z")
         self.assertEqual((conversas, mascaradas), ([], []))
-        self.assertEqual(resumo["recusadas"], [{"linha": n, "motivo": "antes_do_aceite"} for n in (1, 2, 3, 4)])
+        self.assertEqual(resumo["recusadas"], [{"linha": 1, "motivo": "antes_do_aceite"},
+                                               {"linha": 2, "motivo": "data_ilegivel"},
+                                               {"linha": 3, "motivo": "data_ilegivel"},
+                                               {"linha": 4, "motivo": "antes_do_aceite"},
+                                               {"linha": 5, "motivo": "data_ilegivel"}])
         self.assertNotIn(TEXTO_DE_B, json.dumps(resumo))
         import tabelas_pessoas
-        self.assertIn("antes_do_aceite", tabelas_pessoas.MOTIVOS)
+        self.assertLessEqual({"antes_do_aceite", "data_ilegivel"}, set(tabelas_pessoas.MOTIVOS))
+
+    def test_a_fracao_de_segundo_de_qualquer_tamanho_se_le(self):
+        """O `fromisoformat` do 3.9 só lê 3 ou 6 dígitos; a leitura própria aceita de 1 a 9 e não recusa por isso."""
+        for texto, esperado in (("2026-10-25T09:00:00.25Z", "2026-10-25T09:00:00.250000+00:00"),
+                                ("2026-10-25T09:00:00.12345Z", "2026-10-25T09:00:00.123450+00:00"),
+                                ("2026-10-25T09:00:00.123456789+00:00", "2026-10-25T09:00:00.123456+00:00"),
+                                ("2026-10-25T06:00:00.5-03:00", "2026-10-25T09:00:00.500000+00:00"),
+                                ("2026-10-25T09:00Z", "2026-10-25T09:00:00+00:00")):
+            with self.subTest(texto=texto):
+                self.assertEqual(contrato.instante_utc(texto).isoformat(), esperado)
+        for ruim in ("2026-10-25", "2026-10-25T09:00:00.Z", "2026-13-25T09:00:00Z", None, 5):
+            self.assertIsNone(contrato.instante_utc(ruim), ruim)
+
+        def s(n, inicio):
+            return {"sessao": f"sessao-{n}", "identidade": ACEITOU, "superficie": "code", "inicio": inicio,
+                    "fim": "2026-10-25T10:00:00Z", "texto": "Quero um resumo."}
+
+        d = Duble([s(1, "2026-10-25T09:00:00.25Z"), s(2, "2026-10-25T09:00:00.12345Z")])
+        lig = cadastro.Ligacao([aceite(ACEITOU, em="2026-10-20T00:00:00.5Z")], "2026-11-01")
+        conversas, resumo = interface.coletar(d, {"inicio": "2026-10-01T00:00:00Z", "fim": "2026-11-01T00:00:00Z"},
+                                              lig, SAL, None, "2026-11-01T00:00:00Z")
+        self.assertEqual((len(conversas), resumo["recusadas"]), (2, []))
 
     def test_f2_o_dono_na_chave_email(self):
         """A P9 da 7a: o dono noutra chave do cabeçalho também é conferido."""

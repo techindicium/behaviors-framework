@@ -26,7 +26,8 @@ import datetime as dt
 import re
 
 import semantica
-from tabelas_pessoas import TABELAS, Destino, ErroDoDestino, conferir_config, nome_valido
+from tabelas_pessoas import (DA_EMPRESA, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS, VERSOES_ANTERIORES, Destino,
+                             ErroDoDestino, conferir_config, nome_valido)
 
 TIPO = {"texto": "STRING", "inteiro": "BIGINT", "logico": "BOOLEAN", "data": "DATE", "data_hora": "TIMESTAMP"}
 PROPRIEDADE = "bep.semantica.pessoas"
@@ -129,7 +130,8 @@ class Adaptador(Destino):
         for logico, (colunas, _) in TABELAS.items():
             tem = self._colunas_de(logico)
             if tem and tem != [c for c, _ in colunas]:
-                if self._marcada(logico):  # C4: uma versão anterior da própria carga; o MERGE falharia no meio
+                # C4: uma versão anterior da própria carga (a marca, ou as colunas de `VERSOES_ANTERIORES`)
+                if tuple(tem) == VERSOES_ANTERIORES.get(logico) or self._marcada(logico):
                     raise ErroDoDestino(f"a tabela {logico} é de uma versão anterior da carga, com outras colunas: "
                                         "recriar com o OK do admin; nada foi apagado")
                 raise ErroDoDestino(f"a tabela {logico} já existe com outras colunas e não é da carga: nada foi "
@@ -152,12 +154,13 @@ class Adaptador(Destino):
             self._sql(merge(self._nome(logico), temp, colunas, chave), rotulo=f"MERGE de {logico}")
 
     def gravar(self, fonte: str, marca: str, carregado_em: str, dados: dict[str, list[dict]],
-               recusadas: list[dict]) -> None:
+               recusadas: list[dict], substituir: bool = True) -> None:
         """A ordem da interface. As retiradas da C1 são calculadas aqui, de leituras simples (só identificadores, que
         não saem deste processo), e aplicadas por `MERGE ... DELETE`: nada de `DELETE` com subconsulta."""
         julgada = self._nome("conversa_julgada")
         novas = {l["conversa_id"] for l in dados.get("conversa_julgada", [])}
-        if "conversa_julgada" in dados:  # a fonte substitui o que trouxe antes (C1)
+        troca = substituir and "conversa_julgada" in dados
+        if troca:  # a fonte substitui o que trouxe antes (C1)
             antigas = self._sql(f"SELECT conversa_id, pessoa_id FROM {julgada} WHERE fonte_carga = :fonte",
                                 {"fonte": fonte}, "C1: as conversas antigas da fonte")
             self._apagar("pessoa_nivel_observado", "pessoa_id", {p for c, p in antigas if c not in novas},
@@ -173,13 +176,15 @@ class Adaptador(Destino):
             self._merge(logico, dados.get(logico, []))
         self._merge("capacitacao_carga_recusada", [{**r, "fonte": fonte, "marca": marca, "carregado_em": carregado_em}
                                                    for r in recusadas])
-        if "conversa_julgada" in dados:  # a pessoa sem conversa julgada sai, com o nível
+        if troca:  # a pessoa das fontes da fase 1 sem conversa julgada sai, com o nível; a do cadastro fica
             com_conversa = set(self._valores(f"SELECT DISTINCT pessoa_id FROM {julgada}", None,
                                              "C1: as pessoas com conversa"))
+            da_fase_1 = set(self._valores(f"SELECT pessoa_id FROM {self._nome('pessoa')} WHERE origem_cadastro IN "
+                                          "(:o1, :o2)", {"o1": ORIGENS_FASE_1[0], "o2": ORIGENS_FASE_1[1]},
+                                          "C1: as pessoas das fontes da fase 1"))
             for logico in ("pessoa_nivel_observado", "pessoa"):
-                sem = set(self._valores(f"SELECT DISTINCT pessoa_id FROM {self._nome(logico)}", None,
-                                        f"C1: as pessoas de {logico}")) - com_conversa
-                self._apagar(logico, "pessoa_id", sem, f"C1: a pessoa sem conversa julgada, em {logico}")
+                self._apagar(logico, "pessoa_id", da_fase_1 - com_conversa,
+                             f"C1: a pessoa sem conversa julgada, em {logico}")
         self._merge("capacitacao_carga_estado", [{
             "fonte": fonte, "marca": marca, "carregado_em": carregado_em, "recusadas": len(recusadas),
             "linhas": sum(len(dados.get(n, [])) for n in ("conversa_julgada", "pessoa_ocorrencia"))}])
@@ -208,6 +213,72 @@ class Adaptador(Destino):
 
     def gravar_nivel(self, linhas: list[dict]) -> None:
         self._merge("pessoa_nivel_observado", linhas)
+
+    # ---- 3b
+
+    def _ler(self, logico: str, rotulo: str, onde: str = "", parametros: dict | None = None) -> list[dict]:
+        colunas = TABELAS[logico][0]
+        linhas = self._sql(f"SELECT {', '.join(c for c, _ in colunas)} FROM {self._nome(logico)} {onde}", parametros,
+                           rotulo)
+        return [{c: (v.isoformat() if isinstance(v, (dt.date, dt.datetime)) else v)
+                 for (c, _), v in zip(colunas, r)} for r in linhas]
+
+    def gravar_pessoas(self, linhas: list[dict]) -> None:
+        self._merge("pessoa", linhas)
+
+    def apagar_pessoas(self, pedidos: list[dict], executado_em: str) -> int:
+        """Lê quais tabelas têm a pessoa, apaga por `MERGE ... DELETE` e grava o registro por último: se cair no meio,
+        a próxima rodada acha o que sobrou e registra."""
+        registrados = []
+        for p in pedidos:
+            afetadas = [t for t in INDIVIDUAIS if self._sql(
+                f"SELECT 1 FROM {self._nome(t)} WHERE pessoa_id = :p LIMIT 1", {"p": p["pessoa_id"]},
+                f"o apagar: procurar em {t}")]
+            for t in afetadas:
+                self._apagar(t, "pessoa_id", [p["pessoa_id"]], f"o apagar: em {t}")
+            if afetadas:
+                registrados.append({"pedido_id": p["pedido_id"], "pedido_em": p["pedido_em"],
+                                    "executado_em": executado_em, "tabelas_afetadas": ",".join(afetadas)})
+        self._merge("capacitacao_exclusao_registro", registrados)
+        return len(registrados)
+
+    def individuais(self) -> dict[str, list[dict]]:
+        return {t: self._ler(t, f"os agregados: ler {t}") for t in ("pessoa", "conversa_julgada", "pessoa_ocorrencia")}
+
+    def gravar_agregados(self, meses: list[str], dados: dict[str, list[dict]]) -> None:
+        for logico in DA_EMPRESA:
+            if logico not in dados:
+                continue
+            if "mes_ref" in [c for c, _ in TABELAS[logico][0]]:
+                for m in meses:
+                    self._sql(f"DELETE FROM {self._nome(logico)} WHERE mes_ref = :mes", {"mes": m},
+                              f"os agregados: tirar o mês de {logico}")
+            else:
+                self._sql(f"DELETE FROM {self._nome(logico)}", rotulo=f"os agregados: tirar {logico}")
+            self._merge(logico, dados[logico])
+
+    def julgadas(self, conversa_ids: list[str]) -> dict[str, tuple]:
+        if not conversa_ids:
+            return {}
+        self._temporaria("pessoas_carga_conversas", (("conversa_id", "texto"),),
+                         [{"conversa_id": c} for c in conversa_ids], "a idempotência: as conversas (visão)")
+        return {r[0]: (r[1], r[2]) for r in self._sql(
+            f"SELECT conversa_id, versao_juiz, versao_catalogo FROM {self._nome('conversa_julgada')} WHERE conversa_id "
+            "IN (SELECT conversa_id FROM pessoas_carga_conversas)", rotulo="a idempotência: as já julgadas")}
+
+    def registrar_acesso(self, linha: dict) -> None:
+        self._merge("capacitacao_acesso_individual_registro", [linha])
+
+    def acessos(self, pessoa_id: str) -> list[dict]:
+        return self._ler("capacitacao_acesso_individual_registro", "o retrato: os acessos",
+                         "WHERE pessoa_id = :p ORDER BY em, acesso_id", {"p": pessoa_id})
+
+    def ler_individual(self, pessoa_id: str, tabelas: list[str]) -> dict[str, list[dict]]:
+        return {t: self._ler(t, f"a consulta individual: {t}", "WHERE pessoa_id = :p", {"p": pessoa_id})
+                for t in tabelas}
+
+    def gravar_custo(self, linhas: list[dict]) -> None:
+        self._merge("capacitacao_carga_custo", linhas)
 
     def aplicar_semantica(self, sem: dict) -> list[str]:
         """O comentário de cada tabela e coluna, a chave primária e as estrangeiras (restrições informativas). Se a
