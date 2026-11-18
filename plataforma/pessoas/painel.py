@@ -467,9 +467,8 @@ REGISTRO_NOTA = L("O funil protege quem vê este painel; quem tem acesso ao regi
 
 
 def _funil_do_mes(linhas: list[dict], fim: date) -> list[dict]:
-    """As linhas da última carga até o fim do mês (a carga pode rodar em qualquer dia)."""
-    refs = sorted({str(l["mes_ref"])[:10] for l in linhas if str(l["mes_ref"])[:10] <= fim.isoformat()})
-    return [l for l in linhas if refs and str(l["mes_ref"])[:10] == refs[-1]]
+    """A foto do mês (`mes_foto`, G3): o job regrava só a do mês corrente; a de um mês fechado fica como estava."""
+    return [l for l in linhas if l["mes_foto"] == fim.isoformat()[:7]]
 
 
 def _rotulo_funil(mes: str, degrau: str) -> dict:
