@@ -20,6 +20,8 @@ As regras (os números são de partida, A_CONFIRMAR, painel §8):
   se um time está escondido, os menores visíveis saem junto (`complementar`) até os escondidos somarem 5 pessoas e
   serem ao menos dois; sem visível, sai a da empresa. Entre as faixas da empresa, vale o mesmo (o total dela está à
   vista). As colunas exatas (`gatilhos_com_teto`, `praticou_com_teto`, `conduzidas`) somem com a célula;
+- **o motivo publicado (S1-d):** `menos_de_k_pessoas` e `complementar` são internos; na tabela, os dois saem como
+  `protecao`, para o motivo não dar um teto à célula. A calibração segue com o motivo dela;
 - **a taxa por conversa (R4):** os 10 gatilhos mais recentes de cada pessoa no item (pelo dia, pela conversa, pelo
   behavior e pelo `n`); com menos de 20 conversas entre eles, as duas colunas ficam nulas;
 - **as contagens de pessoas (R5)** são texto: `<5`, `5-9`, `10-19`, ou o número de 20 em diante. As taxas são
@@ -58,7 +60,11 @@ OUTROS = "outros_times"
 RECORTES = (EMPRESA, "time")
 ITENS = ("comportamento", "dimensao")
 FAIXAS_NIVEL = ("1", "2_ou_mais", "sem_evidencia")
-MOTIVOS_SUPRESSAO = ("menos_de_k_pessoas", "em_calibracao", "complementar")
+# S1-d da 7a: o motivo publicado é um só para as duas supressões que protegem. Publicar `menos_de_k_pessoas` dava um teto
+# de 4 à célula, e duas assim, numa conta com sobra de 8, saíam exatas. Os internos ficam só aqui dentro.
+MOTIVOS_SUPRESSAO = ("protecao", "em_calibracao")
+MOTIVOS_INTERNOS = ("menos_de_k_pessoas", "complementar")
+PROTECAO = "protecao"
 
 ESQUEMA_FRENTES = "frentes/1"
 TIPOS_FRENTE = ("workshop", "trilha", "champions", "desafio", "tempo_protegido", "acesso")
@@ -412,9 +418,11 @@ def _frentes(frentes, origem, gravado_em) -> list[dict]:
 
 
 def calcular(individuais: dict[str, list[dict]], catalogo: list[dict], mes_ref, gravado_em: str,
-             frentes: list[dict] = (), origem_frentes: str | None = None) -> dict[str, list[dict]]:
+             frentes: list[dict] = (), origem_frentes: str | None = None,
+             motivos_internos: bool = False) -> dict[str, list[dict]]:
     """As quatro tabelas da empresa no `mes_ref`. `individuais` tem `pessoa`, `conversa_julgada` e
-    `pessoa_ocorrencia`; `frentes` vêm do `ler_frentes`."""
+    `pessoa_ocorrencia`; `frentes` vêm do `ler_frentes`. O motivo de supressão sai como `protecao` (S1-d);
+    `motivos_internos` só serve aos testes, para ver qual regra escondeu a célula, e o job nunca o passa."""
     fim = fim_do_mes(mes_ref)
     inicio = fim - timedelta(days=JANELA_DIAS)
     pessoas = individuais.get("pessoa", [])
@@ -433,5 +441,10 @@ def calcular(individuais: dict[str, list[dict]], catalogo: list[dict], mes_ref, 
         "capacitacao_frente": _frentes(frentes, origem_frentes, gravado_em),
     }
     _observadas_em_faixa(tabelas["capacitacao_cobertura"], tabelas["capacitacao_nivel"])
+    if not motivos_internos:
+        for linhas in tabelas.values():
+            for l in linhas:
+                if l.get("motivo_supressao") in MOTIVOS_INTERNOS:
+                    l["motivo_supressao"] = PROTECAO
     # cada linha nas colunas da tabela, na mesma ordem
     return {nome: [{c: l[c] for c, _ in TABELAS[nome][0]} for l in linhas] for nome, linhas in tabelas.items()}

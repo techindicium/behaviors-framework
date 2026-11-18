@@ -43,11 +43,10 @@ def L(pt: str, en: str) -> dict:
 
 
 FAIXA = L("Prática observada nas conversas com a IA, de quem aceitou participar. Não é proficiência testada nem valor "
-          "de negócio. Serve para capacitar, nunca para avaliar pessoas. Sem nomes; grupos com menos de 5 pessoas não "
-          "aparecem.",
+          "de negócio. Serve para capacitar, nunca para avaliar pessoas. Sem nomes; grupos pequenos não aparecem.",
           "Practice observed in conversations with AI, from people who agreed to take part. It is not tested "
-          "proficiency nor business value. It is for enablement, never for evaluating people. No names; groups with "
-          "fewer than 5 people are not shown.")
+          "proficiency nor business value. It is for enablement, never for evaluating people. No names; small groups "
+          "are not shown.")
 RODAPE = L("O relatório nunca cita pessoas e não serve para avaliação de desempenho. Mostra onde a empresa precisa de "
            "apoio.",
            "The report never names people and is not for performance reviews. It shows where the company needs "
@@ -73,8 +72,7 @@ TIPO_FRENTE = {"workshop": L("Oficina", "Workshop"), "trilha": L("Trilha", "Lear
                "tempo_protegido": L("Tempo protegido", "Protected time"), "acesso": L("Acesso", "Access")}
 SITUACAO_FRENTE = {"planejada": L("planejada", "planned"), "em_andamento": L("em andamento", "in progress"),
                    "concluida": L("concluída", "done"), "cancelada": L("cancelada", "cancelled")}
-MENOS_DE_5 = L("menos de 5 pessoas", "fewer than 5 people")
-# a célula escondida junto com outra (a supressão complementar), ou a da cobertura, que não diz o motivo
+# toda célula escondida para proteger (S1-d da 7a na 3c): um texto só, que não diz o motivo nem dá um teto
 PROTEGIDA = L("oculta, para proteger um grupo pequeno", "hidden, to protect a small group")
 EM_CALIBRACAO = L("em calibração", "calibrating")
 SEM_DADOS = L("sem dados", "no data")
@@ -88,11 +86,11 @@ def _texto(v) -> dict:
 def _pessoas(faixa_texto: str | None) -> dict:
     """A contagem em faixa (R5) nas duas línguas."""
     if faixa_texto is None:
-        return MENOS_DE_5
+        return PROTEGIDA
     if faixa_texto == "0":
         return L("nenhuma pessoa", "no one")
     if faixa_texto == "<5":
-        return L("menos de 5", "fewer than 5")
+        return L("até 4", "up to 4")
     if "-" in faixa_texto:
         a, b = faixa_texto.split("-")
         return L(f"{a} a {b}", f"{a} to {b}")
@@ -114,7 +112,7 @@ def _celula_pratica(l: dict | None) -> dict:
     if l["motivo_supressao"] == "em_calibracao":
         return {"texto": EM_CALIBRACAO, "intensidade": None}
     if l["suprimida"]:
-        return {"texto": PROTEGIDA if l["motivo_supressao"] == "complementar" else MENOS_DE_5, "intensidade": None}
+        return {"texto": PROTEGIDA, "intensidade": None}
     x = _de_cada_10(l["taxa_pessoas"])
     return {"texto": L(f"{x} de cada 10 praticam", f"{x} in 10 practise"), "intensidade": _intensidade(l["taxa_pessoas"])}
 
@@ -255,7 +253,7 @@ def _v1(cobertura_mes, grupos, config) -> dict:
     for g in grupos:
         l = idx.get((g,))
         if l is None or l["suprimida"]:
-            linhas.append(_linha(_nome_do_grupo(g, config), [_celula(PROTEGIDA if l else MENOS_DE_5)]
+            linhas.append(_linha(_nome_do_grupo(g, config), [_celula(PROTEGIDA)]
                                  + [_celula(TRACO)] * 4))
             continue
         linhas.append(_linha(_nome_do_grupo(g, config), [
@@ -339,8 +337,7 @@ def _v4(nivel_mes, grupos, config) -> dict:
         cels = []
         for f in agregados.FAIXAS_NIVEL:
             l = idx.get((g, f))
-            cels.append(_celula(MENOS_DE_5 if l is None or (l["suprimida"] and l["motivo_supressao"] != "complementar")
-                                else PROTEGIDA if l["suprimida"] else _pessoas(l["pessoas"])))
+            cels.append(_celula(PROTEGIDA if l is None or l["suprimida"] else _pessoas(l["pessoas"])))
         l = idx.get((g, "1"))
         mov = None if l is None else l["movimento_trimestre"]
         cels.append(_celula(L("poucas reavaliações ou oculto", "few reassessments, or hidden") if mov is None
@@ -363,7 +360,7 @@ def _v5(cobertura_mes, grupos, config) -> dict:
         if g == agregados.EMPRESA:
             continue
         l = idx.get((g,))
-        obs = MENOS_DE_5 if l is None else PROTEGIDA if l["suprimida"] else _pessoas(l["pessoas_observadas"])
+        obs = PROTEGIDA if l is None or l["suprimida"] else _pessoas(l["pessoas_observadas"])
         n = programa.get(g)
         linhas.append(_linha(_nome_do_grupo(g, config), [
             _celula(obs), _celula(_texto(n) if isinstance(n, int) else TRACO),

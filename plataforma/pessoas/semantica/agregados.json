@@ -203,7 +203,7 @@
   "capacitacao_pratica": {
    "tipo": "tabela",
    "descricao": {
-    "pt": "Quantas pessoas de um grupo praticam um behavior ou uma dimensão, numa janela de 90 dias: elegível com 3 gatilhos ou mais, pratica com praticou em 2/3 ou mais deles. Prática observada nas conversas com a IA, de quem aceitou participar. Não é proficiência testada, desempenho nem valor de negócio, e não serve para avaliar pessoas nem para ordenar times. Célula com menos de 5 pessoas elegíveis, ou de behavior em calibração, sai suprimida, sem número. Quando item_tipo é comportamento, item e versao_catalogo apontam para comportamento_catalogo.",
+    "pt": "Quantas pessoas de um grupo praticam um behavior ou uma dimensão, numa janela de 90 dias: elegível com 3 gatilhos ou mais, pratica com praticou em 2/3 ou mais deles. Prática observada nas conversas com a IA, de quem aceitou participar. Não é proficiência testada, desempenho nem valor de negócio, e não serve para avaliar pessoas nem para ordenar times. Célula de grupo pequeno, a que sai junto para protegê-la, e a de behavior em calibração saem suprimidas, sem número. Quando item_tipo é comportamento, item e versao_catalogo apontam para comportamento_catalogo.",
     "en": null
    },
    "grao": {
@@ -244,7 +244,7 @@
     },
     "grupo": {
      "descricao": {
-      "pt": "O código do time, ou empresa, ou outros_times (os times com menos de 5 pessoas, juntos; se não chegam a 5, o menor time visível entra neles).",
+      "pt": "O código do time, ou empresa, ou outros_times (os times pequenos, juntos; se juntos ainda são poucos, o menor time visível entra neles).",
       "en": null
      },
      "formato": "texto",
@@ -364,14 +364,13 @@
     },
     "motivo_supressao": {
      "descricao": {
-      "pt": "Por que a célula não tem número. `complementar`: a célula tinha número, mas sai junto com a de um time escondido, para a dela não sair pela diferença com a empresa.",
+      "pt": "Por que a célula não tem número. `protecao`: escondida para proteger grupos pequenos, seja a do grupo pequeno, seja a que sai junto para a dele não voltar pela diferença; o motivo não diz qual, de propósito. `em_calibracao`: o behavior ainda não decide nada.",
       "en": null
      },
      "formato": "texto ou nulo",
      "valores": [
-      "menos_de_k_pessoas",
-      "em_calibracao",
-      "complementar"
+      "protecao",
+      "em_calibracao"
      ],
      "de_onde": "agregados.py"
     },
@@ -425,7 +424,7 @@
     },
     "grupo": {
      "descricao": {
-      "pt": "O código do time, ou empresa, ou outros_times (os times com menos de 5 pessoas, juntos; se não chegam a 5, o menor time visível entra neles).",
+      "pt": "O código do time, ou empresa, ou outros_times (os times pequenos, juntos; se juntos ainda são poucos, o menor time visível entra neles).",
       "en": null
      },
      "formato": "texto",
@@ -454,7 +453,7 @@
     },
     "pessoas": {
      "descricao": {
-      "pt": "Pessoas do grupo na faixa. Nulo de 1 a 4 (R6) e na célula escondida junto (complementar); 0 quando ninguém do grupo está na faixa.",
+      "pt": "Pessoas do grupo na faixa. Nulo na célula escondida para proteger grupos pequenos (R6); 0 quando ninguém do grupo está na faixa.",
       "en": null
      },
      "formato": "texto: 0, 5-9, 10-19, ou o número de 20 em diante (R5)",
@@ -486,13 +485,12 @@
     },
     "motivo_supressao": {
      "descricao": {
-      "pt": "Por que a faixa não tem número. `complementar`: sai junto com a faixa escondida de outro grupo, ou com outra faixa da empresa, para a escondida não sair pela diferença.",
+      "pt": "Por que a faixa não tem número. `protecao`: escondida para proteger grupos pequenos, seja a do grupo pequeno, seja a que sai junto para a dele não voltar pela diferença; o motivo não diz qual, de propósito.",
       "en": null
      },
      "formato": "texto ou nulo",
      "valores": [
-      "menos_de_k_pessoas",
-      "complementar"
+      "protecao"
      ],
      "de_onde": "agregados.py"
     },
@@ -551,7 +549,7 @@
     },
     "grupo": {
      "descricao": {
-      "pt": "O código do time, ou empresa, ou outros_times (os times com menos de 5 pessoas, juntos; se não chegam a 5, o menor time visível entra neles).",
+      "pt": "O código do time, ou empresa, ou outros_times (os times pequenos, juntos; se juntos ainda são poucos, o menor time visível entra neles).",
       "en": null
      },
      "formato": "texto",
@@ -623,7 +621,7 @@
     },
     "suprimida": {
      "descricao": {
-      "pt": "Se o grupo tem menos de 5 pessoas: sem número nenhum.",
+      "pt": "Se a célula está escondida para proteger grupos pequenos: sem número nenhum. Não diz se o grupo é pequeno ou se saiu junto com outro.",
       "en": null
      },
      "formato": "lógico",

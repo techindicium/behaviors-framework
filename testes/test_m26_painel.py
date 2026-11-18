@@ -205,7 +205,7 @@ def celula(recorte, grupo, item, mes, taxa, versao="v1", item_tipo="dimensao"):
     return {"recorte": recorte, "grupo": grupo, "item_tipo": item_tipo, "item": item, "mes_ref": mes,
             "versao_catalogo": versao, "pessoas_elegiveis": "10-19", "pessoas_praticam": "5-9",
             "taxa_pessoas": taxa, "suprimida": taxa is None,
-            "motivo_supressao": None if taxa is not None else "menos_de_k_pessoas"}
+            "motivo_supressao": None if taxa is not None else "protecao"}
 
 
 class Tendencia(unittest.TestCase):
@@ -306,9 +306,12 @@ class RetornoDaCritica(unittest.TestCase):
             texto = l["celulas"][-1]["texto"]["pt"]
             self.assertTrue(texto == "—" or texto.endswith("%"), texto)
 
-    def test_celula_complementar_nao_diz_menos_de_5(self):
-        c = painel._celula_pratica({"motivo_supressao": "complementar", "suprimida": True})
+    def test_celula_protegida_nao_diz_quantas(self):
+        """S1-d: toda célula escondida por proteção diz só que está protegida, sem "menos de 5"."""
+        c = painel._celula_pratica({"motivo_supressao": "protecao", "suprimida": True})
         self.assertEqual(c["texto"], painel.PROTEGIDA)
+        self.assertNotIn("5", c["texto"]["pt"] + c["texto"]["en"])
+        self.assertEqual(painel._pessoas(None), painel.PROTEGIDA)
 
 
 class RelatorioMensal(unittest.TestCase):
