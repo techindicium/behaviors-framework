@@ -128,9 +128,10 @@ CONTROLE = ("capacitacao_carga_estado", "capacitacao_carga_recusada")
 MOTIVOS = ("nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da_lista", "falta_campo",
            "fora_do_formato", "conversa_repetida", "sem_conversa", "pessoa_diferente", "ocorrencia_repetida",
            "false_sem_clausula", "na_sem_motivo", "motivo_fora_de_na", "conversa_recusada",
-           "behavior_fora_do_catalogo", "sem_identidade", "identidade_diferente", "outro")
+           "behavior_fora_do_catalogo", "sem_identidade", "identidade_diferente", "antes_do_aceite", "outro")
 # `sem_identidade` (3a): a sessão listada pela fonte sem identidade; a `linha` é a posição dela na listagem da coleta.
-# `identidade_diferente` (F2 da 7a na 3a): o cabeçalho da conversa buscada diz outro dono; a conversa fica fora
+# `identidade_diferente` (F2 da 7a na 3a): o cabeçalho da conversa buscada diz outro dono; a conversa fica fora.
+# `antes_do_aceite` (F1-b): o início no cabeçalho buscado é anterior ao aceite, ou falta; a conversa fica fora
 _MOTIVO_DA_MENSAGEM = (
     ("não é um objeto", "nao_e_objeto"), ("tipo deve ser", "tipo_desconhecido"), ("campo proibido", "campo_proibido"),
     ("campo fora da lista", "campo_fora_da_lista"), ("falta `", "falta_campo"), ("fora do formato", "fora_do_formato"),

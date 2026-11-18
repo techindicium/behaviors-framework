@@ -50,8 +50,9 @@ def ligacao(*aceites) -> cadastro.Ligacao:
     return cadastro.Ligacao(list(aceites) or [aceite(ACEITOU, [OUTRA_DA_A])], EM)
 
 
-def conversa(texto: str) -> list[dict]:
-    return [{"esquema": "conversa/1", "avisos": []},
+def conversa(texto: str, inicio="2026-11-02T10:00:00Z") -> list[dict]:
+    chave = {"janela": {"inicio": inicio}} if inicio is not None else {}
+    return [{"esquema": "conversa/1", "chave": chave, "avisos": []},
             {"id": "E0001", "tipo": "mensagem_pessoa", "em": "2026-11-02T10:00:00Z", "texto": texto}]
 
 
@@ -74,7 +75,8 @@ class Duble(interface.Fonte):
 
     def buscar_conversa(self, sessao):
         self.buscadas.append(sessao)
-        return conversa(next(s["texto"] for s in self._todas if s["sessao"] == sessao))
+        s = next(s for s in self._todas if s["sessao"] == sessao)
+        return conversa(s["texto"], s.get("inicio_no_cabecalho", s.get("inicio")))
 
 
 def sessao(n, identidade, fim="2026-11-02T11:00:00Z", texto="Quero um resumo semanal."):
@@ -334,16 +336,52 @@ class DonoEDataDoAceite(SemRede):
 
         d = Duble([s(1, "2026-10-05T09:00:00Z", "2026-10-05T10:00:00Z"),
                    s(2, "2026-10-25T09:00:00Z", "2026-10-25T10:00:00Z"),
-                   s(3, None, "2026-10-26T10:00:00Z"),   # sem início, vale o fim
-                   s(4, None, None),                     # sem os dois, fica fora
-                   s(5, "2026-10-20T00:30:00Z", "2026-10-20T01:00:00Z")])  # no dia do aceite, entra
+                   s(3, None, "2026-10-26T10:00:00Z"),   # F1-b: sem início, fica fora (o fim não diz o começo)
+                   s(4, None, None),
+                   s(5, "2026-10-20T00:30:00Z", "2026-10-20T01:00:00Z"),  # no dia do aceite, entra
+                   s(6, "2026-10-20T03:00:00+05:00", "2026-10-20T04:00:00+05:00"),  # P11: 19/10 em UTC, fora
+                   s(7, "2026-10-19T22:00:00-03:00", "2026-10-19T23:00:00-03:00")])  # 20/10 em UTC, entra
         lig = cadastro.Ligacao([aceite(ACEITOU, em="2026-10-20")], "2026-11-01")
         janela = {"inicio": "2026-10-01T00:00:00Z", "fim": "2026-11-01T00:00:00Z"}
         conversas, resumo = interface.coletar(d, janela, lig, SAL, None, "2026-11-01T00:00:00Z")
-        self.assertEqual(d.buscadas, ["sessao-2", "sessao-3", "sessao-5"])
+        self.assertEqual(d.buscadas, ["sessao-2", "sessao-5", "sessao-7"])
         self.assertEqual((len(conversas), resumo["listadas"], resumo["abertas"]), (3, 3, 0))
         self.assertEqual(lig.desde(ACEITOU), "2026-10-20")
         self.assertIsNone(lig.desde(NAO_ACEITOU))
+
+    def test_f1b_o_inicio_do_cabecalho_e_conferido_antes_da_mascara(self):
+        """A P5 da 7a: a listagem diz um início depois do aceite, e o cabeçalho buscado diz 05/10 (ou nada)."""
+        def s(n, no_cabecalho):
+            return {"sessao": f"sessao-{n}", "identidade": ACEITOU, "superficie": "code",
+                    "inicio": "2026-10-25T09:00:00Z", "fim": "2026-10-25T10:00:00Z", "texto": TEXTO_DE_B,
+                    "inicio_no_cabecalho": no_cabecalho}
+
+        d = Duble([s(1, "2026-10-05T09:00:00Z"), s(2, None), s(3, "não é data"), s(4, "2026-10-20T03:00:00+05:00")])
+        mascaradas = []
+        masc = mascara.mascarar_conversa
+        lig = cadastro.Ligacao([aceite(ACEITOU, em="2026-10-20")], "2026-11-01")
+        with mock.patch.object(mascara, "mascarar_conversa", lambda l, n=None: mascaradas.append(l) or masc(l, n)):
+            conversas, resumo = interface.coletar(d, {"inicio": "2026-10-01T00:00:00Z", "fim": "2026-11-01T00:00:00Z"},
+                                                  lig, SAL, None, "2026-11-01T00:00:00Z")
+        self.assertEqual((conversas, mascaradas), ([], []))
+        self.assertEqual(resumo["recusadas"], [{"linha": n, "motivo": "antes_do_aceite"} for n in (1, 2, 3, 4)])
+        self.assertNotIn(TEXTO_DE_B, json.dumps(resumo))
+        import tabelas_pessoas
+        self.assertIn("antes_do_aceite", tabelas_pessoas.MOTIVOS)
+
+    def test_f2_o_dono_na_chave_email(self):
+        """A P9 da 7a: o dono noutra chave do cabeçalho também é conferido."""
+        class ComEmail(Duble):
+            def buscar_conversa(self, sessao):
+                self.buscadas.append(sessao)
+                linhas = conversa("Quero um resumo.")
+                linhas[0]["email"] = NAO_ACEITOU
+                return linhas
+
+        conversas, resumo = interface.coletar(ComEmail([sessao(1, ACEITOU)]), JANELA, ligacao(), SAL, None,
+                                              FECHADAS_ATE)
+        self.assertEqual(conversas, [])
+        self.assertEqual(resumo["recusadas"], [{"linha": 1, "motivo": "identidade_diferente"}])
 
     def test_f2_o_cabecalho_com_outro_dono_tira_a_conversa_sem_mascarar(self):
         class ComDono(Duble):
