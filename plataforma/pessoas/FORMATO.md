@@ -160,6 +160,8 @@ Uma linha por behavior julgado numa conversa, sem trecho nem achado. A regra do 
 
 O esquema JSON vai a `bep/esquemas/pratica/1.schema.json` na fase 2.
 
+**Conversa julgada, para o nível observado** (E4 da 7a): é a conversa com pelo menos uma linha na janela, **qualquer que seja a linha**: conta também a só com linhas `conduzida`, a só com behavior `em_calibracao` e a só com `na`. É essa contagem, com as semanas, que decide entre `completa` e `parcial`. Já o gatilho, o contado e o praticado de cada behavior usam só as linhas confirmadas, não conduzidas, de behavior `medido`, com `true` ou `false` (`nivel_observado.py`).
+
 ## `retrato-pessoa/1`: o retrato de uma pessoa
 
 O que a pessoa vê de si, sem agregado e sem comparação com colegas. Na fase 1, o relatório o grava fora do git.
@@ -168,9 +170,10 @@ O que a pessoa vê de si, sem agregado e sem comparação com colegas. Na fase 1
   - `esquema`: `"retrato-pessoa/1"`;
   - `janela`: `{inicio, fim}`, com 90 dias por padrão;
   - `versao_catalogo`.
-- **`nivel_observado`:** `{valor, situacao, calculado_em, regra_versao}`.
+- **`nivel_observado`:** `{valor, situacao, calculado_em, regra_versao, gabarito_nao_validado}`.
   - `valor`: `1`, `2` ou nulo ("sem evidência");
-  - `situacao`: `completa`, `parcial`, `poucos_dados` ou `sem_medidos`.
+  - `situacao`: `completa`, `parcial`, `poucos_dados` ou `sem_medidos`;
+  - `gabarito_nao_validado`: lógico, verdadeiro quando algum behavior `medido` do catálogo tem `gabarito: nao_validado` (o `medido` provisório conta como `medido`). O retrato em Markdown põe "(gabarito não validado)" ao lado do valor (E5 da 7a).
 - **`comportamentos`:** um item por behavior, com:
   - `behavior`, `dimensao` e `estado` (`medido` ou `em_calibracao`), mais a marca do gabarito quando ela existe;
   - `conversas_com_gatilho`, `praticou`, `oportunidade` e `conduzidas` (as conduzidas contam à parte);
