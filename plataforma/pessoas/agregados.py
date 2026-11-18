@@ -238,6 +238,7 @@ def _cobertura(recortes, conversas, ocorrencias, inicio, fim, base) -> list[dict
             linha.update(
                 pessoas_com_aceite=faixa(len(pessoas)) if recorte == EMPRESA else None,
                 pessoas_observadas=faixa(len({c["pessoa_id"] for c in cs})),
+                _observadas=len({c["pessoa_id"] for c in cs}),
                 cobertura_julgada=pontos(sum(1 for c in cs if c["estado"] == "julgada"), len(cs)),
                 nao_confiaveis=pontos(sum(1 for c in cs if c["estado"] == "nao_confiavel"), len(cs)),
                 fontes=",".join(sorted({c["fonte_tipo"] for c in cs if c.get("fonte_tipo")})),
@@ -316,26 +317,57 @@ def _nivel(recortes, ocorrencias, conversas, catalogo, fim, base) -> list[dict]:
     def com_gente(l):
         return l["_peso"] > 0
 
-    # em cada faixa, entre os grupos; depois, entre as faixas da empresa (o total dela sai em `pessoas_com_aceite`).
-    # O zero nunca é parceiro: com ele à vista e o total exato, a outra faixa pequena sairia pela diferença.
-    for f in FAIXAS_NIVEL:
-        da_faixa = [l for l in linhas if l["faixa"] == f]
-        _complementar([l for l in da_faixa if l["recorte"] != EMPRESA],
-                      next((l for l in da_faixa if l["recorte"] == EMPRESA), None), peso, oculta, ocultar,
-                      parceiro=com_gente)
-    _complementar([l for l in linhas if l["recorte"] == EMPRESA], None, peso, oculta, ocultar, parceiro=com_gente)
-    # S1-b da 7a (rodada 2): a faixa escondida da empresa não pode voltar pela soma dos times. Se nenhum time está
-    # escondido nela, esconde-se junto o menor time visível dela (no empate, o primeiro pelo nome)
-    for f in FAIXAS_NIVEL:
-        da_faixa = [l for l in linhas if l["faixa"] == f]
-        emp = next((l for l in da_faixa if l["recorte"] == EMPRESA), None)
-        times = [l for l in da_faixa if l["recorte"] != EMPRESA]
-        if emp is None or not oculta(emp) or any(oculta(l) and com_gente(l) for l in times):
-            continue
-        visiveis = sorted((l for l in times if com_gente(l)), key=lambda l: (peso(l), l["grupo"]))
-        if visiveis:
-            ocultar(visiveis[0])
+    # A supressão nas duas direções, repetida até nada mudar (S1-c da 7a, rodada 3): cada passo pode abrir um caminho
+    # no outro sentido. O zero nunca é parceiro: com ele à vista e o total exato, a outra faixa sairia pela diferença.
+    # a parceira da coluna precisa de outra faixa com gente no grupo dela: a única com gente vale o total do grupo,
+    # voltaria pela conta da linha e deixaria a coluna desprotegida
+    com_gente_no_grupo: dict = {}
+    for l in linhas:
+        if com_gente(l):
+            com_gente_no_grupo[(l["recorte"], l["grupo"])] = com_gente_no_grupo.get((l["recorte"], l["grupo"]), 0) + 1
+
+    def parceira_da_coluna(l) -> bool:
+        return com_gente(l) and com_gente_no_grupo[(l["recorte"], l["grupo"])] >= 2
+
+    def passo() -> int:
+        antes_ = sum(1 for l in linhas if oculta(l))
+        for f in FAIXAS_NIVEL:
+            # a coluna: em cada faixa, entre os grupos, com a empresa como total
+            da_faixa = [l for l in linhas if l["faixa"] == f]
+            emp = next((l for l in da_faixa if l["recorte"] == EMPRESA), None)
+            times = [l for l in da_faixa if l["recorte"] != EMPRESA]
+            _complementar(times, emp, peso, oculta, ocultar, parceiro=parceira_da_coluna)
+            # S1-b (rodada 2): a faixa escondida da empresa não volta pela soma dos times; sem time escondido nela,
+            # esconde-se junto o menor time visível dela (no empate, o primeiro pelo nome)
+            if emp is not None and oculta(emp) and not any(oculta(l) and com_gente(l) for l in times):
+                visiveis = sorted((l for l in times if parceira_da_coluna(l)), key=lambda l: (peso(l), l["grupo"]))
+                if visiveis:
+                    ocultar(visiveis[0])
+        for recorte, grupo, _ in recortes:
+            # a linha: as faixas de um grupo somam o grupo (o total sai em `pessoas_com_aceite`, na empresa, e em
+            # `pessoas_observadas`, quando todos conversaram)
+            _complementar([l for l in linhas if (l["recorte"], l["grupo"]) == (recorte, grupo)], None, peso, oculta,
+                          ocultar, parceiro=com_gente)
+        return sum(1 for l in linhas if oculta(l)) - antes_
+
+    while passo():
+        pass
     return linhas
+
+
+def faixa_larga(n: int) -> str:
+    """S1-c (reforço): o total de um grupo com faixa de nível escondida não sai exato; de 20 em diante, a dezena."""
+    if n < 20:
+        return faixa(n)
+    return f"{n // 10 * 10}-{n // 10 * 10 + 9}"
+
+
+def _observadas_em_faixa(cobertura: list[dict], nivel: list[dict]) -> None:
+    """O `pessoas_observadas` do grupo com alguma faixa de nível escondida sai em `faixa_larga`."""
+    com_escondida = {(l["recorte"], l["grupo"]) for l in nivel if l["suprimida"]}
+    for l in cobertura:
+        if (l["recorte"], l["grupo"]) in com_escondida and l["pessoas_observadas"] is not None:
+            l["pessoas_observadas"] = faixa_larga(l["_observadas"])
 
 
 def ler_frentes(config, catalogo) -> tuple[list[dict], int]:
@@ -400,5 +432,6 @@ def calcular(individuais: dict[str, list[dict]], catalogo: list[dict], mes_ref, 
                                             {**base, "janela_inicio": inicio.isoformat()}),
         "capacitacao_frente": _frentes(frentes, origem_frentes, gravado_em),
     }
+    _observadas_em_faixa(tabelas["capacitacao_cobertura"], tabelas["capacitacao_nivel"])
     # cada linha nas colunas da tabela, na mesma ordem
     return {nome: [{c: l[c] for c, _ in TABELAS[nome][0]} for l in linhas] for nome, linhas in tabelas.items()}

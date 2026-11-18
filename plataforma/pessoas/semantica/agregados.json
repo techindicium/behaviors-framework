@@ -583,10 +583,10 @@
     },
     "pessoas_observadas": {
      "descricao": {
-      "pt": "Pessoas com pelo menos uma conversa recebida na janela.",
+      "pt": "Pessoas com pelo menos uma conversa recebida na janela. No grupo com alguma faixa de nível escondida, sai na dezena (40-49), para a faixa escondida não voltar pela diferença.",
       "en": null
      },
-     "formato": "texto: <5, 5-9, 10-19, ou o número de 20 em diante (R5)",
+     "formato": "texto: <5, 5-9, 10-19, o número de 20 em diante (R5), ou a dezena (S1-c)",
      "de_onde": "conversa_julgada"
     },
     "cobertura_julgada": {
