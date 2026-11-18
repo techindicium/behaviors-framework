@@ -370,9 +370,34 @@ class TestFormatoMudou(Base):
     def test_anexo_de_subtipo_novo(self):
         def troca(ls):
             ls.insert(7, {"type": "attachment", "uuid": "a2", "sessionId": SESSAO,
-                          "attachment": {"type": "queued_command", "prompt": "e mais uma coisa"}})
+                          "attachment": {"type": "subtipo_que_ninguem_viu", "prompt": "e mais uma coisa"}})
         with self.assertRaises(ex.FormatoMudou):
             ex.ler_code(self.mudar(troca), estrito=True)
+
+    def test_a_fala_da_fila_vira_fala_da_pessoa(self):
+        """M26 (1d): o `queued_command` leva o que a pessoa escreveu com o assistente ocupado. Vira fala, uma vez só,
+        e a `queue-operation` é sobrecarga; a fala da fila que não volta em lugar nenhum só vai aos avisos."""
+        def troca(ls):
+            ls.insert(7, {"type": "queue-operation", "operation": "enqueue", "sessionId": SESSAO,
+                          "timestamp": "2026-11-15T12:00:00.000Z", "content": "e mais uma coisa"})
+            ls.insert(8, {"type": "queue-operation", "operation": "enqueue", "sessionId": SESSAO,
+                          "timestamp": "2026-11-15T12:00:01.000Z", "content": "esta  nunca voltou"})
+            ls.insert(9, {"type": "attachment", "uuid": "a2", "sessionId": SESSAO,
+                          "timestamp": "2026-11-15T12:00:02.000Z",
+                          "attachment": {"type": "queued_command", "prompt": "e mais uma coisa"}})
+        c = ex.ler_code(self.mudar(troca), estrito=True)
+        falas = [e["texto"] for e in c["eventos"] if e["tipo"] == "mensagem_pessoa"]
+        self.assertEqual(falas.count("e mais uma coisa"), 1)
+        self.assertIn("fala enfileirada que não voltou como fala (1x)", c["cabecalho"]["avisos"])
+
+    def test_a_fala_da_fila_que_ja_esta_numa_linha_nao_dobra(self):
+        def troca(ls):
+            fala = next(l for l in ls if l.get("type") == "user" and isinstance(l["message"]["content"], str))
+            ls.insert(7, {"type": "attachment", "uuid": "a3", "sessionId": SESSAO,
+                          "attachment": {"type": "queued_command", "prompt": fala["message"]["content"]}})
+        c = ex.ler_code(self.mudar(troca), estrito=True)
+        textos = [e["texto"] for e in c["eventos"] if e["tipo"] == "mensagem_pessoa"]
+        self.assertEqual(len(textos), len(set(textos)))
 
     def test_mensagem_sem_content(self):
         def troca(ls):

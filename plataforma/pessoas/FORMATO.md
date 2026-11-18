@@ -85,15 +85,18 @@ Fica só na pasta do projeto (na sessão) ou na pasta local da fase 1. Nunca vai
   - `conversa`: o id local da conversa;
   - `dimensao`: `delegar`, `descrever`, `verificar`, `responder` ou `todas`;
   - `leitura`: `primeira` ou `segunda`;
-  - `versao_catalogo` e `versao_juiz`.
-- **Itens:** os campos do julgamento da conduta (`comportamento`, `achado`, `ocorrencias`; os `CAMPOS_JULGAMENTO` do `juiz.py`). Cada ocorrência leva:
+  - `versao_catalogo` e `versao_juiz`;
+  - `julgamentos`: a lista dos itens, um por behavior do dossiê, nem a mais nem a menos.
+- **Itens:** só `comportamento`, `achado` e `ocorrencias` (ao menos uma; no `na`, onde o julgamento parou). Cada ocorrência leva só:
   - `responsavel: "pessoa"`;
   - `veredito`: `true`, `false` ou `na`;
   - `ref`: o id do evento;
-  - `ato_ref`: o evento do ato da pessoa, obrigatório em `false`;
-  - `clausula`: o texto literal do catálogo, obrigatório em `false`;
-  - `motivo_na`: `escopo`, `sem_gatilho`, `lacuna` ou `nao_julgavel`, obrigatório em `na`;
-  - `citacoes`: `[{ref, trecho_literal}]`, cada trecho com até 200 caracteres.
+  - `ato_ref`: o evento do ato da pessoa (a fala dela, a resposta a um widget ou a decisão de permissão), obrigatório em `false`, e é a primeira citação;
+  - `clausula`: o texto literal do catálogo, obrigatório em `false`, com 20 caracteres ou mais, de dentro de um item de "Modos de falha" ou de "Limites" (aspas, travessões e negrito não contam);
+  - `motivo_na`: `escopo`, `sem_gatilho`, `lacuna` ou `nao_julgavel`, obrigatório em `na` e proibido fora dele;
+  - `citacoes`: `[{ref, trecho_literal}]`, cada trecho com até 200 caracteres e de dentro do texto do evento da `ref`.
+
+A validação é a do `juiz_pessoas.validar_arquivo`. O erro diz onde está o problema (o behavior, a ocorrência, o evento e a linha), nunca o texto.
 
 ## `consolidado-pessoa/1`: o que o job carrega
 
