@@ -309,6 +309,56 @@ class Expurgo(Base):
         self.assertEqual(self.consulta("SELECT expurgo_ate, expurgo_confirmado_em FROM capacitacao_exclusao_registro"),
                          [("2026-12-09T09:00:00Z", "2027-01-02T09:00:00Z")])
 
+    def sem_a_marca(self):
+        """Finge a rodada que caiu entre o registro e o fim dos DELETE: o registro fica sem `linhas_apagadas_em`."""
+        c = sqlite3.connect(str(self.arquivo))
+        try:
+            c.execute("UPDATE capacitacao_exclusao_registro SET linhas_apagadas_em = NULL")
+            c.commit()
+        finally:
+            c.close()
+
+    def test_o_apagar_marca_as_linhas_apagadas(self):
+        self.apagar_b()
+        self.assertEqual(self.consulta("SELECT linhas_apagadas_em FROM capacitacao_exclusao_registro"),
+                         [("2026-12-01T09:00:00Z",)])
+
+    def test_b5_fora_do_cadastro_sem_a_marca_nao_confirma_e_falha(self):
+        """B5 da 7a: sem `linhas_apagadas_em` e fora do cadastro, a prova não sai, e o job sai falho."""
+        self.apagar_b()
+        self.sem_a_marca()
+        sem_b = Cadastro(aceite(A))
+        for quando in ("2026-12-08T09:00:00Z", "2027-01-02T09:00:00Z"):
+            r = self.rodar(cadastro=sem_b, carregado_em=quando)
+            self.assertEqual(r["expurgo"]["confirmados"], 0)
+            self.assertEqual(r["expurgo"][tp.EXCLUSAO_INCOMPLETA], 1)
+            self.assertIn(tp.EXCLUSAO_INCOMPLETA, r["falha"])
+        self.assertEqual(self.consulta("SELECT expurgo_confirmado_em FROM capacitacao_exclusao_registro"), [(None,)])
+
+    def test_b5_com_o_pedido_no_cadastro_a_rodada_seguinte_termina(self):
+        self.apagar_b()
+        self.sem_a_marca()
+        pedido = Cadastro(aceite(A), aceite(B, "revogado", "2026-11-29", apagar=True))
+        r = self.rodar(cadastro=pedido, carregado_em="2026-12-02T09:00:00Z")
+        self.assertNotIn(tp.EXCLUSAO_INCOMPLETA, r["expurgo"])
+        self.assertNotIn("falha", r)
+        self.assertEqual(self.consulta("SELECT linhas_apagadas_em FROM capacitacao_exclusao_registro"),
+                         [("2026-12-02T09:00:00Z",)])
+        # a retenção conta desde a marca, e não desde o registro
+        self.assertEqual(self.rodar(cadastro=pedido, carregado_em="2026-12-08T09:00:00Z")["expurgo"]["confirmados"], 0)
+        self.assertEqual(self.rodar(cadastro=pedido, carregado_em="2026-12-09T09:00:00Z")["expurgo"]["confirmados"], 1)
+
+    def test_b5_cadastro_ilegivel_nao_conta_incompleta(self):
+        self.apagar_b()
+        self.sem_a_marca()
+
+        class Quebrado(cadastro_mod.Cadastro):
+            def ler(self):
+                raise OSError("sem acesso")
+        r = self.rodar(cadastro=Quebrado(), carregado_em="2026-12-08T09:00:00Z")
+        self.assertNotIn(tp.EXCLUSAO_INCOMPLETA, r["expurgo"])
+        self.assertEqual(r["expurgo"]["confirmados"], 0)
+
     def test_o_pedido_id_e_o_mesmo_para_o_mesmo_pedido(self):
         self.assertEqual(job.pedido_id(PB, "2026-11-29", SAL), job.pedido_id(PB, "2026-11-29", SAL))
         self.assertNotEqual(job.pedido_id(PB, "2026-11-29", SAL), job.pedido_id(PB, "2026-11-30", SAL))

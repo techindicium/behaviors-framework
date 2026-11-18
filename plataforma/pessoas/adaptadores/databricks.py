@@ -36,6 +36,10 @@ ACESSOS = "capacitacao_acesso_individual_registro"
 RETENCAO_PADRAO_HORAS = 168  # o padrão do Delta; a Instalação informa o seu
 PROP_VETORES = "delta.enableDeletionVectors"
 PROP_RETENCAO = "delta.deletedFileRetentionDuration"
+# N4 da 7a: o log de transações guarda o mínimo e o máximo de cada coluna por arquivo (o `pessoa_id` também) pelo
+# prazo dele, que o `VACUUM` não encurta; sem a propriedade, vale o padrão do Delta, 30 dias
+PROP_LOG = "delta.logRetentionDuration"
+RETENCAO_LOG_PADRAO_HORAS = 720
 _INTERVALO = re.compile(r"(?:interval\s+)?(\d+)\s*(week|day|hour|minute|second)s?", re.I)
 _HORAS_POR = {"week": 168, "day": 24, "hour": 1, "minute": 1 / 60, "second": 1 / 3600}
 
@@ -97,7 +101,8 @@ class Adaptador(Destino):
     têm os vetores (lido da propriedade de cada uma), e depois o `VACUUM` (B2-b.1 da 7a).
 
     O adaptador nunca muda propriedade de tabela: nem os vetores, nem a retenção. A retenção que vale é a maior entre a
-    que a Instalação informa (`retencao_historico_horas`) e a da própria tabela (B2-b.3)."""
+    que a Instalação informa (`retencao_historico_horas`), a dos arquivos da própria tabela (B2-b.3) e a do log de
+    transações dela (N4)."""
     nome = "databricks"
     guarda_historico = True
 
@@ -116,12 +121,17 @@ class Adaptador(Destino):
                 if len(r) > 1}
 
     def retencao_horas(self, tabelas) -> int:
-        """A maior entre a retenção da Instalação e a `delta.deletedFileRetentionDuration` de cada tabela."""
+        """A maior entre a retenção da Instalação, a `delta.deletedFileRetentionDuration` de cada tabela e a
+        `delta.logRetentionDuration` dela (N4; sem a propriedade, ou ilegível, os 30 dias do padrão). Só lê as
+        propriedades; nunca as muda."""
         horas = [self.retencao_historico_horas]
         for t in tabelas:
-            h = horas_do_intervalo(self._propriedades(t).get(PROP_RETENCAO))
+            props = self._propriedades(t)
+            h = horas_do_intervalo(props.get(PROP_RETENCAO))
             if h is not None:
                 horas.append(h)
+            log = horas_do_intervalo(props.get(PROP_LOG))
+            horas.append(RETENCAO_LOG_PADRAO_HORAS if log is None else log)
         return max(horas)
 
     def limpar_historico(self, tabelas) -> None:
@@ -287,13 +297,14 @@ class Adaptador(Destino):
             afetadas = [t for t in INDIVIDUAIS + (ACESSOS,) if self._sql(
                 f"SELECT 1 FROM {self._nome(t)} WHERE pessoa_id = :p LIMIT 1", {"p": p["pessoa_id"]},
                 f"o apagar: procurar em {t}")]
-            if not afetadas:
+            if not afetadas:  # nada a apagar; o registro que caiu antes da marca a ganha agora (B5)
+                self._marcar_apagadas(p["pedido_id"], executado_em)
                 continue
             if not self._sql(f"SELECT 1 FROM {self._nome('capacitacao_exclusao_registro')} WHERE pedido_id = :id "
                              "LIMIT 1", {"id": p["pedido_id"]}, "o apagar: o registro já existe"):
                 self._merge("capacitacao_exclusao_registro", [{
                     "pedido_id": p["pedido_id"], "pedido_em": p["pedido_em"], "executado_em": executado_em,
-                    "tabelas_afetadas": ",".join(afetadas),
+                    "tabelas_afetadas": ",".join(afetadas), "linhas_apagadas_em": None,
                     "expurgo_ate": self.expurgo_ate(executado_em, self.retencao_horas(afetadas)),
                     "expurgo_confirmado_em": None}])
                 registrados += 1
@@ -304,9 +315,16 @@ class Adaptador(Destino):
                 else:
                     self._sql(f"DELETE FROM {self._nome(t)} WHERE pessoa_id = :p", {"p": p["pessoa_id"]},
                               f"o apagar: em {t}")
+            self._marcar_apagadas(p["pedido_id"], executado_em)
             limpar.update(afetadas)
         self.limpar_historico(sorted(limpar))
         return registrados
+
+    def _marcar_apagadas(self, pedido_id: str, em: str) -> None:
+        """B5: a marca de que todas as linhas do pedido saíram; só no registro que ainda não a tem."""
+        self._sql(f"UPDATE {self._nome('capacitacao_exclusao_registro')} SET linhas_apagadas_em = "
+                  "CAST(:em AS TIMESTAMP) WHERE pedido_id = :id AND linhas_apagadas_em IS NULL",
+                  {"em": em, "id": pedido_id}, "o apagar: marcar as linhas apagadas")
 
     def pendentes_de_expurgo(self) -> list[dict]:
         return self._ler("capacitacao_exclusao_registro", "o expurgo: os pendentes",

@@ -190,9 +190,10 @@ def apagar_do_restrito(restrito: Path, pessoa_ids) -> int:
 
 
 def _parte_cadastro(destino, cadastro, sal, carregado_em: str,
-                    restrito: Path | None) -> tuple[dict, object, dict, set]:
-    """(resumo, ligação, {pessoa_id: time_id} de quem tem aceite vigente, quem pediu para apagar). Grava `pessoa` e
-    aplica o apagar, em toda rodada enquanto o pedido estiver no cadastro (rodar de novo não acha nada)."""
+                    restrito: Path | None) -> tuple[dict, object, dict, set, set]:
+    """(resumo, ligação, {pessoa_id: time_id} de quem tem aceite vigente, quem pediu para apagar, os `pedido_id` do
+    cadastro). Grava `pessoa` e aplica o apagar, em toda rodada enquanto o pedido estiver no cadastro (rodar de novo
+    não acha nada)."""
     aceites = cadastro_mod.conferir(cadastro.ler())
     origem = getattr(cadastro, "origem", cadastro_mod.ORIGEM)
     destino.gravar_pessoas(cadastro_mod.pessoas(aceites, sal, carregado_em, origem))
@@ -211,7 +212,7 @@ def _parte_cadastro(destino, cadastro, sal, carregado_em: str,
     revogados = sum(1 for a in aceites if a["estado"] == "revogado")
     return ({"aceites": len(aceites), "vigentes": len(com_aceite), "revogados": revogados,
              "pedidos_de_apagar_executados": apagados, "pastas_do_restrito_apagadas": pastas},
-            ligacao, com_aceite, apagar)
+            ligacao, com_aceite, apagar, {p["pedido_id"] for p in pedidos})
 
 
 # ------------------------------------------------------------------------------------------------ partes 4 e 5
@@ -343,18 +344,19 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
                    {"comportamento_catalogo": catalogo.linhas_comportamento_catalogo(catalogo_pasta)}, [])
     resumo = {"fontes": {}, "pessoas": 0, "niveis": {}, "semantica": []}
     falhas: dict[str, str] = {}
-    com_aceite, ligacao, fechado, apagar = None, None, False, set()
+    com_aceite, ligacao, fechado, apagar, pedidos = None, None, False, set(), set()
     if cadastro is not None:
         try:
             sal = sal if sal is not None else cadastro_mod.ler_sal()
-            resumo["cadastro"], ligacao, com_aceite, apagar = _parte_cadastro(destino, cadastro, sal, carregado_em,
-                                                                              restrito)
+            resumo["cadastro"], ligacao, com_aceite, apagar, pedidos = _parte_cadastro(destino, cadastro, sal,
+                                                                                       carregado_em, restrito)
         except tabelas_pessoas.ErroDoDestino:
             raise
         except Exception as e:  # sem cadastro que se leia, nada é coletado nem carregado
             falhas["cadastro"], fechado = type(e).__name__, True
-    # B2-b.2: a limpeza do histórico segue o registro do apagar, com ou sem cadastro, até a confirmação
-    resumo["expurgo"] = destino.limpar_pendentes(carregado_em)
+    # B2-b.2: a limpeza do histórico segue o registro do apagar, com ou sem cadastro, até a confirmação; B5: o pedido
+    # que começou, não terminou e saiu do cadastro deixa o job falho, no fim, depois das outras partes
+    resumo["expurgo"] = destino.limpar_pendentes(carregado_em, None if fechado else pedidos)
     custo = None
     if fontes and not fechado:
         if ligacao is None:
@@ -414,6 +416,9 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     resumo["semantica"] = destino.aplicar_semantica(semantica.carregar())
     if falhas:
         resumo["falhas"] = falhas
+    if resumo["expurgo"].get(tabelas_pessoas.EXCLUSAO_INCOMPLETA):
+        resumo["falha"] = (f"expurgo: {resumo['expurgo'][tabelas_pessoas.EXCLUSAO_INCOMPLETA]} "
+                           f"{tabelas_pessoas.EXCLUSAO_INCOMPLETA} (devolva o pedido ao cadastro)")
     return resumo
 
 
@@ -487,6 +492,9 @@ def main(argv=None) -> int:
         print(f"CARGA: falhou ({type(e).__name__})", file=sys.stderr)
         return 2
     print(json.dumps(resumo, ensure_ascii=False, indent=1))
+    if "falha" in resumo:
+        print(f"CARGA: falhou ({resumo['falha']})", file=sys.stderr)
+        return 2
     return 0
 
 

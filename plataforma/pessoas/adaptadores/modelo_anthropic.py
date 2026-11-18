@@ -24,6 +24,8 @@ import urllib.error
 import urllib.request
 
 URL = "https://api.anthropic.com/v1/messages"
+# N6 da 7a: os dois valores abaixo são A_CONFIRMAR até a primeira chamada real (da orquestradora, com o OK do dono do produto);
+# com valor errado, o serviço responde 400, e o erro sai com texto fixo
 VERSAO_API = "2026-10-21"
 BETA_RECUO = "server-side-fallback-2026-07-01"
 MODELO_PADRAO = "claude-sonnet-5-5"  # o modelo do juiz (pecas.md [time])

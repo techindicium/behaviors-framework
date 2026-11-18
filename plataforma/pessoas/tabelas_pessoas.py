@@ -126,10 +126,11 @@ TABELAS = {
          ("carregado_em", "data_hora")),
         ("fonte", "marca", "linha")),
     # o controle da 3b (§6.4). Prova do apagar, sem de quem era; `expurgo_ate` é a estimativa de quando o histórico
-    # da plataforma deixa de ter as linhas, e `expurgo_confirmado_em`, a prova (B2 e B2-b da 7a)
+    # da plataforma deixa de ter as linhas, e `expurgo_confirmado_em`, a prova (B2 e B2-b da 7a); `linhas_apagadas_em`
+    # só sai depois de todos os DELETE do pedido, e sem ela não há confirmação (B5)
     "capacitacao_exclusao_registro": (
         (("pedido_id", "texto"), ("pedido_em", "data"), ("executado_em", "data_hora"), ("tabelas_afetadas", "texto"),
-         ("expurgo_ate", "data_hora"), ("expurgo_confirmado_em", "data_hora")),
+         ("linhas_apagadas_em", "data_hora"), ("expurgo_ate", "data_hora"), ("expurgo_confirmado_em", "data_hora")),
         ("pedido_id",)),
     # cada leitura do individual pelo time de enablement, gravada antes de ler
     "capacitacao_acesso_individual_registro": (
@@ -155,6 +156,8 @@ VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem",
 MOTIVO_CONSULTA = "contestacao_a_pedido"
 TABELAS_CONSULTA = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado")
 ETAPAS_CUSTO = ("juiz", "segunda_leitura", "descoberta")
+# B5: o pedido de apagar que começou, não terminou e saiu do cadastro (a contagem no resumo; o job sai falho)
+EXCLUSAO_INCOMPLETA = "exclusao_incompleta"
 
 # E1: os códigos fechados do motivo. Cada mensagem do `validar_consolidado` vira um deles pelo pedaço fixo do texto;
 # a que nenhum pedaço reconhece vira `outro`. O valor e o nome da chave nunca vão à tabela.
@@ -345,11 +348,16 @@ class Destino:
         """Grava `expurgo_confirmado_em` = `em` nesses pedidos."""
         raise NotImplementedError
 
-    def limpar_pendentes(self, agora: str) -> dict:
+    def limpar_pendentes(self, agora: str, pedidos_no_cadastro=()) -> dict:
         """B2-b.2: a limpeza segue o registro do apagar, e não o cadastro. Enquanto houver pedido sem
         `expurgo_confirmado_em`, toda rodada limpa o histórico das tabelas afetadas, e confirma o pedido cuja
-        retenção já passou desde o apagar: a limpeza desta rodada é a que tira as linhas dele. A carga parada só
-        atrasa a confirmação; ela não acontece antes."""
+        retenção já passou desde que as linhas saíram: a limpeza desta rodada é a que tira as linhas dele. A carga
+        parada só atrasa a confirmação; ela não acontece antes.
+
+        B5 da 7a: só se confirma o pedido com `linhas_apagadas_em` (todos os DELETE terminaram). O pedido sem ela e
+        fora de `pedidos_no_cadastro` (os `pedido_id` do cadastro desta rodada, que refaz o apagar) não tem como
+        terminar: sai como `exclusao_incompleta`, uma contagem, e o job sai falho. Com `pedidos_no_cadastro` None (o
+        cadastro não se leu nesta rodada), não se sabe quem saiu, e nada é contado."""
         pendentes = self.pendentes_de_expurgo()
         if not pendentes:
             return {"pendentes": 0, "confirmados": 0}
@@ -357,10 +365,17 @@ class Destino:
         self.limpar_historico(tabelas)
         horas = self.retencao_horas(tabelas)
         limite = contrato.instante_utc(agora) - timedelta(hours=horas)
-        prontos = sorted(p["pedido_id"] for p in pendentes if contrato.instante_utc(p["executado_em"]) <= limite)
+        prontos = sorted(p["pedido_id"] for p in pendentes if p.get("linhas_apagadas_em")
+                         and contrato.instante_utc(p["linhas_apagadas_em"]) <= limite)
         if prontos:
             self.confirmar_expurgo(prontos, agora)
-        return {"pendentes": len(pendentes) - len(prontos), "confirmados": len(prontos), "retencao_horas": horas}
+        resumo = {"pendentes": len(pendentes) - len(prontos), "confirmados": len(prontos), "retencao_horas": horas}
+        no_cadastro = None if pedidos_no_cadastro is None else set(pedidos_no_cadastro)
+        incompletos = [] if no_cadastro is None else [p for p in pendentes if not p.get("linhas_apagadas_em")
+                                                      and p["pedido_id"] not in no_cadastro]
+        if incompletos:
+            resumo[EXCLUSAO_INCOMPLETA] = len(incompletos)
+        return resumo
 
     def preparar(self) -> None:
         raise NotImplementedError
@@ -387,7 +402,9 @@ class Destino:
         O registro em `capacitacao_exclusao_registro` (`pedido_id`, `pedido_em`, `executado_em`, as tabelas afetadas,
         `expurgo_ate`, `expurgo_confirmado_em`), sem o `pessoa_id`, sai **antes** de apagar, para o pedido que achou
         alguma coisa e ainda não tem linha (N1: o `pedido_id` é determinístico, e a retomada acha a exclusão pela
-        metade). Com histórico, termina pela limpeza dele (`limpar_historico`) e deixa a confirmação para o
+        metade). Depois de todos os DELETE e do UPDATE do pedido, o registro ganha `linhas_apagadas_em` (B5); o
+        pedido que não acha mais nada e tem o registro sem ela (caiu entre o último DELETE e essa marca) também a
+        ganha. Com histórico, termina pela limpeza dele (`limpar_historico`) e deixa a confirmação para o
         `limpar_pendentes`; sem histórico, confirma no ato. Devolve quantos pedidos registrou agora. Rodar de novo não
         acha nada e não registra."""
         raise NotImplementedError

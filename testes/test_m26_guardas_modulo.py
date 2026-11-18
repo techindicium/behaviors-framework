@@ -110,6 +110,18 @@ class Privacidade(unittest.TestCase):
                     achados.append(f"{p.relative_to(RAIZ)}: {m.group(0)[:3]}...")
         self.assertEqual(achados, [])
 
+    def test_so_o_job_importa_o_retrato(self):
+        """N5 da 7a: o retrato lê o individual sem registrar acesso, porque é a vista da própria pessoa. Quem o chama
+        é só o job, para publicar no canal dela; nenhum outro código (o painel, uma consulta do time) o importa."""
+        ruins = []
+        for pasta in (RAIZ / "plataforma", RAIZ / "ferramentas", RAIZ / "bep"):
+            for p in arquivos(pasta, (".py",)):
+                if p == PESSOAS / "job.py" or p == PESSOAS / "retrato.py":
+                    continue
+                if any(m == "retrato" for m, _ in imports(p)) or re.search(r"\bretrato_do_modulo\b", texto(p)):
+                    ruins.append(p.relative_to(RAIZ).as_posix())
+        self.assertEqual(ruins, [])
+
     def test_nenhum_print_com_identidade(self):
         ruins = []
         for p in arquivos(PESSOAS, (".py",)):

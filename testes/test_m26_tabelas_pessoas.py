@@ -317,12 +317,13 @@ class Sqlite3b(unittest.TestCase):
                                 "ORDER BY acesso_id").fetchall()
         finally:
             c.close()
-        # B2: o SQLite não guarda histórico; o expurgo é o próprio apagar, e já sai confirmado
+        # B2: o SQLite não guarda histórico; o expurgo é o próprio apagar, e já sai confirmado; B5: a marca das
+        # linhas apagadas, na mesma transação
         self.assertFalse(self.d.guarda_historico)
         self.assertEqual(registro, [("a" * 32, "2026-11-20", "2026-11-21T06:00:00Z",
                                      "pessoa,conversa_julgada,pessoa_ocorrencia,pessoa_nivel_observado,"
                                      "capacitacao_acesso_individual_registro", "2026-11-21T06:00:00Z",
-                                     "2026-11-21T06:00:00Z")])
+                                     "2026-11-21T06:00:00Z", "2026-11-21T06:00:00Z")])
         self.assertEqual(self.d.pendentes_de_expurgo(), [])
         self.assertNotIn(p, json.dumps(registro))
         # B1: a linha do acesso fica como prova, sem o pseudônimo; a de outra pessoa não muda
@@ -490,13 +491,15 @@ class Plataforma(unittest.TestCase):
                                                AGORA), 1)
         textos = [t for t, _ in self.ex.sql_feito]
         self.assertNotIn(p, "\n".join(textos))
-        # B2: com histórico, o expurgo é o apagar mais a retenção (o padrão, 168 h) e um dia; a confirmação, depois
+        # B2: com histórico, o expurgo é o apagar mais a retenção e um dia; a confirmação, depois. N4: sem a
+        # propriedade do log, valem os 30 dias do padrão dele, maiores que as 168 h da Instalação
         self.assertTrue(self.d.guarda_historico)
         self.assertEqual(self.ex.temporarias["pessoas_carga_capacitacao_exclusao_registro"],
                          [{"pedido_id": "f" * 32, "pedido_em": "2026-11-20", "executado_em": AGORA,
                            "tabelas_afetadas": "pessoa,conversa_julgada,pessoa_nivel_observado,"
                                                "capacitacao_acesso_individual_registro",
-                           "expurgo_ate": "2026-11-26T12:00:00Z", "expurgo_confirmado_em": None}])
+                           "linhas_apagadas_em": None,
+                           "expurgo_ate": "2026-12-19T12:00:00Z", "expurgo_confirmado_em": None}])
         # N1: o registro sai antes de apagar
         registro = next(i for i, t in enumerate(textos)
                         if t.startswith("MERGE INTO `cat_teste`.`sch_teste`.`capacitacao_exclusao_registro`"))
@@ -536,11 +539,11 @@ class Plataforma(unittest.TestCase):
         self.assertFalse(any("SET TBLPROPERTIES" in t or "ALTER TABLE" in t for t in textos))
 
     def test_a_retencao_maior_da_tabela_vale(self):
-        """B2-b.3: a maior entre a da Instalação (168 h) e a da tabela."""
-        self.achou({"conversa_julgada": {databricks.PROP_RETENCAO: "interval 30 days"}})
+        """B2-b.3: a maior entre a da Instalação (168 h), a dos arquivos da tabela e a do log (N4)."""
+        self.achou({"conversa_julgada": {databricks.PROP_RETENCAO: "interval 60 days"}})
         self.d.apagar_pessoas([{"pessoa_id": "e" * 64, "pedido_id": "f" * 32, "pedido_em": "2026-11-20"}], AGORA)
         linha, = self.ex.temporarias["pessoas_carga_capacitacao_exclusao_registro"]
-        self.assertEqual(linha["expurgo_ate"], "2026-12-19T12:00:00Z")  # 720 h + 24 h
+        self.assertEqual(linha["expurgo_ate"], "2027-01-18T12:00:00Z")  # 1440 h + 24 h
         for texto, horas in (("interval 7 days", 168), ("interval 1 weeks", 168), ("interval 36 hours", 36),
                              ("interval 90 minutes", 2), ("2 days", 48), ("sem forma", None), (None, None)):
             with self.subTest(texto):
@@ -554,6 +557,98 @@ class Plataforma(unittest.TestCase):
         textos = [t for t, _ in self.ex.sql_feito]
         self.assertNotIn("pessoas_carga_capacitacao_exclusao_registro", self.ex.temporarias)
         self.assertTrue(any(t.startswith("DELETE FROM") for t in textos))
+
+    def com_registro(self):
+        """B5: um executor que guarda o registro do apagar como a plataforma (o MERGE, as duas marcas e a leitura dos
+        pendentes); `quebrar` faz o DELETE falhar, como a rodada que cai entre o registro e o fim do apagar, e
+        `presente` diz se a pessoa ainda está nas tabelas."""
+        colunas = [c for c, _ in tp.TABELAS["capacitacao_exclusao_registro"][0]]
+
+        class ComRegistro(Anotador):
+            quebrar, presente, registro = False, True, {}
+
+            def fonte_temporaria(self, nome, cols, linhas):
+                super().fonte_temporaria(nome, cols, linhas)
+                if nome.endswith("capacitacao_exclusao_registro"):
+                    for l in linhas:
+                        self.registro.setdefault(l["pedido_id"], dict(l))
+
+            def sql(self, texto, parametros=None):
+                super().sql(texto, parametros)
+                if texto.startswith("SHOW TBLPROPERTIES"):
+                    return []
+                if "`capacitacao_exclusao_registro`" in texto:
+                    if texto.startswith("SELECT 1 FROM"):
+                        return [(1,)] if parametros["id"] in self.registro else []
+                    if texto.startswith("SELECT "):
+                        return [tuple(l[c] for c in colunas) for _, l in sorted(self.registro.items())
+                                if l["expurgo_confirmado_em"] is None]
+                    if texto.startswith("UPDATE"):
+                        campo = "linhas_apagadas_em" if "linhas_apagadas_em =" in texto else "expurgo_confirmado_em"
+                        l = self.registro.get(parametros["id"])
+                        if l is not None and (campo != "linhas_apagadas_em" or l[campo] is None):
+                            l[campo] = parametros["em"]
+                    return []
+                if texto.startswith("DELETE") and self.quebrar:
+                    raise RuntimeError("valor-cru-de-teste")
+                if texto.startswith("SELECT 1 FROM"):
+                    return [(1,)] if self.presente and "`pessoa_ocorrencia`" not in texto else []
+                return []
+        self.ex = ComRegistro()
+        self.ex.registro = {}
+        self.d = databricks.Adaptador({"catalogo": "cat_teste", "schema": "sch_teste"}, self.ex)
+        return {"pessoa_id": "e" * 64, "pedido_id": "f" * 32, "pedido_em": "2026-11-20"}
+
+    def test_b5_a_queda_entre_o_registro_e_o_delete_nao_vira_prova(self):
+        """B5 da 7a: o registro entrou, o DELETE caiu, a pessoa saiu do cadastro. A confirmação nunca sai, e o pedido
+        conta como `exclusao_incompleta`."""
+        pedido = self.com_registro()
+        self.ex.quebrar = True
+        with self.assertRaises(tp.ErroDoDestino):
+            self.d.apagar_pessoas([pedido], AGORA)
+        self.assertIsNone(self.ex.registro[pedido["pedido_id"]]["linhas_apagadas_em"])
+        for quando in ("2026-12-30T12:00:00Z", "2027-03-01T12:00:00Z"):  # muito depois de qualquer retenção
+            r = self.d.limpar_pendentes(quando, set())
+            self.assertEqual((r["confirmados"], r[tp.EXCLUSAO_INCOMPLETA]), (0, 1))
+        self.assertIsNone(self.ex.registro[pedido["pedido_id"]]["expurgo_confirmado_em"])
+        self.assertFalse(any(t.startswith("UPDATE") and "SET expurgo_confirmado_em" in t for t, _ in self.ex.sql_feito))
+        # com o cadastro ilegível (None), não se sabe quem saiu: nada é contado, e nada se confirma
+        self.assertNotIn(tp.EXCLUSAO_INCOMPLETA, self.d.limpar_pendentes("2027-03-01T12:00:00Z", None))
+
+    def test_b5_a_rodada_seguinte_com_o_pedido_termina_e_confirma(self):
+        pedido = self.com_registro()
+        self.ex.quebrar = True
+        with self.assertRaises(tp.ErroDoDestino):
+            self.d.apagar_pessoas([pedido], AGORA)
+        self.ex.quebrar = False
+        self.assertEqual(self.d.apagar_pessoas([pedido], "2026-11-19T12:00:00Z"), 0)  # já registrado
+        self.assertEqual(self.ex.registro[pedido["pedido_id"]]["linhas_apagadas_em"], "2026-11-19T12:00:00Z")
+        r = self.d.limpar_pendentes("2026-12-19T12:00:00Z", {pedido["pedido_id"]})  # 720 h depois da marca
+        self.assertEqual((r["confirmados"], r.get(tp.EXCLUSAO_INCOMPLETA)), (1, None))
+
+    def test_b5_a_marca_vem_depois_dos_delete(self):
+        pedido = self.com_registro()
+        self.d.apagar_pessoas([pedido], AGORA)
+        textos = [t for t, _ in self.ex.sql_feito]
+        marca = next(i for i, t in enumerate(textos) if "SET linhas_apagadas_em" in t)
+        self.assertGreater(marca, max(i for i, t in enumerate(textos) if t.startswith(("DELETE", "UPDATE `cat_teste`"
+                                                                                       ".`sch_teste`.`capacitacao_a"))))
+        self.assertLess(marca, min(i for i, t in enumerate(textos) if t.startswith("VACUUM")))
+        # a pessoa que já não está nas tabelas: o registro que ficou sem a marca a ganha
+        self.ex.presente = False
+        self.ex.registro[pedido["pedido_id"]]["linhas_apagadas_em"] = None
+        self.d.apagar_pessoas([pedido], "2026-11-21T12:00:00Z")
+        self.assertEqual(self.ex.registro[pedido["pedido_id"]]["linhas_apagadas_em"], "2026-11-21T12:00:00Z")
+
+    def test_n4_o_log_de_transacoes_entra_no_prazo(self):
+        """N4: sem a propriedade do log, os 30 dias do padrão; com ela, o valor da tabela; vale a maior."""
+        self.achou()
+        self.assertEqual(self.d.retencao_horas(["pessoa"]), 720)
+        self.achou({"pessoa": {databricks.PROP_LOG: "interval 60 days"}})
+        self.assertEqual(self.d.retencao_horas(["pessoa"]), 1440)
+        self.achou({"pessoa": {databricks.PROP_LOG: "interval 2 days", databricks.PROP_RETENCAO: "interval 3 days"}})
+        self.assertEqual(self.d.retencao_horas(["pessoa"]), 168)  # a da Instalação, a maior aqui
+        self.assertFalse(any("SET TBLPROPERTIES" in t or "ALTER TABLE" in t for t, _ in self.ex.sql_feito))
 
     def test_a_retencao_do_historico_vem_da_instalacao(self):
         d = databricks.Adaptador({"catalogo": "c", "schema": "s", "retencao_historico_horas": 720}, self.ex)

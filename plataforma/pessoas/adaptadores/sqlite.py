@@ -170,22 +170,26 @@ class Adaptador(Destino):
                 pid = p["pessoa_id"]
                 afetadas = [t for t in INDIVIDUAIS + (ACESSOS,)
                             if c.execute(f"SELECT 1 FROM {t} WHERE pessoa_id = ? LIMIT 1", (pid,)).fetchone()]
-                if not afetadas:
-                    continue
-                if not c.execute("SELECT 1 FROM capacitacao_exclusao_registro WHERE pedido_id = ?",
-                                 (p["pedido_id"],)).fetchone():  # o registro antes de apagar (N1)
-                    linha = {"pedido_id": p["pedido_id"], "pedido_em": p["pedido_em"], "executado_em": executado_em,
-                             "tabelas_afetadas": ",".join(afetadas),
-                             "expurgo_ate": self.expurgo_ate(executado_em, self.retencao_horas(afetadas)),
-                             "expurgo_confirmado_em": None if self.guarda_historico else executado_em}
-                    c.execute(_merge("capacitacao_exclusao_registro", colunas, chave), _linhas(colunas, [linha])[0])
-                    registrados.append(p["pedido_id"])
-                for t in afetadas:
-                    if t == ACESSOS:
-                        c.execute(f"UPDATE {ACESSOS} SET pessoa_id = NULL WHERE pessoa_id = ?", (pid,))
-                    else:
-                        c.execute(f"DELETE FROM {t} WHERE pessoa_id = ?", (pid,))
-                limpar.update(afetadas)
+                if afetadas:
+                    if not c.execute("SELECT 1 FROM capacitacao_exclusao_registro WHERE pedido_id = ?",
+                                     (p["pedido_id"],)).fetchone():  # o registro antes de apagar (N1)
+                        linha = {"pedido_id": p["pedido_id"], "pedido_em": p["pedido_em"],
+                                 "executado_em": executado_em, "tabelas_afetadas": ",".join(afetadas),
+                                 "linhas_apagadas_em": None,
+                                 "expurgo_ate": self.expurgo_ate(executado_em, self.retencao_horas(afetadas)),
+                                 "expurgo_confirmado_em": None if self.guarda_historico else executado_em}
+                        c.execute(_merge("capacitacao_exclusao_registro", colunas, chave),
+                                  _linhas(colunas, [linha])[0])
+                        registrados.append(p["pedido_id"])
+                    for t in afetadas:
+                        if t == ACESSOS:
+                            c.execute(f"UPDATE {ACESSOS} SET pessoa_id = NULL WHERE pessoa_id = ?", (pid,))
+                        else:
+                            c.execute(f"DELETE FROM {t} WHERE pessoa_id = ?", (pid,))
+                    limpar.update(afetadas)
+                # B5: a marca depois de todos os DELETE (e no registro que ficou sem ela)
+                c.execute("UPDATE capacitacao_exclusao_registro SET linhas_apagadas_em = ? WHERE pedido_id = ? "
+                          "AND linhas_apagadas_em IS NULL", (executado_em, p["pedido_id"]))
 
         self._transacao("o apagar não entrou", passos)
         if limpar and self.guarda_historico:
