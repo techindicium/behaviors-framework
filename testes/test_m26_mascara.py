@@ -107,7 +107,9 @@ class Nomes(unittest.TestCase):
         título, saudação, artigo ou preposição antes, e-mail depois, lista da Instalação)."""
         for texto in ("Segue o fechamento por região: Norte 1.200, Sul 800, Leste 950.",
                       "Resumo: orçamento aprovado e contratação adiada.",
-                      "Selecione os dados, vá em Inserir, Tabela Dinâmica, arraste Região para linhas e Vendas.",
+                      "Selecione os dados, Tabela Dinâmica, arraste Região para linhas e Vendas.",
+                      "texto: Informamos que a entrega atrasou.",
+                      "2) O mês em resumo; 3) Fechando o ano.",
                       "Envia para o grupo: Pessoal, a reunião mudou.",
                       "1) Novidades de novembro; 2) O mês em resumo; 3) Fechando o ano.",
                       "o relatório anual do Observatório do Trabalho Remoto",
@@ -117,6 +119,12 @@ class Nomes(unittest.TestCase):
                       "o mesmo para o Time Comercial"):
             with self.subTest(texto):
                 self.assertEqual(mascara.Mascara().texto(texto), texto)
+
+    def test_falso_positivo_conhecido(self):
+        """O limite escrito da v4: a palavra com maiúscula depois de uma palavra em minúscula é nome (o sinal da v2,
+        rodada 4 da 7a). O menu de um programa citado no meio da frase vira pessoa; erra para o lado seguro."""
+        self.assertEqual(mascara.Mascara().texto("vá em Inserir e escolha o gráfico"),
+                         "vá em [pessoa-1] e escolha o gráfico")
 
     def test_com_sinal_e_nome(self):
         casos = (("Bruno pediu o relatório.", "[pessoa-1] pediu o relatório."),
