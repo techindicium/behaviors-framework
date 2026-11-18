@@ -286,25 +286,85 @@ class Plataforma(unittest.TestCase):
         self.assertIn("MERGE INTO `cat_teste`.`sch_teste`.`pessoa_ocorrencia`", texto)
         self.assertEqual(len(self.ex.temporarias["pessoas_carga_pessoa_ocorrencia"]), len(dados["pessoa_ocorrencia"]))
 
+    def com_antigas(self, antigas, com_conversa=(), no_nivel=(), na_pessoa=()):
+        """Um executor que responde às leituras da C1: as conversas antigas da fonte e as pessoas de cada tabela."""
+        class Respostas(Anotador):
+            def sql(self, texto, parametros=None):
+                super().sql(texto, parametros)
+                if texto.startswith("SELECT conversa_id, pessoa_id FROM"):
+                    return list(antigas)
+                if texto.startswith("SELECT DISTINCT pessoa_id FROM"):
+                    alvo = texto.split("`")[-2]
+                    return [(p,) for p in {"conversa_julgada": com_conversa, "pessoa_nivel_observado": no_nivel,
+                                           "pessoa": na_pessoa}[alvo]]
+                return []
+        self.ex = Respostas()
+        self.d = databricks.Adaptador({"catalogo": "cat_teste", "schema": "sch_teste"}, self.ex)
+
     def test_ordem_da_gravacao_estado_por_ultimo(self):
-        dados, _ = tp.linhas_da_carga(consolidado(), AGORA, CAT)
+        """C1 sem `DELETE` com subconsulta: as retiradas vêm de leituras simples e saem por `MERGE ... DELETE`."""
+        dados, _ = tp.linhas_da_carga(consolidado(), AGORA, CAT, "sintetico")
+        nova = dados["conversa_julgada"][0]
+        self.com_antigas([("c-velha", "p-velha"), (nova["conversa_id"], nova["pessoa_id"])],
+                         com_conversa=[nova["pessoa_id"]], no_nivel=["p-velha", nova["pessoa_id"]],
+                         na_pessoa=["p-velha"])
         self.d.gravar("sintetico", "m1", AGORA, dados, [])
         textos = [t for t, _ in self.ex.sql_feito]
-        # C1: o nível de quem perde conversa sai primeiro; depois as conversas antigas da fonte, com as ocorrências
-        self.assertTrue(textos[0].startswith("DELETE FROM `cat_teste`.`sch_teste`.`pessoa_nivel_observado`"))
-        self.assertTrue(textos[1].startswith("DELETE FROM `cat_teste`.`sch_teste`.`pessoa_ocorrencia`"))
-        self.assertTrue(textos[2].startswith("DELETE FROM `cat_teste`.`sch_teste`.`conversa_julgada` WHERE "
-                                             "fonte_carga = :fonte"))
-        self.assertEqual(self.ex.sql_feito[2][1], {"fonte": "sintetico"})
-        self.assertIn("NOT IN (SELECT pessoa_id FROM `cat_teste`.`sch_teste`.`conversa_julgada`)", textos[-2])
+        self.assertFalse(any(t.startswith("DELETE") and "SELECT" in t for t in textos))
+        apagar = [t.split(" AS t")[0].split("`")[-2] for t in textos if t.endswith("WHEN MATCHED THEN DELETE")]
+        # o nível de quem perde conversa, as ocorrências antigas, as das que chegam, e quem ficou sem conversa
+        self.assertEqual(apagar, ["pessoa_nivel_observado", "pessoa_ocorrencia", "pessoa_ocorrencia",
+                                  "pessoa_nivel_observado", "pessoa"])
+        self.assertEqual(self.ex.temporarias["pessoas_apagar_pessoa"], [{"pessoa_id": "p-velha"}])
+        i = textos.index("DELETE FROM `cat_teste`.`sch_teste`.`conversa_julgada` WHERE fonte_carga = :fonte")
+        self.assertEqual(self.ex.sql_feito[i][1], {"fonte": "sintetico"})
+        self.assertLess(i, next(j for j, t in enumerate(textos) if t.startswith("MERGE INTO `cat_teste`.`sch_teste`."
+                                                                               "`conversa_julgada`")))
         self.assertIn("capacitacao_carga_estado", textos[-1])
 
     def test_entrada_vazia_ainda_substitui(self):
-        """C1: a entrada sem nenhuma conversa válida tira tudo o que a fonte trouxe (a visão vai vazia)."""
+        """C1: a entrada sem nenhuma conversa válida tira tudo o que a fonte trouxe."""
+        self.com_antigas([("c-velha", "p-velha")], no_nivel=["p-velha"], na_pessoa=["p-velha"])
         self.d.gravar("entrada", "m1", AGORA, {"pessoa": [], "conversa_julgada": [], "pessoa_ocorrencia": []}, [])
-        self.assertEqual(self.ex.temporarias["pessoas_carga_conversas"], [])
-        self.assertTrue(any(t.startswith("DELETE FROM `cat_teste`.`sch_teste`.`conversa_julgada`")
-                            for t, _ in self.ex.sql_feito))
+        self.assertIn("DELETE FROM `cat_teste`.`sch_teste`.`conversa_julgada` WHERE fonte_carga = :fonte",
+                      [t for t, _ in self.ex.sql_feito])
+        self.assertEqual(self.ex.temporarias["pessoas_apagar_pessoa"], [{"pessoa_id": "p-velha"}])
+
+    def test_falha_diz_a_operacao_e_a_classe_sem_o_texto(self):
+        """O retorno da primeira rodada na plataforma: a mensagem diz qual operação caiu e a classe de erro, nunca o
+        texto da exceção nem o SQL."""
+        class ErroDaPlataforma(Exception):
+            def getErrorClass(self):
+                return "DELTA_MERGE_UNRESOLVED_EXPRESSION"
+
+            def getSqlState(self):
+                return "42601"
+
+        class QuebraNoMerge(Anotador):
+            def sql(self, texto, parametros=None):
+                super().sql(texto, parametros)
+                if texto.startswith("MERGE INTO `cat_teste`.`sch_teste`.`conversa_julgada`"):
+                    raise ErroDaPlataforma("a linha " + CRU)
+                return []
+        d = databricks.Adaptador({"catalogo": "cat_teste", "schema": "sch_teste"}, QuebraNoMerge())
+        dados, _ = tp.linhas_da_carga(consolidado(), AGORA, CAT, "sintetico")
+        with self.assertRaises(tp.ErroDoDestino) as e:
+            d.gravar("sintetico", "m1", AGORA, dados, [])
+        msg = str(e.exception)
+        self.assertEqual(msg, "MERGE de conversa_julgada: a plataforma recusou (ErroDaPlataforma, "
+                              "DELTA_MERGE_UNRESOLVED_EXPRESSION, SQLSTATE 42601)")
+
+    def test_classe_fora_da_forma_nao_sai(self):
+        class Estranho(Exception):
+            errorClass = "texto livre " + CRU
+        self.assertEqual(databricks._tipo_do_erro(Estranho()), "Estranho")
+
+    def test_semantica_tem_rotulo_por_operacao(self):
+        pares = self.d.sql_da_semantica(semantica.carregar(), list(tp.TABELAS))
+        rotulos = [r for r, _ in pares]
+        self.assertEqual(len(rotulos), len(set(rotulos)))
+        self.assertIn("semântica: NOT NULL em pessoa.pessoa_id", rotulos)
+        self.assertIn("semântica: a FK de pessoa_ocorrencia para pessoa", rotulos)
 
     def test_catalogo_nao_mexe_nas_conversas(self):
         self.d.gravar("catalogo", "c1", AGORA, {"comportamento_catalogo": []}, [])
