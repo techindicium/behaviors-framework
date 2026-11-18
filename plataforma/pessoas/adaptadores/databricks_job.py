@@ -4,8 +4,9 @@
 - **Sem segredo:** a carga da fase 1 não lê repositório nenhum; a credencial é a do próprio job.
 - **Texto livre desligado:** `--texto-livre` só aceita `nao` (o bundle o fixa); o adaptador recusa outro valor.
 - **`--em`:** a data do cálculo do nível observado; sem ela, o dia de hoje em UTC.
-- **Saída:** o resumo do `job.rodar`, em JSON, só com contagens. Na falha, `CARGA: falhou (<fase>: <tipo>)`, sem o
-  texto da exceção, e o código 2: o job aparece como falho.
+- **Saída:** o resumo do `job.rodar`, em JSON, só com contagens. Na falha, `CARGA: falhou (<fase>: <tipo>)` e o
+  código 2: o job aparece como falho. Do `ErroDoDestino` sai a mensagem, que é nossa (o rótulo da operação, o tipo e
+  os códigos do erro da plataforma); de qualquer outra exceção, só o tipo, nunca o texto.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ AQUI = _este_arquivo()
 sys.path.insert(0, str(AQUI.parents[1]))  # plataforma/pessoas/
 
 import job  # noqa: E402
+import tabelas_pessoas  # noqa: E402
 from adaptadores import databricks  # noqa: E402
 
 
@@ -59,6 +61,8 @@ def rodar(a, executor) -> dict:
     em = a.em or dt.datetime.now(dt.timezone.utc).date().isoformat()
     try:
         return job.rodar(destino, sintetico_sp=a.sintetico, entrada=a.entrada, em=em, reler=a.reler == "sim")
+    except tabelas_pessoas.ErroDoDestino as e:  # a mensagem é nossa: o rótulo da operação e os códigos do erro
+        return {"falha": f"carga: ErroDoDestino: {e}"}
     except Exception as e:  # o texto pode trazer um valor de linha: só o tipo
         return {"falha": f"carga: {type(e).__name__}"}
 

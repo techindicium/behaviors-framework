@@ -119,6 +119,21 @@ class SemTrecho(unittest.TestCase):
         texto = relatorio.retrato_md(relatorio.retrato(pratica(), cat, EM), cat)
         self.assert_sem_conversa(texto)
 
+    def test_clausula_nao_achada_vira_o_ponto_do_catalogo(self):
+        """C6 da 7a: sem a cláusula, a pessoa lê "o ponto N do catálogo", nunca o `clausula_id` cru."""
+        linhas = consolidado()
+        linhas[1]["clausula_id"] = "modos-de-falha:9"
+        texto = relatorio.relatorio_conversa(linhas, catalogo.carregar(), 1)
+        self.assertIn("(o ponto 9 do catálogo)", texto)
+        cat = catalogo.carregar()
+        pr = [{**l, "clausula_id": "modos-de-falha:9"} for l in pratica()]
+        md = relatorio.retrato_md(relatorio.retrato(pr, cat, EM), cat)
+        self.assertIn("o ponto 9 do catálogo", md)
+        for t in (texto, md):
+            self.assertNotIn("modos-de", t)
+            self.assertNotIn(FRACASSO, t.lower())
+        self.assertEqual(relatorio.ponto(None), "um ponto do catálogo")
+
 
 class Retrato(unittest.TestCase):
     def test_campos_e_sem_agregado(self):

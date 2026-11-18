@@ -121,6 +121,27 @@ class Carga(unittest.TestCase):
                                        + primeira + "'"), [(0,)])
         self.assertEqual(self.consulta("SELECT conversas_na_janela FROM pessoa_nivel_observado"), [(esperado,)])
 
+    def test_entrada_nova_retira_o_que_saiu(self):
+        """C1 da 7a: retirar uma conversa ou uma pessoa é mandar a entrada sem ela. A conversa sai da
+        `conversa_julgada`, da `pessoa_ocorrencia` e do nível; a pessoa que sai inteira não deixa linha."""
+        import contrato
+        from fontes import sintetico
+        linhas = sintetico.gerar(5, 2)
+        conversas = [l["pessoa_id"] for l in linhas if l["tipo"] == "conversa"]
+        p1, p2 = sorted(set(conversas), key=lambda p: (-conversas.count(p), p))  # p1 com mais conversas
+        self.assertGreater(conversas.count(p1), 1)
+        sai = max((l["dia"], l["conversa_id"]) for l in linhas if l["tipo"] == "conversa" and l["pessoa_id"] == p1)[1]
+        self.rodar(entrada=contrato.gravar_jsonl(linhas, self.pasta / "a.jsonl"))
+        (antes,), = self.consulta(f"SELECT conversas_na_janela FROM pessoa_nivel_observado WHERE pessoa_id = '{p1}'")
+        nova = [l for l in linhas if l["conversa_id"] != sai and l["pessoa_id"] != p2]
+        self.rodar(entrada=contrato.gravar_jsonl(nova, self.pasta / "b.jsonl"))
+        for tabela in ("conversa_julgada", "pessoa_ocorrencia"):
+            self.assertEqual(self.consulta(f"SELECT COUNT(*) FROM {tabela} WHERE conversa_id = '{sai}'"), [(0,)])
+        self.assertEqual(self.consulta(f"SELECT conversas_na_janela FROM pessoa_nivel_observado WHERE pessoa_id = "
+                                       f"'{p1}'"), [(antes - 1,)])
+        for tabela in ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado"):
+            self.assertEqual(self.consulta(f"SELECT COUNT(*) FROM {tabela} WHERE pessoa_id = '{p2}'"), [(0,)], tabela)
+
     def test_data_invalida_falha_antes_de_gravar(self):
         with self.assertRaises(ValueError):
             job.rodar(self.destino(), sintetico_sp="1:1", em="30/11/2026", carregado_em=AGORA)
@@ -167,6 +188,9 @@ class EntradaDaPlataforma(unittest.TestCase):
         r = databricks_job.rodar(a, Quebra())
         self.assertIn("falha", r)
         self.assertNotIn("valor-cru-de-teste", r["falha"])
+        # o ErroDoDestino diz a operação que caiu (retorno da primeira rodada na plataforma)
+        self.assertEqual(r["falha"], "carga: ErroDoDestino: preparar: as colunas de comportamento_catalogo: a "
+                                     "plataforma recusou (RuntimeError)")
 
     def test_texto_livre_so_nao(self):
         from adaptadores import databricks_job

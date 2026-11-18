@@ -56,7 +56,8 @@ def comentario_da_peca(sem: dict, nome: str) -> str:
     p = sem["pecas"][nome]
     partes = [texto(p["descricao"]), "Grão: " + texto(p["grao"]), "Chave: " + ", ".join(p["chave"]) + "."]
     for r in p.get("relacoes", []):
-        partes.append(f"Liga a {r['peca']} por {', '.join(r['colunas'])} ({r['cardinalidade']}).")
+        descritiva = ", sem restrição" if r.get("so_descritiva") else ""
+        partes.append(f"Liga a {r['peca']} por {', '.join(r['colunas'])} ({r['cardinalidade']}{descritiva}).")
     if p.get("dimensoes"):
         partes.append("Dimensões: " + ", ".join(p["dimensoes"]) + ".")
     return _limpo(" ".join(partes))
@@ -114,6 +115,16 @@ def conferir(tabelas: dict, sem: dict | None = None, grupos: dict | None = None)
             if [c for c in r.get("colunas_da_peca", [])] and any(
                     c not in [x for x, _ in tabelas[alvo][0]] for c in r["colunas_da_peca"]):
                 erros.append(f"{nome}: a relação com {alvo} aponta coluna que não existe lá")
+            # a relação que vira FK cita a chave inteira do destino, na ordem, com os mesmos tipos (a plataforma recusa
+            # a FK que não bate com a PK: retorno da segunda rodada na plataforma); a que não cita é só descritiva
+            if r.get("so_descritiva") not in (None, True):
+                erros.append(f"{nome}: so_descritiva da relação com {alvo} só aceita true")
+            elif not r.get("so_descritiva"):
+                tipos, tipos_alvo = dict(colunas), dict(tabelas[alvo][0])
+                if (tuple(r.get("colunas_da_peca", [])) != tuple(tabelas[alvo][1])
+                        or len(r.get("colunas", [])) != len(r.get("colunas_da_peca", []))
+                        or any(tipos.get(c) != tipos_alvo.get(d) for c, d in zip(r["colunas"], r["colunas_da_peca"]))):
+                    erros.append(f"{nome}: a relação com {alvo} não cita a chave de {alvo} (marque so_descritiva)")
     for arquivo, logicos in (grupos or {}).items():
         for nome in logicos:
             if sem["arquivo_da_peca"].get(nome) not in (None, arquivo):

@@ -44,6 +44,7 @@
     "julgado_em": {"descricao": {"pt": "Quando a conversa foi julgada.", "en": null}, "formato": "data e hora UTC", "de_onde": "consolidado-pessoa/1: julgado_em"},
     "versao_juiz": {"descricao": {"pt": "A versão do juiz de pessoas.", "en": null}, "formato": "texto (<prefixo>-<versão>)", "de_onde": "consolidado-pessoa/1: versao_juiz"},
     "versao_catalogo": {"descricao": {"pt": "A versão do catálogo de behaviors de pessoas usado no julgamento.", "en": null}, "formato": "12 caracteres hexadecimais", "de_onde": "consolidado-pessoa/1: versao_catalogo"},
+    "fonte_carga": {"descricao": {"pt": "A fonte da carga que trouxe a conversa. Cada fonte substitui o que trouxe antes: a conversa que não vem mais nela sai desta tabela, das ocorrências e do nível.", "en": null}, "formato": "texto", "valores": ["sintetico", "entrada"], "de_onde": "job.py: a fonte"},
     "carregado_em": {"descricao": {"pt": "Quando a carga gravou a linha.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"}
    }
   },
@@ -55,7 +56,7 @@
    "relacoes": [
     {"colunas": ["conversa_id"], "peca": "conversa_julgada", "colunas_da_peca": ["conversa_id"], "cardinalidade": "N:1"},
     {"colunas": ["pessoa_id"], "peca": "pessoa", "colunas_da_peca": ["pessoa_id"], "cardinalidade": "N:1"},
-    {"colunas": ["comportamento"], "peca": "comportamento_catalogo", "colunas_da_peca": ["comportamento"], "cardinalidade": "N:1"}
+    {"colunas": ["comportamento"], "peca": "comportamento_catalogo", "colunas_da_peca": ["comportamento"], "cardinalidade": "N:1", "so_descritiva": true}
    ],
    "dimensoes": ["comportamento", "dimensao", "veredito", "motivo_na", "etapa", "conduzida", "julgado_por"],
    "colunas": {

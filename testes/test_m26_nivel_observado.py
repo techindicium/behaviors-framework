@@ -146,6 +146,26 @@ class Regras(unittest.TestCase):
         self.assertTrue(res["por_behavior"][V]["oportunidade_sustentada"])
         self.assertIsNone(res["valor"])
 
+    def test_false_isolado_de_nao_contado_nao_derruba(self):
+        """N1 (decisão da orquestradora, aperta a letra da §3.1): a sustentada vale só no behavior contado. O caso 3
+        com V `false` na única conversa dele continua 1, nas duas formas; com V em 3 conversas, derruba."""
+        dd = dias(6, 3)
+        ls = [x if x["behavior"] != V else {**x, "veredito": "false"} for x in caso3(dd)]
+        res = Casos.conferir(self, ls, cat(), "completa", 1)
+        self.assertFalse(res["por_behavior"][V]["contado"])
+        self.assertFalse(res["por_behavior"][V]["oportunidade_sustentada"])
+        ls += [linha(i, dd[i], V, "false") for i in (1, 2)]
+        self.assertIsNone(nivel_observado.calcular(ls, cat(), EM)["valor"])
+
+    def test_no_parcial_a_sustentada_pede_duas_conversas(self):
+        dd = dias(2, 1)
+        ls = [linha(i, dd[i], P, "true") for i in range(2)] + [linha(i, dd[i], Q, "true") for i in range(2)]
+        um = nivel_observado.calcular(ls + [linha(0, dd[0], V, "false")], cat(), EM)
+        self.assertEqual((um["situacao"], um["valor"]), ("parcial", 1))
+        dois = nivel_observado.calcular(ls + [linha(i, dd[i], V, "false") for i in range(2)], cat(), EM)
+        self.assertTrue(dois["por_behavior"][V]["oportunidade_sustentada"])
+        self.assertIsNone(dois["valor"])
+
     def test_conduzida_e_calibracao_contam_como_conversa_julgada(self):
         """E4 da 7a: a conversa julgada conta as linhas conduzidas e as de behavior em calibração; é o que decide
         entre `completa` e `parcial`. Aqui, 3 conversas só com P e Q, e 3 só com linhas que não contam ao behavior."""
