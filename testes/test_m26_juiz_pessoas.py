@@ -745,7 +745,7 @@ class Pasta(unittest.TestCase):
 
 class Pedido(unittest.TestCase):
     """O `juiz-pessoas.md`: o exemplo passa no validador, e as regras da crítica estão no texto (P4, ponto 1)."""
-    TEXTO = (PESSOAS / "juiz-pessoas.md").read_bytes().decode("utf-8")
+    TEXTO = (PESSOAS / "juiz-pessoas.md").read_bytes().decode("utf-8").replace("\r\n", "\n")
 
     def exemplo(self) -> dict:
         import re
@@ -769,7 +769,9 @@ class Pedido(unittest.TestCase):
         for trecho in ("`ok <n>`", "[pessoa-N]", "nunca prova o `false` do `pessoa-protege-dado-sensivel`",
                        "A ausência é `na`, nunca `false`", "O acerto por sorte continua `false`",
                        "Só Read e Write", "não leia** o julgamento da primeira", "Revisão da prática da pessoa",
-                       "Segunda leitura da prática da pessoa"):
+                       "Segunda leitura da prática da pessoa",
+                       "`Revisão da prática da pessoa no projeto <projeto>, dimensão <dimensao>, na pasta <P>.`",
+                       "a resposta é **só** `revisão não feita: <motivo curto>`"):
             self.assertIn(trecho, self.TEXTO)
 
     def test_o_exemplo_nao_vem_do_gabarito(self):

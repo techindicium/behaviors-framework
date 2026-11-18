@@ -43,8 +43,9 @@ SAIDA_POR_AGENTE = 3000
 ABAIXO_POR_BEHAVIOR, ABAIXO_NO_TOTAL = 1, 3
 COMPONENTES = ("entrada", "saida", "cache_lido", "cache_escrito_5m", "cache_escrito_1h")
 # a pasta vai até o ponto final do pedido; o que o orquestrador põe depois, na mesma linha, fica fora
-PEDIDO = re.compile(r"(Revisão|Segunda leitura) da prática da pessoa, dimensão (\w+), na pasta (.+?)(?:\.(?=\s|$)|\s*$)",
-                    re.M)
+# a forma longa do fecho (§14) traz " no projeto <projeto>" antes da dimensão; a curta é a da medição
+PEDIDO = re.compile(r"(Revisão|Segunda leitura) da prática da pessoa(?: no projeto [^,]+)?, dimensão (\w+), na pasta "
+                    r"(.+?)(?:\.(?=\s|$)|\s*$)", re.M)
 
 
 # ------------------------------------------------------------------------------------------------ estimar

@@ -7,8 +7,10 @@ O resultado é **informativo**: não bloqueia nada, não muda a conversa e não 
 ## O pedido
 
 O pedido é um destes dois, e só o caminho e a dimensão importam:
-- `Revisão da prática da pessoa, dimensão <dimensao>, na pasta <P>.`;
-- `Segunda leitura da prática da pessoa, dimensão <dimensao>, na pasta <P>.`
+- `Revisão da prática da pessoa no projeto <projeto>, dimensão <dimensao>, na pasta <P>.`;
+- `Segunda leitura da prática da pessoa no projeto <projeto>, dimensão <dimensao>, na pasta <P>.`
+
+É a forma do fecho do BEP. A medição usa a forma curta, sem o ` no projeto <projeto>`, e ela vale do mesmo jeito.
 
 A `<dimensao>` é `delegar`, `descrever`, `verificar`, `responder` ou `todas`. O dossiê fica em:
 - `P/<dimensao>/dossie.json`, na primeira leitura;
@@ -140,3 +142,5 @@ O código valida o arquivo. Se algo não passar, os erros voltam no `P/volta.jso
 ## 5. Responder
 
 A resposta final é **só** `ok <n>`, com `<n>` igual ao número de behaviors julgados (ex.: `ok 3`). Nada mais: nenhum trecho, achado, veredito ou citação. O que importa está no arquivo.
+
+Se não conseguiu gravar o arquivo, a resposta é **só** `revisão não feita: <motivo curto>`, sem nada da conversa.

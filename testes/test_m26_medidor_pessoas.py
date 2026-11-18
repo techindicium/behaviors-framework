@@ -182,6 +182,13 @@ class Consumo(unittest.TestCase):
         arq.write_bytes(texto.encode("utf-8"))
         l = mp.ler_transcricao(arq)
         self.assertEqual((l["config"], l["caso"]), ("pessoas-4", "e92165e86236"))
+        # a forma longa do fecho (§14), com " no projeto <projeto>" antes da dimensão, também conta
+        longo = arq.read_bytes().decode("utf-8").replace("da prática da pessoa, dimensão",
+                                                         "da prática da pessoa no projeto vendas-ab12, dimensão")
+        self.assertIn("no projeto vendas-ab12", longo)
+        arq.write_bytes(longo.encode("utf-8"))
+        l = mp.ler_transcricao(arq)
+        self.assertEqual((l["config"], l["caso"], l["leitura"]), ("pessoas-4", "e92165e86236", "primeira"))
 
     def test_segunda_leitura_e_o_que_nao_e_juiz(self):
         transcricao(self.tmp / "agent-b.jsonl", "/x/pessoas-4/c1", leitura="Segunda leitura")
