@@ -56,7 +56,8 @@ _MIN = "a-zß-öø-ÿ"
 PALAVRA = rf"[{_MAI}][{_MIN}]+(?:-[{_MAI}][{_MIN}]+)?"
 # o "e" não liga: "Carla e Bruno" são duas pessoas
 LIGA = r"(?:de|da|do|dos|das|di|du|van|von|del|della)"
-SEQUENCIA = rf"{PALAVRA}(?:\s+(?:{LIGA}\s+)?{PALAVRA}){{0,3}}"
+# as palavras do nome se ligam por espaço ou tab, nunca pela quebra de linha (rodada 2 da 7a, R2-2)
+SEQUENCIA = rf"{PALAVRA}(?:[ \t]+(?:{LIGA}[ \t]+)?{PALAVRA}){{0,3}}"
 # o nome só começa depois de espaço, do começo do texto, de parêntese ou de aspas: nunca dentro de um caminho, de um
 # e-mail ou de um identificador
 _ANTES = r"(?<![\w\\/.@:-])"
@@ -94,13 +95,19 @@ VARIAVEL_SECRETA = re.compile(r"\b([A-Z][A-Z0-9_]*(?:PASS|PASSWD|PASSWORD|PWD|SE
 # o nome de segredo, sozinho ou dentro de um identificador (`aws_secret_access_key`), e "a senha do banco é"; o valor
 # tem 4 caracteres ou mais e não é só número (`max_tokens: 4096` fica)
 NOME_DE_SEGREDO = re.compile(
-    r"(?i)(?<![\w.-])([\w.-]*?(?:password|passwd|pwd|senha|token|secret|segredo|api[_-]?key|"
+    r"(?i)(?<![\w.-])([\w.-]*?(?:password|passwd|pwd|pass(?![a-z])|senha|token|secret|segredo|api[_-]?key|"
     r"chave[_ -]?(?:de[_ -]?)?api|access[_-]?key|private[_-]?key)[\w.-]*(?:\s+(?:do|da|de|of|for)\s+[\w-]+)?)"
     r"(\s*[:=]\s*|\s+(?:é|e|is)\s+)([\"']?)(?!\[)(?!\d+\b)([^\s\"',;]{4,})\3")
 TOKEN_LONGO = re.compile(r"(?<![\w-])(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}(?![\w-])")
 # o base64 com `/` ou `+` (as chaves de nuvem): maiúscula, minúscula e dígito, 20 caracteres ou mais
 TOKEN_BASE64 = re.compile(r"(?<![\w/+=.-])(?=[A-Za-z0-9/+]*[A-Z])(?=[A-Za-z0-9/+]*[a-z])(?=[A-Za-z0-9/+]*\d)"
                           r"(?=[A-Za-z0-9]*[/+])[A-Za-z0-9/+]{20,}={0,2}(?![\w/+=.-])")
+# a senha na linha de comando: `--password X`, `--password=X`, e o `-pX` colado depois de um cliente de banco
+# (rodada 2 da 7a, R2-3)
+SENHA_NA_LINHA = re.compile(r"(?i)(--?(?:password|passwd|pass|pwd)(?:[ \t]+|=))([\"']?)(?!\[)([^\s\"']+)\2")
+SENHA_COLADA = re.compile(r"(?i)(\b(?:mysql|mysqldump|mariadb|psql)\b[^\n]*?[ \t]-p)(?!\[)([^\s-]\S*)")
+# o login de domínio (`DOMINIO\usuario`), com o domínio em maiúsculas
+LOGIN_DE_DOMINIO = re.compile(r"(?<![\w\\:])([A-Z][A-Z0-9-]{1,15})\\(?!\[)([A-Za-z][\w.-]{0,40})")
 MENCAO = re.compile(r"(?<![\w.@/\\`])@[A-Za-z0-9](?:[\w.-]*[A-Za-z0-9_])?")
 GIT_USUARIO = re.compile(r"(?i)(\buser\.name\s+)(\"[^\"\n]*\"|'[^'\n]*'|\S+)")
 # a pasta de projeto do Code (`C--Users-<usuario>-Desktop-...`, `-Users-<usuario>-...`): o usuário pode ter hífen, então
@@ -149,8 +156,17 @@ class Mascara:
     """A máscara de uma conversa: a tabela nome → N vale para todos os textos passados a ela."""
 
     def __init__(self, nomes=None):
-        self._lista = sorted({_chave(n) for n in (nomes or []) if isinstance(n, str) and n.strip()},
-                             key=lambda n: -len(n))
+        completos = {_chave(n) for n in (nomes or []) if isinstance(n, str) and n.strip()}
+        # cada parte de um nome da lista (3 letras ou mais, fora as ligações e as palavras que a heurística pula)
+        # também é procurada sozinha, e recebe o número do nome inteiro: "Carla" sozinha sai como "Carla Mendes"
+        # (rodada 2 da 7a, R2-1)
+        self._parte_de: dict[str, str] = {}
+        for nome in sorted(completos):
+            for parte in nome.split():
+                if (len(parte) >= 3 and parte != nome and parte not in completos and parte not in PULAR
+                        and not re.fullmatch(LIGA, parte)):
+                    self._parte_de.setdefault(parte, nome)
+        self._lista = sorted(completos | set(self._parte_de), key=lambda n: -len(n))
         self._n: dict[str, int] = {}
         self.contagem: dict[str, int] = {t: 0 for t in TIPOS}
 
@@ -158,6 +174,8 @@ class Mascara:
 
     def _numero(self, nome: str) -> int:
         k = _chave(nome)
+        if k not in self._n and k in self._parte_de:
+            self._n[k] = self._numero(self._parte_de[k])
         if k not in self._n:
             primeiro = k.split()[0]
             self._n[k] = self._n.get(primeiro) or (max(self._n.values(), default=0) + 1)
@@ -238,12 +256,15 @@ class Mascara:
         t = CHAVE_PRIVADA.sub(troca("credencial", "[credencial]"), t)
         t = URL_COM_SENHA.sub(troca("credencial", lambda m: m.group(1) + "[credencial]@"), t)
         t = BEARER.sub(troca("credencial", lambda m: m.group(1) + " [credencial]"), t)
+        t = SENHA_NA_LINHA.sub(troca("credencial", lambda m: m.group(1) + "[credencial]"), t)
+        t = SENHA_COLADA.sub(troca("credencial", lambda m: m.group(1) + "[credencial]"), t)
         t = VARIAVEL_SECRETA.sub(troca("credencial", lambda m: m.group(1) + m.group(2) + "[credencial]"), t)
         t = NOME_DE_SEGREDO.sub(troca("credencial", lambda m: m.group(1) + m.group(2) + "[credencial]"), t)
         # o nome antes do e-mail é achado em `aprender`; aqui o e-mail sai
         t = EMAIL.sub(troca("email", "[email]"), t)
         t = MENCAO.sub(troca("usuario", "[usuario]"), t)
         t = GIT_USUARIO.sub(troca("usuario", lambda m: m.group(1) + "[usuario]"), t)
+        t = LOGIN_DE_DOMINIO.sub(troca("usuario", lambda m: m.group(1) + "\\[usuario]"), t)
         t = PASTA_DO_PROJETO.sub(troca("caminho_usuario", lambda m: m.group(1) + "[usuario]"), t)
         t = CAMINHO_USUARIO.sub(troca("caminho_usuario", lambda m: m.group(1) + "[usuario]"), t)
         t = TOKEN_BASE64.sub(troca("credencial", "[credencial]"), t)
@@ -334,11 +355,19 @@ def mascarar_conversa(linhas: list[dict], nomes=None) -> list[dict]:
 # `construcao-pmo/marcos/M26/fase1-local/valores-proibidos.json`, escrita pela orquestradora): um JSON com estas chaves,
 # cada uma uma lista de textos. Quem lê o arquivo é o chamador (o `rodar.py selecionar`, 1d); aqui só se confere.
 CHAVES_PROIBIDOS = ("nomes", "usuarios", "emails", "organizacoes")
-_SEPARADORES = re.compile(r"[\s._@-]+")
+# o tamanho a partir do qual um valor é procurado também dentro de outras palavras (abaixo dele, só como palavra, para
+# uma sigla curta não casar com pedaços de hashes e ids e parar toda sessão)
+DENTRO_PARTE_DE_NOME = 4
+DENTRO_VALOR = 5
 
 
-def _sem_separador(t: str) -> str:
-    return _SEPARADORES.sub("-", t).strip("-")
+def _compacto(t: str) -> str:
+    """Só letras e dígitos: `fulano.silva`, `fulano-silva` e `fulanosilva` ficam iguais."""
+    return re.sub(r"[^a-z0-9]", "", t)
+
+
+def _como_palavra(valor: str, base: str) -> int:
+    return len(re.findall(rf"(?<![a-z0-9]){re.escape(valor)}(?![a-z0-9])", base))
 
 
 def conferir(conteudo, proibidos: dict) -> int:
@@ -346,11 +375,15 @@ def conferir(conteudo, proibidos: dict) -> int:
     todos os campos, os protegidos também). Devolve só a contagem, nunca o valor nem onde: com qualquer sobra, o
     chamador para e não grava nada.
 
-    A busca não liga para maiúscula nem acento e entra nos identificadores:
-      - `nomes`: cada nome, como palavra (não dentro de outra palavra: "Ana" não casa com "banana"), e os espaços do
-        nome valem também como ponto, hífen ou sublinhado (`carla.mendes`, `C--Users-carla-mendes`);
-      - `usuarios`, `organizacoes` e `emails`: em qualquer lugar, com ponto, hífen, sublinhado, arroba e espaço
-        tratados como o mesmo separador; do e-mail, também a parte antes da arroba."""
+    A busca não liga para maiúscula nem acento e entra nos identificadores (rodada 2 da 7a, R2-1):
+      - `nomes`: cada parte do nome com 3 letras ou mais, sozinha ("Carla", "Mendes"), como palavra ("Ana" não casa
+        com "banana"); a parte com 4 letras ou mais, também dentro de outras palavras, sem separador
+        (`relatorioDaCarla`). O nome cujas partes são todas curtas é procurado inteiro, como palavra;
+      - `usuarios`, `organizacoes` e `emails` (inteiro e a parte antes da arroba): comparados sem separador nenhum, nos
+        dois lados (`fulanosilva` casa com `fulano.silva`), dentro de outras palavras com 5 caracteres ou mais, e
+        como palavra abaixo disso.
+
+    Os falsos alarmes que isso traz erram para o lado seguro: o chamador para e mostra a contagem."""
     if not isinstance(proibidos, dict) or not set(proibidos) <= set(CHAVES_PROIBIDOS) or any(
             not isinstance(v, list) or not all(isinstance(x, str) for x in v) for v in proibidos.values()):
         raise ValueError("lista de valores proibidos fora do formato: um objeto com nomes, usuarios, emails e "
@@ -358,18 +391,25 @@ def conferir(conteudo, proibidos: dict) -> int:
     textos: list[str] = []
     _textos(conteudo, textos)
     base = "\n".join(_dobrar(unicodedata.normalize("NFC", t))[0] for t in textos)
-    corrido = _sem_separador(base)
+    compacto = _compacto(base)
     sobras = 0
     for nome in proibidos.get("nomes", []):
-        partes = _chave(nome).split()
-        if partes:
-            padrao = r"[\s._@-]+".join(re.escape(p) for p in partes)
-            sobras += len(re.findall(rf"(?<![a-z]){padrao}(?![a-z])", base))
+        # a ligação ("dos", "del") não é procurada sozinha: casaria com todo texto em português
+        partes = [p for p in _compacto_partes(nome) if len(p) >= 3 and not re.fullmatch(LIGA, p)]
+        if not partes and _compacto_partes(nome):  # "Li Bo": o nome inteiro, com ou sem separador, como palavra
+            padrao = r"[\s._@-]*".join(re.escape(p) for p in _compacto_partes(nome))
+            sobras += len(re.findall(rf"(?<![a-z0-9]){padrao}(?![a-z0-9])", base))
+        for p in partes:
+            sobras += compacto.count(p) if len(p) >= DENTRO_PARTE_DE_NOME else _como_palavra(p, base)
     valores = list(proibidos.get("usuarios", [])) + list(proibidos.get("organizacoes", []))
     for email in proibidos.get("emails", []):
         valores += [email, email.split("@")[0]]
     for valor in valores:
-        alvo = _sem_separador(_chave(valor))
+        alvo = _compacto(_chave(valor))
         if alvo:
-            sobras += corrido.count(alvo)
+            sobras += compacto.count(alvo) if len(alvo) >= DENTRO_VALOR else _como_palavra(alvo, base)
     return sobras
+
+
+def _compacto_partes(nome: str) -> list[str]:
+    return [_compacto(p) for p in _chave(nome).split() if _compacto(p)]

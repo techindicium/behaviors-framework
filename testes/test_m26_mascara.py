@@ -85,6 +85,18 @@ class Nomes(unittest.TestCase):
                 for nome in nomes:
                     self.assertNotIn(nome, saida)
 
+    def test_o_nome_nao_atravessa_a_quebra_de_linha(self):
+        """Rodada 2 da 7a (R2-2): a quebra de linha e a palavra de baixo ficam."""
+        self.assertEqual(mascara.Mascara().texto("Para: Bruno Lacerda\nAssunto: fechamento"),
+                         "Para: [pessoa-1]\nAssunto: fechamento")
+        self.assertEqual(mascara.Mascara().texto("mandei para a Carla Mendes\nRevisar o plano"),
+                         "mandei para a [pessoa-1]\nRevisar o plano")
+
+    def test_passo_nao_e_senha(self):
+        for texto in ("passo: revisar o plano", "os passos: entender e planejar"):
+            with self.subTest(texto):
+                self.assertEqual(mascara.Mascara().texto(texto), texto)
+
     def test_uma_palavra_no_comeco_fica(self):
         for texto in ("Revisar o relatório amanhã.", "Lista:\n- Revisar\n- Enviar"):
             with self.subTest(texto):
@@ -152,6 +164,13 @@ class Dados(unittest.TestCase):
             (r"C:\x\.claude\projects\C--Users-fulano-silva-acme-Desktop-x\a.jsonl", "fulano-silva", "caminho_usuario"),
             ("/y/.claude/projects/-Users-fulano-silva-acme-x/a.jsonl", "fulano-silva", "caminho_usuario"),
             ("passaporte FA123456", "FA123456", "documento"),
+            # rodada 2 da 7a (R2-3)
+            ("mysql -u root --password Abc12345", "Abc12345", "credencial"),
+            ("mysql -u root --password=Abc12345", "Abc12345", "credencial"),
+            ("mysql -u root -pAbc12345 base", "Abc12345", "credencial"),
+            ("db_pass=xyz789", "xyz789", "credencial"),
+            ("pass: abc12345", "abc12345", "credencial"),
+            ("whoami devolveu ACME\\fulano.silva", "fulano.silva", "usuario"),
         )
         for texto, cru, tipo in casos:
             with self.subTest(tipo=tipo, texto=texto[:30]):
@@ -230,27 +249,64 @@ class Conferir(unittest.TestCase):
         self.assertEqual(mascara.conferir(saida, self.PROIBIDOS), 0)
 
     def test_o_que_sobra_conta(self):
-        casos = (
-            ("falei com ana ontem", 1),  # minúscula: a heurística não pega, a conferência pega
-            ("o arquivo relatorio_ana_souza.xlsx", 2),  # "Ana Souza" e "Ana", dentro do identificador
-            ("a pasta C--Users-fulano-silva-acme-Desktop", 1),  # o usuário com outro separador
-            ("o login contato-ficticio no portal", 1),  # a parte antes da arroba
-            ("a EMPRESA FICTÍCIA mandou", 1),  # sem caixa e sem acento
-            ("Ana Souza", 2),
-        )
-        for texto, esperado in casos:
+        for texto in ("falei com ana ontem",  # minúscula: a heurística não pega, a conferência pega
+                      "o arquivo relatorio_ana_souza.xlsx",  # dentro do identificador
+                      "a pasta C--Users-fulano-silva-acme-Desktop",  # o usuário com outro separador
+                      "o login contato-ficticio no portal",  # a parte antes da arroba
+                      "a EMPRESA FICTÍCIA mandou",  # sem caixa e sem acento
+                      "Ana Souza"):
             with self.subTest(texto):
-                self.assertEqual(mascara.conferir(texto, self.PROIBIDOS), esperado)
+                self.assertGreaterEqual(mascara.conferir(texto, self.PROIBIDOS), 1)
 
     def test_palavra_dentro_de_outra_nao_conta(self):
         self.assertEqual(mascara.conferir("banana e analise do plano", {"nomes": ["Ana"]}), 0)
+        # a ligação do nome não é procurada sozinha
+        self.assertEqual(mascara.conferir("o plano dos times", {"nomes": ["Ana dos Santos"]}), 0)
+
+    def test_os_oito_casos_da_rodada_2(self):
+        """Rodada 2 da 7a (R2-1): cada texto passa pela `Mascara` com a lista e depois pelo `conferir`."""
+        lista = {"nomes": ["Carla Mendes"], "usuarios": ["fulano.silva"], "emails": ["carla.mendes@acme.invalid"],
+                 "organizacoes": ["acme"]}
+        casos = (
+            ("Carla pediu o relatório.", None),  # a máscara troca a parte sozinha: não sobra nada
+            ("Mendes pediu o relatório.", None),
+            ("abre relatorioDaCarla.xlsx", True),  # colado num identificador: a conferência pega
+            ("o login é fulanosilva", True),  # sem separador
+            ("abre relatorio_carla_mendes.xlsx", True),
+            ("o login é fulano.silva", True),
+            ("a CARLA MENDES aprovou", False),
+            ("banana e acmeia", False),  # sigla curta: só como palavra
+        )
+        for texto, sobra in casos:
+            with self.subTest(texto):
+                mascarado = mascara.Mascara(lista["nomes"]).texto(texto)
+                n = mascara.conferir(mascarado, lista)
+                if sobra is None:
+                    self.assertNotIn("Carla", mascarado)
+                    self.assertNotIn("Mendes", mascarado)
+                    self.assertEqual(n, 0)
+                elif sobra:
+                    self.assertGreaterEqual(n, 1)
+                else:
+                    self.assertEqual(n, 0)
+
+    def test_sem_a_mascara_a_conferencia_pega_a_parte(self):
+        lista = {"nomes": ["Carla Mendes"]}
+        for texto in ("Carla pediu o relatório.", "Mendes pediu o relatório.", "- Carla"):
+            with self.subTest(texto):
+                self.assertGreaterEqual(mascara.conferir(texto, lista), 1)
+
+    def test_a_parte_tem_o_numero_do_nome_inteiro(self):
+        m = mascara.Mascara(["Carla Mendes", "Bruno Lacerda"])
+        self.assertEqual(m.texto("Carla Mendes e Bruno conversaram. Carla mandou."),
+                         "[pessoa-1] e [pessoa-2] conversaram. [pessoa-1] mandou.")
 
     def test_pega_o_que_a_heuristica_deixou(self):
         conversa = contrato.converter_1_2(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"),
                                           {"bep": "sim", "degrau": 2})
         conversa[2]["texto"] = "falei com teodora quintela sobre o fechamento"
         saida = mascara.mascarar_conversa(conversa)
-        self.assertEqual(mascara.conferir(saida, self.PROIBIDOS), 1)
+        self.assertGreaterEqual(mascara.conferir(saida, self.PROIBIDOS), 1)
 
     def test_so_numero_e_lista_fora_do_formato_recusa_sem_valor(self):
         self.assertIsInstance(mascara.conferir("x", self.PROIBIDOS), int)

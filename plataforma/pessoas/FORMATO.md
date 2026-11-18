@@ -39,6 +39,11 @@ A lista é um JSON com as chaves `nomes`, `usuarios`, `emails` e `organizacoes`,
 fora do git; na fase 1, em `construcao-pmo/marcos/M26/fase1-local/valores-proibidos.json`, escrita pela
 orquestradora. Os testes usam uma lista fictícia. Sem a lista, a conversa real não se lê.
 
+**Os mesmos `nomes` vão à máscara** (`Mascara(nomes)` e `mascarar_conversa(linhas, nomes)`). Ela troca o nome inteiro e
+cada parte dele sozinha ("Carla", ou "Mendes", de "Carla Mendes"), com o mesmo `[pessoa-N]`. A conferência procura cada
+parte com 3 letras ou mais, como palavra; com 4 ou mais, também dentro de outras palavras. Usuários, e-mails e
+organizações são comparados sem separador (rodada 2 da 7a, R2-1).
+
 ### Eventos
 
 Os mesmos tipos e campos do `conversa/1`, com quatro mudanças:
