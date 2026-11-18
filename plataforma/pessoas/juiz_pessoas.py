@@ -196,9 +196,11 @@ def enxugar(eventos: list[dict], com_trecho: bool) -> list[dict]:
             saida.append(e)
         elif tipo in ("ferramenta", "ferramenta_falhou") and _principal(e):
             f = str(e.get("ferramenta") or "")
-            novo = {**comum, "ferramenta": f, "efeito": efeito(f), "nome_arquivo": _arquivo(e.get("entrada")),
+            novo = {**comum, "ferramenta": f, "efeito": efeito(f), "nome_arquivo": _arquivo(e.get("entrada")) or e.get("nome_arquivo"),
                     "ok": tipo == "ferramenta"}
-            if com_trecho:
+            if com_trecho and e.get("trecho_ferramenta"):  # a conversa já enxuta (a da rodada): o trecho fica
+                novo.update({"trecho_ferramenta": True, "texto": str(e.get("texto") or "")[:TRECHO_MAXIMO]})
+            elif com_trecho:
                 if novo["efeito"] in ("gravacao", "envio"):
                     trecho = _enviado(e)[:TRECHO_MAXIMO]
                 else:
@@ -212,7 +214,7 @@ def enxugar(eventos: list[dict], com_trecho: bool) -> list[dict]:
             saida.append({**comum, "agent_id": e.get("agent_id")})
         elif tipo == "agente_fim":
             saida.append({**comum, "agent_id": e.get("agent_id"),
-                          "texto": _linha_unica(e.get("resumo"), LINHA_DE_SUBAGENTE)})
+                          "texto": _linha_unica(e.get("resumo") or e.get("texto"), LINHA_DE_SUBAGENTE)})
     return saida
 
 
@@ -624,13 +626,15 @@ def dimensoes_a_corrigir(corrigir: list[dict]) -> list[str]:
     return saida
 
 
-def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None) -> dict:
+def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None, sem_segunda: str | None = None) -> dict:
     """Valida, pede a segunda leitura e consolida P. Devolve {situacao, corrigir, segunda}:
     - `corrigir`: há julgamento que falta ou não passa; os erros vão ao volta.json (nada consolidado);
     - `segunda`: a primeira leitura passou e faltam segundas leituras (os dossiês delas já estão gravados);
     - `consolidado`: P/resultado.json gravado.
     Com `fechar` (a sessão que fechou no meio), consolida o que houver: a dimensão sem julgamento válido fica fora, e o
-    behavior que pedia segunda leitura e não a teve fica com as ocorrências não confirmadas."""
+    behavior que pedia segunda leitura e não a teve fica com as ocorrências não confirmadas.
+    Com `sem_segunda` (o motivo; a rodada de medição sob o teto), nenhuma segunda leitura é pedida: o escolhido fica
+    com as ocorrências não confirmadas, e o motivo vai ao resultado."""
     ctx = _ler_json(pasta / ARQ_CONTEXTO)
     versao, conversa = ctx["versao_catalogo"], ctx["conversa"]
     comps = {c["name"]: c for c in catalogo.carregar(catalogo_pasta)}
@@ -656,7 +660,7 @@ def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None) -> dict:
     for d, j in primeiras.items():
         escolhidos = escolher_segunda(conversa, j["julgamentos"])
         escolhas[d] = escolhidos
-        if not escolhidos:
+        if not escolhidos or sem_segunda:
             continue
         base = pasta / d / SEGUNDA
         if not (base / ARQ_DOSSIE).is_file():
@@ -717,7 +721,7 @@ def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None) -> dict:
     resultado = {"esquema": "resultado-pessoa/1", "conversa": conversa, "juizes": ctx["juizes"],
                  "versao_catalogo": versao, "versao_juiz": VERSAO_JUIZ, "gatilhos": ctx["gatilhos"],
                  "dimensoes_julgadas": sorted(primeiras), "completo": not (corrigir or pendentes),
-                 "ocorrencias": ocorrencias}
+                 **({"sem_segunda": sem_segunda} if sem_segunda else {}), "ocorrencias": ocorrencias}
     _gravar_json(pasta / ARQ_RESULTADO, resultado)
     _gravar_json(pasta / ARQ_VOLTA, {"esquema": "volta-pessoa/1", "corrigir": [], SEGUNDA: []})
     return {"situacao": "consolidado", "corrigir": 0, SEGUNDA: []}

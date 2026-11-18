@@ -386,6 +386,21 @@ class Rodar(unittest.TestCase):
         with mock.patch.object(mp, "TETO_TOKENS", 1):
             codigo, tela = self.cli("medir", "--estimar", "--saida", str(self.saida))
         self.assertEqual((codigo, tela[-1]), (2, "teto: passou, não rode"))
+        # opção (a): só a primeira leitura, metade dos agentes e dos tokens
+        codigo, tela = self.cli("medir", "--estimar", "--so-primeira", "--saida", str(self.saida))
+        self.assertEqual(tela[0], f"subagentes, só a primeira leitura: {n}")
+        self.assertEqual(2 * int(tela[1].split(": ")[1].split(" ")[0]), tokens)
+
+    def test_estimar_le_os_arquivos_do_dossie(self):
+        """O dossiê com trechos lê o eventos-trechos.jsonl: é ele que entra na conta."""
+        self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "1")
+        antes = mp.estimar([self.saida])["tokens"]
+        P = self.saida / self.cid
+        if jp._ler_json(P / jp.TODAS / jp.ARQ_DOSSIE)["eventos"] != jp.ARQ_EVENTOS_TRECHOS:
+            self.skipTest("a conversa de teste não tem gatilho em verificar nem em responder")
+        with open(P / jp.ARQ_RESTO_TRECHOS, "ab") as f:
+            f.write(b"x" * 40000)
+        self.assertGreater(mp.estimar([self.saida])["tokens"], antes)
 
     def gabarito_da_rodada(self) -> tuple[Path, Path]:
         conversas, mapa = self.tmp / "gabarito-rodada", self.tmp / "local" / "mapa.json"

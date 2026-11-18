@@ -51,21 +51,24 @@ def _pastas_p(raiz: Path) -> list[Path]:
     return sorted(p.parent for p in raiz.glob(f"*/{jp.ARQ_CONTEXTO}"))
 
 
-def estimar(raizes: list[Path], prompt: Path | None = None) -> dict:
+def estimar(raizes: list[Path], prompt: Path | None = None, so_primeira: bool = False) -> dict:
     """O previsto para rodar todas as pastas P de cada raiz (uma raiz por configuração): cada dossiê é um subagente
-    na primeira leitura e, no pior caso, outro na segunda. Os tokens de entrada de um agente são o que ele lê (o
-    pedido, o dossiê, os eventos e as partes) vezes as leituras (cada Read volta ao contexto das seguintes)."""
+    na primeira leitura e, no pior caso, outro na segunda (com `so_primeira`, a rodada sem a segunda leitura). Os
+    tokens de entrada de um agente são o que ele lê (o pedido, o dossiê, os eventos e as partes que o dossiê aponta)
+    vezes as leituras (cada Read volta ao contexto das seguintes)."""
     base = prompt.stat().st_size if prompt and prompt.is_file() else 0
+    vezes = 1 if so_primeira else 2
     subagentes = tokens = 0
     for raiz in raizes:
         for P in _pastas_p(raiz):
-            conversa = (P / jp.ARQ_EVENTOS).stat().st_size + (P / jp.ARQ_RESTO).stat().st_size
             for d in jp._ler_json(P / jp.ARQ_CONTEXTO)["dossies"]:
                 dossie = P / d / jp.ARQ_DOSSIE
-                leituras = len(jp._ler_json(dossie)["faixas"]) + 3  # o volta, o dossiê, as faixas e a gravação
+                lido = jp._ler_json(dossie)
+                conversa = (P / lido["eventos"]).stat().st_size + (P / lido["resto"]).stat().st_size
+                leituras = len(lido["faixas"]) + 3  # o volta, o dossiê, as faixas e a gravação
                 por_agente = (base + dossie.stat().st_size + conversa) / BYTES_POR_TOKEN * leituras + SAIDA_POR_AGENTE
-                subagentes += 2
-                tokens += 2 * math.ceil(por_agente)
+                subagentes += vezes
+                tokens += vezes * math.ceil(por_agente)
     return {"subagentes": subagentes, "tokens": tokens, "tokens_3_rodadas": 3 * tokens,
             "passou": tokens > TETO_TOKENS}
 

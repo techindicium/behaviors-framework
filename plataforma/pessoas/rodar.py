@@ -148,7 +148,8 @@ def diagnosticar_parada(conversa: list[dict], proibidos: dict) -> dict:
 
 def preparar_uma(arquivo: Path, proibidos: dict, aceite: str, numeros: list | None = None,
                  paradas: list | None = None) -> tuple[list[dict] | None, str, str | None]:
-    """(o `conversa/2` mascarado, "gravada", o id cru da sessão) ou (None, o motivo, None). O id cru só serve ao
+    """(o `conversa/2` mascarado e enxuto, "gravada", o id cru da sessão) ou (None, o motivo, None). A conferência vale
+    sobre o que o juiz lê (`jp.enxugar` com os trechos); a conversa inteira não é gravada. O id cru só serve ao
     HMAC do nome do arquivo e é lido antes da máscara. Nunca devolve texto de erro. Na conversa gravada, os números
     da máscara vão a `numeros`; na parada pela conferência, o diagnóstico vai a `paradas`."""
     try:
@@ -164,10 +165,12 @@ def preparar_uma(arquivo: Path, proibidos: dict, aceite: str, numeros: list | No
         conversa = contrato.converter_1_2(linhas, {"bep": "sim", "degrau": None, "aceite_ref": aceite,
                                                    "fonte": fonte, "superficie": "code"})
         antes = conversa
-        conversa = mascara.mascarar_conversa(conversa, nomes=proibidos["nomes"])
+        inteira = mascara.mascarar_conversa(conversa, nomes=proibidos["nomes"])
+        # decisão da orquestradora: grava e confere o que o juiz lê, a versão enxuta com os trechos
+        conversa = [inteira[0]] + jp.enxugar(inteira[1:], True)
         if mascara.conferir(conversa, proibidos):
             if paradas is not None:
-                paradas.append(diagnosticar_parada(conversa, proibidos))
+                paradas.append(diagnosticar_parada(inteira, proibidos))
             return None, "parada_pela_conferencia", None
         if contrato.validar_conversa(conversa):
             return None, "fora_do_conversa_2", None
@@ -253,11 +256,12 @@ def preparar_todas(conversas: Path, saida: Path, juizes: int) -> Counter:
     return conta
 
 
-def consolidar_todas(saida: Path, fechar: bool = False) -> Counter:
-    """Consolida cada P de `saida`; as segundas leituras que faltam vão a `<saida>/segundas.txt`, como os dossiês."""
+def consolidar_todas(saida: Path, fechar: bool = False, sem_segunda: str | None = None) -> Counter:
+    """Consolida cada P de `saida`; as segundas leituras que faltam vão a `<saida>/segundas.txt`, como os dossiês.
+    Com `sem_segunda` (o motivo), nenhuma segunda leitura é pedida (a rodada de medição sob o teto)."""
     conta, segundas = Counter(), []
     for P in mp._pastas_p(saida):
-        r = jp.consolidar(P, fechar)
+        r = jp.consolidar(P, fechar, sem_segunda=sem_segunda)
         conta[r["situacao"]] += 1
         segundas += [f"{d}\t{P.resolve()}" for d in r[jp.SEGUNDA]]
     (saida / ARQ_SEGUNDAS).write_bytes("".join(l + "\n" for l in segundas).encode("utf-8"))
@@ -357,6 +361,8 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("consolidar")
     c.add_argument("--saida", type=Path, required=True)
     c.add_argument("--fechar", action="store_true")
+    c.add_argument("--sem-segunda", metavar="MOTIVO",
+                   help="consolida sem pedir a segunda leitura; os escolhidos ficam com confirmada falso e o motivo")
     e = sub.add_parser("exportar")
     e.add_argument("--saida", type=Path, required=True)
     e.add_argument("--sal", type=Path, required=True)
@@ -368,6 +374,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--pasta", type=Path, required=True, help="onde gravar um relatório por conversa (fora de git)")
     m = sub.add_parser("medir")
     m.add_argument("--estimar", action="store_true", help="só o previsto, antes de rodar (M4)")
+    m.add_argument("--so-primeira", action="store_true", help="com --estimar, a rodada sem a segunda leitura")
     m.add_argument("--saida", type=Path, action="append", default=[], help="uma pasta de configuração (repetível)")
     m.add_argument("--subagentes", type=Path, help="a pasta subagents/ da sessão que rodou os juízes")
     m.add_argument("--precos", type=Path, help="a tabela de preços (JSON com data e por_milhao)")
@@ -409,7 +416,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if conta["parada_pela_conferencia"] else 0
     if a.comando in ("preparar", "consolidar"):
         conta = preparar_todas(a.conversas, a.saida, a.juizes) if a.comando == "preparar" else \
-            consolidar_todas(a.saida, a.fechar)
+            consolidar_todas(a.saida, a.fechar, a.sem_segunda)
         for k in sorted(conta):
             print(f"{k}: {conta[k]}")
         return 0
@@ -427,8 +434,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"relatorios: {relatorios(a.consolidado, a.pasta)}")
         return 0
     if a.estimar:
-        r = mp.estimar(a.saida, AQUI / "juiz-pessoas.md")
-        print(f"subagentes, no pior caso: {r['subagentes']}")
+        r = mp.estimar(a.saida, AQUI / "juiz-pessoas.md", a.so_primeira)
+        print(f"subagentes, {'só a primeira leitura' if a.so_primeira else 'no pior caso'}: {r['subagentes']}")
         print(f"tokens da rodada: {r['tokens']} (teto {mp.TETO_TOKENS})")
         print(f"tokens em 3 rodadas: {r['tokens_3_rodadas']}")
         print("teto: passou, não rode" if r["passou"] else "teto: ok")

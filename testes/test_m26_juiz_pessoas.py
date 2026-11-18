@@ -611,6 +611,25 @@ class Pasta(unittest.TestCase):
                          ("false", "modos-de-falha:1", self.ATO, True))
         self.assertTrue(self.resultado()["completo"])
 
+    def test_sem_segunda_consolida_com_o_motivo(self):
+        """Opção (a) da orquestradora: a rodada sob o teto não pede a segunda leitura; o escolhido não fica confirmado."""
+        self.preparar(4)
+        self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
+        motivo = "rodada de medição, teto de 8M"
+        self.assertEqual(jp.consolidar(self.P, sem_segunda=motivo)["situacao"], "consolidado")
+        self.assertFalse((self.P / "verificar" / "segunda").exists())
+        [o] = self.das("pessoa-aponta-o-erro")
+        self.assertEqual((o["veredito"], o["confirmada"]), ("false", False))
+        self.assertEqual(self.resultado()["sem_segunda"], motivo)
+        self.assertTrue(self.resultado()["completo"])
+
+    def test_a_conversa_enxuta_passa_de_novo_igual(self):
+        """A rodada grava a conversa já enxuta; o preparar a enxuga de novo sem perder trecho, arquivo nem linha."""
+        c = self.conversa_com_ferramentas()
+        uma = jp.enxugar(c[1:], True)
+        self.assertEqual(jp.enxugar(uma, True), uma)
+        self.assertEqual(jp.enxugar(uma, False), jp.enxugar(c[1:], False))
+
     def test_desacordo_vira_na(self):
         self.preparar(4)
         self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
@@ -815,6 +834,10 @@ class Selecionar(unittest.TestCase):
             bruto = p.read_bytes().decode("utf-8")
             self.assertNotIn("Zuleica", bruto)
             self.assertNotIn("Quintanilha", bruto)
+            # a orquestradora: grava (e confere) o que o juiz lê, a versão enxuta
+            self.assertEqual(conversa[1:], jp.enxugar(conversa[1:], True))
+            self.assertFalse({"ferramenta_resultado", "pensamento", "notificacao"} & {e["tipo"] for e in conversa})
+            self.assertFalse(any("entrada" in e or "resumo" in e for e in conversa[1:]))
 
     def test_a_sobra_da_conferencia_pula_a_sessao_e_segue(self):
         proibidos = dict(PROIBIDOS, usuarios=["semana"])
