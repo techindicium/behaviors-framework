@@ -2,8 +2,9 @@
 
 Usa um adaptador de `plataforma/monitoramento/` (a interface agnóstica da D55), que, além de `buscar_registros`, saiba
 listar as sessões de um usuário: `listar_sessoes_do_usuario(identidade, inicio, fim)` devolve
-`[{sessao, superficie, inicio, fim}]`. A listagem é uma chamada por identidade, só das que têm aceite: o filtro é na
-própria fonte (`FILTRA_POR_USUARIO = "sim"`). Sem essa operação, a fonte recusa.
+`[{sessao, identidade, superficie, inicio, fim}]`. A listagem é uma chamada por identidade, só das que têm aceite: o
+filtro é na própria fonte (`FILTRA_POR_USUARIO = "sim"`). Sem essa operação, a fonte recusa. O dono de cada sessão vem
+do monitor e tem de ser a identidade pedida: sem dono, a sessão fica fora; com outro, a coleta para.
 
 A conversa vem do `monitoramento.interface.buscar_conversa`, em `conversa/1` (o cabeçalho e os eventos). A credencial
 é do adaptador de monitoramento, lida do ambiente por ele; aqui não há rede nem credencial.
@@ -17,6 +18,11 @@ from pathlib import Path
 from . import Fonte, FonteRecusada
 
 _PLATAFORMA = Path(__file__).resolve().parents[2]
+
+
+def _chave(identidade: str) -> str:
+    """A mesma normalização do cadastro: sem espaços nas pontas e em minúsculas."""
+    return identidade.strip().lower()
 
 
 def _monitoramento():
@@ -54,12 +60,22 @@ class Adaptador(Fonte):
             for s in sessoes:
                 if not isinstance(s, dict) or not isinstance(s.get("sessao"), str):
                     raise mon.RespostaForaDoFormato("sessão listada fora do formato")
+                # F2 da 7a: o dono vem do monitor, nunca da identidade pedida. Sem dono, a sessão sai sem identidade
+                # (o núcleo a deixa fora e conta) e não pode ser buscada; com outro dono, o filtro falhou
+                dono = s.get("identidade")
+                if not isinstance(dono, str) or not dono.strip():
+                    saida.append({"sessao": s["sessao"], "identidade": None, "superficie": s.get("superficie"),
+                                  "inicio": s.get("inicio"), "fim": s.get("fim")})
+                    continue
+                if _chave(dono) != _chave(identidade):
+                    raise FonteRecusada("o monitor devolveu, na listagem de uma pessoa, uma sessão de outra: a "
+                                        "coleta para")
                 # a busca cobre a sessão inteira, também a parte fora da janela pedida
                 s_ini = mon.ler_hora(s["inicio"], "início da sessão") if s.get("inicio") else ini
                 s_fim = mon.ler_hora(s["fim"], "fim da sessão") if s.get("fim") else fim
                 self._sessoes[s["sessao"]] = (min(ini, s_ini), max(fim, s_fim), s.get("superficie"))
-                saida.append({"sessao": s["sessao"], "identidade": s.get("identidade", identidade),
-                              "superficie": s.get("superficie"), "inicio": s.get("inicio"), "fim": s.get("fim")})
+                saida.append({"sessao": s["sessao"], "identidade": dono, "superficie": s.get("superficie"),
+                              "inicio": s.get("inicio"), "fim": s.get("fim")})
         return saida
 
     def buscar_conversa(self, sessao: str) -> list[dict]:

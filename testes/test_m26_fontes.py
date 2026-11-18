@@ -253,7 +253,8 @@ class Monitor:
         self.listou.append(identidade)
         if identidade != ACEITOU:
             return []
-        return [{"sessao": S, "superficie": "code", "inicio": "2026-11-02T10:00:00Z", "fim": "2026-11-02T10:30:00Z"}]
+        return [{"sessao": S, "identidade": ACEITOU, "superficie": "code", "inicio": "2026-11-02T10:00:00Z",
+                 "fim": "2026-11-02T10:30:00Z"}]
 
     def buscar_registros(self, sessao_claude, inicio, fim, superficie):
         return [reg(1, "user_prompt", 1, prompt="Quero um resumo semanal das vendas."),
@@ -287,6 +288,85 @@ class Telemetria(SemRede):
     def test_busca_so_o_que_listou(self):
         with self.assertRaises(interface.FonteRecusada):
             telemetria.Adaptador(Monitor()).buscar_conversa(S)
+
+    def test_f2_o_monitor_que_ignora_o_usuario_nao_atribui_a_sessao(self):
+        """A sonda da 7a: o monitor ignora o usuário e devolve duas sessões sem dono, uma da pessoa e outra de quem
+        não aceitou. Nenhuma é buscada nem vai para o pseudônimo de quem pediu."""
+        class Surdo(Monitor):
+            def listar_sessoes_do_usuario(self, identidade, inicio, fim):
+                self.listou.append(identidade)
+                return [{"sessao": S, "superficie": "code", "inicio": "2026-11-02T10:00:00Z",
+                         "fim": "2026-11-02T10:30:00Z"},
+                        {"sessao": "9a8b7c6d-0000-4000-8000-000000000001", "superficie": "code",
+                         "inicio": "2026-11-02T10:00:00Z", "fim": "2026-11-02T10:30:00Z"}]
+
+            def buscar_registros(self, *a):
+                raise AssertionError("a sessão sem dono não é buscada")
+
+        conversas, resumo = interface.coletar(telemetria.Adaptador(Surdo()), JANELA, ligacao(), SAL, None,
+                                              FECHADAS_ATE)
+        self.assertEqual((conversas, resumo["coletadas"]), ([], 0))
+        self.assertEqual(resumo["sem_identidade"], 4)  # duas sessões em cada uma das duas listagens da pessoa
+
+    def test_f2_a_sessao_de_outro_dono_para_a_coleta_antes_da_busca(self):
+        class Mistura(Monitor):
+            def listar_sessoes_do_usuario(self, identidade, inicio, fim):
+                return [{"sessao": S, "identidade": NAO_ACEITOU, "superficie": "code",
+                         "inicio": "2026-11-02T10:00:00Z", "fim": "2026-11-02T10:30:00Z"}]
+
+            def buscar_registros(self, *a):
+                raise AssertionError("nada é buscado")
+
+        with self.assertRaises(interface.FonteRecusada) as erro:
+            interface.coletar(telemetria.Adaptador(Mistura()), JANELA, ligacao(), SAL, None, FECHADAS_ATE)
+        self.assertNotIn(NAO_ACEITOU, str(erro.exception))
+        self.assertNotIn(ACEITOU, str(erro.exception))
+
+
+class DonoEDataDoAceite(SemRede):
+    """F1 e F2 da 7a na 3a."""
+
+    def test_f1_a_sessao_de_antes_do_aceite_fica_fora(self):
+        """A sonda: aceite em 2026-10-20, janela de 2026-10-01 a 2026-11-01, sessões de 10-05 e de 10-25."""
+        def s(n, inicio, fim):
+            return {"sessao": f"sessao-{n}", "identidade": ACEITOU, "superficie": "code", "inicio": inicio,
+                    "fim": fim, "texto": "Quero um resumo semanal."}
+
+        d = Duble([s(1, "2026-10-05T09:00:00Z", "2026-10-05T10:00:00Z"),
+                   s(2, "2026-10-25T09:00:00Z", "2026-10-25T10:00:00Z"),
+                   s(3, None, "2026-10-26T10:00:00Z"),   # sem início, vale o fim
+                   s(4, None, None),                     # sem os dois, fica fora
+                   s(5, "2026-10-20T00:30:00Z", "2026-10-20T01:00:00Z")])  # no dia do aceite, entra
+        lig = cadastro.Ligacao([aceite(ACEITOU, em="2026-10-20")], "2026-11-01")
+        janela = {"inicio": "2026-10-01T00:00:00Z", "fim": "2026-11-01T00:00:00Z"}
+        conversas, resumo = interface.coletar(d, janela, lig, SAL, None, "2026-11-01T00:00:00Z")
+        self.assertEqual(d.buscadas, ["sessao-2", "sessao-3", "sessao-5"])
+        self.assertEqual((len(conversas), resumo["listadas"], resumo["abertas"]), (3, 3, 0))
+        self.assertEqual(lig.desde(ACEITOU), "2026-10-20")
+        self.assertIsNone(lig.desde(NAO_ACEITOU))
+
+    def test_f2_o_cabecalho_com_outro_dono_tira_a_conversa_sem_mascarar(self):
+        class ComDono(Duble):
+            def buscar_conversa(self, sessao):
+                self.buscadas.append(sessao)
+                dono = {"sessao-1": NAO_ACEITOU, "sessao-2": OUTRA_DA_A, "sessao-3": None}[sessao]
+                linhas = conversa(TEXTO_DE_B if dono == NAO_ACEITOU else "Quero um resumo.")
+                linhas[0]["usuario"] = dono
+                return linhas
+
+        d = ComDono([sessao(1, ACEITOU), sessao(2, ACEITOU), sessao(3, ACEITOU)])
+        mascaradas = []
+        masc = mascara.mascarar_conversa
+        with mock.patch.object(mascara, "mascarar_conversa", lambda l, n=None: mascaradas.append(l) or masc(l, n)):
+            conversas, resumo = interface.coletar(d, JANELA, ligacao(), SAL, None, FECHADAS_ATE)
+        # a sessão-1 diz outro dono; a sessão-3 diz a chave sem valor, e também não bate
+        self.assertEqual([c["conversa_id"] for c in conversas], [contrato.conversa_id("sessao-2", SAL)])
+        self.assertEqual(resumo["recusadas"], [{"linha": 1, "motivo": "identidade_diferente"},
+                                               {"linha": 3, "motivo": "identidade_diferente"}])
+        self.assertNotIn(TEXTO_DE_B, json.dumps(mascaradas))
+        self.assertNotIn(NAO_ACEITOU, json.dumps([conversas, resumo]))
+        import tabelas_pessoas
+        self.assertIn("identidade_diferente", tabelas_pessoas.MOTIVOS)
 
 
 if __name__ == "__main__":

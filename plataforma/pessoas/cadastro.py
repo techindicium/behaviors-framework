@@ -93,9 +93,11 @@ class Ligacao:
         if not isinstance(em, str) or not _DIA.fullmatch(em[:10]):
             raise ValueError("em deve começar por AAAA-MM-DD")
         self._de: dict[str, str] = {}
+        self._desde: dict[str, str] = {}
         for a in conferir(aceites):
             if _vigente(a, em[:10]):
                 principal = _chave(a["identidade"])
+                self._desde[principal] = a["em"]
                 for x in [a["identidade"], *a["outras"]]:
                     self._de[_chave(x)] = principal
 
@@ -106,6 +108,10 @@ class Ligacao:
     def canonica(self, bruta) -> str | None:
         """A identidade principal da pessoa, ou None se a identidade não é de ninguém com aceite vigente."""
         return self._de.get(_chave(bruta)) if isinstance(bruta, str) and bruta.strip() else None
+
+    def desde(self, canonica: str) -> str | None:
+        """O dia (AAAA-MM-DD) do aceite da pessoa: só a sessão que começa nele ou depois entra (§5.2)."""
+        return self._desde.get(canonica)
 
     def __repr__(self) -> str:
         return f"Ligacao({len(set(self._de.values()))} pessoas)"

@@ -11,9 +11,12 @@ aparece no arquivo do adaptador (D4). Cada adaptador declara três constantes, c
 1. o adaptador recebe só as identidades de quem tem aceite vigente (`cadastro.Ligacao`) e lista as sessões delas;
 2. a sessão sem identidade fica fora e é contada, sem valor; a de identidade fora da lista é descartada sem contar
    nada (com `"nao"`) ou derruba a coleta (com `"sim"`: é quebra de contrato do adaptador);
-3. a conversa aberta (termina depois de `fechadas_ate`, ou não tem fim) fica fora e é contada;
-4. só então o núcleo calcula o `pessoa_id` e o `conversa_id` (o adaptador nunca calcula pseudônimo), busca o texto,
-   mascara e, com a lista de valores proibidos, confere; com sobra, a conversa fica fora.
+3. a sessão que começa antes do dia do aceite da pessoa (`Ligacao.desde`; sem início, vale o fim; sem os dois, fora)
+   é descartada sem busca e sem contar (§5.2);
+4. a conversa aberta (termina depois de `fechadas_ate`, ou não tem fim) fica fora e é contada;
+5. só então o núcleo calcula o `pessoa_id` e o `conversa_id` (o adaptador nunca calcula pseudônimo) e busca o texto.
+   Se o cabeçalho buscado diz o dono e ele não é a pessoa da listagem, a conversa fica fora sem ser mascarada, com o
+   motivo `identidade_diferente`. Depois, mascara e, com a lista de valores proibidos, confere; com sobra, fica fora.
 
 Nenhuma mensagem de erro e nenhum resumo levam identidade, sessão ou texto. O erro do adaptador sobe como veio.
 """
@@ -32,6 +35,7 @@ TIPOS = ("conversa_pronta", "telemetria", "vereditos_prontos", "sintetico")
 FILTRA = ("sim", "nao")
 PASSO_DO_ADMIN = "esta fonte entrega o texto de todos; o módulo descarta o de quem não aceitou antes de gravar"
 _NOME = re.compile(r"[a-z][a-z0-9_]{0,39}")
+IDENTIDADE_NO_CABECALHO = ("identidade", "usuario")  # o dono, quando o cabeçalho da conversa buscada o traz
 
 
 class FonteRecusada(Exception):
@@ -81,6 +85,22 @@ def _aberta(fim, fechadas_ate: str) -> bool:
     return not isinstance(fim, str) or not fim or fim > fechadas_ate
 
 
+def _depois_do_aceite(sessao: dict, desde) -> bool:
+    """A sessão começa no dia do aceite ou depois. Sem início, vale o fim; sem os dois, fica fora."""
+    quando = next((v for v in (sessao.get("inicio"), sessao.get("fim")) if isinstance(v, str) and v.strip()), None)
+    return quando is not None and isinstance(desde, str) and quando.strip()[:10] >= desde
+
+
+def _dono_confere(linhas, ligacao, canonica: str) -> bool:
+    """Se o cabeçalho da conversa buscada diz o dono (`IDENTIDADE_NO_CABECALHO`), ele tem de ser a pessoa da
+    listagem. Sem a chave, vale a listagem (que já foi conferida)."""
+    cabecalho = linhas[0] if isinstance(linhas, list) and linhas and isinstance(linhas[0], dict) else {}
+    for chave in IDENTIDADE_NO_CABECALHO:
+        if chave in cabecalho and ligacao.canonica(cabecalho[chave]) != canonica:
+            return False
+    return True
+
+
 def coletar(fonte, janela: dict | None, ligacao, sal, config: dict | None, fechadas_ate: str, nomes=None,
             proibidos: dict | None = None) -> tuple[list[dict], dict]:
     """(conversas, resumo) de uma fonte, na ordem que protege quem não aceitou.
@@ -118,13 +138,19 @@ def coletar(fonte, janela: dict | None, ligacao, sal, config: dict | None, fecha
         canonica = ligacao.canonica(identidade)
         if canonica is None:
             continue  # quem não aceitou (só na fonte `nao`): nem contado, nem pseudônimo, nem busca
+        if not _depois_do_aceite(s, ligacao.desde(canonica)):
+            continue  # F1: a conversa de antes do aceite é de quem ainda não tinha dito sim
         resumo["listadas"] += 1
         if _aberta(s.get("fim"), fechadas_ate):
             resumo["abertas"] += 1
             continue
         pid = contrato.pessoa_id(canonica, sal)
         cid = contrato.conversa_id(s["sessao"], sal)
-        linhas = mascara.mascarar_conversa(fonte.buscar_conversa(s["sessao"]), nomes)
+        brutas = fonte.buscar_conversa(s["sessao"])
+        if not _dono_confere(brutas, ligacao, canonica):
+            resumo["recusadas"].append({"linha": posicao, "motivo": "identidade_diferente"})
+            continue
+        linhas = mascara.mascarar_conversa(brutas, nomes)
         if proibidos and mascara.conferir(linhas, proibidos):
             resumo["sobras_da_mascara"] += 1
             continue
