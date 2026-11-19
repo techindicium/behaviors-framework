@@ -86,7 +86,9 @@ _DIA = re.compile(r"\d{4}-\d{2}-\d{2}")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 ACESSOS = "capacitacao_acesso_individual_registro"
-PARTES_DO_RESTRITO = ("conversas", "consultas")
+# `julgamentos/<dia>/<pessoa_id>/`: a pasta de trabalho do juiz no modo manual (o dossiê com os eventos mascarados e
+# o achado), com o prazo das conversas (pessoas-5 da auditoria 0.12.2)
+PARTES_DO_RESTRITO = ("conversas", "consultas", "julgamentos")
 TABELAS_LIDAS = "tabelas_lidas"
 FALHA_DA_FONTE ="a fonte falhou; a mensagem do adaptador não é mostrada, porque pode trazer um identificador"
 
@@ -471,7 +473,8 @@ def reter(restrito: Path, hoje: str, retencao: dict) -> dict[str, int]:
     pasta; o que não tem nome de dia fica (e não é contado). Antes, as rodadas da descoberta cuja conversa mais antiga
     passou do prazo das conversas (J1 da 7a): o texto mascarado da rodada não dura mais que a conversa de origem, e
     sai aqui também quando a descoberta não roda (cadastro fechado, descoberta desligada)."""
-    limite_de = {"conversas": retencao["conversas_dias"], "consultas": retencao["consultas_dias"]}
+    limite_de = {"conversas": retencao["conversas_dias"], "consultas": retencao["consultas_dias"],
+                 "julgamentos": retencao["conversas_dias"]}
     hoje_d = dt.date.fromisoformat(hoje)
     rodadas = descoberta.arquivo_do_estado(restrito).parent / "rodadas"
     vencidas = [p for p in (sorted(rodadas.iterdir()) if rodadas.is_dir() else ())

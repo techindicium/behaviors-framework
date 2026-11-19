@@ -500,14 +500,27 @@ class Retencao(Base):
                            ("consultas", "2026-11-23"), ("conversas", "nao-e-dia")):
             (self.restrito / parte / dia).mkdir(parents=True)
         apagadas = job.reter(self.restrito, EM, {"conversas_dias": 30, "consultas_dias": 7})
-        self.assertEqual(apagadas, {"rodadas_da_descoberta": 0, "conversas": 1, "consultas": 1})
+        self.assertEqual(apagadas, {"rodadas_da_descoberta": 0, "conversas": 1, "consultas": 1, "julgamentos": 0})
         restam = sorted(p.relative_to(self.restrito).as_posix() for p in self.restrito.glob("*/*"))
         self.assertEqual(restam, ["consultas/2026-11-23", "conversas/2026-10-31", "conversas/nao-e-dia"])
+
+    def test_a_pasta_do_juiz_tem_o_prazo_das_conversas_e_sai_no_apagar(self):
+        """pessoas-5 da auditoria 0.12.2: `julgamentos/<dia>/<pessoa_id>/` (o dossiê e o achado do modo manual)."""
+        for dia, pid in (("2026-10-30", PA), ("2026-10-31", PA), ("2026-10-31", PB)):
+            p = self.restrito / "julgamentos" / dia / pid
+            p.mkdir(parents=True)
+            (p / "achado.json").write_bytes(b"{}")
+        apagadas = job.reter(self.restrito, EM, {"conversas_dias": 30, "consultas_dias": 7})
+        self.assertEqual(apagadas["julgamentos"], 1)
+        self.assertEqual(job.apagar_do_restrito(self.restrito, {PB}), 1)
+        restam = sorted(p.relative_to(self.restrito).as_posix() for p in self.restrito.rglob("*.json"))
+        self.assertEqual(restam, [f"julgamentos/2026-10-31/{PA}/achado.json"])
 
     def test_o_job_aplica_a_retencao(self):
         (self.restrito / "conversas" / "2026-01-01").mkdir(parents=True)
         r = self.rodar(sintetico_sp="1:1")
-        self.assertEqual(r["retencao"], {"rodadas_da_descoberta": 0, "conversas": 1, "consultas": 0})
+        self.assertEqual(r["retencao"], {"rodadas_da_descoberta": 0, "conversas": 1, "consultas": 0,
+                                         "julgamentos": 0})
 
 
 class ConsultaIndividual(Base):
