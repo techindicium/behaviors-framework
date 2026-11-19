@@ -195,7 +195,7 @@ class Bundle(unittest.TestCase):
             self.assertNotIn(proibido, "\n".join(l for l in t.splitlines() if not l.lstrip().startswith("#")))
 
     def test_pausado_e_texto_livre_desligado(self):
-        t = texto(BUNDLE)
+        t = texto(BUNDLE).replace("\r\n", "\n")  # o checkout no Windows o deixa em CRLF
         self.assertRegex(t, r"horario:\n\s+description: .+\n\s+default: PAUSED")
         self.assertIn("pause_status: ${var.horario}", t)
         self.assertRegex(t, r"- --texto-livre\n\s+- nao\n")
