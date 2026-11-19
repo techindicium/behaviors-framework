@@ -382,7 +382,7 @@ class FalsosNegativosConhecidos(unittest.TestCase):
         são aceitos (privacidade antes de recall)."""
         conjunto = json.loads((FIXTURES / "falsos_negativos.json").read_bytes().decode("utf-8"))
         self.assertEqual({c["palavra"] for c in conjunto["falsos_positivos_corrigidos"]}, {"Pedidos", "Cliente"})
-        self.assertEqual({c["palavra"] for c in conjunto["falsos_positivos_aceitos"]}, {"Inserir", "Fornecedor"})
+        self.assertEqual({c["palavra"] for c in conjunto["falsos_positivos_aceitos"]}, {"Inserir", "Fornecedor", "Lote"})
         for caso in conjunto["falsos_positivos_corrigidos"]:
             with self.subTest(caso["texto"]):
                 self.assertEqual(mascara.Mascara().texto(caso["texto"]), caso["texto"])

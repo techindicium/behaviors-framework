@@ -174,8 +174,10 @@ ROTULO_ANTES = re.compile(r"(?i)\b(?:respons[aá]vel|para|de|cc|cco|autor|autora
                           r"attendees|participants)\s*:\s*$")
 FECHO_ANTES = re.compile(r"(?i)\b(?:abra[cç]os|att|atenciosamente|obrigad[oa]|regards|best|cheers)\s*[,.]?\s*\n\s*$")
 # o rótulo de uma letra ou de número logo depois da palavra ("Cliente B", "Lote 3"; 3e-r1, R1 da 7a): sem o "I" e o
-# "E" (o pronome do inglês e a conjunção em maiúscula), e nunca com ponto, barra ou hífen depois ("B. Souza", "12/03")
-ROTULO_DEPOIS = re.compile(r"[ \t]+(?:[A-DF-HJ-ZÀ-ÖØ-Þ]|\d+)(?=[ \t\n,;:)|]|$)")
+# "E" (o pronome do inglês e a conjunção em maiúscula), e nunca com ponto, barra ou hífen depois ("B. Souza", "12/03").
+# O número só é rótulo no fim: com pontuação, "|", fim de linha ou do texto depois; com palavra depois ("o Campos 2
+# vezes") é quantidade (R3 da 7a)
+ROTULO_DEPOIS = re.compile(r"[ \t]+(?:[A-DF-HJ-ZÀ-ÖØ-Þ](?=[ \t\n,;:)|]|$)|\d+(?=[ \t]*(?:[\n,;:.)|]|$)))")
 # a linha de cabeçalho de uma tabela: o resto da linha e, logo abaixo, o separador ("|---|---|")
 CABECALHO_DE_TABELA = re.compile(r"[^\n]*\n[ \t]*\|?[ \t:]*-{3,}[-| \t:]*(?:\n|$)")
 MINUSCULA = re.compile(rf"(?<![\w{_MAI}])[{_MIN}]+(?![\w])")

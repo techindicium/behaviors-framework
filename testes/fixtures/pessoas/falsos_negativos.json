@@ -47,11 +47,21 @@
   {"texto": "com Jucelino 2026 no projeto", "nome": "Jucelino", "porque": "R1 da 7a: número depois, sem prova", "passa": true},
   {"texto": "| Tarefa | Responsável |\n|---|---|\n| Relatório | Jucelino |", "nome": "Jucelino", "porque": "R1 da 7a: a linha de dados da tabela não é cabeçalho", "passa": true},
   {"texto": "| Responsável | Itens |\n|---|---|\n| Jucelino | 3 |", "nome": "Jucelino", "porque": "R1 da 7a: a linha de dados da tabela não é cabeçalho", "passa": true},
-  {"texto": "| Tarefa | Responsável | Prazo |\n|---|---|---|\n| Relatório | Jucelino | 12/03 |", "nome": "Jucelino", "porque": "R1 da 7a: a linha de dados da tabela não é cabeçalho", "passa": true}
+  {"texto": "| Tarefa | Responsável | Prazo |\n|---|---|---|\n| Relatório | Jucelino | 12/03 |", "nome": "Jucelino", "porque": "R1 da 7a: a linha de dados da tabela não é cabeçalho", "passa": true},
+  {"texto": "Preencha os campos do formulário. Depois falei com o Campos 2 vezes.", "nome": "Campos", "porque": "R3 da 7a: número seguido de palavra é quantidade, não rótulo, mesmo com a palavra em minúscula na conversa", "passa": true},
+  {"texto": "Deixe a célula em branco. O Branco 3 vezes esqueceu.", "nome": "Branco", "porque": "R3 da 7a: número seguido de palavra é quantidade", "passa": true},
+  {"texto": "Confira as fontes do relatório. Mandei para o Fontes 2 planilhas.", "nome": "Fontes", "porque": "R3 da 7a: número seguido de palavra é quantidade", "passa": true},
+  {"texto": "Compre leite no caminho. Conversei com o Leite 2 vezes.", "nome": "Leite", "porque": "R3 da 7a: número seguido de palavra é quantidade", "passa": true},
+  {"texto": "Doeu nas costa ontem. Pedi ao Costa 3 relatórios.", "nome": "Costa", "porque": "R3 da 7a: número seguido de palavra é quantidade", "passa": true},
+  {"texto": "I will send it today. I told Will 2 times.", "nome": "Will", "porque": "R3 da 7a: número seguido de palavra é quantidade", "passa": true},
+  {"texto": "Please mark it as done. Then ask Mark 3 times.", "nome": "Mark", "porque": "R3 da 7a: número seguido de palavra é quantidade", "passa": true},
+  {"texto": "Vou ser franco com você: o Franco B assinou.", "nome": "Franco", "porque": "R3 da 7a: com a letra depois e a palavra em minúscula na conversa, o rótulo tira da máscara; resíduo aceito", "passa": false},
+  {"texto": "I will send it today. I told Will B about it.", "nome": "Will", "porque": "R3 da 7a: com a letra depois e a palavra em minúscula na conversa; resíduo aceito", "passa": false}
  ],
  "falsos_positivos_aceitos": [
   {"texto": "vá em Inserir e escolha o gráfico", "palavra": "Inserir", "porque": "o menu de um programa citado no meio da frase vira pessoa; erra para o lado seguro (decisão da orquestradora no 3e-r1: privacidade antes de recall)"},
-  {"texto": "Vou comparar dois fornecedores de diesel; uso Fornecedor A e Fornecedor B no lugar dos nomes.", "palavra": "Fornecedor", "porque": "rodada sintética r1 (c14): só \"fornecedores\", no plural, aparece em minúscula; sem a prova de substantivo comum, o rótulo não tira da máscara (decisão da orquestradora na R1 da 7a)"}
+  {"texto": "Vou comparar dois fornecedores de diesel; uso Fornecedor A e Fornecedor B no lugar dos nomes.", "palavra": "Fornecedor", "porque": "rodada sintética r1 (c14): só \"fornecedores\", no plural, aparece em minúscula; sem a prova de substantivo comum, o rótulo não tira da máscara (decisão da orquestradora na R1 da 7a)"},
+  {"texto": "o lote 7 e o Lote 3 chegaram", "palavra": "Lote", "porque": "R3 da 7a: o número seguido de palavra não é rótulo, e o \"Lote 3\" no meio da frase volta a ser pessoa"}
  ],
  "falsos_positivos_corrigidos": [
   {"texto": "| Mês | Pedidos | Total |\n|---|---|---|", "palavra": "Pedidos", "porque": "rodada sintética r1 (c04): a linha de cabeçalho da tabela (v5)"},
