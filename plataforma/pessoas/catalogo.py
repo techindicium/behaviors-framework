@@ -239,10 +239,14 @@ def separar_do_classificador(corpo: str) -> tuple[str, str]:
     """O corpo em duas partes: (o que o juiz vê, os itens "Não é daqui"). O corte é pelo item, com a regra do
     `descoberta.limites_do_behavior`: a linha que começa com o marcador e as de continuação seguintes (dois espaços
     na frente e algum texto). P1 da 7a: cortar só a linha deixava a continuação no texto do juiz e na versão dele.
-    É a única função do corte: o `texto_citavel`, as duas versões e a descoberta passam por ela."""
+    Como lá, a linha em branco não encerra o item (P2): ela fica, e a continuação depois dela sai.
+    É a única função do corte: o `texto_citavel` e as duas versões passam por ela."""
     fica, sai, dentro = [], [], False
     for linha in corpo.replace("\r\n", "\n").split("\n"):
-        dentro = linha.startswith(NAO_E_DAQUI) or (dentro and linha.startswith("  ") and bool(linha.strip()))
+        if not linha.strip():
+            fica.append(linha)
+            continue
+        dentro = linha.startswith(NAO_E_DAQUI) or (dentro and linha.startswith("  "))
         (sai if dentro else fica).append(linha)
     return "\n".join(fica), "\n".join(sai)
 
