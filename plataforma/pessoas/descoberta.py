@@ -289,10 +289,16 @@ def limites_do_behavior(comp: dict) -> list[str]:
     return itens
 
 
+def de_outro_behavior(comp: dict) -> list[str]:
+    """Dos Limites, só os "Fora daqui": o assunto vizinho que é de outro behavior (3e-r3). Os "Não viola" e o "Fora de
+    escopo" dizem quando o juiz não conta violação, e não tiram um ato do behavior."""
+    return [i for i in limites_do_behavior(comp) if i.startswith("Fora daqui")]
+
+
 def resumo_do_catalogo(catalogo: list[dict]) -> list[dict]:
-    """O `name`, a intenção e os limites de cada behavior: com os limites, o classificador não encaixa num behavior o
-    que ele diz não ser ("revisar o próprio texto" não é "ver antes de mandar agir"; 3e-r2)."""
-    return [{"name": c["name"], "intencao": c.get("descricao") or "", "limites": limites_do_behavior(c)}
+    """O `name`, a intenção e o que é de outro behavior: o classificador decide pelo assunto, e não pelo que o juiz
+    conta como violação (3e-r3; na r2b, "cai no limite" mandou ao `novo` atos que o catálogo cobre)."""
+    return [{"name": c["name"], "intencao": c.get("descricao") or "", "de_outro_behavior": de_outro_behavior(c)}
             for c in catalogo]
 
 
