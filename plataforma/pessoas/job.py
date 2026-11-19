@@ -25,8 +25,8 @@ ordem, e cada parte falha sem esconder a outra (a falha vai ao resumo só com o 
    anterior, e gravados por `gravar_agregados`, que troca as linhas desses meses: a revogação reflete no painel;
 9. **a retenção** (parte 11): apaga do armazenamento restrito as pastas `<dia>` vencidas (`retencao`, padrões de 30
    dias para as conversas e 7 para as consultas). A data sai do nome da pasta, nunca do relógio do arquivo;
-10. o custo (`custo_rodada.py`, D106 e X5 da 7a): a rodada com 5 pessoas ou mais em `capacitacao_carga_custo`, o
-   acumulado do mês no restrito e os meses que fecham agora; e a semântica (`semantica/`), aplicada pelo destino.
+10. o custo (`custo_rodada.py`, D106 e Y1 da 7a): a rodada soma ao total do mês, no restrito, e só os meses que
+   fecham agora vão a `capacitacao_carga_custo`; e a semântica (`semantica/`), aplicada pelo destino.
 
 Fora da rodada, **`consulta_individual`**: só com o pedido completo, grava o acesso antes de ler, e falha fechada.
 
@@ -289,23 +289,19 @@ def _parte_coleta(destino, fontes, ligacao, sal, config: dict, carregado_em: str
 
 def _parte_custo(destino, custo, uso_do_modelo, precos, config: dict, carregado_em: str,
                  restrito: Path | None) -> dict:
-    """As linhas da rodada (com 5 pessoas ou mais, X5) e as dos meses que fecham agora (com o restrito). Só
-    contagens no resumo."""
-    linhas, retida, mes = [], False, None
-    limiar, folga = config["limiar_divergencia"], config["folga_dias"]
+    """Y1: a rodada só soma ao total do mês (no restrito); a tabela recebe só os meses que fecham agora. Sem o
+    restrito, nada. Só contagens no resumo."""
+    if restrito is None:
+        return {"linhas": 0, "acumulada_em": None, "meses_publicados": [], "sem_restrito": True}
+    mes = None
     if custo is not None:
-        rodada = custo_rodada.linhas_da_rodada(carregado_em, len(custo["pessoas"]), custo["contagens"],
-                                               uso_do_modelo, precos, limiar)
-        retida = not rodada
-        linhas += rodada
-        if restrito is not None:
-            mes = custo_rodada.acumular(restrito, carregado_em, custo["pessoas"], custo["contagens"], uso_do_modelo)
-    meses = custo_rodada.publicar(restrito, carregado_em, precos, folga, limiar) if restrito is not None else []
-    linhas += meses
+        mes = custo_rodada.acumular(restrito, carregado_em, custo["pessoas"], custo["contagens"], uso_do_modelo)
+    linhas = custo_rodada.publicar(restrito, carregado_em, precos, config["folga_dias"],
+                                   config["limiar_divergencia"])
     if linhas:
         destino.gravar_custo(linhas)
-    return {"linhas": len(linhas), "rodada_retida": retida, "acumulada_em": mes,
-            "meses_publicados": sorted({l["mes"] for l in meses}), "sem_preco": precos is None}
+    return {"linhas": len(linhas), "acumulada_em": mes, "meses_publicados": sorted({l["mes"] for l in linhas}),
+            "sem_preco": precos is None}
 
 
 # ------------------------------------------------------------------------------------------------ parte 8

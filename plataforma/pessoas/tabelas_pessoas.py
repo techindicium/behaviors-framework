@@ -137,11 +137,11 @@ TABELAS = {
         (("acesso_id", "texto"), ("pessoa_id", "texto"), ("leitor_papel", "texto"), ("leitor_ref", "texto"),
          ("motivo", "texto"), ("pedido_ref", "texto"), ("tabelas_lidas", "texto"), ("em", "data_hora")),
         ("acesso_id",)),
-    # o custo das rodadas e dos meses, sem pessoa (D106, X5 da 7a; `custo_rodada.py`). As colunas de custo são as do
+    # o custo do mês, sem pessoa e sem rodada (D106, X5 e Y1 da 7a; `custo_rodada.py`). As colunas de custo são as do
     # `monitoramento/custo.py` (COLUNAS), na mesma ordem
     "capacitacao_carga_custo": (
-        (("periodo", "texto"), ("carregado_em", "data_hora"), ("mes", "data"), ("etapa", "texto"),
-         ("dimensao", "texto"), ("origem_uso", "texto"), ("pessoas", "texto"), ("atrasado", "logico"),
+        (("carregado_em", "data_hora"), ("mes", "data"), ("etapa", "texto"),
+         ("origem_uso", "texto"), ("pessoas", "texto"), ("atrasado", "logico"),
          ("conversas", "inteiro"), ("fora_por_teto", "inteiro"), ("fora_por_orcamento", "inteiro"),
          ("modelo", "texto"), ("tokens_entrada", "inteiro"), ("tokens_saida", "inteiro"),
          ("tokens_cache_lido", "inteiro"), ("tokens_cache_gravado_5m", "inteiro"),
@@ -150,7 +150,7 @@ TABELAS = {
          ("custo_brl", "decimal"), ("economia_cache_usd", "decimal"), ("economia_cache_brl", "decimal"),
          ("precos_versao", "inteiro"), ("cambio", "decimal"), ("custo_usd_fonte", "decimal"),
          ("diverge_da_fonte", "logico")),
-        ("periodo", "carregado_em", "etapa", "dimensao", "modelo")),
+        ("mes", "etapa", "modelo")),
 }
 INDIVIDUAIS = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado")
 AGREGADOS = ("comportamento_catalogo", "capacitacao_pratica", "capacitacao_nivel", "capacitacao_cobertura",

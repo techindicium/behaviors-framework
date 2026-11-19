@@ -384,10 +384,13 @@ class Sqlite3b(unittest.TestCase):
                        "pessoa"):
             with self.subTest(errado), self.assertRaises(tp.ErroDoDestino):
                 self.d.ler_individual(p, errado)
-        # 3b-custo: o grão novo (rodada × etapa × dimensão × modelo), idempotente pela chave
+        # 3b-custo (Y1): só o mês (mês × etapa × modelo), idempotente pela chave
+        restrito = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, restrito, True)
         uso = [{"dimensao": "d1", "modelo": "modelo-a", "tokens_entrada": 100, "tokens_saida": 10}]
-        linhas = custo_rodada.linhas_da_rodada(AGORA, 5, {"conversas": 3, "fora_por_teto": 1,
-                                                          "fora_por_orcamento": 0}, uso, None)
+        custo_rodada.acumular(restrito, "2026-11-10T09:00:00Z", [f"p{i}" for i in range(5)],
+                              {"conversas": 3, "fora_por_teto": 1, "fora_por_orcamento": 0}, uso)
+        linhas = custo_rodada.publicar(restrito, "2026-12-08T09:00:00Z", None)
         self.d.gravar_custo(linhas)
         self.d.gravar_custo(linhas)
         self.assertEqual(self.contar()["capacitacao_carga_custo"], 2)

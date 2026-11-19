@@ -214,6 +214,16 @@ class TestChamadasDeSkill(unittest.TestCase):
         self.assertIsNone(e["sessoes"])
         self.assertNotIn("pessoa-", repr(r))
 
+    def test_y3_a_celula_suprimida_nao_vira_zero(self):
+        """Y3 da 7a: a suprimida chega como suprimida (None e a marca), nunca como 0 sessões. A conversão para o
+        funil fica na junção."""
+        regs = [skill(i, "bep:iniciar", f"sessao-{i}", f"pessoa-{i}") for i in range(2)]
+        (c,) = uso_mod.chamadas_de_skill(Listavel(regs), *self.JANELA)["contagens"]
+        self.assertTrue(c["suprimida"])
+        self.assertIsNot(c["sessoes"], 0)
+        self.assertIsNone(c["sessoes"])
+        self.assertIsNone(c["usuarios_distintos"])
+
     def test_celula_com_registro_sem_usuario_e_suprimida(self):
         regs = [skill(i, "bep:iniciar", f"sessao-{i}", f"pessoa-{i}") for i in range(6)]
         regs.append(skill(9, "bep:iniciar", "sessao-9", None))

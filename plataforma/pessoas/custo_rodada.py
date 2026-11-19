@@ -1,20 +1,19 @@
-"""O custo das rodadas do job de pessoas (D106, X5 da 7a): as linhas de `capacitacao_carga_custo`, sem pessoa (D97).
+"""O custo da carga de pessoas (D106; X5 e Y1 da 7a): as linhas de `capacitacao_carga_custo`, sem pessoa (D97).
 
-A conta de preço é a do `monitoramento/custo.py` (a única da Plataforma); aqui só se agrupa e se suprime.
+A conta de preço é a do `monitoramento/custo.py` (a única da Plataforma); aqui só se acumula e se suprime.
 
-- **A rodada:** uma linha `contagem` (as conversas que foram ao juiz e as que ficaram de fora pelo teto e pelo
-  orçamento) e uma linha de uso por etapa × dimensão × modelo, do resumo do `modelo.julgar_dossies`. Sem modelo ligado
-  (nenhum uso), a linha de uso é uma só: `dimensao = todas`, `modelo = desconhecido`, `origem_uso = sem_uso`, com
-  tokens e custos vazios.
-- **X5:** a rodada com menos de 5 pessoas julgadas não publica linha nenhuma: com o cadastro de uma pessoa só, o custo
-  da rodada é o custo daquela pessoa naquele dia (o que a C4 proíbe). O uso dela vai só ao total do mês.
-- **O total do mês** (`periodo = mes`, `dimensao = todas`): o acumulado de todas as rodadas do mês, por etapa ×
-  modelo, guardado no armazenamento restrito (`<restrito>/custo/<AAAA-MM>.json`, com os `pessoa_id` para contar as
-  pessoas distintas; o apagar os tira). Sai depois de o mês fechar, com a folga (X2, padrão 7 dias), e daí não muda:
-  o arquivo fica com `publicado_em` e sem os `pessoa_id`. A rodada que cai num mês já publicado vai ao seguinte, com
-  `atrasado`. Com menos de 5 pessoas no mês, a linha sai suprimida (tokens e custos vazios). Sem armazenamento
-  restrito, não há total do mês.
-- Nenhuma linha leva custo por conversa nem por dia de uma pessoa: o grão mínimo é a rodada de 5 pessoas ou mais.
+- **Só o total do mês, nenhuma linha por rodada (Y1).** Uma linha por rodada, ao lado do total, deixava subtrair: o
+  total menos as rodadas publicadas dava o uso da rodada retida, de uma pessoa num dia. A rodada é detalhe de
+  operação; o resumo do job a mostra a quem opera, só com contagens.
+- **O acumulado:** cada rodada soma ao total do mês dela, no armazenamento restrito (`<restrito>/custo/<AAAA-MM>.json`,
+  com os `pessoa_id` só para contar as pessoas distintas; o apagar os tira). A rodada que cai num mês já publicado
+  vai ao seguinte, com `atrasado`. Sem armazenamento restrito, não há total.
+- **O mês publicado:** sai depois de o mês fechar, com a folga (X2, padrão 7 dias), e daí não muda (o arquivo fica
+  com `publicado_em` e sem os `pessoa_id`). Uma linha `contagem` (as conversas que foram ao juiz e as que ficaram de
+  fora pelo teto e pelo orçamento) e uma por etapa × modelo, do resumo do `modelo.julgar_dossies`. Sem uso (modelo
+  não ligado), a linha `sem_uso`, com `modelo = desconhecido`. **Com menos de 5 pessoas no mês, tudo sai suprimido,
+  também a contagem.**
+- Nenhuma linha leva custo por conversa, por dia, por dimensão nem por pessoa.
 """
 
 from __future__ import annotations
@@ -29,9 +28,8 @@ if str(_PLATAFORMA) not in sys.path:
 
 from monitoramento import custo as preco  # noqa: E402
 
-RODADA, MES = "rodada", "mes"
 MODELO, SEM_USO, CONTAGEM = "modelo", "sem_uso", "contagem"
-TODAS, DESCONHECIDO, NENHUM = "todas", "desconhecido", "nenhum"
+DESCONHECIDO, NENHUM = "desconhecido", "nenhum"
 ETAPA_COLETA, ETAPA_JUIZ = "coleta", "juiz"
 CONTAGENS = ("conversas", "fora_por_teto", "fora_por_orcamento")
 PASTA = "custo"
@@ -41,34 +39,15 @@ def _vazia() -> dict:
     return {c: None for c in preco.COLUNAS}
 
 
-def _linha(periodo, carregado_em, mes, etapa, dimensao, origem_uso, pessoas, atrasado, contagens, uso) -> dict:
-    return {"periodo": periodo, "carregado_em": carregado_em, "mes": mes, "etapa": etapa, "dimensao": dimensao,
-            "origem_uso": origem_uso, "pessoas": pessoas, "atrasado": atrasado,
-            **{c: (contagens or {}).get(c) for c in CONTAGENS}, **uso}
+def _linha(carregado_em, mes, etapa, origem_uso, pessoas, atrasado, contagens, uso) -> dict:
+    return {"carregado_em": carregado_em, "mes": mes, "etapa": etapa, "origem_uso": origem_uso, "pessoas": pessoas,
+            "atrasado": atrasado, **{c: (contagens or {}).get(c) for c in CONTAGENS}, **uso}
 
 
 def _usos(uso_do_modelo) -> list[dict]:
-    """[{etapa, dimensao, modelo, os cinco tokens}] do resumo do juiz (a etapa é `juiz` quando não vem)."""
-    return [{"etapa": u.get("etapa", ETAPA_JUIZ), "dimensao": u["dimensao"], "modelo": u["modelo"],
+    """[{etapa, modelo, os cinco tokens}] do resumo do juiz (a etapa é `juiz` quando não vem; a dimensão não fica)."""
+    return [{"etapa": u.get("etapa", ETAPA_JUIZ), "modelo": u["modelo"],
              **{t: u.get(t, 0) for t in preco.TOKENS}} for u in (uso_do_modelo or [])]
-
-
-def linhas_da_rodada(carregado_em: str, pessoas: int, contagens: dict, uso_do_modelo, precos,
-                     limiar: float = preco.DIVERGENCIA) -> list[dict]:
-    """As linhas da rodada, ou nenhuma com menos de 5 pessoas (X5)."""
-    if pessoas < preco.K_MINIMO:
-        return []
-    mes, faixa = preco.mes_de(carregado_em), preco.faixa(pessoas)
-    linhas = [_linha(RODADA, carregado_em, mes, ETAPA_COLETA, TODAS, CONTAGEM, faixa, False, contagens,
-                     {**_vazia(), "modelo": NENHUM})]
-    usos = _usos(uso_do_modelo)
-    if not usos:
-        linhas.append(_linha(RODADA, carregado_em, mes, ETAPA_JUIZ, TODAS, SEM_USO, faixa, False, None,
-                             {**_vazia(), "modelo": DESCONHECIDO}))
-    for u in sorted(usos, key=lambda u: (u["etapa"], u["dimensao"], u["modelo"])):
-        linhas.append(_linha(RODADA, carregado_em, mes, u["etapa"], u["dimensao"], MODELO, faixa, False, None,
-                             preco.custo(u, precos, limiar)))
-    return linhas
 
 
 # ------------------------------------------------------------------------------------------------ o total do mês
@@ -119,17 +98,17 @@ def publicar(restrito: Path, carregado_em: str, precos, folga_dias: int = preco.
         n = len(a["pessoas"])
         suprimida = n < preco.K_MINIMO
         faixa = preco.faixa(n)
-        base = (MES, carregado_em, a["mes"])
+        base = (carregado_em, a["mes"])
         contagens = {c: (None if suprimida else v) for c, v in a["contagens"].items()}
-        linhas.append(_linha(*base, ETAPA_COLETA, TODAS, CONTAGEM, faixa, a["atrasado"], contagens,
+        linhas.append(_linha(*base, ETAPA_COLETA, CONTAGEM, faixa, a["atrasado"], contagens,
                              {**_vazia(), "modelo": NENHUM}))
         if not a["uso"]:
-            linhas.append(_linha(*base, ETAPA_JUIZ, TODAS, SEM_USO, faixa, a["atrasado"], None,
+            linhas.append(_linha(*base, ETAPA_JUIZ, SEM_USO, faixa, a["atrasado"], None,
                                  {**_vazia(), "modelo": DESCONHECIDO}))
         for chave, tokens in sorted(a["uso"].items()):
             etapa, modelo = chave.split("|", 1)
             uso = preco.custo({"modelo": modelo, **tokens}, precos, limiar)
-            linhas.append(_linha(*base, etapa, TODAS, MODELO, faixa, a["atrasado"], None,
+            linhas.append(_linha(*base, etapa, MODELO, faixa, a["atrasado"], None,
                                  preco.suprimir(uso) if suprimida else uso))
         _gravar(p, {**a, "pessoas": [], "pessoas_faixa": faixa, "publicado_em": carregado_em})
     return linhas

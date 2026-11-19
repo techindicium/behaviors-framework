@@ -168,9 +168,8 @@ class Coleta(Base):
         conteudo = (self.restrito / arquivos[0]).read_bytes()
         self.assertNotIn(b"\r\n", conteudo)
         self.assertNotIn(A.encode(), conteudo)
-        # X5: uma pessoa só na rodada; nenhuma linha, e o uso vai ao total do mês, no restrito
+        # Y1: nenhuma linha por rodada; o uso vai ao total do mês, no restrito
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM capacitacao_carga_custo"), [(0,)])
-        self.assertTrue(r["custo"]["rodada_retida"])
         self.assertEqual(r["custo"]["acumulada_em"], "2026-11-01")
 
     def test_a_conversa_ja_julgada_com_as_mesmas_versoes_nao_volta(self):
@@ -213,45 +212,65 @@ USO = [{"dimensao": "d1", "modelo": "modelo-a", "chamadas": 5, "tokens_entrada":
 
 
 class Custo(Base):
-    """3b-custo (D106, X5 e X2 da 7a): a rodada só com 5 pessoas ou mais; o mês sai fechado e fica congelado."""
+    """3b-custo (D106; X2, X5 e Y1 da 7a): nenhuma linha por rodada; o mês sai fechado, com k = 5, e congela."""
 
     def rodar_cinco(self, **k):
         f = Fonte([sessao(i, p) for i, p in enumerate(CINCO)])
         return self.rodar(cadastro=Cadastro(*(aceite(p) for p in CINCO)), fontes=[f], **k)
 
     def linhas(self, onde="1 = 1"):
-        cols = "periodo, mes, etapa, dimensao, origem_uso, pessoas, conversas, modelo, tokens_entrada, custo_usd"
-        return self.consulta(f"SELECT {cols} FROM capacitacao_carga_custo WHERE {onde} ORDER BY periodo, etapa, "
-                             "origem_uso")
+        cols = "mes, etapa, origem_uso, pessoas, conversas, modelo, tokens_entrada, custo_usd"
+        return self.consulta(f"SELECT {cols} FROM capacitacao_carga_custo WHERE {onde} ORDER BY etapa, origem_uso")
 
-    def test_sem_modelo_ligado_a_rodada_grava_contagem_e_sem_uso(self):
+    def test_y1_a_rodada_nao_grava_linha_so_soma_ao_mes(self):
         r = self.rodar_cinco()
-        self.assertFalse(r["custo"]["rodada_retida"])
-        self.assertEqual(self.linhas(), [
-            ("rodada", "2026-11-01", "coleta", "todas", "contagem", "5-9", 5, "nenhum", None, None),
-            ("rodada", "2026-11-01", "juiz", "todas", "sem_uso", "5-9", None, "desconhecido", None, None)])
+        self.assertEqual(self.linhas(), [])
+        self.assertEqual(r["custo"]["acumulada_em"], "2026-11-01")
+        self.rodar(carregado_em="2026-12-08T09:00:00Z")
+        self.assertEqual(self.linhas(), [("2026-11-01", "coleta", "contagem", "5-9", 5, "nenhum", None, None),
+                                         ("2026-11-01", "juiz", "sem_uso", "5-9", None, "desconhecido", None, None)])
 
-    def test_com_o_uso_do_modelo_e_a_tabela_de_precos(self):
-        from monitoramento import custo as preco
-        self.rodar_cinco(uso_do_modelo=USO, precos=preco.conferir_precos(PRECOS))
-        (l,) = self.linhas("origem_uso = 'modelo'")
-        self.assertEqual(l[:6] + l[7:9], ("rodada", "2026-11-01", "juiz", "d1", "modelo", "5-9", "modelo-a",
-                                          1_000_000))
-        self.assertAlmostEqual(l[9], 3.0)
+    def test_y1_nenhuma_combinacao_das_linhas_devolve_a_rodada_retida(self):
+        """O ataque da Y1: muitas rodadas grandes e uma de uma pessoa no mesmo mês. Só o total sai."""
+        import custo_rodada
+        uso = [{"dimensao": "d1", "modelo": "modelo-a", "tokens_entrada": 70_000}]
+        for dia in range(1, 21):
+            custo_rodada.acumular(self.restrito, f"2026-11-{dia:02d}T09:00:00Z", [f"g{i}" for i in range(6)],
+                                  {"conversas": 6}, uso)
+        custo_rodada.acumular(self.restrito, "2026-11-25T09:00:00Z", ["sozinha"], {"conversas": 1}, uso)
+        self.rodar(carregado_em="2026-12-08T09:00:00Z")
+        linhas = self.consulta("SELECT carregado_em, etapa, conversas, tokens_entrada FROM capacitacao_carga_custo "
+                               "ORDER BY etapa")
+        self.assertEqual(linhas, [("2026-12-08T09:00:00Z", "coleta", 121, None),
+                                  ("2026-12-08T09:00:00Z", "juiz", None, 21 * 70_000)])
+
+    def test_mes_com_menos_de_cinco_pessoas_suprime_tudo_tambem_a_contagem(self):
+        import custo_rodada
+        custo_rodada.acumular(self.restrito, "2026-11-10T09:00:00Z", ["p1", "p2"], {"conversas": 3},
+                              [{"dimensao": "d1", "modelo": "modelo-a", "tokens_entrada": 100}])
+        self.rodar(carregado_em="2026-12-08T09:00:00Z")
+        self.assertEqual(self.linhas(), [("2026-11-01", "coleta", "contagem", "<5", None, "nenhum", None, None),
+                                         ("2026-11-01", "juiz", "modelo", "<5", None, "modelo-a", None, None)])
+
+    def test_sem_restrito_nao_ha_custo(self):
+        f = Fonte([sessao(i, p) for i, p in enumerate(CINCO)])
+        r = job.rodar(self.destino(), em=EM, sal=SAL, carregado_em=AGORA, restrito=None,
+                      cadastro=Cadastro(*(aceite(p) for p in CINCO)), fontes=[f])
+        self.assertTrue(r["custo"]["sem_restrito"])
+        self.assertEqual(self.linhas(), [])
 
     def test_o_mes_sai_fechado_uma_vez_e_sem_quem(self):
         from monitoramento import custo as preco
         precos = preco.conferir_precos(PRECOS)
         self.rodar_cinco(uso_do_modelo=USO, precos=precos)
         self.rodar(carregado_em="2026-12-07T09:00:00Z", precos=precos)  # antes da folga: o mês não sai
-        self.assertEqual(self.linhas("periodo = 'mes'"), [])
+        self.assertEqual(self.linhas(), [])
         self.rodar(carregado_em="2026-12-08T09:00:00Z", precos=precos)
-        mes = self.linhas("periodo = 'mes'")
-        self.assertEqual([m[2:] for m in mes], [("coleta", "todas", "contagem", "5-9", 5, "nenhum", None, None),
-                                                ("juiz", "todas", "modelo", "5-9", None, "modelo-a", 1_000_000,
-                                                 3.0)])
+        mes = self.linhas()
+        self.assertEqual([m[1:] for m in mes], [("coleta", "contagem", "5-9", 5, "nenhum", None, None),
+                                                ("juiz", "modelo", "5-9", None, "modelo-a", 1_000_000, 3.0)])
         self.rodar(carregado_em="2026-12-09T09:00:00Z", precos=precos)  # congelado: não volta a sair
-        self.assertEqual(self.linhas("periodo = 'mes'"), mes)
+        self.assertEqual(self.linhas(), mes)
         guardado = (self.restrito / "custo" / "2026-11.json").read_bytes().decode("utf-8")
         self.assertNotIn(contrato.pessoa_id(CINCO[0], SAL), guardado)
         # a rodada que cai num mês já publicado vai ao seguinte, marcada
@@ -267,7 +286,8 @@ class Custo(Base):
 
     def test_c4_nenhum_custo_por_pessoa_conversa_ou_dia(self):
         colunas = {c for c, _ in tp.TABELAS["capacitacao_carga_custo"][0]}
-        self.assertFalse(colunas & {"pessoa_id", "conversa_id", "time_id", "time_id_no_momento", "dia"})
+        self.assertFalse(colunas & {"pessoa_id", "conversa_id", "time_id", "time_id_no_momento", "dia", "dimensao",
+                                    "periodo"})
         julgada = {c for c, _ in tp.TABELAS["conversa_julgada"][0]}
         self.assertFalse({c for c in julgada if c.startswith(("tokens", "custo"))})
         for t, (cols, _) in tp.TABELAS.items():
@@ -294,12 +314,12 @@ class TetoEOrcamento(Base):
                        config={"teto_por_pessoa": 2, "orcamento_conversas": 2})
         self.assertEqual((r["coleta"]["para_o_juiz"], r["coleta"]["fora_por_teto"], r["coleta"]["fora_por_orcamento"]),
                          (2, 2, 1))
-        # X5: duas pessoas; as contagens vão só ao total do mês, e saem quando ele fechar (suprimidas, < 5)
+        # Y1: duas pessoas; as contagens vão só ao total do mês, e saem quando ele fechar (suprimidas, < 5)
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM capacitacao_carga_custo"), [(0,)])
         self.rodar(carregado_em="2026-12-08T09:00:00Z")
-        self.assertEqual(self.consulta("SELECT periodo, mes, pessoas, conversas, fora_por_teto FROM "
+        self.assertEqual(self.consulta("SELECT mes, pessoas, conversas, fora_por_teto FROM "
                                        "capacitacao_carga_custo WHERE origem_uso = 'contagem'"),
-                         [("mes", "2026-11-01", "<5", None, None)])
+                         [("2026-11-01", "<5", None, None)])
 
     def test_configuracao_errada_falha_antes_de_gravar(self):
         for errado in ({"teto_por_pessoa": 0}, {"orcamento_conversas": -1}, {"retencao": {"conversas_dias": 0}}):

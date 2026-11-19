@@ -24,7 +24,8 @@
 #   propriedade da tabela. rejulgar=sim julga de novo as conversas já julgadas.
 # - 3b-custo (D106): precos=<arquivo num volume>, a cópia do base/precos.json (vazio deixa o custo vazio, e os tokens
 #   ficam); folga_dias é a folga depois do fim do mês para o total do mês sair (padrão 7); limiar_divergencia, a
-#   fração acima da qual o custo da fonte diverge do calculado (padrão 0.10). A capacitacao_carga_custo da versão
+#   fração acima da qual o custo da fonte diverge do calculado (padrão 0.10). Sai só o total do mês, com 5 pessoas ou
+#   mais (Y1); sem restrito, não há custo. A capacitacao_carga_custo da versão
 #   anterior (com zeros fixos) faz o job falhar sem apagar: recriar é com o OK do admin.
 # - Sobem para o workspace só o módulo de pessoas, a interface de monitoramento (plataforma/monitoramento, que as
 #   fontes de telemetria usam) e quatro arquivos do plugin: juiz.py, validar_behaviors.py e checar_projeto.py (a
