@@ -126,7 +126,9 @@ def avisos_de_codigo(cabecalho: dict, eventos: list[dict]) -> list[str]:
 # Decisão (c) da orquestradora: o juiz de pessoas lê as falas, os widgets e as permissões com o texto; a ferramenta só
 # com metadados. Os três behaviors que provam com o conteúdo dela levam também um trecho curto, nas dimensões deles.
 TRECHO_PARA = ("pessoa-confere-antes-de-usar", "pessoa-aponta-o-erro", "pessoa-ve-antes-de-mandar-agir")
-TRECHO_MAXIMO = 400
+# o trecho de ferramenta tem 200 caracteres: o código escrevia 400, mas uma segunda constante de mesmo nome valia
+# 200, e as medições da D103 rodaram assim (auditoria 0.12.2, pessoas-9). Subir pede medir de novo
+TRECHO_DE_FERRAMENTA_MAXIMO = 200
 LINHA_DE_SUBAGENTE = 200
 ENVIA = ("SendMessage", "WebFetch")
 DELEGA = ("Agent", "Task")
@@ -179,7 +181,7 @@ def enxugar(eventos: list[dict], com_trecho: bool) -> list[dict]:
     """Os eventos que o juiz de pessoas lê:
     - as falas da pessoa e do assistente, os widgets e as decisões de permissão do assistente principal, inteiros;
     - a `ferramenta` e a `ferramenta_falhou` principais só com a ferramenta, o `efeito`, o `nome_arquivo` sem o caminho e
-      `ok`; com `com_trecho`, também `trecho_ferramenta` no `texto` (até TRECHO_MAXIMO caracteres: o começo do que foi
+      `ok`; com `com_trecho`, também `trecho_ferramenta` no `texto` (até TRECHO_DE_FERRAMENTA_MAXIMO caracteres: o começo do que foi
       gravado ou enviado, ou o fim do resultado), tirado da conversa já mascarada;
     - a `skill` e o `agente_inicio` só com o nome; o `agente_fim` numa linha só;
     - fora: o `pensamento`, a `notificacao`, o `ferramenta_resultado` (vira o trecho) e o que o subagente fez por dentro.
@@ -199,12 +201,12 @@ def enxugar(eventos: list[dict], com_trecho: bool) -> list[dict]:
             novo = {**comum, "ferramenta": f, "efeito": efeito(f), "nome_arquivo": _arquivo(e.get("entrada")) or e.get("nome_arquivo"),
                     "ok": tipo == "ferramenta"}
             if com_trecho and e.get("trecho_ferramenta"):  # a conversa já enxuta (a da rodada): o trecho fica
-                novo.update({"trecho_ferramenta": True, "texto": str(e.get("texto") or "")[:TRECHO_MAXIMO]})
+                novo.update({"trecho_ferramenta": True, "texto": str(e.get("texto") or "")[:TRECHO_DE_FERRAMENTA_MAXIMO]})
             elif com_trecho:
                 if novo["efeito"] in ("gravacao", "envio"):
-                    trecho = _enviado(e)[:TRECHO_MAXIMO]
+                    trecho = _enviado(e)[:TRECHO_DE_FERRAMENTA_MAXIMO]
                 else:
-                    trecho = (resultado.get(e.get("tool_use_id")) or str(e.get("texto") or ""))[-TRECHO_MAXIMO:]
+                    trecho = (resultado.get(e.get("tool_use_id")) or str(e.get("texto") or ""))[-TRECHO_DE_FERRAMENTA_MAXIMO:]
                 if trecho.strip():
                     novo.update({"trecho_ferramenta": True, "texto": trecho})
             saida.append(novo)
@@ -279,7 +281,7 @@ CAMPOS_ARQUIVO = {"esquema", "conversa", "dimensao", "leitura", "versao_catalogo
 CAMPOS_ITEM = {"comportamento", "achado", "ocorrencias"}
 CAMPOS_OCORRENCIA = {"responsavel", "veredito", "ref", "ato_ref", "clausula", "motivo_na", "citacoes"}
 CAMPOS_CITACAO = {"ref", "trecho_literal"}
-TRECHO_MAXIMO = 200
+CITACAO_MAXIMA = 200
 
 
 def _onde(eventos: list[dict], trecho: str, menos: str) -> tuple[str, int] | None:
@@ -334,8 +336,8 @@ def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
             if not isinstance(t, str) or not t.strip():
                 erros.append(f"{onde}: precisa do `trecho_literal`: copie-o do `texto` do evento (linha {linha[ref]} "
                              f"do eventos.jsonl)")
-            elif len(t) > TRECHO_MAXIMO:
-                erros.append(f"{onde}: o trecho passa de {TRECHO_MAXIMO} caracteres; corte-o")
+            elif len(t) > CITACAO_MAXIMA:
+                erros.append(f"{onde}: o trecho passa de {CITACAO_MAXIMA} caracteres; corte-o")
             elif len(_solto(t)) < juiz.TRECHO_LITERAL_MINIMO and not _e_o_evento_inteiro(t, por_id[ref]):
                 erros.append(f"{onde}: o `trecho_literal` da citação {ref} é curto demais: cite o evento inteiro "
                              f"(linha {linha[ref]} do eventos.jsonl)")

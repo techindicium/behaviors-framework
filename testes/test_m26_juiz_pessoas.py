@@ -205,7 +205,7 @@ class Validacao(unittest.TestCase):
 
     def test_trecho_longo_vazio_e_campo_a_mais(self):
         oc = ocorrencia_false()
-        oc["citacoes"][1] = {"ref": "E0001", "trecho_literal": "x" * (jp.TRECHO_MAXIMO + 1)}
+        oc["citacoes"][1] = {"ref": "E0001", "trecho_literal": "x" * 201}
         self.assertTrue(any("passa de" in x for x in self.erros(oc)))
         oc["citacoes"][1] = {"ref": "E0001", "trecho_literal": " "}
         self.assertTrue(any("precisa do `trecho_literal`" in x for x in self.erros(oc)))
@@ -548,7 +548,9 @@ class Pasta(unittest.TestCase):
         self.assertTrue(gravado["trecho_ferramenta"] and lido["trecho_ferramenta"])
         self.assertTrue(gravado["texto"].startswith("INICIO-GRAVADO"))  # o começo do que foi gravado
         self.assertTrue(lido["texto"].endswith("FIM-LIDO") and "COMECO-LIDO" not in lido["texto"])  # o fim do lido
-        self.assertTrue(all(len(e["texto"]) <= jp.TRECHO_MAXIMO for e in (gravado, lido)))
+        # pessoas-9: o corte é de 200 caracteres, nem menos (o que foi medido), nem os 400 que o código escrevia
+        self.assertEqual([len(e["texto"]) for e in (gravado, lido)], [200, 200])
+        self.assertEqual(jp.TRECHO_DE_FERRAMENTA_MAXIMO, 200)
         self.assertNotIn("PENSAMENTO-ESCONDIDO", (self.P / jp.ARQ_EVENTOS_TRECHOS).read_bytes().decode("utf-8"))
 
     def test_um_juiz_le_os_trechos(self):
