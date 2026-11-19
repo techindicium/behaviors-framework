@@ -80,6 +80,48 @@ class Base(unittest.TestCase):
                               td.PontaAPonta.resposta(etapa, caminho.read_bytes().decode("utf-8")))
 
 
+class AVezNaAmostra(Base):
+    """pessoas-1 da auditoria 0.12.2: a ordem real (coletar, abrir a rodada, julgar, rodar de novo), com o dublê de
+    `julgadas` mudando entre as cargas como o juiz mudaria a tabela."""
+
+    def vistas(self) -> list[str]:
+        return sorted((self.restrito / "descoberta" / job.VISTAS_DA_DESCOBERTA).read_bytes().decode("utf-8").split())
+
+    def test_a_conversa_ainda_nao_julgada_volta_depois_de_julgada(self):
+        self.julgadas.clear()  # dia 1: nenhuma julgada; só a do sinal entra, e só ela fica vista
+        r = self.rodar()
+        self.assertEqual((r["descoberta"]["amostra"]["por_sorteio"], r["descoberta"]["amostra"]["por_sinal"]), (0, 1))
+        self.assertEqual(self.vistas(), [self.conversas[4]])
+        shutil.rmtree(self.rodada())
+        self.julgadas.update(self.conversas[:4])  # o juiz julgou as quatro
+        r = self.rodar(carregado_em="2026-12-01T09:00:00Z")
+        self.assertEqual((r["descoberta"]["amostra"]["por_sorteio"], r["descoberta"]["amostra"]["por_sinal"]), (4, 0))
+        self.assertEqual(self.vistas(), sorted(self.conversas))
+        # o outro lado: a que já teve a vez não volta
+        shutil.rmtree(d.pasta_da_rodada(self.restrito, "2026-12-01T09:00:00Z"))
+        self.assertEqual(self.rodar(carregado_em="2026-12-02T09:00:00Z")["descoberta"], {"passo": "sem_conversa_nova"})
+
+    def test_a_segunda_carga_do_mesmo_dia_ve_a_conversa_nova(self):
+        self.rodar()
+        shutil.rmtree(self.rodada())
+        nova = self.guardar("job-sinal-2", self.pids[0], td.eventos("Cole [credencial] no campo."))
+        r = self.rodar()
+        self.assertEqual((r["descoberta"]["amostra"]["coletadas"], r["descoberta"]["amostra"]["por_sinal"]), (1, 1))
+        self.assertIn(nova, self.vistas())
+
+    def test_a_marca_por_dia_de_antes_vira_lista(self):
+        """A migração: o que a marca antiga cobria fica visto, e a marca sai."""
+        base = self.restrito / "descoberta"
+        base.mkdir(parents=True)
+        (base / job.MARCA_DA_DESCOBERTA).write_bytes(DIA.encode("utf-8"))
+        self.assertEqual(self.rodar()["descoberta"], {"passo": "sem_conversa_nova"})
+        nova = self.guardar("job-sinal-3", self.pids[0], td.eventos("Cole [credencial] aqui."), dia="2026-11-30")
+        r = self.rodar()
+        self.assertEqual(r["descoberta"]["amostra"]["coletadas"], 1)
+        self.assertEqual(self.vistas(), sorted(self.conversas + [nova]))
+        self.assertFalse((base / job.MARCA_DA_DESCOBERTA).exists())
+
+
 class Manual(Base):
     def test_cada_carga_avanca_ate_faltar_resposta_e_a_ultima_consolida(self):
         r = self.rodar()
@@ -87,7 +129,8 @@ class Manual(Base):
         self.assertEqual(r["descoberta"]["amostra"], {"coletadas": 5, "amostradas": 5, "por_sorteio": 4,
                                                       "por_sinal": 1})
         self.assertEqual((r["descoberta"]["passo"], r["descoberta"]["pedidos_pendentes"]), ("aguardando observador", 5))
-        self.assertEqual((self.restrito / "descoberta" / job.MARCA_DA_DESCOBERTA).read_bytes(), DIA.encode())
+        vistas = (self.restrito / "descoberta" / job.VISTAS_DA_DESCOBERTA).read_bytes().decode("utf-8").split()
+        self.assertEqual(sorted(vistas), sorted(self.conversas))
         passos = []
         for etapa in d.ETAPAS:
             self.assertEqual(self.rodar()["descoberta"]["passo"], f"aguardando {etapa}")  # sem resposta, não anda
@@ -167,7 +210,7 @@ class Manual(Base):
                 r = job.reter(self.restrito, EM, {"conversas_dias": 30, "consultas_dias": 7})
                 self.assertEqual(r["rodadas_da_descoberta"], 1)
                 self.assertFalse(self.rodada().exists())
-                (self.restrito / "descoberta" / job.MARCA_DA_DESCOBERTA).unlink()  # a próxima volta reabre
+                (self.restrito / "descoberta" / job.VISTAS_DA_DESCOBERTA).unlink()  # a próxima volta reabre
 
     def test_com_o_cadastro_fechado_a_rodada_velha_sai_pelo_reter(self):
         """J1 da 7a: a descoberta não roda com o cadastro ilegível, e a rodada vencida sai assim mesmo."""

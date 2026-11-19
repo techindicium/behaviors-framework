@@ -301,7 +301,22 @@ def _parte_coleta(destino, fontes, ligacao, sal, config: dict, carregado_em: str
 
 # ------------------------------------------------------------------------------------------------ a descoberta
 
-MARCA_DA_DESCOBERTA = "ultimo_dia.txt"  # em <restrito>/descoberta/: o último dia de conversas que já foi à amostra
+# em <restrito>/descoberta/: os `conversa_id` que já tiveram a vez na amostra (pessoas-1 da auditoria 0.12.2). Só a
+# julgada (que pode sair no sorteio) e a que entrou na amostra pelo sinal ficam vistas; a que ainda não foi julgada
+# volta a ser candidata na carga seguinte. A lista só guarda as que ainda estão no restrito.
+VISTAS_DA_DESCOBERTA = "vistas.txt"
+MARCA_DA_DESCOBERTA = "ultimo_dia.txt"  # a marca por dia de antes: só para migrar (o que ela cobria fica visto)
+
+
+def _vistas(base: Path, restrito: Path) -> set[str]:
+    arquivo, marca = base / VISTAS_DA_DESCOBERTA, base / MARCA_DA_DESCOBERTA
+    if arquivo.is_file():
+        return set(arquivo.read_bytes().decode("utf-8").split())
+    if marca.is_file():
+        ultimo = marca.read_bytes().decode("utf-8").strip()
+        return {a.stem for a in (restrito / "conversas").glob("*/*/*.jsonl")
+                if _DIA.fullmatch(a.parent.parent.name) and a.parent.parent.name <= ultimo}
+    return set()
 
 
 def conversas_do_restrito(restrito: Path, depois_de: str | None = None) -> list[dict]:
@@ -362,17 +377,21 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
         rodada = abertas[0]
         conversas = conversas_do_restrito(restrito)
     else:
-        marca = base / MARCA_DA_DESCOBERTA
-        ultimo = marca.read_bytes().decode("utf-8").strip() if marca.is_file() else None
-        conversas = conversas_do_restrito(restrito, ultimo)
+        vistas = _vistas(base, restrito)
+        conversas = [c for c in conversas_do_restrito(restrito) if c["conversa_id"] not in vistas]
         if not conversas:
             return {**resumo, "passo": "sem_conversa_nova"}, []
         rodada = descoberta.pasta_da_rodada(restrito, carregado_em)
         julgadas = set(destino.julgadas([c["conversa_id"] for c in conversas]))
         resumo["amostra"] = descoberta.preparar_observador(rodada, conversas, julgadas)
-        dias = sorted({p.parent.parent.name for p in (restrito / "conversas").glob("*/*/*.jsonl")})
+        amostra = rodada / "amostra.json"
+        amostradas = {a["conversa_id"] for a in json.loads(amostra.read_bytes().decode("utf-8"))} \
+            if amostra.is_file() else set()
+        existem = {a.stem for a in (restrito / "conversas").glob("*/*/*.jsonl")}
         base.mkdir(parents=True, exist_ok=True)
-        marca.write_bytes(max(d for d in dias if _DIA.fullmatch(d)).encode("utf-8"))
+        (base / VISTAS_DA_DESCOBERTA).write_bytes("\n".join(sorted((vistas | julgadas | amostradas) & existem))
+                                                  .encode("utf-8"))
+        (base / MARCA_DA_DESCOBERTA).unlink(missing_ok=True)
         if not resumo["amostra"]["amostradas"]:
             shutil.rmtree(rodada)
             return {**resumo, "passo": "sem_amostra"}, []
