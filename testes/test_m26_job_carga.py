@@ -65,9 +65,11 @@ class Carga(unittest.TestCase):
     def test_sintetico_so_pessoas_ficticias(self):
         r = self.rodar(sintetico_sp="7:20")
         self.assertEqual(r["pessoas"], 20)
-        self.assertEqual(self.consulta("SELECT DISTINCT aceite_ref, origem FROM pessoa"), [("sintetico", "sintetico")])
+        # R4 da 7a: sem termo, a versão fica nula, e a referência vai na sua coluna
+        self.assertEqual(self.consulta("SELECT DISTINCT aceite_versao_termo, aceite_ref, origem_cadastro FROM pessoa"),
+                         [(None, "sintetico", "sintetico")])
         times = {t for (t,) in self.consulta("SELECT DISTINCT time_id FROM pessoa")}
-        self.assertTrue(times <= {f"time-ficticio-{i}" for i in (1, 2, 3)})
+        self.assertTrue(times <= {t for t, _ in tp.TIMES_FICTICIOS})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM pessoa_nivel_observado")[0][0], 20)
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM comportamento_catalogo")[0][0], 10)
 
@@ -79,7 +81,7 @@ class Carga(unittest.TestCase):
                                         "nao_e_objeto": 1})
         motivos = {m for (m,) in self.consulta("SELECT motivo FROM capacitacao_carga_recusada")}
         self.assertTrue(motivos <= set(tp.MOTIVOS))
-        self.assertEqual(self.consulta("SELECT DISTINCT origem, time_id FROM pessoa"), [("teste_r2", None)])
+        self.assertEqual(self.consulta("SELECT DISTINCT origem_cadastro, time_id FROM pessoa"), [("teste_r2", None)])
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada WHERE conversa_id = '" + "f" * 64 + "'"),
                          [(0,)])
         despejo = "\n".join(str(l) for n in tp.TABELAS for l in self.consulta(f"SELECT * FROM {n}"))
@@ -196,6 +198,46 @@ class EntradaDaPlataforma(unittest.TestCase):
         from adaptadores import databricks_job
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--texto-livre", "sim"])
+
+    def test_parametros_do_3b_vazios_valem_o_padrao(self):
+        """O job passa o parâmetro vazio quando ninguém o preenche: vale o padrão, nunca um erro."""
+        from adaptadores import databricks, databricks_job
+        a = databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--restrito", "",
+                                       "--retencao-historico-horas", "", "--rejulgar", "nao"])
+        self.assertEqual(a.retencao_historico_horas, databricks.RETENCAO_PADRAO_HORAS)
+        self.assertFalse(a.restrito)
+        self.assertEqual(databricks_job._config(a), {})
+
+    def test_parametros_do_3b_chegam_ao_destino_e_ao_job(self):
+        from adaptadores import databricks_job
+        a = databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--retencao-historico-horas", "720",
+                                       "--teto-por-pessoa", "3", "--orcamento-conversas", "40"])
+        self.assertEqual(a.retencao_historico_horas, 720)
+        self.assertEqual(databricks_job._config(a), {"teto_por_pessoa": 3, "orcamento_conversas": 40})
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--retencao-historico-horas", "-1"])
+
+    def test_parametros_do_custo(self):
+        """3b-custo: vazios valem o padrão; os preços vêm de um arquivo e passam pela conferência do precos/1."""
+        from adaptadores import databricks_job
+        a = databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--precos", "", "--folga-dias", "",
+                                       "--limiar-divergencia", ""])
+        self.assertEqual(databricks_job._config(a), {})
+        self.assertIsNone(databricks_job.ler_precos(a.precos))
+        a = databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--folga-dias", "3",
+                                       "--limiar-divergencia", "0.25"])
+        self.assertEqual(databricks_job._config(a), {"folga_dias": 3, "limiar_divergencia": 0.25})
+        pasta = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, pasta, True)
+        arquivo = pasta / "precos.json"
+        arquivo.write_bytes(json.dumps({"esquema": "precos/1", "versao": 1, "moeda": "USD", "cambio_brl": "A_CONFIRMAR",
+                                        "modelos": {}}).encode("utf-8"))
+        self.assertEqual(databricks_job.ler_precos(str(arquivo))["versao"], 1)
+        arquivo.write_bytes(b'{"esquema": "outro"}')
+        with self.assertRaises(ValueError):
+            databricks_job.ler_precos(str(arquivo))
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--limiar-divergencia", "-0.1"])
 
 
 if __name__ == "__main__":

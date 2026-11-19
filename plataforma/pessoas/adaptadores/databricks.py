@@ -26,11 +26,32 @@ import datetime as dt
 import re
 
 import semantica
-from tabelas_pessoas import TABELAS, Destino, ErroDoDestino, conferir_config, nome_valido
+from tabelas_pessoas import (DA_EMPRESA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS, VERSOES_ANTERIORES, Destino,
+                             ErroDoDestino, conferir_config, nome_valido, tabelas_da_consulta)
 
-TIPO = {"texto": "STRING", "inteiro": "BIGINT", "logico": "BOOLEAN", "data": "DATE", "data_hora": "TIMESTAMP"}
+TIPO = {"texto": "STRING", "inteiro": "BIGINT", "logico": "BOOLEAN", "data": "DATE", "data_hora": "TIMESTAMP",
+        "decimal": "DOUBLE"}
 PROPRIEDADE = "bep.semantica.pessoas"
 DADOS = ("comportamento_catalogo", "pessoa", "conversa_julgada", "pessoa_ocorrencia")
+ACESSOS = "capacitacao_acesso_individual_registro"
+RETENCAO_PADRAO_HORAS = 168  # o padrão do Delta; a Instalação informa o seu
+PROP_VETORES = "delta.enableDeletionVectors"
+PROP_RETENCAO = "delta.deletedFileRetentionDuration"
+# N4 da 7a: o log de transações guarda o mínimo e o máximo de cada coluna por arquivo (o `pessoa_id` também) pelo
+# prazo dele, que o `VACUUM` não encurta; sem a propriedade, vale o padrão do Delta, 30 dias
+PROP_LOG = "delta.logRetentionDuration"
+RETENCAO_LOG_PADRAO_HORAS = 720
+_INTERVALO = re.compile(r"(?:interval\s+)?(\d+)\s*(week|day|hour|minute|second)s?", re.I)
+_HORAS_POR = {"week": 168, "day": 24, "hour": 1, "minute": 1 / 60, "second": 1 / 3600}
+
+
+def horas_do_intervalo(texto) -> int | None:
+    """`interval 7 days` → 168. Arredonda para cima; o que não se lê dá None (e vale a retenção da Instalação)."""
+    m = _INTERVALO.fullmatch(str(texto or "").strip())
+    if not m:
+        return None
+    horas = int(m.group(1)) * _HORAS_POR[m.group(2).lower()]
+    return int(horas) if horas == int(horas) else int(horas) + 1
 
 
 _CLASSE = re.compile(r"[A-Z][A-Z0-9_.]{0,119}")
@@ -73,12 +94,54 @@ def merge(nome: str, fonte: str, colunas, chave) -> str:
 
 
 class Adaptador(Destino):
+    """O Delta guarda as versões anteriores da tabela (viagem no tempo): a linha apagada se lê até o `VACUUM` tirar os
+    arquivos que passaram da retenção da tabela (`delta.deletedFileRetentionDuration`, sete dias no padrão).
+
+    Com vetores de exclusão (`delta.enableDeletionVectors`), o `DELETE` só marca a linha, e o arquivo que a contém
+    continua sendo o atual: o `VACUUM` não o toca. Por isso a limpeza é `REORG TABLE … APPLY (PURGE)` nas tabelas que
+    têm os vetores (lido da propriedade de cada uma), e depois o `VACUUM` (B2-b.1 da 7a).
+
+    O adaptador nunca muda propriedade de tabela: nem os vetores, nem a retenção. A retenção que vale é a maior entre a
+    que a Instalação informa (`retencao_historico_horas`), a dos arquivos da própria tabela (B2-b.3) e a do log de
+    transações dela (N4)."""
     nome = "databricks"
+    guarda_historico = True
 
     def __init__(self, config: dict, executor=None):
         conferir_config(config)
         self.catalogo, self.schema = (nome_valido(config.get(k), k) for k in ("catalogo", "schema"))
+        horas = config.get("retencao_historico_horas", RETENCAO_PADRAO_HORAS)
+        if isinstance(horas, bool) or not isinstance(horas, int) or horas < 1:
+            raise ValueError("retencao_historico_horas: um inteiro de 1 em diante (a retenção da plataforma)")
+        self.retencao_historico_horas = horas
         self.executor = executor
+
+    def _propriedades(self, logico: str) -> dict[str, str]:
+        return {str(r[0]): str(r[1]) for r in self._sql(f"SHOW TBLPROPERTIES {self._nome(logico)}",
+                                                        rotulo=f"o apagar: as propriedades de {logico}")
+                if len(r) > 1}
+
+    def retencao_horas(self, tabelas) -> int:
+        """A maior entre a retenção da Instalação, a `delta.deletedFileRetentionDuration` de cada tabela e a
+        `delta.logRetentionDuration` dela (N4; sem a propriedade, ou ilegível, os 30 dias do padrão). Só lê as
+        propriedades; nunca as muda."""
+        horas = [self.retencao_historico_horas]
+        for t in tabelas:
+            props = self._propriedades(t)
+            h = horas_do_intervalo(props.get(PROP_RETENCAO))
+            if h is not None:
+                horas.append(h)
+            log = horas_do_intervalo(props.get(PROP_LOG))
+            horas.append(RETENCAO_LOG_PADRAO_HORAS if log is None else log)
+        return max(horas)
+
+    def limpar_historico(self, tabelas) -> None:
+        """Em cada tabela: a purga, se ela tem vetores de exclusão, e depois o `VACUUM` sem `RETAIN` (vale a retenção
+        da tabela, nunca zero)."""
+        for t in tabelas:
+            if self._propriedades(t).get(PROP_VETORES, "").strip().lower() == "true":
+                self._sql(f"REORG TABLE {self._nome(t)} APPLY (PURGE)", rotulo=f"o apagar: purgar {t}")
+            self._sql(f"VACUUM {self._nome(t)}", rotulo=f"o apagar: limpar o histórico de {t}")
 
     def _nome(self, logico: str) -> str:
         return f"`{self.catalogo}`.`{self.schema}`.`{nome_valido(logico)}`"
@@ -129,7 +192,8 @@ class Adaptador(Destino):
         for logico, (colunas, _) in TABELAS.items():
             tem = self._colunas_de(logico)
             if tem and tem != [c for c, _ in colunas]:
-                if self._marcada(logico):  # C4: uma versão anterior da própria carga; o MERGE falharia no meio
+                # C4: uma versão anterior da própria carga (a marca, ou as colunas de `VERSOES_ANTERIORES`)
+                if tuple(tem) == VERSOES_ANTERIORES.get(logico) or self._marcada(logico):
                     raise ErroDoDestino(f"a tabela {logico} é de uma versão anterior da carga, com outras colunas: "
                                         "recriar com o OK do admin; nada foi apagado")
                 raise ErroDoDestino(f"a tabela {logico} já existe com outras colunas e não é da carga: nada foi "
@@ -152,12 +216,13 @@ class Adaptador(Destino):
             self._sql(merge(self._nome(logico), temp, colunas, chave), rotulo=f"MERGE de {logico}")
 
     def gravar(self, fonte: str, marca: str, carregado_em: str, dados: dict[str, list[dict]],
-               recusadas: list[dict]) -> None:
+               recusadas: list[dict], substituir: bool = True) -> None:
         """A ordem da interface. As retiradas da C1 são calculadas aqui, de leituras simples (só identificadores, que
         não saem deste processo), e aplicadas por `MERGE ... DELETE`: nada de `DELETE` com subconsulta."""
         julgada = self._nome("conversa_julgada")
         novas = {l["conversa_id"] for l in dados.get("conversa_julgada", [])}
-        if "conversa_julgada" in dados:  # a fonte substitui o que trouxe antes (C1)
+        troca = substituir and "conversa_julgada" in dados
+        if troca:  # a fonte substitui o que trouxe antes (C1)
             antigas = self._sql(f"SELECT conversa_id, pessoa_id FROM {julgada} WHERE fonte_carga = :fonte",
                                 {"fonte": fonte}, "C1: as conversas antigas da fonte")
             self._apagar("pessoa_nivel_observado", "pessoa_id", {p for c, p in antigas if c not in novas},
@@ -173,13 +238,15 @@ class Adaptador(Destino):
             self._merge(logico, dados.get(logico, []))
         self._merge("capacitacao_carga_recusada", [{**r, "fonte": fonte, "marca": marca, "carregado_em": carregado_em}
                                                    for r in recusadas])
-        if "conversa_julgada" in dados:  # a pessoa sem conversa julgada sai, com o nível
+        if troca:  # a pessoa das fontes da fase 1 sem conversa julgada sai, com o nível; a do cadastro fica
             com_conversa = set(self._valores(f"SELECT DISTINCT pessoa_id FROM {julgada}", None,
                                              "C1: as pessoas com conversa"))
+            da_fase_1 = set(self._valores(f"SELECT pessoa_id FROM {self._nome('pessoa')} WHERE origem_cadastro IN "
+                                          "(:o1, :o2)", {"o1": ORIGENS_FASE_1[0], "o2": ORIGENS_FASE_1[1]},
+                                          "C1: as pessoas das fontes da fase 1"))
             for logico in ("pessoa_nivel_observado", "pessoa"):
-                sem = set(self._valores(f"SELECT DISTINCT pessoa_id FROM {self._nome(logico)}", None,
-                                        f"C1: as pessoas de {logico}")) - com_conversa
-                self._apagar(logico, "pessoa_id", sem, f"C1: a pessoa sem conversa julgada, em {logico}")
+                self._apagar(logico, "pessoa_id", da_fase_1 - com_conversa,
+                             f"C1: a pessoa sem conversa julgada, em {logico}")
         self._merge("capacitacao_carga_estado", [{
             "fonte": fonte, "marca": marca, "carregado_em": carregado_em, "recusadas": len(recusadas),
             "linhas": sum(len(dados.get(n, [])) for n in ("conversa_julgada", "pessoa_ocorrencia"))}])
@@ -208,6 +275,105 @@ class Adaptador(Destino):
 
     def gravar_nivel(self, linhas: list[dict]) -> None:
         self._merge("pessoa_nivel_observado", linhas)
+
+    # ---- 3b
+
+    def _ler(self, logico: str, rotulo: str, onde: str = "", parametros: dict | None = None) -> list[dict]:
+        colunas = TABELAS[logico][0]
+        linhas = self._sql(f"SELECT {', '.join(c for c, _ in colunas)} FROM {self._nome(logico)} {onde}", parametros,
+                           rotulo)
+        return [{c: (v.isoformat() if isinstance(v, (dt.date, dt.datetime)) else v)
+                 for (c, _), v in zip(colunas, r)} for r in linhas]
+
+    def gravar_pessoas(self, linhas: list[dict]) -> None:
+        self._merge("pessoa", linhas)
+
+    def apagar_pessoas(self, pedidos: list[dict], executado_em: str) -> int:
+        """Por pedido: lê quais tabelas têm a pessoa; grava o registro, se o pedido ainda não tem (N1: antes de apagar,
+        para a retomada achar a exclusão pela metade); apaga por `DELETE` com parâmetro e tira o `pessoa_id` do
+        registro de acessos (B1). No fim, a limpeza das tabelas afetadas: a purga e o `VACUUM` (B2-b.1). A confirmação
+        do expurgo fica para o `limpar_pendentes`, quando a retenção tiver passado."""
+        registrados, limpar = 0, set()
+        for p in pedidos:
+            afetadas = [t for t in DO_APAGAR if self._sql(
+                f"SELECT 1 FROM {self._nome(t)} WHERE pessoa_id = :p LIMIT 1", {"p": p["pessoa_id"]},
+                f"o apagar: procurar em {t}")]
+            if not afetadas:  # nada a apagar; o registro que caiu antes da marca a ganha agora (B5)
+                self._marcar_apagadas(p["pedido_id"], executado_em)
+                continue
+            if not self._sql(f"SELECT 1 FROM {self._nome('capacitacao_exclusao_registro')} WHERE pedido_id = :id "
+                             "LIMIT 1", {"id": p["pedido_id"]}, "o apagar: o registro já existe"):
+                self._merge("capacitacao_exclusao_registro", [{
+                    "pedido_id": p["pedido_id"], "pedido_em": p["pedido_em"], "executado_em": executado_em,
+                    "tabelas_afetadas": ",".join(afetadas), "linhas_apagadas_em": None,
+                    "expurgo_ate": self.expurgo_ate(executado_em, self.retencao_horas(afetadas)),
+                    "expurgo_confirmado_em": None}])
+                registrados += 1
+            for t in afetadas:
+                if t == ACESSOS:
+                    self._sql(f"UPDATE {self._nome(t)} SET pessoa_id = NULL WHERE pessoa_id = :p",
+                              {"p": p["pessoa_id"]}, "o apagar: o registro de acessos")
+                else:
+                    self._sql(f"DELETE FROM {self._nome(t)} WHERE pessoa_id = :p", {"p": p["pessoa_id"]},
+                              f"o apagar: em {t}")
+            self._marcar_apagadas(p["pedido_id"], executado_em)
+            limpar.update(afetadas)
+        self.limpar_historico(sorted(limpar))
+        return registrados
+
+    def _marcar_apagadas(self, pedido_id: str, em: str) -> None:
+        """B5: a marca de que todas as linhas do pedido saíram; só no registro que ainda não a tem."""
+        self._sql(f"UPDATE {self._nome('capacitacao_exclusao_registro')} SET linhas_apagadas_em = "
+                  "CAST(:em AS TIMESTAMP) WHERE pedido_id = :id AND linhas_apagadas_em IS NULL",
+                  {"em": em, "id": pedido_id}, "o apagar: marcar as linhas apagadas")
+
+    def pendentes_de_expurgo(self) -> list[dict]:
+        return self._ler("capacitacao_exclusao_registro", "o expurgo: os pendentes",
+                         "WHERE expurgo_confirmado_em IS NULL ORDER BY pedido_id")
+
+    def confirmar_expurgo(self, pedido_ids: list[str], em: str) -> None:
+        for p in pedido_ids:
+            self._sql(f"UPDATE {self._nome('capacitacao_exclusao_registro')} SET expurgo_confirmado_em = "
+                      "CAST(:em AS TIMESTAMP) WHERE pedido_id = :id", {"em": em, "id": p},
+                      "o expurgo: confirmar")
+
+    def individuais(self) -> dict[str, list[dict]]:
+        return {t: self._ler(t, f"os agregados: ler {t}") for t in ("pessoa", "conversa_julgada", "pessoa_ocorrencia")}
+
+    def gravar_agregados(self, meses: list[str], dados: dict[str, list[dict]]) -> None:
+        for logico in DA_EMPRESA:
+            if logico not in dados:
+                continue
+            if "mes_ref" in [c for c, _ in TABELAS[logico][0]]:
+                for m in meses:
+                    self._sql(f"DELETE FROM {self._nome(logico)} WHERE mes_ref = :mes", {"mes": m},
+                              f"os agregados: tirar o mês de {logico}")
+            else:
+                self._sql(f"DELETE FROM {self._nome(logico)}", rotulo=f"os agregados: tirar {logico}")
+            self._merge(logico, dados[logico])
+
+    def julgadas(self, conversa_ids: list[str]) -> dict[str, tuple]:
+        if not conversa_ids:
+            return {}
+        self._temporaria("pessoas_carga_conversas", (("conversa_id", "texto"),),
+                         [{"conversa_id": c} for c in conversa_ids], "a idempotência: as conversas (visão)")
+        return {r[0]: (r[1], r[2]) for r in self._sql(
+            f"SELECT conversa_id, versao_juiz, versao_catalogo FROM {self._nome('conversa_julgada')} WHERE conversa_id "
+            "IN (SELECT conversa_id FROM pessoas_carga_conversas)", rotulo="a idempotência: as já julgadas")}
+
+    def registrar_acesso(self, linha: dict) -> None:
+        self._merge("capacitacao_acesso_individual_registro", [linha])
+
+    def acessos(self, pessoa_id: str) -> list[dict]:
+        return self._ler("capacitacao_acesso_individual_registro", "o retrato: os acessos",
+                         "WHERE pessoa_id = :p ORDER BY em, acesso_id", {"p": pessoa_id})
+
+    def ler_individual(self, pessoa_id: str, tabelas: list[str]) -> dict[str, list[dict]]:
+        return {t: self._ler(t, f"a consulta individual: {t}", "WHERE pessoa_id = :p", {"p": pessoa_id})
+                for t in tabelas_da_consulta(tabelas)}
+
+    def gravar_custo(self, linhas: list[dict]) -> None:
+        self._merge("capacitacao_carga_custo", linhas)
 
     def aplicar_semantica(self, sem: dict) -> list[str]:
         """O comentário de cada tabela e coluna, a chave primária e as estrangeiras (restrições informativas). Se a
@@ -257,7 +423,10 @@ class Adaptador(Destino):
 
 
 def _valor(tipo: str, v):
-    """O texto ISO do núcleo no tipo do Spark: data vira `date`, data e hora vira `datetime` em UTC."""
+    """O texto ISO do núcleo no tipo do Spark: data vira `date`, data e hora vira `datetime` em UTC; o decimal vai
+    como `float` (o `DOUBLE` não aceita `int`)."""
+    if v is not None and tipo == "decimal":
+        return float(v)
     if v is None or tipo not in ("data", "data_hora"):
         return v
     if tipo == "data":

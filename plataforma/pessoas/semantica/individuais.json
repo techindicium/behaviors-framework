@@ -5,17 +5,21 @@
  "pecas": {
   "pessoa": {
    "tipo": "tabela",
-   "descricao": {"pt": "As pessoas cujas conversas o módulo julgou, só pelo pseudônimo. Nenhum nome, e-mail nem identificador da conta.", "en": null},
+   "descricao": {"pt": "As pessoas que deram o aceite (vigente ou revogado sem pedido de apagar), só pelo pseudônimo, e as pessoas das fontes da fase 1. Nenhum nome, e-mail nem identificador da conta. Quem nunca aceitou não tem linha.", "en": null},
    "grao": {"pt": "Uma pessoa.", "en": null},
    "chave": ["pessoa_id"],
    "relacoes": [],
-   "dimensoes": ["aceite_ref", "time_id", "origem"],
+   "dimensoes": ["time_id", "aceite_estado", "aceite_versao_termo", "origem_cadastro"],
    "colunas": {
-    "pessoa_id": {"descricao": {"pt": "O pseudônimo da pessoa: o HMAC-SHA256 do identificador dela com o sal da Instalação. Sem o sal, não se volta ao identificador.", "en": null}, "formato": "64 caracteres hexadecimais", "de_onde": "consolidado-pessoa/1: pessoa_id"},
-    "aceite_ref": {"descricao": {"pt": "A autorização que permite julgar as conversas da pessoa: a referência da decisão (R<n>-AAAA-MM-DD) ou sintetico.", "en": null}, "formato": "texto", "de_onde": "consolidado-pessoa/1: aceite_ref"},
-    "time_id": {"descricao": {"pt": "O time da pessoa. Na fase 1 só a pessoa sintética tem time (fictício); a real fica nula.", "en": null}, "formato": "texto ou nulo", "de_onde": "calculado na carga, do pseudônimo, só para a pessoa sintética"},
-    "origem": {"descricao": {"pt": "De onde vieram as conversas da pessoa.", "en": null}, "formato": "texto", "valores": ["sintetico", "teste_r2"], "de_onde": "calculado na carga, do aceite_ref"},
-    "carregado_em": {"descricao": {"pt": "Quando a carga gravou a linha.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"}
+    "pessoa_id": {"descricao": {"pt": "O pseudônimo da pessoa: o HMAC-SHA256 do identificador dela com o sal da Instalação. Sem o sal, não se volta ao identificador.", "en": null}, "formato": "64 caracteres hexadecimais", "de_onde": "consolidado-pessoa/1: pessoa_id, ou cadastro.pessoas"},
+    "time_id": {"descricao": {"pt": "O código do time da pessoa na Instalação, nunca um nome. A pessoa do cadastro tem o time do cadastro; a sintética, um time fictício; a das conversas da fase 1, nulo.", "en": null}, "formato": "texto ou nulo", "de_onde": "o cadastro; na pessoa sintética, calculado na carga do pseudônimo"},
+    "aceite_estado": {"descricao": {"pt": "O estado do aceite: ativo ou revogado. A revogada sem pedido de apagar continua aqui, porque as conversas antigas dela ainda apontam para a linha.", "en": null}, "formato": "texto", "valores": ["ativo", "revogado"], "de_onde": "o cadastro; nas fontes da fase 1, ativo"},
+    "aceite_versao_termo": {"descricao": {"pt": "A versão do termo que a pessoa aceitou. Nula nas fontes da fase 1, que não têm termo.", "en": null}, "formato": "texto ou nulo", "de_onde": "o cadastro"},
+    "aceite_ref": {"descricao": {"pt": "A referência da decisão de aceite: no cadastro, T<versão>-AAAA-MM-DD; nas fontes da fase 1, R<n>-AAAA-MM-DD ou sintetico. Não é a versão do termo.", "en": null}, "formato": "texto", "de_onde": "o cadastro; nas fontes da fase 1, consolidado-pessoa/1: aceite_ref"},
+    "aceite_em": {"descricao": {"pt": "O dia do aceite, em UTC. Só o dia: a hora do clique identificaria a pessoa. A coleta compara pelo instante do cadastro, que não vem para a tabela. Nulo nas fontes da fase 1.", "en": null}, "formato": "data ou nulo", "de_onde": "o cadastro"},
+    "revogado_em": {"descricao": {"pt": "O dia da revogação; nulo enquanto o aceite vale.", "en": null}, "formato": "data ou nulo", "de_onde": "o cadastro"},
+    "origem_cadastro": {"descricao": {"pt": "De onde veio a pessoa: o cadastro da Instalação (instalacao), o aceite pelo BEP (bep) ou as fontes da fase 1 (sintetico, teste_r2). Só a pessoa das fontes da fase 1 sai quando fica sem conversa julgada.", "en": null}, "formato": "texto", "valores": ["instalacao", "bep", "sintetico", "teste_r2"], "de_onde": "a carga"},
+    "atualizado_em": {"descricao": {"pt": "Quando a carga gravou a linha pela última vez.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"}
    }
   },
   "conversa_julgada": {
@@ -30,7 +34,7 @@
     "pessoa_id": {"descricao": {"pt": "O pseudônimo da pessoa da conversa.", "en": null}, "formato": "64 caracteres hexadecimais", "de_onde": "consolidado-pessoa/1: pessoa_id"},
     "time_id_no_momento": {"descricao": {"pt": "O time da pessoa quando a conversa foi carregada (nulo para a pessoa real na fase 1).", "en": null}, "formato": "texto ou nulo", "de_onde": "a tabela pessoa, na carga"},
     "fonte_tipo": {"descricao": {"pt": "Que tipo de fonte deu a conversa.", "en": null}, "formato": "texto", "valores": ["telemetria", "conversa_pronta", "vereditos_prontos", "sintetico"], "de_onde": "consolidado-pessoa/1: fonte_tipo"},
-    "adaptador": {"descricao": {"pt": "O adaptador de fonte que leu a conversa.", "en": null}, "formato": "texto ou nulo", "valores": ["arquivo", "sintetico"], "de_onde": "consolidado-pessoa/1: adaptador"},
+    "adaptador": {"descricao": {"pt": "O adaptador de fonte que leu a conversa.", "en": null}, "formato": "texto ou nulo", "valores": ["arquivo", "sintetico", "telemetria"], "de_onde": "consolidado-pessoa/1: adaptador"},
     "superficie": {"descricao": {"pt": "Onde a conversa aconteceu.", "en": null}, "formato": "texto", "valores": ["code", "cowork", "chat", "api", "outra", "sintetico"], "de_onde": "consolidado-pessoa/1: superficie"},
     "contexto_bep": {"descricao": {"pt": "Se a conversa foi conduzida pelo BEP.", "en": null}, "formato": "texto", "valores": ["sim", "nao", "desconhecido"], "de_onde": "consolidado-pessoa/1: contexto_bep"},
     "degrau": {"descricao": {"pt": "O degrau da escada do BEP do projeto da conversa, quando há.", "en": null}, "formato": "inteiro a partir de 1, ou nulo", "de_onde": "consolidado-pessoa/1: degrau"},
@@ -87,9 +91,9 @@
    "colunas": {
     "pessoa_id": {"descricao": {"pt": "O pseudônimo da pessoa.", "en": null}, "formato": "64 caracteres hexadecimais", "de_onde": "a tabela pessoa"},
     "em": {"descricao": {"pt": "A data do cálculo; a janela vai dos 90 dias antes até ela.", "en": null}, "formato": "data", "de_onde": "o parâmetro --em da carga"},
-    "nivel_observado": {"descricao": {"pt": "1, 2 ou nulo (sem evidência). A regra nunca dá 3 nem 4.", "en": null}, "formato": "inteiro ou nulo", "valores": ["1", "2"], "de_onde": "nivel_observado.calcular"},
+    "nivel_observado": {"descricao": {"pt": "1, 2 ou nulo (sem evidência). A regra nunca dá 3 nem 4.", "en": null}, "formato": "inteiro ou nulo", "valores": ["1", "2"], "de_onde": "nivel_observado.calcular", "medida": true, "nao_mede": {"pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.", "en": null}},
     "situacao": {"descricao": {"pt": "Quanto a amostra sustenta o valor.", "en": null}, "formato": "texto", "valores": ["completa", "parcial", "poucos_dados", "sem_medidos"], "de_onde": "nivel_observado.calcular"},
-    "conversas_na_janela": {"descricao": {"pt": "Quantas conversas julgadas da pessoa há na janela, contando as conduzidas e as só com behaviors em calibração.", "en": null}, "formato": "inteiro", "de_onde": "nivel_observado.calcular"},
+    "conversas_na_janela": {"descricao": {"pt": "Quantas conversas julgadas da pessoa há na janela, contando as conduzidas e as só com behaviors em calibração.", "en": null}, "formato": "inteiro", "de_onde": "nivel_observado.calcular", "medida": true, "nao_mede": {"pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.", "en": null}},
     "regra_versao": {"descricao": {"pt": "A versão da regra do nível observado.", "en": null}, "formato": "texto", "de_onde": "nivel_observado.REGRA_VERSAO"},
     "versao_catalogo": {"descricao": {"pt": "A versão do catálogo usado no cálculo.", "en": null}, "formato": "12 caracteres hexadecimais", "de_onde": "catalogo.versao_catalogo"},
     "time_id_no_momento": {"descricao": {"pt": "O time da pessoa no cálculo (nulo para a pessoa real na fase 1).", "en": null}, "formato": "texto ou nulo", "de_onde": "a tabela pessoa, na carga"},

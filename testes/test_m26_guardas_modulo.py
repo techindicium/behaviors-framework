@@ -110,6 +110,18 @@ class Privacidade(unittest.TestCase):
                     achados.append(f"{p.relative_to(RAIZ)}: {m.group(0)[:3]}...")
         self.assertEqual(achados, [])
 
+    def test_so_o_job_importa_o_retrato(self):
+        """N5 da 7a: o retrato lê o individual sem registrar acesso, porque é a vista da própria pessoa. Quem o chama
+        é só o job, para publicar no canal dela; nenhum outro código (o painel, uma consulta do time) o importa."""
+        ruins = []
+        for pasta in (RAIZ / "plataforma", RAIZ / "ferramentas", RAIZ / "bep"):
+            for p in arquivos(pasta, (".py",)):
+                if p == PESSOAS / "job.py" or p == PESSOAS / "retrato.py":
+                    continue
+                if any(m == "retrato" for m, _ in imports(p)) or re.search(r"\bretrato_do_modulo\b", texto(p)):
+                    ruins.append(p.relative_to(RAIZ).as_posix())
+        self.assertEqual(ruins, [])
+
     def test_nenhum_print_com_identidade(self):
         ruins = []
         for p in arquivos(PESSOAS, (".py",)):
@@ -156,7 +168,7 @@ class Pacote(unittest.TestCase):
 
 
 class Bundle(unittest.TestCase):
-    """E2 da 7a: o job sobe só o módulo e os quatro arquivos do plugin; falha alto se faltar algum."""
+    """E2 da 7a: o job sobe só o módulo, o monitoramento e os quatro arquivos do plugin; falha alto se faltar algum."""
 
     def sync(self) -> list[str]:
         linhas, dentro, paths = texto(BUNDLE).splitlines(), False, []
@@ -171,7 +183,8 @@ class Bundle(unittest.TestCase):
                 paths.append(m.group(1))
         return paths
 
-    def test_sobem_o_modulo_e_exatamente_os_quatro(self):
+    def test_sobem_os_cinco(self):
+        """3b: o módulo, a interface de monitoramento (as fontes de telemetria a usam) e os quatro do plugin."""
         pasta = BUNDLE.parent
         fora = set()
         for caminho in self.sync():
@@ -182,8 +195,17 @@ class Bundle(unittest.TestCase):
             achados = [alvo] if alvo.is_file() else [p for p in alvo.rglob("*")
                                                      if p.is_file() and "__pycache__" not in p.parts]
             fora |= {p.relative_to(RAIZ).as_posix() for p in achados}
-        self.assertEqual(fora, QUATRO)
+        self.assertTrue(QUATRO <= fora, sorted(QUATRO - fora))
+        resto = fora - QUATRO
+        self.assertTrue(resto, "a interface de monitoramento não sobe")
+        self.assertEqual([c for c in sorted(resto) if not c.startswith("plataforma/monitoramento/")], [])
         self.assertIn("../../plataforma/pessoas", self.sync())
+        self.assertIn("../../plataforma/monitoramento", self.sync())
+        self.assertEqual(len(self.sync()), 4)  # a pasta scripts leva três dos quatro
+
+    def test_o_monitoramento_que_sobe_e_o_que_as_fontes_usam(self):
+        usados = {m for p in (PESSOAS / "fontes").glob("*.py") for m, nivel in imports(p) if nivel == 0}
+        self.assertIn("monitoramento", usados)
 
     def test_os_quatro_existem(self):
         for c in sorted(QUATRO):

@@ -166,7 +166,8 @@ MINIMO_DE_DIGITOS = 8
 COMECO_DE_FRASE = re.compile(r"(?:^|[.!?;\n])\s*(?:(?:[-*•]|\d{1,3}[.)])\s*)?[\"'(“]?\s*$")
 # o rótulo de cabeçalho ou de ata antes do nome, e o fecho de mensagem na linha de cima (a assinatura)
 ROTULO_ANTES = re.compile(r"(?i)\b(?:respons[aá]vel|para|de|cc|cco|autor|autora|dono|dona|aprovador|aprovadora|"
-                          r"contato|owner|from|to|assignee)\s*:\s*$")
+                          r"contato|owner|from|to|assignee|presentes|participantes|convidados|convidadas|ausentes|"
+                          r"attendees|participants)\s*:\s*$")
 FECHO_ANTES = re.compile(r"(?i)\b(?:abra[cç]os|att|atenciosamente|obrigad[oa]|regards|best|cheers)\s*[,.]?\s*\n\s*$")
 PULAR =SAUDACOES | NAO_NOME | NUNCA_NOME | ABREVIATURAS | PRODUTOS
 

@@ -19,6 +19,7 @@ sys.path.insert(0, str(PESSOAS))
 
 import catalogo  # noqa: E402
 import contrato  # noqa: E402
+import custo_rodada  # noqa: E402
 import semantica  # noqa: E402
 import tabelas_pessoas as tp  # noqa: E402
 from adaptadores import databricks, sqlite  # noqa: E402
@@ -249,6 +250,152 @@ class Sqlite(unittest.TestCase):
                 sqlite.Adaptador({"arquivo": self.arquivo, "texto_livre": valor})
 
 
+def pessoa_do_cadastro(pid: str, time_id: str = "time-a") -> dict:
+    return {"pessoa_id": pid, "time_id": time_id, "aceite_estado": "ativo", "aceite_versao_termo": "1",
+            "aceite_em": "2026-10-01T15:00:00Z", "revogado_em": None, "origem_cadastro": "instalacao",
+            "atualizado_em": AGORA}
+
+
+class Sqlite3b(unittest.TestCase):
+    """3b: a `pessoa` da §6.1, a versão anterior, o apagar, os agregados, a idempotência, os acessos e o custo."""
+
+    setUp, tearDown, contar, linhas_de, nivel = Sqlite.setUp, Sqlite.tearDown, Sqlite.contar, Sqlite.linhas_de, \
+        Sqlite.nivel
+
+    def test_a_pessoa_do_cadastro_fica_sem_conversa(self):
+        dados, _ = tp.linhas_da_carga(consolidado(), AGORA, CAT, "entrada")
+        cad = "c" * 64
+        self.d.gravar_pessoas([pessoa_do_cadastro(cad)])
+        self.d.gravar("entrada", "m1", AGORA, dados, [])
+        self.d.gravar("entrada", "m2", AGORA, {"pessoa": [], "conversa_julgada": [], "pessoa_ocorrencia": []}, [])
+        # a das fontes da fase 1 saiu com a última conversa; a do cadastro ficou
+        self.assertEqual([r[0] for r in self.linhas_de("pessoa", cad)], [cad])
+        self.assertEqual(self.contar()["pessoa"], 1)
+        for l in dados["pessoa"]:
+            self.assertIn(l["origem_cadastro"], tp.ORIGENS_FASE_1)
+            self.assertIsNone(l["aceite_em"])
+
+    def test_versao_anterior_da_carga_falha_sem_apagar(self):
+        arquivo = self.pasta / "velho.db"
+        c = sqlite3.connect(str(arquivo))
+        with c:
+            c.execute("CREATE TABLE pessoa (pessoa_id TEXT, aceite_ref TEXT, time_id TEXT, origem TEXT, "
+                      "carregado_em TEXT)")
+            c.execute("INSERT INTO pessoa VALUES ('p', 'R1-2026-11-18', NULL, 'teste_r2', 'x')")
+        c.close()
+        with self.assertRaises(tp.ErroDoDestino) as e:
+            sqlite.Adaptador({"arquivo": arquivo}).preparar()
+        self.assertIn("versão anterior da carga", str(e.exception))
+        c = sqlite3.connect(str(arquivo))
+        try:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM pessoa").fetchone()[0], 1)
+        finally:
+            c.close()
+
+    def test_o_apagar_tira_as_linhas_de_rodadas_anteriores(self):
+        """O pedido da 7a: a pessoa tem linhas de duas rodadas antigas (duas marcas) e pede para apagar."""
+        dados, _ = tp.linhas_da_carga(consolidado(), AGORA, CAT, "manual")
+        p = dados["pessoa"][0]["pessoa_id"]
+        primeira = {t: [l for l in dados[t] if l["pessoa_id"] == p] for t in dados}
+        self.d.gravar("manual", "r1", AGORA, primeira, [], substituir=False)
+        self.d.gravar("manual", "r2", "2026-11-19T12:00:00Z", dados, [], substituir=False)
+        self.nivel(p)
+        outro = dados["pessoa"][1]["pessoa_id"]
+        acesso = {"acesso_id": "d" * 32, "pessoa_id": p, "leitor_papel": "enablement", "leitor_ref": "leitor-1",
+                  "motivo": tp.MOTIVO_CONSULTA, "pedido_ref": "pedido-1", "tabelas_lidas": "pessoa", "em": AGORA}
+        self.d.registrar_acesso(acesso)
+        self.d.registrar_acesso({**acesso, "acesso_id": "e" * 32, "pessoa_id": outro})
+        n = self.d.apagar_pessoas([{"pessoa_id": p, "pedido_id": "a" * 32, "pedido_em": "2026-11-20"}],
+                                  "2026-11-21T06:00:00Z")
+        self.assertEqual(n, 1)
+        for t in tp.INDIVIDUAIS:
+            self.assertEqual(self.linhas_de(t, p), [], t)
+        self.assertNotEqual(self.linhas_de("conversa_julgada", outro), [])
+        c = sqlite3.connect(str(self.arquivo))
+        try:
+            registro = c.execute("SELECT * FROM capacitacao_exclusao_registro").fetchall()
+            acessos = c.execute("SELECT acesso_id, pessoa_id FROM capacitacao_acesso_individual_registro "
+                                "ORDER BY acesso_id").fetchall()
+        finally:
+            c.close()
+        # B2: o SQLite não guarda histórico; o expurgo é o próprio apagar, e já sai confirmado; B5: a marca das
+        # linhas apagadas, na mesma transação
+        self.assertFalse(self.d.guarda_historico)
+        self.assertEqual(registro, [("a" * 32, "2026-11-20", "2026-11-21T06:00:00Z",
+                                     "pessoa,conversa_julgada,pessoa_ocorrencia,pessoa_nivel_observado,"
+                                     "capacitacao_acesso_individual_registro", "2026-11-21T06:00:00Z",
+                                     "2026-11-21T06:00:00Z", "2026-11-21T06:00:00Z")])
+        self.assertEqual(self.d.pendentes_de_expurgo(), [])
+        self.assertNotIn(p, json.dumps(registro))
+        # B1: a linha do acesso fica como prova, sem o pseudônimo; a de outra pessoa não muda
+        self.assertEqual(acessos, [("d" * 32, None), ("e" * 32, outro)])
+        self.assertEqual(self.d.acessos(p), [])
+        # de novo: nada a tirar, nada a registrar
+        self.assertEqual(self.d.apagar_pessoas([{"pessoa_id": p, "pedido_id": "b" * 32, "pedido_em": "2026-11-20"}],
+                                               "2026-11-22T06:00:00Z"), 0)
+
+    def test_sem_substituir_nada_sai(self):
+        dados, _ = tp.linhas_da_carga(consolidado(), AGORA, CAT, "manual")
+        um = dados["conversa_julgada"][:1]
+        self.d.gravar("manual", "r1", AGORA, dados, [], substituir=False)
+        self.d.gravar("manual", "r2", AGORA, {"pessoa": [], "conversa_julgada": um, "pessoa_ocorrencia": []}, [],
+                      substituir=False)
+        self.assertEqual(self.contar()["conversa_julgada"], len(dados["conversa_julgada"]))
+
+    def test_individuais_julgadas_e_agregados(self):
+        dados, _ = tp.linhas_da_carga(consolidado(), AGORA, CAT, "entrada")
+        self.d.gravar("entrada", "m1", AGORA, dados, [])
+        ind = self.d.individuais()
+        self.assertEqual({t: len(v) for t, v in ind.items()},
+                         {t: len(dados[t]) for t in ("pessoa", "conversa_julgada", "pessoa_ocorrencia")})
+        self.assertTrue(all(isinstance(o["conduzida"], bool) for o in ind["pessoa_ocorrencia"]))
+        c0 = dados["conversa_julgada"][0]
+        self.assertEqual(self.d.julgadas([c0["conversa_id"], "nao-existe"]),
+                         {c0["conversa_id"]: (c0["versao_juiz"], c0["versao_catalogo"])})
+        linha = {c: None for c, _ in tp.TABELAS["capacitacao_cobertura"][0]}
+
+        def cob(mes, grupo):
+            return dict(linha, recorte="empresa", grupo=grupo, mes_ref=mes, suprimida=False, gravado_em=AGORA)
+
+        self.d.gravar_agregados(["2026-10-31", "2026-11-30"], {"capacitacao_cobertura": [cob("2026-10-31", "a"),
+                                                                                          cob("2026-11-30", "a")]})
+        self.d.gravar_agregados(["2026-11-30"], {"capacitacao_cobertura": [cob("2026-11-30", "b")]})
+        c = sqlite3.connect(str(self.arquivo))
+        try:
+            self.assertEqual(c.execute("SELECT mes_ref, grupo FROM capacitacao_cobertura ORDER BY mes_ref").fetchall(),
+                             [("2026-10-31", "a"), ("2026-11-30", "b")])
+        finally:
+            c.close()
+
+    def test_acessos_consulta_e_custo(self):
+        dados, _ = tp.linhas_da_carga(consolidado(), AGORA, CAT, "entrada")
+        self.d.gravar("entrada", "m1", AGORA, dados, [])
+        p = dados["pessoa"][0]["pessoa_id"]
+        acesso = {"acesso_id": "d" * 32, "pessoa_id": p, "leitor_papel": "enablement", "leitor_ref": "leitor-1",
+                  "motivo": tp.MOTIVO_CONSULTA, "pedido_ref": "pedido-1", "tabelas_lidas": "pessoa", "em": AGORA}
+        self.d.registrar_acesso(acesso)
+        self.assertEqual(self.d.acessos(p), [acesso])
+        self.assertEqual(self.d.acessos("outra"), [])
+        lido = self.d.ler_individual(p, ["pessoa", "conversa_julgada"])
+        self.assertEqual(len(lido["pessoa"]), 1)
+        self.assertTrue(all(l["pessoa_id"] == p for l in lido["conversa_julgada"]))
+        # R3 da 7a: o destino é a última porta; tabela fora da lista não se lê
+        for errado in (["capacitacao_acesso_individual_registro"], ["pessoa", "capacitacao_carga_custo"], [],
+                       "pessoa"):
+            with self.subTest(errado), self.assertRaises(tp.ErroDoDestino):
+                self.d.ler_individual(p, errado)
+        # 3b-custo (Y1): só o mês (mês × etapa × modelo), idempotente pela chave
+        restrito = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, restrito, True)
+        uso = [{"dimensao": "d1", "modelo": "modelo-a", "tokens_entrada": 100, "tokens_saida": 10}]
+        custo_rodada.acumular(restrito, "2026-11-10T09:00:00Z", [f"p{i}" for i in range(5)],
+                              {"conversas": 3, "fora_por_teto": 1, "fora_por_orcamento": 0}, uso)
+        linhas = custo_rodada.publicar(restrito, "2026-12-08T09:00:00Z", None)
+        self.d.gravar_custo(linhas)
+        self.d.gravar_custo(linhas)
+        self.assertEqual(self.contar()["capacitacao_carga_custo"], 2)
+
+
 class Anotador:
     """Executor que só anota o SQL e as visões temporárias; nenhuma tabela existe."""
 
@@ -288,12 +435,16 @@ class Plataforma(unittest.TestCase):
         self.assertEqual(len(self.ex.temporarias["pessoas_carga_pessoa_ocorrencia"]), len(dados["pessoa_ocorrencia"]))
 
     def com_antigas(self, antigas, com_conversa=(), no_nivel=(), na_pessoa=()):
-        """Um executor que responde às leituras da C1: as conversas antigas da fonte e as pessoas de cada tabela."""
+        """Um executor que responde às leituras da C1: as conversas antigas da fonte e as pessoas de cada tabela
+        (`na_pessoa` são as das fontes da fase 1; a do cadastro nunca sai por falta de conversa)."""
         class Respostas(Anotador):
             def sql(self, texto, parametros=None):
                 super().sql(texto, parametros)
                 if texto.startswith("SELECT conversa_id, pessoa_id FROM"):
                     return list(antigas)
+                if texto.startswith("SELECT pessoa_id FROM") and "origem_cadastro IN" in texto:
+                    self.origens = parametros
+                    return [(p,) for p in na_pessoa]
                 if texto.startswith("SELECT DISTINCT pessoa_id FROM"):
                     alvo = texto.split("`")[-2]
                     return [(p,) for p in {"conversa_julgada": com_conversa, "pessoa_nivel_observado": no_nivel,
@@ -322,6 +473,214 @@ class Plataforma(unittest.TestCase):
         self.assertLess(i, next(j for j, t in enumerate(textos) if t.startswith("MERGE INTO `cat_teste`.`sch_teste`."
                                                                                "`conversa_julgada`")))
         self.assertIn("capacitacao_carga_estado", textos[-1])
+
+    def achou(self, propriedades=None, registrado=False):
+        """Um executor em que a pessoa está em todas as tabelas, menos na `pessoa_ocorrencia`; `propriedades` são as
+        da tabela ({lógico: {chave: valor}}), e `registrado` diz se o pedido já tem linha no registro."""
+        propriedades = propriedades or {}
+
+        class Achou(Anotador):
+            def sql(self, texto, parametros=None):
+                super().sql(texto, parametros)
+                if texto.startswith("SHOW TBLPROPERTIES"):
+                    return list(propriedades.get(texto.split("`")[-2], {}).items())
+                if texto.startswith("SELECT 1 FROM") and "`capacitacao_exclusao_registro`" in texto:
+                    return [(1,)] if registrado else []
+                return [(1,)] if texto.startswith("SELECT 1 FROM") and "`pessoa_ocorrencia`" not in texto else []
+        self.ex = Achou()
+        self.d = databricks.Adaptador({"catalogo": "cat_teste", "schema": "sch_teste"}, self.ex)
+
+    def test_o_apagar_sem_valor_no_sql_e_registro_sem_pessoa(self):
+        self.achou()
+        p = "e" * 64
+        self.assertEqual(self.d.apagar_pessoas([{"pessoa_id": p, "pedido_id": "f" * 32, "pedido_em": "2026-11-20"}],
+                                               AGORA), 1)
+        textos = [t for t, _ in self.ex.sql_feito]
+        self.assertNotIn(p, "\n".join(textos))
+        # B2: com histórico, o expurgo é o apagar mais a retenção e um dia; a confirmação, depois. N4: sem a
+        # propriedade do log, valem os 30 dias do padrão dele, maiores que as 168 h da Instalação
+        self.assertTrue(self.d.guarda_historico)
+        self.assertEqual(self.ex.temporarias["pessoas_carga_capacitacao_exclusao_registro"],
+                         [{"pedido_id": "f" * 32, "pedido_em": "2026-11-20", "executado_em": AGORA,
+                           "tabelas_afetadas": "pessoa,conversa_julgada,pessoa_nivel_observado,"
+                                               "capacitacao_acesso_individual_registro",
+                           "linhas_apagadas_em": None,
+                           "expurgo_ate": "2026-12-19T12:00:00Z", "expurgo_confirmado_em": None}])
+        # N1: o registro sai antes de apagar
+        registro = next(i for i, t in enumerate(textos)
+                        if t.startswith("MERGE INTO `cat_teste`.`sch_teste`.`capacitacao_exclusao_registro`"))
+        deletes = [i for i, t in enumerate(textos) if t.startswith("DELETE FROM")]
+        self.assertTrue(deletes and registro < min(deletes))
+        # B2-b.1: DELETE com parâmetro, e não MERGE … DELETE
+        i = textos.index("DELETE FROM `cat_teste`.`sch_teste`.`pessoa` WHERE pessoa_id = :p")
+        self.assertEqual(self.ex.sql_feito[i][1], {"p": p})
+        self.assertFalse(any(t.endswith("WHEN MATCHED THEN DELETE") for t in textos))
+        # B1: o registro de acessos perde o pseudônimo, por parâmetro, e não perde a linha
+        i = textos.index("UPDATE `cat_teste`.`sch_teste`.`capacitacao_acesso_individual_registro` SET pessoa_id = "
+                         "NULL WHERE pessoa_id = :p")
+        self.assertEqual(self.ex.sql_feito[i][1], {"p": p})
+        self.assertFalse(any("DELETE" in t and "capacitacao_acesso" in t for t in textos))
+        # B2: a limpeza do histórico de cada tabela afetada, no fim, sem forçar a retenção nem mexer em propriedade
+        vacuum = [t for t in textos if t.startswith("VACUUM")]
+        self.assertEqual(vacuum, [f"VACUUM `cat_teste`.`sch_teste`.`{t}`" for t in sorted(
+            ["pessoa", "conversa_julgada", "pessoa_nivel_observado", "capacitacao_acesso_individual_registro"])])
+        self.assertGreater(textos.index(vacuum[0]), max(deletes))
+        self.assertFalse(any(t.startswith("REORG") for t in textos))  # nenhuma tabela com vetores de exclusão
+        self.assertFalse(any("RETAIN" in t or "SET TBLPROPERTIES" in t or "ALTER TABLE" in t for t in textos))
+
+    def test_com_vetores_de_exclusao_a_purga_vem_antes_da_limpeza(self):
+        """B2-b.1: só nas tabelas com `delta.enableDeletionVectors = true`, lido da propriedade."""
+        self.achou({"pessoa": {databricks.PROP_VETORES: "true"},
+                    "conversa_julgada": {databricks.PROP_VETORES: "TRUE", "delta.enableRowTracking": "true"},
+                    "pessoa_nivel_observado": {databricks.PROP_VETORES: "false"}})
+        self.d.apagar_pessoas([{"pessoa_id": "e" * 64, "pedido_id": "f" * 32, "pedido_em": "2026-11-20"}], AGORA)
+        textos = [t for t, _ in self.ex.sql_feito]
+        limpeza = [t for t in textos if t.startswith(("REORG", "VACUUM"))]
+        n = "`cat_teste`.`sch_teste`"
+        self.assertEqual(limpeza, [f"VACUUM {n}.`capacitacao_acesso_individual_registro`",
+                                   f"REORG TABLE {n}.`conversa_julgada` APPLY (PURGE)",
+                                   f"VACUUM {n}.`conversa_julgada`",
+                                   f"REORG TABLE {n}.`pessoa` APPLY (PURGE)", f"VACUUM {n}.`pessoa`",
+                                   f"VACUUM {n}.`pessoa_nivel_observado`"])
+        self.assertFalse(any("SET TBLPROPERTIES" in t or "ALTER TABLE" in t for t in textos))
+
+    def test_a_retencao_maior_da_tabela_vale(self):
+        """B2-b.3: a maior entre a da Instalação (168 h), a dos arquivos da tabela e a do log (N4)."""
+        self.achou({"conversa_julgada": {databricks.PROP_RETENCAO: "interval 60 days"}})
+        self.d.apagar_pessoas([{"pessoa_id": "e" * 64, "pedido_id": "f" * 32, "pedido_em": "2026-11-20"}], AGORA)
+        linha, = self.ex.temporarias["pessoas_carga_capacitacao_exclusao_registro"]
+        self.assertEqual(linha["expurgo_ate"], "2027-01-18T12:00:00Z")  # 1440 h + 24 h
+        for texto, horas in (("interval 7 days", 168), ("interval 1 weeks", 168), ("interval 36 hours", 36),
+                             ("interval 90 minutes", 2), ("2 days", 48), ("sem forma", None), (None, None)):
+            with self.subTest(texto):
+                self.assertEqual(databricks.horas_do_intervalo(texto), horas)
+
+    def test_o_pedido_ja_registrado_nao_registra_de_novo_mas_apaga(self):
+        """N1: a retomada de uma exclusão pela metade acha o registro e só termina o apagar."""
+        self.achou(registrado=True)
+        self.assertEqual(self.d.apagar_pessoas([{"pessoa_id": "e" * 64, "pedido_id": "f" * 32,
+                                                 "pedido_em": "2026-11-20"}], AGORA), 0)
+        textos = [t for t, _ in self.ex.sql_feito]
+        self.assertNotIn("pessoas_carga_capacitacao_exclusao_registro", self.ex.temporarias)
+        self.assertTrue(any(t.startswith("DELETE FROM") for t in textos))
+
+    def com_registro(self):
+        """B5: um executor que guarda o registro do apagar como a plataforma (o MERGE, as duas marcas e a leitura dos
+        pendentes); `quebrar` faz o DELETE falhar, como a rodada que cai entre o registro e o fim do apagar, e
+        `presente` diz se a pessoa ainda está nas tabelas."""
+        colunas = [c for c, _ in tp.TABELAS["capacitacao_exclusao_registro"][0]]
+
+        class ComRegistro(Anotador):
+            quebrar, presente, registro = False, True, {}
+
+            def fonte_temporaria(self, nome, cols, linhas):
+                super().fonte_temporaria(nome, cols, linhas)
+                if nome.endswith("capacitacao_exclusao_registro"):
+                    for l in linhas:
+                        self.registro.setdefault(l["pedido_id"], dict(l))
+
+            def sql(self, texto, parametros=None):
+                super().sql(texto, parametros)
+                if texto.startswith("SHOW TBLPROPERTIES"):
+                    return []
+                if "`capacitacao_exclusao_registro`" in texto:
+                    if texto.startswith("SELECT 1 FROM"):
+                        return [(1,)] if parametros["id"] in self.registro else []
+                    if texto.startswith("SELECT "):
+                        return [tuple(l[c] for c in colunas) for _, l in sorted(self.registro.items())
+                                if l["expurgo_confirmado_em"] is None]
+                    if texto.startswith("UPDATE"):
+                        campo = "linhas_apagadas_em" if "linhas_apagadas_em =" in texto else "expurgo_confirmado_em"
+                        l = self.registro.get(parametros["id"])
+                        if l is not None and (campo != "linhas_apagadas_em" or l[campo] is None):
+                            l[campo] = parametros["em"]
+                    return []
+                if texto.startswith("DELETE") and self.quebrar:
+                    raise RuntimeError("valor-cru-de-teste")
+                if texto.startswith("SELECT 1 FROM"):
+                    return [(1,)] if self.presente and "`pessoa_ocorrencia`" not in texto else []
+                return []
+        self.ex = ComRegistro()
+        self.ex.registro = {}
+        self.d = databricks.Adaptador({"catalogo": "cat_teste", "schema": "sch_teste"}, self.ex)
+        return {"pessoa_id": "e" * 64, "pedido_id": "f" * 32, "pedido_em": "2026-11-20"}
+
+    def test_b5_a_queda_entre_o_registro_e_o_delete_nao_vira_prova(self):
+        """B5 da 7a: o registro entrou, o DELETE caiu, a pessoa saiu do cadastro. A confirmação nunca sai, e o pedido
+        conta como `exclusao_incompleta`."""
+        pedido = self.com_registro()
+        self.ex.quebrar = True
+        with self.assertRaises(tp.ErroDoDestino):
+            self.d.apagar_pessoas([pedido], AGORA)
+        self.assertIsNone(self.ex.registro[pedido["pedido_id"]]["linhas_apagadas_em"])
+        for quando in ("2026-12-30T12:00:00Z", "2027-03-01T12:00:00Z"):  # muito depois de qualquer retenção
+            r = self.d.limpar_pendentes(quando, set())
+            self.assertEqual((r["confirmados"], r[tp.EXCLUSAO_INCOMPLETA]), (0, 1))
+        self.assertIsNone(self.ex.registro[pedido["pedido_id"]]["expurgo_confirmado_em"])
+        self.assertFalse(any(t.startswith("UPDATE") and "SET expurgo_confirmado_em" in t for t, _ in self.ex.sql_feito))
+        # com o cadastro ilegível (None), não se sabe quem saiu: nada é contado, e nada se confirma
+        self.assertNotIn(tp.EXCLUSAO_INCOMPLETA, self.d.limpar_pendentes("2027-03-01T12:00:00Z", None))
+
+    def test_b5_a_rodada_seguinte_com_o_pedido_termina_e_confirma(self):
+        pedido = self.com_registro()
+        self.ex.quebrar = True
+        with self.assertRaises(tp.ErroDoDestino):
+            self.d.apagar_pessoas([pedido], AGORA)
+        self.ex.quebrar = False
+        self.assertEqual(self.d.apagar_pessoas([pedido], "2026-11-19T12:00:00Z"), 0)  # já registrado
+        self.assertEqual(self.ex.registro[pedido["pedido_id"]]["linhas_apagadas_em"], "2026-11-19T12:00:00Z")
+        r = self.d.limpar_pendentes("2026-12-19T12:00:00Z", {pedido["pedido_id"]})  # 720 h depois da marca
+        self.assertEqual((r["confirmados"], r.get(tp.EXCLUSAO_INCOMPLETA)), (1, None))
+
+    def test_b5_a_marca_vem_depois_dos_delete(self):
+        pedido = self.com_registro()
+        self.d.apagar_pessoas([pedido], AGORA)
+        textos = [t for t, _ in self.ex.sql_feito]
+        marca = next(i for i, t in enumerate(textos) if "SET linhas_apagadas_em" in t)
+        self.assertGreater(marca, max(i for i, t in enumerate(textos) if t.startswith(("DELETE", "UPDATE `cat_teste`"
+                                                                                       ".`sch_teste`.`capacitacao_a"))))
+        self.assertLess(marca, min(i for i, t in enumerate(textos) if t.startswith("VACUUM")))
+        # a pessoa que já não está nas tabelas: o registro que ficou sem a marca a ganha
+        self.ex.presente = False
+        self.ex.registro[pedido["pedido_id"]]["linhas_apagadas_em"] = None
+        self.d.apagar_pessoas([pedido], "2026-11-21T12:00:00Z")
+        self.assertEqual(self.ex.registro[pedido["pedido_id"]]["linhas_apagadas_em"], "2026-11-21T12:00:00Z")
+
+    def test_n4_o_log_de_transacoes_entra_no_prazo(self):
+        """N4: sem a propriedade do log, os 30 dias do padrão; com ela, o valor da tabela; vale a maior."""
+        self.achou()
+        self.assertEqual(self.d.retencao_horas(["pessoa"]), 720)
+        self.achou({"pessoa": {databricks.PROP_LOG: "interval 60 days"}})
+        self.assertEqual(self.d.retencao_horas(["pessoa"]), 1440)
+        self.achou({"pessoa": {databricks.PROP_LOG: "interval 2 days", databricks.PROP_RETENCAO: "interval 3 days"}})
+        self.assertEqual(self.d.retencao_horas(["pessoa"]), 168)  # a da Instalação, a maior aqui
+        self.assertFalse(any("SET TBLPROPERTIES" in t or "ALTER TABLE" in t for t, _ in self.ex.sql_feito))
+
+    def test_a_retencao_do_historico_vem_da_instalacao(self):
+        d = databricks.Adaptador({"catalogo": "c", "schema": "s", "retencao_historico_horas": 720}, self.ex)
+        self.assertEqual(d.expurgo_ate("2026-11-01T00:00:00Z"), "2026-12-02T00:00:00Z")
+        for errado in (0, -1, "168", True, 1.5):
+            with self.subTest(errado), self.assertRaises(ValueError):
+                databricks.Adaptador({"catalogo": "c", "schema": "s", "retencao_historico_horas": errado}, self.ex)
+
+    def test_ler_individual_so_da_lista(self):
+        with self.assertRaises(tp.ErroDoDestino):
+            self.d.ler_individual("e" * 64, ["capacitacao_acesso_individual_registro"])
+        self.assertEqual(self.ex.sql_feito, [])
+
+    def test_pessoa_com_as_colunas_velhas_e_versao_anterior(self):
+        class Velha(Anotador):
+            def sql(self, texto, parametros=None):
+                super().sql(texto, parametros)
+                if "information_schema.columns" in texto and parametros["tabela"] == "pessoa":
+                    return [(c,) for c in tp.VERSOES_ANTERIORES["pessoa"]]
+                return []
+        self.ex = Velha()
+        self.d = databricks.Adaptador({"catalogo": "cat_teste", "schema": "sch_teste"}, self.ex)
+        with self.assertRaises(tp.ErroDoDestino) as e:
+            self.d.preparar()
+        self.assertIn("versão anterior da carga", str(e.exception))
+        self.assertFalse(any(t.startswith(("CREATE", "DROP", "DELETE")) for t, _ in self.ex.sql_feito))
 
     def test_entrada_vazia_ainda_substitui(self):
         """C1: a entrada sem nenhuma conversa válida tira tudo o que a fonte trouxe."""

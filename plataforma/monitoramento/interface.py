@@ -20,13 +20,19 @@ Como se escreve um adaptador novo (D4: o nome da ferramenta só aparece no adapt
    - `sessao` (opcional): a sessão que a ferramenta dá ao registro (o id da sessão do trace, por exemplo), nunca a
      sessão pedida copiada. O núcleo só aceita o registro com uma confirmação positiva: o `session.id` dos atributos
      ou esta; sem nenhuma, ou com outra, o registro fica de fora, e se só sobrar isso a busca falha alto;
+   - `recebido_em` (opcional): quando a ferramenta recebeu o registro, ISO 8601 com fuso, se ela o guarda. O uso
+     (`uso.py`) o leva, para o mês já publicado reconhecer o uso que chegou depois (X2 da 7a);
 3. a credencial vem do ambiente, por nome de variável, lida a cada chamada; nunca de arquivo, nunca guardada no
    objeto, nunca em mensagem de erro nem em log;
 4. rede só pela biblioteca padrão (`urllib`), com o transporte injetável para o teste com dublê; sem seguir
    redirecionamento (a credencial iria a outro endereço) e com `http://` só para endereço local;
 5. paginação até o fim: sem os metadados de página, falha alto; nunca devolve só a primeira página;
 6. erro de credencial vira `ErroDeAutenticacao`; resposta que não tem o formato esperado vira
-   `RespostaForaDoFormato` (falha alto, nunca devolve lista parcial); o resto, `ErroDeFonte`.
+   `RespostaForaDoFormato` (falha alto, nunca devolve lista parcial); o resto, `ErroDeFonte`;
+7. opcional (D107): `listar_registros_por_evento(evento, inicio, fim)` devolve os registros de um evento de **todas**
+   as sessões na janela, no mesmo contrato, para o `uso.chamadas_de_skill`. Sem ele, a operação sai `sem_dado`.
+
+As operações de uso (`uso.py`): `uso` (os pedidos ao modelo de uma sessão, D106) e `chamadas_de_skill` (D107).
 """
 
 from __future__ import annotations
@@ -105,6 +111,11 @@ def conferir_registro(r, i: int) -> None:
         raise RespostaForaDoFormato(f"{onde}: sem ref")
     if r.get("sessao") is not None and not isinstance(r["sessao"], str):
         raise RespostaForaDoFormato(f"{onde}: sessão não é texto")
+    if r.get("recebido_em") is not None:
+        try:
+            ler_hora(r["recebido_em"], f"{onde}: recebido_em")
+        except ValueError as e:
+            raise RespostaForaDoFormato(str(e)) from None
     seq = r.get("sequencia")
     if seq is not None and (isinstance(seq, bool) or not isinstance(seq, int)):
         raise RespostaForaDoFormato(f"{onde}: sequência não é inteira")

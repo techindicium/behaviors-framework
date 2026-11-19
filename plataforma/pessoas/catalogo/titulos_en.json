@@ -1,0 +1,15 @@
+{
+ "esquema": "titulos-en/1",
+ "titulos": {
+  "pessoa-aponta-o-erro": "Points out the error",
+  "pessoa-confere-antes-de-usar": "Checks before using",
+  "pessoa-descreve-o-pedido": "Describes the request",
+  "pessoa-divide-e-acompanha-o-delegado": "Splits and follows up on delegated work",
+  "pessoa-orienta-a-correcao": "Guides the correction",
+  "pessoa-pede-o-porque-quando-quer-aprender": "Asks why when wanting to learn",
+  "pessoa-protege-dado-sensivel": "Protects sensitive data",
+  "pessoa-reaproveita-o-que-repete": "Reuses what repeats",
+  "pessoa-testa-o-que-vai-reusar": "Tests what will be reused",
+  "pessoa-ve-antes-de-mandar-agir": "Looks before telling it to act"
+ }
+}

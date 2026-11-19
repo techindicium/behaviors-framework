@@ -3,12 +3,13 @@ do destino. Agnóstico: o nome da plataforma de dados só aparece em `adaptadore
 
 O módulo tem as tabelas, o leitor da semântica e os adaptadores dele, e não importa de `plataforma/tabelas/` (D-P23):
 as regras que valem lá valem aqui, escritas de novo:
-- **cinco tipos neutros** (`TIPOS`); o adaptador grava cada um no tipo da plataforma. As listas vão como texto
+- **seis tipos neutros** (`TIPOS`); o adaptador grava cada um no tipo da plataforma. As listas vão como texto
   separado por vírgula;
 - **nomes só pela `nome_valido`**: nada de texto livre no SQL;
 - **idempotente:** o destino grava por `MERGE` na chave; rodar de novo não duplica;
 - **tabela de outro dono:** a de mesmo nome com outras colunas não é da carga; o destino falha (`ErroDoDestino`) sem
-  apagar nada. Na fase 1 não há versão anterior a recriar;
+  apagar nada. A de uma versão anterior da carga (`VERSOES_ANTERIORES`) também falha sem apagar ("versão anterior da
+  carga"): recriar é com o OK do admin;
 - **nenhum texto de conversa:** `conversa_julgada` não tem tokens nem texto; `pessoa_ocorrencia` não tem texto livre
   nem o nível da pessoa no momento (o nível observado mora na tabela dele).
 
@@ -25,7 +26,8 @@ Como se escreve um adaptador (`adaptadores/<nome>.py`, uma classe `Adaptador(Des
      (`fonte_carga`) saem, com as ocorrências delas. Uma conversa que não vem mais na entrada sai de todas as tabelas;
    - as ocorrências antigas das conversas que chegam e as recusadas antigas da fonte saem;
    - cada tabela por `MERGE`;
-   - a pessoa sem nenhuma conversa julgada sai, com o nível dela;
+   - a pessoa das fontes da fase 1 (`ORIGENS_FASE_1`) sem nenhuma conversa julgada sai, com o nível dela; a do
+     cadastro fica, mesmo sem conversa (3b);
    - por último, o estado.
    Numa transação, quando a plataforma tem; sem ela, nessa ordem (se cair no meio, a marca não mudou e a próxima vez
    refaz a carga, sem duplicar);
@@ -41,12 +43,20 @@ from __future__ import annotations
 
 import hashlib
 import re
+from datetime import timedelta
 
 import contrato
 
-TIPOS = ("texto", "inteiro", "logico", "data", "data_hora")
-ORIGENS_PESSOA = ("sintetico", "teste_r2")
-TIMES_FICTICIOS = 3
+TIPOS = ("texto", "inteiro", "logico", "data", "data_hora", "decimal")
+# `origem_cadastro` (§6.1): o cadastro (`instalacao`, `bep`) ou as fontes da fase 1 (`sintetico`, `teste_r2`). Só a
+# pessoa das fontes da fase 1 sai da tabela quando fica sem conversa julgada; a do cadastro fica (3b)
+ORIGENS_CADASTRO = ("instalacao", "bep")
+ORIGENS_FASE_1 = ("sintetico", "teste_r2")
+ORIGENS_PESSOA = ORIGENS_CADASTRO + ORIGENS_FASE_1
+# os times fictícios são desiguais de propósito (3c): os agregados precisam de time grande, de time pequeno (que vai a
+# `outros_times`) e de time que mal existe. (time, fatia em 100)
+TIMES_FICTICIOS = (("time-ficticio-1", 45), ("time-ficticio-2", 30), ("time-ficticio-3", 15),
+                   ("time-ficticio-4", 7), ("time-ficticio-5", 3))
 VEREDITO_DA_TABELA = {"true": "praticou", "false": "oportunidade", "na": "na"}
 
 # lógico → (colunas [(nome, tipo)], chave). A ordem é a das colunas na tabela.
@@ -58,9 +68,12 @@ TABELAS = {
          ("forca_grau", "texto"), ("forca_origem", "texto"), ("forca_tipo", "texto"), ("ponte_log", "texto"),
          ("estado_medicao", "texto"), ("gabarito", "texto"), ("medido_em", "data")),
         ("comportamento", "versao_catalogo")),
+    # §6.1 (3b): o aceite em colunas. O `aceite_em` é só o dia (R1 da 7a: o instante identifica quem clicou); o
+    # instante fica no cadastro, em memória, para a coleta (P6). `aceite_ref` é a referência da decisão (R4)
     "pessoa": (
-        (("pessoa_id", "texto"), ("aceite_ref", "texto"), ("time_id", "texto"), ("origem", "texto"),
-         ("carregado_em", "data_hora")),
+        (("pessoa_id", "texto"), ("time_id", "texto"), ("aceite_estado", "texto"), ("aceite_versao_termo", "texto"),
+         ("aceite_ref", "texto"), ("aceite_em", "data"), ("revogado_em", "data"), ("origem_cadastro", "texto"),
+         ("atualizado_em", "data_hora")),
         ("pessoa_id",)),
     "conversa_julgada": (
         (("conversa_id", "texto"), ("pessoa_id", "texto"), ("time_id_no_momento", "texto"), ("fonte_tipo", "texto"),
@@ -81,6 +94,29 @@ TABELAS = {
          ("conversas_na_janela", "inteiro"), ("regra_versao", "texto"), ("versao_catalogo", "texto"),
          ("time_id_no_momento", "texto"), ("carregado_em", "data_hora")),
         ("pessoa_id", "em")),
+    # os agregados da empresa (3c, `agregados.py`): sem pessoa, já com os grupos juntos e as células suprimidas
+    "capacitacao_pratica": (
+        (("recorte", "texto"), ("grupo", "texto"), ("item_tipo", "texto"), ("item", "texto"), ("mes_ref", "data"),
+         ("janela_inicio", "data"), ("versao_catalogo", "texto"), ("estado_medicao", "texto"),
+         ("pessoas_elegiveis", "texto"), ("pessoas_praticam", "texto"), ("taxa_pessoas", "inteiro"),
+         ("gatilhos_com_teto", "inteiro"), ("praticou_com_teto", "inteiro"), ("conduzidas", "inteiro"),
+         ("suprimida", "logico"), ("motivo_supressao", "texto"), ("gravado_em", "data_hora")),
+        ("recorte", "grupo", "item_tipo", "item", "mes_ref")),
+    "capacitacao_nivel": (
+        (("recorte", "texto"), ("grupo", "texto"), ("faixa", "texto"), ("mes_ref", "data"), ("pessoas", "texto"),
+         ("reavaliadas_trimestre", "texto"), ("movimento_trimestre", "inteiro"), ("suprimida", "logico"),
+         ("motivo_supressao", "texto"), ("regra_versao", "texto"), ("gravado_em", "data_hora")),
+        ("recorte", "grupo", "faixa", "mes_ref")),
+    "capacitacao_cobertura": (
+        (("recorte", "texto"), ("grupo", "texto"), ("mes_ref", "data"), ("janela_inicio", "data"),
+         ("pessoas_com_aceite", "texto"), ("pessoas_observadas", "texto"), ("cobertura_julgada", "inteiro"),
+         ("nao_confiaveis", "inteiro"), ("fontes", "texto"), ("conduzidas", "inteiro"), ("suprimida", "logico"),
+         ("gravado_em", "data_hora")),
+        ("recorte", "grupo", "mes_ref")),
+    "capacitacao_frente": (
+        (("frente_id", "texto"), ("time_id", "texto"), ("tipo", "texto"), ("alvo_tipo", "texto"), ("alvo", "texto"),
+         ("inicio", "data"), ("fim", "data"), ("situacao", "texto"), ("origem", "texto"), ("gravado_em", "data_hora")),
+        ("frente_id", "time_id")),
     "capacitacao_carga_estado": (
         (("fonte", "texto"), ("marca", "texto"), ("linhas", "inteiro"), ("recusadas", "inteiro"),
          ("carregado_em", "data_hora")),
@@ -89,17 +125,66 @@ TABELAS = {
         (("fonte", "texto"), ("marca", "texto"), ("linha", "inteiro"), ("motivo", "texto"),
          ("carregado_em", "data_hora")),
         ("fonte", "marca", "linha")),
+    # o controle da 3b (§6.4). Prova do apagar, sem de quem era; `expurgo_ate` é a estimativa de quando o histórico
+    # da plataforma deixa de ter as linhas, e `expurgo_confirmado_em`, a prova (B2 e B2-b da 7a); `linhas_apagadas_em`
+    # só sai depois de todos os DELETE do pedido, e sem ela não há confirmação (B5)
+    "capacitacao_exclusao_registro": (
+        (("pedido_id", "texto"), ("pedido_em", "data"), ("executado_em", "data_hora"), ("tabelas_afetadas", "texto"),
+         ("linhas_apagadas_em", "data_hora"), ("expurgo_ate", "data_hora"), ("expurgo_confirmado_em", "data_hora")),
+        ("pedido_id",)),
+    # cada leitura do individual pelo time de enablement, gravada antes de ler
+    "capacitacao_acesso_individual_registro": (
+        (("acesso_id", "texto"), ("pessoa_id", "texto"), ("leitor_papel", "texto"), ("leitor_ref", "texto"),
+         ("motivo", "texto"), ("pedido_ref", "texto"), ("tabelas_lidas", "texto"), ("em", "data_hora")),
+        ("acesso_id",)),
+    # o custo do mês, sem pessoa e sem rodada (D106, X5 e Y1 da 7a; `custo_rodada.py`). As colunas de custo são as do
+    # `monitoramento/custo.py` (COLUNAS), na mesma ordem
+    "capacitacao_carga_custo": (
+        (("carregado_em", "data_hora"), ("mes", "data"), ("etapa", "texto"),
+         ("origem_uso", "texto"), ("pessoas", "texto"), ("atrasado", "logico"),
+         ("conversas", "inteiro"), ("fora_por_teto", "inteiro"), ("fora_por_orcamento", "inteiro"),
+         ("modelo", "texto"), ("tokens_entrada", "inteiro"), ("tokens_saida", "inteiro"),
+         ("tokens_cache_lido", "inteiro"), ("tokens_cache_gravado_5m", "inteiro"),
+         ("tokens_cache_gravado_1h", "inteiro"), ("custo_usd", "decimal"), ("custo_entrada_brl", "decimal"),
+         ("custo_saida_brl", "decimal"), ("custo_cache_lido_brl", "decimal"), ("custo_cache_gravado_brl", "decimal"),
+         ("custo_brl", "decimal"), ("economia_cache_usd", "decimal"), ("economia_cache_brl", "decimal"),
+         ("precos_versao", "inteiro"), ("cambio", "decimal"), ("custo_usd_fonte", "decimal"),
+         ("diverge_da_fonte", "logico")),
+        ("mes", "etapa", "modelo")),
 }
 INDIVIDUAIS = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado")
-AGREGADOS = ("comportamento_catalogo",)
-CONTROLE = ("capacitacao_carga_estado", "capacitacao_carga_recusada")
+AGREGADOS = ("comportamento_catalogo", "capacitacao_pratica", "capacitacao_nivel", "capacitacao_cobertura",
+             "capacitacao_frente")
+# as tabelas da empresa (3c): nenhuma tem `pessoa_id`
+DA_EMPRESA = AGREGADOS[1:]
+CONTROLE = ("capacitacao_carga_estado", "capacitacao_carga_recusada", "capacitacao_exclusao_registro",
+            "capacitacao_acesso_individual_registro", "capacitacao_carga_custo")
+# o apagar (§6.4): as tabelas onde ele procura a pessoa. N8 da 7a: toda tabela com `pessoa_id` tem de estar aqui (há
+# teste); no registro de acessos, o `pessoa_id` vira nulo em vez de a linha sair (B1)
+DO_APAGAR = INDIVIDUAIS + ("capacitacao_acesso_individual_registro",)
+# as colunas de uma versão anterior da carga: a tabela assim é nossa, e recriar é com o OK do admin
+VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem", "carregado_em"),
+                      # a da 1c, com zeros fixos (3b-custo)
+                      "capacitacao_carga_custo": ("carregado_em", "etapa", "conversas", "tokens_entrada",
+                                                  "tokens_saida", "fora_por_teto", "fora_por_orcamento")}
+# a consulta individual (§6.4, §6.6 revista): o motivo único e as tabelas que se podem pedir
+MOTIVO_CONSULTA = "contestacao_a_pedido"
+TABELAS_CONSULTA = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado")
+ETAPAS_CUSTO = ("juiz", "segunda_leitura", "descoberta")
+# B5: o pedido de apagar que começou, não terminou e saiu do cadastro (a contagem no resumo; o job sai falho)
+EXCLUSAO_INCOMPLETA = "exclusao_incompleta"
 
 # E1: os códigos fechados do motivo. Cada mensagem do `validar_consolidado` vira um deles pelo pedaço fixo do texto;
 # a que nenhum pedaço reconhece vira `outro`. O valor e o nome da chave nunca vão à tabela.
 MOTIVOS = ("nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da_lista", "falta_campo",
            "fora_do_formato", "conversa_repetida", "sem_conversa", "pessoa_diferente", "ocorrencia_repetida",
            "false_sem_clausula", "na_sem_motivo", "motivo_fora_de_na", "conversa_recusada",
-           "behavior_fora_do_catalogo", "outro")
+           "behavior_fora_do_catalogo", "sem_identidade", "identidade_diferente", "antes_do_aceite", "data_ilegivel", "sem_aceite", "outro")
+# `sem_identidade` (3a): a sessão listada pela fonte sem identidade; a `linha` é a posição dela na listagem da coleta.
+# `identidade_diferente` (F2 da 7a na 3a): o cabeçalho da conversa buscada diz outro dono; a conversa fica fora.
+# `antes_do_aceite` (F1-b): o início no cabeçalho buscado é anterior ao instante do aceite; a conversa fica fora.
+# `data_ilegivel` (3b): o início da sessão ou do cabeçalho falta ou não se lê como instante; a conversa fica fora.
+# `sem_aceite` (3b): com cadastro, a conversa de quem não tem aceite vigente; as ocorrências dela, `conversa_recusada`
 _MOTIVO_DA_MENSAGEM = (
     ("não é um objeto", "nao_e_objeto"), ("tipo deve ser", "tipo_desconhecido"), ("campo proibido", "campo_proibido"),
     ("campo fora da lista", "campo_fora_da_lista"), ("falta `", "falta_campo"), ("fora do formato", "fora_do_formato"),
@@ -122,6 +207,14 @@ def nome_valido(nome, onde: str = "nome") -> str:
     return nome
 
 
+def tabelas_da_consulta(tabelas) -> list[str]:
+    """R3 da 7a: o destino é a última porta da consulta individual; só lê as tabelas de `TABELAS_CONSULTA`."""
+    if (not isinstance(tabelas, (list, tuple)) or not tabelas
+            or any(not isinstance(t, str) or t not in TABELAS_CONSULTA for t in tabelas)):
+        raise ErroDoDestino("ler_individual: só as tabelas individuais da lista; nada foi lido")
+    return list(tabelas)
+
+
 def codigo_do_motivo(mensagem: str) -> str:
     """O código fechado de uma mensagem do `validar_consolidado` (E1)."""
     for pedaco, codigo in _MOTIVO_DA_MENSAGEM:
@@ -131,9 +224,14 @@ def codigo_do_motivo(mensagem: str) -> str:
 
 
 def time_ficticio(pessoa_id: str) -> str:
-    """O time de uma pessoa sintética: `time-ficticio-1` a `-3`, pelo pseudônimo. A pessoa real não tem time na fase
-    1 (nulo)."""
-    return f"time-ficticio-{int(pessoa_id[:8], 16) % TIMES_FICTICIOS + 1}"
+    """O time de uma pessoa sintética, pelo pseudônimo, nas fatias desiguais de `TIMES_FICTICIOS`. A pessoa real não
+    tem time na fase 1 (nulo)."""
+    resto = int(pessoa_id[:8], 16) % 100
+    for time_id, fatia in TIMES_FICTICIOS:
+        if resto < fatia:
+            return time_id
+        resto -= fatia
+    raise AssertionError("as fatias de TIMES_FICTICIOS somam 100")
 
 
 def marca_de(conteudo: bytes) -> str:
@@ -141,7 +239,7 @@ def marca_de(conteudo: bytes) -> str:
     return hashlib.sha256(conteudo).hexdigest()[:16]
 
 
-def _recusas(linhas: list[dict], dimensao_de: dict[str, str]) -> dict[int, str]:
+def _recusas(linhas: list[dict], dimensao_de: dict[str, str], com_aceite: dict | None = None) -> dict[int, str]:
     """{nº da linha (de 1): código} das linhas recusadas:
     - as que o `validar_consolidado` recusa;
     - a conversa repetida inteira (C2): o validador recusa a segunda linha, e a primeira sai também;
@@ -162,7 +260,10 @@ def _recusas(linhas: list[dict], dimensao_de: dict[str, str]) -> dict[int, str]:
     for i, l in enumerate(linhas, 1):
         if i not in recusa and conversa(l) and l.get("conversa_id") in repetidas:
             recusa[i] = "conversa_repetida"
-    ruins = {l.get("conversa_id") for i, l in enumerate(linhas, 1) if i in recusa and conversa(l)}
+        # 3b: com cadastro, só entra a conversa de quem tem aceite vigente
+        elif i not in recusa and conversa(l) and com_aceite is not None and l.get("pessoa_id") not in com_aceite:
+            recusa[i] = "sem_aceite"
+    ruins ={l.get("conversa_id") for i, l in enumerate(linhas, 1) if i in recusa and conversa(l)}
     for i, l in enumerate(linhas, 1):
         if i in recusa or not isinstance(l, dict) or l.get("tipo") != "ocorrencia":
             continue
@@ -173,23 +274,33 @@ def _recusas(linhas: list[dict], dimensao_de: dict[str, str]) -> dict[int, str]:
     return recusa
 
 
-def linhas_da_carga(consolidado: list, carregado_em: str, catalogo,
-                    fonte: str | None = None) -> tuple[dict[str, list[dict]], list[dict]]:
+def linhas_da_carga(consolidado: list, carregado_em: str, catalogo, fonte: str | None = None,
+                    com_aceite: dict | None = None) -> tuple[dict[str, list[dict]], list[dict]]:
     """({lógico: linhas} de `pessoa`, `conversa_julgada` e `pessoa_ocorrencia`, [{linha, motivo}]) de um
     `consolidado-pessoa/1`. Só a ocorrência confirmada vai a `pessoa_ocorrencia`; a não confirmada sai calada (não é
     erro). O catálogo entra à parte (`job.py`); aqui, `catalogo` (a lista do `catalogo.carregar`) só confere o behavior
     de cada ocorrência (C3). `fonte` vai para `conversa_julgada.fonte_carga`: a fonte substitui o que trouxe antes
-    (C1)."""
-    recusa = _recusas(consolidado, {c["name"]: c["dimensao"] for c in catalogo})
+    (C1).
+
+    `com_aceite` ({pessoa_id: time_id}, 3b) é o cadastro: a conversa de quem não está nele é recusada (`sem_aceite`,
+    sem valor), o time vem dele, e `pessoa` sai vazia (quem grava a pessoa é o cadastro)."""
+    recusa = _recusas(consolidado, {c["name"]: c["dimensao"] for c in catalogo}, com_aceite)
     conversas = {l["conversa_id"]: l for i, l in enumerate(consolidado, 1)
                  if i not in recusa and l["tipo"] == "conversa"}
     pessoas: dict[str, dict] = {}
     julgadas, ocorrencias = [], []
     for c in conversas.values():
         sint = c["aceite_ref"] == "sintetico"
-        time_id = time_ficticio(c["pessoa_id"]) if sint else None
-        pessoas[c["pessoa_id"]] = {"pessoa_id": c["pessoa_id"], "aceite_ref": c["aceite_ref"], "time_id": time_id,
-                                   "origem": "sintetico" if sint else "teste_r2", "carregado_em": carregado_em}
+        if com_aceite is not None:
+            time_id = com_aceite[c["pessoa_id"]]
+        else:
+            time_id = time_ficticio(c["pessoa_id"]) if sint else None
+        # as fontes da fase 1 não têm termo: só a referência da decisão (`aceite_ref`), sem versão nem data de aceite
+        pessoas[c["pessoa_id"]] = {"pessoa_id": c["pessoa_id"], "time_id": time_id, "aceite_estado": "ativo",
+                                   "aceite_versao_termo": None, "aceite_ref": c["aceite_ref"], "aceite_em": None,
+                                   "revogado_em": None,
+                                   "origem_cadastro": "sintetico" if sint else "teste_r2",
+                                   "atualizado_em": carregado_em}
         julgadas.append({
             "conversa_id": c["conversa_id"], "pessoa_id": c["pessoa_id"], "time_id_no_momento": time_id,
             "fonte_tipo": c["fonte_tipo"], "adaptador": c.get("adaptador"), "superficie": c["superficie"],
@@ -208,6 +319,8 @@ def linhas_da_carga(consolidado: list, carregado_em: str, catalogo,
             "veredito": VEREDITO_DA_TABELA[o["veredito"]], "motivo_na": o.get("motivo_na"),
             "clausula_id": o.get("clausula_id"), "ref": o["ref"], "etapa": o["etapa"], "conduzida": o["conduzida"],
             "julgado_por": o.get("julgado_por"), "carregado_em": carregado_em})
+    if com_aceite is not None:
+        pessoas = {}
     dados = {"pessoa": sorted(pessoas.values(), key=lambda p: p["pessoa_id"]), "conversa_julgada": julgadas,
              "pessoa_ocorrencia": ocorrencias}
     return dados, [{"linha": i, "motivo": m} for i, m in sorted(recusa.items())]
@@ -217,6 +330,67 @@ class Destino:
     """Base dos adaptadores de plataforma de dados das tabelas de pessoas. `nome` identifica o adaptador."""
 
     nome = ""
+    # B2 da 7a: se a plataforma guarda as versões anteriores da tabela, a linha apagada se lê até a limpeza do
+    # histórico. O adaptador declara isso e o prazo (a retenção da plataforma, nunca forçada a zero)
+    guarda_historico = False
+    retencao_historico_horas = 0
+
+    def retencao_horas(self, tabelas) -> int:
+        """A retenção do histórico que vale para as tabelas (B2-b.3: no adaptador com histórico, a maior entre a da
+        Instalação e a das próprias tabelas)."""
+        return self.retencao_historico_horas
+
+    def expurgo_ate(self, executado_em: str, horas: int | None = None) -> str:
+        """A estimativa de quando o histórico deixa de ter as linhas apagadas em `executado_em`: o próprio instante, sem
+        histórico; com ele, o instante mais a retenção e mais um dia, se a carga rodar todo dia. A prova é o
+        `expurgo_confirmado_em`."""
+        agora = contrato.instante_utc(executado_em)
+        if not self.guarda_historico:
+            return contrato.texto_utc(agora)
+        horas = self.retencao_historico_horas if horas is None else horas
+        return contrato.texto_utc(agora + timedelta(hours=horas + 24))
+
+    def limpar_historico(self, tabelas) -> None:
+        """Limpa o histórico das tabelas, com a retenção da plataforma. Sem histórico, nada."""
+        if self.guarda_historico:
+            raise NotImplementedError
+
+    def pendentes_de_expurgo(self) -> list[dict]:
+        """As linhas de `capacitacao_exclusao_registro` sem `expurgo_confirmado_em`."""
+        raise NotImplementedError
+
+    def confirmar_expurgo(self, pedido_ids: list[str], em: str) -> None:
+        """Grava `expurgo_confirmado_em` = `em` nesses pedidos."""
+        raise NotImplementedError
+
+    def limpar_pendentes(self, agora: str, pedidos_no_cadastro=()) -> dict:
+        """B2-b.2: a limpeza segue o registro do apagar, e não o cadastro. Enquanto houver pedido sem
+        `expurgo_confirmado_em`, toda rodada limpa o histórico das tabelas afetadas, e confirma o pedido cuja
+        retenção já passou desde que as linhas saíram: a limpeza desta rodada é a que tira as linhas dele. A carga
+        parada só atrasa a confirmação; ela não acontece antes.
+
+        B5 da 7a: só se confirma o pedido com `linhas_apagadas_em` (todos os DELETE terminaram). O pedido sem ela e
+        fora de `pedidos_no_cadastro` (os `pedido_id` do cadastro desta rodada, que refaz o apagar) não tem como
+        terminar: sai como `exclusao_incompleta`, uma contagem, e o job sai falho. Com `pedidos_no_cadastro` None (o
+        cadastro não se leu nesta rodada), não se sabe quem saiu, e nada é contado."""
+        pendentes = self.pendentes_de_expurgo()
+        if not pendentes:
+            return {"pendentes": 0, "confirmados": 0}
+        tabelas = sorted({t for p in pendentes for t in str(p["tabelas_afetadas"] or "").split(",") if t})
+        self.limpar_historico(tabelas)
+        horas = self.retencao_horas(tabelas)
+        limite = contrato.instante_utc(agora) - timedelta(hours=horas)
+        prontos = sorted(p["pedido_id"] for p in pendentes if p.get("linhas_apagadas_em")
+                         and contrato.instante_utc(p["linhas_apagadas_em"]) <= limite)
+        if prontos:
+            self.confirmar_expurgo(prontos, agora)
+        resumo = {"pendentes": len(pendentes) - len(prontos), "confirmados": len(prontos), "retencao_horas": horas}
+        no_cadastro = None if pedidos_no_cadastro is None else set(pedidos_no_cadastro)
+        incompletos = [] if no_cadastro is None else [p for p in pendentes if not p.get("linhas_apagadas_em")
+                                                      and p["pedido_id"] not in no_cadastro]
+        if incompletos:
+            resumo[EXCLUSAO_INCOMPLETA] = len(incompletos)
+        return resumo
 
     def preparar(self) -> None:
         raise NotImplementedError
@@ -225,7 +399,58 @@ class Destino:
         raise NotImplementedError
 
     def gravar(self, fonte: str, marca: str, carregado_em: str, dados: dict[str, list[dict]],
-               recusadas: list[dict]) -> None:
+               recusadas: list[dict], substituir: bool = True) -> None:
+        """Com `substituir` (o padrão, C1), a fonte troca o que trouxe antes. Sem ele (o modo manual, incremental),
+        as linhas só entram por `MERGE`, e nada sai."""
+        raise NotImplementedError
+
+    # ---- 3b: o cadastro, o apagar, os agregados, a idempotência, a consulta individual e o custo
+
+    def gravar_pessoas(self, linhas: list[dict]) -> None:
+        """As linhas de `pessoa` do cadastro, por `MERGE`."""
+        raise NotImplementedError
+
+    def apagar_pessoas(self, pedidos: list[dict], executado_em: str) -> int:
+        """O apagar (§5.2): `pedidos` = [{pessoa_id, pedido_id, pedido_em}]. Tira as linhas dessas pessoas das quatro
+        individuais, também as de rodadas anteriores, e troca o `pessoa_id` por nulo em
+        `capacitacao_acesso_individual_registro`, que fica como prova de auditoria (B1 da 7a).
+        O registro em `capacitacao_exclusao_registro` (`pedido_id`, `pedido_em`, `executado_em`, as tabelas afetadas,
+        `expurgo_ate`, `expurgo_confirmado_em`), sem o `pessoa_id`, sai **antes** de apagar, para o pedido que achou
+        alguma coisa e ainda não tem linha (N1: o `pedido_id` é determinístico, e a retomada acha a exclusão pela
+        metade). Depois de todos os DELETE e do UPDATE do pedido, o registro ganha `linhas_apagadas_em` (B5); o
+        pedido que não acha mais nada e tem o registro sem ela (caiu entre o último DELETE e essa marca) também a
+        ganha. Com histórico, termina pela limpeza dele (`limpar_historico`) e deixa a confirmação para o
+        `limpar_pendentes`; sem histórico, confirma no ato. Devolve quantos pedidos registrou agora. Rodar de novo não
+        acha nada e não registra."""
+        raise NotImplementedError
+
+    def individuais(self) -> dict[str, list[dict]]:
+        """{`pessoa`, `conversa_julgada`, `pessoa_ocorrencia`}: todas as linhas, para os agregados (3c)."""
+        raise NotImplementedError
+
+    def gravar_agregados(self, meses: list[str], dados: dict[str, list[dict]]) -> None:
+        """Troca, nas tabelas da empresa, as linhas dos `meses` (`mes_ref`) pelas de `dados`; a `capacitacao_frente`,
+        que não tem mês, é trocada inteira quando vem."""
+        raise NotImplementedError
+
+    def julgadas(self, conversa_ids: list[str]) -> dict[str, tuple]:
+        """{conversa_id: (versao_juiz, versao_catalogo)} das que já estão em `conversa_julgada`."""
+        raise NotImplementedError
+
+    def registrar_acesso(self, linha: dict) -> None:
+        """Grava a linha em `capacitacao_acesso_individual_registro`. Falha com `ErroDoDestino`."""
+        raise NotImplementedError
+
+    def acessos(self, pessoa_id: str) -> list[dict]:
+        """As linhas de `capacitacao_acesso_individual_registro` da pessoa, na ordem de `em`."""
+        raise NotImplementedError
+
+    def ler_individual(self, pessoa_id: str, tabelas: list[str]) -> dict[str, list[dict]]:
+        """As linhas da pessoa em cada tabela pedida, só de `TABELAS_CONSULTA` (`tabelas_da_consulta`)."""
+        raise NotImplementedError
+
+    def gravar_custo(self, linhas: list[dict]) -> None:
+        """As linhas de `capacitacao_carga_custo`, por `MERGE`."""
         raise NotImplementedError
 
     def ocorrencias(self, pessoas: list[str]) -> list[dict]:
