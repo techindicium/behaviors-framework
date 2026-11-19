@@ -416,7 +416,10 @@ class Rodar(unittest.TestCase):
         P = self.saida / self.cid
         for d in jp._ler_json(P / jp.ARQ_CONTEXTO)["dossies"]:
             julgar(P, d, vereditos={"pessoa-aponta-o-erro": "false"})
-        codigo, tela = self.cli("consolidar", "--saida", str(self.saida), "--sem-segunda", "medição, teto fictício")
+        # C2 (3e-r2): sem `false`, a conversa só vai à segunda leitura se cair na amostra de 1 em 3; aqui, cai
+        with mock.patch.object(jp, "conversa_na_amostra", return_value=True):
+            codigo, tela = self.cli("consolidar", "--saida", str(self.saida), "--sem-segunda",
+                                    "medição, teto fictício")
         self.assertEqual(codigo, 0)
         conta = dict(l.split(": ") for l in tela)
         res = jp._ler_json(P / jp.ARQ_RESULTADO)

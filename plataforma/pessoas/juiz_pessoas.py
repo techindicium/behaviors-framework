@@ -254,6 +254,13 @@ def _solto(t: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+def _e_o_evento_inteiro(t: str, ev: dict) -> bool:
+    """A regra da F2 do `juiz.py` (0.12.1, achado 1 da `aa`): o trecho com menos de `TRECHO_LITERAL_MINIMO` letras só
+    vale quando é o evento inteiro, com o mesmo corte de espaços (a aprovação "ok", D73). O `juiz.py` desta branch
+    ainda não tem a função; na junção com a `fatia-15`, esta passa a chamar a dele."""
+    return bool(_solto(t)) and _solto(t).casefold() == _solto(juiz.texto_visivel(ev)).casefold()
+
+
 def clausula_id(comp: dict, clausula: str) -> str | None:
     """`modos-de-falha:<n>` ou `limites:<n>` do item que contém a cláusula (n a partir de 1); None se não há."""
     alvo = _solto(clausula)
@@ -329,6 +336,9 @@ def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
                              f"do eventos.jsonl)")
             elif len(t) > TRECHO_MAXIMO:
                 erros.append(f"{onde}: o trecho passa de {TRECHO_MAXIMO} caracteres; corte-o")
+            elif len(_solto(t)) < juiz.TRECHO_LITERAL_MINIMO and not _e_o_evento_inteiro(t, por_id[ref]):
+                erros.append(f"{onde}: o `trecho_literal` da citação {ref} é curto demais: cite o evento inteiro "
+                             f"(linha {linha[ref]} do eventos.jsonl)")
             elif _solto(t) not in _solto(juiz.texto_visivel(por_id[ref])):
                 achou = _onde(eventos, t, ref)
                 erros.append(f"{onde}: o trecho não está nesse evento, e sim no {achou[0]} (linha {achou[1]} do "
@@ -393,7 +403,7 @@ def validar_arquivo(j: object, comps: list[dict], eventos: list[dict], dimensao:
 
 # ------------------------------------------------------------------------------------------------ a segunda leitura
 
-AMOSTRA_SEGUNDA = 3  # D56: todo `false` e um em três do resto em que o gatilho disparou
+AMOSTRA_SEGUNDA = 3  # D56, revista na 3e-r2 (C2): todo `false`; e 1 em 3, sem piso (ver `escolher_segunda`)
 
 
 def leitura(item: dict) -> str:
@@ -407,21 +417,32 @@ def disparou(item: dict) -> bool:
 
 
 def escolher_segunda(conversa: str, itens: list[dict]) -> list[str]:
-    """Os behaviors que um juiz novo lê de novo: todo `false` e uma amostra fixa (pelo resumo da conversa e do nome,
-    sem sorteio) dos `true` e dos `na` que dispararam. Cada grupo da amostra leva ao menos um. O `na` sem gatilho
-    não volta (crítica F1 da 7a: a regra da conduta mandava todo `na` de pessoas)."""
+    """Os behaviors que um juiz novo lê de novo (C2, decisão da orquestradora na 3e-r2), sempre pelo resumo da
+    conversa e do nome, sem sorteio:
+    - todo `false`: é a garantia de que nenhum `false` é publicado sem a segunda leitura;
+    - na conversa com `false`, 1 em 3 dos `true` e dos `na` que dispararam, sem piso (o agente já vai rodar);
+    - na conversa sem `false`, 1 em 3 das conversas, com todos os `true` e `na` que dispararam.
+    A amostra mede a concordância do juiz e não confirma nada: o `true` e o `na` fora dela são publicados como estão.
+    No item da amostra em que as duas leituras discordam, o código publica o `na` de desacordo, como em todo item
+    relido. O `na` sem gatilho não volta (crítica F1 da 7a: a regra da conduta mandava todo `na` de pessoas). Até a
+    3e-r1, cada grupo da amostra levava ao menos um, e quase toda conversa ia à segunda leitura."""
     def peso(nome: str) -> int:
         return int(hashlib.sha256(f"{conversa}/{nome}".encode("utf-8")).hexdigest()[:8], 16)
 
     lidos = {i["comportamento"]: leitura(i) for i in itens}
     escolhidos = {n for n, v in lidos.items() if v == "false"}
-    for grupo in ([i for i in itens if lidos[i["comportamento"]] == "true"],
-                  [i for i in itens if lidos[i["comportamento"]] == "na" and disparou(i)]):
-        amostra = {i["comportamento"] for i in grupo if peso(i["comportamento"]) % AMOSTRA_SEGUNDA == 0}
-        if grupo and not amostra:
-            amostra = {min(grupo, key=lambda i: peso(i["comportamento"]))["comportamento"]}
-        escolhidos |= amostra
+    resto = sorted(i["comportamento"] for i in itens
+                   if lidos[i["comportamento"]] == "true" or (lidos[i["comportamento"]] == "na" and disparou(i)))
+    if escolhidos:
+        escolhidos |= {n for n in resto if peso(n) % AMOSTRA_SEGUNDA == 0}
+    elif conversa_na_amostra(conversa):
+        escolhidos |= set(resto)
     return sorted(escolhidos)
+
+
+def conversa_na_amostra(conversa: str) -> bool:
+    """C2: a conversa sem `false` vai à segunda leitura em 1 de cada `AMOSTRA_SEGUNDA`, pelo resumo do id dela."""
+    return int(hashlib.sha256(f"{conversa}/segunda-leitura".encode("utf-8")).hexdigest()[:8], 16) % AMOSTRA_SEGUNDA == 0
 
 
 # ------------------------------------------------------------------------------------------------ a pasta P

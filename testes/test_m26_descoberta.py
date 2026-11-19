@@ -542,6 +542,105 @@ class FilaEAlerta(unittest.TestCase):
         self.assertIn("má prática 1", texto)
         self.assertIn("bad practice 1", texto)
 
+    def test_3e_r2_a_credencial_dentro_do_protege_vira_alerta(self):
+        """Decisão 2 da orquestradora na 3e-r2 (D108: o crítico é alertado antes): a forma crítica encaixada num
+        behavior do catálogo também vira alerta, com as regras do alerta do grupo (5 pessoas na amostra; sem pessoa,
+        área nem behavior; a regra estrita do texto). O grupo `ja_no_catalogo` conta as formas críticas, e o `parece`
+        dele segue só pelo sorteio."""
+        protege = "pessoa-protege-dado-sensivel"
+        formas = [("anonimiza-contrapartes", "boa_pratica", "nenhum", "sorteio"),
+                  ("troca-nomes-por-rotulos", "boa_pratica", "nenhum", "sorteio"),
+                  ("chave-colada-no-pedido", "ma_pratica", "credencial", "sinal")]
+        estado, dest = d.estado_novo(), Destino()
+        cands = [{**padrao(nome=n, parece=p, risco=r), "candidato_id": f"c-{i}", "conversa_id": hexa(f"prot{i}"),
+                  "pessoa_id": pessoa(i), "motivo": m, "refs": ["E0001"], "dia": "2026-10-12"}
+                 for i, (n, p, r, m) in enumerate(formas)]
+        dest.gravar_ocorrencias_descoberta([
+            d.aplicar_classificacao(estado, c, {"classe": "ja_no_catalogo", "alvo": protege,
+                                                "motivo": "Cuida do dado sensível na conversa."}, SAL, EM)
+            for c in cands])
+        times = {pessoa(i): "financeiro" for i in range(9)}
+        vid = next(v for v, x in estado["variantes"].items() if x["risco_tipo"] == "credencial")
+        # com 4 pessoas na amostra desde o último alerta, fica retido, e a forma crítica não aparece em lugar nenhum
+        # (S1 da 7a: nem na `descoberta_variante`, nem nos encaixes da fila, nem no `variantes_criticas`)
+        estado["alertas"]["pessoas_desde"] = [pessoa(i) for i in range(4)]
+        r = d.publicar(dest, estado, times, sal=SAL)
+        self.assertEqual((r["alertas_retidos"], r["alertas_publicados"]), (1, 0))
+        (cat,) = dest.publicado["descoberta_candidato"]
+        self.assertEqual((cat["publicado_como"], cat["relacionado_a"], cat["parece"], cat["variantes_criticas"]),
+                         ("ja_no_catalogo", protege, "boa_pratica", 0))
+        self.assertEqual(sorted(v["titulo"] for v in dest.publicado["descoberta_variante"]),
+                         ["anonimiza-contrapartes", "troca-nomes-por-rotulos"])
+        retido = d.fila(dest.publicado, EM)
+        texto = json.dumps(dest.publicado) + json.dumps(retido) + d.fila_markdown(retido)
+        for vazado in (vid, "chave-colada-no-pedido", "credencial", "formas críticas", "critical forms"):
+            self.assertNotIn(vazado, texto)
+        # com 5, sai, e continua saindo nas rodadas seguintes; a forma segue fora da `descoberta_variante`
+        estado["alertas"]["pessoas_desde"].append(pessoa(4))
+        for rodada in (1, 2):
+            with self.subTest(rodada=rodada):
+                r = d.publicar(dest, estado, times, sal=SAL)
+                self.assertEqual(r["alertas_publicados"], 1)
+                (alerta,) = [c for c in dest.publicado["descoberta_candidato"] if c["publicado_como"] == "alerta"]
+                self.assertEqual({k for k, v in alerta.items() if v is not None},
+                                 {"grupo_id", "publicado_como", "titulo", "descricao", "risco_tipo", "risco_nivel"})
+                self.assertEqual((alerta["titulo"], alerta["risco_tipo"], alerta["risco_nivel"]),
+                                 ("chave-colada-no-pedido", "credencial", "critico"))
+                self.assertRegex(alerta["grupo_id"], r"^g-[0-9a-f]{16}$")
+                self.assertNotIn(alerta["grupo_id"], {cat["grupo_id"]} | set(estado["variantes"]))
+                self.assertNotIn(vid, json.dumps(dest.publicado["descoberta_variante"]))
+                # S2 da 7a: o id do alerta é o HMAC com o sal; do id da forma, sem o sal, não se chega a ele
+                self.assertEqual(alerta["grupo_id"], "g-" + d._id(SAL, "alerta-do-catalogo", vid))
+                for x in estado["variantes"]:
+                    self.assertNotEqual(alerta["grupo_id"][2:], hashlib.sha256(
+                        f"alerta-do-catalogo:{x}".encode("utf-8")).hexdigest()[:16])
+        with self.assertRaises(ValueError):
+            d.publicar(dest, estado, times)
+        f = d.fila(dest.publicado, EM)
+        self.assertEqual(([a["risco_tipo"] for a in f["alertas"]], f["ja_no_catalogo"][0]["variantes_criticas"]),
+                         (["credencial"], 1))
+        texto = d.fila_markdown(f)
+        self.assertIn("formas críticas 1", texto)
+        self.assertIn("critical forms 1", texto)
+        for n in range(9):
+            self.assertNotIn(pessoa(n), json.dumps(dest.publicado) + json.dumps(f) + texto)
+        # a regra estrita: com o termo da área, o alerta sai sem a paráfrase
+        estado["variantes"][vid]["descricao"] = "No fechamento financeiro, cola a chave no pedido."
+        r = d.publicar(dest, estado, times, sal=SAL)
+        (alerta,) = [c for c in dest.publicado["descoberta_candidato"] if c["publicado_como"] == "alerta"]
+        self.assertEqual((alerta["titulo"], alerta["descricao"], r["alertas_sem_parafrase"]), (None, None, 1))
+        # a forma que não é crítica nunca vira alerta, e a que sai (o apagar) leva o alerta junto
+        dest.occ = {k: v for k, v in dest.occ.items() if v["candidato_id"] != vid}
+        r = d.publicar(dest, estado, times, sal=SAL)
+        self.assertEqual(r["alertas_publicados"], 0)
+        self.assertNotIn(vid, estado["alertas"]["liberados"])
+
+    def test_3e_r2_o_classificador_ve_os_limites_e_os_cegos_nao(self):
+        """Decisão 1 da orquestradora na 3e-r2: o pedido do classificador leva, por behavior, a intenção e os Limites.
+        "Revisar o próprio texto antes de mandar" cai nos limites de `pessoa-ve-antes-de-mandar-agir` (o conteúdo que
+        ela mesma escreveu; a conversa sem ação com efeito fora dela), que a rodada r2 encaixou ali. O observador e o
+        cético continuam sem nada do catálogo."""
+        ve = next(c for c in CAT if c["name"] == "pessoa-ve-antes-de-mandar-agir")
+        limites = d.limites_do_behavior(ve)
+        self.assertTrue(any("conteúdo que ela mesma escreveu" in item for item in limites), limites)
+        self.assertTrue(any(item.startswith("Fora de escopo (`na`): conversa sem ação com efeito fora dela")
+                            for item in limites), limites)
+        cand = {**padrao(nome="pede-revisao-do-proprio-texto", parece="boa_pratica", risco="nenhum",
+                         intencao="Pedir uma revisão do texto que a própria pessoa escreveu antes de enviá-lo.",
+                         ato="Pediu para revisar o e-mail que ela mesma escreveu antes de mandar."),
+                "candidato_id": "c-r"}
+        pedido = d.pedido_classificador(cand, CAT, [])
+        resumo = json.loads(pedido.split("## O catálogo\n\n")[1].split("\n\n## ")[0])
+        self.assertEqual(next(r for r in resumo if r["name"] == ve["name"])["limites"], limites)
+        self.assertEqual([r["name"] for r in resumo if not r["limites"]], [])  # todo behavior tem os seus
+        self.assertIn("o ato cai num dos limites, aquele behavior não serve",
+                      (d.AGENTES / "classificador.md").read_bytes().decode("utf-8"))
+        c = conversa("limites", 1, eventos(*FALAS))
+        for cego in (d.pedido_observador(c["linhas"]), d.pedido_cetico(c["linhas"], [padrao()])):
+            for item in limites:
+                self.assertNotIn(item, cego)
+            self.assertNotIn("limites", cego)
+
     def test_e8_em_revisao_conta_do_em_passado(self):
         estado, dest = self._estado()
         d.decidir(estado, "g-alto", "em_revisao", "Vamos olhar com o time.", "2026-09-01T00:00:00Z")
