@@ -89,7 +89,8 @@ class Plugin1Retirada(tp.ComPasta):
         for trecho in ("nos projetos, ficam os arquivos sobre ela (em cada projeto, `.bep/pessoa/`, "
                        "`.bep/aprendizado.md`, `.bep/atos.md` e `.bep/nivel`), que ela pode apagar à mão",
                        "**Com a ponte,** envie a `.bep-perfil/` (vai só a marca)",
-                       "os nomes do `apagados` da saída",
+                       "os nomes do `apagados` da saída (as contestações antigas, em `contestacoes/`, ficam lá "
+                       "também depois de um aceite novo, porque nada as regrava)",
                        "Com a ponte, nunca diga que está tudo apagado."):
             self.assertIn(trecho, s2)
         self.assertNotIn("diga em uma linha que está feito", TRILHA)
@@ -123,6 +124,9 @@ class Plugin2e3RevisaoDaPratica(tp.ComPasta):
     def test_o_preparar_corta_pelo_aceite(self):
         s72 = CONDUCAO[CONDUCAO.index("   2. **O preparar.**"):].split("\n", 1)[0]
         self.assertIn("--desde \"<aceite_em>\"`, com o `aceite_em` do `ler` do passo 4a. Com `ANTES_DO_ACEITE`", s72)
+        # ressalva 1 da aa ao 371174f: sem DOSSIE por ANTES_DO_ACEITE, a conversa se pula (não vai ao 7.4)
+        self.assertIn("pule essa conversa, sem linha nenhuma, e nada de 7.3 nem de 7.4 para ela.", s72)
+        self.assertIn("Sem nenhuma linha `DOSSIE` e sem `ANTES_DO_ACEITE`, vá ao 7.4 com essa `<P>`.", s72)
         nome = self.projeto("corte-ef56", 2, [])
         P = self.trabalho / nome / ".bep" / "pessoa" / "sessao-x"
 
