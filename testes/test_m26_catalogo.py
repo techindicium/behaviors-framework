@@ -400,6 +400,18 @@ class Versao(unittest.TestCase):
                     "  O gatilho deste behavior é só a ação do assistente.")
             self.assertEqual(catalogo.versao_catalogo(pasta), juiz0)
             self.assertNotEqual(catalogo.versao_descoberta(pasta), desc1)
+            # P2: uma linha em branco antes da continuação não encerra o item, como no limites_do_behavior
+            _trocar(ve, "\n  O gatilho deste behavior é só", "\n\n  O gatilho deste behavior é só")
+            self.assertEqual(catalogo.validar(pasta), [])
+            juiz1 = catalogo.versao_catalogo(pasta)  # a linha em branco fica no texto do juiz
+            comp = next(c for c in catalogo.carregar(pasta) if c["name"] == "pessoa-ve-antes-de-mandar-agir")
+            self.assertNotIn("O gatilho deste behavior", catalogo.texto_citavel(comp))
+            item = next(i for i in descoberta.de_outro_behavior(comp) if i.startswith("Não é daqui"))
+            self.assertTrue(item.endswith("O gatilho deste behavior é só a ação do assistente."), item)
+            desc2 = catalogo.versao_descoberta(pasta)
+            _trocar(ve, "  O gatilho deste behavior é só", "  O gatilho deste behavior é, só,")
+            self.assertEqual(catalogo.versao_catalogo(pasta), juiz1)
+            self.assertNotEqual(catalogo.versao_descoberta(pasta), desc2)
             self.assertTrue(all(c["versao_descoberta"] == catalogo.versao_descoberta(pasta)
                                 for c in catalogo.carregar(pasta)))
 
