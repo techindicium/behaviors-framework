@@ -147,6 +147,49 @@ class ApagarRepublica(Base):
         self.assertEqual((depois["descoberta_candidato"], depois["descoberta_variante"]), ([], []))
 
 
+class ConsolidaUmaVez(Base):
+    def test_a_rodada_que_sobrou_depois_do_estado_nao_soma_de_novo(self):
+        """pessoas-10 da auditoria 0.12.2: a falha entre o estado e o rmtree deixa a pasta. A carga seguinte só a
+        apaga: a amostra não volta aos alertas, que um alerta pode ter zerado."""
+        from unittest import mock
+        real, rodada = shutil.rmtree, self.rodada()
+
+        def falha_na_rodada(p, *a, **k):
+            if Path(p) == rodada:
+                raise OSError("disco")
+            return real(p, *a, **k)
+        self.rodar()
+        for etapa in d.ETAPAS:
+            self.responder(etapa)
+            with mock.patch.object(d.shutil, "rmtree", falha_na_rodada):
+                r = self.rodar()
+            if not str((r.get("descoberta") or {}).get("passo", "")).startswith("aguardando"):
+                break
+        self.assertEqual(r["falhas"]["descoberta"], "OSError")
+        self.assertTrue(rodada.is_dir())  # a pasta sobrou
+        caminho = d.arquivo_do_estado(self.restrito)
+        estado = d.ler_estado(caminho)
+        self.assertEqual(estado["rodadas_consolidadas"], [rodada.name])
+        self.assertTrue(estado["grupos"])
+        r = self.rodar()
+        self.assertEqual(r["descoberta"]["consolidada"], {"ja_consolidada": True})
+        self.assertFalse(rodada.exists())
+        # nada da rodada soma de novo: nem os grupos, nem as variantes, nem a amostra dos alertas
+        self.assertEqual(d.ler_estado(caminho), {**estado, "rodadas_consolidadas": []})
+
+    def test_sem_falha_a_rodada_soma_e_sai(self):
+        rodada = self.rodada()
+        self.rodar()
+        for etapa in d.ETAPAS:
+            self.responder(etapa)
+            if self.rodar()["descoberta"]["passo"] == "consolidada":
+                break
+        self.assertFalse(rodada.exists())
+        estado = d.ler_estado(d.arquivo_do_estado(self.restrito))
+        self.assertTrue(estado["grupos"])
+        self.assertEqual(estado["rodadas_consolidadas"], [rodada.name])  # sai na próxima consolidação
+
+
 class Manual(Base):
     def test_cada_carga_avanca_ate_faltar_resposta_e_a_ultima_consolida(self):
         r = self.rodar()

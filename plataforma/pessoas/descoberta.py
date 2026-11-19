@@ -584,10 +584,11 @@ def _pior(tipos, tabela: dict[str, str]) -> tuple[str, str]:
 
 def estado_novo() -> dict:
     """`alertas`: as pessoas amostradas desde o último alerta, no todo e por mês (I1), os grupos liberados e o mês
-    que cada alerta liberado leva. `rodadas_descartadas_pelo_apagar` conta até a próxima consolidação (I4)."""
+    que cada alerta liberado leva. `rodadas_descartadas_pelo_apagar` conta até a próxima consolidação (I4).
+    `rodadas_consolidadas`: as rodadas cujo estado já foi gravado e cuja pasta ainda pode existir (pessoas-10)."""
     return {"esquema": ESQUEMA_ESTADO, "grupos": {}, "variantes": {},
             "alertas": {"pessoas_desde": [], "pessoas_por_mes": {}, "liberados": [], "mes": {}},
-            "rodadas_descartadas_pelo_apagar": 0}
+            "rodadas_descartadas_pelo_apagar": 0, "rodadas_consolidadas": []}
 
 
 def ler_estado(caminho: Path) -> dict:
@@ -601,6 +602,7 @@ def ler_estado(caminho: Path) -> dict:
     for k, v in novo["alertas"].items():
         estado["alertas"].setdefault(k, v)
     estado.setdefault("rodadas_descartadas_pelo_apagar", 0)
+    estado.setdefault("rodadas_consolidadas", [])
     return estado
 
 
@@ -1242,6 +1244,14 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     classes finais, para medir o `ja_no_catalogo` contra o `novo` (E5), e quantos a 2ª passada juntou."""
     rodada = Path(rodada)
     estado = ler_estado(estado_arquivo)
+    # pessoas-10 da auditoria 0.12.2: o nome da rodada vai ao estado na mesma gravação que a soma dela. Se a pasta
+    # sobrou (a falha veio depois do estado e antes do rmtree), ela só sai: a amostra não entra de novo nos alertas
+    estado["rodadas_consolidadas"] = [n for n in estado["rodadas_consolidadas"] if (rodada.parent / n).is_dir()]
+    if rodada.name in estado["rodadas_consolidadas"]:
+        shutil.rmtree(rodada)
+        estado["rodadas_consolidadas"].remove(rodada.name)
+        gravar_estado(estado_arquivo, estado)
+        return {"ja_consolidada": True}
     candidatos = _ler_json(rodada / "candidatos.json") if (rodada / "candidatos.json").is_file() else []
     conta = _ler_json(rodada / "contagens.json") if (rodada / "contagens.json").is_file() else {}
     irmaos = _ler_json(rodada / "juntar.json") if (rodada / "juntar.json").is_file() else {}
@@ -1277,6 +1287,7 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     publicado = publicar(destino, estado, pessoas_time, config, sal=sal)
     rascunhos = arrumar_rascunhos(Path(estado_arquivo).parent.parent, estado)
     descartadas, estado["rodadas_descartadas_pelo_apagar"] = estado["rodadas_descartadas_pelo_apagar"], 0
+    estado["rodadas_consolidadas"].append(rodada.name)
     gravar_estado(estado_arquivo, estado)
     shutil.rmtree(rodada)
     return {**conta, "classes": classes, "sem_classificacao": sem_classe, "juntados_na_rodada": juntados,
