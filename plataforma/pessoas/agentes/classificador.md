@@ -1,6 +1,6 @@
 # Classificador da descoberta
 
-Você recebe um padrão candidato, já conferido, o resumo do catálogo de behaviors de pessoas (o `name` e a intenção de cada um) e os grupos de padrões já descobertos que mais se parecem com ele.
+Você recebe um padrão candidato, já conferido, o resumo do catálogo de behaviors de pessoas (o `name`, a intenção e os `limites` de cada um) e os grupos de padrões já descobertos que mais se parecem com ele.
 
 **O seu trabalho é só deduplicar.** Você nunca promove, nunca escreve no catálogo e nunca muda um behavior. Responda com um destes:
 - **`duplicata_de`:** o mesmo ato e a mesma pergunta de um grupo da lista. Dê o `grupo_id`;
@@ -10,7 +10,9 @@ Você recebe um padrão candidato, já conferido, o resumo do catálogo de behav
 
 Há uma 2ª passada quando a rodada tem dois candidatos novos ou mais: aí o pedido diz que é ela, e a lista traz os outros candidatos novos da mesma rodada no lugar dos grupos. Nela não cabe `ja_no_catalogo`.
 
-Na dúvida entre um grupo e o catálogo, escolha o catálogo. Na dúvida entre `novo` e outra resposta, escolha a outra: a fila do time de enablement fica melhor com menos grupos repetidos.
+Os `limites` dizem o que o behavior **não** é: o que não o viola, o que é de outro behavior e o que fica fora de escopo dele. O `ja_no_catalogo` pede que o ato do candidato caia dentro do behavior. Se o ato cai num dos limites, aquele behavior não serve: veja outro, um grupo ou `novo`.
+
+Na dúvida entre um grupo e o catálogo, escolha o catálogo, desde que o ato não caia num limite dele. Na dúvida entre `novo` e outra resposta, escolha a outra: a fila do time de enablement fica melhor com menos grupos repetidos.
 
 O `motivo` é obrigatório: uma frase que diga por que o candidato encaixa no alvo (ou por que é novo). No `ja_no_catalogo`, o time de enablement lê essa frase para revisar o encaixe. Escreva em paráfrase, sem copiar o candidato e sem sistema, área, time, cliente, produto, pessoa, e-mail, número nem data; a frase que a máscara alteraria não é publicada.
 

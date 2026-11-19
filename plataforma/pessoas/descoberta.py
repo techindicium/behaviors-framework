@@ -266,8 +266,28 @@ def pedido_cetico(linhas: list[dict], padroes: list[dict], termos=(), estritos=(
     return "\n\n".join(p for p in partes if p)
 
 
+def limites_do_behavior(comp: dict) -> list[str]:
+    """Os itens de `## Limites` do behavior, sem o negrito (3e-r2): o que ele não é. Só o classificador os recebe; o
+    observador e o cético continuam cegos ao catálogo."""
+    if not comp.get("arquivo"):
+        return []
+    itens, dentro = [], False
+    for linha in Path(comp["arquivo"]).read_bytes().decode("utf-8").replace("\r\n", "\n").split("\n"):
+        if linha.startswith("## "):
+            dentro = linha.strip() == "## Limites"
+            continue
+        if dentro and linha.startswith("- "):
+            itens.append(linha[2:].replace("**", "").strip())
+        elif dentro and itens and linha.startswith("  ") and linha.strip():
+            itens[-1] += " " + linha.strip().replace("**", "")
+    return itens
+
+
 def resumo_do_catalogo(catalogo: list[dict]) -> list[dict]:
-    return [{"name": c["name"], "intencao": c.get("descricao") or ""} for c in catalogo]
+    """O `name`, a intenção e os limites de cada behavior: com os limites, o classificador não encaixa num behavior o
+    que ele diz não ser ("revisar o próprio texto" não é "ver antes de mandar agir"; 3e-r2)."""
+    return [{"name": c["name"], "intencao": c.get("descricao") or "", "limites": limites_do_behavior(c)}
+            for c in catalogo]
 
 
 def pedido_classificador(candidato: dict, catalogo: list[dict], parecidos: list[dict], nota: str = "") -> str:
@@ -682,8 +702,10 @@ def recontar(estado: dict, ocorrencias: list[dict], times: dict[str, str | None]
             "times": len({times.get(p) for p in pessoas if times.get(p)}), "parece": _parece(boas, mas),
             "boas": boas, "mas": mas, "risco_tipo": tipo, "risco_nivel": nivel,
             "primeiro_mes": meses[0] if meses else g["primeiro_mes"], "ultimo_mes": meses[-1] if meses else None}
-    estado["alertas"]["liberados"] = [g for g in estado["alertas"]["liberados"] if g in estado["grupos"]]
-    estado["alertas"]["mes"] = {g: m for g, m in estado["alertas"].get("mes", {}).items() if g in estado["grupos"]}
+    # o alerta é de um grupo ou, desde a 3e-r2, de uma forma crítica encaixada no catálogo (a chave é a da variante)
+    vivo = lambda k: k in estado["grupos"] or k in estado["variantes"]  # noqa: E731
+    estado["alertas"]["liberados"] = [g for g in estado["alertas"]["liberados"] if vivo(g)]
+    estado["alertas"]["mes"] = {g: m for g, m in estado["alertas"].get("mes", {}).items() if vivo(g)}
     return contagem
 
 
@@ -699,15 +721,22 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
     alertas["pessoas_desde"] = sorted({p for p in alertas["pessoas_desde"] if p in pessoas_time})
     por_mes = {m: sorted({p for p in ps if p in pessoas_time}) for m, ps in alertas["pessoas_por_mes"].items()}
     alertas["pessoas_por_mes"] = {m: ps for m, ps in sorted(por_mes.items()) if ps}
-    pendentes = sorted(gid for gid, c in contagem.items()
-                       if c["risco_nivel"] == "critico" and c["pessoas"] < K_PESSOAS
-                       and estado["grupos"][gid]["situacao"] in ("novo", "em_revisao")
-                       and gid not in alertas["liberados"])
+    # 3e-r2 (decisão da orquestradora, pela D108: o crítico é alertado antes): a forma de risco crítico encaixada num
+    # behavior do catálogo também vira alerta, com as mesmas regras; o grupo `ja_no_catalogo` só a conta
+    criticas = {vid: v for vid, v in estado["variantes"].items()
+                if v["relacao"] == "catalogo" and tabela.get(v["risco_tipo"]) == "critico"}
+    primeiro = {**{gid: c["primeiro_mes"] for gid, c in contagem.items()},
+                **{vid: v["primeiro_mes"] for vid, v in criticas.items()}}
+    pendentes = sorted([gid for gid, c in contagem.items()
+                        if c["risco_nivel"] == "critico" and c["pessoas"] < K_PESSOAS
+                        and estado["grupos"][gid]["situacao"] in ("novo", "em_revisao")
+                        and gid not in alertas["liberados"]]
+                       + [vid for vid in criticas if vid not in alertas["liberados"]])
     liberados_agora = 0
     if pendentes and len(alertas["pessoas_desde"]) >= K_ALERTA:
         inicio = min(alertas["pessoas_por_mes"]) if alertas["pessoas_por_mes"] else None
         for gid in pendentes:
-            pm = contagem[gid]["primeiro_mes"]
+            pm = primeiro[gid]
             exato = len(alertas["pessoas_por_mes"].get(pm, ())) >= K_ALERTA
             alertas["mes"][gid] = {"primeiro_mes": pm if exato else None, "desde_mes": None if exato else inicio}
         alertas["liberados"] = sorted(set(alertas["liberados"]) | set(pendentes))
@@ -725,6 +754,7 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
                 continue
             candidatos.append({**base, **por_parece, "grupo_id": gid, "publicado_como": "ja_no_catalogo",
                                "situacao": "ja_no_catalogo",
+                               "variantes_criticas": sum(v["grupo_id"] == gid for v in criticas.values()),
                                "relacionado_a": g["relacionado_a"], "ocorrencias_sorteio": c["ocorrencias_sorteio"],
                                "ocorrencias_sinal": c["ocorrencias_sinal"], "pessoas_distintas": faixa_pessoas(c["pessoas"]),
                                "primeiro_mes": c["primeiro_mes"], "ultimo_mes": c["ultimo_mes"]})
@@ -751,6 +781,18 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
                                "descricao": None if com_area else g["descricao"], "risco_tipo": c["risco_tipo"],
                                "risco_nivel": c["risco_nivel"], "primeiro_mes": mes["primeiro_mes"],
                                "desde_mes": mes["desde_mes"]})
+    for vid in sorted(v for v in criticas if v in alertas["liberados"]):
+        # 3e-r2: o alerta da forma crítica do catálogo, igual ao do grupo (sem pessoa, área nem behavior; a regra
+        # estrita do texto); o id da linha é próprio, no formato do grupo
+        v, mes = criticas[vid], alertas["mes"].get(vid) or {"primeiro_mes": None, "desde_mes": None}
+        com_area = any(_tem_termo(v[k] or "", estritos) for k in ("titulo", "descricao"))
+        sem_parafrase += com_area
+        candidatos.append({**{col: None for col, _ in COLUNAS_CANDIDATO},
+                           "grupo_id": "g-" + hashlib.sha256(f"alerta-do-catalogo:{vid}".encode("utf-8")).hexdigest()[:16],
+                           "publicado_como": "alerta", "titulo": None if com_area else v["titulo"],
+                           "descricao": None if com_area else v["descricao"], "risco_tipo": v["risco_tipo"],
+                           "risco_nivel": "critico", "primeiro_mes": mes["primeiro_mes"],
+                           "desde_mes": mes["desde_mes"]})
     destino.publicar_descoberta({"descoberta_candidato": candidatos, "descoberta_variante": variantes})
     return {"grupos": len(estado["grupos"]), "publicados": sum(c["publicado_como"] == "visivel" for c in candidatos),
             "alertas_publicados": sum(c["publicado_como"] == "alerta" for c in candidatos),
@@ -774,7 +816,7 @@ COLUNAS_CANDIDATO = (
     ("grupo_id", "texto"), ("publicado_como", "texto"), ("titulo", "texto"), ("descricao", "texto"),
     ("parece", "texto"), ("situacao", "texto"), ("relacionado_a", "texto"), ("risco_tipo", "texto"),
     ("risco_nivel", "texto"), ("ocorrencias_sorteio", "inteiro"), ("ocorrencias_sinal", "inteiro"),
-    ("ocorrencias_boa_pratica", "inteiro"), ("ocorrencias_ma_pratica", "inteiro"),
+    ("ocorrencias_boa_pratica", "inteiro"), ("ocorrencias_ma_pratica", "inteiro"), ("variantes_criticas", "inteiro"),
     ("pessoas_distintas", "texto"), ("times_distintos", "texto"), ("primeiro_mes", "data"), ("desde_mes", "data"),
     ("ultimo_mes", "data"), ("decisao_motivo", "texto"), ("decidido_em", "data"), ("em_revisao_desde", "data"))
 
@@ -802,7 +844,7 @@ def fila(dados: dict, em: str) -> dict:
     catalogo = [{"behavior": r["relacionado_a"], "pessoas_distintas": r["pessoas_distintas"],
                  "ocorrencias_sorteio": r["ocorrencias_sorteio"], "ocorrencias_sinal": r["ocorrencias_sinal"],
                  "parece": r["parece"], "ocorrencias_boa_pratica": r["ocorrencias_boa_pratica"],
-                 "ocorrencias_ma_pratica": r["ocorrencias_ma_pratica"],
+                 "ocorrencias_ma_pratica": r["ocorrencias_ma_pratica"], "variantes_criticas": r["variantes_criticas"],
                  "encaixes": [{"titulo": v["titulo"], "parece": v["parece"], "motivo": v["encaixe_motivo"]}
                               for v in variantes if v["grupo_id"] == r["grupo_id"]]}
                 for r in sorted((r for r in linhas if r["publicado_como"] == "ja_no_catalogo"),
@@ -835,12 +877,12 @@ def fila_markdown(f: dict) -> str:
     for lingua, t in (("pt", {"titulo": "Padrões novos", "alertas": "Alertas de risco crítico", "padroes": "Padrões",
                               "catalogo": "Já no catálogo", "nenhum": "Nenhum.", "desde": "desde",
                               "sem_mes": "sem mês", "boa": "boa prática", "ma": "má prática",
-                              "sem_motivo": "sem motivo",
+                              "sem_motivo": "sem motivo", "criticas": "formas críticas",
                               "sem_parafrase": "sem paráfrase (o texto daria a área)"}),
                       ("en", {"titulo": "New patterns", "alertas": "Critical-risk alerts", "padroes": "Patterns",
                               "catalogo": "Already in the catalog", "nenhum": "None.", "desde": "since",
                               "sem_mes": "no month", "boa": "good practice", "ma": "bad practice",
-                              "sem_motivo": "no reason",
+                              "sem_motivo": "no reason", "criticas": "critical forms",
                               "sem_parafrase": "no paraphrase (the text would reveal the area)"})):
         partes += [f"# {t['titulo']} ({f['mes'][:7]})", "", f"## {t['alertas']}", ""]
         partes += [(f"- **{a['titulo']}** ({a['risco_tipo']}, {a['risco_nivel']}, {quando(a, t)}): {a['descricao']}"
@@ -853,7 +895,8 @@ def fila_markdown(f: dict) -> str:
         partes += ["", f"## {t['catalogo']}", ""]
         for c in f["ja_no_catalogo"]:
             partes.append(f"- `{c['behavior']}` ({c['parece']}; {c['pessoas_distintas']}; "
-                          f"{t['boa']} {c['ocorrencias_boa_pratica']}, {t['ma']} {c['ocorrencias_ma_pratica']})")
+                          f"{t['boa']} {c['ocorrencias_boa_pratica']}, {t['ma']} {c['ocorrencias_ma_pratica']}"
+                          + (f", {t['criticas']} {c['variantes_criticas']}" if c["variantes_criticas"] else "") + ")")
             partes += [f"  - {e['titulo']} ({e['parece']}): {e['motivo'] or t['sem_motivo']}" for e in c["encaixes"]]
         if not f["ja_no_catalogo"]:
             partes.append(t["nenhum"])

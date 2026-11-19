@@ -158,6 +158,7 @@ TABELAS = {
          ("parece", "texto"), ("situacao", "texto"), ("relacionado_a", "texto"), ("risco_tipo", "texto"),
          ("risco_nivel", "texto"), ("ocorrencias_sorteio", "inteiro"), ("ocorrencias_sinal", "inteiro"),
          ("ocorrencias_boa_pratica", "inteiro"), ("ocorrencias_ma_pratica", "inteiro"),
+         ("variantes_criticas", "inteiro"),
          ("pessoas_distintas", "texto"), ("times_distintos", "texto"), ("primeiro_mes", "data"),
          ("desde_mes", "data"), ("ultimo_mes", "data"), ("decisao_motivo", "texto"), ("decidido_em", "data"),
          ("em_revisao_desde", "data")),
@@ -192,11 +193,12 @@ VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem",
                       # a da 1c, com zeros fixos (3b-custo)
                       "capacitacao_carga_custo": ("carregado_em", "etapa", "conversas", "tokens_entrada",
                                                   "tokens_saida", "fora_por_teto", "fora_por_orcamento"),
-                      # as da 3e, antes das contagens por `parece` e do motivo do encaixe (3e-r1)
+                      # a da 3e-r1, antes da contagem das formas críticas (3e-r2); a da 3e, mais antiga, só existiu
+                      # nos bancos de teste
                       "descoberta_candidato": (
                           "grupo_id", "publicado_como", "titulo", "descricao", "parece", "situacao", "relacionado_a",
                           "risco_tipo", "risco_nivel", "ocorrencias_sorteio", "ocorrencias_sinal",
-                          "pessoas_distintas", "times_distintos", "primeiro_mes", "desde_mes", "ultimo_mes",
+                          "ocorrencias_boa_pratica", "ocorrencias_ma_pratica", "pessoas_distintas", "times_distintos", "primeiro_mes", "desde_mes", "ultimo_mes",
                           "decisao_motivo", "decidido_em", "em_revisao_desde"),
                       "descoberta_variante": ("variante_id", "grupo_id", "relacao", "titulo", "descricao", "parece",
                                               "risco_tipo", "primeiro_mes")}
