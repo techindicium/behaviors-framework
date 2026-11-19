@@ -5,7 +5,7 @@
  "pecas": {
   "descoberta_candidato": {
    "tipo": "tabela",
-   "descricao": {"pt": "Os grupos de padrões novos que a descoberta cega achou nas conversas e que já podem ser mostrados ao time de enablement: o grupo com 3 pessoas distintas ou mais; o alerta de risco crítico, liberado em lote, só com a paráfrase, o tipo, o nível e o mês; e a contagem do que já está no catálogo, com 3 pessoas ou mais. O grupo abaixo disso fica só no armazenamento restrito. Não é avaliação de pessoa: é a fila de padrões para o time decidir se viram behavior.", "en": null},
+   "descricao": {"pt": "Os grupos de padrões novos que a descoberta cega achou nas conversas e que já podem ser mostrados ao time de enablement: o grupo com 3 pessoas distintas ou mais; o alerta de risco crítico, liberado em lote, só com a paráfrase, o tipo, o nível e o mês; e a contagem do que já está no catálogo, com 3 pessoas ou mais. O grupo abaixo disso fica só no armazenamento restrito. Não é avaliação de pessoa: é a fila de padrões para o time decidir se viram behavior. A tabela é trocada a cada rodada, e o histórico de versões da plataforma mostra em que rodada uma contagem subiu (a diferença entre versões, R5 da 3c, registrada para o dono do produto); por isso o alerta sai em lote, e quem lê o histórico não deve tirar daí quem teve a ocorrência.", "en": null},
    "grao": {"pt": "Um grupo publicado.", "en": null},
    "chave": ["grupo_id"],
    "relacoes": [],
@@ -24,7 +24,8 @@
     "ocorrencias_sinal": {"descricao": {"pt": "Em quantas conversas trazidas só pelo sinal da máscara o grupo apareceu. Não estima frequência. Nulo no alerta.", "en": null}, "formato": "inteiro ou nulo", "de_onde": "descoberta.recontar"},
     "pessoas_distintas": {"descricao": {"pt": "Quantas pessoas distintas, em faixa. Nulo no alerta.", "en": null}, "formato": "faixa ou nulo", "valores": ["3-4", "5-9", "10-19", "20+"], "de_onde": "descoberta.faixa_pessoas"},
     "times_distintos": {"descricao": {"pt": "Quantos times distintos, em faixa, só com 2 ou mais.", "en": null}, "formato": "faixa ou nulo", "valores": ["2-4", "5+"], "de_onde": "descoberta.faixa_times"},
-    "primeiro_mes": {"descricao": {"pt": "O mês da primeira ocorrência (o primeiro dia do mês). No alerta, é o único dado de tempo.", "en": null}, "formato": "data", "de_onde": "descoberta.recontar"},
+    "primeiro_mes": {"descricao": {"pt": "O mês da primeira ocorrência (o primeiro dia do mês). No alerta, só quando aquele mês teve 5 pessoas amostradas (I1); senão, nulo, e o alerta leva o desde_mes.", "en": null}, "formato": "data ou nulo", "de_onde": "descoberta.recontar e descoberta.publicar"},
+    "desde_mes": {"descricao": {"pt": "Só no alerta, quando o mês da primeira ocorrência não teve 5 pessoas amostradas: o primeiro mês da janela do lote que liberou o alerta, que no todo tem 5 pessoas. Leia-se 'desde este mês'. Nulo fora do alerta.", "en": null}, "formato": "data ou nulo", "de_onde": "descoberta.publicar"},
     "ultimo_mes": {"descricao": {"pt": "O mês da última ocorrência. Nulo no alerta.", "en": null}, "formato": "data ou nulo", "de_onde": "descoberta.recontar"},
     "decisao_motivo": {"descricao": {"pt": "O motivo da decisão do time, sem dado de pessoa.", "en": null}, "formato": "texto ou nulo", "de_onde": "descoberta.decidir"},
     "decidido_em": {"descricao": {"pt": "O dia da decisão do time.", "en": null}, "formato": "data ou nulo", "de_onde": "descoberta.decidir"},

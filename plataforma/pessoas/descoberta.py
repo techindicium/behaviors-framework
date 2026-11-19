@@ -462,8 +462,11 @@ def _pior(tipos, tabela: dict[str, str]) -> tuple[str, str]:
 # ------------------------------------------------------------------------------------------------ o estado
 
 def estado_novo() -> dict:
+    """`alertas`: as pessoas amostradas desde o último alerta, no todo e por mês (I1), os grupos liberados e o mês
+    que cada alerta liberado leva. `rodadas_descartadas_pelo_apagar` conta até a próxima consolidação (I4)."""
     return {"esquema": ESQUEMA_ESTADO, "grupos": {}, "variantes": {},
-            "alertas": {"pessoas_desde": [], "liberados": []}}
+            "alertas": {"pessoas_desde": [], "pessoas_por_mes": {}, "liberados": [], "mes": {}},
+            "rodadas_descartadas_pelo_apagar": 0}
 
 
 def ler_estado(caminho: Path) -> dict:
@@ -473,6 +476,10 @@ def ler_estado(caminho: Path) -> dict:
     estado = _ler_json(caminho)
     if estado.get("esquema") != ESQUEMA_ESTADO:
         raise ValueError(f"o estado da descoberta não é {ESQUEMA_ESTADO}")
+    novo = estado_novo()
+    for k, v in novo["alertas"].items():
+        estado["alertas"].setdefault(k, v)
+    estado.setdefault("rodadas_descartadas_pelo_apagar", 0)
     return estado
 
 
@@ -588,24 +595,35 @@ def recontar(estado: dict, ocorrencias: list[dict], times: dict[str, str | None]
             "risco_tipo": tipo, "risco_nivel": nivel,
             "primeiro_mes": meses[0] if meses else g["primeiro_mes"], "ultimo_mes": meses[-1] if meses else None}
     estado["alertas"]["liberados"] = [g for g in estado["alertas"]["liberados"] if g in estado["grupos"]]
+    estado["alertas"]["mes"] = {g: m for g, m in estado["alertas"].get("mes", {}).items() if g in estado["grupos"]}
     return contagem
 
 
 def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config: dict | None = None) -> dict:
     """Reconta, libera os alertas retidos quando a amostra desde o último alerta tem `K_ALERTA` pessoas (E2) e troca
-    as duas tabelas que o enablement lê. Devolve o resumo, só com contagens."""
+    as duas tabelas que o enablement lê. Devolve o resumo, só com contagens.
+
+    O mês do alerta (I1): o `primeiro_mes` do grupo só quando aquele mês teve `K_ALERTA` pessoas amostradas; senão,
+    o alerta leva `desde_mes`, o primeiro mês da janela do lote, que no todo tem `K_ALERTA` pessoas."""
     tabela, afrouxados = tabela_de_niveis(config)
     contagem = recontar(estado, destino.ocorrencias_descoberta(), pessoas_time, tabela)
     alertas = estado["alertas"]
     alertas["pessoas_desde"] = sorted({p for p in alertas["pessoas_desde"] if p in pessoas_time})
+    por_mes = {m: sorted({p for p in ps if p in pessoas_time}) for m, ps in alertas["pessoas_por_mes"].items()}
+    alertas["pessoas_por_mes"] = {m: ps for m, ps in sorted(por_mes.items()) if ps}
     pendentes = sorted(gid for gid, c in contagem.items()
                        if c["risco_nivel"] == "critico" and c["pessoas"] < K_PESSOAS
                        and estado["grupos"][gid]["situacao"] in ("novo", "em_revisao")
                        and gid not in alertas["liberados"])
     liberados_agora = 0
     if pendentes and len(alertas["pessoas_desde"]) >= K_ALERTA:
+        inicio = min(alertas["pessoas_por_mes"]) if alertas["pessoas_por_mes"] else None
+        for gid in pendentes:
+            pm = contagem[gid]["primeiro_mes"]
+            exato = len(alertas["pessoas_por_mes"].get(pm, ())) >= K_ALERTA
+            alertas["mes"][gid] = {"primeiro_mes": pm if exato else None, "desde_mes": None if exato else inicio}
         alertas["liberados"] = sorted(set(alertas["liberados"]) | set(pendentes))
-        alertas["pessoas_desde"] = []
+        alertas["pessoas_desde"], alertas["pessoas_por_mes"] = [], {}
         liberados_agora = len(pendentes)
     candidatos, variantes = [], []
     for gid in sorted(contagem):
@@ -632,10 +650,13 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
                            "primeiro_mes": v["primeiro_mes"]}
                           for vid, v in sorted(estado["variantes"].items()) if v["grupo_id"] == gid]
         elif gid in alertas["liberados"]:
-            # E2 e D108, item 6: só a paráfrase, o tipo, o nível e o mês
+            # E2 e D108, item 6: só a paráfrase, o tipo, o nível e o mês (I1: o exato ou o "desde"; sem o registro do
+            # lote, nenhum)
+            mes = alertas["mes"].get(gid) or {"primeiro_mes": None, "desde_mes": None}
             candidatos.append({**base, "grupo_id": gid, "publicado_como": "alerta", "titulo": g["titulo"],
                                "descricao": g["descricao"], "risco_tipo": c["risco_tipo"],
-                               "risco_nivel": c["risco_nivel"], "primeiro_mes": c["primeiro_mes"]})
+                               "risco_nivel": c["risco_nivel"], "primeiro_mes": mes["primeiro_mes"],
+                               "desde_mes": mes["desde_mes"]})
     destino.publicar_descoberta({"descoberta_candidato": candidatos, "descoberta_variante": variantes})
     return {"grupos": len(estado["grupos"]), "publicados": sum(c["publicado_como"] == "visivel" for c in candidatos),
             "alertas_publicados": sum(c["publicado_como"] == "alerta" for c in candidatos),
@@ -650,8 +671,8 @@ COLUNAS_CANDIDATO = (
     ("grupo_id", "texto"), ("publicado_como", "texto"), ("titulo", "texto"), ("descricao", "texto"),
     ("parece", "texto"), ("situacao", "texto"), ("relacionado_a", "texto"), ("risco_tipo", "texto"),
     ("risco_nivel", "texto"), ("ocorrencias_sorteio", "inteiro"), ("ocorrencias_sinal", "inteiro"),
-    ("pessoas_distintas", "texto"), ("times_distintos", "texto"), ("primeiro_mes", "data"), ("ultimo_mes", "data"),
-    ("decisao_motivo", "texto"), ("decidido_em", "data"), ("em_revisao_desde", "data"))
+    ("pessoas_distintas", "texto"), ("times_distintos", "texto"), ("primeiro_mes", "data"), ("desde_mes", "data"),
+    ("ultimo_mes", "data"), ("decisao_motivo", "texto"), ("decidido_em", "data"), ("em_revisao_desde", "data"))
 
 
 # ------------------------------------------------------------------------------------------------ a fila (V7)
@@ -663,7 +684,7 @@ def fila(dados: dict, em: str) -> dict:
     linhas, variantes = dados["descoberta_candidato"], dados["descoberta_variante"]
     ordem = lambda r: (NIVEIS.index(r["risco_nivel"]) if r["risco_nivel"] in NIVEIS else len(NIVEIS),  # noqa: E731
                        -(r["ocorrencias_sorteio"] or 0), r["grupo_id"])
-    alertas = [{k: r[k] for k in ("grupo_id", "titulo", "descricao", "risco_tipo", "risco_nivel")}
+    alertas = [{k: r[k] for k in ("grupo_id", "titulo", "descricao", "risco_tipo", "risco_nivel", "desde_mes")}
                | {"mes": r["primeiro_mes"]}
                for r in sorted((r for r in linhas if r["publicado_como"] == "alerta"), key=ordem)]
     abertos = [r for r in linhas if r["publicado_como"] == "visivel" and r["situacao"] in ("novo", "em_revisao")]
@@ -697,12 +718,19 @@ RODAPE = {"pt": "Esta fila nunca cita pessoas e não serve para avaliação de d
 def fila_markdown(f: dict) -> str:
     """O relatório da fila, em PT e EN, com o rodapé fixo."""
     partes = []
+    def quando(a: dict, t: dict) -> str:
+        if a["mes"]:
+            return a["mes"][:7]
+        return f"{t['desde']} {a['desde_mes'][:7]}" if a["desde_mes"] else t["sem_mes"]
+
     for lingua, t in (("pt", {"titulo": "Padrões novos", "alertas": "Alertas de risco crítico", "padroes": "Padrões",
-                              "catalogo": "Já no catálogo", "nenhum": "Nenhum."}),
+                              "catalogo": "Já no catálogo", "nenhum": "Nenhum.", "desde": "desde",
+                              "sem_mes": "sem mês"}),
                       ("en", {"titulo": "New patterns", "alertas": "Critical-risk alerts", "padroes": "Patterns",
-                              "catalogo": "Already in the catalog", "nenhum": "None."})):
+                              "catalogo": "Already in the catalog", "nenhum": "None.", "desde": "since",
+                              "sem_mes": "no month"})):
         partes += [f"# {t['titulo']} ({f['mes'][:7]})", "", f"## {t['alertas']}", ""]
-        partes += [f"- **{a['titulo']}** ({a['risco_tipo']}, {a['risco_nivel']}, {a['mes'][:7]}): {a['descricao']}"
+        partes += [f"- **{a['titulo']}** ({a['risco_tipo']}, {a['risco_nivel']}, {quando(a, t)}): {a['descricao']}"
                    for a in f["alertas"]] or [t["nenhum"]]
         partes += ["", f"## {t['padroes']}", ""]
         partes += [f"- **{p['titulo']}** ({p['risco_nivel']}; {p['parece']}; {p['pessoas_distintas']}): "
@@ -753,6 +781,24 @@ def gravar_rascunho(restrito: Path, estado: dict, grupo_id: str) -> Path:
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_bytes(rascunho_behavior(estado, grupo_id).encode("utf-8"))
     return destino
+
+
+def arrumar_rascunhos(restrito: Path, estado: dict) -> dict:
+    """I2: depois de recontar, apaga a pasta do rascunho do grupo que saiu do estado e regrava o rascunho que mudou
+    (o do promovido que perdeu uma variante pelo apagar, por exemplo). Só mexe em rascunho que já existe."""
+    base = Path(restrito) / "descoberta" / "candidatos"
+    conta = {"rascunhos_apagados": 0, "rascunhos_regravados": 0}
+    for pasta in (sorted(p for p in base.iterdir() if p.is_dir()) if base.is_dir() else ()):
+        g = estado["grupos"].get(pasta.name)
+        if g is None or g["titulo"] is None:
+            shutil.rmtree(pasta)
+            conta["rascunhos_apagados"] += 1
+            continue
+        arquivo, texto = pasta / "BEHAVIOR.md", rascunho_behavior(estado, pasta.name).encode("utf-8")
+        if not arquivo.is_file() or arquivo.read_bytes() != texto:
+            arquivo.write_bytes(texto)
+            conta["rascunhos_regravados"] += 1
+    return conta
 
 
 # ------------------------------------------------------------------------------------------------ a rodada
@@ -964,30 +1010,41 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     if linhas:
         destino.gravar_ocorrencias_descoberta(linhas)
     amostrados = _ler_json(rodada / "amostra.json") if (rodada / "amostra.json").is_file() else []
-    estado["alertas"]["pessoas_desde"] = sorted(set(estado["alertas"]["pessoas_desde"])
-                                                | {a["pessoa_id"] for a in amostrados})
+    alertas = estado["alertas"]
+    alertas["pessoas_desde"] = sorted(set(alertas["pessoas_desde"]) | {a["pessoa_id"] for a in amostrados})
+    for a in amostrados:  # I1: por mês, para o alerta só levar o mês que teve `K_ALERTA` pessoas
+        mes = _mes(a["dia"])
+        alertas["pessoas_por_mes"][mes] = sorted(set(alertas["pessoas_por_mes"].get(mes, [])) | {a["pessoa_id"]})
     pessoas_time = {p["pessoa_id"]: p.get("time_id") for p in destino.individuais()["pessoa"]}
     publicado = publicar(destino, estado, pessoas_time, config)
+    rascunhos = arrumar_rascunhos(Path(estado_arquivo).parent.parent, estado)
+    descartadas, estado["rodadas_descartadas_pelo_apagar"] = estado["rodadas_descartadas_pelo_apagar"], 0
     gravar_estado(estado_arquivo, estado)
     shutil.rmtree(rodada)
     return {**conta, "classes": classes, "sem_classificacao": sem_classe, "juntados_na_rodada": juntados,
-            "ocorrencias": len(linhas), **publicado}
+            "ocorrencias": len(linhas), "rodadas_descartadas_pelo_apagar": descartadas, **rascunhos, **publicado}
 
 
 def tirar_pessoas(restrito: Path, pessoa_ids) -> int:
     """O apagar no restrito (a junção chama junto do `custo_rodada.tirar_pessoas`): tira as pessoas da amostra
-    acumulada dos alertas e apaga a rodada ainda não consolidada que tem conversa delas. Devolve quantas rodadas
-    saíram. As ocorrências saem pelo `DO_APAGAR`, e a próxima publicação reconta."""
+    acumulada dos alertas (no todo e por mês, I1) e apaga a rodada ainda não consolidada que tem conversa delas, com
+    as conversas dos outros (o lado seguro). Devolve quantas rodadas saíram e as conta no estado, para o resumo da
+    próxima consolidação (I4). As ocorrências saem pelo `DO_APAGAR`; a próxima publicação reconta e arruma os
+    rascunhos (I2)."""
     fora, n = set(pessoa_ids), 0
-    caminho = arquivo_do_estado(restrito)
-    if caminho.is_file():
-        estado = ler_estado(caminho)
-        estado["alertas"]["pessoas_desde"] = [p for p in estado["alertas"]["pessoas_desde"] if p not in fora]
-        gravar_estado(caminho, estado)
     base = Path(restrito) / "descoberta" / "rodadas"
     for rodada in (sorted(base.iterdir()) if base.is_dir() else ()):
         a = rodada / "amostra.json"
         if a.is_file() and any(x["pessoa_id"] in fora for x in _ler_json(a)):
             shutil.rmtree(rodada)
             n += 1
+    caminho = arquivo_do_estado(restrito)
+    if caminho.is_file() or n:
+        estado = ler_estado(caminho)
+        alertas = estado["alertas"]
+        alertas["pessoas_desde"] = [p for p in alertas["pessoas_desde"] if p not in fora]
+        alertas["pessoas_por_mes"] = {m: [p for p in ps if p not in fora] for m, ps in alertas["pessoas_por_mes"].items()
+                                      if any(p not in fora for p in ps)}
+        estado["rodadas_descartadas_pelo_apagar"] += n
+        gravar_estado(caminho, estado)
     return n

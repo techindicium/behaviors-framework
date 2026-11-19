@@ -357,6 +357,7 @@ class FilaEAlerta(unittest.TestCase):
     def test_o_alerta_nao_leva_pessoa_area_contagem_dia_nem_ref(self):
         estado, dest = self._estado()
         estado["alertas"]["liberados"] = ["g-critico"]
+        estado["alertas"]["mes"]["g-critico"] = {"primeiro_mes": "2026-10-01", "desde_mes": None}
         d.publicar(dest, estado, {p["pessoa_id"]: p["time_id"] for p in dest.pessoas})
         linha = next(c for c in dest.publicado["descoberta_candidato"] if c["grupo_id"] == "g-critico")
         cheios = {k for k, v in linha.items() if v is not None}
@@ -364,8 +365,38 @@ class FilaEAlerta(unittest.TestCase):
                                   "primeiro_mes"})
         self.assertEqual(linha["primeiro_mes"], "2026-10-01")  # só o mês
         f = d.fila(dest.publicado, EM)
-        self.assertEqual(set(f["alertas"][0]), {"grupo_id", "titulo", "descricao", "risco_tipo", "risco_nivel", "mes"})
+        self.assertEqual(set(f["alertas"][0]), {"grupo_id", "titulo", "descricao", "risco_tipo", "risco_nivel", "mes",
+                                                "desde_mes"})
         self.assertNotIn("carregado_em", dict(tp.TABELAS["descoberta_candidato"][0]))
+
+    def test_i1_o_mes_do_alerta_so_com_cinco_pessoas_naquele_mes(self):
+        """O caso da 7a: a janela vai de setembro a novembro, com 5 pessoas, e em setembro só a pessoa A foi amostrada.
+        O alerta não leva setembro como mês da ocorrência: leva "desde" o início da janela, que no todo tem 5."""
+        a, outros = pessoa(1), [pessoa(n) for n in range(2, 6)]
+        casos = {"só A em setembro": ({"2026-09-01": [a], "2026-10-01": outros[:2], "2026-11-01": outros[2:]},
+                                      (None, "2026-09-01")),
+                 "cinco em setembro": ({"2026-09-01": [a] + outros}, ("2026-09-01", None))}
+        for nome, (por_mes, esperado) in casos.items():
+            with self.subTest(nome):
+                estado = d.estado_novo()
+                estado["grupos"]["g-critico"] = {**grupo(risco="credencial"), "primeiro_mes": "2026-09-01"}
+                estado["alertas"]["pessoas_desde"] = sorted({p for ps in por_mes.values() for p in ps})
+                estado["alertas"]["pessoas_por_mes"] = por_mes
+                dest = Destino([(pessoa(n), "time-ficticio-1") for n in range(1, 10)])
+                dest.gravar_ocorrencias_descoberta([occ("g-critico", "k", "g-critico", 1, "sinal", "2026-09-15")])
+                r = d.publicar(dest, estado, {p["pessoa_id"]: p["time_id"] for p in dest.pessoas})
+                self.assertEqual(r["alertas_liberados_agora"], 1)
+                linha = dest.publicado["descoberta_candidato"][0]
+                self.assertEqual((linha["primeiro_mes"], linha["desde_mes"]), esperado)
+                self.assertEqual(estado["alertas"]["pessoas_por_mes"], {})  # a janela recomeça
+                texto = d.fila_markdown(d.fila(dest.publicado, EM))
+                if esperado[0] is None:
+                    self.assertIn("desde 2026-09", texto)
+                    self.assertIn("since 2026-09", texto)
+                # na rodada seguinte, o alerta mantém o mês do lote
+                d.publicar(dest, estado, {p["pessoa_id"]: p["time_id"] for p in dest.pessoas})
+                self.assertEqual((dest.publicado["descoberta_candidato"][0]["primeiro_mes"],
+                                  dest.publicado["descoberta_candidato"][0]["desde_mes"]), esperado)
 
     def test_desvio_3_o_pessoa_id_nunca_sai_na_fila_nem_no_alerta(self):
         estado, dest = self._estado()
@@ -439,6 +470,28 @@ class ApagarEDecisao(unittest.TestCase):
         del dest.occ[("g-1", hexa("c2"))]
         d.publicar(dest, estado, {})
         self.assertEqual(dest.publicado["descoberta_candidato"], [])
+
+    def test_i2_o_rascunho_sai_com_o_grupo_e_o_do_promovido_e_regravado(self):
+        """A pessoa 1 é a única do g-so e a dona da única variante do g-prom; ela pede para apagar."""
+        restrito = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, restrito, ignore_errors=True)
+        estado = d.estado_novo()
+        estado["grupos"]["g-so"] = grupo(titulo="so-dela")
+        estado["grupos"]["g-prom"] = grupo(situacao="promovido")
+        estado["variantes"]["v-dela"] = {**grupo(titulo="forma-da-pessoa-1"), "grupo_id": "g-prom",
+                                         "relacao": "variante"}
+        for gid in ("g-so", "g-prom"):
+            d.gravar_rascunho(restrito, estado, gid)
+        self.assertIn("forma-da-pessoa-1", d.rascunho_behavior(estado, "g-prom"))
+        dest = Destino()
+        dest.gravar_ocorrencias_descoberta([occ("g-prom", "p0", "g-prom", 2)])  # o apagar já tirou as da pessoa 1
+        d.publicar(dest, estado, {})
+        self.assertEqual(d.arrumar_rascunhos(restrito, estado), {"rascunhos_apagados": 1, "rascunhos_regravados": 1})
+        candidatos = restrito / "descoberta" / "candidatos"
+        self.assertFalse((candidatos / "g-so").exists())
+        texto = (candidatos / "g-prom" / "BEHAVIOR.md").read_bytes().decode("utf-8")
+        self.assertNotIn("forma-da-pessoa-1", texto)
+        self.assertEqual(d.arrumar_rascunhos(restrito, estado), {"rascunhos_apagados": 0, "rascunhos_regravados": 0})
 
     def test_a_decisao_recusa_motivo_com_dado(self):
         estado = d.estado_novo()
@@ -611,8 +664,17 @@ class PontaAPonta(unittest.TestCase):
         self.assertEqual(len(dest.ocorrencias_descoberta()), 1)
         restrito = self.tmp / "manual"
         d.preparar_observador(d.pasta_da_rodada(restrito, EM_2), self.conversas[:1], {self.conversas[0]["conversa_id"]})
+        estado = d.ler_estado(d.arquivo_do_estado(restrito))
+        self.assertIn(self.conversas[0]["pessoa_id"], estado["alertas"]["pessoas_por_mes"]["2026-10-01"])
         self.assertEqual(d.tirar_pessoas(restrito, [self.conversas[0]["pessoa_id"]]), 1)
         self.assertFalse(d.pasta_da_rodada(restrito, EM_2).exists())
+        # I1: a pessoa sai também da amostra por mês; I4: a rodada descartada é contada na próxima consolidação
+        estado = d.ler_estado(d.arquivo_do_estado(restrito))
+        self.assertEqual(estado["alertas"]["pessoas_por_mes"], {"2026-10-01": [self.conversas[1]["pessoa_id"]]})
+        self.assertNotIn(self.conversas[0]["pessoa_id"], estado["alertas"]["pessoas_desde"])
+        resumo, _ = self._rodada("manual", dest, EM_2, self.conversas[2:3])
+        self.assertEqual(resumo["rodadas_descartadas_pelo_apagar"], 1)
+        self.assertEqual(d.ler_estado(d.arquivo_do_estado(restrito))["rodadas_descartadas_pelo_apagar"], 0)
         self.assertEqual(dest.ler_individual(self.conversas[1]["pessoa_id"], ["descoberta_ocorrencia"])
                          ["descoberta_ocorrencia"][0]["motivo"], "sorteio")
 

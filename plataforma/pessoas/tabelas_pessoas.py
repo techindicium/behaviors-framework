@@ -158,7 +158,7 @@ TABELAS = {
          ("parece", "texto"), ("situacao", "texto"), ("relacionado_a", "texto"), ("risco_tipo", "texto"),
          ("risco_nivel", "texto"), ("ocorrencias_sorteio", "inteiro"), ("ocorrencias_sinal", "inteiro"),
          ("pessoas_distintas", "texto"), ("times_distintos", "texto"), ("primeiro_mes", "data"),
-         ("ultimo_mes", "data"), ("decisao_motivo", "texto"), ("decidido_em", "data"),
+         ("desde_mes", "data"), ("ultimo_mes", "data"), ("decisao_motivo", "texto"), ("decidido_em", "data"),
          ("em_revisao_desde", "data")),
         ("grupo_id",)),
     "descoberta_variante": (
