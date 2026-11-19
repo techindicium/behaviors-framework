@@ -166,7 +166,7 @@ TABELAS = {
     "descoberta_variante": (
         (("variante_id", "texto"), ("grupo_id", "texto"), ("relacao", "texto"), ("titulo", "texto"),
          ("descricao", "texto"), ("parece", "texto"), ("risco_tipo", "texto"), ("primeiro_mes", "data"),
-         ("encaixe_motivo", "texto")),
+         ("encaixe_motivo", "texto"), ("versao_descoberta", "texto")),
         ("variante_id",)),
     # individual (E1): a pessoa e a conversa de cada candidato; só a consulta individual a lê
     "descoberta_ocorrencia": (
@@ -200,8 +200,10 @@ VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem",
                           "risco_tipo", "risco_nivel", "ocorrencias_sorteio", "ocorrencias_sinal",
                           "ocorrencias_boa_pratica", "ocorrencias_ma_pratica", "pessoas_distintas", "times_distintos", "primeiro_mes", "desde_mes", "ultimo_mes",
                           "decisao_motivo", "decidido_em", "em_revisao_desde"),
+                      # a da 3e-r1 até a 3e-r3, antes da `versao_descoberta` (N2 da 7a); a da 3e, mais antiga, só
+                      # existiu nos bancos de teste
                       "descoberta_variante": ("variante_id", "grupo_id", "relacao", "titulo", "descricao", "parece",
-                                              "risco_tipo", "primeiro_mes")}
+                                              "risco_tipo", "primeiro_mes", "encaixe_motivo")}
 # a consulta individual (§6.4, §6.6 revista): o motivo único e as tabelas que se podem pedir
 MOTIVO_CONSULTA = "contestacao_a_pedido"
 TABELAS_CONSULTA = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado",

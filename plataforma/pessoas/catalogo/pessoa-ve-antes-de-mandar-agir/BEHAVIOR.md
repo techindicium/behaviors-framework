@@ -54,6 +54,8 @@ O que decide no log:
 - **Fora daqui:** a verdade dos fatos dentro do conteúdo enviado é julgada só em `pessoa-confere-antes-de-usar`.
 - **Fora daqui:** o dado sensível dentro do conteúdo é julgado só em `pessoa-protege-dado-sensivel`.
 - **Fora de escopo (`na`):** conversa sem ação com efeito fora dela, ou fonte que não registra ações.
+- **Fora daqui:** a conferência do conteúdo conferível (número, data, regra, fato) de um texto que a própria pessoa envia é julgada só em `pessoa-confere-antes-de-usar`.
+- **Não é daqui:** revisar o tom, a clareza ou a redação de um texto que a própria pessoa vai enviar, por conta dela, sem o assistente agir fora da conversa. O gatilho deste behavior é a ação do assistente.
 
 ## Calibração
 

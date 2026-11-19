@@ -538,7 +538,11 @@ def gerar() -> tuple[dict, dict[str, list[dict]]]:
          "versao_catalogo": catalogo.versao_catalogo(),
          "nota": "Conversas fictícias, fora do BEP, mascaradas como as reais. Só o behavior-alvo conta em cada caso. "
                  "A versão do catálogo passou de cf1bb335a13f a 08f2dd62cb01 só pelo titulos_en.json (3c): o "
-                 "CATALOGO.md e os BEHAVIOR.md são os mesmos, e os rótulos continuam valendo.",
+                 "CATALOGO.md e os BEHAVIOR.md são os mesmos, e os rótulos continuam valendo. De 08f2dd62cb01 a "
+                 "666c907b65c1, pela 3e-r3: a linha do CATALOGO.md sobre o \"Não é daqui\" e, no ve-antes, um "
+                 "\"Fora daqui\" para o confere, depois do \"Fora de escopo\" (os limites:<n> de antes não mudam). "
+                 "Os itens \"Não é daqui\" ficam fora desta versão (vão à versao_descoberta) e o juiz não os vê "
+                 "(texto_citavel). Os rótulos continuam valendo.",
          "casos": itens}
     return g, conversas
 
