@@ -376,6 +376,30 @@ class FalsosNegativosConhecidos(unittest.TestCase):
                 self.assertEqual(passa, caso["passa"],
                                  "a máscara mudou: atualize falsos_negativos.json (o campo `passa`)")
 
+    def test_3e_r1_os_falsos_positivos_escritos(self):
+        """Regra (B), na forma estreita da 7a: dos três falsos positivos da rodada r1, o "Pedidos" e o "Cliente" deixam
+        de ser pessoa; o "Fornecedor" (sem a palavra em minúscula na conversa) e o "vá em Inserir" seguem mascarados, e
+        são aceitos (privacidade antes de recall)."""
+        conjunto = json.loads((FIXTURES / "falsos_negativos.json").read_bytes().decode("utf-8"))
+        self.assertEqual({c["palavra"] for c in conjunto["falsos_positivos_corrigidos"]}, {"Pedidos", "Cliente"})
+        self.assertEqual({c["palavra"] for c in conjunto["falsos_positivos_aceitos"]}, {"Inserir", "Fornecedor", "Lote"})
+        for caso in conjunto["falsos_positivos_corrigidos"]:
+            with self.subTest(caso["texto"]):
+                self.assertEqual(mascara.Mascara().texto(caso["texto"]), caso["texto"])
+        for caso in conjunto["falsos_positivos_aceitos"]:
+            with self.subTest(caso["texto"]):
+                self.assertNotIn(caso["palavra"], mascara.Mascara().texto(caso["texto"]))
+
+    def test_3e_r1_a_prova_do_rotulo_vale_na_conversa_inteira(self):
+        """A palavra em minúscula numa mensagem tira da máscara o rótulo de outra; sem ela, mascara."""
+        cab = {"esquema": "conversa/2", "tipo": "cabecalho"}
+        def conversa(*textos):
+            return [cab] + [{"id": f"E{i:04d}", "tipo": "mensagem_pessoa", "texto": t} for i, t in enumerate(textos, 1)]
+        com_prova = mascara.mascarar_conversa(conversa("Compare o Fornecedor A com o B.", "Qual fornecedor é melhor?"))
+        sem_prova = mascara.mascarar_conversa(conversa("Compare o Fornecedor A com o B.", "Qual é melhor?"))
+        self.assertIn("Fornecedor A", com_prova[1]["texto"])
+        self.assertNotIn("Fornecedor", sem_prova[1]["texto"])
+
 
 if __name__ == "__main__":
     unittest.main()

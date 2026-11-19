@@ -239,6 +239,7 @@ def gabarito_neutro(conversas: Path, sal: bytes, mapa: Path) -> int:
 # ------------------------------------------------------------------------------------------------ preparar e consolidar
 
 ARQ_DOSSIES, ARQ_SEGUNDAS = "dossies.txt", "segundas.txt"
+SEM_SEGUNDA_NAO_CARREGA = "rodada sem segunda leitura: só para medição, não carrega"
 
 
 def preparar_todas(conversas: Path, saida: Path, juizes: int) -> Counter:
@@ -264,6 +265,11 @@ def consolidar_todas(saida: Path, fechar: bool = False, sem_segunda: str | None 
         r = jp.consolidar(P, fechar, sem_segunda=sem_segunda)
         conta[r["situacao"]] += 1
         segundas += [f"{d}\t{P.resolve()}" for d in r[jp.SEGUNDA]]
+        if sem_segunda and r["situacao"] == "consolidado":
+            # 3e-r1: o que ficou fora por falta da segunda leitura, para o relatório da medição
+            fora = [o for o in jp._ler_json(P / jp.ARQ_RESULTADO)["ocorrencias"] if not o["confirmada"]]
+            conta["nao_confirmadas_sem_segunda"] += len(fora)
+            conta["falsos_sem_segunda"] += sum(1 for o in fora if o["veredito"] == "false")
     (saida / ARQ_SEGUNDAS).write_bytes("".join(l + "\n" for l in segundas).encode("utf-8"))
     conta["segundas_pedidas"] = len(segundas)
     return conta
@@ -274,12 +280,17 @@ def consolidar_todas(saida: Path, fechar: bool = False, sem_segunda: str | None 
 def exportar(saida: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
     """O `consolidado-pessoa/1` de todas as P consolidadas de `saida`: a linha da conversa e só as ocorrências
     confirmadas, sem texto. O nome de cada P é o `conversa_id` (o HMAC); a que não for um HMAC, ou não estiver
-    completa, fica fora."""
+    completa, fica fora.
+
+    3e-r1 (decisão C da orquestradora): o resultado consolidado com `sem_segunda` é só de medição e nunca carrega; o
+    exportar o recusa inteiro, e nada vai para as tabelas nem para o painel."""
     linhas = []
     for P in mp._pastas_p(saida):
         if not contrato.HEX64.match(P.name) or not (P / jp.ARQ_RESULTADO).is_file():
             continue
         ctx, res = jp._ler_json(P / jp.ARQ_CONTEXTO), jp._ler_json(P / jp.ARQ_RESULTADO)
+        if res.get("sem_segunda"):
+            raise SystemExit(SEM_SEGUNDA_NAO_CARREGA)
         if not res["completo"]:
             continue
         base = {"esquema": contrato.ESQUEMA_CONSOLIDADO, "conversa_id": P.name, "pessoa_id": pessoa_id}
@@ -380,6 +391,10 @@ def main(argv: list[str] | None = None) -> int:
     m = sub.add_parser("medir")
     m.add_argument("--estimar", action="store_true", help="só o previsto, antes de rodar (M4)")
     m.add_argument("--so-primeira", action="store_true", help="com --estimar, a rodada sem a segunda leitura")
+    m.add_argument("--tipo-agente", choices=sorted(mp.FIXO_POR_TIPO), default=mp.TIPO_PADRAO,
+                   help="com --estimar, o tipo de agente que vai rodar (o custo fixo de cada um)")
+    m.add_argument("--produto-por-agente", type=int,
+                   help="com --estimar, o modo calibrado: o produto medido por agente numa rodada anterior")
     m.add_argument("--saida", type=Path, action="append", default=[], help="uma pasta de configuração (repetível)")
     m.add_argument("--subagentes", type=Path, help="a pasta subagents/ da sessão que rodou os juízes")
     m.add_argument("--precos", type=Path, help="a tabela de preços (JSON com data e por_milhao)")
@@ -440,7 +455,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"relatorios: {relatorios(a.consolidado, a.pasta)}")
         return 0
     if a.estimar:
-        r = mp.estimar(a.saida, AQUI / "juiz-pessoas.md", a.so_primeira)
+        r = mp.estimar(a.saida, AQUI / "juiz-pessoas.md", a.so_primeira, a.tipo_agente, a.produto_por_agente)
         print(f"subagentes, {'só a primeira leitura' if a.so_primeira else 'no pior caso'}: {r['subagentes']}")
         print(f"tokens da rodada: {r['tokens']} (teto {mp.TETO_TOKENS})")
         print(f"tokens em 3 rodadas: {r['tokens_3_rodadas']}")

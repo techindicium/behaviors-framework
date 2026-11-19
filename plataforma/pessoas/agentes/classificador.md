@@ -12,6 +12,8 @@ Há uma 2ª passada quando a rodada tem dois candidatos novos ou mais: aí o ped
 
 Na dúvida entre um grupo e o catálogo, escolha o catálogo. Na dúvida entre `novo` e outra resposta, escolha a outra: a fila do time de enablement fica melhor com menos grupos repetidos.
 
+O `motivo` é obrigatório: uma frase que diga por que o candidato encaixa no alvo (ou por que é novo). No `ja_no_catalogo`, o time de enablement lê essa frase para revisar o encaixe. Escreva em paráfrase, sem copiar o candidato e sem sistema, área, time, cliente, produto, pessoa, e-mail, número nem data; a frase que a máscara alteraria não é publicada.
+
 ## A resposta
 
 Só um objeto JSON, sem texto antes nem depois:
@@ -19,5 +21,5 @@ Só um objeto JSON, sem texto antes nem depois:
 ```json
 {"classe": "duplicata_de | variante_de | ja_no_catalogo | novo",
  "alvo": "o grupo_id, o name do behavior, ou null no novo",
- "motivo": "em uma frase"}
+ "motivo": "por que encaixa, em uma frase (até 300 caracteres)"}
 ```
