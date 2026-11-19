@@ -126,6 +126,21 @@ class Manual(Base):
         self.assertEqual(r["retencao"]["rodadas_da_descoberta"], 1)
         self.assertFalse(self.rodada().exists())
 
+    def test_a_rodada_sem_amostra_legivel_vence_na_hora(self):
+        """Nota da 7a: sem saber de quando é o texto da rodada, ela sai (falha fechado), mesmo aberta hoje."""
+        for conteudo in (None, b"{nao e json", b'[{"dia": "2026-11-29"}]', b"{}", b"[]", b"[1]"):
+            with self.subTest(conteudo=conteudo):
+                self.rodar()
+                amostra = self.rodada() / "amostra.json"
+                if conteudo is None:
+                    amostra.unlink()
+                else:
+                    amostra.write_bytes(conteudo)
+                r = job.reter(self.restrito, EM, {"conversas_dias": 30, "consultas_dias": 7})
+                self.assertEqual(r["rodadas_da_descoberta"], 1)
+                self.assertFalse(self.rodada().exists())
+                (self.restrito / "descoberta" / job.MARCA_DA_DESCOBERTA).unlink()  # a próxima volta reabre
+
     def test_com_o_cadastro_fechado_a_rodada_velha_sai_pelo_reter(self):
         """J1 da 7a: a descoberta não roda com o cadastro ilegível, e a rodada vencida sai assim mesmo."""
         self.rodar()

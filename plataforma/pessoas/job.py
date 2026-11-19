@@ -332,15 +332,18 @@ def _pendentes(rodada: Path, etapa: str) -> int:
 
 def _dia_mais_antigo(rodada: Path, restrito: Path) -> dt.date:
     """O dia da pasta de coleta da conversa mais antiga da amostra da rodada, o mesmo que a parte 11 usa para apagar
-    a conversa (`reter`). A conversa que a parte 11 já apagou conta como vencida; sem amostra legível, vale o dia em
-    que a rodada abriu."""
+    a conversa (`reter`). A conversa que a parte 11 já apagou conta como vencida, e a rodada sem amostra legível
+    vence na hora (nota da 7a: falha fechado, porque não se sabe de quando é o texto dela)."""
     pasta_de = {a.stem: a.parent.parent.name for a in (restrito / "conversas").glob("*/*/*.jsonl")
                 if _DIA.fullmatch(a.parent.parent.name)}
     try:
-        ids = [a["conversa_id"] for a in json.loads((rodada / "amostra.json").read_bytes().decode("utf-8"))]
+        lida = json.loads((rodada / "amostra.json").read_bytes().decode("utf-8"))
+        ids = [a["conversa_id"] for a in lida] if isinstance(lida, list) else []
     except (OSError, ValueError, KeyError, TypeError):
         ids = []
-    if any(i not in pasta_de for i in ids):
+    if not ids:  # a rodada com amostra vazia não fica aberta: a sem amostrada sai na hora (`sem_amostra`)
+        return dt.date.min
+    if any(not isinstance(i, str) or i not in pasta_de for i in ids):
         return dt.date.min
     return min(dt.date.fromisoformat(d) for d in [pasta_de[i] for i in ids] + [rodada.name])
 
