@@ -585,6 +585,22 @@ def conversa_da_sessao(linhas: list[dict], projeto: Path) -> list[dict]:
     return contrato.converter_1_2(linhas, {"bep": "sim", "degrau": degrau_da_sabatina(projeto)})
 
 
+def _instante(iso: str | None) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(iso).replace("Z", "+00:00")) if iso else None
+    except ValueError:
+        return None
+
+
+def depois_do_aceite(linhas: list[dict], desde: str) -> bool:
+    """plugin-3 da auditoria da 0.12.2: só se julga a conversa que terminou depois do aceite (o fim, e não o começo:
+    a conversa em que ela aceitou começou antes do sim). Sem a hora do fim, ou sem o aceite legível, não se julga."""
+    cab = linhas[0] if linhas else {}
+    fim = _instante(((cab.get("chave") or {}).get("janela") or {}).get("fim"))
+    aceite = _instante(desde)
+    return fim is not None and aceite is not None and fim >= aceite
+
+
 def ler_eventos(pasta: Path) -> list[dict]:
     """Os eventos de volta, pelas linhas do juiz: a `ref` vira o `id`, e o `texto` junta as partes do resto. É o que a
     validação confere (o `juiz.texto_visivel` do evento lido dá o mesmo texto que o juiz leu). Quando há a versão com
@@ -794,6 +810,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--catalogo", type=Path)
     p.add_argument("--projeto", type=Path,
                    help="o modo da sessão: a pasta do projeto, de onde vem o degrau (sabatina.md); sem máscara")
+    p.add_argument("--desde", help="o aceite_em do perfil: a conversa que terminou antes dele não se julga")
     c = sub.add_parser("consolidar")
     c.add_argument("--pasta", type=Path, required=True)
     c.add_argument("--fechar", action="store_true", help="consolida o que houver (a sessão que fechou no meio)")
@@ -804,6 +821,9 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.comando == "preparar":
         linhas = contrato.ler_jsonl(a.conversa)
+        if a.desde is not None and not depois_do_aceite(linhas, a.desde):
+            print("ANTES_DO_ACEITE")
+            return 0
         conversa = a.id or a.conversa.stem
         if a.projeto:
             # na sessão, a conversa é o `sessao_claude`, o nome da P: é por ele que o `julgadas` do perfil a acha
@@ -822,7 +842,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         if a.sessao:
             res = _ler_json(a.pasta / ARQ_RESULTADO)
-            gravar_pratica(a.pasta, pratica(res, a.em or _agora(), Path(a.pasta).resolve().name, a.projeto))
+            # plugin-5: o `--projeto` vale com o nome ou com a pasta; a linha leva sempre o nome, que o `pratica` confere
+            projeto = Path(a.projeto).name if a.projeto else a.projeto
+            gravar_pratica(a.pasta, pratica(res, a.em or _agora(), Path(a.pasta).resolve().name, projeto))
         print("CONSOLIDADO: ok")
     return 0
 
