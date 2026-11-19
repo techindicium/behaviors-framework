@@ -573,6 +573,11 @@ def _vistas_funil(funil_mes: list[dict], dias_parado: int | None) -> list[dict]:
     if sessoes:
         notas.append(L("A primeira etapa está em sessões, não pessoas; abaixo de 20, fica oculta.",
                        "The first step is in sessions, not people; below 20, it is hidden."))
+    if any(l["etapa"] == "contou_uma_dor" and l["fonte"] == "sem_dado" for l in funil_mes):
+        notas.append(L("A primeira etapa fica sem dados enquanto a ferramenta de monitoramento não lista as chamadas de "
+                       "todas as sessões.",
+                       "The first step has no data while the monitoring tool does not list the calls of every "
+                       "session."))
     notas.append(REGISTRO_NOTA)
     return [
         _vista("funil", L("Onde os projetos param", "Where projects stop"),
