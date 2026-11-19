@@ -503,7 +503,7 @@ class Plataforma(unittest.TestCase):
         self.assertEqual(self.ex.temporarias["pessoas_carga_capacitacao_exclusao_registro"],
                          [{"pedido_id": "f" * 32, "pedido_em": "2026-11-20", "executado_em": AGORA,
                            "tabelas_afetadas": "pessoa,conversa_julgada,pessoa_nivel_observado,"
-                                               "capacitacao_acesso_individual_registro",
+                                               "descoberta_ocorrencia,capacitacao_acesso_individual_registro",
                            "linhas_apagadas_em": None,
                            "expurgo_ate": "2026-12-19T12:00:00Z", "expurgo_confirmado_em": None}])
         # N1: o registro sai antes de apagar
@@ -523,7 +523,8 @@ class Plataforma(unittest.TestCase):
         # B2: a limpeza do histórico de cada tabela afetada, no fim, sem forçar a retenção nem mexer em propriedade
         vacuum = [t for t in textos if t.startswith("VACUUM")]
         self.assertEqual(vacuum, [f"VACUUM `cat_teste`.`sch_teste`.`{t}`" for t in sorted(
-            ["pessoa", "conversa_julgada", "pessoa_nivel_observado", "capacitacao_acesso_individual_registro"])])
+            ["pessoa", "conversa_julgada", "pessoa_nivel_observado", "descoberta_ocorrencia",
+             "capacitacao_acesso_individual_registro"])])
         self.assertGreater(textos.index(vacuum[0]), max(deletes))
         self.assertFalse(any(t.startswith("REORG") for t in textos))  # nenhuma tabela com vetores de exclusão
         self.assertFalse(any("RETAIN" in t or "SET TBLPROPERTIES" in t or "ALTER TABLE" in t for t in textos))
@@ -539,7 +540,7 @@ class Plataforma(unittest.TestCase):
         n = "`cat_teste`.`sch_teste`"
         self.assertEqual(limpeza, [f"VACUUM {n}.`capacitacao_acesso_individual_registro`",
                                    f"REORG TABLE {n}.`conversa_julgada` APPLY (PURGE)",
-                                   f"VACUUM {n}.`conversa_julgada`",
+                                   f"VACUUM {n}.`conversa_julgada`", f"VACUUM {n}.`descoberta_ocorrencia`",
                                    f"REORG TABLE {n}.`pessoa` APPLY (PURGE)", f"VACUUM {n}.`pessoa`",
                                    f"VACUUM {n}.`pessoa_nivel_observado`"])
         self.assertFalse(any("SET TBLPROPERTIES" in t or "ALTER TABLE" in t for t in textos))
@@ -782,13 +783,15 @@ class Plataforma(unittest.TestCase):
 
 
 class Semantica(unittest.TestCase):
-    GRUPOS = {"individuais.json": tp.INDIVIDUAIS, "agregados.json": tp.AGREGADOS, "controle.json": tp.CONTROLE}
+    GRUPOS = {"individuais.json": tp.INDIVIDUAIS + tp.INDIVIDUAIS_DESCOBERTA, "agregados.json": tp.AGREGADOS,
+              "controle.json": tp.CONTROLE, "descoberta.json": tp.DESCOBERTA}
 
     def test_a_semantica_cobre_cada_tabela(self):
         self.assertEqual(semantica.conferir(tp.TABELAS, grupos=self.GRUPOS), [])
 
     def test_grupos_cobrem_todas(self):
-        self.assertEqual(set(tp.INDIVIDUAIS + tp.AGREGADOS + tp.CONTROLE), set(tp.TABELAS))
+        self.assertEqual(set(tp.INDIVIDUAIS + tp.INDIVIDUAIS_DESCOBERTA + tp.AGREGADOS + tp.CONTROLE
+                             + tp.DESCOBERTA), set(tp.TABELAS))
 
     def test_motivo_na_aceita_desacordo(self):
         """F1 da crítica do escopo da 1d: a coluna `motivo_na` leva o `desacordo`, e a semântica lista os motivos do
