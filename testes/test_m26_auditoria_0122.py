@@ -94,7 +94,7 @@ class Plugin1Retirada(tp.ComPasta):
                        "Com a ponte, nunca diga que está tudo apagado."):
             self.assertIn(trecho, s2)
         self.assertNotIn("diga em uma linha que está feito", TRILHA)
-        self.assertIn("A versão do texto é `aviso-2`", TRILHA)
+        self.assertIn("A versão do texto é `aviso-3`", TRILHA)  # T1 a T3 da 0.12.3
         self.assertNotIn("aviso-1", TRILHA)
         self.assertIn("deixe de fora dele a pasta `.bep-perfil/` e as pastas `.bep/` dos projetos (quando grava direto "
                       "nesta pasta e vê o repositório, o BEP faz isso ou te avisa como fazer)", TRILHA)
