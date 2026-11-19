@@ -257,11 +257,11 @@ def pedido_observador(linhas: list[dict]) -> str:
     return "\n\n".join((_instrucao("observador"), _tipos_de_risco(), _conversa(linhas)))
 
 
-def pedido_cetico(linhas: list[dict], padroes: list[dict], termos=()) -> str:
+def pedido_cetico(linhas: list[dict], padroes: list[dict], termos=(), estritos=(), criticos=()) -> str:
     """Cego, como o observador; os padrões vão sem o `por_que`. Com os termos proibidos (3e-r1), que vêm do cadastro e
-    da Instalação, nunca do catálogo."""
+    da Instalação, nunca do catálogo; e a regra estrita para o padrão que pode virar alerta."""
     sem_porque = [{k: v for k, v in p.items() if k != "por_que"} for p in padroes]
-    partes = (_instrucao("cetico"), _tipos_de_risco(), texto_dos_termos(termos), _conversa(linhas),
+    partes = (_instrucao("cetico"), _tipos_de_risco(), texto_dos_termos(termos, estritos, criticos), _conversa(linhas),
               "## Os padrões do observador, na ordem\n\n" + json.dumps(sem_porque, ensure_ascii=False, indent=1))
     return "\n\n".join(p for p in partes if p)
 
@@ -428,14 +428,39 @@ def termos_proibidos(times=(), config: dict | None = None) -> list[tuple[str, ..
     return sorted(termos)
 
 
-def texto_dos_termos(termos) -> str:
+def termos_estritos(times=(), config: dict | None = None) -> list[tuple[str, ...]]:
+    """A regra estrita (R2 da 7a na 3e-r1), a do texto do alerta crítico: o código de cada time sozinho, também o de
+    palavras comuns (`financeiro`), e a lista da Instalação. A regra em contexto vale só para os grupos visíveis, que
+    têm 3 pessoas ou mais."""
+    termos = {tuple(_palavras(t)) for t in times if isinstance(t, str) and _palavras(t)}
+    termos |= {tuple(_palavras(t)) for t in (config or {}).get("termos_proibidos") or []
+               if isinstance(t, str) and _palavras(t)}
+    return sorted(termos)
+
+
+def tipos_criticos(config: dict | None = None) -> list[str]:
+    """Os `risco_tipo` que, pela tabela do Core endurecida pela Instalação, dão alerta crítico."""
+    tabela, _ = tabela_de_niveis(config)
+    return sorted(t for t, n in tabela.items() if n == "critico")
+
+
+def texto_dos_termos(termos, estritos=(), criticos=()) -> str:
     """A seção do pedido do cético com os termos proibidos (só palavras do cadastro e da Instalação, nada do
-    catálogo: a cegueira continua)."""
-    if not termos:
-        return ""
-    return ("## Os termos proibidos na paráfrase\n\nNenhum destes pode aparecer no `nome`, na `intencao`, no "
-            "`gatilho`, no `ato`, na `situacao` nem no `modo` (sem acento e sem caixa). O padrão bom que tiver um deles "
-            "fica `reescrito`, sem o termo:\n\n" + "\n".join(f"- `{' '.join(t)}`" for t in termos))
+    catálogo: a cegueira continua). Com `estritos`, a regra do padrão que pode virar alerta (os `criticos`), sem dizer
+    o nível."""
+    partes = []
+    if termos:
+        partes.append("## Os termos proibidos na paráfrase\n\nNenhum destes pode aparecer no `nome`, na `intencao`, "
+                      "no `gatilho`, no `ato`, na `situacao` nem no `modo` (sem acento e sem caixa). O padrão bom que "
+                      "tiver um deles fica `reescrito`, sem o termo:\n\n"
+                      + "\n".join(f"- `{' '.join(t)}`" for t in termos))
+    novos = [t for t in estritos if t not in set(map(tuple, termos))]
+    if novos and criticos:
+        partes.append("## Os termos proibidos no padrão de " + " ou ".join(f"`{c}`" for c in criticos)
+                      + "\n\nNo padrão com um destes `risco_tipo`, também nenhum destes pode aparecer, em contexto "
+                        "nenhum (o padrão bom fica `reescrito`, sem o termo):\n\n"
+                      + "\n".join(f"- `{' '.join(t)}`" for t in novos))
+    return "\n\n".join(partes)
 
 
 def _tem_termo(texto: str, termos) -> bool:
@@ -689,6 +714,7 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
         alertas["pessoas_desde"], alertas["pessoas_por_mes"] = [], {}
         liberados_agora = len(pendentes)
     candidatos, variantes = [], []
+    estritos, sem_parafrase = termos_estritos({t for t in pessoas_time.values() if t}, config), 0
     for gid in sorted(contagem):
         g, c = estado["grupos"][gid], contagem[gid]
         base = {col: None for col, _ in COLUNAS_CANDIDATO}
@@ -717,14 +743,18 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
             # E2 e D108, item 6: só a paráfrase, o tipo, o nível e o mês (I1: o exato ou o "desde"; sem o registro do
             # lote, nenhum)
             mes = alertas["mes"].get(gid) or {"primeiro_mes": None, "desde_mes": None}
-            candidatos.append({**base, "grupo_id": gid, "publicado_como": "alerta", "titulo": g["titulo"],
-                               "descricao": g["descricao"], "risco_tipo": c["risco_tipo"],
+            # R2 da 7a na 3e-r1: o texto do alerta segue a regra estrita; com termo de área, sai sem a paráfrase
+            com_area = any(_tem_termo(g[k] or "", estritos) for k in ("titulo", "descricao"))
+            sem_parafrase += com_area
+            candidatos.append({**base, "grupo_id": gid, "publicado_como": "alerta",
+                               "titulo": None if com_area else g["titulo"],
+                               "descricao": None if com_area else g["descricao"], "risco_tipo": c["risco_tipo"],
                                "risco_nivel": c["risco_nivel"], "primeiro_mes": mes["primeiro_mes"],
                                "desde_mes": mes["desde_mes"]})
     destino.publicar_descoberta({"descoberta_candidato": candidatos, "descoberta_variante": variantes})
     return {"grupos": len(estado["grupos"]), "publicados": sum(c["publicado_como"] == "visivel" for c in candidatos),
             "alertas_publicados": sum(c["publicado_como"] == "alerta" for c in candidatos),
-            "alertas_liberados_agora": liberados_agora,
+            "alertas_liberados_agora": liberados_agora, "alertas_sem_parafrase": sem_parafrase,
             "alertas_retidos": 0 if liberados_agora else len(pendentes),
             "ja_no_catalogo_publicados": sum(c["publicado_como"] == "ja_no_catalogo" for c in candidatos),
             "variantes_publicadas": len(variantes), "risco_afrouxado_ignorado": afrouxados}
@@ -805,13 +835,17 @@ def fila_markdown(f: dict) -> str:
     for lingua, t in (("pt", {"titulo": "Padrões novos", "alertas": "Alertas de risco crítico", "padroes": "Padrões",
                               "catalogo": "Já no catálogo", "nenhum": "Nenhum.", "desde": "desde",
                               "sem_mes": "sem mês", "boa": "boa prática", "ma": "má prática",
-                              "sem_motivo": "sem motivo"}),
+                              "sem_motivo": "sem motivo",
+                              "sem_parafrase": "sem paráfrase (o texto daria a área)"}),
                       ("en", {"titulo": "New patterns", "alertas": "Critical-risk alerts", "padroes": "Patterns",
                               "catalogo": "Already in the catalog", "nenhum": "None.", "desde": "since",
                               "sem_mes": "no month", "boa": "good practice", "ma": "bad practice",
-                              "sem_motivo": "no reason"})):
+                              "sem_motivo": "no reason",
+                              "sem_parafrase": "no paraphrase (the text would reveal the area)"})):
         partes += [f"# {t['titulo']} ({f['mes'][:7]})", "", f"## {t['alertas']}", ""]
-        partes += [f"- **{a['titulo']}** ({a['risco_tipo']}, {a['risco_nivel']}, {quando(a, t)}): {a['descricao']}"
+        partes += [(f"- **{a['titulo']}** ({a['risco_tipo']}, {a['risco_nivel']}, {quando(a, t)}): {a['descricao']}"
+                    if a["titulo"] is not None else
+                    f"- **`{a['risco_tipo']}`** ({a['risco_nivel']}, {quando(a, t)}): {t['sem_parafrase']}")
                    for a in f["alertas"]] or [t["nenhum"]]
         partes += ["", f"## {t['padroes']}", ""]
         partes += [f"- **{p['titulo']}** ({p['risco_nivel']}; {p['parece']}; {p['pessoas_distintas']}): "
@@ -937,9 +971,9 @@ def preparar_observador(rodada: Path, conversas: list[dict], julgadas=()) -> dic
     return resumo
 
 
-def preparar_cetico(rodada: Path, conversas: list[dict], termos=()) -> dict:
+def preparar_cetico(rodada: Path, conversas: list[dict], termos=(), estritos=(), criticos=()) -> dict:
     """Passo 3: confere a resposta do observador e grava o pedido do cético (só para quem achou algum padrão), com os
-    termos proibidos (3e-r1)."""
+    termos proibidos (3e-r1) e a regra estrita do padrão que pode virar alerta."""
     rodada = Path(rodada)
     conta, caminhos = {"sem_resposta": 0, "fora_do_formato": 0, "sem_padrao": 0, "pedidos": 0}, []
     for c in _da_amostra(rodada, conversas):
@@ -953,7 +987,8 @@ def preparar_cetico(rodada: Path, conversas: list[dict], termos=()) -> dict:
         else:
             conta["pedidos"] += 1
             caminhos.append(_gravar_pedido(rodada, "cetico", c["conversa_id"],
-                                           pedido_cetico(c["linhas"], _objeto(texto)[0]["padroes"], termos)))
+                                           pedido_cetico(c["linhas"], _objeto(texto)[0]["padroes"], termos, estritos,
+                                                         criticos)))
     _gravar_lista(rodada, "cetico", caminhos)
     return conta
 

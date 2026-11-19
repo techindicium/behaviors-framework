@@ -59,13 +59,19 @@ def _pastas_p(raiz: Path) -> list[Path]:
 
 
 def estimar(raizes: list[Path], prompt: Path | None = None, so_primeira: bool = False,
-            tipo: str = TIPO_PADRAO) -> dict:
+            tipo: str = TIPO_PADRAO, produto_por_agente: int | None = None) -> dict:
     """O previsto para rodar todas as pastas P de cada raiz (uma raiz por configuração): cada dossiê é um subagente
     na primeira leitura e, no pior caso, outro na segunda (com `so_primeira`, a rodada sem a segunda leitura). Os
     tokens de entrada de um agente são o que ele lê (o pedido, o dossiê, os eventos e as partes que o dossiê aponta)
-    vezes as leituras (cada Read volta ao contexto das seguintes), mais o custo fixo do `tipo` do agente (3e-r1)."""
+    vezes as leituras (cada Read volta ao contexto das seguintes), mais o custo fixo do `tipo` do agente (3e-r1).
+
+    O modo calibrado (`produto_por_agente`, 3e-r1): cada agente custa o fixo do tipo mais o produto medido por agente
+    numa rodada anterior (o contexto da última chamada mais a saída, fora o fixo: a métrica do teto do workflow). A
+    conta pelas leituras mede o contexto acumulado, o que se paga em cache, e passa o teto em cerca de 2 vezes."""
     if tipo not in FIXO_POR_TIPO:
         raise ValueError(f"estimar: tipo de agente fora da lista ({', '.join(FIXO_POR_TIPO)})")
+    if produto_por_agente is not None and (not isinstance(produto_por_agente, int) or produto_por_agente <= 0):
+        raise ValueError("estimar: o produto medido por agente é um inteiro positivo")
     base = prompt.stat().st_size if prompt and prompt.is_file() else 0
     vezes = 1 if so_primeira else 2
     subagentes = tokens = 0
@@ -76,8 +82,11 @@ def estimar(raizes: list[Path], prompt: Path | None = None, so_primeira: bool = 
                 lido = jp._ler_json(dossie)
                 conversa = (P / lido["eventos"]).stat().st_size + (P / lido["resto"]).stat().st_size
                 leituras = len(lido["faixas"]) + 3  # o volta, o dossiê, as faixas e a gravação
-                por_agente = ((base + dossie.stat().st_size + conversa) / BYTES_POR_TOKEN * leituras
-                              + SAIDA_POR_AGENTE + FIXO_POR_TIPO[tipo])
+                if produto_por_agente is not None:
+                    por_agente = FIXO_POR_TIPO[tipo] + produto_por_agente
+                else:
+                    por_agente = ((base + dossie.stat().st_size + conversa) / BYTES_POR_TOKEN * leituras
+                                  + SAIDA_POR_AGENTE + FIXO_POR_TIPO[tipo])
                 subagentes += vezes
                 tokens += vezes * math.ceil(por_agente)
     return {"subagentes": subagentes, "tokens": tokens, "tokens_3_rodadas": 3 * tokens,

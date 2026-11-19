@@ -30,10 +30,12 @@ O que troca, nesta ordem (os tipos de `TIPOS`):
         depois de uma palavra e não de dois-pontos ("que Edinaldo fez"); tem duas palavras ou mais ("Quitéria
         Bastos"); vem depois de um rótulo de cabeçalho ("Para:", "Responsável:"); ou vem na linha de baixo de um
         fecho ("Abraços,").
-    O começo da frase, da linha, do item de lista (também o numerado, "3)") e, desde a v5, da célula de tabela ("|")
-    não é sinal: a palavra sozinha ali só sai com um dos sinais de cima.
-    Desde a v5 (regra B do 3e-r1), a palavra sozinha seguida de rótulo de uma letra ou de número ("o Fornecedor A",
-    "Lote 3") não é nome, nem com o artigo antes; o primeiro nome da lista e o título ainda valem ("a Carla B").
+    O começo da frase, da linha, do item de lista (também o numerado, "3)") e, desde a v5, da célula da linha de
+    cabeçalho de uma tabela (a de cima do "|---|") não é sinal: a palavra sozinha ali só sai com um dos sinais de cima.
+    Desde a v5 (regra B do 3e-r1, na forma estreita da 7a), a palavra sozinha seguida de rótulo de uma letra (sem "I"
+    nem "E") ou de número, sem ponto, barra ou hífen depois ("o Fornecedor A", "Lote 3"), só deixa de ser nome se a
+    mesma palavra aparecer em minúscula na conversa ("o fornecedor"). O primeiro nome da lista, o título, o rótulo de
+    cabeçalho e o fecho ainda valem. Privacidade antes de recall: na dúvida, mascara.
     Toda ocorrência de um nome já achado na mesma conversa sai também, inclusive no começo da frase; o primeiro nome
     de um nome já visto ("Ana", depois de "Ana Souza") recebe o mesmo N.
 
@@ -171,8 +173,12 @@ ROTULO_ANTES = re.compile(r"(?i)\b(?:respons[aá]vel|para|de|cc|cco|autor|autora
                           r"contato|owner|from|to|assignee|presentes|participantes|convidados|convidadas|ausentes|"
                           r"attendees|participants)\s*:\s*$")
 FECHO_ANTES = re.compile(r"(?i)\b(?:abra[cç]os|att|atenciosamente|obrigad[oa]|regards|best|cheers)\s*[,.]?\s*\n\s*$")
-# o rótulo de uma letra ou de número logo depois da palavra ("Cliente B", "Lote 3"; 3e-r1)
-ROTULO_DEPOIS = re.compile(rf"[ \t]+(?:[{_MAI}]|\d+)(?![\w@])")
+# o rótulo de uma letra ou de número logo depois da palavra ("Cliente B", "Lote 3"; 3e-r1, R1 da 7a): sem o "I" e o
+# "E" (o pronome do inglês e a conjunção em maiúscula), e nunca com ponto, barra ou hífen depois ("B. Souza", "12/03")
+ROTULO_DEPOIS = re.compile(r"[ \t]+(?:[A-DF-HJ-ZÀ-ÖØ-Þ]|\d+)(?=[ \t\n,;:)|]|$)")
+# a linha de cabeçalho de uma tabela: o resto da linha e, logo abaixo, o separador ("|---|---|")
+CABECALHO_DE_TABELA = re.compile(r"[^\n]*\n[ \t]*\|?[ \t:]*-{3,}[-| \t:]*(?:\n|$)")
+MINUSCULA = re.compile(rf"(?<![\w{_MAI}])[{_MIN}]+(?![\w])")
 PULAR =SAUDACOES | NAO_NOME | NUNCA_NOME | ABREVIATURAS | PRODUTOS
 
 
@@ -195,10 +201,12 @@ def _dobrar(texto: str) -> tuple[str, list[int]]:
     return "".join(partes), mapa
 
 
-def _tem_sinal(antes: str, puladas: list[str], resto: str, depois: str = "") -> bool:
+def _tem_sinal(antes: str, puladas: list[str], resto: str, depois: str = "") -> bool | None:
     """Se a sequência `resto` (achada depois de `antes`, e das palavras `puladas` do começo dela; `depois` é o texto que
     vem logo após) tem um sinal de nome de pessoa: um primeiro nome comum, o título ou a saudação antes, ou o artigo ou
-    a preposição em minúscula logo antes. A que começa por palavra de organização nunca tem."""
+    a preposição em minúscula logo antes. A que começa por palavra de organização nunca tem.
+    None (3e-r1): a palavra sozinha com rótulo depois ("o Fornecedor A"), que só deixa de ser nome se a mesma palavra
+    aparecer em minúscula na conversa; quem decide é a `Mascara`, depois de ver a conversa inteira."""
     partes = [_chave(p) for p in resto.split()]
     if partes[0] in ORGANIZACAO:
         return False
@@ -211,21 +219,26 @@ def _tem_sinal(antes: str, puladas: list[str], resto: str, depois: str = "") -> 
         return True
     if not all(c in PRODUTOS for c in chaves):  # começou por palavra de seção: "o Time Comercial" fica
         return False
-    # 3e-r1, regra (B): a palavra seguida de rótulo de uma letra ou de número ("o Fornecedor A", "do Cliente B",
-    # "o Lote 3") não é nome, nem com o artigo antes; o primeiro nome da lista e o título, acima, ainda valem
-    if len(partes) == 1 and ROTULO_DEPOIS.match(depois):
-        return False
+    # 3e-r1, regra (B) na forma estreita da 7a: a palavra sozinha seguida de rótulo de uma letra ou de número ("o
+    # Fornecedor A"), que seria nome, fica pendente da prova de substantivo comum; a exceção só tira um sinal, nunca o
+    # cria ("Tenho 3 caixas", no começo da frase, segue sem sinal). O primeiro nome da lista e o título, acima, e o
+    # rótulo de cabeçalho e o fecho, aqui, ainda valem
+    rotulo = (len(partes) == 1 and bool(ROTULO_DEPOIS.match(depois)) and not ROTULO_ANTES.search(antes)
+              and not FECHO_ANTES.search(antes))
     m = PALAVRA_ANTES.search(antes)
     if m and m.group(1) in ANTES_DE_NOME:  # só em minúscula: "A Tabela" no começo da frase fica
-        return True
+        return None if rotulo else True
     # os sinais da v2 (rodada 4 da 7a, R4-1), sempre depois das listas do que nunca é nome
     if any(p in NUNCA_NOME for p in partes):
         return False
     # no meio da frase: depois de uma palavra, não de dois-pontos ("texto: Informamos" fica; o rótulo de cabeçalho,
     # "Para: Rosângela", é o sinal de baixo)
-    # 3e-r1, regra (B): a célula de tabela ("| Pedidos |") abre como o começo de frase
-    meio = not _comeco(antes) and not antes.rstrip().endswith((":", "|"))
-    return meio or len(partes) >= 2 or bool(ROTULO_ANTES.search(antes)) or bool(FECHO_ANTES.search(antes))
+    # 3e-r1, regra (B): a célula da linha de cabeçalho de uma tabela ("| Pedidos |", com o "|---|" embaixo) abre como o
+    # começo de frase; a célula de dados, não
+    cabecalho = antes.rstrip().endswith("|") and bool(CABECALHO_DE_TABELA.match(depois))
+    meio = not _comeco(antes) and not antes.rstrip().endswith(":") and not cabecalho
+    sinal = meio or len(partes) >= 2 or bool(ROTULO_ANTES.search(antes)) or bool(FECHO_ANTES.search(antes))
+    return None if sinal and rotulo else sinal
 
 
 def _comeco(antes: str) -> bool:
@@ -250,6 +263,9 @@ class Mascara:
         self._lista = sorted(completos | set(self._parte_de), key=lambda n: -len(n))
         self._n: dict[str, int] = {}
         self.contagem: dict[str, int] = {t: 0 for t in TIPOS}
+        # 3e-r1: a palavra com rótulo depois espera a conversa inteira; só sai da máscara se aparecer em minúscula
+        self._pendentes: dict[str, str] = {}
+        self._minusculas: set[str] = set()
 
     # -------------------------------------------------------------- nomes
 
@@ -285,17 +301,30 @@ class Mascara:
             if resto:
                 self._numero(resto)
         texto = self._sem_dados(texto, contar=False)
+        self._minusculas.update(_chave(p) for p in MINUSCULA.findall(texto))
         for m in NOME_NO_TEXTO.finditer(texto):
             palavras = m.group(1).split()
             k, resto = self._sem_o_que_pula(palavras)
-            if resto and _tem_sinal(texto[:m.start()], palavras[:k], resto, texto[m.end():]):
+            if not resto:
+                continue
+            sinal = _tem_sinal(texto[:m.start()], palavras[:k], resto, texto[m.end():])
+            if sinal:
                 self._numero(resto)
+            elif sinal is None:
+                self._pendentes.setdefault(_chave(resto), resto)
         chave = _sem_acento(texto).casefold()
         for nome in self._lista:
             if re.search(rf"(?<!\w){re.escape(nome)}(?!\w)", chave):
                 self._numero(nome)
 
+    def _decidir_pendentes(self) -> None:
+        """A palavra com rótulo sem a prova de substantivo comum (ela mesma em minúscula na conversa) é nome."""
+        for chave, resto in sorted(self._pendentes.items()):
+            if chave not in self._minusculas:
+                self._numero(resto)
+
     def _trocar_nomes(self, texto: str) -> str:
+        self._decidir_pendentes()
         conhecidos = sorted(self._n, key=lambda n: -len(n))
         if conhecidos:
             # um nome conhecido em qualquer lugar, sem acento e sem caixa; o mapa leva cada achado de volta às posições

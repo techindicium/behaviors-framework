@@ -28,19 +28,33 @@
   {"texto": "Responsável: Teodora Quintela", "nome": "Teodora", "porque": "depois de dois-pontos, com o primeiro nome na lista (passa)", "passa": true},
   {"texto": "Carla Mendes, financeiro.", "nome": "Carla", "porque": "nome e sobrenome no começo da frase, com o primeiro nome na lista (passa)", "passa": true},
   {"texto": "Mandei para a Carla Mendes ontem.", "nome": "Carla Mendes", "porque": "o caso que funciona, para o teste ver a diferença", "passa": true},
-  {"texto": "| Responsável |\n|---|\n| Quitéria |", "nome": "Quitéria", "porque": "v5, regra (B) do 3e-r1: a célula de tabela abre como o começo de frase, e um nome só, fora da lista de primeiros nomes, fica como no começo da frase", "passa": false},
+  {"texto": "| Responsável |\n|---|\n| Quitéria |", "nome": "Quitéria", "porque": "v5: a célula de dados não abre frase (só a da linha de cabeçalho; R1 da 7a no 3e-r1)", "passa": true},
   {"texto": "| Responsável |\n|---|\n| Carla |", "nome": "Carla", "porque": "v5: na célula, o primeiro nome da lista ainda vale", "passa": true},
   {"texto": "| Responsável |\n|---|\n| Quitéria Bastos |", "nome": "Quitéria", "porque": "v5: na célula, duas palavras ainda valem", "passa": true},
-  {"texto": "falei com Quitéria B sobre o prazo", "nome": "Quitéria", "porque": "v5, regra (B) do 3e-r1: a palavra seguida de rótulo de uma letra ou de número não é nome; fora da lista de primeiros nomes, o nome com inicial de sobrenome passa", "passa": false},
+  {"texto": "falei com Quitéria B sobre o prazo", "nome": "Quitéria", "porque": "v5: o rótulo só tira da máscara com a palavra em minúscula na conversa", "passa": true},
   {"texto": "falei com a Carla B sobre o prazo", "nome": "Carla", "porque": "v5: com o rótulo depois, o primeiro nome da lista ainda vale", "passa": true},
-  {"texto": "o Sr. Teodoro A assinou", "nome": "Teodoro", "porque": "v5: com o rótulo depois, o título antes ainda vale", "passa": true}
+  {"texto": "o Sr. Teodoro A assinou", "nome": "Teodoro", "porque": "v5: com o rótulo depois, o título antes ainda vale", "passa": true},
+  {"texto": "falei com Quitéria 2 vezes ontem", "nome": "Quitéria", "porque": "R1 da 7a no 3e-r1: número depois, sem a palavra em minúscula na conversa", "passa": true},
+  {"texto": "reunião com Quitéria 12/03 às 10h", "nome": "Quitéria", "porque": "R1 da 7a: a data depois não é rótulo (barra)", "passa": true},
+  {"texto": "pedi ao Jucelino 3 relatórios", "nome": "Jucelino", "porque": "R1 da 7a: número depois, sem prova", "passa": true},
+  {"texto": "o Jucelino 2 vezes atrasou", "nome": "Jucelino", "porque": "R1 da 7a: número depois, sem prova", "passa": true},
+  {"texto": "I told Jucelino I would send it", "nome": "Jucelino", "porque": "R1 da 7a: o \"I\" do inglês não é rótulo", "passa": true},
+  {"texto": "asked Jucelino I think", "nome": "Jucelino", "porque": "R1 da 7a: o \"I\" do inglês não é rótulo", "passa": true},
+  {"texto": "conversei com Jucelino E depois com a equipe", "nome": "Jucelino", "porque": "R1 da 7a: o \"E\" em maiúscula não é rótulo", "passa": true},
+  {"texto": "Para: Jucelino 2", "nome": "Jucelino", "porque": "R1 da 7a: o rótulo depois nunca passa por cima do rótulo de cabeçalho", "passa": true},
+  {"texto": "Abraços,\nJucelino 2", "nome": "Jucelino", "porque": "R1 da 7a: o rótulo depois nunca passa por cima do fecho", "passa": true},
+  {"texto": "falei com Jucelino B. Souza", "nome": "Jucelino", "porque": "R1 da 7a: a inicial com ponto não é rótulo", "passa": true},
+  {"texto": "com Jucelino 2026 no projeto", "nome": "Jucelino", "porque": "R1 da 7a: número depois, sem prova", "passa": true},
+  {"texto": "| Tarefa | Responsável |\n|---|---|\n| Relatório | Jucelino |", "nome": "Jucelino", "porque": "R1 da 7a: a linha de dados da tabela não é cabeçalho", "passa": true},
+  {"texto": "| Responsável | Itens |\n|---|---|\n| Jucelino | 3 |", "nome": "Jucelino", "porque": "R1 da 7a: a linha de dados da tabela não é cabeçalho", "passa": true},
+  {"texto": "| Tarefa | Responsável | Prazo |\n|---|---|---|\n| Relatório | Jucelino | 12/03 |", "nome": "Jucelino", "porque": "R1 da 7a: a linha de dados da tabela não é cabeçalho", "passa": true}
  ],
  "falsos_positivos_aceitos": [
-  {"texto": "vá em Inserir e escolha o gráfico", "palavra": "Inserir", "porque": "o menu de um programa citado no meio da frase vira pessoa; erra para o lado seguro (decisão da orquestradora no 3e-r1: privacidade antes de recall)"}
+  {"texto": "vá em Inserir e escolha o gráfico", "palavra": "Inserir", "porque": "o menu de um programa citado no meio da frase vira pessoa; erra para o lado seguro (decisão da orquestradora no 3e-r1: privacidade antes de recall)"},
+  {"texto": "Vou comparar dois fornecedores de diesel; uso Fornecedor A e Fornecedor B no lugar dos nomes.", "palavra": "Fornecedor", "porque": "rodada sintética r1 (c14): só \"fornecedores\", no plural, aparece em minúscula; sem a prova de substantivo comum, o rótulo não tira da máscara (decisão da orquestradora na R1 da 7a)"}
  ],
  "falsos_positivos_corrigidos": [
-  {"texto": "Compare o Fornecedor A com o Fornecedor B.", "palavra": "Fornecedor", "porque": "rodada sintética r1: rótulo de uma letra depois (v5)"},
-  {"texto": "| Mês | Pedidos | Total |\n|---|---|---|", "palavra": "Pedidos", "porque": "rodada sintética r1: cabeçalho de tabela (v5)"},
-  {"texto": "o preço do Cliente B subiu", "palavra": "Cliente", "porque": "rodada sintética r1: rótulo de uma letra depois (v5)"},
-  {"texto": "| Cliente | Valor |\n|---|---|", "palavra": "Cliente", "porque": "rodada sintética r1: cabeçalho de tabela (v5)"}
+  {"texto": "| Mês | Pedidos | Total |\n|---|---|---|", "palavra": "Pedidos", "porque": "rodada sintética r1 (c04): a linha de cabeçalho da tabela (v5)"},
+  {"texto": "| Cliente | Valor |\n|---|---|", "palavra": "Cliente", "porque": "rodada sintética r1 (c04): a linha de cabeçalho da tabela (v5)"},
+  {"texto": "me traz o total por cliente. Pedidos: Cliente A, 3 pedidos; Cliente B, 5 pedidos.", "palavra": "Cliente", "porque": "rodada sintética r1 (c04): o rótulo depois, com \"cliente\" em minúscula na mesma conversa (v5)"}
  ]}

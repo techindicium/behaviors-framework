@@ -393,6 +393,8 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--so-primeira", action="store_true", help="com --estimar, a rodada sem a segunda leitura")
     m.add_argument("--tipo-agente", choices=sorted(mp.FIXO_POR_TIPO), default=mp.TIPO_PADRAO,
                    help="com --estimar, o tipo de agente que vai rodar (o custo fixo de cada um)")
+    m.add_argument("--produto-por-agente", type=int,
+                   help="com --estimar, o modo calibrado: o produto medido por agente numa rodada anterior")
     m.add_argument("--saida", type=Path, action="append", default=[], help="uma pasta de configuração (repetível)")
     m.add_argument("--subagentes", type=Path, help="a pasta subagents/ da sessão que rodou os juízes")
     m.add_argument("--precos", type=Path, help="a tabela de preços (JSON com data e por_milhao)")
@@ -453,7 +455,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"relatorios: {relatorios(a.consolidado, a.pasta)}")
         return 0
     if a.estimar:
-        r = mp.estimar(a.saida, AQUI / "juiz-pessoas.md", a.so_primeira, a.tipo_agente)
+        r = mp.estimar(a.saida, AQUI / "juiz-pessoas.md", a.so_primeira, a.tipo_agente, a.produto_por_agente)
         print(f"subagentes, {'só a primeira leitura' if a.so_primeira else 'no pior caso'}: {r['subagentes']}")
         print(f"tokens da rodada: {r['tokens']} (teto {mp.TETO_TOKENS})")
         print(f"tokens em 3 rodadas: {r['tokens_3_rodadas']}")

@@ -383,7 +383,9 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
     for etapa in descoberta.ETAPAS:
         if not (rodada / f"pedidos-{etapa}.txt").is_file():
             if etapa == "cetico":
-                descoberta.preparar_cetico(rodada, conversas, termos)  # 3e-r1: o cético reescreve sem eles
+                descoberta.preparar_cetico(  # 3e-r1: o cético reescreve sem eles; no padrão crítico, a regra estrita
+                    rodada, conversas, termos, descoberta.termos_estritos(times, config.get("descoberta")),
+                    descoberta.tipos_criticos(config.get("descoberta")))
             elif etapa == "classificador":
                 descoberta.preparar_classificador(rodada, conversas, cat,
                                                   descoberta.ler_estado(descoberta.arquivo_do_estado(restrito)),

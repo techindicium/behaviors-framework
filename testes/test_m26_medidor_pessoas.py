@@ -461,6 +461,19 @@ class Rodar(unittest.TestCase):
         with self.assertRaises(ValueError):
             mp.estimar([self.saida], tipo="outro")
 
+    def test_3e_r1_estimar_calibrado_usa_o_produto_medido(self):
+        self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "4")
+        c = mp.estimar([self.saida], tipo="explore", produto_por_agente=32_000)
+        self.assertEqual(c["tokens"], c["subagentes"] * (mp.FIXO_POR_TIPO["explore"] + 32_000))
+        so = mp.estimar([self.saida], so_primeira=True, tipo="explore", produto_por_agente=32_000)
+        self.assertEqual(2 * so["tokens"], c["tokens"])
+        codigo, tela = self.cli("medir", "--estimar", "--tipo-agente", "explore", "--produto-por-agente", "32000",
+                                "--saida", str(self.saida))
+        self.assertEqual(int(tela[1].split(": ")[1].split(" ")[0]), c["tokens"])
+        for ruim in (0, -1, 3.5):
+            with self.subTest(ruim=ruim), self.assertRaises(ValueError):
+                mp.estimar([self.saida], produto_por_agente=ruim)
+
     def test_estimar_le_os_arquivos_do_dossie(self):
         """O dossiê com trechos lê o eventos-trechos.jsonl: é ele que entra na conta."""
         self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "1")

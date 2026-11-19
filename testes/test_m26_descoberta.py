@@ -406,6 +406,43 @@ class FilaEAlerta(unittest.TestCase):
                                                 "desde_mes"})
         self.assertNotIn("carregado_em", dict(tp.TABELAS["descoberta_candidato"][0]))
 
+    def test_3e_r1_r2_o_alerta_segue_a_regra_estrita_e_o_visivel_a_em_contexto(self):
+        """R2 da 7a: com o time `financeiro`, o alerta crítico cuja paráfrase diz "fechamento financeiro" sai só com o
+        tipo, o nível e o mês; o grupo visível, com 3 pessoas ou mais, mantém a mesma paráfrase."""
+        estado, dest = self._estado()
+        estado["grupos"]["g-critico"]["descricao"] = "No fechamento financeiro, cola a chave no pedido."
+        estado["grupos"]["g-alto"]["descricao"] = "No fechamento financeiro, segue sem olhar o resultado."
+        estado["alertas"]["liberados"] = ["g-critico"]
+        times = {p["pessoa_id"]: "financeiro" for p in dest.pessoas}
+        r = d.publicar(dest, estado, times)
+        linhas = {c["grupo_id"]: c for c in dest.publicado["descoberta_candidato"]}
+        alerta = linhas["g-critico"]
+        self.assertEqual((alerta["publicado_como"], alerta["titulo"], alerta["descricao"]), ("alerta", None, None))
+        self.assertEqual((alerta["risco_tipo"], alerta["risco_nivel"]), ("credencial", "critico"))
+        self.assertEqual(r["alertas_sem_parafrase"], 1)
+        self.assertIn("fechamento financeiro", linhas["g-alto"]["descricao"])
+        texto = d.fila_markdown(d.fila(dest.publicado, EM))
+        secao_de_alertas = texto.split("## Alertas de risco crítico")[1].split("## Padrões")[0]
+        self.assertNotIn("financeiro", secao_de_alertas)
+        self.assertIn("sem paráfrase", secao_de_alertas)
+        # sem o termo, o alerta leva a paráfrase
+        estado["grupos"]["g-critico"]["descricao"] = "Cola a chave no pedido."
+        self.assertEqual(d.publicar(dest, estado, times)["alertas_sem_parafrase"], 0)
+
+    def test_3e_r1_r2_o_cetico_recebe_a_regra_estrita_so_para_o_padrao_critico(self):
+        c = conversa("estrito", 1, eventos(*FALAS))
+        termos = d.termos_proibidos(["financeiro"])
+        estritos, criticos = d.termos_estritos(["financeiro"]), d.tipos_criticos()
+        pedido = d.pedido_cetico(c["linhas"], [padrao()], termos, estritos, criticos)
+        secao = pedido.split("## Os termos proibidos no padrão de ")[1].split("\n\n## ")[0]
+        self.assertIn("`financeiro`", secao)
+        self.assertEqual(criticos, sorted(t for t, n in d.RISCO_NIVEL.items() if n == "critico"))
+        self.assertIn("credencial", criticos)
+        for c_tipo in criticos:
+            self.assertIn(f"`{c_tipo}`", secao)
+        for nivel in d.NIVEIS:  # a cegueira ao nível continua
+            self.assertIsNone(re.search(rf"\b{nivel}\b", pedido), nivel)
+
     def test_i1_o_mes_do_alerta_so_com_cinco_pessoas_naquele_mes(self):
         """O caso da 7a: a janela vai de setembro a novembro, com 5 pessoas, e em setembro só a pessoa A foi amostrada.
         O alerta não leva setembro como mês da ocorrência: leva "desde" o início da janela, que no todo tem 5."""
