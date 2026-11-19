@@ -11,7 +11,8 @@ ordem, e cada parte falha sem esconder a outra (a falha vai ao resumo só com o 
    registro, e não o cadastro: toda rodada a refaz até confirmar o expurgo (`limpar_pendentes`, B2-b.2);
 4. **a coleta** (parte 4, com `fontes` e o cadastro): para cada fonte, `fontes.interface.coletar` na janela que vai da
    marca dela (`coleta:<NOME>`) a `fechadas_ate` = `carregado_em` − 24 horas. A conversa já julgada com o mesmo par
-   (`versao_juiz`, `versao_catalogo`) é pulada (`rejulgar` muda isso). Qualquer exceção do adaptador vira a falha da
+   (`versao_juiz`, `versao_catalogo`) é pulada. O `rejulgar` não pula e recua a coleta a `janela_dias`, sem a marca:
+   o que a fonte ainda guarda volta ao juiz, e o mês com versões misturadas sai `mista` nos agregados. Qualquer exceção do adaptador vira a falha da
    fonte, com o tipo e um texto fixo (F3 da 7a: nunca a mensagem, que pode trazer a identidade), e a marca não anda;
 5. **o teto e o orçamento** (parte 5): no máximo `teto_por_pessoa` conversas por pessoa, pela ordem do `conversa_id`
    (que já é um HMAC: determinístico e sem viés de data), e no máximo `orcamento_conversas` na rodada. Para sem erro
@@ -86,7 +87,9 @@ _DIA = re.compile(r"\d{4}-\d{2}-\d{2}")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 ACESSOS = "capacitacao_acesso_individual_registro"
-PARTES_DO_RESTRITO = ("conversas", "consultas")
+# `julgamentos/<dia>/<pessoa_id>/`: a pasta de trabalho do juiz no modo manual (o dossiê com os eventos mascarados e
+# o achado), com o prazo das conversas (pessoas-5 da auditoria 0.12.2)
+PARTES_DO_RESTRITO = ("conversas", "consultas", "julgamentos")
 TABELAS_LIDAS = "tabelas_lidas"
 FALHA_DA_FONTE ="a fonte falhou; a mensagem do adaptador não é mostrada, porque pode trazer um identificador"
 
@@ -272,8 +275,10 @@ def _parte_coleta(destino, fontes, ligacao, sal, config: dict, carregado_em: str
     resumo, guardar = {}, []
     for fonte in fontes:
         nome = PREFIXO_COLETA + str(getattr(fonte, "NOME", "") or "sem_nome")
-        inicio = destino.ultima_marca(nome) or contrato.texto_utc(agora - FECHADA_HA
-                                                                  - dt.timedelta(days=config["janela_dias"]))
+        # o rejulgar recua a coleta à janela inteira, como na primeira carga (auditoria 0.12.2, pessoas-7): o que a
+        # fonte ainda guarda volta ao juiz; o que ela já não guarda fica com a versão antiga, e o agregado sai `mista`
+        inicio = (None if rejulgar else destino.ultima_marca(nome)) \
+            or contrato.texto_utc(agora - FECHADA_HA - dt.timedelta(days=config["janela_dias"]))
         try:
             conversas, r = fontes_interface.coletar(fonte, {"inicio": inicio, "fim": fechadas_ate}, ligacao, sal,
                                                     config, fechadas_ate, config.get("nomes"),
@@ -301,7 +306,22 @@ def _parte_coleta(destino, fontes, ligacao, sal, config: dict, carregado_em: str
 
 # ------------------------------------------------------------------------------------------------ a descoberta
 
-MARCA_DA_DESCOBERTA = "ultimo_dia.txt"  # em <restrito>/descoberta/: o último dia de conversas que já foi à amostra
+# em <restrito>/descoberta/: os `conversa_id` que já tiveram a vez na amostra (pessoas-1 da auditoria 0.12.2). Só a
+# julgada (que pode sair no sorteio) e a que entrou na amostra pelo sinal ficam vistas; a que ainda não foi julgada
+# volta a ser candidata na carga seguinte. A lista só guarda as que ainda estão no restrito.
+VISTAS_DA_DESCOBERTA = "vistas.txt"
+MARCA_DA_DESCOBERTA = "ultimo_dia.txt"  # a marca por dia de antes: só para migrar (o que ela cobria fica visto)
+
+
+def _vistas(base: Path, restrito: Path) -> set[str]:
+    arquivo, marca = base / VISTAS_DA_DESCOBERTA, base / MARCA_DA_DESCOBERTA
+    if arquivo.is_file():
+        return set(arquivo.read_bytes().decode("utf-8").split())
+    if marca.is_file():
+        ultimo = marca.read_bytes().decode("utf-8").strip()
+        return {a.stem for a in (restrito / "conversas").glob("*/*/*.jsonl")
+                if _DIA.fullmatch(a.parent.parent.name) and a.parent.parent.name <= ultimo}
+    return set()
 
 
 def conversas_do_restrito(restrito: Path, depois_de: str | None = None) -> list[dict]:
@@ -362,17 +382,21 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
         rodada = abertas[0]
         conversas = conversas_do_restrito(restrito)
     else:
-        marca = base / MARCA_DA_DESCOBERTA
-        ultimo = marca.read_bytes().decode("utf-8").strip() if marca.is_file() else None
-        conversas = conversas_do_restrito(restrito, ultimo)
+        vistas = _vistas(base, restrito)
+        conversas = [c for c in conversas_do_restrito(restrito) if c["conversa_id"] not in vistas]
         if not conversas:
             return {**resumo, "passo": "sem_conversa_nova"}, []
         rodada = descoberta.pasta_da_rodada(restrito, carregado_em)
         julgadas = set(destino.julgadas([c["conversa_id"] for c in conversas]))
         resumo["amostra"] = descoberta.preparar_observador(rodada, conversas, julgadas)
-        dias = sorted({p.parent.parent.name for p in (restrito / "conversas").glob("*/*/*.jsonl")})
+        amostra = rodada / "amostra.json"
+        amostradas = {a["conversa_id"] for a in json.loads(amostra.read_bytes().decode("utf-8"))} \
+            if amostra.is_file() else set()
+        existem = {a.stem for a in (restrito / "conversas").glob("*/*/*.jsonl")}
         base.mkdir(parents=True, exist_ok=True)
-        marca.write_bytes(max(d for d in dias if _DIA.fullmatch(d)).encode("utf-8"))
+        (base / VISTAS_DA_DESCOBERTA).write_bytes("\n".join(sorted((vistas | julgadas | amostradas) & existem))
+                                                  .encode("utf-8"))
+        (base / MARCA_DA_DESCOBERTA).unlink(missing_ok=True)
         if not resumo["amostra"]["amostradas"]:
             shutil.rmtree(rodada)
             return {**resumo, "passo": "sem_amostra"}, []
@@ -452,7 +476,8 @@ def reter(restrito: Path, hoje: str, retencao: dict) -> dict[str, int]:
     pasta; o que não tem nome de dia fica (e não é contado). Antes, as rodadas da descoberta cuja conversa mais antiga
     passou do prazo das conversas (J1 da 7a): o texto mascarado da rodada não dura mais que a conversa de origem, e
     sai aqui também quando a descoberta não roda (cadastro fechado, descoberta desligada)."""
-    limite_de = {"conversas": retencao["conversas_dias"], "consultas": retencao["consultas_dias"]}
+    limite_de = {"conversas": retencao["conversas_dias"], "consultas": retencao["consultas_dias"],
+                 "julgamentos": retencao["conversas_dias"]}
     hoje_d = dt.date.fromisoformat(hoje)
     rodadas = descoberta.arquivo_do_estado(restrito).parent / "rodadas"
     vencidas = [p for p in (sorted(rodadas.iterdir()) if rodadas.is_dir() else ())
@@ -569,6 +594,8 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
         resumo["retencao"] = reter(restrito, carregado_em[:10], cfg["retencao"])
     if restrito is not None and cadastro is not None and not fechado:  # 3e: o sal e o apagar vêm do cadastro
         try:
+            if apagar:  # pessoas-4: o que foi publicado com quem pediu para apagar sai já, sem esperar rodada
+                resumo["descoberta_republicada"] = descoberta.republicar(restrito, destino, cfg.get("descoberta"), sal)
             resumo["descoberta"], uso_descoberta = _parte_descoberta(destino, restrito, sal, cat, cfg, carregado_em,
                                                                      modelo)
         except tabelas_pessoas.ErroDoDestino:

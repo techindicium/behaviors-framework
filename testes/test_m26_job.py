@@ -183,6 +183,23 @@ class Coleta(Base):
         r = self.rodar(cadastro=Cadastro(aceite(A)), fontes=[Fonte([sessao(1, A)])], rejulgar=True)
         self.assertEqual(r["coleta"]["para_o_juiz"], 1)
 
+    def test_o_rejulgar_recua_a_coleta_a_janela_inteira(self):
+        # auditoria 0.12.2, pessoas-7: sem o rejulgar, a coleta parte da marca; com ele, da janela inteira
+        class Anota(Fonte):
+            def listar_sessoes(self, janela, identidades):
+                self.janelas.append(janela["inicio"])
+                return super().listar_sessoes(janela, identidades)
+        self.destino().preparar()
+        self.destino().gravar("coleta:duble", "2026-11-29T09:00:00Z", AGORA, {}, [])
+        normal = Anota([sessao(1, A)])
+        normal.janelas = []
+        self.rodar(cadastro=Cadastro(aceite(A)), fontes=[normal])
+        self.assertEqual(normal.janelas, ["2026-11-29T09:00:00Z"])
+        de_novo = Anota([sessao(1, A)])
+        de_novo.janelas = []
+        self.rodar(cadastro=Cadastro(aceite(A)), fontes=[de_novo], rejulgar=True)
+        self.assertEqual(de_novo.janelas, ["2026-10-30T09:00:00Z"])  # 30 dias antes das fechadas
+
     def test_a_fonte_que_falha_nao_anda_e_nao_mostra_a_mensagem(self):
         class Outra(Fonte):
             NOME = "outra"
@@ -348,10 +365,11 @@ class Apagar(Base):
                 self.assertEqual(self.consulta(f"SELECT COUNT(*) FROM {t} WHERE pessoa_id = ?", (PB,)), [(0,)], t)
             self.assertEqual(r["cadastro"]["pedidos_de_apagar_executados"], 1 - i)
         restam = sorted(p.relative_to(self.restrito).as_posix() for p in self.restrito.rglob("*") if p.is_file())
-        # 3e: a marca da descoberta guarda só o último dia que foi à amostra, sem pessoa
+        # 3e e pessoas-1: a lista da descoberta guarda só as conversas que já tiveram a vez e ainda estão no
+        # restrito, sem pessoa; a `c` não foi julgada nem tem sinal, então segue candidata (a lista fica vazia)
         self.assertEqual(restam, [f"consultas/2026-11-29/{PA}/a.json", f"conversas/2026-11-29/{PA}/c.jsonl",
-                                  "descoberta/ultimo_dia.txt"])
-        self.assertEqual((self.restrito / "descoberta" / "ultimo_dia.txt").read_bytes(), b"2026-11-29")
+                                  "descoberta/vistas.txt"])
+        self.assertEqual((self.restrito / "descoberta" / "vistas.txt").read_bytes(), b"")
         registro = self.consulta("SELECT pedido_em, executado_em, expurgo_ate FROM capacitacao_exclusao_registro")
         self.assertEqual(registro, [("2026-11-29", "2026-12-01T09:00:00Z", "2026-12-01T09:00:00Z")])
         self.assertNotEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada WHERE pessoa_id = ?", (PA,)), [(0,)])
@@ -499,14 +517,27 @@ class Retencao(Base):
                            ("consultas", "2026-11-23"), ("conversas", "nao-e-dia")):
             (self.restrito / parte / dia).mkdir(parents=True)
         apagadas = job.reter(self.restrito, EM, {"conversas_dias": 30, "consultas_dias": 7})
-        self.assertEqual(apagadas, {"rodadas_da_descoberta": 0, "conversas": 1, "consultas": 1})
+        self.assertEqual(apagadas, {"rodadas_da_descoberta": 0, "conversas": 1, "consultas": 1, "julgamentos": 0})
         restam = sorted(p.relative_to(self.restrito).as_posix() for p in self.restrito.glob("*/*"))
         self.assertEqual(restam, ["consultas/2026-11-23", "conversas/2026-10-31", "conversas/nao-e-dia"])
+
+    def test_a_pasta_do_juiz_tem_o_prazo_das_conversas_e_sai_no_apagar(self):
+        """pessoas-5 da auditoria 0.12.2: `julgamentos/<dia>/<pessoa_id>/` (o dossiê e o achado do modo manual)."""
+        for dia, pid in (("2026-10-30", PA), ("2026-10-31", PA), ("2026-10-31", PB)):
+            p = self.restrito / "julgamentos" / dia / pid
+            p.mkdir(parents=True)
+            (p / "achado.json").write_bytes(b"{}")
+        apagadas = job.reter(self.restrito, EM, {"conversas_dias": 30, "consultas_dias": 7})
+        self.assertEqual(apagadas["julgamentos"], 1)
+        self.assertEqual(job.apagar_do_restrito(self.restrito, {PB}), 1)
+        restam = sorted(p.relative_to(self.restrito).as_posix() for p in self.restrito.rglob("*.json"))
+        self.assertEqual(restam, [f"julgamentos/2026-10-31/{PA}/achado.json"])
 
     def test_o_job_aplica_a_retencao(self):
         (self.restrito / "conversas" / "2026-01-01").mkdir(parents=True)
         r = self.rodar(sintetico_sp="1:1")
-        self.assertEqual(r["retencao"], {"rodadas_da_descoberta": 0, "conversas": 1, "consultas": 0})
+        self.assertEqual(r["retencao"], {"rodadas_da_descoberta": 0, "conversas": 1, "consultas": 0,
+                                         "julgamentos": 0})
 
 
 class ConsultaIndividual(Base):

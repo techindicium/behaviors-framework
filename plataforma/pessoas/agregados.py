@@ -65,6 +65,7 @@ FAIXAS_NIVEL = ("1", "2_ou_mais", "sem_evidencia")
 MOTIVOS_SUPRESSAO = ("protecao", "em_calibracao")
 MOTIVOS_INTERNOS = ("menos_de_k_pessoas", "complementar")
 PROTECAO = "protecao"
+MISTA = "mista"  # a janela tem conversas julgadas com mais de uma versão do catálogo: não se compara com outra
 
 ESQUEMA_FRENTES = "frentes/1"
 TIPOS_FRENTE = ("workshop", "trilha", "champions", "desafio", "tempo_protegido", "acesso")
@@ -140,6 +141,16 @@ def _recortes(g: dict[str, str]) -> list[tuple[str, str, list[str]]]:
 
 def _na_janela(dia, inicio: date, fim: date) -> bool:
     return inicio <= _dia(dia) <= fim
+
+
+def versao_da_janela(conversas, catalogo, inicio: date, fim: date) -> str | None:
+    """A etiqueta da janela: a versão do catálogo com que as conversas dela foram julgadas, ou `mista` quando há
+    mais de uma (auditoria 0.12.2, pessoas-7). Sem conversa julgada na janela, a do catálogo de hoje."""
+    vistas = {c["versao_catalogo"] for c in conversas
+              if c.get("versao_catalogo") and _na_janela(c["dia"], inicio, fim)}
+    if len(vistas) > 1:
+        return MISTA
+    return vistas.pop() if vistas else (catalogo[0]["versao_catalogo"] if catalogo else None)
 
 
 def _complementar(times: list[dict], empresa: dict | None, peso, oculta, ocultar, minimo: int = K,
@@ -431,7 +442,7 @@ def calcular(individuais: dict[str, list[dict]], catalogo: list[dict], mes_ref, 
     ocorrencias = [o for o in individuais.get("pessoa_ocorrencia", []) if o["pessoa_id"] in g]
     conversas = [c for c in individuais.get("conversa_julgada", []) if c["pessoa_id"] in g]
     rec = _recortes(g)
-    versao = catalogo[0]["versao_catalogo"] if catalogo else None
+    versao = versao_da_janela(conversas, catalogo, inicio, fim)
     base = {"mes_ref": fim.isoformat(), "gravado_em": gravado_em}
     tabelas = {
         "capacitacao_pratica": _pratica(rec, ocorrencias, catalogo, inicio, fim,

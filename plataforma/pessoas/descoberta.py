@@ -48,6 +48,7 @@ import hashlib
 import hmac
 import json
 import re
+import secrets
 import shutil
 import unicodedata
 from pathlib import Path
@@ -584,10 +585,11 @@ def _pior(tipos, tabela: dict[str, str]) -> tuple[str, str]:
 
 def estado_novo() -> dict:
     """`alertas`: as pessoas amostradas desde o último alerta, no todo e por mês (I1), os grupos liberados e o mês
-    que cada alerta liberado leva. `rodadas_descartadas_pelo_apagar` conta até a próxima consolidação (I4)."""
+    que cada alerta liberado leva. `rodadas_descartadas_pelo_apagar` conta até a próxima consolidação (I4).
+    `rodadas_consolidadas`: os ids das rodadas cujo estado já foi gravado e cuja pasta ainda pode existir (pessoas-10)."""
     return {"esquema": ESQUEMA_ESTADO, "grupos": {}, "variantes": {},
             "alertas": {"pessoas_desde": [], "pessoas_por_mes": {}, "liberados": [], "mes": {}},
-            "rodadas_descartadas_pelo_apagar": 0}
+            "rodadas_descartadas_pelo_apagar": 0, "rodadas_consolidadas": []}
 
 
 def ler_estado(caminho: Path) -> dict:
@@ -601,6 +603,7 @@ def ler_estado(caminho: Path) -> dict:
     for k, v in novo["alertas"].items():
         estado["alertas"].setdefault(k, v)
     estado.setdefault("rodadas_descartadas_pelo_apagar", 0)
+    estado.setdefault("rodadas_consolidadas", [])
     return estado
 
 
@@ -1031,6 +1034,7 @@ def preparar_observador(rodada: Path, conversas: list[dict], julgadas=()) -> dic
     rodada = Path(rodada)
     escolhidas, resumo = amostra(conversas, julgadas)
     rodada.mkdir(parents=True, exist_ok=True)
+    (rodada / ARQ_ID_DA_RODADA).write_bytes(secrets.token_hex(8).encode("utf-8"))  # A1 da 7a: o dia não é único
     (rodada / "amostra.json").write_bytes(_bytes_json(escolhidas))
     por_id = {c["conversa_id"]: c for c in conversas}
     _gravar_lista(rodada, "observador", [_gravar_pedido(rodada, "observador", e["conversa_id"],
@@ -1062,6 +1066,12 @@ def preparar_cetico(rodada: Path, conversas: list[dict], termos=(), estritos=(),
 
 
 ARQ_VERSAO = "versao_descoberta.txt"
+ARQ_ID_DA_RODADA = "id.txt"
+
+
+def _id_da_rodada(rodada: Path) -> str | None:
+    arq = Path(rodada) / ARQ_ID_DA_RODADA
+    return arq.read_bytes().decode("utf-8").strip() or None if arq.is_file() else None
 
 
 def preparar_classificador(rodada: Path, conversas: list[dict], catalogo: list[dict], estado: dict, termos,
@@ -1242,6 +1252,17 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     classes finais, para medir o `ja_no_catalogo` contra o `novo` (E5), e quantos a 2ª passada juntou."""
     rodada = Path(rodada)
     estado = ler_estado(estado_arquivo)
+    # pessoas-10 da auditoria 0.12.2: o id da rodada (gravado quando ela abre; o dia não basta, A1 da 7a) vai ao
+    # estado na mesma gravação que a soma dela. Se a pasta sobrou (a falha veio depois do estado e antes do rmtree),
+    # ela só sai: a amostra não entra de novo nos alertas. A lista guarda só os ids das pastas que ainda existem
+    rid = _id_da_rodada(rodada)
+    abertas = {_id_da_rodada(r) for r in rodada.parent.iterdir()} if rodada.parent.is_dir() else set()
+    estado["rodadas_consolidadas"] = [i for i in estado["rodadas_consolidadas"] if i in abertas]
+    if rid and rid in estado["rodadas_consolidadas"]:
+        shutil.rmtree(rodada)
+        estado["rodadas_consolidadas"].remove(rid)
+        gravar_estado(estado_arquivo, estado)
+        return {"ja_consolidada": True}
     candidatos = _ler_json(rodada / "candidatos.json") if (rodada / "candidatos.json").is_file() else []
     conta = _ler_json(rodada / "contagens.json") if (rodada / "contagens.json").is_file() else {}
     irmaos = _ler_json(rodada / "juntar.json") if (rodada / "juntar.json").is_file() else {}
@@ -1277,10 +1298,30 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     publicado = publicar(destino, estado, pessoas_time, config, sal=sal)
     rascunhos = arrumar_rascunhos(Path(estado_arquivo).parent.parent, estado)
     descartadas, estado["rodadas_descartadas_pelo_apagar"] = estado["rodadas_descartadas_pelo_apagar"], 0
+    if rid:
+        estado["rodadas_consolidadas"].append(rid)
     gravar_estado(estado_arquivo, estado)
     shutil.rmtree(rodada)
+    if rid:  # a pasta saiu: o id sai também (se esta gravação falhar, a próxima consolidação o tira)
+        estado["rodadas_consolidadas"].remove(rid)
+        gravar_estado(estado_arquivo, estado)
     return {**conta, "classes": classes, "sem_classificacao": sem_classe, "juntados_na_rodada": juntados,
             "motivos_longos_demais": longos, "ocorrencias": len(linhas), "rodadas_descartadas_pelo_apagar": descartadas, **rascunhos, **publicado}
+
+
+def republicar(restrito: Path, destino, config: dict | None = None, sal=None) -> dict:
+    """pessoas-4 da auditoria 0.12.2: depois do apagar, reconta, publica e arruma os rascunhos já, sem esperar a
+    próxima consolidação, que pode não vir (sem conversa nova, sem amostra ou à espera da sessão). Sem estado, nada.
+    Só contagens."""
+    caminho = arquivo_do_estado(restrito)
+    if not caminho.is_file():
+        return {}
+    estado = ler_estado(caminho)
+    pessoas_time = {p["pessoa_id"]: p.get("time_id") for p in destino.individuais()["pessoa"]}
+    publicado = publicar(destino, estado, pessoas_time, config, sal=sal)
+    rascunhos = arrumar_rascunhos(Path(restrito), estado)
+    gravar_estado(caminho, estado)
+    return {**rascunhos, **publicado}
 
 
 def tirar_pessoas(restrito: Path, pessoa_ids) -> int:

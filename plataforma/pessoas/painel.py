@@ -151,7 +151,8 @@ def tendencia(agora: dict | None, antes: dict | None) -> str:
     `poucos_dados`."""
     if not agora or not antes or agora["suprimida"] or antes["suprimida"]:
         return "poucos_dados"
-    if agora["versao_catalogo"] != antes["versao_catalogo"]:
+    if agora["versao_catalogo"] != antes["versao_catalogo"] or agregados.MISTA in (agora["versao_catalogo"],
+                                                                                  antes["versao_catalogo"]):
         return "catalogo_diferente"
     d = agora["taxa_pessoas"] - antes["taxa_pessoas"]
     return "estavel" if abs(d) < TENDENCIA_PONTOS else "subiu" if d > 0 else "caiu"
@@ -384,7 +385,8 @@ def _delta(pratica: list[dict], grupo: str, item_tipo: str, item: str, antes: da
     idx = _indice(pratica, "recorte", "grupo", "item_tipo", "item", "mes_ref")
     a = idx.get(("time", grupo, item_tipo, item, antes.isoformat()))
     d = idx.get(("time", grupo, item_tipo, item, depois.isoformat()))
-    if not a or not d or a["suprimida"] or d["suprimida"] or a["versao_catalogo"] != d["versao_catalogo"]:
+    if not a or not d or a["suprimida"] or d["suprimida"] or a["versao_catalogo"] != d["versao_catalogo"] \
+            or a["versao_catalogo"] == agregados.MISTA:
         return None
     return d["taxa_pessoas"] - a["taxa_pessoas"]
 

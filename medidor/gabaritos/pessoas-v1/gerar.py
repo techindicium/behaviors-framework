@@ -542,7 +542,8 @@ def gerar() -> tuple[dict, dict[str, list[dict]]]:
                  "666c907b65c1, pela 3e-r3: a linha do CATALOGO.md sobre o \"Não é daqui\" e, no ve-antes, um "
                  "\"Fora daqui\" para o confere, depois do \"Fora de escopo\" (os limites:<n> de antes não mudam). "
                  "Os itens \"Não é daqui\" ficam fora desta versão (vão à versao_descoberta) e o juiz não os vê "
-                 "(texto_citavel). Os rótulos continuam valendo.",
+                 "(texto_citavel). Os rótulos continuam valendo. A máscara 6 (pessoas-2 da auditoria 0.12.2, o "
+                 "id_longo) só muda o cabeçalho das conversas: nenhum texto destes casos tem id longo.",
          "casos": itens}
     return g, conversas
 
