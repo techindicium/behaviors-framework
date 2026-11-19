@@ -235,8 +235,16 @@ def _erros_titulos_en(raiz: Path, nomes: list[str]) -> list[str]:
 NAO_E_DAQUI = "- **Não é daqui:**"  # só o classificador da descoberta lê (3e-r3)
 
 
-def _do_classificador(linha: str) -> bool:
-    return linha.startswith(NAO_E_DAQUI)
+def separar_do_classificador(corpo: str) -> tuple[str, str]:
+    """O corpo em duas partes: (o que o juiz vê, os itens "Não é daqui"). O corte é pelo item, com a regra do
+    `descoberta.limites_do_behavior`: a linha que começa com o marcador e as de continuação seguintes (dois espaços
+    na frente e algum texto). P1 da 7a: cortar só a linha deixava a continuação no texto do juiz e na versão dele.
+    É a única função do corte: o `texto_citavel`, as duas versões e a descoberta passam por ela."""
+    fica, sai, dentro = [], [], False
+    for linha in corpo.replace("\r\n", "\n").split("\n"):
+        dentro = linha.startswith(NAO_E_DAQUI) or (dentro and linha.startswith("  ") and bool(linha.strip()))
+        (sai if dentro else fica).append(linha)
+    return "\n".join(fica), "\n".join(sai)
 
 
 def _hash(textos: list[str]) -> str:
@@ -255,8 +263,7 @@ def versao_catalogo(pasta: str | Path | None = None) -> str:
     cat, en = raiz / ARQUIVO_DO_CATALOGO, raiz / ARQUIVO_TITULOS_EN
     textos = [cat.read_text(encoding="utf-8") if cat.is_file() else ""]
     for d in _pastas(raiz):
-        corpo = (d / vb.BEHAVIOR_FILE).read_text(encoding="utf-8").replace("\r\n", "\n")
-        textos += [d.name, "\n".join(l for l in corpo.split("\n") if not _do_classificador(l))]
+        textos += [d.name, separar_do_classificador((d / vb.BEHAVIOR_FILE).read_text(encoding="utf-8"))[0]]
     textos.append(en.read_text(encoding="utf-8") if en.is_file() else "")
     return _hash(textos)
 
@@ -267,8 +274,7 @@ def versao_descoberta(pasta: str | Path | None = None) -> str:
     raiz = achar_pasta(pasta)
     textos = [versao_catalogo(raiz)]
     for d in _pastas(raiz):
-        corpo = (d / vb.BEHAVIOR_FILE).read_text(encoding="utf-8").replace("\r\n", "\n")
-        textos += [d.name, "\n".join(l for l in corpo.split("\n") if _do_classificador(l))]
+        textos += [d.name, separar_do_classificador((d / vb.BEHAVIOR_FILE).read_text(encoding="utf-8"))[1]]
     return _hash(textos)
 
 
@@ -341,8 +347,7 @@ def texto_citavel(comp: dict) -> str:
     de um `false`. O "Não é daqui" é do classificador e fica no fim dos Limites, então os índices `limites:<n>` não
     mudam."""
     _, corpo = vb.ler_spec(Path(comp["arquivo"]).parent)
-    texto = corpo.replace("\r\n", "\n").split("\n## Calibração")[0]
-    return "\n".join(l for l in texto.split("\n") if not _do_classificador(l))
+    return separar_do_classificador(corpo.replace("\r\n", "\n").split("\n## Calibração")[0])[0]
 
 
 def main(argv: list[str]) -> int:

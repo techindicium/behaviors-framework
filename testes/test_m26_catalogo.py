@@ -377,6 +377,29 @@ class Versao(unittest.TestCase):
             _trocar(ve, "- **Não viola** a ação só de leitura", "- **Não viola** a ação que só lê")
             self.assertNotEqual(catalogo.versao_catalogo(pasta), juiz0)
             self.assertNotEqual(catalogo.versao_descoberta(pasta), desc1)
+
+    def test_p1_o_corte_e_pelo_item_com_a_continuacao(self):
+        """P1 da 7a na 3e-r3: o "Não é daqui" quebrado em duas linhas (a segunda com dois espaços, que o validar aceita)
+        sai inteiro do texto do juiz e da `versao_catalogo`, pela mesma regra com que a descoberta junta o item."""
+        import descoberta
+        with tempfile.TemporaryDirectory() as tmp:
+            pasta = _copia(Path(tmp))
+            juiz0 = catalogo.versao_catalogo(pasta)
+            ve = pasta / "pessoa-ve-antes-de-mandar-agir" / "BEHAVIOR.md"
+            _trocar(ve, " O gatilho deste behavior é a ação do assistente.",
+                    "\n  O gatilho deste behavior é a ação do assistente.")
+            self.assertEqual(catalogo.validar(pasta), [])
+            self.assertEqual(catalogo.versao_catalogo(pasta), juiz0)
+            comp = next(c for c in catalogo.carregar(pasta) if c["name"] == "pessoa-ve-antes-de-mandar-agir")
+            self.assertNotIn("O gatilho deste behavior", catalogo.texto_citavel(comp))
+            _, cortado = catalogo.separar_do_classificador(ve.read_bytes().decode("utf-8"))
+            item = next(i for i in descoberta.de_outro_behavior(comp) if i.startswith("Não é daqui"))
+            self.assertEqual(" ".join(l.strip() for l in cortado[2:].split("\n")).replace("**", ""), item)
+            desc1 = catalogo.versao_descoberta(pasta)
+            _trocar(ve, "  O gatilho deste behavior é a ação do assistente.",
+                    "  O gatilho deste behavior é só a ação do assistente.")
+            self.assertEqual(catalogo.versao_catalogo(pasta), juiz0)
+            self.assertNotEqual(catalogo.versao_descoberta(pasta), desc1)
             self.assertTrue(all(c["versao_descoberta"] == catalogo.versao_descoberta(pasta)
                                 for c in catalogo.carregar(pasta)))
 
