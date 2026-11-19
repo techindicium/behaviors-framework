@@ -126,6 +126,20 @@ class Manual(Base):
         self.assertEqual(r["descoberta"]["rodadas_vencidas"], 1)
         self.assertFalse(self.rodada().exists())
 
+    def test_a_rodada_aberta_tarde_vence_pela_conversa_mais_antiga(self):
+        """Crítica da aa (ponto 2): o texto mascarado da rodada não dura mais que a conversa de origem. A rodada aberta
+        em 25/11 sobre conversas coletadas em 01/11 vence com elas (30 dias), e não 30 dias depois de abrir."""
+        (self.restrito / "conversas" / DIA).rename(self.restrito / "conversas" / "2026-11-01")
+        aberta = d.pasta_da_rodada(self.restrito, "2026-11-25T09:00:00Z")
+        self.assertEqual(self.rodar(carregado_em="2026-11-25T09:00:00Z")["descoberta"]["passo"],
+                         "aguardando observador")
+        r = self.rodar(carregado_em="2026-12-01T09:00:00Z")  # 30 dias da conversa: ainda vale
+        self.assertNotIn("rodadas_vencidas", r["descoberta"])
+        self.assertEqual(r["descoberta"]["passo"], "aguardando observador")
+        r = self.rodar(carregado_em="2026-12-02T09:00:00Z")  # 31 dias da conversa, 7 da rodada
+        self.assertEqual(r["descoberta"]["rodadas_vencidas"], 1)
+        self.assertFalse(aberta.exists())
+
     def test_sem_cadastro_ou_sem_restrito_nao_roda(self):
         r = job.rodar(self.destino(), em=EM, sal=SAL, restrito=self.restrito, carregado_em=AGORA)
         self.assertNotIn("descoberta", r)

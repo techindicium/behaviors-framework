@@ -329,6 +329,21 @@ def _pendentes(rodada: Path, etapa: str) -> int:
                for l in lista if l.strip())
 
 
+def _dia_mais_antigo(rodada: Path, restrito: Path) -> dt.date:
+    """O dia da pasta de coleta da conversa mais antiga da amostra da rodada, o mesmo que a parte 11 usa para apagar
+    a conversa (`reter`). A conversa que a parte 11 já apagou conta como vencida; sem amostra legível, vale o dia em
+    que a rodada abriu."""
+    pasta_de = {a.stem: a.parent.parent.name for a in (restrito / "conversas").glob("*/*/*.jsonl")
+                if _DIA.fullmatch(a.parent.parent.name)}
+    try:
+        ids = [a["conversa_id"] for a in json.loads((rodada / "amostra.json").read_bytes().decode("utf-8"))]
+    except (OSError, ValueError, KeyError, TypeError):
+        ids = []
+    if any(i not in pasta_de for i in ids):
+        return dt.date.min
+    return min(dt.date.fromisoformat(d) for d in [pasta_de[i] for i in ids] + [rodada.name])
+
+
 def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dict, carregado_em: str,
                       modelo=None) -> tuple[dict, list]:
     """3e: (resumo, uso). Avança a rodada da descoberta aberta até onde der, ou abre uma com as conversas que chegaram
@@ -340,8 +355,8 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
     resumo: dict = {}
     hoje = dt.date.fromisoformat(carregado_em[:10])
     vencidas = [p for p in abertas if _DIA.fullmatch(p.name)
-                and (hoje - dt.date.fromisoformat(p.name)).days > config["retencao"]["conversas_dias"]]
-    for p in vencidas:  # o texto mascarado da rodada tem o prazo das conversas: a parada há mais tempo sai
+                and (hoje - _dia_mais_antigo(p, restrito)).days > config["retencao"]["conversas_dias"]]
+    for p in vencidas:  # o texto mascarado da rodada não dura mais que a conversa de origem mais antiga dela
         shutil.rmtree(p)
     if vencidas:
         resumo["rodadas_vencidas"] = len(vencidas)
