@@ -3,7 +3,7 @@ do destino. Agnóstico: o nome da plataforma de dados só aparece em `adaptadore
 
 O módulo tem as tabelas, o leitor da semântica e os adaptadores dele, e não importa de `plataforma/tabelas/` (D-P23):
 as regras que valem lá valem aqui, escritas de novo:
-- **cinco tipos neutros** (`TIPOS`); o adaptador grava cada um no tipo da plataforma. As listas vão como texto
+- **seis tipos neutros** (`TIPOS`); o adaptador grava cada um no tipo da plataforma. As listas vão como texto
   separado por vírgula;
 - **nomes só pela `nome_valido`**: nada de texto livre no SQL;
 - **idempotente:** o destino grava por `MERGE` na chave; rodar de novo não duplica;
@@ -47,7 +47,7 @@ from datetime import timedelta
 
 import contrato
 
-TIPOS = ("texto", "inteiro", "logico", "data", "data_hora")
+TIPOS = ("texto", "inteiro", "logico", "data", "data_hora", "decimal")
 # `origem_cadastro` (§6.1): o cadastro (`instalacao`, `bep`) ou as fontes da fase 1 (`sintetico`, `teste_r2`). Só a
 # pessoa das fontes da fase 1 sai da tabela quando fica sem conversa julgada; a do cadastro fica (3b)
 ORIGENS_CADASTRO = ("instalacao", "bep")
@@ -125,22 +125,32 @@ TABELAS = {
         (("fonte", "texto"), ("marca", "texto"), ("linha", "inteiro"), ("motivo", "texto"),
          ("carregado_em", "data_hora")),
         ("fonte", "marca", "linha")),
-    # o controle da 3b (§6.4). Prova do apagar, sem de quem era; `expurgo_ate` é quando o histórico da plataforma
-    # deixa de ter as linhas (B2 da 7a)
+    # o controle da 3b (§6.4). Prova do apagar, sem de quem era; `expurgo_ate` é a estimativa de quando o histórico
+    # da plataforma deixa de ter as linhas, e `expurgo_confirmado_em`, a prova (B2 e B2-b da 7a); `linhas_apagadas_em`
+    # só sai depois de todos os DELETE do pedido, e sem ela não há confirmação (B5)
     "capacitacao_exclusao_registro": (
         (("pedido_id", "texto"), ("pedido_em", "data"), ("executado_em", "data_hora"), ("tabelas_afetadas", "texto"),
-         ("expurgo_ate", "data_hora")),
+         ("linhas_apagadas_em", "data_hora"), ("expurgo_ate", "data_hora"), ("expurgo_confirmado_em", "data_hora")),
         ("pedido_id",)),
     # cada leitura do individual pelo time de enablement, gravada antes de ler
     "capacitacao_acesso_individual_registro": (
         (("acesso_id", "texto"), ("pessoa_id", "texto"), ("leitor_papel", "texto"), ("leitor_ref", "texto"),
          ("motivo", "texto"), ("pedido_ref", "texto"), ("tabelas_lidas", "texto"), ("em", "data_hora")),
         ("acesso_id",)),
-    # o custo de cada rodada, sem pessoa
+    # o custo do mês, sem pessoa e sem rodada (D106, X5 e Y1 da 7a; `custo_rodada.py`). As colunas de custo são as do
+    # `monitoramento/custo.py` (COLUNAS), na mesma ordem
     "capacitacao_carga_custo": (
-        (("carregado_em", "data_hora"), ("etapa", "texto"), ("conversas", "inteiro"), ("tokens_entrada", "inteiro"),
-         ("tokens_saida", "inteiro"), ("fora_por_teto", "inteiro"), ("fora_por_orcamento", "inteiro")),
-        ("carregado_em", "etapa")),
+        (("carregado_em", "data_hora"), ("mes", "data"), ("etapa", "texto"),
+         ("origem_uso", "texto"), ("pessoas", "texto"), ("atrasado", "logico"),
+         ("conversas", "inteiro"), ("fora_por_teto", "inteiro"), ("fora_por_orcamento", "inteiro"),
+         ("modelo", "texto"), ("tokens_entrada", "inteiro"), ("tokens_saida", "inteiro"),
+         ("tokens_cache_lido", "inteiro"), ("tokens_cache_gravado_5m", "inteiro"),
+         ("tokens_cache_gravado_1h", "inteiro"), ("custo_usd", "decimal"), ("custo_entrada_brl", "decimal"),
+         ("custo_saida_brl", "decimal"), ("custo_cache_lido_brl", "decimal"), ("custo_cache_gravado_brl", "decimal"),
+         ("custo_brl", "decimal"), ("economia_cache_usd", "decimal"), ("economia_cache_brl", "decimal"),
+         ("precos_versao", "inteiro"), ("cambio", "decimal"), ("custo_usd_fonte", "decimal"),
+         ("diverge_da_fonte", "logico")),
+        ("mes", "etapa", "modelo")),
 }
 INDIVIDUAIS = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado")
 AGREGADOS = ("comportamento_catalogo", "capacitacao_pratica", "capacitacao_nivel", "capacitacao_cobertura",
@@ -149,12 +159,20 @@ AGREGADOS = ("comportamento_catalogo", "capacitacao_pratica", "capacitacao_nivel
 DA_EMPRESA = AGREGADOS[1:]
 CONTROLE = ("capacitacao_carga_estado", "capacitacao_carga_recusada", "capacitacao_exclusao_registro",
             "capacitacao_acesso_individual_registro", "capacitacao_carga_custo")
+# o apagar (§6.4): as tabelas onde ele procura a pessoa. N8 da 7a: toda tabela com `pessoa_id` tem de estar aqui (há
+# teste); no registro de acessos, o `pessoa_id` vira nulo em vez de a linha sair (B1)
+DO_APAGAR = INDIVIDUAIS + ("capacitacao_acesso_individual_registro",)
 # as colunas de uma versão anterior da carga: a tabela assim é nossa, e recriar é com o OK do admin
-VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem", "carregado_em")}
+VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem", "carregado_em"),
+                      # a da 1c, com zeros fixos (3b-custo)
+                      "capacitacao_carga_custo": ("carregado_em", "etapa", "conversas", "tokens_entrada",
+                                                  "tokens_saida", "fora_por_teto", "fora_por_orcamento")}
 # a consulta individual (§6.4, §6.6 revista): o motivo único e as tabelas que se podem pedir
 MOTIVO_CONSULTA = "contestacao_a_pedido"
 TABELAS_CONSULTA = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado")
 ETAPAS_CUSTO = ("juiz", "segunda_leitura", "descoberta")
+# B5: o pedido de apagar que começou, não terminou e saiu do cadastro (a contagem no resumo; o job sai falho)
+EXCLUSAO_INCOMPLETA = "exclusao_incompleta"
 
 # E1: os códigos fechados do motivo. Cada mensagem do `validar_consolidado` vira um deles pelo pedaço fixo do texto;
 # a que nenhum pedaço reconhece vira `outro`. O valor e o nome da chave nunca vão à tabela.
@@ -313,22 +331,66 @@ class Destino:
 
     nome = ""
     # B2 da 7a: se a plataforma guarda as versões anteriores da tabela, a linha apagada se lê até a limpeza do
-    # histórico. O adaptador declara isso e o prazo (a retenção configurada da plataforma, nunca forçada a zero)
+    # histórico. O adaptador declara isso e o prazo (a retenção da plataforma, nunca forçada a zero)
     guarda_historico = False
     retencao_historico_horas = 0
 
-    def expurgo_ate(self, executado_em: str) -> str:
-        """Quando o histórico deixa de ter as linhas apagadas em `executado_em`: o próprio instante, sem histórico; com
-        ele, o instante mais a retenção e mais um dia, porque a limpeza roda na carga, uma vez por dia."""
+    def retencao_horas(self, tabelas) -> int:
+        """A retenção do histórico que vale para as tabelas (B2-b.3: no adaptador com histórico, a maior entre a da
+        Instalação e a das próprias tabelas)."""
+        return self.retencao_historico_horas
+
+    def expurgo_ate(self, executado_em: str, horas: int | None = None) -> str:
+        """A estimativa de quando o histórico deixa de ter as linhas apagadas em `executado_em`: o próprio instante, sem
+        histórico; com ele, o instante mais a retenção e mais um dia, se a carga rodar todo dia. A prova é o
+        `expurgo_confirmado_em`."""
         agora = contrato.instante_utc(executado_em)
         if not self.guarda_historico:
             return contrato.texto_utc(agora)
-        return contrato.texto_utc(agora + timedelta(hours=self.retencao_historico_horas + 24))
+        horas = self.retencao_historico_horas if horas is None else horas
+        return contrato.texto_utc(agora + timedelta(hours=horas + 24))
 
     def limpar_historico(self, tabelas) -> None:
-        """Limpa o histórico das tabelas, com a retenção configurada da plataforma. Sem histórico, nada."""
+        """Limpa o histórico das tabelas, com a retenção da plataforma. Sem histórico, nada."""
         if self.guarda_historico:
             raise NotImplementedError
+
+    def pendentes_de_expurgo(self) -> list[dict]:
+        """As linhas de `capacitacao_exclusao_registro` sem `expurgo_confirmado_em`."""
+        raise NotImplementedError
+
+    def confirmar_expurgo(self, pedido_ids: list[str], em: str) -> None:
+        """Grava `expurgo_confirmado_em` = `em` nesses pedidos."""
+        raise NotImplementedError
+
+    def limpar_pendentes(self, agora: str, pedidos_no_cadastro=()) -> dict:
+        """B2-b.2: a limpeza segue o registro do apagar, e não o cadastro. Enquanto houver pedido sem
+        `expurgo_confirmado_em`, toda rodada limpa o histórico das tabelas afetadas, e confirma o pedido cuja
+        retenção já passou desde que as linhas saíram: a limpeza desta rodada é a que tira as linhas dele. A carga
+        parada só atrasa a confirmação; ela não acontece antes.
+
+        B5 da 7a: só se confirma o pedido com `linhas_apagadas_em` (todos os DELETE terminaram). O pedido sem ela e
+        fora de `pedidos_no_cadastro` (os `pedido_id` do cadastro desta rodada, que refaz o apagar) não tem como
+        terminar: sai como `exclusao_incompleta`, uma contagem, e o job sai falho. Com `pedidos_no_cadastro` None (o
+        cadastro não se leu nesta rodada), não se sabe quem saiu, e nada é contado."""
+        pendentes = self.pendentes_de_expurgo()
+        if not pendentes:
+            return {"pendentes": 0, "confirmados": 0}
+        tabelas = sorted({t for p in pendentes for t in str(p["tabelas_afetadas"] or "").split(",") if t})
+        self.limpar_historico(tabelas)
+        horas = self.retencao_horas(tabelas)
+        limite = contrato.instante_utc(agora) - timedelta(hours=horas)
+        prontos = sorted(p["pedido_id"] for p in pendentes if p.get("linhas_apagadas_em")
+                         and contrato.instante_utc(p["linhas_apagadas_em"]) <= limite)
+        if prontos:
+            self.confirmar_expurgo(prontos, agora)
+        resumo = {"pendentes": len(pendentes) - len(prontos), "confirmados": len(prontos), "retencao_horas": horas}
+        no_cadastro = None if pedidos_no_cadastro is None else set(pedidos_no_cadastro)
+        incompletos = [] if no_cadastro is None else [p for p in pendentes if not p.get("linhas_apagadas_em")
+                                                      and p["pedido_id"] not in no_cadastro]
+        if incompletos:
+            resumo[EXCLUSAO_INCOMPLETA] = len(incompletos)
+        return resumo
 
     def preparar(self) -> None:
         raise NotImplementedError
@@ -350,11 +412,16 @@ class Destino:
 
     def apagar_pessoas(self, pedidos: list[dict], executado_em: str) -> int:
         """O apagar (§5.2): `pedidos` = [{pessoa_id, pedido_id, pedido_em}]. Tira as linhas dessas pessoas das quatro
-        individuais, também as de rodadas anteriores; troca o `pessoa_id` por nulo em
-        `capacitacao_acesso_individual_registro`, que fica como prova de auditoria (B1 da 7a); e grava em
-        `capacitacao_exclusao_registro` uma linha por pedido que tirou alguma coisa (`pedido_id`, `pedido_em`,
-        `executado_em`, as tabelas afetadas, `expurgo_ate`), sem o `pessoa_id`. Com histórico, termina pela limpeza
-        dele (`limpar_historico`). Devolve quantos pedidos registrou. Rodar de novo não acha nada e não registra."""
+        individuais, também as de rodadas anteriores, e troca o `pessoa_id` por nulo em
+        `capacitacao_acesso_individual_registro`, que fica como prova de auditoria (B1 da 7a).
+        O registro em `capacitacao_exclusao_registro` (`pedido_id`, `pedido_em`, `executado_em`, as tabelas afetadas,
+        `expurgo_ate`, `expurgo_confirmado_em`), sem o `pessoa_id`, sai **antes** de apagar, para o pedido que achou
+        alguma coisa e ainda não tem linha (N1: o `pedido_id` é determinístico, e a retomada acha a exclusão pela
+        metade). Depois de todos os DELETE e do UPDATE do pedido, o registro ganha `linhas_apagadas_em` (B5); o
+        pedido que não acha mais nada e tem o registro sem ela (caiu entre o último DELETE e essa marca) também a
+        ganha. Com histórico, termina pela limpeza dele (`limpar_historico`) e deixa a confirmação para o
+        `limpar_pendentes`; sem histórico, confirma no ato. Devolve quantos pedidos registrou agora. Rodar de novo não
+        acha nada e não registra."""
         raise NotImplementedError
 
     def individuais(self) -> dict[str, list[dict]]:

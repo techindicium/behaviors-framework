@@ -168,8 +168,9 @@ class Coleta(Base):
         conteudo = (self.restrito / arquivos[0]).read_bytes()
         self.assertNotIn(b"\r\n", conteudo)
         self.assertNotIn(A.encode(), conteudo)
-        self.assertEqual(self.consulta("SELECT etapa, conversas, fora_por_teto, fora_por_orcamento FROM "
-                                       "capacitacao_carga_custo"), [("juiz", 0, 0, 0)])
+        # Y1: nenhuma linha por rodada; o uso vai ao total do mês, no restrito
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM capacitacao_carga_custo"), [(0,)])
+        self.assertEqual(r["custo"]["acumulada_em"], "2026-11-01")
 
     def test_a_conversa_ja_julgada_com_as_mesmas_versoes_nao_volta(self):
         cid = contrato.conversa_id("sessao-1", SAL)
@@ -202,6 +203,102 @@ class Coleta(Base):
         self.assertFalse(self.restrito.exists())
 
 
+CINCO = [f"pessoa-{i}@exemplo.invalid" for i in range(5)]
+PRECOS = {"esquema": "precos/1", "versao": 2, "vigencia": "2026-11-01", "origem": "api", "moeda": "USD",
+          "cambio_brl": 5.0, "modelos": {"modelo-a": {"entrada": 3, "saida": 15, "cache_lido": 0.3,
+                                                      "cache_gravado_5m": 3.75, "cache_gravado_1h": 6}}}
+USO = [{"dimensao": "d1", "modelo": "modelo-a", "chamadas": 5, "tokens_entrada": 1_000_000, "tokens_saida": 0,
+        "tokens_cache_lido": 0, "tokens_cache_gravado_5m": 0, "tokens_cache_gravado_1h": 0}]
+
+
+class Custo(Base):
+    """3b-custo (D106; X2, X5 e Y1 da 7a): nenhuma linha por rodada; o mês sai fechado, com k = 5, e congela."""
+
+    def rodar_cinco(self, **k):
+        f = Fonte([sessao(i, p) for i, p in enumerate(CINCO)])
+        return self.rodar(cadastro=Cadastro(*(aceite(p) for p in CINCO)), fontes=[f], **k)
+
+    def linhas(self, onde="1 = 1"):
+        cols = "mes, etapa, origem_uso, pessoas, conversas, modelo, tokens_entrada, custo_usd"
+        return self.consulta(f"SELECT {cols} FROM capacitacao_carga_custo WHERE {onde} ORDER BY etapa, origem_uso")
+
+    def test_y1_a_rodada_nao_grava_linha_so_soma_ao_mes(self):
+        r = self.rodar_cinco()
+        self.assertEqual(self.linhas(), [])
+        self.assertEqual(r["custo"]["acumulada_em"], "2026-11-01")
+        self.rodar(carregado_em="2026-12-08T09:00:00Z")
+        self.assertEqual(self.linhas(), [("2026-11-01", "coleta", "contagem", "5-9", 5, "nenhum", None, None),
+                                         ("2026-11-01", "juiz", "sem_uso", "5-9", None, "desconhecido", None, None)])
+
+    def test_y1_nenhuma_combinacao_das_linhas_devolve_a_rodada_retida(self):
+        """O ataque da Y1: muitas rodadas grandes e uma de uma pessoa no mesmo mês. Só o total sai."""
+        import custo_rodada
+        uso = [{"dimensao": "d1", "modelo": "modelo-a", "tokens_entrada": 70_000}]
+        for dia in range(1, 21):
+            custo_rodada.acumular(self.restrito, f"2026-11-{dia:02d}T09:00:00Z", [f"g{i}" for i in range(6)],
+                                  {"conversas": 6}, uso)
+        custo_rodada.acumular(self.restrito, "2026-11-25T09:00:00Z", ["sozinha"], {"conversas": 1}, uso)
+        self.rodar(carregado_em="2026-12-08T09:00:00Z")
+        linhas = self.consulta("SELECT carregado_em, etapa, conversas, tokens_entrada FROM capacitacao_carga_custo "
+                               "ORDER BY etapa")
+        self.assertEqual(linhas, [("2026-12-08T09:00:00Z", "coleta", 121, None),
+                                  ("2026-12-08T09:00:00Z", "juiz", None, 21 * 70_000)])
+
+    def test_mes_com_menos_de_cinco_pessoas_suprime_tudo_tambem_a_contagem(self):
+        import custo_rodada
+        custo_rodada.acumular(self.restrito, "2026-11-10T09:00:00Z", ["p1", "p2"], {"conversas": 3},
+                              [{"dimensao": "d1", "modelo": "modelo-a", "tokens_entrada": 100}])
+        self.rodar(carregado_em="2026-12-08T09:00:00Z")
+        self.assertEqual(self.linhas(), [("2026-11-01", "coleta", "contagem", "<5", None, "nenhum", None, None),
+                                         ("2026-11-01", "juiz", "modelo", "<5", None, "modelo-a", None, None)])
+
+    def test_sem_restrito_nao_ha_custo(self):
+        f = Fonte([sessao(i, p) for i, p in enumerate(CINCO)])
+        r = job.rodar(self.destino(), em=EM, sal=SAL, carregado_em=AGORA, restrito=None,
+                      cadastro=Cadastro(*(aceite(p) for p in CINCO)), fontes=[f])
+        self.assertTrue(r["custo"]["sem_restrito"])
+        self.assertEqual(self.linhas(), [])
+
+    def test_o_mes_sai_fechado_uma_vez_e_sem_quem(self):
+        from monitoramento import custo as preco
+        precos = preco.conferir_precos(PRECOS)
+        self.rodar_cinco(uso_do_modelo=USO, precos=precos)
+        self.rodar(carregado_em="2026-12-07T09:00:00Z", precos=precos)  # antes da folga: o mês não sai
+        self.assertEqual(self.linhas(), [])
+        self.rodar(carregado_em="2026-12-08T09:00:00Z", precos=precos)
+        mes = self.linhas()
+        self.assertEqual([m[1:] for m in mes], [("coleta", "contagem", "5-9", 5, "nenhum", None, None),
+                                                ("juiz", "modelo", "5-9", None, "modelo-a", 1_000_000, 3.0)])
+        self.rodar(carregado_em="2026-12-09T09:00:00Z", precos=precos)  # congelado: não volta a sair
+        self.assertEqual(self.linhas(), mes)
+        guardado = (self.restrito / "custo" / "2026-11.json").read_bytes().decode("utf-8")
+        self.assertNotIn(contrato.pessoa_id(CINCO[0], SAL), guardado)
+        # a rodada que cai num mês já publicado vai ao seguinte, marcada
+        self.rodar_cinco(carregado_em="2026-11-30T10:00:00Z", rejulgar=True)
+        self.assertEqual(json.loads((self.restrito / "custo" / "2026-12.json").read_bytes())["atrasado"], True)
+
+    def test_o_apagar_tira_a_pessoa_do_total_aberto(self):
+        import custo_rodada
+        self.rodar_cinco()
+        pid = contrato.pessoa_id(CINCO[0], SAL)
+        self.assertEqual(custo_rodada.tirar_pessoas(self.restrito, {pid}), 1)
+        self.assertNotIn(pid, (self.restrito / "custo" / "2026-11.json").read_bytes().decode("utf-8"))
+
+    def test_c4_nenhum_custo_por_pessoa_conversa_ou_dia(self):
+        colunas = {c for c, _ in tp.TABELAS["capacitacao_carga_custo"][0]}
+        self.assertFalse(colunas & {"pessoa_id", "conversa_id", "time_id", "time_id_no_momento", "dia", "dimensao",
+                                    "periodo"})
+        julgada = {c for c, _ in tp.TABELAS["conversa_julgada"][0]}
+        self.assertFalse({c for c in julgada if c.startswith(("tokens", "custo"))})
+        for t, (cols, _) in tp.TABELAS.items():
+            if t != "capacitacao_carga_custo":
+                self.assertFalse({c for c, _ in cols if c.startswith("custo")}, t)
+
+    def test_n8_toda_tabela_com_pessoa_id_esta_no_apagar(self):
+        com_pessoa = {t for t, (cols, _) in tp.TABELAS.items() if "pessoa_id" in {c for c, _ in cols}}
+        self.assertEqual(com_pessoa, set(tp.DO_APAGAR))
+
+
 class TetoEOrcamento(Base):
     def test_teto_por_pessoa_e_orcamento_pela_ordem_do_id(self):
         cs = [{"pessoa_id": p, "conversa_id": f"{p}-{i}"} for p in ("p1", "p2") for i in range(3)]
@@ -217,8 +314,12 @@ class TetoEOrcamento(Base):
                        config={"teto_por_pessoa": 2, "orcamento_conversas": 2})
         self.assertEqual((r["coleta"]["para_o_juiz"], r["coleta"]["fora_por_teto"], r["coleta"]["fora_por_orcamento"]),
                          (2, 2, 1))
-        self.assertEqual(self.consulta("SELECT fora_por_teto, fora_por_orcamento FROM capacitacao_carga_custo"),
-                         [(2, 1)])
+        # Y1: duas pessoas; as contagens vão só ao total do mês, e saem quando ele fechar (suprimidas, < 5)
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM capacitacao_carga_custo"), [(0,)])
+        self.rodar(carregado_em="2026-12-08T09:00:00Z")
+        self.assertEqual(self.consulta("SELECT mes, pessoas, conversas, fora_por_teto FROM "
+                                       "capacitacao_carga_custo WHERE origem_uso = 'contagem'"),
+                         [("2026-11-01", "<5", None, None)])
 
     def test_configuracao_errada_falha_antes_de_gravar(self):
         for errado in ({"teto_por_pessoa": 0}, {"orcamento_conversas": -1}, {"retencao": {"conversas_dias": 0}}):
@@ -251,6 +352,122 @@ class Apagar(Base):
         registro = self.consulta("SELECT pedido_em, executado_em, expurgo_ate FROM capacitacao_exclusao_registro")
         self.assertEqual(registro, [("2026-11-29", "2026-12-01T09:00:00Z", "2026-12-01T09:00:00Z")])
         self.assertNotEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada WHERE pessoa_id = ?", (PA,)), [(0,)])
+
+
+class ComHistorico(sqlite.Adaptador):
+    """O dublê SQLite fingindo uma plataforma com histórico de 168 h: anota cada limpeza."""
+    guarda_historico = True
+    retencao_historico_horas = 168
+
+    def __init__(self, config, limpezas):
+        super().__init__(config)
+        self.limpezas = limpezas
+
+    def limpar_historico(self, tabelas):
+        self.limpezas.append(list(tabelas))
+
+
+class Expurgo(Base):
+    """B2-b.2 da 7a: a limpeza segue o registro do apagar, e não o cadastro; a confirmação só depois da retenção."""
+
+    def setUp(self):
+        super().setUp()
+        self.limpezas = []
+
+    def destino(self):
+        return ComHistorico({"arquivo": self.arquivo, "texto_livre": "nao"}, self.limpezas)
+
+    def apagar_b(self):
+        self.rodar(entrada=self.entrada(consolidado_de_a_e_b()))
+        pedido = Cadastro(aceite(A), aceite(B, "revogado", "2026-11-29", apagar=True))
+        r = self.rodar(cadastro=pedido, carregado_em="2026-12-01T09:00:00Z")
+        self.assertEqual(r["cadastro"]["pedidos_de_apagar_executados"], 1)
+        (ate, confirmado), = self.consulta("SELECT expurgo_ate, expurgo_confirmado_em FROM "
+                                           "capacitacao_exclusao_registro")
+        self.assertEqual((ate, confirmado), ("2026-12-09T09:00:00Z", None))
+        self.assertEqual(r["expurgo"], {"pendentes": 1, "confirmados": 0, "retencao_horas": 168})
+        return len(self.limpezas)
+
+    def test_a_pessoa_tirada_do_cadastro_segue_sendo_limpa_ate_a_confirmacao(self):
+        antes = self.apagar_b()
+        sem_b = Cadastro(aceite(A))  # o admin tirou a pessoa do cadastro
+        r = self.rodar(cadastro=sem_b, carregado_em="2026-12-05T09:00:00Z")
+        self.assertEqual(r["expurgo"]["pendentes"], 1)
+        self.assertEqual(len(self.limpezas), antes + 1)
+        r = self.rodar(cadastro=sem_b, carregado_em="2026-12-08T09:00:00Z")  # 168 h depois do apagar
+        self.assertEqual(r["expurgo"]["confirmados"], 1)
+        self.assertEqual(self.consulta("SELECT expurgo_confirmado_em FROM capacitacao_exclusao_registro"),
+                         [("2026-12-08T09:00:00Z",)])
+        depois = len(self.limpezas)
+        r = self.rodar(cadastro=sem_b, carregado_em="2026-12-09T09:00:00Z")
+        self.assertEqual((r["expurgo"], len(self.limpezas)), ({"pendentes": 0, "confirmados": 0}, depois))
+
+    def test_a_carga_pausada_confirma_quando_volta(self):
+        self.apagar_b()
+        # a carga ficou parada um mês: a confirmação é a da primeira limpeza depois de voltar, e não a estimativa
+        r = self.rodar(carregado_em="2027-01-02T09:00:00Z")
+        self.assertEqual(r["expurgo"]["confirmados"], 1)
+        self.assertEqual(self.consulta("SELECT expurgo_ate, expurgo_confirmado_em FROM capacitacao_exclusao_registro"),
+                         [("2026-12-09T09:00:00Z", "2027-01-02T09:00:00Z")])
+
+    def sem_a_marca(self):
+        """Finge a rodada que caiu entre o registro e o fim dos DELETE: o registro fica sem `linhas_apagadas_em`."""
+        c = sqlite3.connect(str(self.arquivo))
+        try:
+            c.execute("UPDATE capacitacao_exclusao_registro SET linhas_apagadas_em = NULL")
+            c.commit()
+        finally:
+            c.close()
+
+    def test_o_apagar_marca_as_linhas_apagadas(self):
+        self.apagar_b()
+        self.assertEqual(self.consulta("SELECT linhas_apagadas_em FROM capacitacao_exclusao_registro"),
+                         [("2026-12-01T09:00:00Z",)])
+
+    def test_b5_fora_do_cadastro_sem_a_marca_nao_confirma_e_falha(self):
+        """B5 da 7a: sem `linhas_apagadas_em` e fora do cadastro, a prova não sai, e o job sai falho."""
+        self.apagar_b()
+        self.sem_a_marca()
+        sem_b = Cadastro(aceite(A))
+        for quando in ("2026-12-08T09:00:00Z", "2027-01-02T09:00:00Z"):
+            r = self.rodar(cadastro=sem_b, carregado_em=quando)
+            self.assertEqual(r["expurgo"]["confirmados"], 0)
+            self.assertEqual(r["expurgo"][tp.EXCLUSAO_INCOMPLETA], 1)
+            self.assertIn(tp.EXCLUSAO_INCOMPLETA, r["falha"])
+        self.assertEqual(self.consulta("SELECT expurgo_confirmado_em FROM capacitacao_exclusao_registro"), [(None,)])
+
+    def test_b5_com_o_pedido_no_cadastro_a_rodada_seguinte_termina(self):
+        self.apagar_b()
+        self.sem_a_marca()
+        pedido = Cadastro(aceite(A), aceite(B, "revogado", "2026-11-29", apagar=True))
+        r = self.rodar(cadastro=pedido, carregado_em="2026-12-02T09:00:00Z")
+        self.assertNotIn(tp.EXCLUSAO_INCOMPLETA, r["expurgo"])
+        self.assertNotIn("falha", r)
+        self.assertEqual(self.consulta("SELECT linhas_apagadas_em FROM capacitacao_exclusao_registro"),
+                         [("2026-12-02T09:00:00Z",)])
+        # a retenção conta desde a marca, e não desde o registro
+        self.assertEqual(self.rodar(cadastro=pedido, carregado_em="2026-12-08T09:00:00Z")["expurgo"]["confirmados"], 0)
+        self.assertEqual(self.rodar(cadastro=pedido, carregado_em="2026-12-09T09:00:00Z")["expurgo"]["confirmados"], 1)
+
+    def test_b5_cadastro_ilegivel_nao_conta_incompleta(self):
+        self.apagar_b()
+        self.sem_a_marca()
+
+        class Quebrado(cadastro_mod.Cadastro):
+            def ler(self):
+                raise OSError("sem acesso")
+        r = self.rodar(cadastro=Quebrado(), carregado_em="2026-12-08T09:00:00Z")
+        self.assertNotIn(tp.EXCLUSAO_INCOMPLETA, r["expurgo"])
+        self.assertEqual(r["expurgo"]["confirmados"], 0)
+
+    def test_o_pedido_id_e_o_mesmo_para_o_mesmo_pedido(self):
+        self.assertEqual(job.pedido_id(PB, "2026-11-29", SAL), job.pedido_id(PB, "2026-11-29", SAL))
+        self.assertNotEqual(job.pedido_id(PB, "2026-11-29", SAL), job.pedido_id(PB, "2026-11-30", SAL))
+        self.assertNotEqual(job.pedido_id(PB, "2026-11-29", SAL), job.pedido_id(PB, "2026-11-29", b"outro-sal"))
+        self.assertRegex(job.pedido_id(PB, "2026-11-29", SAL), r"^[0-9a-f]{32}$")
+        self.apagar_b()
+        (registrado,), = self.consulta("SELECT pedido_id FROM capacitacao_exclusao_registro")
+        self.assertEqual(registrado, job.pedido_id(PB, "2026-11-29", SAL))
 
 
 class Agregados(Base):
@@ -357,6 +574,29 @@ class Manual(Base):
         self.assertEqual(r["fontes"]["manual"]["linhas"], 0)
         r = self.rodar(cadastro=Cadastro(aceite(A), aceite(B, time_id="time-2")), manual=dois)
         self.assertTrue(r["fontes"]["manual"]["pulada"])
+
+    def test_sem_cadastro_o_manual_falha_antes_de_ler(self):
+        """B4 da 7a (a sonda): seis pessoas de verdade (`aceite_ref` T1-…) numa pasta exportada, sem cadastro."""
+        linhas = sintetico.gerar(3, 6)
+        for l in linhas:
+            if l["tipo"] == "conversa":
+                l["aceite_ref"] = "T1-2026-10-01"
+        pasta = self.pasta / "manual"
+        pasta.mkdir()
+        contrato.gravar_jsonl(linhas, pasta / "a.jsonl")
+        with mock.patch.object(job, "ler_manual", side_effect=AssertionError("leu a pasta")), \
+                self.assertRaises(ValueError):
+            self.rodar(manual=pasta)
+        self.assertFalse(self.arquivo.exists())
+
+    def test_quem_pediu_para_apagar_nao_volta_pelo_manual(self):
+        pasta = self.pasta / "manual"
+        pasta.mkdir()
+        contrato.gravar_jsonl(consolidado_de_a_e_b(), pasta / "a.jsonl")
+        pedido = Cadastro(aceite(A), aceite(B, "revogado", "2026-11-29", apagar=True))
+        r = self.rodar(cadastro=pedido, manual=pasta)
+        self.assertEqual({p for (p,) in self.consulta("SELECT DISTINCT pessoa_id FROM conversa_julgada")}, {PA})
+        self.assertGreater(r["fontes"]["manual"]["motivos"]["sem_aceite"], 0)
 
     def test_pasta_vazia_falha(self):
         vazia = self.pasta / "vazia"

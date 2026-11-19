@@ -312,7 +312,12 @@
       "en": null
      },
      "formato": "texto: <5, 5-9, 10-19, ou o número de 20 em diante (R5)",
-     "de_onde": "agregados.py"
+     "de_onde": "agregados.py",
+     "medida": true,
+     "nao_mede": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
     },
     "pessoas_praticam": {
      "descricao": {
@@ -320,7 +325,12 @@
       "en": null
      },
      "formato": "texto: <5, 5-9, 10-19, ou o número de 20 em diante (R5)",
-     "de_onde": "agregados.py"
+     "de_onde": "agregados.py",
+     "medida": true,
+     "nao_mede": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
     },
     "taxa_pessoas": {
      "descricao": {
@@ -328,7 +338,12 @@
       "en": null
      },
      "formato": "inteiro de 0 a 100, ou nulo",
-     "de_onde": "agregados.py"
+     "de_onde": "agregados.py",
+     "medida": true,
+     "nao_mede": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
     },
     "gatilhos_com_teto": {
      "descricao": {
@@ -336,7 +351,12 @@
       "en": null
      },
      "formato": "inteiro ou nulo",
-     "de_onde": "agregados.py"
+     "de_onde": "agregados.py",
+     "medida": true,
+     "nao_mede": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
     },
     "praticou_com_teto": {
      "descricao": {
@@ -344,7 +364,12 @@
       "en": null
      },
      "formato": "inteiro ou nulo",
-     "de_onde": "agregados.py"
+     "de_onde": "agregados.py",
+     "medida": true,
+     "nao_mede": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
     },
     "conduzidas": {
      "descricao": {
@@ -352,7 +377,12 @@
       "en": null
      },
      "formato": "inteiro ou nulo",
-     "de_onde": "pessoa_ocorrencia.conduzida"
+     "de_onde": "pessoa_ocorrencia.conduzida",
+     "medida": true,
+     "nao_mede": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
     },
     "suprimida": {
      "descricao": {
@@ -457,7 +487,12 @@
       "en": null
      },
      "formato": "texto: 0, 5-9, 10-19, ou o número de 20 em diante (R5)",
-     "de_onde": "agregados.py"
+     "de_onde": "agregados.py",
+     "medida": true,
+     "nao_mede": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
     },
     "reavaliadas_trimestre": {
      "descricao": {
@@ -465,7 +500,12 @@
       "en": null
      },
      "formato": "texto: <5, 5-9, 10-19, ou o número de 20 em diante (R5)",
-     "de_onde": "agregados.py"
+     "de_onde": "agregados.py",
+     "medida": true,
+     "nao_mede": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
     },
     "movimento_trimestre": {
      "descricao": {
@@ -473,7 +513,12 @@
       "en": null
      },
      "formato": "inteiro de 0 a 100, ou nulo",
-     "de_onde": "agregados.py"
+     "de_onde": "agregados.py",
+     "medida": true,
+     "nao_mede": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
     },
     "suprimida": {
      "descricao": {
@@ -577,7 +622,12 @@
       "en": null
      },
      "formato": "texto: <5, 5-9, 10-19, ou o número de 20 em diante (R5)",
-     "de_onde": "pessoa"
+     "de_onde": "pessoa",
+     "medida": true,
+     "nao_mede": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
     },
     "pessoas_observadas": {
      "descricao": {
@@ -585,7 +635,12 @@
       "en": null
      },
      "formato": "texto: <5, 5-9, 10-19, o número de 20 em diante (R5), ou a dezena (S1-c)",
-     "de_onde": "conversa_julgada"
+     "de_onde": "conversa_julgada",
+     "medida": true,
+     "nao_mede": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
     },
     "cobertura_julgada": {
      "descricao": {
@@ -593,7 +648,12 @@
       "en": null
      },
      "formato": "inteiro de 0 a 100, ou nulo",
-     "de_onde": "conversa_julgada.estado"
+     "de_onde": "conversa_julgada.estado",
+     "medida": true,
+     "nao_mede": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
     },
     "nao_confiaveis": {
      "descricao": {
@@ -601,7 +661,12 @@
       "en": null
      },
      "formato": "inteiro de 0 a 100, ou nulo",
-     "de_onde": "conversa_julgada.estado"
+     "de_onde": "conversa_julgada.estado",
+     "medida": true,
+     "nao_mede": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
     },
     "fontes": {
      "descricao": {
@@ -617,7 +682,12 @@
       "en": null
      },
      "formato": "inteiro de 0 a 100, ou nulo",
-     "de_onde": "pessoa_ocorrencia.conduzida"
+     "de_onde": "pessoa_ocorrencia.conduzida",
+     "medida": true,
+     "nao_mede": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
     },
     "suprimida": {
      "descricao": {

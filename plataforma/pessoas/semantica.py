@@ -3,11 +3,13 @@ formato `semantica/1`, e confere que cada tabela de `tabelas_pessoas.TABELAS` es
 
 - `individuais.json`: as tabelas com uma linha por pessoa ou por ato dela (`pessoa`, `conversa_julgada`,
   `pessoa_ocorrencia`, `pessoa_nivel_observado`);
-- `agregados.json`: as tabelas sem pessoa. Na fase 1, só `comportamento_catalogo`; os agregados entram na fase 3;
-- `controle.json`: as duas tabelas do controle da carga.
+- `agregados.json`: as tabelas sem pessoa: `comportamento_catalogo` e os quatro agregados da empresa;
+- `controle.json`: as cinco tabelas de controle (a carga, as recusadas, o registro da exclusão, o do acesso individual
+  e o custo).
 
 O formato é o de `plataforma/tabelas/semantica.json` (descrição, grão, chave, relações, dimensões e cada coluna com
-descrição, formato, valores fechados e de onde vem; textos em `pt` e `en`), escrito de novo aqui: o módulo não importa
+descrição, formato, valores fechados e de onde vem; textos em `pt` e `en`; a coluna que é medida leva `"medida": true`
+e o `nao_mede`, D-P17), escrito de novo aqui: o módulo não importa
 de `plataforma/tabelas/` (D-P23). Os adaptadores montam os comentários por `comentario_da_peca` e
 `comentario_da_coluna`; nada da semântica fica escrito só no SQL de um adaptador.
 """
@@ -24,6 +26,8 @@ ARQUIVOS = ("individuais.json", "agregados.json", "controle.json")
 FORMATO = "semantica/1"
 IDIOMA = "pt"
 CARDINALIDADES = ("1:1", "N:1", "1:N")
+# D-P17: toda medida diz que não é nenhuma destas três coisas (no `nao_mede` da coluna, que vai ao comentário)
+NAO_MEDE = ("proficiência testada", "desempenho", "valor de negócio")
 
 
 def carregar(pasta: Path = PASTA) -> dict:
@@ -69,6 +73,8 @@ def comentario_da_coluna(sem: dict, nome: str, coluna: str) -> str:
     if c.get("valores"):
         partes.append("Valores: " + ", ".join(c["valores"]) + ".")
     partes.append(f"De onde vem: {c['de_onde']}.")
+    if c.get("medida"):
+        partes.append("Não mede: " + texto(c.get("nao_mede")))
     return _limpo(" ".join(partes))
 
 
@@ -100,6 +106,10 @@ def conferir(tabelas: dict, sem: dict | None = None, grupos: dict | None = None)
         for c, d in cols.items():
             if not texto(d.get("descricao")) or not d.get("formato") or not d.get("de_onde"):
                 erros.append(f"{nome}.{c}: falta descrição, formato ou de onde vem")
+            if d.get("medida") not in (None, True):
+                erros.append(f"{nome}.{c}: medida só aceita true")
+            elif d.get("medida") and not all(t in texto(d.get("nao_mede")).lower() for t in NAO_MEDE):
+                erros.append(f"{nome}.{c}: a medida não diz o que não mede (D-P17)")
         for dim in p.get("dimensoes", []):
             if dim not in nomes:
                 erros.append(f"{nome}: a dimensão {dim} não é coluna")

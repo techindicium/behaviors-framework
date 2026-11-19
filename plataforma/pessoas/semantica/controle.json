@@ -20,7 +20,7 @@
   },
   "capacitacao_carga_recusada": {
    "tipo": "tabela",
-   "descricao": {"pt": "As linhas do consolidado que não passaram na conferência do contrato, com um código fechado. Nunca o valor da linha nem a mensagem do validador.", "en": null},
+   "descricao": {"pt": "As linhas do consolidado que não passaram na conferência do contrato, com um código fechado. Nunca o valor da linha nem a mensagem do validador. Guarda só a última rodada de cada fonte: a gravação de uma fonte troca as recusadas dela.", "en": null},
    "grao": {"pt": "Uma linha recusada de uma entrada.", "en": null},
    "chave": ["fonte", "marca", "linha"],
    "relacoes": [{"colunas": ["fonte"], "peca": "capacitacao_carga_estado", "colunas_da_peca": ["fonte"], "cardinalidade": "N:1"}],
@@ -41,11 +41,13 @@
    "relacoes": [],
    "dimensoes": [],
    "colunas": {
-    "pedido_id": {"descricao": {"pt": "Um identificador aleatório do pedido, sem ligação com a pessoa.", "en": null}, "formato": "32 caracteres hexadecimais", "de_onde": "a carga, ao executar"},
+    "pedido_id": {"descricao": {"pt": "O identificador do pedido: o mesmo pedido dá sempre o mesmo id, para a retomada achar uma exclusão pela metade. É um HMAC com o sal do pseudônimo; sem o sal, não leva à pessoa.", "en": null}, "formato": "32 caracteres hexadecimais", "de_onde": "a carga, ao executar"},
     "pedido_em": {"descricao": {"pt": "O dia do pedido: o dia da revogação com o pedido de apagar.", "en": null}, "formato": "data", "de_onde": "o cadastro: revogado_em"},
     "executado_em": {"descricao": {"pt": "Quando a carga tirou as linhas.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"},
     "tabelas_afetadas": {"descricao": {"pt": "As tabelas de onde a pessoa saiu, separadas por vírgula: as individuais, de onde as linhas saíram, e capacitacao_acesso_individual_registro, onde a linha fica como prova e só perde o pseudônimo.", "en": null}, "formato": "texto (lista)", "de_onde": "a carga"},
-    "expurgo_ate": {"descricao": {"pt": "Até quando as linhas apagadas ainda se leem no histórico da plataforma (as versões anteriores da tabela): o apagar mais a retenção configurada na plataforma e um dia da limpeza diária. Na plataforma sem histórico, é o próprio apagar.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga e a retenção da plataforma"}
+    "linhas_apagadas_em": {"descricao": {"pt": "Quando todas as linhas do pedido saíram das tabelas (depois do último DELETE e da troca do pseudônimo no registro de acessos). Nulo enquanto o apagar não terminou: o registro sai antes de apagar, e uma rodada que cai no meio deixa o pedido assim até a seguinte, que refaz o apagar se o pedido seguir no cadastro. Sem ela, não há confirmação; se o pedido saiu do cadastro sem ela, o job conta exclusao_incompleta e sai falho.", "en": null}, "formato": "data e hora UTC ou nulo", "de_onde": "a carga"},
+    "expurgo_ate": {"descricao": {"pt": "A estimativa de até quando as linhas apagadas, ou o pseudônimo nos metadados, ainda se leem na plataforma: o apagar mais a retenção (a maior entre a informada pela Instalação, a dos arquivos da tabela e a do log de transações dela, que guarda o mínimo e o máximo de cada coluna por arquivo; 30 dias no padrão) e um dia, se a carga rodar todo dia. É o prazo para o termo; a prova é expurgo_confirmado_em. Na plataforma sem histórico, é o próprio apagar.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga e a retenção da plataforma"},
+    "expurgo_confirmado_em": {"descricao": {"pt": "Quando a limpeza do histórico rodou depois de passada a retenção desde que as linhas saíram (linhas_apagadas_em): a partir daí, as linhas não se leem mais em nenhuma versão. Nulo enquanto falta; até lá, toda carga refaz a purga e a limpeza das tabelas afetadas, mesmo que a pessoa já tenha saído do cadastro. Com a carga parada, a confirmação atrasa. Na plataforma sem histórico, é o próprio apagar.", "en": null}, "formato": "data e hora UTC ou nulo", "de_onde": "a carga"}
    }
   },
   "capacitacao_acesso_individual_registro": {
@@ -68,19 +70,39 @@
   },
   "capacitacao_carga_custo": {
    "tipo": "tabela",
-   "descricao": {"pt": "O custo de cada rodada da carga, por etapa, sem pessoa: as conversas julgadas, os tokens e o que ficou de fora pelo teto e pelo orçamento.", "en": null},
-   "grao": {"pt": "Uma etapa de uma rodada.", "en": null},
-   "chave": ["carregado_em", "etapa"],
+   "descricao": {"pt": "O custo de modelo da carga de pessoas (D106), só por mês, sem pessoa e sem rodada: o total de todas as rodadas do mês, que sai depois de o mês fechar, com a folga, e daí não muda. Com menos de 5 pessoas julgadas no mês, tudo sai suprimido, também a contagem de conversas. Não há linha por rodada: ao lado do total, ela deixaria subtrair o uso de uma pessoa num dia. O valor é o do preço de API da tabela de preços da Instalação, não a fatura. Não serve para comparar pessoas nem times: não tem pessoa, time, conversa nem dimensão.", "en": null},
+   "grao": {"pt": "Uma etapa × modelo de um mês. Cada mês tem também a linha contagem, com as conversas.", "en": null},
+   "chave": ["mes", "etapa", "modelo"],
    "relacoes": [],
-   "dimensoes": ["etapa"],
+   "dimensoes": ["mes", "etapa", "origem_uso", "modelo"],
    "colunas": {
-    "carregado_em": {"descricao": {"pt": "Quando a rodada começou.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"},
-    "etapa": {"descricao": {"pt": "A etapa da rodada que gastou.", "en": null}, "formato": "texto", "valores": ["juiz", "segunda_leitura", "descoberta"], "de_onde": "a carga"},
-    "conversas": {"descricao": {"pt": "Quantas conversas a etapa julgou. Não mede a qualidade do julgamento.", "en": null}, "formato": "inteiro", "de_onde": "a carga"},
-    "tokens_entrada": {"descricao": {"pt": "Os tokens de entrada da etapa.", "en": null}, "formato": "inteiro", "de_onde": "o modelo"},
-    "tokens_saida": {"descricao": {"pt": "Os tokens de saída da etapa.", "en": null}, "formato": "inteiro", "de_onde": "o modelo"},
-    "fora_por_teto": {"descricao": {"pt": "Quantas conversas ficaram de fora pelo teto por pessoa.", "en": null}, "formato": "inteiro", "de_onde": "a carga"},
-    "fora_por_orcamento": {"descricao": {"pt": "Quantas conversas ficaram de fora porque o orçamento da rodada acabou.", "en": null}, "formato": "inteiro", "de_onde": "a carga"}
+    "carregado_em": {"descricao": {"pt": "Quando o total do mês saiu.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"},
+    "mes": {"descricao": {"pt": "O primeiro dia do mês do total.", "en": null}, "formato": "data", "de_onde": "a carga"},
+    "etapa": {"descricao": {"pt": "A etapa que gastou (juiz, segunda_leitura, descoberta), ou coleta na linha contagem.", "en": null}, "formato": "texto", "valores": ["coleta", "juiz", "segunda_leitura", "descoberta"], "de_onde": "a carga"},
+    "origem_uso": {"descricao": {"pt": "modelo (o uso que o modelo informou), sem_uso (o mês sem modelo ligado: tokens e custos vazios) ou contagem (a linha das conversas).", "en": null}, "formato": "texto", "valores": ["modelo", "sem_uso", "contagem"], "de_onde": "a carga"},
+    "pessoas": {"descricao": {"pt": "Quantas pessoas foram ao juiz no mês, em faixa: <5, 5-9, 10-19 ou o número de 20 em diante. Nunca quem.", "en": null}, "formato": "texto", "de_onde": "a carga"},
+    "atrasado": {"descricao": {"pt": "Verdadeiro quando o total tem uma rodada de um mês anterior, que rodou depois de esse mês sair.", "en": null}, "formato": "lógico", "de_onde": "a carga"},
+    "conversas": {"descricao": {"pt": "Na linha contagem, quantas conversas foram ao juiz. Não mede a qualidade do julgamento.", "en": null}, "formato": "inteiro", "de_onde": "a carga"},
+    "fora_por_teto": {"descricao": {"pt": "Na linha contagem, quantas conversas ficaram de fora pelo teto por pessoa.", "en": null}, "formato": "inteiro", "de_onde": "a carga"},
+    "fora_por_orcamento": {"descricao": {"pt": "Na linha contagem, quantas conversas ficaram de fora porque o orçamento da rodada acabou.", "en": null}, "formato": "inteiro", "de_onde": "a carga"},
+    "modelo": {"descricao": {"pt": "O modelo que respondeu; desconhecido no sem_uso e nenhum na linha contagem.", "en": null}, "formato": "texto", "de_onde": "o modelo"},
+    "tokens_entrada": {"descricao": {"pt": "Tokens de entrada sem cache.", "en": null}, "formato": "inteiro", "de_onde": "o modelo"},
+    "tokens_saida": {"descricao": {"pt": "Tokens de saída.", "en": null}, "formato": "inteiro", "de_onde": "o modelo"},
+    "tokens_cache_lido": {"descricao": {"pt": "Tokens lidos do cache.", "en": null}, "formato": "inteiro", "de_onde": "o modelo"},
+    "tokens_cache_gravado_5m": {"descricao": {"pt": "Tokens gravados no cache de 5 minutos (todo o cache gravado, quando o modelo não o divide).", "en": null}, "formato": "inteiro", "de_onde": "o modelo"},
+    "tokens_cache_gravado_1h": {"descricao": {"pt": "Tokens gravados no cache de 1 hora.", "en": null}, "formato": "inteiro", "de_onde": "o modelo"},
+    "custo_usd": {"descricao": {"pt": "O custo em dólar pelo preço de API da tabela de preços: a soma das cinco partes. Vazio quando o modelo não está na tabela, quando um preço está A_CONFIRMAR, sem tabela ou na linha suprimida.", "en": null}, "formato": "decimal, dólares", "de_onde": "tokens × base/precos.json"},
+    "custo_entrada_brl": {"descricao": {"pt": "A parte da entrada, em reais.", "en": null}, "formato": "decimal, reais", "de_onde": "custo × câmbio"},
+    "custo_saida_brl": {"descricao": {"pt": "A parte da saída, em reais.", "en": null}, "formato": "decimal, reais", "de_onde": "custo × câmbio"},
+    "custo_cache_lido_brl": {"descricao": {"pt": "A parte do cache lido, em reais.", "en": null}, "formato": "decimal, reais", "de_onde": "custo × câmbio"},
+    "custo_cache_gravado_brl": {"descricao": {"pt": "A parte do cache gravado, em reais.", "en": null}, "formato": "decimal, reais", "de_onde": "custo × câmbio"},
+    "custo_brl": {"descricao": {"pt": "O custo em reais: a soma das quatro partes. Vazio com o câmbio A_CONFIRMAR.", "en": null}, "formato": "decimal, reais", "de_onde": "custo × câmbio"},
+    "economia_cache_usd": {"descricao": {"pt": "A economia líquida do cache, em dólar: o que o cache lido poupou, já descontado o que a gravação custou a mais que a entrada. Pode ser negativa.", "en": null}, "formato": "decimal, dólares", "de_onde": "tokens × base/precos.json"},
+    "economia_cache_brl": {"descricao": {"pt": "A mesma economia líquida, em reais.", "en": null}, "formato": "decimal, reais", "de_onde": "economia × câmbio"},
+    "precos_versao": {"descricao": {"pt": "A versão da tabela de preços usada.", "en": null}, "formato": "inteiro", "de_onde": "base/precos.json"},
+    "cambio": {"descricao": {"pt": "O câmbio usado, em reais por dólar.", "en": null}, "formato": "decimal", "de_onde": "base/precos.json"},
+    "custo_usd_fonte": {"descricao": {"pt": "O custo que a fonte informou, em dólar; vazio quando ela não informa (o modelo do job não informa).", "en": null}, "formato": "decimal, dólares", "de_onde": "a fonte"},
+    "diverge_da_fonte": {"descricao": {"pt": "Verdadeiro quando o custo da fonte difere do calculado acima do limiar (padrão 10%) e acima de US$ 0,01.", "en": null}, "formato": "lógico", "de_onde": "a carga"}
    }
   }
  }

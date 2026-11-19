@@ -13,18 +13,30 @@
 # - O consolidado só leva números, códigos e pseudônimos; a linha fora do contrato vai para
 #   capacitacao_carga_recusada com um código fechado, nunca com o valor.
 # - O texto livre fica desligado e fixo (--texto-livre nao): na fase 1 as tabelas de pessoas não gravam texto.
-# - O schema fica com 7 tabelas do BEP de pessoas: comportamento_catalogo, pessoa, conversa_julgada,
-#   pessoa_ocorrencia, pessoa_nivel_observado e as duas de controle (capacitacao_carga_estado e _recusada). O job
-#   cria as que não existem, falha sem apagar na de mesmo nome que não é dele e aplica a semântica (semantica/).
-# - Sobem para o workspace só o módulo de pessoas e quatro arquivos do plugin: juiz.py, validar_behaviors.py e
-#   checar_projeto.py (a pasta scripts da revisar-conduta tem só esses três) e frontmatter.py. Nada do registro.py,
-#   nada de rede, nada de conversa.
+# - O schema fica com 14 tabelas do BEP de pessoas: o catálogo (comportamento_catalogo), as quatro individuais
+#   (pessoa, conversa_julgada, pessoa_ocorrencia, pessoa_nivel_observado), as quatro da empresa (capacitacao_pratica,
+#   _nivel, _cobertura, _frente) e as cinco de controle (capacitacao_carga_estado, _carga_recusada,
+#   _exclusao_registro, _acesso_individual_registro, _carga_custo). O job cria as que não existem, falha sem apagar
+#   na de mesmo nome que não é dele e aplica a semântica (semantica/).
+# - 3b: restrito=<volume> liga o armazenamento restrito (as conversas mascaradas para o juiz, a retenção e as pastas
+#   que o apagar tira); vazio o deixa de fora. retencao_historico_horas é a retenção do histórico das tabelas que a
+#   Instalação usa (padrão 168, o do Delta); o expurgo vale a maior entre ela e a da tabela. O job nunca muda a
+#   propriedade da tabela. rejulgar=sim julga de novo as conversas já julgadas.
+# - 3b-custo (D106): precos=<arquivo num volume>, a cópia do base/precos.json (vazio deixa o custo vazio, e os tokens
+#   ficam); folga_dias é a folga depois do fim do mês para o total do mês sair (padrão 7); limiar_divergencia, a
+#   fração acima da qual o custo da fonte diverge do calculado (padrão 0.10). Sai só o total do mês, com 5 pessoas ou
+#   mais (Y1); sem restrito, não há custo. A capacitacao_carga_custo da versão
+#   anterior (com zeros fixos) faz o job falhar sem apagar: recriar é com o OK do admin.
+# - Sobem para o workspace só o módulo de pessoas, a interface de monitoramento (plataforma/monitoramento, que as
+#   fontes de telemetria usam) e quatro arquivos do plugin: juiz.py, validar_behaviors.py e checar_projeto.py (a
+#   pasta scripts da revisar-conduta tem só esses três) e frontmatter.py. Nada do registro.py, nada de conversa.
 bundle:
   name: bep-capacitacao-carga
 
 sync:
   paths:
     - ../../plataforma/pessoas
+    - ../../plataforma/monitoramento
     - ../../bep/skills/revisar-conduta/scripts
     - ../../bep/ferramentas/frontmatter.py
 
@@ -58,6 +70,18 @@ resources:
           default: ""
         - name: reler
           default: nao
+        - name: rejulgar
+          default: nao
+        - name: restrito
+          default: ""
+        - name: retencao_historico_horas
+          default: "168"
+        - name: precos
+          default: ""
+        - name: folga_dias
+          default: "7"
+        - name: limiar_divergencia
+          default: "0.10"
       tasks:
         - task_key: carregar
           spark_python_task:
@@ -75,6 +99,18 @@ resources:
               - "{{job.parameters.em}}"
               - --reler
               - "{{job.parameters.reler}}"
+              - --rejulgar
+              - "{{job.parameters.rejulgar}}"
+              - --restrito
+              - "{{job.parameters.restrito}}"
+              - --retencao-historico-horas
+              - "{{job.parameters.retencao_historico_horas}}"
+              - --precos
+              - "{{job.parameters.precos}}"
+              - --folga-dias
+              - "{{job.parameters.folga_dias}}"
+              - --limiar-divergencia
+              - "{{job.parameters.limiar_divergencia}}"
               - --texto-livre
               - nao
           environment_key: padrao

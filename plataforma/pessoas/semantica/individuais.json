@@ -91,9 +91,9 @@
    "colunas": {
     "pessoa_id": {"descricao": {"pt": "O pseudônimo da pessoa.", "en": null}, "formato": "64 caracteres hexadecimais", "de_onde": "a tabela pessoa"},
     "em": {"descricao": {"pt": "A data do cálculo; a janela vai dos 90 dias antes até ela.", "en": null}, "formato": "data", "de_onde": "o parâmetro --em da carga"},
-    "nivel_observado": {"descricao": {"pt": "1, 2 ou nulo (sem evidência). A regra nunca dá 3 nem 4.", "en": null}, "formato": "inteiro ou nulo", "valores": ["1", "2"], "de_onde": "nivel_observado.calcular"},
+    "nivel_observado": {"descricao": {"pt": "1, 2 ou nulo (sem evidência). A regra nunca dá 3 nem 4.", "en": null}, "formato": "inteiro ou nulo", "valores": ["1", "2"], "de_onde": "nivel_observado.calcular", "medida": true, "nao_mede": {"pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.", "en": null}},
     "situacao": {"descricao": {"pt": "Quanto a amostra sustenta o valor.", "en": null}, "formato": "texto", "valores": ["completa", "parcial", "poucos_dados", "sem_medidos"], "de_onde": "nivel_observado.calcular"},
-    "conversas_na_janela": {"descricao": {"pt": "Quantas conversas julgadas da pessoa há na janela, contando as conduzidas e as só com behaviors em calibração.", "en": null}, "formato": "inteiro", "de_onde": "nivel_observado.calcular"},
+    "conversas_na_janela": {"descricao": {"pt": "Quantas conversas julgadas da pessoa há na janela, contando as conduzidas e as só com behaviors em calibração.", "en": null}, "formato": "inteiro", "de_onde": "nivel_observado.calcular", "medida": true, "nao_mede": {"pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.", "en": null}},
     "regra_versao": {"descricao": {"pt": "A versão da regra do nível observado.", "en": null}, "formato": "texto", "de_onde": "nivel_observado.REGRA_VERSAO"},
     "versao_catalogo": {"descricao": {"pt": "A versão do catálogo usado no cálculo.", "en": null}, "formato": "12 caracteres hexadecimais", "de_onde": "catalogo.versao_catalogo"},
     "time_id_no_momento": {"descricao": {"pt": "O time da pessoa no cálculo (nulo para a pessoa real na fase 1).", "en": null}, "formato": "texto ou nulo", "de_onde": "a tabela pessoa, na carga"},
