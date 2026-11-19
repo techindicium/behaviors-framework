@@ -123,7 +123,21 @@ class Manual(Base):
     def test_a_rodada_parada_alem_da_retencao_sai(self):
         self.rodar()
         r = self.rodar(carregado_em="2027-01-05T09:00:00Z")  # mais de 30 dias depois
-        self.assertEqual(r["descoberta"]["rodadas_vencidas"], 1)
+        self.assertEqual(r["retencao"]["rodadas_da_descoberta"], 1)
+        self.assertFalse(self.rodada().exists())
+
+    def test_com_o_cadastro_fechado_a_rodada_velha_sai_pelo_reter(self):
+        """J1 da 7a: a descoberta não roda com o cadastro ilegível, e a rodada vencida sai assim mesmo."""
+        self.rodar()
+        self.assertTrue(self.rodada().exists())
+
+        class Quebrado(job.cadastro_mod.Cadastro):
+            def ler(self):
+                raise OSError("sem acesso")
+        r = self.rodar(cadastro=Quebrado(), carregado_em="2027-01-05T09:00:00Z")
+        self.assertEqual(r["falhas"]["cadastro"], "OSError")
+        self.assertNotIn("descoberta", r)
+        self.assertEqual(r["retencao"]["rodadas_da_descoberta"], 1)
         self.assertFalse(self.rodada().exists())
 
     def test_a_rodada_aberta_tarde_vence_pela_conversa_mais_antiga(self):
@@ -134,10 +148,10 @@ class Manual(Base):
         self.assertEqual(self.rodar(carregado_em="2026-11-25T09:00:00Z")["descoberta"]["passo"],
                          "aguardando observador")
         r = self.rodar(carregado_em="2026-12-01T09:00:00Z")  # 30 dias da conversa: ainda vale
-        self.assertNotIn("rodadas_vencidas", r["descoberta"])
+        self.assertEqual(r["retencao"]["rodadas_da_descoberta"], 0)
         self.assertEqual(r["descoberta"]["passo"], "aguardando observador")
         r = self.rodar(carregado_em="2026-12-02T09:00:00Z")  # 31 dias da conversa, 7 da rodada
-        self.assertEqual(r["descoberta"]["rodadas_vencidas"], 1)
+        self.assertEqual(r["retencao"]["rodadas_da_descoberta"], 1)
         self.assertFalse(aberta.exists())
 
     def test_sem_cadastro_ou_sem_restrito_nao_roda(self):

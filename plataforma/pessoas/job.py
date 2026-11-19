@@ -20,13 +20,14 @@ ordem, e cada parte falha sem esconder a outra (a falha vai ao resumo só com o 
    que substitui o que trouxe antes, C1) e o **manual** (`--manual <pasta>`: os `consolidado-pessoa/1` que a sessão
    da orquestradora exportou, carregados pelo mesmo caminho da entrada, mas incrementais: nada sai). Com cadastro, só
    entra a conversa de quem tem aceite vigente (a outra vai às recusadas como `sem_aceite`), e o time vem dele;
-7. o nível observado de cada pessoa que entrou, calculado **sobre o que a tabela tem**; e, com o restrito e o
-   cadastro, **a descoberta** (3e, `descoberta.py`): a rodada aberta avança até onde der, ou abre uma com as conversas
-   que chegaram desde a última amostra (`_parte_descoberta`);
-8. **os agregados** (parte 8): recalculados sempre das individuais (`destino.individuais()`), no mês do `em` e no
+7. o nível observado de cada pessoa que entrou, calculado **sobre o que a tabela tem**;
+8. **a retenção** (parte 11), antes da descoberta: apaga do armazenamento restrito as pastas `<dia>` vencidas
+   (`retencao`, padrões de 30 dias para as conversas e 7 para as consultas) e as rodadas da descoberta cuja conversa
+   mais antiga passou do prazo das conversas (J1 da 7a). A data sai do nome da pasta, nunca do relógio do arquivo;
+   e, com o restrito e o cadastro, **a descoberta** (3e, `descoberta.py`): a rodada aberta avança até onde der, ou
+   abre uma com as conversas que chegaram desde a última amostra (`_parte_descoberta`);
+9. **os agregados** (parte 8): recalculados sempre das individuais (`destino.individuais()`), no mês do `em` e no
    anterior, e gravados por `gravar_agregados`, que troca as linhas desses meses: a revogação reflete no painel;
-9. **a retenção** (parte 11): apaga do armazenamento restrito as pastas `<dia>` vencidas (`retencao`, padrões de 30
-   dias para as conversas e 7 para as consultas). A data sai do nome da pasta, nunca do relógio do arquivo;
 10. o custo (`custo_rodada.py`, D106 e Y1 da 7a): a rodada soma ao total do mês, no restrito, e só os meses que
    fecham agora vão a `capacitacao_carga_custo`; e a semântica (`semantica/`), aplicada pelo destino.
 
@@ -349,18 +350,11 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
     """3e: (resumo, uso). Avança a rodada da descoberta aberta até onde der, ou abre uma com as conversas que chegaram
     desde a última amostra. No modo manual (sem `modelo`), cada passo grava os pedidos e para até a sessão gravar as
     respostas; a carga seguinte segue dali. Com `modelo`, os passos rodam todos na carga, e o uso vai ao custo, na
-    etapa `descoberta`. A consolidação apaga a rodada (texto mascarado) e arruma os rascunhos. Só contagens."""
+    etapa `descoberta`. A consolidação apaga a rodada (texto mascarado) e arruma os rascunhos. A rodada vencida já
+    saiu no `reter`, que roda antes. Só contagens."""
     base = descoberta.arquivo_do_estado(restrito).parent
     abertas = sorted(p for p in (base / "rodadas").iterdir() if p.is_dir()) if (base / "rodadas").is_dir() else []
     resumo: dict = {}
-    hoje = dt.date.fromisoformat(carregado_em[:10])
-    vencidas = [p for p in abertas if _DIA.fullmatch(p.name)
-                and (hoje - _dia_mais_antigo(p, restrito)).days > config["retencao"]["conversas_dias"]]
-    for p in vencidas:  # o texto mascarado da rodada não dura mais que a conversa de origem mais antiga dela
-        shutil.rmtree(p)
-    if vencidas:
-        resumo["rodadas_vencidas"] = len(vencidas)
-        abertas = [p for p in abertas if p not in vencidas]
     if abertas:
         rodada = abertas[0]
         conversas = conversas_do_restrito(restrito)
@@ -448,10 +442,18 @@ def _parte_agregados(destino, cat: list[dict], em: str, carregado_em: str, frent
 
 def reter(restrito: Path, hoje: str, retencao: dict) -> dict[str, int]:
     """Apaga as pastas `<restrito>/<parte>/<AAAA-MM-DD>` mais velhas que o prazo da parte. A data é a do nome da
-    pasta; o que não tem nome de dia fica (e não é contado)."""
+    pasta; o que não tem nome de dia fica (e não é contado). Antes, as rodadas da descoberta cuja conversa mais antiga
+    passou do prazo das conversas (J1 da 7a): o texto mascarado da rodada não dura mais que a conversa de origem, e
+    sai aqui também quando a descoberta não roda (cadastro fechado, descoberta desligada)."""
     limite_de = {"conversas": retencao["conversas_dias"], "consultas": retencao["consultas_dias"]}
     hoje_d = dt.date.fromisoformat(hoje)
-    apagadas = {}
+    rodadas = descoberta.arquivo_do_estado(restrito).parent / "rodadas"
+    vencidas = [p for p in (sorted(rodadas.iterdir()) if rodadas.is_dir() else ())
+                if p.is_dir() and _DIA.fullmatch(p.name)
+                and (hoje_d - _dia_mais_antigo(p, restrito)).days > retencao["conversas_dias"]]
+    for p in vencidas:
+        shutil.rmtree(p)
+    apagadas = {"rodadas_da_descoberta": len(vencidas)}
     for parte, dias in limite_de.items():
         apagadas[parte] = 0
         base = restrito / parte
@@ -556,6 +558,8 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     resumo["pessoas"] = len(pessoas)
     resumo["niveis"] = _nivel(destino, pessoas, cat, versao, em, carregado_em)
     uso_descoberta: list = []
+    if restrito is not None:  # antes da descoberta: ela não avança rodada vencida nem amostra conversa vencida
+        resumo["retencao"] = reter(restrito, carregado_em[:10], cfg["retencao"])
     if restrito is not None and cadastro is not None and not fechado:  # 3e: o sal e o apagar vêm do cadastro
         try:
             resumo["descoberta"], uso_descoberta = _parte_descoberta(destino, restrito, sal, cat, cfg, carregado_em,
@@ -571,8 +575,6 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
         raise
     except Exception as e:
         falhas["agregados"] = type(e).__name__
-    if restrito is not None:
-        resumo["retencao"] = reter(restrito, carregado_em[:10], cfg["retencao"])
     usos = list(uso_do_modelo or []) + uso_descoberta  # 3e: a etapa `descoberta` soma ao total do mês
     resumo["custo"] = _parte_custo(destino, custo, usos or None, precos, cfg, carregado_em, restrito)
     resumo["semantica"] = destino.aplicar_semantica(semantica.carregar())

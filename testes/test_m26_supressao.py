@@ -143,7 +143,8 @@ class Celulas(unittest.TestCase):
             if l["suprimida"]:
                 self.assertTrue(all(l[c] is None for c in ("pessoas_elegiveis", "pessoas_praticam", "taxa_pessoas",
                                                            "gatilhos_com_teto", "praticou_com_teto", "conduzidas")))
-                self.assertIn(l["motivo_supressao"], agregados.MOTIVOS_SUPRESSAO)
+                # com `motivos_internos`, também os internos; o que sai publicado é o `MotivoPublicado`
+                self.assertIn(l["motivo_supressao"], agregados.MOTIVOS_SUPRESSAO + agregados.MOTIVOS_INTERNOS)
             else:
                 self.assertNotIn(l["pessoas_elegiveis"], (None, "<5"))
         for l in self.agg["capacitacao_nivel"]:

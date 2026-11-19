@@ -536,7 +536,9 @@ def gerar() -> tuple[dict, dict[str, list[dict]]]:
                       "prova": caso["id"] in separados, "nota": caso.get("nota")})
     g = {"esquema": "gabarito-pessoas/1", "nome": NOME, "situacao": SITUACAO,
          "versao_catalogo": catalogo.versao_catalogo(),
-         "nota": "Conversas fictícias, fora do BEP, mascaradas como as reais. Só o behavior-alvo conta em cada caso.",
+         "nota": "Conversas fictícias, fora do BEP, mascaradas como as reais. Só o behavior-alvo conta em cada caso. "
+                 "A versão do catálogo passou de cf1bb335a13f a 08f2dd62cb01 só pelo titulos_en.json (3c): o "
+                 "CATALOGO.md e os BEHAVIOR.md são os mesmos, e os rótulos continuam valendo.",
          "casos": itens}
     return g, conversas
 

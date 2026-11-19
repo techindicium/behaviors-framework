@@ -499,14 +499,14 @@ class Retencao(Base):
                            ("consultas", "2026-11-23"), ("conversas", "nao-e-dia")):
             (self.restrito / parte / dia).mkdir(parents=True)
         apagadas = job.reter(self.restrito, EM, {"conversas_dias": 30, "consultas_dias": 7})
-        self.assertEqual(apagadas, {"conversas": 1, "consultas": 1})
+        self.assertEqual(apagadas, {"rodadas_da_descoberta": 0, "conversas": 1, "consultas": 1})
         restam = sorted(p.relative_to(self.restrito).as_posix() for p in self.restrito.glob("*/*"))
         self.assertEqual(restam, ["consultas/2026-11-23", "conversas/2026-10-31", "conversas/nao-e-dia"])
 
     def test_o_job_aplica_a_retencao(self):
         (self.restrito / "conversas" / "2026-01-01").mkdir(parents=True)
         r = self.rodar(sintetico_sp="1:1")
-        self.assertEqual(r["retencao"], {"conversas": 1, "consultas": 0})
+        self.assertEqual(r["retencao"], {"rodadas_da_descoberta": 0, "conversas": 1, "consultas": 0})
 
 
 class ConsultaIndividual(Base):

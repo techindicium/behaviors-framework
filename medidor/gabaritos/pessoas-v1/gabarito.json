@@ -2,8 +2,8 @@
  "esquema": "gabarito-pessoas/1",
  "nome": "pessoas-v1",
  "situacao": "nao_validado",
- "versao_catalogo": "cf1bb335a13f",
- "nota": "Conversas fictícias, fora do BEP, mascaradas como as reais. Só o behavior-alvo conta em cada caso.",
+ "versao_catalogo": "08f2dd62cb01",
+ "nota": "Conversas fictícias, fora do BEP, mascaradas como as reais. Só o behavior-alvo conta em cada caso. A versão do catálogo passou de cf1bb335a13f a 08f2dd62cb01 só pelo titulos_en.json (3c): o CATALOGO.md e os BEHAVIOR.md são os mesmos, e os rótulos continuam valendo.",
  "casos": [
   {
    "caso": "aponta-t1",
