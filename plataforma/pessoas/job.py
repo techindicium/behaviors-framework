@@ -588,6 +588,8 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
         resumo["retencao"] = reter(restrito, carregado_em[:10], cfg["retencao"])
     if restrito is not None and cadastro is not None and not fechado:  # 3e: o sal e o apagar vêm do cadastro
         try:
+            if apagar:  # pessoas-4: o que foi publicado com quem pediu para apagar sai já, sem esperar rodada
+                resumo["descoberta_republicada"] = descoberta.republicar(restrito, destino, cfg.get("descoberta"), sal)
             resumo["descoberta"], uso_descoberta = _parte_descoberta(destino, restrito, sal, cat, cfg, carregado_em,
                                                                      modelo)
         except tabelas_pessoas.ErroDoDestino:

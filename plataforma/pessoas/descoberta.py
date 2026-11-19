@@ -1283,6 +1283,21 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
             "motivos_longos_demais": longos, "ocorrencias": len(linhas), "rodadas_descartadas_pelo_apagar": descartadas, **rascunhos, **publicado}
 
 
+def republicar(restrito: Path, destino, config: dict | None = None, sal=None) -> dict:
+    """pessoas-4 da auditoria 0.12.2: depois do apagar, reconta, publica e arruma os rascunhos já, sem esperar a
+    próxima consolidação, que pode não vir (sem conversa nova, sem amostra ou à espera da sessão). Sem estado, nada.
+    Só contagens."""
+    caminho = arquivo_do_estado(restrito)
+    if not caminho.is_file():
+        return {}
+    estado = ler_estado(caminho)
+    pessoas_time = {p["pessoa_id"]: p.get("time_id") for p in destino.individuais()["pessoa"]}
+    publicado = publicar(destino, estado, pessoas_time, config, sal=sal)
+    rascunhos = arrumar_rascunhos(Path(restrito), estado)
+    gravar_estado(caminho, estado)
+    return {**rascunhos, **publicado}
+
+
 def tirar_pessoas(restrito: Path, pessoa_ids) -> int:
     """O apagar no restrito (a junção chama junto do `custo_rodada.tirar_pessoas`): tira as pessoas da amostra
     acumulada dos alertas (no todo e por mês, I1) e apaga a rodada ainda não consolidada que tem conversa delas, com
