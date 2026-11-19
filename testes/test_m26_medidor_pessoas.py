@@ -409,6 +409,29 @@ class Rodar(unittest.TestCase):
         self.assertEqual(rodar.exportar(self.saida, contrato.pessoa_id("p", SAL_FICTICIO), "2026-11-18T12:00:00Z"),
                          [])
 
+    def test_3e_r1_sem_segunda_so_mede_conta_o_que_ficou_fora_e_nao_exporta(self):
+        """Decisão C da orquestradora: a rodada sem segunda leitura nunca carrega; a tela diz quantos `false` ficaram
+        fora."""
+        self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "1")
+        P = self.saida / self.cid
+        for d in jp._ler_json(P / jp.ARQ_CONTEXTO)["dossies"]:
+            julgar(P, d, vereditos={"pessoa-aponta-o-erro": "false"})
+        codigo, tela = self.cli("consolidar", "--saida", str(self.saida), "--sem-segunda", "medição, teto fictício")
+        self.assertEqual(codigo, 0)
+        conta = dict(l.split(": ") for l in tela)
+        res = jp._ler_json(P / jp.ARQ_RESULTADO)
+        fora = [o for o in res["ocorrencias"] if not o["confirmada"]]
+        self.assertTrue(fora)  # o caso precisa de um escolhido sem segunda leitura
+        self.assertEqual((int(conta["nao_confirmadas_sem_segunda"]), int(conta["falsos_sem_segunda"])),
+                         (len(fora), sum(o["veredito"] == "false" for o in fora)))
+        arq = self.tmp / "consolidado.jsonl"
+        with self.assertRaises(SystemExit) as e:
+            self.cli("exportar", "--saida", str(self.saida), "--sal", str(self.tmp / "sal.txt"),
+                     "--pessoa", str(self.tmp / "pessoa.txt"), "--arquivo", str(arq),
+                     "--julgado-em", "2026-11-18T12:00:00Z")
+        self.assertEqual(str(e.exception.code), rodar.SEM_SEGUNDA_NAO_CARREGA)
+        self.assertFalse(arq.exists())
+
     def test_estimar_e_o_teto(self):
         self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "4")
         n = len(jp._ler_json(self.saida / self.cid / jp.ARQ_CONTEXTO)["dossies"])
@@ -425,6 +448,18 @@ class Rodar(unittest.TestCase):
         codigo, tela = self.cli("medir", "--estimar", "--so-primeira", "--saida", str(self.saida))
         self.assertEqual(tela[0], f"subagentes, só a primeira leitura: {n}")
         self.assertEqual(2 * int(tela[1].split(": ")[1].split(" ")[0]), tokens)
+
+    def test_3e_r1_estimar_soma_o_custo_fixo_do_tipo_de_agente(self):
+        self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "4")
+        w, e = mp.estimar([self.saida]), mp.estimar([self.saida], tipo="explore")
+        diferenca = mp.FIXO_POR_TIPO["workflow"] - mp.FIXO_POR_TIPO["explore"]
+        self.assertEqual(w["tokens"] - e["tokens"], w["subagentes"] * diferenca)
+        self.assertGreaterEqual(w["tokens"], w["subagentes"] * mp.FIXO_POR_TIPO["workflow"])
+        codigo, tela = self.cli("medir", "--estimar", "--tipo-agente", "explore", "--saida", str(self.saida))
+        self.assertEqual(int(tela[1].split(": ")[1].split(" ")[0]), mp.estimar(
+            [self.saida], rodar.AQUI / "juiz-pessoas.md", tipo="explore")["tokens"])
+        with self.assertRaises(ValueError):
+            mp.estimar([self.saida], tipo="outro")
 
     def test_estimar_le_os_arquivos_do_dossie(self):
         """O dossiê com trechos lê o eventos-trechos.jsonl: é ele que entra na conta."""

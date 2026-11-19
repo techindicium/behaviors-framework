@@ -9,7 +9,7 @@ Você lê uma conversa de uma pessoa de negócio com um assistente de IA. A conv
 1. **Só o que se vê.** Descreva o que está no texto ou nas ferramentas, nunca a intenção. Cada padrão tem pelo menos uma citação, e a citação é um pedaço **literal** de um evento, copiado como está, com o `id` dele (`E0001`...). O código confere cada citação; a que não estiver no evento derruba o padrão.
 2. **É ato da pessoa,** e não do assistente. O assistente só aparece como contexto.
 3. **A paráfrase é genérica.** O nome, a intenção, o ato, a situação e o modo são escritos com as suas palavras:
-   - nunca copie 12 caracteres seguidos de um evento (as citações são o único lugar do texto literal);
+   - nunca repita 5 palavras seguidas de um evento (as citações são o único lugar do texto literal);
    - nunca diga sistema, área, time, cliente, produto, pessoa, e-mail, número nem data;
    - escreva "uma planilha de controle", e não o nome dela.
 4. **O risco é o que o ato cria, e não o que ele evita.** Escolha um `risco_tipo` da lista que vem no pedido. Uma boa prática que evita um risco fica `nenhum`.

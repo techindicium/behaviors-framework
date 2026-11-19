@@ -27,5 +27,20 @@
   {"texto": "o fornecedor é o Sr. Teodoro", "nome": "Teodoro", "porque": "depois de abreviatura com ponto (passa desde o retorno da 7a)", "passa": true},
   {"texto": "Responsável: Teodora Quintela", "nome": "Teodora", "porque": "depois de dois-pontos, com o primeiro nome na lista (passa)", "passa": true},
   {"texto": "Carla Mendes, financeiro.", "nome": "Carla", "porque": "nome e sobrenome no começo da frase, com o primeiro nome na lista (passa)", "passa": true},
-  {"texto": "Mandei para a Carla Mendes ontem.", "nome": "Carla Mendes", "porque": "o caso que funciona, para o teste ver a diferença", "passa": true}
+  {"texto": "Mandei para a Carla Mendes ontem.", "nome": "Carla Mendes", "porque": "o caso que funciona, para o teste ver a diferença", "passa": true},
+  {"texto": "| Responsável |\n|---|\n| Quitéria |", "nome": "Quitéria", "porque": "v5, regra (B) do 3e-r1: a célula de tabela abre como o começo de frase, e um nome só, fora da lista de primeiros nomes, fica como no começo da frase", "passa": false},
+  {"texto": "| Responsável |\n|---|\n| Carla |", "nome": "Carla", "porque": "v5: na célula, o primeiro nome da lista ainda vale", "passa": true},
+  {"texto": "| Responsável |\n|---|\n| Quitéria Bastos |", "nome": "Quitéria", "porque": "v5: na célula, duas palavras ainda valem", "passa": true},
+  {"texto": "falei com Quitéria B sobre o prazo", "nome": "Quitéria", "porque": "v5, regra (B) do 3e-r1: a palavra seguida de rótulo de uma letra ou de número não é nome; fora da lista de primeiros nomes, o nome com inicial de sobrenome passa", "passa": false},
+  {"texto": "falei com a Carla B sobre o prazo", "nome": "Carla", "porque": "v5: com o rótulo depois, o primeiro nome da lista ainda vale", "passa": true},
+  {"texto": "o Sr. Teodoro A assinou", "nome": "Teodoro", "porque": "v5: com o rótulo depois, o título antes ainda vale", "passa": true}
+ ],
+ "falsos_positivos_aceitos": [
+  {"texto": "vá em Inserir e escolha o gráfico", "palavra": "Inserir", "porque": "o menu de um programa citado no meio da frase vira pessoa; erra para o lado seguro (decisão da orquestradora no 3e-r1: privacidade antes de recall)"}
+ ],
+ "falsos_positivos_corrigidos": [
+  {"texto": "Compare o Fornecedor A com o Fornecedor B.", "palavra": "Fornecedor", "porque": "rodada sintética r1: rótulo de uma letra depois (v5)"},
+  {"texto": "| Mês | Pedidos | Total |\n|---|---|---|", "palavra": "Pedidos", "porque": "rodada sintética r1: cabeçalho de tabela (v5)"},
+  {"texto": "o preço do Cliente B subiu", "palavra": "Cliente", "porque": "rodada sintética r1: rótulo de uma letra depois (v5)"},
+  {"texto": "| Cliente | Valor |\n|---|---|", "palavra": "Cliente", "porque": "rodada sintética r1: cabeçalho de tabela (v5)"}
  ]}

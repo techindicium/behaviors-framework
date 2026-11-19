@@ -376,6 +376,19 @@ class FalsosNegativosConhecidos(unittest.TestCase):
                 self.assertEqual(passa, caso["passa"],
                                  "a máscara mudou: atualize falsos_negativos.json (o campo `passa`)")
 
+    def test_3e_r1_os_falsos_positivos_escritos(self):
+        """Regra (B): os três falsos positivos da rodada r1 deixam de ser pessoa; o "vá em Inserir" segue mascarado, e
+        é aceito (privacidade antes de recall)."""
+        conjunto = json.loads((FIXTURES / "falsos_negativos.json").read_bytes().decode("utf-8"))
+        self.assertEqual({c["palavra"] for c in conjunto["falsos_positivos_corrigidos"]},
+                         {"Fornecedor", "Pedidos", "Cliente"})
+        for caso in conjunto["falsos_positivos_corrigidos"]:
+            with self.subTest(caso["texto"]):
+                self.assertEqual(mascara.Mascara().texto(caso["texto"]), caso["texto"])
+        for caso in conjunto["falsos_positivos_aceitos"]:
+            with self.subTest(caso["texto"]):
+                self.assertNotIn(caso["palavra"], mascara.Mascara().texto(caso["texto"]))
+
 
 if __name__ == "__main__":
     unittest.main()

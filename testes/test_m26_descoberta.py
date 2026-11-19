@@ -236,9 +236,40 @@ class Conferencias(unittest.TestCase):
                 cands, conta = self._fecha(padrao(citacoes=[cit]))
                 self.assertEqual((cands, conta["recusado_por_prova"]), ([], 1))
 
-    def test_e6_a_copia_de_12_caracteres_e_recusada_e_contada(self):
-        cands, conta = self._fecha(padrao(ato="Pediu o resumo da semana."))
-        self.assertEqual((cands, conta["recusado_por_copia"]), ([], 1))
+    def test_e6_a_copia_de_cinco_palavras_e_recusada_e_contada(self):
+        """3e-r1: a régua é de 5 palavras seguidas, depois de normalizar (caixa, acento e pontuação)."""
+        for ato in ("Pediu: faça o resumo da semana.", "Pediu: FACA, o resumo... da semana!"):
+            with self.subTest(ato):
+                cands, conta = self._fecha(padrao(ato=ato))
+                self.assertEqual((cands, conta["recusado_por_copia"]), ([], 1))
+
+    def test_3e_r1_a_sobreposicao_curta_e_banal_passa(self):
+        """O que a régua de 12 caracteres derrubava na r1: quatro palavras em comum não são cópia."""
+        for ato in ("Pediu o resumo da semana.", "Pediu as datas em ordem."):
+            with self.subTest(ato):
+                cands, conta = self._fecha(padrao(ato=ato))
+                self.assertEqual((len(cands), conta["recusado_por_copia"]), (1, 0))
+
+    def test_3e_r1_o_time_comum_so_e_proibido_em_contexto(self):
+        termos = d.termos_proibidos(["comercial", "time-ficticio-2"])
+        casos = {"Fechamento comercial do mês.": 0, "Pedido do time comercial.": 1, "Na área comercial.": 1,
+                 "Para a equipe comercial.": 1, "No time ficticio 2.": 1}
+        for valor, recusado in casos.items():
+            with self.subTest(valor):
+                cands, conta = self._fecha(padrao(situacao=valor), termos)
+                self.assertEqual((len(cands), conta["recusado_por_termo"]), (1 - recusado, recusado))
+
+    def test_3e_r1_o_cetico_recebe_os_termos_e_continua_cego(self):
+        termos = d.termos_proibidos(["comercial"], {"termos_proibidos": ["sistema de folha"]})
+        pedido = d.pedido_cetico(self.c["linhas"], [padrao()], termos)
+        self.assertIn("## Os termos proibidos", pedido)
+        self.assertIn("time comercial", pedido)
+        self.assertIn("sistema de folha", pedido)
+        for nome in NOMES:
+            self.assertNotIn(nome, pedido)
+        self.assertNotIn("## Os termos proibidos", d.pedido_cetico(self.c["linhas"], [padrao()]))
+        for t in termos:  # a lista nunca leva nada do catálogo
+            self.assertFalse(any(" ".join(t) in nome.replace("-", " ") for nome in NOMES), t)
 
     def test_a_parafrase_com_dado_e_recusada(self):
         for campo, valor in (("situacao", "Manda a contato@exemplo.invalid."), ("ato", "Fala com Roberta Quintela.")):
@@ -268,8 +299,14 @@ class Conferencias(unittest.TestCase):
         self.assertEqual(d.erros_observador(json.dumps({"padroes": [padrao()]})), [])
         self.assertTrue(d.erros_cetico(json.dumps({"decisoes": []}), 1))
         self.assertTrue(d.erros_classificador(json.dumps({"classe": "variante_de", "alvo": "g-x"}), [], NOMES))
-        self.assertEqual(d.erros_classificador(json.dumps({"classe": "ja_no_catalogo", "alvo": NOMES[0]}), [], NOMES),
-                         [])
+        self.assertEqual(d.erros_classificador(json.dumps({"classe": "ja_no_catalogo", "alvo": NOMES[0],
+                                                           "motivo": "O mesmo ato de conferir antes de seguir."}),
+                                               [], NOMES), [])
+        # 3e-r1: o motivo do encaixe é obrigatório e é uma frase
+        for motivo in (None, "", "x" * (d.MOTIVO_MAXIMO + 1)):
+            with self.subTest(motivo=motivo):
+                self.assertTrue(d.erros_classificador(json.dumps({"classe": "novo", "alvo": None, "motivo": motivo}),
+                                                      [], NOMES))
 
     def test_e2_os_ids_nao_voltam_a_conversa_sem_o_sal(self):
         cands, _ = self._fecha(padrao())
@@ -434,6 +471,39 @@ class FilaEAlerta(unittest.TestCase):
                 f = d.fila(dest.publicado, EM)
                 self.assertEqual(len(f["ja_no_catalogo"]), 1 if n == 3 else 0)
                 self.assertEqual(f["padroes"], [])
+
+    def test_3e_r1_ja_no_catalogo_conta_a_boa_e_a_ma_do_mesmo_behavior(self):
+        """A boa e a má prática do mesmo behavior não se misturam numa conta só, e cada encaixe leva o motivo."""
+        estado = d.estado_novo()
+        cands = [{**padrao(nome=f"forma-{i}", parece=p), "candidato_id": f"c-{i}", "conversa_id": hexa(f"cat{i}"),
+                  "pessoa_id": pessoa(i), "motivo": "sorteio", "refs": ["E0001"], "dia": "2026-10-12"}
+                 for i, p in enumerate(("boa_pratica", "boa_pratica", "ma_pratica", "boa_pratica"))]
+        motivos = ["Confere o resultado antes de seguir, como o behavior pede.",
+                   "Revisa a saída antes de mandar adiante.",
+                   "Segue sem conferir: o lado ruim do mesmo behavior.",
+                   "Mandou para Roberta Quintela conferir."]  # com nome: a máscara troca, e o motivo não sai
+        dest = Destino()
+        dest.gravar_ocorrencias_descoberta([
+            d.aplicar_classificacao(estado, c, {"classe": "ja_no_catalogo", "alvo": NOMES[0], "motivo": m}, SAL, EM)
+            for c, m in zip(cands, motivos)])
+        d.publicar(dest, estado, {})
+        (linha,) = dest.publicado["descoberta_candidato"]
+        self.assertEqual((linha["publicado_como"], linha["parece"], linha["ocorrencias_boa_pratica"],
+                          linha["ocorrencias_ma_pratica"], linha["ocorrencias_sorteio"]),
+                         ("ja_no_catalogo", "boa_pratica", 3, 1, 4))
+        variantes = dest.publicado["descoberta_variante"]
+        self.assertEqual({v["relacao"] for v in variantes}, {"catalogo"})
+        self.assertEqual(sorted(str(v["encaixe_motivo"]) for v in variantes), sorted(motivos[:3] + ["None"]))
+        self.assertNotIn("Roberta", json.dumps(dest.publicado))
+        f = d.fila(dest.publicado, EM)
+        (cat,) = f["ja_no_catalogo"]
+        self.assertEqual((cat["behavior"], cat["ocorrencias_boa_pratica"], cat["ocorrencias_ma_pratica"]),
+                         (NOMES[0], 3, 1))
+        self.assertEqual(sorted(e["parece"] for e in cat["encaixes"]), ["boa_pratica"] * 3 + ["ma_pratica"])
+        texto = d.fila_markdown(f)
+        self.assertIn("Segue sem conferir", texto)
+        self.assertIn("má prática 1", texto)
+        self.assertIn("bad practice 1", texto)
 
     def test_e8_em_revisao_conta_do_em_passado(self):
         estado, dest = self._estado()

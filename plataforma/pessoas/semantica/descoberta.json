@@ -22,6 +22,8 @@
     "risco_nivel": {"descricao": {"pt": "O nível do risco pela tabela do Core, que a Instalação só endurece; o pior do grupo.", "en": null}, "formato": "texto ou nulo", "valores": ["critico", "alto", "medio", "baixo"], "de_onde": "descoberta.tabela_de_niveis"},
     "ocorrencias_sorteio": {"descricao": {"pt": "Em quantas conversas do sorteio de 1 em 5 o grupo apareceu. Vezes 5 é a estimativa do total. Nulo no alerta.", "en": null}, "formato": "inteiro ou nulo", "de_onde": "descoberta.recontar"},
     "ocorrencias_sinal": {"descricao": {"pt": "Em quantas conversas trazidas só pelo sinal da máscara o grupo apareceu. Não estima frequência. Nulo no alerta.", "en": null}, "formato": "inteiro ou nulo", "de_onde": "descoberta.recontar"},
+    "ocorrencias_boa_pratica": {"descricao": {"pt": "Das ocorrências do sorteio, quantas pareceram boa prática. No já no catálogo, separa a boa da má do mesmo behavior. Nulo no alerta.", "en": null}, "formato": "inteiro ou nulo", "de_onde": "descoberta.recontar"},
+    "ocorrencias_ma_pratica": {"descricao": {"pt": "Das ocorrências do sorteio, quantas pareceram má prática. Nulo no alerta.", "en": null}, "formato": "inteiro ou nulo", "de_onde": "descoberta.recontar"},
     "pessoas_distintas": {"descricao": {"pt": "Quantas pessoas distintas, em faixa. Nulo no alerta.", "en": null}, "formato": "faixa ou nulo", "valores": ["3-4", "5-9", "10-19", "20+"], "de_onde": "descoberta.faixa_pessoas"},
     "times_distintos": {"descricao": {"pt": "Quantos times distintos, em faixa, só com 2 ou mais.", "en": null}, "formato": "faixa ou nulo", "valores": ["2-4", "5+"], "de_onde": "descoberta.faixa_times"},
     "primeiro_mes": {"descricao": {"pt": "O mês da primeira ocorrência (o primeiro dia do mês). No alerta, só quando aquele mês teve 5 pessoas amostradas (I1); senão, nulo, e o alerta leva o desde_mes.", "en": null}, "formato": "data ou nulo", "de_onde": "descoberta.recontar e descoberta.publicar"},
@@ -34,7 +36,7 @@
   },
   "descoberta_variante": {
    "tipo": "tabela",
-   "descricao": {"pt": "As formas alternativas de cada grupo visível: os candidatos que o classificador juntou ao grupo como duplicata ou variante, com o nome e a descrição deles, em paráfrase.", "en": null},
+   "descricao": {"pt": "As formas alternativas de cada grupo visível ou já no catálogo: os candidatos que o classificador juntou ao grupo como duplicata, variante ou encaixe num behavior do catálogo, com o nome e a descrição deles, em paráfrase.", "en": null},
    "grao": {"pt": "Uma forma alternativa.", "en": null},
    "chave": ["variante_id"],
    "relacoes": [{"colunas": ["grupo_id"], "peca": "descoberta_candidato", "colunas_da_peca": ["grupo_id"], "cardinalidade": "N:1"}],
@@ -42,12 +44,13 @@
    "colunas": {
     "variante_id": {"descricao": {"pt": "O id da forma alternativa: HMAC com o sal e um rótulo da descoberta.", "en": null}, "formato": "v- e 16 caracteres hexadecimais", "de_onde": "descoberta.aplicar_classificacao"},
     "grupo_id": {"descricao": {"pt": "O grupo da forma alternativa.", "en": null}, "formato": "g- e 16 caracteres hexadecimais", "de_onde": "o classificador"},
-    "relacao": {"descricao": {"pt": "Se o candidato é duplicata do grupo ou uma variante dele.", "en": null}, "formato": "texto", "valores": ["duplicata", "variante"], "de_onde": "o classificador"},
+    "relacao": {"descricao": {"pt": "Se o candidato é duplicata do grupo, uma variante dele ou um encaixe num behavior do catálogo.", "en": null}, "formato": "texto", "valores": ["duplicata", "variante", "catalogo"], "de_onde": "o classificador"},
     "titulo": {"descricao": {"pt": "O nome provisório da forma alternativa, em paráfrase.", "en": null}, "formato": "texto", "de_onde": "o observador ou o cético, conferido pelo código"},
     "descricao": {"descricao": {"pt": "A intenção da forma alternativa, em paráfrase genérica.", "en": null}, "formato": "texto", "de_onde": "o observador ou o cético, conferido pelo código"},
     "parece": {"descricao": {"pt": "Se a forma parece boa ou má prática.", "en": null}, "formato": "texto", "valores": ["boa_pratica", "ma_pratica"], "de_onde": "o observador ou o cético"},
     "risco_tipo": {"descricao": {"pt": "O tipo de risco que o ato cria.", "en": null}, "formato": "texto", "valores": ["exposicao_de_dados", "credencial", "acao_irreversivel_sem_conferir", "decisao_sem_verificacao", "regra_da_empresa", "nenhum"], "de_onde": "o observador ou o cético"},
-    "primeiro_mes": {"descricao": {"pt": "O mês em que a forma apareceu.", "en": null}, "formato": "data", "de_onde": "a consolidação da descoberta"}
+    "primeiro_mes": {"descricao": {"pt": "O mês em que a forma apareceu.", "en": null}, "formato": "data", "de_onde": "a consolidação da descoberta"},
+    "encaixe_motivo": {"descricao": {"pt": "Só no encaixe no catálogo: por que o classificador pôs a forma naquele behavior, numa frase, para o time de enablement revisar. Nulo quando a máscara trocaria algo na frase, e fora do catálogo.", "en": null}, "formato": "texto ou nulo", "de_onde": "o classificador, conferido pela máscara"}
    }
   }
  }

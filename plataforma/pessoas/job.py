@@ -378,15 +378,16 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
             return {**resumo, "passo": "sem_amostra"}, []
     nomes = [c["name"] for c in cat]
     times = sorted({p.get("time_id") for p in destino.individuais()["pessoa"] if p.get("time_id")})
+    termos = descoberta.termos_proibidos(times, config.get("descoberta"))
     uso: list = []
     for etapa in descoberta.ETAPAS:
         if not (rodada / f"pedidos-{etapa}.txt").is_file():
             if etapa == "cetico":
-                descoberta.preparar_cetico(rodada, conversas)
+                descoberta.preparar_cetico(rodada, conversas, termos)  # 3e-r1: o cético reescreve sem eles
             elif etapa == "classificador":
                 descoberta.preparar_classificador(rodada, conversas, cat,
                                                   descoberta.ler_estado(descoberta.arquivo_do_estado(restrito)),
-                                                  descoberta.termos_proibidos(times, config.get("descoberta")), sal)
+                                                  termos, sal)
             elif etapa == "juntar":
                 descoberta.preparar_juntar(rodada)
         if modelo is not None:

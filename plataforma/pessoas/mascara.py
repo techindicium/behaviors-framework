@@ -30,8 +30,10 @@ O que troca, nesta ordem (os tipos de `TIPOS`):
         depois de uma palavra e não de dois-pontos ("que Edinaldo fez"); tem duas palavras ou mais ("Quitéria
         Bastos"); vem depois de um rótulo de cabeçalho ("Para:", "Responsável:"); ou vem na linha de baixo de um
         fecho ("Abraços,").
-    O começo da frase, da linha e do item de lista (também o numerado, "3)") não é sinal: a palavra sozinha ali só
-    sai com um dos sinais de cima.
+    O começo da frase, da linha, do item de lista (também o numerado, "3)") e, desde a v5, da célula de tabela ("|")
+    não é sinal: a palavra sozinha ali só sai com um dos sinais de cima.
+    Desde a v5 (regra B do 3e-r1), a palavra sozinha seguida de rótulo de uma letra ou de número ("o Fornecedor A",
+    "Lote 3") não é nome, nem com o artigo antes; o primeiro nome da lista e o título ainda valem ("a Carla B").
     Toda ocorrência de um nome já achado na mesma conversa sai também, inclusive no começo da frase; o primeiro nome
     de um nome já visto ("Ana", depois de "Ana Souza") recebe o mesmo N.
 
@@ -61,7 +63,7 @@ import unicodedata
 
 from primeiros_nomes import PRIMEIROS_NOMES
 
-VERSAO = "4"
+VERSAO = "5"  # 5: a regra (B) do 3e-r1 (a célula de tabela e o rótulo de uma letra ou número)
 TIPOS = ("credencial", "email", "usuario", "caminho_usuario", "documento", "numero_longo", "nome")
 
 _MAI = "A-ZÀ-ÖØ-Þ"
@@ -169,6 +171,8 @@ ROTULO_ANTES = re.compile(r"(?i)\b(?:respons[aá]vel|para|de|cc|cco|autor|autora
                           r"contato|owner|from|to|assignee|presentes|participantes|convidados|convidadas|ausentes|"
                           r"attendees|participants)\s*:\s*$")
 FECHO_ANTES = re.compile(r"(?i)\b(?:abra[cç]os|att|atenciosamente|obrigad[oa]|regards|best|cheers)\s*[,.]?\s*\n\s*$")
+# o rótulo de uma letra ou de número logo depois da palavra ("Cliente B", "Lote 3"; 3e-r1)
+ROTULO_DEPOIS = re.compile(rf"[ \t]+(?:[{_MAI}]|\d+)(?![\w@])")
 PULAR =SAUDACOES | NAO_NOME | NUNCA_NOME | ABREVIATURAS | PRODUTOS
 
 
@@ -191,10 +195,10 @@ def _dobrar(texto: str) -> tuple[str, list[int]]:
     return "".join(partes), mapa
 
 
-def _tem_sinal(antes: str, puladas: list[str], resto: str) -> bool:
-    """Se a sequência `resto` (achada depois de `antes`, e das palavras `puladas` do começo dela) tem um sinal de nome
-    de pessoa: um primeiro nome comum, o título ou a saudação antes, ou o artigo ou a preposição em minúscula logo
-    antes. A que começa por palavra de organização nunca tem."""
+def _tem_sinal(antes: str, puladas: list[str], resto: str, depois: str = "") -> bool:
+    """Se a sequência `resto` (achada depois de `antes`, e das palavras `puladas` do começo dela; `depois` é o texto que
+    vem logo após) tem um sinal de nome de pessoa: um primeiro nome comum, o título ou a saudação antes, ou o artigo ou
+    a preposição em minúscula logo antes. A que começa por palavra de organização nunca tem."""
     partes = [_chave(p) for p in resto.split()]
     if partes[0] in ORGANIZACAO:
         return False
@@ -207,6 +211,10 @@ def _tem_sinal(antes: str, puladas: list[str], resto: str) -> bool:
         return True
     if not all(c in PRODUTOS for c in chaves):  # começou por palavra de seção: "o Time Comercial" fica
         return False
+    # 3e-r1, regra (B): a palavra seguida de rótulo de uma letra ou de número ("o Fornecedor A", "do Cliente B",
+    # "o Lote 3") não é nome, nem com o artigo antes; o primeiro nome da lista e o título, acima, ainda valem
+    if len(partes) == 1 and ROTULO_DEPOIS.match(depois):
+        return False
     m = PALAVRA_ANTES.search(antes)
     if m and m.group(1) in ANTES_DE_NOME:  # só em minúscula: "A Tabela" no começo da frase fica
         return True
@@ -215,7 +223,8 @@ def _tem_sinal(antes: str, puladas: list[str], resto: str) -> bool:
         return False
     # no meio da frase: depois de uma palavra, não de dois-pontos ("texto: Informamos" fica; o rótulo de cabeçalho,
     # "Para: Rosângela", é o sinal de baixo)
-    meio = not _comeco(antes) and not antes.rstrip().endswith(":")
+    # 3e-r1, regra (B): a célula de tabela ("| Pedidos |") abre como o começo de frase
+    meio = not _comeco(antes) and not antes.rstrip().endswith((":", "|"))
     return meio or len(partes) >= 2 or bool(ROTULO_ANTES.search(antes)) or bool(FECHO_ANTES.search(antes))
 
 
@@ -279,7 +288,7 @@ class Mascara:
         for m in NOME_NO_TEXTO.finditer(texto):
             palavras = m.group(1).split()
             k, resto = self._sem_o_que_pula(palavras)
-            if resto and _tem_sinal(texto[:m.start()], palavras[:k], resto):
+            if resto and _tem_sinal(texto[:m.start()], palavras[:k], resto, texto[m.end():]):
                 self._numero(resto)
         chave = _sem_acento(texto).casefold()
         for nome in self._lista:

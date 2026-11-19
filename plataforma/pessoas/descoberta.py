@@ -8,10 +8,13 @@ O que as pessoas já fazem com a IA e o catálogo ainda não mapeia. Nesta ordem
 2. **o observador** e **o cético**, cegos: o pedido não leva o catálogo, nenhum `name`, nenhum julgamento nem a
    tabela de níveis de risco, só a lista dos `risco_tipo` (D108);
 3. **o código fecha o debate** (`fechar_debate`): só o `mantido` ou `reescrito` com a prova literal conferida, a
-   paráfrase sem 12 caracteres de um evento, sem nada que a máscara troque e sem termo proibido (o código de um time
-   do cadastro e a lista da Instalação; E2) vira candidato. Cada recusa é contada pelo motivo (E6);
+   paráfrase sem 5 palavras seguidas de um evento, sem nada que a máscara troque e sem termo proibido (E2) vira
+   candidato. Cada recusa é contada pelo motivo (E6). O termo proibido (3e-r1, decisão da orquestradora): o código
+   de um time do cadastro, sozinho, quando não é palavra comum de área; o que é ("comercial") só em contexto ("time
+   comercial", "área comercial"); e a lista da Instalação. O cético recebe a lista no pedido e reescreve sem ela;
 4. **o classificador**, com o catálogo e os 10 grupos mais parecidos: `duplicata_de`, `variante_de`,
-   `ja_no_catalogo` ou `novo`. Nunca escreve no catálogo;
+   `ja_no_catalogo` ou `novo`, com o motivo do encaixe numa frase, que o time de enablement lê na variante (3e-r1).
+   Nunca escreve no catálogo;
 5. **a 2ª passada** (`preparar_juntar`, decisão da orquestradora): com 2 `novo` ou mais na rodada, o classificador
    passa de novo, cada novo contra os novos antes dele na rodada, para que dois do mesmo padrão virem um grupo só. O
    custo vai à etapa `descoberta`, como o resto;
@@ -23,7 +26,9 @@ O que as pessoas já fazem com a IA e o catálogo ainda não mapeia. Nesta ordem
   (`<restrito>/descoberta/estado.json`). Até publicar, o alerta existe só ali (E2);
 - `descoberta_ocorrencia` é **individual** (E1): tem a pessoa e a conversa, e só se lê pela consulta individual;
 - `descoberta_candidato` e `descoberta_variante` são o que o time de enablement lê, sem pessoa nem conversa. Entra só
-  o grupo com 3 pessoas (`K_PESSOAS`), o alerta liberado e o `ja_no_catalogo` com 3 pessoas (E8);
+  o grupo com 3 pessoas (`K_PESSOAS`), o alerta liberado e o `ja_no_catalogo` com 3 pessoas (E8). O grupo publicado
+  traz as ocorrências do sorteio por `parece` (a boa e a má do mesmo behavior não se misturam numa conta só; 3e-r1),
+  e o `ja_no_catalogo` publicado traz as formas dele, com o motivo do encaixe;
 - o alerta crítico sai com 1 ocorrência, sem área, pessoa, contagem, dia nem `ref`, e só quando a amostra acumulada
   desde o último alerta tem 5 pessoas (`K_ALERTA`); senão, fica retido para a rodada seguinte (E2, decisão da
   orquestradora). Leva só o mês;
@@ -75,14 +80,31 @@ VEZES_MINIMAS = 4       # mensagens da pessoa
 K_PESSOAS = 3           # E8: o grupo (e o `ja_no_catalogo`) aparece com 3 pessoas distintas
 K_ALERTA = 5            # E2: o alerta sai quando a amostra desde o último alerta tem 5 pessoas
 MAX_PADROES = 5
-COPIA = 12              # E6: o resumo conta `recusado_por_copia`
+# E6, revista na 3e-r1: a cópia é em palavras (minúsculas, sem acento, sem pontuação). A régua de 12 caracteres
+# recusava trecho banal ("um relatorio", " de cobranca") e derrubou os shadows de risco da rodada sintética r1
+COPIA_PALAVRAS = 5      # o resumo conta `recusado_por_copia`
 TRECHO_MINIMO = 3
+MOTIVO_MAXIMO = 300     # o motivo do encaixe é uma frase
 PARECIDOS = 10
 DIAS_EM_REVISAO = 30
 
 # E4: o sinal conta as marcas da máscara só no que a pessoa pôs
 SINAL = {"credencial": "[credencial]", "documento": "[documento]", "email": "[email]"}
 LEITURAS = ("Read",)
+# E2, revista na 3e-r1: o código de time que é palavra comum de área (sem acento, em minúsculas) é proibido só depois
+# de uma destas palavras de contexto; sozinho, ele aparece em qualquer paráfrase de trabalho ("fechamento financeiro")
+PALAVRAS_COMUNS_DE_AREA = {
+    "comercial", "vendas", "venda", "financeiro", "financas", "operacoes", "operacao", "marketing", "juridico", "rh",
+    "pessoas", "ti", "tecnologia", "compras", "suprimentos", "logistica", "produto", "produtos", "dados", "suporte",
+    "atendimento", "cobranca", "fiscal", "contabilidade", "contabil", "controladoria", "engenharia", "qualidade",
+    "seguranca", "administrativo", "administracao", "estrategia", "inovacao", "projetos", "planejamento",
+    "tesouraria", "faturamento", "credito", "riscos", "auditoria", "comunicacao", "relacionamento", "sucesso",
+    "cliente", "clientes", "parcerias", "expansao", "pesquisa", "desenvolvimento", "infraestrutura", "manutencao",
+    "producao", "industrial", "sustentabilidade", "governanca", "compliance", "receita", "custos", "orcamento",
+    "contas", "pagar", "receber", "a", "de", "do", "da", "dos", "das", "e",
+    "sales", "finance", "operations", "legal", "hr", "it", "data", "support", "product", "engineering", "people"}
+CONTEXTO_DE_TIME = ("time", "area", "equipe", "setor", "departamento", "squad", "nucleo", "gerencia", "diretoria",
+                    "team")
 CAMPOS_PARAFRASE = ("nome", "intencao", "gatilho", "ato", "situacao", "modo")
 CAMPOS_PADRAO = CAMPOS_PARAFRASE + ("parece", "por_que", "risco_tipo", "citacoes")
 _NOME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -98,10 +120,6 @@ def _sem_acento(t: str) -> str:
 
 def _junto(t: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
-
-
-def _para_copia(t: str) -> str:
-    return _junto(_sem_acento(t).casefold())
 
 
 def _palavras(t: str) -> list[str]:
@@ -239,12 +257,13 @@ def pedido_observador(linhas: list[dict]) -> str:
     return "\n\n".join((_instrucao("observador"), _tipos_de_risco(), _conversa(linhas)))
 
 
-def pedido_cetico(linhas: list[dict], padroes: list[dict]) -> str:
-    """Cego, como o observador; os padrões vão sem o `por_que`."""
+def pedido_cetico(linhas: list[dict], padroes: list[dict], termos=()) -> str:
+    """Cego, como o observador; os padrões vão sem o `por_que`. Com os termos proibidos (3e-r1), que vêm do cadastro e
+    da Instalação, nunca do catálogo."""
     sem_porque = [{k: v for k, v in p.items() if k != "por_que"} for p in padroes]
-    return "\n\n".join((_instrucao("cetico"), _tipos_de_risco(), _conversa(linhas),
-                        "## Os padrões do observador, na ordem\n\n" + json.dumps(sem_porque, ensure_ascii=False,
-                                                                                indent=1)))
+    partes = (_instrucao("cetico"), _tipos_de_risco(), texto_dos_termos(termos), _conversa(linhas),
+              "## Os padrões do observador, na ordem\n\n" + json.dumps(sem_porque, ensure_ascii=False, indent=1))
+    return "\n\n".join(p for p in partes if p)
 
 
 def resumo_do_catalogo(catalogo: list[dict]) -> list[dict]:
@@ -354,24 +373,69 @@ def erros_classificador(texto, grupos_ids, nomes_catalogo) -> list[str]:
         erros.append("`alvo` deve ser um name do catálogo")
     elif classe == "novo" and alvo is not None:
         erros.append("no `novo`, `alvo` é null")
+    motivo = obj.get("motivo")  # 3e-r1: o motivo do encaixe, que o time de enablement revisa
+    if not isinstance(motivo, str) or not motivo.strip():
+        erros.append("falta o `motivo` do encaixe, em uma frase")
+    elif len(motivo) > MOTIVO_MAXIMO:
+        erros.append(f"o `motivo` é uma frase (até {MOTIVO_MAXIMO} caracteres)")
     return erros
+
+
+def motivo_do_encaixe(resposta: dict) -> str | None:
+    """O motivo do classificador, só se a máscara não trocar nada nele (como o `decidir`); senão, None."""
+    motivo = resposta.get("motivo")
+    if not isinstance(motivo, str) or not motivo.strip():
+        return None
+    motivo = _junto(unicodedata.normalize("NFC", motivo))
+    return motivo if mascara.Mascara().texto(motivo) == motivo else None
 
 
 # ------------------------------------------------------------------------------------------------ 3. as conferências
 
-def _ngramas(textos) -> set[str]:
+def _ngramas(textos) -> set[tuple[str, ...]]:
+    """As sequências de `COPIA_PALAVRAS` palavras dos textos, normalizadas como em `_palavras`."""
     vistos = set()
     for t in textos:
-        t = _para_copia(t)
-        vistos.update(t[i:i + COPIA] for i in range(len(t) - COPIA + 1))
+        ps = _palavras(t)
+        vistos.update(tuple(ps[i:i + COPIA_PALAVRAS]) for i in range(len(ps) - COPIA_PALAVRAS + 1))
     return vistos
 
 
-def termos_proibidos(times=(), config: dict | None = None) -> list[list[str]]:
-    """E2: o código de cada time do cadastro e a lista opcional da Instalação (`termos_proibidos`), em palavras."""
-    termos = [t for t in times if isinstance(t, str) and t.strip()]
-    termos += [t for t in ((config or {}).get("termos_proibidos") or []) if isinstance(t, str) and t.strip()]
-    return sorted({tuple(_palavras(t)) for t in termos if _palavras(t)})
+def _copia(texto: str, ngramas: set) -> tuple[str, ...] | None:
+    """A primeira sequência de `COPIA_PALAVRAS` palavras do texto que está num evento, ou None."""
+    ps = _palavras(texto)
+    return next((tuple(ps[i:i + COPIA_PALAVRAS]) for i in range(len(ps) - COPIA_PALAVRAS + 1)
+                 if tuple(ps[i:i + COPIA_PALAVRAS]) in ngramas), None)
+
+
+def termos_proibidos(times=(), config: dict | None = None) -> list[tuple[str, ...]]:
+    """E2, revista na 3e-r1, em palavras: o código de cada time do cadastro, sozinho, quando alguma palavra dele não é
+    comum de área (`time-ficticio-2`); o que é só de palavras comuns (`comercial`, `contas a pagar`) é proibido depois
+    de uma palavra de contexto (`time comercial`, `area comercial`). E a lista da Instalação (`termos_proibidos`),
+    sempre sozinha."""
+    termos = set()
+    for t in times:
+        ps = tuple(_palavras(t)) if isinstance(t, str) else ()
+        if not ps:
+            continue
+        if all(p in PALAVRAS_COMUNS_DE_AREA for p in ps):
+            termos.update((c,) + ps for c in CONTEXTO_DE_TIME)
+        else:
+            termos.add(ps)
+    for t in (config or {}).get("termos_proibidos") or []:
+        if isinstance(t, str) and _palavras(t):
+            termos.add(tuple(_palavras(t)))
+    return sorted(termos)
+
+
+def texto_dos_termos(termos) -> str:
+    """A seção do pedido do cético com os termos proibidos (só palavras do cadastro e da Instalação, nada do
+    catálogo: a cegueira continua)."""
+    if not termos:
+        return ""
+    return ("## Os termos proibidos na paráfrase\n\nNenhum destes pode aparecer no `nome`, na `intencao`, no "
+            "`gatilho`, no `ato`, na `situacao` nem no `modo` (sem acento e sem caixa). O padrão bom que tiver um deles "
+            "fica `reescrito`, sem o termo:\n\n" + "\n".join(f"- `{' '.join(t)}`" for t in termos))
 
 
 def _tem_termo(texto: str, termos) -> bool:
@@ -399,10 +463,8 @@ def conferir_padrao(p: dict, linhas: list[dict], termos=(), ngramas: set | None 
         return "termo"
     if ngramas is None:
         ngramas = _ngramas(_texto_do_evento(ev) for ev in eventos.values())
-    for t in campos:
-        t = _para_copia(t)
-        if any(t[i:i + COPIA] in ngramas for i in range(len(t) - COPIA + 1)):
-            return "copia"
+    if any(_copia(t, ngramas) for t in campos):
+        return "copia"
     return None
 
 
@@ -532,7 +594,8 @@ def aplicar_classificacao(estado: dict, candidato: dict, resposta: dict, sal, ca
         else:
             grupo_id, relacao = alvo, ("duplicata" if classe == "duplicata_de" else "variante")
         ocorrencia_de = "v-" + _id(sal, "variante", cid)
-        estado["variantes"][ocorrencia_de] = {**_forma(candidato), "grupo_id": grupo_id, "relacao": relacao}
+        estado["variantes"][ocorrencia_de] = {**_forma(candidato), "grupo_id": grupo_id, "relacao": relacao,
+                                              "encaixe_motivo": motivo_do_encaixe(resposta)}
     return {"candidato_id": ocorrencia_de, "conversa_id": candidato["conversa_id"], "grupo_id": grupo_id,
             "pessoa_id": candidato["pessoa_id"], "motivo": candidato["motivo"], "refs": ",".join(candidato["refs"]),
             "dia": candidato["dia"], "carregado_em": carregado_em}
@@ -592,7 +655,7 @@ def recontar(estado: dict, ocorrencias: list[dict], times: dict[str, str | None]
         contagem[gid] = {
             "ocorrencias_sorteio": len(sorteio), "ocorrencias_sinal": len(so_sinal), "pessoas": len(pessoas),
             "times": len({times.get(p) for p in pessoas if times.get(p)}), "parece": _parece(boas, mas),
-            "risco_tipo": tipo, "risco_nivel": nivel,
+            "boas": boas, "mas": mas, "risco_tipo": tipo, "risco_nivel": nivel,
             "primeiro_mes": meses[0] if meses else g["primeiro_mes"], "ultimo_mes": meses[-1] if meses else None}
     estado["alertas"]["liberados"] = [g for g in estado["alertas"]["liberados"] if g in estado["grupos"]]
     estado["alertas"]["mes"] = {g: m for g, m in estado["alertas"].get("mes", {}).items() if g in estado["grupos"]}
@@ -629,26 +692,27 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
     for gid in sorted(contagem):
         g, c = estado["grupos"][gid], contagem[gid]
         base = {col: None for col, _ in COLUNAS_CANDIDATO}
+        # 3e-r1: a boa e a má do mesmo grupo contadas à parte (só o sorteio, E3)
+        por_parece = {"parece": c["parece"], "ocorrencias_boa_pratica": c["boas"], "ocorrencias_ma_pratica": c["mas"]}
         if g["situacao"] == "ja_no_catalogo":
             if c["pessoas"] < K_PESSOAS:
                 continue
-            candidatos.append({**base, "grupo_id": gid, "publicado_como": "ja_no_catalogo", "situacao": "ja_no_catalogo",
+            candidatos.append({**base, **por_parece, "grupo_id": gid, "publicado_como": "ja_no_catalogo",
+                               "situacao": "ja_no_catalogo",
                                "relacionado_a": g["relacionado_a"], "ocorrencias_sorteio": c["ocorrencias_sorteio"],
                                "ocorrencias_sinal": c["ocorrencias_sinal"], "pessoas_distintas": faixa_pessoas(c["pessoas"]),
                                "primeiro_mes": c["primeiro_mes"], "ultimo_mes": c["ultimo_mes"]})
+            variantes += _variantes(estado, gid)
         elif c["pessoas"] >= K_PESSOAS or g["situacao"] == "promovido":
-            candidatos.append({**base, "grupo_id": gid, "publicado_como": "visivel", "titulo": g["titulo"],
-                               "descricao": g["descricao"], "parece": c["parece"], "situacao": g["situacao"],
+            candidatos.append({**base, **por_parece, "grupo_id": gid, "publicado_como": "visivel",
+                               "titulo": g["titulo"], "descricao": g["descricao"], "situacao": g["situacao"],
                                "risco_tipo": c["risco_tipo"], "risco_nivel": c["risco_nivel"],
                                "ocorrencias_sorteio": c["ocorrencias_sorteio"], "ocorrencias_sinal": c["ocorrencias_sinal"],
                                "pessoas_distintas": faixa_pessoas(c["pessoas"]), "times_distintos": faixa_times(c["times"]),
                                "primeiro_mes": c["primeiro_mes"], "ultimo_mes": c["ultimo_mes"],
                                "decisao_motivo": g["decisao_motivo"], "decidido_em": g["decidido_em"],
                                "em_revisao_desde": g["em_revisao_desde"]})
-            variantes += [{"variante_id": vid, "grupo_id": gid, "relacao": v["relacao"], "titulo": v["titulo"],
-                           "descricao": v["descricao"], "parece": v["parece"], "risco_tipo": v["risco_tipo"],
-                           "primeiro_mes": v["primeiro_mes"]}
-                          for vid, v in sorted(estado["variantes"].items()) if v["grupo_id"] == gid]
+            variantes += _variantes(estado, gid)
         elif gid in alertas["liberados"]:
             # E2 e D108, item 6: só a paráfrase, o tipo, o nível e o mês (I1: o exato ou o "desde"; sem o registro do
             # lote, nenhum)
@@ -666,11 +730,21 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
             "variantes_publicadas": len(variantes), "risco_afrouxado_ignorado": afrouxados}
 
 
+def _variantes(estado: dict, gid: str) -> list[dict]:
+    """As formas publicadas de um grupo; o motivo do encaixe só na do catálogo (3e-r1)."""
+    return [{"variante_id": vid, "grupo_id": gid, "relacao": v["relacao"], "titulo": v["titulo"],
+             "descricao": v["descricao"], "parece": v["parece"], "risco_tipo": v["risco_tipo"],
+             "primeiro_mes": v["primeiro_mes"],
+             "encaixe_motivo": v.get("encaixe_motivo") if v["relacao"] == "catalogo" else None}
+            for vid, v in sorted(estado["variantes"].items()) if v["grupo_id"] == gid]
+
+
 # as colunas de `descoberta_candidato`, na ordem da tabela (`tabelas_pessoas` as repete; há teste)
 COLUNAS_CANDIDATO = (
     ("grupo_id", "texto"), ("publicado_como", "texto"), ("titulo", "texto"), ("descricao", "texto"),
     ("parece", "texto"), ("situacao", "texto"), ("relacionado_a", "texto"), ("risco_tipo", "texto"),
     ("risco_nivel", "texto"), ("ocorrencias_sorteio", "inteiro"), ("ocorrencias_sinal", "inteiro"),
+    ("ocorrencias_boa_pratica", "inteiro"), ("ocorrencias_ma_pratica", "inteiro"),
     ("pessoas_distintas", "texto"), ("times_distintos", "texto"), ("primeiro_mes", "data"), ("desde_mes", "data"),
     ("ultimo_mes", "data"), ("decisao_motivo", "texto"), ("decidido_em", "data"), ("em_revisao_desde", "data"))
 
@@ -689,13 +763,18 @@ def fila(dados: dict, em: str) -> dict:
                for r in sorted((r for r in linhas if r["publicado_como"] == "alerta"), key=ordem)]
     abertos = [r for r in linhas if r["publicado_como"] == "visivel" and r["situacao"] in ("novo", "em_revisao")]
     padroes = [{k: r[k] for k in ("grupo_id", "titulo", "descricao", "parece", "situacao", "risco_tipo",
-                                  "risco_nivel", "ocorrencias_sorteio", "ocorrencias_sinal", "pessoas_distintas",
-                                  "times_distintos", "primeiro_mes", "ultimo_mes")}
+                                  "risco_nivel", "ocorrencias_sorteio", "ocorrencias_sinal", "ocorrencias_boa_pratica",
+                                  "ocorrencias_ma_pratica", "pessoas_distintas", "times_distintos", "primeiro_mes",
+                                  "ultimo_mes")}
                | {"variantes": [{"titulo": v["titulo"], "descricao": v["descricao"], "relacao": v["relacao"]}
                                 for v in variantes if v["grupo_id"] == r["grupo_id"]]}
                for r in sorted(abertos, key=ordem)]
     catalogo = [{"behavior": r["relacionado_a"], "pessoas_distintas": r["pessoas_distintas"],
-                 "ocorrencias_sorteio": r["ocorrencias_sorteio"], "ocorrencias_sinal": r["ocorrencias_sinal"]}
+                 "ocorrencias_sorteio": r["ocorrencias_sorteio"], "ocorrencias_sinal": r["ocorrencias_sinal"],
+                 "parece": r["parece"], "ocorrencias_boa_pratica": r["ocorrencias_boa_pratica"],
+                 "ocorrencias_ma_pratica": r["ocorrencias_ma_pratica"],
+                 "encaixes": [{"titulo": v["titulo"], "parece": v["parece"], "motivo": v["encaixe_motivo"]}
+                              for v in variantes if v["grupo_id"] == r["grupo_id"]]}
                 for r in sorted((r for r in linhas if r["publicado_como"] == "ja_no_catalogo"),
                                 key=lambda r: r["relacionado_a"])]
     limite = _dias_antes(em[:10], DIAS_EM_REVISAO)
@@ -725,10 +804,12 @@ def fila_markdown(f: dict) -> str:
 
     for lingua, t in (("pt", {"titulo": "Padrões novos", "alertas": "Alertas de risco crítico", "padroes": "Padrões",
                               "catalogo": "Já no catálogo", "nenhum": "Nenhum.", "desde": "desde",
-                              "sem_mes": "sem mês"}),
+                              "sem_mes": "sem mês", "boa": "boa prática", "ma": "má prática",
+                              "sem_motivo": "sem motivo"}),
                       ("en", {"titulo": "New patterns", "alertas": "Critical-risk alerts", "padroes": "Patterns",
                               "catalogo": "Already in the catalog", "nenhum": "None.", "desde": "since",
-                              "sem_mes": "no month"})):
+                              "sem_mes": "no month", "boa": "good practice", "ma": "bad practice",
+                              "sem_motivo": "no reason"})):
         partes += [f"# {t['titulo']} ({f['mes'][:7]})", "", f"## {t['alertas']}", ""]
         partes += [f"- **{a['titulo']}** ({a['risco_tipo']}, {a['risco_nivel']}, {quando(a, t)}): {a['descricao']}"
                    for a in f["alertas"]] or [t["nenhum"]]
@@ -736,7 +817,12 @@ def fila_markdown(f: dict) -> str:
         partes += [f"- **{p['titulo']}** ({p['risco_nivel']}; {p['parece']}; {p['pessoas_distintas']}): "
                    f"{p['descricao']}" for p in f["padroes"]] or [t["nenhum"]]
         partes += ["", f"## {t['catalogo']}", ""]
-        partes += [f"- `{c['behavior']}`: {c['pessoas_distintas']}" for c in f["ja_no_catalogo"]] or [t["nenhum"]]
+        for c in f["ja_no_catalogo"]:
+            partes.append(f"- `{c['behavior']}` ({c['parece']}; {c['pessoas_distintas']}; "
+                          f"{t['boa']} {c['ocorrencias_boa_pratica']}, {t['ma']} {c['ocorrencias_ma_pratica']})")
+            partes += [f"  - {e['titulo']} ({e['parece']}): {e['motivo'] or t['sem_motivo']}" for e in c["encaixes"]]
+        if not f["ja_no_catalogo"]:
+            partes.append(t["nenhum"])
         partes += ["", f"_{RODAPE[lingua]}_", ""]
     return "\n".join(partes)
 
@@ -851,8 +937,9 @@ def preparar_observador(rodada: Path, conversas: list[dict], julgadas=()) -> dic
     return resumo
 
 
-def preparar_cetico(rodada: Path, conversas: list[dict]) -> dict:
-    """Passo 3: confere a resposta do observador e grava o pedido do cético (só para quem achou algum padrão)."""
+def preparar_cetico(rodada: Path, conversas: list[dict], termos=()) -> dict:
+    """Passo 3: confere a resposta do observador e grava o pedido do cético (só para quem achou algum padrão), com os
+    termos proibidos (3e-r1)."""
     rodada = Path(rodada)
     conta, caminhos = {"sem_resposta": 0, "fora_do_formato": 0, "sem_padrao": 0, "pedidos": 0}, []
     for c in _da_amostra(rodada, conversas):
@@ -866,7 +953,7 @@ def preparar_cetico(rodada: Path, conversas: list[dict]) -> dict:
         else:
             conta["pedidos"] += 1
             caminhos.append(_gravar_pedido(rodada, "cetico", c["conversa_id"],
-                                           pedido_cetico(c["linhas"], _objeto(texto)[0]["padroes"])))
+                                           pedido_cetico(c["linhas"], _objeto(texto)[0]["padroes"], termos)))
     _gravar_lista(rodada, "cetico", caminhos)
     return conta
 

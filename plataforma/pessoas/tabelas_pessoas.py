@@ -157,13 +157,15 @@ TABELAS = {
         (("grupo_id", "texto"), ("publicado_como", "texto"), ("titulo", "texto"), ("descricao", "texto"),
          ("parece", "texto"), ("situacao", "texto"), ("relacionado_a", "texto"), ("risco_tipo", "texto"),
          ("risco_nivel", "texto"), ("ocorrencias_sorteio", "inteiro"), ("ocorrencias_sinal", "inteiro"),
+         ("ocorrencias_boa_pratica", "inteiro"), ("ocorrencias_ma_pratica", "inteiro"),
          ("pessoas_distintas", "texto"), ("times_distintos", "texto"), ("primeiro_mes", "data"),
          ("desde_mes", "data"), ("ultimo_mes", "data"), ("decisao_motivo", "texto"), ("decidido_em", "data"),
          ("em_revisao_desde", "data")),
         ("grupo_id",)),
     "descoberta_variante": (
         (("variante_id", "texto"), ("grupo_id", "texto"), ("relacao", "texto"), ("titulo", "texto"),
-         ("descricao", "texto"), ("parece", "texto"), ("risco_tipo", "texto"), ("primeiro_mes", "data")),
+         ("descricao", "texto"), ("parece", "texto"), ("risco_tipo", "texto"), ("primeiro_mes", "data"),
+         ("encaixe_motivo", "texto")),
         ("variante_id",)),
     # individual (E1): a pessoa e a conversa de cada candidato; só a consulta individual a lê
     "descoberta_ocorrencia": (
@@ -189,7 +191,15 @@ DO_APAGAR = INDIVIDUAIS + INDIVIDUAIS_DESCOBERTA + ("capacitacao_acesso_individu
 VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem", "carregado_em"),
                       # a da 1c, com zeros fixos (3b-custo)
                       "capacitacao_carga_custo": ("carregado_em", "etapa", "conversas", "tokens_entrada",
-                                                  "tokens_saida", "fora_por_teto", "fora_por_orcamento")}
+                                                  "tokens_saida", "fora_por_teto", "fora_por_orcamento"),
+                      # as da 3e, antes das contagens por `parece` e do motivo do encaixe (3e-r1)
+                      "descoberta_candidato": (
+                          "grupo_id", "publicado_como", "titulo", "descricao", "parece", "situacao", "relacionado_a",
+                          "risco_tipo", "risco_nivel", "ocorrencias_sorteio", "ocorrencias_sinal",
+                          "pessoas_distintas", "times_distintos", "primeiro_mes", "desde_mes", "ultimo_mes",
+                          "decisao_motivo", "decidido_em", "em_revisao_desde"),
+                      "descoberta_variante": ("variante_id", "grupo_id", "relacao", "titulo", "descricao", "parece",
+                                              "risco_tipo", "primeiro_mes")}
 # a consulta individual (§6.4, §6.6 revista): o motivo único e as tabelas que se podem pedir
 MOTIVO_CONSULTA = "contestacao_a_pedido"
 TABELAS_CONSULTA = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado",
