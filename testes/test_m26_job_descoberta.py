@@ -169,7 +169,7 @@ class ConsolidaUmaVez(Base):
         self.assertTrue(rodada.is_dir())  # a pasta sobrou
         caminho = d.arquivo_do_estado(self.restrito)
         estado = d.ler_estado(caminho)
-        self.assertEqual(estado["rodadas_consolidadas"], [rodada.name])
+        self.assertEqual(estado["rodadas_consolidadas"], [d._id_da_rodada(rodada)])
         self.assertTrue(estado["grupos"])
         r = self.rodar()
         self.assertEqual(r["descoberta"]["consolidada"], {"ja_consolidada": True})
@@ -187,7 +187,30 @@ class ConsolidaUmaVez(Base):
         self.assertFalse(rodada.exists())
         estado = d.ler_estado(d.arquivo_do_estado(self.restrito))
         self.assertTrue(estado["grupos"])
-        self.assertEqual(estado["rodadas_consolidadas"], [rodada.name])  # sai na próxima consolidação
+        self.assertEqual(estado["rodadas_consolidadas"], [])  # o id sai logo depois do rmtree
+
+    def test_a_segunda_rodada_do_mesmo_dia_consolida(self):
+        """A1 da 7a: a rodada nova no mesmo caminho de uma já consolidada não é tomada por sobra, nem quando o id
+        da anterior ficou no estado (a 2ª gravação falhou)."""
+        self.test_sem_falha_a_rodada_soma_e_sai()
+        caminho = d.arquivo_do_estado(self.restrito)
+        estado = d.ler_estado(caminho)
+        estado["rodadas_consolidadas"] = ["id-que-ficou"]
+        d.gravar_estado(caminho, estado)
+        self.guardar("job-sinal-2", self.pids[0], td.eventos("Cole [credencial] no campo."))
+        r = self.rodar()
+        self.assertEqual(r["descoberta"]["amostra"]["coletadas"], 1)
+        rodada = self.rodada()
+        self.assertTrue(d._id_da_rodada(rodada))
+        for etapa in d.ETAPAS:
+            self.responder(etapa)
+            r = self.rodar()
+            if r["descoberta"]["passo"] == "consolidada":
+                break
+        self.assertNotIn("ja_consolidada", r["descoberta"]["consolidada"])
+        self.assertIn("classes", r["descoberta"]["consolidada"])
+        self.assertFalse(rodada.exists())
+        self.assertEqual(d.ler_estado(caminho)["rodadas_consolidadas"], [])  # o id velho saiu pela poda
 
 
 class Manual(Base):
