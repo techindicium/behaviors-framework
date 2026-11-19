@@ -630,7 +630,10 @@ class Lugar(unittest.TestCase):
         spec.loader.exec_module(pf)
         modulo = (PLATAFORMA / "pessoas").resolve()
         permitidas = {modulo / n for n in ("catalogo.py", "contrato.py", "nivel_observado.py", "juiz_pessoas.py",
-                                           "juiz-pessoas.md", "catalogo/CATALOGO.md")}
+                                           "juiz-pessoas.md", "catalogo/CATALOGO.md",
+                                           # 0.12.1 (F3 do e2e): o catalogo.py carrega os títulos dos behaviors do
+                                           # catálogo em inglês quando roda; sem eles, o juiz de pessoas não roda
+                                           "catalogo/titulos_en.json")}
         permitidas |= {p.resolve() for p in (modulo / "catalogo").glob("*/BEHAVIOR.md")}
         leia_me = re.compile(r"leia-me-fatia-\d+\.md")
         for fatia, lista in pf.ENTRA.items():
