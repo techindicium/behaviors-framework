@@ -709,12 +709,15 @@ def recontar(estado: dict, ocorrencias: list[dict], times: dict[str, str | None]
     return contagem
 
 
-def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config: dict | None = None) -> dict:
+def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config: dict | None = None,
+             sal=None) -> dict:
     """Reconta, libera os alertas retidos quando a amostra desde o último alerta tem `K_ALERTA` pessoas (E2) e troca
     as duas tabelas que o enablement lê. Devolve o resumo, só com contagens.
 
     O mês do alerta (I1): o `primeiro_mes` do grupo só quando aquele mês teve `K_ALERTA` pessoas amostradas; senão,
-    o alerta leva `desde_mes`, o primeiro mês da janela do lote, que no todo tem `K_ALERTA` pessoas."""
+    o alerta leva `desde_mes`, o primeiro mês da janela do lote, que no todo tem `K_ALERTA` pessoas.
+
+    O sal só é pedido quando há alerta de forma crítica do catálogo a publicar: o id da linha é o HMAC dele (S2)."""
     tabela, afrouxados = tabela_de_niveis(config)
     contagem = recontar(estado, destino.ocorrencias_descoberta(), pessoas_time, tabela)
     alertas = estado["alertas"]
@@ -752,13 +755,15 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
         if g["situacao"] == "ja_no_catalogo":
             if c["pessoas"] < K_PESSOAS:
                 continue
+            # S1 da 7a na 3e-r2: conta só as formas críticas cujo alerta já saiu; a retida não aparece em lugar nenhum
             candidatos.append({**base, **por_parece, "grupo_id": gid, "publicado_como": "ja_no_catalogo",
                                "situacao": "ja_no_catalogo",
-                               "variantes_criticas": sum(v["grupo_id"] == gid for v in criticas.values()),
+                               "variantes_criticas": sum(v["grupo_id"] == gid and vid in alertas["liberados"]
+                                                         for vid, v in criticas.items()),
                                "relacionado_a": g["relacionado_a"], "ocorrencias_sorteio": c["ocorrencias_sorteio"],
                                "ocorrencias_sinal": c["ocorrencias_sinal"], "pessoas_distintas": faixa_pessoas(c["pessoas"]),
                                "primeiro_mes": c["primeiro_mes"], "ultimo_mes": c["ultimo_mes"]})
-            variantes += _variantes(estado, gid)
+            variantes += _variantes(estado, gid, fora=criticas)
         elif c["pessoas"] >= K_PESSOAS or g["situacao"] == "promovido":
             candidatos.append({**base, **por_parece, "grupo_id": gid, "publicado_como": "visivel",
                                "titulo": g["titulo"], "descricao": g["descricao"], "situacao": g["situacao"],
@@ -783,12 +788,14 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
                                "desde_mes": mes["desde_mes"]})
     for vid in sorted(v for v in criticas if v in alertas["liberados"]):
         # 3e-r2: o alerta da forma crítica do catálogo, igual ao do grupo (sem pessoa, área nem behavior; a regra
-        # estrita do texto); o id da linha é próprio, no formato do grupo
+        # estrita do texto); o id da linha é próprio, no formato do grupo, e sem o sal não se volta dele à forma (S2)
+        if sal is None:
+            raise ValueError("publicar: o alerta de uma forma crítica do catálogo pede o sal")
         v, mes = criticas[vid], alertas["mes"].get(vid) or {"primeiro_mes": None, "desde_mes": None}
         com_area = any(_tem_termo(v[k] or "", estritos) for k in ("titulo", "descricao"))
         sem_parafrase += com_area
         candidatos.append({**{col: None for col, _ in COLUNAS_CANDIDATO},
-                           "grupo_id": "g-" + hashlib.sha256(f"alerta-do-catalogo:{vid}".encode("utf-8")).hexdigest()[:16],
+                           "grupo_id": "g-" + _id(sal, "alerta-do-catalogo", vid),
                            "publicado_como": "alerta", "titulo": None if com_area else v["titulo"],
                            "descricao": None if com_area else v["descricao"], "risco_tipo": v["risco_tipo"],
                            "risco_nivel": "critico", "primeiro_mes": mes["primeiro_mes"],
@@ -802,13 +809,14 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
             "variantes_publicadas": len(variantes), "risco_afrouxado_ignorado": afrouxados}
 
 
-def _variantes(estado: dict, gid: str) -> list[dict]:
-    """As formas publicadas de um grupo; o motivo do encaixe só na do catálogo (3e-r1)."""
+def _variantes(estado: dict, gid: str, fora=()) -> list[dict]:
+    """As formas publicadas de um grupo; o motivo do encaixe só na do catálogo (3e-r1). As de `fora` (as formas
+    críticas do catálogo, que só saem como alerta; S1 da 7a na 3e-r2) nunca vão à tabela nem à fila."""
     return [{"variante_id": vid, "grupo_id": gid, "relacao": v["relacao"], "titulo": v["titulo"],
              "descricao": v["descricao"], "parece": v["parece"], "risco_tipo": v["risco_tipo"],
              "primeiro_mes": v["primeiro_mes"],
              "encaixe_motivo": v.get("encaixe_motivo") if v["relacao"] == "catalogo" else None}
-            for vid, v in sorted(estado["variantes"].items()) if v["grupo_id"] == gid]
+            for vid, v in sorted(estado["variantes"].items()) if v["grupo_id"] == gid and vid not in fora]
 
 
 # as colunas de `descoberta_candidato`, na ordem da tabela (`tabelas_pessoas` as repete; há teste)
@@ -1181,7 +1189,7 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
         mes = _mes(a["dia"])
         alertas["pessoas_por_mes"][mes] = sorted(set(alertas["pessoas_por_mes"].get(mes, [])) | {a["pessoa_id"]})
     pessoas_time = {p["pessoa_id"]: p.get("time_id") for p in destino.individuais()["pessoa"]}
-    publicado = publicar(destino, estado, pessoas_time, config)
+    publicado = publicar(destino, estado, pessoas_time, config, sal=sal)
     rascunhos = arrumar_rascunhos(Path(estado_arquivo).parent.parent, estado)
     descartadas, estado["rodadas_descartadas_pelo_apagar"] = estado["rodadas_descartadas_pelo_apagar"], 0
     gravar_estado(estado_arquivo, estado)

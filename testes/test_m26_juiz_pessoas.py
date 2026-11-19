@@ -16,6 +16,7 @@ import contextlib
 import copy
 import io
 import json
+import random
 import shutil
 import sys
 import tempfile
@@ -257,10 +258,45 @@ class SegundaLeitura(unittest.TestCase):
         for conversa in ("c-1", "c-2", "c-3", "c-4"):
             esc = jp.escolher_segunda(conversa, self.itens())
             self.assertIn(nomes[0], esc)
-            self.assertTrue(set(esc) & set(nomes[1:4]), "ao menos um `true`")
-            self.assertTrue(set(esc) & set(nomes[4:7]), "ao menos um `na` que disparou")
             self.assertFalse(set(esc) & set(nomes[7:]), "o `na` sem gatilho não volta (F1)")
+            self.assertTrue(set(esc) <= set(nomes[:7]))
             self.assertEqual(esc, jp.escolher_segunda(conversa, self.itens()), "sem sorteio")
+
+    def test_3e_r2_c2_nenhum_false_sem_a_segunda_leitura(self):
+        """C2, o lado da garantia: em qualquer conversa, todo `false` vai à segunda leitura, com ou sem a amostra; e o
+        `false` que não a teve não é confirmado (só o confirmado é publicado)."""
+        nomes, sorteio = sorted(COMPS), random.Random(2026)
+        for k in range(400):
+            vereditos = [sorteio.choice(("false", "true", "na", "sem_gatilho")) for _ in nomes]
+            itens = []
+            for nome, v in zip(nomes, vereditos):
+                oc = (ocorrencia_false() if v == "false" else ocorrencia_na("sem_gatilho") if v == "sem_gatilho"
+                      else ocorrencia_na("lacuna") if v == "na" else dict(ocorrencia_na(), veredito="true",
+                                                                           motivo_na=None))
+                itens.append(item(oc, nome=nome))
+            esc = set(jp.escolher_segunda(f"conversa-{k}", itens))
+            falses = {n for n, v in zip(nomes, vereditos) if v == "false"}
+            self.assertLessEqual(falses, esc, k)
+            self.assertFalse(esc & {n for n, v in zip(nomes, vereditos) if v == "sem_gatilho"}, k)
+
+    def test_3e_r2_c2_a_amostra_das_conversas_sem_false_fica_perto_de_um_terco(self):
+        """C2, o lado do custo: num conjunto grande de conversas sem `false`, cerca de 1 em 3 vai à segunda leitura,
+        com todos os `true` e `na` que dispararam; as outras não vão (não há mais o piso). Na conversa com `false`, a
+        amostra dos outros também fica perto de 1 em 3, sem piso."""
+        nomes = sorted(COMPS)
+        sem_false = self.itens()[1:]
+        disparados = set(nomes[1:7])
+        n, foram, com_false_amostrados, com_false_total = 3000, 0, 0, 0
+        for k in range(n):
+            esc = set(jp.escolher_segunda(f"conversa-sem-false-{k}", sem_false))
+            self.assertIn(esc, (set(), disparados), k)
+            foram += bool(esc)
+            com = set(jp.escolher_segunda(f"conversa-com-false-{k}", self.itens())) - {nomes[0]}
+            com_false_amostrados += len(com)
+            com_false_total += len(disparados)
+        self.assertAlmostEqual(foram / n, 1 / 3, delta=0.03)
+        self.assertAlmostEqual(com_false_amostrados / com_false_total, 1 / 3, delta=0.03)
+        self.assertEqual(foram, sum(jp.conversa_na_amostra(f"conversa-sem-false-{k}") for k in range(n)))
 
     def test_leitura_pela_regra_fixa(self):
         self.assertEqual(jp.leitura(item(ocorrencia_na(), ocorrencia_false())), "false")
@@ -585,7 +621,10 @@ class Pasta(unittest.TestCase):
         """A condição da aa para a junção: o `conversa` do `pratica/1` é o `sessao_claude`, o nome da `<P>`; é por
         ele que o `julgadas` do perfil (2b1) acha a conversa já julgada. Outro id faria a prática contar duas vezes."""
         proj = self.projeto("2")
-        P = self.tmp / "pessoas" / "0f3c9a2e-sessao-teste"
+        # C2 (3e-r2): sem `false`, só 1 em 3 das conversas vai à segunda leitura; o nome da sessão é um da amostra,
+        # para o teste passar pelas duas leituras
+        nome = next(n for n in (f"0f3c9a2e-sessao-teste-{i}" for i in range(50)) if jp.conversa_na_amostra(n))
+        P = self.tmp / "pessoas" / nome
         with contextlib.redirect_stdout(io.StringIO()):
             jp.main(["preparar", "--projeto", str(proj), "--conversa", str(FIXTURES / "conversa1-projeto.jsonl"),
                      "--pasta", str(P), "--juizes", "1"])

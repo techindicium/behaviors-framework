@@ -560,18 +560,26 @@ class FilaEAlerta(unittest.TestCase):
                                                 "motivo": "Cuida do dado sensível na conversa."}, SAL, EM)
             for c in cands])
         times = {pessoa(i): "financeiro" for i in range(9)}
-        # com 4 pessoas na amostra desde o último alerta, fica retido
+        vid = next(v for v, x in estado["variantes"].items() if x["risco_tipo"] == "credencial")
+        # com 4 pessoas na amostra desde o último alerta, fica retido, e a forma crítica não aparece em lugar nenhum
+        # (S1 da 7a: nem na `descoberta_variante`, nem nos encaixes da fila, nem no `variantes_criticas`)
         estado["alertas"]["pessoas_desde"] = [pessoa(i) for i in range(4)]
-        r = d.publicar(dest, estado, times)
+        r = d.publicar(dest, estado, times, sal=SAL)
         self.assertEqual((r["alertas_retidos"], r["alertas_publicados"]), (1, 0))
         (cat,) = dest.publicado["descoberta_candidato"]
         self.assertEqual((cat["publicado_como"], cat["relacionado_a"], cat["parece"], cat["variantes_criticas"]),
-                         ("ja_no_catalogo", protege, "boa_pratica", 1))
-        # com 5, sai, e continua saindo nas rodadas seguintes
+                         ("ja_no_catalogo", protege, "boa_pratica", 0))
+        self.assertEqual(sorted(v["titulo"] for v in dest.publicado["descoberta_variante"]),
+                         ["anonimiza-contrapartes", "troca-nomes-por-rotulos"])
+        retido = d.fila(dest.publicado, EM)
+        texto = json.dumps(dest.publicado) + json.dumps(retido) + d.fila_markdown(retido)
+        for vazado in (vid, "chave-colada-no-pedido", "credencial", "formas críticas", "critical forms"):
+            self.assertNotIn(vazado, texto)
+        # com 5, sai, e continua saindo nas rodadas seguintes; a forma segue fora da `descoberta_variante`
         estado["alertas"]["pessoas_desde"].append(pessoa(4))
         for rodada in (1, 2):
             with self.subTest(rodada=rodada):
-                r = d.publicar(dest, estado, times)
+                r = d.publicar(dest, estado, times, sal=SAL)
                 self.assertEqual(r["alertas_publicados"], 1)
                 (alerta,) = [c for c in dest.publicado["descoberta_candidato"] if c["publicado_como"] == "alerta"]
                 self.assertEqual({k for k, v in alerta.items() if v is not None},
@@ -580,6 +588,14 @@ class FilaEAlerta(unittest.TestCase):
                                  ("chave-colada-no-pedido", "credencial", "critico"))
                 self.assertRegex(alerta["grupo_id"], r"^g-[0-9a-f]{16}$")
                 self.assertNotIn(alerta["grupo_id"], {cat["grupo_id"]} | set(estado["variantes"]))
+                self.assertNotIn(vid, json.dumps(dest.publicado["descoberta_variante"]))
+                # S2 da 7a: o id do alerta é o HMAC com o sal; do id da forma, sem o sal, não se chega a ele
+                self.assertEqual(alerta["grupo_id"], "g-" + d._id(SAL, "alerta-do-catalogo", vid))
+                for x in estado["variantes"]:
+                    self.assertNotEqual(alerta["grupo_id"][2:], hashlib.sha256(
+                        f"alerta-do-catalogo:{x}".encode("utf-8")).hexdigest()[:16])
+        with self.assertRaises(ValueError):
+            d.publicar(dest, estado, times)
         f = d.fila(dest.publicado, EM)
         self.assertEqual(([a["risco_tipo"] for a in f["alertas"]], f["ja_no_catalogo"][0]["variantes_criticas"]),
                          (["credencial"], 1))
@@ -589,14 +605,13 @@ class FilaEAlerta(unittest.TestCase):
         for n in range(9):
             self.assertNotIn(pessoa(n), json.dumps(dest.publicado) + json.dumps(f) + texto)
         # a regra estrita: com o termo da área, o alerta sai sem a paráfrase
-        vid = next(v for v, x in estado["variantes"].items() if x["risco_tipo"] == "credencial")
         estado["variantes"][vid]["descricao"] = "No fechamento financeiro, cola a chave no pedido."
-        r = d.publicar(dest, estado, times)
+        r = d.publicar(dest, estado, times, sal=SAL)
         (alerta,) = [c for c in dest.publicado["descoberta_candidato"] if c["publicado_como"] == "alerta"]
         self.assertEqual((alerta["titulo"], alerta["descricao"], r["alertas_sem_parafrase"]), (None, None, 1))
         # a forma que não é crítica nunca vira alerta, e a que sai (o apagar) leva o alerta junto
         dest.occ = {k: v for k, v in dest.occ.items() if v["candidato_id"] != vid}
-        r = d.publicar(dest, estado, times)
+        r = d.publicar(dest, estado, times, sal=SAL)
         self.assertEqual(r["alertas_publicados"], 0)
         self.assertNotIn(vid, estado["alertas"]["liberados"])
 
