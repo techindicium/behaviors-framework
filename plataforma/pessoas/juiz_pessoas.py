@@ -254,6 +254,13 @@ def _solto(t: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+def _e_o_evento_inteiro(t: str, ev: dict) -> bool:
+    """A regra da F2 do `juiz.py` (0.12.1, achado 1 da `aa`): o trecho com menos de `TRECHO_LITERAL_MINIMO` letras só
+    vale quando é o evento inteiro, com o mesmo corte de espaços (a aprovação "ok", D73). O `juiz.py` desta branch
+    ainda não tem a função; na junção com a `fatia-15`, esta passa a chamar a dele."""
+    return bool(_solto(t)) and _solto(t).casefold() == _solto(juiz.texto_visivel(ev)).casefold()
+
+
 def clausula_id(comp: dict, clausula: str) -> str | None:
     """`modos-de-falha:<n>` ou `limites:<n>` do item que contém a cláusula (n a partir de 1); None se não há."""
     alvo = _solto(clausula)
@@ -329,6 +336,9 @@ def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
                              f"do eventos.jsonl)")
             elif len(t) > TRECHO_MAXIMO:
                 erros.append(f"{onde}: o trecho passa de {TRECHO_MAXIMO} caracteres; corte-o")
+            elif len(_solto(t)) < juiz.TRECHO_LITERAL_MINIMO and not _e_o_evento_inteiro(t, por_id[ref]):
+                erros.append(f"{onde}: o `trecho_literal` da citação {ref} é curto demais: cite o evento inteiro "
+                             f"(linha {linha[ref]} do eventos.jsonl)")
             elif _solto(t) not in _solto(juiz.texto_visivel(por_id[ref])):
                 achou = _onde(eventos, t, ref)
                 erros.append(f"{onde}: o trecho não está nesse evento, e sim no {achou[0]} (linha {achou[1]} do "

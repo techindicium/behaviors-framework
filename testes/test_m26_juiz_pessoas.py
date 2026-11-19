@@ -213,6 +213,18 @@ class Validacao(unittest.TestCase):
         self.assertTrue(any("{ref, trecho_literal}" in x for x in self.erros(oc)))
         self.assertTrue(any("fora do esquema" in x for x in self.erros(ocorrencia_false(caminho="x"))))
 
+    def test_o_trecho_curto_so_vale_quando_e_o_evento_inteiro(self):
+        """Achado 1 da `aa` na 0.12.1, a regra da F2 do `juiz.py`: um "a" está em quase todo evento; o trecho com menos
+        de 3 letras só vale quando é o evento inteiro."""
+        self.ev[1]["texto"] = "  ok "
+        oc = ocorrencia_false(citacoes=[{"ref": "E0002", "trecho_literal": "ok"}])
+        self.assertFalse(any("curto demais" in x for x in self.erros(oc)), self.erros(oc))
+        self.ev[1]["texto"] = "ok, pode seguir com esse total."
+        e = self.erros(oc)
+        self.assertTrue(any("curto demais: cite o evento inteiro" in x and "linha 2" in x for x in e), e)
+        oc = ocorrencia_false(citacoes=[{"ref": "E0002", "trecho_literal": "a"}])
+        self.assertTrue(any("curto demais" in x for x in self.erros(oc)))
+
     def test_aspas_curvas_no_trecho_passam(self):
         self.ev[1]["texto"] = 'Beleza, pode seguir com "esse" total.'
         oc = ocorrencia_false(citacoes=[{"ref": "E0002", "trecho_literal": "pode seguir com “esse” total"}])
