@@ -8,6 +8,8 @@ Você recebe um padrão candidato, já conferido, o resumo do catálogo de behav
 - **`ja_no_catalogo`:** o candidato é duplicata ou variante de um behavior do catálogo. Dê o `name` do behavior;
 - **`novo`:** nenhum dos anteriores.
 
+Há uma 2ª passada quando a rodada tem dois candidatos novos ou mais: aí o pedido diz que é ela, e a lista traz os outros candidatos novos da mesma rodada no lugar dos grupos. Nela não cabe `ja_no_catalogo`.
+
 Na dúvida entre um grupo e o catálogo, escolha o catálogo. Na dúvida entre `novo` e outra resposta, escolha a outra: a fila do time de enablement fica melhor com menos grupos repetidos.
 
 ## A resposta

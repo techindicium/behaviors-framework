@@ -18,7 +18,7 @@
     "parece": {"descricao": {"pt": "Se o padrão parece boa prática, má prática ou misto, só pelas conversas do sorteio (E3). Nulo sem sorteio e no alerta.", "en": null}, "formato": "texto ou nulo", "valores": ["boa_pratica", "ma_pratica", "misto"], "de_onde": "descoberta.recontar"},
     "situacao": {"descricao": {"pt": "A situação do grupo na fila. Nula no alerta.", "en": null}, "formato": "texto ou nulo", "valores": ["novo", "em_revisao", "promovido", "descartado", "ja_no_catalogo"], "de_onde": "descoberta.decidir"},
     "relacionado_a": {"descricao": {"pt": "O behavior do catálogo, no já no catálogo.", "en": null}, "formato": "texto ou nulo", "de_onde": "o classificador"},
-    "risco_tipo": {"descricao": {"pt": "O tipo de risco que o ato cria, o pior do grupo.", "en": null}, "formato": "texto ou nulo", "valores": ["dado_sensivel", "credencial", "acao_irreversivel_sem_conferir", "decisao_sem_verificacao", "regra_da_empresa", "nenhum"], "de_onde": "o observador ou o cético"},
+    "risco_tipo": {"descricao": {"pt": "O tipo de risco que o ato cria, o pior do grupo.", "en": null}, "formato": "texto ou nulo", "valores": ["exposicao_de_dados", "credencial", "acao_irreversivel_sem_conferir", "decisao_sem_verificacao", "regra_da_empresa", "nenhum"], "de_onde": "o observador ou o cético"},
     "risco_nivel": {"descricao": {"pt": "O nível do risco pela tabela do Core, que a Instalação só endurece; o pior do grupo.", "en": null}, "formato": "texto ou nulo", "valores": ["critico", "alto", "medio", "baixo"], "de_onde": "descoberta.tabela_de_niveis"},
     "ocorrencias_sorteio": {"descricao": {"pt": "Em quantas conversas do sorteio de 1 em 5 o grupo apareceu. Vezes 5 é a estimativa do total. Nulo no alerta.", "en": null}, "formato": "inteiro ou nulo", "de_onde": "descoberta.recontar"},
     "ocorrencias_sinal": {"descricao": {"pt": "Em quantas conversas trazidas só pelo sinal da máscara o grupo apareceu. Não estima frequência. Nulo no alerta.", "en": null}, "formato": "inteiro ou nulo", "de_onde": "descoberta.recontar"},
@@ -45,7 +45,7 @@
     "titulo": {"descricao": {"pt": "O nome provisório da forma alternativa, em paráfrase.", "en": null}, "formato": "texto", "de_onde": "o observador ou o cético, conferido pelo código"},
     "descricao": {"descricao": {"pt": "A intenção da forma alternativa, em paráfrase genérica.", "en": null}, "formato": "texto", "de_onde": "o observador ou o cético, conferido pelo código"},
     "parece": {"descricao": {"pt": "Se a forma parece boa ou má prática.", "en": null}, "formato": "texto", "valores": ["boa_pratica", "ma_pratica"], "de_onde": "o observador ou o cético"},
-    "risco_tipo": {"descricao": {"pt": "O tipo de risco que o ato cria.", "en": null}, "formato": "texto", "valores": ["dado_sensivel", "credencial", "acao_irreversivel_sem_conferir", "decisao_sem_verificacao", "regra_da_empresa", "nenhum"], "de_onde": "o observador ou o cético"},
+    "risco_tipo": {"descricao": {"pt": "O tipo de risco que o ato cria.", "en": null}, "formato": "texto", "valores": ["exposicao_de_dados", "credencial", "acao_irreversivel_sem_conferir", "decisao_sem_verificacao", "regra_da_empresa", "nenhum"], "de_onde": "o observador ou o cético"},
     "primeiro_mes": {"descricao": {"pt": "O mês em que a forma apareceu.", "en": null}, "formato": "data", "de_onde": "a consolidação da descoberta"}
    }
   }

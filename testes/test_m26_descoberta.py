@@ -149,17 +149,15 @@ class Cegueira(unittest.TestCase):
         self.assertIn(NOMES[0], d.pedido_classificador(cand, CAT, []))
 
     def test_e5_nenhum_risco_tipo_divide_palavra_com_o_catalogo(self):
-        """E5 da 7a. A única exceção é a da lista fixa da D108 (`dado_sensivel` contra `pessoa-protege-dado-sensivel`),
-        levada à orquestradora; qualquer outra quebra o teste."""
+        """E5 da 7a, sem exceção nenhuma (o `dado_sensivel` virou `exposicao_de_dados`, decisão da orquestradora)."""
         ligacao = {"de", "da", "do", "dos", "das", "e", "o", "a", "os", "as", "sem", "com", "em", "no", "na", "para",
                    "por", "que", "pessoa"}
-        excecoes = {("dado_sensivel", "pessoa-protege-dado-sensivel")}
         achados = set()
         for tipo in d.RISCO_TIPOS:
             for nome in NOMES:
                 if (set(tipo.split("_")) - ligacao) & (set(nome.split("-")) - ligacao):
                     achados.add((tipo, nome))
-        self.assertEqual(achados, excecoes)
+        self.assertEqual(achados, set())
 
     def test_e5_o_exemplo_da_instrucao_nao_e_do_catalogo(self):
         texto = (d.AGENTES / "observador.md").read_bytes().decode("utf-8")
@@ -508,9 +506,11 @@ class PontaAPonta(unittest.TestCase):
             return json.dumps({"padroes": [padrao()]})
         if etapa == "cetico":
             return json.dumps({"decisoes": [{"decisao": "mantido", "motivo": "passa nos quatro testes"}]})
-        grupos = re.findall(r'"grupo_id": "(g-[0-9a-f]+)"', pedido)
-        if '"envia-sem-revisar"' in pedido and grupos:
-            return json.dumps({"classe": "duplicata_de", "alvo": grupos[0], "motivo": "mesmo ato"})
+        # o classificador e a 2ª passada: o candidato `envia-sem-revisar` vai ao primeiro da lista com o mesmo título
+        lista = json.loads(pedido.split("## Os grupos parecidos\n\n")[1])
+        iguais = [g["grupo_id"] for g in lista if g["titulo"] == "envia-sem-revisar"]
+        if '"nome": "envia-sem-revisar"' in pedido and iguais:
+            return json.dumps({"classe": "duplicata_de", "alvo": iguais[0], "motivo": "mesmo ato"})
         return json.dumps({"classe": "novo", "alvo": None, "motivo": "nada parecido"})
 
     def _rodada(self, modo: str, dest, em: str, conversas):
@@ -526,6 +526,8 @@ class PontaAPonta(unittest.TestCase):
             elif etapa == "classificador":
                 d.preparar_classificador(rodada, conversas, CAT, d.ler_estado(estado_arq),
                                          d.termos_proibidos(["time-ficticio-1"]), SAL)
+            elif etapa == "juntar":
+                d.preparar_juntar(rodada)
             if modo == "manual":
                 for linha in (rodada / f"pedidos-{etapa}.txt").read_bytes().decode("utf-8").splitlines():
                     caminho = Path(linha.split("\t")[1])
@@ -554,21 +556,51 @@ class PontaAPonta(unittest.TestCase):
             if modo == "automatico":
                 self.assertTrue(uso)
                 self.assertTrue(all(u["etapa"] == "descoberta" for u in uso))
-            # o classificador só vê os grupos de antes da rodada: as duas do mesmo padrão na rodada 1 viram dois grupos
-            # (limite dito na entrega); na rodada 2, as duas vão ao primeiro parecido
-            self.assertEqual(r1["classes"]["novo"], 3)
-            self.assertEqual(r2["classes"]["duplicata_de"], 2)
+            # na rodada 1, as duas do mesmo padrão viram um grupo só pela 2ª passada; na 2, vão ao grupo que existe
+            self.assertEqual((r1["classes"]["novo"], r1["classes"]["duplicata_de"], r1["juntados_na_rodada"]),
+                             (2, 1, 1))
+            self.assertEqual((r2["classes"]["duplicata_de"], r2["juntados_na_rodada"]), (2, 0))
         self.assertEqual(saidas["manual"], saidas["automatico"])
         self.assertEqual(catalogo.versao_catalogo(), versao)  # o classificador nunca escreve no catálogo
         enablement, ocorrencias = saidas["manual"]
         visiveis = [c for c in enablement["descoberta_candidato"] if c["publicado_como"] == "visivel"]
         self.assertEqual(len(visiveis), 1)
-        self.assertEqual((visiveis[0]["ocorrencias_sorteio"], visiveis[0]["pessoas_distintas"]), (3, "3-4"))
-        self.assertEqual(len(enablement["descoberta_variante"]), 2)
+        self.assertEqual((visiveis[0]["ocorrencias_sorteio"], visiveis[0]["pessoas_distintas"]), (4, "3-4"))
+        self.assertEqual(len(enablement["descoberta_variante"]), 3)
         self.assertEqual(len(ocorrencias), 5)
         # o alerta da credencial: uma pessoa só, amostra de 5 pessoas desde o último alerta
         alerta = [c for c in enablement["descoberta_candidato"] if c["publicado_como"] == "alerta"]
         self.assertEqual([a["risco_nivel"] for a in alerta], ["critico"])
+
+    def test_dois_do_mesmo_padrao_na_mesma_rodada_viram_um_grupo(self):
+        """A 2ª passada (decisão da orquestradora): a 1ª dá `novo` aos dois, porque não há grupo antes da rodada; a 2ª
+        junta o segundo ao primeiro. O custo dela entra no uso da etapa `descoberta`."""
+        for modo in ("manual", "automatico"):
+            with self.subTest(modo):
+                dest = self._destino(f"um-{modo}")
+                resumo, uso = self._rodada(modo, dest, EM, self.conversas[:2])
+                estado = d.ler_estado(d.arquivo_do_estado(self.tmp / modo))
+                self.assertEqual(len(estado["grupos"]), 1)
+                self.assertEqual([v["relacao"] for v in estado["variantes"].values()], ["duplicata"])
+                self.assertEqual({o["grupo_id"] for o in dest.ocorrencias_descoberta()}, set(estado["grupos"]))
+                self.assertEqual((resumo["classes"]["novo"], resumo["juntados_na_rodada"]), (1, 1))
+                if modo == "automatico":  # 2 do observador, 2 do cético, 2 do classificador e 1 da 2ª passada
+                    self.assertEqual(sum(u["chamadas"] for u in uso), 7)
+                    self.assertTrue(all(u["etapa"] == "descoberta" for u in uso))
+
+    def test_a_segunda_passada_so_com_dois_novos(self):
+        rodada = self.tmp / "so-um"
+        rodada.mkdir()
+        cand = {**padrao(), "candidato_id": "c-1", "parecidos": []}
+        (rodada / "candidatos.json").write_bytes(json.dumps([cand]).encode("utf-8"))
+        d.gravar_resposta(rodada, "classificador", "c-1", json.dumps({"classe": "novo", "alvo": None, "motivo": "m"}))
+        self.assertEqual(d.preparar_juntar(rodada), {"novos": 1, "pedidos": 0})
+        self.assertEqual((rodada / "pedidos-juntar.txt").read_bytes(), b"")
+        pedido = d.pedido_juntar({**padrao(), "candidato_id": "c-2"}, [{"grupo_id": "c-1", "titulo": "t",
+                                                                       "descricao": "d"}])
+        for nome in NOMES:  # a 2ª passada não leva o catálogo
+            self.assertNotIn(nome, pedido)
+        self.assertTrue(d.erros_classificador(json.dumps({"classe": "ja_no_catalogo", "alvo": NOMES[0]}), ["c-1"], ()))
 
     def test_o_apagar_tira_a_ocorrencia_e_a_rodada_pendente(self):
         dest = self._destino("apagar")

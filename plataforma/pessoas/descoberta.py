@@ -12,7 +12,10 @@ O que as pessoas já fazem com a IA e o catálogo ainda não mapeia. Nesta ordem
    do cadastro e a lista da Instalação; E2) vira candidato. Cada recusa é contada pelo motivo (E6);
 4. **o classificador**, com o catálogo e os 10 grupos mais parecidos: `duplicata_de`, `variante_de`,
    `ja_no_catalogo` ou `novo`. Nunca escreve no catálogo;
-5. **a consolidação** (`consolidar`): o grupo, a variante e a ocorrência; a contagem, sempre recalculada da
+5. **a 2ª passada** (`preparar_juntar`, decisão da orquestradora): com 2 `novo` ou mais na rodada, o classificador
+   passa de novo, cada novo contra os novos antes dele na rodada, para que dois do mesmo padrão virem um grupo só. O
+   custo vai à etapa `descoberta`, como o resto;
+6. **a consolidação** (`consolidar`): o grupo, a variante e a ocorrência; a contagem, sempre recalculada da
    ocorrência; o risco pela tabela do Core, que a Instalação só endurece; a publicação.
 
 **O que fica onde:**
@@ -27,8 +30,8 @@ O que as pessoas já fazem com a IA e o catálogo ainda não mapeia. Nesta ordem
 - os ids são HMAC com o sal e um rótulo próprio: sem o sal, não se volta do id à conversa (E2);
 - a pasta da rodada (`<restrito>/descoberta/rodadas/<dia>/`), com o texto mascarado nos pedidos, sai na consolidação.
 
-**Modo manual e automático:** os mesmos arquivos. `preparar_observador`, `preparar_cetico` e
-`preparar_classificador` gravam os pedidos e as listas `pedidos-<etapa>.txt` (o formato do `dossies.txt`); a sessão da
+**Modo manual e automático:** os mesmos arquivos. `preparar_observador`, `preparar_cetico`,
+`preparar_classificador` e `preparar_juntar` gravam os pedidos e as listas `pedidos-<etapa>.txt` (o formato do `dossies.txt`); a sessão da
 orquestradora grava as respostas em `respostas/<etapa>/<chave>.json`, ou `responder_com_modelo` as grava pelo
 `modelo.julgar_dossies`. O resumo só tem contagens.
 """
@@ -51,12 +54,12 @@ ESQUEMA_ESTADO = "descoberta-estado/1"
 ESQUEMA_FILA = "fila-descoberta/1"
 AGENTES = Path(__file__).resolve().parent / "agentes"
 
-RISCO_TIPOS = ("dado_sensivel", "credencial", "acao_irreversivel_sem_conferir", "decisao_sem_verificacao",
+RISCO_TIPOS = ("exposicao_de_dados", "credencial", "acao_irreversivel_sem_conferir", "decisao_sem_verificacao",
                "regra_da_empresa", "nenhum")
 # E8: a ordem dos níveis é esta constante, do mais grave ao mais leve, e nunca a de um dicionário
 NIVEIS = ("critico", "alto", "medio", "baixo")
 # a tabela do Core (D108, item 4; desvio 2, partida que o dono do produto valida no fim). A Instalação só endurece
-RISCO_NIVEL = {"credencial": "critico", "dado_sensivel": "critico", "acao_irreversivel_sem_conferir": "alto",
+RISCO_NIVEL = {"credencial": "critico", "exposicao_de_dados": "critico", "acao_irreversivel_sem_conferir": "alto",
                "decisao_sem_verificacao": "medio", "regra_da_empresa": "medio", "nenhum": "baixo"}
 PARECE = ("boa_pratica", "ma_pratica")
 DECISOES_CETICO = ("mantido", "reescrito", "descartado")
@@ -64,7 +67,7 @@ CLASSES = ("duplicata_de", "variante_de", "ja_no_catalogo", "novo")
 SITUACOES = ("novo", "em_revisao", "promovido", "descartado", "ja_no_catalogo")
 DECISOES_DO_TIME = ("em_revisao", "promovido", "descartado")
 MOTIVOS = ("sorteio", "sinal")
-ETAPAS = ("observador", "cetico", "classificador")
+ETAPAS = ("observador", "cetico", "classificador", "juntar")
 PUBLICADO_COMO = ("visivel", "alerta", "ja_no_catalogo")
 
 AMOSTRA = 5             # 1 em 5
@@ -248,15 +251,24 @@ def resumo_do_catalogo(catalogo: list[dict]) -> list[dict]:
     return [{"name": c["name"], "intencao": c.get("descricao") or ""} for c in catalogo]
 
 
-def pedido_classificador(candidato: dict, catalogo: list[dict], parecidos: list[dict]) -> str:
+def pedido_classificador(candidato: dict, catalogo: list[dict], parecidos: list[dict], nota: str = "") -> str:
     """Com o catálogo (ao contrário dos cegos) e os grupos mais parecidos. Do candidato, só a paráfrase."""
     cand = {k: candidato[k] for k in CAMPOS_PARAFRASE + ("parece", "risco_tipo")}
     grupos = [{"grupo_id": g["grupo_id"], "titulo": g["titulo"], "descricao": g["descricao"]} for g in parecidos]
-    return "\n\n".join((
-        _instrucao("classificador"),
+    return "\n\n".join((_instrucao("classificador"),) + ((nota,) if nota else ()) + (
         "## O candidato\n\n" + json.dumps(cand, ensure_ascii=False, indent=1),
         "## O catálogo\n\n" + json.dumps(resumo_do_catalogo(catalogo), ensure_ascii=False, indent=1),
         "## Os grupos parecidos\n\n" + json.dumps(grupos, ensure_ascii=False, indent=1)))
+
+
+NOTA_JUNTAR = ("## Esta é a 2ª passada\n\nO catálogo já foi visto, e o candidato ficou `novo`. A lista agora traz os "
+               "outros candidatos novos desta mesma rodada, cada um com o id dele em `grupo_id`. Responda `duplicata_de` "
+               "ou `variante_de` com esse id, ou `novo`; aqui não cabe `ja_no_catalogo`.")
+
+
+def pedido_juntar(candidato: dict, irmaos: list[dict]) -> str:
+    """A 2ª passada: o mesmo classificador, sem o catálogo, contra os novos antes dele na rodada."""
+    return pedido_classificador(candidato, [], irmaos, NOTA_JUNTAR)
 
 
 # ------------------------------------------------------------------------------------------------ as respostas
@@ -479,8 +491,13 @@ def _forma(c: dict) -> dict:
 
 def parecidos(candidato: dict, estado: dict, n: int = PARECIDOS) -> list[dict]:
     """Os `n` grupos com mais palavras em comum no título e na descrição (determinístico; o `grupo_id` desempata)."""
-    alvo = set(_palavras(f"{candidato['nome']} {candidato['intencao']}"))
     grupos = [{"grupo_id": gid, **g} for gid, g in estado["grupos"].items() if g["situacao"] != "ja_no_catalogo"]
+    return _mais_parecidos(candidato, grupos, n)
+
+
+def _mais_parecidos(candidato: dict, grupos: list[dict], n: int) -> list[dict]:
+    alvo = set(_palavras(f"{candidato['nome']} {candidato['intencao']}"))
+    grupos = list(grupos)
     grupos.sort(key=lambda g: (-len(alvo & set(_palavras(f"{g['titulo']} {g['descricao']}"))), g["grupo_id"]))
     return grupos[:n]
 
@@ -841,6 +858,34 @@ def preparar_classificador(rodada: Path, conversas: list[dict], catalogo: list[d
     return conta
 
 
+def _classificacao(rodada: Path, etapa: str, chave: str, alvos, nomes_catalogo=()) -> dict | None:
+    texto = _resposta(rodada, etapa, chave)
+    if texto is None or erros_classificador(texto, alvos, nomes_catalogo):
+        return None
+    return _objeto(texto)[0]
+
+
+def preparar_juntar(rodada: Path) -> dict:
+    """Passo 6, a 2ª passada: com 2 candidatos `novo` ou mais na rodada, grava o pedido de cada novo, do segundo em
+    diante, contra os novos antes dele (os mais parecidos, até `PARECIDOS`). Sem isso, dois do mesmo padrão na mesma
+    rodada viravam dois grupos, porque a 1ª passada só vê os grupos de antes da rodada."""
+    rodada = Path(rodada)
+    candidatos = _ler_json(rodada / "candidatos.json") if (rodada / "candidatos.json").is_file() else []
+    novos = [c for c in candidatos
+             if (_classificacao(rodada, "classificador", c["candidato_id"], c["parecidos"]) or {}).get("classe") == "novo"]
+    irmaos, caminhos = {}, []
+    if len(novos) >= 2:
+        for i, cand in enumerate(novos[1:], 1):
+            antes = [{"grupo_id": n["candidato_id"], "titulo": n["nome"], "descricao": n["intencao"]}
+                     for n in novos[:i]]
+            lista = _mais_parecidos(cand, antes, PARECIDOS)
+            irmaos[cand["candidato_id"]] = [g["grupo_id"] for g in lista]
+            caminhos.append(_gravar_pedido(rodada, "juntar", cand["candidato_id"], pedido_juntar(cand, lista)))
+    (rodada / "juntar.json").write_bytes(_bytes_json(irmaos))
+    _gravar_lista(rodada, "juntar", caminhos)
+    return {"novos": len(novos), "pedidos": len(caminhos)}
+
+
 def validador(rodada: Path, etapa: str, chave: str, nomes_catalogo=()):
     """O validador de formato de um pedido (o do `julgar_dossies`, que tem a segunda volta)."""
     rodada = Path(rodada)
@@ -849,6 +894,9 @@ def validador(rodada: Path, etapa: str, chave: str, nomes_catalogo=()):
     if etapa == "cetico":
         n = len(_objeto(_resposta(rodada, "observador", chave))[0]["padroes"])
         return lambda t: erros_cetico(t, n)
+    if etapa == "juntar":
+        irmaos = _ler_json(rodada / "juntar.json")[chave]
+        return lambda t: erros_classificador(t, irmaos, ())
     cand = next(c for c in _ler_json(rodada / "candidatos.json") if c["candidato_id"] == chave)
     return lambda t: erros_classificador(t, cand["parecidos"], nomes_catalogo)
 
@@ -887,22 +935,32 @@ def responder_com_modelo(rodada: Path, etapa: str, modelo, orcamento: int | None
 
 def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo, config: dict | None,
                carregado_em: str) -> dict:
-    """Passo 7: aplica as respostas do classificador, grava as ocorrências, publica e apaga a pasta da rodada (que tem
-    o texto mascarado). O resumo traz as classes, para medir o `ja_no_catalogo` contra o `novo` (E5)."""
+    """Passo 7: aplica as respostas do classificador (a 2ª passada junta um novo ao grupo de um novo anterior da
+    rodada), grava as ocorrências, publica e apaga a pasta da rodada (que tem o texto mascarado). O resumo traz as
+    classes finais, para medir o `ja_no_catalogo` contra o `novo` (E5), e quantos a 2ª passada juntou."""
     rodada = Path(rodada)
     estado = ler_estado(estado_arquivo)
     candidatos = _ler_json(rodada / "candidatos.json") if (rodada / "candidatos.json").is_file() else []
     conta = _ler_json(rodada / "contagens.json") if (rodada / "contagens.json").is_file() else {}
+    irmaos = _ler_json(rodada / "juntar.json") if (rodada / "juntar.json").is_file() else {}
     classes = {k: 0 for k in CLASSES}
-    linhas, sem_classe = [], 0
+    linhas, sem_classe, juntados, grupo_do_novo = [], 0, 0, {}
     for cand in candidatos:
-        texto = _resposta(rodada, "classificador", cand["candidato_id"])
-        if texto is None or erros_classificador(texto, cand["parecidos"], nomes_catalogo):
+        cid = cand["candidato_id"]
+        resposta = _classificacao(rodada, "classificador", cid, cand["parecidos"], nomes_catalogo)
+        if resposta is None:
             sem_classe += 1
             continue
-        resposta = _objeto(texto)[0]
+        novo = resposta["classe"] == "novo"
+        if novo and cid in irmaos:
+            junta = _classificacao(rodada, "juntar", cid, irmaos[cid])
+            if junta and junta["classe"] != "novo" and junta["alvo"] in grupo_do_novo:
+                resposta, juntados = {**junta, "alvo": grupo_do_novo[junta["alvo"]]}, juntados + 1
         classes[resposta["classe"]] += 1
-        linhas.append(aplicar_classificacao(estado, cand, resposta, sal, carregado_em))
+        linha = aplicar_classificacao(estado, cand, resposta, sal, carregado_em)
+        if novo:  # o seguinte que se juntar a este vai ao grupo dele, mesmo que ele tenha se juntado a outro
+            grupo_do_novo[cid] = linha["grupo_id"]
+        linhas.append(linha)
     if linhas:
         destino.gravar_ocorrencias_descoberta(linhas)
     amostrados = _ler_json(rodada / "amostra.json") if (rodada / "amostra.json").is_file() else []
@@ -912,7 +970,8 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     publicado = publicar(destino, estado, pessoas_time, config)
     gravar_estado(estado_arquivo, estado)
     shutil.rmtree(rodada)
-    return {**conta, "classes": classes, "sem_classificacao": sem_classe, "ocorrencias": len(linhas), **publicado}
+    return {**conta, "classes": classes, "sem_classificacao": sem_classe, "juntados_na_rodada": juntados,
+            "ocorrencias": len(linhas), **publicado}
 
 
 def tirar_pessoas(restrito: Path, pessoa_ids) -> int:
