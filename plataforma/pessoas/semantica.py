@@ -5,7 +5,9 @@ formato `semantica/1`, e confere que cada tabela de `tabelas_pessoas.TABELAS` es
   `pessoa_ocorrencia`, `pessoa_nivel_observado`);
 - `agregados.json`: as tabelas sem pessoa: `comportamento_catalogo` e os quatro agregados da empresa;
 - `controle.json`: as cinco tabelas de controle (a carga, as recusadas, o registro da exclusão, o do acesso individual
-  e o custo).
+  e o custo);
+- `descoberta.json`: o que o time de enablement lê da descoberta (`descoberta_candidato`, `descoberta_variante`). A
+  `descoberta_ocorrencia`, individual, fica em `individuais.json` (E1 da 7a na 3e).
 
 O formato é o de `plataforma/tabelas/semantica.json` (descrição, grão, chave, relações, dimensões e cada coluna com
 descrição, formato, valores fechados e de onde vem; textos em `pt` e `en`; a coluna que é medida leva `"medida": true`
@@ -22,7 +24,7 @@ import re
 from pathlib import Path
 
 PASTA = Path(__file__).resolve().parent / "semantica"
-ARQUIVOS = ("individuais.json", "agregados.json", "controle.json")
+ARQUIVOS = ("individuais.json", "agregados.json", "controle.json", "descoberta.json")
 FORMATO = "semantica/1"
 IDIOMA = "pt"
 CARDINALIDADES = ("1:1", "N:1", "1:N")

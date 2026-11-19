@@ -26,8 +26,8 @@ import datetime as dt
 import re
 
 import semantica
-from tabelas_pessoas import (DA_EMPRESA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS, VERSOES_ANTERIORES, Destino,
-                             ErroDoDestino, conferir_config, nome_valido, tabelas_da_consulta)
+from tabelas_pessoas import (DA_EMPRESA, DESCOBERTA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS,
+                             VERSOES_ANTERIORES, Destino, ErroDoDestino, conferir_config, nome_valido, tabelas_da_consulta)
 
 TIPO = {"texto": "STRING", "inteiro": "BIGINT", "logico": "BOOLEAN", "data": "DATE", "data_hora": "TIMESTAMP",
         "decimal": "DOUBLE"}
@@ -374,6 +374,23 @@ class Adaptador(Destino):
 
     def gravar_custo(self, linhas: list[dict]) -> None:
         self._merge("capacitacao_carga_custo", linhas)
+
+    # ---- 3e
+
+    def gravar_ocorrencias_descoberta(self, linhas: list[dict]) -> None:
+        self._merge("descoberta_ocorrencia", linhas)
+
+    def ocorrencias_descoberta(self) -> list[dict]:
+        return self._ler("descoberta_ocorrencia", "a descoberta: ler as ocorrências",
+                         "ORDER BY candidato_id, conversa_id")
+
+    def publicar_descoberta(self, dados: dict[str, list[dict]]) -> None:
+        for logico in DESCOBERTA:
+            self._sql(f"DELETE FROM {self._nome(logico)}", rotulo=f"a descoberta: tirar {logico}")
+            self._merge(logico, dados.get(logico, []))
+
+    def descoberta_do_enablement(self) -> dict[str, list[dict]]:
+        return {l: self._ler(l, f"a descoberta: ler {l}", f"ORDER BY {TABELAS[l][1][0]}") for l in DESCOBERTA}
 
     def aplicar_semantica(self, sem: dict) -> list[str]:
         """O comentário de cada tabela e coluna, a chave primária e as estrangeiras (restrições informativas). Se a

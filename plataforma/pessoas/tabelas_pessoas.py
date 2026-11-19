@@ -151,8 +151,31 @@ TABELAS = {
          ("precos_versao", "inteiro"), ("cambio", "decimal"), ("custo_usd_fonte", "decimal"),
          ("diverge_da_fonte", "logico")),
         ("mes", "etapa", "modelo")),
+    # a descoberta (3e, `descoberta.py`; D108). O que o time de enablement lê: o grupo publicado e as formas
+    # alternativas, sem pessoa nem conversa (E1). As colunas do grupo são as de `descoberta.COLUNAS_CANDIDATO`
+    "descoberta_candidato": (
+        (("grupo_id", "texto"), ("publicado_como", "texto"), ("titulo", "texto"), ("descricao", "texto"),
+         ("parece", "texto"), ("situacao", "texto"), ("relacionado_a", "texto"), ("risco_tipo", "texto"),
+         ("risco_nivel", "texto"), ("ocorrencias_sorteio", "inteiro"), ("ocorrencias_sinal", "inteiro"),
+         ("pessoas_distintas", "texto"), ("times_distintos", "texto"), ("primeiro_mes", "data"),
+         ("desde_mes", "data"), ("ultimo_mes", "data"), ("decisao_motivo", "texto"), ("decidido_em", "data"),
+         ("em_revisao_desde", "data")),
+        ("grupo_id",)),
+    "descoberta_variante": (
+        (("variante_id", "texto"), ("grupo_id", "texto"), ("relacao", "texto"), ("titulo", "texto"),
+         ("descricao", "texto"), ("parece", "texto"), ("risco_tipo", "texto"), ("primeiro_mes", "data")),
+        ("variante_id",)),
+    # individual (E1): a pessoa e a conversa de cada candidato; só a consulta individual a lê
+    "descoberta_ocorrencia": (
+        (("candidato_id", "texto"), ("conversa_id", "texto"), ("grupo_id", "texto"), ("pessoa_id", "texto"),
+         ("motivo", "texto"), ("refs", "texto"), ("dia", "data"), ("carregado_em", "data_hora")),
+        ("candidato_id", "conversa_id")),
 }
 INDIVIDUAIS = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado")
+# E1 da 7a: a ocorrência da descoberta é individual, no regime da `conversa_julgada` (semântica em `individuais.json`)
+INDIVIDUAIS_DESCOBERTA = ("descoberta_ocorrencia",)
+# o que o time de enablement lê da descoberta (`descoberta.json`)
+DESCOBERTA = ("descoberta_candidato", "descoberta_variante")
 AGREGADOS = ("comportamento_catalogo", "capacitacao_pratica", "capacitacao_nivel", "capacitacao_cobertura",
              "capacitacao_frente")
 # as tabelas da empresa (3c): nenhuma tem `pessoa_id`
@@ -161,7 +184,7 @@ CONTROLE = ("capacitacao_carga_estado", "capacitacao_carga_recusada", "capacitac
             "capacitacao_acesso_individual_registro", "capacitacao_carga_custo")
 # o apagar (§6.4): as tabelas onde ele procura a pessoa. N8 da 7a: toda tabela com `pessoa_id` tem de estar aqui (há
 # teste); no registro de acessos, o `pessoa_id` vira nulo em vez de a linha sair (B1)
-DO_APAGAR = INDIVIDUAIS + ("capacitacao_acesso_individual_registro",)
+DO_APAGAR = INDIVIDUAIS + INDIVIDUAIS_DESCOBERTA + ("capacitacao_acesso_individual_registro",)
 # as colunas de uma versão anterior da carga: a tabela assim é nossa, e recriar é com o OK do admin
 VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem", "carregado_em"),
                       # a da 1c, com zeros fixos (3b-custo)
@@ -169,7 +192,8 @@ VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem",
                                                   "tokens_saida", "fora_por_teto", "fora_por_orcamento")}
 # a consulta individual (§6.4, §6.6 revista): o motivo único e as tabelas que se podem pedir
 MOTIVO_CONSULTA = "contestacao_a_pedido"
-TABELAS_CONSULTA = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado")
+TABELAS_CONSULTA = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado",
+                    "descoberta_ocorrencia")
 ETAPAS_CUSTO = ("juiz", "segunda_leitura", "descoberta")
 # B5: o pedido de apagar que começou, não terminou e saiu do cadastro (a contagem no resumo; o job sai falho)
 EXCLUSAO_INCOMPLETA = "exclusao_incompleta"
@@ -462,6 +486,24 @@ class Destino:
         raise NotImplementedError
 
     def gravar_nivel(self, linhas: list[dict]) -> None:
+        raise NotImplementedError
+
+    # ---- 3e: a descoberta
+
+    def gravar_ocorrencias_descoberta(self, linhas: list[dict]) -> None:
+        """As linhas de `descoberta_ocorrencia`, por `MERGE`."""
+        raise NotImplementedError
+
+    def ocorrencias_descoberta(self) -> list[dict]:
+        """Todas as linhas de `descoberta_ocorrencia`. Só o job as lê, para recontar; o time de enablement, nunca (E1)."""
+        raise NotImplementedError
+
+    def publicar_descoberta(self, dados: dict[str, list[dict]]) -> None:
+        """Troca inteiras as tabelas de `DESCOBERTA` pelas linhas de `dados`."""
+        raise NotImplementedError
+
+    def descoberta_do_enablement(self) -> dict[str, list[dict]]:
+        """O que o papel do time de enablement lê: só as tabelas de `DESCOBERTA` (E1)."""
         raise NotImplementedError
 
     def aplicar_semantica(self, semantica: dict[str, dict]) -> list[str]:

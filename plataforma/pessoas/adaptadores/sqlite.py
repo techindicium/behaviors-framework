@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import sqlite3
 
-from tabelas_pessoas import (DA_EMPRESA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS, VERSOES_ANTERIORES, Destino,
-                             ErroDoDestino, conferir_config, tabelas_da_consulta)
+from tabelas_pessoas import (DA_EMPRESA, DESCOBERTA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS,
+                             VERSOES_ANTERIORES, Destino, ErroDoDestino, conferir_config, tabelas_da_consulta)
 
 ACESSOS = "capacitacao_acesso_individual_registro"
 TIPO = {"texto": "TEXT", "inteiro": "INTEGER", "logico": "INTEGER", "data": "TEXT", "data_hora": "TEXT",
@@ -247,6 +247,26 @@ class Adaptador(Destino):
 
     def gravar_custo(self, linhas: list[dict]) -> None:
         self._gravar_por_merge("capacitacao_carga_custo", linhas, "o custo não entrou")
+
+    # ---- 3e
+
+    def gravar_ocorrencias_descoberta(self, linhas: list[dict]) -> None:
+        self._gravar_por_merge("descoberta_ocorrencia", linhas, "as ocorrências da descoberta não entraram")
+
+    def ocorrencias_descoberta(self) -> list[dict]:
+        return self._ler("descoberta_ocorrencia", "ORDER BY candidato_id, conversa_id")
+
+    def publicar_descoberta(self, dados: dict[str, list[dict]]) -> None:
+        def passos(c):
+            for nome in DESCOBERTA:
+                colunas, chave = TABELAS[nome]
+                c.execute(f"DELETE FROM {nome}")
+                c.executemany(_merge(nome, colunas, chave), _linhas(colunas, dados.get(nome, [])))
+
+        self._transacao("a descoberta não foi publicada", passos)
+
+    def descoberta_do_enablement(self) -> dict[str, list[dict]]:
+        return {nome: self._ler(nome, f"ORDER BY {TABELAS[nome][1][0]}") for nome in DESCOBERTA}
 
     def aplicar_semantica(self, semantica: dict) -> list[str]:
         """O SQLite não tem comentário: a chave primária já está na criação. Nada a aplicar."""

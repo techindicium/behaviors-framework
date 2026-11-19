@@ -16,7 +16,8 @@ import semantica  # noqa: E402
 import tabelas_pessoas as tp  # noqa: E402
 
 SEM = semantica.carregar()
-GRUPOS = {"individuais.json": tp.INDIVIDUAIS, "agregados.json": tp.AGREGADOS, "controle.json": tp.CONTROLE}
+GRUPOS = {"individuais.json": tp.INDIVIDUAIS + tp.INDIVIDUAIS_DESCOBERTA, "agregados.json": tp.AGREGADOS,
+          "controle.json": tp.CONTROLE, "descoberta.json": tp.DESCOBERTA}
 # onde há medida: os agregados da empresa e o nível observado; as de controle contam a carga, não a pessoa
 COM_MEDIDA = tp.DA_EMPRESA + ("pessoa_nivel_observado",)
 
