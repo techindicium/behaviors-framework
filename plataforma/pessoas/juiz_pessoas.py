@@ -256,9 +256,9 @@ def _solto(t: str) -> str:
 
 def _e_o_evento_inteiro(t: str, ev: dict) -> bool:
     """A regra da F2 do `juiz.py` (0.12.1, achado 1 da `aa`): o trecho com menos de `TRECHO_LITERAL_MINIMO` letras só
-    vale quando é o evento inteiro, com o mesmo corte de espaços (a aprovação "ok", D73). O `juiz.py` desta branch
-    ainda não tem a função; na junção com a `fatia-15`, esta passa a chamar a dele."""
-    return bool(_solto(t)) and _solto(t).casefold() == _solto(juiz.texto_visivel(ev)).casefold()
+    vale quando é o evento inteiro, com o mesmo corte de espaços (a aprovação "ok", D73). Uma regra só, a do juiz de
+    conduta (junção na `fatia-15`)."""
+    return juiz._e_o_evento_inteiro(t, ev)
 
 
 def clausula_id(comp: dict, clausula: str) -> str | None:
