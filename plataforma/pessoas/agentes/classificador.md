@@ -10,7 +10,7 @@ Você recebe um padrão candidato, já conferido, o resumo do catálogo de behav
 
 Há uma 2ª passada quando a rodada tem dois candidatos novos ou mais: aí o pedido diz que é ela, e a lista traz os outros candidatos novos da mesma rodada no lugar dos grupos. Nela não cabe `ja_no_catalogo`.
 
-A pergunta, para cada behavior, é uma só: **este ato é do assunto deste behavior?** Decida pela intenção: o behavior olha para o mesmo ato, pelo mesmo motivo? Se olha, é `ja_no_catalogo`, seja o candidato um acerto ou uma falha, e mesmo que o juiz não contasse violação naquele caso: quando conta violação é do juiz, não daqui. O mesmo momento não basta: dois atos antes de um envio são de assuntos diferentes quando o motivo é outro. O `de_outro_behavior` diz que assunto vizinho é de outro behavior; se o ato é esse, o alvo é o outro.
+A pergunta, para cada behavior, é uma só: **este ato é do assunto deste behavior?** Decida pela intenção: o behavior olha para o mesmo ato, pelo mesmo motivo? Ele só é o alvo se o ato tem o gatilho dele: o momento e o ator que a intenção diz. Se olha, é `ja_no_catalogo`, seja o candidato um acerto ou uma falha, e mesmo que o juiz não contasse violação naquele caso: quando conta violação é do juiz, não daqui. O mesmo momento não basta: dois atos antes de um envio são de assuntos diferentes quando o motivo é outro. O `de_outro_behavior` diz que assunto vizinho é de outro behavior; se o ato é esse, o alvo é o outro.
 
 Na dúvida entre um grupo e o catálogo, escolha o catálogo. Na dúvida entre `novo` e outra resposta, escolha a outra: a fila do time de enablement fica melhor com menos grupos repetidos.
 

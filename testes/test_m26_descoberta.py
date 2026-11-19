@@ -631,7 +631,8 @@ class FilaEAlerta(unittest.TestCase):
                             for item in limites), limites)
         instrucao = (d.AGENTES / "classificador.md").read_bytes().decode("utf-8")
         for regra in ("**este ato é do assunto deste behavior?**", "Decida pela intenção",
-                      "mesmo que o juiz não contasse violação naquele caso", "O mesmo momento não basta"):
+                      "mesmo que o juiz não contasse violação naquele caso", "O mesmo momento não basta",
+                      "só é o alvo se o ato tem o gatilho dele: o momento e o ator que a intenção diz"):
             self.assertIn(regra, instrucao)
         self.assertNotIn("cai num dos limites", instrucao)
 
