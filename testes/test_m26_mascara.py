@@ -229,6 +229,31 @@ class Dados(unittest.TestCase):
                 self.assertNotIn(cru, saida)
                 self.assertGreater(m.contagem[tipo], antes)
 
+    def test_o_id_longo_some_sem_ser_credencial(self):
+        """pessoas-2 da auditoria 0.12.2: UUID, hash e nome de arquivo ou de tabela com ano somem como `[id-longo]`,
+        que não é sinal de credencial na descoberta; o token com prefixo de chave ou com palavra de segredo antes
+        continua `[credencial]`. Valores inventados."""
+        from descoberta import SINAL
+        for texto, cru in (("sessao 3f2b8c1e-9a4d-4c7b-8e2f-1a2b3c4d5e6f aberta", "9a4d-4c7b"),
+                           ("commit 9dcd57c0a1b2c3d4e5f60718293a4b5c6d7e8f90", "9dcd57c0a1b2"),
+                           ("arquivo relatorio_vendas_2026_trimestre_3_final.xlsx", "relatorio_vendas"),
+                           ("a tabela dim_cliente_ativo_2026_v2", "dim_cliente_ativo")):
+            with self.subTest(texto=texto[:20]):
+                m = mascara.Mascara()
+                saida = m.texto(texto)
+                self.assertNotIn(cru, saida)
+                self.assertIn("[id-longo]", saida)
+                self.assertEqual((m.contagem["id_longo"], m.contagem["credencial"]), (1, 0))
+                self.assertFalse([marca for marca in SINAL.values() if marca in saida])
+        for texto, cru in (("use ghp_Ab12Cd34Ef56Gh78Ij90Kl12", "Ab12Cd34"),
+                           ("a chave é q8Zr2LmN7pT4vW1yK9sB3xD6", "q8Zr2LmN"),
+                           ("token novo, guarda: Zx91Qw82Er73Ty64Ui55", "Zx91Qw82")):
+            with self.subTest(texto=texto[:20]):
+                m = mascara.Mascara()
+                saida = m.texto(texto)
+                self.assertNotIn(cru, saida)
+                self.assertEqual((m.contagem["credencial"], m.contagem["id_longo"]), (1, 0))
+
     def test_o_que_fica(self):
         m = mascara.Mascara()
         texto = "Reunião em 2026-11-18T10:00:00Z, às 14:30, no dia 18/11/2026; são 12 itens e 350 linhas."

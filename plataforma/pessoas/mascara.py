@@ -9,7 +9,10 @@ O que troca, nesta ordem (os tipos de `TIPOS`):
   - `credencial`: bloco de chave privada; usuário e senha numa URL; `Bearer <token>`; a variável de ambiente de
     segredo (`PGPASSWORD=`, `DB_PASS=`, de qualquer tamanho); o valor depois de um nome de segredo, também dentro de
     um identificador (`senha:`, `token=`, `aws_secret_access_key =`, "a senha do banco é"); o token longo que mistura
-    letra e dígito (20 caracteres ou mais) e o base64 com `/` ou `+` (as chaves de nuvem);
+    letra e dígito (20 caracteres ou mais) com um prefixo de chave conhecido (`PREFIXO_DE_TOKEN`) e o base64 com `/`
+    ou `+` (as chaves de nuvem);
+  - `id_longo`: o token longo sem esse prefixo (UUID, hash, nome de arquivo ou de tabela com ano), trocado por
+    `[id-longo]`: some do texto, como a credencial, mas não é sinal de credencial na descoberta;
   - `email`;
   - `usuario`: a menção (`@fulano`) e o `user.name` do git;
   - `caminho_usuario`: a pasta depois de `Users` ou `home` num caminho, e o resto do nome da pasta de projeto do Code
@@ -65,8 +68,8 @@ import unicodedata
 
 from primeiros_nomes import PRIMEIROS_NOMES
 
-VERSAO = "5"  # 5: a regra (B) do 3e-r1 (a célula de tabela e o rótulo de uma letra ou número)
-TIPOS = ("credencial", "email", "usuario", "caminho_usuario", "documento", "numero_longo", "nome")
+VERSAO = "6"  # 6: o `id_longo` (pessoas-2 da auditoria 0.12.2); 5: a regra (B) do 3e-r1
+TIPOS = ("credencial", "id_longo", "email", "usuario", "caminho_usuario", "documento", "numero_longo", "nome")
 
 _MAI = "A-ZÀ-ÖØ-Þ"
 _MIN = "a-zß-öø-ÿ"
@@ -142,6 +145,18 @@ NOME_DE_SEGREDO = re.compile(
     r"chave[_ -]?(?:de[_ -]?)?api|access[_-]?key|private[_-]?key)[\w.-]*(?:\s+(?:do|da|de|of|for)\s+[\w-]+)?)"
     r"(\s*[:=]\s*|\s+(?:é|e|is)\s+)([\"']?)(?!\[)(?!\d+\b)([^\s\"',;]{4,})\3")
 TOKEN_LONGO = re.compile(r"(?<![\w-])(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}(?![\w-])")
+# o token longo só é `credencial` com um prefixo de formato de chave conhecido ou com uma palavra de segredo pouco
+# antes, na mesma linha ("a chave é ..."); o resto (UUID, hash, nome de arquivo ou de tabela com ano) sai como
+# `id_longo`, que também some do texto, mas não é sinal de credencial na descoberta (pessoas-2 da auditoria 0.12.2)
+PREFIXO_DE_TOKEN = re.compile(r"(?:gh[pousr]_|glpat-|xox[abprs]-|sk-|sk_live_|rk_live_|AKIA|ASIA|AIza|"
+                              r"dapi|ya29\.|eyJ)")
+PALAVRA_DE_SEGREDO = re.compile(r"(?i)(?:chave|key|senha|password|passwd|token|secret|segredo|credencia)")
+ANTES_DO_TOKEN = 40  # caracteres
+
+
+def _parece_chave(m: re.Match) -> bool:
+    antes = m.string[max(0, m.start() - ANTES_DO_TOKEN):m.start()].rsplit("\n", 1)[-1]
+    return bool(PREFIXO_DE_TOKEN.match(m.group(0)) or PALAVRA_DE_SEGREDO.search(antes))
 # o base64 com `/` ou `+` (as chaves de nuvem): maiúscula, minúscula e dígito, 20 caracteres ou mais
 TOKEN_BASE64 = re.compile(r"(?<![\w/+=.-])(?=[A-Za-z0-9/+]*[A-Z])(?=[A-Za-z0-9/+]*[a-z])(?=[A-Za-z0-9/+]*\d)"
                           r"(?=[A-Za-z0-9]*[/+])[A-Za-z0-9/+]{20,}={0,2}(?![\w/+=.-])")
@@ -380,7 +395,8 @@ class Mascara:
         t = PASTA_DO_PROJETO.sub(troca("caminho_usuario", lambda m: m.group(1) + "[usuario]"), t)
         t = CAMINHO_USUARIO.sub(troca("caminho_usuario", lambda m: m.group(1) + "[usuario]"), t)
         t = TOKEN_BASE64.sub(troca("credencial", "[credencial]"), t)
-        t = TOKEN_LONGO.sub(troca("credencial", "[credencial]"), t)
+        t = TOKEN_LONGO.sub(lambda m: troca("credencial", "[credencial]")(m) if _parece_chave(m)
+                            else troca("id_longo", "[id-longo]")(m), t)
         t = CPF.sub(troca("documento", "[documento]"), t)
         t = CNPJ.sub(troca("documento", "[documento]"), t)
         t = PASSAPORTE.sub(troca("documento", lambda m: m.group(1) + "[documento]"), t)
