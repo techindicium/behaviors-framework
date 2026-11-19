@@ -288,11 +288,11 @@
     },
     "versao_catalogo": {
      "descricao": {
-      "pt": "A versão do catálogo usada; mês com versão diferente não se compara em tendência.",
+      "pt": "A versão do catálogo com que as conversas da janela foram julgadas; \"mista\" quando há mais de uma. Mês com versão diferente, ou mista, não se compara em tendência.",
       "en": null
      },
-     "formato": "12 caracteres hexadecimais",
-     "de_onde": "catalogo.versao_catalogo"
+     "formato": "12 caracteres hexadecimais, ou \"mista\"",
+     "de_onde": "conversa_julgada.versao_catalogo das conversas da janela (agregados.versao_da_janela)"
     },
     "estado_medicao": {
      "descricao": {

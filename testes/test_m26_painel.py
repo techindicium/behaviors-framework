@@ -218,6 +218,35 @@ class Tendencia(unittest.TestCase):
         self.assertEqual(painel.tendencia(agora, celula("empresa", "empresa", "x", "m", None)), "poucos_dados")
         self.assertEqual(painel.tendencia(agora, {**antes, "versao_catalogo": "v0"}), "catalogo_diferente")
 
+    def test_o_mes_misto_nao_tem_tendencia_nem_com_outro_misto(self):
+        # auditoria 0.12.2, pessoas-7
+        agora, antes = celula("empresa", "empresa", "x", "m", 60), celula("empresa", "empresa", "x", "m", 45)
+        mista = {"versao_catalogo": agregados.MISTA}
+        self.assertEqual(painel.tendencia({**agora, **mista}, {**antes, **mista}), "catalogo_diferente")
+        self.assertEqual(painel.tendencia({**agora, **mista}, antes), "catalogo_diferente")
+        self.assertEqual(painel.tendencia(agora, antes), "subiu")
+
+    def test_a_etiqueta_vem_das_conversas_da_janela(self):
+        ind = individuais()
+        hoje = CAT_MEDIDO[0]["versao_catalogo"]
+        versoes = lambda i: {l["versao_catalogo"] for l in agregados.calcular(i, CAT_MEDIDO, MES, AGORA)[
+            "capacitacao_pratica"]}
+        self.assertEqual(versoes(ind), {hoje})
+        conversas = sorted(ind["conversa_julgada"], key=lambda c: str(c["dia"]))
+        # uma conversa de antes da janela, julgada com outra versão, não muda a etiqueta
+        fora = copy.deepcopy(ind)
+        fora["conversa_julgada"] = [dict(conversas[0], conversa_id="fora", dia="2026-01-01",
+                                         versao_catalogo="0" * 12)] + conversas
+        self.assertEqual(versoes(fora), {hoje})
+        # uma da janela, sim: o mês sai misto
+        dentro = copy.deepcopy(ind)
+        dentro["conversa_julgada"] = [dict(conversas[-1], versao_catalogo="0" * 12)] + conversas[:-1]
+        self.assertEqual(versoes(dentro), {agregados.MISTA})
+        # e toda a janela numa versão antiga leva a etiqueta dela, não a de hoje
+        antiga = copy.deepcopy(ind)
+        antiga["conversa_julgada"] = [dict(c, versao_catalogo="0" * 12) for c in conversas]
+        self.assertEqual(versoes(antiga), {"0" * 12})
+
     def test_v3_le_o_mes_de_3_meses_antes(self):
         agg = tabelas()
         antes = [{**l, "mes_ref": "2026-08-31", "taxa_pessoas": max(0, l["taxa_pessoas"] - 20)}

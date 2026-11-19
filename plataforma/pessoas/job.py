@@ -11,7 +11,8 @@ ordem, e cada parte falha sem esconder a outra (a falha vai ao resumo só com o 
    registro, e não o cadastro: toda rodada a refaz até confirmar o expurgo (`limpar_pendentes`, B2-b.2);
 4. **a coleta** (parte 4, com `fontes` e o cadastro): para cada fonte, `fontes.interface.coletar` na janela que vai da
    marca dela (`coleta:<NOME>`) a `fechadas_ate` = `carregado_em` − 24 horas. A conversa já julgada com o mesmo par
-   (`versao_juiz`, `versao_catalogo`) é pulada (`rejulgar` muda isso). Qualquer exceção do adaptador vira a falha da
+   (`versao_juiz`, `versao_catalogo`) é pulada. O `rejulgar` não pula e recua a coleta a `janela_dias`, sem a marca:
+   o que a fonte ainda guarda volta ao juiz, e o mês com versões misturadas sai `mista` nos agregados. Qualquer exceção do adaptador vira a falha da
    fonte, com o tipo e um texto fixo (F3 da 7a: nunca a mensagem, que pode trazer a identidade), e a marca não anda;
 5. **o teto e o orçamento** (parte 5): no máximo `teto_por_pessoa` conversas por pessoa, pela ordem do `conversa_id`
    (que já é um HMAC: determinístico e sem viés de data), e no máximo `orcamento_conversas` na rodada. Para sem erro
@@ -274,8 +275,10 @@ def _parte_coleta(destino, fontes, ligacao, sal, config: dict, carregado_em: str
     resumo, guardar = {}, []
     for fonte in fontes:
         nome = PREFIXO_COLETA + str(getattr(fonte, "NOME", "") or "sem_nome")
-        inicio = destino.ultima_marca(nome) or contrato.texto_utc(agora - FECHADA_HA
-                                                                  - dt.timedelta(days=config["janela_dias"]))
+        # o rejulgar recua a coleta à janela inteira, como na primeira carga (auditoria 0.12.2, pessoas-7): o que a
+        # fonte ainda guarda volta ao juiz; o que ela já não guarda fica com a versão antiga, e o agregado sai `mista`
+        inicio = (None if rejulgar else destino.ultima_marca(nome)) \
+            or contrato.texto_utc(agora - FECHADA_HA - dt.timedelta(days=config["janela_dias"]))
         try:
             conversas, r = fontes_interface.coletar(fonte, {"inicio": inicio, "fim": fechadas_ate}, ligacao, sal,
                                                     config, fechadas_ate, config.get("nomes"),

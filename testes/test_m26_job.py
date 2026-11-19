@@ -183,6 +183,23 @@ class Coleta(Base):
         r = self.rodar(cadastro=Cadastro(aceite(A)), fontes=[Fonte([sessao(1, A)])], rejulgar=True)
         self.assertEqual(r["coleta"]["para_o_juiz"], 1)
 
+    def test_o_rejulgar_recua_a_coleta_a_janela_inteira(self):
+        # auditoria 0.12.2, pessoas-7: sem o rejulgar, a coleta parte da marca; com ele, da janela inteira
+        class Anota(Fonte):
+            def listar_sessoes(self, janela, identidades):
+                self.janelas.append(janela["inicio"])
+                return super().listar_sessoes(janela, identidades)
+        self.destino().preparar()
+        self.destino().gravar("coleta:duble", "2026-11-29T09:00:00Z", AGORA, {}, [])
+        normal = Anota([sessao(1, A)])
+        normal.janelas = []
+        self.rodar(cadastro=Cadastro(aceite(A)), fontes=[normal])
+        self.assertEqual(normal.janelas, ["2026-11-29T09:00:00Z"])
+        de_novo = Anota([sessao(1, A)])
+        de_novo.janelas = []
+        self.rodar(cadastro=Cadastro(aceite(A)), fontes=[de_novo], rejulgar=True)
+        self.assertEqual(de_novo.janelas, ["2026-10-30T09:00:00Z"])  # 30 dias antes das fechadas
+
     def test_a_fonte_que_falha_nao_anda_e_nao_mostra_a_mensagem(self):
         class Outra(Fonte):
             NOME = "outra"
