@@ -348,7 +348,10 @@ class Apagar(Base):
                 self.assertEqual(self.consulta(f"SELECT COUNT(*) FROM {t} WHERE pessoa_id = ?", (PB,)), [(0,)], t)
             self.assertEqual(r["cadastro"]["pedidos_de_apagar_executados"], 1 - i)
         restam = sorted(p.relative_to(self.restrito).as_posix() for p in self.restrito.rglob("*") if p.is_file())
-        self.assertEqual(restam, [f"consultas/2026-11-29/{PA}/a.json", f"conversas/2026-11-29/{PA}/c.jsonl"])
+        # 3e: a marca da descoberta guarda só o último dia que foi à amostra, sem pessoa
+        self.assertEqual(restam, [f"consultas/2026-11-29/{PA}/a.json", f"conversas/2026-11-29/{PA}/c.jsonl",
+                                  "descoberta/ultimo_dia.txt"])
+        self.assertEqual((self.restrito / "descoberta" / "ultimo_dia.txt").read_bytes(), b"2026-11-29")
         registro = self.consulta("SELECT pedido_em, executado_em, expurgo_ate FROM capacitacao_exclusao_registro")
         self.assertEqual(registro, [("2026-11-29", "2026-12-01T09:00:00Z", "2026-12-01T09:00:00Z")])
         self.assertNotEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada WHERE pessoa_id = ?", (PA,)), [(0,)])

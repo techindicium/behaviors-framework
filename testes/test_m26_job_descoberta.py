@@ -1,0 +1,172 @@
+"""M26, junção da 3e: a descoberta (D108) ligada no `job.rodar`. No manual, cada carga avança a rodada aberta até
+faltar resposta, e a sessão responde entre uma carga e outra; no automático, tudo numa carga, com o uso no custo
+(etapa `descoberta`). A conversa já amostrada não volta; o apagar descarta a rodada aberta; a rodada parada além da
+retenção sai. Só dados inventados (e-mails em `@exemplo.invalid`), sem rede e sem relógio."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import socket
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import test_m26_descoberta as td  # os dublês da descoberta (conversas, padrões e as respostas dos três agentes)
+from test_m26_job import SAL, Cadastro, aceite, sem_rede
+
+import contrato  # noqa: E402  (o test_m26_job já pôs plataforma/pessoas no caminho)
+import descoberta as d  # noqa: E402
+import job  # noqa: E402
+import modelo  # noqa: E402
+from adaptadores import sqlite  # noqa: E402
+
+EM = "2026-11-30"
+AGORA = "2026-11-30T09:00:00Z"
+DIA = "2026-11-29"
+PESSOAS = [f"pessoa-desc-{i}@exemplo.invalid" for i in range(5)]
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.pasta = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.pasta, True)
+        self.restrito = self.pasta / "restrito"
+        p = mock.patch.object(socket, "socket", sem_rede)
+        p.start()
+        self.addCleanup(p.stop)
+        self.pids = [contrato.pessoa_id(i, SAL) for i in PESSOAS]
+        # quatro conversas que o hash sorteia (julgadas, com 4 falas) e uma que entra pelo sinal da máscara
+        sorteadas = td.sementes(True, 4, "job")
+        self.conversas = [self.guardar(s, self.pids[i], td.eventos(*td.FALAS, assistente=("Pronto.",)))
+                          for i, s in enumerate(sorteadas)]
+        self.conversas.append(self.guardar("job-sinal", self.pids[4], td.eventos("Use [credencial] e mande direto.")))
+        self.julgadas = {c for c in self.conversas[:4]}
+        julgadas = self.julgadas
+        p = mock.patch.object(sqlite.Adaptador, "julgadas",
+                              lambda self, ids: {i: ("pessoas-1.0", "x") for i in ids if i in julgadas})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def guardar(self, semente, pid, evs, dia=DIA) -> str:
+        """Uma conversa mascarada no restrito, onde a coleta a guarda para o juiz."""
+        cid = td.hexa(f"conversa-{semente}")
+        pasta = self.restrito / "conversas" / dia / pid
+        pasta.mkdir(parents=True, exist_ok=True)
+        cab = {"esquema": "conversa/2", "tipo": "cabecalho", "pessoa_id": pid,
+               "mascara": {"versao": "4", "aplicada": True, "tipos": [], "contagem": {}}}
+        (pasta / f"{cid}.jsonl").write_bytes(b"".join(json.dumps(l).encode("utf-8") + b"\n" for l in [cab] + evs))
+        return cid
+
+    def destino(self):
+        return sqlite.Adaptador({"arquivo": self.pasta / "t.db", "texto_livre": "nao"})
+
+    def rodar(self, cadastro=None, **k):
+        k.setdefault("carregado_em", AGORA)
+        cadastro = cadastro or Cadastro(*(aceite(p) for p in PESSOAS))
+        return job.rodar(self.destino(), em=EM, sal=SAL, restrito=self.restrito, cadastro=cadastro, **k)
+
+    def rodada(self) -> Path:
+        return d.pasta_da_rodada(self.restrito, AGORA)
+
+    def responder(self, etapa):
+        """A sessão: lê os pedidos da etapa e grava as respostas."""
+        lista = (self.rodada() / f"pedidos-{etapa}.txt").read_bytes().decode("utf-8").splitlines()
+        for linha in lista:
+            caminho = Path(linha.split("\t")[1])
+            d.gravar_resposta(self.rodada(), etapa, caminho.stem,
+                              td.PontaAPonta.resposta(etapa, caminho.read_bytes().decode("utf-8")))
+
+
+class Manual(Base):
+    def test_cada_carga_avanca_ate_faltar_resposta_e_a_ultima_consolida(self):
+        r = self.rodar()
+        self.assertNotIn("falhas", r)
+        self.assertEqual(r["descoberta"]["amostra"], {"coletadas": 5, "amostradas": 5, "por_sorteio": 4,
+                                                      "por_sinal": 1})
+        self.assertEqual((r["descoberta"]["passo"], r["descoberta"]["pedidos_pendentes"]), ("aguardando observador", 5))
+        self.assertEqual((self.restrito / "descoberta" / job.MARCA_DA_DESCOBERTA).read_bytes(), DIA.encode())
+        passos = []
+        for etapa in d.ETAPAS:
+            self.assertEqual(self.rodar()["descoberta"]["passo"], f"aguardando {etapa}")  # sem resposta, não anda
+            self.responder(etapa)
+            r = self.rodar()
+            passos.append(r["descoberta"]["passo"])
+            if r["descoberta"]["passo"] == "consolidada":
+                break
+        self.assertEqual(passos, ["aguardando cetico", "aguardando classificador", "aguardando juntar", "consolidada"])
+        consolidada = r["descoberta"]["consolidada"]
+        self.assertEqual((consolidada["classes"]["novo"], consolidada["juntados_na_rodada"]), (2, 3))
+        self.assertFalse(self.rodada().exists())  # a rodada (texto mascarado) sai
+        candidatos = self.destino().descoberta_do_enablement()["descoberta_candidato"]
+        self.assertTrue(candidatos)
+        # a conversa que já foi à amostra não volta
+        self.assertEqual(self.rodar(carregado_em="2026-12-07T09:00:00Z")["descoberta"], {"passo": "sem_conversa_nova"})
+        # e o resumo só tem contagens: nenhum pseudônimo nem conversa
+        texto = json.dumps(r)
+        for x in self.pids + self.conversas:
+            self.assertNotIn(x, texto)
+
+    def test_o_apagar_descarta_a_rodada_aberta(self):
+        self.rodar()
+        self.assertTrue(self.rodada().exists())
+        pedido = Cadastro(*(aceite(p) for p in PESSOAS[1:]),
+                          aceite(PESSOAS[0], "revogado", "2026-11-30", apagar=True))
+        r = self.rodar(cadastro=pedido, carregado_em="2026-12-01T09:00:00Z")
+        self.assertEqual(r["cadastro"]["rodadas_da_descoberta_descartadas"], 1)
+        self.assertFalse(self.rodada().exists())
+        estado = d.ler_estado(d.arquivo_do_estado(self.restrito))
+        self.assertEqual(estado["rodadas_descartadas_pelo_apagar"], 1)
+
+    def test_a_rodada_parada_alem_da_retencao_sai(self):
+        self.rodar()
+        r = self.rodar(carregado_em="2027-01-05T09:00:00Z")  # mais de 30 dias depois
+        self.assertEqual(r["descoberta"]["rodadas_vencidas"], 1)
+        self.assertFalse(self.rodada().exists())
+
+    def test_sem_cadastro_ou_sem_restrito_nao_roda(self):
+        r = job.rodar(self.destino(), em=EM, sal=SAL, restrito=self.restrito, carregado_em=AGORA)
+        self.assertNotIn("descoberta", r)
+        r = job.rodar(self.destino(), em=EM, sal=SAL, restrito=None, carregado_em=AGORA,
+                      cadastro=Cadastro(*(aceite(p) for p in PESSOAS)))
+        self.assertNotIn("descoberta", r)
+        self.assertFalse((self.restrito / "descoberta").exists())
+
+
+class Automatico(Base):
+    def test_numa_carga_so_e_o_uso_vai_ao_custo_na_etapa_descoberta(self):
+        transporte = mock.Mock()
+
+        def enviar(_c, _s, pedido):  # um modelo só para as quatro etapas: a etapa sai do caminho do pedido
+            for etapa in d.ETAPAS:
+                if f"/{etapa}/" in self._ultimo.replace("\\", "/"):
+                    break
+            return {"texto": td.PontaAPonta.resposta(etapa, pedido), "modelo": "modelo-ficticio",
+                    "tokens_entrada": 100, "tokens_saida": 10}
+        original = d.modelo_mod.julgar_dossies
+
+        def julgar(dossies, *a, **k):  # guarda o caminho do pedido para o dublê saber a etapa
+            self._ultimo = dossies[0][1]
+            return original(dossies, *a, **k)
+        transporte.enviar.side_effect = enviar
+        with mock.patch.dict(os.environ, {modelo.VARIAVEL_CREDENCIAL: "credencial-de-teste"}), \
+                mock.patch.object(d.modelo_mod, "julgar_dossies", julgar):
+            r = self.rodar(modelo=modelo.Modelo(transporte))
+        self.assertEqual(r["descoberta"]["passo"], "consolidada")
+        self.assertNotIn("credencial-de-teste", json.dumps(r))
+        total = json.loads((self.restrito / "custo" / "2026-11.json").read_bytes())
+        self.assertEqual(list(total["uso"]), ["descoberta|modelo-ficticio"])
+        self.assertGreater(total["uso"]["descoberta|modelo-ficticio"]["tokens_entrada"], 0)
+        self.assertEqual(r["custo"]["acumulada_em"], "2026-11-01")
+
+    def test_o_orcamento_da_descoberta_e_conferido(self):
+        for ruim in (0, -1, True, "10"):
+            with self.assertRaisesRegex(ValueError, "orcamento_tokens_descoberta"):
+                job._config({"orcamento_tokens_descoberta": ruim})
+        self.assertEqual(job._config({"orcamento_tokens_descoberta": 5000})["orcamento_tokens_descoberta"], 5000)
+
+
+if __name__ == "__main__":
+    unittest.main()

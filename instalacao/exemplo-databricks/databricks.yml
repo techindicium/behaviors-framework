@@ -13,11 +13,16 @@
 # - O consolidado só leva números, códigos e pseudônimos; a linha fora do contrato vai para
 #   capacitacao_carga_recusada com um código fechado, nunca com o valor.
 # - O texto livre fica desligado e fixo (--texto-livre nao): na fase 1 as tabelas de pessoas não gravam texto.
-# - O schema fica com 14 tabelas do BEP de pessoas: o catálogo (comportamento_catalogo), as quatro individuais
+# - O schema fica com 17 tabelas do BEP de pessoas: as três da descoberta (abaixo), o catálogo (comportamento_catalogo), as quatro individuais
 #   (pessoa, conversa_julgada, pessoa_ocorrencia, pessoa_nivel_observado), as quatro da empresa (capacitacao_pratica,
 #   _nivel, _cobertura, _frente) e as cinco de controle (capacitacao_carga_estado, _carga_recusada,
 #   _exclusao_registro, _acesso_individual_registro, _carga_custo). O job cria as que não existem, falha sem apagar
 #   na de mesmo nome que não é dele e aplica a semântica (semantica/).
+# - 3e, a descoberta (descoberta.py e os pedidos em agentes/, que sobem com o módulo): com restrito e cadastro, cada
+#   rodada avança a rodada da descoberta aberta (em <restrito>/descoberta/) até onde der, ou abre uma com as conversas
+#   que chegaram desde a última amostra. Sem modelo ligado no job, é o modo manual: a sessão grava as respostas entre
+#   uma carga e outra. Mais três tabelas: descoberta_candidato e descoberta_variante (o que o time de enablement lê) e
+#   descoberta_ocorrencia (individual, no apagar). A rodada parada há mais que a retenção das conversas sai.
 # - 3b: restrito=<volume> liga o armazenamento restrito (as conversas mascaradas para o juiz, a retenção e as pastas
 #   que o apagar tira); vazio o deixa de fora. retencao_historico_horas é a retenção do histórico das tabelas que a
 #   Instalação usa (padrão 168, o do Delta); o expurgo vale a maior entre ela e a da tabela. O job nunca muda a
