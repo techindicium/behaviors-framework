@@ -290,9 +290,10 @@ def limites_do_behavior(comp: dict) -> list[str]:
 
 
 def de_outro_behavior(comp: dict) -> list[str]:
-    """Dos Limites, só os "Fora daqui": o assunto vizinho que é de outro behavior (3e-r3). Os "Não viola" e o "Fora de
-    escopo" dizem quando o juiz não conta violação, e não tiram um ato do behavior."""
-    return [i for i in limites_do_behavior(comp) if i.startswith("Fora daqui")]
+    """Dos Limites, só os "Fora daqui" (o assunto vizinho que é de outro behavior) e os "Não é daqui" (o assunto
+    vizinho sem dono, só para o classificador; 3e-r3). Os "Não viola" e o "Fora de escopo" dizem quando o juiz não
+    conta violação, e não tiram um ato do behavior."""
+    return [i for i in limites_do_behavior(comp) if i.startswith(("Fora daqui", "Não é daqui"))]
 
 
 def resumo_do_catalogo(catalogo: list[dict]) -> list[dict]:

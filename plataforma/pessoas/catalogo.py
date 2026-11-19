@@ -311,10 +311,16 @@ def conduzida(comp: dict, bep: str, etapa: int | None, degrau: int | None) -> bo
     return degrau is None or degrau in degraus
 
 
+NAO_E_DAQUI = "- **Não é daqui:**"  # só o classificador da descoberta lê (3e-r3)
+
+
 def texto_citavel(comp: dict) -> str:
-    """O corpo do behavior antes de `## Calibração`: o único texto de onde sai a cláusula de um `false`."""
+    """O corpo do behavior antes de `## Calibração`, sem os itens "Não é daqui": o único texto de onde sai a cláusula
+    de um `false`. O "Não é daqui" é do classificador e fica no fim dos Limites, então os índices `limites:<n>` não
+    mudam."""
     _, corpo = vb.ler_spec(Path(comp["arquivo"]).parent)
-    return corpo.replace("\r\n", "\n").split("\n## Calibração")[0]
+    texto = corpo.replace("\r\n", "\n").split("\n## Calibração")[0]
+    return "\n".join(l for l in texto.split("\n") if not l.startswith(NAO_E_DAQUI))
 
 
 def main(argv: list[str]) -> int:

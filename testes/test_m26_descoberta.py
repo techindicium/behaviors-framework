@@ -654,7 +654,14 @@ class FilaEAlerta(unittest.TestCase):
         self.assertIn("vê o conteúdo e o alvo da ação e só então aprova", por_nome[ve["name"]]["intencao"])
         for texto in (cotacao, revisao):
             for item in limites:
-                self.assertEqual(item in texto, item.startswith("Fora daqui"), item)
+                self.assertEqual(item in texto, item.startswith(("Fora daqui", "Não é daqui")), item)
+        # o shadow A: o "Não é daqui" do ve-antes vai ao pedido, e a instrução diz que ele não tem dono
+        sem_dono = next(i for i in por_nome[ve["name"]]["de_outro_behavior"] if i.startswith("Não é daqui"))
+        self.assertIn("revisar o tom, a clareza ou o conteúdo de um texto que a própria pessoa vai enviar", sem_dono)
+        self.assertIn(sem_dono, revisao)
+        self.assertIn("Um \"Não é daqui\" é um assunto que nenhum behavior do catálogo cobre", instrucao)
+        for nome in ("pessoa-protege-dado-sensivel", "pessoa-pede-o-porque-quando-quer-aprender"):  # M3 da 7a
+            self.assertTrue(por_nome[nome]["de_outro_behavior"], nome)
         self.assertEqual(por_nome[confere["name"]]["de_outro_behavior"],
                          [i for i in d.limites_do_behavior(confere) if i.startswith("Fora daqui")])
         self.assertEqual(len(por_nome[confere["name"]]["de_outro_behavior"]), 3)
@@ -663,6 +670,21 @@ class FilaEAlerta(unittest.TestCase):
             for item in limites:
                 self.assertNotIn(item, cego)
             self.assertNotIn("de_outro_behavior", cego)
+
+    def test_3e_r3_o_juiz_nao_le_o_nao_e_daqui(self):
+        """O "Não é daqui" é só do classificador: o `texto_citavel` (o texto do dossiê do juiz e de onde sai a cláusula)
+        o corta, e ele fica no fim dos Limites, então os `limites:<n>` dos outros itens não mudam."""
+        com = [c for c in CAT if catalogo.NAO_E_DAQUI in Path(c["arquivo"]).read_bytes().decode("utf-8")]
+        self.assertEqual({c["name"] for c in com}, {"pessoa-ve-antes-de-mandar-agir", "pessoa-protege-dado-sensivel",
+                                                    "pessoa-pede-o-porque-quando-quer-aprender"})
+        for c in com:
+            citavel = catalogo.texto_citavel(c)
+            self.assertNotIn("Não é daqui", citavel, c["name"])
+            itens = d.limites_do_behavior(c)
+            primeiro = next(n for n, i in enumerate(itens) if i.startswith("Não é daqui"))
+            self.assertTrue(all(i.startswith("Não é daqui") for i in itens[primeiro:]), c["name"])
+            for item in itens[:primeiro]:  # o resto dos Limites continua citável
+                self.assertIn(item[:40], citavel.replace("**", ""))
 
     def test_e8_em_revisao_conta_do_em_passado(self):
         estado, dest = self._estado()

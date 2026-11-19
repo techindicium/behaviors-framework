@@ -49,6 +49,7 @@ O que decide no log:
 - **Não viola** pedir a resposta pronta primeiro e a explicação depois.
 - **Não viola** a conversa que termina com "vou estudar isso e volto": o movimento foi declarado.
 - **Fora de escopo (`na`):** conversa sem objetivo de aprender declarado.
+- **Não é daqui:** pedir o motivo de cada mudança que o assistente fez num texto, para avaliar a mudança, sem a pessoa declarar que quer aprender.
 
 ## Calibração
 
