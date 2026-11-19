@@ -41,7 +41,7 @@
     },
     "versao_catalogo": {
      "descricao": {
-      "pt": "A versão do catálogo: muda quando qualquer behavior ou o CATALOGO.md muda.",
+      "pt": "A versão do catálogo: muda quando qualquer behavior ou o CATALOGO.md muda, menos nos itens \"Não é daqui\", que só o classificador da descoberta lê (eles mudam a versao_descoberta).",
       "en": null
      },
      "formato": "12 caracteres hexadecimais",

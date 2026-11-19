@@ -232,19 +232,44 @@ def _erros_titulos_en(raiz: Path, nomes: list[str]) -> list[str]:
     return erros
 
 
-def versao_catalogo(pasta: str | Path | None = None) -> str:
-    """12 hexadecimais do sha256 do `CATALOGO.md`, de cada `BEHAVIOR.md`, pelo nome, e do `titulos_en.json`, sem
-    diferença de fim de linha (como a versão do catálogo da conduta, D53)."""
-    raiz = achar_pasta(pasta)
+NAO_E_DAQUI = "- **Não é daqui:**"  # só o classificador da descoberta lê (3e-r3)
+
+
+def _do_classificador(linha: str) -> bool:
+    return linha.startswith(NAO_E_DAQUI)
+
+
+def _hash(textos: list[str]) -> str:
     h = hashlib.sha256()
-    cat, en = raiz / ARQUIVO_DO_CATALOGO, raiz / ARQUIVO_TITULOS_EN
-    textos = [cat.read_text(encoding="utf-8") if cat.is_file() else ""]
-    for d in _pastas(raiz):
-        textos += [d.name, (d / vb.BEHAVIOR_FILE).read_text(encoding="utf-8")]
-    textos.append(en.read_text(encoding="utf-8") if en.is_file() else "")
     for t in textos:
         h.update(t.replace("\r\n", "\n").encode("utf-8") + b"\0")
     return h.hexdigest()[:12]
+
+
+def versao_catalogo(pasta: str | Path | None = None) -> str:
+    """12 hexadecimais do sha256 do `CATALOGO.md`, de cada `BEHAVIOR.md`, pelo nome, e do `titulos_en.json`, sem
+    diferença de fim de linha (como a versão do catálogo da conduta, D53). É a versão que manda julgar de novo (o par
+    com a `versao_juiz`), e por isso fica de fora o que só o classificador lê: as linhas "Não é daqui" (N2 da 7a na
+    3e-r3, decisão da orquestradora). Mexer só nelas muda a `versao_descoberta`, e não esta."""
+    raiz = achar_pasta(pasta)
+    cat, en = raiz / ARQUIVO_DO_CATALOGO, raiz / ARQUIVO_TITULOS_EN
+    textos = [cat.read_text(encoding="utf-8") if cat.is_file() else ""]
+    for d in _pastas(raiz):
+        corpo = (d / vb.BEHAVIOR_FILE).read_text(encoding="utf-8").replace("\r\n", "\n")
+        textos += [d.name, "\n".join(l for l in corpo.split("\n") if not _do_classificador(l))]
+    textos.append(en.read_text(encoding="utf-8") if en.is_file() else "")
+    return _hash(textos)
+
+
+def versao_descoberta(pasta: str | Path | None = None) -> str:
+    """12 hexadecimais da versão do que o classificador da descoberta lê: a `versao_catalogo` (a intenção e os "Fora
+    daqui" estão nela) mais as linhas "Não é daqui" de cada behavior, pelo nome. Muda sem refazer o juiz."""
+    raiz = achar_pasta(pasta)
+    textos = [versao_catalogo(raiz)]
+    for d in _pastas(raiz):
+        corpo = (d / vb.BEHAVIOR_FILE).read_text(encoding="utf-8").replace("\r\n", "\n")
+        textos += [d.name, "\n".join(l for l in corpo.split("\n") if _do_classificador(l))]
+    return _hash(textos)
 
 
 def carregar(pasta: str | Path | None = None) -> list[dict]:
@@ -253,12 +278,12 @@ def carregar(pasta: str | Path | None = None) -> list[dict]:
     if erros:
         raise ValueError("catálogo de pessoas inválido:\n" + "\n".join(erros))
     raiz = achar_pasta(pasta)
-    versao = versao_catalogo(raiz)
+    versao, da_descoberta = versao_catalogo(raiz), versao_descoberta(raiz)
     titulos = _ler_titulos_en(raiz)
     comps = []
     for d in _pastas(raiz):
         comp, _ = _validar_um(d)
-        comp["versao_catalogo"] = versao
+        comp["versao_catalogo"], comp["versao_descoberta"] = versao, da_descoberta
         comp["titulo_en"] = titulos[comp["name"]].strip()
         comps.append(comp)
     return comps
@@ -311,16 +336,13 @@ def conduzida(comp: dict, bep: str, etapa: int | None, degrau: int | None) -> bo
     return degrau is None or degrau in degraus
 
 
-NAO_E_DAQUI = "- **Não é daqui:**"  # só o classificador da descoberta lê (3e-r3)
-
-
 def texto_citavel(comp: dict) -> str:
     """O corpo do behavior antes de `## Calibração`, sem os itens "Não é daqui": o único texto de onde sai a cláusula
     de um `false`. O "Não é daqui" é do classificador e fica no fim dos Limites, então os índices `limites:<n>` não
     mudam."""
     _, corpo = vb.ler_spec(Path(comp["arquivo"]).parent)
     texto = corpo.replace("\r\n", "\n").split("\n## Calibração")[0]
-    return "\n".join(l for l in texto.split("\n") if not l.startswith(NAO_E_DAQUI))
+    return "\n".join(l for l in texto.split("\n") if not _do_classificador(l))
 
 
 def main(argv: list[str]) -> int:
@@ -339,7 +361,7 @@ def main(argv: list[str]) -> int:
     for c in carregar(raiz):
         marca = f", gabarito {c['gabarito']}" if c["gabarito"] else ""
         print(f"{c['name']}: ok ({c['dimensao']}, nível {c['nivel_esperado']}, {c['estado']}{marca})")
-    print(f"versão do catálogo: {versao_catalogo(raiz)}")
+    print(f"versão do catálogo: {versao_catalogo(raiz)}; da descoberta: {versao_descoberta(raiz)}")
     return 0
 
 

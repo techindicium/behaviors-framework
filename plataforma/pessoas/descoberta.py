@@ -630,9 +630,10 @@ def _mais_parecidos(candidato: dict, grupos: list[dict], n: int) -> list[dict]:
     return grupos[:n]
 
 
-def aplicar_classificacao(estado: dict, candidato: dict, resposta: dict, sal, carregado_em: str) -> dict:
+def aplicar_classificacao(estado: dict, candidato: dict, resposta: dict, sal, carregado_em: str,
+                          versao_descoberta: str | None = None) -> dict:
     """Põe o candidato no estado (um grupo novo, uma variante, ou o grupo do behavior do catálogo) e devolve a linha
-    da `descoberta_ocorrencia`."""
+    da `descoberta_ocorrencia`. A variante guarda a `versao_descoberta` com que o classificador a encaixou."""
     classe, alvo = resposta["classe"], resposta.get("alvo")
     cid = candidato["candidato_id"]
     if classe in ("duplicata_de", "variante_de") and alvo not in estado["grupos"]:
@@ -654,7 +655,8 @@ def aplicar_classificacao(estado: dict, candidato: dict, resposta: dict, sal, ca
             grupo_id, relacao = alvo, ("duplicata" if classe == "duplicata_de" else "variante")
         ocorrencia_de = "v-" + _id(sal, "variante", cid)
         estado["variantes"][ocorrencia_de] = {**_forma(candidato), "grupo_id": grupo_id, "relacao": relacao,
-                                              "encaixe_motivo": motivo_do_encaixe(resposta)}
+                                              "encaixe_motivo": motivo_do_encaixe(resposta),
+                                              "versao_descoberta": versao_descoberta}
     return {"candidato_id": ocorrencia_de, "conversa_id": candidato["conversa_id"], "grupo_id": grupo_id,
             "pessoa_id": candidato["pessoa_id"], "motivo": candidato["motivo"], "refs": ",".join(candidato["refs"]),
             "dia": candidato["dia"], "carregado_em": carregado_em}
@@ -829,7 +831,8 @@ def _variantes(estado: dict, gid: str, fora=()) -> list[dict]:
     return [{"variante_id": vid, "grupo_id": gid, "relacao": v["relacao"], "titulo": v["titulo"],
              "descricao": v["descricao"], "parece": v["parece"], "risco_tipo": v["risco_tipo"],
              "primeiro_mes": v["primeiro_mes"],
-             "encaixe_motivo": v.get("encaixe_motivo") if v["relacao"] == "catalogo" else None}
+             "encaixe_motivo": v.get("encaixe_motivo") if v["relacao"] == "catalogo" else None,
+             "versao_descoberta": v.get("versao_descoberta")}
             for vid, v in sorted(estado["variantes"].items()) if v["grupo_id"] == gid and vid not in fora]
 
 
@@ -1058,6 +1061,9 @@ def preparar_cetico(rodada: Path, conversas: list[dict], termos=(), estritos=(),
     return conta
 
 
+ARQ_VERSAO = "versao_descoberta.txt"
+
+
 def preparar_classificador(rodada: Path, conversas: list[dict], catalogo: list[dict], estado: dict, termos,
                            sal) -> dict:
     """Passo 5: fecha o debate e grava o pedido do classificador de cada candidato."""
@@ -1087,6 +1093,8 @@ def preparar_classificador(rodada: Path, conversas: list[dict], catalogo: list[d
                                        pedido_classificador(cand, catalogo, lista)))
     (rodada / "candidatos.json").write_bytes(_bytes_json(candidatos))
     (rodada / "contagens.json").write_bytes(_bytes_json(conta))
+    # N2 da 7a na 3e-r3: a versão do que o classificador leu nestes pedidos, para cada forma levá-la à tabela
+    (rodada / ARQ_VERSAO).write_bytes((catalogo[0]["versao_descoberta"] if catalogo else "").encode("utf-8"))
     _gravar_lista(rodada, "classificador", caminhos)
     return conta
 
@@ -1237,6 +1245,7 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     candidatos = _ler_json(rodada / "candidatos.json") if (rodada / "candidatos.json").is_file() else []
     conta = _ler_json(rodada / "contagens.json") if (rodada / "contagens.json").is_file() else {}
     irmaos = _ler_json(rodada / "juntar.json") if (rodada / "juntar.json").is_file() else {}
+    versao = (rodada / ARQ_VERSAO).read_bytes().decode("utf-8").strip() if (rodada / ARQ_VERSAO).is_file() else ""
     classes = {k: 0 for k in CLASSES}
     linhas, sem_classe, juntados, longos, grupo_do_novo = [], 0, 0, 0, {}
     for cand in candidatos:
@@ -1252,7 +1261,7 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
                 resposta, juntados = {**junta, "alvo": grupo_do_novo[junta["alvo"]]}, juntados + 1
         classes[resposta["classe"]] += 1
         longos += resposta.get("motivo") == MOTIVO_LONGO_DEMAIS
-        linha = aplicar_classificacao(estado, cand, resposta, sal, carregado_em)
+        linha = aplicar_classificacao(estado, cand, resposta, sal, carregado_em, versao or None)
         if novo:  # o seguinte que se juntar a este vai ao grupo dele, mesmo que ele tenha se juntado a outro
             grupo_do_novo[cid] = linha["grupo_id"]
         linhas.append(linha)

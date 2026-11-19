@@ -351,6 +351,35 @@ class Versao(unittest.TestCase):
             _trocar(arq, "# Aponta o erro", "# Aponta o erro visto")
             self.assertNotEqual(catalogo.versao_catalogo(pasta), original)
 
+    def test_n2_o_nao_e_daqui_nao_refaz_o_juiz(self):
+        """N2 da 7a na 3e-r3 (decisão da orquestradora): a `versao_catalogo` (o par com a `versao_juiz` que manda julgar
+        de novo) não vê o "Não é daqui", que só o classificador lê; mexer nele muda só a `versao_descoberta`. Mexer num
+        "Não viola", que o juiz vê, muda as duas. Um "Não é daqui" novo também não muda a do juiz."""
+        with tempfile.TemporaryDirectory() as tmp:
+            pasta = _copia(Path(tmp))
+            juiz0, desc0 = catalogo.versao_catalogo(pasta), catalogo.versao_descoberta(pasta)
+            self.assertEqual((juiz0, desc0), (catalogo.versao_catalogo(), catalogo.versao_descoberta()))
+            self.assertNotEqual(juiz0, desc0)
+            ve = pasta / "pessoa-ve-antes-de-mandar-agir" / "BEHAVIOR.md"
+            _trocar(ve, "O gatilho deste behavior é a ação do assistente.",
+                    "O gatilho deste behavior é só a ação do assistente.")
+            self.assertEqual(catalogo.versao_catalogo(pasta), juiz0)
+            desc1 = catalogo.versao_descoberta(pasta)
+            self.assertNotEqual(desc1, desc0)
+            aponta = pasta / "pessoa-aponta-o-erro" / "BEHAVIOR.md"
+            texto = aponta.read_bytes().decode("utf-8").replace("\r\n", "\n")
+            aponta.write_bytes((texto.replace("\n## Calibração", "- **Não é daqui:** um assunto sem dono.\n\n## Calibração", 1)
+                                ).encode("utf-8"))
+            self.assertEqual(catalogo.versao_catalogo(pasta), juiz0)
+            self.assertEqual(catalogo.validar(pasta), [])
+            self.assertNotIn("Não é daqui", catalogo.texto_citavel(
+                next(c for c in catalogo.carregar(pasta) if c["name"] == "pessoa-aponta-o-erro")))
+            _trocar(ve, "- **Não viola** a ação só de leitura", "- **Não viola** a ação que só lê")
+            self.assertNotEqual(catalogo.versao_catalogo(pasta), juiz0)
+            self.assertNotEqual(catalogo.versao_descoberta(pasta), desc1)
+            self.assertTrue(all(c["versao_descoberta"] == catalogo.versao_descoberta(pasta)
+                                for c in catalogo.carregar(pasta)))
+
 
 if __name__ == "__main__":
     unittest.main()

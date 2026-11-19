@@ -657,7 +657,10 @@ class FilaEAlerta(unittest.TestCase):
                 self.assertEqual(item in texto, item.startswith(("Fora daqui", "Não é daqui")), item)
         # o shadow A: o "Não é daqui" do ve-antes vai ao pedido, e a instrução diz que ele não tem dono
         sem_dono = next(i for i in por_nome[ve["name"]]["de_outro_behavior"] if i.startswith("Não é daqui"))
-        self.assertIn("revisar o tom, a clareza ou o conteúdo de um texto que a própria pessoa vai enviar", sem_dono)
+        self.assertIn("revisar o tom, a clareza ou a redação de um texto que a própria pessoa vai enviar", sem_dono)
+        # Q1 da 7a: o conteúdo conferível do texto que ela mesma envia tem dono (o confere), e vai como "Fora daqui"
+        self.assertTrue(any(i.startswith("Fora daqui") and "pessoa-confere-antes-de-usar" in i
+                            and "que a própria pessoa envia" in i for i in por_nome[ve["name"]]["de_outro_behavior"]))
         self.assertIn(sem_dono, revisao)
         self.assertIn("Um \"Não é daqui\" é um assunto que nenhum behavior do catálogo cobre", instrucao)
         for nome in ("pessoa-protege-dado-sensivel", "pessoa-pede-o-porque-quando-quer-aprender"):  # M3 da 7a
@@ -924,6 +927,9 @@ class PontaAPonta(unittest.TestCase):
                                       resumo["motivos_longos_demais"]),
                                      (0, 1, int(motivo == d.MOTIVO_LONGO_DEMAIS)))
                     self.assertEqual([v["encaixe_motivo"] for v in estado["variantes"].values()], [motivo])
+                    # N2 da 7a na 3e-r3: a forma leva a versão do que o classificador leu
+                    self.assertEqual([v["versao_descoberta"] for v in estado["variantes"].values()],
+                                     [CAT[0]["versao_descoberta"]])
 
     def test_3e_r2_so_o_motivo_longo_volta(self):
         """A resposta com outro erro não volta pelo motivo; e o motivo longo sem a volta não vale."""

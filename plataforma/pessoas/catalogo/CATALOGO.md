@@ -41,7 +41,7 @@ O `metadata` do formato Agent Behavior é um mapa de chave e valor; por isso os 
 - **Corpo:** as seções que o juiz de hoje usa:
   - Intenção (com o gatilho), Evidência, Decisão (com **o que decide no log**: sim, não e `na`), Execução e Recuperação;
   - Modos de falha, cada um uma frase que se sustenta sozinha e termina em "Prova: ...";
-  - Limites ("Não viola", "Fora daqui", "Fora de escopo"). No fim, opcional, vem o "Não é daqui": um assunto vizinho que nenhum behavior cobre. Só o classificador da descoberta o lê, junto com os "Fora daqui" (3e-r3). O `texto_citavel` o corta, então o juiz nunca o vê e ele nunca vira cláusula;
+  - Limites ("Não viola", "Fora daqui", "Fora de escopo"). No fim, opcional, vem o "Não é daqui": um assunto vizinho que nenhum behavior cobre. Só o classificador da descoberta o lê, junto com os "Fora daqui" (3e-r3). O `texto_citavel` o corta, então o juiz nunca o vê e ele nunca vira cláusula. Ele também fica fora da `versao_catalogo`, a que manda julgar de novo, e entra só na `versao_descoberta`;
   - Calibração, com casos inventados.
 - **Depois da Calibração**, fora do texto citável pelo juiz (o corte do `texto_da_regra` é em `## Calibração`): a ligação com o estudo, os filtros D36 e D58, e as notas para o desenho.
 
