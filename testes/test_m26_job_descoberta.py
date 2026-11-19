@@ -109,6 +109,34 @@ class Manual(Base):
         for x in self.pids + self.conversas:
             self.assertNotIn(x, texto)
 
+    def test_3e_r2_o_motivo_longo_volta_a_sessao_uma_vez(self):
+        """A resposta do classificador que só passa do limite do motivo volta como pedido pendente, com o erro; na
+        volta longa de novo, a carga segue e o candidato fica com o motivo fixo."""
+        for etapa in ("observador", "cetico"):
+            self.rodar()
+            self.responder(etapa)
+        self.assertEqual(self.rodar()["descoberta"]["passo"], "aguardando classificador")
+        lista = (self.rodada() / "pedidos-classificador.txt").read_bytes().decode("utf-8").splitlines()
+        longo = json.dumps({"classe": "novo", "alvo": None, "motivo": "longo " * 60})
+
+        def responder_longo():
+            for linha in lista:
+                chave = Path(linha.split("\t")[1]).stem
+                if not (self.rodada() / "respostas" / "classificador" / f"{chave}.json").is_file():
+                    d.gravar_resposta(self.rodada(), "classificador", chave, longo)
+        responder_longo()
+        r = self.rodar()
+        self.assertEqual((r["descoberta"]["passo"], r["descoberta"]["pedidos_pendentes"]),
+                         ("aguardando classificador", len(lista)))
+        self.assertIn(d.ERRO_MOTIVO_LONGO, Path(lista[0].split("\t")[1]).read_bytes().decode("utf-8"))
+        responder_longo()
+        r = self.rodar()
+        self.assertEqual(r["descoberta"]["passo"], "aguardando juntar")  # não volta uma terceira vez
+        self.responder("juntar")
+        consolidada = self.rodar()["descoberta"]["consolidada"]
+        self.assertEqual(consolidada["sem_classificacao"], 0)
+        self.assertGreater(consolidada["motivos_longos_demais"], 0)
+
     def test_o_apagar_descarta_a_rodada_aberta(self):
         self.rodar()
         self.assertTrue(self.rodada().exists())

@@ -14,7 +14,7 @@ Os `limites` dizem o que o behavior **não** é: o que não o viola, o que é de
 
 Na dúvida entre um grupo e o catálogo, escolha o catálogo, desde que o ato não caia num limite dele. Na dúvida entre `novo` e outra resposta, escolha a outra: a fila do time de enablement fica melhor com menos grupos repetidos.
 
-O `motivo` é obrigatório: uma frase que diga por que o candidato encaixa no alvo (ou por que é novo). No `ja_no_catalogo`, o time de enablement lê essa frase para revisar o encaixe. Escreva em paráfrase, sem copiar o candidato e sem sistema, área, time, cliente, produto, pessoa, e-mail, número nem data; a frase que a máscara alteraria não é publicada.
+O `motivo` é obrigatório: **uma frase de até 300 caracteres** que diga por que o candidato encaixa no alvo (ou por que é novo). Cite só o behavior ou o grupo que encaixa; nunca liste o catálogo nem os grupos. No `novo`, diga em uma frase qual é o ato do candidato e que nada da lista o cobre. No `ja_no_catalogo`, o time de enablement lê essa frase para revisar o encaixe. Escreva em paráfrase, sem copiar o candidato e sem sistema, área, time, cliente, produto, pessoa, e-mail, número nem data; a frase que a máscara alteraria não é publicada.
 
 ## A resposta
 

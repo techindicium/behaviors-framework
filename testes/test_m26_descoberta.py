@@ -787,11 +787,15 @@ class PontaAPonta(unittest.TestCase):
                                          d.termos_proibidos(["time-ficticio-1"]), SAL)
             elif etapa == "juntar":
                 d.preparar_juntar(rodada)
-            if modo == "manual":
-                for linha in (rodada / f"pedidos-{etapa}.txt").read_bytes().decode("utf-8").splitlines():
-                    caminho = Path(linha.split("\t")[1])
-                    d.gravar_resposta(rodada, etapa, caminho.stem,
-                                      self.resposta(etapa, caminho.read_bytes().decode("utf-8")))
+            if modo == "manual":  # como o job: responde o que falta, e o motivo longo volta uma vez (3e-r2)
+                while True:
+                    for linha in (rodada / f"pedidos-{etapa}.txt").read_bytes().decode("utf-8").splitlines():
+                        caminho = Path(linha.split("\t")[1])
+                        if not (rodada / "respostas" / etapa / f"{caminho.stem}.json").is_file():
+                            d.gravar_resposta(rodada, etapa, caminho.stem,
+                                              self.resposta(etapa, caminho.read_bytes().decode("utf-8")))
+                    if not d.pedir_de_novo(rodada, etapa, NOMES):
+                        break
             else:
                 transporte = mock.Mock()
                 transporte.enviar.side_effect = lambda _c, _s, pedido, etapa=etapa: {
@@ -846,6 +850,59 @@ class PontaAPonta(unittest.TestCase):
                 if modo == "automatico":  # 2 do observador, 2 do cético, 2 do classificador e 1 da 2ª passada
                     self.assertEqual(sum(u["chamadas"] for u in uso), 7)
                     self.assertTrue(all(u["etapa"] == "descoberta" for u in uso))
+
+    def test_3e_r2_o_motivo_longo_volta_uma_vez(self):
+        """Orquestradora, depois da h1 e da s1: o `novo` com o motivo que lista o catálogo se perdia. Agora volta ao
+        agente uma vez, com o erro; se volta curto, vale; se volta longo de novo, o candidato segue com o motivo fixo.
+        Nos dois modos, e nunca uma terceira vez."""
+        longo = json.dumps({"classe": "ja_no_catalogo", "alvo": NOMES[0], "motivo": "longo " * 60})
+        curto = json.dumps({"classe": "ja_no_catalogo", "alvo": NOMES[0], "motivo": "O mesmo ato do behavior."})
+        for modo in ("manual", "automatico"):
+            for segunda, motivo in ((curto, "O mesmo ato do behavior."), (longo, d.MOTIVO_LONGO_DEMAIS)):
+                with self.subTest(modo=modo, segunda=motivo):
+                    pedidos, respostas = [], [longo, segunda]
+
+                    def resposta(etapa, pedido):
+                        if etapa != "classificador":
+                            return PontaAPonta.resposta(etapa, pedido)
+                        pedidos.append(pedido)
+                        return respostas.pop(0)
+                    nome = f"longo-{modo}-{motivo == d.MOTIVO_LONGO_DEMAIS}"
+                    (self.tmp / nome).mkdir()
+                    with mock.patch.object(self, "resposta", resposta), mock.patch.object(self, "tmp", self.tmp / nome):
+                        resumo, _ = self._rodada(modo, self._destino(nome), EM, self.conversas[:1])
+                        estado = d.ler_estado(d.arquivo_do_estado(self.tmp / modo))
+                    self.assertEqual(len(pedidos), 2)
+                    self.assertNotIn(d.ERRO_MOTIVO_LONGO, pedidos[0])
+                    self.assertIn(d.ERRO_MOTIVO_LONGO, pedidos[1])
+                    self.assertEqual((resumo["sem_classificacao"], resumo["classes"]["ja_no_catalogo"],
+                                      resumo["motivos_longos_demais"]),
+                                     (0, 1, int(motivo == d.MOTIVO_LONGO_DEMAIS)))
+                    self.assertEqual([v["encaixe_motivo"] for v in estado["variantes"].values()], [motivo])
+
+    def test_3e_r2_so_o_motivo_longo_volta(self):
+        """A resposta com outro erro não volta pelo motivo; e o motivo longo sem a volta não vale."""
+        rodada = self.tmp / "so-motivo"
+        rodada.mkdir()
+        cand = {**padrao(), "candidato_id": "c-1", "parecidos": []}
+        (rodada / "candidatos.json").write_bytes(json.dumps([cand]).encode("utf-8"))
+        (rodada / "pedidos" / "classificador").mkdir(parents=True)
+        (rodada / "pedidos" / "classificador" / "c-1.md").write_bytes(b"pedido")
+        (rodada / "pedidos-classificador.txt").write_bytes(
+            f"classificador\t{rodada / 'pedidos' / 'classificador' / 'c-1.md'}\n".encode("utf-8"))
+        errado = json.dumps({"classe": "ja_no_catalogo", "alvo": "fora-do-catalogo", "motivo": "longo " * 60})
+        d.gravar_resposta(rodada, "classificador", "c-1", errado)
+        self.assertEqual(d.pedir_de_novo(rodada, "classificador", NOMES), 0)
+        self.assertIsNone(d._classificacao(rodada, "classificador", "c-1", [], NOMES))
+        longo = json.dumps({"classe": "novo", "alvo": None, "motivo": "longo " * 60})
+        d.gravar_resposta(rodada, "classificador", "c-1", longo)
+        self.assertIsNone(d._classificacao(rodada, "classificador", "c-1", [], NOMES))  # sem a volta, não vale
+        self.assertEqual(d.pedir_de_novo(rodada, "classificador", NOMES), 1)
+        self.assertFalse((rodada / "respostas" / "classificador" / "c-1.json").exists())
+        d.gravar_resposta(rodada, "classificador", "c-1", longo)
+        self.assertEqual(d.pedir_de_novo(rodada, "classificador", NOMES), 0)  # uma vez só
+        self.assertEqual(d._classificacao(rodada, "classificador", "c-1", [], NOMES)["motivo"], d.MOTIVO_LONGO_DEMAIS)
+        self.assertIn("nunca liste o catálogo", (d.AGENTES / "classificador.md").read_bytes().decode("utf-8"))
 
     def test_a_segunda_passada_so_com_dois_novos(self):
         rodada = self.tmp / "so-um"

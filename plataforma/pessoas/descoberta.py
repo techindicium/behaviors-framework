@@ -85,6 +85,12 @@ MAX_PADROES = 5
 COPIA_PALAVRAS = 5      # o resumo conta `recusado_por_copia`
 TRECHO_MINIMO = 3
 MOTIVO_MAXIMO = 300     # o motivo do encaixe é uma frase
+# 3e-r2 (orquestradora, depois da h1 e da s1): o motivo longo volta ao agente uma vez; na segunda, o candidato segue
+# com este motivo, em vez de se perder
+ERRO_MOTIVO_LONGO = (f"o `motivo` passou de {MOTIVO_MAXIMO} caracteres: uma frase sobre o alvo, "
+                     "sem listar o catálogo")
+MOTIVO_LONGO_DEMAIS = "motivo longo demais"
+ETAPAS_COM_MOTIVO = ("classificador", "juntar")
 PARECIDOS = 10
 DIAS_EM_REVISAO = 30
 
@@ -380,7 +386,8 @@ def erros_cetico(texto, n_padroes: int) -> list[str]:
     return erros
 
 
-def erros_classificador(texto, grupos_ids, nomes_catalogo) -> list[str]:
+def erros_classificador(texto, grupos_ids, nomes_catalogo, motivo_longo_vale: bool = False) -> list[str]:
+    """Os erros de formato; com `motivo_longo_vale`, o motivo acima do limite passa (a volta já foi pedida)."""
     obj, erros = _objeto(texto)
     if erros:
         return erros
@@ -396,8 +403,8 @@ def erros_classificador(texto, grupos_ids, nomes_catalogo) -> list[str]:
     motivo = obj.get("motivo")  # 3e-r1: o motivo do encaixe, que o time de enablement revisa
     if not isinstance(motivo, str) or not motivo.strip():
         erros.append("falta o `motivo` do encaixe, em uma frase")
-    elif len(motivo) > MOTIVO_MAXIMO:
-        erros.append(f"o `motivo` é uma frase (até {MOTIVO_MAXIMO} caracteres)")
+    elif len(motivo) > MOTIVO_MAXIMO and not motivo_longo_vale:
+        erros.append(ERRO_MOTIVO_LONGO)
     return erros
 
 
@@ -1077,11 +1084,65 @@ def preparar_classificador(rodada: Path, conversas: list[dict], catalogo: list[d
     return conta
 
 
+def _de_novo(rodada: Path) -> dict[str, list[str]]:
+    """Os pedidos que já voltaram ao agente pelo motivo longo, por etapa."""
+    arq = Path(rodada) / "de-novo.json"
+    return _ler_json(arq) if arq.is_file() else {}
+
+
+def _marcar_de_novo(rodada: Path, etapa: str, chave: str) -> None:
+    marcados = _de_novo(rodada)
+    marcados[etapa] = sorted(set(marcados.get(etapa, [])) | {chave})
+    (Path(rodada) / "de-novo.json").write_bytes(_bytes_json(marcados))
+
+
+def _so_motivo_longo(texto, alvos, nomes_catalogo) -> bool:
+    return (erros_classificador(texto, alvos, nomes_catalogo) == [ERRO_MOTIVO_LONGO]
+            and not erros_classificador(texto, alvos, nomes_catalogo, motivo_longo_vale=True))
+
+
 def _classificacao(rodada: Path, etapa: str, chave: str, alvos, nomes_catalogo=()) -> dict | None:
+    """A resposta válida, ou None. A que só tem o motivo longo, depois da volta, segue com `MOTIVO_LONGO_DEMAIS`."""
     texto = _resposta(rodada, etapa, chave)
-    if texto is None or erros_classificador(texto, alvos, nomes_catalogo):
+    if texto is None:
         return None
-    return _objeto(texto)[0]
+    if not erros_classificador(texto, alvos, nomes_catalogo):
+        return _objeto(texto)[0]
+    if chave in _de_novo(rodada).get(etapa, []) and _so_motivo_longo(texto, alvos, nomes_catalogo):
+        return {**_objeto(texto)[0], "motivo": MOTIVO_LONGO_DEMAIS}
+    return None
+
+
+def _alvos(rodada: Path, etapa: str, chave: str, nomes_catalogo=()) -> tuple[list, list]:
+    """(grupos, nomes do catálogo) contra os quais a resposta do pedido é conferida."""
+    if etapa == "juntar":
+        return _ler_json(Path(rodada) / "juntar.json")[chave], []
+    cand = next(c for c in _ler_json(Path(rodada) / "candidatos.json") if c["candidato_id"] == chave)
+    return cand["parecidos"], list(nomes_catalogo)
+
+
+def pedir_de_novo(rodada: Path, etapa: str, nomes_catalogo=()) -> int:
+    """O modo manual do motivo longo (3e-r2): a resposta que só falha nele volta uma vez ao agente. O pedido ganha a
+    nota da segunda volta com o erro, a resposta sai e o pedido fica pendente. Devolve quantos voltaram."""
+    rodada = Path(rodada)
+    if etapa not in ETAPAS_COM_MOTIVO or not (rodada / f"pedidos-{etapa}.txt").is_file():
+        return 0
+    ja = set(_de_novo(rodada).get(etapa, []))
+    n = 0
+    for linha in (rodada / f"pedidos-{etapa}.txt").read_bytes().decode("utf-8").splitlines():
+        if not linha.strip():
+            continue
+        caminho = Path(linha.split("\t", 1)[1])
+        chave = caminho.stem
+        texto = _resposta(rodada, etapa, chave)
+        if chave in ja or texto is None or not _so_motivo_longo(texto, *_alvos(rodada, etapa, chave, nomes_catalogo)):
+            continue
+        caminho.write_bytes((caminho.read_bytes().decode("utf-8") + "\n\n" + modelo_mod.NOTA_DA_SEGUNDA_VOLTA
+                             + "\n- " + ERRO_MOTIVO_LONGO).encode("utf-8"))
+        (rodada / "respostas" / etapa / f"{chave}.json").unlink()
+        _marcar_de_novo(rodada, etapa, chave)
+        n += 1
+    return n
 
 
 def preparar_juntar(rodada: Path) -> dict:
@@ -1113,11 +1174,15 @@ def validador(rodada: Path, etapa: str, chave: str, nomes_catalogo=()):
     if etapa == "cetico":
         n = len(_objeto(_resposta(rodada, "observador", chave))[0]["padroes"])
         return lambda t: erros_cetico(t, n)
-    if etapa == "juntar":
-        irmaos = _ler_json(rodada / "juntar.json")[chave]
-        return lambda t: erros_classificador(t, irmaos, ())
-    cand = next(c for c in _ler_json(rodada / "candidatos.json") if c["candidato_id"] == chave)
-    return lambda t: erros_classificador(t, cand["parecidos"], nomes_catalogo)
+    alvos, nomes = _alvos(rodada, etapa, chave, nomes_catalogo)
+    voltas: list[list[str]] = []
+
+    def validar(t) -> list[str]:
+        """Na volta pedida só pelo motivo longo (3e-r2), o motivo longo passa; o `consolidar` o troca."""
+        erros = erros_classificador(t, alvos, nomes, motivo_longo_vale=voltas[-1:] == [[ERRO_MOTIVO_LONGO]])
+        voltas.append(erros)
+        return erros
+    return validar
 
 
 def responder_com_modelo(rodada: Path, etapa: str, modelo, orcamento: int | None, nomes_catalogo=(),
@@ -1142,6 +1207,9 @@ def responder_com_modelo(rodada: Path, etapa: str, modelo, orcamento: int | None
         for j in r["julgados"]:
             gravar_resposta(rodada, etapa, chave, j["texto"])
             resumo["respondidos"] += 1
+            if etapa in ETAPAS_COM_MOTIVO and j["voltas"] > 1 and _so_motivo_longo(
+                    j["texto"], *_alvos(rodada, etapa, chave, nomes_catalogo)):
+                _marcar_de_novo(rodada, etapa, chave)
         resumo["sem_resposta"] += not r["julgados"]
         for u in r["uso"]:
             soma = uso.setdefault(u["modelo"], {**{k: 0 for k in u if k not in ("dimensao", "modelo")},
@@ -1163,7 +1231,7 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     conta = _ler_json(rodada / "contagens.json") if (rodada / "contagens.json").is_file() else {}
     irmaos = _ler_json(rodada / "juntar.json") if (rodada / "juntar.json").is_file() else {}
     classes = {k: 0 for k in CLASSES}
-    linhas, sem_classe, juntados, grupo_do_novo = [], 0, 0, {}
+    linhas, sem_classe, juntados, longos, grupo_do_novo = [], 0, 0, 0, {}
     for cand in candidatos:
         cid = cand["candidato_id"]
         resposta = _classificacao(rodada, "classificador", cid, cand["parecidos"], nomes_catalogo)
@@ -1176,6 +1244,7 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
             if junta and junta["classe"] != "novo" and junta["alvo"] in grupo_do_novo:
                 resposta, juntados = {**junta, "alvo": grupo_do_novo[junta["alvo"]]}, juntados + 1
         classes[resposta["classe"]] += 1
+        longos += resposta.get("motivo") == MOTIVO_LONGO_DEMAIS
         linha = aplicar_classificacao(estado, cand, resposta, sal, carregado_em)
         if novo:  # o seguinte que se juntar a este vai ao grupo dele, mesmo que ele tenha se juntado a outro
             grupo_do_novo[cid] = linha["grupo_id"]
@@ -1195,7 +1264,7 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     gravar_estado(estado_arquivo, estado)
     shutil.rmtree(rodada)
     return {**conta, "classes": classes, "sem_classificacao": sem_classe, "juntados_na_rodada": juntados,
-            "ocorrencias": len(linhas), "rodadas_descartadas_pelo_apagar": descartadas, **rascunhos, **publicado}
+            "motivos_longos_demais": longos, "ocorrencias": len(linhas), "rodadas_descartadas_pelo_apagar": descartadas, **rascunhos, **publicado}
 
 
 def tirar_pessoas(restrito: Path, pessoa_ids) -> int:
