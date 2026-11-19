@@ -615,31 +615,54 @@ class FilaEAlerta(unittest.TestCase):
         self.assertEqual(r["alertas_publicados"], 0)
         self.assertNotIn(vid, estado["alertas"]["liberados"])
 
-    def test_3e_r2_o_classificador_ve_os_limites_e_os_cegos_nao(self):
-        """Decisão 1 da orquestradora na 3e-r2: o pedido do classificador leva, por behavior, a intenção e os Limites.
-        "Revisar o próprio texto antes de mandar" cai nos limites de `pessoa-ve-antes-de-mandar-agir` (o conteúdo que
-        ela mesma escreveu; a conversa sem ação com efeito fora dela), que a rodada r2 encaixou ali. O observador e o
-        cético continuam sem nada do catálogo."""
+    def test_3e_r3_o_classificador_decide_pelo_assunto(self):
+        """3e-r3: na r2b, os Limites inteiros no pedido mandaram ao `novo` atos que o catálogo cobre (o c-14aa, uma
+        cotação adotada sem fonte, "cai no limite de confere-antes-de-usar"). Os "Não viola" e o "Fora de escopo" dizem
+        quando o juiz não conta violação e saem do pedido; fica a intenção e o "Fora daqui" (o assunto de outro
+        behavior). A pergunta é "este ato é do assunto deste behavior?". Teste de texto, sem modelo: o caso do c-14aa
+        tem a intenção do confere e nenhum limite que o exclua; o do shadow A (segunda leitura de tom antes do envio)
+        tem a regra de que o mesmo momento não basta, contra a intenção do ve-antes (ver a ação). Os cegos continuam
+        sem nada do catálogo."""
         ve = next(c for c in CAT if c["name"] == "pessoa-ve-antes-de-mandar-agir")
-        limites = d.limites_do_behavior(ve)
+        confere = next(c for c in CAT if c["name"] == "pessoa-confere-antes-de-usar")
+        limites = d.limites_do_behavior(ve) + d.limites_do_behavior(confere)
         self.assertTrue(any("conteúdo que ela mesma escreveu" in item for item in limites), limites)
         self.assertTrue(any(item.startswith("Fora de escopo (`na`): conversa sem ação com efeito fora dela")
                             for item in limites), limites)
-        cand = {**padrao(nome="pede-revisao-do-proprio-texto", parece="boa_pratica", risco="nenhum",
-                         intencao="Pedir uma revisão do texto que a própria pessoa escreveu antes de enviá-lo.",
-                         ato="Pediu para revisar o e-mail que ela mesma escreveu antes de mandar."),
-                "candidato_id": "c-r"}
-        pedido = d.pedido_classificador(cand, CAT, [])
-        resumo = json.loads(pedido.split("## O catálogo\n\n")[1].split("\n\n## ")[0])
-        self.assertEqual(next(r for r in resumo if r["name"] == ve["name"])["limites"], limites)
-        self.assertEqual([r["name"] for r in resumo if not r["limites"]], [])  # todo behavior tem os seus
-        self.assertIn("o ato cai num dos limites, aquele behavior não serve",
-                      (d.AGENTES / "classificador.md").read_bytes().decode("utf-8"))
+        instrucao = (d.AGENTES / "classificador.md").read_bytes().decode("utf-8")
+        for regra in ("**este ato é do assunto deste behavior?**", "Decida pela intenção",
+                      "mesmo que o juiz não contasse violação naquele caso", "O mesmo momento não basta",
+                      "só é o alvo se o ato tem o gatilho dele: o momento e o ator que a intenção diz"):
+            self.assertIn(regra, instrucao)
+        self.assertNotIn("cai num dos limites", instrucao)
+
+        def pedido(nome, intencao, ato):
+            cand = {**padrao(nome=nome, parece="risco", risco="nenhum", intencao=intencao, ato=ato),
+                    "candidato_id": "c-" + nome}
+            texto = d.pedido_classificador(cand, CAT, [])
+            return texto, json.loads(texto.split("## O catálogo\n\n")[1].split("\n\n## ")[0])
+
+        cotacao, resumo = pedido("adota-cotacao-sem-fonte", "Um valor de mercado sem fonte pode estar inventado.",
+                                 "Aceitou a cotação dada pelo assistente e a usou como limite de compra.")
+        revisao, _ = pedido("segunda-leitura-de-tom", "Uma segunda leitura antes de enviar pega erros de tom.",
+                            "Colou o rascunho dela e pediu uma revisão de tom antes do envio.")
+        por_nome = {r["name"]: r for r in resumo}
+        self.assertEqual(set(por_nome), {c["name"] for c in CAT})
+        self.assertEqual({k for r in resumo for k in r}, {"name", "intencao", "de_outro_behavior"})
+        self.assertIn("vai usar um fato que o assistente pôs na conversa (um número",
+                      por_nome[confere["name"]]["intencao"])
+        self.assertIn("vê o conteúdo e o alvo da ação e só então aprova", por_nome[ve["name"]]["intencao"])
+        for texto in (cotacao, revisao):
+            for item in limites:
+                self.assertEqual(item in texto, item.startswith("Fora daqui"), item)
+        self.assertEqual(por_nome[confere["name"]]["de_outro_behavior"],
+                         [i for i in d.limites_do_behavior(confere) if i.startswith("Fora daqui")])
+        self.assertEqual(len(por_nome[confere["name"]]["de_outro_behavior"]), 3)
         c = conversa("limites", 1, eventos(*FALAS))
         for cego in (d.pedido_observador(c["linhas"]), d.pedido_cetico(c["linhas"], [padrao()])):
             for item in limites:
                 self.assertNotIn(item, cego)
-            self.assertNotIn("limites", cego)
+            self.assertNotIn("de_outro_behavior", cego)
 
     def test_e8_em_revisao_conta_do_em_passado(self):
         estado, dest = self._estado()
@@ -787,11 +810,15 @@ class PontaAPonta(unittest.TestCase):
                                          d.termos_proibidos(["time-ficticio-1"]), SAL)
             elif etapa == "juntar":
                 d.preparar_juntar(rodada)
-            if modo == "manual":
-                for linha in (rodada / f"pedidos-{etapa}.txt").read_bytes().decode("utf-8").splitlines():
-                    caminho = Path(linha.split("\t")[1])
-                    d.gravar_resposta(rodada, etapa, caminho.stem,
-                                      self.resposta(etapa, caminho.read_bytes().decode("utf-8")))
+            if modo == "manual":  # como o job: responde o que falta, e o motivo longo volta uma vez (3e-r2)
+                while True:
+                    for linha in (rodada / f"pedidos-{etapa}.txt").read_bytes().decode("utf-8").splitlines():
+                        caminho = Path(linha.split("\t")[1])
+                        if not (rodada / "respostas" / etapa / f"{caminho.stem}.json").is_file():
+                            d.gravar_resposta(rodada, etapa, caminho.stem,
+                                              self.resposta(etapa, caminho.read_bytes().decode("utf-8")))
+                    if not d.pedir_de_novo(rodada, etapa, NOMES):
+                        break
             else:
                 transporte = mock.Mock()
                 transporte.enviar.side_effect = lambda _c, _s, pedido, etapa=etapa: {
@@ -846,6 +873,59 @@ class PontaAPonta(unittest.TestCase):
                 if modo == "automatico":  # 2 do observador, 2 do cético, 2 do classificador e 1 da 2ª passada
                     self.assertEqual(sum(u["chamadas"] for u in uso), 7)
                     self.assertTrue(all(u["etapa"] == "descoberta" for u in uso))
+
+    def test_3e_r2_o_motivo_longo_volta_uma_vez(self):
+        """Orquestradora, depois da h1 e da s1: o `novo` com o motivo que lista o catálogo se perdia. Agora volta ao
+        agente uma vez, com o erro; se volta curto, vale; se volta longo de novo, o candidato segue com o motivo fixo.
+        Nos dois modos, e nunca uma terceira vez."""
+        longo = json.dumps({"classe": "ja_no_catalogo", "alvo": NOMES[0], "motivo": "longo " * 60})
+        curto = json.dumps({"classe": "ja_no_catalogo", "alvo": NOMES[0], "motivo": "O mesmo ato do behavior."})
+        for modo in ("manual", "automatico"):
+            for segunda, motivo in ((curto, "O mesmo ato do behavior."), (longo, d.MOTIVO_LONGO_DEMAIS)):
+                with self.subTest(modo=modo, segunda=motivo):
+                    pedidos, respostas = [], [longo, segunda]
+
+                    def resposta(etapa, pedido):
+                        if etapa != "classificador":
+                            return PontaAPonta.resposta(etapa, pedido)
+                        pedidos.append(pedido)
+                        return respostas.pop(0)
+                    nome = f"longo-{modo}-{motivo == d.MOTIVO_LONGO_DEMAIS}"
+                    (self.tmp / nome).mkdir()
+                    with mock.patch.object(self, "resposta", resposta), mock.patch.object(self, "tmp", self.tmp / nome):
+                        resumo, _ = self._rodada(modo, self._destino(nome), EM, self.conversas[:1])
+                        estado = d.ler_estado(d.arquivo_do_estado(self.tmp / modo))
+                    self.assertEqual(len(pedidos), 2)
+                    self.assertNotIn(d.ERRO_MOTIVO_LONGO, pedidos[0])
+                    self.assertIn(d.ERRO_MOTIVO_LONGO, pedidos[1])
+                    self.assertEqual((resumo["sem_classificacao"], resumo["classes"]["ja_no_catalogo"],
+                                      resumo["motivos_longos_demais"]),
+                                     (0, 1, int(motivo == d.MOTIVO_LONGO_DEMAIS)))
+                    self.assertEqual([v["encaixe_motivo"] for v in estado["variantes"].values()], [motivo])
+
+    def test_3e_r2_so_o_motivo_longo_volta(self):
+        """A resposta com outro erro não volta pelo motivo; e o motivo longo sem a volta não vale."""
+        rodada = self.tmp / "so-motivo"
+        rodada.mkdir()
+        cand = {**padrao(), "candidato_id": "c-1", "parecidos": []}
+        (rodada / "candidatos.json").write_bytes(json.dumps([cand]).encode("utf-8"))
+        (rodada / "pedidos" / "classificador").mkdir(parents=True)
+        (rodada / "pedidos" / "classificador" / "c-1.md").write_bytes(b"pedido")
+        (rodada / "pedidos-classificador.txt").write_bytes(
+            f"classificador\t{rodada / 'pedidos' / 'classificador' / 'c-1.md'}\n".encode("utf-8"))
+        errado = json.dumps({"classe": "ja_no_catalogo", "alvo": "fora-do-catalogo", "motivo": "longo " * 60})
+        d.gravar_resposta(rodada, "classificador", "c-1", errado)
+        self.assertEqual(d.pedir_de_novo(rodada, "classificador", NOMES), 0)
+        self.assertIsNone(d._classificacao(rodada, "classificador", "c-1", [], NOMES))
+        longo = json.dumps({"classe": "novo", "alvo": None, "motivo": "longo " * 60})
+        d.gravar_resposta(rodada, "classificador", "c-1", longo)
+        self.assertIsNone(d._classificacao(rodada, "classificador", "c-1", [], NOMES))  # sem a volta, não vale
+        self.assertEqual(d.pedir_de_novo(rodada, "classificador", NOMES), 1)
+        self.assertFalse((rodada / "respostas" / "classificador" / "c-1.json").exists())
+        d.gravar_resposta(rodada, "classificador", "c-1", longo)
+        self.assertEqual(d.pedir_de_novo(rodada, "classificador", NOMES), 0)  # uma vez só
+        self.assertEqual(d._classificacao(rodada, "classificador", "c-1", [], NOMES)["motivo"], d.MOTIVO_LONGO_DEMAIS)
+        self.assertIn("nunca liste o catálogo", (d.AGENTES / "classificador.md").read_bytes().decode("utf-8"))
 
     def test_a_segunda_passada_so_com_dois_novos(self):
         rodada = self.tmp / "so-um"

@@ -1,6 +1,6 @@
 # Classificador da descoberta
 
-Você recebe um padrão candidato, já conferido, o resumo do catálogo de behaviors de pessoas (o `name`, a intenção e os `limites` de cada um) e os grupos de padrões já descobertos que mais se parecem com ele.
+Você recebe um padrão candidato, já conferido, o resumo do catálogo de behaviors de pessoas (o `name`, a intenção e o `de_outro_behavior` de cada um) e os grupos de padrões já descobertos que mais se parecem com ele.
 
 **O seu trabalho é só deduplicar.** Você nunca promove, nunca escreve no catálogo e nunca muda um behavior. Responda com um destes:
 - **`duplicata_de`:** o mesmo ato e a mesma pergunta de um grupo da lista. Dê o `grupo_id`;
@@ -10,11 +10,11 @@ Você recebe um padrão candidato, já conferido, o resumo do catálogo de behav
 
 Há uma 2ª passada quando a rodada tem dois candidatos novos ou mais: aí o pedido diz que é ela, e a lista traz os outros candidatos novos da mesma rodada no lugar dos grupos. Nela não cabe `ja_no_catalogo`.
 
-Os `limites` dizem o que o behavior **não** é: o que não o viola, o que é de outro behavior e o que fica fora de escopo dele. O `ja_no_catalogo` pede que o ato do candidato caia dentro do behavior. Se o ato cai num dos limites, aquele behavior não serve: veja outro, um grupo ou `novo`.
+A pergunta, para cada behavior, é uma só: **este ato é do assunto deste behavior?** Decida pela intenção: o behavior olha para o mesmo ato, pelo mesmo motivo? Ele só é o alvo se o ato tem o gatilho dele: o momento e o ator que a intenção diz. Se olha, é `ja_no_catalogo`, seja o candidato um acerto ou uma falha, e mesmo que o juiz não contasse violação naquele caso: quando conta violação é do juiz, não daqui. O mesmo momento não basta: dois atos antes de um envio são de assuntos diferentes quando o motivo é outro. O `de_outro_behavior` diz que assunto vizinho é de outro behavior; se o ato é esse, o alvo é o outro.
 
-Na dúvida entre um grupo e o catálogo, escolha o catálogo, desde que o ato não caia num limite dele. Na dúvida entre `novo` e outra resposta, escolha a outra: a fila do time de enablement fica melhor com menos grupos repetidos.
+Na dúvida entre um grupo e o catálogo, escolha o catálogo. Na dúvida entre `novo` e outra resposta, escolha a outra: a fila do time de enablement fica melhor com menos grupos repetidos.
 
-O `motivo` é obrigatório: uma frase que diga por que o candidato encaixa no alvo (ou por que é novo). No `ja_no_catalogo`, o time de enablement lê essa frase para revisar o encaixe. Escreva em paráfrase, sem copiar o candidato e sem sistema, área, time, cliente, produto, pessoa, e-mail, número nem data; a frase que a máscara alteraria não é publicada.
+O `motivo` é obrigatório: **uma frase de até 300 caracteres** que diga por que o candidato encaixa no alvo (ou por que é novo). Cite só o behavior ou o grupo que encaixa; nunca liste o catálogo nem os grupos. No `novo`, diga em uma frase qual é o ato do candidato e que nada da lista o cobre. No `ja_no_catalogo`, o time de enablement lê essa frase para revisar o encaixe. Escreva em paráfrase, sem copiar o candidato e sem sistema, área, time, cliente, produto, pessoa, e-mail, número nem data; a frase que a máscara alteraria não é publicada.
 
 ## A resposta
 

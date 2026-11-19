@@ -396,7 +396,8 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
             uso += descoberta.responder_com_modelo(rodada, etapa, modelo, config["orcamento_tokens_descoberta"],
                                                    nomes)["uso"]
         else:
-            faltam = _pendentes(rodada, etapa)
+            # 3e-r2: a resposta que só falha no motivo longo volta à sessão uma vez
+            faltam = _pendentes(rodada, etapa) or descoberta.pedir_de_novo(rodada, etapa, nomes)
             if faltam:
                 return {**resumo, "passo": f"aguardando {etapa}", "pedidos_pendentes": faltam}, uso
     resumo["consolidada"] = descoberta.consolidar(rodada, destino, descoberta.arquivo_do_estado(restrito), sal, nomes,
