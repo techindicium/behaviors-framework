@@ -176,8 +176,8 @@ FECHO_ANTES = re.compile(r"(?i)\b(?:abra[cç]os|att|atenciosamente|obrigad[oa]|r
 # o rótulo de uma letra ou de número logo depois da palavra ("Cliente B", "Lote 3"; 3e-r1, R1 da 7a): sem o "I" e o
 # "E" (o pronome do inglês e a conjunção em maiúscula), e nunca com ponto, barra ou hífen depois ("B. Souza", "12/03").
 # O número só é rótulo no fim: com pontuação, "|", fim de linha ou do texto depois; com palavra depois ("o Campos 2
-# vezes") é quantidade (R3 da 7a)
-ROTULO_DEPOIS = re.compile(r"[ \t]+(?:[A-DF-HJ-ZÀ-ÖØ-Þ](?=[ \t\n,;:)|]|$)|\d+(?=[ \t]*(?:[\n,;:.)|]|$)))")
+# vezes") é quantidade (R3 da 7a); o ponto nunca fecha o número ("12.03", "2.5 mil", "o Costa 2."; R3a)
+ROTULO_DEPOIS = re.compile(r"[ \t]+(?:[A-DF-HJ-ZÀ-ÖØ-Þ](?=[ \t\n,;:)|]|$)|\d+(?=[ \t]*(?:[\n,;:)|]|$)))")
 # a linha de cabeçalho de uma tabela: o resto da linha e, logo abaixo, o separador ("|---|---|")
 CABECALHO_DE_TABELA = re.compile(r"[^\n]*\n[ \t]*\|?[ \t:]*-{3,}[-| \t:]*(?:\n|$)")
 MINUSCULA = re.compile(rf"(?<![\w{_MAI}])[{_MIN}]+(?![\w])")
