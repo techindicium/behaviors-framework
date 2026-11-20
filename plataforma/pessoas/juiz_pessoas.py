@@ -792,6 +792,13 @@ def gravar_pratica(pasta: Path, linhas: list[dict]) -> Path:
     return arq
 
 
+# 0.12.5 (T15, T22): os pedidos e as linhas fixas do passo 7 do §14 de conducao.md, iguais aos de lá (há teste)
+PEDIDO_PRIMEIRA = "Revisão da prática da pessoa no projeto {projeto}, dimensão {dimensao}, na pasta {pasta}."
+PEDIDO_SEGUNDA = "Segunda leitura da prática da pessoa no projeto {projeto}, dimensão {dimensao}, na pasta {pasta}."
+PRATICA_GUARDADA = "Revisão da sua prática guardada na sua pasta."
+PRATICA_NAO_TERMINOU = "A revisão da sua prática não terminou desta vez; o seu projeto está salvo."
+
+
 # ------------------------------------------------------------------------------------------------ a linha de comando
 
 def _agora() -> str:
@@ -816,7 +823,10 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("consolidar")
     c.add_argument("--pasta", type=Path, required=True)
     c.add_argument("--fechar", action="store_true", help="consolida o que houver (a sessão que fechou no meio)")
-    c.add_argument("--sessao", action="store_true", help="grava também o P/pratica.jsonl (o modo da sessão)")
+    # 0.12.5 (T25): no Cowork, o condutor copiou o `--sessao <sessão>` do registro, e o consolidar falhou; o valor,
+    # quando vem, não se usa
+    c.add_argument("--sessao", nargs="?", const=True, default=False,
+                   help="grava também o P/pratica.jsonl (o modo da sessão); um valor depois dele é ignorado")
     c.add_argument("--projeto")
     c.add_argument("--em", help="data e hora UTC do fecho (padrão: agora)")
     c.add_argument("--catalogo", type=Path)
@@ -837,10 +847,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"DOSSIE: {arq.relative_to(a.pasta).as_posix()}")
         return 0
     r = consolidar(a.pasta, a.fechar, a.catalogo)
+    # 0.12.5 (T15): na sessão, depois da linha da situação, o próximo passo inteiro e o texto que vai à pessoa; o
+    # condutor segue a saída, e não a memória. Na Plataforma (sem --sessao), a saída fica só na linha da situação.
+    nome = Path(a.projeto).name if a.projeto else "<projeto>"
+    chamadas = []
     if r["situacao"] == "corrigir":
         print(f"CORRIGIR: {', '.join(r['dimensoes'])}")
+        for d in r["dimensoes"]:
+            dim, _, seg = d.partition("/")
+            chamadas.append((PEDIDO_SEGUNDA if seg else PEDIDO_PRIMEIRA).format(projeto=nome, dimensao=dim,
+                                                                               pasta=a.pasta))
     elif r["situacao"] == SEGUNDA:
         print(f"SEGUNDA: {', '.join(r[SEGUNDA])}")
+        chamadas = [PEDIDO_SEGUNDA.format(projeto=nome, dimensao=d, pasta=a.pasta) for d in r[SEGUNDA]]
     else:
         if a.sessao:
             res = _ler_json(a.pasta / ARQ_RESULTADO)
@@ -848,6 +867,17 @@ def main(argv: list[str] | None = None) -> int:
             projeto = Path(a.projeto).name if a.projeto else a.projeto
             gravar_pratica(a.pasta, pratica(res, a.em or _agora(), Path(a.pasta).resolve().name, projeto))
         print("CONSOLIDADO: ok")
+        if a.sessao:
+            print("PRÓXIMA CHAMADA: o `pratica` do perfil.py, com --entrada \"<P>/pratica.jsonl\" (passo 7.4).")
+            print(f"TEXTO À PESSOA: nenhum antes dele. Com o `pratica` em ok em todas as pastas, exatamente "
+                  f"\"{PRATICA_GUARDADA}\"; senão, exatamente \"{PRATICA_NAO_TERMINOU}\" (passo 7.5).")
+    if a.sessao and chamadas:
+        for ch in chamadas:
+            print(f"PRÓXIMA CHAMADA: bep:juiz, com o pedido exatamente \"{ch}\"")
+        print("ESPERA: se você já abriu esses juízes e o aviso deles ainda não chegou, não abra outros: termine a vez "
+              "sem texto.")
+        print("TEXTO À PESSOA: nenhum. A resposta é só as chamadas acima, todas na mesma mensagem, e a vez termina "
+              "nela; o aviso dos juízes abre a próxima vez, em que você roda este consolidar de novo.")
     return 0
 
 

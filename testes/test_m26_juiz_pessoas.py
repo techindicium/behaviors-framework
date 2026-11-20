@@ -659,7 +659,8 @@ class Pasta(unittest.TestCase):
             with contextlib.redirect_stdout(saida):
                 jp.main(["consolidar", "--pasta", str(P), "--sessao", "--em", "2026-11-18T12:00:00Z",
                          "--projeto", "projeto-teste"])
-            self.assertEqual(saida.getvalue().splitlines(), [esperado])
+            # 0.12.5 (T15): na sessão, a linha da situação vem primeiro, e depois o próximo passo
+            self.assertEqual(saida.getvalue().splitlines()[0], esperado)
         linhas = contrato.ler_jsonl(P / jp.ARQ_PRATICA)
         self.assertTrue(linhas)
         # no lugar do `julgadas` da 2b1: as conversas do pratica.jsonl casam com as pastas P, uma a uma
@@ -773,13 +774,27 @@ class Pasta(unittest.TestCase):
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
             jp.main(["consolidar", "--pasta", str(self.P), "--sessao"])
-        self.assertEqual(saida.getvalue().splitlines(), ["SEGUNDA: todas"])
+        # 0.12.5 (T15): na sessão, a saída termina no próximo passo inteiro e no texto que vai à pessoa
+        self.assertEqual(saida.getvalue().splitlines(), [
+            "SEGUNDA: todas",
+            "PRÓXIMA CHAMADA: bep:juiz, com o pedido exatamente \"Segunda leitura da prática da pessoa no projeto "
+            f"<projeto>, dimensão todas, na pasta {self.P}.\"",
+            "ESPERA: se você já abriu esses juízes e o aviso deles ainda não chegou, não abra outros: termine a vez "
+            "sem texto.",
+            "TEXTO À PESSOA: nenhum. A resposta é só as chamadas acima, todas na mesma mensagem, e a vez termina "
+            "nela; o aviso dos juízes abre a próxima vez, em que você roda este consolidar de novo."])
         self.julgar(jp.TODAS, {"pessoa-aponta-o-erro": "false"}, leitura="segunda")
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
-            jp.main(["consolidar", "--pasta", str(self.P), "--sessao", "--em", "2026-11-18T12:00:00Z",
-                     "--projeto", "projeto-teste"])
-        self.assertEqual(saida.getvalue().splitlines(), ["CONSOLIDADO: ok"])
+            # 0.12.5 (T25): o `--sessao` com um valor (a sessão, copiada do `conduta` do registro) não derruba o comando
+            jp.main(["consolidar", "--pasta", str(self.P), "--sessao", "20261120T154909Z-az2g", "--em",
+                     "2026-11-18T12:00:00Z", "--projeto", "projeto-teste"])
+        linhas_saida = saida.getvalue().splitlines()
+        self.assertEqual(linhas_saida[0], "CONSOLIDADO: ok")
+        self.assertEqual(linhas_saida[1], "PRÓXIMA CHAMADA: o `pratica` do perfil.py, com --entrada "
+                                          "\"<P>/pratica.jsonl\" (passo 7.4).")
+        self.assertIn(f"\"{jp.PRATICA_GUARDADA}\"", linhas_saida[2])
+        self.assertIn(f"\"{jp.PRATICA_NAO_TERMINOU}\"", linhas_saida[2])
         linhas = contrato.ler_jsonl(self.P / jp.ARQ_PRATICA)
         self.assertEqual(len(linhas), len(self.resultado()["ocorrencias"]))
         for l in linhas:
