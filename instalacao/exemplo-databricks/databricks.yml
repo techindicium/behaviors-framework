@@ -37,6 +37,13 @@
 # - Sobem para o workspace só o módulo de pessoas, a interface de monitoramento (plataforma/monitoramento, que as
 #   fontes de telemetria usam) e quatro arquivos do plugin: juiz.py, validar_behaviors.py e checar_projeto.py (a
 #   pasta scripts da revisar-conduta tem só esses três) e frontmatter.py. Nada do registro.py, nada de conversa.
+# - D115, a ponte de teste da prática: com pratica_repo, o job lê a branch da prática (pratica_branch) do
+#   repositório do registro pela API (adaptadores/origem_github.py, a leitura repetida no módulo, D-P23), só lendo. O
+#   token de leitura e o sal do pseudônimo vêm do cofre (segredo_escopo, com as chaves segredo_token e segredo_sal),
+#   criados à mão; só o dono do produto grava, e ninguém lê o valor. Sem cadastro aqui, a dona do projeto entra só pela
+#   lista fechada pratica_contas (um JSON conta → identidade num volume, com o OK dele); pratica_aceite é o
+#   R<n>-AAAA-MM-DD dele. Vazio deixa a prática fora, e faltando um, o job falha antes de ler. Nada sobe sem o OK
+#   do dono do produto: a rodada com a prática é dele.
 bundle:
   name: bep-capacitacao-carga
 
@@ -89,6 +96,20 @@ resources:
           default: "7"
         - name: limiar_divergencia
           default: "0.10"
+        - name: pratica_repo
+          default: ""
+        - name: pratica_branch
+          default: ""
+        - name: pratica_contas
+          default: ""
+        - name: pratica_aceite
+          default: ""
+        - name: segredo_escopo
+          default: ""
+        - name: segredo_token
+          default: ""
+        - name: segredo_sal
+          default: ""
       tasks:
         - task_key: carregar
           spark_python_task:
@@ -118,6 +139,20 @@ resources:
               - "{{job.parameters.folga_dias}}"
               - --limiar-divergencia
               - "{{job.parameters.limiar_divergencia}}"
+              - --pratica-repo
+              - "{{job.parameters.pratica_repo}}"
+              - --pratica-branch
+              - "{{job.parameters.pratica_branch}}"
+              - --pratica-contas
+              - "{{job.parameters.pratica_contas}}"
+              - --pratica-aceite
+              - "{{job.parameters.pratica_aceite}}"
+              - --segredo-escopo
+              - "{{job.parameters.segredo_escopo}}"
+              - --segredo-token
+              - "{{job.parameters.segredo_token}}"
+              - --segredo-sal
+              - "{{job.parameters.segredo_sal}}"
               - --texto-livre
               - nao
           environment_key: padrao

@@ -1,7 +1,13 @@
 """O ponto de entrada do job das tabelas de pessoas no Databricks (exemplo da Instalação da Indicium; definição em
 `instalacao/capacitacao-carga/databricks.yml`). Roda o `job.rodar` com o destino Databricks e a sessão Spark do job.
 
-- **Sem segredo:** a carga da fase 1 não lê repositório nenhum; a credencial é a do próprio job.
+- **Sem segredo, fora da prática:** a credencial é a do próprio job.
+- **D115, a prática:** com `--pratica-repo`, o job lê a branch da prática (`--pratica-branch`) do repositório do
+  registro pela `origem_github.py`. Do cofre (`--segredo-escopo`), duas chaves que só o dono do produto grava: o token de
+  leitura (`--segredo-token`), que fica no ambiente só durante a carga e sai num `finally`, e o sal do pseudônimo
+  (`--segredo-sal`), passado direto ao `job.rodar`. Sem cadastro aqui, a dona do projeto entra só pela lista fechada
+  (`--pratica-contas`, um JSON conta → identidade num volume, com o OK do dono do produto); o `--pratica-aceite` é o
+  `R<n>-AAAA-MM-DD` dele. Faltando algum, a prática não liga e o job falha antes de ler.
 - **Texto livre desligado:** `--texto-livre` só aceita `nao` (o bundle o fixa); o adaptador recusa outro valor.
 - **`--em`:** a data do cálculo do nível observado; sem ela, o dia de hoje em UTC.
 - **3b:** `--restrito` (o volume do armazenamento restrito; vazio deixa a retenção e as conversas de fora),
@@ -20,6 +26,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -44,6 +51,9 @@ import custo_rodada  # noqa: E402
 import job  # noqa: E402
 import tabelas_pessoas  # noqa: E402
 from adaptadores import databricks  # noqa: E402
+from adaptadores import origem_github  # noqa: E402
+
+VAR_TOKEN = "BEP_PRATICA_TOKEN"
 
 
 def argumentos(argv=None):
@@ -65,6 +75,10 @@ def argumentos(argv=None):
     p.add_argument("--precos")
     p.add_argument("--folga-dias", type=_inteiro)
     p.add_argument("--limiar-divergencia", type=_fracao)
+    # D115: a prática que o plugin publica no registro (vazio deixa a fonte fora)
+    for nome in ("--pratica-repo", "--pratica-branch", "--pratica-contas", "--pratica-aceite", "--segredo-escopo",
+                 "--segredo-token", "--segredo-sal"):
+        p.add_argument(nome, default="")
     a = p.parse_args(argv)
     if a.retencao_historico_horas is None:
         a.retencao_historico_horas = databricks.RETENCAO_PADRAO_HORAS
@@ -112,7 +126,34 @@ def ler_precos(caminho):
     return custo_rodada.preco.conferir_precos(json.loads(Path(caminho).read_bytes().decode("utf-8")))
 
 
-def rodar(a, executor) -> dict:
+def segredo_limpo(valor) -> str:
+    """O segredo como vem do cofre, sem espaço nem quebra de linha nas pontas; vazio ou com caractere de controle no
+    meio, recusa (a mensagem nunca traz o valor)."""
+    if not isinstance(valor, str):
+        raise ValueError("o segredo não veio como texto")
+    limpo = valor.strip(" \t\r\n\x00")
+    if not limpo or any(ord(ch) < 32 or ord(ch) == 127 for ch in limpo):
+        raise ValueError("o segredo está vazio ou tem caractere de controle")
+    return limpo
+
+
+def ligar_pratica(a, ler_segredo) -> tuple[dict | None, str | None, bytes | None]:
+    """D115: (o pedido da prática ao `job.rodar`, o token, o sal), ou (None, None, None) sem `--pratica-repo`. Faltando
+    um parâmetro, `ValueError` com o nome dele, antes de ler o repositório."""
+    if not getattr(a, "pratica_repo", ""):
+        return None, None, None
+    faltam = [n for n in ("pratica_branch", "pratica_contas", "pratica_aceite", "segredo_escopo", "segredo_token",
+                          "segredo_sal") if not getattr(a, n, "")]
+    if faltam or ler_segredo is None:
+        raise ValueError("a prática precisa de " + ", ".join(faltam or ["o cofre de segredos"]))
+    contas = json.loads(Path(a.pratica_contas).read_bytes().decode("utf-8"))
+    token = segredo_limpo(ler_segredo(a.segredo_escopo, a.segredo_token))
+    sal = segredo_limpo(ler_segredo(a.segredo_escopo, a.segredo_sal)).encode("utf-8")
+    origem = origem_github.Origem(a.pratica_repo, a.pratica_branch, VAR_TOKEN)
+    return {"origem": origem, "aceite_ref": a.pratica_aceite, "contas": contas}, token, sal
+
+
+def rodar(a, executor, ler_segredo=None) -> dict:
     """O resumo; numa falha, {"falha": "<fase>: <tipo>"}."""
     try:
         destino = databricks.Adaptador({"catalogo": a.catalogo, "schema": a.schema, "texto_livre": a.texto_livre,
@@ -125,19 +166,32 @@ def rodar(a, executor) -> dict:
     except Exception as e:
         return {"falha": f"ler os preços: {type(e).__name__}"}
     try:
+        pratica, token, sal = ligar_pratica(a, ler_segredo)
+    except Exception as e:  # o texto pode trazer o caminho ou um valor do cofre: só o tipo
+        return {"falha": f"ligar a prática: {type(e).__name__}"}
+    try:
+        if token is not None:
+            os.environ[VAR_TOKEN] = token
         return job.rodar(destino, sintetico_sp=a.sintetico, entrada=a.entrada, em=em, reler=a.reler == "sim",
                          rejulgar=a.rejulgar == "sim", restrito=a.restrito or None, config=_config(a),
-                         precos=precos)
+                         precos=precos, pratica=pratica, sal=sal)
     except tabelas_pessoas.ErroDoDestino as e:  # a mensagem é nossa: o rótulo da operação e os códigos do erro
         return {"falha": f"carga: ErroDoDestino: {e}"}
     except Exception as e:  # o texto pode trazer um valor de linha: só o tipo
         return {"falha": f"carga: {type(e).__name__}"}
+    finally:
+        os.environ.pop(VAR_TOKEN, None)
 
 
 def main(argv=None) -> int:
     a = argumentos(argv)
     from pyspark.sql import SparkSession  # só existe no Databricks
-    resumo = rodar(a, databricks.ExecutorSpark(SparkSession.builder.getOrCreate()))
+    spark = SparkSession.builder.getOrCreate()
+    ler_segredo = None
+    if a.pratica_repo:  # D115: o cofre só quando a prática liga
+        from pyspark.dbutils import DBUtils
+        ler_segredo = DBUtils(spark).secrets.get
+    resumo = rodar(a, databricks.ExecutorSpark(spark), ler_segredo)
     print(json.dumps(resumo, ensure_ascii=False, indent=1))
     if "falha" in resumo:
         print(f"CARGA: falhou ({resumo['falha']})", file=sys.stderr)

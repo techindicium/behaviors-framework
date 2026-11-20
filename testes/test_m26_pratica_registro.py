@@ -231,6 +231,119 @@ class Carga(Base):
         self.assertNotIn(CONTA_A, json.dumps(r))
 
 
+class OrigemDoServico(unittest.TestCase):
+    """A `origem_github.py` com o transporte falso: as leituras, os autores e as falhas, sem o token na mensagem."""
+
+    def setUp(self):
+        from adaptadores import origem_github
+        self.og = origem_github
+        p = mock.patch.dict("os.environ", {"BEP_TESTE_TOKEN": "tok-secreto"})
+        p.start()
+        self.addCleanup(p.stop)
+        texto = arquivo(linha(PROJ_A, "s1"))
+        import base64
+        self.respostas = {
+            "": (200, b"{}"),
+            "git/ref/heads/ramo-da-pratica": (200, json.dumps({"object": {"sha": "a" * 40}}).encode()),
+            f"git/commits/{'a' * 40}": (200, json.dumps({"tree": {"sha": "b" * 40}}).encode()),
+            f"git/trees/{'b' * 40}?recursive=1": (200, json.dumps({"tree": [
+                {"path": f"pratica/{PROJ_A}/s1.jsonl", "type": "blob", "mode": "100644", "sha": "c" * 40}]}).encode()),
+            f"git/blobs/{'c' * 40}": (200, json.dumps({"content": base64.b64encode(texto.encode()).decode()}).encode()),
+            f"commits?sha=projeto%2F{PROJ_A}&per_page=100&page=1": (200, json.dumps([
+                {"author": {"login": CONTA_B}, "commit": {"author": {"name": "B"}}},
+                {"author": {"login": CONTA_A}, "commit": {"author": {"name": "A"}}}]).encode()),
+        }
+        self.pedidos = []
+
+    def transporte(self, url, cabecalhos):
+        self.pedidos.append(cabecalhos["Authorization"])
+        caminho = url.split(f"/repos/dono/registro", 1)[1].lstrip("/")
+        return self.respostas.get(caminho, (404, b"{}"))
+
+    def origem(self):
+        return self.og.Origem("dono/registro", "ramo-da-pratica", "BEP_TESTE_TOKEN", transporte=self.transporte)
+
+    def test_le_a_branch_e_a_dona(self):
+        o = self.origem()
+        ponta = o.ponta()
+        self.assertEqual(list(o.arquivos(ponta)), [f"pratica/{PROJ_A}/s1.jsonl"])
+        linhas, recusas = pratica.ler(o, pratica.identidades_da_lista({CONTA_A: A}), SAL, ACEITE)
+        self.assertEqual((len(linhas), recusas), (2, []))
+        self.assertEqual(o.autores("projeto/outro-proj-zz99"), [])  # a branch que não existe: sem autor
+        self.assertTrue(all(a == "Bearer tok-secreto" for a in self.pedidos))
+
+    def test_falhas_sem_o_token(self):
+        casos = {"sem acesso": ("", (403, b"{}")), "árvore cortada": (f"git/trees/{'b' * 40}?recursive=1",
+                                                                       (200, b'{"truncated": true, "tree": []}'))}
+        for nome, (caminho, resposta) in casos.items():
+            with self.subTest(nome):
+                self.respostas[caminho] = resposta
+                with self.assertRaises(self.og.ErroDaOrigem) as e:
+                    o = self.origem()
+                    o.arquivos(o.ponta())
+                self.assertNotIn("tok-secreto", str(e.exception))
+                self.setUp()
+
+    def test_formatos_recusados(self):
+        for repo, ref, var in (("sem-barra", "r", "V"), ("d/n", "-r", "V"), ("d/n", "r", "minuscula")):
+            with self.subTest(repo=repo, ref=ref, var=var), self.assertRaises(ValueError):
+                self.og.Origem(repo, ref, var)
+
+
+class JobDaPlataforma(unittest.TestCase):
+    """O ponto de entrada do job: a prática só liga com tudo; o token fica no ambiente só durante a carga."""
+
+    def setUp(self):
+        from adaptadores import databricks_job
+        self.dj = databricks_job
+        self.pasta = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.pasta, True)
+        self.contas = self.pasta / "contas.json"
+        self.contas.write_bytes(json.dumps({CONTA_A: A}).encode("utf-8"))
+
+    def args(self, *extra):
+        return self.dj.argumentos(["--catalogo", "c", "--schema", "s", *extra])
+
+    def completo(self):
+        return self.args("--pratica-repo", "dono/registro", "--pratica-branch", "ramo", "--pratica-contas",
+                         str(self.contas), "--pratica-aceite", ACEITE, "--segredo-escopo", "cofre",
+                         "--segredo-token", "chave-t", "--segredo-sal", "chave-s")
+
+    @staticmethod
+    def cofre(escopo, chave):
+        return {"chave-t": " tok-secreto\n", "chave-s": "sal-secreto"}[chave]
+
+    def test_desligada_sem_repo(self):
+        self.assertEqual(self.dj.ligar_pratica(self.args(), None), (None, None, None))
+
+    def test_faltando_um_parametro_nao_liga(self):
+        a = self.completo()
+        a.segredo_sal = ""
+        with self.assertRaisesRegex(ValueError, "segredo_sal"):
+            self.dj.ligar_pratica(a, self.cofre)
+        with self.assertRaisesRegex(ValueError, "cofre"):
+            self.dj.ligar_pratica(self.completo(), None)
+
+    def test_o_token_so_durante_a_carga(self):
+        visto = {}
+
+        def carga(destino, **k):
+            visto["token"] = __import__("os").environ.get(self.dj.VAR_TOKEN)
+            visto["sal"], visto["contas"] = k["sal"], k["pratica"]["contas"]
+            raise RuntimeError("tok-secreto")
+        with mock.patch.object(self.dj.job, "rodar", carga), \
+                mock.patch.object(self.dj.databricks, "Adaptador", lambda *a, **k: object()):
+            r = self.dj.rodar(self.completo(), object(), self.cofre)
+        self.assertEqual(visto, {"token": "tok-secreto", "sal": b"sal-secreto", "contas": {CONTA_A: A}})
+        self.assertEqual(r, {"falha": "carga: RuntimeError"})
+        self.assertNotIn(self.dj.VAR_TOKEN, __import__("os").environ)
+
+    def test_segredo_com_controle_recusa(self):
+        for ruim in ("", "  ", "a\x01b", None):
+            with self.subTest(ruim=ruim), self.assertRaises(ValueError):
+                self.dj.segredo_limpo(ruim)
+
+
 class AceiteDoPedido(unittest.TestCase):
     """O lado do registro: o pedido só de pratica/ vai à conferência da prática."""
 
