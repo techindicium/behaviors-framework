@@ -353,7 +353,8 @@ CAMPOS_OCORRENCIA = {
     "veredito": lambda v: v in VEREDITOS,
     "motivo_na": lambda v: v is None or v in MOTIVOS_NA,
     "clausula_id": lambda v: v is None or (isinstance(v, str) and bool(CLAUSULA_ID.match(v))),
-    "ref": lambda v: isinstance(v, str) and bool(REF.match(v)),
+    # D115: nulo na prática que sobe pelo registro (`pratica-registro/1` não leva o id do evento)
+    "ref": lambda v: v is None or (isinstance(v, str) and bool(REF.match(v))),
     "etapa": _etapa_ok,
     "conduzida": lambda v: isinstance(v, bool),
     "confirmada": lambda v: isinstance(v, bool),

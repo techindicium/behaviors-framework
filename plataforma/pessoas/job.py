@@ -20,7 +20,10 @@ ordem, e cada parte falha sem esconder a outra (a falha vai ao resumo só com o 
 6. as fontes de consolidados, cada uma com uma marca: o **sintético** (`--sintetico S:P`), a **entrada** (`--entrada`,
    que substitui o que trouxe antes, C1) e o **manual** (`--manual <pasta>`: os `consolidado-pessoa/1` que a sessão
    da orquestradora exportou, carregados pelo mesmo caminho da entrada, mas incrementais: nada sai). Com cadastro, só
-   entra a conversa de quem tem aceite vigente (a outra vai às recusadas como `sem_aceite`), e o time vem dele;
+   entra a conversa de quem tem aceite vigente (a outra vai às recusadas como `sem_aceite`), e o time vem dele.
+   D115: a **prática** (`pratica`, `pratica.py`), o que o plugin publicou na branch da prática do registro, também
+   incremental, com a marca no commit da ponta; a dona do projeto entra pelo cadastro ou pela lista fechada da ponte
+   de teste, e sem nenhum dos dois nada é lido;
 7. o nível observado de cada pessoa que entrou, calculado **sobre o que a tabela tem**;
 8. **a retenção** (parte 11), antes da descoberta: apaga do armazenamento restrito as pastas `<dia>` vencidas
    (`retencao`, padrões de 30 dias para as conversas e 7 para as consultas) e as rodadas da descoberta cuja conversa
@@ -65,6 +68,7 @@ import contrato  # noqa: E402
 import custo_rodada  # noqa: E402
 import descoberta  # noqa: E402
 import nivel_observado  # noqa: E402
+import pratica as pratica_mod  # noqa: E402
 import semantica  # noqa: E402
 import tabelas_pessoas  # noqa: E402
 from fontes import interface as fontes_interface  # noqa: E402
@@ -74,6 +78,7 @@ FONTE_CATALOGO = "catalogo"
 FONTE_SINTETICO = "sintetico"
 FONTE_ENTRADA = "entrada"
 FONTE_MANUAL = "manual"
+FONTE_PRATICA = "pratica"
 PREFIXO_COLETA = "coleta:"
 VERSAO_JUIZ = "pessoas-1.0"  # a do motor da 1d (`juiz_pessoas.versao_juiz`)
 FECHADA_HA = dt.timedelta(hours=24)
@@ -304,6 +309,25 @@ def _parte_coleta(destino, fontes, ligacao, sal, config: dict, carregado_em: str
             "fora_por_teto": fora_teto, "fora_por_orcamento": fora_orcamento}, custo
 
 
+# ------------------------------------------------------------------------------------------------ a prática (D115)
+
+def _parte_pratica(destino, pratica: dict, ligacao, sal, reler: bool, recusas: dict) -> tuple:
+    """A carga da prática, (fonte, marca, consolidado, substituir), incremental. A mesma ponta não é lida de novo (sem
+    `reler`). A dona do projeto entra pelo cadastro (`ligacao`) ou, sem ele, pela lista fechada `contas`. As recusas
+    por arquivo vão a `recusas[pratica]`."""
+    origem = pratica["origem"]
+    if hasattr(origem, "conferir_acesso"):  # T6c: a credencial que não enxerga a branch não vira "sem branch"
+        origem.conferir_acesso()
+    ponta = origem.ponta()
+    marca = pratica_mod.marca(ponta)
+    if not reler and destino.ultima_marca(FONTE_PRATICA) == marca:
+        return FONTE_PRATICA, marca, [], False
+    identidade_de = ligacao.canonica if ligacao is not None else pratica_mod.identidades_da_lista(pratica["contas"])
+    sal = sal if sal is not None else cadastro_mod.ler_sal()
+    linhas, recusas[FONTE_PRATICA] = pratica_mod.ler(origem, identidade_de, sal, pratica["aceite_ref"], ponta)
+    return FONTE_PRATICA, marca, linhas, False
+
+
 # ------------------------------------------------------------------------------------------------ a descoberta
 
 # em <restrito>/descoberta/: os `conversa_id` que já tiveram a vez na amostra (pessoas-1 da auditoria 0.12.2). Só a
@@ -509,8 +533,9 @@ def reter(restrito: Path, hoje: str, retencao: dict) -> dict[str, int]:
 def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, catalogo_pasta=None,
           reler: bool = False, carregado_em: str | None = None, cadastro=None, fontes=(), manual=None,
           restrito=None, config: dict | None = None, rejulgar: bool = False, sal=None, frentes=None,
-          precos=None, uso_do_modelo=None, modelo=None) -> dict:
-    """A carga inteira. Devolve {fontes: {fonte: {marca, pulada, linhas, recusadas, motivos}}, pessoas,
+          precos=None, uso_do_modelo=None, modelo=None, pratica=None) -> dict:
+    """A carga inteira. `pratica` (D115): {origem, aceite_ref, contas?}, a origem da branch da prática (pelo formato da
+    `Origem` da conduta) e, sem cadastro, a lista fechada {conta: identidade}. Devolve {fontes: {fonte: {marca, pulada, linhas, recusadas, motivos}}, pessoas,
     niveis: {situação: quantas}, custo, semantica: [tabelas]} e, quando rodam, `cadastro`, `coleta`, `descoberta`,
     `agregados`, `retencao` e `falhas` ({parte: tipo}). `precos` é o `precos/1` já conferido (`monitoramento.custo`),
     ou None; `uso_do_modelo`, o `uso` do `modelo.julgar_dossies` da rodada, ou None sem modelo ligado; `modelo`, o
@@ -518,6 +543,8 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     dt.date.fromisoformat(em)  # a data inválida falha antes de qualquer gravação
     if manual and cadastro is None:  # B4 da 7a: o manual traz conversas reais; sem cadastro, nada entra
         raise ValueError("--manual exige o cadastro: sem ele, não há como saber quem aceitou; nada foi lido")
+    if pratica and cadastro is None and not (pratica.get("contas") or {}):  # D115: fecha como o manual
+        raise ValueError("a prática exige o cadastro ou a lista de contas da ponte de teste; nada foi lido")
     carregado_em = carregado_em or agora_utc()
     if contrato.instante_utc(carregado_em) is None:
         raise ValueError("carregado_em deve ser uma data e hora")
@@ -562,6 +589,14 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     if manual:
         marca, linhas = ler_manual(manual)
         cargas.append((FONTE_MANUAL, marca, linhas, False))
+    recusas_da_fonte: dict[str, list[str]] = {}
+    if pratica and not fechado:
+        try:
+            cargas.append(_parte_pratica(destino, pratica, ligacao, sal, reler, recusas_da_fonte))
+        except tabelas_pessoas.ErroDoDestino:
+            raise
+        except Exception as e:  # F3: a mensagem da origem pode trazer um caminho ou uma conta; só o tipo
+            falhas[FONTE_PRATICA] = type(e).__name__
     pessoas: dict[str, str | None] = {}
     for fonte, marca, consolidado, substituir in cargas:
         if fechado and fonte != FONTE_SINTETICO:
@@ -569,6 +604,9 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
         pulada = not reler and destino.ultima_marca(fonte) == marca
         aceite = None if fonte == FONTE_SINTETICO else com_aceite
         dados, recusadas = tabelas_pessoas.linhas_da_carga(consolidado, carregado_em, cat, fonte, aceite)
+        # D115: a recusa de um arquivo inteiro da prática, depois das linhas (a chave da recusada é fonte, marca, linha)
+        recusadas += [{"linha": len(consolidado) + i, "motivo": m}
+                      for i, m in enumerate(recusas_da_fonte.get(fonte, []), 1)]
         # quem pediu para apagar não volta pela entrada, em nenhuma rodada enquanto o pedido estiver no cadastro
         dados = cadastro_mod.sem_as_pessoas(dados, apagar)
         if not substituir and not rejulgar:  # o manual é incremental: o par de versões já carregado não volta
