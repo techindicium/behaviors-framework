@@ -777,7 +777,8 @@ class Pasta(unittest.TestCase):
         # 0.12.5 (T15): na sessão, a saída termina no próximo passo inteiro e no texto que vai à pessoa
         self.assertEqual(saida.getvalue().splitlines(), [
             "SEGUNDA: todas",
-            "PRÓXIMA CHAMADA: bep:juiz, com o pedido exatamente \"Segunda leitura da prática da pessoa no projeto "
+            "PRÓXIMA CHAMADA: bep:juiz, com a descrição \"Revendo a prática\" e o pedido exatamente \"Segunda "
+            "leitura da prática da pessoa no projeto "
             f"<projeto>, dimensão todas, na pasta {self.P}.\"",
             "ESPERA: se você já abriu esses juízes e o aviso deles ainda não chegou, não abra outros: termine a vez "
             "sem texto.",
@@ -792,7 +793,8 @@ class Pasta(unittest.TestCase):
         linhas_saida = saida.getvalue().splitlines()
         self.assertEqual(linhas_saida[0], "CONSOLIDADO: ok")
         self.assertEqual(linhas_saida[1], "PRÓXIMA CHAMADA: o `pratica` do perfil.py, com --entrada "
-                                          "\"<P>/pratica.jsonl\" (passo 7.4).")
+                                          "\"<P>/pratica.jsonl\" (passo 7.4) e a descrição \"Guardando a revisão "
+                                          "da prática\".")
         self.assertIn(f"\"{jp.PRATICA_GUARDADA}\"", linhas_saida[2])
         self.assertIn(f"\"{jp.PRATICA_NAO_TERMINOU}\"", linhas_saida[2])
         linhas = contrato.ler_jsonl(self.P / jp.ARQ_PRATICA)

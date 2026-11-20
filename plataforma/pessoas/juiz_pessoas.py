@@ -868,12 +868,14 @@ def main(argv: list[str] | None = None) -> int:
             gravar_pratica(a.pasta, pratica(res, a.em or _agora(), Path(a.pasta).resolve().name, projeto))
         print("CONSOLIDADO: ok")
         if a.sessao:
-            print("PRÓXIMA CHAMADA: o `pratica` do perfil.py, com --entrada \"<P>/pratica.jsonl\" (passo 7.4).")
+            print("PRÓXIMA CHAMADA: o `pratica` do perfil.py, com --entrada \"<P>/pratica.jsonl\" (passo 7.4) e a "
+                  "descrição \"Guardando a revisão da prática\".")
             print(f"TEXTO À PESSOA: nenhum antes dele. Com o `pratica` em ok em todas as pastas, exatamente "
                   f"\"{PRATICA_GUARDADA}\"; senão, exatamente \"{PRATICA_NAO_TERMINOU}\" (passo 7.5).")
     if a.sessao and chamadas:
         for ch in chamadas:
-            print(f"PRÓXIMA CHAMADA: bep:juiz, com o pedido exatamente \"{ch}\"")
+            # T4: a descrição vem pronta, em português
+            print(f"PRÓXIMA CHAMADA: bep:juiz, com a descrição \"Revendo a prática\" e o pedido exatamente \"{ch}\"")
         print("ESPERA: se você já abriu esses juízes e o aviso deles ainda não chegou, não abra outros: termine a vez "
               "sem texto.")
         print("TEXTO À PESSOA: nenhum. A resposta é só as chamadas acima, todas na mesma mensagem, e a vez termina "
