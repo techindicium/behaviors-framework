@@ -48,7 +48,7 @@
     "julgado_em": {"descricao": {"pt": "Quando a conversa foi julgada.", "en": null}, "formato": "data e hora UTC", "de_onde": "consolidado-pessoa/1: julgado_em"},
     "versao_juiz": {"descricao": {"pt": "A versão do juiz de pessoas.", "en": null}, "formato": "texto (<prefixo>-<versão>)", "de_onde": "consolidado-pessoa/1: versao_juiz"},
     "versao_catalogo": {"descricao": {"pt": "A versão do catálogo de behaviors de pessoas usado no julgamento.", "en": null}, "formato": "12 caracteres hexadecimais", "de_onde": "consolidado-pessoa/1: versao_catalogo"},
-    "fonte_carga": {"descricao": {"pt": "A fonte da carga que trouxe a conversa. Cada fonte substitui o que trouxe antes: a conversa que não vem mais nela sai desta tabela, das ocorrências e do nível.", "en": null}, "formato": "texto", "valores": ["sintetico", "entrada"], "de_onde": "job.py: a fonte"},
+    "fonte_carga": {"descricao": {"pt": "A fonte da carga que trouxe a conversa. Cada fonte substitui o que trouxe antes: a conversa que não vem mais nela sai desta tabela, das ocorrências e do nível.", "en": null}, "formato": "texto", "valores": ["sintetico", "entrada", "manual", "pratica"], "de_onde": "job.py: a fonte"},
     "carregado_em": {"descricao": {"pt": "Quando a carga gravou a linha.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"}
    }
   },
@@ -74,7 +74,7 @@
     "veredito": {"descricao": {"pt": "O que a pessoa fez: praticou, teve a oportunidade e não praticou, ou não se aplica. Nunca 'falhou'.", "en": null}, "formato": "texto", "valores": ["praticou", "oportunidade", "na"], "de_onde": "consolidado-pessoa/1: veredito (true, false, na)"},
     "motivo_na": {"descricao": {"pt": "Por que não se aplica, só em na; desacordo é o na da segunda leitura que discorda.", "en": null}, "formato": "texto ou nulo", "valores": ["escopo", "sem_gatilho", "lacuna", "nao_julgavel", "desacordo"], "de_onde": "consolidado-pessoa/1: motivo_na"},
     "clausula_id": {"descricao": {"pt": "Em oportunidade, a seção e o número do modo de falha do behavior; nunca o texto.", "en": null}, "formato": "texto (secao:n) ou nulo", "de_onde": "consolidado-pessoa/1: clausula_id"},
-    "ref": {"descricao": {"pt": "O id do evento da conversa que prova a ocorrência; o texto do evento não sai da máquina de quem julgou.", "en": null}, "formato": "texto (E0012)", "de_onde": "consolidado-pessoa/1: ref"},
+    "ref": {"descricao": {"pt": "O id do evento da conversa que prova a ocorrência; o texto do evento não sai da máquina de quem julgou. Nulo na prática que sobe pelo registro (fonte_carga pratica, D115), que não leva o id do evento.", "en": null}, "formato": "texto (E0012) ou nulo", "de_onde": "consolidado-pessoa/1: ref"},
     "etapa": {"descricao": {"pt": "A etapa do BEP em que o ato aconteceu, de 1 a 6, ou nula fora de uma etapa.", "en": null}, "formato": "inteiro ou nulo", "de_onde": "consolidado-pessoa/1: etapa"},
     "conduzida": {"descricao": {"pt": "Se a prática foi conduzida pelo BEP naquela etapa; a conduzida não conta para o nível observado.", "en": null}, "formato": "lógico", "de_onde": "consolidado-pessoa/1: conduzida"},
     "julgado_por": {"descricao": {"pt": "Se o veredito saiu do código ou do modelo.", "en": null}, "formato": "texto ou nulo", "valores": ["codigo", "modelo"], "de_onde": "consolidado-pessoa/1: julgado_por"},

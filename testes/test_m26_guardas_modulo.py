@@ -211,10 +211,24 @@ class Bundle(unittest.TestCase):
         for c in sorted(QUATRO):
             self.assertTrue((RAIZ / c).is_file(), f"falta {c}: o job não roda")
 
-    def test_nada_do_registro_nem_de_rede(self):
-        t = texto(BUNDLE)
-        for proibido in ("registro", "segredo", "token", "repo"):
-            self.assertNotIn(proibido, "\n".join(l for l in t.splitlines() if not l.lstrip().startswith("#")))
+    # D115 (a ponte de teste da prática, pedida pela orquestradora): o job passa a ler a branch da prática do registro,
+    # só lendo, pela `origem_github.py` do módulo. A guarda E2 deixa de ser "nada do registro" e fica: as palavras só
+    # nos parâmetros da prática, que sobem sem valor (o repositório, a branch, o cofre e as chaves vêm na rodada, com o
+    # OK do dono do produto), e nada do registro.py nem de plataforma/tabelas no sync (o `test_sobem_os_cinco`)
+    PARAMETROS_DA_PRATICA = ("pratica_repo", "pratica_branch", "pratica_contas", "pratica_aceite", "segredo_escopo",
+                             "segredo_token", "segredo_sal")
+
+    def test_o_registro_so_nos_parametros_da_pratica(self):
+        t = texto(BUNDLE).replace("\r\n", "\n")
+        codigo = [l for l in t.splitlines() if not l.lstrip().startswith("#")]
+        da_pratica = re.compile(r"^\s*(?:- name: |- --|- \"\{\{job\.parameters\.)(?:"
+                                + "|".join(p.replace("_", "[_-]") for p in self.PARAMETROS_DA_PRATICA)
+                                + r")(?:\}\}\")?\s*$")
+        ruins = [l.strip() for l in codigo if re.search(r"registro|segredo|token|repo", l) and not da_pratica.match(l)]
+        self.assertEqual(ruins, [])
+        for p in self.PARAMETROS_DA_PRATICA:  # sobem sem valor: nada da Instalação no arquivo
+            self.assertRegex(t, rf"- name: {p}\n\s+default: \"\"\n")
+        self.assertNotIn("registro.py", "\n".join(codigo))
 
     def test_pausado_e_texto_livre_desligado(self):
         t = texto(BUNDLE).replace("\r\n", "\n")  # o checkout no Windows o deixa em CRLF
