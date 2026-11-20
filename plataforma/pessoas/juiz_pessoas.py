@@ -869,7 +869,8 @@ def main(argv: list[str] | None = None) -> int:
         print("CONSOLIDADO: ok")
         if a.sessao:
             print("PRÓXIMA CHAMADA: o `pratica` do perfil.py, com --entrada \"<P>/pratica.jsonl\" (passo 7.4) e a "
-                  "descrição \"Guardando a revisão da prática\".")
+                  "descrição \"Guardando a revisão da prática\"; com ele em ok e o registro confirmado, logo depois, o "
+                  "`pratica` do registro.py, com --pasta \"<P>\" (D115).")
             print(f"TEXTO À PESSOA: nenhum antes dele. Com o `pratica` em ok em todas as pastas, exatamente "
                   f"\"{PRATICA_GUARDADA}\"; senão, exatamente \"{PRATICA_NAO_TERMINOU}\" (passo 7.5).")
     if a.sessao and chamadas:

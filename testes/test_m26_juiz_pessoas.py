@@ -794,7 +794,8 @@ class Pasta(unittest.TestCase):
         self.assertEqual(linhas_saida[0], "CONSOLIDADO: ok")
         self.assertEqual(linhas_saida[1], "PRÓXIMA CHAMADA: o `pratica` do perfil.py, com --entrada "
                                           "\"<P>/pratica.jsonl\" (passo 7.4) e a descrição \"Guardando a revisão "
-                                          "da prática\".")
+                                          "da prática\"; com ele em ok e o registro confirmado, logo depois, o "
+                                          "`pratica` do registro.py, com --pasta \"<P>\" (D115).")
         self.assertIn(f"\"{jp.PRATICA_GUARDADA}\"", linhas_saida[2])
         self.assertIn(f"\"{jp.PRATICA_NAO_TERMINOU}\"", linhas_saida[2])
         linhas = contrato.ler_jsonl(self.P / jp.ARQ_PRATICA)
