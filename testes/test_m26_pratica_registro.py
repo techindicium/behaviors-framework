@@ -370,10 +370,21 @@ class AceiteDoPedido(unittest.TestCase):
             "com e-mail": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2")).replace(
                 "cowork", "a@b.com")},
             "repetida": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2"), linha(PROJ_A, "s2"))},
+            "false sem cláusula": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2",
+                                                                                         veredito="false"))},
+            "motivo fora do na": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2",
+                                                                                         motivo_na="escopo"))},
         }
         for nome, pedido in casos.items():
             with self.subTest(nome):
                 self.assertTrue(self.registro.conferir_pedido_da_conduta(base, pedido)[1])
+
+    def test_o_que_o_aceite_deixa_a_carga_aceita(self):
+        """Os dois lados concordam: o arquivo que passa no aceite vira consolidado sem recusa."""
+        texto = arquivo(linha(PROJ_A, "s1"), linha(PROJ_A, "s1", n=2, veredito="na"),
+                        linha(PROJ_A, "s1", n=3, veredito="false", clausula_id="modos:1"))
+        self.assertEqual(self.registro.conferir_arquivo_da_pratica(PROJ_A, "s1", texto), [])
+        self.assertEqual(len(pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL, ACEITE)), 4)
 
     def test_o_esquema_vai_na_verificacao(self):
         self.assertIn("verificacao/esquemas/pratica-registro/1.schema.json", self.registro.arquivos_da_verificacao())
