@@ -158,7 +158,8 @@ TABELAS = {
          ("parece", "texto"), ("situacao", "texto"), ("relacionado_a", "texto"), ("risco_tipo", "texto"),
          ("risco_nivel", "texto"), ("ocorrencias_sorteio", "inteiro"), ("ocorrencias_sinal", "inteiro"),
          ("ocorrencias_boa_pratica", "inteiro"), ("ocorrencias_ma_pratica", "inteiro"),
-         ("variantes_criticas", "inteiro"),
+         ("variantes_criticas", "inteiro"), ("ocorrencias_fecho", "inteiro"),
+         ("ocorrencias_fecho_boa_pratica", "inteiro"), ("ocorrencias_fecho_ma_pratica", "inteiro"),
          ("pessoas_distintas", "texto"), ("times_distintos", "texto"), ("primeiro_mes", "data"),
          ("desde_mes", "data"), ("ultimo_mes", "data"), ("decisao_motivo", "texto"), ("decidido_em", "data"),
          ("em_revisao_desde", "data")),
@@ -193,17 +194,32 @@ VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem",
                       # a da 1c, com zeros fixos (3b-custo)
                       "capacitacao_carga_custo": ("carregado_em", "etapa", "conversas", "tokens_entrada",
                                                   "tokens_saida", "fora_por_teto", "fora_por_orcamento"),
-                      # a da 3e-r1, antes da contagem das formas críticas (3e-r2); a da 3e, mais antiga, só existiu
-                      # nos bancos de teste
+                      # a da 3e-r2 até a D115, antes das contagens do fecho (D116); a da 3e-r1 está em
+                      # `VERSOES_MAIS_ANTIGAS`
                       "descoberta_candidato": (
                           "grupo_id", "publicado_como", "titulo", "descricao", "parece", "situacao", "relacionado_a",
                           "risco_tipo", "risco_nivel", "ocorrencias_sorteio", "ocorrencias_sinal",
-                          "ocorrencias_boa_pratica", "ocorrencias_ma_pratica", "pessoas_distintas", "times_distintos", "primeiro_mes", "desde_mes", "ultimo_mes",
+                          "ocorrencias_boa_pratica", "ocorrencias_ma_pratica", "variantes_criticas",
+                          "pessoas_distintas", "times_distintos", "primeiro_mes", "desde_mes", "ultimo_mes",
                           "decisao_motivo", "decidido_em", "em_revisao_desde"),
                       # a da 3e-r1 até a 3e-r3, antes da `versao_descoberta` (N2 da 7a); a da 3e, mais antiga, só
                       # existiu nos bancos de teste
                       "descoberta_variante": ("variante_id", "grupo_id", "relacao", "titulo", "descricao", "parece",
                                               "risco_tipo", "primeiro_mes", "encaixe_motivo")}
+# D116: as versões de antes da anterior, também nossas (uma tabela pode ter passado por mais de uma)
+VERSOES_MAIS_ANTIGAS = {
+    # a da 3e-r1, antes da contagem das formas críticas (3e-r2); a da 3e, mais antiga, só existiu nos bancos de teste
+    "descoberta_candidato": ((
+        "grupo_id", "publicado_como", "titulo", "descricao", "parece", "situacao", "relacionado_a", "risco_tipo",
+        "risco_nivel", "ocorrencias_sorteio", "ocorrencias_sinal", "ocorrencias_boa_pratica", "ocorrencias_ma_pratica",
+        "pessoas_distintas", "times_distintos", "primeiro_mes", "desde_mes", "ultimo_mes", "decisao_motivo",
+        "decidido_em", "em_revisao_desde"),)}
+
+
+def de_versao_anterior(nome: str, colunas) -> bool:
+    """As colunas são as de uma versão anterior da carga (`VERSOES_ANTERIORES` ou `VERSOES_MAIS_ANTIGAS`)?"""
+    tem = tuple(colunas)
+    return tem == VERSOES_ANTERIORES.get(nome) or tem in VERSOES_MAIS_ANTIGAS.get(nome, ())
 # a consulta individual (§6.4, §6.6 revista): o motivo único e as tabelas que se podem pedir
 MOTIVO_CONSULTA = "contestacao_a_pedido"
 TABELAS_CONSULTA = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado",

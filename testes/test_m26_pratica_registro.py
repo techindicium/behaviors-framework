@@ -217,8 +217,10 @@ class Carga(Base):
 
     def test_quem_pediu_para_apagar_nao_entra(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
-        self.rodar(cadastro=Cadastro(aceite(A, outras=[CONTA_A], estado="revogado",
-                                            revogado_em="2026-11-29T12:00:00Z", apagar=True)))
+        r = self.rodar(cadastro=Cadastro(aceite(A, outras=[CONTA_A], estado="revogado", revogado_em="2026-11-29",
+                                                apagar=True)))
+        self.assertNotIn("falhas", r)  # o cadastro rodou: o "nada entrou" é pelo apagar, e não pela recusa dele
+        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"sem_aceite": 1})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada"), [(0,)])
 
     def test_a_falha_da_origem_vira_so_o_tipo(self):

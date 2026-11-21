@@ -23,7 +23,8 @@ ordem, e cada parte falha sem esconder a outra (a falha vai ao resumo só com o 
    entra a conversa de quem tem aceite vigente (a outra vai às recusadas como `sem_aceite`), e o time vem dele.
    D115: a **prática** (`pratica`, `pratica.py`), o que o plugin publicou na branch da prática do registro, também
    incremental, com a marca no commit da ponta; a dona do projeto entra pelo cadastro ou pela lista fechada da ponte
-   de teste, e sem nenhum dos dois nada é lido;
+   de teste, e sem nenhum dos dois nada é lido. D116 (2): com o cadastro e o restrito, a descoberta do fecho da mesma
+   ponta (`descoberta/`) espera em `<restrito>/fecho/` a próxima rodada da descoberta, que a leva ao classificador;
 7. o nível observado de cada pessoa que entrou, calculado **sobre o que a tabela tem**;
 8. **a retenção** (parte 11), antes da descoberta: apaga do armazenamento restrito as pastas `<dia>` vencidas
    (`retencao`, padrões de 30 dias para as conversas e 7 para as consultas) e as rodadas da descoberta cuja conversa
@@ -93,8 +94,9 @@ _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 ACESSOS = "capacitacao_acesso_individual_registro"
 # `julgamentos/<dia>/<pessoa_id>/`: a pasta de trabalho do juiz no modo manual (o dossiê com os eventos mascarados e
-# o achado), com o prazo das conversas (pessoas-5 da auditoria 0.12.2)
-PARTES_DO_RESTRITO = ("conversas", "consultas", "julgamentos")
+# o achado), com o prazo das conversas (pessoas-5 da auditoria 0.12.2). D116 (2): `fecho/<dia>/<pessoa_id>/`, a
+# descoberta do fecho que chegou pela prática e espera a próxima rodada, também com o prazo das conversas
+PARTES_DO_RESTRITO = ("conversas", "consultas", "julgamentos", "fecho")
 TABELAS_LIDAS = "tabelas_lidas"
 FALHA_DA_FONTE ="a fonte falhou; a mensagem do adaptador não é mostrada, porque pode trazer um identificador"
 
@@ -311,10 +313,13 @@ def _parte_coleta(destino, fontes, ligacao, sal, config: dict, carregado_em: str
 
 # ------------------------------------------------------------------------------------------------ a prática (D115)
 
-def _parte_pratica(destino, pratica: dict, ligacao, sal, reler: bool, recusas: dict) -> tuple:
+def _parte_pratica(destino, pratica: dict, ligacao, sal, reler: bool, recusas: dict, restrito: Path | None = None,
+                   apagar=(), carregado_em: str = "", fecho: dict | None = None) -> tuple:
     """A carga da prática, (fonte, marca, consolidado, substituir), incremental. A mesma ponta não é lida de novo (sem
     `reler`). A dona do projeto entra pelo cadastro (`ligacao`) ou, sem ele, pela lista fechada `contas`. As recusas
-    por arquivo vão a `recusas[pratica]`."""
+    por arquivo vão a `recusas[pratica]`. D116 (2): com o `restrito` (só com cadastro: sem ele, a descoberta não
+    roda), a descoberta do fecho da mesma ponta vai a `<restrito>/fecho/<dia>/<pessoa_id>/`, e as contagens, a
+    `fecho`."""
     origem = pratica["origem"]
     if hasattr(origem, "conferir_acesso"):  # T6c: a credencial que não enxerga a branch não vira "sem branch"
         origem.conferir_acesso()
@@ -325,7 +330,44 @@ def _parte_pratica(destino, pratica: dict, ligacao, sal, reler: bool, recusas: d
     identidade_de = ligacao.canonica if ligacao is not None else pratica_mod.identidades_da_lista(pratica["contas"])
     sal = sal if sal is not None else cadastro_mod.ler_sal()
     linhas, recusas[FONTE_PRATICA] = pratica_mod.ler(origem, identidade_de, sal, pratica["aceite_ref"], ponta)
+    if restrito is not None and fecho is not None:
+        fecho.update(_guardar_fecho(restrito, *pratica_mod.ler_fecho(origem, identidade_de, sal, ponta), apagar,
+                                    carregado_em))
     return FONTE_PRATICA, marca, linhas, False
+
+
+# D116 (2): em <restrito>/descoberta/, os `conversa_id` do fecho que já foram guardados. A ponta nova relê a branch
+# inteira: sem a lista, a mesma conversa entraria de novo na rodada e contaria duas vezes
+VISTAS_DO_FECHO = "fecho-vistas.txt"
+
+
+def _guardar_fecho(restrito: Path, entradas: list[dict], recusas: list[str], apagar, carregado_em: str) -> dict:
+    """Guarda as conversas do fecho ainda não vistas, por pessoa (o apagar tira a pasta dela), e devolve só
+    contagens. Quem pediu para apagar não entra."""
+    arquivo = descoberta.arquivo_do_estado(restrito).parent / VISTAS_DO_FECHO
+    vistas = set(arquivo.read_bytes().decode("utf-8").split()) if arquivo.is_file() else set()
+    novas = [e for e in entradas if e["conversa_id"] not in vistas and e["pessoa_id"] not in set(apagar)]
+    for e in novas:
+        pasta = restrito / "fecho" / carregado_em[:10] / e["pessoa_id"]
+        pasta.mkdir(parents=True, exist_ok=True)
+        (pasta / f"{e['conversa_id']}.json").write_bytes(json.dumps(e, ensure_ascii=False).encode("utf-8") + b"\n")
+    arquivo.parent.mkdir(parents=True, exist_ok=True)
+    arquivo.write_bytes("\n".join(sorted(vistas | {e["conversa_id"] for e in novas})).encode("utf-8"))
+    motivos: dict[str, int] = {}
+    for r in recusas:
+        motivos[r] = motivos.get(r, 0) + 1
+    return {"lidas": len(entradas), "guardadas": len(novas), "recusadas": len(recusas), "motivos": motivos}
+
+
+def fecho_pendente(restrito: Path) -> tuple[list[dict], list[Path]]:
+    """D116 (2): (as conversas do fecho que esperam a rodada, os arquivos delas). Cada uma leva `chegou`, o dia da
+    pasta, que conta o prazo dela na rodada (`_dia_mais_antigo`)."""
+    entradas, arquivos = [], []
+    for a in sorted((restrito / "fecho").glob("*/*/*.json")):
+        if _DIA.fullmatch(a.parent.parent.name):
+            entradas.append({**json.loads(a.read_bytes().decode("utf-8")), "chegou": a.parent.parent.name})
+            arquivos.append(a)
+    return entradas, arquivos
 
 
 # ------------------------------------------------------------------------------------------------ a descoberta
@@ -385,11 +427,16 @@ def _dia_mais_antigo(rodada: Path, restrito: Path) -> dt.date:
         ids = [a["conversa_id"] for a in lida] if isinstance(lida, list) else []
     except (OSError, ValueError, KeyError, TypeError):
         ids = []
+    # D116 (2): o fecho da rodada conta do dia em que chegou (a pasta `fecho/<dia>`), como a conversa da coleta
+    chegadas = [dt.date.fromisoformat(e["chegou"]) for e in descoberta.ler_fecho(rodada)
+                if isinstance(e.get("chegou"), str) and _DIA.fullmatch(e["chegou"])]
+    if not ids and chegadas:
+        return min(chegadas + [dt.date.fromisoformat(rodada.name)])
     if not ids:  # a rodada com amostra vazia não fica aberta: a sem amostrada sai na hora (`sem_amostra`)
         return dt.date.min
     if any(not isinstance(i, str) or i not in pasta_de for i in ids):
         return dt.date.min
-    return min(dt.date.fromisoformat(d) for d in [pasta_de[i] for i in ids] + [rodada.name])
+    return min([dt.date.fromisoformat(d) for d in [pasta_de[i] for i in ids] + [rodada.name]] + chegadas)
 
 
 def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dict, carregado_em: str,
@@ -408,11 +455,17 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
     else:
         vistas = _vistas(base, restrito)
         conversas = [c for c in conversas_do_restrito(restrito) if c["conversa_id"] not in vistas]
-        if not conversas:
+        fecho, arquivos_do_fecho = fecho_pendente(restrito)
+        if not conversas and not fecho:
             return {**resumo, "passo": "sem_conversa_nova"}, []
         rodada = descoberta.pasta_da_rodada(restrito, carregado_em)
         julgadas = set(destino.julgadas([c["conversa_id"] for c in conversas]))
         resumo["amostra"] = descoberta.preparar_observador(rodada, conversas, julgadas)
+        if fecho:  # D116 (2): o fecho vai à rodada que abre, sem observador nem cético (a sessão já os fez)
+            descoberta.gravar_fecho(rodada, fecho)
+            for a in arquivos_do_fecho:
+                a.unlink()
+            resumo["fecho"] = len(fecho)
         amostra = rodada / "amostra.json"
         amostradas = {a["conversa_id"] for a in json.loads(amostra.read_bytes().decode("utf-8"))} \
             if amostra.is_file() else set()
@@ -421,7 +474,7 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
         (base / VISTAS_DA_DESCOBERTA).write_bytes("\n".join(sorted((vistas | julgadas | amostradas) & existem))
                                                   .encode("utf-8"))
         (base / MARCA_DA_DESCOBERTA).unlink(missing_ok=True)
-        if not resumo["amostra"]["amostradas"]:
+        if not resumo["amostra"]["amostradas"] and not fecho:
             shutil.rmtree(rodada)
             return {**resumo, "passo": "sem_amostra"}, []
     nomes = [c["name"] for c in cat]
@@ -501,7 +554,7 @@ def reter(restrito: Path, hoje: str, retencao: dict) -> dict[str, int]:
     passou do prazo das conversas (J1 da 7a): o texto mascarado da rodada não dura mais que a conversa de origem, e
     sai aqui também quando a descoberta não roda (cadastro fechado, descoberta desligada)."""
     limite_de = {"conversas": retencao["conversas_dias"], "consultas": retencao["consultas_dias"],
-                 "julgamentos": retencao["conversas_dias"]}
+                 "julgamentos": retencao["conversas_dias"], "fecho": retencao["conversas_dias"]}
     hoje_d = dt.date.fromisoformat(hoje)
     rodadas = descoberta.arquivo_do_estado(restrito).parent / "rodadas"
     vencidas = [p for p in (sorted(rodadas.iterdir()) if rodadas.is_dir() else ())
@@ -591,8 +644,12 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
         cargas.append((FONTE_MANUAL, marca, linhas, False))
     recusas_da_fonte: dict[str, list[str]] = {}
     if pratica and not fechado:
+        fecho: dict = {}
         try:
-            cargas.append(_parte_pratica(destino, pratica, ligacao, sal, reler, recusas_da_fonte))
+            cargas.append(_parte_pratica(destino, pratica, ligacao, sal, reler, recusas_da_fonte,
+                                         restrito if cadastro is not None else None, apagar, carregado_em, fecho))
+            if fecho:
+                resumo["fecho"] = fecho
         except tabelas_pessoas.ErroDoDestino:
             raise
         except Exception as e:  # F3: a mensagem da origem pode trazer um caminho ou uma conta; só o tipo
