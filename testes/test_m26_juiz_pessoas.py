@@ -580,6 +580,26 @@ class Pasta(unittest.TestCase):
         self.assertFalse((self.P / jp.ARQ_RESULTADO).exists())
         self.assertEqual(r["dimensoes"], ["verificar", "responder"])
 
+    def test_o_teto_das_correcoes_fica_no_codigo(self):
+        """0.12.6 (ponto 5 da crítica da 0.12.5): depois da segunda correção de uma dimensão, não termina."""
+        self.preparar(4)
+        self.julgar_tudo()
+        torto = jp._ler_json(self.P / "verificar" / jp.ARQ_JULGAMENTO)
+        torto["julgamentos"][0]["ocorrencias"][0]["motivo_na"] = None
+        for n in (1, 2):
+            jp._gravar_json(self.P / "verificar" / jp.ARQ_JULGAMENTO, torto)
+            r = jp.consolidar(self.P)
+            self.assertEqual(r["situacao"], "corrigir", n)
+            self.assertEqual(jp._ler_json(self.P / jp.ARQ_VOLTA)["voltas"], {"verificar": n})
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            jp.main(["consolidar", "--pasta", str(self.P), "--sessao", "--projeto", "projeto-teste"])
+        s = saida.getvalue()
+        self.assertIn("NAO_TERMINOU: verificar", s)
+        self.assertNotIn("PRÓXIMA CHAMADA: bep:juiz", s)
+        self.assertIn(f"\"{jp.PRATICA_NAO_TERMINOU}\"", s)
+        self.assertFalse((self.P / jp.ARQ_RESULTADO).exists())
+
     def test_corrigir_na_linha_de_comando_diz_as_dimensoes(self):
         """L2 (c7): a linha fixa lista as dimensões que pedem o juiz de novo, sem contagem nem texto."""
         self.preparar(4)

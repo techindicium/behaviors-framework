@@ -673,6 +673,28 @@ def dimensoes_a_corrigir(corrigir: list[dict]) -> list[str]:
     return saida
 
 
+# 0.12.6 (ponto 5 da crítica da 0.12.5): o teto das correções fica no código, por dimensão, no volta.json. Depois da
+# segunda correção de uma dimensão, a revisão da prática não termina: a saída manda a linha da 7.5, e não outro juiz.
+MAX_CORRECOES = 2
+NAO_TERMINOU = "nao_terminou"
+
+
+def _pedir_correcao(pasta: Path, corrigir: list[dict], pendentes: list[str]) -> dict:
+    """Grava o volta.json com a conta de correções de cada dimensão (`voltas`) e devolve a situação: `corrigir`, ou
+    `nao_terminou` quando alguma dimensão passou do teto."""
+    try:
+        antes = _ler_json(pasta / ARQ_VOLTA).get("voltas") or {}
+    except (OSError, ValueError, AttributeError):
+        antes = {}
+    dims = dimensoes_a_corrigir(corrigir)
+    voltas = {d: int(antes.get(d) or 0) + 1 for d in dims}
+    _gravar_json(pasta / ARQ_VOLTA, {"esquema": "volta-pessoa/1", "corrigir": corrigir,
+                                     SEGUNDA: [f"{d}/{SEGUNDA}/{ARQ_DOSSIE}" for d in pendentes], "voltas": voltas})
+    estouradas = [d for d in dims if voltas[d] > MAX_CORRECOES]
+    return {"situacao": NAO_TERMINOU if estouradas else "corrigir",
+            "corrigir": sum(len(c["erros"]) for c in corrigir), "dimensoes": estouradas or dims, SEGUNDA: []}
+
+
 def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None, sem_segunda: str | None = None) -> dict:
     """Valida, pede a segunda leitura e consolida P. Devolve {situacao, corrigir, segunda}:
     - `corrigir`: há julgamento que falta ou não passa; os erros vão ao volta.json (nada consolidado);
@@ -697,9 +719,7 @@ def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None, sem_segun
         else:
             primeiras[d] = j
     if corrigir and not fechar:
-        _gravar_json(pasta / ARQ_VOLTA, {"esquema": "volta-pessoa/1", "corrigir": corrigir, SEGUNDA: []})
-        return {"situacao": "corrigir", "corrigir": sum(len(c["erros"]) for c in corrigir),
-                "dimensoes": dimensoes_a_corrigir(corrigir), SEGUNDA: []}
+        return _pedir_correcao(pasta, corrigir, [])
 
     segundas: dict[str, dict] = {}
     escolhas: dict[str, list[str]] = {}
@@ -723,12 +743,11 @@ def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None, sem_segun
             pendentes.append(d)
         else:
             corrigir.append({"arquivo": f"{d}/{SEGUNDA}/{ARQ_JULGAMENTO}", "erros": erros})
-    if (corrigir or pendentes) and not fechar:
-        _gravar_json(pasta / ARQ_VOLTA, {"esquema": "volta-pessoa/1", "corrigir": corrigir,
+    if corrigir and not fechar:
+        return _pedir_correcao(pasta, corrigir, pendentes)
+    if pendentes and not fechar:
+        _gravar_json(pasta / ARQ_VOLTA, {"esquema": "volta-pessoa/1", "corrigir": [],
                                          SEGUNDA: [f"{d}/{SEGUNDA}/{ARQ_DOSSIE}" for d in pendentes]})
-        if corrigir:
-            return {"situacao": "corrigir", "corrigir": sum(len(c["erros"]) for c in corrigir),
-                    "dimensoes": dimensoes_a_corrigir(corrigir), SEGUNDA: []}
         return {"situacao": SEGUNDA, "corrigir": 0, SEGUNDA: pendentes}
 
     etapa = {e["id"]: e.get("etapa") for e in eventos}
@@ -857,6 +876,13 @@ def main(argv: list[str] | None = None) -> int:
             dim, _, seg = d.partition("/")
             chamadas.append((PEDIDO_SEGUNDA if seg else PEDIDO_PRIMEIRA).format(projeto=nome, dimensao=dim,
                                                                                pasta=a.pasta))
+    elif r["situacao"] == NAO_TERMINOU:
+        print(f"NAO_TERMINOU: {', '.join(r['dimensoes'])}")
+        if a.sessao:
+            print(f"PRÓXIMA CHAMADA: nenhuma para esta pasta. A revisão da prática teve erro depois de {MAX_CORRECOES} "
+                  "correções: não abra o juiz de novo, e não rode o `pratica` dela.")
+            print(f"TEXTO À PESSOA: exatamente \"{PRATICA_NAO_TERMINOU}\" (passo 7.5), quando as outras pastas "
+                  "terminarem.")
     elif r["situacao"] == SEGUNDA:
         print(f"SEGUNDA: {', '.join(r[SEGUNDA])}")
         chamadas = [PEDIDO_SEGUNDA.format(projeto=nome, dimensao=d, pasta=a.pasta) for d in r[SEGUNDA]]
