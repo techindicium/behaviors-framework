@@ -1,4 +1,4 @@
-# behaviors-pessoas
+# behaviors-framework
 
 O framework dos **behaviors das pessoas**: como uma empresa vê, pela telemetria das conversas com a IA, quais práticas as pessoas já têm e quais faltam, sem expor ninguém.
 

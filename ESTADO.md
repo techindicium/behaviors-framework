@@ -5,7 +5,7 @@
 ## Onde está
 
 - **Branch:** `construcao`, a partir da `main` (o histórico extraído do `techindicium/bep`, branch `fatia-15`, commit 1a9a872, por `git filter-repo`).
-- **Remoto:** nenhum. Criar `techindicium/behaviors-pessoas` e enviar só com o OK do dono do produto.
+- **Remoto:** `techindicium/behaviors-framework` (privado; criado como behaviors-pessoas e renomeado em 2026-11-25). A `main` só recebe por PR, mesclado pelo dono do produto.
 - **Suíte:** 750 testes, OK (Python 3.13, Windows), depois da saída do consentimento.
 
 ## As fases
