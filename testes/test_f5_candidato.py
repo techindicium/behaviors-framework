@@ -97,6 +97,36 @@ class ModoCandidato(unittest.TestCase):
             with self.subTest(codigo):
                 self.assertIn(codigo, self.codigos(rascunho(**troca)))
 
+    def test_nada_fora_do_esqueleto(self):
+        """Crítica da fase 5: a chave de topo fora de `name`, `description` e `metadata` e o cabeçalho fora do título e
+        do esqueleto são recusados, e a mensagem não traz o texto deles."""
+        casos = {
+            "candidate-key-unknown": {"metadata:\n": "notas: \"um texto solto\"\nmetadata:\n"},
+            "candidate-heading-unknown": {"## Calibração": "## Um cabeçalho solto\n\n## Calibração"},
+        }
+        for codigo, troca in casos.items():
+            with self.subTest(codigo):
+                diag = vb.validar_texto(rascunho(**troca), candidato=True)
+                self.assertIn(codigo, [c for c, _ in diag])
+                self.assertFalse(any("solto" in m for _, m in diag))
+                self.assertTrue(catalogo.erros_do_candidato(rascunho(**troca)))
+        outros = {
+            "sub-cabeçalho": {"**Evidência:**": "### Mais um\n\n**Evidência:**"},
+            "segundo título": {"**Intenção:**": "# Outro título\n\n**Intenção:**"},
+            "título depois das seções": {"## Limites": "# Tarde demais\n\n## Limites"},
+            "seção do catálogo antes da calibração": {"## Calibração": "## Para o desenho\n\nx\n\n## Calibração"},
+            "cabeçalho vazio": {"## Calibração": "##\n\n## Calibração"},
+        }
+        for caso, troca in outros.items():
+            with self.subTest(caso):
+                self.assertIn("candidate-heading-unknown", self.codigos(rascunho(**troca)))
+        # o que vem depois da calibração, na ordem do catálogo, e o das formas encontradas passam
+        depois = rascunho() + "\n## Ligação com o estudo\n\nx\n\n## Formas encontradas\n\nNenhuma.\n"
+        self.assertEqual(self.codigos(depois), [])
+        # fora do modo candidato, nada muda
+        self.assertNotIn("candidate-key-unknown", [c for c, _ in vb.validar_texto(
+            rascunho(**casos["candidate-key-unknown"]))])
+
     def test_a_ordem_das_secoes(self):
         t = rascunho()
         inicio, fim = t.index("**Evidência:**"), t.index("**Decisão:**")

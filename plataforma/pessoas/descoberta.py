@@ -306,7 +306,12 @@ def erros_do_rascunho(texto) -> list[str]:
         erros.append("ficou um `<...>` do modelo sem preencher")
     if _REF_NO_TEXTO.search(texto):
         erros.append("o rascunho não cita o `id` de um evento: a prova vai nas `citacoes`")
-    _, meta, _ = _partes(texto)
+    _, meta, corpo = _partes(texto)
+    # crítica da fase 5: o rascunho dos agentes tem só o esqueleto do modelo; as seções do catálogo vêm na skill
+    # `construir-behavior`, e as formas encontradas, do código (`rascunho_behavior`)
+    if any(f"{m.group(1)} {(m.group(2) or '').strip()}" in catalogo.vb.SECOES_DEPOIS_DA_CALIBRACAO
+           for m in catalogo.vb.CABECALHO.finditer(corpo)):
+        erros.append("o rascunho tem só as seções do modelo")
     if meta.get("origem") != "descoberta":
         erros.append("`metadata.origem` é `descoberta`")
     if meta.get("parece") not in PARECE:
@@ -356,15 +361,26 @@ def campos_do_rascunho(texto: str) -> dict:
             "modo": modos[0], "parece": meta["parece"], "risco_tipo": meta["risco_tipo"]}
 
 
+def _de_lista(chave: str, valor) -> bool:
+    """O valor do `metadata` que está numa lista fechada (do catálogo ou da descoberta): não é texto livre."""
+    fechados = {**catalogo.FECHADOS, "estado": catalogo.ESTADOS, "origem": ("descoberta",), "parece": PARECE,
+                "risco_tipo": RISCO_TIPOS}
+    return isinstance(fechados.get(chave), tuple) and valor in fechados[chave]
+
+
 def textos_do_rascunho(texto: str) -> list[str]:
-    """O texto livre de um rascunho, sem os rótulos do modelo: o `name`, a `description`, o valor livre do `metadata` (o
-    `pilar_estudo`; os outros são de lista fechada) e cada linha do corpo. É nele que valem as conferências da
-    paráfrase (a máscara, os termos proibidos e a cópia)."""
+    """O texto livre de um rascunho, sem os rótulos do modelo: todo valor de texto do frontmatter (no topo e no
+    `metadata`), menos o `A_CONFIRMAR` e o que está numa lista fechada, e cada linha do corpo, também a dos cabeçalhos
+    (menos os do esqueleto, que são fixos). É nele que valem as conferências da paráfrase (a máscara, os termos
+    proibidos e a cópia). Crítica da fase 5: antes, os cabeçalhos `## ` e as chaves de topo fora do `name` e da
+    `description` escapavam das três."""
     fm, meta, corpo = _partes(_normal(texto))
-    textos = [fm["name"], fm["description"]] + [v for k, v in meta.items() if isinstance(v, str) and catalogo.FECHADOS.get(k, 0)
-                                     is None and v != catalogo.vb.EM_ABERTO]
+    em_aberto = catalogo.vb.EM_ABERTO
+    textos = [v for k, v in fm.items() if k != "metadata" and isinstance(v, str) and v != em_aberto]
+    textos += [v for k, v in meta.items() if isinstance(v, str) and v != em_aberto and not _de_lista(k, v)]
+    fixos = set(catalogo.vb.cabecalhos_conhecidos()) | {DECIDE_NO_LOG}
     for linha in corpo.split("\n"):
-        if not linha.strip() or linha.startswith("## ") or linha.strip() == DECIDE_NO_LOG:
+        if not linha.strip() or " ".join(linha.split()) in fixos:
             continue
         resto = _ROTULO.sub("", linha.strip(), count=1).strip()
         if resto and resto != catalogo.vb.EM_ABERTO:

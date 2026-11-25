@@ -16,9 +16,10 @@ Mais três do BEP, fora da especificação: camada-required (`metadata.camada` a
 
 O **modo candidato** (`--candidato`; `validar_texto(..., candidato=True)`), do behaviors-framework: o rascunho que a
 descoberta cega devolve, com `metadata.estado: candidato`, fora de `.agents/behaviors/`. Aceita `A_CONFIRMAR` nos campos
-que o observador não sabe preencher e cobra o esqueleto do catálogo, com mais seis códigos: candidate-state-required,
+que o observador não sabe preencher e cobra o esqueleto do catálogo, com mais oito códigos: candidate-state-required,
 candidate-section-missing, candidate-section-order, candidate-decision-incomplete,
-candidate-failure-mode-without-proof e candidate-limits-empty.
+candidate-failure-mode-without-proof, candidate-limits-empty, candidate-key-unknown (chave de topo fora de `name`,
+`description` e `metadata`) e candidate-heading-unknown (cabeçalho fora do título e do esqueleto).
 
 O leitor de YAML cobre o subconjunto usado aqui: chaves de primeiro nível `chave: valor` (com ou sem
 aspas) e um mapeamento aninhado de um nível (`metadata:` seguido de linhas recuadas `chave: valor`).
@@ -146,6 +147,19 @@ SECOES_DO_CANDIDATO = ("**Intenção:**", "**Evidência:**", "**Decisão:**", "*
                        "## Calibração")
 DECIDE_NO_LOG = ("- **sim (`true`):**", "- **não (`false`):**", "- **`na`:**")
 PROVA = "Prova:"
+# Crítica da fase 5: o candidato não traz texto fora do esqueleto. No topo do frontmatter, só estas chaves; no corpo,
+# só o título (`# `, um, antes das seções), os cabeçalhos do esqueleto e, depois da `## Calibração`, os do catálogo e
+# o das formas que a descoberta escreve. Nenhum outro cabeçalho (`#` a `######`), para nenhum texto escapar das
+# conferências da descoberta por estar num rótulo
+CHAVES_DO_CANDIDATO = ("name", "description", "metadata")
+SECOES_DEPOIS_DA_CALIBRACAO = ("## Ligação com o estudo", "## Filtros D36 e D58", "## Para o desenho",
+                               "## Formas encontradas")
+CABECALHO = re.compile(r"(?m)^[ ]{0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$")
+
+
+def cabecalhos_conhecidos() -> tuple[str, ...]:
+    """Os cabeçalhos que o candidato pode ter, além do título: os do esqueleto e os de depois da `## Calibração`."""
+    return tuple(s for s in SECOES_DO_CANDIDATO if s.startswith("#")) + SECOES_DEPOIS_DA_CALIBRACAO
 
 
 def em_aberto(valor) -> bool:
@@ -164,6 +178,27 @@ def _itens(bloco: str) -> list[str]:
     return itens
 
 
+def _diagnosticos_dos_cabecalhos(corpo: str, inicio: int, calibracao: int) -> list[tuple[str, str]]:
+    """Os cabeçalhos fora do esqueleto: o título (`# `, com texto) só uma vez e antes das seções; os conhecidos
+    (`cabecalhos_conhecidos`) e, os de depois da `## Calibração`, só depois dela. O texto do cabeçalho desconhecido não
+    volta na mensagem."""
+    diag: list[tuple[str, str]] = []
+    titulo_visto = False
+    for m in CABECALHO.finditer(corpo):
+        nivel, texto = len(m.group(1)), (m.group(2) or "").strip()
+        if nivel == 1 and texto and not titulo_visto and m.start() < inicio:
+            titulo_visto = True
+            continue
+        cabecalho = f"{m.group(1)} {texto}"
+        if cabecalho in cabecalhos_conhecidos() and (cabecalho not in SECOES_DEPOIS_DA_CALIBRACAO
+                                                     or m.start() > calibracao):
+            continue
+        linha = corpo.count("\n", 0, m.start()) + 1
+        diag.append(("candidate-heading-unknown", f"Body line {linha}: a draft has only the title (`# `, once, before "
+                                                  "the sections) and the skeleton headings."))
+    return diag
+
+
 def diagnosticos_do_candidato(meta, corpo: str) -> list[tuple[str, str]]:
     """As regras do modo candidato sobre o `metadata` e o corpo (o frontmatter já passou na estrutura)."""
     diag: list[tuple[str, str]] = []
@@ -180,6 +215,8 @@ def diagnosticos_do_candidato(meta, corpo: str) -> list[tuple[str, str]]:
     if vistas != sorted(vistas):
         diag.append(("candidate-section-order", "Sections must follow the catalog skeleton: "
                                                 + ", ".join(SECOES_DO_CANDIDATO) + "."))
+    diag += _diagnosticos_dos_cabecalhos(corpo, vistas[0] if vistas else len(corpo),
+                                         posicoes[-1] if posicoes[-1] is not None else len(corpo))
     if diag:
         return diag
     intencao, evidencia, decisao, modos, limites, _ = (
@@ -248,6 +285,10 @@ def validar_texto(texto: str, nome_da_pasta: str | None = None, candidato: bool 
             except ValueError as e:
                 diag.append(("degraus-invalid", str(e)))
     if candidato:
+        fora = set(dados) - set(CHAVES_DO_CANDIDATO)
+        if fora:  # a chave desconhecida não volta na mensagem: pode trazer um dado
+            diag.append(("candidate-key-unknown", f"{len(fora)} top-level key(s) outside the draft's: "
+                                                  + ", ".join(CHAVES_DO_CANDIDATO) + "."))
         diag += diagnosticos_do_candidato(meta, m.group(2))
     return diag
 

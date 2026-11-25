@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
 PESSOAS = RAIZ / "plataforma" / "pessoas"
@@ -116,6 +117,46 @@ class Formato(unittest.TestCase):
                 cands, conta = fechar(padrao(rascunho(**troca)), termos=termos)
                 self.assertEqual((cands, conta[motivo]), ([], 1))
 
+    def test_o_texto_fora_do_esqueleto_nao_escapa(self):
+        """Crítica da fase 5: o texto num cabeçalho `## ` a mais ou numa chave de topo a mais passava sem máscara, sem
+        termo e sem cópia. Agora o formato o recusa; e, por defesa, as conferências também o leem."""
+        termos = d.termos_proibidos(["comercial"])
+        frases = {"termo": "Relatorio do time comercial", "dado": "Relatorio de contato@exemplo.invalid"}
+        for motivo, frase in frases.items():
+            lugares = {"cabeçalho": {"## Calibração": f"## {frase}\n\n## Calibração"},
+                       "chave de topo": {"metadata:\n": f'notas: "{frase}"\nmetadata:\n'}}
+            for lugar, troca in lugares.items():
+                with self.subTest(motivo=motivo, lugar=lugar):
+                    texto = rascunho(**troca)
+                    self.assertTrue(d.erros_do_rascunho(texto))
+                    self.assertEqual(d.conferir_padrao(padrao(texto), conversa()["linhas"], termos), "formato")
+                    cands, conta = fechar(padrao(texto), termos=termos)
+                    self.assertEqual((cands, conta["recusado_por_formato"]), ([], 1))
+        # a defesa em profundidade: com o formato fora do caminho, as conferências acham o texto do cabeçalho e da chave
+        sem_formato = mock.patch.object(d, "erros_do_rascunho", lambda _t: [])
+        with sem_formato:
+            for motivo, frase in frases.items():
+                for troca in ({"## Calibração": f"## {frase}\n\n## Calibração"},
+                              {"metadata:\n": f'notas: "{frase}"\nmetadata:\n'}):
+                    with self.subTest(defesa=motivo, troca=next(iter(troca))):
+                        texto = rascunho(**troca)
+                        self.assertTrue(any(frase in t for t in d.textos_do_rascunho(texto)))
+                        self.assertEqual(d.conferir_padrao(padrao(texto), conversa()["linhas"], termos), motivo)
+
+    def test_o_rascunho_dos_agentes_tem_so_o_modelo(self):
+        """As seções do catálogo e a das formas encontradas não vêm dos agentes: a skill e o código as escrevem."""
+        for secao in ("## Formas encontradas", "## Para o desenho"):
+            with self.subTest(secao):
+                self.assertTrue(d.erros_do_rascunho(rascunho() + f"\n{secao}\n\nx\n"))
+
+    def test_o_valor_de_lista_nao_e_texto_livre(self):
+        """Só o texto livre do frontmatter entra nas conferências: o valor de lista fechada e o `A_CONFIRMAR`, não."""
+        textos = d.textos_do_rascunho(rascunho(**{"  dimensao: A_CONFIRMAR": "  dimensao: verificar",
+                                                  "  pilar_estudo: A_CONFIRMAR": "  pilar_estudo: conferir o total"}))
+        self.assertIn("conferir o total", textos)
+        for fechado in ("verificar", "pessoa", "candidato", "descoberta", "ma_pratica", "A_CONFIRMAR"):
+            self.assertNotIn(fechado, textos)
+
     def test_o_cetico_reescreve_o_rascunho(self):
         novo = rascunho(**{"  risco_tipo: decisao_sem_verificacao": "  risco_tipo: nenhum",
                            "  parece: ma_pratica": "  parece: boa_pratica"})
@@ -186,11 +227,22 @@ class Classificador(unittest.TestCase):
             "dado": rascunho(**{"conversa sem cálculo": "conversa com contato@exemplo.invalid"}),
             "termo": rascunho(**{"conversa sem cálculo": "conversa do time ficticio 2"}),
             "formato": rascunho(**{"## Limites": "## Fronteiras"}),
+            # crítica da fase 5: o texto num cabeçalho a mais ou numa chave de topo a mais
+            "termo no cabeçalho": rascunho(**{"## Calibração": "## Relatorio do time comercial\n\n## Calibração"}),
+            "dado no cabeçalho": rascunho(**{"## Calibração": "## Para contato@exemplo.invalid\n\n## Calibração"}),
+            "termo na chave de topo": rascunho(**{"metadata:\n": 'notas: "Relatorio do time comercial"\nmetadata:\n'}),
+            "dado na chave de topo": rascunho(**{"metadata:\n": 'notas: "contato@exemplo.invalid"\nmetadata:\n'}),
         }
+        termos = d.termos_proibidos(["time-ficticio-2", "comercial"])
         for caso, texto in recusados.items():
             with self.subTest(caso):
-                self.assertFalse(d.consolidar_rascunho(estado, gid, texto, d.termos_proibidos(["time-ficticio-2"])))
+                self.assertFalse(d.consolidar_rascunho(estado, gid, texto, termos))
                 self.assertEqual(estado["grupos"][gid]["rascunho"], rascunho())
+        with mock.patch.object(d, "erros_do_rascunho", lambda _t: []):  # a defesa, com o formato fora do caminho
+            for caso in ("termo no cabeçalho", "dado no cabeçalho", "termo na chave de topo", "dado na chave de topo"):
+                with self.subTest(defesa=caso):
+                    self.assertFalse(d.consolidar_rascunho(estado, gid, recusados[caso], termos))
+                    self.assertEqual(estado["grupos"][gid]["rascunho"], rascunho())
         self.assertTrue(d.consolidar_rascunho(estado, gid, melhor))
         self.assertEqual(estado["grupos"][gid]["rascunho"], melhor)
 
