@@ -17,7 +17,7 @@
 | 3 | Adaptadores de telemetria agnósticos e o genérico por mapeamento | a fazer |
 | 4 | O modelo pela conta da empresa, com o modo de sessão e o custo por rodada | a fazer |
 | 5 | Skills `configurar` (8 passos, terminando na verificação) e `construir-behavior` | a fazer |
-| 6 | O painel no assistente de dados, com as consultas prontas | a fazer |
+| 6 | O painel no assistente de dados, com as consultas prontas | **feita** na branch `f6-painel`; a ligação ao vivo fica para a fase 8 |
 | 7 | Crítica adversarial por outra sessão (pedido abaixo) | a fazer |
 | 8 | O teste na Instalação de teste, com o dono do produto | a fazer |
 
@@ -43,13 +43,41 @@ O dono do produto decidiu: "o consentimento pode ser retirado do frame, não vam
 - **a prática:** saiu o parâmetro `pratica_aceite` do job e do bundle;
 - **o juiz de pessoas:** o `--desde` é o início da observação; sem ele, a conversa é julgada. A linha impressa quando a conversa é de antes passou de `ANTES_DO_ACEITE` a `ANTES_DO_INICIO`: o lado do BEP que lê essa linha precisa acompanhar.
 
+## O que a fase 6 fez
+
+O painel c1 dos behaviors, pronto para o Claude Data (`painel/`, com o passo a passo no `painel/README.md`). Nada foi certificado nem compartilhado.
+- **As consultas** (`painel/consultas/`, SQL padrão, `{catalogo}.{schema}` e filtros `{{nome}}`):
+  - dez agregadas, uma por visual, sobre a prática, a cobertura, o catálogo, o custo e a descoberta sem pessoa. Nenhuma agrega nem faz conta: a célula sai como a tabela a publicou, com a supressão e o motivo;
+  - duas individuais, os trechos de um behavior e de um shadow behavior. Elas exigem o grupo de leitura individual, não devolvem pessoa, conversa, time nem dia, e só trazem trecho com 5 pessoas distintas ou mais. Não se certificam nem se compartilham ao vivo.
+- **O manifesto** `painel/consultas.json` prende cada filtro com um padrão.
+- **O dialeto** da plataforma do exemplo fica em `instalacao/exemplo-databricks/painel-dialeto.json` (hoje, só o `LIMIT`).
+- **O HTML** `painel/c1-behaviors.html` tem o desenho do protótipo, as colunas reais e dados fictícios embutidos, sem rede e sem `innerHTML`.
+- **O `painel/montar.py`** gera os blocos, confere se estão em dia (`verificar`) e grava as consultas com os nomes da Instalação (`consultas`).
+- **Os textos:** os rótulos e os títulos das consultas ficam num lugar só, `plataforma/pessoas/textos/pt.json` (seções `painel` e `painel_consultas`). É o primeiro arquivo de textos do módulo; o das skills (fase 5) entra no mesmo arquivo.
+- **Os testes:** `testes/test_painel_claude_data.py` (37).
+  - As consultas citam só tabelas e colunas da semântica e rodam num banco de teste.
+  - Nada soma faixa nem lê versão antiga de tabela.
+  - O HTML não usa rede e está em dia com o `montar.py`.
+- **O núcleo:** não mudou. Só entrou a pasta `plataforma/pessoas/textos/`.
+
+**A_CONFIRMAR para a fase 8:**
+- a ligação ao vivo no Claude Data: o conector, a forma de cada chamada e a regra de cada filtro. O HTML isola isso na função `consulta()`;
+- o dialeto na plataforma de teste: o `DATE '...'` e o nome em três partes, ainda não provados;
+- a conta que compartilha o painel: ela tem de ler só as tabelas da empresa, porque o resultado ao vivo roda com o acesso dela;
+- os limiares do painel (50% no tracejado, 60% para "ponto forte", queda de 8 pontos para "atenção"), que vêm do protótipo;
+- o mínimo de 5 pessoas para os trechos, escolhido nesta fase;
+- "Concordo" e "Discordo" sobre um trecho, que saíram por falta de tabela;
+- os nomes dos times na Instalação;
+- a chave `idioma` da configuração, que o `montar.py` ainda não lê (ele recebe `--idioma`), e o `en.json`, que falta;
+- com os dados reais, os 10 behaviors estão em calibração, e o painel mostra "cal." em toda célula de prática.
+
 ## Pendências conhecidas (do inventário)
 
 1. **O sal só com cadastro:** o job lê o sal só quando há cadastro (`job.py`). Sem cadastro, sem pseudônimo real; rever na fase 3.
 2. **O modelo:** `modelo.julgar_dossies` manda um arquivo por chamada, e o juiz espera ler e gravar arquivos. A fase 4 resolve.
 3. **As fontes:** nenhum adaptador lista as sessões de uma pessoa, e o job roda com `fontes=()`. A fase 3 resolve.
 4. **O estado `candidato`:** o `catalogo.ESTADOS` recusa `candidato`. A descoberta precisa devolver o rascunho nesse estado (fase 5).
-5. **O painel:** o protótipo mostra contagens exatas, nota e 12 meses; as tabelas têm faixas com supressão, `taxa_pessoas` e a janela de 90 dias. A fase 6 escolhe pelas tabelas.
+5. **O painel:** o protótipo mostra contagens exatas, nota e 12 meses; as tabelas têm faixas com supressão, `taxa_pessoas` e a janela de 90 dias. Resolvida na fase 6: o painel mostra só o que as tabelas têm, e cada diferença está em `painel/README.md`.
 6. **Nomes de ferramenta no núcleo:** os nomes de ferramenta no `juiz_pessoas`, a superfície "code/cowork", as etapas `bep:<skill>` no `contrato.py` e um trecho de SQL no `job.py`. Vão para os adaptadores na fase 3.
 7. **O `uso.py`** ficou no `monitoramento` (o BEP o usa preso a este repositório).
 8. **A versão do catálogo** passou de `666c907b65c1` (a do BEP em 1a9a872) a `693704dcc6e4`: saiu a referência a uma pasta que não existe, no `pessoa-confere-antes-de-usar`. O gabarito foi regerado, e os rótulos continuam valendo. O BEP passa a usar esta versão quando consumir o repositório.
