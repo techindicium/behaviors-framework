@@ -134,11 +134,14 @@ CAMINHO_DESCOBERTA = re.compile(
     r"descoberta/([a-z0-9]+(?:-[a-z0-9]+)*-[a-z0-9]{4})/([A-Za-z0-9][A-Za-z0-9._-]{0,79})\.jsonl")
 DA_LINHA = ("esquema", "tipo", "projeto", "conversa", "dia", "versao_sessao")
 CONTAGENS = ("padroes", "descartado_pelo_cetico", "recusado_por_prova", "recusado_por_dado", "recusado_por_termo",
-             "recusado_por_copia", "candidatos")
+             "recusado_por_copia", "retido_por_risco", "candidatos")
 PARAFRASE = ("nome", "intencao", "gatilho", "ato", "situacao", "modo")
 # os da `descoberta.RISCO_TIPOS` e `descoberta.PARECE` (o esquema do plugin os fixa; há teste)
 RISCO_TIPOS = ("exposicao_de_dados", "credencial", "acao_irreversivel_sem_conferir", "decisao_sem_verificacao",
                "regra_da_empresa", "nenhum")
+# S2 da D116: os críticos da tabela do Core (`descoberta.tipos_criticos()`, o `registro.TIPOS_CRITICOS_DA_DESCOBERTA`)
+# não sobem com a paráfrase; o arquivo que traz um deles está fora do contrato, como no aceite
+CRITICOS_DO_CORE = ("credencial", "exposicao_de_dados")
 PARECE = ("boa_pratica", "ma_pratica")
 TEXTO_MAXIMO = 400
 _NOME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -168,6 +171,7 @@ def para_fecho(texto: str, projeto: str, conversa: str, pessoa_id: str, sal) -> 
                   and c["tipo"] == "candidato" and c["ordem"] == i
                   and all(isinstance(c[k], str) and c[k].strip() and len(c[k]) <= TEXTO_MAXIMO for k in PARAFRASE)
                   and _NOME.fullmatch(c["nome"]) and c["parece"] in PARECE and c["risco_tipo"] in RISCO_TIPOS
+                  and c["risco_tipo"] not in CRITICOS_DO_CORE
                   for i, c in enumerate(cands, 1))
           and all(l["esquema"] == ESQUEMA_DESCOBERTA and (l["projeto"], l["conversa"]) == (projeto, conversa)
                   for l in linhas)

@@ -44,7 +44,7 @@ def contagem(projeto, conversa, candidatos=1, **troca):
     l = {"esquema": "descoberta-registro/1", "tipo": "contagem", "projeto": projeto, "conversa": conversa,
          "dia": "2026-11-20", "versao_sessao": VERSAO, "padroes": candidatos, "descartado_pelo_cetico": 0,
          "recusado_por_prova": 0, "recusado_por_dado": 0, "recusado_por_termo": 0, "recusado_por_copia": 0,
-         "candidatos": candidatos}
+         "retido_por_risco": 0, "candidatos": candidatos}
     l.update(troca)
     return l
 
@@ -104,7 +104,8 @@ class Aceite(unittest.TestCase):
 
     def test_o_que_o_aceite_deixa_a_carga_aceita(self):
         p, s = PROJETOS[0], "s1"
-        texto = da_conversa(p, s, {}, {"nome": "outro-padrao", "parece": "ma_pratica", "risco_tipo": "credencial"})
+        texto = da_conversa(p, s, {}, {"nome": "outro-padrao", "parece": "ma_pratica",
+                                       "risco_tipo": "acao_irreversivel_sem_conferir"})
         self.assertEqual(self.registro.conferir_arquivo_da_descoberta(p, s, texto), [])
         e = pratica.para_fecho(texto, p, s, "x" * 64, SAL)
         self.assertEqual((e["conversa_id"], len(e["candidatos"]), e["contagem"]["candidatos"]),
@@ -126,7 +127,11 @@ class Aceite(unittest.TestCase):
         self.assertIn("verificacao/esquemas/descoberta-registro/1.schema.json",
                       self.registro.arquivos_da_verificacao())
         esq = self.registro.esquema("descoberta-registro/1")["$defs"]
-        self.assertEqual(tuple(esq["candidato"]["properties"]["risco_tipo"]["enum"]), d.RISCO_TIPOS)
+        # S2: os críticos do Core não sobem; as três listas dos críticos batem com a tabela do Core
+        self.assertEqual(set(self.registro.TIPOS_CRITICOS_DA_DESCOBERTA), set(d.tipos_criticos()))
+        self.assertEqual(set(pratica.CRITICOS_DO_CORE), set(d.tipos_criticos()))
+        self.assertEqual(tuple(esq["candidato"]["properties"]["risco_tipo"]["enum"]),
+                         tuple(t for t in d.RISCO_TIPOS if t not in d.tipos_criticos()))
         self.assertEqual(tuple(esq["candidato"]["properties"]["parece"]["enum"]), d.PARECE)
         self.assertEqual((pratica.RISCO_TIPOS, pratica.PARECE, pratica.PARAFRASE, pratica.CONTAGENS),
                          (d.RISCO_TIPOS, d.PARECE, d.CAMPOS_PARAFRASE, d.CONTAGENS_DO_FECHO))
@@ -222,10 +227,11 @@ class Job(tr.Base):
     def test_do_pedido_a_publicacao(self):
         self.publicar_tres()
         r = self.rodar()
-        self.assertEqual(r["fecho"], {"lidas": 3, "guardadas": 3, "recusadas": 0, "motivos": {}})
+        self.assertEqual(r["fecho"], {"lidas": 3, "guardadas": 3, "recusadas": 0, "motivos": {},
+                                      "retidos_por_risco": 0})
         self.assertEqual((r["descoberta"]["passo"], r["descoberta"]["fecho"]), ("aguardando classificador", 3))
         self.assertEqual(list((self.restrito / "fecho").glob("*/*/*.json")), [])  # foram para a rodada
-        self.assertEqual(d.ler_fecho(self.rodada())[0]["chegou"], AGORA[:10])
+        self.assertEqual(d.ler_fecho(self.rodada())[0]["chegou"], "2026-11-20")  # S3: o dia da conversa
         self.responder("classificador")
         self.assertEqual(self.rodar(carregado_em="2026-11-30T10:00:00Z")["descoberta"]["passo"], "aguardando juntar")
         self.responder("juntar")
@@ -267,7 +273,7 @@ class Job(tr.Base):
         # sem a descoberta (rodada aberta esperando a sessão), o fecho novo espera em fecho/<dia>/<pessoa>/
         self.origem.publicar({f"descoberta/{PROJETOS[0]}/s9.jsonl": da_conversa(PROJETOS[0], "s9")})
         self.rodar(carregado_em="2026-11-30T10:00:00Z")
-        pasta = self.restrito / "fecho" / AGORA[:10] / self.pids[0]
+        pasta = self.restrito / "fecho" / "2026-11-20" / self.pids[0]  # S3: a pasta é a do dia da conversa
         self.assertTrue(pasta.is_dir())
         self.rodar(cadastro=self.cadastro(apagar=PESSOAS[:1]), carregado_em="2026-11-30T11:00:00Z")
         self.assertFalse(pasta.exists())
@@ -310,6 +316,139 @@ class Tabelas(unittest.TestCase):
         self.assertTrue({"ocorrencias_fecho", "ocorrencias_fecho_boa_pratica",
                          "ocorrencias_fecho_ma_pratica"} <= set(cols))
         self.assertIn("fecho", d.MOTIVOS)
+
+
+class AutoriaNoAceite(unittest.TestCase):
+    """C3 da crítica da D115: o aceite do pedido da prática (e da descoberta da mesma conversa) confere que quem abriu
+    o pedido é a dona do projeto, o primeiro autor da branch projeto/<projeto>; senão, recusa."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(RAIZ / "bep" / "ferramentas"))
+        import registro
+        cls.registro = registro
+
+    def setUp(self):
+        import tempfile
+        import shutil
+        self.pasta = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.pasta, True)
+        p, s = PROJETOS[0], "s1"
+        self.p = p
+        arvores = {"base": {"LEIA-ME.md": "x"},
+                   "pedido": {"LEIA-ME.md": "x", f"pratica/{p}/{s}.jsonl": tr.arquivo(tr.linha(p, s)),
+                              f"descoberta/{p}/{s}.jsonl": da_conversa(p, s)}}
+        for nome, arvore in arvores.items():
+            for c, t in arvore.items():
+                a = self.pasta / nome / c
+                a.parent.mkdir(parents=True, exist_ok=True)
+                a.write_bytes(t.encode("utf-8"))
+
+    def conferir(self, *extra):
+        import contextlib
+        import io
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            cod = self.registro.main(["conferir-conduta", "--base", str(self.pasta / "base"),
+                                      "--pedido", str(self.pasta / "pedido"), *extra])
+        return cod, saida.getvalue()
+
+    def test_a_dona_entra_e_outra_conta_nao(self):
+        cod, saida = self.conferir("--autor", "conta-dona", "--dona", "conta-dona", "--projeto", self.p)
+        self.assertEqual(cod, 0, saida)
+        casos = {"outra conta": ("--autor", "conta-colega", "--dona", "conta-dona", "--projeto", self.p),
+                 "sem a dona": ("--autor", "conta-dona", "--projeto", self.p),
+                 "sem nada": (),
+                 "a dona de outro projeto": ("--autor", "conta-dona", "--dona", "conta-dona", "--projeto",
+                                             PROJETOS[1])}
+        for nome, extra in casos.items():
+            with self.subTest(nome):
+                cod, saida = self.conferir(*extra)
+                self.assertEqual(cod, 1, saida)
+                self.assertIn("ERRO:", saida)
+
+    def test_a_funcao_e_o_exemplo(self):
+        f = self.registro.conferir_autoria_da_pessoa
+        c = f"descoberta/{self.p}/s1.jsonl"
+        self.assertEqual(f(c, "a", "a", self.p), [])
+        self.assertTrue(f(c, "b", "a", self.p))
+        self.assertEqual(f(f"conduta/{self.p}/v0001/", None, None, None), [])  # a conduta não passa por aqui
+        exemplo = (RAIZ / "instalacao" / "aceite-conduta" / "exemplo-indicium-github.yml").read_text(encoding="utf-8")
+        self.assertIn('--autor "$AUTOR" --dona "$DONA" --projeto "$PROJETO"', exemplo)
+        self.assertIn("AUTOR: ${{ github.event.pull_request.user.login }}", exemplo)
+        self.assertIn("commits?sha=projeto/$PROJETO", exemplo)
+
+
+class RiscoCriticoRetido(tr.Base):
+    """S2 da crítica do escopo da D116: o candidato de risco crítico não vai ao registro com a paráfrase; fica só na
+    contagem da conversa, sem tipo (`retido_por_risco`). O aceite recusa a linha; o job tira o que a Instalação
+    endureceu para crítico antes de guardar. Limite declarado: o alerta crítico não nasce do fecho."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(RAIZ / "bep" / "ferramentas"))
+        import registro
+        cls.registro = registro
+
+    def test_o_aceite_e_a_carga_recusam_o_critico_com_a_parafrase(self):
+        p, s = PROJETOS[0], "s1"
+        for tipo in d.tipos_criticos():
+            with self.subTest(tipo):
+                texto = da_conversa(p, s, {"risco_tipo": tipo})
+                erros = self.registro.conferir_arquivo_da_descoberta(p, s, texto)
+                self.assertTrue(any("retido_por_risco" in e for e in erros), erros)
+                with self.assertRaises(ValueError):
+                    pratica.para_fecho(texto, p, s, "x" * 64, SAL)
+        # o que a sessão sobe: só a contagem, com o retido e sem tipo
+        texto = tr.arquivo(contagem(p, s, 0, padroes=1, retido_por_risco=1))
+        self.assertEqual(self.registro.conferir_arquivo_da_descoberta(p, s, texto), [])
+        self.assertEqual(pratica.para_fecho(texto, p, s, "x" * 64, SAL)["contagem"]["retido_por_risco"], 1)
+        self.assertNotIn("credencial", texto)
+
+    def test_o_job_retem_o_que_a_instalacao_endureceu(self):
+        restrito = self.pasta / "restrito"
+        self.origem = tr.Origem({"projeto/" + PROJETOS[0]: [CONTAS[0]]})
+        irreversivel = {"nome": "apaga-sem-conferir", "ato": "Apaga a planilha antiga sem abrir.",
+                        "parece": "ma_pratica", "risco_tipo": "acao_irreversivel_sem_conferir"}
+        self.origem.publicar({f"descoberta/{PROJETOS[0]}/s1.jsonl": da_conversa(PROJETOS[0], "s1", {}, irreversivel)})
+        r = self.rodar(cadastro=tr.Cadastro(tr.aceite(PESSOAS[0], outras=[CONTAS[0]])), restrito=restrito,
+                       config={"descoberta": {"risco": {"acao_irreversivel_sem_conferir": "critico"}}})
+        self.assertEqual(r["fecho"]["retidos_por_risco"], 1)
+        entradas = d.ler_fecho(d.pasta_da_rodada(restrito, AGORA))
+        self.assertEqual([c["risco_tipo"] for c in entradas[0]["candidatos"]], ["nenhum"])
+        self.assertEqual((entradas[0]["contagem"]["retido_por_risco"], entradas[0]["contagem"]["candidatos"]), (1, 1))
+        guardado = json.dumps(entradas, ensure_ascii=False)
+        for cru in (irreversivel["nome"], irreversivel["ato"], "acao_irreversivel_sem_conferir"):
+            self.assertNotIn(cru, guardado)
+        # e no classificador: o crítico não vira candidato (nem a forma crítica nem o alerta nascem do fecho)
+        cands, conta = d.candidatos_do_fecho(
+            [{**entradas[0], "candidatos": entradas[0]["candidatos"]
+              + [{"ordem": 2, **PARAFRASE, "parece": "ma_pratica", "risco_tipo": "credencial"}]}], (), SAL)
+        self.assertEqual((len(cands), conta["retido_por_risco"], conta["sessao_retido_por_risco"]), (1, 1, 1))
+
+
+class DiaDoFecho(tr.Base):
+    """S3 da crítica do escopo da D116: o dia de uma conversa do fecho é o `dia` do arquivo; a rodada que só tem o
+    fecho sobrevive ao `reter` dentro do prazo e sai depois dele (antes, o `_dia_mais_antigo` dava `date.min`)."""
+
+    def test_a_rodada_do_fecho_vive_o_prazo_e_sai_depois(self):
+        restrito = self.pasta / "restrito"
+        self.origem = tr.Origem({"projeto/" + PROJETOS[0]: [CONTAS[0]]})
+        self.origem.publicar({f"descoberta/{PROJETOS[0]}/s1.jsonl": da_conversa(PROJETOS[0], "s1")})
+        self.rodar(cadastro=tr.Cadastro(tr.aceite(PESSOAS[0], outras=[CONTAS[0]])), restrito=restrito)
+        rodada = d.pasta_da_rodada(restrito, AGORA)
+        self.assertTrue(rodada.is_dir())
+        self.assertEqual(job._dia_mais_antigo(rodada, restrito).isoformat(), "2026-11-20")  # o dia do arquivo
+        prazo = job.PADROES["retencao"]
+        self.assertEqual(job.reter(restrito, "2026-12-20", prazo)["rodadas_da_descoberta"], 0)  # 30 dias: fica
+        self.assertTrue(rodada.is_dir())
+        self.assertEqual(job.reter(restrito, "2026-12-21", prazo)["rodadas_da_descoberta"], 1)  # 31: sai
+        self.assertFalse(rodada.exists())
+
+    def test_o_dia_no_futuro_nao_estica_o_prazo(self):
+        self.assertEqual(job._dia_do_fecho({"dia": "2027-05-01"}, AGORA), AGORA[:10])
+        self.assertEqual(job._dia_do_fecho({"dia": "2026-11-20"}, AGORA), "2026-11-20")
+        self.assertEqual(job._dia_do_fecho({"dia": "x"}, AGORA), AGORA[:10])
 
 
 if __name__ == "__main__":

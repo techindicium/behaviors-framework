@@ -558,23 +558,45 @@ def fechar_debate(conversa: dict, observador: dict, cetico: dict, termos, sal) -
     return candidatos, conta
 
 
-# D116 (2): as contagens que a sessão sobe, as do `fechar_debate`
+# D116 (2): as contagens que a sessão sobe, as do `fechar_debate`, mais o `retido_por_risco` (S2 da 7a): o candidato
+# de risco crítico fica só nesta contagem, sem tipo e sem a paráfrase
 CONTAGENS_DO_FECHO = ("padroes", "descartado_pelo_cetico", "recusado_por_prova", "recusado_por_dado",
-                      "recusado_por_termo", "recusado_por_copia", "candidatos")
+                      "recusado_por_termo", "recusado_por_copia", "retido_por_risco", "candidatos")
 
 
-def candidatos_do_fecho(entradas: list[dict], termos, sal) -> tuple[list[dict], dict]:
+def reter_criticos(entrada: dict, criticos) -> dict:
+    """S2 da crítica do escopo da D116: a forma crítica só existe como alerta, com K_ALERTA pessoas, nunca por pessoa
+    nem por conversa. A conversa do fecho perde o candidato com um `risco_tipo` dos `criticos` (os da Instalação,
+    `tipos_criticos`), que vira um "1 retido" na contagem, sem tipo. Devolve uma cópia."""
+    criticos = set(criticos)
+    retidos = [c for c in entrada["candidatos"] if c["risco_tipo"] in criticos]
+    if not retidos:
+        return entrada
+    contagem = dict(entrada["contagem"])
+    contagem["retido_por_risco"] = int(contagem.get("retido_por_risco") or 0) + len(retidos)
+    contagem["candidatos"] = int(contagem.get("candidatos") or 0) - len(retidos)
+    return {**entrada, "contagem": contagem,
+            "candidatos": [c for c in entrada["candidatos"] if c["risco_tipo"] not in criticos]}
+
+
+def candidatos_do_fecho(entradas: list[dict], termos, sal, criticos=None) -> tuple[list[dict], dict]:
     """D116 (2): (candidatos, contagens) das conversas do fecho, {conversa_id, pessoa_id, dia, contagem, candidatos},
     que a sessão já fechou (a prova e a cópia precisam do texto, que não sobe). Aqui, de novo, o que não precisa dele:
     a máscara (`dado`) e os termos proibidos de verdade, com os times do cadastro (`termo`), que a sessão não conhece.
-    O candidato entra com o motivo `fecho`, sem `refs`."""
+    O candidato entra com o motivo `fecho`, sem `refs`. S2: o de risco crítico (`criticos`; sem eles, os do Core) não
+    entra: conta só em `retido_por_risco` (o job já o tira quando guarda, `job._guardar_fecho`). Por isso o alerta
+    crítico não nasce do fecho."""
+    criticos = tipos_criticos() if criticos is None else criticos
     conta = {"conversas": len(entradas), **{f"sessao_{k}": 0 for k in CONTAGENS_DO_FECHO},
-             "recusado_por_dado": 0, "recusado_por_termo": 0, "candidatos": 0}
+             "recusado_por_dado": 0, "recusado_por_termo": 0, "retido_por_risco": 0, "candidatos": 0}
     candidatos = []
     for e in entradas:
         for k in CONTAGENS_DO_FECHO:
             conta[f"sessao_{k}"] += int(e["contagem"].get(k) or 0)
         for c in e["candidatos"]:
+            if c["risco_tipo"] in set(criticos):
+                conta["retido_por_risco"] += 1
+                continue
             campos = [c[k] for k in CAMPOS_PARAFRASE]
             if any(mascara.Mascara().texto(t) != unicodedata.normalize("NFC", t) for t in campos):
                 conta["recusado_por_dado"] += 1

@@ -314,7 +314,7 @@ def _parte_coleta(destino, fontes, ligacao, sal, config: dict, carregado_em: str
 # ------------------------------------------------------------------------------------------------ a prática (D115)
 
 def _parte_pratica(destino, pratica: dict, ligacao, sal, reler: bool, recusas: dict, restrito: Path | None = None,
-                   apagar=(), carregado_em: str = "", fecho: dict | None = None) -> tuple:
+                   apagar=(), carregado_em: str = "", fecho: dict | None = None, criticos=None) -> tuple:
     """A carga da prática, (fonte, marca, consolidado, substituir), incremental. A mesma ponta não é lida de novo (sem
     `reler`). A dona do projeto entra pelo cadastro (`ligacao`) ou, sem ele, pela lista fechada `contas`. As recusas
     por arquivo vão a `recusas[pratica]`. D116 (2): com o `restrito` (só com cadastro: sem ele, a descoberta não
@@ -332,7 +332,7 @@ def _parte_pratica(destino, pratica: dict, ligacao, sal, reler: bool, recusas: d
     linhas, recusas[FONTE_PRATICA] = pratica_mod.ler(origem, identidade_de, sal, pratica["aceite_ref"], ponta)
     if restrito is not None and fecho is not None:
         fecho.update(_guardar_fecho(restrito, *pratica_mod.ler_fecho(origem, identidade_de, sal, ponta), apagar,
-                                    carregado_em))
+                                    carregado_em, criticos))
     return FONTE_PRATICA, marca, linhas, False
 
 
@@ -341,14 +341,26 @@ def _parte_pratica(destino, pratica: dict, ligacao, sal, reler: bool, recusas: d
 VISTAS_DO_FECHO = "fecho-vistas.txt"
 
 
-def _guardar_fecho(restrito: Path, entradas: list[dict], recusas: list[str], apagar, carregado_em: str) -> dict:
+def _dia_do_fecho(e: dict, carregado_em: str) -> str:
+    """S3 da crítica do escopo da D116: o dia de uma conversa do fecho é o `dia` do arquivo (o da conversa), como o da
+    pasta de coleta; nunca depois do dia em que chegou (um `dia` no futuro não estica o prazo)."""
+    dia = e.get("dia")
+    return min(dia, carregado_em[:10]) if isinstance(dia, str) and _DIA.fullmatch(dia) else carregado_em[:10]
+
+
+def _guardar_fecho(restrito: Path, entradas: list[dict], recusas: list[str], apagar, carregado_em: str,
+                   criticos=None) -> dict:
     """Guarda as conversas do fecho ainda não vistas, por pessoa (o apagar tira a pasta dela), e devolve só
-    contagens. Quem pediu para apagar não entra."""
+    contagens. Quem pediu para apagar não entra. S2 da D116: o candidato de risco crítico (`criticos`, os da
+    Instalação) não chega ao restrito; fica só no `retido_por_risco`. S3: a pasta é a do dia da conversa
+    (`_dia_do_fecho`), e o prazo das conversas conta dali."""
+    criticos = descoberta.tipos_criticos() if criticos is None else criticos
     arquivo = descoberta.arquivo_do_estado(restrito).parent / VISTAS_DO_FECHO
     vistas = set(arquivo.read_bytes().decode("utf-8").split()) if arquivo.is_file() else set()
-    novas = [e for e in entradas if e["conversa_id"] not in vistas and e["pessoa_id"] not in set(apagar)]
+    novas = [descoberta.reter_criticos(e, criticos) for e in entradas
+             if e["conversa_id"] not in vistas and e["pessoa_id"] not in set(apagar)]
     for e in novas:
-        pasta = restrito / "fecho" / carregado_em[:10] / e["pessoa_id"]
+        pasta = restrito / "fecho" / _dia_do_fecho(e, carregado_em) / e["pessoa_id"]
         pasta.mkdir(parents=True, exist_ok=True)
         (pasta / f"{e['conversa_id']}.json").write_bytes(json.dumps(e, ensure_ascii=False).encode("utf-8") + b"\n")
     arquivo.parent.mkdir(parents=True, exist_ok=True)
@@ -356,12 +368,13 @@ def _guardar_fecho(restrito: Path, entradas: list[dict], recusas: list[str], apa
     motivos: dict[str, int] = {}
     for r in recusas:
         motivos[r] = motivos.get(r, 0) + 1
-    return {"lidas": len(entradas), "guardadas": len(novas), "recusadas": len(recusas), "motivos": motivos}
+    return {"lidas": len(entradas), "guardadas": len(novas), "recusadas": len(recusas), "motivos": motivos,
+            "retidos_por_risco": sum(int(e["contagem"].get("retido_por_risco") or 0) for e in novas)}
 
 
 def fecho_pendente(restrito: Path) -> tuple[list[dict], list[Path]]:
     """D116 (2): (as conversas do fecho que esperam a rodada, os arquivos delas). Cada uma leva `chegou`, o dia da
-    pasta, que conta o prazo dela na rodada (`_dia_mais_antigo`)."""
+    pasta (S3: o da conversa, `_dia_do_fecho`), que conta o prazo dela na rodada (`_dia_mais_antigo`)."""
     entradas, arquivos = [], []
     for a in sorted((restrito / "fecho").glob("*/*/*.json")):
         if _DIA.fullmatch(a.parent.parent.name):
@@ -427,9 +440,10 @@ def _dia_mais_antigo(rodada: Path, restrito: Path) -> dt.date:
         ids = [a["conversa_id"] for a in lida] if isinstance(lida, list) else []
     except (OSError, ValueError, KeyError, TypeError):
         ids = []
-    # D116 (2): o fecho da rodada conta do dia em que chegou (a pasta `fecho/<dia>`), como a conversa da coleta
-    chegadas = [dt.date.fromisoformat(e["chegou"]) for e in descoberta.ler_fecho(rodada)
-                if isinstance(e.get("chegou"), str) and _DIA.fullmatch(e["chegou"])]
+    # D116 (2), S3 da 7a: o fecho da rodada conta do dia da conversa (o `dia` do arquivo), nunca depois do dia da
+    # pasta `fecho/<dia>` em que esperou, como a conversa da coleta; sem dia legível, a rodada vence na hora
+    chegadas = [dt.date.fromisoformat(_dia_do_fecho(e, e["chegou"])) if isinstance(e.get("chegou"), str)
+                and _DIA.fullmatch(e["chegou"]) else dt.date.min for e in descoberta.ler_fecho(rodada)]
     if not ids and chegadas:
         return min(chegadas + [dt.date.fromisoformat(rodada.name)])
     if not ids:  # a rodada com amostra vazia não fica aberta: a sem amostrada sai na hora (`sem_amostra`)
@@ -647,7 +661,8 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
         fecho: dict = {}
         try:
             cargas.append(_parte_pratica(destino, pratica, ligacao, sal, reler, recusas_da_fonte,
-                                         restrito if cadastro is not None else None, apagar, carregado_em, fecho))
+                                         restrito if cadastro is not None else None, apagar, carregado_em, fecho,
+                                         descoberta.tipos_criticos(cfg.get("descoberta"))))
             if fecho:
                 resumo["fecho"] = fecho
         except tabelas_pessoas.ErroDoDestino:
