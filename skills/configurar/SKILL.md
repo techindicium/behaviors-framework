@@ -48,7 +48,7 @@ Leia `references/telemetria.md` antes deste passo.
 
 A seção `modelo` é a que o job lê:
 - `modo`: `sessao` (o padrão: a sessão de quem opera lê os dossiês e escreve os julgamentos) ou `api` (o job chama o modelo pela conta da empresa, e o custo de cada rodada vai à tabela de custo).
-- No `api`: `provedor` (o nome de um adaptador `plataforma/pessoas/adaptadores/modelo_<provedor>.py`), `variavel_credencial` (o **nome** da variável de ambiente da credencial), e os opcionais `juizes`, `orcamento_tokens_juiz` e os do adaptador (`modelo`, `endpoint`...). A credencial fica no cofre, gravada pelo admin num terminal à parte; a configuração guarda só o nome da chave, em `plataforma.chave_do_modelo`.
+- No `api`: `provedor` (o nome de um adaptador `plataforma/pessoas/adaptadores/modelo_<provedor>.py`), `variavel_credencial` (o **nome** da variável de ambiente da credencial), e os opcionais `juizes`, `orcamento_tokens_juiz`, `orcamento_tokens_descoberta` (o teto da descoberta pela carga inteira; quando acaba, a rodada segue na carga seguinte) e os do adaptador (`modelo`, `endpoint`...). A `variavel_credencial` não pode ser um nome que já existe no ambiente do job (o do token da prática, os do sistema, os da plataforma): o job recusa antes de ler o cofre. A credencial fica no cofre, gravada pelo admin num terminal à parte; a configuração guarda só o nome da chave, em `plataforma.chave_do_modelo`.
 
 ### 5. O cadastro de quem está no escopo
 

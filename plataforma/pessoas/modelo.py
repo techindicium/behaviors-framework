@@ -52,11 +52,20 @@ MODOS = ("sessao", "api")
 MODO_PADRAO = "sessao"
 JUIZES = (1, 4)
 # as chaves que o núcleo lê; as outras vão ao adaptador do provedor
-DO_NUCLEO = ("modo", "provedor", "variavel_credencial", "juizes", "orcamento_tokens_juiz")
+# (crítica da fase 7: o `orcamento_tokens_descoberta` mora aqui também, ao lado do do juiz, para chegar ao job pelo
+# arquivo do modelo; vale pela carga inteira da descoberta, e o da configuração de topo do job, quando vem, ganha)
+DO_NUCLEO = ("modo", "provedor", "variavel_credencial", "juizes", "orcamento_tokens_juiz",
+             "orcamento_tokens_descoberta")
 PADRAO_CONFIG = {"modo": MODO_PADRAO, "provedor": None, "variavel_credencial": VARIAVEL_CREDENCIAL, "juizes": 1,
-                 "orcamento_tokens_juiz": None}
+                 "orcamento_tokens_juiz": None, "orcamento_tokens_descoberta": None}
 _PROVEDOR = re.compile(r"[a-z][a-z0-9_]{0,31}")
 _VARIAVEL = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
+# crítica da fase 7: os nomes que a credencial do modelo não pode tomar (gravada por cima durante a carga, e apagada
+# depois): os do sistema e do Python, e o do token da prática (que vai a outro serviço). O ponto de entrada do job de
+# cada plataforma recusa também os dela e os que já existem no ambiente (`nome_livre`)
+RESERVADAS = frozenset({"PATH", "HOME", "USER", "SHELL", "PWD", "TMP", "TEMP", "TMPDIR", "LANG", "TZ", "PYTHONPATH",
+                        "PYTHONHOME", "PYTHONSTARTUP", "PYTHONSAFEPATH", "BEP_PRATICA_TOKEN"})
+_PREFIXOS_RESERVADOS = ("LC_", "PYTHON")
 
 
 class ModeloSemCredencial(Exception):
@@ -64,7 +73,33 @@ class ModeloSemCredencial(Exception):
 
 
 class ModeloFalhou(Exception):
-    """Uma chamada falhou. A mensagem só tem o tipo da exceção do transporte."""
+    """Uma chamada falhou. A mensagem só tem o tipo da exceção do transporte. Quando o serviço respondeu e cobrou (a
+    resposta cortada no limite de tokens, ou recusada), `uso` traz o uso já normalizado (o modelo e os tokens, sem
+    texto) e `motivo` diz qual dos dois (`SEM_FIM`): a falha que se repete a cada chamada (crítica da fase 7)."""
+
+    def __init__(self, mensagem: str, uso: dict | None = None, motivo: str | None = None):
+        super().__init__(mensagem)
+        self.uso, self.motivo = uso, motivo
+
+
+# a resposta que o serviço cobrou e não serve, e que volta igual a cada chamada: cortada no limite de tokens, ou
+# recusada pelo modelo (ou pelo filtro do serviço). O adaptador a levanta com `uso` e `motivo` (um destes)
+SEM_FIM = ("cortada", "recusada")
+
+
+def _uso_da_falha(e: Exception) -> tuple[dict | None, str | None]:
+    """(uso normalizado, motivo) que o adaptador pôs na exceção; (None, None) quando não há, ou não está no formato."""
+    uso, motivo = getattr(e, "uso", None), getattr(e, "motivo", None)
+    if motivo not in SEM_FIM:
+        motivo = None
+    if not isinstance(uso, dict):
+        return None, motivo
+    try:
+        n = normalizar({**uso, "texto": ""})
+    except ModeloFalhou:
+        return None, motivo
+    n.pop("texto")  # só o modelo e os tokens: a resposta não serve e não segue
+    return n, motivo
 
 
 class Modelo:
@@ -81,13 +116,26 @@ class Modelo:
             else:
                 r = self.transporte.enviar(credencial, sistema, pedido, esquema)
         except Exception as e:
-            raise ModeloFalhou(f"a chamada ao modelo falhou ({type(e).__name__})") from None
+            uso, motivo = _uso_da_falha(e)
+            raise ModeloFalhou(f"a chamada ao modelo falhou ({type(e).__name__})", uso, motivo) from None
         finally:
             credencial = None
         return normalizar(r)
 
 
 # ------------------------------------------------------------------------------------------------ a configuração
+
+def reservada(nome: str, outras=()) -> bool:
+    """O nome é um dos `RESERVADAS` (ou começa por um prefixo reservado), ou um dos `outras` que o chamador junta."""
+    return nome in RESERVADAS or nome in set(outras) or nome.startswith(_PREFIXOS_RESERVADOS)
+
+
+def nome_livre(nome: str, outras=(), prefixos=(), ambiente=None) -> bool:
+    """O nome serve para a credencial no ponto de entrada do job: não é reservado (os do núcleo, `outras` e os
+    `prefixos` da plataforma) nem existe já no `ambiente` (o `os.environ`, por padrão)."""
+    ambiente = os.environ if ambiente is None else ambiente
+    return not (reservada(nome, outras) or nome.startswith(tuple(prefixos)) or nome in ambiente)
+
 
 def conferir_config(config) -> dict:
     """A configuração do modelo com os padrões. Erro com texto fixo (de `textos/`), nunca com o valor."""
@@ -103,11 +151,16 @@ def conferir_config(config) -> dict:
             raise ValueError(texto("modelo.config.provedor"))
     if not isinstance(c["variavel_credencial"], str) or not _VARIAVEL.fullmatch(c["variavel_credencial"]):
         raise ValueError(texto("modelo.config.variavel_credencial"))
+    if reservada(c["variavel_credencial"]):
+        raise ValueError(texto("modelo.config.variavel_reservada"))
     if c["juizes"] not in JUIZES or isinstance(c["juizes"], bool):
         raise ValueError(texto("modelo.config.juizes"))
     o = c["orcamento_tokens_juiz"]
     if o is not None and (isinstance(o, bool) or not isinstance(o, int) or o < 1):
         raise ValueError(texto("modelo.config.orcamento"))
+    o = c["orcamento_tokens_descoberta"]
+    if o is not None and (isinstance(o, bool) or not isinstance(o, int) or o < 1):
+        raise ValueError(texto("modelo.config.orcamento_descoberta"))
     return c
 
 
@@ -197,11 +250,21 @@ def julgar_dossies(linhas_dossies, modelo: Modelo, validar, orcamento: int | Non
     if orcamento is not None and (isinstance(orcamento, bool) or not isinstance(orcamento, int) or orcamento < 0):
         raise ValueError("orcamento: um inteiro de tokens, de 0 em diante, ou nulo")
     julgados, uso = [], {}
+    # `sem_fim`: o dossiê cuja chamada o serviço cobrou e não serve (cortada ou recusada; `SEM_FIM`), que volta igual
+    # a cada carga: quem chama o marca para não pagar de novo (crítica da fase 7). `falhas` são as outras
     resumo = {"dossies": len(dossies), "malformadas": malformadas, "julgados": 0, "segunda_volta": 0,
-              "recusados": 0, "falhas": 0, "fora_por_orcamento": 0, "tokens": 0}
+              "recusados": 0, "falhas": 0, "sem_fim": 0, "fora_por_orcamento": 0, "tokens": 0}
 
     def acabou() -> bool:
         return orcamento is not None and resumo["tokens"] >= orcamento
+
+    def somar(dimensao: str, r: dict) -> None:
+        resumo["tokens"] += _gasto(r)
+        u = uso.setdefault((dimensao, r["modelo"]), {"dimensao": dimensao, "modelo": r["modelo"],
+                                                     "chamadas": 0, **{t: 0 for t in TOKENS}})
+        u["chamadas"] += 1
+        for t in TOKENS:
+            u[t] += r[t]
 
     for i, (dimensao, caminho) in enumerate(dossies):
         if acabou():
@@ -215,18 +278,20 @@ def julgar_dossies(linhas_dossies, modelo: Modelo, validar, orcamento: int | Non
                     pedido + "\n\n" + NOTA_DA_SEGUNDA_VOLTA + "\n" + "\n".join(f"- {e}" for e in erros))
                 r = modelo.chamar(sistema, volta_pedido, esquema)
                 voltas += 1
-                resumo["tokens"] += _gasto(r)
-                u = uso.setdefault((dimensao, r["modelo"]), {"dimensao": dimensao, "modelo": r["modelo"],
-                                                             "chamadas": 0, **{t: 0 for t in TOKENS}})
-                u["chamadas"] += 1
-                for t in TOKENS:
-                    u[t] += r[t]
-                erros = list(validar(r["texto"]))
+                somar(dimensao, r)
+                try:
+                    erros = list(validar(r["texto"]))
+                except (TypeError, ValueError, KeyError, AttributeError, IndexError):
+                    # crítica da fase 7: o validador que tropeça num tipo inesperado recusa a resposta (volta uma vez,
+                    # como as outras) em vez de derrubar a rodada e perder o uso já somado
+                    erros = ["a resposta está fora do formato: responda só o objeto pedido, com os tipos do esquema"]
                 if not erros:
                     texto = r["texto"]
                     break
-        except ModeloFalhou:
-            resumo["falhas"] += 1
+        except ModeloFalhou as e:
+            if e.uso is not None:  # o serviço cobrou: o uso vai ao custo e desconta o orçamento
+                somar(dimensao, e.uso)
+            resumo["sem_fim" if e.motivo else "falhas"] += 1
             continue
         if texto is not None:
             julgados.append({"dimensao": dimensao, "caminho": caminho, "texto": texto, "voltas": voltas})

@@ -35,12 +35,16 @@ import juiz_pessoas as jp
 import modelo as modelo_mod
 
 ETAPA = "juiz"
-SITUACOES = ("consolidado", "recusado", "falhou", "fora_por_orcamento", "nao_terminou")
+SITUACOES = ("consolidado", "recusado", "falhou", "fora_por_orcamento", "nao_terminou", "sem_fim",
+             "maior_que_o_orcamento")
 # a P que não terminou por um motivo que se repete (a resposta fora do formato duas vezes, o consolidar que não fecha)
 # ganha esta marca e não volta ao juiz na rodada seguinte: o custo não se repete a cada carga. A marca guarda o par
 # (`versao_juiz`, `versao_catalogo`) e só vale com ele (`marca_vale`): com o catálogo ou o juiz novo, ou no `rejulgar`
-# do job, a conversa volta ao juiz (crítica da fase 4)
+# do job, a conversa volta ao juiz (crítica da fase 4). Crítica da fase 7: também a resposta que o serviço cobrou e
+# não serve (cortada no limite de tokens ou recusada: `sem_fim`) e a conversa que não coube no orçamento inteiro da
+# rodada (`maior_que_o_orcamento`); esta guarda o orçamento e volta quando a rodada tem um maior (ou nenhum)
 MARCA_NAO_TERMINOU = "nao_terminou.txt"
+MARCADAS = ("recusado", "nao_terminou", "sem_fim", "maior_que_o_orcamento")
 _SEM_CAMINHO = ("eventos", "resto", "faixas", "partes", "saida", "volta")
 
 PREAMBULO = """# Modo sem sessão
@@ -204,9 +208,10 @@ def para_conversa_2(linhas: list[dict], pessoa_id: str) -> list[dict] | None:
     return None if contrato.validar_conversa(linhas) else linhas
 
 
-def marca_vale(P: Path, versao_catalogo: str) -> bool:
+def marca_vale(P: Path, versao_catalogo: str, orcamento: int | None = None) -> bool:
     """A P tem a marca `nao_terminou.txt` com o par de versões desta rodada. A marca de outro par, ou a antiga (só a
-    situação, sem o par), não vale: a conversa volta ao juiz."""
+    situação, sem o par), não vale: a conversa volta ao juiz. A de `maior_que_o_orcamento` só vale enquanto o
+    `orcamento` da rodada (o `orcamento_tokens_juiz`) não passa do que ela guardou: com um maior, ou sem teto, volta."""
     arq = P / MARCA_NAO_TERMINOU
     if not arq.is_file():
         return False
@@ -214,20 +219,30 @@ def marca_vale(P: Path, versao_catalogo: str) -> bool:
         m = json.loads(arq.read_bytes().decode("utf-8"))
     except ValueError:
         return False
-    return isinstance(m, dict) and (m.get("versao_juiz"), m.get("versao_catalogo")) == (jp.VERSAO_JUIZ,
-                                                                                           versao_catalogo)
+    if not isinstance(m, dict) or (m.get("versao_juiz"), m.get("versao_catalogo")) != (jp.VERSAO_JUIZ,
+                                                                                          versao_catalogo):
+        return False
+    if m.get("situacao") == "maior_que_o_orcamento":
+        guardado = m.get("orcamento")
+        return (orcamento is not None and isinstance(guardado, int) and not isinstance(guardado, bool)
+                and orcamento <= guardado)
+    return True
 
 
 def julgar_conversa(linhas: list[dict], P: Path, conversa_id: str, modelo, orcamento: int | None = None,
-                    juizes: int = 1, sistema: str | None = None, catalogo_pasta=None) -> dict:
+                    juizes: int = 1, sistema: str | None = None, catalogo_pasta=None,
+                    orcamento_inteiro: bool = False, usos: list | None = None) -> dict:
     """Prepara P, julga a primeira leitura, a segunda que o consolidar pedir, e consolida. Devolve {situacao, tokens,
     chamadas, segunda_volta, uso}, sem texto. A P de antes (uma rodada que parou no meio) sai e é refeita.
-    `ModeloSemCredencial` sobe: sem credencial, nada roda."""
+    `ModeloSemCredencial` sobe: sem credencial, nada roda. `orcamento_inteiro`: o `orcamento` é o da rodada inteira
+    (nada foi gasto antes); se ainda assim acabar, a conversa não cabe nele e fica marcada (`maior_que_o_orcamento`).
+    `usos`, quando vem, recebe o uso de cada chamada assim que ela volta (o de quem chama não se perde numa exceção)."""
     if P.exists():
         shutil.rmtree(P)
     sistema = sistema if sistema is not None else sistema_do_juiz()
     conta = {"tokens": 0, "chamadas": 0, "segunda_volta": 0}
-    usos: list[dict] = []
+    usos = [] if usos is None else usos
+    inicio = len(usos)
 
     def um(arq: Path) -> str | None:
         restante = None if orcamento is None else max(orcamento - conta["tokens"], 0)
@@ -238,20 +253,25 @@ def julgar_conversa(linhas: list[dict], P: Path, conversa_id: str, modelo, orcam
         usos.extend(r["uso"])
         if r["julgados"]:
             return None
-        for chave, situacao in (("fora_por_orcamento", "fora_por_orcamento"), ("falhas", "falhou"),
-                                ("recusados", "recusado")):
-            if r["resumo"][chave]:
+        for chave, situacao in (("fora_por_orcamento", "fora_por_orcamento"), ("sem_fim", "sem_fim"),
+                                ("falhas", "falhou"), ("recusados", "recusado")):
+            if r["resumo"].get(chave):
+                if situacao == "fora_por_orcamento" and orcamento_inteiro and orcamento is not None:
+                    return "maior_que_o_orcamento"  # nem o orçamento inteiro da rodada basta: não volta toda carga
                 return situacao
         return "nao_terminou"
 
     def fim(situacao: str) -> dict:
-        if situacao in ("recusado", "nao_terminou"):
-            (P / MARCA_NAO_TERMINOU).write_bytes(json.dumps(
-                {"situacao": situacao, "versao_juiz": jp.VERSAO_JUIZ,
-                 "versao_catalogo": catalogo.versao_catalogo(catalogo_pasta)}, sort_keys=True).encode("utf-8"))
+        if situacao in MARCADAS:
+            marca = {"situacao": situacao, "versao_juiz": jp.VERSAO_JUIZ,
+                     "versao_catalogo": catalogo.versao_catalogo(catalogo_pasta)}
+            if situacao == "maior_que_o_orcamento":
+                marca["orcamento"] = orcamento
+            P.mkdir(parents=True, exist_ok=True)
+            (P / MARCA_NAO_TERMINOU).write_bytes(json.dumps(marca, sort_keys=True).encode("utf-8"))
         elif situacao != "consolidado":  # a falha do serviço e o orçamento tentam de novo na próxima carga
             shutil.rmtree(P, ignore_errors=True)
-        return {"situacao": situacao, **conta, "uso": modelo_mod.somar_uso(usos, ETAPA)}
+        return {"situacao": situacao, **conta, "uso": modelo_mod.somar_uso(usos[inicio:], ETAPA)}
 
     for arq in jp.preparar(linhas, P, juizes, conversa_id, catalogo_pasta):
         parou = um(arq)

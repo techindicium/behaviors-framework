@@ -13,7 +13,8 @@ Só biblioteca padrão: a requisição sai por HTTP cru (`urllib`), porque o mó
 - **o uso:** `usage.prompt_tokens` e `completion_tokens`; o cache lido, quando vem (`prompt_tokens_details.cached_tokens`),
   sai da entrada e vai ao `tokens_cache_lido`. O cache gravado não vem: fica 0;
 - **erros:** o status HTTP, o corte por tamanho (`finish_reason: length`) e o filtro (`content_filter`) viram
-  `ErroDoServico` com texto fixo. Nunca o corpo da resposta, o pedido nem o token;
+  `ErroDoServico` com texto fixo. Nunca o corpo da resposta, o pedido nem o token. No corte e no filtro, a exceção
+  leva o uso (sem texto) e o motivo, que o `modelo.Modelo` passa adiante (crítica da fase 7);
 - **nenhum teste usa a rede:** `enviar_http` é injetável, e o padrão (`_enviar_urllib`) só roda na Instalação.
 
 A_CONFIRMAR na fase 8 (com o `get-open-api` do endpoint da Instalação): o formato exato da resposta do Claude servido
@@ -35,7 +36,13 @@ _MODELO = re.compile(r"[a-z0-9][a-z0-9.-]{0,63}")
 
 
 class ErroDoServico(Exception):
-    """O serviço não respondeu como devia. A mensagem é fixa: nunca o corpo da resposta nem o token."""
+    """O serviço não respondeu como devia. A mensagem é fixa: nunca o corpo da resposta nem o token. No corte e no
+    filtro, o serviço cobrou: `uso` leva o modelo e os tokens (sem texto) e `motivo` (`cortada` ou `recusada`), para o
+    `modelo.Modelo` somar ao custo e marcar a conversa (crítica da fase 7)."""
+
+    def __init__(self, mensagem: str, uso: dict | None = None, motivo: str | None = None):
+        super().__init__(mensagem)
+        self.uso, self.motivo = uso, motivo
 
 
 def _enviar_urllib(url: str, cabecalhos: dict, corpo: bytes) -> tuple[int, bytes]:
@@ -99,20 +106,21 @@ class Adaptador:
             entrada, saida = usos.get("prompt_tokens"), usos.get("completion_tokens")
         except (ValueError, KeyError, TypeError, IndexError, AttributeError):
             raise ErroDoServico("a resposta do serviço está fora do formato") from None
+        detalhes = usos.get("prompt_tokens_details")
+        lido = (_inteiro(detalhes.get("cached_tokens")) if isinstance(detalhes, dict) else None) or 0
+        entrada = _inteiro(entrada)
+        uso = {"modelo": self.modelo, "tokens_entrada": None if entrada is None else max(entrada - lido, 0),
+               "tokens_saida": _inteiro(saida), "tokens_cache_lido": lido,
+               "tokens_cache_gravado_5m": 0, "tokens_cache_gravado_1h": 0}
+        # o corte e o filtro vêm depois do uso: o serviço cobrou, e o uso segue na exceção (crítica da fase 7)
         if fim == "length":
-            raise ErroDoServico("a resposta foi cortada no limite de tokens")
+            raise ErroDoServico("a resposta foi cortada no limite de tokens", uso, "cortada")
         if fim == "content_filter":
-            raise ErroDoServico("o modelo recusou o pedido")
+            raise ErroDoServico("o modelo recusou o pedido", uso, "recusada")
         if isinstance(conteudo, list):  # em blocos: só os de texto
             texto = "".join(b.get("text", "") for b in conteudo if isinstance(b, dict) and b.get("type") == "text")
         elif isinstance(conteudo, str):
             texto = conteudo
         else:
             raise ErroDoServico("a resposta do serviço está fora do formato")
-        detalhes = usos.get("prompt_tokens_details")
-        lido = (_inteiro(detalhes.get("cached_tokens")) if isinstance(detalhes, dict) else None) or 0
-        entrada = _inteiro(entrada)
-        return {"texto": texto, "modelo": self.modelo,
-                "tokens_entrada": None if entrada is None else max(entrada - lido, 0),
-                "tokens_saida": _inteiro(saida), "tokens_cache_lido": lido,
-                "tokens_cache_gravado_5m": 0, "tokens_cache_gravado_1h": 0}
+        return {"texto": texto, **uso}

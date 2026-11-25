@@ -1814,10 +1814,12 @@ def validador(rodada: Path, etapa: str, chave: str, nomes_catalogo=()):
 
 
 def responder_com_modelo(rodada: Path, etapa: str, modelo, orcamento: int | None, nomes_catalogo=(),
-                         sistema: str = "") -> dict:
+                         sistema: str = "", usos: list | None = None) -> dict:
     """O modo automático de um passo: um `modelo.julgar_dossies` por pedido, com o validador dele, e o orçamento em
     tokens descontado a cada um. Cada chamada leva o esquema da etapa (`esquema_da_etapa`), e a resposta passa pelo
-    validador mesmo assim. Grava as respostas válidas. {resumo, uso}; o uso vai ao custo na etapa `descoberta`."""
+    validador mesmo assim. Grava as respostas válidas. {resumo, uso}; o uso vai ao custo na etapa `descoberta`.
+    Crítica da fase 7: o pedido que já tem resposta (a rodada que parou no orçamento e segue noutra carga) não é pago
+    de novo; e `usos`, quando vem, recebe o uso de cada pedido assim que ele volta (não se perde numa exceção)."""
     rodada = Path(rodada)
     esquema = esquema_da_etapa(etapa)
     lista = (rodada / f"pedidos-{etapa}.txt").read_bytes().decode("utf-8")
@@ -1825,13 +1827,19 @@ def responder_com_modelo(rodada: Path, etapa: str, modelo, orcamento: int | None
     resumo = {"pedidos": len(pedidos), "respondidos": 0, "sem_resposta": 0, "fora_por_orcamento": 0, "tokens": 0}
     uso: dict[str, dict] = {}
     for i, (_, caminho) in enumerate(pedidos):
+        chave = Path(caminho).stem
+        if (rodada / "respostas" / etapa / f"{chave}.json").is_file():
+            resumo["respondidos"] += 1
+            continue
         restante = None if orcamento is None else orcamento - resumo["tokens"]
         if restante is not None and restante <= 0:
-            resumo["fora_por_orcamento"] = len(pedidos) - i
+            resumo["fora_por_orcamento"] = sum(not (rodada / "respostas" / etapa / f"{Path(c).stem}.json").is_file()
+                                               for _, c in pedidos[i:])
             break
-        chave = Path(caminho).stem
         r = modelo_mod.julgar_dossies([(etapa, caminho)], modelo, validador(rodada, etapa, chave, nomes_catalogo),
                                       restante, sistema, esquema=esquema)
+        if usos is not None:
+            usos.extend(r["uso"])
         resumo["tokens"] += r["resumo"]["tokens"]
         for j in r["julgados"]:
             gravar_resposta(rodada, etapa, chave, j["texto"])

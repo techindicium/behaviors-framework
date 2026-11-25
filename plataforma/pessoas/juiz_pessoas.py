@@ -316,6 +316,13 @@ def _onde(eventos: list[dict], trecho: str, menos: str) -> tuple[str, int] | Non
     return None
 
 
+def _texto_ou_nada(v):
+    """O valor quando é texto; senão None. A resposta do modelo pode trazer uma lista ou um objeto onde o formato pede
+    um texto: como chave de dicionário, isso levantaria TypeError e derrubaria a conferência (crítica da fase 7). Assim,
+    o valor fora do tipo vira só um erro da resposta."""
+    return v if isinstance(v, str) else None
+
+
 def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
     """Os erros de um item do `julgamento-pessoa/1`, sem o texto do trecho (o erro diz onde, nunca o que)."""
     nome = comp["name"]
@@ -338,9 +345,9 @@ def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
         if oc.get("responsavel") != "pessoa":
             erros.append(f"{onde}: responsavel deve ser \"pessoa\"")
         v = oc.get("veredito")
-        if v not in contrato.VEREDITOS:
+        if _texto_ou_nada(v) not in contrato.VEREDITOS:
             erros.append(f"{onde}: veredito deve ser true, false ou na")
-        if oc.get("ref") not in por_id:
+        if _texto_ou_nada(oc.get("ref")) not in por_id:
             erros.append(f"{onde}: ref fora da conversa")
         cits = oc.get("citacoes")
         if not isinstance(cits, list) or not cits:
@@ -350,7 +357,7 @@ def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
             if not isinstance(c, dict) or set(c) - CAMPOS_CITACAO:
                 erros.append(f"{onde}: cada citação é só {{ref, trecho_literal}}")
                 continue
-            ref, t = c.get("ref"), c.get("trecho_literal")
+            ref, t = _texto_ou_nada(c.get("ref")), c.get("trecho_literal")
             if ref not in por_id:
                 erros.append(f"{onde}: citação com ref fora da conversa")
                 continue
@@ -369,7 +376,7 @@ def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
                              f"{onde}: o trecho não está no evento nem em outro da conversa; copie-o do `texto` do "
                              f"evento (linha {linha[ref]} do eventos.jsonl)")
         if v == "false":
-            ato = oc.get("ato_ref")
+            ato = _texto_ou_nada(oc.get("ato_ref"))
             if ato not in por_id or not ato_da_pessoa(por_id[ato]):
                 erros.append(f"{onde}: `false` pede o `ato_ref` de um ato da pessoa (a fala dela, a resposta a um "
                              f"widget ou a decisão de permissão), e nunca a fala do assistente (D83)")
@@ -383,7 +390,7 @@ def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
             if oc.get("motivo_na") is not None:
                 erros.append(f"{onde}: motivo_na só vai no `na`")
         elif v == "na":
-            if oc.get("motivo_na") not in MOTIVOS_DO_JUIZ:
+            if _texto_ou_nada(oc.get("motivo_na")) not in MOTIVOS_DO_JUIZ:
                 erros.append(f"{onde}: `na` pede o motivo_na: escopo, sem_gatilho, lacuna ou nao_julgavel")
         elif v == "true" and oc.get("motivo_na") is not None:
             erros.append(f"{onde}: motivo_na só vai no `na`")
@@ -411,7 +418,7 @@ def validar_arquivo(j: object, comps: list[dict], eventos: list[dict], dimensao:
     por_nome = {c["name"]: c for c in comps}
     vistos = set()
     for item in itens:
-        nome = item.get("comportamento") if isinstance(item, dict) else None
+        nome = _texto_ou_nada(item.get("comportamento")) if isinstance(item, dict) else None
         if nome not in por_nome:
             erros.append(f"behavior fora do dossiê: {str(nome)[:60]}")
             continue
