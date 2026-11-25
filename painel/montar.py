@@ -318,12 +318,25 @@ PADROES = (
 FORMAS = {
     "alternativas": (("duplicata", "Pede opções antes de escolher", "Quer ver caminhos diferentes antes de decidir.",
                       "boa_pratica", None),),
+    "falha-anterior": (("variante", "Lembra o erro de antes sem o exemplo", "Diz à IA o que deu errado da última vez, "
+                        "sem colar o resultado.", "boa_pratica", None),
+                       ("duplicata", "Mostra o erro anterior numa captura", "Descreve o erro antigo com uma captura de "
+                        "tela.", "boa_pratica", None)),
     "descreve": (("catalogo", "Pede que a IA pergunte antes de começar", "Abre o pedido pedindo as perguntas que a IA "
                   "precisar.", "boa_pratica", "Completa a descrição do pedido pelas perguntas da IA."),
                  ("catalogo", "Dá o formato da saída com um modelo", "Cola um modelo do resultado esperado.",
                   "boa_pratica", "É um jeito de descrever o resultado esperado com exemplo.")),
     "aponta": (("catalogo", "Cola a mensagem de erro inteira", "Mostra o erro completo, sem cortar.", "boa_pratica",
                 "Aponta o erro com a mensagem que o sistema deu."),),
+}
+# D122: a contagem de cada forma no total da janela (`descoberta_forma`), na ordem do original (só no grupo novo) e
+# das formas de FORMAS. (ocorrências do sorteio, pessoas em faixa), ou None na célula protegida: em "falha-anterior",
+# as duas formas com poucas pessoas saem ocultas juntas, e o original fica à vista. Somam o `ocorrencias_sorteio`
+CONTAGEM_FORMAS = {
+    "alternativas": ((26, "10-19"), (8, "5-9")),
+    "falha-anterior": ((17, "5-9"), None, None),
+    "descreve": ((16, "10-19"), (11, "5-9")),
+    "aponta": ((15, "10-19"),),
 }
 TRECHOS = {
     "pessoa-descreve-o-pedido": (("praticou", None, "Quero o resumo do mês por região, em tabela, como o exemplo que "
@@ -375,9 +388,24 @@ TRECHOS_SHADOW = {
 }
 
 
-def _descoberta() -> tuple[list[dict], list[dict]]:
-    candidatos, variantes = [], []
+def _pontos(num: int, den: int) -> int:
+    return (200 * num + den) // (2 * den)
+
+
+def _descoberta() -> tuple[list[dict], list[dict], list[dict]]:
+    candidatos, variantes, formas = [], [], []
     for (rot, como, tit, desc, parece, sit, rel, sorteio, sinal, pessoas, times, ini) in PADROES:
+        ids = ([(_gid(rot), "original")] if como == "visivel" else []) + [
+            (_gid(rot + str(n), "v-"), "variante") for n in range(len(FORMAS.get(rot, ())))]
+        if rot in CONTAGEM_FORMAS:
+            assert len(ids) == len(CONTAGEM_FORMAS[rot]), rot
+            assert sum(c[0] for c in CONTAGEM_FORMAS[rot] if c) <= sorteio, rot
+        for (fid, tipo), conta in zip(ids, CONTAGEM_FORMAS.get(rot, ())):
+            formas.append({"grupo_id": _gid(rot), "forma_id": fid, "forma_tipo": tipo,
+                           "ocorrencias_sorteio": conta[0] if conta else None,
+                           "pct_do_grupo": _pontos(conta[0], sorteio) if conta else None,
+                           "pessoas_distintas": conta[1] if conta else None, "suprimida": conta is None,
+                           "motivo_supressao": None if conta else "protecao"})
         boa = sorteio if parece == "boa_pratica" else sorteio // 2
         candidatos.append({"grupo_id": _gid(rot), "publicado_como": como, "titulo": tit, "descricao": desc,
                            "parece": parece, "situacao": sit, "relacionado_a": rel,
@@ -400,7 +428,7 @@ def _descoberta() -> tuple[list[dict], list[dict]]:
                        "ocorrencias_ma_pratica": None, "ocorrencias_fecho": None, "pessoas_distintas": None,
                        "times_distintos": None, "primeiro_mes": None,
                        "desde_mes": MESES[8].replace(day=1).isoformat(), "ultimo_mes": None})
-    return candidatos, variantes
+    return candidatos, variantes, formas
 
 
 def _projetar(linhas: list[dict], colunas: list[str], renomes: dict | None = None) -> dict:
@@ -414,7 +442,7 @@ def dados_demo() -> dict:
     saida = {c["id"]: colunas_de_saida(c["sql"]) for c in ler_consultas()}
     cat = _catalogo()
     pratica, cob, custo = _pratica(cat), _cobertura(), _custo()
-    candidatos, variantes = _descoberta()
+    candidatos, variantes, formas = _descoberta()
     cob_de = {(l["recorte"], l["grupo"], l["mes_ref"]): l for l in cob}
     comp = [l for l in pratica if l["item_tipo"] == "comportamento"]
     areas = []
@@ -438,6 +466,7 @@ def dados_demo() -> dict:
         "05_insights": (comp, {"comportamento": "item"}),
         "06_shadow": (candidatos, {}),
         "07_shadow_formas": (variantes, {}),
+        "07b_shadow_formas_contagem": (formas, {}),
         "08_detalhe_behavior": (comp, {"comportamento": "item"}),
         "10_trechos_behavior": (trechos, {}),
         "11_trechos_shadow": (tsh, {}),

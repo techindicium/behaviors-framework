@@ -365,6 +365,27 @@ class Rodam(unittest.TestCase):
                                               "gatilhos_com_teto", "praticou_com_teto", "conduzidas")], [None] * 6)
         self.assertEqual((oculta["suprimida"], oculta["motivo_supressao"]), (1, "protecao"))
 
+    def test_d122_a_contagem_por_forma_le_so_a_janela_e_a_celula_oculta_sem_numero(self):
+        con = banco()
+        comum = {"grupo_id": "g-0123456789abcdef", "forma_tipo": "variante", "mes_ref": "2026-11-01"}
+        inserir(con, "descoberta_forma", dict(comum, forma_id="g-0123456789abcdef", forma_tipo="original",
+                                              recorte="janela", ocorrencias_sorteio=12, pct_do_grupo=80,
+                                              pessoas_distintas="5-9", suprimida=0))
+        inserir(con, "descoberta_forma", dict(comum, forma_id="g-0123456789abcdef", forma_tipo="original",
+                                              recorte="mes", ocorrencias_sorteio=12, pessoas_distintas="5-9",
+                                              suprimida=0))
+        for n in (1, 2):
+            inserir(con, "descoberta_forma", dict(comum, forma_id=f"v-000000000000000{n}", recorte="janela",
+                                                  suprimida=1, motivo_supressao="protecao"))
+        nomes, linhas = rodar(con, "07b_shadow_formas_contagem")
+        por_forma = [dict(zip(nomes, l)) for l in linhas]
+        self.assertEqual(len(por_forma), 3)  # só a janela
+        self.assertEqual(por_forma[0]["ocorrencias_sorteio"], 12)
+        for oculta in por_forma[1:]:
+            self.assertEqual([oculta[k] for k in ("ocorrencias_sorteio", "pct_do_grupo", "pessoas_distintas")],
+                             [None] * 3)
+            self.assertEqual((oculta["suprimida"], oculta["motivo_supressao"]), (1, "protecao"))
+
     def test_trechos_so_com_5_pessoas_distintas(self):
         con = banco()
         for i in range(4):
@@ -511,6 +532,23 @@ class Html(unittest.TestCase):
         numeros = ("taxa_pessoas", "pessoas_elegiveis", "pessoas_praticam", "gatilhos_com_teto", "praticou_com_teto",
                    "conduzidas")
         self.assertTrue(all(l[k] is None for l in ocultas for k in numeros))
+
+    def test_d122_as_formas_ficticias_respeitam_a_supressao(self):
+        """Na demonstração, a forma oculta não tem número, e nenhum grupo tem uma oculta só (a soma a revelaria)."""
+        dados = json.loads(montar.ler_bloco(self.html, "dados"))["consultas"]
+        formas = [dict(zip(dados["07b_shadow_formas_contagem"]["colunas"], l))
+                  for l in dados["07b_shadow_formas_contagem"]["linhas"]]
+        ocultas = [f for f in formas if f["suprimida"]]
+        self.assertTrue(ocultas)
+        self.assertTrue(all(f[k] is None for f in ocultas for k in ("ocorrencias_sorteio", "pct_do_grupo",
+                                                                  "pessoas_distintas")))
+        for g in {f["grupo_id"] for f in formas}:
+            self.assertNotEqual(sum(f["suprimida"] for f in formas if f["grupo_id"] == g), 1, g)
+        variantes = {l[0] for l in dados["07_shadow_formas"]["linhas"]}
+        grupos = {l[0] for l in dados["06_shadow"]["linhas"]}
+        self.assertTrue(all(f["forma_id"] in variantes | grupos for f in formas))
+        self.assertIn("contaForma(f.conta,false)", self.script)  # a seta do ranking
+        self.assertIn("contaForma(f.conta,true)", self.script)   # as formas agrupadas do detalhe
 
     def test_todo_rotulo_esta_no_arquivo_de_textos(self):
         tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["painel"]
