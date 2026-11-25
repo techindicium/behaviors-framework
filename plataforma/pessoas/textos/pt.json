@@ -1,0 +1,12 @@
+{
+ "_sobre": "Os textos de saída que a pessoa, a empresa ou quem configura leem, em português. Uma chave por texto, com o prefixo da peça (modelo.*). Outro idioma tem o arquivo dele (en.json); a chave que falta lá cai neste.",
+ "modelo.sem_credencial": "a credencial do modelo não está no ambiente: nenhuma chamada foi feita",
+ "modelo.config.nao_e_objeto": "modelo: a configuração do modelo é um objeto (modo, provedor, modelo, endpoint, variavel_credencial)",
+ "modelo.config.modo": "modelo.modo: api ou sessao",
+ "modelo.config.provedor": "modelo.provedor: o nome de um adaptador de modelo do repositório (adaptadores/modelo_<provedor>.py), em minúsculas",
+ "modelo.config.provedor_sem_adaptador": "modelo.provedor: não há adaptador de modelo com esse nome em adaptadores/",
+ "modelo.config.variavel_credencial": "modelo.variavel_credencial: o nome de uma variável de ambiente (maiúsculas, dígitos e _); o valor nunca vai na configuração",
+ "modelo.config.juizes": "modelo.juizes: 1 ou 4",
+ "modelo.config.orcamento": "modelo.orcamento_tokens_juiz: um inteiro de 1 em diante, ou nulo",
+ "modelo.juiz.idioma_do_achado": "Escreva o campo `achado` em português do Brasil, numa frase."
+}

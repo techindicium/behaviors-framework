@@ -232,9 +232,136 @@ class AdaptadorDoServico(Base):
 
     def test_configuracao(self):
         for ruim in ({"modelo": "Modelo Com Espaço"}, {"cache_ttl": "2h"}, {"max_tokens": 0},
-                     {"fallbacks": ["um"]}):
+                     {"fallbacks": ["um"]}, {"saida_estruturada": "sim"}, {"esforco": "altissimo"}):
             with self.subTest(ruim), self.assertRaises(ValueError):
                 modelo_anthropic.Adaptador(ruim, enviar_http=Http())
+
+    def test_o_esquema_vai_como_saida_estruturada(self):
+        """Fase 4: o JSON Schema da chamada vai em `output_config.format`, com o esforço quando configurado; sem
+        esquema (a descoberta) ou com a saída estruturada desligada, nada de `format`."""
+        esquema = {"type": "object", "additionalProperties": False, "required": ["a"],
+                   "properties": {"a": {"type": "string"}}}
+        http = Http(corpo=resposta({"input_tokens": 1, "output_tokens": 1}))
+        modelo.Modelo(modelo_anthropic.Adaptador({"esforco": "medium"}, enviar_http=http)).chamar(
+            SISTEMA, "x", esquema)
+        self.assertEqual(http.pedidos[0][2]["output_config"],
+                         {"format": {"type": "json_schema", "schema": esquema}, "effort": "medium"})
+        http = Http(corpo=resposta({"input_tokens": 1, "output_tokens": 1}))
+        modelo.Modelo(modelo_anthropic.Adaptador({}, enviar_http=http)).chamar(SISTEMA, "x")
+        self.assertNotIn("output_config", http.pedidos[0][2])
+        http = Http(corpo=resposta({"input_tokens": 1, "output_tokens": 1}))
+        modelo.Modelo(modelo_anthropic.Adaptador({"saida_estruturada": False}, enviar_http=http)).chamar(
+            SISTEMA, "x", esquema)
+        self.assertNotIn("output_config", http.pedidos[0][2])
+
+
+ENDPOINT = "https://workspace-ficticio.exemplo.invalid/serving-endpoints/claude-ficticio/invocations"
+
+
+def resposta_chat(conteudo="veredito", fim="stop", usage=None):
+    return json.dumps({"model": "claude-ficticio", "choices": [
+        {"index": 0, "finish_reason": fim, "message": {"role": "assistant", "content": conteudo}}],
+        "usage": usage if usage is not None else {"prompt_tokens": 120, "completion_tokens": 30,
+                                                  "prompt_tokens_details": {"cached_tokens": 100}}}).encode("utf-8")
+
+
+class AdaptadorDaPlataformaDeDados(Base):
+    """Fase 4: o Claude servido pela plataforma de dados, por HTTP com o token no cabeçalho, sem rede no teste."""
+
+    def adaptador(self, http, **config):
+        from adaptadores import modelo_databricks
+        return modelo_databricks.Adaptador({"endpoint": ENDPOINT, **config}, enviar_http=http)
+
+    def test_o_corpo_o_token_e_o_uso(self):
+        http = Http(corpo=resposta_chat())
+        r = modelo.Modelo(self.adaptador(http)).chamar(SISTEMA, "o dossiê", {"type": "object"})
+        url, cab, corpo = http.pedidos[0]
+        self.assertEqual(url, ENDPOINT)
+        self.assertEqual(cab["Authorization"], f"Bearer {CREDENCIAL}")
+        self.assertEqual(corpo["messages"], [{"role": "system", "content": SISTEMA},
+                                             {"role": "user", "content": "o dossiê"}])
+        self.assertNotIn("response_format", corpo)  # desligada por padrão até a fase 8 confirmar
+        # o modelo é o id da tabela de preços, e o cache lido sai da entrada
+        self.assertEqual(r, {"texto": "veredito", "modelo": "claude-sonnet-5-5", "tokens_entrada": 20,
+                             "tokens_saida": 30, "tokens_cache_lido": 100, "tokens_cache_gravado_5m": 0,
+                             "tokens_cache_gravado_1h": 0})
+
+    def test_a_saida_estruturada_ligada_e_o_conteudo_em_blocos(self):
+        http = Http(corpo=resposta_chat(conteudo=[{"type": "text", "text": "{\"a\": "}, {"type": "text", "text": "1}"}],
+                                        usage={"prompt_tokens": 5, "completion_tokens": 2}))
+        r = modelo.Modelo(self.adaptador(http, saida_estruturada=True, modelo="claude-opus-5-5")).chamar(
+            SISTEMA, "x", {"type": "object"})
+        self.assertEqual(http.pedidos[0][2]["response_format"]["json_schema"]["schema"], {"type": "object"})
+        self.assertEqual((r["texto"], r["modelo"], r["tokens_entrada"], r["tokens_cache_lido"]),
+                         ('{"a": 1}', "claude-opus-5-5", 5, 0))
+
+    def test_erros_com_texto_fixo_e_sem_o_token(self):
+        from adaptadores import modelo_databricks
+        casos = (Http(status=403, corpo=CREDENCIAL.encode()), Http(corpo=resposta_chat(fim="length")),
+                 Http(corpo=resposta_chat(fim="content_filter")), Http(corpo=b"<html>" + CREDENCIAL.encode()),
+                 Http(corpo=json.dumps({"choices": []}).encode()))
+        for http in casos:
+            with self.subTest(http.status), self.assertRaises(modelo.ModeloFalhou) as e:
+                modelo.Modelo(self.adaptador(http)).chamar(SISTEMA, "x")
+            self.assertEqual(str(e.exception), "a chamada ao modelo falhou (ErroDoServico)")
+        with self.assertRaises(modelo_databricks.ErroDoServico) as e:
+            self.adaptador(Http(status=401, corpo=CREDENCIAL.encode())).enviar(CREDENCIAL, SISTEMA, "x")
+        self.assertEqual(str(e.exception), "o serviço respondeu HTTP 401")
+
+    def test_configuracao(self):
+        from adaptadores import modelo_databricks
+        for ruim in ({}, {"endpoint": "http://sem-tls/serving-endpoints/x/invocations"},
+                     {"endpoint": ENDPOINT + "?token=x"}, {"endpoint": ENDPOINT, "max_tokens": True},
+                     {"endpoint": ENDPOINT, "saida_estruturada": 1}, {"endpoint": ENDPOINT, "modelo": "A B"}):
+            with self.subTest(ruim), self.assertRaises(ValueError):
+                modelo_databricks.Adaptador(ruim, enviar_http=Http())
+
+
+class Configuracao(Base):
+    """Fase 4: a chave `modo` escolhe `api` ou `sessao`; o provedor é o nome do adaptador; a credencial só pelo nome da
+    variável; os erros vêm do arquivo de textos, sem o valor."""
+
+    def test_o_padrao_e_a_sessao(self):
+        self.assertIsNone(modelo.ligar(None))
+        self.assertIsNone(modelo.ligar({"modo": "sessao"}))
+        self.assertEqual(modelo.conferir_config({})["juizes"], 1)
+
+    def test_api_liga_o_adaptador_do_provedor(self):
+        m = modelo.ligar({"modo": "api", "provedor": "anthropic", "modelo": "claude-sonnet-5-5", "cache_ttl": "1h"})
+        self.assertIsInstance(m.transporte, modelo_anthropic.Adaptador)
+        self.assertEqual((m.transporte.cache_ttl, m.variavel), ("1h", modelo.VARIAVEL_CREDENCIAL))
+        m = modelo.ligar({"modo": "api", "provedor": "databricks", "endpoint": ENDPOINT,
+                          "variavel_credencial": "OUTRA_VARIAVEL"})
+        self.assertEqual((type(m.transporte).__name__, m.variavel), ("Adaptador", "OUTRA_VARIAVEL"))
+        self.assertEqual(m.transporte.endpoint, ENDPOINT)
+
+    def test_configuracao_errada_com_texto_fixo(self):
+        casos = (([], "modelo.config.nao_e_objeto"), ({"modo": "auto"}, "modelo.config.modo"),
+                 ({"modo": "api"}, "modelo.config.provedor"), ({"modo": "api", "provedor": "../fora"},
+                                                               "modelo.config.provedor"),
+                 ({"modo": "api", "provedor": "nenhum_assim"}, "modelo.config.provedor_sem_adaptador"),
+                 ({"variavel_credencial": "chave-em-texto"}, "modelo.config.variavel_credencial"),
+                 ({"juizes": 2}, "modelo.config.juizes"), ({"juizes": True}, "modelo.config.juizes"),
+                 ({"orcamento_tokens_juiz": 0}, "modelo.config.orcamento"))
+        for config, chave in casos:
+            with self.subTest(config), self.assertRaises(ValueError) as e:
+                modelo.ligar(config)
+            self.assertEqual(str(e.exception), modelo.texto(chave))
+
+    def test_os_textos_caem_no_portugues(self):
+        self.assertEqual(modelo.texto("modelo.config.modo", "en"), modelo.texto("modelo.config.modo"))
+        with self.assertRaises(KeyError):
+            modelo.texto("modelo.nao_existe")
+
+    def test_somar_uso_por_modelo_na_etapa(self):
+        usos = [{"dimensao": "todas", "modelo": "m", "chamadas": 2, "tokens_entrada": 10, "tokens_saida": 1},
+                {"dimensao": "todas", "modelo": "m", "chamadas": 1, "tokens_entrada": 5, "tokens_cache_lido": 7},
+                {"dimensao": "x", "modelo": "n", "chamadas": 1, "tokens_saida": 3}]
+        self.assertEqual(modelo.somar_uso(usos, "juiz"), [
+            {"etapa": "juiz", "modelo": "m", "chamadas": 3, "tokens_entrada": 15, "tokens_saida": 1,
+             "tokens_cache_lido": 7, "tokens_cache_gravado_5m": 0, "tokens_cache_gravado_1h": 0},
+            {"etapa": "juiz", "modelo": "n", "chamadas": 1, "tokens_entrada": 0, "tokens_saida": 3,
+             "tokens_cache_lido": 0, "tokens_cache_gravado_5m": 0, "tokens_cache_gravado_1h": 0}])
 
 
 if __name__ == "__main__":
