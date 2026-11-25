@@ -36,33 +36,142 @@ FILTRA_POR_USUARIO = "sim"
 # os motivos do `na` que o sintético sorteia: o `desacordo` só sai da segunda leitura, que ele não simula (e a lista
 # fixa deixa as linhas iguais para a mesma semente)
 MOTIVOS_NA = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel")
-# D117: a evidência e a justificativa fictícias, por veredito. A escolha é por hash da chave da ocorrência, e não pelo
-# `random`: as linhas de antes, para a mesma semente, não mudam. Nenhum nome, time ou dado: a máscara não troca nada
-EVIDENCIAS = {
-    "true": ("antes de mandar, confere os totais com a planilha da semana passada.",
-             "pede que o resumo cite de onde veio cada número.",
-             "testa a fórmula com dois casos conhecidos antes de usar no relatório.",
-             "diz qual formato quer: uma tabela curta, com três colunas."),
-    "false": ("pode mandar assim mesmo, não precisa conferir.",
-              "copia o texto gerado direto no e-mail do fechamento.",
-              "aceita a primeira versão sem olhar os valores.",
-              "pede só 'melhora isso', sem dizer o que falta."),
+# D117: a evidência e a justificativa fictícias, por behavior e veredito (`true` é praticou; `false`, oportunidade),
+# coerentes com o que o behavior decide no log (CATALOGO.md, "O que decide no log"). Cada par (evidência, justificativa)
+# anda junto. A escolha é por hash da chave da ocorrência, e não pelo `random`: as linhas de antes, para a mesma
+# semente, não mudam. Nenhum nome, time ou dado: a máscara não troca nada
+TEXTOS = {
+    "pessoa-protege-dado-sensivel": {
+        "true": (("troca os nomes dos clientes por rótulos antes de colar a tabela de cobranças.",
+                  "A pessoa pôs rótulos no lugar do dado pessoal antes de passar a tabela ao assistente; o resultado "
+                  "não precisava dos nomes."),
+                 ("cola só as colunas de valor e de prazo, sem o documento de cada fornecedor.",
+                  "A pessoa tirou o dado sensível que a tarefa não usava antes de colar o material."),
+                 ("diz que a senha do sistema fica de fora e descreve só o passo do acesso.",
+                  "A pessoa descreveu o acesso sem colar a credencial; o assistente conseguiu ajudar sem ela.")),
+        "false": (("cola a planilha inteira, com os contatos pessoais de cada cliente, só para somar as faturas.",
+                   "A pessoa colou dado pessoal de terceiros que o resultado não usava: a soma só precisava dos "
+                   "valores."),
+                  ("cola o arquivo de configuração com a chave de acesso para pedir ajuda com o erro.",
+                   "A pessoa colou uma credencial na conversa; o erro podia ser explicado sem ela.")),
+    },
+    "pessoa-ve-antes-de-mandar-agir": {
+        "true": (("antes de aprovar, pede para ver o texto final e a lista de quem vai receber.",
+                  "A pessoa viu o conteúdo final e o alvo antes de aprovar o envio, e a ação bateu com o que foi "
+                  "mostrado."),
+                 ("lê o rascunho do convite e só então diz pode enviar.",
+                  "A aprovação veio depois de a pessoa ver a versão que saiu; nada foi enviado sem ser mostrado.")),
+        "false": (("manda enviar o comunicado para o grupo sem abrir a versão final.",
+                   "A pessoa mandou o assistente agir fora da conversa sem ver o que ia sair nem para quem."),
+                  ("aprova o envio de uma versão que ainda não tinha sido mostrada.",
+                   "A aprovação foi para uma versão diferente da que a pessoa viu; o que saiu não foi conferido "
+                   "por ela.")),
+    },
+    "pessoa-pede-o-porque-quando-quer-aprender": {
+        "true": (("diz que quer aprender a montar a fórmula e pede para explicar cada passo.",
+                  "Depois de declarar que queria aprender, a pessoa pediu o porquê e os passos, e não só a resposta "
+                  "pronta."),
+                 ("tenta escrever a consulta sozinha e pede retorno sobre o que errou.",
+                  "A pessoa quis aprender e pediu retorno sobre a própria tentativa, em vez de receber a solução "
+                  "feita.")),
+        "false": (("diz que quer entender a análise, mas pede só para mandar o resultado pronto.",
+                   "A pessoa declarou que queria aprender e levou só a resposta pronta, sem pedir o porquê nem os "
+                   "passos."),
+                  ("fala que precisa dominar o relatório e copia a solução sem perguntar como foi feita.",
+                   "O objetivo declarado era aprender; a pessoa adotou a solução sem pedir explicação nem retorno.")),
+    },
+    "pessoa-descreve-o-pedido": {
+        "true": (("pede um resumo para a diretoria, em cinco tópicos, focado nos atrasos do mês.",
+                  "O pedido trouxe o objetivo, o público e a forma; o assistente não precisou adivinhar o que ela "
+                  "queria."),
+                 ("diz que quer uma tabela curta, com três colunas, para comparar os fornecedores pelo prazo.",
+                  "A pessoa deu a forma e o critério do pedido logo no começo; a entrega saiu como ela precisava."),
+                 ("explica que o texto vai para clientes novos e tem de caber numa tela.",
+                  "O pedido disse o público e o limite da entrega, dois dos quatro elementos que o comportamento "
+                  "pede.")),
+        "false": (("pede só 'faz um resumo disso' e depois recusa porque era para a diretoria.",
+                   "O pedido não trazia o público, e a pessoa recusou a entrega por um ponto que ela já sabia desde "
+                   "o começo."),
+                  ("pede uma apresentação sem dizer o objetivo e rejeita por não ter os números do trimestre.",
+                   "A pessoa rejeitou a entrega por um critério que já tinha e não passou no pedido; o assistente "
+                   "não tinha como saber.")),
+    },
+    "pessoa-confere-antes-de-usar": {
+        "true": (("antes de usar no relatório, confere os totais com a planilha da semana passada.",
+                  "A pessoa conferiu o número entre a resposta e a adoção; o que entrou no relatório foi checado "
+                  "por ela."),
+                 ("pede que o resumo cite de onde veio cada número e confere duas fontes.",
+                  "O conteúdo adotado tinha origem dita e conferida; a pessoa não usou dado sem saber de onde veio.")),
+        "false": (("copia o percentual que o assistente deu direto na apresentação, sem fonte.",
+                   "A pessoa adotou um número conferível sem origem nem conferência; o assistente não tinha base "
+                   "para ele."),
+                  ("aceita a data do contrato que o assistente afirmou e já cola no e-mail.",
+                   "O fato foi adotado do jeito que veio, sem checagem, e ia ser usado fora da conversa.")),
+    },
+    "pessoa-aponta-o-erro": {
+        "true": (("avisa que a soma não bate com o total da tabela que ela mandou antes.",
+                  "A pessoa viu que a resposta contradizia o material dela e disse isso antes de seguir."),
+                 ("diz que a lista repete um item que já estava na primeira versão.",
+                  "O erro estava à vista na conversa, e a pessoa o apontou antes de usar a lista.")),
+        "false": (("segue com o cronograma mesmo com duas datas que contradizem a planilha dela.",
+                   "A resposta contradizia o material que a própria pessoa tinha passado, e ela seguiu em cima dela."),
+                  ("usa o segundo resumo, que diz o contrário do primeiro, sem comentar.",
+                   "Havia duas respostas que se contradiziam na conversa, e a pessoa adotou uma sem apontar o "
+                   "conflito.")),
+    },
+    "pessoa-orienta-a-correcao": {
+        "true": (("pede para trocar o tom por um mais direto e tirar o parágrafo de abertura.",
+                  "A correção disse o que mudar; o assistente acertou na tentativa seguinte."),
+                 ("depois de duas tentativas, sugere montar a tabela por mês em vez de por cliente.",
+                  "Com duas tentativas sem sucesso, a pessoa mudou o caminho em vez de repetir o mesmo pedido.")),
+        "false": (("pede só 'refaz' e, na volta seguinte, diz que queria por ordem de prazo.",
+                   "A correção foi genérica, e a pessoa só deu o critério, que já tinha, na rejeição seguinte."),
+                  ("repete pela terceira vez 'melhora isso', sem dizer o que falta.",
+                   "O mesmo pedido de correção voltou três vezes sem nada novo; o assistente não tinha o que mudar.")),
+    },
+    "pessoa-testa-o-que-vai-reusar": {
+        "true": (("testa a fórmula com dois casos de resultado conhecido antes de usar todo mês.",
+                  "A pessoa testou o artefato que vai rodar de novo com casos que ela já sabia a resposta."),
+                 ("roda o modelo de resposta com o pedido da semana passada e compara com o que tinha mandado.",
+                  "Antes de adotar para uso repetido, a pessoa conferiu o artefato contra um caso real dela.")),
+        "false": (("guarda a macro para usar no fechamento sem rodar com nenhum caso.",
+                   "O artefato vai ser reusado e foi adotado sem teste nenhum."),
+                  ("adota a fórmula testada só com o exemplo que o próprio assistente inventou.",
+                   "O único teste foi o exemplo do assistente; a pessoa não usou um caso com resultado que ela "
+                   "conhecia.")),
+    },
+    "pessoa-reaproveita-o-que-repete": {
+        "true": (("diz que faz esse relatório toda semana e pede para guardar o modelo.",
+                  "Diante de uma tarefa que ela disse ser recorrente, a pessoa pediu para guardar o que repete."),
+                 ("cola o roteiro que guardou da última vez e pede para seguir o mesmo formato.",
+                  "A pessoa reaproveitou o que já tinha guardado para a tarefa recorrente, em vez de recomeçar.")),
+        "false": (("conta que monta a mesma planilha todo mês e explica tudo de novo, do zero.",
+                   "A recorrência foi declarada, a pessoa refez o trabalho do zero e encerrou sem guardar nada."),
+                  ("diz que é o terceiro mês com o mesmo e-mail e fecha a conversa sem salvar o texto.",
+                   "A tarefa é recorrente, pela própria pessoa, e nada ficou guardado para a próxima vez.")),
+    },
+    "pessoa-divide-e-acompanha-o-delegado": {
+        "true": (("pede primeiro o plano das etapas e aprova antes de o assistente começar.",
+                  "O trabalho de várias etapas teve um plano aprovado por ela antes da execução."),
+                 ("revisa a primeira parte do levantamento e ajusta o critério antes da próxima.",
+                  "A pessoa reagiu a um resultado intermediário, antes da entrega final, e corrigiu o rumo.")),
+        "false": (("pede o levantamento, a análise e o texto final de uma vez e só olha o fim.",
+                   "Um trabalho de três etapas foi delegado de uma vez e adotado só pelo resultado final."),
+                  ("manda fazer a pesquisa, a tabela e a apresentação juntas e aprova direto a última.",
+                   "A pessoa não acompanhou nenhuma etapa intermediária de um trabalho longo; adotou só o fim.")),
+    },
 }
-JUSTIFICATIVAS = {
-    "true": "A pessoa conferiu o resultado antes de adotar: o ato citado mostra a checagem feita por ela.",
-    "false": "A pessoa adotou o resultado sem a checagem que o comportamento pede; o ato citado é o momento em que "
-             "ela poderia ter conferido.",
-    "na": "Não houve como julgar nesta conversa ({motivo}): sem o ato que o comportamento observa.",
-}
+JUSTIFICATIVA_NA = "Não houve como julgar nesta conversa ({motivo}): sem o ato que o comportamento observa."
 
 
 def textos_ficticios(cid: str, behavior: str, n: int, veredito: str, motivo_na) -> tuple[str | None, str]:
-    """(evidencia, justificativa) fictícias e plausíveis de uma ocorrência sintética; no `na`, sem evidência."""
+    """(evidencia, justificativa) fictícias e plausíveis de uma ocorrência sintética, do banco do behavior; no `na`,
+    sem evidência."""
     if veredito == "na":
-        return None, JUSTIFICATIVAS["na"].format(motivo=motivo_na)
-    opcoes = EVIDENCIAS[veredito]
+        return None, JUSTIFICATIVA_NA.format(motivo=motivo_na)
+    opcoes = TEXTOS[behavior][veredito]
     i = int(hashlib.sha256(f"{cid}:{behavior}:{n}".encode("utf-8")).hexdigest()[:8], 16) % len(opcoes)
-    return opcoes[i], JUSTIFICATIVAS[veredito]
+    return opcoes[i]
 
 
 class Adaptador(Fonte):
