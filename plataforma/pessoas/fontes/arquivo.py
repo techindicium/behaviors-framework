@@ -1,7 +1,7 @@
 """A fonte "pasta de arquivos" (M26, frente 1b): só de teste e da fase 1 (arquitetura §2.2).
 
 A pasta tem conversas prontas (`*.jsonl`, em `conversa/1` ou `conversa/2`) e um `mapa.json` ao lado:
-`{"<arquivo>.jsonl": "<identidade>", ...}`. O mapa só lista quem aceitou, e por isso a fonte filtra por usuário: uma
+`{"<arquivo>.jsonl": "<identidade>", ...}`. O mapa só lista quem está no cadastro, e por isso a fonte filtra por usuário: uma
 conversa fora do mapa, ou de identidade fora da lista dada, não é listada nem lida.
 
 Nunca é o caminho das conversas do BEP na fase 3: enchê-la seria copiar à mão os logs do computador das pessoas.
@@ -38,13 +38,13 @@ class Adaptador(Fonte):
         self._sessoes: dict[str, Path] = {}
 
     def listar_sessoes(self, janela, identidades) -> list[dict]:
-        """As sessões das identidades dadas (as que têm aceite vigente), sem conteúdo. A janela `{inicio, fim}` (ISO,
+        """As sessões das identidades dadas (as do cadastro), sem conteúdo. A janela `{inicio, fim}` (ISO,
         UTC), quando dada, filtra pelo começo da conversa."""
         aceitas = {str(i).strip().lower() for i in (identidades or [])}
         saida = []
         for nome, identidade in sorted(self._mapa.items()):
             if identidade.strip().lower() not in aceitas:
-                continue  # quem não aceitou não é listado, contado nem lido além do cabeçalho
+                continue  # quem está fora do cadastro não é listado, contado nem lido além do cabeçalho
             arquivo = self.pasta / nome
             if not arquivo.is_file() or arquivo.suffix != ".jsonl" or arquivo.parent != self.pasta:
                 continue
@@ -62,7 +62,7 @@ class Adaptador(Fonte):
         return saida
 
     def buscar_conversa(self, sessao: str) -> list[dict]:
-        """As linhas da conversa de uma sessão já listada (só as listadas: o filtro de aceite vem antes)."""
+        """As linhas da conversa de uma sessão já listada (só as listadas: o filtro do cadastro vem antes)."""
         if sessao not in self._sessoes:
-            raise FonteRecusada("sessão não listada: liste as sessões das identidades com aceite antes de buscar")
+            raise FonteRecusada("sessão não listada: liste as sessões das identidades do cadastro antes de buscar")
         return _ler_jsonl(self._sessoes[sessao])

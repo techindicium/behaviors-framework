@@ -251,8 +251,8 @@ class Sqlite(unittest.TestCase):
 
 
 def pessoa_do_cadastro(pid: str, time_id: str = "time-a") -> dict:
-    return {"pessoa_id": pid, "time_id": time_id, "aceite_estado": "ativo", "aceite_versao_termo": "1",
-            "aceite_em": "2026-10-01T15:00:00Z", "revogado_em": None, "origem_cadastro": "instalacao",
+    return {"pessoa_id": pid, "time_id": time_id, "observada_desde": "2026-10-01",
+            "origem_cadastro": "instalacao",
             "atualizado_em": AGORA}
 
 
@@ -273,7 +273,7 @@ class Sqlite3b(unittest.TestCase):
         self.assertEqual(self.contar()["pessoa"], 1)
         for l in dados["pessoa"]:
             self.assertIn(l["origem_cadastro"], tp.ORIGENS_FASE_1)
-            self.assertIsNone(l["aceite_em"])
+            self.assertIsNone(l["observada_desde"])
 
     def test_versao_anterior_da_carga_falha_sem_apagar(self):
         arquivo = self.pasta / "velho.db"
@@ -819,7 +819,7 @@ class Semantica(unittest.TestCase):
         casos = {
             "falta descricao": lambda p: p["pessoa"]["descricao"].update(pt=""),
             "falta grao": lambda p: p["pessoa"]["grao"].update(pt=""),
-            "a chave": lambda p: p["pessoa"].update(chave=["aceite_ref"]),
+            "a chave": lambda p: p["pessoa"].update(chave=["coluna_que_nao_existe"]),
             "não existe na fase": lambda p: p["pessoa_ocorrencia"]["relacoes"].append(
                 {"colunas": ["pessoa_id"], "peca": "time", "colunas_da_peca": ["time_id"], "cardinalidade": "N:1"}),
             "falta descrição, formato": lambda p: p["conversa_julgada"]["colunas"]["dia"].pop("de_onde"),

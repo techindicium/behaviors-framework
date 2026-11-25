@@ -51,9 +51,8 @@
 #   criados à mão; só o admin grava, e ninguém lê o valor. Os três nomes do cofre são variáveis do bundle, fixas na
 #   implantação (--var segredo_escopo=... etc.), e não parâmetros da rodada (N1 da 7a): quem roda o job não troca o
 #   cofre. Sem cadastro aqui, a dona do projeto entra só pela lista fechada pratica_contas (um JSON conta →
-#   identidade num volume, com o OK dele), com uma pessoa só por pratica_aceite (N2 da 7a: o aceite R<n>-AAAA-MM-DD
-#   é o de uma pessoa, e a lista com mais de uma levaria o aceite dela às outras). Vazio deixa a prática fora, e
-#   faltando um, o job falha antes de ler. Nada sobe sem o OK do dono do produto: a rodada com a prática é dele.
+#   identidade num volume, com o OK dele). O módulo não tem aceite (2026-11-25): o consentimento do lado do plugin é
+#   do plugin. Vazio deixa a prática fora, e faltando um, o job falha antes de ler. Nada sobe sem o OK do dono do produto: a rodada com a prática é dele.
 bundle:
   name: bep-capacitacao-carga
 
@@ -120,8 +119,6 @@ resources:
           default: ""
         - name: pratica_contas
           default: ""
-        - name: pratica_aceite
-          default: ""
       tasks:
         - task_key: carregar
           spark_python_task:
@@ -157,8 +154,6 @@ resources:
               - "{{job.parameters.pratica_branch}}"
               - --pratica-contas
               - "{{job.parameters.pratica_contas}}"
-              - --pratica-aceite
-              - "{{job.parameters.pratica_aceite}}"
               - --segredo-escopo
               - ${var.segredo_escopo}
               - --segredo-token

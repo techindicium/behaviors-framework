@@ -230,7 +230,7 @@ def sinal(linhas: list[dict]) -> dict[str, int]:
 
 def amostra(conversas: list[dict], julgadas=()) -> tuple[list[dict], dict]:
     """([{conversa_id, pessoa_id, dia, motivo}], resumo). `conversas`: [{conversa_id, pessoa_id, dia, linhas}],
-    mascaradas, já com aceite, fonte N2 e dentro do teto. `julgadas`: os `conversa_id` julgados."""
+    mascaradas, já do cadastro, fonte N2 e dentro do teto. `julgadas`: os `conversa_id` julgados."""
     julgadas = set(julgadas)
     escolhidas = []
     for c in sorted(conversas, key=lambda c: c["conversa_id"]):

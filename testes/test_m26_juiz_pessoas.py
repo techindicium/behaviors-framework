@@ -320,11 +320,16 @@ class AuditoriaDoModulo(unittest.TestCase):
     """Os achados da auditoria Fable da 0.12.2 que são do módulo (vieram do `test_m26_auditoria_0122.py` do BEP na
     D119; o resto daquele arquivo testa textos do plugin e ficou lá)."""
 
-    def test_depois_do_aceite_sem_hora_nao_julga(self):
-        """plugin-3: a conversa sem hora, ou com o aceite ilegível, não se julga."""
-        self.assertFalse(jp.depois_do_aceite([{"chave": {"janela": {"inicio": None, "fim": None}}}],
+    def test_depois_do_inicio_sem_hora_nao_julga(self):
+        """plugin-3: com o `--desde`, a conversa sem hora, ou com o início ilegível, não se julga; a que terminou no
+        início ou depois, sim."""
+        self.assertFalse(jp.depois_do_inicio([{"chave": {"janela": {"inicio": None, "fim": None}}}],
                                              "2026-10-01T00:00:00Z"))
-        self.assertFalse(jp.depois_do_aceite([{"chave": {"janela": {"fim": "2026-10-05T14:10:00Z"}}}], "lixo"))
+        self.assertFalse(jp.depois_do_inicio([{"chave": {"janela": {"fim": "2026-10-05T14:10:00Z"}}}], "lixo"))
+        self.assertTrue(jp.depois_do_inicio([{"chave": {"janela": {"fim": "2026-10-05T14:10:00Z"}}}],
+                                            "2026-10-05T14:10:00Z"))
+        self.assertFalse(jp.depois_do_inicio([{"chave": {"janela": {"fim": "2026-10-05T14:10:00Z"}}}],
+                                             "2026-10-06T00:00:00Z"))
 
     def test_a_linha_leva_o_nome_mesmo_com_a_pasta(self):
         """plugin-5: o `consolidar --sessao` grava o nome do projeto também quando recebe a pasta."""
@@ -993,7 +998,7 @@ class Selecionar(unittest.TestCase):
             self.assertEqual(contrato.validar_conversa(conversa), [])
             self.assertTrue(conversa[0]["mascara"]["aplicada"])
             self.assertEqual(conversa[0]["contexto"]["bep"], "sim")
-            self.assertEqual(conversa[0]["aceite_ref"], rodar.ACEITE_DA_FASE_1)
+            self.assertNotIn("aceite_ref", conversa[0])  # o módulo não tem aceite (2026-11-25)
             bruto = p.read_bytes().decode("utf-8")
             self.assertNotIn("Zuleica", bruto)
             self.assertNotIn("Quintanilha", bruto)

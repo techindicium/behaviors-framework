@@ -349,8 +349,7 @@ class Rodar(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.conversas, self.saida = self.tmp / "conversas", self.tmp / "pessoas-1"
         self.cid = contrato.conversa_id("sessao-ficticia", SAL_FICTICIO)
-        conversa = tjp.conversa_mascarada()  # com o cabeçalho que o `selecionar` grava (o aceite e o adaptador)
-        conversa[0]["aceite_ref"] = "R2-2026-11-18"
+        conversa = tjp.conversa_mascarada()  # com o cabeçalho que o `selecionar` grava (o adaptador)
         conversa[0]["fonte"] = dict(conversa[0]["fonte"], adaptador="arquivo")
         contrato.gravar_jsonl(conversa, self.conversas / f"{self.cid}.jsonl")
         (self.tmp / "sal.txt").write_bytes(SAL_FICTICIO.encode("utf-8"))

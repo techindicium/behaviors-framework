@@ -1,5 +1,5 @@
 """M26, frente 3c: a guarda de privacidade dos agregados da empresa (`agregados.py`; painel §2.4). Nenhuma célula com
-número tem menos de 5 pessoas elegíveis; `outros_times` fecha a conta; as contagens vão em faixa; `pessoas_com_aceite`
+número tem menos de 5 pessoas elegíveis; `outros_times` fecha a conta; as contagens vão em faixa; `pessoas_no_cadastro`
 só na empresa; nenhuma tabela da empresa tem `pessoa_id` nem valor de 64 hexadecimais; o behavior em calibração sem
 número; a medida é por pessoa (quem conversa muito não muda o número); o teto de 10; as frentes recusam campo fora da
 lista. Tudo sobre dados inventados; nada de rede nem de relógio."""
@@ -70,8 +70,8 @@ class Montagem:
 
     def pessoa(self, nome: str, time_id: str | None) -> str:
         pid = contrato.pessoa_id(nome, SAL)
-        self.pessoas.append({"pessoa_id": pid, "aceite_ref": "sintetico", "time_id": time_id, "origem": "sintetico",
-                             "carregado_em": AGORA})
+        self.pessoas.append({"pessoa_id": pid, "time_id": time_id, "origem_cadastro": "sintetico",
+                             "atualizado_em": AGORA})
         return pid
 
     def gatilhos(self, pid: str, praticou: int, oportunidade: int, behavior: str = B, conduzida: bool = False):
@@ -163,7 +163,7 @@ class Celulas(unittest.TestCase):
         casos = {0: "<5", 4: "<5", 5: "5-9", 9: "5-9", 10: "10-19", 19: "10-19", 20: "20", 137: "137"}
         self.assertEqual({n: agregados.faixa(n) for n in casos}, casos)
         for l in self.agg["capacitacao_pratica"] + self.agg["capacitacao_cobertura"] + self.agg["capacitacao_nivel"]:
-            for col in ("pessoas_elegiveis", "pessoas_praticam", "pessoas_com_aceite", "pessoas_observadas",
+            for col in ("pessoas_elegiveis", "pessoas_praticam", "pessoas_no_cadastro", "pessoas_observadas",
                         "pessoas", "reavaliadas_trimestre"):
                 v = l.get(col)
                 # o "0" só no nível (a faixa vazia fica à vista; decisão da orquestradora na rodada 2)
@@ -173,12 +173,12 @@ class Celulas(unittest.TestCase):
                 self.assertTrue(v is None or zero or dezena or v in ("<5", "5-9", "10-19")
                                 or (v.isdigit() and int(v) >= 20), (col, v))
 
-    def test_aceite_so_na_empresa(self):
+    def test_pessoas_no_cadastro_so_na_empresa(self):
         for l in self.agg["capacitacao_cobertura"]:
             if l["recorte"] == agregados.EMPRESA:
-                self.assertIsNotNone(l["pessoas_com_aceite"])
+                self.assertIsNotNone(l["pessoas_no_cadastro"])
             else:
-                self.assertIsNone(l["pessoas_com_aceite"])
+                self.assertIsNone(l["pessoas_no_cadastro"])
 
     def test_sem_pessoa_id_nem_hex64(self):
         for nome in tp.DA_EMPRESA:
@@ -429,7 +429,7 @@ class Subtracao(unittest.TestCase):
 
     def auditar(self, nivel: dict, n, tamanho) -> None:
         """S1-c, a conferência genérica. Sabido: as células à vista e o total de cada grupo (`tamanho(grupo)`: o da
-        empresa sai em `pessoas_com_aceite`, o do time em `pessoas_observadas` quando todos conversaram). As contas
+        empresa sai em `pessoas_no_cadastro`, o do time em `pessoas_observadas` quando todos conversaram). As contas
         são as linhas (as faixas de um grupo somam o grupo) e as colunas (os times de uma faixa somam a empresa).
         1. em cada linha e em cada coluna, "total publicado menos os visíveis" dá 0 ou 5 ou mais, e nunca há uma
            única escondida com gente;
@@ -553,7 +553,7 @@ class Subtracao(unittest.TestCase):
                 cel[k] = (0, agregados.K - 1)
         tot = {}
         for l in cob:
-            v = l["pessoas_com_aceite"] if l["grupo"] == e else l["pessoas_observadas"]
+            v = l["pessoas_no_cadastro"] if l["grupo"] == e else l["pessoas_observadas"]
             tot[l["grupo"]] = (0, inf) if v is None else intervalo(v)
         contas = [(("tot", g), [(g, f) for f in agregados.FAIXAS_NIVEL]) for g in [e] + times]
         contas += [(("cel", (e, f)), [(t, f) for t in times]) for f in agregados.FAIXAS_NIVEL]
@@ -722,7 +722,7 @@ class SobreOdubleSqlite(unittest.TestCase):
             c.close()
         self.assertTrue(set(tp.DA_EMPRESA) <= existentes)
         agg = calcular(lidas, CAT_MEDIDO, MES, AGORA)
-        self.assertEqual(agg["capacitacao_cobertura"][0]["pessoas_com_aceite"], "40")
+        self.assertEqual(agg["capacitacao_cobertura"][0]["pessoas_no_cadastro"], "40")
         self.assertTrue(any(not l["suprimida"] for l in agg["capacitacao_pratica"]))
         self.assertIsNone(HEX64.search(json.dumps(agg)))
 

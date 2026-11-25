@@ -38,7 +38,7 @@ def consolidado() -> list[dict]:
     pid = contrato.pessoa_id("ficticia-relatorio-1", SAL)
     cid = contrato.conversa_id("sessao-ficticia-0001", SAL)
     base = {"esquema": contrato.ESQUEMA_CONSOLIDADO, "conversa_id": cid, "pessoa_id": pid}
-    conversa = {**base, "tipo": "conversa", "aceite_ref": "sintetico", "superficie": "code",
+    conversa = {**base, "tipo": "conversa", "superficie": "code",
                 "fonte_tipo": "conversa_pronta", "adaptador": "arquivo", "contexto_bep": "sim", "degrau": 2,
                 "eventos": len(evs), "dimensoes_com_gatilho": ["descrever", "verificar"],
                 "julgado_em": "2026-10-05T18:00:00Z", "dia": "2026-10-05", "versao_catalogo": "0" * 12,

@@ -16,7 +16,7 @@ O superconjunto do `conversa/1` (o contrato do juiz de conduta, em `ferramentas/
 | `tipo` | `"cabecalho"` |
 | `chave` | a chave da D53, como no `conversa/1`. `superficie` é uma lista aberta: `code`, `cowork`, `chat`, `api`, `outra` (e `sintetico` só em teste) |
 | `pessoa_id` | o pseudônimo, com 64 hexadecimais (`contrato.pessoa_id`), ou nulo. É nulo na sessão do BEP, porque ali nada sai da pasta e o plugin não calcula pseudônimo |
-| `aceite_ref` | o aceite que deixou a conversa entrar: `R2-2026-11-18` nas conversas do teste autorizadas, `sintetico` nas fictícias, ou nulo na sessão |
+| `aceite_ref` | opcional e ignorado: o módulo não tem aceite (2026-11-25). Um plugin consumidor (o BEP) pode mandar o dele; quando vem, só se confere o formato (`R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` ou `sintetico`), e nada vai às tabelas |
 | `fonte` | `{tipo, adaptador, versao_adaptador}`. O `tipo` é `telemetria`, `conversa_pronta`, `vereditos_prontos` ou `sintetico`. O nome da ferramenta só aparece em `adaptador` |
 | `contexto` | `{bep, degrau}`, e nada mais. `bep` vale `sim`, `nao` ou `desconhecido`; `degrau` é inteiro ou nulo e vem do projeto (o `degrau` do `sabatina.md`), nunca da conversa. A etapa não fica aqui: vai em cada evento |
 | `mascara` | `{versao, aplicada, tipos, contagem}`. `aplicada: false` até passar pela `mascara.py`. A `contagem` só tem números por tipo (`credencial`, `email`, `usuario`, `caminho_usuario`, `documento`, `numero_longo`, `nome`; versão `2` desde o retorno da 7a) |
@@ -112,7 +112,7 @@ JSON Lines, uma linha por item, com dois tipos. Sai do `rodar.py exportar` (ou d
 | `esquema` | `"consolidado-pessoa/1"` |
 | `conversa_id` | 64 hexadecimais: o HMAC de `conversa:<id da sessão>` com o sal (`contrato.conversa_id`; o do `pessoa_id` é de `pessoa:<identificador>`) |
 | `pessoa_id` | 64 hexadecimais |
-| `aceite_ref` | `R<n>-AAAA-MM-DD` (a autorização; `R2-2026-11-18` nas conversas do teste), `sintetico`, ou `T<versão do termo>-AAAA-MM-DD`, o aceite do cadastro (`cadastro.aceite_ref`, com o dia em UTC do instante do aceite). Na tabela `pessoa`, o aceite vai nas colunas da §6.1 (`aceite_estado`, `aceite_versao_termo`, `aceite_em`, `revogado_em`, `origem_cadastro`) |
+| `aceite_ref` | opcional e ignorado (o módulo não tem aceite, 2026-11-25): nulo ou, quando um plugin consumidor manda o dele, `R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` ou `sintetico`. Nunca vai às tabelas. A tabela `pessoa` leva o que vem do cadastro (§6.1: `time_id`, `observada_desde`, `origem_cadastro`) |
 | `superficie` | a lista do `conversa/2` |
 | `fonte_tipo` | a lista do `conversa/2` |
 | `adaptador` | um `NOME` de `fontes/` (`contrato.ADAPTADORES`: `arquivo`, `sintetico`, `telemetria`), ou nulo (opcional) |

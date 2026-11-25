@@ -1,9 +1,9 @@
-"""D116 (2), o lado da Plataforma e do aceite: a descoberta do fecho que a sessão sobe em
+"""D116 (2), o lado da Plataforma e da conferência do arquivo: a descoberta do fecho que a sessão sobe em
 descoberta/<projeto>/<conversa>.jsonl (`descoberta-registro/1`), no mesmo pedido da prática, e o job leva ao
 classificador com o motivo `fecho`. Com o dublê SQLite e a origem em memória do `test_m26_pratica_registro`. Dados
 inventados.
 
-- o aceite: o par pratica/ + descoberta/ da mesma conversa, ou a descoberta sozinha; só a paráfrase (sem citação,
+- a conferência: o par pratica/ + descoberta/ da mesma conversa, ou a descoberta sozinha; só a paráfrase (sem citação,
   trecho nem ref); a contagem primeiro e os candidatos na ordem; os dois lados concordam;
 - o job: o fecho espera no restrito, por pessoa, e entra na próxima rodada sem observador nem cético; a máscara e os
   termos do cadastro são conferidos de novo; a ponta nova não traz a mesma conversa de novo;
@@ -66,7 +66,7 @@ def da_conversa(projeto, conversa, *cands):
 
 class Carga(unittest.TestCase):
     """A metade do contrato `descoberta-registro/1` que fica aqui (D119): a carga aceita o arquivo válido e recusa o
-    inválido, e as listas do módulo batem com o esquema deste repositório. O aceite no registro e a autoria da dona
+    inválido, e as listas do módulo batem com o esquema deste repositório. A conferência no registro e a autoria da dona
     são do BEP e são testados lá, contra este esquema e estas mesmas linhas."""
 
     def test_o_arquivo_valido_entra(self):
@@ -169,8 +169,7 @@ class Job(tr.Base):
         self.pids = [contrato.pessoa_id(p, SAL) for p in PESSOAS]
 
     def cadastro(self, apagar=()):
-        return tr.Cadastro(*(tr.aceite(p, outras=[c], apagar=p in apagar, estado="revogado" if p in apagar
-                                       else "ativo", revogado_em="2026-11-29" if p in apagar else None)
+        return tr.Cadastro(*(tr.pessoa(p, outras=[c], apagar="2026-11-29" if p in apagar else None)
                              for p, c in zip(PESSOAS, CONTAS)))
 
     def publicar_tres(self, **troca):
@@ -255,14 +254,15 @@ class Job(tr.Base):
         self.assertEqual(apagadas["rodadas_da_descoberta"], 0)  # a do apagar já saiu
         self.assertIn("fecho", apagadas)
 
-    def test_c2_o_fecho_de_antes_do_aceite_fica_fora(self):
-        # C2 da 7a (D115): a mesma regra da prática vale para o fecho; a conversa é de 2026-11-20
+    def test_c2_o_fecho_de_antes_do_inicio_fica_fora(self):
+        # C2 da 7a (D115): a mesma regra da prática vale para o fecho; a conversa é de 2026-11-20. Só a primeira
+        # pessoa tem `desde`; as outras, sem ele, não têm corte
         self.publicar_tres()
-        cad = tr.Cadastro(*(tr.aceite(p, outras=[c], em="2026-11-21T08:00:00Z" if i == 0 else "2026-10-01T12:00:00Z")
+        cad = tr.Cadastro(*(tr.pessoa(p, outras=[c], desde="2026-11-21T08:00:00Z" if i == 0 else None)
                             for i, (p, c) in enumerate(zip(PESSOAS, CONTAS))))
         r = self.rodar(cadastro=cad)
-        self.assertEqual((r["fecho"]["guardadas"], r["fecho"]["motivos"]), (2, {"antes_do_aceite": 1}))
-        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"antes_do_aceite": 1})
+        self.assertEqual((r["fecho"]["guardadas"], r["fecho"]["motivos"]), (2, {"antes_do_inicio": 1}))
+        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"antes_do_inicio": 1})
         self.assertEqual({e["pessoa_id"] for e in d.ler_fecho(self.rodada())}, set(self.pids[1:]))
 
     def test_sem_cadastro_o_fecho_nao_e_guardado(self):
@@ -303,7 +303,7 @@ class Tabelas(unittest.TestCase):
 
 class RiscoCriticoRetido(tr.Base):
     """S2 da crítica do escopo da D116: o candidato de risco crítico não vai ao registro com a paráfrase; fica só na
-    contagem da conversa, sem tipo (`retido_por_risco`). A carga recusa a linha (o aceite do BEP também, testado lá);
+    contagem da conversa, sem tipo (`retido_por_risco`). A carga recusa a linha (a conferência do BEP também, testada lá);
     o job tira o que a Instalação endureceu para crítico antes de guardar. Limite declarado: o alerta crítico não nasce
     do fecho."""
 
@@ -325,7 +325,7 @@ class RiscoCriticoRetido(tr.Base):
         irreversivel = {"nome": "apaga-sem-conferir", "ato": "Apaga a planilha antiga sem abrir.",
                         "parece": "ma_pratica", "risco_tipo": "acao_irreversivel_sem_conferir"}
         self.origem.publicar({f"descoberta/{PROJETOS[0]}/s1.jsonl": da_conversa(PROJETOS[0], "s1", {}, irreversivel)})
-        r = self.rodar(cadastro=tr.Cadastro(tr.aceite(PESSOAS[0], outras=[CONTAS[0]])), restrito=restrito,
+        r = self.rodar(cadastro=tr.Cadastro(tr.pessoa(PESSOAS[0], outras=[CONTAS[0]])), restrito=restrito,
                        config={"descoberta": {"risco": {"acao_irreversivel_sem_conferir": "critico"}}})
         self.assertEqual(r["fecho"]["retidos_por_risco"], 1)
         entradas = d.ler_fecho(d.pasta_da_rodada(restrito, AGORA))
@@ -349,7 +349,7 @@ class DiaDoFecho(tr.Base):
         restrito = self.pasta / "restrito"
         self.origem = tr.Origem({"projeto/" + PROJETOS[0]: [CONTAS[0]]})
         self.origem.publicar({f"descoberta/{PROJETOS[0]}/s1.jsonl": da_conversa(PROJETOS[0], "s1")})
-        self.rodar(cadastro=tr.Cadastro(tr.aceite(PESSOAS[0], outras=[CONTAS[0]])), restrito=restrito)
+        self.rodar(cadastro=tr.Cadastro(tr.pessoa(PESSOAS[0], outras=[CONTAS[0]])), restrito=restrito)
         rodada = d.pasta_da_rodada(restrito, AGORA)
         self.assertTrue(rodada.is_dir())
         self.assertEqual(job._dia_mais_antigo(rodada, restrito).isoformat(), "2026-11-20")  # o dia do arquivo

@@ -800,7 +800,7 @@ class PontaAPonta(unittest.TestCase):
     def _destino(self, nome):
         dest = sqlite.Adaptador({"arquivo": str(self.tmp / f"{nome}.db"), "texto_livre": "nao"})
         dest.preparar()
-        dest.gravar_pessoas([{"pessoa_id": c["pessoa_id"], "time_id": "time-ficticio-1", "aceite_estado": "ativo",
+        dest.gravar_pessoas([{"pessoa_id": c["pessoa_id"], "time_id": "time-ficticio-1", "observada_desde": None,
                               "origem_cadastro": "sintetico", "atualizado_em": EM} for c in self.conversas])
         return dest
 

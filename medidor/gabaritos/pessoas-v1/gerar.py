@@ -522,9 +522,9 @@ def gerar() -> tuple[dict, dict[str, list[dict]]]:
     conversas, itens = {}, []
     for caso in CASOS:
         c1, de_turno = montar(caso)
-        c2 = contrato.converter_1_2(c1, {"bep": "nao", "degrau": None, "aceite_ref": "sintetico", "superficie":
-                                         "sintetico", "fonte": {"tipo": "sintetico", "adaptador": "sintetico",
-                                                                "versao_adaptador": "1"}})
+        c2 = contrato.converter_1_2(c1, {"bep": "nao", "degrau": None, "superficie": "sintetico",
+                                         "fonte": {"tipo": "sintetico", "adaptador": "sintetico",
+                                                   "versao_adaptador": "1"}})
         conversas[caso["id"]] = mascara.mascarar_conversa(c2, nomes=NOMES)
         comp = comps[caso["behavior"]]
         ato = de_turno[caso["ato"]] if "ato" in caso else None

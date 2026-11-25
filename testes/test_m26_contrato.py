@@ -158,7 +158,7 @@ def consolidado_minimo() -> list[dict]:
     cid = contrato.conversa_id("sessao-ficticia-0001", SAL)
     pid = contrato.pessoa_id("conta-ficticia-a", SAL)
     conversa = {"esquema": "consolidado-pessoa/1", "tipo": "conversa", "conversa_id": cid, "pessoa_id": pid,
-                "aceite_ref": "sintetico", "superficie": "code", "fonte_tipo": "conversa_pronta",
+                "superficie": "code", "fonte_tipo": "conversa_pronta",
                 "contexto_bep": "sim", "degrau": 2, "eventos": 17, "dimensoes_com_gatilho": ["descrever", "verificar"],
                 "julgado_em": "2026-10-05T18:00:00Z", "dia": "2026-10-05", "versao_catalogo": "abc123def456",
                 "versao_juiz": "sintetico-1", "juizes": 4, "estado": "julgada"}
@@ -213,6 +213,15 @@ class Consolidado(unittest.TestCase):
         c = contrato.converter_1_2(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "sim", "degrau": 2})
         c[0]["aceite_ref"] = intrusos[0]
         self.assertTrue(contrato.validar_conversa(c))
+
+    def test_o_aceite_ref_e_opcional_e_so_confere_o_formato(self):
+        """2026-11-25: o módulo não tem aceite. O `aceite_ref` que o consumidor mande é ignorado, mas, como os outros
+        campos de código, não leva texto (acima)."""
+        linhas = consolidado_minimo()
+        self.assertNotIn("aceite_ref", linhas[0])
+        self.assertEqual(contrato.validar_consolidado(linhas), [])
+        linhas[0]["aceite_ref"] = None
+        self.assertEqual(contrato.validar_consolidado(linhas), [])
 
     def test_os_formatos_aceitos(self):
         for campo, valor in (("aceite_ref", "R2-2026-11-18"), ("aceite_ref", "sintetico"), ("adaptador", "arquivo"),
@@ -272,7 +281,7 @@ class FontePasta(unittest.TestCase):
         for a in (fonte_arquivo.Adaptador, sintetico.Adaptador):
             self.assertIn(a.FILTRA_POR_USUARIO, ("sim", "nao"))
 
-    def test_lista_so_quem_aceitou(self):
+    def test_lista_so_as_identidades_da_lista(self):
         fonte = fonte_arquivo.Adaptador(self.PASTA)
         sessoes = fonte.listar_sessoes(None, ["Conta-Ficticia-A"])
         self.assertEqual([s["sessao"] for s in sessoes], ["sessao-ficticia-a"])
@@ -280,8 +289,7 @@ class FontePasta(unittest.TestCase):
         linhas = fonte.buscar_conversa("sessao-ficticia-a")
         self.assertEqual(linhas[0]["esquema"], "conversa/1")
         c2 = contrato.converter_1_2(linhas, {"bep": "desconhecido", "degrau": None,
-                                             "pessoa_id": contrato.pessoa_id("conta-ficticia-a", SAL),
-                                             "aceite_ref": "sintetico"})
+                                             "pessoa_id": contrato.pessoa_id("conta-ficticia-a", SAL)})
         self.assertEqual(contrato.validar_conversa(c2), [])
 
     def test_nao_busca_quem_nao_foi_listado(self):
@@ -313,7 +321,7 @@ class Sintetico(unittest.TestCase):
         self.assertEqual(len(pessoas), 5)
         self.assertEqual(pessoas, {contrato.pessoa_id(sintetico.identificador(7, n), sintetico.SAL)
                                    for n in range(1, 6)})
-        self.assertEqual({l["aceite_ref"] for l in a if l["tipo"] == "conversa"}, {"sintetico"})
+        self.assertFalse(any("aceite_ref" in l for l in a))  # o módulo não tem aceite (2026-11-25)
 
     def test_um_juiz(self):
         linhas = sintetico.gerar(3, 2, juizes=1)

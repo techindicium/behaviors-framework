@@ -216,7 +216,8 @@ class Bundle(unittest.TestCase):
     # só lendo, pela `origem_github.py` do módulo. A guarda E2 deixa de ser "nada do registro" e fica: as palavras só
     # nos parâmetros da prática, que sobem sem valor (o repositório, a branch, o cofre e as chaves vêm na rodada, com o
     # OK do dono do produto), e nada do registro.py nem de plataforma/tabelas no sync (o `test_sobem_os_cinco`)
-    PARAMETROS_DA_PRATICA = ("pratica_repo", "pratica_branch", "pratica_contas", "pratica_aceite")
+    # O `pratica_aceite` saiu em 2026-11-25: o módulo não tem aceite
+    PARAMETROS_DA_PRATICA = ("pratica_repo", "pratica_branch", "pratica_contas")
     # N1 da crítica da D115: os nomes do cofre são variáveis do bundle, fixas na implantação, e não da rodada
     VARIAVEIS_DO_COFRE = ("segredo_escopo", "segredo_token", "segredo_sal")
 

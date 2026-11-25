@@ -6,8 +6,9 @@
   registro pela `origem_github.py`. Do cofre (`--segredo-escopo`), duas chaves que só o admin grava: o token de
   leitura (`--segredo-token`), que fica no ambiente só durante a carga e sai num `finally`, e o sal do pseudônimo
   (`--segredo-sal`), passado direto ao `job.rodar`. Sem cadastro aqui, a dona do projeto entra só pela lista fechada
-  (`--pratica-contas`, um JSON conta → identidade num volume, com o OK do dono do produto); o `--pratica-aceite` é o
-  `R<n>-AAAA-MM-DD` dele. Faltando algum, a prática não liga e o job falha antes de ler.
+  (`--pratica-contas`, um JSON conta → identidade num volume, com o OK do dono do produto). O módulo não tem aceite
+  (2026-11-25): o consentimento do lado do plugin é do plugin. Faltando algum, a prática não liga e o job falha antes
+  de ler.
 - **Texto livre desligado:** `--texto-livre` só aceita `nao` (o bundle o fixa); o adaptador recusa outro valor.
 - **`--em`:** a data do cálculo do nível observado; sem ela, o dia de hoje em UTC.
 - **3b:** `--restrito` (o volume do armazenamento restrito; vazio deixa a retenção e as conversas de fora),
@@ -76,8 +77,8 @@ def argumentos(argv=None):
     p.add_argument("--folga-dias", type=_inteiro)
     p.add_argument("--limiar-divergencia", type=_fracao)
     # D115: a prática que o plugin publica no registro (vazio deixa a fonte fora)
-    for nome in ("--pratica-repo", "--pratica-branch", "--pratica-contas", "--pratica-aceite", "--segredo-escopo",
-                 "--segredo-token", "--segredo-sal"):
+    for nome in ("--pratica-repo", "--pratica-branch", "--pratica-contas", "--segredo-escopo", "--segredo-token",
+                 "--segredo-sal"):
         p.add_argument(nome, default="")
     a = p.parse_args(argv)
     if a.retencao_historico_horas is None:
@@ -142,15 +143,15 @@ def ligar_pratica(a, ler_segredo) -> tuple[dict | None, str | None, bytes | None
     um parâmetro, `ValueError` com o nome dele, antes de ler o repositório."""
     if not getattr(a, "pratica_repo", ""):
         return None, None, None
-    faltam = [n for n in ("pratica_branch", "pratica_contas", "pratica_aceite", "segredo_escopo", "segredo_token",
-                          "segredo_sal") if not getattr(a, n, "")]
+    faltam = [n for n in ("pratica_branch", "pratica_contas", "segredo_escopo", "segredo_token", "segredo_sal")
+              if not getattr(a, n, "")]
     if faltam or ler_segredo is None:
         raise ValueError("a prática precisa de " + ", ".join(faltam or ["o cofre de segredos"]))
     contas = json.loads(Path(a.pratica_contas).read_bytes().decode("utf-8"))
     token = segredo_limpo(ler_segredo(a.segredo_escopo, a.segredo_token))
     sal = segredo_limpo(ler_segredo(a.segredo_escopo, a.segredo_sal)).encode("utf-8")
     origem = origem_github.Origem(a.pratica_repo, a.pratica_branch, VAR_TOKEN)
-    return {"origem": origem, "aceite_ref": a.pratica_aceite, "contas": contas}, token, sal
+    return {"origem": origem, "contas": contas}, token, sal
 
 
 def rodar(a, executor, ler_segredo=None) -> dict:

@@ -10,7 +10,7 @@ As regras (os números são de partida, A_CONFIRMAR, painel §8):
 - **a medida principal, por pessoa** (§2.1): os gatilhos são as ocorrências confirmadas, não conduzidas, `praticou`
   ou `oportunidade`; a pessoa é elegível com 3 gatilhos ou mais e pratica com `praticou` em 2/3 ou mais deles. Na
   dimensão, somam-se só os behaviors `medido` dela; sem nenhum, a célula sai `em_calibracao`;
-- **os grupos (R1, R2):** um time aparece sozinho com 5 pessoas ou mais (da `pessoa`, que só tem quem aceitou); os
+- **os grupos (R1, R2):** um time aparece sozinho com 5 pessoas ou mais (da `pessoa`, que só tem quem está no cadastro); os
   menores e as pessoas sem time vão a `outros_times`; se ele fica com 1 a 4, o menor time visível entra nele (no
   empate, o primeiro pelo nome), até passar de 4 ou não sobrar time visível;
 - **a célula (R3):** com menos de 5 elegíveis, `suprimida` (`menos_de_k_pessoas`), sem número; o behavior em
@@ -30,7 +30,7 @@ As regras (os números são de partida, A_CONFIRMAR, painel §8):
   `mes_ref` (só a amostra `completa` dá faixa de número); a faixa com menos de 5 pessoas sai suprimida; o movimento
   conta quem passou de `1` para `2_ou_mais` desde o `mes_ref` de 3 meses antes, e fica nulo com menos de 10
   reavaliadas (com faixa de número nas duas datas);
-- **a cobertura (V1):** `pessoas_com_aceite` só no recorte `empresa`; as conversas viram razões (julgadas e não
+- **a cobertura (V1):** `pessoas_no_cadastro` só no recorte `empresa`; as conversas viram razões (julgadas e não
   confiáveis sobre as recebidas), nunca contagem, que é vaidade (§5); as conduzidas também, sobre as ocorrências;
 - **as frentes (V6):** de um arquivo da configuração (`frentes/1`), sem pessoa. Campo fora da lista recusa a frente
   inteira.
@@ -247,13 +247,13 @@ def _cobertura(recortes, conversas, ocorrencias, inicio, fim, base) -> list[dict
     for recorte, grupo, pessoas in recortes:
         dele = set(pessoas)
         cs = [c for c in conversas if c["pessoa_id"] in dele and _na_janela(c["dia"], inicio, fim)]
-        linha = {**base, "recorte": recorte, "grupo": grupo, "pessoas_com_aceite": None, "pessoas_observadas": None,
+        linha = {**base, "recorte": recorte, "grupo": grupo, "pessoas_no_cadastro": None, "pessoas_observadas": None,
                  "cobertura_julgada": None, "nao_confiaveis": None, "fontes": None, "conduzidas": None,
                  "suprimida": len(pessoas) < K, "_peso": len(pessoas)}
         if not linha["suprimida"]:
             os_ = [o for o in ocorrencias if o["pessoa_id"] in dele and _na_janela(o["dia"], inicio, fim)]
             linha.update(
-                pessoas_com_aceite=faixa(len(pessoas)) if recorte == EMPRESA else None,
+                pessoas_no_cadastro=faixa(len(pessoas)) if recorte == EMPRESA else None,
                 pessoas_observadas=faixa(len({c["pessoa_id"] for c in cs})),
                 _observadas=len({c["pessoa_id"] for c in cs}),
                 cobertura_julgada=pontos(sum(1 for c in cs if c["estado"] == "julgada"), len(cs)),
@@ -264,7 +264,7 @@ def _cobertura(recortes, conversas, ocorrencias, inicio, fim, base) -> list[dict
         linhas.append(linha)
 
     def ocultar(l: dict) -> None:
-        l.update(suprimida=True, pessoas_com_aceite=None, pessoas_observadas=None, cobertura_julgada=None,
+        l.update(suprimida=True, pessoas_no_cadastro=None, pessoas_observadas=None, cobertura_julgada=None,
                  nao_confiaveis=None, fontes=None, conduzidas=None)
 
     _complementar([l for l in linhas if l["recorte"] != EMPRESA],
@@ -361,7 +361,7 @@ def _nivel(recortes, ocorrencias, conversas, catalogo, fim, base) -> list[dict]:
                 if visiveis:
                     ocultar(visiveis[0])
         for recorte, grupo, _ in recortes:
-            # a linha: as faixas de um grupo somam o grupo (o total sai em `pessoas_com_aceite`, na empresa, e em
+            # a linha: as faixas de um grupo somam o grupo (o total sai em `pessoas_no_cadastro`, na empresa, e em
             # `pessoas_observadas`, quando todos conversaram)
             _complementar([l for l in linhas if (l["recorte"], l["grupo"]) == (recorte, grupo)], None, peso, oculta,
                           ocultar, parceiro=com_gente)
@@ -436,8 +436,9 @@ def calcular(individuais: dict[str, list[dict]], catalogo: list[dict], mes_ref, 
     `motivos_internos` só serve aos testes, para ver qual regra escondeu a célula, e o job nunca o passa."""
     fim = fim_do_mes(mes_ref)
     inicio = fim - timedelta(days=JANELA_DIAS)
-    # R2 da 7a (3b): só quem tem o aceite vigente conta; quem revogou sai de tudo, mesmo sem pedir para apagar
-    pessoas = [p for p in individuais.get("pessoa", []) if p.get("aceite_estado", "ativo") == "ativo"]
+    # R2 da 7a (3b), sem aceite desde 2026-11-25: conta quem está em `pessoa`; quem pediu para apagar já não tem linha
+    # lá (o apagar tira a pessoa de todas as individuais), e as ocorrências e conversas sem pessoa ficam de fora
+    pessoas = list(individuais.get("pessoa", []))
     g = grupos(pessoas)
     ocorrencias = [o for o in individuais.get("pessoa_ocorrencia", []) if o["pessoa_id"] in g]
     conversas = [c for c in individuais.get("conversa_julgada", []) if c["pessoa_id"] in g]

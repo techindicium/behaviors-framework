@@ -2,7 +2,7 @@
 
 Usa um adaptador de `plataforma/monitoramento/` (a interface agnóstica da D55), que, além de `buscar_registros`, saiba
 listar as sessões de um usuário: `listar_sessoes_do_usuario(identidade, inicio, fim)` devolve
-`[{sessao, identidade, superficie, inicio, fim}]`. A listagem é uma chamada por identidade, só das que têm aceite: o
+`[{sessao, identidade, superficie, inicio, fim}]`. A listagem é uma chamada por identidade, só das do cadastro: o
 filtro é na própria fonte (`FILTRA_POR_USUARIO = "sim"`). Sem essa operação, a fonte recusa. O dono de cada sessão vem
 do monitor e tem de ser a identidade pedida: sem dono, a sessão fica fora; com outro, a coleta para.
 
@@ -81,7 +81,7 @@ class Adaptador(Fonte):
     def buscar_conversa(self, sessao: str) -> list[dict]:
         """O `conversa/1` de uma sessão já listada: o cabeçalho na linha 1 e os eventos."""
         if sessao not in self._sessoes:
-            raise FonteRecusada("sessão não listada: liste as sessões das identidades com aceite antes de buscar")
+            raise FonteRecusada("sessão não listada: liste as sessões das identidades do cadastro antes de buscar")
         ini, fim, superficie = self._sessoes[sessao]
         r = _monitoramento().buscar_conversa(self._monitor, sessao, ini, fim, superficie)
         return [r["cabecalho"], *r["eventos"]]

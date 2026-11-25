@@ -203,7 +203,7 @@
   "capacitacao_pratica": {
    "tipo": "tabela",
    "descricao": {
-    "pt": "Quantas pessoas de um grupo praticam um behavior ou uma dimensão, numa janela de 90 dias: elegível com 3 gatilhos ou mais, pratica com praticou em 2/3 ou mais deles. Prática observada nas conversas com a IA, de quem aceitou participar. Não é proficiência testada, desempenho nem valor de negócio, e não serve para avaliar pessoas nem para ordenar times. Célula de grupo pequeno, a que sai junto para protegê-la, e a de behavior em calibração saem suprimidas, sem número. Quando item_tipo é comportamento, item e versao_catalogo apontam para comportamento_catalogo.",
+    "pt": "Quantas pessoas de um grupo praticam um behavior ou uma dimensão, numa janela de 90 dias: elegível com 3 gatilhos ou mais, pratica com praticou em 2/3 ou mais deles. Prática observada nas conversas com a IA, das pessoas no escopo da empresa. Não é proficiência testada, desempenho nem valor de negócio, e não serve para avaliar pessoas nem para ordenar times. Célula de grupo pequeno, a que sai junto para protegê-la, e a de behavior em calibração saem suprimidas, sem número. Quando item_tipo é comportamento, item e versao_catalogo apontam para comportamento_catalogo.",
     "en": null
    },
    "grao": {
@@ -417,7 +417,7 @@
   "capacitacao_nivel": {
    "tipo": "tabela",
    "descricao": {
-    "pt": "Quantas pessoas de um grupo estão em cada faixa do nível observado (1, 2 ou mais, sem evidência), e quantas subiram em 3 meses. O catálogo de hoje não alcança os níveis 3 e 4. O nível é uma régua interna de capacitação, em teste: nunca vira meta. Prática observada nas conversas com a IA, de quem aceitou participar. Não é proficiência testada, desempenho nem valor de negócio, e não serve para avaliar pessoas nem para ordenar times.",
+    "pt": "Quantas pessoas de um grupo estão em cada faixa do nível observado (1, 2 ou mais, sem evidência), e quantas subiram em 3 meses. O catálogo de hoje não alcança os níveis 3 e 4. O nível é uma régua interna de capacitação, em teste: nunca vira meta. Prática observada nas conversas com a IA, das pessoas no escopo da empresa. Não é proficiência testada, desempenho nem valor de negócio, e não serve para avaliar pessoas nem para ordenar times.",
     "en": null
    },
    "grao": {
@@ -560,7 +560,7 @@
   "capacitacao_cobertura": {
    "tipo": "tabela",
    "descricao": {
-    "pt": "O que o painel enxerga de um grupo: pessoas observadas, a parte das conversas que foi julgada e a parte não confiável, e as fontes. As conversas só aparecem como razão: contagem de conversas é volume, não prática. A adesão ao aceite só aparece na empresa inteira, nunca por time.",
+    "pt": "O que o painel enxerga de um grupo: pessoas observadas, a parte das conversas que foi julgada e a parte não confiável, e as fontes. As conversas só aparecem como razão: contagem de conversas é volume, não prática. O total de pessoas no cadastro só aparece na empresa inteira, nunca por time.",
     "en": null
    },
    "grao": {
@@ -616,9 +616,9 @@
      "formato": "data",
      "de_onde": "agregados.py"
     },
-    "pessoas_com_aceite": {
+    "pessoas_no_cadastro": {
      "descricao": {
-      "pt": "Pessoas com aceite. Só no recorte empresa; nulo por time.",
+      "pt": "Pessoas no cadastro (no escopo, sem pedido de apagar), em faixa. Só no recorte empresa; nulo por time.",
       "en": null
      },
      "formato": "texto: <5, 5-9, 10-19, ou o número de 20 em diante (R5)",

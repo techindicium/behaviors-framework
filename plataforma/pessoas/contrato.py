@@ -177,7 +177,8 @@ def converter_1_2(linhas: list[dict], contexto: dict) -> list[dict]:
     """Do `conversa/1` (cabeçalho na linha 1) ao `conversa/2`, sem perder evento.
 
     `contexto`: `bep` (`sim`, `nao`, `desconhecido`; padrão `sim`, a conversa do anotador) e `degrau` (int ou None);
-    opcionais: `pessoa_id`, `aceite_ref`, `fonte` ({tipo, adaptador, versao_adaptador}) e `superficie`."""
+    opcionais: `pessoa_id`, `fonte` ({tipo, adaptador, versao_adaptador}) e `superficie`. O módulo não tem aceite: o
+    `aceite_ref` não entra no cabeçalho."""
     if not linhas or not isinstance(linhas[0], dict) or linhas[0].get("esquema") != ESQUEMA_1:
         raise ValueError("a entrada não é um conversa/1 (a linha 1 é o cabeçalho)")
     contexto = dict(contexto or {})
@@ -202,7 +203,7 @@ def converter_1_2(linhas: list[dict], contexto: dict) -> list[dict]:
     falas = [e.get("texto") for e in eventos if e.get("tipo") == "mensagem_pessoa" and e.get("via") == "chat"]
     cab2 = {
         "esquema": ESQUEMA, "tipo": "cabecalho", "chave": chave,
-        "pessoa_id": contexto.get("pessoa_id"), "aceite_ref": contexto.get("aceite_ref"),
+        "pessoa_id": contexto.get("pessoa_id"),
         "fonte": fonte, "contexto": {"bep": bep, "degrau": degrau},
         "mascara": {"versao": None, "aplicada": False, "tipos": [], "contagem": {}},
         "idioma": detectar_idioma(falas),
@@ -218,12 +219,13 @@ def converter_1_2(linhas: list[dict], contexto: dict) -> list[dict]:
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 REF = re.compile(r"^E\d{4,6}$")
-# Os quatro campos de código têm cada um o seu formato (retorno da 7a na 1b): nenhum aceita um UUID de sessão nem um
-# nome de usuário. O aceite: `R<n>-AAAA-MM-DD` (a autorização do dono dos dados; os formatos do A2 entram quando existirem) ou
-# `sintetico`. O adaptador: os `NOME` de `fontes/` (o teste confere que a lista bate). A versão do catálogo: os 12
+# Os campos de código têm cada um o seu formato (retorno da 7a na 1b): nenhum aceita um UUID de sessão nem um nome de
+# usuário. O adaptador: os `NOME` de `fontes/` (o teste confere que a lista bate). A versão do catálogo: os 12
 # hexadecimais do `catalogo.versao_catalogo`. A versão do juiz: um prefixo da lista mais uma versão numérica (a 1d fixa
 # o prefixo do motor; até lá, a lista fechada).
-# R<n>: a decisão da fase 1; T<versão do termo>: o aceite do cadastro (3a, `cadastro.aceite_ref`)
+# O `aceite_ref` (`R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` ou `sintetico`) é do plugin consumidor (o BEP manda o dele). O
+# módulo não tem aceite (2026-11-25): o campo não é exigido e é ignorado; quando vem, só se confere o formato, para
+# que um campo de texto não carregue uma identidade
 ACEITE_REF = re.compile(r"^(?:[RT]\d{1,3}-\d{4}-\d{2}-\d{2}|sintetico)$")
 ADAPTADORES = ("arquivo", "sintetico", "telemetria")
 VERSAO_CATALOGO = re.compile(r"^[0-9a-f]{12}$")
@@ -328,7 +330,7 @@ CAMPOS_CONVERSA = {
     "tipo": lambda v: v == "conversa",
     "conversa_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
     "pessoa_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
-    "aceite_ref": lambda v: isinstance(v, str) and bool(ACEITE_REF.match(v)),
+    "aceite_ref": lambda v: v is None or (isinstance(v, str) and bool(ACEITE_REF.match(v))),  # opcional, ignorado
     "superficie": lambda v: v in SUPERFICIES,
     "fonte_tipo": lambda v: v in FONTE_TIPOS,
     "adaptador": lambda v: v is None or v in ADAPTADORES,
@@ -369,7 +371,7 @@ CAMPOS_OCORRENCIA = {
     "evidencia": lambda v: v is None or (isinstance(v, str) and 0 < len(v) <= EVIDENCIA_MAXIMA),
     "justificativa": lambda v: v is None or (isinstance(v, str) and 0 < len(v) <= JUSTIFICATIVA_MAXIMA),
 }
-OBRIGATORIOS_CONVERSA = ("esquema", "tipo", "conversa_id", "pessoa_id", "aceite_ref", "superficie", "fonte_tipo",
+OBRIGATORIOS_CONVERSA = ("esquema", "tipo", "conversa_id", "pessoa_id", "superficie", "fonte_tipo",
                          "contexto_bep", "degrau", "eventos", "dimensoes_com_gatilho", "julgado_em", "dia",
                          "versao_catalogo", "versao_juiz", "juizes", "estado")
 OBRIGATORIOS_OCORRENCIA = ("esquema", "tipo", "conversa_id", "pessoa_id", "behavior", "dimensao", "n", "veredito",

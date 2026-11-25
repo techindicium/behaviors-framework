@@ -70,11 +70,10 @@ TABELAS = {
          ("forca_grau", "texto"), ("forca_origem", "texto"), ("forca_tipo", "texto"), ("ponte_log", "texto"),
          ("estado_medicao", "texto"), ("gabarito", "texto"), ("medido_em", "data")),
         ("comportamento", "versao_catalogo")),
-    # §6.1 (3b): o aceite em colunas. O `aceite_em` é só o dia (R1 da 7a: o instante identifica quem clicou); o
-    # instante fica no cadastro, em memória, para a coleta (P6). `aceite_ref` é a referência da decisão (R4)
+    # §6.1, sem aceite desde 2026-11-25: quem está no cadastro. O `observada_desde` é só o dia (o instante identifica
+    # mais); o instante fica no cadastro, em memória, para a coleta. Quem pediu para apagar não tem linha
     "pessoa": (
-        (("pessoa_id", "texto"), ("time_id", "texto"), ("aceite_estado", "texto"), ("aceite_versao_termo", "texto"),
-         ("aceite_ref", "texto"), ("aceite_em", "data"), ("revogado_em", "data"), ("origem_cadastro", "texto"),
+        (("pessoa_id", "texto"), ("time_id", "texto"), ("observada_desde", "data"), ("origem_cadastro", "texto"),
          ("atualizado_em", "data_hora")),
         ("pessoa_id",)),
     "conversa_julgada": (
@@ -112,7 +111,7 @@ TABELAS = {
         ("recorte", "grupo", "faixa", "mes_ref")),
     "capacitacao_cobertura": (
         (("recorte", "texto"), ("grupo", "texto"), ("mes_ref", "data"), ("janela_inicio", "data"),
-         ("pessoas_com_aceite", "texto"), ("pessoas_observadas", "texto"), ("cobertura_julgada", "inteiro"),
+         ("pessoas_no_cadastro", "texto"), ("pessoas_observadas", "texto"), ("cobertura_julgada", "inteiro"),
          ("nao_confiaveis", "inteiro"), ("fontes", "texto"), ("conduzidas", "inteiro"), ("suprimida", "logico"),
          ("gravado_em", "data_hora")),
         ("recorte", "grupo", "mes_ref")),
@@ -197,7 +196,14 @@ CONTROLE = ("capacitacao_carga_estado", "capacitacao_carga_recusada", "capacitac
 # teste); no registro de acessos, o `pessoa_id` vira nulo em vez de a linha sair (B1)
 DO_APAGAR = INDIVIDUAIS + INDIVIDUAIS_DESCOBERTA + ("capacitacao_acesso_individual_registro",)
 # as colunas de uma versão anterior da carga: a tabela assim é nossa, e recriar é com o OK do admin
-VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem", "carregado_em"),
+VERSOES_ANTERIORES = {
+                      # a da 3b até a saída do aceite (2026-11-25); a da 1c está em `VERSOES_MAIS_ANTIGAS`
+                      "pessoa": ("pessoa_id", "time_id", "aceite_estado", "aceite_versao_termo", "aceite_ref",
+                                 "aceite_em", "revogado_em", "origem_cadastro", "atualizado_em"),
+                      # a da 3c até a saída do aceite (2026-11-25), com a contagem de quem tinha aceite
+                      "capacitacao_cobertura": ("recorte", "grupo", "mes_ref", "janela_inicio", "pessoas_com_aceite",
+                                                "pessoas_observadas", "cobertura_julgada", "nao_confiaveis", "fontes",
+                                                "conduzidas", "suprimida", "gravado_em"),
                       # a da 1c até a D116, antes da evidência e da justificativa (D117)
                       "pessoa_ocorrencia": ("conversa_id", "comportamento", "n", "pessoa_id", "time_id_no_momento",
                                             "dia", "dimensao", "veredito", "motivo_na", "clausula_id", "ref", "etapa",
@@ -222,6 +228,8 @@ VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem",
                                                 "refs", "dia", "carregado_em")}
 # D116: as versões de antes da anterior, também nossas (uma tabela pode ter passado por mais de uma)
 VERSOES_MAIS_ANTIGAS = {
+    # a da 1c, antes do cadastro (3b)
+    "pessoa": (("pessoa_id", "aceite_ref", "time_id", "origem", "carregado_em"),),
     # a da 3e-r1, antes da contagem das formas críticas (3e-r2); a da 3e, mais antiga, só existiu nos bancos de teste
     "descoberta_candidato": ((
         "grupo_id", "publicado_como", "titulo", "descricao", "parece", "situacao", "relacionado_a", "risco_tipo",
@@ -247,12 +255,16 @@ EXCLUSAO_INCOMPLETA = "exclusao_incompleta"
 MOTIVOS = ("nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da_lista", "falta_campo",
            "fora_do_formato", "conversa_repetida", "sem_conversa", "pessoa_diferente", "ocorrencia_repetida",
            "false_sem_clausula", "na_sem_motivo", "motivo_fora_de_na", "conversa_recusada",
-           "behavior_fora_do_catalogo", "sem_identidade", "identidade_diferente", "antes_do_aceite", "data_ilegivel", "sem_aceite", "outro")
+           "behavior_fora_do_catalogo", "sem_identidade", "identidade_diferente", "antes_do_inicio", "data_ilegivel",
+           "fora_do_cadastro", "outro")
 # `sem_identidade` (3a): a sessão listada pela fonte sem identidade; a `linha` é a posição dela na listagem da coleta.
 # `identidade_diferente` (F2 da 7a na 3a): o cabeçalho da conversa buscada diz outro dono; a conversa fica fora.
-# `antes_do_aceite` (F1-b): o início no cabeçalho buscado é anterior ao instante do aceite; a conversa fica fora.
-# `data_ilegivel` (3b): o início da sessão ou do cabeçalho falta ou não se lê como instante; a conversa fica fora.
-# `sem_aceite` (3b): com cadastro, a conversa de quem não tem aceite vigente; as ocorrências dela, `conversa_recusada`
+# `antes_do_inicio` (F1-b): o início no cabeçalho buscado é anterior ao início da observação da pessoa (o `desde` do
+# cadastro, quando há); a conversa fica fora.
+# `data_ilegivel` (3b): o início da sessão ou do cabeçalho falta ou não se lê como instante, com o `desde` dado; a
+# conversa fica fora.
+# `fora_do_cadastro` (3b): com cadastro, a conversa de quem não está nele, ou pediu para apagar; as ocorrências dela,
+# `conversa_recusada`
 _MOTIVO_DA_MENSAGEM = (
     ("não é um objeto", "nao_e_objeto"), ("tipo deve ser", "tipo_desconhecido"), ("campo proibido", "campo_proibido"),
     ("campo fora da lista", "campo_fora_da_lista"), ("falta `", "falta_campo"), ("fora do formato", "fora_do_formato"),
@@ -307,7 +319,7 @@ def marca_de(conteudo: bytes) -> str:
     return hashlib.sha256(conteudo).hexdigest()[:16]
 
 
-def _recusas(linhas: list[dict], dimensao_de: dict[str, str], com_aceite: dict | None = None) -> dict[int, str]:
+def _recusas(linhas: list[dict], dimensao_de: dict[str, str], no_cadastro: dict | None = None) -> dict[int, str]:
     """{nº da linha (de 1): código} das linhas recusadas:
     - as que o `validar_consolidado` recusa;
     - a conversa repetida inteira (C2): o validador recusa a segunda linha, e a primeira sai também;
@@ -328,9 +340,9 @@ def _recusas(linhas: list[dict], dimensao_de: dict[str, str], com_aceite: dict |
     for i, l in enumerate(linhas, 1):
         if i not in recusa and conversa(l) and l.get("conversa_id") in repetidas:
             recusa[i] = "conversa_repetida"
-        # 3b: com cadastro, só entra a conversa de quem tem aceite vigente
-        elif i not in recusa and conversa(l) and com_aceite is not None and l.get("pessoa_id") not in com_aceite:
-            recusa[i] = "sem_aceite"
+        # 3b: com cadastro, só entra a conversa de quem está nele (sem pedido de apagar)
+        elif i not in recusa and conversa(l) and no_cadastro is not None and l.get("pessoa_id") not in no_cadastro:
+            recusa[i] = "fora_do_cadastro"
     ruins ={l.get("conversa_id") for i, l in enumerate(linhas, 1) if i in recusa and conversa(l)}
     for i, l in enumerate(linhas, 1):
         if i in recusa or not isinstance(l, dict) or l.get("tipo") != "ocorrencia":
@@ -343,30 +355,29 @@ def _recusas(linhas: list[dict], dimensao_de: dict[str, str], com_aceite: dict |
 
 
 def linhas_da_carga(consolidado: list, carregado_em: str, catalogo, fonte: str | None = None,
-                    com_aceite: dict | None = None) -> tuple[dict[str, list[dict]], list[dict]]:
+                    no_cadastro: dict | None = None) -> tuple[dict[str, list[dict]], list[dict]]:
     """({lógico: linhas} de `pessoa`, `conversa_julgada` e `pessoa_ocorrencia`, [{linha, motivo}]) de um
     `consolidado-pessoa/1`. Só a ocorrência confirmada vai a `pessoa_ocorrencia`; a não confirmada sai calada (não é
     erro). O catálogo entra à parte (`job.py`); aqui, `catalogo` (a lista do `catalogo.carregar`) só confere o behavior
     de cada ocorrência (C3). `fonte` vai para `conversa_julgada.fonte_carga`: a fonte substitui o que trouxe antes
     (C1).
 
-    `com_aceite` ({pessoa_id: time_id}, 3b) é o cadastro: a conversa de quem não está nele é recusada (`sem_aceite`,
-    sem valor), o time vem dele, e `pessoa` sai vazia (quem grava a pessoa é o cadastro)."""
-    recusa = _recusas(consolidado, {c["name"]: c["dimensao"] for c in catalogo}, com_aceite)
+    `no_cadastro` ({pessoa_id: time_id}, 3b) é o cadastro: a conversa de quem não está nele é recusada
+    (`fora_do_cadastro`, sem valor), o time vem dele, e `pessoa` sai vazia (quem grava a pessoa é o cadastro). O
+    `aceite_ref` do consolidado, quando vem, é ignorado: o módulo não tem aceite."""
+    recusa = _recusas(consolidado, {c["name"]: c["dimensao"] for c in catalogo}, no_cadastro)
     conversas = {l["conversa_id"]: l for i, l in enumerate(consolidado, 1)
                  if i not in recusa and l["tipo"] == "conversa"}
     pessoas: dict[str, dict] = {}
     julgadas, ocorrencias = [], []
     for c in conversas.values():
-        sint = c["aceite_ref"] == "sintetico"
-        if com_aceite is not None:
-            time_id = com_aceite[c["pessoa_id"]]
+        sint = c["fonte_tipo"] == "sintetico"
+        if no_cadastro is not None:
+            time_id = no_cadastro[c["pessoa_id"]]
         else:
             time_id = time_ficticio(c["pessoa_id"]) if sint else None
-        # as fontes da fase 1 não têm termo: só a referência da decisão (`aceite_ref`), sem versão nem data de aceite
-        pessoas[c["pessoa_id"]] = {"pessoa_id": c["pessoa_id"], "time_id": time_id, "aceite_estado": "ativo",
-                                   "aceite_versao_termo": None, "aceite_ref": c["aceite_ref"], "aceite_em": None,
-                                   "revogado_em": None,
+        # as fontes da fase 1, sem cadastro: a pessoa entra sem o início da observação
+        pessoas[c["pessoa_id"]] = {"pessoa_id": c["pessoa_id"], "time_id": time_id, "observada_desde": None,
                                    "origem_cadastro": "sintetico" if sint else "teste_r2",
                                    "atualizado_em": carregado_em}
         julgadas.append({
@@ -388,7 +399,7 @@ def linhas_da_carga(consolidado: list, carregado_em: str, catalogo, fonte: str |
             "clausula_id": o.get("clausula_id"), "ref": o["ref"], "etapa": o["etapa"], "conduzida": o["conduzida"],
             "julgado_por": o.get("julgado_por"), "evidencia": o.get("evidencia"),
             "justificativa": o.get("justificativa"), "carregado_em": carregado_em})
-    if com_aceite is not None:
+    if no_cadastro is not None:
         pessoas = {}
     dados = {"pessoa": sorted(pessoas.values(), key=lambda p: p["pessoa_id"]), "conversa_julgada": julgadas,
              "pessoa_ocorrencia": ocorrencias}

@@ -42,9 +42,9 @@ def L(pt: str, en: str) -> dict:
     return {"pt": pt, "en": en}
 
 
-FAIXA = L("Prática observada nas conversas com a IA, de quem aceitou participar. Não é proficiência testada nem valor "
+FAIXA = L("Prática observada nas conversas com a IA, das pessoas no escopo da empresa. Não é proficiência testada nem valor "
           "de negócio. Serve para capacitar, nunca para avaliar pessoas. Sem nomes; grupos pequenos não aparecem.",
-          "Practice observed in conversations with AI, from people who agreed to take part. It is not tested "
+          "Practice observed in conversations with AI, from the people in the company's scope. It is not tested "
           "proficiency nor business value. It is for enablement, never for evaluating people. No names; small groups "
           "are not shown.")
 RODAPE = L("O relatório nunca cita pessoas e não serve para avaliação de desempenho. Mostra onde a empresa precisa de "
@@ -274,9 +274,9 @@ def _v1(cobertura_mes, grupos, config) -> dict:
                            f"the source needs N2."))
     empresa = idx.get((agregados.EMPRESA,))
     if empresa and not empresa["suprimida"]:
-        a = _pessoas(empresa["pessoas_com_aceite"])
-        notas.insert(0, L(f"Pessoas com aceite, na empresa inteira: {a['pt']}. A adesão por time não aparece.",
-                          f"People who agreed, across the company: {a['en']}. Take-up by team is not shown."))
+        a = _pessoas(empresa["pessoas_no_cadastro"])
+        notas.insert(0, L(f"Pessoas no cadastro, na empresa inteira: {a['pt']}. A adesão por time não aparece.",
+                          f"People in scope, across the company: {a['en']}. Take-up by team is not shown."))
     return _vista("v1", L("O que o painel enxerga", "What the dashboard sees"),
                   L("Quanto da empresa este painel enxerga, e de que fontes?",
                     "How much of the company does this dashboard see, and from which sources?"),
@@ -371,8 +371,8 @@ def _v5(cobertura_mes, grupos, config) -> dict:
                     "Is what holds back use in each team a lack of practice or a lack of access?"),
                   [L("Pessoas observadas", "People observed"), L("Pessoas no programa", "People in the programme"),
                    L("Trava", "Barrier")], linhas,
-                  [L("A razão mistura não usar, não ter acesso e ter recusado o aceite; não é adesão.",
-                     "The ratio mixes not using, not having access and having declined; it is not take-up."),
+                  [L("A razão mistura não usar e não ter acesso; não é adesão.",
+                     "The ratio mixes not using and not having access; it is not take-up."),
                    L("Projetos parados por etapa: dependem do BEP e não estão ligados nesta versão.",
                      "Stalled projects by stage: they depend on BEP and are not connected in this version.")])
 

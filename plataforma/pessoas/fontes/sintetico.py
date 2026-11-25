@@ -3,7 +3,7 @@
 `gerar(semente, pessoas)` devolve linhas `consolidado-pessoa/1` (já julgadas, como o `rodar.py exportar` entrega),
 determinísticas pela semente e sem relógio: a mesma semente dá as mesmas linhas. Ninguém real: o identificador é
 `ficticia-<semente>-<n>`, o pseudônimo usa o sal fixo de teste `SAL` (escrito aqui, de propósito: protege só de quem
-não tem este arquivo) e o `aceite_ref` é `sintetico`.
+não tem este arquivo) e o `fonte_tipo` é `sintetico`.
 
 O catálogo vem do `catalogo.py`, e a marca `conduzida`, da regra do catálogo (D84): o sintético não decide nada que a
 regra decide.
@@ -27,7 +27,6 @@ import catalogo  # noqa: E402
 import contrato  # noqa: E402
 
 SAL = b"m26-sal-de-teste-sintetico"
-ACEITE = "sintetico"
 VERSAO_JUIZ = "sintetico-1"
 INICIO = date(2026, 9, 1)  # a janela fictícia: 90 dias a partir daqui (fixa: o teste não depende do relógio)
 DIAS = 90
@@ -228,7 +227,7 @@ def gerar(semente: int, pessoas: int, juizes: int = 4, conversas_max: int = 8,
             dimensoes = sorted(rng.sample(contrato.DIMENSOES, rng.randint(1, 4)), key=contrato.DIMENSOES.index)
             linhas.append({
                 "esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "conversa", "conversa_id": cid, "pessoa_id": pid,
-                "aceite_ref": ACEITE, "superficie": superficie, "fonte_tipo": "sintetico", "adaptador": "sintetico",
+                "superficie": superficie, "fonte_tipo": "sintetico", "adaptador": "sintetico",
                 "contexto_bep": bep, "degrau": degrau, "eventos": eventos, "dimensoes_com_gatilho": dimensoes,
                 "julgado_em": f"{dia.isoformat()}T18:00:00Z", "dia": dia.isoformat(), "versao_catalogo": versao,
                 "versao_juiz": VERSAO_JUIZ, "juizes": juizes, "estado": "julgada", "nivel_fonte": "N2",

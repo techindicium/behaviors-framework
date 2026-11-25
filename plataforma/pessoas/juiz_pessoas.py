@@ -559,9 +559,9 @@ def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalo
         "versao_juiz": VERSAO_JUIZ, "gatilhos": gatilhos, "dossies": list(grupos), "eventos": len(eventos),
         "contexto": contexto, "superficie": chave.get("superficie"), "nivel_fonte": chave.get("nivel_fonte"),
         "dia": str((chave.get("janela") or {}).get("inicio") or "")[:10] or None,
-        # ponto 2 da crítica da aa à C2: o fim da janela, para o `pratica` do registro cortar pelo instante do aceite
+        # ponto 2 da crítica da aa à C2: o fim da janela, para o `pratica` do registro cortar pelo início da observação
         "fim": (chave.get("janela") or {}).get("fim") or None,
-        "aceite_ref": cab.get("aceite_ref"), "fonte_tipo": (cab.get("fonte") or {}).get("tipo"),
+        "fonte_tipo": (cab.get("fonte") or {}).get("tipo"),
         "adaptador": (cab.get("fonte") or {}).get("adaptador"), "idioma": cab.get("idioma"),
         "avisos": len(avisos)})
     _gravar_json(pasta / ARQ_VOLTA, {"esquema": "volta-pessoa/1", "corrigir": [], SEGUNDA: []})
@@ -597,13 +597,14 @@ def _instante(iso: str | None) -> datetime | None:
         return None
 
 
-def depois_do_aceite(linhas: list[dict], desde: str) -> bool:
-    """plugin-3 da auditoria da 0.12.2: só se julga a conversa que terminou depois do aceite (o fim, e não o começo:
-    a conversa em que ela aceitou começou antes do sim). Sem a hora do fim, ou sem o aceite legível, não se julga."""
+def depois_do_inicio(linhas: list[dict], desde: str) -> bool:
+    """plugin-3 da auditoria da 0.12.2: com o início da observação dado (`--desde`), só se julga a conversa que
+    terminou nele ou depois (o fim, e não o começo: a conversa em curso no início conta). Sem a hora do fim, ou sem o
+    início legível, não se julga. Sem `--desde`, julga-se (o módulo não tem aceite)."""
     cab = linhas[0] if linhas else {}
     fim = _instante(((cab.get("chave") or {}).get("janela") or {}).get("fim"))
-    aceite = _instante(desde)
-    return fim is not None and aceite is not None and fim >= aceite
+    inicio = _instante(desde)
+    return fim is not None and inicio is not None and fim >= inicio
 
 
 def ler_eventos(pasta: Path) -> list[dict]:
@@ -841,7 +842,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--catalogo", type=Path)
     p.add_argument("--projeto", type=Path,
                    help="o modo da sessão: a pasta do projeto, de onde vem o degrau (sabatina.md); sem máscara")
-    p.add_argument("--desde", help="o aceite_em do perfil: a conversa que terminou antes dele não se julga")
+    p.add_argument("--desde", help="o início da observação: a conversa que terminou antes dele não se julga")
     c = sub.add_parser("consolidar")
     c.add_argument("--pasta", type=Path, required=True)
     c.add_argument("--fechar", action="store_true", help="consolida o que houver (a sessão que fechou no meio)")
@@ -855,8 +856,8 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.comando == "preparar":
         linhas = contrato.ler_jsonl(a.conversa)
-        if a.desde is not None and not depois_do_aceite(linhas, a.desde):
-            print("ANTES_DO_ACEITE")
+        if a.desde is not None and not depois_do_inicio(linhas, a.desde):
+            print("ANTES_DO_INICIO")
             return 0
         conversa = a.id or a.conversa.stem
         if a.projeto:

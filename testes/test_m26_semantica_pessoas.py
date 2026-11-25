@@ -46,7 +46,9 @@ class Inteira(unittest.TestCase):
         for nome in ("capacitacao_exclusao_registro", "capacitacao_acesso_individual_registro",
                      "capacitacao_carga_custo"):
             self.assertEqual(SEM["arquivo_da_peca"][nome], "controle.json", nome)
-        self.assertIn("aceite_em", SEM["pecas"]["pessoa"]["colunas"])
+        # 2026-11-25: sem aceite, a `pessoa` leva o início da observação, e nenhuma coluna do aceite
+        self.assertIn("observada_desde", SEM["pecas"]["pessoa"]["colunas"])
+        self.assertFalse([c for c in SEM["pecas"]["pessoa"]["colunas"] if "aceite" in c or "revogado" in c])
 
     def test_pt_preenchido_e_en_pronto(self):
         for nome, peca in SEM["pecas"].items():

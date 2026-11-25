@@ -14,7 +14,7 @@ Privacidade (D85; crítica da 7a, P1 e P2):
 
 Uso:
   python -I rodar.py selecionar --raiz <projects> --saida <fase1-local> --proibidos <json> --sal <arquivo>
-                                [--excluir-pasta <pasta>]... [--de-pasta <pasta>]... [--aceite R2-2026-11-18]
+                                [--excluir-pasta <pasta>]... [--de-pasta <pasta>]...
 """
 
 from __future__ import annotations
@@ -42,7 +42,6 @@ import mascara  # noqa: E402
 import medidor_pessoas as mp  # noqa: E402
 import relatorio  # noqa: E402
 
-ACEITE_DA_FASE_1 = "R2-2026-11-18"
 INTERATIVA = "cli"
 COMANDO_BEP = re.compile(r"<command-name>\s*/bep:[a-z]")
 
@@ -146,7 +145,7 @@ def diagnosticar_parada(conversa: list[dict], proibidos: dict) -> dict:
     return {"por_categoria": por_categoria, "no_enxuto": mascara.conferir(jp.enxugar(conversa[1:], True), proibidos)}
 
 
-def preparar_uma(arquivo: Path, proibidos: dict, aceite: str, numeros: list | None = None,
+def preparar_uma(arquivo: Path, proibidos: dict, numeros: list | None = None,
                  paradas: list | None = None) -> tuple[list[dict] | None, str, str | None]:
     """(o `conversa/2` mascarado e enxuto, "gravada", o id cru da sessão) ou (None, o motivo, None). A conferência vale
     sobre o que o juiz lê (`jp.enxugar` com os trechos); a conversa inteira não é gravada. O id cru só serve ao
@@ -162,8 +161,8 @@ def preparar_uma(arquivo: Path, proibidos: dict, aceite: str, numeros: list | No
         sessao = bruta["cabecalho"]["chave"]["sessao_claude"]
         linhas = [bruta["cabecalho"]] + bruta["eventos"]
         fonte = {"tipo": "conversa_pronta", "adaptador": "arquivo", "versao_adaptador": extrator.VERSAO}
-        conversa = contrato.converter_1_2(linhas, {"bep": "sim", "degrau": None, "aceite_ref": aceite,
-                                                   "fonte": fonte, "superficie": "code"})
+        conversa = contrato.converter_1_2(linhas, {"bep": "sim", "degrau": None, "fonte": fonte,
+                                                   "superficie": "code"})
         antes = conversa
         inteira = mascara.mascarar_conversa(conversa, nomes=proibidos["nomes"])
         # decisão da orquestradora: grava e confere o que o juiz lê, a versão enxuta com os trechos
@@ -182,7 +181,7 @@ def preparar_uma(arquivo: Path, proibidos: dict, aceite: str, numeros: list | No
 
 
 def selecionar(raiz: Path | None, saida: Path, proibidos: dict, sal: bytes, excluir_pastas: list[Path],
-               de_pastas: list[Path], aceite: str = ACEITE_DA_FASE_1, numeros: list | None = None,
+               de_pastas: list[Path], numeros: list | None = None,
                paradas: list | None = None) -> Counter:
     """A contagem por motivo. Grava só o mascarado e conferido, pelo `conversa_id` (HMAC). Os números da máscara de
     cada conversa gravada vão a `numeros`, e o diagnóstico de cada parada a `paradas`, na ordem, sem o nome dela."""
@@ -198,7 +197,7 @@ def selecionar(raiz: Path | None, saida: Path, proibidos: dict, sal: bytes, excl
         if not interativa:
             conta["simuladas_fora"] += 1
             continue
-        conversa, motivo, sessao = preparar_uma(arq, proibidos, aceite, numeros, paradas)
+        conversa, motivo, sessao = preparar_uma(arq, proibidos, numeros, paradas)
         conta[motivo] += 1
         if conversa is not None:
             contrato.gravar_jsonl(conversa, saida / "conversas" / f"{contrato.conversa_id(sessao, sal)}.jsonl")
@@ -344,7 +343,7 @@ def exportar(saida: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
         if not res["completo"]:
             continue
         base = {"esquema": contrato.ESQUEMA_CONSOLIDADO, "conversa_id": P.name, "pessoa_id": pessoa_id}
-        conversa = {**base, "tipo": "conversa", "aceite_ref": ctx["aceite_ref"], "superficie": ctx["superficie"],
+        conversa = {**base, "tipo": "conversa", "superficie": ctx["superficie"],
                     "fonte_tipo": ctx["fonte_tipo"], "adaptador": ctx["adaptador"],
                     "contexto_bep": ctx["contexto"]["bep"], "degrau": ctx["contexto"]["degrau"],
                     "eventos": ctx["eventos"], "dimensoes_com_gatilho": [d for d in jp.DIMENSOES if ctx["gatilhos"][d]],
@@ -467,7 +466,6 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--saida", type=Path, required=True)
     s.add_argument("--proibidos", type=Path, required=True)
     s.add_argument("--sal", type=Path, required=True)
-    s.add_argument("--aceite", default=ACEITE_DA_FASE_1)
     a = ap.parse_args(argv)
     if a.comando == "selecionar":
         if not a.raiz and not a.de_pasta:
@@ -475,7 +473,7 @@ def main(argv: list[str] | None = None) -> int:
         numeros: list = []
         paradas: list = []
         conta = selecionar(a.raiz, a.saida, ler_proibidos(a.proibidos), ler_sal(a.sal), a.excluir_pasta,
-                           a.de_pasta, a.aceite, numeros, paradas)
+                           a.de_pasta, numeros, paradas)
         for motivo in sorted(conta):
             print(f"{motivo}: {conta[motivo]}")
         for i, n in enumerate(numeros, 1):  # R5-2: só números, sem o nome da conversa
