@@ -8,6 +8,8 @@ São **10 boas práticas de uso de IA**, observáveis numa conversa da pessoa co
 
 **Leitura e validação:** `catalogo.py`, no módulo, ao lado desta pasta (no pacote, em `ferramentas/`): `python -I catalogo.py [--catalogo <pasta>]`.
 
+**A versão do catálogo** (`versao_catalogo`, a que manda julgar de novo) olha só o que muda o julgamento: a seção "Regras comuns aos 10", abaixo, e cada `BEHAVIOR.md` sem o título. Os títulos (pt e en), as tabelas, os nomes das dimensões e o resto deste arquivo podem mudar sem refazer o juiz nem cortar a tendência do painel.
+
 ## Como ler cada arquivo
 
 - **Cabeçalho:** `name`, `description` (entre aspas) e `metadata`:
@@ -96,12 +98,14 @@ A regra que lê esta tabela é a do nível observado (`nivel_observado.py`, no m
 
 O formulário, o retrato, a trilha e o painel usam esta tabela. O formulário de níveis e o painel apontam para cá (`catalogo.mapa_dimensoes()`). **Há um teste de cobertura:** todo behavior do catálogo tem uma dimensão desta tabela, toda dimensão tem pelo menos uma pergunta do formulário, e o código do formulário e o do retrato leem a mesma tabela.
 
-| Dimensão | O que é (em linguagem de negócio) | Behaviors | Perguntas do formulário | Conta do formulário |
-|---|---|---|---|---|
-| **Delegar** | escolher o que passar à IA e o que não passar, inclusive dados; guardar o que repete; dividir o trabalho grande | `protege-dado-sensivel`, `reaproveita-o-que-repete`, `divide-e-acompanha-o-delegado` | F6 (dados), F8 (dividir e conferir) | arredondamento para baixo da média de F6 e F8 |
-| **Descrever** | pedir com objetivo, público, forma e critério, e dizer o que mudar na correção | `descreve-o-pedido`, `orienta-a-correcao` | F3 | F3 |
-| **Verificar** | dar origem ao que vai usar ou conferir, achar o erro à vista, testar o que vai reusar | `confere-antes-de-usar`, `aponta-o-erro`, `testa-o-que-vai-reusar` | F4, F5 | arredondamento para baixo da média de F4 e F5 |
-| **Responder** | responder pelo que sai em seu nome e pelo próprio aprendizado: ver antes de mandar agir, revisar antes de entregar, não terceirizar o que quer aprender | `ve-antes-de-mandar-agir`, `pede-o-porque-quando-quer-aprender` | F7 | F7 |
+A chave (`delegar`, `descrever`, `verificar`, `responder`) é o valor fechado do `metadata.dimensao` e das tabelas. O nome que a pessoa lê é o da coluna "Nome nos painéis", o mesmo do `textos/pt.json` (`dim_<chave>`), que o painel da empresa e o painel de behaviors mostram.
+
+| Dimensão | Nome nos painéis | O que é (em linguagem de negócio) | Behaviors | Perguntas do formulário | Conta do formulário |
+|---|---|---|---|---|---|
+| **Delegar** | Delegar com cuidado | escolher o que passar à IA e o que não passar, inclusive dados; guardar o que repete; dividir o trabalho grande | `protege-dado-sensivel`, `reaproveita-o-que-repete`, `divide-e-acompanha-o-delegado` | F6 (dados), F8 (dividir e conferir) | arredondamento para baixo da média de F6 e F8 |
+| **Descrever** | Pedir bem | pedir com objetivo, público, forma e critério, e dizer o que mudar na correção | `descreve-o-pedido`, `orienta-a-correcao` | F3 | F3 |
+| **Verificar** | Conferir | dar origem ao que vai usar ou conferir, achar o erro à vista, testar o que vai reusar | `confere-antes-de-usar`, `aponta-o-erro`, `testa-o-que-vai-reusar` | F4, F5 | arredondamento para baixo da média de F4 e F5 |
+| **Responder** | Manter o controle | responder pelo que sai em seu nome e pelo próprio aprendizado: ver antes de mandar agir, revisar antes de entregar, não terceirizar o que quer aprender | `ve-antes-de-mandar-agir`, `pede-o-porque-quando-quer-aprender` | F7 | F7 |
 
 **Opinião:** pôr `pede-o-porque` em "responder" é escolha nossa ("responder pelo próprio aprendizado"); o estudo não tem essa dimensão. A alternativa é deixá-lo sem dimensão, contado só por behavior. "Responder" tem a ponte mais fraca nas fontes de hoje (`ve-antes` depende de a fonte registrar as ações; C16): até lá, a trilha usa o formulário para essa dimensão.
 

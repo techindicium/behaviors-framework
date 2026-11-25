@@ -295,7 +295,8 @@ class LinhasDaTabela(unittest.TestCase):
 
 
 class TitulosEn(unittest.TestCase):
-    """3c: o `titulo_en` vem do `titulos_en.json`, um para cada behavior, e entra na versão do catálogo."""
+    """3c: o `titulo_en` vem do `titulos_en.json`, um para cada behavior. Desde a crítica da fase 7 ("só as regras",
+    decisão do dono do produto), ele não entra na versão do catálogo: trocar um título não manda julgar de novo."""
 
     def test_um_para_cada_behavior(self):
         self.assertEqual({c["name"]: bool(c["titulo_en"]) for c in catalogo.carregar()}, {n: True for n in DEZ})
@@ -314,12 +315,12 @@ class TitulosEn(unittest.TestCase):
             arq.unlink()
             self.assertTrue(any("falta o arquivo" in e for e in catalogo.validar(pasta)))
 
-    def test_entra_na_versao(self):
+    def test_nao_entra_na_versao(self):
         original = catalogo.versao_catalogo()
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
             _trocar(pasta / catalogo.ARQUIVO_TITULOS_EN, "Flags when the AI gets it wrong", "Flags when the AI is wrong")
-            self.assertNotEqual(catalogo.versao_catalogo(pasta), original)
+            self.assertEqual(catalogo.versao_catalogo(pasta), original)
             self.assertEqual(catalogo.validar(pasta), [])
 
 
@@ -335,6 +336,22 @@ class Versao(unittest.TestCase):
             self.assertEqual(catalogo.versao_catalogo(pasta), original)
             self.assertEqual(catalogo.validar(pasta), [])  # o checkout em CRLF também valida
             _trocar(arq, "# Avisa quando a IA erra", "# Avisa quando a IA erra de novo")
+            self.assertEqual(catalogo.versao_catalogo(pasta), original)  # o título não é regra (crítica da fase 7)
+            _trocar(arq, "o assistente troca um número", "o assistente muda um número")
+            self.assertNotEqual(catalogo.versao_catalogo(pasta), original)
+
+    def test_so_as_regras_mudam_a_versao(self):
+        """Crítica da fase 7 ("só as regras", decisão do dono do produto): no `CATALOGO.md`, só a seção das regras
+        comuns entra na versão. Trocar o título na tabela ou o nome de uma dimensão não muda a versão (a tendência do
+        painel não some e o job não julga tudo de novo); trocar uma regra muda."""
+        original = catalogo.versao_catalogo()
+        with tempfile.TemporaryDirectory() as tmp:
+            pasta = _copia(Path(tmp))
+            cat = pasta / "CATALOGO.md"
+            _trocar(cat, "| Avisa quando a IA erra |", "| Aponta o erro da IA |")
+            _trocar(cat, "| Conferir |", "| Conferir de outro jeito |")
+            self.assertEqual(catalogo.versao_catalogo(pasta), original)
+            _trocar(cat, "5. **Acerto por sorte continua `false`:**", "5. **Acerto por sorte vira `na`:**")
             self.assertNotEqual(catalogo.versao_catalogo(pasta), original)
 
     def test_n2_o_nao_e_daqui_nao_refaz_o_juiz(self):

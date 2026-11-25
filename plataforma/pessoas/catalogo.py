@@ -316,17 +316,41 @@ def _hash(textos: list[str]) -> str:
     return h.hexdigest()[:12]
 
 
+SECAO_DAS_REGRAS = "## Regras comuns aos 10"  # a única parte do CATALOGO.md que entra na versao_catalogo
+
+
+def regras_do_catalogo(texto: str) -> str:
+    """A seção das regras comuns do `CATALOGO.md`, do cabeçalho até o próximo `## ` (vazia se não houver). O resto do
+    arquivo (as tabelas, com o título e o nome das dimensões, a matriz e os candidatos) é documentação."""
+    linhas, fica, dentro = texto.replace("\r\n", "\n").split("\n"), [], False
+    for linha in linhas:
+        if linha.startswith("## "):
+            dentro = linha.strip() == SECAO_DAS_REGRAS
+        if dentro:
+            fica.append(linha)
+    return "\n".join(fica).strip()
+
+
+def sem_titulo(corpo: str) -> str:
+    """O corpo do `BEHAVIOR.md` sem a primeira linha `# <título>` (o título pt, que é rótulo e não regra)."""
+    return re.sub(r"^# .*(\n|$)", "", corpo.replace("\r\n", "\n"), count=1, flags=re.M)
+
+
 def versao_catalogo(pasta: str | Path | None = None) -> str:
-    """12 hexadecimais do sha256 do `CATALOGO.md`, de cada `BEHAVIOR.md`, pelo nome, e do `titulos_en.json`, sem
-    diferença de fim de linha (como a versão do catálogo da conduta, D53). É a versão que manda julgar de novo (o par
-    com a `versao_juiz`), e por isso fica de fora o que só o classificador lê: as linhas "Não é daqui" (N2 da 7a na
-    3e-r3, decisão da orquestradora). Mexer só nelas muda a `versao_descoberta`, e não esta."""
+    """12 hexadecimais do sha256 do que muda o julgamento, sem diferença de fim de linha (como a versão do catálogo da
+    conduta, D53): a seção das regras comuns do `CATALOGO.md` e cada `BEHAVIOR.md`, pelo nome, sem o título. É a versão
+    que manda julgar de novo (o par com a `versao_juiz`), e por isso fica de fora o que não muda o julgamento:
+    - os títulos (o `# ` de cada `BEHAVIOR.md`, a coluna do nome no `CATALOGO.md` e o `titulos_en.json`) e o resto do
+      `CATALOGO.md` (decisão do dono do produto, "só as regras", na crítica da fase 7: trocar um rótulo não pode
+      apagar a tendência do painel nem mandar julgar tudo de novo);
+    - as linhas "Não é daqui", que só o classificador lê (N2 da 7a na 3e-r3). Mexer só nelas muda a
+      `versao_descoberta`, e não esta."""
     raiz = achar_pasta(pasta)
-    cat, en = raiz / ARQUIVO_DO_CATALOGO, raiz / ARQUIVO_TITULOS_EN
-    textos = [cat.read_text(encoding="utf-8") if cat.is_file() else ""]
+    cat = raiz / ARQUIVO_DO_CATALOGO
+    textos = [regras_do_catalogo(cat.read_text(encoding="utf-8")) if cat.is_file() else ""]
     for d in _pastas_julgadas(raiz):
-        textos += [d.name, separar_do_classificador((d / vb.BEHAVIOR_FILE).read_text(encoding="utf-8"))[0]]
-    textos.append(en.read_text(encoding="utf-8") if en.is_file() else "")
+        corpo = separar_do_classificador((d / vb.BEHAVIOR_FILE).read_text(encoding="utf-8"))[0]
+        textos += [d.name, sem_titulo(corpo)]
     return _hash(textos)
 
 

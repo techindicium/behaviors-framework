@@ -23,6 +23,7 @@ import agregados  # noqa: E402
 import catalogo  # noqa: E402
 import painel  # noqa: E402
 import tabelas_pessoas as tp  # noqa: E402
+import textos  # noqa: E402
 from fontes import sintetico  # noqa: E402
 
 AGORA = "2026-12-01T06:00:00Z"
@@ -93,6 +94,33 @@ class APagina(unittest.TestCase):
             self.assertNotIn(proibido, script)
 
 
+class OsTextos(unittest.TestCase):
+    """Crítica da fase 7: os nomes das dimensões são os mesmos nos dois painéis e no `CATALOGO.md`, e o `painel.py` não
+    tem texto de saída solto (vem do `textos/pt.json`, `painel_empresa.*`)."""
+
+    def test_as_dimensoes_com_o_nome_dos_dois_paineis(self):
+        sec = textos.secao("painel")
+        cat = (PESSOAS / "catalogo" / "CATALOGO.md").read_text(encoding="utf-8")
+        for d, nome in painel.DIMENSAO.items():
+            self.assertEqual(nome["pt"], sec[f"dim_{d}"])
+            self.assertIn(f"| **{d.capitalize()}** | {nome['pt']} |", cat)
+        self.assertEqual(painel.DIMENSAO["descrever"]["pt"], "Pedir bem")
+        for antigo in ("Descrever", "Verificar", "Responder"):
+            self.assertNotIn(antigo, json.dumps(painel.DIMENSAO, ensure_ascii=False))
+
+    def test_nenhum_texto_solto_no_codigo(self):
+        """O `L(pt, en)` só leva dado ou nome da configuração, nunca uma frase literal (o `T` lê o `textos`)."""
+        fonte = (PESSOAS / "painel.py").read_text(encoding="utf-8")
+        literais = re.findall(r"""\bL\(\s*f?["']""", fonte)
+        self.assertEqual(literais, [], "texto de saída solto no painel.py: use T(<chave>) e o textos/pt.json")
+        chaves = set(re.findall(r"""\bT\(\s*f?["']([\w.]+)""", fonte))
+        self.assertTrue(chaves)
+        pt = textos.carregar("pt")
+        for c in chaves:
+            if "{" not in c and not c.endswith("."):
+                self.assertIn("painel_empresa." + c, pt)
+
+
 class OsDados(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -108,8 +136,7 @@ class OsDados(unittest.TestCase):
         for f in [self.d["faixa"]] + [v["faixa"] for v in self.d["vistas"]]:
             self.assertIn("Não é proficiência testada nem valor de negócio", f["pt"])
             self.assertIn("capacitar, nunca para avaliar", f["pt"])
-            self.assertIn("not tested proficiency nor business value", f["en"])
-            self.assertIn("never for evaluating", f["en"])
+            self.assertEqual(f["en"], textos.texto("painel_empresa.faixa", "en"))  # o en cai no pt sem o en.json
         self.assertIn("vista(v)", APagina.MODELO)
         self.assertIn("t(v.faixa)", APagina.MODELO)
 
@@ -159,7 +186,7 @@ class OsDados(unittest.TestCase):
         v4 = vista(self.d, "v4")
         self.assertEqual([c["pt"] for c in v4["colunas"][:3]], ["Nível 1", "2 ou mais", "Sem evidência"])
         self.assertIn("O catálogo de hoje não alcança os níveis 3 e 4", " ".join(n["pt"] for n in v4["notas"]))
-        self.assertIn("does not reach levels 3 and 4", " ".join(n["en"] for n in v4["notas"]))
+        self.assertIn(painel.SEM_3_E_4, v4["notas"])
         for l in v4["linhas"]:
             self.assertEqual(len(l["celulas"]), 4)
 
@@ -177,8 +204,9 @@ class OsDados(unittest.TestCase):
                   "times": {"time-ficticio-1": {"pt": "Time Um", "en": "Team One"}}}
         d = painel.dados(self.agg, CAT_MEDIDO, config, MES)
         self.assertIn("Em Time Um, a maior trava é acesso", d["topo"][1]["pt"])
-        self.assertIn("In Team One", d["topo"][1]["en"])
-        self.assertRegex(d["topo"][2]["pt"], r"^Sugestão: a oficina de \w+ para .+ \(a lacuna maior em \w+\)\.$")
+        self.assertIn("Team One", d["topo"][1]["en"])  # o nome do time vem na língua de cada lado
+        self.assertNotIn("Time Um", d["topo"][1]["en"])
+        self.assertRegex(d["topo"][2]["pt"], r"^Sugestão: a oficina de \w+ para .+ \(a lacuna maior em .+\)\.$")
         self.assertNotRegex(d["topo"][2]["pt"], r"pontos|%|de cada")  # sem número de efeito no topo (crítica C17)
         self.assertIn("acesso", [c["texto"]["pt"] for l in vista(d, "v5")["linhas"] for c in l["celulas"]])
 
