@@ -555,7 +555,9 @@ def gerar() -> tuple[dict, dict[str, list[dict]]]:
                  "CATALOGO.md; nenhum texto de regra mudou, e os rótulos continuam valendo. De a5e0e0d35eb0 a "
                  "dddbd75e623b, nas tabelas em inglês (decisão do dono do produto, 2026-11-25): só os nomes das "
                  "tabelas citados nas regras (behavior_catalog e person_behavior_observation.guided); os "
-                 "rótulos continuam valendo.",
+                 "rótulos continuam valendo. A máscara 7 (fase 7: `ferramenta`, `nome` e `agente` mascarados, "
+                 "o `fonte.uuid` de caminho trocado) só muda o cabeçalho das conversas; os rótulos continuam "
+                 "valendo.",
          "casos": itens}
     return g, conversas
 

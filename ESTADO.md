@@ -235,9 +235,9 @@ A crítica (outra sessão, sobre cd45328) achou 0 bloqueantes, 12 importantes e 
 ### A_CONFIRMAR da fase 7
 
 Com o dono do produto:
-1. **A versão da máscara** não subiu, embora a saída mude (`fonte.uuid` e os três campos). Recomendado subir agora, sem dado real.
+1. ~~**A versão da máscara.**~~ Subiu de 6 para 7 (o `fonte.uuid` e os três campos), sem dado real; o gabarito foi regenerado, e os rótulos continuam valendo.
 2. **Os rótulos de valor ainda em português** nos agregados (empresa, time, medido, em_calibracao), nos motivos de supressão e no `risk_type`: vão para o inglês na rodada da tradução (decidido).
-3. **As tabelas antigas, em português,** continuam na plataforma de dados: apagar e recriar só na fase 8, com o OK dele.
+3. **As tabelas antigas, em português,** continuam na plataforma de dados, porque o job do BEP (0.12.7) ainda grava nelas. Na fase 8, nesta ordem e cada passo com o OK do dono do produto: implantar o job deste repositório, criar as tabelas em inglês, apontar o BEP para ele e só então apagar as antigas.
 4. **Os limiares** do "O que fazer agora" (60, 50, 8 p.p.), o limite de 2 trechos por pessoa e o `congela_mes_dias` (7).
 
 Na fase 8, com a Instalação de teste:

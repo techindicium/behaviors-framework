@@ -68,7 +68,7 @@ import unicodedata
 
 from primeiros_nomes import PRIMEIROS_NOMES
 
-VERSAO = "6"  # 6: o `id_longo` (pessoas-2 da auditoria 0.12.2); 5: a regra (B) do 3e-r1
+VERSAO = "7"  # 7: `ferramenta`, `nome` e `agente` mascarados e o `fonte.uuid` de caminho trocado (fase 7); 6: o `id_longo` (pessoas-2 da auditoria 0.12.2); 5: a regra (B) do 3e-r1
 TIPOS = ("credencial", "id_longo", "email", "usuario", "caminho_usuario", "documento", "numero_longo", "nome")
 
 _MAI = "A-ZÀ-ÖØ-Þ"
