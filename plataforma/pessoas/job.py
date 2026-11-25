@@ -695,8 +695,10 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     if contrato.instante_utc(carregado_em) is None:
         raise ValueError("carregado_em deve ser uma data e hora")
     cfg = _config(config)
-    if not fontes and cfg.get("telemetria") is not None:  # fase 3: a fonte pela configuração, antes de gravar
-        fontes = fontes_configuracao.montar(cfg["telemetria"], idioma=fontes_configuracao.textos.idioma_de(cfg))
+    idioma = fontes_configuracao.textos.idioma_de(cfg)  # o idioma fora da lista recusa antes de gravar
+    # fase 3: a fonte pela configuração é montada só na parte da coleta (depois do cadastro e do expurgo): a telemetria
+    # recusada para a coleta e mais nada (crítica da fase 3)
+    telemetria = cfg.get("telemetria") if not fontes else None
     # pendência do sal (fase 3): o sal é lido sempre que há pessoa a pseudonimizar (o cadastro, com a coleta, ou a
     # prática), uma vez, antes de tudo; a falha fecha o cadastro (nada coletado) e a prática, sem o texto do erro
     falha_do_sal = None
@@ -729,6 +731,11 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     # que começou, não terminou e saiu do cadastro deixa o job falho, no fim, depois das outras partes
     resumo["expurgo"] = destino.limpar_pendentes(carregado_em, None if fechado else pedidos)
     custo = None
+    if telemetria is not None and not fechado:
+        try:
+            fontes = fontes_configuracao.montar(telemetria, idioma=idioma)
+        except Exception as e:  # a mensagem pode trazer um caminho do mapeamento: só o tipo
+            falhas["coleta"] = type(e).__name__
     if fontes and not fechado:
         if ligacao is None:
             falhas["coleta"] = "sem cadastro: a coleta não roda"

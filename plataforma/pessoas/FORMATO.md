@@ -257,7 +257,7 @@ Na configuração do job, a chave `telemetria` (ou um arquivo JSON com ela, o pa
 
 E a chave `idioma` da configuração (`pt` no padrão; `en` aceito, com volta ao `pt` no texto que ainda não tem tradução) escolhe o arquivo de `textos/` das mensagens que uma pessoa ou a empresa leem.
 
-Com a `telemetria` e o cadastro, o job monta a fonte (`fontes/configuracao.montar`), lista as sessões de cada identidade do cadastro (com as `outras`) e busca só essas. A telemetria sem o cadastro não liga: sem cadastro, nada é coletado. **O sal** do pseudônimo é lido sempre que há pessoa a pseudonimizar (o cadastro ou a prática); sem ele, o cadastro fecha e nada é coletado.
+Com a `telemetria` e o cadastro, o job monta a fonte (`fontes/configuracao.montar`), lista as sessões de cada identidade do cadastro (com as `outras`) e busca só essas. A telemetria sem o cadastro não liga: sem cadastro, nada é coletado. A fonte é montada na parte da coleta, depois do cadastro e do expurgo: a configuração recusada (ou o mapeamento que não se lê) falha só a coleta (`falhas.coleta`, só o tipo do erro), e o cadastro, o apagar e o expurgo rodam. **O sal** do pseudônimo é lido sempre que há pessoa a pseudonimizar (o cadastro ou a prática); sem ele, o cadastro fecha e nada é coletado.
 
 ### `sonda-texto/1`: a prova de que o texto vem
 

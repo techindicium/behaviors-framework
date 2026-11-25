@@ -3,7 +3,8 @@
 - `job.rodar` sem `fontes` e com `config["telemetria"]` coleta pelo adaptador da configuração, só de quem está no
   cadastro (eventos fictícios no formato documentado da telemetria do Claude:
   https://code.claude.com/docs/en/monitoring-usage);
-- a configuração fora do formato falha antes de qualquer gravação;
+- a configuração da telemetria fora do formato falha só a coleta (`falhas.coleta`): o cadastro, o apagar e o expurgo
+  rodam (crítica da fase 3); o idioma fora da lista recusa a rodada;
 - o sal (pendência): lido do ambiente com o cadastro ou a prática; sem ele, o cadastro fecha;
 - o ponto de entrada da plataforma: `--cadastro` e `--telemetria` ligam a coleta, o sal sai do cofre, e a telemetria
   sem o cadastro não liga.
@@ -93,11 +94,31 @@ class FontePelaConfiguracao(Base):
                       cadastro=Cadastro(pessoa(A)), fontes=[], config={"telemetria": self.conf})
         self.assertIn("coleta:telemetria", r["coleta"]["fontes"])  # vazio = sem fontes dadas: vale a configuração
 
-    def test_configuracao_fora_do_formato_falha_antes_de_gravar(self):
-        with self.assertRaises(configuracao.ConfiguracaoRecusada):
-            job.rodar(self.destino(), em=EM, carregado_em=AGORA, sal=SAL, cadastro=Cadastro(pessoa(A)),
+    def test_configuracao_fora_do_formato_falha_so_a_coleta(self):
+        """Crítica da fase 3: a telemetria recusada não derruba a rodada; o cadastro, o apagar e o expurgo rodam."""
+        for conf in ({"adaptador": "nao_existe"}, {"adaptador": "otlp_arquivo", "fora": 1},
+                     {"adaptador": "generico", "mapeamento": str(self.pasta / "nao-existe.json")}):
+            with self.subTest(conf=conf):
+                r = job.rodar(self.destino(), em=EM, carregado_em=AGORA, sal=SAL, cadastro=Cadastro(pessoa(A)),
+                              config={"telemetria": conf})
+                self.assertIn(r["falhas"]["coleta"], ("ConfiguracaoRecusada", "FileNotFoundError"))
+                self.assertNotIn("coleta", r)
+                self.assertEqual(r["cadastro"]["no_escopo"], 1)
+                self.assertIn("expurgo", r)
+                self.assertNotIn(str(self.pasta), json.dumps(r))
+
+    def test_o_apagar_roda_com_a_telemetria_recusada(self):
+        job.rodar(self.destino(), em=EM, carregado_em=AGORA, sal=SAL, restrito=self.restrito,
+                  cadastro=Cadastro(pessoa(A)), config={"telemetria": self.conf})
+        pasta_de_a = self.restrito / "conversas" / EM / contrato.pessoa_id(A, SAL)
+        self.assertTrue(pasta_de_a.is_dir())
+        r = job.rodar(self.destino(), em=EM, carregado_em="2026-11-30T10:00:00Z", sal=SAL, restrito=self.restrito,
+                      cadastro=Cadastro(dict(pessoa(A), apagar="2026-11-30")),
                       config={"telemetria": {"adaptador": "nao_existe"}})
-        self.assertFalse(self.arquivo.exists())
+        self.assertEqual(r["falhas"]["coleta"], "ConfiguracaoRecusada")
+        self.assertEqual(r["cadastro"]["pedidos_de_apagar"], 1)
+        self.assertGreaterEqual(r["cadastro"]["pastas_do_restrito_apagadas"], 1)
+        self.assertFalse(pasta_de_a.exists())
 
     def test_idioma_fora_recusa(self):
         with self.assertRaises(ValueError):
