@@ -27,7 +27,8 @@ import re
 
 import semantica
 from tabelas_pessoas import (DA_EMPRESA, DESCOBERTA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS,
-                             VERSOES_ANTERIORES, Destino, ErroDoDestino, conferir_config, nome_valido, tabelas_da_consulta)
+                             Destino, ErroDoDestino, conferir_config, de_versao_anterior, nome_valido,
+                             tabelas_da_consulta)
 
 TIPO = {"texto": "STRING", "inteiro": "BIGINT", "logico": "BOOLEAN", "data": "DATE", "data_hora": "TIMESTAMP",
         "decimal": "DOUBLE"}
@@ -192,8 +193,8 @@ class Adaptador(Destino):
         for logico, (colunas, _) in TABELAS.items():
             tem = self._colunas_de(logico)
             if tem and tem != [c for c, _ in colunas]:
-                # C4: uma versão anterior da própria carga (a marca, ou as colunas de `VERSOES_ANTERIORES`)
-                if tuple(tem) == VERSOES_ANTERIORES.get(logico) or self._marcada(logico):
+                # C4: uma versão anterior da própria carga (a marca, ou as colunas de uma versão anterior, D116)
+                if de_versao_anterior(logico, tem) or self._marcada(logico):
                     raise ErroDoDestino(f"a tabela {logico} é de uma versão anterior da carga, com outras colunas: "
                                         "recriar com o OK do admin; nada foi apagado")
                 raise ErroDoDestino(f"a tabela {logico} já existe com outras colunas e não é da carga: nada foi "

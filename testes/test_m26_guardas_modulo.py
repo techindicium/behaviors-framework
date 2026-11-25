@@ -215,19 +215,25 @@ class Bundle(unittest.TestCase):
     # só lendo, pela `origem_github.py` do módulo. A guarda E2 deixa de ser "nada do registro" e fica: as palavras só
     # nos parâmetros da prática, que sobem sem valor (o repositório, a branch, o cofre e as chaves vêm na rodada, com o
     # OK do dono do produto), e nada do registro.py nem de plataforma/tabelas no sync (o `test_sobem_os_cinco`)
-    PARAMETROS_DA_PRATICA = ("pratica_repo", "pratica_branch", "pratica_contas", "pratica_aceite", "segredo_escopo",
-                             "segredo_token", "segredo_sal")
+    PARAMETROS_DA_PRATICA = ("pratica_repo", "pratica_branch", "pratica_contas", "pratica_aceite")
+    # N1 da crítica da D115: os nomes do cofre são variáveis do bundle, fixas na implantação, e não da rodada
+    VARIAVEIS_DO_COFRE = ("segredo_escopo", "segredo_token", "segredo_sal")
 
     def test_o_registro_so_nos_parametros_da_pratica(self):
         t = texto(BUNDLE).replace("\r\n", "\n")
         codigo = [l for l in t.splitlines() if not l.lstrip().startswith("#")]
-        da_pratica = re.compile(r"^\s*(?:- name: |- --|- \"\{\{job\.parameters\.)(?:"
-                                + "|".join(p.replace("_", "[_-]") for p in self.PARAMETROS_DA_PRATICA)
-                                + r")(?:\}\}\")?\s*$")
+        nomes = "|".join(p.replace("_", "[_-]") for p in self.PARAMETROS_DA_PRATICA + self.VARIAVEIS_DO_COFRE)
+        da_pratica = re.compile(r"^\s*(?:(?:- name: |- --|- \"\{\{job\.parameters\.|- \$\{var\.)(?:" + nomes
+                                + r")(?:\}\}\"|\})?|(?:" + "|".join(self.VARIAVEIS_DO_COFRE) + r"):)\s*$")
         ruins = [l.strip() for l in codigo if re.search(r"registro|segredo|token|repo", l) and not da_pratica.match(l)]
         self.assertEqual(ruins, [])
         for p in self.PARAMETROS_DA_PRATICA:  # sobem sem valor: nada da Instalação no arquivo
             self.assertRegex(t, rf"- name: {p}\n\s+default: \"\"\n")
+        for v in self.VARIAVEIS_DO_COFRE:
+            self.assertRegex(t, rf"\n  {v}:\n\s+description: .+\n\s+default: \"\"\n")
+            self.assertNotIn(f"job.parameters.{v}", t)
+            self.assertNotIn(f"- name: {v}\n", t)
+            self.assertIn(f"- ${{var.{v}}}\n", t)
         self.assertNotIn("registro.py", "\n".join(codigo))
 
     def test_pausado_e_texto_livre_desligado(self):

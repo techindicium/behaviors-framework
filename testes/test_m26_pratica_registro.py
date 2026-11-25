@@ -98,9 +98,9 @@ class Cadastro(cadastro_mod.Cadastro):
         return [dict(a) for a in self.aceites]
 
 
-def aceite(identidade, outras=(), apagar=False, estado="ativo", revogado_em=None):
+def aceite(identidade, outras=(), apagar=False, estado="ativo", revogado_em=None, em="2026-10-01T12:00:00Z"):
     return {"identidade": identidade, "outras": list(outras), "time_id": "time-1", "versao_termo": "1",
-            "estado": estado, "em": "2026-10-01T12:00:00Z", "revogado_em": revogado_em, "apagar": apagar}
+            "estado": estado, "em": em, "revogado_em": revogado_em, "apagar": apagar}
 
 
 def sem_rede(*a, **k):
@@ -225,10 +225,29 @@ class Carga(Base):
         self.rodar(cadastro=Cadastro(aceite(A, outras=[CONTA_A])))
         self.assertEqual(self.consulta("SELECT pessoa_id FROM conversa_julgada"), [(PA,)])
 
+    def test_c2_a_conversa_de_antes_do_aceite_fica_fora(self):
+        # C2 da 7a (D115), o lado do módulo: o dia da conversa antes do dia do aceite é recusado; o mesmo dia entra
+        self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1")),
+                              f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", dia="2026-11-21"))})
+        r = self.rodar(cadastro=Cadastro(aceite(A, outras=[CONTA_A], em="2026-11-21T15:00:00Z")))
+        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"antes_do_aceite": 1})
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada"), [(1,)])
+        self.assertIn("antes_do_aceite", pratica.MOTIVOS)
+
+    def test_c2_a_regra_do_dia(self):
+        desde = {"x": "2026-11-21T15:00:00Z"}.get
+        self.assertTrue(pratica.antes_do_aceite("2026-11-20", "x", desde))
+        self.assertFalse(pratica.antes_do_aceite("2026-11-21", "x", desde))
+        self.assertTrue(pratica.antes_do_aceite("2026-11-22", "y", desde))  # sem aceite datado, fora
+        self.assertTrue(pratica.antes_do_aceite("ruim", "x", desde))
+        self.assertFalse(pratica.antes_do_aceite("2026-11-20", "x", None))  # a lista fechada: o plugin confere
+
     def test_quem_pediu_para_apagar_nao_entra(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
-        self.rodar(cadastro=Cadastro(aceite(A, outras=[CONTA_A], estado="revogado",
-                                            revogado_em="2026-11-29T12:00:00Z", apagar=True)))
+        r = self.rodar(cadastro=Cadastro(aceite(A, outras=[CONTA_A], estado="revogado", revogado_em="2026-11-29",
+                                                apagar=True)))
+        self.assertNotIn("falhas", r)  # o cadastro rodou: o "nada entrou" é pelo apagar, e não pela recusa dele
+        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"sem_aceite": 1})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada"), [(0,)])
 
     def test_a_falha_da_origem_vira_so_o_tipo(self):
