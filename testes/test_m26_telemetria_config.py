@@ -87,6 +87,36 @@ class Configuracao(SemRede):
         c = configuracao.conferir({"adaptador": "langfuse", "parametros": {"var_chave_secreta": "MINHA_VAR"}})
         self.assertEqual(c["parametros"], {"var_chave_secreta": "MINHA_VAR"})
 
+    def test_o_segredo_pelo_nome_ampliado_e_pelo_valor_da_variavel(self):
+        """Crítica da fase 7: mais nomes de segredo recusam o parâmetro, e o `var_*` leva o nome de uma variável,
+        nunca o valor (o segredo colado ali ia ao arquivo da telemetria). A mensagem nunca traz o valor."""
+        valor = "sk-lf-" + "a1b2c3d4" * 4
+        for chave in ("credential", "auth", "authorization", "bearer", "pwd", "pass", "dsn", "connection_string",
+                      "salt", "cookie", "private", "pat"):
+            with self.subTest(chave=chave), self.assertRaises(configuracao.ConfiguracaoRecusada):
+                configuracao.conferir({"adaptador": "otlp_arquivo", "parametros": {chave: "x"}})
+        for ruim in (valor, "a1b2c3d4" * 5, 3, "https://usuario:senha@host"):
+            with self.subTest(ruim=ruim), self.assertRaises(configuracao.ConfiguracaoRecusada) as e:
+                configuracao.conferir({"adaptador": "langfuse", "parametros": {"var_chave_secreta": ruim}})
+            self.assertNotIn(str(ruim), str(e.exception))
+        # os parâmetros de hoje continuam passando
+        for conf in ({"adaptador": "otlp_arquivo", "parametros": {"pasta": "/x", "arquivos": "*.json",
+                                                                 "campos_pessoa": ["user.email"]}},
+                     {"adaptador": "langfuse", "parametros": {"var_chave_publica": "LANGFUSE_PUBLIC_KEY",
+                                                              "var_endereco": "BEP_TESTE_MON_END"}}):
+            self.assertEqual(configuracao.conferir(conf)["parametros"], conf["parametros"])
+
+    def test_a_lista_local(self):
+        arq = self.pasta / "lista.json"
+        arq.write_bytes(json.dumps({"nomes": ["Fulana Ficticia", " "], "emails": []}).encode("utf-8"))
+        self.assertEqual(configuracao.ler_lista_local(arq),
+                         {"nomes": ["Fulana Ficticia"], "usuarios": [], "emails": [], "organizacoes": []})
+        for ruim in (b"[]", b'{"pessoas": []}', b'{"nomes": "Fulana Ficticia"}', b"nao e json"):
+            arq.write_bytes(ruim)
+            with self.subTest(ruim=ruim), self.assertRaises(ValueError) as e:
+                configuracao.ler_lista_local(arq)
+            self.assertNotIn("Fulana", str(e.exception))
+
     def test_a_coleta_lista_so_quem_esta_no_cadastro(self):
         gravar(self.pasta, "logs.json", conversa_com_texto(S1, A) + conversa_com_texto(S3, B, 5, FALA_DE_B))
         fonte, = configuracao.montar({"adaptador": "otlp_arquivo", "parametros": {"pasta": str(self.pasta)}})
@@ -97,6 +127,43 @@ class Configuracao(SemRede):
         self.assertNotIn(FALA_DE_B, json.dumps(conversas))
         self.assertNotIn(A, json.dumps(conversas))
         self.assertEqual([e["tipo"] for e in conversas[0]["linhas"][1:]], ["mensagem_pessoa", "mensagem_condutor"])
+
+    def test_a_sessao_da_pessoa_com_outras_identidades_entra_uma_vez(self):
+        """Crítica da fase 7: o cadastro tem o e-mail e a conta da pessoa; a mesma sessão volta nas duas listagens.
+        Ela entra uma vez só, antes do teto e das contagens (antes, 2 conversas com o mesmo id)."""
+        gravar(self.pasta, "logs.json", conversa_com_texto(S1, A) + conversa_com_texto(S2, A, 10))
+        fonte, = configuracao.montar({"adaptador": "otlp_arquivo", "parametros": {"pasta": str(self.pasta)}})
+        ligacao = cadastro.Ligacao([{"identidade": A, "outras": [f"conta-{A[:8]}"], "time_id": None,
+                                     "desde": None, "apagar": None}])
+        conversas, resumo = interface.coletar(fonte, JANELA, ligacao, SAL, None, FECHADAS_ATE)
+        self.assertEqual(len(conversas), 2)
+        self.assertEqual(len({c["conversa_id"] for c in conversas}), 2)
+        self.assertEqual((resumo["listadas"], resumo["coletadas"]), (2, 2))
+        import job
+        ficam, fora_teto, _ = job.aplicar_teto(conversas, 2, None)
+        self.assertEqual((len(ficam), fora_teto), (2, 0))
+
+    def test_o_nucleo_tira_a_duplicata_de_qualquer_fonte(self):
+        """A fonte que lista a mesma sessão duas vezes: uma entra; com donos diferentes, sai sem identidade e é
+        contada uma vez."""
+        class Dobrada(interface.Fonte):
+            NOME, TIPO, FILTRA_POR_USUARIO = "dobrada", "sintetico", "sim"
+
+            def __init__(self, listagem):
+                self.listagem = listagem
+
+            def listar_sessoes(self, janela, identidades):
+                return self.listagem
+
+            def buscar_conversa(self, sessao):
+                raise AssertionError("não busca a sessão sem dono")
+        ligacao = cadastro.Ligacao([{"identidade": A, "outras": [], "time_id": None, "desde": None, "apagar": None},
+                                    {"identidade": B, "outras": [], "time_id": None, "desde": None, "apagar": None}])
+        base = {"sessao": "s-1", "superficie": "code", "inicio": "2026-11-20T10:00:00Z", "fim": "2026-11-20T11:00:00Z"}
+        _, r = interface.coletar(Dobrada([dict(base, identidade=A), dict(base, identidade=B)]), JANELA, ligacao, SAL,
+                                 None, FECHADAS_ATE)
+        self.assertEqual((r["sem_identidade"], r["listadas"], r["recusadas"]),
+                         (1, 0, [{"linha": 1, "motivo": "sem_identidade"}]))
 
     def test_a_fonte_recusa_o_monitor_so_com_a_base(self):
         from monitoramento import interface as mon

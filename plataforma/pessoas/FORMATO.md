@@ -39,6 +39,16 @@ A lista é um JSON com as chaves `nomes`, `usuarios`, `emails` e `organizacoes`,
 fora do git; na fase 1, em `construcao-pmo/marcos/M26/fase1-local/valores-proibidos.json`, escrita pela
 orquestradora. Os testes usam uma lista fictícia. Sem a lista, a conversa real não se lê.
 
+Na Instalação (crítica da fase 7), a lista é a `mascara.lista_local` da configuração. A verificação real da skill
+`configurar` a lê da máquina de quem configura; o job lê a cópia dela num volume (`--lista-local`,
+`fontes/configuracao.ler_lista_local`). Nos dois, os `nomes` vão à máscara e a lista inteira à conferência da coleta
+(`config['nomes']` e `config['proibidos']`): a conversa com uma sobra fica fora e é contada em `sobras_da_mascara`. A
+verificação real confere também as identidades da pessoa (o e-mail inteiro, a parte antes da arroba e as outras).
+
+A máscara também passa pelos campos `ferramenta`, `nome` e `agente` (o nome comum volta igual), e troca o
+`fonte.uuid` que não é um UUID (na telemetria, a referência ao arquivo de origem, `<caminho>:<linha>`, que pode ter o
+e-mail na pasta) por `ref-<n>`, um número por conversa.
+
 **Os mesmos `nomes` vão à máscara** (`Mascara(nomes)` e `mascarar_conversa(linhas, nomes)`). Ela troca o nome inteiro e
 cada parte dele sozinha ("Carla", ou "Mendes", de "Carla Mendes"), com o mesmo `[pessoa-N]`. A conferência procura cada
 parte com 3 letras ou mais, como palavra; com 4 ou mais, também dentro de outras palavras. Usuários, e-mails e
@@ -276,7 +286,7 @@ Um JSON; um destino novo é um mapeamento novo, sem código. Os caminhos são te
 | `hora` | `iso` (padrão), `unix_s`, `unix_ms` ou `unix_ns` |
 | `superficie` | `{fixa: <superfície>}` ou `{valores: {<valor do campo>: <superfície>}}` (este pede `campos.superficie`) |
 
-Registro sem sessão é de outro sinal e fica de fora; com sessão e sem hora legível, a leitura falha alto. Nenhuma mensagem de erro leva valor de campo: só a chave, o arquivo e a linha. Uma sessão com duas pessoas diferentes no mesmo campo sai sem identidade, e a coleta a deixa de fora.
+Registro sem sessão é de outro sinal e fica de fora; com sessão e sem hora legível, a leitura falha alto. Nenhuma mensagem de erro leva valor de campo: só a chave, o arquivo e a linha. Uma sessão que não é de uma pessoa só sai sem identidade, e a coleta a deixa de fora. Os campos de pessoa são olhados juntos: duas pessoas no mesmo campo, duas em campos diferentes sem um registro que as ligue (a A em um campo e a B só no outro), ou a fala da pessoa sem nenhum campo de pessoa. O registro sem campo de pessoa que não é a fala da pessoa (a resposta da IA, a ferramenta) fica na sessão do dono.
 
 ### A configuração da telemetria
 
@@ -285,7 +295,7 @@ Na configuração do job, a chave `telemetria` (ou um arquivo JSON com ela, o pa
 | Chave | O que é |
 |---|---|
 | `adaptador` | o nome de um arquivo de `plataforma/monitoramento/adaptadores/` |
-| `parametros` | os argumentos do adaptador (a pasta, os **nomes** das variáveis da credencial, `var_*`). Um parâmetro com cara de segredo (token, senha, chave...) que não comece por `var_` recusa a configuração, sem dizer o valor |
+| `parametros` | os argumentos do adaptador (a pasta, os **nomes** das variáveis da credencial, `var_*`). Um parâmetro com cara de segredo (token, senha, chave, credential, auth, pwd, pass, dsn, salt, cookie, pat...) que não comece por `var_` recusa a configuração, sem dizer o valor; o valor de um `var_*` tem de ser um nome de variável (letras, números e `_`), nunca o segredo |
 | `mapeamento` | só do `generico`, e nele obrigatório: o `mapeamento-telemetria/1`, inline ou num arquivo (o caminho relativo parte da pasta do arquivo da configuração) |
 
 E a chave `idioma` da configuração (`pt` no padrão; `en` aceito, com volta ao `pt` no texto que ainda não tem tradução) escolhe o arquivo de `textos/` das mensagens que uma pessoa ou a empresa leem.

@@ -90,15 +90,30 @@ def sondar_registros(registros: list, sessao: str, inicio, fim, superficie=None,
     return sondar_conversa(interface.buscar_conversa(_Lista(), sessao, inicio, fim, superficie), idioma)
 
 
-def sondar(monitor, identidade: str, inicio, fim, idioma: str = textos.PADRAO,
-           maximo: int = MAXIMO_DE_SESSOES) -> dict:
-    """A sonda pela fonte configurada: lista as sessões da identidade na janela e lê até `maximo`, da mais recente
-    para trás, até achar uma com os dois lados. A identidade é a de quem configura (ou de um voluntário), nunca de
-    alguém fora do cadastro."""
+def sondar(monitor, identidade, inicio, fim, idioma: str = textos.PADRAO,
+           maximo: int = MAXIMO_DE_SESSOES, desde=None) -> dict:
+    """A sonda pela fonte configurada: lista as sessões da pessoa na janela e lê até `maximo`, da mais recente
+    para trás, até achar uma com os dois lados. A pessoa é a de quem configura (ou de um voluntário), nunca alguém fora
+    do cadastro.
+
+    Crítica da fase 7, o mesmo escopo da coleta: `identidade` é uma identidade ou a lista delas (a principal e as
+    outras do cadastro; cada sessão conta uma vez), e com o `desde` (o início da observação da pessoa) a sessão que
+    começa antes dele, ou sem início legível, não é lida."""
     from monitoramento import interface
     ini, fi = interface.ler_hora(inicio, "início da janela"), interface.ler_hora(fim, "fim da janela")
-    sessoes = [s for s in monitor.listar_sessoes_do_usuario(identidade, ini, fi)
-               if isinstance(s, dict) and isinstance(s.get("sessao"), str) and s.get("identidade")]
+    identidades = [identidade] if isinstance(identidade, str) else list(identidade or [])
+    sessoes, vistas = [], set()
+    for i in identidades:
+        for s in monitor.listar_sessoes_do_usuario(i, ini, fi):
+            if not isinstance(s, dict) or not isinstance(s.get("sessao"), str) or not s.get("identidade") \
+                    or s["sessao"] in vistas:
+                continue
+            if desde is not None:
+                comeco, marco = contrato.instante_utc(s.get("inicio")), contrato.instante_utc(desde)
+                if comeco is None or marco is None or comeco < marco:
+                    continue
+            vistas.add(s["sessao"])
+            sessoes.append(s)
     sessoes.sort(key=lambda s: str(s.get("fim") or s.get("inicio") or ""), reverse=True)
     pessoa = ia = False
     lidas, sup = 0, None

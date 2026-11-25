@@ -154,6 +154,8 @@ PROVA = "Prova:"
 CHAVES_DO_CANDIDATO = ("name", "description", "metadata")
 SECOES_DEPOIS_DA_CALIBRACAO = ("## Ligação com o estudo", "## Filtros D36 e D58", "## Para o desenho",
                                "## Formas encontradas")
+# a seção que a descoberta escreve e só o rascunho pode ter: fora do modo candidato, é recusada
+SECAO_SO_DO_CANDIDATO = "## Formas encontradas"
 CABECALHO = re.compile(r"(?m)^[ ]{0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$")
 
 
@@ -284,6 +286,10 @@ def validar_texto(texto: str, nome_da_pasta: str | None = None, candidato: bool 
                 ler_degraus(meta["degraus_sem_gatilho"])
             except ValueError as e:
                 diag.append(("degraus-invalid", str(e)))
+    if not candidato and re.search(r"(?m)^[ ]{0,3}" + re.escape(SECAO_SO_DO_CANDIDATO) + r"[ \t]*$", m.group(2)):
+        # crítica da fase 7: as formas são paráfrases de conversas reais; o behavior promovido não as leva
+        diag.append(("formas-outside-draft", f"`{SECAO_SO_DO_CANDIDATO}` belongs only to a discovery draft "
+                                             "(`--candidato`); remove it before the behavior enters the catalog."))
     if candidato:
         fora = set(dados) - set(CHAVES_DO_CANDIDATO)
         if fora:  # a chave desconhecida não volta na mensagem: pode trazer um dado

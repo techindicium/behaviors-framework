@@ -121,6 +121,22 @@ class OCaminho(unittest.TestCase):
         self._titulo_en()
         self.assertTrue(any("risco_tipo" in e for e in catalogo.validar(self.pasta)))
 
+    def test_as_formas_encontradas_nao_passam_no_catalogo(self):
+        """Crítica da fase 7: as formas são paráfrases de conversas reais. O rascunho as tem; o behavior promovido,
+        fora do modo candidato, é recusado com elas (no validador e no catálogo), sem o texto delas na mensagem."""
+        formas = "\n## Formas encontradas\n\n- a pessoa pediu o total da empresa-ficticia antes de mandar.\n"
+        texto = fc.rascunho(**PREENCHIDO) + formas
+        codigos = [c for c, _ in vb.validar_texto(texto, fc.NOME)]
+        self.assertEqual(codigos, ["formas-outside-draft"])
+        self._gravar(texto)
+        self._titulo_en()
+        erros = catalogo.validar(self.pasta)
+        self.assertTrue(any("formas-outside-draft" in e for e in erros), erros)
+        self.assertFalse(any("empresa-ficticia" in e for e in erros))
+        # o rascunho com as formas continua aceito no modo candidato
+        self.assertNotIn("formas-outside-draft",
+                         [c for c, _ in vb.validar_texto(fc.rascunho() + formas, fc.NOME, candidato=True)])
+
 
 if __name__ == "__main__":
     unittest.main()

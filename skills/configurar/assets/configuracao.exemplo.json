@@ -29,7 +29,8 @@
  "mascara": {
   "termos_proibidos": [],
   "arquivo_no_job": null,
-  "lista_local": "A_CONFIRMAR"
+  "lista_local": "A_CONFIRMAR",
+  "lista_no_job": null
  },
  "textos_individuais": true,
  "job": {

@@ -60,7 +60,8 @@ A seção `modelo` é a que o job lê:
 
 - `mascara.termos_proibidos`: os termos que nunca podem aparecer numa paráfrase da descoberta (um sistema interno, um projeto). Os códigos dos times do cadastro já entram sozinhos.
 - `mascara.arquivo_no_job`: com algum termo, o caminho, no lugar que o job lê e fora do git, do arquivo deles. Os termos só chegam ao job por esse arquivo: o `para-job` (passo 7) monta o conteúdo, e o admin o grava lá. Sem termos, fica `null`.
-- `mascara.lista_local`: o caminho, fora do git, da lista de valores que não podem sobrar depois da máscara (nomes, usuários, e-mails, organizações).
+- `mascara.lista_local`: o caminho, fora do git, da lista de valores que não podem sobrar depois da máscara: um JSON com `nomes`, `usuarios`, `emails` e `organizacoes`, cada um uma lista de textos. Os nomes vão à máscara; a lista inteira, à conferência depois dela (a conversa com uma sobra fica fora). Você nunca lê nem mostra o conteúdo.
+- `mascara.lista_no_job`: com a coleta ligada, o caminho, no lugar que o job lê e fora do git, da cópia da lista local. O admin copia o arquivo para lá, como o cadastro; ele não passa pela conversa. Sem a coleta, fica `null`.
 - `textos_individuais`: `true` (o padrão; o trecho e o porquê de cada ocorrência entram nas tabelas individuais, com 180 dias e acesso restrito) ou `false` (a Instalação que promete só números somados; os dois saem nulos, e o que já estava gravado vira nulo).
 
 ### 7. O job
@@ -74,12 +75,14 @@ python -I skills/configurar/scripts/verificar.py para-job --config instalacao/lo
 Antes, preencha `job.arquivos`: os caminhos, no lugar que o job lê e fora do git, do `cadastro` e da `telemetria` (com a coleta ligada) e do `modelo` (no modo `api`); nulo no que não se usa.
 
 A saída traz:
-- `variaveis`: as da implantação, fixas nela. São o schema (com o nível de cima, quando o nome é `<nível de cima>.<schema>`), o escopo do cofre e as chaves do sal e do modelo (`plataforma.cofre`, `plataforma.chave_do_sal` e `plataforma.chave_do_modelo`), os caminhos dos arquivos no volume (os termos, o cadastro, a telemetria e o modelo), os textos individuais, o idioma e o horário. Vazio deixa a peça fora;
+- `variaveis`: as da implantação, fixas nela. São o schema (com o nível de cima, quando o nome é `<nível de cima>.<schema>`), o escopo do cofre e as chaves do sal e do modelo (`plataforma.cofre`, `plataforma.chave_do_sal` e `plataforma.chave_do_modelo`), os caminhos dos arquivos no volume (os termos, o cadastro, a telemetria, a lista local e o modelo), os textos individuais, o idioma e o horário. Vazio deixa a peça fora;
 - `parametros`: os mesmos valores, como o ponto de entrada do job os recebe;
 - `arquivo_dos_termos`, `arquivo_da_telemetria` e `arquivo_do_modelo`: o caminho e o conteúdo que o admin grava no lugar que o job lê, fora do git (o mapeamento do genérico já vai dentro da telemetria). Nenhum leva segredo;
-- `arquivo_do_cadastro`: só o caminho no volume e o de onde copiar. O conteúdo tem identidades: o admin copia o arquivo, e ele não passa pela conversa.
+- `arquivo_do_cadastro` e `arquivo_da_lista_local`: só o caminho no volume e o de onde copiar. O conteúdo tem identidades e nomes: o admin copia os arquivos, e eles não passam pela conversa.
 
-Com um campo do job em `A_CONFIRMAR` (o schema, o cofre, a chave do sal, o arquivo dos termos e, com a coleta ou o modo `api` ligados, os caminhos e a chave do modelo), o `para-job` não monta nada e sai com 2. Com outro campo em aberto, monta e sai com 2.
+O `para-job` não imprime nada se o que vai aos arquivos do volume tiver um valor que pareça segredo, em qualquer nível.
+
+Com um campo do job em `A_CONFIRMAR` (o schema, o cofre, a chave do sal, o arquivo dos termos, a cópia da lista local e, com a coleta ou o modo `api` ligados, os caminhos e a chave do modelo), o `para-job` não monta nada e sai com 2. Com outro campo em aberto, monta e sai com 2.
 
 O job lê do cofre o sal (sempre que há cadastro) e, no modo `api`, a credencial do modelo, que fica no ambiente só durante a carga.
 
@@ -98,8 +101,9 @@ python -I skills/configurar/scripts/verificar.py verificar --config instalacao/l
 ```
 
 - Sem `--real`, roda no modo sintético: a fonte, a pessoa e a conversa são de demonstração, e nada sai da máquina. O que se prova é o caminho (a listagem, a sonda do texto, a máscara, o dossiê e o consolidar), não a medida. Comece por ele.
-- `--real`: a fonte da seção `telemetria` e a primeira pessoa do `cadastro.arquivo` sem pedido de apagar (peça ao admin que ponha no topo da cópia local ele mesmo ou um voluntário), nos últimos 30 dias ou em `--inicio <iso> --fim <iso>`. Roda a sonda do texto e para nela se faltar um lado. A identidade nunca sai na tela. O `--identidade <id>` põe a identidade na linha de comando: só o admin o usa, no terminal dele, nunca você.
-- `--juiz sessao --pasta <dir>`: para depois do dossiê. Você lê o `dossie.json` e o `juiz-pessoas.md` da pasta, escreve o `julgamento.json` e fecha com `fechar --pasta <dir>`.
+- `--real`: a fonte da seção `telemetria` e a primeira pessoa do `cadastro.arquivo` sem pedido de apagar (peça ao admin que ponha no topo da cópia local ele mesmo ou um voluntário), nos últimos 30 dias ou em `--inicio <iso> --fim <iso>`. Precisa da `mascara.lista_local`: os nomes vão à máscara, e a conversa em que sobra um valor da lista ou uma identidade da pessoa (o e-mail, a parte antes da arroba, as outras contas) fica fora, e a verificação para no passo 2. Roda a sonda do texto, com as mesmas identidades e o mesmo início da observação da coleta, e para nela se faltar um lado. A identidade nunca sai na tela. O `--identidade <id>` põe a identidade na linha de comando: só o admin o usa, no terminal dele, nunca você.
+- `--juiz sessao --pasta <dir>`: para depois do dossiê. Você lê o `dossie.json` e o `juiz-pessoas.md` da pasta, escreve o `julgamento.json` e fecha com `fechar --pasta <dir>`. Sem `--pasta`, o modo de sessão não roda.
+- Com `--pasta` e `--real`, em qualquer juiz, a conversa mascarada fica na pasta, e a saída diz isso. Use uma pasta fora do git e peça ao admin que a apague inteira ao terminar.
 - `--juiz api`: o modelo da seção `modelo`, pela conta da empresa. Chama o modelo e tem custo: só com o OK do admin. A credencial tem de estar na variável de ambiente que `modelo.variavel_credencial` nomeia, posta pelo admin num terminal à parte; você nunca a pede nem a mostra.
 
 Mostre ao admin cada linha da saída. Se parar num passo, volte ao passo da configuração que ele aponta.

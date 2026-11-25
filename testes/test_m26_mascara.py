@@ -296,6 +296,25 @@ class Conversa(unittest.TestCase):
     def test_entrada_nao_muda(self):
         self.assertIn("Ana Souza", self.c2[6]["texto"])
 
+    def test_os_nomes_vindos_da_telemetria_e_a_referencia_ao_arquivo(self):
+        """Crítica da fase 7: a ferramenta, a skill e o agente passam pela máscara (o nome comum volta igual), e o
+        `fonte.uuid` que é o caminho do arquivo da telemetria (com o e-mail na pasta) vira um número por conversa."""
+        email = "contato.ficticio@exemplo.invalid"
+        cab = {"tipo": "cabecalho", "avisos": []}
+        evs = [{"id": "E1", "tipo": "ferramenta", "ferramenta": f"mcp__painel-{email}__ler", "texto": "x",
+                "fonte": {"linha": None, "uuid": f"{email}/2026-11-03.json:1:1"}},
+               {"id": "E2", "tipo": "ferramenta", "ferramenta": "Read", "nome": "relatorio-12345678901",
+                "fonte": {"linha": None, "uuid": f"{email}/2026-11-03.json:1:1"}},
+               {"id": "E3", "tipo": "mensagem_condutor", "agente": "condutor", "texto": "ok",
+                "fonte": {"linha": 3, "uuid": "5b1d2c3e-0000-4000-8000-0000000000a1"}}]
+        saida = mascara.mascarar_conversa([cab] + evs, NOMES)
+        bruto = json.dumps(saida, ensure_ascii=False)
+        self.assertNotIn(email, bruto)
+        self.assertNotIn("12345678901", bruto)
+        self.assertEqual((saida[2]["ferramenta"], saida[3]["agente"]), ("Read", "condutor"))
+        self.assertEqual([e["fonte"]["uuid"] for e in saida[1:]],
+                         ["ref-1", "ref-1", "5b1d2c3e-0000-4000-8000-0000000000a1"])
+
 
 class OValorCruNaoSai(unittest.TestCase):
     def test_contagem_so_numeros(self):
