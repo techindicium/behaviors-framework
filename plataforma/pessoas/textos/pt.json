@@ -1,0 +1,21 @@
+{
+  "telemetria": {
+    "sonda": {
+      "ok": "A telemetria traz a fala da pessoa e a resposta da IA ({sessoes} sessão(ões) lida(s)). Pode seguir.",
+      "sem_sessao": "Nenhuma sessão desta pessoa na janela. Confira se a telemetria chega ao destino configurado e se a identidade é a que a telemetria usa (o e-mail ou a conta).",
+      "falta": "A telemetria não traz {o_que} ({sessoes} sessão(ões) lida(s)). Ligue: {ligar}. Depois, abra uma conversa nova e rode a sonda de novo. A configuração para aqui até os dois lados virem.",
+      "fala_da_pessoa": "a fala da pessoa",
+      "resposta_da_ia": "a resposta da IA",
+      "e": " nem "
+    },
+    "configuracao": {
+      "sem_adaptador": "A configuração da telemetria precisa do adaptador (um de: {adaptadores}).",
+      "adaptador_desconhecido": "Não há o adaptador de telemetria {adaptador}.",
+      "chave_fora": "A configuração da telemetria tem uma chave fora do formato: {chaves}.",
+      "segredo_nos_parametros": "Os parâmetros do adaptador não levam segredo: a credencial vem do ambiente, pelo nome da variável (os parâmetros que começam por var_). Tire: {chaves}.",
+      "mapeamento_so_do_generico": "O mapeamento é só do adaptador generico.",
+      "sem_mapeamento": "O adaptador generico precisa do mapeamento (o arquivo ou o objeto).",
+      "parametros_recusados": "O adaptador {adaptador} não aceita esses parâmetros."
+    }
+  }
+}

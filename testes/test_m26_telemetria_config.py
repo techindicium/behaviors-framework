@@ -1,0 +1,173 @@
+"""Fase 3 do framework: a fonte montada pela configuração, a sonda do texto e os textos por idioma.
+
+- `fontes/configuracao.py`: o adaptador e o mapeamento vêm da configuração; segredo nos parâmetros recusa;
+- a coleta pela fonte montada lista só as sessões de quem está no cadastro, com os eventos fictícios no formato
+  documentado da telemetria do Claude (https://code.claude.com/docs/en/monitoring-usage e
+  https://claude.com/docs/cowork/monitoring.md);
+- `fontes/sonda.py`: confirma a fala da pessoa e a resposta da IA; sem os dois, diz qual opção ligar (o texto só vem
+  com a opção de log do prompt ligada: `OTEL_LOG_USER_PROMPTS` no Code, `otlpContentCapture` no Cowork);
+- `textos.py`: a mensagem vem de `textos/<idioma>.json`, e o `en` cai no `pt` enquanto não há tradução.
+Só identidades inventadas (`@exemplo.invalid`), nada de rede.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import socket
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+RAIZ = Path(__file__).resolve().parents[1]
+PESSOAS = RAIZ / "plataforma" / "pessoas"
+sys.path.insert(0, str(PESSOAS))
+sys.path.insert(0, str(RAIZ / "plataforma"))
+sys.path.insert(0, str(RAIZ / "testes"))
+
+import cadastro  # noqa: E402
+import textos  # noqa: E402
+from fontes import configuracao, interface, sonda, telemetria  # noqa: E402
+from test_monitoramento_arquivos import (A, B, FALA_DE_B, S1, S2, S3, conversa_com_texto,  # noqa: E402
+                                         conversa_redigida, log)
+
+SAL = b"sal-de-teste-da-telemetria"
+JANELA = {"inicio": "2026-11-19T00:00:00Z", "fim": "2026-11-21T00:00:00Z"}
+FECHADAS_ATE = "2026-11-21T00:00:00Z"
+
+
+def gravar(pasta: Path, nome: str, linhas) -> None:
+    (pasta / nome).write_bytes(b"".join(json.dumps(l).encode("utf-8") + b"\n" for l in linhas))
+
+
+class SemRede(unittest.TestCase):
+    def setUp(self):
+        def recusa(*_a, **_k):
+            raise AssertionError("o teste da telemetria não usa rede")
+        p = mock.patch.object(socket, "socket", recusa)
+        p.start()
+        self.addCleanup(p.stop)
+        self.pasta = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.pasta, True)
+
+
+class Configuracao(SemRede):
+    def test_monta_a_fonte_telemetria_sobre_o_adaptador(self):
+        fontes = configuracao.montar({"adaptador": "otlp_arquivo", "parametros": {"pasta": str(self.pasta)}})
+        self.assertEqual(len(fontes), 1)
+        self.assertIsInstance(fontes[0], telemetria.Adaptador)
+        self.assertEqual(configuracao.montar(None), [])
+
+    def test_o_generico_com_o_mapeamento_num_arquivo_relativo(self):
+        mapa = {"esquema": "mapeamento-telemetria/1",
+                "campos": {"sessao": "s", "pessoa": "p", "hora": "h", "papel": "r", "texto": "t"},
+                "papeis": {"pessoa": ["u"], "ia": ["a"]}}
+        (self.pasta / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
+        m = configuracao.monitor({"adaptador": "generico", "parametros": {"pasta": str(self.pasta)},
+                                  "mapeamento": "mapa.json"}, base=self.pasta)
+        self.assertEqual(m.nome, "generico")
+
+    def test_recusas(self):
+        ruins = [
+            None, {}, {"adaptador": "nao_existe"}, {"adaptador": "otlp_arquivo", "outra": 1},
+            {"adaptador": "generico", "parametros": {"pasta": "x"}},
+            {"adaptador": "otlp_arquivo", "parametros": {"pasta": "x"}, "mapeamento": {}},
+            {"adaptador": "langfuse", "parametros": {"token": "valor-que-nao-pode-vazar"}},
+            {"adaptador": "otlp_arquivo", "parametros": {"pasta": "x", "nao_aceito": 1}},
+        ]
+        for conf in ruins:
+            with self.subTest(conf=conf), self.assertRaises(configuracao.ConfiguracaoRecusada) as e:
+                configuracao.monitor(conf)
+            self.assertNotIn("valor-que-nao-pode-vazar", str(e.exception))
+
+    def test_os_nomes_das_variaveis_passam(self):
+        c = configuracao.conferir({"adaptador": "langfuse", "parametros": {"var_chave_secreta": "MINHA_VAR"}})
+        self.assertEqual(c["parametros"], {"var_chave_secreta": "MINHA_VAR"})
+
+    def test_a_coleta_lista_so_quem_esta_no_cadastro(self):
+        gravar(self.pasta, "logs.json", conversa_com_texto(S1, A) + conversa_com_texto(S3, B, 5, FALA_DE_B))
+        fonte, = configuracao.montar({"adaptador": "otlp_arquivo", "parametros": {"pasta": str(self.pasta)}})
+        ligacao = cadastro.Ligacao([{"identidade": A, "outras": [], "time_id": None, "desde": None,
+                                     "apagar": None}])
+        conversas, resumo = interface.coletar(fonte, JANELA, ligacao, SAL, None, FECHADAS_ATE)
+        self.assertEqual(resumo["coletadas"], 1)
+        self.assertNotIn(FALA_DE_B, json.dumps(conversas))
+        self.assertNotIn(A, json.dumps(conversas))
+        self.assertEqual([e["tipo"] for e in conversas[0]["linhas"][1:]], ["mensagem_pessoa", "mensagem_condutor"])
+
+    def test_a_fonte_recusa_o_monitor_so_com_a_base(self):
+        from monitoramento import interface as mon
+
+        class SoBase(mon.Fonte):
+            def buscar_registros(self, *a):
+                return []
+        with self.assertRaises(interface.FonteRecusada):
+            telemetria.Adaptador(SoBase())
+
+
+class Sonda(SemRede):
+    def monitor(self, linhas):
+        gravar(self.pasta, "logs.json", linhas)
+        return configuracao.monitor({"adaptador": "otlp_arquivo", "parametros": {"pasta": str(self.pasta)}})
+
+    def test_ok_com_os_dois_lados(self):
+        r = sonda.sondar(self.monitor(conversa_com_texto(S1, A)), A, JANELA["inicio"], JANELA["fim"])
+        self.assertEqual((r["ok"], r["fala_da_pessoa"], r["resposta_da_ia"], r["ligar"]), (True, True, True, []))
+        self.assertNotIn("Quero um resumo", json.dumps(r))
+        self.assertNotIn(A, json.dumps(r))
+
+    def test_sem_o_prompt_diz_qual_opcao_ligar_no_code(self):
+        r = sonda.sondar(self.monitor(conversa_redigida(S2, A)), A, JANELA["inicio"], JANELA["fim"])
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["ligar"], ["OTEL_LOG_USER_PROMPTS=1", "OTEL_LOG_ASSISTANT_RESPONSES=1"])
+        self.assertIn("OTEL_LOG_USER_PROMPTS=1", r["mensagem"])
+        self.assertIn("a fala da pessoa nem a resposta da IA", r["mensagem"])
+
+    def test_so_a_resposta_falta_no_cowork(self):
+        linhas = [log("user_prompt", S1, A, 1, servico="cowork", prompt="Preciso de ajuda."),
+                  log("assistant_response", S1, A, 2, servico="cowork", response="<REDACTED>")]
+        r = sonda.sondar(self.monitor(linhas), A, JANELA["inicio"], JANELA["fim"])
+        self.assertEqual((r["fala_da_pessoa"], r["resposta_da_ia"]), (True, False))
+        self.assertEqual(r["ligar"], ["otlpContentCapture com assistantResponses"])
+
+    def test_sem_sessao(self):
+        r = sonda.sondar(self.monitor(conversa_com_texto(S1, B)), A, JANELA["inicio"], JANELA["fim"])
+        self.assertEqual((r["ok"], r["sessoes_lidas"], r["ligar"]), (False, 0, []))
+        self.assertEqual(r["mensagem"], textos.texto("telemetria.sonda.sem_sessao"))
+
+    def test_sobre_registros_colados(self):
+        regs = [{"evento": "user_prompt", "em": "2026-11-20T10:00:00Z", "ref": "r1",
+                 "atributos": {"session.id": S1, "prompt_length": 12}},
+                {"evento": "assistant_response", "em": "2026-11-20T10:01:00Z", "ref": "r2",
+                 "atributos": {"session.id": S1, "response": "Claro."}}]
+        r = sonda.sondar_registros(regs, S1, JANELA["inicio"], JANELA["fim"], "code")
+        self.assertEqual((r["fala_da_pessoa"], r["resposta_da_ia"], r["ligar"]),
+                         (False, True, ["OTEL_LOG_USER_PROMPTS=1"]))
+
+
+class Textos(unittest.TestCase):
+    def test_en_cai_no_pt_e_idioma_fora_recusa(self):
+        self.assertEqual(textos.texto("telemetria.sonda.e", "en"), textos.texto("telemetria.sonda.e", "pt"))
+        self.assertEqual(textos.idioma_de({}), "pt")
+        self.assertEqual(textos.idioma_de({"idioma": "en"}), "en")
+        with self.assertRaises(ValueError):
+            textos.idioma_de({"idioma": "fr"})
+        with self.assertRaises(KeyError):
+            textos.texto("nao.existe")
+
+    def test_toda_chave_usada_existe(self):
+        usadas = set()
+        for p in (PESSOAS / "fontes" / "sonda.py", PESSOAS / "fontes" / "configuracao.py"):
+            t = p.read_bytes().decode("utf-8")
+            usadas |= set(__import__("re").findall(r'"(telemetria\.[a-z_.]+)"', t))
+        usadas |= {f"telemetria.sonda.{l}" for l in ("fala_da_pessoa", "resposta_da_ia")}
+        self.assertTrue(usadas)
+        for chave in sorted(usadas):
+            with self.subTest(chave=chave):
+                self.assertTrue(textos.texto(chave, idioma="pt"))
+
+
+if __name__ == "__main__":
+    unittest.main()

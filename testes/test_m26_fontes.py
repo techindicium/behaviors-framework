@@ -100,7 +100,7 @@ class Adaptadores(SemRede):
         pasta = PESSOAS / "fontes"
         vistos = 0
         for p in sorted(pasta.glob("*.py")):
-            if p.stem in ("__init__", "interface"):
+            if p.stem in ("__init__", "interface", "configuracao", "sonda"):  # fase 3: a montagem e a sonda
                 continue
             classes = [n for n in ast.walk(ast.parse(p.read_bytes().decode("utf-8")))
                        if isinstance(n, ast.ClassDef) and n.name == "Adaptador"]
