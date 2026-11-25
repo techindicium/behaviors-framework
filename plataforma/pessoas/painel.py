@@ -3,7 +3,8 @@
 
 - `dados(tabelas, catalogo, config, mes_ref)` devolve o `painel-capacitacao/1`, só com o que as tabelas da empresa
   têm (`agregados.py`, de um ou mais meses: a tendência e o Δ das frentes leem o mês de 3 meses antes e os das
-  frentes). Traz o topo (três frases montadas aqui, em PT e EN), a faixa fixa, as vistas V1 a V6 (a V7 é da 3e), o
+  frentes). Traz o topo (três frases montadas aqui, em PT e EN, dos textos `painel_empresa.*` do `textos/<idioma>.json`;
+  sem o `en.json`, o EN cai no PT), a faixa fixa, as vistas V1 a V6 (a V7 é da 3e), o
   rodapé e as duas maiores lacunas. Cada vista é uma tabela pronta: rótulos, células com o texto e a intensidade da
   cor (sobre a prática, nunca sobre o time), notas;
 - `gravar(dados, destino)` troca o único bloco `<script type="application/json" id="bep-painel">` do modelo
@@ -27,6 +28,7 @@ from pathlib import Path
 import agregados
 import contrato
 import relatorio
+import textos
 
 ESQUEMA = "painel-capacitacao/1"
 AQUI = Path(__file__).resolve().parent
@@ -38,45 +40,53 @@ TENDENCIA_PONTOS = 10
 PISO = ("pessoa-protege-dado-sensivel", "pessoa-ve-antes-de-mandar-agir")
 
 
+IDIOMAS_DO_PAINEL = ("pt", "en")  # o botão PT | EN da página
+PREFIXO = "painel_empresa."
+DEZ = 10
+
+
 def L(pt: str, en: str) -> dict:
+    """Um valor nas duas línguas do painel. Só para o que não é texto do módulo: o dado (um número, um id) e o nome
+    que vem da configuração da Instalação (time, frente sugerida)."""
     return {"pt": pt, "en": en}
 
 
-FAIXA = L("Prática observada nas conversas com a IA, das pessoas no escopo da empresa. Não é proficiência testada nem valor "
-          "de negócio. Serve para capacitar, nunca para avaliar pessoas. Sem nomes; grupos pequenos não aparecem.",
-          "Practice observed in conversations with AI, from the people in the company's scope. It is not tested "
-          "proficiency nor business value. It is for enablement, never for evaluating people. No names; small groups "
-          "are not shown.")
-RODAPE = L("O relatório nunca cita pessoas e não serve para avaliação de desempenho. Mostra onde a empresa precisa de "
-           "apoio.",
-           "The report never names people and is not for performance reviews. It shows where the company needs "
-           "support.")
-SEM_3_E_4 = L("O catálogo de hoje não alcança os níveis 3 e 4: esta vista mostra só até o 2.",
-              "Today's catalogue does not reach levels 3 and 4: this view only goes up to 2.")
-REGUA = L("O nível é uma régua interna de capacitação, em teste. Nunca é meta.",
-          "The level is an internal enablement scale, under test. It is never a target.")
+def T(chave: str, **valores) -> dict:
+    """O texto `painel_empresa.<chave>` do `textos/<idioma>.json` (crítica da fase 7: nada solto no código), nas duas
+    línguas do painel. Um valor que é `{pt, en}` entra na língua de cada lado. Enquanto o `en.json` não existir, ou não
+    tiver a chave, o `en` cai no português (`textos.py`)."""
+    saida = {}
+    for idioma in IDIOMAS_DO_PAINEL:
+        v = {k: (x[idioma] if isinstance(x, dict) else x) for k, x in valores.items()}
+        saida[idioma] = textos.texto(PREFIXO + chave, idioma, **v)
+    return saida
+
+
+def _nome_da_dimensao(d: str) -> dict:
+    """O nome da dimensão que a pessoa lê, o mesmo do painel de behaviors (`textos`, seção `painel`, `dim_<d>`) e da
+    coluna "Nome nos painéis" do `CATALOGO.md`."""
+    return {i: textos.secao("painel", i)[f"dim_{d}"] for i in IDIOMAS_DO_PAINEL}
+
+
+FAIXA = T("faixa")
+RODAPE = T("rodape")
+SEM_3_E_4 = T("sem_3_e_4", n3=3, n4=4, n2=2)
+REGUA = T("regua")
 # ao lado das duas maiores lacunas (V-2 da 7a na 3c: a lista não vira ranking dos times de baixo)
-LACUNAS_NOTA = L("Não compara times; mostra onde a capacitação ajuda mais.",
-                 "It does not compare teams; it shows where enablement helps most.")
-COMPARACAO = L("Comparação, não prova: outras coisas também mudaram no período.",
-               "Comparison, not proof: other things also changed in the period.")
-DIMENSAO = {"delegar": L("Delegar", "Delegate"), "descrever": L("Descrever", "Describe"),
-            "verificar": L("Verificar", "Verify"), "responder": L("Responder", "Respond")}
-FAIXA_NIVEL = {"1": L("Nível 1", "Level 1"), "2_ou_mais": L("2 ou mais", "2 or more"),
-               "sem_evidencia": L("Sem evidência", "No evidence")}
-TENDENCIA = {"subiu": L("subiu", "up"), "caiu": L("caiu", "down"), "estavel": L("estável", "stable"),
-             "poucos_dados": L("poucos dados", "too little data"),
-             "catalogo_diferente": L("catálogo mudou", "catalogue changed")}
-TIPO_FRENTE = {"workshop": L("Oficina", "Workshop"), "trilha": L("Trilha", "Learning path"),
-               "champions": L("Champions", "Champions"), "desafio": L("Desafio", "Challenge"),
-               "tempo_protegido": L("Tempo protegido", "Protected time"), "acesso": L("Acesso", "Access")}
-SITUACAO_FRENTE = {"planejada": L("planejada", "planned"), "em_andamento": L("em andamento", "in progress"),
-                   "concluida": L("concluída", "done"), "cancelada": L("cancelada", "cancelled")}
+LACUNAS_NOTA = T("lacunas_nota")
+COMPARACAO = T("comparacao")
+DIMENSAO = {d: _nome_da_dimensao(d) for d in contrato.DIMENSOES}
+FAIXA_NIVEL = {"1": T("faixa_nivel.1", n=1), "2_ou_mais": T("faixa_nivel.2_ou_mais", n=2),
+               "sem_evidencia": T("faixa_nivel.sem_evidencia")}
+TENDENCIA = {k: T(f"tendencia.{k}") for k in ("subiu", "caiu", "estavel", "poucos_dados", "catalogo_diferente")}
+TIPO_FRENTE = {k: T(f"frente.tipo.{k}")
+               for k in ("workshop", "trilha", "champions", "desafio", "tempo_protegido", "acesso")}
+SITUACAO_FRENTE = {k: T(f"frente.situacao.{k}") for k in ("planejada", "em_andamento", "concluida", "cancelada")}
 # toda célula escondida para proteger (S1-d da 7a na 3c): um texto só, que não diz o motivo nem dá um teto
-PROTEGIDA = L("oculta, para proteger um grupo pequeno", "hidden, to protect a small group")
-EM_CALIBRACAO = L("em calibração", "calibrating")
-SEM_DADOS = L("sem dados", "no data")
-TRACO = L("—", "—")
+PROTEGIDA = T("protegida")
+EM_CALIBRACAO = T("em_calibracao")
+SEM_DADOS = T("sem_dados")
+TRACO = T("traco")
 
 
 def _texto(v) -> dict:
@@ -88,12 +98,12 @@ def _pessoas(faixa_texto: str | None) -> dict:
     if faixa_texto is None:
         return PROTEGIDA
     if faixa_texto == "0":
-        return L("nenhuma pessoa", "no one")
+        return T("pessoas.nenhuma")
     if faixa_texto == "<5":
-        return L("até 4", "up to 4")
+        return T("pessoas.ate", n=agregados.K - 1)
     if "-" in faixa_texto:
         a, b = faixa_texto.split("-")
-        return L(f"{a} a {b}", f"{a} to {b}")
+        return T("pessoas.faixa", a=a, b=b)
     return _texto(faixa_texto)
 
 
@@ -114,7 +124,7 @@ def _celula_pratica(l: dict | None) -> dict:
     if l["suprimida"]:
         return {"texto": PROTEGIDA, "intensidade": None}
     x = _de_cada_10(l["taxa_pessoas"])
-    return {"texto": L(f"{x} de cada 10 praticam", f"{x} in 10 practise"), "intensidade": _intensidade(l["taxa_pessoas"])}
+    return {"texto": T("praticam", x=x, dez=DEZ), "intensidade": _intensidade(l["taxa_pessoas"])}
 
 
 def _celula(texto: dict) -> dict:
@@ -123,9 +133,9 @@ def _celula(texto: dict) -> dict:
 
 def _nome_do_grupo(grupo: str, config: dict) -> dict:
     if grupo == agregados.EMPRESA:
-        return L("Empresa", "Company")
+        return T("grupo.empresa")
     if grupo == agregados.OUTROS:
-        return L("Outros times", "Other teams")
+        return T("grupo.outros")
     nome = (config.get("times") or {}).get(grupo)
     if isinstance(nome, dict):
         return L(str(nome.get("pt") or grupo), str(nome.get("en") or nome.get("pt") or grupo))
@@ -162,18 +172,13 @@ def _topo_forte_fraco(pratica_mes: list[dict]) -> dict:
     dims = [l for l in pratica_mes if l["recorte"] == agregados.EMPRESA and l["item_tipo"] == "dimensao"
             and not l["suprimida"]]
     if len(dims) < 2:
-        return L("Ainda não há duas dimensões com número: os behaviors estão em calibração ou têm poucas pessoas.",
-                 "There are not yet two dimensions with a number: the behaviours are calibrating or have too few "
-                 "people.")
+        return T("topo.sem_duas_dimensoes")
     ordem = contrato.DIMENSOES.index
     forte = max(dims, key=lambda l: (l["taxa_pessoas"], -ordem(l["item"])))
     fraco = min(dims, key=lambda l: (l["taxa_pessoas"], ordem(l["item"])))
     f, w = DIMENSAO[forte["item"]], DIMENSAO[fraco["item"]]
     x, y = _de_cada_10(forte["taxa_pessoas"]), _de_cada_10(fraco["taxa_pessoas"])
-    return L(f"A empresa é mais forte em {f['pt']} ({x} de cada 10 pessoas praticam) e mais fraca em {w['pt']} "
-             f"({y} de cada 10).",
-             f"The company is strongest in {f['en']} ({x} in 10 people practise) and weakest in {w['en']} "
-             f"({y} in 10).")
+    return T("topo.forte_fraco", forte=f, fraco=w, x=x, y=y, dez=DEZ)
 
 
 def _teto_da_faixa(faixa_texto: str | None) -> int | None:
@@ -199,16 +204,11 @@ def _travas(cobertura_mes: list[dict], config: dict) -> list[tuple[str, int, int
 
 def _topo_trava(cobertura_mes: list[dict], config: dict) -> dict:
     if not config.get("pessoas_no_programa"):
-        return L("Sem a lista de pessoas no programa, o painel não vê trava de acesso.",
-                 "Without the list of people in the programme, the dashboard cannot see access barriers.")
+        return T("topo.sem_programa")
     travas = _travas(cobertura_mes, config)
     if not travas:
-        return L("Nenhum time tem trava de acesso no período.", "No team has an access barrier in the period.")
-    nome = _nome_do_grupo(travas[0][0], config)
-    return L(f"Em {nome['pt']}, a maior trava é acesso, e não prática: só uma parte pequena das pessoas do programa "
-             f"aparece nas conversas observadas.",
-             f"In {nome['en']}, the main barrier is access, not practice: only a small share of the people in the "
-             f"programme appear in the observed conversations.")
+        return T("topo.sem_trava")
+    return T("topo.trava", time=_nome_do_grupo(travas[0][0], config))
 
 
 def _lacunas(pratica_mes: list[dict]) -> list[dict]:
@@ -221,17 +221,15 @@ def _lacunas(pratica_mes: list[dict]) -> list[dict]:
 
 def _topo_sugestao(lacunas: list[dict], config: dict) -> dict:
     if not lacunas:
-        return L("Sem lacuna com número no período: nenhuma sugestão.",
-                 "No gap with a number in the period: no suggestion.")
+        return T("topo.sem_lacuna")
     l = lacunas[0]
     nome, dim = _nome_do_grupo(l["grupo"], config), DIMENSAO[l["item"]]
     frente = (config.get("frentes_sugeridas") or {}).get(l["item"])
     if isinstance(frente, dict) and frente.get("pt"):
         f = L(str(frente["pt"]), str(frente.get("en") or frente["pt"]))
     else:
-        f = L(f"uma frente de {dim['pt']}", f"an initiative on {dim['en']}")
-    return L(f"Sugestão: {f['pt']} para {nome['pt']} (a lacuna maior em {dim['pt']}).",
-             f"Suggestion: {f['en']} for {nome['en']} (the largest gap in {dim['en']}).")
+        f = T("topo.frente_de", dim=dim)
+    return T("topo.sugestao", frente=f, time=nome, dim=dim)
 
 
 def _vista(id_: str, titulo: dict, pergunta: dict, colunas: list[dict], linhas: list[dict],
@@ -245,7 +243,7 @@ def _linha(rotulo: dict, celulas: list[dict], destaque: bool = False) -> dict:
 
 
 def _pontos(v) -> dict:
-    return TRACO if v is None else L(f"{v}%", f"{v}%")
+    return TRACO if v is None else T("pontos", v=v)
 
 
 def _v1(cobertura_mes, grupos, config) -> dict:
@@ -262,28 +260,14 @@ def _v1(cobertura_mes, grupos, config) -> dict:
             _celula(_pontos(l["nao_confiaveis"])), _celula(_texto(l["fontes"] or "—")),
             _celula(_pontos(l["conduzidas"]))]))
         if l["pessoas_observadas"] == "<5" and g != agregados.EMPRESA:
-            n = _nome_do_grupo(g, config)
-            notas.append(L(f"{n['pt']}: poucas pessoas observadas; não concluir nada sobre o time. O primeiro passo é "
-                           f"acesso ou fonte, e não oficina.",
-                           f"{n['en']}: few people observed; draw no conclusion about the team. The first step is "
-                           f"access or source, not a workshop."))
+            notas.append(T("v1.nota_poucas", time=_nome_do_grupo(g, config)))
         if l["nao_confiaveis"] is not None and 3 * l["nao_confiaveis"] > 100:
-            notas.append(L(f"{_nome_do_grupo(g, config)['pt']}: mais de um terço das conversas não é confiável; a "
-                           f"fonte precisa de N2.",
-                           f"{_nome_do_grupo(g, config)['en']}: over a third of the conversations are unreliable; "
-                           f"the source needs N2."))
+            notas.append(T("v1.nota_nao_confiaveis", time=_nome_do_grupo(g, config)))
     empresa = idx.get((agregados.EMPRESA,))
     if empresa and not empresa["suprimida"]:
-        a = _pessoas(empresa["pessoas_no_cadastro"])
-        notas.insert(0, L(f"Pessoas no cadastro, na empresa inteira: {a['pt']}. A adesão por time não aparece.",
-                          f"People in scope, across the company: {a['en']}. Take-up by team is not shown."))
-    return _vista("v1", L("O que o painel enxerga", "What the dashboard sees"),
-                  L("Quanto da empresa este painel enxerga, e de que fontes?",
-                    "How much of the company does this dashboard see, and from which sources?"),
-                  [L("Pessoas observadas", "People observed"),
-                   L("Conversas julgadas (das recebidas)", "Conversations judged (of those received)"),
-                   L("Não confiáveis", "Unreliable"), L("Fontes", "Sources"),
-                   L("Conduzidas pelo BEP (das ocorrências, à parte)", "Guided by BEP (of occurrences, kept apart)")],
+        notas.insert(0, T("v1.nota_cadastro", n=_pessoas(empresa["pessoas_no_cadastro"])))
+    return _vista("v1", T("v1.titulo"), T("v1.pergunta"),
+                  [T(f"v1.col.{c}") for c in ("observadas", "julgadas", "nao_confiaveis", "fontes", "conduzidas")],
                   linhas, notas)
 
 
@@ -291,12 +275,8 @@ def _v2(pratica_mes, grupos, config) -> dict:
     idx = _indice([l for l in pratica_mes if l["item_tipo"] == "dimensao"], "grupo", "item")
     linhas = [_linha(_nome_do_grupo(g, config), [_celula_pratica(idx.get((g, d))) for d in contrato.DIMENSOES])
               for g in grupos]
-    return _vista("v2", L("O mapa de práticas", "Practice map"),
-                  L("Em que dimensão cada time já é forte e onde é fraco?",
-                    "In which dimension is each team already strong, and where is it weak?"),
-                  [DIMENSAO[d] for d in contrato.DIMENSOES], linhas,
-                  [L("A cor mais forte quer dizer mais gente praticando, nunca time melhor.",
-                     "A stronger colour means more people practising, never a better team.")])
+    return _vista("v2", T("v2.titulo"), T("v2.pergunta"), [DIMENSAO[d] for d in contrato.DIMENSOES], linhas,
+                  [T("v2.nota")])
 
 
 def _v3(pratica_mes, pratica_antes, catalogo) -> dict:
@@ -314,21 +294,14 @@ def _v3(pratica_mes, pratica_antes, catalogo) -> dict:
             _celula(DIMENSAO[c["dimensao"]]), _celula(_texto(c["nivel_esperado"])), _celula_pratica(l),
             _celula(_pessoas(l["pessoas_elegiveis"]) if com_numero else TRACO),
             _celula(TENDENCIA[tendencia(l, antes.get(("comportamento", c["name"])))] if com_numero else TRACO),
-            _celula(L("medido", "measured") if c["estado"] == "medido" else EM_CALIBRACAO)],
+            _celula(T("v3.medido") if c["estado"] == "medido" else EM_CALIBRACAO)],
             destaque=c["name"] in PISO))
-    notas = [L("As linhas vão pela dimensão e pelo nível esperado, nunca pela taxa.",
-               "Rows follow the dimension and the expected level, never the rate.")]
+    notas = [T("v3.nota_ordem")]
     if piso_sem_numero:
-        notas.append(L("O piso de governança não está sendo visto: falta a fonte. A ação é de fonte, e não de "
-                       "oficina.",
-                       "The governance floor is not being seen: the source is missing. The action is on the "
-                       "source, not a workshop."))
-    return _vista("v3", L("As boas práticas, uma a uma", "Good practices, one by one"),
-                  L("Quais boas práticas a empresa já tem e quais ainda não?",
-                    "Which good practices does the company already have, and which not yet?"),
-                  [L("Dimensão", "Dimension"), L("Nível esperado", "Expected level"),
-                   L("Pessoas que praticam", "People who practise"), L("Pessoas elegíveis", "Eligible people"),
-                   L("Tendência", "Trend"), L("Estado", "Status")], linhas, notas)
+        notas.append(T("v3.nota_piso"))
+    return _vista("v3", T("v3.titulo"), T("v3.pergunta"),
+                  [T(f"v3.col.{c}") for c in ("dimensao", "nivel_esperado", "praticam", "elegiveis", "tendencia",
+                                              "estado")], linhas, notas)
 
 
 def _v4(nivel_mes, grupos, config) -> dict:
@@ -341,14 +314,11 @@ def _v4(nivel_mes, grupos, config) -> dict:
             cels.append(_celula(PROTEGIDA if l is None or l["suprimida"] else _pessoas(l["pessoas"])))
         l = idx.get((g, "1"))
         mov = None if l is None else l["movimento_trimestre"]
-        cels.append(_celula(L("poucas reavaliações ou oculto", "few reassessments, or hidden") if mov is None
-                            else _pontos(mov)))
+        cels.append(_celula(T("v4.poucas_reavaliacoes") if mov is None else _pontos(mov)))
         linhas.append(_linha(_nome_do_grupo(g, config), cels))
-    return _vista("v4", L("Os níveis observados", "Observed levels"),
-                  L("Onde as pessoas estão na régua de capacitação, e a régua está se movendo?",
-                    "Where are people on the enablement scale, and is it moving?"),
+    return _vista("v4", T("v4.titulo"), T("v4.pergunta"),
                   [FAIXA_NIVEL[f] for f in agregados.FAIXAS_NIVEL]
-                  + [L("Subiram de 1 para 2 ou mais (3 meses)", "Moved from 1 to 2 or more (3 months)")],
+                  + [T("v4.col.subiram", de=1, para=2, meses=3)],
                   linhas, [SEM_3_E_4, REGUA])
 
 
@@ -365,16 +335,10 @@ def _v5(cobertura_mes, grupos, config) -> dict:
         n = programa.get(g)
         linhas.append(_linha(_nome_do_grupo(g, config), [
             _celula(obs), _celula(_texto(n) if isinstance(n, int) else TRACO),
-            _celula(L("acesso", "access") if g in travas else TRACO)]))
-    return _vista("v5", L("As travas", "Barriers"),
-                  L("O que segura o uso em cada time é falta de prática ou falta de acesso?",
-                    "Is what holds back use in each team a lack of practice or a lack of access?"),
-                  [L("Pessoas observadas", "People observed"), L("Pessoas no programa", "People in the programme"),
-                   L("Trava", "Barrier")], linhas,
-                  [L("A razão mistura não usar e não ter acesso; não é adesão.",
-                     "The ratio mixes not using and not having access; it is not take-up."),
-                   L("Projetos parados por etapa: dependem do BEP e não estão ligados nesta versão.",
-                     "Stalled projects by stage: they depend on BEP and are not connected in this version.")])
+            _celula(T("v5.acesso") if g in travas else TRACO)]))
+    return _vista("v5", T("v5.titulo"), T("v5.pergunta"),
+                  [T("v5.col.observadas"), T("v5.col.programa"), T("v5.col.trava")], linhas,
+                  [T("v5.nota_razao"), T("v5.nota_projetos")])
 
 
 def _mes_de(dia: date) -> date:
@@ -435,37 +399,28 @@ def _v6(frentes_delta: list[dict], catalogo, config) -> dict:
     linhas = []
     for f in sorted(frentes_delta, key=lambda f: (str(f["inicio"]), f["frente_id"], f["time_id"])):
         alvo = DIMENSAO.get(f["alvo"]) if f["alvo_tipo"] == "dimensao" else titulos.get(f["alvo"], TRACO)
-        delta = {"sem_alvo": TRACO, "janela_aberta": L("a janela de depois ainda não fechou",
-                                                       "the after window has not closed yet"),
+        delta = {"sem_alvo": TRACO, "janela_aberta": T("v6.janela_aberta"),
                  "sem_dados": SEM_DADOS}.get(f["situacao_delta"])
         if delta is None:
-            delta = L(f"{_sinal(f['delta'])} pontos", f"{_sinal(f['delta'])} points")
+            delta = T("v6.pontos", d=_sinal(f["delta"]))
         comp = TRACO if f["situacao_delta"] in ("sem_alvo", "janela_aberta", "sem_dados") else \
-            L("sem comparação", "no comparison") if f["delta_comparacao"] is None else \
-            L(f"{_sinal(f['delta_comparacao'])} pontos", f"{_sinal(f['delta_comparacao'])} points")
+            T("v6.sem_comparacao") if f["delta_comparacao"] is None else \
+            T("v6.pontos", d=_sinal(f["delta_comparacao"]))
         linhas.append(_linha(_texto(f["frente_id"]), [
             _celula(TIPO_FRENTE[f["tipo"]]), _celula(alvo or TRACO), _celula(_nome_do_grupo(f["time_id"], config)),
             _celula(_texto(f"{str(f['inicio'])[:10]} → {str(f['fim'])[:10]}")),
             _celula(SITUACAO_FRENTE[f["situacao"]]), _celula(delta), _celula(comp)]))
-    return _vista("v6", L("As frentes e o que mudou depois", "Initiatives and what changed afterwards"),
-                  L("O que a empresa fez em capacitação, e a prática mudou depois?",
-                    "What did the company do on enablement, and did practice change afterwards?"),
-                  [L("Tipo", "Type"), L("Alvo", "Target"), L("Time", "Team"), L("Datas", "Dates"),
-                   L("Situação", "Status"), L("Δ no time", "Δ in the team"),
-                   L("Δ nos outros times", "Δ in other teams")], linhas, [COMPARACAO])
+    return _vista("v6", T("v6.titulo"), T("v6.pergunta"),
+                  [T(f"v6.col.{c}") for c in ("tipo", "alvo", "time", "datas", "situacao", "delta_time",
+                                              "delta_outros")], linhas, [COMPARACAO])
 
 
 # o funil (D107): as etapas da `projeto_funil` (`plataforma/tabelas/funil.py`, escritas de novo aqui, D-P23)
-ETAPA_FUNIL = {"contou_uma_dor": L("Contou uma dor", "Told a pain point"),
-               "abriu_projeto": L("Abriu projeto", "Opened a project"), "entender": L("Entender", "Understand"),
-               "sabatina": L("Sabatina", "Grilling"), "planejar": L("Planejar", "Plan"),
-               "construir": L("Construir", "Build"), "validar": L("Validar", "Validate"),
-               "publicar": L("Publicar", "Publish"), "concluido": L("Concluído", "Done")}
-FAIXA_FUNIL = L("Projetos do BEP, pelo registro da empresa. Conta projetos e donos de projeto, nunca uma pessoa.",
-                "BEP projects, from the company registry. It counts projects and project owners, never a person.")
-REGISTRO_NOTA = L("O funil protege quem vê este painel; quem tem acesso ao registro da empresa vê os projetos.",
-                  "The funnel protects those who see this dashboard; anyone with access to the company registry "
-                  "sees the projects.")
+ETAPA_FUNIL = {e: T(f"funil.etapa.{e}") for e in ("contou_uma_dor", "abriu_projeto", "entender", "sabatina",
+                                                  "planejar", "construir", "validar", "publicar", "concluido")}
+FAIXA_FUNIL = T("funil.faixa")
+REGISTRO_NOTA = T("funil.registro_nota")
+SESSOES_MINIMO = 20  # abaixo disso, a primeira etapa (em sessões) fica oculta
 
 
 def _funil_do_mes(linhas: list[dict], fim: date) -> list[dict]:
@@ -475,10 +430,10 @@ def _funil_do_mes(linhas: list[dict], fim: date) -> list[dict]:
 
 def _rotulo_funil(mes: str, degrau: str) -> dict:
     if degrau == "todos":
-        return L(f"{mes}, todas as conversas", f"{mes}, all conversations")
+        return T("funil.rotulo_todos", mes=mes)
     if degrau == "a_definir":
-        return L(f"{mes}, degrau a definir", f"{mes}, step not chosen yet")
-    return L(f"{mes}, degrau {degrau}", f"{mes}, step {degrau}")
+        return T("funil.rotulo_a_definir", mes=mes)
+    return T("funil.rotulo_degrau", mes=mes, degrau=degrau)
 
 
 def _quantos(faixa_texto: str | None) -> dict | None:
@@ -497,26 +452,28 @@ def _celula_funil(l: dict | None, anterior: dict | None) -> dict:
         n = _pessoas(l["chegaram_faixa"])
     else:
         n = _texto(l["chegaram"])
-    unidade = {"sessoes": L("sessões", "sessions"), "usuarios": L("usuários", "users")}.get(
-        l["unidade"], L("chegaram", "reached"))
-    pt, en = [f"{n['pt']} {unidade['pt']}"], [f"{n['en']} {unidade['en']}"]
+    unidade = T("funil.unidade." + (l["unidade"] if l["unidade"] in ("sessoes", "usuarios") else "outra"))
+    partes = [T("funil.chegaram", n=n, unidade=unidade)]
     # a razão só com as duas células à vista, na mesma unidade (F2)
     if anterior and not anterior["suprimida"] and anterior["unidade"] == l["unidade"] and anterior["chegaram"] \
             and l["chegaram"] is not None:
-        x = _de_cada_10(100 * l["chegaram"] // anterior["chegaram"])
-        pt.append(f"{x} de cada 10 da etapa anterior")
-        en.append(f"{x} in 10 from the previous step")
-    for campo, rot in (("parados", L("parados", "stalled")), ("desistiram", L("desistiram", "gave up"))):
+        partes.append(T("funil.razao", x=_de_cada_10(100 * l["chegaram"] // anterior["chegaram"]), dez=DEZ))
+    for campo in ("parados", "desistiram"):
         q = _quantos(l.get(campo))
         if q:
-            pt.append(f"{q['pt']} {rot['pt']}")
-            en.append(f"{q['en']} {rot['en']}")
-    return _celula(L("; ".join(pt), "; ".join(en)))
+            partes.append(T(f"funil.{campo}", n=q))
+    return _celula(_juntar(partes))
+
+
+def _juntar(partes: list[dict]) -> dict:
+    return {i: "; ".join(p[i] for p in partes) for i in IDIOMAS_DO_PAINEL}
 
 
 def _reais(centavos: int) -> dict:
+    """O valor com o separador de cada língua (o pt com ponto no milhar e vírgula no centavo)."""
     inteiro, resto = divmod(int(centavos), 100)
-    return L(f"R$ {inteiro:,}".replace(",", ".") + f",{resto:02d}", f"BRL {inteiro:,}.{resto:02d}")
+    pt, en = f"{inteiro:,}".replace(",", ".") + f",{resto:02d}", f"{inteiro:,}.{resto:02d}"
+    return T("funil.reais", valor=L(pt, en))
 
 
 def _celula_tempo(l: dict | None) -> dict:
@@ -527,15 +484,12 @@ def _celula_tempo(l: dict | None) -> dict:
     dias, custo = l["mediana_dias_ate_chegar"], l["mediana_custo_centavos_brl"]
     if dias is None and custo is None:
         return _celula(TRACO)
-    pt, en = [], []
+    partes = []
     if dias is not None:
-        pt.append(f"dia {dias}")
-        en.append(f"day {dias}")
+        partes.append(T("funil.dia", n=dias))
     if custo is not None:
-        r = _reais(custo)
-        pt.append(r["pt"])
-        en.append(r["en"])
-    return _celula(L("; ".join(pt), "; ".join(en)))
+        partes.append(_reais(custo))
+    return _celula(_juntar(partes))
 
 
 def _vistas_funil(funil_mes: list[dict], dias_parado: int | None) -> list[dict]:
@@ -558,42 +512,21 @@ def _vistas_funil(funil_mes: list[dict], dias_parado: int | None) -> list[dict]:
         if degrau != "todos":
             tempo.append(_linha(_rotulo_funil(mes, degrau), [_celula_tempo(idx.get((mes, degrau, e)))
                                                               for e in etapas[1:]]))
-    parado = L(f"Parado: sem movimento no registro há {dias_parado} dias ou mais.",
-               f"Stalled: no movement in the registry for {dias_parado} days or more.") if dias_parado else \
-        L("Parado: sem movimento no registro.", "Stalled: no movement in the registry.")
-    notas = [L("Cada célula conta projetos de pelo menos 5 donos diferentes; com menos, fica oculta. A oculta é "
-               "sempre o fim da linha, e não há totais.",
-               "Each cell counts projects from at least 5 different owners; with fewer, it is hidden. A hidden "
-               "cell is always the end of the row, and there are no totals."),
-             L("Chegar a uma etapa conta também as anteriores. Vale a última situação do projeto.",
-               "Reaching a step also counts the earlier ones. The project's latest status is what counts."),
-             parado,
-             L("Parados e desistentes só aparecem a partir de 5 na etapa.",
-               "Stalled and given-up projects only show from 5 in the step."),
-             L("Desistiu: o projeto foi encerrado a pedido. Concluído não é parado nem desistiu.",
-               "Gave up: the project was closed on request. Done is neither stalled nor gave up.")]
+    parado = T("funil.parado_dias", n=dias_parado) if dias_parado else T("funil.parado")
+    k = agregados.K
+    notas = [T("funil.nota_donos", k=k), T("funil.nota_chegar"), parado, T("funil.nota_parados", k=k),
+             T("funil.nota_desistiu")]
     if sessoes:
-        notas.append(L("A primeira etapa está em sessões, não pessoas; abaixo de 20, fica oculta.",
-                       "The first step is in sessions, not people; below 20, it is hidden."))
+        notas.append(T("funil.nota_sessoes", n=SESSOES_MINIMO))
     if any(l["etapa"] == "contou_uma_dor" and l["fonte"] == "sem_dado" for l in funil_mes):
-        notas.append(L("A primeira etapa fica sem dados enquanto a ferramenta de monitoramento não lista as chamadas de "
-                       "todas as sessões.",
-                       "The first step has no data while the monitoring tool does not list the calls of every "
-                       "session."))
+        notas.append(T("funil.nota_sem_dado"))
     notas.append(REGISTRO_NOTA)
     return [
-        _vista("funil", L("Onde os projetos param", "Where projects stop"),
-               L("De quem começa, quantos chegam a cada etapa, e onde param ou desistem?",
-                 "Of those who start, how many reach each step, and where do they stall or give up?"),
+        _vista("funil", T("funil.titulo"), T("funil.pergunta"),
                [ETAPA_FUNIL[e] for e in etapas], linhas, notas, faixa=FAIXA_FUNIL),
-        _vista("funil_tempo", L("Tempo e custo por etapa", "Time and cost per step"),
-               L("Quantos dias levam até cada etapa, e quanto custa cada uma?",
-                 "How many days does it take to reach each step, and what does each one cost?"),
+        _vista("funil_tempo", T("funil_tempo.titulo"), T("funil_tempo.pergunta"),
                [ETAPA_FUNIL[e] for e in etapas[1:]], tempo,
-               [L("Medianas, só com 5 projetos ou mais. Dias contados do início do projeto; custo do uso na "
-                  "etapa, por projeto.",
-                  "Medians, only with 5 projects or more. Days counted from the project's start; usage cost in "
-                  "the step, per project."), REGISTRO_NOTA], faixa=FAIXA_FUNIL),
+               [T("funil_tempo.nota", k=k), REGISTRO_NOTA], faixa=FAIXA_FUNIL),
     ]
 
 
@@ -618,14 +551,12 @@ def dados(tabelas: dict[str, list[dict]], catalogo: list[dict], config: dict | N
         "versao_catalogo": versoes[0] if len(versoes) == 1 else None,
         "atualizado_em": gravado[-1] if gravado else None,
         "empresa": str(config["empresa"]) if config.get("empresa") else None,
-        "titulo": L("Painel de capacitação", "Enablement dashboard"),
+        "titulo": T("titulo"),
         "topo": [_topo_forte_fraco(pratica_mes), _topo_trava(cobertura_mes, config),
                  _topo_sugestao(lacunas, config)],
         "faixa": FAIXA,
-        "lacunas": [L(f"{_nome_do_grupo(l['grupo'], config)['pt']} em {DIMENSAO[l['item']]['pt']}: "
-                      f"{_de_cada_10(l['taxa_pessoas'])} de cada 10 praticam.",
-                      f"{_nome_do_grupo(l['grupo'], config)['en']} in {DIMENSAO[l['item']]['en']}: "
-                      f"{_de_cada_10(l['taxa_pessoas'])} in 10 practise.") for l in lacunas[:2]],
+        "lacunas": [T("lacuna", time=_nome_do_grupo(l["grupo"], config), dim=DIMENSAO[l["item"]],
+                      x=_de_cada_10(l["taxa_pessoas"]), dez=DEZ) for l in lacunas[:2]],
         "lacunas_nota": LACUNAS_NOTA,
         "vistas": [_v1(cobertura_mes, grupos, config), _v2(pratica_mes, grupos, config),
                    _v3(pratica_mes, pratica_antes, catalogo), _v4(nivel_mes, grupos, config),
@@ -666,15 +597,18 @@ def relatorio_mensal(d: dict) -> str:
     if d.get("empresa"):
         saida += [f"{d['empresa']}.", ""]
     saida += [f"{i}. {t['pt']}" for i, t in enumerate(d["topo"], 1)]
-    saida += ["", f"> {d['faixa']['pt']}", "", "## As duas maiores lacunas", "", d["lacunas_nota"]["pt"], ""]
-    saida += [f"- {l['pt']}" for l in d["lacunas"]] or ["- Nenhuma lacuna com número no período."]
+    def tx(chave: str, **valores) -> str:
+        return textos.texto(PREFIXO + chave, "pt", **valores)
+
+    saida += ["", f"> {d['faixa']['pt']}", "", f"## {tx('relatorio.lacunas')}", "", d["lacunas_nota"]["pt"], ""]
+    saida += [f"- {l['pt']}" for l in d["lacunas"]] or [f"- {tx('relatorio.sem_lacuna')}"]
     v6 = next(v for v in d["vistas"] if v["id"] == "v6")
     if v6["linhas"]:
-        saida += ["", "## As frentes", ""]
+        saida += ["", f"## {tx('relatorio.frentes')}", ""]
         for l in v6["linhas"]:
             c = [x["texto"]["pt"] for x in l["celulas"]]
-            saida.append(f"- {l['rotulo']['pt']} ({c[0]}, {c[1]}, {c[2]}): {c[4]}; no time, {c[5]}; nos outros, "
-                         f"{c[6]}.")
+            saida.append("- " + tx("relatorio.frente", frente=l["rotulo"]["pt"], tipo=c[0], alvo=c[1], time=c[2],
+                                   situacao=c[4], delta=c[5], comparacao=c[6]))
         saida.append(f"- {COMPARACAO['pt']}")
     saida += ["", "---", "", d["rodape"]["pt"]]
     return "\n".join(saida) + "\n"

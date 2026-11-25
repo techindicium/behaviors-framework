@@ -119,7 +119,9 @@ def analisar(sql: str) -> dict:
             if col not in colunas(tabelas[alias]):
                 problemas.append(f"{tabelas[alias]}.{col} não está na semântica")
         elif alias in aliases_cte:
-            if col not in todas:
+            # a coluna de uma CTE é de uma tabela da consulta ou é calculada nela, com nome (AS), como a ordem dos
+            # trechos de cada pessoa
+            if col not in todas and col not in saidas:
                 problemas.append(f"{alias}.{col}: coluna que nenhuma tabela da consulta tem")
         else:
             problemas.append(f"alias desconhecido: {alias}")
@@ -168,11 +170,27 @@ class Manifesto(unittest.TestCase):
     def test_os_padroes_aceitam_os_valores_de_verdade(self):
         man = montar.manifesto()["parametros"]
         bons = {"mes_ref": "2026-11-30", "mes_ref_antes": "2026-08-31", "mes_inicio": "2026-06-30",
-                "mes_inicio_custo": "2026-09-01", "janela_inicio": "2026-09-01", "grupo": "outros_times",
+                "mes_inicio_custo": "2026-09-01", "grupo": "outros_times",
                 "comportamento": "pessoa-protege-dado-sensivel", "grupo_id": "g-0123456789abcdef"}
         self.assertEqual(set(bons), set(man))
         for nome, valor in bons.items():
             self.assertRegex(valor, man[nome]["padrao"])
+
+    def test_o_mes_ref_e_so_o_fim_do_mes(self):
+        """Crítica da fase 7: a janela dos trechos não é um filtro livre. O mes_ref aceita só o último dia de um mês
+        (duas rodadas não diferem de um dia, e a diferença não isola os trechos daquele dia), e o começo da janela sai
+        dele na consulta, sem parâmetro."""
+        import calendar
+        padrao = re.compile(montar.manifesto()["parametros"]["mes_ref"]["padrao"])
+        for ano in (2025, 2026, 2028, 2030, 2032, 2096):
+            for mes in range(1, 13):
+                ultimo = calendar.monthrange(ano, mes)[1]
+                for dia in range(1, 32):
+                    valor = f"{ano:04d}-{mes:02d}-{dia:02d}"
+                    self.assertEqual(bool(padrao.fullmatch(valor)), dia == ultimo, valor)
+        self.assertNotIn("janela_inicio", montar.manifesto()["parametros"])
+        for c in CONSULTAS:
+            self.assertNotIn("{{janela_inicio}}", c["sql"], c["id"])
 
     def test_cada_consulta_tem_titulo_e_descricao_no_arquivo_de_textos(self):
         tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["painel_consultas"]
@@ -301,10 +319,12 @@ class Individuais(unittest.TestCase):
 
 # ------------------------------------------------------------------------------------------------ rodar de verdade
 
-DIALETO_TESTE = {"prefixo": "main", "trocas": [{"de": r"DATE '([^']*)'", "para": r"'\1'"},
+DIALETO_TESTE = {"prefixo": "main", "trocas": [{"de": r"DATE '([^']*)' - INTERVAL '(\d+)' DAY",
+                                                "para": r"date('\1', '-\2 days')"},
+                                               {"de": r"DATE '([^']*)'", "para": r"'\1'"},
                                                {"de": r"FETCH FIRST (\d+) ROWS ONLY", "para": r"LIMIT \1"}]}
 VALORES = {"mes_ref": "2026-11-30", "mes_ref_antes": "2026-08-31", "mes_inicio": "2026-06-30",
-           "mes_inicio_custo": "2026-09-01", "janela_inicio": "2026-09-01", "grupo": "empresa",
+           "mes_inicio_custo": "2026-09-01", "grupo": "empresa",
            "comportamento": "pessoa-protege-dado-sensivel", "grupo_id": "g-0123456789abcdef"}
 TIPO_SQLITE = {"texto": "TEXT", "inteiro": "INTEGER", "logico": "INTEGER", "data": "TEXT", "data_hora": "TEXT",
                "decimal": "REAL"}
@@ -435,6 +455,65 @@ class Rodam(unittest.TestCase):
         for i in range(20, 24):
             inserir(con, "pessoa_ocorrencia", ocorrencia(i, f"{i:064x}"))
         self.assertEqual(len(rodar(con, "10_trechos_behavior")[1]), 6)
+
+    def test_trechos_que_saem_vem_de_5_pessoas_ou_mais(self):
+        """Crítica da fase 7: quatro pessoas com um trecho antigo e uma com 45 recentes. Antes, as 40 linhas eram
+        todas dessa pessoa; agora cada pessoa dá no máximo 2 trechos, e as linhas que saem são de 5 pessoas ou mais.
+        O trecho de cada pessoa leva a marca dela (só no teste), para contar de quantas pessoas são as linhas."""
+        def de_quem(linhas, nomes):
+            return [l[nomes.index("evidencia")].split(":")[0] for l in linhas]
+
+        con = banco()
+        for i in range(4):
+            inserir(con, "pessoa_ocorrencia", ocorrencia(i, f"{i:064x}", dia="2026-09-15", evidencia=f"p{i}: antigo"))
+        for k in range(45):
+            inserir(con, "pessoa_ocorrencia", ocorrencia(100 + k, f"{99:064x}", n=k + 1,
+                                                         dia=f"2026-11-{(k % 28) + 1:02d}", evidencia=f"p99: {k}"))
+        nomes, linhas = rodar(con, "10_trechos_behavior")
+        pessoas = de_quem(linhas, nomes)
+        self.assertGreaterEqual(len(set(pessoas)), 5, pessoas)
+        self.assertLessEqual(max(pessoas.count(p) for p in set(pessoas)), 2)
+        self.assertEqual(len(linhas), 6)
+        # o mesmo na descoberta: uma pessoa com 25 trechos recentes num grupo de 5
+        for i in range(4):
+            inserir(con, "descoberta_ocorrencia", {"candidato_id": "g-0123456789abcdef", "conversa_id": f"{i:064x}",
+                                                   "grupo_id": "g-0123456789abcdef", "pessoa_id": f"{i:064x}",
+                                                   "motivo": "sorteio", "dia": "2026-09-15",
+                                                   "evidencia": f"p{i}: antigo", "justificativa": "Opções."})
+        for k in range(25):
+            inserir(con, "descoberta_ocorrencia", {"candidato_id": "g-0123456789abcdef",
+                                                   "conversa_id": f"{200 + k:064x}", "grupo_id": "g-0123456789abcdef",
+                                                   "pessoa_id": f"{99:064x}", "motivo": "sorteio",
+                                                   "dia": f"2026-11-{k + 1:02d}", "evidencia": f"p99: {k}",
+                                                   "justificativa": "Opções."})
+        nomes, linhas = rodar(con, "11_trechos_shadow")
+        pessoas = de_quem(linhas, nomes)
+        self.assertGreaterEqual(len(set(pessoas)), 5, pessoas)
+        self.assertLessEqual(max(pessoas.count(p) for p in set(pessoas)), 2)
+
+    def test_trechos_cheios_vem_de_muitas_pessoas(self):
+        """Com muitas pessoas e muitos trechos, o corte de 40 linhas traz 20 pessoas ou mais (2 por pessoa)."""
+        con = banco()
+        for p in range(30):
+            for k in range(5):
+                inserir(con, "pessoa_ocorrencia", ocorrencia(p * 10 + k, f"{p:064x}", n=k + 1,
+                                                             dia=f"2026-11-{k + 1:02d}", evidencia=f"p{p}: {k}"))
+        nomes, linhas = rodar(con, "10_trechos_behavior")
+        pessoas = [l[nomes.index("evidencia")].split(":")[0] for l in linhas]
+        self.assertEqual(len(linhas), 40)
+        self.assertGreaterEqual(len(set(pessoas)), 20)
+
+    def test_trechos_a_janela_sai_do_mes_ref(self):
+        """O começo da janela é 90 dias antes do mes_ref, na consulta: o dia 90 antes fica fora, o seguinte entra."""
+        con = banco()
+        for i in range(5):
+            inserir(con, "pessoa_ocorrencia", ocorrencia(i, f"{i:064x}", evidencia=f"p{i}: dentro"))
+        inserir(con, "pessoa_ocorrencia", ocorrencia(50, f"{50:064x}", dia="2026-09-01", evidencia="no limite"))
+        inserir(con, "pessoa_ocorrencia", ocorrencia(51, f"{51:064x}", dia="2026-09-02", evidencia="um dia depois"))
+        nomes, linhas = rodar(con, "10_trechos_behavior")
+        textos = {l[nomes.index("evidencia")] for l in linhas}
+        self.assertNotIn("no limite", textos)
+        self.assertIn("um dia depois", textos)
 
     def test_trechos_da_descoberta_contam_so_as_pessoas_com_trecho(self):
         # 4 pessoas só do fecho (sem os dois textos, por construção) e 1 do sorteio com trecho
@@ -571,12 +650,78 @@ class Html(unittest.TestCase):
             self.assertIn(f"dim_{d}_desc", tx)
         self.assertEqual(json.loads(montar.ler_bloco(self.html, "textos")), tx)
 
-    def test_o_que_fazer_agora(self):
-        """Os insights terminam com até três recomendações, tiradas dos mesmos números, e com o caso sem número."""
-        for chave in ("rec_titulo", "rec_alerta", "rec_queda", "rec_baixo", "rec_shadow", "rec_forte", "rec_nada"):
-            self.assertIn(f'T("{chave}"', self.script)
-        self.assertIn("rec.slice(0,3)", self.script)
-        self.assertNotIn("trilha", self.script)  # a "trilha" não existe no framework: a dica é concreta
+    def test_o_que_fazer_agora_chaves(self):
+        """Toda chave do bloco "O que fazer agora" está no arquivo de textos, e a sugestão de trilha (órfã) saiu. A
+        trilha existe no módulo (o tipo de frente do painel da empresa); aqui a recomendação dá uma dica concreta."""
+        tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["painel"]
+        chaves = set(re.findall(r'"(rec_[a-z_]+)"', self.script))
+        self.assertTrue({"rec_alerta", "rec_alerta_empresa", "rec_queda", "rec_baixo", "rec_shadow",
+                         "rec_shadow_empresa", "rec_forte", "rec_sem_acao", "rec_nada"} <= chaves, chaves)
+        self.assertEqual(sorted(chaves - set(tx)), [])
+        self.assertNotIn("sugestao_trilha", tx)
+        self.assertNotIn("sugestao_trilha", self.html)
+        self.assertNotIn("cada vez mais", tx["rec_shadow"])  # o shadow é escolhido pelo volume, não pela tendência
+
+    def _recomendacoes(self, casos: list) -> list:
+        """Roda a função pura `recomendacoes` do HTML no node, com os limiares do próprio script, para cada caso
+        [rows, top, al, daArea]; devolve a lista de chaves de cada caso."""
+        import shutil
+        import subprocess
+        import tempfile
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("sem o node na máquina: a lógica do 'O que fazer agora' só roda com ele")
+        limiares = re.search(r"var LIMIAR_FORTE=[^;]+;", self.script).group(0)
+        ini = self.script.index("function recomendacoes(")
+        nivel, fim = 0, None
+        for i in range(self.script.index("{", ini), len(self.script)):
+            nivel += {"{": 1, "}": -1}.get(self.script[i], 0)
+            if nivel == 0:
+                fim = i + 1
+                break
+        js = (limiares + "\n" + self.script[ini:fim] + "\nvar casos=" + json.dumps(casos) + ";\n"
+              "process.stdout.write(JSON.stringify(casos.map(function(c){return recomendacoes(c[0],c[1],c[2],c[3])"
+              ".map(function(r){return r[0]})})));\n")
+        with tempfile.TemporaryDirectory() as d:
+            arq = Path(d) / "rec.js"
+            arq.write_bytes(js.encode("utf-8"))
+            r = subprocess.run([node, str(arq)], capture_output=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
+        return json.loads(r.stdout.decode("utf-8"))
+
+    def test_o_que_fazer_agora_logica(self):
+        """Crítica da fase 7: a escolha respeita os limiares e diz de quem é cada recomendação.
+        - o exemplo (rec_forte) só com o behavior em 60% ou mais e diferente do mais fraco: uma linha só a 20% não vira
+          exemplo;
+        - o "para melhorar" (rec_baixo) só abaixo de 50%: com tudo acima de 80%, nenhum;
+        - na visão de uma área, o alerta e o shadow dizem que são da empresa;
+        - o shadow não some quando não há linha de behavior com número;
+        - sem número, sem alerta e sem shadow: rec_nada; com número e nada a fazer: rec_sem_acao;
+        - a queda de 8 p.p. ou mais vem primeiro, e o mesmo behavior não volta como "para melhorar"."""
+        def r(b, s, d=None):
+            return {"b": b, "s": s, "d": d}
+
+        shadow = {"grupo_id": "g-0000000000000001"}
+        casos = [
+            [[r("a", 20)], None, 0, False],                               # uma linha só, a 20%
+            [[r("a", 85), r("b", 90), r("c", 95)], None, 0, False],       # tudo acima de 80%
+            [[r("a", 30), r("b", 70)], None, 0, False],                   # fraco abaixo de 50, forte acima de 60
+            [[r("a", 55), r("b", 58)], None, 0, False],                   # nem fraco nem forte
+            [[], shadow, 0, False],                                       # sem número, com shadow
+            [[], None, 0, False],                                         # nada
+            [[r("a", 30), r("b", 70)], shadow, 2, True],                  # visão de uma área
+            [[r("a", 40, -12), r("b", 70)], None, 0, False],              # a queda do mais fraco
+        ]
+        saida = self._recomendacoes(casos)
+        self.assertEqual(saida[0], ["rec_baixo"])
+        self.assertEqual(saida[1], ["rec_forte"])
+        self.assertEqual(saida[2], ["rec_baixo", "rec_forte"])
+        self.assertEqual(saida[3], ["rec_sem_acao"])
+        self.assertEqual(saida[4], ["rec_shadow"])
+        self.assertEqual(saida[5], ["rec_nada"])
+        self.assertEqual(saida[6], ["rec_alerta_empresa", "rec_baixo", "rec_shadow_empresa"])
+        self.assertEqual(saida[7], ["rec_queda", "rec_forte"])
+        self.assertTrue(all(len(x) <= 3 for x in saida))
 
     def test_nenhum_texto_de_rotulo_escrito_no_script(self):
         """Os textos que a pessoa lê vêm do arquivo de textos: o script não tem frase em português solta."""

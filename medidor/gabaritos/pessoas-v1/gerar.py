@@ -548,7 +548,11 @@ def gerar() -> tuple[dict, dict[str, list[dict]]]:
                  "existe, na seção dos filtros do confere-antes; os rótulos continuam valendo. De 693704dcc6e4 a "
                  "58f86448e65f, os títulos dos dez behaviors (pt e en) ficaram mais simples (decisão do produto, "
                  "2026-11-25): só o cabeçalho de cada BEHAVIOR.md, a coluna do título no CATALOGO.md e o "
-                 "titulos_en.json; os ids, as regras e os rótulos continuam valendo.",
+                 "titulos_en.json; os ids, as regras e os rótulos continuam valendo. De 58f86448e65f a "
+                 "a5e0e0d35eb0, na crítica da fase 7 (\"só as regras\", decisão do dono do produto): a versão "
+                 "passou a olhar só o que muda o julgamento (a seção das regras comuns do CATALOGO.md e cada "
+                 "BEHAVIOR.md sem o título), e não mais os títulos, o titulos_en.json nem as tabelas do "
+                 "CATALOGO.md; nenhum texto de regra mudou, e os rótulos continuam valendo.",
          "casos": itens}
     return g, conversas
 

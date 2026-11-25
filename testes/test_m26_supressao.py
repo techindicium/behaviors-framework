@@ -524,7 +524,8 @@ class Subtracao(unittest.TestCase):
         self.assertFalse(nivel[("time-b", "sem_evidencia")]["suprimida"])
         self.conferir_cadeia(nivel, self.contagem(quantos))
         import painel
-        self.assertEqual(painel._pessoas("0"), painel.L("nenhuma pessoa", "no one"))
+        self.assertEqual(painel._pessoas("0"), painel.T("pessoas.nenhuma"))
+        self.assertEqual(painel._pessoas("0")["pt"], "nenhuma pessoa")
 
     @staticmethod
     def atacar(agg: dict) -> dict:

@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import ast
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +26,7 @@ from pathlib import Path
 from apoio import RAIZ
 
 PESSOAS = RAIZ / "plataforma" / "pessoas"
+MONITORAMENTO = RAIZ / "plataforma" / "monitoramento"
 sys.path.insert(0, str(PESSOAS))
 
 import contrato  # noqa: E402
@@ -252,8 +255,9 @@ class Copia(unittest.TestCase):
 
 class Guarda(unittest.TestCase):
     """Nenhum nome dos perfis nas constantes de texto do núcleo (fora das docstrings e dos comentários): todo `.py` de
-    `plataforma/pessoas/`, inclusive `fontes/`, menos `adaptadores/` (o lugar dos nomes de ferramenta) e as exceções
-    abaixo, cada uma com o motivo (crítica da fase 3: a guarda olhava só dois arquivos)."""
+    `plataforma/pessoas/`, inclusive `fontes/`, e de `plataforma/monitoramento/`, menos o `adaptadores/` de cada um (o
+    lugar dos nomes de ferramenta) e as exceções abaixo, cada uma com o motivo (crítica da fase 3: a guarda olhava só
+    dois arquivos). Desde a crítica da fase 7, o nome só de letras também conta dentro de uma frase ("no Cowork")."""
 
     FORA = ("adaptadores",)
     # (arquivo, constante) → o motivo. Uma exceção que deixa de existir no código faz o teste falhar (a lista não
@@ -274,7 +278,32 @@ class Guarda(unittest.TestCase):
         ("rodar.py", "code"): "o leitor do Code e o modo de sessão do juiz: fase 4 (ESTADO.md, A_CONFIRMAR)",
         ("rodar.py", "Skill"): "idem",
         ("rodar.py", "<command-name>\\s*/bep:[a-z]"): "idem",
+        ("rodar.py", "a pasta das transcrições do Code (uma subpasta por projeto)"): "idem (a ajuda do leitor do Code)",
+        # crítica da fase 7: o nome só de letras dentro de uma frase passou a contar. Estes são verbos em português que
+        # coincidem com o nome de uma etapa do consumidor, e não a etapa
+        ("descoberta.py", "publicar: o alerta de uma forma crítica do catálogo pede o sal"):
+            "o verbo publicar, numa mensagem de erro, e não a etapa do consumidor",
+        ("fontes/sintetico.py", "diz que quer entender a análise, mas pede só para mandar o resultado pronto."):
+            "o verbo entender, num texto fictício do sintético, e não a etapa do consumidor",
+        # o modo de sessão do juiz lê o degrau do sabatina.md do projeto do BEP: acoplamento real ao consumidor,
+        # anotado para a fase 4 (o modo de sessão), como o rodar.py
+        ("juiz_pessoas.py", "sabatina.md"): "o degrau do projeto no modo de sessão: fase 4 (ESTADO.md, A_CONFIRMAR)",
+        ("juiz_pessoas.py", "o modo da sessão: a pasta do projeto, de onde vem o degrau (sabatina.md); sem máscara"):
+            "idem",
     }
+    # crítica da fase 7: a guarda passou a olhar o núcleo do monitoramento. Os nomes do assistente que ele traz no
+    # código (as ferramentas e as superfícies, no telemetria.py, no interface.py e no buscar.py, e o prefixo das skills
+    # do consumidor no uso.py) ficam para depois: levá-los aos perfis é uma mudança da interface do monitoramento, que o
+    # BEP também usa, e não entra nesta rodada (anotado no ESTADO.md)
+    _MONITORAMENTO = "nome do assistente no núcleo do monitoramento: fica para depois (crítica da fase 7, anotado)"
+    for _c in ("Agent", "AskUserQuestion", "Edit", "Glob", "Grep", "MultiEdit", "Read", "Skill", "Task", "Write",
+               "code", "cowork", "file_path", "mcp__", "); NÃO CONFIRMADO no Cowork"):
+        EXCECOES[("../monitoramento/telemetria.py", _c)] = _MONITORAMENTO
+    for _a in ("interface.py", "buscar.py"):
+        for _c in ("code", "cowork"):
+            EXCECOES[(f"../monitoramento/{_a}", _c)] = _MONITORAMENTO
+    EXCECOES[("../monitoramento/uso.py", "bep:")] = _MONITORAMENTO
+    del _a, _c
 
     def nomes(self) -> set[str]:
         f = ASSISTENTE["ferramentas"]
@@ -293,17 +322,30 @@ class Guarda(unittest.TestCase):
                 for ops in ASSISTENTE["opcoes_de_conteudo"][lado].values() for o in ops}
 
     def nucleo(self) -> list[Path]:
-        return sorted(p for p in PESSOAS.rglob("*.py") if "__pycache__" not in p.parts
-                      and p.relative_to(PESSOAS).parts[0] not in self.FORA)
+        """O núcleo de `plataforma/pessoas/` e, desde a crítica da fase 7, o de `plataforma/monitoramento/` (a pasta
+        `adaptadores/` de cada um fica de fora), com o caminho relativo a `plataforma/pessoas/` (`../monitoramento/x`)."""
+        saida = []
+        for raiz in (PESSOAS, MONITORAMENTO):
+            saida += [p for p in raiz.rglob("*.py") if "__pycache__" not in p.parts
+                      and p.relative_to(raiz).parts[0] not in self.FORA]
+        return sorted(saida)
+
+    @staticmethod
+    def _rotulo(p: Path) -> str:
+        return Path(os.path.relpath(p, PESSOAS)).as_posix()
 
     def _achados_de(self, arquivo: str, constantes) -> set[tuple[str, str]]:
         nomes, opcoes = self.nomes(), self.opcoes()
         dentro = {n for n in nomes if (len(n) > 3 and not n.isalpha()) or n in opcoes}
-        return {(arquivo, c) for c in constantes if c in nomes or any(n in c for n in dentro)}
+        # crítica da fase 7: o nome só de letras ("cowork", "Skill") também conta dentro de uma frase, como palavra
+        # inteira, com a grafia do perfil ou com a primeira letra maiúscula ("no Cowork", "chamou pelo Skill")
+        palavras = [re.compile(rf"(?<![\w-]){re.escape(v)}(?![\w-])")
+                    for n in nomes if n.isalpha() and n not in opcoes for v in {n, n[:1].upper() + n[1:]}]
+        return {(arquivo, c) for c in constantes
+                if c in nomes or any(n in c for n in dentro) or any(p.search(c) for p in palavras)}
 
     def achados(self) -> set[tuple[str, str]]:
-        return {a for p in self.nucleo()
-                for a in self._achados_de(p.relative_to(PESSOAS).as_posix(), self.constantes(p))}
+        return {a for p in self.nucleo() for a in self._achados_de(self._rotulo(p), self.constantes(p))}
 
     def constantes(self, p: Path) -> list[str]:
         arvore = ast.parse(p.read_bytes().decode("utf-8"))
@@ -328,10 +370,18 @@ class Guarda(unittest.TestCase):
             "otlpContentCapture com userPrompts", "Read", "ler", "OTEL_LOG_ASSISTANT_RESPONSES=1")))
         self.assertEqual(len(self._achados_de("x.py", ("otlpContentCapture com userPrompts", "Read", "ler",
                                                        "OTEL_LOG_ASSISTANT_RESPONSES=1"))), 3)
-        nucleo = {p.relative_to(PESSOAS).as_posix() for p in self.nucleo()}
-        self.assertTrue({"contrato.py", "juiz_pessoas.py", "juiz_comum.py", "descoberta.py", "fontes/sonda.py"}
-                        <= nucleo)
-        self.assertFalse(any(n.startswith("adaptadores/") for n in nucleo))
+        nucleo = {self._rotulo(p) for p in self.nucleo()}
+        self.assertTrue({"contrato.py", "juiz_pessoas.py", "juiz_comum.py", "descoberta.py", "fontes/sonda.py",
+                         "../monitoramento/interface.py", "../monitoramento/telemetria.py"} <= nucleo)
+        self.assertFalse(any(n.startswith("adaptadores/") or n.startswith("../monitoramento/adaptadores/")
+                             for n in nucleo))
+
+    def test_a_guarda_pega_o_nome_dentro_da_frase(self):
+        """Crítica da fase 7: o nome só de letras dentro de uma frase, com a grafia do perfil ou com maiúscula."""
+        frases = ("no Cowork", "chamou pelo Skill", "rodou no cowork ontem", "abriu o Agent", "veio do code")
+        self.assertEqual(self._achados_de("x.py", frases), {("x.py", f) for f in frases})
+        # palavra inteira: dentro de outra palavra ou de um nome com hífen, não
+        self.assertEqual(self._achados_de("x.py", ("coworking", "Skills", "barcode", "claude-code-desktop")), set())
 
 
 if __name__ == "__main__":
