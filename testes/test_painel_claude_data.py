@@ -571,12 +571,78 @@ class Html(unittest.TestCase):
             self.assertIn(f"dim_{d}_desc", tx)
         self.assertEqual(json.loads(montar.ler_bloco(self.html, "textos")), tx)
 
-    def test_o_que_fazer_agora(self):
-        """Os insights terminam com até três recomendações, tiradas dos mesmos números, e com o caso sem número."""
-        for chave in ("rec_titulo", "rec_alerta", "rec_queda", "rec_baixo", "rec_shadow", "rec_forte", "rec_nada"):
-            self.assertIn(f'T("{chave}"', self.script)
-        self.assertIn("rec.slice(0,3)", self.script)
-        self.assertNotIn("trilha", self.script)  # a "trilha" não existe no framework: a dica é concreta
+    def test_o_que_fazer_agora_chaves(self):
+        """Toda chave do bloco "O que fazer agora" está no arquivo de textos, e a sugestão de trilha (órfã) saiu. A
+        trilha existe no módulo (o tipo de frente do painel da empresa); aqui a recomendação dá uma dica concreta."""
+        tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["painel"]
+        chaves = set(re.findall(r'"(rec_[a-z_]+)"', self.script))
+        self.assertTrue({"rec_alerta", "rec_alerta_empresa", "rec_queda", "rec_baixo", "rec_shadow",
+                         "rec_shadow_empresa", "rec_forte", "rec_sem_acao", "rec_nada"} <= chaves, chaves)
+        self.assertEqual(sorted(chaves - set(tx)), [])
+        self.assertNotIn("sugestao_trilha", tx)
+        self.assertNotIn("sugestao_trilha", self.html)
+        self.assertNotIn("cada vez mais", tx["rec_shadow"])  # o shadow é escolhido pelo volume, não pela tendência
+
+    def _recomendacoes(self, casos: list) -> list:
+        """Roda a função pura `recomendacoes` do HTML no node, com os limiares do próprio script, para cada caso
+        [rows, top, al, daArea]; devolve a lista de chaves de cada caso."""
+        import shutil
+        import subprocess
+        import tempfile
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("sem o node na máquina: a lógica do 'O que fazer agora' só roda com ele")
+        limiares = re.search(r"var LIMIAR_FORTE=[^;]+;", self.script).group(0)
+        ini = self.script.index("function recomendacoes(")
+        nivel, fim = 0, None
+        for i in range(self.script.index("{", ini), len(self.script)):
+            nivel += {"{": 1, "}": -1}.get(self.script[i], 0)
+            if nivel == 0:
+                fim = i + 1
+                break
+        js = (limiares + "\n" + self.script[ini:fim] + "\nvar casos=" + json.dumps(casos) + ";\n"
+              "process.stdout.write(JSON.stringify(casos.map(function(c){return recomendacoes(c[0],c[1],c[2],c[3])"
+              ".map(function(r){return r[0]})})));\n")
+        with tempfile.TemporaryDirectory() as d:
+            arq = Path(d) / "rec.js"
+            arq.write_bytes(js.encode("utf-8"))
+            r = subprocess.run([node, str(arq)], capture_output=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
+        return json.loads(r.stdout.decode("utf-8"))
+
+    def test_o_que_fazer_agora_logica(self):
+        """Crítica da fase 7: a escolha respeita os limiares e diz de quem é cada recomendação.
+        - o exemplo (rec_forte) só com o behavior em 60% ou mais e diferente do mais fraco: uma linha só a 20% não vira
+          exemplo;
+        - o "para melhorar" (rec_baixo) só abaixo de 50%: com tudo acima de 80%, nenhum;
+        - na visão de uma área, o alerta e o shadow dizem que são da empresa;
+        - o shadow não some quando não há linha de behavior com número;
+        - sem número, sem alerta e sem shadow: rec_nada; com número e nada a fazer: rec_sem_acao;
+        - a queda de 8 p.p. ou mais vem primeiro, e o mesmo behavior não volta como "para melhorar"."""
+        def r(b, s, d=None):
+            return {"b": b, "s": s, "d": d}
+
+        shadow = {"grupo_id": "g-0000000000000001"}
+        casos = [
+            [[r("a", 20)], None, 0, False],                               # uma linha só, a 20%
+            [[r("a", 85), r("b", 90), r("c", 95)], None, 0, False],       # tudo acima de 80%
+            [[r("a", 30), r("b", 70)], None, 0, False],                   # fraco abaixo de 50, forte acima de 60
+            [[r("a", 55), r("b", 58)], None, 0, False],                   # nem fraco nem forte
+            [[], shadow, 0, False],                                       # sem número, com shadow
+            [[], None, 0, False],                                         # nada
+            [[r("a", 30), r("b", 70)], shadow, 2, True],                  # visão de uma área
+            [[r("a", 40, -12), r("b", 70)], None, 0, False],              # a queda do mais fraco
+        ]
+        saida = self._recomendacoes(casos)
+        self.assertEqual(saida[0], ["rec_baixo"])
+        self.assertEqual(saida[1], ["rec_forte"])
+        self.assertEqual(saida[2], ["rec_baixo", "rec_forte"])
+        self.assertEqual(saida[3], ["rec_sem_acao"])
+        self.assertEqual(saida[4], ["rec_shadow"])
+        self.assertEqual(saida[5], ["rec_nada"])
+        self.assertEqual(saida[6], ["rec_alerta_empresa", "rec_baixo", "rec_shadow_empresa"])
+        self.assertEqual(saida[7], ["rec_queda", "rec_forte"])
+        self.assertTrue(all(len(x) <= 3 for x in saida))
 
     def test_nenhum_texto_de_rotulo_escrito_no_script(self):
         """Os textos que a pessoa lê vêm do arquivo de textos: o script não tem frase em português solta."""
