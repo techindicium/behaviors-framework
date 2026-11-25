@@ -12,7 +12,8 @@ trecho, sem o id do evento e sem quem gravou. Aqui:
   do dono no funil (repetida aqui, D-P23). Só entra quem `identidade_de` reconhece (o cadastro, ou a lista fechada da
   ponte de teste); o pseudônimo é o HMAC da identidade com o sal, como no resto do módulo. A conta não sai daqui;
 - **o arquivo** vira `consolidado-pessoa/1` (uma linha da conversa e uma por ocorrência, `ref` nulo, `adaptador`
-  nulo, `estado` julgada) e passa pelo `contrato.validar_consolidado`. A `proficiencia` não tem coluna e fica fora.
+  nulo, `estado` julgada) e passa pelo `contrato.validar_consolidado`. A `proficiencia` não sobe (C4 da 7a): volta
+  com coluna, decisão e aviso.
 
 D116 (2): no mesmo pedido pode vir o `descoberta/<projeto>/<conversa>.jsonl`, a descoberta do fecho
 (`descoberta-registro/1`, só a paráfrase). `ler_fecho` o lê com a mesma dona e o mesmo aceite; o job o leva à
@@ -36,12 +37,12 @@ MARCA = "pratica:"
 CAMINHO = re.compile(r"pratica/([a-z0-9]+(?:-[a-z0-9]+)*-[a-z0-9]{4})/([A-Za-z0-9][A-Za-z0-9._-]{0,79})\.jsonl")
 # os campos da conversa, iguais em toda linha do arquivo (os do `registro.CAMPOS_DA_CONVERSA_NA_PRATICA`)
 DA_CONVERSA = ("projeto", "conversa", "julgado_em", "dia", "superficie", "fonte_tipo", "contexto_bep", "degrau",
-               "nivel_fonte", "idioma", "eventos", "dimensoes_com_gatilho", "proficiencia", "versao_catalogo",
+               "nivel_fonte", "idioma", "eventos", "dimensoes_com_gatilho", "versao_catalogo",
                "versao_juiz", "juizes")
 DA_OCORRENCIA = ("behavior", "dimensao", "n", "veredito", "motivo_na", "clausula_id", "etapa", "conduzida",
                  "confirmada", "julgado_por")
 CAMPOS = frozenset(("esquema",) + DA_CONVERSA + DA_OCORRENCIA)
-MOTIVOS = ("fora_do_caminho", "sem_autor", "sem_aceite", "fora_do_contrato")
+MOTIVOS = ("fora_do_caminho", "sem_autor", "sem_aceite", "fora_do_contrato", "antes_do_aceite")
 
 
 def marca(ponta: str | None) -> str:
@@ -83,8 +84,8 @@ def para_consolidado(texto: str, projeto: str, conversa: str, pessoa_id: str, sa
 
 
 def _da_dona(origem, ponta: str, pasta: str, caminho_re, identidade_de, sal) -> tuple[list[tuple], list[str]]:
-    """([(caminho, projeto, conversa, pessoa_id)], recusas) dos arquivos da `pasta` na ponta: o caminho no formato e o
-    projeto com dona que aceitou."""
+    """([(caminho, projeto, conversa, pessoa_id, identidade)], recusas) dos arquivos da `pasta` na ponta: o caminho no
+    formato e o projeto com dona que aceitou."""
     caminhos = sorted(c for c, s in origem.arquivos(ponta).items() if c.startswith(pasta) and s)
     recusas, validos, donos = [], [], {}
     for caminho in caminhos:
@@ -102,14 +103,26 @@ def _da_dona(origem, ponta: str, pasta: str, caminho_re, identidade_de, sal) -> 
         if not identidade:
             recusas.append("sem_aceite")
             continue
-        validos.append((caminho, projeto, m.group(2), contrato.pessoa_id(identidade, sal)))
+        validos.append((caminho, projeto, m.group(2), contrato.pessoa_id(identidade, sal), identidade))
     return validos, recusas
 
 
-def ler(origem, identidade_de, sal, aceite_ref: str, ponta: str | None = None) -> tuple[list[dict], list[str]]:
+def antes_do_aceite(dia, identidade, desde_de) -> bool:
+    """C2 da crítica da D115, o lado do módulo: a conversa cujo dia é anterior ao dia do aceite (`desde_de(identidade)`,
+    o instante do cadastro) fica fora, como a da coleta (`fontes.interface`). Por dia, como o `op_pratica` do plugin.
+    Sem `desde_de` (a lista fechada da ponte de teste, sem data), não há o que conferir aqui; o plugin confere."""
+    if desde_de is None:
+        return False
+    desde = desde_de(identidade)
+    return not (isinstance(desde, str) and isinstance(dia, str) and bool(_DIA.fullmatch(dia)) and dia >= desde[:10])
+
+
+def ler(origem, identidade_de, sal, aceite_ref: str, ponta: str | None = None,
+        desde_de=None) -> tuple[list[dict], list[str]]:
     """(as linhas do consolidado, os códigos de recusa, um por arquivo recusado, na ordem do caminho) da branch da
-    prática na `ponta` (sem ela, a da origem). `identidade_de(conta)` devolve a identidade de quem aceitou, ou None.
-    As falhas da origem sobem (o job as conta como falha da fonte, só pelo tipo)."""
+    prática na `ponta` (sem ela, a da origem). `identidade_de(conta)` devolve a identidade de quem aceitou, ou None;
+    `desde_de(identidade)`, o instante do aceite (o cadastro), e a conversa de antes dele é recusada
+    (`antes_do_aceite`). As falhas da origem sobem (o job as conta como falha da fonte, só pelo tipo)."""
     if not isinstance(aceite_ref, str) or not contrato.ACEITE_REF.match(aceite_ref):
         raise ValueError("aceite_ref fora do formato")
     ponta = ponta or origem.ponta()
@@ -118,11 +131,16 @@ def ler(origem, identidade_de, sal, aceite_ref: str, ponta: str | None = None) -
     linhas = []
     validos, recusas = _da_dona(origem, ponta, PASTA, CAMINHO, identidade_de, sal)
     textos = origem.ler(ponta, [v[0] for v in validos]) if validos else {}
-    for caminho, projeto, conversa, pid in validos:
+    for caminho, projeto, conversa, pid, identidade in validos:
         try:
-            linhas += para_consolidado(textos.get(caminho, ""), projeto, conversa, pid, sal, aceite_ref)
+            novas = para_consolidado(textos.get(caminho, ""), projeto, conversa, pid, sal, aceite_ref)
         except ValueError:
             recusas.append("fora_do_contrato")
+            continue
+        if antes_do_aceite(novas[0]["dia"], identidade, desde_de):
+            recusas.append("antes_do_aceite")
+            continue
+        linhas += novas
     return linhas, recusas
 
 
@@ -185,20 +203,26 @@ def para_fecho(texto: str, projeto: str, conversa: str, pessoa_id: str, sal) -> 
             "candidatos": [{k: c[k] for k in ("ordem",) + PARAFRASE + ("parece", "risco_tipo")} for c in cands]}
 
 
-def ler_fecho(origem, identidade_de, sal, ponta: str | None = None) -> tuple[list[dict], list[str]]:
+def ler_fecho(origem, identidade_de, sal, ponta: str | None = None, desde_de=None) -> tuple[list[dict], list[str]]:
     """D116 (2): (as conversas do fecho, as recusas por arquivo) da pasta `descoberta/` da mesma branch, com a mesma
-    dona e o mesmo aceite da prática. O job as leva à descoberta, que confere de novo a máscara e os termos."""
+    dona, o mesmo aceite e o mesmo corte pelo dia do aceite da prática. O job as leva à descoberta, que confere de
+    novo a máscara e os termos."""
     ponta = ponta or origem.ponta()
     if not ponta:
         return [], []
     validos, recusas = _da_dona(origem, ponta, PASTA_DESCOBERTA, CAMINHO_DESCOBERTA, identidade_de, sal)
     textos = origem.ler(ponta, [v[0] for v in validos]) if validos else {}
     entradas = []
-    for caminho, projeto, conversa, pid in validos:
+    for caminho, projeto, conversa, pid, identidade in validos:
         try:
-            entradas.append(para_fecho(textos.get(caminho, ""), projeto, conversa, pid, sal))
+            e = para_fecho(textos.get(caminho, ""), projeto, conversa, pid, sal)
         except ValueError:
             recusas.append("fora_do_contrato")
+            continue
+        if antes_do_aceite(e["dia"], identidade, desde_de):
+            recusas.append("antes_do_aceite")
+            continue
+        entradas.append(e)
     return entradas, recusas
 
 

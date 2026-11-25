@@ -40,10 +40,12 @@
 # - D115, a ponte de teste da prática: com pratica_repo, o job lê a branch da prática (pratica_branch) do
 #   repositório do registro pela API (adaptadores/origem_github.py, a leitura repetida no módulo, D-P23), só lendo. O
 #   token de leitura e o sal do pseudônimo vêm do cofre (segredo_escopo, com as chaves segredo_token e segredo_sal),
-#   criados à mão; só o dono do produto grava, e ninguém lê o valor. Sem cadastro aqui, a dona do projeto entra só pela
-#   lista fechada pratica_contas (um JSON conta → identidade num volume, com o OK dele); pratica_aceite é o
-#   R<n>-AAAA-MM-DD dele. Vazio deixa a prática fora, e faltando um, o job falha antes de ler. Nada sobe sem o OK
-#   do dono do produto: a rodada com a prática é dele.
+#   criados à mão; só o dono do produto grava, e ninguém lê o valor. Os três nomes do cofre são variáveis do bundle, fixas na
+#   implantação (--var segredo_escopo=... etc.), e não parâmetros da rodada (N1 da 7a): quem roda o job não troca o
+#   cofre. Sem cadastro aqui, a dona do projeto entra só pela lista fechada pratica_contas (um JSON conta →
+#   identidade num volume, com o OK dele), com uma pessoa só por pratica_aceite (N2 da 7a: o aceite R<n>-AAAA-MM-DD
+#   é o de uma pessoa, e a lista com mais de uma levaria o aceite dela às outras). Vazio deixa a prática fora, e
+#   faltando um, o job falha antes de ler. Nada sobe sem o OK do dono do produto: a rodada com a prática é dele.
 bundle:
   name: bep-capacitacao-carga
 
@@ -62,6 +64,15 @@ variables:
   horario:
     description: O horário diário, PAUSED ou UNPAUSED. Fica pausado na fase 1.
     default: PAUSED
+  segredo_escopo:
+    description: O escopo do cofre da prática (D115, N1 da 7a), fixo na implantação. Vazio deixa a prática fora.
+    default: ""
+  segredo_token:
+    description: A chave, no escopo, da credencial de leitura da prática. Fixa na implantação.
+    default: ""
+  segredo_sal:
+    description: A chave, no escopo, do sal do pseudônimo. Fixa na implantação.
+    default: ""
 
 resources:
   jobs:
@@ -104,12 +115,6 @@ resources:
           default: ""
         - name: pratica_aceite
           default: ""
-        - name: segredo_escopo
-          default: ""
-        - name: segredo_token
-          default: ""
-        - name: segredo_sal
-          default: ""
       tasks:
         - task_key: carregar
           spark_python_task:
@@ -148,11 +153,11 @@ resources:
               - --pratica-aceite
               - "{{job.parameters.pratica_aceite}}"
               - --segredo-escopo
-              - "{{job.parameters.segredo_escopo}}"
+              - ${var.segredo_escopo}
               - --segredo-token
-              - "{{job.parameters.segredo_token}}"
+              - ${var.segredo_token}
               - --segredo-sal
-              - "{{job.parameters.segredo_sal}}"
+              - ${var.segredo_sal}
               - --texto-livre
               - nao
           environment_key: padrao

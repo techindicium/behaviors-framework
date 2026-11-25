@@ -328,11 +328,14 @@ def _parte_pratica(destino, pratica: dict, ligacao, sal, reler: bool, recusas: d
     if not reler and destino.ultima_marca(FONTE_PRATICA) == marca:
         return FONTE_PRATICA, marca, [], False
     identidade_de = ligacao.canonica if ligacao is not None else pratica_mod.identidades_da_lista(pratica["contas"])
+    # C2 da 7a (D115): com o cadastro, a conversa de antes do dia do aceite fica fora, como na coleta
+    desde_de = ligacao.desde if ligacao is not None else None
     sal = sal if sal is not None else cadastro_mod.ler_sal()
-    linhas, recusas[FONTE_PRATICA] = pratica_mod.ler(origem, identidade_de, sal, pratica["aceite_ref"], ponta)
+    linhas, recusas[FONTE_PRATICA] = pratica_mod.ler(origem, identidade_de, sal, pratica["aceite_ref"], ponta,
+                                                     desde_de)
     if restrito is not None and fecho is not None:
-        fecho.update(_guardar_fecho(restrito, *pratica_mod.ler_fecho(origem, identidade_de, sal, ponta), apagar,
-                                    carregado_em, criticos))
+        fecho.update(_guardar_fecho(restrito, *pratica_mod.ler_fecho(origem, identidade_de, sal, ponta, desde_de),
+                                    apagar, carregado_em, criticos))
     return FONTE_PRATICA, marca, linhas, False
 
 
@@ -504,7 +507,7 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
             elif etapa == "classificador":
                 descoberta.preparar_classificador(rodada, conversas, cat,
                                                   descoberta.ler_estado(descoberta.arquivo_do_estado(restrito)),
-                                                  termos, sal)
+                                                  termos, sal, descoberta.tipos_criticos(config.get("descoberta")))
             elif etapa == "juntar":
                 descoberta.preparar_juntar(rodada)
         if modelo is not None:

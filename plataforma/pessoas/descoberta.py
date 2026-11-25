@@ -782,6 +782,7 @@ def recontar(estado: dict, ocorrencias: list[dict], times: dict[str, str | None]
             "ocorrencias_sorteio": len(sorteio), "ocorrencias_sinal": len(so_sinal), "pessoas": len(pessoas),
             "times": len({times.get(p) for p in pessoas if times.get(p)}), "parece": _parece(boas, mas),
             "boas": boas, "mas": mas, "ocorrencias_fecho": len(so_fecho),
+            "pessoas_fecho": len({o["pessoa_id"] for o in do_fecho}),
             "fecho_boas": sum(formas[o["candidato_id"]]["parece"] == "boa_pratica" for o in do_fecho),
             "fecho_mas": sum(formas[o["candidato_id"]]["parece"] == "ma_pratica" for o in do_fecho),
             "risco_tipo": tipo, "risco_nivel": nivel,
@@ -839,6 +840,11 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
                       # D116 (2): o fecho publicado à parte do sorteio
                       "ocorrencias_fecho": c["ocorrencias_fecho"], "ocorrencias_fecho_boa_pratica": c["fecho_boas"],
                       "ocorrencias_fecho_ma_pratica": c["fecho_mas"]}
+        if c["pessoas_fecho"] < K_PESSOAS:
+            # N1 da crítica da D116: abaixo de K pessoas no fecho, as contagens dele saem nulas (a soma das origens
+            # passa do K, mas a parte do fecho, sozinha, apontaria poucas pessoas)
+            por_parece.update(dict.fromkeys(("ocorrencias_fecho", "ocorrencias_fecho_boa_pratica",
+                                             "ocorrencias_fecho_ma_pratica")))
         if g["situacao"] == "ja_no_catalogo":
             if c["pessoas"] < K_PESSOAS:
                 continue
@@ -1162,8 +1168,10 @@ def _id_da_rodada(rodada: Path) -> str | None:
 
 
 def preparar_classificador(rodada: Path, conversas: list[dict], catalogo: list[dict], estado: dict, termos,
-                           sal) -> dict:
-    """Passo 5: fecha o debate e grava o pedido do classificador de cada candidato."""
+                           sal, criticos=None) -> dict:
+    """Passo 5: fecha o debate e grava o pedido do classificador de cada candidato. Os `criticos` (os da Instalação;
+    sem eles, os do Core) ficam fora do fecho também aqui (S2 da 7a): o fecho guardado antes de a Instalação
+    endurecer um tipo não faz nascer alerta."""
     rodada = Path(rodada)
     conta = {"sem_resposta_do_cetico": 0, "cetico_fora_do_formato": 0}
     candidatos, caminhos = [], []
@@ -1184,7 +1192,7 @@ def preparar_classificador(rodada: Path, conversas: list[dict], catalogo: list[d
             conta[k] = conta.get(k, 0) + v
         candidatos += novos
     # D116 (2): os candidatos do fecho entram aqui, sem observador nem cético na rodada (a sessão já os fez)
-    do_fecho, conta["fecho"] = candidatos_do_fecho(ler_fecho(rodada), termos, sal)
+    do_fecho, conta["fecho"] = candidatos_do_fecho(ler_fecho(rodada), termos, sal, criticos)
     candidatos += do_fecho
     for cand in candidatos:
         lista = parecidos(cand, estado)

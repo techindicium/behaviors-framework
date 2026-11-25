@@ -51,7 +51,7 @@ def linha(projeto, conversa, behavior=None, n=1, veredito="true", **troca):
     l = {"esquema": "pratica-registro/1", "projeto": projeto, "conversa": conversa,
          "julgado_em": "2026-11-20T10:00:00Z", "dia": "2026-11-20", "superficie": "cowork",
          "fonte_tipo": "vereditos_prontos", "contexto_bep": "sim", "degrau": 2, "nivel_fonte": "N2", "idioma": "pt",
-         "eventos": 40, "dimensoes_com_gatilho": [comp["dimensao"]], "proficiencia": 2, "behavior": comp["name"],
+         "eventos": 40, "dimensoes_com_gatilho": [comp["dimensao"]], "behavior": comp["name"],
          "dimensao": comp["dimensao"], "n": n, "veredito": veredito, "motivo_na": "sem_gatilho" if veredito == "na"
          else None, "clausula_id": None, "etapa": 2, "conduzida": True, "confirmada": True, "julgado_por": "modelo",
          "versao_catalogo": comp["versao_catalogo"], "versao_juiz": "pessoas-1.0", "juizes": 1}
@@ -98,9 +98,9 @@ class Cadastro(cadastro_mod.Cadastro):
         return [dict(a) for a in self.aceites]
 
 
-def aceite(identidade, outras=(), apagar=False, estado="ativo", revogado_em=None):
+def aceite(identidade, outras=(), apagar=False, estado="ativo", revogado_em=None, em="2026-10-01T12:00:00Z"):
     return {"identidade": identidade, "outras": list(outras), "time_id": "time-1", "versao_termo": "1",
-            "estado": estado, "em": "2026-10-01T12:00:00Z", "revogado_em": revogado_em, "apagar": apagar}
+            "estado": estado, "em": em, "revogado_em": revogado_em, "apagar": apagar}
 
 
 def sem_rede(*a, **k):
@@ -142,6 +142,16 @@ class Conversao(unittest.TestCase):
         self.assertTrue(all(l.get("ref", None) is None for l in saida[1:]))
         self.assertNotIn("proficiencia", json.dumps(saida))
         self.assertNotIn("s1", json.dumps(saida))  # o id cru da conversa não passa
+
+    def test_c4_a_proficiencia_nao_sobe(self):
+        # C4 da 7a: a proficiência saiu do pratica-registro/1; uma linha com ela fica fora do esquema e do arquivo
+        sys.path.insert(0, str(RAIZ / "bep" / "ferramentas"))
+        import registro
+        self.assertNotIn("proficiencia", json.dumps(registro.esquema("pratica-registro/1")))
+        texto = arquivo(linha(PROJ_A, "s1", proficiencia=2))
+        self.assertTrue(registro.conferir_arquivo_da_pratica(PROJ_A, "s1", texto))
+        with self.assertRaises(ValueError):
+            pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL, ACEITE)
 
     def test_fora_do_formato_falha_sem_valor(self):
         casos = {
@@ -214,6 +224,23 @@ class Carga(Base):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
         self.rodar(cadastro=Cadastro(aceite(A, outras=[CONTA_A])))
         self.assertEqual(self.consulta("SELECT pessoa_id FROM conversa_julgada"), [(PA,)])
+
+    def test_c2_a_conversa_de_antes_do_aceite_fica_fora(self):
+        # C2 da 7a (D115), o lado do módulo: o dia da conversa antes do dia do aceite é recusado; o mesmo dia entra
+        self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1")),
+                              f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", dia="2026-11-21"))})
+        r = self.rodar(cadastro=Cadastro(aceite(A, outras=[CONTA_A], em="2026-11-21T15:00:00Z")))
+        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"antes_do_aceite": 1})
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada"), [(1,)])
+        self.assertIn("antes_do_aceite", pratica.MOTIVOS)
+
+    def test_c2_a_regra_do_dia(self):
+        desde = {"x": "2026-11-21T15:00:00Z"}.get
+        self.assertTrue(pratica.antes_do_aceite("2026-11-20", "x", desde))
+        self.assertFalse(pratica.antes_do_aceite("2026-11-21", "x", desde))
+        self.assertTrue(pratica.antes_do_aceite("2026-11-22", "y", desde))  # sem aceite datado, fora
+        self.assertTrue(pratica.antes_do_aceite("ruim", "x", desde))
+        self.assertFalse(pratica.antes_do_aceite("2026-11-20", "x", None))  # a lista fechada: o plugin confere
 
     def test_quem_pediu_para_apagar_nao_entra(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})

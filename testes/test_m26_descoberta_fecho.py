@@ -166,24 +166,35 @@ class Conta(unittest.TestCase):
                for c, p, m in (("c1", "p1", "sorteio"), ("c2", "p2", "fecho"), ("c3", "p3", "fecho"),
                                ("c1", "p1", "fecho"))]  # a c1 também veio do fecho: conta só no sorteio
         c = d.recontar(estado, occ, {}, d.RISCO_NIVEL)["g1"]
-        self.assertEqual((c["ocorrencias_sorteio"], c["ocorrencias_fecho"], c["fecho_boas"], c["boas"], c["pessoas"]),
-                         (1, 2, 2, 1, 3))
+        self.assertEqual((c["ocorrencias_sorteio"], c["ocorrencias_fecho"], c["fecho_boas"], c["boas"], c["pessoas"],
+                          c["pessoas_fecho"]), (1, 2, 2, 1, 3, 2))
 
         class Destino:
+            def __init__(self, occ):
+                self.occ = occ
+
             def ocorrencias_descoberta(self):
-                return occ
+                return self.occ
 
             def publicar_descoberta(self, dados):
                 self.dados = dados
-        dest = Destino()
+        dest = Destino(occ)
         d.publicar(dest, estado, {"p1": None, "p2": None, "p3": None})
         linha = dest.dados["descoberta_candidato"][0]
+        # N1 da crítica da D116: o grupo aparece (3 pessoas, somando as origens), mas o fecho só tem 2: nulo
         self.assertEqual((linha["publicado_como"], linha["ocorrencias_fecho"], linha["ocorrencias_fecho_boa_pratica"],
                           linha["ocorrencias_fecho_ma_pratica"], linha["pessoas_distintas"]),
-                         ("visivel", 2, 2, 0, "3-4"))
+                         ("visivel", None, None, None, "3-4"))
         self.assertEqual(set(linha), {c for c, _ in d.COLUNAS_CANDIDATO})
+        # com a terceira pessoa no fecho, as contagens dele aparecem
+        dest = Destino(occ + [{"candidato_id": "g1", "conversa_id": "c4", "pessoa_id": "p4", "motivo": "fecho",
+                               "dia": "2026-11-20"}])
+        d.publicar(dest, estado, {"p1": None, "p2": None, "p3": None, "p4": None})
+        linha = dest.dados["descoberta_candidato"][0]
+        self.assertEqual((linha["ocorrencias_fecho"], linha["ocorrencias_fecho_boa_pratica"],
+                          linha["ocorrencias_fecho_ma_pratica"]), (3, 3, 0))
         fila = d.fila(dest.dados, "2026-11-30T09:00:00Z")
-        self.assertEqual(fila["padroes"][0]["ocorrencias_fecho"], 2)
+        self.assertEqual(fila["padroes"][0]["ocorrencias_fecho"], 3)
 
 
 class Job(tr.Base):
@@ -281,6 +292,16 @@ class Job(tr.Base):
         apagadas = job.reter(self.restrito, "2027-01-30", job.PADROES["retencao"])
         self.assertEqual(apagadas["rodadas_da_descoberta"], 0)  # a do apagar já saiu
         self.assertIn("fecho", apagadas)
+
+    def test_c2_o_fecho_de_antes_do_aceite_fica_fora(self):
+        # C2 da 7a (D115): a mesma regra da prática vale para o fecho; a conversa é de 2026-11-20
+        self.publicar_tres()
+        cad = tr.Cadastro(*(tr.aceite(p, outras=[c], em="2026-11-21T08:00:00Z" if i == 0 else "2026-10-01T12:00:00Z")
+                            for i, (p, c) in enumerate(zip(PESSOAS, CONTAS))))
+        r = self.rodar(cadastro=cad)
+        self.assertEqual((r["fecho"]["guardadas"], r["fecho"]["motivos"]), (2, {"antes_do_aceite": 1}))
+        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"antes_do_aceite": 1})
+        self.assertEqual({e["pessoa_id"] for e in d.ler_fecho(self.rodada())}, set(self.pids[1:]))
 
     def test_sem_cadastro_o_fecho_nao_e_guardado(self):
         self.publicar_tres()
