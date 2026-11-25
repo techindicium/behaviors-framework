@@ -219,7 +219,8 @@ class Bundle(unittest.TestCase):
     # O `pratica_aceite` saiu em 2026-11-25: o módulo não tem aceite
     PARAMETROS_DA_PRATICA = ("pratica_repo", "pratica_branch", "pratica_contas")
     # N1 da crítica da D115: os nomes do cofre são variáveis do bundle, fixas na implantação, e não da rodada
-    VARIAVEIS_DO_COFRE = ("segredo_escopo", "segredo_token", "segredo_sal")
+    # Junção das fases 3 a 6: a chave da credencial do modelo (fase 4) entra com as mesmas regras
+    VARIAVEIS_DO_COFRE = ("segredo_escopo", "segredo_token", "segredo_sal", "segredo_modelo")
 
     def test_o_registro_so_nos_parametros_da_pratica(self):
         t = texto(BUNDLE).replace("\r\n", "\n")

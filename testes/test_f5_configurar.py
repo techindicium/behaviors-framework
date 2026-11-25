@@ -47,8 +47,10 @@ def pronta() -> dict:
     c = exemplo()
     c["plataforma"].update(perfil="perfil-ficticio", identidade_de_servico="servico-ficticio",
                            schema="catalogo_ficticio.pessoas", cofre="cofre-ficticio", chave_do_sal="sal-pessoas")
-    c["telemetria"].update(onde="monitor-ficticio", acesso="liberado pelo admin em 2026-11-20", adaptador="arquivo")
-    c["cadastro"]["origem"] = "arquivo fora do git"
+    c["origem_da_telemetria"].update(onde="monitor-ficticio", acesso="liberado pelo admin em 2026-11-20")
+    c["telemetria"].update(adaptador="otlp_arquivo", parametros={"pasta": "/volume-ficticio/telemetria"})
+    c["cadastro"].update(origem="arquivo fora do git", arquivo="instalacao/local/cadastro.json")
+    c["job"]["arquivos"].update(cadastro="/volume-ficticio/cadastro.json", telemetria="/volume-ficticio/telemetria.json")
     c["mascara"].update(lista_local="instalacao/local/proibidos.json", termos_proibidos=["sistema de folha"],
                         arquivo_no_job="/volume-ficticio/termos.json")
     c["job"]["agenda"] = "diaria"
@@ -124,7 +126,7 @@ class Conferir(SemRede):
             "segredo": com(plataforma__chave_do_sal=token),
             "modelo_modo": com(modelo__modo="local"),
             "modelo_provedor": com(modelo__modo="api", modelo__provedor=None,
-                                   modelo__chave_da_credencial="A_CONFIRMAR"),
+                                   plataforma__chave_do_modelo="A_CONFIRMAR", job__arquivos__modelo="A_CONFIRMAR"),
             "mapeamento": com(telemetria__adaptador="generico"),
             "grupo_minimo": com(cadastro__grupo_minimo=3),
             "termos": com(mascara__termos_proibidos="sistema"),
@@ -138,16 +140,33 @@ class Conferir(SemRede):
                 self.assertNotIn("x9x9", erros[0])  # o segredo nunca volta na mensagem
 
     def test_o_generico_com_o_mapeamento(self):
-        c = pronta()
-        c["telemetria"].update(adaptador="generico", mapeamento={"eventos": "eventos_ficticios", "sessao": "sessao_id",
-                                                                 "pessoa": "usuario", "texto": "conteudo",
-                                                                 "hora": "instante"})
-        self.assertEqual(v.conferir_configuracao(c), ([], []))
+        """Junção das fases 3 a 6: a seção `telemetria` é a que o job lê, e o mapeamento é o `mapeamento-telemetria/1`
+        (inteiro, ou o caminho do arquivo dele)."""
+        mapa = {"esquema": "mapeamento-telemetria/1",
+                "campos": {"sessao": "sessao_id", "pessoa": "usuario", "hora": "instante", "papel": "quem",
+                           "texto": "conteudo"},
+                "papeis": {"pessoa": ["humano"], "ia": ["assistente"]}, "superficie": {"fixa": "code"}}
+        for m in (mapa, "mapa-da-telemetria.json"):
+            with self.subTest(m=m):
+                c = pronta()
+                c["telemetria"].update(adaptador="generico", mapeamento=m)
+                self.assertEqual(v.conferir_configuracao(c), ([], []))
+        sem_superficie = {k: x for k, x in mapa.items() if k != "superficie"}
+        for ruim in ({"eventos": "eventos_ficticios"}, sem_superficie):
+            with self.subTest(ruim=ruim):
+                c = pronta()
+                c["telemetria"].update(adaptador="generico", mapeamento=ruim)
+                erros, _ = v.conferir_configuracao(c)
+                self.assertEqual(len(erros), 1, erros)
+                self.assertTrue(erros[0].startswith("telemetria.mapeamento:"), erros)
 
     def test_o_modo_api_deixa_o_provedor_em_aberto(self):
         c = pronta()
-        c["modelo"].update(modo="api", provedor="A_CONFIRMAR", chave_da_credencial="A_CONFIRMAR")
-        self.assertEqual(v.conferir_configuracao(c), ([], ["modelo.chave_da_credencial", "modelo.provedor"]))
+        c["modelo"].update(modo="api", provedor="A_CONFIRMAR")
+        c["plataforma"]["chave_do_modelo"] = "A_CONFIRMAR"
+        c["job"]["arquivos"]["modelo"] = "A_CONFIRMAR"
+        self.assertEqual(v.conferir_configuracao(c), (
+            [], ["job.arquivos.modelo", "modelo.provedor", "plataforma.chave_do_modelo"]))
 
     def test_o_grupo_minimo_e_o_do_job(self):
         """Crítica da fase 5: o job suprime só abaixo do `agregados.K`. Um mínimo maior seria uma promessa que ele não
@@ -173,11 +192,13 @@ class Conferir(SemRede):
             self.assertEqual(saida["parametros"], [
                 "--catalogo", "catalogo_ficticio", "--schema", "pessoas", "--segredo-escopo", "cofre-ficticio",
                 "--segredo-sal", "sal-pessoas", "--termos-proibidos", "/volume-ficticio/termos.json",
+                "--cadastro", "/volume-ficticio/cadastro.json", "--telemetria", "/volume-ficticio/telemetria.json",
                 "--textos-individuais", sim, "--idioma", "pt"])
             self.assertEqual(saida["variaveis"], {
                 "catalogo": "catalogo_ficticio", "schema": "pessoas", "segredo_escopo": "cofre-ficticio",
                 "segredo_sal": "sal-pessoas", "termos_proibidos": "/volume-ficticio/termos.json",
-                "textos_individuais": sim, "idioma": "pt", "horario": "PAUSED"})
+                "cadastro": "/volume-ficticio/cadastro.json", "telemetria": "/volume-ficticio/telemetria.json",
+                "modelo": "", "segredo_modelo": "", "textos_individuais": sim, "idioma": "pt", "horario": "PAUSED"})
             self.assertEqual(saida["arquivo_dos_termos"], {
                 "caminho": "/volume-ficticio/termos.json",
                 "conteudo": {"esquema": "termos-proibidos/1", "termos": ["sistema de folha"]}})
@@ -214,6 +235,9 @@ class Conferir(SemRede):
         arquivo.write_bytes(json.dumps(saida["arquivo_dos_termos"]["conteudo"]).encode("utf-8"))
         parametros = list(saida["parametros"])
         parametros[parametros.index("--termos-proibidos") + 1] = str(arquivo)
+        for fora in ("--cadastro", "--telemetria"):  # a coleta tem o teste dela (`test_juncao_configurar`)
+            i = parametros.index(fora)
+            del parametros[i:i + 2]
         a = databricks_job.argumentos(parametros)
         visto = {}
 
@@ -289,12 +313,15 @@ class Verificacao(SemRede):
         saida.write_bytes(json.dumps(v.julgamento_sintetico(pasta, dossie, "pt")).encode("utf-8"))
         self.assertEqual(v.fechar(pasta)[0], 0)
 
-    def test_o_que_ainda_e_a_confirmar(self):
-        self.assertEqual(v.verificar(juiz="api")[0], 2)
+    def test_o_que_ainda_esta_em_aberto(self):
+        """Junção das fases 3 a 6: o juiz pela conta da empresa e a fonte real ligam; sem a configuração deles, a
+        verificação diz o que falta e sai com 2 (os testes de quando ligam estão em `test_juncao_configurar`)."""
+        codigo, linhas = v.verificar(juiz="api")
+        self.assertEqual((codigo, linhas[-1]), (2, textos.texto("verificar.juiz_api_sem_modelo")))
         saida = io.StringIO()
         with redirect_stdout(saida):
             self.assertEqual(v.main(["verificar", "--real"]), 2)
-        self.assertIn(textos.texto("verificar.real_a_confirmar"), saida.getvalue())
+        self.assertIn(textos.texto("verificar.real_falta", campos="--config"), saida.getvalue())
 
     def test_a_mascara_que_falha_para_a_verificacao(self):
         with mock.patch.object(v.mascara, "mascarar_conversa", lambda linhas, nomes=None: copy.deepcopy(linhas)):

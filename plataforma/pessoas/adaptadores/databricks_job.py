@@ -22,7 +22,12 @@
   a telemetria sem o cadastro não liga. O sal sai do cofre (`--segredo-escopo` e `--segredo-sal`) sempre que há
   pessoa a pseudonimizar (o cadastro ou a prática). O `--manual` continua fora daqui.
 - **3b-custo:** `--precos` (a cópia do `base/precos.json` num volume; vazio deixa o custo vazio), `--folga-dias` e
-  `--limiar-divergencia`. O modelo do juiz ainda não liga aqui: a rodada grava a linha `sem_uso`.
+  `--limiar-divergencia`.
+- **Fase 4, o modelo (ligado na junção das fases 3 a 6):** `--modelo` (o JSON da chave `modelo` da configuração num
+  volume: `modo`, `provedor`, `variavel_credencial`...; `modelo.conferir_config`) e `--segredo-modelo` (a chave, no
+  cofre de `--segredo-escopo`, da credencial do modelo). No modo `api`, a credencial sai do cofre e fica na variável
+  de ambiente que a configuração nomeia só durante a carga (sai num `finally`, como o token da prática); o juiz e a
+  descoberta rodam na carga, e o uso vai ao custo. Vazio, ou no modo `sessao`, nada muda: a rodada grava `sem_uso`.
 - **Saída:** o resumo do `job.rodar`, em JSON, só com contagens. Na falha, `CARGA: falhou (<fase>: <tipo>)` e o
   código 2: o job aparece como falho. Do `ErroDoDestino` sai a mensagem, que é nossa (o rótulo da operação, o tipo e
   os códigos do erro da plataforma); de qualquer outra exceção, só o tipo, nunca o texto.
@@ -57,6 +62,7 @@ sys.path.insert(0, str(AQUI.parents[1]))  # plataforma/pessoas/
 import cadastro as cadastro_mod  # noqa: E402
 import custo_rodada  # noqa: E402
 import job  # noqa: E402
+import modelo as modelo_mod  # noqa: E402
 import tabelas_pessoas  # noqa: E402
 from adaptadores import databricks  # noqa: E402
 from adaptadores import origem_github  # noqa: E402
@@ -99,6 +105,10 @@ def argumentos(argv=None):
     # o adaptador, os parâmetros e, no genérico, o mapeamento). Vazios deixam a coleta fora
     p.add_argument("--cadastro", default="")
     p.add_argument("--telemetria", default="")
+    # fase 4, na junção: a configuração do modelo (um JSON num volume) e a chave da credencial no cofre. Variáveis da
+    # implantação; vazios deixam o modelo fora (o modo de sessão)
+    p.add_argument("--modelo", default="")
+    p.add_argument("--segredo-modelo", default="")
     a = p.parse_args(argv)
     if a.retencao_historico_horas is None:
         a.retencao_historico_horas = databricks.RETENCAO_PADRAO_HORAS
@@ -202,6 +212,22 @@ def ligar_coleta(a) -> tuple:
     return cadastro, telemetria
 
 
+def ligar_modelo(a, ler_segredo) -> tuple[dict | None, str | None, str | None]:
+    """Fase 4, na junção: (a configuração do modelo, a credencial, o nome da variável dela), ou (None, None, None) sem
+    `--modelo`. No modo `sessao`, sem credencial. No modo `api`, a credencial vem do cofre (`--segredo-escopo` e
+    `--segredo-modelo`); faltando um, `ValueError` com o nome do parâmetro, nunca com o valor."""
+    if not getattr(a, "modelo", ""):
+        return None, None, None
+    conf = modelo_mod.conferir_config(json.loads(Path(a.modelo).read_bytes().decode("utf-8")))
+    if conf["modo"] != "api":
+        return conf, None, None
+    faltam = [n for n in ("segredo_escopo", "segredo_modelo") if not getattr(a, n, "")]
+    if faltam or ler_segredo is None:
+        raise ValueError("o modelo precisa de " + ", ".join(faltam or ["o cofre de segredos"]))
+    credencial = segredo_limpo(ler_segredo(a.segredo_escopo, a.segredo_modelo))
+    return conf, credencial, conf["variavel_credencial"]
+
+
 def ler_sal(a, ler_segredo) -> bytes:
     """O sal do pseudônimo, do cofre (pendência do sal, fase 3): lido sempre que há pessoa a pseudonimizar, com ou
     sem a prática. Faltando o cofre, `ValueError` com o nome do parâmetro, nunca com o valor."""
@@ -243,8 +269,16 @@ def rodar(a, executor, ler_segredo=None) -> dict:
     if telemetria is not None:
         config["telemetria"] = telemetria
     try:
+        conf_modelo, credencial, var_modelo = ligar_modelo(a, ler_segredo)
+    except Exception as e:  # o texto pode trazer o caminho ou um valor do cofre: só o tipo
+        return {"falha": f"ligar o modelo: {type(e).__name__}"}
+    if conf_modelo is not None:
+        config["modelo"] = conf_modelo
+    try:
         if token is not None:
             os.environ[VAR_TOKEN] = token
+        if credencial is not None:  # só durante a carga, como o token da prática
+            os.environ[var_modelo] = credencial
         return job.rodar(destino, sintetico_sp=a.sintetico, entrada=a.entrada, em=em, reler=a.reler == "sim",
                          rejulgar=a.rejulgar == "sim", restrito=a.restrito or None, config=config,
                          precos=precos, pratica=pratica, sal=sal, cadastro=cadastro)
@@ -254,6 +288,9 @@ def rodar(a, executor, ler_segredo=None) -> dict:
         return {"falha": f"carga: {type(e).__name__}"}
     finally:
         os.environ.pop(VAR_TOKEN, None)
+        if var_modelo is not None:
+            os.environ.pop(var_modelo, None)
+        credencial = None
 
 
 def main(argv=None) -> int:
@@ -261,7 +298,8 @@ def main(argv=None) -> int:
     from pyspark.sql import SparkSession  # só existe no Databricks
     spark = SparkSession.builder.getOrCreate()
     ler_segredo = None
-    if a.pratica_repo or a.cadastro:  # o cofre só quando há pessoa a pseudonimizar (a prática ou o cadastro)
+    # o cofre só quando há pessoa a pseudonimizar (a prática ou o cadastro) ou a credencial do modelo
+    if a.pratica_repo or a.cadastro or a.segredo_modelo:
         from pyspark.dbutils import DBUtils
         ler_segredo = DBUtils(spark).secrets.get
     resumo = rodar(a, databricks.ExecutorSpark(spark), ler_segredo)

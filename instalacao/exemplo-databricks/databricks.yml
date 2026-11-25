@@ -57,7 +57,15 @@
 #   telemetria=<JSON num volume> (o adaptador de plataforma/monitoramento/adaptadores, os parâmetros e, no genérico,
 #   o mapeamento). Com os dois, o job lista as sessões de quem está no cadastro e busca só essas; a telemetria sem o
 #   cadastro não liga. O sal do pseudônimo vem do cofre (segredo_escopo e segredo_sal) sempre que há cadastro ou
-#   prática. Vazios deixam a coleta fora. Os dois arquivos ficam num volume restrito, nunca no git.
+#   prática. Vazios deixam a coleta fora. Os dois arquivos ficam num volume restrito, nunca no git. Os caminhos são
+#   variáveis da implantação (--var cadastro=... --var telemetria=...), que viram o padrão dos dois parâmetros: a rodada
+#   do horário coleta sem precisar de --params.
+# - Fase 4, o modelo pela conta da empresa: modelo=<JSON num volume> (a chave modelo da configuração: modo, provedor,
+#   variavel_credencial...) e segredo_modelo (a chave, no escopo segredo_escopo, da credencial do modelo, que só o
+#   admin grava). No modo api, a credencial sai do cofre e fica no ambiente só durante a carga; o juiz e a descoberta
+#   rodam na carga, e o uso vai ao custo. Vazios, ou no modo sessao, nada muda. As duas são variáveis da implantação.
+# O para-job da skill configurar monta as variáveis e o conteúdo dos arquivos do volume (os termos, a telemetria e o
+# modelo; o cadastro, o admin copia do lugar dele).
 bundle:
   name: bep-capacitacao-carga
 
@@ -92,6 +100,18 @@ variables:
     default: pt
   termos_proibidos:
     description: O caminho, num volume e fora do git, do arquivo termos-proibidos/1 da Instalação (o para-job da skill configurar o monta), que vai à descoberta. Vazio deixa só os códigos dos times. Fixo na implantação.
+    default: ""
+  cadastro:
+    description: O caminho, num volume e fora do git, do cadastro (a lista de pessoas no escopo). É o padrão do parâmetro cadastro da rodada. Vazio deixa a coleta fora.
+    default: ""
+  telemetria:
+    description: O caminho, num volume e fora do git, da configuração da telemetria (adaptador, parametros, mapeamento; o para-job a monta). É o padrão do parâmetro telemetria da rodada. Vazio deixa a coleta fora.
+    default: ""
+  modelo:
+    description: O caminho, num volume e fora do git, da configuração do modelo (a chave modelo; o para-job a monta). Vazio, ou no modo sessao, o modelo fica fora. Fixo na implantação.
+    default: ""
+  segredo_modelo:
+    description: A chave, no escopo, da credencial do modelo (só no modo api). Fixa na implantação.
     default: ""
 
 resources:
@@ -134,9 +154,9 @@ resources:
         - name: pratica_contas
           default: ""
         - name: cadastro
-          default: ""
+          default: ${var.cadastro}
         - name: telemetria
-          default: ""
+          default: ${var.telemetria}
       tasks:
         - task_key: carregar
           spark_python_task:
@@ -190,6 +210,10 @@ resources:
               - ${var.idioma}
               - --termos-proibidos
               - ${var.termos_proibidos}
+              - --modelo
+              - ${var.modelo}
+              - --segredo-modelo
+              - ${var.segredo_modelo}
           environment_key: padrao
       environments:
         - environment_key: padrao
