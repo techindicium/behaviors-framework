@@ -552,7 +552,10 @@ def gerar() -> tuple[dict, dict[str, list[dict]]]:
                  "a5e0e0d35eb0, na crítica da fase 7 (\"só as regras\", decisão do dono do produto): a versão "
                  "passou a olhar só o que muda o julgamento (a seção das regras comuns do CATALOGO.md e cada "
                  "BEHAVIOR.md sem o título), e não mais os títulos, o titulos_en.json nem as tabelas do "
-                 "CATALOGO.md; nenhum texto de regra mudou, e os rótulos continuam valendo.",
+                 "CATALOGO.md; nenhum texto de regra mudou, e os rótulos continuam valendo. De a5e0e0d35eb0 a "
+                 "dddbd75e623b, nas tabelas em inglês (decisão do dono do produto, 2026-11-25): só os nomes das "
+                 "tabelas citados nas regras (behavior_catalog e person_behavior_observation.guided); os "
+                 "rótulos continuam valendo.",
          "casos": itens}
     return g, conversas
 
