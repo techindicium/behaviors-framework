@@ -41,8 +41,8 @@ O SQL é padrão. O catálogo e o schema aparecem como `{catalogo}.{schema}`, e 
   - nenhuma consulta soma faixa nem usa a célula suprimida para chegar a uma contagem;
   - nenhuma lê uma versão antiga da tabela (o histórico de versões da plataforma);
   - o painel só compara dois meses quando os dois têm número e a mesma versão do catálogo.
-- **As consultas individuais** leem só as tabelas individuais com trecho e dizem, no cabeçalho, que exigem o grupo de leitura individual. Elas nunca devolvem a pessoa, a conversa, o time, o dia nem o id do evento, e só trazem trechos de um behavior ou de um padrão com 5 pessoas distintas ou mais **com trecho**: a linha sem trecho (vencida, anulada, do fecho ou de risco crítico) sai antes da conta.
-- Cada filtro tem um padrão que prende o valor, sem aspa, barra nem espaço.
+- **As consultas individuais** leem só as tabelas individuais com trecho e dizem, no cabeçalho, que exigem o grupo de leitura individual. Elas nunca devolvem a pessoa, a conversa, o time, o dia nem o id do evento, e só trazem trechos de um behavior ou de um padrão com 5 pessoas distintas ou mais **com trecho**: a linha sem trecho (vencida, anulada, do fecho ou de risco crítico) sai antes da conta. As linhas que saem também são de 5 pessoas ou mais: cada pessoa dá no máximo 2 trechos, e o corte (40 ou 20 linhas) cheio traz 20 ou 10 pessoas.
+- Cada filtro tem um padrão que prende o valor, sem aspa, barra nem espaço. O `mes_ref` aceita só o último dia de um mês, e o começo da janela dos trechos (90 dias antes) sai dele na consulta, sem filtro próprio: duas rodadas nunca diferem de um dia só.
 - O HTML não usa rede nem `innerHTML`.
 - Os blocos do HTML são os que o `montar.py` gera.
 

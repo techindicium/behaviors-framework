@@ -8,6 +8,9 @@
 -- eventos, e nunca a conversa inteira. Só traz trechos quando o grupo tem 5 pessoas distintas ou mais com trecho. A
 -- linha sem trecho sai antes da conta (no base), e não depois: o fecho e o padrão de risco crítico não têm os dois
 -- textos (vêm nulos), e os textos vencem pela retenção. Uma pessoa sem trecho não ajuda a esconder outra.
+-- As linhas que saem também vêm de 5 pessoas ou mais (crítica da fase 7): cada pessoa dá no máximo 2 trechos (os mais
+-- recentes dela), e o corte é de 20 linhas, então a saída cheia tem 10 pessoas ou mais, e a que não enche tem todas
+-- as pessoas do base (5 ou mais). A pessoa só ordena; não sai.
 -- Fora do registro de acessos: o registro é de cada leitura do individual de uma pessoa, e esta consulta não cita
 -- pessoa nem traz menos de 5. O detalhe até o trecho fica neste framework (decisão do produto de 2026-11-25, opção c);
 -- registrar também esta leitura está em A_CONFIRMAR (painel/README.md).
@@ -27,13 +30,23 @@ suficiente AS (
   FROM base AS b
   GROUP BY b.grupo_id
   HAVING COUNT(DISTINCT b.pessoa_id) >= 5
+),
+por_pessoa AS (
+  SELECT b.grupo_id,
+         b.motivo,
+         b.evidencia,
+         b.justificativa,
+         b.dia,
+         ROW_NUMBER() OVER (PARTITION BY b.pessoa_id ORDER BY b.dia DESC, b.evidencia) AS ordem_na_pessoa
+  FROM base AS b
+  JOIN suficiente AS s
+    ON s.grupo_id = b.grupo_id
 )
-SELECT b.grupo_id,
-       b.motivo,
-       b.evidencia,
-       b.justificativa
-FROM base AS b
-JOIN suficiente AS s
-  ON s.grupo_id = b.grupo_id
-ORDER BY b.dia DESC
+SELECT p.grupo_id,
+       p.motivo,
+       p.evidencia,
+       p.justificativa
+FROM por_pessoa AS p
+WHERE p.ordem_na_pessoa <= 2
+ORDER BY p.dia DESC, p.ordem_na_pessoa
 FETCH FIRST 20 ROWS ONLY
