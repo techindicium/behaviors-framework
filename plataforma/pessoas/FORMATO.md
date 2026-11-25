@@ -206,11 +206,11 @@ A linha de cada candidato da descoberta cega numa conversa. É individual, como 
 | `justificativa` | o porquê curto do padrão (`por_que`), do observador ou do cético, até 1000 caracteres |
 
 **As regras dos dois textos são as da D117:**
-- a consolidação (`descoberta.textos_da_descoberta`) os passa de novo pela máscara e pelos termos proibidos; o texto com termo sai nulo;
-- os dois saem nulos no padrão de risco crítico (S2) e no fecho, que não sobe a citação;
+- a consolidação (`descoberta.textos_da_descoberta`) os passa de novo pela máscara e pelos termos proibidos, no texto inteiro, e só depois os corta nos tetos; o texto com termo sai nulo;
+- os dois saem nulos no padrão de risco crítico (S2) e no fecho, que não sobe a citação. O crítico é o pior entre o tipo do candidato, o da forma e o do grupo de destino;
 - vencem pela `retencao.textos_dias` (180 no padrão), contados do `dia`. A linha fica, e o apagar a tira inteira;
 - o acesso é restrito, como o da `pessoa_ocorrencia` (o GUIA diz como).
 
 **A conversa inteira nunca entra nas tabelas.** A tabela da versão anterior, sem as três colunas, faz o job falhar sem apagar. Recriá-la é decisão do admin.
 
-**A descoberta sintética** (`descoberta_sintetica.py`) preenche essas linhas, para a demonstração, com padrões, formas, trechos e porquês fictícios, escolhidos por hash. O job a roda com `--sintetico S:P[:M]` quando a descoberta de verdade não roda, sem restrito ou sem cadastro. Com `M` (de 1 a 12), a janela é de `M` meses inteiros, até 2026-11-30. Sem `M`, as linhas do sintético são as de antes.
+**A descoberta sintética** (`descoberta_sintetica.py`) preenche essas linhas, para a demonstração, com padrões, formas, trechos e porquês fictícios, escolhidos por hash. O job a roda com `--sintetico S:P[:M]` só num destino sem descoberta de verdade, sem restrito **e** sem cadastro. Nunca com o cadastro fechado. Com `M` (de 1 a 12), a janela é de `M` meses inteiros, até 2026-11-30. Sem `M`, as linhas do sintético são as de antes.

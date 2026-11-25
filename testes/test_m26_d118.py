@@ -99,6 +99,28 @@ class Textos(unittest.TestCase):
         self.assertIsNone(linhas[3]["justificativa"])
         self.assertEqual(conta, {"mascarados": 1, "nulos_por_termo": 1, "nulos_por_risco": 2})
 
+    def test_o_termo_na_borda_do_corte_nao_escapa(self):
+        # aa, nota 2: o termo é conferido no texto inteiro, antes do corte de 200
+        texto = "a" * 190 + " pede ao time financeiro a tabela."
+        self.assertFalse(descoberta._tem_termo(descoberta._cortar(texto, descoberta.EVIDENCIA_MAXIMA),
+                                               descoberta.termos_proibidos(["financeiro"])))
+        linhas = [{"candidato_id": "g-a", "evidencia": texto, "justificativa": None}]
+        conta = descoberta.textos_da_descoberta(linhas, {}, descoberta.termos_proibidos(["financeiro"]), [])
+        self.assertIsNone(linhas[0]["evidencia"])
+        self.assertEqual(conta["nulos_por_termo"], 1)
+
+    def test_a_s2_usa_o_pior_risco(self):
+        # aa, nota 1: o candidato `nenhum` juntado a um grupo `credencial` fica sem texto
+        estado = descoberta.estado_novo()
+        estado["grupos"]["g-x"] = {"risco_tipo": "credencial"}
+        estado["variantes"]["v-y"] = {"risco_tipo": "nenhum", "grupo_id": "g-x"}
+        linha = {"candidato_id": "v-y", "grupo_id": "g-x", "evidencia": "um trecho.", "justificativa": "um porquê."}
+        riscos = {"v-y": descoberta.riscos_da_linha(estado, linha, "nenhum")}
+        self.assertEqual(set(riscos["v-y"]), {"nenhum", "credencial"})
+        conta = descoberta.textos_da_descoberta([linha], riscos, [], descoberta.tipos_criticos())
+        self.assertEqual((linha["evidencia"], linha["justificativa"]), (None, None))
+        self.assertEqual(conta["nulos_por_risco"], 2)
+
     def test_a_linha_leva_o_time_e_os_textos(self):
         estado = descoberta.estado_novo()
         cand = {"candidato_id": "c-1", "conversa_id": CID, "pessoa_id": PID, "dia": "2026-11-10",
@@ -193,6 +215,22 @@ class Sintetico(unittest.TestCase):
             self.assertEqual(sum(c["publicado_como"] == "alerta" for c in cands), 2)
             self.assertEqual(sum(c["publicado_como"] == "ja_no_catalogo" for c in cands), 1)
             self.assertTrue(publicadas["descoberta_variante"])
+            # aa, nota 7: o id da forma, no formato da semântica (como o da descoberta de verdade)
+            for o in ocorrencias:
+                self.assertRegex(o["candidato_id"], r"^[gv]-[0-9a-f]{16}$")
+                self.assertRegex(o["grupo_id"], r"^g-[0-9a-f]{16}$")
+
+    def test_o_sintetico_nao_roda_com_o_restrito(self):
+        # aa, ponto 5: com o restrito ligado, a rodada pode ser de verdade; a descoberta sintética não roda
+        with tempfile.TemporaryDirectory() as d:
+            dest = _destino(d)
+            restrito = Path(d) / "restrito"
+            restrito.mkdir()
+            r = job.rodar(dest, sintetico_sp="7:30", em=EM, carregado_em=AGORA, restrito=restrito)
+            self.assertNotIn("descoberta_sintetica", r)
+            self.assertNotIn("descoberta_sintetica", r.get("falhas", {}))
+            self.assertEqual(dest.ocorrencias_descoberta(), [])
+            self.assertEqual(dest.descoberta_do_enablement()["descoberta_candidato"], [])
 
     def test_os_meses_no_job(self):
         with tempfile.TemporaryDirectory() as d:

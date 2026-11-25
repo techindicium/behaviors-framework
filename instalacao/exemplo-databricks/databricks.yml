@@ -27,8 +27,9 @@
 #   uma carga e outra. Mais três tabelas: descoberta_candidato e descoberta_variante (o que o time de enablement lê) e
 #   descoberta_ocorrencia (individual, no apagar). A rodada parada há mais que a retenção das conversas sai.
 #   D118: a descoberta_ocorrencia leva o time no dia da conversa, o trecho (evidencia) e o porquê (justificativa),
-#   com as regras da D117; a da versão anterior faz o job falhar sem apagar (recriar com o OK do dono do produto). Sem
-#   restrito ou sem cadastro, o sintético preenche a descoberta com padrões fictícios (descoberta_sintetica.py), e
+#   com as regras da D117; a da versão anterior faz o job falhar sem apagar (recriar com o OK do dono do produto). Só num
+#   destino sem descoberta de verdade (sem restrito E sem cadastro; nunca com o cadastro fechado), o sintético
+#   preenche a descoberta com padrões fictícios (descoberta_sintetica.py), e
 #   sintetico=<semente>:<pessoas>:<meses> (meses de 1 a 12) estende a janela para a demonstração.
 # - 3b: restrito=<volume> liga o armazenamento restrito (as conversas mascaradas para o juiz, a retenção e as pastas
 #   que o apagar tira); vazio o deixa de fora. retencao_historico_horas é a retenção do histórico das tabelas que a

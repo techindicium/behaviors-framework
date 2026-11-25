@@ -10,7 +10,12 @@ mesma semente dá a mesma descoberta. O time é o da conversa (`tabelas_pessoas.
 seus padrões preferidos, para o mapa por time ter forma. O padrão de risco crítico sai sem trecho e sem porquê (S2);
 o raro (2 pessoas) vira alerta, e a forma crítica do catálogo também.
 
-O job só a usa com `--sintetico` e sem a descoberta de verdade (sem o armazenamento restrito ou sem o cadastro).
+O job só a usa com `--sintetico`, num destino sem descoberta de verdade: sem o armazenamento restrito **e** sem o
+cadastro. Nunca com o cadastro fechado, que é uma rodada de verdade que falhou (aa, ponto 5).
+
+**Os ids:** a ocorrência sintética leva no `candidato_id` o id da forma (`g-` do grupo ou `v-` da variante, com 16
+caracteres hexadecimais do `descoberta._id`), como a ocorrência da descoberta de verdade (`aplicar_classificacao`):
+o formato que a semântica descreve.
 """
 
 from __future__ import annotations

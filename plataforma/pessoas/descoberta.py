@@ -568,10 +568,11 @@ def fechar_debate(conversa: dict, observador: dict, cetico: dict, termos, sal) -
             "conversa_id": conversa["conversa_id"], "pessoa_id": conversa["pessoa_id"], "dia": conversa["dia"],
             "motivo": conversa["motivo"], "refs": sorted({c["ref"] for c in q["citacoes"]}),
             **{k: q[k] for k in CAMPOS_PARAFRASE}, "parece": q["parece"], "risco_tipo": q["risco_tipo"],
-            # D118: a 1ª citação conferida (do texto já mascarado da rodada) e o porquê do observador ou do cético.
-            # A consolidação passa os dois de novo pela máscara e pelos termos, e tira os do risco crítico
-            "evidencia": _cortar(q["citacoes"][0]["trecho_literal"], EVIDENCIA_MAXIMA),
-            "justificativa": _cortar(q.get("por_que"), JUSTIFICATIVA_MAXIMA)})
+            # D118: a 1ª citação conferida (do texto já mascarado da rodada) e o porquê do observador ou do cético
+            # (o reescrito pode vir sem ele: vale o do observador). Inteiros aqui, na pasta da rodada: a consolidação
+            # confere os termos no texto inteiro e só depois corta (aa, nota 2), e tira os do risco crítico
+            "evidencia": _junto(q["citacoes"][0]["trecho_literal"]) or None,
+            "justificativa": _junto(q.get("por_que") or p.get("por_que") or "") or None})
     return candidatos, conta
 
 
@@ -748,31 +749,43 @@ def aplicar_classificacao(estado: dict, candidato: dict, resposta: dict, sal, ca
             "carregado_em": carregado_em}
 
 
-def textos_da_descoberta(linhas: list[dict], riscos: dict[str, str], termos, criticos) -> dict[str, int]:
+def riscos_da_linha(estado: dict, linha: dict, risco_do_candidato: str | None) -> tuple[str, ...]:
+    """Os `risco_tipo` que valem para a S2 de uma linha (aa, nota 1): o do candidato, o da forma em que ele caiu e o do
+    grupo de destino. O pior deles decide: o candidato `nenhum` juntado a um grupo `credencial` fica sem texto."""
+    forma = estado["grupos"].get(linha["candidato_id"]) or estado["variantes"].get(linha["candidato_id"]) or {}
+    grupo = estado["grupos"].get(linha["grupo_id"]) or {}
+    return tuple(t for t in (risco_do_candidato, forma.get("risco_tipo"), grupo.get("risco_tipo")) if t)
+
+
+def textos_da_descoberta(linhas: list[dict], riscos: dict[str, tuple], termos, criticos) -> dict[str, int]:
     """D118, pelas regras da D117: a `evidencia` e a `justificativa` de cada linha da `descoberta_ocorrencia` passam
-    de novo pela máscara (o que ela troca sai trocado) e pelos termos proibidos (o texto com um termo sai nulo). S2: a
-    linha cujo candidato (`riscos`, candidato_id → risco_tipo) é de um tipo `criticos` fica sem os dois. Muda as linhas
-    e devolve só as contagens."""
+    de novo pela máscara (o que ela troca sai trocado) e pelos termos proibidos (o texto com um termo sai nulo), no
+    texto inteiro, e só depois são cortadas nos tetos (aa, nota 2: o termo na borda do corte não escapa). S2: a linha
+    com algum tipo `criticos` em `riscos` (candidato_id → os tipos, `riscos_da_linha`) fica sem os dois. Muda as
+    linhas e devolve só as contagens."""
     conta = {"mascarados": 0, "nulos_por_termo": 0, "nulos_por_risco": 0}
     m, criticos = mascara.Mascara(), set(criticos)
     for o in linhas:
-        critico = riscos.get(o["candidato_id"]) in criticos
+        tipos = riscos.get(o["candidato_id"]) or ()
+        critico = bool(set((tipos,) if isinstance(tipos, str) else tipos) & criticos)
         for campo, teto in (("evidencia", EVIDENCIA_MAXIMA), ("justificativa", JUSTIFICATIVA_MAXIMA)):
-            t = _cortar(o.get(campo), teto)
-            if t is None:
+            t = o.get(campo)
+            t = _junto(unicodedata.normalize("NFC", t)) if isinstance(t, str) else ""
+            if not t:
                 o[campo] = None
                 continue
             if critico:
                 conta["nulos_por_risco"] += 1
                 o[campo] = None
                 continue
-            limpo = _cortar(m.texto(t), teto)
+            limpo = _junto(m.texto(t))
             if limpo != t:
                 conta["mascarados"] += 1
-            if limpo is not None and _tem_termo(limpo, termos):
+            if _tem_termo(limpo, termos):
                 conta["nulos_por_termo"] += 1
-                limpo = None
-            o[campo] = limpo
+                o[campo] = None
+                continue
+            o[campo] = _cortar(limpo, teto)
     return conta
 
 
@@ -1443,7 +1456,7 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
         if novo:  # o seguinte que se juntar a este vai ao grupo dele, mesmo que ele tenha se juntado a outro
             grupo_do_novo[cid] = linha["grupo_id"]
         linhas.append(linha)
-        riscos[linha["candidato_id"]] = cand["risco_tipo"]
+        riscos[linha["candidato_id"]] = riscos_da_linha(estado, linha, cand["risco_tipo"])
     textos = textos_da_descoberta(linhas, riscos, termos, tipos_criticos(config))
     if linhas:
         destino.gravar_ocorrencias_descoberta(linhas)
