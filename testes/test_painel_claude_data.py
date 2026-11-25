@@ -560,7 +560,9 @@ class Html(unittest.TestCase):
                    "risco_tipo_": SEM["descoberta_candidato"]["colunas"]["risco_tipo"]["valores"],
                    "parece_": SEM["descoberta_candidato"]["colunas"]["parece"]["valores"],
                    "relacao_": SEM["descoberta_variante"]["colunas"]["relacao"]["valores"],
-                   "motivo_": SEM["descoberta_ocorrencia"]["colunas"]["motivo"]["valores"]}
+                   "motivo_": SEM["descoberta_ocorrencia"]["colunas"]["motivo"]["valores"],
+                   # a dica de cada behavior do catálogo, no bloco "O que fazer agora" e no detalhe da área
+                   "dica_": sorted(p.name for p in (PESSOAS / "catalogo").iterdir() if (p / "BEHAVIOR.md").is_file())}
         for prefixo in re.findall(r'\bT\("([a-z_]+_)"\+', self.script):
             self.assertIn(prefixo, valores)
             for v in valores[prefixo]:
@@ -568,6 +570,13 @@ class Html(unittest.TestCase):
         for d in valores["dim_"]:
             self.assertIn(f"dim_{d}_desc", tx)
         self.assertEqual(json.loads(montar.ler_bloco(self.html, "textos")), tx)
+
+    def test_o_que_fazer_agora(self):
+        """Os insights terminam com até três recomendações, tiradas dos mesmos números, e com o caso sem número."""
+        for chave in ("rec_titulo", "rec_alerta", "rec_queda", "rec_baixo", "rec_shadow", "rec_forte", "rec_nada"):
+            self.assertIn(f'T("{chave}"', self.script)
+        self.assertIn("rec.slice(0,3)", self.script)
+        self.assertNotIn("trilha", self.script)  # a "trilha" não existe no framework: a dica é concreta
 
     def test_nenhum_texto_de_rotulo_escrito_no_script(self):
         """Os textos que a pessoa lê vêm do arquivo de textos: o script não tem frase em português solta."""
