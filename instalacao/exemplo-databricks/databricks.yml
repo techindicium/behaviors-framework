@@ -53,6 +53,11 @@
 #   cofre. Sem cadastro aqui, a dona do projeto entra só pela lista fechada pratica_contas (um JSON conta →
 #   identidade num volume, com o OK dele). O módulo não tem aceite (2026-11-25): o consentimento do lado do plugin é
 #   do plugin. Vazio deixa a prática fora, e faltando um, o job falha antes de ler. Nada sobe sem o OK do dono do produto: a rodada com a prática é dele.
+# - Fase 3, a coleta pela telemetria: cadastro=<JSON num volume> (a lista de pessoas no escopo) e
+#   telemetria=<JSON num volume> (o adaptador de plataforma/monitoramento/adaptadores, os parâmetros e, no genérico,
+#   o mapeamento). Com os dois, o job lista as sessões de quem está no cadastro e busca só essas; a telemetria sem o
+#   cadastro não liga. O sal do pseudônimo vem do cofre (segredo_escopo e segredo_sal) sempre que há cadastro ou
+#   prática. Vazios deixam a coleta fora. Os dois arquivos ficam num volume restrito, nunca no git.
 bundle:
   name: bep-capacitacao-carga
 
@@ -119,6 +124,10 @@ resources:
           default: ""
         - name: pratica_contas
           default: ""
+        - name: cadastro
+          default: ""
+        - name: telemetria
+          default: ""
       tasks:
         - task_key: carregar
           spark_python_task:
@@ -154,6 +163,10 @@ resources:
               - "{{job.parameters.pratica_branch}}"
               - --pratica-contas
               - "{{job.parameters.pratica_contas}}"
+              - --cadastro
+              - "{{job.parameters.cadastro}}"
+              - --telemetria
+              - "{{job.parameters.telemetria}}"
               - --segredo-escopo
               - ${var.segredo_escopo}
               - --segredo-token

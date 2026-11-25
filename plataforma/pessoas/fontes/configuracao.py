@@ -108,11 +108,14 @@ def montar(conf, base=None, idioma: str = textos.PADRAO) -> list:
     return [telemetria.Adaptador(monitor(conf, base, idioma))]
 
 
-def ler(arquivo) -> tuple[dict, Path]:
-    """(a configuração da telemetria, a pasta dela) de um arquivo JSON: o objeto inteiro, ou a chave `telemetria`
-    dele."""
+def ler(arquivo) -> dict:
+    """A configuração da telemetria de um arquivo JSON (o objeto inteiro, ou a chave `telemetria` dele), com o
+    caminho relativo do mapeamento já a partir da pasta do arquivo."""
     caminho = Path(arquivo)
     dados = json.loads(caminho.read_bytes().decode("utf-8"))
     if isinstance(dados, dict) and "telemetria" in dados:
         dados = dados["telemetria"]
-    return dados, caminho.parent
+    if isinstance(dados, dict) and isinstance(dados.get("mapeamento"), str) \
+            and not Path(dados["mapeamento"]).is_absolute():
+        dados = {**dados, "mapeamento": str(caminho.parent / dados["mapeamento"])}
+    return dados

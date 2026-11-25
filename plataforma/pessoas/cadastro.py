@@ -166,6 +166,28 @@ class AdaptadorSintetico(Cadastro):
                 for n in range(1, self.quantas + 1)]
 
 
+class AdaptadorArquivo(Cadastro):
+    """O cadastro da Instalação num arquivo JSON (uma lista de pessoas, nos `CAMPOS`), num lugar restrito da
+    plataforma (um volume), nunca no git. Fase 3: é o que o job da plataforma lê para listar as sessões de quem está
+    no escopo. O caminho não aparece no `repr` nem em erro."""
+
+    nome = "arquivo"
+
+    def __init__(self, caminho):
+        self._caminho = caminho
+
+    def ler(self) -> list[dict]:
+        import json
+        from pathlib import Path
+        try:
+            return json.loads(Path(self._caminho).read_bytes().decode("utf-8"))
+        except (OSError, ValueError, UnicodeDecodeError):
+            raise CadastroRecusado("o arquivo do cadastro não se lê como uma lista JSON") from None
+
+    def __repr__(self) -> str:
+        return "AdaptadorArquivo()"
+
+
 class AdaptadorUmaPessoa(Cadastro):
     """O cadastro de uma pessoa só (o piloto): os dados vêm da configuração do job, nunca de arquivo no git."""
 
