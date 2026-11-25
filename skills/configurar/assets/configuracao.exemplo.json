@@ -6,21 +6,24 @@
   "identidade_de_servico": "A_CONFIRMAR",
   "schema": "A_CONFIRMAR",
   "cofre": "A_CONFIRMAR",
-  "chave_do_sal": "A_CONFIRMAR"
+  "chave_do_sal": "A_CONFIRMAR",
+  "chave_do_modelo": null
+ },
+ "origem_da_telemetria": {
+  "onde": "A_CONFIRMAR",
+  "acesso": "A_CONFIRMAR"
  },
  "telemetria": {
-  "onde": "A_CONFIRMAR",
-  "acesso": "A_CONFIRMAR",
   "adaptador": "A_CONFIRMAR",
+  "parametros": {},
   "mapeamento": null
  },
  "modelo": {
-  "modo": "sessao",
-  "provedor": null,
-  "chave_da_credencial": null
+  "modo": "sessao"
  },
  "cadastro": {
   "origem": "A_CONFIRMAR",
+  "arquivo": "A_CONFIRMAR",
   "grupo_minimo": 5
  },
  "mascara": {
@@ -31,7 +34,12 @@
  "textos_individuais": true,
  "job": {
   "horario": "PAUSED",
-  "agenda": "A_CONFIRMAR"
+  "agenda": "A_CONFIRMAR",
+  "arquivos": {
+   "cadastro": null,
+   "telemetria": null,
+   "modelo": null
+  }
  },
  "painel": {
   "onde": "A_CONFIRMAR"
