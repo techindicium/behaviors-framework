@@ -1,6 +1,6 @@
 # Estado da construção
 
-**Última atualização:** 2026-11-25, fim da fase 5 (branch `f5-skills`).
+**Última atualização:** 2026-11-25, fim da fase 5 e das correções da crítica dela (branch `f5-skills`).
 
 ## Onde está
 
@@ -38,8 +38,14 @@
 - **A descoberta fala Agent Behavior** (decisão 7): o observador recebe só o modelo vazio (`agentes/modelo-behavior.md`) e devolve rascunhos `estado: candidato`; o cético os confere campo a campo; o classificador recebe o rascunho do candidato e o de cada grupo e pode devolver o consolidado (`consolidar_rascunho`). O rascunho fora do formato não entra (`recusado_por_formato`). A máscara, os termos e a cópia valem no texto inteiro do rascunho. O formato de antes (o do fecho do BEP) continua aceito e sai escrito no modelo. O rascunho do grupo (`rascunho_behavior`) nasce `candidato`, com as formas encontradas no fim.
 - **A skill `configurar`** (`skills/configurar/`): os oito passos e a verificação; o `scripts/verificar.py` (`conferir`, `para-job`, `verificar`, `fechar`) confere a configuração (`configuracao-pessoas/1`; o exemplo em `assets/`, a de verdade em `instalacao/local/`, fora do git), recusa o valor que parece segredo e roda a verificação sintética de ponta a ponta (as sessões, a sonda do texto, a máscara e o juiz de demonstração, ou o da sessão).
 - **A skill `construir-behavior`** (`skills/construir-behavior/`): da proposta ou do candidato promovido ao catálogo, pelos sete filtros, até `em_calibracao`.
-- **Fora do escopo, a menor mudança:** `adaptadores/databricks_job.py` e `instalacao/exemplo-databricks/databricks.yml` (os dois parâmetros novos); a guarda do Python 3.9 passou a ler `skills/`.
+- **Fora do escopo, a menor mudança:** `adaptadores/databricks_job.py` e `instalacao/exemplo-databricks/databricks.yml` (os dois parâmetros novos e, na crítica, o `--termos-proibidos`); a guarda do Python 3.9 passou a ler `skills/`; na crítica, também `instalacao/GUIA.md` (uma linha) e `referencias/agent-behavior/validador/validar_behaviors.py` (os dois códigos do modo candidato).
 - **Testes novos:** `test_f5_textos_individuais` (12), `test_f5_candidato` (11), `test_f5_descoberta_rascunho` (16), `test_f5_configurar` (17), `test_f5_construir_behavior` (5).
+- **A crítica da fase 5** (quatro achados; três corrigidos, um recusado):
+  - **o rascunho sem texto fora do esqueleto** (bloqueante): o modo candidato do validador recusa a chave de topo fora de `name`, `description` e `metadata` (`candidate-key-unknown`) e o cabeçalho fora do título e do esqueleto (`candidate-heading-unknown`; depois da `## Calibração`, só os do catálogo e o das formas). O rascunho dos agentes tem só as seções do modelo. Por defesa, o `textos_do_rascunho` lê também os cabeçalhos e todo valor livre do frontmatter;
+  - **o `para-job`** leva ao job o schema, o escopo do cofre, a chave do sal e os termos proibidos, estes por um arquivo `termos-proibidos/1` fora do git (`mascara.arquivo_no_job`; no ponto de entrada do job, `--termos-proibidos`, que vai a `config['descoberta']`). Com o schema, o cofre, a chave do sal ou o arquivo dos termos em aberto, não monta nada e sai com 2; com outro campo em aberto, sai com 2;
+  - **o grupo mínimo:** diferente do `agregados.K` é erro, e não aviso (sai o `avisos`);
+  - **recusado: o `BEHAVIOR.md` do catálogo ao classificador.** O pedido do classificador continua com o resumo da 3e-r3 (`name`, intenção e `de_outro_behavior`). A 3e-r3 é decisão da orquestradora, medida com o modelo (na r2b, os Limites inteiros no pedido mandaram ao `novo` atos que o catálogo cobre) e presa no `test_m26_descoberta.test_3e_r3_o_classificador_decide_pelo_assunto`, que exige essas três chaves e nenhum "Não viola" nem "Fora de escopo" no pedido. Mudar o pedido sem medir com o modelo (que esta fase não chama) seria contradizer a decisão às cegas. Fica para a orquestradora (abaixo).
+- **Testes da crítica:** `test_f5_candidato` (12), `test_f5_descoberta_rascunho` (19), `test_f5_configurar` (21), `test_f5_textos_individuais` (12, com o bundle e o `--termos-proibidos`).
 
 ### A_CONFIRMAR para a fase 8
 
@@ -47,9 +53,11 @@
 - **O juiz pela conta da empresa** (`verificar --juiz api`): espera a fase 4.
 - **O painel** (passo 8): espera a fase 6.
 - **O cadastro por arquivo:** o job lê o cadastro sintético ou o de uma pessoa (`AdaptadorUmaPessoa`); o adaptador de um arquivo fora do git, com a lista inteira, falta.
-- **O grupo mínimo:** fixo em 5 (`agregados.K`); a configuração aceita mais, mas o job ainda não lê.
+- **O grupo mínimo:** fixo em 5 (`agregados.K`); a configuração só aceita 5. Um mínimo maior pede que o job o leia (os agregados e a supressão), com o teste de que um grupo de 6 com mínimo 10 sai suprimido.
+- **O sal do cofre no job:** o `para-job` já leva o escopo e a chave do sal, mas o ponto de entrada do job só lê o sal com a prática ligada (pendência 1; fase 3, com o cadastro e as fontes).
+- **O arquivo dos termos:** o `para-job` monta o conteúdo; gravá-lo no lugar que o job lê é do admin, na implantação.
 - **O `en.json`:** a chave `idioma: en` é aceita e cai no `pt`; falta a tradução.
-- **O classificador e o catálogo:** recebe do catálogo só a intenção e os limites de outro behavior (a regra da 3e-r3); dar o `BEHAVIOR.md` inteiro é a medir com o modelo, na rodada da descoberta.
+- **O classificador e o catálogo (decisão da orquestradora):** a decisão 7 pede "rascunho com `BEHAVIOR.md`, no mesmo formato"; a 3e-r3 tirou do pedido tudo menos a intenção e os "Fora daqui"/"Não é daqui". A saída proposta, sem reabrir a 3e-r3: dar a cada behavior do catálogo um recorte no formato (o cabeçalho, a Intenção, a Decisão só com o `sim` e o `não`, e os Limites só com os "Fora daqui" e "Não é daqui"), sem o `na`, os "Não viola" e o "Fora de escopo". Só entra medido com o modelo (as rodadas da 3e), e com o `test_3e_r3` revisto pela orquestradora.
 - **O rascunho consolidado** mantém o `name`, o `parece` e o `risco_tipo` do grupo; o título publicado do grupo não muda com ele.
 - **Os títulos em inglês dos candidatos:** o `titulos_en.json` aceita o título de um candidato, mas a `versao_catalogo` lê o arquivo inteiro: pôr o título antes da promoção muda a versão.
 - **A medição da descoberta com o modelo de verdade:** o formato novo do observador só foi provado com respostas escritas à mão.
