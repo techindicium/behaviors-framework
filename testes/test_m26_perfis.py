@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import ast
 import json
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -163,6 +165,49 @@ class Recusados(ComPerfis):
     def test_o_assistente_nao_falta(self):
         with self.assertRaises(contrato.PerfilRecusado):
             contrato.usar_perfis(assistente=False)
+
+
+class Copia(unittest.TestCase):
+    """Crítica da fase 3: a cópia das peças do pacote (a lista de `test_m26_guardas_modulo.PECAS_DO_PACOTE`) só anda
+    com `perfis/`. Sem a pasta, falha alto dizendo o arquivo, e o teste prova as duas coisas numa pasta à parte."""
+
+    CODIGO = ("import sys; sys.stdout.reconfigure(encoding='utf-8'); sys.path.insert(0, sys.argv[1])\n"
+              "import contrato, juiz_pessoas\n"
+              "try:\n"
+              "    print(juiz_pessoas.efeito('Write'), contrato.etapa_da_skill('bep:planejar'), len(contrato.superficies()))\n"
+              "except contrato.PerfilRecusado as e:\n"
+              "    print('recusado:', e)\n")
+
+    def montar(self, pasta: Path, com_perfis: bool) -> None:
+        from test_m26_guardas_modulo import PECAS_DO_PACOTE, VALIDADOR
+        for nome in PECAS_DO_PACOTE:
+            if (PESSOAS / f"{nome}.py").is_file():
+                shutil.copy(PESSOAS / f"{nome}.py", pasta / f"{nome}.py")
+        shutil.copy(RAIZ / VALIDADOR, pasta / "validar_behaviors.py")
+        shutil.copytree(PESSOAS / "catalogo", pasta / "catalogo")
+        if com_perfis:
+            for arq in contrato.ARQUIVOS_DOS_PERFIS:
+                (pasta / arq).parent.mkdir(exist_ok=True)
+                shutil.copy(PESSOAS / arq, pasta / arq)
+
+    def rodar(self, com_perfis: bool) -> str:
+        with tempfile.TemporaryDirectory() as d:
+            self.montar(Path(d), com_perfis)
+            r = subprocess.run([sys.executable, "-I", "-c", self.CODIGO, d], capture_output=True, cwd=d, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace")[-400:])
+            return r.stdout.decode("utf-8").strip()
+
+    def test_a_copia_com_perfis_anda(self):
+        self.assertEqual(self.rodar(True), "gravacao 3 6")
+
+    def test_a_copia_sem_perfis_diz_o_arquivo(self):
+        saida = self.rodar(False)
+        self.assertTrue(saida.startswith("recusado:"), saida)
+        self.assertIn("perfis/assistente.json", saida)
+
+    def test_os_arquivos_dos_perfis_existem(self):
+        self.assertEqual(sorted(p.relative_to(PESSOAS).as_posix() for p in (PESSOAS / "perfis").glob("*.json")),
+                         sorted(contrato.ARQUIVOS_DOS_PERFIS))
 
 
 class Guarda(unittest.TestCase):

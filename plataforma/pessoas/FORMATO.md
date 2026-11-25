@@ -286,3 +286,5 @@ O núcleo não tem nome de ferramenta, de superfície de produto nem de plugin. 
 | `agente_juiz` | o agente que o modo de sessão do juiz de pessoas manda abrir, ou nulo |
 
 Sem consumidor (`usar_perfis(consumidor=False)`), nenhum evento tem etapa. Os nomes antigos (`contrato.SUPERFICIES`, `ETAPA_DA_SKILL`, `RETOMAR`, `PREFIXO_BEP`, `COMANDO_BEP`; `juiz_pessoas.SO_LEITURA`, `GRAVA`, `ENVIA`, `DELEGA`, `CAMPOS_DE_ARQUIVO`, `CAMPOS_DE_CONTEUDO`) seguem como atributos, calculados dos perfis; com os perfis padrão, os valores são os de antes, e o `consolidado-pessoa/1` e o `conversa/2` de antes continuam aceitos. Perfil fora do formato é recusado (`PerfilRecusado`) dizendo o campo, nunca o valor.
+
+**Toda cópia do módulo leva `perfis/`** ao lado do `contrato.py` (`contrato.ARQUIVOS_DOS_PERFIS`), inclusive a cópia que o pacote de um plugin consumidor leva: não há padrão embutido, de propósito, porque os nomes voltariam ao núcleo. Sem o arquivo, o primeiro uso falha alto (`PerfilRecusado`, dizendo `perfis/<qual>.json`). Um teste (`test_m26_perfis.Copia`) monta as peças do pacote numa pasta à parte e prova os dois lados.

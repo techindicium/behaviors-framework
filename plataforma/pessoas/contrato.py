@@ -49,6 +49,9 @@ TIPOS_ANEXO = ("documento", "imagem", "planilha", "outro")
 # do módulo, calculados do perfil (`__getattr__`), para quem já os lê.
 
 PERFIS = Path(__file__).resolve().parent / "perfis"
+# O que vai junto do `contrato.py` em toda cópia (o pacote do plugin consumidor também): sem um padrão embutido, de
+# propósito (os nomes voltariam ao núcleo); a falta falha alto, dizendo o arquivo (crítica da fase 3)
+ARQUIVOS_DOS_PERFIS = ("perfis/assistente.json", "perfis/consumidor.json")
 ESQUEMA_ASSISTENTE = "perfil-assistente/1"
 ESQUEMA_CONSUMIDOR = "perfil-consumidor/1"
 EFEITOS = ("leitura", "gravacao", "envio", "delegacao")
@@ -145,6 +148,9 @@ def perfil(qual: str) -> dict | None:
             _PERFIS_LIDOS[qual] = None
         else:
             if not isinstance(origem, dict):
+                if origem == PERFIS / f"{qual}.json" and not Path(origem).is_file():
+                    raise PerfilRecusado(f"falta perfis/{qual}.json ao lado do contrato.py: toda cópia do módulo "
+                                         "leva a pasta perfis/ (ARQUIVOS_DOS_PERFIS)")
                 try:
                     origem = json.loads(Path(origem).read_bytes().decode("utf-8"))
                 except (OSError, ValueError, UnicodeDecodeError):
