@@ -5,7 +5,9 @@ Três comandos, todos sem rede e sem segredo:
   `assets/configuracao.exemplo.json`, e o de verdade fica fora do git, em `instalacao/local/`). Diz o que está errado e
   o que ainda está em aberto (`A_CONFIRMAR`). O valor que parece um segredo é recusado: o segredo vai ao cofre, gravado
   pelo admin num terminal à parte, e a configuração guarda só o nome da chave;
-- `para-job --config <arquivo>`: a configuração do job (`job._config`) e os parâmetros da implantação (passo 7);
+- `para-job --config <arquivo>`: a configuração do job (`job._config`), as variáveis e os parâmetros da implantação e
+  o arquivo dos termos proibidos (passo 7). Com o schema, o cofre, a chave do sal ou o arquivo dos termos em aberto,
+  não monta nada e sai com 2; com outro campo em aberto, monta e sai com 2;
 - `verificar [--config <arquivo>] [--juiz sintetico|sessao|api] [--pasta <dir>]`: o fim da configuração. Lista as
   sessões de uma pessoa, mascara uma conversa e a julga. Sem fonte real ligada (a fase 3 traz o adaptador), roda no
   modo sintético: a fonte, a pessoa (`@exemplo.invalid`) e o juiz são de demonstração. No modo `sessao`, para depois
@@ -54,6 +56,10 @@ TEXTOS_DA_SECAO = {
     "painel": ("onde",),
 }
 JUIZES = ("sintetico", "sessao", "api")
+# os campos sem os quais o job não se implanta (o `para-job` não monta os parâmetros com um deles em aberto)
+CAMPOS_DO_JOB = ("plataforma.schema", "plataforma.cofre", "plataforma.chave_do_sal", "mascara.arquivo_no_job")
+# o arquivo dos termos proibidos que o job lê (`--termos-proibidos`); o mesmo esquema do ponto de entrada do job
+ESQUEMA_TERMOS = "termos-proibidos/1"
 
 # a demonstração: nada disto é dado de alguém
 IDENTIDADE_DEMO = "pessoa-demo@exemplo.invalid"
@@ -138,6 +144,13 @@ def conferir_configuracao(config) -> tuple[list[str], list[str]]:
         termos = masc.get("termos_proibidos")
         if not isinstance(termos, list) or not all(isinstance(t, str) and t.strip() for t in termos):
             erros.append(textos.texto("configurar.erro.termos", idioma))
+        elif termos:  # crítica da fase 5: os termos chegam ao job por um arquivo fora do git, no lugar que ele lê
+            arquivo = masc.get("arquivo_no_job")
+            if arquivo != EM_ABERTO and (not isinstance(arquivo, str) or not arquivo.strip()):
+                erros.append(textos.texto("configurar.erro.arquivo_dos_termos", idioma,
+                                          campo="mascara.arquivo_no_job"))
+            else:
+                _texto_ok(arquivo, "mascara.arquivo_no_job", idioma, erros, abertos)
     if not isinstance(config.get("textos_individuais"), bool):
         erros.append(textos.texto("configurar.erro.textos_individuais", idioma))
     job = secoes.get("job")
@@ -146,16 +159,47 @@ def conferir_configuracao(config) -> tuple[list[str], list[str]]:
     return erros, sorted(abertos)
 
 
+def do_job_em_aberto(config) -> list[str]:
+    """Os campos em aberto sem os quais o job não se implanta: o schema, o cofre, a chave do sal e, com termos, o
+    arquivo deles. Com um deles em aberto, o `para-job` não monta os parâmetros."""
+    _, abertos = conferir_configuracao(config)
+    return [c for c in abertos if c in CAMPOS_DO_JOB]
+
+
+def _nome_do_schema(schema: str) -> tuple[str | None, str]:
+    """(o nível de cima, o schema): a plataforma de dois níveis tem o nome `<nível de cima>.<schema>`."""
+    cima, ponto, baixo = schema.partition(".")
+    return (cima, baixo) if ponto else (None, schema)
+
+
 def para_job(config) -> dict:
-    """A configuração do job (as chaves do `job._config`) e os parâmetros da implantação, de uma configuração que
-    passou em `conferir_configuracao`."""
-    termos = list(config["mascara"]["termos_proibidos"])
+    """De uma configuração que passou em `conferir_configuracao`, sem campo do job em aberto (`do_job_em_aberto`):
+    - `config`: as chaves do `job._config` (o idioma, os textos individuais e os termos da descoberta);
+    - `variaveis`: as da implantação, fixas nela (o schema, os nomes do cofre e da chave do sal, o caminho do arquivo
+      dos termos, os textos individuais, o idioma e o horário);
+    - `parametros`: os mesmos valores, como o ponto de entrada do job os recebe;
+    - `arquivo_dos_termos`: o caminho e o conteúdo (`termos-proibidos/1`) que o admin grava no lugar que o job lê,
+      fora do git; nulo sem termos.
+    Crítica da fase 5: antes, só o idioma e os textos individuais chegavam ao job."""
+    plat, masc = config["plataforma"], config["mascara"]
+    termos = list(masc["termos_proibidos"])
     job = {"idioma": config.get("idioma", textos.PADRAO), "textos_individuais": config["textos_individuais"]}
     if termos:
         job["descoberta"] = {"termos_proibidos": termos}
-    parametros = ["--textos-individuais", "sim" if config["textos_individuais"] else "nao",
-                  "--idioma", job["idioma"]]
-    return {"config": job, "parametros": parametros, "horario": config["job"]["horario"]}
+    cima, schema = _nome_do_schema(plat["schema"])
+    arquivo = masc["arquivo_no_job"] if termos else ""
+    variaveis = {**({"catalogo": cima} if cima else {}), "schema": schema, "segredo_escopo": plat["cofre"],
+                 "segredo_sal": plat["chave_do_sal"], "termos_proibidos": arquivo,
+                 "textos_individuais": "sim" if config["textos_individuais"] else "nao", "idioma": job["idioma"],
+                 "horario": config["job"]["horario"]}
+    parametros = []
+    for nome in ("catalogo", "schema", "segredo_escopo", "segredo_sal", "termos_proibidos", "textos_individuais",
+                 "idioma"):
+        if nome in variaveis:
+            parametros += ["--" + nome.replace("_", "-"), variaveis[nome]]
+    return {"config": job, "variaveis": variaveis, "parametros": parametros, "horario": config["job"]["horario"],
+            "arquivo_dos_termos": {"caminho": arquivo, "conteudo": {"esquema": ESQUEMA_TERMOS, "termos": termos}}
+            if termos else None}
 
 
 # ------------------------------------------------------------------------------------------------ a demonstração
@@ -319,10 +363,16 @@ def main(argv: list[str] | None = None) -> int:
             for e in erros:
                 print(f"- {e}")
             return 1
-        if a.comando == "para-job":
+        if a.comando == "para-job":  # crítica da fase 5: com campo em aberto, sai com 2
+            faltam = do_job_em_aberto(config)
+            if faltam:
+                print(textos.texto("configurar.para_job_falta", idioma, campos=", ".join(faltam)))
+                return 2
             print(textos.texto("configurar.para_job", idioma))
             print(json.dumps(para_job(config), ensure_ascii=False, indent=1))
-            return 0
+            if abertos:
+                print(textos.texto("configurar.em_aberto", idioma, campos=", ".join(abertos)))
+            return 2 if abertos else 0
         print(textos.texto("configurar.config_ok", idioma))
         print(textos.texto("configurar.em_aberto", idioma, campos=", ".join(abertos)) if abertos
               else textos.texto("configurar.nada_em_aberto", idioma))

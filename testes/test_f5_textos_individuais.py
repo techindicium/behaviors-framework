@@ -189,6 +189,11 @@ class Implantacao(unittest.TestCase):
         self.assertRegex(t, r"\n  idioma:\n\s+description: .+\n\s+default: pt\n")
         self.assertIn("- --textos-individuais\n              - ${var.textos_individuais}\n", t)
         self.assertIn("- --idioma\n              - ${var.idioma}\n", t)
+        # crítica da fase 5: os termos proibidos da configuração, por um arquivo fora do git
+        self.assertRegex(t, r"\n  termos_proibidos:\n\s+description: .+\n\s+default: \"\"\n")
+        self.assertIn("- --termos-proibidos\n              - ${var.termos_proibidos}\n", t)
+        self.assertEqual(databricks_job.argumentos(["--catalogo", "c", "--schema", "s"]).termos_proibidos, "")
+        self.assertEqual(databricks_job.ler_termos(""), [])
 
 
 class Idioma(unittest.TestCase):

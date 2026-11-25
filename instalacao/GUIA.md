@@ -76,6 +76,7 @@ A pasta `instalacao/exemplo-databricks/` é um exemplo para uma plataforma de da
 - o bundle `databricks.yml`, com `validate`, `deploy` e `run capacitacao_carga`, e os nomes da Instalação em `--var catalogo=<catalogo> --var schema=<schema>`;
 - os parâmetros da rodada: `sintetico`, `entrada`, `em`, `reler`, `rejulgar`, `restrito`, `retencao_historico_horas`, `precos`, `folga_dias` e `limiar_divergencia`, e os da prática (`pratica_repo`, `pratica_branch` e `pratica_contas`);
 - os nomes do cofre (`--var segredo_escopo=… --var segredo_token=… --var segredo_sal=…`);
+- o que vem da configuração (`textos_individuais`, `idioma` e `termos_proibidos`, o caminho, num volume e fora do git, do arquivo dos termos proibidos da descoberta). O `para-job` da skill `configurar` monta essas variáveis, as do schema e as do cofre, e o conteúdo do arquivo dos termos;
 - sobem para o workspace só o módulo de pessoas, a interface de monitoramento e o validador do formato. Um teste confere a lista.
 
 **Ainda não ligam no job:** o cadastro das pessoas, as fontes de conversa reais e o modelo pela conta da empresa (a rodada grava a linha `sem_uso`). Ver o `ESTADO.md`.

@@ -25,6 +25,7 @@
  },
  "mascara": {
   "termos_proibidos": [],
+  "arquivo_no_job": null,
   "lista_local": "A_CONFIRMAR"
  },
  "textos_individuais": true,

@@ -85,6 +85,9 @@ variables:
   idioma:
     description: O idioma das saídas, pt ou en (en cai em pt enquanto não houver tradução). Fixo na implantação.
     default: pt
+  termos_proibidos:
+    description: O caminho, num volume e fora do git, do arquivo termos-proibidos/1 da Instalação (o para-job da skill configurar o monta), que vai à descoberta. Vazio deixa só os códigos dos times. Fixo na implantação.
+    default: ""
 
 resources:
   jobs:
@@ -172,6 +175,8 @@ resources:
               - ${var.textos_individuais}
               - --idioma
               - ${var.idioma}
+              - --termos-proibidos
+              - ${var.termos_proibidos}
           environment_key: padrao
       environments:
         - environment_key: padrao

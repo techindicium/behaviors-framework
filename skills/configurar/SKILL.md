@@ -59,6 +59,7 @@ O adaptador genérico e a sonda com a fonte real chegam na fase 3 (`A_CONFIRMAR`
 ### 6. A máscara e os textos individuais
 
 - `mascara.termos_proibidos`: os termos que nunca podem aparecer numa paráfrase da descoberta (um sistema interno, um projeto). Os códigos dos times do cadastro já entram sozinhos.
+- `mascara.arquivo_no_job`: com algum termo, o caminho, no lugar que o job lê e fora do git, do arquivo deles. Os termos só chegam ao job por esse arquivo: o `para-job` (passo 7) monta o conteúdo, e o admin o grava lá. Sem termos, fica `null`.
 - `mascara.lista_local`: o caminho, fora do git, da lista de valores que não podem sobrar depois da máscara (nomes, usuários, e-mails, organizações).
 - `textos_individuais`: `true` (o padrão; o trecho e o porquê de cada ocorrência entram nas tabelas individuais, com 180 dias e acesso restrito) ou `false` (a Instalação que promete só números somados; os dois saem nulos, e o que já estava gravado vira nulo).
 
@@ -69,6 +70,15 @@ Gere os parâmetros e mostre ao admin:
 ```
 python -I skills/configurar/scripts/verificar.py para-job --config instalacao/local/configuracao.json
 ```
+
+A saída traz:
+- `variaveis`: as da implantação, fixas nela. São o schema (com o nível de cima, quando o nome é `<nível de cima>.<schema>`), o escopo do cofre e a chave do sal (`plataforma.cofre` e `plataforma.chave_do_sal`), o caminho do arquivo dos termos, os textos individuais, o idioma e o horário;
+- `parametros`: os mesmos valores, como o ponto de entrada do job os recebe;
+- `arquivo_dos_termos`: o caminho e o conteúdo que o admin grava no lugar que o job lê, fora do git. Sem esse arquivo lá, o job roda só com os códigos dos times.
+
+Com o schema, o cofre, a chave do sal ou o arquivo dos termos em `A_CONFIRMAR`, o `para-job` não monta nada e sai com 2. Com outro campo em aberto, monta e sai com 2.
+
+Ainda `A_CONFIRMAR` (fase 3): o job lê o sal do cofre só com a prática ligada. O nome da chave do sal já vai na implantação, mas o pseudônimo das fontes reais espera o cadastro e as fontes no job.
 
 A implantação usa o exemplo da plataforma em `instalacao/` e o `instalacao/GUIA.md`. O job sobe pausado (`job.horario: PAUSED`); só o admin liga, e só depois da verificação. Você nunca implanta nem roda o job: mostra o comando e espera o OK.
 

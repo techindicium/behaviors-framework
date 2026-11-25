@@ -49,7 +49,8 @@ def pronta() -> dict:
                            schema="catalogo_ficticio.pessoas", cofre="cofre-ficticio", chave_do_sal="sal-pessoas")
     c["telemetria"].update(onde="monitor-ficticio", acesso="liberado pelo admin em 2026-11-20", adaptador="arquivo")
     c["cadastro"]["origem"] = "arquivo fora do git"
-    c["mascara"].update(lista_local="instalacao/local/proibidos.json", termos_proibidos=["sistema de folha"])
+    c["mascara"].update(lista_local="instalacao/local/proibidos.json", termos_proibidos=["sistema de folha"],
+                        arquivo_no_job="/volume-ficticio/termos.json")
     c["job"]["agenda"] = "diaria"
     c["painel"]["onde"] = "assistente de dados"
     return c
@@ -168,8 +169,84 @@ class Conferir(SemRede):
             cfg = job._config(saida["config"])
             self.assertEqual((cfg["textos_individuais"], cfg["idioma"]), (ligada, "pt"))
             self.assertEqual(cfg["descoberta"], {"termos_proibidos": ["sistema de folha"]})
-            self.assertEqual(saida["parametros"], ["--textos-individuais", "sim" if ligada else "nao", "--idioma", "pt"])
+            sim = "sim" if ligada else "nao"
+            self.assertEqual(saida["parametros"], [
+                "--catalogo", "catalogo_ficticio", "--schema", "pessoas", "--segredo-escopo", "cofre-ficticio",
+                "--segredo-sal", "sal-pessoas", "--termos-proibidos", "/volume-ficticio/termos.json",
+                "--textos-individuais", sim, "--idioma", "pt"])
+            self.assertEqual(saida["variaveis"], {
+                "catalogo": "catalogo_ficticio", "schema": "pessoas", "segredo_escopo": "cofre-ficticio",
+                "segredo_sal": "sal-pessoas", "termos_proibidos": "/volume-ficticio/termos.json",
+                "textos_individuais": sim, "idioma": "pt", "horario": "PAUSED"})
+            self.assertEqual(saida["arquivo_dos_termos"], {
+                "caminho": "/volume-ficticio/termos.json",
+                "conteudo": {"esquema": "termos-proibidos/1", "termos": ["sistema de folha"]}})
             self.assertEqual(saida["horario"], "PAUSED")
+
+    def test_sem_termos_nao_ha_arquivo(self):
+        c = pronta()
+        c["mascara"].update(termos_proibidos=[], arquivo_no_job=None)
+        self.assertEqual(v.conferir_configuracao(c), ([], []))
+        saida = v.para_job(c)
+        self.assertNotIn("descoberta", saida["config"])
+        self.assertIsNone(saida["arquivo_dos_termos"])
+        self.assertEqual(saida["variaveis"]["termos_proibidos"], "")
+        c["plataforma"]["schema"] = "pessoas"  # a plataforma de um nível só
+        self.assertNotIn("--catalogo", v.para_job(c)["parametros"])
+
+    def test_com_termos_o_arquivo_e_cobrado(self):
+        for valor, esperado in ((None, 1), ("", 1), (v.EM_ABERTO, 0)):
+            with self.subTest(valor=valor):
+                c = pronta()
+                c["mascara"]["arquivo_no_job"] = valor
+                erros, abertos = v.conferir_configuracao(c)
+                self.assertEqual(len(erros), esperado, erros)
+                self.assertEqual("mascara.arquivo_no_job" in abertos, valor == v.EM_ABERTO)
+
+    def test_os_termos_chegam_ao_job(self):
+        """Crítica da fase 5: os termos do passo 6 chegam à descoberta do job, pelo arquivo que o `para-job` monta."""
+        from adaptadores import databricks_job
+        import descoberta
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        saida = v.para_job(pronta())
+        arquivo = tmp / "termos.json"
+        arquivo.write_bytes(json.dumps(saida["arquivo_dos_termos"]["conteudo"]).encode("utf-8"))
+        parametros = list(saida["parametros"])
+        parametros[parametros.index("--termos-proibidos") + 1] = str(arquivo)
+        a = databricks_job.argumentos(parametros)
+        visto = {}
+
+        def rodar(_destino, **k):
+            visto.update(k)
+            return {"ok": True}
+        with mock.patch.object(databricks_job.databricks, "Adaptador", lambda *_a, **_k: object()), \
+                mock.patch.object(databricks_job.job, "rodar", rodar):
+            self.assertEqual(databricks_job.rodar(a, executor=None), {"ok": True})
+        cfg = job._config(visto["config"])
+        self.assertEqual(cfg["descoberta"], {"termos_proibidos": ["sistema de folha"]})
+        self.assertIn(("sistema", "de", "folha"), descoberta.termos_proibidos(["time-ficticio-1"], cfg["descoberta"]))
+        # o arquivo fora do formato faz o job falhar antes de rodar, sem o termo na mensagem
+        arquivo.write_bytes(json.dumps({"termos": ["sistema de folha"]}).encode("utf-8"))
+        r = databricks_job.rodar(a, executor=None)
+        self.assertEqual(r, {"falha": "ler os termos: ValueError"})
+
+    def test_o_para_job_com_campos_em_aberto(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        so_o_painel = pronta()
+        so_o_painel["painel"]["onde"] = v.EM_ABERTO
+        sem_cofre = pronta()
+        sem_cofre["plataforma"]["cofre"] = v.EM_ABERTO
+        for nome, c, codigo, monta in (("pronta", pronta(), 0, True), ("painel", so_o_painel, 2, True),
+                                       ("cofre", sem_cofre, 2, False), ("exemplo", exemplo(), 2, False)):
+            with self.subTest(nome):
+                arq = tmp / f"{nome}.json"
+                arq.write_bytes(json.dumps(c).encode("utf-8"))
+                saida = io.StringIO()
+                with redirect_stdout(saida):
+                    self.assertEqual(v.main(["para-job", "--config", str(arq)]), codigo)
+                self.assertEqual("--segredo-escopo" in saida.getvalue(), monta)
 
     def test_a_linha_de_comando(self):
         tmp = Path(tempfile.mkdtemp())

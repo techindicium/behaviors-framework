@@ -19,6 +19,8 @@
   "configurar.erro.horario": "job.horario: PAUSED ou UNPAUSED (sobe pausado; só o admin liga)",
   "configurar.erro.grupo_minimo": "cadastro.grupo_minimo: {k}. O job suprime os números da empresa dos grupos com menos de {k}; um mínimo maior ainda não chega ao job (A_CONFIRMAR, fase 8), e um menor nunca vale",
   "configurar.para_job": "Parâmetros do job (passo 7), para a implantação:",
+  "configurar.para_job_falta": "O job ainda não se implanta: falta(m) {campos} (A_CONFIRMAR). Preencha e rode de novo.",
+  "configurar.erro.arquivo_dos_termos": "{campo}: com termos proibidos, o caminho, no lugar que o job lê e fora do git, do arquivo deles (ou A_CONFIRMAR)",
   "verificar.real_a_confirmar": "A verificação com a fonte real espera o adaptador da telemetria (fase 3, A_CONFIRMAR). Por enquanto, rode a sintética.",
   "verificar.pasta_de_trabalho": "   Pasta de trabalho: {pasta}",
   "verificar.achado_sintetico": "Verificação sintética: o caminho foi conferido, sem julgamento de verdade.",
