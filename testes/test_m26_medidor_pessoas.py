@@ -392,8 +392,15 @@ class Rodar(unittest.TestCase):
         self.assertEqual(sum(l["tipo"] == "ocorrencia" for l in linhas), confirmadas)
         self.assertTrue(all(l["pessoa_id"] == contrato.pessoa_id("pessoa.ficticia", SAL_FICTICIO) for l in linhas))
         bruto = arq.read_bytes().decode("utf-8")
-        for proibido in ("pessoa.ficticia", "sessao-ficticia", "trecho", "achado", "visto"):
+        for proibido in ("pessoa.ficticia", "sessao-ficticia", "trecho", "achado"):
             self.assertNotIn(proibido, bruto)
+        # D117 (decisão do dono do produto, 2026-11-25): o texto entra só nos dois campos, a citação e o achado do julgamento
+        # ("visto", aqui), e em nenhum outro
+        for l in linhas:
+            fora = {k: v for k, v in l.items() if k not in ("evidencia", "justificativa")}
+            self.assertNotIn("visto", json.dumps(fora, ensure_ascii=False))
+        self.assertTrue(all(l.get("justificativa") == "visto" for l in linhas if l["tipo"] == "ocorrencia"
+                            and l["julgado_por"] == "modelo"))
         codigo, tela = self.cli("relatorio", "--consolidado", str(arq), "--pasta", str(self.tmp / "relatorios"))
         self.assertEqual((codigo, tela), (0, ["relatorios: 1"]))
         texto = (self.tmp / "relatorios" / "conversa-01.md").read_bytes().decode("utf-8")

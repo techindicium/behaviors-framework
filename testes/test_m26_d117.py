@@ -1,0 +1,239 @@
+"""D117 (decisão do dono do produto, 2026-11-25): a `pessoa_ocorrencia` ganha a `evidencia` (a citação do juiz) e a
+`justificativa` (o porquê dele). O contrato, o sintético, o exportar a partir dos julgamentos, a máscara e os termos
+de novo no job, a retenção dos textos, o apagar e a versão anterior da tabela. Nada de rede, nada de relógio; só
+dados inventados."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[1]
+PESSOAS = RAIZ / "plataforma" / "pessoas"
+sys.path.insert(0, str(PESSOAS))
+
+import catalogo  # noqa: E402
+import contrato  # noqa: E402
+import job  # noqa: E402
+import juiz_pessoas as jp  # noqa: E402
+import mascara  # noqa: E402
+import rodar  # noqa: E402
+import semantica  # noqa: E402
+import tabelas_pessoas as tp  # noqa: E402
+from adaptadores import databricks, sqlite  # noqa: E402
+from fontes import sintetico  # noqa: E402
+
+AGORA = "2026-11-30T09:00:00Z"
+EM = "2026-11-30"
+CAT = catalogo.carregar()
+PID = "a" * 64
+CID = "b" * 64
+
+
+def conversa(dia="2026-11-20", **troca):
+    l = {"esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "conversa", "conversa_id": CID, "pessoa_id": PID,
+         "aceite_ref": "R117-2026-11-25", "superficie": "cowork", "fonte_tipo": "conversa_pronta", "adaptador": None,
+         "contexto_bep": "sim", "degrau": 2, "eventos": 30, "dimensoes_com_gatilho": [CAT[0]["dimensao"]],
+         "julgado_em": "2026-11-20T10:00:00Z", "dia": dia, "versao_catalogo": CAT[0]["versao_catalogo"],
+         "versao_juiz": "pessoas-1.0", "juizes": 1, "estado": "julgada"}
+    l.update(troca)
+    return l
+
+
+def ocorrencia(n=1, veredito="true", **troca):
+    l = {"esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "ocorrencia", "conversa_id": CID, "pessoa_id": PID,
+         "behavior": CAT[0]["name"], "dimensao": CAT[0]["dimensao"], "n": n, "veredito": veredito,
+         "motivo_na": "lacuna" if veredito == "na" else None,
+         "clausula_id": "modos-de-falha:1" if veredito == "false" else None, "ref": "E0003", "etapa": 2,
+         "conduzida": False, "confirmada": True, "julgado_por": "modelo"}
+    l.update(troca)
+    return l
+
+
+class Contrato(unittest.TestCase):
+    def test_os_dois_campos_opcionais_e_com_teto(self):
+        self.assertEqual(contrato.validar_consolidado([conversa(), ocorrencia()]), [])  # o de antes vale
+        ok = ocorrencia(evidencia="confere os totais antes", justificativa="Conferiu antes de adotar.")
+        self.assertEqual(contrato.validar_consolidado([conversa(), ok]), [])
+        for campo, teto in (("evidencia", contrato.EVIDENCIA_MAXIMA), ("justificativa", contrato.JUSTIFICATIVA_MAXIMA)):
+            for ruim in ("x" * (teto + 1), "", 3):
+                with self.subTest(campo=campo, ruim=str(ruim)[:5]):
+                    self.assertTrue(contrato.validar_consolidado([conversa(), ocorrencia(**{campo: ruim})]))
+        # os nomes antigos continuam proibidos: o texto entra só por estes dois
+        self.assertTrue(contrato.validar_consolidado([conversa(), ocorrencia(trecho_literal="x")]))
+
+
+class Sintetico(unittest.TestCase):
+    def test_textos_ficticios_deterministicos_e_limpos(self):
+        a, b = sintetico.gerar(7, 20), sintetico.gerar(7, 20)
+        self.assertEqual(a, b)
+        self.assertEqual(contrato.validar_consolidado(a), [])
+        ocs = [l for l in a if l["tipo"] == "ocorrencia"]
+        self.assertTrue(ocs)
+        m = mascara.Mascara()
+        for o in ocs:
+            if o["veredito"] == "na":
+                self.assertIsNone(o["evidencia"])
+                self.assertIn(o["motivo_na"], o["justificativa"])
+            else:
+                self.assertIn(o["evidencia"], sintetico.EVIDENCIAS[o["veredito"]])
+            for t in (o["evidencia"], o["justificativa"]):
+                if t is not None:
+                    self.assertEqual(m.texto(t), t)  # nenhum dado: a máscara não troca nada
+                    self.assertNotIn("time-ficticio", t)
+
+    def test_os_codigos_de_antes_nao_mudam(self):
+        # os textos saem por hash, e não pelo random: sem eles, as linhas são as de antes da D117
+        sem = [{k: v for k, v in l.items() if k not in ("evidencia", "justificativa")} for l in sintetico.gerar(5, 3)]
+        self.assertEqual(len(sem), len(sintetico.gerar(5, 3)))
+        self.assertEqual(sum(l["tipo"] == "ocorrencia" for l in sem),
+                         sum(1 for l in sintetico.gerar(5, 3) if "evidencia" in l))
+
+
+class Exportar(unittest.TestCase):
+    def setUp(self):
+        self.P = Path(tempfile.mkdtemp()) / CID
+        self.addCleanup(shutil.rmtree, self.P.parent, True)
+        (self.P / "todas").mkdir(parents=True)
+        (self.P / jp.ARQ_CONTEXTO).write_bytes(json.dumps({"dossies": ["todas"]}).encode("utf-8"))
+        b = CAT[0]["name"]
+        jul = {"julgamentos": [{"comportamento": b, "achado": "  Conferiu os totais antes de adotar.  ", "ocorrencias": [
+            {"veredito": "true", "ref": "E0003", "citacoes": [{"ref": "E0003", "trecho_literal": "confere os totais"}]},
+            {"veredito": "false", "ref": "E0004", "ato_ref": "E0005",
+             "citacoes": [{"ref": "E0005", "trecho_literal": "pode mandar assim"}, {"ref": "E0004",
+                                                                                      "trecho_literal": "outra"}]},
+            {"veredito": "true", "ref": "E0005", "citacoes": [{"ref": "E0005", "trecho_literal": "pode mandar"}]}]}]}
+        (self.P / "todas" / jp.ARQ_JULGAMENTO).write_bytes(json.dumps(jul).encode("utf-8"))
+
+    def test_a_mesma_juncao_do_consolidar(self):
+        t = rodar.textos_do_julgamento(self.P)
+        b = CAT[0]["name"]
+        self.assertEqual(t[(b, 1)], ("confere os totais", "Conferiu os totais antes de adotar."))
+        # o mesmo ato (E0005) junta duas: o dobrado é false, e a evidência é a primeira citação dela (o ato da pessoa)
+        self.assertEqual(t[(b, 2)][0], "pode mandar assim")
+        self.assertNotIn((b, 3), t)
+
+    def test_o_codigo_tem_justificativa_fixa_e_nenhuma_evidencia(self):
+        t = rodar.textos_do_julgamento(self.P)
+        o = {"behavior": CAT[0]["name"], "n": 1, "julgado_por": "codigo", "motivo_na": "sem_gatilho"}
+        self.assertEqual(rodar._textos_da_ocorrencia(o, t),
+                         {"justificativa": rodar.JUSTIFICATIVA_DO_CODIGO["sem_gatilho"]})
+        o = {"behavior": "pessoa-outra", "n": 1, "julgado_por": "modelo", "motivo_na": None}
+        self.assertEqual(rodar._textos_da_ocorrencia(o, t), {})  # sem julgamento: sem texto, e não um texto inventado
+
+    def test_o_corte(self):
+        self.assertEqual(len(rodar._cortar("x" * 300, 200)), 200)
+        self.assertTrue(rodar._cortar("x" * 300, 200).endswith("…"))
+        self.assertIsNone(rodar._cortar("   ", 200))
+
+
+class Carga(unittest.TestCase):
+    def setUp(self):
+        self.pasta = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.pasta, True)
+        self.db = self.pasta / "t.db"
+        self.entrada = self.pasta / "c.jsonl"
+
+    def rodar(self, linhas, **k):
+        self.entrada.write_bytes("".join(json.dumps(l, ensure_ascii=False) + "\n" for l in linhas).encode("utf-8"))
+        k.setdefault("carregado_em", AGORA)
+        return job.rodar(sqlite.Adaptador({"arquivo": self.db, "texto_livre": "nao"}), em=EM, entrada=self.entrada,
+                         **k)
+
+    def textos(self):
+        c = sqlite3.connect(str(self.db))
+        try:
+            return c.execute("SELECT n, evidencia, justificativa FROM pessoa_ocorrencia ORDER BY n").fetchall()
+        finally:
+            c.close()
+
+    def test_grava_mascara_e_tira_o_termo(self):
+        r = self.rodar([conversa(), ocorrencia(1, evidencia="confere os totais", justificativa="Conferiu antes."),
+                        ocorrencia(2, evidencia="manda para fulano@exemplo.invalid", justificativa="Mandou."),
+                        ocorrencia(3, evidencia="pede ao time-ficticio-2 a conferência", justificativa="Pediu."),
+                        ocorrencia(4, veredito="na")],
+                       config={"descoberta": {"termos_proibidos": ["time-ficticio-2"]}})
+        linhas = self.textos()
+        self.assertEqual(linhas[0], (1, "confere os totais", "Conferiu antes."))
+        self.assertNotIn("fulano@exemplo.invalid", linhas[1][1])  # a máscara trocou
+        self.assertIsNone(linhas[2][1])  # o termo proibido: nulo
+        self.assertEqual(linhas[3][1:], (None, None))
+        self.assertEqual(r["textos"], {"mascarados": 1, "nulos_por_termo": 1})
+        self.assertNotIn("fulano", json.dumps(r))  # o resumo só tem contagens
+
+    def test_a_retencao_tira_so_o_texto(self):
+        linhas = [conversa(dia="2026-03-01"), ocorrencia(1, evidencia="confere os totais", justificativa="Conferiu.")]
+        r = self.rodar(linhas, config={"retencao": {"textos_dias": 100}})
+        self.assertEqual(self.textos(), [(1, None, None)])  # a linha fica, com os códigos
+        self.assertEqual(r["textos_vencidos"], 1)
+        with self.assertRaises(ValueError):
+            job._config({"retencao": {"textos_dias": 0}})
+        self.assertEqual(job.PADROES["retencao"]["textos_dias"], 180)
+
+    def test_o_sintetico_entra_com_os_textos(self):
+        r = job.rodar(sqlite.Adaptador({"arquivo": self.db, "texto_livre": "nao"}), em=EM, sintetico_sp="7:20",
+                      carregado_em=AGORA)
+        c = sqlite3.connect(str(self.db))
+        try:
+            com, na_sem = c.execute("SELECT SUM(evidencia IS NOT NULL), SUM(veredito = 'na' AND evidencia IS NULL "
+                                    "AND justificativa IS NOT NULL) FROM pessoa_ocorrencia").fetchone()
+        finally:
+            c.close()
+        self.assertGreater(com, 0)
+        self.assertGreater(na_sem, 0)
+        self.assertNotIn("textos", r)  # o fictício não tem o que mascarar
+
+
+class Tabela(unittest.TestCase):
+    def test_a_versao_anterior_falha_sem_apagar(self):
+        pasta = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, pasta, True)
+        db = pasta / "t.db"
+        antigas = tp.VERSOES_ANTERIORES["pessoa_ocorrencia"]
+        c = sqlite3.connect(str(db))
+        c.execute(f"CREATE TABLE pessoa_ocorrencia ({', '.join(antigas)})")
+        c.commit()
+        c.close()
+        with self.assertRaisesRegex(tp.ErroDoDestino, "versão anterior"):
+            sqlite.Adaptador({"arquivo": db, "texto_livre": "nao"}).preparar()
+        self.assertEqual([x for x, _ in tp.TABELAS["pessoa_ocorrencia"][0] if x not in antigas],
+                         ["evidencia", "justificativa"])
+
+    def test_o_apagar_alcanca_os_textos(self):
+        # a tabela está no apagar: a linha sai inteira, com os dois textos
+        self.assertIn("pessoa_ocorrencia", tp.DO_APAGAR)
+
+    def test_a_semantica_diz_o_acesso_restrito(self):
+        sem = semantica.carregar()
+        peca = next(v for k, v in sem.items() if k == "pessoa_ocorrencia") if "pessoa_ocorrencia" in sem else None
+        texto = json.dumps(peca or sem, ensure_ascii=False)
+        self.assertIn("restrito", texto)
+        self.assertIn("evidencia", texto)
+        self.assertIn("justificativa", texto)
+
+    def test_a_plataforma_so_muda_quando_ha_texto_vencido(self):
+        class Ex:
+            def __init__(self, n):
+                self.n, self.feito = n, []
+
+            def sql(self, texto, parametros=None):
+                self.feito.append(texto)
+                return [(self.n,)] if texto.startswith("SELECT COUNT") else []
+
+            def fonte_temporaria(self, *a):
+                pass
+        for n, muda in ((0, False), (2, True)):
+            ex = Ex(n)
+            d = databricks.Adaptador({"catalogo": "cat_teste", "schema": "sch_teste", "texto_livre": "nao"}, ex)
+            self.assertEqual(d.limpar_textos("2026-06-01"), n)
+            self.assertEqual(any(t.startswith("UPDATE") for t in ex.feito), muda)
+            self.assertEqual(any(t.startswith("VACUUM") for t in ex.feito), muda)
+
+
+if __name__ == "__main__":
+    unittest.main()

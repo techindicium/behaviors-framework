@@ -54,7 +54,8 @@
   },
   "pessoa_ocorrencia": {
    "tipo": "tabela",
-   "descricao": {"pt": "Cada ocorrência confirmada de um behavior de pessoas numa conversa: se a pessoa praticou, teve a oportunidade e não praticou, ou se não se aplica. Sem trecho, sem achado e sem o nível da pessoa no momento.", "en": null},
+   "descricao": {"pt": "Cada ocorrência confirmada de um behavior de pessoas numa conversa: se a pessoa praticou, teve a oportunidade e não praticou, ou se não se aplica. Leva a evidência (a citação do juiz) e a justificativa dele, mascaradas (D117, decisão do dono do produto de 2026-11-25), e por isso o acesso é restrito a quem pode ver esse tipo de dado: o time de enablement lê só os agregados e a descoberta, e a consulta individual passa pelo registro de acessos. Sem o nível da pessoa no momento.", "en": null},
+   "acesso": {"pt": "Restrito: só quem pode ver a evidência e a justificativa das conversas de uma pessoa (D117). Os dois textos vencem pela retenção (textos_dias, pelo dia da conversa) e saem com o apagar da pessoa.", "en": null},
    "grao": {"pt": "Uma ocorrência confirmada de um behavior numa conversa julgada.", "en": null},
    "chave": ["conversa_id", "comportamento", "n"],
    "relacoes": [
@@ -78,6 +79,8 @@
     "etapa": {"descricao": {"pt": "A etapa do BEP em que o ato aconteceu, de 1 a 6, ou nula fora de uma etapa.", "en": null}, "formato": "inteiro ou nulo", "de_onde": "consolidado-pessoa/1: etapa"},
     "conduzida": {"descricao": {"pt": "Se a prática foi conduzida pelo BEP naquela etapa; a conduzida não conta para o nível observado.", "en": null}, "formato": "lógico", "de_onde": "consolidado-pessoa/1: conduzida"},
     "julgado_por": {"descricao": {"pt": "Se o veredito saiu do código ou do modelo.", "en": null}, "formato": "texto ou nulo", "valores": ["codigo", "modelo"], "de_onde": "consolidado-pessoa/1: julgado_por"},
+    "evidencia": {"descricao": {"pt": "O trecho da conversa que é a evidência do veredito: a citação literal do juiz, conferida no evento (no oportunidade, o ato da pessoa), mascarada na conversa e de novo na carga. Nula no na sem prova (o que o código marca) e depois da retenção. Acesso restrito (D117).", "en": null}, "formato": "texto até 200 caracteres ou nulo", "de_onde": "consolidado-pessoa/1: evidencia (a primeira citação do julgamento)"},
+    "justificativa": {"descricao": {"pt": "O porquê do juiz para o veredito do behavior na conversa (o achado), mascarado na carga; no na que o código marca, o motivo fixo. O texto com um termo proibido sai nulo. Nula depois da retenção. Acesso restrito (D117).", "en": null}, "formato": "texto até 1000 caracteres ou nulo", "de_onde": "consolidado-pessoa/1: justificativa (o achado do julgamento)"},
     "carregado_em": {"descricao": {"pt": "Quando a carga gravou a linha.", "en": null}, "formato": "data e hora UTC", "de_onde": "a carga"}
    }
   },

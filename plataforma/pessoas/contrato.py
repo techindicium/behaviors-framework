@@ -318,6 +318,10 @@ def _inteiro(v, minimo: int = 0) -> bool:
     return isinstance(v, int) and not isinstance(v, bool) and v >= minimo
 
 
+# D117: os tetos dos dois textos da ocorrência (a citação do juiz vai até 200; a justificativa é o `achado`)
+EVIDENCIA_MAXIMA = 200
+JUSTIFICATIVA_MAXIMA = 1000
+
 # campo → conferência do valor; a lista é fechada: chave fora dela é erro
 CAMPOS_CONVERSA = {
     "esquema": lambda v: v == ESQUEMA_CONSOLIDADO,
@@ -359,6 +363,11 @@ CAMPOS_OCORRENCIA = {
     "conduzida": lambda v: isinstance(v, bool),
     "confirmada": lambda v: isinstance(v, bool),
     "julgado_por": lambda v: v in ("codigo", "modelo"),
+    # D117 (decisão do dono do produto, 2026-11-25): a evidência (a citação literal do juiz, conferida no evento e mascarada) e
+    # a justificativa (o porquê do juiz, mascarado). Opcionais: o consolidado de antes delas continua valendo. O job
+    # mascara e confere os termos de novo antes de gravar
+    "evidencia": lambda v: v is None or (isinstance(v, str) and 0 < len(v) <= EVIDENCIA_MAXIMA),
+    "justificativa": lambda v: v is None or (isinstance(v, str) and 0 < len(v) <= JUSTIFICATIVA_MAXIMA),
 }
 OBRIGATORIOS_CONVERSA = ("esquema", "tipo", "conversa_id", "pessoa_id", "aceite_ref", "superficie", "fonte_tipo",
                          "contexto_bep", "degrau", "eventos", "dimensoes_com_gatilho", "julgado_em", "dia",
@@ -390,7 +399,8 @@ def validar_consolidado(linhas: list[dict]) -> list[str]:
             continue
         for k in l:
             if k in PROIBIDOS:
-                erros.append(f"linha {n}: campo proibido `{k}` (o consolidado não leva texto, achado nem identidade)")
+                erros.append(f"linha {n}: campo proibido `{k}` (o consolidado só leva o texto da evidência e da "
+                             "justificativa, D117, e nunca a identidade)")
             elif k not in campos:
                 erros.append(f"linha {n}: campo fora da lista `{k[:40]}`")
         for k in obrig:

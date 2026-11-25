@@ -12,7 +12,10 @@
 #   consolidado-pessoa/1 exportado pelo rodar.py, parâmetro entrada=<caminho num volume>). Vazio deixa a fonte fora.
 # - O consolidado só leva números, códigos e pseudônimos; a linha fora do contrato vai para
 #   capacitacao_carga_recusada com um código fechado, nunca com o valor.
-# - O texto livre fica desligado e fixo (--texto-livre nao): na fase 1 as tabelas de pessoas não gravam texto.
+# - O texto livre fica desligado e fixo (--texto-livre nao). A exceção é a D117 (decisão do dono do produto, 2026-11-25): a
+#   pessoa_ocorrencia leva a evidencia e a justificativa do juiz, mascaradas e conferidas de novo na carga, com
+#   acesso restrito; os dois textos vencem pela retenção textos_dias (180 no padrão) e saem com o apagar. A tabela
+#   da versão anterior (sem as duas colunas) faz o job falhar sem apagar: recriar é com o OK do dono do produto.
 # - O schema fica com 17 tabelas do BEP de pessoas: as três da descoberta (abaixo), o catálogo (comportamento_catalogo), as quatro individuais
 #   (pessoa, conversa_julgada, pessoa_ocorrencia, pessoa_nivel_observado), as quatro da empresa (capacitacao_pratica,
 #   _nivel, _cobertura, _frente) e as cinco de controle (capacitacao_carga_estado, _carga_recusada,

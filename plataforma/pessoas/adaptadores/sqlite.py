@@ -151,6 +151,13 @@ class Adaptador(Destino):
     def gravar_nivel(self, linhas: list[dict]) -> None:
         self._gravar_por_merge("pessoa_nivel_observado", linhas, "o nível observado não entrou")
 
+    def limpar_textos(self, antes_de: str) -> int:
+        mudou = []
+        self._transacao("a retenção dos textos não entrou", lambda c: mudou.append(c.execute(
+            "UPDATE pessoa_ocorrencia SET evidencia = NULL, justificativa = NULL WHERE dia < ? AND "
+            "(evidencia IS NOT NULL OR justificativa IS NOT NULL)", (antes_de,)).rowcount))
+        return mudou[0]
+
     def _gravar_por_merge(self, nome: str, linhas: list[dict], rotulo: str) -> None:
         colunas, chave = TABELAS[nome]
         self._transacao(rotulo, lambda c: c.executemany(_merge(nome, colunas, chave), _linhas(colunas, linhas)))
