@@ -1,19 +1,20 @@
 # Estado da construção
 
-**Última atualização:** 2026-11-25, fases 3 a 6 juntas na `construcao`; as pontas da junção ligadas na `integracao-3a6`.
+**Última atualização:** 2026-11-25, fases 3 a 6, a junção e a D122 na `construcao`; a fase 7 (a crítica por outra sessão) é a próxima.
 
 ## Onde está
 
 - **Branch:** `construcao`, a partir da `main` (o histórico extraído do `techindicium/bep`, branch `fatia-15`, commit 1a9a872, por `git filter-repo`).
 - **Remoto:** `techindicium/behaviors-framework` (privado; criado como behaviors-pessoas e renomeado em 2026-11-25). A `main` só recebe por PR, mesclado pelo dono do produto.
-- **Suíte:** 750 testes, OK (Python 3.13, Windows), depois da saída do consentimento.
+- **Suíte:** 1020 testes, OK (Python 3.13, Windows), com as fases 3 a 6, a junção e a D122.
+- **Pasta local:** `behaviors-framework/` (renomeada da `behaviors-pessoas/` em 2026-11-25).
 
 ## As fases
 
 | Fase | O quê | Estado |
 |---|---|---|
 | 1 | Inventário | feita (fora deste repositório, na pasta de construção do BEP) |
-| 2 | Extração, local, suíte verde | **feita**; falta o OK para o GitHub |
+| 2 | Extração, local, suíte verde | **feita**, no GitHub |
 | 3 | Adaptadores de telemetria agnósticos e o genérico por mapeamento | **feita**; a telemetria real fica na fase 8 |
 | 4 | O modelo pela conta da empresa, com o modo de sessão e o custo por rodada | **feita**; a prova real fica na fase 8 |
 | 5 | Skills `configurar` (8 passos, terminando na verificação) e `construir-behavior` | **feita**; a verificação real fica na fase 8 |
@@ -178,6 +179,21 @@ As pontas que a fase 5 deixou esperando as fases 3, 4 e 6, ligadas:
 - o mapeamento lido de arquivo (caminho) não é conferido pelo `conferir` (ele não lê arquivos); só o `para-job` e a verificação real o leem;
 - a configuração de verdade em `instalacao/local/`, se já existir no formato da fase 5, precisa das seções novas.
 
+## D122: a contagem por forma de cada shadow behavior (2026-11-25, branch `d122-forma`)
+
+Decisão do dono do produto, pedida pela orquestradora do BEP (texto em `docs/02-decisoes-de-design.md` do BEP). Commits 73d493b e b5fb606.
+- **A tabela publicada `descoberta_forma`** (18 tabelas no total): uma linha por grupo × forma × recorte (`mes`, ou `janela`, o total, que se distingue pelo `recorte`), com as ocorrências do sorteio, a % no grupo (só na janela), as pessoas em faixa e a supressão na escrita (`descoberta.contar_formas`, chamada pela publicação e pela republicação do apagar). Sem pessoa, área, time, conversa nem ref. Camada semântica em pt e en.
+- **O universo:** só os grupos `visivel` ou `ja_no_catalogo` com 3 pessoas ou mais; o grupo escondido, o promovido abaixo de 3 e o alerta não têm linha. A forma crítica do catálogo nunca tem linha, mas conta escondida na supressão (ela soma no total do grupo).
+- **A supressão:** o `k` é `descoberta.k_formas`, padrão 3 (só aceita 3 ou mais). A complementar (`agregados._complementar`, que ganhou o parâmetro `ordem`) roda entre as formas de cada lado (`parece`), entre as formas do grupo e entre os meses, até nada mudar.
+- **Dois desvios da letra da D122, a favor da privacidade** (o teste de álgebra exata pegou os dois): a complementar também dentro de cada `parece`, porque a `descoberta_candidato` publica as ocorrências boas e más, que são somas exatas das formas de cada lado; e a forma com a janela escondida não tem linha por mês, porque os meses repartiriam um total que pode ser público.
+- **O painel:** a consulta `07b_shadow_formas_contagem` e a contagem e a % de cada forma na seta do ranking e nas formas agrupadas do detalhe.
+- **Testes:** `test_d122_descoberta_forma` (15, com k=3 e k=5): prova por álgebra exata (frações e posto) que nenhuma combinação das linhas publicadas, com o total, a soma boa e a soma má do grupo, fixa uma célula escondida que a `descoberta_candidato` sozinha já não fixasse; 60 grupos sorteados com semente fixa; e um teste que mostra que o checador pega o vazamento com a complementar desligada.
+
+**A_CONFIRMAR (dono do produto):**
+- o `k` das formas: 3 (o recomendado) ou 5 (com 5, quase toda forma de um grupo de 3 a 4 pessoas fica oculta). O exemplo de implantação não tem variável para ele;
+- o filtro dos trechos por forma (proposta da D122): não construído. É barato: a `descoberta_ocorrencia` já guarda a forma em `candidato_id`; o filtro iria só no caminho restrito e só para forma publicada;
+- **um vazamento anterior à D122:** quando uma forma é a única do seu lado (`parece`) num grupo, a contagem dela já sai na `descoberta_candidato` (as ocorrências boas ou más), mesmo abaixo de k; o mesmo pode valer para a forma crítica do catálogo. A tabela nova não piora isso. Corrigir pede mudar a `descoberta_candidato` (por exemplo, suprimir as ocorrências boas e más com a mesma regra).
+
 ## Pendências conhecidas (do inventário)
 
 1. ~~**O sal só com cadastro.**~~ Resolvida na fase 3: lido sempre que há pessoa a pseudonimizar.
@@ -193,4 +209,14 @@ As pontas que a fase 5 deixou esperando as fases 3, 4 e 6, ligadas:
 
 > Leia este repositório inteiro como adversária. Procure: dado real no git (nome, e-mail, valor, conversa) inclusive no histórico; o nome de uma ferramenta fora do adaptador dela; tabela sem camada semântica; caminho em que o sal ou um segredo apareça; caminho em que um texto sem máscara chegue ao juiz, à descoberta ou a uma tabela; supressão de grupo pequeno que se fure por soma ou por diferença entre versões; teste que passa sem provar o que diz. Para cada achado: arquivo e linha, o cenário que falha e a gravidade. Não corrija; devolva a lista.
 
-(A ser completado ao fim da fase 6, com o que as fases 3 a 6 trouxerem.)
+**O que ler:** a branch `construcao` no `techindicium/behaviors-framework` (o commit está no aviso do dono do produto ao abrir a sessão), inteira, com o histórico (`git log -p`), a começar por este `ESTADO.md`, o `README.md`, o `instalacao/GUIA.md` e o `plataforma/pessoas/FORMATO.md`. Rodar a suíte (`python -I -m unittest discover -s testes -t testes`) e o validador do catálogo é permitido; chamar rede, modelo ou a plataforma de dados não.
+
+**Onde as fases 3 a 6 e a D122 pedem mais atenção:**
+- **a telemetria** (`plataforma/monitoramento/adaptadores/otlp_arquivo.py` e `generico.py`, `plataforma/pessoas/fontes/configuracao.py` e `sonda.py`): um mapeamento ou um arquivo que traga texto sem máscara até o juiz, uma identidade que escape da `Ligacao` (gente fora do cadastro), a sonda levando texto ou identidade na saída;
+- **o modelo** (`modelo.py`, `modelo_juiz.py`, `adaptadores/modelo_*.py`, a parte do juiz no `job.py`): a credencial em erro, log, resumo, teste ou corpo de pedido; o dossiê que vai ao modelo sem a máscara; a resposta do modelo aceita sem conferência; o custo que some numa falha;
+- **as skills** (`skills/configurar/scripts/verificar.py`, os modos `--real` e `--juiz api`, e o `para-job`): segredo ou identidade na saída; um valor que parece segredo e passa no `conferir`; o que o `para-job` devolve para gravar no volume;
+- **a descoberta e a D122** (`descoberta.py`, `contar_formas`, a `descoberta_forma`, a `descoberta_candidato`): o rascunho `candidato` com texto fora da máscara; a supressão das formas furada por soma entre formas, entre meses, entre os lados (`parece`) ou entre duas publicações (antes e depois de um apagar); o vazamento anterior anotado na seção da D122;
+- **o painel** (`painel/consultas/`, `c1-behaviors.html`, `montar.py`): uma consulta agregada que leia tabela individual, ou que some faixa; os trechos com menos de 5 pessoas; o que a conta que compartilha o painel enxerga;
+- **os textos** (`plataforma/pessoas/textos/pt.json`, `textos.py`): texto de saída solto no código, ou que carregue dado.
+
+**Como devolver:** uma lista; para cada achado, o arquivo e a linha, o cenário que falha, a gravidade (bloqueante, importante, menor) e se já está anotado como A_CONFIRMAR neste arquivo. Não corrija.
