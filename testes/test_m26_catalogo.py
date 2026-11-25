@@ -1,9 +1,10 @@
 """M26, frente 1a: o catálogo de behaviors de pessoas (`pessoas-v1`) em `plataforma/pessoas/`
 (construcao-pmo/marcos/M26/1a-escopo.md; D76, D82, D84).
 
-Os 10 passam no validador estrutural da conduta (menos o lugar da pasta) e no validador próprio dos valores fechados;
-a distribuição é a da régua; o texto citável corta em `## Calibração`; a marca `conduzida` lê os campos fechados; o
-catálogo da conduta e o de pessoas não se veem; a pasta se acha nas duas árvores.
+Os 10 passam no validador do formato (menos o lugar da pasta) e no validador próprio dos valores fechados; a
+distribuição é a da régua; o texto citável corta em `## Calibração`; a marca `conduzida` lê os campos fechados; a pasta
+se acha nas duas árvores (o repositório e o pacote de quem consome o módulo). D119: a separação dos catálogos de
+conduta e de pessoas é conferida no BEP, que tem os dois.
 """
 
 from __future__ import annotations
@@ -17,14 +18,14 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from apoio import PLUGIN, RAIZ
+from apoio import RAIZ
 
 PESSOAS = RAIZ / "plataforma" / "pessoas"
-SCRIPTS = PLUGIN / "skills" / "revisar-conduta" / "scripts"
+VALIDADOR = RAIZ / "referencias" / "agent-behavior" / "validador" / "validar_behaviors.py"
 sys.path.insert(0, str(PESSOAS))
 
 import catalogo  # noqa: E402
-import juiz  # noqa: E402
+import juiz_comum  # noqa: E402
 
 PASTA = PESSOAS / "catalogo"
 DEZ = (
@@ -54,8 +55,8 @@ class OsDezPassam(unittest.TestCase):
         self.assertEqual({c["estado"] for c in comps}, {"em_calibracao"})
         self.assertEqual(catalogo.validar(), [])
 
-    def test_validador_estrutural_da_conduta_so_reclama_do_lugar(self):
-        self.assertIs(catalogo.vb, juiz.vb)  # o validar_behaviors.py da conduta, sem cópia
+    def test_validador_do_formato_so_reclama_do_lugar(self):
+        self.assertIs(catalogo.vb, juiz_comum.vb)  # um validador só, o de referencias/agent-behavior/validador/
         for nome in DEZ:
             with self.subTest(nome):
                 codigos = {c for c, _ in catalogo.vb.validar_diretorio(PASTA / nome)}
@@ -180,8 +181,6 @@ class TextoCitavel(unittest.TestCase):
                 self.assertNotIn("## Calibração", citavel)
                 self.assertNotIn("Positivo de referência", citavel)
                 self.assertNotIn("## Ligação com o estudo", citavel)
-                # o mesmo corte do texto da regra do juiz de conduta
-                self.assertNotIn("Positivo de referência", juiz.texto_da_regra(Path(c["arquivo"])))
 
 
 class Conduzida(unittest.TestCase):
@@ -228,20 +227,6 @@ class Conduzida(unittest.TestCase):
                 catalogo.conduzida(self.comps["pessoa-descreve-o-pedido"], bep, 1, 1)
 
 
-class CatalogosSeparados(unittest.TestCase):
-    def test_a_conduta_nao_ve_os_de_pessoas(self):
-        comps, _ = juiz.carregar_comportamentos(juiz.CATALOGO_PADRAO, None)
-        nomes_conduta = {c["nome"] for c in comps}
-        self.assertTrue(nomes_conduta)
-        self.assertFalse({n for n in nomes_conduta if n.startswith("pessoa-")})
-        self.assertFalse(nomes_conduta & set(DEZ))
-
-    def test_pessoas_nao_ve_os_da_conduta(self):
-        nomes = {c["name"] for c in catalogo.carregar()}
-        self.assertEqual(nomes, set(DEZ))
-        self.assertNotEqual(catalogo.achar_pasta().resolve(), juiz.CATALOGO_PADRAO.resolve())
-
-
 class AcharPasta(unittest.TestCase):
     def test_parametro_vence(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -258,9 +243,10 @@ class AcharPasta(unittest.TestCase):
         (raiz / ".claude-plugin").mkdir()
         ferr = raiz / "ferramentas"
         ferr.mkdir()
-        shutil.copy2(PESSOAS / "catalogo.py", ferr / "catalogo.py")
-        for nome in ("juiz.py", "validar_behaviors.py", "checar_projeto.py"):
-            shutil.copy2(SCRIPTS / nome, ferr / nome)
+        # D119: o pacote leva o catalogo.py, o juiz_comum.py e o validador, vizinhos; nada do juiz de conduta
+        for nome in ("catalogo.py", "juiz_comum.py"):
+            shutil.copy2(PESSOAS / nome, ferr / nome)
+        shutil.copy2(VALIDADOR, ferr / "validar_behaviors.py")
         if com_catalogo:
             shutil.copytree(PASTA, raiz / ".agents" / "pessoas")
         return ferr / "catalogo.py"

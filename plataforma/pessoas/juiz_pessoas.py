@@ -7,11 +7,10 @@ Julga a pessoa, e não o agente, numa conversa `conversa/2` já mascarada. O có
     da conduta (`ato_ref`, `clausula`, os motivos do `na`);
   - a segunda leitura escolhe todo `false` e um em três do resto com gatilho, sem sorteio.
 
-Do `juiz.py` da conduta, só funções puras (`IMPORTADAS_DO_JUIZ`; D89 revista na crítica da 7a): cada uma tem teste com
-dados no formato de pessoas. O catálogo vem do `catalogo.py`, nunca do leitor do `juiz.py`.
+Do juiz de conduta do BEP, só funções puras (`IMPORTADAS_DO_JUIZ`; D89 revista na crítica da 7a), copiadas no
+`juiz_comum.py` (D119): cada uma tem teste com dados no formato de pessoas. O catálogo vem do `catalogo.py`.
 
-Imports: só a biblioteca padrão, o `catalogo`, o `contrato` e o `juiz.py` (pelo mesmo ajuste de caminho do
-`catalogo.py`).
+Imports: só a biblioteca padrão, o `catalogo`, o `contrato` e o `juiz_comum` (vizinhos).
 """
 
 from __future__ import annotations
@@ -28,9 +27,9 @@ AQUI = Path(__file__).resolve().parent
 if str(AQUI) not in sys.path:
     sys.path.insert(0, str(AQUI))
 
-import catalogo  # noqa: E402  (também põe o juiz.py no caminho)
+import catalogo  # noqa: E402
 import contrato  # noqa: E402
-import juiz  # noqa: E402
+import juiz_comum as juiz  # noqa: E402  (as peças puras do juiz de conduta, copiadas; D119)
 
 VERSAO_JUIZ = "pessoas-1.0"
 ESQUEMA_JULGAMENTO = "julgamento-pessoa/1"
@@ -41,7 +40,9 @@ LEITURAS = ("primeira", "segunda")
 # D89, revista pela crítica da 7a (F1 a F4): só as funções puras que servem ao formato de pessoas. O
 # `agrupar_falhas` e o `separar_por_confianca` não passaram no teste da F2 (leem `nome` e `ref` da conduta); o
 # `tokens_estimados` só existe a partir da 0.11.1 e entra quando ela chegar a esta base.
-IMPORTADAS_DO_JUIZ = ("dobrar", "texto_visivel", "linhas_do_evento", "faixas")
+# D119: a lista diz toda a verdade (antes, faltavam as duas últimas, que o código já usava).
+IMPORTADAS_DO_JUIZ = ("dobrar", "texto_visivel", "linhas_do_evento", "faixas", "_e_o_evento_inteiro",
+                      "TRECHO_LITERAL_MINIMO")
 
 # ------------------------------------------------------------------------------------------------ os eventos
 

@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-RAIZ = AQUI.parents[3]
+RAIZ = AQUI.parents[2]
 sys.path.insert(0, str(RAIZ / "plataforma" / "pessoas"))
 
 import catalogo  # noqa: E402

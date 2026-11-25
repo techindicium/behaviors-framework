@@ -12,7 +12,7 @@
 #   consolidado-pessoa/1 exportado pelo rodar.py, parâmetro entrada=<caminho num volume>). Vazio deixa a fonte fora.
 # - O consolidado só leva números, códigos e pseudônimos; a linha fora do contrato vai para
 #   capacitacao_carga_recusada com um código fechado, nunca com o valor.
-# - O texto livre fica desligado e fixo (--texto-livre nao). A exceção é a D117 (decisão do dono do produto, 2026-11-25): a
+# - O texto livre fica desligado e fixo (--texto-livre nao). A exceção é a D117 (decisão do produto, 2026-11-25): a
 #   pessoa_ocorrencia leva a evidencia e a justificativa do juiz, mascaradas e conferidas de novo na carga, com
 #   acesso restrito; os dois textos vencem pela retenção textos_dias (180 no padrão) e saem com o apagar. A tabela
 #   da versão anterior (sem as duas colunas) faz o job falhar sem apagar: recriar é com o OK do dono do produto.
@@ -43,12 +43,12 @@
 #   mais (Y1); sem restrito, não há custo. A capacitacao_carga_custo da versão
 #   anterior (com zeros fixos) faz o job falhar sem apagar: recriar é com o OK do admin.
 # - Sobem para o workspace só o módulo de pessoas, a interface de monitoramento (plataforma/monitoramento, que as
-#   fontes de telemetria usam) e quatro arquivos do plugin: juiz.py, validar_behaviors.py e checar_projeto.py (a
-#   pasta scripts da revisar-conduta tem só esses três) e frontmatter.py. Nada do registro.py, nada de conversa.
+#   fontes de telemetria usam) e o validador do formato (referencias/agent-behavior/validador). Desde a D119, as peças
+#   do juiz de conduta que o módulo usa vêm copiadas no juiz_comum.py, e nada do BEP sobe. Nada de conversa.
 # - D115, a ponte de teste da prática: com pratica_repo, o job lê a branch da prática (pratica_branch) do
 #   repositório do registro pela API (adaptadores/origem_github.py, a leitura repetida no módulo, D-P23), só lendo. O
 #   token de leitura e o sal do pseudônimo vêm do cofre (segredo_escopo, com as chaves segredo_token e segredo_sal),
-#   criados à mão; só o dono do produto grava, e ninguém lê o valor. Os três nomes do cofre são variáveis do bundle, fixas na
+#   criados à mão; só o admin grava, e ninguém lê o valor. Os três nomes do cofre são variáveis do bundle, fixas na
 #   implantação (--var segredo_escopo=... etc.), e não parâmetros da rodada (N1 da 7a): quem roda o job não troca o
 #   cofre. Sem cadastro aqui, a dona do projeto entra só pela lista fechada pratica_contas (um JSON conta →
 #   identidade num volume, com o OK dele), com uma pessoa só por pratica_aceite (N2 da 7a: o aceite R<n>-AAAA-MM-DD
@@ -61,8 +61,7 @@ sync:
   paths:
     - ../../plataforma/pessoas
     - ../../plataforma/monitoramento
-    - ../../bep/skills/revisar-conduta/scripts
-    - ../../bep/ferramentas/frontmatter.py
+    - ../../referencias/agent-behavior/validador
 
 variables:
   catalogo:

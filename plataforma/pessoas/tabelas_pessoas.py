@@ -12,7 +12,7 @@ as regras que valem lá valem aqui, escritas de novo:
   carga"): recriar é com o OK do admin;
 - **só o texto da D117:** `conversa_julgada` não tem tokens nem texto; `pessoa_ocorrencia` tem só a `evidencia` (a
   citação do juiz) e a `justificativa` (o porquê dele), mascaradas e conferidas de novo no job, com acesso restrito
-  (decisão do dono do produto, 2026-11-25), e nunca o nível da pessoa no momento (o nível observado mora na tabela dele). Os
+  (decisão do produto, 2026-11-25), e nunca o nível da pessoa no momento (o nível observado mora na tabela dele). Os
   dois textos vencem pelo `dia` (`limpar_textos`), e a linha, com os códigos, fica.
 
 **Recusadas** (E1 da 7a): a linha do consolidado que não passa no `contrato.validar_consolidado` não entra; vai para
@@ -173,7 +173,7 @@ TABELAS = {
          ("encaixe_motivo", "texto"), ("versao_descoberta", "texto")),
         ("variante_id",)),
     # individual (E1): a pessoa e a conversa de cada candidato; só a consulta individual a lê. D118 (decisão do
-    # dono do produto, em continuidade à D117): o time no dia da conversa e o trecho que sustenta o padrão, com o porquê curto
+    # produto, em continuidade à D117): o time no dia da conversa e o trecho que sustenta o padrão, com o porquê curto
     "descoberta_ocorrencia": (
         (("candidato_id", "texto"), ("conversa_id", "texto"), ("grupo_id", "texto"), ("pessoa_id", "texto"),
          ("time_id_no_momento", "texto"), ("motivo", "texto"), ("refs", "texto"), ("dia", "data"),

@@ -98,7 +98,7 @@ MOTIVO_LONGO_DEMAIS = "motivo longo demais"
 ETAPAS_COM_MOTIVO = ("classificador", "juntar")
 PARECIDOS = 10
 DIAS_EM_REVISAO = 30
-# D118 (decisão do dono do produto, em continuidade à D117): a ocorrência leva o trecho que sustenta o padrão e o porquê curto,
+# D118 (decisão do produto, em continuidade à D117): a ocorrência leva o trecho que sustenta o padrão e o porquê curto,
 # nos mesmos tetos da `pessoa_ocorrencia` (`contrato.EVIDENCIA_MAXIMA` e `contrato.JUSTIFICATIVA_MAXIMA`; um teste
 # confere). A conversa inteira nunca entra nas tabelas; o padrão de risco crítico fica sem os dois (S2)
 EVIDENCIA_MAXIMA = 200

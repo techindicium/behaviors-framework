@@ -112,7 +112,7 @@ JSON Lines, uma linha por item, com dois tipos. Sai do `rodar.py exportar` (ou d
 | `esquema` | `"consolidado-pessoa/1"` |
 | `conversa_id` | 64 hexadecimais: o HMAC de `conversa:<id da sessão>` com o sal (`contrato.conversa_id`; o do `pessoa_id` é de `pessoa:<identificador>`) |
 | `pessoa_id` | 64 hexadecimais |
-| `aceite_ref` | `R<n>-AAAA-MM-DD` (a autorização; `R2-2026-11-18` nas conversas do dono do produto), `sintetico`, ou `T<versão do termo>-AAAA-MM-DD`, o aceite do cadastro (`cadastro.aceite_ref`, com o dia em UTC do instante do aceite). Na tabela `pessoa`, o aceite vai nas colunas da §6.1 (`aceite_estado`, `aceite_versao_termo`, `aceite_em`, `revogado_em`, `origem_cadastro`) |
+| `aceite_ref` | `R<n>-AAAA-MM-DD` (a autorização; `R2-2026-11-18` nas conversas do teste), `sintetico`, ou `T<versão do termo>-AAAA-MM-DD`, o aceite do cadastro (`cadastro.aceite_ref`, com o dia em UTC do instante do aceite). Na tabela `pessoa`, o aceite vai nas colunas da §6.1 (`aceite_estado`, `aceite_versao_termo`, `aceite_em`, `revogado_em`, `origem_cadastro`) |
 | `superficie` | a lista do `conversa/2` |
 | `fonte_tipo` | a lista do `conversa/2` |
 | `adaptador` | um `NOME` de `fontes/` (`contrato.ADAPTADORES`: `arquivo`, `sintetico`, `telemetria`), ou nulo (opcional) |
@@ -197,7 +197,7 @@ O que a pessoa vê de si, sem agregado e sem comparação com colegas. Na fase 1
 
 ## A ocorrência da descoberta (`descoberta_ocorrencia`, D118)
 
-A linha de cada candidato da descoberta cega numa conversa. É individual, como a `conversa_julgada`. Desde a D118 (decisão do dono do produto, em continuidade à D117), ela leva mais três colunas:
+A linha de cada candidato da descoberta cega numa conversa. É individual, como a `conversa_julgada`. Desde a D118 (decisão do produto, em continuidade à D117), ela leva mais três colunas:
 
 | Coluna | O que é |
 |---|---|

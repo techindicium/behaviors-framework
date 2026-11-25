@@ -1,4 +1,4 @@
-"""D118 (decisão do dono do produto, 2026-11-25, em continuidade à D117): a `descoberta_ocorrencia` ganha o time da pessoa no
+"""D118 (decisão do produto, 2026-11-25, em continuidade à D117): a `descoberta_ocorrencia` ganha o time da pessoa no
 dia da conversa (`time_id_no_momento`), o trecho que sustenta o padrão (`evidencia`) e o porquê curto
 (`justificativa`), com as regras da D117: a máscara e os termos de novo, nulo com termo, a retenção dos textos, o
 apagar e o acesso restrito; o padrão de risco crítico sem trecho (S2). E a descoberta sintética, com até 12 meses, para

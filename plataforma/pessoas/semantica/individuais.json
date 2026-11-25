@@ -54,7 +54,7 @@
   },
   "pessoa_ocorrencia": {
    "tipo": "tabela",
-   "descricao": {"pt": "Cada ocorrência confirmada de um behavior de pessoas numa conversa: se a pessoa praticou, teve a oportunidade e não praticou, ou se não se aplica. Leva a evidência (a citação do juiz) e a justificativa dele, mascaradas (D117, decisão do dono do produto de 2026-11-25), e por isso o acesso é restrito a quem pode ver esse tipo de dado: o time de enablement lê só os agregados e a descoberta, e a consulta individual passa pelo registro de acessos. Sem o nível da pessoa no momento.", "en": null},
+   "descricao": {"pt": "Cada ocorrência confirmada de um behavior de pessoas numa conversa: se a pessoa praticou, teve a oportunidade e não praticou, ou se não se aplica. Leva a evidência (a citação do juiz) e a justificativa dele, mascaradas (D117, decisão do produto de 2026-11-25), e por isso o acesso é restrito a quem pode ver esse tipo de dado: o time de enablement lê só os agregados e a descoberta, e a consulta individual passa pelo registro de acessos. Sem o nível da pessoa no momento.", "en": null},
    "acesso": {"pt": "Restrito: só quem pode ver a evidência e a justificativa das conversas de uma pessoa (D117). Os dois textos vencem pela retenção (textos_dias, pelo dia da conversa) e saem com o apagar da pessoa.", "en": null},
    "grao": {"pt": "Uma ocorrência confirmada de um behavior numa conversa julgada.", "en": null},
    "chave": ["conversa_id", "comportamento", "n"],

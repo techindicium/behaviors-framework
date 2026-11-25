@@ -2,7 +2,8 @@
 
 A carga da prática caiu no serverless da plataforma de dados (Python abaixo do 3.12) com "f-string expression part
 cannot include a backslash", e a suíte local, no 3.12 ou mais novo, não pegou. Este teste lê cada `.py` de
-plataforma/, bep/ e ferramentas/ com `ast` e recusa, na expressão de um f-string:
+plataforma/, medidor/ e referencias/ (D119: as pastas deste repositório) com `ast` e recusa, na expressão de um
+f-string:
 - a barra invertida;
 - a aspa do próprio f-string (o f-string aninhado com a mesma aspa);
 - o comentário (`#`) e a quebra de linha num f-string de aspa simples.
@@ -16,7 +17,7 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-PASTAS = ("plataforma", "bep", "ferramentas")
+PASTAS = ("plataforma", "medidor", "referencias")
 
 
 def _aspa(segmento: str) -> tuple[str, bool]:

@@ -15,7 +15,7 @@ import sys
 import unittest
 from datetime import datetime, timezone
 
-from apoio import PLUGIN, RAIZ
+from apoio import RAIZ
 
 PLATAFORMA = RAIZ / "plataforma"
 MODULO = PLATAFORMA / "monitoramento"
@@ -522,7 +522,7 @@ TABELA_FORMATO = {
     "sem_resultado_de_ferramenta": "conta", "nome_generico": "conta", "conteudo_cortado": "conta",
     "entrada_de_subagente": "conta", "registros_sem_sessao": "conta", "registros_de_outra_sessao": "conta",
     "superficie_desconhecida": "conta"}
-FORMATO_NA_JUNCAO = RAIZ / "ferramentas" / "juiz_medidor" / "FORMATO.md"
+FORMATO_NA_JUNCAO = RAIZ / "medidor" / "FORMATO.md"  # D119: o contrato conversa/1 veio junto
 
 
 def tabela_do_codigo() -> dict:
@@ -619,34 +619,7 @@ class Lugar(unittest.TestCase):
                              r"\bprint\(", r"dotenv", r"\.env\b", r"\bgetpass\b"):
                 self.assertNotRegex(codigo, proibido, f"{p.name}: {proibido}")
 
-    def test_fora_do_plugin_e_do_pacote(self):
-        self.assertFalse(list(PLUGIN.rglob("monitoramento*")))
-        texto = (RAIZ / "ferramentas" / "pacote_fatia.py").read_text(encoding="utf-8")
-        self.assertNotIn("monitoramento", texto)
-        # M26, 2b1 (D-P1; crítica da aa, ponto 4): fora do plugin, o pacote só leva os LEIA-ME e, da Plataforma, só as
-        # peças da D-P1 do módulo de pessoas, pela lista fechada, com o caminho resolvido (um "../" a mais não passa)
-        spec = importlib.util.spec_from_file_location("pacote_fatia", RAIZ / "ferramentas" / "pacote_fatia.py")
-        pf = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(pf)
-        modulo = (PLATAFORMA / "pessoas").resolve()
-        permitidas = {modulo / n for n in ("catalogo.py", "contrato.py", "nivel_observado.py", "juiz_pessoas.py",
-                                           "juiz-pessoas.md", "catalogo/CATALOGO.md",
-                                           # 0.12.1 (F3 do e2e): o catalogo.py carrega os títulos dos behaviors do
-                                           # catálogo em inglês quando roda; sem eles, o juiz de pessoas não roda
-                                           "catalogo/titulos_en.json")}
-        permitidas |= {p.resolve() for p in (modulo / "catalogo").glob("*/BEHAVIOR.md")}
-        # D116: só na 15, as vizinhas da descoberta no fecho (a máscara da sessão e as instruções dos dois cegos)
-        so_na_15 = {modulo / n for n in ("mascara.py", "primeiros_nomes.py", "agentes/observador.md",
-                                         "agentes/cetico.md")}
-        leia_me = re.compile(r"leia-me-fatia-\d+\.md")
-        for fatia, lista in pf.ENTRA.items():
-            for destino, o in lista.items():
-                caminho = (PLUGIN / o).resolve()
-                if caminho.is_relative_to(PLUGIN.resolve()):
-                    continue
-                if caminho.parent == (RAIZ / "ferramentas").resolve() and leia_me.fullmatch(caminho.name):
-                    continue
-                self.assertIn(caminho, permitidas | (so_na_15 if fatia == 15 else set()), (fatia, destino, o))
+    # D119: o `test_fora_do_plugin_e_do_pacote` (o monitoramento não vai no pacote do plugin) é do BEP e ficou lá.
 
     def test_atributos_num_lugar_so(self):
         self.assertEqual(set(telemetria.ATRIBUTOS["sessao"]), {"session.id"})

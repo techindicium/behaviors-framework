@@ -3,11 +3,13 @@
 - nenhum nome de ferramenta fora de `fontes/`, `adaptadores/` e `instalacao/` ("Code" e "Cowork" são superfícies, e a
   lista de produtos da máscara é dado, não citação);
 - nenhum import de rede fora de `fontes/` e `adaptadores/`;
-- nenhum e-mail nem valor em reais (o `DADO_REAL` do registro) nas fixtures e no módulo, fora de `@exemplo.invalid`;
-- nenhuma fatia da lista `ENTRA` até a 14 leva nada de `plataforma/pessoas/`;
-- de `bep/`, o módulo só importa o `juiz.py`; de `plataforma/tabelas/`, nada (D-P1, D-P23); as peças de código do
-  pacote importam só umas às outras, o `juiz.py` e a biblioteca padrão;
-- o bundle do job sobe só o módulo e os quatro arquivos do plugin (E2 da 7a), pausado e com o texto livre desligado;
+- nenhum e-mail nem valor em reais (o `DADO_REAL`, copiado do registro do BEP) nas fixtures e no módulo, fora de
+  `@exemplo.invalid`;
+- D119: o módulo não importa nada de fora do repositório (o juiz de conduta, o registro, o pacote do BEP) nem monta
+  caminho para a árvore do BEP; de `plataforma/tabelas/`, nada (D-P1, D-P23); as peças de código que o pacote do BEP
+  leva importam só umas às outras, o `juiz_comum` e a biblioteca padrão;
+- o bundle do job sobe só o módulo, o monitoramento e o validador do formato (E2 da 7a, revista na D119), pausado e
+  com o texto livre desligado;
 - nenhum `print` com identidade.
 """
 
@@ -15,32 +17,30 @@ from __future__ import annotations
 
 import ast
 import re
-import sys
 import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 PESSOAS = RAIZ / "plataforma" / "pessoas"
 FIXTURES = RAIZ / "testes" / "fixtures" / "pessoas"
-BUNDLE = RAIZ / "instalacao" / "capacitacao-carga" / "databricks.yml"
-sys.path.insert(0, str(RAIZ / "bep" / "ferramentas"))
-sys.path.insert(0, str(RAIZ / "ferramentas"))
-
-import pacote_fatia  # noqa: E402
-import registro  # noqa: E402
+BUNDLE = RAIZ / "instalacao" / "exemplo-databricks" / "databricks.yml"
+# o mesmo do `registro.DADO_REAL` do BEP (bep/ferramentas/registro.py, 1a9a872)
+DADO_REAL = re.compile(r"R\$\s*\d|\b[\w.+-]+@[\w-]+\.[\w.]+\b")
+# o que é do BEP e não pode voltar ao módulo (D119)
+DO_BEP = {"juiz", "registro", "registro_git", "pacote_fatia", "perfil", "checar_projeto", "frontmatter",
+          "descoberta_sessao", "conversor", "anotador", "andamento", "conferir_base"}
 
 FERRAMENTAS = re.compile(r"Databricks|Airflow|Jira|Atlassian|GitHub|GitLab|DADOS-\d|Snowflake|BigQuery|Redshift|"
                          r"Spark|Unity Catalog", re.I)
 REDE = {"urllib", "http", "socket", "ssl", "requests", "ftplib", "smtplib", "httpx", "aiohttp"}
 LIVRES = ("fontes", "adaptadores")
 # as peças de código que o pacote leva (D76, prontidão ponto 3); a da 1d é conferida quando existir
-PECAS_DO_PACOTE = ("catalogo", "contrato", "juiz_pessoas", "nivel_observado")
+PECAS_DO_PACOTE = ("catalogo", "contrato", "juiz_pessoas", "nivel_observado", "juiz_comum")
 DO_MODULO = {p.stem for p in PESSOAS.glob("*.py")} | {"fontes", "adaptadores"}
 STDLIB = {"__future__", "argparse", "ast", "collections", "contextlib", "copy", "dataclasses", "datetime",
-          "functools", "hashlib", "hmac", "io", "itertools", "json", "math", "os", "pathlib", "random", "re",
-          "sqlite3", "string", "sys", "tempfile", "typing", "unicodedata"}
-QUATRO = {"bep/skills/revisar-conduta/scripts/juiz.py", "bep/skills/revisar-conduta/scripts/validar_behaviors.py",
-          "bep/skills/revisar-conduta/scripts/checar_projeto.py", "bep/ferramentas/frontmatter.py"}
+          "functools", "hashlib", "hmac", "importlib", "io", "itertools", "json", "math", "os", "pathlib", "random",
+          "re", "sqlite3", "string", "sys", "tempfile", "typing", "unicodedata"}
+VALIDADOR = "referencias/agent-behavior/validador/validar_behaviors.py"
 
 
 def arquivos(pasta: Path, sufixos=(".py", ".md", ".json", ".jsonl", ".yml")) -> list[Path]:
@@ -57,8 +57,12 @@ def livre(p: Path) -> bool:
 
 def imports(p: Path) -> list[tuple[str, int]]:
     """[(módulo de cima, nível)] de cada import do arquivo (nível > 0: relativo)."""
+    return imports_de(texto(p))
+
+
+def imports_de(fonte: str) -> list[tuple[str, int]]:
     saida = []
-    for no in ast.walk(ast.parse(texto(p))):
+    for no in ast.walk(ast.parse(fonte)):
         if isinstance(no, ast.Import):
             saida += [(a.name.split(".")[0], 0) for a in no.names]
         elif isinstance(no, ast.ImportFrom):
@@ -105,7 +109,7 @@ class Privacidade(unittest.TestCase):
     def test_nenhum_dado_real_nas_fixtures_nem_no_modulo(self):
         achados = []
         for p in arquivos(FIXTURES) + arquivos(PESSOAS):
-            for m in re.finditer(registro.DADO_REAL, texto(p)):
+            for m in re.finditer(DADO_REAL, texto(p)):
                 if not m.group(0).lower().endswith("@exemplo.invalid"):
                     achados.append(f"{p.relative_to(RAIZ)}: {m.group(0)[:3]}...")
         self.assertEqual(achados, [])
@@ -114,7 +118,7 @@ class Privacidade(unittest.TestCase):
         """N5 da 7a: o retrato lê o individual sem registrar acesso, porque é a vista da própria pessoa. Quem o chama
         é só o job, para publicar no canal dela; nenhum outro código (o painel, uma consulta do time) o importa."""
         ruins = []
-        for pasta in (RAIZ / "plataforma", RAIZ / "ferramentas", RAIZ / "bep"):
+        for pasta in (RAIZ / "plataforma", RAIZ / "medidor"):
             for p in arquivos(pasta, (".py",)):
                 if p == PESSOAS / "job.py" or p == PESSOAS / "retrato.py":
                     continue
@@ -134,28 +138,26 @@ class Privacidade(unittest.TestCase):
 
 
 class Pacote(unittest.TestCase):
-    def test_nenhuma_fatia_ate_a_14_leva_o_modulo(self):
-        ruins = [(f, k) for f, lista in pacote_fatia.ENTRA.items() if f <= 14 for k, v in lista.items()
-                 if "pessoas" in str(k).replace("\\", "/") or "plataforma/pessoas" in str(v).replace("\\", "/")]
-        self.assertEqual(ruins, [])
-        self.assertTrue(pacote_fatia.ENTRA)
-
-    def test_de_bep_so_o_juiz_e_nada_de_tabelas(self):
-        de_bep = {p.stem for p in (RAIZ / "bep").rglob("*.py")} - {"juiz"}
-        de_tabelas = {p.stem for p in (RAIZ / "plataforma" / "tabelas").rglob("*.py")} | {"tabelas", "interface",
-                                                                                         "plataforma"}
+    def test_nada_do_bep_nem_das_tabelas(self):
+        """D119: o módulo vive sozinho. Nenhum import de peça do BEP, nenhum caminho montado para a árvore do BEP
+        (`bep/`, `revisar-conduta`, `juiz_medidor`) nem para `plataforma/tabelas`."""
+        de_tabelas = {"tabelas", "plataforma"}
         ruins = []
-        for p in arquivos(PESSOAS, (".py",)):
-            # o nome do módulo vence (`semantica` existe nas duas árvores; aqui é o de `plataforma/pessoas`)
+        for p in arquivos(PESSOAS, (".py",)) + arquivos(RAIZ / "medidor", (".py",)):
             ruins += [f"{p.relative_to(RAIZ)}: {m}" for m, nivel in imports(p)
-                      if nivel == 0 and m not in DO_MODULO and (m in de_bep or m in de_tabelas)]
-            # nenhum caminho montado para a outra árvore: as constantes de texto do código, fora das docstrings
+                      if nivel == 0 and m not in DO_MODULO and (m in DO_BEP or m in de_tabelas)]
+            # as constantes de texto do código, fora das docstrings ("bep" sozinho é dado: o `contexto.bep` da conversa)
             ruins += [f"{p.relative_to(RAIZ)}: {c!r}" for c in constantes(p)
-                      if c == "tabelas" or "plataforma/tabelas" in c or "plataforma.tabelas" in c]
+                      if c in ("tabelas", "revisar-conduta", "juiz_medidor") or "plataforma/tabelas" in c
+                      or "plataforma.tabelas" in c or "revisar-conduta" in c]
         self.assertEqual(ruins, [])
 
-    def test_pecas_do_pacote_so_entre_si_juiz_e_biblioteca_padrao(self):
-        permitidos = set(PECAS_DO_PACOTE) | {"juiz"} | STDLIB
+    def test_a_guarda_pega_o_import_do_bep(self):
+        self.assertIn("juiz", DO_BEP)
+        self.assertEqual([m for m, _ in imports_de("import juiz\nimport catalogo\n") if m in DO_BEP], ["juiz"])
+
+    def test_pecas_do_pacote_so_entre_si_e_biblioteca_padrao(self):
+        permitidos = set(PECAS_DO_PACOTE) | STDLIB
         vistas = 0
         for nome in PECAS_DO_PACOTE:
             p = PESSOAS / f"{nome}.py"
@@ -168,7 +170,7 @@ class Pacote(unittest.TestCase):
 
 
 class Bundle(unittest.TestCase):
-    """E2 da 7a: o job sobe só o módulo, o monitoramento e os quatro arquivos do plugin; falha alto se faltar algum."""
+    """E2 da 7a, revista na D119: o job sobe só o módulo, o monitoramento e o validador; falha alto se faltar algum."""
 
     def sync(self) -> list[str]:
         linhas, dentro, paths = texto(BUNDLE).splitlines(), False, []
@@ -183,8 +185,8 @@ class Bundle(unittest.TestCase):
                 paths.append(m.group(1))
         return paths
 
-    def test_sobem_os_cinco(self):
-        """3b: o módulo, a interface de monitoramento (as fontes de telemetria a usam) e os quatro do plugin."""
+    def test_sobem_os_tres(self):
+        """3b: o módulo, a interface de monitoramento (as fontes de telemetria a usam) e o validador do formato."""
         pasta = BUNDLE.parent
         fora = set()
         for caminho in self.sync():
@@ -195,21 +197,20 @@ class Bundle(unittest.TestCase):
             achados = [alvo] if alvo.is_file() else [p for p in alvo.rglob("*")
                                                      if p.is_file() and "__pycache__" not in p.parts]
             fora |= {p.relative_to(RAIZ).as_posix() for p in achados}
-        self.assertTrue(QUATRO <= fora, sorted(QUATRO - fora))
-        resto = fora - QUATRO
+        self.assertIn(VALIDADOR, fora)
+        resto = fora - {VALIDADOR}
         self.assertTrue(resto, "a interface de monitoramento não sobe")
         self.assertEqual([c for c in sorted(resto) if not c.startswith("plataforma/monitoramento/")], [])
         self.assertIn("../../plataforma/pessoas", self.sync())
         self.assertIn("../../plataforma/monitoramento", self.sync())
-        self.assertEqual(len(self.sync()), 4)  # a pasta scripts leva três dos quatro
+        self.assertEqual(len(self.sync()), 3)
 
     def test_o_monitoramento_que_sobe_e_o_que_as_fontes_usam(self):
         usados = {m for p in (PESSOAS / "fontes").glob("*.py") for m, nivel in imports(p) if nivel == 0}
         self.assertIn("monitoramento", usados)
 
-    def test_os_quatro_existem(self):
-        for c in sorted(QUATRO):
-            self.assertTrue((RAIZ / c).is_file(), f"falta {c}: o job não roda")
+    def test_o_validador_existe(self):
+        self.assertTrue((RAIZ / VALIDADOR).is_file(), f"falta {VALIDADOR}: o job não roda")
 
     # D115 (a ponte de teste da prática, pedida pela orquestradora): o job passa a ler a branch da prática do registro,
     # só lendo, pela `origem_github.py` do módulo. A guarda E2 deixa de ser "nada do registro" e fica: as palavras só

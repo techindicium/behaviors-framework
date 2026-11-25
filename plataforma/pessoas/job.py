@@ -87,7 +87,7 @@ VERSAO_JUIZ = "pessoas-1.0"  # a do motor da 1d (`juiz_pessoas.versao_juiz`)
 FECHADA_HA = dt.timedelta(hours=24)
 PADROES = {"teto_por_pessoa": 20, "orcamento_conversas": None, "janela_dias": 30,
            # D117: `textos_dias`, a retenção da evidência e da justificativa na `pessoa_ocorrencia`, pelo `dia` da
-           # conversa (a linha, com os códigos, fica). 180 dias por padrão (decisão do dono do produto, 2026-11-25)
+           # conversa (a linha, com os códigos, fica). 180 dias por padrão (decisão do produto, 2026-11-25)
            "retencao": {"conversas_dias": 30, "consultas_dias": 7, "textos_dias": 180},
            "folga_dias": custo_rodada.preco.FOLGA_DIAS, "limiar_divergencia": custo_rodada.preco.DIVERGENCIA,
            # 3e: a configuração da descoberta (`termos_proibidos` e o endurecimento dos níveis de risco) e o orçamento

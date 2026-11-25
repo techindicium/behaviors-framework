@@ -1,4 +1,4 @@
-"""D117 (decisão do dono do produto, 2026-11-25): a `pessoa_ocorrencia` ganha a `evidencia` (a citação do juiz) e a
+"""D117 (decisão do produto, 2026-11-25): a `pessoa_ocorrencia` ganha a `evidencia` (a citação do juiz) e a
 `justificativa` (o porquê dele). O contrato, o sintético, o exportar a partir dos julgamentos, a máscara e os termos
 de novo no job, a retenção dos textos, o apagar e a versão anterior da tabela. Nada de rede, nada de relógio; só
 dados inventados."""

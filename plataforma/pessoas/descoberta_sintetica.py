@@ -1,4 +1,4 @@
-"""A descoberta sintética (D118, pedido do dono do produto pela orquestradora): o estado e as ocorrências da descoberta cega
+"""A descoberta sintética (D118, pedido do produto pela orquestradora): o estado e as ocorrências da descoberta cega
 para as pessoas fictícias do `fontes/sintetico.py`, sem observador, cético nem classificador.
 
 Serve à demonstração do painel e das tabelas: o ranking dos padrões, o mapa dos comportamentos-sombra, as formas

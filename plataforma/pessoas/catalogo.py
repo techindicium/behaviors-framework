@@ -5,16 +5,16 @@ nível observado, as tabelas e o job leem por aqui, nunca pelo leitor do `juiz.p
 `nivel: pessoa` por `todos` em silêncio).
 
 Duas validações, e um behavior só entra se passar nas duas:
-  - a estrutural, a mesma do juiz de conduta (`validar_behaviors.validar_diretorio`, que vem pelo `juiz.py`), menos o
-    lugar da pasta: aqui o catálogo não está em `.agents/behaviors/`;
+  - a estrutural, a do formato Agent Behavior (`validar_behaviors.validar_diretorio`, que vem pelo `juiz_comum.py`),
+    menos o lugar da pasta: aqui o catálogo não está em `.agents/behaviors/`;
   - a dos valores fechados do `CATALOGO.md` ("Valores fechados"): campo que falta ou valor fora da lista é erro.
 
 Onde a pasta fica (D76): `--catalogo` vence; sem ele, `catalogo/` ao lado deste arquivo (o repositório); sem ela,
 `.agents/pessoas/` na raiz do plugin, a primeira pasta acima com `.claude-plugin/` (o pacote, onde este arquivo fica em
 `ferramentas/`). Sem nenhuma, falha alto.
 
-Imports: só a biblioteca padrão e o `juiz.py` (vizinho no pacote; no repositório, pelo ajuste de caminho, como em
-`plataforma/tabelas/interface.py`). É uma das seis peças que o pacote leva.
+Imports: só a biblioteca padrão e o `juiz_comum.py` (vizinho), que traz o validador do formato. É uma das peças que o
+pacote do BEP leva.
 
 Uso:
   python -I catalogo.py [--catalogo <pasta>]     uma linha por behavior; sai com 1 se houver erro
@@ -32,14 +32,9 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 if str(AQUI) not in sys.path:
     sys.path.insert(0, str(AQUI))
-if not (AQUI / "juiz.py").is_file():  # no repositório; no pacote, o juiz.py é vizinho
-    _SCRIPTS = AQUI.parents[1] / "bep" / "skills" / "revisar-conduta" / "scripts"
-    if str(_SCRIPTS) not in sys.path:
-        sys.path.insert(0, str(_SCRIPTS))
+import juiz_comum  # noqa: E402  (o validador estrutural, o do formato Agent Behavior)
 
-import juiz  # noqa: E402  (o validador estrutural, o mesmo do juiz de conduta)
-
-vb = juiz.vb
+vb = juiz_comum.vb
 NOME_DO_CATALOGO = "pessoas-v1"
 ARQUIVO_DO_CATALOGO = "CATALOGO.md"
 # o título em inglês de cada behavior (o painel é PT | EN): num arquivo à parte, porque o `metadata` do BEHAVIOR.md

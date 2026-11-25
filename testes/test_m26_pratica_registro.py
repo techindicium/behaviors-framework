@@ -8,8 +8,10 @@ e uma origem em memória (o formato da `Origem` da conduta). Dados inventados.
 - incremental: a mesma ponta não é lida de novo; a ponta nova só acrescenta o que falta; `reler` relê tudo;
 - fechado: sem cadastro e sem a lista de contas, nada é lido; a lista fechada é a ponte de teste sem cadastro;
 - com cadastro, a conta que está nas `outras` da pessoa leva ao pseudônimo da identidade principal;
-- quem pediu para apagar não entra pela prática;
-- o aceite do pedido no registro (`conferir_pedido_da_conduta`) encaminha o pedido só de pratica/ à conferência dela.
+- quem pediu para apagar não entra pela prática.
+
+D119: o lado do registro (o aceite do pedido, `conferir_pedido_da_conduta`) é do BEP e é testado lá, contra o esquema
+`pratica-registro/1` deste repositório.
 """
 
 from __future__ import annotations
@@ -145,11 +147,9 @@ class Conversao(unittest.TestCase):
 
     def test_c4_a_proficiencia_nao_sobe(self):
         # C4 da 7a: a proficiência saiu do pratica-registro/1; uma linha com ela fica fora do esquema e do arquivo
-        sys.path.insert(0, str(RAIZ / "bep" / "ferramentas"))
-        import registro
-        self.assertNotIn("proficiencia", json.dumps(registro.esquema("pratica-registro/1")))
+        esquema = (RAIZ / "esquemas" / "pratica-registro" / "1.schema.json").read_text(encoding="utf-8")
+        self.assertNotIn("proficiencia", esquema)
         texto = arquivo(linha(PROJ_A, "s1", proficiencia=2))
-        self.assertTrue(registro.conferir_arquivo_da_pratica(PROJ_A, "s1", texto))
         with self.assertRaises(ValueError):
             pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL, ACEITE)
 
@@ -373,50 +373,14 @@ class JobDaPlataforma(unittest.TestCase):
                 self.dj.segredo_limpo(ruim)
 
 
-class AceiteDoPedido(unittest.TestCase):
-    """O lado do registro: o pedido só de pratica/ vai à conferência da prática."""
+class ArquivoValido(unittest.TestCase):
+    """A metade do contrato que fica aqui (D119): o arquivo que o registro do BEP aceita vira consolidado sem recusa.
+    A outra metade, a do aceite no registro, é testada no BEP com estas mesmas linhas."""
 
-    @classmethod
-    def setUpClass(cls):
-        sys.path.insert(0, str(RAIZ / "bep" / "ferramentas"))
-        import registro
-        cls.registro = registro
-
-    def test_um_arquivo_novo_passa(self):
-        base = {"verificacao/x.txt": "x"}
-        pedido = {**base, f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))}
-        caminho, erros = self.registro.conferir_pedido_da_conduta(base, pedido)
-        self.assertEqual((caminho, erros), (f"pratica/{PROJ_A}/s1.jsonl", []))
-
-    def test_recusas(self):
-        base = {f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))}
-        casos = {
-            "muda o que existe": {f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1", n=3)),
-                                  f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2"))},
-            "dois arquivos": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2")),
-                              f"pratica/{PROJ_A}/s3.jsonl": arquivo(linha(PROJ_A, "s3"))},
-            "com conta": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", conta="x"))},
-            "com e-mail": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2")).replace(
-                "cowork", "a@b.com")},
-            "repetida": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2"), linha(PROJ_A, "s2"))},
-            "false sem cláusula": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2",
-                                                                                         veredito="false"))},
-            "motivo fora do na": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2",
-                                                                                         motivo_na="escopo"))},
-        }
-        for nome, pedido in casos.items():
-            with self.subTest(nome):
-                self.assertTrue(self.registro.conferir_pedido_da_conduta(base, pedido)[1])
-
-    def test_o_que_o_aceite_deixa_a_carga_aceita(self):
-        """Os dois lados concordam: o arquivo que passa no aceite vira consolidado sem recusa."""
+    def test_o_arquivo_valido_vira_consolidado(self):
         texto = arquivo(linha(PROJ_A, "s1"), linha(PROJ_A, "s1", n=2, veredito="na"),
                         linha(PROJ_A, "s1", n=3, veredito="false", clausula_id="modos:1"))
-        self.assertEqual(self.registro.conferir_arquivo_da_pratica(PROJ_A, "s1", texto), [])
         self.assertEqual(len(pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL, ACEITE)), 4)
-
-    def test_o_esquema_vai_na_verificacao(self):
-        self.assertIn("verificacao/esquemas/pratica-registro/1.schema.json", self.registro.arquivos_da_verificacao())
 
 
 if __name__ == "__main__":

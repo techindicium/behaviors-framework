@@ -219,7 +219,7 @@ def converter_1_2(linhas: list[dict], contexto: dict) -> list[dict]:
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 REF = re.compile(r"^E\d{4,6}$")
 # Os quatro campos de código têm cada um o seu formato (retorno da 7a na 1b): nenhum aceita um UUID de sessão nem um
-# nome de usuário. O aceite: `R<n>-AAAA-MM-DD` (a autorização do dono do produto; os formatos do A2 entram quando existirem) ou
+# nome de usuário. O aceite: `R<n>-AAAA-MM-DD` (a autorização do dono dos dados; os formatos do A2 entram quando existirem) ou
 # `sintetico`. O adaptador: os `NOME` de `fontes/` (o teste confere que a lista bate). A versão do catálogo: os 12
 # hexadecimais do `catalogo.versao_catalogo`. A versão do juiz: um prefixo da lista mais uma versão numérica (a 1d fixa
 # o prefixo do motor; até lá, a lista fechada).
@@ -363,7 +363,7 @@ CAMPOS_OCORRENCIA = {
     "conduzida": lambda v: isinstance(v, bool),
     "confirmada": lambda v: isinstance(v, bool),
     "julgado_por": lambda v: v in ("codigo", "modelo"),
-    # D117 (decisão do dono do produto, 2026-11-25): a evidência (a citação literal do juiz, conferida no evento e mascarada) e
+    # D117 (decisão do produto, 2026-11-25): a evidência (a citação literal do juiz, conferida no evento e mascarada) e
     # a justificativa (o porquê do juiz, mascarado). Opcionais: o consolidado de antes delas continua valendo. O job
     # mascara e confere os termos de novo antes de gravar
     "evidencia": lambda v: v is None or (isinstance(v, str) and 0 < len(v) <= EVIDENCIA_MAXIMA),

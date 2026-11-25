@@ -64,78 +64,40 @@ def da_conversa(projeto, conversa, *cands):
                       *(candidato(projeto, conversa, i, **t) for i, t in enumerate(cands, 1)))
 
 
-class Aceite(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        sys.path.insert(0, str(RAIZ / "bep" / "ferramentas"))
-        import registro
-        cls.registro = registro
+class Carga(unittest.TestCase):
+    """A metade do contrato `descoberta-registro/1` que fica aqui (D119): a carga aceita o arquivo válido e recusa o
+    inválido, e as listas do módulo batem com o esquema deste repositório. O aceite no registro e a autoria da dona
+    são do BEP e são testados lá, contra este esquema e estas mesmas linhas."""
 
-    def test_o_par_e_a_descoberta_sozinha_passam(self):
-        p, s = PROJETOS[0], "s1"
-        base = {"verificacao/x.txt": "x"}
-        par = {**base, f"pratica/{p}/{s}.jsonl": tr.arquivo(tr.linha(p, s)),
-               f"descoberta/{p}/{s}.jsonl": da_conversa(p, s)}
-        self.assertEqual(self.registro.conferir_pedido_da_conduta(base, par), (f"pratica/{p}/{s}.jsonl", []))
-        so = {**base, f"descoberta/{p}/{s}.jsonl": tr.arquivo(contagem(p, s, 0))}  # rodou e não achou nada
-        self.assertEqual(self.registro.conferir_pedido_da_conduta(base, so), (f"descoberta/{p}/{s}.jsonl", []))
-
-    def test_recusas(self):
-        p, s = PROJETOS[0], "s1"
-        dc = f"descoberta/{p}/{s}.jsonl"
-        casos = {
-            "duas descobertas": {dc: da_conversa(p, s), f"descoberta/{p}/s2.jsonl": da_conversa(p, "s2")},
-            "conversas diferentes": {f"pratica/{p}/s2.jsonl": tr.arquivo(tr.linha(p, "s2")), dc: da_conversa(p, s)},
-            "com a citação": {dc: tr.arquivo(contagem(p, s), candidato(p, s, citacoes=[{"ref": "E0001"}]))},
-            "com o trecho": {dc: tr.arquivo(contagem(p, s), candidato(p, s, trecho_literal="um trecho"))},
-            "com a conta": {dc: tr.arquivo(contagem(p, s), candidato(p, s, conta="x"))},
-            "sem a contagem": {dc: tr.arquivo(candidato(p, s))},
-            "a contagem não bate": {dc: tr.arquivo(contagem(p, s, 2), candidato(p, s))},
-            "fora da ordem": {dc: tr.arquivo(contagem(p, s, 2), candidato(p, s, 2), candidato(p, s, 1))},
-            "o dia muda": {dc: tr.arquivo(contagem(p, s), candidato(p, s, dia="2026-11-21"))},
-            "com e-mail": {dc: tr.arquivo(contagem(p, s), candidato(p, s, ato="Manda para a@b.com."))},
-            "outro projeto": {dc: da_conversa(PROJETOS[1], s)},
-            "risco fora": {dc: tr.arquivo(contagem(p, s), candidato(p, s, risco_tipo="outro"))},
-            "sem pratica nem descoberta": {"outra/coisa.jsonl": "{}"},
-        }
-        for nome, novos in casos.items():
-            with self.subTest(nome):
-                self.assertTrue(self.registro.conferir_pedido_da_conduta({}, novos)[1])
-
-    def test_o_que_o_aceite_deixa_a_carga_aceita(self):
+    def test_o_arquivo_valido_entra(self):
         p, s = PROJETOS[0], "s1"
         texto = da_conversa(p, s, {}, {"nome": "outro-padrao", "parece": "ma_pratica",
                                        "risco_tipo": "acao_irreversivel_sem_conferir"})
-        self.assertEqual(self.registro.conferir_arquivo_da_descoberta(p, s, texto), [])
         e = pratica.para_fecho(texto, p, s, "x" * 64, SAL)
         self.assertEqual((e["conversa_id"], len(e["candidatos"]), e["contagem"]["candidatos"]),
                          (contrato.conversa_id(s, SAL), 2, 2))
         self.assertNotIn(s, json.dumps(e))  # o id cru da conversa não passa
 
-    def test_a_carga_recusa_o_que_o_aceite_recusa(self):
+    def test_a_carga_recusa(self):
         p, s = PROJETOS[0], "s1"
         for nome, texto in {"campo a mais": tr.arquivo(contagem(p, s), candidato(p, s, ref="E0001")),
                             "não bate": tr.arquivo(contagem(p, s, 2), candidato(p, s)),
                             "e-mail": tr.arquivo(contagem(p, s), candidato(p, s, modo="a@b.com")),
                             "vazio": ""}.items():
             with self.subTest(nome):
-                self.assertTrue(self.registro.conferir_arquivo_da_descoberta(p, s, texto))
                 with self.assertRaises(ValueError):
                     pratica.para_fecho(texto, p, s, "x" * 64, SAL)
 
-    def test_o_esquema_vai_na_verificacao_e_as_listas_batem(self):
-        self.assertIn("verificacao/esquemas/descoberta-registro/1.schema.json",
-                      self.registro.arquivos_da_verificacao())
-        esq = self.registro.esquema("descoberta-registro/1")["$defs"]
-        # S2: os críticos do Core não sobem; as três listas dos críticos batem com a tabela do Core
-        self.assertEqual(set(self.registro.TIPOS_CRITICOS_DA_DESCOBERTA), set(d.tipos_criticos()))
+    def test_as_listas_batem_com_o_esquema(self):
+        esq = json.loads((RAIZ / "esquemas" / "descoberta-registro" / "1.schema.json").read_text(
+            encoding="utf-8"))["$defs"]
+        # S2: os críticos do Core não sobem; as listas dos críticos batem com a tabela do Core
         self.assertEqual(set(pratica.CRITICOS_DO_CORE), set(d.tipos_criticos()))
         self.assertEqual(tuple(esq["candidato"]["properties"]["risco_tipo"]["enum"]),
                          tuple(t for t in d.RISCO_TIPOS if t not in d.tipos_criticos()))
         self.assertEqual(tuple(esq["candidato"]["properties"]["parece"]["enum"]), d.PARECE)
         self.assertEqual((pratica.RISCO_TIPOS, pratica.PARECE, pratica.PARAFRASE, pratica.CONTAGENS),
                          (d.RISCO_TIPOS, d.PARECE, d.CAMPOS_PARAFRASE, d.CONTAGENS_DO_FECHO))
-        self.assertEqual(self.registro.CAMPOS_DA_PARAFRASE, d.CAMPOS_PARAFRASE)
         self.assertEqual(set(esq["contagem"]["required"]) - set(pratica.DA_LINHA), set(d.CONTAGENS_DO_FECHO))
 
 
@@ -339,90 +301,21 @@ class Tabelas(unittest.TestCase):
         self.assertIn("fecho", d.MOTIVOS)
 
 
-class AutoriaNoAceite(unittest.TestCase):
-    """C3 da crítica da D115: o aceite do pedido da prática (e da descoberta da mesma conversa) confere que quem abriu
-    o pedido é a dona do projeto, o primeiro autor da branch projeto/<projeto>; senão, recusa."""
-
-    @classmethod
-    def setUpClass(cls):
-        sys.path.insert(0, str(RAIZ / "bep" / "ferramentas"))
-        import registro
-        cls.registro = registro
-
-    def setUp(self):
-        import tempfile
-        import shutil
-        self.pasta = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.pasta, True)
-        p, s = PROJETOS[0], "s1"
-        self.p = p
-        arvores = {"base": {"LEIA-ME.md": "x"},
-                   "pedido": {"LEIA-ME.md": "x", f"pratica/{p}/{s}.jsonl": tr.arquivo(tr.linha(p, s)),
-                              f"descoberta/{p}/{s}.jsonl": da_conversa(p, s)}}
-        for nome, arvore in arvores.items():
-            for c, t in arvore.items():
-                a = self.pasta / nome / c
-                a.parent.mkdir(parents=True, exist_ok=True)
-                a.write_bytes(t.encode("utf-8"))
-
-    def conferir(self, *extra):
-        import contextlib
-        import io
-        saida = io.StringIO()
-        with contextlib.redirect_stdout(saida):
-            cod = self.registro.main(["conferir-conduta", "--base", str(self.pasta / "base"),
-                                      "--pedido", str(self.pasta / "pedido"), *extra])
-        return cod, saida.getvalue()
-
-    def test_a_dona_entra_e_outra_conta_nao(self):
-        cod, saida = self.conferir("--autor", "conta-dona", "--dona", "conta-dona", "--projeto", self.p)
-        self.assertEqual(cod, 0, saida)
-        casos = {"outra conta": ("--autor", "conta-colega", "--dona", "conta-dona", "--projeto", self.p),
-                 "sem a dona": ("--autor", "conta-dona", "--projeto", self.p),
-                 "sem nada": (),
-                 "a dona de outro projeto": ("--autor", "conta-dona", "--dona", "conta-dona", "--projeto",
-                                             PROJETOS[1])}
-        for nome, extra in casos.items():
-            with self.subTest(nome):
-                cod, saida = self.conferir(*extra)
-                self.assertEqual(cod, 1, saida)
-                self.assertIn("ERRO:", saida)
-
-    def test_a_funcao_e_o_exemplo(self):
-        f = self.registro.conferir_autoria_da_pessoa
-        c = f"descoberta/{self.p}/s1.jsonl"
-        self.assertEqual(f(c, "a", "a", self.p), [])
-        self.assertTrue(f(c, "b", "a", self.p))
-        self.assertEqual(f(f"conduta/{self.p}/v0001/", None, None, None), [])  # a conduta não passa por aqui
-        exemplo = (RAIZ / "instalacao" / "aceite-conduta" / "exemplo-indicium-github.yml").read_text(encoding="utf-8")
-        self.assertIn('--autor "$AUTOR" --dona "$DONA" --projeto "$PROJETO"', exemplo)
-        self.assertIn("AUTOR: ${{ github.event.pull_request.user.login }}", exemplo)
-        self.assertIn("commits?sha=projeto/$PROJETO", exemplo)
-
-
 class RiscoCriticoRetido(tr.Base):
     """S2 da crítica do escopo da D116: o candidato de risco crítico não vai ao registro com a paráfrase; fica só na
-    contagem da conversa, sem tipo (`retido_por_risco`). O aceite recusa a linha; o job tira o que a Instalação
-    endureceu para crítico antes de guardar. Limite declarado: o alerta crítico não nasce do fecho."""
+    contagem da conversa, sem tipo (`retido_por_risco`). A carga recusa a linha (o aceite do BEP também, testado lá);
+    o job tira o que a Instalação endureceu para crítico antes de guardar. Limite declarado: o alerta crítico não nasce
+    do fecho."""
 
-    @classmethod
-    def setUpClass(cls):
-        sys.path.insert(0, str(RAIZ / "bep" / "ferramentas"))
-        import registro
-        cls.registro = registro
-
-    def test_o_aceite_e_a_carga_recusam_o_critico_com_a_parafrase(self):
+    def test_a_carga_recusa_o_critico_com_a_parafrase(self):
         p, s = PROJETOS[0], "s1"
         for tipo in d.tipos_criticos():
             with self.subTest(tipo):
                 texto = da_conversa(p, s, {"risco_tipo": tipo})
-                erros = self.registro.conferir_arquivo_da_descoberta(p, s, texto)
-                self.assertTrue(any("retido_por_risco" in e for e in erros), erros)
                 with self.assertRaises(ValueError):
                     pratica.para_fecho(texto, p, s, "x" * 64, SAL)
         # o que a sessão sobe: só a contagem, com o retido e sem tipo
         texto = tr.arquivo(contagem(p, s, 0, padroes=1, retido_por_risco=1))
-        self.assertEqual(self.registro.conferir_arquivo_da_descoberta(p, s, texto), [])
         self.assertEqual(pratica.para_fecho(texto, p, s, "x" * 64, SAL)["contagem"]["retido_por_risco"], 1)
         self.assertNotIn("credencial", texto)
 

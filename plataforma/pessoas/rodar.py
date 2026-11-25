@@ -30,7 +30,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 if str(AQUI) not in sys.path:
     sys.path.insert(0, str(AQUI))
-_MEDIDOR = AQUI.parents[1] / "ferramentas" / "juiz_medidor"
+_MEDIDOR = AQUI.parents[1] / "medidor"
 if str(_MEDIDOR) not in sys.path:
     sys.path.insert(0, str(_MEDIDOR))
 

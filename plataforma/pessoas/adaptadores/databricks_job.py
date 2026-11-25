@@ -3,7 +3,7 @@
 
 - **Sem segredo, fora da prática:** a credencial é a do próprio job.
 - **D115, a prática:** com `--pratica-repo`, o job lê a branch da prática (`--pratica-branch`) do repositório do
-  registro pela `origem_github.py`. Do cofre (`--segredo-escopo`), duas chaves que só o dono do produto grava: o token de
+  registro pela `origem_github.py`. Do cofre (`--segredo-escopo`), duas chaves que só o admin grava: o token de
   leitura (`--segredo-token`), que fica no ambiente só durante a carga e sai num `finally`, e o sal do pseudônimo
   (`--segredo-sal`), passado direto ao `job.rodar`. Sem cadastro aqui, a dona do projeto entra só pela lista fechada
   (`--pratica-contas`, um JSON conta → identidade num volume, com o OK do dono do produto); o `--pratica-aceite` é o
