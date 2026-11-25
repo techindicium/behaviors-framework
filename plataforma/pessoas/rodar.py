@@ -277,9 +277,59 @@ def consolidar_todas(saida: Path, fechar: bool = False, sem_segunda: str | None 
 
 # ------------------------------------------------------------------------------------------------ exportar
 
+# D117: o veredito que o código dá (sem julgamento do modelo) leva uma justificativa fixa, e nenhuma evidência
+JUSTIFICATIVA_DO_CODIGO = {
+    "sem_gatilho": "Sem gatilho: a dimensão deste comportamento não apareceu na conversa; o código marcou, sem juiz.",
+    "desacordo": "Desacordo: a segunda leitura não confirmou a primeira; o código marcou, sem veredito.",
+}
+
+
+def _cortar(texto, teto: int):
+    """O texto sem espaço nas pontas e até `teto` caracteres (o corte termina em reticências); vazio vira None."""
+    if not isinstance(texto, str) or not texto.strip():
+        return None
+    t = texto.strip()
+    return t if len(t) <= teto else t[:teto - 1].rstrip() + "…"
+
+
+def textos_do_julgamento(P: Path) -> dict[tuple[str, int], tuple]:
+    """D117: {(behavior, n): (evidencia, justificativa)} da P, relidos dos julgamentos da primeira leitura (os que o
+    `consolidar` usa), na mesma junção dele (`jp._juntar`: uma ocorrência por ato, o veredito dobrado, `n` na ordem
+    do ato). A evidência é a primeira citação da ocorrência que dá o veredito (no `false`, o ato da pessoa), já
+    conferida no evento pelo `validar_item`; a justificativa, o `achado` do behavior. O `resultado.json` fica sem
+    texto (P4: no modo da sessão, ele mora na pasta do projeto); só a rodada, com a conversa mascarada, exporta."""
+    ctx = jp._ler_json(P / jp.ARQ_CONTEXTO)
+    textos = {}
+    for d in ctx["dossies"]:
+        arq = P / d / jp.ARQ_JULGAMENTO
+        if not arq.is_file():
+            continue
+        for item in jp._ler_json(arq).get("julgamentos", []):
+            grupos: dict[str, list[dict]] = {}
+            for oc in item.get("ocorrencias", []):
+                grupos.setdefault(jp._chave_do_ato(oc), []).append(oc)
+            for n, ocs in enumerate(grupos.values(), 1):
+                v = jp.juiz.dobrar([o["veredito"] for o in ocs])
+                principal = next(o for o in ocs if o["veredito"] == v)
+                cits = principal.get("citacoes") or [{}]
+                textos[(item["comportamento"], n)] = (
+                    _cortar(cits[0].get("trecho_literal"), contrato.EVIDENCIA_MAXIMA),
+                    _cortar(item.get("achado"), contrato.JUSTIFICATIVA_MAXIMA))
+    return textos
+
+
+def _textos_da_ocorrencia(o: dict, textos: dict) -> dict:
+    """Os dois campos D117 de uma ocorrência do resultado (só os que não são nulos)."""
+    if o["julgado_por"] == "codigo":
+        ev, ju = None, JUSTIFICATIVA_DO_CODIGO.get(o["motivo_na"])
+    else:
+        ev, ju = textos.get((o["behavior"], o["n"]), (None, None))
+    return {k: v for k, v in (("evidencia", ev), ("justificativa", ju)) if v is not None}
+
+
 def exportar(saida: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
     """O `consolidado-pessoa/1` de todas as P consolidadas de `saida`: a linha da conversa e só as ocorrências
-    confirmadas, sem texto. O nome de cada P é o `conversa_id` (o HMAC); a que não for um HMAC, ou não estiver
+    confirmadas, com o texto só na evidência e na justificativa (D117; a conversa já veio mascarada). O nome de cada P é o `conversa_id` (o HMAC); a que não for um HMAC, ou não estiver
     completa, fica fora.
 
     3e-r1 (decisão C da orquestradora): o resultado consolidado com `sem_segunda` é só de medição e nunca carrega; o
@@ -304,11 +354,12 @@ def exportar(saida: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
             if ctx.get(k):
                 conversa[k] = ctx[k]
         linhas.append(conversa)
+        textos = textos_do_julgamento(P)
         for o in res["ocorrencias"]:
             if o["confirmada"]:
                 linhas.append({**base, "tipo": "ocorrencia", **{k: o[k] for k in (
                     "behavior", "dimensao", "n", "veredito", "motivo_na", "clausula_id", "ref", "etapa", "conduzida",
-                    "confirmada", "julgado_por")}})
+                    "confirmada", "julgado_por")}, **_textos_da_ocorrencia(o, textos)})
     erros = contrato.validar_consolidado(linhas)
     if erros:
         raise SystemExit(f"o consolidado não passou no contrato ({len(erros)} erro(s)); nada foi gravado")

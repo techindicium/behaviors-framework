@@ -11,6 +11,7 @@ regra decide.
 
 from __future__ import annotations
 
+import hashlib
 import random
 import sys
 from datetime import date, timedelta
@@ -35,6 +36,33 @@ FILTRA_POR_USUARIO = "sim"
 # os motivos do `na` que o sintético sorteia: o `desacordo` só sai da segunda leitura, que ele não simula (e a lista
 # fixa deixa as linhas iguais para a mesma semente)
 MOTIVOS_NA = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel")
+# D117: a evidência e a justificativa fictícias, por veredito. A escolha é por hash da chave da ocorrência, e não pelo
+# `random`: as linhas de antes, para a mesma semente, não mudam. Nenhum nome, time ou dado: a máscara não troca nada
+EVIDENCIAS = {
+    "true": ("antes de mandar, confere os totais com a planilha da semana passada.",
+             "pede que o resumo cite de onde veio cada número.",
+             "testa a fórmula com dois casos conhecidos antes de usar no relatório.",
+             "diz qual formato quer: uma tabela curta, com três colunas."),
+    "false": ("pode mandar assim mesmo, não precisa conferir.",
+              "copia o texto gerado direto no e-mail do fechamento.",
+              "aceita a primeira versão sem olhar os valores.",
+              "pede só 'melhora isso', sem dizer o que falta."),
+}
+JUSTIFICATIVAS = {
+    "true": "A pessoa conferiu o resultado antes de adotar: o ato citado mostra a checagem feita por ela.",
+    "false": "A pessoa adotou o resultado sem a checagem que o comportamento pede; o ato citado é o momento em que "
+             "ela poderia ter conferido.",
+    "na": "Não houve como julgar nesta conversa ({motivo}): sem o ato que o comportamento observa.",
+}
+
+
+def textos_ficticios(cid: str, behavior: str, n: int, veredito: str, motivo_na) -> tuple[str | None, str]:
+    """(evidencia, justificativa) fictícias e plausíveis de uma ocorrência sintética; no `na`, sem evidência."""
+    if veredito == "na":
+        return None, JUSTIFICATIVAS["na"].format(motivo=motivo_na)
+    opcoes = EVIDENCIAS[veredito]
+    i = int(hashlib.sha256(f"{cid}:{behavior}:{n}".encode("utf-8")).hexdigest()[:8], 16) % len(opcoes)
+    return opcoes[i], JUSTIFICATIVAS[veredito]
 
 
 class Adaptador(Fonte):
@@ -83,7 +111,7 @@ def gerar(semente: int, pessoas: int, juizes: int = 4, conversas_max: int = 8) -
                 for n in range(1, rng.choice((1, 1, 2)) + 1):
                     veredito = rng.choice(("true", "true", "false", "na"))
                     etapa = rng.choice((None, 1, 2, 3, 4, 5, 6)) if bep == "sim" else None
-                    linhas.append({
+                    linha = {
                         "esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "ocorrencia", "conversa_id": cid,
                         "pessoa_id": pid, "behavior": comp["name"], "dimensao": comp["dimensao"], "n": n,
                         "veredito": veredito,
@@ -92,5 +120,8 @@ def gerar(semente: int, pessoas: int, juizes: int = 4, conversas_max: int = 8) -
                         "ref": f"E{rng.randint(1, eventos):04d}", "etapa": etapa,
                         "conduzida": catalogo.conduzida(comp, bep, etapa, degrau),
                         "confirmada": rng.random() < 0.9, "julgado_por": "modelo",
-                    })
+                    }
+                    linha["evidencia"], linha["justificativa"] = textos_ficticios(
+                        cid, comp["name"], n, veredito, linha["motivo_na"])
+                    linhas.append(linha)
     return linhas

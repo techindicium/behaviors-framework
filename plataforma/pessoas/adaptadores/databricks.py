@@ -277,6 +277,18 @@ class Adaptador(Destino):
     def gravar_nivel(self, linhas: list[dict]) -> None:
         self._merge("pessoa_nivel_observado", linhas)
 
+    def limpar_textos(self, antes_de: str) -> int:
+        """D117: conta antes, e só muda (e limpa o histórico) quando há o que mudar."""
+        tabela = self._nome("pessoa_ocorrencia")
+        onde = "WHERE dia < CAST(:antes AS DATE) AND (evidencia IS NOT NULL OR justificativa IS NOT NULL)"
+        n = self._valores(f"SELECT COUNT(*) FROM {tabela} {onde}", {"antes": antes_de}, "a retenção dos textos: contar")
+        n = int(n[0]) if n else 0
+        if n:
+            self._sql(f"UPDATE {tabela} SET evidencia = NULL, justificativa = NULL {onde}", {"antes": antes_de},
+                      "a retenção dos textos")
+            self.limpar_historico(["pessoa_ocorrencia"])
+        return n
+
     # ---- 3b
 
     def _ler(self, logico: str, rotulo: str, onde: str = "", parametros: dict | None = None) -> list[dict]:

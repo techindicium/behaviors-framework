@@ -68,6 +68,7 @@ import catalogo  # noqa: E402
 import contrato  # noqa: E402
 import custo_rodada  # noqa: E402
 import descoberta  # noqa: E402
+import mascara  # noqa: E402
 import nivel_observado  # noqa: E402
 import pratica as pratica_mod  # noqa: E402
 import semantica  # noqa: E402
@@ -84,7 +85,9 @@ PREFIXO_COLETA = "coleta:"
 VERSAO_JUIZ = "pessoas-1.0"  # a do motor da 1d (`juiz_pessoas.versao_juiz`)
 FECHADA_HA = dt.timedelta(hours=24)
 PADROES = {"teto_por_pessoa": 20, "orcamento_conversas": None, "janela_dias": 30,
-           "retencao": {"conversas_dias": 30, "consultas_dias": 7},
+           # D117: `textos_dias`, a retenção da evidência e da justificativa na `pessoa_ocorrencia`, pelo `dia` da
+           # conversa (a linha, com os códigos, fica). 180 dias até o dono do produto decidir outro prazo
+           "retencao": {"conversas_dias": 30, "consultas_dias": 7, "textos_dias": 180},
            "folga_dias": custo_rodada.preco.FOLGA_DIAS, "limiar_divergencia": custo_rodada.preco.DIVERGENCIA,
            # 3e: a configuração da descoberta (`termos_proibidos` e o endurecimento dos níveis de risco) e o orçamento
            # em tokens do modo automático por passo (nulo, sem teto)
@@ -149,11 +152,34 @@ def ler_manual(pasta) -> tuple[str, list]:
     return tabelas_pessoas.marca_de(b"\n".join(conteudos)), [l for c in conteudos for l in _linhas_jsonl(c)]
 
 
+def textos_da_ocorrencia(ocorrencias: list[dict], termos) -> dict[str, int]:
+    """D117: a `evidencia` e a `justificativa` de cada linha de `pessoa_ocorrencia` passam de novo pela máscara (o que
+    ela troca sai trocado) e pela conferência dos termos proibidos (o texto com um termo sai nulo). Muda as linhas e
+    devolve só as contagens."""
+    conta = {"mascarados": 0, "nulos_por_termo": 0}
+    m = mascara.Mascara()
+    for o in ocorrencias:
+        for campo in ("evidencia", "justificativa"):
+            t = o.get(campo)
+            if not isinstance(t, str) or not t.strip():
+                o[campo] = None
+                continue
+            limpo = m.texto(t)
+            if limpo != t:
+                conta["mascarados"] += 1
+            if descoberta._tem_termo(limpo, termos):
+                conta["nulos_por_termo"] += 1
+                limpo = None
+            o[campo] = limpo
+    return conta
+
+
 def _config(config: dict | None) -> dict:
     c = {**PADROES, **(config or {})}
     c["retencao"] = {**PADROES["retencao"], **((config or {}).get("retencao") or {})}
-    for chave in ("conversas_dias", "consultas_dias"):
-        if not isinstance(c["retencao"][chave], int) or c["retencao"][chave] < 1:
+    for chave in ("conversas_dias", "consultas_dias", "textos_dias"):
+        if isinstance(c["retencao"][chave], bool) or not isinstance(c["retencao"][chave], int) \
+                or c["retencao"][chave] < 1:
             raise ValueError(f"retencao.{chave}: um inteiro de 1 em diante")
     if not isinstance(c["teto_por_pessoa"], int) or c["teto_por_pessoa"] < 1:
         raise ValueError("teto_por_pessoa: um inteiro de 1 em diante")
@@ -673,12 +699,19 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
         except Exception as e:  # F3: a mensagem da origem pode trazer um caminho ou uma conta; só o tipo
             falhas[FONTE_PRATICA] = type(e).__name__
     pessoas: dict[str, str | None] = {}
+    textos = {"mascarados": 0, "nulos_por_termo": 0}
     for fonte, marca, consolidado, substituir in cargas:
         if fechado and fonte != FONTE_SINTETICO:
             continue
         pulada = not reler and destino.ultima_marca(fonte) == marca
         aceite = None if fonte == FONTE_SINTETICO else com_aceite
         dados, recusadas = tabelas_pessoas.linhas_da_carga(consolidado, carregado_em, cat, fonte, aceite)
+        # D117: os dois textos, de novo pela máscara e pelos termos (os times do cadastro e os da carga)
+        times = {t for t in (com_aceite or {}).values() if t} | \
+            {o["time_id_no_momento"] for o in dados["pessoa_ocorrencia"] if o["time_id_no_momento"]}
+        for k, v in textos_da_ocorrencia(dados["pessoa_ocorrencia"],
+                                         descoberta.termos_proibidos(sorted(times), cfg.get("descoberta"))).items():
+            textos[k] += v
         # D115: a recusa de um arquivo inteiro da prática, depois das linhas (a chave da recusada é fonte, marca, linha)
         recusadas += [{"linha": len(consolidado) + i, "motivo": m}
                       for i, m in enumerate(recusas_da_fonte.get(fonte, []), 1)]
@@ -701,6 +734,14 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
         pessoas.update({p["pessoa_id"]: p["time_id"] for p in dados["pessoa"]})
         pessoas.update({c["pessoa_id"]: c["time_id_no_momento"] for c in dados["conversa_julgada"]})
     resumo["pessoas"] = len(pessoas)
+    if any(textos.values()):
+        resumo["textos"] = textos
+    # D117: a retenção da evidência e da justificativa, pelo dia da conversa (só os textos; a linha fica)
+    limite = (dt.date.fromisoformat(carregado_em[:10])
+              - dt.timedelta(days=cfg["retencao"]["textos_dias"])).isoformat()
+    vencidos = destino.limpar_textos(limite)
+    if vencidos:
+        resumo["textos_vencidos"] = vencidos
     resumo["niveis"] = _nivel(destino, pessoas, cat, versao, em, carregado_em)
     uso_descoberta: list = []
     if restrito is not None:  # antes da descoberta: ela não avança rodada vencida nem amostra conversa vencida
