@@ -14,6 +14,12 @@ Mais três do BEP, fora da especificação: camada-required (`metadata.camada` a
 `metadata.catalogo: bep-v1`) e camada-invalid (`metadata.camada` fora do formato `principio`, `fluxo` ou
 `secao=camada, ...`), do M19; degraus-invalid (`metadata.degraus_sem_gatilho` fora de `1`, `2`, `4`), do M22.
 
+O **modo candidato** (`--candidato`; `validar_texto(..., candidato=True)`), do behaviors-framework: o rascunho que a
+descoberta cega devolve, com `metadata.estado: candidato`, fora de `.agents/behaviors/`. Aceita `A_CONFIRMAR` nos campos
+que o observador não sabe preencher e cobra o esqueleto do catálogo, com mais seis códigos: candidate-state-required,
+candidate-section-missing, candidate-section-order, candidate-decision-incomplete,
+candidate-failure-mode-without-proof e candidate-limits-empty.
+
 O leitor de YAML cobre o subconjunto usado aqui: chaves de primeiro nível `chave: valor` (com ou sem
 aspas) e um mapeamento aninhado de um nível (`metadata:` seguido de linhas recuadas `chave: valor`).
 Qualquer outra forma vira `frontmatter-parse-error`, para não aceitar o que não sabe ler.
@@ -114,10 +120,12 @@ def ler_yaml(texto: str) -> dict:
     return dados
 
 
-def validar_diretorio(diretorio: Path) -> list[tuple[str, str]]:
+def validar_diretorio(diretorio: Path, candidato: bool = False) -> list[tuple[str, str]]:
+    """Os diagnósticos de uma pasta de behavior. Com `candidato` (o rascunho da descoberta, fora do catálogo), o lugar
+    da pasta não é cobrado e valem as regras do modo candidato (`validar_texto`)."""
     d = diretorio.resolve()
     diag: list[tuple[str, str]] = []
-    if d.parent.name != "behaviors" or d.parent.parent.name != ".agents":
+    if not candidato and (d.parent.name != "behaviors" or d.parent.parent.name != ".agents"):
         diag.append(("behavior-directory-location-invalid", "Behavior specs must live under .agents/behaviors/<name>/."))
     arq = d / BEHAVIOR_FILE
     nomes = [p.name for p in d.iterdir()] if d.is_dir() else []
@@ -125,7 +133,76 @@ def validar_diretorio(diretorio: Path) -> list[tuple[str, str]]:
         variante = next((n for n in nomes if n.lower() == BEHAVIOR_FILE.lower()), None)
         diag.append(("behavior-file-missing", f"found case variant {variante}" if variante else f"must contain {BEHAVIOR_FILE}"))
         return diag
-    texto = arq.read_text(encoding="utf-8")
+    return diag + validar_texto(arq.read_text(encoding="utf-8"), d.name, candidato)
+
+
+# O modo candidato (fase 5 do behaviors-framework, decisão 7): o rascunho que a descoberta cega devolve, no esqueleto
+# do catálogo, com `metadata.estado: candidato`. Os campos que o observador não sabe preencher ficam em aberto, com
+# `A_CONFIRMAR` (no metadata ou no corpo); a skill `construir-behavior` os completa. O esqueleto é cobrado: as seções na
+# ordem, as três linhas do que decide no log, cada modo de falha com a prova e ao menos um limite.
+EM_ABERTO = "A_CONFIRMAR"
+ESTADO_CANDIDATO = "candidato"
+SECOES_DO_CANDIDATO = ("**Intenção:**", "**Evidência:**", "**Decisão:**", "**Modos de falha:**", "## Limites",
+                       "## Calibração")
+DECIDE_NO_LOG = ("- **sim (`true`):**", "- **não (`false`):**", "- **`na`:**")
+PROVA = "Prova:"
+
+
+def em_aberto(valor) -> bool:
+    """O valor que o rascunho deixou para depois: `A_CONFIRMAR` (ou vazio)."""
+    return valor is None or (isinstance(valor, str) and valor.strip() in ("", EM_ABERTO))
+
+
+def _itens(bloco: str) -> list[str]:
+    """Os itens `- ` de um bloco, com as linhas de continuação (recuadas) juntas."""
+    itens: list[str] = []
+    for linha in bloco.split("\n"):
+        if linha.startswith("- "):
+            itens.append(linha[2:].strip())
+        elif itens and linha.startswith("  ") and linha.strip():
+            itens[-1] += " " + linha.strip()
+    return itens
+
+
+def diagnosticos_do_candidato(meta, corpo: str) -> list[tuple[str, str]]:
+    """As regras do modo candidato sobre o `metadata` e o corpo (o frontmatter já passou na estrutura)."""
+    diag: list[tuple[str, str]] = []
+    if not isinstance(meta, dict) or meta.get("estado") != ESTADO_CANDIDATO:
+        diag.append(("candidate-state-required", "A draft must declare `metadata.estado: candidato`."))
+    corpo = corpo.replace("\r\n", "\n")
+    posicoes = []
+    for secao in SECOES_DO_CANDIDATO:
+        achado = re.search(r"(?m)^" + re.escape(secao) + (r"[ \t]*$" if secao.startswith("##") else ""), corpo)
+        if not achado:
+            diag.append(("candidate-section-missing", f"The draft must have the `{secao}` section."))
+        posicoes.append(achado.start() if achado else None)
+    vistas = [p for p in posicoes if p is not None]
+    if vistas != sorted(vistas):
+        diag.append(("candidate-section-order", "Sections must follow the catalog skeleton: "
+                                                + ", ".join(SECOES_DO_CANDIDATO) + "."))
+    if diag:
+        return diag
+    intencao, evidencia, decisao, modos, limites, _ = (
+        corpo[posicoes[i]:posicoes[i + 1]] if i + 1 < len(posicoes) else corpo[posicoes[i]:]
+        for i in range(len(posicoes)))
+    for linha in DECIDE_NO_LOG:
+        if not re.search(r"(?m)^" + re.escape(linha), decisao):
+            diag.append(("candidate-decision-incomplete", f"`**Decisão:**` must say what decides in the log: `{linha}`."))
+    falhas = _itens(modos)
+    if not falhas:
+        diag.append(("candidate-failure-mode-without-proof", "`**Modos de falha:**` needs at least one item."))
+    for i, f in enumerate(falhas, 1):
+        if PROVA not in f:
+            diag.append(("candidate-failure-mode-without-proof", f"Failure mode {i} must end with `{PROVA} ...`."))
+    if not _itens(limites):
+        diag.append(("candidate-limits-empty", "`## Limites` needs at least one item (a `Fora de escopo` will do)."))
+    return diag
+
+
+def validar_texto(texto: str, nome_da_pasta: str | None = None, candidato: bool = False) -> list[tuple[str, str]]:
+    """Os diagnósticos do texto de um BEHAVIOR.md. `nome_da_pasta`, quando dado, tem de ser o `name`. Com `candidato`,
+    os valores `A_CONFIRMAR` do metadata passam, e valem as regras do esqueleto (`diagnosticos_do_candidato`)."""
+    diag: list[tuple[str, str]] = []
     if not re.match(r"^---[ \t]*(?:\r?\n|$)", texto):
         return diag + [("frontmatter-missing", "BEHAVIOR.md must start with YAML frontmatter delimited by ---.")]
     m = FRONTMATTER.match(texto)
@@ -146,8 +223,8 @@ def validar_diretorio(diretorio: Path) -> list[tuple[str, str]]:
             diag.append(("name-too-long", f"`name` must be at most {MAX_NAME_LENGTH} characters."))
         if not NAME_PATTERN.match(nome):
             diag.append(("name-invalid", "`name` must use lowercase letters, numbers, and hyphens only."))
-        if nome != d.name:
-            diag.append(("name-directory-mismatch", f"`name` ({nome}) must match the directory name ({d.name})."))
+        if nome_da_pasta is not None and nome != nome_da_pasta:
+            diag.append(("name-directory-mismatch", f"`name` ({nome}) must match the directory name ({nome_da_pasta})."))
     if not isinstance(desc, str) or not desc.strip():
         diag.append(("description-required", "Frontmatter field `description` is required and must be a non-empty string."))
     elif len(desc) > MAX_DESCRIPTION_LENGTH:
@@ -157,19 +234,21 @@ def validar_diretorio(diretorio: Path) -> list[tuple[str, str]]:
     elif isinstance(meta, dict):
         # Extensão do BEP (M19), fora da especificação: `metadata.camada` é obrigatória no catálogo do BEP e, onde
         # aparecer, precisa estar no formato. Os comportamentos da Instalação podem não ter o campo.
-        if "camada" in meta:
+        if "camada" in meta and not (candidato and em_aberto(meta["camada"])):
             try:
                 ler_camada(meta["camada"])
             except ValueError as e:
                 diag.append(("camada-invalid", str(e)))
-        elif meta.get("catalogo") == "bep-v1":
+        elif "camada" not in meta and meta.get("catalogo") == "bep-v1":
             diag.append(("camada-required", "`metadata.camada` (principio | fluxo | secao=camada, ...) is required in "
                                             "the BEP catalog."))
-        if "degraus_sem_gatilho" in meta:
+        if "degraus_sem_gatilho" in meta and not (candidato and em_aberto(meta["degraus_sem_gatilho"])):
             try:
                 ler_degraus(meta["degraus_sem_gatilho"])
             except ValueError as e:
                 diag.append(("degraus-invalid", str(e)))
+    if candidato:
+        diag += diagnosticos_do_candidato(meta, m.group(2))
     return diag
 
 
@@ -228,6 +307,8 @@ def specs(raiz: Path) -> list[Path]:
 
 
 def main(argv: list[str]) -> int:
+    candidato = "--candidato" in argv
+    argv = [a for a in argv if a != "--candidato"]
     if not argv:
         print(__doc__)
         return 2
@@ -238,7 +319,7 @@ def main(argv: list[str]) -> int:
             codigo = 1
             continue
         for d in specs(Path(alvo)):
-            diag = validar_diretorio(d)
+            diag = validar_diretorio(d, candidato)
             print(f"{d.name}: {'ok' if not diag else ''}")
             for c, msg in diag:
                 print(f"  {c}: {msg}")
