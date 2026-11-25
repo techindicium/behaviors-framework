@@ -1,0 +1,28 @@
+{
+ "formato": "painel-consultas/1",
+ "nota": "As consultas do painel c1, uma por visual. O SQL de cada uma está em consultas/<acesso>/<id>.sql, com o catálogo e o schema como {catalogo}.{schema} (o montar.py troca pelos da Instalação) e os filtros como {{nome}} (o assistente de dados os preenche). Cada filtro tem um padrão que prende o valor: nenhum aceita aspa, barra nem espaço. O título e a descrição de cada consulta ficam no arquivo de textos (plataforma/pessoas/textos/<idioma>.json, seção painel_consultas).",
+ "parametros": {
+  "mes_ref": {"tipo": "date", "padrao": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "o_que_e": "o último dia do mês de referência (a janela de 90 dias termina nele)"},
+  "mes_ref_antes": {"tipo": "date", "padrao": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "o_que_e": "o último dia do mês três meses antes do mes_ref (janela que não se sobrepõe)"},
+  "mes_inicio": {"tipo": "date", "padrao": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "o_que_e": "o primeiro mes_ref do mapa (6 ou 12 meses até o mes_ref)"},
+  "mes_inicio_custo": {"tipo": "date", "padrao": "^[0-9]{4}-[0-9]{2}-01$", "o_que_e": "o primeiro dia do mês dois meses antes do mes_ref (os três meses da janela)"},
+  "janela_inicio": {"tipo": "date", "padrao": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "o_que_e": "90 dias antes do mes_ref"},
+  "grupo": {"tipo": "text", "padrao": "^[a-z0-9][a-z0-9_-]{0,63}$", "o_que_e": "empresa, outros_times ou o código de um time (o formato do time_id do cadastro)"},
+  "comportamento": {"tipo": "text", "padrao": "^pessoa-[a-z0-9-]{1,80}$", "o_que_e": "o nome de um behavior do catálogo"},
+  "grupo_id": {"tipo": "text", "padrao": "^g-[0-9a-f]{16}$", "o_que_e": "o id de um grupo da descoberta"}
+ },
+ "consultas": [
+  {"id": "00_meses", "arquivo": "consultas/agregado/00_meses.sql", "acesso": "agregado", "parametros": []},
+  {"id": "00_catalogo", "arquivo": "consultas/agregado/00_catalogo.sql", "acesso": "agregado", "parametros": []},
+  {"id": "01_custo", "arquivo": "consultas/agregado/01_custo.sql", "acesso": "agregado", "parametros": ["mes_inicio_custo", "mes_ref"]},
+  {"id": "02_areas", "arquivo": "consultas/agregado/02_areas.sql", "acesso": "agregado", "parametros": ["mes_ref"]},
+  {"id": "03_ranking", "arquivo": "consultas/agregado/03_ranking.sql", "acesso": "agregado", "parametros": ["grupo", "mes_ref"]},
+  {"id": "04_mapa", "arquivo": "consultas/agregado/04_mapa.sql", "acesso": "agregado", "parametros": ["grupo", "mes_inicio", "mes_ref"]},
+  {"id": "05_insights", "arquivo": "consultas/agregado/05_insights.sql", "acesso": "agregado", "parametros": ["grupo", "mes_ref", "mes_ref_antes"]},
+  {"id": "06_shadow", "arquivo": "consultas/agregado/06_shadow.sql", "acesso": "agregado", "parametros": []},
+  {"id": "07_shadow_formas", "arquivo": "consultas/agregado/07_shadow_formas.sql", "acesso": "agregado", "parametros": ["grupo_id"]},
+  {"id": "08_detalhe_behavior", "arquivo": "consultas/agregado/08_detalhe_behavior.sql", "acesso": "agregado", "parametros": ["comportamento", "mes_ref", "mes_ref_antes"]},
+  {"id": "10_trechos_behavior", "arquivo": "consultas/individual/10_trechos_behavior.sql", "acesso": "individual", "parametros": ["comportamento", "janela_inicio", "mes_ref"]},
+  {"id": "11_trechos_shadow", "arquivo": "consultas/individual/11_trechos_shadow.sql", "acesso": "individual", "parametros": ["grupo_id"]}
+ ]
+}
