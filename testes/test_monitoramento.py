@@ -635,6 +635,9 @@ class Lugar(unittest.TestCase):
                                            # catálogo em inglês quando roda; sem eles, o juiz de pessoas não roda
                                            "catalogo/titulos_en.json")}
         permitidas |= {p.resolve() for p in (modulo / "catalogo").glob("*/BEHAVIOR.md")}
+        # D116: só na 15, as vizinhas da descoberta no fecho (a máscara da sessão e as instruções dos dois cegos)
+        so_na_15 = {modulo / n for n in ("mascara.py", "primeiros_nomes.py", "agentes/observador.md",
+                                         "agentes/cetico.md")}
         leia_me = re.compile(r"leia-me-fatia-\d+\.md")
         for fatia, lista in pf.ENTRA.items():
             for destino, o in lista.items():
@@ -643,7 +646,7 @@ class Lugar(unittest.TestCase):
                     continue
                 if caminho.parent == (RAIZ / "ferramentas").resolve() and leia_me.fullmatch(caminho.name):
                     continue
-                self.assertIn(caminho, permitidas, (fatia, destino, o))
+                self.assertIn(caminho, permitidas | (so_na_15 if fatia == 15 else set()), (fatia, destino, o))
 
     def test_atributos_num_lugar_so(self):
         self.assertEqual(set(telemetria.ATRIBUTOS["sessao"]), {"session.id"})
