@@ -1,0 +1,35 @@
+-- consulta: 11_trechos_shadow
+-- visual: o exemplo da visão detalhada de um shadow behavior (o trecho e o porquê do observador ou do cético)
+-- acesso: individual
+-- Exige o grupo de leitura individual: lê a descoberta_ocorrencia, que tem o trecho (evidencia) e o porquê
+-- (justificativa), com acesso restrito (D118). Nunca compartilhe esta consulta ao vivo com o time de enablement: o
+-- resultado compartilhado roda com o acesso de quem compartilhou.
+-- O que sai: só o motivo da amostra, o trecho e o porquê. Nunca a pessoa, a conversa, o time, o dia nem os ids dos
+-- eventos, e nunca a conversa inteira. Só traz trechos quando o grupo tem 5 pessoas distintas ou mais. O fecho e o
+-- padrão de risco crítico não têm os dois textos (vêm nulos e ficam de fora), e os textos vencem pela retenção.
+WITH base AS (
+  SELECT o.grupo_id,
+         o.motivo,
+         o.evidencia,
+         o.justificativa,
+         o.dia,
+         o.pessoa_id
+  FROM {catalogo}.{schema}.descoberta_ocorrencia AS o
+  WHERE o.grupo_id = '{{grupo_id}}'
+),
+suficiente AS (
+  SELECT b.grupo_id
+  FROM base AS b
+  GROUP BY b.grupo_id
+  HAVING COUNT(DISTINCT b.pessoa_id) >= 5
+)
+SELECT b.grupo_id,
+       b.motivo,
+       b.evidencia,
+       b.justificativa
+FROM base AS b
+JOIN suficiente AS s
+  ON s.grupo_id = b.grupo_id
+WHERE b.evidencia IS NOT NULL
+ORDER BY b.dia DESC
+FETCH FIRST 20 ROWS ONLY
