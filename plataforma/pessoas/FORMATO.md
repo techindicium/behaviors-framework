@@ -276,7 +276,7 @@ Um JSON; um destino novo é um mapeamento novo, sem código. Os caminhos são te
 | `hora` | `iso` (padrão), `unix_s`, `unix_ms` ou `unix_ns` |
 | `superficie` | `{fixa: <superfície>}` ou `{valores: {<valor do campo>: <superfície>}}` (este pede `campos.superficie`) |
 
-Registro sem sessão é de outro sinal e fica de fora; com sessão e sem hora legível, a leitura falha alto. Nenhuma mensagem de erro leva valor de campo: só a chave, o arquivo e a linha. Uma sessão com duas pessoas diferentes no mesmo campo sai sem identidade, e a coleta a deixa de fora.
+Registro sem sessão é de outro sinal e fica de fora; com sessão e sem hora legível, a leitura falha alto. Nenhuma mensagem de erro leva valor de campo: só a chave, o arquivo e a linha. Uma sessão que não é de uma pessoa só sai sem identidade, e a coleta a deixa de fora. Os campos de pessoa são olhados juntos: duas pessoas no mesmo campo, duas em campos diferentes sem um registro que as ligue (a A em um campo e a B só no outro), ou a fala da pessoa sem nenhum campo de pessoa. O registro sem campo de pessoa que não é a fala da pessoa (a resposta da IA, a ferramenta) fica na sessão do dono.
 
 ### A configuração da telemetria
 

@@ -313,9 +313,37 @@ class Adaptador(Fonte):
 
     # ------------------------------------------------------------------------------------------ as operações
 
+    @staticmethod
+    def _um_dono_so(rs: list) -> bool:
+        """Se os registros da sessão são de uma pessoa só, olhando todos os campos de pessoa juntos (crítica da fase
+        7; antes, campo a campo):
+        - cada campo tem no máximo um valor;
+        - os registros com pessoa se ligam por um valor em comum no mesmo campo (o e-mail num, o e-mail e a conta
+          noutro): dois grupos sem ligação (a pessoa A em `user.email` e a B só em `enduser.id`) são duas pessoas;
+        - a fala da pessoa sem nenhum campo de pessoa não se sabe de quem é: a sessão não tem um dono só.
+        O registro sem pessoa que não é a fala da pessoa (a resposta da IA, a ferramenta, o custo) fica na sessão: é
+        assim que a maioria das exportações grava a resposta, e ela não traz o texto de outra pessoa."""
+        por_campo: dict = {}
+        grupos: list[set] = []  # cada grupo: os (campo, chave) que se ligam
+        for r in rs:
+            nos = {(i, chave_de_identidade(v)) for i, v in enumerate(r["identidades"]) if v is not None}
+            if not nos:
+                if r["registro"]["evento"].rsplit(".", 1)[-1] == EVENTO_DO_PAPEL["pessoa"][0]:
+                    return False
+                continue
+            for i, k in nos:
+                por_campo.setdefault(i, set()).add(k)
+            juntos = [g for g in grupos if g & nos]
+            for g in juntos:
+                grupos.remove(g)
+                nos |= g
+            grupos.append(nos)
+        return all(len(v) <= 1 for v in por_campo.values()) and len(grupos) <= 1
+
     def listar_sessoes_do_usuario(self, identidade, inicio, fim) -> list:
-        """As sessões da identidade com registro na janela. O dono é o valor do registro; a sessão com dois valores
-        no mesmo campo de pessoa sai com `identidade` nula (o núcleo a deixa de fora)."""
+        """As sessões da identidade com registro na janela. O dono é o valor do registro; a sessão que não é de uma
+        pessoa só (`_um_dono_so`: dois valores num campo, duas pessoas em campos diferentes sem ligação, ou a fala da
+        pessoa sem campo de pessoa) sai com `identidade` nula (o núcleo a deixa de fora)."""
         alvo = chave_de_identidade(identidade)
         if alvo is None:
             return []
@@ -333,7 +361,7 @@ class Adaptador(Fonte):
             casou = [i for i, d in enumerate(donos) if alvo in d]
             if not casou or not any(ini <= r["em"] <= fi for r in rs):
                 continue
-            dono = None if any(len(d) > 1 for d in donos) else donos[casou[0]][alvo]
+            dono = donos[casou[0]][alvo] if self._um_dono_so(rs) else None
             sups = {r["superficie"] for r in rs if r["superficie"]}
             horas = [r["em"] for r in rs]
             saida.append({"sessao": sessao, "identidade": dono, "superficie": next(iter(sups)) if len(sups) == 1

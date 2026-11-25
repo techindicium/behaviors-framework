@@ -145,6 +145,30 @@ class OtlpArquivo(Pasta):
         s, = ad.listar_sessoes_do_usuario(A, interface.ler_hora(INI), interface.ler_hora(FIM))
         self.assertIsNone(s["identidade"])
 
+    def test_o_dono_olha_todos_os_campos_de_pessoa_juntos(self):
+        """Crítica da fase 7: a pessoa A num campo e a B (fora do cadastro) só noutro, ou a fala da pessoa sem campo
+        de pessoa, não são sessão de uma só. A mesma pessoa em dois campos ligados por um registro continua dona; a
+        resposta sem campo de pessoa fica."""
+        mapa = {"esquema": "mapeamento-telemetria/1",
+                "campos": {"sessao": "s", "pessoa": ["email", "conta"], "hora": "h", "papel": "r", "texto": "t"},
+                "papeis": {"pessoa": ["u"], "ia": ["a"]}, "superficie": {"fixa": "code"}}
+
+        def ev(minuto, papel, texto, **pessoa):
+            return {"s": "s-1", "h": f"2026-11-20T10:{minuto:02d}:00Z", "r": papel, "t": texto, **pessoa}
+        casos = {
+            "outro campo": ([ev(1, "u", "pedido", email=A), ev(2, "a", "ok", email=A),
+                             ev(3, "u", FALA_DE_B, conta="conta-de-b")], None),
+            "fala sem pessoa": ([ev(1, "u", "pedido", email=A), ev(3, "u", FALA_DE_B)], None),
+            "dois campos ligados": ([ev(1, "u", "pedido", email=A, conta="conta-de-a"),
+                                     ev(2, "u", "mais", conta="conta-de-a"), ev(3, "a", "resposta sem pessoa")], A),
+        }
+        for caso, (linhas, dono) in casos.items():
+            with self.subTest(caso):
+                self.gravar("eventos.jsonl", linhas)
+                ad = generico.Adaptador(mapa, pasta=str(self.pasta))
+                s, = ad.listar_sessoes_do_usuario(A, interface.ler_hora(INI), interface.ler_hora(FIM))
+                self.assertEqual(s["identidade"], dono)
+
     def test_linha_que_nao_e_json_falha_alto_sem_o_conteudo(self):
         (self.pasta / "ruim.jsonl").write_bytes(b'{"resourceLogs": []}\n' + FALA_DE_B.encode() + b"\n")
         ad = otlp_arquivo.Adaptador(str(self.pasta))
