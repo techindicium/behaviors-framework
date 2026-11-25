@@ -98,6 +98,43 @@ class Configuracao(SemRede):
         self.assertNotIn(A, json.dumps(conversas))
         self.assertEqual([e["tipo"] for e in conversas[0]["linhas"][1:]], ["mensagem_pessoa", "mensagem_condutor"])
 
+    def test_a_sessao_da_pessoa_com_outras_identidades_entra_uma_vez(self):
+        """Crítica da fase 7: o cadastro tem o e-mail e a conta da pessoa; a mesma sessão volta nas duas listagens.
+        Ela entra uma vez só, antes do teto e das contagens (antes, 2 conversas com o mesmo id)."""
+        gravar(self.pasta, "logs.json", conversa_com_texto(S1, A) + conversa_com_texto(S2, A, 10))
+        fonte, = configuracao.montar({"adaptador": "otlp_arquivo", "parametros": {"pasta": str(self.pasta)}})
+        ligacao = cadastro.Ligacao([{"identidade": A, "outras": [f"conta-{A[:8]}"], "time_id": None,
+                                     "desde": None, "apagar": None}])
+        conversas, resumo = interface.coletar(fonte, JANELA, ligacao, SAL, None, FECHADAS_ATE)
+        self.assertEqual(len(conversas), 2)
+        self.assertEqual(len({c["conversa_id"] for c in conversas}), 2)
+        self.assertEqual((resumo["listadas"], resumo["coletadas"]), (2, 2))
+        import job
+        ficam, fora_teto, _ = job.aplicar_teto(conversas, 2, None)
+        self.assertEqual((len(ficam), fora_teto), (2, 0))
+
+    def test_o_nucleo_tira_a_duplicata_de_qualquer_fonte(self):
+        """A fonte que lista a mesma sessão duas vezes: uma entra; com donos diferentes, sai sem identidade e é
+        contada uma vez."""
+        class Dobrada(interface.Fonte):
+            NOME, TIPO, FILTRA_POR_USUARIO = "dobrada", "sintetico", "sim"
+
+            def __init__(self, listagem):
+                self.listagem = listagem
+
+            def listar_sessoes(self, janela, identidades):
+                return self.listagem
+
+            def buscar_conversa(self, sessao):
+                raise AssertionError("não busca a sessão sem dono")
+        ligacao = cadastro.Ligacao([{"identidade": A, "outras": [], "time_id": None, "desde": None, "apagar": None},
+                                    {"identidade": B, "outras": [], "time_id": None, "desde": None, "apagar": None}])
+        base = {"sessao": "s-1", "superficie": "code", "inicio": "2026-11-20T10:00:00Z", "fim": "2026-11-20T11:00:00Z"}
+        _, r = interface.coletar(Dobrada([dict(base, identidade=A), dict(base, identidade=B)]), JANELA, ligacao, SAL,
+                                 None, FECHADAS_ATE)
+        self.assertEqual((r["sem_identidade"], r["listadas"], r["recusadas"]),
+                         (1, 0, [{"linha": 1, "motivo": "sem_identidade"}]))
+
     def test_a_fonte_recusa_o_monitor_so_com_a_base(self):
         from monitoramento import interface as mon
 

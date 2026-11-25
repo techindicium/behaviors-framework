@@ -307,7 +307,8 @@ class Telemetria(SemRede):
         conversas, resumo = interface.coletar(telemetria.Adaptador(Surdo()), JANELA, ligacao(), SAL, None,
                                               FECHADAS_ATE)
         self.assertEqual((conversas, resumo["coletadas"]), ([], 0))
-        self.assertEqual(resumo["sem_identidade"], 4)  # duas sessões em cada uma das duas listagens da pessoa
+        # as duas listagens da pessoa trazem as mesmas duas sessões: cada uma conta uma vez (crítica da fase 7)
+        self.assertEqual(resumo["sem_identidade"], 2)
 
     def test_f2_a_sessao_de_outro_dono_para_a_coleta_antes_da_busca(self):
         class Mistura(Monitor):

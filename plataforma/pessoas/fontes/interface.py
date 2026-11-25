@@ -10,7 +10,8 @@ aparece no arquivo do adaptador (D4). Cada adaptador declara três constantes, c
 **A ordem que protege quem está fora do escopo (`coletar`):**
 1. o adaptador recebe só as identidades de quem está no cadastro sem pedido de apagar (`cadastro.Ligacao`) e lista
    as sessões delas;
-2. a sessão sem identidade fica fora e é contada, sem valor; a de identidade fora da lista é descartada sem contar
+2. cada sessão entra uma vez só, mesmo listada por mais de uma identidade da pessoa; listada com donos diferentes,
+   fica sem identidade. A sessão sem identidade fica fora e é contada, sem valor; a de identidade fora da lista é descartada sem contar
    nada (com `"nao"`) ou derruba a coleta (com `"sim"`: é quebra de contrato do adaptador);
 3. com o início da observação da pessoa (`Ligacao.desde`, quando o cadastro o dá), a sessão que começa antes dele (os
    dois em UTC) é descartada sem busca e sem contar (§5.2), e a que vem sem início legível fica fora sem busca, com o
@@ -120,6 +121,30 @@ def _dono_confere(linhas, ligacao, canonica: str) -> bool:
     return True
 
 
+def _uma_por_sessao(sessoes: list[dict], ligacao) -> list[tuple[int, dict]]:
+    """(posição na listagem, sessão), uma por id de sessão, antes do teto, das contagens e das recusas (crítica da fase
+    7: a pessoa com outras identidades tinha a mesma sessão listada uma vez por identidade). Fica a primeira, na posição
+    dela. Se as listagens da mesma sessão dizem donos diferentes (duas pessoas do cadastro, ou uma com e outra sem
+    dono), a sessão sai sem identidade: fica fora e é contada uma vez."""
+    import copy
+    ordem, por_id = [], {}
+    for posicao, s in enumerate(sessoes, 1):
+        sid = s["sessao"]
+        if sid not in por_id:
+            por_id[sid] = (posicao, s, set())
+            ordem.append(sid)
+        identidade = s.get("identidade")
+        tem = isinstance(identidade, str) and identidade.strip()
+        por_id[sid][2].add(ligacao.canonica(identidade) if tem else None)
+    saida = []
+    for sid in ordem:
+        posicao, s, donos = por_id[sid]
+        if len(donos) > 1:
+            s = dict(copy.deepcopy(s), identidade=None)
+        saida.append((posicao, s))
+    return saida
+
+
 def coletar(fonte, janela: dict | None, ligacao, sal, config: dict | None, fechadas_ate: str, nomes=None,
             proibidos: dict | None = None) -> tuple[list[dict], dict]:
     """(conversas, resumo) de uma fonte, na ordem que protege quem está fora do escopo.
@@ -148,7 +173,7 @@ def coletar(fonte, janela: dict | None, ligacao, sal, config: dict | None, fecha
     resumo = {"listadas": 0, "sem_identidade": 0, "abertas": 0, "sobras_da_mascara": 0, "coletadas": 0,
               "recusadas": []}
     conversas = []
-    for posicao, s in enumerate(sessoes, 1):
+    for posicao, s in _uma_por_sessao(sessoes, ligacao):
         identidade = s.get("identidade")
         if not isinstance(identidade, str) or not identidade.strip():
             resumo["sem_identidade"] += 1
