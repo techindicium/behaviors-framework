@@ -6,9 +6,10 @@
 -- resultado compartilhado roda com o acesso de quem compartilhou.
 -- O que sai: só o veredito, o modo de falha (clausula_id), o trecho e o porquê. Nunca a pessoa, a conversa, o time,
 -- o dia nem o id do evento, e nunca a conversa inteira (ela não está em tabela nenhuma).
--- Só traz trechos quando o behavior tem 5 pessoas distintas ou mais na janela, para um trecho não apontar alguém por
--- exclusão. Os textos vencem pela retenção (180 dias no padrão) e saem nulos; a ocorrência conduzida pelo BEP fica
--- de fora. A leitura do individual de uma pessoa não é por aqui: é a consulta individual do módulo, que registra o
+-- Só traz trechos quando o behavior tem 5 pessoas distintas ou mais com trecho na janela, para um trecho não apontar
+-- alguém por exclusão. A linha sem trecho sai antes da conta (no base), e não depois: os textos vencem pela retenção
+-- (180 dias no padrão) ou saem anulados pela máscara, e uma pessoa sem trecho não ajuda a esconder outra. A ocorrência
+-- conduzida pelo BEP fica de fora. A leitura do individual de uma pessoa não é por aqui: é a consulta individual do módulo, que registra o
 -- acesso antes de ler (instalacao/GUIA.md).
 WITH base AS (
   SELECT o.comportamento,
@@ -24,6 +25,7 @@ WITH base AS (
     AND o.dia <= DATE '{{mes_ref}}'
     AND o.conduzida = FALSE
     AND o.veredito IN ('praticou', 'oportunidade')
+    AND o.evidencia IS NOT NULL
 ),
 suficiente AS (
   SELECT b.comportamento
@@ -39,6 +41,5 @@ SELECT b.comportamento,
 FROM base AS b
 JOIN suficiente AS s
   ON s.comportamento = b.comportamento
-WHERE b.evidencia IS NOT NULL
 ORDER BY b.dia DESC
 FETCH FIRST 40 ROWS ONLY

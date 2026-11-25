@@ -284,6 +284,9 @@ class Individuais(unittest.TestCase):
             self.assertRegex(s, r"HAVING\s+COUNT\(DISTINCT\s+\w+\.pessoa_id\)\s*>=\s*5", c["id"])
             self.assertRegex(s, r"\w+\.evidencia\s+IS\s+NOT\s+NULL", c["id"])
             self.assertRegex(s, r"FETCH\s+FIRST\s+\d+\s+ROWS\s+ONLY", c["id"])
+            # a conta das 5 pessoas é das que têm trecho: a linha sem trecho sai antes do HAVING, não depois
+            filtro = re.search(r"\w+\.evidencia\s+IS\s+NOT\s+NULL", s).start()
+            self.assertLess(filtro, re.search(r"\bHAVING\b", s).start(), c["id"])
 
 
 # ------------------------------------------------------------------------------------------------ rodar de verdade
@@ -389,6 +392,36 @@ class Rodam(unittest.TestCase):
                                                "motivo": "sorteio", "dia": "2026-11-02",
                                                "evidencia": "Quais as alternativas?", "justificativa": "Opções."})
         self.assertEqual(len(rodar(con, "11_trechos_shadow")[1]), 6)
+
+    def test_trechos_contam_so_as_pessoas_com_trecho(self):
+        # 4 pessoas com o texto vencido ou anulado e 1 com dois trechos: os trechos seriam dessa pessoa só
+        con = banco()
+        for i in range(4):
+            inserir(con, "pessoa_ocorrencia", ocorrencia(i, f"{i:064x}", evidencia=None, justificativa=None))
+        inserir(con, "pessoa_ocorrencia", ocorrencia(10, f"{10:064x}"))
+        inserir(con, "pessoa_ocorrencia", ocorrencia(11, f"{10:064x}", n=2))
+        self.assertEqual(rodar(con, "10_trechos_behavior")[1], [])
+        for i in range(20, 24):
+            inserir(con, "pessoa_ocorrencia", ocorrencia(i, f"{i:064x}"))
+        self.assertEqual(len(rodar(con, "10_trechos_behavior")[1]), 6)
+
+    def test_trechos_da_descoberta_contam_so_as_pessoas_com_trecho(self):
+        # 4 pessoas só do fecho (sem os dois textos, por construção) e 1 do sorteio com trecho
+        con = banco()
+
+        def linha(num: int, pessoa: int, motivo: str, com_texto: bool) -> dict:
+            return {"candidato_id": "g-0123456789abcdef", "conversa_id": f"{num:064x}",
+                    "grupo_id": "g-0123456789abcdef", "pessoa_id": f"{pessoa:064x}", "motivo": motivo,
+                    "dia": "2026-11-01", "evidencia": "Me dá duas formas." if com_texto else None,
+                    "justificativa": "Opções." if com_texto else None}
+
+        for i in range(4):
+            inserir(con, "descoberta_ocorrencia", linha(i, i, "fecho", False))
+        inserir(con, "descoberta_ocorrencia", linha(9, 9, "sorteio", True))
+        self.assertEqual(rodar(con, "11_trechos_shadow")[1], [])
+        for i in range(20, 24):
+            inserir(con, "descoberta_ocorrencia", linha(i, i, "sorteio", True))
+        self.assertEqual(len(rodar(con, "11_trechos_shadow")[1]), 5)
 
 
 class Montar(unittest.TestCase):
