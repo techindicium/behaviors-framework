@@ -52,7 +52,7 @@ def pronta() -> dict:
     c["cadastro"].update(origem="arquivo fora do git", arquivo="instalacao/local/cadastro.json")
     c["job"]["arquivos"].update(cadastro="/volume-ficticio/cadastro.json", telemetria="/volume-ficticio/telemetria.json")
     c["mascara"].update(lista_local="instalacao/local/proibidos.json", termos_proibidos=["sistema de folha"],
-                        arquivo_no_job="/volume-ficticio/termos.json")
+                        arquivo_no_job="/volume-ficticio/termos.json", lista_no_job="/volume-ficticio/lista.json")
     c["job"]["agenda"] = "diaria"
     c["painel"]["onde"] = "assistente de dados"
     return c
@@ -139,6 +139,71 @@ class Conferir(SemRede):
                 self.assertEqual(len(erros), 1, erros)
                 self.assertNotIn("x9x9", erros[0])  # o segredo nunca volta na mensagem
 
+    def test_o_segredo_cru_aninhado_e_em_lista(self):
+        """Crítica da fase 7: o token cru (sem `Bearer`), em qualquer nível e em lista, e a chave com nome de segredo
+        dentro de um valor aninhado (`cabecalhos`) são recusados; a mensagem nunca traz o valor. Os tokens são
+        fictícios, montados aqui."""
+        crus = {"dapi": "dapi" + "0a1b" * 8, "DAPI": "DAPI" + "0A1B" * 8, "pat": "git" + "hub_pat_" + "x9Y8" * 6,
+                "sk": "sk-ant-" + "q7w8" * 6, "hex40": "a1" * 20}
+        for nome, token in crus.items():
+            with self.subTest(nome=nome):
+                c = pronta()
+                c["plataforma"]["cofre"] = token
+                erros, _ = v.conferir_configuracao(c)
+                self.assertEqual(erros, [textos.texto("configurar.erro.segredo", campo="plataforma.cofre")])
+        token = crus["sk"]
+
+        def api(**mais):
+            c = pronta()
+            c["modelo"] = {"modo": "api", "provedor": "anthropic", "variavel_credencial": "VAR_FICTICIA", **mais}
+            c["plataforma"]["chave_do_modelo"] = "chave-do-modelo"
+            c["job"]["arquivos"]["modelo"] = "/volume-ficticio/modelo.json"
+            return c
+        casos = {
+            "telemetria aninhada": (lambda c: c["telemetria"]["parametros"].update(
+                conexao={"extra": {"valor": crus["dapi"]}}), "telemetria.parametros.conexao.extra.valor"),
+            "telemetria em lista": (lambda c: c["telemetria"]["parametros"].update(extras=["ok", token]),
+                                    "telemetria.parametros.extras[1]"),
+        }
+        for caso, (mudar, campo) in casos.items():
+            with self.subTest(caso):
+                c = pronta()
+                mudar(c)
+                erros, _ = v.conferir_configuracao(c)
+                self.assertIn(textos.texto("configurar.erro.segredo", campo=campo), erros)
+        for caso, c, campo in (("cabecalho com o token", api(cabecalhos={"x-api-key": token}),
+                                "modelo.cabecalhos.x-api-key"),
+                               ("cabecalho com nome de segredo", api(cabecalhos={"x-api-key": "curto"}),
+                                "modelo.cabecalhos.x-api-key"),
+                               ("lista no modelo", api(extras=[token]), "modelo.extras[0]"),
+                               ("hex no modelo", api(endpoint_extra=crus["hex40"]), "modelo.endpoint_extra")):
+            with self.subTest(caso):
+                erros, _ = v.conferir_configuracao(c)
+                self.assertIn(textos.texto("configurar.erro.segredo", campo=campo), erros)
+                self.assertFalse(any(token in e or "curto" in e or crus["hex40"] in e for e in erros))
+        # o que é nome passa: a variável da credencial e o orçamento de tokens no primeiro nível
+        self.assertEqual(v.conferir_configuracao(api(orcamento_tokens_juiz=1000))[0], [])
+
+    def test_o_para_job_nao_imprime_o_segredo_do_mapeamento_lido(self):
+        """O mapeamento no arquivo não passa pelo `conferir`: a última guarda do `para-job` o pega antes de imprimir."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        token = "dapi" + "0a1b" * 8
+        mapa = {"esquema": "mapeamento-telemetria/1",
+                "campos": {"sessao": "s", "pessoa": "p", "hora": "h", "papel": "r", "texto": "t",
+                           "extras": {"x": token}},
+                "papeis": {"pessoa": ["u"], "ia": ["a"]}, "superficie": {"fixa": "code"}}
+        (tmp / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
+        c = pronta()
+        c["telemetria"].update(adaptador="generico", mapeamento="mapa.json")
+        arq = tmp / "configuracao.json"
+        arq.write_bytes(json.dumps(c).encode("utf-8"))
+        saida = io.StringIO()
+        with redirect_stdout(saida):
+            self.assertEqual(v.main(["para-job", "--config", str(arq)]), 1)
+        self.assertNotIn(token, saida.getvalue())
+        self.assertNotIn("--segredo-escopo", saida.getvalue())
+
     def test_o_generico_com_o_mapeamento(self):
         """Junção das fases 3 a 6: a seção `telemetria` é a que o job lê, e o mapeamento é o `mapeamento-telemetria/1`
         (inteiro, ou o caminho do arquivo dele)."""
@@ -193,12 +258,16 @@ class Conferir(SemRede):
                 "--catalogo", "catalogo_ficticio", "--schema", "pessoas", "--segredo-escopo", "cofre-ficticio",
                 "--segredo-sal", "sal-pessoas", "--termos-proibidos", "/volume-ficticio/termos.json",
                 "--cadastro", "/volume-ficticio/cadastro.json", "--telemetria", "/volume-ficticio/telemetria.json",
-                "--textos-individuais", sim, "--idioma", "pt"])
+                "--lista-local", "/volume-ficticio/lista.json", "--textos-individuais", sim, "--idioma", "pt"])
             self.assertEqual(saida["variaveis"], {
                 "catalogo": "catalogo_ficticio", "schema": "pessoas", "segredo_escopo": "cofre-ficticio",
                 "segredo_sal": "sal-pessoas", "termos_proibidos": "/volume-ficticio/termos.json",
                 "cadastro": "/volume-ficticio/cadastro.json", "telemetria": "/volume-ficticio/telemetria.json",
-                "modelo": "", "segredo_modelo": "", "textos_individuais": sim, "idioma": "pt", "horario": "PAUSED"})
+                "lista_local": "/volume-ficticio/lista.json", "modelo": "", "segredo_modelo": "",
+                "textos_individuais": sim, "idioma": "pt", "horario": "PAUSED"})
+            # a lista local vai como o cadastro: só o caminho no volume e o de onde copiar, nunca o conteúdo
+            self.assertEqual(saida["arquivo_da_lista_local"], {"caminho": "/volume-ficticio/lista.json",
+                                                               "copiar_de": "instalacao/local/proibidos.json"})
             self.assertEqual(saida["arquivo_dos_termos"], {
                 "caminho": "/volume-ficticio/termos.json",
                 "conteudo": {"esquema": "termos-proibidos/1", "termos": ["sistema de folha"]}})
@@ -235,7 +304,7 @@ class Conferir(SemRede):
         arquivo.write_bytes(json.dumps(saida["arquivo_dos_termos"]["conteudo"]).encode("utf-8"))
         parametros = list(saida["parametros"])
         parametros[parametros.index("--termos-proibidos") + 1] = str(arquivo)
-        for fora in ("--cadastro", "--telemetria"):  # a coleta tem o teste dela (`test_juncao_configurar`)
+        for fora in ("--cadastro", "--telemetria", "--lista-local"):  # a coleta tem o teste dela (`test_juncao_...`)
             i = parametros.index(fora)
             del parametros[i:i + 2]
         a = databricks_job.argumentos(parametros)

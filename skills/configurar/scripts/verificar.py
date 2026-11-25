@@ -29,6 +29,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -73,7 +74,7 @@ JUIZES = ("sintetico", "sessao", "api")
 # os campos sem os quais o job não se implanta (o `para-job` não monta os parâmetros com um deles em aberto). Os do
 # cadastro, da telemetria e do modelo só são cobrados quando a coleta ou o modo `api` estão ligados
 CAMPOS_DO_JOB = ("plataforma.schema", "plataforma.cofre", "plataforma.chave_do_sal", "mascara.arquivo_no_job",
-                 "plataforma.chave_do_modelo", "modelo.provedor", "telemetria.mapeamento",
+                 "mascara.lista_no_job", "plataforma.chave_do_modelo", "modelo.provedor", "telemetria.mapeamento",
                  *(f"job.arquivos.{a}" for a in ARQUIVOS_DO_JOB))
 # o arquivo dos termos proibidos que o job lê (`--termos-proibidos`); o mesmo esquema do ponto de entrada do job
 ESQUEMA_TERMOS = "termos-proibidos/1"
@@ -99,9 +100,20 @@ def idioma_de(config) -> str:
     return v if v in textos.IDIOMAS else textos.PADRAO
 
 
+# crítica da fase 7: os formatos de token que a máscara não marca como credencial (o token fino do repositório de código,
+# `<prefixo>_pat_…`; o da plataforma de dados em maiúsculas, `DAPI…`) e a chave hexadecimal longa (40 ou mais)
+SEGREDO_CRU = re.compile(r"(?i)(?<![A-Za-z0-9])(?:[a-z]+_pat_|dapi)[A-Za-z0-9_-]{16,}"
+                         r"|(?<![0-9A-Fa-f])[0-9A-Fa-f]{40,}(?![0-9A-Fa-f])")
+# o nome de chave que diz segredo, dentro de um valor aninhado (`modelo.cabecalhos.x-api-key`); o `var_*` e o
+# `variavel_*` são nomes de variável de ambiente, e passam
+NOME_DE_SEGREDO = re.compile(r"(?i)token|senha|segredo|secret|password|passwd|pwd|chave|key|credencia|credential|"
+                             r"auth|cookie|bearer")
+
+
 def _parece_segredo(valor: str) -> bool:
-    """O valor que a máscara troca por `[credencial]` (uma chave, um token, uma senha): o segredo nunca fica aqui."""
-    return "[credencial]" in mascara.Mascara().texto(valor)
+    """O valor que a máscara troca por `[credencial]` (uma chave, um token, uma senha) ou que tem o formato de um
+    token cru (`SEGREDO_CRU`): o segredo nunca fica aqui."""
+    return "[credencial]" in mascara.Mascara().texto(valor) or bool(SEGREDO_CRU.search(valor))
 
 
 def _texto_ok(valor, campo: str, idioma: str, erros: list, abertos: list) -> None:
@@ -124,11 +136,30 @@ def modo_api(config) -> bool:
     return isinstance(mod, dict) and mod.get("modo") == "api"
 
 
-def _segredos_em(valores: dict, prefixo: str, idioma: str, erros: list) -> None:
-    for k in sorted(valores):
-        v = valores[k]
-        if isinstance(v, str) and _parece_segredo(v):
-            erros.append(textos.texto("configurar.erro.segredo", idioma, campo=f"{prefixo}.{k}"))
+def _segredos_em(valor, campo: str, idioma: str, erros: list, nomes: bool = True, aninhado: bool = False) -> None:
+    """Confere o valor inteiro, em qualquer nível (crítica da fase 7: antes, só os textos do primeiro nível): o texto
+    que parece segredo, a chave que parece segredo (sai como `<chave>`, sem o valor) e, com `nomes`, abaixo do primeiro
+    nível, a chave com nome de segredo e um texto como valor (`cabecalhos.x-api-key`). O primeiro nível tem a
+    conferência dos nomes da peça dele."""
+    erro = lambda c: erros.append(textos.texto("configurar.erro.segredo", idioma, campo=c))  # noqa: E731
+    if isinstance(valor, str):
+        if _parece_segredo(valor):
+            erro(campo)
+    elif isinstance(valor, list):
+        for i, v in enumerate(valor):
+            _segredos_em(v, f"{campo}[{i}]", idioma, erros, nomes, aninhado)
+    elif isinstance(valor, dict):
+        for k in sorted(valor, key=str):
+            v, chave = valor[k], str(k)
+            if _parece_segredo(chave):
+                erro(f"{campo}.<chave>")
+                continue
+            sub = f"{campo}.{chave}"
+            if nomes and aninhado and isinstance(v, str) and v.strip() and NOME_DE_SEGREDO.search(chave) \
+                    and not chave.lower().startswith(("var_", "variavel_")):
+                erro(sub)
+                continue
+            _segredos_em(v, sub, idioma, erros, nomes, True)
 
 
 def _conferir_telemetria(tel: dict, idioma: str, erros: list, abertos: list) -> None:
@@ -149,6 +180,8 @@ def _conferir_telemetria(tel: dict, idioma: str, erros: list, abertos: list) -> 
     if mapa == EM_ABERTO:
         abertos.append("telemetria.mapeamento")
     elif isinstance(mapa, dict):
+        # o mapeamento vai inteiro ao arquivo da telemetria: os valores são conferidos (os nomes dele são de campo)
+        _segredos_em(mapa, "telemetria.mapeamento", idioma, erros, nomes=False)
         from monitoramento.adaptadores import generico
         try:
             generico.conferir_mapeamento(mapa)
@@ -250,6 +283,14 @@ def conferir_configuracao(config) -> tuple[list[str], list[str]]:
                                           campo="mascara.arquivo_no_job"))
             else:
                 _texto_ok(arquivo, "mascara.arquivo_no_job", idioma, erros, abertos)
+        # crítica da fase 7: a lista local chega ao job por uma cópia no volume que ele lê (`--lista-local`); com a
+        # coleta ligada, o caminho é cobrado. O conteúdo tem nomes e não passa pela conversa
+        lista = masc.get("lista_no_job")
+        if lista is None:
+            if telemetria_ligada(config):
+                erros.append(textos.texto("configurar.erro.lista_no_job", idioma, campo="mascara.lista_no_job"))
+        else:
+            _texto_ok(lista, "mascara.lista_no_job", idioma, erros, abertos)
     if not isinstance(config.get("textos_individuais"), bool):
         erros.append(textos.texto("configurar.erro.textos_individuais", idioma))
     job = secoes.get("job")
@@ -300,7 +341,10 @@ def para_job(config, base=None) -> dict:
     - `arquivo_dos_termos`, `arquivo_da_telemetria` e `arquivo_do_modelo`: o caminho e o conteúdo que o admin grava
       no lugar que o job lê, fora do git; nulos quando a peça está fora. Nenhum leva segredo;
     - `arquivo_do_cadastro`: só o caminho no volume e o de onde copiar (o `cadastro.arquivo`); o conteúdo tem
-      identidades e não passa pela conversa.
+      identidades e não passa pela conversa;
+    - `arquivo_da_lista_local` (com a coleta ligada; crítica da fase 7): do mesmo jeito, só o caminho no volume
+      (`mascara.lista_no_job`, a variável `lista_local`) e o de onde copiar (`mascara.lista_local`). No job, a lista
+      vai à máscara (os nomes) e à conferência das sobras.
     `base` é a pasta da configuração (o caminho relativo do mapeamento parte dela)."""
     plat, masc, arqs = config["plataforma"], config["mascara"], config["job"]["arquivos"]
     termos = list(masc["termos_proibidos"])
@@ -310,15 +354,17 @@ def para_job(config, base=None) -> dict:
     coleta, api = telemetria_ligada(config), modo_api(config)
     cima, schema = _nome_do_schema(plat["schema"])
     arquivo = masc["arquivo_no_job"] if termos else ""
+    lista = masc.get("lista_no_job") if coleta else None
     variaveis = {**({"catalogo": cima} if cima else {}), "schema": schema, "segredo_escopo": plat["cofre"],
                  "segredo_sal": plat["chave_do_sal"], "termos_proibidos": arquivo,
                  "cadastro": arqs["cadastro"] or "", "telemetria": arqs["telemetria"] if coleta else "",
+                 "lista_local": lista or "",
                  "modelo": arqs["modelo"] if api else "", "segredo_modelo": plat["chave_do_modelo"] if api else "",
                  "textos_individuais": "sim" if config["textos_individuais"] else "nao", "idioma": job["idioma"],
                  "horario": config["job"]["horario"]}
     parametros = []
     for nome in ("catalogo", "schema", "segredo_escopo", "segredo_sal", "termos_proibidos", "cadastro", "telemetria",
-                 "modelo", "segredo_modelo", "textos_individuais", "idioma"):
+                 "lista_local", "modelo", "segredo_modelo", "textos_individuais", "idioma"):
         if nome in variaveis and (variaveis[nome] or nome == "termos_proibidos"):
             parametros += ["--" + nome.replace("_", "-"), variaveis[nome]]
     return {"config": job, "variaveis": variaveis, "parametros": parametros, "horario": config["job"]["horario"],
@@ -328,7 +374,8 @@ def para_job(config, base=None) -> dict:
             if coleta else None,
             "arquivo_do_modelo": {"caminho": arqs["modelo"], "conteudo": dict(config["modelo"])} if api else None,
             "arquivo_do_cadastro": {"caminho": arqs["cadastro"], "copiar_de": config["cadastro"].get("arquivo")}
-            if arqs["cadastro"] else None}
+            if arqs["cadastro"] else None,
+            "arquivo_da_lista_local": {"caminho": lista, "copiar_de": masc.get("lista_local")} if lista else None}
 
 
 # ------------------------------------------------------------------------------------------------ a demonstração
@@ -440,10 +487,21 @@ def _coleta_real(config: dict, base, identidade, janela, sal: bytes, saida: list
     """Passo 1 com a fonte real: a fonte da chave `telemetria`, a sonda do texto sobre a pessoa e a coleta de uma
     conversa fechada dela. Devolve (as conversas, o resumo, a linha do cadastro, quantas pessoas no escopo)."""
     faltam = [c for c, falta in (("telemetria.adaptador", not telemetria_ligada(config)),
-                                 ("cadastro.arquivo", config["cadastro"].get("arquivo") in (None, EM_ABERTO)))
+                                 ("cadastro.arquivo", config["cadastro"].get("arquivo") in (None, EM_ABERTO)),
+                                 ("mascara.lista_local", (config.get("mascara") or {}).get("lista_local")
+                                  in (None, EM_ABERTO)))
               if falta]
     if faltam:
         raise _Parou(2, t("verificar.real_falta", campos=", ".join(faltam)))
+    # crítica da fase 7: a lista local vai à máscara (os nomes) e à conferência das sobras, como no job; sem ela, a
+    # conversa real iria ao juiz só com a máscara por padrão
+    caminho = Path(config["mascara"]["lista_local"])
+    if not caminho.is_absolute() and base is not None:
+        caminho = Path(base) / caminho
+    try:
+        lista = fontes_configuracao.ler_lista_local(caminho)
+    except ValueError:
+        raise _Parou(1, t("verificar.lista_local_recusada"), t("verificar.falhou", passo=2))
     try:
         monitor = fontes_configuracao.monitor(config["telemetria"], base, idioma)
     except fontes_configuracao.ConfiguracaoRecusada as e:
@@ -453,19 +511,32 @@ def _coleta_real(config: dict, base, identidade, janela, sal: bytes, saida: list
                      t("verificar.falhou", passo=1))
     pessoa, no_escopo = _pessoa_do_cadastro(config, base, identidade, t)
     inicio, fim = _janela(janela)
+    proibidos = _com_a_pessoa(lista, pessoa)
     try:
-        r = sonda.sondar(monitor, pessoa["identidade"], inicio, fim, idioma)
+        # crítica da fase 7: a sonda usa as mesmas identidades e o mesmo início da observação da coleta
+        r = sonda.sondar(monitor, [pessoa["identidade"], *pessoa["outras"]], inicio, fim, idioma,
+                         desde=pessoa.get("desde"))
         if not r["ok"]:
             raise _Parou(1, t("verificar.sonda", mensagem=r["mensagem"]), t("verificar.falhou", passo=1))
         fonte = fonte_telemetria.Adaptador(monitor)
         conversas, resumo = interface.coletar(fonte, {"inicio": inicio, "fim": fim}, cadastro.Ligacao([pessoa]), sal,
-                                              None, fim)
+                                              None, fim, lista["nomes"], proibidos)
     except _Parou:
         raise
     except Exception as e:  # o erro da fonte pode trazer um valor de evento: só o tipo
         raise _Parou(1, t("verificar.real_fonte_falhou", tipo=type(e).__name__), t("verificar.falhou", passo=1))
     saida.append(t("verificar.sonda", mensagem=r["mensagem"]))
-    return conversas, resumo, pessoa, no_escopo
+    if not conversas and resumo["sobras_da_mascara"]:
+        raise _Parou(1, t("verificar.mascara_sobras", n=resumo["sobras_da_mascara"]), t("verificar.falhou", passo=2))
+    return conversas, resumo, pessoa, proibidos, no_escopo
+
+
+def _com_a_pessoa(lista: dict, pessoa: dict) -> dict:
+    """A lista local mais as identidades da pessoa da verificação (crítica da fase 7): o e-mail inteiro e a parte antes
+    da arroba (`mascara.conferir` procura as duas), e as outras identidades dela, como usuário. Só em memória."""
+    ids = [i for i in [pessoa["identidade"], *pessoa["outras"]] if isinstance(i, str) and i.strip()]
+    return {**lista, "emails": lista["emails"] + [i for i in ids if "@" in i],
+            "usuarios": lista["usuarios"] + [i for i in ids if "@" not in i]}
 
 
 def _juiz_api(config, modelo, conversa: list[dict], pasta: Path, cid: str, idioma: str, t) -> list[str]:
@@ -501,28 +572,30 @@ def verificar(config: dict | None = None, juiz: str = "sintetico", pasta: Path |
     - `real`: a fonte da chave `telemetria` e uma pessoa do `cadastro.arquivo` (a `identidade`, ou a primeira sem
       pedido de apagar), na `janela` (início, fim; sem ela, os últimos 30 dias). `base` é a pasta da configuração. O
       sal é novo a cada verificação e nunca sai daqui: o pseudônimo da verificação não casa com o das tabelas;
-    - `juiz`: `sintetico` (o de demonstração), `sessao` (para no dossiê) ou `api` (o modelo da chave `modelo`; nos
-      testes, o `modelo` dado, com o transporte dublê).
-    Nada fica: a pasta de trabalho temporária sai no fim (no modo `sessao`, fica na `pasta`)."""
+    - `juiz`: `sintetico` (o de demonstração), `sessao` (para no dossiê; exige a `pasta`, que a sessão lê) ou `api`
+      (o modelo da chave `modelo`; nos testes, o `modelo` dado, com o transporte dublê).
+    Sem a `pasta`, nada fica: a pasta de trabalho temporária sai no fim. Com ela, a pasta fica, e, na real, a saída diz
+    que a conversa mascarada está lá e que quem opera a apaga ao terminar."""
     if juiz not in JUIZES:
         raise ValueError(f"juiz: um de {', '.join(JUIZES)}")
     idioma = idioma_de(config or {})
     t = lambda chave, **v: textos.texto(chave, idioma, **v)  # noqa: E731
     saida = [t("verificar.titulo", modo=t("verificar.modo_real" if real else "verificar.modo_sintetico"))]
     try:
+        if juiz == "sessao" and pasta is None:  # crítica da fase 7: a pasta temporária sairia antes de a sessão ler
+            raise _Parou(2, t("verificar.sessao_sem_pasta"))
         if real:
             if not isinstance(config, dict):
                 raise _Parou(2, t("verificar.real_falta", campos="--config"))
             sal = os.urandom(32)
-            conversas, resumo, pessoa, n_pessoas = _coleta_real(config, base, identidade, janela, sal, saida, t,
-                                                                idioma)
-            proibidas = [pessoa["identidade"], *pessoa["outras"]]
+            conversas, resumo, pessoa, proibidos, n_pessoas = _coleta_real(config, base, identidade, janela, sal,
+                                                                           saida, t, idioma)
         else:
             pessoas = cadastro.AdaptadorUmaPessoa(IDENTIDADE_DEMO).ler()
             sal = SAL_DEMO
             conversas, resumo = interface.coletar(FonteDemo(), None, cadastro.Ligacao(pessoas), sal, None,
                                                   FECHADAS_ATE)
-            proibidas, n_pessoas = [IDENTIDADE_DEMO], len(pessoas)
+            proibidos, n_pessoas = {"emails": [IDENTIDADE_DEMO]}, len(pessoas)
         if not conversas:
             raise _Parou(1, t("verificar.sem_sessao"), t("verificar.falhou", passo=1))
         saida.append(t("verificar.sessoes", listadas=resumo["listadas"], coletadas=resumo["coletadas"]))
@@ -535,10 +608,10 @@ def verificar(config: dict | None = None, juiz: str = "sintetico", pasta: Path |
             raise _Parou(1, t("verificar.sonda_falta", lado=" e ".join(faltam)), t("verificar.falhou", passo=1))
         if not real:
             saida.append(t("verificar.sonda_ok"))
-        bruto = json.dumps(linhas, ensure_ascii=False).lower()
         trocas = sum((linhas[0].get("mascara") or {}).get("contagem", {}).values())
-        # a demonstração tem o e-mail no texto: sem troca, a máscara não rodou. Na real, basta a identidade não sobrar
-        if any(p.strip().lower() in bruto for p in proibidas) or (not real and not trocas):
+        # a demonstração tem o e-mail no texto: sem troca, a máscara não rodou. Na real, basta nada da lista local nem
+        # da pessoa sobrar: o e-mail inteiro, a parte antes da arroba e as outras identidades (crítica da fase 7)
+        if mascara.conferir(linhas, proibidos) or (not real and not trocas):
             raise _Parou(1, t("verificar.mascara_falhou"), t("verificar.falhou", passo=2))
         saida.append(t("verificar.mascara_ok", trocas=trocas))
         conversa = mj.para_conversa_2(linhas, c["pessoa_id"])
@@ -546,6 +619,8 @@ def verificar(config: dict | None = None, juiz: str = "sintetico", pasta: Path |
             raise _Parou(1, t("verificar.conversa_fora"), t("verificar.falhou", passo=3))
         temporaria = pasta is None
         pasta = Path(tempfile.mkdtemp(prefix="verificacao-")) if temporaria else Path(pasta)
+        if real and not temporaria:  # crítica da fase 7: a conversa real mascarada fica no disco; diz onde e o que fazer
+            saida.append(t("verificar.pasta_fica", pasta=str(pasta)))
         try:
             if juiz == "api":
                 saida += _juiz_api(config, modelo, conversa, pasta, c["conversa_id"], idioma, t)
@@ -630,6 +705,15 @@ def main(argv: list[str] | None = None) -> int:
                 saida = para_job(config, base)
             except ValueError as e:  # o mapeamento que não se lê: só o tipo
                 print(textos.texto("configurar.para_job_mapeamento", idioma, tipo=str(e)))
+                return 1
+            # crítica da fase 7: a última guarda antes de imprimir, sobre o que vai aos arquivos do volume (o mapeamento
+            # lido do arquivo não passou pelo `conferir`)
+            achados: list[str] = []
+            for nome in ("arquivo_da_telemetria", "arquivo_do_modelo"):
+                if saida[nome] is not None:
+                    _segredos_em(saida[nome]["conteudo"], nome, idioma, achados, nomes=False)
+            if achados:
+                print(textos.texto("configurar.para_job_segredo", idioma, campo=achados[0].split(":", 1)[0]))
                 return 1
             print(textos.texto("configurar.para_job", idioma))
             print(json.dumps(saida, ensure_ascii=False, indent=1))

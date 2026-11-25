@@ -31,7 +31,7 @@ O job cria as que faltam, todas com camada semântica (`plataforma/pessoas/seman
 ## 3. O que protege
 
 - **O que não guarda:** nome, e-mail e texto de conversa, fora o trecho abaixo. O texto livre fica desligado. A linha fora do contrato vai para as recusadas com um código fechado, nunca com o valor.
-- **A máscara antes da análise:** a conversa é mascarada antes de o juiz ou a descoberta a lerem.
+- **A máscara antes da análise:** a conversa é mascarada antes de o juiz ou a descoberta a lerem, com os nomes da lista local da Instalação; o que sobra da lista depois dela deixa a conversa fora.
 - **O pseudônimo com sal:** a pessoa só aparece pelo pseudônimo.
 - **O grupo mínimo:** as tabelas da empresa suprimem os grupos pequenos.
 - **O trecho e o porquê:** a `pessoa_ocorrencia` e a `descoberta_ocorrencia` levam o trecho citado (`evidencia`, até 200 caracteres) e o porquê dele (`justificativa`). Os dois vêm da conversa mascarada e passam de novo pela máscara e pelos termos proibidos na carga; o texto com termo sai nulo. Vencem pela retenção `textos_dias` (padrão 180, contados do dia da conversa), e a linha, com os códigos, fica. O padrão de risco crítico fica sem os dois textos.
@@ -81,7 +81,8 @@ A pasta `instalacao/exemplo-databricks/` é um exemplo para uma plataforma de da
 - o bundle `databricks.yml`, com `validate`, `deploy` e `run capacitacao_carga`, e os nomes da Instalação em `--var catalogo=<catalogo> --var schema=<schema>`;
 - os parâmetros da rodada: `sintetico`, `entrada`, `em`, `reler`, `rejulgar`, `restrito`, `retencao_historico_horas`, `precos`, `folga_dias` e `limiar_divergencia`, e os da prática (`pratica_repo`, `pratica_branch` e `pratica_contas`), e os da coleta (`cadastro` e `telemetria`, abaixo);
 - os nomes do cofre (`--var segredo_escopo=… --var segredo_token=… --var segredo_sal=… --var segredo_modelo=…`);
-- o que vem da configuração: `textos_individuais`, `idioma` e os caminhos, num volume e fora do git, dos arquivos que o job lê (`termos_proibidos`, `cadastro`, `telemetria` e `modelo`). O `para-job` da skill `configurar` monta essas variáveis, as do schema e as do cofre, e o conteúdo dos arquivos (o cadastro, o admin copia do lugar dele);
+- o que vem da configuração: `textos_individuais`, `idioma` e os caminhos, num volume e fora do git, dos arquivos que o job lê (`termos_proibidos`, `cadastro`, `telemetria`, `lista_local` e `modelo`). O `para-job` da skill `configurar` monta essas variáveis, as do schema e as do cofre, e o conteúdo dos arquivos (o cadastro e a lista local, o admin copia do lugar deles);
+- **a lista local** (`--var lista_local=…`): a cópia, no volume restrito, da lista de valores que não podem sobrar depois da máscara (`{nomes, usuarios, emails, organizacoes}`, cada um uma lista de textos). Os nomes vão à máscara da coleta; a lista inteira vai à conferência depois dela, e a conversa com uma sobra fica fora da carga, contada em `sobras_da_mascara`. Fora do formato, o job falha antes de ler (`ler a lista local: ValueError`). Vazia, só a máscara por padrão roda;
 - sobem para o workspace só o módulo de pessoas, a interface de monitoramento e o validador do formato. Um teste confere a lista.
 
 **A coleta pela telemetria** (fase 3): dois arquivos JSON num volume restrito, nunca no git:

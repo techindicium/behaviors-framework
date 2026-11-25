@@ -86,11 +86,17 @@ class SemRede(unittest.TestCase):
         (self.tmp / "local").mkdir()
         (self.tmp / "local" / "cadastro.json").write_bytes(
             json.dumps([pessoa(B, apagar="2026-11-01"), pessoa(A)]).encode("utf-8"))
+        self.lista({"nomes": ["Zuleica Quintanilha"]})
+
+    def lista(self, conteudo) -> None:
+        """A lista local fictícia (`mascara.lista_local`), ao lado do cadastro."""
+        (self.tmp / "local" / "lista.json").write_bytes(json.dumps(conteudo).encode("utf-8"))
 
     def config(self, **mudar) -> dict:
         c = pronta()
         c["telemetria"].update(adaptador="otlp_arquivo", parametros={"pasta": str(self.eventos)})
         c["cadastro"]["arquivo"] = "local/cadastro.json"  # relativo à pasta da configuração
+        c["mascara"]["lista_local"] = "local/lista.json"
         for chave, valor in mudar.items():
             c[chave] = valor
         return c
@@ -183,6 +189,83 @@ class VerificarReal(SemRede):
         codigo, linhas = self.verificar(c)
         self.assertEqual((codigo, linhas[-1]), (2, textos.texto("verificar.real_falta",
                                                                  campos="telemetria.adaptador, cadastro.arquivo")))
+
+    def test_a_lista_local_chega_a_mascara_e_a_conferencia(self):
+        """Crítica da fase 7: os nomes da lista local vão à máscara (o nome em minúscula sai) e o que sobra da lista
+        (a organização) deixa a conversa fora: a verificação para no passo 2, sem o valor na saída."""
+        nome, org = "fulano beltrano", "clientezeta"
+        falas = (f"Monte o resumo para o {nome} antes de mandar.", "Pronto: o resumo tem três linhas.",
+                 "Confira o total.")
+        linhas = [log("user_prompt", S1, A, 1, prompt=falas[0]), log("assistant_response", S1, A, 2,
+                                                                     response=falas[1]),
+                  log("user_prompt", S1, A, 3, prompt=falas[2])]
+        gravar_jsonl(self.eventos / "logs.json", linhas)
+        self.lista({"nomes": ["Fulano Beltrano"]})
+        pasta = self.tmp / "trabalho"
+        codigo, saida = self.verificar(juiz="sessao", pasta=pasta)
+        self.assertEqual(codigo, 0, saida)
+        texto = "\n".join(p.read_bytes().decode("utf-8") for p in pasta.rglob("*") if p.is_file()).lower()
+        self.assertNotIn(nome, texto)
+        self.assertIn("[pessoa-", texto)
+        # com a organização na lista e no texto, a conversa fica fora
+        linhas[0] = log("user_prompt", S1, A, 1, prompt=f"Monte o resumo da {org} antes de mandar.")
+        gravar_jsonl(self.eventos / "logs.json", linhas)
+        self.lista({"organizacoes": [org]})
+        codigo, saida = self.verificar()
+        self.assertEqual((codigo, saida[-2:]), (1, [textos.texto("verificar.mascara_sobras", n=1),
+                                                    textos.texto("verificar.falhou", passo=2)]))
+        self.sem(saida, org)
+
+    def test_a_lista_local_que_falta_ou_esta_fora_do_formato(self):
+        c = self.config()
+        c["mascara"]["lista_local"] = v.EM_ABERTO
+        self.assertEqual(self.verificar(c)[1][-1], textos.texto("verificar.real_falta", campos="mascara.lista_local"))
+        self.lista({"pessoas": ["Zuleica Quintanilha"]})
+        codigo, saida = self.verificar()
+        self.assertEqual((codigo, saida[-2]), (1, textos.texto("verificar.lista_local_recusada")))
+        self.sem(saida, "Zuleica")
+
+    def test_o_login_da_pessoa_que_sobra_para_a_verificacao(self):
+        """Crítica da fase 7: a pessoa assina com o login (a parte antes da arroba), que a máscara não troca. Antes,
+        a verificação só procurava o e-mail inteiro e dizia que a identidade não aparecia."""
+        login = A.split("@")[0]
+        linhas = [log("user_prompt", S1, A, 1, prompt=f"Monte o resumo e assine como {login}."),
+                  log("assistant_response", S1, A, 2, response="Pronto."),
+                  log("user_prompt", S1, A, 3, prompt="Confira o total.")]
+        gravar_jsonl(self.eventos / "logs.json", linhas)
+        codigo, saida = self.verificar()
+        self.assertEqual((codigo, saida[-2]), (1, textos.texto("verificar.mascara_sobras", n=1)))
+        self.sem(saida, login)
+
+    def test_o_modo_de_sessao_sem_pasta_e_a_pasta_que_fica(self):
+        """Crítica da fase 7: sem `--pasta`, o modo de sessão não roda (a pasta temporária sairia antes de a sessão a
+        ler); com `--pasta` e `--real`, a saída diz que a conversa mascarada ficou lá."""
+        gravar_jsonl(self.eventos / "logs.json", conversa_otlp(S1, A))
+        codigo, saida = self.verificar(juiz="sessao")
+        self.assertEqual((codigo, saida[-1]), (2, textos.texto("verificar.sessao_sem_pasta")))
+        self.assertEqual(v.verificar(juiz="sessao")[0], 2)
+        pasta = self.tmp / "trabalho"
+        for juiz in ("sintetico", "sessao"):
+            with self.subTest(juiz=juiz):
+                codigo, saida = self.verificar(juiz=juiz, pasta=pasta)
+                self.assertEqual(codigo, 0, saida)
+                self.assertIn(textos.texto("verificar.pasta_fica", pasta=str(pasta)), saida)
+                shutil.rmtree(pasta, True)
+
+    def test_a_sonda_usa_as_outras_identidades_e_o_desde(self):
+        """Crítica da fase 7: a telemetria identifica a pessoa por outra conta (a principal do cadastro não aparece
+        nela); a sonda lista pelas mesmas identidades da coleta. E não lê a sessão de antes do `desde`."""
+        outra = "pessoa-a-conta@exemplo.invalid"
+        gravar_jsonl(self.eventos / "logs.json", conversa_otlp(S1, outra))
+        (self.tmp / "local" / "cadastro.json").write_bytes(
+            json.dumps([pessoa("principal-a@exemplo.invalid", outras=[outra])]).encode("utf-8"))
+        codigo, saida = self.verificar()
+        self.assertEqual(codigo, 0, saida)
+        desde = dict(pessoa("principal-a@exemplo.invalid", outras=[outra]), desde="2026-11-20T12:00:00Z")
+        (self.tmp / "local" / "cadastro.json").write_bytes(json.dumps([desde]).encode("utf-8"))
+        codigo, saida = self.verificar()
+        self.assertEqual((codigo, saida[-2]), (1, textos.texto("verificar.sonda", mensagem=textos.texto(
+            "telemetria.sonda.sem_sessao"))))
 
     def test_a_telemetria_recusada_e_o_cadastro_ilegivel(self):
         c = self.config()
@@ -425,12 +508,28 @@ class PontoDeEntradaDoJob(SemRede):
         self.assertEqual(r, {"ok": True})
         self.assertNotIn("modelo", visto["config"])
 
+    def test_a_lista_local_chega_a_coleta_do_job(self):
+        """Crítica da fase 7: o `--lista-local` leva os nomes à máscara e a lista à conferência (`config['nomes']` e
+        `config['proibidos']`, que a coleta do job lê); fora do formato, falha antes de ler, só com o tipo."""
+        arq = self.tmp / "local" / "lista.json"
+        self.lista({"nomes": ["Zuleica Quintanilha"], "organizacoes": ["clientezeta"]})
+        r, visto = self.rodar(self.args("--lista-local", str(arq)), self.cofre)
+        self.assertEqual(r, {"ok": True})
+        self.assertEqual(visto["config"]["nomes"], ["Zuleica Quintanilha"])
+        self.assertEqual(visto["config"]["proibidos"]["organizacoes"], ["clientezeta"])
+        r, visto = self.rodar(self.args(), self.cofre)
+        self.assertNotIn("proibidos", visto["config"])
+        self.lista({"nomes": "Zuleica Quintanilha"})
+        r, _ = self.rodar(self.args("--lista-local", str(arq)), self.cofre)
+        self.assertEqual(r, {"falha": "ler a lista local: ValueError"})
+
     def test_o_bundle(self):
         t = (RAIZ / "instalacao" / "exemplo-databricks" / "databricks.yml").read_bytes().decode("utf-8")
         t = t.replace("\r\n", "\n")
-        for nome in ("modelo", "segredo_modelo", "cadastro", "telemetria"):
+        for nome in ("modelo", "segredo_modelo", "cadastro", "telemetria", "lista_local"):
             self.assertRegex(t, rf"\n  {nome}:\n\s+description: .+\n\s+default: \"\"\n")
         self.assertIn("- --modelo\n              - ${var.modelo}\n", t)
+        self.assertIn("- --lista-local\n              - ${var.lista_local}\n", t)
         self.assertIn("- --segredo-modelo\n              - ${var.segredo_modelo}\n", t)
         self.assertIn("- name: cadastro\n          default: ${var.cadastro}\n", t)
         self.assertIn("- name: telemetria\n          default: ${var.telemetria}\n", t)

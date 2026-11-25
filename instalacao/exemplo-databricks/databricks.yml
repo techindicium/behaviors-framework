@@ -66,7 +66,7 @@
 #   admin grava). No modo api, a credencial sai do cofre e fica no ambiente só durante a carga; o juiz e a descoberta
 #   rodam na carga, e o uso vai ao custo. Vazios, ou no modo sessao, nada muda. As duas são variáveis da implantação.
 # O para-job da skill configurar monta as variáveis e o conteúdo dos arquivos do volume (os termos, a telemetria e o
-# modelo; o cadastro, o admin copia do lugar dele).
+# modelo; o cadastro e a lista local, o admin copia do lugar deles).
 bundle:
   name: bep-capacitacao-carga
 
@@ -101,6 +101,9 @@ variables:
     default: pt
   termos_proibidos:
     description: O caminho, num volume e fora do git, do arquivo termos-proibidos/1 da Instalação (o para-job da skill configurar o monta), que vai à descoberta. Vazio deixa só os códigos dos times. Fixo na implantação.
+    default: ""
+  lista_local:
+    description: O caminho, num volume e fora do git, da cópia da lista local de valores que não podem sobrar depois da máscara (nomes, usuarios, emails, organizacoes; o admin a copia, e ela não passa pela conversa). Vai à máscara e à conferência da coleta. Fixo na implantação.
     default: ""
   cadastro:
     description: O caminho, num volume e fora do git, do cadastro (a lista de pessoas no escopo). É o padrão do parâmetro cadastro da rodada. Vazio deixa a coleta fora.
@@ -211,6 +214,8 @@ resources:
               - ${var.idioma}
               - --termos-proibidos
               - ${var.termos_proibidos}
+              - --lista-local
+              - ${var.lista_local}
               - --modelo
               - ${var.modelo}
               - --segredo-modelo

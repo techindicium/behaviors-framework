@@ -12,7 +12,9 @@
 - **Texto livre desligado:** `--texto-livre` só aceita `nao` (o bundle o fixa); o adaptador recusa outro valor.
 - **`--em`:** a data do cálculo do nível observado; sem ela, o dia de hoje em UTC.
 - **Fase 5:** `--textos-individuais`, `--idioma` e `--termos-proibidos` (um `termos-proibidos/1` num volume, fora do
-  git, que vai à descoberta; o `para-job` da skill `configurar` o monta).
+  git, que vai à descoberta; o `para-job` da skill `configurar` o monta). Na crítica da fase 7, `--lista-local` (a
+  cópia da lista local da Instalação num volume, que o admin copia sem passar pela conversa): os nomes vão à máscara
+  da coleta e a lista inteira à conferência das sobras; fora do formato, o job falha antes de ler.
 - **3b:** `--restrito` (o volume do armazenamento restrito; vazio deixa a retenção e as conversas de fora),
   `--retencao-historico-horas` (a retenção do histórico da Instalação; vale a maior entre ela e a da tabela),
   `--teto-por-pessoa`, `--orcamento-conversas` e `--rejulgar`.
@@ -88,6 +90,9 @@ def argumentos(argv=None):
     # crítica da fase 5: os termos proibidos da Instalação (`termos-proibidos/1`, num volume, fora do git), que vão à
     # descoberta (`config['descoberta']`); vazio deixa só os códigos dos times. Variável da implantação
     p.add_argument("--termos-proibidos", default="")
+    # crítica da fase 7: a cópia da lista local (`mascara.lista_local`) num volume, fora do git; vai à máscara (os
+    # nomes) e à conferência das sobras da coleta (`config['nomes']` e `config['proibidos']`). Variável da implantação
+    p.add_argument("--lista-local", default="")
     # 3b: o armazenamento restrito (um volume), a retenção do histórico que a Instalação informa, o teto e o orçamento
     p.add_argument("--restrito")
     p.add_argument("--retencao-historico-horas", type=_inteiro)
@@ -253,9 +258,15 @@ def rodar(a, executor, ler_segredo=None) -> dict:
         termos = ler_termos(getattr(a, "termos_proibidos", ""))
     except Exception as e:  # o texto pode trazer o caminho ou um termo: só o tipo
         return {"falha": f"ler os termos: {type(e).__name__}"}
+    try:
+        lista = configuracao.ler_lista_local(a.lista_local) if getattr(a, "lista_local", "") else None
+    except Exception as e:  # o texto pode trazer o caminho ou um valor da lista: só o tipo
+        return {"falha": f"ler a lista local: {type(e).__name__}"}
     config = _config(a)
     if termos:
         config["descoberta"] = {"termos_proibidos": termos}
+    if lista is not None:
+        config["nomes"], config["proibidos"] = lista["nomes"], lista
     try:
         pratica, token, sal = ligar_pratica(a, ler_segredo)
     except Exception as e:  # o texto pode trazer o caminho ou um valor do cofre: só o tipo
