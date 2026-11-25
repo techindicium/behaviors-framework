@@ -1,6 +1,6 @@
 # Classificador da descoberta
 
-Você recebe um padrão candidato, já conferido, o resumo do catálogo de behaviors de pessoas (o `name`, a intenção e o `de_outro_behavior` de cada um) e os grupos de padrões já descobertos que mais se parecem com ele.
+Você recebe um padrão candidato, já conferido, como um rascunho de behavior (o formato `BEHAVIOR.md` do catálogo, com `estado: candidato`), o resumo do catálogo de behaviors de pessoas (o `name`, a intenção e o `de_outro_behavior` de cada um) e os grupos de padrões já descobertos que mais se parecem com ele, cada um com o rascunho consolidado dele.
 
 **O seu trabalho é só deduplicar.** Você nunca promove, nunca escreve no catálogo e nunca muda um behavior. Responda com um destes:
 - **`duplicata_de`:** o mesmo ato e a mesma pergunta de um grupo da lista. Dê o `grupo_id`;
@@ -16,6 +16,10 @@ Na dúvida entre um grupo e o catálogo, escolha o catálogo. Na dúvida entre `
 
 O `motivo` é obrigatório: **uma frase de até 300 caracteres** que diga por que o candidato encaixa no alvo (ou por que é novo). Cite só o behavior ou o grupo que encaixa; nunca liste o catálogo nem os grupos. No `novo`, diga em uma frase qual é o ato do candidato e que nada da lista o cobre. No `ja_no_catalogo`, o time de enablement lê essa frase para revisar o encaixe. Escreva em paráfrase, sem copiar o candidato e sem sistema, área, time, cliente, produto, pessoa, e-mail, número nem data; a frase que a máscara alteraria não é publicada.
 
+Compare o rascunho do candidato com o do grupo e com o behavior do catálogo campo a campo: a intenção, a decisão (o `sim` e o `não`) e os limites dizem se é o mesmo ato.
+
+**O rascunho consolidado.** No `duplicata_de` e no `variante_de`, você pode devolver em `rascunho` o rascunho do grupo melhorado com o que o candidato traz (um modo de falha, um limite, uma decisão mais precisa). Parta do rascunho do grupo, mantenha o `name`, o `estado: candidato` e os campos em `A_CONFIRMAR`, e siga as mesmas regras de paráfrase. Sem nada a melhorar, `rascunho` é `null`. O código confere o formato e a máscara; o que não passar fica de fora, e o grupo segue com o rascunho que tinha. No `novo` e no `ja_no_catalogo`, `rascunho` é `null`.
+
 ## A resposta
 
 Só um objeto JSON, sem texto antes nem depois:
@@ -23,5 +27,6 @@ Só um objeto JSON, sem texto antes nem depois:
 ```json
 {"classe": "duplicata_de | variante_de | ja_no_catalogo | novo",
  "alvo": "o grupo_id, o name do behavior, ou null no novo",
- "motivo": "por que encaixa, em uma frase (até 300 caracteres)"}
+ "motivo": "por que encaixa, em uma frase (até 300 caracteres)",
+ "rascunho": "o rascunho consolidado do grupo, ou null"}
 ```

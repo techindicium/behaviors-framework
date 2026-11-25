@@ -23,9 +23,9 @@ Os critérios do framework Agent Behavior (frequente, alto impacto, define o age
 
 | Estado | Quem põe | O que quer dizer |
 |---|---|---|
-| `candidato` | a descoberta cega (o observador, conferido pelo cético e consolidado pelo classificador) | um rascunho no formato, sem os filtros respondidos; não entra em julgamento |
-| `em_calibracao` | a skill `construir-behavior`, depois dos sete filtros | entra no julgamento, com o retrato marcado como em calibração |
-| `ativo` | o dono do catálogo, depois da calibração com o gabarito | entra no julgamento sem marca |
+| `candidato` | a descoberta cega (o observador, conferido pelo cético e consolidado pelo classificador) | um rascunho no formato, com campos em `A_CONFIRMAR` e sem os filtros respondidos; não entra em julgamento nem nas versões do catálogo. O validador o confere com `--candidato` |
+| `em_calibracao` | a skill `construir-behavior`, depois dos sete filtros | entra no julgamento, com o retrato marcado como em calibração; muda a `versao_catalogo`, e o juiz julga de novo |
+| `medido` | o dono do catálogo, depois da medição contra o gabarito | entra no julgamento sem marca; leva `gabarito: validado` ou `gabarito: nao_validado` (o provisório) |
 
 ## O exemplo comentado
 
