@@ -104,7 +104,8 @@ PADROES = {"teto_por_pessoa": 20, "orcamento_conversas": None, "janela_dias": 30
            "retencao": {"conversas_dias": 30, "consultas_dias": 7, "textos_dias": 180},
            "folga_dias": custo_rodada.preco.FOLGA_DIAS, "limiar_divergencia": custo_rodada.preco.DIVERGENCIA,
            # 3e: a configuração da descoberta (`termos_proibidos` e o endurecimento dos níveis de risco) e o orçamento
-           # em tokens do modo automático por passo (nulo, sem teto)
+           # em tokens do modo automático, pela carga inteira da descoberta, somados os quatro passos (nulo, sem teto;
+           # crítica da fase 7: antes valia por passo). Quando acaba, a rodada espera a carga seguinte
            "descoberta": None, "orcamento_tokens_descoberta": None,
            # fase 3: onde está a telemetria ({adaptador, parametros, mapeamento}); nulo, nenhuma fonte de conversa
            "telemetria": None,
@@ -272,6 +273,8 @@ def _config(config: dict | None) -> dict:
     if o is not None and (isinstance(o, bool) or not isinstance(o, int) or o < 1):
         raise ValueError("orcamento_tokens_descoberta: um inteiro de 1 em diante, ou nulo")
     c["modelo"] = modelo_mod.conferir_config(c["modelo"])
+    if c["orcamento_tokens_descoberta"] is None:  # crítica da fase 7: o do arquivo do modelo, quando o de topo falta
+        c["orcamento_tokens_descoberta"] = c["modelo"]["orcamento_tokens_descoberta"]
     if not isinstance(c["textos_individuais"], bool):
         raise ValueError("textos_individuais: true (o trecho e o porquê de cada ocorrência) ou false (só números)")
     if c["idioma"] not in textos_mod.IDIOMAS:
@@ -426,14 +429,20 @@ def _p_da_versao(P: Path, versao_catalogo: str) -> bool:
 
 
 def _parte_juiz(destino, restrito: Path, modelo, config: dict, carregado_em: str, versao_catalogo: str,
-                no_cadastro: dict, rejulgar: bool, catalogo_pasta=None) -> tuple[dict, list[dict], list[dict]]:
+                no_cadastro: dict, rejulgar: bool, catalogo_pasta=None,
+                usos: list | None = None) -> tuple[dict, list[dict], list[dict]]:
     """Fase 4, o modo `api`: (resumo, linhas do `consolidado-pessoa/1`, uso). Julga, pelo `modelo_juiz`, as conversas
     mascaradas do restrito (`conversas/<dia>/<pessoa_id>/<conversa_id>.jsonl`) que ainda não estão na tabela com o
     mesmo par de versões, na ordem do caminho, até o `orcamento_tokens_juiz` da rodada. A P de cada uma fica em
     `julgamentos/<dia>/<pessoa_id>/<conversa_id>/`, com o prazo das conversas e no caminho do apagar: a que consolidou
     e não chegou à tabela volta só pela exportação; a marcada (`nao_terminou.txt`) com o mesmo par de versões não volta
     ao juiz, a não ser no `rejulgar` (a marca de outro par não vale). Sem credencial,
-    para (`falha`), e o que já foi julgado segue para a carga. Só contagens no resumo."""
+    para (`falha`), e o que já foi julgado segue para a carga. Só contagens no resumo. Crítica da fase 7: a resposta
+    cortada ou recusada marca a conversa (`sem_fim`), e a que não cabe no orçamento inteiro da rodada também
+    (`maior_que_o_orcamento`): nenhuma das duas volta paga a toda carga nem trava a fila. `usos` (a lista de quem
+    chama) recebe o uso de cada chamada assim que ela volta: o gasto não se perde se a carga parar depois."""
+    usos = [] if usos is None else usos
+    inicio = len(usos)
     cm = config["modelo"]
     sistema = modelo_juiz.sistema_do_juiz(config["idioma"])
     pares = [(a.parent.parent.name, a.parent.name, a.stem, a)
@@ -442,7 +451,7 @@ def _parte_juiz(destino, restrito: Path, modelo, config: dict, carregado_em: str
     ja = {} if rejulgar else destino.julgadas([cid for _, _, cid, _ in pares])
     resumo = {**{s: 0 for s in modelo_juiz.SITUACOES}, "ja_julgadas": 0, "marcadas": 0, "reexportadas": 0,
               "fora_do_conversa_2": 0, "erros": 0, "tokens": 0, "chamadas": 0, "segunda_volta": 0}
-    linhas, usos = [], []
+    linhas = []
     orcamento = cm["orcamento_tokens_juiz"]
     for dia, pid, cid, arq in pares:
         if ja.get(cid) == (jp.VERSAO_JUIZ, versao_catalogo):
@@ -450,7 +459,7 @@ def _parte_juiz(destino, restrito: Path, modelo, config: dict, carregado_em: str
             continue
         P = restrito / "julgamentos" / dia / pid / cid
         # a marca só vale com o par de versões desta rodada, e não no `rejulgar` (o `julgar_conversa` refaz a P)
-        if not rejulgar and modelo_juiz.marca_vale(P, versao_catalogo):
+        if not rejulgar and modelo_juiz.marca_vale(P, versao_catalogo, orcamento):
             resumo["marcadas"] += 1
             continue
         if not rejulgar and _p_da_versao(P, versao_catalogo):
@@ -464,9 +473,10 @@ def _parte_juiz(destino, restrito: Path, modelo, config: dict, carregado_em: str
             if conversa is None:  # o que falta não se inventa: fica de fora, sem chamar o modelo
                 resumo["fora_do_conversa_2"] += 1
                 continue
+            antes = len(usos)
             try:
                 r = modelo_juiz.julgar_conversa(conversa, P, cid, modelo, restante, cm["juizes"], sistema,
-                                                catalogo_pasta)
+                                                catalogo_pasta, orcamento_inteiro=restante == orcamento, usos=usos)
             except modelo_mod.ModeloSemCredencial as e:
                 shutil.rmtree(P, ignore_errors=True)
                 resumo["falha"] = type(e).__name__
@@ -474,15 +484,18 @@ def _parte_juiz(destino, restrito: Path, modelo, config: dict, carregado_em: str
             except Exception:  # a conversa que não se prepara não para as outras; a mensagem pode trazer um trecho
                 shutil.rmtree(P, ignore_errors=True)
                 resumo["erros"] += 1
+                # o que já foi gasto nela conta no orçamento (o uso já está em `usos`)
+                gasto = sum(modelo_mod._gasto(u) for u in usos[antes:])
+                resumo["tokens"] += gasto
+                resumo["chamadas"] += sum(int(u.get("chamadas") or 0) for u in usos[antes:])
                 continue
             resumo[r["situacao"]] += 1
             for k in ("tokens", "chamadas", "segunda_volta"):
                 resumo[k] += r[k]
-            usos += r["uso"]
             if r["situacao"] != "consolidado":
                 continue
         linhas += modelo_juiz.linhas_da_pasta(P, pid, carregado_em)
-    return resumo, linhas, modelo_mod.somar_uso(usos, modelo_juiz.ETAPA)
+    return resumo, linhas, modelo_mod.somar_uso(usos[inicio:], modelo_juiz.ETAPA)
 
 
 # ------------------------------------------------------------------------------------------------ a prática (D115)
@@ -630,12 +643,16 @@ def _dia_mais_antigo(rodada: Path, restrito: Path) -> dt.date:
 
 
 def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dict, carregado_em: str,
-                      modelo=None) -> tuple[dict, list]:
+                      modelo=None, usos: list | None = None) -> tuple[dict, list]:
     """3e: (resumo, uso). Avança a rodada da descoberta aberta até onde der, ou abre uma com as conversas que chegaram
     desde a última amostra. No modo manual (sem `modelo`), cada passo grava os pedidos e para até a sessão gravar as
     respostas; a carga seguinte segue dali. Com `modelo`, os passos rodam todos na carga, e o uso vai ao custo, na
     etapa `descoberta`. A consolidação apaga a rodada (texto mascarado) e arruma os rascunhos. A rodada vencida já
-    saiu no `reter`, que roda antes. Só contagens."""
+    saiu no `reter`, que roda antes. Só contagens. Crítica da fase 7: o `orcamento_tokens_descoberta` vale pela carga
+    inteira (os quatro passos somados); quando acaba, a rodada para e segue na carga seguinte, sem pagar de novo o que
+    já tem resposta. `usos` (a lista de quem chama) recebe o uso de cada pedido assim que ele volta."""
+    usos = [] if usos is None else usos
+    inicio = len(usos)
     base = descoberta.arquivo_do_estado(restrito).parent
     abertas = sorted(p for p in (base / "rodadas").iterdir() if p.is_dir()) if (base / "rodadas").is_dir() else []
     resumo: dict = {}
@@ -670,7 +687,11 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
     nomes = [c["name"] for c in cat]
     times = sorted({p.get("time_id") for p in destino.individuais()["pessoa"] if p.get("time_id")})
     termos = descoberta.termos_proibidos(times, config.get("descoberta"))
-    uso: list = []
+    orcamento = config["orcamento_tokens_descoberta"]
+
+    def uso() -> list:
+        return modelo_mod.somar_uso(usos[inicio:], "descoberta")
+
     for etapa in descoberta.ETAPAS:
         if not (rodada / f"pedidos-{etapa}.txt").is_file():
             if etapa == "cetico":
@@ -684,31 +705,37 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
             elif etapa == "juntar":
                 descoberta.preparar_juntar(rodada)
         if modelo is not None:
-            uso += descoberta.responder_com_modelo(rodada, etapa, modelo, config["orcamento_tokens_descoberta"],
-                                                   nomes)["uso"]
+            restante = None if orcamento is None else orcamento - sum(modelo_mod._gasto(u) for u in usos[inicio:])
+            r = descoberta.responder_com_modelo(rodada, etapa, modelo, restante, nomes, usos=usos)
+            if r["resumo"]["fora_por_orcamento"]:  # o orçamento da carga acabou: a rodada segue na próxima
+                return {**resumo, "passo": f"orcamento {etapa}",
+                        "pedidos_pendentes": r["resumo"]["fora_por_orcamento"]}, uso()
         else:
             # 3e-r2: a resposta que só falha no motivo longo volta à sessão uma vez
             faltam = _pendentes(rodada, etapa) or descoberta.pedir_de_novo(rodada, etapa, nomes)
             if faltam:
-                return {**resumo, "passo": f"aguardando {etapa}", "pedidos_pendentes": faltam}, uso
+                return {**resumo, "passo": f"aguardando {etapa}", "pedidos_pendentes": faltam}, uso()
     resumo["consolidada"] = descoberta.consolidar(rodada, destino, descoberta.arquivo_do_estado(restrito), sal, nomes,
                                                   config.get("descoberta"), carregado_em,
                                                   textos_individuais=config.get("textos_individuais", True))
-    return {**resumo, "passo": "consolidada"}, uso
+    return {**resumo, "passo": "consolidada"}, uso()
 
 
 # ------------------------------------------------------------------------------------------------ o custo
 
 def _parte_custo(destino, custo, uso_do_modelo, precos, config: dict, carregado_em: str,
-                 restrito: Path | None) -> dict:
+                 restrito: Path | None, gasto: dict | None = None) -> dict:
     """Y1: a rodada só soma ao total do mês (no restrito); a tabela recebe só os meses que fecham agora. Sem o
-    restrito, nada. Só contagens no resumo."""
+    restrito, nada. Só contagens no resumo. `gasto` (o do `rodar`) fica marcado assim que o uso entra no total: uma
+    falha depois disso (na tabela) não o soma de novo."""
     if restrito is None:
         return {"linhas": 0, "acumulada_em": None, "meses_publicados": [], "sem_restrito": True}
     mes = None
     if custo is not None or uso_do_modelo:  # 3e: o uso da descoberta soma mesmo na rodada sem coleta
         custo = custo or {"pessoas": [], "contagens": {}}
         mes = custo_rodada.acumular(restrito, carregado_em, custo["pessoas"], custo["contagens"], uso_do_modelo)
+    if gasto is not None:
+        gasto["no_custo"] = True
     linhas = custo_rodada.publicar(restrito, carregado_em, precos, config["folga_dias"],
                                    config["limiar_divergencia"])
     if linhas:
@@ -774,10 +801,38 @@ def reter(restrito: Path, hoje: str, retencao: dict) -> dict[str, int]:
 
 # ------------------------------------------------------------------------------------------------ a rodada
 
-def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, catalogo_pasta=None,
-          reler: bool = False, carregado_em: str | None = None, cadastro=None, fontes=(), manual=None,
-          restrito=None, config: dict | None = None, rejulgar: bool = False, sal=None, frentes=None,
-          precos=None, uso_do_modelo=None, modelo=None, pratica=None) -> dict:
+def _guardar_uso_da_falha(gasto: dict) -> None:
+    """Crítica da fase 7: a carga parou numa exceção (um `ErroDoDestino` depois do juiz, ou outra) antes de o custo
+    somar o uso do modelo ao total do mês. O uso que a carga gastou (o do juiz e o da descoberta) vai ao total do mês
+    agora, sem pessoa nem contagem. O `uso_do_modelo` que veio de fora fica com quem chamou, que pode rodar de novo
+    com ele. Uma falha aqui não troca a exceção de origem."""
+    if gasto["no_custo"] or gasto["restrito"] is None or gasto["carregado_em"] is None:
+        return
+    usos = (modelo_mod.somar_uso(gasto["juiz"], modelo_juiz.ETAPA)
+            + modelo_mod.somar_uso(gasto["descoberta"], "descoberta"))
+    if not usos:
+        return
+    try:
+        custo_rodada.acumular(gasto["restrito"], gasto["carregado_em"], [], {}, usos)
+    except Exception:  # a exceção que vale é a de origem
+        pass
+
+
+def rodar(destino, **k) -> dict:
+    """A carga inteira (`_carga`, que tem os parâmetros e o resumo). Crítica da fase 7: se uma exceção escapa depois
+    de o modelo responder, o uso já gasto vai ao total do mês do custo antes de ela subir (`_guardar_uso_da_falha`)."""
+    gasto = {"restrito": None, "carregado_em": None, "juiz": [], "descoberta": [], "no_custo": False}
+    try:
+        return _carga(destino, gasto=gasto, **k)
+    except BaseException:
+        _guardar_uso_da_falha(gasto)
+        raise
+
+
+def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, catalogo_pasta=None,
+           reler: bool = False, carregado_em: str | None = None, cadastro=None, fontes=(), manual=None,
+           restrito=None, config: dict | None = None, rejulgar: bool = False, sal=None, frentes=None,
+           precos=None, uso_do_modelo=None, modelo=None, pratica=None, gasto: dict | None = None) -> dict:
     """A carga inteira. `pratica` (D115): {origem, contas?}, a origem da branch da prática (pelo formato da
     `Origem` da conduta) e, sem cadastro, a lista fechada {conta: identidade}. Devolve {fontes: {fonte: {marca, pulada, linhas, recusadas, motivos}}, pessoas,
     niveis: {situação: quantas}, custo, semantica: [tabelas]} e, quando rodam, `cadastro`, `coleta`, `descoberta`,
@@ -811,6 +866,9 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     if modelo is None:
         modelo = modelo_mod.ligar(cfg["modelo"])
     restrito = Path(restrito) if restrito is not None else None
+    if gasto is None:
+        gasto = {"juiz": [], "descoberta": [], "no_custo": False}
+    gasto["restrito"], gasto["carregado_em"] = restrito, carregado_em
     destino.preparar()
     cat = catalogo.carregar(catalogo_pasta)
     versao = cat[0]["versao_catalogo"]
@@ -878,12 +936,15 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
             falhas[FONTE_JUIZ] = modelo_mod.texto("job.juiz.sem_restrito", cfg["idioma"])
         else:
             try:
-                resumo[FONTE_JUIZ], linhas_juiz, uso_juiz = _parte_juiz(
-                    destino, restrito, modelo, cfg, carregado_em, versao, no_cadastro, rejulgar, catalogo_pasta)
+                resumo[FONTE_JUIZ], linhas_juiz, _ = _parte_juiz(
+                    destino, restrito, modelo, cfg, carregado_em, versao, no_cadastro, rejulgar, catalogo_pasta,
+                    usos=gasto["juiz"])
             except tabelas_pessoas.ErroDoDestino:
                 raise
             except Exception as e:  # a mensagem pode trazer um trecho mascarado: só o tipo
                 falhas[FONTE_JUIZ], linhas_juiz = type(e).__name__, []
+            # crítica da fase 7: o uso sai da lista que recebe cada chamada, e não do retorno (que some na exceção)
+            uso_juiz = modelo_mod.somar_uso(gasto["juiz"], modelo_juiz.ETAPA)
             if resumo.get(FONTE_JUIZ, {}).get("falha"):
                 falhas[FONTE_JUIZ] = resumo[FONTE_JUIZ]["falha"]
             if linhas_juiz:
@@ -941,12 +1002,14 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
         try:
             if apagar:  # pessoas-4: o que foi publicado com quem pediu para apagar sai já, sem esperar rodada
                 resumo["descoberta_republicada"] = descoberta.republicar(restrito, destino, cfg.get("descoberta"), sal)
-            resumo["descoberta"], uso_descoberta = _parte_descoberta(destino, restrito, sal, cat, cfg, carregado_em,
-                                                                     modelo)
+            resumo["descoberta"], _ = _parte_descoberta(destino, restrito, sal, cat, cfg, carregado_em, modelo,
+                                                        usos=gasto["descoberta"])
         except tabelas_pessoas.ErroDoDestino:
             raise
         except Exception as e:  # a mensagem pode trazer um trecho mascarado: só o tipo
             falhas["descoberta"] = type(e).__name__
+        # crítica da fase 7: o uso dos passos que responderam conta, mesmo quando um passo depois falha
+        uso_descoberta = modelo_mod.somar_uso(gasto["descoberta"], "descoberta")
     elif linhas_sinteticas and restrito is None and cadastro is None:
         # D118: a descoberta das pessoas fictícias, só num destino sem descoberta de verdade (aa, ponto 5)
         try:
@@ -973,7 +1036,7 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
         falhas["agregados"] = type(e).__name__
     # 3e e fase 4: as etapas `descoberta` e `juiz` somam ao total do mês
     usos = list(uso_do_modelo or []) + uso_juiz + uso_descoberta
-    resumo["custo"] = _parte_custo(destino, custo, usos or None, precos, cfg, carregado_em, restrito)
+    resumo["custo"] = _parte_custo(destino, custo, usos or None, precos, cfg, carregado_em, restrito, gasto)
     resumo["semantica"] = destino.aplicar_semantica(semantica.carregar())
     if falhas:
         resumo["falhas"] = falhas

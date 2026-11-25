@@ -65,6 +65,9 @@
 #   variavel_credencial...) e segredo_modelo (a chave, no escopo segredo_escopo, da credencial do modelo, que só o
 #   admin grava). No modo api, a credencial sai do cofre e fica no ambiente só durante a carga; o juiz e a descoberta
 #   rodam na carga, e o uso vai ao custo. Vazios, ou no modo sessao, nada muda. As duas são variáveis da implantação.
+#   Os tetos vão na configuração do modelo (orcamento_tokens_juiz e orcamento_tokens_descoberta, este pela carga
+#   inteira da descoberta); a variável orcamento_descoberta, quando vem, ganha do arquivo (vazia, vale o arquivo). A variavel_credencial não pode ser um nome que
+#   já existe no ambiente do job (o token da prática, as da plataforma, as do sistema): o job falha antes do cofre.
 # O para-job da skill configurar monta as variáveis e o conteúdo dos arquivos do volume (os termos, a telemetria e o
 # modelo; o cadastro, o admin copia do lugar dele).
 bundle:
@@ -113,6 +116,9 @@ variables:
     default: ""
   segredo_modelo:
     description: A chave, no escopo, da credencial do modelo (só no modo api). Fixa na implantação.
+    default: ""
+  orcamento_descoberta:
+    description: O teto do uso do modelo na descoberta, no modo api, pela carga inteira (os quatro passos somados); quando acaba, a rodada segue na carga seguinte. Vazio deixa o do arquivo do modelo, ou sem teto. Fixo na implantação.
     default: ""
 
 resources:
@@ -215,6 +221,8 @@ resources:
               - ${var.modelo}
               - --segredo-modelo
               - ${var.segredo_modelo}
+              - --orcamento-descoberta
+              - ${var.orcamento_descoberta}
           environment_key: padrao
       environments:
         - environment_key: padrao

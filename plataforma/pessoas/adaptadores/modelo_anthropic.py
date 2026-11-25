@@ -16,7 +16,8 @@ Só biblioteca padrão: a requisição sai por HTTP cru (`urllib`), porque o mó
   qualquer jeito. `esforco` (`low` a `max`) vai em `output_config.effort`; sem ele, vale o padrão do modelo. Sem
   `temperature`, `top_p` nem `top_k` (a versão da API os recusa) e sem `thinking` (o padrão do modelo, adaptativo);
 - **erros:** o status HTTP, a recusa e o corte por `max_tokens` viram `ErroDoServico` com texto fixo. Nunca o corpo da
-  resposta, o pedido nem a credencial;
+  resposta, o pedido nem a credencial. Na recusa e no corte, o serviço cobrou: a exceção leva o uso (sem texto) e o
+  motivo, e o `modelo.Modelo` os passa adiante (crítica da fase 7);
 - **nenhum teste usa a rede:** `enviar_http` é injetável, e o padrão (`_enviar_urllib`) só roda na Instalação.
 """
 
@@ -41,7 +42,13 @@ _MODELO = re.compile(r"[a-z0-9][a-z0-9.-]{0,63}")
 
 
 class ErroDoServico(Exception):
-    """O serviço não respondeu como devia. A mensagem é fixa: nunca o corpo da resposta nem a credencial."""
+    """O serviço não respondeu como devia. A mensagem é fixa: nunca o corpo da resposta nem a credencial. Na resposta
+    cortada ou recusada, o serviço cobrou: `uso` leva o modelo e os tokens (sem texto) e `motivo` (`cortada` ou
+    `recusada`), para o `modelo.Modelo` somar ao custo e marcar a conversa (crítica da fase 7)."""
+
+    def __init__(self, mensagem: str, uso: dict | None = None, motivo: str | None = None):
+        super().__init__(mensagem)
+        self.uso, self.motivo = uso, motivo
 
 
 def _enviar_urllib(url: str, cabecalhos: dict, corpo: bytes) -> tuple[int, bytes]:
@@ -114,12 +121,9 @@ class Adaptador:
             blocos = r["content"]
         except (ValueError, KeyError, TypeError, AttributeError):
             raise ErroDoServico("a resposta do serviço está fora do formato") from None
-        if parada == "refusal":
-            raise ErroDoServico("o modelo recusou o pedido")
-        if parada == "max_tokens":
-            raise ErroDoServico("a resposta foi cortada no limite de tokens")
-        texto = "".join(b.get("text", "") for b in blocos if isinstance(b, dict) and b.get("type") == "text")
-        saida = {"texto": texto, "modelo": r.get("model") or self.modelo,
+        if not isinstance(usos, dict):
+            raise ErroDoServico("a resposta do serviço está fora do formato")
+        saida = {"modelo": r.get("model") or self.modelo,
                  "tokens_entrada": usos.get("input_tokens"), "tokens_saida": usos.get("output_tokens"),
                  "tokens_cache_lido": usos.get("cache_read_input_tokens")}
         por_prazo = usos.get("cache_creation")
@@ -129,4 +133,11 @@ class Adaptador:
             saida["tokens_cache_gravado_1h"] = por_prazo.get("ephemeral_1h_input_tokens")
         else:
             saida["tokens_cache_gravado"] = usos.get("cache_creation_input_tokens")
+        # a recusa e o corte vêm depois do uso: o serviço cobrou, e o uso segue na exceção (crítica da fase 7)
+        if parada == "refusal":
+            raise ErroDoServico("o modelo recusou o pedido", saida, "recusada")
+        if parada == "max_tokens":
+            raise ErroDoServico("a resposta foi cortada no limite de tokens", saida, "cortada")
+        saida["texto"] = "".join(b.get("text", "") for b in blocos
+                                 if isinstance(b, dict) and b.get("type") == "text")
         return saida

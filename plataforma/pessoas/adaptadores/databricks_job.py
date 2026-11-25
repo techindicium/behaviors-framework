@@ -69,6 +69,8 @@ from adaptadores import origem_github  # noqa: E402
 from fontes import configuracao  # noqa: E402
 
 VAR_TOKEN = "BEP_PRATICA_TOKEN"
+# crítica da fase 7: as variáveis do ambiente do job nesta plataforma, que a credencial do modelo não pode tomar
+PREFIXOS_DA_PLATAFORMA = ("DATABRICKS_", "SPARK_", "PYSPARK_", "JAVA_", "HADOOP_", "MLFLOW_", "DB_")
 
 
 def argumentos(argv=None):
@@ -109,6 +111,9 @@ def argumentos(argv=None):
     # implantação; vazios deixam o modelo fora (o modo de sessão)
     p.add_argument("--modelo", default="")
     p.add_argument("--segredo-modelo", default="")
+    # crítica da fase 7: o teto em tokens da descoberta no modo api, pela carga inteira (os quatro passos somados).
+    # Variável da implantação; vazio deixa o `orcamento_tokens_descoberta` do arquivo do modelo, ou sem teto
+    p.add_argument("--orcamento-descoberta", type=_inteiro)
     a = p.parse_args(argv)
     if a.retencao_historico_horas is None:
         a.retencao_historico_horas = databricks.RETENCAO_PADRAO_HORAS
@@ -150,6 +155,8 @@ def _config(a) -> dict:
         c["folga_dias"] = a.folga_dias
     if getattr(a, "limiar_divergencia", None) is not None:
         c["limiar_divergencia"] = a.limiar_divergencia
+    if getattr(a, "orcamento_descoberta", None) is not None:
+        c["orcamento_tokens_descoberta"] = a.orcamento_descoberta
     return c
 
 
@@ -221,6 +228,10 @@ def ligar_modelo(a, ler_segredo) -> tuple[dict | None, str | None, str | None]:
     conf = modelo_mod.conferir_config(json.loads(Path(a.modelo).read_bytes().decode("utf-8")))
     if conf["modo"] != "api":
         return conf, None, None
+    # crítica da fase 7: a credencial é posta no ambiente durante a carga e apagada depois; o nome que já existe (o
+    # token da prática, uma variável do job ou do sistema) seria sobrescrito e depois apagado. Recusa antes do cofre
+    if not modelo_mod.nome_livre(conf["variavel_credencial"], (VAR_TOKEN,), PREFIXOS_DA_PLATAFORMA):
+        raise ValueError(modelo_mod.texto("modelo.config.variavel_reservada"))
     faltam = [n for n in ("segredo_escopo", "segredo_modelo") if not getattr(a, n, "")]
     if faltam or ler_segredo is None:
         raise ValueError("o modelo precisa de " + ", ".join(faltam or ["o cofre de segredos"]))
