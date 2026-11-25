@@ -1,11 +1,11 @@
 # Classificador da descoberta
 
-Você recebe um padrão candidato, já conferido, como um rascunho de behavior (o formato `BEHAVIOR.md` do catálogo, com `estado: candidato`), o resumo do catálogo de behaviors de pessoas (o `name`, a intenção e o `de_outro_behavior` de cada um) e os grupos de padrões já descobertos que mais se parecem com ele, cada um com o rascunho consolidado dele.
+Você recebe um padrão candidato, já conferido, como um rascunho de behavior (o formato `BEHAVIOR.md` do catálogo, com `estado: candidato`), o resumo do catálogo de behaviors de pessoas (o `name`, a intenção e o `de_outro_behavior` de cada um), as formas já conhecidas (as variantes dos grupos parecidos e as formas já encaixadas no catálogo, cada uma com o `forma_id` dela) e os grupos de padrões já descobertos que mais se parecem com ele, cada um com o rascunho consolidado dele.
 
 **O seu trabalho é só deduplicar.** Você nunca promove, nunca escreve no catálogo e nunca muda um behavior. Responda com um destes:
-- **`duplicata_de`:** o mesmo ato e a mesma pergunta de um grupo da lista. Dê o `grupo_id`;
-- **`variante_de`:** a mesma pergunta de um grupo da lista, mais específica, ou uma cláusula nova para ele. Dê o `grupo_id`;
-- **`ja_no_catalogo`:** o candidato é duplicata ou variante de um behavior do catálogo. Dê o `name` do behavior;
+- **`duplicata_de`:** o mesmo ato e a mesma pergunta de uma forma que já existe. Dê o id dela: o `grupo_id`, quando é o mesmo ato do grupo em si (o original), ou o `forma_id` de uma das formas já conhecidas, quando é o mesmo ato daquela forma (também a de um behavior do catálogo). A conversa soma na conta dessa forma;
+- **`variante_de`:** a mesma pergunta de um grupo da lista, mais específica, ou uma cláusula nova para ele, que nenhuma forma conhecida já diz. Dê o `grupo_id`;
+- **`ja_no_catalogo`:** o candidato é duplicata ou variante de um behavior do catálogo, e nenhuma forma já encaixada nele diz o mesmo ato (se uma diz, é `duplicata_de` com o `forma_id` dela). Dê o `name` do behavior;
 - **`novo`:** nenhum dos anteriores.
 
 Há uma 2ª passada quando a rodada tem dois candidatos novos ou mais: aí o pedido diz que é ela, e a lista traz os outros candidatos novos da mesma rodada no lugar dos grupos. Nela não cabe `ja_no_catalogo`.
@@ -26,7 +26,7 @@ Só um objeto JSON, sem texto antes nem depois:
 
 ```json
 {"classe": "duplicata_de | variante_de | ja_no_catalogo | novo",
- "alvo": "o grupo_id, o name do behavior, ou null no novo",
+ "alvo": "o grupo_id, o forma_id (só na duplicata), o name do behavior, ou null no novo",
  "motivo": "por que encaixa, em uma frase (até 300 caracteres)",
  "rascunho": "o rascunho consolidado do grupo, ou null"}
 ```

@@ -533,15 +533,19 @@ def resumo_do_catalogo(catalogo: list[dict]) -> list[dict]:
             for c in catalogo]
 
 
-def pedido_classificador(candidato: dict, catalogo: list[dict], parecidos: list[dict], nota: str = "") -> str:
+def pedido_classificador(candidato: dict, catalogo: list[dict], parecidos: list[dict], nota: str = "",
+                         formas: list[dict] = ()) -> str:
     """Com o catálogo (ao contrário dos cegos) e os grupos mais parecidos, cada um com o rascunho consolidado dele
-    (decisão 7). Do candidato, só o rascunho (sem `ref`, sem conversa, sem pessoa)."""
+    (decisão 7). Do candidato, só o rascunho (sem `ref`, sem conversa, sem pessoa). Correção da fase 7: com
+    `formas` (`formas_parecidas`), a lista das formas que a duplicata pode ter como alvo, antes dos grupos."""
     grupos = [{"grupo_id": g["grupo_id"], "titulo": g["titulo"], "descricao": g["descricao"],
                "rascunho": rascunho_do_grupo(g)} for g in parecidos]
     return "\n\n".join((_instrucao("classificador"),) + ((nota,) if nota else ()) + (
         "## O candidato (o rascunho)\n\n```markdown\n" + rascunho_do_padrao(candidato).rstrip() + "\n```",
-        "## O catálogo\n\n" + json.dumps(resumo_do_catalogo(catalogo), ensure_ascii=False, indent=1),
-        "## Os grupos parecidos\n\n" + json.dumps(grupos, ensure_ascii=False, indent=1)))
+        "## O catálogo\n\n" + json.dumps(resumo_do_catalogo(catalogo), ensure_ascii=False, indent=1)) + ((
+            "## As formas já conhecidas\n\n" + json.dumps(list(formas), ensure_ascii=False, indent=1),)
+            if formas else ()) + (
+        "## Os grupos parecidos\n\n" + json.dumps(grupos, ensure_ascii=False, indent=1),))
 
 
 NOTA_JUNTAR = ("## Esta é a 2ª passada\n\nO catálogo já foi visto, e o candidato ficou `novo`. A lista agora traz os "
@@ -647,7 +651,7 @@ def erros_classificador(texto, grupos_ids, nomes_catalogo, motivo_longo_vale: bo
     if classe not in CLASSES:
         return [f"`classe` fora da lista ({', '.join(CLASSES)})"]
     if classe in ("duplicata_de", "variante_de") and alvo not in set(grupos_ids):
-        erros.append("`alvo` deve ser um grupo_id da lista")
+        erros.append("`alvo` deve ser um grupo_id ou um forma_id da lista")
     elif classe == "ja_no_catalogo" and alvo not in set(nomes_catalogo):
         erros.append("`alvo` deve ser um name do catálogo")
     elif classe == "novo" and alvo is not None:
@@ -983,10 +987,35 @@ def _forma(c: dict) -> dict:
     return forma
 
 
+def _mesma_forma(forma: dict, candidato: dict) -> bool:
+    """A duplicata só soma na forma com o mesmo lado e o mesmo risco: a forma guarda um de cada, e o grupo, o lado e
+    o alerta contam por eles (uma duplicata de risco crítico somada numa forma sem risco sumiria do alerta)."""
+    return forma.get("parece") == candidato["parece"] and forma.get("risco_tipo") == candidato["risco_tipo"]
+
+
 def parecidos(candidato: dict, estado: dict, n: int = PARECIDOS) -> list[dict]:
     """Os `n` grupos com mais palavras em comum no título e na descrição (determinístico; o `grupo_id` desempata)."""
     grupos = [{"grupo_id": gid, **g} for gid, g in estado["grupos"].items() if g["situacao"] != "ja_no_catalogo"]
     return _mais_parecidos(candidato, grupos, n)
+
+
+def formas_parecidas(candidato: dict, estado: dict, grupos: list[dict], n: int = PARECIDOS) -> list[dict]:
+    """Correção da fase 7: as formas que o classificador pode dar como alvo da duplicata, além do original de cada
+    grupo (que é o próprio `grupo_id`): as variantes dos `grupos` parecidos e as formas já encaixadas no catálogo, as
+    `n` mais parecidas de cada lista. Só a paráfrase: {forma_id, grupo_id ou behavior, titulo, descricao}."""
+    ids = {g["grupo_id"] for g in grupos}
+    dos_grupos = [{"grupo_id": v["grupo_id"], "forma_id": vid, "titulo": v["titulo"], "descricao": v["descricao"]}
+                  for vid, v in sorted(estado["variantes"].items()) if v["grupo_id"] in ids]
+    do_catalogo = [{"behavior": estado["grupos"][v["grupo_id"]]["relacionado_a"], "forma_id": vid,
+                    "titulo": v["titulo"], "descricao": v["descricao"]}
+                   for vid, v in sorted(estado["variantes"].items())
+                   if v["relacao"] == "catalogo" and v["grupo_id"] in estado["grupos"]]
+
+    def mais(lista):
+        alvo = set(_palavras(f"{candidato['nome']} {candidato['intencao']}"))
+        return sorted(lista, key=lambda f: (-len(alvo & set(_palavras(f"{f['titulo']} {f['descricao']}"))),
+                                            f["forma_id"]))[:n]
+    return mais(dos_grupos) + mais(do_catalogo)
 
 
 def _mais_parecidos(candidato: dict, grupos: list[dict], n: int) -> list[dict]:
@@ -1002,16 +1031,31 @@ def aplicar_classificacao(estado: dict, candidato: dict, resposta: dict, sal, ca
     da `descoberta_ocorrencia`. A variante guarda a `versao_descoberta` com que o classificador a encaixou.
 
     D118: a linha leva o `time_id` da pessoa no dia da conversa e os dois textos do candidato, como vieram (a
-    `consolidar` os confere antes de gravar: `textos_da_descoberta`)."""
+    `consolidar` os confere antes de gravar: `textos_da_descoberta`).
+
+    Correção da fase 7 (D108 e D122: as formas são o original e as variantes; a duplicata não é forma nova): o `alvo`
+    do `duplicata_de` e do `variante_de` é um grupo ou uma forma da lista (`formas_parecidas`). A **duplicata** entra
+    na forma que ela duplica (o original do grupo, uma variante, ou uma forma já encaixada no catálogo), e a conversa
+    soma ali; só vira forma nova quando o lado (`parece`) ou o `risco_tipo` dela são outros, porque a forma guarda os
+    dois e as contas os separam. A **variante** é uma forma nova do grupo do alvo."""
     classe, alvo = resposta["classe"], resposta.get("alvo")
     cid = candidato["candidato_id"]
-    if classe in ("duplicata_de", "variante_de") and alvo not in estado["grupos"]:
-        classe = "novo"  # o grupo saiu entre o pedido e a resposta (o apagar)
+    forma_alvo = None
+    if classe in ("duplicata_de", "variante_de"):
+        if alvo in estado["variantes"]:
+            forma_alvo, alvo = alvo, estado["variantes"][alvo]["grupo_id"]
+        elif alvo in estado["grupos"] and estado["grupos"][alvo]["titulo"] is not None:
+            forma_alvo = alvo
+        if alvo not in estado["grupos"]:
+            classe = "novo"  # o grupo saiu entre o pedido e a resposta (o apagar)
     if classe == "novo":
         grupo_id = "g-" + _id(sal, "grupo", cid)
         estado["grupos"][grupo_id] = {**_forma(candidato), "situacao": "novo", "relacionado_a": None,
                                       "decisao_motivo": None, "decidido_em": None, "em_revisao_desde": None}
         ocorrencia_de = grupo_id
+    elif classe == "duplicata_de" and forma_alvo is not None and _mesma_forma(
+            estado["grupos"].get(forma_alvo) or estado["variantes"][forma_alvo], candidato):
+        grupo_id, ocorrencia_de = alvo, forma_alvo
     else:
         if classe == "ja_no_catalogo":
             grupo_id = "g-" + _id(sal, "catalogo", alvo)
@@ -1020,6 +1064,8 @@ def aplicar_classificacao(estado: dict, candidato: dict, resposta: dict, sal, ca
                 "primeiro_mes": _mes(candidato["dia"]), "esqueleto": None, "situacao": "ja_no_catalogo",
                 "relacionado_a": alvo, "decisao_motivo": None, "decidido_em": None, "em_revisao_desde": None})
             relacao = "catalogo"
+        elif estado["grupos"][alvo]["situacao"] == "ja_no_catalogo":
+            grupo_id, relacao = alvo, "catalogo"  # a forma nova de um behavior do catálogo
         else:
             grupo_id, relacao = alvo, ("duplicata" if classe == "duplicata_de" else "variante")
         ocorrencia_de = "v-" + _id(sal, "variante", cid)
@@ -1031,6 +1077,17 @@ def aplicar_classificacao(estado: dict, candidato: dict, resposta: dict, sal, ca
             "refs": ",".join(candidato["refs"]), "dia": candidato["dia"],
             "evidencia": candidato.get("evidencia"), "justificativa": candidato.get("justificativa"),
             "carregado_em": carregado_em}
+
+
+def _classe_final(estado: dict, resposta: dict) -> str:
+    """A classe que o resumo conta (E5 mede o `ja_no_catalogo` contra o `novo`): a duplicata de uma forma já
+    encaixada no catálogo é um encaixe no catálogo. Chamada antes de `aplicar_classificacao`."""
+    alvo = resposta.get("alvo")
+    grupo = estado["variantes"][alvo]["grupo_id"] if alvo in estado["variantes"] else alvo
+    if resposta["classe"] in ("duplicata_de", "variante_de") and \
+            (estado["grupos"].get(grupo) or {}).get("situacao") == "ja_no_catalogo":
+        return "ja_no_catalogo"
+    return resposta["classe"]
 
 
 def riscos_da_linha(estado: dict, linha: dict, risco_do_candidato: str | None) -> tuple[str, ...]:
@@ -1097,26 +1154,37 @@ def _parece(boas: int, mas: int) -> str | None:
     return "misto"
 
 
+def criticas_do_catalogo(estado: dict, tabela: dict[str, str]) -> dict[str, dict]:
+    """As formas de risco crítico encaixadas num behavior do catálogo (3e-r2): só saem como alerta."""
+    return {vid: v for vid, v in estado["variantes"].items()
+            if v["relacao"] == "catalogo" and tabela.get(v["risco_tipo"]) == "critico"}
+
+
 def recontar(estado: dict, ocorrencias: list[dict], times: dict[str, str | None],
              tabela: dict[str, str]) -> dict[str, dict]:
     """Limpa o estado pelo que a ocorrência tem (o apagar já tirou a pessoa) e devolve a contagem de cada grupo.
     - a variante sem ocorrência sai, também a de um grupo promovido (E7);
     - o grupo sem nenhuma ocorrência sai, exceto o promovido (desvio 4);
-    - a contagem soma o original e as variantes; o `parece` e a ordem contam só o sorteio (E3)."""
+    - a contagem soma o original e as variantes; o `parece` e a ordem contam só o sorteio (E3);
+    - correção da fase 7: a forma crítica encaixada no catálogo (`criticas_do_catalogo`), que só sai como alerta, fica
+      fora de toda conta do grupo `ja_no_catalogo` (as ocorrências, os lados, as pessoas, os times e os meses): retida
+      ou já liberada, ela não aparece pela soma (S1 da 7a na 3e-r2)."""
     por_candidato: dict[str, list[dict]] = {}
     for o in ocorrencias:
         por_candidato.setdefault(o["candidato_id"], []).append(o)
     for vid in [v for v in estado["variantes"] if v not in por_candidato]:
         del estado["variantes"][vid]
+    fora = set(criticas_do_catalogo(estado, tabela))
     contagem = {}
     for gid in list(estado["grupos"]):
         g = estado["grupos"][gid]
         formas = {gid: g} if g["titulo"] is not None else {}
         formas.update({vid: v for vid, v in estado["variantes"].items() if v["grupo_id"] == gid})
-        occ = [o for fid in formas for o in por_candidato.get(fid, [])]
-        if not occ and g["situacao"] != "promovido":
+        if not any(por_candidato.get(fid) for fid in formas) and g["situacao"] != "promovido":
             del estado["grupos"][gid]
             continue
+        formas = {fid: f for fid, f in formas.items() if fid not in fora}
+        occ = [o for fid in formas for o in por_candidato.get(fid, [])]
         sorteio = {o["conversa_id"] for o in occ if o["motivo"] == "sorteio"}
         so_sinal = {o["conversa_id"] for o in occ if o["motivo"] == "sinal"} - sorteio
         # D116 (2): o fecho à parte; a conversa que também veio do sorteio ou do sinal conta só lá
@@ -1135,6 +1203,9 @@ def recontar(estado: dict, ocorrencias: list[dict], times: dict[str, str | None]
             "fecho_boas": sum(formas[o["candidato_id"]]["parece"] == "boa_pratica" for o in do_fecho),
             "fecho_mas": sum(formas[o["candidato_id"]]["parece"] == "ma_pratica" for o in do_fecho),
             "risco_tipo": tipo, "risco_nivel": nivel,
+            # fase 7: as pessoas distintas do sorteio de cada lado, para a supressão das ocorrências boas e más
+            "pessoas_do_lado": {lado: len({o["pessoa_id"] for o in occ if o["motivo"] == "sorteio"
+                                           and formas[o["candidato_id"]]["parece"] == lado}) for lado in PARECE},
             "primeiro_mes": meses[0] if meses else g["primeiro_mes"], "ultimo_mes": meses[-1] if meses else None}
     # o alerta é de um grupo ou, desde a 3e-r2, de uma forma crítica encaixada no catálogo (a chave é a da variante)
     vivo = lambda k: k in estado["grupos"] or k in estado["variantes"]  # noqa: E731
@@ -1163,8 +1234,7 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
     alertas["pessoas_por_mes"] = {m: ps for m, ps in sorted(por_mes.items()) if ps}
     # 3e-r2 (decisão da orquestradora, pela D108: o crítico é alertado antes): a forma de risco crítico encaixada num
     # behavior do catálogo também vira alerta, com as mesmas regras; o grupo `ja_no_catalogo` só a conta
-    criticas = {vid: v for vid, v in estado["variantes"].items()
-                if v["relacao"] == "catalogo" and tabela.get(v["risco_tipo"]) == "critico"}
+    criticas = criticas_do_catalogo(estado, tabela)
     primeiro = {**{gid: c["primeiro_mes"] for gid, c in contagem.items()},
                 **{vid: v["primeiro_mes"] for vid, v in criticas.items()}}
     pendentes = sorted([gid for gid, c in contagem.items()
@@ -1184,6 +1254,10 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
         liberados_agora = len(pendentes)
     candidatos, variantes = [], []
     estritos, sem_parafrase = termos_estritos({t for t in pessoas_time.values() if t}, config), 0
+    quem_na_forma: dict[str, set] = {}
+    for o in ocorrencias:
+        quem_na_forma.setdefault(o["candidato_id"], set()).add(o["pessoa_id"])
+    pessoas_da_forma = {f: len(ps) for f, ps in quem_na_forma.items()}
     for gid in sorted(contagem):
         g, c = estado["grupos"][gid], contagem[gid]
         base = {col: None for col, _ in COLUNAS_CANDIDATO}
@@ -1197,6 +1271,10 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
             # passa do K, mas a parte do fecho, sozinha, apontaria poucas pessoas)
             por_parece.update(dict.fromkeys(("ocorrencias_fecho", "ocorrencias_fecho_boa_pratica",
                                              "ocorrencias_fecho_ma_pratica")))
+        if any(c[n] and c["pessoas_do_lado"][lado] < k for lado, n in (("boa_pratica", "boas"), ("ma_pratica", "mas"))):
+            # fase 7 (o vazamento anterior à D122): o lado com menos de `k_formas` pessoas distintas do sorteio sai
+            # sem número; o outro sai junto, porque o total do sorteio está à vista e a diferença o daria
+            por_parece.update(ocorrencias_boa_pratica=None, ocorrencias_ma_pratica=None)
         if g["situacao"] == "ja_no_catalogo":
             if c["pessoas"] < K_PESSOAS:
                 continue
@@ -1208,7 +1286,7 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
                                "relacionado_a": g["relacionado_a"], "ocorrencias_sorteio": c["ocorrencias_sorteio"],
                                "ocorrencias_sinal": c["ocorrencias_sinal"], "pessoas_distintas": faixa_pessoas(c["pessoas"]),
                                "primeiro_mes": c["primeiro_mes"], "ultimo_mes": c["ultimo_mes"]})
-            variantes += _variantes(estado, gid, fora=criticas)
+            variantes += _variantes(estado, gid, fora=criticas, pessoas=pessoas_da_forma, k=k)
         elif c["pessoas"] >= K_PESSOAS or g["situacao"] == "promovido":
             candidatos.append({**base, **por_parece, "grupo_id": gid, "publicado_como": "visivel",
                                "titulo": g["titulo"], "descricao": g["descricao"], "situacao": g["situacao"],
@@ -1218,7 +1296,7 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
                                "primeiro_mes": c["primeiro_mes"], "ultimo_mes": c["ultimo_mes"],
                                "decisao_motivo": g["decisao_motivo"], "decidido_em": g["decidido_em"],
                                "em_revisao_desde": g["em_revisao_desde"]})
-            variantes += _variantes(estado, gid)
+            variantes += _variantes(estado, gid, pessoas=pessoas_da_forma, k=k)
         elif gid in alertas["liberados"]:
             # E2 e D108, item 6: só a paráfrase, o tipo, o nível e o mês (I1: o exato ou o "desde"; sem o registro do
             # lote, nenhum)
@@ -1258,12 +1336,15 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
             "variantes_publicadas": len(variantes), "risco_afrouxado_ignorado": afrouxados}
 
 
-def _variantes(estado: dict, gid: str, fora=()) -> list[dict]:
+def _variantes(estado: dict, gid: str, fora=(), pessoas: dict[str, int] | None = None, k: int = K_FORMAS) -> list[dict]:
     """As formas publicadas de um grupo; o motivo do encaixe só na do catálogo (3e-r1). As de `fora` (as formas
-    críticas do catálogo, que só saem como alerta; S1 da 7a na 3e-r2) nunca vão à tabela nem à fila."""
+    críticas do catálogo, que só saem como alerta; S1 da 7a na 3e-r2) nunca vão à tabela nem à fila.
+
+    Fase 7: com `pessoas` ({forma: pessoas distintas}), a forma com menos de `k` pessoas sai sem o `primeiro_mes` (o
+    mês da conversa de poucas pessoas); a paráfrase, o lado e o risco ficam, como a D108 quer."""
     return [{"variante_id": vid, "grupo_id": gid, "relacao": v["relacao"], "titulo": v["titulo"],
              "descricao": v["descricao"], "parece": v["parece"], "risco_tipo": v["risco_tipo"],
-             "primeiro_mes": v["primeiro_mes"],
+             "primeiro_mes": v["primeiro_mes"] if pessoas is None or pessoas.get(vid, 0) >= k else None,
              "encaixe_motivo": v.get("encaixe_motivo") if v["relacao"] == "catalogo" else None,
              "versao_descoberta": v.get("versao_descoberta")}
             for vid, v in sorted(estado["variantes"].items()) if v["grupo_id"] == gid and vid not in fora]
@@ -1292,13 +1373,14 @@ def _pontos(num: int, den: int) -> int | None:
     return (200 * num + den) // (2 * den) if den else None
 
 
-def _celula(gid: str, fid: str, tipo: str, recorte: str, mes: str, occ: list[dict], parece, publica: bool,
-            k: int) -> dict:
-    pessoas = len({o["pessoa_id"] for o in occ})
+def _celula(gid: str, fid: str, tipo: str, recorte: str, mes: str, occ: list[dict], parece, k: int) -> dict:
+    """Fase 7 (o N1 da D116, no sentido contrário): o número publicado é o do sorteio, e por isso o k conta as pessoas
+    distintas do sorteio (`_quem`). A faixa de pessoas publicada é a de todas as origens, que é maior ou igual."""
+    quem = frozenset(o["pessoa_id"] for o in occ if o["motivo"] == "sorteio")
     return {"grupo_id": gid, "forma_id": fid, "forma_tipo": tipo, "recorte": recorte, "mes_ref": mes,
-            "_ocorr": len({o["conversa_id"] for o in occ if o["motivo"] == "sorteio"}), "_pessoas": pessoas,
-            "_parece": parece, "_publica": publica, "suprimida": pessoas < k,
-            "_motivo": "menos_de_k_pessoas" if pessoas < k else None}
+            "_ocorr": len({o["conversa_id"] for o in occ if o["motivo"] == "sorteio"}), "_quem": quem,
+            "_pessoas": len({o["pessoa_id"] for o in occ}), "_parece": parece, "suprimida": len(quem) < k,
+            "_motivo": "menos_de_k_pessoas" if len(quem) < k else None}
 
 
 def contar_formas(estado: dict, ocorrencias: list[dict], candidatos: list[dict], contagem: dict[str, dict],
@@ -1312,48 +1394,49 @@ def contar_formas(estado: dict, ocorrencias: list[dict], candidatos: list[dict],
       cada variante publicada (a `variante_id` em `candidato_id`). A forma sem ocorrência não tem linha;
     - **o grão:** uma linha por forma e mês (`recorte` `mes`, o `mes_ref` é o primeiro dia do mês) e uma pelo total da
       janela (`recorte` `janela`, o `mes_ref` é o `ultimo_mes` do grupo). A janela é a da `descoberta_ocorrencia`;
-    - **a conta:** as conversas do sorteio (E3) e as pessoas distintas de todas as origens (o K protege a pessoa, como
-      no grupo). A `pct_do_grupo`, só na janela, é a parte do `ocorrencias_sorteio` do grupo;
-    - **a célula** com menos de `k` pessoas distintas sai sem número (`menos_de_k_pessoas`);
-    - **a supressão complementar** (`agregados._complementar`, as escondidas somando `k` pessoas e sendo ao menos
-      duas), repetida até nada mudar: (1) entre as janelas das formas de cada `parece`, porque a `descoberta_candidato`
-      publica as ocorrências boas e más do grupo, que são as somas das formas de cada lado (a `descoberta_variante` diz
-      o lado de cada uma); (2) entre as janelas de todas as formas do grupo, cuja soma é o grupo publicado; (3) entre os
-      meses de uma forma, com a janela como total. A forma com a janela escondida não tem linha por mês: a janela dela
-      pode já ser pública (a única forma de um lado é a soma boa ou má do grupo), e os meses a repartiriam. A forma
-      crítica do catálogo (`criticas`), que só sai como alerta, entra nas contas como célula escondida e nunca tem
-      linha;
+    - **a conta:** as conversas do sorteio (E3); a faixa de pessoas é a de todas as origens. A `pct_do_grupo`, só na
+      janela, é a parte do `ocorrencias_sorteio` do grupo;
+    - **a célula** com menos de `k` pessoas distintas **do sorteio** sai sem número (`menos_de_k_pessoas`; fase 7, o
+      N1 da D116 no sentido contrário: o número publicado é do sorteio, e as outras origens não o protegem);
+    - **a supressão complementar** (`agregados._complementar`, as escondidas com `k` pessoas **distintas** do sorteio
+      na união, fase 7, e sendo ao menos duas), repetida até nada mudar: (1) entre as janelas das formas de cada
+      `parece`, porque a `descoberta_candidato` publica as ocorrências boas e más do grupo, que são as somas das formas
+      de cada lado (a `descoberta_variante` diz o lado de cada uma); (2) entre as janelas de todas as formas do grupo,
+      cuja soma é o grupo publicado; (3) entre os meses de uma forma, com a janela como total. A forma com a janela
+      escondida não tem linha por mês: a janela dela pode já ser pública (a única forma de um lado é a soma boa ou má
+      do grupo), e os meses a repartiriam. A forma crítica do catálogo (`criticas`), que só sai como alerta, saiu de
+      toda conta do grupo (fase 7) e não tem linha;
     - **o motivo publicado** é `protecao`, para não dar um teto à célula; `motivos_internos` só serve aos testes."""
     por_candidato: dict[str, list[dict]] = {}
     for o in ocorrencias:
         por_candidato.setdefault(o["candidato_id"], []).append(o)
-    por_grupo: dict[str, list[dict]] = {}   # as janelas de cada grupo (também a da forma crítica)
+    por_grupo: dict[str, list[dict]] = {}   # as janelas de cada grupo
     por_forma: list[tuple[dict, list[dict]]] = []   # (a janela, os meses) de cada forma publicada
     for cand in candidatos:
         gid = cand["grupo_id"]
         if cand["publicado_como"] not in ("visivel", "ja_no_catalogo") or contagem[gid]["pessoas"] < K_PESSOAS:
             continue
         g, c = estado["grupos"][gid], contagem[gid]
-        formas = [(gid, "original", g["parece"], True)] if g["titulo"] is not None else []
-        formas += [(v["variante_id"], "variante", v["parece"], True) for v in _variantes(estado, gid, fora=criticas)]
-        formas += [(vid, "variante", v["parece"], False) for vid, v in sorted(criticas.items()) if v["grupo_id"] == gid]
-        for fid, tipo, parece, publica in formas:
+        formas = [(gid, "original", g["parece"])] if g["titulo"] is not None else []
+        # fase 7: a forma crítica do catálogo saiu de toda conta do grupo (`recontar`): não entra nem escondida
+        formas += [(v["variante_id"], "variante", v["parece"]) for v in _variantes(estado, gid, fora=criticas)]
+        for fid, tipo, parece in formas:
             occ = por_candidato.get(fid, [])
             if not occ:
                 continue
-            janela = _celula(gid, fid, tipo, "janela", c["ultimo_mes"], occ, parece, publica, k)
-            if not publica:  # a forma crítica: só a conta, sempre escondida
-                janela.update(suprimida=True, _motivo="critica")
+            janela = _celula(gid, fid, tipo, "janela", c["ultimo_mes"], occ, parece, k)
             por_grupo.setdefault(gid, []).append(janela)
-            if publica:
-                meses: dict[str, list[dict]] = {}
-                for o in occ:
-                    meses.setdefault(_mes(o["dia"]), []).append(o)
-                por_forma.append((janela, [_celula(gid, fid, tipo, "mes", m, os_, parece, True, k)
-                                           for m, os_ in sorted(meses.items())]))
+            meses: dict[str, list[dict]] = {}
+            for o in occ:
+                meses.setdefault(_mes(o["dia"]), []).append(o)
+            por_forma.append((janela, [_celula(gid, fid, tipo, "mes", m, os_, parece, k)
+                                       for m, os_ in sorted(meses.items())]))
 
     def peso(l):
-        return l["_pessoas"]
+        return len(l["_quem"])
+
+    def quem(l):
+        return l["_quem"]
 
     def oculta(l):
         return l["suprimida"]
@@ -1374,10 +1457,10 @@ def contar_formas(estado: dict, ocorrencias: list[dict], candidatos: list[dict],
             # cada lado primeiro (a soma dele está na descoberta_candidato); depois o grupo, que é a soma dos dois
             for lado in sorted({str(l["_parece"]) for l in janelas}):
                 agregados._complementar([l for l in janelas if str(l["_parece"]) == lado], None, peso, oculta, ocultar,
-                                        minimo=k, ordem=forma_antes)
-            agregados._complementar(janelas, None, peso, oculta, ocultar, minimo=k, ordem=forma_antes)
+                                        minimo=k, ordem=forma_antes, pessoas=quem)
+            agregados._complementar(janelas, None, peso, oculta, ocultar, minimo=k, ordem=forma_antes, pessoas=quem)
         for janela, meses in por_forma:
-            agregados._complementar(meses, janela, peso, oculta, ocultar, minimo=k, ordem=mes_antes)
+            agregados._complementar(meses, janela, peso, oculta, ocultar, minimo=k, ordem=mes_antes, pessoas=quem)
         depois = sum(oculta(l) for ls in por_grupo.values() for l in ls) + sum(
             oculta(m) for _, ms in por_forma for m in ms)
         return depois - antes
@@ -1463,6 +1546,11 @@ RODAPE = {"pt": "Esta fila nunca cita pessoas e não serve para avaliação de d
           "en": "This queue never names people and is not for performance evaluation."}
 
 
+def _ou(n, t: dict) -> str:
+    """A contagem, ou a palavra da proteção quando ela saiu sem número (fase 7: os lados abaixo do k)."""
+    return t["protegido"] if n is None else str(n)
+
+
 def fila_markdown(f: dict) -> str:
     """O relatório da fila, em PT e EN, com o rodapé fixo."""
     partes = []
@@ -1475,12 +1563,13 @@ def fila_markdown(f: dict) -> str:
                               "catalogo": "Já no catálogo", "nenhum": "Nenhum.", "desde": "desde",
                               "sem_mes": "sem mês", "boa": "boa prática", "ma": "má prática",
                               "sem_motivo": "sem motivo", "criticas": "formas críticas",
-                              "sem_parafrase": "sem paráfrase (o texto daria a área)"}),
+                              "sem_parafrase": "sem paráfrase (o texto daria a área)", "protegido": "protegido"}),
                       ("en", {"titulo": "New patterns", "alertas": "Critical-risk alerts", "padroes": "Patterns",
                               "catalogo": "Already in the catalog", "nenhum": "None.", "desde": "since",
                               "sem_mes": "no month", "boa": "good practice", "ma": "bad practice",
                               "sem_motivo": "no reason", "criticas": "critical forms",
-                              "sem_parafrase": "no paraphrase (the text would reveal the area)"})):
+                              "sem_parafrase": "no paraphrase (the text would reveal the area)",
+                              "protegido": "protected"})):
         partes += [f"# {t['titulo']} ({f['mes'][:7]})", "", f"## {t['alertas']}", ""]
         partes += [(f"- **{a['titulo']}** ({a['risco_tipo']}, {a['risco_nivel']}, {quando(a, t)}): {a['descricao']}"
                     if a["titulo"] is not None else
@@ -1492,7 +1581,8 @@ def fila_markdown(f: dict) -> str:
         partes += ["", f"## {t['catalogo']}", ""]
         for c in f["ja_no_catalogo"]:
             partes.append(f"- `{c['behavior']}` ({c['parece']}; {c['pessoas_distintas']}; "
-                          f"{t['boa']} {c['ocorrencias_boa_pratica']}, {t['ma']} {c['ocorrencias_ma_pratica']}"
+                          f"{t['boa']} {_ou(c['ocorrencias_boa_pratica'], t)}, "
+                          f"{t['ma']} {_ou(c['ocorrencias_ma_pratica'], t)}"
                           + (f", {t['criticas']} {c['variantes_criticas']}" if c["variantes_criticas"] else "") + ")")
             partes += [f"  - {e['titulo']} ({e['parece']}): {e['motivo'] or t['sem_motivo']}" for e in c["encaixes"]]
         if not f["ja_no_catalogo"]:
@@ -1701,9 +1791,11 @@ def preparar_classificador(rodada: Path, conversas: list[dict], catalogo: list[d
     candidatos += do_fecho
     for cand in candidatos:
         lista = parecidos(cand, estado)
-        cand["parecidos"] = [g["grupo_id"] for g in lista]
+        formas = formas_parecidas(cand, estado, lista)
+        # os alvos que a resposta pode dar: os grupos (o original de cada um) e as formas da lista (fase 7)
+        cand["parecidos"] = [g["grupo_id"] for g in lista] + [f["forma_id"] for f in formas]
         caminhos.append(_gravar_pedido(rodada, "classificador", cand["candidato_id"],
-                                       pedido_classificador(cand, catalogo, lista)))
+                                       pedido_classificador(cand, catalogo, lista, formas=formas)))
     (rodada / "candidatos.json").write_bytes(_bytes_json(candidatos))
     (rodada / "contagens.json").write_bytes(_bytes_json(conta))
     # N2 da 7a na 3e-r3: a versão do que o classificador leu nestes pedidos, para cada forma levá-la à tabela
@@ -1873,7 +1965,7 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     irmaos = _ler_json(rodada / "juntar.json") if (rodada / "juntar.json").is_file() else {}
     versao = (rodada / ARQ_VERSAO).read_bytes().decode("utf-8").strip() if (rodada / ARQ_VERSAO).is_file() else ""
     classes = {k: 0 for k in CLASSES}
-    linhas, sem_classe, juntados, longos, grupo_do_novo, riscos = [], 0, 0, 0, {}, {}
+    linhas, sem_classe, juntados, longos, forma_do_novo, riscos = [], 0, 0, 0, {}, {}
     consolidados = {True: 0, False: 0}  # decisão 7: o rascunho consolidado que o classificador devolveu
     # D118: o time no dia da conversa, pela mesma regra da `pessoa_ocorrencia` (o da `conversa_julgada`; sem ela, o da
     # pessoa); e os termos com os times do cadastro, como no cético
@@ -1890,17 +1982,19 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
         novo = resposta["classe"] == "novo"
         if novo and cid in irmaos:
             junta = _classificacao(rodada, "juntar", cid, irmaos[cid])
-            if junta and junta["classe"] != "novo" and junta["alvo"] in grupo_do_novo:
-                resposta, juntados = {**junta, "alvo": grupo_do_novo[junta["alvo"]]}, juntados + 1
-        classes[resposta["classe"]] += 1
+            if junta and junta["classe"] != "novo" and junta["alvo"] in forma_do_novo:
+                # fase 7: o alvo é a forma em que o novo anterior caiu (a duplicata soma nela; a variante vai ao
+                # grupo dela)
+                resposta, juntados = {**junta, "alvo": forma_do_novo[junta["alvo"]]}, juntados + 1
+        classes[_classe_final(estado, resposta)] += 1
         longos += resposta.get("motivo") == MOTIVO_LONGO_DEMAIS
         time_id = time_da_conversa.get(cand["conversa_id"]) or pessoas_time.get(cand["pessoa_id"])
         linha = aplicar_classificacao(estado, cand, resposta, sal, carregado_em, versao or None, time_id)
         if resposta["classe"] in ("duplicata_de", "variante_de") and resposta.get("rascunho") is not None:
             ok = consolidar_rascunho(estado, linha["grupo_id"], resposta["rascunho"], termos)
             consolidados[ok] += 1
-        if novo:  # o seguinte que se juntar a este vai ao grupo dele, mesmo que ele tenha se juntado a outro
-            grupo_do_novo[cid] = linha["grupo_id"]
+        if novo:  # o seguinte que se juntar a este vai à forma dele, mesmo que ele tenha se juntado a outro
+            forma_do_novo[cid] = linha["candidato_id"]
         linhas.append(linha)
         riscos[linha["candidato_id"]] = riscos_da_linha(estado, linha, cand["risco_tipo"])
     textos = textos_da_descoberta(linhas, riscos, termos, tipos_criticos(config))
