@@ -227,7 +227,7 @@ O idioma das saídas é a chave `idioma` (`pt`, o padrão, ou `en`). Os textos d
 
 ## A contagem por forma (`descoberta_forma`, D122)
 
-Quantas vezes cada forma de um padrão publicado apareceu. É o que o time de enablement lê, como a `descoberta_candidato` e a `descoberta_variante`: sem pessoa, área, time, conversa nem `ref`. A conta sai da `descoberta_ocorrencia`, que já guarda a forma em `candidato_id` (o `grupo_id` no original, a `variante_id` numa forma juntada); não há coluna nova nela. Ela é recalculada a cada publicação (`descoberta.publicar`, pela `contar_formas`), também na republicação depois de um pedido de apagar: a forma de quem pediu sai da conta.
+Quantas vezes cada forma de um padrão publicado apareceu. É o que o time de enablement lê, como a `descoberta_candidato` e a `descoberta_variante`: sem pessoa, área, time, conversa nem `ref`. A conta sai da `descoberta_ocorrencia`, que já guarda a forma em `candidato_id` (o `grupo_id` no original, a `variante_id` numa forma juntada); não há coluna nova nela. Ela é recalculada a cada publicação (`descoberta.publicar`, pela `contar_formas`). Fase 7 ("limpar e atrasar"): o apagar tira na hora as ocorrências de quem pediu, mas não republica; a forma dela sai da conta na consolidação seguinte, e o histórico da tabela é limpo no apagar e em toda carga.
 
 | Coluna | O que é |
 |---|---|

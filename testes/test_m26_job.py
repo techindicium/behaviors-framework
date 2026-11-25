@@ -406,21 +406,44 @@ class Expurgo(Base):
                                            "capacitacao_exclusao_registro")
         self.assertEqual((ate, confirmado), ("2026-12-09T09:00:00Z", None))
         self.assertEqual(r["expurgo"], {"pendentes": 1, "confirmados": 0, "retencao_horas": 168})
-        return len(self.limpezas)
+        return len(self.do_registro())
+
+    def do_registro(self):
+        """As limpezas que seguem o registro do apagar (com tabela individual); a das derivadas é de toda rodada."""
+        return [l for l in self.limpezas if set(l) & set(tp.INDIVIDUAIS)]
 
     def test_a_pessoa_tirada_do_cadastro_segue_sendo_limpa_ate_a_confirmacao(self):
         antes = self.apagar_b()
         sem_b = Cadastro(pessoa(A))  # o admin tirou a pessoa do cadastro
         r = self.rodar(cadastro=sem_b, carregado_em="2026-12-05T09:00:00Z")
         self.assertEqual(r["expurgo"]["pendentes"], 1)
-        self.assertEqual(len(self.limpezas), antes + 1)
+        self.assertEqual(len(self.do_registro()), antes + 1)
         r = self.rodar(cadastro=sem_b, carregado_em="2026-12-08T09:00:00Z")  # 168 h depois do apagar
         self.assertEqual(r["expurgo"]["confirmados"], 1)
         self.assertEqual(self.consulta("SELECT expurgo_confirmado_em FROM capacitacao_exclusao_registro"),
                          [("2026-12-08T09:00:00Z",)])
-        depois = len(self.limpezas)
+        depois = len(self.do_registro())
         r = self.rodar(cadastro=sem_b, carregado_em="2026-12-09T09:00:00Z")
-        self.assertEqual((r["expurgo"], len(self.limpezas)), ({"pendentes": 0, "confirmados": 0}, depois))
+        self.assertEqual((r["expurgo"], len(self.do_registro())), ({"pendentes": 0, "confirmados": 0}, depois))
+
+    def test_o_apagar_limpa_o_historico_das_derivadas_e_a_rodada_tambem(self):
+        """Fase 7 ("limpar e atrasar"): a descoberta e os agregados com mês não têm `pessoa_id`, mas a conta deles
+        contava a pessoa. O apagar os põe no registro e na limpeza; e toda rodada limpa o histórico deles, para a versão
+        de antes de cada publicação sumir com a retenção."""
+        self.apagar_b()
+        (afetadas,), = self.consulta("SELECT tabelas_afetadas FROM capacitacao_exclusao_registro")
+        for t in tp.DERIVADAS_DA_PESSOA:
+            self.assertIn(t, afetadas.split(","))
+        # a limpeza do próprio apagar já leva as derivadas
+        self.assertTrue(any(set(tp.INDIVIDUAIS) & set(l) and set(tp.DERIVADAS_DA_PESSOA) <= set(l)
+                            for l in self.limpezas))
+        # a rodada depois da confirmação, sem pedido pendente, ainda limpa as derivadas
+        self.rodar(carregado_em="2027-01-02T09:00:00Z")
+        n = len(self.limpezas)
+        r = self.rodar(carregado_em="2027-01-03T09:00:00Z")
+        self.assertEqual(r["expurgo"], {"pendentes": 0, "confirmados": 0})
+        self.assertEqual(self.limpezas[n:], [list(tp.DERIVADAS_DA_PESSOA)])
+        self.assertEqual(r["historico_derivadas"], len(tp.DERIVADAS_DA_PESSOA))
 
     def test_a_carga_pausada_confirma_quando_volta(self):
         self.apagar_b()
@@ -508,6 +531,57 @@ class Agregados(Base):
                          agregados.calcular(sem_ela, cat, "2026-11", AGORA))
         self.assertNotEqual(agregados.calcular(ind, cat, "2026-11", AGORA)["capacitacao_cobertura"],
                             agregados.calcular(sem_ela, cat, "2026-11", AGORA)["capacitacao_cobertura"])
+
+    def test_a_regra_dos_meses_a_publicar(self):
+        """Fase 7 ("limpar e atrasar"): o mês que nunca saiu sai; o fechado há mais de N dias congela; o aberto só sai
+        com conversa nova na janela dele."""
+        pub = {"2026-10-31", "2026-11-30"}
+        casos = (  # (em, dias novos, publicados, N) -> (meses, os que ficaram)
+            ("2026-11-30", [], set(), 7, (["2026-10-31", "2026-11-30"], {})),
+            ("2026-11-30", [], pub, 7, ([], {"2026-10-31": "congelado", "2026-11-30": "sem_dado_novo"})),
+            ("2026-11-30", ["2026-11-28"], pub, 7, (["2026-11-30"], {"2026-10-31": "congelado"})),
+            # a conversa atrasada do mês fechado, dentro dos N dias, ainda o republica (e o aberto também: a janela
+            # de 90 dias dele a contém)
+            ("2026-12-05", ["2026-11-29"], {"2026-11-30"}, 7, (["2026-11-30", "2026-12-31"], {})),
+            ("2026-12-05", ["2026-11-29"], {"2026-11-30", "2026-12-31"}, 7, (["2026-11-30", "2026-12-31"], {})),
+            # depois dos N dias, o fechado congela, mesmo com a conversa atrasada
+            ("2026-12-08", ["2026-11-29"], {"2026-11-30", "2026-12-31"}, 7,
+             (["2026-12-31"], {"2026-11-30": "congelado"})),
+            # a conversa fora da janela de 90 dias do mês aberto não o republica
+            ("2026-12-05", ["2026-08-01"], {"2026-11-30", "2026-12-31"}, 7,
+             ([], {"2026-11-30": "sem_dado_novo", "2026-12-31": "sem_dado_novo"})),
+            # N = 0: o mês fechado congela no primeiro dia do mês seguinte
+            ("2026-12-01", ["2026-11-29"], {"2026-11-30", "2026-12-31"}, 0,
+             (["2026-12-31"], {"2026-11-30": "congelado"})),
+        )
+        for em, dias, publicados, n, (meses, fica) in casos:
+            with self.subTest(em=em, dias=dias, n=n):
+                sai, ficou = job.meses_a_publicar(em, dias, publicados, n)
+                self.assertEqual(([m.isoformat() for m in sai], ficou), (meses, fica))
+
+    def test_o_apagar_nao_republica_os_agregados_sozinho(self):
+        """Fase 7: numa rodada sem conversa nova, o apagar tira a pessoa das individuais, mas os números da empresa
+        não mudam (a diferença entre as duas publicações a isolaria); a conta sem ela sai com a próxima conversa."""
+        self.rodar(entrada=self.entrada(consolidado_de_a_e_b()))
+        sql = ("SELECT recorte, grupo, mes_ref, pessoas_observadas, cobertura_julgada, suprimida "
+               "FROM capacitacao_cobertura ORDER BY mes_ref, recorte, grupo")
+        antes = self.consulta(sql)
+        self.assertTrue(antes)
+        pedido = Cadastro(pessoa(A), pessoa(B, apagar="2026-11-29"))
+        r = self.rodar(cadastro=pedido, carregado_em="2026-12-01T09:00:00Z")
+        self.assertEqual(r["cadastro"]["pedidos_de_apagar_executados"], 1)
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada WHERE pessoa_id = ?", (PB,)), [(0,)])
+        self.assertEqual(r["agregados"]["meses"], [])
+        self.assertEqual(r["agregados"]["meses_que_ficaram"],
+                         {"2026-10-31": "congelado", "2026-11-30": "sem_dado_novo"})
+        self.assertEqual(self.consulta(sql), antes)
+
+    def test_a_configuracao_do_congelamento(self):
+        self.assertEqual(job._config(None)["congela_mes_dias"], 7)
+        self.assertEqual(job._config({"congela_mes_dias": 0})["congela_mes_dias"], 0)
+        for errado in (-1, True, "7", 1.5, None):
+            with self.subTest(errado), self.assertRaises(ValueError):
+                job._config({"congela_mes_dias": errado})
 
 
 class Retencao(Base):

@@ -116,6 +116,10 @@ PADROES = {"teto_por_pessoa": 20, "orcamento_conversas": None, "janela_dias": 30
            # desligada (`False`) quando a Instalação promete só números somados, como o BEP: os dois saem nulos, e o
            # que já estava gravado vira nulo na rodada
            "textos_individuais": True,
+           # fase 7 ("limpar e atrasar"): os dias, depois do fim de um mês, em que o agregado dele ainda se republica
+           # com dado novo; passado isso, o mês fechado congela (`meses_a_publicar`). 7 por padrão: cobre a conversa
+           # que chega atrasada, e o apagar nunca republica sozinho
+           "congela_mes_dias": 7,
            # o idioma das saídas (`textos.IDIOMAS`); o `en` é aceito e cai no `pt` enquanto não houver tradução
            "idioma": textos_mod.PADRAO}
 _DIA = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -272,6 +276,9 @@ def _config(config: dict | None) -> dict:
     if o is not None and (isinstance(o, bool) or not isinstance(o, int) or o < 1):
         raise ValueError("orcamento_tokens_descoberta: um inteiro de 1 em diante, ou nulo")
     c["modelo"] = modelo_mod.conferir_config(c["modelo"])
+    n = c["congela_mes_dias"]
+    if isinstance(n, bool) or not isinstance(n, int) or n < 0:
+        raise ValueError("congela_mes_dias: um inteiro de 0 em diante")
     if not isinstance(c["textos_individuais"], bool):
         raise ValueError("textos_individuais: true (o trecho e o porquê de cada ocorrência) ou false (só números)")
     if c["idioma"] not in textos_mod.IDIOMAS:
@@ -719,21 +726,47 @@ def _parte_custo(destino, custo, uso_do_modelo, precos, config: dict, carregado_
 
 # ------------------------------------------------------------------------------------------------ parte 8
 
-def _parte_agregados(destino, cat: list[dict], em: str, carregado_em: str, frentes=(),
-                     origem_frentes: str | None = None) -> dict:
+def meses_a_publicar(em: str, dias_novos, publicados, congela_dias: int) -> tuple[list, dict[str, str]]:
+    """Fase 7 ("limpar e atrasar", decisão do dono do produto): quais dos dois meses (o anterior e o do `em`) se
+    publicam nesta rodada, e por que os outros ficam. Em ordem:
+    - o mês que nunca foi publicado (`publicados`, os `mes_ref` que a tabela já tem) sai: não há versão de antes para
+      comparar;
+    - o mês fechado há mais de `congela_dias` dias (do fim dele ao `em`) está congelado: não se republica nunca, nem
+      com dado novo nem depois de um apagar;
+    - o mês aberto só se republica junto com dado novo: alguma conversa gravada nesta rodada (`dias_novos`) dentro da
+      janela dele (os 90 dias que terminam no fim do mês). O apagar, a troca de time e a saída do cadastro, sozinhos,
+      não republicam: a conta muda na publicação seguinte, misturada com o que ela traz.
+    Devolve ([as datas do fim de cada mês a publicar], {mes_ref: motivo de ficar})."""
+    hoje = dt.date.fromisoformat(em[:10])
     fim = agregados.fim_do_mes(em[:7])
-    meses = [agregados.meses_antes(fim, 1), fim]
-    individuais = destino.individuais()
-    dados: dict[str, list] = {}
+    dias = sorted({dt.date.fromisoformat(str(d)[:10]) for d in dias_novos})
+    sai, fica = [], {}
+    for mes in (agregados.meses_antes(fim, 1), fim):
+        inicio = mes - dt.timedelta(days=agregados.JANELA_DIAS)
+        if mes.isoformat() not in publicados:
+            sai.append(mes)
+        elif (hoje - mes).days > congela_dias:
+            fica[mes.isoformat()] = "congelado"
+        elif any(inicio <= d <= mes for d in dias):
+            sai.append(mes)
+        else:
+            fica[mes.isoformat()] = "sem_dado_novo"
+    return sai, fica
+
+
+def _parte_agregados(destino, cat: list[dict], em: str, carregado_em: str, frentes=(),
+                     origem_frentes: str | None = None, dias_novos=(), congela_dias: int = 0) -> dict:
+    """Os meses que `meses_a_publicar` libera; a `capacitacao_frente`, sem mês e sem pessoa, em toda rodada."""
+    meses, fica = meses_a_publicar(em, dias_novos, set(destino.meses_dos_agregados()), congela_dias)
+    individuais = destino.individuais() if meses else None
+    dados: dict[str, list] = {"capacitacao_frente": agregados._frentes(frentes, origem_frentes, carregado_em)}
     for mes in meses:
         for nome, linhas in agregados.calcular(individuais, cat, mes.isoformat(), carregado_em, frentes,
                                                origem_frentes).items():
-            if nome == "capacitacao_frente":  # a frente não tem mês: as duas contas trazem as mesmas linhas
-                dados[nome] = linhas
-            else:
+            if nome != "capacitacao_frente":  # a frente não tem mês: já está acima
                 dados.setdefault(nome, []).extend(linhas)
     destino.gravar_agregados([m.isoformat() for m in meses], dados)
-    return {"meses": [m.isoformat() for m in meses],
+    return {"meses": [m.isoformat() for m in meses], "meses_que_ficaram": fica,
             "linhas": {n: len(v) for n, v in sorted(dados.items())}}
 
 
@@ -892,6 +925,7 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
                 cargas.append((FONTE_JUIZ, tabelas_pessoas.marca_de(conteudo), linhas_juiz, False))
     pessoas: dict[str, str | None] = {}
     textos = {"mascarados": 0, "nulos_por_termo": 0}
+    dias_novos: set = set()  # fase 7: os dias das conversas gravadas nesta rodada (o que libera um mês aberto)
     for fonte, marca, consolidado, substituir in cargas:
         if fechado and fonte != FONTE_SINTETICO:
             continue
@@ -919,6 +953,7 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
                      for t, v in dados.items()}
         if not pulada:
             destino.gravar(fonte, marca, carregado_em, dados, recusadas, substituir=substituir)
+            dias_novos.update(c["dia"] for c in dados["conversa_julgada"] if c.get("dia"))
         motivos: dict[str, int] = {}
         for r in recusadas:
             motivos[r["motivo"]] = motivos.get(r["motivo"], 0) + 1
@@ -939,8 +974,8 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     vencidos = _reter_textos(destino, cfg, carregado_em)
     if restrito is not None and cadastro is not None and not fechado:  # 3e: o sal e o apagar vêm do cadastro
         try:
-            if apagar:  # pessoas-4: o que foi publicado com quem pediu para apagar sai já, sem esperar rodada
-                resumo["descoberta_republicada"] = descoberta.republicar(restrito, destino, cfg.get("descoberta"), sal)
+            # fase 7 ("limpar e atrasar"): o apagar não republica a descoberta sozinho (a diferença entre as duas
+            # publicações isolaria a pessoa); a conta sem ela sai na consolidação seguinte, junto com o que ela traz
             resumo["descoberta"], uso_descoberta = _parte_descoberta(destino, restrito, sal, cat, cfg, carregado_em,
                                                                      modelo)
         except tabelas_pessoas.ErroDoDestino:
@@ -966,11 +1001,17 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
             resumo["textos_desligados"] = apagados
     try:
         lidas, origem_frentes = (agregados.ler_frentes(frentes, cat)[0], "instalacao") if frentes else ((), None)
-        resumo["agregados"] = _parte_agregados(destino, cat, em, carregado_em, lidas, origem_frentes)
+        resumo["agregados"] = _parte_agregados(destino, cat, em, carregado_em, lidas, origem_frentes,
+                                               sorted(dias_novos), cfg["congela_mes_dias"])
     except tabelas_pessoas.ErroDoDestino:
         raise
     except Exception as e:
         falhas["agregados"] = type(e).__name__
+    if destino.guarda_historico:
+        # fase 7: a versão de antes de cada publicação das derivadas (que podia contar quem pediu para apagar) some do
+        # histórico com a retenção, em toda rodada; a limpeza nunca força a retenção a zero
+        destino.limpar_historico(tabelas_pessoas.DERIVADAS_DA_PESSOA)
+        resumo["historico_derivadas"] = len(tabelas_pessoas.DERIVADAS_DA_PESSOA)
     # 3e e fase 4: as etapas `descoberta` e `juiz` somam ao total do mês
     usos = list(uso_do_modelo or []) + uso_juiz + uso_descoberta
     resumo["custo"] = _parte_custo(destino, custo, usos or None, precos, cfg, carregado_em, restrito)

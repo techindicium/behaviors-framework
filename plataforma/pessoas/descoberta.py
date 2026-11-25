@@ -2028,9 +2028,11 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
 
 
 def republicar(restrito: Path, destino, config: dict | None = None, sal=None) -> dict:
-    """pessoas-4 da auditoria 0.12.2: depois do apagar, reconta, publica e arruma os rascunhos já, sem esperar a
-    próxima consolidação, que pode não vir (sem conversa nova, sem amostra ou à espera da sessão). Sem estado, nada.
-    Só contagens."""
+    """Reconta do estado e publica, fora da consolidação. Sem estado, nada. Só contagens.
+
+    Fase 7 ("limpar e atrasar", decisão do dono do produto): o job não a chama mais depois do apagar (era o pessoas-4
+    da auditoria 0.12.2), porque a publicação só do apagar, comparada com a anterior, isolaria a pessoa. A conta sem
+    ela sai na consolidação seguinte, junto com o que ela traz. Fica para os testes e para um uso manual do admin."""
     caminho = arquivo_do_estado(restrito)
     if not caminho.is_file():
         return {}

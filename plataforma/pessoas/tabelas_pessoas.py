@@ -211,6 +211,13 @@ AGREGADOS = ("comportamento_catalogo", "capacitacao_pratica", "capacitacao_nivel
              "capacitacao_frente")
 # as tabelas da empresa (3c): nenhuma tem `pessoa_id`
 DA_EMPRESA = AGREGADOS[1:]
+# fase 7 ("limpar e atrasar"): as tabelas sem `pessoa_id` cuja conta inclui a pessoa (a descoberta e os agregados com
+# mês). O apagar limpa o histórico delas na hora e as põe no registro (o `limpar_pendentes` segue limpando até a
+# confirmação); o job limpa o histórico delas em toda rodada, para a versão de antes de cada publicação sumir com a
+# retenção. A conta de agora só muda na publicação seguinte (`job.meses_a_publicar`)
+DERIVADAS_DA_PESSOA = DESCOBERTA + ("capacitacao_pratica", "capacitacao_nivel", "capacitacao_cobertura")
+# os agregados que têm `mes_ref` (os que `meses_dos_agregados` lê)
+COM_MES = ("capacitacao_pratica", "capacitacao_nivel", "capacitacao_cobertura")
 CONTROLE = ("capacitacao_carga_estado", "capacitacao_carga_recusada", "capacitacao_exclusao_registro",
             "capacitacao_acesso_individual_registro", "capacitacao_carga_custo")
 # o apagar (§6.4): as tabelas onde ele procura a pessoa. N8 da 7a: toda tabela com `pessoa_id` tem de estar aqui (há
@@ -532,6 +539,10 @@ class Destino:
     def gravar_agregados(self, meses: list[str], dados: dict[str, list[dict]]) -> None:
         """Troca, nas tabelas da empresa, as linhas dos `meses` (`mes_ref`) pelas de `dados`; a `capacitacao_frente`,
         que não tem mês, é trocada inteira quando vem."""
+        raise NotImplementedError
+
+    def meses_dos_agregados(self) -> list[str]:
+        """Os `mes_ref` (AAAA-MM-DD) que as tabelas da empresa com mês (`COM_MES`) já têm, sem repetir, em ordem."""
         raise NotImplementedError
 
     def julgadas(self, conversa_ids: list[str]) -> dict[str, tuple]:
