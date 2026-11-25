@@ -8,5 +8,7 @@
  "modelo.config.variavel_credencial": "modelo.variavel_credencial: o nome de uma variável de ambiente (maiúsculas, dígitos e _); o valor nunca vai na configuração",
  "modelo.config.juizes": "modelo.juizes: 1 ou 4",
  "modelo.config.orcamento": "modelo.orcamento_tokens_juiz: um inteiro de 1 em diante, ou nulo",
- "modelo.juiz.idioma_do_achado": "Escreva o campo `achado` em português do Brasil, numa frase."
+ "modelo.juiz.idioma_do_achado": "Escreva o campo `achado` em português do Brasil, numa frase.",
+ "job.config.idioma": "idioma: o idioma das saídas, pt ou en (sem a tradução, o en cai no pt)",
+ "job.juiz.sem_restrito": "o juiz sem sessão precisa do cadastro e do armazenamento restrito; nenhuma conversa foi julgada"
 }

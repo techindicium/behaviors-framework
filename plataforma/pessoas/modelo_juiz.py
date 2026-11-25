@@ -171,6 +171,37 @@ def julgar_dossie(P: Path, arq_dossie: Path, modelo, orcamento: int | None, sist
     return r
 
 
+def _fonte_do_cabecalho(cab: dict) -> dict:
+    """A fonte de um `conversa/1` pelo leitor do cabeçalho: o do monitoramento (`monitoramento:<ferramenta>`) é a
+    telemetria; o outro é uma conversa pronta, com o adaptador só quando ele é um da lista."""
+    origem = cab.get("origem") if isinstance(cab.get("origem"), dict) else {}
+    leitor = str(origem.get("leitor") or "")
+    if leitor.startswith("monitoramento:"):
+        return {"tipo": "telemetria", "adaptador": "telemetria", "versao_adaptador": origem.get("versao_leitor")}
+    return {"tipo": "conversa_pronta", "adaptador": leitor if leitor in contrato.ADAPTADORES else None,
+            "versao_adaptador": origem.get("versao_leitor")}
+
+
+def para_conversa_2(linhas: list[dict], pessoa_id: str) -> list[dict] | None:
+    """A conversa que a coleta guardou (mascarada, em `conversa/1` ou `conversa/2`) no `conversa/2` que o juiz lê, com
+    o `pessoa_id` da pasta; None quando ela não fica válida (o que falta não é inventado: a conversa fica de fora). O
+    job não sabe se a conversa foi com o BEP: no `conversa/1`, o contexto é `desconhecido`."""
+    if not linhas or not isinstance(linhas[0], dict):
+        return None
+    if linhas[0].get("esquema") == contrato.ESQUEMA_1:
+        mascara = linhas[0].get("mascara")  # a máscara que a coleta aplicou: a conversão não a desfaz
+        try:
+            linhas = contrato.converter_1_2(linhas, {"bep": "desconhecido", "degrau": None, "pessoa_id": pessoa_id,
+                                                     "fonte": _fonte_do_cabecalho(linhas[0])})
+        except ValueError:
+            return None
+        if isinstance(mascara, dict):
+            linhas = [{**linhas[0], "mascara": mascara}] + linhas[1:]
+    elif linhas[0].get("pessoa_id") is None:
+        linhas = [{**linhas[0], "pessoa_id": pessoa_id}] + linhas[1:]
+    return None if contrato.validar_conversa(linhas) else linhas
+
+
 def julgar_conversa(linhas: list[dict], P: Path, conversa_id: str, modelo, orcamento: int | None = None,
                     juizes: int = 1, sistema: str | None = None, catalogo_pasta=None) -> dict:
     """Prepara P, julga a primeira leitura, a segunda que o consolidar pedir, e consolida. Devolve {situacao, tokens,
