@@ -230,6 +230,12 @@ class AdaptadorDoServico(Base):
                 CREDENCIAL, SISTEMA, "x")
         self.assertEqual(str(e.exception), "o serviço respondeu HTTP 500")
 
+    def test_sem_sistema_o_corpo_nao_leva_o_bloco_vazio(self):
+        """A descoberta chama sem sistema (a instrução vai no pedido): o serviço recusa o bloco de texto vazio."""
+        http = Http(corpo=resposta({"input_tokens": 1, "output_tokens": 1}))
+        modelo.Modelo(modelo_anthropic.Adaptador({}, enviar_http=http)).chamar("", "x")
+        self.assertNotIn("system", http.pedidos[0][2])
+
     def test_configuracao(self):
         for ruim in ({"modelo": "Modelo Com Espaço"}, {"cache_ttl": "2h"}, {"max_tokens": 0},
                      {"fallbacks": ["um"]}, {"saida_estruturada": "sim"}, {"esforco": "altissimo"}):
@@ -238,7 +244,7 @@ class AdaptadorDoServico(Base):
 
     def test_o_esquema_vai_como_saida_estruturada(self):
         """Fase 4: o JSON Schema da chamada vai em `output_config.format`, com o esforço quando configurado; sem
-        esquema (a descoberta) ou com a saída estruturada desligada, nada de `format`."""
+        esquema ou com a saída estruturada desligada, nada de `format`."""
         esquema = {"type": "object", "additionalProperties": False, "required": ["a"],
                    "properties": {"a": {"type": "string"}}}
         http = Http(corpo=resposta({"input_tokens": 1, "output_tokens": 1}))
@@ -285,6 +291,11 @@ class AdaptadorDaPlataformaDeDados(Base):
         self.assertEqual(r, {"texto": "veredito", "modelo": "claude-sonnet-5-5", "tokens_entrada": 20,
                              "tokens_saida": 30, "tokens_cache_lido": 100, "tokens_cache_gravado_5m": 0,
                              "tokens_cache_gravado_1h": 0})
+
+    def test_sem_sistema_so_a_mensagem_da_pessoa(self):
+        http = Http(corpo=resposta_chat())
+        modelo.Modelo(self.adaptador(http)).chamar("", "o pedido")
+        self.assertEqual(http.pedidos[0][2]["messages"], [{"role": "user", "content": "o pedido"}])
 
     def test_a_saida_estruturada_ligada_e_o_conteudo_em_blocos(self):
         http = Http(corpo=resposta_chat(conteudo=[{"type": "text", "text": "{\"a\": "}, {"type": "text", "text": "1}"}],

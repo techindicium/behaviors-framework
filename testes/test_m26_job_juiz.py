@@ -255,6 +255,7 @@ class DescobertaPelaConfiguracao(BaseDaDescoberta):
             if tipo in etapa_do_tipo:
                 self.assertEqual(pedido["output_config"]["format"],
                                  {"type": "json_schema", "schema": d.esquema_da_etapa(etapa_do_tipo[tipo])})
+                self.assertNotIn("system", pedido)  # a instrução vai no pedido; nada de bloco vazio
         total = json.loads((self.restrito / "custo" / "2026-11.json").read_bytes())
         descoberta = total["uso"][f"descoberta|{MODELO}"]
         n = sum(1 for t, _, _ in vistos if t in etapa_do_tipo)

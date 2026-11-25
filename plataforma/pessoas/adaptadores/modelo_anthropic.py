@@ -81,8 +81,9 @@ class Adaptador:
     def corpo(self, sistema: str, pedido: str, esquema: dict | None = None) -> dict:
         controle = {"type": "ephemeral"} if self.cache_ttl == "5m" else {"type": "ephemeral", "ttl": "1h"}
         c = {"model": self.modelo, "max_tokens": self.max_tokens,
-             "system": [{"type": "text", "text": sistema, "cache_control": controle}],
              "messages": [{"role": "user", "content": pedido}]}
+        if sistema:  # a descoberta manda a instrução no pedido, sem sistema: o serviço recusa o bloco de texto vazio
+            c["system"] = [{"type": "text", "text": sistema, "cache_control": controle}]
         if self.fallbacks:
             c["fallbacks"] = self.fallbacks
         saida = {}

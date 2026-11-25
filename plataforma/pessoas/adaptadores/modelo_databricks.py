@@ -72,8 +72,9 @@ class Adaptador:
         self._enviar_http = enviar_http or _enviar_urllib
 
     def corpo(self, sistema: str, pedido: str, esquema: dict | None = None) -> dict:
-        c = {"messages": [{"role": "system", "content": sistema}, {"role": "user", "content": pedido}],
-             "max_tokens": self.max_tokens}
+        # sem sistema (a descoberta manda a instrução no pedido), só a mensagem da pessoa
+        c = {"messages": ([{"role": "system", "content": sistema}] if sistema else [])
+             + [{"role": "user", "content": pedido}], "max_tokens": self.max_tokens}
         if esquema is not None and self.saida_estruturada:
             c["response_format"] = {"type": "json_schema",
                                     "json_schema": {"name": "saida", "schema": esquema, "strict": True}}
