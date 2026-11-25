@@ -33,7 +33,7 @@ O job cria as que faltam, todas com camada semântica (`plataforma/pessoas/seman
 - **O acesso restrito:** quem restringe é o admin, na plataforma; o job não restringe nada. Todas as tabelas vão para o mesmo schema, e quem lê o schema lê também as individuais. Escolha um dos dois caminhos:
   - **permissões por tabela:** só o grupo da leitura individual lê as quatro individuais e a `descoberta_ocorrencia`; o time de enablement lê só as da empresa, as da descoberta sem pessoa e o catálogo;
   - **ou um schema só do módulo,** lido só pelo grupo da leitura individual, com as tabelas da empresa expostas ao time por visões noutro schema.
-- **O consentimento é opção,** desligado por padrão (ver o `README.md`). Ligado, o job só julga quem aceitou. Hoje o código ainda pede o aceite no contrato; a opção entra com a skill `configurar` (ver o `ESTADO.md`).
+- **Sem consentimento** (ver o `README.md`): o escopo é o cadastro da empresa. Fora dele, nada é coletado; com o `desde` da pessoa, nada de antes dele. O que a empresa deve aos colaboradores (aviso, base legal) é da política dela, fora do módulo.
 
 **O armazenamento restrito** (parâmetro `restrito`) guarda as conversas mascaradas que o juiz lê, a pasta de trabalho do juiz e o resultado de cada leitura individual, por dia e por pessoa. A carga apaga o que passou do prazo. Vazio, ele fica de fora, e as conversas também.
 
@@ -45,7 +45,7 @@ O job cria as que faltam, todas com camada semântica (`plataforma/pessoas/seman
 
 ## 4. Uma pessoa pede para apagar o que o módulo guardou
 
-O pedido entra no cadastro como revogação com `apagar`. A carga seguinte:
+O pedido entra no cadastro no campo `apagar` da pessoa, com o dia do pedido (`AAAA-MM-DD`). A coleta da pessoa para, e ela sai da `pessoa`. A carga seguinte:
 - tira as linhas da pessoa das quatro tabelas individuais e da `descoberta_ocorrencia`, e os arquivos dela no armazenamento restrito (as conversas, as consultas, a pasta de trabalho do juiz);
 - republica a descoberta na hora, sem o que vinha das conversas da pessoa;
 - deixa o registro de acessos com a linha, mas sem o pseudônimo;
@@ -59,12 +59,12 @@ O pedido entra no cadastro como revogação com `apagar`. A carga seguinte:
 - A limpeza usa **a retenção que a plataforma já tem** (`retencao_historico_horas`, padrão 168), e nunca a força a zero nem muda propriedade de tabela. Se a tabela tiver uma retenção maior, vale a dela.
 - **O pseudônimo nos metadados:** o log de transações da tabela guarda o mínimo e o máximo de cada coluna por arquivo, o pseudônimo também, pelo prazo do log, e a limpeza não encurta isso. O prazo vale a maior entre a retenção dos arquivos e a do log.
 
-**Não tire do cadastro o pedido de apagar antes do `expurgo_confirmado_em`.** Se o pedido saiu antes, o resumo traz `exclusao_incompleta` e o job sai falho: devolva o pedido ao cadastro, **com a mesma data de revogação** (`revogado_em`), e rode a carga.
+**Não tire do cadastro o pedido de apagar antes do `expurgo_confirmado_em`.** Se o pedido saiu antes, o resumo traz `exclusao_incompleta` e o job sai falho: devolva o pedido ao cadastro, **com o mesmo dia do pedido** (`apagar`), e rode a carga.
 
 **Trocar o sal com um pedido de apagar ainda não feito:** o pseudônimo muda com o sal, e as linhas gravadas com o antigo ficam. Antes de trocar o sal, rode a carga com todos os pedidos de apagar no cadastro e espere o `expurgo_confirmado_em` de cada um.
 
 **As duas colunas do prazo:**
-- `expurgo_ate` é a estimativa: o apagar, mais a retenção (a maior entre a dos arquivos e a do log), mais um dia, se a carga rodar todo dia. Se houver termo de aceite, ele diz esse prazo.
+- `expurgo_ate` é a estimativa: o apagar, mais a retenção (a maior entre a dos arquivos e a do log), mais um dia, se a carga rodar todo dia. Se a política da empresa promete um prazo aos colaboradores, ele tem de caber nesse.
 - `expurgo_confirmado_em` é a prova: a primeira limpeza depois de passada a retenção desde que as linhas saíram (`linhas_apagadas_em`).
 
 Na plataforma sem histórico, as duas colunas trazem o próprio apagar.
@@ -73,7 +73,7 @@ Na plataforma sem histórico, as duas colunas trazem o próprio apagar.
 
 A pasta `instalacao/exemplo-databricks/` é um exemplo para uma plataforma de dados específica:
 - o bundle `databricks.yml`, com `validate`, `deploy` e `run capacitacao_carga`, e os nomes da Instalação em `--var catalogo=<catalogo> --var schema=<schema>`;
-- os parâmetros da rodada: `sintetico`, `entrada`, `em`, `reler`, `rejulgar`, `restrito`, `retencao_historico_horas`, `precos`, `folga_dias` e `limiar_divergencia`, e os da prática (`pratica_repo`, `pratica_branch`, `pratica_contas` e `pratica_aceite`);
+- os parâmetros da rodada: `sintetico`, `entrada`, `em`, `reler`, `rejulgar`, `restrito`, `retencao_historico_horas`, `precos`, `folga_dias` e `limiar_divergencia`, e os da prática (`pratica_repo`, `pratica_branch` e `pratica_contas`);
 - os nomes do cofre (`--var segredo_escopo=… --var segredo_token=… --var segredo_sal=…`);
 - sobem para o workspace só o módulo de pessoas, a interface de monitoramento e o validador do formato. Um teste confere a lista.
 

@@ -36,17 +36,22 @@ O validador acusa só `behavior-directory-location-invalid` no catálogo: a espe
 - **Toda tabela nasce com camada semântica:** grão, chave, relações e a descrição de cada coluna (`plataforma/pessoas/semantica/`).
 - **O sal e os segredos nunca aparecem:** nem em log, nem em saída, nem em teste.
 
-## O consentimento (diferença em relação ao módulo de pessoas do BEP)
+## Sem consentimento (diferença em relação ao módulo de pessoas do BEP)
 
-No BEP, o módulo de pessoas nasceu com o aceite de cada colaborador como porta de entrada (as decisões D76 a D105 do projeto BEP). Neste repositório, **o aceite é uma opção da configuração, desligada por padrão**: quem decide é a empresa, pela política dela. O BEP, que consome este módulo, mantém o consentimento dele.
+No BEP, o módulo de pessoas nasceu com o aceite de cada colaborador como porta de entrada (as decisões D76 a D105 do projeto BEP). **Este repositório não tem aceite** (decisão do dono do produto, 2026-11-25). Quem está no escopo é quem a empresa põe no cadastro:
+- o cadastro dá, por pessoa, a identidade, as outras identidades dela, o time, o início da observação (`desde`, opcional) e o pedido de apagar (`apagar`, com o dia do pedido);
+- com o `desde`, só a conversa que começa nele ou depois entra; sem ele, entra o que a fonte guarda, dentro da janela da coleta;
+- o `aceite_ref` que um consumidor ainda mande no consolidado é ignorado (só o formato é conferido, para não levar texto);
+- o BEP, que consome este módulo, mantém o consentimento dele, do lado do plugin.
 
-Com ou sem aceite, **continuam obrigatórios**:
+**Continuam obrigatórios:**
 - a máscara antes de qualquer análise;
 - o pseudônimo com sal, sem nome nem e-mail nas tabelas;
 - o grupo mínimo nas tabelas da empresa;
 - a retenção do texto (`textos_dias`, padrão 180);
 - o acesso restrito às tabelas com trecho;
-- o apagar a pedido, com prova (`instalacao/GUIA.md`, §4).
+- o apagar a pedido, com prova (`instalacao/GUIA.md`, §4); o direito de apagar não depende de aceite;
+- fechado por padrão: sem cadastro, nada é coletado nem lido do registro.
 
 ## O modelo
 
