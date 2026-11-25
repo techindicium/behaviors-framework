@@ -12,7 +12,8 @@ trecho, sem o id do evento e sem quem gravou. Aqui:
   do dono no funil (repetida aqui, D-P23). Só entra quem `identidade_de` reconhece (o cadastro, ou a lista fechada da
   ponte de teste); o pseudônimo é o HMAC da identidade com o sal, como no resto do módulo. A conta não sai daqui;
 - **o arquivo** vira `consolidado-pessoa/1` (uma linha da conversa e uma por ocorrência, `ref` nulo, `adaptador`
-  nulo, `estado` julgada) e passa pelo `contrato.validar_consolidado`. A `proficiencia` não tem coluna e fica fora.
+  nulo, `estado` julgada) e passa pelo `contrato.validar_consolidado`. A `proficiencia` não sobe (C4 da 7a): volta
+  com coluna, decisão e aviso.
 
 Recusas por arquivo, só com o código: `fora_do_caminho`, `sem_autor`, `sem_aceite` e `fora_do_contrato`. Nenhuma
 mensagem traz valor de linha, conta ou caminho.
@@ -32,7 +33,7 @@ MARCA = "pratica:"
 CAMINHO = re.compile(r"pratica/([a-z0-9]+(?:-[a-z0-9]+)*-[a-z0-9]{4})/([A-Za-z0-9][A-Za-z0-9._-]{0,79})\.jsonl")
 # os campos da conversa, iguais em toda linha do arquivo (os do `registro.CAMPOS_DA_CONVERSA_NA_PRATICA`)
 DA_CONVERSA = ("projeto", "conversa", "julgado_em", "dia", "superficie", "fonte_tipo", "contexto_bep", "degrau",
-               "nivel_fonte", "idioma", "eventos", "dimensoes_com_gatilho", "proficiencia", "versao_catalogo",
+               "nivel_fonte", "idioma", "eventos", "dimensoes_com_gatilho", "versao_catalogo",
                "versao_juiz", "juizes")
 DA_OCORRENCIA = ("behavior", "dimensao", "n", "veredito", "motivo_na", "clausula_id", "etapa", "conduzida",
                  "confirmada", "julgado_por")
