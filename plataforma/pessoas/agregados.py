@@ -282,6 +282,22 @@ def _cobertura(recortes, conversas, ocorrencias, inicio, fim, base) -> list[dict
     _complementar([l for l in linhas if l["recorte"] != EMPRESA],
                   next((l for l in linhas if l["recorte"] == EMPRESA), None),
                   lambda l: l["_peso"], lambda l: l["suprimida"], ocultar)
+
+    # fase 7: as métricas que saem das conversas (as razões, as fontes e as conduzidas) são de quem conversou; o k vale
+    # para as pessoas observadas, e não para as do cadastro. Com menos de `K` observadas, a linha fica (o cadastro e a
+    # faixa das observadas), mas as métricas saem sem valor, com a complementar entre os grupos pelas observadas
+    for l in linhas:
+        l["_metricas_ocultas"] = l["suprimida"] or l.get("_observadas", 0) < K
+
+    def sem_metricas(l: dict) -> None:
+        l.update(_metricas_ocultas=True, cobertura_julgada=None, nao_confiaveis=None, fontes=None, conduzidas=None)
+
+    for l in linhas:
+        if l["_metricas_ocultas"]:
+            sem_metricas(l)
+    _complementar([l for l in linhas if l["recorte"] != EMPRESA],
+                  next((l for l in linhas if l["recorte"] == EMPRESA), None),
+                  lambda l: l.get("_observadas", 0), lambda l: l["_metricas_ocultas"], sem_metricas)
     return linhas
 
 

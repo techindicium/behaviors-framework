@@ -180,6 +180,29 @@ class Celulas(unittest.TestCase):
             else:
                 self.assertIsNone(l["pessoas_no_cadastro"])
 
+    def test_a_cobertura_conta_o_k_nas_pessoas_observadas(self):
+        """Fase 7: um time com 6 no cadastro e 1 só que conversa publicava as razões das conversas dessa pessoa. O k
+        das métricas tiradas das conversas é das observadas: sem 5, saem sem valor, e um parceiro sai junto (a
+        empresa é a soma)."""
+        m = Montagem()
+        a = [m.pessoa(f"a-{i}", "time-a") for i in range(6)]
+        b = [m.pessoa(f"b-{i}", "time-b") for i in range(8)]
+        c = [m.pessoa(f"c-{i}", "time-c") for i in range(9)]
+        m.gatilhos(a[0], 2, 1)
+        m.gatilhos(a[0], 1, 0, conduzida=True)
+        for p in b + c:
+            m.gatilhos(p, 3, 0)
+        t = m.tabelas()
+        t["conversa_julgada"][0]["estado"] = "nao_confiavel"
+        cob = {l["grupo"]: l for l in calcular(t, CAT_MEDIDO, MES, AGORA)["capacitacao_cobertura"]}
+        metricas = ("cobertura_julgada", "nao_confiaveis", "fontes", "conduzidas")
+        self.assertEqual([cob["time-a"][x] for x in metricas], [None] * 4)
+        self.assertEqual(cob["time-a"]["pessoas_observadas"], "<5")
+        # o menor visível (time-b, 8 observadas) sai junto; o time-c e a empresa ficam
+        self.assertEqual([cob["time-b"][x] for x in metricas], [None] * 4)
+        self.assertIsNotNone(cob["time-c"]["cobertura_julgada"])
+        self.assertIsNotNone(cob[agregados.EMPRESA]["cobertura_julgada"])
+
     def test_sem_pessoa_id_nem_hex64(self):
         for nome in tp.DA_EMPRESA:
             self.assertNotIn("pessoa_id", [c for c, _ in tp.TABELAS[nome][0]])
