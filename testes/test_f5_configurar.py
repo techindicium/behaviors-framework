@@ -1,0 +1,234 @@
+"""Fase 5: a skill `configurar` e o script da configuração e da verificação (`skills/configurar/scripts/verificar.py`).
+
+O que se prova: o arquivo da skill no formato (o YAML do cabeçalho lê, com os oito passos e a verificação); o
+conferidor da configuração (o exemplo passa com os campos em aberto; o segredo, o modo do modelo, o mapeamento do
+genérico, o grupo mínimo, os termos, a chave dos textos e o horário são cobrados); a configuração do job que sai dele
+passa no `job._config`; a verificação sintética de ponta a ponta (as sessões, a sonda, a máscara e o juiz), também no
+modo de sessão; e toda saída vem do arquivo de textos. Só dados inventados; nada de rede."""
+
+from __future__ import annotations
+
+import copy
+import io
+import json
+import re
+import shutil
+import socket
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+RAIZ = Path(__file__).resolve().parents[1]
+SKILL = RAIZ / "skills" / "configurar"
+sys.path.insert(0, str(RAIZ / "plataforma" / "pessoas"))
+sys.path.insert(0, str(SKILL / "scripts"))
+sys.path.insert(0, str(RAIZ / "referencias" / "agent-behavior" / "validador"))
+
+import job  # noqa: E402
+import textos  # noqa: E402
+import validar_behaviors as vb  # noqa: E402
+import verificar as v  # noqa: E402
+
+EXEMPLO = SKILL / "assets" / "configuracao.exemplo.json"
+FERRAMENTAS = re.compile(r"Databricks|Airflow|Jira|Atlassian|GitHub|GitLab|Snowflake|BigQuery|Redshift|Spark|"
+                         r"Unity Catalog|Langfuse", re.I)
+DADO_REAL = re.compile(r"R\$\s*\d|\b[\w.+-]+@[\w-]+\.[\w.]+\b")
+
+
+def exemplo() -> dict:
+    return json.loads(EXEMPLO.read_bytes().decode("utf-8"))
+
+
+def pronta() -> dict:
+    c = exemplo()
+    c["plataforma"].update(perfil="perfil-ficticio", identidade_de_servico="servico-ficticio",
+                           schema="catalogo_ficticio.pessoas", cofre="cofre-ficticio", chave_do_sal="sal-pessoas")
+    c["telemetria"].update(onde="monitor-ficticio", acesso="liberado pelo admin em 2026-11-20", adaptador="arquivo")
+    c["cadastro"]["origem"] = "arquivo fora do git"
+    c["mascara"].update(lista_local="instalacao/local/proibidos.json", termos_proibidos=["sistema de folha"])
+    c["job"]["agenda"] = "diaria"
+    c["painel"]["onde"] = "assistente de dados"
+    return c
+
+
+class SemRede(unittest.TestCase):
+    def setUp(self):
+        def recusa(*_a, **_k):
+            raise AssertionError("a configuração não usa rede")
+        p = mock.patch.object(socket, "socket", recusa)
+        p.start()
+        self.addCleanup(p.stop)
+
+
+class ArquivoDaSkill(unittest.TestCase):
+    def test_o_cabecalho_le_como_yaml_e_tem_nome_e_descricao(self):
+        texto = (SKILL / "SKILL.md").read_bytes().decode("utf-8")
+        m = vb.FRONTMATTER.match(texto)
+        fm = vb.ler_yaml(m.group(1))
+        self.assertEqual(fm["name"], "configurar")
+        self.assertTrue(isinstance(fm["description"], str) and 50 < len(fm["description"]) <= 1024)
+        for linha in m.group(1).splitlines():  # ": " só dentro das aspas
+            chave, _, valor = linha.partition(": ")
+            self.assertTrue(valor.startswith('"') or ": " not in valor, linha)
+
+    def test_os_oito_passos_e_a_verificacao(self):
+        texto = (SKILL / "SKILL.md").read_bytes().decode("utf-8")
+        for n in range(1, 9):
+            self.assertIn(f"### {n}. ", texto)
+        self.assertIn("## A verificação", texto)
+        for regra in ("nunca escolhe", "num terminal à parte", "Sem consentimento", "A_CONFIRMAR"):
+            self.assertIn(regra, texto)
+        for ref in ("references/telemetria.md", "assets/configuracao.exemplo.json", "scripts/verificar.py"):
+            self.assertTrue((SKILL / ref).is_file(), ref)
+
+    def test_agnostica_e_sem_dado_real(self):
+        for p in sorted(SKILL.rglob("*")):
+            if p.is_file() and p.suffix in (".md", ".json", ".py"):
+                t = p.read_bytes().decode("utf-8")
+                self.assertIsNone(FERRAMENTAS.search(t), p.name)
+                for m in DADO_REAL.finditer(t):
+                    self.assertTrue(m.group(0).endswith("@exemplo.invalid"), p.name)
+
+
+class Conferir(SemRede):
+    def test_o_exemplo_passa_com_campos_em_aberto(self):
+        erros, abertos = v.conferir_configuracao(exemplo())
+        self.assertEqual(erros, [])
+        self.assertIn("plataforma.perfil", abertos)
+        self.assertIn("telemetria.adaptador", abertos)
+
+    def test_a_pronta_passa_sem_nada_em_aberto(self):
+        self.assertEqual(v.conferir_configuracao(pronta()), ([], []))
+
+    def test_o_que_e_cobrado(self):
+        def com(**mudar):
+            c = pronta()
+            for caminho, valor in mudar.items():
+                alvo = c
+                partes = caminho.split("__")
+                for p in partes[:-1]:
+                    alvo = alvo[p]
+                alvo[partes[-1]] = valor
+            return c
+        token = "Bearer " + "x9" * 20
+        casos = {
+            "esquema": com(esquema="outro/1"),
+            "idioma": com(idioma="fr"),
+            "secao": com(painel="nenhum"),
+            "texto": com(plataforma__schema=""),
+            "segredo": com(plataforma__chave_do_sal=token),
+            "modelo_modo": com(modelo__modo="local"),
+            "modelo_provedor": com(modelo__modo="api", modelo__provedor=None,
+                                   modelo__chave_da_credencial="A_CONFIRMAR"),
+            "mapeamento": com(telemetria__adaptador="generico"),
+            "grupo_minimo": com(cadastro__grupo_minimo=3),
+            "termos": com(mascara__termos_proibidos="sistema"),
+            "textos_individuais": com(textos_individuais="sim"),
+            "horario": com(job__horario="ligado"),
+        }
+        for caso, c in casos.items():
+            with self.subTest(caso):
+                erros, _ = v.conferir_configuracao(c)
+                self.assertEqual(len(erros), 1, erros)
+                self.assertNotIn("x9x9", erros[0])  # o segredo nunca volta na mensagem
+
+    def test_o_generico_com_o_mapeamento(self):
+        c = pronta()
+        c["telemetria"].update(adaptador="generico", mapeamento={"eventos": "eventos_ficticios", "sessao": "sessao_id",
+                                                                 "pessoa": "usuario", "texto": "conteudo",
+                                                                 "hora": "instante"})
+        self.assertEqual(v.conferir_configuracao(c), ([], []))
+
+    def test_o_modo_api_deixa_o_provedor_em_aberto(self):
+        c = pronta()
+        c["modelo"].update(modo="api", provedor="A_CONFIRMAR", chave_da_credencial="A_CONFIRMAR")
+        self.assertEqual(v.conferir_configuracao(c), ([], ["modelo.chave_da_credencial", "modelo.provedor"]))
+
+    def test_o_grupo_acima_de_cinco_avisa(self):
+        c = pronta()
+        c["cadastro"]["grupo_minimo"] = 8
+        self.assertEqual(v.conferir_configuracao(c)[0], [])
+        self.assertEqual(len(v.avisos(c)), 1)
+        self.assertEqual(v.avisos(pronta()), [])
+
+    def test_o_job_aceita_o_que_sai_da_configuracao(self):
+        for ligada in (True, False):
+            c = pronta()
+            c["textos_individuais"] = ligada
+            saida = v.para_job(c)
+            cfg = job._config(saida["config"])
+            self.assertEqual((cfg["textos_individuais"], cfg["idioma"]), (ligada, "pt"))
+            self.assertEqual(cfg["descoberta"], {"termos_proibidos": ["sistema de folha"]})
+            self.assertEqual(saida["parametros"], ["--textos-individuais", "sim" if ligada else "nao", "--idioma", "pt"])
+            self.assertEqual(saida["horario"], "PAUSED")
+
+    def test_a_linha_de_comando(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        for nome, c, codigo in (("aberta", exemplo(), 2), ("pronta", pronta(), 0),
+                                ("errada", {**pronta(), "textos_individuais": 1}, 1)):
+            with self.subTest(nome):
+                arq = tmp / f"{nome}.json"
+                arq.write_bytes(json.dumps(c).encode("utf-8"))
+                saida = io.StringIO()
+                with redirect_stdout(saida):
+                    self.assertEqual(v.main(["conferir", "--config", str(arq)]), codigo)
+                self.assertTrue(saida.getvalue().strip())
+
+
+class Verificacao(SemRede):
+    def test_a_conversa_de_demonstracao_e_um_conversa_2(self):
+        import contrato
+        self.assertEqual(contrato.validar_conversa(v.conversa_demo()), [])
+
+    def test_a_verificacao_sintetica_de_ponta_a_ponta(self):
+        codigo, linhas = v.verificar()
+        self.assertEqual(codigo, 0, linhas)
+        self.assertEqual(linhas[-1], textos.texto("verificar.ok"))
+        texto = "\n".join(linhas)
+        self.assertIn(textos.texto("verificar.sonda_ok"), texto)
+        self.assertNotIn(v.IDENTIDADE_DEMO, texto)
+        self.assertTrue(any(l.startswith("3. ") for l in linhas))
+
+    def test_o_modo_de_sessao_para_no_dossie_e_o_fechar_consolida(self):
+        pasta = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, pasta, True)
+        codigo, linhas = v.verificar(juiz="sessao", pasta=pasta)
+        self.assertEqual(codigo, 0, linhas)
+        (dossie_arq,) = sorted(pasta.rglob("dossie.json"))
+        dossie = json.loads(dossie_arq.read_bytes().decode("utf-8"))
+        self.assertNotIn(v.IDENTIDADE_DEMO, (pasta / "eventos.jsonl").read_bytes().decode("utf-8"))
+        # a sessão escreve o julgamento (aqui, o de demonstração) e fecha
+        saida = pasta / dossie["saida"]
+        saida.write_bytes(json.dumps(v.julgamento_sintetico(pasta, dossie, "pt")).encode("utf-8"))
+        self.assertEqual(v.fechar(pasta)[0], 0)
+
+    def test_o_que_ainda_e_a_confirmar(self):
+        self.assertEqual(v.verificar(juiz="api")[0], 2)
+        saida = io.StringIO()
+        with redirect_stdout(saida):
+            self.assertEqual(v.main(["verificar", "--real"]), 2)
+        self.assertIn(textos.texto("verificar.real_a_confirmar"), saida.getvalue())
+
+    def test_a_mascara_que_falha_para_a_verificacao(self):
+        with mock.patch.object(v.mascara, "mascarar_conversa", lambda linhas, nomes=None: copy.deepcopy(linhas)):
+            codigo, linhas = v.verificar()
+        self.assertEqual(codigo, 1)
+        self.assertEqual(linhas[-2:], [textos.texto("verificar.mascara_falhou"),
+                                       textos.texto("verificar.falhou", passo=2)])
+
+    def test_toda_saida_vem_dos_textos(self):
+        """Nenhuma mensagem solta no script: os `print` só imprimem textos ou o JSON do job."""
+        fonte = (SKILL / "scripts" / "verificar.py").read_bytes().decode("utf-8")
+        for m in re.finditer(r"print\((.+)\)", fonte):
+            self.assertRegex(m.group(1), r"textos\.texto|linha|aviso|json\.dumps|f\"- \{e\}\"")
+        chaves = set(re.findall(r"\"((?:verificar|configurar)\.[a-z_.]+)\"", fonte))
+        self.assertTrue(chaves)
+        self.assertEqual(chaves - set(textos.carregar("pt")), set())
+
+
+if __name__ == "__main__":
+    unittest.main()
