@@ -635,6 +635,10 @@ class Pasta(unittest.TestCase):
                      "--pasta", str(self.P), "--juizes", "1"])
         self.assertEqual(saida.getvalue(), "DOSSIE: todas/dossie.json\n")
         self.assertEqual(jp._ler_json(self.P / jp.ARQ_CONTEXTO)["contexto"], {"bep": "sim", "degrau": 3})
+        # ponto 2 da crítica da aa à C2: o fim da janela vai no contexto, para o `pratica` cortar pelo instante
+        ctx = jp._ler_json(self.P / jp.ARQ_CONTEXTO)
+        self.assertRegex(str(ctx["fim"]), r"^\d{4}-\d{2}-\d{2}T")
+        self.assertGreaterEqual(ctx["fim"][:10], ctx["dia"])
 
     def test_sessao_aceita_a_conversa_sem_mascara_e_so_ela(self):
         """Sem --projeto, a conversa sem máscara continua recusada (o caminho do módulo)."""

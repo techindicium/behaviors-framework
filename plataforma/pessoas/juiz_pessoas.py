@@ -558,6 +558,8 @@ def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalo
         "versao_juiz": VERSAO_JUIZ, "gatilhos": gatilhos, "dossies": list(grupos), "eventos": len(eventos),
         "contexto": contexto, "superficie": chave.get("superficie"), "nivel_fonte": chave.get("nivel_fonte"),
         "dia": str((chave.get("janela") or {}).get("inicio") or "")[:10] or None,
+        # ponto 2 da crítica da aa à C2: o fim da janela, para o `pratica` do registro cortar pelo instante do aceite
+        "fim": (chave.get("janela") or {}).get("fim") or None,
         "aceite_ref": cab.get("aceite_ref"), "fonte_tipo": (cab.get("fonte") or {}).get("tipo"),
         "adaptador": (cab.get("fonte") or {}).get("adaptador"), "idioma": cab.get("idioma"),
         "avisos": len(avisos)})
