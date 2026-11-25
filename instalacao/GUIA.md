@@ -30,6 +30,7 @@ O job cria as que faltam, todas com camada semântica (`plataforma/pessoas/seman
 - **O pseudônimo com sal:** a pessoa só aparece pelo pseudônimo.
 - **O grupo mínimo:** as tabelas da empresa suprimem os grupos pequenos.
 - **O trecho e o porquê:** a `pessoa_ocorrencia` e a `descoberta_ocorrencia` levam o trecho citado (`evidencia`, até 200 caracteres) e o porquê dele (`justificativa`). Os dois vêm da conversa mascarada e passam de novo pela máscara e pelos termos proibidos na carga; o texto com termo sai nulo. Vencem pela retenção `textos_dias` (padrão 180, contados do dia da conversa), e a linha, com os códigos, fica. O padrão de risco crítico fica sem os dois textos.
+- **A chave dos textos individuais** (`textos_individuais`, variável da implantação; no exemplo, `--var textos_individuais=nao`): ligada por padrão neste repositório. Desligue-a quando a Instalação promete aos colaboradores "só números somados": o trecho e o porquê saem nulos nas duas tabelas, e o que já estava gravado vira nulo na rodada seguinte. **O BEP consome este módulo com ela desligada.**
 - **O acesso restrito:** quem restringe é o admin, na plataforma; o job não restringe nada. Todas as tabelas vão para o mesmo schema, e quem lê o schema lê também as individuais. Escolha um dos dois caminhos:
   - **permissões por tabela:** só o grupo da leitura individual lê as quatro individuais e a `descoberta_ocorrencia`; o time de enablement lê só as da empresa, as da descoberta sem pessoa e o catálogo;
   - **ou um schema só do módulo,** lido só pelo grupo da leitura individual, com as tabelas da empresa expostas ao time por visões noutro schema.
@@ -75,6 +76,7 @@ A pasta `instalacao/exemplo-databricks/` é um exemplo para uma plataforma de da
 - o bundle `databricks.yml`, com `validate`, `deploy` e `run capacitacao_carga`, e os nomes da Instalação em `--var catalogo=<catalogo> --var schema=<schema>`;
 - os parâmetros da rodada: `sintetico`, `entrada`, `em`, `reler`, `rejulgar`, `restrito`, `retencao_historico_horas`, `precos`, `folga_dias` e `limiar_divergencia`, e os da prática (`pratica_repo`, `pratica_branch` e `pratica_contas`), e os da coleta (`cadastro` e `telemetria`, abaixo);
 - os nomes do cofre (`--var segredo_escopo=… --var segredo_token=… --var segredo_sal=…`);
+- o que vem da configuração (`textos_individuais`, `idioma` e `termos_proibidos`, o caminho, num volume e fora do git, do arquivo dos termos proibidos da descoberta). O `para-job` da skill `configurar` monta essas variáveis, as do schema e as do cofre, e o conteúdo do arquivo dos termos;
 - sobem para o workspace só o módulo de pessoas, a interface de monitoramento e o validador do formato. Um teste confere a lista.
 
 **A coleta pela telemetria** (fase 3): dois arquivos JSON num volume restrito, nunca no git:

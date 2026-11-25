@@ -1,8 +1,19 @@
-"""Os textos de saída que a pessoa ou a empresa lê, num lugar só: `textos/<idioma>.json`.
+"""Os textos de saída do módulo, num lugar só: um arquivo por idioma em `textos/<idioma>.json` (`textos/1`).
 
-O código continua em português; o que se mostra (a mensagem da configuração, a da sonda, e o que vier) sai daqui, pela
-chave com pontos (`telemetria.sonda.ok`). O idioma vem da configuração (`"idioma"`: `pt`, o padrão, ou `en`); sem o
-arquivo do idioma, ou sem a chave nele, cai no `pt` enquanto a tradução não vem.
+Todo texto que a pessoa ou a empresa lê e que o código monta (as mensagens da configuração, da sonda, da verificação e
+do modelo, as descrições novas) mora aqui, por chave, e nunca solto no código. O código continua em português; a
+tradução das saídas vem por estes arquivos.
+
+O formato `textos/1`: `{esquema, idioma, textos: {chave: texto}, <seção>: {...}}`.
+- **As chaves de `textos` são planas,** com o assunto na frente (`telemetria.sonda.ok`, `modelo.config.modo`,
+  `configurar.`, `verificar.`), para cada peça acrescentar as suas sem mexer nas dos outros. `{nome}` é o lugar de um
+  valor.
+- **As seções** (`painel`, `painel_consultas`) são blocos que vão inteiros a uma peça (o painel embute o bloco no HTML).
+
+A chave `idioma` da configuração escolhe o arquivo (`pt`, o padrão, ou `en`). Enquanto o `en.json` não existir, ou não
+tiver uma chave, vale o texto em português: a chave é aceita, e a saída cai em `pt`.
+
+Imports: só a biblioteca padrão.
 """
 
 from __future__ import annotations
@@ -11,43 +22,58 @@ import json
 from pathlib import Path
 
 PASTA = Path(__file__).resolve().parent / "textos"
+ESQUEMA = "textos/1"
 IDIOMAS = ("pt", "en")
 PADRAO = "pt"
 _CACHE: dict = {}
 
 
+def conferir_idioma(idioma) -> str:
+    """O idioma das saídas, se for um de `IDIOMAS`; senão, ValueError."""
+    if idioma not in IDIOMAS:
+        raise ValueError(f"idioma: um de {', '.join(IDIOMAS)}")
+    return idioma
+
+
 def idioma_de(config) -> str:
     """O idioma das saídas na configuração (`"idioma"`), conferido. Sem a chave, `pt`."""
     valor = (config or {}).get("idioma", PADRAO) if isinstance(config, dict) else PADRAO
-    if valor not in IDIOMAS:
-        raise ValueError(f"idioma: um de {', '.join(IDIOMAS)}")
-    return valor
+    return conferir_idioma(valor)
 
 
-def _tabela(idioma: str) -> dict:
+def _ler(idioma: str) -> dict:
     if idioma not in _CACHE:
-        arquivo = PASTA / f"{idioma}.json"
-        _CACHE[idioma] = json.loads(arquivo.read_bytes().decode("utf-8")) if arquivo.is_file() else {}
+        arq = PASTA / f"{idioma}.json"
+        dados = {}
+        if arq.is_file():
+            dados = json.loads(arq.read_bytes().decode("utf-8"))
+            if not isinstance(dados, dict) or dados.get("esquema") != ESQUEMA or dados.get("idioma") != idioma \
+                    or not isinstance(dados.get("textos"), dict):
+                raise ValueError(f"textos/{idioma}.json não é {ESQUEMA}")
+        _CACHE[idioma] = dados
     return _CACHE[idioma]
 
 
-def _achar(tabela: dict, chave: str):
-    atual = tabela
-    for parte in chave.split("."):
-        if not isinstance(atual, dict) or parte not in atual:
-            return None
-        atual = atual[parte]
-    return atual if isinstance(atual, str) else None
+def carregar(idioma: str = PADRAO) -> dict[str, str]:
+    """Os textos planos do idioma, com o português por baixo: a chave que falta no idioma pedido vem do `pt`."""
+    conferir_idioma(idioma)
+    textos = {k: v for k, v in _ler(PADRAO).get("textos", {}).items() if isinstance(v, str)}
+    if idioma != PADRAO:
+        textos.update({k: v for k, v in _ler(idioma).get("textos", {}).items() if isinstance(v, str)})
+    return textos
+
+
+def secao(nome: str, idioma: str = PADRAO) -> dict:
+    """Um bloco inteiro (`painel`, `painel_consultas`), com o `pt` no lugar de cada chave que falta no idioma."""
+    conferir_idioma(idioma)
+    junto = dict(_ler(PADRAO).get(nome) or {})
+    if idioma != PADRAO:
+        junto.update(_ler(idioma).get(nome) or {})
+    return junto
 
 
 def texto(chave: str, idioma: str = PADRAO, **valores) -> str:
-    """O texto da chave no idioma (ou no `pt`), com os valores no lugar de `{nome}`. Chave que não existe em nenhum
-    dos dois é erro do código: `KeyError`."""
-    if idioma not in IDIOMAS:
-        raise ValueError(f"idioma: um de {', '.join(IDIOMAS)}")
-    modelo = _achar(_tabela(idioma), chave)
-    if modelo is None:
-        modelo = _achar(_tabela(PADRAO), chave)
-    if modelo is None:
-        raise KeyError(chave)
+    """O texto da chave no idioma (ou no `pt`), com os valores no lugar dos `{nome}`. A chave que não existe é
+    KeyError: o texto que falta aparece no teste, e não na tela."""
+    modelo = carregar(idioma)[chave]
     return modelo.format(**valores) if valores else modelo

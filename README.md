@@ -15,7 +15,8 @@ Ele lê as conversas pela telemetria da empresa, mascara o texto, julga cada con
 | `medidor/` | o medidor do juiz contra o gabarito construído (`gabaritos/pessoas-v1/`) e o contrato `conversa/1` (`FORMATO.md`) |
 | `esquemas/` | os esquemas do que chega de fora: a prática e a descoberta que sobem pelo registro de um plugin |
 | `instalacao/` | o guia do admin (`GUIA.md`) e um exemplo de implantação numa plataforma de dados |
-| `referencias/agent-behavior/` | a cópia da especificação, o validador do formato, os filtros de entrada de um behavior novo |
+| `referencias/agent-behavior/` | a cópia da especificação, o validador do formato (com o modo `--candidato`, o do rascunho da descoberta), os filtros de entrada de um behavior novo |
+| `skills/` | `configurar` (os oito passos da Instalação, do idioma ao painel, e a verificação) e `construir-behavior` (da proposta ou do candidato promovido ao catálogo) |
 | `testes/` | a suíte, só com dados fictícios |
 
 ## Como rodar

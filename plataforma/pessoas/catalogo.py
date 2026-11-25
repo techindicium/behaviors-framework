@@ -46,7 +46,12 @@ PREFIXO = "pessoa-"
 LUGAR_DA_PASTA = "behavior-directory-location-invalid"
 
 DIMENSOES = ("delegar", "descrever", "verificar", "responder")
-ESTADOS = ("em_calibracao", "medido")
+# fase 5 (decisão 7 do prompt do repositório): `candidato` é o rascunho que a descoberta cega devolve, no formato, com
+# campos em aberto. Ele nunca entra no julgamento: o `carregar` (o juiz, o nível, as tabelas) e as duas versões só
+# veem os `ESTADOS_JULGADOS`. A skill `construir-behavior` o leva a `em_calibracao`
+CANDIDATO = "candidato"
+ESTADOS = (CANDIDATO, "em_calibracao", "medido")
+ESTADOS_JULGADOS = ("em_calibracao", "medido")
 ETAPAS = (1, 2, 3, 4, 5, 6)
 DEGRAUS = (1, 2, 3, 4, 5, 6)
 # os valores fechados (CATALOGO.md); `conduzido_*` e `nivel_esperado` têm regra própria, abaixo
@@ -63,7 +68,7 @@ FECHADOS = {
     "forca_tipo": ("medido", "prescricao", "vocabulario"),
     "ponte_log": ("direta", "parcial"),
     "fonte_minima": ("N2",),
-    "estado": ESTADOS,
+    "estado": ESTADOS_JULGADOS,
 }
 OBRIGATORIOS = tuple(FECHADOS) + ("nivel_esperado", "conduzido_etapas", "conduzido_degraus")
 # A marca do gabarito (decisões, "três pontos que o plano conjunto deixou abertos"): o `medido` provisório, sobre um
@@ -71,6 +76,9 @@ OBRIGATORIOS = tuple(FECHADOS) + ("nivel_esperado", "conduzido_etapas", "conduzi
 GABARITOS = ("validado", "nao_validado")
 # toda chave do `metadata` está aqui: uma chave desconhecida (um erro de digitação) é erro, e não some em silêncio
 CONHECIDOS = OBRIGATORIOS + ("gabarito",)
+# só no candidato: de onde veio e o que a descoberta viu (`parece` e `risco_tipo`, cujas listas são da descoberta). A
+# skill `construir-behavior` os tira ao levar o rascunho a `em_calibracao`
+CAMPOS_DO_CANDIDATO = ("origem", "parece", "risco_tipo")
 CONTEXTOS_BEP = ("sim", "nao", "desconhecido")
 
 
@@ -100,6 +108,53 @@ def achar_pasta(pasta: str | Path | None = None) -> Path:
 
 def _pastas(raiz: Path) -> list[Path]:
     return sorted(p for p in raiz.iterdir() if p.is_dir() and (p / vb.BEHAVIOR_FILE).is_file())
+
+
+def _e_candidato(d: Path) -> bool:
+    """A pasta tem um rascunho `estado: candidato` (lido sem validar; o frontmatter ilegível não é candidato)."""
+    try:
+        fm, _ = vb.ler_spec(d)
+    except (ValueError, OSError):
+        return False
+    meta = fm.get("metadata")
+    return isinstance(meta, dict) and meta.get("estado") == CANDIDATO
+
+
+def _pastas_julgadas(raiz: Path) -> list[Path]:
+    """As pastas que entram no julgamento: todas menos as dos candidatos."""
+    return [d for d in _pastas(raiz) if not _e_candidato(d)]
+
+
+def erros_do_candidato(texto: str, nome_da_pasta: str | None = None) -> list[str]:
+    """Os erros de um rascunho `estado: candidato` (decisão 7): o formato no modo candidato do validador (o esqueleto,
+    com `A_CONFIRMAR` aceito), o prefixo do `name` e, dos campos do catálogo, só os preenchidos: o valor tem de estar na
+    lista. Chave fora do catálogo e dos `CAMPOS_DO_CANDIDATO` é erro; a marca do gabarito não existe aqui. Vazia quando
+    passa. O `parece` e o `risco_tipo` são conferidos pela descoberta, dona das listas deles."""
+    erros = [f"{c}: {m}" for c, m in vb.validar_texto(texto, nome_da_pasta, candidato=True)]
+    if erros:
+        return erros
+    m = vb.FRONTMATTER.match(texto)
+    fm = vb.ler_yaml(m.group(1))
+    meta = fm.get("metadata") if isinstance(fm.get("metadata"), dict) else {}
+    if not fm["name"].startswith(PREFIXO):
+        erros.append(f"`name` deve começar com `{PREFIXO}`")
+    for campo in sorted(set(meta) - set(OBRIGATORIOS) - set(CAMPOS_DO_CANDIDATO)):
+        erros.append(f"`metadata.{campo[:40]}` não é um campo do candidato")
+    for campo, valores in FECHADOS.items():
+        v = meta.get(campo)
+        if campo == "estado" or vb.em_aberto(v):
+            continue
+        if valores is None:
+            if not isinstance(v, str):
+                erros.append(f"`metadata.{campo}` deve ser texto: {v!r}")
+        elif v not in valores:
+            erros.append(f"`metadata.{campo}` fora da lista ({', '.join(valores)}): {v!r}")
+    nivel = meta.get("nivel_esperado")
+    if not vb.em_aberto(nivel) and (isinstance(nivel, bool) or nivel not in (1, 2, 3, 4)):
+        erros.append(f"`metadata.nivel_esperado` deve ser 1, 2, 3 ou 4: {nivel!r}")
+    if not vb.em_aberto(meta.get("conduzido_etapas")) and not vb.em_aberto(meta.get("conduzido_degraus")):
+        erros += _conduzido(meta)[2]
+    return erros
 
 
 def _lista(valor, permitidos: tuple[int, ...]) -> tuple[int, ...]:
@@ -192,17 +247,23 @@ def _validar_um(d: Path) -> tuple[dict | None, list[str]]:
 
 
 def validar(pasta: str | Path | None = None) -> list[str]:
-    """Os erros do catálogo, nos dois validadores, um por linha (`<behavior>: <erro>`); vazia quando tudo passa."""
+    """Os erros do catálogo, nos dois validadores, um por linha (`<behavior>: <erro>`); vazia quando tudo passa. O
+    rascunho `candidato` que estiver na pasta é conferido pelas regras dele (`erros_do_candidato`) e não conta como
+    behavior: o catálogo sem nenhum julgado é erro."""
     raiz = achar_pasta(pasta)
     erros: list[str] = []
     if not (raiz / ARQUIVO_DO_CATALOGO).is_file():
         erros.append(f"{ARQUIVO_DO_CATALOGO}: falta o arquivo do catálogo")
-    pastas = _pastas(raiz)
-    if not pastas:
+    julgadas = _pastas_julgadas(raiz)
+    if not julgadas:
         erros.append(f"{raiz}: nenhum behavior")
-    for d in pastas:
-        erros += [f"{d.name}: {e}" for e in _validar_um(d)[1]]
-    return erros + _erros_titulos_en(raiz, [d.name for d in pastas])
+    for d in _pastas(raiz):
+        if d in julgadas:
+            erros += [f"{d.name}: {e}" for e in _validar_um(d)[1]]
+        else:
+            texto = (d / vb.BEHAVIOR_FILE).read_text(encoding="utf-8")
+            erros += [f"{d.name}: {e}" for e in erros_do_candidato(texto, d.name)]
+    return erros + _erros_titulos_en(raiz, [d.name for d in julgadas], [d.name for d in _pastas(raiz)])
 
 
 def _ler_titulos_en(raiz: Path):
@@ -216,14 +277,16 @@ def _ler_titulos_en(raiz: Path):
     return dados["titulos"]
 
 
-def _erros_titulos_en(raiz: Path, nomes: list[str]) -> list[str]:
-    """Um título em inglês, texto não vazio, para cada behavior, e nenhum a mais."""
+def _erros_titulos_en(raiz: Path, nomes: list[str], aceitos: list[str] | None = None) -> list[str]:
+    """Um título em inglês, texto não vazio, para cada behavior julgado, e nenhum fora de `aceitos` (os julgados e os
+    candidatos da pasta: o candidato pode já ter o dele)."""
     titulos = _ler_titulos_en(raiz)
     if titulos is None:
         return [f"{ARQUIVO_TITULOS_EN}: falta o arquivo, ou ele não é `{ESQUEMA_TITULOS_EN}`"]
     erros = [f"{ARQUIVO_TITULOS_EN}: falta o título de {n}" for n in nomes
              if not isinstance(titulos.get(n), str) or not titulos[n].strip()]
-    erros += [f"{ARQUIVO_TITULOS_EN}: {n[:60]} não é um behavior do catálogo" for n in sorted(set(titulos) - set(nomes))]
+    fora = set(titulos) - set(nomes if aceitos is None else aceitos)
+    erros += [f"{ARQUIVO_TITULOS_EN}: {n[:60]} não é um behavior do catálogo" for n in sorted(fora)]
     return erros
 
 
@@ -261,7 +324,7 @@ def versao_catalogo(pasta: str | Path | None = None) -> str:
     raiz = achar_pasta(pasta)
     cat, en = raiz / ARQUIVO_DO_CATALOGO, raiz / ARQUIVO_TITULOS_EN
     textos = [cat.read_text(encoding="utf-8") if cat.is_file() else ""]
-    for d in _pastas(raiz):
+    for d in _pastas_julgadas(raiz):
         textos += [d.name, separar_do_classificador((d / vb.BEHAVIOR_FILE).read_text(encoding="utf-8"))[0]]
     textos.append(en.read_text(encoding="utf-8") if en.is_file() else "")
     return _hash(textos)
@@ -272,7 +335,7 @@ def versao_descoberta(pasta: str | Path | None = None) -> str:
     daqui" estão nela) mais as linhas "Não é daqui" de cada behavior, pelo nome. Muda sem refazer o juiz."""
     raiz = achar_pasta(pasta)
     textos = [versao_catalogo(raiz)]
-    for d in _pastas(raiz):
+    for d in _pastas_julgadas(raiz):
         textos += [d.name, separar_do_classificador((d / vb.BEHAVIOR_FILE).read_text(encoding="utf-8"))[1]]
     return _hash(textos)
 
@@ -286,7 +349,7 @@ def carregar(pasta: str | Path | None = None) -> list[dict]:
     versao, da_descoberta = versao_catalogo(raiz), versao_descoberta(raiz)
     titulos = _ler_titulos_en(raiz)
     comps = []
-    for d in _pastas(raiz):
+    for d in _pastas_julgadas(raiz):
         comp, _ = _validar_um(d)
         comp["versao_catalogo"], comp["versao_descoberta"] = versao, da_descoberta
         comp["titulo_en"] = titulos[comp["name"]].strip()

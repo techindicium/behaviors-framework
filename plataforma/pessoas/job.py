@@ -84,6 +84,7 @@ import nivel_observado  # noqa: E402
 import pratica as pratica_mod  # noqa: E402
 import semantica  # noqa: E402
 import tabelas_pessoas  # noqa: E402
+import textos as textos_mod  # noqa: E402
 from fontes import configuracao as fontes_configuracao  # noqa: E402
 from fontes import interface as fontes_interface  # noqa: E402
 from fontes import sintetico  # noqa: E402
@@ -108,8 +109,15 @@ PADROES = {"teto_por_pessoa": 20, "orcamento_conversas": None, "janela_dias": 30
            # fase 3: onde está a telemetria ({adaptador, parametros, mapeamento}); nulo, nenhuma fonte de conversa
            "telemetria": None,
            # fase 4: o modelo pela conta da empresa (`modelo.conferir_config`: o `modo`, `sessao` ou `api`, o provedor
-           # e a parte dele, a variável da credencial, os juízes e o orçamento do juiz) e o idioma das saídas
-           "modelo": None, "idioma": modelo_mod.IDIOMA_PADRAO}
+           # e a parte dele, a variável da credencial, os juízes e o orçamento do juiz)
+           "modelo": None,
+           # fase 5 (decisão 4 do prompt do repositório; D117, D118): a chave dos textos individuais, o trecho
+           # (`evidencia`) e o porquê (`justificativa`) de cada ocorrência, nas duas `TABELAS_COM_TEXTO`. Ligada aqui;
+           # desligada (`False`) quando a Instalação promete só números somados, como o BEP: os dois saem nulos, e o
+           # que já estava gravado vira nulo na rodada
+           "textos_individuais": True,
+           # o idioma das saídas (`textos.IDIOMAS`); o `en` é aceito e cai no `pt` enquanto não houver tradução
+           "idioma": textos_mod.PADRAO}
 _DIA = re.compile(r"\d{4}-\d{2}-\d{2}")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -185,6 +193,8 @@ def _descoberta_sintetica(destino, linhas: list[dict], cfg: dict, carregado_em: 
     riscos = {o["candidato_id"]: descoberta.riscos_da_linha(estado, o, None) for o in ocorrencias}
     termos = descoberta.termos_proibidos(sorted({t for t in pessoas_time.values() if t}), cfg.get("descoberta"))
     textos = descoberta.textos_da_descoberta(ocorrencias, riscos, termos, criticos)
+    if not cfg["textos_individuais"]:
+        textos["desligados"] = tabelas_pessoas.sem_textos(ocorrencias)
     destino.gravar_ocorrencias_descoberta(ocorrencias)
     publicado = descoberta.publicar(destino, estado, pessoas_time, cfg.get("descoberta"), sal=sintetico.SAL)
     return {"ocorrencias": len(ocorrencias), "textos": textos, **publicado}
@@ -262,8 +272,10 @@ def _config(config: dict | None) -> dict:
     if o is not None and (isinstance(o, bool) or not isinstance(o, int) or o < 1):
         raise ValueError("orcamento_tokens_descoberta: um inteiro de 1 em diante, ou nulo")
     c["modelo"] = modelo_mod.conferir_config(c["modelo"])
-    if c["idioma"] not in modelo_mod.IDIOMAS:
-        raise ValueError(modelo_mod.texto("job.config.idioma"))
+    if not isinstance(c["textos_individuais"], bool):
+        raise ValueError("textos_individuais: true (o trecho e o porquê de cada ocorrência) ou false (só números)")
+    if c["idioma"] not in textos_mod.IDIOMAS:
+        raise ValueError(textos_mod.texto("job.config.idioma"))
     return c
 
 
@@ -680,7 +692,8 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
             if faltam:
                 return {**resumo, "passo": f"aguardando {etapa}", "pedidos_pendentes": faltam}, uso
     resumo["consolidada"] = descoberta.consolidar(rodada, destino, descoberta.arquivo_do_estado(restrito), sal, nomes,
-                                                  config.get("descoberta"), carregado_em)
+                                                  config.get("descoberta"), carregado_em,
+                                                  textos_individuais=config.get("textos_individuais", True))
     return {**resumo, "passo": "consolidada"}, uso
 
 
@@ -885,6 +898,8 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
         pulada = not reler and destino.ultima_marca(fonte) == marca
         escopo = None if fonte == FONTE_SINTETICO else no_cadastro
         dados, recusadas = tabelas_pessoas.linhas_da_carga(consolidado, carregado_em, cat, fonte, escopo)
+        if not cfg["textos_individuais"]:  # a chave desligada: os dois textos saem nulos antes de qualquer conta
+            textos["desligados"] = textos.get("desligados", 0) + tabelas_pessoas.sem_textos(dados["pessoa_ocorrencia"])
         # D117: os dois textos, de novo pela máscara e pelos termos (os times do cadastro e os da carga)
         times = {t for t in (no_cadastro or {}).values() if t} | \
             {o["time_id_no_momento"] for o in dados["pessoa_ocorrencia"] if o["time_id_no_momento"]}
@@ -943,6 +958,12 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     vencidos += _reter_textos(destino, cfg, carregado_em)
     if vencidos:
         resumo["textos_vencidos"] = vencidos
+    if not cfg["textos_individuais"]:
+        # a chave desligada depois de a Instalação já ter gravado textos: o que ficou vira nulo, em toda rodada (a
+        # linha fica, com os códigos); com histórico na plataforma, ele some no `limpar_historico`, como na retenção
+        apagados = destino.limpar_textos(tabelas_pessoas.TODOS_OS_TEXTOS)
+        if apagados:
+            resumo["textos_desligados"] = apagados
     try:
         lidas, origem_frentes = (agregados.ler_frentes(frentes, cat)[0], "instalacao") if frentes else ((), None)
         resumo["agregados"] = _parte_agregados(destino, cat, em, carregado_em, lidas, origem_frentes)

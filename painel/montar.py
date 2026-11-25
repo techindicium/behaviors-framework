@@ -136,7 +136,7 @@ def textos(idioma: str = "pt") -> dict:
     if idioma == "pt" or not arquivo.is_file():
         return base
     outro = json.loads(arquivo.read_bytes().decode("utf-8"))
-    for secao in ("painel", "painel_consultas"):
+    for secao in ("painel", "painel_consultas"):  # as seções do `textos/1` (`plataforma/pessoas/textos.py`)
         junto = dict(base.get(secao, {}))
         junto.update(outro.get(secao, {}))
         base[secao] = junto

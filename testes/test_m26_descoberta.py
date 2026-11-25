@@ -758,12 +758,15 @@ class ApagarEDecisao(unittest.TestCase):
         self.assertEqual((estado["grupos"]["g-1"]["situacao"], estado["grupos"]["g-1"]["decidido_em"]),
                          ("promovido", "2026-10-20"))
 
-    def test_o_rascunho_nasce_em_calibracao_sem_ref(self):
+    def test_o_rascunho_nasce_candidato_sem_ref(self):
+        """Decisão 7 da fase 5: o rascunho do grupo é `estado: candidato`, no formato; a skill `construir-behavior` o
+        leva a `em_calibracao`. O grupo de antes da decisão sai escrito no modelo."""
         estado = d.estado_novo()
         estado["grupos"]["g-1"] = grupo()
         estado["variantes"]["v-1"] = {**grupo(titulo="outra-forma"), "grupo_id": "g-1", "relacao": "variante"}
         texto = d.rascunho_behavior(estado, "g-1")
-        self.assertIn("estado: em_calibracao", texto)
+        self.assertIn("estado: candidato", texto)
+        self.assertEqual(catalogo.erros_do_candidato(texto), [])
         self.assertIn("outra-forma", texto)
         self.assertIsNone(re.search(r"\bE\d{4}\b", texto))
         self.assertEqual(texto.count("\n## Calibração"), 1)
@@ -864,10 +867,12 @@ class PontaAPonta(unittest.TestCase):
             return json.dumps({"padroes": [padrao()]})
         if etapa == "cetico":
             return json.dumps({"decisoes": [{"decisao": "mantido", "motivo": "passa nos quatro testes"}]})
-        # o classificador e a 2ª passada: o candidato `envia-sem-revisar` vai ao primeiro da lista com o mesmo título
+        # o classificador e a 2ª passada: o candidato `envia-sem-revisar` vai ao primeiro da lista com o mesmo título.
+        # Decisão 7 da fase 5: o candidato vai como rascunho BEHAVIOR.md
         lista = json.loads(pedido.split("## Os grupos parecidos\n\n")[1])
         iguais = [g["grupo_id"] for g in lista if g["titulo"] == "envia-sem-revisar"]
-        if '"nome": "envia-sem-revisar"' in pedido and iguais:
+        candidato = pedido.split("## O candidato (o rascunho)\n\n")[1].split("\n## ")[0]
+        if "name: pessoa-envia-sem-revisar" in candidato and iguais:
             return json.dumps({"classe": "duplicata_de", "alvo": iguais[0], "motivo": "mesmo ato"})
         return json.dumps({"classe": "novo", "alvo": None, "motivo": "nada parecido"})
 

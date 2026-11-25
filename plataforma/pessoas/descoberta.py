@@ -8,7 +8,9 @@ O que as pessoas já fazem com a IA e o catálogo ainda não mapeia. Nesta ordem
    candidatos que a sessão do plugin achou no fecho de um projeto e subiu pela ponte da prática; eles entram no passo
    4, já com o debate fechado, e contam à parte (`ocorrencias_fecho`), somando às outras origens só nas pessoas do K;
 2. **o observador** e **o cético**, cegos: o pedido não leva o catálogo, nenhum `name`, nenhum julgamento nem a
-   tabela de níveis de risco, só a lista dos `risco_tipo` (D108);
+   tabela de níveis de risco, só a lista dos `risco_tipo` (D108) e o modelo VAZIO do `BEHAVIOR.md`. Desde a fase 5
+   (decisão 7), cada padrão é um rascunho `estado: candidato` no formato do catálogo, e o cético o confere campo a
+   campo; o rascunho fora do formato conta em `recusado_por_formato` e não entra;
 3. **o código fecha o debate** (`fechar_debate`): só o `mantido` ou `reescrito` com a prova literal conferida, a
    paráfrase sem 5 palavras seguidas de um evento, sem nada que a máscara troque e sem termo proibido (E2) vira
    candidato. Cada recusa é contada pelo motivo (E6). O termo proibido (3e-r1, decisão da orquestradora): o código
@@ -16,7 +18,8 @@ O que as pessoas já fazem com a IA e o catálogo ainda não mapeia. Nesta ordem
    comercial", "área comercial"); e a lista da Instalação. O cético recebe a lista no pedido e reescreve sem ela;
 4. **o classificador**, com o catálogo e os 10 grupos mais parecidos: `duplicata_de`, `variante_de`,
    `ja_no_catalogo` ou `novo`, com o motivo do encaixe numa frase, que o time de enablement lê na variante (3e-r1).
-   Nunca escreve no catálogo;
+   Recebe o rascunho do candidato e o de cada grupo, e pode devolver o rascunho consolidado do grupo
+   (`consolidar_rascunho`). Nunca escreve no catálogo;
 5. **a 2ª passada** (`preparar_juntar`, decisão da orquestradora): com 2 `novo` ou mais na rodada, o classificador
    passa de novo, cada novo contra os novos antes dele na rodada, para que dois do mesmo padrão virem um grupo só. O
    custo vai à etapa `descoberta`, como o resto;
@@ -55,6 +58,7 @@ import shutil
 import unicodedata
 from pathlib import Path
 
+import catalogo
 import contrato
 import mascara
 import modelo as modelo_mod
@@ -127,6 +131,18 @@ CAMPOS_PADRAO = CAMPOS_PARAFRASE + ("parece", "por_que", "risco_tipo", "citacoes
 _NOME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _REF = re.compile(r"^E\d{4,6}$")
 _TEXTOS_DO_EVENTO = ("texto", "resumo", "entrada", "perguntas")
+
+# Fase 5, decisão 7 do prompt do repositório: a descoberta fala Agent Behavior. O observador devolve cada padrão como
+# um rascunho `BEHAVIOR.md` com `estado: candidato`, a partir do modelo VAZIO (nunca um behavior do catálogo: a
+# cegueira continua). O cético o confere campo a campo; o classificador o compara com o catálogo e mantém um rascunho
+# consolidado por grupo. O rascunho fora do formato (o modo candidato do validador, `catalogo.erros_do_candidato`) não
+# entra no grupo: conta em `recusado_por_formato`. A resposta no formato de antes (os campos da paráfrase) continua
+# aceita, e o código a escreve no modelo (`rascunho_de_campos`); é o caminho do fecho, que vem do plugin
+MODELO_DO_RASCUNHO = AGENTES / "modelo-behavior.md"
+_MARCA_DO_MODELO = re.compile(r"<[^<>\n]{3,}>")
+_REF_NO_TEXTO = re.compile(r"\bE\d{4,6}\b")
+_ROTULO = re.compile(r"^(?:#+\s*|-\s+)?(?:\*\*[^*\n]+\*\*:?\s*)?")
+DECIDE_NO_LOG = "O que decide no log:"
 
 
 # ------------------------------------------------------------------------------------------------ textos e ids
@@ -269,6 +285,168 @@ def _dia(c: dict) -> str:
     raise ValueError("a conversa não tem dia")
 
 
+# ------------------------------------------------------------------------------------------------ o rascunho
+
+def modelo_vazio() -> str:
+    """O modelo `BEHAVIOR.md` vazio, o único pedaço do formato que os cegos recebem."""
+    return MODELO_DO_RASCUNHO.read_bytes().decode("utf-8").replace("\r\n", "\n")
+
+
+def _partes(texto: str) -> tuple[dict, dict, str]:
+    """(frontmatter, metadata, corpo) de um rascunho que já passou no formato."""
+    m = catalogo.vb.FRONTMATTER.match(texto)
+    fm = catalogo.vb.ler_yaml(m.group(1))
+    meta = fm.get("metadata") if isinstance(fm.get("metadata"), dict) else {}
+    return fm, meta, m.group(2).replace("\r\n", "\n")
+
+
+def _normal(texto) -> str:
+    return texto.replace("\r\n", "\n").strip() + "\n" if isinstance(texto, str) else ""
+
+
+def erros_do_rascunho(texto) -> list[str]:
+    """Os erros de um rascunho da descoberta: o modo candidato do validador e as regras do catálogo
+    (`catalogo.erros_do_candidato`), mais as da descoberta: nenhum `<...>` do modelo sobrando, nenhum `id` de evento no
+    texto (a prova vai nas `citacoes`), `origem: descoberta` e o `parece` e o `risco_tipo` das listas daqui."""
+    if not isinstance(texto, str) or not texto.strip():
+        return ["o rascunho é o texto de um BEHAVIOR.md"]
+    texto = _normal(texto)
+    erros = catalogo.erros_do_candidato(texto)
+    if erros:
+        return erros
+    if _MARCA_DO_MODELO.search(texto):
+        erros.append("ficou um `<...>` do modelo sem preencher")
+    if _REF_NO_TEXTO.search(texto):
+        erros.append("o rascunho não cita o `id` de um evento: a prova vai nas `citacoes`")
+    _, meta, corpo = _partes(texto)
+    # crítica da fase 5: o rascunho dos agentes tem só o esqueleto do modelo; as seções do catálogo vêm na skill
+    # `construir-behavior`, e as formas encontradas, do código (`rascunho_behavior`)
+    if any(f"{m.group(1)} {(m.group(2) or '').strip()}" in catalogo.vb.SECOES_DEPOIS_DA_CALIBRACAO
+           for m in catalogo.vb.CABECALHO.finditer(corpo)):
+        erros.append("o rascunho tem só as seções do modelo")
+    if meta.get("origem") != "descoberta":
+        erros.append("`metadata.origem` é `descoberta`")
+    if meta.get("parece") not in PARECE:
+        erros.append(f"`metadata.parece` fora da lista ({', '.join(PARECE)})")
+    if meta.get("risco_tipo") not in RISCO_TIPOS:
+        erros.append(f"`metadata.risco_tipo` fora da lista ({', '.join(RISCO_TIPOS)})")
+    return erros
+
+
+def _blocos(corpo: str) -> dict[str, str]:
+    """O texto de cada seção do esqueleto (`vb.SECOES_DO_CANDIDATO`), sem o rótulo, e o título (`#`)."""
+    vb = catalogo.vb
+    achados = []
+    for secao in vb.SECOES_DO_CANDIDATO:
+        m = re.search(r"(?m)^" + re.escape(secao) + (r"[ \t]*$" if secao.startswith("##") else ""), corpo)
+        achados.append((m.start(), m.end(), secao))
+    blocos = {}
+    for i, (_, fim, secao) in enumerate(achados):
+        ate = achados[i + 1][0] if i + 1 < len(achados) else len(corpo)
+        blocos[secao] = corpo[fim:ate].strip()
+    titulo = re.search(r"(?m)^# (.+)$", corpo[:achados[0][0]])
+    blocos["#"] = titulo.group(1).strip() if titulo else ""
+    return blocos
+
+
+def _linha_que_comeca(bloco: str, rotulo: str) -> str:
+    for linha in bloco.split("\n"):
+        if linha.startswith(rotulo):
+            return linha[len(rotulo):].strip()
+    return ""
+
+
+def campos_do_rascunho(texto: str) -> dict:
+    """A paráfrase que o resto da descoberta usa (o `nome` dos grupos parecidos, o título e o esqueleto do estado),
+    lida de um rascunho que já passou em `erros_do_rascunho`. O `ato` é a linha da decisão do lado do `parece`: o
+    `sim` da boa prática, o `não` da má."""
+    vb = catalogo.vb
+    fm, meta, corpo = _partes(_normal(texto))
+    blocos = _blocos(corpo)
+    decisao = blocos["**Decisão:**"]
+    sim, nao, _ = (_linha_que_comeca(decisao, r) for r in vb.DECIDE_NO_LOG)
+    modos = vb._itens(blocos["**Modos de falha:**"])
+    return {"nome": fm["name"][len(catalogo.PREFIXO):], "intencao": fm["description"],
+            "gatilho": " ".join(blocos["**Intenção:**"].split()),
+            "ato": sim if meta["parece"] == "boa_pratica" else nao,
+            "situacao": " ".join(decisao.split(DECIDE_NO_LOG)[0].split()),
+            "modo": modos[0], "parece": meta["parece"], "risco_tipo": meta["risco_tipo"]}
+
+
+def _de_lista(chave: str, valor) -> bool:
+    """O valor do `metadata` que está numa lista fechada (do catálogo ou da descoberta): não é texto livre."""
+    fechados = {**catalogo.FECHADOS, "estado": catalogo.ESTADOS, "origem": ("descoberta",), "parece": PARECE,
+                "risco_tipo": RISCO_TIPOS}
+    return isinstance(fechados.get(chave), tuple) and valor in fechados[chave]
+
+
+def textos_do_rascunho(texto: str) -> list[str]:
+    """O texto livre de um rascunho, sem os rótulos do modelo: todo valor de texto do frontmatter (no topo e no
+    `metadata`), menos o `A_CONFIRMAR` e o que está numa lista fechada, e cada linha do corpo, também a dos cabeçalhos
+    (menos os do esqueleto, que são fixos). É nele que valem as conferências da paráfrase (a máscara, os termos
+    proibidos e a cópia). Crítica da fase 5: antes, os cabeçalhos `## ` e as chaves de topo fora do `name` e da
+    `description` escapavam das três."""
+    fm, meta, corpo = _partes(_normal(texto))
+    em_aberto = catalogo.vb.EM_ABERTO
+    textos = [v for k, v in fm.items() if k != "metadata" and isinstance(v, str) and v != em_aberto]
+    textos += [v for k, v in meta.items() if isinstance(v, str) and v != em_aberto and not _de_lista(k, v)]
+    fixos = set(catalogo.vb.cabecalhos_conhecidos()) | {DECIDE_NO_LOG}
+    for linha in corpo.split("\n"):
+        if not linha.strip() or " ".join(linha.split()) in fixos:
+            continue
+        resto = _ROTULO.sub("", linha.strip(), count=1).strip()
+        if resto and resto != catalogo.vb.EM_ABERTO:
+            textos.append(resto)
+    return textos
+
+
+def _titulo(nome: str) -> str:
+    t = nome.replace("-", " ").strip()
+    return t[:1].upper() + t[1:]
+
+
+def _sem_aspas(t: str) -> str:
+    return " ".join(str(t).replace('"', "'").split())
+
+
+def rascunho_de_campos(c: dict) -> str:
+    """O rascunho, no modelo, de um padrão no formato de antes (os campos da paráfrase): o do fecho, que vem do plugin,
+    e o dos grupos de antes da decisão 7. O que a paráfrase não diz fica `A_CONFIRMAR`."""
+    vb = catalogo.vb
+    aberto, boa = vb.EM_ABERTO, c["parece"] == "boa_pratica"
+    _, meta_do_modelo, _ = _partes(modelo_vazio())
+    meta = {**meta_do_modelo, "parece": c["parece"], "risco_tipo": c["risco_tipo"]}
+    modo = _sem_aspas(c["modo"])
+    if vb.PROVA not in modo:
+        modo = f"{modo.rstrip('.')}. {vb.PROVA} {aberto}"
+    sim, nao, na = vb.DECIDE_NO_LOG
+    linhas = ["---", f"name: {catalogo.PREFIXO}{c['nome']}", f'description: "{_sem_aspas(c["intencao"])}"',
+              "metadata:"] + [f"  {k}: {v}" for k, v in meta.items()] + [
+        "---", "", f"# {_titulo(c['nome'])}", "",
+        f"**Intenção:** {_sem_aspas(c['intencao'])} {_sem_aspas(c['gatilho'])}", "",
+        "**Evidência:**", f"- {aberto}", "", f"**Decisão:** {_sem_aspas(c['situacao'])}", "", DECIDE_NO_LOG,
+        f"{sim} {_sem_aspas(c['ato']) if boa else aberto}", f"{nao} {aberto if boa else _sem_aspas(c['ato'])}",
+        f"{na} {aberto}", "", "**Modos de falha:**", f"- {modo}", "", "## Limites", "",
+        f"- **Fora de escopo (`na`):** {aberto}", "", "## Calibração", "", aberto, ""]
+    return "\n".join(linhas)
+
+
+def rascunho_do_padrao(p: dict) -> str:
+    """O rascunho de um padrão, no formato novo (`rascunho`) ou no de antes (os campos)."""
+    return _normal(p["rascunho"]) if "rascunho" in p else rascunho_de_campos(p)
+
+
+def rascunho_do_grupo(g: dict) -> str | None:
+    """O rascunho consolidado de um grupo (ou de uma forma) do estado; o grupo de antes da decisão 7 o ganha escrito
+    no modelo a partir da paráfrase guardada. None quando não há paráfrase (o grupo do catálogo, o irmão sem rascunho)."""
+    if g.get("rascunho"):
+        return g["rascunho"]
+    if g.get("titulo") and g.get("esqueleto"):
+        return rascunho_de_campos({"nome": g["titulo"], "intencao": g["descricao"], **g["esqueleto"],
+                                   "parece": g["parece"], "risco_tipo": g["risco_tipo"]})
+    return None
+
+
 # ------------------------------------------------------------------------------------------------ 2. os pedidos
 
 def _instrucao(etapa: str) -> str:
@@ -288,17 +466,31 @@ def _conversa(linhas: list[dict]) -> str:
     return "## A conversa (um evento por linha)\n\n" + "\n".join(saida)
 
 
+def _o_modelo() -> str:
+    return "## O modelo do rascunho (o BEHAVIOR.md vazio)\n\n```markdown\n" + modelo_vazio().rstrip("\n") + "\n```"
+
+
 def pedido_observador(linhas: list[dict]) -> str:
-    """Cego: a instrução, os tipos de risco (sem nível) e a conversa mascarada. Nada do catálogo."""
-    return "\n\n".join((_instrucao("observador"), _tipos_de_risco(), _conversa(linhas)))
+    """Cego: a instrução, o modelo vazio do rascunho, os tipos de risco (sem nível) e a conversa mascarada. Nada do
+    catálogo."""
+    return "\n\n".join((_instrucao("observador"), _o_modelo(), _tipos_de_risco(), _conversa(linhas)))
+
+
+def _padroes_para_o_cetico(padroes: list[dict]) -> str:
+    """Cada padrão como rascunho (o de antes vai escrito no modelo) e as citações, sem o `por_que`."""
+    partes = ["## Os padrões do observador, na ordem"]
+    for i, p in enumerate(padroes, 1):
+        partes.append(f"### Padrão {i}\n\n```markdown\n{rascunho_do_padrao(p).rstrip()}\n```\n\nCitações: "
+                      + json.dumps(p.get("citacoes"), ensure_ascii=False))
+    return "\n\n".join(partes)
 
 
 def pedido_cetico(linhas: list[dict], padroes: list[dict], termos=(), estritos=(), criticos=()) -> str:
-    """Cego, como o observador; os padrões vão sem o `por_que`. Com os termos proibidos (3e-r1), que vêm do cadastro e
-    da Instalação, nunca do catálogo; e a regra estrita para o padrão que pode virar alerta."""
-    sem_porque = [{k: v for k, v in p.items() if k != "por_que"} for p in padroes]
-    partes = (_instrucao("cetico"), _tipos_de_risco(), texto_dos_termos(termos, estritos, criticos), _conversa(linhas),
-              "## Os padrões do observador, na ordem\n\n" + json.dumps(sem_porque, ensure_ascii=False, indent=1))
+    """Cego, como o observador, com o mesmo modelo vazio; os padrões vão como rascunhos, sem o `por_que`. Com os termos
+    proibidos (3e-r1), que vêm do cadastro e da Instalação, nunca do catálogo; e a regra estrita para o padrão que pode
+    virar alerta."""
+    partes = (_instrucao("cetico"), _o_modelo(), _tipos_de_risco(), texto_dos_termos(termos, estritos, criticos),
+              _conversa(linhas), _padroes_para_o_cetico(padroes))
     return "\n\n".join(p for p in partes if p)
 
 
@@ -334,11 +526,12 @@ def resumo_do_catalogo(catalogo: list[dict]) -> list[dict]:
 
 
 def pedido_classificador(candidato: dict, catalogo: list[dict], parecidos: list[dict], nota: str = "") -> str:
-    """Com o catálogo (ao contrário dos cegos) e os grupos mais parecidos. Do candidato, só a paráfrase."""
-    cand = {k: candidato[k] for k in CAMPOS_PARAFRASE + ("parece", "risco_tipo")}
-    grupos = [{"grupo_id": g["grupo_id"], "titulo": g["titulo"], "descricao": g["descricao"]} for g in parecidos]
+    """Com o catálogo (ao contrário dos cegos) e os grupos mais parecidos, cada um com o rascunho consolidado dele
+    (decisão 7). Do candidato, só o rascunho (sem `ref`, sem conversa, sem pessoa)."""
+    grupos = [{"grupo_id": g["grupo_id"], "titulo": g["titulo"], "descricao": g["descricao"],
+               "rascunho": rascunho_do_grupo(g)} for g in parecidos]
     return "\n\n".join((_instrucao("classificador"),) + ((nota,) if nota else ()) + (
-        "## O candidato\n\n" + json.dumps(cand, ensure_ascii=False, indent=1),
+        "## O candidato (o rascunho)\n\n```markdown\n" + rascunho_do_padrao(candidato).rstrip() + "\n```",
         "## O catálogo\n\n" + json.dumps(resumo_do_catalogo(catalogo), ensure_ascii=False, indent=1),
         "## Os grupos parecidos\n\n" + json.dumps(grupos, ensure_ascii=False, indent=1)))
 
@@ -370,9 +563,28 @@ def _objeto(texto) -> tuple[dict | None, list[str]]:
     return obj, []
 
 
+def _erros_citacoes(p: dict, onde: str) -> list[str]:
+    cits = p.get("citacoes")
+    if "citacoes" in p and (not isinstance(cits, list) or not cits or not all(
+            isinstance(c, dict) and isinstance(c.get("ref"), str) and isinstance(c.get("trecho_literal"), str)
+            for c in cits)):
+        return [f"{onde}: `citacoes` deve ser uma lista de {{ref, trecho_literal}}, com pelo menos uma"]
+    return []
+
+
 def erros_padrao(p, onde: str) -> list[str]:
+    """O formato da resposta de um padrão. O novo (decisão 7) é {rascunho, citacoes, por_que?}; o formato do
+    rascunho em si é conferido no fecho do debate (`conferir_padrao`), e o que sair dele conta em
+    `recusado_por_formato`, sem derrubar os outros padrões da conversa. O de antes são os campos da paráfrase."""
     if not isinstance(p, dict):
         return [f"{onde}: o padrão não é um objeto"]
+    if "rascunho" in p:
+        erros = [f"{onde}: falta `citacoes`"] if "citacoes" not in p else []
+        if not isinstance(p["rascunho"], str) or not p["rascunho"].strip():
+            erros.append(f"{onde}: `rascunho` é o texto do BEHAVIOR.md")
+        if "por_que" in p and not isinstance(p["por_que"], str):
+            erros.append(f"{onde}: `por_que` deve ser texto")
+        return erros + _erros_citacoes(p, onde)
     erros = [f"{onde}: falta `{c}`" for c in CAMPOS_PADRAO if c != "por_que" and c not in p]
     for c in CAMPOS_PARAFRASE:
         if c in p and (not isinstance(p[c], str) or not p[c].strip()):
@@ -383,12 +595,7 @@ def erros_padrao(p, onde: str) -> list[str]:
         erros.append(f"{onde}: `parece` fora da lista ({', '.join(PARECE)})")
     if "risco_tipo" in p and p["risco_tipo"] not in RISCO_TIPOS:
         erros.append(f"{onde}: `risco_tipo` fora da lista ({', '.join(RISCO_TIPOS)})")
-    cits = p.get("citacoes")
-    if "citacoes" in p and (not isinstance(cits, list) or not cits or not all(
-            isinstance(c, dict) and isinstance(c.get("ref"), str) and isinstance(c.get("trecho_literal"), str)
-            for c in cits)):
-        erros.append(f"{onde}: `citacoes` deve ser uma lista de {{ref, trecho_literal}}, com pelo menos uma")
-    return erros
+    return erros + _erros_citacoes(p, onde)
 
 
 def erros_observador(texto) -> list[str]:
@@ -437,6 +644,8 @@ def erros_classificador(texto, grupos_ids, nomes_catalogo, motivo_longo_vale: bo
         erros.append("`alvo` deve ser um name do catálogo")
     elif classe == "novo" and alvo is not None:
         erros.append("no `novo`, `alvo` é null")
+    if obj.get("rascunho") is not None and (not isinstance(obj["rascunho"], str) or not obj["rascunho"].strip()):
+        erros.append("`rascunho` é o rascunho consolidado do grupo, em texto, ou null")
     motivo = obj.get("motivo")  # 3e-r1: o motivo do encaixe, que o time de enablement revisa
     if not isinstance(motivo, str) or not motivo.strip():
         erros.append("falta o `motivo` do encaixe, em uma frase")
@@ -555,8 +764,8 @@ def texto_dos_termos(termos, estritos=(), criticos=()) -> str:
     o nível."""
     partes = []
     if termos:
-        partes.append("## Os termos proibidos na paráfrase\n\nNenhum destes pode aparecer no `nome`, na `intencao`, "
-                      "no `gatilho`, no `ato`, na `situacao` nem no `modo` (sem acento e sem caixa). O padrão bom que "
+        partes.append("## Os termos proibidos na paráfrase\n\nNenhum destes pode aparecer no texto do rascunho, do "
+                      "`name` à última seção (sem acento e sem caixa). O padrão bom que "
                       "tiver um deles fica `reescrito`, sem o termo:\n\n"
                       + "\n".join(f"- `{' '.join(t)}`" for t in termos))
     novos = [t for t in estritos if t not in set(map(tuple, termos))]
@@ -578,14 +787,21 @@ def _tem_termo(texto: str, termos) -> bool:
 
 
 def conferir_padrao(p: dict, linhas: list[dict], termos=(), ngramas: set | None = None) -> str | None:
-    """O motivo da recusa (`prova`, `dado`, `termo` ou `copia`), ou None quando o padrão passa."""
+    """O motivo da recusa (`prova`, `formato`, `dado`, `termo` ou `copia`), ou None quando o padrão passa. No padrão
+    com rascunho (decisão 7), o formato vem depois da prova, e as conferências da paráfrase valem no texto inteiro dele
+    (`textos_do_rascunho`)."""
     eventos = {ev["id"]: ev for ev in linhas[1:] if isinstance(ev, dict) and isinstance(ev.get("id"), str)}
     for c in p["citacoes"]:
         ev = eventos.get(c["ref"])
         trecho = _junto(c["trecho_literal"])
         if ev is None or len(trecho) < TRECHO_MINIMO or trecho not in _junto(_texto_do_evento(ev)):
             return "prova"
-    campos = [p[c] for c in CAMPOS_PARAFRASE]
+    if "rascunho" in p:
+        if erros_do_rascunho(p["rascunho"]):
+            return "formato"
+        campos = textos_do_rascunho(p["rascunho"])
+    else:
+        campos = [p[c] for c in CAMPOS_PARAFRASE]
     for t in campos:
         if mascara.Mascara().texto(t) != unicodedata.normalize("NFC", t):
             return "dado"
@@ -599,10 +815,11 @@ def conferir_padrao(p: dict, linhas: list[dict], termos=(), ngramas: set | None 
 
 
 def fechar_debate(conversa: dict, observador: dict, cetico: dict, termos, sal) -> tuple[list[dict], dict]:
-    """(candidatos, contagens). Sem terceira rodada: só o `mantido` ou `reescrito` que passa nas conferências."""
+    """(candidatos, contagens). Sem terceira rodada: só o `mantido` ou `reescrito` que passa nas conferências. O
+    candidato leva o rascunho (decisão 7): o do padrão, ou o escrito no modelo a partir dos campos de antes."""
     linhas = conversa["linhas"]
-    conta = {"padroes": 0, "descartado_pelo_cetico": 0, "recusado_por_prova": 0, "recusado_por_dado": 0,
-             "recusado_por_termo": 0, "recusado_por_copia": 0, "candidatos": 0}
+    conta = {"padroes": 0, "descartado_pelo_cetico": 0, "recusado_por_prova": 0, "recusado_por_formato": 0,
+             "recusado_por_dado": 0, "recusado_por_termo": 0, "recusado_por_copia": 0, "candidatos": 0}
     ngramas = _ngramas(_texto_do_evento(ev) for ev in linhas[1:] if isinstance(ev, dict))
     candidatos = []
     for i, (p, d) in enumerate(zip(observador["padroes"], cetico["decisoes"]), 1):
@@ -616,11 +833,13 @@ def fechar_debate(conversa: dict, observador: dict, cetico: dict, termos, sal) -
             conta[f"recusado_por_{motivo}"] += 1
             continue
         conta["candidatos"] += 1
+        campos = campos_do_rascunho(q["rascunho"]) if "rascunho" in q else q
         candidatos.append({
             "candidato_id": "c-" + _id(sal, "candidato", conversa["conversa_id"], str(i)),
             "conversa_id": conversa["conversa_id"], "pessoa_id": conversa["pessoa_id"], "dia": conversa["dia"],
             "motivo": conversa["motivo"], "refs": sorted({c["ref"] for c in q["citacoes"]}),
-            **{k: q[k] for k in CAMPOS_PARAFRASE}, "parece": q["parece"], "risco_tipo": q["risco_tipo"],
+            **{k: campos[k] for k in CAMPOS_PARAFRASE}, "parece": campos["parece"], "risco_tipo": campos["risco_tipo"],
+            "rascunho": rascunho_do_padrao(q),
             # D118: a 1ª citação conferida (do texto já mascarado da rodada) e o porquê do observador ou do cético
             # (o reescrito pode vir sem ele: vale o do observador). Inteiros aqui, na pasta da rodada: a consolidação
             # confere os termos no texto inteiro e só depois corta (aa, nota 2), e tira os do risco crítico
@@ -680,7 +899,7 @@ def candidatos_do_fecho(entradas: list[dict], termos, sal, criticos=None) -> tup
                 "candidato_id": "c-" + _id(sal, "fecho", e["conversa_id"], str(c["ordem"])),
                 "conversa_id": e["conversa_id"], "pessoa_id": e["pessoa_id"], "dia": e["dia"], "motivo": "fecho",
                 "refs": [], **{k: c[k] for k in CAMPOS_PARAFRASE}, "parece": c["parece"],
-                "risco_tipo": c["risco_tipo"],
+                "risco_tipo": c["risco_tipo"], "rascunho": rascunho_de_campos(c),
                 # D118: o fecho não sobe o texto da conversa nem a citação; a ocorrência dele fica sem os dois
                 "evidencia": None, "justificativa": None})
     return candidatos, conta
@@ -746,10 +965,14 @@ def gravar_estado(caminho: Path, estado: dict) -> None:
 
 
 def _forma(c: dict) -> dict:
-    """A paráfrase de um candidato, como o estado a guarda (sem `ref`, sem conversa, sem pessoa)."""
-    return {"titulo": c["nome"], "descricao": c["intencao"], "parece": c["parece"], "risco_tipo": c["risco_tipo"],
-            "primeiro_mes": _mes(c["dia"]),
-            "esqueleto": {k: c[k] for k in ("gatilho", "ato", "situacao", "modo")}}
+    """A paráfrase de um candidato, como o estado a guarda (sem `ref`, sem conversa, sem pessoa), e o rascunho dele
+    (decisão 7), que no grupo novo vira o rascunho consolidado."""
+    forma = {"titulo": c["nome"], "descricao": c["intencao"], "parece": c["parece"], "risco_tipo": c["risco_tipo"],
+             "primeiro_mes": _mes(c["dia"]),
+             "esqueleto": {k: c[k] for k in ("gatilho", "ato", "situacao", "modo")}}
+    if c.get("rascunho"):
+        forma["rascunho"] = c["rascunho"]
+    return forma
 
 
 def parecidos(candidato: dict, estado: dict, n: int = PARECIDOS) -> list[dict]:
@@ -1146,22 +1369,37 @@ def decidir(estado: dict, grupo_id: str, situacao: str, motivo: str, em: str) ->
         g["em_revisao_desde"] = em[:10]
 
 
+def consolidar_rascunho(estado: dict, grupo_id: str, texto, termos=()) -> bool:
+    """Decisão 7: troca o rascunho consolidado do grupo pelo que o classificador devolveu, se ele passa no formato
+    (`erros_do_rascunho`), na máscara e nos termos proibidos, e mantém o `name`, o `parece` e o `risco_tipo` do grupo
+    (o risco do estado não muda por aqui). Senão, o grupo segue com o rascunho que tinha. Devolve se trocou."""
+    g = estado["grupos"].get(grupo_id)
+    if not g or g.get("titulo") is None or erros_do_rascunho(texto):
+        return False
+    texto = _normal(texto)
+    fm, meta, _ = _partes(texto)
+    if (fm["name"], meta["parece"], meta["risco_tipo"]) != (catalogo.PREFIXO + g["titulo"], g["parece"],
+                                                             g["risco_tipo"]):
+        return False
+    for t in textos_do_rascunho(texto):
+        if mascara.Mascara().texto(t) != unicodedata.normalize("NFC", t) or _tem_termo(t, termos):
+            return False
+    g["rascunho"] = texto
+    return True
+
+
 def rascunho_behavior(estado: dict, grupo_id: str) -> str:
-    """O `BEHAVIOR.md` provisório, em calibração, sem `ref` nem trecho. O passo para os behaviors da Instalação é
-    humano (filtros da D36 e da D58, casos construídos e o pedido de revisão)."""
+    """O `BEHAVIOR.md` provisório do grupo, `estado: candidato` (decisão 7), sem `ref` nem trecho: o rascunho
+    consolidado (o do grupo de antes da decisão sai escrito no modelo), com as formas encontradas no fim. A skill
+    `construir-behavior` o leva ao catálogo, em calibração; o passo é humano (filtros da D36 e da D58, casos
+    construídos e o pedido de revisão)."""
     g = estado["grupos"][grupo_id]
     if g["titulo"] is None:
         raise ValueError("rascunho: o grupo do catálogo não tem rascunho")
-    e = g["esqueleto"]
     formas = [v for _, v in sorted(estado["variantes"].items()) if v["grupo_id"] == grupo_id]
-    linhas = ["---", f"name: pessoa-{g['titulo']}", f"description: {json.dumps(g['descricao'], ensure_ascii=False)}",
-              "metadata:", "  estado: em_calibracao", "  origem: descoberta", f"  risco_tipo: {g['risco_tipo']}", "---",
-              "", f"# {g['titulo']}", "", f"**Intenção:** {g['descricao']}", "", f"**Gatilho:** {e['gatilho']}", "",
-              f"**Ato:** {e['ato']}", "", f"**Situação:** {e['situacao']}", "", "**Modos de falha:**", "",
-              f"1. {e['modo']}", "", "## Formas alternativas", ""]
+    linhas = [rascunho_do_grupo(g).rstrip("\n"), "", "## Formas encontradas", ""]
     linhas += [f"- **{v['titulo']}** ({v['relacao']}): {v['descricao']}" for v in formas] or ["Nenhuma."]
-    linhas += ["", "## Calibração", "", "Em calibração: só avisa até a medição passar (arquitetura §4.4).", ""]
-    return "\n".join(linhas)
+    return "\n".join(linhas) + "\n"
 
 
 def gravar_rascunho(restrito: Path, estado: dict, grupo_id: str) -> Path:
@@ -1397,8 +1635,8 @@ def preparar_juntar(rodada: Path) -> dict:
     irmaos, caminhos = {}, []
     if len(novos) >= 2:
         for i, cand in enumerate(novos[1:], 1):
-            antes = [{"grupo_id": n["candidato_id"], "titulo": n["nome"], "descricao": n["intencao"]}
-                     for n in novos[:i]]
+            antes = [{"grupo_id": n["candidato_id"], "titulo": n["nome"], "descricao": n["intencao"],
+                      "rascunho": n.get("rascunho")} for n in novos[:i]]
             lista = _mais_parecidos(cand, antes, PARECIDOS)
             irmaos[cand["candidato_id"]] = [g["grupo_id"] for g in lista]
             caminhos.append(_gravar_pedido(rodada, "juntar", cand["candidato_id"], pedido_juntar(cand, lista)))
@@ -1463,10 +1701,11 @@ def responder_com_modelo(rodada: Path, etapa: str, modelo, orcamento: int | None
 
 
 def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo, config: dict | None,
-               carregado_em: str) -> dict:
+               carregado_em: str, textos_individuais: bool = True) -> dict:
     """Passo 7: aplica as respostas do classificador (a 2ª passada junta um novo ao grupo de um novo anterior da
     rodada), grava as ocorrências, publica e apaga a pasta da rodada (que tem o texto mascarado). O resumo traz as
-    classes finais, para medir o `ja_no_catalogo` contra o `novo` (E5), e quantos a 2ª passada juntou."""
+    classes finais, para medir o `ja_no_catalogo` contra o `novo` (E5), e quantos a 2ª passada juntou.
+    Com `textos_individuais` desligado (a chave da Instalação), a ocorrência sai sem o trecho e sem o porquê."""
     rodada = Path(rodada)
     estado = ler_estado(estado_arquivo)
     # pessoas-10 da auditoria 0.12.2: o id da rodada (gravado quando ela abre; o dia não basta, A1 da 7a) vai ao
@@ -1486,6 +1725,7 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     versao = (rodada / ARQ_VERSAO).read_bytes().decode("utf-8").strip() if (rodada / ARQ_VERSAO).is_file() else ""
     classes = {k: 0 for k in CLASSES}
     linhas, sem_classe, juntados, longos, grupo_do_novo, riscos = [], 0, 0, 0, {}, {}
+    consolidados = {True: 0, False: 0}  # decisão 7: o rascunho consolidado que o classificador devolveu
     # D118: o time no dia da conversa, pela mesma regra da `pessoa_ocorrencia` (o da `conversa_julgada`; sem ela, o da
     # pessoa); e os termos com os times do cadastro, como no cético
     individuais = destino.individuais()
@@ -1507,11 +1747,18 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
         longos += resposta.get("motivo") == MOTIVO_LONGO_DEMAIS
         time_id = time_da_conversa.get(cand["conversa_id"]) or pessoas_time.get(cand["pessoa_id"])
         linha = aplicar_classificacao(estado, cand, resposta, sal, carregado_em, versao or None, time_id)
+        if resposta["classe"] in ("duplicata_de", "variante_de") and resposta.get("rascunho") is not None:
+            ok = consolidar_rascunho(estado, linha["grupo_id"], resposta["rascunho"], termos)
+            consolidados[ok] += 1
         if novo:  # o seguinte que se juntar a este vai ao grupo dele, mesmo que ele tenha se juntado a outro
             grupo_do_novo[cid] = linha["grupo_id"]
         linhas.append(linha)
         riscos[linha["candidato_id"]] = riscos_da_linha(estado, linha, cand["risco_tipo"])
     textos = textos_da_descoberta(linhas, riscos, termos, tipos_criticos(config))
+    if not textos_individuais:
+        textos["desligados"] = sum(o.get(c) is not None for o in linhas for c in ("evidencia", "justificativa"))
+        for o in linhas:
+            o["evidencia"] = o["justificativa"] = None
     if linhas:
         destino.gravar_ocorrencias_descoberta(linhas)
     amostrados = _ler_json(rodada / "amostra.json") if (rodada / "amostra.json").is_file() else []
@@ -1533,6 +1780,7 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
         gravar_estado(estado_arquivo, estado)
     return {**conta, "classes": classes, "sem_classificacao": sem_classe, "juntados_na_rodada": juntados,
             "motivos_longos_demais": longos, "ocorrencias": len(linhas), "rodadas_descartadas_pelo_apagar": descartadas,
+            "rascunhos_consolidados": consolidados[True], "rascunhos_consolidados_recusados": consolidados[False],
             "textos": textos, **rascunhos, **publicado}
 
 

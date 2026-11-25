@@ -11,6 +11,8 @@
   de ler.
 - **Texto livre desligado:** `--texto-livre` só aceita `nao` (o bundle o fixa); o adaptador recusa outro valor.
 - **`--em`:** a data do cálculo do nível observado; sem ela, o dia de hoje em UTC.
+- **Fase 5:** `--textos-individuais`, `--idioma` e `--termos-proibidos` (um `termos-proibidos/1` num volume, fora do
+  git, que vai à descoberta; o `para-job` da skill `configurar` o monta).
 - **3b:** `--restrito` (o volume do armazenamento restrito; vazio deixa a retenção e as conversas de fora),
   `--retencao-historico-horas` (a retenção do histórico da Instalação; vale a maior entre ela e a da tabela),
   `--teto-por-pessoa`, `--orcamento-conversas` e `--rejulgar`.
@@ -73,6 +75,13 @@ def argumentos(argv=None):
     p.add_argument("--reler", choices=("sim", "nao"), default="nao")
     p.add_argument("--rejulgar", choices=("sim", "nao"), default="nao")
     p.add_argument("--texto-livre", choices=("nao",), default="nao")
+    # fase 5: a chave dos textos individuais (o trecho e o porquê; `nao` quando a Instalação promete só números) e o
+    # idioma das saídas; as duas são variáveis da implantação, e não da rodada
+    p.add_argument("--textos-individuais", choices=("sim", "nao"), default="sim")
+    p.add_argument("--idioma", choices=("pt", "en"), default="pt")
+    # crítica da fase 5: os termos proibidos da Instalação (`termos-proibidos/1`, num volume, fora do git), que vão à
+    # descoberta (`config['descoberta']`); vazio deixa só os códigos dos times. Variável da implantação
+    p.add_argument("--termos-proibidos", default="")
     # 3b: o armazenamento restrito (um volume), a retenção do histórico que a Instalação informa, o teto e o orçamento
     p.add_argument("--restrito")
     p.add_argument("--retencao-historico-horas", type=_inteiro)
@@ -119,6 +128,10 @@ def _fracao(texto: str) -> float | None:
 def _config(a) -> dict:
     """A configuração do `job.rodar` com o que veio nos parâmetros; o que não veio fica no padrão do job."""
     c = {}
+    if getattr(a, "textos_individuais", "sim") == "nao":
+        c["textos_individuais"] = False
+    if getattr(a, "idioma", "pt") != "pt":
+        c["idioma"] = a.idioma
     if a.teto_por_pessoa is not None:
         c["teto_por_pessoa"] = a.teto_por_pessoa
     if a.orcamento_conversas is not None:
@@ -135,6 +148,21 @@ def ler_precos(caminho):
     if not caminho:
         return None
     return custo_rodada.preco.conferir_precos(json.loads(Path(caminho).read_bytes().decode("utf-8")))
+
+
+ESQUEMA_TERMOS = "termos-proibidos/1"
+
+
+def ler_termos(caminho) -> list[str]:
+    """Os termos proibidos do arquivo (`{"esquema": "termos-proibidos/1", "termos": [texto, ...]}`), ou [] sem arquivo.
+    Fora do formato, ValueError (a mensagem nunca traz um termo)."""
+    if not caminho:
+        return []
+    dado = json.loads(Path(caminho).read_bytes().decode("utf-8"))
+    termos = dado.get("termos") if isinstance(dado, dict) and dado.get("esquema") == ESQUEMA_TERMOS else None
+    if not isinstance(termos, list) or not all(isinstance(t, str) and t.strip() for t in termos):
+        raise ValueError(f"o arquivo dos termos não é {ESQUEMA_TERMOS}, com uma lista de textos")
+    return termos
 
 
 def segredo_limpo(valor) -> str:
@@ -196,6 +224,13 @@ def rodar(a, executor, ler_segredo=None) -> dict:
     except Exception as e:
         return {"falha": f"ler os preços: {type(e).__name__}"}
     try:
+        termos = ler_termos(getattr(a, "termos_proibidos", ""))
+    except Exception as e:  # o texto pode trazer o caminho ou um termo: só o tipo
+        return {"falha": f"ler os termos: {type(e).__name__}"}
+    config = _config(a)
+    if termos:
+        config["descoberta"] = {"termos_proibidos": termos}
+    try:
         pratica, token, sal = ligar_pratica(a, ler_segredo)
     except Exception as e:  # o texto pode trazer o caminho ou um valor do cofre: só o tipo
         return {"falha": f"ligar a prática: {type(e).__name__}"}
@@ -205,7 +240,6 @@ def rodar(a, executor, ler_segredo=None) -> dict:
             sal = ler_sal(a, ler_segredo)
     except Exception as e:  # o texto pode trazer o caminho ou um valor do cofre: só o tipo
         return {"falha": f"ligar a coleta: {type(e).__name__}"}
-    config = _config(a)
     if telemetria is not None:
         config["telemetria"] = telemetria
     try:

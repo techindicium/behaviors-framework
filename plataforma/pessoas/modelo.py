@@ -24,30 +24,20 @@ aparece em `adaptadores/modelo_<provedor>.py`, um arquivo por provedor.
 
 from __future__ import annotations
 
-import functools
 import importlib
-import json
 import os
 import re
 from pathlib import Path
 
-TEXTOS = Path(__file__).resolve().parent / "textos"
-IDIOMA_PADRAO = "pt"
-IDIOMAS = ("pt", "en")
+import textos as textos_mod  # noqa: E402
 
-
-@functools.lru_cache(maxsize=None)
-def _textos(idioma: str) -> dict:
-    arq = TEXTOS / f"{idioma}.json"
-    return json.loads(arq.read_bytes().decode("utf-8")) if arq.is_file() else {}
+IDIOMA_PADRAO = textos_mod.PADRAO
+IDIOMAS = textos_mod.IDIOMAS
 
 
 def texto(chave: str, idioma: str = IDIOMA_PADRAO) -> str:
-    """O texto da chave no idioma; sem ele (o idioma sem arquivo, ou sem a chave), o do português."""
-    for i in (idioma, IDIOMA_PADRAO):
-        if chave in _textos(i):
-            return _textos(i)[chave]
-    raise KeyError(chave)
+    """O texto da chave no idioma; sem ele (o idioma sem arquivo, ou sem a chave), o do português (`textos.py`)."""
+    return textos_mod.texto(chave, idioma)
 
 
 VARIAVEL_CREDENCIAL = "BEP_MODELO_CREDENCIAL"

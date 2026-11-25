@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-PASTAS = ("plataforma", "medidor", "referencias")
+PASTAS = ("plataforma", "medidor", "referencias", "skills")
 
 
 def _aspa(segmento: str) -> tuple[str, bool]:

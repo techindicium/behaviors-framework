@@ -181,6 +181,20 @@ TABELAS = {
 }
 # D117 e D118: as tabelas com os dois textos (`evidencia`, `justificativa`), que vencem pela `retencao.textos_dias`
 TABELAS_COM_TEXTO = ("pessoa_ocorrencia", "descoberta_ocorrencia")
+CAMPOS_DE_TEXTO = ("evidencia", "justificativa")
+# a chave `textos_individuais` desligada (fase 5): o `limpar_textos` com este dia alcança todas as linhas
+TODOS_OS_TEXTOS = "9999-12-31"
+
+
+def sem_textos(linhas: list[dict]) -> int:
+    """A chave `textos_individuais` desligada: a `evidencia` e a `justificativa` de cada linha saem nulas. Muda as
+    linhas e devolve quantos textos tirou (só a contagem)."""
+    n = 0
+    for l in linhas:
+        for campo in CAMPOS_DE_TEXTO:
+            n += l.get(campo) is not None
+            l[campo] = None
+    return n
 INDIVIDUAIS = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado")
 # E1 da 7a: a ocorrência da descoberta é individual, no regime da `conversa_julgada` (semântica em `individuais.json`)
 INDIVIDUAIS_DESCOBERTA = ("descoberta_ocorrencia",)
