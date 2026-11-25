@@ -2,7 +2,7 @@
 
 - o pedido leva o dossiê e os eventos inteiros, e a chamada leva o esquema do `julgamento-pessoa/1`;
 - a resposta certa é gravada, a segunda leitura roda, e a P consolida e exporta o `consolidado-pessoa/1`;
-- a resposta fora do esquema é recusada (nada gravado, a P marcada, sem nova chamada na rodada seguinte);
+- a resposta fora do esquema é recusada (nada gravado, a P marcada com o par de versões);
 - a citação que não está no evento é recusada e volta uma vez com o erro, sem o trecho;
 - o token nunca aparece no resultado, no erro nem na saída;
 - o uso de cada chamada é somado por modelo, e o custo sai certo pelo `precos/1`.
@@ -216,7 +216,11 @@ class JulgarConversa(Base):
         self.assertEqual(r["situacao"], "recusado")
         self.assertEqual(r["chamadas"], modelo_mod.VOLTAS)
         self.assertFalse(list(self.P.rglob(jp.ARQ_JULGAMENTO)), "nada gravado")
-        self.assertEqual((self.P / mj.MARCA_NAO_TERMINOU).read_bytes(), b"recusado")
+        versao = catalogo.versao_catalogo()
+        self.assertEqual(json.loads((self.P / mj.MARCA_NAO_TERMINOU).read_bytes()),
+                         {"situacao": "recusado", "versao_juiz": jp.VERSAO_JUIZ, "versao_catalogo": versao})
+        self.assertTrue(mj.marca_vale(self.P, versao))
+        self.assertFalse(mj.marca_vale(self.P, "versao-de-outro-catalogo"))
         self.assertIn(modelo_mod.NOTA_DA_SEGUNDA_VOLTA, t.pedidos[1])
         self.assertEqual(mj.linhas_da_pasta(self.P, PESSOA, "2026-11-30T09:00:00Z"), [])
         self.sem_token(r, self.saida.getvalue())

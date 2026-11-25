@@ -37,7 +37,9 @@ import modelo as modelo_mod
 ETAPA = "juiz"
 SITUACOES = ("consolidado", "recusado", "falhou", "fora_por_orcamento", "nao_terminou")
 # a P que não terminou por um motivo que se repete (a resposta fora do formato duas vezes, o consolidar que não fecha)
-# ganha esta marca e não volta ao juiz na rodada seguinte: o custo não se repete a cada carga
+# ganha esta marca e não volta ao juiz na rodada seguinte: o custo não se repete a cada carga. A marca guarda o par
+# (`versao_juiz`, `versao_catalogo`) e só vale com ele (`marca_vale`): com o catálogo ou o juiz novo, ou no `rejulgar`
+# do job, a conversa volta ao juiz (crítica da fase 4)
 MARCA_NAO_TERMINOU = "nao_terminou.txt"
 _SEM_CAMINHO = ("eventos", "resto", "faixas", "partes", "saida", "volta")
 
@@ -202,6 +204,20 @@ def para_conversa_2(linhas: list[dict], pessoa_id: str) -> list[dict] | None:
     return None if contrato.validar_conversa(linhas) else linhas
 
 
+def marca_vale(P: Path, versao_catalogo: str) -> bool:
+    """A P tem a marca `nao_terminou.txt` com o par de versões desta rodada. A marca de outro par, ou a antiga (só a
+    situação, sem o par), não vale: a conversa volta ao juiz."""
+    arq = P / MARCA_NAO_TERMINOU
+    if not arq.is_file():
+        return False
+    try:
+        m = json.loads(arq.read_bytes().decode("utf-8"))
+    except ValueError:
+        return False
+    return isinstance(m, dict) and (m.get("versao_juiz"), m.get("versao_catalogo")) == (jp.VERSAO_JUIZ,
+                                                                                           versao_catalogo)
+
+
 def julgar_conversa(linhas: list[dict], P: Path, conversa_id: str, modelo, orcamento: int | None = None,
                     juizes: int = 1, sistema: str | None = None, catalogo_pasta=None) -> dict:
     """Prepara P, julga a primeira leitura, a segunda que o consolidar pedir, e consolida. Devolve {situacao, tokens,
@@ -230,7 +246,9 @@ def julgar_conversa(linhas: list[dict], P: Path, conversa_id: str, modelo, orcam
 
     def fim(situacao: str) -> dict:
         if situacao in ("recusado", "nao_terminou"):
-            (P / MARCA_NAO_TERMINOU).write_bytes(situacao.encode("utf-8"))
+            (P / MARCA_NAO_TERMINOU).write_bytes(json.dumps(
+                {"situacao": situacao, "versao_juiz": jp.VERSAO_JUIZ,
+                 "versao_catalogo": catalogo.versao_catalogo(catalogo_pasta)}, sort_keys=True).encode("utf-8"))
         elif situacao != "consolidado":  # a falha do serviço e o orçamento tentam de novo na próxima carga
             shutil.rmtree(P, ignore_errors=True)
         return {"situacao": situacao, **conta, "uso": modelo_mod.somar_uso(usos, ETAPA)}

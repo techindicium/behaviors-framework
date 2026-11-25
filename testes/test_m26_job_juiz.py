@@ -59,12 +59,14 @@ class FonteCompleta(Fonte):
 
 
 class Transporte:
-    def __init__(self):
+    def __init__(self, fora_do_formato: bool = False):
         self.chamadas = 0
+        self.fora_do_formato = fora_do_formato
 
     def enviar(self, credencial, sistema, pedido, esquema=None):
         self.chamadas += 1
-        return {"texto": json.dumps(julgamento(pedido), ensure_ascii=False), "modelo": MODELO, **USO}
+        texto = "{}" if self.fora_do_formato else json.dumps(julgamento(pedido), ensure_ascii=False)
+        return {"texto": texto, "modelo": MODELO, **USO}
 
 
 class JuizNoJob(Base):
@@ -97,6 +99,40 @@ class JuizNoJob(Base):
         self.assertEqual(r2["juiz"]["ja_julgadas"], 5)
         self.assertEqual(t.chamadas, antes)
         self.assertEqual(len(self.julgadas()), 5)
+
+    def marcas(self) -> list:
+        return sorted((self.restrito / "julgamentos").rglob(modelo_juiz.MARCA_NAO_TERMINOU))
+
+    def test_a_marca_so_vale_com_o_mesmo_par_de_versoes(self):
+        """Crítica da fase 4: a conversa recusada fica marcada com o par de versões; na mesma versão, não volta ao
+        juiz; com a marca de outro catálogo, ou a antiga (sem o par), volta e é julgada."""
+        r = self.rodar_cinco({"modelo": API}, modelo=modelo_mod.Modelo(Transporte(fora_do_formato=True), VARIAVEL))
+        self.assertEqual((r["juiz"]["recusado"], len(self.marcas())), (5, 5))
+        t = Transporte()
+        r = self.rodar_cinco({"modelo": API}, modelo=modelo_mod.Modelo(t, VARIAVEL),
+                             carregado_em="2026-11-30T10:00:00Z")
+        self.assertEqual((r["juiz"]["marcadas"], t.chamadas, self.julgadas()), (5, 0, []))
+        antiga, *outras = self.marcas()
+        antiga.write_bytes(b"recusado")  # a marca de antes da correção, sem o par
+        for m in outras:
+            m.write_bytes(json.dumps({"situacao": "recusado", "versao_juiz": jp.VERSAO_JUIZ,
+                                      "versao_catalogo": "catalogo-antigo"}).encode("utf-8"))
+        r = self.rodar_cinco({"modelo": API}, modelo=modelo_mod.Modelo(t, VARIAVEL),
+                             carregado_em="2026-11-30T11:00:00Z")
+        self.assertEqual((r["juiz"]["marcadas"], r["juiz"]["consolidado"]), (0, 5))
+        self.assertGreater(t.chamadas, 0)
+        self.assertEqual(self.julgadas(), [("juiz", jp.VERSAO_JUIZ)] * 5)
+        self.assertEqual(self.marcas(), [])
+
+    def test_o_rejulgar_ignora_a_marca(self):
+        self.rodar_cinco({"modelo": API}, modelo=modelo_mod.Modelo(Transporte(fora_do_formato=True), VARIAVEL))
+        self.assertEqual(len(self.marcas()), 5)
+        t = Transporte()
+        r = self.rodar_cinco({"modelo": API}, modelo=modelo_mod.Modelo(t, VARIAVEL),
+                             carregado_em="2026-11-30T10:00:00Z", rejulgar=True)
+        self.assertEqual((r["juiz"]["marcadas"], r["juiz"]["consolidado"]), (0, 5))
+        self.assertEqual(self.julgadas(), [("juiz", jp.VERSAO_JUIZ)] * 5)
+        self.assertEqual(self.marcas(), [])
 
     def test_o_uso_do_juiz_vai_ao_custo_do_mes(self):
         t = Transporte()

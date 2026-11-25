@@ -407,7 +407,8 @@ def _parte_juiz(destino, restrito: Path, modelo, config: dict, carregado_em: str
     mascaradas do restrito (`conversas/<dia>/<pessoa_id>/<conversa_id>.jsonl`) que ainda não estão na tabela com o
     mesmo par de versões, na ordem do caminho, até o `orcamento_tokens_juiz` da rodada. A P de cada uma fica em
     `julgamentos/<dia>/<pessoa_id>/<conversa_id>/`, com o prazo das conversas e no caminho do apagar: a que consolidou
-    e não chegou à tabela volta só pela exportação; a marcada (`nao_terminou.txt`) não volta ao juiz. Sem credencial,
+    e não chegou à tabela volta só pela exportação; a marcada (`nao_terminou.txt`) com o mesmo par de versões não volta
+    ao juiz, a não ser no `rejulgar` (a marca de outro par não vale). Sem credencial,
     para (`falha`), e o que já foi julgado segue para a carga. Só contagens no resumo."""
     cm = config["modelo"]
     sistema = modelo_juiz.sistema_do_juiz(config["idioma"])
@@ -424,7 +425,8 @@ def _parte_juiz(destino, restrito: Path, modelo, config: dict, carregado_em: str
             resumo["ja_julgadas"] += 1
             continue
         P = restrito / "julgamentos" / dia / pid / cid
-        if (P / modelo_juiz.MARCA_NAO_TERMINOU).is_file():
+        # a marca só vale com o par de versões desta rodada, e não no `rejulgar` (o `julgar_conversa` refaz a P)
+        if not rejulgar and modelo_juiz.marca_vale(P, versao_catalogo):
             resumo["marcadas"] += 1
             continue
         if not rejulgar and _p_da_versao(P, versao_catalogo):
