@@ -81,11 +81,31 @@ class Sintetico(unittest.TestCase):
                 self.assertIsNone(o["evidencia"])
                 self.assertIn(o["motivo_na"], o["justificativa"])
             else:
-                self.assertIn(o["evidencia"], sintetico.EVIDENCIAS[o["veredito"]])
+                # o texto é do banco do próprio behavior e do próprio veredito (a evidência e a justificativa juntas)
+                self.assertIn((o["evidencia"], o["justificativa"]), sintetico.TEXTOS[o["behavior"]][o["veredito"]])
             for t in (o["evidencia"], o["justificativa"]):
                 if t is not None:
                     self.assertEqual(m.texto(t), t)  # nenhum dado: a máscara não troca nada
                     self.assertNotIn("time-ficticio", t)
+
+    def test_todo_behavior_do_catalogo_tem_o_seu_banco(self):
+        """Cada behavior do catálogo tem de 2 a 3 pares por veredito (praticou e oportunidade), sem behavior a mais,
+        dentro dos tetos do contrato e sem nada que a máscara troque."""
+        self.assertEqual(set(sintetico.TEXTOS), {c["name"] for c in CAT})
+        m = mascara.Mascara()
+        for behavior, banco in sintetico.TEXTOS.items():
+            self.assertEqual(set(banco), {"true", "false"}, behavior)
+            for veredito, pares in banco.items():
+                self.assertTrue(2 <= len(pares) <= 3, (behavior, veredito))
+                self.assertEqual(len({e for e, _ in pares}), len(pares), (behavior, veredito))
+                for evidencia, justificativa in pares:
+                    self.assertLessEqual(len(evidencia), contrato.EVIDENCIA_MAXIMA)
+                    self.assertLessEqual(len(justificativa), contrato.JUSTIFICATIVA_MAXIMA)
+                    for t in (evidencia, justificativa):
+                        self.assertEqual(m.texto(t), t, t)
+        # os textos de um behavior não se repetem noutro
+        todas = [e for banco in sintetico.TEXTOS.values() for pares in banco.values() for e, _ in pares]
+        self.assertEqual(len(todas), len(set(todas)))
 
     def test_os_codigos_de_antes_nao_mudam(self):
         # os textos saem por hash, e não pelo random: sem eles, as linhas são as de antes da D117
