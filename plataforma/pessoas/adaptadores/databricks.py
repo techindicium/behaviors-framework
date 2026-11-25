@@ -26,7 +26,7 @@ import datetime as dt
 import re
 
 import semantica
-from tabelas_pessoas import (DA_EMPRESA, DESCOBERTA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS,
+from tabelas_pessoas import (COM_MES, DA_EMPRESA, DERIVADAS_DA_PESSOA, DESCOBERTA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS,
                              TABELAS_COM_TEXTO, Destino, ErroDoDestino, conferir_config, de_versao_anterior, nome_valido,
                              tabelas_da_consulta)
 
@@ -311,7 +311,9 @@ class Adaptador(Destino):
         """Por pedido: lê quais tabelas têm a pessoa; grava o registro, se o pedido ainda não tem (N1: antes de apagar,
         para a retomada achar a exclusão pela metade); apaga por `DELETE` com parâmetro e tira o `pessoa_id` do
         registro de acessos (B1). No fim, a limpeza das tabelas afetadas: a purga e o `VACUUM` (B2-b.1). A confirmação
-        do expurgo fica para o `limpar_pendentes`, quando a retenção tiver passado."""
+        do expurgo fica para o `limpar_pendentes`, quando a retenção tiver passado. Fase 7: as tabelas derivadas
+        (`DERIVADAS_DA_PESSOA`, sem `pessoa_id`) entram no registro e na limpeza: a versão de antes da publicação que
+        ainda contava a pessoa some com a retenção; a conta atual muda só na publicação seguinte."""
         registrados, limpar = 0, set()
         for p in pedidos:
             afetadas = [t for t in DO_APAGAR if self._sql(
@@ -320,12 +322,13 @@ class Adaptador(Destino):
             if not afetadas:  # nada a apagar; o registro que caiu antes da marca a ganha agora (B5)
                 self._marcar_apagadas(p["pedido_id"], executado_em)
                 continue
+            com_derivadas = afetadas + list(DERIVADAS_DA_PESSOA)
             if not self._sql(f"SELECT 1 FROM {self._nome('capacitacao_exclusao_registro')} WHERE pedido_id = :id "
                              "LIMIT 1", {"id": p["pedido_id"]}, "o apagar: o registro já existe"):
                 self._merge("capacitacao_exclusao_registro", [{
                     "pedido_id": p["pedido_id"], "pedido_em": p["pedido_em"], "executado_em": executado_em,
-                    "tabelas_afetadas": ",".join(afetadas), "linhas_apagadas_em": None,
-                    "expurgo_ate": self.expurgo_ate(executado_em, self.retencao_horas(afetadas)),
+                    "tabelas_afetadas": ",".join(com_derivadas), "linhas_apagadas_em": None,
+                    "expurgo_ate": self.expurgo_ate(executado_em, self.retencao_horas(com_derivadas)),
                     "expurgo_confirmado_em": None}])
                 registrados += 1
             for t in afetadas:
@@ -336,7 +339,7 @@ class Adaptador(Destino):
                     self._sql(f"DELETE FROM {self._nome(t)} WHERE pessoa_id = :p", {"p": p["pessoa_id"]},
                               f"o apagar: em {t}")
             self._marcar_apagadas(p["pedido_id"], executado_em)
-            limpar.update(afetadas)
+            limpar.update(com_derivadas)
         self.limpar_historico(sorted(limpar))
         return registrados
 
@@ -370,6 +373,11 @@ class Adaptador(Destino):
             else:
                 self._sql(f"DELETE FROM {self._nome(logico)}", rotulo=f"os agregados: tirar {logico}")
             self._merge(logico, dados[logico])
+
+    def meses_dos_agregados(self) -> list[str]:
+        uniao = " UNION ".join(f"SELECT DISTINCT mes_ref FROM {self._nome(t)}" for t in COM_MES)
+        return sorted({v.isoformat() if isinstance(v, (dt.date, dt.datetime)) else str(v)[:10]
+                       for v in self._valores(uniao, None, "os agregados: os meses publicados") if v is not None})
 
     def julgadas(self, conversa_ids: list[str]) -> dict[str, tuple]:
         if not conversa_ids:

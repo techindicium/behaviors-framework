@@ -122,7 +122,7 @@ class AVezNaAmostra(Base):
         self.assertFalse((base / job.MARCA_DA_DESCOBERTA).exists())
 
 
-class ApagarRepublica(Base):
+class ApagarNaoRepublica(Base):
     def consolidar(self):
         self.rodar()
         for etapa in d.ETAPAS:
@@ -131,20 +131,24 @@ class ApagarRepublica(Base):
                 return
         self.fail("a rodada não consolidou")
 
-    def test_o_apagar_tira_da_descoberta_publicada_sem_rodada_nova(self):
-        """pessoas-4 da auditoria 0.12.2: numa carga sem conversa nova, o pedido de apagar já tira da descoberta
-        publicada o que vinha de quem pediu; sem pedido, a carga não mexe nela."""
+    def test_o_apagar_tira_as_ocorrencias_mas_nao_republica_a_descoberta(self):
+        """Fase 7 ("limpar e atrasar", no lugar do pessoas-4 da auditoria 0.12.2): o pedido de apagar tira na hora a
+        `descoberta_ocorrencia` de quem pediu (a individual), mas não republica a descoberta: a diferença entre as duas
+        publicações isolaria a pessoa. A conta sem ela sai na consolidação seguinte (`publicar` recontando das
+        ocorrências, no `test_d122_descoberta_forma`), e o histórico das derivadas é limpo no apagar e em toda
+        rodada (`test_m26_job.Expurgo`)."""
         self.consolidar()
         antes = self.destino().descoberta_do_enablement()
         self.assertTrue(antes["descoberta_candidato"])
+        self.assertTrue(self.destino().ocorrencias_descoberta())
         r = self.rodar(carregado_em="2026-12-01T09:00:00Z")
-        self.assertNotIn("descoberta_republicada", r)
         self.assertEqual(self.destino().descoberta_do_enablement(), antes)
         todos = Cadastro(*(pessoa(p, apagar="2026-12-01") for p in PESSOAS))
         r = self.rodar(cadastro=todos, carregado_em="2026-12-02T09:00:00Z")
-        self.assertIn("descoberta_republicada", r)
-        depois = self.destino().descoberta_do_enablement()
-        self.assertEqual((depois["descoberta_candidato"], depois["descoberta_variante"]), ([], []))
+        self.assertEqual(r["cadastro"]["pedidos_de_apagar_executados"], len(PESSOAS))
+        self.assertNotIn("descoberta_republicada", r)
+        self.assertEqual(self.destino().ocorrencias_descoberta(), [])
+        self.assertEqual(self.destino().descoberta_do_enablement(), antes)
 
 
 class ConsolidaUmaVez(Base):

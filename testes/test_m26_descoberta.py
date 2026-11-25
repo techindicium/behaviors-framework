@@ -510,37 +510,45 @@ class FilaEAlerta(unittest.TestCase):
                 self.assertEqual(f["padroes"], [])
 
     def test_3e_r1_ja_no_catalogo_conta_a_boa_e_a_ma_do_mesmo_behavior(self):
-        """A boa e a má prática do mesmo behavior não se misturam numa conta só, e cada encaixe leva o motivo."""
+        """A boa e a má prática do mesmo behavior não se misturam numa conta só, e cada encaixe leva o motivo. Fase 7:
+        com um lado de menos de 3 pessoas do sorteio, os dois saem sem número (o vazamento anterior à D122)."""
         estado = d.estado_novo()
+        lados = ("boa_pratica", "boa_pratica", "ma_pratica", "boa_pratica", "ma_pratica", "ma_pratica")
         cands = [{**padrao(nome=f"forma-{i}", parece=p), "candidato_id": f"c-{i}", "conversa_id": hexa(f"cat{i}"),
                   "pessoa_id": pessoa(i), "motivo": "sorteio", "refs": ["E0001"], "dia": "2026-10-12"}
-                 for i, p in enumerate(("boa_pratica", "boa_pratica", "ma_pratica", "boa_pratica"))]
+                 for i, p in enumerate(lados)]
         motivos = ["Confere o resultado antes de seguir, como o behavior pede.",
                    "Revisa a saída antes de mandar adiante.",
                    "Segue sem conferir: o lado ruim do mesmo behavior.",
-                   "Mandou para Roberta Quintela conferir."]  # com nome: a máscara troca, e o motivo não sai
-        dest = Destino()
-        dest.gravar_ocorrencias_descoberta([
-            d.aplicar_classificacao(estado, c, {"classe": "ja_no_catalogo", "alvo": NOMES[0], "motivo": m}, SAL, EM)
-            for c, m in zip(cands, motivos)])
-        d.publicar(dest, estado, {})
-        (linha,) = dest.publicado["descoberta_candidato"]
-        self.assertEqual((linha["publicado_como"], linha["parece"], linha["ocorrencias_boa_pratica"],
-                          linha["ocorrencias_ma_pratica"], linha["ocorrencias_sorteio"]),
-                         ("ja_no_catalogo", "boa_pratica", 3, 1, 4))
+                   "Mandou para Roberta Quintela conferir.",  # com nome: a máscara troca, e o motivo não sai
+                   "Usa o resultado sem olhar de novo.", "Passa adiante sem revisar."]
+        for n, esperado in ((4, (None, None, 4)), (6, (3, 3, 6))):
+            with self.subTest(conversas=n):
+                estado, dest = d.estado_novo(), Destino()
+                dest.gravar_ocorrencias_descoberta([
+                    d.aplicar_classificacao(estado, c, {"classe": "ja_no_catalogo", "alvo": NOMES[0], "motivo": m},
+                                            SAL, EM)
+                    for c, m in zip(cands[:n], motivos[:n])])
+                d.publicar(dest, estado, {})
+                (linha,) = dest.publicado["descoberta_candidato"]
+                self.assertEqual((linha["publicado_como"], linha["ocorrencias_boa_pratica"],
+                                  linha["ocorrencias_ma_pratica"], linha["ocorrencias_sorteio"]),
+                                 ("ja_no_catalogo",) + esperado)
+        self.assertEqual(linha["parece"], "misto")
         variantes = dest.publicado["descoberta_variante"]
         self.assertEqual({v["relacao"] for v in variantes}, {"catalogo"})
-        self.assertEqual(sorted(str(v["encaixe_motivo"]) for v in variantes), sorted(motivos[:3] + ["None"]))
+        self.assertEqual(sorted(str(v["encaixe_motivo"]) for v in variantes),
+                         sorted(motivos[:3] + motivos[4:] + ["None"]))
         self.assertNotIn("Roberta", json.dumps(dest.publicado))
         f = d.fila(dest.publicado, EM)
         (cat,) = f["ja_no_catalogo"]
         self.assertEqual((cat["behavior"], cat["ocorrencias_boa_pratica"], cat["ocorrencias_ma_pratica"]),
-                         (NOMES[0], 3, 1))
-        self.assertEqual(sorted(e["parece"] for e in cat["encaixes"]), ["boa_pratica"] * 3 + ["ma_pratica"])
+                         (NOMES[0], 3, 3))
+        self.assertEqual(sorted(e["parece"] for e in cat["encaixes"]), ["boa_pratica"] * 3 + ["ma_pratica"] * 3)
         texto = d.fila_markdown(f)
         self.assertIn("Segue sem conferir", texto)
-        self.assertIn("má prática 1", texto)
-        self.assertIn("bad practice 1", texto)
+        self.assertIn("má prática 3", texto)
+        self.assertIn("bad practice 3", texto)
 
     def test_3e_r2_a_credencial_dentro_do_protege_vira_alerta(self):
         """Decisão 2 da orquestradora na 3e-r2 (D108: o crítico é alertado antes): a forma crítica encaixada num
@@ -548,9 +556,11 @@ class FilaEAlerta(unittest.TestCase):
         área nem behavior; a regra estrita do texto). O grupo `ja_no_catalogo` conta as formas críticas, e o `parece`
         dele segue só pelo sorteio."""
         protege = "pessoa-protege-dado-sensivel"
+        # fase 7: a forma crítica sai de toda conta do grupo, também das pessoas; o grupo precisa de 3 sem ela
         formas = [("anonimiza-contrapartes", "boa_pratica", "nenhum", "sorteio"),
                   ("troca-nomes-por-rotulos", "boa_pratica", "nenhum", "sorteio"),
-                  ("chave-colada-no-pedido", "ma_pratica", "credencial", "sinal")]
+                  ("chave-colada-no-pedido", "ma_pratica", "credencial", "sinal"),
+                  ("rotula-os-documentos", "boa_pratica", "nenhum", "sorteio")]
         estado, dest = d.estado_novo(), Destino()
         cands = [{**padrao(nome=n, parece=p, risco=r), "candidato_id": f"c-{i}", "conversa_id": hexa(f"prot{i}"),
                   "pessoa_id": pessoa(i), "motivo": m, "refs": ["E0001"], "dia": "2026-10-12"}
@@ -570,7 +580,7 @@ class FilaEAlerta(unittest.TestCase):
         self.assertEqual((cat["publicado_como"], cat["relacionado_a"], cat["parece"], cat["variantes_criticas"]),
                          ("ja_no_catalogo", protege, "boa_pratica", 0))
         self.assertEqual(sorted(v["titulo"] for v in dest.publicado["descoberta_variante"]),
-                         ["anonimiza-contrapartes", "troca-nomes-por-rotulos"])
+                         ["anonimiza-contrapartes", "rotula-os-documentos", "troca-nomes-por-rotulos"])
         retido = d.fila(dest.publicado, EM)
         texto = json.dumps(dest.publicado) + json.dumps(retido) + d.fila_markdown(retido)
         for vazado in (vid, "chave-colada-no-pedido", "credencial", "formas críticas", "critical forms"):
@@ -936,7 +946,12 @@ class PontaAPonta(unittest.TestCase):
         visiveis = [c for c in enablement["descoberta_candidato"] if c["publicado_como"] == "visivel"]
         self.assertEqual(len(visiveis), 1)
         self.assertEqual((visiveis[0]["ocorrencias_sorteio"], visiveis[0]["pessoas_distintas"]), (4, "3-4"))
-        self.assertEqual(len(enablement["descoberta_variante"]), 3)
+        # fase 7: as duplicatas somam no original, e não viram forma; a `descoberta_forma` traz o número dele, pelo
+        # caminho inteiro (o classificador, a 2ª passada, a consolidação e a publicação)
+        self.assertEqual(enablement["descoberta_variante"], [])
+        (janela,) = [f for f in enablement["descoberta_forma"] if f["recorte"] == "janela"]
+        self.assertEqual((janela["forma_id"], janela["ocorrencias_sorteio"], bool(janela["suprimida"])),
+                         (visiveis[0]["grupo_id"], 4, False))
         self.assertEqual(len(ocorrencias), 5)
         # o alerta da credencial: uma pessoa só, amostra de 5 pessoas desde o último alerta
         alerta = [c for c in enablement["descoberta_candidato"] if c["publicado_como"] == "alerta"]
@@ -951,8 +966,10 @@ class PontaAPonta(unittest.TestCase):
                 resumo, uso = self._rodada(modo, dest, EM, self.conversas[:2])
                 estado = d.ler_estado(d.arquivo_do_estado(self.tmp / modo))
                 self.assertEqual(len(estado["grupos"]), 1)
-                self.assertEqual([v["relacao"] for v in estado["variantes"].values()], ["duplicata"])
+                # fase 7: a duplicata soma na forma do primeiro (o original), sem forma nova
+                self.assertEqual(estado["variantes"], {})
                 self.assertEqual({o["grupo_id"] for o in dest.ocorrencias_descoberta()}, set(estado["grupos"]))
+                self.assertEqual({o["candidato_id"] for o in dest.ocorrencias_descoberta()}, set(estado["grupos"]))
                 self.assertEqual((resumo["classes"]["novo"], resumo["juntados_na_rodada"]), (1, 1))
                 if modo == "automatico":  # 2 do observador, 2 do cético, 2 do classificador e 1 da 2ª passada
                     self.assertEqual(sum(u["chamadas"] for u in uso), 7)

@@ -229,12 +229,16 @@ class Tabela(unittest.TestCase):
         self.assertIn("pessoa_ocorrencia", tp.DO_APAGAR)
 
     def test_a_semantica_diz_o_acesso_restrito(self):
-        sem = semantica.carregar()
-        peca = next(v for k, v in sem.items() if k == "pessoa_ocorrencia") if "pessoa_ocorrencia" in sem else None
-        texto = json.dumps(peca or sem, ensure_ascii=False)
-        self.assertIn("restrito", texto)
-        self.assertIn("evidencia", texto)
-        self.assertIn("justificativa", texto)
+        """Fase 7: o teste olha a peça `pessoa_ocorrencia` (o `carregar` devolve {pecas, ...}); antes, olhava a
+        semântica inteira, e passava pelas outras peças mesmo sem a promessa da D117 nesta."""
+        peca = semantica.carregar()["pecas"]["pessoa_ocorrencia"]
+        acesso = semantica.texto(peca.get("acesso"))
+        self.assertTrue(acesso.lower().startswith("restrito"), acesso)
+        for palavra in ("evidência", "justificativa"):
+            self.assertIn(palavra, acesso)
+        self.assertEqual(set(peca["colunas"]) & {"evidencia", "justificativa"}, {"evidencia", "justificativa"})
+        for coluna in ("evidencia", "justificativa"):
+            self.assertIn("restrit", json.dumps(peca["colunas"][coluna], ensure_ascii=False).lower(), coluna)
 
     def test_a_plataforma_so_muda_quando_ha_texto_vencido(self):
         class Ex:

@@ -154,7 +154,7 @@ def versao_da_janela(conversas, catalogo, inicio: date, fim: date) -> str | None
 
 
 def _complementar(times: list[dict], empresa: dict | None, peso, oculta, ocultar, minimo: int = K,
-                  parceiro=lambda l: True, ordem=lambda l: l["grupo"]) -> None:
+                  parceiro=lambda l: True, ordem=lambda l: l["grupo"], pessoas=None) -> None:
     """S1 da 7a na 3c: a supressão complementar dentro de um item (ou de uma faixa). O recorte `empresa` é a soma dos
     grupos, então a célula escondida de um grupo sairia pela diferença. Se há célula escondida entre os `times`,
     escondem-se também as visíveis de menor `peso` (no empate, a primeira pelo nome do grupo) até as escondidas
@@ -162,12 +162,23 @@ def _complementar(times: list[dict], empresa: dict | None, peso, oculta, ocultar
     `peso(l)` é a contagem de pessoas por trás da célula; `oculta(l)` diz se ela está escondida; `ocultar(l)` a
     esconde com o motivo `complementar`; `parceiro(l)` diz se a visível pode ser escondida junto (no nível, a faixa
     com zero pessoas nunca é: fica à vista e não protege nada). `ordem(l)` desempata (o nome do grupo; outra tabela
-    sem pessoa que reaproveite a regra passa a própria chave)."""
+    sem pessoa que reaproveite a regra passa a própria chave).
+
+    Correção da fase 7: o conjunto escondido tem de ter `minimo` pessoas **distintas**. Aqui, os grupos de um recorte
+    são disjuntos (cada pessoa está num grupo só, e numa faixa só), e a soma dos pesos já conta pessoas distintas. Quem
+    reaproveita a regra com células que dividem pessoas (as formas e os meses dos shadow behaviors) passa `pessoas(l)`, o
+    conjunto das pessoas da célula, e a conta passa a ser a da união."""
     escondidas = [l for l in times if oculta(l)]
     if not escondidas:
         return
     visiveis = sorted((l for l in times if not oculta(l) and parceiro(l)), key=lambda l: (peso(l), ordem(l)))
-    while sum(peso(l) for l in escondidas) < minimo or len(escondidas) < 2:
+
+    def poucas() -> bool:
+        if pessoas is None:
+            return sum(peso(l) for l in escondidas) < minimo
+        return len(set().union(*(pessoas(l) for l in escondidas))) < minimo
+
+    while poucas() or len(escondidas) < 2:
         if not visiveis:
             if empresa is not None and not oculta(empresa):
                 ocultar(empresa)
@@ -271,6 +282,22 @@ def _cobertura(recortes, conversas, ocorrencias, inicio, fim, base) -> list[dict
     _complementar([l for l in linhas if l["recorte"] != EMPRESA],
                   next((l for l in linhas if l["recorte"] == EMPRESA), None),
                   lambda l: l["_peso"], lambda l: l["suprimida"], ocultar)
+
+    # fase 7: as métricas que saem das conversas (as razões, as fontes e as conduzidas) são de quem conversou; o k vale
+    # para as pessoas observadas, e não para as do cadastro. Com menos de `K` observadas, a linha fica (o cadastro e a
+    # faixa das observadas), mas as métricas saem sem valor, com a complementar entre os grupos pelas observadas
+    for l in linhas:
+        l["_metricas_ocultas"] = l["suprimida"] or l.get("_observadas", 0) < K
+
+    def sem_metricas(l: dict) -> None:
+        l.update(_metricas_ocultas=True, cobertura_julgada=None, nao_confiaveis=None, fontes=None, conduzidas=None)
+
+    for l in linhas:
+        if l["_metricas_ocultas"]:
+            sem_metricas(l)
+    _complementar([l for l in linhas if l["recorte"] != EMPRESA],
+                  next((l for l in linhas if l["recorte"] == EMPRESA), None),
+                  lambda l: l.get("_observadas", 0), lambda l: l["_metricas_ocultas"], sem_metricas)
     return linhas
 
 

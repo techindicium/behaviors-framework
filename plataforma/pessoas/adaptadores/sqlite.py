@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from tabelas_pessoas import (DA_EMPRESA, DESCOBERTA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS,
+from tabelas_pessoas import (COM_MES, DA_EMPRESA, DERIVADAS_DA_PESSOA, DESCOBERTA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS,
                              TABELAS_COM_TEXTO, Destino, ErroDoDestino, conferir_config, de_versao_anterior, tabelas_da_consulta)
 
 ACESSOS = "capacitacao_acesso_individual_registro"
@@ -179,12 +179,14 @@ class Adaptador(Destino):
                 afetadas = [t for t in DO_APAGAR
                             if c.execute(f"SELECT 1 FROM {t} WHERE pessoa_id = ? LIMIT 1", (pid,)).fetchone()]
                 if afetadas:
+                    # fase 7: as derivadas (sem `pessoa_id`) entram no registro e na limpeza do histórico
+                    com_derivadas = afetadas + list(DERIVADAS_DA_PESSOA)
                     if not c.execute("SELECT 1 FROM capacitacao_exclusao_registro WHERE pedido_id = ?",
                                      (p["pedido_id"],)).fetchone():  # o registro antes de apagar (N1)
                         linha = {"pedido_id": p["pedido_id"], "pedido_em": p["pedido_em"],
-                                 "executado_em": executado_em, "tabelas_afetadas": ",".join(afetadas),
+                                 "executado_em": executado_em, "tabelas_afetadas": ",".join(com_derivadas),
                                  "linhas_apagadas_em": None,
-                                 "expurgo_ate": self.expurgo_ate(executado_em, self.retencao_horas(afetadas)),
+                                 "expurgo_ate": self.expurgo_ate(executado_em, self.retencao_horas(com_derivadas)),
                                  "expurgo_confirmado_em": None if self.guarda_historico else executado_em}
                         c.execute(_merge("capacitacao_exclusao_registro", colunas, chave),
                                   _linhas(colunas, [linha])[0])
@@ -194,7 +196,7 @@ class Adaptador(Destino):
                             c.execute(f"UPDATE {ACESSOS} SET pessoa_id = NULL WHERE pessoa_id = ?", (pid,))
                         else:
                             c.execute(f"DELETE FROM {t} WHERE pessoa_id = ?", (pid,))
-                    limpar.update(afetadas)
+                    limpar.update(com_derivadas)
                 # B5: a marca depois de todos os DELETE (e no registro que ficou sem ela)
                 c.execute("UPDATE capacitacao_exclusao_registro SET linhas_apagadas_em = ? WHERE pedido_id = ? "
                           "AND linhas_apagadas_em IS NULL", (executado_em, p["pedido_id"]))
@@ -228,6 +230,14 @@ class Adaptador(Destino):
                 c.executemany(_merge(nome, colunas, chave), _linhas(colunas, dados[nome]))
 
         self._transacao("os agregados não entraram", passos)
+
+    def meses_dos_agregados(self) -> list[str]:
+        c = self.conectar()
+        try:
+            return sorted({str(r[0])[:10] for t in COM_MES
+                           for r in c.execute(f"SELECT DISTINCT mes_ref FROM {t}") if r[0] is not None})
+        finally:
+            c.close()
 
     def julgadas(self, conversa_ids: list[str]) -> dict[str, tuple]:
         c = self.conectar()

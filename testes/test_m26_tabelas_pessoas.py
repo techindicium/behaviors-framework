@@ -321,9 +321,11 @@ class Sqlite3b(unittest.TestCase):
         # B2: o SQLite não guarda histórico; o expurgo é o próprio apagar, e já sai confirmado; B5: a marca das
         # linhas apagadas, na mesma transação
         self.assertFalse(self.d.guarda_historico)
+        # fase 7: as derivadas (a descoberta e os agregados com mês) entram no registro
         self.assertEqual(registro, [("a" * 32, "2026-11-20", "2026-11-21T06:00:00Z",
                                      "pessoa,conversa_julgada,pessoa_ocorrencia,pessoa_nivel_observado,"
-                                     "capacitacao_acesso_individual_registro", "2026-11-21T06:00:00Z",
+                                     "capacitacao_acesso_individual_registro," + ",".join(tp.DERIVADAS_DA_PESSOA),
+                                     "2026-11-21T06:00:00Z",
                                      "2026-11-21T06:00:00Z", "2026-11-21T06:00:00Z")])
         self.assertEqual(self.d.pendentes_de_expurgo(), [])
         self.assertNotIn(p, json.dumps(registro))
@@ -415,6 +417,22 @@ class Plataforma(unittest.TestCase):
         self.ex = Anotador()
         self.d = databricks.Adaptador({"catalogo": "cat_teste", "schema": "sch_teste", "texto_livre": "nao"}, self.ex)
 
+    def test_os_meses_dos_agregados_sem_repetir(self):
+        """Fase 7: os `mes_ref` já publicados nas três tabelas da empresa com mês, numa leitura só."""
+        import datetime as dt
+
+        class Meses(Anotador):
+            def sql(self, texto, parametros=None):
+                super().sql(texto, parametros)
+                return [(dt.date(2026, 11, 30),), ("2026-10-31",), (None,), (dt.date(2026, 11, 30),)]
+        self.ex = Meses()
+        self.d = databricks.Adaptador({"catalogo": "cat_teste", "schema": "sch_teste"}, self.ex)
+        self.assertEqual(self.d.meses_dos_agregados(), ["2026-10-31", "2026-11-30"])
+        (texto, parametros), = self.ex.sql_feito
+        self.assertIsNone(parametros)
+        for t in tp.COM_MES:
+            self.assertIn(f"SELECT DISTINCT mes_ref FROM `cat_teste`.`sch_teste`.`{t}`", texto)
+
     def test_nao_aceita_texto_livre(self):
         with self.assertRaises(ValueError):
             databricks.Adaptador({"catalogo": "c", "schema": "s", "texto_livre": "sim"}, self.ex)
@@ -503,7 +521,8 @@ class Plataforma(unittest.TestCase):
         self.assertEqual(self.ex.temporarias["pessoas_carga_capacitacao_exclusao_registro"],
                          [{"pedido_id": "f" * 32, "pedido_em": "2026-11-20", "executado_em": AGORA,
                            "tabelas_afetadas": "pessoa,conversa_julgada,pessoa_nivel_observado,"
-                                               "descoberta_ocorrencia,capacitacao_acesso_individual_registro",
+                                               "descoberta_ocorrencia,capacitacao_acesso_individual_registro,"
+                                               + ",".join(tp.DERIVADAS_DA_PESSOA),
                            "linhas_apagadas_em": None,
                            "expurgo_ate": "2026-12-19T12:00:00Z", "expurgo_confirmado_em": None}])
         # N1: o registro sai antes de apagar
@@ -520,11 +539,14 @@ class Plataforma(unittest.TestCase):
                          "NULL WHERE pessoa_id = :p")
         self.assertEqual(self.ex.sql_feito[i][1], {"p": p})
         self.assertFalse(any("DELETE" in t and "capacitacao_acesso" in t for t in textos))
-        # B2: a limpeza do histórico de cada tabela afetada, no fim, sem forçar a retenção nem mexer em propriedade
+        # B2: a limpeza do histórico de cada tabela afetada, no fim, sem forçar a retenção nem mexer em propriedade;
+        # fase 7: também as derivadas, que não têm `pessoa_id` e contavam a pessoa
         vacuum = [t for t in textos if t.startswith("VACUUM")]
         self.assertEqual(vacuum, [f"VACUUM `cat_teste`.`sch_teste`.`{t}`" for t in sorted(
             ["pessoa", "conversa_julgada", "pessoa_nivel_observado", "descoberta_ocorrencia",
-             "capacitacao_acesso_individual_registro"])])
+             "capacitacao_acesso_individual_registro", *tp.DERIVADAS_DA_PESSOA])])
+        self.assertFalse(any(t.startswith("DELETE") and any(f"`{d}`" in t for d in tp.DERIVADAS_DA_PESSOA)
+                             for t in textos))  # nelas, nada se apaga: a conta muda na publicação seguinte
         self.assertGreater(textos.index(vacuum[0]), max(deletes))
         self.assertFalse(any(t.startswith("REORG") for t in textos))  # nenhuma tabela com vetores de exclusão
         self.assertFalse(any("RETAIN" in t or "SET TBLPROPERTIES" in t or "ALTER TABLE" in t for t in textos))
@@ -539,8 +561,12 @@ class Plataforma(unittest.TestCase):
         limpeza = [t for t in textos if t.startswith(("REORG", "VACUUM"))]
         n = "`cat_teste`.`sch_teste`"
         self.assertEqual(limpeza, [f"VACUUM {n}.`capacitacao_acesso_individual_registro`",
+                                   f"VACUUM {n}.`capacitacao_cobertura`", f"VACUUM {n}.`capacitacao_nivel`",
+                                   f"VACUUM {n}.`capacitacao_pratica`",
                                    f"REORG TABLE {n}.`conversa_julgada` APPLY (PURGE)",
-                                   f"VACUUM {n}.`conversa_julgada`", f"VACUUM {n}.`descoberta_ocorrencia`",
+                                   f"VACUUM {n}.`conversa_julgada`", f"VACUUM {n}.`descoberta_candidato`",
+                                   f"VACUUM {n}.`descoberta_forma`", f"VACUUM {n}.`descoberta_ocorrencia`",
+                                   f"VACUUM {n}.`descoberta_variante`",
                                    f"REORG TABLE {n}.`pessoa` APPLY (PURGE)", f"VACUUM {n}.`pessoa`",
                                    f"VACUUM {n}.`pessoa_nivel_observado`"])
         self.assertFalse(any("SET TBLPROPERTIES" in t or "ALTER TABLE" in t for t in textos))

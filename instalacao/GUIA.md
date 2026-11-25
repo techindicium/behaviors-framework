@@ -53,9 +53,23 @@ O job cria as que faltam, todas com camada semântica (`plataforma/pessoas/seman
 
 O pedido entra no cadastro no campo `apagar` da pessoa, com o dia do pedido (`AAAA-MM-DD`). A coleta da pessoa para, e ela sai da `pessoa`. A carga seguinte:
 - tira as linhas da pessoa das quatro tabelas individuais e da `descoberta_ocorrencia`, e os arquivos dela no armazenamento restrito (as conversas, as consultas, a pasta de trabalho do juiz);
-- republica a descoberta na hora, sem o que vinha das conversas da pessoa;
+- limpa o histórico das tabelas individuais e também das derivadas, que não têm a pessoa mas a contavam (as três da descoberta e as três da empresa com mês);
 - deixa o registro de acessos com a linha, mas sem o pseudônimo;
-- grava a prova em `capacitacao_exclusao_registro`, sem de quem era.
+- grava a prova em `capacitacao_exclusao_registro`, sem de quem era. As tabelas derivadas entram em `tabelas_afetadas`.
+
+**Limpar e atrasar.** O apagar **não republica** nada sozinho. Se a carga republicasse só por causa dele, bastaria comparar o número de antes com o de depois para saber quanto vinha da pessoa. A conta sem ela sai na publicação normal seguinte, misturada com as conversas novas:
+- **a descoberta** só é republicada quando uma rodada consolida;
+- **as tabelas da empresa** seguem a regra dos meses. O mês que nunca saiu sai. O mês fechado há mais de `congela_mes_dias` dias (padrão 7, contados do fim do mês) congela e não se republica mais, nem com dado novo nem depois de um apagar. O mês aberto só se republica quando a carga grava uma conversa nova dentro da janela de 90 dias dele. O resumo da carga diz os meses que saíram e por que os outros ficaram (`congelado`, `sem_dado_novo`). A `capacitacao_frente`, sem mês e sem pessoa, sai em toda carga;
+- **o histórico das derivadas** é limpo em toda carga, com a retenção da plataforma, para que a versão de antes de cada publicação também suma.
+
+O `congela_mes_dias` está na configuração do job (um inteiro de 0 em diante). O exemplo de implantação não tem variável para ele, então vale o padrão.
+
+**O risco que fica** (a confirmar pelo dono do produto):
+- Quem viu o painel antes do apagar e o vê depois da publicação seguinte ainda compara os dois números. A diferença, porém, vem misturada com as conversas novas, e as células pequenas continuam suprimidas.
+- O mês congelado guarda para sempre a conta com a pessoa: só a soma, nunca a pessoa.
+- Se nenhuma rodada da descoberta consolidar (sem conversa nova, sem amostra ou à espera da sessão), a descoberta publicada guarda a conta com a pessoa até a próxima consolidação. Os rascunhos de behavior, no armazenamento restrito, seguem o mesmo prazo.
+- As linhas de meses fechados da `descoberta_forma` são recalculadas a cada consolidação. Quando um apagar cai entre duas consolidações sem conversa nova naquele mês, a diferença no mês fechado pode isolar a pessoa. A proposta é congelá-los como os agregados.
+- Até a retenção passar, a versão de antes da publicação se lê pelo histórico.
 
 **O que veio de fora do módulo fica fora do apagar.** A prática que sobe pelo registro de um plugin (como o BEP) continua no registro dele, com o apagar de lá.
 
