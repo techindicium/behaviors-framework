@@ -15,14 +15,16 @@ Só o admin grava esses segredos, num terminal à parte, e ninguém lê o valor.
 
 **O horário sobe pausado** e fica assim até o admin ligar.
 
-## 2. As 17 tabelas
+## 2. As 18 tabelas
 
 O job cria as que faltam, todas com camada semântica (`plataforma/pessoas/semantica/`):
 - **o catálogo:** `comportamento_catalogo`, os behaviors das pessoas;
 - **as quatro individuais**, só pelo pseudônimo: `pessoa`, `conversa_julgada`, `pessoa_ocorrencia` e `pessoa_nivel_observado`;
 - **as quatro da empresa**, sem pessoa, com os grupos pequenos suprimidos: `capacitacao_pratica`, `capacitacao_nivel`, `capacitacao_cobertura` e `capacitacao_frente`;
 - **as cinco de controle:** a carga (`capacitacao_carga_estado`), as recusadas (`capacitacao_carga_recusada`), a prova da exclusão (`capacitacao_exclusao_registro`, §4), o registro de cada leitura individual (`capacitacao_acesso_individual_registro`) e o custo de cada rodada (`capacitacao_carga_custo`);
-- **as três da descoberta:** `descoberta_candidato` e `descoberta_variante`, o que o time de enablement lê, sem pessoa nem conversa, e `descoberta_ocorrencia`, individual, que entra no apagar.
+- **as quatro da descoberta:** `descoberta_candidato`, `descoberta_variante` e `descoberta_forma` (D122: quantas vezes cada forma de um padrão apareceu, por mês e na janela, com a supressão na escrita), o que o time de enablement lê, sem pessoa nem conversa, e `descoberta_ocorrencia`, individual, que entra no apagar.
+
+**O k das formas** (`descoberta.k_formas` na configuração do job; padrão 3, o mesmo do grupo, a confirmar pelo dono do produto): a forma com menos de *k* pessoas distintas sai sem número na `descoberta_forma`. Só aceita 3 ou mais. Com 5, quase toda forma de um grupo de 3 a 4 pessoas fica oculta. O exemplo de implantação não tem variável para ele: fica o padrão.
 
 **Toda medida diz o que não mede:** não é proficiência testada, desempenho nem valor de negócio. Isso vai ao comentário da coluna, que o assistente de dados lê.
 

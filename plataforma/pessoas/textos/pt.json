@@ -296,7 +296,10 @@
     "nota_area": "Compara a área com a empresa, nunca com outra área. O que está oculto não entra em nenhuma conta.",
     "relacao_original": "original",
     "formas_n": "Formas agrupadas · {n}",
-    "formas_nota": "O classificador juntou {n} formas parecidas neste padrão. As contagens são do grupo inteiro: a tabela publicada não conta por forma.",
+    "formas_nota": "O classificador juntou {n} formas parecidas neste padrão. Cada forma mostra em quantas conversas do sorteio apareceu e a parte dela no grupo; uma conversa com duas formas conta nas duas. A forma com poucas pessoas fica oculta, e às vezes outra sai junto, para a soma não revelar a oculta.",
+    "forma_contagem": "{n} no sorteio · {p}% do grupo · {q}",
+    "forma_contagem_curta": "{n} · {p}%",
+    "forma_oculta": "oculta, para proteger poucas pessoas",
     "formas_ver": "Ver as {n} formas agrupadas",
     "formas_ver_de": "Ver as formas de {b}",
     "formas_esconder": "Esconder as formas",
@@ -340,6 +343,10 @@
     "07_shadow_formas": {
       "titulo": "Behaviors: as formas de um shadow behavior",
       "descricao": "As formas alternativas que o classificador juntou a um padrão da descoberta, em paráfrase."
+    },
+    "07b_shadow_formas_contagem": {
+      "titulo": "Behaviors: a contagem de cada forma dos shadow behaviors",
+      "descricao": "Em quantas conversas do sorteio cada forma de um padrão da descoberta apareceu, no total da janela, a parte dela no grupo e as pessoas em faixa. A forma com poucas pessoas sai oculta, sem número, e às vezes outra sai junto. Sem pessoa, conversa, área nem dia."
     },
     "08_detalhe_behavior": {
       "titulo": "Behaviors: o detalhe de um behavior",

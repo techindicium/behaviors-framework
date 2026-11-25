@@ -21,6 +21,7 @@
   {"id": "05_insights", "arquivo": "consultas/agregado/05_insights.sql", "acesso": "agregado", "parametros": ["grupo", "mes_ref", "mes_ref_antes"]},
   {"id": "06_shadow", "arquivo": "consultas/agregado/06_shadow.sql", "acesso": "agregado", "parametros": []},
   {"id": "07_shadow_formas", "arquivo": "consultas/agregado/07_shadow_formas.sql", "acesso": "agregado", "parametros": ["grupo_id"]},
+  {"id": "07b_shadow_formas_contagem", "arquivo": "consultas/agregado/07b_shadow_formas_contagem.sql", "acesso": "agregado", "parametros": []},
   {"id": "08_detalhe_behavior", "arquivo": "consultas/agregado/08_detalhe_behavior.sql", "acesso": "agregado", "parametros": ["comportamento", "mes_ref", "mes_ref_antes"]},
   {"id": "10_trechos_behavior", "arquivo": "consultas/individual/10_trechos_behavior.sql", "acesso": "individual", "parametros": ["comportamento", "janela_inicio", "mes_ref"]},
   {"id": "11_trechos_shadow", "arquivo": "consultas/individual/11_trechos_shadow.sql", "acesso": "individual", "parametros": ["grupo_id"]}

@@ -225,6 +225,29 @@ O idioma das saídas é a chave `idioma` (`pt`, o padrão, ou `en`). Os textos d
 
 **A descoberta sintética** (`descoberta_sintetica.py`) preenche essas linhas, para a demonstração, com padrões, formas, trechos e porquês fictícios, escolhidos por hash. O job a roda com `--sintetico S:P[:M]` só num destino sem descoberta de verdade, sem restrito **e** sem cadastro. Nunca com o cadastro fechado. Com `M` (de 1 a 12), a janela é de `M` meses inteiros, até 2026-11-30. Sem `M`, as linhas do sintético são as de antes.
 
+## A contagem por forma (`descoberta_forma`, D122)
+
+Quantas vezes cada forma de um padrão publicado apareceu. É o que o time de enablement lê, como a `descoberta_candidato` e a `descoberta_variante`: sem pessoa, área, time, conversa nem `ref`. A conta sai da `descoberta_ocorrencia`, que já guarda a forma em `candidato_id` (o `grupo_id` no original, a `variante_id` numa forma juntada); não há coluna nova nela. Ela é recalculada a cada publicação (`descoberta.publicar`, pela `contar_formas`), também na republicação depois de um pedido de apagar: a forma de quem pediu sai da conta.
+
+| Coluna | O que é |
+|---|---|
+| `grupo_id`, `forma_id` | o grupo e a forma: o próprio `grupo_id` no original, a `variante_id` numa forma juntada |
+| `forma_tipo` | `original` ou `variante` |
+| `recorte`, `mes_ref` | `mes`: o mês (o primeiro dia dele); `janela`: o total de tudo que a descoberta guarda, com o `mes_ref` igual ao `ultimo_mes` do grupo. **A linha do total se distingue pelo `recorte`**, nunca pelo `mes_ref` |
+| `ocorrencias_sorteio` | as conversas do sorteio em que a forma apareceu (E3). Uma conversa com duas formas conta nas duas |
+| `pct_do_grupo` | só na janela: a parte da forma no `ocorrencias_sorteio` do grupo, em pontos inteiros |
+| `pessoas_distintas` | as pessoas de todas as origens, na faixa da `descoberta_candidato` |
+| `suprimida`, `motivo_supressao` | a célula oculta sai sem os três números, e o motivo publicado é sempre `protecao` |
+
+**O universo:** só o grupo `visivel` ou `ja_no_catalogo` com 3 pessoas ou mais. O alerta, o grupo retido e o promovido abaixo de 3 não têm linha. A forma crítica do catálogo, que só sai como alerta, nunca tem linha, mas conta como célula escondida na supressão (ela soma no grupo). A forma sem ocorrência não tem linha.
+
+**A supressão é na escrita** (`k` = `descoberta.k_formas`, padrão 3; só endurece):
+- a célula com menos de *k* pessoas distintas fica sem número;
+- a complementar, com a regra dos agregados (`agregados._complementar`: as escondidas somam *k* pessoas e são ao menos duas), repetida até nada mudar: entre as formas de cada lado (`parece`), porque a `descoberta_candidato` publica as ocorrências boas e más do grupo, que são as somas das formas de cada lado; entre as formas do grupo, cuja soma é o grupo; e entre os meses de uma forma, com a janela como total;
+- a forma com a janela escondida não tem linha por mês: a janela dela pode já ser pública, e os meses a repartiriam.
+
+O teste (`testes/test_d122_descoberta_forma.py`) prova, por álgebra exata, que nenhuma combinação das linhas publicadas com o que a `descoberta_candidato` publica fixa uma célula escondida que ela sozinha já não fixasse.
+
 ## A telemetria (fase 3 do framework)
 
 A coleta lê as conversas da telemetria, pela interface de `plataforma/monitoramento` (`interface.Fonte`). Todo adaptador tem as duas operações:

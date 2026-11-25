@@ -34,6 +34,8 @@ O que as pessoas já fazem com a IA e o catálogo ainda não mapeia. Nesta ordem
   o grupo com 3 pessoas (`K_PESSOAS`), o alerta liberado e o `ja_no_catalogo` com 3 pessoas (E8). O grupo publicado
   traz as ocorrências do sorteio por `parece` (a boa e a má do mesmo behavior não se misturam numa conta só; 3e-r1),
   e o `ja_no_catalogo` publicado traz as formas dele, com o motivo do encaixe;
+- `descoberta_forma` (D122, `contar_formas`) conta cada forma desses grupos, por mês e na janela, com a supressão na
+  escrita (o `k_formas`, a complementar entre as formas e entre os meses); a forma crítica nunca tem linha;
 - o alerta crítico sai com 1 ocorrência, sem área, pessoa, contagem, dia nem `ref`, e só quando a amostra acumulada
   desde o último alerta tem 5 pessoas (`K_ALERTA`); senão, fica retido para a rodada seguinte (E2, decisão da
   orquestradora). Leva só o mês;
@@ -58,6 +60,7 @@ import shutil
 import unicodedata
 from pathlib import Path
 
+import agregados
 import catalogo
 import contrato
 import mascara
@@ -89,6 +92,11 @@ AMOSTRA = 5             # 1 em 5
 VEZES_MINIMAS = 4       # mensagens da pessoa
 K_PESSOAS = 3           # E8: o grupo (e o `ja_no_catalogo`) aparece com 3 pessoas distintas
 K_ALERTA = 5            # E2: o alerta sai quando a amostra desde o último alerta tem 5 pessoas
+# D122: a célula da `descoberta_forma` com menos de K_FORMAS pessoas distintas sai sem número. O padrão é o do grupo
+# (A_CONFIRMAR pelo dono do produto); a Instalação só endurece (`descoberta.k_formas` na configuração)
+K_FORMAS = K_PESSOAS
+RECORTES_FORMA = ("mes", "janela")
+PROTECAO = "protecao"
 MAX_PADROES = 5
 # E6, revista na 3e-r1: a cópia é em palavras (minúsculas, sem acento, sem pontuação). A régua de 12 caracteres
 # recusava trecho banal ("um relatorio", " de cobranca") e derrubou os shadows de risco da rodada sintética r1
@@ -1138,14 +1146,17 @@ def recontar(estado: dict, ocorrencias: list[dict], times: dict[str, str | None]
 def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config: dict | None = None,
              sal=None) -> dict:
     """Reconta, libera os alertas retidos quando a amostra desde o último alerta tem `K_ALERTA` pessoas (E2) e troca
-    as duas tabelas que o enablement lê. Devolve o resumo, só com contagens.
+    as três tabelas que o enablement lê (a `descoberta_forma` desde a D122, pela `contar_formas`, com o `k_formas` da
+    configuração). Devolve o resumo, só com contagens.
 
     O mês do alerta (I1): o `primeiro_mes` do grupo só quando aquele mês teve `K_ALERTA` pessoas amostradas; senão,
     o alerta leva `desde_mes`, o primeiro mês da janela do lote, que no todo tem `K_ALERTA` pessoas.
 
     O sal só é pedido quando há alerta de forma crítica do catálogo a publicar: o id da linha é o HMAC dele (S2)."""
     tabela, afrouxados = tabela_de_niveis(config)
-    contagem = recontar(estado, destino.ocorrencias_descoberta(), pessoas_time, tabela)
+    k = k_formas(config)
+    ocorrencias = destino.ocorrencias_descoberta()
+    contagem = recontar(estado, ocorrencias, pessoas_time, tabela)
     alertas = estado["alertas"]
     alertas["pessoas_desde"] = sorted({p for p in alertas["pessoas_desde"] if p in pessoas_time})
     por_mes = {m: sorted({p for p in ps if p in pessoas_time}) for m, ps in alertas["pessoas_por_mes"].items()}
@@ -1234,8 +1245,12 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
                            "descricao": None if com_area else v["descricao"], "risco_tipo": v["risco_tipo"],
                            "risco_nivel": "critico", "primeiro_mes": mes["primeiro_mes"],
                            "desde_mes": mes["desde_mes"]})
-    destino.publicar_descoberta({"descoberta_candidato": candidatos, "descoberta_variante": variantes})
+    # D122: a contagem por forma, só dos grupos visíveis, já com a supressão (a forma crítica nunca tem linha)
+    formas = contar_formas(estado, ocorrencias, candidatos, contagem, criticas, k)
+    destino.publicar_descoberta({"descoberta_candidato": candidatos, "descoberta_variante": variantes,
+                                 "descoberta_forma": formas})
     return {"grupos": len(estado["grupos"]), "publicados": sum(c["publicado_como"] == "visivel" for c in candidatos),
+            "formas_linhas": len(formas), "formas_suprimidas": sum(f["suprimida"] for f in formas),
             "alertas_publicados": sum(c["publicado_como"] == "alerta" for c in candidatos),
             "alertas_liberados_agora": liberados_agora, "alertas_sem_parafrase": sem_parafrase,
             "alertas_retidos": 0 if liberados_agora else len(pendentes),
@@ -1252,6 +1267,140 @@ def _variantes(estado: dict, gid: str, fora=()) -> list[dict]:
              "encaixe_motivo": v.get("encaixe_motivo") if v["relacao"] == "catalogo" else None,
              "versao_descoberta": v.get("versao_descoberta")}
             for vid, v in sorted(estado["variantes"].items()) if v["grupo_id"] == gid and vid not in fora]
+
+
+# ------------------------------------------------------------------------------------------------ D122: as formas
+
+# as colunas de `descoberta_forma`, na ordem da tabela (`tabelas_pessoas` as repete; há teste)
+COLUNAS_FORMA = (
+    ("grupo_id", "texto"), ("forma_id", "texto"), ("forma_tipo", "texto"), ("recorte", "texto"), ("mes_ref", "data"),
+    ("ocorrencias_sorteio", "inteiro"), ("pct_do_grupo", "inteiro"), ("pessoas_distintas", "texto"),
+    ("suprimida", "logico"), ("motivo_supressao", "texto"))
+
+
+def k_formas(config: dict | None = None) -> int:
+    """O k da `descoberta_forma` (`descoberta.k_formas`): um inteiro de `K_FORMAS` em diante. Mais baixo, ou fora do
+    tipo, é recusado: a Instalação só endurece."""
+    v = (config or {}).get("k_formas", K_FORMAS)
+    if isinstance(v, bool) or not isinstance(v, int) or v < K_FORMAS:
+        raise ValueError(f"descoberta.k_formas: um inteiro de {K_FORMAS} em diante (a Instalação só endurece)")
+    return v
+
+
+def _pontos(num: int, den: int) -> int | None:
+    """A parte em pontos percentuais inteiros, arredondada para cima no meio (como `agregados.pontos`)."""
+    return (200 * num + den) // (2 * den) if den else None
+
+
+def _celula(gid: str, fid: str, tipo: str, recorte: str, mes: str, occ: list[dict], parece, publica: bool,
+            k: int) -> dict:
+    pessoas = len({o["pessoa_id"] for o in occ})
+    return {"grupo_id": gid, "forma_id": fid, "forma_tipo": tipo, "recorte": recorte, "mes_ref": mes,
+            "_ocorr": len({o["conversa_id"] for o in occ if o["motivo"] == "sorteio"}), "_pessoas": pessoas,
+            "_parece": parece, "_publica": publica, "suprimida": pessoas < k,
+            "_motivo": "menos_de_k_pessoas" if pessoas < k else None}
+
+
+def contar_formas(estado: dict, ocorrencias: list[dict], candidatos: list[dict], contagem: dict[str, dict],
+                  criticas: dict[str, dict], k: int = K_FORMAS, motivos_internos: bool = False) -> list[dict]:
+    """D122: as linhas de `descoberta_forma`, já com a supressão (é na escrita, nunca na tela).
+
+    - **o universo:** só o grupo publicado como `visivel` ou `ja_no_catalogo`, e com `K_PESSOAS` pessoas ou mais (o
+      promovido abaixo disso, que a `descoberta_candidato` mostra, fica de fora). O alerta e o grupo retido não têm
+      linha;
+    - **as formas:** o original (a ocorrência dele tem o `grupo_id` em `candidato_id`; o `ja_no_catalogo` não tem) e
+      cada variante publicada (a `variante_id` em `candidato_id`). A forma sem ocorrência não tem linha;
+    - **o grão:** uma linha por forma e mês (`recorte` `mes`, o `mes_ref` é o primeiro dia do mês) e uma pelo total da
+      janela (`recorte` `janela`, o `mes_ref` é o `ultimo_mes` do grupo). A janela é a da `descoberta_ocorrencia`;
+    - **a conta:** as conversas do sorteio (E3) e as pessoas distintas de todas as origens (o K protege a pessoa, como
+      no grupo). A `pct_do_grupo`, só na janela, é a parte do `ocorrencias_sorteio` do grupo;
+    - **a célula** com menos de `k` pessoas distintas sai sem número (`menos_de_k_pessoas`);
+    - **a supressão complementar** (`agregados._complementar`, as escondidas somando `k` pessoas e sendo ao menos
+      duas), repetida até nada mudar: (1) entre as janelas das formas de cada `parece`, porque a `descoberta_candidato`
+      publica as ocorrências boas e más do grupo, que são as somas das formas de cada lado (a `descoberta_variante` diz
+      o lado de cada uma); (2) entre as janelas de todas as formas do grupo, cuja soma é o grupo publicado; (3) entre os
+      meses de uma forma, com a janela como total. A forma com a janela escondida não tem linha por mês: a janela dela
+      pode já ser pública (a única forma de um lado é a soma boa ou má do grupo), e os meses a repartiriam. A forma
+      crítica do catálogo (`criticas`), que só sai como alerta, entra nas contas como célula escondida e nunca tem
+      linha;
+    - **o motivo publicado** é `protecao`, para não dar um teto à célula; `motivos_internos` só serve aos testes."""
+    por_candidato: dict[str, list[dict]] = {}
+    for o in ocorrencias:
+        por_candidato.setdefault(o["candidato_id"], []).append(o)
+    por_grupo: dict[str, list[dict]] = {}   # as janelas de cada grupo (também a da forma crítica)
+    por_forma: list[tuple[dict, list[dict]]] = []   # (a janela, os meses) de cada forma publicada
+    for cand in candidatos:
+        gid = cand["grupo_id"]
+        if cand["publicado_como"] not in ("visivel", "ja_no_catalogo") or contagem[gid]["pessoas"] < K_PESSOAS:
+            continue
+        g, c = estado["grupos"][gid], contagem[gid]
+        formas = [(gid, "original", g["parece"], True)] if g["titulo"] is not None else []
+        formas += [(v["variante_id"], "variante", v["parece"], True) for v in _variantes(estado, gid, fora=criticas)]
+        formas += [(vid, "variante", v["parece"], False) for vid, v in sorted(criticas.items()) if v["grupo_id"] == gid]
+        for fid, tipo, parece, publica in formas:
+            occ = por_candidato.get(fid, [])
+            if not occ:
+                continue
+            janela = _celula(gid, fid, tipo, "janela", c["ultimo_mes"], occ, parece, publica, k)
+            if not publica:  # a forma crítica: só a conta, sempre escondida
+                janela.update(suprimida=True, _motivo="critica")
+            por_grupo.setdefault(gid, []).append(janela)
+            if publica:
+                meses: dict[str, list[dict]] = {}
+                for o in occ:
+                    meses.setdefault(_mes(o["dia"]), []).append(o)
+                por_forma.append((janela, [_celula(gid, fid, tipo, "mes", m, os_, parece, True, k)
+                                           for m, os_ in sorted(meses.items())]))
+
+    def peso(l):
+        return l["_pessoas"]
+
+    def oculta(l):
+        return l["suprimida"]
+
+    def ocultar(l):
+        l["suprimida"], l["_motivo"] = True, l["_motivo"] or "complementar"
+
+    def forma_antes(l):
+        return l["_ocorr"], l["forma_id"]
+
+    def mes_antes(l):
+        return l["_ocorr"], l["mes_ref"]
+
+    def passo() -> int:
+        antes = sum(oculta(l) for ls in por_grupo.values() for l in ls) + sum(
+            oculta(m) for _, ms in por_forma for m in ms)
+        for janelas in por_grupo.values():
+            # cada lado primeiro (a soma dele está na descoberta_candidato); depois o grupo, que é a soma dos dois
+            for lado in sorted({str(l["_parece"]) for l in janelas}):
+                agregados._complementar([l for l in janelas if str(l["_parece"]) == lado], None, peso, oculta, ocultar,
+                                        minimo=k, ordem=forma_antes)
+            agregados._complementar(janelas, None, peso, oculta, ocultar, minimo=k, ordem=forma_antes)
+        for janela, meses in por_forma:
+            agregados._complementar(meses, janela, peso, oculta, ocultar, minimo=k, ordem=mes_antes)
+        depois = sum(oculta(l) for ls in por_grupo.values() for l in ls) + sum(
+            oculta(m) for _, ms in por_forma for m in ms)
+        return depois - antes
+
+    while passo():
+        pass
+    linhas = []
+    for janela, meses in por_forma:
+        total = contagem[janela["grupo_id"]]["ocorrencias_sorteio"]
+        # a forma com a janela escondida não tem linha por mês: o total dela pode já ser público (a única forma de um
+        # lado é a soma boa ou má do grupo), e os meses o repartiriam
+        for l in [janela] + (meses if not janela["suprimida"] else []):
+            visivel = not l["suprimida"]
+            motivo = None if visivel else (l["_motivo"] if motivos_internos else PROTECAO)
+            linhas.append({
+                "grupo_id": l["grupo_id"], "forma_id": l["forma_id"], "forma_tipo": l["forma_tipo"],
+                "recorte": l["recorte"], "mes_ref": l["mes_ref"],
+                "ocorrencias_sorteio": l["_ocorr"] if visivel else None,
+                "pct_do_grupo": _pontos(l["_ocorr"], total) if visivel and l["recorte"] == "janela" else None,
+                "pessoas_distintas": faixa_pessoas(l["_pessoas"]) if visivel else None,
+                "suprimida": not visivel, "motivo_supressao": motivo})
+    linhas.sort(key=lambda l: (l["grupo_id"], l["forma_id"], RECORTES_FORMA.index(l["recorte"]), l["mes_ref"]))
+    return [{c: l[c] for c, _ in COLUNAS_FORMA} for l in linhas]
 
 
 # as colunas de `descoberta_candidato`, na ordem da tabela (`tabelas_pessoas` as repete; há teste)

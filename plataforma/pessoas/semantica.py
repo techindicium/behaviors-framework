@@ -6,7 +6,8 @@ formato `semantica/1`, e confere que cada tabela de `tabelas_pessoas.TABELAS` es
 - `agregados.json`: as tabelas sem pessoa: `comportamento_catalogo` e os quatro agregados da empresa;
 - `controle.json`: as cinco tabelas de controle (a carga, as recusadas, o registro da exclusão, o do acesso individual
   e o custo);
-- `descoberta.json`: o que o time de enablement lê da descoberta (`descoberta_candidato`, `descoberta_variante`). A
+- `descoberta.json`: o que o time de enablement lê da descoberta (`descoberta_candidato`, `descoberta_variante` e,
+  desde a D122, `descoberta_forma`, a única daqui com medida e com o `en` preenchido). A
   `descoberta_ocorrencia`, individual, fica em `individuais.json` (E1 da 7a na 3e).
 
 O formato é o de `plataforma/tabelas/semantica.json` (descrição, grão, chave, relações, dimensões e cada coluna com
