@@ -1,12 +1,12 @@
 # Estado da construção
 
-**Última atualização:** 2026-11-25, fases 3 a 6, a junção e a D122 na `construcao`; a fase 7 (a crítica por outra sessão) é a próxima.
+**Última atualização:** 2026-11-25, a crítica da fase 7 e as correções na `construcao`, com as tabelas e as colunas em inglês; a fase 8 (o teste na Instalação de teste, com o dono do produto) é a próxima.
 
 ## Onde está
 
 - **Branch:** `construcao`, a partir da `main` (o histórico extraído do `techindicium/bep`, branch `fatia-15`, commit 1a9a872, por `git filter-repo`).
 - **Remoto:** `techindicium/behaviors-framework` (privado; criado como behaviors-pessoas e renomeado em 2026-11-25). A `main` só recebe por PR, mesclado pelo dono do produto.
-- **Suíte:** 1020 testes, OK (Python 3.13, Windows), com as fases 3 a 6, a junção e a D122.
+- **Suíte:** 1085 testes, OK (Python 3.13, Windows), com as correções da fase 7 e os nomes em inglês.
 - **Pasta local:** `behaviors-framework/` (renomeada da `behaviors-pessoas/` em 2026-11-25).
 
 ## As fases
@@ -19,7 +19,7 @@
 | 4 | O modelo pela conta da empresa, com o modo de sessão e o custo por rodada | **feita**; a prova real fica na fase 8 |
 | 5 | Skills `configurar` (8 passos, terminando na verificação) e `construir-behavior` | **feita**; a verificação real fica na fase 8 |
 | 6 | O painel no assistente de dados, com as consultas prontas | **feita**; a ligação ao vivo fica para a fase 8 |
-| 7 | Crítica adversarial por outra sessão (pedido abaixo) | a fazer |
+| 7 | Crítica adversarial por outra sessão (pedido abaixo) | **feita**: 0 bloqueantes, 12 importantes e 32 menores, corrigidos (seção abaixo) |
 | 8 | O teste na Instalação de teste, com o dono do produto | a fazer |
 
 ## O que a fase 2 fez
@@ -181,6 +181,8 @@ As pontas que a fase 5 deixou esperando as fases 3, 4 e 6, ligadas:
 
 ## D122: a contagem por forma de cada shadow behavior (2026-11-25, branch `d122-forma`)
 
+*Escrita com os nomes antigos. Desde a fase 7, a `descoberta_forma` e a `descoberta_variante` são uma tabela só, a `new_behavior_variation`, e a `descoberta_candidato` é a `new_behavior` (o de-para está no `plataforma/pessoas/FORMATO.md`). O vazamento anotado no fim desta seção foi corrigido na fase 7.*
+
 Decisão do dono do produto, pedida pela orquestradora do BEP (texto em `docs/02-decisoes-de-design.md` do BEP). Commits 73d493b e b5fb606.
 - **A tabela publicada `descoberta_forma`** (18 tabelas no total): uma linha por grupo × forma × recorte (`mes`, ou `janela`, o total, que se distingue pelo `recorte`), com as ocorrências do sorteio, a % no grupo (só na janela), as pessoas em faixa e a supressão na escrita (`descoberta.contar_formas`, chamada pela publicação e pela republicação do apagar). Sem pessoa, área, time, conversa nem ref. Camada semântica em pt e en.
 - **O universo:** só os grupos `visivel` ou `ja_no_catalogo` com 3 pessoas ou mais; o grupo escondido, o promovido abaixo de 3 e o alerta não têm linha. A forma crítica do catálogo nunca tem linha, mas conta escondida na supressão (ela soma no total do grupo).
@@ -194,6 +196,64 @@ Decisão do dono do produto, pedida pela orquestradora do BEP (texto em `docs/02
 - o filtro dos trechos por forma (proposta da D122): não construído. É barato: a `descoberta_ocorrencia` já guarda a forma em `candidato_id`; o filtro iria só no caminho restrito e só para forma publicada;
 - **um vazamento anterior à D122:** quando uma forma é a única do seu lado (`parece`) num grupo, a contagem dela já sai na `descoberta_candidato` (as ocorrências boas ou más), mesmo abaixo de k; o mesmo pode valer para a forma crítica do catálogo. A tabela nova não piora isso. Corrigir pede mudar a `descoberta_candidato` (por exemplo, suprimir as ocorrências boas e más com a mesma regra).
 
+## A crítica da fase 7 e as correções (2026-11-25)
+
+A crítica (outra sessão, sobre cd45328) achou 0 bloqueantes, 12 importantes e 32 menores; a lista ficou fora do repositório. As correções vieram em cinco frentes, juntas na `crit-juncao` e depois na `construcao`. O dono do produto decidiu quatro pontos: reescrever o histórico (o nome do cliente e o dele saem), "limpar e atrasar" no apagar, a versão do catálogo só pelas regras e os nomes das tabelas e das colunas em inglês.
+
+**O modelo (`crit-modelo`):**
+- o uso cobrado nunca some: a resposta cortada ou recusada leva o uso na exceção, vai ao custo e ao orçamento, e a conversa fica marcada (`sem_fim`), sem voltar paga a toda carga; a resposta de tipo inesperado é recusada pela conferência, sem `TypeError`;
+- a carga que para numa exceção guarda o uso do juiz e o da descoberta no total do mês;
+- a conversa maior que o orçamento inteiro fica marcada (`maior_que_o_orcamento`) e não trava a fila;
+- a `variavel_credencial` não aceita nome reservado nem, no job, nome que já existe no ambiente;
+- o `orcamento_tokens_descoberta` chega ao job (arquivo do modelo ou `--orcamento-descoberta`) e vale pela carga inteira.
+
+**As skills e a telemetria (`crit-skills`):**
+- a `mascara.lista_local` chega à verificação real e ao job (cópia no volume, `mascara.lista_no_job` → `--lista-local`; o conteúdo não passa pela conversa); a verificação confere também a parte local do e-mail e as outras identidades;
+- o `conferir` acha segredo em qualquer nível, inclusive em listas; o `para-job` não imprime nada com segredo; o núcleo confere mais nomes de segredo e o valor do `var_*`;
+- a coleta tira a sessão duplicada antes do teto e das contagens; no genérico, o dono olha todos os campos de pessoa juntos, e a fala sem pessoa deixa a sessão sem dono;
+- a máscara passa por `ferramenta`, `nome` e `agente` e troca o caminho no `fonte.uuid` por `ref-<n>`; a sonda usa as identidades e o `desde` da coleta;
+- o `--juiz sessao` exige `--pasta`, e o real com pasta avisa que a conversa ficou no disco; o validador recusa `## Formas encontradas` fora do modo candidato.
+
+**O painel, o catálogo e as guardas (`crit-painel`):**
+- a `versao_catalogo` olha só a seção das regras comuns do `CATALOGO.md` e cada `BEHAVIOR.md` sem o título;
+- os nomes das dimensões que a pessoa lê estão no `CATALOGO.md` e nos dois painéis; os textos do `painel.py` estão no `pt.json`;
+- o "O que fazer agora" respeita os limiares (60%, 50%, 8 p.p.) e diz o que é da empresa; a lógica tem teste que roda no node;
+- os trechos saem de 5 pessoas ou mais, no máximo 2 por pessoa, e o mês de referência é só o fim do mês;
+- as guardas pegam nome de ferramenta e de fornecedor dentro de frase e em mais pastas e tipos de arquivo; uma guarda nova barra, pelo hash, o nome do dono do produto e o usuário local.
+
+**A descoberta, as tabelas e o apagar (`crit-descoberta`):**
+- a duplicata soma na variação que duplica (mesmo lado e mesmo risco); antes, cada conversa virava uma variação de uma pessoa, e a contagem nunca aparecia;
+- a variação crítica do catálogo sai de todas as somas; a supressão conta pessoas distintas do sorteio; o lado com menos de k pessoas esconde os dois lados; a cobertura aplica o k às pessoas observadas;
+- apagar, "limpar e atrasar": o apagar tira as linhas da pessoa e limpa o histórico das individuais e das derivadas (`DERIVADAS_DA_PESSOA`); nada se republica só pelo apagar; o mês fechado congela depois de `congela_mes_dias` (padrão 7), e o mês aberto só se republica com conversa nova; o risco que fica está no `instalacao/GUIA.md`.
+
+**Os nomes (`crit-nomes`, decisão do dono do produto):**
+- as 17 tabelas e as colunas em inglês, com o de-para no `plataforma/pessoas/FORMATO.md` (por exemplo, `descoberta_candidato` → `new_behavior`, `pessoa_ocorrencia` → `person_behavior_observation`, `capacitacao_pratica` → `company_behavior_practice`, `parece` → `side` com `good` e `risky`);
+- a `descoberta_variante` e a `descoberta_forma` viraram uma tabela só, a `new_behavior_variation`, com a mesma supressão; os meses fechados dela congelam como os agregados;
+- no que a pessoa lê, o vocabulário é: behavior novo (o shadow behavior), variação, variação de um behavior do catálogo, bom e arriscado;
+- os contratos de entrada e o estado restrito seguem em português, traduzidos na borda.
+
+### A_CONFIRMAR da fase 7
+
+Com o dono do produto:
+1. **A versão da máscara** não subiu, embora a saída mude (`fonte.uuid` e os três campos). Recomendado subir agora, sem dado real.
+2. **Os rótulos de valor ainda em português** nos agregados (empresa, time, medido, em_calibracao), nos motivos de supressão e no `risk_type`: vão para o inglês na rodada da tradução (decidido).
+3. **As tabelas antigas, em português,** continuam na plataforma de dados: apagar e recriar só na fase 8, com o OK dele.
+4. **Os limiares** do "O que fazer agora" (60, 50, 8 p.p.), o limite de 2 trechos por pessoa e o `congela_mes_dias` (7).
+
+Na fase 8, com a Instalação de teste:
+5. A taxa de falso alarme da conferência da lista local, com a lista real.
+6. Se o job também confere o login da própria pessoa na conversa.
+7. Como a exportação real grava a resposta da IA sem campo de pessoa (o genérico a deixa na sessão do dono).
+8. Se o serviço manda o uso também na recusa e no filtro de conteúdo.
+9. Os prefixos de variável reservados no ambiente do job.
+10. O `DATE ... - INTERVAL '90' DAY` das consultas de trechos, provado só no sqlite.
+
+Para depois:
+11. O risco que fica no apagar: quem vê o painel antes e depois ainda compara, com a diferença misturada às conversas novas; o mês congelado guarda a soma com a pessoa; a versão antiga se lê pelo histórico até a retenção passar.
+12. A "janela" da descoberta são todas as ocorrências guardadas, não 90 dias.
+13. Levar aos perfis os nomes do assistente no núcleo do monitoramento (`telemetria.py`, `interface.py`, `buscar.py`, `uso.py`).
+14. A camada semântica em inglês (só a `new_behavior_variation` tem o en), junto com o `en.json`.
+
 ## Pendências conhecidas (do inventário)
 
 1. ~~**O sal só com cadastro.**~~ Resolvida na fase 3: lido sempre que há pessoa a pseudonimizar.
@@ -203,7 +263,7 @@ Decisão do dono do produto, pedida pela orquestradora do BEP (texto em `docs/02
 5. ~~**O painel.**~~ Resolvida na fase 6: o painel mostra só o que as tabelas têm, e cada diferença está em `painel/README.md`.
 6. ~~**Nomes de ferramenta no núcleo.**~~ Resolvida na fase 3 (os perfis e o `--destino`; depois da crítica, também a sonda, o `juiz_comum` e a descoberta); o que sobra no `rodar.py` e no painel está no A_CONFIRMAR acima e nas exceções da guarda.
 7. **O `uso.py`** ficou no `monitoramento` (o BEP o usa preso a este repositório).
-8. **A versão do catálogo** passou de `666c907b65c1` (a do BEP em 1a9a872) a `693704dcc6e4`: saiu a referência a uma pasta que não existe, no `pessoa-confere-antes-de-usar`. O gabarito foi regerado, e os rótulos continuam valendo. Depois, de `693704dcc6e4` a `58f86448e65f` (2026-11-25): os títulos dos dez behaviors ficaram mais simples, em pt e en, por decisão do dono do produto ("Descreve o pedido" virou "Explica bem o que quer", e assim por diante; a tabela está no `CATALOGO.md`). Os ids, as regras e os rótulos do gabarito não mudaram. O BEP passa a usar esta versão quando consumir o repositório.
+8. **A versão do catálogo** passou de `666c907b65c1` (a do BEP em 1a9a872) a `693704dcc6e4`: saiu a referência a uma pasta que não existe, no `pessoa-confere-antes-de-usar`. O gabarito foi regerado, e os rótulos continuam valendo. Depois, de `693704dcc6e4` a `58f86448e65f` (2026-11-25): os títulos dos dez behaviors ficaram mais simples, em pt e en, por decisão do dono do produto ("Descreve o pedido" virou "Explica bem o que quer", e assim por diante; a tabela está no `CATALOGO.md`). Os ids, as regras e os rótulos do gabarito não mudaram. Na fase 7, de `58f86448e65f` a `a5e0e0d35eb0`: a versão passou a olhar só as regras (decisão do dono do produto), e não mais os títulos, o `titulos_en.json` nem as tabelas do `CATALOGO.md`. Depois, de `a5e0e0d35eb0` a `dddbd75e623b`: o catálogo cita as tabelas com os nomes em inglês. O BEP passa a usar esta versão quando consumir o repositório.
 
 ## O pedido da crítica adversarial (fase 7)
 
