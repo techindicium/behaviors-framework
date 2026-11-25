@@ -171,6 +171,13 @@ TABELAS = {
          ("descricao", "texto"), ("parece", "texto"), ("risco_tipo", "texto"), ("primeiro_mes", "data"),
          ("encaixe_motivo", "texto"), ("versao_descoberta", "texto")),
         ("variante_id",)),
+    # D122: quantas vezes cada forma de um grupo visível apareceu, por mês e na janela, já com a supressão
+    # (`descoberta.contar_formas`). Sem pessoa, área, time nem `ref`. As colunas são as de `descoberta.COLUNAS_FORMA`
+    "descoberta_forma": (
+        (("grupo_id", "texto"), ("forma_id", "texto"), ("forma_tipo", "texto"), ("recorte", "texto"),
+         ("mes_ref", "data"), ("ocorrencias_sorteio", "inteiro"), ("pct_do_grupo", "inteiro"),
+         ("pessoas_distintas", "texto"), ("suprimida", "logico"), ("motivo_supressao", "texto")),
+        ("grupo_id", "forma_id", "recorte", "mes_ref")),
     # individual (E1): a pessoa e a conversa de cada candidato; só a consulta individual a lê. D118 (decisão do
     # produto, em continuidade à D117): o time no dia da conversa e o trecho que sustenta o padrão, com o porquê curto
     "descoberta_ocorrencia": (
@@ -199,7 +206,7 @@ INDIVIDUAIS = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_
 # E1 da 7a: a ocorrência da descoberta é individual, no regime da `conversa_julgada` (semântica em `individuais.json`)
 INDIVIDUAIS_DESCOBERTA = ("descoberta_ocorrencia",)
 # o que o time de enablement lê da descoberta (`descoberta.json`)
-DESCOBERTA = ("descoberta_candidato", "descoberta_variante")
+DESCOBERTA = ("descoberta_candidato", "descoberta_variante", "descoberta_forma")
 AGREGADOS = ("comportamento_catalogo", "capacitacao_pratica", "capacitacao_nivel", "capacitacao_cobertura",
              "capacitacao_frente")
 # as tabelas da empresa (3c): nenhuma tem `pessoa_id`

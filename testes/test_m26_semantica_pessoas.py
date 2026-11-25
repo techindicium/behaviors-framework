@@ -18,8 +18,9 @@ import tabelas_pessoas as tp  # noqa: E402
 SEM = semantica.carregar()
 GRUPOS = {"individuais.json": tp.INDIVIDUAIS + tp.INDIVIDUAIS_DESCOBERTA, "agregados.json": tp.AGREGADOS,
           "controle.json": tp.CONTROLE, "descoberta.json": tp.DESCOBERTA}
-# onde há medida: os agregados da empresa e o nível observado; as de controle contam a carga, não a pessoa
-COM_MEDIDA = tp.DA_EMPRESA + ("pessoa_nivel_observado",)
+# onde há medida: os agregados da empresa, o nível observado e a contagem por forma da descoberta (D122); as de
+# controle contam a carga, não a pessoa
+COM_MEDIDA = tp.DA_EMPRESA + ("pessoa_nivel_observado", "descoberta_forma")
 
 
 def textos(peca: dict):
@@ -58,6 +59,16 @@ class Inteira(unittest.TestCase):
                 with self.subTest(f"{nome}.{onde}"):
                     self.assertTrue(semantica.texto(t, "pt").strip())
                     self.assertIn("en", t)
+
+    def test_d122_a_descoberta_forma_traz_o_en_e_as_relacoes(self):
+        peca = SEM["pecas"]["descoberta_forma"]
+        self.assertEqual(SEM["arquivo_da_peca"]["descoberta_forma"], "descoberta.json")
+        for onde, t in textos(peca):
+            with self.subTest(onde):
+                self.assertTrue(semantica.texto(t, "en").strip())
+        self.assertEqual({r["peca"] for r in peca["relacoes"]}, {"descoberta_candidato", "descoberta_variante"})
+        self.assertEqual(peca["colunas"]["recorte"]["valores"], ["mes", "janela"])
+        self.assertEqual(peca["colunas"]["motivo_supressao"]["valores"], ["protecao"])
 
 
 class OQueNaoMede(unittest.TestCase):

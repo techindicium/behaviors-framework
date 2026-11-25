@@ -154,18 +154,19 @@ def versao_da_janela(conversas, catalogo, inicio: date, fim: date) -> str | None
 
 
 def _complementar(times: list[dict], empresa: dict | None, peso, oculta, ocultar, minimo: int = K,
-                  parceiro=lambda l: True) -> None:
+                  parceiro=lambda l: True, ordem=lambda l: l["grupo"]) -> None:
     """S1 da 7a na 3c: a supressão complementar dentro de um item (ou de uma faixa). O recorte `empresa` é a soma dos
     grupos, então a célula escondida de um grupo sairia pela diferença. Se há célula escondida entre os `times`,
     escondem-se também as visíveis de menor `peso` (no empate, a primeira pelo nome do grupo) até as escondidas
     somarem `minimo` ou mais e serem ao menos duas; sem visível para esconder junto, esconde-se a da `empresa`.
     `peso(l)` é a contagem de pessoas por trás da célula; `oculta(l)` diz se ela está escondida; `ocultar(l)` a
     esconde com o motivo `complementar`; `parceiro(l)` diz se a visível pode ser escondida junto (no nível, a faixa
-    com zero pessoas nunca é: fica à vista e não protege nada)."""
+    com zero pessoas nunca é: fica à vista e não protege nada). `ordem(l)` desempata (o nome do grupo; outra tabela
+    sem pessoa que reaproveite a regra passa a própria chave)."""
     escondidas = [l for l in times if oculta(l)]
     if not escondidas:
         return
-    visiveis = sorted((l for l in times if not oculta(l) and parceiro(l)), key=lambda l: (peso(l), l["grupo"]))
+    visiveis = sorted((l for l in times if not oculta(l) and parceiro(l)), key=lambda l: (peso(l), ordem(l)))
     while sum(peso(l) for l in escondidas) < minimo or len(escondidas) < 2:
         if not visiveis:
             if empresa is not None and not oculta(empresa):
