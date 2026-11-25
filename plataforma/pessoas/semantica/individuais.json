@@ -50,7 +50,7 @@
   },
   "pessoa_ocorrencia": {
    "tipo": "tabela",
-   "descricao": {"pt": "Cada ocorrência confirmada de um behavior de pessoas numa conversa: se a pessoa praticou, teve a oportunidade e não praticou, ou se não se aplica. Leva a evidência (a citação do juiz) e a justificativa dele, mascaradas (D117, decisão do produto de 2026-11-25), e por isso o acesso é restrito a quem pode ver esse tipo de dado: o time de enablement lê só os agregados e a descoberta, e a consulta individual passa pelo registro de acessos. Sem o nível da pessoa no momento.", "en": null},
+   "descricao": {"pt": "Cada ocorrência confirmada de um behavior de pessoas numa conversa: se a pessoa praticou, teve a oportunidade e não praticou, ou se não se aplica. Leva a evidência (a citação do juiz) e a justificativa dele, mascaradas (D117, decisão do produto de 2026-11-25), e por isso o acesso é restrito a quem pode ver esse tipo de dado: o time de enablement lê só os agregados e a descoberta. Há duas leituras, só pelo grupo de leitura individual: a do individual de uma pessoa, a pedido dela, passa pelo registro de acessos; os trechos de um behavior, sem a pessoa, a conversa, o time nem o dia, e só com 5 pessoas distintas ou mais com trecho (painel, consulta 10), não citam pessoa e por isso não entram nele (decisão do produto de 2026-11-25, opção c: o detalhe até o trecho fica no framework). Sem o nível da pessoa no momento.", "en": null},
    "acesso": {"pt": "Restrito: só quem pode ver a evidência e a justificativa das conversas de uma pessoa (D117). Os dois textos vencem pela retenção (textos_dias, pelo dia da conversa) e saem com o apagar da pessoa.", "en": null},
    "grao": {"pt": "Uma ocorrência confirmada de um behavior numa conversa julgada.", "en": null},
    "chave": ["conversa_id", "comportamento", "n"],
@@ -101,7 +101,7 @@
   },
   "descoberta_ocorrencia": {
    "tipo": "tabela",
-   "descricao": {"pt": "Onde cada candidato da descoberta cega apareceu: a conversa, a pessoa, o time dela no dia, os ids dos eventos que provam o padrão e o trecho que o sustenta, com o porquê curto (D118), nunca a conversa inteira. É individual, como a conversa julgada: o time de enablement não a lê; só a consulta individual, a pedido da pessoa, com o acesso registrado antes (D-P18, E1 da 7a). O job a usa para contar pessoas e conversas de cada grupo e para apagar a ocorrência de quem pede.", "en": null},
+   "descricao": {"pt": "Onde cada candidato da descoberta cega apareceu: a conversa, a pessoa, o time dela no dia, os ids dos eventos que provam o padrão e o trecho que o sustenta, com o porquê curto (D118), nunca a conversa inteira. É individual, como a conversa julgada: o time de enablement não a lê. Só o grupo de leitura individual a lê, de dois jeitos: a consulta individual, a pedido da pessoa, com o acesso registrado antes (D-P18, E1 da 7a); e os trechos de um padrão, sem a pessoa, a conversa, o time nem o dia, e só com 5 pessoas distintas ou mais com trecho (painel, consulta 11), que não citam pessoa e por isso não entram no registro de acessos (decisão do produto de 2026-11-25, opção c). O job a usa para contar pessoas e conversas de cada grupo e para apagar a ocorrência de quem pede.", "en": null},
    "grao": {"pt": "Um candidato numa conversa.", "en": null},
    "chave": ["candidato_id", "conversa_id"],
    "relacoes": [{"colunas": ["pessoa_id"], "peca": "pessoa", "colunas_da_peca": ["pessoa_id"], "cardinalidade": "N:1"},

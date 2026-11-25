@@ -48,17 +48,18 @@ O dono do produto decidiu: "o consentimento pode ser retirado do frame, não vam
 O painel c1 dos behaviors, pronto para o Claude Data (`painel/`, com o passo a passo no `painel/README.md`). Nada foi certificado nem compartilhado.
 - **As consultas** (`painel/consultas/`, SQL padrão, `{catalogo}.{schema}` e filtros `{{nome}}`):
   - dez agregadas, uma por visual, sobre a prática, a cobertura, o catálogo, o custo e a descoberta sem pessoa. Nenhuma agrega nem faz conta: a célula sai como a tabela a publicou, com a supressão e o motivo;
-  - duas individuais, os trechos de um behavior e de um shadow behavior. Elas exigem o grupo de leitura individual, não devolvem pessoa, conversa, time nem dia, e só trazem trecho com 5 pessoas distintas ou mais. Não se certificam nem se compartilham ao vivo.
+  - duas individuais, os trechos de um behavior e de um shadow behavior. Elas exigem o grupo de leitura individual, não devolvem pessoa, conversa, time nem dia, e só trazem trecho com 5 pessoas distintas ou mais com trecho (a linha sem trecho sai antes da conta). Não se certificam nem se compartilham ao vivo, e não entram no registro de acessos, que é da leitura do individual de uma pessoa: o detalhe até o trecho fica no framework pela decisão do produto de 2026-11-25 (opção c), e a semântica da `pessoa_ocorrencia` e da `descoberta_ocorrencia` descreve as duas leituras.
 - **O manifesto** `painel/consultas.json` prende cada filtro com um padrão.
 - **O dialeto** da plataforma do exemplo fica em `instalacao/exemplo-databricks/painel-dialeto.json` (hoje, só o `LIMIT`).
 - **O HTML** `painel/c1-behaviors.html` tem o desenho do protótipo, as colunas reais e dados fictícios embutidos, sem rede e sem `innerHTML`.
 - **O `painel/montar.py`** gera os blocos, confere se estão em dia (`verificar`) e grava as consultas com os nomes da Instalação (`consultas`).
 - **Os textos:** os rótulos e os títulos das consultas ficam num lugar só, `plataforma/pessoas/textos/pt.json` (seções `painel` e `painel_consultas`). É o primeiro arquivo de textos do módulo; o das skills (fase 5) entra no mesmo arquivo.
-- **Os testes:** `testes/test_painel_claude_data.py` (37).
+- **Os testes:** `testes/test_painel_claude_data.py` (40).
   - As consultas citam só tabelas e colunas da semântica e rodam num banco de teste.
   - Nada soma faixa nem lê versão antiga de tabela.
   - O HTML não usa rede e está em dia com o `montar.py`.
-- **O núcleo:** não mudou. Só entrou a pasta `plataforma/pessoas/textos/`.
+- **O núcleo:** não mudou. Entrou a pasta `plataforma/pessoas/textos/`, e a descrição da `pessoa_ocorrencia` e da `descoberta_ocorrencia` (`semantica/individuais.json`) passou a dizer as duas leituras (muda a versão da semântica).
+- **Depois da crítica da fase 6:** o mínimo de 5 pessoas das consultas 10 e 11 contava também as linhas sem trecho, e os trechos podiam ser de uma pessoa só. O filtro passou para antes da conta, com testes do caso "4 sem trecho e 1 com trecho".
 
 **A_CONFIRMAR para a fase 8:**
 - a ligação ao vivo no Claude Data: o conector, a forma de cada chamada e a regra de cada filtro. O HTML isola isso na função `consulta()`;
@@ -66,6 +67,8 @@ O painel c1 dos behaviors, pronto para o Claude Data (`painel/`, com o passo a p
 - a conta que compartilha o painel: ela tem de ler só as tabelas da empresa, porque o resultado ao vivo roda com o acesso dela;
 - os limiares do painel (50% no tracejado, 60% para "ponto forte", queda de 8 pontos para "atenção"), que vêm do protótipo;
 - o mínimo de 5 pessoas para os trechos, escolhido nesta fase;
+- quem lê os trechos e se a leitura fica registrada: pela opção c, o detalhe até o trecho fica no framework e basta o grupo de leitura individual. Se o dono do produto quiser o registro também desta leitura, é uma peça que grave antes de rodar e uma coluna nova no registro, sem pessoa;
+- a chave dos textos individuais (ligada aqui, desligada no BEP), que ainda não existe no núcleo. Com os textos desligados, as duas consultas devolvem nada;
 - "Concordo" e "Discordo" sobre um trecho, que saíram por falta de tabela;
 - os nomes dos times na Instalação;
 - a chave `idioma` da configuração, que o `montar.py` ainda não lê (ele recebe `--idioma`), e o `en.json`, que falta;

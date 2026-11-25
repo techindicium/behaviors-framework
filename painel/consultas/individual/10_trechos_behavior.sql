@@ -9,8 +9,11 @@
 -- Só traz trechos quando o behavior tem 5 pessoas distintas ou mais com trecho na janela, para um trecho não apontar
 -- alguém por exclusão. A linha sem trecho sai antes da conta (no base), e não depois: os textos vencem pela retenção
 -- (180 dias no padrão) ou saem anulados pela máscara, e uma pessoa sem trecho não ajuda a esconder outra. A ocorrência
--- conduzida pelo BEP fica de fora. A leitura do individual de uma pessoa não é por aqui: é a consulta individual do módulo, que registra o
--- acesso antes de ler (instalacao/GUIA.md).
+-- conduzida pelo BEP fica de fora. A leitura do individual de uma pessoa não é por aqui: é a consulta individual do
+-- módulo, que registra o acesso antes de ler (instalacao/GUIA.md).
+-- Fora do registro de acessos: o registro é de cada leitura do individual de uma pessoa, e esta consulta não cita
+-- pessoa nem traz menos de 5. O detalhe até o trecho fica neste framework (decisão do produto de 2026-11-25, opção c);
+-- registrar também esta leitura está em A_CONFIRMAR (painel/README.md).
 WITH base AS (
   SELECT o.comportamento,
          o.veredito,

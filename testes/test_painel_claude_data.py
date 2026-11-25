@@ -272,6 +272,16 @@ class Individuais(unittest.TestCase):
             self.assertIn("-- Exige o grupo de leitura individual", c["sql"], c["id"])
             self.assertIn("Nunca compartilhe esta consulta ao vivo", c["sql"], c["id"])
 
+    def test_dizem_por_que_ficam_fora_do_registro_de_acessos(self):
+        # a semântica da tabela lida diz as duas leituras; a consulta diz por que esta não entra no registro
+        for c in self.individuais():
+            self.assertIn("-- Fora do registro de acessos:", c["sql"], c["id"])
+            self.assertIn("opção c", c["sql"], c["id"])
+            for tabela in analisar(c["sql"])["reais"]:
+                descricao = SEM[tabela]["descricao"]["pt"]
+                self.assertIn("registro de acessos", descricao, tabela)
+                self.assertIn("5 pessoas distintas ou mais com trecho", descricao, tabela)
+
     def test_nao_devolvem_pessoa_conversa_time_dia_nem_evento(self):
         for c in self.individuais():
             saida = set(montar.colunas_de_saida(c["sql"]))
