@@ -344,7 +344,7 @@ class Automatico(Base):
     def test_numa_carga_so_e_o_uso_vai_ao_custo_na_etapa_descoberta(self):
         transporte = mock.Mock()
 
-        def enviar(_c, _s, pedido):  # um modelo só para as quatro etapas: a etapa sai do caminho do pedido
+        def enviar(_c, _s, pedido, esquema=None):  # um modelo só para as quatro etapas: a etapa sai do caminho
             for etapa in d.ETAPAS:
                 if f"/{etapa}/" in self._ultimo.replace("\\", "/"):
                     break

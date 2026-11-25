@@ -6,7 +6,10 @@
 - sem credencial, nada é julgado, e a falha é só o tipo; o token nunca vai ao resumo;
 - no modo `sessao` (o padrão), o juiz não roda, mesmo com o `modelo` dado (a descoberta automática da 3e);
 - o adaptador da Anthropic, ligado pela configuração, leva o token só no cabeçalho;
-- a configuração errada do modelo ou do idioma falha antes de gravar.
+- a configuração errada do modelo ou do idioma falha antes de gravar;
+- a marca da conversa recusada só vale com o mesmo par de versões e fora do `rejulgar`;
+- só com a configuração no modo `api`, a descoberta roda na carga, com o esquema de cada etapa, e o uso dela vai ao
+  custo na etapa `descoberta`.
 Só dados inventados.
 """
 
@@ -18,9 +21,12 @@ import sys
 import unittest
 from unittest import mock
 
+import test_m26_descoberta as td  # as respostas dos agentes cegos da descoberta
 from test_m26_job import AGORA, CINCO, PRECOS, Base, Cadastro, Fonte, pessoa, sessao
+from test_m26_job_descoberta import Base as BaseDaDescoberta
 
 import custo_rodada  # noqa: E402
+import descoberta as d  # noqa: E402
 import juiz_comum as juiz  # noqa: E402
 import juiz_pessoas as jp  # noqa: E402
 import modelo as modelo_mod  # noqa: E402
@@ -206,6 +212,54 @@ class JuizNoJob(Base):
                 with self.assertRaises(ValueError):
                     self.rodar_cinco(config)
                 self.assertFalse(self.arquivo.exists())
+
+
+class DescobertaPelaConfiguracao(BaseDaDescoberta):
+    """Crítica da fase 4: só com a configuração no modo `api` (sem `modelo` dado), a descoberta roda na carga pelo
+    adaptador da configuração, cada pedido dos agentes cegos leva o esquema da etapa, e o uso cai na etapa
+    `descoberta`. O transporte é o dublê do `_enviar_urllib`, sem rede."""
+
+    def setUp(self):
+        super().setUp()
+        ambiente = mock.patch.dict(os.environ, {VARIAVEL: TOKEN})
+        ambiente.start()
+        self.addCleanup(ambiente.stop)
+
+    def test_a_descoberta_automatica_pede_o_esquema_de_cada_etapa(self):
+        vistos = []  # (o tipo de saída pela chave do esquema, o corpo)
+
+        def http(url, cabecalhos, corpo):
+            pedido = json.loads(corpo.decode("utf-8"))
+            esquema = pedido["output_config"]["format"]["schema"]
+            tipo = next(c for c in ("julgamentos", "padroes", "decisoes", "classe") if c in esquema["properties"])
+            vistos.append((tipo, pedido, cabecalhos))
+            texto_pedido = pedido["messages"][0]["content"]
+            if tipo == "julgamentos":
+                texto = json.dumps(julgamento(texto_pedido), ensure_ascii=False)
+            else:
+                etapa = {"padroes": "observador", "decisoes": "cetico", "classe": "classificador"}[tipo]
+                texto = td.PontaAPonta.resposta(etapa, texto_pedido)
+            return 200, json.dumps({"model": MODELO, "stop_reason": "end_turn",
+                                    "content": [{"type": "text", "text": texto}],
+                                    "usage": {"input_tokens": 1000, "output_tokens": 100}}).encode("utf-8")
+
+        with mock.patch.object(modelo_anthropic, "_enviar_urllib", http):
+            r = self.rodar(config={"modelo": API})
+        self.assertEqual(r["descoberta"]["passo"], "consolidada")
+        self.assertGreater(sum(r["descoberta"]["consolidada"]["classes"].values()), 0)  # as respostas valeram
+        tipos = {t for t, _, _ in vistos}
+        self.assertLessEqual({"padroes", "decisoes", "classe"}, tipos)
+        etapa_do_tipo = {"padroes": "observador", "decisoes": "cetico", "classe": "classificador"}
+        for tipo, pedido, cabecalhos in vistos:
+            self.assertEqual(cabecalhos["x-api-key"], TOKEN)
+            if tipo in etapa_do_tipo:
+                self.assertEqual(pedido["output_config"]["format"],
+                                 {"type": "json_schema", "schema": d.esquema_da_etapa(etapa_do_tipo[tipo])})
+        total = json.loads((self.restrito / "custo" / "2026-11.json").read_bytes())
+        descoberta = total["uso"][f"descoberta|{MODELO}"]
+        n = sum(1 for t, _, _ in vistos if t in etapa_do_tipo)
+        self.assertEqual((descoberta["tokens_entrada"], descoberta["tokens_saida"]), (1000 * n, 100 * n))
+        self.assertNotIn(TOKEN, json.dumps(r, ensure_ascii=False))
 
 
 if __name__ == "__main__":

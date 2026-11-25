@@ -433,6 +433,47 @@ def erros_classificador(texto, grupos_ids, nomes_catalogo, motivo_longo_vale: bo
     return erros
 
 
+# ------------------------------------------------------------------------------------------------ os esquemas da saída
+
+def _fechado(campos: dict) -> dict:
+    """O objeto fechado, com todos os campos obrigatórios (o que a saída estruturada estrita pede): o opcional vai
+    como nulo."""
+    return {"type": "object", "additionalProperties": False, "required": sorted(campos), "properties": campos}
+
+
+def _talvez_nulo(esquema: dict) -> dict:
+    return {"anyOf": [esquema, {"type": "null"}]}
+
+
+def _esquema_padrao() -> dict:
+    texto = {"type": "string"}
+    citacao = _fechado({"ref": texto, "trecho_literal": texto})
+    return _fechado({**{c: texto for c in CAMPOS_PARAFRASE},
+                     "parece": {"type": "string", "enum": list(PARECE)},
+                     "por_que": _talvez_nulo(texto),  # o cético reescreve sem ele (pedido_cetico)
+                     "risco_tipo": {"type": "string", "enum": list(RISCO_TIPOS)},
+                     "citacoes": {"type": "array", "items": citacao}})
+
+
+def esquema_da_etapa(etapa: str) -> dict:
+    """O JSON Schema da resposta de uma etapa (crítica da fase 4), que o adaptador pede ao serviço quando sabe: os
+    campos que os `erros_*` conferem, no subconjunto que a saída estruturada aceita (objetos fechados, sem limites de
+    tamanho nem de quantidade). O resto (o máximo de padrões, o kebab-case, o alvo da lista, o motivo curto, a citação
+    no evento) só o código confere, depois, como no modo manual."""
+    if etapa == "observador":
+        return _fechado({"padroes": {"type": "array", "items": _esquema_padrao()}})
+    if etapa == "cetico":
+        decisao = _fechado({"decisao": {"type": "string", "enum": list(DECISOES_CETICO)},
+                            "motivo": {"type": "string"},
+                            "padrao": _talvez_nulo(_esquema_padrao())})  # só no `reescrito`
+        return _fechado({"decisoes": {"type": "array", "items": decisao}})
+    if etapa in ("classificador", "juntar"):
+        return _fechado({"classe": {"type": "string", "enum": list(CLASSES)},
+                         "alvo": _talvez_nulo({"type": "string"}),  # null no `novo`
+                         "motivo": {"type": "string"}})
+    raise ValueError(f"etapa fora da lista ({', '.join(ETAPAS)})")
+
+
 def motivo_do_encaixe(resposta: dict) -> str | None:
     """O motivo do classificador, só se a máscara não trocar nada nele (como o `decidir`); senão, None."""
     motivo = resposta.get("motivo")
@@ -1376,9 +1417,10 @@ def validador(rodada: Path, etapa: str, chave: str, nomes_catalogo=()):
 def responder_com_modelo(rodada: Path, etapa: str, modelo, orcamento: int | None, nomes_catalogo=(),
                          sistema: str = "") -> dict:
     """O modo automático de um passo: um `modelo.julgar_dossies` por pedido, com o validador dele, e o orçamento em
-    tokens descontado a cada um. Grava as respostas válidas. {resumo, uso}; o uso vai ao custo na etapa
-    `descoberta`."""
+    tokens descontado a cada um. Cada chamada leva o esquema da etapa (`esquema_da_etapa`), e a resposta passa pelo
+    validador mesmo assim. Grava as respostas válidas. {resumo, uso}; o uso vai ao custo na etapa `descoberta`."""
     rodada = Path(rodada)
+    esquema = esquema_da_etapa(etapa)
     lista = (rodada / f"pedidos-{etapa}.txt").read_bytes().decode("utf-8")
     pedidos, _ = modelo_mod.ler_dossies(lista)
     resumo = {"pedidos": len(pedidos), "respondidos": 0, "sem_resposta": 0, "fora_por_orcamento": 0, "tokens": 0}
@@ -1390,7 +1432,7 @@ def responder_com_modelo(rodada: Path, etapa: str, modelo, orcamento: int | None
             break
         chave = Path(caminho).stem
         r = modelo_mod.julgar_dossies([(etapa, caminho)], modelo, validador(rodada, etapa, chave, nomes_catalogo),
-                                      restante, sistema)
+                                      restante, sistema, esquema=esquema)
         resumo["tokens"] += r["resumo"]["tokens"]
         for j in r["julgados"]:
             gravar_resposta(rodada, etapa, chave, j["texto"])
