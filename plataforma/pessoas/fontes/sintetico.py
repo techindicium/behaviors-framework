@@ -31,6 +31,9 @@ ACEITE = "sintetico"
 VERSAO_JUIZ = "sintetico-1"
 INICIO = date(2026, 9, 1)  # a janela fictícia: 90 dias a partir daqui (fixa: o teste não depende do relógio)
 DIAS = 90
+# D118: a janela em meses inteiros, para a demonstração (até 12), que acaba aqui (fixo, como o `INICIO`)
+FIM_DOS_MESES = date(2026, 11, 30)
+MESES_MAXIMOS = 12
 SUPERFICIES = ("code", "cowork", "chat")
 FILTRA_POR_USUARIO = "sim"
 # os motivos do `na` que o sintético sorteia: o `desacordo` só sai da segunda leitura, que ele não simula (e a lista
@@ -184,14 +187,31 @@ def identificador(semente: int, n: int) -> str:
     return f"ficticia-{semente}-{n}"
 
 
-def gerar(semente: int, pessoas: int, juizes: int = 4, conversas_max: int = 8) -> list[dict]:
+def janela(meses: int | None = None) -> tuple[date, int]:
+    """(o primeiro dia, quantos dias). Sem `meses`, a janela de sempre (`INICIO`, `DIAS`). Com `meses` (1 a
+    `MESES_MAXIMOS`), os meses inteiros que acabam em `FIM_DOS_MESES` (D118: a demonstração com até 12 meses)."""
+    if meses is None:
+        return INICIO, DIAS
+    if isinstance(meses, bool) or not isinstance(meses, int) or not 1 <= meses <= MESES_MAXIMOS:
+        raise ValueError(f"meses deve ser um inteiro de 1 a {MESES_MAXIMOS}")
+    ano, mes = FIM_DOS_MESES.year, FIM_DOS_MESES.month - meses + 1
+    while mes < 1:
+        ano, mes = ano - 1, mes + 12
+    inicio = date(ano, mes, 1)
+    return inicio, (FIM_DOS_MESES - inicio).days + 1
+
+
+def gerar(semente: int, pessoas: int, juizes: int = 4, conversas_max: int = 8,
+          meses: int | None = None) -> list[dict]:
     """Linhas `consolidado-pessoa/1` de `pessoas` pessoas fictícias: para cada uma, de 1 a `conversas_max` conversas
     na janela, e, em cada conversa, ocorrências dos behaviors das dimensões com gatilho. O padrão (8) dá as mesmas
-    linhas de antes para a mesma semente; os agregados (3c) usam mais, para ter quem converse muito."""
+    linhas de antes para a mesma semente; os agregados (3c) usam mais, para ter quem converse muito. `meses` troca a
+    janela (`janela`); sem ele, as linhas são as de antes."""
     if juizes not in (1, 4):
         raise ValueError("juizes deve ser 1 ou 4")
     if isinstance(conversas_max, bool) or not isinstance(conversas_max, int) or conversas_max < 1:
         raise ValueError("conversas_max deve ser um inteiro de 1 em diante")
+    inicio, dias = janela(meses)
     rng = random.Random(semente)
     comps = catalogo.carregar()
     versao = comps[0]["versao_catalogo"]
@@ -200,7 +220,7 @@ def gerar(semente: int, pessoas: int, juizes: int = 4, conversas_max: int = 8) -
         pid = contrato.pessoa_id(identificador(semente, p), SAL)
         for c in range(1, rng.randint(1, conversas_max) + 1):
             cid = contrato.conversa_id(f"sessao-ficticia-{semente}-{p}-{c}", SAL)
-            dia = INICIO + timedelta(days=rng.randrange(DIAS))
+            dia = inicio + timedelta(days=rng.randrange(dias))
             superficie = rng.choice(SUPERFICIES)
             bep = "nao" if superficie == "chat" else rng.choice(("sim", "sim", "desconhecido"))
             degrau = rng.choice((1, 2, 3)) if bep == "sim" else None

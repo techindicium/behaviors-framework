@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 
 from tabelas_pessoas import (DA_EMPRESA, DESCOBERTA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS,
-                             Destino, ErroDoDestino, conferir_config, de_versao_anterior, tabelas_da_consulta)
+                             TABELAS_COM_TEXTO, Destino, ErroDoDestino, conferir_config, de_versao_anterior, tabelas_da_consulta)
 
 ACESSOS = "capacitacao_acesso_individual_registro"
 TIPO = {"texto": "TEXT", "inteiro": "INTEGER", "logico": "INTEGER", "data": "TEXT", "data_hora": "TEXT",
@@ -153,10 +153,10 @@ class Adaptador(Destino):
 
     def limpar_textos(self, antes_de: str) -> int:
         mudou = []
-        self._transacao("a retenção dos textos não entrou", lambda c: mudou.append(c.execute(
-            "UPDATE pessoa_ocorrencia SET evidencia = NULL, justificativa = NULL WHERE dia < ? AND "
-            "(evidencia IS NOT NULL OR justificativa IS NOT NULL)", (antes_de,)).rowcount))
-        return mudou[0]
+        self._transacao("a retenção dos textos não entrou", lambda c: mudou.extend(c.execute(
+            f"UPDATE {t} SET evidencia = NULL, justificativa = NULL WHERE dia < ? AND "
+            "(evidencia IS NOT NULL OR justificativa IS NOT NULL)", (antes_de,)).rowcount for t in TABELAS_COM_TEXTO))
+        return sum(mudou)
 
     def _gravar_por_merge(self, nome: str, linhas: list[dict], rotulo: str) -> None:
         colunas, chave = TABELAS[nome]

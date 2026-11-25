@@ -68,6 +68,7 @@ import catalogo  # noqa: E402
 import contrato  # noqa: E402
 import custo_rodada  # noqa: E402
 import descoberta  # noqa: E402
+import descoberta_sintetica  # noqa: E402
 import mascara  # noqa: E402
 import nivel_observado  # noqa: E402
 import pratica as pratica_mod  # noqa: E402
@@ -121,6 +122,49 @@ def semente_e_pessoas(texto: str) -> tuple[int, int]:
     if not 1 <= p <= 1000:
         raise ValueError("--sintetico: pessoas de 1 a 1000")
     return s, p
+
+
+def sintetico_partes(texto: str) -> tuple[int, int, int | None]:
+    """`S:P` ou `S:P:M` → (semente, pessoas, meses ou None). D118: com `M` (1 a 12), a janela é de `M` meses inteiros
+    e as conversas por pessoa crescem com ela; sem `M`, tudo como antes."""
+    partes = str(texto).split(":")
+    if len(partes) != 3:
+        return (*semente_e_pessoas(texto), None)
+    s, p = semente_e_pessoas(":".join(partes[:2]))
+    try:
+        m = int(partes[2])
+    except ValueError:
+        raise ValueError("--sintetico deve ser semente:pessoas ou semente:pessoas:meses, inteiros") from None
+    if not 1 <= m <= sintetico.MESES_MAXIMOS:
+        raise ValueError(f"--sintetico: meses de 1 a {sintetico.MESES_MAXIMOS}")
+    return s, p, m
+
+
+def conversas_max_dos_meses(meses: int | None) -> int:
+    """8 conversas por pessoa nos 3 meses de sempre; com mais meses, na mesma proporção."""
+    return 8 if meses is None else max(8, -(-8 * meses // 3))
+
+
+def _reter_textos(destino, cfg: dict, carregado_em: str) -> int:
+    """D117 e D118: a retenção da evidência e da justificativa, pelo dia da conversa (só os textos; a linha fica)."""
+    limite = (dt.date.fromisoformat(carregado_em[:10])
+              - dt.timedelta(days=cfg["retencao"]["textos_dias"])).isoformat()
+    return destino.limpar_textos(limite)
+
+
+def _descoberta_sintetica(destino, linhas: list[dict], cfg: dict, carregado_em: str) -> dict:
+    """D118: a descoberta das pessoas fictícias (`descoberta_sintetica`), só num destino sem descoberta de verdade:
+    sem o armazenamento restrito e sem o cadastro (aa, ponto 5: nunca no cadastro fechado, que é uma rodada de verdade
+    que falhou). Os textos passam pela mesma conferência da consolidação (máscara, termos e S2). Só contagens."""
+    estado, ocorrencias = descoberta_sintetica.gerar(linhas, sintetico.SAL, carregado_em)
+    pessoas_time = {p["pessoa_id"]: p.get("time_id") for p in destino.individuais()["pessoa"]}
+    criticos = descoberta.tipos_criticos(cfg.get("descoberta"))
+    riscos = {o["candidato_id"]: descoberta.riscos_da_linha(estado, o, None) for o in ocorrencias}
+    termos = descoberta.termos_proibidos(sorted({t for t in pessoas_time.values() if t}), cfg.get("descoberta"))
+    textos = descoberta.textos_da_descoberta(ocorrencias, riscos, termos, criticos)
+    destino.gravar_ocorrencias_descoberta(ocorrencias)
+    publicado = descoberta.publicar(destino, estado, pessoas_time, cfg.get("descoberta"), sal=sintetico.SAL)
+    return {"ocorrencias": len(ocorrencias), "textos": textos, **publicado}
 
 
 def _linhas_jsonl(conteudo: bytes) -> list:
@@ -676,9 +720,12 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
                                                     restrito, rejulgar)
             resumo["falhas_das_fontes"] = sorted(n for n, r in resumo["coleta"]["fontes"].items() if "falha" in r)
     cargas = []
+    linhas_sinteticas: list[dict] = []
     if sintetico_sp:
-        s, p = semente_e_pessoas(sintetico_sp)
-        cargas.append((FONTE_SINTETICO, f"sintetico:{s}:{p}", sintetico.gerar(s, p), True))
+        s, p, m = sintetico_partes(sintetico_sp)
+        linhas_sinteticas = sintetico.gerar(s, p, conversas_max=conversas_max_dos_meses(m), meses=m)
+        marca = f"sintetico:{s}:{p}" if m is None else f"sintetico:{s}:{p}:{m}"
+        cargas.append((FONTE_SINTETICO, marca, linhas_sinteticas, True))
     if entrada:
         marca, linhas = ler_entrada(entrada)
         cargas.append((FONTE_ENTRADA, marca, linhas, True))
@@ -736,16 +783,13 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     resumo["pessoas"] = len(pessoas)
     if any(textos.values()):
         resumo["textos"] = textos
-    # D117: a retenção da evidência e da justificativa, pelo dia da conversa (só os textos; a linha fica)
-    limite = (dt.date.fromisoformat(carregado_em[:10])
-              - dt.timedelta(days=cfg["retencao"]["textos_dias"])).isoformat()
-    vencidos = destino.limpar_textos(limite)
-    if vencidos:
-        resumo["textos_vencidos"] = vencidos
     resumo["niveis"] = _nivel(destino, pessoas, cat, versao, em, carregado_em)
     uso_descoberta: list = []
     if restrito is not None:  # antes da descoberta: ela não avança rodada vencida nem amostra conversa vencida
         resumo["retencao"] = reter(restrito, carregado_em[:10], cfg["retencao"])
+    # D117 e D118: a retenção dos textos antes da descoberta (se ela parar num erro do destino, os vencidos já saíram;
+    # aa, ponto 3) e de novo depois, para o trecho gravado nesta rodada também vencer já
+    vencidos = _reter_textos(destino, cfg, carregado_em)
     if restrito is not None and cadastro is not None and not fechado:  # 3e: o sal e o apagar vêm do cadastro
         try:
             if apagar:  # pessoas-4: o que foi publicado com quem pediu para apagar sai já, sem esperar rodada
@@ -756,6 +800,17 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
             raise
         except Exception as e:  # a mensagem pode trazer um trecho mascarado: só o tipo
             falhas["descoberta"] = type(e).__name__
+    elif linhas_sinteticas and restrito is None and cadastro is None:
+        # D118: a descoberta das pessoas fictícias, só num destino sem descoberta de verdade (aa, ponto 5)
+        try:
+            resumo["descoberta_sintetica"] = _descoberta_sintetica(destino, linhas_sinteticas, cfg, carregado_em)
+        except tabelas_pessoas.ErroDoDestino:
+            raise
+        except Exception as e:
+            falhas["descoberta_sintetica"] = type(e).__name__
+    vencidos += _reter_textos(destino, cfg, carregado_em)
+    if vencidos:
+        resumo["textos_vencidos"] = vencidos
     try:
         lidas, origem_frentes = (agregados.ler_frentes(frentes, cat)[0], "instalacao") if frentes else ((), None)
         resumo["agregados"] = _parte_agregados(destino, cat, em, carregado_em, lidas, origem_frentes)

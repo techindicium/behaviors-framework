@@ -98,6 +98,11 @@ MOTIVO_LONGO_DEMAIS = "motivo longo demais"
 ETAPAS_COM_MOTIVO = ("classificador", "juntar")
 PARECIDOS = 10
 DIAS_EM_REVISAO = 30
+# D118 (decisão do dono do produto, em continuidade à D117): a ocorrência leva o trecho que sustenta o padrão e o porquê curto,
+# nos mesmos tetos da `pessoa_ocorrencia` (`contrato.EVIDENCIA_MAXIMA` e `contrato.JUSTIFICATIVA_MAXIMA`; um teste
+# confere). A conversa inteira nunca entra nas tabelas; o padrão de risco crítico fica sem os dois (S2)
+EVIDENCIA_MAXIMA = 200
+JUSTIFICATIVA_MAXIMA = 1000
 
 # E4: o sinal conta as marcas da máscara só no que a pessoa pôs
 SINAL = {"credencial": "[credencial]", "documento": "[documento]", "email": "[email]"}
@@ -131,6 +136,14 @@ def _sem_acento(t: str) -> str:
 
 def _junto(t: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
+
+
+def _cortar(texto, teto: int):
+    """O texto numa linha só e até `teto` caracteres (o corte termina em reticências); vazio vira None."""
+    if not isinstance(texto, str) or not texto.strip():
+        return None
+    t = _junto(unicodedata.normalize("NFC", texto))
+    return t if len(t) <= teto else t[:teto - 1].rstrip() + "…"
 
 
 def _palavras(t: str) -> list[str]:
@@ -554,7 +567,12 @@ def fechar_debate(conversa: dict, observador: dict, cetico: dict, termos, sal) -
             "candidato_id": "c-" + _id(sal, "candidato", conversa["conversa_id"], str(i)),
             "conversa_id": conversa["conversa_id"], "pessoa_id": conversa["pessoa_id"], "dia": conversa["dia"],
             "motivo": conversa["motivo"], "refs": sorted({c["ref"] for c in q["citacoes"]}),
-            **{k: q[k] for k in CAMPOS_PARAFRASE}, "parece": q["parece"], "risco_tipo": q["risco_tipo"]})
+            **{k: q[k] for k in CAMPOS_PARAFRASE}, "parece": q["parece"], "risco_tipo": q["risco_tipo"],
+            # D118: a 1ª citação conferida (do texto já mascarado da rodada) e o porquê do observador ou do cético
+            # (o reescrito pode vir sem ele: vale o do observador). Inteiros aqui, na pasta da rodada: a consolidação
+            # confere os termos no texto inteiro e só depois corta (aa, nota 2), e tira os do risco crítico
+            "evidencia": _junto(q["citacoes"][0]["trecho_literal"]) or None,
+            "justificativa": _junto(q.get("por_que") or p.get("por_que") or "") or None})
     return candidatos, conta
 
 
@@ -609,7 +627,9 @@ def candidatos_do_fecho(entradas: list[dict], termos, sal, criticos=None) -> tup
                 "candidato_id": "c-" + _id(sal, "fecho", e["conversa_id"], str(c["ordem"])),
                 "conversa_id": e["conversa_id"], "pessoa_id": e["pessoa_id"], "dia": e["dia"], "motivo": "fecho",
                 "refs": [], **{k: c[k] for k in CAMPOS_PARAFRASE}, "parece": c["parece"],
-                "risco_tipo": c["risco_tipo"]})
+                "risco_tipo": c["risco_tipo"],
+                # D118: o fecho não sobe o texto da conversa nem a citação; a ocorrência dele fica sem os dois
+                "evidencia": None, "justificativa": None})
     return candidatos, conta
 
 
@@ -693,9 +713,12 @@ def _mais_parecidos(candidato: dict, grupos: list[dict], n: int) -> list[dict]:
 
 
 def aplicar_classificacao(estado: dict, candidato: dict, resposta: dict, sal, carregado_em: str,
-                          versao_descoberta: str | None = None) -> dict:
+                          versao_descoberta: str | None = None, time_id: str | None = None) -> dict:
     """Põe o candidato no estado (um grupo novo, uma variante, ou o grupo do behavior do catálogo) e devolve a linha
-    da `descoberta_ocorrencia`. A variante guarda a `versao_descoberta` com que o classificador a encaixou."""
+    da `descoberta_ocorrencia`. A variante guarda a `versao_descoberta` com que o classificador a encaixou.
+
+    D118: a linha leva o `time_id` da pessoa no dia da conversa e os dois textos do candidato, como vieram (a
+    `consolidar` os confere antes de gravar: `textos_da_descoberta`)."""
     classe, alvo = resposta["classe"], resposta.get("alvo")
     cid = candidato["candidato_id"]
     if classe in ("duplicata_de", "variante_de") and alvo not in estado["grupos"]:
@@ -720,8 +743,50 @@ def aplicar_classificacao(estado: dict, candidato: dict, resposta: dict, sal, ca
                                               "encaixe_motivo": motivo_do_encaixe(resposta),
                                               "versao_descoberta": versao_descoberta}
     return {"candidato_id": ocorrencia_de, "conversa_id": candidato["conversa_id"], "grupo_id": grupo_id,
-            "pessoa_id": candidato["pessoa_id"], "motivo": candidato["motivo"], "refs": ",".join(candidato["refs"]),
-            "dia": candidato["dia"], "carregado_em": carregado_em}
+            "pessoa_id": candidato["pessoa_id"], "time_id_no_momento": time_id, "motivo": candidato["motivo"],
+            "refs": ",".join(candidato["refs"]), "dia": candidato["dia"],
+            "evidencia": candidato.get("evidencia"), "justificativa": candidato.get("justificativa"),
+            "carregado_em": carregado_em}
+
+
+def riscos_da_linha(estado: dict, linha: dict, risco_do_candidato: str | None) -> tuple[str, ...]:
+    """Os `risco_tipo` que valem para a S2 de uma linha (aa, nota 1): o do candidato, o da forma em que ele caiu e o do
+    grupo de destino. O pior deles decide: o candidato `nenhum` juntado a um grupo `credencial` fica sem texto."""
+    forma = estado["grupos"].get(linha["candidato_id"]) or estado["variantes"].get(linha["candidato_id"]) or {}
+    grupo = estado["grupos"].get(linha["grupo_id"]) or {}
+    return tuple(t for t in (risco_do_candidato, forma.get("risco_tipo"), grupo.get("risco_tipo")) if t)
+
+
+def textos_da_descoberta(linhas: list[dict], riscos: dict[str, tuple], termos, criticos) -> dict[str, int]:
+    """D118, pelas regras da D117: a `evidencia` e a `justificativa` de cada linha da `descoberta_ocorrencia` passam
+    de novo pela máscara (o que ela troca sai trocado) e pelos termos proibidos (o texto com um termo sai nulo), no
+    texto inteiro, e só depois são cortadas nos tetos (aa, nota 2: o termo na borda do corte não escapa). S2: a linha
+    com algum tipo `criticos` em `riscos` (candidato_id → os tipos, `riscos_da_linha`) fica sem os dois. Muda as
+    linhas e devolve só as contagens."""
+    conta = {"mascarados": 0, "nulos_por_termo": 0, "nulos_por_risco": 0}
+    m, criticos = mascara.Mascara(), set(criticos)
+    for o in linhas:
+        tipos = riscos.get(o["candidato_id"]) or ()
+        critico = bool(set((tipos,) if isinstance(tipos, str) else tipos) & criticos)
+        for campo, teto in (("evidencia", EVIDENCIA_MAXIMA), ("justificativa", JUSTIFICATIVA_MAXIMA)):
+            t = o.get(campo)
+            t = _junto(unicodedata.normalize("NFC", t)) if isinstance(t, str) else ""
+            if not t:
+                o[campo] = None
+                continue
+            if critico:
+                conta["nulos_por_risco"] += 1
+                o[campo] = None
+                continue
+            limpo = _junto(m.texto(t))
+            if limpo != t:
+                conta["mascarados"] += 1
+            if _tem_termo(limpo, termos):
+                conta["nulos_por_termo"] += 1
+                o[campo] = None
+                continue
+            o[campo] = _cortar(limpo, teto)
+    return conta
 
 
 # ------------------------------------------------------------------------------------------------ 5. a contagem
@@ -1366,7 +1431,13 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     irmaos = _ler_json(rodada / "juntar.json") if (rodada / "juntar.json").is_file() else {}
     versao = (rodada / ARQ_VERSAO).read_bytes().decode("utf-8").strip() if (rodada / ARQ_VERSAO).is_file() else ""
     classes = {k: 0 for k in CLASSES}
-    linhas, sem_classe, juntados, longos, grupo_do_novo = [], 0, 0, 0, {}
+    linhas, sem_classe, juntados, longos, grupo_do_novo, riscos = [], 0, 0, 0, {}, {}
+    # D118: o time no dia da conversa, pela mesma regra da `pessoa_ocorrencia` (o da `conversa_julgada`; sem ela, o da
+    # pessoa); e os termos com os times do cadastro, como no cético
+    individuais = destino.individuais()
+    pessoas_time = {p["pessoa_id"]: p.get("time_id") for p in individuais["pessoa"]}
+    time_da_conversa = {c["conversa_id"]: c.get("time_id_no_momento") for c in individuais.get("conversa_julgada", [])}
+    termos = termos_proibidos(sorted({t for t in pessoas_time.values() if t}), config)
     for cand in candidatos:
         cid = cand["candidato_id"]
         resposta = _classificacao(rodada, "classificador", cid, cand["parecidos"], nomes_catalogo)
@@ -1380,10 +1451,13 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
                 resposta, juntados = {**junta, "alvo": grupo_do_novo[junta["alvo"]]}, juntados + 1
         classes[resposta["classe"]] += 1
         longos += resposta.get("motivo") == MOTIVO_LONGO_DEMAIS
-        linha = aplicar_classificacao(estado, cand, resposta, sal, carregado_em, versao or None)
+        time_id = time_da_conversa.get(cand["conversa_id"]) or pessoas_time.get(cand["pessoa_id"])
+        linha = aplicar_classificacao(estado, cand, resposta, sal, carregado_em, versao or None, time_id)
         if novo:  # o seguinte que se juntar a este vai ao grupo dele, mesmo que ele tenha se juntado a outro
             grupo_do_novo[cid] = linha["grupo_id"]
         linhas.append(linha)
+        riscos[linha["candidato_id"]] = riscos_da_linha(estado, linha, cand["risco_tipo"])
+    textos = textos_da_descoberta(linhas, riscos, termos, tipos_criticos(config))
     if linhas:
         destino.gravar_ocorrencias_descoberta(linhas)
     amostrados = _ler_json(rodada / "amostra.json") if (rodada / "amostra.json").is_file() else []
@@ -1393,7 +1467,6 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     for a in amostrados:  # I1: por mês, para o alerta só levar o mês que teve `K_ALERTA` pessoas
         mes = _mes(a["dia"])
         alertas["pessoas_por_mes"][mes] = sorted(set(alertas["pessoas_por_mes"].get(mes, [])) | {a["pessoa_id"]})
-    pessoas_time = {p["pessoa_id"]: p.get("time_id") for p in destino.individuais()["pessoa"]}
     publicado = publicar(destino, estado, pessoas_time, config, sal=sal)
     rascunhos = arrumar_rascunhos(Path(estado_arquivo).parent.parent, estado)
     descartadas, estado["rodadas_descartadas_pelo_apagar"] = estado["rodadas_descartadas_pelo_apagar"], 0
@@ -1405,7 +1478,8 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
         estado["rodadas_consolidadas"].remove(rid)
         gravar_estado(estado_arquivo, estado)
     return {**conta, "classes": classes, "sem_classificacao": sem_classe, "juntados_na_rodada": juntados,
-            "motivos_longos_demais": longos, "ocorrencias": len(linhas), "rodadas_descartadas_pelo_apagar": descartadas, **rascunhos, **publicado}
+            "motivos_longos_demais": longos, "ocorrencias": len(linhas), "rodadas_descartadas_pelo_apagar": descartadas,
+            "textos": textos, **rascunhos, **publicado}
 
 
 def republicar(restrito: Path, destino, config: dict | None = None, sal=None) -> dict:
