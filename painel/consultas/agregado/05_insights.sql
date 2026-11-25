@@ -3,16 +3,16 @@
 -- acesso: agregado
 -- Os behaviors do grupo escolhido e da empresa, no mês de referência e três meses antes (janelas que não se
 -- sobrepõem). A comparação é feita no painel, e só entre células com número e com a mesma versão do catálogo.
-SELECT p.item AS comportamento,
-       p.grupo,
-       p.mes_ref,
-       p.versao_catalogo,
-       p.estado_medicao,
-       p.taxa_pessoas,
-       p.suprimida,
-       p.motivo_supressao
-FROM {catalogo}.{schema}.capacitacao_pratica AS p
-WHERE p.item_tipo = 'comportamento'
-  AND p.grupo IN ('{{grupo}}', 'empresa')
-  AND p.mes_ref IN (DATE '{{mes_ref}}', DATE '{{mes_ref_antes}}')
-ORDER BY p.grupo, p.item, p.mes_ref
+SELECT p.item AS behavior,
+       p.group_code,
+       p.month,
+       p.catalog_version,
+       p.measurement_status,
+       p.practice_rate,
+       p.suppressed,
+       p.suppression_reason
+FROM {catalogo}.{schema}.company_behavior_practice AS p
+WHERE p.item_type = 'comportamento'
+  AND p.group_code IN ('{{group_code}}', 'empresa')
+  AND p.month IN (DATE '{{month}}', DATE '{{month_before}}')
+ORDER BY p.group_code, p.item, p.month

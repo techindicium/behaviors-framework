@@ -4,17 +4,17 @@
 -- Cada mês é a janela de 90 dias que termina nele: meses vizinhos se sobrepõem. O painel só compara dois meses
 -- quando os dois têm a mesma versão do catálogo (e nenhuma é "mista"), e nunca tira um número de uma célula
 -- escondida a partir de outras.
-SELECT p.grupo,
-       p.item_tipo,
+SELECT p.group_code,
+       p.item_type,
        p.item,
-       p.mes_ref,
-       p.versao_catalogo,
-       p.estado_medicao,
-       p.taxa_pessoas,
-       p.suprimida,
-       p.motivo_supressao
-FROM {catalogo}.{schema}.capacitacao_pratica AS p
-WHERE p.grupo = '{{grupo}}'
-  AND p.mes_ref >= DATE '{{mes_inicio}}'
-  AND p.mes_ref <= DATE '{{mes_ref}}'
-ORDER BY p.item_tipo, p.item, p.mes_ref
+       p.month,
+       p.catalog_version,
+       p.measurement_status,
+       p.practice_rate,
+       p.suppressed,
+       p.suppression_reason
+FROM {catalogo}.{schema}.company_behavior_practice AS p
+WHERE p.group_code = '{{group_code}}'
+  AND p.month >= DATE '{{month_start}}'
+  AND p.month <= DATE '{{month}}'
+ORDER BY p.item_type, p.item, p.month

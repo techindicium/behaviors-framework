@@ -826,7 +826,7 @@ def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None, sem_segun
 
 def pratica(resultado: dict, em: str, conversa: str | None = None, projeto: str | None = None) -> list[dict]:
     """As linhas `pratica/1` de uma conversa consolidada: uma por ocorrência, sem texto (é o grão que o
-    `nivel_observado` conta, igual ao da `pessoa_ocorrencia`)."""
+    `nivel_observado` conta, igual ao da `person_behavior_observation`)."""
     return [{"esquema": "pratica/1", "em": em, "conversa": conversa if conversa is not None else resultado["conversa"],
              "projeto": projeto, "behavior": o["behavior"], "dimensao": o["dimensao"], "n": o["n"],
              "veredito": o["veredito"], "motivo_na": o["motivo_na"], "clausula_id": o["clausula_id"], "ref": o["ref"],

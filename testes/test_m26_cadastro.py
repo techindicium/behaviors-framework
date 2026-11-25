@@ -3,7 +3,7 @@
 - a interface aceita o adaptador sintético e o de uma pessoa só;
 - o `pessoa_id` é HMAC estável, e as outras identidades da pessoa caem no mesmo;
 - o identificador cru não aparece nas linhas, nos resumos nem nos erros;
-- `pessoa` só tem quem está no cadastro sem pedido de apagar; quem pediu para apagar não entra na ligação;
+- `person` só tem quem está no cadastro sem pedido de apagar; quem pediu para apagar não entra na ligação;
 - o `desde` corta a coleta só quando a empresa o dá; sem ele, não há corte;
 - `pedidos_de_apagar` leva o dia do pedido, e `sem_as_pessoas` apaga das quatro tabelas individuais;
 - o sal sai do ambiente, e sem ele a falha tem texto fixo.
@@ -49,7 +49,7 @@ class Interface(unittest.TestCase):
         lidas = cadastro.conferir(cadastro.AdaptadorSintetico(7, 12).ler())
         self.assertEqual(len(lidas), 12)
         # as mesmas identidades do `fontes.sintetico`: o mesmo pseudônimo
-        self.assertEqual(cadastro.pessoas(lidas, SAL, AGORA)[0]["pessoa_id"],
+        self.assertEqual(cadastro.pessoas(lidas, SAL, AGORA)[0]["person_id"],
                          min(contrato.pessoa_id(sintetico.identificador(7, n), SAL) for n in range(1, 13)))
         times = {a["time_id"] for a in lidas}
         self.assertLessEqual(times, {t for t, _ in tp.TIMES_FICTICIOS})
@@ -118,17 +118,17 @@ class Ligacao(unittest.TestCase):
 class TabelaPessoa(unittest.TestCase):
     def test_so_quem_esta_no_cadastro_sem_pedido_de_apagar(self):
         linhas = cadastro.pessoas(PESSOAS, SAL, AGORA)
-        ids = {l["pessoa_id"] for l in linhas}
+        ids = {l["person_id"] for l in linhas}
         self.assertEqual(ids, {contrato.pessoa_id(x, SAL) for x in (A, B, D)})  # C pediu para apagar
         for l in linhas:
-            self.assertEqual(list(l), [c for c, _ in tp.TABELAS["pessoa"][0]])
-            self.assertEqual((l["origem_cadastro"], l["atualizado_em"]), ("instalacao", AGORA))
-            self.assertIn(l["origem_cadastro"], tp.ORIGENS_CADASTRO)
-        por_id = {l["pessoa_id"]: l for l in linhas}
+            self.assertEqual(list(l), [c for c, _ in tp.TABELAS["person"][0]])
+            self.assertEqual((l["roster_origin"], l["updated_at"]), ("instalacao", AGORA))
+            self.assertIn(l["roster_origin"], tp.ORIGENS_CADASTRO)
+        por_id = {l["person_id"]: l for l in linhas}
         a, d = por_id[contrato.pessoa_id(A, SAL)], por_id[contrato.pessoa_id(D, SAL)]
         # na tabela, só o dia do início; o instante fica no cadastro
-        self.assertEqual((a["time_id"], a["observada_desde"]), ("time-1", None))
-        self.assertEqual(d["observada_desde"], "2026-12-01")
+        self.assertEqual((a["team_id"], a["observed_since"]), ("time-1", None))
+        self.assertEqual(d["observed_since"], "2026-12-01")
         for velha in ("aceite_estado", "aceite_versao_termo", "aceite_ref", "aceite_em", "revogado_em"):
             self.assertNotIn(velha, a)
         with self.assertRaises(ValueError):
@@ -144,13 +144,13 @@ class Apagar(unittest.TestCase):
     def test_sem_as_pessoas_apaga_das_quatro_individuais(self):
         c = contrato.pessoa_id(C, SAL)
         a = contrato.pessoa_id(A, SAL)
-        individuais = {t: [{"pessoa_id": c}, {"pessoa_id": a}] for t in tp.INDIVIDUAIS}
-        individuais["comportamento_catalogo"] = [{"comportamento": "x"}]
+        individuais = {t: [{"person_id": c}, {"person_id": a}] for t in tp.INDIVIDUAIS}
+        individuais["behavior_catalog"] = [{"behavior": "x"}]
         fora = [p["pessoa_id"] for p in cadastro.pedidos_de_apagar(PESSOAS, SAL)]
         depois = cadastro.sem_as_pessoas(individuais, fora)
         for t in tp.INDIVIDUAIS:
-            self.assertEqual(depois[t], [{"pessoa_id": a}], t)
-        self.assertEqual(depois["comportamento_catalogo"], [{"comportamento": "x"}])
+            self.assertEqual(depois[t], [{"person_id": a}], t)
+        self.assertEqual(depois["behavior_catalog"], [{"behavior": "x"}])
         self.assertEqual(len(tp.INDIVIDUAIS), 4)
 
 

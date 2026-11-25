@@ -386,16 +386,17 @@ def _texto_lista(valor) -> str:
 
 
 def linhas_comportamento_catalogo(pasta: str | Path | None = None) -> list[dict]:
-    """As linhas da tabela `comportamento_catalogo` (uma por behavior nesta versão do catálogo). As listas vão como
-    texto separado por vírgula (`"3,4,5,6"`, `"todos"`, `""` em `nenhum`; D98); `medido_em` é nulo nesta fase."""
+    """As linhas da tabela `behavior_catalog` (uma por behavior nesta versão do catálogo). As listas vão como
+    texto separado por vírgula (`"3,4,5,6"`, `"todos"`, `""` em `nenhum`; D98); `measured_on` é nulo nesta fase."""
     return [{
-        "comportamento": c["name"], "versao_catalogo": c["versao_catalogo"], "titulo_pt": c["titulo_pt"],
-        "titulo_en": c["titulo_en"], "dimensao": c["dimensao"], "nivel_esperado": c["nivel_esperado"],
-        "pilar_estudo": c["pilar_estudo"], "origem": "core", "contexto": c["contexto"],
-        "conduzido_etapas": _texto_lista(c["conduzido_etapas"]),
-        "conduzido_degraus": _texto_lista(c["conduzido_degraus"]),
-        "forca_grau": c["forca_grau"], "forca_origem": c["forca_origem"], "forca_tipo": c["forca_tipo"],
-        "ponte_log": c["ponte_log"], "estado_medicao": c["estado"], "gabarito": c["gabarito"], "medido_em": None,
+        "behavior": c["name"], "catalog_version": c["versao_catalogo"], "title_pt": c["titulo_pt"],
+        "title_en": c["titulo_en"], "dimension": c["dimensao"], "expected_level": c["nivel_esperado"],
+        "study_pillar": c["pilar_estudo"], "origin": "core", "context": c["contexto"],
+        "guided_steps": _texto_lista(c["conduzido_etapas"]),
+        "guided_rungs": _texto_lista(c["conduzido_degraus"]),
+        "evidence_grade": c["forca_grau"], "evidence_source": c["forca_origem"], "evidence_type": c["forca_tipo"],
+        "log_visibility": c["ponte_log"], "measurement_status": c["estado"], "gold_set": c["gabarito"],
+        "measured_on": None,
     } for c in carregar(pasta)]
 
 

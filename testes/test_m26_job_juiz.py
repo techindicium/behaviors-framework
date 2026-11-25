@@ -87,7 +87,7 @@ class JuizNoJob(Base):
         return self.rodar(cadastro=Cadastro(*(pessoa(p) for p in CINCO)), fontes=[f], config=config, **k)
 
     def julgadas(self):
-        return self.consulta("SELECT fonte_carga, versao_juiz FROM conversa_julgada ORDER BY conversa_id")
+        return self.consulta("SELECT load_source, judge_version FROM judged_conversation ORDER BY conversation_id")
 
     def test_o_modo_api_julga_na_carga_e_carrega_a_fonte_juiz(self):
         t = Transporte()
@@ -145,8 +145,8 @@ class JuizNoJob(Base):
         precos = custo_rodada.preco.conferir_precos(PRECOS)
         self.rodar_cinco({"modelo": API}, modelo=modelo_mod.Modelo(t, VARIAVEL), precos=precos)
         self.rodar(carregado_em="2026-12-08T09:00:00Z", precos=precos)
-        [l] = self.consulta("SELECT etapa, modelo, tokens_entrada, tokens_saida, custo_usd FROM capacitacao_carga_custo"
-                            " WHERE origem_uso = 'modelo'")
+        [l] = self.consulta("SELECT stage, model, input_tokens, output_tokens, cost_usd FROM load_cost"
+                            " WHERE usage_origin = 'modelo'")
         self.assertEqual(l[:4], ("juiz", MODELO, 1000 * t.chamadas, 100 * t.chamadas))
         self.assertAlmostEqual(l[4], (1000 * 3 + 100 * 15) * t.chamadas / 1_000_000, places=6)
 

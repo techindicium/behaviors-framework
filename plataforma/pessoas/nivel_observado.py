@@ -1,11 +1,11 @@
 """A regra do nível observado (M26, frente 1c; D99, a D-P24 da spec). Código num lugar só: o `perfil.py` a usa na
-sessão, sobre o `pratica/1`, e o módulo, sobre a tabela `pessoa_ocorrencia`, também num cliente sem o BEP.
+sessão, sobre o `pratica/1`, e o módulo, sobre a tabela `person_behavior_observation`, também num cliente sem o BEP.
 
 A regra é a da spec, §3.1, "A regra do nível observado, em casos", com um aperto (N1, abaixo):
   - **entrada:** as linhas da pessoa na janela de 90 dias antes da data do cálculo (`em - 90 dias <= dia <= em`).
     Contam só as ocorrências confirmadas, não conduzidas, de behavior `medido`, com veredito `true` ou `false`. Uma
     conversa julgada é uma conversa com pelo menos uma linha na janela, qualquer que seja o veredito (no módulo,
-    também a que só está em `conversa_julgada`, pelo parâmetro `conversas`);
+    também a que só está em `judged_conversation`, pelo parâmetro `conversas`);
   - **situação:** `sem_medidos` quando o catálogo não tem behavior `medido` (vence as outras); `completa` com 6
     conversas julgadas ou mais em 3 semanas ISO diferentes ou mais; `parcial` com 2 ou mais que não fecham a completa;
     `poucos_dados` com menos de 2;
@@ -38,8 +38,8 @@ CONVERSAS_PARCIAL = 2
 GATILHO_COMPLETA = 3
 GATILHO_PARCIAL = 2
 ULTIMAS = 5
-# os dois vocabulários: o do `pratica/1` (true, false, na) e o da tabela (praticou, oportunidade, na)
-_VEREDITO = {"true": "true", "false": "false", "na": "na", "praticou": "true", "oportunidade": "false"}
+# os dois vocabulários: o do `pratica/1` (true, false, na) e o da tabela (practiced, missed, na)
+_VEREDITO = {"true": "true", "false": "false", "na": "na", "practiced": "true", "missed": "false"}
 
 
 def _dia(valor) -> date:
@@ -47,10 +47,15 @@ def _dia(valor) -> date:
 
 
 def _normalizar(linha: dict) -> dict:
-    """Uma linha de `pratica/1` (`conversa`, `em`, `behavior`) ou de `pessoa_ocorrencia` (`conversa_id`, `dia`,
-    `comportamento`; toda linha da tabela já é confirmada) no mesmo formato."""
+    """Uma linha de `pratica/1` (`conversa`, `em`, `behavior`, `veredito`, `conduzida`) ou de
+    `person_behavior_observation` (`conversation_id`, `day`, `behavior`, `verdict`, `guided`; toda linha da tabela
+    já é confirmada) no mesmo formato."""
+    if "conversation_id" in linha:
+        return {"conversa": linha["conversation_id"], "behavior": linha["behavior"], "dia": _dia(linha["day"]),
+                "veredito": _VEREDITO.get(str(linha.get("verdict"))), "conduzida": linha.get("guided") is True,
+                "confirmada": True}
     return {"conversa": linha["conversa"] if "conversa" in linha else linha["conversa_id"],
-            "behavior": linha["behavior"] if "behavior" in linha else linha["comportamento"],
+            "behavior": linha["behavior"],
             "dia": _dia(linha["dia"] if linha.get("dia") else linha["em"]),
             "veredito": _VEREDITO.get(str(linha.get("veredito"))),
             "conduzida": linha.get("conduzida") is True,
@@ -68,7 +73,8 @@ def calcular(linhas, catalogo, em, janela_dias: int = JANELA_DIAS, conversas=Non
     """O nível observado de uma pessoa em `em` (`AAAA-MM-DD`): {valor, situacao, calculado_em, regra_versao,
     conversas_na_janela, semanas, por_behavior}. `por_behavior` só tem os behaviors `medido`.
 
-    `conversas`: no módulo, as linhas de `conversa_julgada` da pessoa (`conversa_id`, `dia`). A tabela de ocorrências
+    `conversas`: no módulo, as linhas de `judged_conversation` da pessoa (`conversation_id`, `day`). A tabela de
+    ocorrências
     só tem as confirmadas, e a conversa julgada sem ocorrência confirmada contaria na sessão (o `pratica/1` traz a
     linha) e não no módulo; com `conversas`, os dois lados contam a mesma janela."""
     em_d = _dia(em)
@@ -76,7 +82,8 @@ def calcular(linhas, catalogo, em, janela_dias: int = JANELA_DIAS, conversas=Non
     medidos = sorted(b for b, c in cat.items() if c["estado"] == "medido")
     inicio = em_d - timedelta(days=janela_dias)
     na_janela = [n for n in map(_normalizar, linhas) if inicio <= n["dia"] <= em_d]
-    julgadas = [(c.get("conversa", c.get("conversa_id")), _dia(c.get("dia") or c.get("em"))) for c in conversas or ()]
+    julgadas = [(c.get("conversa", c.get("conversation_id", c.get("conversa_id"))),
+                 _dia(c.get("day") or c.get("dia") or c.get("em"))) for c in conversas or ()]
     conversas = {}
     for cid, dia in [(n["conversa"], n["dia"]) for n in na_janela] + [j for j in julgadas if inicio <= j[1] <= em_d]:
         conversas[cid] = min(dia, conversas.get(cid, dia))

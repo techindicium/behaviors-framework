@@ -1,25 +1,25 @@
 -- consulta: 08_detalhe_behavior
 -- visual: a visão detalhada de um behavior (a taxa por área, a base por conversa e a comparação com 3 meses antes)
 -- acesso: agregado
--- Um behavior em todos os grupos, no mês de referência e três meses antes. A base por conversa (gatilhos_com_teto e
--- praticou_com_teto, com no máximo 10 gatilhos por pessoa) vem nula com menos de 20 conversas e na célula escondida;
+-- Um behavior em todos os grupos, no mês de referência e três meses antes. A base por conversa (capped_triggers e
+-- capped_practiced, com no máximo 10 gatilhos por pessoa) vem nula com menos de 20 conversas e na célula escondida;
 -- o painel a mostra como está, sem completar.
-SELECT p.recorte,
-       p.grupo,
-       p.item AS comportamento,
-       p.mes_ref,
-       p.versao_catalogo,
-       p.estado_medicao,
-       p.taxa_pessoas,
-       p.pessoas_elegiveis,
-       p.pessoas_praticam,
-       p.gatilhos_com_teto,
-       p.praticou_com_teto,
-       p.conduzidas,
-       p.suprimida,
-       p.motivo_supressao
-FROM {catalogo}.{schema}.capacitacao_pratica AS p
-WHERE p.item_tipo = 'comportamento'
-  AND p.item = '{{comportamento}}'
-  AND p.mes_ref IN (DATE '{{mes_ref}}', DATE '{{mes_ref_antes}}')
-ORDER BY p.recorte, p.grupo, p.mes_ref
+SELECT p.group_type,
+       p.group_code,
+       p.item AS behavior,
+       p.month,
+       p.catalog_version,
+       p.measurement_status,
+       p.practice_rate,
+       p.eligible_people,
+       p.practicing_people,
+       p.capped_triggers,
+       p.capped_practiced,
+       p.guided,
+       p.suppressed,
+       p.suppression_reason
+FROM {catalogo}.{schema}.company_behavior_practice AS p
+WHERE p.item_type = 'comportamento'
+  AND p.item = '{{behavior}}'
+  AND p.month IN (DATE '{{month}}', DATE '{{month_before}}')
+ORDER BY p.group_type, p.group_code, p.month

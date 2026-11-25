@@ -218,7 +218,7 @@ class Classificador(unittest.TestCase):
     def test_consolidar_rascunho(self):
         cand, = fechar(padrao())[0]
         estado = d.estado_novo()
-        gid = d.aplicar_classificacao(estado, cand, {"classe": "novo", "alvo": None}, SAL, EM)["grupo_id"]
+        gid = d.aplicar_classificacao(estado, cand, {"classe": "novo", "alvo": None}, SAL, EM)["new_behavior_id"]
         self.assertEqual(estado["grupos"][gid]["rascunho"], rascunho())
         melhor = rascunho(**{"conversa sem cálculo": "conversa sem cálculo nem total"})
         recusados = {

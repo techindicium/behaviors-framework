@@ -152,14 +152,14 @@ JSON Lines, uma linha por item, com dois tipos. Sai do `rodar.py exportar` (ou d
 | `clausula_id` | obrigatório em `false`: a seção e o número do modo de falha (`modos-de-falha:2`), nunca o texto |
 | `ref` | o id do evento (`E0012`) |
 | `etapa` | 1 a 6 ou nulo |
-| `conduzida`, `confirmada` | lógicos. O job só grava em `pessoa_ocorrencia` a ocorrência confirmada |
+| `conduzida`, `confirmada` | lógicos. O job só grava em `person_behavior_observation` a ocorrência confirmada |
 | `julgado_por` | `codigo` ou `modelo` (opcional) |
 | `evidencia` | D117 (opcional): a primeira citação literal da ocorrência que dá o veredito (no `false`, o ato da pessoa), até 200 caracteres, da conversa já mascarada. Nula, ou ausente, no `na` que o código marca. Sai do `rodar.exportar`, que a relê do `julgamento.json`; o `resultado.json` não a guarda |
 | `justificativa` | D117 (opcional): o `achado` do julgamento do behavior, até 1000 caracteres; no `na` que o código marca, o motivo fixo. O job mascara os dois textos de novo e tira o que tem termo proibido |
 
 ## `pratica/1`: o `.bep-perfil/pratica.jsonl` da pessoa
 
-Uma linha por ocorrência de um behavior julgado numa conversa (o grão da `pessoa_ocorrencia`, que o `nivel_observado` conta), sem trecho nem achado. Sai do `juiz_pessoas.py consolidar --sessao`, em `P/pratica.jsonl`. A regra do nível observado lê este formato na sessão, e lê as linhas de `pessoa_ocorrencia` no módulo.
+Uma linha por ocorrência de um behavior julgado numa conversa (o grão da `person_behavior_observation`, que o `nivel_observado` conta), sem trecho nem achado. Sai do `juiz_pessoas.py consolidar --sessao`, em `P/pratica.jsonl`. A regra do nível observado lê este formato na sessão, e lê as linhas de `person_behavior_observation` no módulo.
 
 | Campo | O que é |
 |---|---|
@@ -176,13 +176,13 @@ Uma linha por ocorrência de um behavior julgado numa conversa (o grão da `pess
 
 O esquema JSON é o `bep/esquemas/pratica/1.schema.json` (2a, fatia 15). O `projeto` é texto obrigatório nele; na fase 1, sem projeto, o `pratica.jsonl` sai com `projeto` nulo e fica só em `fase1-local/`, fora do registro. O teste confere as linhas contra uma cópia do esquema (`testes/fixtures/pessoas/pratica-1.schema.json`).
 
-**Conversa julgada, para o nível observado** (E4 da 7a): é a conversa com pelo menos uma linha na janela, **qualquer que seja a linha**: conta também a só com linhas `conduzida`, a só com behavior `em_calibracao` e a só com `na`. É essa contagem, com as semanas, que decide entre `completa` e `parcial`. **Os dois lados contam a mesma janela:** na sessão, pelas linhas do `pratica/1` (que traz também as não confirmadas); no módulo, pela `conversa_julgada` da pessoa, mesmo a conversa sem nenhuma ocorrência confirmada na `pessoa_ocorrencia` (o `job.py` passa essas linhas ao `nivel_observado.calcular`, no parâmetro `conversas`). Já o gatilho, o contado e o praticado de cada behavior usam só as linhas confirmadas, não conduzidas, de behavior `medido`, com `true` ou `false` (`nivel_observado.py`).
+**Conversa julgada, para o nível observado** (E4 da 7a): é a conversa com pelo menos uma linha na janela, **qualquer que seja a linha**: conta também a só com linhas `conduzida`, a só com behavior `em_calibracao` e a só com `na`. É essa contagem, com as semanas, que decide entre `completa` e `parcial`. **Os dois lados contam a mesma janela:** na sessão, pelas linhas do `pratica/1` (que traz também as não confirmadas); no módulo, pela `judged_conversation` da pessoa, mesmo a conversa sem nenhuma ocorrência confirmada na `person_behavior_observation` (o `job.py` passa essas linhas ao `nivel_observado.calcular`, no parâmetro `conversas`). Já o gatilho, o contado e o praticado de cada behavior usam só as linhas confirmadas, não conduzidas, de behavior `medido`, com `true` ou `false` (`nivel_observado.py`).
 
 **A oportunidade sustentada vale só no behavior contado** (N1 da 7a, decisão da orquestradora). Isso **aperta a letra da §3.1 da spec**, que não pedia amostra: a sustentada só existe com a mesma amostra mínima do contado (gatilho em 3 conversas na `completa`, em 2 na `parcial`). Um `false` isolado, de um behavior sem amostra para contar, não derruba o nível: o caso 3 da spec, com V `false` na única conversa dele, continua 1.
 
-**Cada fonte da carga substitui o que trouxe antes** (C1 da 7a): a `conversa_julgada` guarda a fonte (`fonte_carga`), e a conversa que não vem mais na entrada sai da `conversa_julgada`, da `pessoa_ocorrencia` e do nível observado (o nível de quem perdeu conversa é recalculado no `em`; o histórico dela, nos dias anteriores, sai). A pessoa sem nenhuma conversa julgada sai da `pessoa`. Retirar uma conversa ou uma pessoa é mandar a entrada sem ela. Na carga, a conversa repetida sai inteira (as duas linhas, `conversa_repetida`), e a ocorrência cujo par (behavior, dimensão) não está no catálogo é recusada (`behavior_fora_do_catalogo`).
+**Cada fonte da carga substitui o que trouxe antes** (C1 da 7a): a `judged_conversation` guarda a fonte (`load_source`), e a conversa que não vem mais na entrada sai da `judged_conversation`, da `person_behavior_observation` e do nível observado (o nível de quem perdeu conversa é recalculado no `em`; o histórico dela, nos dias anteriores, sai). A pessoa sem nenhuma conversa julgada sai da `person`. Retirar uma conversa ou uma pessoa é mandar a entrada sem ela. Na carga, a conversa repetida sai inteira (as duas linhas, `conversa_repetida`), e a ocorrência cujo par (behavior, dimensão) não está no catálogo é recusada (`behavior_fora_do_catalogo`).
 
-**As fontes da carga** (`fonte_carga`): `sintetico` e `entrada` substituem; `manual` (o consolidado que a sessão exportou), `pratica` (D115) e `juiz` (fase 4: o que o juiz sem sessão julgou na própria carga, com `modelo.modo: api`) são incrementais, e o par de versões já carregado não volta. A linha da fonte `juiz` é o mesmo `consolidado-pessoa/1` da exportação da sessão (`modelo_juiz.linhas_da_pasta`), com `julgado_em` na hora da carga.
+**As fontes da carga** (`load_source`): `sintetico` e `entrada` substituem; `manual` (o consolidado que a sessão exportou), `pratica` (D115) e `juiz` (fase 4: o que o juiz sem sessão julgou na própria carga, com `modelo.modo: api`) são incrementais, e o par de versões já carregado não volta. A linha da fonte `juiz` é o mesmo `consolidado-pessoa/1` da exportação da sessão (`modelo_juiz.linhas_da_pasta`), com `julgado_em` na hora da carga.
 
 ## `retrato-pessoa/1`: o retrato de uma pessoa
 
@@ -207,56 +207,108 @@ O que a pessoa vê de si, sem agregado e sem comparação com colegas. Na fase 1
 
 **O retrato nunca leva:** nível do BEP, nome, `pessoa_id`, trecho, achado nem agregado.
 
-## A ocorrência da descoberta (`descoberta_ocorrencia`, D118)
+## A ocorrência da descoberta (`new_behavior_observation`, D118)
 
-A linha de cada candidato da descoberta cega numa conversa. É individual, como a `conversa_julgada`. Desde a D118 (decisão do produto, em continuidade à D117), ela leva mais três colunas:
+A linha de cada candidato da descoberta cega numa conversa. É individual, como a `judged_conversation`. Desde a D118 (decisão do produto, em continuidade à D117), ela leva mais três colunas:
 
 | Coluna | O que é |
 |---|---|
-| `time_id_no_momento` | o time da pessoa no dia da conversa: o da `conversa_julgada`; sem ela (a conversa só do sinal ou do fecho), o da `pessoa` na consolidação. Nulo sem time |
-| `evidencia` | o trecho que sustenta o padrão: a primeira citação do observador ou do cético, conferida no evento, do texto já mascarado, até 200 caracteres (`descoberta.EVIDENCIA_MAXIMA`, o teto da `pessoa_ocorrencia`) |
-| `justificativa` | o porquê curto do padrão (`por_que`), do observador ou do cético, até 1000 caracteres |
+| `team_id_at_time` | o time da pessoa no dia da conversa: o da `judged_conversation`; sem ela (a conversa só do sinal ou do fecho), o da `person` na consolidação. Nulo sem time |
+| `evidence` | o trecho que sustenta o padrão: a primeira citação do observador ou do cético, conferida no evento, do texto já mascarado, até 200 caracteres (`descoberta.EVIDENCIA_MAXIMA`, o teto da `person_behavior_observation`) |
+| `rationale` | o porquê curto do padrão (`por_que`), do observador ou do cético, até 1000 caracteres |
 
 **As regras dos dois textos são as da D117:**
 - a consolidação (`descoberta.textos_da_descoberta`) os passa de novo pela máscara e pelos termos proibidos, no texto inteiro, e só depois os corta nos tetos; o texto com termo sai nulo;
-- os dois saem nulos no padrão de risco crítico (S2) e no fecho, que não sobe a citação. O crítico é o pior entre o tipo do candidato, o da forma e o do grupo de destino;
-- vencem pela `retencao.textos_dias` (180 no padrão), contados do `dia`. A linha fica, e o apagar a tira inteira;
-- o acesso é restrito, como o da `pessoa_ocorrencia` (o GUIA diz como).
+- os dois saem nulos no padrão de risco crítico (S2) e no fecho, que não sobe a citação. O crítico é o pior entre o tipo do candidato, o da variação e o do behavior novo de destino;
+- vencem pela `retencao.textos_dias` (180 no padrão), contados do `day`. A linha fica, e o apagar a tira inteira;
+- o acesso é restrito, como o da `person_behavior_observation` (o GUIA diz como).
 
 **A chave dos textos individuais** (`textos_individuais` na configuração do job; fase 5, decisão 4 do prompt do repositório): vale para as duas tabelas com texto (`tabelas_pessoas.TABELAS_COM_TEXTO`).
-- **ligada** (`true`, o padrão deste repositório): a `evidencia` e a `justificativa` entram, pelas regras acima;
-- **desligada** (`false`, a Instalação que promete só números somados, como o BEP): as duas saem nulas antes de qualquer conta, na `pessoa_ocorrencia` e na `descoberta_ocorrencia`, e o que já estava gravado vira nulo na rodada (`limpar_textos` com `TODOS_OS_TEXTOS`). A linha fica, com os códigos. O resumo traz só as contagens (`textos.desligados`, `textos_desligados`).
+- **ligada** (`true`, o padrão deste repositório): a `evidence` e a `rationale` entram, pelas regras acima;
+- **desligada** (`false`, a Instalação que promete só números somados, como o BEP): as duas saem nulas antes de qualquer conta, na `person_behavior_observation` e na `new_behavior_observation`, e o que já estava gravado vira nulo na rodada (`limpar_textos` com `TODOS_OS_TEXTOS`). A linha fica, com os códigos. O resumo traz só as contagens (`textos.desligados`, `textos_desligados`).
 
 O idioma das saídas é a chave `idioma` (`pt`, o padrão, ou `en`). Os textos de saída que o código monta moram em `textos/<idioma>.json` (`textos.py`); sem tradução, o `en` cai no `pt`.
 
 **A conversa inteira nunca entra nas tabelas.** A tabela da versão anterior, sem as três colunas, faz o job falhar sem apagar. Recriá-la é decisão do admin.
 
-**O rascunho do candidato** (fase 5, decisão 7 do prompt do repositório): não é coluna de tabela nenhuma. O observador escreve cada padrão como um `BEHAVIOR.md` com `estado: candidato`, a partir do modelo vazio (`agentes/modelo-behavior.md`), e o rascunho mora só no armazenamento restrito: no estado da descoberta (`grupos.<id>.rascunho`, o consolidado do grupo, e `variantes.<id>.rascunho`) e em `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, com as formas encontradas no fim. O formato é o modo candidato do validador (`validar_behaviors.py --candidato`, `catalogo.erros_do_candidato`): o esqueleto do catálogo, com `A_CONFIRMAR` aceito, e nada fora dele: no topo do frontmatter, só `name`, `description` e `metadata`; no corpo, só o título e os cabeçalhos do esqueleto (o rascunho dos agentes não traz as seções do catálogo nem a das formas, que a skill e o código escrevem). A máscara, os termos proibidos e a cópia valem em todo texto livre do rascunho (`descoberta.textos_do_rascunho`): todo valor de texto do frontmatter fora das listas fechadas e cada linha do corpo, também a dos cabeçalhos. O rascunho fora do formato não entra e conta em `recusado_por_formato` (no resumo da rodada); o consolidado que o classificador devolve e não passa conta em `rascunhos_consolidados_recusados`, e o grupo segue com o que tinha. O padrão no formato de antes (os campos da paráfrase, o do fecho) sai escrito no modelo pelo código.
+**O rascunho do candidato** (fase 5, decisão 7 do prompt do repositório): não é coluna de tabela nenhuma. O observador escreve cada padrão como um `BEHAVIOR.md` com `estado: candidato`, a partir do modelo vazio (`agentes/modelo-behavior.md`), e o rascunho mora só no armazenamento restrito: no estado da descoberta (`grupos.<id>.rascunho`, o consolidado do behavior novo, e `variantes.<id>.rascunho`) e em `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, com as variações encontradas no fim. O formato é o modo candidato do validador (`validar_behaviors.py --candidato`, `catalogo.erros_do_candidato`): o esqueleto do catálogo, com `A_CONFIRMAR` aceito, e nada fora dele: no topo do frontmatter, só `name`, `description` e `metadata`; no corpo, só o título e os cabeçalhos do esqueleto (o rascunho dos agentes não traz as seções do catálogo nem a das variações, que a skill e o código escrevem). A máscara, os termos proibidos e a cópia valem em todo texto livre do rascunho (`descoberta.textos_do_rascunho`): todo valor de texto do frontmatter fora das listas fechadas e cada linha do corpo, também a dos cabeçalhos. O rascunho fora do formato não entra e conta em `recusado_por_formato` (no resumo da rodada); o consolidado que o classificador devolve e não passa conta em `rascunhos_consolidados_recusados`, e o behavior novo segue com o que tinha. O padrão no formato de antes (os campos da paráfrase, o do fecho) sai escrito no modelo pelo código.
 
-**A descoberta sintética** (`descoberta_sintetica.py`) preenche essas linhas, para a demonstração, com padrões, formas, trechos e porquês fictícios, escolhidos por hash. O job a roda com `--sintetico S:P[:M]` só num destino sem descoberta de verdade, sem restrito **e** sem cadastro. Nunca com o cadastro fechado. Com `M` (de 1 a 12), a janela é de `M` meses inteiros, até 2026-11-30. Sem `M`, as linhas do sintético são as de antes.
+**A descoberta sintética** (`descoberta_sintetica.py`) preenche essas linhas, para a demonstração, com padrões, variações, trechos e porquês fictícios, escolhidos por hash. O job a roda com `--sintetico S:P[:M]` só num destino sem descoberta de verdade, sem restrito **e** sem cadastro. Nunca com o cadastro fechado. Com `M` (de 1 a 12), a janela é de `M` meses inteiros, até 2026-11-30. Sem `M`, as linhas do sintético são as de antes.
 
-## A contagem por forma (`descoberta_forma`, D122)
+## As variações e a contagem delas (`new_behavior_variation`, D122 e a junção de 2026-11-25)
 
-Quantas vezes cada forma de um padrão publicado apareceu. É o que o time de enablement lê, como a `descoberta_candidato` e a `descoberta_variante`: sem pessoa, área, time, conversa nem `ref`. A conta sai da `descoberta_ocorrencia`, que já guarda a forma em `candidato_id` (o `grupo_id` no original, a `variante_id` numa forma juntada); não há coluna nova nela. Ela é recalculada a cada publicação (`descoberta.publicar`, pela `contar_formas`). Fase 7 ("limpar e atrasar"): o apagar tira na hora as ocorrências de quem pediu, mas não republica; a forma dela sai da conta na consolidação seguinte, e o histórico da tabela é limpo no apagar e em toda carga.
+O que o time de enablement lê de cada variação de um behavior novo publicado, junto com o `new_behavior`: a descrição dela e quantas vezes ela apareceu, sem pessoa, área, time, conversa nem `event_ref`. Até 2026-11-25 eram duas tabelas, a da variante (a descrição) e a da forma (a contagem); a junção (decisão do dono do produto) as pôs numa só, com a descrição repetida em cada linha da variação. A conta sai da `new_behavior_observation`, que guarda a variação em `variation_id` (o `new_behavior_id` no original, o id da variação numa variação juntada). Ela é recalculada a cada publicação (`descoberta.publicar`, pela `contar_variacoes`), fora os meses congelados (abaixo). Fase 7 ("limpar e atrasar"): o apagar tira na hora as ocorrências de quem pediu, mas não republica; a variação dela sai da conta na consolidação seguinte, e o histórico da tabela é limpo no apagar e em toda carga.
 
 | Coluna | O que é |
 |---|---|
-| `grupo_id`, `forma_id` | o grupo e a forma: o próprio `grupo_id` no original, a `variante_id` numa forma juntada |
-| `forma_tipo` | `original` ou `variante` |
-| `recorte`, `mes_ref` | `mes`: o mês (o primeiro dia dele); `janela`: o total de tudo que a descoberta guarda, com o `mes_ref` igual ao `ultimo_mes` do grupo. **A linha do total se distingue pelo `recorte`**, nunca pelo `mes_ref` |
-| `ocorrencias_sorteio` | as conversas do sorteio em que a forma apareceu (E3). Uma conversa com duas formas conta nas duas |
-| `pct_do_grupo` | só na janela: a parte da forma no `ocorrencias_sorteio` do grupo, em pontos inteiros |
-| `pessoas_distintas` | as pessoas de todas as origens, na faixa da `descoberta_candidato` |
-| `suprimida`, `motivo_supressao` | a célula oculta sai sem os três números, e o motivo publicado é sempre `protecao` |
+| `new_behavior_id`, `variation_id` | o behavior novo e a variação: o próprio `new_behavior_id` no original, o id da variação numa variação juntada |
+| `slice`, `month` | `month`: o mês (o primeiro dia dele); `window`: o total de tudo que a descoberta guarda (todas as ocorrências guardadas, não 90 dias), com o `month` igual ao `last_month` do behavior novo. **A linha do total se distingue pelo `slice`**, nunca pelo `month` |
+| `relation` | `original`, `duplicate` (o mesmo ato com outro lado ou outro risco), `variation` ou `catalog` (variação de um behavior do catálogo) |
+| `title`, `description`, `side`, `risk_type` | a paráfrase da variação, o lado (`good` ou `risky`) e o tipo de risco; à vista também na linha suprimida, como antes (D108) |
+| `first_month` | o mês em que a variação apareceu; nulo no original (o do behavior novo está na `new_behavior`) e com menos de *k* pessoas distintas, de todas as origens |
+| `fit_reason`, `discovery_version` | só na variação de um behavior do catálogo, o motivo do encaixe; a versão do que o classificador leu |
+| `sampled_occurrences` | as conversas do sorteio em que a variação apareceu (E3). Uma conversa com duas variações conta nas duas |
+| `pct_of_new_behavior` | só na janela: a parte da variação no `sampled_occurrences` do behavior novo, em pontos inteiros |
+| `distinct_people` | as pessoas de todas as origens, na faixa da `new_behavior` |
+| `suppressed`, `suppression_reason` | a célula oculta sai sem os três números, e o motivo publicado é sempre `protecao` |
 
-**O universo:** só o grupo `visivel` ou `ja_no_catalogo` com 3 pessoas ou mais. O alerta, o grupo retido e o promovido abaixo de 3 não têm linha. A forma crítica do catálogo, que só sai como alerta, nunca tem linha, mas conta como célula escondida na supressão (ela soma no grupo). A forma sem ocorrência não tem linha.
+**O universo:** só o behavior novo `visible` ou `catalog_variation` com 3 pessoas ou mais. O alerta, o behavior novo retido e o promovido abaixo de 3 não têm linha (e as variações do promovido abaixo de 3, que antes saíam só com a descrição na tabela da variante, também não). A variação crítica de um behavior do catálogo, que só sai como alerta, nunca tem linha e saiu de toda conta do behavior novo (fase 7). A variação sem ocorrência não tem linha.
 
 **A supressão é na escrita** (`k` = `descoberta.k_formas`, padrão 3; só endurece):
-- a célula com menos de *k* pessoas distintas fica sem número;
-- a complementar, com a regra dos agregados (`agregados._complementar`: as escondidas somam *k* pessoas e são ao menos duas), repetida até nada mudar: entre as formas de cada lado (`parece`), porque a `descoberta_candidato` publica as ocorrências boas e más do grupo, que são as somas das formas de cada lado; entre as formas do grupo, cuja soma é o grupo; e entre os meses de uma forma, com a janela como total;
-- a forma com a janela escondida não tem linha por mês: a janela dela pode já ser pública, e os meses a repartiriam.
+- a célula com menos de *k* pessoas distintas do sorteio fica sem número;
+- a complementar, com a regra dos agregados (`agregados._complementar`: as escondidas somam *k* pessoas distintas e são ao menos duas), repetida até nada mudar: entre as variações de cada lado (`side`), porque a `new_behavior` publica as ocorrências boas e arriscadas do behavior novo, que são as somas das variações de cada lado; entre as variações do behavior novo, cuja soma é o behavior novo; e entre os meses de uma variação, com a janela como total;
+- a variação com a janela escondida não tem linha de mês aberto: a janela dela pode já ser pública, e os meses a repartiriam.
 
-O teste (`testes/test_d122_descoberta_forma.py`) prova, por álgebra exata, que nenhuma combinação das linhas publicadas com o que a `descoberta_candidato` publica fixa uma célula escondida que ela sozinha já não fixasse.
+**Os meses fechados congelam** (a junção de 2026-11-25): a linha de mês de um mês fechado há mais de `congela_mes_dias` dias (a chave e a regra do `job.meses_a_publicar`, contados do fim do mês ao dia da carga) não se recalcula; sai com a contagem que a tabela já tinha, nem com dado novo nem depois de um apagar, e só a descrição se renova. Na complementar entre os meses, a congelada visível não se esconde junto e a congelada escondida conta como escondida. A janela e o mês aberto continuam recalculados.
+
+O teste (`testes/test_d122_descoberta_forma.py`) prova, por álgebra exata, que nenhuma combinação das linhas publicadas com o que a `new_behavior` publica fixa uma célula escondida que ela sozinha já não fixasse.
+
+## Os nomes das tabelas e das colunas (o de-para de 2026-11-25)
+
+Decisão do dono do produto: as tabelas e as colunas em inglês, em snake_case, curtas, claras para quem não conhece o projeto e iguais para o mesmo conceito em todas. Os rótulos de leitura da descoberta também vão para o inglês; os ids, os hashes e os números não mudam. Os contratos de entrada (o `consolidado-pessoa/1`, o `pratica/1`, o cadastro, os pedidos) e o estado restrito da descoberta seguem nos nomes de antes; a troca é na fronteira (`tabelas_pessoas.linhas_da_carga`, `descoberta.na_tabela` e `descoberta.da_tabela`, `custo_rodada.COLUNA_DA_TABELA`). As descrições da camada semântica seguem em português.
+
+**Ficam em português, por ora** (a confirmar pelo dono do produto): os rótulos das tabelas da empresa (`empresa`, `time`, `outros_times`, `comportamento`, `dimensao`, as faixas de nível, `medido` e `em_calibracao`), os motivos de supressão (`protecao`, `complementar`, `menos_de_k_pessoas`), os que vêm do contrato (o `status` da `judged_conversation`, a fonte, a dimensão) e o `risk_type`, que a configuração da Instalação define.
+
+| Tabela antiga | Tabela nova |
+|---|---|
+| `comportamento_catalogo` | `behavior_catalog` |
+| `pessoa` | `person` |
+| `conversa_julgada` | `judged_conversation` |
+| `pessoa_ocorrencia` | `person_behavior_observation` |
+| `pessoa_nivel_observado` | `person_level` |
+| `capacitacao_pratica` | `company_behavior_practice` |
+| `capacitacao_nivel` | `company_level` |
+| `capacitacao_cobertura` | `company_coverage` |
+| `capacitacao_frente` | `company_training_focus` |
+| `capacitacao_carga_estado` | `load_state` |
+| `capacitacao_carga_recusada` | `load_rejected` |
+| `capacitacao_carga_custo` | `load_cost` |
+| `capacitacao_exclusao_registro` | `deletion_log` |
+| `capacitacao_acesso_individual_registro` | `individual_access_log` |
+| `descoberta_candidato` | `new_behavior` |
+| `descoberta_variante` + `descoberta_forma` | `new_behavior_variation` (uma tabela só) |
+| `descoberta_ocorrencia` | `new_behavior_observation` |
+
+**As colunas** (a antiga → a nova, na ordem da tabela):
+- `behavior_catalog`: comportamento → behavior; versao_catalogo → catalog_version; titulo_pt → title_pt; titulo_en → title_en; dimensao → dimension; nivel_esperado → expected_level; pilar_estudo → study_pillar; origem → origin; contexto → context; conduzido_etapas → guided_steps; conduzido_degraus → guided_rungs; forca_grau → evidence_grade; forca_origem → evidence_source; forca_tipo → evidence_type; ponte_log → log_visibility; estado_medicao → measurement_status; gabarito → gold_set; medido_em → measured_on.
+- `person`: pessoa_id → person_id; time_id → team_id; observada_desde → observed_since; origem_cadastro → roster_origin; atualizado_em → updated_at.
+- `judged_conversation`: conversa_id → conversation_id; pessoa_id → person_id; time_id_no_momento → team_id_at_time; fonte_tipo → source_type; adaptador → adapter; superficie → surface; contexto_bep → bep_context; degrau → rung; nivel_fonte → source_level; dia → day; idioma → language; estado → status; eventos → events; dimensoes_com_gatilho → triggered_dimensions; juizes → judges; julgado_em → judged_at; versao_juiz → judge_version; versao_catalogo → catalog_version; fonte_carga → load_source; carregado_em → loaded_at.
+- `person_behavior_observation`: conversa_id → conversation_id; comportamento → behavior; n → n; pessoa_id → person_id; time_id_no_momento → team_id_at_time; dia → day; dimensao → dimension; veredito → verdict (`praticou` → `practiced`, `oportunidade` → `missed`, `na` → `na`); motivo_na → na_reason; clausula_id → clause_id; ref → event_ref; etapa → step; conduzida → guided; julgado_por → judged_by; evidencia → evidence; justificativa → rationale; carregado_em → loaded_at.
+- `person_level`: pessoa_id → person_id; em → computed_on; nivel_observado → observed_level; situacao → sample_status; conversas_na_janela → conversations_in_window; regra_versao → rule_version; versao_catalogo → catalog_version; time_id_no_momento → team_id_at_time; carregado_em → loaded_at.
+- `company_behavior_practice`: recorte → group_type; grupo → group_code; item_tipo → item_type; item → item; mes_ref → month; janela_inicio → window_start; versao_catalogo → catalog_version; estado_medicao → measurement_status; pessoas_elegiveis → eligible_people; pessoas_praticam → practicing_people; taxa_pessoas → practice_rate; gatilhos_com_teto → capped_triggers; praticou_com_teto → capped_practiced; conduzidas → guided; suprimida → suppressed; motivo_supressao → suppression_reason; gravado_em → written_at.
+- `company_level`: recorte → group_type; grupo → group_code; faixa → level_band; mes_ref → month; pessoas → people; reavaliadas_trimestre → reassessed_quarter; movimento_trimestre → moved_up_quarter; suprimida → suppressed; motivo_supressao → suppression_reason; regra_versao → rule_version; gravado_em → written_at.
+- `company_coverage`: recorte → group_type; grupo → group_code; mes_ref → month; janela_inicio → window_start; pessoas_no_cadastro → people_in_roster; pessoas_observadas → people_observed; cobertura_julgada → judged_coverage; nao_confiaveis → unreliable; fontes → sources; conduzidas → guided; suprimida → suppressed; gravado_em → written_at.
+- `company_training_focus`: frente_id → focus_id; time_id → team_id; tipo → focus_type; alvo_tipo → target_type; alvo → target; inicio → starts_on; fim → ends_on; situacao → status; origem → origin; gravado_em → written_at.
+- `load_state`: fonte → source; marca → mark; linhas → rows_loaded; recusadas → rows_rejected; carregado_em → loaded_at.
+- `load_rejected`: fonte → source; marca → mark; linha → line; motivo → reason; carregado_em → loaded_at.
+- `load_cost`: carregado_em → loaded_at; mes → month; etapa → stage; origem_uso → usage_origin; pessoas → people; atrasado → late; conversas → conversations; fora_por_teto → excluded_by_cap; fora_por_orcamento → excluded_by_budget; modelo → model; tokens_entrada → input_tokens; tokens_saida → output_tokens; tokens_cache_lido → cache_read_tokens; tokens_cache_gravado_5m → cache_write_5m_tokens; tokens_cache_gravado_1h → cache_write_1h_tokens; custo_usd → cost_usd; custo_entrada_brl → input_cost_brl; custo_saida_brl → output_cost_brl; custo_cache_lido_brl → cache_read_cost_brl; custo_cache_gravado_brl → cache_write_cost_brl; custo_brl → cost_brl; economia_cache_usd → cache_savings_usd; economia_cache_brl → cache_savings_brl; precos_versao → price_version; cambio → exchange_rate; custo_usd_fonte → source_cost_usd; diverge_da_fonte → differs_from_source.
+- `deletion_log`: pedido_id → request_id; pedido_em → requested_on; executado_em → executed_at; tabelas_afetadas → affected_tables; linhas_apagadas_em → rows_deleted_at; expurgo_ate → purge_by; expurgo_confirmado_em → purge_confirmed_at.
+- `individual_access_log`: acesso_id → access_id; pessoa_id → person_id; leitor_papel → reader_role; leitor_ref → reader_ref; motivo → reason; pedido_ref → request_ref; tabelas_lidas → tables_read; em → accessed_at.
+- `new_behavior`: grupo_id → new_behavior_id; publicado_como → published_as; titulo → title; descricao → description; parece → side; situacao → status; relacionado_a → catalog_behavior; risco_tipo → risk_type; risco_nivel → risk_level; ocorrencias_sorteio → sampled_occurrences; ocorrencias_sinal → signal_occurrences; ocorrencias_boa_pratica → good_occurrences; ocorrencias_ma_pratica → risky_occurrences; variantes_criticas → critical_variations; ocorrencias_fecho → closing_occurrences; ocorrencias_fecho_boa_pratica → closing_good_occurrences; ocorrencias_fecho_ma_pratica → closing_risky_occurrences; pessoas_distintas → distinct_people; times_distintos → distinct_teams; primeiro_mes → first_month; desde_mes → since_month; ultimo_mes → last_month; decisao_motivo → decision_reason; decidido_em → decided_on; em_revisao_desde → in_review_since.
+- `new_behavior_variation` (da forma e da variante): grupo_id → new_behavior_id; forma_id e variante_id → variation_id; recorte → slice; mes_ref → month; forma_tipo e relacao → relation; titulo → title; descricao → description; parece → side; risco_tipo → risk_type; primeiro_mes → first_month; encaixe_motivo → fit_reason; versao_descoberta → discovery_version; ocorrencias_sorteio → sampled_occurrences; pct_do_grupo → pct_of_new_behavior; pessoas_distintas → distinct_people; suprimida → suppressed; motivo_supressao → suppression_reason.
+- `new_behavior_observation`: candidato_id → variation_id; conversa_id → conversation_id; grupo_id → new_behavior_id; pessoa_id → person_id; time_id_no_momento → team_id_at_time; motivo → reason; refs → event_refs; dia → day; evidencia → evidence; justificativa → rationale; carregado_em → loaded_at.
+
+**Os rótulos da descoberta** (o código de dentro → o valor na tabela): `side` boa_pratica → good, ma_pratica → risky, misto → mixed; `published_as` visivel → visible, alerta → alert, ja_no_catalogo → catalog_variation; `status` novo → new, em_revisao → in_review, promovido → promoted, descartado → discarded, ja_no_catalogo → catalog_variation; `relation` original, duplicata → duplicate, variante → variation, catalogo → catalog; `slice` mes → month, janela → window; `risk_level` critico → critical, alto → high, medio → medium, baixo → low; `reason` sorteio → sample, sinal → signal, fecho → closing.
 
 ## A telemetria (fase 3 do framework)
 

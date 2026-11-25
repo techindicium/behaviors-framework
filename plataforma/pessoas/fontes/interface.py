@@ -152,7 +152,7 @@ def coletar(fonte, janela: dict | None, ligacao, sal, config: dict | None, fecha
     `ligacao` é a `cadastro.Ligacao` do momento; `fechadas_ate` (ISO, UTC) separa a conversa fechada da aberta.
     Cada conversa é `{pessoa_id, conversa_id, sessao_fim, linhas}`, com as linhas já mascaradas. O resumo só tem
     contagens: `listadas`, `sem_identidade`, `abertas`, `sobras_da_mascara`, `coletadas`, e `recusadas`
-    (`[{linha, motivo}]`, a linha é a posição da sessão na listagem, para `capacitacao_carga_recusada`)."""
+    (`[{linha, motivo}]`, a linha é a posição da sessão na listagem, para `load_rejected`, nas colunas `line` e `reason`)."""
     import contrato
     import mascara
 

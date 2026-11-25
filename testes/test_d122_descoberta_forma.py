@@ -1,10 +1,11 @@
-"""D122: a `descoberta_forma`, a contagem de cada forma de um shadow behavior, por mês e na janela, com a supressão na
-escrita. Só dados inventados; nada de rede nem de relógio.
+"""D122 e a junção de 2026-11-25: a `new_behavior_variation`, a descrição e a contagem de cada variação de um behavior
+novo, por mês e na janela, com a supressão na escrita, e os meses fechados congelados. Só dados inventados; nada de
+rede nem de relógio. A álgebra lê as linhas nos nomes de dentro (`descoberta.da_tabela`).
 
 O que se prova, com k = 3 e k = 5:
-- **nenhuma combinação recupera a célula escondida:** com as linhas publicadas e o que a `descoberta_candidato` já
-  publica (o total do grupo e as ocorrências boas e más, que somam as formas de cada lado), nenhuma célula escondida
-  fica determinada, a não ser a que a `descoberta_candidato` sozinha já determinava. A conta é de álgebra linear
+- **nenhuma combinação recupera a célula escondida:** com as linhas publicadas e o que a `new_behavior` já publica (o
+  total do behavior novo e as ocorrências boas e arriscadas, que somam as variações de cada lado), nenhuma célula
+  escondida fica determinada, a não ser a que a `new_behavior` sozinha já determinava. A conta é de álgebra linear
   exata (frações): a célula x está determinada quando o vetor dela está no espaço das equações conhecidas. Vale nos
   casos adversos à mão (uma forma escondida só, duas, um mês escondido só, a forma crítica) e em casos sorteados por
   semente fixa;
@@ -51,11 +52,11 @@ class Destino:
 
     def __init__(self, pessoas=()):
         self.occ, self.publicado = {}, None
-        self.pessoas = [{"pessoa_id": p, "time_id": None} for p in pessoas]
+        self.pessoas = [{"person_id": p, "team_id": None} for p in pessoas]
 
     def gravar_ocorrencias_descoberta(self, linhas):
         for l in linhas:
-            self.occ[(l["candidato_id"], l["conversa_id"])] = dict(l)
+            self.occ[(l["variation_id"], l["conversation_id"])] = dict(l)
 
     def ocorrencias_descoberta(self):
         return [self.occ[k] for k in sorted(self.occ)]
@@ -64,7 +65,10 @@ class Destino:
         self.publicado = json.loads(json.dumps(dados))
 
     def individuais(self):
-        return {"pessoa": self.pessoas}
+        return {"person": self.pessoas}
+
+    def descoberta_do_enablement(self):
+        return json.loads(json.dumps(self.publicado or {"new_behavior": [], "new_behavior_variation": []}))
 
 
 SAL = b"sal-de-teste-d122"
@@ -107,9 +111,9 @@ class Cenario:
                 else:
                     resposta = {"classe": "variante_de", "alvo": self.gid}
                 linha = d.aplicar_classificacao(self.estado, cand, {**resposta, "motivo": "O mesmo ato."}, SAL, EM)
-                fid = self.ids.setdefault(rotulo, linha["candidato_id"])
-                assert linha["candidato_id"] == fid, "a duplicata tem de somar na forma que ela duplica"
-                self.gid = self.gid or linha["grupo_id"]
+                fid = self.ids.setdefault(rotulo, linha["variation_id"])
+                assert linha["variation_id"] == fid, "a duplicata tem de somar na forma que ela duplica"
+                self.gid = self.gid or linha["new_behavior_id"]
                 self.parece[fid] = parece
                 if catalogo and d.RISCO_NIVEL[risco] == "critico":
                     self.criticas.add(fid)
@@ -121,15 +125,22 @@ class Cenario:
                 for chave in ((fid, "janela", None), (fid, "mes", mes)):
                     self.verdade.setdefault(chave, 0)
 
-    def publicar(self, k: int) -> dict:
+    def publicar(self, k: int, hoje: str | None = None, congela_dias: int | None = None) -> dict:
         pessoas_time = {pessoa(i): None for i in range(300)}  # o cadastro inventado (a amostra do alerta conta por ele)
-        return d.publicar(self.dest, self.estado, pessoas_time, {"k_formas": k}, sal=SAL)
+        return d.publicar(self.dest, self.estado, pessoas_time, {"k_formas": k}, sal=SAL, hoje=hoje,
+                          congela_dias=congela_dias)
+
+    def tabela(self) -> list[dict]:
+        """As linhas da `new_behavior_variation` como a tabela as tem (em inglês)."""
+        return self.dest.publicado["new_behavior_variation"]
 
     def linhas(self) -> list[dict]:
-        return self.dest.publicado["descoberta_forma"]
+        """As mesmas linhas nos nomes de dentro (`da_tabela`), para a álgebra."""
+        return [d.da_tabela(l, d.DE_PARA_VARIACAO) for l in self.tabela()]
 
     def grupo(self) -> dict | None:
-        return next((c for c in self.dest.publicado["descoberta_candidato"] if c["grupo_id"] == self.gid), None)
+        return next((d.da_tabela(c, d.DE_PARA_BEHAVIOR_NOVO) for c in self.dest.publicado["new_behavior"]
+                     if c["new_behavior_id"] == self.gid), None)
 
 
 # ------------------------------------------------------------------------------------------------ a álgebra exata
@@ -279,9 +290,10 @@ class NadaReabre(unittest.TestCase):
         self.assertFalse(janelas[i[v(3)]]["suprimida"])
         self.assertEqual((janelas[i[G]]["pct_do_grupo"], janelas[i[v(3)]]["pct_do_grupo"]), (40, 35))  # 8 e 7 de 20
         # o motivo interno diz qual é qual; o publicado, nunca
-        linhas = d.contar_formas(c.estado, c.dest.ocorrencias_descoberta(), c.dest.publicado["descoberta_candidato"],
-                                 d.recontar(c.estado, c.dest.ocorrencias_descoberta(), {}, d.RISCO_NIVEL), {}, 3,
-                                 motivos_internos=True)
+        occ = [d.da_tabela(o, d.DE_PARA_OCORRENCIA) for o in c.dest.ocorrencias_descoberta()]
+        cands = [d.da_tabela(x, d.DE_PARA_BEHAVIOR_NOVO) for x in c.dest.publicado["new_behavior"]]
+        linhas = d.contar_variacoes(c.estado, occ, cands, d.recontar(c.estado, occ, {}, d.RISCO_NIVEL), {}, 3,
+                                    motivos_internos=True)
         motivos = {l["forma_id"]: l["motivo_supressao"] for l in linhas if l["recorte"] == "janela"}
         self.assertEqual((motivos[i[v(1)]], motivos[i[v(2)]]), ("menos_de_k_pessoas", "complementar"))
 
@@ -342,7 +354,7 @@ class NadaReabre(unittest.TestCase):
         c = Cenario(G, [(G, "boa_pratica", "nenhum", occs)])
         quem = {}
         for o in c.dest.ocorrencias_descoberta():
-            quem.setdefault(o["dia"][:8] + "01", set()).add(o["pessoa_id"])
+            quem.setdefault(o["day"][:8] + "01", set()).add(o["person_id"])
         for k in KS:
             with self.subTest(k=k):
                 c.publicar(k)
@@ -374,7 +386,7 @@ class Universo(unittest.TestCase):
         formas = [(G, "boa_pratica", "nenhum", gente(MESES[0], 1, 2) + gente(MESES[1], 1, 2))]
         c = Cenario(G, formas)
         c.publicar(3)
-        self.assertEqual(c.dest.publicado["descoberta_candidato"], [])
+        self.assertEqual(c.dest.publicado["new_behavior"], [])
         self.assertEqual(c.linhas(), [])
 
     def test_o_promovido_abaixo_de_3_aparece_no_grupo_e_nao_nas_formas(self):
@@ -410,7 +422,7 @@ class Universo(unittest.TestCase):
                     self.assertEqual(c.grupo()["ultimo_mes"], MESES[1])
                     self.assertEqual(c.grupo()["variantes_criticas"], int(liberado))
                     self.assertNotIn(c.ids[v(3)], json.dumps(c.linhas()))
-                    self.assertEqual({l["forma_tipo"] for l in c.linhas()}, {"variante"})
+                    self.assertEqual({l["relation"] for l in c.tabela()}, {"catalog"})
                     reab, _ = reabertas(c, k)
                     self.assertEqual(reab, set())
                     janelas = {l["forma_id"]: l["suprimida"] for l in c.linhas() if l["recorte"] == "janela"}
@@ -430,7 +442,7 @@ class Universo(unittest.TestCase):
         self.assertEqual((g["ocorrencias_sorteio"], g["ocorrencias_boa_pratica"], g["ocorrencias_ma_pratica"],
                           g["variantes_criticas"], g["ultimo_mes"], g["pessoas_distintas"]),
                          (6, 6, 0, 0, MESES[0], "5-9"))
-        self.assertEqual({x["parece"] for x in c.dest.publicado["descoberta_variante"]}, {"boa_pratica"})
+        self.assertEqual({x["side"] for x in c.tabela()}, {"good"})
 
     def test_o_lado_de_poucas_pessoas_sai_sem_numero(self):
         """O vazamento anterior à D122 (fase 7): a forma má de uma pessoa, a única do lado, tinha a contagem publicada
@@ -462,7 +474,7 @@ class CaminhoReal(unittest.TestCase):
                 c = Cenario(G, formas)
                 c.publicar(k)
                 self.assertEqual(len(c.estado["variantes"]), 1)  # só a variante; as duplicatas não são forma
-                self.assertEqual(len(c.dest.publicado["descoberta_variante"]), 1)
+                self.assertEqual(len({l["variation_id"] for l in c.tabela() if l["relation"] != "original"}), 1)
                 janelas = {l["forma_id"]: l for l in c.linhas() if l["recorte"] == "janela"}
                 self.assertEqual((janelas[c.ids[G]]["ocorrencias_sorteio"], janelas[c.ids[G]]["pessoas_distintas"]),
                                  (12, "10-19"))
@@ -476,27 +488,27 @@ class CaminhoReal(unittest.TestCase):
         estado = d.estado_novo()
         um = d.aplicar_classificacao(estado, candidato(1, "a", "boa_pratica", "nenhum", MESES[0], 1, "sorteio"),
                                      {"classe": "novo", "alvo": None, "motivo": "Novo."}, SAL, EM)
-        gid = um["grupo_id"]
+        gid = um["new_behavior_id"]
         igual = d.aplicar_classificacao(estado, candidato(2, "a", "boa_pratica", "nenhum", MESES[0], 2, "sorteio"),
                                         {"classe": "duplicata_de", "alvo": gid, "motivo": "O mesmo ato."}, SAL, EM)
-        self.assertEqual(igual["candidato_id"], gid)
+        self.assertEqual(igual["variation_id"], gid)
         for n, (parece, risco) in enumerate((("ma_pratica", "nenhum"), ("boa_pratica", "credencial")), 3):
             outra = d.aplicar_classificacao(estado, candidato(n, "a", parece, risco, MESES[0], n, "sorteio"),
                                             {"classe": "duplicata_de", "alvo": gid, "motivo": "O mesmo ato."}, SAL, EM)
-            self.assertNotEqual(outra["candidato_id"], gid)
-            self.assertEqual(estado["variantes"][outra["candidato_id"]]["relacao"], "duplicata")
+            self.assertNotEqual(outra["variation_id"], gid)
+            self.assertEqual(estado["variantes"][outra["variation_id"]]["relacao"], "duplicata")
         # a duplicata de uma variante soma na variante, e a variante de uma variante vai ao grupo dela
         var = d.aplicar_classificacao(estado, candidato(5, "b", "boa_pratica", "nenhum", MESES[1], 5, "sorteio"),
                                       {"classe": "variante_de", "alvo": gid, "motivo": "Outra forma."}, SAL, EM)
         dup = d.aplicar_classificacao(estado, candidato(6, "b", "boa_pratica", "nenhum", MESES[1], 6, "sorteio"),
-                                      {"classe": "duplicata_de", "alvo": var["candidato_id"], "motivo": "O mesmo."},
+                                      {"classe": "duplicata_de", "alvo": var["variation_id"], "motivo": "O mesmo."},
                                       SAL, EM)
-        self.assertEqual((dup["candidato_id"], dup["grupo_id"]), (var["candidato_id"], gid))
+        self.assertEqual((dup["variation_id"], dup["new_behavior_id"]), (var["variation_id"], gid))
         nova = d.aplicar_classificacao(estado, candidato(7, "c", "boa_pratica", "nenhum", MESES[1], 7, "sorteio"),
-                                       {"classe": "variante_de", "alvo": var["candidato_id"], "motivo": "Outra."},
+                                       {"classe": "variante_de", "alvo": var["variation_id"], "motivo": "Outra."},
                                        SAL, EM)
-        self.assertEqual(nova["grupo_id"], gid)
-        self.assertNotIn(nova["candidato_id"], (gid, var["candidato_id"]))
+        self.assertEqual(nova["new_behavior_id"], gid)
+        self.assertNotIn(nova["variation_id"], (gid, var["variation_id"]))
 
     def test_o_classificador_ve_as_formas_e_a_duplicata_do_catalogo_soma(self):
         """O pedido traz as formas já conhecidas (as variantes dos grupos parecidos e as do catálogo), e a resposta que
@@ -505,7 +517,7 @@ class CaminhoReal(unittest.TestCase):
         primeira = d.aplicar_classificacao(
             estado, candidato(1, "x", "boa_pratica", "nenhum", MESES[0], 1, "sorteio"),
             {"classe": "ja_no_catalogo", "alvo": BEHAVIOR, "motivo": "É do behavior."}, SAL, EM)
-        fid = primeira["candidato_id"]
+        fid = primeira["variation_id"]
         cand = candidato(2, "x", "boa_pratica", "nenhum", MESES[0], 2, "sorteio")
         formas = d.formas_parecidas(cand, estado, d.parecidos(cand, estado))
         self.assertEqual([(f["forma_id"], f["behavior"]) for f in formas], [(fid, BEHAVIOR)])
@@ -515,7 +527,7 @@ class CaminhoReal(unittest.TestCase):
         self.assertEqual(d.erros_classificador(json.dumps(resposta), [fid], ()), [])
         self.assertEqual(d._classe_final(estado, resposta), "ja_no_catalogo")
         segunda = d.aplicar_classificacao(estado, cand, resposta, SAL, EM)
-        self.assertEqual((segunda["candidato_id"], segunda["grupo_id"]), (fid, primeira["grupo_id"]))
+        self.assertEqual((segunda["variation_id"], segunda["new_behavior_id"]), (fid, primeira["new_behavior_id"]))
         self.assertEqual(len(estado["variantes"]), 1)
 
 
@@ -530,28 +542,150 @@ class Apagar(unittest.TestCase):
                   (v(2), "boa_pratica", "nenhum", gente(MESES[2], 11, 12, 13, 14, 15))]
         c = Cenario(G, formas)
         G_, v1, v2 = c.ids[G], c.ids[v(1)], c.ids[v(2)]
-        c.dest.pessoas = [{"pessoa_id": pessoa(i), "time_id": None} for i in range(1, 16)]
+        c.dest.pessoas = [{"person_id": pessoa(i), "team_id": None} for i in range(1, 16)]
         d.gravar_estado(d.arquivo_do_estado(restrito), c.estado)
         d.republicar(restrito, c.dest, {"k_formas": 3}, sal=b"s")
         antes = {l["forma_id"]: l["ocorrencias_sorteio"] for l in c.linhas() if l["recorte"] == "janela"}
         self.assertEqual(antes, {G_: 6, v1: 4, v2: 5})
         # a pessoa 7 pede para apagar: a ocorrência dela sai (o `DO_APAGAR`), e a republicação reconta
-        c.dest.occ = {k: o for k, o in c.dest.occ.items() if o["pessoa_id"] != pessoa(7)}
-        c.dest.pessoas = [p for p in c.dest.pessoas if p["pessoa_id"] != pessoa(7)]
+        c.dest.occ = {k: o for k, o in c.dest.occ.items() if o["person_id"] != pessoa(7)}
+        c.dest.pessoas = [p for p in c.dest.pessoas if p["person_id"] != pessoa(7)]
         d.republicar(restrito, c.dest, {"k_formas": 3}, sal=b"s")
         depois = {l["forma_id"]: l["ocorrencias_sorteio"] for l in c.linhas() if l["recorte"] == "janela"}
         self.assertEqual(depois, {G_: 6, v1: 3, v2: 5})
         self.assertEqual(c.grupo()["ocorrencias_sorteio"], 14)
         # mais duas: a v(1) fica com 1 pessoa, sem número, e a menor visível sai junto
-        c.dest.occ = {k: o for k, o in c.dest.occ.items() if o["pessoa_id"] not in (pessoa(8), pessoa(9))}
+        c.dest.occ = {k: o for k, o in c.dest.occ.items() if o["person_id"] not in (pessoa(8), pessoa(9))}
         d.republicar(restrito, c.dest, {"k_formas": 3}, sal=b"s")
         depois = {l["forma_id"]: l["ocorrencias_sorteio"] for l in c.linhas() if l["recorte"] == "janela"}
         self.assertEqual(depois, {G_: 6, v1: None, v2: None})
-        # a última: a forma sem ocorrência sai da tabela (e da `descoberta_variante`)
-        c.dest.occ = {k: o for k, o in c.dest.occ.items() if o["pessoa_id"] != pessoa(10)}
+        # a última: a variação sem ocorrência sai da tabela (com a descrição)
+        c.dest.occ = {k: o for k, o in c.dest.occ.items() if o["person_id"] != pessoa(10)}
         d.republicar(restrito, c.dest, {"k_formas": 3}, sal=b"s")
         self.assertNotIn(v1, json.dumps(c.dest.publicado))
         self.assertEqual({l["forma_id"] for l in c.linhas()}, {G_, v2})
+
+
+class Juncao(unittest.TestCase):
+    """A junção de 2026-11-25 (decisão do dono do produto): a variante e a forma numa tabela só, a
+    `new_behavior_variation`, em inglês. A descrição só vai onde a contagem já ia; a supressão fica a mesma."""
+
+    def test_cada_linha_leva_a_descricao_e_os_rotulos_em_ingles(self):
+        c = Cenario(G, CASOS["duas_formas_escondidas"])
+        c.publicar(3)
+        tab = c.tabela()
+        self.assertTrue(tab)
+        self.assertEqual({l["slice"] for l in tab}, {"month", "window"})
+        self.assertEqual({l["side"] for l in tab}, {"good", "risky"})
+        self.assertEqual({l["relation"] for l in tab}, {"original", "variation"})
+        for l in tab:
+            fid = l["variation_id"]
+            rotulo = next(r for r, i in c.ids.items() if i == fid)
+            self.assertEqual((l["title"], l["description"]), (f"forma-{rotulo}", f"Uma forma inventada {rotulo}."))
+            self.assertEqual(l["risk_type"], "nenhum")
+        self.assertEqual({l["suppression_reason"] for l in tab if l["suppressed"]}, {"protecao"})
+        self.assertEqual({c["published_as"] for c in c.dest.publicado["new_behavior"]}, {"visible"})
+        self.assertEqual({c["status"] for c in c.dest.publicado["new_behavior"]}, {"new"})
+
+    def test_a_janela_escondida_guarda_a_descricao_sem_numero_e_sem_mes(self):
+        c = Cenario(G, CASOS["uma_forma_escondida"])
+        c.publicar(3)
+        v1 = c.ids[v(1)]
+        dela = [l for l in c.tabela() if l["variation_id"] == v1]
+        self.assertEqual([l["slice"] for l in dela], ["window"])  # nenhuma linha de mês aberto
+        janela = dela[0]
+        self.assertTrue(janela["suppressed"])
+        self.assertEqual((janela["title"], janela["side"], janela["relation"]), (f"forma-{v(1)}", "good", "variation"))
+        self.assertEqual((janela["sampled_occurrences"], janela["pct_of_new_behavior"], janela["distinct_people"]),
+                         (None, None, None))
+
+    def test_o_primeiro_mes_some_no_original_e_abaixo_de_k(self):
+        c = Cenario(G, CASOS["uma_forma_escondida"])
+        c.publicar(3)
+        primeiro = {l["variation_id"]: l["first_month"] for l in c.tabela()}
+        self.assertIsNone(primeiro[c.ids[G]])  # o do behavior novo está na new_behavior
+        self.assertIsNone(primeiro[c.ids[v(1)]])  # 1 pessoa
+        self.assertEqual(primeiro[c.ids[v(2)]], MESES[2])  # 4 pessoas
+
+    def test_nenhuma_descricao_onde_nao_havia_linha(self):
+        """O que hoje não tem linha (a variação crítica do catálogo, o behavior novo retido, abaixo de K, ou em
+        alerta) não aparece pela junção: nem o id nem o título nem a descrição."""
+        critica = [(v(1), "boa_pratica", "nenhum", gente(MESES[0], *range(1, 8))),
+                   (v(3), "ma_pratica", "credencial", gente(MESES[2], 20, 21, 22))]
+        retido = [(G, "boa_pratica", "nenhum", gente(MESES[0], 1, 2)),
+                  (v(1), "boa_pratica", "nenhum", gente(MESES[1], 1))]
+        alerta = [(G, "ma_pratica", "credencial", gente(MESES[0], 1)),
+                  (v(1), "ma_pratica", "credencial", gente(MESES[1], 2))]
+        for nome, formas, catalogo, escondidas in (("critica", critica, True, (v(3),)),
+                                                   ("retido", retido, False, (G, v(1))),
+                                                   ("alerta", alerta, False, (v(1),))):
+            for liberado in (False, True):
+                with self.subTest(nome, liberado=liberado):
+                    c = Cenario(G, formas, catalogo=catalogo)
+                    if liberado:
+                        c.estado["alertas"]["pessoas_desde"] = [pessoa(i) for i in range(5)]
+                    c.publicar(3)
+                    texto = json.dumps(c.tabela(), ensure_ascii=False)
+                    for rotulo in escondidas:
+                        self.assertNotIn(c.ids[rotulo], texto)
+                        self.assertNotIn(f"Uma forma inventada {rotulo}.", texto)
+                    if nome != "critica":
+                        self.assertEqual(c.tabela(), [])
+
+
+class Congelado(unittest.TestCase):
+    """A junção de 2026-11-25: a linha de mês de um mês fechado há mais de `congela_mes_dias` dias não se recalcula
+    (a regra do `job.meses_a_publicar`); o mês aberto muda com dado novo."""
+
+    HOJE, DIAS = "2026-10-20", 7  # julho, agosto e setembro fechados há mais de 7 dias; outubro aberto
+
+    def cenario(self) -> Cenario:
+        return Cenario(G, [(G, "boa_pratica", "nenhum", gente(MESES[0], *range(1, 7)) + gente(MESES[3], *range(7, 13))),
+                           (v(1), "boa_pratica", "nenhum", gente(MESES[1], *range(13, 19)))])
+
+    def mais_uma(self, c: Cenario, n: int, quem: int, mes: str) -> None:
+        cand = candidato(n, G, "boa_pratica", "nenhum", mes, quem, "sorteio")
+        linha = d.aplicar_classificacao(c.estado, cand, {"classe": "duplicata_de", "alvo": c.ids[G],
+                                                          "motivo": "O mesmo ato."}, SAL, EM)
+        c.dest.gravar_ocorrencias_descoberta([linha])
+
+    def meses(self, c: Cenario) -> dict:
+        return {(l["variation_id"], l["month"]): l for l in c.tabela() if l["slice"] == "month"}
+
+    def test_o_apagar_nao_muda_o_mes_congelado_e_o_aberto_muda(self):
+        c = self.cenario()
+        c.publicar(3)  # a primeira publicação, sem congelar: grava os meses
+        antes = self.meses(c)
+        julho, outubro = (c.ids[G], MESES[0]), (c.ids[G], MESES[3])
+        self.assertEqual((antes[julho]["sampled_occurrences"], antes[outubro]["sampled_occurrences"]), (6, 6))
+        # as pessoas 1 e 2 pedem para apagar (as ocorrências de julho somem); chega uma conversa nova em outubro
+        c.dest.occ = {k: o for k, o in c.dest.occ.items() if o["person_id"] not in (pessoa(1), pessoa(2))}
+        self.mais_uma(c, 900, 40, MESES[3])
+        resumo = c.publicar(3, hoje=self.HOJE, congela_dias=self.DIAS)
+        depois = self.meses(c)
+        self.assertEqual(depois[julho], antes[julho])  # congelado: a contagem gravada fica
+        self.assertEqual(depois[(c.ids[v(1)], MESES[1])], antes[(c.ids[v(1)], MESES[1])])
+        self.assertEqual(depois[outubro]["sampled_occurrences"], 7)  # aberto: muda com o dado novo
+        self.assertEqual(resumo["formas_congeladas"], 2)
+        # sem congelar, o mesmo apagar mudaria julho (o teste não é vazio)
+        c.publicar(3)
+        self.assertEqual(self.meses(c)[julho]["sampled_occurrences"], 4)
+
+    def test_o_mes_fechado_nunca_publicado_sai_calculado(self):
+        """Como o mês nunca publicado do `job.meses_a_publicar`: sem versão de antes, a célula sai calculada (senão a
+        primeira publicação da tabela esconderia toda janela com mês fechado)."""
+        c = self.cenario()
+        resumo = c.publicar(3, hoje=self.HOJE, congela_dias=self.DIAS)
+        self.assertEqual({m for _, m in self.meses(c)}, {MESES[0], MESES[1], MESES[3]})
+        self.assertFalse(any(l["suppressed"] for l in c.tabela()))
+        self.assertEqual(resumo["formas_congeladas"], 0)
+
+    def test_a_regra_e_a_do_job(self):
+        self.assertFalse(d.congelado_em("2026-10-07", 7)("2026-09-01"))  # do fim do mês (30/09): 7 dias, ainda não
+        self.assertTrue(d.congelado_em("2026-10-08", 7)("2026-09-01"))  # 8 dias: congelado
+        self.assertFalse(d.congelado_em("2026-10-08", 7)("2026-10-01"))  # o mês do dia nunca
+        self.assertFalse(d.congelado_em(None, 7)("2026-01-01"))
+        self.assertFalse(d.congelado_em("2026-10-09", None)("2026-01-01"))
 
 
 class Forma(unittest.TestCase):
@@ -563,13 +697,15 @@ class Forma(unittest.TestCase):
                 d.k_formas({"k_formas": ruim})
 
     def test_as_colunas_sao_as_da_tabela_e_nenhuma_e_de_pessoa(self):
-        self.assertEqual(tp.TABELAS["descoberta_forma"][0], d.COLUNAS_FORMA)
-        self.assertEqual(tp.TABELAS["descoberta_forma"][1], ("grupo_id", "forma_id", "recorte", "mes_ref"))
-        self.assertIn("descoberta_forma", tp.DESCOBERTA)
-        self.assertNotIn("descoberta_forma", tp.DO_APAGAR + tp.TABELAS_CONSULTA + tp.DA_EMPRESA)
-        nomes = {c for c, _ in d.COLUNAS_FORMA}
-        for proibida in ("pessoa_id", "conversa_id", "candidato_id", "time_id", "time_id_no_momento", "ref", "refs",
-                         "dia", "area"):
+        self.assertEqual(tp.TABELAS["new_behavior_variation"][0], d.COLUNAS_VARIACAO)
+        self.assertEqual(tp.TABELAS["new_behavior_variation"][1], ("new_behavior_id", "variation_id", "slice", "month"))
+        self.assertEqual(tp.TABELAS["new_behavior"][0], d.COLUNAS_BEHAVIOR_NOVO)
+        self.assertEqual(tp.TABELAS["new_behavior_observation"][0], d.COLUNAS_OCORRENCIA)
+        self.assertIn("new_behavior_variation", tp.DESCOBERTA)
+        self.assertNotIn("new_behavior_variation", tp.DO_APAGAR + tp.TABELAS_CONSULTA + tp.DA_EMPRESA)
+        nomes = {c for c, _ in d.COLUNAS_VARIACAO}
+        for proibida in ("person_id", "conversation_id", "team_id", "team_id_at_time", "event_ref", "event_refs",
+                         "day", "area", "evidence", "rationale"):
             self.assertNotIn(proibida, nomes)
 
     def test_a_linha_do_total_se_distingue_pelo_recorte_e_a_chave_nao_repete(self):
@@ -591,12 +727,12 @@ class Forma(unittest.TestCase):
         c = Cenario(G, CASOS["duas_formas_escondidas"])
         dest.gravar_ocorrencias_descoberta(c.dest.ocorrencias_descoberta())
         d.publicar(dest, c.estado, {}, {"k_formas": 3})
-        lido = dest.descoberta_do_enablement()["descoberta_forma"]
+        lido = dest.descoberta_do_enablement()["new_behavior_variation"]
         c.publicar(3)
-        normal = lambda ls: sorted(json.dumps({k: (bool(x) if k == "suprimida" else x) for k, x in l.items()},  # noqa: E731
+        normal = lambda ls: sorted(json.dumps({k: (bool(x) if k == "suppressed" else x) for k, x in l.items()},  # noqa: E731
                                               sort_keys=True) for l in ls)
-        self.assertEqual(normal(lido), normal(c.linhas()))
-        self.assertTrue(any(l["suprimida"] for l in lido))
+        self.assertEqual(normal(lido), normal(c.tabela()))
+        self.assertTrue(any(l["suppressed"] for l in lido))
 
 
 if __name__ == "__main__":

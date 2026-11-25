@@ -18,9 +18,9 @@ import tabelas_pessoas as tp  # noqa: E402
 SEM = semantica.carregar()
 GRUPOS = {"individuais.json": tp.INDIVIDUAIS + tp.INDIVIDUAIS_DESCOBERTA, "agregados.json": tp.AGREGADOS,
           "controle.json": tp.CONTROLE, "descoberta.json": tp.DESCOBERTA}
-# onde há medida: os agregados da empresa, o nível observado e a contagem por forma da descoberta (D122); as de
+# onde há medida: os agregados da empresa, o nível observado e a contagem por variação da descoberta (D122); as de
 # controle contam a carga, não a pessoa
-COM_MEDIDA = tp.DA_EMPRESA + ("pessoa_nivel_observado", "descoberta_forma")
+COM_MEDIDA = tp.DA_EMPRESA + ("person_level", "new_behavior_variation")
 
 
 def textos(peca: dict):
@@ -44,12 +44,12 @@ class Inteira(unittest.TestCase):
         self.assertEqual(set(SEM["pecas"]), set(tp.TABELAS))
 
     def test_as_do_3b_estao_la(self):
-        for nome in ("capacitacao_exclusao_registro", "capacitacao_acesso_individual_registro",
-                     "capacitacao_carga_custo"):
+        for nome in ("deletion_log", "individual_access_log",
+                     "load_cost"):
             self.assertEqual(SEM["arquivo_da_peca"][nome], "controle.json", nome)
-        # 2026-11-25: sem aceite, a `pessoa` leva o início da observação, e nenhuma coluna do aceite
-        self.assertIn("observada_desde", SEM["pecas"]["pessoa"]["colunas"])
-        self.assertFalse([c for c in SEM["pecas"]["pessoa"]["colunas"] if "aceite" in c or "revogado" in c])
+        # 2026-11-25: sem aceite, a `person` leva o início da observação, e nenhuma coluna do aceite
+        self.assertIn("observed_since", SEM["pecas"]["person"]["colunas"])
+        self.assertFalse([c for c in SEM["pecas"]["person"]["colunas"] if "aceite" in c or "revogado" in c])
 
     def test_pt_preenchido_e_en_pronto(self):
         for nome, peca in SEM["pecas"].items():
@@ -60,15 +60,15 @@ class Inteira(unittest.TestCase):
                     self.assertTrue(semantica.texto(t, "pt").strip())
                     self.assertIn("en", t)
 
-    def test_d122_a_descoberta_forma_traz_o_en_e_as_relacoes(self):
-        peca = SEM["pecas"]["descoberta_forma"]
-        self.assertEqual(SEM["arquivo_da_peca"]["descoberta_forma"], "descoberta.json")
+    def test_d122_a_variacao_traz_o_en_e_as_relacoes(self):
+        peca = SEM["pecas"]["new_behavior_variation"]
+        self.assertEqual(SEM["arquivo_da_peca"]["new_behavior_variation"], "descoberta.json")
         for onde, t in textos(peca):
             with self.subTest(onde):
                 self.assertTrue(semantica.texto(t, "en").strip())
-        self.assertEqual({r["peca"] for r in peca["relacoes"]}, {"descoberta_candidato", "descoberta_variante"})
-        self.assertEqual(peca["colunas"]["recorte"]["valores"], ["mes", "janela"])
-        self.assertEqual(peca["colunas"]["motivo_supressao"]["valores"], ["protecao"])
+        self.assertEqual({r["peca"] for r in peca["relacoes"]}, {"new_behavior"})
+        self.assertEqual(peca["colunas"]["slice"]["valores"], ["month", "window"])
+        self.assertEqual(peca["colunas"]["suppression_reason"]["valores"], ["protecao"])
 
 
 class OQueNaoMede(unittest.TestCase):
@@ -102,10 +102,10 @@ class OQueNaoMede(unittest.TestCase):
         for pedaco, mexer in casos.items():
             with self.subTest(pedaco):
                 sem = copy.deepcopy(SEM)
-                mexer(sem["pecas"]["capacitacao_pratica"]["colunas"]["taxa_pessoas"])
+                mexer(sem["pecas"]["company_behavior_practice"]["colunas"]["practice_rate"])
                 self.assertTrue(any(pedaco in e for e in semantica.conferir(tp.TABELAS, sem)), pedaco)
         sem = copy.deepcopy(SEM)
-        sem["pecas"]["capacitacao_nivel"]["colunas"]["movimento_trimestre"]["nao_mede"]["pt"] = "não é desempenho."
+        sem["pecas"]["company_level"]["colunas"]["moved_up_quarter"]["nao_mede"]["pt"] = "não é desempenho."
         self.assertTrue(any("não diz o que não mede" in e for e in semantica.conferir(tp.TABELAS, sem)))
 
 

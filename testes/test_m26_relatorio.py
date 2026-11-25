@@ -168,9 +168,9 @@ class Retrato(unittest.TestCase):
         self.assertNotIn(relatorio.NAO_VALIDADO, relatorio.retrato_md(r, com_medido(False)))
 
     def test_le_tambem_a_tabela(self):
-        tabela = [{"conversa_id": "c-local-1", "dia": "2026-10-05", "comportamento": l["behavior"],
-                   "veredito": {"true": "praticou", "false": "oportunidade", "na": "na"}[l["veredito"]],
-                   "conduzida": l["conduzida"], "clausula_id": l["clausula_id"], "ref": l["ref"]}
+        tabela = [{"conversation_id": "c-local-1", "day": "2026-10-05", "behavior": l["behavior"],
+                   "verdict": {"true": "practiced", "false": "missed", "na": "na"}[l["veredito"]],
+                   "guided": l["conduzida"], "clause_id": l["clausula_id"], "event_ref": l["ref"]}
                   for l in pratica() if l["confirmada"]]
         a = relatorio.retrato(pratica(), com_medido(False), EM)
         b = relatorio.retrato(tabela, com_medido(False), EM)

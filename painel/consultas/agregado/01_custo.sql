@@ -3,22 +3,22 @@
 -- acesso: agregado
 -- O custo do mês, sem pessoa nem rodada. O mês com menos de 5 pessoas já sai todo suprimido na tabela (tokens e
 -- custos vazios), e o painel o conta como suprimido, sem estimar. O mês só aparece depois de fechar, com a folga.
--- O painel soma, no navegador, os tokens e o custo das linhas de um mesmo mês; a coluna pessoas (faixa) nunca entra
+-- O painel soma, no navegador, os tokens e o custo das linhas de um mesmo mês; a coluna people (faixa) nunca entra
 -- numa conta.
-SELECT c.mes,
-       c.etapa,
-       c.origem_uso,
-       c.modelo,
-       c.pessoas,
-       c.conversas,
-       c.tokens_entrada,
-       c.tokens_saida,
-       c.tokens_cache_lido,
-       c.tokens_cache_gravado_5m,
-       c.tokens_cache_gravado_1h,
-       c.custo_usd,
-       c.atrasado
-FROM {catalogo}.{schema}.capacitacao_carga_custo AS c
-WHERE c.mes >= DATE '{{mes_inicio_custo}}'
-  AND c.mes <= DATE '{{mes_ref}}'
-ORDER BY c.mes, c.etapa, c.modelo
+SELECT c.month,
+       c.stage,
+       c.usage_origin,
+       c.model,
+       c.people,
+       c.conversations,
+       c.input_tokens,
+       c.output_tokens,
+       c.cache_read_tokens,
+       c.cache_write_5m_tokens,
+       c.cache_write_1h_tokens,
+       c.cost_usd,
+       c.late
+FROM {catalogo}.{schema}.load_cost AS c
+WHERE c.month >= DATE '{{cost_month_start}}'
+  AND c.month <= DATE '{{month}}'
+ORDER BY c.month, c.stage, c.model

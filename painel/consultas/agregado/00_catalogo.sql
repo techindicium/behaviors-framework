@@ -3,12 +3,12 @@
 -- acesso: agregado
 -- Uma linha por behavior em cada versão do catálogo. O painel usa o título da versão de cada célula, ou o de
 -- qualquer versão quando a célula é de uma janela mista.
-SELECT k.comportamento,
-       k.versao_catalogo,
-       k.titulo_pt,
-       k.titulo_en,
-       k.dimensao,
-       k.estado_medicao,
-       k.gabarito
-FROM {catalogo}.{schema}.comportamento_catalogo AS k
-ORDER BY k.dimensao, k.comportamento, k.versao_catalogo
+SELECT k.behavior,
+       k.catalog_version,
+       k.title_pt,
+       k.title_en,
+       k.dimension,
+       k.measurement_status,
+       k.gold_set
+FROM {catalogo}.{schema}.behavior_catalog AS k
+ORDER BY k.dimension, k.behavior, k.catalog_version

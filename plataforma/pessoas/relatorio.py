@@ -28,7 +28,7 @@ EM_CALIBRACAO = "em calibração: não decide nada"
 NAO_VALIDADO = "(gabarito não validado)"
 SEM_EVIDENCIA = "sem evidência"
 PALAVRA = {"true": "praticou", "false": "oportunidade", "na": "não se aplica"}
-_VEREDITO = {"true": "true", "false": "false", "na": "na", "praticou": "true", "oportunidade": "false"}
+_VEREDITO = {"true": "true", "false": "false", "na": "na", "practiced": "true", "missed": "false"}
 _ITEM = re.compile(r"^(?:- |\d+\. )(.+)$")
 _ROTULO = re.compile(r"^\*\*(.+?):\*\*\s*$")
 
@@ -109,7 +109,13 @@ def relatorio_conversa(linhas: list[dict], catalogo: list[dict], numero: int) ->
 
 
 def _normalizar(l: dict) -> dict:
-    return {"conversa": l.get("conversa", l.get("conversa_id")), "behavior": l.get("behavior", l.get("comportamento")),
+    """Uma linha de `pratica/1` ou de `person_behavior_observation` (as colunas em inglês) no mesmo formato."""
+    if "conversation_id" in l:
+        return {"conversa": l["conversation_id"], "behavior": l["behavior"], "dia": str(l["day"])[:10],
+                "veredito": _VEREDITO.get(str(l.get("verdict"))), "conduzida": l.get("guided") is True,
+                "confirmada": True, "clausula_id": l.get("clause_id"), "ref": l.get("event_ref"),
+                "superficie": l.get("superficie"), "fonte_tipo": l.get("fonte_tipo")}
+    return {"conversa": l.get("conversa", l.get("conversa_id")), "behavior": l["behavior"],
             "dia": str(l.get("dia") or l.get("em"))[:10], "veredito": _VEREDITO.get(str(l.get("veredito"))),
             "conduzida": l.get("conduzida") is True, "confirmada": l.get("confirmada", True) is not False,
             "clausula_id": l.get("clausula_id"), "ref": l.get("ref"), "superficie": l.get("superficie"),
@@ -117,8 +123,8 @@ def _normalizar(l: dict) -> dict:
 
 
 def retrato(linhas: list[dict], catalogo: list[dict], em: str, nao_confiaveis: int = 0, conversas=None) -> dict:
-    """O `retrato-pessoa/1` de uma pessoa, das linhas dela (`pratica/1` ou `pessoa_ocorrencia`) na janela de 90 dias
-    até `em`. No módulo, `conversas` são as linhas de `conversa_julgada` dela (a janela conta por elas)."""
+    """O `retrato-pessoa/1` de uma pessoa, das linhas dela (`pratica/1` ou `person_behavior_observation`) na janela de
+    90 dias até `em`. No módulo, `conversas` são as linhas de `judged_conversation` dela (a janela conta por elas)."""
     fim = date.fromisoformat(em)
     inicio = fim - timedelta(days=nivel_observado.JANELA_DIAS)
     ls = [n for n in map(_normalizar, linhas) if n["confirmada"] and inicio.isoformat() <= n["dia"] <= em]

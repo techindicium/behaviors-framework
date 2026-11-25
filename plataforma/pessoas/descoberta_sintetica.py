@@ -1,8 +1,8 @@
 """A descoberta sintética (D118, pedido do produto pela orquestradora): o estado e as ocorrências da descoberta cega
 para as pessoas fictícias do `fontes/sintetico.py`, sem observador, cético nem classificador.
 
-Serve à demonstração do painel e das tabelas: o ranking dos padrões, o mapa dos comportamentos-sombra, as formas
-alternativas, o `ja_no_catalogo` e os alertas críticos. Nada aqui é real: os padrões, os trechos e os porquês são
+Serve à demonstração do painel e das tabelas: o ranking dos padrões, o mapa dos behaviors novos, as variações, as
+variações de um behavior do catálogo e os alertas críticos. Nada aqui é real: os padrões, os trechos e os porquês são
 fictícios, coerentes com cada padrão, e nenhum tem nome, time ou dado que a máscara troque.
 
 **Determinístico, sem o `random`:** tudo sai do hash do `conversa_id`. As linhas do `sintetico.gerar` não mudam, e a
@@ -13,7 +13,7 @@ o raro (2 pessoas) vira alerta, e a forma crítica do catálogo também.
 O job só a usa com `--sintetico`, num destino sem descoberta de verdade: sem o armazenamento restrito **e** sem o
 cadastro. Nunca com o cadastro fechado, que é uma rodada de verdade que falhou (aa, ponto 5).
 
-**Os ids:** a ocorrência sintética leva no `candidato_id` o id da forma (`g-` do grupo ou `v-` da variante, com 16
+**Os ids:** a ocorrência sintética leva no `variation_id` o id da variação (`g-` do grupo ou `v-` da variante, com 16
 caracteres hexadecimais do `descoberta._id`), como a ocorrência da descoberta de verdade (`aplicar_classificacao`):
 o formato que a semântica descreve.
 """
@@ -173,7 +173,8 @@ def _grupo(forma: dict, situacao: str = "novo", relacionado_a: str | None = None
 def gerar(linhas: list[dict], sal, carregado_em: str) -> tuple[dict, list[dict]]:
     """(estado, ocorrências) a partir das linhas do `sintetico.gerar`. O estado tem os grupos, as variantes e as
     pessoas amostradas por mês, para o `descoberta.publicar` liberar os alertas; as ocorrências têm o formato da
-    `descoberta_ocorrencia`, com os dois textos já nos tetos (o job os confere de novo)."""
+    `new_behavior_observation` (as colunas da tabela, pela `descoberta.na_tabela`), com os dois textos já nos tetos
+    (o job os confere de novo)."""
     conversas = sorted((l for l in linhas if l.get("tipo") == "conversa"), key=lambda l: l["conversa_id"])
     estado = descoberta.estado_novo()
     ocorrencias: list[dict] = []
@@ -257,4 +258,4 @@ def gerar(linhas: list[dict], sal, carregado_em: str) -> tuple[dict, list[dict]]
     alertas["pessoas_por_mes"] = {m: sorted(ps) for m, ps in sorted(alertas["pessoas_por_mes"].items())}
     # a chave é (candidato_id, conversa_id): o segundo padrão igual ao primeiro já saiu acima
     unicas = {(o["candidato_id"], o["conversa_id"]): o for o in ocorrencias}
-    return estado, [unicas[k] for k in sorted(unicas)]
+    return estado, [descoberta.na_tabela(unicas[k], descoberta.DE_PARA_OCORRENCIA) for k in sorted(unicas)]

@@ -126,8 +126,8 @@ class ValoresFechados(unittest.TestCase):
                 self.assertEqual(comps["pessoa-descreve-o-pedido"]["gabarito"], marca)
                 self.assertIsNone(comps["pessoa-aponta-o-erro"]["gabarito"])
                 linha = next(l for l in catalogo.linhas_comportamento_catalogo(pasta)
-                             if l["comportamento"] == "pessoa-descreve-o-pedido")
-                self.assertEqual((linha["estado_medicao"], linha["gabarito"]), ("medido", marca))
+                             if l["behavior"] == "pessoa-descreve-o-pedido")
+                self.assertEqual((linha["measurement_status"], linha["gold_set"]), ("medido", marca))
 
     def test_chave_desconhecida_nao_ecoa_o_valor(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -268,30 +268,30 @@ class AcharPasta(unittest.TestCase):
 
 
 class LinhasDaTabela(unittest.TestCase):
-    COLUNAS = {"comportamento", "versao_catalogo", "titulo_pt", "titulo_en", "dimensao", "nivel_esperado",
-               "pilar_estudo", "origem", "contexto", "conduzido_etapas", "conduzido_degraus", "forca_grau",
-               "forca_origem", "forca_tipo", "ponte_log", "estado_medicao", "gabarito", "medido_em"}
+    COLUNAS = {"behavior", "catalog_version", "title_pt", "title_en", "dimension", "expected_level",
+               "study_pillar", "origin", "context", "guided_steps", "guided_rungs", "evidence_grade",
+               "evidence_source", "evidence_type", "log_visibility", "measurement_status", "gold_set", "measured_on"}
 
     def test_colunas_e_valores(self):
-        linhas = {l["comportamento"]: l for l in catalogo.linhas_comportamento_catalogo()}
+        linhas = {l["behavior"]: l for l in catalogo.linhas_comportamento_catalogo()}
         self.assertEqual(set(linhas), set(DEZ))
         for l in linhas.values():
             self.assertEqual(set(l), self.COLUNAS)
-            self.assertEqual(l["origem"], "core")
-            self.assertTrue(l["titulo_en"])
-            self.assertIsNone(l["medido_em"])
-            self.assertIsNone(l["gabarito"])
-            self.assertEqual(l["estado_medicao"], "em_calibracao")
-            self.assertIsInstance(l["nivel_esperado"], int)
-            self.assertIsInstance(l["conduzido_etapas"], str)
-            self.assertIsInstance(l["conduzido_degraus"], str)
-            self.assertTrue(l["titulo_pt"])
-        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["conduzido_etapas"], "1,2")
-        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["conduzido_degraus"], "todos")
-        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["titulo_pt"], "Explica bem o que quer")
-        self.assertEqual(linhas["pessoa-aponta-o-erro"]["conduzido_etapas"], "")
-        self.assertEqual(len({l["versao_catalogo"] for l in linhas.values()}), 1)
-        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["titulo_en"], "Explains clearly what they want")
+            self.assertEqual(l["origin"], "core")
+            self.assertTrue(l["title_en"])
+            self.assertIsNone(l["measured_on"])
+            self.assertIsNone(l["gold_set"])
+            self.assertEqual(l["measurement_status"], "em_calibracao")
+            self.assertIsInstance(l["expected_level"], int)
+            self.assertIsInstance(l["guided_steps"], str)
+            self.assertIsInstance(l["guided_rungs"], str)
+            self.assertTrue(l["title_pt"])
+        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["guided_steps"], "1,2")
+        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["guided_rungs"], "todos")
+        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["title_pt"], "Explica bem o que quer")
+        self.assertEqual(linhas["pessoa-aponta-o-erro"]["guided_steps"], "")
+        self.assertEqual(len({l["catalog_version"] for l in linhas.values()}), 1)
+        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["title_en"], "Explains clearly what they want")
 
 
 class TitulosEn(unittest.TestCase):

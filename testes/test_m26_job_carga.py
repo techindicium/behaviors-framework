@@ -66,12 +66,12 @@ class Carga(unittest.TestCase):
         r = self.rodar(sintetico_sp="7:20")
         self.assertEqual(r["pessoas"], 20)
         # sem cadastro, o início da observação fica nulo, e a origem diz que é sintético
-        self.assertEqual(self.consulta("SELECT DISTINCT observada_desde, origem_cadastro FROM pessoa"),
+        self.assertEqual(self.consulta("SELECT DISTINCT observed_since, roster_origin FROM person"),
                          [(None, "sintetico")])
-        times = {t for (t,) in self.consulta("SELECT DISTINCT time_id FROM pessoa")}
+        times = {t for (t,) in self.consulta("SELECT DISTINCT team_id FROM person")}
         self.assertTrue(times <= {t for t, _ in tp.TIMES_FICTICIOS})
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM pessoa_nivel_observado")[0][0], 20)
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM comportamento_catalogo")[0][0], 10)
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM person_level")[0][0], 20)
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM behavior_catalog")[0][0], 10)
 
     def test_entrada_com_recusadas_em_codigo(self):
         r = self.rodar(entrada=ENTRADA)
@@ -79,10 +79,11 @@ class Carga(unittest.TestCase):
         self.assertEqual(f["recusadas"], 4)
         self.assertEqual(f["motivos"], {"fora_do_formato": 1, "conversa_recusada": 1, "campo_proibido": 1,
                                         "nao_e_objeto": 1})
-        motivos = {m for (m,) in self.consulta("SELECT motivo FROM capacitacao_carga_recusada")}
+        motivos = {m for (m,) in self.consulta("SELECT reason FROM load_rejected")}
         self.assertTrue(motivos <= set(tp.MOTIVOS))
-        self.assertEqual(self.consulta("SELECT DISTINCT origem_cadastro, time_id FROM pessoa"), [("teste_r2", None)])
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada WHERE conversa_id = '" + "f" * 64 + "'"),
+        self.assertEqual(self.consulta("SELECT DISTINCT roster_origin, team_id FROM person"), [("teste_r2", None)])
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation WHERE conversation_id = '"
+                                       + "f" * 64 + "'"),
                          [(0,)])
         despejo = "\n".join(str(l) for n in tp.TABELAS for l in self.consulta(f"SELECT * FROM {n}"))
         self.assertNotIn("valor-cru-de-teste", despejo)
@@ -100,14 +101,14 @@ class Carga(unittest.TestCase):
 
     def test_nivel_calculado_sobre_a_tabela(self):
         self.rodar(sintetico_sp="7:20")
-        situacoes = {s for (s,) in self.consulta("SELECT DISTINCT situacao FROM pessoa_nivel_observado")}
+        situacoes = {s for (s,) in self.consulta("SELECT DISTINCT sample_status FROM person_level")}
         # o catálogo de hoje está todo em calibração: nenhum behavior decide nada
         self.assertEqual(situacoes, {"sem_medidos"})
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM pessoa_nivel_observado WHERE nivel_observado IS NOT "
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM person_level WHERE observed_level IS NOT "
                                        "NULL"), [(0,)])
 
-    def test_janela_conta_pela_conversa_julgada(self):
-        """Retorno da orquestradora na 1c: a conversa sem ocorrência confirmada fica fora da `pessoa_ocorrencia`, mas
+    def test_janela_conta_pela_judged_conversation(self):
+        """Retorno da orquestradora na 1c: a conversa sem ocorrência confirmada fica fora da `person_behavior_observation`, mas
         conta na janela do nível, como na sessão."""
         import contrato
         from fontes import sintetico
@@ -119,13 +120,13 @@ class Carga(unittest.TestCase):
         entrada = contrato.gravar_jsonl(linhas, self.pasta / "uma.jsonl")
         self.rodar(entrada=entrada)
         esperado = len({l["conversa_id"] for l in linhas if l["tipo"] == "conversa" and "2026-09-01" <= l["dia"] <= EM})
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM pessoa_ocorrencia WHERE conversa_id = '"
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM person_behavior_observation WHERE conversation_id = '"
                                        + primeira + "'"), [(0,)])
-        self.assertEqual(self.consulta("SELECT conversas_na_janela FROM pessoa_nivel_observado"), [(esperado,)])
+        self.assertEqual(self.consulta("SELECT conversations_in_window FROM person_level"), [(esperado,)])
 
     def test_entrada_nova_retira_o_que_saiu(self):
         """C1 da 7a: retirar uma conversa ou uma pessoa é mandar a entrada sem ela. A conversa sai da
-        `conversa_julgada`, da `pessoa_ocorrencia` e do nível; a pessoa que sai inteira não deixa linha."""
+        `judged_conversation`, da `person_behavior_observation` e do nível; a pessoa que sai inteira não deixa linha."""
         import contrato
         from fontes import sintetico
         linhas = sintetico.gerar(5, 2)
@@ -134,15 +135,15 @@ class Carga(unittest.TestCase):
         self.assertGreater(conversas.count(p1), 1)
         sai = max((l["dia"], l["conversa_id"]) for l in linhas if l["tipo"] == "conversa" and l["pessoa_id"] == p1)[1]
         self.rodar(entrada=contrato.gravar_jsonl(linhas, self.pasta / "a.jsonl"))
-        (antes,), = self.consulta(f"SELECT conversas_na_janela FROM pessoa_nivel_observado WHERE pessoa_id = '{p1}'")
+        (antes,), = self.consulta(f"SELECT conversations_in_window FROM person_level WHERE person_id = '{p1}'")
         nova = [l for l in linhas if l["conversa_id"] != sai and l["pessoa_id"] != p2]
         self.rodar(entrada=contrato.gravar_jsonl(nova, self.pasta / "b.jsonl"))
-        for tabela in ("conversa_julgada", "pessoa_ocorrencia"):
-            self.assertEqual(self.consulta(f"SELECT COUNT(*) FROM {tabela} WHERE conversa_id = '{sai}'"), [(0,)])
-        self.assertEqual(self.consulta(f"SELECT conversas_na_janela FROM pessoa_nivel_observado WHERE pessoa_id = "
+        for tabela in ("judged_conversation", "person_behavior_observation"):
+            self.assertEqual(self.consulta(f"SELECT COUNT(*) FROM {tabela} WHERE conversation_id = '{sai}'"), [(0,)])
+        self.assertEqual(self.consulta(f"SELECT conversations_in_window FROM person_level WHERE person_id = "
                                        f"'{p1}'"), [(antes - 1,)])
-        for tabela in ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado"):
-            self.assertEqual(self.consulta(f"SELECT COUNT(*) FROM {tabela} WHERE pessoa_id = '{p2}'"), [(0,)], tabela)
+        for tabela in ("person", "judged_conversation", "person_behavior_observation", "person_level"):
+            self.assertEqual(self.consulta(f"SELECT COUNT(*) FROM {tabela} WHERE person_id = '{p2}'"), [(0,)], tabela)
 
     def test_data_invalida_falha_antes_de_gravar(self):
         with self.assertRaises(ValueError):
@@ -201,7 +202,7 @@ class EntradaDaPlataforma(unittest.TestCase):
         self.assertIn("falha", r)
         self.assertNotIn("valor-cru-de-teste", r["falha"])
         # o ErroDoDestino diz a operação que caiu (retorno da primeira rodada na plataforma)
-        self.assertEqual(r["falha"], "carga: ErroDoDestino: preparar: as colunas de comportamento_catalogo: a "
+        self.assertEqual(r["falha"], "carga: ErroDoDestino: preparar: as colunas de behavior_catalog: a "
                                      "plataforma recusou (RuntimeError)")
 
     def test_texto_livre_so_nao(self):

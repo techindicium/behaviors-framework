@@ -1,4 +1,4 @@
-"""D117 (decisão do produto, 2026-11-25): a `pessoa_ocorrencia` ganha a `evidencia` (a citação do juiz) e a
+"""D117 (decisão do produto, 2026-11-25): a `person_behavior_observation` ganha a `evidencia` (a citação do juiz) e a
 `justificativa` (o porquê dele). O contrato, o sintético, o exportar a partir dos julgamentos, a máscara e os termos
 de novo no job, a retenção dos textos, o apagar e a versão anterior da tabela. Nada de rede, nada de relógio; só
 dados inventados."""
@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
 PESSOAS = RAIZ / "plataforma" / "pessoas"
@@ -168,7 +169,7 @@ class Carga(unittest.TestCase):
     def textos(self):
         c = sqlite3.connect(str(self.db))
         try:
-            return c.execute("SELECT n, evidencia, justificativa FROM pessoa_ocorrencia ORDER BY n").fetchall()
+            return c.execute("SELECT n, evidence, rationale FROM person_behavior_observation ORDER BY n").fetchall()
         finally:
             c.close()
 
@@ -200,8 +201,8 @@ class Carga(unittest.TestCase):
                       carregado_em=AGORA)
         c = sqlite3.connect(str(self.db))
         try:
-            com, na_sem = c.execute("SELECT SUM(evidencia IS NOT NULL), SUM(veredito = 'na' AND evidencia IS NULL "
-                                    "AND justificativa IS NOT NULL) FROM pessoa_ocorrencia").fetchone()
+            com, na_sem = c.execute("SELECT SUM(evidence IS NOT NULL), SUM(verdict = 'na' AND evidence IS NULL "
+                                    "AND rationale IS NOT NULL) FROM person_behavior_observation").fetchone()
         finally:
             c.close()
         self.assertGreater(com, 0)
@@ -211,33 +212,36 @@ class Carga(unittest.TestCase):
 
 class Tabela(unittest.TestCase):
     def test_a_versao_anterior_falha_sem_apagar(self):
+        """Os nomes em inglês ainda não têm versão anterior (`VERSOES_ANTERIORES` vazio): a de mentira é a de antes da
+        D117, sem os dois textos."""
         pasta = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, pasta, True)
         db = pasta / "t.db"
-        antigas = tp.VERSOES_ANTERIORES["pessoa_ocorrencia"]
+        antigas = tuple(x for x, _ in tp.TABELAS["person_behavior_observation"][0] if x not in tp.CAMPOS_DE_TEXTO)
         c = sqlite3.connect(str(db))
-        c.execute(f"CREATE TABLE pessoa_ocorrencia ({', '.join(antigas)})")
+        c.execute(f"CREATE TABLE person_behavior_observation ({', '.join(antigas)})")
         c.commit()
         c.close()
-        with self.assertRaisesRegex(tp.ErroDoDestino, "versão anterior"):
+        with mock.patch.dict(tp.VERSOES_ANTERIORES, {"person_behavior_observation": antigas}), \
+                self.assertRaisesRegex(tp.ErroDoDestino, "versão anterior"):
             sqlite.Adaptador({"arquivo": db, "texto_livre": "nao"}).preparar()
-        self.assertEqual([x for x, _ in tp.TABELAS["pessoa_ocorrencia"][0] if x not in antigas],
-                         ["evidencia", "justificativa"])
+        self.assertEqual([x for x, _ in tp.TABELAS["person_behavior_observation"][0] if x not in antigas],
+                         ["evidence", "rationale"])
 
     def test_o_apagar_alcanca_os_textos(self):
         # a tabela está no apagar: a linha sai inteira, com os dois textos
-        self.assertIn("pessoa_ocorrencia", tp.DO_APAGAR)
+        self.assertIn("person_behavior_observation", tp.DO_APAGAR)
 
     def test_a_semantica_diz_o_acesso_restrito(self):
-        """Fase 7: o teste olha a peça `pessoa_ocorrencia` (o `carregar` devolve {pecas, ...}); antes, olhava a
+        """Fase 7: o teste olha a peça `person_behavior_observation` (o `carregar` devolve {pecas, ...}); antes, olhava a
         semântica inteira, e passava pelas outras peças mesmo sem a promessa da D117 nesta."""
-        peca = semantica.carregar()["pecas"]["pessoa_ocorrencia"]
+        peca = semantica.carregar()["pecas"]["person_behavior_observation"]
         acesso = semantica.texto(peca.get("acesso"))
         self.assertTrue(acesso.lower().startswith("restrito"), acesso)
         for palavra in ("evidência", "justificativa"):
             self.assertIn(palavra, acesso)
-        self.assertEqual(set(peca["colunas"]) & {"evidencia", "justificativa"}, {"evidencia", "justificativa"})
-        for coluna in ("evidencia", "justificativa"):
+        self.assertEqual(set(peca["colunas"]) & {"evidence", "rationale"}, {"evidence", "rationale"})
+        for coluna in ("evidence", "rationale"):
             self.assertIn("restrit", json.dumps(peca["colunas"][coluna], ensure_ascii=False).lower(), coluna)
 
     def test_a_plataforma_so_muda_quando_ha_texto_vencido(self):
@@ -252,7 +256,7 @@ class Tabela(unittest.TestCase):
             def fonte_temporaria(self, *a):
                 pass
         # D118: as duas tabelas com texto, cada uma contada antes (o dublê dá a mesma contagem às duas)
-        self.assertEqual(tp.TABELAS_COM_TEXTO, ("pessoa_ocorrencia", "descoberta_ocorrencia"))
+        self.assertEqual(tp.TABELAS_COM_TEXTO, ("person_behavior_observation", "new_behavior_observation"))
         for n, muda in ((0, False), (2, True)):
             ex = Ex(n)
             d = databricks.Adaptador({"catalogo": "cat_teste", "schema": "sch_teste", "texto_livre": "nao"}, ex)

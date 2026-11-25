@@ -184,9 +184,9 @@ class Carga(Base):
         r = self.rodar(contas={CONTA_A: A})
         f = r["fontes"]["pratica"]
         self.assertEqual(f["motivos"], {"fora_do_caminho": 1, "fora_do_cadastro": 1, "fora_do_contrato": 1})
-        self.assertEqual(self.consulta("SELECT pessoa_id, fonte_carga, adaptador FROM conversa_julgada"),
+        self.assertEqual(self.consulta("SELECT person_id, load_source, adapter FROM judged_conversation"),
                          [(PA, "pratica", None)])
-        self.assertEqual(self.consulta("SELECT COUNT(*), COUNT(ref) FROM pessoa_ocorrencia"), [(2, 0)])
+        self.assertEqual(self.consulta("SELECT COUNT(*), COUNT(event_ref) FROM person_behavior_observation"), [(2, 0)])
         texto = json.dumps(r, ensure_ascii=False)
         for cru in (CONTA_A, CONTA_B, A, "s1", PROJ_A):
             self.assertNotIn(cru, texto)
@@ -207,10 +207,10 @@ class Carga(Base):
         self.origem.publicar({f"pratica/{PROJ_A}/s5.jsonl": arquivo(linha(PROJ_A, "s5"))})
         r = self.rodar(contas={CONTA_A: A}, carregado_em="2026-11-30T11:00:00Z")
         self.assertFalse(r["fontes"]["pratica"]["pulada"])
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada"), [(2,)])
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(2,)])
         r = self.rodar(contas={CONTA_A: A}, carregado_em="2026-11-30T12:00:00Z", reler=True)
         self.assertFalse(r["fontes"]["pratica"]["pulada"])
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada"), [(2,)])
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(2,)])
 
     def test_fechado_sem_cadastro_e_sem_lista(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
@@ -222,7 +222,7 @@ class Carga(Base):
     def test_com_cadastro_a_conta_nas_outras(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
         self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A])))
-        self.assertEqual(self.consulta("SELECT pessoa_id FROM conversa_julgada"), [(PA,)])
+        self.assertEqual(self.consulta("SELECT person_id FROM judged_conversation"), [(PA,)])
 
     def test_c2_a_conversa_de_antes_do_inicio_fica_fora(self):
         # C2 da 7a (D115), o lado do módulo: com o `desde` do cadastro, o dia da conversa antes do dia dele é
@@ -231,7 +231,7 @@ class Carga(Base):
                               f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", dia="2026-11-21"))})
         r = self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A], desde="2026-11-21T15:00:00Z")))
         self.assertEqual(r["fontes"]["pratica"]["motivos"], {"antes_do_inicio": 1})
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada"), [(1,)])
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(1,)])
         self.assertIn("antes_do_inicio", pratica.MOTIVOS)
 
     def test_sem_o_desde_as_duas_entram(self):
@@ -239,7 +239,7 @@ class Carga(Base):
                               f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", dia="2026-11-21"))})
         r = self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A])))
         self.assertEqual(r["fontes"]["pratica"]["motivos"], {})
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada"), [(2,)])
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(2,)])
 
     def test_c2_a_regra_do_dia(self):
         desde = {"x": "2026-11-21T15:00:00Z"}.get
@@ -254,7 +254,7 @@ class Carga(Base):
         r = self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A], apagar="2026-11-29")))
         self.assertNotIn("falhas", r)  # o cadastro rodou: o "nada entrou" é pelo apagar, e não pela recusa dele
         self.assertEqual(r["fontes"]["pratica"]["motivos"], {"fora_do_cadastro": 1})
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada"), [(0,)])
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(0,)])
 
     def test_a_falha_da_origem_vira_so_o_tipo(self):
         class Quebrada(Origem):

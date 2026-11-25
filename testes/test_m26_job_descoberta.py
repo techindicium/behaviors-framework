@@ -133,13 +133,13 @@ class ApagarNaoRepublica(Base):
 
     def test_o_apagar_tira_as_ocorrencias_mas_nao_republica_a_descoberta(self):
         """Fase 7 ("limpar e atrasar", no lugar do pessoas-4 da auditoria 0.12.2): o pedido de apagar tira na hora a
-        `descoberta_ocorrencia` de quem pediu (a individual), mas não republica a descoberta: a diferença entre as duas
+        `new_behavior_observation` de quem pediu (a individual), mas não republica a descoberta: a diferença entre as duas
         publicações isolaria a pessoa. A conta sem ela sai na consolidação seguinte (`publicar` recontando das
         ocorrências, no `test_d122_descoberta_forma`), e o histórico das derivadas é limpo no apagar e em toda
         rodada (`test_m26_job.Expurgo`)."""
         self.consolidar()
         antes = self.destino().descoberta_do_enablement()
-        self.assertTrue(antes["descoberta_candidato"])
+        self.assertTrue(antes["new_behavior"])
         self.assertTrue(self.destino().ocorrencias_descoberta())
         r = self.rodar(carregado_em="2026-12-01T09:00:00Z")
         self.assertEqual(self.destino().descoberta_do_enablement(), antes)
@@ -238,7 +238,7 @@ class Manual(Base):
         consolidada = r["descoberta"]["consolidada"]
         self.assertEqual((consolidada["classes"]["novo"], consolidada["juntados_na_rodada"]), (2, 3))
         self.assertFalse(self.rodada().exists())  # a rodada (texto mascarado) sai
-        candidatos = self.destino().descoberta_do_enablement()["descoberta_candidato"]
+        candidatos = self.destino().descoberta_do_enablement()["new_behavior"]
         self.assertTrue(candidatos)
         # a conversa que já foi à amostra não volta
         self.assertEqual(self.rodar(carregado_em="2026-12-07T09:00:00Z")["descoberta"], {"passo": "sem_conversa_nova"})

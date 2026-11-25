@@ -158,7 +158,7 @@ class JuizNoJob(Base):
         return json.loads(arq.read_bytes()).get("uso", {}).get(f"{etapa}|{tj.MODELO}")
 
     def julgadas(self) -> int:
-        return len(self.consulta("SELECT conversa_id FROM conversa_julgada"))
+        return len(self.consulta("SELECT conversation_id FROM judged_conversation"))
 
     def marcas(self) -> list[dict]:
         return [json.loads(m.read_bytes()) for m in

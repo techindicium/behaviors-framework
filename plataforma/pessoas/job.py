@@ -3,10 +3,10 @@
 Peça da **Plataforma**: roda sem sessão aberta, com a credencial da empresa, por um destino (`adaptadores/`). Na
 ordem, e cada parte falha sem esconder a outra (a falha vai ao resumo só com o tipo):
 1. `preparar`: cria as tabelas que não existem (e falha na de outro dono, ou de uma versão anterior, sem apagar);
-2. o catálogo: as linhas de `comportamento_catalogo` desta versão, em toda rodada, como a fonte `catalogo`;
-3. **o cadastro** (parte 2, com `cadastro`): o sal do ambiente, as pessoas no escopo, as linhas de `pessoa` (§6.1) e
+2. o catálogo: as linhas de `behavior_catalog` desta versão, em toda rodada, como a fonte `catalogo`;
+3. **o cadastro** (parte 2, com `cadastro`): o sal do ambiente, as pessoas no escopo, as linhas de `person` (§6.1) e
    os pedidos de apagar (o módulo não tem aceite). Quem pediu para apagar sai das quatro individuais, também das rodadas anteriores, e o pedido fica em
-   `capacitacao_exclusao_registro`, sem de quem era. Sem cadastro que se leia, nada é coletado nem carregado (o padrão
+   `deletion_log`, sem de quem era. Sem cadastro que se leia, nada é coletado nem carregado (o padrão
    é fechado), e o `--manual` sem cadastro falha antes de ler (B4). A limpeza do histórico da plataforma segue o
    registro, e não o cadastro: toda rodada a refaz até confirmar o expurgo (`limpar_pendentes`, B2-b.2);
 4. **a coleta** (parte 4, com `fontes` e o cadastro). Fase 3: sem `fontes` dadas, a fonte sai da configuração
@@ -40,7 +40,7 @@ ordem, e cada parte falha sem esconder a outra (a falha vai ao resumo só com o 
 9. **os agregados** (parte 8): recalculados sempre das individuais (`destino.individuais()`), no mês do `em` e no
    anterior, e gravados por `gravar_agregados`, que troca as linhas desses meses: o apagar reflete no painel;
 10. o custo (`custo_rodada.py`, D106 e Y1 da 7a): a rodada soma ao total do mês, no restrito, e só os meses que
-   fecham agora vão a `capacitacao_carga_custo`; e a semântica (`semantica/`), aplicada pelo destino.
+   fecham agora vão a `load_cost`; e a semântica (`semantica/`), aplicada pelo destino.
 
 Fora da rodada, **`consulta_individual`**: só com o pedido completo, grava o acesso antes de ler, e falha fechada.
 
@@ -99,8 +99,8 @@ PREFIXO_COLETA = "coleta:"
 VERSAO_JUIZ = "pessoas-1.0"  # a do motor da 1d (`juiz_pessoas.versao_juiz`)
 FECHADA_HA = dt.timedelta(hours=24)
 PADROES = {"teto_por_pessoa": 20, "orcamento_conversas": None, "janela_dias": 30,
-           # D117: `textos_dias`, a retenção da evidência e da justificativa na `pessoa_ocorrencia`, pelo `dia` da
-           # conversa (a linha, com os códigos, fica). 180 dias por padrão (decisão do produto, 2026-11-25)
+           # D117: `textos_dias`, a retenção da evidência e da justificativa na `person_behavior_observation`, pelo
+           # `day` da conversa (a linha, com os códigos, fica). 180 dias por padrão (decisão do produto, 2026-11-25)
            "retencao": {"conversas_dias": 30, "consultas_dias": 7, "textos_dias": 180},
            "folga_dias": custo_rodada.preco.FOLGA_DIAS, "limiar_divergencia": custo_rodada.preco.DIVERGENCIA,
            # 3e: a configuração da descoberta (`termos_proibidos` e o endurecimento dos níveis de risco) e o orçamento
@@ -126,11 +126,12 @@ PADROES = {"teto_por_pessoa": 20, "orcamento_conversas": None, "janela_dias": 30
 _DIA = re.compile(r"\d{4}-\d{2}-\d{2}")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
-ACESSOS = "capacitacao_acesso_individual_registro"
+ACESSOS = tabelas_pessoas.ACESSOS
 # `julgamentos/<dia>/<pessoa_id>/`: a pasta de trabalho do juiz no modo manual (o dossiê com os eventos mascarados e
 # o achado), com o prazo das conversas (pessoas-5 da auditoria 0.12.2). D116 (2): `fecho/<dia>/<pessoa_id>/`, a
 # descoberta do fecho que chegou pela prática e espera a próxima rodada, também com o prazo das conversas
 PARTES_DO_RESTRITO = ("conversas", "consultas", "julgamentos", "fecho")
+# a chave do pedido da consulta individual; na linha do registro, a coluna é `tables_read`
 TABELAS_LIDAS = "tabelas_lidas"
 FALHA_DA_FONTE ="a fonte falhou; a mensagem do adaptador não é mostrada, porque pode trazer um identificador"
 
@@ -193,15 +194,16 @@ def _descoberta_sintetica(destino, linhas: list[dict], cfg: dict, carregado_em: 
     sem o armazenamento restrito e sem o cadastro (aa, ponto 5: nunca no cadastro fechado, que é uma rodada de verdade
     que falhou). Os textos passam pela mesma conferência da consolidação (máscara, termos e S2). Só contagens."""
     estado, ocorrencias = descoberta_sintetica.gerar(linhas, sintetico.SAL, carregado_em)
-    pessoas_time = {p["pessoa_id"]: p.get("time_id") for p in destino.individuais()["pessoa"]}
+    pessoas_time = {p["person_id"]: p.get("team_id") for p in destino.individuais()["person"]}
     criticos = descoberta.tipos_criticos(cfg.get("descoberta"))
-    riscos = {o["candidato_id"]: descoberta.riscos_da_linha(estado, o, None) for o in ocorrencias}
+    riscos = {o["variation_id"]: descoberta.riscos_da_linha(estado, o, None) for o in ocorrencias}
     termos = descoberta.termos_proibidos(sorted({t for t in pessoas_time.values() if t}), cfg.get("descoberta"))
     textos = descoberta.textos_da_descoberta(ocorrencias, riscos, termos, criticos)
     if not cfg["textos_individuais"]:
         textos["desligados"] = tabelas_pessoas.sem_textos(ocorrencias)
     destino.gravar_ocorrencias_descoberta(ocorrencias)
-    publicado = descoberta.publicar(destino, estado, pessoas_time, cfg.get("descoberta"), sal=sintetico.SAL)
+    publicado = descoberta.publicar(destino, estado, pessoas_time, cfg.get("descoberta"), sal=sintetico.SAL,
+                                    hoje=carregado_em[:10], congela_dias=cfg["congela_mes_dias"])
     return {"ocorrencias": len(ocorrencias), "textos": textos, **publicado}
 
 
@@ -235,13 +237,13 @@ def ler_manual(pasta) -> tuple[str, list]:
 
 
 def textos_da_ocorrencia(ocorrencias: list[dict], termos) -> dict[str, int]:
-    """D117: a `evidencia` e a `justificativa` de cada linha de `pessoa_ocorrencia` passam de novo pela máscara (o que
-    ela troca sai trocado) e pela conferência dos termos proibidos (o texto com um termo sai nulo). Muda as linhas e
+    """D117: a `evidence` e a `rationale` de cada linha de `person_behavior_observation` passam de novo pela máscara
+    (o que ela troca sai trocado) e pela conferência dos termos proibidos (o texto com um termo sai nulo). Muda as linhas e
     devolve só as contagens."""
     conta = {"mascarados": 0, "nulos_por_termo": 0}
     m = mascara.Mascara()
     for o in ocorrencias:
-        for campo in ("evidencia", "justificativa"):
+        for campo in tabelas_pessoas.CAMPOS_DE_TEXTO:
             t = o.get(campo)
             if not isinstance(t, str) or not t.strip():
                 o[campo] = None
@@ -295,17 +297,17 @@ def _nivel(destino, pessoas: dict[str, str | None], cat: list[dict], versao: str
     por_pessoa: dict[str, list] = {p: [] for p in pessoas}
     conversas: dict[str, list] = {p: [] for p in pessoas}
     for o in destino.ocorrencias(sorted(pessoas)):
-        por_pessoa.setdefault(o["pessoa_id"], []).append(o)
-    for c in destino.conversas(sorted(pessoas)):  # a janela conta pela conversa_julgada, como na sessão
-        conversas.setdefault(c["pessoa_id"], []).append(c)
+        por_pessoa.setdefault(o["person_id"], []).append(o)
+    for c in destino.conversas(sorted(pessoas)):  # a janela conta pela judged_conversation, como na sessão
+        conversas.setdefault(c["person_id"], []).append(c)
     linhas, contagem = [], {}
     for p, ocs in sorted(por_pessoa.items()):
         r = nivel_observado.calcular(ocs, cat, em, conversas=conversas.get(p))
         contagem[r["situacao"]] = contagem.get(r["situacao"], 0) + 1
-        linhas.append({"pessoa_id": p, "em": r["calculado_em"], "nivel_observado": r["valor"],
-                       "situacao": r["situacao"], "conversas_na_janela": r["conversas_na_janela"],
-                       "regra_versao": r["regra_versao"], "versao_catalogo": versao,
-                       "time_id_no_momento": pessoas.get(p), "carregado_em": carregado_em})
+        linhas.append({"person_id": p, "computed_on": r["calculado_em"], "observed_level": r["valor"],
+                       "sample_status": r["situacao"], "conversations_in_window": r["conversas_na_janela"],
+                       "rule_version": r["regra_versao"], "catalog_version": versao,
+                       "team_id_at_time": pessoas.get(p), "loaded_at": carregado_em})
     destino.gravar_nivel(linhas)
     return contagem
 
@@ -338,7 +340,7 @@ def apagar_do_restrito(restrito: Path, pessoa_ids) -> int:
 def _parte_cadastro(destino, cadastro, sal, carregado_em: str,
                     restrito: Path | None) -> tuple[dict, object, dict, set, set]:
     """(resumo, ligação, {pessoa_id: time_id} de quem está no cadastro sem pedido de apagar, quem pediu para apagar,
-    os `pedido_id` do cadastro). Grava `pessoa` e aplica o apagar, em toda rodada enquanto o pedido estiver no
+    os `pedido_id` do cadastro). Grava `person` e aplica o apagar, em toda rodada enquanto o pedido estiver no
     cadastro (rodar de novo não acha nada)."""
     do_cadastro = cadastro_mod.conferir(cadastro.ler())
     origem = getattr(cadastro, "origem", cadastro_mod.ORIGEM)
@@ -692,7 +694,7 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
             shutil.rmtree(rodada)
             return {**resumo, "passo": "sem_amostra"}, []
     nomes = [c["name"] for c in cat]
-    times = sorted({p.get("time_id") for p in destino.individuais()["pessoa"] if p.get("time_id")})
+    times = sorted({p.get("team_id") for p in destino.individuais()["person"] if p.get("team_id")})
     termos = descoberta.termos_proibidos(times, config.get("descoberta"))
     orcamento = config["orcamento_tokens_descoberta"]
 
@@ -724,7 +726,8 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
                 return {**resumo, "passo": f"aguardando {etapa}", "pedidos_pendentes": faltam}, uso()
     resumo["consolidada"] = descoberta.consolidar(rodada, destino, descoberta.arquivo_do_estado(restrito), sal, nomes,
                                                   config.get("descoberta"), carregado_em,
-                                                  textos_individuais=config.get("textos_individuais", True))
+                                                  textos_individuais=config.get("textos_individuais", True),
+                                                  congela_dias=config.get("congela_mes_dias"))
     return {**resumo, "passo": "consolidada"}, uso()
 
 
@@ -747,7 +750,7 @@ def _parte_custo(destino, custo, uso_do_modelo, precos, config: dict, carregado_
                                    config["limiar_divergencia"])
     if linhas:
         destino.gravar_custo(linhas)
-    return {"linhas": len(linhas), "acumulada_em": mes, "meses_publicados": sorted({l["mes"] for l in linhas}),
+    return {"linhas": len(linhas), "acumulada_em": mes, "meses_publicados": sorted({l["month"] for l in linhas}),
             "sem_preco": precos is None}
 
 
@@ -756,14 +759,15 @@ def _parte_custo(destino, custo, uso_do_modelo, precos, config: dict, carregado_
 def meses_a_publicar(em: str, dias_novos, publicados, congela_dias: int) -> tuple[list, dict[str, str]]:
     """Fase 7 ("limpar e atrasar", decisão do dono do produto): quais dos dois meses (o anterior e o do `em`) se
     publicam nesta rodada, e por que os outros ficam. Em ordem:
-    - o mês que nunca foi publicado (`publicados`, os `mes_ref` que a tabela já tem) sai: não há versão de antes para
+    - o mês que nunca foi publicado (`publicados`, os `month` que a tabela já tem) sai: não há versão de antes para
       comparar;
     - o mês fechado há mais de `congela_dias` dias (do fim dele ao `em`) está congelado: não se republica nunca, nem
       com dado novo nem depois de um apagar;
     - o mês aberto só se republica junto com dado novo: alguma conversa gravada nesta rodada (`dias_novos`) dentro da
       janela dele (os 90 dias que terminam no fim do mês). O apagar, a troca de time e a saída do cadastro, sozinhos,
       não republicam: a conta muda na publicação seguinte, misturada com o que ela traz.
-    Devolve ([as datas do fim de cada mês a publicar], {mes_ref: motivo de ficar})."""
+    Devolve ([as datas do fim de cada mês a publicar], {month: motivo de ficar}). A descoberta congela os meses das
+    variações pela mesma regra (`congelado`, em `descoberta.publicar`)."""
     hoje = dt.date.fromisoformat(em[:10])
     fim = agregados.fim_do_mes(em[:7])
     dias = sorted({dt.date.fromisoformat(str(d)[:10]) for d in dias_novos})
@@ -783,14 +787,14 @@ def meses_a_publicar(em: str, dias_novos, publicados, congela_dias: int) -> tupl
 
 def _parte_agregados(destino, cat: list[dict], em: str, carregado_em: str, frentes=(),
                      origem_frentes: str | None = None, dias_novos=(), congela_dias: int = 0) -> dict:
-    """Os meses que `meses_a_publicar` libera; a `capacitacao_frente`, sem mês e sem pessoa, em toda rodada."""
+    """Os meses que `meses_a_publicar` libera; a `company_training_focus`, sem mês e sem pessoa, em toda rodada."""
     meses, fica = meses_a_publicar(em, dias_novos, set(destino.meses_dos_agregados()), congela_dias)
     individuais = destino.individuais() if meses else None
-    dados: dict[str, list] = {"capacitacao_frente": agregados._frentes(frentes, origem_frentes, carregado_em)}
+    dados: dict[str, list] = {"company_training_focus": agregados._frentes(frentes, origem_frentes, carregado_em)}
     for mes in meses:
         for nome, linhas in agregados.calcular(individuais, cat, mes.isoformat(), carregado_em, frentes,
                                                origem_frentes).items():
-            if nome != "capacitacao_frente":  # a frente não tem mês: já está acima
+            if nome != "company_training_focus":  # a frente não tem mês: já está acima
                 dados.setdefault(nome, []).extend(linhas)
     destino.gravar_agregados([m.isoformat() for m in meses], dados)
     return {"meses": [m.isoformat() for m in meses], "meses_que_ficaram": fica,
@@ -907,7 +911,7 @@ def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, c
     versao = cat[0]["versao_catalogo"]
     # o catálogo entra em toda rodada, como fonte própria: muda de versão sem que a entrada mude
     destino.gravar(FONTE_CATALOGO, f"catalogo:{versao}", carregado_em,
-                   {"comportamento_catalogo": catalogo.linhas_comportamento_catalogo(catalogo_pasta)}, [])
+                   {"behavior_catalog": catalogo.linhas_comportamento_catalogo(catalogo_pasta)}, [])
     resumo = {"fontes": {}, "pessoas": 0, "niveis": {}, "semantica": []}
     falhas: dict[str, str] = {}
     no_cadastro, ligacao, fechado, apagar, pedidos = None, None, False, set(), set()
@@ -994,35 +998,37 @@ def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, c
         escopo = None if fonte == FONTE_SINTETICO else no_cadastro
         dados, recusadas = tabelas_pessoas.linhas_da_carga(consolidado, carregado_em, cat, fonte, escopo)
         if not cfg["textos_individuais"]:  # a chave desligada: os dois textos saem nulos antes de qualquer conta
-            textos["desligados"] = textos.get("desligados", 0) + tabelas_pessoas.sem_textos(dados["pessoa_ocorrencia"])
+            textos["desligados"] = textos.get("desligados", 0) + tabelas_pessoas.sem_textos(
+                dados["person_behavior_observation"])
         # D117: os dois textos, de novo pela máscara e pelos termos (os times do cadastro e os da carga)
         times = {t for t in (no_cadastro or {}).values() if t} | \
-            {o["time_id_no_momento"] for o in dados["pessoa_ocorrencia"] if o["time_id_no_momento"]}
-        for k, v in textos_da_ocorrencia(dados["pessoa_ocorrencia"],
+            {o["team_id_at_time"] for o in dados["person_behavior_observation"] if o["team_id_at_time"]}
+        for k, v in textos_da_ocorrencia(dados["person_behavior_observation"],
                                          descoberta.termos_proibidos(sorted(times), cfg.get("descoberta"))).items():
             textos[k] += v
         # D115: a recusa de um arquivo inteiro da prática, depois das linhas (a chave da recusada é fonte, marca, linha)
-        recusadas += [{"linha": len(consolidado) + i, "motivo": m}
+        recusadas += [{"line": len(consolidado) + i, "reason": m}
                       for i, m in enumerate(recusas_da_fonte.get(fonte, []), 1)]
         # quem pediu para apagar não volta pela entrada, em nenhuma rodada enquanto o pedido estiver no cadastro
         dados = cadastro_mod.sem_as_pessoas(dados, apagar)
         if not substituir and not rejulgar:  # o manual é incremental: o par de versões já carregado não volta
-            ja = destino.julgadas([c["conversa_id"] for c in dados["conversa_julgada"]])
-            repetidas = {c["conversa_id"] for c in dados["conversa_julgada"]
-                         if ja.get(c["conversa_id"]) == (c["versao_juiz"], c["versao_catalogo"])}
-            dados = {t: [l for l in v if l.get("conversa_id") not in repetidas] if t != "pessoa" else v
+            ja = destino.julgadas([c["conversation_id"] for c in dados["judged_conversation"]])
+            repetidas = {c["conversation_id"] for c in dados["judged_conversation"]
+                         if ja.get(c["conversation_id"]) == (c["judge_version"], c["catalog_version"])}
+            dados = {t: [l for l in v if l.get("conversation_id") not in repetidas] if t != "person" else v
                      for t, v in dados.items()}
         if not pulada:
             destino.gravar(fonte, marca, carregado_em, dados, recusadas, substituir=substituir)
-            dias_novos.update(c["dia"] for c in dados["conversa_julgada"] if c.get("dia"))
+            dias_novos.update(c["day"] for c in dados["judged_conversation"] if c.get("day"))
         motivos: dict[str, int] = {}
         for r in recusadas:
-            motivos[r["motivo"]] = motivos.get(r["motivo"], 0) + 1
+            motivos[r["reason"]] = motivos.get(r["reason"], 0) + 1
         resumo["fontes"][fonte] = {"marca": marca, "pulada": pulada,
-                                   "linhas": len(dados["conversa_julgada"]) + len(dados["pessoa_ocorrencia"]),
+                                   "linhas": len(dados["judged_conversation"])
+                                   + len(dados["person_behavior_observation"]),
                                    "recusadas": len(recusadas), "motivos": motivos}
-        pessoas.update({p["pessoa_id"]: p["time_id"] for p in dados["pessoa"]})
-        pessoas.update({c["pessoa_id"]: c["time_id_no_momento"] for c in dados["conversa_julgada"]})
+        pessoas.update({p["person_id"]: p["team_id"] for p in dados["person"]})
+        pessoas.update({c["person_id"]: c["team_id_at_time"] for c in dados["judged_conversation"]})
     resumo["pessoas"] = len(pessoas)
     if any(textos.values()):
         resumo["textos"] = textos
@@ -1091,7 +1097,8 @@ def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, c
 
 def conferir_pedido(pedido) -> dict:
     """O pedido da consulta individual, completo: `pessoa_id` (64 hexadecimais), `motivo` (`contestacao_a_pedido`),
-    `pedido_ref`, `tabelas_lidas` (uma lista sem repetição de `TABELAS_CONSULTA`; o nome é o da coluna do registro)
+    `pedido_ref`, `tabelas_lidas` (uma lista sem repetição de `TABELAS_CONSULTA`; vai à coluna `tables_read` do
+    registro)
     e `leitor_ref`. Qualquer falta, ou algo a mais, recusa sem ler; o erro não traz valor."""
     campos = {"pessoa_id", "motivo", "pedido_ref", TABELAS_LIDAS, "leitor_ref"}
     ok = (isinstance(pedido, dict) and set(pedido) == campos
@@ -1110,7 +1117,7 @@ def conferir_pedido(pedido) -> dict:
 
 
 def consulta_individual(destino, pedido, restrito, em: str | None = None) -> dict:
-    """Grava o acesso em `capacitacao_acesso_individual_registro` e só então lê; se a gravação falha, não lê. A saída
+    """Grava o acesso em `individual_access_log` e só então lê; se a gravação falha, não lê. A saída
     vai a `<restrito>/consultas/<dia>/<acesso_id>.json`. Devolve {acesso_id, arquivo, linhas: {tabela: n}}."""
     pedido = conferir_pedido(pedido)
     if restrito is None:
@@ -1119,10 +1126,10 @@ def consulta_individual(destino, pedido, restrito, em: str | None = None) -> dic
     if contrato.instante_utc(em) is None:
         raise ConsultaRecusada("em deve ser uma data e hora; nada foi lido")
     acesso_id = secrets.token_hex(16)
-    destino.registrar_acesso({"acesso_id": acesso_id, "pessoa_id": pedido["pessoa_id"], "leitor_papel": "enablement",
-                              "leitor_ref": pedido["leitor_ref"], "motivo": pedido["motivo"],
-                              "pedido_ref": pedido["pedido_ref"], TABELAS_LIDAS: ",".join(pedido[TABELAS_LIDAS]),
-                              "em": em})
+    destino.registrar_acesso({"access_id": acesso_id, "person_id": pedido["pessoa_id"], "reader_role": "enablement",
+                              "reader_ref": pedido["leitor_ref"], "reason": pedido["motivo"],
+                              "request_ref": pedido["pedido_ref"], "tables_read": ",".join(pedido[TABELAS_LIDAS]),
+                              "accessed_at": em})
     lido = destino.ler_individual(pedido["pessoa_id"], pedido[TABELAS_LIDAS])
     pasta = Path(restrito) / "consultas" / em[:10] / pedido["pessoa_id"]
     pasta.mkdir(parents=True, exist_ok=True)

@@ -7,9 +7,10 @@ inventados.
   trecho nem ref); a contagem primeiro e os candidatos na ordem; os dois lados concordam;
 - o job: o fecho espera no restrito, por pessoa, e entra na próxima rodada sem observador nem cético; a máscara e os
   termos do cadastro são conferidos de novo; a ponta nova não traz a mesma conversa de novo;
-- a conta: o fecho à parte do sorteio (`ocorrencias_fecho`), fora do `parece`, e somado só nas pessoas do K;
+- a conta: o fecho à parte do sorteio (`closing_occurrences`), fora do `side`, e somado só nas pessoas do K;
 - o apagar e a retenção: a pessoa que pediu para apagar não entra, e a rodada dela sai;
-- as tabelas: a `descoberta_candidato` da D115 e a da 3e-r1 são versões anteriores (falham sem apagar).
+- as tabelas: desde a junção de 2026-11-25, em inglês e sem versão anterior; a `descoberta_candidato` de antes tem
+  outro nome e não se mistura com a `new_behavior`.
 """
 
 from __future__ import annotations
@@ -133,7 +134,7 @@ class Conta(unittest.TestCase):
 
         class Destino:
             def __init__(self, occ):
-                self.occ = occ
+                self.occ = [d.na_tabela(o, d.DE_PARA_OCORRENCIA) for o in occ]
 
             def ocorrencias_descoberta(self):
                 return self.occ
@@ -142,19 +143,22 @@ class Conta(unittest.TestCase):
                 self.dados = dados
         dest = Destino(occ)
         d.publicar(dest, estado, {"p1": None, "p2": None, "p3": None})
-        linha = dest.dados["descoberta_candidato"][0]
+        crua = dest.dados["new_behavior"][0]
+        self.assertEqual(list(crua), [c for c, _ in d.COLUNAS_BEHAVIOR_NOVO])
+        self.assertEqual((crua["published_as"], crua["closing_occurrences"], crua["distinct_people"]),
+                         ("visible", None, "3-4"))
+        linha = d.da_tabela(crua, d.DE_PARA_BEHAVIOR_NOVO)
         # N1 da crítica da D116: o grupo aparece (3 pessoas, somando as origens), mas o fecho só tem 2: nulo
         self.assertEqual((linha["publicado_como"], linha["ocorrencias_fecho"], linha["ocorrencias_fecho_boa_pratica"],
                           linha["ocorrencias_fecho_ma_pratica"], linha["pessoas_distintas"]),
                          ("visivel", None, None, None, "3-4"))
-        self.assertEqual(set(linha), {c for c, _ in d.COLUNAS_CANDIDATO})
         # com a terceira pessoa no fecho, as contagens dele aparecem
         dest = Destino(occ + [{"candidato_id": "g1", "conversa_id": "c4", "pessoa_id": "p4", "motivo": "fecho",
                                "dia": "2026-11-20"}])
         d.publicar(dest, estado, {"p1": None, "p2": None, "p3": None, "p4": None})
-        linha = dest.dados["descoberta_candidato"][0]
-        self.assertEqual((linha["ocorrencias_fecho"], linha["ocorrencias_fecho_boa_pratica"],
-                          linha["ocorrencias_fecho_ma_pratica"]), (3, 3, 0))
+        linha = dest.dados["new_behavior"][0]
+        self.assertEqual((linha["closing_occurrences"], linha["closing_good_occurrences"],
+                          linha["closing_risky_occurrences"]), (3, 3, 0))
         fila = d.fila(dest.dados, "2026-11-30T09:00:00Z")
         self.assertEqual(fila["padroes"][0]["ocorrencias_fecho"], 3)
 
@@ -211,10 +215,11 @@ class Job(tr.Base):
         cons = r["descoberta"]["consolidada"]
         self.assertEqual((r["descoberta"]["passo"], cons["fecho"]["candidatos"], cons["publicados"]),
                          ("consolidada", 3, 1))
-        self.assertEqual(self.consulta("SELECT ocorrencias_sorteio, ocorrencias_fecho, ocorrencias_fecho_boa_pratica, "
-                                       "parece, pessoas_distintas FROM descoberta_candidato"),
+        self.assertEqual(self.consulta("SELECT sampled_occurrences, closing_occurrences, closing_good_occurrences, "
+                                       "side, distinct_people FROM new_behavior"),
                          [(0, 3, 3, None, "3-4")])
-        self.assertEqual(self.consulta("SELECT motivo, refs FROM descoberta_ocorrencia"), [("fecho", "")] * 3)
+        self.assertEqual(self.consulta("SELECT reason, event_refs FROM new_behavior_observation"),
+                         [("closing", "")] * 3)
         texto = json.dumps(r, ensure_ascii=False)
         for cru in CONTAS + PESSOAS + PROJETOS + ["s0", PARAFRASE["ato"]]:
             self.assertNotIn(cru, texto)
@@ -226,7 +231,7 @@ class Job(tr.Base):
     def test_o_termo_do_cadastro_e_recusado_no_job(self):
         self.publicar_tres(ato="Pede ao time 1 uma segunda leitura.")  # "time-1" é o time do cadastro
         self.assertEqual(self.rodar()["descoberta"]["passo"], "consolidada")  # nenhum candidato: nada a classificar
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM descoberta_ocorrencia"), [(0,)])
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM new_behavior_observation"), [(0,)])
 
     def test_quem_pediu_para_apagar_nao_entra_e_a_rodada_sai(self):
         self.publicar_tres()
@@ -273,32 +278,37 @@ class Job(tr.Base):
 
 
 class Tabelas(unittest.TestCase):
-    def test_as_duas_versoes_anteriores_falham_sem_apagar(self):
+    def test_os_nomes_em_ingles_comecam_sem_versao_anterior(self):
+        """A junção de 2026-11-25: as tabelas da descoberta mudaram de nome, então não há versão anterior delas. A
+        `descoberta_candidato` de antes (o desenho da D116) fica como está: o preparar não a apaga nem a usa (recriar e
+        apagar as de antes é na fase 8, com o OK do dono do produto)."""
         import tempfile
         import shutil
+        for nome in tp.DESCOBERTA + tp.INDIVIDUAIS_DESCOBERTA:
+            self.assertNotIn(nome, tp.VERSOES_ANTERIORES)
+            self.assertNotIn(nome, tp.VERSOES_MAIS_ANTIGAS)
         pasta = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, pasta, True)
-        versoes = {"d115": tp.VERSOES_ANTERIORES["descoberta_candidato"],
-                   "3e-r1": tp.VERSOES_MAIS_ANTIGAS["descoberta_candidato"][0]}
-        self.assertIn("variantes_criticas", versoes["d115"])
-        self.assertNotIn("ocorrencias_fecho", versoes["d115"])
-        for nome, colunas in versoes.items():
-            with self.subTest(nome):
-                arquivo = pasta / f"{nome}.db"
-                c = sqlite3.connect(str(arquivo))
-                with c:
-                    c.execute(f"CREATE TABLE descoberta_candidato ({', '.join(colunas)})")
-                c.close()
-                with self.assertRaises(tp.ErroDoDestino) as e:
-                    sqlite.Adaptador({"arquivo": arquivo}).preparar()
-                self.assertIn("versão anterior da carga", str(e.exception))
+        arquivo = pasta / "antes.db"
+        c = sqlite3.connect(str(arquivo))
+        with c:
+            c.execute("CREATE TABLE descoberta_candidato (grupo_id, publicado_como, ocorrencias_fecho)")
+            c.execute("INSERT INTO descoberta_candidato VALUES ('g-1', 'visivel', 3)")
+        c.close()
+        sqlite.Adaptador({"arquivo": arquivo}).preparar()
+        c = sqlite3.connect(str(arquivo))
+        try:
+            self.assertEqual(c.execute("SELECT * FROM descoberta_candidato").fetchall(), [("g-1", "visivel", 3)])
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM new_behavior").fetchall(), [(0,)])
+        finally:
+            c.close()
 
     def test_as_colunas_novas_nas_duas_listas(self):
-        cols = [c for c, _ in tp.TABELAS["descoberta_candidato"][0]]
-        self.assertEqual(cols, [c for c, _ in d.COLUNAS_CANDIDATO])
-        self.assertTrue({"ocorrencias_fecho", "ocorrencias_fecho_boa_pratica",
-                         "ocorrencias_fecho_ma_pratica"} <= set(cols))
+        cols = [c for c, _ in tp.TABELAS["new_behavior"][0]]
+        self.assertEqual(cols, [c for c, _ in d.COLUNAS_BEHAVIOR_NOVO])
+        self.assertTrue({"closing_occurrences", "closing_good_occurrences", "closing_risky_occurrences"} <= set(cols))
         self.assertIn("fecho", d.MOTIVOS)
+        self.assertEqual(d.VALORES_DA_TABELA["motivo"]["fecho"], "closing")
 
 
 class RiscoCriticoRetido(tr.Base):

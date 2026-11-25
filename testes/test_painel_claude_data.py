@@ -43,12 +43,12 @@ if str(PESSOAS) not in sys.path:
     sys.path.insert(0, str(PESSOAS))
 import tabelas_pessoas  # noqa: E402
 
-AGREGADAS_PODEM_LER = set(tabelas_pessoas.AGREGADOS) | set(tabelas_pessoas.DESCOBERTA) | {"capacitacao_carga_custo"}
+AGREGADAS_PODEM_LER = set(tabelas_pessoas.AGREGADOS) | set(tabelas_pessoas.DESCOBERTA) | {"load_cost"}
 INDIVIDUAIS = (set(tabelas_pessoas.INDIVIDUAIS) | set(tabelas_pessoas.INDIVIDUAIS_DESCOBERTA)
-               | {"capacitacao_acesso_individual_registro"})
+               | {"individual_access_log"})
 INDIVIDUAIS_PODEM_LER = set(tabelas_pessoas.TABELAS_COM_TEXTO)
-NUNCA_NA_SAIDA_INDIVIDUAL = {"pessoa_id", "conversa_id", "time_id_no_momento", "dia", "ref", "refs", "candidato_id",
-                             "carregado_em"}
+NUNCA_NA_SAIDA_INDIVIDUAL = {"person_id", "conversation_id", "team_id_at_time", "day", "event_ref", "event_refs",
+                             "variation_id", "loaded_at"}
 AGREGACAO = re.compile(r"\b(SUM|AVG|COUNT|MIN|MAX|STDDEV\w*|VAR\w*|MEDIAN|PERCENTILE\w*|ANY_VALUE|FIRST_VALUE|"
                        r"LAST_VALUE|LAG|LEAD|COLLECT_\w+|ARRAY_AGG|STRING_AGG|LISTAGG|GROUP_CONCAT)\s*\(", re.I)
 HISTORICO = re.compile(r"VERSION\s+AS\s+OF|TIMESTAMP\s+AS\s+OF|FOR\s+SYSTEM_TIME|\bHISTORY\b|table_changes|"
@@ -169,28 +169,28 @@ class Manifesto(unittest.TestCase):
 
     def test_os_padroes_aceitam_os_valores_de_verdade(self):
         man = montar.manifesto()["parametros"]
-        bons = {"mes_ref": "2026-11-30", "mes_ref_antes": "2026-08-31", "mes_inicio": "2026-06-30",
-                "mes_inicio_custo": "2026-09-01", "grupo": "outros_times",
-                "comportamento": "pessoa-protege-dado-sensivel", "grupo_id": "g-0123456789abcdef"}
+        bons = {"month": "2026-11-30", "month_before": "2026-08-31", "month_start": "2026-06-30",
+                "cost_month_start": "2026-09-01", "group_code": "outros_times",
+                "behavior": "pessoa-protege-dado-sensivel", "new_behavior_id": "g-0123456789abcdef"}
         self.assertEqual(set(bons), set(man))
         for nome, valor in bons.items():
             self.assertRegex(valor, man[nome]["padrao"])
 
-    def test_o_mes_ref_e_so_o_fim_do_mes(self):
-        """Crítica da fase 7: a janela dos trechos não é um filtro livre. O mes_ref aceita só o último dia de um mês
+    def test_o_month_e_so_o_fim_do_mes(self):
+        """Crítica da fase 7: a janela dos trechos não é um filtro livre. O month aceita só o último dia de um mês
         (duas rodadas não diferem de um dia, e a diferença não isola os trechos daquele dia), e o começo da janela sai
         dele na consulta, sem parâmetro."""
         import calendar
-        padrao = re.compile(montar.manifesto()["parametros"]["mes_ref"]["padrao"])
+        padrao = re.compile(montar.manifesto()["parametros"]["month"]["padrao"])
         for ano in (2025, 2026, 2028, 2030, 2032, 2096):
             for mes in range(1, 13):
                 ultimo = calendar.monthrange(ano, mes)[1]
                 for dia in range(1, 32):
                     valor = f"{ano:04d}-{mes:02d}-{dia:02d}"
                     self.assertEqual(bool(padrao.fullmatch(valor)), dia == ultimo, valor)
-        self.assertNotIn("janela_inicio", montar.manifesto()["parametros"])
+        self.assertNotIn("window_start", montar.manifesto()["parametros"])
         for c in CONSULTAS:
-            self.assertNotIn("{{janela_inicio}}", c["sql"], c["id"])
+            self.assertNotIn("{{window_start}}", c["sql"], c["id"])
 
     def test_cada_consulta_tem_titulo_e_descricao_no_arquivo_de_textos(self):
         tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["painel_consultas"]
@@ -218,8 +218,8 @@ class TabelasEColunas(unittest.TestCase):
             self.assertEqual(colunas(t), {n for n, _ in tabelas_pessoas.TABELAS[t][0]}, t)
 
     def test_a_guarda_pega_coluna_inventada_e_tabela_de_fora(self):
-        ruim = ("SELECT p.taxa_exata, nota FROM {catalogo}.{schema}.capacitacao_pratica AS p "
-                "JOIN outra_coisa AS o ON o.x = p.grupo")
+        ruim = ("SELECT p.taxa_exata, nota FROM {catalogo}.{schema}.company_behavior_practice AS p "
+                "JOIN outra_coisa AS o ON o.x = p.group_code")
         problemas = analisar(ruim)["problemas"]
         self.assertTrue(any("taxa_exata" in x for x in problemas))
         self.assertTrue(any("nota" in x for x in problemas))
@@ -249,13 +249,13 @@ class Supressao(unittest.TestCase):
 
     def test_nenhuma_consulta_poe_faixa_numa_conta(self):
         fx = faixas()
-        self.assertTrue({"pessoas_elegiveis", "pessoas_praticam", "pessoas_observadas", "pessoas_distintas",
-                         "pessoas"} <= fx)
+        self.assertTrue({"eligible_people", "practicing_people", "people_observed", "distinct_people",
+                         "people"} <= fx)
         for c in CONSULTAS:
             s = analisar(c["sql"])["limpo"]
             for m in AGREGACAO.finditer(s):
                 dentro = s[m.end():s.index(")", m.end())]
-                self.assertEqual(set(re.findall(r"[a-z_]+", dentro)) & fx - {"pessoa_id"}, set(), c["id"])
+                self.assertEqual(set(re.findall(r"[a-z_]+", dentro)) & fx - {"person_id"}, set(), c["id"])
             for col in fx:
                 self.assertNotRegex(s, rf"[+*/-]\s*\w*\.?{col}\b|\b{col}\s*[+*/-]", c["id"])
 
@@ -264,7 +264,7 @@ class Supressao(unittest.TestCase):
             self.assertIsNone(HISTORICO.search(montar.sem_comentarios(c["sql"])), c["id"])
 
     def test_a_guarda_da_conta_pega_a_soma_de_faixas(self):
-        s = limpo("SELECT SUM(p.pessoas_elegiveis) AS x FROM {catalogo}.{schema}.capacitacao_pratica AS p")
+        s = limpo("SELECT SUM(p.eligible_people) AS x FROM {catalogo}.{schema}.company_behavior_practice AS p")
         self.assertIsNotNone(AGREGACAO.search(s))
         self.assertIsNotNone(HISTORICO.search("SELECT * FROM t VERSION AS OF 3"))
 
@@ -272,8 +272,8 @@ class Supressao(unittest.TestCase):
         """Quem lê a taxa lê também a supressão e o motivo: o painel não confunde oculta com zero."""
         for c in self.agregadas():
             saida = montar.colunas_de_saida(c["sql"])
-            if "taxa_pessoas" in saida:
-                self.assertTrue({"suprimida", "motivo_supressao", "versao_catalogo"} <= set(saida), c["id"])
+            if "practice_rate" in saida:
+                self.assertTrue({"suppressed", "suppression_reason", "catalog_version"} <= set(saida), c["id"])
 
 
 class Individuais(unittest.TestCase):
@@ -304,16 +304,16 @@ class Individuais(unittest.TestCase):
         for c in self.individuais():
             saida = set(montar.colunas_de_saida(c["sql"]))
             self.assertEqual(saida & NUNCA_NA_SAIDA_INDIVIDUAL, set(), c["id"])
-            self.assertTrue({"evidencia", "justificativa"} <= saida, c["id"])
+            self.assertTrue({"evidence", "rationale"} <= saida, c["id"])
 
     def test_so_com_5_pessoas_distintas_e_sem_texto_vencido(self):
         for c in self.individuais():
             s = analisar(c["sql"])["limpo"]
-            self.assertRegex(s, r"HAVING\s+COUNT\(DISTINCT\s+\w+\.pessoa_id\)\s*>=\s*5", c["id"])
-            self.assertRegex(s, r"\w+\.evidencia\s+IS\s+NOT\s+NULL", c["id"])
+            self.assertRegex(s, r"HAVING\s+COUNT\(DISTINCT\s+\w+\.person_id\)\s*>=\s*5", c["id"])
+            self.assertRegex(s, r"\w+\.evidence\s+IS\s+NOT\s+NULL", c["id"])
             self.assertRegex(s, r"FETCH\s+FIRST\s+\d+\s+ROWS\s+ONLY", c["id"])
             # a conta das 5 pessoas é das que têm trecho: a linha sem trecho sai antes do HAVING, não depois
-            filtro = re.search(r"\w+\.evidencia\s+IS\s+NOT\s+NULL", s).start()
+            filtro = re.search(r"\w+\.evidence\s+IS\s+NOT\s+NULL", s).start()
             self.assertLess(filtro, re.search(r"\bHAVING\b", s).start(), c["id"])
 
 
@@ -323,9 +323,9 @@ DIALETO_TESTE = {"prefixo": "main", "trocas": [{"de": r"DATE '([^']*)' - INTERVA
                                                 "para": r"date('\1', '-\2 days')"},
                                                {"de": r"DATE '([^']*)'", "para": r"'\1'"},
                                                {"de": r"FETCH FIRST (\d+) ROWS ONLY", "para": r"LIMIT \1"}]}
-VALORES = {"mes_ref": "2026-11-30", "mes_ref_antes": "2026-08-31", "mes_inicio": "2026-06-30",
-           "mes_inicio_custo": "2026-09-01", "grupo": "empresa",
-           "comportamento": "pessoa-protege-dado-sensivel", "grupo_id": "g-0123456789abcdef"}
+VALORES = {"month": "2026-11-30", "month_before": "2026-08-31", "month_start": "2026-06-30",
+           "cost_month_start": "2026-09-01", "group_code": "empresa",
+           "behavior": "pessoa-protege-dado-sensivel", "new_behavior_id": "g-0123456789abcdef"}
 TIPO_SQLITE = {"texto": "TEXT", "inteiro": "INTEGER", "logico": "INTEGER", "data": "TEXT", "data_hora": "TEXT",
                "decimal": "REAL"}
 
@@ -353,10 +353,10 @@ def rodar(con, cid: str, valores=None) -> tuple[list[str], list[tuple]]:
 
 
 def ocorrencia(num: int, pessoa: str, **mais) -> dict:
-    base = {"conversa_id": f"{num:064x}", "comportamento": "pessoa-protege-dado-sensivel", "n": 1, "pessoa_id": pessoa,
-            "time_id_no_momento": "time-ficticio-1", "dia": "2026-11-10", "dimensao": "delegar",
-            "veredito": "praticou", "conduzida": 0, "evidencia": "Troquei o nome por [pessoa-1] antes de colar.",
-            "justificativa": "Tirou o dado sensível antes de mandar.", "carregado_em": "2026-11-30T00:00:00Z"}
+    base = {"conversation_id": f"{num:064x}", "behavior": "pessoa-protege-dado-sensivel", "n": 1, "person_id": pessoa,
+            "team_id_at_time": "time-ficticio-1", "day": "2026-11-10", "dimension": "delegar",
+            "verdict": "practiced", "guided": 0, "evidence": "Troquei o nome por [pessoa-1] antes de colar.",
+            "rationale": "Tirou o dado sensível antes de mandar.", "loaded_at": "2026-11-30T00:00:00Z"}
     base.update(mais)
     return base
 
@@ -371,89 +371,89 @@ class Rodam(unittest.TestCase):
 
     def test_a_celula_suprimida_sai_sem_numero(self):
         con = banco()
-        comum = {"recorte": "time", "item_tipo": "comportamento", "item": "pessoa-protege-dado-sensivel",
-                 "mes_ref": "2026-11-30", "versao_catalogo": "693704dcc6e4", "estado_medicao": "medido"}
-        inserir(con, "capacitacao_pratica", dict(comum, grupo="time-ficticio-1", taxa_pessoas=70,
-                                                 pessoas_elegiveis="5-9", suprimida=0))
-        inserir(con, "capacitacao_pratica", dict(comum, grupo="outros_times", suprimida=1,
-                                                 motivo_supressao="protecao"))
+        comum = {"group_type": "time", "item_type": "comportamento", "item": "pessoa-protege-dado-sensivel",
+                 "month": "2026-11-30", "catalog_version": "693704dcc6e4", "measurement_status": "medido"}
+        inserir(con, "company_behavior_practice", dict(comum, group_code="time-ficticio-1", practice_rate=70,
+                                                 eligible_people="5-9", suppressed=0))
+        inserir(con, "company_behavior_practice", dict(comum, group_code="outros_times", suppressed=1,
+                                                 suppression_reason="protecao"))
         nomes, linhas = rodar(con, "08_detalhe_behavior")
-        por_grupo = {l[nomes.index("grupo")]: dict(zip(nomes, l)) for l in linhas}
-        self.assertEqual(por_grupo["time-ficticio-1"]["taxa_pessoas"], 70)
+        por_grupo = {l[nomes.index("group_code")]: dict(zip(nomes, l)) for l in linhas}
+        self.assertEqual(por_grupo["time-ficticio-1"]["practice_rate"], 70)
         oculta = por_grupo["outros_times"]
-        self.assertEqual([oculta[k] for k in ("taxa_pessoas", "pessoas_elegiveis", "pessoas_praticam",
-                                              "gatilhos_com_teto", "praticou_com_teto", "conduzidas")], [None] * 6)
-        self.assertEqual((oculta["suprimida"], oculta["motivo_supressao"]), (1, "protecao"))
+        self.assertEqual([oculta[k] for k in ("practice_rate", "eligible_people", "practicing_people",
+                                              "capped_triggers", "capped_practiced", "guided")], [None] * 6)
+        self.assertEqual((oculta["suppressed"], oculta["suppression_reason"]), (1, "protecao"))
 
-    def test_d122_a_contagem_por_forma_le_so_a_janela_e_a_celula_oculta_sem_numero(self):
+    def test_d122_a_contagem_por_variacao_le_so_a_janela_e_a_celula_oculta_sem_numero(self):
         con = banco()
-        comum = {"grupo_id": "g-0123456789abcdef", "forma_tipo": "variante", "mes_ref": "2026-11-01"}
-        inserir(con, "descoberta_forma", dict(comum, forma_id="g-0123456789abcdef", forma_tipo="original",
-                                              recorte="janela", ocorrencias_sorteio=12, pct_do_grupo=80,
-                                              pessoas_distintas="5-9", suprimida=0))
-        inserir(con, "descoberta_forma", dict(comum, forma_id="g-0123456789abcdef", forma_tipo="original",
-                                              recorte="mes", ocorrencias_sorteio=12, pessoas_distintas="5-9",
-                                              suprimida=0))
+        comum = {"new_behavior_id": "g-0123456789abcdef", "relation": "variation", "month": "2026-11-01"}
+        inserir(con, "new_behavior_variation", dict(comum, variation_id="g-0123456789abcdef", relation="original",
+                                                    slice="window", sampled_occurrences=12, pct_of_new_behavior=80,
+                                                    distinct_people="5-9", suppressed=0))
+        inserir(con, "new_behavior_variation", dict(comum, variation_id="g-0123456789abcdef", relation="original",
+                                                    slice="month", sampled_occurrences=12, distinct_people="5-9",
+                                                    suppressed=0))
         for n in (1, 2):
-            inserir(con, "descoberta_forma", dict(comum, forma_id=f"v-000000000000000{n}", recorte="janela",
-                                                  suprimida=1, motivo_supressao="protecao"))
+            inserir(con, "new_behavior_variation", dict(comum, variation_id=f"v-000000000000000{n}", slice="window",
+                                                        suppressed=1, suppression_reason="protecao"))
         nomes, linhas = rodar(con, "07b_shadow_formas_contagem")
-        por_forma = [dict(zip(nomes, l)) for l in linhas]
-        self.assertEqual(len(por_forma), 3)  # só a janela
-        self.assertEqual(por_forma[0]["ocorrencias_sorteio"], 12)
-        for oculta in por_forma[1:]:
-            self.assertEqual([oculta[k] for k in ("ocorrencias_sorteio", "pct_do_grupo", "pessoas_distintas")],
+        por_variacao = [dict(zip(nomes, l)) for l in linhas]
+        self.assertEqual(len(por_variacao), 3)  # só a janela
+        self.assertEqual(por_variacao[0]["sampled_occurrences"], 12)
+        for oculta in por_variacao[1:]:
+            self.assertEqual([oculta[k] for k in ("sampled_occurrences", "pct_of_new_behavior", "distinct_people")],
                              [None] * 3)
-            self.assertEqual((oculta["suprimida"], oculta["motivo_supressao"]), (1, "protecao"))
+            self.assertEqual((oculta["suppressed"], oculta["suppression_reason"]), (1, "protecao"))
 
     def test_trechos_so_com_5_pessoas_distintas(self):
         con = banco()
         for i in range(4):
-            inserir(con, "pessoa_ocorrencia", ocorrencia(i, f"{i:064x}"))
-        inserir(con, "pessoa_ocorrencia", ocorrencia(9, f"{0:064x}", n=2))  # a mesma pessoa de novo não conta
+            inserir(con, "person_behavior_observation", ocorrencia(i, f"{i:064x}"))
+        inserir(con, "person_behavior_observation", ocorrencia(9, f"{0:064x}", n=2))  # a mesma pessoa de novo não conta
         self.assertEqual(rodar(con, "10_trechos_behavior")[1], [])
-        inserir(con, "pessoa_ocorrencia", ocorrencia(10, f"{10:064x}"))
+        inserir(con, "person_behavior_observation", ocorrencia(10, f"{10:064x}"))
         nomes, linhas = rodar(con, "10_trechos_behavior")
         self.assertEqual(len(linhas), 6)
-        self.assertEqual(set(nomes), {"comportamento", "veredito", "clausula_id", "evidencia", "justificativa"})
+        self.assertEqual(set(nomes), {"behavior", "verdict", "clause_id", "evidence", "rationale"})
 
     def test_trechos_sem_o_conduzido_o_vencido_e_fora_da_janela(self):
         con = banco()
         for i in range(5):
-            inserir(con, "pessoa_ocorrencia", ocorrencia(i, f"{i:064x}"))
-        inserir(con, "pessoa_ocorrencia", ocorrencia(20, f"{20:064x}", conduzida=1, evidencia="conduzida"))
-        inserir(con, "pessoa_ocorrencia", ocorrencia(21, f"{21:064x}", evidencia=None))
-        inserir(con, "pessoa_ocorrencia", ocorrencia(22, f"{22:064x}", dia="2026-05-01", evidencia="antiga"))
-        inserir(con, "pessoa_ocorrencia", ocorrencia(23, f"{23:064x}", veredito="na", evidencia="na"))
+            inserir(con, "person_behavior_observation", ocorrencia(i, f"{i:064x}"))
+        inserir(con, "person_behavior_observation", ocorrencia(20, f"{20:064x}", guided=1, evidence="guided"))
+        inserir(con, "person_behavior_observation", ocorrencia(21, f"{21:064x}", evidence=None))
+        inserir(con, "person_behavior_observation", ocorrencia(22, f"{22:064x}", day="2026-05-01", evidence="antiga"))
+        inserir(con, "person_behavior_observation", ocorrencia(23, f"{23:064x}", verdict="na", evidence="na"))
         nomes, linhas = rodar(con, "10_trechos_behavior")
-        textos = {l[nomes.index("evidencia")] for l in linhas}
+        textos = {l[nomes.index("evidence")] for l in linhas}
         self.assertEqual(len(linhas), 5)
-        self.assertEqual(textos & {"conduzida", "antiga", "na", None}, set())
+        self.assertEqual(textos & {"guided", "antiga", "na", None}, set())
 
     def test_trechos_da_descoberta_so_com_5_pessoas(self):
         con = banco()
         for i in range(5):
-            inserir(con, "descoberta_ocorrencia", {"candidato_id": "g-0123456789abcdef", "conversa_id": f"{i:064x}",
-                                                   "grupo_id": "g-0123456789abcdef", "pessoa_id": f"{i % 4:064x}",
-                                                   "motivo": "sorteio", "dia": "2026-11-01",
-                                                   "evidencia": "Me dá duas formas.", "justificativa": "Opções."})
+            inserir(con, "new_behavior_observation", {"variation_id": "g-0123456789abcdef", "conversation_id": f"{i:064x}",
+                                                   "new_behavior_id": "g-0123456789abcdef", "person_id": f"{i % 4:064x}",
+                                                   "reason": "sample", "day": "2026-11-01",
+                                                   "evidence": "Me dá duas formas.", "rationale": "Opções."})
         self.assertEqual(rodar(con, "11_trechos_shadow")[1], [])
-        inserir(con, "descoberta_ocorrencia", {"candidato_id": "v-0123456789abcdef", "conversa_id": f"{7:064x}",
-                                               "grupo_id": "g-0123456789abcdef", "pessoa_id": f"{7:064x}",
-                                               "motivo": "sorteio", "dia": "2026-11-02",
-                                               "evidencia": "Quais as alternativas?", "justificativa": "Opções."})
+        inserir(con, "new_behavior_observation", {"variation_id": "v-0123456789abcdef", "conversation_id": f"{7:064x}",
+                                               "new_behavior_id": "g-0123456789abcdef", "person_id": f"{7:064x}",
+                                               "reason": "sample", "day": "2026-11-02",
+                                               "evidence": "Quais as alternativas?", "rationale": "Opções."})
         self.assertEqual(len(rodar(con, "11_trechos_shadow")[1]), 6)
 
     def test_trechos_contam_so_as_pessoas_com_trecho(self):
         # 4 pessoas com o texto vencido ou anulado e 1 com dois trechos: os trechos seriam dessa pessoa só
         con = banco()
         for i in range(4):
-            inserir(con, "pessoa_ocorrencia", ocorrencia(i, f"{i:064x}", evidencia=None, justificativa=None))
-        inserir(con, "pessoa_ocorrencia", ocorrencia(10, f"{10:064x}"))
-        inserir(con, "pessoa_ocorrencia", ocorrencia(11, f"{10:064x}", n=2))
+            inserir(con, "person_behavior_observation", ocorrencia(i, f"{i:064x}", evidence=None, rationale=None))
+        inserir(con, "person_behavior_observation", ocorrencia(10, f"{10:064x}"))
+        inserir(con, "person_behavior_observation", ocorrencia(11, f"{10:064x}", n=2))
         self.assertEqual(rodar(con, "10_trechos_behavior")[1], [])
         for i in range(20, 24):
-            inserir(con, "pessoa_ocorrencia", ocorrencia(i, f"{i:064x}"))
+            inserir(con, "person_behavior_observation", ocorrencia(i, f"{i:064x}"))
         self.assertEqual(len(rodar(con, "10_trechos_behavior")[1]), 6)
 
     def test_trechos_que_saem_vem_de_5_pessoas_ou_mais(self):
@@ -461,14 +461,14 @@ class Rodam(unittest.TestCase):
         todas dessa pessoa; agora cada pessoa dá no máximo 2 trechos, e as linhas que saem são de 5 pessoas ou mais.
         O trecho de cada pessoa leva a marca dela (só no teste), para contar de quantas pessoas são as linhas."""
         def de_quem(linhas, nomes):
-            return [l[nomes.index("evidencia")].split(":")[0] for l in linhas]
+            return [l[nomes.index("evidence")].split(":")[0] for l in linhas]
 
         con = banco()
         for i in range(4):
-            inserir(con, "pessoa_ocorrencia", ocorrencia(i, f"{i:064x}", dia="2026-09-15", evidencia=f"p{i}: antigo"))
+            inserir(con, "person_behavior_observation", ocorrencia(i, f"{i:064x}", day="2026-09-15", evidence=f"p{i}: antigo"))
         for k in range(45):
-            inserir(con, "pessoa_ocorrencia", ocorrencia(100 + k, f"{99:064x}", n=k + 1,
-                                                         dia=f"2026-11-{(k % 28) + 1:02d}", evidencia=f"p99: {k}"))
+            inserir(con, "person_behavior_observation", ocorrencia(100 + k, f"{99:064x}", n=k + 1,
+                                                         day=f"2026-11-{(k % 28) + 1:02d}", evidence=f"p99: {k}"))
         nomes, linhas = rodar(con, "10_trechos_behavior")
         pessoas = de_quem(linhas, nomes)
         self.assertGreaterEqual(len(set(pessoas)), 5, pessoas)
@@ -476,16 +476,16 @@ class Rodam(unittest.TestCase):
         self.assertEqual(len(linhas), 6)
         # o mesmo na descoberta: uma pessoa com 25 trechos recentes num grupo de 5
         for i in range(4):
-            inserir(con, "descoberta_ocorrencia", {"candidato_id": "g-0123456789abcdef", "conversa_id": f"{i:064x}",
-                                                   "grupo_id": "g-0123456789abcdef", "pessoa_id": f"{i:064x}",
-                                                   "motivo": "sorteio", "dia": "2026-09-15",
-                                                   "evidencia": f"p{i}: antigo", "justificativa": "Opções."})
+            inserir(con, "new_behavior_observation", {"variation_id": "g-0123456789abcdef", "conversation_id": f"{i:064x}",
+                                                   "new_behavior_id": "g-0123456789abcdef", "person_id": f"{i:064x}",
+                                                   "reason": "sample", "day": "2026-09-15",
+                                                   "evidence": f"p{i}: antigo", "rationale": "Opções."})
         for k in range(25):
-            inserir(con, "descoberta_ocorrencia", {"candidato_id": "g-0123456789abcdef",
-                                                   "conversa_id": f"{200 + k:064x}", "grupo_id": "g-0123456789abcdef",
-                                                   "pessoa_id": f"{99:064x}", "motivo": "sorteio",
-                                                   "dia": f"2026-11-{k + 1:02d}", "evidencia": f"p99: {k}",
-                                                   "justificativa": "Opções."})
+            inserir(con, "new_behavior_observation", {"variation_id": "g-0123456789abcdef",
+                                                   "conversation_id": f"{200 + k:064x}", "new_behavior_id": "g-0123456789abcdef",
+                                                   "person_id": f"{99:064x}", "reason": "sample",
+                                                   "day": f"2026-11-{k + 1:02d}", "evidence": f"p99: {k}",
+                                                   "rationale": "Opções."})
         nomes, linhas = rodar(con, "11_trechos_shadow")
         pessoas = de_quem(linhas, nomes)
         self.assertGreaterEqual(len(set(pessoas)), 5, pessoas)
@@ -496,22 +496,22 @@ class Rodam(unittest.TestCase):
         con = banco()
         for p in range(30):
             for k in range(5):
-                inserir(con, "pessoa_ocorrencia", ocorrencia(p * 10 + k, f"{p:064x}", n=k + 1,
-                                                             dia=f"2026-11-{k + 1:02d}", evidencia=f"p{p}: {k}"))
+                inserir(con, "person_behavior_observation", ocorrencia(p * 10 + k, f"{p:064x}", n=k + 1,
+                                                             day=f"2026-11-{k + 1:02d}", evidence=f"p{p}: {k}"))
         nomes, linhas = rodar(con, "10_trechos_behavior")
-        pessoas = [l[nomes.index("evidencia")].split(":")[0] for l in linhas]
+        pessoas = [l[nomes.index("evidence")].split(":")[0] for l in linhas]
         self.assertEqual(len(linhas), 40)
         self.assertGreaterEqual(len(set(pessoas)), 20)
 
-    def test_trechos_a_janela_sai_do_mes_ref(self):
-        """O começo da janela é 90 dias antes do mes_ref, na consulta: o dia 90 antes fica fora, o seguinte entra."""
+    def test_trechos_a_janela_sai_do_month(self):
+        """O começo da janela é 90 dias antes do month, na consulta: o dia 90 antes fica fora, o seguinte entra."""
         con = banco()
         for i in range(5):
-            inserir(con, "pessoa_ocorrencia", ocorrencia(i, f"{i:064x}", evidencia=f"p{i}: dentro"))
-        inserir(con, "pessoa_ocorrencia", ocorrencia(50, f"{50:064x}", dia="2026-09-01", evidencia="no limite"))
-        inserir(con, "pessoa_ocorrencia", ocorrencia(51, f"{51:064x}", dia="2026-09-02", evidencia="um dia depois"))
+            inserir(con, "person_behavior_observation", ocorrencia(i, f"{i:064x}", evidence=f"p{i}: dentro"))
+        inserir(con, "person_behavior_observation", ocorrencia(50, f"{50:064x}", day="2026-09-01", evidence="no limite"))
+        inserir(con, "person_behavior_observation", ocorrencia(51, f"{51:064x}", day="2026-09-02", evidence="um dia depois"))
         nomes, linhas = rodar(con, "10_trechos_behavior")
-        textos = {l[nomes.index("evidencia")] for l in linhas}
+        textos = {l[nomes.index("evidence")] for l in linhas}
         self.assertNotIn("no limite", textos)
         self.assertIn("um dia depois", textos)
 
@@ -520,25 +520,25 @@ class Rodam(unittest.TestCase):
         con = banco()
 
         def linha(num: int, pessoa: int, motivo: str, com_texto: bool) -> dict:
-            return {"candidato_id": "g-0123456789abcdef", "conversa_id": f"{num:064x}",
-                    "grupo_id": "g-0123456789abcdef", "pessoa_id": f"{pessoa:064x}", "motivo": motivo,
-                    "dia": "2026-11-01", "evidencia": "Me dá duas formas." if com_texto else None,
-                    "justificativa": "Opções." if com_texto else None}
+            return {"variation_id": "g-0123456789abcdef", "conversation_id": f"{num:064x}",
+                    "new_behavior_id": "g-0123456789abcdef", "person_id": f"{pessoa:064x}", "reason": motivo,
+                    "day": "2026-11-01", "evidence": "Me dá duas formas." if com_texto else None,
+                    "rationale": "Opções." if com_texto else None}
 
         for i in range(4):
-            inserir(con, "descoberta_ocorrencia", linha(i, i, "fecho", False))
-        inserir(con, "descoberta_ocorrencia", linha(9, 9, "sorteio", True))
+            inserir(con, "new_behavior_observation", linha(i, i, "closing", False))
+        inserir(con, "new_behavior_observation", linha(9, 9, "sample", True))
         self.assertEqual(rodar(con, "11_trechos_shadow")[1], [])
         for i in range(20, 24):
-            inserir(con, "descoberta_ocorrencia", linha(i, i, "sorteio", True))
+            inserir(con, "new_behavior_observation", linha(i, i, "sample", True))
         self.assertEqual(len(rodar(con, "11_trechos_shadow")[1]), 5)
 
 
 class Montar(unittest.TestCase):
     def test_renderizar_troca_os_nomes_e_recusa_nome_fora_do_formato(self):
-        sql = montar.renderizar("SELECT 1 FROM {catalogo}.{schema}.pessoa AS p FETCH FIRST 3 ROWS ONLY", "c1", "s_1",
+        sql = montar.renderizar("SELECT 1 FROM {catalogo}.{schema}.person AS p FETCH FIRST 3 ROWS ONLY", "c1", "s_1",
                                 json.loads(DIALETO_EXEMPLO.read_bytes().decode("utf-8")))
-        self.assertEqual(sql, "SELECT 1 FROM c1.s_1.pessoa AS p LIMIT 3")
+        self.assertEqual(sql, "SELECT 1 FROM c1.s_1.person AS p LIMIT 3")
         for ruim in ("c; DROP TABLE x", "c.d", "", "c-d"):
             with self.assertRaises(ValueError):
                 montar.renderizar("SELECT 1", ruim, "s")
@@ -606,26 +606,27 @@ class Html(unittest.TestCase):
         """Na célula suprimida da demonstração, nenhum número; e há célula suprimida para mostrar."""
         dados = json.loads(montar.ler_bloco(self.html, "dados"))["consultas"]["08_detalhe_behavior"]
         linhas = [dict(zip(dados["colunas"], l)) for l in dados["linhas"]]
-        ocultas = [l for l in linhas if l["suprimida"]]
+        ocultas = [l for l in linhas if l["suppressed"]]
         self.assertTrue(ocultas)
-        numeros = ("taxa_pessoas", "pessoas_elegiveis", "pessoas_praticam", "gatilhos_com_teto", "praticou_com_teto",
-                   "conduzidas")
+        numeros = ("practice_rate", "eligible_people", "practicing_people", "capped_triggers", "capped_practiced",
+                   "guided")
         self.assertTrue(all(l[k] is None for l in ocultas for k in numeros))
 
     def test_d122_as_formas_ficticias_respeitam_a_supressao(self):
-        """Na demonstração, a forma oculta não tem número, e nenhum grupo tem uma oculta só (a soma a revelaria)."""
+        """Na demonstração, a variação oculta não tem número, e nenhum behavior novo tem uma oculta só (a soma a
+        revelaria)."""
         dados = json.loads(montar.ler_bloco(self.html, "dados"))["consultas"]
         formas = [dict(zip(dados["07b_shadow_formas_contagem"]["colunas"], l))
                   for l in dados["07b_shadow_formas_contagem"]["linhas"]]
-        ocultas = [f for f in formas if f["suprimida"]]
+        ocultas = [f for f in formas if f["suppressed"]]
         self.assertTrue(ocultas)
-        self.assertTrue(all(f[k] is None for f in ocultas for k in ("ocorrencias_sorteio", "pct_do_grupo",
-                                                                  "pessoas_distintas")))
-        for g in {f["grupo_id"] for f in formas}:
-            self.assertNotEqual(sum(f["suprimida"] for f in formas if f["grupo_id"] == g), 1, g)
+        self.assertTrue(all(f[k] is None for f in ocultas for k in ("sampled_occurrences", "pct_of_new_behavior",
+                                                                  "distinct_people")))
+        for g in {f["new_behavior_id"] for f in formas}:
+            self.assertNotEqual(sum(f["suppressed"] for f in formas if f["new_behavior_id"] == g), 1, g)
         variantes = {l[0] for l in dados["07_shadow_formas"]["linhas"]}
         grupos = {l[0] for l in dados["06_shadow"]["linhas"]}
-        self.assertTrue(all(f["forma_id"] in variantes | grupos for f in formas))
+        self.assertTrue(all(f["variation_id"] in variantes | grupos for f in formas))
         self.assertIn("contaForma(f.conta,false)", self.script)  # a seta do ranking
         self.assertIn("contaForma(f.conta,true)", self.script)   # as formas agrupadas do detalhe
 
@@ -635,11 +636,11 @@ class Html(unittest.TestCase):
         self.assertEqual(sorted(usados - set(tx)), [])
         # as chaves montadas por prefixo: uma por valor que a tabela pode ter
         valores = {"dim_": ("delegar", "descrever", "verificar", "responder"),
-                   "risco_": SEM["descoberta_candidato"]["colunas"]["risco_nivel"]["valores"],
-                   "risco_tipo_": SEM["descoberta_candidato"]["colunas"]["risco_tipo"]["valores"],
-                   "parece_": SEM["descoberta_candidato"]["colunas"]["parece"]["valores"],
-                   "relacao_": SEM["descoberta_variante"]["colunas"]["relacao"]["valores"],
-                   "motivo_": SEM["descoberta_ocorrencia"]["colunas"]["motivo"]["valores"],
+                   "risco_": SEM["new_behavior"]["colunas"]["risk_level"]["valores"],
+                   "risco_tipo_": SEM["new_behavior"]["colunas"]["risk_type"]["valores"],
+                   "parece_": SEM["new_behavior"]["colunas"]["side"]["valores"],
+                   "relacao_": SEM["new_behavior_variation"]["colunas"]["relation"]["valores"],
+                   "motivo_": SEM["new_behavior_observation"]["colunas"]["reason"]["valores"],
                    # a dica de cada behavior do catálogo, no bloco "O que fazer agora" e no detalhe da área
                    "dica_": sorted(p.name for p in (PESSOAS / "catalogo").iterdir() if (p / "BEHAVIOR.md").is_file())}
         for prefixo in re.findall(r'\bT\("([a-z_]+_)"\+', self.script):
@@ -701,7 +702,7 @@ class Html(unittest.TestCase):
         def r(b, s, d=None):
             return {"b": b, "s": s, "d": d}
 
-        shadow = {"grupo_id": "g-0000000000000001"}
+        shadow = {"new_behavior_id": "g-0000000000000001"}
         casos = [
             [[r("a", 20)], None, 0, False],                               # uma linha só, a 20%
             [[r("a", 85), r("b", 90), r("c", 95)], None, 0, False],       # tudo acima de 80%

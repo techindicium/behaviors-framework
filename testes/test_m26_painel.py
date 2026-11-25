@@ -179,7 +179,7 @@ class OsDados(unittest.TestCase):
     def test_nada_de_pessoa(self):
         texto = json.dumps(self.d, ensure_ascii=False)
         self.assertIsNone(HEX64.search(texto))
-        self.assertNotIn("pessoa_id", chaves(self.d))
+        self.assertEqual({"pessoa_id", "person_id"} & chaves(self.d), set())
         self.assertNotIn("ficticia-", texto)
 
     def test_v4_tres_faixas_e_os_niveis_3_e_4(self):
@@ -257,29 +257,29 @@ class Tendencia(unittest.TestCase):
     def test_a_etiqueta_vem_das_conversas_da_janela(self):
         ind = individuais()
         hoje = CAT_MEDIDO[0]["versao_catalogo"]
-        versoes = lambda i: {l["versao_catalogo"] for l in agregados.calcular(i, CAT_MEDIDO, MES, AGORA)[
-            "capacitacao_pratica"]}
+        versoes = lambda i: {l["catalog_version"] for l in agregados.calcular(i, CAT_MEDIDO, MES, AGORA)[
+            "company_behavior_practice"]}
         self.assertEqual(versoes(ind), {hoje})
-        conversas = sorted(ind["conversa_julgada"], key=lambda c: str(c["dia"]))
+        conversas = sorted(ind["judged_conversation"], key=lambda c: str(c["day"]))
         # uma conversa de antes da janela, julgada com outra versão, não muda a etiqueta
         fora = copy.deepcopy(ind)
-        fora["conversa_julgada"] = [dict(conversas[0], conversa_id="fora", dia="2026-01-01",
-                                         versao_catalogo="0" * 12)] + conversas
+        fora["judged_conversation"] = [dict(conversas[0], conversation_id="fora", day="2026-01-01",
+                                            catalog_version="0" * 12)] + conversas
         self.assertEqual(versoes(fora), {hoje})
         # uma da janela, sim: o mês sai misto
         dentro = copy.deepcopy(ind)
-        dentro["conversa_julgada"] = [dict(conversas[-1], versao_catalogo="0" * 12)] + conversas[:-1]
+        dentro["judged_conversation"] = [dict(conversas[-1], catalog_version="0" * 12)] + conversas[:-1]
         self.assertEqual(versoes(dentro), {agregados.MISTA})
         # e toda a janela numa versão antiga leva a etiqueta dela, não a de hoje
         antiga = copy.deepcopy(ind)
-        antiga["conversa_julgada"] = [dict(c, versao_catalogo="0" * 12) for c in conversas]
+        antiga["judged_conversation"] = [dict(c, catalog_version="0" * 12) for c in conversas]
         self.assertEqual(versoes(antiga), {"0" * 12})
 
     def test_v3_le_o_mes_de_3_meses_antes(self):
         agg = tabelas()
-        antes = [{**l, "mes_ref": "2026-08-31", "taxa_pessoas": max(0, l["taxa_pessoas"] - 20)}
-                 for l in agg["capacitacao_pratica"] if not l["suprimida"]]
-        tabs = {**agg, "capacitacao_pratica": agg["capacitacao_pratica"] + antes}
+        antes = [{**l, "month": "2026-08-31", "practice_rate": max(0, l["practice_rate"] - 20)}
+                 for l in agg["company_behavior_practice"] if not l["suppressed"]]
+        tabs = {**agg, "company_behavior_practice": agg["company_behavior_practice"] + antes}
         d = painel.dados(tabs, CAT_MEDIDO, {}, MES)
         tendencias = {l["celulas"][4]["texto"]["pt"] for l in vista(d, "v3")["linhas"]}
         self.assertIn("subiu", tendencias)
@@ -289,16 +289,19 @@ class Frentes(unittest.TestCase):
     """O Δ da frente e o dos times de comparação, calculados no código (V6)."""
 
     def tabs(self, frentes):
+        """As tabelas como o painel as lê, com os nomes em inglês (o `celula` dá os nomes de dentro do painel)."""
+        para_fora = {v: k for k, v in painel.DE_VOLTA.items()}
         pratica = [celula("time", "time-a", "verificar", "2026-07-31", 40),
                    celula("time", "time-a", "verificar", "2026-10-31", 60),
                    celula("time", "time-b", "verificar", "2026-07-31", 30),
                    celula("time", "time-b", "verificar", "2026-10-31", 35),
                    celula("time", "time-c", "verificar", "2026-07-31", None),
                    celula("time", "time-c", "verificar", "2026-10-31", 50)]
-        linhas = [{"frente_id": f["frente_id"], "time_id": t, "tipo": "workshop", "alvo_tipo": f["alvo_tipo"],
-                   "alvo": f["alvo"], "inicio": f["inicio"], "fim": f["fim"], "situacao": "concluida",
-                   "origem": None, "gravado_em": AGORA} for f in frentes for t in f["times"]]
-        return {"capacitacao_pratica": pratica, "capacitacao_frente": linhas}
+        linhas = [{"focus_id": f["frente_id"], "team_id": t, "focus_type": "workshop", "target_type": f["alvo_tipo"],
+                   "target": f["alvo"], "starts_on": f["inicio"], "ends_on": f["fim"], "status": "concluida",
+                   "origin": None, "written_at": AGORA} for f in frentes for t in f["times"]]
+        return {"company_behavior_practice": [{para_fora.get(k, k): v for k, v in l.items()} for l in pratica],
+                "company_training_focus": linhas}
 
     def test_delta_com_comparacao(self):
         f = {"frente_id": "oficina", "alvo_tipo": "dimensao", "alvo": "verificar", "times": ["time-a"],

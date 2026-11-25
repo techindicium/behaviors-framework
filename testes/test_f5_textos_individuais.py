@@ -1,6 +1,6 @@
 """Fase 5: a chave dos textos individuais (decisão 4 do prompt do repositório; D117, D118) e o idioma das saídas.
 
-Ligada (o padrão deste repositório), a `pessoa_ocorrencia` e a `descoberta_ocorrencia` levam o trecho (`evidencia`) e o
+Ligada (o padrão deste repositório), a `person_behavior_observation` e a `new_behavior_observation` levam o trecho (`evidencia`) e o
 porquê (`justificativa`). Desligada (a Instalação que promete só números somados, como o BEP), os dois saem nulos, e o
 que já estava gravado vira nulo na rodada. Só dados inventados; nada de rede nem de relógio."""
 
@@ -72,7 +72,7 @@ class Carga(unittest.TestCase):
             c.close()
 
     def textos(self):
-        return self.consultar("SELECT n, evidencia, justificativa FROM pessoa_ocorrencia ORDER BY n")
+        return self.consultar("SELECT n, evidence, rationale FROM person_behavior_observation ORDER BY n")
 
     def test_ligada_por_padrao(self):
         self.assertIs(job.PADROES["textos_individuais"], True)
@@ -97,12 +97,12 @@ class Carga(unittest.TestCase):
     def test_a_descoberta_sintetica_tambem(self):
         job.rodar(sqlite.Adaptador({"arquivo": self.db, "texto_livre": "nao"}), em=EM, sintetico_sp="7:20",
                   carregado_em=AGORA, config={"textos_individuais": False})
-        n, com = self.consultar("SELECT COUNT(*), SUM(evidencia IS NOT NULL OR justificativa IS NOT NULL) "
-                                "FROM descoberta_ocorrencia")[0]
+        n, com = self.consultar("SELECT COUNT(*), SUM(evidence IS NOT NULL OR rationale IS NOT NULL) "
+                                "FROM new_behavior_observation")[0]
         self.assertGreater(n, 0)
         self.assertEqual(com or 0, 0)
-        self.assertEqual(self.consultar("SELECT COUNT(*) FROM pessoa_ocorrencia WHERE evidencia IS NOT NULL "
-                                        "OR justificativa IS NOT NULL")[0][0], 0)
+        self.assertEqual(self.consultar("SELECT COUNT(*) FROM person_behavior_observation WHERE evidence IS NOT NULL "
+                                        "OR rationale IS NOT NULL")[0][0], 0)
 
     def test_a_chave_e_um_logico(self):
         for ruim in ("nao", 0, None, "false"):
@@ -119,7 +119,7 @@ class Consolidar(unittest.TestCase):
             self.occ, self.publicado = [], None
 
         def individuais(self):
-            return {"pessoa": [{"pessoa_id": PID, "time_id": None}], "conversa_julgada": []}
+            return {"person": [{"person_id": PID, "team_id": None}], "judged_conversation": []}
 
         def gravar_ocorrencias_descoberta(self, linhas):
             self.occ += [dict(l) for l in linhas]
@@ -154,21 +154,21 @@ class Consolidar(unittest.TestCase):
                                  AGORA, textos_individuais=ligada)
                 (linha,) = destino.occ
                 if ligada:
-                    self.assertEqual((linha["evidencia"], linha["justificativa"]),
+                    self.assertEqual((linha["evidence"], linha["rationale"]),
                                      ("me mostra a conta", "Pediu a conta."))
                     self.assertNotIn("desligados", r["textos"])
                 else:
-                    self.assertEqual((linha["evidencia"], linha["justificativa"]), (None, None))
+                    self.assertEqual((linha["evidence"], linha["rationale"]), (None, None))
                     self.assertEqual(r["textos"]["desligados"], 2)
 
 
 class Tabelas(unittest.TestCase):
     def test_sem_textos(self):
-        linhas = [{"evidencia": "x", "justificativa": None}, {"n": 1}]
+        linhas = [{"evidence": "x", "rationale": None}, {"n": 1}]
         self.assertEqual(tp.sem_textos(linhas), 1)
-        self.assertEqual(linhas, [{"evidencia": None, "justificativa": None},
-                                  {"n": 1, "evidencia": None, "justificativa": None}])
-        self.assertEqual(tp.CAMPOS_DE_TEXTO, ("evidencia", "justificativa"))
+        self.assertEqual(linhas, [{"evidence": None, "rationale": None},
+                                  {"n": 1, "evidence": None, "rationale": None}])
+        self.assertEqual(tp.CAMPOS_DE_TEXTO, ("evidence", "rationale"))
 
 
 class Implantacao(unittest.TestCase):

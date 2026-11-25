@@ -2,7 +2,8 @@
 
 O que se prova: a cegueira; a amostra, com o sinal só no que a pessoa pôs; as conferências do código; os grupos, as
 variantes e o `ja_no_catalogo`; o risco, que a Instalação só endurece; a fila e o alerta crítico sem pessoa; o
-apagar; o rascunho em calibração; a ocorrência individual; e o modo manual igual ao automático."""
+apagar; o rascunho em calibração; a ocorrência individual; e o modo manual igual ao automático. Desde a junção de
+2026-11-25, as tabelas falam inglês; o teste lê as linhas nos nomes de dentro (`descoberta.da_tabela`)."""
 
 from __future__ import annotations
 
@@ -91,14 +92,14 @@ def padrao(nome: str = "envia-sem-revisar", parece: str = "ma_pratica",
 
 
 class Destino:
-    """Um destino em memória, só com o que a descoberta usa."""
+    """Um destino em memória, só com o que a descoberta usa. Guarda as tabelas como saem (em inglês)."""
 
     def __init__(self, pessoas=()):
-        self.occ, self.publicado, self.pessoas = {}, None, [{"pessoa_id": p, "time_id": t} for p, t in pessoas]
+        self.occ, self.publicado, self.pessoas = {}, None, [{"person_id": p, "team_id": t} for p, t in pessoas]
 
     def gravar_ocorrencias_descoberta(self, linhas):
         for l in linhas:
-            self.occ[(l["candidato_id"], l["conversa_id"])] = dict(l)
+            self.occ[(l["variation_id"], l["conversation_id"])] = dict(l)
 
     def ocorrencias_descoberta(self):
         return [self.occ[k] for k in sorted(self.occ)]
@@ -106,8 +107,30 @@ class Destino:
     def publicar_descoberta(self, dados):
         self.publicado = json.loads(json.dumps(dados))
 
+    def descoberta_do_enablement(self):
+        return json.loads(json.dumps(self.publicado or {}))
+
     def individuais(self):
-        return {"pessoa": self.pessoas}
+        return {"person": self.pessoas}
+
+
+def times_de(dest: Destino) -> dict:
+    return {p["person_id"]: p["team_id"] for p in dest.pessoas}
+
+
+def novos(publicado: dict) -> list[dict]:
+    """A `new_behavior`, nos nomes de dentro."""
+    return [d.da_tabela(r, d.DE_PARA_BEHAVIOR_NOVO) for r in publicado["new_behavior"]]
+
+
+def formas(publicado: dict) -> list[dict]:
+    """A `new_behavior_variation`, nos nomes de dentro."""
+    return [d.da_tabela(r, d.DE_PARA_VARIACAO) for r in publicado["new_behavior_variation"]]
+
+
+def variantes(publicado: dict) -> list[dict]:
+    """As variações de um behavior novo ou do catálogo: as linhas da janela que não são o original."""
+    return [f for f in formas(publicado) if f["recorte"] == "janela" and f["relacao"] != "original"]
 
 
 def grupo(titulo="envia-sem-revisar", risco="acao_irreversivel_sem_conferir", parece="ma_pratica",
@@ -119,8 +142,14 @@ def grupo(titulo="envia-sem-revisar", risco="acao_irreversivel_sem_conferir", pa
 
 
 def occ(cand, conv, gid, quem, motivo="sorteio", dia="2026-10-12"):
+    """Uma ocorrência nos nomes de dentro (o que o `recontar` lê)."""
     return {"candidato_id": cand, "conversa_id": hexa(conv), "grupo_id": gid, "pessoa_id": pessoa(quem),
             "motivo": motivo, "refs": "E0001", "dia": dia, "carregado_em": EM}
+
+
+def linha_occ(*args, **kwargs):
+    """A mesma ocorrência como linha da `new_behavior_observation` (o que o destino grava)."""
+    return d.na_tabela(occ(*args, **kwargs), d.DE_PARA_OCORRENCIA)
 
 
 class Cegueira(unittest.TestCase):
@@ -312,12 +341,12 @@ class Conferencias(unittest.TestCase):
         cands, _ = self._fecha(padrao())
         estado = d.estado_novo()
         linha = d.aplicar_classificacao(estado, cands[0], {"classe": "novo", "alvo": None}, SAL, EM)
-        ids = {cands[0]["candidato_id"], linha["candidato_id"], linha["grupo_id"]}
+        ids = {cands[0]["candidato_id"], linha["variation_id"], linha["new_behavior_id"]}
         cid = self.c["conversa_id"]
         for n in range(1, 6):
             h = hexa(f"{cid}|{n}")
             self.assertFalse(any(h[:16] in i for i in ids))
-        self.assertTrue(linha["grupo_id"].startswith("g-"))
+        self.assertTrue(linha["new_behavior_id"].startswith("g-"))
 
 
 class Risco(unittest.TestCase):
@@ -372,10 +401,10 @@ class FilaEAlerta(unittest.TestCase):
         estado["grupos"]["g-medio"] = grupo(titulo="decide-sem-checar", risco="decisao_sem_verificacao")
         estado["grupos"]["g-alto"] = grupo(titulo="envia-sem-revisar")
         estado["grupos"]["g-poucos"] = grupo(titulo="pouca-gente", risco="regra_da_empresa")
-        ocs = [occ("g-critico", f"k{i}", "g-critico", 90 + i, "sinal") for i in range(critico_pessoas)]
-        ocs += [occ("g-medio", f"m{i}", "g-medio", 1 + i) for i in range(aberto_pessoas + 2)]
-        ocs += [occ("g-alto", f"a{i}", "g-alto", 20 + i) for i in range(aberto_pessoas)]
-        ocs += [occ("g-poucos", "p0", "g-poucos", 40)]
+        ocs = [linha_occ("g-critico", f"k{i}", "g-critico", 90 + i, "sinal") for i in range(critico_pessoas)]
+        ocs += [linha_occ("g-medio", f"m{i}", "g-medio", 1 + i) for i in range(aberto_pessoas + 2)]
+        ocs += [linha_occ("g-alto", f"a{i}", "g-alto", 20 + i) for i in range(aberto_pessoas)]
+        ocs += [linha_occ("g-poucos", "p0", "g-poucos", 40)]
         dest = Destino([(pessoa(n), "time-ficticio-1") for n in range(1, 100)])
         dest.gravar_ocorrencias_descoberta(ocs)
         return estado, dest
@@ -383,11 +412,11 @@ class FilaEAlerta(unittest.TestCase):
     def test_e2_o_alerta_fica_retido_ate_cinco_pessoas_na_amostra(self):
         estado, dest = self._estado()
         estado["alertas"]["pessoas_desde"] = [pessoa(n) for n in range(4)]
-        r = d.publicar(dest, estado, {p["pessoa_id"]: p["time_id"] for p in dest.pessoas} | {pessoa(0): None})
+        r = d.publicar(dest, estado, times_de(dest) | {pessoa(0): None})
         self.assertEqual((r["alertas_retidos"], r["alertas_publicados"]), (1, 0))
-        self.assertNotIn("g-critico", {c["grupo_id"] for c in dest.publicado["descoberta_candidato"]})
+        self.assertNotIn("g-critico", {c["grupo_id"] for c in novos(dest.publicado)})
         estado["alertas"]["pessoas_desde"] += [pessoa(5)]
-        r = d.publicar(dest, estado, {p["pessoa_id"]: p["time_id"] for p in dest.pessoas} | {pessoa(0): None})
+        r = d.publicar(dest, estado, times_de(dest) | {pessoa(0): None})
         self.assertEqual((r["alertas_liberados_agora"], r["alertas_publicados"]), (1, 1))
         self.assertEqual(estado["alertas"]["pessoas_desde"], [])
 
@@ -395,8 +424,8 @@ class FilaEAlerta(unittest.TestCase):
         estado, dest = self._estado()
         estado["alertas"]["liberados"] = ["g-critico"]
         estado["alertas"]["mes"]["g-critico"] = {"primeiro_mes": "2026-10-01", "desde_mes": None}
-        d.publicar(dest, estado, {p["pessoa_id"]: p["time_id"] for p in dest.pessoas})
-        linha = next(c for c in dest.publicado["descoberta_candidato"] if c["grupo_id"] == "g-critico")
+        d.publicar(dest, estado, times_de(dest))
+        linha = next(c for c in novos(dest.publicado) if c["grupo_id"] == "g-critico")
         cheios = {k for k, v in linha.items() if v is not None}
         self.assertEqual(cheios, {"grupo_id", "publicado_como", "titulo", "descricao", "risco_tipo", "risco_nivel",
                                   "primeiro_mes"})
@@ -404,7 +433,7 @@ class FilaEAlerta(unittest.TestCase):
         f = d.fila(dest.publicado, EM)
         self.assertEqual(set(f["alertas"][0]), {"grupo_id", "titulo", "descricao", "risco_tipo", "risco_nivel", "mes",
                                                 "desde_mes"})
-        self.assertNotIn("carregado_em", dict(tp.TABELAS["descoberta_candidato"][0]))
+        self.assertNotIn("loaded_at", dict(tp.TABELAS["new_behavior"][0]))
 
     def test_3e_r1_r2_o_alerta_segue_a_regra_estrita_e_o_visivel_a_em_contexto(self):
         """R2 da 7a: com o time `financeiro`, o alerta crítico cuja paráfrase diz "fechamento financeiro" sai só com o
@@ -413,9 +442,9 @@ class FilaEAlerta(unittest.TestCase):
         estado["grupos"]["g-critico"]["descricao"] = "No fechamento financeiro, cola a chave no pedido."
         estado["grupos"]["g-alto"]["descricao"] = "No fechamento financeiro, segue sem olhar o resultado."
         estado["alertas"]["liberados"] = ["g-critico"]
-        times = {p["pessoa_id"]: "financeiro" for p in dest.pessoas}
+        times = {p["person_id"]: "financeiro" for p in dest.pessoas}
         r = d.publicar(dest, estado, times)
-        linhas = {c["grupo_id"]: c for c in dest.publicado["descoberta_candidato"]}
+        linhas = {c["grupo_id"]: c for c in novos(dest.publicado)}
         alerta = linhas["g-critico"]
         self.assertEqual((alerta["publicado_como"], alerta["titulo"], alerta["descricao"]), ("alerta", None, None))
         self.assertEqual((alerta["risco_tipo"], alerta["risco_nivel"]), ("credencial", "critico"))
@@ -457,10 +486,10 @@ class FilaEAlerta(unittest.TestCase):
                 estado["alertas"]["pessoas_desde"] = sorted({p for ps in por_mes.values() for p in ps})
                 estado["alertas"]["pessoas_por_mes"] = por_mes
                 dest = Destino([(pessoa(n), "time-ficticio-1") for n in range(1, 10)])
-                dest.gravar_ocorrencias_descoberta([occ("g-critico", "k", "g-critico", 1, "sinal", "2026-09-15")])
-                r = d.publicar(dest, estado, {p["pessoa_id"]: p["time_id"] for p in dest.pessoas})
+                dest.gravar_ocorrencias_descoberta([linha_occ("g-critico", "k", "g-critico", 1, "sinal", "2026-09-15")])
+                r = d.publicar(dest, estado, times_de(dest))
                 self.assertEqual(r["alertas_liberados_agora"], 1)
-                linha = dest.publicado["descoberta_candidato"][0]
+                linha = novos(dest.publicado)[0]
                 self.assertEqual((linha["primeiro_mes"], linha["desde_mes"]), esperado)
                 self.assertEqual(estado["alertas"]["pessoas_por_mes"], {})  # a janela recomeça
                 texto = d.fila_markdown(d.fila(dest.publicado, EM))
@@ -468,14 +497,14 @@ class FilaEAlerta(unittest.TestCase):
                     self.assertIn("desde 2026-09", texto)
                     self.assertIn("since 2026-09", texto)
                 # na rodada seguinte, o alerta mantém o mês do lote
-                d.publicar(dest, estado, {p["pessoa_id"]: p["time_id"] for p in dest.pessoas})
-                self.assertEqual((dest.publicado["descoberta_candidato"][0]["primeiro_mes"],
-                                  dest.publicado["descoberta_candidato"][0]["desde_mes"]), esperado)
+                d.publicar(dest, estado, times_de(dest))
+                self.assertEqual((novos(dest.publicado)[0]["primeiro_mes"],
+                                  novos(dest.publicado)[0]["desde_mes"]), esperado)
 
     def test_desvio_3_o_pessoa_id_nunca_sai_na_fila_nem_no_alerta(self):
         estado, dest = self._estado()
         estado["alertas"]["liberados"] = ["g-critico"]
-        d.publicar(dest, estado, {p["pessoa_id"]: p["time_id"] for p in dest.pessoas})
+        d.publicar(dest, estado, times_de(dest))
         f = d.fila(dest.publicado, EM)
         textos = json.dumps(dest.publicado) + json.dumps(f) + d.fila_markdown(f)
         for n in range(1, 100):
@@ -486,7 +515,7 @@ class FilaEAlerta(unittest.TestCase):
 
     def test_visivel_so_com_tres_pessoas_e_a_ordem_pelo_risco(self):
         estado, dest = self._estado()
-        d.publicar(dest, estado, {p["pessoa_id"]: p["time_id"] for p in dest.pessoas})
+        d.publicar(dest, estado, times_de(dest))
         f = d.fila(dest.publicado, EM)
         self.assertEqual([p["grupo_id"] for p in f["padroes"]], ["g-alto", "g-medio"])  # o g-poucos não aparece
         self.assertEqual(f["padroes"][1]["pessoas_distintas"], "5-9")
@@ -503,7 +532,7 @@ class FilaEAlerta(unittest.TestCase):
                 estado["variantes"].update({f"v-{i}": {**grupo(), "grupo_id": "g-cat", "relacao": "catalogo"}
                                             for i in range(3)})
                 dest = Destino()
-                dest.gravar_ocorrencias_descoberta([occ(f"v-{i}", f"c{i}", "g-cat", i) for i in range(n)])
+                dest.gravar_ocorrencias_descoberta([linha_occ(f"v-{i}", f"c{i}", "g-cat", i) for i in range(n)])
                 d.publicar(dest, estado, {})
                 f = d.fila(dest.publicado, EM)
                 self.assertEqual(len(f["ja_no_catalogo"]), 1 if n == 3 else 0)
@@ -530,14 +559,15 @@ class FilaEAlerta(unittest.TestCase):
                                             SAL, EM)
                     for c, m in zip(cands[:n], motivos[:n])])
                 d.publicar(dest, estado, {})
-                (linha,) = dest.publicado["descoberta_candidato"]
+                (linha,) = novos(dest.publicado)
                 self.assertEqual((linha["publicado_como"], linha["ocorrencias_boa_pratica"],
                                   linha["ocorrencias_ma_pratica"], linha["ocorrencias_sorteio"]),
                                  ("ja_no_catalogo",) + esperado)
         self.assertEqual(linha["parece"], "misto")
-        variantes = dest.publicado["descoberta_variante"]
-        self.assertEqual({v["relacao"] for v in variantes}, {"catalogo"})
-        self.assertEqual(sorted(str(v["encaixe_motivo"]) for v in variantes),
+        encaixes = variantes(dest.publicado)
+        self.assertEqual({v["relacao"] for v in encaixes}, {"catalogo"})
+        self.assertEqual({r["relation"] for r in dest.publicado["new_behavior_variation"]}, {"catalog"})
+        self.assertEqual(sorted(str(v["encaixe_motivo"]) for v in encaixes),
                          sorted(motivos[:3] + motivos[4:] + ["None"]))
         self.assertNotIn("Roberta", json.dumps(dest.publicado))
         f = d.fila(dest.publicado, EM)
@@ -572,33 +602,33 @@ class FilaEAlerta(unittest.TestCase):
         times = {pessoa(i): "financeiro" for i in range(9)}
         vid = next(v for v, x in estado["variantes"].items() if x["risco_tipo"] == "credencial")
         # com 4 pessoas na amostra desde o último alerta, fica retido, e a forma crítica não aparece em lugar nenhum
-        # (S1 da 7a: nem na `descoberta_variante`, nem nos encaixes da fila, nem no `variantes_criticas`)
+        # (S1 da 7a: nem na `new_behavior_variation`, nem nos encaixes da fila, nem no `variantes_criticas`)
         estado["alertas"]["pessoas_desde"] = [pessoa(i) for i in range(4)]
         r = d.publicar(dest, estado, times, sal=SAL)
         self.assertEqual((r["alertas_retidos"], r["alertas_publicados"]), (1, 0))
-        (cat,) = dest.publicado["descoberta_candidato"]
+        (cat,) = novos(dest.publicado)
         self.assertEqual((cat["publicado_como"], cat["relacionado_a"], cat["parece"], cat["variantes_criticas"]),
                          ("ja_no_catalogo", protege, "boa_pratica", 0))
-        self.assertEqual(sorted(v["titulo"] for v in dest.publicado["descoberta_variante"]),
+        self.assertEqual(sorted(v["titulo"] for v in variantes(dest.publicado)),
                          ["anonimiza-contrapartes", "rotula-os-documentos", "troca-nomes-por-rotulos"])
         retido = d.fila(dest.publicado, EM)
         texto = json.dumps(dest.publicado) + json.dumps(retido) + d.fila_markdown(retido)
         for vazado in (vid, "chave-colada-no-pedido", "credencial", "formas críticas", "critical forms"):
             self.assertNotIn(vazado, texto)
-        # com 5, sai, e continua saindo nas rodadas seguintes; a forma segue fora da `descoberta_variante`
+        # com 5, sai, e continua saindo nas rodadas seguintes; a forma segue fora da `new_behavior_variation`
         estado["alertas"]["pessoas_desde"].append(pessoa(4))
         for rodada in (1, 2):
             with self.subTest(rodada=rodada):
                 r = d.publicar(dest, estado, times, sal=SAL)
                 self.assertEqual(r["alertas_publicados"], 1)
-                (alerta,) = [c for c in dest.publicado["descoberta_candidato"] if c["publicado_como"] == "alerta"]
+                (alerta,) = [c for c in novos(dest.publicado) if c["publicado_como"] == "alerta"]
                 self.assertEqual({k for k, v in alerta.items() if v is not None},
                                  {"grupo_id", "publicado_como", "titulo", "descricao", "risco_tipo", "risco_nivel"})
                 self.assertEqual((alerta["titulo"], alerta["risco_tipo"], alerta["risco_nivel"]),
                                  ("chave-colada-no-pedido", "credencial", "critico"))
                 self.assertRegex(alerta["grupo_id"], r"^g-[0-9a-f]{16}$")
                 self.assertNotIn(alerta["grupo_id"], {cat["grupo_id"]} | set(estado["variantes"]))
-                self.assertNotIn(vid, json.dumps(dest.publicado["descoberta_variante"]))
+                self.assertNotIn(vid, json.dumps(variantes(dest.publicado)))
                 # S2 da 7a: o id do alerta é o HMAC com o sal; do id da forma, sem o sal, não se chega a ele
                 self.assertEqual(alerta["grupo_id"], "g-" + d._id(SAL, "alerta-do-catalogo", vid))
                 for x in estado["variantes"]:
@@ -617,10 +647,10 @@ class FilaEAlerta(unittest.TestCase):
         # a regra estrita: com o termo da área, o alerta sai sem a paráfrase
         estado["variantes"][vid]["descricao"] = "No fechamento financeiro, cola a chave no pedido."
         r = d.publicar(dest, estado, times, sal=SAL)
-        (alerta,) = [c for c in dest.publicado["descoberta_candidato"] if c["publicado_como"] == "alerta"]
+        (alerta,) = [c for c in novos(dest.publicado) if c["publicado_como"] == "alerta"]
         self.assertEqual((alerta["titulo"], alerta["descricao"], r["alertas_sem_parafrase"]), (None, None, 1))
         # a forma que não é crítica nunca vira alerta, e a que sai (o apagar) leva o alerta junto
-        dest.occ = {k: v for k, v in dest.occ.items() if v["candidato_id"] != vid}
+        dest.occ = {k: v for k, v in dest.occ.items() if v["variation_id"] != vid}
         r = d.publicar(dest, estado, times, sal=SAL)
         self.assertEqual(r["alertas_publicados"], 0)
         self.assertNotIn(vid, estado["alertas"]["liberados"])
@@ -702,7 +732,7 @@ class FilaEAlerta(unittest.TestCase):
     def test_e8_em_revisao_conta_do_em_passado(self):
         estado, dest = self._estado()
         d.decidir(estado, "g-alto", "em_revisao", "Vamos olhar com o time.", "2026-09-01T00:00:00Z")
-        d.publicar(dest, estado, {p["pessoa_id"]: p["time_id"] for p in dest.pessoas})
+        d.publicar(dest, estado, times_de(dest))
         self.assertEqual(d.fila(dest.publicado, "2026-09-20T00:00:00Z")["em_revisao_ha_mais_de_30_dias"], 0)
         self.assertEqual(d.fila(dest.publicado, "2026-10-20T00:00:00Z")["em_revisao_ha_mais_de_30_dias"], 1)
 
@@ -728,12 +758,12 @@ class ApagarEDecisao(unittest.TestCase):
         estado = d.estado_novo()
         estado["grupos"]["g-1"] = grupo()
         dest = Destino()
-        dest.gravar_ocorrencias_descoberta([occ("g-1", f"c{i}", "g-1", i) for i in range(3)])
+        dest.gravar_ocorrencias_descoberta([linha_occ("g-1", f"c{i}", "g-1", i) for i in range(3)])
         d.publicar(dest, estado, {})
-        self.assertEqual(len(dest.publicado["descoberta_candidato"]), 1)
+        self.assertEqual(len(novos(dest.publicado)), 1)
         del dest.occ[("g-1", hexa("c2"))]
         d.publicar(dest, estado, {})
-        self.assertEqual(dest.publicado["descoberta_candidato"], [])
+        self.assertEqual(novos(dest.publicado), [])
 
     def test_i2_o_rascunho_sai_com_o_grupo_e_o_do_promovido_e_regravado(self):
         """A pessoa 1 é a única do g-so e a dona da única variante do g-prom; ela pede para apagar."""
@@ -748,7 +778,7 @@ class ApagarEDecisao(unittest.TestCase):
             d.gravar_rascunho(restrito, estado, gid)
         self.assertIn("forma-da-pessoa-1", d.rascunho_behavior(estado, "g-prom"))
         dest = Destino()
-        dest.gravar_ocorrencias_descoberta([occ("g-prom", "p0", "g-prom", 2)])  # o apagar já tirou as da pessoa 1
+        dest.gravar_ocorrencias_descoberta([linha_occ("g-prom", "p0", "g-prom", 2)])  # o apagar já tirou as da pessoa 1
         d.publicar(dest, estado, {})
         self.assertEqual(d.arrumar_rascunhos(restrito, estado), {"rascunhos_apagados": 1, "rascunhos_regravados": 1})
         candidatos = restrito / "descoberta" / "candidatos"
@@ -786,18 +816,20 @@ class Ocorrencia(unittest.TestCase):
     """E1: a ocorrência é individual; o enablement lê só o grupo e a variante."""
 
     def test_regime_individual(self):
-        self.assertIn("descoberta_ocorrencia", tp.DO_APAGAR)
-        self.assertIn("descoberta_ocorrencia", tp.TABELAS_CONSULTA)
-        self.assertNotIn("descoberta_ocorrencia", tp.DESCOBERTA)
+        self.assertIn("new_behavior_observation", tp.DO_APAGAR)
+        self.assertIn("new_behavior_observation", tp.TABELAS_CONSULTA)
+        self.assertNotIn("new_behavior_observation", tp.DESCOBERTA)
 
     def test_o_que_o_enablement_le_nao_junta_com_tabela_individual(self):
-        chaves_individuais = {c for t in tp.INDIVIDUAIS for c in tp.TABELAS[t][1]} | {"pessoa_id", "conversa_id",
-                                                                                      "candidato_id", "time_id"}
+        chaves_individuais = {c for t in tp.INDIVIDUAIS for c in tp.TABELAS[t][1]} | {
+            "person_id", "conversation_id", "team_id", "team_id_at_time"}
         for nome in tp.DESCOBERTA:
             colunas = {c for c, _ in tp.TABELAS[nome][0]}
             self.assertEqual(colunas & chaves_individuais, set(), nome)
-        self.assertEqual([c for c, _ in tp.TABELAS["descoberta_candidato"][0]],
-                         [c for c, _ in d.COLUNAS_CANDIDATO])
+        self.assertEqual([c for c, _ in tp.TABELAS["new_behavior"][0]], [c for c, _ in d.COLUNAS_BEHAVIOR_NOVO])
+        self.assertEqual([c for c, _ in tp.TABELAS["new_behavior_variation"][0]], [c for c, _ in d.COLUNAS_VARIACAO])
+        self.assertEqual([c for c, _ in tp.TABELAS["new_behavior_observation"][0]],
+                         [c for c, _ in d.COLUNAS_OCORRENCIA])
 
 
 class EsquemasDaSaida(unittest.TestCase):
@@ -864,8 +896,8 @@ class PontaAPonta(unittest.TestCase):
     def _destino(self, nome):
         dest = sqlite.Adaptador({"arquivo": str(self.tmp / f"{nome}.db"), "texto_livre": "nao"})
         dest.preparar()
-        dest.gravar_pessoas([{"pessoa_id": c["pessoa_id"], "time_id": "time-ficticio-1", "observada_desde": None,
-                              "origem_cadastro": "sintetico", "atualizado_em": EM} for c in self.conversas])
+        dest.gravar_pessoas([{"person_id": c["pessoa_id"], "team_id": "time-ficticio-1", "observed_since": None,
+                              "roster_origin": "sintetico", "updated_at": EM} for c in self.conversas])
         return dest
 
     @staticmethod
@@ -943,18 +975,18 @@ class PontaAPonta(unittest.TestCase):
         self.assertEqual(saidas["manual"], saidas["automatico"])
         self.assertEqual(catalogo.versao_catalogo(), versao)  # o classificador nunca escreve no catálogo
         enablement, ocorrencias = saidas["manual"]
-        visiveis = [c for c in enablement["descoberta_candidato"] if c["publicado_como"] == "visivel"]
+        visiveis = [c for c in novos(enablement) if c["publicado_como"] == "visivel"]
         self.assertEqual(len(visiveis), 1)
         self.assertEqual((visiveis[0]["ocorrencias_sorteio"], visiveis[0]["pessoas_distintas"]), (4, "3-4"))
-        # fase 7: as duplicatas somam no original, e não viram forma; a `descoberta_forma` traz o número dele, pelo
-        # caminho inteiro (o classificador, a 2ª passada, a consolidação e a publicação)
-        self.assertEqual(enablement["descoberta_variante"], [])
-        (janela,) = [f for f in enablement["descoberta_forma"] if f["recorte"] == "janela"]
+        # fase 7: as duplicatas somam no original, e não viram variação; a `new_behavior_variation` traz o número
+        # dele, pelo caminho inteiro (o classificador, a 2ª passada, a consolidação e a publicação)
+        self.assertEqual(variantes(enablement), [])
+        (janela,) = [f for f in formas(enablement) if f["recorte"] == "janela"]
         self.assertEqual((janela["forma_id"], janela["ocorrencias_sorteio"], bool(janela["suprimida"])),
                          (visiveis[0]["grupo_id"], 4, False))
         self.assertEqual(len(ocorrencias), 5)
         # o alerta da credencial: uma pessoa só, amostra de 5 pessoas desde o último alerta
-        alerta = [c for c in enablement["descoberta_candidato"] if c["publicado_como"] == "alerta"]
+        alerta = [c for c in novos(enablement) if c["publicado_como"] == "alerta"]
         self.assertEqual([a["risco_nivel"] for a in alerta], ["critico"])
 
     def test_dois_do_mesmo_padrao_na_mesma_rodada_viram_um_grupo(self):
@@ -968,8 +1000,8 @@ class PontaAPonta(unittest.TestCase):
                 self.assertEqual(len(estado["grupos"]), 1)
                 # fase 7: a duplicata soma na forma do primeiro (o original), sem forma nova
                 self.assertEqual(estado["variantes"], {})
-                self.assertEqual({o["grupo_id"] for o in dest.ocorrencias_descoberta()}, set(estado["grupos"]))
-                self.assertEqual({o["candidato_id"] for o in dest.ocorrencias_descoberta()}, set(estado["grupos"]))
+                self.assertEqual({o["new_behavior_id"] for o in dest.ocorrencias_descoberta()}, set(estado["grupos"]))
+                self.assertEqual({o["variation_id"] for o in dest.ocorrencias_descoberta()}, set(estado["grupos"]))
                 self.assertEqual((resumo["classes"]["novo"], resumo["juntados_na_rodada"]), (1, 1))
                 if modo == "automatico":  # 2 do observador, 2 do cético, 2 do classificador e 1 da 2ª passada
                     self.assertEqual(sum(u["chamadas"] for u in uso), 7)
@@ -1065,8 +1097,8 @@ class PontaAPonta(unittest.TestCase):
         resumo, _ = self._rodada("manual", dest, EM_2, self.conversas[2:3])
         self.assertEqual(resumo["rodadas_descartadas_pelo_apagar"], 1)
         self.assertEqual(d.ler_estado(d.arquivo_do_estado(restrito))["rodadas_descartadas_pelo_apagar"], 0)
-        self.assertEqual(dest.ler_individual(self.conversas[1]["pessoa_id"], ["descoberta_ocorrencia"])
-                         ["descoberta_ocorrencia"][0]["motivo"], "sorteio")
+        self.assertEqual(dest.ler_individual(self.conversas[1]["pessoa_id"], ["new_behavior_observation"])
+                         ["new_behavior_observation"][0]["reason"], "sample")
 
 
 if __name__ == "__main__":

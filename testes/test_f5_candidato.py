@@ -176,7 +176,7 @@ class NoCatalogo(unittest.TestCase):
         depois = (catalogo.versao_catalogo(self.pasta), catalogo.versao_descoberta(self.pasta),
                   [c["name"] for c in catalogo.carregar(self.pasta)])
         self.assertEqual(depois, antes)
-        self.assertNotIn(NOME, [l["comportamento"] for l in catalogo.linhas_comportamento_catalogo(self.pasta)])
+        self.assertNotIn(NOME, [l["behavior"] for l in catalogo.linhas_comportamento_catalogo(self.pasta)])
 
     def test_o_candidato_fora_do_formato_e_acusado(self):
         (self.pasta / NOME).mkdir()

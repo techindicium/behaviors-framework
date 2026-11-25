@@ -16,6 +16,10 @@ A configuração da Instalação (`config`, tudo opcional): `empresa` (o nome no
 
 Imports: só a biblioteca padrão e o módulo; nada de `bep/` (D-P23): o escape do bloco é o do `andamento.py`, escrito
 de novo.
+
+As tabelas da empresa estão em inglês desde 2026-11-25 (`company_behavior_practice`, `company_level`,
+`company_coverage`, `company_training_focus`); `dados` as traz de volta aos nomes de dentro (`DE_VOLTA`) e o resto
+do painel segue neles.
 """
 
 from __future__ import annotations
@@ -36,6 +40,27 @@ MODELO = AQUI / "assets" / "painel-capacitacao.html"
 BLOCO = re.compile(r'(<script type="application/json" id="bep-painel">)(.*?)(</script>)', re.S)
 DIAS_DEPOIS_DA_FRENTE = 60
 TENDENCIA_PONTOS = 10
+# as tabelas da empresa → o nome de dentro de cada uma, e a coluna em inglês → o nome de dentro
+TABELAS_DA_EMPRESA = {"company_behavior_practice": "pratica", "company_level": "nivel",
+                      "company_coverage": "cobertura", "company_training_focus": "frente"}
+DE_VOLTA = {
+    "group_type": "recorte", "group_code": "grupo", "item_type": "item_tipo", "month": "mes_ref",
+    "window_start": "janela_inicio", "catalog_version": "versao_catalogo", "measurement_status": "estado_medicao",
+    "eligible_people": "pessoas_elegiveis", "practicing_people": "pessoas_praticam", "practice_rate": "taxa_pessoas",
+    "capped_triggers": "gatilhos_com_teto", "capped_practiced": "praticou_com_teto", "guided": "conduzidas",
+    "suppressed": "suprimida", "suppression_reason": "motivo_supressao", "written_at": "gravado_em",
+    "level_band": "faixa", "people": "pessoas", "reassessed_quarter": "reavaliadas_trimestre",
+    "moved_up_quarter": "movimento_trimestre", "rule_version": "regra_versao",
+    "people_in_roster": "pessoas_no_cadastro", "people_observed": "pessoas_observadas",
+    "judged_coverage": "cobertura_julgada", "unreliable": "nao_confiaveis", "sources": "fontes",
+    "focus_id": "frente_id", "team_id": "time_id", "focus_type": "tipo", "target_type": "alvo_tipo",
+    "target": "alvo", "starts_on": "inicio", "ends_on": "fim", "status": "situacao", "origin": "origem"}
+
+
+def _de_volta(linhas: list[dict]) -> list[dict]:
+    return [{DE_VOLTA.get(k, k): v for k, v in l.items()} for l in linhas]
+
+
 # o piso de governança (painel V3): os dois behaviors de nível 1 cujo risco é da empresa
 PISO = ("pessoa-protege-dado-sensivel", "pessoa-ve-antes-de-mandar-agir")
 
@@ -369,7 +394,7 @@ def _sinal(d: int) -> str:
 
 
 def _frentes_com_delta(frentes: list[dict], pratica: list[dict], mes: date) -> list[dict]:
-    """Cada linha de `capacitacao_frente` com o Δ do time-alvo e o Δ médio dos times de comparação (os visíveis sem a
+    """Cada linha de `company_training_focus` com o Δ do time-alvo e o Δ médio dos times de comparação (os visíveis sem a
     frente, com número nas duas janelas). Calculado aqui, nunca na página."""
     times = sorted({l["grupo"] for l in pratica if l["recorte"] == "time" and l["grupo"] != agregados.OUTROS})
     alvos: dict = {}
@@ -535,13 +560,14 @@ def dados(tabelas: dict[str, list[dict]], catalogo: list[dict], config: dict | N
     config = config or {}
     fim = agregados.fim_do_mes(mes_ref)
     mes, antes = fim.isoformat(), agregados.meses_antes(fim, agregados.MESES_TENDENCIA).isoformat()
-    pratica = tabelas.get("capacitacao_pratica", [])
+    da_empresa = {d: _de_volta(tabelas.get(t, [])) for t, d in TABELAS_DA_EMPRESA.items()}
+    pratica = da_empresa["pratica"]
     pratica_mes, pratica_antes = _do_mes(pratica, mes), _do_mes(pratica, antes)
-    cobertura_mes = _do_mes(tabelas.get("capacitacao_cobertura", []), mes)
-    nivel_mes = _do_mes(tabelas.get("capacitacao_nivel", []), mes)
+    cobertura_mes = _do_mes(da_empresa["cobertura"], mes)
+    nivel_mes = _do_mes(da_empresa["nivel"], mes)
     grupos = _grupos_do_mes(cobertura_mes)
     lacunas = _lacunas(pratica_mes)
-    frentes = _frentes_com_delta(tabelas.get("capacitacao_frente", []), pratica, fim)
+    frentes = _frentes_com_delta(da_empresa["frente"], pratica, fim)
     gravado = sorted({str(l["gravado_em"]) for l in pratica_mes + cobertura_mes if l.get("gravado_em")})
     versoes = sorted({l["versao_catalogo"] for l in pratica_mes if l.get("versao_catalogo")})
     funil_mes = _funil_do_mes(tabelas.get("projeto_funil", []), fim)

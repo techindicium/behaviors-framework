@@ -189,11 +189,11 @@ def _catalogo() -> list[dict]:
     demo = []
     for l in linhas:
         l = dict(l)
-        medido = l["comportamento"] not in EM_CALIBRACAO
-        l["estado_medicao"], l["gabarito"] = ("medido", "nao_validado") if medido else ("em_calibracao", None)
+        medido = l["behavior"] not in EM_CALIBRACAO
+        l["measurement_status"], l["gold_set"] = ("medido", "nao_validado") if medido else ("em_calibracao", None)
         demo.append(l)
         antiga = dict(l)
-        antiga["versao_catalogo"] = VERSAO_ANTIGA
+        antiga["catalog_version"] = VERSAO_ANTIGA
         demo.append(antiga)
     return demo
 
@@ -218,11 +218,11 @@ def _protegida(grupo: str, item: str, i: int) -> bool:
 
 
 def _pratica(cat: list[dict]) -> list[dict]:
-    atual = [l for l in cat if l["versao_catalogo"] != VERSAO_ANTIGA]
-    dimensao = {l["comportamento"]: l["dimensao"] for l in atual}
+    atual = [l for l in cat if l["catalog_version"] != VERSAO_ANTIGA]
+    dimensao = {l["behavior"]: l["dimension"] for l in atual}
     linhas = []
     for i, fim in enumerate(MESES):
-        versao = _versao(i, atual[0]["versao_catalogo"])
+        versao = _versao(i, atual[0]["catalog_version"])
         for recorte, grupo in GRUPOS:
             taxas = {}
             for b in sorted(BASE):
@@ -235,22 +235,22 @@ def _pratica(cat: list[dict]) -> list[dict]:
             for tipo, item, taxa, calibrando in itens:
                 n = ELEGIVEIS[grupo]
                 prot = _protegida(grupo, item, i)
-                linha = {"recorte": recorte, "grupo": grupo, "item_tipo": tipo, "item": item,
-                         "mes_ref": fim.isoformat(), "janela_inicio": (fim - timedelta(days=90)).isoformat(),
-                         "versao_catalogo": versao, "estado_medicao": "em_calibracao" if calibrando else "medido",
-                         "pessoas_elegiveis": None, "pessoas_praticam": None, "taxa_pessoas": None,
-                         "gatilhos_com_teto": None, "praticou_com_teto": None, "conduzidas": None,
-                         "suprimida": calibrando or prot,
-                         "motivo_supressao": "em_calibracao" if calibrando else "protecao" if prot else None}
-                if not linha["suprimida"]:
-                    linha["pessoas_elegiveis"] = _faixa(n)
-                    linha["pessoas_praticam"] = _faixa(round(n * taxa / 100))
-                    linha["taxa_pessoas"] = taxa
-                    linha["conduzidas"] = int(10 * _sorte("conduzidas", grupo, item, i))
+                linha = {"group_type": recorte, "group_code": grupo, "item_type": tipo, "item": item,
+                         "month": fim.isoformat(), "window_start": (fim - timedelta(days=90)).isoformat(),
+                         "catalog_version": versao, "measurement_status": "em_calibracao" if calibrando else "medido",
+                         "eligible_people": None, "practicing_people": None, "practice_rate": None,
+                         "capped_triggers": None, "capped_practiced": None, "guided": None,
+                         "suppressed": calibrando or prot,
+                         "suppression_reason": "em_calibracao" if calibrando else "protecao" if prot else None}
+                if not linha["suppressed"]:
+                    linha["eligible_people"] = _faixa(n)
+                    linha["practicing_people"] = _faixa(round(n * taxa / 100))
+                    linha["practice_rate"] = taxa
+                    linha["guided"] = int(10 * _sorte("conduzidas", grupo, item, i))
                     if grupo in ("empresa", "time-ficticio-1") and tipo == "comportamento":
                         gat = int(n * 4 + 40 * _sorte("gatilhos", grupo, item, i))
-                        linha["gatilhos_com_teto"] = gat
-                        linha["praticou_com_teto"] = int(gat * (taxa + 6 * _sorte("p", grupo, item, i) - 3) / 100)
+                        linha["capped_triggers"] = gat
+                        linha["capped_practiced"] = int(gat * (taxa + 6 * _sorte("p", grupo, item, i) - 3) / 100)
                 linhas.append(linha)
     return linhas
 
@@ -260,13 +260,13 @@ def _cobertura() -> list[dict]:
     for i, fim in enumerate(MESES):
         for recorte, grupo in GRUPOS:
             n = ELEGIVEIS[grupo] + 3
-            linhas.append({"recorte": recorte, "grupo": grupo, "mes_ref": fim.isoformat(),
-                           "janela_inicio": (fim - timedelta(days=90)).isoformat(),
-                           "pessoas_no_cadastro": "57" if grupo == "empresa" else None,
-                           "pessoas_observadas": _faixa(n),
-                           "cobertura_julgada": 82 + int(12 * _sorte("cob", grupo, i)),
-                           "nao_confiaveis": 3 + int(6 * _sorte("nc", grupo, i)), "fontes": "telemetria",
-                           "suprimida": False})
+            linhas.append({"group_type": recorte, "group_code": grupo, "month": fim.isoformat(),
+                           "window_start": (fim - timedelta(days=90)).isoformat(),
+                           "people_in_roster": "57" if grupo == "empresa" else None,
+                           "people_observed": _faixa(n),
+                           "judged_coverage": 82 + int(12 * _sorte("cob", grupo, i)),
+                           "unreliable": 3 + int(6 * _sorte("nc", grupo, i)), "sources": "telemetria",
+                           "suppressed": False})
     return linhas
 
 
@@ -276,23 +276,23 @@ def _custo() -> list[dict]:
         mes = fim.replace(day=1).isoformat()
         suprimido = i == 0
         conversas = None if suprimido else 120 + 9 * i + int(30 * _sorte("conv", i))
-        linhas.append({"mes": mes, "etapa": "coleta", "origem_uso": "contagem", "modelo": "nenhum",
-                       "pessoas": "<5" if suprimido else "48", "conversas": conversas,
-                       "tokens_entrada": None if suprimido else 0, "tokens_saida": None if suprimido else 0,
-                       "tokens_cache_lido": None if suprimido else 0,
-                       "tokens_cache_gravado_5m": None if suprimido else 0,
-                       "tokens_cache_gravado_1h": None if suprimido else 0, "custo_usd": None, "atrasado": False})
+        linhas.append({"month": mes, "stage": "coleta", "usage_origin": "contagem", "model": "nenhum",
+                       "people": "<5" if suprimido else "48", "conversations": conversas,
+                       "input_tokens": None if suprimido else 0, "output_tokens": None if suprimido else 0,
+                       "cache_read_tokens": None if suprimido else 0,
+                       "cache_write_5m_tokens": None if suprimido else 0,
+                       "cache_write_1h_tokens": None if suprimido else 0, "cost_usd": None, "late": False})
         for etapa, fator in (("juiz", 1.0), ("segunda_leitura", 0.35), ("descoberta", 0.25)):
             entrada = None if suprimido else int(conversas * 26000 * fator)
             saida = None if suprimido else int(conversas * 1800 * fator)
             lido = None if suprimido else int(conversas * 12000 * fator)
             gravado = None if suprimido else int(conversas * 1500 * fator)
             custo = None if suprimido else round((entrada * 3 + saida * 15 + lido * 0.3 + gravado * 3.75) / 1e6, 2)
-            linhas.append({"mes": mes, "etapa": etapa, "origem_uso": "modelo", "modelo": "modelo-ficticio",
-                           "pessoas": "<5" if suprimido else "48", "conversas": None,
-                           "tokens_entrada": entrada, "tokens_saida": saida, "tokens_cache_lido": lido,
-                           "tokens_cache_gravado_5m": gravado, "tokens_cache_gravado_1h": None if suprimido else 0,
-                           "custo_usd": custo, "atrasado": False})
+            linhas.append({"month": mes, "stage": etapa, "usage_origin": "modelo", "model": "modelo-ficticio",
+                           "people": "<5" if suprimido else "48", "conversations": None,
+                           "input_tokens": entrada, "output_tokens": saida, "cache_read_tokens": lido,
+                           "cache_write_5m_tokens": gravado, "cache_write_1h_tokens": None if suprimido else 0,
+                           "cost_usd": custo, "late": False})
     return linhas
 
 
@@ -300,81 +300,82 @@ def _gid(rotulo: str, prefixo: str = "g-") -> str:
     return prefixo + hashlib.sha256(("demo|" + rotulo).encode("utf-8")).hexdigest()[:16]
 
 
-# Os padrões, formas e trechos fictícios da demonstração (os marcadores são os da máscara do módulo)
+# Os behaviors novos, variações e trechos fictícios da demonstração (os marcadores são os da máscara do módulo)
 PADROES = (
-    ("alternativas", "visivel", "Pede alternativas antes de decidir", "Pede duas ou três formas de fazer e escolhe uma "
-     "antes de a IA seguir.", "boa_pratica", "novo", None, 34, 3, "10-19", "2-4", 0),
-    ("falha-anterior", "visivel", "Mostra a falha anterior com exemplo", "Cola o resultado errado de antes para a IA "
-     "não repetir o mesmo erro.", "boa_pratica", "novo", None, 21, 1, "5-9", "2-4", 3),
-    ("escopo", "visivel", "Limita o escopo ao que controla", "Diz à IA o que pode mexer e o que fica de fora.",
-     "boa_pratica", "em_revisao", None, 12, 0, "5-9", None, 5),
-    ("tom", "visivel", "Revisa o tom antes de mandar a terceiros", "Pede um ajuste de tom no texto que vai para fora da "
-     "empresa.", "misto", "novo", None, 8, 0, "3-4", None, 6),
-    ("descreve", "ja_no_catalogo", None, None, "boa_pratica", "ja_no_catalogo", "pessoa-descreve-o-pedido", 27, 2,
+    ("alternativas", "visible", "Pede alternativas antes de decidir", "Pede duas ou três formas de fazer e escolhe uma "
+     "antes de a IA seguir.", "good", "new", None, 34, 3, "10-19", "2-4", 0),
+    ("falha-anterior", "visible", "Mostra a falha anterior com exemplo", "Cola o resultado errado de antes para a IA "
+     "não repetir o mesmo erro.", "good", "new", None, 21, 1, "5-9", "2-4", 3),
+    ("escopo", "visible", "Limita o escopo ao que controla", "Diz à IA o que pode mexer e o que fica de fora.",
+     "good", "in_review", None, 12, 0, "5-9", None, 5),
+    ("tom", "visible", "Revisa o tom antes de mandar a terceiros", "Pede um ajuste de tom no texto que vai para fora da "
+     "empresa.", "mixed", "new", None, 8, 0, "3-4", None, 6),
+    ("descreve", "catalog_variation", None, None, "good", "catalog_variation", "pessoa-descreve-o-pedido", 27, 2,
      "20+", "5+", 0),
-    ("aponta", "ja_no_catalogo", None, None, "boa_pratica", "ja_no_catalogo", "pessoa-aponta-o-erro", 15, 1, "10-19",
+    ("aponta", "catalog_variation", None, None, "good", "catalog_variation", "pessoa-aponta-o-erro", 15, 1, "10-19",
      "2-4", 2),
 )
-FORMAS = {
-    "alternativas": (("duplicata", "Pede opções antes de escolher", "Quer ver caminhos diferentes antes de decidir.",
-                      "boa_pratica", None),),
-    "falha-anterior": (("variante", "Lembra o erro de antes sem o exemplo", "Diz à IA o que deu errado da última vez, "
-                        "sem colar o resultado.", "boa_pratica", None),
-                       ("duplicata", "Mostra o erro anterior numa captura", "Descreve o erro antigo com uma captura de "
-                        "tela.", "boa_pratica", None)),
-    "descreve": (("catalogo", "Pede que a IA pergunte antes de começar", "Abre o pedido pedindo as perguntas que a IA "
-                  "precisar.", "boa_pratica", "Completa a descrição do pedido pelas perguntas da IA."),
-                 ("catalogo", "Dá o formato da saída com um modelo", "Cola um modelo do resultado esperado.",
-                  "boa_pratica", "É um jeito de descrever o resultado esperado com exemplo.")),
-    "aponta": (("catalogo", "Cola a mensagem de erro inteira", "Mostra o erro completo, sem cortar.", "boa_pratica",
+VARIACOES = {
+    "alternativas": (("duplicate", "Pede opções antes de escolher", "Quer ver caminhos diferentes antes de decidir.",
+                      "good", None),),
+    "falha-anterior": (("variation", "Lembra o erro de antes sem o exemplo", "Diz à IA o que deu errado da última vez, "
+                        "sem colar o resultado.", "good", None),
+                       ("duplicate", "Mostra o erro anterior numa captura", "Descreve o erro antigo com uma captura de "
+                        "tela.", "good", None)),
+    "descreve": (("catalog", "Pede que a IA pergunte antes de começar", "Abre o pedido pedindo as perguntas que a IA "
+                  "precisar.", "good", "Completa a descrição do pedido pelas perguntas da IA."),
+                 ("catalog", "Dá o formato da saída com um modelo", "Cola um modelo do resultado esperado.",
+                  "good", "É um jeito de descrever o resultado esperado com exemplo.")),
+    "aponta": (("catalog", "Cola a mensagem de erro inteira", "Mostra o erro completo, sem cortar.", "good",
                 "Aponta o erro com a mensagem que o sistema deu."),),
 }
-# D122: a contagem de cada forma no total da janela (`descoberta_forma`), na ordem do original (só no grupo novo) e
-# das formas de FORMAS. (ocorrências do sorteio, pessoas em faixa), ou None na célula protegida: em "falha-anterior",
-# as duas formas com poucas pessoas saem ocultas juntas, e o original fica à vista. Somam o `ocorrencias_sorteio`
-CONTAGEM_FORMAS = {
+# D122: a contagem de cada variação no total da janela (`new_behavior_variation`, slice window), na ordem do original
+# (só no behavior novo visível) e das variações de VARIACOES. (ocorrências do sorteio, pessoas em faixa), ou None na
+# célula protegida: em "falha-anterior", as duas variações com poucas pessoas saem ocultas juntas, e o original fica à
+# vista. Somam o `sampled_occurrences`
+CONTAGEM_VARIACOES = {
     "alternativas": ((26, "10-19"), (8, "5-9")),
     "falha-anterior": ((17, "5-9"), None, None),
     "descreve": ((16, "10-19"), (11, "5-9")),
     "aponta": ((15, "10-19"),),
 }
-TRECHOS = {
-    "pessoa-descreve-o-pedido": (("praticou", None, "Quero o resumo do mês por região, em tabela, como o exemplo que "
+TRECHOS = {  # o veredito como a person_behavior_observation o grava: practiced ou missed
+    "pessoa-descreve-o-pedido": (("practiced", None, "Quero o resumo do mês por região, em tabela, como o exemplo que "
                                   "colei abaixo, sem os dados de [pessoa-1].",
                                   "A pessoa diz o resultado esperado e dá um exemplo do formato."),
-                                 ("oportunidade", "modos-de-falha:1", "faz o relatório aí",
+                                 ("missed", "modos-de-falha:1", "faz o relatório aí",
                                   "O pedido não diz o que entra no relatório nem o formato.")),
-    "pessoa-orienta-a-correcao": (("praticou", None, "A margem está errada porque usou o preço de tabela; use o preço "
+    "pessoa-orienta-a-correcao": (("practiced", None, "A margem está errada porque usou o preço de tabela; use o preço "
                                    "com desconto da aba de vendas.", "Diz o que está errado e por quê."),
-                                  ("oportunidade", "modos-de-falha:1", "tá errado, refaz",
+                                  ("missed", "modos-de-falha:1", "tá errado, refaz",
                                    "Pede de novo sem dizer o que corrigir.")),
-    "pessoa-divide-e-acompanha-o-delegado": (("praticou", None, "Primeiro só monte a lista. Eu confiro e depois você "
+    "pessoa-divide-e-acompanha-o-delegado": (("practiced", None, "Primeiro só monte a lista. Eu confiro e depois você "
                                               "calcula o resto.", "Divide o trabalho e põe um ponto de conferência."),
-                                             ("oportunidade", "modos-de-falha:2", "faz tudo de uma vez e me manda "
+                                             ("missed", "modos-de-falha:2", "faz tudo de uma vez e me manda "
                                               "pronto", "Delegou tudo sem etapa nem conferência.")),
-    "pessoa-protege-dado-sensivel": (("praticou", None, "Troquei o nome do cliente e os valores por marcadores antes "
+    "pessoa-protege-dado-sensivel": (("practiced", None, "Troquei o nome do cliente e os valores por marcadores antes "
                                       "de colar.", "Tirou o dado sensível antes de mandar."),
-                                     ("oportunidade", "modos-de-falha:1", "Segue a planilha completa do cliente, com "
+                                     ("missed", "modos-de-falha:1", "Segue a planilha completa do cliente, com "
                                       "o documento [documento].", "Colou o dado sensível sem necessidade.")),
-    "pessoa-aponta-o-erro": (("praticou", None, "Na linha 12 o total não bate com a soma das parcelas.",
+    "pessoa-aponta-o-erro": (("practiced", None, "Na linha 12 o total não bate com a soma das parcelas.",
                               "Mostra onde está o erro."),
-                             ("oportunidade", "modos-de-falha:1", "não funcionou",
+                             ("missed", "modos-de-falha:1", "não funcionou",
                               "Diz que deu errado sem dizer onde.")),
-    "pessoa-confere-antes-de-usar": (("praticou", None, "Conferi os três totais com o sistema de origem antes de "
+    "pessoa-confere-antes-de-usar": (("practiced", None, "Conferi os três totais com o sistema de origem antes de "
                                       "mandar; bateram.", "Conferiu os números com a fonte antes de usar."),
-                                     ("oportunidade", "modos-de-falha:1", "ok, vou mandar assim para a diretoria",
+                                     ("missed", "modos-de-falha:1", "ok, vou mandar assim para a diretoria",
                                       "Usou o resultado sem conferir.")),
-    "pessoa-testa-o-que-vai-reusar": (("praticou", None, "Testa com o fechamento do mês passado, que eu já sei o "
+    "pessoa-testa-o-que-vai-reusar": (("practiced", None, "Testa com o fechamento do mês passado, que eu já sei o "
                                        "resultado.", "Testou com um caso de resultado conhecido."),
-                                      ("oportunidade", "modos-de-falha:1", "pode publicar para o time",
+                                      ("missed", "modos-de-falha:1", "pode publicar para o time",
                                        "Mandou reusar sem testar antes.")),
-    "pessoa-pede-o-porque-quando-quer-aprender": (("praticou", None, "Por que você sugeriu agrupar por trimestre e "
+    "pessoa-pede-o-porque-quando-quer-aprender": (("practiced", None, "Por que você sugeriu agrupar por trimestre e "
                                                    "não por mês?", "Pediu o porquê da sugestão."),
-                                                  ("oportunidade", "modos-de-falha:1", "tá, pode ser assim",
+                                                  ("missed", "modos-de-falha:1", "tá, pode ser assim",
                                                    "Aceitou sem entender, e depois disse que queria entender.")),
-    "pessoa-ve-antes-de-mandar-agir": (("praticou", None, "Me mostra o plano das mudanças antes de alterar a planilha.",
+    "pessoa-ve-antes-de-mandar-agir": (("practiced", None, "Me mostra o plano das mudanças antes de alterar a planilha.",
                                         "Pediu o plano antes de a IA agir."),
-                                       ("oportunidade", "modos-de-falha:1", "pode alterar direto a planilha "
+                                       ("missed", "modos-de-falha:1", "pode alterar direto a planilha "
                                         "compartilhada", "Mandou agir sem ver o plano.")),
 }
 TRECHOS_SHADOW = {
@@ -392,43 +393,49 @@ def _pontos(num: int, den: int) -> int:
     return (200 * num + den) // (2 * den)
 
 
-def _descoberta() -> tuple[list[dict], list[dict], list[dict]]:
-    candidatos, variantes, formas = [], [], []
-    for (rot, como, tit, desc, parece, sit, rel, sorteio, sinal, pessoas, times, ini) in PADROES:
-        ids = ([(_gid(rot), "original")] if como == "visivel" else []) + [
-            (_gid(rot + str(n), "v-"), "variante") for n in range(len(FORMAS.get(rot, ())))]
-        if rot in CONTAGEM_FORMAS:
-            assert len(ids) == len(CONTAGEM_FORMAS[rot]), rot
-            assert sum(c[0] for c in CONTAGEM_FORMAS[rot] if c) <= sorteio, rot
-        for (fid, tipo), conta in zip(ids, CONTAGEM_FORMAS.get(rot, ())):
-            formas.append({"grupo_id": _gid(rot), "forma_id": fid, "forma_tipo": tipo,
-                           "ocorrencias_sorteio": conta[0] if conta else None,
-                           "pct_do_grupo": _pontos(conta[0], sorteio) if conta else None,
-                           "pessoas_distintas": conta[1] if conta else None, "suprimida": conta is None,
-                           "motivo_supressao": None if conta else "protecao"})
-        boa = sorteio if parece == "boa_pratica" else sorteio // 2
-        candidatos.append({"grupo_id": _gid(rot), "publicado_como": como, "titulo": tit, "descricao": desc,
-                           "parece": parece, "situacao": sit, "relacionado_a": rel,
-                           "risco_tipo": "nenhum", "risco_nivel": "baixo", "ocorrencias_sorteio": sorteio,
-                           "ocorrencias_sinal": sinal, "ocorrencias_boa_pratica": boa,
-                           "ocorrencias_ma_pratica": sorteio - boa, "ocorrencias_fecho": None,
-                           "pessoas_distintas": pessoas, "times_distintos": times,
-                           "primeiro_mes": MESES[ini].replace(day=1).isoformat(),
-                           "desde_mes": None, "ultimo_mes": MESES[-1].replace(day=1).isoformat()})
-        for n, (relacao, vt, vd, vp, motivo) in enumerate(FORMAS.get(rot, ())):
-            variantes.append({"variante_id": _gid(rot + str(n), "v-"), "grupo_id": _gid(rot), "relacao": relacao,
-                              "titulo": vt, "descricao": vd, "parece": vp, "risco_tipo": "nenhum",
-                              "primeiro_mes": MESES[ini + 1 + n].replace(day=1).isoformat(),
-                              "encaixe_motivo": motivo})
-    candidatos.append({"grupo_id": _gid("alerta"), "publicado_como": "alerta",
-                       "titulo": "Cola uma credencial na conversa para a IA testar um acesso",
-                       "descricao": "Põe a chave de acesso no texto do pedido.", "parece": None, "situacao": None,
-                       "relacionado_a": None, "risco_tipo": "credencial", "risco_nivel": "critico",
-                       "ocorrencias_sorteio": None, "ocorrencias_sinal": None, "ocorrencias_boa_pratica": None,
-                       "ocorrencias_ma_pratica": None, "ocorrencias_fecho": None, "pessoas_distintas": None,
-                       "times_distintos": None, "primeiro_mes": None,
-                       "desde_mes": MESES[8].replace(day=1).isoformat(), "ultimo_mes": None})
-    return candidatos, variantes, formas
+def _descoberta() -> tuple[list[dict], list[dict]]:
+    """(new_behavior, new_behavior_variation no recorte window)."""
+    novos, variacoes = [], []
+    for (rot, como, tit, desc, lado, sit, rel, sorteio, sinal, pessoas, times, ini) in PADROES:
+        ultimo = MESES[-1].replace(day=1).isoformat()
+        linhas = []
+        if como == "visible":  # o original: só o behavior novo visível tem (a variação do catálogo não tem)
+            linhas.append({"variation_id": _gid(rot), "relation": "original", "title": tit, "description": desc,
+                           "side": lado, "risk_type": "nenhum", "first_month": None, "fit_reason": None})
+        for n, (relacao, vt, vd, vp, motivo) in enumerate(VARIACOES.get(rot, ())):
+            linhas.append({"variation_id": _gid(rot + str(n), "v-"), "relation": relacao, "title": vt,
+                           "description": vd, "side": vp, "risk_type": "nenhum",
+                           "first_month": MESES[ini + 1 + n].replace(day=1).isoformat(), "fit_reason": motivo})
+        # sem contagem, o behavior novo não tem variação na demonstração (nem linha do original)
+        assert (rot in CONTAGEM_VARIACOES) == (rot in VARIACOES), rot
+        if rot in CONTAGEM_VARIACOES:
+            assert len(linhas) == len(CONTAGEM_VARIACOES[rot]), rot
+            assert sum(c[0] for c in CONTAGEM_VARIACOES[rot] if c) <= sorteio, rot
+        for v, conta in zip(linhas, CONTAGEM_VARIACOES.get(rot, ())):
+            variacoes.append(dict(v, new_behavior_id=_gid(rot), slice="window", month=ultimo,
+                                  discovery_version=None,
+                                  sampled_occurrences=conta[0] if conta else None,
+                                  pct_of_new_behavior=_pontos(conta[0], sorteio) if conta else None,
+                                  distinct_people=conta[1] if conta else None, suppressed=conta is None,
+                                  suppression_reason=None if conta else "protecao"))
+        boa = sorteio if lado == "good" else sorteio // 2
+        novos.append({"new_behavior_id": _gid(rot), "published_as": como, "title": tit, "description": desc,
+                      "side": lado, "status": sit, "catalog_behavior": rel,
+                      "risk_type": "nenhum", "risk_level": "low", "sampled_occurrences": sorteio,
+                      "signal_occurrences": sinal, "good_occurrences": boa,
+                      "risky_occurrences": sorteio - boa, "closing_occurrences": None,
+                      "distinct_people": pessoas, "distinct_teams": times,
+                      "first_month": MESES[ini].replace(day=1).isoformat(),
+                      "since_month": None, "last_month": ultimo})
+    novos.append({"new_behavior_id": _gid("alerta"), "published_as": "alert",
+                  "title": "Cola uma credencial na conversa para a IA testar um acesso",
+                  "description": "Põe a chave de acesso no texto do pedido.", "side": None, "status": None,
+                  "catalog_behavior": None, "risk_type": "credencial", "risk_level": "critical",
+                  "sampled_occurrences": None, "signal_occurrences": None, "good_occurrences": None,
+                  "risky_occurrences": None, "closing_occurrences": None, "distinct_people": None,
+                  "distinct_teams": None, "first_month": None,
+                  "since_month": MESES[8].replace(day=1).isoformat(), "last_month": None})
+    return novos, variacoes
 
 
 def _projetar(linhas: list[dict], colunas: list[str], renomes: dict | None = None) -> dict:
@@ -442,32 +449,32 @@ def dados_demo() -> dict:
     saida = {c["id"]: colunas_de_saida(c["sql"]) for c in ler_consultas()}
     cat = _catalogo()
     pratica, cob, custo = _pratica(cat), _cobertura(), _custo()
-    candidatos, variantes, formas = _descoberta()
-    cob_de = {(l["recorte"], l["grupo"], l["mes_ref"]): l for l in cob}
-    comp = [l for l in pratica if l["item_tipo"] == "comportamento"]
+    novos, variacoes = _descoberta()
+    cob_de = {(l["group_type"], l["group_code"], l["month"]): l for l in cob}
+    comp = [l for l in pratica if l["item_type"] == "comportamento"]
     areas = []
     for l in pratica:
-        if l["item_tipo"] != "dimensao":
+        if l["item_type"] != "dimensao":
             continue
-        c = cob_de[(l["recorte"], l["grupo"], l["mes_ref"])]
-        areas.append(dict(l, pessoas_observadas=c["pessoas_observadas"], cobertura_julgada=c["cobertura_julgada"],
-                          cobertura_suprimida=c["suprimida"]))
-    trechos = [{"comportamento": b, "veredito": v, "clausula_id": cl, "evidencia": ev, "justificativa": ju}
+        c = cob_de[(l["group_type"], l["group_code"], l["month"])]
+        areas.append(dict(l, people_observed=c["people_observed"], judged_coverage=c["judged_coverage"],
+                          coverage_suppressed=c["suppressed"]))
+    trechos = [{"behavior": b, "verdict": v, "clause_id": cl, "evidence": ev, "rationale": ju}
                for b, ts in sorted(TRECHOS.items()) for v, cl, ev, ju in ts]
-    tsh = [{"grupo_id": _gid(rot), "motivo": "sorteio", "evidencia": ev, "justificativa": ju}
+    tsh = [{"new_behavior_id": _gid(rot), "reason": "sample", "evidence": ev, "rationale": ju}
            for rot, ts in sorted(TRECHOS_SHADOW.items()) for ev, ju in ts]
     tabelas = {
-        "00_meses": ([l for l in cob if l["grupo"] == "empresa"], {}),
+        "00_meses": ([l for l in cob if l["group_code"] == "empresa"], {}),
         "00_catalogo": (cat, {}),
         "01_custo": (custo, {}),
-        "02_areas": (areas, {"dimensao": "item"}),
-        "03_ranking": (comp, {"comportamento": "item"}),
+        "02_areas": (areas, {"dimension": "item"}),
+        "03_ranking": (comp, {"behavior": "item"}),
         "04_mapa": (pratica, {}),
-        "05_insights": (comp, {"comportamento": "item"}),
-        "06_shadow": (candidatos, {}),
-        "07_shadow_formas": (variantes, {}),
-        "07b_shadow_formas_contagem": (formas, {}),
-        "08_detalhe_behavior": (comp, {"comportamento": "item"}),
+        "05_insights": (comp, {"behavior": "item"}),
+        "06_shadow": (novos, {}),
+        "07_shadow_formas": ([v for v in variacoes if v["relation"] != "original"], {}),
+        "07b_shadow_formas_contagem": (variacoes, {}),
+        "08_detalhe_behavior": (comp, {"behavior": "item"}),
         "10_trechos_behavior": (trechos, {}),
         "11_trechos_shadow": (tsh, {}),
     }

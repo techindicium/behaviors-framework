@@ -12,7 +12,7 @@ em que:
 Sem cadastro, nada é coletado (fechado por padrão). Daqui saem, só em memória:
 - a `Ligacao`: as identidades de quem está no cadastro sem pedido de apagar, para o adaptador da fonte listar só as
   sessões delas;
-- as linhas de `pessoa`, pelo pseudônimo (`contrato.pessoa_id`, HMAC com o sal da Instalação);
+- as linhas de `person`, pelo pseudônimo (`contrato.pessoa_id`, HMAC com o sal da Instalação);
 - os pedidos de apagar: parar de coletar e apagar das tabelas individuais.
 
 O identificador cru não sai daqui: nenhuma linha, nenhuma mensagem de erro e nenhum resumo o levam. O sal vem do
@@ -112,8 +112,8 @@ class Ligacao:
 
 
 def pessoas(do_cadastro, sal, carregado_em: str, origem: str = ORIGEM) -> list[dict]:
-    """As linhas de `pessoa`, nas colunas da §6.1: quem está no cadastro sem pedido de apagar, pelo pseudônimo.
-    Nenhuma coluna com a identidade. O `observada_desde` vai só com o dia, em UTC; o instante fica aqui, para a
+    """As linhas de `person`, nas colunas da §6.1: quem está no cadastro sem pedido de apagar, pelo pseudônimo.
+    Nenhuma coluna com a identidade. O `observed_since` vai só com o dia, em UTC; o instante fica aqui, para a
     coleta."""
     if origem not in tp.ORIGENS_CADASTRO:
         raise ValueError(f"origem do cadastro fora de {tp.ORIGENS_CADASTRO}")
@@ -122,9 +122,9 @@ def pessoas(do_cadastro, sal, carregado_em: str, origem: str = ORIGEM) -> list[d
         if a["apagar"] is not None:
             continue
         desde = contrato.instante_utc(a["desde"]).date().isoformat() if a["desde"] is not None else None
-        linhas.append({"pessoa_id": contrato.pessoa_id(a["identidade"], sal), "time_id": a["time_id"],
-                       "observada_desde": desde, "origem_cadastro": origem, "atualizado_em": carregado_em})
-    return sorted(linhas, key=lambda l: l["pessoa_id"])
+        linhas.append({"person_id": contrato.pessoa_id(a["identidade"], sal), "team_id": a["time_id"],
+                       "observed_since": desde, "roster_origin": origem, "updated_at": carregado_em})
+    return sorted(linhas, key=lambda l: l["person_id"])
 
 
 def pedidos_de_apagar(do_cadastro, sal) -> list[dict]:
@@ -137,7 +137,7 @@ def pedidos_de_apagar(do_cadastro, sal) -> list[dict]:
 def sem_as_pessoas(individuais: dict[str, list[dict]], pessoa_ids) -> dict[str, list[dict]]:
     """As tabelas individuais sem as linhas dessas pessoas (o apagar). As outras tabelas passam como vieram."""
     fora = set(pessoa_ids)
-    return {t: ([l for l in linhas if l.get("pessoa_id") not in fora] if t in tp.INDIVIDUAIS else linhas)
+    return {t: ([l for l in linhas if l.get("person_id") not in fora] if t in tp.INDIVIDUAIS else linhas)
             for t, linhas in individuais.items()}
 
 

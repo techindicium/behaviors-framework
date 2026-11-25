@@ -283,13 +283,13 @@ class Custo(Base):
         pessoas = [f"{i:064x}" for i in range(5)]
         custo_rodada.acumular(restrito, "2026-11-30T09:00:00Z", pessoas, {"conversas": 1}, r["uso"])
         linhas = custo_rodada.publicar(restrito, "2026-12-08T09:00:00Z", custo_rodada.preco.conferir_precos(PRECOS))
-        [l] = [l for l in linhas if l["origem_uso"] == custo_rodada.MODELO]
-        self.assertEqual((l["etapa"], l["modelo"]), ("juiz", MODELO))
+        [l] = [l for l in linhas if l["usage_origin"] == custo_rodada.MODELO]
+        self.assertEqual((l["stage"], l["model"]), ("juiz", MODELO))
         # duas chamadas: 2000 de entrada, 400 de saída, 6000 de cache lido e 1000 gravados por 1 hora
         esperado = (2000 * 2 + 400 * 10 + 6000 * 0.2 + 1000 * 4) / 1_000_000
-        self.assertAlmostEqual(l["custo_usd"], esperado, places=6)
-        self.assertAlmostEqual(l["custo_brl"], esperado * 5, places=5)
-        self.assertEqual(l["tokens_entrada"], 2000)
+        self.assertAlmostEqual(l["cost_usd"], esperado, places=6)
+        self.assertAlmostEqual(l["cost_brl"], esperado * 5, places=5)
+        self.assertEqual(l["input_tokens"], 2000)
 
 
 if __name__ == "__main__":
