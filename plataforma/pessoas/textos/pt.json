@@ -275,7 +275,16 @@
     "caiu_3m": "Caiu {d} p.p. contra 3 meses antes.",
     "abaixo_50_cuidado": "Abaixo de 50% numa prática de cuidado.",
     "queda_leve": "Em queda leve: {d} contra 3 meses antes.",
-    "nota_area": "Compara a área com a empresa, nunca com outra área. O que está oculto não entra em nenhuma conta."
+    "nota_area": "Compara a área com a empresa, nunca com outra área. O que está oculto não entra em nenhuma conta.",
+    "relacao_original": "original",
+    "formas_n": "Formas agrupadas · {n}",
+    "formas_nota": "O classificador juntou {n} formas parecidas neste padrão. As contagens são do grupo inteiro: a tabela publicada não conta por forma.",
+    "formas_ver": "Ver as {n} formas agrupadas",
+    "formas_ver_de": "Ver as formas de {b}",
+    "formas_esconder": "Esconder as formas",
+    "formas_esconder_de": "Esconder as formas de {b}",
+    "abrir_na_forma": "Abrir o detalhe com esta forma em destaque",
+    "tag_variante_de": "variante de {b}"
   },
   "painel_consultas": {
     "00_meses": {
