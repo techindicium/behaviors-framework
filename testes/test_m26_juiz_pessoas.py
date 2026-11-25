@@ -580,6 +580,26 @@ class Pasta(unittest.TestCase):
         self.assertFalse((self.P / jp.ARQ_RESULTADO).exists())
         self.assertEqual(r["dimensoes"], ["verificar", "responder"])
 
+    def test_o_teto_das_correcoes_fica_no_codigo(self):
+        """0.12.6 (ponto 5 da crítica da 0.12.5): depois da segunda correção de uma dimensão, não termina."""
+        self.preparar(4)
+        self.julgar_tudo()
+        torto = jp._ler_json(self.P / "verificar" / jp.ARQ_JULGAMENTO)
+        torto["julgamentos"][0]["ocorrencias"][0]["motivo_na"] = None
+        for n in (1, 2):
+            jp._gravar_json(self.P / "verificar" / jp.ARQ_JULGAMENTO, torto)
+            r = jp.consolidar(self.P)
+            self.assertEqual(r["situacao"], "corrigir", n)
+            self.assertEqual(jp._ler_json(self.P / jp.ARQ_VOLTA)["voltas"], {"verificar": n})
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            jp.main(["consolidar", "--pasta", str(self.P), "--sessao", "--projeto", "projeto-teste"])
+        s = saida.getvalue()
+        self.assertIn("NAO_TERMINOU: verificar", s)
+        self.assertNotIn("PRÓXIMA CHAMADA: bep:juiz", s)
+        self.assertIn(f"\"{jp.PRATICA_NAO_TERMINOU}\"", s)
+        self.assertFalse((self.P / jp.ARQ_RESULTADO).exists())
+
     def test_corrigir_na_linha_de_comando_diz_as_dimensoes(self):
         """L2 (c7): a linha fixa lista as dimensões que pedem o juiz de novo, sem contagem nem texto."""
         self.preparar(4)
@@ -615,6 +635,10 @@ class Pasta(unittest.TestCase):
                      "--pasta", str(self.P), "--juizes", "1"])
         self.assertEqual(saida.getvalue(), "DOSSIE: todas/dossie.json\n")
         self.assertEqual(jp._ler_json(self.P / jp.ARQ_CONTEXTO)["contexto"], {"bep": "sim", "degrau": 3})
+        # ponto 2 da crítica da aa à C2: o fim da janela vai no contexto, para o `pratica` cortar pelo instante
+        ctx = jp._ler_json(self.P / jp.ARQ_CONTEXTO)
+        self.assertRegex(str(ctx["fim"]), r"^\d{4}-\d{2}-\d{2}T")
+        self.assertGreaterEqual(ctx["fim"][:10], ctx["dia"])
 
     def test_sessao_aceita_a_conversa_sem_mascara_e_so_ela(self):
         """Sem --projeto, a conversa sem máscara continua recusada (o caminho do módulo)."""
@@ -659,7 +683,8 @@ class Pasta(unittest.TestCase):
             with contextlib.redirect_stdout(saida):
                 jp.main(["consolidar", "--pasta", str(P), "--sessao", "--em", "2026-11-18T12:00:00Z",
                          "--projeto", "projeto-teste"])
-            self.assertEqual(saida.getvalue().splitlines(), [esperado])
+            # 0.12.5 (T15): na sessão, a linha da situação vem primeiro, e depois o próximo passo
+            self.assertEqual(saida.getvalue().splitlines()[0], esperado)
         linhas = contrato.ler_jsonl(P / jp.ARQ_PRATICA)
         self.assertTrue(linhas)
         # no lugar do `julgadas` da 2b1: as conversas do pratica.jsonl casam com as pastas P, uma a uma
@@ -773,13 +798,30 @@ class Pasta(unittest.TestCase):
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
             jp.main(["consolidar", "--pasta", str(self.P), "--sessao"])
-        self.assertEqual(saida.getvalue().splitlines(), ["SEGUNDA: todas"])
+        # 0.12.5 (T15): na sessão, a saída termina no próximo passo inteiro e no texto que vai à pessoa
+        self.assertEqual(saida.getvalue().splitlines(), [
+            "SEGUNDA: todas",
+            "PRÓXIMA CHAMADA: bep:juiz, com a descrição \"Revendo a prática\" e o pedido exatamente \"Segunda "
+            "leitura da prática da pessoa no projeto "
+            f"<projeto>, dimensão todas, na pasta {self.P}.\"",
+            "ESPERA: se você já abriu esses juízes e o aviso deles ainda não chegou, não abra outros: termine a vez "
+            "sem texto.",
+            "TEXTO À PESSOA: nenhum. A resposta é só as chamadas acima, todas na mesma mensagem, e a vez termina "
+            "nela; o aviso dos juízes abre a próxima vez, em que você roda este consolidar de novo."])
         self.julgar(jp.TODAS, {"pessoa-aponta-o-erro": "false"}, leitura="segunda")
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
-            jp.main(["consolidar", "--pasta", str(self.P), "--sessao", "--em", "2026-11-18T12:00:00Z",
-                     "--projeto", "projeto-teste"])
-        self.assertEqual(saida.getvalue().splitlines(), ["CONSOLIDADO: ok"])
+            # 0.12.5 (T25): o `--sessao` com um valor (a sessão, copiada do `conduta` do registro) não derruba o comando
+            jp.main(["consolidar", "--pasta", str(self.P), "--sessao", "20261120T154909Z-az2g", "--em",
+                     "2026-11-18T12:00:00Z", "--projeto", "projeto-teste"])
+        linhas_saida = saida.getvalue().splitlines()
+        self.assertEqual(linhas_saida[0], "CONSOLIDADO: ok")
+        self.assertEqual(linhas_saida[1], "PRÓXIMA CHAMADA: o `pratica` do perfil.py, com --entrada "
+                                          "\"<P>/pratica.jsonl\" (passo 7.4) e a descrição \"Guardando a revisão "
+                                          "da prática\"; com ele em ok e o registro confirmado, logo depois, o "
+                                          "`pratica` do registro.py, com --pasta \"<P>\" (D115).")
+        self.assertIn(f"\"{jp.PRATICA_GUARDADA}\"", linhas_saida[2])
+        self.assertIn(f"\"{jp.PRATICA_NAO_TERMINOU}\"", linhas_saida[2])
         linhas = contrato.ler_jsonl(self.P / jp.ARQ_PRATICA)
         self.assertEqual(len(linhas), len(self.resultado()["ocorrencias"]))
         for l in linhas:

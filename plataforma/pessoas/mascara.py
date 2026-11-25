@@ -348,8 +348,11 @@ class Mascara:
             # do original
             base, mapa = _dobrar(texto)
             achados = []
+            espaco = r"\s+"
             for nome in conhecidos:
-                for m in re.finditer(rf"(?<![\w\\/.@-]){re.escape(nome).replace(chr(92) + ' ', r'\s+')}(?![\w@])", base):
+                # o padrão do nome fora do f-string: até o Python 3.11, a expressão dele não aceita barra invertida
+                padrao_do_nome = re.escape(nome).replace(chr(92) + " ", espaco)
+                for m in re.finditer(rf"(?<![\w\\/.@-]){padrao_do_nome}(?![\w@])", base):
                     ini, fim = mapa[m.start()], mapa[m.end() - 1] + 1
                     while fim < len(texto) and not _dobrar(texto[fim])[0]:  # o acento solto do fim do nome vai junto
                         fim += 1

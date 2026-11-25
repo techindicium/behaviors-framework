@@ -4,7 +4,9 @@ O que as pessoas já fazem com a IA e o catálogo ainda não mapeia. Nesta ordem
 1. **a amostra** (`amostra`): 1 em 5 das conversas julgadas com 4 vezes ou mais, pelo hash do `conversa_id`; e, sempre,
    a conversa com sinal da máscara **no que a pessoa pôs** (E4: as mensagens dela e o resultado da leitura de um
    arquivo que ela pediu; nunca o texto do assistente nem a ferramenta que ele chamou sozinho). A conversa que o hash
-   sorteia é `sorteio`, com prioridade; a outra é `sinal` (E3);
+   sorteia é `sorteio`, com prioridade; a outra é `sinal` (E3). D116 (2): o **fecho** é a terceira origem, a dos
+   candidatos que a sessão do plugin achou no fecho de um projeto e subiu pela ponte da prática; eles entram no passo
+   4, já com o debate fechado, e contam à parte (`ocorrencias_fecho`), somando às outras origens só nas pessoas do K;
 2. **o observador** e **o cético**, cegos: o pedido não leva o catálogo, nenhum `name`, nenhum julgamento nem a
    tabela de níveis de risco, só a lista dos `risco_tipo` (D108);
 3. **o código fecha o debate** (`fechar_debate`): só o `mantido` ou `reescrito` com a prova literal conferida, a
@@ -72,7 +74,9 @@ DECISOES_CETICO = ("mantido", "reescrito", "descartado")
 CLASSES = ("duplicata_de", "variante_de", "ja_no_catalogo", "novo")
 SITUACOES = ("novo", "em_revisao", "promovido", "descartado", "ja_no_catalogo")
 DECISOES_DO_TIME = ("em_revisao", "promovido", "descartado")
-MOTIVOS = ("sorteio", "sinal")
+# D116 (2): `fecho` é o candidato que a sessão do plugin achou no fecho de um projeto e subiu pela ponte da prática.
+# É um recorte com viés (só projetos do BEP, fechados): conta à parte e soma ao sorteio só nas pessoas do K
+MOTIVOS = ("sorteio", "sinal", "fecho")
 ETAPAS = ("observador", "cetico", "classificador", "juntar")
 PUBLICADO_COMO = ("visivel", "alerta", "ja_no_catalogo")
 
@@ -554,6 +558,61 @@ def fechar_debate(conversa: dict, observador: dict, cetico: dict, termos, sal) -
     return candidatos, conta
 
 
+# D116 (2): as contagens que a sessão sobe, as do `fechar_debate`, mais o `retido_por_risco` (S2 da 7a): o candidato
+# de risco crítico fica só nesta contagem, sem tipo e sem a paráfrase
+CONTAGENS_DO_FECHO = ("padroes", "descartado_pelo_cetico", "recusado_por_prova", "recusado_por_dado",
+                      "recusado_por_termo", "recusado_por_copia", "retido_por_risco", "candidatos")
+
+
+def reter_criticos(entrada: dict, criticos) -> dict:
+    """S2 da crítica do escopo da D116: a forma crítica só existe como alerta, com K_ALERTA pessoas, nunca por pessoa
+    nem por conversa. A conversa do fecho perde o candidato com um `risco_tipo` dos `criticos` (os da Instalação,
+    `tipos_criticos`), que vira um "1 retido" na contagem, sem tipo. Devolve uma cópia."""
+    criticos = set(criticos)
+    retidos = [c for c in entrada["candidatos"] if c["risco_tipo"] in criticos]
+    if not retidos:
+        return entrada
+    contagem = dict(entrada["contagem"])
+    contagem["retido_por_risco"] = int(contagem.get("retido_por_risco") or 0) + len(retidos)
+    contagem["candidatos"] = int(contagem.get("candidatos") or 0) - len(retidos)
+    return {**entrada, "contagem": contagem,
+            "candidatos": [c for c in entrada["candidatos"] if c["risco_tipo"] not in criticos]}
+
+
+def candidatos_do_fecho(entradas: list[dict], termos, sal, criticos=None) -> tuple[list[dict], dict]:
+    """D116 (2): (candidatos, contagens) das conversas do fecho, {conversa_id, pessoa_id, dia, contagem, candidatos},
+    que a sessão já fechou (a prova e a cópia precisam do texto, que não sobe). Aqui, de novo, o que não precisa dele:
+    a máscara (`dado`) e os termos proibidos de verdade, com os times do cadastro (`termo`), que a sessão não conhece.
+    O candidato entra com o motivo `fecho`, sem `refs`. S2: o de risco crítico (`criticos`; sem eles, os do Core) não
+    entra: conta só em `retido_por_risco` (o job já o tira quando guarda, `job._guardar_fecho`). Por isso o alerta
+    crítico não nasce do fecho."""
+    criticos = tipos_criticos() if criticos is None else criticos
+    conta = {"conversas": len(entradas), **{f"sessao_{k}": 0 for k in CONTAGENS_DO_FECHO},
+             "recusado_por_dado": 0, "recusado_por_termo": 0, "retido_por_risco": 0, "candidatos": 0}
+    candidatos = []
+    for e in entradas:
+        for k in CONTAGENS_DO_FECHO:
+            conta[f"sessao_{k}"] += int(e["contagem"].get(k) or 0)
+        for c in e["candidatos"]:
+            if c["risco_tipo"] in set(criticos):
+                conta["retido_por_risco"] += 1
+                continue
+            campos = [c[k] for k in CAMPOS_PARAFRASE]
+            if any(mascara.Mascara().texto(t) != unicodedata.normalize("NFC", t) for t in campos):
+                conta["recusado_por_dado"] += 1
+                continue
+            if any(_tem_termo(t, termos) for t in campos):
+                conta["recusado_por_termo"] += 1
+                continue
+            conta["candidatos"] += 1
+            candidatos.append({
+                "candidato_id": "c-" + _id(sal, "fecho", e["conversa_id"], str(c["ordem"])),
+                "conversa_id": e["conversa_id"], "pessoa_id": e["pessoa_id"], "dia": e["dia"], "motivo": "fecho",
+                "refs": [], **{k: c[k] for k in CAMPOS_PARAFRASE}, "parece": c["parece"],
+                "risco_tipo": c["risco_tipo"]})
+    return candidatos, conta
+
+
 # ------------------------------------------------------------------------------------------------ o risco
 
 def tabela_de_niveis(config: dict | None = None) -> tuple[dict[str, str], int]:
@@ -711,15 +770,22 @@ def recontar(estado: dict, ocorrencias: list[dict], times: dict[str, str | None]
             continue
         sorteio = {o["conversa_id"] for o in occ if o["motivo"] == "sorteio"}
         so_sinal = {o["conversa_id"] for o in occ if o["motivo"] == "sinal"} - sorteio
-        pessoas = {o["pessoa_id"] for o in occ}
+        # D116 (2): o fecho à parte; a conversa que também veio do sorteio ou do sinal conta só lá
+        so_fecho = {o["conversa_id"] for o in occ if o["motivo"] == "fecho"} - sorteio - so_sinal
+        pessoas = {o["pessoa_id"] for o in occ}  # o K protege a pessoa: soma as origens
         boas = sum(1 for o in occ if o["motivo"] == "sorteio" and formas[o["candidato_id"]]["parece"] == "boa_pratica")
         mas = sum(1 for o in occ if o["motivo"] == "sorteio" and formas[o["candidato_id"]]["parece"] == "ma_pratica")
+        do_fecho = [o for o in occ if o["motivo"] == "fecho" and o["conversa_id"] in so_fecho]
         tipo, nivel = _pior([f["risco_tipo"] for f in formas.values() if f["risco_tipo"]], tabela)
         meses = sorted(_mes(o["dia"]) for o in occ)
         contagem[gid] = {
             "ocorrencias_sorteio": len(sorteio), "ocorrencias_sinal": len(so_sinal), "pessoas": len(pessoas),
             "times": len({times.get(p) for p in pessoas if times.get(p)}), "parece": _parece(boas, mas),
-            "boas": boas, "mas": mas, "risco_tipo": tipo, "risco_nivel": nivel,
+            "boas": boas, "mas": mas, "ocorrencias_fecho": len(so_fecho),
+            "pessoas_fecho": len({o["pessoa_id"] for o in do_fecho}),
+            "fecho_boas": sum(formas[o["candidato_id"]]["parece"] == "boa_pratica" for o in do_fecho),
+            "fecho_mas": sum(formas[o["candidato_id"]]["parece"] == "ma_pratica" for o in do_fecho),
+            "risco_tipo": tipo, "risco_nivel": nivel,
             "primeiro_mes": meses[0] if meses else g["primeiro_mes"], "ultimo_mes": meses[-1] if meses else None}
     # o alerta é de um grupo ou, desde a 3e-r2, de uma forma crítica encaixada no catálogo (a chave é a da variante)
     vivo = lambda k: k in estado["grupos"] or k in estado["variantes"]  # noqa: E731
@@ -770,7 +836,15 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
         g, c = estado["grupos"][gid], contagem[gid]
         base = {col: None for col, _ in COLUNAS_CANDIDATO}
         # 3e-r1: a boa e a má do mesmo grupo contadas à parte (só o sorteio, E3)
-        por_parece = {"parece": c["parece"], "ocorrencias_boa_pratica": c["boas"], "ocorrencias_ma_pratica": c["mas"]}
+        por_parece = {"parece": c["parece"], "ocorrencias_boa_pratica": c["boas"], "ocorrencias_ma_pratica": c["mas"],
+                      # D116 (2): o fecho publicado à parte do sorteio
+                      "ocorrencias_fecho": c["ocorrencias_fecho"], "ocorrencias_fecho_boa_pratica": c["fecho_boas"],
+                      "ocorrencias_fecho_ma_pratica": c["fecho_mas"]}
+        if c["pessoas_fecho"] < K_PESSOAS:
+            # N1 da crítica da D116: abaixo de K pessoas no fecho, as contagens dele saem nulas (a soma das origens
+            # passa do K, mas a parte do fecho, sozinha, apontaria poucas pessoas)
+            por_parece.update(dict.fromkeys(("ocorrencias_fecho", "ocorrencias_fecho_boa_pratica",
+                                             "ocorrencias_fecho_ma_pratica")))
         if g["situacao"] == "ja_no_catalogo":
             if c["pessoas"] < K_PESSOAS:
                 continue
@@ -845,7 +919,8 @@ COLUNAS_CANDIDATO = (
     ("parece", "texto"), ("situacao", "texto"), ("relacionado_a", "texto"), ("risco_tipo", "texto"),
     ("risco_nivel", "texto"), ("ocorrencias_sorteio", "inteiro"), ("ocorrencias_sinal", "inteiro"),
     ("ocorrencias_boa_pratica", "inteiro"), ("ocorrencias_ma_pratica", "inteiro"), ("variantes_criticas", "inteiro"),
-    ("pessoas_distintas", "texto"), ("times_distintos", "texto"), ("primeiro_mes", "data"), ("desde_mes", "data"),
+    ("ocorrencias_fecho", "inteiro"), ("ocorrencias_fecho_boa_pratica", "inteiro"),
+    ("ocorrencias_fecho_ma_pratica", "inteiro"), ("pessoas_distintas", "texto"), ("times_distintos", "texto"), ("primeiro_mes", "data"), ("desde_mes", "data"),
     ("ultimo_mes", "data"), ("decisao_motivo", "texto"), ("decidido_em", "data"), ("em_revisao_desde", "data"))
 
 
@@ -864,8 +939,9 @@ def fila(dados: dict, em: str) -> dict:
     abertos = [r for r in linhas if r["publicado_como"] == "visivel" and r["situacao"] in ("novo", "em_revisao")]
     padroes = [{k: r[k] for k in ("grupo_id", "titulo", "descricao", "parece", "situacao", "risco_tipo",
                                   "risco_nivel", "ocorrencias_sorteio", "ocorrencias_sinal", "ocorrencias_boa_pratica",
-                                  "ocorrencias_ma_pratica", "pessoas_distintas", "times_distintos", "primeiro_mes",
-                                  "ultimo_mes")}
+                                  "ocorrencias_ma_pratica", "ocorrencias_fecho", "ocorrencias_fecho_boa_pratica",
+                                  "ocorrencias_fecho_ma_pratica", "pessoas_distintas", "times_distintos",
+                                  "primeiro_mes", "ultimo_mes")}
                | {"variantes": [{"titulo": v["titulo"], "descricao": v["descricao"], "relacao": v["relacao"]}
                                 for v in variantes if v["grupo_id"] == r["grupo_id"]]}
                for r in sorted(abertos, key=ordem)]
@@ -873,6 +949,9 @@ def fila(dados: dict, em: str) -> dict:
                  "ocorrencias_sorteio": r["ocorrencias_sorteio"], "ocorrencias_sinal": r["ocorrencias_sinal"],
                  "parece": r["parece"], "ocorrencias_boa_pratica": r["ocorrencias_boa_pratica"],
                  "ocorrencias_ma_pratica": r["ocorrencias_ma_pratica"], "variantes_criticas": r["variantes_criticas"],
+                 "ocorrencias_fecho": r["ocorrencias_fecho"],
+                 "ocorrencias_fecho_boa_pratica": r["ocorrencias_fecho_boa_pratica"],
+                 "ocorrencias_fecho_ma_pratica": r["ocorrencias_fecho_ma_pratica"],
                  "encaixes": [{"titulo": v["titulo"], "parece": v["parece"], "motivo": v["encaixe_motivo"]}
                               for v in variantes if v["grupo_id"] == r["grupo_id"]]}
                 for r in sorted((r for r in linhas if r["publicado_como"] == "ja_no_catalogo"),
@@ -1067,6 +1146,20 @@ def preparar_cetico(rodada: Path, conversas: list[dict], termos=(), estritos=(),
 
 ARQ_VERSAO = "versao_descoberta.txt"
 ARQ_ID_DA_RODADA = "id.txt"
+# D116 (2): as conversas do fecho que a rodada leva ao classificador, [{conversa_id, pessoa_id, dia, contagem,
+# candidatos}], só com a paráfrase (o job as põe na rodada quando ela abre, `job._parte_descoberta`)
+ARQ_FECHO = "fecho.json"
+
+
+def ler_fecho(rodada: Path) -> list[dict]:
+    arq = Path(rodada) / ARQ_FECHO
+    return _ler_json(arq) if arq.is_file() else []
+
+
+def gravar_fecho(rodada: Path, entradas: list[dict]) -> None:
+    rodada = Path(rodada)
+    rodada.mkdir(parents=True, exist_ok=True)
+    (rodada / ARQ_FECHO).write_bytes(_bytes_json(entradas))
 
 
 def _id_da_rodada(rodada: Path) -> str | None:
@@ -1075,8 +1168,10 @@ def _id_da_rodada(rodada: Path) -> str | None:
 
 
 def preparar_classificador(rodada: Path, conversas: list[dict], catalogo: list[dict], estado: dict, termos,
-                           sal) -> dict:
-    """Passo 5: fecha o debate e grava o pedido do classificador de cada candidato."""
+                           sal, criticos=None) -> dict:
+    """Passo 5: fecha o debate e grava o pedido do classificador de cada candidato. Os `criticos` (os da Instalação;
+    sem eles, os do Core) ficam fora do fecho também aqui (S2 da 7a): o fecho guardado antes de a Instalação
+    endurecer um tipo não faz nascer alerta."""
     rodada = Path(rodada)
     conta = {"sem_resposta_do_cetico": 0, "cetico_fora_do_formato": 0}
     candidatos, caminhos = [], []
@@ -1096,6 +1191,9 @@ def preparar_classificador(rodada: Path, conversas: list[dict], catalogo: list[d
         for k, v in c_conta.items():
             conta[k] = conta.get(k, 0) + v
         candidatos += novos
+    # D116 (2): os candidatos do fecho entram aqui, sem observador nem cético na rodada (a sessão já os fez)
+    do_fecho, conta["fecho"] = candidatos_do_fecho(ler_fecho(rodada), termos, sal, criticos)
+    candidatos += do_fecho
     for cand in candidatos:
         lista = parecidos(cand, estado)
         cand["parecidos"] = [g["grupo_id"] for g in lista]
@@ -1289,6 +1387,7 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     if linhas:
         destino.gravar_ocorrencias_descoberta(linhas)
     amostrados = _ler_json(rodada / "amostra.json") if (rodada / "amostra.json").is_file() else []
+    amostrados += ler_fecho(rodada)  # D116 (2): quem veio pelo fecho conta nas pessoas do alerta, como no K
     alertas = estado["alertas"]
     alertas["pessoas_desde"] = sorted(set(alertas["pessoas_desde"]) | {a["pessoa_id"] for a in amostrados})
     for a in amostrados:  # I1: por mês, para o alerta só levar o mês que teve `K_ALERTA` pessoas
@@ -1334,7 +1433,7 @@ def tirar_pessoas(restrito: Path, pessoa_ids) -> int:
     base = Path(restrito) / "descoberta" / "rodadas"
     for rodada in (sorted(base.iterdir()) if base.is_dir() else ()):
         a = rodada / "amostra.json"
-        if a.is_file() and any(x["pessoa_id"] in fora for x in _ler_json(a)):
+        if any(x["pessoa_id"] in fora for x in (_ler_json(a) if a.is_file() else []) + ler_fecho(rodada)):
             shutil.rmtree(rodada)
             n += 1
     caminho = arquivo_do_estado(restrito)

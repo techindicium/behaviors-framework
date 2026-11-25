@@ -144,6 +144,8 @@ JSON Lines, uma linha por item, com dois tipos. Sai do `rodar.py exportar` (ou d
 | `etapa` | 1 a 6 ou nulo |
 | `conduzida`, `confirmada` | lógicos. O job só grava em `pessoa_ocorrencia` a ocorrência confirmada |
 | `julgado_por` | `codigo` ou `modelo` (opcional) |
+| `evidencia` | D117 (opcional): a primeira citação literal da ocorrência que dá o veredito (no `false`, o ato da pessoa), até 200 caracteres, da conversa já mascarada. Nula, ou ausente, no `na` que o código marca. Sai do `rodar.exportar`, que a relê do `julgamento.json`; o `resultado.json` não a guarda |
+| `justificativa` | D117 (opcional): o `achado` do julgamento do behavior, até 1000 caracteres; no `na` que o código marca, o motivo fixo. O job mascara os dois textos de novo e tira o que tem termo proibido |
 
 ## `pratica/1`: o `.bep-perfil/pratica.jsonl` da pessoa
 

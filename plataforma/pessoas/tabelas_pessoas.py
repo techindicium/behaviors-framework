@@ -10,8 +10,10 @@ as regras que valem lá valem aqui, escritas de novo:
 - **tabela de outro dono:** a de mesmo nome com outras colunas não é da carga; o destino falha (`ErroDoDestino`) sem
   apagar nada. A de uma versão anterior da carga (`VERSOES_ANTERIORES`) também falha sem apagar ("versão anterior da
   carga"): recriar é com o OK do admin;
-- **nenhum texto de conversa:** `conversa_julgada` não tem tokens nem texto; `pessoa_ocorrencia` não tem texto livre
-  nem o nível da pessoa no momento (o nível observado mora na tabela dele).
+- **só o texto da D117:** `conversa_julgada` não tem tokens nem texto; `pessoa_ocorrencia` tem só a `evidencia` (a
+  citação do juiz) e a `justificativa` (o porquê dele), mascaradas e conferidas de novo no job, com acesso restrito
+  (decisão do dono do produto, 2026-11-25), e nunca o nível da pessoa no momento (o nível observado mora na tabela dele). Os
+  dois textos vencem pelo `dia` (`limpar_textos`), e a linha, com os códigos, fica.
 
 **Recusadas** (E1 da 7a): a linha do consolidado que não passa no `contrato.validar_consolidado` não entra; vai para
 `capacitacao_carga_recusada` com um **código fechado** (`MOTIVOS`), nunca a mensagem do validador, que pode trazer o
@@ -87,7 +89,8 @@ TABELAS = {
         (("conversa_id", "texto"), ("comportamento", "texto"), ("n", "inteiro"), ("pessoa_id", "texto"),
          ("time_id_no_momento", "texto"), ("dia", "data"), ("dimensao", "texto"), ("veredito", "texto"),
          ("motivo_na", "texto"), ("clausula_id", "texto"), ("ref", "texto"), ("etapa", "inteiro"),
-         ("conduzida", "logico"), ("julgado_por", "texto"), ("carregado_em", "data_hora")),
+         ("conduzida", "logico"), ("julgado_por", "texto"), ("evidencia", "texto"), ("justificativa", "texto"),
+         ("carregado_em", "data_hora")),
         ("conversa_id", "comportamento", "n")),
     "pessoa_nivel_observado": (
         (("pessoa_id", "texto"), ("em", "data"), ("nivel_observado", "inteiro"), ("situacao", "texto"),
@@ -158,7 +161,8 @@ TABELAS = {
          ("parece", "texto"), ("situacao", "texto"), ("relacionado_a", "texto"), ("risco_tipo", "texto"),
          ("risco_nivel", "texto"), ("ocorrencias_sorteio", "inteiro"), ("ocorrencias_sinal", "inteiro"),
          ("ocorrencias_boa_pratica", "inteiro"), ("ocorrencias_ma_pratica", "inteiro"),
-         ("variantes_criticas", "inteiro"),
+         ("variantes_criticas", "inteiro"), ("ocorrencias_fecho", "inteiro"),
+         ("ocorrencias_fecho_boa_pratica", "inteiro"), ("ocorrencias_fecho_ma_pratica", "inteiro"),
          ("pessoas_distintas", "texto"), ("times_distintos", "texto"), ("primeiro_mes", "data"),
          ("desde_mes", "data"), ("ultimo_mes", "data"), ("decisao_motivo", "texto"), ("decidido_em", "data"),
          ("em_revisao_desde", "data")),
@@ -190,20 +194,39 @@ CONTROLE = ("capacitacao_carga_estado", "capacitacao_carga_recusada", "capacitac
 DO_APAGAR = INDIVIDUAIS + INDIVIDUAIS_DESCOBERTA + ("capacitacao_acesso_individual_registro",)
 # as colunas de uma versão anterior da carga: a tabela assim é nossa, e recriar é com o OK do admin
 VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem", "carregado_em"),
+                      # a da 1c até a D116, antes da evidência e da justificativa (D117)
+                      "pessoa_ocorrencia": ("conversa_id", "comportamento", "n", "pessoa_id", "time_id_no_momento",
+                                            "dia", "dimensao", "veredito", "motivo_na", "clausula_id", "ref", "etapa",
+                                            "conduzida", "julgado_por", "carregado_em"),
                       # a da 1c, com zeros fixos (3b-custo)
                       "capacitacao_carga_custo": ("carregado_em", "etapa", "conversas", "tokens_entrada",
                                                   "tokens_saida", "fora_por_teto", "fora_por_orcamento"),
-                      # a da 3e-r1, antes da contagem das formas críticas (3e-r2); a da 3e, mais antiga, só existiu
-                      # nos bancos de teste
+                      # a da 3e-r2 até a D115, antes das contagens do fecho (D116); a da 3e-r1 está em
+                      # `VERSOES_MAIS_ANTIGAS`
                       "descoberta_candidato": (
                           "grupo_id", "publicado_como", "titulo", "descricao", "parece", "situacao", "relacionado_a",
                           "risco_tipo", "risco_nivel", "ocorrencias_sorteio", "ocorrencias_sinal",
-                          "ocorrencias_boa_pratica", "ocorrencias_ma_pratica", "pessoas_distintas", "times_distintos", "primeiro_mes", "desde_mes", "ultimo_mes",
+                          "ocorrencias_boa_pratica", "ocorrencias_ma_pratica", "variantes_criticas",
+                          "pessoas_distintas", "times_distintos", "primeiro_mes", "desde_mes", "ultimo_mes",
                           "decisao_motivo", "decidido_em", "em_revisao_desde"),
                       # a da 3e-r1 até a 3e-r3, antes da `versao_descoberta` (N2 da 7a); a da 3e, mais antiga, só
                       # existiu nos bancos de teste
                       "descoberta_variante": ("variante_id", "grupo_id", "relacao", "titulo", "descricao", "parece",
                                               "risco_tipo", "primeiro_mes", "encaixe_motivo")}
+# D116: as versões de antes da anterior, também nossas (uma tabela pode ter passado por mais de uma)
+VERSOES_MAIS_ANTIGAS = {
+    # a da 3e-r1, antes da contagem das formas críticas (3e-r2); a da 3e, mais antiga, só existiu nos bancos de teste
+    "descoberta_candidato": ((
+        "grupo_id", "publicado_como", "titulo", "descricao", "parece", "situacao", "relacionado_a", "risco_tipo",
+        "risco_nivel", "ocorrencias_sorteio", "ocorrencias_sinal", "ocorrencias_boa_pratica", "ocorrencias_ma_pratica",
+        "pessoas_distintas", "times_distintos", "primeiro_mes", "desde_mes", "ultimo_mes", "decisao_motivo",
+        "decidido_em", "em_revisao_desde"),)}
+
+
+def de_versao_anterior(nome: str, colunas) -> bool:
+    """As colunas são as de uma versão anterior da carga (`VERSOES_ANTERIORES` ou `VERSOES_MAIS_ANTIGAS`)?"""
+    tem = tuple(colunas)
+    return tem == VERSOES_ANTERIORES.get(nome) or tem in VERSOES_MAIS_ANTIGAS.get(nome, ())
 # a consulta individual (§6.4, §6.6 revista): o motivo único e as tabelas que se podem pedir
 MOTIVO_CONSULTA = "contestacao_a_pedido"
 TABELAS_CONSULTA = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado",
@@ -356,7 +379,8 @@ def linhas_da_carga(consolidado: list, carregado_em: str, catalogo, fonte: str |
             "time_id_no_momento": c["time_id"], "dia": conversas[o["conversa_id"]]["dia"], "dimensao": o["dimensao"],
             "veredito": VEREDITO_DA_TABELA[o["veredito"]], "motivo_na": o.get("motivo_na"),
             "clausula_id": o.get("clausula_id"), "ref": o["ref"], "etapa": o["etapa"], "conduzida": o["conduzida"],
-            "julgado_por": o.get("julgado_por"), "carregado_em": carregado_em})
+            "julgado_por": o.get("julgado_por"), "evidencia": o.get("evidencia"),
+            "justificativa": o.get("justificativa"), "carregado_em": carregado_em})
     if com_aceite is not None:
         pessoas = {}
     dados = {"pessoa": sorted(pessoas.values(), key=lambda p: p["pessoa_id"]), "conversa_julgada": julgadas,
@@ -502,6 +526,12 @@ class Destino:
     def gravar_nivel(self, linhas: list[dict]) -> None:
         raise NotImplementedError
 
+    def limpar_textos(self, antes_de: str) -> int:
+        """D117: a retenção dos dois textos de `pessoa_ocorrencia`. Põe nulos a `evidencia` e a `justificativa` das
+        linhas com `dia` anterior a `antes_de` (AAAA-MM-DD) que ainda têm texto, e devolve quantas mudou. A linha fica.
+        Com histórico na plataforma, o texto antigo some dele no `limpar_historico`."""
+        raise NotImplementedError
+
     # ---- 3e: a descoberta
 
     def gravar_ocorrencias_descoberta(self, linhas: list[dict]) -> None:
@@ -526,6 +556,7 @@ class Destino:
 
 
 def conferir_config(config: dict) -> None:
-    """O que todo adaptador confere na configuração: o texto livre desligado (na fase 1 o módulo não grava texto)."""
+    """O que todo adaptador confere na configuração: o texto livre desligado (o módulo só grava o texto da D117, a
+    evidência e a justificativa, mascaradas pelo job)."""
     if str(config.get("texto_livre", "nao")) != "nao":
         raise ValueError("texto_livre: na fase 1 as tabelas de pessoas não gravam texto; só `nao`")

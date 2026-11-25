@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 
 from tabelas_pessoas import (DA_EMPRESA, DESCOBERTA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS,
-                             VERSOES_ANTERIORES, Destino, ErroDoDestino, conferir_config, tabelas_da_consulta)
+                             Destino, ErroDoDestino, conferir_config, de_versao_anterior, tabelas_da_consulta)
 
 ACESSOS = "capacitacao_acesso_individual_registro"
 TIPO = {"texto": "TEXT", "inteiro": "INTEGER", "logico": "INTEGER", "data": "TEXT", "data_hora": "TEXT",
@@ -76,7 +76,7 @@ class Adaptador(Destino):
                 for nome, (colunas, _) in TABELAS.items():
                     tem = [r[1].lower() for r in c.execute(f"PRAGMA table_info({nome})")]
                     if tem and tem != [n for n, _ in colunas]:
-                        if tuple(tem) == VERSOES_ANTERIORES.get(nome):
+                        if de_versao_anterior(nome, tem):
                             raise ErroDoDestino(f"a tabela {nome} é de uma versão anterior da carga, com outras "
                                                 "colunas: recriar com o OK do admin; nada foi apagado")
                         raise ErroDoDestino(f"a tabela {nome} já existe com outras colunas e não é da carga: nada "
@@ -150,6 +150,13 @@ class Adaptador(Destino):
 
     def gravar_nivel(self, linhas: list[dict]) -> None:
         self._gravar_por_merge("pessoa_nivel_observado", linhas, "o nível observado não entrou")
+
+    def limpar_textos(self, antes_de: str) -> int:
+        mudou = []
+        self._transacao("a retenção dos textos não entrou", lambda c: mudou.append(c.execute(
+            "UPDATE pessoa_ocorrencia SET evidencia = NULL, justificativa = NULL WHERE dia < ? AND "
+            "(evidencia IS NOT NULL OR justificativa IS NOT NULL)", (antes_de,)).rowcount))
+        return mudou[0]
 
     def _gravar_por_merge(self, nome: str, linhas: list[dict], rotulo: str) -> None:
         colunas, chave = TABELAS[nome]

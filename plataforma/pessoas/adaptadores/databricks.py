@@ -27,7 +27,8 @@ import re
 
 import semantica
 from tabelas_pessoas import (DA_EMPRESA, DESCOBERTA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS,
-                             VERSOES_ANTERIORES, Destino, ErroDoDestino, conferir_config, nome_valido, tabelas_da_consulta)
+                             Destino, ErroDoDestino, conferir_config, de_versao_anterior, nome_valido,
+                             tabelas_da_consulta)
 
 TIPO = {"texto": "STRING", "inteiro": "BIGINT", "logico": "BOOLEAN", "data": "DATE", "data_hora": "TIMESTAMP",
         "decimal": "DOUBLE"}
@@ -192,8 +193,8 @@ class Adaptador(Destino):
         for logico, (colunas, _) in TABELAS.items():
             tem = self._colunas_de(logico)
             if tem and tem != [c for c, _ in colunas]:
-                # C4: uma versão anterior da própria carga (a marca, ou as colunas de `VERSOES_ANTERIORES`)
-                if tuple(tem) == VERSOES_ANTERIORES.get(logico) or self._marcada(logico):
+                # C4: uma versão anterior da própria carga (a marca, ou as colunas de uma versão anterior, D116)
+                if de_versao_anterior(logico, tem) or self._marcada(logico):
                     raise ErroDoDestino(f"a tabela {logico} é de uma versão anterior da carga, com outras colunas: "
                                         "recriar com o OK do admin; nada foi apagado")
                 raise ErroDoDestino(f"a tabela {logico} já existe com outras colunas e não é da carga: nada foi "
@@ -275,6 +276,18 @@ class Adaptador(Destino):
 
     def gravar_nivel(self, linhas: list[dict]) -> None:
         self._merge("pessoa_nivel_observado", linhas)
+
+    def limpar_textos(self, antes_de: str) -> int:
+        """D117: conta antes, e só muda (e limpa o histórico) quando há o que mudar."""
+        tabela = self._nome("pessoa_ocorrencia")
+        onde = "WHERE dia < CAST(:antes AS DATE) AND (evidencia IS NOT NULL OR justificativa IS NOT NULL)"
+        n = self._valores(f"SELECT COUNT(*) FROM {tabela} {onde}", {"antes": antes_de}, "a retenção dos textos: contar")
+        n = int(n[0]) if n else 0
+        if n:
+            self._sql(f"UPDATE {tabela} SET evidencia = NULL, justificativa = NULL {onde}", {"antes": antes_de},
+                      "a retenção dos textos")
+            self.limpar_historico(["pessoa_ocorrencia"])
+        return n
 
     # ---- 3b
 
