@@ -20,7 +20,7 @@ metadata:
   estado: em_calibracao
 ---
 
-# Descreve o pedido
+# Explica bem o que quer
 
 **Intenção:** o assistente só acerta de primeira o que entende. Um pedido que diz o objetivo, o público e a forma do resultado poupa voltas e deixa claro o que é "bom". O comportamento dispara em toda `mensagem_pessoa` que pede um **trabalho novo**: um produto que ainda não estava em andamento na conversa (redigir, resumir, analisar, montar, calcular, escrever código).
 

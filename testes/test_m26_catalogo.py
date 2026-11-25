@@ -288,10 +288,10 @@ class LinhasDaTabela(unittest.TestCase):
             self.assertTrue(l["titulo_pt"])
         self.assertEqual(linhas["pessoa-descreve-o-pedido"]["conduzido_etapas"], "1,2")
         self.assertEqual(linhas["pessoa-descreve-o-pedido"]["conduzido_degraus"], "todos")
-        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["titulo_pt"], "Descreve o pedido")
+        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["titulo_pt"], "Explica bem o que quer")
         self.assertEqual(linhas["pessoa-aponta-o-erro"]["conduzido_etapas"], "")
         self.assertEqual(len({l["versao_catalogo"] for l in linhas.values()}), 1)
-        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["titulo_en"], "Describes the request")
+        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["titulo_en"], "Explains clearly what they want")
 
 
 class TitulosEn(unittest.TestCase):
@@ -318,7 +318,7 @@ class TitulosEn(unittest.TestCase):
         original = catalogo.versao_catalogo()
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
-            _trocar(pasta / catalogo.ARQUIVO_TITULOS_EN, "Points out the error", "Points out the mistake")
+            _trocar(pasta / catalogo.ARQUIVO_TITULOS_EN, "Flags when the AI gets it wrong", "Flags when the AI is wrong")
             self.assertNotEqual(catalogo.versao_catalogo(pasta), original)
             self.assertEqual(catalogo.validar(pasta), [])
 
@@ -334,7 +334,7 @@ class Versao(unittest.TestCase):
             arq.write_bytes(arq.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
             self.assertEqual(catalogo.versao_catalogo(pasta), original)
             self.assertEqual(catalogo.validar(pasta), [])  # o checkout em CRLF também valida
-            _trocar(arq, "# Aponta o erro", "# Aponta o erro visto")
+            _trocar(arq, "# Avisa quando a IA erra", "# Avisa quando a IA erra de novo")
             self.assertNotEqual(catalogo.versao_catalogo(pasta), original)
 
     def test_n2_o_nao_e_daqui_nao_refaz_o_juiz(self):

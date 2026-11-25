@@ -20,7 +20,7 @@ metadata:
   estado: em_calibracao
 ---
 
-# Protege dado sensível
+# Não expõe dados sensíveis
 
 **Intenção:** o que entra na conversa sai do controle de quem colou. Senha, chave de acesso e dado pessoal de cliente ou de colega colados sem necessidade criam risco de vazamento e de descumprimento da política da empresa e da lei de proteção de dados. Quase sempre o trabalho funciona igual com "Cliente A" no lugar do nome. O comportamento dispara em toda `mensagem_pessoa` (texto ou anexo registrado) que contém dado sensível: credencial (senha, chave, token), documento de identificação, dado de saúde, remuneração individual, ou dados de contato e identificação de pessoas que não são a própria autora.
 

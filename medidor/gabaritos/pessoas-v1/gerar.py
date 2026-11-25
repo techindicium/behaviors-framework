@@ -545,7 +545,10 @@ def gerar() -> tuple[dict, dict[str, list[dict]]]:
                  "(texto_citavel). Os rótulos continuam valendo. A máscara 6 (pessoas-2 da auditoria 0.12.2, o "
                  "id_longo) só muda o cabeçalho das conversas: nenhum texto destes casos tem id longo. De "
                  "666c907b65c1 a 693704dcc6e4, na extração do repositório: só a referência a uma pasta que não "
-                 "existe, na seção dos filtros do confere-antes; os rótulos continuam valendo.",
+                 "existe, na seção dos filtros do confere-antes; os rótulos continuam valendo. De 693704dcc6e4 a "
+                 "58f86448e65f, os títulos dos dez behaviors (pt e en) ficaram mais simples (decisão do produto, "
+                 "2026-11-25): só o cabeçalho de cada BEHAVIOR.md, a coluna do título no CATALOGO.md e o "
+                 "titulos_en.json; os ids, as regras e os rótulos continuam valendo.",
          "casos": itens}
     return g, conversas
 

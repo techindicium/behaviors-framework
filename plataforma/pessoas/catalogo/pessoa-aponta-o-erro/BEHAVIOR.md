@@ -20,7 +20,7 @@ metadata:
   estado: em_calibracao
 ---
 
-# Aponta o erro
+# Avisa quando a IA erra
 
 **Intenção:** "erros detectados" é a métrica que o estudo recomenda para o pilar de pessoas. Numa conversa, o erro mais barato de pegar é o que está à vista: o assistente troca um número da planilha que a pessoa colou, contradiz o que disse duas mensagens antes ou soma errado. Quem segue em cima desse erro o carrega para o trabalho final. O comportamento dispara quando uma resposta do assistente tem um **erro verificável dentro da conversa**: contradiz um texto, um anexo ou um `ferramenta_resultado` anterior, contradiz uma resposta anterior sem dizer que corrigiu, ou erra uma conta cujos números estão todos na conversa.
 

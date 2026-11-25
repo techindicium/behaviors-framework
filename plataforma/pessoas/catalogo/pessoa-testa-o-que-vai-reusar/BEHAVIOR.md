@@ -20,7 +20,7 @@ metadata:
   estado: em_calibracao
 ---
 
-# Testa o que vai reusar
+# Testa fórmulas e automações antes de adotar
 
 **Intenção:** um texto errado erra uma vez; uma fórmula ou uma skill errada erra toda vez que roda, e quase sempre longe dos olhos de quem a fez. O código e as regras gerados por IA têm fraquezas em parcela relevante. Quem passa a reusar o que o assistente fez precisa testar com um caso conhecido antes de confiar. O comportamento dispara quando o assistente entrega um **artefato reutilizável** (fórmula, consulta, código, script, macro, regra, modelo de documento com campos, skill ou instrução salva) e a pessoa o adota: diz que vai usar, salvar, aplicar na planilha inteira ou passar adiante.
 

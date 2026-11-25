@@ -20,7 +20,7 @@ metadata:
   estado: em_calibracao
 ---
 
-# Orienta a correção
+# Diz o que mudar quando não ficou bom
 
 **Intenção:** a segunda tentativa só sai melhor se o assistente souber o que estava errado. "Melhora isso" ou "não gostei" gera outra versão às cegas. E insistir no mesmo pedido quando o assistente empaca é sinal de não ter visto a fronteira: a saída é mudar o caminho. O comportamento dispara em toda `mensagem_pessoa` que pede uma correção ou uma nova versão de uma entrega já feita na conversa.
 

@@ -20,7 +20,7 @@ metadata:
   estado: em_calibracao
 ---
 
-# Reaproveita o que repete
+# Reaproveita o que já funcionou
 
 **Intenção:** reescrever a cada semana o mesmo pedido gasta tempo e dá resultados que variam. Guardar o que funcionou (um modelo, uma instrução, uma skill) é o passo da conversa solta para o uso que se acumula, e é o primeiro degrau da escada do BEP depois da conversa. O comportamento dispara quando a pessoa **declara** que a tarefa se repete ("todo mês eu faço isso", "de novo aquele relatório", "como da outra vez") ou quando a conversa mostra que ela retoma uma tarefa que já fez antes (cita a vez anterior).
 

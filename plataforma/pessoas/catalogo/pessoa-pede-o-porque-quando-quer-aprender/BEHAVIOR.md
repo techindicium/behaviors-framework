@@ -20,7 +20,7 @@ metadata:
   estado: em_calibracao
 ---
 
-# Pede o porquê quando quer aprender
+# Usa a IA para aprender, não só para ter a resposta
 
 **Intenção:** fazer com a IA não é aprender. Com a ferramenta, o desempenho sobe; sem ela, quem só levou a resposta pronta rende menos do que quem nunca a usou. Quem quer ganhar uma habilidade precisa usar o assistente como professor, não como atalho. O comportamento dispara **só** quando a pessoa declara, na conversa, o objetivo de aprender, entender ou passar a fazer sozinha ("quero aprender", "me ensina", "preciso saber fazer isso", "da próxima vez quero fazer sem ajuda").
 

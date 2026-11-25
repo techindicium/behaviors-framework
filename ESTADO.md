@@ -203,7 +203,7 @@ Decisão do dono do produto, pedida pela orquestradora do BEP (texto em `docs/02
 5. ~~**O painel.**~~ Resolvida na fase 6: o painel mostra só o que as tabelas têm, e cada diferença está em `painel/README.md`.
 6. ~~**Nomes de ferramenta no núcleo.**~~ Resolvida na fase 3 (os perfis e o `--destino`; depois da crítica, também a sonda, o `juiz_comum` e a descoberta); o que sobra no `rodar.py` e no painel está no A_CONFIRMAR acima e nas exceções da guarda.
 7. **O `uso.py`** ficou no `monitoramento` (o BEP o usa preso a este repositório).
-8. **A versão do catálogo** passou de `666c907b65c1` (a do BEP em 1a9a872) a `693704dcc6e4`: saiu a referência a uma pasta que não existe, no `pessoa-confere-antes-de-usar`. O gabarito foi regerado, e os rótulos continuam valendo. O BEP passa a usar esta versão quando consumir o repositório.
+8. **A versão do catálogo** passou de `666c907b65c1` (a do BEP em 1a9a872) a `693704dcc6e4`: saiu a referência a uma pasta que não existe, no `pessoa-confere-antes-de-usar`. O gabarito foi regerado, e os rótulos continuam valendo. Depois, de `693704dcc6e4` a `58f86448e65f` (2026-11-25): os títulos dos dez behaviors ficaram mais simples, em pt e en, por decisão do dono do produto ("Descreve o pedido" virou "Explica bem o que quer", e assim por diante; a tabela está no `CATALOGO.md`). Os ids, as regras e os rótulos do gabarito não mudaram. O BEP passa a usar esta versão quando consumir o repositório.
 
 ## O pedido da crítica adversarial (fase 7)
 
