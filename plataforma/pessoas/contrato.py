@@ -26,7 +26,7 @@ ESQUEMA_CONSOLIDADO = "consolidado-pessoa/1"
 ASSISTENTE = "assistente"
 CONDUTOR = "condutor"
 
-SUPERFICIES = ("code", "cowork", "chat", "api", "outra", "sintetico")
+SUPERFICIES_DO_NUCLEO = ("outra", "sintetico")  # as do assistente vêm do perfil (`superficies()`)
 FONTE_TIPOS = ("telemetria", "conversa_pronta", "vereditos_prontos", "sintetico")
 CONTEXTO_BEP = ("sim", "nao", "desconhecido")
 IDIOMAS = ("pt", "en", "outro")
@@ -38,12 +38,154 @@ ESTADOS_CONVERSA = ("julgada", "nao_confiavel", "erro")
 DECISOES_PERMISSAO = ("aceitou", "recusou", "automatica")
 TIPOS_ANEXO = ("documento", "imagem", "planilha", "outro")
 
-# D84: a etapa de cada skill do BEP; `retomar` zera a etapa até a próxima skill de etapa.
-ETAPA_DA_SKILL = {"iniciar": 1, "entender": 2, "sabatina": 3, "planejar": 3, "construir": 4, "validar": 5,
-                  "publicar": 6}
-RETOMAR = "retomar"
-PREFIXO_BEP = "bep:"
-COMANDO_BEP = re.compile(r"^\s*/bep:([a-z][a-z0-9-]*)\b")
+# ------------------------------------------------------------------------------------------------ os perfis
+#
+# Fase 3 do framework: nenhum nome de ferramenta, de superfície de produto ou de plugin no núcleo. Vêm de dois arquivos
+# (formato no `FORMATO.md`, "Os perfis"), lidos na primeira vez que se usam:
+#   - o do assistente (`perfil-assistente/1`): as superfícies dele e o efeito de cada ferramenta, pelo nome;
+#   - o do consumidor (`perfil-consumidor/1`): o plugin que conduz em etapas (D84): o prefixo das skills, a etapa de
+#     cada uma, a que zera a etapa e o agente que julga no modo de sessão. Sem consumidor, nenhuma etapa.
+# Os nomes antigos (`SUPERFICIES`, `ETAPA_DA_SKILL`, `RETOMAR`, `PREFIXO_BEP`, `COMANDO_BEP`) seguem como atributos
+# do módulo, calculados do perfil (`__getattr__`), para quem já os lê.
+
+PERFIS = Path(__file__).resolve().parent / "perfis"
+ESQUEMA_ASSISTENTE = "perfil-assistente/1"
+ESQUEMA_CONSUMIDOR = "perfil-consumidor/1"
+EFEITOS = ("leitura", "gravacao", "envio", "delegacao")
+_ORIGEM_DOS_PERFIS: dict = {"assistente": PERFIS / "assistente.json", "consumidor": PERFIS / "consumidor.json"}
+_PERFIS_LIDOS: dict = {}
+_NOME_DE_SKILL = re.compile(r"[a-z][a-z0-9-]*")
+_PREFIXO = re.compile(r"[a-z][a-z0-9-]*:")
+
+
+class PerfilRecusado(ValueError):
+    """O perfil do assistente ou do consumidor fora do formato. A mensagem diz o campo, nunca o valor."""
+
+
+def _textos(v, campo: str, vazio: bool = False) -> list:
+    if not isinstance(v, list) or not all(isinstance(x, str) and x for x in v) or (not v and not vazio):
+        raise PerfilRecusado(f"{campo}: uma lista de textos")
+    return list(v)
+
+
+def conferir_assistente(p) -> dict:
+    """O perfil do assistente conferido: {superficies, ferramentas{leitura, gravacao, envio, delegacao},
+    envio_por_nome{prefixo, contem}, campos{arquivo, conteudo}}."""
+    if not isinstance(p, dict) or p.get("esquema") != ESQUEMA_ASSISTENTE:
+        raise PerfilRecusado(f"esquema: {ESQUEMA_ASSISTENTE}")
+    sup = _textos(p.get("superficies"), "superficies")
+    if any(s in SUPERFICIES_DO_NUCLEO or not _NOME_DE_SKILL.fullmatch(s) for s in sup):
+        raise PerfilRecusado("superficies: nomes curtos, fora das do núcleo")
+    f = p.get("ferramentas")
+    if not isinstance(f, dict) or set(f) != set(EFEITOS):
+        raise PerfilRecusado(f"ferramentas: as chaves {', '.join(EFEITOS)}")
+    por_nome = p.get("envio_por_nome", {"prefixo": "", "contem": []})
+    if not isinstance(por_nome, dict) or not isinstance(por_nome.get("prefixo"), str):
+        raise PerfilRecusado("envio_por_nome: {prefixo, contem}")
+    campos = p.get("campos", {})
+    if not isinstance(campos, dict):
+        raise PerfilRecusado("campos: {arquivo, conteudo}")
+    return {"superficies": tuple(sup),
+            "ferramentas": {k: tuple(_textos(f[k], f"ferramentas.{k}", True)) for k in EFEITOS},
+            "envio_por_nome": {"prefixo": por_nome["prefixo"],
+                               "contem": tuple(x.lower() for x in _textos(por_nome.get("contem", []),
+                                                                          "envio_por_nome.contem", True))},
+            "campos": {k: tuple(_textos(campos.get(k, []), f"campos.{k}", True)) for k in ("arquivo", "conteudo")}}
+
+
+def conferir_consumidor(p) -> dict:
+    """O perfil do consumidor conferido: {prefixo, etapas, retomar, agente_juiz}."""
+    if not isinstance(p, dict) or p.get("esquema") != ESQUEMA_CONSUMIDOR:
+        raise PerfilRecusado(f"esquema: {ESQUEMA_CONSUMIDOR}")
+    if not isinstance(p.get("prefixo"), str) or not _PREFIXO.fullmatch(p["prefixo"]):
+        raise PerfilRecusado("prefixo: o nome do plugin e dois-pontos")
+    etapas = p.get("etapas")
+    if not isinstance(etapas, dict) or not etapas or not all(
+            isinstance(k, str) and _NOME_DE_SKILL.fullmatch(k) and isinstance(v, int) and not isinstance(v, bool)
+            and 1 <= v <= 6 for k, v in etapas.items()):
+        raise PerfilRecusado("etapas: {skill: etapa de 1 a 6}")
+    retomar = p.get("retomar")
+    if retomar is not None and (not isinstance(retomar, str) or not _NOME_DE_SKILL.fullmatch(retomar)
+                                or retomar in etapas):
+        raise PerfilRecusado("retomar: o nome de uma skill fora das etapas, ou nulo")
+    juiz = p.get("agente_juiz")
+    if juiz is not None and not (isinstance(juiz, str) and juiz.strip()):
+        raise PerfilRecusado("agente_juiz: um texto, ou nulo")
+    return {"prefixo": p["prefixo"], "etapas": dict(etapas), "retomar": retomar, "agente_juiz": juiz}
+
+
+_CONFERIR = {"assistente": conferir_assistente, "consumidor": conferir_consumidor}
+
+
+def usar_perfis(assistente=None, consumidor=None) -> None:
+    """Troca a origem dos perfis: um caminho de arquivo, um dicionário já lido ou, no consumidor, `False` (sem
+    consumidor). `None` deixa como está. Os perfis são lidos de novo no próximo uso."""
+    for qual, origem in (("assistente", assistente), ("consumidor", consumidor)):
+        if origem is None:
+            continue
+        if origem is False and qual == "assistente":
+            raise PerfilRecusado("o assistente não pode faltar")
+        _ORIGEM_DOS_PERFIS[qual] = origem
+    _PERFIS_LIDOS.clear()
+
+
+def perfis_padrao() -> None:
+    """Volta aos dois arquivos de `perfis/`."""
+    _ORIGEM_DOS_PERFIS.update(assistente=PERFIS / "assistente.json", consumidor=PERFIS / "consumidor.json")
+    _PERFIS_LIDOS.clear()
+
+
+def perfil(qual: str) -> dict | None:
+    """O perfil conferido (`assistente` ou `consumidor`), lido uma vez. O consumidor pode ser None (sem consumidor)."""
+    if qual not in _CONFERIR:
+        raise ValueError("perfil: assistente ou consumidor")
+    if qual not in _PERFIS_LIDOS:
+        origem = _ORIGEM_DOS_PERFIS[qual]
+        if origem is False:
+            _PERFIS_LIDOS[qual] = None
+        else:
+            if not isinstance(origem, dict):
+                try:
+                    origem = json.loads(Path(origem).read_bytes().decode("utf-8"))
+                except (OSError, ValueError, UnicodeDecodeError):
+                    raise PerfilRecusado(f"o perfil do {qual} não se lê como JSON") from None
+            _PERFIS_LIDOS[qual] = _CONFERIR[qual](origem)
+    return _PERFIS_LIDOS[qual]
+
+
+def superficies() -> tuple:
+    """As superfícies aceitas: as do assistente e as do núcleo (`outra`, `sintetico`)."""
+    return perfil("assistente")["superficies"] + SUPERFICIES_DO_NUCLEO
+
+
+def _consumidor() -> dict:
+    return perfil("consumidor") or {"prefixo": None, "etapas": {}, "retomar": None, "agente_juiz": None}
+
+
+def prefixo_do_consumidor() -> str | None:
+    """O prefixo das skills do plugin consumidor (`<plugin>:`), ou None sem consumidor."""
+    return _consumidor()["prefixo"]
+
+
+def comando_do_consumidor():
+    """O comando digitado `/<plugin>:<skill>`, como expressão (o grupo 1 é a skill), ou None sem consumidor."""
+    prefixo = _consumidor()["prefixo"]
+    return re.compile(r"^\s*/" + re.escape(prefixo) + r"([a-z][a-z0-9-]*)\b") if prefixo else None
+
+
+def __getattr__(nome):
+    """Os nomes antigos, calculados dos perfis (PEP 562)."""
+    if nome == "SUPERFICIES":
+        return superficies()
+    if nome == "ETAPA_DA_SKILL":
+        return dict(_consumidor()["etapas"])
+    if nome == "RETOMAR":
+        return _consumidor()["retomar"]
+    if nome == "PREFIXO_BEP":
+        return prefixo_do_consumidor()
+    if nome == "COMANDO_BEP":
+        return comando_do_consumidor()
+    raise AttributeError(nome)
 
 
 # ------------------------------------------------------------------------------------------------ pseudônimo
@@ -102,28 +244,30 @@ def texto_utc(quando: dt.datetime) -> str:
 # ------------------------------------------------------------------------------------------------ a etapa (D84)
 
 def etapa_da_skill(nome) -> int | str | None:
-    """A etapa de uma skill do BEP pelo nome (`bep:planejar` ou `planejar`): 1 a 6, `"retomar"`, ou None (outra skill,
-    outro prefixo)."""
-    if not isinstance(nome, str):
+    """A etapa de uma skill do consumidor pelo nome (`<plugin>:planejar` ou `planejar`): 1 a 6, o nome da skill que
+    zera (`"retomar"` no BEP), ou None (outra skill, outro prefixo, sem consumidor)."""
+    c = _consumidor()
+    if not isinstance(nome, str) or not c["prefixo"]:
         return None
     n = nome.strip()
     if ":" in n:
-        if not n.startswith(PREFIXO_BEP):
+        if not n.startswith(c["prefixo"]):
             return None
-        n = n[len(PREFIXO_BEP):]
+        n = n[len(c["prefixo"]):]
     n = n.split()[0] if n.split() else ""
-    if n == RETOMAR:
-        return RETOMAR
-    return ETAPA_DA_SKILL.get(n)
+    if c["retomar"] and n == c["retomar"]:
+        return c["retomar"]
+    return c["etapas"].get(n)
 
 
-def _chamada_de_etapa(ev: dict):
-    """A etapa que um evento chama (1 a 6, `"retomar"`) ou None. Conta a skill do assistente principal e o comando
-    `/bep:<skill>` digitado pela pessoa (no Code, o comando digitado não gera evento `skill`)."""
+def _chamada_de_etapa(ev: dict, comando=None):
+    """A etapa que um evento chama (1 a 6, a skill que zera) ou None. Conta a skill do assistente principal e o
+    comando `/<plugin>:<skill>` digitado pela pessoa (no Code, o comando digitado não gera evento `skill`)."""
     if ev.get("tipo") == "skill" and not ev.get("agent_id"):
         return etapa_da_skill(ev.get("nome"))
     if ev.get("tipo") == "mensagem_pessoa" and ev.get("via") == "chat" and not ev.get("agent_id"):
-        m = COMANDO_BEP.match(str(ev.get("texto") or ""))
+        comando = comando or comando_do_consumidor()
+        m = comando.match(str(ev.get("texto") or "")) if comando else None
         if m:
             return etapa_da_skill(m.group(1))
     return None
@@ -133,10 +277,11 @@ def marcar_etapas(eventos: list[dict], bep: str) -> None:
     """Grava `etapa` em cada evento (no lugar): a da última skill de etapa chamada até ele, inclusive a do próprio
     evento da chamada; `retomar` zera; sem o BEP (`bep` diferente de `sim`), nenhuma."""
     atual = None
+    retomar, comando = _consumidor()["retomar"], comando_do_consumidor()
     for ev in eventos:
         if bep == "sim":
-            chamada = _chamada_de_etapa(ev)
-            if chamada == RETOMAR:
+            chamada = _chamada_de_etapa(ev, comando)
+            if chamada is not None and chamada == retomar:
                 atual = None
             elif chamada is not None:
                 atual = chamada
@@ -249,7 +394,7 @@ def validar_conversa(linhas: list[dict]) -> list[str]:
     if cab.get("esquema") != ESQUEMA or cab.get("tipo") != "cabecalho":
         erros.append("linha 1: esquema ou tipo do cabeçalho errado")
     chave = cab.get("chave") if isinstance(cab.get("chave"), dict) else {}
-    if chave.get("superficie") not in SUPERFICIES:
+    if chave.get("superficie") not in superficies():
         erros.append("cabeçalho: chave.superficie fora da lista")
     if chave.get("nivel_fonte") not in NIVEIS_FONTE:
         erros.append("cabeçalho: chave.nivel_fonte fora da lista")
@@ -331,7 +476,7 @@ CAMPOS_CONVERSA = {
     "conversa_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
     "pessoa_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
     "aceite_ref": lambda v: v is None or (isinstance(v, str) and bool(ACEITE_REF.match(v))),  # opcional, ignorado
-    "superficie": lambda v: v in SUPERFICIES,
+    "superficie": lambda v: v in superficies(),
     "fonte_tipo": lambda v: v in FONTE_TIPOS,
     "adaptador": lambda v: v is None or v in ADAPTADORES,
     "contexto_bep": lambda v: v in CONTEXTO_BEP,

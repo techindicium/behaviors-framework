@@ -1,0 +1,8 @@
+{
+  "esquema": "perfil-consumidor/1",
+  "descricao": "O plugin consumidor que conduz projetos em etapas (D84): o prefixo das skills dele, a etapa de cada skill, a skill que zera a etapa e o agente que julga no modo de sessão. Este é o do BEP. Sem consumidor (contrato.usar_perfis(consumidor=False)), nenhuma conversa tem etapa.",
+  "prefixo": "bep:",
+  "etapas": {"iniciar": 1, "entender": 2, "sabatina": 3, "planejar": 3, "construir": 4, "validar": 5, "publicar": 6},
+  "retomar": "retomar",
+  "agente_juiz": "bep:juiz"
+}

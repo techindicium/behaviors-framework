@@ -42,8 +42,9 @@ Fora da rodada, **`consulta_individual`**: só com o pedido completo, grava o ac
 
 O resumo só tem contagens: nenhum `pessoa_id`, nenhuma conversa, nenhum valor de linha.
 
-Linha de comando local (o dublê SQLite; a carga na plataforma é `adaptadores/<plataforma>_job.py`):
-`python -I job.py --sqlite <arquivo> [--sintetico 7:20] [--entrada <consolidado.jsonl>] [--manual <pasta>]
+Linha de comando local (o dublê, um adaptador de `adaptadores/` que grava num arquivo; a carga na plataforma é
+`adaptadores/<plataforma>_job.py`):
+`python -I job.py --destino <adaptador>:<arquivo> [--sintetico 7:20] [--entrada <consolidado.jsonl>] [--manual <pasta>]
  --em AAAA-MM-DD [--reler]`
 """
 
@@ -891,9 +892,29 @@ def consulta_individual(destino, pedido, restrito, em: str | None = None) -> dic
 
 # ------------------------------------------------------------------------------------------------ linha de comando
 
+_DESTINO_LOCAL = re.compile(r"([a-z][a-z0-9_]{0,39}):(.+)", re.S)
+
+
+def destino_local(valor: str):
+    """O destino da linha de comando, `<adaptador>:<arquivo>`: o adaptador de `adaptadores/` que grava num arquivo
+    local (o dublê). O nome do destino fica no adaptador, não aqui."""
+    m = _DESTINO_LOCAL.fullmatch(valor or "")
+    if not m:
+        raise ValueError("o destino é <adaptador>:<arquivo>")
+    import importlib
+    try:
+        modulo = importlib.import_module(f"adaptadores.{m.group(1)}")
+    except ImportError:
+        raise ValueError("o destino não é um adaptador de adaptadores/") from None
+    if not isinstance(getattr(modulo, "Adaptador", None), type) \
+            or not issubclass(modulo.Adaptador, tabelas_pessoas.Destino):
+        raise ValueError("o destino não é um adaptador de adaptadores/")
+    return modulo.Adaptador({"arquivo": m.group(2), "texto_livre": "nao"})
+
+
 def argumentos(argv=None):
-    p = argparse.ArgumentParser(description="Carga local das tabelas de pessoas, no dublê SQLite.")
-    p.add_argument("--sqlite", required=True)
+    p = argparse.ArgumentParser(description="Carga local das tabelas de pessoas, num destino local (o dublê).")
+    p.add_argument("--destino", required=True, help="<adaptador>:<arquivo>, um adaptador de adaptadores/")
     p.add_argument("--sintetico")
     p.add_argument("--entrada")
     p.add_argument("--manual")
@@ -906,9 +927,8 @@ def argumentos(argv=None):
 
 def main(argv=None) -> int:
     a = argumentos(argv)
-    from adaptadores import sqlite
     try:
-        resumo = rodar(sqlite.Adaptador({"arquivo": a.sqlite, "texto_livre": "nao"}), sintetico_sp=a.sintetico,
+        resumo = rodar(destino_local(a.destino), sintetico_sp=a.sintetico,
                        entrada=a.entrada, manual=a.manual, restrito=a.restrito, em=a.em, catalogo_pasta=a.catalogo,
                        reler=a.reler)
     except (ValueError, OSError, tabelas_pessoas.ErroDoDestino) as e:

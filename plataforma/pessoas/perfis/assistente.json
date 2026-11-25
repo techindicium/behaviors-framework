@@ -1,0 +1,17 @@
+{
+  "esquema": "perfil-assistente/1",
+  "descricao": "O assistente cuja conversa o módulo lê: as superfícies onde ele roda e o efeito de cada ferramenta dele, pelo nome que a conversa mostra. Os nomes são os das ferramentas do Claude (Code e Cowork). Outro assistente é outro arquivo deste formato (FORMATO.md, 'Os perfis'); o núcleo não tem nome de ferramenta.",
+  "superficies": ["code", "cowork", "chat", "api"],
+  "ferramentas": {
+    "leitura": ["Read", "Glob", "Grep", "WebFetch", "WebSearch", "Skill", "Agent", "Task", "AskUserQuestion",
+                "TodoWrite", "ToolSearch", "ListMcpResourcesTool", "ReadMcpResourceTool"],
+    "gravacao": ["Write", "Edit", "MultiEdit", "NotebookEdit"],
+    "envio": ["SendMessage", "WebFetch"],
+    "delegacao": ["Agent", "Task"]
+  },
+  "envio_por_nome": {"prefixo": "mcp__", "contem": ["send", "post", "create", "update"]},
+  "campos": {
+    "arquivo": ["file_path", "notebook_path", "path"],
+    "conteudo": ["content", "new_string", "new_source", "message", "body", "text", "command"]
+  }
+}
