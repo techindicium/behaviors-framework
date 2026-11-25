@@ -1409,10 +1409,11 @@ def responder_com_modelo(rodada: Path, etapa: str, modelo, orcamento: int | None
 
 
 def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo, config: dict | None,
-               carregado_em: str) -> dict:
+               carregado_em: str, textos_individuais: bool = True) -> dict:
     """Passo 7: aplica as respostas do classificador (a 2ª passada junta um novo ao grupo de um novo anterior da
     rodada), grava as ocorrências, publica e apaga a pasta da rodada (que tem o texto mascarado). O resumo traz as
-    classes finais, para medir o `ja_no_catalogo` contra o `novo` (E5), e quantos a 2ª passada juntou."""
+    classes finais, para medir o `ja_no_catalogo` contra o `novo` (E5), e quantos a 2ª passada juntou.
+    Com `textos_individuais` desligado (a chave da Instalação), a ocorrência sai sem o trecho e sem o porquê."""
     rodada = Path(rodada)
     estado = ler_estado(estado_arquivo)
     # pessoas-10 da auditoria 0.12.2: o id da rodada (gravado quando ela abre; o dia não basta, A1 da 7a) vai ao
@@ -1458,6 +1459,10 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
         linhas.append(linha)
         riscos[linha["candidato_id"]] = riscos_da_linha(estado, linha, cand["risco_tipo"])
     textos = textos_da_descoberta(linhas, riscos, termos, tipos_criticos(config))
+    if not textos_individuais:
+        textos["desligados"] = sum(o.get(c) is not None for o in linhas for c in ("evidencia", "justificativa"))
+        for o in linhas:
+            o["evidencia"] = o["justificativa"] = None
     if linhas:
         destino.gravar_ocorrencias_descoberta(linhas)
     amostrados = _ler_json(rodada / "amostra.json") if (rodada / "amostra.json").is_file() else []

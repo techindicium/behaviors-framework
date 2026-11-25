@@ -211,6 +211,12 @@ A linha de cada candidato da descoberta cega numa conversa. É individual, como 
 - vencem pela `retencao.textos_dias` (180 no padrão), contados do `dia`. A linha fica, e o apagar a tira inteira;
 - o acesso é restrito, como o da `pessoa_ocorrencia` (o GUIA diz como).
 
+**A chave dos textos individuais** (`textos_individuais` na configuração do job; fase 5, decisão 4 do prompt do repositório): vale para as duas tabelas com texto (`tabelas_pessoas.TABELAS_COM_TEXTO`).
+- **ligada** (`true`, o padrão deste repositório): a `evidencia` e a `justificativa` entram, pelas regras acima;
+- **desligada** (`false`, a Instalação que promete só números somados, como o BEP): as duas saem nulas antes de qualquer conta, na `pessoa_ocorrencia` e na `descoberta_ocorrencia`, e o que já estava gravado vira nulo na rodada (`limpar_textos` com `TODOS_OS_TEXTOS`). A linha fica, com os códigos. O resumo traz só as contagens (`textos.desligados`, `textos_desligados`).
+
+O idioma das saídas é a chave `idioma` (`pt`, o padrão, ou `en`). Os textos de saída que o código monta moram em `textos/<idioma>.json` (`textos.py`); sem tradução, o `en` cai no `pt`.
+
 **A conversa inteira nunca entra nas tabelas.** A tabela da versão anterior, sem as três colunas, faz o job falhar sem apagar. Recriá-la é decisão do admin.
 
 **A descoberta sintética** (`descoberta_sintetica.py`) preenche essas linhas, para a demonstração, com padrões, formas, trechos e porquês fictícios, escolhidos por hash. O job a roda com `--sintetico S:P[:M]` só num destino sem descoberta de verdade, sem restrito **e** sem cadastro. Nunca com o cadastro fechado. Com `M` (de 1 a 12), a janela é de `M` meses inteiros, até 2026-11-30. Sem `M`, as linhas do sintético são as de antes.

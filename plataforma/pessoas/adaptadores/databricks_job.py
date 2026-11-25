@@ -67,6 +67,10 @@ def argumentos(argv=None):
     p.add_argument("--reler", choices=("sim", "nao"), default="nao")
     p.add_argument("--rejulgar", choices=("sim", "nao"), default="nao")
     p.add_argument("--texto-livre", choices=("nao",), default="nao")
+    # fase 5: a chave dos textos individuais (o trecho e o porquê; `nao` quando a Instalação promete só números) e o
+    # idioma das saídas; as duas são variáveis da implantação, e não da rodada
+    p.add_argument("--textos-individuais", choices=("sim", "nao"), default="sim")
+    p.add_argument("--idioma", choices=("pt", "en"), default="pt")
     # 3b: o armazenamento restrito (um volume), a retenção do histórico que a Instalação informa, o teto e o orçamento
     p.add_argument("--restrito")
     p.add_argument("--retencao-historico-horas", type=_inteiro)
@@ -109,6 +113,10 @@ def _fracao(texto: str) -> float | None:
 def _config(a) -> dict:
     """A configuração do `job.rodar` com o que veio nos parâmetros; o que não veio fica no padrão do job."""
     c = {}
+    if getattr(a, "textos_individuais", "sim") == "nao":
+        c["textos_individuais"] = False
+    if getattr(a, "idioma", "pt") != "pt":
+        c["idioma"] = a.idioma
     if a.teto_por_pessoa is not None:
         c["teto_por_pessoa"] = a.teto_por_pessoa
     if a.orcamento_conversas is not None:

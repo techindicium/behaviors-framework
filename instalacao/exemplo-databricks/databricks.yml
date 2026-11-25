@@ -79,6 +79,12 @@ variables:
   segredo_sal:
     description: A chave, no escopo, do sal do pseudônimo. Fixa na implantação.
     default: ""
+  textos_individuais:
+    description: O trecho e o porquê de cada ocorrência, sim ou nao (nao quando a Instalação promete só números somados). Fixa na implantação.
+    default: sim
+  idioma:
+    description: O idioma das saídas, pt ou en (en cai em pt enquanto não houver tradução). Fixo na implantação.
+    default: pt
 
 resources:
   jobs:
@@ -162,6 +168,10 @@ resources:
               - ${var.segredo_sal}
               - --texto-livre
               - nao
+              - --textos-individuais
+              - ${var.textos_individuais}
+              - --idioma
+              - ${var.idioma}
           environment_key: padrao
       environments:
         - environment_key: padrao
