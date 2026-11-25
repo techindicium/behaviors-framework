@@ -9,7 +9,9 @@ ordem, e cada parte falha sem esconder a outra (a falha vai ao resumo só com o 
    `capacitacao_exclusao_registro`, sem de quem era. Sem cadastro que se leia, nada é coletado nem carregado (o padrão
    é fechado), e o `--manual` sem cadastro falha antes de ler (B4). A limpeza do histórico da plataforma segue o
    registro, e não o cadastro: toda rodada a refaz até confirmar o expurgo (`limpar_pendentes`, B2-b.2);
-4. **a coleta** (parte 4, com `fontes` e o cadastro): para cada fonte, `fontes.interface.coletar` na janela que vai da
+4. **a coleta** (parte 4, com `fontes` e o cadastro). Fase 3: sem `fontes` dadas, a fonte sai da configuração
+   (`config["telemetria"]`: o adaptador de telemetria e, no genérico, o mapeamento; `fontes/configuracao.py`), e a
+   listagem é só das identidades do cadastro. Para cada fonte, `fontes.interface.coletar` na janela que vai da
    marca dela (`coleta:<NOME>`) a `fechadas_ate` = `carregado_em` − 24 horas. A conversa já julgada com o mesmo par
    (`versao_juiz`, `versao_catalogo`) é pulada. O `rejulgar` não pula e recua a coleta a `janela_dias`, sem a marca:
    o que a fonte ainda guarda volta ao juiz, e o mês com versões misturadas sai `mista` nos agregados. Qualquer exceção do adaptador vira a falha da
@@ -40,8 +42,9 @@ Fora da rodada, **`consulta_individual`**: só com o pedido completo, grava o ac
 
 O resumo só tem contagens: nenhum `pessoa_id`, nenhuma conversa, nenhum valor de linha.
 
-Linha de comando local (o dublê SQLite; a carga na plataforma é `adaptadores/<plataforma>_job.py`):
-`python -I job.py --sqlite <arquivo> [--sintetico 7:20] [--entrada <consolidado.jsonl>] [--manual <pasta>]
+Linha de comando local (o dublê, um adaptador de `adaptadores/` que grava num arquivo; a carga na plataforma é
+`adaptadores/<plataforma>_job.py`):
+`python -I job.py --destino <adaptador>:<arquivo> [--sintetico 7:20] [--entrada <consolidado.jsonl>] [--manual <pasta>]
  --em AAAA-MM-DD [--reler]`
 """
 
@@ -74,6 +77,7 @@ import nivel_observado  # noqa: E402
 import pratica as pratica_mod  # noqa: E402
 import semantica  # noqa: E402
 import tabelas_pessoas  # noqa: E402
+from fontes import configuracao as fontes_configuracao  # noqa: E402
 from fontes import interface as fontes_interface  # noqa: E402
 from fontes import sintetico  # noqa: E402
 
@@ -92,7 +96,9 @@ PADROES = {"teto_por_pessoa": 20, "orcamento_conversas": None, "janela_dias": 30
            "folga_dias": custo_rodada.preco.FOLGA_DIAS, "limiar_divergencia": custo_rodada.preco.DIVERGENCIA,
            # 3e: a configuração da descoberta (`termos_proibidos` e o endurecimento dos níveis de risco) e o orçamento
            # em tokens do modo automático por passo (nulo, sem teto)
-           "descoberta": None, "orcamento_tokens_descoberta": None}
+           "descoberta": None, "orcamento_tokens_descoberta": None,
+           # fase 3: onde está a telemetria ({adaptador, parametros, mapeamento}); nulo, nenhuma fonte de conversa
+           "telemetria": None}
 _DIA = re.compile(r"\d{4}-\d{2}-\d{2}")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -143,6 +149,12 @@ def sintetico_partes(texto: str) -> tuple[int, int, int | None]:
 def conversas_max_dos_meses(meses: int | None) -> int:
     """8 conversas por pessoa nos 3 meses de sempre; com mais meses, na mesma proporção."""
     return 8 if meses is None else max(8, -(-8 * meses // 3))
+
+
+def precisa_de_sal(cadastro, pratica) -> bool:
+    """Se a rodada tem pessoa a pseudonimizar: o cadastro (as pessoas, os pedidos de apagar e a coleta das fontes, que
+    só roda com ele) ou a prática. O sintético usa o sal fictício dele; a entrada e o manual já chegam pseudonimizados."""
+    return cadastro is not None or bool(pratica)
 
 
 def _reter_textos(destino, cfg: dict, carregado_em: str) -> int:
@@ -683,6 +695,18 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     if contrato.instante_utc(carregado_em) is None:
         raise ValueError("carregado_em deve ser uma data e hora")
     cfg = _config(config)
+    idioma = fontes_configuracao.textos.idioma_de(cfg)  # o idioma fora da lista recusa antes de gravar
+    # fase 3: a fonte pela configuração é montada só na parte da coleta (depois do cadastro e do expurgo): a telemetria
+    # recusada para a coleta e mais nada (crítica da fase 3)
+    telemetria = cfg.get("telemetria") if not fontes else None
+    # pendência do sal (fase 3): o sal é lido sempre que há pessoa a pseudonimizar (o cadastro, com a coleta, ou a
+    # prática), uma vez, antes de tudo; a falha fecha o cadastro (nada coletado) e a prática, sem o texto do erro
+    falha_do_sal = None
+    if sal is None and precisa_de_sal(cadastro, pratica):
+        try:
+            sal = cadastro_mod.ler_sal()
+        except Exception as e:
+            falha_do_sal = type(e).__name__
     restrito = Path(restrito) if restrito is not None else None
     destino.preparar()
     cat = catalogo.carregar(catalogo_pasta)
@@ -693,9 +717,10 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     resumo = {"fontes": {}, "pessoas": 0, "niveis": {}, "semantica": []}
     falhas: dict[str, str] = {}
     no_cadastro, ligacao, fechado, apagar, pedidos = None, None, False, set(), set()
-    if cadastro is not None:
+    if cadastro is not None and falha_do_sal:  # sem o sal, nada é pseudonimizado: o cadastro fecha
+        falhas["cadastro"], fechado = falha_do_sal, True
+    elif cadastro is not None:
         try:
-            sal = sal if sal is not None else cadastro_mod.ler_sal()
             resumo["cadastro"], ligacao, no_cadastro, apagar, pedidos = _parte_cadastro(destino, cadastro, sal,
                                                                                         carregado_em, restrito)
         except tabelas_pessoas.ErroDoDestino:
@@ -706,6 +731,11 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     # que começou, não terminou e saiu do cadastro deixa o job falho, no fim, depois das outras partes
     resumo["expurgo"] = destino.limpar_pendentes(carregado_em, None if fechado else pedidos)
     custo = None
+    if telemetria is not None and not fechado:
+        try:
+            fontes = fontes_configuracao.montar(telemetria, idioma=idioma)
+        except Exception as e:  # a mensagem pode trazer um caminho do mapeamento: só o tipo
+            falhas["coleta"] = type(e).__name__
     if fontes and not fechado:
         if ligacao is None:
             falhas["coleta"] = "sem cadastro: a coleta não roda"
@@ -869,9 +899,29 @@ def consulta_individual(destino, pedido, restrito, em: str | None = None) -> dic
 
 # ------------------------------------------------------------------------------------------------ linha de comando
 
+_DESTINO_LOCAL = re.compile(r"([a-z][a-z0-9_]{0,39}):(.+)", re.S)
+
+
+def destino_local(valor: str):
+    """O destino da linha de comando, `<adaptador>:<arquivo>`: o adaptador de `adaptadores/` que grava num arquivo
+    local (o dublê). O nome do destino fica no adaptador, não aqui."""
+    m = _DESTINO_LOCAL.fullmatch(valor or "")
+    if not m:
+        raise ValueError("o destino é <adaptador>:<arquivo>")
+    import importlib
+    try:
+        modulo = importlib.import_module(f"adaptadores.{m.group(1)}")
+    except ImportError:
+        raise ValueError("o destino não é um adaptador de adaptadores/") from None
+    if not isinstance(getattr(modulo, "Adaptador", None), type) \
+            or not issubclass(modulo.Adaptador, tabelas_pessoas.Destino):
+        raise ValueError("o destino não é um adaptador de adaptadores/")
+    return modulo.Adaptador({"arquivo": m.group(2), "texto_livre": "nao"})
+
+
 def argumentos(argv=None):
-    p = argparse.ArgumentParser(description="Carga local das tabelas de pessoas, no dublê SQLite.")
-    p.add_argument("--sqlite", required=True)
+    p = argparse.ArgumentParser(description="Carga local das tabelas de pessoas, num destino local (o dublê).")
+    p.add_argument("--destino", required=True, help="<adaptador>:<arquivo>, um adaptador de adaptadores/")
     p.add_argument("--sintetico")
     p.add_argument("--entrada")
     p.add_argument("--manual")
@@ -884,9 +934,8 @@ def argumentos(argv=None):
 
 def main(argv=None) -> int:
     a = argumentos(argv)
-    from adaptadores import sqlite
     try:
-        resumo = rodar(sqlite.Adaptador({"arquivo": a.sqlite, "texto_livre": "nao"}), sintetico_sp=a.sintetico,
+        resumo = rodar(destino_local(a.destino), sintetico_sp=a.sintetico,
                        entrada=a.entrada, manual=a.manual, restrito=a.restrito, em=a.em, catalogo_pasta=a.catalogo,
                        reler=a.reler)
     except (ValueError, OSError, tabelas_pessoas.ErroDoDestino) as e:

@@ -236,7 +236,8 @@ class Consolidado(unittest.TestCase):
         import importlib
         nomes = set()
         for arq in sorted((PESSOAS / "fontes").glob("*.py")):
-            if arq.stem not in ("__init__", "interface"):  # a interface (3a) não é adaptador
+            # a interface (3a) não é adaptador; a configuração e a sonda (fase 3 do framework) também não
+            if arq.stem not in ("__init__", "interface", "configuracao", "sonda"):
                 nomes.add(importlib.import_module(f"fontes.{arq.stem}").Adaptador.NOME)
         self.assertEqual(nomes, set(contrato.ADAPTADORES))
 

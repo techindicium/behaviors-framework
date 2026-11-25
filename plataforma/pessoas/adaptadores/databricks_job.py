@@ -13,8 +13,12 @@
 - **`--em`:** a data do cálculo do nível observado; sem ela, o dia de hoje em UTC.
 - **3b:** `--restrito` (o volume do armazenamento restrito; vazio deixa a retenção e as conversas de fora),
   `--retencao-historico-horas` (a retenção do histórico da Instalação; vale a maior entre ela e a da tabela),
-  `--teto-por-pessoa`, `--orcamento-conversas` e `--rejulgar`. O cadastro, as fontes de conversa e o `--manual`
-  (que exige o cadastro) ainda não ligam aqui: entram com o adaptador de cadastro da Instalação.
+  `--teto-por-pessoa`, `--orcamento-conversas` e `--rejulgar`.
+- **Fase 3, a coleta:** `--cadastro` (o JSON da lista de pessoas num volume, `cadastro.AdaptadorArquivo`) e
+  `--telemetria` (o JSON da configuração da telemetria num volume: o adaptador, os parâmetros e, no genérico, o
+  mapeamento; `fontes/configuracao.py`). Com os dois, o job lista as sessões de quem está no cadastro e busca só essas;
+  a telemetria sem o cadastro não liga. O sal sai do cofre (`--segredo-escopo` e `--segredo-sal`) sempre que há
+  pessoa a pseudonimizar (o cadastro ou a prática). O `--manual` continua fora daqui.
 - **3b-custo:** `--precos` (a cópia do `base/precos.json` num volume; vazio deixa o custo vazio), `--folga-dias` e
   `--limiar-divergencia`. O modelo do juiz ainda não liga aqui: a rodada grava a linha `sem_uso`.
 - **Saída:** o resumo do `job.rodar`, em JSON, só com contagens. Na falha, `CARGA: falhou (<fase>: <tipo>)` e o
@@ -48,11 +52,13 @@ def _este_arquivo() -> Path:
 AQUI = _este_arquivo()
 sys.path.insert(0, str(AQUI.parents[1]))  # plataforma/pessoas/
 
+import cadastro as cadastro_mod  # noqa: E402
 import custo_rodada  # noqa: E402
 import job  # noqa: E402
 import tabelas_pessoas  # noqa: E402
 from adaptadores import databricks  # noqa: E402
 from adaptadores import origem_github  # noqa: E402
+from fontes import configuracao  # noqa: E402
 
 VAR_TOKEN = "BEP_PRATICA_TOKEN"
 
@@ -80,6 +86,10 @@ def argumentos(argv=None):
     for nome in ("--pratica-repo", "--pratica-branch", "--pratica-contas", "--segredo-escopo", "--segredo-token",
                  "--segredo-sal"):
         p.add_argument(nome, default="")
+    # fase 3: o cadastro (um JSON num volume, lista de pessoas) e a configuração da telemetria (um JSON num volume:
+    # o adaptador, os parâmetros e, no genérico, o mapeamento). Vazios deixam a coleta fora
+    p.add_argument("--cadastro", default="")
+    p.add_argument("--telemetria", default="")
     a = p.parse_args(argv)
     if a.retencao_historico_horas is None:
         a.retencao_historico_horas = databricks.RETENCAO_PADRAO_HORAS
@@ -154,6 +164,25 @@ def ligar_pratica(a, ler_segredo) -> tuple[dict | None, str | None, bytes | None
     return {"origem": origem, "contas": contas}, token, sal
 
 
+def ligar_coleta(a) -> tuple:
+    """Fase 3: (o cadastro, a configuração da telemetria), cada um None quando o parâmetro vem vazio. A telemetria sem
+    o cadastro não liga: sem ele, ninguém está no escopo (`ValueError`, antes de ler)."""
+    cadastro = cadastro_mod.AdaptadorArquivo(a.cadastro) if getattr(a, "cadastro", "") else None
+    telemetria = configuracao.ler(a.telemetria) if getattr(a, "telemetria", "") else None
+    if telemetria is not None and cadastro is None:
+        raise ValueError("a telemetria precisa do cadastro: sem ele, ninguém está no escopo")
+    return cadastro, telemetria
+
+
+def ler_sal(a, ler_segredo) -> bytes:
+    """O sal do pseudônimo, do cofre (pendência do sal, fase 3): lido sempre que há pessoa a pseudonimizar, com ou
+    sem a prática. Faltando o cofre, `ValueError` com o nome do parâmetro, nunca com o valor."""
+    faltam = [n for n in ("segredo_escopo", "segredo_sal") if not getattr(a, n, "")]
+    if faltam or ler_segredo is None:
+        raise ValueError("o sal precisa de " + ", ".join(faltam or ["o cofre de segredos"]))
+    return segredo_limpo(ler_segredo(a.segredo_escopo, a.segredo_sal)).encode("utf-8")
+
+
 def rodar(a, executor, ler_segredo=None) -> dict:
     """O resumo; numa falha, {"falha": "<fase>: <tipo>"}."""
     try:
@@ -171,11 +200,20 @@ def rodar(a, executor, ler_segredo=None) -> dict:
     except Exception as e:  # o texto pode trazer o caminho ou um valor do cofre: só o tipo
         return {"falha": f"ligar a prática: {type(e).__name__}"}
     try:
+        cadastro, telemetria = ligar_coleta(a)
+        if sal is None and job.precisa_de_sal(cadastro, pratica):
+            sal = ler_sal(a, ler_segredo)
+    except Exception as e:  # o texto pode trazer o caminho ou um valor do cofre: só o tipo
+        return {"falha": f"ligar a coleta: {type(e).__name__}"}
+    config = _config(a)
+    if telemetria is not None:
+        config["telemetria"] = telemetria
+    try:
         if token is not None:
             os.environ[VAR_TOKEN] = token
         return job.rodar(destino, sintetico_sp=a.sintetico, entrada=a.entrada, em=em, reler=a.reler == "sim",
-                         rejulgar=a.rejulgar == "sim", restrito=a.restrito or None, config=_config(a),
-                         precos=precos, pratica=pratica, sal=sal)
+                         rejulgar=a.rejulgar == "sim", restrito=a.restrito or None, config=config,
+                         precos=precos, pratica=pratica, sal=sal, cadastro=cadastro)
     except tabelas_pessoas.ErroDoDestino as e:  # a mensagem é nossa: o rótulo da operação e os códigos do erro
         return {"falha": f"carga: ErroDoDestino: {e}"}
     except Exception as e:  # o texto pode trazer um valor de linha: só o tipo
@@ -189,7 +227,7 @@ def main(argv=None) -> int:
     from pyspark.sql import SparkSession  # só existe no Databricks
     spark = SparkSession.builder.getOrCreate()
     ler_segredo = None
-    if a.pratica_repo:  # D115: o cofre só quando a prática liga
+    if a.pratica_repo or a.cadastro:  # o cofre só quando há pessoa a pseudonimizar (a prática ou o cadastro)
         from pyspark.dbutils import DBUtils
         ler_segredo = DBUtils(spark).secrets.get
     resumo = rodar(a, databricks.ExecutorSpark(spark), ler_segredo)

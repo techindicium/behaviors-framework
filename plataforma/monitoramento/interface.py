@@ -30,7 +30,16 @@ Como se escreve um adaptador novo (D4: o nome da ferramenta só aparece no adapt
 6. erro de credencial vira `ErroDeAutenticacao`; resposta que não tem o formato esperado vira
    `RespostaForaDoFormato` (falha alto, nunca devolve lista parcial); o resto, `ErroDeFonte`;
 7. opcional (D107): `listar_registros_por_evento(evento, inicio, fim)` devolve os registros de um evento de **todas**
-   as sessões na janela, no mesmo contrato, para o `uso.chamadas_de_skill`. Sem ele, a operação sai `sem_dado`.
+   as sessões na janela, no mesmo contrato, para o `uso.chamadas_de_skill`. Sem ele, a operação sai `sem_dado`;
+8. a segunda operação de todo adaptador (fase 3 do framework): `listar_sessoes_do_usuario(identidade, inicio, fim)`
+   devolve as sessões de **uma** pessoa que têm registro na janela, `[{sessao, identidade, superficie, inicio, fim}]`,
+   sem conteúdo. O `identidade` de cada sessão é o dono que a ferramenta diz (nunca a identidade pedida copiada); a
+   sessão com dois donos sai com `identidade` nula, e o núcleo a deixa de fora. É o filtro do cadastro: a fonte das
+   pessoas (`plataforma/pessoas/fontes/telemetria.py`) só pede as sessões de quem está no cadastro.
+
+Os adaptadores de hoje: o de uma ferramenta de tracing de LLM (pela API), `otlp_arquivo` (o export OpenTelemetry em JSON, em
+arquivos) e `generico` (arquivos JSON ou JSONL guiados por um mapeamento; destino novo se resolve com configuração).
+Os de arquivo leem só a pasta que a configuração lhes dá, e nada de credencial; o núcleo continua sem ler arquivo.
 
 As operações de uso (`uso.py`): `uso` (os pedidos ao modelo de uma sessão, D106) e `chamadas_de_skill` (D107).
 """
@@ -66,6 +75,23 @@ class Fonte:
     def buscar_registros(self, sessao_claude: str, inicio: datetime, fim: datetime,
                          superficie: str | None) -> list:
         raise NotImplementedError
+
+    def listar_sessoes_do_usuario(self, identidade: str, inicio: datetime, fim: datetime) -> list:
+        """As sessões de uma pessoa na janela, sem conteúdo (regra 8 acima)."""
+        raise NotImplementedError
+
+
+def lista_por_usuario(fonte) -> bool:
+    """Se o adaptador tem, de fato, a listagem por pessoa: o método existe e não é o da base, que só recusa."""
+    metodo = getattr(fonte if isinstance(fonte, type) else type(fonte), "listar_sessoes_do_usuario", None)
+    return callable(metodo) and metodo is not Fonte.listar_sessoes_do_usuario
+
+
+def chave_de_identidade(valor) -> str | None:
+    """A identidade comparável: sem espaço nas pontas e em minúsculas (a mesma regra do cadastro); vazia vira None."""
+    if not isinstance(valor, str) or not valor.strip():
+        return None
+    return valor.strip().lower()
 
 
 def ler_hora(valor, onde: str = "hora") -> datetime:

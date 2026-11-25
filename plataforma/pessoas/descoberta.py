@@ -55,6 +55,7 @@ import shutil
 import unicodedata
 from pathlib import Path
 
+import contrato
 import mascara
 import modelo as modelo_mod
 
@@ -106,7 +107,7 @@ JUSTIFICATIVA_MAXIMA = 1000
 
 # E4: o sinal conta as marcas da máscara só no que a pessoa pôs
 SINAL = {"credencial": "[credencial]", "documento": "[documento]", "email": "[email]"}
-LEITURAS = ("Read",)
+
 # E2, revista na 3e-r1: o código de time que é palavra comum de área (sem acento, em minúsculas) é proibido só depois
 # de uma destas palavras de contexto; sozinho, ele aparece em qualquer paráfrase de trabalho ("fechamento financeiro")
 PALAVRAS_COMUNS_DE_AREA = {
@@ -191,9 +192,19 @@ def vezes(linhas: list[dict]) -> int:
     return sum(1 for ev in linhas[1:] if isinstance(ev, dict) and ev.get("tipo") == "mensagem_pessoa")
 
 
+def leituras() -> frozenset:
+    """As ferramentas que só leem, pelo perfil do assistente (fase 3: nenhum nome de ferramenta no núcleo): as de
+    `leitura` que não são também de gravação, delegação ou envio (a mesma ordem do `juiz_pessoas.efeito`)."""
+    f = contrato.perfil("assistente")["ferramentas"]
+    return frozenset(f["leitura"]) - frozenset(f["gravacao"] + f["delegacao"] + f["envio"])
+
+
 def _caminho_lido(ev: dict) -> str:
+    """O nome do arquivo que a leitura aponta, pelos campos de arquivo do perfil do assistente; vazio quando ela não
+    aponta arquivo (então não é a leitura de um arquivo que a pessoa pediu)."""
     entrada = ev.get("entrada") if isinstance(ev.get("entrada"), dict) else {}
-    caminho = entrada.get("file_path") or entrada.get("path")
+    caminho = next((entrada[c] for c in contrato.perfil("assistente")["campos"]["arquivo"]
+                    if isinstance(entrada.get(c), str) and entrada[c]), None)
     if not isinstance(caminho, str):
         resumo = ev.get("resumo") if isinstance(ev.get("resumo"), str) else ""
         caminho = resumo[len("arquivo: "):] if resumo.startswith("arquivo: ") else ""
@@ -205,6 +216,7 @@ def textos_da_pessoa(linhas: list[dict]) -> list[str]:
     escreveu antes (o arquivo que ela pediu para ler). Não conta o texto do assistente nem a ferramenta que ele chamou
     sozinho. Os anexos do `conversa/2` não trazem conteúdo (só tipo e quantos), então não há o que contar neles."""
     textos, falas, pedidas = [], [], set()
+    so_leem = leituras()
     for ev in linhas[1:]:
         if not isinstance(ev, dict):
             continue
@@ -212,7 +224,7 @@ def textos_da_pessoa(linhas: list[dict]) -> list[str]:
         if tipo == "mensagem_pessoa" and isinstance(ev.get("texto"), str):
             textos.append(ev["texto"])
             falas.append(ev["texto"].casefold())
-        elif tipo == "ferramenta" and ev.get("ferramenta") in LEITURAS and not ev.get("agent_id"):
+        elif tipo == "ferramenta" and ev.get("ferramenta") in so_leem and not ev.get("agent_id"):
             nome = _caminho_lido(ev).casefold()
             if nome and any(nome in f for f in falas):
                 pedidas.add(ev.get("tool_use_id"))

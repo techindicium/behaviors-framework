@@ -1,6 +1,7 @@
 """A fonte "telemetria" (M26, frente 3a; arquitetura §2.2): as conversas pela ferramenta de monitoramento.
 
-Usa um adaptador de `plataforma/monitoramento/` (a interface agnóstica da D55), que, além de `buscar_registros`, saiba
+O job a monta pela configuração (`fontes/configuracao.py`: o adaptador e, no genérico, o mapeamento). Usa um adaptador
+de `plataforma/monitoramento/` (a interface agnóstica da D55), que, além de `buscar_registros`, saiba
 listar as sessões de um usuário: `listar_sessoes_do_usuario(identidade, inicio, fim)` devolve
 `[{sessao, identidade, superficie, inicio, fim}]`. A listagem é uma chamada por identidade, só das do cadastro: o
 filtro é na própria fonte (`FILTRA_POR_USUARIO = "sim"`). Sem essa operação, a fonte recusa. O dono de cada sessão vem
@@ -39,7 +40,9 @@ class Adaptador(Fonte):
     FILTRA_POR_USUARIO = "sim"
 
     def __init__(self, monitor):
+        # fase 3: a listagem da base da interface só recusa; vale a do adaptador
         if not callable(getattr(monitor, "listar_sessoes_do_usuario", None)) \
+                or not _monitoramento().lista_por_usuario(monitor) \
                 or not callable(getattr(monitor, "buscar_registros", None)):
             raise FonteRecusada("o adaptador de monitoramento não lista as sessões por usuário: sem isso, a fonte "
                                 "entregaria a conversa de todos")

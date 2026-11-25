@@ -602,8 +602,8 @@ class Lugar(unittest.TestCase):
         self.assertTrue((MODULO / "adaptadores" / "langfuse.py").is_file(), "o adaptador de exemplo existe")
 
     def test_so_biblioteca_padrao(self):
-        permitidos = {"__future__", "argparse", "base64", "datetime", "importlib", "json", "os", "re", "sys", "urllib",
-                      "pathlib", "monitoramento"}
+        permitidos = {"__future__", "argparse", "base64", "datetime", "fnmatch", "importlib", "json", "os", "re", "sys",
+                      "urllib", "pathlib", "monitoramento"}
         for p in self.fontes():
             for no in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
                 nomes = [a.name for a in no.names] if isinstance(no, ast.Import) else \
@@ -612,11 +612,16 @@ class Lugar(unittest.TestCase):
                     self.assertIn(n.split(".")[0], permitidos, f"{p.name}: {n}")
 
     def test_nao_le_arquivo_nem_escreve_log(self):
+        """O núcleo não lê arquivo. Fase 3: os adaptadores de arquivo (`generico`, `otlp_arquivo`) leem a pasta de
+        eventos que a configuração lhes dá, e só eles; nenhum escreve, loga, imprime ou lê credencial."""
+        leem_arquivo = {"generico.py", "otlp_arquivo.py"}
         for p in self.fontes():
             texto = p.read_text(encoding="utf-8")
             codigo = re.sub(r'"""[\s\S]*?"""', "", texto)
-            for proibido in (r"(?<![.\w])open\(",r"read_text", r"read_bytes", r"write_text", r"write_bytes", r"\blogging\b",
-                             r"\bprint\(", r"dotenv", r"\.env\b", r"\bgetpass\b"):
+            leitura = () if p.name in leem_arquivo and p.parent.name == "adaptadores" else \
+                (r"(?<![.\w])open\(", r"read_text", r"read_bytes")
+            for proibido in leitura + (r"write_text", r"write_bytes", r"\blogging\b", r"\bprint\(", r"dotenv",
+                                       r"\.env\b", r"\bgetpass\b", r"(?<![.\w])open\("):
                 self.assertNotRegex(codigo, proibido, f"{p.name}: {proibido}")
 
     # D119: o `test_fora_do_plugin_e_do_pacote` (o monitoramento não vai no pacote do plugin) é do BEP e ficou lá.

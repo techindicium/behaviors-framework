@@ -10,8 +10,8 @@ Ele lê as conversas pela telemetria da empresa, mascara o texto, julga cada con
 
 | Pasta | O quê |
 |---|---|
-| `plataforma/pessoas/` | o núcleo: o catálogo `pessoas-v1` (10 behaviors), a máscara, o juiz, a descoberta cega (observador, cético, classificador), as tabelas, a supressão e o job |
-| `plataforma/monitoramento/` | a interface da telemetria, com um adaptador por destino; o nome da ferramenta só aparece no arquivo do adaptador |
+| `plataforma/pessoas/` | o núcleo: o catálogo `pessoas-v1` (10 behaviors), a máscara, o juiz, a descoberta cega (observador, cético, classificador), as tabelas, a supressão e o job. Os nomes do assistente e do plugin consumidor ficam em `perfis/`; os textos que alguém lê, em `textos/<idioma>.json` |
+| `plataforma/monitoramento/` | a interface da telemetria, com um adaptador por destino (a exportação OpenTelemetry em arquivo, o genérico guiado por um mapeamento JSON, o de rastreamento de modelos); o nome da ferramenta só aparece no arquivo do adaptador |
 | `medidor/` | o medidor do juiz contra o gabarito construído (`gabaritos/pessoas-v1/`) e o contrato `conversa/1` (`FORMATO.md`) |
 | `esquemas/` | os esquemas do que chega de fora: a prática e a descoberta que sobem pelo registro de um plugin |
 | `instalacao/` | o guia do admin (`GUIA.md`) e um exemplo de implantação numa plataforma de dados |

@@ -157,8 +157,8 @@ class Carga(unittest.TestCase):
     def test_linha_de_comando_so_contagens(self):
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
-            codigo = job.main(["--sqlite", str(self.arquivo), "--sintetico", "7:5", "--entrada", str(ENTRADA),
-                               "--em", EM])
+            codigo = job.main(["--destino", f"sqlite:{self.arquivo}", "--sintetico", "7:5", "--entrada",
+                               str(ENTRADA), "--em", EM])
         self.assertEqual(codigo, 0)
         texto = saida.getvalue()
         self.assertIsNone(HEX64.search(texto))
@@ -167,10 +167,20 @@ class Carga(unittest.TestCase):
     def test_linha_de_comando_falha_sem_texto(self):
         erro = io.StringIO()
         with contextlib.redirect_stderr(erro), contextlib.redirect_stdout(io.StringIO()):
-            codigo = job.main(["--sqlite", str(self.arquivo), "--entrada", str(self.pasta / "nao-existe.jsonl"),
-                               "--em", EM])
+            codigo = job.main(["--destino", f"sqlite:{self.arquivo}", "--entrada",
+                               str(self.pasta / "nao-existe.jsonl"), "--em", EM])
         self.assertEqual(codigo, 2)
         self.assertNotIn("nao-existe", erro.getvalue())
+
+    def test_o_destino_da_linha_de_comando_e_um_adaptador(self):
+        """Fase 3 (nomes fora do núcleo): o destino local vem por nome, de adaptadores/; o job não importa nenhum."""
+        for errado in ("sem-dois-pontos", "nao_existe:x.db", "origem_github:x.db", ":x.db"):
+            with self.subTest(errado):
+                erro = io.StringIO()
+                with contextlib.redirect_stderr(erro), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(job.main(["--destino", errado, "--sintetico", "7:5", "--em", EM]), 2)
+                self.assertNotIn("x.db", erro.getvalue())
+        self.assertFalse(self.arquivo.exists())
 
 
 class EntradaDaPlataforma(unittest.TestCase):

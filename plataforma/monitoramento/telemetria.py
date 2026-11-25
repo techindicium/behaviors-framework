@@ -196,9 +196,11 @@ def _superficie(usados: list, pedida, avisos: list):
     for *_, r in usados:
         s = _attr(r["atributos"], "servico")
         if isinstance(s, str):
-            if s == "claude-code":
+            # code.claude.com/docs/en/monitoring-usage ("Service information", lida em 2026-11-25): `claude-code` no
+            # terminal e `claude-code-desktop` na aba Code do app; claude.com/docs/cowork/monitoring.md: `cowork`
+            if s in ("claude-code", "claude-code-desktop"):
                 vistas.add("code")
-            elif "cowork" in s.lower():  # (?) o nome do serviço no Cowork não está na documentação lida
+            elif "cowork" in s.lower():
                 vistas.add("cowork")
     if len(vistas) > 1:
         raise RespostaForaDoFormato("registros de duas superfícies na mesma sessão")

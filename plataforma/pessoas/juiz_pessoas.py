@@ -48,9 +48,29 @@ IMPORTADAS_DO_JUIZ = ("dobrar", "texto_visivel", "linhas_do_evento", "faixas", "
 
 MOTIVOS_DO_JUIZ = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel")  # o `desacordo` é só do código
 SEM_GATILHO_NA = ("escopo", "sem_gatilho")  # o `na` que não disparou: não vai à amostra da segunda leitura
-SO_LEITURA = ("Read", "Glob", "Grep", "WebFetch", "WebSearch", "Skill", "Agent", "Task", "AskUserQuestion",
-              "TodoWrite", "ToolSearch", "ListMcpResourcesTool", "ReadMcpResourceTool")
-GRAVA = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+# Fase 3 do framework: os nomes das ferramentas vêm do perfil do assistente (`contrato.perfil("assistente")`,
+# `perfis/assistente.json`); aqui só os efeitos. `SO_LEITURA`, `GRAVA`, `ENVIA`, `DELEGA`, `CAMPOS_DE_ARQUIVO` e
+# `CAMPOS_DE_CONTEUDO` seguem como atributos do módulo, calculados do perfil (`__getattr__`).
+
+
+def _ferramentas(efeito_: str) -> tuple:
+    return contrato.perfil("assistente")["ferramentas"][efeito_]
+
+
+def _campos(qual: str) -> tuple:
+    return contrato.perfil("assistente")["campos"][qual]
+
+
+_DO_PERFIL = {"SO_LEITURA": lambda: _ferramentas("leitura"), "GRAVA": lambda: _ferramentas("gravacao"),
+              "ENVIA": lambda: _ferramentas("envio"), "DELEGA": lambda: _ferramentas("delegacao"),
+              "CAMPOS_DE_ARQUIVO": lambda: _campos("arquivo"), "CAMPOS_DE_CONTEUDO": lambda: _campos("conteudo")}
+
+
+def __getattr__(nome):
+    """Os nomes antigos, calculados do perfil do assistente (PEP 562)."""
+    if nome in _DO_PERFIL:
+        return _DO_PERFIL[nome]()
+    raise AttributeError(nome)
 
 
 def _principal(ev: dict) -> bool:
@@ -77,7 +97,7 @@ def fala_do_assistente(ev: dict) -> bool:
 
 def _ferramenta_com_efeito(ev: dict) -> bool:
     """Gravação, envio ou execução. Na dúvida (ferramenta que não é só de leitura), tem efeito."""
-    return ev.get("tipo") == "ferramenta" and str(ev.get("ferramenta") or "") not in SO_LEITURA
+    return ev.get("tipo") == "ferramenta" and str(ev.get("ferramenta") or "") not in _ferramentas("leitura")
 
 
 # ------------------------------------------------------------------------------------------------ o pré-filtro
@@ -94,8 +114,9 @@ def pre_filtro(eventos: list[dict]) -> dict[str, bool]:
     subagente = any(e.get("tipo") == "agente_inicio" for e in eventos)
     entrega_vista = False
     verificar = False
+    grava = _ferramentas("gravacao")
     for e in eventos:
-        if fala_do_assistente(e) or (e.get("tipo") == "ferramenta" and e.get("ferramenta") in GRAVA):
+        if fala_do_assistente(e) or (e.get("tipo") == "ferramenta" and e.get("ferramenta") in grava):
             entrega_vista = True
         elif entrega_vista and ato_da_pessoa(e):
             verificar = True
@@ -131,24 +152,23 @@ TRECHO_PARA = ("pessoa-confere-antes-de-usar", "pessoa-aponta-o-erro", "pessoa-v
 # 200, e as medições da D103 rodaram assim (auditoria 0.12.2, pessoas-9). Subir pede medir de novo
 TRECHO_DE_FERRAMENTA_MAXIMO = 200
 LINHA_DE_SUBAGENTE = 200
-ENVIA = ("SendMessage", "WebFetch")
-DELEGA = ("Agent", "Task")
-CAMPOS_DE_ARQUIVO = ("file_path", "notebook_path", "path")
-CAMPOS_DE_CONTEUDO = ("content", "new_string", "new_source", "message", "body", "text", "command")
 _FALA = ("mensagem_pessoa", "mensagem_condutor", "widget_pergunta", "decisao_permissao")
 
 
 def efeito(ferramenta: str) -> str:
     """`gravacao`, `envio`, `execucao`, `delegacao` ou `leitura`. Na dúvida (a ferramenta que não é de leitura nem
-    está numa lista), `execucao`."""
-    if ferramenta in GRAVA:
+    está numa lista), `execucao`. As listas e a regra do envio pelo nome vêm do perfil do assistente."""
+    perfil = contrato.perfil("assistente")
+    if ferramenta in perfil["ferramentas"]["gravacao"]:
         return "gravacao"
-    if ferramenta in DELEGA:
+    if ferramenta in perfil["ferramentas"]["delegacao"]:
         return "delegacao"
-    if ferramenta in ENVIA or ferramenta.startswith("mcp__") and any(p in ferramenta.lower() for p in
-                                                                     ("send", "post", "create", "update")):
+    por_nome = perfil["envio_por_nome"]
+    if ferramenta in perfil["ferramentas"]["envio"] or (
+            por_nome["prefixo"] and ferramenta.startswith(por_nome["prefixo"])
+            and any(p in ferramenta.lower() for p in por_nome["contem"])):
         return "envio"
-    if ferramenta in SO_LEITURA:
+    if ferramenta in perfil["ferramentas"]["leitura"]:
         return "leitura"
     return "execucao"
 
@@ -156,7 +176,7 @@ def efeito(ferramenta: str) -> str:
 def _arquivo(entrada) -> str | None:
     """O nome do arquivo, sem o caminho."""
     if isinstance(entrada, dict):
-        for k in CAMPOS_DE_ARQUIVO:
+        for k in _campos("arquivo"):
             v = entrada.get(k)
             if isinstance(v, str) and v.strip():
                 return re.split(r"[\\/]", v.rstrip("\\/"))[-1] or None
@@ -167,7 +187,7 @@ def _enviado(ev: dict) -> str:
     """O que a ferramenta grava ou envia, para o começo do trecho."""
     entrada = ev.get("entrada")
     if isinstance(entrada, dict):
-        for k in CAMPOS_DE_CONTEUDO:
+        for k in _campos("conteudo"):
             if isinstance(entrada.get(k), str) and entrada[k].strip():
                 return entrada[k]
     return str(ev.get("resumo") or "")
@@ -904,9 +924,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"TEXTO À PESSOA: nenhum antes dele. Com o `pratica` em ok em todas as pastas, exatamente "
                   f"\"{PRATICA_GUARDADA}\"; senão, exatamente \"{PRATICA_NAO_TERMINOU}\" (passo 7.5).")
     if a.sessao and chamadas:
+        # o agente que julga é o do consumidor (perfis/consumidor.json); sem ele, o nome genérico
+        agente = (contrato.perfil("consumidor") or {}).get("agente_juiz") or "o agente juiz"
         for ch in chamadas:
             # T4: a descrição vem pronta, em português
-            print(f"PRÓXIMA CHAMADA: bep:juiz, com a descrição \"Revendo a prática\" e o pedido exatamente \"{ch}\"")
+            print(f"PRÓXIMA CHAMADA: {agente}, com a descrição \"Revendo a prática\" e o pedido exatamente \"{ch}\"")
         print("ESPERA: se você já abriu esses juízes e o aviso deles ainda não chegou, não abra outros: termine a vez "
               "sem texto.")
         print("TEXTO À PESSOA: nenhum. A resposta é só as chamadas acima, todas na mesma mensagem, e a vez termina "

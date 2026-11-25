@@ -14,7 +14,7 @@ O superconjunto do `conversa/1` (o contrato do juiz de conduta, em `ferramentas/
 |---|---|
 | `esquema` | `"conversa/2"` |
 | `tipo` | `"cabecalho"` |
-| `chave` | a chave da D53, como no `conversa/1`. `superficie` é uma lista aberta: `code`, `cowork`, `chat`, `api`, `outra` (e `sintetico` só em teste) |
+| `chave` | a chave da D53, como no `conversa/1`. `superficie` é uma lista aberta: as do perfil do assistente (no padrão, `code`, `cowork`, `chat`, `api`; "Os perfis", abaixo), mais `outra` (e `sintetico` só em teste) |
 | `pessoa_id` | o pseudônimo, com 64 hexadecimais (`contrato.pessoa_id`), ou nulo. É nulo na sessão do BEP, porque ali nada sai da pasta e o plugin não calcula pseudônimo |
 | `aceite_ref` | opcional e ignorado: o módulo não tem aceite (2026-11-25). Um plugin consumidor (o BEP) pode mandar o dele; quando vem, só se confere o formato (`R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` ou `sintetico`), e nada vai às tabelas |
 | `fonte` | `{tipo, adaptador, versao_adaptador}`. O `tipo` é `telemetria`, `conversa_pronta`, `vereditos_prontos` ou `sintetico`. O nome da ferramenta só aparece em `adaptador` |
@@ -54,7 +54,7 @@ Os mesmos tipos e campos do `conversa/1`, com quatro mudanças:
 
 ### A etapa (D84)
 
-Cada evento leva a etapa da **última skill de etapa do BEP chamada até ele, inclusive o evento da própria chamada**:
+Cada evento leva a etapa da **última skill de etapa do plugin consumidor chamada até ele, inclusive o evento da própria chamada**. As skills, o prefixo e a skill que zera vêm do perfil do consumidor (`perfis/consumidor.json`, "Os perfis", abaixo); sem consumidor, nenhum evento tem etapa. No perfil padrão, o do BEP:
 
 | Skill | Etapa |
 |---|---|
@@ -214,3 +214,80 @@ A linha de cada candidato da descoberta cega numa conversa. É individual, como 
 **A conversa inteira nunca entra nas tabelas.** A tabela da versão anterior, sem as três colunas, faz o job falhar sem apagar. Recriá-la é decisão do admin.
 
 **A descoberta sintética** (`descoberta_sintetica.py`) preenche essas linhas, para a demonstração, com padrões, formas, trechos e porquês fictícios, escolhidos por hash. O job a roda com `--sintetico S:P[:M]` só num destino sem descoberta de verdade, sem restrito **e** sem cadastro. Nunca com o cadastro fechado. Com `M` (de 1 a 12), a janela é de `M` meses inteiros, até 2026-11-30. Sem `M`, as linhas do sintético são as de antes.
+
+## A telemetria (fase 3 do framework)
+
+A coleta lê as conversas da telemetria, pela interface de `plataforma/monitoramento` (`interface.Fonte`). Todo adaptador tem as duas operações:
+- `listar_sessoes_do_usuario(identidade, inicio, fim)`: as sessões de **uma** pessoa na janela, `[{sessao, identidade, superficie, inicio, fim}]`. O job a chama uma identidade por vez, só para quem está no cadastro;
+- `buscar_registros(sessao, inicio, fim)`: os eventos de uma sessão, que o `telemetria.montar` decodifica em `conversa/1` (níveis N1 a N3 e os códigos de `faltou`).
+
+Os adaptadores de hoje, em `plataforma/monitoramento/adaptadores/` (cada um cita no topo a documentação oficial do formato que lê):
+- `otlp_arquivo`: a exportação OpenTelemetry em arquivo (logs OTLP em JSON, como a telemetria do Claude Code e do Cowork emite; `resourceLogs → scopeLogs → logRecords`). A pessoa sai, na ordem, de `user.email`, `user.account_uuid`, `user.account_id` e `enduser.id`; a superfície, do `service.name`;
+- `generico`: qualquer JSON ou JSONL numa pasta, guiado pelo mapeamento abaixo;
+- o de rastreamento de modelos (o que já existia), que lista as sessões pelo `userId` do rastro (A_CONFIRMAR na Instalação de teste).
+
+**O texto só vem com a opção ligada.** Sem ela, a telemetria traz o evento sem o texto (`<REDACTED>` ou nada), e a conversa sai N1. A opção é do assistente e fica no perfil dele (`opcoes_de_conteudo`, em "Os perfis"); no do Claude: no Code, `OTEL_LOG_USER_PROMPTS=1` traz a fala da pessoa, e `OTEL_LOG_ASSISTANT_RESPONSES=1`, a resposta da IA; no Cowork, `otlpContentCapture` com `userPrompts` e `assistantResponses`. A sonda (`sonda-texto/1`, abaixo) diz qual falta.
+
+### `mapeamento-telemetria/1`: o mapeamento do adaptador genérico
+
+Um JSON; um destino novo é um mapeamento novo, sem código. Os caminhos são textos com `/` entre as chaves (`attributes/session.id`), ou listas de chaves; a chave numérica num nível que é lista é o índice.
+
+| Chave | O que é |
+|---|---|
+| `esquema` | `"mapeamento-telemetria/1"` |
+| `descricao` | opcional, texto livre |
+| `origem` | `{pasta, arquivos}`: a pasta (ou o parâmetro `pasta` do adaptador) e o padrão dos arquivos, relativo a ela (padrão `*.jsonl`, sem `..`). `.jsonl` e `.ndjson` são um objeto por linha; `.json`, um valor só ou um objeto por linha |
+| `lista` | opcional: o caminho da lista de eventos dentro de cada objeto |
+| `campos` | `sessao`, `pessoa` (um caminho ou uma lista; vale o primeiro que vier) e `hora`, obrigatórios; **um** de `papel` (com `papeis`) ou `evento` (o nome do evento como a telemetria do Claude o diz); opcionais `texto`, `ferramenta`, `entrada`, `saida`, `sucesso`, `sequencia`, `superficie`, `atributos` (um objeto que passa inteiro) e `extras` (`{atributo: caminho}`) |
+| `papeis` | com `campos.papel`: `{pessoa: [...], ia: [...], ferramenta: [...]}`, os valores do campo em cada papel. O mesmo valor em dois papéis é recusado; o valor fora vira `outro`, que o núcleo conta e deixa de fora |
+| `hora` | `iso` (padrão), `unix_s`, `unix_ms` ou `unix_ns` |
+| `superficie` | `{fixa: <superfície>}` ou `{valores: {<valor do campo>: <superfície>}}` (este pede `campos.superficie`) |
+
+Registro sem sessão é de outro sinal e fica de fora; com sessão e sem hora legível, a leitura falha alto. Nenhuma mensagem de erro leva valor de campo: só a chave, o arquivo e a linha. Uma sessão com duas pessoas diferentes no mesmo campo sai sem identidade, e a coleta a deixa de fora.
+
+### A configuração da telemetria
+
+Na configuração do job, a chave `telemetria` (ou um arquivo JSON com ela, o parâmetro `telemetria` do job):
+
+| Chave | O que é |
+|---|---|
+| `adaptador` | o nome de um arquivo de `plataforma/monitoramento/adaptadores/` |
+| `parametros` | os argumentos do adaptador (a pasta, os **nomes** das variáveis da credencial, `var_*`). Um parâmetro com cara de segredo (token, senha, chave...) que não comece por `var_` recusa a configuração, sem dizer o valor |
+| `mapeamento` | só do `generico`, e nele obrigatório: o `mapeamento-telemetria/1`, inline ou num arquivo (o caminho relativo parte da pasta do arquivo da configuração) |
+
+E a chave `idioma` da configuração (`pt` no padrão; `en` aceito, com volta ao `pt` no texto que ainda não tem tradução) escolhe o arquivo de `textos/` das mensagens que uma pessoa ou a empresa leem.
+
+Com a `telemetria` e o cadastro, o job monta a fonte (`fontes/configuracao.montar`), lista as sessões de cada identidade do cadastro (com as `outras`) e busca só essas. A telemetria sem o cadastro não liga: sem cadastro, nada é coletado. A fonte é montada na parte da coleta, depois do cadastro e do expurgo: a configuração recusada (ou o mapeamento que não se lê) falha só a coleta (`falhas.coleta`, só o tipo do erro), e o cadastro, o apagar e o expurgo rodam. **O sal** do pseudônimo é lido sempre que há pessoa a pseudonimizar (o cadastro ou a prática); sem ele, o cadastro fecha e nada é coletado.
+
+### `sonda-texto/1`: a prova de que o texto vem
+
+`fontes/sonda.sondar(monitor, identidade, inicio, fim, idioma)` lê até 5 sessões da pessoa e confere se vêm **as duas** falas: a da pessoa e a resposta da IA. Devolve `{esquema, ok, fala_da_pessoa, resposta_da_ia, sessoes_lidas, superficie, ligar, mensagem}`: as duas falas dizem o que veio, e `ligar`, qual opção da telemetria ligar, pela superfície, lida do perfil do assistente (`opcoes_de_conteudo`; a superfície fora do perfil leva as de todas; sem opção no perfil, `ligar` vem vazio e a mensagem diz só que falta ligar o texto); a `mensagem` vem dos textos, no idioma da configuração. Nunca leva o texto da conversa nem a identidade.
+
+## Os perfis (fase 3 do framework)
+
+O núcleo não tem nome de ferramenta, de superfície de produto nem de plugin. Vêm de dois arquivos em `perfis/`, lidos na primeira vez que se usam (`contrato.perfil`), e trocáveis por `contrato.usar_perfis`:
+
+**`perfil-assistente/1`** (`perfis/assistente.json`, o do Claude):
+
+| Chave | O que é |
+|---|---|
+| `superficies` | as superfícies do assistente; o núcleo soma `outra` e `sintetico` |
+| `ferramentas` | `{leitura, gravacao, envio, delegacao}`, cada uma a lista dos nomes. O efeito é conferido nessa ordem: gravação, delegação, envio, leitura; o nome fora de todas é `execucao` (na dúvida, tem efeito) |
+| `envio_por_nome` | `{prefixo, contem}`: a ferramenta com o prefixo e uma das palavras no nome é envio |
+| `campos` | `{arquivo, conteudo}`: os campos da entrada da ferramenta com o nome do arquivo e com o que ela grava ou envia |
+| `opcoes_de_conteudo` | opcional: `{fala_da_pessoa, resposta_da_ia}`, cada um `{superfície do perfil: [opção]}`, o que ligar na telemetria do assistente para o texto vir (a sonda do texto lê daqui), mais uma `descricao` com as fontes |
+
+Quem lê o perfil do assistente, além do `contrato` e do `juiz_pessoas`: o `juiz_comum._teto` (a `delegacao`: o pedido ao subagente vai com o teto da fala), a `descoberta` (as ferramentas que só leem, `leitura` menos as de gravação, delegação e envio, e os `campos.arquivo`: o resultado da leitura de um arquivo que a pessoa nomeou conta como dela), a sonda do texto (`opcoes_de_conteudo`) e o sintético (a superfície fora do perfil sai `outra`). Uma guarda (`test_m26_perfis.Guarda`) recusa nome do perfil em todo `.py` do módulo fora de `adaptadores/`, com as exceções listadas e o motivo de cada uma.
+
+**`perfil-consumidor/1`** (`perfis/consumidor.json`, o do BEP):
+
+| Chave | O que é |
+|---|---|
+| `prefixo` | o prefixo das skills do plugin (`<plugin>:`); o comando digitado é `/<prefixo><skill>` |
+| `etapas` | `{skill: etapa de 1 a 6}` (a tabela da D84, acima) |
+| `retomar` | a skill que zera a etapa, ou nulo |
+| `agente_juiz` | o agente que o modo de sessão do juiz de pessoas manda abrir, ou nulo |
+
+Sem consumidor (`usar_perfis(consumidor=False)`), nenhum evento tem etapa. Os nomes antigos (`contrato.SUPERFICIES`, `ETAPA_DA_SKILL`, `RETOMAR`, `PREFIXO_BEP`, `COMANDO_BEP`; `juiz_pessoas.SO_LEITURA`, `GRAVA`, `ENVIA`, `DELEGA`, `CAMPOS_DE_ARQUIVO`, `CAMPOS_DE_CONTEUDO`) seguem como atributos, calculados dos perfis; com os perfis padrão, os valores são os de antes, e o `consolidado-pessoa/1` e o `conversa/2` de antes continuam aceitos. Perfil fora do formato é recusado (`PerfilRecusado`) dizendo o campo, nunca o valor.
+
+**Toda cópia do módulo leva `perfis/`** ao lado do `contrato.py` (`contrato.ARQUIVOS_DOS_PERFIS`), inclusive a cópia que o pacote de um plugin consumidor leva: não há padrão embutido, de propósito, porque os nomes voltariam ao núcleo. Sem o arquivo, o primeiro uso falha alto (`PerfilRecusado`, dizendo `perfis/<qual>.json`). Um teste (`test_m26_perfis.Copia`) monta as peças do pacote numa pasta à parte e prova os dois lados.
