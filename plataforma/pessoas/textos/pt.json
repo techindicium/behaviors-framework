@@ -6,7 +6,8 @@
       "falta": "A telemetria não traz {o_que} ({sessoes} sessão(ões) lida(s)). Ligue: {ligar}. Depois, abra uma conversa nova e rode a sonda de novo. A configuração para aqui até os dois lados virem.",
       "fala_da_pessoa": "a fala da pessoa",
       "resposta_da_ia": "a resposta da IA",
-      "e": " nem "
+      "e": " nem ",
+      "sem_opcao_no_perfil": "a opção que traz o texto na telemetria do assistente (o perfil do assistente não diz qual; veja a documentação de monitoramento dele)"
     },
     "configuracao": {
       "sem_adaptador": "A configuração da telemetria precisa do adaptador (um de: {adaptadores}).",

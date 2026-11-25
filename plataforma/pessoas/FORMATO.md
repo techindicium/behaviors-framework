@@ -226,7 +226,7 @@ Os adaptadores de hoje, em `plataforma/monitoramento/adaptadores/` (cada um cita
 - `generico`: qualquer JSON ou JSONL numa pasta, guiado pelo mapeamento abaixo;
 - o de rastreamento de modelos (o que já existia), que lista as sessões pelo `userId` do rastro (A_CONFIRMAR na Instalação de teste).
 
-**O texto só vem com a opção ligada.** Sem ela, a telemetria traz o evento sem o texto (`<REDACTED>` ou nada), e a conversa sai N1. No Code: `OTEL_LOG_USER_PROMPTS=1` traz a fala da pessoa, e `OTEL_LOG_ASSISTANT_RESPONSES=1`, a resposta da IA. No Cowork: `otlpContentCapture` com `userPrompts` e `assistantResponses`. A sonda (`sonda-texto/1`, abaixo) diz qual falta.
+**O texto só vem com a opção ligada.** Sem ela, a telemetria traz o evento sem o texto (`<REDACTED>` ou nada), e a conversa sai N1. A opção é do assistente e fica no perfil dele (`opcoes_de_conteudo`, em "Os perfis"); no do Claude: no Code, `OTEL_LOG_USER_PROMPTS=1` traz a fala da pessoa, e `OTEL_LOG_ASSISTANT_RESPONSES=1`, a resposta da IA; no Cowork, `otlpContentCapture` com `userPrompts` e `assistantResponses`. A sonda (`sonda-texto/1`, abaixo) diz qual falta.
 
 ### `mapeamento-telemetria/1`: o mapeamento do adaptador genérico
 
@@ -261,7 +261,7 @@ Com a `telemetria` e o cadastro, o job monta a fonte (`fontes/configuracao.monta
 
 ### `sonda-texto/1`: a prova de que o texto vem
 
-`fontes/sonda.sondar(monitor, identidade, inicio, fim, idioma)` lê até 5 sessões da pessoa e confere se vêm **as duas** falas: a da pessoa e a resposta da IA. Devolve `{esquema, ok, fala_da_pessoa, resposta_da_ia, sessoes_lidas, superficie, ligar, mensagem}`: as duas falas dizem o que veio, e `ligar`, qual opção da telemetria ligar, pela superfície (as duas superfícies, quando ela não é conhecida); a `mensagem` vem dos textos, no idioma da configuração. Nunca leva o texto da conversa nem a identidade.
+`fontes/sonda.sondar(monitor, identidade, inicio, fim, idioma)` lê até 5 sessões da pessoa e confere se vêm **as duas** falas: a da pessoa e a resposta da IA. Devolve `{esquema, ok, fala_da_pessoa, resposta_da_ia, sessoes_lidas, superficie, ligar, mensagem}`: as duas falas dizem o que veio, e `ligar`, qual opção da telemetria ligar, pela superfície, lida do perfil do assistente (`opcoes_de_conteudo`; a superfície fora do perfil leva as de todas; sem opção no perfil, `ligar` vem vazio e a mensagem diz só que falta ligar o texto); a `mensagem` vem dos textos, no idioma da configuração. Nunca leva o texto da conversa nem a identidade.
 
 ## Os perfis (fase 3 do framework)
 
@@ -275,6 +275,9 @@ O núcleo não tem nome de ferramenta, de superfície de produto nem de plugin. 
 | `ferramentas` | `{leitura, gravacao, envio, delegacao}`, cada uma a lista dos nomes. O efeito é conferido nessa ordem: gravação, delegação, envio, leitura; o nome fora de todas é `execucao` (na dúvida, tem efeito) |
 | `envio_por_nome` | `{prefixo, contem}`: a ferramenta com o prefixo e uma das palavras no nome é envio |
 | `campos` | `{arquivo, conteudo}`: os campos da entrada da ferramenta com o nome do arquivo e com o que ela grava ou envia |
+| `opcoes_de_conteudo` | opcional: `{fala_da_pessoa, resposta_da_ia}`, cada um `{superfície do perfil: [opção]}`, o que ligar na telemetria do assistente para o texto vir (a sonda do texto lê daqui), mais uma `descricao` com as fontes |
+
+Quem lê o perfil do assistente, além do `contrato` e do `juiz_pessoas`: o `juiz_comum._teto` (a `delegacao`: o pedido ao subagente vai com o teto da fala), a `descoberta` (as ferramentas que só leem, `leitura` menos as de gravação, delegação e envio, e os `campos.arquivo`: o resultado da leitura de um arquivo que a pessoa nomeou conta como dela), a sonda do texto (`opcoes_de_conteudo`) e o sintético (a superfície fora do perfil sai `outra`). Uma guarda (`test_m26_perfis.Guarda`) recusa nome do perfil em todo `.py` do módulo fora de `adaptadores/`, com as exceções listadas e o motivo de cada uma.
 
 **`perfil-consumidor/1`** (`perfis/consumidor.json`, o do BEP):
 

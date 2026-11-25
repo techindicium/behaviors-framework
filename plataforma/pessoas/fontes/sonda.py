@@ -3,13 +3,9 @@
 Lê um registro real (nos testes, fictício) pela mesma interface da coleta (`monitoramento.interface.buscar_conversa`)
 e confirma os dois lados. Sem os dois, diz qual opção da telemetria ligar, e a configuração para ali.
 
-**A telemetria do Claude não traz o texto por padrão** (https://code.claude.com/docs/en/monitoring-usage e
-https://claude.com/docs/cowork/monitoring.md, lidas em 2026-11-25):
-- no Code, a fala da pessoa (`prompt` do `user_prompt`) só vem com `OTEL_LOG_USER_PROMPTS=1`, e a resposta
-  (`response` do `assistant_response`) vem como `<REDACTED>` sem `OTEL_LOG_ASSISTANT_RESPONSES=1` (que, sem valor,
-  segue o `OTEL_LOG_USER_PROMPTS`);
-- no Cowork, as duas vêm pela chave gerenciada `otlpContentCapture` do app, com `userPrompts` (que traz também a
-  resposta) ou `assistantResponses`.
+**A telemetria de um assistente pode não trazer o texto por padrão.** A opção que o traz é do assistente, e não do
+núcleo: vem do perfil do assistente (`opcoes_de_conteudo`, por lado e por superfície; `FORMATO.md`, "Os perfis"), onde
+estão também as fontes oficiais. Sem a opção no perfil, a mensagem diz só que falta ligar o texto na telemetria.
 
 A saída nunca leva texto da conversa nem identidade: só se veio cada lado, quantas sessões foram lidas, as opções a
 ligar e a mensagem (de `textos/<idioma>.json`, `telemetria.sonda.*`).
@@ -26,16 +22,10 @@ for _p in (_PESSOAS, _PLATAFORMA):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
+import contrato  # noqa: E402
 import textos  # noqa: E402
 
 ESQUEMA = "sonda-texto/1"
-# o lado que falta → a opção da telemetria que o traz, por superfície (a desconhecida leva as duas)
-OPCOES = {
-    "fala_da_pessoa": {"code": ["OTEL_LOG_USER_PROMPTS=1"],
-                       "cowork": ["otlpContentCapture com userPrompts"]},
-    "resposta_da_ia": {"code": ["OTEL_LOG_ASSISTANT_RESPONSES=1"],
-                       "cowork": ["otlpContentCapture com assistantResponses"]},
-}
 MAXIMO_DE_SESSOES = 5
 
 
@@ -49,7 +39,9 @@ def _lados(eventos: list) -> tuple[bool, bool]:
 
 
 def _opcoes(lado: str, superficie) -> list:
-    por_sup = OPCOES[lado]
+    """A opção que traz o lado, pelo perfil do assistente: a da superfície; a superfície fora do perfil leva as de
+    todas (em ordem de nome); sem opção no perfil, nenhuma."""
+    por_sup = contrato.perfil("assistente")["opcoes_de_conteudo"][lado]
     if superficie in por_sup:
         return list(por_sup[superficie])
     return [o for s in sorted(por_sup) for o in por_sup[s]]
@@ -71,7 +63,8 @@ def resultado(pessoa: bool, ia: bool, sessoes: int, superficie=None, idioma: str
         faltam = [textos.texto(f"telemetria.sonda.{lado}", idioma)
                   for lado, veio in (("fala_da_pessoa", pessoa), ("resposta_da_ia", ia)) if not veio]
         mensagem = textos.texto("telemetria.sonda.falta", idioma, sessoes=sessoes,
-                                o_que=textos.texto("telemetria.sonda.e", idioma).join(faltam), ligar="; ".join(ligar))
+                                o_que=textos.texto("telemetria.sonda.e", idioma).join(faltam),
+                                ligar="; ".join(ligar) or textos.texto("telemetria.sonda.sem_opcao_no_perfil", idioma))
     return {"esquema": ESQUEMA, "ok": ok, "fala_da_pessoa": pessoa, "resposta_da_ia": ia, "sessoes_lidas": sessoes,
             "superficie": superficie, "ligar": ligar, "mensagem": mensagem}
 

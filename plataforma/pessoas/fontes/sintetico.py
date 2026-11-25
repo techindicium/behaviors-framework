@@ -215,6 +215,7 @@ def gerar(semente: int, pessoas: int, juizes: int = 4, conversas_max: int = 8,
     comps = catalogo.carregar()
     versao = comps[0]["versao_catalogo"]
     linhas: list[dict] = []
+    aceitas = set(contrato.superficies())  # com outro perfil do assistente, a superfície fora dele sai `outra`
     for p in range(1, pessoas + 1):
         pid = contrato.pessoa_id(identificador(semente, p), SAL)
         for c in range(1, rng.randint(1, conversas_max) + 1):
@@ -227,7 +228,8 @@ def gerar(semente: int, pessoas: int, juizes: int = 4, conversas_max: int = 8,
             dimensoes = sorted(rng.sample(contrato.DIMENSOES, rng.randint(1, 4)), key=contrato.DIMENSOES.index)
             linhas.append({
                 "esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "conversa", "conversa_id": cid, "pessoa_id": pid,
-                "superficie": superficie, "fonte_tipo": "sintetico", "adaptador": "sintetico",
+                "superficie": superficie if superficie in aceitas else "outra",
+                "fonte_tipo": "sintetico", "adaptador": "sintetico",
                 "contexto_bep": bep, "degrau": degrau, "eventos": eventos, "dimensoes_com_gatilho": dimensoes,
                 "julgado_em": f"{dia.isoformat()}T18:00:00Z", "dia": dia.isoformat(), "versao_catalogo": versao,
                 "versao_juiz": VERSAO_JUIZ, "juizes": juizes, "estado": "julgada", "nivel_fonte": "N2",

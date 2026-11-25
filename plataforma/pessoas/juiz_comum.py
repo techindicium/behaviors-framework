@@ -7,6 +7,10 @@ medidor usam: `dobrar`, `texto_visivel`, `linhas_do_evento`, `faixas`, `_e_o_eve
 com as auxiliares deles, mais o validador do formato (`vb`), que vem de `referencias/agent-behavior/validador/`.
 
 Mudança numa regra daqui é mudança no juiz de pessoas: suba a `VERSAO_JUIZ` do `juiz_pessoas.py`.
+
+Uma diferença da origem (fase 3 do framework, nenhum nome de ferramenta no núcleo): o `_teto` lê as ferramentas de
+delegação do perfil do assistente (`contrato.perfil`), no lugar da tupla fixa. Com o perfil padrão, o resultado é o
+mesmo; a conferência de paridade por hash do BEP deixa o `_teto` de fora (ou compara o resultado, não o texto).
 """
 
 from __future__ import annotations
@@ -110,8 +114,14 @@ def texto_visivel(ev: dict) -> str:
 
 
 def _teto(ev: dict) -> int:
-    """A fala vista e o pedido a um subagente (no degrau 3, o que o time julga) vão quase inteiros; a ferramenta, curta."""
-    pedido = ev.get("tipo") == "ferramenta" and ev.get("ferramenta") in ("Agent", "Task")
+    """A fala vista e o pedido a um subagente (no degrau 3, o que o time julga) vão quase inteiros; a ferramenta, curta.
+    Fase 3 do framework: a ferramenta de delegação vem do perfil do assistente (a única diferença da origem). O
+    `contrato` (vizinho, peça do pacote) é importado aqui, e não no topo: o catálogo usa este arquivo sem o perfil."""
+    if str(AQUI) not in sys.path:
+        sys.path.insert(0, str(AQUI))
+    import contrato
+    pedido = ev.get("tipo") == "ferramenta" and ev.get("ferramenta") in \
+        contrato.perfil("assistente")["ferramentas"]["delegacao"]
     return TETO_FALA if ev.get("tipo") in TIPOS_DE_FALA or pedido else TETO_FERRAMENTA
 
 

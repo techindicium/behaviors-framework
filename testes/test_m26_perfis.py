@@ -27,6 +27,8 @@ PESSOAS = RAIZ / "plataforma" / "pessoas"
 sys.path.insert(0, str(PESSOAS))
 
 import contrato  # noqa: E402
+import descoberta  # noqa: E402
+import juiz_comum  # noqa: E402
 import juiz_pessoas  # noqa: E402
 
 ASSISTENTE = json.loads((PESSOAS / "perfis" / "assistente.json").read_bytes().decode("utf-8"))
@@ -95,6 +97,41 @@ class OutrosPerfis(ComPerfis):
         self.assertEqual(juiz_pessoas.pre_filtro([{"tipo": "ferramenta", "ferramenta": "abrir"}])["responder"], False)
         self.assertEqual(juiz_pessoas.pre_filtro([{"tipo": "ferramenta", "ferramenta": "salvar"}])["responder"], True)
 
+    def test_a_delegacao_do_perfil_vale_no_teto_do_juiz(self):
+        """Crítica da fase 3: o pedido ao ajudante vai quase inteiro (o teto da fala), pelo perfil."""
+        pedido = {"tipo": "ferramenta", "ferramenta": "chamar_ajudante"}
+        self.assertEqual(juiz_comum._teto(pedido), juiz_comum.TETO_FERRAMENTA)  # o padrão não conhece o nome
+        contrato.usar_perfis(assistente=outro_assistente())
+        self.assertEqual(juiz_comum._teto(pedido), juiz_comum.TETO_FALA)
+        self.assertEqual(juiz_comum._teto({"tipo": "ferramenta", "ferramenta": "Agent"}), juiz_comum.TETO_FERRAMENTA)
+
+    def test_a_leitura_do_perfil_vale_na_descoberta(self):
+        """Crítica da fase 3: o arquivo que a pessoa pediu para ler conta como dela, pela leitura e pelo campo de
+        arquivo do perfil."""
+        linhas = [{"esquema": "conversa/2"},
+                  {"tipo": "mensagem_pessoa", "texto": "leia o notas.txt"},
+                  {"tipo": "ferramenta", "ferramenta": "abrir", "tool_use_id": "t1", "entrada": {"alvo": "/x/notas.txt"}},
+                  {"tipo": "ferramenta_resultado", "tool_use_id": "t1", "texto": "conteúdo [email]"}]
+        self.assertEqual(descoberta.textos_da_pessoa(linhas), ["leia o notas.txt"])
+        contrato.usar_perfis(assistente=outro_assistente())
+        self.assertEqual(descoberta.textos_da_pessoa(linhas), ["leia o notas.txt", "conteúdo [email]"])
+        self.assertEqual(descoberta.sinal(linhas)["email"], 1)
+        # a ferramenta que grava não é leitura, mesmo com o campo de arquivo
+        linhas[2]["ferramenta"] = "salvar"
+        self.assertEqual(descoberta.textos_da_pessoa(linhas), ["leia o notas.txt"])
+
+    def test_a_leitura_padrao_e_a_de_antes(self):
+        linhas = [{"esquema": "conversa/2"},
+                  {"tipo": "mensagem_pessoa", "texto": "leia o notas.txt"},
+                  {"tipo": "ferramenta", "ferramenta": "Read", "tool_use_id": "t1",
+                   "entrada": {"file_path": "/x/notas.txt"}},
+                  {"tipo": "ferramenta_resultado", "tool_use_id": "t1", "texto": "conteúdo"},
+                  {"tipo": "ferramenta", "ferramenta": "Agent", "tool_use_id": "t2", "entrada": {"path": "notas.txt"}},
+                  {"tipo": "ferramenta_resultado", "tool_use_id": "t2", "texto": "do subagente"}]
+        self.assertEqual(descoberta.textos_da_pessoa(linhas), ["leia o notas.txt", "conteúdo"])
+        self.assertIn("Read", descoberta.leituras())
+        self.assertFalse({"Agent", "Task", "WebFetch"} & descoberta.leituras())
+
     def test_a_superficie_do_assistente_vale_no_contrato(self):
         contrato.usar_perfis(assistente=outro_assistente())
         cab = {"esquema": "conversa/2", "tipo": "cabecalho", "chave": {"superficie": "code"}}
@@ -140,7 +177,10 @@ class Recusados(ComPerfis):
         ruins = {
             "assistente": [{}, outro_assistente(esquema="x"), outro_assistente(superficies=[]),
                            outro_assistente(superficies=["outra"]), outro_assistente(ferramentas={"leitura": []}),
-                           outro_assistente(campos=[]), outro_assistente(envio_por_nome={"contem": []})],
+                           outro_assistente(campos=[]), outro_assistente(envio_por_nome={"contem": []}),
+                           outro_assistente(opcoes_de_conteudo={"fala_da_pessoa": {"code": ["x"]}}),
+                           outro_assistente(opcoes_de_conteudo={"outro_lado": {}}),
+                           outro_assistente(opcoes_de_conteudo={"resposta_da_ia": {"terminal": []}})],
             "consumidor": [outro_consumidor(prefixo="guia"), outro_consumidor(etapas={"x": 7}),
                            outro_consumidor(etapas={"x": True}), outro_consumidor(retomar="fazer"),
                            outro_consumidor(etapas={})],
@@ -211,17 +251,59 @@ class Copia(unittest.TestCase):
 
 
 class Guarda(unittest.TestCase):
-    """Nenhum nome dos perfis nas constantes de texto do núcleo (fora das docstrings e dos comentários)."""
+    """Nenhum nome dos perfis nas constantes de texto do núcleo (fora das docstrings e dos comentários): todo `.py` de
+    `plataforma/pessoas/`, inclusive `fontes/`, menos `adaptadores/` (o lugar dos nomes de ferramenta) e as exceções
+    abaixo, cada uma com o motivo (crítica da fase 3: a guarda olhava só dois arquivos)."""
 
-    NUCLEO = ("contrato.py", "juiz_pessoas.py")
+    FORA = ("adaptadores",)
+    # (arquivo, constante) → o motivo. Uma exceção que deixa de existir no código faz o teste falhar (a lista não
+    # esconde nada que já saiu)
+    EXCECOES = {
+        ("mascara.py", "cowork"): "a lista PRODUTOS da máscara é dado da heurística (palavras com maiúscula que não "
+                                  "são nome de pessoa), não o nome de uma superfície usada para decidir",
+        ("painel.py", "entender"): "as chaves da `projeto_funil` (tabela do BEP, D107) no painel; a fase 6 decide o "
+                                   "painel pelas tabelas",
+        ("painel.py", "sabatina"): "idem",
+        ("painel.py", "planejar"): "idem",
+        ("painel.py", "construir"): "idem",
+        ("painel.py", "validar"): "idem",
+        ("painel.py", "publicar"): "idem",
+        ("fontes/sintetico.py", "code"): "o sintético imita a Instalação de teste com dados fictícios; com outro "
+                                         "perfil, a superfície fora dele sai `outra`",
+        ("fontes/sintetico.py", "cowork"): "idem",
+        ("rodar.py", "code"): "o leitor do Code e o modo de sessão do juiz: fase 4 (ESTADO.md, A_CONFIRMAR)",
+        ("rodar.py", "Skill"): "idem",
+        ("rodar.py", "<command-name>\\s*/bep:[a-z]"): "idem",
+    }
 
     def nomes(self) -> set[str]:
         f = ASSISTENTE["ferramentas"]
         nomes = {n for k in f for n in f[k]} | set(ASSISTENTE["campos"]["arquivo"])
         nomes |= {ASSISTENTE["envio_por_nome"]["prefixo"], CONSUMIDOR["prefixo"], CONSUMIDOR["agente_juiz"]}
         nomes |= set(CONSUMIDOR["etapas"]) | {s for s in ASSISTENTE["superficies"] if s not in ("chat", "api")}
+        nomes |= self.opcoes()
         # "path" e "text" são palavras comuns demais; o que importa são os nomes próprios
         return nomes - {"path"}
+
+    @staticmethod
+    def opcoes() -> set[str]:
+        """As opções de conteúdo da telemetria (o nome da variável ou da chave, antes do primeiro espaço ou do `=`):
+        procuradas dentro de qualquer texto."""
+        return {o.split()[0].split("=")[0] for lado in ("fala_da_pessoa", "resposta_da_ia")
+                for ops in ASSISTENTE["opcoes_de_conteudo"][lado].values() for o in ops}
+
+    def nucleo(self) -> list[Path]:
+        return sorted(p for p in PESSOAS.rglob("*.py") if "__pycache__" not in p.parts
+                      and p.relative_to(PESSOAS).parts[0] not in self.FORA)
+
+    def _achados_de(self, arquivo: str, constantes) -> set[tuple[str, str]]:
+        nomes, opcoes = self.nomes(), self.opcoes()
+        dentro = {n for n in nomes if (len(n) > 3 and not n.isalpha()) or n in opcoes}
+        return {(arquivo, c) for c in constantes if c in nomes or any(n in c for n in dentro)}
+
+    def achados(self) -> set[tuple[str, str]]:
+        return {a for p in self.nucleo()
+                for a in self._achados_de(p.relative_to(PESSOAS).as_posix(), self.constantes(p))}
 
     def constantes(self, p: Path) -> list[str]:
         arvore = ast.parse(p.read_bytes().decode("utf-8"))
@@ -232,15 +314,24 @@ class Guarda(unittest.TestCase):
                 if isinstance(no, ast.Constant) and isinstance(no.value, str) and id(no) not in docs]
 
     def test_nenhum_nome_do_perfil_no_nucleo(self):
-        nomes = self.nomes()
-        ruins = [f"{arq}: {c!r}" for arq in self.NUCLEO for c in self.constantes(PESSOAS / arq)
-                 if c in nomes or any(n in c for n in nomes if len(n) > 3 and not n.isalpha())]
-        self.assertEqual(ruins, [])
+        achados = self.achados()
+        self.assertEqual(sorted(f"{a}: {c!r}" for a, c in achados - set(self.EXCECOES)), [])
+        self.assertEqual(sorted(set(self.EXCECOES) - achados), [], "exceção que não existe mais no código")
 
     def test_a_guarda_pega(self):
         self.assertIn("Write", self.nomes())
         self.assertIn("bep:", self.nomes())
         self.assertIn("mcp__", self.nomes())
+        self.assertIn("OTEL_LOG_USER_PROMPTS", self.nomes())
+        self.assertIn("otlpContentCapture", self.nomes())
+        self.assertIn(("x.py", "otlpContentCapture com userPrompts"), self._achados_de("x.py", (
+            "otlpContentCapture com userPrompts", "Read", "ler", "OTEL_LOG_ASSISTANT_RESPONSES=1")))
+        self.assertEqual(len(self._achados_de("x.py", ("otlpContentCapture com userPrompts", "Read", "ler",
+                                                       "OTEL_LOG_ASSISTANT_RESPONSES=1"))), 3)
+        nucleo = {p.relative_to(PESSOAS).as_posix() for p in self.nucleo()}
+        self.assertTrue({"contrato.py", "juiz_pessoas.py", "juiz_comum.py", "descoberta.py", "fontes/sonda.py"}
+                        <= nucleo)
+        self.assertFalse(any(n.startswith("adaptadores/") for n in nucleo))
 
 
 if __name__ == "__main__":

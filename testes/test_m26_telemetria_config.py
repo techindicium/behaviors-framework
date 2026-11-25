@@ -28,6 +28,7 @@ sys.path.insert(0, str(RAIZ / "plataforma"))
 sys.path.insert(0, str(RAIZ / "testes"))
 
 import cadastro  # noqa: E402
+import contrato  # noqa: E402
 import textos  # noqa: E402
 from fontes import configuracao, interface, sonda, telemetria  # noqa: E402
 from test_monitoramento_arquivos import (A, B, FALA_DE_B, S1, S2, S3, conversa_com_texto,  # noqa: E402
@@ -145,6 +146,44 @@ class Sonda(SemRede):
         r = sonda.sondar_registros(regs, S1, JANELA["inicio"], JANELA["fim"], "code")
         self.assertEqual((r["fala_da_pessoa"], r["resposta_da_ia"], r["ligar"]),
                          (False, True, ["OTEL_LOG_USER_PROMPTS=1"]))
+
+
+class SondaComOutroPerfil(unittest.TestCase):
+    """Crítica da fase 3: a opção a ligar vem do perfil do assistente, não do núcleo."""
+
+    def setUp(self):
+        self.addCleanup(contrato.perfis_padrao)
+
+    @staticmethod
+    def perfil(**troca):
+        return {"esquema": "perfil-assistente/1", "superficies": ["terminal"],
+                "ferramentas": {"leitura": [], "gravacao": [], "envio": [], "delegacao": []}, **troca}
+
+    def test_sem_opcao_no_perfil_nao_inventa(self):
+        contrato.usar_perfis(assistente=self.perfil())
+        r = sonda.resultado(False, False, 1, "terminal")
+        self.assertEqual(r["ligar"], [])
+        self.assertIn(textos.texto("telemetria.sonda.sem_opcao_no_perfil"), r["mensagem"])
+        for nome in ("OTEL_", "otlpContentCapture"):
+            self.assertNotIn(nome, json.dumps(r))
+
+    def test_a_opcao_do_perfil(self):
+        contrato.usar_perfis(assistente=self.perfil(opcoes_de_conteudo={
+            "fala_da_pessoa": {"terminal": ["LOG_FALA=1"]}, "resposta_da_ia": {"terminal": ["LOG_RESPOSTA=1"]}}))
+        self.assertEqual(sonda.resultado(False, False, 1, "terminal")["ligar"], ["LOG_FALA=1", "LOG_RESPOSTA=1"])
+        self.assertEqual(sonda.resultado(True, False, 1, None)["ligar"], ["LOG_RESPOSTA=1"])
+
+    def test_o_padrao_e_o_de_antes(self):
+        self.assertEqual(sonda.resultado(False, True, 1, None)["ligar"],
+                         ["OTEL_LOG_USER_PROMPTS=1", "otlpContentCapture com userPrompts"])
+
+    def test_o_sintetico_fora_do_perfil_sai_outra(self):
+        from fontes import sintetico
+        contrato.usar_perfis(assistente=self.perfil())
+        linhas = sintetico.gerar(7, 3)
+        sup = {l["superficie"] for l in linhas if l["tipo"] == "conversa"}
+        self.assertEqual(sup, {"outra"})
+        self.assertEqual(contrato.validar_consolidado(linhas), [])
 
 
 class Textos(unittest.TestCase):

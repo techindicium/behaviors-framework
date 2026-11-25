@@ -71,9 +71,25 @@ def _textos(v, campo: str, vazio: bool = False) -> list:
     return list(v)
 
 
+LADOS_DO_TEXTO = ("fala_da_pessoa", "resposta_da_ia")
+
+
+def _opcoes_de_conteudo(o, superficies_: list) -> dict:
+    """{lado: {superficie: [opção]}}, opcional (sem ele, a sonda do texto não sabe dizer qual opção ligar)."""
+    if not isinstance(o, dict) or set(o) - set(LADOS_DO_TEXTO) - {"descricao"}:
+        raise PerfilRecusado(f"opcoes_de_conteudo: as chaves {', '.join(LADOS_DO_TEXTO)}")
+    saida = {}
+    for lado in LADOS_DO_TEXTO:
+        por_sup = o.get(lado, {})
+        if not isinstance(por_sup, dict) or any(s not in superficies_ for s in por_sup):
+            raise PerfilRecusado(f"opcoes_de_conteudo.{lado}: {{superfície do perfil: [opção]}}")
+        saida[lado] = {s: tuple(_textos(v, f"opcoes_de_conteudo.{lado}")) for s, v in por_sup.items()}
+    return saida
+
+
 def conferir_assistente(p) -> dict:
     """O perfil do assistente conferido: {superficies, ferramentas{leitura, gravacao, envio, delegacao},
-    envio_por_nome{prefixo, contem}, campos{arquivo, conteudo}}."""
+    envio_por_nome{prefixo, contem}, campos{arquivo, conteudo}, opcoes_de_conteudo{fala_da_pessoa, resposta_da_ia}}."""
     if not isinstance(p, dict) or p.get("esquema") != ESQUEMA_ASSISTENTE:
         raise PerfilRecusado(f"esquema: {ESQUEMA_ASSISTENTE}")
     sup = _textos(p.get("superficies"), "superficies")
@@ -88,7 +104,8 @@ def conferir_assistente(p) -> dict:
     campos = p.get("campos", {})
     if not isinstance(campos, dict):
         raise PerfilRecusado("campos: {arquivo, conteudo}")
-    return {"superficies": tuple(sup),
+    return {"opcoes_de_conteudo": _opcoes_de_conteudo(p.get("opcoes_de_conteudo", {}), sup),
+            "superficies": tuple(sup),
             "ferramentas": {k: tuple(_textos(f[k], f"ferramentas.{k}", True)) for k in EFEITOS},
             "envio_por_nome": {"prefixo": por_nome["prefixo"],
                                "contem": tuple(x.lower() for x in _textos(por_nome.get("contem", []),
