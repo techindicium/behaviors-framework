@@ -1,6 +1,6 @@
 # Estado da construção
 
-**Última atualização:** 2026-11-25, fases 3 a 6 juntas na `construcao`.
+**Última atualização:** 2026-11-25, fases 3 a 6 juntas na `construcao`; as pontas da junção ligadas na `integracao-3a6`.
 
 ## Onde está
 
@@ -48,7 +48,6 @@
 - que o serviço aceita os esquemas da descoberta como saída estruturada (o `anyOf` com nulo e os `enum`), na primeira chamada real;
 - a primeira chamada real à Messages API (a versão `2026-10-21`, o beta do recuo e o `claude-sonnet-5-5`), com o OK do dono do produto;
 - no Claude servido pela plataforma de dados: o formato da resposta (o `content` em texto ou em blocos, os campos de cache no `usage`) e se o `response_format` é aceito (desligado por padrão); o preço (a cobrança da plataforma não é o preço de API da tabela `precos/1`: o custo calculado é estimativa);
-- o bundle da carga: os parâmetros do modelo (a configuração e o nome do segredo no cofre, posto no ambiente só durante a carga) ficam para a junção com a fase 3, que liga o cadastro e as fontes no bundle;
 - o `en.json` dos textos (a tradução vem depois da validação);
 - o `contexto_bep` das conversas da telemetria (hoje `desconhecido`) e o `degrau` (nulo).
 
@@ -71,13 +70,9 @@
 
 ### A_CONFIRMAR da fase 5 para a fase 8
 
-- **A fonte real na verificação** (`verificar --real`): espera o adaptador genérico por mapeamento e a sonda do texto da fase 3 (o nome do módulo e a assinatura em `plataforma/monitoramento/`).
-- **O juiz pela conta da empresa** (`verificar --juiz api`): espera a fase 4.
-- **O painel** (passo 8): espera a fase 6.
-- **O cadastro por arquivo:** o job lê o cadastro sintético ou o de uma pessoa (`AdaptadorUmaPessoa`); o adaptador de um arquivo fora do git, com a lista inteira, falta.
+- ~~A fonte real na verificação, o juiz pela conta da empresa, o painel, o cadastro por arquivo e o sal do cofre no job~~: ligados na junção (abaixo, "A junção das fases 3 a 6"). O que falta deles é a prova real, na fase 8.
 - **O grupo mínimo:** fixo em 5 (`agregados.K`); a configuração só aceita 5. Um mínimo maior pede que o job o leia (os agregados e a supressão), com o teste de que um grupo de 6 com mínimo 10 sai suprimido.
-- **O sal do cofre no job:** o `para-job` já leva o escopo e a chave do sal, mas o ponto de entrada do job só lê o sal com a prática ligada (pendência 1; fase 3, com o cadastro e as fontes).
-- **O arquivo dos termos:** o `para-job` monta o conteúdo; gravá-lo no lugar que o job lê é do admin, na implantação.
+- **Os arquivos do volume:** o `para-job` monta o conteúdo dos termos, da telemetria e do modelo; gravá-los no lugar que o job lê, e copiar o cadastro, é do admin, na implantação.
 - **O `en.json`:** a chave `idioma: en` é aceita e cai no `pt`; falta a tradução.
 - **O classificador e o catálogo (decisão da orquestradora):** a decisão 7 pede "rascunho com `BEHAVIOR.md`, no mesmo formato"; a 3e-r3 tirou do pedido tudo menos a intenção e os "Fora daqui"/"Não é daqui". A saída proposta, sem reabrir a 3e-r3: dar a cada behavior do catálogo um recorte no formato (o cabeçalho, a Intenção, a Decisão só com o `sim` e o `não`, e os Limites só com os "Fora daqui" e "Não é daqui"), sem o `na`, os "Não viola" e o "Fora de escopo". Só entra medido com o modelo (as rodadas da 3e), e com o `test_3e_r3` revisto pela orquestradora.
 - **O rascunho consolidado** mantém o `name`, o `parece` e o `risco_tipo` do grupo; o título publicado do grupo não muda com ele.
@@ -131,7 +126,6 @@ O dono do produto decidiu: "o consentimento pode ser retirado do frame, não vam
 - O `rodar.py` (o leitor do Code e o modo de sessão do juiz) ainda tem o comando `/bep:` numa expressão própria, o `"code"` e o `"Skill"`, e lê o prefixo do perfil sem tratar a falta de consumidor: fase 4 (o modo de sessão). Estão nas exceções da guarda.
 - O painel (`painel.py`) tem as etapas do funil do BEP (`projeto_funil`, D107) como chaves: fase 6. Está nas exceções da guarda.
 - No ponto de entrada da plataforma (`databricks_job.ligar_coleta`), o arquivo da telemetria que nem se lê como JSON ainda para a rodada antes do job ("ligar a coleta"); o mapeamento ilegível e a configuração fora do formato já falham só a coleta. Ler o arquivo dentro da coleta é ajuste pequeno, se o dono do produto quiser.
-- `textos/pt.json` pode ganhar chaves das fases 5 e 6: a junção mescla por chave (as desta fase estão sob `telemetria.`).
 
 ## O que a fase 6 fez (2026-11-25, branch `f6-painel`)
 
@@ -163,6 +157,26 @@ O painel c1 dos behaviors, pronto para o Claude Data (`painel/`, com o passo a p
 - os nomes dos times na Instalação;
 - a chave `idioma` da configuração, que o `montar.py` ainda não lê (ele recebe `--idioma`), e o `en.json`, que falta;
 - com os dados reais, os 10 behaviors estão em calibração, e o painel mostra "cal." em toda célula de prática.
+
+## A junção das fases 3 a 6 (2026-11-25, branch `integracao-3a6`)
+
+As pontas que a fase 5 deixou esperando as fases 3, 4 e 6, ligadas:
+- **Um formato só da configuração** (`configuracao-pessoas/1`, sem mudar o número, porque nenhuma Instalação a usou ainda): a seção `telemetria` é a que o job lê (`{adaptador, parametros, mapeamento}`, conferida por `fontes/configuracao.conferir` e, no genérico, pelo `mapeamento-telemetria/1`); o `onde` e o `acesso` foram para `origem_da_telemetria`. A seção `modelo` é a do `modelo.conferir_config` (e o adaptador do provedor é montado, sem chamar nada); o nome da chave da credencial no cofre foi para `plataforma.chave_do_modelo`. Novos: `cadastro.arquivo` (a cópia local da lista, para a verificação) e `job.arquivos` (`cadastro`, `telemetria`, `modelo`: os caminhos no volume, cobrados só com a coleta ou o modo `api` ligados).
+- **`verificar --real`:** monta a fonte pela seção `telemetria`, escolhe a primeira pessoa do `cadastro.arquivo` sem pedido de apagar (ou `--identidade`), roda a sonda do texto (`fontes/sonda.sondar`), coleta uma conversa fechada pela fonte `telemetria` (só essa pessoa na `Ligacao`), confere a máscara e julga. O sal é novo a cada verificação e não sai dela. A identidade nunca vai à saída.
+- **`verificar --juiz api`:** o juiz sem sessão (`modelo_juiz.julgar_conversa`) pelo `modelo.ligar` da seção `modelo`, sobre a conversa mascarada (a de demonstração ou a real). Sem a credencial na variável, para no passo 3 sem chamar nada; a resposta fora do formato para no passo 3.
+- **`para-job`:** leva `--cadastro`, `--telemetria`, `--modelo` e `--segredo-modelo` (só quando ligados) e devolve o conteúdo do `arquivo_da_telemetria` (com o mapeamento do genérico dentro) e do `arquivo_do_modelo`; do cadastro, só o caminho e o de onde copiar (tem identidades). Com um caminho ou a chave do modelo em aberto, não monta.
+- **O ponto de entrada do job** (`databricks_job.py`): `--modelo` (o JSON da seção `modelo` num volume) e `--segredo-modelo`. No modo `api`, a credencial sai do cofre e fica na variável que a configuração nomeia só durante a carga (sai no `finally`, também na falha); faltando o cofre ou com a configuração errada, `ligar o modelo: ValueError` antes de rodar. No modo `sessao`, o cofre não é lido.
+- **O bundle de exemplo:** as variáveis `cadastro`, `telemetria`, `modelo` e `segredo_modelo`, de padrão vazio. As duas primeiras viram o padrão dos parâmetros da rodada (a rodada do horário coleta sem `--params`). O horário continua pausado. A guarda do bundle (`test_m26_guardas_modulo`) aceita o `segredo_modelo` com as regras das outras chaves do cofre.
+- **Achado:** no genérico sem a `superficie` no mapeamento, a conversa coletada não vira `conversa/2` e sai calada do juiz (no job, também). O `conferir` passa a cobrá-la no mapeamento inteiro, e a verificação diz onde olhar.
+- **A skill, o guia e a referência da telemetria** acompanham (SKILL.md passos 3, 4, 5, 7, 8 e a verificação; GUIA §1 e §5).
+- **Testes:** `test_juncao_configurar` (25: a verificação real com a exportação em arquivo e com o genérico, a sonda sem texto, a identidade fora, o juiz pelo dublê e pelo HTTP dublê do adaptador, o `para-job`, o ponto de entrada e o bundle); `test_f5_configurar` (21) no formato novo.
+
+**A_CONFIRMAR na fase 8 (da junção):**
+- a verificação real com a telemetria da Instalação de teste e uma sessão do dono do produto (a janela padrão de 30 dias, a identidade da telemetria contra a do cadastro);
+- a primeira `verificar --juiz api` real, com o OK do dono do produto (chama o modelo e tem custo);
+- no `bundle validate`, o `${var.cadastro}` e o `${var.telemetria}` como padrão dos parâmetros do job;
+- o mapeamento lido de arquivo (caminho) não é conferido pelo `conferir` (ele não lê arquivos); só o `para-job` e a verificação real o leem;
+- a configuração de verdade em `instalacao/local/`, se já existir no formato da fase 5, precisa das seções novas.
 
 ## Pendências conhecidas (do inventário)
 

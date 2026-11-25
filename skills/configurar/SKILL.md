@@ -39,21 +39,21 @@ Ele sai com 0 (pronto), 1 (há erro; corrija) ou 2 (passa, com campos `A_CONFIRM
 
 Leia `references/telemetria.md` antes deste passo.
 
-1. Descubra com o admin onde a telemetria das conversas está (`telemetria.onde`): a ferramenta de monitoramento, a exportação, ou uma tabela na plataforma de dados.
-2. Peça o acesso de leitura da identidade de serviço a ela (`telemetria.acesso`: quem deu e quando).
-3. Escolha o adaptador (`telemetria.adaptador`): um dos que existem em `plataforma/monitoramento/adaptadores/` e `plataforma/pessoas/fontes/`, ou `generico`, com o `mapeamento` dos campos (`eventos`, `sessao`, `pessoa`, `texto`, `hora`).
-4. Ligue e rode a sonda do texto: a telemetria tem de trazer a fala da pessoa e a resposta da IA, e não só contagens. Sem o texto, o admin liga a opção que registra o conteúdo das mensagens e roda de novo.
-
-O adaptador genérico e a sonda com a fonte real chegam na fase 3 (`A_CONFIRMAR`). Até lá, a verificação roda no modo sintético.
+1. Descubra com o admin onde a telemetria das conversas está (`origem_da_telemetria.onde`): a ferramenta de monitoramento, a exportação em arquivo, ou uma tabela na plataforma de dados.
+2. Peça o acesso de leitura da identidade de serviço a ela (`origem_da_telemetria.acesso`: quem deu e quando).
+3. Preencha a seção `telemetria`, no formato que o job lê (`{adaptador, parametros, mapeamento}`): o `adaptador` é um de `plataforma/monitoramento/adaptadores/`; os `parametros` são os dele (a pasta, os **nomes** das variáveis da credencial, nunca o valor); o `mapeamento` só no `generico` (o `mapeamento-telemetria/1`, inteiro ou o caminho do arquivo a partir da pasta da configuração).
+4. Rode a sonda do texto na verificação real (abaixo): a telemetria tem de trazer a fala da pessoa e a resposta da IA, e não só contagens. Sem o texto, a sonda diz qual opção ligar; o admin liga e roda de novo.
 
 ### 4. O modelo
 
-- `modelo.modo`: `sessao` (a sessão de quem opera lê os dossiês e escreve os julgamentos) ou `api` (o job chama o modelo pela conta da empresa).
-- No `api`: `modelo.provedor` e `modelo.chave_da_credencial` (o nome da chave no cofre). A chamada pela conta da empresa e o custo por rodada são da fase 4 (`A_CONFIRMAR`).
+A seção `modelo` é a que o job lê:
+- `modo`: `sessao` (o padrão: a sessão de quem opera lê os dossiês e escreve os julgamentos) ou `api` (o job chama o modelo pela conta da empresa, e o custo de cada rodada vai à tabela de custo).
+- No `api`: `provedor` (o nome de um adaptador `plataforma/pessoas/adaptadores/modelo_<provedor>.py`), `variavel_credencial` (o **nome** da variável de ambiente da credencial), e os opcionais `juizes`, `orcamento_tokens_juiz` e os do adaptador (`modelo`, `endpoint`...). A credencial fica no cofre, gravada pelo admin num terminal à parte; a configuração guarda só o nome da chave, em `plataforma.chave_do_modelo`.
 
 ### 5. O cadastro de quem está no escopo
 
 - `cadastro.origem`: de onde vem a lista (um arquivo fora do git, ou o sistema de pessoas da empresa, por um adaptador). Cada pessoa tem `identidade`, `outras` (as outras contas dela), `time_id`, `desde` (opcional, o início da observação) e `apagar` (o dia do pedido de apagar, ou nulo).
+- `cadastro.arquivo`: o caminho, fora do git, da cópia da lista na máquina de quem configura. A verificação real escolhe a pessoa dali; você nunca lê nem mostra o conteúdo.
 - `cadastro.grupo_minimo`: o menor grupo com número da empresa, hoje fixo em 5 (o `agregados.K`, o que o job aplica). Outro valor é erro: o menor nunca vale, e um maior ainda não chega ao job (`A_CONFIRMAR`, fase 8). Não prometa aos colaboradores um mínimo acima de 5.
 
 ### 6. A máscara e os textos individuais
@@ -71,20 +71,23 @@ Gere os parâmetros e mostre ao admin:
 python -I skills/configurar/scripts/verificar.py para-job --config instalacao/local/configuracao.json
 ```
 
+Antes, preencha `job.arquivos`: os caminhos, no lugar que o job lê e fora do git, do `cadastro` e da `telemetria` (com a coleta ligada) e do `modelo` (no modo `api`); nulo no que não se usa.
+
 A saída traz:
-- `variaveis`: as da implantação, fixas nela. São o schema (com o nível de cima, quando o nome é `<nível de cima>.<schema>`), o escopo do cofre e a chave do sal (`plataforma.cofre` e `plataforma.chave_do_sal`), o caminho do arquivo dos termos, os textos individuais, o idioma e o horário;
+- `variaveis`: as da implantação, fixas nela. São o schema (com o nível de cima, quando o nome é `<nível de cima>.<schema>`), o escopo do cofre e as chaves do sal e do modelo (`plataforma.cofre`, `plataforma.chave_do_sal` e `plataforma.chave_do_modelo`), os caminhos dos arquivos no volume (os termos, o cadastro, a telemetria e o modelo), os textos individuais, o idioma e o horário. Vazio deixa a peça fora;
 - `parametros`: os mesmos valores, como o ponto de entrada do job os recebe;
-- `arquivo_dos_termos`: o caminho e o conteúdo que o admin grava no lugar que o job lê, fora do git. Sem esse arquivo lá, o job roda só com os códigos dos times.
+- `arquivo_dos_termos`, `arquivo_da_telemetria` e `arquivo_do_modelo`: o caminho e o conteúdo que o admin grava no lugar que o job lê, fora do git (o mapeamento do genérico já vai dentro da telemetria). Nenhum leva segredo;
+- `arquivo_do_cadastro`: só o caminho no volume e o de onde copiar. O conteúdo tem identidades: o admin copia o arquivo, e ele não passa pela conversa.
 
-Com o schema, o cofre, a chave do sal ou o arquivo dos termos em `A_CONFIRMAR`, o `para-job` não monta nada e sai com 2. Com outro campo em aberto, monta e sai com 2.
+Com um campo do job em `A_CONFIRMAR` (o schema, o cofre, a chave do sal, o arquivo dos termos e, com a coleta ou o modo `api` ligados, os caminhos e a chave do modelo), o `para-job` não monta nada e sai com 2. Com outro campo em aberto, monta e sai com 2.
 
-Ainda `A_CONFIRMAR` (fase 3): o job lê o sal do cofre só com a prática ligada. O nome da chave do sal já vai na implantação, mas o pseudônimo das fontes reais espera o cadastro e as fontes no job.
+O job lê do cofre o sal (sempre que há cadastro) e, no modo `api`, a credencial do modelo, que fica no ambiente só durante a carga.
 
 A implantação usa o exemplo da plataforma em `instalacao/` e o `instalacao/GUIA.md`. O job sobe pausado (`job.horario: PAUSED`); só o admin liga, e só depois da verificação. Você nunca implanta nem roda o job: mostra o comando e espera o OK.
 
 ### 8. O painel
 
-`painel.onde`: onde o painel da empresa fica (o assistente de dados da plataforma, com as consultas prontas). O painel é da fase 6 (`A_CONFIRMAR`). Ele lê só as tabelas da empresa, com a supressão do grupo pequeno, e nunca as individuais.
+`painel.onde`: onde o painel da empresa fica (o assistente de dados da plataforma, com as consultas prontas). O passo a passo está em `painel/README.md`: o `painel/montar.py` grava as consultas com os nomes da Instalação, e a ligação ao vivo é do admin, com o OK dele. O painel lê só as tabelas da empresa, com a supressão do grupo pequeno; os trechos individuais só com o grupo da leitura individual.
 
 ## A verificação
 
@@ -94,9 +97,9 @@ O fim da configuração: listar as sessões de uma pessoa, mascarar uma conversa
 python -I skills/configurar/scripts/verificar.py verificar --config instalacao/local/configuracao.json
 ```
 
-- Sem a fonte real ligada (fase 3), roda no modo sintético: a fonte, a pessoa e o juiz são de demonstração, e nada sai da máquina. O que se prova é o caminho (a listagem, a sonda do texto, a máscara, o dossiê e o consolidar), não a medida.
+- Sem `--real`, roda no modo sintético: a fonte, a pessoa e a conversa são de demonstração, e nada sai da máquina. O que se prova é o caminho (a listagem, a sonda do texto, a máscara, o dossiê e o consolidar), não a medida. Comece por ele.
+- `--real`: a fonte da seção `telemetria` e a primeira pessoa do `cadastro.arquivo` sem pedido de apagar (peça ao admin que ponha no topo da cópia local ele mesmo ou um voluntário), nos últimos 30 dias ou em `--inicio <iso> --fim <iso>`. Roda a sonda do texto e para nela se faltar um lado. A identidade nunca sai na tela. O `--identidade <id>` põe a identidade na linha de comando: só o admin o usa, no terminal dele, nunca você.
 - `--juiz sessao --pasta <dir>`: para depois do dossiê. Você lê o `dossie.json` e o `juiz-pessoas.md` da pasta, escreve o `julgamento.json` e fecha com `fechar --pasta <dir>`.
-- `--juiz api`: espera a fase 4 (`A_CONFIRMAR`).
-- `--real`: espera o adaptador da fase 3 (`A_CONFIRMAR`).
+- `--juiz api`: o modelo da seção `modelo`, pela conta da empresa. Chama o modelo e tem custo: só com o OK do admin. A credencial tem de estar na variável de ambiente que `modelo.variavel_credencial` nomeia, posta pelo admin num terminal à parte; você nunca a pede nem a mostra.
 
 Mostre ao admin cada linha da saída. Se parar num passo, volte ao passo da configuração que ele aponta.

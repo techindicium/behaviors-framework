@@ -6,9 +6,12 @@ Este guia é para o admin da Instalação. Ele diz o que o job do módulo grava,
 
 É um job da plataforma de dados, com o código de `plataforma/pessoas/` e a interface de `plataforma/monitoramento/`. Ele roda com a **identidade de serviço** da Instalação, num **schema próprio**, e lê do cofre da plataforma:
 - **o sal**, que gera o pseudônimo de cada pessoa. O job o lê sempre que há pessoa a pseudonimizar (o cadastro ou a prática); sem ele, o cadastro fecha e nada é coletado;
-- **o token de leitura do registro**, só quando a prática que sobe pelo registro está ligada.
+- **o token de leitura do registro**, só quando a prática que sobe pelo registro está ligada;
+- **a credencial do modelo**, só no modo `api` (o modelo pela conta da empresa). Ela fica no ambiente do job só durante a carga, na variável que a configuração do modelo nomeia.
 
 Só o admin grava esses segredos, num terminal à parte, e ninguém lê o valor. Os nomes do cofre são variáveis da implantação, não parâmetros da rodada: quem roda o job não troca o cofre.
+
+**O modelo:** no modo `sessao` (o padrão), a sessão de quem opera julga e responde a descoberta entre uma carga e outra. No modo `api`, o job julga as conversas que a coleta guardou e roda a descoberta na carga, até o orçamento, e o uso de cada rodada vai à `capacitacao_carga_custo`.
 
 **O horário sobe pausado** e fica assim até o admin ligar.
 
@@ -75,14 +78,14 @@ Na plataforma sem histórico, as duas colunas trazem o próprio apagar.
 A pasta `instalacao/exemplo-databricks/` é um exemplo para uma plataforma de dados específica:
 - o bundle `databricks.yml`, com `validate`, `deploy` e `run capacitacao_carga`, e os nomes da Instalação em `--var catalogo=<catalogo> --var schema=<schema>`;
 - os parâmetros da rodada: `sintetico`, `entrada`, `em`, `reler`, `rejulgar`, `restrito`, `retencao_historico_horas`, `precos`, `folga_dias` e `limiar_divergencia`, e os da prática (`pratica_repo`, `pratica_branch` e `pratica_contas`), e os da coleta (`cadastro` e `telemetria`, abaixo);
-- os nomes do cofre (`--var segredo_escopo=… --var segredo_token=… --var segredo_sal=…`);
-- o que vem da configuração (`textos_individuais`, `idioma` e `termos_proibidos`, o caminho, num volume e fora do git, do arquivo dos termos proibidos da descoberta). O `para-job` da skill `configurar` monta essas variáveis, as do schema e as do cofre, e o conteúdo do arquivo dos termos;
+- os nomes do cofre (`--var segredo_escopo=… --var segredo_token=… --var segredo_sal=… --var segredo_modelo=…`);
+- o que vem da configuração: `textos_individuais`, `idioma` e os caminhos, num volume e fora do git, dos arquivos que o job lê (`termos_proibidos`, `cadastro`, `telemetria` e `modelo`). O `para-job` da skill `configurar` monta essas variáveis, as do schema e as do cofre, e o conteúdo dos arquivos (o cadastro, o admin copia do lugar dele);
 - sobem para o workspace só o módulo de pessoas, a interface de monitoramento e o validador do formato. Um teste confere a lista.
 
 **A coleta pela telemetria** (fase 3): dois arquivos JSON num volume restrito, nunca no git:
 - `cadastro`: a lista de pessoas no escopo, cada uma `{identidade, outras, time_id, desde, apagar}`;
-- `telemetria`: `{adaptador, parametros, mapeamento}` (o formato está no `plataforma/pessoas/FORMATO.md`, "A configuração da telemetria"). O adaptador é um de `plataforma/monitoramento/adaptadores/`: `otlp_arquivo` para a exportação OpenTelemetry em arquivo, `generico` com um mapeamento para qualquer outro JSON. Nenhum segredo vai nos parâmetros: só o nome da variável que o tem.
+- `telemetria`: `{adaptador, parametros, mapeamento}` (o formato está no `plataforma/pessoas/FORMATO.md`, "A configuração da telemetria"; é a mesma seção `telemetria` da configuração da skill). O adaptador é um de `plataforma/monitoramento/adaptadores/`: `otlp_arquivo` para a exportação OpenTelemetry em arquivo, `generico` com um mapeamento para qualquer outro JSON (com a `superficie` dita). Nenhum segredo vai nos parâmetros: só o nome da variável que o tem.
 
-Com os dois, o job lista as sessões de quem está no cadastro e busca só essas; a telemetria sem o cadastro não liga. **O texto da conversa só vem com a opção da telemetria ligada** (no Code, `OTEL_LOG_USER_PROMPTS=1` e `OTEL_LOG_ASSISTANT_RESPONSES=1`; no Cowork, `otlpContentCapture` com `userPrompts` e `assistantResponses`). A sonda (`plataforma/pessoas/fontes/sonda.py`) lê uma sessão e diz qual opção falta.
+Os dois caminhos são variáveis da implantação (`--var cadastro=… --var telemetria=…`) e viram o padrão dos parâmetros da rodada: o horário diário coleta sem `--params`. Com os dois, o job lista as sessões de quem está no cadastro e busca só essas; a telemetria sem o cadastro não liga. **O texto da conversa só vem com a opção da telemetria ligada** (no Code, `OTEL_LOG_USER_PROMPTS=1` e `OTEL_LOG_ASSISTANT_RESPONSES=1`; no Cowork, `otlpContentCapture` com `userPrompts` e `assistantResponses`). A sonda (`plataforma/pessoas/fontes/sonda.py`) lê uma sessão e diz qual opção falta; a skill `configurar` a roda na verificação real.
 
-**Ainda não liga no job:** o modelo pela conta da empresa (a rodada grava a linha `sem_uso`; fase 4). Ver o `ESTADO.md`.
+**O modelo pela conta da empresa** (fase 4): `--var modelo=<JSON num volume>` (a seção `modelo` da configuração: `modo`, `provedor`, `variavel_credencial`...) e `--var segredo_modelo=<chave no cofre>`. No modo `api`, o job lê a credencial do cofre e a põe no ambiente só durante a carga; faltando a chave, falha antes de ler (`ligar o modelo: ValueError`). Vazio, ou no modo `sessao`, a rodada grava a linha `sem_uso` no custo. A primeira rodada no modo `api` chama o modelo e tem custo: só com o OK do dono do produto.
