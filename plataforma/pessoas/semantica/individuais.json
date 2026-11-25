@@ -105,7 +105,7 @@
   },
   "descoberta_ocorrencia": {
    "tipo": "tabela",
-   "descricao": {"pt": "Onde cada candidato da descoberta cega apareceu: a conversa, a pessoa e os ids dos eventos que provam o padrão, nunca o texto. É individual, como a conversa julgada: o time de enablement não a lê; só a consulta individual, a pedido da pessoa, com o acesso registrado antes (D-P18, E1 da 7a). O job a usa para contar pessoas e conversas de cada grupo e para apagar a ocorrência de quem pede.", "en": null},
+   "descricao": {"pt": "Onde cada candidato da descoberta cega apareceu: a conversa, a pessoa, o time dela no dia, os ids dos eventos que provam o padrão e o trecho que o sustenta, com o porquê curto (D118), nunca a conversa inteira. É individual, como a conversa julgada: o time de enablement não a lê; só a consulta individual, a pedido da pessoa, com o acesso registrado antes (D-P18, E1 da 7a). O job a usa para contar pessoas e conversas de cada grupo e para apagar a ocorrência de quem pede.", "en": null},
    "grao": {"pt": "Um candidato numa conversa.", "en": null},
    "chave": ["candidato_id", "conversa_id"],
    "relacoes": [{"colunas": ["pessoa_id"], "peca": "pessoa", "colunas_da_peca": ["pessoa_id"], "cardinalidade": "N:1"},
@@ -117,9 +117,12 @@
     "conversa_id": {"descricao": {"pt": "A conversa onde o candidato apareceu. A conversa trazida só pelo sinal pode não estar na conversa julgada.", "en": null}, "formato": "64 caracteres hexadecimais", "de_onde": "a coleta"},
     "grupo_id": {"descricao": {"pt": "O grupo do candidato. O grupo só está na tabela do enablement quando foi publicado.", "en": null}, "formato": "g- e 16 caracteres hexadecimais", "de_onde": "descoberta.aplicar_classificacao"},
     "pessoa_id": {"descricao": {"pt": "O pseudônimo da pessoa da conversa. Serve só para contar pessoas e para apagar; nunca vai à fila nem ao alerta.", "en": null}, "formato": "64 caracteres hexadecimais", "de_onde": "a coleta"},
+    "time_id_no_momento": {"descricao": {"pt": "O time da pessoa no dia da conversa: o da conversa julgada; sem ela (a conversa só do sinal ou do fecho), o da pessoa na consolidação. Nulo quando não há time (D118).", "en": null}, "formato": "texto ou nulo", "de_onde": "a conversa julgada ou a tabela pessoa, na consolidação da descoberta"},
     "motivo": {"descricao": {"pt": "Por que a conversa entrou na amostra: o sorteio de 1 em 5, o sinal da máscara no que a pessoa pôs, ou o fecho de um projeto do BEP, que a sessão do plugin analisou e subiu só com a paráfrase (D116). O parece e a ordem da fila contam só o sorteio (E3); o fecho conta à parte.", "en": null}, "formato": "texto", "valores": ["sorteio", "sinal", "fecho"], "de_onde": "descoberta.amostra"},
     "refs": {"descricao": {"pt": "Os ids dos eventos citados como prova (E0001...), separados por vírgula. Nunca o texto.", "en": null}, "formato": "lista de ids, separada por vírgula", "de_onde": "o observador ou o cético, conferido pelo código"},
     "dia": {"descricao": {"pt": "O dia da conversa.", "en": null}, "formato": "data", "de_onde": "a coleta"},
+    "evidencia": {"descricao": {"pt": "O trecho da conversa que sustenta o padrão: a primeira citação do observador ou do cético, conferida no evento, do texto já mascarado, e mascarada de novo na consolidação. Nula no fecho (a sessão não sobe a citação), no padrão de risco crítico (S2), com um termo proibido e depois da retenção. Acesso restrito (D117, D118).", "en": null}, "formato": "texto até 200 caracteres ou nulo", "de_onde": "o observador ou o cético, conferido pelo código"},
+    "justificativa": {"descricao": {"pt": "O porquê curto do padrão, do observador ou do cético, mascarado na consolidação. Nulo nos mesmos casos da evidência. Acesso restrito (D117, D118).", "en": null}, "formato": "texto até 1000 caracteres ou nulo", "de_onde": "o observador ou o cético (por_que)"},
     "carregado_em": {"descricao": {"pt": "Quando a descoberta gravou a linha.", "en": null}, "formato": "data e hora UTC", "de_onde": "a consolidação da descoberta"}
    }
   }

@@ -27,7 +27,7 @@ import re
 
 import semantica
 from tabelas_pessoas import (DA_EMPRESA, DESCOBERTA, DO_APAGAR, INDIVIDUAIS, ORIGENS_FASE_1, TABELAS,
-                             Destino, ErroDoDestino, conferir_config, de_versao_anterior, nome_valido,
+                             TABELAS_COM_TEXTO, Destino, ErroDoDestino, conferir_config, de_versao_anterior, nome_valido,
                              tabelas_da_consulta)
 
 TIPO = {"texto": "STRING", "inteiro": "BIGINT", "logico": "BOOLEAN", "data": "DATE", "data_hora": "TIMESTAMP",
@@ -278,16 +278,22 @@ class Adaptador(Destino):
         self._merge("pessoa_nivel_observado", linhas)
 
     def limpar_textos(self, antes_de: str) -> int:
-        """D117: conta antes, e só muda (e limpa o histórico) quando há o que mudar."""
-        tabela = self._nome("pessoa_ocorrencia")
+        """D117 e D118: conta antes, e só muda (e limpa o histórico) a tabela que tem o que mudar."""
         onde = "WHERE dia < CAST(:antes AS DATE) AND (evidencia IS NOT NULL OR justificativa IS NOT NULL)"
-        n = self._valores(f"SELECT COUNT(*) FROM {tabela} {onde}", {"antes": antes_de}, "a retenção dos textos: contar")
-        n = int(n[0]) if n else 0
-        if n:
-            self._sql(f"UPDATE {tabela} SET evidencia = NULL, justificativa = NULL {onde}", {"antes": antes_de},
-                      "a retenção dos textos")
-            self.limpar_historico(["pessoa_ocorrencia"])
-        return n
+        total, mudadas = 0, []
+        for logico in TABELAS_COM_TEXTO:
+            tabela = self._nome(logico)
+            n = self._valores(f"SELECT COUNT(*) FROM {tabela} {onde}", {"antes": antes_de},
+                              "a retenção dos textos: contar")
+            n = int(n[0]) if n else 0
+            if n:
+                self._sql(f"UPDATE {tabela} SET evidencia = NULL, justificativa = NULL {onde}", {"antes": antes_de},
+                          "a retenção dos textos")
+                mudadas.append(logico)
+                total += n
+        if mudadas:
+            self.limpar_historico(mudadas)
+        return total
 
     # ---- 3b
 

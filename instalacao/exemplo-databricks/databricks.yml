@@ -8,7 +8,7 @@
 #   databricks bundle run capacitacao_carga -p <perfil> $VARS --params sintetico=7:20
 # O horário diário sobe pausado (horario=PAUSED) e fica assim na fase 1.
 #
-# - Fontes: o sintético (pessoas fictícias geradas no job, parâmetro sintetico=<semente>:<pessoas>) e a entrada (um
+# - Fontes: o sintético (pessoas fictícias geradas no job, parâmetro sintetico=<semente>:<pessoas>[:<meses>]) e a entrada (um
 #   consolidado-pessoa/1 exportado pelo rodar.py, parâmetro entrada=<caminho num volume>). Vazio deixa a fonte fora.
 # - O consolidado só leva números, códigos e pseudônimos; a linha fora do contrato vai para
 #   capacitacao_carga_recusada com um código fechado, nunca com o valor.
@@ -26,6 +26,10 @@
 #   que chegaram desde a última amostra. Sem modelo ligado no job, é o modo manual: a sessão grava as respostas entre
 #   uma carga e outra. Mais três tabelas: descoberta_candidato e descoberta_variante (o que o time de enablement lê) e
 #   descoberta_ocorrencia (individual, no apagar). A rodada parada há mais que a retenção das conversas sai.
+#   D118: a descoberta_ocorrencia leva o time no dia da conversa, o trecho (evidencia) e o porquê (justificativa),
+#   com as regras da D117; a da versão anterior faz o job falhar sem apagar (recriar com o OK do dono do produto). Sem
+#   restrito ou sem cadastro, o sintético preenche a descoberta com padrões fictícios (descoberta_sintetica.py), e
+#   sintetico=<semente>:<pessoas>:<meses> (meses de 1 a 12) estende a janela para a demonstração.
 # - 3b: restrito=<volume> liga o armazenamento restrito (as conversas mascaradas para o juiz, a retenção e as pastas
 #   que o apagar tira); vazio o deixa de fora. retencao_historico_horas é a retenção do histórico das tabelas que a
 #   Instalação usa (padrão 168, o do Delta); o expurgo vale a maior entre ela e a da tabela. O job nunca muda a

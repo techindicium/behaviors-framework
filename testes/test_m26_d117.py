@@ -247,11 +247,16 @@ class Tabela(unittest.TestCase):
 
             def fonte_temporaria(self, *a):
                 pass
+        # D118: as duas tabelas com texto, cada uma contada antes (o dublê dá a mesma contagem às duas)
+        self.assertEqual(tp.TABELAS_COM_TEXTO, ("pessoa_ocorrencia", "descoberta_ocorrencia"))
         for n, muda in ((0, False), (2, True)):
             ex = Ex(n)
             d = databricks.Adaptador({"catalogo": "cat_teste", "schema": "sch_teste", "texto_livre": "nao"}, ex)
-            self.assertEqual(d.limpar_textos("2026-06-01"), n)
-            self.assertEqual(any(t.startswith("UPDATE") for t in ex.feito), muda)
+            self.assertEqual(d.limpar_textos("2026-06-01"), n * len(tp.TABELAS_COM_TEXTO))
+            atualizadas = [t for t in ex.feito if t.startswith("UPDATE")]
+            self.assertEqual(len(atualizadas), len(tp.TABELAS_COM_TEXTO) if muda else 0)
+            for tabela in tp.TABELAS_COM_TEXTO:
+                self.assertEqual(any(tabela in t for t in atualizadas), muda)
             self.assertEqual(any(t.startswith("VACUUM") for t in ex.feito), muda)
 
 

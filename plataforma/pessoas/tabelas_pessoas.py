@@ -172,12 +172,16 @@ TABELAS = {
          ("descricao", "texto"), ("parece", "texto"), ("risco_tipo", "texto"), ("primeiro_mes", "data"),
          ("encaixe_motivo", "texto"), ("versao_descoberta", "texto")),
         ("variante_id",)),
-    # individual (E1): a pessoa e a conversa de cada candidato; só a consulta individual a lê
+    # individual (E1): a pessoa e a conversa de cada candidato; só a consulta individual a lê. D118 (decisão do
+    # dono do produto, em continuidade à D117): o time no dia da conversa e o trecho que sustenta o padrão, com o porquê curto
     "descoberta_ocorrencia": (
         (("candidato_id", "texto"), ("conversa_id", "texto"), ("grupo_id", "texto"), ("pessoa_id", "texto"),
-         ("motivo", "texto"), ("refs", "texto"), ("dia", "data"), ("carregado_em", "data_hora")),
+         ("time_id_no_momento", "texto"), ("motivo", "texto"), ("refs", "texto"), ("dia", "data"),
+         ("evidencia", "texto"), ("justificativa", "texto"), ("carregado_em", "data_hora")),
         ("candidato_id", "conversa_id")),
 }
+# D117 e D118: as tabelas com os dois textos (`evidencia`, `justificativa`), que vencem pela `retencao.textos_dias`
+TABELAS_COM_TEXTO = ("pessoa_ocorrencia", "descoberta_ocorrencia")
 INDIVIDUAIS = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado")
 # E1 da 7a: a ocorrência da descoberta é individual, no regime da `conversa_julgada` (semântica em `individuais.json`)
 INDIVIDUAIS_DESCOBERTA = ("descoberta_ocorrencia",)
@@ -212,7 +216,10 @@ VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem",
                       # a da 3e-r1 até a 3e-r3, antes da `versao_descoberta` (N2 da 7a); a da 3e, mais antiga, só
                       # existiu nos bancos de teste
                       "descoberta_variante": ("variante_id", "grupo_id", "relacao", "titulo", "descricao", "parece",
-                                              "risco_tipo", "primeiro_mes", "encaixe_motivo")}
+                                              "risco_tipo", "primeiro_mes", "encaixe_motivo"),
+                      # a da 3e até a D117, antes do time no momento e do trecho (D118)
+                      "descoberta_ocorrencia": ("candidato_id", "conversa_id", "grupo_id", "pessoa_id", "motivo",
+                                                "refs", "dia", "carregado_em")}
 # D116: as versões de antes da anterior, também nossas (uma tabela pode ter passado por mais de uma)
 VERSOES_MAIS_ANTIGAS = {
     # a da 3e-r1, antes da contagem das formas críticas (3e-r2); a da 3e, mais antiga, só existiu nos bancos de teste
@@ -527,9 +534,10 @@ class Destino:
         raise NotImplementedError
 
     def limpar_textos(self, antes_de: str) -> int:
-        """D117: a retenção dos dois textos de `pessoa_ocorrencia`. Põe nulos a `evidencia` e a `justificativa` das
-        linhas com `dia` anterior a `antes_de` (AAAA-MM-DD) que ainda têm texto, e devolve quantas mudou. A linha fica.
-        Com histórico na plataforma, o texto antigo some dele no `limpar_historico`."""
+        """D117 e D118: a retenção dos dois textos das `TABELAS_COM_TEXTO`. Põe nulos a `evidencia` e a
+        `justificativa` das linhas com `dia` anterior a `antes_de` (AAAA-MM-DD) que ainda têm texto, e devolve quantas
+        mudou, somando as tabelas. A linha fica. Com histórico na plataforma, o texto antigo some dele no
+        `limpar_historico`."""
         raise NotImplementedError
 
     # ---- 3e: a descoberta
