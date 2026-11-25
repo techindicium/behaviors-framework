@@ -11,20 +11,20 @@ Este guia é para o admin da Instalação. Ele diz o que o job do módulo grava,
 
 Só o admin grava esses segredos, num terminal à parte, e ninguém lê o valor. Os nomes do cofre são variáveis da implantação, não parâmetros da rodada: quem roda o job não troca o cofre.
 
-**O modelo:** no modo `sessao` (o padrão), a sessão de quem opera julga e responde a descoberta entre uma carga e outra. No modo `api`, o job julga as conversas que a coleta guardou e roda a descoberta na carga, até o orçamento, e o uso de cada rodada vai à `capacitacao_carga_custo`.
+**O modelo:** no modo `sessao` (o padrão), a sessão de quem opera julga e responde a descoberta entre uma carga e outra. No modo `api`, o job julga as conversas que a coleta guardou e roda a descoberta na carga, até o orçamento, e o uso de cada rodada vai à `load_cost`.
 
 **O horário sobe pausado** e fica assim até o admin ligar.
 
-## 2. As 18 tabelas
+## 2. As 17 tabelas
 
-O job cria as que faltam, todas com camada semântica (`plataforma/pessoas/semantica/`):
-- **o catálogo:** `comportamento_catalogo`, os behaviors das pessoas;
-- **as quatro individuais**, só pelo pseudônimo: `pessoa`, `conversa_julgada`, `pessoa_ocorrencia` e `pessoa_nivel_observado`;
-- **as quatro da empresa**, sem pessoa, com os grupos pequenos suprimidos: `capacitacao_pratica`, `capacitacao_nivel`, `capacitacao_cobertura` e `capacitacao_frente`;
-- **as cinco de controle:** a carga (`capacitacao_carga_estado`), as recusadas (`capacitacao_carga_recusada`), a prova da exclusão (`capacitacao_exclusao_registro`, §4), o registro de cada leitura individual (`capacitacao_acesso_individual_registro`) e o custo de cada rodada (`capacitacao_carga_custo`);
-- **as quatro da descoberta:** `descoberta_candidato`, `descoberta_variante` e `descoberta_forma` (D122: quantas vezes cada forma de um padrão apareceu, por mês e na janela, com a supressão na escrita), o que o time de enablement lê, sem pessoa nem conversa, e `descoberta_ocorrencia`, individual, que entra no apagar.
+Os nomes das tabelas e das colunas estão em inglês, curtos e iguais para o mesmo conceito em todas (desde 2026-11-25; o de-para com os nomes antigos está no `plataforma/pessoas/FORMATO.md`). As descrições da camada semântica seguem em português. O job cria as que faltam, todas com camada semântica (`plataforma/pessoas/semantica/`):
+- **o catálogo:** `behavior_catalog`, os behaviors das pessoas;
+- **as quatro individuais**, só pelo pseudônimo: `person`, `judged_conversation`, `person_behavior_observation` e `person_level`;
+- **as quatro da empresa**, sem pessoa, com os grupos pequenos suprimidos: `company_behavior_practice`, `company_level`, `company_coverage` e `company_training_focus`;
+- **as cinco de controle:** a carga (`load_state`), as recusadas (`load_rejected`), a prova da exclusão (`deletion_log`, §4), o registro de cada leitura individual (`individual_access_log`) e o custo de cada mês (`load_cost`);
+- **as três da descoberta:** `new_behavior` (o behavior novo) e `new_behavior_variation` (as variações dele, com a descrição, o lado, bom ou arriscado, e quantas vezes cada uma apareceu, por mês e na janela, com a supressão na escrita), o que o time de enablement lê, sem pessoa nem conversa, e `new_behavior_observation`, individual, que entra no apagar.
 
-**O k das formas** (`descoberta.k_formas` na configuração do job; padrão 3, o mesmo do grupo, a confirmar pelo dono do produto): a forma com menos de *k* pessoas distintas sai sem número na `descoberta_forma`. Só aceita 3 ou mais. Com 5, quase toda forma de um grupo de 3 a 4 pessoas fica oculta. O exemplo de implantação não tem variável para ele: fica o padrão.
+**O k das variações** (`descoberta.k_formas` na configuração do job; padrão 3, o mesmo do behavior novo, a confirmar pelo dono do produto): a variação com menos de *k* pessoas distintas sai sem número na `new_behavior_variation`. Só aceita 3 ou mais. Com 5, quase toda variação de um behavior novo de 3 a 4 pessoas fica oculta. O exemplo de implantação não tem variável para ele: fica o padrão.
 
 **Toda medida diz o que não mede:** não é proficiência testada, desempenho nem valor de negócio. Isso vai ao comentário da coluna, que o assistente de dados lê.
 
@@ -34,10 +34,10 @@ O job cria as que faltam, todas com camada semântica (`plataforma/pessoas/seman
 - **A máscara antes da análise:** a conversa é mascarada antes de o juiz ou a descoberta a lerem, com os nomes da lista local da Instalação; o que sobra da lista depois dela deixa a conversa fora.
 - **O pseudônimo com sal:** a pessoa só aparece pelo pseudônimo.
 - **O grupo mínimo:** as tabelas da empresa suprimem os grupos pequenos.
-- **O trecho e o porquê:** a `pessoa_ocorrencia` e a `descoberta_ocorrencia` levam o trecho citado (`evidencia`, até 200 caracteres) e o porquê dele (`justificativa`). Os dois vêm da conversa mascarada e passam de novo pela máscara e pelos termos proibidos na carga; o texto com termo sai nulo. Vencem pela retenção `textos_dias` (padrão 180, contados do dia da conversa), e a linha, com os códigos, fica. O padrão de risco crítico fica sem os dois textos.
+- **O trecho e o porquê:** a `person_behavior_observation` e a `new_behavior_observation` levam o trecho citado (`evidence`, até 200 caracteres) e o porquê dele (`rationale`). Os dois vêm da conversa mascarada e passam de novo pela máscara e pelos termos proibidos na carga; o texto com termo sai nulo. Vencem pela retenção `textos_dias` (padrão 180, contados do dia da conversa), e a linha, com os códigos, fica. O padrão de risco crítico fica sem os dois textos.
 - **A chave dos textos individuais** (`textos_individuais`, variável da implantação; no exemplo, `--var textos_individuais=nao`): ligada por padrão neste repositório. Desligue-a quando a Instalação promete aos colaboradores "só números somados": o trecho e o porquê saem nulos nas duas tabelas, e o que já estava gravado vira nulo na rodada seguinte. **O BEP consome este módulo com ela desligada.**
 - **O acesso restrito:** quem restringe é o admin, na plataforma; o job não restringe nada. Todas as tabelas vão para o mesmo schema, e quem lê o schema lê também as individuais. Escolha um dos dois caminhos:
-  - **permissões por tabela:** só o grupo da leitura individual lê as quatro individuais e a `descoberta_ocorrencia`; o time de enablement lê só as da empresa, as da descoberta sem pessoa e o catálogo;
+  - **permissões por tabela:** só o grupo da leitura individual lê as quatro individuais e a `new_behavior_observation`; o time de enablement lê só as da empresa, as da descoberta sem pessoa e o catálogo;
   - **ou um schema só do módulo,** lido só pelo grupo da leitura individual, com as tabelas da empresa expostas ao time por visões noutro schema.
 - **Sem consentimento** (ver o `README.md`): o escopo é o cadastro da empresa. Fora dele, nada é coletado; com o `desde` da pessoa, nada de antes dele. O que a empresa deve aos colaboradores (aviso, base legal) é da política dela, fora do módulo.
 
@@ -47,19 +47,19 @@ O job cria as que faltam, todas com camada semântica (`plataforma/pessoas/seman
 
 **O `sintetico` é só para a demonstração,** num destino sem descoberta de verdade: as pessoas fictícias entram nas tabelas individuais e nos agregados.
 
-**O custo** (`capacitacao_carga_custo`): o valor é o do preço de API da tabela de preços da Instalação (parâmetro `precos`; vazio, os tokens ficam e o custo fica vazio), não a fatura. Só o total do mês é publicado; um mês com menos de 5 pessoas sai todo suprimido. O total sai depois de o mês fechar, com a folga (`folga_dias`, padrão 7).
+**O custo** (`load_cost`): o valor é o do preço de API da tabela de preços da Instalação (parâmetro `precos`; vazio, os tokens ficam e o custo fica vazio), não a fatura. Só o total do mês é publicado; um mês com menos de 5 pessoas sai todo suprimido. O total sai depois de o mês fechar, com a folga (`folga_dias`, padrão 7).
 
 ## 4. Uma pessoa pede para apagar o que o módulo guardou
 
-O pedido entra no cadastro no campo `apagar` da pessoa, com o dia do pedido (`AAAA-MM-DD`). A coleta da pessoa para, e ela sai da `pessoa`. A carga seguinte:
-- tira as linhas da pessoa das quatro tabelas individuais e da `descoberta_ocorrencia`, e os arquivos dela no armazenamento restrito (as conversas, as consultas, a pasta de trabalho do juiz);
-- limpa o histórico das tabelas individuais e também das derivadas, que não têm a pessoa mas a contavam (as três da descoberta e as três da empresa com mês);
+O pedido entra no cadastro no campo `apagar` da pessoa, com o dia do pedido (`AAAA-MM-DD`). A coleta da pessoa para, e ela sai da `person`. A carga seguinte:
+- tira as linhas da pessoa das quatro tabelas individuais e da `new_behavior_observation`, e os arquivos dela no armazenamento restrito (as conversas, as consultas, a pasta de trabalho do juiz);
+- limpa o histórico das tabelas individuais e também das derivadas, que não têm a pessoa mas a contavam (as duas da descoberta e as três da empresa com mês);
 - deixa o registro de acessos com a linha, mas sem o pseudônimo;
-- grava a prova em `capacitacao_exclusao_registro`, sem de quem era. As tabelas derivadas entram em `tabelas_afetadas`.
+- grava a prova em `deletion_log`, sem de quem era. As tabelas derivadas entram em `affected_tables`.
 
 **Limpar e atrasar.** O apagar **não republica** nada sozinho. Se a carga republicasse só por causa dele, bastaria comparar o número de antes com o de depois para saber quanto vinha da pessoa. A conta sem ela sai na publicação normal seguinte, misturada com as conversas novas:
-- **a descoberta** só é republicada quando uma rodada consolida;
-- **as tabelas da empresa** seguem a regra dos meses. O mês que nunca saiu sai. O mês fechado há mais de `congela_mes_dias` dias (padrão 7, contados do fim do mês) congela e não se republica mais, nem com dado novo nem depois de um apagar. O mês aberto só se republica quando a carga grava uma conversa nova dentro da janela de 90 dias dele. O resumo da carga diz os meses que saíram e por que os outros ficaram (`congelado`, `sem_dado_novo`). A `capacitacao_frente`, sem mês e sem pessoa, sai em toda carga;
+- **a descoberta** só é republicada quando uma rodada consolida, e as linhas de mês da `new_behavior_variation` seguem a mesma regra dos meses: a do mês fechado há mais de `congela_mes_dias` dias congela e sai como estava;
+- **as tabelas da empresa** seguem a regra dos meses. O mês que nunca saiu sai. O mês fechado há mais de `congela_mes_dias` dias (padrão 7, contados do fim do mês) congela e não se republica mais, nem com dado novo nem depois de um apagar. O mês aberto só se republica quando a carga grava uma conversa nova dentro da janela de 90 dias dele. O resumo da carga diz os meses que saíram e por que os outros ficaram (`congelado`, `sem_dado_novo`). A `company_training_focus`, sem mês e sem pessoa, sai em toda carga;
 - **o histórico das derivadas** é limpo em toda carga, com a retenção da plataforma, para que a versão de antes de cada publicação também suma.
 
 O `congela_mes_dias` está na configuração do job (um inteiro de 0 em diante). O exemplo de implantação não tem variável para ele, então vale o padrão.
@@ -68,7 +68,7 @@ O `congela_mes_dias` está na configuração do job (um inteiro de 0 em diante).
 - Quem viu o painel antes do apagar e o vê depois da publicação seguinte ainda compara os dois números. A diferença, porém, vem misturada com as conversas novas, e as células pequenas continuam suprimidas.
 - O mês congelado guarda para sempre a conta com a pessoa: só a soma, nunca a pessoa.
 - Se nenhuma rodada da descoberta consolidar (sem conversa nova, sem amostra ou à espera da sessão), a descoberta publicada guarda a conta com a pessoa até a próxima consolidação. Os rascunhos de behavior, no armazenamento restrito, seguem o mesmo prazo.
-- As linhas de meses fechados da `descoberta_forma` são recalculadas a cada consolidação. Quando um apagar cai entre duas consolidações sem conversa nova naquele mês, a diferença no mês fechado pode isolar a pessoa. A proposta é congelá-los como os agregados.
+- As linhas de meses fechados da `new_behavior_variation` congelam como os agregados (desde 2026-11-25). O total da janela da variação e as linhas do mês aberto continuam a ser recalculados a cada consolidação, como o próprio behavior novo.
 - Até a retenção passar, a versão de antes da publicação se lê pelo histórico.
 
 **O que veio de fora do módulo fica fora do apagar.** A prática que sobe pelo registro de um plugin (como o BEP) continua no registro dele, com o apagar de lá.
