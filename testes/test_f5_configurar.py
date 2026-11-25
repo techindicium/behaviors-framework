@@ -27,6 +27,7 @@ sys.path.insert(0, str(RAIZ / "plataforma" / "pessoas"))
 sys.path.insert(0, str(SKILL / "scripts"))
 sys.path.insert(0, str(RAIZ / "referencias" / "agent-behavior" / "validador"))
 
+import agregados  # noqa: E402
 import job  # noqa: E402
 import textos  # noqa: E402
 import validar_behaviors as vb  # noqa: E402
@@ -147,12 +148,17 @@ class Conferir(SemRede):
         c["modelo"].update(modo="api", provedor="A_CONFIRMAR", chave_da_credencial="A_CONFIRMAR")
         self.assertEqual(v.conferir_configuracao(c), ([], ["modelo.chave_da_credencial", "modelo.provedor"]))
 
-    def test_o_grupo_acima_de_cinco_avisa(self):
-        c = pronta()
-        c["cadastro"]["grupo_minimo"] = 8
-        self.assertEqual(v.conferir_configuracao(c)[0], [])
-        self.assertEqual(len(v.avisos(c)), 1)
-        self.assertEqual(v.avisos(pronta()), [])
+    def test_o_grupo_minimo_e_o_do_job(self):
+        """Crítica da fase 5: o job suprime só abaixo do `agregados.K`. Um mínimo maior seria uma promessa que ele não
+        cumpre: até o job ler o valor (fase 8), é erro, como o menor."""
+        for k in (agregados.K - 1, agregados.K + 1, 10, True, "5"):
+            with self.subTest(k=k):
+                c = pronta()
+                c["cadastro"]["grupo_minimo"] = k
+                erros, _ = v.conferir_configuracao(c)
+                self.assertEqual(erros, [textos.texto("configurar.erro.grupo_minimo", k=agregados.K)])
+        self.assertEqual(v.conferir_configuracao(pronta()), ([], []))
+        self.assertFalse(hasattr(v, "avisos"))
 
     def test_o_job_aceita_o_que_sai_da_configuracao(self):
         for ligada in (True, False):

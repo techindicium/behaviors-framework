@@ -54,7 +54,7 @@ O adaptador genérico e a sonda com a fonte real chegam na fase 3 (`A_CONFIRMAR`
 ### 5. O cadastro de quem está no escopo
 
 - `cadastro.origem`: de onde vem a lista (um arquivo fora do git, ou o sistema de pessoas da empresa, por um adaptador). Cada pessoa tem `identidade`, `outras` (as outras contas dela), `time_id`, `desde` (opcional, o início da observação) e `apagar` (o dia do pedido de apagar, ou nulo).
-- `cadastro.grupo_minimo`: o menor grupo com número da empresa (5, o `agregados.K`). Só endurece: abaixo de 5 é erro.
+- `cadastro.grupo_minimo`: o menor grupo com número da empresa, hoje fixo em 5 (o `agregados.K`, o que o job aplica). Outro valor é erro: o menor nunca vale, e um maior ainda não chega ao job (`A_CONFIRMAR`, fase 8). Não prometa aos colaboradores um mínimo acima de 5.
 
 ### 6. A máscara e os textos individuais
 

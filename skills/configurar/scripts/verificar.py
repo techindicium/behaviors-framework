@@ -128,8 +128,10 @@ def conferir_configuracao(config) -> tuple[list[str], list[str]]:
             _texto_ok(mod.get("chave_da_credencial"), "modelo.chave_da_credencial", idioma, erros, abertos)
     cad = secoes.get("cadastro")
     if cad is not None:
+        # crítica da fase 5: o job suprime só abaixo de `agregados.K`; o mínimo maior seria uma promessa que ele não
+        # cumpre. Até o job ler o valor (fase 8), só o K passa
         k = cad.get("grupo_minimo")
-        if isinstance(k, bool) or not isinstance(k, int) or k < agregados.K:
+        if isinstance(k, bool) or not isinstance(k, int) or k != agregados.K:
             erros.append(textos.texto("configurar.erro.grupo_minimo", idioma, k=agregados.K))
     masc = secoes.get("mascara")
     if masc is not None:
@@ -142,14 +144,6 @@ def conferir_configuracao(config) -> tuple[list[str], list[str]]:
     if job is not None and job.get("horario") not in HORARIOS:
         erros.append(textos.texto("configurar.erro.horario", idioma))
     return erros, sorted(abertos)
-
-
-def avisos(config) -> list[str]:
-    """O que passa mas ainda não vale por inteiro (o grupo mínimo acima do do job)."""
-    k = ((config.get("cadastro") or {}).get("grupo_minimo") if isinstance(config, dict) else None)
-    if isinstance(k, int) and not isinstance(k, bool) and k > agregados.K:
-        return [textos.texto("configurar.aviso.grupo_minimo", idioma_de(config), k=agregados.K)]
-    return []
 
 
 def para_job(config) -> dict:
@@ -330,8 +324,6 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(para_job(config), ensure_ascii=False, indent=1))
             return 0
         print(textos.texto("configurar.config_ok", idioma))
-        for aviso in avisos(config):
-            print(aviso)
         print(textos.texto("configurar.em_aberto", idioma, campos=", ".join(abertos)) if abertos
               else textos.texto("configurar.nada_em_aberto", idioma))
         return 2 if abertos else 0
