@@ -1,0 +1,80 @@
+# Guia do admin: o módulo de behaviors das pessoas
+
+Este guia é para o admin da Instalação. Ele diz o que o job do módulo grava, o que protege e como operar o apagar. A configuração passo a passo (o destino da telemetria, a conta da empresa, o schema, o sal) fica na skill `configurar` deste repositório.
+
+## 1. O job da carga
+
+É um job da plataforma de dados, com o código de `plataforma/pessoas/` e a interface de `plataforma/monitoramento/`. Ele roda com a **identidade de serviço** da Instalação, num **schema próprio**, e lê do cofre da plataforma:
+- **o sal**, que gera o pseudônimo de cada pessoa. Sem cadastro, o job não lê o sal;
+- **o token de leitura do registro**, só quando a prática que sobe pelo registro está ligada.
+
+Só o admin grava esses segredos, num terminal à parte, e ninguém lê o valor. Os nomes do cofre são variáveis da implantação, não parâmetros da rodada: quem roda o job não troca o cofre.
+
+**O horário sobe pausado** e fica assim até o admin ligar.
+
+## 2. As 17 tabelas
+
+O job cria as que faltam, todas com camada semântica (`plataforma/pessoas/semantica/`):
+- **o catálogo:** `comportamento_catalogo`, os behaviors das pessoas;
+- **as quatro individuais**, só pelo pseudônimo: `pessoa`, `conversa_julgada`, `pessoa_ocorrencia` e `pessoa_nivel_observado`;
+- **as quatro da empresa**, sem pessoa, com os grupos pequenos suprimidos: `capacitacao_pratica`, `capacitacao_nivel`, `capacitacao_cobertura` e `capacitacao_frente`;
+- **as cinco de controle:** a carga (`capacitacao_carga_estado`), as recusadas (`capacitacao_carga_recusada`), a prova da exclusão (`capacitacao_exclusao_registro`, §4), o registro de cada leitura individual (`capacitacao_acesso_individual_registro`) e o custo de cada rodada (`capacitacao_carga_custo`);
+- **as três da descoberta:** `descoberta_candidato` e `descoberta_variante`, o que o time de enablement lê, sem pessoa nem conversa, e `descoberta_ocorrencia`, individual, que entra no apagar.
+
+**Toda medida diz o que não mede:** não é proficiência testada, desempenho nem valor de negócio. Isso vai ao comentário da coluna, que o assistente de dados lê.
+
+## 3. O que protege
+
+- **O que não guarda:** nome, e-mail e texto de conversa, fora o trecho abaixo. O texto livre fica desligado. A linha fora do contrato vai para as recusadas com um código fechado, nunca com o valor.
+- **A máscara antes da análise:** a conversa é mascarada antes de o juiz ou a descoberta a lerem.
+- **O pseudônimo com sal:** a pessoa só aparece pelo pseudônimo.
+- **O grupo mínimo:** as tabelas da empresa suprimem os grupos pequenos.
+- **O trecho e o porquê:** a `pessoa_ocorrencia` e a `descoberta_ocorrencia` levam o trecho citado (`evidencia`, até 200 caracteres) e o porquê dele (`justificativa`). Os dois vêm da conversa mascarada e passam de novo pela máscara e pelos termos proibidos na carga; o texto com termo sai nulo. Vencem pela retenção `textos_dias` (padrão 180, contados do dia da conversa), e a linha, com os códigos, fica. O padrão de risco crítico fica sem os dois textos.
+- **O acesso restrito:** quem restringe é o admin, na plataforma; o job não restringe nada. Todas as tabelas vão para o mesmo schema, e quem lê o schema lê também as individuais. Escolha um dos dois caminhos:
+  - **permissões por tabela:** só o grupo da leitura individual lê as quatro individuais e a `descoberta_ocorrencia`; o time de enablement lê só as da empresa, as da descoberta sem pessoa e o catálogo;
+  - **ou um schema só do módulo,** lido só pelo grupo da leitura individual, com as tabelas da empresa expostas ao time por visões noutro schema.
+- **O consentimento é opção,** desligado por padrão (ver o `README.md`). Ligado, o job só julga quem aceitou. Hoje o código ainda pede o aceite no contrato; a opção entra com a skill `configurar` (ver o `ESTADO.md`).
+
+**O armazenamento restrito** (parâmetro `restrito`) guarda as conversas mascaradas que o juiz lê, a pasta de trabalho do juiz e o resultado de cada leitura individual, por dia e por pessoa. A carga apaga o que passou do prazo. Vazio, ele fica de fora, e as conversas também.
+
+**A descoberta:** com o armazenamento restrito e o cadastro, cada carga avança a rodada aberta até onde der, ou abre uma com as conversas que chegaram desde a última amostra. Sem modelo ligado no job, é o modo de sessão: a sessão grava as respostas entre uma carga e outra. A rodada sai sem consolidar quando a conversa mais antiga dela passa da retenção.
+
+**O `sintetico` é só para a demonstração,** num destino sem descoberta de verdade: as pessoas fictícias entram nas tabelas individuais e nos agregados.
+
+**O custo** (`capacitacao_carga_custo`): o valor é o do preço de API da tabela de preços da Instalação (parâmetro `precos`; vazio, os tokens ficam e o custo fica vazio), não a fatura. Só o total do mês é publicado; um mês com menos de 5 pessoas sai todo suprimido. O total sai depois de o mês fechar, com a folga (`folga_dias`, padrão 7).
+
+## 4. Uma pessoa pede para apagar o que o módulo guardou
+
+O pedido entra no cadastro como revogação com `apagar`. A carga seguinte:
+- tira as linhas da pessoa das quatro tabelas individuais e da `descoberta_ocorrencia`, e os arquivos dela no armazenamento restrito (as conversas, as consultas, a pasta de trabalho do juiz);
+- republica a descoberta na hora, sem o que vinha das conversas da pessoa;
+- deixa o registro de acessos com a linha, mas sem o pseudônimo;
+- grava a prova em `capacitacao_exclusao_registro`, sem de quem era.
+
+**O que veio de fora do módulo fica fora do apagar.** A prática que sobe pelo registro de um plugin (como o BEP) continua no registro dele, com o apagar de lá.
+
+**O prazo:** se a plataforma guarda as versões anteriores das tabelas, a linha apagada ainda se lê pela versão antiga até a limpeza do histórico.
+- Quando a tabela só marca a linha como apagada, sem reescrever o arquivo, a limpeza começa por reescrevê-lo. O adaptador lê isso da própria tabela.
+- A carga faz a limpeza no apagar e em toda rodada seguinte, até confirmar, mesmo que a pessoa saia do cadastro.
+- A limpeza usa **a retenção que a plataforma já tem** (`retencao_historico_horas`, padrão 168), e nunca a força a zero nem muda propriedade de tabela. Se a tabela tiver uma retenção maior, vale a dela.
+- **O pseudônimo nos metadados:** o log de transações da tabela guarda o mínimo e o máximo de cada coluna por arquivo, o pseudônimo também, pelo prazo do log, e a limpeza não encurta isso. O prazo vale a maior entre a retenção dos arquivos e a do log.
+
+**Não tire do cadastro o pedido de apagar antes do `expurgo_confirmado_em`.** Se o pedido saiu antes, o resumo traz `exclusao_incompleta` e o job sai falho: devolva o pedido ao cadastro, **com a mesma data de revogação** (`revogado_em`), e rode a carga.
+
+**Trocar o sal com um pedido de apagar ainda não feito:** o pseudônimo muda com o sal, e as linhas gravadas com o antigo ficam. Antes de trocar o sal, rode a carga com todos os pedidos de apagar no cadastro e espere o `expurgo_confirmado_em` de cada um.
+
+**As duas colunas do prazo:**
+- `expurgo_ate` é a estimativa: o apagar, mais a retenção (a maior entre a dos arquivos e a do log), mais um dia, se a carga rodar todo dia. Se houver termo de aceite, ele diz esse prazo.
+- `expurgo_confirmado_em` é a prova: a primeira limpeza depois de passada a retenção desde que as linhas saíram (`linhas_apagadas_em`).
+
+Na plataforma sem histórico, as duas colunas trazem o próprio apagar.
+
+## 5. O exemplo de implantação
+
+A pasta `instalacao/exemplo-databricks/` é um exemplo para uma plataforma de dados específica:
+- o bundle `databricks.yml`, com `validate`, `deploy` e `run capacitacao_carga`, e os nomes da Instalação em `--var catalogo=<catalogo> --var schema=<schema>`;
+- os parâmetros da rodada: `sintetico`, `entrada`, `em`, `reler`, `rejulgar`, `restrito`, `retencao_historico_horas`, `precos`, `folga_dias` e `limiar_divergencia`, e os da prática (`pratica_repo`, `pratica_branch`, `pratica_contas` e `pratica_aceite`);
+- os nomes do cofre (`--var segredo_escopo=… --var segredo_token=… --var segredo_sal=…`);
+- sobem para o workspace só o módulo de pessoas, a interface de monitoramento e o validador do formato. Um teste confere a lista.
+
+**Ainda não ligam no job:** o cadastro das pessoas, as fontes de conversa reais e o modelo pela conta da empresa (a rodada grava a linha `sem_uso`). Ver o `ESTADO.md`.
