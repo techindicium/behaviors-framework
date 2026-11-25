@@ -10,8 +10,8 @@ Os 2 casos por behavior separados para a prova saem por código, pelo hash do id
 marcados (`prova: true`). O pedido do juiz não é ajustado olhando para eles.
 
 Uso (a partir da raiz do repositório):
-  python -I ferramentas/juiz_medidor/gabaritos/pessoas-v1/gerar.py           # regrava conversas/ e gabarito.json
-  python -I ferramentas/juiz_medidor/gabaritos/pessoas-v1/gerar.py --conferir # só confere que o gravado é o gerado
+  python -I medidor/gabaritos/pessoas-v1/gerar.py           # regrava conversas/ e gabarito.json
+  python -I medidor/gabaritos/pessoas-v1/gerar.py --conferir # só confere que o gravado é o gerado
 """
 
 from __future__ import annotations
@@ -543,7 +543,9 @@ def gerar() -> tuple[dict, dict[str, list[dict]]]:
                  "\"Fora daqui\" para o confere, depois do \"Fora de escopo\" (os limites:<n> de antes não mudam). "
                  "Os itens \"Não é daqui\" ficam fora desta versão (vão à versao_descoberta) e o juiz não os vê "
                  "(texto_citavel). Os rótulos continuam valendo. A máscara 6 (pessoas-2 da auditoria 0.12.2, o "
-                 "id_longo) só muda o cabeçalho das conversas: nenhum texto destes casos tem id longo.",
+                 "id_longo) só muda o cabeçalho das conversas: nenhum texto destes casos tem id longo. De "
+                 "666c907b65c1 a 693704dcc6e4, na extração do repositório: só a referência a uma pasta que não "
+                 "existe, na seção dos filtros do confere-antes; os rótulos continuam valendo.",
          "casos": itens}
     return g, conversas
 

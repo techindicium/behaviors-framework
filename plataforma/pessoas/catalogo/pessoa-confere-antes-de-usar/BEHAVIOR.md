@@ -80,7 +80,7 @@ O que decide no log:
 
 ## Filtros D36 e D58
 
-1. **Cabe num que já existe?** Não entre os de pessoa: este é o resultado da fusão com o antigo `pessoa-traz-os-fatos-que-a-ia-nao-tem` (crítica C5; o texto antigo está em `../../../fundidos/`). Do condutor, `nao-afirma-sem-evidencia` é o espelho (o agente não afirma sem verificar); aqui é a pessoa que não adota sem origem.
+1. **Cabe num que já existe?** Não entre os de pessoa: este é o resultado da fusão com o antigo `pessoa-traz-os-fatos-que-a-ia-nao-tem` (crítica C5; o texto antigo fica no histórico do git). Do condutor, `nao-afirma-sem-evidencia` é o espelho (o agente não afirma sem verificar); aqui é a pessoa que não adota sem origem.
 2. **É conduta da pessoa, visível no texto?** Sim, com a ressalva escrita na Decisão.
 3. **Falha distinta?** O mesmo ato (a mensagem de adoção) pode ser julgado por `pessoa-aponta-o-erro` (erro visível na conversa) e `pessoa-testa-o-que-vai-reusar` (artefato que roda de novo). Os "Fora daqui" partem o terreno pelo tipo de conteúdo; não há duplicata.
 4. **Paga o custo?** Sim: é o anti-padrão mais bem medido do estudo para a pessoa, e o modo de erro mais caro (fato plausível e errado).

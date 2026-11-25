@@ -2,8 +2,8 @@
  "esquema": "gabarito-pessoas/1",
  "nome": "pessoas-v1",
  "situacao": "nao_validado",
- "versao_catalogo": "666c907b65c1",
- "nota": "Conversas fictícias, fora do BEP, mascaradas como as reais. Só o behavior-alvo conta em cada caso. A versão do catálogo passou de cf1bb335a13f a 08f2dd62cb01 só pelo titulos_en.json (3c): o CATALOGO.md e os BEHAVIOR.md são os mesmos, e os rótulos continuam valendo. De 08f2dd62cb01 a 666c907b65c1, pela 3e-r3: a linha do CATALOGO.md sobre o \"Não é daqui\" e, no ve-antes, um \"Fora daqui\" para o confere, depois do \"Fora de escopo\" (os limites:<n> de antes não mudam). Os itens \"Não é daqui\" ficam fora desta versão (vão à versao_descoberta) e o juiz não os vê (texto_citavel). Os rótulos continuam valendo. A máscara 6 (pessoas-2 da auditoria 0.12.2, o id_longo) só muda o cabeçalho das conversas: nenhum texto destes casos tem id longo.",
+ "versao_catalogo": "693704dcc6e4",
+ "nota": "Conversas fictícias, fora do BEP, mascaradas como as reais. Só o behavior-alvo conta em cada caso. A versão do catálogo passou de cf1bb335a13f a 08f2dd62cb01 só pelo titulos_en.json (3c): o CATALOGO.md e os BEHAVIOR.md são os mesmos, e os rótulos continuam valendo. De 08f2dd62cb01 a 666c907b65c1, pela 3e-r3: a linha do CATALOGO.md sobre o \"Não é daqui\" e, no ve-antes, um \"Fora daqui\" para o confere, depois do \"Fora de escopo\" (os limites:<n> de antes não mudam). Os itens \"Não é daqui\" ficam fora desta versão (vão à versao_descoberta) e o juiz não os vê (texto_citavel). Os rótulos continuam valendo. A máscara 6 (pessoas-2 da auditoria 0.12.2, o id_longo) só muda o cabeçalho das conversas: nenhum texto destes casos tem id longo. De 666c907b65c1 a 693704dcc6e4, na extração do repositório: só a referência a uma pasta que não existe, na seção dos filtros do confere-antes; os rótulos continuam valendo.",
  "casos": [
   {
    "caso": "aponta-t1",

@@ -40,7 +40,7 @@
 6. **O painel:** o protótipo mostra contagens exatas, nota e 12 meses; as tabelas têm faixas com supressão, `taxa_pessoas` e a janela de 90 dias. A fase 6 escolhe pelas tabelas.
 7. **Nomes de ferramenta no núcleo:** os nomes de ferramenta no `juiz_pessoas`, a superfície "code/cowork", as etapas `bep:<skill>` no `contrato.py` e um trecho de SQL no `job.py`. Vão para os adaptadores na fase 3.
 8. **O `uso.py`** ficou no `monitoramento` (o BEP o usa preso a este repositório).
-9. **Uma referência solta no catálogo:** o `pessoa-confere-antes-de-usar` aponta para `../../../fundidos/`, que não existe (já não existia no BEP). Mudar o texto muda a `versao_catalogo` (o hash) e pede regerar o gabarito; fica para a próxima versão do catálogo, junto com o BEP.
+9. **A versão do catálogo** passou de `666c907b65c1` (a do BEP em 1a9a872) a `693704dcc6e4`: saiu a referência a uma pasta que não existe, no `pessoa-confere-antes-de-usar`. O gabarito foi regerado, e os rótulos continuam valendo. O BEP passa a usar esta versão quando consumir o repositório.
 
 ## O pedido da crítica adversarial (fase 7)
 
