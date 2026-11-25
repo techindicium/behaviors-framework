@@ -35,7 +35,13 @@ import textos  # noqa: E402
 CHAVES = ("adaptador", "parametros", "mapeamento")
 GENERICO = "generico"
 _NOME = re.compile(r"[a-z][a-z0-9_]{0,39}")
-_SEGREDO = re.compile(r"token|senha|segredo|secret|password|passwd|chave|key|credencial|sal\b", re.I)
+# crítica da fase 7: também credential, auth, bearer, pwd, pass, dsn, connection_string, salt, cookie, private e pat
+_SEGREDO = re.compile(r"token|senha|segredo|secret|password|passwd|chave|key|credencia|credential|auth|bearer|pwd|"
+                      r"(?<![a-z])pass(?![a-z])|(?<![a-z])dsn(?![a-z])|connection_?string|sal\b|salt|cookie|private|"
+                      r"(?<![a-z])pat(?![a-z])", re.I)
+# o valor de um `var_*` é o NOME de uma variável de ambiente, nunca o segredo
+_NOME_DE_VARIAVEL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
+_PARECE_TOKEN = re.compile(r"(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{20,}")
 
 
 class ConfiguracaoRecusada(FonteRecusada):
@@ -68,6 +74,11 @@ def conferir(conf, idioma: str = textos.PADRAO) -> dict:
     if segredos:
         raise ConfiguracaoRecusada(textos.texto("telemetria.configuracao.segredo_nos_parametros", idioma,
                                                 chaves=", ".join(segredos)))
+    variaveis = sorted(k for k, v in parametros.items() if k.startswith("var_") and (
+        not isinstance(v, str) or not _NOME_DE_VARIAVEL.fullmatch(v) or _PARECE_TOKEN.fullmatch(v)))
+    if variaveis:  # a mensagem diz a chave, nunca o valor
+        raise ConfiguracaoRecusada(textos.texto("telemetria.configuracao.variavel_recusada", idioma,
+                                                chaves=", ".join(variaveis)))
     mapeamento = conf.get("mapeamento")
     if nome == GENERICO and mapeamento is None:
         raise ConfiguracaoRecusada(textos.texto("telemetria.configuracao.sem_mapeamento", idioma))
@@ -106,6 +117,25 @@ def montar(conf, base=None, idioma: str = textos.PADRAO) -> list:
         return []
     from . import telemetria
     return [telemetria.Adaptador(monitor(conf, base, idioma))]
+
+
+def ler_lista_local(caminho) -> dict:
+    """A lista local de valores que não podem sobrar depois da máscara (`mascara.lista_local` da configuração; no job,
+    a cópia dela no volume, `--lista-local`): um objeto com as chaves de `mascara.CHAVES_PROIBIDOS` (as que faltam saem
+    vazias), cada uma uma lista de textos. Vai à coleta como os `nomes` da máscara e os `proibidos` da conferência.
+    Fora do formato, ValueError, sem o caminho nem um valor na mensagem."""
+    import mascara
+    try:
+        dado = json.loads(Path(caminho).read_bytes().decode("utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        raise ValueError("a lista local não se lê como JSON") from None
+    chaves = mascara.CHAVES_PROIBIDOS
+    if not isinstance(dado, dict) or set(dado) - set(chaves) or any(
+            not isinstance(dado.get(k, []), list) or not all(isinstance(x, str) for x in dado.get(k, []))
+            for k in chaves):
+        raise ValueError("lista local fora do formato: um objeto com nomes, usuarios, emails e organizacoes, cada um "
+                         "uma lista de textos")
+    return {k: [x for x in dado.get(k, []) if x.strip()] for k in chaves}
 
 
 def ler(arquivo) -> dict:
