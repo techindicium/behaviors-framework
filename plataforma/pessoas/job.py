@@ -19,6 +19,10 @@ ordem, e cada parte falha sem esconder a outra (a falha vai ao resumo só com o 
 5. **o teto e o orçamento** (parte 5): no máximo `teto_por_pessoa` conversas por pessoa, pela ordem do `conversa_id`
    (que já é um HMAC: determinístico e sem viés de data), e no máximo `orcamento_conversas` na rodada. Para sem erro
    e conta o que ficou de fora. O que sobra vai, mascarado, a `<restrito>/conversas/<dia>/`, para o juiz;
+   **o juiz sem sessão** (fase 4, só com `modelo.modo: api`): as conversas do restrito que ainda não estão na tabela
+   com o par de versões vão ao `modelo_juiz` (o dossiê inline, a resposta em JSON conferida como na sessão, a segunda
+   leitura), até o `orcamento_tokens_juiz`; as consolidadas entram como a fonte `juiz`, incremental, e o uso vai ao
+   custo, na etapa `juiz`. No modo `sessao` (o padrão), nada muda: o juiz é o da sessão, e a carga vem pelo `--manual`;
 6. as fontes de consolidados, cada uma com uma marca: o **sintético** (`--sintetico S:P`), a **entrada** (`--entrada`,
    que substitui o que trouxe antes, C1) e o **manual** (`--manual <pasta>`: os `consolidado-pessoa/1` que a sessão
    da orquestradora exportou, carregados pelo mesmo caminho da entrada, mas incrementais: nada sai). Com cadastro, só
@@ -72,7 +76,10 @@ import contrato  # noqa: E402
 import custo_rodada  # noqa: E402
 import descoberta  # noqa: E402
 import descoberta_sintetica  # noqa: E402
+import juiz_pessoas as jp  # noqa: E402
 import mascara  # noqa: E402
+import modelo as modelo_mod  # noqa: E402
+import modelo_juiz  # noqa: E402
 import nivel_observado  # noqa: E402
 import pratica as pratica_mod  # noqa: E402
 import semantica  # noqa: E402
@@ -86,6 +93,7 @@ FONTE_SINTETICO = "sintetico"
 FONTE_ENTRADA = "entrada"
 FONTE_MANUAL = "manual"
 FONTE_PRATICA = "pratica"
+FONTE_JUIZ = "juiz"  # fase 4: o que o juiz sem sessão julgou nesta carga, incremental como o manual
 PREFIXO_COLETA = "coleta:"
 VERSAO_JUIZ = "pessoas-1.0"  # a do motor da 1d (`juiz_pessoas.versao_juiz`)
 FECHADA_HA = dt.timedelta(hours=24)
@@ -98,7 +106,10 @@ PADROES = {"teto_por_pessoa": 20, "orcamento_conversas": None, "janela_dias": 30
            # em tokens do modo automático por passo (nulo, sem teto)
            "descoberta": None, "orcamento_tokens_descoberta": None,
            # fase 3: onde está a telemetria ({adaptador, parametros, mapeamento}); nulo, nenhuma fonte de conversa
-           "telemetria": None}
+           "telemetria": None,
+           # fase 4: o modelo pela conta da empresa (`modelo.conferir_config`: o `modo`, `sessao` ou `api`, o provedor
+           # e a parte dele, a variável da credencial, os juízes e o orçamento do juiz) e o idioma das saídas
+           "modelo": None, "idioma": modelo_mod.IDIOMA_PADRAO}
 _DIA = re.compile(r"\d{4}-\d{2}-\d{2}")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -250,6 +261,9 @@ def _config(config: dict | None) -> dict:
     o = c["orcamento_tokens_descoberta"]
     if o is not None and (isinstance(o, bool) or not isinstance(o, int) or o < 1):
         raise ValueError("orcamento_tokens_descoberta: um inteiro de 1 em diante, ou nulo")
+    c["modelo"] = modelo_mod.conferir_config(c["modelo"])
+    if c["idioma"] not in modelo_mod.IDIOMAS:
+        raise ValueError(modelo_mod.texto("job.config.idioma"))
     return c
 
 
@@ -386,6 +400,77 @@ def _parte_coleta(destino, fontes, ligacao, sal, config: dict, carregado_em: str
              "contagens": {"conversas": len(ficam), "fora_por_teto": fora_teto, "fora_por_orcamento": fora_orcamento}}
     return {"fontes": resumo, "para_o_juiz": len(ficam) if restrito is not None else 0,
             "fora_por_teto": fora_teto, "fora_por_orcamento": fora_orcamento}, custo
+
+
+# ------------------------------------------------------------------------------------------------ o juiz (fase 4)
+
+def _p_da_versao(P: Path, versao_catalogo: str) -> bool:
+    """A P já consolidada, com o par de versões desta rodada: volta só pela exportação, sem chamar o modelo."""
+    arq = P / jp.ARQ_RESULTADO
+    if not arq.is_file():
+        return False
+    r = json.loads(arq.read_bytes().decode("utf-8"))
+    return (r.get("versao_juiz"), r.get("versao_catalogo")) == (jp.VERSAO_JUIZ, versao_catalogo)
+
+
+def _parte_juiz(destino, restrito: Path, modelo, config: dict, carregado_em: str, versao_catalogo: str,
+                no_cadastro: dict, rejulgar: bool, catalogo_pasta=None) -> tuple[dict, list[dict], list[dict]]:
+    """Fase 4, o modo `api`: (resumo, linhas do `consolidado-pessoa/1`, uso). Julga, pelo `modelo_juiz`, as conversas
+    mascaradas do restrito (`conversas/<dia>/<pessoa_id>/<conversa_id>.jsonl`) que ainda não estão na tabela com o
+    mesmo par de versões, na ordem do caminho, até o `orcamento_tokens_juiz` da rodada. A P de cada uma fica em
+    `julgamentos/<dia>/<pessoa_id>/<conversa_id>/`, com o prazo das conversas e no caminho do apagar: a que consolidou
+    e não chegou à tabela volta só pela exportação; a marcada (`nao_terminou.txt`) com o mesmo par de versões não volta
+    ao juiz, a não ser no `rejulgar` (a marca de outro par não vale). Sem credencial,
+    para (`falha`), e o que já foi julgado segue para a carga. Só contagens no resumo."""
+    cm = config["modelo"]
+    sistema = modelo_juiz.sistema_do_juiz(config["idioma"])
+    pares = [(a.parent.parent.name, a.parent.name, a.stem, a)
+             for a in sorted((restrito / "conversas").glob("*/*/*.jsonl"))
+             if _DIA.fullmatch(a.parent.parent.name) and a.parent.name in no_cadastro and _HEX64.fullmatch(a.stem)]
+    ja = {} if rejulgar else destino.julgadas([cid for _, _, cid, _ in pares])
+    resumo = {**{s: 0 for s in modelo_juiz.SITUACOES}, "ja_julgadas": 0, "marcadas": 0, "reexportadas": 0,
+              "fora_do_conversa_2": 0, "erros": 0, "tokens": 0, "chamadas": 0, "segunda_volta": 0}
+    linhas, usos = [], []
+    orcamento = cm["orcamento_tokens_juiz"]
+    for dia, pid, cid, arq in pares:
+        if ja.get(cid) == (jp.VERSAO_JUIZ, versao_catalogo):
+            resumo["ja_julgadas"] += 1
+            continue
+        P = restrito / "julgamentos" / dia / pid / cid
+        # a marca só vale com o par de versões desta rodada, e não no `rejulgar` (o `julgar_conversa` refaz a P)
+        if not rejulgar and modelo_juiz.marca_vale(P, versao_catalogo):
+            resumo["marcadas"] += 1
+            continue
+        if not rejulgar and _p_da_versao(P, versao_catalogo):
+            resumo["reexportadas"] += 1
+        else:
+            restante = None if orcamento is None else orcamento - resumo["tokens"]
+            if restante is not None and restante <= 0:
+                resumo["fora_por_orcamento"] += 1
+                continue
+            conversa = modelo_juiz.para_conversa_2(contrato.ler_jsonl(arq), pid)
+            if conversa is None:  # o que falta não se inventa: fica de fora, sem chamar o modelo
+                resumo["fora_do_conversa_2"] += 1
+                continue
+            try:
+                r = modelo_juiz.julgar_conversa(conversa, P, cid, modelo, restante, cm["juizes"], sistema,
+                                                catalogo_pasta)
+            except modelo_mod.ModeloSemCredencial as e:
+                shutil.rmtree(P, ignore_errors=True)
+                resumo["falha"] = type(e).__name__
+                break
+            except Exception:  # a conversa que não se prepara não para as outras; a mensagem pode trazer um trecho
+                shutil.rmtree(P, ignore_errors=True)
+                resumo["erros"] += 1
+                continue
+            resumo[r["situacao"]] += 1
+            for k in ("tokens", "chamadas", "segunda_volta"):
+                resumo[k] += r[k]
+            usos += r["uso"]
+            if r["situacao"] != "consolidado":
+                continue
+        linhas += modelo_juiz.linhas_da_pasta(P, pid, carregado_em)
+    return resumo, linhas, modelo_mod.somar_uso(usos, modelo_juiz.ETAPA)
 
 
 # ------------------------------------------------------------------------------------------------ a prática (D115)
@@ -685,7 +770,8 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     niveis: {situação: quantas}, custo, semantica: [tabelas]} e, quando rodam, `cadastro`, `coleta`, `descoberta`,
     `agregados`, `retencao` e `falhas` ({parte: tipo}). `precos` é o `precos/1` já conferido (`monitoramento.custo`),
     ou None; `uso_do_modelo`, o `uso` do `modelo.julgar_dossies` da rodada, ou None sem modelo ligado; `modelo`, o
-    `modelo.Modelo` do modo automático da descoberta (sem ele, o manual)."""
+    `modelo.Modelo` do modo automático da descoberta (sem ele, o manual). Fase 4: sem `modelo`, vale o da configuração
+    (`config.modelo`, no modo `api`); e só no modo `api` o juiz roda na carga (`_parte_juiz`, a fonte `juiz`)."""
     dt.date.fromisoformat(em)  # a data inválida falha antes de qualquer gravação
     if manual and cadastro is None:  # B4 da 7a: o manual traz conversas reais; sem cadastro, nada entra
         raise ValueError("--manual exige o cadastro: sem ele, não há como saber quem está no escopo; nada foi lido")
@@ -707,6 +793,10 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
             sal = cadastro_mod.ler_sal()
         except Exception as e:
             falha_do_sal = type(e).__name__
+    # fase 4: no modo `api`, o modelo da configuração (o adaptador do provedor; nada é chamado aqui) julga e responde
+    # a descoberta; o `modelo` dado (os testes, com o transporte dublê) vale no lugar dele
+    if modelo is None:
+        modelo = modelo_mod.ligar(cfg["modelo"])
     restrito = Path(restrito) if restrito is not None else None
     destino.preparar()
     cat = catalogo.carregar(catalogo_pasta)
@@ -769,6 +859,24 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
             raise
         except Exception as e:  # F3: a mensagem da origem pode trazer um caminho ou uma conta; só o tipo
             falhas[FONTE_PRATICA] = type(e).__name__
+    uso_juiz: list = []
+    if cfg["modelo"]["modo"] == "api" and not fechado:  # fase 4: o juiz sem sessão, sobre o que a coleta guardou
+        if restrito is None or ligacao is None:
+            falhas[FONTE_JUIZ] = modelo_mod.texto("job.juiz.sem_restrito", cfg["idioma"])
+        else:
+            try:
+                resumo[FONTE_JUIZ], linhas_juiz, uso_juiz = _parte_juiz(
+                    destino, restrito, modelo, cfg, carregado_em, versao, no_cadastro, rejulgar, catalogo_pasta)
+            except tabelas_pessoas.ErroDoDestino:
+                raise
+            except Exception as e:  # a mensagem pode trazer um trecho mascarado: só o tipo
+                falhas[FONTE_JUIZ], linhas_juiz = type(e).__name__, []
+            if resumo.get(FONTE_JUIZ, {}).get("falha"):
+                falhas[FONTE_JUIZ] = resumo[FONTE_JUIZ]["falha"]
+            if linhas_juiz:
+                conteudo = b"".join(json.dumps(l, ensure_ascii=False, sort_keys=True).encode("utf-8") + b"\n"
+                                    for l in linhas_juiz)
+                cargas.append((FONTE_JUIZ, tabelas_pessoas.marca_de(conteudo), linhas_juiz, False))
     pessoas: dict[str, str | None] = {}
     textos = {"mascarados": 0, "nulos_por_termo": 0}
     for fonte, marca, consolidado, substituir in cargas:
@@ -842,7 +950,8 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
         raise
     except Exception as e:
         falhas["agregados"] = type(e).__name__
-    usos = list(uso_do_modelo or []) + uso_descoberta  # 3e: a etapa `descoberta` soma ao total do mês
+    # 3e e fase 4: as etapas `descoberta` e `juiz` somam ao total do mês
+    usos = list(uso_do_modelo or []) + uso_juiz + uso_descoberta
     resumo["custo"] = _parte_custo(destino, custo, usos or None, precos, cfg, carregado_em, restrito)
     resumo["semantica"] = destino.aplicar_semantica(semantica.carregar())
     if falhas:

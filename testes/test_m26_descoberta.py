@@ -787,6 +787,57 @@ class Ocorrencia(unittest.TestCase):
                          [c for c, _ in d.COLUNAS_CANDIDATO])
 
 
+class EsquemasDaSaida(unittest.TestCase):
+    """Crítica da fase 4: o esquema de cada etapa cobre os campos que os `erros_*` conferem, no subconjunto que a saída
+    estruturada aceita (objeto fechado, todo campo obrigatório, sem limite de tamanho nem de quantidade)."""
+
+    def objetos(self, esquema):
+        if isinstance(esquema, dict):
+            if esquema.get("type") == "object":
+                yield esquema
+            for v in esquema.values():
+                yield from self.objetos(v)
+        elif isinstance(esquema, list):
+            for v in esquema:
+                yield from self.objetos(v)
+
+    def test_objetos_fechados_e_sem_limites(self):
+        for etapa in d.ETAPAS:
+            with self.subTest(etapa):
+                e = d.esquema_da_etapa(etapa)
+                for o in self.objetos(e):
+                    self.assertIs(o["additionalProperties"], False)
+                    self.assertEqual(o["required"], sorted(o["properties"]))
+                texto = json.dumps(e)
+                for proibido in ("maxItems", "minItems", "maxLength", "minLength", "pattern", "minimum", "maximum"):
+                    self.assertNotIn(proibido, texto)
+
+    def test_os_campos_sao_os_que_o_codigo_confere(self):
+        padrao_obs = d.esquema_da_etapa("observador")["properties"]["padroes"]["items"]
+        self.assertEqual(set(padrao_obs["properties"]), set(d.CAMPOS_PADRAO))
+        self.assertEqual(padrao_obs["properties"]["risco_tipo"]["enum"], list(d.RISCO_TIPOS))
+        decisao = d.esquema_da_etapa("cetico")["properties"]["decisoes"]["items"]
+        self.assertEqual(set(decisao["properties"]), {"decisao", "motivo", "padrao"})
+        self.assertEqual(decisao["properties"]["decisao"]["enum"], list(d.DECISOES_CETICO))
+        for etapa in ("classificador", "juntar"):
+            e = d.esquema_da_etapa(etapa)
+            self.assertEqual(set(e["properties"]), {"classe", "alvo", "motivo"})
+            self.assertEqual(e["properties"]["classe"]["enum"], list(d.CLASSES))
+        with self.assertRaises(ValueError):
+            d.esquema_da_etapa("outra")
+
+    def test_as_respostas_validas_cabem_no_esquema(self):
+        """As respostas do dublê, que os `erros_*` aceitam, têm as chaves que o esquema pede (o nulo no lugar do
+        opcional)."""
+        obs = json.loads(PontaAPonta.resposta("observador", "conversa"))
+        self.assertEqual(d.erros_observador(json.dumps(obs)), [])
+        self.assertEqual(set(obs["padroes"][0]), set(d.CAMPOS_PADRAO))
+        cet = {"decisoes": [{"decisao": "mantido", "motivo": "passa nos quatro testes", "padrao": None}]}
+        self.assertEqual(d.erros_cetico(json.dumps(cet), 1), [])
+        cla = {"classe": "novo", "alvo": None, "motivo": "nada parecido"}
+        self.assertEqual(d.erros_classificador(json.dumps(cla), [], NOMES), [])
+
+
 class PontaAPonta(unittest.TestCase):
     """O modo manual e o automático, no dublê SQLite, dão as mesmas tabelas; o catálogo não muda."""
 
@@ -846,12 +897,15 @@ class PontaAPonta(unittest.TestCase):
                         break
             else:
                 transporte = mock.Mock()
-                transporte.enviar.side_effect = lambda _c, _s, pedido, etapa=etapa: {
+                transporte.enviar.side_effect = lambda _c, _s, pedido, esquema=None, etapa=etapa: {
                     "texto": self.resposta(etapa, pedido), "modelo": "modelo-ficticio", "tokens_entrada": 100,
                     "tokens_saida": 10}
                 with mock.patch.dict(os.environ, {modelo.VARIAVEL_CREDENCIAL: "credencial-de-teste"}):
                     r = d.responder_com_modelo(rodada, etapa, modelo.Modelo(transporte), None, NOMES)
                 uso += r["uso"]
+                # crítica da fase 4: toda chamada leva o esquema da etapa
+                self.assertTrue(all(c.args[3] == d.esquema_da_etapa(etapa)
+                                    for c in transporte.enviar.call_args_list))
         resumo = d.consolidar(rodada, dest, estado_arq, SAL, NOMES, None, em)
         return resumo, uso
 

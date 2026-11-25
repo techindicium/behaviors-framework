@@ -1,4 +1,4 @@
-"""Adaptador da chamada de modelo na Messages API da Anthropic (exemplo da Instalação da Indicium; M26, frente 3b).
+"""Adaptador da chamada de modelo na Messages API da Anthropic (`provedor: anthropic`; M26, frente 3b, e fase 4).
 Só biblioteca padrão: a requisição sai por HTTP cru (`urllib`), porque o módulo não instala pacote.
 
 - **O transporte do `modelo.Modelo`:** `enviar(credencial, sistema, pedido)` devolve {texto, modelo, os tokens}. A
@@ -11,6 +11,10 @@ Só biblioteca padrão: a requisição sai por HTTP cru (`urllib`), porque o mó
   resposta: com o recuo (`fallbacks`), é o modelo que respondeu, e todos os tokens da chamada vão para ele;
 - **o recuo na recusa:** `fallbacks: "default"`, com o cabeçalho beta, ligado por padrão; a configuração o desliga
   (`fallbacks: null`);
+- **a saída estruturada (fase 4):** com o `esquema` da chamada, o corpo leva `output_config.format` (`json_schema`), e o
+  modelo responde só o JSON. A configuração a desliga (`saida_estruturada: false`); o código confere a resposta de
+  qualquer jeito. `esforco` (`low` a `max`) vai em `output_config.effort`; sem ele, vale o padrão do modelo. Sem
+  `temperature`, `top_p` nem `top_k` (a versão da API os recusa) e sem `thinking` (o padrão do modelo, adaptativo);
 - **erros:** o status HTTP, a recusa e o corte por `max_tokens` viram `ErroDoServico` com texto fixo. Nunca o corpo da
   resposta, o pedido nem a credencial;
 - **nenhum teste usa a rede:** `enviar_http` é injetável, e o padrão (`_enviar_urllib`) só roda na Instalação.
@@ -24,12 +28,14 @@ import urllib.error
 import urllib.request
 
 URL = "https://api.anthropic.com/v1/messages"
-# N6 da 7a: os dois valores abaixo são A_CONFIRMAR até a primeira chamada real (da orquestradora, com o OK do dono do produto);
-# com valor errado, o serviço responde 400, e o erro sai com texto fixo
+# N6 da 7a: os dois valores abaixo batem com a referência da API conferida na fase 4 (2026-11-25: a versão 2026-10-21,
+# o recuo `fallbacks: "default"` com esse beta, o `claude-sonnet-5-5`); ficam A_CONFIRMAR até a primeira chamada real
+# (fase 8, com o OK do dono do produto). Com valor errado, o serviço responde 400, e o erro sai com texto fixo
 VERSAO_API = "2026-10-21"
 BETA_RECUO = "server-side-fallback-2026-07-01"
 MODELO_PADRAO = "claude-sonnet-5-5"  # o modelo do juiz (pecas.md [time])
 MAX_TOKENS = 16000
+ESFORCOS = ("low", "medium", "high", "xhigh", "max")
 TEMPO_SEGUNDOS = 600
 _MODELO = re.compile(r"[a-z0-9][a-z0-9.-]{0,63}")
 
@@ -64,15 +70,29 @@ class Adaptador:
         self.fallbacks = config.get("fallbacks", "default")
         if self.fallbacks not in ("default", None):
             raise ValueError("fallbacks: default ou nulo")
+        self.saida_estruturada = config.get("saida_estruturada", True)
+        if not isinstance(self.saida_estruturada, bool):
+            raise ValueError("saida_estruturada: verdadeiro ou falso")
+        self.esforco = config.get("esforco")
+        if self.esforco is not None and self.esforco not in ESFORCOS:
+            raise ValueError("esforco: low, medium, high, xhigh, max ou nulo")
         self._enviar_http = enviar_http or _enviar_urllib
 
-    def corpo(self, sistema: str, pedido: str) -> dict:
+    def corpo(self, sistema: str, pedido: str, esquema: dict | None = None) -> dict:
         controle = {"type": "ephemeral"} if self.cache_ttl == "5m" else {"type": "ephemeral", "ttl": "1h"}
         c = {"model": self.modelo, "max_tokens": self.max_tokens,
-             "system": [{"type": "text", "text": sistema, "cache_control": controle}],
              "messages": [{"role": "user", "content": pedido}]}
+        if sistema:  # a descoberta manda a instrução no pedido, sem sistema: o serviço recusa o bloco de texto vazio
+            c["system"] = [{"type": "text", "text": sistema, "cache_control": controle}]
         if self.fallbacks:
             c["fallbacks"] = self.fallbacks
+        saida = {}
+        if esquema is not None and self.saida_estruturada:
+            saida["format"] = {"type": "json_schema", "schema": esquema}
+        if self.esforco:
+            saida["effort"] = self.esforco
+        if saida:
+            c["output_config"] = saida
         return c
 
     def cabecalhos(self, credencial: str) -> dict:
@@ -81,9 +101,10 @@ class Adaptador:
             cab["anthropic-beta"] = BETA_RECUO
         return cab
 
-    def enviar(self, credencial: str, sistema: str, pedido: str) -> dict:
+    def enviar(self, credencial: str, sistema: str, pedido: str, esquema: dict | None = None) -> dict:
         status, bruto = self._enviar_http(URL, self.cabecalhos(credencial),
-                                          json.dumps(self.corpo(sistema, pedido), ensure_ascii=False).encode("utf-8"))
+                                          json.dumps(self.corpo(sistema, pedido, esquema),
+                                                     ensure_ascii=False).encode("utf-8"))
         if status != 200:
             raise ErroDoServico(f"o serviço respondeu HTTP {int(status)}")
         try:

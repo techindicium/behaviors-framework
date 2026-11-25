@@ -172,6 +172,8 @@ O esquema JSON é o `bep/esquemas/pratica/1.schema.json` (2a, fatia 15). O `proj
 
 **Cada fonte da carga substitui o que trouxe antes** (C1 da 7a): a `conversa_julgada` guarda a fonte (`fonte_carga`), e a conversa que não vem mais na entrada sai da `conversa_julgada`, da `pessoa_ocorrencia` e do nível observado (o nível de quem perdeu conversa é recalculado no `em`; o histórico dela, nos dias anteriores, sai). A pessoa sem nenhuma conversa julgada sai da `pessoa`. Retirar uma conversa ou uma pessoa é mandar a entrada sem ela. Na carga, a conversa repetida sai inteira (as duas linhas, `conversa_repetida`), e a ocorrência cujo par (behavior, dimensão) não está no catálogo é recusada (`behavior_fora_do_catalogo`).
 
+**As fontes da carga** (`fonte_carga`): `sintetico` e `entrada` substituem; `manual` (o consolidado que a sessão exportou), `pratica` (D115) e `juiz` (fase 4: o que o juiz sem sessão julgou na própria carga, com `modelo.modo: api`) são incrementais, e o par de versões já carregado não volta. A linha da fonte `juiz` é o mesmo `consolidado-pessoa/1` da exportação da sessão (`modelo_juiz.linhas_da_pasta`), com `julgado_em` na hora da carga.
+
 ## `retrato-pessoa/1`: o retrato de uma pessoa
 
 O que a pessoa vê de si, sem agregado e sem comparação com colegas. Na fase 1, o relatório o grava fora do git.
