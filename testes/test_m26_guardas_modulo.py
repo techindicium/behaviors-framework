@@ -1,7 +1,9 @@
 """M26, frente 1c: as guardas de privacidade e agnosticismo do módulo de pessoas (`plataforma/pessoas/`).
 
-- nenhum nome de ferramenta fora de `fontes/`, `adaptadores/` e `instalacao/` ("Code" e "Cowork" são superfícies, e a
-  lista de produtos da máscara é dado, não citação);
+- nenhum nome de ferramenta (com os fornecedores do modelo e da telemetria) no módulo, no núcleo do monitoramento, no
+  painel, nas skills e no medidor, fora dos `adaptadores/`, dos `perfis/`, de `instalacao/` e das exceções com motivo
+  ("Code" e "Cowork" são superfícies, e a lista de produtos da máscara é dado, não citação);
+- nenhum nome do dono do produto nem o usuário local na árvore (pelo hash, sem o nome no teste);
 - nenhum import de rede fora de `fontes/` e `adaptadores/`;
 - nenhum e-mail nem valor em reais (o `DADO_REAL`, copiado do registro do BEP) nas fixtures e no módulo, fora de
   `@exemplo.invalid`;
@@ -30,10 +32,39 @@ DADO_REAL = re.compile(r"R\$\s*\d|\b[\w.+-]+@[\w-]+\.[\w.]+\b")
 DO_BEP = {"juiz", "registro", "registro_git", "pacote_fatia", "perfil", "checar_projeto", "frontmatter",
           "descoberta_sessao", "conversor", "anotador", "andamento", "conferir_base"}
 
+# crítica da fase 7: mais os fornecedores do modelo e da telemetria (o "Delta" só com maiúscula, para não pegar o
+# `timedelta` nem a "delta" de uma frente) e os produtos do assistente com nome composto ("Code" e "Cowork" sozinhos
+# são superfícies, que a guarda dos perfis olha)
 FERRAMENTAS = re.compile(r"Databricks|Airflow|Jira|Atlassian|GitHub|GitLab|DADOS-\d|Snowflake|BigQuery|Redshift|"
-                         r"Spark|Unity Catalog", re.I)
+                         r"Spark|Unity Catalog|Anthropic|Langfuse|OpenTelemetry|\bOTEL|\bOTLP\b|(?-i:\bDelta\b)|"
+                         r"Claude Data|Claude Code|claude[-_]code", re.I)
 REDE = {"urllib", "http", "socket", "ssl", "requests", "ftplib", "smtplib", "httpx", "aiohttp"}
-LIVRES = ("fontes", "adaptadores")
+LIVRES = ("fontes", "adaptadores")  # só para o import de rede: a fonte lê a telemetria
+# onde a guarda de nomes olha (crítica da fase 7: antes, só plataforma/pessoas, só cinco sufixos e com a fontes/ livre)
+ONDE_OLHAR = (PESSOAS, RAIZ / "plataforma" / "monitoramento", RAIZ / "painel", RAIZ / "skills", RAIZ / "medidor")
+SUFIXOS = (".py", ".md", ".json", ".jsonl", ".yml", ".yaml", ".html", ".sql", ".txt", ".js", ".css")
+# o lugar dos nomes: os adaptadores (de cada pasta) e os perfis do assistente e do consumidor (fase 3)
+NOMES_LIVRES = ("adaptadores", "perfis")
+# (arquivo, nome em minúsculas) → o motivo. O que existe hoje e o desenho aceita; uma exceção que deixa de existir faz
+# o teste falhar (a lista não esconde nada que já saiu)
+EXCECOES = {
+    ("painel/README.md", "claude data"): "o destino do painel c1 (fase 6): o guia de quem o monta no assistente de "
+                                         "dados da Instalação de teste",
+    ("painel/c1-behaviors.html", "claude data"): "idem, no comentário da função consulta()",
+    ("plataforma/monitoramento/telemetria.py", "otel"): "nome do assistente e da telemetria no núcleo do "
+                                                        "monitoramento: fica para depois (crítica da fase 7, anotado)",
+    ("plataforma/monitoramento/telemetria.py", "claude-code"): "idem",
+    ("plataforma/monitoramento/interface.py", "opentelemetry"): "idem",
+    ("plataforma/monitoramento/interface.py", "claude_code"): "idem",
+    ("plataforma/pessoas/FORMATO.md", "opentelemetry"): "o contrato de entrada descreve as fontes de telemetria de "
+                                                        "hoje (o adaptador otlp_arquivo) e as opções do texto; vai "
+                                                        "com os nomes do monitoramento",
+    ("plataforma/pessoas/FORMATO.md", "otlp"): "idem",
+    ("plataforma/pessoas/FORMATO.md", "otel"): "idem",
+    ("plataforma/pessoas/FORMATO.md", "claude code"): "idem",
+    ("medidor/FORMATO.md", "claude_code"): "a variável da sessão do Code no contrato conversa/1, que o medidor lê do "
+                                           "anotador do BEP; vai com os nomes do monitoramento",
+}
 # as peças de código que o pacote leva (D76, prontidão ponto 3); a da 1d é conferida quando existir
 PECAS_DO_PACOTE = ("catalogo", "contrato", "juiz_pessoas", "nivel_observado", "juiz_comum")
 DO_MODULO = {p.stem for p in PESSOAS.glob("*.py")} | {"fontes", "adaptadores"}
@@ -83,21 +114,41 @@ def constantes(p: Path) -> list[str]:
             if isinstance(no, ast.Constant) and isinstance(no.value, str) and id(no) not in docs]
 
 
-class Agnosticismo(unittest.TestCase):
-    def test_nenhum_nome_de_ferramenta_fora_dos_adaptadores(self):
-        achados = []
-        for p in arquivos(PESSOAS):
-            if livre(p):
+def nomes_de_ferramenta() -> set[tuple[str, str]]:
+    """{(arquivo, nome em minúsculas)} de cada nome de ferramenta fora dos lugares dos nomes."""
+    achados = set()
+    for pasta in ONDE_OLHAR:
+        for p in arquivos(pasta, SUFIXOS):
+            if any(parte in NOMES_LIVRES for parte in p.relative_to(pasta).parts):
                 continue
             t = texto(p)
             if p.name == "mascara.py":  # a lista de produtos é dado da heurística, não citação
                 t = re.sub(r"PRODUTOS = \{.*?\}", "", t, flags=re.S)
-            achados += [f"{p.relative_to(RAIZ)}: {m.group(0)}" for m in FERRAMENTAS.finditer(t)]
-        self.assertEqual(achados, [])
+            achados |= {(p.relative_to(RAIZ).as_posix(), m.group(0).lower()) for m in FERRAMENTAS.finditer(t)}
+    return achados
+
+
+class Agnosticismo(unittest.TestCase):
+    def test_nenhum_nome_de_ferramenta_fora_dos_adaptadores(self):
+        """Em `plataforma/pessoas/` (com a `fontes/`, que é núcleo), no núcleo do monitoramento, no painel, nas skills e
+        no medidor, em todo sufixo de texto; fora só os adaptadores, os perfis e as exceções, cada uma com o motivo."""
+        achados = nomes_de_ferramenta()
+        self.assertEqual(sorted(f"{a}: {n}" for a, n in achados - set(EXCECOES)), [])
+        self.assertEqual(sorted(set(EXCECOES) - achados), [], "exceção que não existe mais")
 
     def test_a_guarda_pega(self):
         self.assertTrue(FERRAMENTAS.search("grava no databricks"))
         self.assertFalse(FERRAMENTAS.search("no Code e no Cowork"))
+        for ruim in ("enviar ao Langfuse", "a conta da Anthropic", "o export OpenTelemetry",
+                     "OTEL_EXPORTER_OTLP_ENDPOINT", "tabela Delta com VACUUM", "claude-code", "o Claude Data"):
+            self.assertTrue(FERRAMENTAS.search(ruim), ruim)
+        for bom in ("timedelta(days=1)", "o delta do time", "deltas"):
+            self.assertFalse(FERRAMENTAS.search(bom), bom)
+        olhados = {a for pasta in ONDE_OLHAR for a in arquivos(pasta, SUFIXOS)}
+        for alvo in ("plataforma/pessoas/fontes/telemetria.py", "plataforma/monitoramento/interface.py",
+                     "painel/c1-behaviors.html", "painel/consultas/individual/10_trechos_behavior.sql",
+                     "medidor/medidor_pessoas.py"):
+            self.assertIn(RAIZ / alvo, olhados, alvo)
 
     def test_nenhum_import_de_rede_fora_de_fontes_e_adaptadores(self):
         ruins = [f"{p.relative_to(RAIZ)}: {m}" for p in arquivos(PESSOAS, (".py",)) if not livre(p)
@@ -105,7 +156,69 @@ class Agnosticismo(unittest.TestCase):
         self.assertEqual(ruins, [])
 
 
+# crítica da fase 7: o nome do dono do produto e o usuário local do Windows não voltam à árvore. O teste guarda só o
+# sha256 de cada um (o primeiro nome e o usuário, em minúsculas e sem acento), para o nome não ficar escrito aqui. O
+# hash de um nome comum se acha por dicionário: ele tira o nome do texto e da busca, e não é segredo
+HASH_PRIMEIRO_NOME = {"1957b9981fc9cfa67abff7eb73045b55f99b9673f7637e138fd3f8c7a1313e94"}
+HASH_USUARIO_LOCAL = {"beb270b457e906c956fe3d7bdc378b05b7ab9472688f75b281cabdc9c9c94562",
+                      "2d68204edb255644c5d3e33bf9553a9ba9ba6958449977a91a9eb3ce87061182"}
+# a lista de primeiros nomes da máscara é dado da heurística (todo nome comum está lá), não citação
+NOMES_FORA = ("plataforma/pessoas/primeiros_nomes.py",)
+
+
+def _sem_acento(t: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c)).lower()
+
+
+def _hash(t: str) -> str:
+    import hashlib
+    return hashlib.sha256(t.encode("utf-8")).hexdigest()
+
+
+def nomes_proibidos_em(t: str) -> int:
+    """Quantas palavras do texto são o primeiro nome ou o usuário local (pelo hash)."""
+    t = _sem_acento(t)
+    n = sum(1 for w in re.findall(r"[^\W\d_]+", t) if _hash(w) in HASH_PRIMEIRO_NOME)
+    return n + sum(1 for w in re.findall(r"[\w.]+", t) if _hash(w.strip(".")) in HASH_USUARIO_LOCAL)
+
+
+def arvore() -> list[Path]:
+    """Todo arquivo da árvore, menos o `.git` (pasta ou, numa worktree, o arquivo que aponta para ela) e os caches."""
+    return sorted(p for p in RAIZ.rglob("*") if p.is_file() and ".git" not in p.relative_to(RAIZ).parts
+                  and "__pycache__" not in p.parts)
+
+
 class Privacidade(unittest.TestCase):
+    def test_nenhum_nome_do_dono_nem_o_usuario_local(self):
+        achados = []
+        for p in arvore():
+            rel = p.relative_to(RAIZ).as_posix()
+            if rel in NOMES_FORA:
+                continue
+            try:
+                t = p.read_bytes().decode("utf-8")
+            except UnicodeDecodeError:
+                continue  # binário
+            if nomes_proibidos_em(rel + "\n" + t):
+                achados.append(rel)
+        self.assertEqual(achados, [], "nome do dono do produto ou usuário local: use o papel no lugar do nome")
+
+    def test_a_guarda_do_nome_pega(self):
+        """Sem escrever o nome: a guarda acha a palavra cujo hash está na lista (aqui, trocando a lista por um hash
+        conhecido), com acento e maiúscula, e o usuário dentro de um caminho."""
+        global HASH_PRIMEIRO_NOME, HASH_USUARIO_LOCAL
+        antes = HASH_PRIMEIRO_NOME, HASH_USUARIO_LOCAL
+        try:
+            HASH_PRIMEIRO_NOME, HASH_USUARIO_LOCAL = {_hash("fulano")}, {_hash("fulano.tal_empresa")}
+            self.assertEqual(nomes_proibidos_em("aprovado pelo Fulano em 2026"), 1)
+            self.assertEqual(nomes_proibidos_em("aprovado pelo FULÂNO"), 1)
+            self.assertEqual(nomes_proibidos_em("C:\\Users\\fulano.tal_empresa\\Desktop"), 2)
+            self.assertEqual(nomes_proibidos_em("fulanos e beltranos"), 0)
+        finally:
+            HASH_PRIMEIRO_NOME, HASH_USUARIO_LOCAL = antes
+        self.assertTrue((RAIZ / NOMES_FORA[0]).is_file())
+        self.assertIn(RAIZ / "ESTADO.md", arvore())
     def test_nenhum_dado_real_nas_fixtures_nem_no_modulo(self):
         achados = []
         for p in arquivos(FIXTURES) + arquivos(PESSOAS):
