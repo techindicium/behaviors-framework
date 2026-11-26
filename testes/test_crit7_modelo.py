@@ -277,7 +277,7 @@ class DescobertaNoJob(BaseDaDescoberta):
         transporte = mock.Mock()
 
         def send(_c, _s, pedido, esquema=None):
-            for etapa in d.ETAPAS:
+            for etapa in d.STAGES:
                 if f"/{etapa}/" in self._ultimo.replace("\\", "/"):
                     break
             self.enviados.append(self._ultimo)
@@ -291,7 +291,7 @@ class DescobertaNoJob(BaseDaDescoberta):
         return json.loads(arq.read_bytes())["uso"].get("descoberta|modelo-ficticio") if arq.is_file() else None
 
     def test_o_passo_que_falha_nao_perde_o_uso_dos_anteriores(self):
-        with mock.patch.object(d, "preparar_classificador", mock.Mock(side_effect=RuntimeError("de teste"))):
+        with mock.patch.object(d, "prepare_classifier", mock.Mock(side_effect=RuntimeError("de teste"))):
             r = self.rodar(modelo=self.modelo())
         self.assertEqual(r["falhas"], {"descoberta": "RuntimeError"})
         self.assertTrue(self.enviados)

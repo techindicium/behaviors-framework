@@ -73,7 +73,7 @@ Each event carries the step of **the last step skill of the consuming plugin cal
 | `sabatina`, `planejar` | 3 |
 | `construir` | 4 |
 | `validar` | 5 |
-| `publicar` | 6 |
+| `publish` | 6 |
 | `retomar` | resets: its event and the following ones have no step until the next step skill |
 
 - **What counts as a call:**
@@ -157,26 +157,26 @@ JSON Lines, one line per item, with two types. It comes out of `rodar.py exporta
 | `evidence` | D117 (optional): the first literal quote of the occurrence that supports the verdict (in `false`, the person's act), up to 200 characters, from the already masked conversation. Null, or absent, in the `na` that the code marks. It comes out of `rodar.exportar`, which rereads it from `julgamento.json`; `resultado.json` does not keep it |
 | `rationale` | D117 (optional): the `finding` of the behavior's judgment, up to 1000 characters; in the `na` that the code marks, the fixed reason. The job masks both texts again and removes whatever has a forbidden term |
 
-## `pratica/1`: the person's `.bep-perfil/pratica.jsonl`
+## `practice/1`: the person's `.bep-perfil/pratica.jsonl`
 
 One line per occurrence of a behavior judged in a conversation (the grain of `person_behavior_observation`, which `nivel_observado` counts), with no excerpt or finding. It comes out of `juiz_pessoas.py consolidate --session`, in `P/pratica.jsonl`. The observed level rule reads this format in the session, and reads the `person_behavior_observation` rows in the module.
 
 | Field | What it is |
 |---|---|
-| `esquema` | `"pratica/1"` |
-| `em` | UTC date and time of the closing |
-| `conversa` | the `sessao_claude` of the judged conversation, which is the name of the `<P>` folder; `prepare --project` and `consolidate --session` take it from the name of `<P>`, and it is through it that the profile's `julgadas` matches the conversation to `<P>` (without it, the practice would be counted twice) |
-| `projeto` | the project id |
-| `behavior`, `dimensao`, `veredito`, `clausula_id`, `ref` | as in the consolidated file |
-| `conduzida`, `confirmada` | booleans |
-| `gatilho` | true in `true` and `false` |
-| `versao_catalogo`, `versao_juiz` | versions |
-| `juizes` | `1` or `4` |
-| `n`, `motivo_na`, `etapa` | optional in the schema, as in the consolidated file; `consolidar` writes all three |
+| `schema` | `"practice/1"` |
+| `at` | UTC date and time of the closing |
+| `conversation` | the `sessao_claude` of the judged conversation, which is the name of the `<P>` folder; `prepare --project` and `consolidate --session` take it from the name of `<P>`, and it is through it that the profile's `julgadas` matches the conversation to `<P>` (without it, the practice would be counted twice) |
+| `project` | the project id |
+| `behavior`, `dimension`, `verdict`, `clause_id`, `ref` | as in the consolidated file |
+| `guided`, `confirmed` | booleans |
+| `trigger` | true in `true` and `false` |
+| `catalog_version`, `judge_version` | versions |
+| `judges` | `1` or `4` |
+| `n`, `na_reason`, `step` | optional in the schema, as in the consolidated file; `consolidate` writes all three |
 
-The JSON schema is `bep/esquemas/pratica/1.schema.json` (2a, slice 15). `projeto` is required text in it; in phase 1, without a project, `pratica.jsonl` comes out with `projeto` null and stays only in `fase1-local/`, outside the registry. The test checks the lines against a copy of the schema (`testes/fixtures/pessoas/pratica-1.schema.json`).
+The JSON schema is `bep/esquemas/pratica/1.schema.json` (2a, slice 15). `project` is required text in it; in phase 1, without a project, `pratica.jsonl` comes out with `project` null and stays only in `fase1-local/`, outside the registry. The test checks the lines against a copy of the schema (`testes/fixtures/pessoas/pratica-1.schema.json`).
 
-**Judged conversation, for the observed level** (E4 of 7a): it is a conversation with at least one line in the window, **whatever the line**: one with only `conduzida` lines, one with only `em_calibracao` behaviors and one with only `na` also count. It is this count, together with the weeks, that decides between `completa` and `parcial`. **Both sides count the same window:** in the session, through the `pratica/1` lines (which also include the unconfirmed ones); in the module, through the person's `judged_conversation`, even a conversation with no confirmed occurrence in `person_behavior_observation` (`job.py` passes these rows to `nivel_observado.calcular`, in the `conversas` parameter). The trigger, the counted and the practiced of each behavior, on the other hand, use only the confirmed, non-guided lines of a `medido` behavior, with `true` or `false` (`nivel_observado.py`).
+**Judged conversation, for the observed level** (E4 of 7a): it is a conversation with at least one line in the window, **whatever the line**: one with only `guided` lines, one with only `em_calibracao` behaviors and one with only `na` also count. It is this count, together with the weeks, that decides between `completa` and `parcial`. **Both sides count the same window:** in the session, through the `practice/1` lines (which also include the unconfirmed ones); in the module, through the person's `judged_conversation`, even a conversation with no confirmed occurrence in `person_behavior_observation` (`job.py` passes these rows to `nivel_observado.compute`, in the `conversations` parameter). The trigger, the counted and the practiced of each behavior, on the other hand, use only the confirmed, non-guided lines of a `medido` behavior, with `true` or `false` (`nivel_observado.py`).
 
 **Sustained missed opportunity only applies to a counted behavior** (N1 of 7a, orchestrator's decision). This **tightens the letter of §3.1 of the spec**, which did not require a sample: the sustained one only exists with the same minimum sample as the counted one (trigger in 3 conversations in `completa`, in 2 in `parcial`). An isolated `false`, of a behavior without a sample to count, does not bring the level down: case 3 of the spec, with V `false` in its only conversation, stays at 1.
 
@@ -214,11 +214,11 @@ The row of each blind discovery candidate in a conversation. It is individual, l
 | Column | What it is |
 |---|---|
 | `team_id_at_time` | the person's team on the day of the conversation: the one from `judged_conversation`; without it (a conversation only from the signal or the closing), the one from `person` at consolidation. Null without a team |
-| `evidence` | the excerpt that supports the pattern: the first quote from the observer or the skeptic, checked against the event, from the already masked text, up to 200 characters (`descoberta.EVIDENCIA_MAXIMA`, the cap of `person_behavior_observation`) |
+| `evidence` | the excerpt that supports the pattern: the first quote from the observer or the skeptic, checked against the event, from the already masked text, up to 200 characters (`descoberta.MAX_EVIDENCE`, the cap of `person_behavior_observation`) |
 | `rationale` | the short reason for the pattern (`por_que`), from the observer or the skeptic, up to 1000 characters |
 
 **The rules for both texts are those of D117:**
-- the consolidation (`descoberta.textos_da_descoberta`) passes them again through the mask and the forbidden terms, on the full text, and only then cuts them at the caps; text with a term comes out null;
+- the consolidation (`descoberta.discovery_texts`) passes them again through the mask and the forbidden terms, on the full text, and only then cuts them at the caps; text with a term comes out null;
 - both come out null in the critical risk pattern (S2) and in the closing, which does not upload the quote. The critical one is the worst among the candidate's type, the variation's and that of the target new behavior;
 - they expire with `retencao.textos_dias` (180 by default), counted from the `day`. The row stays, and the deletion removes it entirely;
 - access is restricted, like that of `person_behavior_observation` (the admin guide says how).
@@ -231,13 +231,13 @@ The output language is the `idioma` key (`pt`, the default, or `en`). The output
 
 **The whole conversation never goes into the tables.** A table from the previous version, without the three columns, makes the job fail without deleting. Recreating it is the admin's decision.
 
-**The candidate draft** (phase 5, decision 7 of the repository prompt): it is not a column of any table. The observer writes each pattern as a `BEHAVIOR.md` with `status: candidato`, from the empty template (`agentes/modelo-behavior.md`), and the draft lives only in the restricted storage: in the discovery state (`grupos.<id>.rascunho`, the consolidated new behavior, and `variantes.<id>.rascunho`) and in `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, with the variations found at the end. The format is the validator's candidate mode (`validar_behaviors.py --candidate`, `catalogo.candidate_errors`): the catalog skeleton, with `A_CONFIRMAR` accepted, and nothing outside it: at the top of the frontmatter, only `name`, `description` and `metadata`; in the body, only the title and the skeleton headings (the agents' draft does not bring the catalog sections or the variations section, which the skill and the code write). The mask, the forbidden terms and the copy apply to all free text in the draft (`descoberta.textos_do_rascunho`): every text value of the frontmatter outside the closed lists and each line of the body, including the heading lines. A draft out of format does not go in and counts in `recusado_por_formato` (in the round summary); a consolidated draft that the classifier returns and does not pass counts in `rascunhos_consolidados_recusados`, and the new behavior keeps what it had. A pattern in the previous format (the paraphrase fields, the closing one) is written into the template by the code.
+**The candidate draft** (phase 5, decision 7 of the repository prompt): it is not a column of any table. The observer writes each pattern as a `BEHAVIOR.md` with `status: candidato`, from the empty template (`agentes/modelo-behavior.md`), and the draft lives only in the restricted storage: in the discovery state (`grupos.<id>.rascunho`, the consolidated new behavior, and `variantes.<id>.rascunho`) and in `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, with the variations found at the end. The format is the validator's candidate mode (`validar_behaviors.py --candidate`, `catalogo.candidate_errors`): the catalog skeleton, with `A_CONFIRMAR` accepted, and nothing outside it: at the top of the frontmatter, only `name`, `description` and `metadata`; in the body, only the title and the skeleton headings (the agents' draft does not bring the catalog sections or the variations section, which the skill and the code write). The mask, the forbidden terms and the copy apply to all free text in the draft (`descoberta.draft_texts`): every text value of the frontmatter outside the closed lists and each line of the body, including the heading lines. A draft out of format does not go in and counts in `recusado_por_formato` (in the round summary); a consolidated draft that the classifier returns and does not pass counts in `rascunhos_consolidados_recusados`, and the new behavior keeps what it had. A pattern in the previous format (the paraphrase fields, the closing one) is written into the template by the code.
 
 **The synthetic discovery** (`descoberta_sintetica.py`) fills these rows, for the demonstration, with fictitious patterns, variations, excerpts and rationales, chosen by hash. The job runs it with `--sintetico S:P[:M]` only in a destination without real discovery, without restricted storage **and** without a roster. Never with the roster closed. With `M` (from 1 to 12), the window is `M` whole months, up to 2026-11-30. Without `M`, the synthetic rows are the ones from before.
 
 ## The variations and their count (`new_behavior_variation`, D122 and the 2026-11-25 merge)
 
-What the enablement team reads about each variation of a published new behavior, together with `new_behavior`: its description and how many times it appeared, with no person, area, team, conversation or `event_ref`. Until 2026-11-25 there were two tables, the variant one (the description) and the form one (the count); the merge (a product owner decision) put them into one, with the description repeated in each row of the variation. The count comes from `new_behavior_observation`, which keeps the variation in `variation_id` (the `new_behavior_id` for the original, the variation id for a merged variation). It is recalculated at each publication (`descoberta.publicar`, through `contar_variacoes`), except for the frozen months (below). Phase 7 ("clear and delay"): the deletion immediately removes the occurrences of whoever requested it, but does not republish; their variation leaves the count at the next consolidation, and the table history is cleared on the deletion and on every load.
+What the enablement team reads about each variation of a published new behavior, together with `new_behavior`: its description and how many times it appeared, with no person, area, team, conversation or `event_ref`. Until 2026-11-25 there were two tables, the variant one (the description) and the form one (the count); the merge (a product owner decision) put them into one, with the description repeated in each row of the variation. The count comes from `new_behavior_observation`, which keeps the variation in `variation_id` (the `new_behavior_id` for the original, the variation id for a merged variation). It is recalculated at each publication (`descoberta.publish`, through `count_variations`), except for the frozen months (below). Phase 7 ("clear and delay"): the deletion immediately removes the occurrences of whoever requested it, but does not republish; their variation leaves the count at the next consolidation, and the table history is cleared on the deletion and on every load.
 
 | Column | What it is |
 |---|---|
@@ -254,7 +254,7 @@ What the enablement team reads about each variation of a published new behavior,
 
 **The universe:** only a `visible` or `catalog_variation` new behavior with 3 people or more. An alert, a retained new behavior and a promoted one below 3 have no rows (and the variations of a promoted one below 3, which used to appear only with the description in the variant table, do not either). A critical variation of a catalog behavior, which only comes out as an alert, never has a row and was removed from every count of the new behavior (phase 7). A variation with no occurrence has no row.
 
-**Suppression is on write** (`k` = `descoberta.k_formas`, default 3; it can only be made stricter):
+**Suppression is on write** (`k` = `discovery.k_variations`, default 3; it can only be made stricter):
 - a cell with fewer than *k* distinct sampled people has no number;
 - the complementary one, with the aggregates rule (`agregados._complementar`: the hidden ones add up to *k* distinct people and are at least two), repeated until nothing changes: among the variations of each side (`side`), because `new_behavior` publishes the new behavior's good and risky occurrences, which are the sums of the variations of each side; among the variations of the new behavior, whose sum is the new behavior; and among the months of a variation, with the window as the total;
 - a variation with a hidden window has no open-month row: its window may already be public, and the months would split it.
@@ -265,7 +265,7 @@ The test (`testes/test_d122_descoberta_forma.py`) proves, by exact algebra, that
 
 ## The table and column names (the 2026-11-25 mapping)
 
-Product owner decision: tables and columns in English, in snake_case, short, clear for someone who does not know the project and identical for the same concept across all of them. The discovery's reading labels also move to English; ids, hashes and numbers do not change. The input contracts (`person-consolidated/1`, `pratica/1`, the roster, the requests) and the discovery's restricted state keep the previous names; the switch happens at the boundary (`tabelas_pessoas.linhas_da_carga`, `descoberta.na_tabela` and `descoberta.da_tabela`, `custo_rodada.COLUNA_DA_TABELA`). The semantic layer descriptions remain in Portuguese.
+Product owner decision: tables and columns in English, in snake_case, short, clear for someone who does not know the project and identical for the same concept across all of them. The discovery's reading labels also move to English; ids, hashes and numbers do not change. The keys of `practice/1`, `practice-record/1`, `discovery-record/1` and of the discovery's restricted state are in English too (translation, stage 2); the values the tables store still switch at the boundary (`tabelas_pessoas.linhas_da_carga`, `descoberta.to_table` and `descoberta.from_table` over `descoberta.TABLE_VALUES`, `custo_rodada.COLUNA_DA_TABELA`). The semantic layer descriptions remain in Portuguese.
 
 **They stay in Portuguese, for now** (to be confirmed by the product owner): the labels of the company tables (`empresa`, `time`, `outros_times`, `comportamento`, `dimensao`, the level bands, `medido` and `em_calibracao`), the suppression reasons (`protecao`, `complementar`, `menos_de_k_pessoas`), those that come from the contract (the `status` of `judged_conversation`, the source, the dimension) and `risk_type`, which the Installation configuration defines.
 

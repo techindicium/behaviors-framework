@@ -19,7 +19,7 @@ E conferir o rascunho **campo a campo**, contra a conversa e o modelo:
 
 Para cada padrão, na mesma ordem da lista, decida:
 - **`mantido`:** passa nos quatro testes, e o rascunho está certo como está;
-- **`reescrito`:** passa, mas algum campo precisa mudar. Devolva o padrão inteiro, com o rascunho corrigido e as citações. Você pode trocar o `risk_type`, sempre pela lista do pedido. Diga no `motivo` qual campo mudou;
+- **`reescrito`:** passa, mas algum campo precisa mudar. Devolva o padrão inteiro, com o rascunho corrigido e as citações. Você pode trocar o `risk_type`, sempre pela lista do pedido. Diga no `reason` qual campo mudou;
 - **`descartado`:** falha em algum teste.
 
 O rascunho segue as regras do observador: genérico, sem 5 palavras seguidas iguais às de um evento, sem o `id` de evento, sem sistema, área, time, cliente, produto, pessoa, e-mail, número nem data. Os campos em `A_CONFIRMAR` ficam assim. As citações continuam literais, com o `id` do evento.
@@ -31,9 +31,9 @@ Quando o pedido traz a seção dos termos proibidos, nenhum deles pode aparecer 
 Só um objeto JSON, sem texto antes nem depois, com uma decisão por padrão, na ordem:
 
 ```json
-{"decisoes": [
-  {"decisao": "mantido | reescrito | descartado",
-   "motivo": "qual teste passou ou falhou, ou qual campo mudou, em uma frase",
-   "padrao": {"rascunho": "só no reescrito: o rascunho inteiro, corrigido", "citacoes": [{"ref": "E0003", "trecho_literal": "pedaço copiado do evento"}]}}
+{"decisions": [
+  {"decision": "mantido | reescrito | descartado",
+   "reason": "qual teste passou ou falhou, ou qual campo mudou, em uma frase",
+   "pattern": {"draft": "só no reescrito: o rascunho inteiro, corrigido", "quotes": [{"ref": "E0003", "literal_excerpt": "pedaço copiado do evento"}]}}
 ]}
 ```

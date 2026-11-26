@@ -10,7 +10,7 @@ A behavior is the yardstick for a practice that can be observed in the person's 
 ## When to use
 
 - Someone proposes a new practice for the catalog.
-- The enablement team promoted a discovery group (`descoberta.decidir(..., "promovido", ...)`). The group's draft is in the restricted storage, at `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, with `status: candidato`, the fields in `A_CONFIRMAR` and the forms found at the end.
+- The enablement team promoted a discovery group (`descoberta.decide(..., "promovido", ...)`). The group's draft is in the restricted storage, at `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, with `status: candidato`, the fields in `A_CONFIRMAR` and the forms found at the end.
 
 ## 1. Read before writing
 

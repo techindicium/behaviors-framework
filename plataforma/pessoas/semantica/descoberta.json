@@ -34,7 +34,7 @@
       "en": null
      },
      "formato": "g- e 16 caracteres hexadecimais",
-     "de_onde": "descoberta.aplicar_classificacao"
+     "de_onde": "descoberta.apply_classification"
     },
     "published_as": {
      "descricao": {
@@ -47,7 +47,7 @@
       "alert",
       "catalog_variation"
      ],
-     "de_onde": "descoberta.publicar"
+     "de_onde": "descoberta.publish"
     },
     "title": {
      "descricao": {
@@ -76,7 +76,7 @@
       "risky",
       "mixed"
      ],
-     "de_onde": "descoberta.recontar"
+     "de_onde": "descoberta.recount"
     },
     "status": {
      "descricao": {
@@ -91,7 +91,7 @@
       "discarded",
       "catalog_variation"
      ],
-     "de_onde": "descoberta.decidir"
+     "de_onde": "descoberta.decide"
     },
     "catalog_behavior": {
      "descricao": {
@@ -129,7 +129,7 @@
       "medium",
       "low"
      ],
-     "de_onde": "descoberta.tabela_de_niveis"
+     "de_onde": "descoberta.level_table"
     },
     "sampled_occurrences": {
      "descricao": {
@@ -137,7 +137,7 @@
       "en": null
      },
      "formato": "inteiro ou nulo",
-     "de_onde": "descoberta.recontar"
+     "de_onde": "descoberta.recount"
     },
     "signal_occurrences": {
      "descricao": {
@@ -145,7 +145,7 @@
       "en": null
      },
      "formato": "inteiro ou nulo",
-     "de_onde": "descoberta.recontar"
+     "de_onde": "descoberta.recount"
     },
     "good_occurrences": {
      "descricao": {
@@ -153,7 +153,7 @@
       "en": null
      },
      "formato": "inteiro ou nulo",
-     "de_onde": "descoberta.recontar"
+     "de_onde": "descoberta.recount"
     },
     "risky_occurrences": {
      "descricao": {
@@ -161,7 +161,7 @@
       "en": null
      },
      "formato": "inteiro ou nulo",
-     "de_onde": "descoberta.recontar"
+     "de_onde": "descoberta.recount"
     },
     "critical_variations": {
      "descricao": {
@@ -169,7 +169,7 @@
       "en": null
      },
      "formato": "inteiro ou nulo",
-     "de_onde": "descoberta.publicar"
+     "de_onde": "descoberta.publish"
     },
     "closing_occurrences": {
      "descricao": {
@@ -177,7 +177,7 @@
       "en": null
      },
      "formato": "inteiro ou nulo",
-     "de_onde": "descoberta.recontar e descoberta.publicar"
+     "de_onde": "descoberta.recount e descoberta.publish"
     },
     "closing_good_occurrences": {
      "descricao": {
@@ -185,7 +185,7 @@
       "en": null
      },
      "formato": "inteiro ou nulo",
-     "de_onde": "descoberta.recontar e descoberta.publicar"
+     "de_onde": "descoberta.recount e descoberta.publish"
     },
     "closing_risky_occurrences": {
      "descricao": {
@@ -193,7 +193,7 @@
       "en": null
      },
      "formato": "inteiro ou nulo",
-     "de_onde": "descoberta.recontar e descoberta.publicar"
+     "de_onde": "descoberta.recount e descoberta.publish"
     },
     "distinct_people": {
      "descricao": {
@@ -207,7 +207,7 @@
       "10-19",
       "20+"
      ],
-     "de_onde": "descoberta.faixa_pessoas"
+     "de_onde": "descoberta.people_band"
     },
     "distinct_teams": {
      "descricao": {
@@ -219,7 +219,7 @@
       "2-4",
       "5+"
      ],
-     "de_onde": "descoberta.faixa_times"
+     "de_onde": "descoberta.teams_band"
     },
     "first_month": {
      "descricao": {
@@ -227,7 +227,7 @@
       "en": null
      },
      "formato": "data ou nulo",
-     "de_onde": "descoberta.recontar e descoberta.publicar"
+     "de_onde": "descoberta.recount e descoberta.publish"
     },
     "since_month": {
      "descricao": {
@@ -235,7 +235,7 @@
       "en": null
      },
      "formato": "data ou nulo",
-     "de_onde": "descoberta.publicar"
+     "de_onde": "descoberta.publish"
     },
     "last_month": {
      "descricao": {
@@ -243,7 +243,7 @@
       "en": null
      },
      "formato": "data ou nulo",
-     "de_onde": "descoberta.recontar"
+     "de_onde": "descoberta.recount"
     },
     "decision_reason": {
      "descricao": {
@@ -251,7 +251,7 @@
       "en": null
      },
      "formato": "texto ou nulo",
-     "de_onde": "descoberta.decidir"
+     "de_onde": "descoberta.decide"
     },
     "decided_on": {
      "descricao": {
@@ -259,7 +259,7 @@
       "en": null
      },
      "formato": "data ou nulo",
-     "de_onde": "descoberta.decidir"
+     "de_onde": "descoberta.decide"
     },
     "in_review_since": {
      "descricao": {
@@ -267,7 +267,7 @@
       "en": null
      },
      "formato": "data ou nulo",
-     "de_onde": "descoberta.decidir"
+     "de_onde": "descoberta.decide"
     }
    }
   },
@@ -314,7 +314,7 @@
       "en": "The variation's new behavior, as in new_behavior."
      },
      "formato": "g- e 16 caracteres hexadecimais",
-     "de_onde": "descoberta.contar_variacoes"
+     "de_onde": "descoberta.count_variations"
     },
     "variation_id": {
      "descricao": {
@@ -322,7 +322,7 @@
       "en": "The variation: the new_behavior_id itself for the original, or the variation's id (an HMAC with the salt and a discovery label). It is the variation_id of new_behavior_observation, which ties each occurrence to its variation."
      },
      "formato": "g- ou v- e 16 caracteres hexadecimais",
-     "de_onde": "descoberta.aplicar_classificacao"
+     "de_onde": "descoberta.apply_classification"
     },
     "slice": {
      "descricao": {
@@ -334,7 +334,7 @@
       "month",
       "window"
      ],
-     "de_onde": "descoberta.contar_variacoes"
+     "de_onde": "descoberta.count_variations"
     },
     "month": {
      "descricao": {
@@ -342,7 +342,7 @@
       "en": "In the month slice, the first day of the month. In the window slice, the new behavior's last month with an occurrence (last_month in new_behavior), the same for all its variations."
      },
      "formato": "data",
-     "de_onde": "descoberta.contar_variacoes"
+     "de_onde": "descoberta.count_variations"
     },
     "relation": {
      "descricao": {
@@ -424,7 +424,7 @@
       "en": "The version of what the classifier read when it placed the variation: the catalog version plus the behaviors' \"Not from here\" items, which only it reads. It serves to review placements made with an old reading of the catalog. Null for the original and for variations older than this column."
      },
      "formato": "12 caracteres hexadecimais ou nulo",
-     "de_onde": "catalogo.versao_descoberta, gravada na rodada pela descoberta.preparar_classificador"
+     "de_onde": "catalogo.versao_descoberta, gravada na rodada pela descoberta.prepare_classifier"
     },
     "sampled_occurrences": {
      "descricao": {
@@ -432,7 +432,7 @@
       "en": "In how many conversations of the 1-in-5 sample the variation appeared, in the slice. Times 5 is the estimate of the total. A conversation with two variations counts in both, so the variations may add up to more than the new behavior. Null in a suppressed cell."
      },
      "formato": "inteiro ou nulo",
-     "de_onde": "descoberta.contar_variacoes, da new_behavior_observation",
+     "de_onde": "descoberta.count_variations, da new_behavior_observation",
      "medida": true,
      "nao_mede": {
       "pt": "não é proficiência testada, desempenho nem valor de negócio; é quantas vezes a variação apareceu na amostra, sem dizer de quem é.",
@@ -445,7 +445,7 @@
       "en": "Only in the window slice: the variation's sampled occurrences over the new behavior's (sampled_occurrences in new_behavior), in whole percentage points. Null in the month slice (the new behavior's monthly total is not published) and in a suppressed cell."
      },
      "formato": "inteiro ou nulo",
-     "de_onde": "descoberta.contar_variacoes",
+     "de_onde": "descoberta.count_variations",
      "medida": true,
      "nao_mede": {
       "pt": "não é proficiência testada, desempenho nem valor de negócio; é a parte da variação no behavior novo, e as partes podem passar de 100 quando uma conversa tem duas variações.",
@@ -464,7 +464,7 @@
       "10-19",
       "20+"
      ],
-     "de_onde": "descoberta.faixa_pessoas",
+     "de_onde": "descoberta.people_band",
      "medida": true,
      "nao_mede": {
       "pt": "não é proficiência testada, desempenho nem valor de negócio; é quantas pessoas a variação alcança, em faixa.",
@@ -477,7 +477,7 @@
       "en": "The cell is hidden and has no number: fewer than k distinct sampled people, or the one hidden along so the sum does not reveal the hidden one. The variation's description stays visible. The dashboard shows it like the other protected cells."
      },
      "formato": "lógico",
-     "de_onde": "descoberta.contar_variacoes"
+     "de_onde": "descoberta.count_variations"
     },
     "suppression_reason": {
      "descricao": {
@@ -488,7 +488,7 @@
      "valores": [
       "protecao"
      ],
-     "de_onde": "descoberta.contar_variacoes"
+     "de_onde": "descoberta.count_variations"
     }
    }
   }

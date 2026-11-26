@@ -36,8 +36,8 @@ def dias(n: int, semanas: int) -> list[str]:
 
 
 def linha(conversa: int, dia: str, behavior: str, veredito: str, conduzida: bool = False) -> dict:
-    return {"conversa": f"c{conversa:02d}", "em": dia, "behavior": behavior, "veredito": veredito,
-            "conduzida": conduzida, "confirmada": True}
+    return {"conversation": f"c{conversa:02d}", "at": dia, "behavior": behavior, "verdict": veredito,
+            "guided": conduzida, "confirmed": True}
 
 
 def caso3(dd: list[str]) -> list[dict]:
@@ -59,15 +59,15 @@ def para_tabela(ls: list[dict]) -> list[dict]:
     """As mesmas linhas, no formato de `person_behavior_observation` (só as confirmadas chegam à tabela). Os 11 casos não têm
     linha não confirmada: ali as duas formas dão o mesmo sem a `judged_conversation`."""
     nome = {"true": "practiced", "false": "missed", "na": "na"}
-    return [{"conversation_id": x["conversa"], "day": x["em"], "behavior": x["behavior"],
-             "verdict": nome[x["veredito"]], "guided": x["conduzida"]} for x in ls if x["confirmada"]]
+    return [{"conversation_id": x["conversation"], "day": x["at"], "behavior": x["behavior"],
+             "verdict": nome[x["verdict"]], "guided": x["guided"]} for x in ls if x["confirmed"]]
 
 
 class Casos(unittest.TestCase):
     def conferir(self, ls, catal, situacao, valor):
         for entrada in (ls, para_tabela(ls)):
-            res = nivel_observado.calcular(entrada, catal, EM)
-            self.assertEqual((res["situacao"], res["valor"]), (situacao, valor))
+            res = nivel_observado.compute(entrada, catal, EM)
+            self.assertEqual((res["sample_status"], res["value"]), (situacao, valor))
         return res
 
     def test_01_uma_conversa(self):
@@ -81,7 +81,7 @@ class Casos(unittest.TestCase):
 
     def test_03_completa_1(self):
         res = self.conferir(caso3(dias(6, 3)), cat(), "completa", 1)
-        self.assertFalse(res["por_behavior"][V]["contado"])
+        self.assertFalse(res["by_behavior"][V]["counted"])
 
     def test_04_completa_2(self):
         self.conferir(caso4(dias(6, 3)), cat(), "completa", 2)
@@ -91,12 +91,12 @@ class Casos(unittest.TestCase):
         ls = [x for x in caso4(dd) if x["behavior"] != P]
         ls += [linha(i, dd[i], P, "true") for i in range(2)] + [linha(i, dd[i], P, "false") for i in range(2, 5)]
         res = self.conferir(ls, cat(), "completa", None)
-        self.assertTrue(res["por_behavior"][P]["contado"])
-        self.assertFalse(res["por_behavior"][P]["praticado"])
+        self.assertTrue(res["by_behavior"][P]["counted"])
+        self.assertFalse(res["by_behavior"][P]["practiced"])
 
     def test_06_seis_em_duas_semanas_e_parcial(self):
         res = self.conferir(caso4(dias(6, 2)), cat(), "parcial", 2)
-        self.assertIsNone(nivel_observado.valor_para_subida(res))
+        self.assertIsNone(nivel_observado.value_for_promotion(res))
 
     def test_07_duas_conversas(self):
         dd = dias(2, 1)
@@ -105,11 +105,11 @@ class Casos(unittest.TestCase):
 
     def test_08_d_conduzida_nao_conta(self):
         res = self.conferir(caso4(dias(6, 3), conduzida_d=True), cat(), "completa", 1)
-        self.assertFalse(res["por_behavior"][D]["contado"])
+        self.assertFalse(res["by_behavior"][D]["counted"])
 
     def test_09_c_em_calibracao_nao_conta(self):
         res = self.conferir(caso4(dias(6, 3)), cat(**{C: "em_calibracao"}), "completa", 1)
-        self.assertNotIn(C, res["por_behavior"])
+        self.assertNotIn(C, res["by_behavior"])
 
     def test_10_tres_conversas_fora_da_janela(self):
         dd = dias(6, 3)
@@ -118,7 +118,7 @@ class Casos(unittest.TestCase):
         ls = [linha(i, dd[i], P, "true") for i in range(3)] + [linha(i, dd[i], Q, "true") for i in range(3)]
         ls += [linha(i, velho, A, "na") for i in range(3, 6)] + [linha(i, velho, P, "false") for i in range(3, 6)]
         res = self.conferir(ls, cat(), "parcial", 1)
-        self.assertEqual(res["conversas_na_janela"], 3)
+        self.assertEqual(res["conversations_in_window"], 3)
 
     def test_11_nunca_passa_de_2(self):
         dd = dias(6, 3)
@@ -128,43 +128,43 @@ class Casos(unittest.TestCase):
 
 class Regras(unittest.TestCase):
     def test_parcial_so_se_mostra(self):
-        self.assertIsNone(nivel_observado.valor_para_subida({"situacao": "parcial", "valor": 1}))
-        self.assertEqual(nivel_observado.valor_para_subida({"situacao": "completa", "valor": 2}), 2)
+        self.assertIsNone(nivel_observado.value_for_promotion({"sample_status": "parcial", "value": 1}))
+        self.assertEqual(nivel_observado.value_for_promotion({"sample_status": "completa", "value": 2}), 2)
 
     def test_nao_confirmada_nao_conta(self):
         dd = dias(6, 3)
         ls = caso4(dd)
         for x in ls:
             if x["behavior"] == D:
-                x["confirmada"] = False
-        self.assertEqual(nivel_observado.calcular(ls, cat(), EM)["valor"], 1)
+                x["confirmed"] = False
+        self.assertEqual(nivel_observado.compute(ls, cat(), EM)["value"], 1)
 
     def test_oportunidade_sustentada_derruba_o_nivel(self):
         dd = dias(6, 3)
         ls = caso4(dd) + [linha(i, dd[i], V, "false") for i in range(3, 6)]
-        res = nivel_observado.calcular(ls, cat(), EM)
-        self.assertTrue(res["por_behavior"][V]["oportunidade_sustentada"])
-        self.assertIsNone(res["valor"])
+        res = nivel_observado.compute(ls, cat(), EM)
+        self.assertTrue(res["by_behavior"][V]["sustained_missed"])
+        self.assertIsNone(res["value"])
 
     def test_false_isolado_de_nao_contado_nao_derruba(self):
         """N1 (decisão da orquestradora, aperta a letra da §3.1): a sustentada vale só no behavior contado. O caso 3
         com V `false` na única conversa dele continua 1, nas duas formas; com V em 3 conversas, derruba."""
         dd = dias(6, 3)
-        ls = [x if x["behavior"] != V else {**x, "veredito": "false"} for x in caso3(dd)]
+        ls = [x if x["behavior"] != V else {**x, "verdict": "false"} for x in caso3(dd)]
         res = Casos.conferir(self, ls, cat(), "completa", 1)
-        self.assertFalse(res["por_behavior"][V]["contado"])
-        self.assertFalse(res["por_behavior"][V]["oportunidade_sustentada"])
+        self.assertFalse(res["by_behavior"][V]["counted"])
+        self.assertFalse(res["by_behavior"][V]["sustained_missed"])
         ls += [linha(i, dd[i], V, "false") for i in (1, 2)]
-        self.assertIsNone(nivel_observado.calcular(ls, cat(), EM)["valor"])
+        self.assertIsNone(nivel_observado.compute(ls, cat(), EM)["value"])
 
     def test_no_parcial_a_sustentada_pede_duas_conversas(self):
         dd = dias(2, 1)
         ls = [linha(i, dd[i], P, "true") for i in range(2)] + [linha(i, dd[i], Q, "true") for i in range(2)]
-        um = nivel_observado.calcular(ls + [linha(0, dd[0], V, "false")], cat(), EM)
-        self.assertEqual((um["situacao"], um["valor"]), ("parcial", 1))
-        dois = nivel_observado.calcular(ls + [linha(i, dd[i], V, "false") for i in range(2)], cat(), EM)
-        self.assertTrue(dois["por_behavior"][V]["oportunidade_sustentada"])
-        self.assertIsNone(dois["valor"])
+        um = nivel_observado.compute(ls + [linha(0, dd[0], V, "false")], cat(), EM)
+        self.assertEqual((um["sample_status"], um["value"]), ("parcial", 1))
+        dois = nivel_observado.compute(ls + [linha(i, dd[i], V, "false") for i in range(2)], cat(), EM)
+        self.assertTrue(dois["by_behavior"][V]["sustained_missed"])
+        self.assertIsNone(dois["value"])
 
     def test_conduzida_e_calibracao_contam_como_judged_conversation(self):
         """E4 da 7a: a conversa julgada conta as linhas conduzidas e as de behavior em calibração; é o que decide
@@ -172,42 +172,42 @@ class Regras(unittest.TestCase):
         dd = dias(6, 3)
         ls = [linha(i, dd[i], P, "true") for i in range(3)] + [linha(i, dd[i], Q, "true") for i in range(3)]
         ls += [linha(3, dd[3], D, "true", conduzida=True), linha(4, dd[4], C, "false"), linha(5, dd[5], C, "true")]
-        res = nivel_observado.calcular(ls, cat(**{C: "em_calibracao"}), EM)
-        self.assertEqual((res["conversas_na_janela"], res["situacao"], res["valor"]), (6, "completa", 1))
-        self.assertEqual(res["por_behavior"][D]["conversas_com_gatilho"], 0)
+        res = nivel_observado.compute(ls, cat(**{C: "em_calibracao"}), EM)
+        self.assertEqual((res["conversations_in_window"], res["sample_status"], res["value"]), (6, "completa", 1))
+        self.assertEqual(res["by_behavior"][D]["triggered_conversations"], 0)
 
     def test_sessao_e_modulo_contam_a_mesma_janela(self):
         """Retorno da orquestradora na 1c: a conversa julgada só com ocorrências não confirmadas conta nos dois lados.
-        Na sessão, o `pratica/1` traz as linhas; no módulo, a `person_behavior_observation` não as tem, e a janela conta pela
+        Na sessão, o `practice/1` traz as linhas; no módulo, a `person_behavior_observation` não as tem, e a janela conta pela
         `judged_conversation`."""
         dd = dias(6, 3)
         ls = caso3(dd)
         for x in ls:
-            if x["behavior"] == A and x["conversa"] in ("c03", "c04", "c05"):
-                x["confirmada"] = False
-        julgadas = [{"conversa_id": f"c{i:02d}", "dia": dd[i]} for i in range(6)]
-        sessao = nivel_observado.calcular(ls, cat(), EM)
-        modulo = nivel_observado.calcular(para_tabela(ls), cat(), EM, conversas=julgadas)
-        self.assertEqual((sessao["situacao"], sessao["valor"], sessao["conversas_na_janela"]), ("completa", 1, 6))
+            if x["behavior"] == A and x["conversation"] in ("c03", "c04", "c05"):
+                x["confirmed"] = False
+        julgadas = [{"conversation_id": f"c{i:02d}", "day": dd[i]} for i in range(6)]
+        sessao = nivel_observado.compute(ls, cat(), EM)
+        modulo = nivel_observado.compute(para_tabela(ls), cat(), EM, conversations=julgadas)
+        self.assertEqual((sessao["sample_status"], sessao["value"], sessao["conversations_in_window"]), ("completa", 1, 6))
         self.assertEqual(modulo, sessao)
         # sem a judged_conversation, o módulo veria só 3 conversas: é a divergência que o parâmetro fecha
-        self.assertEqual(nivel_observado.calcular(para_tabela(ls), cat(), EM)["situacao"], "parcial")
+        self.assertEqual(nivel_observado.compute(para_tabela(ls), cat(), EM)["sample_status"], "parcial")
 
     def test_judged_conversation_fora_da_janela_nao_conta(self):
-        julgadas = [{"conversa_id": "velha", "dia": "2026-01-01"}]
-        res = nivel_observado.calcular([linha(0, "2026-10-20", P, "true")], cat(), EM, conversas=julgadas)
-        self.assertEqual(res["conversas_na_janela"], 1)
+        julgadas = [{"conversation_id": "velha", "day": "2026-01-01"}]
+        res = nivel_observado.compute([linha(0, "2026-10-20", P, "true")], cat(), EM, conversations=julgadas)
+        self.assertEqual(res["conversations_in_window"], 1)
 
     def test_aceita_a_lista_do_catalogo(self):
         lista = [dict(c, status="medido") for c in catalogo.load()]
-        res = nivel_observado.calcular(caso4(dias(6, 3)), lista, EM)
-        self.assertEqual((res["situacao"], res["valor"]), ("completa", 2))
+        res = nivel_observado.compute(caso4(dias(6, 3)), lista, EM)
+        self.assertEqual((res["sample_status"], res["value"]), ("completa", 2))
 
     def test_campos_e_versao(self):
-        res = nivel_observado.calcular(caso3(dias(6, 3)), cat(), EM)
-        self.assertEqual(set(res), {"valor", "situacao", "calculado_em", "regra_versao", "conversas_na_janela",
-                                    "semanas", "por_behavior"})
-        self.assertEqual((res["calculado_em"], res["regra_versao"]), (EM, nivel_observado.REGRA_VERSAO))
+        res = nivel_observado.compute(caso3(dias(6, 3)), cat(), EM)
+        self.assertEqual(set(res), {"value", "sample_status", "computed_on", "rule_version", "conversations_in_window",
+                                    "weeks", "by_behavior"})
+        self.assertEqual((res["computed_on"], res["rule_version"]), (EM, nivel_observado.RULE_VERSION))
 
 
 if __name__ == "__main__":

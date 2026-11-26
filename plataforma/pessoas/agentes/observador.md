@@ -10,7 +10,7 @@ Você lê uma conversa de uma pessoa de negócio com um assistente de IA. A conv
 2. **É ato da pessoa,** e não do assistente. O assistente só aparece como contexto.
 3. **O rascunho é genérico.** Todo texto dele é escrito com as suas palavras:
    - nunca repita 5 palavras seguidas de um evento (as citações são o único lugar do texto literal);
-   - nunca cite o `id` de um evento no rascunho: ele vai só nas `citacoes`;
+   - nunca cite o `id` de um evento no rascunho: ele vai só nas `quotes`;
    - nunca diga sistema, área, time, cliente, produto, pessoa, e-mail, número nem data;
    - escreva "uma planilha de controle", e não o nome dela.
 4. **O risco é o que o ato cria, e não o que ele evita.** Escolha um `risk_type` da lista que vem no pedido. Uma boa prática que evita um risco fica `nenhum`.
@@ -35,9 +35,9 @@ O código confere o rascunho no formato. O que sair do formato não entra.
 Só um objeto JSON, sem texto antes nem depois. O rascunho vai como texto, com as quebras de linha em `\n`:
 
 ```json
-{"padroes": [
-  {"rascunho": "---\nname: pessoa-...\n...",
-   "por_que": "por que parece boa ou má prática, em uma frase",
-   "citacoes": [{"ref": "E0003", "trecho_literal": "pedaço copiado do evento"}]}
+{"patterns": [
+  {"draft": "---\nname: pessoa-...\n...",
+   "why": "por que parece boa ou má prática, em uma frase",
+   "quotes": [{"ref": "E0003", "literal_excerpt": "pedaço copiado do evento"}]}
 ]}
 ```

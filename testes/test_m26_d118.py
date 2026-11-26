@@ -5,7 +5,7 @@ apagar e o acesso restrito; o padrão de risco crítico sem trecho (S2). E a des
 a demonstração. Nada de rede, nada de relógio; só dados inventados.
 
 Desde a junção de 2026-11-25, a tabela é a `new_behavior_observation`, em inglês: `team_id_at_time`, `evidence` e
-`rationale`. O candidato que entra no `aplicar_classificacao` segue nos nomes de dentro."""
+`rationale`. O candidato que entra no `apply_classification` segue nos nomes de dentro."""
 
 from __future__ import annotations
 
@@ -45,15 +45,15 @@ class Tabela(unittest.TestCase):
         for c in ("team_id_at_time", "evidence", "rationale"):
             self.assertIn(c, colunas)
         self.assertEqual(tp.TABELAS["new_behavior_observation"][1], ("variation_id", "conversation_id"))
-        self.assertEqual(colunas, [c for c, _ in descoberta.COLUNAS_OCORRENCIA])
+        self.assertEqual(colunas, [c for c, _ in descoberta.OBSERVATION_COLUMNS])
         # o nome em inglês começa sem versão anterior (a `descoberta_ocorrencia` de antes é outra tabela)
         self.assertNotIn("new_behavior_observation", tp.VERSOES_ANTERIORES)
         self.assertIn("new_behavior_observation", tp.TABELAS_COM_TEXTO)
         self.assertIn("new_behavior_observation", tp.DO_APAGAR)
 
     def test_os_tetos_sao_os_do_contrato(self):
-        self.assertEqual(descoberta.EVIDENCIA_MAXIMA, contrato.MAX_EVIDENCE)
-        self.assertEqual(descoberta.JUSTIFICATIVA_MAXIMA, contrato.MAX_RATIONALE)
+        self.assertEqual(descoberta.MAX_EVIDENCE, contrato.MAX_EVIDENCE)
+        self.assertEqual(descoberta.MAX_RATIONALE, contrato.MAX_RATIONALE)
 
     def test_a_semantica_diz_o_acesso_restrito(self):
         cols = semantica.carregar()["pecas"]["new_behavior_observation"]["colunas"]
@@ -90,64 +90,64 @@ class Textos(unittest.TestCase):
             {"variation_id": "g-c", "evidence": "cola o trecho.", "rationale": "porquê crítico."},
             {"variation_id": "g-d", "evidence": "x" * 500, "rationale": "   "}]
         riscos = {"g-a": "nenhum", "g-b": "nenhum", "g-c": "credencial", "g-d": "nenhum"}
-        termos = descoberta.termos_proibidos(["financeiro"])
-        conta = descoberta.textos_da_descoberta(linhas, riscos, termos, descoberta.tipos_criticos())
+        termos = descoberta.forbidden_terms(["financeiro"])
+        conta = descoberta.discovery_texts(linhas, riscos, termos, descoberta.critical_types())
         self.assertNotIn("fulano@exemplo.com", linhas[0]["evidence"])
         self.assertEqual(linhas[0]["evidence"], mascara.Mask().text("manda para fulano@exemplo.com o resumo."))
         self.assertIsNone(linhas[1]["evidence"])
         self.assertEqual(linhas[1]["rationale"], "porquê.")
         self.assertIsNone(linhas[2]["evidence"])
         self.assertIsNone(linhas[2]["rationale"])
-        self.assertEqual(len(linhas[3]["evidence"]), descoberta.EVIDENCIA_MAXIMA)
+        self.assertEqual(len(linhas[3]["evidence"]), descoberta.MAX_EVIDENCE)
         self.assertIsNone(linhas[3]["rationale"])
-        self.assertEqual(conta, {"mascarados": 1, "nulos_por_termo": 1, "nulos_por_risco": 2})
+        self.assertEqual(conta, {"masked": 1, "nulled_by_term": 1, "nulled_by_risk": 2})
 
     def test_o_termo_na_borda_do_corte_nao_escapa(self):
         # aa, nota 2: o termo é conferido no texto inteiro, antes do corte de 200
         texto = "a" * 190 + " pede ao time financeiro a tabela."
-        self.assertFalse(descoberta._tem_termo(descoberta._cortar(texto, descoberta.EVIDENCIA_MAXIMA),
-                                               descoberta.termos_proibidos(["financeiro"])))
+        self.assertFalse(descoberta.has_term(descoberta._cut(texto, descoberta.MAX_EVIDENCE),
+                                               descoberta.forbidden_terms(["financeiro"])))
         linhas = [{"variation_id": "g-a", "evidence": texto, "rationale": None}]
-        conta = descoberta.textos_da_descoberta(linhas, {}, descoberta.termos_proibidos(["financeiro"]), [])
+        conta = descoberta.discovery_texts(linhas, {}, descoberta.forbidden_terms(["financeiro"]), [])
         self.assertIsNone(linhas[0]["evidence"])
-        self.assertEqual(conta["nulos_por_termo"], 1)
+        self.assertEqual(conta["nulled_by_term"], 1)
 
     def test_a_s2_usa_o_pior_risco(self):
         # aa, nota 1: o candidato `nenhum` juntado a um grupo `credencial` fica sem texto
-        estado = descoberta.estado_novo()
-        estado["grupos"]["g-x"] = {"risco_tipo": "credencial"}
-        estado["variantes"]["v-y"] = {"risco_tipo": "nenhum", "grupo_id": "g-x"}
+        estado = descoberta.new_state()
+        estado["new_behaviors"]["g-x"] = {"risk_type": "credencial"}
+        estado["variations"]["v-y"] = {"risk_type": "nenhum", "new_behavior_id": "g-x"}
         linha = {"variation_id": "v-y", "new_behavior_id": "g-x", "evidence": "um trecho.", "rationale": "um porquê."}
-        riscos = {"v-y": descoberta.riscos_da_linha(estado, linha, "nenhum")}
+        riscos = {"v-y": descoberta.row_risks(estado, linha, "nenhum")}
         self.assertEqual(set(riscos["v-y"]), {"nenhum", "credencial"})
-        conta = descoberta.textos_da_descoberta([linha], riscos, [], descoberta.tipos_criticos())
+        conta = descoberta.discovery_texts([linha], riscos, [], descoberta.critical_types())
         self.assertEqual((linha["evidence"], linha["rationale"]), (None, None))
-        self.assertEqual(conta["nulos_por_risco"], 2)
+        self.assertEqual(conta["nulled_by_risk"], 2)
 
     def test_a_linha_leva_o_time_e_os_textos(self):
-        estado = descoberta.estado_novo()
-        cand = {"candidato_id": "c-1", "conversa_id": CID, "pessoa_id": PID, "dia": "2026-11-10",
-                "motivo": "sorteio", "refs": ["E0002"], "nome": "um-padrao", "intencao": "faz algo.",
-                "gatilho": "g", "ato": "a", "situacao": "s", "modo": "m", "parece": "boa_pratica",
-                "risco_tipo": "nenhum", "evidencia": "o trecho.", "justificativa": "o porquê."}
-        linha = descoberta.aplicar_classificacao(estado, cand, {"classe": "novo"}, SAL, AGORA, None, "time-y")
+        estado = descoberta.new_state()
+        cand = {"candidate_id": "c-1", "conversation_id": CID, "person_id": PID, "day": "2026-11-10",
+                "reason": "sorteio", "event_refs": ["E0002"], "name": "um-padrao", "intent": "faz algo.",
+                "trigger": "g", "action": "a", "situation": "s", "mode": "m", "side": "boa_pratica",
+                "risk_type": "nenhum", "evidence": "o trecho.", "rationale": "o porquê."}
+        linha = descoberta.apply_classification(estado, cand, {"class": "novo"}, SAL, AGORA, None, "time-y")
         self.assertEqual([c for c, _ in tp.TABELAS["new_behavior_observation"][0]], list(linha))
         self.assertEqual((linha["team_id_at_time"], linha["evidence"], linha["rationale"], linha["reason"]),
                          ("time-y", "o trecho.", "o porquê.", "sample"))
-        sem = {k: v for k, v in cand.items() if k not in ("evidencia", "justificativa")}  # rodada de antes da D118
-        linha = descoberta.aplicar_classificacao(estado, {**sem, "candidato_id": "c-2"}, {"classe": "novo"}, SAL,
+        sem = {k: v for k, v in cand.items() if k not in ("evidence", "rationale")}  # rodada de antes da D118
+        linha = descoberta.apply_classification(estado, {**sem, "candidate_id": "c-2"}, {"class": "novo"}, SAL,
                                                  AGORA)
         self.assertEqual((linha["team_id_at_time"], linha["evidence"], linha["rationale"]), (None, None, None))
 
     def test_o_fecho_nao_traz_texto(self):
-        entrada = {"conversa_id": CID, "pessoa_id": PID, "dia": "2026-11-10", "contagem": {"candidatos": 1},
-                   "candidatos": [{"ordem": 1, "nome": "um-padrao", "intencao": "faz algo.", "gatilho": "g",
-                                   "ato": "a", "situacao": "s", "modo": "m", "parece": "boa_pratica",
-                                   "risco_tipo": "nenhum"}]}
-        cands, _ = descoberta.candidatos_do_fecho([entrada], [], SAL)
+        entrada = {"conversation_id": CID, "person_id": PID, "day": "2026-11-10", "count": {"candidates": 1},
+                   "candidates": [{"order": 1, "name": "um-padrao", "intent": "faz algo.", "trigger": "g",
+                                   "action": "a", "situation": "s", "mode": "m", "side": "boa_pratica",
+                                   "risk_type": "nenhum"}]}
+        cands, _ = descoberta.closing_candidates([entrada], [], SAL)
         self.assertEqual(len(cands), 1)
-        self.assertIsNone(cands[0]["evidencia"])
-        self.assertIsNone(cands[0]["justificativa"])
+        self.assertIsNone(cands[0]["evidence"])
+        self.assertIsNone(cands[0]["rationale"])
 
 
 class Sintetico(unittest.TestCase):
@@ -173,16 +173,16 @@ class Sintetico(unittest.TestCase):
 
     def test_os_textos_ficticios_passam_pela_mascara_e_nos_tetos(self):
         m = mascara.Mask()
-        for nome, p in list(ds.PADROES.items()) + [ds.RARO, ds.RARO_DO_CATALOGO]:
-            for ev, ju in p["textos"]:
+        for nome, p in list(ds.PATTERNS.items()) + [ds.RARE, ds.RARE_IN_CATALOG]:
+            for ev, ju in p["texts"]:
                 self.assertEqual(m.text(ev), ev, nome)
                 self.assertEqual(m.text(ju), ju, nome)
-                self.assertLessEqual(len(ev), descoberta.EVIDENCIA_MAXIMA)
-                self.assertLessEqual(len(ju), descoberta.JUSTIFICATIVA_MAXIMA)
-            if descoberta.RISCO_NIVEL[p["risco_tipo"]] == "critico":
-                self.assertEqual(p["textos"], (), nome)  # S2: o crítico não tem trecho
-            self.assertIn(p["parece"], descoberta.PARECE)
-            self.assertIn(p["risco_tipo"], descoberta.RISCO_TIPOS)
+                self.assertLessEqual(len(ev), descoberta.MAX_EVIDENCE)
+                self.assertLessEqual(len(ju), descoberta.MAX_RATIONALE)
+            if descoberta.RISK_LEVEL[p["risk_type"]] == "critico":
+                self.assertEqual(p["texts"], (), nome)  # S2: o crítico não tem trecho
+            self.assertIn(p["side"], descoberta.SIDES)
+            self.assertIn(p["risk_type"], descoberta.RISK_TYPES)
 
     def test_a_descoberta_sintetica_no_job(self):
         with tempfile.TemporaryDirectory() as d:
@@ -200,22 +200,22 @@ class Sintetico(unittest.TestCase):
             self.assertTrue(all(o["team_id_at_time"] for o in ocorrencias))
             self.assertTrue(any(o["evidence"] for o in ocorrencias))
             self.assertTrue(any(o["reason"] == "signal" for o in ocorrencias))
-            criticos = set(descoberta.tipos_criticos())
-            estado, _ = ds.gerar(sintetico.generate(7, 30), sintetico.SALT, AGORA)
-            riscos = {**{k: g["risco_tipo"] for k, g in estado["grupos"].items()},
-                      **{k: v["risco_tipo"] for k, v in estado["variantes"].items()}}
+            criticos = set(descoberta.critical_types())
+            estado, _ = ds.generate(sintetico.generate(7, 30), sintetico.SALT, AGORA)
+            riscos = {**{k: g["risk_type"] for k, g in estado["new_behaviors"].items()},
+                      **{k: v["risk_type"] for k, v in estado["variations"].items()}}
             for o in ocorrencias:
                 if riscos.get(o["variation_id"]) in criticos:
                     self.assertIsNone(o["evidence"])
                     self.assertIsNone(o["rationale"])
-            cands = [descoberta.da_tabela(c, descoberta.DE_PARA_BEHAVIOR_NOVO) for c in publicadas["new_behavior"]]
-            visiveis = [c for c in cands if c["publicado_como"] == "visivel"]
+            cands = [descoberta.from_table(c, descoberta.NEW_BEHAVIOR_COLUMNS) for c in publicadas["new_behavior"]]
+            visiveis = [c for c in cands if c["published_as"] == "visivel"]
             self.assertGreaterEqual(len(visiveis), 5)
-            self.assertTrue(all(c["pessoas_distintas"] for c in visiveis))  # o K de 3 pessoas
-            self.assertTrue(any(c["times_distintos"] for c in visiveis))
-            self.assertTrue(any(c["parece"] == "ma_pratica" for c in visiveis))
-            self.assertEqual(sum(c["publicado_como"] == "alerta" for c in cands), 2)
-            self.assertEqual(sum(c["publicado_como"] == "ja_no_catalogo" for c in cands), 1)
+            self.assertTrue(all(c["distinct_people"] for c in visiveis))  # o K de 3 pessoas
+            self.assertTrue(any(c["distinct_teams"] for c in visiveis))
+            self.assertTrue(any(c["side"] == "ma_pratica" for c in visiveis))
+            self.assertEqual(sum(c["published_as"] == "alerta" for c in cands), 2)
+            self.assertEqual(sum(c["published_as"] == "ja_no_catalogo" for c in cands), 1)
             self.assertTrue([v for v in publicadas["new_behavior_variation"]
                              if v["slice"] == "window" and v["relation"] != "original"])
             self.assertEqual({c["published_as"] for c in publicadas["new_behavior"]},

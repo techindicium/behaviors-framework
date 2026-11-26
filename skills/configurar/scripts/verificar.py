@@ -354,7 +354,7 @@ def para_job(config, base=None) -> dict:
     termos = list(masc["forbidden_terms"])
     job = {"language": config.get("language", textos.DEFAULT), "individual_texts": config["individual_texts"]}
     if termos:
-        job["descoberta"] = {"termos_proibidos": termos}
+        job["discovery"] = {"forbidden_terms": termos}
     coleta, api = telemetria_ligada(config), modo_api(config)
     cima, schema = _nome_do_schema(plat["schema"])
     arquivo = masc["terms_file_in_job"] if termos else ""

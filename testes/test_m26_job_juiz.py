@@ -231,13 +231,13 @@ class DescobertaPelaConfiguracao(BaseDaDescoberta):
         def http(url, cabecalhos, corpo):
             pedido = json.loads(corpo.decode("utf-8"))
             esquema = pedido["output_config"]["format"]["schema"]
-            tipo = next(c for c in ("judgments", "padroes", "decisoes", "classe") if c in esquema["properties"])
+            tipo = next(c for c in ("judgments", "patterns", "decisions", "class") if c in esquema["properties"])
             vistos.append((tipo, pedido, cabecalhos))
             texto_pedido = pedido["messages"][0]["content"]
             if tipo == "judgments":
                 texto = json.dumps(julgamento(texto_pedido), ensure_ascii=False)
             else:
-                etapa = {"padroes": "observador", "decisoes": "cetico", "classe": "classificador"}[tipo]
+                etapa = {"patterns": "observador", "decisions": "cetico", "class": "classificador"}[tipo]
                 texto = td.PontaAPonta.resposta(etapa, texto_pedido)
             return 200, json.dumps({"model": MODELO, "stop_reason": "end_turn",
                                     "content": [{"type": "text", "text": texto}],
@@ -248,13 +248,13 @@ class DescobertaPelaConfiguracao(BaseDaDescoberta):
         self.assertEqual(r["descoberta"]["passo"], "consolidada")
         self.assertGreater(sum(r["descoberta"]["consolidada"]["classes"].values()), 0)  # as respostas valeram
         tipos = {t for t, _, _ in vistos}
-        self.assertLessEqual({"padroes", "decisoes", "classe"}, tipos)
-        etapa_do_tipo = {"padroes": "observador", "decisoes": "cetico", "classe": "classificador"}
+        self.assertLessEqual({"patterns", "decisions", "class"}, tipos)
+        etapa_do_tipo = {"patterns": "observador", "decisions": "cetico", "class": "classificador"}
         for tipo, pedido, cabecalhos in vistos:
             self.assertEqual(cabecalhos["x-api-key"], TOKEN)
             if tipo in etapa_do_tipo:
                 self.assertEqual(pedido["output_config"]["format"],
-                                 {"type": "json_schema", "schema": d.esquema_da_etapa(etapa_do_tipo[tipo])})
+                                 {"type": "json_schema", "schema": d.stage_schema(etapa_do_tipo[tipo])})
                 self.assertNotIn("system", pedido)  # a instrução vai no pedido; nada de bloco vazio
         total = json.loads((self.restrito / "custo" / "2026-11.json").read_bytes())
         descoberta = total["uso"][f"descoberta|{MODELO}"]

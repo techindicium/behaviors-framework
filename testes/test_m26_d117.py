@@ -178,7 +178,7 @@ class Carga(unittest.TestCase):
                         ocorrencia(2, evidence="manda para fulano@exemplo.invalid", rationale="Mandou."),
                         ocorrencia(3, evidence="pede ao time-ficticio-2 a conferência", rationale="Pediu."),
                         ocorrencia(4, veredito="na")],
-                       config={"descoberta": {"termos_proibidos": ["time-ficticio-2"]}})
+                       config={"discovery": {"forbidden_terms": ["time-ficticio-2"]}})
         linhas = self.textos()
         self.assertEqual(linhas[0], (1, "confere os totais", "Conferiu antes."))
         self.assertNotIn("fulano@exemplo.invalid", linhas[1][1])  # a máscara trocou

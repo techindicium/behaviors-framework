@@ -405,7 +405,7 @@ DATA_HORA = __import__("re").compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
 
 def erros_do_esquema(linha: dict, esquema: dict) -> list[str]:
-    """Só as palavras que o esquema do `pratica/1` usa (o `jsonschema` não está instalado)."""
+    """Só as palavras que o esquema do `practice/1` usa (o `jsonschema` não está instalado)."""
     import re
     tipos = {"string": str, "integer": int, "boolean": bool, "object": dict, "null": type(None)}
     erros = [f"falta {k}" for k in esquema["required"] if k not in linha]
@@ -697,7 +697,7 @@ class Pasta(unittest.TestCase):
             shutil.rmtree(proj)
 
     def test_sessao_de_ponta_a_ponta_o_pratica_casa_com_a_P(self):
-        """A condição da aa para a junção: o `conversa` do `pratica/1` é o `sessao_claude`, o nome da `<P>`; é por
+        """A condição da aa para a junção: o `conversation` do `practice/1` é o `sessao_claude`, o nome da `<P>`; é por
         ele que o `julgadas` do perfil (2b1) acha a conversa já julgada. Outro id faria a prática contar duas vezes."""
         proj = self.projeto("2")
         # C2 (3e-r2): sem `false`, só 1 em 3 das conversas vai à segunda leitura; o nome da sessão é um da amostra,
@@ -729,7 +729,7 @@ class Pasta(unittest.TestCase):
         linhas = contrato.read_jsonl(P / jp.PRACTICE_FILE)
         self.assertTrue(linhas)
         # no lugar do `julgadas` da 2b1: as conversas do pratica.jsonl casam com as pastas P, uma a uma
-        julgadas = {l["conversa"] for l in linhas}
+        julgadas = {l["conversation"] for l in linhas}
         self.assertEqual(julgadas, {p.name for p in P.parent.iterdir() if p.is_dir()})
         for l in linhas:
             self.assertEqual(erros_do_esquema(l, jp._read_json(ESQUEMA_PRATICA)), [], l["behavior"])
@@ -807,8 +807,8 @@ class Pasta(unittest.TestCase):
         [o] = self.das("pessoa-aponta-o-erro")
         self.assertFalse(o["confirmed"])
         linhas = jp.practice_rows(self.resultado(), "2026-11-18T12:00:00Z")
-        n = nivel_observado.calcular(linhas, catalogo.load(), "2026-11-18")
-        self.assertIn("situacao", n)
+        n = nivel_observado.compute(linhas, catalogo.load(), "2026-11-18")
+        self.assertIn("sample_status", n)
 
     def test_a_juncao_conta_um_ato_uma_vez(self):
         self.preparar(4)
@@ -866,13 +866,13 @@ class Pasta(unittest.TestCase):
         linhas = contrato.read_jsonl(self.P / jp.PRACTICE_FILE)
         self.assertEqual(len(linhas), len(self.resultado()["occurrences"]))
         for l in linhas:
-            self.assertEqual(l["esquema"], "pratica/1")
-            self.assertEqual((l["projeto"], l["conversa"], l["juizes"]), ("projeto-teste", self.P.name, 1))
-            self.assertEqual(l["gatilho"], l["veredito"] in ("true", "false"))
+            self.assertEqual(l["schema"], "practice/1")
+            self.assertEqual((l["project"], l["conversation"], l["judges"]), ("projeto-teste", self.P.name, 1))
+            self.assertEqual(l["trigger"], l["verdict"] in ("true", "false"))
             self.assertFalse({"texto", "trecho", "literal_excerpt", "finding", "clause", "quotes"} & set(l))
             self.assertEqual(erros_do_esquema(l, jp._read_json(ESQUEMA_PRATICA)), [], l["behavior"])
         esquema = jp._read_json(ESQUEMA_PRATICA)  # a conferência pega o que o esquema recusa
-        self.assertEqual(erros_do_esquema(dict(linhas[0], projeto=None), esquema), ["projeto: tipo"])
+        self.assertEqual(erros_do_esquema(dict(linhas[0], project=None), esquema), ["project: tipo"])
         self.assertEqual(erros_do_esquema(dict(linhas[0], texto="x"), esquema), ["campo a mais texto"])
         bruto = (self.P / jp.PRACTICE_FILE).read_bytes().decode("utf-8") + \
             (self.P / jp.RESULT_FILE).read_bytes().decode("utf-8")

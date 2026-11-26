@@ -298,7 +298,7 @@ NOT_COVERED_MARKER = "- **Não é daqui:**"  # only the discovery classifier rea
 
 def split_not_covered(body: str) -> tuple[str, str]:
     """The body in two parts: (what the judge sees, the "Não é daqui" items). The cut is by item, with the rule of
-    `descoberta.limites_do_behavior`: the line that starts with the marker and the following continuation lines (two
+    `descoberta.behavior_limits`: the line that starts with the marker and the following continuation lines (two
     spaces in front and some text). P1 of 7a: cutting only the line left the continuation in the judge's text and in
     its version. As there, a blank line does not end the item (P2): it stays, and the continuation after it goes.
     It is the only cutting function: `citable_text` and the two versions go through it."""

@@ -67,10 +67,10 @@ def com_medido(nao_validado: bool) -> list[dict]:
 
 
 def pratica() -> list[dict]:
-    return [{"esquema": "pratica/1", "em": "2026-10-05T18:00:00Z", "conversa": "c-local-1", "projeto": "p-1",
-             "behavior": l["behavior"], "dimensao": l["dimension"], "veredito": l["verdict"],
-             "clausula_id": l["clause_id"], "ref": l["ref"], "conduzida": l["guided"],
-             "confirmada": l["confirmed"]} for l in consolidado() if l["type"] == "ocorrencia"]
+    return [{"schema": "practice/1", "at": "2026-10-05T18:00:00Z", "conversation": "c-local-1", "project": "p-1",
+             "behavior": l["behavior"], "dimension": l["dimension"], "verdict": l["verdict"],
+             "clause_id": l["clause_id"], "ref": l["ref"], "guided": l["guided"],
+             "confirmed": l["confirmed"]} for l in consolidado() if l["type"] == "ocorrencia"]
 
 
 class SemTrecho(unittest.TestCase):
@@ -126,7 +126,7 @@ class SemTrecho(unittest.TestCase):
         texto = relatorio.relatorio_conversa(linhas, catalogo.load(), 1)
         self.assertIn("(o ponto 9 do catálogo)", texto)
         cat = catalogo.load()
-        pr = [{**l, "clausula_id": "modos-de-falha:9"} for l in pratica()]
+        pr = [{**l, "clause_id": "modos-de-falha:9"} for l in pratica()]
         md = relatorio.retrato_md(relatorio.retrato(pr, cat, EM), cat)
         self.assertIn("o ponto 9 do catálogo", md)
         for t in (texto, md):
@@ -169,9 +169,9 @@ class Retrato(unittest.TestCase):
 
     def test_le_tambem_a_tabela(self):
         tabela = [{"conversation_id": "c-local-1", "day": "2026-10-05", "behavior": l["behavior"],
-                   "verdict": {"true": "practiced", "false": "missed", "na": "na"}[l["veredito"]],
-                   "guided": l["conduzida"], "clause_id": l["clausula_id"], "event_ref": l["ref"]}
-                  for l in pratica() if l["confirmada"]]
+                   "verdict": {"true": "practiced", "false": "missed", "na": "na"}[l["verdict"]],
+                   "guided": l["guided"], "clause_id": l["clause_id"], "event_ref": l["ref"]}
+                  for l in pratica() if l["confirmed"]]
         a = relatorio.retrato(pratica(), com_medido(False), EM)
         b = relatorio.retrato(tabela, com_medido(False), EM)
         self.assertEqual(a["behaviors"], b["behaviors"])

@@ -115,13 +115,13 @@ class OutrosPerfis(ComPerfis):
                   {"type": "mensagem_pessoa", "text": "leia o notas.txt"},
                   {"type": "ferramenta", "tool": "abrir", "tool_use_id": "t1", "input": {"alvo": "/x/notas.txt"}},
                   {"type": "ferramenta_resultado", "tool_use_id": "t1", "text": "conteúdo [email]"}]
-        self.assertEqual(descoberta.textos_da_pessoa(linhas), ["leia o notas.txt"])
+        self.assertEqual(descoberta.person_texts(linhas), ["leia o notas.txt"])
         contrato.use_profiles(assistant=outro_assistente())
-        self.assertEqual(descoberta.textos_da_pessoa(linhas), ["leia o notas.txt", "conteúdo [email]"])
-        self.assertEqual(descoberta.sinal(linhas)["email"], 1)
+        self.assertEqual(descoberta.person_texts(linhas), ["leia o notas.txt", "conteúdo [email]"])
+        self.assertEqual(descoberta.signal(linhas)["email"], 1)
         # a ferramenta que grava não é leitura, mesmo com o campo de arquivo
         linhas[2]["tool"] = "salvar"
-        self.assertEqual(descoberta.textos_da_pessoa(linhas), ["leia o notas.txt"])
+        self.assertEqual(descoberta.person_texts(linhas), ["leia o notas.txt"])
 
     def test_a_leitura_padrao_e_a_de_antes(self):
         linhas = [{"schema": "conversation/2"},
@@ -131,9 +131,9 @@ class OutrosPerfis(ComPerfis):
                   {"type": "ferramenta_resultado", "tool_use_id": "t1", "text": "conteúdo"},
                   {"type": "ferramenta", "tool": "Agent", "tool_use_id": "t2", "input": {"path": "notas.txt"}},
                   {"type": "ferramenta_resultado", "tool_use_id": "t2", "text": "do subagente"}]
-        self.assertEqual(descoberta.textos_da_pessoa(linhas), ["leia o notas.txt", "conteúdo"])
-        self.assertIn("Read", descoberta.leituras())
-        self.assertFalse({"Agent", "Task", "WebFetch"} & descoberta.leituras())
+        self.assertEqual(descoberta.person_texts(linhas), ["leia o notas.txt", "conteúdo"])
+        self.assertIn("Read", descoberta.reads())
+        self.assertFalse({"Agent", "Task", "WebFetch"} & descoberta.reads())
 
     def test_a_superficie_do_assistente_vale_no_contrato(self):
         contrato.use_profiles(assistant=outro_assistente())

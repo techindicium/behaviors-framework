@@ -129,7 +129,7 @@ class FontePelaConfiguracao(Base):
 class Sal(Base):
     def test_precisa_de_sal(self):
         self.assertTrue(job.precisa_de_sal(Cadastro(), None))
-        self.assertTrue(job.precisa_de_sal(None, {"origem": object()}))
+        self.assertTrue(job.precisa_de_sal(None, {"origin": object()}))
         self.assertFalse(job.precisa_de_sal(None, None))
 
     def test_o_sal_do_ambiente_com_o_cadastro(self):

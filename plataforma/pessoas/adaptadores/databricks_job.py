@@ -94,7 +94,7 @@ def argumentos(argv=None):
     p.add_argument("--textos-individuais", choices=("sim", "nao"), default="sim")
     p.add_argument("--idioma", choices=("pt", "en"), default="pt")
     # phase 5 review: the Installation forbidden terms (`termos-proibidos/1`, in a volume, outside git), which go to the
-    # discovery (`config['descoberta']`); empty leaves only the team codes. Deployment variable
+    # discovery (`config['discovery']`); empty leaves only the team codes. Deployment variable
     p.add_argument("--termos-proibidos", default="")
     # phase 7 review: the copy of the local list (`mask.local_list`) in a volume, outside git; it goes to the mask
     # (the names) and to the collection leftover check (`config['nomes']` and `config['proibidos']`). Deployment variable
@@ -216,7 +216,7 @@ def ligar_pratica(a, ler_segredo) -> tuple[dict | None, str | None, bytes | None
     token = segredo_limpo(ler_segredo(a.segredo_escopo, a.segredo_token))
     sal = segredo_limpo(ler_segredo(a.segredo_escopo, a.segredo_sal)).encode("utf-8")
     origem = origem_github.Origem(a.pratica_repo, a.pratica_branch, VAR_TOKEN)
-    return {"origem": origem, "contas": contas}, token, sal
+    return {"origin": origem, "accounts": contas}, token, sal
 
 
 def ligar_coleta(a) -> tuple:
@@ -280,7 +280,7 @@ def rodar(a, executor, ler_segredo=None) -> dict:
         return {"falha": f"ler a lista local: {type(e).__name__}"}
     config = _config(a)
     if termos:
-        config["descoberta"] = {"termos_proibidos": termos}
+        config["discovery"] = {"forbidden_terms": termos}
     if lista is not None:
         config["nomes"], config["proibidos"] = lista["names"], lista
     try:

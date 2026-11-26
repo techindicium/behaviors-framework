@@ -112,7 +112,7 @@ class Carga(unittest.TestCase):
 
 
 class Consolidar(unittest.TestCase):
-    """A descoberta de verdade (`consolidar`) também respeita a chave."""
+    """A descoberta de verdade (`consolidate`) também respeita a chave."""
 
     class Destino:
         def __init__(self):
@@ -133,15 +133,15 @@ class Consolidar(unittest.TestCase):
     def _rodada(self, base: Path) -> Path:
         rodada = base / "descoberta" / "rodadas" / EM
         (rodada / "respostas" / "classificador").mkdir(parents=True)
-        cand = {"candidato_id": "c-1", "conversa_id": CID, "pessoa_id": PID, "dia": "2026-11-20", "motivo": "sorteio",
-                "refs": ["E0001"], "nome": "pede-a-conta-aberta", "intencao": "Pede a conta passo a passo.",
-                "gatilho": "Quando recebe um total.", "ato": "Pede os passos.", "situacao": "Um fechamento.",
-                "modo": "Acerto: vê a conta. Prova: o pedido logo depois do total.", "parece": "boa_pratica",
-                "risco_tipo": "nenhum", "evidencia": "me mostra a conta", "justificativa": "Pediu a conta.",
-                "parecidos": []}
+        cand = {"candidate_id": "c-1", "conversation_id": CID, "person_id": PID, "day": "2026-11-20", "reason": "sorteio",
+                "event_refs": ["E0001"], "name": "pede-a-conta-aberta", "intent": "Pede a conta passo a passo.",
+                "trigger": "Quando recebe um total.", "action": "Pede os passos.", "situation": "Um fechamento.",
+                "mode": "Acerto: vê a conta. Prova: o pedido logo depois do total.", "side": "boa_pratica",
+                "risk_type": "nenhum", "evidence": "me mostra a conta", "rationale": "Pediu a conta.",
+                "similar": []}
         (rodada / "candidatos.json").write_bytes(json.dumps([cand]).encode("utf-8"))
         (rodada / "respostas" / "classificador" / "c-1.json").write_bytes(json.dumps(
-            {"classe": "novo", "alvo": None, "motivo": "Pedir a conta aberta; nada da lista cobre."}).encode("utf-8"))
+            {"class": "novo", "target": None, "reason": "Pedir a conta aberta; nada da lista cobre."}).encode("utf-8"))
         return rodada
 
     def test_desligada_a_ocorrencia_sai_sem_os_textos(self):
@@ -150,16 +150,16 @@ class Consolidar(unittest.TestCase):
                 base = Path(tempfile.mkdtemp())
                 self.addCleanup(shutil.rmtree, base, True)
                 destino = self.Destino()
-                r = d.consolidar(self._rodada(base), destino, d.arquivo_do_estado(base), b"sal-de-teste", [], None,
-                                 AGORA, textos_individuais=ligada)
+                r = d.consolidate(self._rodada(base), destino, d.state_file(base), b"sal-de-teste", [], None,
+                                 AGORA, individual_texts=ligada)
                 (linha,) = destino.occ
                 if ligada:
                     self.assertEqual((linha["evidence"], linha["rationale"]),
                                      ("me mostra a conta", "Pediu a conta."))
-                    self.assertNotIn("desligados", r["textos"])
+                    self.assertNotIn("disabled", r["texts"])
                 else:
                     self.assertEqual((linha["evidence"], linha["rationale"]), (None, None))
-                    self.assertEqual(r["textos"]["desligados"], 2)
+                    self.assertEqual(r["texts"]["disabled"], 2)
 
 
 class Tabelas(unittest.TestCase):

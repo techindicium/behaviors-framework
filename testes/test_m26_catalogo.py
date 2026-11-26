@@ -396,7 +396,7 @@ class Versao(unittest.TestCase):
             comp = next(c for c in catalogo.load(pasta) if c["name"] == "pessoa-ve-antes-de-mandar-agir")
             self.assertNotIn("O gatilho deste behavior", catalogo.citable_text(comp))
             _, cortado = catalogo.split_not_covered(ve.read_bytes().decode("utf-8"))
-            item = next(i for i in descoberta.de_outro_behavior(comp) if i.startswith("Não é daqui"))
+            item = next(i for i in descoberta.from_other_behavior(comp) if i.startswith("Não é daqui"))
             self.assertEqual(" ".join(l.strip() for l in cortado[2:].split("\n")).replace("**", ""), item)
             desc1 = catalogo.discovery_version(pasta)
             _trocar(ve, "  O gatilho deste behavior é a ação do assistente.",
@@ -409,7 +409,7 @@ class Versao(unittest.TestCase):
             juiz1 = catalogo.catalog_version(pasta)  # a linha em branco fica no texto do juiz
             comp = next(c for c in catalogo.load(pasta) if c["name"] == "pessoa-ve-antes-de-mandar-agir")
             self.assertNotIn("O gatilho deste behavior", catalogo.citable_text(comp))
-            item = next(i for i in descoberta.de_outro_behavior(comp) if i.startswith("Não é daqui"))
+            item = next(i for i in descoberta.from_other_behavior(comp) if i.startswith("Não é daqui"))
             self.assertTrue(item.endswith("O gatilho deste behavior é só a ação do assistente."), item)
             desc2 = catalogo.discovery_version(pasta)
             _trocar(ve, "  O gatilho deste behavior é só", "  O gatilho deste behavior é, só,")

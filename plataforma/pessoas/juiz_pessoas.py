@@ -521,7 +521,7 @@ def conversation_in_sample(conversation: str) -> bool:
 # P/<dimensao>/segunda/...    the second reading, with the same pair of files, only with the chosen behaviors
 # P/volta.json                what the consolidation returns to the judge: each file's errors and the second readings
 # P/resultado.json            the consolidated occurrences, without text (`exportar` and the report read from here)
-# P/pratica.jsonl             `pratica/1`, one line per occurrence (the grain that `nivel_observado` counts)
+# P/pratica.jsonl             `practice/1`, one line per occurrence (the grain that `nivel_observado` counts)
 
 CONTEXT_FILE, EVENTS_FILE, REST_FILE = "contexto.json", "eventos.jsonl", "eventos-resto.jsonl"
 EXCERPT_EVENTS_FILE, EXCERPT_REST_FILE = "eventos-trechos.jsonl", "eventos-trechos-resto.jsonl"
@@ -864,15 +864,16 @@ def consolidate(folder: Path, close: bool = False, catalog_dir=None, no_second_r
 
 
 def practice_rows(result: dict, at: str, conversation: str | None = None, project: str | None = None) -> list[dict]:
-    """The `pratica/1` rows of a consolidated conversation: one per occurrence, without text (it is the grain that
+    """The `practice/1` rows of a consolidated conversation: one per occurrence, without text (it is the grain that
     `nivel_observado` counts, the same as that of `person_behavior_observation`)."""
-    return [{"esquema": "pratica/1", "em": at, "conversa": conversation if conversation is not None else result["conversation"],
-             "projeto": project, "behavior": o["behavior"], "dimensao": o["dimension"], "n": o["n"],
-             "veredito": o["verdict"], "motivo_na": o["na_reason"], "clausula_id": o["clause_id"], "ref": o["ref"],
-             "etapa": o["step"], "conduzida": o["guided"],
-             "confirmada": o["confirmed"], "gatilho": o["verdict"] in ("true", "false"),
-             "versao_catalogo": result["catalog_version"], "versao_juiz": result["judge_version"],
-             "juizes": result["judges"]} for o in result["occurrences"]]
+    return [{"schema": "practice/1", "at": at,
+             "conversation": conversation if conversation is not None else result["conversation"],
+             "project": project, "behavior": o["behavior"], "dimension": o["dimension"], "n": o["n"],
+             "verdict": o["verdict"], "na_reason": o["na_reason"], "clause_id": o["clause_id"], "ref": o["ref"],
+             "step": o["step"], "guided": o["guided"],
+             "confirmed": o["confirmed"], "trigger": o["verdict"] in ("true", "false"),
+             "catalog_version": result["catalog_version"], "judge_version": result["judge_version"],
+             "judges": result["judges"]} for o in result["occurrences"]]
 
 
 def write_practice(folder: Path, lines: list[dict]) -> Path:

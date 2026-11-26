@@ -30,12 +30,12 @@ def retrato_do_modulo(destino, pessoa_id: str, catalogo: list[dict], em: str) ->
     ocorrencias = [{**o, "superficie": da_conversa.get(o["conversation_id"], {}).get("surface"),
                     "fonte_tipo": da_conversa.get(o["conversation_id"], {}).get("source_type")}
                    for o in lido["person_behavior_observation"]]
-    inicio = (date.fromisoformat(em) - timedelta(days=nivel_observado.JANELA_DIAS)).isoformat()
+    inicio = (date.fromisoformat(em) - timedelta(days=nivel_observado.WINDOW_DAYS)).isoformat()
     nao_confiaveis = sum(1 for c in conversas
                          if c.get("status") == "nao_confiavel" and inicio <= str(c["day"])[:10] <= em)
     r = relatorio.retrato(ocorrencias, catalogo, em, nao_confiaveis,
-                          conversas=[{"pessoa_id": c["person_id"], "conversa_id": c["conversation_id"],
-                                      "dia": c["day"]} for c in conversas])
+                          conversas=[{"person_id": c["person_id"], "conversation_id": c["conversation_id"],
+                                      "day": c["day"]} for c in conversas])
     esperado = {c["name"]: c.get("expected_level") for c in catalogo}
     for item in r["behaviors"]:
         item["expected_level"] = esperado.get(item["behavior"])

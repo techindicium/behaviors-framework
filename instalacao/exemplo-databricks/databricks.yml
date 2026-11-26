@@ -28,7 +28,7 @@
 #   que chegaram desde a última amostra. Sem modelo ligado no job, é o modo manual: a sessão grava as respostas entre
 #   uma carga e outra. Mais três tabelas: new_behavior e new_behavior_variation (D122 e a junção de 2026-11-25: a
 #   descrição e a contagem de cada variação, com a supressão na escrita e os meses fechados congelados; o k é
-#   descoberta.k_formas, padrão 3), o que o time de enablement lê, e new_behavior_observation (individual, no
+#   discovery.k_variations, padrão 3), o que o time de enablement lê, e new_behavior_observation (individual, no
 #   apagar). A rodada parada há mais que a retenção das conversas sai.
 #   D118: a new_behavior_observation leva o time no dia da conversa, o trecho (evidence) e o porquê (rationale),
 #   com as regras da D117; a da versão anterior faz o job falhar sem apagar (recriar com o OK do dono do produto). Só num

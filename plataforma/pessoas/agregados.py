@@ -27,7 +27,7 @@ The rules (the numbers are starting points, A_CONFIRMAR, panel §8):
   behavior and `n`); with fewer than 20 conversations among them, the two columns stay null;
 - **the people counts (R5)** are text: `<5`, `5-9`, `10-19`, or the number from 20 on. The rates are integers, in
   percentage points (the neutral types have no decimal; panel §8, item 7);
-- **the level (V4, R6, R7):** the bands `1`, `2_ou_mais` and `sem_evidencia`, by `nivel_observado.valor_para_subida`
+- **the level (V4, R6, R7):** the bands `1`, `2_ou_mais` and `sem_evidencia`, by `nivel_observado.value_for_promotion`
   at `month` (only the `completa` sample gives a numeric band); a band with fewer than 5 people comes out suppressed;
   the movement counts who went from `1` to `2_ou_mais` since the `month` 3 months earlier, and stays null with fewer
   than 10 reassessed (with a numeric band on both dates);
@@ -57,7 +57,7 @@ GATILHOS_ELEGIVEL = 3
 TETO = 10
 CONVERSAS_TAXA = 20
 REAVALIADAS_MIN = 10
-JANELA_DIAS = nivel_observado.JANELA_DIAS
+JANELA_DIAS = nivel_observado.WINDOW_DAYS
 MESES_TENDENCIA = 3
 EMPRESA = "empresa"
 OUTROS = "outros_times"
@@ -309,7 +309,7 @@ def _cobertura(recortes, conversas, ocorrencias, inicio, fim, base) -> list[dict
 
 
 def faixa_de_nivel(resultado: dict) -> str:
-    v = nivel_observado.valor_para_subida(resultado)
+    v = nivel_observado.value_for_promotion(resultado)
     return "sem_evidencia" if v is None else "1" if v == 1 else "2_ou_mais"
 
 
@@ -321,7 +321,7 @@ def _faixas(pessoas, ocorrencias, conversas, catalogo, em: date) -> dict[str, st
     for c in conversas:
         if c["person_id"] in por_c:
             por_c[c["person_id"]].append(c)
-    return {p: faixa_de_nivel(nivel_observado.calcular(por_o[p], catalogo, em.isoformat(), conversas=por_c[p]))
+    return {p: faixa_de_nivel(nivel_observado.compute(por_o[p], catalogo, em.isoformat(), conversations=por_c[p]))
             for p in pessoas}
 
 
@@ -355,7 +355,7 @@ def _nivel(recortes, ocorrencias, conversas, catalogo, fim, base) -> list[dict]:
                            "reassessed_quarter": mov["reassessed_quarter"],
                            "moved_up_quarter": mov["moved_up_quarter"], "suppressed": not mostra,
                            "suppression_reason": None if mostra else "menos_de_k_pessoas",
-                           "rule_version": nivel_observado.REGRA_VERSAO, "_peso": n})
+                           "rule_version": nivel_observado.RULE_VERSION, "_peso": n})
 
     def ocultar(l: dict) -> None:
         l.update(suppressed=True, suppression_reason="complementar", people=None)

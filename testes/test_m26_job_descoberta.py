@@ -69,14 +69,14 @@ class Base(unittest.TestCase):
         return job.rodar(self.destino(), em=EM, sal=SAL, restrito=self.restrito, cadastro=cadastro, **k)
 
     def rodada(self) -> Path:
-        return d.pasta_da_rodada(self.restrito, AGORA)
+        return d.run_dir(self.restrito, AGORA)
 
     def responder(self, etapa):
         """A sessão: lê os pedidos da etapa e grava as respostas."""
         lista = (self.rodada() / f"pedidos-{etapa}.txt").read_bytes().decode("utf-8").splitlines()
         for linha in lista:
             caminho = Path(linha.split("\t")[1])
-            d.gravar_resposta(self.rodada(), etapa, caminho.stem,
+            d.write_answer(self.rodada(), etapa, caminho.stem,
                               td.PontaAPonta.resposta(etapa, caminho.read_bytes().decode("utf-8")))
 
 
@@ -90,15 +90,15 @@ class AVezNaAmostra(Base):
     def test_a_conversa_ainda_nao_julgada_volta_depois_de_julgada(self):
         self.julgadas.clear()  # dia 1: nenhuma julgada; só a do sinal entra, e só ela fica vista
         r = self.rodar()
-        self.assertEqual((r["descoberta"]["amostra"]["por_sorteio"], r["descoberta"]["amostra"]["por_sinal"]), (0, 1))
+        self.assertEqual((r["descoberta"]["amostra"]["by_draw"], r["descoberta"]["amostra"]["by_signal"]), (0, 1))
         self.assertEqual(self.vistas(), [self.conversas[4]])
         shutil.rmtree(self.rodada())
         self.julgadas.update(self.conversas[:4])  # o juiz julgou as quatro
         r = self.rodar(carregado_em="2026-12-01T09:00:00Z")
-        self.assertEqual((r["descoberta"]["amostra"]["por_sorteio"], r["descoberta"]["amostra"]["por_sinal"]), (4, 0))
+        self.assertEqual((r["descoberta"]["amostra"]["by_draw"], r["descoberta"]["amostra"]["by_signal"]), (4, 0))
         self.assertEqual(self.vistas(), sorted(self.conversas))
         # o outro lado: a que já teve a vez não volta
-        shutil.rmtree(d.pasta_da_rodada(self.restrito, "2026-12-01T09:00:00Z"))
+        shutil.rmtree(d.run_dir(self.restrito, "2026-12-01T09:00:00Z"))
         self.assertEqual(self.rodar(carregado_em="2026-12-02T09:00:00Z")["descoberta"], {"passo": "sem_conversa_nova"})
 
     def test_a_segunda_carga_do_mesmo_dia_ve_a_conversa_nova(self):
@@ -106,7 +106,7 @@ class AVezNaAmostra(Base):
         shutil.rmtree(self.rodada())
         nova = self.guardar("job-sinal-2", self.pids[0], td.eventos("Cole [credencial] no campo."))
         r = self.rodar()
-        self.assertEqual((r["descoberta"]["amostra"]["coletadas"], r["descoberta"]["amostra"]["por_sinal"]), (1, 1))
+        self.assertEqual((r["descoberta"]["amostra"]["collected"], r["descoberta"]["amostra"]["by_signal"]), (1, 1))
         self.assertIn(nova, self.vistas())
 
     def test_a_marca_por_dia_de_antes_vira_lista(self):
@@ -117,7 +117,7 @@ class AVezNaAmostra(Base):
         self.assertEqual(self.rodar()["descoberta"], {"passo": "sem_conversa_nova"})
         nova = self.guardar("job-sinal-3", self.pids[0], td.eventos("Cole [credencial] aqui."), dia="2026-11-30")
         r = self.rodar()
-        self.assertEqual(r["descoberta"]["amostra"]["coletadas"], 1)
+        self.assertEqual(r["descoberta"]["amostra"]["collected"], 1)
         self.assertEqual(self.vistas(), sorted(self.conversas + [nova]))
         self.assertFalse((base / job.MARCA_DA_DESCOBERTA).exists())
 
@@ -125,7 +125,7 @@ class AVezNaAmostra(Base):
 class ApagarNaoRepublica(Base):
     def consolidar(self):
         self.rodar()
-        for etapa in d.ETAPAS:
+        for etapa in d.STAGES:
             self.responder(etapa)
             if self.rodar()["descoberta"]["passo"] == "consolidada":
                 return
@@ -134,7 +134,7 @@ class ApagarNaoRepublica(Base):
     def test_o_apagar_tira_as_ocorrencias_mas_nao_republica_a_descoberta(self):
         """Fase 7 ("limpar e atrasar", no lugar do pessoas-4 da auditoria 0.12.2): o pedido de apagar tira na hora a
         `new_behavior_observation` de quem pediu (a individual), mas não republica a descoberta: a diferença entre as duas
-        publicações isolaria a pessoa. A conta sem ela sai na consolidação seguinte (`publicar` recontando das
+        publicações isolaria a pessoa. A conta sem ela sai na consolidação seguinte (`publish` recontando das
         ocorrências, no `test_d122_descoberta_forma`), e o histórico das derivadas é limpo no apagar e em toda
         rodada (`test_m26_job.Expurgo`)."""
         self.consolidar()
@@ -163,7 +163,7 @@ class ConsolidaUmaVez(Base):
                 raise OSError("disco")
             return real(p, *a, **k)
         self.rodar()
-        for etapa in d.ETAPAS:
+        for etapa in d.STAGES:
             self.responder(etapa)
             with mock.patch.object(d.shutil, "rmtree", falha_na_rodada):
                 r = self.rodar()
@@ -171,63 +171,63 @@ class ConsolidaUmaVez(Base):
                 break
         self.assertEqual(r["falhas"]["descoberta"], "OSError")
         self.assertTrue(rodada.is_dir())  # a pasta sobrou
-        caminho = d.arquivo_do_estado(self.restrito)
-        estado = d.ler_estado(caminho)
-        self.assertEqual(estado["rodadas_consolidadas"], [d._id_da_rodada(rodada)])
-        self.assertTrue(estado["grupos"])
+        caminho = d.state_file(self.restrito)
+        estado = d.read_state(caminho)
+        self.assertEqual(estado["consolidated_runs"], [d._run_id(rodada)])
+        self.assertTrue(estado["new_behaviors"])
         r = self.rodar()
-        self.assertEqual(r["descoberta"]["consolidada"], {"ja_consolidada": True})
+        self.assertEqual(r["descoberta"]["consolidada"], {"already_consolidated": True})
         self.assertFalse(rodada.exists())
         # nada da rodada soma de novo: nem os grupos, nem as variantes, nem a amostra dos alertas
-        self.assertEqual(d.ler_estado(caminho), {**estado, "rodadas_consolidadas": []})
+        self.assertEqual(d.read_state(caminho), {**estado, "consolidated_runs": []})
 
     def test_sem_falha_a_rodada_soma_e_sai(self):
         rodada = self.rodada()
         self.rodar()
-        for etapa in d.ETAPAS:
+        for etapa in d.STAGES:
             self.responder(etapa)
             if self.rodar()["descoberta"]["passo"] == "consolidada":
                 break
         self.assertFalse(rodada.exists())
-        estado = d.ler_estado(d.arquivo_do_estado(self.restrito))
-        self.assertTrue(estado["grupos"])
-        self.assertEqual(estado["rodadas_consolidadas"], [])  # o id sai logo depois do rmtree
+        estado = d.read_state(d.state_file(self.restrito))
+        self.assertTrue(estado["new_behaviors"])
+        self.assertEqual(estado["consolidated_runs"], [])  # o id sai logo depois do rmtree
 
     def test_a_segunda_rodada_do_mesmo_dia_consolida(self):
         """A1 da 7a: a rodada nova no mesmo caminho de uma já consolidada não é tomada por sobra, nem quando o id
         da anterior ficou no estado (a 2ª gravação falhou)."""
         self.test_sem_falha_a_rodada_soma_e_sai()
-        caminho = d.arquivo_do_estado(self.restrito)
-        estado = d.ler_estado(caminho)
-        estado["rodadas_consolidadas"] = ["id-que-ficou"]
-        d.gravar_estado(caminho, estado)
+        caminho = d.state_file(self.restrito)
+        estado = d.read_state(caminho)
+        estado["consolidated_runs"] = ["id-que-ficou"]
+        d.write_state(caminho, estado)
         self.guardar("job-sinal-2", self.pids[0], td.eventos("Cole [credencial] no campo."))
         r = self.rodar()
-        self.assertEqual(r["descoberta"]["amostra"]["coletadas"], 1)
+        self.assertEqual(r["descoberta"]["amostra"]["collected"], 1)
         rodada = self.rodada()
-        self.assertTrue(d._id_da_rodada(rodada))
-        for etapa in d.ETAPAS:
+        self.assertTrue(d._run_id(rodada))
+        for etapa in d.STAGES:
             self.responder(etapa)
             r = self.rodar()
             if r["descoberta"]["passo"] == "consolidada":
                 break
-        self.assertNotIn("ja_consolidada", r["descoberta"]["consolidada"])
+        self.assertNotIn("already_consolidated", r["descoberta"]["consolidada"])
         self.assertIn("classes", r["descoberta"]["consolidada"])
         self.assertFalse(rodada.exists())
-        self.assertEqual(d.ler_estado(caminho)["rodadas_consolidadas"], [])  # o id velho saiu pela poda
+        self.assertEqual(d.read_state(caminho)["consolidated_runs"], [])  # o id velho saiu pela poda
 
 
 class Manual(Base):
     def test_cada_carga_avanca_ate_faltar_resposta_e_a_ultima_consolida(self):
         r = self.rodar()
         self.assertNotIn("falhas", r)
-        self.assertEqual(r["descoberta"]["amostra"], {"coletadas": 5, "amostradas": 5, "por_sorteio": 4,
-                                                      "por_sinal": 1})
+        self.assertEqual(r["descoberta"]["amostra"], {"collected": 5, "sampled": 5, "by_draw": 4,
+                                                      "by_signal": 1})
         self.assertEqual((r["descoberta"]["passo"], r["descoberta"]["pedidos_pendentes"]), ("aguardando observador", 5))
         vistas = (self.restrito / "descoberta" / job.VISTAS_DA_DESCOBERTA).read_bytes().decode("utf-8").split()
         self.assertEqual(sorted(vistas), sorted(self.conversas))
         passos = []
-        for etapa in d.ETAPAS:
+        for etapa in d.STAGES:
             self.assertEqual(self.rodar()["descoberta"]["passo"], f"aguardando {etapa}")  # sem resposta, não anda
             self.responder(etapa)
             r = self.rodar()
@@ -236,7 +236,7 @@ class Manual(Base):
                 break
         self.assertEqual(passos, ["aguardando cetico", "aguardando classificador", "aguardando juntar", "consolidada"])
         consolidada = r["descoberta"]["consolidada"]
-        self.assertEqual((consolidada["classes"]["novo"], consolidada["juntados_na_rodada"]), (2, 3))
+        self.assertEqual((consolidada["classes"]["novo"], consolidada["merged_in_run"]), (2, 3))
         self.assertFalse(self.rodada().exists())  # a rodada (texto mascarado) sai
         candidatos = self.destino().descoberta_do_enablement()["new_behavior"]
         self.assertTrue(candidatos)
@@ -255,25 +255,25 @@ class Manual(Base):
             self.responder(etapa)
         self.assertEqual(self.rodar()["descoberta"]["passo"], "aguardando classificador")
         lista = (self.rodada() / "pedidos-classificador.txt").read_bytes().decode("utf-8").splitlines()
-        longo = json.dumps({"classe": "novo", "alvo": None, "motivo": "longo " * 60})
+        longo = json.dumps({"class": "novo", "target": None, "reason": "longo " * 60})
 
         def responder_longo():
             for linha in lista:
                 chave = Path(linha.split("\t")[1]).stem
                 if not (self.rodada() / "respostas" / "classificador" / f"{chave}.json").is_file():
-                    d.gravar_resposta(self.rodada(), "classificador", chave, longo)
+                    d.write_answer(self.rodada(), "classificador", chave, longo)
         responder_longo()
         r = self.rodar()
         self.assertEqual((r["descoberta"]["passo"], r["descoberta"]["pedidos_pendentes"]),
                          ("aguardando classificador", len(lista)))
-        self.assertIn(d.ERRO_MOTIVO_LONGO, Path(lista[0].split("\t")[1]).read_bytes().decode("utf-8"))
+        self.assertIn(d.LONG_REASON_ERROR, Path(lista[0].split("\t")[1]).read_bytes().decode("utf-8"))
         responder_longo()
         r = self.rodar()
         self.assertEqual(r["descoberta"]["passo"], "aguardando juntar")  # não volta uma terceira vez
         self.responder("juntar")
         consolidada = self.rodar()["descoberta"]["consolidada"]
-        self.assertEqual(consolidada["sem_classificacao"], 0)
-        self.assertGreater(consolidada["motivos_longos_demais"], 0)
+        self.assertEqual(consolidada["unclassified"], 0)
+        self.assertGreater(consolidada["reasons_too_long"], 0)
 
     def test_o_apagar_descarta_a_rodada_aberta(self):
         self.rodar()
@@ -283,8 +283,8 @@ class Manual(Base):
         r = self.rodar(cadastro=pedido, carregado_em="2026-12-01T09:00:00Z")
         self.assertEqual(r["cadastro"]["rodadas_da_descoberta_descartadas"], 1)
         self.assertFalse(self.rodada().exists())
-        estado = d.ler_estado(d.arquivo_do_estado(self.restrito))
-        self.assertEqual(estado["rodadas_descartadas_pelo_apagar"], 1)
+        estado = d.read_state(d.state_file(self.restrito))
+        self.assertEqual(estado["runs_dropped_by_erase"], 1)
 
     def test_a_rodada_parada_alem_da_retencao_sai(self):
         self.rodar()
@@ -325,7 +325,7 @@ class Manual(Base):
         """Crítica da aa (ponto 2): o texto mascarado da rodada não dura mais que a conversa de origem. A rodada aberta
         em 25/11 sobre conversas coletadas em 01/11 vence com elas (30 dias), e não 30 dias depois de abrir."""
         (self.restrito / "conversas" / DIA).rename(self.restrito / "conversas" / "2026-11-01")
-        aberta = d.pasta_da_rodada(self.restrito, "2026-11-25T09:00:00Z")
+        aberta = d.run_dir(self.restrito, "2026-11-25T09:00:00Z")
         self.assertEqual(self.rodar(carregado_em="2026-11-25T09:00:00Z")["descoberta"]["passo"],
                          "aguardando observador")
         r = self.rodar(carregado_em="2026-12-01T09:00:00Z")  # 30 dias da conversa: ainda vale
@@ -349,7 +349,7 @@ class Automatico(Base):
         transporte = mock.Mock()
 
         def enviar(_c, _s, pedido, esquema=None):  # um modelo só para as quatro etapas: a etapa sai do caminho
-            for etapa in d.ETAPAS:
+            for etapa in d.STAGES:
                 if f"/{etapa}/" in self._ultimo.replace("\\", "/"):
                     break
             return {"text": td.PontaAPonta.resposta(etapa, pedido), "model": "modelo-ficticio",

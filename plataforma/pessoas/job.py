@@ -113,10 +113,10 @@ PADROES = {"teto_por_pessoa": 20, "orcamento_conversas": None, "janela_dias": 30
            # 2026-11-25)
            "retencao": {"conversas_dias": 30, "consultas_dias": 7, "textos_dias": 180},
            "folga_dias": custo_rodada.preco.GRACE_DAYS, "limiar_divergencia": custo_rodada.preco.DIVERGENCE,
-           # 3e: the discovery configuration (`termos_proibidos` and the hardening of the risk levels) and the token
+           # 3e: the discovery configuration (`forbidden_terms` and the hardening of the risk levels) and the token
            # budget of the automatic mode, for the whole discovery load, summing the four steps (null, no cap; phase 7
            # critique: it used to apply per step). When it runs out, the run waits for the next load
-           "descoberta": None, "orcamento_tokens_descoberta": None,
+           "discovery": None, "orcamento_tokens_descoberta": None,
            # phase 3: where the telemetry is ({adapter, params, mapping}); null, no conversation source
            "telemetry": None,
            # phase 4: the model through the company account (`modelo.check_config`: the `mode`, `sessao` or `api`,
@@ -206,17 +206,17 @@ def _descoberta_sintetica(destino, linhas: list[dict], cfg: dict, carregado_em: 
     discovery: without the restricted storage and without the roster (aa, point 5: never with the closed roster, which
     is a real run that failed). The texts go through the same check as consolidation (mask, terms and S2). Counts
     only."""
-    estado, ocorrencias = descoberta_sintetica.gerar(linhas, sintetico.SALT, carregado_em)
+    estado, ocorrencias = descoberta_sintetica.generate(linhas, sintetico.SALT, carregado_em)
     pessoas_time = {p["person_id"]: p.get("team_id") for p in destino.individuais()["person"]}
-    criticos = descoberta.tipos_criticos(cfg.get("descoberta"))
-    riscos = {o["variation_id"]: descoberta.riscos_da_linha(estado, o, None) for o in ocorrencias}
-    termos = descoberta.termos_proibidos(sorted({t for t in pessoas_time.values() if t}), cfg.get("descoberta"))
-    textos = descoberta.textos_da_descoberta(ocorrencias, riscos, termos, criticos)
+    criticos = descoberta.critical_types(cfg.get("discovery"))
+    riscos = {o["variation_id"]: descoberta.row_risks(estado, o, None) for o in ocorrencias}
+    termos = descoberta.forbidden_terms(sorted({t for t in pessoas_time.values() if t}), cfg.get("discovery"))
+    textos = descoberta.discovery_texts(ocorrencias, riscos, termos, criticos)
     if not cfg["individual_texts"]:
-        textos["desligados"] = tabelas_pessoas.sem_textos(ocorrencias)
+        textos["disabled"] = tabelas_pessoas.sem_textos(ocorrencias)
     destino.gravar_ocorrencias_descoberta(ocorrencias)
-    publicado = descoberta.publicar(destino, estado, pessoas_time, cfg.get("descoberta"), sal=sintetico.SALT,
-                                    hoje=carregado_em[:10], congela_dias=cfg["congela_mes_dias"])
+    publicado = descoberta.publish(destino, estado, pessoas_time, cfg.get("discovery"), salt=sintetico.SALT,
+                                   today=carregado_em[:10], freeze_days=cfg["congela_mes_dias"])
     return {"ocorrencias": len(ocorrencias), "textos": textos, **publicado}
 
 
@@ -265,7 +265,7 @@ def textos_da_ocorrencia(ocorrencias: list[dict], termos) -> dict[str, int]:
             limpo = m.text(t)
             if limpo != t:
                 conta["mascarados"] += 1
-            if descoberta._tem_termo(limpo, termos):
+            if descoberta.has_term(limpo, termos):
                 conta["nulos_por_termo"] += 1
                 limpo = None
             o[campo] = limpo
@@ -316,11 +316,11 @@ def _nivel(destino, pessoas: dict[str, str | None], cat: list[dict], versao: str
         conversas.setdefault(c["person_id"], []).append(c)
     linhas, contagem = [], {}
     for p, ocs in sorted(por_pessoa.items()):
-        r = nivel_observado.calcular(ocs, cat, em, conversas=conversas.get(p))
-        contagem[r["situacao"]] = contagem.get(r["situacao"], 0) + 1
-        linhas.append({"person_id": p, "computed_on": r["calculado_em"], "observed_level": r["valor"],
-                       "sample_status": r["situacao"], "conversations_in_window": r["conversas_na_janela"],
-                       "rule_version": r["regra_versao"], "catalog_version": versao,
+        r = nivel_observado.compute(ocs, cat, em, conversations=conversas.get(p))
+        contagem[r["sample_status"]] = contagem.get(r["sample_status"], 0) + 1
+        linhas.append({"person_id": p, "computed_on": r["computed_on"], "observed_level": r["value"],
+                       "sample_status": r["sample_status"], "conversations_in_window": r["conversations_in_window"],
+                       "rule_version": r["rule_version"], "catalog_version": versao,
                        "team_id_at_time": pessoas.get(p), "loaded_at": carregado_em})
     destino.gravar_nivel(linhas)
     return contagem
@@ -374,7 +374,7 @@ def _parte_cadastro(destino, cadastro, sal, carregado_em: str,
     if restrito is not None and apagar:  # the month totals still open keep who went to the judge (3b-custo)
         custo_rodada.tirar_pessoas(restrito, apagar)
         # 3e: the accumulated alert sample and the not-yet-consolidated discovery run that has their conversations
-        rodadas = descoberta.tirar_pessoas(restrito, apagar)
+        rodadas = descoberta.remove_people(restrito, apagar)
     return ({"pessoas": len(do_cadastro), "no_escopo": len(no_cadastro), "pedidos_de_apagar": len(pedidos),
              "pedidos_de_apagar_executados": apagados, "pastas_do_restrito_apagadas": pastas,
              "rodadas_da_descoberta_descartadas": rodadas},
@@ -533,37 +533,37 @@ def _parte_pratica(destino, pratica: dict, ligacao, sal, reler: bool, recusas: d
                    apagar=(), carregado_em: str = "", fecho: dict | None = None, criticos=None) -> tuple:
     """The practice load, (fonte, marca, consolidado, substituir), incremental. The same tip is not read again
     (without `reler`). The project owner gets in through the roster (`ligacao`) or, without it, through the closed list
-    `contas`. The per-file rejections go to `recusas[pratica]`. D116 (2): with `restrito` (only with a roster: without
+    `accounts`. The per-file rejections go to `recusas[pratica]`. D116 (2): with `restrito` (only with a roster: without
     it, discovery does not run), the closing discovery from the same tip goes to
     `<restrito>/fecho/<dia>/<pessoa_id>/`, and the counts, to `fecho`."""
-    origem = pratica["origem"]
+    origem = pratica["origin"]
     if hasattr(origem, "conferir_acesso"):  # T6c: a credential that cannot see the branch does not become "sem branch"
         origem.conferir_acesso()
     ponta = origem.ponta()
-    marca = pratica_mod.marca(ponta)
+    marca = pratica_mod.mark(ponta)
     if not reler and destino.ultima_marca(FONTE_PRATICA) == marca:
         return FONTE_PRATICA, marca, [], False
-    identidade_de = ligacao.canonical if ligacao is not None else pratica_mod.identidades_da_lista(pratica["contas"])
+    identidade_de = ligacao.canonical if ligacao is not None else pratica_mod.identities_from_list(pratica["accounts"])
     # C2 of 7a (D115): with the roster, a conversation from before the observation start is left out, as in collection
     desde_de = ligacao.since if ligacao is not None else None
     sal = sal if sal is not None else cadastro_mod.read_salt()
-    linhas, recusas[FONTE_PRATICA] = pratica_mod.ler(origem, identidade_de, sal, ponta, desde_de)
+    linhas, recusas[FONTE_PRATICA] = pratica_mod.read(origem, identidade_de, sal, ponta, desde_de)
     if restrito is not None and fecho is not None:
-        fecho.update(_guardar_fecho(restrito, *pratica_mod.ler_fecho(origem, identidade_de, sal, ponta, desde_de),
+        fecho.update(_guardar_fecho(restrito, *pratica_mod.read_closing(origem, identidade_de, sal, ponta, desde_de),
                                     apagar, carregado_em, criticos))
     return FONTE_PRATICA, marca, linhas, False
 
 
-# D116 (2): in <restrito>/descoberta/, the closing `conversa_id` values already stored. A new tip rereads the whole
+# D116 (2): in <restrito>/descoberta/, the closing `conversation_id` values already stored. A new tip rereads the whole
 # branch: without the list, the same conversation would enter the run again and count twice
 VISTAS_DO_FECHO = "fecho-vistas.txt"
 
 
 def _dia_do_fecho(e: dict, carregado_em: str) -> str:
-    """S3 of the D116 scope critique: the day of a closing conversation is the file's `dia` (the conversation's), like
-    that of the collection folder; never after the day it arrived (a `dia` in the future does not stretch the
+    """S3 of the D116 scope critique: the day of a closing conversation is the file's `day` (the conversation's), like
+    that of the collection folder; never after the day it arrived (a `day` in the future does not stretch the
     deadline)."""
-    dia = e.get("dia")
+    dia = e.get("day")
     return min(dia, carregado_em[:10]) if isinstance(dia, str) and _DIA.fullmatch(dia) else carregado_em[:10]
 
 
@@ -571,24 +571,24 @@ def _guardar_fecho(restrito: Path, entradas: list[dict], recusas: list[str], apa
                    criticos=None) -> dict:
     """Stores the closing conversations not yet seen, per person (deletion removes their folder), and returns counts
     only. Whoever asked for deletion does not get in. S2 of D116: a candidate of critical risk (`criticos`, the
-    Installation's) does not reach the restricted storage; it stays only in `retido_por_risco`. S3: the folder is that
+    Installation's) does not reach the restricted storage; it stays only in `held_by_risk`. S3: the folder is that
     of the conversation's day (`_dia_do_fecho`), and the conversations' deadline counts from there."""
-    criticos = descoberta.tipos_criticos() if criticos is None else criticos
-    arquivo = descoberta.arquivo_do_estado(restrito).parent / VISTAS_DO_FECHO
+    criticos = descoberta.critical_types() if criticos is None else criticos
+    arquivo = descoberta.state_file(restrito).parent / VISTAS_DO_FECHO
     vistas = set(arquivo.read_bytes().decode("utf-8").split()) if arquivo.is_file() else set()
-    novas = [descoberta.reter_criticos(e, criticos) for e in entradas
-             if e["conversa_id"] not in vistas and e["pessoa_id"] not in set(apagar)]
+    novas = [descoberta.hold_critical(e, criticos) for e in entradas
+             if e["conversation_id"] not in vistas and e["person_id"] not in set(apagar)]
     for e in novas:
-        pasta = restrito / "fecho" / _dia_do_fecho(e, carregado_em) / e["pessoa_id"]
+        pasta = restrito / "fecho" / _dia_do_fecho(e, carregado_em) / e["person_id"]
         pasta.mkdir(parents=True, exist_ok=True)
-        (pasta / f"{e['conversa_id']}.json").write_bytes(json.dumps(e, ensure_ascii=False).encode("utf-8") + b"\n")
+        (pasta / f"{e['conversation_id']}.json").write_bytes(json.dumps(e, ensure_ascii=False).encode("utf-8") + b"\n")
     arquivo.parent.mkdir(parents=True, exist_ok=True)
-    arquivo.write_bytes("\n".join(sorted(vistas | {e["conversa_id"] for e in novas})).encode("utf-8"))
+    arquivo.write_bytes("\n".join(sorted(vistas | {e["conversation_id"] for e in novas})).encode("utf-8"))
     motivos: dict[str, int] = {}
     for r in recusas:
         motivos[r] = motivos.get(r, 0) + 1
     return {"lidas": len(entradas), "guardadas": len(novas), "recusadas": len(recusas), "motivos": motivos,
-            "retidos_por_risco": sum(int(e["contagem"].get("retido_por_risco") or 0) for e in novas)}
+            "retidos_por_risco": sum(int(e["count"].get("held_by_risk") or 0) for e in novas)}
 
 
 def fecho_pendente(restrito: Path) -> tuple[list[dict], list[Path]]:
@@ -633,11 +633,11 @@ def conversas_do_restrito(restrito: Path, depois_de: str | None = None) -> list[
             continue
         for arquivo in sorted(pasta.glob("*/*.jsonl")):
             linhas = _linhas_jsonl(arquivo.read_bytes())
-            c = {"conversa_id": arquivo.stem, "pessoa_id": arquivo.parent.name, "linhas": linhas}
+            c = {"conversation_id": arquivo.stem, "person_id": arquivo.parent.name, "lines": linhas}
             try:
-                c["dia"] = descoberta._dia(c)
+                c["day"] = descoberta.day_of(c)
             except ValueError:
-                c["dia"] = pasta.name
+                c["day"] = pasta.name
             conversas.append(c)
     return conversas
 
@@ -657,14 +657,14 @@ def _dia_mais_antigo(rodada: Path, restrito: Path) -> dt.date:
                 if _DIA.fullmatch(a.parent.parent.name)}
     try:
         lida = json.loads((rodada / "amostra.json").read_bytes().decode("utf-8"))
-        ids = [a["conversa_id"] for a in lida] if isinstance(lida, list) else []
+        ids = [a["conversation_id"] for a in lida] if isinstance(lida, list) else []
     except (OSError, ValueError, KeyError, TypeError):
         ids = []
-    # D116 (2), S3 of 7a: the run's closing counts from the conversation's day (the file's `dia`), never after the day
+    # D116 (2), S3 of 7a: the run's closing counts from the conversation's day (the file's `day`), never after the day
     # of the `fecho/<dia>` folder where it waited, like the collection conversation; with no readable day, the run
     # expires right away
     chegadas = [dt.date.fromisoformat(_dia_do_fecho(e, e["chegou"])) if isinstance(e.get("chegou"), str)
-                and _DIA.fullmatch(e["chegou"]) else dt.date.min for e in descoberta.ler_fecho(rodada)]
+                and _DIA.fullmatch(e["chegou"]) else dt.date.min for e in descoberta.read_closing(rodada)]
     if not ids and chegadas:
         return min(chegadas + [dt.date.fromisoformat(rodada.name)])
     if not ids:  # a run with an empty sample does not stay open: one with nothing sampled goes right away (`sem_amostra`)
@@ -686,7 +686,7 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
     receives each request's usage as soon as it returns."""
     usos = [] if usos is None else usos
     inicio = len(usos)
-    base = descoberta.arquivo_do_estado(restrito).parent
+    base = descoberta.state_file(restrito).parent
     abertas = sorted(p for p in (base / "rodadas").iterdir() if p.is_dir()) if (base / "rodadas").is_dir() else []
     resumo: dict = {}
     if abertas:
@@ -694,64 +694,64 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
         conversas = conversas_do_restrito(restrito)
     else:
         vistas = _vistas(base, restrito)
-        conversas = [c for c in conversas_do_restrito(restrito) if c["conversa_id"] not in vistas]
+        conversas = [c for c in conversas_do_restrito(restrito) if c["conversation_id"] not in vistas]
         fecho, arquivos_do_fecho = fecho_pendente(restrito)
         if not conversas and not fecho:
             return {**resumo, "passo": "sem_conversa_nova"}, []
-        rodada = descoberta.pasta_da_rodada(restrito, carregado_em)
-        julgadas = set(destino.julgadas([c["conversa_id"] for c in conversas]))
-        resumo["amostra"] = descoberta.preparar_observador(rodada, conversas, julgadas)
+        rodada = descoberta.run_dir(restrito, carregado_em)
+        julgadas = set(destino.julgadas([c["conversation_id"] for c in conversas]))
+        resumo["amostra"] = descoberta.prepare_observer(rodada, conversas, julgadas)
         if fecho:  # D116 (2): the closing goes to the run that opens, without observer or skeptic (the session already did them)
-            descoberta.gravar_fecho(rodada, fecho)
+            descoberta.write_closing(rodada, fecho)
             for a in arquivos_do_fecho:
                 a.unlink()
             resumo["fecho"] = len(fecho)
         amostra = rodada / "amostra.json"
-        amostradas = {a["conversa_id"] for a in json.loads(amostra.read_bytes().decode("utf-8"))} \
+        amostradas = {a["conversation_id"] for a in json.loads(amostra.read_bytes().decode("utf-8"))} \
             if amostra.is_file() else set()
         existem = {a.stem for a in (restrito / "conversas").glob("*/*/*.jsonl")}
         base.mkdir(parents=True, exist_ok=True)
         (base / VISTAS_DA_DESCOBERTA).write_bytes("\n".join(sorted((vistas | julgadas | amostradas) & existem))
                                                   .encode("utf-8"))
         (base / MARCA_DA_DESCOBERTA).unlink(missing_ok=True)
-        if not resumo["amostra"]["amostradas"] and not fecho:
+        if not resumo["amostra"]["sampled"] and not fecho:
             shutil.rmtree(rodada)
             return {**resumo, "passo": "sem_amostra"}, []
     nomes = [c["name"] for c in cat]
     times = sorted({p.get("team_id") for p in destino.individuais()["person"] if p.get("team_id")})
-    termos = descoberta.termos_proibidos(times, config.get("descoberta"))
+    termos = descoberta.forbidden_terms(times, config.get("discovery"))
     orcamento = config["orcamento_tokens_descoberta"]
 
     def uso() -> list:
         return modelo_mod.sum_usage(usos[inicio:], "descoberta")
 
-    for etapa in descoberta.ETAPAS:
+    for etapa in descoberta.STAGES:
         if not (rodada / f"pedidos-{etapa}.txt").is_file():
             if etapa == "cetico":
-                descoberta.preparar_cetico(  # 3e-r1: the skeptic rewrites without them; in the critical pattern, the strict rule
-                    rodada, conversas, termos, descoberta.termos_estritos(times, config.get("descoberta")),
-                    descoberta.tipos_criticos(config.get("descoberta")))
+                descoberta.prepare_skeptic(  # 3e-r1: the skeptic rewrites without them; in the critical pattern, the strict rule
+                    rodada, conversas, termos, descoberta.strict_terms(times, config.get("discovery")),
+                    descoberta.critical_types(config.get("discovery")))
             elif etapa == "classificador":
-                descoberta.preparar_classificador(rodada, conversas, cat,
-                                                  descoberta.ler_estado(descoberta.arquivo_do_estado(restrito)),
-                                                  termos, sal, descoberta.tipos_criticos(config.get("descoberta")))
+                descoberta.prepare_classifier(rodada, conversas, cat,
+                                              descoberta.read_state(descoberta.state_file(restrito)),
+                                              termos, sal, descoberta.critical_types(config.get("discovery")))
             elif etapa == "juntar":
-                descoberta.preparar_juntar(rodada)
+                descoberta.prepare_merge(rodada)
         if modelo is not None:
             restante = None if orcamento is None else orcamento - sum(modelo_mod._spend(u) for u in usos[inicio:])
-            r = descoberta.responder_com_modelo(rodada, etapa, modelo, restante, nomes, usos=usos)
-            if r["resumo"]["fora_por_orcamento"]:  # the load's budget ran out: the run continues in the next one
+            r = descoberta.answer_with_model(rodada, etapa, modelo, restante, nomes, usages=usos)
+            if r["summary"]["over_budget"]:  # the load's budget ran out: the run continues in the next one
                 return {**resumo, "passo": f"orcamento {etapa}",
-                        "pedidos_pendentes": r["resumo"]["fora_por_orcamento"]}, uso()
+                        "pedidos_pendentes": r["summary"]["over_budget"]}, uso()
         else:
             # 3e-r2: an answer that only fails on the long reason goes back to the session once
-            faltam = _pendentes(rodada, etapa) or descoberta.pedir_de_novo(rodada, etapa, nomes)
+            faltam = _pendentes(rodada, etapa) or descoberta.ask_again(rodada, etapa, nomes)
             if faltam:
                 return {**resumo, "passo": f"aguardando {etapa}", "pedidos_pendentes": faltam}, uso()
-    resumo["consolidada"] = descoberta.consolidar(rodada, destino, descoberta.arquivo_do_estado(restrito), sal, nomes,
-                                                  config.get("descoberta"), carregado_em,
-                                                  textos_individuais=config.get("individual_texts", True),
-                                                  congela_dias=config.get("congela_mes_dias"))
+    resumo["consolidada"] = descoberta.consolidate(rodada, destino, descoberta.state_file(restrito), sal, nomes,
+                                                   config.get("discovery"), carregado_em,
+                                                   individual_texts=config.get("individual_texts", True),
+                                                   freeze_days=config.get("congela_mes_dias"))
     return {**resumo, "passo": "consolidada"}, uso()
 
 
@@ -791,7 +791,7 @@ def meses_a_publicar(em: str, dias_novos, publicados, congela_dias: int) -> tupl
       within its window (the 90 days ending at the end of the month). Deletion, a team change and leaving the roster,
       on their own, do not republish: the count changes in the next publication, mixed with what it brings.
     Returns ([the end date of each month to publish], {month: reason for staying}). Discovery freezes the variations'
-    months by the same rule (`congelado`, in `descoberta.publicar`)."""
+    months by the same rule (`frozen`, in `descoberta.publish`)."""
     hoje = dt.date.fromisoformat(em[:10])
     fim = agregados.fim_do_mes(em[:7])
     dias = sorted({dt.date.fromisoformat(str(d)[:10]) for d in dias_novos})
@@ -836,7 +836,7 @@ def reter(restrito: Path, hoje: str, retencao: dict) -> dict[str, int]:
     limite_de = {"conversas": retencao["conversas_dias"], "consultas": retencao["consultas_dias"],
                  "julgamentos": retencao["conversas_dias"], "fecho": retencao["conversas_dias"]}
     hoje_d = dt.date.fromisoformat(hoje)
-    rodadas = descoberta.arquivo_do_estado(restrito).parent / "rodadas"
+    rodadas = descoberta.state_file(restrito).parent / "rodadas"
     vencidas = [p for p in (sorted(rodadas.iterdir()) if rodadas.is_dir() else ())
                 if p.is_dir() and _DIA.fullmatch(p.name)
                 and (hoje_d - _dia_mais_antigo(p, restrito)).days > retencao["conversas_dias"]]
@@ -907,7 +907,7 @@ def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, c
     dt.date.fromisoformat(em)  # an invalid date fails before any write
     if manual and cadastro is None:  # B4 of 7a: the manual one brings real conversations; without a roster, nothing gets in
         raise ValueError("--manual exige o cadastro: sem ele, não há como saber quem está no escopo; nada foi lido")
-    if pratica and cadastro is None and not (pratica.get("contas") or {}):  # D115: closes like the manual one
+    if pratica and cadastro is None and not (pratica.get("accounts") or {}):  # D115: closes like the manual one
         raise ValueError("a prática exige o cadastro ou a lista de contas da ponte de teste; nada foi lido")
     carregado_em = carregado_em or agora_utc()
     if contrato.utc_instant(carregado_em) is None:
@@ -988,7 +988,7 @@ def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, c
         try:
             cargas.append(_parte_pratica(destino, pratica, ligacao, sal, reler, recusas_da_fonte,
                                          restrito if cadastro is not None else None, apagar, carregado_em, fecho,
-                                         descoberta.tipos_criticos(cfg.get("descoberta"))))
+                                         descoberta.critical_types(cfg.get("discovery"))))
             if fecho:
                 resumo["fecho"] = fecho
         except tabelas_pessoas.ErroDoDestino:
@@ -1033,7 +1033,7 @@ def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, c
         times = {t for t in (no_cadastro or {}).values() if t} | \
             {o["team_id_at_time"] for o in dados["person_behavior_observation"] if o["team_id_at_time"]}
         for k, v in textos_da_ocorrencia(dados["person_behavior_observation"],
-                                         descoberta.termos_proibidos(sorted(times), cfg.get("descoberta"))).items():
+                                         descoberta.forbidden_terms(sorted(times), cfg.get("discovery"))).items():
             textos[k] += v
         # D115: the rejection of a whole practice file, after the lines (the rejected row's key is source, marker, line)
         recusadas += [{"line": len(consolidado) + i, "reason": m}

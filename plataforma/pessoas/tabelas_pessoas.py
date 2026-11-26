@@ -163,7 +163,7 @@ TABELAS = {
          ("differs_from_source", "logico")),
         ("month", "stage", "model")),
     # discovery (3e, `descoberta.py`; D108). What the enablement team reads: the published new behavior and its
-    # variations, without a person or conversation (E1). The columns are those of `descoberta.COLUNAS_BEHAVIOR_NOVO`
+    # variations, without a person or conversation (E1). The columns are those of `descoberta.NEW_BEHAVIOR_COLUMNS`
     "new_behavior": (
         (("new_behavior_id", "texto"), ("published_as", "texto"), ("title", "texto"), ("description", "texto"),
          ("side", "texto"), ("status", "texto"), ("catalog_behavior", "texto"), ("risk_type", "texto"),
@@ -177,8 +177,8 @@ TABELAS = {
         ("new_behavior_id",)),
     # D122 and the merge of 2026-11-25 (the variant and the form in a single table): one row per variation and per slice
     # (each month and the window), with the description, the side, the risk and the count already suppressed
-    # (`descoberta.contar_variacoes`). No person, area, team nor `event_ref`. The columns are those of
-    # `descoberta.COLUNAS_VARIACAO`
+    # (`descoberta.count_variations`). No person, area, team nor `event_ref`. The columns are those of
+    # `descoberta.VARIATION_COLUMNS`
     "new_behavior_variation": (
         (("new_behavior_id", "texto"), ("variation_id", "texto"), ("slice", "texto"), ("month", "data"),
          ("relation", "texto"), ("title", "texto"), ("description", "texto"), ("side", "texto"),

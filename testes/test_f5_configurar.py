@@ -252,7 +252,7 @@ class Conferir(SemRede):
             saida = v.para_job(c)
             cfg = job._config(saida["config"])
             self.assertEqual((cfg["individual_texts"], cfg["language"]), (ligada, "pt"))
-            self.assertEqual(cfg["descoberta"], {"termos_proibidos": ["sistema de folha"]})
+            self.assertEqual(cfg["discovery"], {"forbidden_terms": ["sistema de folha"]})
             sim = "sim" if ligada else "nao"
             self.assertEqual(saida["parametros"], [
                 "--catalogo", "catalogo_ficticio", "--schema", "pessoas", "--segredo-escopo", "cofre-ficticio",
@@ -278,7 +278,7 @@ class Conferir(SemRede):
         c["mask"].update(forbidden_terms=[], terms_file_in_job=None)
         self.assertEqual(v.conferir_configuracao(c), ([], []))
         saida = v.para_job(c)
-        self.assertNotIn("descoberta", saida["config"])
+        self.assertNotIn("discovery", saida["config"])
         self.assertIsNone(saida["arquivo_dos_termos"])
         self.assertEqual(saida["variaveis"]["termos_proibidos"], "")
         c["platform"]["schema"] = "pessoas"  # a plataforma de um nível só
@@ -317,8 +317,8 @@ class Conferir(SemRede):
                 mock.patch.object(databricks_job.job, "rodar", rodar):
             self.assertEqual(databricks_job.rodar(a, executor=None), {"ok": True})
         cfg = job._config(visto["config"])
-        self.assertEqual(cfg["descoberta"], {"termos_proibidos": ["sistema de folha"]})
-        self.assertIn(("sistema", "de", "folha"), descoberta.termos_proibidos(["time-ficticio-1"], cfg["descoberta"]))
+        self.assertEqual(cfg["discovery"], {"forbidden_terms": ["sistema de folha"]})
+        self.assertIn(("sistema", "de", "folha"), descoberta.forbidden_terms(["time-ficticio-1"], cfg["discovery"]))
         # o arquivo fora do formato faz o job falhar antes de rodar, sem o termo na mensagem
         arquivo.write_bytes(json.dumps({"termos": ["sistema de folha"]}).encode("utf-8"))
         r = databricks_job.rodar(a, executor=None)

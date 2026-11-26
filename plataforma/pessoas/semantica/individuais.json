@@ -612,7 +612,7 @@
       "1",
       "2"
      ],
-     "de_onde": "observed_level.calcular",
+     "de_onde": "observed_level.compute",
      "medida": true,
      "nao_mede": {
       "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
@@ -631,7 +631,7 @@
       "poucos_dados",
       "sem_medidos"
      ],
-     "de_onde": "observed_level.calcular"
+     "de_onde": "observed_level.compute"
     },
     "conversations_in_window": {
      "descricao": {
@@ -639,7 +639,7 @@
       "en": null
      },
      "formato": "inteiro",
-     "de_onde": "observed_level.calcular",
+     "de_onde": "observed_level.compute",
      "medida": true,
      "nao_mede": {
       "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
@@ -652,7 +652,7 @@
       "en": null
      },
      "formato": "texto",
-     "de_onde": "observed_level.REGRA_VERSAO"
+     "de_onde": "observed_level.RULE_VERSION"
     },
     "catalog_version": {
      "descricao": {
@@ -732,7 +732,7 @@
       "en": null
      },
      "formato": "g- ou v- e 16 caracteres hexadecimais",
-     "de_onde": "descoberta.aplicar_classificacao"
+     "de_onde": "descoberta.apply_classification"
     },
     "conversation_id": {
      "descricao": {
@@ -748,7 +748,7 @@
       "en": null
      },
      "formato": "g- e 16 caracteres hexadecimais",
-     "de_onde": "descoberta.aplicar_classificacao"
+     "de_onde": "descoberta.apply_classification"
     },
     "person_id": {
      "descricao": {
@@ -777,7 +777,7 @@
       "signal",
       "closing"
      ],
-     "de_onde": "descoberta.amostra"
+     "de_onde": "descoberta.sample"
     },
     "event_refs": {
      "descricao": {

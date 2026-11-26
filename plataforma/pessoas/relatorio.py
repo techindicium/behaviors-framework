@@ -109,26 +109,26 @@ def relatorio_conversa(linhas: list[dict], catalogo: list[dict], numero: int) ->
 
 
 def _normalizar(l: dict) -> dict:
-    """A `pratica/1` or `person_behavior_observation` row (the columns in English) in the same format."""
+    """A `practice/1` or `person_behavior_observation` row (the columns in English) in the same format."""
     if "conversation_id" in l:
         return {"conversa": l["conversation_id"], "behavior": l["behavior"], "dia": str(l["day"])[:10],
                 "veredito": _VEREDITO.get(str(l.get("verdict"))), "conduzida": l.get("guided") is True,
                 "confirmada": True, "clausula_id": l.get("clause_id"), "ref": l.get("event_ref"),
                 "superficie": l.get("superficie"), "fonte_tipo": l.get("fonte_tipo")}
-    return {"conversa": l.get("conversa", l.get("conversa_id")), "behavior": l["behavior"],
-            "dia": str(l.get("dia") or l.get("em"))[:10], "veredito": _VEREDITO.get(str(l.get("veredito"))),
-            "conduzida": l.get("conduzida") is True, "confirmada": l.get("confirmada", True) is not False,
-            "clausula_id": l.get("clausula_id"), "ref": l.get("ref"), "superficie": l.get("superficie"),
+    return {"conversa": l.get("conversation"), "behavior": l["behavior"],
+            "dia": str(l.get("day") or l.get("at"))[:10], "veredito": _VEREDITO.get(str(l.get("verdict"))),
+            "conduzida": l.get("guided") is True, "confirmada": l.get("confirmed", True) is not False,
+            "clausula_id": l.get("clause_id"), "ref": l.get("ref"), "superficie": l.get("superficie"),
             "fonte_tipo": l.get("fonte_tipo")}
 
 
 def retrato(linhas: list[dict], catalogo: list[dict], em: str, nao_confiaveis: int = 0, conversas=None) -> dict:
-    """The `person-portrait/1` of a person, from her rows (`pratica/1` or `person_behavior_observation`) in the 90-day
+    """The `person-portrait/1` of a person, from her rows (`practice/1` or `person_behavior_observation`) in the 90-day
     window up to `em`. In the module, `conversas` are her `judged_conversation` rows (the window counts by them)."""
     fim = date.fromisoformat(em)
-    inicio = fim - timedelta(days=nivel_observado.JANELA_DIAS)
+    inicio = fim - timedelta(days=nivel_observado.WINDOW_DAYS)
     ls = [n for n in map(_normalizar, linhas) if n["confirmada"] and inicio.isoformat() <= n["dia"] <= em]
-    nivel = nivel_observado.calcular(linhas, catalogo, em, conversas=conversas)
+    nivel = nivel_observado.compute(linhas, catalogo, em, conversations=conversas)
     medidos = [c for c in catalogo if c["status"] == "medido"]
     comportamentos, dimensoes = [], {}
     for c in catalogo:
@@ -151,8 +151,8 @@ def retrato(linhas: list[dict], catalogo: list[dict], em: str, nao_confiaveis: i
     return {
         "schema": ESQUEMA_RETRATO, "window": {"start": inicio.isoformat(), "end": em},
         "catalog_version": catalogo[0]["catalog_version"] if catalogo else None,
-        "observed_level": {"value": nivel["valor"], "sample_status": nivel["situacao"],
-                           "computed_on": nivel["calculado_em"], "rule_version": nivel["regra_versao"],
+        "observed_level": {"value": nivel["value"], "sample_status": nivel["sample_status"],
+                           "computed_on": nivel["computed_on"], "rule_version": nivel["rule_version"],
                            "answer_key_not_validated": any(c.get("answer_key") == "nao_validado" for c in medidos)},
         "behaviors": comportamentos,
         "dimensions": {d: {"rate": round(p / t, 3) if t else None} for d, (p, t) in sorted(dimensoes.items())},

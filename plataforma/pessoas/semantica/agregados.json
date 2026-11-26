@@ -471,7 +471,7 @@
             "2_ou_mais",
             "sem_evidencia"
           ],
-          "de_onde": "observed_level.valor_para_subida"
+          "de_onde": "observed_level.value_for_promotion"
         },
         "month": {
           "descricao": {
@@ -545,7 +545,7 @@
             "en": null
           },
           "formato": "texto",
-          "de_onde": "observed_level.REGRA_VERSAO"
+          "de_onde": "observed_level.RULE_VERSION"
         },
         "written_at": {
           "descricao": {

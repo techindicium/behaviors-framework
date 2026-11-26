@@ -50,13 +50,13 @@ CAT = catalogo.load(None)
 
 def linha(projeto, conversa, behavior=None, n=1, veredito="true", **troca):
     comp = next(c for c in CAT if c["name"] == behavior) if behavior else CAT[0]
-    l = {"esquema": "pratica-registro/1", "projeto": projeto, "conversa": conversa,
-         "julgado_em": "2026-11-20T10:00:00Z", "dia": "2026-11-20", "superficie": "cowork",
-         "fonte_tipo": "vereditos_prontos", "contexto_bep": "sim", "degrau": 2, "nivel_fonte": "N2", "idioma": "pt",
-         "eventos": 40, "dimensoes_com_gatilho": [comp["dimension"]], "behavior": comp["name"],
-         "dimensao": comp["dimension"], "n": n, "veredito": veredito, "motivo_na": "sem_gatilho" if veredito == "na"
-         else None, "clausula_id": None, "etapa": 2, "conduzida": True, "confirmada": True, "julgado_por": "modelo",
-         "versao_catalogo": comp["catalog_version"], "versao_juiz": "pessoas-1.0", "juizes": 1}
+    l = {"schema": "practice-record/1", "project": projeto, "conversation": conversa,
+         "judged_at": "2026-11-20T10:00:00Z", "day": "2026-11-20", "surface": "cowork",
+         "source_type": "vereditos_prontos", "bep_context": "sim", "rung": 2, "source_level": "N2", "language": "pt",
+         "events": 40, "triggered_dimensions": [comp["dimension"]], "behavior": comp["name"],
+         "dimension": comp["dimension"], "n": n, "verdict": veredito, "na_reason": "sem_gatilho" if veredito == "na"
+         else None, "clause_id": None, "step": 2, "guided": True, "confirmed": True, "judged_by": "modelo",
+         "catalog_version": comp["catalog_version"], "judge_version": "pessoas-1.0", "judges": 1}
     l.update(troca)
     return l
 
@@ -120,9 +120,9 @@ class Base(unittest.TestCase):
 
     def rodar(self, contas=None, **k):
         k.setdefault("carregado_em", AGORA)
-        p = {"origem": self.origem}
+        p = {"origin": self.origem}
         if contas is not None:
-            p["contas"] = contas
+            p["accounts"] = contas
         return job.rodar(sqlite.Adaptador({"arquivo": self.db, "texto_livre": "nao"}), em=EM, sal=SAL, pratica=p, **k)
 
     def consulta(self, sql):
@@ -136,7 +136,7 @@ class Base(unittest.TestCase):
 class Conversao(unittest.TestCase):
     def test_o_arquivo_vira_consolidado_com_ref_nulo(self):
         texto = arquivo(linha(PROJ_A, "s1"), linha(PROJ_A, "s1", n=2, veredito="na"))
-        saida = pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL)
+        saida = pratica.to_consolidated(texto, PROJ_A, "s1", PA, SAL)
         self.assertEqual(contrato.validate_consolidated(saida), [])
         self.assertEqual([l["type"] for l in saida], ["conversa", "ocorrencia", "ocorrencia"])
         self.assertEqual(saida[0]["conversation_id"], contrato.conversation_id("s1", SAL))
@@ -150,26 +150,26 @@ class Conversao(unittest.TestCase):
         self.assertNotIn("proficiencia", esquema)
         texto = arquivo(linha(PROJ_A, "s1", proficiencia=2))
         with self.assertRaises(ValueError):
-            pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL)
+            pratica.to_consolidated(texto, PROJ_A, "s1", PA, SAL)
 
     def test_fora_do_formato_falha_sem_valor(self):
         casos = {
             "campo a mais": arquivo(linha(PROJ_A, "s1", conta="alguem")),
             "outro projeto": arquivo(linha(PROJ_B, "s1")),
-            "campos da conversa mudam": arquivo(linha(PROJ_A, "s1"), linha(PROJ_A, "s1", n=2, dia="2026-11-21")),
+            "campos da conversa mudam": arquivo(linha(PROJ_A, "s1"), linha(PROJ_A, "s1", n=2, day="2026-11-21")),
             "não é json": "{ruim\n",
             "vazio": "",
-            "versão do juiz fora": arquivo(linha(PROJ_A, "s1", versao_juiz="outro-1")),
+            "versão do juiz fora": arquivo(linha(PROJ_A, "s1", judge_version="outro-1")),
         }
         for nome, texto in casos.items():
             with self.subTest(nome), self.assertRaises(ValueError) as e:
-                pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL)
+                pratica.to_consolidated(texto, PROJ_A, "s1", PA, SAL)
             self.assertNotIn("alguem", str(e.exception))
 
     def test_o_dono_e_o_primeiro_autor(self):
-        self.assertEqual(pratica.dono([{"login": "x"}, {"login": "y"}]), "x")
-        self.assertIsNone(pratica.dono([{"login": None, "nome": "Sem conta"}]))
-        self.assertIsNone(pratica.dono([]))
+        self.assertEqual(pratica.owner([{"login": "x"}, {"login": "y"}]), "x")
+        self.assertIsNone(pratica.owner([{"login": None, "nome": "Sem conta"}]))
+        self.assertIsNone(pratica.owner([]))
 
 
 class Carga(Base):
@@ -228,26 +228,26 @@ class Carga(Base):
         # C2 da 7a (D115), o lado do módulo: com o `desde` do cadastro, o dia da conversa antes do dia dele é
         # recusado; o mesmo dia entra
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1")),
-                              f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", dia="2026-11-21"))})
+                              f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", day="2026-11-21"))})
         r = self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A], desde="2026-11-21T15:00:00Z")))
         self.assertEqual(r["fontes"]["pratica"]["motivos"], {"antes_do_inicio": 1})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(1,)])
-        self.assertIn("antes_do_inicio", pratica.MOTIVOS)
+        self.assertIn("antes_do_inicio", pratica.REASONS)
 
     def test_sem_o_desde_as_duas_entram(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1")),
-                              f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", dia="2026-11-21"))})
+                              f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", day="2026-11-21"))})
         r = self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A])))
         self.assertEqual(r["fontes"]["pratica"]["motivos"], {})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(2,)])
 
     def test_c2_a_regra_do_dia(self):
         desde = {"x": "2026-11-21T15:00:00Z"}.get
-        self.assertTrue(pratica.antes_do_inicio("2026-11-20", "x", desde))
-        self.assertFalse(pratica.antes_do_inicio("2026-11-21", "x", desde))
-        self.assertFalse(pratica.antes_do_inicio("2026-11-20", "y", desde))  # sem o `desde` da pessoa, sem corte
-        self.assertTrue(pratica.antes_do_inicio("ruim", "x", desde))
-        self.assertFalse(pratica.antes_do_inicio("2026-11-20", "x", None))  # a lista fechada: sem corte
+        self.assertTrue(pratica.before_start("2026-11-20", "x", desde))
+        self.assertFalse(pratica.before_start("2026-11-21", "x", desde))
+        self.assertFalse(pratica.before_start("2026-11-20", "y", desde))  # sem o `desde` da pessoa, sem corte
+        self.assertTrue(pratica.before_start("ruim", "x", desde))
+        self.assertFalse(pratica.before_start("2026-11-20", "x", None))  # a lista fechada: sem corte
 
     def test_quem_pediu_para_apagar_nao_entra(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
@@ -302,7 +302,7 @@ class OrigemDoServico(unittest.TestCase):
         o = self.origem()
         ponta = o.ponta()
         self.assertEqual(list(o.arquivos(ponta)), [f"pratica/{PROJ_A}/s1.jsonl"])
-        linhas, recusas = pratica.ler(o, pratica.identidades_da_lista({CONTA_A: A}), SAL)
+        linhas, recusas = pratica.read(o, pratica.identities_from_list({CONTA_A: A}), SAL)
         self.assertEqual((len(linhas), recusas), (2, []))
         self.assertEqual(o.autores("projeto/outro-proj-zz99"), [])  # a branch que não existe: sem autor
         self.assertTrue(all(a == "Bearer tok-secreto" for a in self.pedidos))
@@ -364,7 +364,7 @@ class JobDaPlataforma(unittest.TestCase):
 
         def carga(destino, **k):
             visto["token"] = __import__("os").environ.get(self.dj.VAR_TOKEN)
-            visto["sal"], visto["contas"] = k["sal"], k["pratica"]["contas"]
+            visto["sal"], visto["contas"] = k["sal"], k["pratica"]["accounts"]
             raise RuntimeError("tok-secreto")
         with mock.patch.object(self.dj.job, "rodar", carga), \
                 mock.patch.object(self.dj.databricks, "Adaptador", lambda *a, **k: object()):
@@ -385,8 +385,8 @@ class ArquivoValido(unittest.TestCase):
 
     def test_o_arquivo_valido_vira_consolidado(self):
         texto = arquivo(linha(PROJ_A, "s1"), linha(PROJ_A, "s1", n=2, veredito="na"),
-                        linha(PROJ_A, "s1", n=3, veredito="false", clausula_id="modos:1"))
-        self.assertEqual(len(pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL)), 4)
+                        linha(PROJ_A, "s1", n=3, veredito="false", clause_id="modos:1"))
+        self.assertEqual(len(pratica.to_consolidated(texto, PROJ_A, "s1", PA, SAL)), 4)
 
 
 if __name__ == "__main__":
