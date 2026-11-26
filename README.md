@@ -9,20 +9,32 @@ Ninguém é exposto: o texto é mascarado antes de qualquer leitura, as pessoas 
 ## Como funciona
 
 ```mermaid
-flowchart LR
-  A["Conversas com a IA<br/>das pessoas do programa"] --> B["Proteção dos dados<br/>nomes, e-mails e valores<br/>saem antes da leitura"]
-  B --> C["Triagem"]
-  C --> D["Avaliador (IA)<br/>a pessoa seguiu cada prática?<br/>cita a prova"]
-  D --> E["Revisão<br/>confere a prova"]
-  E --> F["Painel da empresa<br/>% que pratica, por área"]
-  K[("As 10 boas práticas<br/>em 4 temas")] -.-> D
-  B --> G["Amostra<br/>1 em 5 conversas"]
-  G --> H["Analista (IA)<br/>anota behaviors<br/>sem ver a lista"]
-  H <--> I["Revisor crítico (IA)<br/>confirma, ajusta<br/>ou descarta"]
-  I --> J["Comparação (IA)<br/>já conhecemos? é novo?"]
-  K -.-> J
-  J --> L["Painel<br/>behaviors novos e riscos"]
-  L -. "o time de capacitação aprova" .-> K
+flowchart TB
+  A["<b>Conversas das pessoas com a IA</b><br/>só de quem a empresa incluiu no programa"]
+  A --> B["<b>Proteção dos dados</b><br/>nomes, e-mails e valores são apagados<br/>antes de qualquer leitura"]
+  B --> C
+  B --> G
+
+  subgraph P1["PERGUNTA 1 · As pessoas seguem as boas práticas?"]
+    direction TB
+    C["<b>1. O que dá para avaliar</b><br/>cada conversa só mostra algumas práticas:<br/>quem não pediu números não tinha<br/>números para conferir"]
+    C --> D["<b>2. Avaliação por IA</b><br/>para cada prática: seguiu ou não,<br/>sempre com o trecho que prova"]
+    D --> E["<b>3. Conferência</b><br/>o trecho existe mesmo na conversa?<br/>todo 'não seguiu' é lido duas vezes"]
+    E --> F["<b>Painel da empresa</b><br/>% de pessoas que seguem cada prática,<br/>por área e por mês"]
+  end
+
+  subgraph P2["PERGUNTA 2 · O que elas fazem que ainda não conhecemos?"]
+    direction TB
+    G["<b>1. Amostra</b><br/>1 em cada 5 conversas, mais todas<br/>em que alguém colou dado sensível"]
+    G --> H["<b>2. Duas IAs leem sem ver a lista</b><br/>uma anota o que a pessoa fez,<br/>a outra contesta cada anotação"]
+    H --> I["<b>3. Comparação com a lista</b><br/>já conhecido ou novo?<br/>bom ou arriscado?"]
+    I --> J["<b>Painel de descobertas</b><br/>comportamentos novos vistos em 3 pessoas<br/>ou mais, e os riscos em destaque"]
+  end
+
+  K[("<b>A lista</b><br/>10 boas práticas em 4 temas")]
+  K -.-> D
+  K -.-> I
+  J -. "o time de capacitação aprova<br/>e a prática entra na lista" .-> K
 ```
 
 Dois caminhos saem das mesmas conversas:
