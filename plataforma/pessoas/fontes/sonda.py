@@ -1,14 +1,17 @@
-"""A sonda do texto (fase 3 do framework; parte da configuração): a telemetria traz a fala da pessoa E a resposta da IA?
+"""The text probe (framework phase 3; part of the configuration): does the telemetry carry the person's words AND the
+AI's answer?
 
-Lê um registro real (nos testes, fictício) pela mesma interface da coleta (`monitoramento.interface.buscar_conversa`)
-e confirma os dois lados. Sem os dois, diz qual opção da telemetria ligar, e a configuração para ali.
+It reads a real record (in the tests, a fictitious one) through the same interface as the collection
+(`monitoramento.interface.buscar_conversa`) and confirms both sides. Without both, it says which telemetry option to
+turn on, and the configuration stops there.
 
-**A telemetria de um assistente pode não trazer o texto por padrão.** A opção que o traz é do assistente, e não do
-núcleo: vem do perfil do assistente (`opcoes_de_conteudo`, por lado e por superfície; `FORMATO.md`, "Os perfis"), onde
-estão também as fontes oficiais. Sem a opção no perfil, a mensagem diz só que falta ligar o texto na telemetria.
+**An assistant's telemetry may not carry the text by default.** The option that brings it belongs to the assistant,
+not to the core: it comes from the assistant profile (`opcoes_de_conteudo`, per side and per surface; `FORMATO.md`,
+"Os perfis"), where the official sources also are. Without the option in the profile, the message only says the text
+still needs to be turned on in the telemetry.
 
-A saída nunca leva texto da conversa nem identidade: só se veio cada lado, quantas sessões foram lidas, as opções a
-ligar e a mensagem (de `textos/<idioma>.json`, `telemetria.sonda.*`).
+The output never carries conversation text or identity: only whether each side came, how many sessions were read, the
+options to turn on and the message (from `textos/<idioma>.json`, `telemetria.sonda.*`).
 """
 
 from __future__ import annotations
@@ -30,7 +33,7 @@ MAXIMO_DE_SESSOES = 5
 
 
 def _lados(eventos: list) -> tuple[bool, bool]:
-    """(veio a fala da pessoa, veio a resposta da IA), só do assistente principal e com texto."""
+    """(the person's words came, the AI's answer came), only from the main assistant and with text."""
     pessoa = any(e.get("tipo") == "mensagem_pessoa" and not e.get("agent_id") and str(e.get("texto") or "").strip()
                  for e in eventos)
     ia = any(e.get("tipo") == "mensagem_condutor" and not e.get("agent_id") and str(e.get("texto") or "").strip()
@@ -39,8 +42,8 @@ def _lados(eventos: list) -> tuple[bool, bool]:
 
 
 def _opcoes(lado: str, superficie) -> list:
-    """A opção que traz o lado, pelo perfil do assistente: a da superfície; a superfície fora do perfil leva as de
-    todas (em ordem de nome); sem opção no perfil, nenhuma."""
+    """The option that brings the side, by the assistant profile: the surface's one; a surface outside the profile
+    gets those of all surfaces (in name order); with no option in the profile, none."""
     por_sup = contrato.perfil("assistente")["opcoes_de_conteudo"][lado]
     if superficie in por_sup:
         return list(por_sup[superficie])
@@ -48,7 +51,7 @@ def _opcoes(lado: str, superficie) -> list:
 
 
 def resultado(pessoa: bool, ia: bool, sessoes: int, superficie=None, idioma: str = textos.PADRAO) -> dict:
-    """A saída da sonda a partir do que se viu."""
+    """The probe output from what was seen."""
     ok = pessoa and ia
     ligar = []
     if sessoes and not pessoa:
@@ -70,7 +73,7 @@ def resultado(pessoa: bool, ia: bool, sessoes: int, superficie=None, idioma: str
 
 
 def sondar_conversa(buscada: dict, idioma: str = textos.PADRAO) -> dict:
-    """A sonda sobre uma conversa já buscada (o resultado do `buscar_conversa`)."""
+    """The probe over an already fetched conversation (the result of `buscar_conversa`)."""
     pessoa, ia = _lados(buscada.get("eventos") or [])
     sup = ((buscada.get("cabecalho") or {}).get("chave") or {}).get("superficie")
     return resultado(pessoa, ia, 1, sup, idioma)
@@ -78,7 +81,7 @@ def sondar_conversa(buscada: dict, idioma: str = textos.PADRAO) -> dict:
 
 def sondar_registros(registros: list, sessao: str, inicio, fim, superficie=None,
                      idioma: str = textos.PADRAO) -> dict:
-    """A sonda sobre registros que a pessoa que configura colou ou exportou (no contrato do adaptador)."""
+    """The probe over records that the person configuring pasted or exported (in the adapter contract)."""
     from monitoramento import interface
 
     class _Lista(interface.Fonte):
@@ -92,13 +95,13 @@ def sondar_registros(registros: list, sessao: str, inicio, fim, superficie=None,
 
 def sondar(monitor, identidade, inicio, fim, idioma: str = textos.PADRAO,
            maximo: int = MAXIMO_DE_SESSOES, desde=None) -> dict:
-    """A sonda pela fonte configurada: lista as sessões da pessoa na janela e lê até `maximo`, da mais recente
-    para trás, até achar uma com os dois lados. A pessoa é a de quem configura (ou de um voluntário), nunca alguém fora
-    do cadastro.
+    """The probe through the configured source: lists the person's sessions in the window and reads up to `maximo`,
+    from the most recent backwards, until it finds one with both sides. The person is the one configuring (or a
+    volunteer), never someone outside the registry.
 
-    Crítica da fase 7, o mesmo escopo da coleta: `identidade` é uma identidade ou a lista delas (a principal e as
-    outras do cadastro; cada sessão conta uma vez), e com o `desde` (o início da observação da pessoa) a sessão que
-    começa antes dele, ou sem início legível, não é lida."""
+    Phase 7 review, the same scope as the collection: `identidade` is one identity or the list of them (the main one
+    and the others in the registry; each session counts once), and with `desde` (the start of the person's
+    observation) a session that starts before it, or with no readable start, is not read."""
     from monitoramento import interface
     ini, fi = interface.ler_hora(inicio, "início da janela"), interface.ler_hora(fim, "fim da janela")
     identidades = [identidade] if isinstance(identidade, str) else list(identidade or [])

@@ -1,11 +1,11 @@
-"""Os primeiros nomes comuns que a máscara (`mascara.py`) aceita como sinal de nome de pessoa (M26, retorno da 7a na
-máscara). Só dados: primeiros nomes frequentes em português (os mais comuns no Brasil, completados na rodada 4 da 7a),
-espanhol e inglês, sem sobrenome e sem nome de ninguém.
+"""The common first names that the mask (`mascara.py`) accepts as a signal of a person's name (M26, feedback from
+7a on the mask). Data only: frequent first names in Portuguese (the most common in Brazil, completed in round 4 of
+7a), Spanish and English, without surname and without anybody's name.
 
-Ficam de fora os primeiros nomes que também são palavra comum escrita com maiúscula numa conversa de trabalho ("Rosa",
+Left out are the first names that are also common words written capitalized in a work conversation ("Rosa",
 "Clara", "Linda", "Vitória", "Glória", "Marco", "Pilar", "Tais", "Luz", "Paz", "Mercedes", "Will", "Mark", "May",
-"June", "Grace", "Hope"): com eles, a máscara voltaria a trocar palavra que não é nome. A chave é sem acento e em
-minúscula (a `_chave` da máscara).
+"June", "Grace", "Hope"): with them, the mask would go back to replacing words that are not names. The key is
+without accents and in lowercase (the mask's `_chave`).
 """
 
 PRIMEIROS_NOMES = frozenset("""

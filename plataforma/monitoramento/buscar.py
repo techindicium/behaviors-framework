@@ -1,14 +1,14 @@
-"""Linha de comando do módulo de monitoramento (Plataforma, D55). Só lê; não grava nada.
+"""Command line of the monitoring module (Platform, D55). Only reads; writes nothing.
 
   python -I plataforma/monitoramento/buscar.py --adaptador <nome> --sessao <id da sessão do Claude>
          --inicio <ISO 8601 com fuso> --fim <ISO 8601 com fuso> [--superficie code|cowork] [--jsonl]
          [--parametros '<JSON com os argumentos do adaptador>']
 
-Sem `--jsonl`, imprime o resultado inteiro em JSON (cabeçalho, eventos, nível, o que faltou). Com `--jsonl`, imprime o
-arquivo `conversa/1` (cabeçalho na linha 1, um evento por linha). A credencial vem do ambiente, pelas variáveis que o
-adaptador diz. Os adaptadores de arquivo recebem a pasta (e o genérico, o mapeamento) em `--parametros`, um objeto
-JSON com os argumentos do adaptador (`{"pasta": "...", "mapeamento": {...}}`); credencial nunca vai aí. Erro: a
-mensagem na saída de erro e código 2; credencial recusada, código 3.
+Without `--jsonl`, prints the whole result in JSON (header, events, level, what was missing). With `--jsonl`, prints the
+`conversa/1` file (header on line 1, one event per line). The credential comes from the environment, through the
+variables the adapter names. The file adapters receive the folder (and the generic one, the mapping) in `--parametros`,
+a JSON object with the adapter arguments (`{"pasta": "...", "mapeamento": {...}}`); a credential never goes there.
+Error: the message on standard error and exit status 2; credential refused, exit status 3.
 """
 
 from __future__ import annotations

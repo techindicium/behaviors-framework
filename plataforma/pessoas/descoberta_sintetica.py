@@ -1,21 +1,23 @@
-"""A descoberta sintética (D118, pedido do produto pela orquestradora): o estado e as ocorrências da descoberta cega
-para as pessoas fictícias do `fontes/sintetico.py`, sem observador, cético nem classificador.
+"""The synthetic discovery (D118, a product request through the orchestrator): the discovery state and the
+blind discovery occurrences for the fictitious people of `fontes/sintetico.py`, with no observer, skeptic or
+classifier.
 
-Serve à demonstração do painel e das tabelas: o ranking dos padrões, o mapa dos behaviors novos, as variações, as
-variações de um behavior do catálogo e os alertas críticos. Nada aqui é real: os padrões, os trechos e os porquês são
-fictícios, coerentes com cada padrão, e nenhum tem nome, time ou dado que a máscara troque.
+It serves the demo of the panel and the tables: the ranking of patterns, the map of new behaviors, the variations, the
+variations of a catalog behavior and the critical alerts. Nothing here is real: the patterns, the excerpts and the
+whys are fictitious, consistent with each pattern, and none has a name, team or data the mask would replace.
 
-**Determinístico, sem o `random`:** tudo sai do hash do `conversa_id`. As linhas do `sintetico.gerar` não mudam, e a
-mesma semente dá a mesma descoberta. O time é o da conversa (`tabelas_pessoas.time_ficticio`), e cada time tem os
-seus padrões preferidos, para o mapa por time ter forma. O padrão de risco crítico sai sem trecho e sem porquê (S2);
-o raro (2 pessoas) vira alerta, e a forma crítica do catálogo também.
+**Deterministic, without `random`:** everything comes from the hash of `conversa_id`. The rows of `sintetico.gerar` do
+not change, and the same seed gives the same discovery. The team is the conversation's
+(`tabelas_pessoas.time_ficticio`), and each team has its favorite patterns, so the per-team map has shape. The
+critical-risk pattern goes out without excerpt and without why (S2); the rare one (2 people) becomes an alert, and so
+does the critical catalog form.
 
-O job só a usa com `--sintetico`, num destino sem descoberta de verdade: sem o armazenamento restrito **e** sem o
-cadastro. Nunca com o cadastro fechado, que é uma rodada de verdade que falhou (aa, ponto 5).
+The job only uses it with `--sintetico`, in a destination with no real discovery: without the restricted storage
+**and** without the roster. Never with the roster closed, which is a real round that failed (aa, point 5).
 
-**Os ids:** a ocorrência sintética leva no `variation_id` o id da variação (`g-` do grupo ou `v-` da variante, com 16
-caracteres hexadecimais do `descoberta._id`), como a ocorrência da descoberta de verdade (`aplicar_classificacao`):
-o formato que a semântica descreve.
+**The ids:** the synthetic occurrence carries in `variation_id` the variation id (`g-` for the group or `v-` for the
+variant, with 16 hexadecimal characters from `descoberta._id`), like the real discovery occurrence
+(`aplicar_classificacao`): the format the semantics describes.
 """
 
 from __future__ import annotations
@@ -26,10 +28,10 @@ import descoberta
 import tabelas_pessoas
 
 VERSAO = "sintetico-1"
-PROBABILIDADE = 55          # em 100 conversas, quantas têm um padrão
-SEGUNDO_PADRAO = 4          # 1 em 4 das que têm um padrão têm um segundo
-SINAL = 8                   # 1 em 8 ocorrências vem pelo sinal; as outras, pelo sorteio
-ORIGINAL = 6                # em 10 ocorrências, quantas são a forma original (as outras, uma variante)
+PROBABILIDADE = 55          # out of 100 conversations, how many have a pattern
+SEGUNDO_PADRAO = 4          # 1 in 4 of those with a pattern have a second one
+SINAL = 8                   # 1 in 8 occurrences comes through the signal; the others, through the draw
+ORIGINAL = 6                # out of 10 occurrences, how many are the original form (the others, a variant)
 ALVO_DO_CATALOGO = "pessoa-protege-dado-sensivel"
 
 
@@ -37,7 +39,7 @@ def _esqueleto(gatilho: str, ato: str, situacao: str, modo: str) -> dict:
     return {"gatilho": gatilho, "ato": ato, "situacao": situacao, "modo": modo}
 
 
-# Os padrões fictícios. `textos`: os pares (trecho, porquê), escolhidos por hash; o crítico não tem (S2)
+# The fictitious patterns. `textos`: the (excerpt, why) pairs, picked by hash; the critical one has none (S2)
 PADROES = {
     "revisa-planilha-por-amostra": {
         "descricao": "Confere por amostra as linhas da planilha que a IA montou antes de mandar adiante.",
@@ -130,7 +132,8 @@ PADROES = {
                    ("apaga a coluna de documentos e só então cola o resto da planilha.",
                     "Há a retirada do dado sensível antes do pedido."))},
 }
-# Os raros: o padrão crítico com 2 pessoas (vira alerta) e a forma crítica do catálogo (vira alerta do catálogo)
+# The rare ones: the critical pattern with 2 people (becomes an alert) and the critical catalog form (becomes a catalog
+# alert)
 RARO = ("cola-chave-de-acesso-no-pedido",
         {"descricao": "Cola a chave de acesso de um sistema no pedido para a IA testar a integração.",
          "parece": "ma_pratica", "risco_tipo": "credencial",
@@ -144,7 +147,7 @@ RARO_DO_CATALOGO = ("cola-senha-do-sistema-para-testar",
                      "encaixe_motivo": "É o oposto do comportamento de proteger dado sensível.", "textos": ()})
 PESSOAS_DO_RARO = 2
 COMUNS = tuple(PADROES)
-# os preferidos de cada time (o mapa por time): entram duas vezes a mais na escolha
+# each team's favorites (the per-team map): they enter two extra times in the choice
 PREFERIDOS = {"time-ficticio-1": ("revisa-planilha-por-amostra", "automatiza-lembrete-de-cobranca"),
               "time-ficticio-2": ("pede-roteiro-de-reuniao", "traduz-jargao-para-o-cliente"),
               "time-ficticio-3": ("cola-resposta-sem-ler", "aprova-exclusao-em-lote"),
@@ -171,14 +174,14 @@ def _grupo(forma: dict, situacao: str = "novo", relacionado_a: str | None = None
 
 
 def gerar(linhas: list[dict], sal, carregado_em: str) -> tuple[dict, list[dict]]:
-    """(estado, ocorrências) a partir das linhas do `sintetico.gerar`. O estado tem os grupos, as variantes e as
-    pessoas amostradas por mês, para o `descoberta.publicar` liberar os alertas; as ocorrências têm o formato da
-    `new_behavior_observation` (as colunas da tabela, pela `descoberta.na_tabela`), com os dois textos já nos tetos
-    (o job os confere de novo)."""
+    """(state, occurrences) from the rows of `sintetico.gerar`. The state has the groups, the variants and the
+    people sampled per month, so `descoberta.publicar` can release the alerts; the occurrences have the format of
+    `new_behavior_observation` (the table columns, through `descoberta.na_tabela`), with the two texts already within
+    the caps (the job checks them again)."""
     conversas = sorted((l for l in linhas if l.get("tipo") == "conversa"), key=lambda l: l["conversa_id"])
     estado = descoberta.estado_novo()
     ocorrencias: list[dict] = []
-    vistas: dict[str, str] = {}  # a forma → o 1º mês
+    vistas: dict[str, str] = {}  # the form -> the 1st month
 
     def ocorre(nome: str, p: dict, c: dict, h: int, raro: bool = False) -> None:
         mes = descoberta._mes(c["dia"])
@@ -228,7 +231,7 @@ def gerar(linhas: list[dict], sal, carregado_em: str) -> tuple[dict, list[dict]]
             segundo = escolha[(h // 1_000_000) % len(escolha)]
             if segundo != primeiro:
                 ocorre(segundo, PADROES[segundo], c, _hash("segundo", c["conversa_id"]))
-    # os raros: as primeiras conversas (pela ordem do id) de pessoas distintas
+    # the rare ones: the first conversations (by id order) of distinct people
     pessoas_raras: list[str] = []
     for c in conversas:
         if c["pessoa_id"] in pessoas_raras:
@@ -256,6 +259,6 @@ def gerar(linhas: list[dict], sal, carregado_em: str) -> tuple[dict, list[dict]]
         if c["pessoa_id"] not in alertas["pessoas_por_mes"][mes]:
             alertas["pessoas_por_mes"][mes].append(c["pessoa_id"])
     alertas["pessoas_por_mes"] = {m: sorted(ps) for m, ps in sorted(alertas["pessoas_por_mes"].items())}
-    # a chave é (candidato_id, conversa_id): o segundo padrão igual ao primeiro já saiu acima
+    # the key is (candidato_id, conversa_id): a second pattern equal to the first already went out above
     unicas = {(o["candidato_id"], o["conversa_id"]): o for o in ocorrencias}
     return estado, [descoberta.na_tabela(unicas[k], descoberta.DE_PARA_OCORRENCIA) for k in sorted(unicas)]

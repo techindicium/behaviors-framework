@@ -1,54 +1,60 @@
-"""A descoberta cega (M26, frente 3e; arquitetura §4, revista pela D108 e pelas E1 a E8 da 7a).
+"""The blind discovery (M26, front 3e; architecture §4, revised by D108 and by E1 to E8 of 7a).
 
-O que as pessoas já fazem com a IA e o catálogo ainda não mapeia. Nesta ordem, por rodada:
-1. **a amostra** (`amostra`): 1 em 5 das conversas julgadas com 4 vezes ou mais, pelo hash do `conversa_id`; e, sempre,
-   a conversa com sinal da máscara **no que a pessoa pôs** (E4: as mensagens dela e o resultado da leitura de um
-   arquivo que ela pediu; nunca o texto do assistente nem a ferramenta que ele chamou sozinho). A conversa que o hash
-   sorteia é `sorteio`, com prioridade; a outra é `sinal` (E3). D116 (2): o **fecho** é a terceira origem, a dos
-   candidatos que a sessão do plugin achou no fecho de um projeto e subiu pela ponte da prática; eles entram no passo
-   4, já com o debate fechado, e contam à parte (`ocorrencias_fecho`), somando às outras origens só nas pessoas do K;
-2. **o observador** e **o cético**, cegos: o pedido não leva o catálogo, nenhum `name`, nenhum julgamento nem a
-   tabela de níveis de risco, só a lista dos `risco_tipo` (D108) e o modelo VAZIO do `BEHAVIOR.md`. Desde a fase 5
-   (decisão 7), cada padrão é um rascunho `estado: candidato` no formato do catálogo, e o cético o confere campo a
-   campo; o rascunho fora do formato conta em `recusado_por_formato` e não entra;
-3. **o código fecha o debate** (`fechar_debate`): só o `mantido` ou `reescrito` com a prova literal conferida, a
-   paráfrase sem 5 palavras seguidas de um evento, sem nada que a máscara troque e sem termo proibido (E2) vira
-   candidato. Cada recusa é contada pelo motivo (E6). O termo proibido (3e-r1, decisão da orquestradora): o código
-   de um time do cadastro, sozinho, quando não é palavra comum de área; o que é ("comercial") só em contexto ("time
-   comercial", "área comercial"); e a lista da Instalação. O cético recebe a lista no pedido e reescreve sem ela;
-4. **o classificador**, com o catálogo e os 10 grupos mais parecidos: `duplicata_de`, `variante_de`,
-   `ja_no_catalogo` ou `novo`, com o motivo do encaixe numa frase, que o time de enablement lê na variante (3e-r1).
-   Recebe o rascunho do candidato e o de cada grupo, e pode devolver o rascunho consolidado do grupo
-   (`consolidar_rascunho`). Nunca escreve no catálogo;
-5. **a 2ª passada** (`preparar_juntar`, decisão da orquestradora): com 2 `novo` ou mais na rodada, o classificador
-   passa de novo, cada novo contra os novos antes dele na rodada, para que dois do mesmo padrão virem um grupo só. O
-   custo vai à etapa `descoberta`, como o resto;
-6. **a consolidação** (`consolidar`): o grupo, a variante e a ocorrência; a contagem, sempre recalculada da
-   ocorrência; o risco pela tabela do Core, que a Instalação só endurece; a publicação.
+What people already do with AI that the catalog does not map yet. In this order, per round:
+1. **the sample** (`amostra`): 1 in 5 of the judged conversations with 4 turns or more, by the hash of `conversa_id`;
+   and, always, the conversation with a mask signal **in what the person put in** (E4: their messages and the result
+   of reading a file they asked for; never the assistant text nor a tool it called on its own). The conversation the
+   hash draws is `sorteio`, with priority; the other is `sinal` (E3). D116 (2): the **closing** (`fecho`) is the third
+   origin, that of the candidates the plugin session found at the closing of a project and sent up through the
+   practice bridge; they enter at step 4, with the debate already closed, and are counted apart
+   (`ocorrencias_fecho`), adding to the other origins only in the K people;
+2. **the observer** and **the skeptic**, blind: the request carries no catalog, no `name`, no judgment, nor the table
+   of risk levels, only the list of `risco_tipo` (D108) and the EMPTY template of `BEHAVIOR.md`. Since phase 5
+   (decision 7), each pattern is a draft `estado: candidato` in the catalog format, and the skeptic checks it field by
+   field; a draft out of format counts in `recusado_por_formato` and does not enter;
+3. **the logic closes the debate** (`fechar_debate`): only a `mantido` or `reescrito` with the literal proof checked,
+   the paraphrase without 5 consecutive words from an event, without anything the mask replaces and without a
+   forbidden term (E2) becomes a candidate. Each refusal is counted by reason (E6). The forbidden term (3e-r1,
+   orchestrator decision): the identifier of a roster team, on its own, when it is not a common area word; one that is
+   ("comercial") only in context ("time comercial", "área comercial"); and the Installation list. The skeptic
+   receives the list in the request and rewrites without it;
+4. **the classifier**, with the catalog and the 10 most similar groups: `duplicata_de`, `variante_de`,
+   `ja_no_catalogo` or `novo`, with the fit reason in one sentence, which the enablement team reads in the variant
+   (3e-r1). It receives the candidate's draft and each group's, and may return the group's consolidated draft
+   (`consolidar_rascunho`). It never writes to the catalog;
+5. **the 2nd pass** (`preparar_juntar`, orchestrator decision): with 2 or more `novo` in the round, the classifier
+   runs again, each new one against the new ones before it in the round, so that two of the same pattern become a
+   single group. The cost goes to the `descoberta` stage, like the rest;
+6. **the consolidation** (`consolidar`): the group, the variant and the occurrence; the count, always recalculated
+   from the occurrence; the risk from the Core table, which the Installation only hardens; the publication.
 
-**O que fica onde:**
-- o estado (os grupos, as variantes e os alertas retidos) mora no armazenamento restrito
-  (`<restrito>/descoberta/estado.json`). Até publicar, o alerta existe só ali (E2);
-- `new_behavior_observation` é **individual** (E1): tem a pessoa e a conversa, e só se lê pela consulta individual;
-- `new_behavior` (o behavior novo) e `new_behavior_variation` (as variações dele) são o que o time de enablement lê,
-  sem pessoa nem conversa. Entra só o grupo com 3 pessoas (`K_PESSOAS`), o alerta liberado e a variação de um
-  behavior do catálogo (`ja_no_catalogo`) com 3 pessoas (E8). O behavior novo publicado traz as ocorrências do
-  sorteio por lado (o bom e o arriscado do mesmo behavior não se misturam numa conta só; 3e-r1);
-- `new_behavior_variation` (D122 e a junção de 2026-11-25, `contar_variacoes`) tem cada variação desses grupos, com a
-  descrição, por mês e na janela, com a supressão na escrita (o `k_formas`, a complementar entre as variações, entre
-  os lados e entre os meses); a variação crítica nunca tem linha, e o mês fechado congela (`congelado_em`);
-- as tabelas falam inglês (nomes e rótulos de leitura); o estado e os agentes seguem nos códigos de dentro, e a troca
-  é na fronteira (`na_tabela`, `da_tabela`);
-- o alerta crítico sai com 1 ocorrência, sem área, pessoa, contagem, dia nem `ref`, e só quando a amostra acumulada
-  desde o último alerta tem 5 pessoas (`K_ALERTA`); senão, fica retido para a rodada seguinte (E2, decisão da
-  orquestradora). Leva só o mês;
-- os ids são HMAC com o sal e um rótulo próprio: sem o sal, não se volta do id à conversa (E2);
-- a pasta da rodada (`<restrito>/descoberta/rodadas/<dia>/`), com o texto mascarado nos pedidos, sai na consolidação.
+**What lives where:**
+- the state (the groups, the variants and the held alerts) lives in the restricted storage
+  (`<restrito>/descoberta/estado.json`). Until it is published, the alert exists only there (E2);
+- `new_behavior_observation` is **individual** (E1): it has the person and the conversation, and is read only through
+  the individual query;
+- `new_behavior` (the new behavior) and `new_behavior_variation` (its variations) are what the enablement team reads,
+  with no person or conversation. Only a group with 3 people (`K_PESSOAS`), a released alert and a variation of a
+  catalog behavior (`ja_no_catalogo`) with 3 people (E8) get in. The published new behavior carries the draw
+  occurrences per side (the good and the risky of the same behavior are not mixed into a single count; 3e-r1);
+- `new_behavior_variation` (D122 and the 2026-11-25 merge, `contar_variacoes`) has each variation of those groups,
+  with the description, per month and over the window, with suppression on write (the `k_formas`, the complementary
+  suppression among the variations, among the sides and among the months); a critical variation never has a row,
+  and a closed month freezes (`congelado_em`);
+- the tables speak English (names and reading labels); the state and the agents keep the inner codes, and the swap is
+  at the boundary (`na_tabela`, `da_tabela`);
+- the critical alert goes out with 1 occurrence, with no area, person, count, day or `ref`, and only when the sample
+  accumulated since the last alert has 5 people (`K_ALERTA`); otherwise, it is held for the next round (E2,
+  orchestrator decision). It carries only the month;
+- the ids are HMAC with the salt and a label of their own: without the salt, the id cannot be traced back to the
+  conversation (E2);
+- the round folder (`<restrito>/descoberta/rodadas/<dia>/`), with the masked text in the requests, is removed at
+  consolidation.
 
-**Modo manual e automático:** os mesmos arquivos. `preparar_observador`, `preparar_cetico`,
-`preparar_classificador` e `preparar_juntar` gravam os pedidos e as listas `pedidos-<etapa>.txt` (o formato do `dossies.txt`); a sessão da
-orquestradora grava as respostas em `respostas/<etapa>/<chave>.json`, ou `responder_com_modelo` as grava pelo
-`modelo.julgar_dossies`. O resumo só tem contagens.
+**Manual and automatic mode:** the same files. `preparar_observador`, `preparar_cetico`,
+`preparar_classificador` and `preparar_juntar` write the requests and the lists `pedidos-<etapa>.txt` (the format of
+`dossies.txt`); the orchestrator session writes the answers to `respostas/<etapa>/<chave>.json`, or
+`responder_com_modelo` writes them through `modelo.julgar_dossies`. The summary has counts only.
 """
 
 from __future__ import annotations
@@ -75,9 +81,10 @@ AGENTES = Path(__file__).resolve().parent / "agentes"
 
 RISCO_TIPOS = ("exposicao_de_dados", "credencial", "acao_irreversivel_sem_conferir", "decisao_sem_verificacao",
                "regra_da_empresa", "nenhum")
-# E8: a ordem dos níveis é esta constante, do mais grave ao mais leve, e nunca a de um dicionário
+# E8: the order of the levels is this constant, from most to least severe, and never that of a dictionary
 NIVEIS = ("critico", "alto", "medio", "baixo")
-# a tabela do Core (D108, item 4; desvio 2, partida que o dono do produto valida no fim). A Instalação só endurece
+# the Core table (D108, item 4; deviation 2, a starting point the product owner validates at the end). The Installation
+# only hardens it
 RISCO_NIVEL = {"credencial": "critico", "exposicao_de_dados": "critico", "acao_irreversivel_sem_conferir": "alto",
                "decisao_sem_verificacao": "medio", "regra_da_empresa": "medio", "nenhum": "baixo"}
 PARECE = ("boa_pratica", "ma_pratica")
@@ -85,46 +92,49 @@ DECISOES_CETICO = ("mantido", "reescrito", "descartado")
 CLASSES = ("duplicata_de", "variante_de", "ja_no_catalogo", "novo")
 SITUACOES = ("novo", "em_revisao", "promovido", "descartado", "ja_no_catalogo")
 DECISOES_DO_TIME = ("em_revisao", "promovido", "descartado")
-# D116 (2): `fecho` é o candidato que a sessão do plugin achou no fecho de um projeto e subiu pela ponte da prática.
-# É um recorte com viés (só projetos do BEP, fechados): conta à parte e soma ao sorteio só nas pessoas do K
+# D116 (2): `fecho` is the candidate that the plugin session found at the closing of a project and sent up through the
+# practice bridge. It is a biased slice (only BEP projects, closed): counted apart, and added to the draw only in the K
+# people
 MOTIVOS = ("sorteio", "sinal", "fecho")
 ETAPAS = ("observador", "cetico", "classificador", "juntar")
 PUBLICADO_COMO = ("visivel", "alerta", "ja_no_catalogo")
 
-AMOSTRA = 5             # 1 em 5
-VEZES_MINIMAS = 4       # mensagens da pessoa
-K_PESSOAS = 3           # E8: o grupo (e o `ja_no_catalogo`) aparece com 3 pessoas distintas
-K_ALERTA = 5            # E2: o alerta sai quando a amostra desde o último alerta tem 5 pessoas
-# D122: a célula da `new_behavior_variation` com menos de K_FORMAS pessoas distintas sai sem número. O padrão é o do
-# grupo (A_CONFIRMAR pelo dono do produto); a Instalação só endurece (`descoberta.k_formas` na configuração)
+AMOSTRA = 5             # 1 in 5
+VEZES_MINIMAS = 4       # the person's messages
+K_PESSOAS = 3           # E8: the group (and the `ja_no_catalogo`) appears with 3 distinct people
+K_ALERTA = 5            # E2: the alert goes out when the sample since the last alert has 5 people
+# D122: the `new_behavior_variation` cell with fewer than K_FORMAS distinct people goes out without a number. The
+# default is the group's (A_CONFIRMAR by the product owner); the Installation only hardens it (`descoberta.k_formas` in
+# the config)
 K_FORMAS = K_PESSOAS
 RECORTES_FORMA = ("mes", "janela")
 PROTECAO = "protecao"
 MAX_PADROES = 5
-# E6, revista na 3e-r1: a cópia é em palavras (minúsculas, sem acento, sem pontuação). A régua de 12 caracteres
-# recusava trecho banal ("um relatorio", " de cobranca") e derrubou os shadows de risco da rodada sintética r1
-COPIA_PALAVRAS = 5      # o resumo conta `recusado_por_copia`
+# E6, revised in 3e-r1: copying is measured in words (lowercase, no accents, no punctuation). The 12-character rule
+# refused trivial excerpts ("um relatorio", " de cobranca") and knocked out the risk shadows of synthetic round r1
+COPIA_PALAVRAS = 5      # the summary counts `recusado_por_copia`
 TRECHO_MINIMO = 3
-MOTIVO_MAXIMO = 300     # o motivo do encaixe é uma frase
-# 3e-r2 (orquestradora, depois da h1 e da s1): o motivo longo volta ao agente uma vez; na segunda, o candidato segue
-# com este motivo, em vez de se perder
+MOTIVO_MAXIMO = 300     # the fit reason is one sentence
+# 3e-r2 (orchestrator, after h1 and s1): the long reason goes back to the agent once; on the second time, the candidate
+# goes on with this reason instead of being lost
 ERRO_MOTIVO_LONGO = (f"o `motivo` passou de {MOTIVO_MAXIMO} caracteres: uma frase sobre o alvo, "
                      "sem listar o catálogo")
 MOTIVO_LONGO_DEMAIS = "motivo longo demais"
 ETAPAS_COM_MOTIVO = ("classificador", "juntar")
 PARECIDOS = 10
 DIAS_EM_REVISAO = 30
-# D118 (decisão do produto, em continuidade à D117): a ocorrência leva o trecho que sustenta o padrão e o porquê curto,
-# nos mesmos tetos da `person_behavior_observation` (`contrato.EVIDENCIA_MAXIMA` e `contrato.JUSTIFICATIVA_MAXIMA`; um
-# teste confere). A conversa inteira nunca entra nas tabelas; o padrão de risco crítico fica sem os dois (S2)
+# D118 (product decision, following D117): the occurrence carries the excerpt that supports the pattern and the short
+# why, under the same caps as `person_behavior_observation` (`contrato.EVIDENCIA_MAXIMA` and
+# `contrato.JUSTIFICATIVA_MAXIMA`; a test checks). The whole conversation never goes into the tables; the critical-risk
+# pattern goes without both (S2)
 EVIDENCIA_MAXIMA = 200
 JUSTIFICATIVA_MAXIMA = 1000
 
-# E4: o sinal conta as marcas da máscara só no que a pessoa pôs
+# E4: the signal counts the mask's marks only in what the person put in
 SINAL = {"credencial": "[credencial]", "documento": "[documento]", "email": "[email]"}
 
-# E2, revista na 3e-r1: o código de time que é palavra comum de área (sem acento, em minúsculas) é proibido só depois
-# de uma destas palavras de contexto; sozinho, ele aparece em qualquer paráfrase de trabalho ("fechamento financeiro")
+# E2, revised in 3e-r1: a team identifier that is a common area word (no accents, lowercase) is forbidden only after
+# one of these context words; on its own, it shows up in any work paraphrase ("fechamento financeiro")
 PALAVRAS_COMUNS_DE_AREA = {
     "comercial", "vendas", "venda", "financeiro", "financas", "operacoes", "operacao", "marketing", "juridico", "rh",
     "pessoas", "ti", "tecnologia", "compras", "suprimentos", "logistica", "produto", "produtos", "dados", "suporte",
@@ -143,12 +153,12 @@ _NOME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _REF = re.compile(r"^E\d{4,6}$")
 _TEXTOS_DO_EVENTO = ("texto", "resumo", "entrada", "perguntas")
 
-# Fase 5, decisão 7 do prompt do repositório: a descoberta fala Agent Behavior. O observador devolve cada padrão como
-# um rascunho `BEHAVIOR.md` com `estado: candidato`, a partir do modelo VAZIO (nunca um behavior do catálogo: a
-# cegueira continua). O cético o confere campo a campo; o classificador o compara com o catálogo e mantém um rascunho
-# consolidado por grupo. O rascunho fora do formato (o modo candidato do validador, `catalogo.erros_do_candidato`) não
-# entra no grupo: conta em `recusado_por_formato`. A resposta no formato de antes (os campos da paráfrase) continua
-# aceita, e o código a escreve no modelo (`rascunho_de_campos`); é o caminho do fecho, que vem do plugin
+# Phase 5, decision 7 of the repository prompt: discovery speaks Agent Behavior. The observer returns each pattern as a
+# `BEHAVIOR.md` draft with `estado: candidato`, from the EMPTY template (never a catalog behavior: the blindness holds).
+# The skeptic checks it field by field; the classifier compares it with the catalog and keeps one consolidated draft per
+# group. A draft out of format (the validator's candidate mode, `catalogo.erros_do_candidato`) does not join the group:
+# it counts in `recusado_por_formato`. An answer in the old format (the paraphrase fields) is still accepted, and the
+# logic writes it into the template (`rascunho_de_campos`); this is the closing path, which comes from the plugin
 MODELO_DO_RASCUNHO = AGENTES / "modelo-behavior.md"
 _MARCA_DO_MODELO = re.compile(r"<[^<>\n]{3,}>")
 _REF_NO_TEXTO = re.compile(r"\bE\d{4,6}\b")
@@ -156,7 +166,7 @@ _ROTULO = re.compile(r"^(?:#+\s*|-\s+)?(?:\*\*[^*\n]+\*\*:?\s*)?")
 DECIDE_NO_LOG = "O que decide no log:"
 
 
-# ------------------------------------------------------------------------------------------------ textos e ids
+# ------------------------------------------------------------------------------------------------ texts and ids
 
 def _sem_acento(t: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c))
@@ -167,7 +177,7 @@ def _junto(t: str) -> str:
 
 
 def _cortar(texto, teto: int):
-    """O texto numa linha só e até `teto` caracteres (o corte termina em reticências); vazio vira None."""
+    """The text on a single line and up to `teto` characters (the cut ends in an ellipsis); empty becomes None."""
     if not isinstance(texto, str) or not texto.strip():
         return None
     t = _junto(unicodedata.normalize("NFC", texto))
@@ -179,7 +189,8 @@ def _palavras(t: str) -> list[str]:
 
 
 def _id(sal, rotulo: str, *partes: str) -> str:
-    """HMAC com o sal e o rótulo da descoberta (E2): sem o sal, não se volta do id à conversa."""
+    """HMAC with the salt and the discovery label (E2): without the salt, the id cannot be traced back to the
+    conversation."""
     chave = sal if isinstance(sal, bytes) else str(sal).encode("utf-8")
     return hmac.new(chave, "|".join(("descoberta", rotulo) + partes).encode("utf-8"),
                     hashlib.sha256).hexdigest()[:16]
@@ -208,10 +219,10 @@ def _ler_json(caminho: Path):
     return json.loads(caminho.read_bytes().decode("utf-8"))
 
 
-# ------------------------------------------------------------------------------------------------ 1. a amostra
+# ------------------------------------------------------------------------------------------------ 1. the sample
 
 def sorteada(conversa_id: str) -> bool:
-    """1 em `AMOSTRA`, pelo hash do `conversa_id` (que já é um HMAC): sem sorteio de verdade nem relógio."""
+    """1 in `AMOSTRA`, by the hash of `conversa_id` (which is already an HMAC): no real random draw, no clock."""
     return int(hashlib.sha256(f"descoberta|amostra|{conversa_id}".encode("utf-8")).hexdigest()[:8], 16) % AMOSTRA == 0
 
 
@@ -220,15 +231,15 @@ def vezes(linhas: list[dict]) -> int:
 
 
 def leituras() -> frozenset:
-    """As ferramentas que só leem, pelo perfil do assistente (fase 3: nenhum nome de ferramenta no núcleo): as de
-    `leitura` que não são também de gravação, delegação ou envio (a mesma ordem do `juiz_pessoas.efeito`)."""
+    """The tools that only read, from the assistant profile (phase 3: no tool name in the core): those in
+    `leitura` that are not also for writing, delegation or sending (the same order as `juiz_pessoas.efeito`)."""
     f = contrato.perfil("assistente")["ferramentas"]
     return frozenset(f["leitura"]) - frozenset(f["gravacao"] + f["delegacao"] + f["envio"])
 
 
 def _caminho_lido(ev: dict) -> str:
-    """O nome do arquivo que a leitura aponta, pelos campos de arquivo do perfil do assistente; vazio quando ela não
-    aponta arquivo (então não é a leitura de um arquivo que a pessoa pediu)."""
+    """The name of the file the read points to, from the file fields of the assistant profile; empty when it
+    does not point to a file (then it is not the reading of a file the person asked for)."""
     entrada = ev.get("entrada") if isinstance(ev.get("entrada"), dict) else {}
     caminho = next((entrada[c] for c in contrato.perfil("assistente")["campos"]["arquivo"]
                     if isinstance(entrada.get(c), str) and entrada[c]), None)
@@ -239,9 +250,10 @@ def _caminho_lido(ev: dict) -> str:
 
 
 def textos_da_pessoa(linhas: list[dict]) -> list[str]:
-    """E4: o que a pessoa pôs na conversa. Conta a mensagem dela e o resultado da leitura de um arquivo cujo nome ela
-    escreveu antes (o arquivo que ela pediu para ler). Não conta o texto do assistente nem a ferramenta que ele chamou
-    sozinho. Os anexos do `conversa/2` não trazem conteúdo (só tipo e quantos), então não há o que contar neles."""
+    """E4: what the person put into the conversation. Counts their message and the result of reading a file
+    whose name they wrote earlier (the file they asked to read). Does not count the assistant text nor a tool it called
+    on its own. The attachments of `conversa/2` carry no content (only type and how many), so there is nothing to count
+    in them."""
     textos, falas, pedidas = [], [], set()
     so_leem = leituras()
     for ev in linhas[1:]:
@@ -261,15 +273,15 @@ def textos_da_pessoa(linhas: list[dict]) -> list[str]:
 
 
 def sinal(linhas: list[dict]) -> dict[str, int]:
-    """A segunda passada, só de contagem, por autor (E4): as marcas que a máscara deixou no que a pessoa pôs. A
-    conversa já vem mascarada; nada é trocado aqui."""
+    """The second pass, counting only, by author (E4): the marks the mask left in what the person put in. The
+    conversation already comes masked; nothing is replaced here."""
     textos = textos_da_pessoa(linhas)
     return {tipo: sum(t.count(marca) for t in textos) for tipo, marca in SINAL.items()}
 
 
 def amostra(conversas: list[dict], julgadas=()) -> tuple[list[dict], dict]:
-    """([{conversa_id, pessoa_id, dia, motivo}], resumo). `conversas`: [{conversa_id, pessoa_id, dia, linhas}],
-    mascaradas, já do cadastro, fonte N2 e dentro do teto. `julgadas`: os `conversa_id` julgados."""
+    """([{conversa_id, pessoa_id, dia, motivo}], summary). `conversas`: [{conversa_id, pessoa_id, dia, linhas}],
+    masked, already from the roster, source N2 and within the cap. `julgadas`: the judged `conversa_id`s."""
     julgadas = set(julgadas)
     escolhidas = []
     for c in sorted(conversas, key=lambda c: c["conversa_id"]):
@@ -296,15 +308,15 @@ def _dia(c: dict) -> str:
     raise ValueError("a conversa não tem dia")
 
 
-# ------------------------------------------------------------------------------------------------ o rascunho
+# ------------------------------------------------------------------------------------------------ the draft
 
 def modelo_vazio() -> str:
-    """O modelo `BEHAVIOR.md` vazio, o único pedaço do formato que os cegos recebem."""
+    """The empty `BEHAVIOR.md` template, the only piece of the format the blind ones receive."""
     return MODELO_DO_RASCUNHO.read_bytes().decode("utf-8").replace("\r\n", "\n")
 
 
 def _partes(texto: str) -> tuple[dict, dict, str]:
-    """(frontmatter, metadata, corpo) de um rascunho que já passou no formato."""
+    """(frontmatter, metadata, body) of a draft that already passed the format check."""
     m = catalogo.vb.FRONTMATTER.match(texto)
     fm = catalogo.vb.ler_yaml(m.group(1))
     meta = fm.get("metadata") if isinstance(fm.get("metadata"), dict) else {}
@@ -316,9 +328,10 @@ def _normal(texto) -> str:
 
 
 def erros_do_rascunho(texto) -> list[str]:
-    """Os erros de um rascunho da descoberta: o modo candidato do validador e as regras do catálogo
-    (`catalogo.erros_do_candidato`), mais as da descoberta: nenhum `<...>` do modelo sobrando, nenhum `id` de evento no
-    texto (a prova vai nas `citacoes`), `origem: descoberta` e o `parece` e o `risco_tipo` das listas daqui."""
+    """The errors of a discovery draft: the validator's candidate mode and the catalog rules
+    (`catalogo.erros_do_candidato`), plus the discovery ones: no `<...>` from the template left over, no event `id` in
+    the text (the proof goes in `citacoes`), `origem: descoberta`, and `parece` and `risco_tipo` from the lists
+    here."""
     if not isinstance(texto, str) or not texto.strip():
         return ["o rascunho é o texto de um BEHAVIOR.md"]
     texto = _normal(texto)
@@ -330,8 +343,8 @@ def erros_do_rascunho(texto) -> list[str]:
     if _REF_NO_TEXTO.search(texto):
         erros.append("o rascunho não cita o `id` de um evento: a prova vai nas `citacoes`")
     _, meta, corpo = _partes(texto)
-    # crítica da fase 5: o rascunho dos agentes tem só o esqueleto do modelo; as seções do catálogo vêm na skill
-    # `construir-behavior`, e as formas encontradas, do código (`rascunho_behavior`)
+    # phase 5 critique: the agents' draft has only the template skeleton; the catalog sections come in the skill
+    # `construir-behavior`, and the forms found, from the logic (`rascunho_behavior`)
     if any(f"{m.group(1)} {(m.group(2) or '').strip()}" in catalogo.vb.SECOES_DEPOIS_DA_CALIBRACAO
            for m in catalogo.vb.CABECALHO.finditer(corpo)):
         erros.append("o rascunho tem só as seções do modelo")
@@ -345,7 +358,7 @@ def erros_do_rascunho(texto) -> list[str]:
 
 
 def _blocos(corpo: str) -> dict[str, str]:
-    """O texto de cada seção do esqueleto (`vb.SECOES_DO_CANDIDATO`), sem o rótulo, e o título (`#`)."""
+    """The text of each skeleton section (`vb.SECOES_DO_CANDIDATO`), without the label, and the title (`#`)."""
     vb = catalogo.vb
     achados = []
     for secao in vb.SECOES_DO_CANDIDATO:
@@ -368,9 +381,9 @@ def _linha_que_comeca(bloco: str, rotulo: str) -> str:
 
 
 def campos_do_rascunho(texto: str) -> dict:
-    """A paráfrase que o resto da descoberta usa (o `nome` dos grupos parecidos, o título e o esqueleto do estado),
-    lida de um rascunho que já passou em `erros_do_rascunho`. O `ato` é a linha da decisão do lado do `parece`: o
-    `sim` da boa prática, o `não` da má."""
+    """The paraphrase the rest of the discovery uses (the `nome` of the similar groups, the title and the skeleton
+    of the state), read from a draft that already passed `erros_do_rascunho`. The `ato` is the decision line on the
+    side of `parece`: the `sim` of the good practice, the `não` of the bad one."""
     vb = catalogo.vb
     fm, meta, corpo = _partes(_normal(texto))
     blocos = _blocos(corpo)
@@ -385,18 +398,18 @@ def campos_do_rascunho(texto: str) -> dict:
 
 
 def _de_lista(chave: str, valor) -> bool:
-    """O valor do `metadata` que está numa lista fechada (do catálogo ou da descoberta): não é texto livre."""
+    """A `metadata` value that is in a closed list (from the catalog or from the discovery): not free text."""
     fechados = {**catalogo.FECHADOS, "estado": catalogo.ESTADOS, "origem": ("descoberta",), "parece": PARECE,
                 "risco_tipo": RISCO_TIPOS}
     return isinstance(fechados.get(chave), tuple) and valor in fechados[chave]
 
 
 def textos_do_rascunho(texto: str) -> list[str]:
-    """O texto livre de um rascunho, sem os rótulos do modelo: todo valor de texto do frontmatter (no topo e no
-    `metadata`), menos o `A_CONFIRMAR` e o que está numa lista fechada, e cada linha do corpo, também a dos cabeçalhos
-    (menos os do esqueleto, que são fixos). É nele que valem as conferências da paráfrase (a máscara, os termos
-    proibidos e a cópia). Crítica da fase 5: antes, os cabeçalhos `## ` e as chaves de topo fora do `name` e da
-    `description` escapavam das três."""
+    """The free text of a draft, without the template labels: every text value of the frontmatter (at the top
+    and in `metadata`), except `A_CONFIRMAR` and what is in a closed list, and each line of the body, including the
+    headings (except the skeleton ones, which are fixed). This is where the paraphrase checks apply (the mask, the
+    forbidden terms and the copy). Phase 5 critique: before, the `## ` headings and the top keys other than `name` and
+    `description` escaped all three."""
     fm, meta, corpo = _partes(_normal(texto))
     em_aberto = catalogo.vb.EM_ABERTO
     textos = [v for k, v in fm.items() if k != "metadata" and isinstance(v, str) and v != em_aberto]
@@ -421,8 +434,9 @@ def _sem_aspas(t: str) -> str:
 
 
 def rascunho_de_campos(c: dict) -> str:
-    """O rascunho, no modelo, de um padrão no formato de antes (os campos da paráfrase): o do fecho, que vem do plugin,
-    e o dos grupos de antes da decisão 7. O que a paráfrase não diz fica `A_CONFIRMAR`."""
+    """The draft, in the template, of a pattern in the old format (the paraphrase fields): the closing one, which
+    comes from the plugin, and that of the groups from before decision 7. What the paraphrase does not say stays
+    `A_CONFIRMAR`."""
     vb = catalogo.vb
     aberto, boa = vb.EM_ABERTO, c["parece"] == "boa_pratica"
     _, meta_do_modelo, _ = _partes(modelo_vazio())
@@ -443,13 +457,14 @@ def rascunho_de_campos(c: dict) -> str:
 
 
 def rascunho_do_padrao(p: dict) -> str:
-    """O rascunho de um padrão, no formato novo (`rascunho`) ou no de antes (os campos)."""
+    """The draft of a pattern, in the new format (`rascunho`) or in the old one (the fields)."""
     return _normal(p["rascunho"]) if "rascunho" in p else rascunho_de_campos(p)
 
 
 def rascunho_do_grupo(g: dict) -> str | None:
-    """O rascunho consolidado de um grupo (ou de uma forma) do estado; o grupo de antes da decisão 7 o ganha escrito
-    no modelo a partir da paráfrase guardada. None quando não há paráfrase (o grupo do catálogo, o irmão sem rascunho)."""
+    """The consolidated draft of a group (or of a form) in the state; a group from before decision 7 gets it
+    written in the template from the stored paraphrase. None when there is no paraphrase (the catalog group, the
+    sibling without a draft)."""
     if g.get("rascunho"):
         return g["rascunho"]
     if g.get("titulo") and g.get("esqueleto"):
@@ -458,7 +473,7 @@ def rascunho_do_grupo(g: dict) -> str | None:
     return None
 
 
-# ------------------------------------------------------------------------------------------------ 2. os pedidos
+# ------------------------------------------------------------------------------------------------ 2. the requests
 
 def _instrucao(etapa: str) -> str:
     return (AGENTES / f"{etapa}.md").read_bytes().decode("utf-8")
@@ -482,13 +497,14 @@ def _o_modelo() -> str:
 
 
 def pedido_observador(linhas: list[dict]) -> str:
-    """Cego: a instrução, o modelo vazio do rascunho, os tipos de risco (sem nível) e a conversa mascarada. Nada do
-    catálogo."""
+    """Blind: the instruction, the empty draft template, the risk types (without level) and the masked
+    conversation. Nothing from the catalog."""
     return "\n\n".join((_instrucao("observador"), _o_modelo(), _tipos_de_risco(), _conversa(linhas)))
 
 
 def _padroes_para_o_cetico(padroes: list[dict]) -> str:
-    """Cada padrão como rascunho (o de antes vai escrito no modelo) e as citações, sem o `por_que`."""
+    """Each pattern as a draft (an old one goes written in the template) and the citations, without
+    `por_que`."""
     partes = ["## Os padrões do observador, na ordem"]
     for i, p in enumerate(padroes, 1):
         partes.append(f"### Padrão {i}\n\n```markdown\n{rascunho_do_padrao(p).rstrip()}\n```\n\nCitações: "
@@ -497,17 +513,17 @@ def _padroes_para_o_cetico(padroes: list[dict]) -> str:
 
 
 def pedido_cetico(linhas: list[dict], padroes: list[dict], termos=(), estritos=(), criticos=()) -> str:
-    """Cego, como o observador, com o mesmo modelo vazio; os padrões vão como rascunhos, sem o `por_que`. Com os termos
-    proibidos (3e-r1), que vêm do cadastro e da Instalação, nunca do catálogo; e a regra estrita para o padrão que pode
-    virar alerta."""
+    """Blind, like the observer, with the same empty template; the patterns go as drafts, without `por_que`. With
+    the forbidden terms (3e-r1), which come from the roster and the Installation, never from the catalog; and the
+    strict rule for the pattern that may become an alert."""
     partes = (_instrucao("cetico"), _o_modelo(), _tipos_de_risco(), texto_dos_termos(termos, estritos, criticos),
               _conversa(linhas), _padroes_para_o_cetico(padroes))
     return "\n\n".join(p for p in partes if p)
 
 
 def limites_do_behavior(comp: dict) -> list[str]:
-    """Os itens de `## Limites` do behavior, sem o negrito (3e-r2): o que ele não é. Só o classificador os recebe; o
-    observador e o cético continuam cegos ao catálogo."""
+    """The `## Limites` items of the behavior, without the bold (3e-r2): what it is not. Only the classifier
+    receives them; the observer and the skeptic stay blind to the catalog."""
     if not comp.get("arquivo"):
         return []
     itens, dentro = [], False
@@ -523,24 +539,26 @@ def limites_do_behavior(comp: dict) -> list[str]:
 
 
 def de_outro_behavior(comp: dict) -> list[str]:
-    """Dos Limites, só os "Fora daqui" (o assunto vizinho que é de outro behavior) e os "Não é daqui" (o assunto
-    vizinho sem dono, só para o classificador; 3e-r3). Os "Não viola" e o "Fora de escopo" dizem quando o juiz não
-    conta violação, e não tiram um ato do behavior."""
+    """From the Limits, only the "Fora daqui" ones (the neighboring subject that belongs to another behavior) and
+    the "Não é daqui" ones (the neighboring subject with no owner, only for the classifier; 3e-r3). The "Não viola" and
+    the "Fora de escopo" say when the judge does not count a violation, and do not take an act away from the
+    behavior."""
     return [i for i in limites_do_behavior(comp) if i.startswith(("Fora daqui", "Não é daqui"))]
 
 
 def resumo_do_catalogo(catalogo: list[dict]) -> list[dict]:
-    """O `name`, a intenção e o que é de outro behavior: o classificador decide pelo assunto, e não pelo que o juiz
-    conta como violação (3e-r3; na r2b, "cai no limite" mandou ao `novo` atos que o catálogo cobre)."""
+    """The `name`, the intent and what belongs to another behavior: the classifier decides by subject, and not by
+    what the judge counts as a violation (3e-r3; in r2b, "falls in the limit" sent to `novo` acts the catalog
+    covers)."""
     return [{"name": c["name"], "intencao": c.get("descricao") or "", "de_outro_behavior": de_outro_behavior(c)}
             for c in catalogo]
 
 
 def pedido_classificador(candidato: dict, catalogo: list[dict], parecidos: list[dict], nota: str = "",
                          formas: list[dict] = ()) -> str:
-    """Com o catálogo (ao contrário dos cegos) e os grupos mais parecidos, cada um com o rascunho consolidado dele
-    (decisão 7). Do candidato, só o rascunho (sem `ref`, sem conversa, sem pessoa). Correção da fase 7: com
-    `formas` (`formas_parecidas`), a lista das formas que a duplicata pode ter como alvo, antes dos grupos."""
+    """With the catalog (unlike the blind ones) and the most similar groups, each with its consolidated draft
+    (decision 7). From the candidate, only the draft (no `ref`, no conversation, no person). Phase 7 fix: with
+    `formas` (`formas_parecidas`), the list of forms the duplicate may have as target, before the groups."""
     grupos = [{"grupo_id": g["grupo_id"], "titulo": g["titulo"], "descricao": g["descricao"],
                "rascunho": rascunho_do_grupo(g)} for g in parecidos]
     return "\n\n".join((_instrucao("classificador"),) + ((nota,) if nota else ()) + (
@@ -557,11 +575,12 @@ NOTA_JUNTAR = ("## Esta é a 2ª passada\n\nO catálogo já foi visto, e o candi
 
 
 def pedido_juntar(candidato: dict, irmaos: list[dict]) -> str:
-    """A 2ª passada: o mesmo classificador, sem o catálogo, contra os novos antes dele na rodada."""
+    """The 2nd pass: the same classifier, without the catalog, against the new ones before it in the
+    round."""
     return pedido_classificador(candidato, [], irmaos, NOTA_JUNTAR)
 
 
-# ------------------------------------------------------------------------------------------------ as respostas
+# ------------------------------------------------------------------------------------------------ the answers
 
 def _objeto(texto) -> tuple[dict | None, list[str]]:
     if not isinstance(texto, str):
@@ -588,9 +607,10 @@ def _erros_citacoes(p: dict, onde: str) -> list[str]:
 
 
 def erros_padrao(p, onde: str) -> list[str]:
-    """O formato da resposta de um padrão. O novo (decisão 7) é {rascunho, citacoes, por_que?}; o formato do
-    rascunho em si é conferido no fecho do debate (`conferir_padrao`), e o que sair dele conta em
-    `recusado_por_formato`, sem derrubar os outros padrões da conversa. O de antes são os campos da paráfrase."""
+    """The answer format of a pattern. The new one (decision 7) is {rascunho, citacoes, por_que?}; the format of
+    the draft itself is checked when the debate closes (`conferir_padrao`), and what fails it counts in
+    `recusado_por_formato`, without knocking out the other patterns of the conversation. The old one is the paraphrase
+    fields."""
     if not isinstance(p, dict):
         return [f"{onde}: o padrão não é um objeto"]
     if "rascunho" in p:
@@ -646,7 +666,8 @@ def erros_cetico(texto, n_padroes: int) -> list[str]:
 
 
 def erros_classificador(texto, grupos_ids, nomes_catalogo, motivo_longo_vale: bool = False) -> list[str]:
-    """Os erros de formato; com `motivo_longo_vale`, o motivo acima do limite passa (a volta já foi pedida)."""
+    """The format errors; with `motivo_longo_vale`, a reason above the limit passes (the retry was already
+    requested)."""
     obj, erros = _objeto(texto)
     if erros:
         return erros
@@ -661,7 +682,7 @@ def erros_classificador(texto, grupos_ids, nomes_catalogo, motivo_longo_vale: bo
         erros.append("no `novo`, `alvo` é null")
     if obj.get("rascunho") is not None and (not isinstance(obj["rascunho"], str) or not obj["rascunho"].strip()):
         erros.append("`rascunho` é o rascunho consolidado do grupo, em texto, ou null")
-    motivo = obj.get("motivo")  # 3e-r1: o motivo do encaixe, que o time de enablement revisa
+    motivo = obj.get("motivo")  # 3e-r1: the fit reason, which the enablement team reviews
     if not isinstance(motivo, str) or not motivo.strip():
         erros.append("falta o `motivo` do encaixe, em uma frase")
     elif len(motivo) > MOTIVO_MAXIMO and not motivo_longo_vale:
@@ -669,11 +690,11 @@ def erros_classificador(texto, grupos_ids, nomes_catalogo, motivo_longo_vale: bo
     return erros
 
 
-# ------------------------------------------------------------------------------------------------ os esquemas da saída
+# ------------------------------------------------------------------------------------------------ the output schemas
 
 def _fechado(campos: dict) -> dict:
-    """O objeto fechado, com todos os campos obrigatórios (o que a saída estruturada estrita pede): o opcional vai
-    como nulo."""
+    """The closed object, with all fields required (what strict structured output asks for): an optional one
+    goes as null."""
     return {"type": "object", "additionalProperties": False, "required": sorted(campos), "properties": campos}
 
 
@@ -686,32 +707,32 @@ def _esquema_padrao() -> dict:
     citacao = _fechado({"ref": texto, "trecho_literal": texto})
     return _fechado({**{c: texto for c in CAMPOS_PARAFRASE},
                      "parece": {"type": "string", "enum": list(PARECE)},
-                     "por_que": _talvez_nulo(texto),  # o cético reescreve sem ele (pedido_cetico)
+                     "por_que": _talvez_nulo(texto),  # the skeptic rewrites without it (pedido_cetico)
                      "risco_tipo": {"type": "string", "enum": list(RISCO_TIPOS)},
                      "citacoes": {"type": "array", "items": citacao}})
 
 
 def esquema_da_etapa(etapa: str) -> dict:
-    """O JSON Schema da resposta de uma etapa (crítica da fase 4), que o adaptador pede ao serviço quando sabe: os
-    campos que os `erros_*` conferem, no subconjunto que a saída estruturada aceita (objetos fechados, sem limites de
-    tamanho nem de quantidade). O resto (o máximo de padrões, o kebab-case, o alvo da lista, o motivo curto, a citação
-    no evento) só o código confere, depois, como no modo manual."""
+    """The JSON Schema of a stage's answer (phase 4 critique), which the adapter requests from the service when
+    it can: the fields the `erros_*` check, in the subset structured output accepts (closed objects, no length or
+    count limits). The rest (the maximum of patterns, kebab-case, the target from the list, the short reason, the
+    citation in the event) only the logic checks, afterwards, as in manual mode."""
     if etapa == "observador":
         return _fechado({"padroes": {"type": "array", "items": _esquema_padrao()}})
     if etapa == "cetico":
         decisao = _fechado({"decisao": {"type": "string", "enum": list(DECISOES_CETICO)},
                             "motivo": {"type": "string"},
-                            "padrao": _talvez_nulo(_esquema_padrao())})  # só no `reescrito`
+                            "padrao": _talvez_nulo(_esquema_padrao())})  # only in `reescrito`
         return _fechado({"decisoes": {"type": "array", "items": decisao}})
     if etapa in ("classificador", "juntar"):
         return _fechado({"classe": {"type": "string", "enum": list(CLASSES)},
-                         "alvo": _talvez_nulo({"type": "string"}),  # null no `novo`
+                         "alvo": _talvez_nulo({"type": "string"}),  # null in `novo`
                          "motivo": {"type": "string"}})
     raise ValueError(f"etapa fora da lista ({', '.join(ETAPAS)})")
 
 
 def motivo_do_encaixe(resposta: dict) -> str | None:
-    """O motivo do classificador, só se a máscara não trocar nada nele (como o `decidir`); senão, None."""
+    """The classifier's reason, only if the mask replaces nothing in it (like `decidir`); otherwise, None."""
     motivo = resposta.get("motivo")
     if not isinstance(motivo, str) or not motivo.strip():
         return None
@@ -719,10 +740,10 @@ def motivo_do_encaixe(resposta: dict) -> str | None:
     return motivo if mascara.Mascara().texto(motivo) == motivo else None
 
 
-# ------------------------------------------------------------------------------------------------ 3. as conferências
+# ------------------------------------------------------------------------------------------------ 3. the checks
 
 def _ngramas(textos) -> set[tuple[str, ...]]:
-    """As sequências de `COPIA_PALAVRAS` palavras dos textos, normalizadas como em `_palavras`."""
+    """The sequences of `COPIA_PALAVRAS` words of the texts, normalized as in `_palavras`."""
     vistos = set()
     for t in textos:
         ps = _palavras(t)
@@ -731,17 +752,17 @@ def _ngramas(textos) -> set[tuple[str, ...]]:
 
 
 def _copia(texto: str, ngramas: set) -> tuple[str, ...] | None:
-    """A primeira sequência de `COPIA_PALAVRAS` palavras do texto que está num evento, ou None."""
+    """The first sequence of `COPIA_PALAVRAS` words of the text that is in an event, or None."""
     ps = _palavras(texto)
     return next((tuple(ps[i:i + COPIA_PALAVRAS]) for i in range(len(ps) - COPIA_PALAVRAS + 1)
                  if tuple(ps[i:i + COPIA_PALAVRAS]) in ngramas), None)
 
 
 def termos_proibidos(times=(), config: dict | None = None) -> list[tuple[str, ...]]:
-    """E2, revista na 3e-r1, em palavras: o código de cada time do cadastro, sozinho, quando alguma palavra dele não é
-    comum de área (`time-ficticio-2`); o que é só de palavras comuns (`comercial`, `contas a pagar`) é proibido depois
-    de uma palavra de contexto (`time comercial`, `area comercial`). E a lista da Instalação (`termos_proibidos`),
-    sempre sozinha."""
+    """E2, revised in 3e-r1, in words: the identifier of each roster team, on its own, when some word of it is not a
+    common area word (`time-ficticio-2`); one made only of common words (`comercial`, `contas a pagar`) is forbidden
+    after a context word (`time comercial`, `area comercial`). And the Installation list (`termos_proibidos`), always
+    on its own."""
     termos = set()
     for t in times:
         ps = tuple(_palavras(t)) if isinstance(t, str) else ()
@@ -758,9 +779,9 @@ def termos_proibidos(times=(), config: dict | None = None) -> list[tuple[str, ..
 
 
 def termos_estritos(times=(), config: dict | None = None) -> list[tuple[str, ...]]:
-    """A regra estrita (R2 da 7a na 3e-r1), a do texto do alerta crítico: o código de cada time sozinho, também o de
-    palavras comuns (`financeiro`), e a lista da Instalação. A regra em contexto vale só para os grupos visíveis, que
-    têm 3 pessoas ou mais."""
+    """The strict rule (R2 of 7a in 3e-r1), that of the critical alert text: the identifier of each team on its own,
+    also one made of common words (`financeiro`), and the Installation list. The in-context rule applies only to the
+    visible groups, which have 3 people or more."""
     termos = {tuple(_palavras(t)) for t in times if isinstance(t, str) and _palavras(t)}
     termos |= {tuple(_palavras(t)) for t in (config or {}).get("termos_proibidos") or []
                if isinstance(t, str) and _palavras(t)}
@@ -768,15 +789,15 @@ def termos_estritos(times=(), config: dict | None = None) -> list[tuple[str, ...
 
 
 def tipos_criticos(config: dict | None = None) -> list[str]:
-    """Os `risco_tipo` que, pela tabela do Core endurecida pela Instalação, dão alerta crítico."""
+    """The `risco_tipo` values that, by the Core table hardened by the Installation, give a critical alert."""
     tabela, _ = tabela_de_niveis(config)
     return sorted(t for t, n in tabela.items() if n == "critico")
 
 
 def texto_dos_termos(termos, estritos=(), criticos=()) -> str:
-    """A seção do pedido do cético com os termos proibidos (só palavras do cadastro e da Instalação, nada do
-    catálogo: a cegueira continua). Com `estritos`, a regra do padrão que pode virar alerta (os `criticos`), sem dizer
-    o nível."""
+    """The section of the skeptic's request with the forbidden terms (only words from the roster and the
+    Installation, nothing from the catalog: the blindness holds). With `estritos`, the rule for the pattern that may
+    become an alert (the `criticos`), without saying the level."""
     partes = []
     if termos:
         partes.append("## Os termos proibidos na paráfrase\n\nNenhum destes pode aparecer no texto do rascunho, do "
@@ -802,9 +823,9 @@ def _tem_termo(texto: str, termos) -> bool:
 
 
 def conferir_padrao(p: dict, linhas: list[dict], termos=(), ngramas: set | None = None) -> str | None:
-    """O motivo da recusa (`prova`, `formato`, `dado`, `termo` ou `copia`), ou None quando o padrão passa. No padrão
-    com rascunho (decisão 7), o formato vem depois da prova, e as conferências da paráfrase valem no texto inteiro dele
-    (`textos_do_rascunho`)."""
+    """The refusal reason (`prova`, `formato`, `dado`, `termo` or `copia`), or None when the pattern passes. In a
+    pattern with a draft (decision 7), the format comes after the proof, and the paraphrase checks apply to its whole
+    text (`textos_do_rascunho`)."""
     eventos = {ev["id"]: ev for ev in linhas[1:] if isinstance(ev, dict) and isinstance(ev.get("id"), str)}
     for c in p["citacoes"]:
         ev = eventos.get(c["ref"])
@@ -830,8 +851,9 @@ def conferir_padrao(p: dict, linhas: list[dict], termos=(), ngramas: set | None 
 
 
 def fechar_debate(conversa: dict, observador: dict, cetico: dict, termos, sal) -> tuple[list[dict], dict]:
-    """(candidatos, contagens). Sem terceira rodada: só o `mantido` ou `reescrito` que passa nas conferências. O
-    candidato leva o rascunho (decisão 7): o do padrão, ou o escrito no modelo a partir dos campos de antes."""
+    """(candidates, counts). No third round: only a `mantido` or `reescrito` that passes the checks. The
+    candidate carries the draft (decision 7): the pattern's, or the one written in the template from the old
+    fields."""
     linhas = conversa["linhas"]
     conta = {"padroes": 0, "descartado_pelo_cetico": 0, "recusado_por_prova": 0, "recusado_por_formato": 0,
              "recusado_por_dado": 0, "recusado_por_termo": 0, "recusado_por_copia": 0, "candidatos": 0}
@@ -855,24 +877,25 @@ def fechar_debate(conversa: dict, observador: dict, cetico: dict, termos, sal) -
             "motivo": conversa["motivo"], "refs": sorted({c["ref"] for c in q["citacoes"]}),
             **{k: campos[k] for k in CAMPOS_PARAFRASE}, "parece": campos["parece"], "risco_tipo": campos["risco_tipo"],
             "rascunho": rascunho_do_padrao(q),
-            # D118: a 1ª citação conferida (do texto já mascarado da rodada) e o porquê do observador ou do cético
-            # (o reescrito pode vir sem ele: vale o do observador). Inteiros aqui, na pasta da rodada: a consolidação
-            # confere os termos no texto inteiro e só depois corta (aa, nota 2), e tira os do risco crítico
+            # D118: the 1st checked citation (from the round's already masked text) and the why from the observer or the
+            # skeptic (the rewritten one may come without it: the observer's holds). Whole here, in the round folder:
+            # the consolidation checks the terms in the whole text and only then cuts (aa, note 2), and drops those of
+            # critical risk
             "evidencia": _junto(q["citacoes"][0]["trecho_literal"]) or None,
             "justificativa": _junto(q.get("por_que") or p.get("por_que") or "") or None})
     return candidatos, conta
 
 
-# D116 (2): as contagens que a sessão sobe, as do `fechar_debate`, mais o `retido_por_risco` (S2 da 7a): o candidato
-# de risco crítico fica só nesta contagem, sem tipo e sem a paráfrase
+# D116 (2): the counts the session sends up, those of `fechar_debate`, plus `retido_por_risco` (S2 of 7a): the
+# critical-risk candidate stays only in this count, with no type and no paraphrase
 CONTAGENS_DO_FECHO = ("padroes", "descartado_pelo_cetico", "recusado_por_prova", "recusado_por_dado",
                       "recusado_por_termo", "recusado_por_copia", "retido_por_risco", "candidatos")
 
 
 def reter_criticos(entrada: dict, criticos) -> dict:
-    """S2 da crítica do escopo da D116: a forma crítica só existe como alerta, com K_ALERTA pessoas, nunca por pessoa
-    nem por conversa. A conversa do fecho perde o candidato com um `risco_tipo` dos `criticos` (os da Instalação,
-    `tipos_criticos`), que vira um "1 retido" na contagem, sem tipo. Devolve uma cópia."""
+    """S2 of the D116 scope critique: the critical form exists only as an alert, with K_ALERTA people, never per
+    person or per conversation. The closing conversation loses the candidate with a `risco_tipo` among the `criticos`
+    (the Installation's, `tipos_criticos`), which becomes a "1 held" in the count, with no type. Returns a copy."""
     criticos = set(criticos)
     retidos = [c for c in entrada["candidatos"] if c["risco_tipo"] in criticos]
     if not retidos:
@@ -885,12 +908,12 @@ def reter_criticos(entrada: dict, criticos) -> dict:
 
 
 def candidatos_do_fecho(entradas: list[dict], termos, sal, criticos=None) -> tuple[list[dict], dict]:
-    """D116 (2): (candidatos, contagens) das conversas do fecho, {conversa_id, pessoa_id, dia, contagem, candidatos},
-    que a sessão já fechou (a prova e a cópia precisam do texto, que não sobe). Aqui, de novo, o que não precisa dele:
-    a máscara (`dado`) e os termos proibidos de verdade, com os times do cadastro (`termo`), que a sessão não conhece.
-    O candidato entra com o motivo `fecho`, sem `refs`. S2: o de risco crítico (`criticos`; sem eles, os do Core) não
-    entra: conta só em `retido_por_risco` (o job já o tira quando guarda, `job._guardar_fecho`). Por isso o alerta
-    crítico não nasce do fecho."""
+    """D116 (2): (candidates, counts) of the closing conversations, {conversa_id, pessoa_id, dia, contagem,
+    candidatos}, which the session already closed (the proof and the copy need the text, which is not sent up). Here,
+    again, what does not need it: the mask (`dado`) and the real forbidden terms, with the roster teams (`termo`),
+    which the session does not know. The candidate enters with the reason `fecho`, without `refs`. S2: a critical-risk
+    one (`criticos`; without them, the Core ones) does not enter: it counts only in `retido_por_risco` (the job already
+    drops it when storing, `job._guardar_fecho`). That is why the critical alert is not born from the closing."""
     criticos = tipos_criticos() if criticos is None else criticos
     conta = {"conversas": len(entradas), **{f"sessao_{k}": 0 for k in CONTAGENS_DO_FECHO},
              "recusado_por_dado": 0, "recusado_por_termo": 0, "retido_por_risco": 0, "candidatos": 0}
@@ -915,16 +938,18 @@ def candidatos_do_fecho(entradas: list[dict], termos, sal, criticos=None) -> tup
                 "conversa_id": e["conversa_id"], "pessoa_id": e["pessoa_id"], "dia": e["dia"], "motivo": "fecho",
                 "refs": [], **{k: c[k] for k in CAMPOS_PARAFRASE}, "parece": c["parece"],
                 "risco_tipo": c["risco_tipo"], "rascunho": rascunho_de_campos(c),
-                # D118: o fecho não sobe o texto da conversa nem a citação; a ocorrência dele fica sem os dois
+                # D118: the closing does not send up the conversation text or the citation; its occurrence goes without
+                # both
                 "evidencia": None, "justificativa": None})
     return candidatos, conta
 
 
-# ------------------------------------------------------------------------------------------------ o risco
+# ------------------------------------------------------------------------------------------------ the risk
 
 def tabela_de_niveis(config: dict | None = None) -> tuple[dict[str, str], int]:
-    """(tipo → nível, quantos valores da Instalação eram mais leves e não valeram). A Instalação só endurece: vale o
-    mais grave dos dois, pela ordem de `NIVEIS`. Tipo ou nível fora da lista é recusado (E8)."""
+    """(type -> level, how many Installation values were milder and did not apply). The Installation only
+    hardens: the more severe of the two holds, by the order of `NIVEIS`. A type or level outside the list is refused
+    (E8)."""
     tabela, afrouxados = dict(RISCO_NIVEL), 0
     da_instalacao = (config or {}).get("risco") or {}
     if not isinstance(da_instalacao, dict):
@@ -942,17 +967,18 @@ def tabela_de_niveis(config: dict | None = None) -> tuple[dict[str, str], int]:
 
 
 def _pior(tipos, tabela: dict[str, str]) -> tuple[str, str]:
-    """(o tipo, o nível) mais grave; no empate, o primeiro de `RISCO_TIPOS`."""
+    """(the type, the level) most severe; on a tie, the first in `RISCO_TIPOS`."""
     tipo = min(set(tipos) or {"nenhum"}, key=lambda t: (NIVEIS.index(tabela[t]), RISCO_TIPOS.index(t)))
     return tipo, tabela[tipo]
 
 
-# ------------------------------------------------------------------------------------------------ o estado
+# ------------------------------------------------------------------------------------------------ the state
 
 def estado_novo() -> dict:
-    """`alertas`: as pessoas amostradas desde o último alerta, no todo e por mês (I1), os grupos liberados e o mês
-    que cada alerta liberado leva. `rodadas_descartadas_pelo_apagar` conta até a próxima consolidação (I4).
-    `rodadas_consolidadas`: os ids das rodadas cujo estado já foi gravado e cuja pasta ainda pode existir (pessoas-10)."""
+    """`alertas`: the people sampled since the last alert, overall and per month (I1), the released groups and
+    the month each released alert carries. `rodadas_descartadas_pelo_apagar` counts until the next consolidation (I4).
+    `rodadas_consolidadas`: the ids of the rounds whose state was already written and whose folder may still exist
+    (pessoas-10)."""
     return {"esquema": ESQUEMA_ESTADO, "grupos": {}, "variantes": {},
             "alertas": {"pessoas_desde": [], "pessoas_por_mes": {}, "liberados": [], "mes": {}},
             "rodadas_descartadas_pelo_apagar": 0, "rodadas_consolidadas": []}
@@ -980,8 +1006,8 @@ def gravar_estado(caminho: Path, estado: dict) -> None:
 
 
 def _forma(c: dict) -> dict:
-    """A paráfrase de um candidato, como o estado a guarda (sem `ref`, sem conversa, sem pessoa), e o rascunho dele
-    (decisão 7), que no grupo novo vira o rascunho consolidado."""
+    """A candidate's paraphrase, as the state keeps it (no `ref`, no conversation, no person), and its draft
+    (decision 7), which in a new group becomes the consolidated draft."""
     forma = {"titulo": c["nome"], "descricao": c["intencao"], "parece": c["parece"], "risco_tipo": c["risco_tipo"],
              "primeiro_mes": _mes(c["dia"]),
              "esqueleto": {k: c[k] for k in ("gatilho", "ato", "situacao", "modo")}}
@@ -991,21 +1017,24 @@ def _forma(c: dict) -> dict:
 
 
 def _mesma_forma(forma: dict, candidato: dict) -> bool:
-    """A duplicata só soma na forma com o mesmo lado e o mesmo risco: a forma guarda um de cada, e o grupo, o lado e
-    o alerta contam por eles (uma duplicata de risco crítico somada numa forma sem risco sumiria do alerta)."""
+    """A duplicate only adds to the form with the same side and the same risk: the form keeps one of each, and
+    the group, the side and the alert count by them (a critical-risk duplicate added to a form with no risk would
+    vanish from the alert)."""
     return forma.get("parece") == candidato["parece"] and forma.get("risco_tipo") == candidato["risco_tipo"]
 
 
 def parecidos(candidato: dict, estado: dict, n: int = PARECIDOS) -> list[dict]:
-    """Os `n` grupos com mais palavras em comum no título e na descrição (determinístico; o `grupo_id` desempata)."""
+    """The `n` groups with the most words in common in the title and the description (deterministic; `grupo_id`
+    breaks ties)."""
     grupos = [{"grupo_id": gid, **g} for gid, g in estado["grupos"].items() if g["situacao"] != "ja_no_catalogo"]
     return _mais_parecidos(candidato, grupos, n)
 
 
 def formas_parecidas(candidato: dict, estado: dict, grupos: list[dict], n: int = PARECIDOS) -> list[dict]:
-    """Correção da fase 7: as formas que o classificador pode dar como alvo da duplicata, além do original de cada
-    grupo (que é o próprio `grupo_id`): as variantes dos `grupos` parecidos e as formas já encaixadas no catálogo, as
-    `n` mais parecidas de cada lista. Só a paráfrase: {forma_id, grupo_id ou behavior, titulo, descricao}."""
+    """Phase 7 fix: the forms the classifier may give as the duplicate's target, besides the original of each
+    group (which is the `grupo_id` itself): the variants of the similar `grupos` and the forms already fitted into the
+    catalog, the `n` most similar from each list. Only the paraphrase: {forma_id, grupo_id or behavior, titulo,
+    descricao}."""
     ids = {g["grupo_id"] for g in grupos}
     dos_grupos = [{"grupo_id": v["grupo_id"], "forma_id": vid, "titulo": v["titulo"], "descricao": v["descricao"]}
                   for vid, v in sorted(estado["variantes"].items()) if v["grupo_id"] in ids]
@@ -1030,18 +1059,18 @@ def _mais_parecidos(candidato: dict, grupos: list[dict], n: int) -> list[dict]:
 
 def aplicar_classificacao(estado: dict, candidato: dict, resposta: dict, sal, carregado_em: str,
                           versao_descoberta: str | None = None, time_id: str | None = None) -> dict:
-    """Põe o candidato no estado (um grupo novo, uma variante, ou o grupo do behavior do catálogo) e devolve a linha
-    da `new_behavior_observation`, nas colunas da tabela (`na_tabela`). A variante guarda a `versao_descoberta` com
-    que o classificador a encaixou.
+    """Puts the candidate in the state (a new group, a variant, or the group of the catalog behavior) and
+    returns the `new_behavior_observation` row, in the table columns (`na_tabela`). The variant keeps the
+    `versao_descoberta` with which the classifier fitted it.
 
-    D118: a linha leva o `time_id` da pessoa no dia da conversa e os dois textos do candidato, como vieram (a
-    `consolidar` os confere antes de gravar: `textos_da_descoberta`).
+    D118: the row carries the person's `time_id` on the conversation day and the candidate's two texts, as they came
+    (`consolidar` checks them before writing: `textos_da_descoberta`).
 
-    Correção da fase 7 (D108 e D122: as formas são o original e as variantes; a duplicata não é forma nova): o `alvo`
-    do `duplicata_de` e do `variante_de` é um grupo ou uma forma da lista (`formas_parecidas`). A **duplicata** entra
-    na forma que ela duplica (o original do grupo, uma variante, ou uma forma já encaixada no catálogo), e a conversa
-    soma ali; só vira forma nova quando o lado (`parece`) ou o `risco_tipo` dela são outros, porque a forma guarda os
-    dois e as contas os separam. A **variante** é uma forma nova do grupo do alvo."""
+    Phase 7 fix (D108 and D122: the forms are the original and the variants; a duplicate is not a new form): the `alvo`
+    of `duplicata_de` and `variante_de` is a group or a form from the list (`formas_parecidas`). The **duplicate**
+    enters the form it duplicates (the group's original, a variant, or a form already fitted into the catalog), and the
+    conversation adds there; it only becomes a new form when its side (`parece`) or its `risco_tipo` differ, because
+    the form keeps both and the counts separate them. The **variant** is a new form of the target's group."""
     classe, alvo = resposta["classe"], resposta.get("alvo")
     cid = candidato["candidato_id"]
     forma_alvo = None
@@ -1051,7 +1080,7 @@ def aplicar_classificacao(estado: dict, candidato: dict, resposta: dict, sal, ca
         elif alvo in estado["grupos"] and estado["grupos"][alvo]["titulo"] is not None:
             forma_alvo = alvo
         if alvo not in estado["grupos"]:
-            classe = "novo"  # o grupo saiu entre o pedido e a resposta (o apagar)
+            classe = "novo"  # the group left between the request and the answer (the erase)
     if classe == "novo":
         grupo_id = "g-" + _id(sal, "grupo", cid)
         estado["grupos"][grupo_id] = {**_forma(candidato), "situacao": "novo", "relacionado_a": None,
@@ -1069,7 +1098,7 @@ def aplicar_classificacao(estado: dict, candidato: dict, resposta: dict, sal, ca
                 "relacionado_a": alvo, "decisao_motivo": None, "decidido_em": None, "em_revisao_desde": None})
             relacao = "catalogo"
         elif estado["grupos"][alvo]["situacao"] == "ja_no_catalogo":
-            grupo_id, relacao = alvo, "catalogo"  # a forma nova de um behavior do catálogo
+            grupo_id, relacao = alvo, "catalogo"  # the new form of a catalog behavior
         else:
             grupo_id, relacao = alvo, ("duplicata" if classe == "duplicata_de" else "variante")
         ocorrencia_de = "v-" + _id(sal, "variante", cid)
@@ -1084,8 +1113,8 @@ def aplicar_classificacao(estado: dict, candidato: dict, resposta: dict, sal, ca
 
 
 def _classe_final(estado: dict, resposta: dict) -> str:
-    """A classe que o resumo conta (E5 mede o `ja_no_catalogo` contra o `novo`): a duplicata de uma forma já
-    encaixada no catálogo é um encaixe no catálogo. Chamada antes de `aplicar_classificacao`."""
+    """The class the summary counts (E5 measures `ja_no_catalogo` against `novo`): a duplicate of a form
+    already fitted into the catalog is a fit into the catalog. Called before `aplicar_classificacao`."""
     alvo = resposta.get("alvo")
     grupo = estado["variantes"][alvo]["grupo_id"] if alvo in estado["variantes"] else alvo
     if resposta["classe"] in ("duplicata_de", "variante_de") and \
@@ -1095,20 +1124,20 @@ def _classe_final(estado: dict, resposta: dict) -> str:
 
 
 def riscos_da_linha(estado: dict, linha: dict, risco_do_candidato: str | None) -> tuple[str, ...]:
-    """Os `risco_tipo` que valem para a S2 de uma linha (aa, nota 1): o do candidato, o da forma em que ele caiu e o do
-    grupo de destino. O pior deles decide: o candidato `nenhum` juntado a um grupo `credencial` fica sem texto. A
-    `linha` é a da `new_behavior_observation`."""
+    """The `risco_tipo` values that apply to the S2 of a row (aa, note 1): the candidate's, that of the form it
+    fell into and that of the destination group. The worst of them decides: a `nenhum` candidate joined to a
+    `credencial` group goes without text. The `linha` is the `new_behavior_observation` one."""
     forma = estado["grupos"].get(linha["variation_id"]) or estado["variantes"].get(linha["variation_id"]) or {}
     grupo = estado["grupos"].get(linha["new_behavior_id"]) or {}
     return tuple(t for t in (risco_do_candidato, forma.get("risco_tipo"), grupo.get("risco_tipo")) if t)
 
 
 def textos_da_descoberta(linhas: list[dict], riscos: dict[str, tuple], termos, criticos) -> dict[str, int]:
-    """D118, pelas regras da D117: a `evidence` e a `rationale` de cada linha da `new_behavior_observation` passam
-    de novo pela máscara (o que ela troca sai trocado) e pelos termos proibidos (o texto com um termo sai nulo), no
-    texto inteiro, e só depois são cortadas nos tetos (aa, nota 2: o termo na borda do corte não escapa). S2: a linha
-    com algum tipo `criticos` em `riscos` (variation_id → os tipos, `riscos_da_linha`) fica sem os dois. Muda as
-    linhas e devolve só as contagens."""
+    """D118, by the D117 rules: the `evidence` and the `rationale` of each `new_behavior_observation` row go
+    again through the mask (what it replaces goes out replaced) and through the forbidden terms (a text with a term
+    goes out null), on the whole text, and only then are cut to the caps (aa, note 2: a term at the edge of the cut
+    does not escape). S2: a row with some `criticos` type in `riscos` (variation_id -> the types, `riscos_da_linha`)
+    goes without both. Changes the rows and returns only the counts."""
     conta = {"mascarados": 0, "nulos_por_termo": 0, "nulos_por_risco": 0}
     m, criticos = mascara.Mascara(), set(criticos)
     for o in linhas:
@@ -1135,7 +1164,7 @@ def textos_da_descoberta(linhas: list[dict], riscos: dict[str, tuple], termos, c
     return conta
 
 
-# ------------------------------------------------------------------------------------------------ 5. a contagem
+# ------------------------------------------------------------------------------------------------ 5. the count
 
 def faixa_pessoas(n: int) -> str | None:
     if n < K_PESSOAS:
@@ -1148,7 +1177,7 @@ def faixa_times(n: int) -> str | None:
 
 
 def _parece(boas: int, mas: int) -> str | None:
-    """E3: só o sorteio. Dois terços ou mais de um lado dão o lado; o resto é misto."""
+    """E3: only the draw. Two thirds or more on one side give the side; the rest is mixed."""
     total = boas + mas
     if not total:
         return None
@@ -1160,20 +1189,21 @@ def _parece(boas: int, mas: int) -> str | None:
 
 
 def criticas_do_catalogo(estado: dict, tabela: dict[str, str]) -> dict[str, dict]:
-    """As formas de risco crítico encaixadas num behavior do catálogo (3e-r2): só saem como alerta."""
+    """The critical-risk forms fitted into a catalog behavior (3e-r2): they only go out as an alert."""
     return {vid: v for vid, v in estado["variantes"].items()
             if v["relacao"] == "catalogo" and tabela.get(v["risco_tipo"]) == "critico"}
 
 
 def recontar(estado: dict, ocorrencias: list[dict], times: dict[str, str | None],
              tabela: dict[str, str]) -> dict[str, dict]:
-    """Limpa o estado pelo que a ocorrência tem (o apagar já tirou a pessoa) e devolve a contagem de cada grupo.
-    - a variante sem ocorrência sai, também a de um grupo promovido (E7);
-    - o grupo sem nenhuma ocorrência sai, exceto o promovido (desvio 4);
-    - a contagem soma o original e as variantes; o `parece` e a ordem contam só o sorteio (E3);
-    - correção da fase 7: a forma crítica encaixada no catálogo (`criticas_do_catalogo`), que só sai como alerta, fica
-      fora de toda conta do grupo `ja_no_catalogo` (as ocorrências, os lados, as pessoas, os times e os meses): retida
-      ou já liberada, ela não aparece pela soma (S1 da 7a na 3e-r2)."""
+    """Cleans the state by what the occurrence has (the erase already removed the person) and returns the count
+    of each group.
+    - a variant with no occurrence goes, also one of a promoted group (E7);
+    - a group with no occurrence at all goes, except a promoted one (deviation 4);
+    - the count adds the original and the variants; `parece` and the order count only the draw (E3);
+    - phase 7 fix: a critical form fitted into the catalog (`criticas_do_catalogo`), which only goes out as an alert,
+      stays out of every count of the `ja_no_catalogo` group (the occurrences, the sides, the people, the teams and
+      the months): held or already released, it does not show through the sum (S1 of 7a in 3e-r2)."""
     por_candidato: dict[str, list[dict]] = {}
     for o in ocorrencias:
         por_candidato.setdefault(o["candidato_id"], []).append(o)
@@ -1192,9 +1222,9 @@ def recontar(estado: dict, ocorrencias: list[dict], times: dict[str, str | None]
         occ = [o for fid in formas for o in por_candidato.get(fid, [])]
         sorteio = {o["conversa_id"] for o in occ if o["motivo"] == "sorteio"}
         so_sinal = {o["conversa_id"] for o in occ if o["motivo"] == "sinal"} - sorteio
-        # D116 (2): o fecho à parte; a conversa que também veio do sorteio ou do sinal conta só lá
+        # D116 (2): the closing apart; a conversation that also came from the draw or the signal counts only there
         so_fecho = {o["conversa_id"] for o in occ if o["motivo"] == "fecho"} - sorteio - so_sinal
-        pessoas = {o["pessoa_id"] for o in occ}  # o K protege a pessoa: soma as origens
+        pessoas = {o["pessoa_id"] for o in occ}  # K protects the person: it adds up the origins
         boas = sum(1 for o in occ if o["motivo"] == "sorteio" and formas[o["candidato_id"]]["parece"] == "boa_pratica")
         mas = sum(1 for o in occ if o["motivo"] == "sorteio" and formas[o["candidato_id"]]["parece"] == "ma_pratica")
         do_fecho = [o for o in occ if o["motivo"] == "fecho" and o["conversa_id"] in so_fecho]
@@ -1208,11 +1238,11 @@ def recontar(estado: dict, ocorrencias: list[dict], times: dict[str, str | None]
             "fecho_boas": sum(formas[o["candidato_id"]]["parece"] == "boa_pratica" for o in do_fecho),
             "fecho_mas": sum(formas[o["candidato_id"]]["parece"] == "ma_pratica" for o in do_fecho),
             "risco_tipo": tipo, "risco_nivel": nivel,
-            # fase 7: as pessoas distintas do sorteio de cada lado, para a supressão das ocorrências boas e más
+            # phase 7: the distinct people of the draw on each side, for suppressing the good and bad occurrences
             "pessoas_do_lado": {lado: len({o["pessoa_id"] for o in occ if o["motivo"] == "sorteio"
                                            and formas[o["candidato_id"]]["parece"] == lado}) for lado in PARECE},
             "primeiro_mes": meses[0] if meses else g["primeiro_mes"], "ultimo_mes": meses[-1] if meses else None}
-    # o alerta é de um grupo ou, desde a 3e-r2, de uma forma crítica encaixada no catálogo (a chave é a da variante)
+    # the alert is for a group or, since 3e-r2, for a critical form fitted into the catalog (the key is the variant's)
     vivo = lambda k: k in estado["grupos"] or k in estado["variantes"]  # noqa: E731
     estado["alertas"]["liberados"] = [g for g in estado["alertas"]["liberados"] if vivo(g)]
     estado["alertas"]["mes"] = {g: m for g, m in estado["alertas"].get("mes", {}).items() if vivo(g)}
@@ -1220,9 +1250,9 @@ def recontar(estado: dict, ocorrencias: list[dict], times: dict[str, str | None]
 
 
 def congelado_em(hoje: str | None, congela_dias: int | None):
-    """A junção de 2026-11-25 (decisão do dono do produto): `congelado(mes)` diz se o mês (`AAAA-MM-01`) fechou há mais
-    de `congela_dias` dias até `hoje`, a mesma regra e a mesma chave (`congela_mes_dias`) do `job.meses_a_publicar`.
-    Sem `hoje` ou sem `congela_dias`, nenhum mês congela."""
+    """The 2026-11-25 merge (product owner decision): `congelado(mes)` says whether the month (`AAAA-MM-01`)
+    closed more than `congela_dias` days before `hoje`, the same rule and the same key (`congela_mes_dias`) as
+    `job.meses_a_publicar`. Without `hoje` or without `congela_dias`, no month freezes."""
     if hoje is None or congela_dias is None:
         return lambda mes: False
     h = dt.date.fromisoformat(str(hoje)[:10])
@@ -1231,17 +1261,18 @@ def congelado_em(hoje: str | None, congela_dias: int | None):
 
 def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config: dict | None = None,
              sal=None, hoje: str | None = None, congela_dias: int | None = None) -> dict:
-    """Reconta, libera os alertas retidos quando a amostra desde o último alerta tem `K_ALERTA` pessoas (E2) e troca
-    as duas tabelas que o enablement lê: `new_behavior` e `new_behavior_variation` (a contagem por variação da D122,
-    pela `contar_variacoes`, com o `k_formas` da configuração). Devolve o resumo, só com contagens.
+    """Recounts, releases the held alerts when the sample since the last alert has `K_ALERTA` people (E2) and
+    swaps the two tables enablement reads: `new_behavior` and `new_behavior_variation` (the per-variation count of
+    D122, through `contar_variacoes`, with the config's `k_formas`). Returns the summary, with counts only.
 
-    O mês do alerta (I1): o `primeiro_mes` do grupo só quando aquele mês teve `K_ALERTA` pessoas amostradas; senão,
-    o alerta leva `desde_mes`, o primeiro mês da janela do lote, que no todo tem `K_ALERTA` pessoas.
+    The alert month (I1): the group's `primeiro_mes` only when that month had `K_ALERTA` sampled people; otherwise,
+    the alert carries `desde_mes`, the first month of the batch window, which overall has `K_ALERTA` people.
 
-    Os meses fechados: com `hoje` e `congela_dias`, a linha de mês de um mês fechado há mais de `congela_dias` dias não
-    se recalcula; sai como a tabela já a tem (`congelado_em`).
+    The closed months: with `hoje` and `congela_dias`, the month row of a month closed more than `congela_dias` days
+    ago is not recalculated; it goes out as the table already has it (`congelado_em`).
 
-    O sal só é pedido quando há alerta de forma crítica do catálogo a publicar: o id da linha é o HMAC dele (S2)."""
+    The salt is only required when there is an alert of a critical catalog form to publish: the row id is its HMAC
+    (S2)."""
     tabela, afrouxados = tabela_de_niveis(config)
     k = k_formas(config)
     ocorrencias = [da_tabela(o, DE_PARA_OCORRENCIA) for o in destino.ocorrencias_descoberta()]
@@ -1250,8 +1281,8 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
     alertas["pessoas_desde"] = sorted({p for p in alertas["pessoas_desde"] if p in pessoas_time})
     por_mes = {m: sorted({p for p in ps if p in pessoas_time}) for m, ps in alertas["pessoas_por_mes"].items()}
     alertas["pessoas_por_mes"] = {m: ps for m, ps in sorted(por_mes.items()) if ps}
-    # 3e-r2 (decisão da orquestradora, pela D108: o crítico é alertado antes): a forma de risco crítico encaixada num
-    # behavior do catálogo também vira alerta, com as mesmas regras; o grupo `ja_no_catalogo` só a conta
+    # 3e-r2 (orchestrator decision, per D108: the critical one is alerted first): the critical-risk form fitted into a
+    # catalog behavior also becomes an alert, with the same rules; the `ja_no_catalogo` group only counts it
     criticas = criticas_do_catalogo(estado, tabela)
     primeiro = {**{gid: c["primeiro_mes"] for gid, c in contagem.items()},
                 **{vid: v["primeiro_mes"] for vid, v in criticas.items()}}
@@ -1279,24 +1310,25 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
     vazio = {p: None for p, _, _ in DE_PARA_BEHAVIOR_NOVO}
     for gid in sorted(contagem):
         g, c = estado["grupos"][gid], contagem[gid]
-        # 3e-r1: a boa e a má do mesmo grupo contadas à parte (só o sorteio, E3)
+        # 3e-r1: the good and the bad of the same group counted apart (only the draw, E3)
         por_parece = {"parece": c["parece"], "ocorrencias_boa_pratica": c["boas"], "ocorrencias_ma_pratica": c["mas"],
-                      # D116 (2): o fecho publicado à parte do sorteio
+                      # D116 (2): the closing published apart from the draw
                       "ocorrencias_fecho": c["ocorrencias_fecho"], "ocorrencias_fecho_boa_pratica": c["fecho_boas"],
                       "ocorrencias_fecho_ma_pratica": c["fecho_mas"]}
         if c["pessoas_fecho"] < K_PESSOAS:
-            # N1 da crítica da D116: abaixo de K pessoas no fecho, as contagens dele saem nulas (a soma das origens
-            # passa do K, mas a parte do fecho, sozinha, apontaria poucas pessoas)
+            # N1 of the D116 critique: below K people in the closing, its counts go out null (the sum of the origins
+            # passes K, but the closing part, on its own, would point to few people)
             por_parece.update(dict.fromkeys(("ocorrencias_fecho", "ocorrencias_fecho_boa_pratica",
                                              "ocorrencias_fecho_ma_pratica")))
         if any(c[n] and c["pessoas_do_lado"][lado] < k for lado, n in (("boa_pratica", "boas"), ("ma_pratica", "mas"))):
-            # fase 7 (o vazamento anterior à D122): o lado com menos de `k_formas` pessoas distintas do sorteio sai
-            # sem número; o outro sai junto, porque o total do sorteio está à vista e a diferença o daria
+            # phase 7 (the leak before D122): the side with fewer than `k_formas` distinct people from the draw goes out
+            # without a number; the other goes along, because the draw total is in view and the difference would give it
             por_parece.update(ocorrencias_boa_pratica=None, ocorrencias_ma_pratica=None)
         if g["situacao"] == "ja_no_catalogo":
             if c["pessoas"] < K_PESSOAS:
                 continue
-            # S1 da 7a na 3e-r2: conta só as formas críticas cujo alerta já saiu; a retida não aparece em lugar nenhum
+            # S1 of 7a in 3e-r2: counts only the critical forms whose alert already went out; the held one shows up
+            # nowhere
             candidatos.append({**vazio, **por_parece, "grupo_id": gid, "publicado_como": "ja_no_catalogo",
                                "situacao": "ja_no_catalogo",
                                "variantes_criticas": sum(v["grupo_id"] == gid and vid in alertas["liberados"]
@@ -1317,10 +1349,11 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
                                "decisao_motivo": g["decisao_motivo"], "decidido_em": g["decidido_em"],
                                "em_revisao_desde": g["em_revisao_desde"]})
         elif gid in alertas["liberados"]:
-            # E2 e D108, item 6: só a paráfrase, o tipo, o nível e o mês (I1: o exato ou o "desde"; sem o registro do
-            # lote, nenhum)
+            # E2 and D108, item 6: only the paraphrase, the type, the level and the month (I1: the exact one or the
+            # "since"; without the batch record, none)
             mes = alertas["mes"].get(gid) or {"primeiro_mes": None, "desde_mes": None}
-            # R2 da 7a na 3e-r1: o texto do alerta segue a regra estrita; com termo de área, sai sem a paráfrase
+            # R2 of 7a in 3e-r1: the alert text follows the strict rule; with an area term, it goes out without the
+            # paraphrase
             com_area = any(_tem_termo(g[k] or "", estritos) for k in ("titulo", "descricao"))
             sem_parafrase += com_area
             candidatos.append({**vazio, "grupo_id": gid, "publicado_como": "alerta",
@@ -1329,8 +1362,9 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
                                "risco_nivel": c["risco_nivel"], "primeiro_mes": mes["primeiro_mes"],
                                "desde_mes": mes["desde_mes"]})
     for vid in sorted(v for v in criticas if v in alertas["liberados"]):
-        # 3e-r2: o alerta da forma crítica do catálogo, igual ao do grupo (sem pessoa, área nem behavior; a regra
-        # estrita do texto); o id da linha é próprio, no formato do grupo, e sem o sal não se volta dele à forma (S2)
+        # 3e-r2: the alert of the critical catalog form, the same as the group's (no person, area or behavior; the
+        # strict text rule); the row id is its own, in the group format, and without the salt it cannot be traced back
+        # to the form (S2)
         if sal is None:
             raise ValueError("publicar: o alerta de uma forma crítica do catálogo pede o sal")
         v, mes = criticas[vid], alertas["mes"].get(vid) or {"primeiro_mes": None, "desde_mes": None}
@@ -1341,8 +1375,8 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
                            "descricao": None if com_area else v["descricao"], "risco_tipo": v["risco_tipo"],
                            "risco_nivel": "critico", "primeiro_mes": mes["primeiro_mes"],
                            "desde_mes": mes["desde_mes"]})
-    # D122 e a junção: a contagem por variação, só dos grupos visíveis, já com a supressão (a forma crítica nunca tem
-    # linha); os meses congelados saem como a tabela já os tem
+    # D122 and the merge: the count per variation, only of the visible groups, already suppressed (the critical form
+    # never has a row); the frozen months go out as the table already has them
     congelado = congelado_em(hoje, congela_dias)
     antigas = {}
     if congela_dias is not None and hoje is not None:
@@ -1369,11 +1403,12 @@ def publicar(destino, estado: dict, pessoas_time: dict[str, str | None], config:
 
 
 def _variantes(estado: dict, gid: str, fora=(), pessoas: dict[str, int] | None = None, k: int = K_FORMAS) -> list[dict]:
-    """As variantes de um grupo; o motivo do encaixe só na do catálogo (3e-r1). As de `fora` (as formas críticas do
-    catálogo, que só saem como alerta; S1 da 7a na 3e-r2) nunca vão à tabela nem à fila.
+    """The variants of a group; the fit reason only in the catalog one (3e-r1). Those in `fora` (the critical
+    catalog forms, which only go out as an alert; S1 of 7a in 3e-r2) never go to the table or the queue.
 
-    Fase 7: com `pessoas` ({forma: pessoas distintas}), a forma com menos de `k` pessoas sai sem o `primeiro_mes` (o
-    mês da conversa de poucas pessoas); a paráfrase, o lado e o risco ficam, como a D108 quer."""
+    Phase 7: with `pessoas` ({form: distinct people}), a form with fewer than `k` people goes out without
+    `primeiro_mes` (the month of the conversation of few people); the paraphrase, the side and the risk stay, as D108
+    wants."""
     return [{"variante_id": vid, "grupo_id": gid, "relacao": v["relacao"], "titulo": v["titulo"],
              "descricao": v["descricao"], "parece": v["parece"], "risco_tipo": v["risco_tipo"],
              "primeiro_mes": v["primeiro_mes"] if pessoas is None or pessoas.get(vid, 0) >= k else None,
@@ -1382,13 +1417,13 @@ def _variantes(estado: dict, gid: str, fora=(), pessoas: dict[str, int] | None =
             for vid, v in sorted(estado["variantes"].items()) if v["grupo_id"] == gid and vid not in fora]
 
 
-# ------------------------------------------------------------------------------------------------ as tabelas
+# ------------------------------------------------------------------------------------------------ the tables
 
-# A junção de 2026-11-25 (decisão do dono do produto): as tabelas falam inglês, nos nomes das colunas e nos rótulos de
-# leitura. O estado restrito, os agentes e o contrato com o BEP seguem nos nomes e códigos de antes; a troca é só aqui,
-# na fronteira (`na_tabela` e `da_tabela`). Cada de-para é (o nome de dentro, a coluna, o tipo neutro), na ordem da
-# tabela (`tabelas_pessoas` repete as colunas; há teste). O `motivo_supressao` e o `risco_tipo` ficam como estavam
-# (o motivo é o mesmo das tabelas da empresa; o tipo de risco vem da configuração da Instalação)
+# The 2026-11-25 merge (product owner decision): the tables speak English, in the column names and in the reading
+# labels. The restricted state, the agents and the contract with the BEP keep the old names and codes; the swap is only
+# here, at the boundary (`na_tabela` and `da_tabela`). Each mapping is (the inner name, the column, the neutral type),
+# in table order (`tabelas_pessoas` repeats the columns; there is a test). `motivo_supressao` and `risco_tipo` stay as
+# they were (the reason is the same as in the company tables; the risk type comes from the Installation config)
 DE_PARA_BEHAVIOR_NOVO = (
     ("grupo_id", "new_behavior_id", "texto"), ("publicado_como", "published_as", "texto"),
     ("titulo", "title", "texto"), ("descricao", "description", "texto"), ("parece", "side", "texto"),
@@ -1421,7 +1456,7 @@ DE_PARA_OCORRENCIA = (
 COLUNAS_BEHAVIOR_NOVO = tuple((c, t) for _, c, t in DE_PARA_BEHAVIOR_NOVO)
 COLUNAS_VARIACAO = tuple((c, t) for _, c, t in DE_PARA_VARIACAO)
 COLUNAS_OCORRENCIA = tuple((c, t) for _, c, t in DE_PARA_OCORRENCIA)
-# os rótulos de leitura, pelo nome de dentro: o código de dentro → o valor na tabela
+# the reading labels, by inner name: the inner value -> the value in the table
 VALORES_DA_TABELA = {
     "parece": {"boa_pratica": "good", "ma_pratica": "risky", "misto": "mixed"},
     "publicado_como": {"visivel": "visible", "alerta": "alert", "ja_no_catalogo": "catalog_variation"},
@@ -1436,21 +1471,21 @@ _DE_VOLTA = {p: {v: k for k, v in m.items()} for p, m in VALORES_DA_TABELA.items
 
 
 def na_tabela(linha: dict, de_para) -> dict:
-    """A linha de dentro nas colunas e nos rótulos da tabela."""
+    """The inner row in the table's columns and labels."""
     return {c: VALORES_DA_TABELA.get(p, {}).get(linha.get(p), linha.get(p)) for p, c, _ in de_para}
 
 
 def da_tabela(linha: dict, de_para) -> dict:
-    """A linha da tabela de volta nos nomes e códigos de dentro."""
+    """The table row back in the inner names and codes."""
     return {p: _DE_VOLTA.get(p, {}).get(linha.get(c), linha.get(c)) for p, c, _ in de_para}
 
 
-# ------------------------------------------------------------------------------------------------ D122: as variações
+# ------------------------------------------------------------------------------------------------ D122: the variations
 
 
 def k_formas(config: dict | None = None) -> int:
-    """O k da `new_behavior_variation` (`descoberta.k_formas`): um inteiro de `K_FORMAS` em diante. Mais baixo, ou fora
-    do tipo, é recusado: a Instalação só endurece."""
+    """The k of `new_behavior_variation` (`descoberta.k_formas`): an integer from `K_FORMAS` up. Lower, or of
+    the wrong type, is refused: the Installation only hardens."""
     v = (config or {}).get("k_formas", K_FORMAS)
     if isinstance(v, bool) or not isinstance(v, int) or v < K_FORMAS:
         raise ValueError(f"descoberta.k_formas: um inteiro de {K_FORMAS} em diante (a Instalação só endurece)")
@@ -1458,13 +1493,14 @@ def k_formas(config: dict | None = None) -> int:
 
 
 def _pontos(num: int, den: int) -> int | None:
-    """A parte em pontos percentuais inteiros, arredondada para cima no meio (como `agregados.pontos`)."""
+    """The share in whole percentage points, rounded half up (like `agregados.pontos`)."""
     return (200 * num + den) // (2 * den) if den else None
 
 
 def _celula(gid: str, fid: str, recorte: str, mes: str, occ: list[dict], parece, k: int) -> dict:
-    """Fase 7 (o N1 da D116, no sentido contrário): o número publicado é o do sorteio, e por isso o k conta as pessoas
-    distintas do sorteio (`_quem`). A faixa de pessoas publicada é a de todas as origens, que é maior ou igual."""
+    """Phase 7 (the N1 of D116, the other way round): the published number is the draw's, and so k counts the
+    distinct people of the draw (`_quem`). The published people band is that of all origins, which is greater or
+    equal."""
     quem = frozenset(o["pessoa_id"] for o in occ if o["motivo"] == "sorteio")
     return {"grupo_id": gid, "forma_id": fid, "recorte": recorte, "mes_ref": mes,
             "_ocorr": len({o["conversa_id"] for o in occ if o["motivo"] == "sorteio"}), "_quem": quem,
@@ -1472,7 +1508,7 @@ def _celula(gid: str, fid: str, recorte: str, mes: str, occ: list[dict], parece,
             "_motivo": "menos_de_k_pessoas" if len(quem) < k else None}
 
 
-# o que a linha guarda de uma linha congelada (a contagem); a descrição vem da variação de agora
+# what the row keeps from a frozen row (the count); the description comes from the current variation
 _CONTAGEM = ("ocorrencias_sorteio", "pct_do_grupo", "pessoas_distintas", "suprimida", "motivo_supressao")
 
 
@@ -1480,47 +1516,50 @@ def contar_variacoes(estado: dict, ocorrencias: list[dict], candidatos: list[dic
                      criticas: dict[str, dict], k: int = K_FORMAS, motivos_internos: bool = False,
                      pessoas_da_forma: dict[str, int] | None = None, congelado=lambda mes: False,
                      antigas: dict | None = None) -> list[dict]:
-    """D122 e a junção de 2026-11-25: as linhas de `new_behavior_variation` (nos nomes de dentro; `publicar` as passa
-    pela `na_tabela`), já com a supressão (é na escrita, nunca na tela). Uma linha por variação e recorte, com a
-    descrição dela (o título, a descrição, o lado, o risco, o primeiro mês, o motivo do encaixe e a versão), que antes
-    ia numa tabela à parte (a variante, antes da junção).
+    """D122 and the 2026-11-25 merge: the `new_behavior_variation` rows (in the inner names; `publicar` passes
+    them through `na_tabela`), already with suppression (it happens on write, never on screen). One row per variation
+    and slice, with its description (the title, the description, the side, the risk, the first month, the fit reason
+    and the version), which used to go in a separate table (the variant, before the merge).
 
-    - **o universo:** só o grupo publicado como `visivel` ou `ja_no_catalogo`, e com `K_PESSOAS` pessoas ou mais (o
-      promovido abaixo disso, que a `new_behavior` mostra, fica de fora, e as variações dele também). O alerta e o
-      grupo retido não têm linha;
-    - **as variações:** o original (`relacao` `original`; a ocorrência dele tem o `grupo_id` em `candidato_id`; o
-      `ja_no_catalogo` não tem) e cada variante publicada (a `variante_id` em `candidato_id`). A variação sem ocorrência
-      não tem linha. A forma crítica do catálogo (`criticas`), que só sai como alerta, nunca tem linha;
-    - **a descrição:** a de sempre (D108: a paráfrase, o lado e o risco ficam à vista, também na linha suprimida). O
-      `primeiro_mes` da variante sai nulo abaixo de `k` pessoas distintas de todas as origens (`pessoas_da_forma`); o
-      do original sai sempre nulo (o do grupo está na `new_behavior`);
-    - **o grão:** uma linha por variação e mês (`recorte` `mes`, o `mes_ref` é o primeiro dia do mês) e uma pelo total
-      da janela (`recorte` `janela`, o `mes_ref` é o `ultimo_mes` do grupo). A janela é a da `new_behavior_observation`
-      (todas as ocorrências guardadas);
-    - **a conta:** as conversas do sorteio (E3); a faixa de pessoas é a de todas as origens. A `pct_do_grupo`, só na
-      janela, é a parte do `ocorrencias_sorteio` do grupo;
-    - **a célula** com menos de `k` pessoas distintas **do sorteio** sai sem número (`menos_de_k_pessoas`; fase 7, o
-      N1 da D116 no sentido contrário: o número publicado é do sorteio, e as outras origens não o protegem);
-    - **a supressão complementar** (`agregados._complementar`, as escondidas com `k` pessoas **distintas** do sorteio
-      na união, fase 7, e sendo ao menos duas), repetida até nada mudar: (1) entre as janelas das variações de cada
-      `parece`, porque a `new_behavior` publica as ocorrências boas e arriscadas do grupo, que são as somas das
-      variações de cada lado; (2) entre as janelas de todas as variações do grupo, cuja soma é o grupo publicado;
-      (3) entre os meses de uma variação, com a janela como total. A variação com a janela escondida não tem linha
-      de mês aberto: a janela dela pode já ser pública (a única variação de um lado é a soma boa ou arriscada do
-      grupo), e os meses a repartiriam;
-    - **os meses congelados** (`congelado(mes)`, a regra do `job.meses_a_publicar`): a linha do mês fechado sai com a
-      contagem que a tabela já tem (`antigas`, {(grupo, forma, mês): a linha de dentro}), e só a descrição se renova.
-      Na complementar (3), a congelada visível não se esconde (`parceiro`) e a congelada escondida conta como
-      escondida com as pessoas de agora. A célula de um mês fechado que a tabela ainda não tem (a primeira publicação,
-      ou a variação que só agora passou do k) sai calculada, como o mês nunca publicado do `job.meses_a_publicar`:
-      não há versão de antes a guardar. Só a variação ainda publicada leva as congeladas;
-    - **o motivo publicado** é `protecao`, para não dar um teto à célula; `motivos_internos` só serve aos testes."""
+    - **the universe:** only a group published as `visivel` or `ja_no_catalogo`, and with `K_PESSOAS` people or more
+      (a promoted one below that, which `new_behavior` shows, stays out, and so do its variations). The alert and the
+      held group have no row;
+    - **the variations:** the original (`relacao` `original`; its occurrence has the `grupo_id` in `candidato_id`;
+      `ja_no_catalogo` has none) and each published variant (the `variante_id` in `candidato_id`). A variation with no
+      occurrence has no row. The critical catalog form (`criticas`), which only goes out as an alert, never has a row;
+    - **the description:** the usual one (D108: the paraphrase, the side and the risk stay in view, also in a
+      suppressed row). The variant's `primeiro_mes` goes out null below `k` distinct people from all origins
+      (`pessoas_da_forma`); the original's always goes out null (the group's is in `new_behavior`);
+    - **the grain:** one row per variation and month (`recorte` `mes`, `mes_ref` is the first day of the month) and one
+      for the window total (`recorte` `janela`, `mes_ref` is the group's `ultimo_mes`). The window is that of
+      `new_behavior_observation` (all stored occurrences);
+    - **the count:** the draw conversations (E3); the people band is that of all origins. `pct_do_grupo`, only in the
+      window, is the share of the group's `ocorrencias_sorteio`;
+    - **a cell** with fewer than `k` distinct people **from the draw** goes out without a number
+      (`menos_de_k_pessoas`; phase 7, the N1 of D116 the other way round: the published number is the draw's, and the
+      other origins do not protect it);
+    - **the complementary suppression** (`agregados._complementar`, the hidden ones with `k` **distinct** draw people
+      in the union, phase 7, and being at least two), repeated until nothing changes: (1) among the windows of the
+      variations of each `parece`, because `new_behavior` publishes the group's good and risky occurrences, which are
+      the sums of the variations of each side; (2) among the windows of all the group's variations, whose sum is the
+      published group; (3) among the months of a variation, with the window as the total. A variation with a hidden
+      window has no open month row: its window may already be public (the only variation of a side is the group's
+      good or risky sum), and the months would split it;
+    - **the frozen months** (`congelado(mes)`, the rule of `job.meses_a_publicar`): the row of a closed month goes out
+      with the count the table already has (`antigas`, {(group, form, month): the inner row}), and only the
+      description is renewed. In the complementary step (3), a visible frozen one is not hidden (`parceiro`) and a
+      hidden frozen one counts as hidden with the current people. The cell of a closed month the table does not have
+      yet (the first publication, or a variation that only now passed k) goes out calculated, like the never-published
+      month of `job.meses_a_publicar`: there is no earlier version to keep. Only a still-published variation carries
+      the frozen ones;
+    - **the published reason** is `protecao`, so as not to give a ceiling to the cell; `motivos_internos` only serves
+      the tests."""
     antigas = antigas or {}
     por_candidato: dict[str, list[dict]] = {}
     for o in ocorrencias:
         por_candidato.setdefault(o["candidato_id"], []).append(o)
-    por_grupo: dict[str, list[dict]] = {}   # as janelas de cada grupo
-    por_forma: list[tuple[dict, list[dict]]] = []   # (a janela, os meses) de cada variação publicada
+    por_grupo: dict[str, list[dict]] = {}   # the windows of each group
+    por_forma: list[tuple[dict, list[dict]]] = []   # (the window, the months) of each published variation
     descricao: dict[tuple[str, str], dict] = {}
     for cand in candidatos:
         gid = cand["grupo_id"]
@@ -1530,7 +1569,7 @@ def contar_variacoes(estado: dict, ocorrencias: list[dict], candidatos: list[dic
         formas = [(gid, {"relacao": "original", "titulo": g["titulo"], "descricao": g["descricao"],
                          "parece": g["parece"], "risco_tipo": g["risco_tipo"], "primeiro_mes": None,
                          "encaixe_motivo": None, "versao_descoberta": None})] if g["titulo"] is not None else []
-        # fase 7: a forma crítica do catálogo saiu de toda conta do grupo (`recontar`): não entra nem escondida
+        # phase 7: the critical catalog form left every count of the group (`recontar`): it does not enter even hidden
         formas += [(v["variante_id"], {x: v[x] for x in ("relacao", "titulo", "descricao", "parece", "risco_tipo",
                                                          "primeiro_mes", "encaixe_motivo", "versao_descoberta")})
                    for v in _variantes(estado, gid, fora=criticas, pessoas=pessoas_da_forma, k=k)]
@@ -1544,7 +1583,7 @@ def contar_variacoes(estado: dict, ocorrencias: list[dict], candidatos: list[dic
             meses: dict[str, list[dict]] = {}
             for o in occ:
                 meses.setdefault(_mes(o["dia"]), []).append(o)
-            for (ag, af, am) in antigas:  # o mês congelado que a tabela tem, mesmo sem ocorrência agora (o apagar)
+            for (ag, af, am) in antigas:  # the frozen month the table has, even with no occurrence now (the erase)
                 if (ag, af) == (gid, fid) and congelado(am):
                     meses.setdefault(am, [])
             celulas = []
@@ -1577,13 +1616,13 @@ def contar_variacoes(estado: dict, ocorrencias: list[dict], candidatos: list[dic
         return l["_ocorr"], l["mes_ref"]
 
     def aberta(l):
-        return "_congelada" not in l   # a congelada não muda: a visível não se esconde junto
+        return "_congelada" not in l   # the frozen one does not change: the visible one does not get hidden along
 
     def passo() -> int:
         antes = sum(oculta(l) for ls in por_grupo.values() for l in ls) + sum(
             oculta(m) for _, ms in por_forma for m in ms)
         for janelas in por_grupo.values():
-            # cada lado primeiro (a soma dele está na new_behavior); depois o grupo, que é a soma dos dois
+            # each side first (its sum is in new_behavior); then the group, which is the sum of the two
             for lado in sorted({str(l["_parece"]) for l in janelas}):
                 agregados._complementar([l for l in janelas if str(l["_parece"]) == lado], None, peso, oculta, ocultar,
                                         minimo=k, ordem=forma_antes, pessoas=quem)
@@ -1609,7 +1648,7 @@ def contar_variacoes(estado: dict, ocorrencias: list[dict], candidatos: list[dic
                     linhas.append({**chave, **{x: l["_congelada"][x] for x in _CONTAGEM}})
                 continue
             if l is not janela and janela["suprimida"]:
-                # a variação com a janela escondida não tem linha de mês aberto: os meses repartiriam a janela
+                # a variation with a hidden window has no open month row: the months would split the window
                 continue
             visivel = not l["suprimida"]
             motivo = None if visivel else (l["_motivo"] if motivos_internos else PROTECAO)
@@ -1622,13 +1661,13 @@ def contar_variacoes(estado: dict, ocorrencias: list[dict], candidatos: list[dic
     return [{p: l[p] for p, _, _ in DE_PARA_VARIACAO} for l in linhas]
 
 
-# ------------------------------------------------------------------------------------------------ a fila (V7)
+# ------------------------------------------------------------------------------------------------ the queue (V7)
 
 def fila(dados: dict, em: str) -> dict:
-    """`fila-descoberta/1`, só do que o enablement lê (`descoberta_do_enablement`): os alertas, os padrões em aberto
-    (pelo nível, depois pelas ocorrências do sorteio), os `ja_no_catalogo` e as contagens da V7. Os campos são uma
-    lista fechada: nada mais passa. As tabelas vêm em inglês e voltam aos nomes de dentro (`da_tabela`); as variantes
-    são as linhas da janela da `new_behavior_variation` que não são o original."""
+    """`fila-descoberta/1`, only from what enablement reads (`descoberta_do_enablement`): the alerts, the open
+    patterns (by level, then by draw occurrences), the `ja_no_catalogo` ones and the V7 counts. The fields are a closed
+    list: nothing else passes. The tables come in English and go back to the inner names (`da_tabela`); the variants
+    are the window rows of `new_behavior_variation` that are not the original."""
     linhas = [da_tabela(r, DE_PARA_BEHAVIOR_NOVO) for r in dados["new_behavior"]]
     variantes = [v for v in (da_tabela(r, DE_PARA_VARIACAO) for r in dados["new_behavior_variation"])
                  if v["recorte"] == "janela" and v["relacao"] != "original"]
@@ -1666,7 +1705,7 @@ def fila(dados: dict, em: str) -> dict:
 
 
 def _dias_antes(dia: str, n: int) -> str:
-    """Só a aritmética de datas: o dia vem do `em`, nunca do relógio."""
+    """Date arithmetic only: the day comes from `em`, never from the clock."""
     return (dt.date.fromisoformat(dia) - dt.timedelta(days=n)).isoformat()
 
 
@@ -1675,12 +1714,12 @@ RODAPE = {"pt": "Esta fila nunca cita pessoas e não serve para avaliação de d
 
 
 def _ou(n, t: dict) -> str:
-    """A contagem, ou a palavra da proteção quando ela saiu sem número (fase 7: os lados abaixo do k)."""
+    """The count, or the protection word when it went out without a number (phase 7: the sides below k)."""
     return t["protegido"] if n is None else str(n)
 
 
 def fila_markdown(f: dict) -> str:
-    """O relatório da fila, em PT e EN, com o rodapé fixo."""
+    """The queue report, in PT and EN, with the fixed footer."""
     partes = []
     def quando(a: dict, t: dict) -> str:
         if a["mes"]:
@@ -1719,10 +1758,11 @@ def fila_markdown(f: dict) -> str:
     return "\n".join(partes)
 
 
-# ------------------------------------------------------------------------------------------------ a decisão do time
+# ------------------------------------------------------------------------------------------------ the team decision
 
 def decidir(estado: dict, grupo_id: str, situacao: str, motivo: str, em: str) -> None:
-    """A decisão do time de enablement. O motivo passa pela máscara e é recusado se ela trocar algo."""
+    """The enablement team's decision. The reason goes through the mask and is refused if it replaces
+    anything."""
     g = estado["grupos"].get(grupo_id)
     if g is None or g["situacao"] == "ja_no_catalogo":
         raise ValueError("decidir: grupo que não existe, ou do catálogo")
@@ -1737,9 +1777,10 @@ def decidir(estado: dict, grupo_id: str, situacao: str, motivo: str, em: str) ->
 
 
 def consolidar_rascunho(estado: dict, grupo_id: str, texto, termos=()) -> bool:
-    """Decisão 7: troca o rascunho consolidado do grupo pelo que o classificador devolveu, se ele passa no formato
-    (`erros_do_rascunho`), na máscara e nos termos proibidos, e mantém o `name`, o `parece` e o `risco_tipo` do grupo
-    (o risco do estado não muda por aqui). Senão, o grupo segue com o rascunho que tinha. Devolve se trocou."""
+    """Decision 7: swaps the group's consolidated draft for the one the classifier returned, if it passes the
+    format (`erros_do_rascunho`), the mask and the forbidden terms, and keeps the group's `name`, `parece` and
+    `risco_tipo` (the state's risk does not change through here). Otherwise, the group keeps the draft it had. Returns
+    whether it swapped."""
     g = estado["grupos"].get(grupo_id)
     if not g or g.get("titulo") is None or erros_do_rascunho(texto):
         return False
@@ -1756,10 +1797,10 @@ def consolidar_rascunho(estado: dict, grupo_id: str, texto, termos=()) -> bool:
 
 
 def rascunho_behavior(estado: dict, grupo_id: str) -> str:
-    """O `BEHAVIOR.md` provisório do grupo, `estado: candidato` (decisão 7), sem `ref` nem trecho: o rascunho
-    consolidado (o do grupo de antes da decisão sai escrito no modelo), com as formas encontradas no fim. A skill
-    `construir-behavior` o leva ao catálogo, em calibração; o passo é humano (filtros da D36 e da D58, casos
-    construídos e o pedido de revisão)."""
+    """The group's provisional `BEHAVIOR.md`, `estado: candidato` (decision 7), with no `ref` or excerpt: the
+    consolidated draft (a group from before the decision gets it written in the template), with the forms found at the
+    end. The skill `construir-behavior` takes it to the catalog, in calibration; the step is human (the D36 and D58
+    filters, built cases and the review request)."""
     g = estado["grupos"][grupo_id]
     if g["titulo"] is None:
         raise ValueError("rascunho: o grupo do catálogo não tem rascunho")
@@ -1777,8 +1818,9 @@ def gravar_rascunho(restrito: Path, estado: dict, grupo_id: str) -> Path:
 
 
 def arrumar_rascunhos(restrito: Path, estado: dict) -> dict:
-    """I2: depois de recontar, apaga a pasta do rascunho do grupo que saiu do estado e regrava o rascunho que mudou
-    (o do promovido que perdeu uma variante pelo apagar, por exemplo). Só mexe em rascunho que já existe."""
+    """I2: after recounting, deletes the draft folder of a group that left the state and rewrites a draft that
+    changed (that of a promoted group that lost a variant through the erase, for example). Only touches drafts that
+    already exist."""
     base = Path(restrito) / "descoberta" / "candidatos"
     conta = {"rascunhos_apagados": 0, "rascunhos_regravados": 0}
     for pasta in (sorted(p for p in base.iterdir() if p.is_dir()) if base.is_dir() else ()):
@@ -1794,7 +1836,7 @@ def arrumar_rascunhos(restrito: Path, estado: dict) -> dict:
     return conta
 
 
-# ------------------------------------------------------------------------------------------------ a rodada
+# ------------------------------------------------------------------------------------------------ the round
 
 def pasta_da_rodada(restrito: Path, em: str) -> Path:
     return Path(restrito) / "descoberta" / "rodadas" / em[:10]
@@ -1832,11 +1874,11 @@ def _da_amostra(rodada: Path, conversas: list[dict]) -> list[dict]:
 
 
 def preparar_observador(rodada: Path, conversas: list[dict], julgadas=()) -> dict:
-    """Passo 1: a amostra e os pedidos do observador."""
+    """Step 1: the sample and the observer requests."""
     rodada = Path(rodada)
     escolhidas, resumo = amostra(conversas, julgadas)
     rodada.mkdir(parents=True, exist_ok=True)
-    (rodada / ARQ_ID_DA_RODADA).write_bytes(secrets.token_hex(8).encode("utf-8"))  # A1 da 7a: o dia não é único
+    (rodada / ARQ_ID_DA_RODADA).write_bytes(secrets.token_hex(8).encode("utf-8"))  # A1 of 7a: the day is not unique
     (rodada / "amostra.json").write_bytes(_bytes_json(escolhidas))
     por_id = {c["conversa_id"]: c for c in conversas}
     _gravar_lista(rodada, "observador", [_gravar_pedido(rodada, "observador", e["conversa_id"],
@@ -1846,8 +1888,8 @@ def preparar_observador(rodada: Path, conversas: list[dict], julgadas=()) -> dic
 
 
 def preparar_cetico(rodada: Path, conversas: list[dict], termos=(), estritos=(), criticos=()) -> dict:
-    """Passo 3: confere a resposta do observador e grava o pedido do cético (só para quem achou algum padrão), com os
-    termos proibidos (3e-r1) e a regra estrita do padrão que pode virar alerta."""
+    """Step 3: checks the observer's answer and writes the skeptic request (only for those that found some
+    pattern), with the forbidden terms (3e-r1) and the strict rule for the pattern that may become an alert."""
     rodada = Path(rodada)
     conta, caminhos = {"sem_resposta": 0, "fora_do_formato": 0, "sem_padrao": 0, "pedidos": 0}, []
     for c in _da_amostra(rodada, conversas):
@@ -1869,8 +1911,8 @@ def preparar_cetico(rodada: Path, conversas: list[dict], termos=(), estritos=(),
 
 ARQ_VERSAO = "versao_descoberta.txt"
 ARQ_ID_DA_RODADA = "id.txt"
-# D116 (2): as conversas do fecho que a rodada leva ao classificador, [{conversa_id, pessoa_id, dia, contagem,
-# candidatos}], só com a paráfrase (o job as põe na rodada quando ela abre, `job._parte_descoberta`)
+# D116 (2): the closing conversations the round takes to the classifier, [{conversa_id, pessoa_id, dia, contagem,
+# candidatos}], with the paraphrase only (the job puts them in the round when it opens, `job._parte_descoberta`)
 ARQ_FECHO = "fecho.json"
 
 
@@ -1892,9 +1934,9 @@ def _id_da_rodada(rodada: Path) -> str | None:
 
 def preparar_classificador(rodada: Path, conversas: list[dict], catalogo: list[dict], estado: dict, termos,
                            sal, criticos=None) -> dict:
-    """Passo 5: fecha o debate e grava o pedido do classificador de cada candidato. Os `criticos` (os da Instalação;
-    sem eles, os do Core) ficam fora do fecho também aqui (S2 da 7a): o fecho guardado antes de a Instalação
-    endurecer um tipo não faz nascer alerta."""
+    """Step 5: closes the debate and writes the classifier request for each candidate. The `criticos` (the
+    Installation's; without them, the Core's) stay out of the closing here too (S2 of 7a): a closing stored before the
+    Installation hardened a type does not give birth to an alert."""
     rodada = Path(rodada)
     conta = {"sem_resposta_do_cetico": 0, "cetico_fora_do_formato": 0}
     candidatos, caminhos = [], []
@@ -1914,26 +1956,27 @@ def preparar_classificador(rodada: Path, conversas: list[dict], catalogo: list[d
         for k, v in c_conta.items():
             conta[k] = conta.get(k, 0) + v
         candidatos += novos
-    # D116 (2): os candidatos do fecho entram aqui, sem observador nem cético na rodada (a sessão já os fez)
+    # D116 (2): the closing candidates enter here, with no observer or skeptic in the round (the session already did
+    # them)
     do_fecho, conta["fecho"] = candidatos_do_fecho(ler_fecho(rodada), termos, sal, criticos)
     candidatos += do_fecho
     for cand in candidatos:
         lista = parecidos(cand, estado)
         formas = formas_parecidas(cand, estado, lista)
-        # os alvos que a resposta pode dar: os grupos (o original de cada um) e as formas da lista (fase 7)
+        # the targets the answer may give: the groups (the original of each) and the forms in the list (phase 7)
         cand["parecidos"] = [g["grupo_id"] for g in lista] + [f["forma_id"] for f in formas]
         caminhos.append(_gravar_pedido(rodada, "classificador", cand["candidato_id"],
                                        pedido_classificador(cand, catalogo, lista, formas=formas)))
     (rodada / "candidatos.json").write_bytes(_bytes_json(candidatos))
     (rodada / "contagens.json").write_bytes(_bytes_json(conta))
-    # N2 da 7a na 3e-r3: a versão do que o classificador leu nestes pedidos, para cada forma levá-la à tabela
+    # N2 of 7a in 3e-r3: the version of what the classifier read in these requests, so each form takes it to the table
     (rodada / ARQ_VERSAO).write_bytes((catalogo[0]["versao_descoberta"] if catalogo else "").encode("utf-8"))
     _gravar_lista(rodada, "classificador", caminhos)
     return conta
 
 
 def _de_novo(rodada: Path) -> dict[str, list[str]]:
-    """Os pedidos que já voltaram ao agente pelo motivo longo, por etapa."""
+    """The requests that already went back to the agent because of the long reason, per stage."""
     arq = Path(rodada) / "de-novo.json"
     return _ler_json(arq) if arq.is_file() else {}
 
@@ -1950,7 +1993,8 @@ def _so_motivo_longo(texto, alvos, nomes_catalogo) -> bool:
 
 
 def _classificacao(rodada: Path, etapa: str, chave: str, alvos, nomes_catalogo=()) -> dict | None:
-    """A resposta válida, ou None. A que só tem o motivo longo, depois da volta, segue com `MOTIVO_LONGO_DEMAIS`."""
+    """The valid answer, or None. One that only has the long reason, after the retry, goes on with
+    `MOTIVO_LONGO_DEMAIS`."""
     texto = _resposta(rodada, etapa, chave)
     if texto is None:
         return None
@@ -1962,7 +2006,7 @@ def _classificacao(rodada: Path, etapa: str, chave: str, alvos, nomes_catalogo=(
 
 
 def _alvos(rodada: Path, etapa: str, chave: str, nomes_catalogo=()) -> tuple[list, list]:
-    """(grupos, nomes do catálogo) contra os quais a resposta do pedido é conferida."""
+    """(groups, catalog names) against which the request's answer is checked."""
     if etapa == "juntar":
         return _ler_json(Path(rodada) / "juntar.json")[chave], []
     cand = next(c for c in _ler_json(Path(rodada) / "candidatos.json") if c["candidato_id"] == chave)
@@ -1970,8 +2014,9 @@ def _alvos(rodada: Path, etapa: str, chave: str, nomes_catalogo=()) -> tuple[lis
 
 
 def pedir_de_novo(rodada: Path, etapa: str, nomes_catalogo=()) -> int:
-    """O modo manual do motivo longo (3e-r2): a resposta que só falha nele volta uma vez ao agente. O pedido ganha a
-    nota da segunda volta com o erro, a resposta sai e o pedido fica pendente. Devolve quantos voltaram."""
+    """The manual mode of the long reason (3e-r2): an answer that fails only on it goes back to the agent once.
+    The request gets the second-try note with the error, the answer is removed and the request stays pending. Returns
+    how many went back."""
     rodada = Path(rodada)
     if etapa not in ETAPAS_COM_MOTIVO or not (rodada / f"pedidos-{etapa}.txt").is_file():
         return 0
@@ -1994,9 +2039,10 @@ def pedir_de_novo(rodada: Path, etapa: str, nomes_catalogo=()) -> int:
 
 
 def preparar_juntar(rodada: Path) -> dict:
-    """Passo 6, a 2ª passada: com 2 candidatos `novo` ou mais na rodada, grava o pedido de cada novo, do segundo em
-    diante, contra os novos antes dele (os mais parecidos, até `PARECIDOS`). Sem isso, dois do mesmo padrão na mesma
-    rodada viravam dois grupos, porque a 1ª passada só vê os grupos de antes da rodada."""
+    """Step 6, the 2nd pass: with 2 or more `novo` candidates in the round, writes the request of each new one,
+    from the second on, against the new ones before it (the most similar, up to `PARECIDOS`). Without this, two of the
+    same pattern in the same round became two groups, because the 1st pass only sees the groups from before the
+    round."""
     rodada = Path(rodada)
     candidatos = _ler_json(rodada / "candidatos.json") if (rodada / "candidatos.json").is_file() else []
     novos = [c for c in candidatos
@@ -2015,7 +2061,7 @@ def preparar_juntar(rodada: Path) -> dict:
 
 
 def validador(rodada: Path, etapa: str, chave: str, nomes_catalogo=()):
-    """O validador de formato de um pedido (o do `julgar_dossies`, que tem a segunda volta)."""
+    """The format validator of a request (the one of `julgar_dossies`, which has the second try)."""
     rodada = Path(rodada)
     if etapa == "observador":
         return erros_observador
@@ -2026,7 +2072,8 @@ def validador(rodada: Path, etapa: str, chave: str, nomes_catalogo=()):
     voltas: list[list[str]] = []
 
     def validar(t) -> list[str]:
-        """Na volta pedida só pelo motivo longo (3e-r2), o motivo longo passa; o `consolidar` o troca."""
+        """On the retry requested only for the long reason (3e-r2), the long reason passes; `consolidar` swaps
+        it."""
         erros = erros_classificador(t, alvos, nomes, motivo_longo_vale=voltas[-1:] == [[ERRO_MOTIVO_LONGO]])
         voltas.append(erros)
         return erros
@@ -2035,11 +2082,12 @@ def validador(rodada: Path, etapa: str, chave: str, nomes_catalogo=()):
 
 def responder_com_modelo(rodada: Path, etapa: str, modelo, orcamento: int | None, nomes_catalogo=(),
                          sistema: str = "", usos: list | None = None) -> dict:
-    """O modo automático de um passo: um `modelo.julgar_dossies` por pedido, com o validador dele, e o orçamento em
-    tokens descontado a cada um. Cada chamada leva o esquema da etapa (`esquema_da_etapa`), e a resposta passa pelo
-    validador mesmo assim. Grava as respostas válidas. {resumo, uso}; o uso vai ao custo na etapa `descoberta`.
-    Crítica da fase 7: o pedido que já tem resposta (a rodada que parou no orçamento e segue noutra carga) não é pago
-    de novo; e `usos`, quando vem, recebe o uso de cada pedido assim que ele volta (não se perde numa exceção)."""
+    """The automatic mode of a step: one `modelo.julgar_dossies` per request, with its validator, and the token
+    budget deducted on each one. Each call carries the stage schema (`esquema_da_etapa`), and the answer goes through
+    the validator anyway. Writes the valid answers. {resumo, uso}; the usage goes to the cost in the `descoberta`
+    stage. Phase 7 critique: a request that already has an answer (a round that stopped at the budget and continues in
+    another load) is not paid for again; and `usos`, when given, receives the usage of each request as soon as it
+    comes back (it is not lost in an exception)."""
     rodada = Path(rodada)
     esquema = esquema_da_etapa(etapa)
     lista = (rodada / f"pedidos-{etapa}.txt").read_bytes().decode("utf-8")
@@ -2079,16 +2127,19 @@ def responder_com_modelo(rodada: Path, etapa: str, modelo, orcamento: int | None
 
 def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo, config: dict | None,
                carregado_em: str, textos_individuais: bool = True, congela_dias: int | None = None) -> dict:
-    """Passo 7: aplica as respostas do classificador (a 2ª passada junta um novo ao grupo de um novo anterior da
-    rodada), grava as ocorrências, publica e apaga a pasta da rodada (que tem o texto mascarado). O resumo traz as
-    classes finais, para medir o `ja_no_catalogo` contra o `novo` (E5), e quantos a 2ª passada juntou.
-    Com `textos_individuais` desligado (a chave da Instalação), a ocorrência sai sem o trecho e sem o porquê. Com
-    `congela_dias`, os meses fechados das variações não se recalculam (`publicar`, com o dia do `carregado_em`)."""
+    """Step 7: applies the classifier answers (the 2nd pass joins a new one to the group of an earlier new one
+    in the round), writes the occurrences, publishes and deletes the round folder (which has the masked text). The
+    summary carries the final classes, to measure `ja_no_catalogo` against `novo` (E5), and how many the 2nd pass
+    joined.
+    With `textos_individuais` off (the Installation key), the occurrence goes out without the excerpt and without the
+    why. With `congela_dias`, the closed months of the variations are not recalculated (`publicar`, with the day of
+    `carregado_em`)."""
     rodada = Path(rodada)
     estado = ler_estado(estado_arquivo)
-    # pessoas-10 da auditoria 0.12.2: o id da rodada (gravado quando ela abre; o dia não basta, A1 da 7a) vai ao
-    # estado na mesma gravação que a soma dela. Se a pasta sobrou (a falha veio depois do estado e antes do rmtree),
-    # ela só sai: a amostra não entra de novo nos alertas. A lista guarda só os ids das pastas que ainda existem
+    # pessoas-10 of the 0.12.2 audit: the round id (written when it opens; the day is not enough, A1 of 7a) goes to the
+    # state in the same write as its sum. If the folder was left over (the failure came after the state and before the
+    # rmtree), it is just removed: the sample does not enter the alerts again. The list keeps only the ids of the
+    # folders that still exist
     rid = _id_da_rodada(rodada)
     abertas = {_id_da_rodada(r) for r in rodada.parent.iterdir()} if rodada.parent.is_dir() else set()
     estado["rodadas_consolidadas"] = [i for i in estado["rodadas_consolidadas"] if i in abertas]
@@ -2103,9 +2154,9 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     versao = (rodada / ARQ_VERSAO).read_bytes().decode("utf-8").strip() if (rodada / ARQ_VERSAO).is_file() else ""
     classes = {k: 0 for k in CLASSES}
     linhas, sem_classe, juntados, longos, forma_do_novo, riscos = [], 0, 0, 0, {}, {}
-    consolidados = {True: 0, False: 0}  # decisão 7: o rascunho consolidado que o classificador devolveu
-    # D118: o time no dia da conversa, pela mesma regra da `person_behavior_observation` (o da `judged_conversation`;
-    # sem ela, o da pessoa); e os termos com os times do cadastro, como no cético
+    consolidados = {True: 0, False: 0}  # decision 7: the consolidated draft the classifier returned
+    # D118: the team on the conversation day, by the same rule as `person_behavior_observation` (that of
+    # `judged_conversation`; without it, the person's); and the terms with the roster teams, as in the skeptic
     individuais = destino.individuais()
     pessoas_time = {p["person_id"]: p.get("team_id") for p in individuais["person"]}
     time_da_conversa = {c["conversation_id"]: c.get("team_id_at_time")
@@ -2121,8 +2172,8 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
         if novo and cid in irmaos:
             junta = _classificacao(rodada, "juntar", cid, irmaos[cid])
             if junta and junta["classe"] != "novo" and junta["alvo"] in forma_do_novo:
-                # fase 7: o alvo é a forma em que o novo anterior caiu (a duplicata soma nela; a variante vai ao
-                # grupo dela)
+                # phase 7: the target is the form the earlier new one fell into (the duplicate adds to it; the variant
+                # goes to its group)
                 resposta, juntados = {**junta, "alvo": forma_do_novo[junta["alvo"]]}, juntados + 1
         classes[_classe_final(estado, resposta)] += 1
         longos += resposta.get("motivo") == MOTIVO_LONGO_DEMAIS
@@ -2131,7 +2182,7 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
         if resposta["classe"] in ("duplicata_de", "variante_de") and resposta.get("rascunho") is not None:
             ok = consolidar_rascunho(estado, linha["new_behavior_id"], resposta["rascunho"], termos)
             consolidados[ok] += 1
-        if novo:  # o seguinte que se juntar a este vai à forma dele, mesmo que ele tenha se juntado a outro
+        if novo:  # the next one that joins this one goes to its form, even if it joined another
             forma_do_novo[cid] = linha["variation_id"]
         linhas.append(linha)
         riscos[linha["variation_id"]] = riscos_da_linha(estado, linha, cand["risco_tipo"])
@@ -2143,10 +2194,10 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
     if linhas:
         destino.gravar_ocorrencias_descoberta(linhas)
     amostrados = _ler_json(rodada / "amostra.json") if (rodada / "amostra.json").is_file() else []
-    amostrados += ler_fecho(rodada)  # D116 (2): quem veio pelo fecho conta nas pessoas do alerta, como no K
+    amostrados += ler_fecho(rodada)  # D116 (2): whoever came through the closing counts in the alert people, as in K
     alertas = estado["alertas"]
     alertas["pessoas_desde"] = sorted(set(alertas["pessoas_desde"]) | {a["pessoa_id"] for a in amostrados})
-    for a in amostrados:  # I1: por mês, para o alerta só levar o mês que teve `K_ALERTA` pessoas
+    for a in amostrados:  # I1: per month, so the alert only carries the month that had `K_ALERTA` people
         mes = _mes(a["dia"])
         alertas["pessoas_por_mes"][mes] = sorted(set(alertas["pessoas_por_mes"].get(mes, [])) | {a["pessoa_id"]})
     publicado = publicar(destino, estado, pessoas_time, config, sal=sal, hoje=carregado_em[:10],
@@ -2157,7 +2208,7 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
         estado["rodadas_consolidadas"].append(rid)
     gravar_estado(estado_arquivo, estado)
     shutil.rmtree(rodada)
-    if rid:  # a pasta saiu: o id sai também (se esta gravação falhar, a próxima consolidação o tira)
+    if rid:  # the folder is gone: the id goes too (if this write fails, the next consolidation removes it)
         estado["rodadas_consolidadas"].remove(rid)
         gravar_estado(estado_arquivo, estado)
     return {**conta, "classes": classes, "sem_classificacao": sem_classe, "juntados_na_rodada": juntados,
@@ -2168,11 +2219,12 @@ def consolidar(rodada: Path, destino, estado_arquivo: Path, sal, nomes_catalogo,
 
 def republicar(restrito: Path, destino, config: dict | None = None, sal=None, hoje: str | None = None,
                congela_dias: int | None = None) -> dict:
-    """Reconta do estado e publica, fora da consolidação. Sem estado, nada. Só contagens.
+    """Recounts from the state and publishes, outside the consolidation. Without a state, nothing. Counts only.
 
-    Fase 7 ("limpar e atrasar", decisão do dono do produto): o job não a chama mais depois do apagar (era o pessoas-4
-    da auditoria 0.12.2), porque a publicação só do apagar, comparada com a anterior, isolaria a pessoa. A conta sem
-    ela sai na consolidação seguinte, junto com o que ela traz. Fica para os testes e para um uso manual do admin."""
+    Phase 7 ("clean and delay", product owner decision): the job no longer calls it after the erase (that was
+    pessoas-4 of the 0.12.2 audit), because a publication of the erase alone, compared with the previous one, would
+    isolate the person. The count without them goes out at the next consolidation, together with what it brings. It
+    stays for the tests and for a manual use by the admin."""
     caminho = arquivo_do_estado(restrito)
     if not caminho.is_file():
         return {}
@@ -2185,11 +2237,11 @@ def republicar(restrito: Path, destino, config: dict | None = None, sal=None, ho
 
 
 def tirar_pessoas(restrito: Path, pessoa_ids) -> int:
-    """O apagar no restrito (a junção chama junto do `custo_rodada.tirar_pessoas`): tira as pessoas da amostra
-    acumulada dos alertas (no todo e por mês, I1) e apaga a rodada ainda não consolidada que tem conversa delas, com
-    as conversas dos outros (o lado seguro). Devolve quantas rodadas saíram e as conta no estado, para o resumo da
-    próxima consolidação (I4). As ocorrências saem pelo `DO_APAGAR`; a próxima publicação reconta e arruma os
-    rascunhos (I2)."""
+    """The erase in the restricted storage (the merge calls it together with `custo_rodada.tirar_pessoas`):
+    removes the people from the accumulated alert sample (overall and per month, I1) and deletes any not yet
+    consolidated round that has a conversation of theirs, with the others' conversations (the safe side). Returns how
+    many rounds were removed and counts them in the state, for the summary of the next consolidation (I4). The
+    occurrences leave through `DO_APAGAR`; the next publication recounts and tidies the drafts (I2)."""
     fora, n = set(pessoa_ids), 0
     base = Path(restrito) / "descoberta" / "rodadas"
     for rodada in (sorted(base.iterdir()) if base.is_dir() else ()):

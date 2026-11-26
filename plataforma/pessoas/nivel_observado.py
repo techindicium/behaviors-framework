@@ -1,28 +1,30 @@
-"""A regra do nível observado (M26, frente 1c; D99, a D-P24 da spec). Código num lugar só: o `perfil.py` a usa na
-sessão, sobre o `pratica/1`, e o módulo, sobre a tabela `person_behavior_observation`, também num cliente sem o BEP.
+"""The observed level rule (M26, front 1c; D99, the spec's D-P24). The logic lives in one place: `perfil.py` uses it
+in the session, over `pratica/1`, and the module, over the `person_behavior_observation` table, also at a client
+without the BEP.
 
-A regra é a da spec, §3.1, "A regra do nível observado, em casos", com um aperto (N1, abaixo):
-  - **entrada:** as linhas da pessoa na janela de 90 dias antes da data do cálculo (`em - 90 dias <= dia <= em`).
-    Contam só as ocorrências confirmadas, não conduzidas, de behavior `medido`, com veredito `true` ou `false`. Uma
-    conversa julgada é uma conversa com pelo menos uma linha na janela, qualquer que seja o veredito (no módulo,
-    também a que só está em `judged_conversation`, pelo parâmetro `conversas`);
-  - **situação:** `sem_medidos` quando o catálogo não tem behavior `medido` (vence as outras); `completa` com 6
-    conversas julgadas ou mais em 3 semanas ISO diferentes ou mais; `parcial` com 2 ou mais que não fecham a completa;
-    `poucos_dados` com menos de 2;
-  - **contado:** o behavior com gatilho em 3 conversas ou mais (`completa`) ou em 2 ou mais (`parcial`).
-    **Praticado:** `true` em 2/3 ou mais das ocorrências dele. **Oportunidade sustentada:** só no behavior contado
-    (N1, decisão da orquestradora, que aperta a letra da §3.1: um `false` isolado, sem amostra para contar, não derruba
-    o nível), `false` em mais da metade das últimas 5 conversas com gatilho dele (ou das que houver); a conversa tem
-    `false` quando tem ao menos uma ocorrência `false`, e as últimas são as mais recentes pelo dia (e pelo id, no
-    empate);
-  - **retrato OK para N** (1 ou 2): pelo menos 2 behaviors de nível N contados, todos os contados de nível N
-    praticados, e nenhum behavior de nível até N em oportunidade sustentada;
-  - **valor:** nulo ("sem evidência"); 1 com retrato OK para 1; 2 com OK para 1 e para 2; nunca 3 nem 4. Em
-    `sem_medidos` e `poucos_dados`, nulo. O `parcial` só se mostra: `valor_para_subida` o ignora.
+The rule is the spec's, §3.1, "A regra do nível observado, em casos", with one tightening (N1, below):
+  - **input:** the person's rows in the 90-day window before the calculation date (`em - 90 dias <= dia <= em`).
+    Only confirmed, non-guided occurrences of a `medido` behavior count, with verdict `true` or `false`. A judged
+    conversation is a conversation with at least one row in the window, whatever the verdict (in the module, also
+    one that is only in `judged_conversation`, through the `conversas` parameter);
+  - **situation:** `sem_medidos` when the catalog has no `medido` behavior (beats the others); `completa` with 6
+    judged conversations or more in 3 different ISO weeks or more; `parcial` with 2 or more that do not make the
+    complete one; `poucos_dados` with fewer than 2;
+  - **counted:** the behavior with a trigger in 3 conversations or more (`completa`) or in 2 or more (`parcial`).
+    **Practiced:** `true` in 2/3 or more of its occurrences. **Sustained opportunity:** only in a counted behavior
+    (N1, the orchestrator's decision, which tightens the letter of §3.1: an isolated `false`, without a sample to
+    count, does not bring the level down), `false` in more than half of its last 5 conversations with a trigger (or
+    of those there are); the conversation has `false` when it has at least one `false` occurrence, and the last ones
+    are the most recent by day (and by id, on a tie);
+  - **portrait OK for N** (1 or 2): at least 2 counted behaviors of level N, all counted ones of level N
+    practiced, and no behavior of level up to N in sustained opportunity;
+  - **value:** null ("sem evidência"); 1 with portrait OK for 1; 2 with OK for 1 and for 2; never 3 or 4. In
+    `sem_medidos` and `poucos_dados`, null. `parcial` is only shown: `valor_para_subida` ignores it.
 
-O `medido` provisório (`gabarito: nao_validado`) conta como `medido`; quem mostra a marca é o relatório e o retrato.
+The provisional `medido` (`gabarito: nao_validado`) counts as `medido`; the report and the portrait show the mark.
 
-É uma das seis peças que o pacote leva (D76): só biblioteca padrão. Não depende do relógio: a data vem do chamador.
+It is one of the six pieces the package carries (D76): standard library only. It does not depend on the clock: the
+date comes from the caller.
 """
 
 from __future__ import annotations
@@ -38,7 +40,7 @@ CONVERSAS_PARCIAL = 2
 GATILHO_COMPLETA = 3
 GATILHO_PARCIAL = 2
 ULTIMAS = 5
-# os dois vocabulários: o do `pratica/1` (true, false, na) e o da tabela (practiced, missed, na)
+# the two vocabularies: the one of `pratica/1` (true, false, na) and the table's (practiced, missed, na)
 _VEREDITO = {"true": "true", "false": "false", "na": "na", "practiced": "true", "missed": "false"}
 
 
@@ -47,9 +49,9 @@ def _dia(valor) -> date:
 
 
 def _normalizar(linha: dict) -> dict:
-    """Uma linha de `pratica/1` (`conversa`, `em`, `behavior`, `veredito`, `conduzida`) ou de
-    `person_behavior_observation` (`conversation_id`, `day`, `behavior`, `verdict`, `guided`; toda linha da tabela
-    já é confirmada) no mesmo formato."""
+    """A row of `pratica/1` (`conversa`, `em`, `behavior`, `veredito`, `conduzida`) or of
+    `person_behavior_observation` (`conversation_id`, `day`, `behavior`, `verdict`, `guided`; every row of the table
+    is already confirmed) in the same format."""
     if "conversation_id" in linha:
         return {"conversa": linha["conversation_id"], "behavior": linha["behavior"], "dia": _dia(linha["day"]),
                 "veredito": _VEREDITO.get(str(linha.get("verdict"))), "conduzida": linha.get("guided") is True,
@@ -63,20 +65,19 @@ def _normalizar(linha: dict) -> dict:
 
 
 def _catalogo(catalogo) -> dict[str, dict]:
-    """{behavior: {nivel_esperado, estado}}, da lista do `catalogo.carregar` ou de um dicionário."""
+    """{behavior: {nivel_esperado, estado}}, from the `catalogo.carregar` list or from a dictionary."""
     if isinstance(catalogo, dict):
         return {b: {"nivel_esperado": int(c["nivel_esperado"]), "estado": c["estado"]} for b, c in catalogo.items()}
     return {c["name"]: {"nivel_esperado": int(c["nivel_esperado"]), "estado": c["estado"]} for c in catalogo}
 
 
 def calcular(linhas, catalogo, em, janela_dias: int = JANELA_DIAS, conversas=None) -> dict:
-    """O nível observado de uma pessoa em `em` (`AAAA-MM-DD`): {valor, situacao, calculado_em, regra_versao,
-    conversas_na_janela, semanas, por_behavior}. `por_behavior` só tem os behaviors `medido`.
+    """The observed level of a person at `em` (`AAAA-MM-DD`): {valor, situacao, calculado_em, regra_versao,
+    conversas_na_janela, semanas, por_behavior}. `por_behavior` only has the `medido` behaviors.
 
-    `conversas`: no módulo, as linhas de `judged_conversation` da pessoa (`conversation_id`, `day`). A tabela de
-    ocorrências
-    só tem as confirmadas, e a conversa julgada sem ocorrência confirmada contaria na sessão (o `pratica/1` traz a
-    linha) e não no módulo; com `conversas`, os dois lados contam a mesma janela."""
+    `conversas`: in the module, the person's `judged_conversation` rows (`conversation_id`, `day`). The occurrences
+    table only has the confirmed ones, and a judged conversation without a confirmed occurrence would count in the session
+    (`pratica/1` brings the row) and not in the module; with `conversas`, both sides count the same window."""
     em_d = _dia(em)
     cat = _catalogo(catalogo)
     medidos = sorted(b for b, c in cat.items() if c["estado"] == "medido")
@@ -103,7 +104,7 @@ def calcular(linhas, catalogo, em, janela_dias: int = JANELA_DIAS, conversas=Non
     for b in medidos:
         ocs = [n for n in na_janela if n["behavior"] == b and n["confirmada"] and not n["conduzida"]
                and n["veredito"] in ("true", "false")]
-        com_gatilho: dict = {}  # conversa → (dia, tem false)
+        com_gatilho: dict = {}  # conversation → (day, has false)
         for o in ocs:
             dia, falso = com_gatilho.get(o["conversa"], (o["dia"], False))
             com_gatilho[o["conversa"]] = (min(dia, o["dia"]), falso or o["veredito"] == "false")
@@ -128,5 +129,5 @@ def calcular(linhas, catalogo, em, janela_dias: int = JANELA_DIAS, conversas=Non
 
 
 def valor_para_subida(resultado: dict) -> int | None:
-    """O valor que a regra de subida pode usar: só o da amostra completa. O `parcial` só se mostra (D-P24)."""
+    """The value the promotion rule may use: only that of the complete sample. `parcial` is only shown (D-P24)."""
     return resultado["valor"] if resultado.get("situacao") == "completa" else None

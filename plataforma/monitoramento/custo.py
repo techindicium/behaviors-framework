@@ -1,18 +1,19 @@
-"""O custo de um uso de modelo pela tabela de preços da Instalação (D106): a única conta de preço da Plataforma, usada
-pelo job das tabelas da conduta e dos projetos e pelo job das tabelas de pessoas.
+"""The cost of a model usage by the Installation price table (D106): the Platform's only price calculation, used
+by the job for the conduct and project tables and by the job for the people tables.
 
-- **A tabela** é o `precos/1` da base da Instalação (`base/precos.json`, da c7), já lida pelo job: os cinco preços
-  por modelo, em dólar por milhão de tokens, a versão, a vigência e o câmbio (reais por dólar). Este arquivo não lê
-  arquivo nenhum: recebe o objeto.
-- **`A_CONFIRMAR`** no lugar de um preço, ou o modelo fora da tabela, deixa vazio o custo daquela linha; os tokens
-  ficam. O câmbio em `A_CONFIRMAR` deixa vazios os reais, e os dólares ficam. Sem tabela, todo custo fica vazio.
-- **O valor é o do preço de API da tabela, não a fatura.** Os multiplicadores do pedido (o modo rápido, a inferência
-  só num país) e a faixa de preço por tamanho do pedido ficam de fora (README da base); por isso, quando a fonte traz o
-  custo dela (`custo_usd_fonte`), ele vai ao lado, e `diverge_da_fonte` marca a diferença acima do limiar (padrão
-  10%) e acima de US$ 0,01 (abaixo disso é arredondamento; X6 da 7a).
-- **A economia do cache** (`economia_cache_usd` e `economia_cache_brl`) é líquida: o que o cache lido poupou em
-  relação ao preço de entrada, menos o que a gravação no cache custou a mais que a entrada. Pode sair negativa (o
-  cache gravado e pouco lido). Em dólar, fica de pé sem o câmbio.
+- **The table** is the `precos/1` from the Installation base (`base/precos.json`, from c7), already read by the job:
+  the five prices per model, in dollars per million tokens, the version, the validity and the exchange rate (reais
+  per dollar). This file reads no file at all: it receives the object.
+- **`A_CONFIRMAR`** in place of a price, or a model outside the table, leaves the cost of that row empty; the tokens
+  stay. The exchange rate as `A_CONFIRMAR` leaves the reais empty, and the dollars stay. Without a table, every cost
+  stays empty.
+- **The value is the table's API price, not the invoice.** The request multipliers (fast mode, inference in a single
+  country) and the price tier by request size are left out (base README); so, when the source carries its own cost
+  (`custo_usd_fonte`), it goes alongside, and `diverge_da_fonte` flags a difference above the threshold (default
+  10%) and above US$ 0.01 (below that it is rounding; X6 of 7a).
+- **The cache savings** (`economia_cache_usd` and `economia_cache_brl`) are net: what the cache read saved relative
+  to the input price, minus what the cache write cost beyond the input. It can come out negative (cache written and
+  little read). In dollars, it stands without the exchange rate.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ A_CONFIRMAR = "A_CONFIRMAR"
 PRECOS = ("entrada", "saida", "cache_lido", "cache_gravado_5m", "cache_gravado_1h")
 TOKENS = ("tokens_entrada", "tokens_saida", "tokens_cache_lido", "tokens_cache_gravado_5m", "tokens_cache_gravado_1h")
 PARTES_BRL = ("custo_entrada_brl", "custo_saida_brl", "custo_cache_lido_brl", "custo_cache_gravado_brl")
-# as colunas de custo, iguais em todas as tabelas de custo (projeto_custo, as revisões e load_cost, nesta com os nomes em inglês)
+# the cost columns, the same in every cost table (projeto_custo, the reviews and load_cost, the latter with English names)
 COLUNAS = (("modelo",) + TOKENS + ("custo_usd",) + PARTES_BRL +
            ("custo_brl", "economia_cache_usd", "economia_cache_brl", "precos_versao", "cambio", "custo_usd_fonte",
             "diverge_da_fonte"))
@@ -35,11 +36,11 @@ CASAS = 6
 
 
 class TabelaRecusada(ValueError):
-    """O `precos/1` fora do formato. A mensagem diz o campo, nunca o valor."""
+    """The `precos/1` outside the format. The message states the field, never the value."""
 
 
 def _valor(v, onde: str):
-    """O número não negativo, ou None para `A_CONFIRMAR`."""
+    """The non-negative number, or None for `A_CONFIRMAR`."""
     if v == A_CONFIRMAR:
         return None
     if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
@@ -48,7 +49,7 @@ def _valor(v, onde: str):
 
 
 def conferir_precos(tabela) -> dict | None:
-    """A tabela normalizada, {versao, vigencia, cambio, modelos: {id: {preço: float ou None}}}, ou None sem tabela."""
+    """The normalized table, {versao, vigencia, cambio, modelos: {id: {preço: float or None}}}, or None without a table."""
     if tabela is None:
         return None
     if not isinstance(tabela, dict) or tabela.get("esquema") != ESQUEMA:
@@ -75,8 +76,8 @@ def _r(x):
 
 
 def diverge(calculado, da_fonte, limiar: float = DIVERGENCIA) -> bool | None:
-    """Verdadeira quando o custo da fonte difere do calculado em mais do `limiar` (fração; padrão 10%) e em mais de
-    US$ 0,01; None quando falta um dos dois."""
+    """True when the source cost differs from the computed one by more than `limiar` (fraction; default 10%) and by
+    more than US$ 0.01; None when one of the two is missing."""
     if calculado is None or da_fonte is None:
         return None
     diferenca = abs(da_fonte - calculado)
@@ -84,8 +85,8 @@ def diverge(calculado, da_fonte, limiar: float = DIVERGENCIA) -> bool | None:
 
 
 def custo(uso: dict, precos: dict | None, limiar: float = DIVERGENCIA) -> dict:
-    """As colunas de custo de um uso ({modelo, os cinco tokens, custo_usd_fonte?}), pela tabela já conferida.
-    `limiar` é o do `diverge_da_fonte` (a configuração da Instalação)."""
+    """The cost columns of a usage ({modelo, the five tokens, custo_usd_fonte?}), by the already checked table.
+    `limiar` is the one for `diverge_da_fonte` (the Installation configuration)."""
     linha = {"modelo": uso.get("modelo"), **{t: uso.get(t) for t in TOKENS},
              **{c: None for c in COLUNAS if c != "modelo" and c not in TOKENS}}
     linha["custo_usd_fonte"] = _r(uso.get("custo_usd_fonte"))
@@ -114,12 +115,12 @@ def custo(uso: dict, precos: dict | None, limiar: float = DIVERGENCIA) -> dict:
     return linha
 
 
-K_MINIMO = 5  # a supressão da 3c (k = 5): a célula com menos que isso de projetos ou de pessoas não mostra valor
-FOLGA_DIAS = 7  # X2 da 7a: o total do mês sai só depois de o mês fechar, com esta folga, e daí não muda
+K_MINIMO = 5  # 3c suppression (k = 5): a cell with fewer projects or people than this shows no value
+FOLGA_DIAS = 7  # X2 of 7a: the month total comes out only after the month closes, with this slack, and then does not change
 
 
 def mes_de(texto) -> str:
-    """O primeiro dia do mês de uma data ou data e hora ISO (`AAAA-MM-01`)."""
+    """The first day of the month of an ISO date or date-time (`AAAA-MM-01`)."""
     return str(texto)[:7] + "-01"
 
 
@@ -134,12 +135,12 @@ def _segundos(texto) -> float:
 
 
 def publicavel(mes: str, agora, folga_dias: int = FOLGA_DIAS) -> bool:
-    """O mês M sai a partir do dia `folga_dias` de M+1 (X2)."""
+    """Month M comes out from day `folga_dias` of M+1 onwards (X2)."""
     return _segundos(agora) >= _segundos(proximo_mes(mes) + "T00:00:00+00:00") + folga_dias * 86400
 
 
 def faixa(n: int) -> str:
-    """A contagem publicada, pela R5 da 3c: `<5`, `5-9`, `10-19` ou o número de 20 em diante."""
+    """The published count, by R5 of 3c: `<5`, `5-9`, `10-19` or the number from 20 on."""
     if n < K_MINIMO:
         return "<5"
     if n < 10:
@@ -150,13 +151,13 @@ def faixa(n: int) -> str:
 
 
 def suprimir(linha: dict) -> dict:
-    """A linha de custo sem valor: os tokens e os custos vazios. O modelo, a versão e o câmbio ficam."""
+    """The cost row with no value: tokens and costs empty. The model, the version and the exchange rate stay."""
     fica = ("modelo", "precos_versao", "cambio")
     return {c: (v if c in fica or c not in COLUNAS else None) for c, v in linha.items()}
 
 
 def somar(usos) -> dict:
-    """Os tokens e o custo da fonte somados; um token vazio em qualquer uso deixa o total vazio (não se completa)."""
+    """The tokens and the source cost summed; an empty token in any usage leaves the total empty (it is not filled in)."""
     total = {t: 0 for t in TOKENS}
     total["custo_usd_fonte"] = 0.0
     for u in usos:

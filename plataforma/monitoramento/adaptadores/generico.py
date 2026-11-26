@@ -1,31 +1,34 @@
-"""Adaptador genérico guiado por um mapeamento: a telemetria em arquivos JSON ou JSONL numa pasta (fase 3 do framework).
+"""Generic adapter guided by a mapping: the telemetry in JSON or JSONL files in a folder (framework phase 3).
 
-Um destino novo se resolve com configuração, sem código. O mapeamento (`mapeamento-telemetria/1`, um JSON que a
-configuração da Instalação dá; o formato está em `plataforma/pessoas/FORMATO.md`, "O mapeamento da telemetria") diz:
-- **onde estão os eventos:** a pasta (`origem.pasta`, ou o parâmetro `pasta`) e o padrão dos arquivos
-  (`origem.arquivos`, padrão `*.jsonl`); `.jsonl` e `.ndjson` são um objeto por linha, `.json` é um valor só (ou um
-  objeto por linha, como o exportador de arquivo de um coletor grava). Com `lista`, a lista de eventos fica naquele
-  caminho dentro de cada objeto;
-- **qual campo é o quê** (`campos`), cada um um caminho com `/` entre as chaves (`attributes/session.id`):
-  - `sessao`, `hora` e `pessoa` (um caminho ou uma lista; a primeira que vier é a do registro) são obrigatórios;
-  - ou `papel` (com `papeis`: `{pessoa: [...], ia: [...], ferramenta: [...]}`, os valores do campo para cada papel)
-    ou `evento` (o nome do evento já como a telemetria do Claude o diz: `user_prompt`, `assistant_response`...);
-  - opcionais: `texto`, `ferramenta`, `entrada`, `saida`, `sucesso`, `sequencia`, `superficie`, `atributos` (um objeto
-    que passa inteiro aos atributos do registro) e `extras` (`{atributo: caminho}`, por exemplo `tool_use_id`);
-- **a hora** (`hora`): `iso` (ISO 8601 com fuso; o padrão), `unix_s`, `unix_ms` ou `unix_ns`;
-- **a superfície** (`superficie`): `{fixa: code}` ou `{valores: {<valor do campo>: code|cowork}}`.
+A new destination is solved with configuration, with no new program. The mapping (`mapeamento-telemetria/1`, a JSON
+that the Installation configuration gives; the format is in `plataforma/pessoas/FORMATO.md`, "O mapeamento da
+telemetria") states:
+- **where the events are:** the folder (`origem.pasta`, or the `pasta` parameter) and the file pattern
+  (`origem.arquivos`, default `*.jsonl`); `.jsonl` and `.ndjson` are one object per line, `.json` is a single value (or
+  one object per line, as a collector's file exporter writes). With `lista`, the list of events is at that path inside
+  each object;
+- **which field is what** (`campos`), each a path with `/` between the keys (`attributes/session.id`):
+  - `sessao`, `hora` and `pessoa` (a path or a list; the first one present is the record's) are required;
+  - either `papel` (with `papeis`: `{pessoa: [...], ia: [...], ferramenta: [...]}`, the field values for each role)
+    or `evento` (the event name already as the Claude telemetry states it: `user_prompt`, `assistant_response`...);
+  - optional: `texto`, `ferramenta`, `entrada`, `saida`, `sucesso`, `sequencia`, `superficie`, `atributos` (an object
+    passed whole to the record attributes) and `extras` (`{atributo: caminho}`, for example `tool_use_id`);
+- **the time** (`hora`): `iso` (ISO 8601 with time zone; the default), `unix_s`, `unix_ms` or `unix_ns`;
+- **the surface** (`superficie`): `{fixa: code}` or `{valores: {<valor do campo>: code|cowork}}`.
 
-O papel vira o evento que o núcleo (`telemetria.montar`) entende: a pessoa é `user_prompt` (o texto em `prompt`), a IA
-é `assistant_response` (em `response`), a ferramenta é `tool_result` (o nome em `tool_name`, a entrada em `tool_input`,
-a saída em `output`, o sucesso em `success`). O papel fora da lista vira `outro`, que o núcleo conta e deixa de fora.
+The role becomes the event the core (`telemetria.montar`) understands: the person is `user_prompt` (the text in
+`prompt`), the AI is `assistant_response` (in `response`), the tool is `tool_result` (the name in `tool_name`, the
+input in `tool_input`, the output in `output`, the success in `success`). A role outside the list becomes `outro`,
+which the core counts and leaves out.
 
-Regras:
-- só lê a pasta dada, e só os arquivos dela com as extensões acima (o que aponta para fora da pasta derruba a leitura);
-  não lê credencial, não escreve nada, não imprime nada;
-- os arquivos são lidos uma vez por objeto (uma carga) e ficam na memória dele: a listagem devolve só as sessões da
-  identidade pedida (o filtro do cadastro), e a busca só a sessão pedida;
-- registro sem sessão é de outro sinal e fica de fora; registro com sessão e sem hora legível falha alto;
-- nenhuma mensagem de erro leva valor de campo: só o arquivo e a linha.
+Rules:
+- it only reads the given folder, and only its files with the extensions above (anything pointing outside the folder
+  brings the reading down); it reads no credential, writes nothing, prints nothing;
+- the files are read once per object (one load) and stay in its memory: the listing returns only the sessions of the
+  requested identity (the registry filter), and the fetch only the requested session;
+- a record without a session belongs to another signal and stays out; a record with a session and no readable time
+  fails loudly;
+- no error message carries a field value: only the file and the line.
 """
 
 from __future__ import annotations
@@ -47,7 +50,7 @@ CHAVES = ("esquema", "descricao", "origem", "lista", "campos", "papeis", "hora",
 CAMPOS = ("sessao", "pessoa", "hora", "papel", "evento", "texto", "ferramenta", "entrada", "saida", "sucesso",
           "sequencia", "superficie", "atributos", "extras")
 OBRIGATORIOS = ("sessao", "pessoa", "hora")
-# o papel → (o evento do núcleo, o atributo do texto)
+# the role → (the core event, the text attribute)
 EVENTO_DO_PAPEL = {"pessoa": ("user_prompt", "prompt"), "ia": ("assistant_response", "response"),
                    "ferramenta": ("tool_result", "output")}
 OUTRO = "outro"
@@ -56,7 +59,7 @@ _DIVISOR = {"unix_s": 1, "unix_ms": 1_000, "unix_ns": 1_000_000_000}
 
 
 class MapeamentoRecusado(ValueError):
-    """O mapeamento não pode ser usado como está. A mensagem diz a chave, nunca um valor de evento."""
+    """The mapping cannot be used as it is. The message states the key, never an event value."""
 
 
 def _caminho(valor, onde: str) -> tuple:
@@ -72,7 +75,7 @@ def _caminho(valor, onde: str) -> tuple:
 
 
 def conferir_mapeamento(m) -> dict:
-    """O mapeamento conferido e normalizado (os caminhos em tuplas). Fora do formato, `MapeamentoRecusado`."""
+    """The checked and normalized mapping (the paths as tuples). Outside the format, `MapeamentoRecusado`."""
     if not isinstance(m, dict) or m.get("esquema") != ESQUEMA:
         raise MapeamentoRecusado(f"o mapeamento precisa de esquema {ESQUEMA}")
     fora = sorted(set(m) - set(CHAVES))
@@ -103,7 +106,7 @@ def conferir_mapeamento(m) -> dict:
         v = campos.get(c)
         if v is None or c == "extras":
             continue
-        if c == "pessoa":  # um caminho, ou uma lista de caminhos (cada um com / entre as chaves)
+        if c == "pessoa":  # one path, or a list of paths (each with / between the keys)
             lista = v if isinstance(v, list) else [v]
             if not lista or not all(isinstance(x, str) for x in lista):
                 raise MapeamentoRecusado("campos.pessoa: um caminho, ou uma lista de caminhos")
@@ -144,7 +147,7 @@ def conferir_mapeamento(m) -> dict:
 
 
 def pegar(obj, caminho: tuple):
-    """O valor no caminho, ou None. A chave numérica num nível que é lista é o índice."""
+    """The value at the path, or None. A numeric key at a level that is a list is the index."""
     atual = obj
     for parte in caminho:
         if isinstance(atual, dict):
@@ -159,7 +162,7 @@ def pegar(obj, caminho: tuple):
 
 
 def hora_de(valor, formato: str, onde: str) -> datetime:
-    """A hora do registro, em UTC. Fora do formato, `RespostaForaDoFormato` (sem o valor)."""
+    """The record time, in UTC. Outside the format, `RespostaForaDoFormato` (without the value)."""
     try:
         if formato == "iso":
             return ler_hora(valor, onde)
@@ -193,7 +196,7 @@ class Adaptador(Fonte):
     def __repr__(self) -> str:
         return f"Adaptador({self.nome})"
 
-    # ------------------------------------------------------------------------------------------ a leitura
+    # ------------------------------------------------------------------------------------------ reading
 
     def _arquivos(self) -> list:
         if not self.pasta.is_dir():
@@ -212,7 +215,7 @@ class Adaptador(Fonte):
 
     @staticmethod
     def _valores_do_arquivo(p: Path, rel: str):
-        """(objeto, ref) de cada valor JSON do arquivo."""
+        """(object, ref) of each JSON value in the file."""
         try:
             texto = p.read_bytes().decode("utf-8-sig")
         except UnicodeDecodeError:
@@ -222,7 +225,7 @@ class Adaptador(Fonte):
                 yield json.loads(texto), f"{rel}:1"
                 return
             except ValueError:
-                pass  # um objeto por linha, como o exportador de arquivo grava
+                pass  # one object per line, as the file exporter writes
         for n, linha in enumerate(texto.splitlines(), 1):
             if not linha.strip():
                 continue
@@ -232,7 +235,7 @@ class Adaptador(Fonte):
                 raise RespostaForaDoFormato(f"{rel}:{n}: a linha não é JSON") from None
 
     def itens(self, obj, ref: str):
-        """(evento, ref) de cada evento de um valor JSON do arquivo. O adaptador de um formato próprio troca isto."""
+        """(event, ref) of each event in a JSON value of the file. The adapter for a format of its own replaces this."""
         if self.mapa["lista"] is not None:
             obj = pegar(obj, self.mapa["lista"])
             if obj is None:
@@ -262,7 +265,7 @@ class Adaptador(Fonte):
         c = self.mapa["campos"]
         sessao = pegar(item, c["sessao"])
         if sessao is None or (isinstance(sessao, str) and not sessao.strip()):
-            return None  # outro sinal (métrica, log sem sessão): fica de fora
+            return None  # another signal (metric, log without a session): stays out
         if not isinstance(sessao, (str, int)) or isinstance(sessao, bool):
             raise RespostaForaDoFormato(f"{ref}: a sessão não é um texto")
         sessao = str(sessao).strip()
@@ -311,20 +314,21 @@ class Adaptador(Fonte):
                     "sequencia": seq}
         return {"sessao": sessao, "em": em, "identidades": identidades, "superficie": sup, "registro": registro}
 
-    # ------------------------------------------------------------------------------------------ as operações
+    # ------------------------------------------------------------------------------------------ the operations
 
     @staticmethod
     def _um_dono_so(rs: list) -> bool:
-        """Se os registros da sessão são de uma pessoa só, olhando todos os campos de pessoa juntos (crítica da fase
-        7; antes, campo a campo):
-        - cada campo tem no máximo um valor;
-        - os registros com pessoa se ligam por um valor em comum no mesmo campo (o e-mail num, o e-mail e a conta
-          noutro): dois grupos sem ligação (a pessoa A em `user.email` e a B só em `enduser.id`) são duas pessoas;
-        - a fala da pessoa sem nenhum campo de pessoa não se sabe de quem é: a sessão não tem um dono só.
-        O registro sem pessoa que não é a fala da pessoa (a resposta da IA, a ferramenta, o custo) fica na sessão: é
-        assim que a maioria das exportações grava a resposta, e ela não traz o texto de outra pessoa."""
+        """Whether the session records belong to a single person, looking at all person fields together (phase 7
+        review; before, field by field):
+        - each field has at most one value;
+        - the records with a person are linked by a value in common in the same field (the e-mail in one, the e-mail
+          and the account in another): two groups with no link (person A in `user.email` and B only in `enduser.id`)
+          are two people;
+        - the person's words with no person field at all cannot be attributed: the session does not have a single owner.
+        A record with no person that is not the person's words (the AI answer, the tool, the cost) stays in the
+        session: that is how most exports write the answer, and it does not carry another person's text."""
         por_campo: dict = {}
-        grupos: list[set] = []  # cada grupo: os (campo, chave) que se ligam
+        grupos: list[set] = []  # each group: the (field, key) pairs that are linked
         for r in rs:
             nos = {(i, chave_de_identidade(v)) for i, v in enumerate(r["identidades"]) if v is not None}
             if not nos:
@@ -341,9 +345,9 @@ class Adaptador(Fonte):
         return all(len(v) <= 1 for v in por_campo.values()) and len(grupos) <= 1
 
     def listar_sessoes_do_usuario(self, identidade, inicio, fim) -> list:
-        """As sessões da identidade com registro na janela. O dono é o valor do registro; a sessão que não é de uma
-        pessoa só (`_um_dono_so`: dois valores num campo, duas pessoas em campos diferentes sem ligação, ou a fala da
-        pessoa sem campo de pessoa) sai com `identidade` nula (o núcleo a deixa de fora)."""
+        """The sessions of the identity with records in the window. The owner is the record value; a session that does
+        not belong to a single person (`_um_dono_so`: two values in a field, two people in different fields with no
+        link, or the person's words with no person field) comes out with a null `identidade` (the core leaves it out)."""
         alvo = chave_de_identidade(identidade)
         if alvo is None:
             return []
@@ -353,7 +357,7 @@ class Adaptador(Fonte):
             por_sessao.setdefault(r["sessao"], []).append(r)
         saida = []
         for sessao, rs in sorted(por_sessao.items()):
-            donos = [dict() for _ in self.mapa["campos"]["pessoa"]]  # campo → {chave: valor como veio}
+            donos = [dict() for _ in self.mapa["campos"]["pessoa"]]  # field → {key: value as it came}
             for r in rs:
                 for i, v in enumerate(r["identidades"]):
                     if v is not None:
@@ -369,11 +373,11 @@ class Adaptador(Fonte):
         return saida
 
     def buscar_registros(self, sessao_claude, inicio, fim, superficie) -> list:
-        """Os registros da sessão pedida (o núcleo confere a janela e a sessão de cada um)."""
+        """The records of the requested session (the core checks the window and the session of each one)."""
         return [dict(r["registro"]) for r in self._todos() if r["sessao"] == sessao_claude]
 
     def listar_registros_por_evento(self, evento, inicio, fim) -> list:
-        """Os registros de um evento, de todas as sessões, na janela (para o `uso.chamadas_de_skill`)."""
+        """The records of one event, from all sessions, in the window (for `uso.chamadas_de_skill`)."""
         ini, fi = ler_hora(inicio, "início da janela"), ler_hora(fim, "fim da janela")
         nome = str(evento).rsplit(".", 1)[-1]
         return [dict(r["registro"]) for r in self._todos()
@@ -381,5 +385,5 @@ class Adaptador(Fonte):
 
 
 def hora_iso_fina(d: datetime) -> str:
-    """ISO 8601 em UTC com os milissegundos: a ordem dos eventos de um mesmo segundo não se perde."""
+    """ISO 8601 in UTC with milliseconds: the order of events within the same second is not lost."""
     return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.") + f"{d.microsecond // 1000:03d}Z"

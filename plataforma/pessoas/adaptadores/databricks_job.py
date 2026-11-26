@@ -1,38 +1,42 @@
-"""O ponto de entrada do job das tabelas de pessoas no Databricks (exemplo da Instalação da Indicium; definição em
-`instalacao/capacitacao-carga/databricks.yml`). Roda o `job.rodar` com o destino Databricks e a sessão Spark do job.
+"""The entry point of the people tables job on Databricks (example from the Indicium Installation; definition in
+`instalacao/capacitacao-carga/databricks.yml`). Runs `job.rodar` with the Databricks destination and the job's Spark
+session.
 
-- **Sem segredo, fora da prática:** a credencial é a do próprio job.
-- **D115, a prática:** com `--pratica-repo`, o job lê a branch da prática (`--pratica-branch`) do repositório do
-  registro pela `origem_github.py`. Do cofre (`--segredo-escopo`), duas chaves que só o admin grava: o token de
-  leitura (`--segredo-token`), que fica no ambiente só durante a carga e sai num `finally`, e o sal do pseudônimo
-  (`--segredo-sal`), passado direto ao `job.rodar`. Sem cadastro aqui, a dona do projeto entra só pela lista fechada
-  (`--pratica-contas`, um JSON conta → identidade num volume, com o OK do dono do produto). O módulo não tem aceite
-  (2026-11-25): o consentimento do lado do plugin é do plugin. Faltando algum, a prática não liga e o job falha antes
-  de ler.
-- **Texto livre desligado:** `--texto-livre` só aceita `nao` (o bundle o fixa); o adaptador recusa outro valor.
-- **`--em`:** a data do cálculo do nível observado; sem ela, o dia de hoje em UTC.
-- **Fase 5:** `--textos-individuais`, `--idioma` e `--termos-proibidos` (um `termos-proibidos/1` num volume, fora do
-  git, que vai à descoberta; o `para-job` da skill `configurar` o monta). Na crítica da fase 7, `--lista-local` (a
-  cópia da lista local da Instalação num volume, que o admin copia sem passar pela conversa): os nomes vão à máscara
-  da coleta e a lista inteira à conferência das sobras; fora do formato, o job falha antes de ler.
-- **3b:** `--restrito` (o volume do armazenamento restrito; vazio deixa a retenção e as conversas de fora),
-  `--retencao-historico-horas` (a retenção do histórico da Instalação; vale a maior entre ela e a da tabela),
-  `--teto-por-pessoa`, `--orcamento-conversas` e `--rejulgar`.
-- **Fase 3, a coleta:** `--cadastro` (o JSON da lista de pessoas num volume, `cadastro.AdaptadorArquivo`) e
-  `--telemetria` (o JSON da configuração da telemetria num volume: o adaptador, os parâmetros e, no genérico, o
-  mapeamento; `fontes/configuracao.py`). Com os dois, o job lista as sessões de quem está no cadastro e busca só essas;
-  a telemetria sem o cadastro não liga. O sal sai do cofre (`--segredo-escopo` e `--segredo-sal`) sempre que há
-  pessoa a pseudonimizar (o cadastro ou a prática). O `--manual` continua fora daqui.
-- **3b-custo:** `--precos` (a cópia do `base/precos.json` num volume; vazio deixa o custo vazio), `--folga-dias` e
+- **No secret, outside the practice:** the credential is the job's own.
+- **D115, the practice:** with `--pratica-repo`, the job reads the practice branch (`--pratica-branch`) of the registry
+  repository through `origem_github.py`. From the vault (`--segredo-escopo`), two keys only the admin writes: the read
+  token (`--segredo-token`), which stays in the environment only during the load and is removed in a `finally`, and
+  the pseudonym salt (`--segredo-sal`), passed directly to `job.rodar`. With no registry here, the project owner comes
+  in only through the closed list (`--pratica-contas`, a JSON account → identity in a volume, with the product owner's
+  OK). The module has no acceptance (2026-11-25): consent on the plugin side belongs to the plugin. If any is missing,
+  the practice does not turn on and the job fails before reading.
+- **Free text off:** `--texto-livre` only accepts `nao` (the bundle fixes it); the adapter refuses any other value.
+- **`--em`:** the date for computing the observed level; without it, today in UTC.
+- **Phase 5:** `--textos-individuais`, `--idioma` and `--termos-proibidos` (a `termos-proibidos/1` in a volume, outside
+  git, that goes to the discovery; the `para-job` of the `configurar` skill assembles it). In the phase 7 review,
+  `--lista-local` (the copy of the Installation local list in a volume, which the admin copies without going through
+  the conversation): the names go to the collection mask and the whole list to the leftover check; outside the
+  format, the job fails before reading.
+- **3b:** `--restrito` (the restricted storage volume; empty leaves retention and conversations out),
+  `--retencao-historico-horas` (the Installation history retention; the larger of it and the table's applies),
+  `--teto-por-pessoa`, `--orcamento-conversas` and `--rejulgar`.
+- **Phase 3, the collection:** `--cadastro` (the JSON of the people list in a volume, `cadastro.AdaptadorArquivo`) and
+  `--telemetria` (the JSON of the telemetry configuration in a volume: the adapter, the parameters and, for the generic
+  one, the mapping; `fontes/configuracao.py`). With both, the job lists the sessions of those in the registry and
+  fetches only those; telemetry without the registry does not turn on. The salt comes from the vault
+  (`--segredo-escopo` and `--segredo-sal`) whenever there is someone to pseudonymize (the registry or the practice).
+  `--manual` remains outside here.
+- **3b-custo:** `--precos` (the copy of `base/precos.json` in a volume; empty leaves the cost empty), `--folga-dias` and
   `--limiar-divergencia`.
-- **Fase 4, o modelo (ligado na junção das fases 3 a 6):** `--modelo` (o JSON da chave `modelo` da configuração num
-  volume: `modo`, `provedor`, `variavel_credencial`...; `modelo.conferir_config`) e `--segredo-modelo` (a chave, no
-  cofre de `--segredo-escopo`, da credencial do modelo). No modo `api`, a credencial sai do cofre e fica na variável
-  de ambiente que a configuração nomeia só durante a carga (sai num `finally`, como o token da prática); o juiz e a
-  descoberta rodam na carga, e o uso vai ao custo. Vazio, ou no modo `sessao`, nada muda: a rodada grava `sem_uso`.
-- **Saída:** o resumo do `job.rodar`, em JSON, só com contagens. Na falha, `CARGA: falhou (<fase>: <tipo>)` e o
-  código 2: o job aparece como falho. Do `ErroDoDestino` sai a mensagem, que é nossa (o rótulo da operação, o tipo e
-  os códigos do erro da plataforma); de qualquer outra exceção, só o tipo, nunca o texto.
+- **Phase 4, the model (turned on at the junction of phases 3 to 6):** `--modelo` (the JSON of the configuration's
+  `modelo` key in a volume: `modo`, `provedor`, `variavel_credencial`...; `modelo.conferir_config`) and
+  `--segredo-modelo` (the key, in the `--segredo-escopo` vault, of the model credential). In `api` mode, the
+  credential comes from the vault and stays in the environment variable the configuration names only during the load
+  (removed in a `finally`, like the practice token); the judge and the discovery run in the load, and the usage goes
+  to the cost. Empty, or in `sessao` mode, nothing changes: the run writes `sem_uso`.
+- **Output:** the `job.rodar` summary, in JSON, with counts only. On failure, `CARGA: falhou (<fase>: <tipo>)` and
+  exit status 2: the job shows as failed. From `ErroDoDestino` comes the message, which is ours (the operation label,
+  the type and the platform error codes); from any other exception, only the type, never the text.
 """
 
 from __future__ import annotations
@@ -46,8 +50,8 @@ from pathlib import Path
 
 
 def _este_arquivo() -> Path:
-    """O caminho deste arquivo. A tarefa Python do job roda o arquivo por `exec`, sem `__file__`; ali o caminho vem em
-    `sys.argv[0]`."""
+    """The path of this file. The job's Python task runs the file through `exec`, without `__file__`; there the path
+    comes in `sys.argv[0]`."""
     try:
         return Path(__file__).resolve()
     except NameError:
@@ -71,7 +75,7 @@ from adaptadores import origem_github  # noqa: E402
 from fontes import configuracao  # noqa: E402
 
 VAR_TOKEN = "BEP_PRATICA_TOKEN"
-# crítica da fase 7: as variáveis do ambiente do job nesta plataforma, que a credencial do modelo não pode tomar
+# phase 7 review: the job environment variables on this platform, which the model credential must not take over
 PREFIXOS_DA_PLATAFORMA = ("DATABRICKS_", "SPARK_", "PYSPARK_", "JAVA_", "HADOOP_", "MLFLOW_", "DB_")
 
 
@@ -85,39 +89,39 @@ def argumentos(argv=None):
     p.add_argument("--reler", choices=("sim", "nao"), default="nao")
     p.add_argument("--rejulgar", choices=("sim", "nao"), default="nao")
     p.add_argument("--texto-livre", choices=("nao",), default="nao")
-    # fase 5: a chave dos textos individuais (o trecho e o porquê; `nao` quando a Instalação promete só números) e o
-    # idioma das saídas; as duas são variáveis da implantação, e não da rodada
+    # phase 5: the individual texts key (the excerpt and the why; `nao` when the Installation promises numbers only) and
+    # the output language; both are deployment variables, not run variables
     p.add_argument("--textos-individuais", choices=("sim", "nao"), default="sim")
     p.add_argument("--idioma", choices=("pt", "en"), default="pt")
-    # crítica da fase 5: os termos proibidos da Instalação (`termos-proibidos/1`, num volume, fora do git), que vão à
-    # descoberta (`config['descoberta']`); vazio deixa só os códigos dos times. Variável da implantação
+    # phase 5 review: the Installation forbidden terms (`termos-proibidos/1`, in a volume, outside git), which go to the
+    # discovery (`config['descoberta']`); empty leaves only the team codes. Deployment variable
     p.add_argument("--termos-proibidos", default="")
-    # crítica da fase 7: a cópia da lista local (`mascara.lista_local`) num volume, fora do git; vai à máscara (os
-    # nomes) e à conferência das sobras da coleta (`config['nomes']` e `config['proibidos']`). Variável da implantação
+    # phase 7 review: the copy of the local list (`mascara.lista_local`) in a volume, outside git; it goes to the mask
+    # (the names) and to the collection leftover check (`config['nomes']` and `config['proibidos']`). Deployment variable
     p.add_argument("--lista-local", default="")
-    # 3b: o armazenamento restrito (um volume), a retenção do histórico que a Instalação informa, o teto e o orçamento
+    # 3b: the restricted storage (a volume), the history retention the Installation reports, the cap and the budget
     p.add_argument("--restrito")
     p.add_argument("--retencao-historico-horas", type=_inteiro)
     p.add_argument("--teto-por-pessoa", type=_inteiro)
     p.add_argument("--orcamento-conversas", type=_inteiro)
-    # 3b-custo (D106): a cópia do `base/precos.json` num volume (vazio deixa o custo vazio), a folga do mês e o limiar
+    # 3b-custo (D106): the copy of `base/precos.json` in a volume (empty leaves the cost empty), the month slack and the threshold
     p.add_argument("--precos")
     p.add_argument("--folga-dias", type=_inteiro)
     p.add_argument("--limiar-divergencia", type=_fracao)
-    # D115: a prática que o plugin publica no registro (vazio deixa a fonte fora)
+    # D115: the practice the plugin publishes in the registry (empty leaves the source out)
     for nome in ("--pratica-repo", "--pratica-branch", "--pratica-contas", "--segredo-escopo", "--segredo-token",
                  "--segredo-sal"):
         p.add_argument(nome, default="")
-    # fase 3: o cadastro (um JSON num volume, lista de pessoas) e a configuração da telemetria (um JSON num volume:
-    # o adaptador, os parâmetros e, no genérico, o mapeamento). Vazios deixam a coleta fora
+    # phase 3: the registry (a JSON in a volume, a list of people) and the telemetry configuration (a JSON in a volume:
+    # the adapter, the parameters and, for the generic one, the mapping). Empty leaves the collection out
     p.add_argument("--cadastro", default="")
     p.add_argument("--telemetria", default="")
-    # fase 4, na junção: a configuração do modelo (um JSON num volume) e a chave da credencial no cofre. Variáveis da
-    # implantação; vazios deixam o modelo fora (o modo de sessão)
+    # phase 4, at the junction: the model configuration (a JSON in a volume) and the credential key in the vault.
+    # Deployment variables; empty leaves the model out (session mode)
     p.add_argument("--modelo", default="")
     p.add_argument("--segredo-modelo", default="")
-    # crítica da fase 7: o teto em tokens da descoberta no modo api, pela carga inteira (os quatro passos somados).
-    # Variável da implantação; vazio deixa o `orcamento_tokens_descoberta` do arquivo do modelo, ou sem teto
+    # phase 7 review: the discovery token cap in api mode, for the whole load (the four steps summed).
+    # Deployment variable; empty leaves the `orcamento_tokens_descoberta` from the model file, or no cap
     p.add_argument("--orcamento-descoberta", type=_inteiro)
     a = p.parse_args(argv)
     if a.retencao_historico_horas is None:
@@ -126,7 +130,7 @@ def argumentos(argv=None):
 
 
 def _inteiro(texto: str) -> int | None:
-    """Um inteiro não negativo; vazio (o parâmetro do job sem valor) vale como ausente."""
+    """A non-negative integer; empty (the job parameter with no value) counts as absent."""
     if texto == "":
         return None
     valor = int(texto)
@@ -136,7 +140,7 @@ def _inteiro(texto: str) -> int | None:
 
 
 def _fracao(texto: str) -> float | None:
-    """Uma fração não negativa (0.10 é 10%); vazio vale como ausente."""
+    """A non-negative fraction (0.10 is 10%); empty counts as absent."""
     if texto == "":
         return None
     valor = float(texto)
@@ -146,7 +150,7 @@ def _fracao(texto: str) -> float | None:
 
 
 def _config(a) -> dict:
-    """A configuração do `job.rodar` com o que veio nos parâmetros; o que não veio fica no padrão do job."""
+    """The `job.rodar` configuration with what came in the parameters; what did not come stays at the job default."""
     c = {}
     if getattr(a, "textos_individuais", "sim") == "nao":
         c["textos_individuais"] = False
@@ -166,7 +170,8 @@ def _config(a) -> dict:
 
 
 def ler_precos(caminho):
-    """O `precos/1` conferido, ou None sem arquivo. Fora do formato, falha (a mensagem diz o campo, nunca o valor)."""
+    """The checked `precos/1`, or None without a file. Outside the format, fails (the message states the field, never
+    the value)."""
     if not caminho:
         return None
     return custo_rodada.preco.conferir_precos(json.loads(Path(caminho).read_bytes().decode("utf-8")))
@@ -176,8 +181,8 @@ ESQUEMA_TERMOS = "termos-proibidos/1"
 
 
 def ler_termos(caminho) -> list[str]:
-    """Os termos proibidos do arquivo (`{"esquema": "termos-proibidos/1", "termos": [texto, ...]}`), ou [] sem arquivo.
-    Fora do formato, ValueError (a mensagem nunca traz um termo)."""
+    """The forbidden terms from the file (`{"esquema": "termos-proibidos/1", "termos": [texto, ...]}`), or [] without a
+    file. Outside the format, ValueError (the message never carries a term)."""
     if not caminho:
         return []
     dado = json.loads(Path(caminho).read_bytes().decode("utf-8"))
@@ -188,8 +193,8 @@ def ler_termos(caminho) -> list[str]:
 
 
 def segredo_limpo(valor) -> str:
-    """O segredo como vem do cofre, sem espaço nem quebra de linha nas pontas; vazio ou com caractere de controle no
-    meio, recusa (a mensagem nunca traz o valor)."""
+    """The secret as it comes from the vault, without spaces or line breaks at the ends; empty or with a control
+    character in the middle, refuses (the message never carries the value)."""
     if not isinstance(valor, str):
         raise ValueError("o segredo não veio como texto")
     limpo = valor.strip(" \t\r\n\x00")
@@ -199,8 +204,8 @@ def segredo_limpo(valor) -> str:
 
 
 def ligar_pratica(a, ler_segredo) -> tuple[dict | None, str | None, bytes | None]:
-    """D115: (o pedido da prática ao `job.rodar`, o token, o sal), ou (None, None, None) sem `--pratica-repo`. Faltando
-    um parâmetro, `ValueError` com o nome dele, antes de ler o repositório."""
+    """D115: (the practice request to `job.rodar`, the token, the salt), or (None, None, None) without `--pratica-repo`.
+    With a parameter missing, `ValueError` with its name, before reading the repository."""
     if not getattr(a, "pratica_repo", ""):
         return None, None, None
     faltam = [n for n in ("pratica_branch", "pratica_contas", "segredo_escopo", "segredo_token", "segredo_sal")
@@ -215,8 +220,8 @@ def ligar_pratica(a, ler_segredo) -> tuple[dict | None, str | None, bytes | None
 
 
 def ligar_coleta(a) -> tuple:
-    """Fase 3: (o cadastro, a configuração da telemetria), cada um None quando o parâmetro vem vazio. A telemetria sem
-    o cadastro não liga: sem ele, ninguém está no escopo (`ValueError`, antes de ler)."""
+    """Phase 3: (the registry, the telemetry configuration), each None when the parameter comes empty. Telemetry
+    without the registry does not turn on: without it, no one is in scope (`ValueError`, before reading)."""
     cadastro = cadastro_mod.AdaptadorArquivo(a.cadastro) if getattr(a, "cadastro", "") else None
     telemetria = configuracao.ler(a.telemetria) if getattr(a, "telemetria", "") else None
     if telemetria is not None and cadastro is None:
@@ -225,16 +230,16 @@ def ligar_coleta(a) -> tuple:
 
 
 def ligar_modelo(a, ler_segredo) -> tuple[dict | None, str | None, str | None]:
-    """Fase 4, na junção: (a configuração do modelo, a credencial, o nome da variável dela), ou (None, None, None) sem
-    `--modelo`. No modo `sessao`, sem credencial. No modo `api`, a credencial vem do cofre (`--segredo-escopo` e
-    `--segredo-modelo`); faltando um, `ValueError` com o nome do parâmetro, nunca com o valor."""
+    """Phase 4, at the junction: (the model configuration, the credential, its variable name), or (None, None, None)
+    without `--modelo`. In `sessao` mode, no credential. In `api` mode, the credential comes from the vault
+    (`--segredo-escopo` and `--segredo-modelo`); with one missing, `ValueError` with the parameter name, never the value."""
     if not getattr(a, "modelo", ""):
         return None, None, None
     conf = modelo_mod.conferir_config(json.loads(Path(a.modelo).read_bytes().decode("utf-8")))
     if conf["modo"] != "api":
         return conf, None, None
-    # crítica da fase 7: a credencial é posta no ambiente durante a carga e apagada depois; o nome que já existe (o
-    # token da prática, uma variável do job ou do sistema) seria sobrescrito e depois apagado. Recusa antes do cofre
+    # phase 7 review: the credential is put in the environment during the load and deleted afterwards; a name that
+    # already exists (the practice token, a job or system variable) would be overwritten and then deleted. Refuses before the vault
     if not modelo_mod.nome_livre(conf["variavel_credencial"], (VAR_TOKEN,), PREFIXOS_DA_PLATAFORMA):
         raise ValueError(modelo_mod.texto("modelo.config.variavel_reservada"))
     faltam = [n for n in ("segredo_escopo", "segredo_modelo") if not getattr(a, n, "")]
@@ -245,8 +250,8 @@ def ligar_modelo(a, ler_segredo) -> tuple[dict | None, str | None, str | None]:
 
 
 def ler_sal(a, ler_segredo) -> bytes:
-    """O sal do pseudônimo, do cofre (pendência do sal, fase 3): lido sempre que há pessoa a pseudonimizar, com ou
-    sem a prática. Faltando o cofre, `ValueError` com o nome do parâmetro, nunca com o valor."""
+    """The pseudonym salt, from the vault (salt pending item, phase 3): read whenever there is someone to pseudonymize,
+    with or without the practice. With the vault missing, `ValueError` with the parameter name, never the value."""
     faltam = [n for n in ("segredo_escopo", "segredo_sal") if not getattr(a, n, "")]
     if faltam or ler_segredo is None:
         raise ValueError("o sal precisa de " + ", ".join(faltam or ["o cofre de segredos"]))
@@ -254,7 +259,7 @@ def ler_sal(a, ler_segredo) -> bytes:
 
 
 def rodar(a, executor, ler_segredo=None) -> dict:
-    """O resumo; numa falha, {"falha": "<fase>: <tipo>"}."""
+    """The summary; on failure, {"falha": "<fase>: <tipo>"}."""
     try:
         destino = databricks.Adaptador({"catalogo": a.catalogo, "schema": a.schema, "texto_livre": a.texto_livre,
                                         "retencao_historico_horas": a.retencao_historico_horas}, executor)
@@ -267,11 +272,11 @@ def rodar(a, executor, ler_segredo=None) -> dict:
         return {"falha": f"ler os preços: {type(e).__name__}"}
     try:
         termos = ler_termos(getattr(a, "termos_proibidos", ""))
-    except Exception as e:  # o texto pode trazer o caminho ou um termo: só o tipo
+    except Exception as e:  # the text may carry the path or a term: only the type
         return {"falha": f"ler os termos: {type(e).__name__}"}
     try:
         lista = configuracao.ler_lista_local(a.lista_local) if getattr(a, "lista_local", "") else None
-    except Exception as e:  # o texto pode trazer o caminho ou um valor da lista: só o tipo
+    except Exception as e:  # the text may carry the path or a list value: only the type
         return {"falha": f"ler a lista local: {type(e).__name__}"}
     config = _config(a)
     if termos:
@@ -280,33 +285,33 @@ def rodar(a, executor, ler_segredo=None) -> dict:
         config["nomes"], config["proibidos"] = lista["nomes"], lista
     try:
         pratica, token, sal = ligar_pratica(a, ler_segredo)
-    except Exception as e:  # o texto pode trazer o caminho ou um valor do cofre: só o tipo
+    except Exception as e:  # the text may carry the path or a vault value: only the type
         return {"falha": f"ligar a prática: {type(e).__name__}"}
     try:
         cadastro, telemetria = ligar_coleta(a)
         if sal is None and job.precisa_de_sal(cadastro, pratica):
             sal = ler_sal(a, ler_segredo)
-    except Exception as e:  # o texto pode trazer o caminho ou um valor do cofre: só o tipo
+    except Exception as e:  # the text may carry the path or a vault value: only the type
         return {"falha": f"ligar a coleta: {type(e).__name__}"}
     if telemetria is not None:
         config["telemetria"] = telemetria
     try:
         conf_modelo, credencial, var_modelo = ligar_modelo(a, ler_segredo)
-    except Exception as e:  # o texto pode trazer o caminho ou um valor do cofre: só o tipo
+    except Exception as e:  # the text may carry the path or a vault value: only the type
         return {"falha": f"ligar o modelo: {type(e).__name__}"}
     if conf_modelo is not None:
         config["modelo"] = conf_modelo
     try:
         if token is not None:
             os.environ[VAR_TOKEN] = token
-        if credencial is not None:  # só durante a carga, como o token da prática
+        if credencial is not None:  # only during the load, like the practice token
             os.environ[var_modelo] = credencial
         return job.rodar(destino, sintetico_sp=a.sintetico, entrada=a.entrada, em=em, reler=a.reler == "sim",
                          rejulgar=a.rejulgar == "sim", restrito=a.restrito or None, config=config,
                          precos=precos, pratica=pratica, sal=sal, cadastro=cadastro)
-    except tabelas_pessoas.ErroDoDestino as e:  # a mensagem é nossa: o rótulo da operação e os códigos do erro
+    except tabelas_pessoas.ErroDoDestino as e:  # the message is ours: the operation label and the error codes
         return {"falha": f"carga: ErroDoDestino: {e}"}
-    except Exception as e:  # o texto pode trazer um valor de linha: só o tipo
+    except Exception as e:  # the text may carry a row value: only the type
         return {"falha": f"carga: {type(e).__name__}"}
     finally:
         os.environ.pop(VAR_TOKEN, None)
@@ -317,10 +322,10 @@ def rodar(a, executor, ler_segredo=None) -> dict:
 
 def main(argv=None) -> int:
     a = argumentos(argv)
-    from pyspark.sql import SparkSession  # só existe no Databricks
+    from pyspark.sql import SparkSession  # only exists on Databricks
     spark = SparkSession.builder.getOrCreate()
     ler_segredo = None
-    # o cofre só quando há pessoa a pseudonimizar (a prática ou o cadastro) ou a credencial do modelo
+    # the vault only when there is someone to pseudonymize (the practice or the registry) or the model credential
     if a.pratica_repo or a.cadastro or a.segredo_modelo:
         from pyspark.dbutils import DBUtils
         ler_segredo = DBUtils(spark).secrets.get
@@ -333,7 +338,7 @@ def main(argv=None) -> int:
 
 
 def executar(argv=None) -> None:
-    """A entrada da tarefa. No sucesso, só retorna (na tarefa Python do job, até `sys.exit(0)` vira falha)."""
+    """The task entry point. On success, it just returns (in the job's Python task, even `sys.exit(0)` becomes a failure)."""
     codigo = main(argv)
     if codigo:
         raise SystemExit(codigo)

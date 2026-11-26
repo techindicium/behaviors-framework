@@ -1,27 +1,29 @@
-"""D115, a ponte de teste da prática: o que o plugin publica no registro, carregado nas tabelas de pessoas.
+"""D115, the practice test bridge: what the plugin publishes in the registry, loaded into the people tables.
 
-O plugin sobe, por pedido aceito, um `pratica/<projeto>/<conversa>.jsonl` na branch da prática do repositório do
-registro, uma linha `pratica-registro/1` por ocorrência julgada (`bep/esquemas/pratica-registro/1.schema.json`): sem
-trecho, sem o id do evento e sem quem gravou. Aqui:
-- **a origem** vem de fora, pelo formato (`ponta`, `arquivos`, `ler` e `autores`, os da origem da conduta): o módulo
-  não importa `plataforma/tabelas/` nem o `registro.py` (D-P1, D-P23) e repete no código dele o que precisa;
-- **a marca** é o commit da ponta: a mesma ponta não volta a ser lida (`job.rodar`, `reler` relê tudo); como o
-  pedido só acrescenta, ler a branch inteira a cada ponta nova é incremental pelo que o destino já tem (a conversa já
-  julgada com o mesmo par de versões não volta, o caminho do `--manual`);
-- **a pessoa** é a dona do projeto: a conta (`login`) do primeiro autor da branch `projeto/<projeto>`, a mesma regra
-  do dono no funil (repetida aqui, D-P23). Só entra quem `identidade_de` reconhece (o cadastro, ou a lista fechada da
-  ponte de teste, conta → identidade); o pseudônimo é o HMAC da identidade com o sal, como no resto do módulo. A conta
-  não sai daqui. O módulo não tem aceite (2026-11-25): o consentimento do lado do plugin é do plugin;
-- **o arquivo** vira `consolidado-pessoa/1` (uma linha da conversa e uma por ocorrência, `ref` nulo, `adaptador`
-  nulo, `estado` julgada) e passa pelo `contrato.validar_consolidado`. A `proficiencia` não sobe (C4 da 7a): volta
-  com coluna, decisão e aviso.
+The plugin pushes, through an accepted request, a `pratica/<projeto>/<conversa>.jsonl` to the practice branch of the
+registry repository, one `pratica-registro/1` line per judged occurrence (`bep/esquemas/pratica-registro/1.schema.json`):
+no excerpt, no event id and no record of who wrote it. Here:
+- **the origin** comes from outside, through the format (`ponta`, `arquivos`, `ler` and `autores`, those of the conduct
+  origin): the module does not import `plataforma/tabelas/` nor `registro.py` (D-P1, D-P23) and repeats in its own
+  source what it needs;
+- **the marker** is the tip commit: the same tip is not read again (`job.rodar`, `reler` rereads everything); since
+  the request only appends, reading the whole branch at each new tip is incremental through what the destination
+  already has (a conversation already judged with the same pair of versions does not come back, the `--manual` path);
+- **the person** is the project owner: the account (`login`) of the first author of the `projeto/<projeto>` branch,
+  the same owner rule as in the funnel (repeated here, D-P23). Only someone `identidade_de` recognizes gets in (the
+  roster, or the closed list of the test bridge, account → identity); the pseudonym is the HMAC of the identity with
+  the salt, as in the rest of the module. The account does not leave here. The module has no consent (2026-11-25):
+  consent on the plugin side belongs to the plugin;
+- **the file** becomes `consolidado-pessoa/1` (one line for the conversation and one per occurrence, `ref` null,
+  `adaptador` null, `estado` julgada) and goes through `contrato.validar_consolidado`. The `proficiencia` is not
+  pushed (C4 of 7a): it comes back with a column, a decision and a notice.
 
-D116 (2): no mesmo pedido pode vir o `descoberta/<projeto>/<conversa>.jsonl`, a descoberta do fecho
-(`descoberta-registro/1`, só a paráfrase). `ler_fecho` o lê com a mesma dona e o mesmo corte; o job o leva à
-descoberta, que confere de novo a máscara e os termos proibidos.
+D116 (2): the same request may carry `descoberta/<projeto>/<conversa>.jsonl`, the discovery from the closing
+(`descoberta-registro/1`, the paraphrase only). `ler_fecho` reads it with the same owner and the same cutoff; the job
+takes it to discovery, which checks the mask and the forbidden terms again.
 
-Recusas por arquivo, só com o código: `fora_do_caminho`, `sem_autor`, `fora_do_cadastro`, `fora_do_contrato` e
-`antes_do_inicio`. Nenhuma mensagem traz valor de linha, conta ou caminho.
+Rejections per file, with the reason name only: `fora_do_caminho`, `sem_autor`, `fora_do_cadastro`,
+`fora_do_contrato` and `antes_do_inicio`. No message carries a line value, account or path.
 """
 
 from __future__ import annotations
@@ -36,7 +38,7 @@ PREFIXO_DA_BRANCH_DO_PROJETO = "projeto/"
 ESQUEMA = "pratica-registro/1"
 MARCA = "pratica:"
 CAMINHO = re.compile(r"pratica/([a-z0-9]+(?:-[a-z0-9]+)*-[a-z0-9]{4})/([A-Za-z0-9][A-Za-z0-9._-]{0,79})\.jsonl")
-# os campos da conversa, iguais em toda linha do arquivo (os do `registro.CAMPOS_DA_CONVERSA_NA_PRATICA`)
+# the conversation fields, equal in every line of the file (those of `registro.CAMPOS_DA_CONVERSA_NA_PRATICA`)
 DA_CONVERSA = ("projeto", "conversa", "julgado_em", "dia", "superficie", "fonte_tipo", "contexto_bep", "degrau",
                "nivel_fonte", "idioma", "eventos", "dimensoes_com_gatilho", "versao_catalogo",
                "versao_juiz", "juizes")
@@ -47,18 +49,19 @@ MOTIVOS = ("fora_do_caminho", "sem_autor", "fora_do_cadastro", "fora_do_contrato
 
 
 def marca(ponta: str | None) -> str:
-    """A marca da fonte: o commit da ponta, ou `pratica:sem_branch`."""
+    """The source marker: the tip commit, or `pratica:sem_branch`."""
     return MARCA + (ponta or "sem_branch")
 
 
 def dono(autores) -> str | None:
-    """A conta (`login`) do primeiro autor da branch, ou None (a regra do `funil.dono_da_branch`, repetida, D-P23)."""
+    """The account (`login`) of the branch's first author, or None (the rule of `funil.dono_da_branch`, repeated,
+    D-P23)."""
     primeiro = (list(autores or []) or [None])[0] or {}
     return str(primeiro["login"]) if isinstance(primeiro, dict) and primeiro.get("login") else None
 
 
 def para_consolidado(texto: str, projeto: str, conversa: str, pessoa_id: str, sal) -> list[dict]:
-    """As linhas `consolidado-pessoa/1` de um arquivo da prática. Fora do formato, `ValueError` sem valor."""
+    """The `consolidado-pessoa/1` lines of a practice file. Outside the format, `ValueError` with no value."""
     try:
         linhas = [json.loads(l) for l in texto.replace("\r\n", "\n").split("\n") if l.strip()]
     except ValueError:
@@ -85,8 +88,8 @@ def para_consolidado(texto: str, projeto: str, conversa: str, pessoa_id: str, sa
 
 
 def _da_dona(origem, ponta: str, pasta: str, caminho_re, identidade_de, sal) -> tuple[list[tuple], list[str]]:
-    """([(caminho, projeto, conversa, pessoa_id, identidade)], recusas) dos arquivos da `pasta` na ponta: o caminho no
-    formato e o projeto com dona no cadastro (ou na lista da ponte de teste)."""
+    """([(caminho, projeto, conversa, pessoa_id, identidade)], recusas) of the files in `pasta` at the tip: the path in
+    the format and the project with an owner in the roster (or in the test bridge list)."""
     caminhos = sorted(c for c, s in origem.arquivos(ponta).items() if c.startswith(pasta) and s)
     recusas, validos, donos = [], [], {}
     for caminho in caminhos:
@@ -109,10 +112,10 @@ def _da_dona(origem, ponta: str, pasta: str, caminho_re, identidade_de, sal) -> 
 
 
 def antes_do_inicio(dia, identidade, desde_de) -> bool:
-    """C2 da crítica da D115, o lado do módulo: a conversa cujo dia é anterior ao dia do início da observação
-    (`desde_de(identidade)`, o `desde` do cadastro) fica fora, como a da coleta (`fontes.interface`). Por dia. Sem
-    `desde_de` (a lista fechada da ponte de teste) ou sem o `desde` da pessoa, não há corte. Com o `desde`, o dia
-    ilegível também fica fora."""
+    """C2 of the D115 critique, the module side: a conversation whose day is before the day observation starts
+    (`desde_de(identidade)`, the roster's `desde`) is left out, like the collection one (`fontes.interface`). By day.
+    Without `desde_de` (the closed list of the test bridge) or without the person's `desde`, there is no cutoff. With
+    `desde`, an unreadable day is also left out."""
     if desde_de is None:
         return False
     desde = desde_de(identidade)
@@ -122,10 +125,10 @@ def antes_do_inicio(dia, identidade, desde_de) -> bool:
 
 
 def ler(origem, identidade_de, sal, ponta: str | None = None, desde_de=None) -> tuple[list[dict], list[str]]:
-    """(as linhas do consolidado, os códigos de recusa, um por arquivo recusado, na ordem do caminho) da branch da
-    prática na `ponta` (sem ela, a da origem). `identidade_de(conta)` devolve a identidade da pessoa no cadastro, ou
-    None; `desde_de(identidade)`, o início da observação dela, e a conversa de antes dele é recusada
-    (`antes_do_inicio`). As falhas da origem sobem (o job as conta como falha da fonte, só pelo tipo)."""
+    """(the consolidated lines, the rejection reasons, one per rejected file, in path order) of the practice branch
+    at `ponta` (without it, the origin's). `identidade_de(conta)` returns the person's identity in the roster, or
+    None; `desde_de(identidade)`, the start of their observation, and a conversation before it is rejected
+    (`antes_do_inicio`). The origin's failures propagate (the job counts them as a source failure, by type only)."""
     ponta = ponta or origem.ponta()
     if not ponta:
         return [], []
@@ -145,7 +148,7 @@ def ler(origem, identidade_de, sal, ponta: str | None = None, desde_de=None) -> 
     return linhas, recusas
 
 
-# ------------------------------------------------------------------------------------------------ D116 (2), o fecho
+# --------------------------------------------------------------------------------------------- D116 (2), the closing
 
 PASTA_DESCOBERTA = "descoberta/"
 ESQUEMA_DESCOBERTA = "descoberta-registro/1"
@@ -155,18 +158,18 @@ DA_LINHA = ("esquema", "tipo", "projeto", "conversa", "dia", "versao_sessao")
 CONTAGENS = ("padroes", "descartado_pelo_cetico", "recusado_por_prova", "recusado_por_dado", "recusado_por_termo",
              "recusado_por_copia", "retido_por_risco", "candidatos")
 PARAFRASE = ("nome", "intencao", "gatilho", "ato", "situacao", "modo")
-# os da `descoberta.RISCO_TIPOS` e `descoberta.PARECE` (o esquema do plugin os fixa; há teste)
+# those of `descoberta.RISCO_TIPOS` and `descoberta.PARECE` (the plugin's schema fixes them; there is a test)
 RISCO_TIPOS = ("exposicao_de_dados", "credencial", "acao_irreversivel_sem_conferir", "decisao_sem_verificacao",
                "regra_da_empresa", "nenhum")
-# S2 da D116: os críticos da tabela do Core (`descoberta.tipos_criticos()`, o `registro.TIPOS_CRITICOS_DA_DESCOBERTA`)
-# não sobem com a paráfrase; o arquivo que traz um deles está fora do contrato, como na conferência do registro
+# S2 of D116: the critical ones from the Core table (`descoberta.tipos_criticos()`, `registro.TIPOS_CRITICOS_DA_DESCOBERTA`)
+# are not pushed with the paraphrase; a file that carries one of them is outside the contract, as in the registry check
 CRITICOS_DO_CORE = ("credencial", "exposicao_de_dados")
 PARECE = ("boa_pratica", "ma_pratica")
 TEXTO_MAXIMO = 400
 _NOME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _DIA = re.compile(r"\d{4}-\d{2}-\d{2}")
 _VERSAO = re.compile(r"[0-9a-f]{12}")
-_DADO_REAL = re.compile(r"R\$\s*\d|\b[\w.+-]+@[\w-]+\.[\w.]+\b")  # a do registro (`registro.DADO_REAL`), repetida
+_DADO_REAL = re.compile(r"R\$\s*\d|\b[\w.+-]+@[\w-]+\.[\w.]+\b")  # the registry's (`registro.DADO_REAL`), repeated
 
 
 def _inteiro(v) -> bool:
@@ -174,9 +177,10 @@ def _inteiro(v) -> bool:
 
 
 def para_fecho(texto: str, projeto: str, conversa: str, pessoa_id: str, sal) -> dict:
-    """{conversa_id, pessoa_id, dia, contagem, candidatos} de um arquivo `descoberta-registro/1`, com a conferência do
-    pedido no registro repetida (D-P23): a contagem primeiro, os candidatos na ordem e tantos quantos ela diz, os campos fechados,
-    o projeto e a conversa do caminho, o mesmo dia e versão. Fora disso, `ValueError` sem valor."""
+    """{conversa_id, pessoa_id, dia, contagem, candidatos} of a `descoberta-registro/1` file, with the registry's
+    request check repeated (D-P23): the count first, the candidates in order and as many as it says, the closed
+    fields, the project and conversation from the path, the same day and version. Otherwise, `ValueError` with no
+    value."""
     try:
         linhas = [json.loads(l) for l in texto.replace("\r\n", "\n").split("\n") if l.strip()]
     except ValueError:
@@ -205,9 +209,9 @@ def para_fecho(texto: str, projeto: str, conversa: str, pessoa_id: str, sal) -> 
 
 
 def ler_fecho(origem, identidade_de, sal, ponta: str | None = None, desde_de=None) -> tuple[list[dict], list[str]]:
-    """D116 (2): (as conversas do fecho, as recusas por arquivo) da pasta `descoberta/` da mesma branch, com a mesma
-    dona e o mesmo corte pelo início da observação da prática. O job as leva à descoberta, que confere de novo a
-    máscara e os termos."""
+    """D116 (2): (the closing conversations, the rejections per file) from the `descoberta/` folder of the same
+    branch, with the same owner and the same cutoff by the practice's observation start. The job takes them to
+    discovery, which checks the mask and the terms again."""
     ponta = ponta or origem.ponta()
     if not ponta:
         return [], []
@@ -228,8 +232,8 @@ def ler_fecho(origem, identidade_de, sal, ponta: str | None = None, desde_de=Non
 
 
 def identidades_da_lista(contas: dict):
-    """A ponte de teste sem cadastro: a lista fechada {conta: identidade} de quem está no escopo (com o OK do dono do
-    produto). A conta fora dela não entra. Sem lista, ninguém entra."""
+    """The test bridge without a roster: the closed list {conta: identidade} of who is in scope (with the product
+    owner's OK). An account outside it does not get in. Without a list, nobody gets in."""
     if not isinstance(contas, dict) or any(not isinstance(k, str) or not isinstance(v, str) or not v.strip()
                                            for k, v in contas.items()):
         raise ValueError("a lista de contas deve ser um objeto conta → identidade, com textos")

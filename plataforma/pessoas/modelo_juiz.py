@@ -1,25 +1,28 @@
-"""O juiz de pessoas sem sessão, pela conta da empresa (fase 4; a pendência 2 do inventário).
+"""The people judge without a session, through the company's account (phase 4; item 2 of the inventory's pending list).
 
-No modo de sessão, o juiz é um subagente que lê os arquivos da pasta P com o Read e grava o julgamento com o Write. Aqui,
-dentro do job, não há sessão nem ferramenta: a mesma pasta P (o `juiz_pessoas.preparar`), as mesmas regras e a mesma
-conferência, mas **o dossiê e a conversa vão inteiros na chamada**, e **a resposta é só o JSON do julgamento**, que o
-código confere antes de gravar:
-- **o pedido** (`pedido_do_dossie`): o dossiê sem os caminhos e o arquivo de eventos que ele aponta, uma linha por evento,
-  na ordem (o "linha N do eventos.jsonl" dos erros é a N-ésima linha dali), com o texto inteiro de cada evento;
-- **o sistema** (`sistema_do_juiz`): o `juiz-pessoas.md` inteiro, com o preâmbulo do modo sem sessão na frente e a
-  linha do idioma do `achado` no fim (de `textos/`). É igual em toda chamada da rodada: é o prefixo que o cache guarda;
-- **a saída** tem esquema (`esquema_do_julgamento`, o `julgamento-pessoa/1` em JSON Schema, com os behaviors do
-  dossiê), que o adaptador pede ao serviço quando sabe; e passa pela **mesma conferência do modo de sessão**
-  (`juiz_pessoas.validar_arquivo`: o trecho literal no evento citado, o `false` com o ato da pessoa e a cláusula
-  literal, o `na` com o motivo), mais a `conversa` do dossiê. A resposta que não passa volta uma vez, com os erros (o
-  teto de duas voltas do `modelo.julgar_dossies`); a que não passa na segunda não é gravada;
-- **a segunda leitura** é a do `juiz_pessoas.consolidar`: os behaviors que ele escolhe vão a um dossiê novo, julgado do
-  mesmo jeito, sem a primeira leitura no pedido;
-- **o uso** de cada chamada é somado por modelo, na etapa `juiz` do custo (D106), sem pessoa nem conversa.
+In session mode, the judge is a subagent that reads the files of folder P with the read tool and stores the judgment
+with the write tool. Here, inside the job, there is no session and no tool: the same folder P (`juiz_pessoas.preparar`),
+the same rules and the same check, but **the dossier and the conversation go whole in the call**, and **the response
+is only the judgment's JSON**, which the program checks before storing:
+- **the request** (`pedido_do_dossie`): the dossier without the paths and the events file it points to, one line per
+  event, in order (the "linha N do eventos.jsonl" of the errors is the N-th line there), with the whole text of each
+  event;
+- **the system** (`sistema_do_juiz`): the whole `juiz-pessoas.md`, with the sessionless-mode preamble in front and the
+  `achado` language line at the end (from `textos/`). It is the same on every call of the run: it is the prefix the
+  cache keeps;
+- **the output** has a schema (`esquema_do_julgamento`, `julgamento-pessoa/1` in JSON Schema, with the dossier's
+  behaviors), which the adapter asks the service for when it can; and it goes through **the same check as session
+  mode** (`juiz_pessoas.validar_arquivo`: the literal excerpt in the cited event, the `false` with the person's act and
+  the literal clause, the `na` with the reason), plus the dossier's `conversa`. A response that does not pass comes
+  back once, with the errors (the two-round ceiling of `modelo.julgar_dossies`); one that does not pass on the second
+  is not stored;
+- **the second reading** is that of `juiz_pessoas.consolidar`: the behaviors it picks go to a new dossier, judged the
+  same way, without the first reading in the request;
+- **the usage** of each call is added up per model, in the cost's `juiz` stage (D106), without person or conversation.
 
-`julgar_conversa` devolve só a situação e contagens. O texto mascarado fica na pasta P (no armazenamento restrito, com
-o prazo das conversas); `linhas_da_pasta` monta o `consolidado-pessoa/1` da P consolidada, com a evidência e a
-justificativa (D117), pelo mesmo caminho do `rodar.exportar` do modo de sessão.
+`julgar_conversa` returns only the situation and counts. The masked text stays in folder P (in the restricted
+storage, with the conversations' retention); `linhas_da_pasta` builds the `consolidado-pessoa/1` of the consolidated
+P, with the evidence and the justification (D117), along the same path as session mode's `rodar.exportar`.
 """
 
 from __future__ import annotations
@@ -37,12 +40,13 @@ import modelo as modelo_mod
 ETAPA = "juiz"
 SITUACOES = ("consolidado", "recusado", "falhou", "fora_por_orcamento", "nao_terminou", "sem_fim",
              "maior_que_o_orcamento")
-# a P que não terminou por um motivo que se repete (a resposta fora do formato duas vezes, o consolidar que não fecha)
-# ganha esta marca e não volta ao juiz na rodada seguinte: o custo não se repete a cada carga. A marca guarda o par
-# (`versao_juiz`, `versao_catalogo`) e só vale com ele (`marca_vale`): com o catálogo ou o juiz novo, ou no `rejulgar`
-# do job, a conversa volta ao juiz (crítica da fase 4). Crítica da fase 7: também a resposta que o serviço cobrou e
-# não serve (cortada no limite de tokens ou recusada: `sem_fim`) e a conversa que não coube no orçamento inteiro da
-# rodada (`maior_que_o_orcamento`); esta guarda o orçamento e volta quando a rodada tem um maior (ou nenhum)
+# the P that did not finish for a reason that repeats (the response out of format twice, the consolidation that does
+# not close) gets this mark and does not go back to the judge in the next run: the cost does not repeat on every load.
+# The mark keeps the pair (`versao_juiz`, `versao_catalogo`) and only holds with it (`marca_vale`): with a new catalog
+# or judge, or on the job's `rejulgar`, the conversation goes back to the judge (phase 4 critique). Phase 7 critique:
+# also the response the service charged for and is of no use (cut at the token limit or refused: `sem_fim`) and the
+# conversation that did not fit in the run's whole budget (`maior_que_o_orcamento`); this one keeps the budget and
+# comes back when the run has a bigger one (or none)
 MARCA_NAO_TERMINOU = "nao_terminou.txt"
 MARCADAS = ("recusado", "nao_terminou", "sem_fim", "maior_que_o_orcamento")
 _SEM_CAMINHO = ("eventos", "resto", "faixas", "partes", "saida", "volta")
@@ -74,8 +78,8 @@ def sistema_do_juiz(idioma: str = modelo_mod.IDIOMA_PADRAO) -> str:
 
 
 def _eventos_do_dossie(P: Path, dossie: dict) -> list[dict]:
-    """Os eventos do arquivo que o dossiê aponta, com o texto inteiro (as partes do resto juntadas), sem o `id` nem as
-    marcas de continuação: o que o juiz da sessão leria pelas faixas."""
+    """The events of the file the dossier points to, with the whole text (the parts of the rest joined), without the
+    `id` or the continuation marks: what the session judge would read through the bands."""
     partes: dict[str, list] = {}
     for l in (P / dossie["resto"]).read_bytes().decode("utf-8").splitlines():
         if l.strip():
@@ -106,8 +110,8 @@ def _talvez_nulo(esquema: dict) -> dict:
 
 
 def esquema_do_julgamento(dossie: dict) -> dict:
-    """O `julgamento-pessoa/1` deste dossiê em JSON Schema (o subconjunto que a saída estruturada aceita: todo objeto
-    fechado, sem limites de tamanho). O resto (o trecho no evento, a cláusula, o ato) só o código confere."""
+    """The `julgamento-pessoa/1` of this dossier in JSON Schema (the subset that structured output accepts: every
+    object closed, no length limits). The rest (the excerpt in the event, the clause, the act) only the program checks."""
     fechado = {"type": "object", "additionalProperties": False}
     citacao = {**fechado, "required": ["ref", "trecho_literal"],
                "properties": {"ref": {"type": "string"}, "trecho_literal": {"type": "string"}}}
@@ -137,7 +141,7 @@ _CERCA = re.compile(r"^```[a-z]*\s*|\s*```$")
 
 
 def ler_resposta(texto) -> tuple[object, list[str]]:
-    """(o objeto, []) ou (None, [o erro]). A cerca de código em volta é tolerada; o resto, não."""
+    """(the object, []) or (None, [the error]). A fence around it is tolerated; anything else is not."""
     if not isinstance(texto, str):
         return None, ["a resposta não é texto"]
     try:
@@ -147,8 +151,8 @@ def ler_resposta(texto) -> tuple[object, list[str]]:
 
 
 def validador(P: Path, dossie: dict, comps: list[dict], eventos: list[dict]):
-    """A conferência de uma resposta: a de `jp.validar_arquivo` (a mesma do modo de sessão) e a `conversa` do dossiê.
-    Os erros dizem onde, nunca o trecho."""
+    """The check of a response: that of `jp.validar_arquivo` (the same as session mode) and the dossier's `conversa`.
+    The errors say where, never the excerpt."""
     def validar(texto) -> list[str]:
         obj, erros = ler_resposta(texto)
         if erros:
@@ -163,8 +167,8 @@ def validador(P: Path, dossie: dict, comps: list[dict], eventos: list[dict]):
 
 def julgar_dossie(P: Path, arq_dossie: Path, modelo, orcamento: int | None, sistema: str,
                   catalogo_pasta=None) -> dict:
-    """Um dossiê de P, pelo modelo: grava o julgamento só quando ele passa. Devolve o resultado do
-    `modelo.julgar_dossies` (resumo e uso)."""
+    """One dossier of P, through the model: stores the judgment only when it passes. Returns the result of
+    `modelo.julgar_dossies` (summary and usage)."""
     dossie = _ler_json(arq_dossie)
     por_nome = {c["name"]: c for c in catalogo.carregar(catalogo_pasta)}
     comps = [por_nome[c["name"]] for c in dossie["comportamentos"]]
@@ -178,8 +182,8 @@ def julgar_dossie(P: Path, arq_dossie: Path, modelo, orcamento: int | None, sist
 
 
 def _fonte_do_cabecalho(cab: dict) -> dict:
-    """A fonte de um `conversa/1` pelo leitor do cabeçalho: o do monitoramento (`monitoramento:<ferramenta>`) é a
-    telemetria; o outro é uma conversa pronta, com o adaptador só quando ele é um da lista."""
+    """The source of a `conversa/1` by the header's reader: the monitoring one (`monitoramento:<ferramenta>`) is the
+    telemetry; the other is a ready conversation, with the adapter only when it is one on the list."""
     origem = cab.get("origem") if isinstance(cab.get("origem"), dict) else {}
     leitor = str(origem.get("leitor") or "")
     if leitor.startswith("monitoramento:"):
@@ -189,13 +193,14 @@ def _fonte_do_cabecalho(cab: dict) -> dict:
 
 
 def para_conversa_2(linhas: list[dict], pessoa_id: str) -> list[dict] | None:
-    """A conversa que a coleta guardou (mascarada, em `conversa/1` ou `conversa/2`) no `conversa/2` que o juiz lê, com
-    o `pessoa_id` da pasta; None quando ela não fica válida (o que falta não é inventado: a conversa fica de fora). O
-    job não sabe se a conversa foi com o BEP: no `conversa/1`, o contexto é `desconhecido`."""
+    """The conversation the collection kept (masked, in `conversa/1` or `conversa/2`) in the `conversa/2` the judge
+    reads, with the folder's `pessoa_id`; None when it does not become valid (what is missing is not invented: the
+    conversation is left out). The job does not know whether the conversation was with the BEP: in `conversa/1`, the
+    context is `desconhecido`."""
     if not linhas or not isinstance(linhas[0], dict):
         return None
     if linhas[0].get("esquema") == contrato.ESQUEMA_1:
-        mascara = linhas[0].get("mascara")  # a máscara que a coleta aplicou: a conversão não a desfaz
+        mascara = linhas[0].get("mascara")  # the mask the collection applied: the conversion does not undo it
         try:
             linhas = contrato.converter_1_2(linhas, {"bep": "desconhecido", "degrau": None, "pessoa_id": pessoa_id,
                                                      "fonte": _fonte_do_cabecalho(linhas[0])})
@@ -209,9 +214,10 @@ def para_conversa_2(linhas: list[dict], pessoa_id: str) -> list[dict] | None:
 
 
 def marca_vale(P: Path, versao_catalogo: str, orcamento: int | None = None) -> bool:
-    """A P tem a marca `nao_terminou.txt` com o par de versões desta rodada. A marca de outro par, ou a antiga (só a
-    situação, sem o par), não vale: a conversa volta ao juiz. A de `maior_que_o_orcamento` só vale enquanto o
-    `orcamento` da rodada (o `orcamento_tokens_juiz`) não passa do que ela guardou: com um maior, ou sem teto, volta."""
+    """P has the `nao_terminou.txt` mark with this run's pair of versions. The mark of another pair, or the old one
+    (only the situation, without the pair), does not hold: the conversation goes back to the judge. The one of
+    `maior_que_o_orcamento` only holds while the run's `orcamento` (the `orcamento_tokens_juiz`) does not exceed what it
+    kept: with a bigger one, or without a ceiling, it comes back."""
     arq = P / MARCA_NAO_TERMINOU
     if not arq.is_file():
         return False
@@ -232,11 +238,12 @@ def marca_vale(P: Path, versao_catalogo: str, orcamento: int | None = None) -> b
 def julgar_conversa(linhas: list[dict], P: Path, conversa_id: str, modelo, orcamento: int | None = None,
                     juizes: int = 1, sistema: str | None = None, catalogo_pasta=None,
                     orcamento_inteiro: bool = False, usos: list | None = None) -> dict:
-    """Prepara P, julga a primeira leitura, a segunda que o consolidar pedir, e consolida. Devolve {situacao, tokens,
-    chamadas, segunda_volta, uso}, sem texto. A P de antes (uma rodada que parou no meio) sai e é refeita.
-    `ModeloSemCredencial` sobe: sem credencial, nada roda. `orcamento_inteiro`: o `orcamento` é o da rodada inteira
-    (nada foi gasto antes); se ainda assim acabar, a conversa não cabe nele e fica marcada (`maior_que_o_orcamento`).
-    `usos`, quando vem, recebe o uso de cada chamada assim que ela volta (o de quem chama não se perde numa exceção)."""
+    """Prepares P, judges the first reading, the second one the consolidation asks for, and consolidates. Returns
+    {situacao, tokens, chamadas, segunda_volta, uso}, without text. The earlier P (a run that stopped in the middle) is
+    removed and redone. `ModeloSemCredencial` propagates: without a credential, nothing runs. `orcamento_inteiro`: the
+    `orcamento` is that of the whole run (nothing was spent before); if it still runs out, the conversation does not fit
+    in it and gets marked (`maior_que_o_orcamento`). `usos`, when given, receives the usage of each call as soon as it
+    returns (the caller's is not lost in an exception)."""
     if P.exists():
         shutil.rmtree(P)
     sistema = sistema if sistema is not None else sistema_do_juiz()
@@ -257,7 +264,7 @@ def julgar_conversa(linhas: list[dict], P: Path, conversa_id: str, modelo, orcam
                                 ("falhas", "falhou"), ("recusados", "recusado")):
             if r["resumo"].get(chave):
                 if situacao == "fora_por_orcamento" and orcamento_inteiro and orcamento is not None:
-                    return "maior_que_o_orcamento"  # nem o orçamento inteiro da rodada basta: não volta toda carga
+                    return "maior_que_o_orcamento"  # not even the run's whole budget is enough: it does not come back on every load
                 return situacao
         return "nao_terminou"
 
@@ -269,7 +276,7 @@ def julgar_conversa(linhas: list[dict], P: Path, conversa_id: str, modelo, orcam
                 marca["orcamento"] = orcamento
             P.mkdir(parents=True, exist_ok=True)
             (P / MARCA_NAO_TERMINOU).write_bytes(json.dumps(marca, sort_keys=True).encode("utf-8"))
-        elif situacao != "consolidado":  # a falha do serviço e o orçamento tentam de novo na próxima carga
+        elif situacao != "consolidado":  # the service failure and the budget try again on the next load
             shutil.rmtree(P, ignore_errors=True)
         return {"situacao": situacao, **conta, "uso": modelo_mod.somar_uso(usos[inicio:], ETAPA)}
 
@@ -287,9 +294,9 @@ def julgar_conversa(linhas: list[dict], P: Path, conversa_id: str, modelo, orcam
     return fim("consolidado" if c["situacao"] == "consolidado" else "nao_terminou")
 
 
-# ------------------------------------------------------------------------------------------------ o consolidado
+# ------------------------------------------------------------------------------------------------ the consolidated result
 
-# D117: o veredito que o código dá (sem julgamento do modelo) leva uma justificativa fixa, e nenhuma evidência
+# D117: the verdict the program gives (without the model's judgment) carries a fixed justification, and no evidence
 JUSTIFICATIVA_DO_CODIGO = {
     "sem_gatilho": "Sem gatilho: a dimensão deste comportamento não apareceu na conversa; o código marcou, sem juiz.",
     "desacordo": "Desacordo: a segunda leitura não confirmou a primeira; o código marcou, sem veredito.",
@@ -297,7 +304,7 @@ JUSTIFICATIVA_DO_CODIGO = {
 
 
 def _cortar(texto, teto: int):
-    """O texto sem espaço nas pontas e até `teto` caracteres (o corte termina em reticências); vazio vira None."""
+    """The text without surrounding spaces and up to `teto` characters (the cut ends in an ellipsis); empty becomes None."""
     if not isinstance(texto, str) or not texto.strip():
         return None
     t = texto.strip()
@@ -305,11 +312,12 @@ def _cortar(texto, teto: int):
 
 
 def textos_do_julgamento(P: Path) -> dict[tuple[str, int], tuple]:
-    """D117: {(behavior, n): (evidencia, justificativa)} da P, relidos dos julgamentos da primeira leitura (os que o
-    `consolidar` usa), na mesma junção dele (`jp._juntar`: uma ocorrência por ato, o veredito dobrado, `n` na ordem
-    do ato). A evidência é a primeira citação da ocorrência que dá o veredito (no `false`, o ato da pessoa), já
-    conferida no evento pelo `validar_item`; a justificativa, o `achado` do behavior. O `resultado.json` fica sem
-    texto (P4: no modo da sessão, ele mora na pasta do projeto); só a rodada, com a conversa mascarada, exporta."""
+    """D117: {(behavior, n): (evidencia, justificativa)} of P, reread from the first reading's judgments (the ones
+    `consolidar` uses), with the same join as it (`jp._juntar`: one occurrence per act, the folded verdict, `n` in the
+    act's order). The evidence is the first citation of the occurrence that gives the verdict (on `false`, the person's
+    act), already checked in the event by `validar_item`; the justification, the behavior's `achado`. The
+    `resultado.json` stays without text (P4: in session mode, it lives in the project folder); only the run, with the
+    masked conversation, exports."""
     ctx = jp._ler_json(P / jp.ARQ_CONTEXTO)
     textos = {}
     for d in ctx["dossies"]:
@@ -331,7 +339,7 @@ def textos_do_julgamento(P: Path) -> dict[tuple[str, int], tuple]:
 
 
 def _textos_da_ocorrencia(o: dict, textos: dict) -> dict:
-    """Os dois campos D117 de uma ocorrência do resultado (só os que não são nulos)."""
+    """The two D117 fields of an occurrence of the result (only the ones that are not null)."""
     if o["julgado_por"] == "codigo":
         ev, ju = None, JUSTIFICATIVA_DO_CODIGO.get(o["motivo_na"])
     else:
@@ -340,13 +348,14 @@ def _textos_da_ocorrencia(o: dict, textos: dict) -> dict:
 
 
 class SemSegunda(Exception):
-    """O resultado consolidado sem a segunda leitura é só de medição e nunca carrega (3e-r1, decisão C)."""
+    """The consolidated result without the second reading is for measurement only and never loads (3e-r1, decision C)."""
 
 
 def linhas_da_pasta(P: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
-    """O `consolidado-pessoa/1` de uma P consolidada: a linha da conversa e só as ocorrências confirmadas, com o texto
-    só na evidência e na justificativa (D117; a conversa já veio mascarada). O nome da P é o `conversa_id` (o HMAC); a
-    que não for um HMAC, ou não estiver completa, dá []. O resultado com `sem_segunda` falha (`SemSegunda`)."""
+    """The `consolidado-pessoa/1` of a consolidated P: the conversation row and only the confirmed occurrences, with
+    text only in the evidence and the justification (D117; the conversation already came masked). P's name is the
+    `conversa_id` (the HMAC); one that is not an HMAC, or is not complete, gives []. A result with `sem_segunda` fails
+    (`SemSegunda`)."""
     if not contrato.HEX64.match(P.name) or not (P / jp.ARQ_RESULTADO).is_file():
         return []
     ctx, res = jp._ler_json(P / jp.ARQ_CONTEXTO), jp._ler_json(P / jp.ARQ_RESULTADO)

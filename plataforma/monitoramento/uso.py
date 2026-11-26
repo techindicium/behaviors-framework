@@ -1,18 +1,19 @@
-"""O uso de modelo e as chamadas de skill, pela telemetria do Claude (D106, D107): duas operações do módulo de
-monitoramento, sobre os mesmos registros normalizados do adaptador (`interface.conferir_registro`).
+"""Model usage and skill calls, through the Claude telemetry (D106, D107): two operations of the monitoring module,
+over the same normalized adapter records (`interface.conferir_registro`).
 
-- **`uso(fonte, sessao_claude, inicio, fim)`:** os `api_request` de uma sessão do Claude na janela, um por pedido ao
-  modelo: `{em, recebido_em, modelo, os cinco tokens, custo_usd_fonte, agente}`, e a soma por modelo. Nunca devolve
-  texto da conversa. Sem nenhum `api_request`, `situacao = sem_uso`. Quando a telemetria traz o cache gravado sem a
-  divisão em 5 minutos e 1 hora, tudo vai para 5 minutos, e a saída diz `cache_sem_divisao`. O `agente` é o tipo do
-  subagente que fez o pedido, quando a telemetria o diz (o casamento manda o de revisão ao balde `revisoes`, X1 da 7a).
-- **`chamadas_de_skill(fonte, inicio, fim)`:** quantas sessões chamaram cada skill do BEP (`bep:*`), por mês, a partir
-  dos `tool_result` da ferramenta `Skill` de **todas** as sessões. Só contagens. A supressão está aqui (X4 da 7a): a
-  célula com menos de 5 pessoas distintas (contadas pelo usuário da telemetria, que nunca sai) vai sem número; a
-  célula com algum registro sem o usuário também, porque o k não se confere. Pede ao adaptador o método
-  `listar_registros_por_evento(evento, inicio, fim)`; sem ele, `situacao = sem_dado`.
+- **`uso(fonte, sessao_claude, inicio, fim)`:** the `api_request` events of a Claude session in the window, one per
+  request to the model: `{em, recebido_em, modelo, the five tokens, custo_usd_fonte, agente}`, and the sum per model.
+  It never returns conversation text. With no `api_request`, `situacao = sem_uso`. When the telemetry carries the
+  cache write without the split into 5 minutes and 1 hour, everything goes to 5 minutes, and the output says
+  `cache_sem_divisao`. `agente` is the type of the subagent that made the request, when the telemetry states it (the
+  matching sends the review one to the `revisoes` bucket, X1 of 7a).
+- **`chamadas_de_skill(fonte, inicio, fim)`:** how many sessions called each BEP skill (`bep:*`), per month, from the
+  `tool_result` events of the `Skill` tool across **all** sessions. Counts only. The suppression is here (X4 of 7a): a
+  cell with fewer than 5 distinct people (counted by the telemetry user, which never comes out) goes without a
+  number; so does a cell with any record lacking the user, because k cannot be checked. It asks the adapter for the
+  `listar_registros_por_evento(evento, inicio, fim)` method; without it, `situacao = sem_dado`.
 
-As regras de sessão são as do `telemetria.montar`: só entra o registro com a confirmação positiva da sessão.
+The session rules are those of `telemetria.montar`: only a record with positive session confirmation goes in.
 """
 
 from __future__ import annotations
@@ -47,8 +48,8 @@ def _registros(lista) -> list:
 
 
 def _inteiro(v, onde: str, obrigatorio: bool) -> int:
-    """O número de tokens: inteiro não negativo, como número ou como texto (a telemetria manda texto). Ausente vale
-    zero quando não é obrigatório; fora disso, falha alto."""
+    """The number of tokens: a non-negative integer, as a number or as text (the telemetry sends text). Missing counts
+    as zero when not required; otherwise, fails loudly."""
     if v is None and not obrigatorio:
         return 0
     if isinstance(v, str) and v.strip().isdigit():
@@ -71,7 +72,7 @@ def _dinheiro(v, onde: str):
 
 
 def uso(fonte, sessao_claude: str, inicio, fim, superficie: str | None = None) -> dict:
-    """Os pedidos ao modelo de uma sessão, na janela, e a soma por modelo (`monitoramento-uso/1`)."""
+    """A session's requests to the model, in the window, and the sum per model (`monitoramento-uso/1`)."""
     if not isinstance(sessao_claude, str) or not SESSAO_VALIDA.fullmatch(sessao_claude):
         raise ValueError("id da sessão do Claude vazio ou fora do formato")
     ini, fi = _janela(inicio, fim)
@@ -139,8 +140,8 @@ def _skill(a) -> str | None:
 
 
 def chamadas_de_skill(fonte, inicio, fim, prefixo: str = PREFIXO_DO_BEP) -> dict:
-    """As sessões por skill do BEP e por mês, com a supressão por pessoas distintas
-    (`monitoramento-chamadas-de-skill/1`). Sem a listagem no adaptador, `sem_dado`."""
+    """The sessions per BEP skill and per month, with suppression by distinct people
+    (`monitoramento-chamadas-de-skill/1`). Without the listing in the adapter, `sem_dado`."""
     ini, fi = _janela(inicio, fim)
     janela = {"inicio": hora_iso(ini), "fim": hora_iso(fi)}
     listar = getattr(fonte, METODO_DE_LISTAGEM, None)

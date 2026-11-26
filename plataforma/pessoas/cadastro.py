@@ -1,22 +1,23 @@
-"""O cadastro de pessoas do módulo (M26, frente 3a; arquitetura §5.2, §6.1 e §9; sem aceite desde 2026-11-25).
+"""The module's people roster (M26, front 3a; architecture §5.2, §6.1 and §9; no consent since 2026-11-25).
 
-O módulo não tem consentimento: a empresa diz quem está no escopo, e o cadastro é essa lista. O adaptador do cadastro
-só lê; o núcleo decide. `Cadastro.ler()` devolve uma linha por pessoa: `{identidade, outras, time_id, desde, apagar}`,
-em que:
-- `identidade` é a identidade principal da pessoa, e `outras`, as dela noutras fontes (a mesma pessoa, o mesmo
-  pseudônimo);
-- `desde` é o início da observação que a empresa pode dar, uma data e hora (`AAAA-MM-DDTHH:MM:SSZ`: só a conversa que
-  começa nele ou depois entra), ou nulo (tudo o que a fonte guarda, dentro da janela da coleta);
-- `apagar` é o pedido de apagar, com o dia dele (`AAAA-MM-DD`), ou nulo. O direito de apagar não depende de aceite.
+The module has no consent: the company says who is in scope, and the roster is that list. The roster adapter only
+reads; the core decides. `Cadastro.ler()` returns one row per person: `{identidade, outras, time_id, desde, apagar}`,
+where:
+- `identidade` is the person's main identity, and `outras`, their identities in other sources (the same person, the
+  same pseudonym);
+- `desde` is the observation start the company may give, a date and time (`AAAA-MM-DDTHH:MM:SSZ`: only a conversation
+  that starts at it or later gets in), or null (everything the source keeps, within the collection window);
+- `apagar` is the deletion request, with its day (`AAAA-MM-DD`), or null. The right to deletion does not depend on
+  consent.
 
-Sem cadastro, nada é coletado (fechado por padrão). Daqui saem, só em memória:
-- a `Ligacao`: as identidades de quem está no cadastro sem pedido de apagar, para o adaptador da fonte listar só as
-  sessões delas;
-- as linhas de `person`, pelo pseudônimo (`contrato.pessoa_id`, HMAC com o sal da Instalação);
-- os pedidos de apagar: parar de coletar e apagar das tabelas individuais.
+Without a roster, nothing is collected (closed by default). From here come, in memory only:
+- the `Ligacao`: the identities of those in the roster with no deletion request, so the source adapter lists only
+  their sessions;
+- the `person` rows, by pseudonym (`contrato.pessoa_id`, HMAC with the Installation's salt);
+- the deletion requests: stop collecting and delete from the individual tables.
 
-O identificador cru não sai daqui: nenhuma linha, nenhuma mensagem de erro e nenhum resumo o levam. O sal vem do
-ambiente, lido a cada chamada, nunca de arquivo.
+The raw identifier does not leave here: no row, no error message and no summary carries it. The salt comes from the
+environment, read at each call, never from a file.
 """
 
 from __future__ import annotations
@@ -28,18 +29,18 @@ import contrato
 import tabelas_pessoas as tp
 
 CAMPOS = ("identidade", "outras", "time_id", "desde", "apagar")
-ORIGEM = "instalacao"  # o cadastro da Instalação; `bep` é o cadastro que um plugin consumidor (o BEP) entrega
+ORIGEM = "instalacao"  # the Installation's roster; `bep` is the roster that a consuming plugin (the BEP) delivers
 SAL_VARIAVEL = "BEP_PESSOAS_SAL"
 _DIA = re.compile(r"\d{4}-\d{2}-\d{2}")
 _TIME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 
 
 class CadastroRecusado(Exception):
-    """O cadastro não pode ser usado como está. A mensagem diz só a posição da pessoa, nunca a identidade."""
+    """The roster cannot be used as it is. The message states only the person's position, never the identity."""
 
 
 class Cadastro:
-    """A interface de um cadastro de pessoas. `nome` identifica o adaptador."""
+    """The interface of a people roster. `nome` identifies the adapter."""
 
     nome = ""
 
@@ -52,7 +53,7 @@ def _chave(identidade: str) -> str:
 
 
 def conferir(do_cadastro) -> list[dict]:
-    """As pessoas do cadastro, conferidas. Fora do formato, ou com a mesma identidade em duas pessoas,
+    """The people in the roster, checked. Outside the format, or with the same identity in two people,
     `CadastroRecusado`."""
     if not isinstance(do_cadastro, list):
         raise CadastroRecusado("o cadastro não devolveu uma lista de pessoas")
@@ -79,8 +80,8 @@ def conferir(do_cadastro) -> list[dict]:
 
 
 class Ligacao:
-    """As identidades de quem está no cadastro sem pedido de apagar, só em memória, com o início da observação de
-    cada pessoa (quando a empresa o deu)."""
+    """The identities of those in the roster with no deletion request, in memory only, with each person's observation
+    start (when the company gave it)."""
 
     def __init__(self, do_cadastro):
         self._de: dict[str, str] = {}
@@ -95,16 +96,16 @@ class Ligacao:
                 self._de[_chave(x)] = principal
 
     def identidades(self) -> set[str]:
-        """Todas as identidades das pessoas no escopo, com as outras de cada uma."""
+        """All identities of the people in scope, with each one's other identities."""
         return set(self._de)
 
     def canonica(self, bruta) -> str | None:
-        """A identidade principal da pessoa, ou None se a identidade não é de ninguém no escopo."""
+        """The person's main identity, or None if the identity belongs to nobody in scope."""
         return self._de.get(_chave(bruta)) if isinstance(bruta, str) and bruta.strip() else None
 
     def desde(self, canonica: str) -> str | None:
-        """O início da observação da pessoa, em UTC (`AAAA-MM-DDTHH:MM:SSZ`), ou None (sem corte): só a sessão que
-        começa nele ou depois entra."""
+        """The person's observation start, in UTC (`AAAA-MM-DDTHH:MM:SSZ`), or None (no cutoff): only a session that
+        starts at it or later gets in."""
         return self._desde.get(canonica)
 
     def __repr__(self) -> str:
@@ -112,9 +113,9 @@ class Ligacao:
 
 
 def pessoas(do_cadastro, sal, carregado_em: str, origem: str = ORIGEM) -> list[dict]:
-    """As linhas de `person`, nas colunas da §6.1: quem está no cadastro sem pedido de apagar, pelo pseudônimo.
-    Nenhuma coluna com a identidade. O `observed_since` vai só com o dia, em UTC; o instante fica aqui, para a
-    coleta."""
+    """The `person` rows, in the columns of §6.1: those in the roster with no deletion request, by pseudonym.
+    No column with the identity. `observed_since` carries only the day, in UTC; the instant stays here, for the
+    collection."""
     if origem not in tp.ORIGENS_CADASTRO:
         raise ValueError(f"origem do cadastro fora de {tp.ORIGENS_CADASTRO}")
     linhas = []
@@ -128,31 +129,31 @@ def pessoas(do_cadastro, sal, carregado_em: str, origem: str = ORIGEM) -> list[d
 
 
 def pedidos_de_apagar(do_cadastro, sal) -> list[dict]:
-    """[{pessoa_id, pedido_em}] de quem pediu para apagar (a coleta para e as linhas saem), pela ordem do pseudônimo.
-    O `pedido_em` é o dia do pedido."""
+    """[{pessoa_id, pedido_em}] of those who asked for deletion (collection stops and the rows go), in pseudonym
+    order. `pedido_em` is the day of the request."""
     return sorted(({"pessoa_id": contrato.pessoa_id(a["identidade"], sal), "pedido_em": a["apagar"]}
                    for a in conferir(do_cadastro) if a["apagar"] is not None), key=lambda p: p["pessoa_id"])
 
 
 def sem_as_pessoas(individuais: dict[str, list[dict]], pessoa_ids) -> dict[str, list[dict]]:
-    """As tabelas individuais sem as linhas dessas pessoas (o apagar). As outras tabelas passam como vieram."""
+    """The individual tables without these people's rows (deletion). The other tables pass through as they came."""
     fora = set(pessoa_ids)
     return {t: ([l for l in linhas if l.get("person_id") not in fora] if t in tp.INDIVIDUAIS else linhas)
             for t, linhas in individuais.items()}
 
 
 def ler_sal(variavel: str = SAL_VARIAVEL) -> bytes:
-    """O sal do pseudônimo, do ambiente, a cada chamada. Sem ele, nada é pseudonimizado."""
+    """The pseudonym salt, from the environment, at each call. Without it, nothing is pseudonymized."""
     valor = os.environ.get(variavel)
     if not valor:
         raise CadastroRecusado("o sal do pseudônimo não está no ambiente: sem ele, a carga não roda")
     return valor.encode("utf-8")
 
 
-# ------------------------------------------------------------------------------------------------ os adaptadores
+# ------------------------------------------------------------------------------------------------ the adapters
 
 class AdaptadorSintetico(Cadastro):
-    """Pessoas fictícias, com as mesmas identidades do `fontes.sintetico` e os times fictícios desiguais."""
+    """Fictitious people, with the same identities as `fontes.sintetico` and the uneven fictitious teams."""
 
     nome = "sintetico"
 
@@ -167,9 +168,9 @@ class AdaptadorSintetico(Cadastro):
 
 
 class AdaptadorArquivo(Cadastro):
-    """O cadastro da Instalação num arquivo JSON (uma lista de pessoas, nos `CAMPOS`), num lugar restrito da
-    plataforma (um volume), nunca no git. Fase 3: é o que o job da plataforma lê para listar as sessões de quem está
-    no escopo. O caminho não aparece no `repr` nem em erro."""
+    """The Installation's roster in a JSON file (a list of people, in the `CAMPOS`), in a restricted place on the
+    platform (a volume), never in git. Phase 3: it is what the platform job reads to list the sessions of those in
+    scope. The path does not appear in the `repr` nor in an error."""
 
     nome = "arquivo"
 
@@ -189,7 +190,8 @@ class AdaptadorArquivo(Cadastro):
 
 
 class AdaptadorUmaPessoa(Cadastro):
-    """O cadastro de uma pessoa só (o piloto): os dados vêm da configuração do job, nunca de arquivo no git."""
+    """The roster of a single person (the pilot): the data comes from the job configuration, never from a file in
+    git."""
 
     nome = "uma_pessoa"
 

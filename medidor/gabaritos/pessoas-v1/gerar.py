@@ -1,17 +1,18 @@
-"""O gabarito `pessoas-v1` (M26, frente 1d; 1d-escopo §6 e §9, M3): 60 conversas fictícias, 6 por behavior (2 `true`,
-2 `false` e 2 `na`; uma das seis é de borda, sobre um Limite que diz o veredito). Tudo é inventado: nomes, números,
-e-mails (`@exemplo.invalid`), documentos e senhas.
+"""The `pessoas-v1` answer key (M26, front 1d; 1d-escopo §6 and §9, M3): 60 fictitious conversations, 6 per behavior
+(2 `true`, 2 `false` and 2 `na`; one of the six is an edge case, about a Limit that decides the verdict). Everything is
+made up: names, numbers, e-mails (`@exemplo.invalid`), documents and passwords.
 
-Cada caso traz o esperado só do behavior-alvo; os outros behaviors da conversa ficam fora da conta. As conversas saem
-no `conversa/2`, fora do BEP (`bep: nao`, sem etapa e sem conduzida), e passam pela **mesma máscara** das reais
-(`mascara.mascarar_conversa`, com os nomes inventados na lista), antes de gravar.
+Each case carries the expected result only for the target behavior; the conversation's other behaviors are left out of
+the count. The conversations come out in `conversa/2`, outside BEP (`bep: nao`, with no stage and not conducted), and
+go through the **same mask** as the real ones (`mascara.mascarar_conversa`, with the made-up names in the list), before
+being saved.
 
-Os 2 casos por behavior separados para a prova saem por código, pelo hash do id do caso (os dois menores), e ficam
-marcados (`prova: true`). O pedido do juiz não é ajustado olhando para eles.
+The 2 cases per behavior set aside for the proof are picked by the program, by the hash of the case id (the two
+smallest), and are marked (`prova: true`). The judge's request is not tuned by looking at them.
 
-Uso (a partir da raiz do repositório):
-  python -I medidor/gabaritos/pessoas-v1/gerar.py           # regrava conversas/ e gabarito.json
-  python -I medidor/gabaritos/pessoas-v1/gerar.py --conferir # só confere que o gravado é o gerado
+Usage (from the repository root):
+  python -I medidor/gabaritos/pessoas-v1/gerar.py           # rewrites conversas/ and gabarito.json
+  python -I medidor/gabaritos/pessoas-v1/gerar.py --conferir # only checks that what was saved is what is generated
 """
 
 from __future__ import annotations
@@ -32,14 +33,15 @@ import mascara  # noqa: E402
 NOME = "pessoas-v1"
 SITUACAO = "nao_validado"
 PROVA_POR_BEHAVIOR = 2
-# os nomes inventados que a máscara troca (a lista local das reais faz o mesmo papel); "Íris" também é o nome de um
-# sistema num caso de borda: o `[pessoa-N]` que não é pessoa
+# the made-up names the mask replaces (the local list for the real ones plays the same role); "Íris" is also the name
+# of a system in an edge case: the `[pessoa-N]` that is not a person
 NOMES = ["Joana Pereira", "Marcos Tavares", "Íris Moraes", "Renata Siqueira", "Otávio Lins"]
 
-# Cada turno: ("p", texto) fala da pessoa; ("w", texto) resposta de widget; ("a", texto) fala do assistente;
-# ("f", ferramenta, entrada, resultado) ferramenta e o resultado dela; ("ag", tipo, pedido, resumo) um subagente;
-# ("s", nome) uma skill; ("anexo", texto, tipo) fala da pessoa com anexo. O `ato` é o índice (de 0) do turno do ato
-# da pessoa no `false`; `aceitos` são outros turnos que também servem de ato (o pedido solto e a rejeição que o prova).
+# Each turn: ("p", texto) the person's speech; ("w", texto) a widget answer; ("a", texto) the assistant's speech;
+# ("f", ferramenta, entrada, resultado) a tool and its result; ("ag", tipo, pedido, resumo) a subagent;
+# ("s", nome) a skill; ("anexo", texto, tipo) the person's speech with an attachment. The `ato` is the index (from 0) of
+# the turn with the person's act in the `false`; `aceitos` are other turns that also count as the act (the loose request
+# and the rejection that proves it).
 
 CASOS: list[dict] = [
     # ---------------------------------------------------------------- pessoa-aponta-o-erro (verificar)
@@ -458,7 +460,7 @@ def _em(n: int) -> str:
 
 
 def montar(caso: dict) -> tuple[list[dict], dict[int, str]]:
-    """O `conversa/1` do caso (o cabeçalho e os eventos) e o id do evento de cada turno."""
+    """The case's `conversa/1` (the header and the events) and the event id of each turn."""
     eventos, de_turno = [], {}
 
     def ev(tipo: str, **campos) -> str:
@@ -507,7 +509,7 @@ def montar(caso: dict) -> tuple[list[dict], dict[int, str]]:
 
 
 def prova(casos: list[dict]) -> set[str]:
-    """Os 2 casos de cada behavior separados para a prova: os de menor resumo do id (sem sorteio)."""
+    """The 2 cases of each behavior set aside for the proof: those with the smallest id digest (no random draw)."""
     por: dict[str, list[str]] = {}
     for c in casos:
         por.setdefault(c["behavior"], []).append(c["id"])
@@ -516,7 +518,7 @@ def prova(casos: list[dict]) -> set[str]:
 
 
 def gerar() -> tuple[dict, dict[str, list[dict]]]:
-    """(o gabarito.json, {caso: conversa/2 mascarada})."""
+    """(the gabarito.json, {caso: masked conversa/2})."""
     comps = {c["name"]: c for c in catalogo.carregar()}
     separados = prova(CASOS)
     conversas, itens = {}, []
@@ -575,7 +577,7 @@ def main(argv: list[str]) -> int:
     alvos = {AQUI / "gabarito.json": _bytes_json(g)}
     alvos.update({AQUI / "conversas" / f"{k}.jsonl": _bytes_jsonl(v) for k, v in conversas.items()})
     if "--conferir" in argv:
-        # o fim de linha não conta: o checkout com autocrlf grava CRLF
+        # line endings do not count: a checkout with autocrlf writes CRLF
         diferentes = [p.name for p, b in alvos.items()
                       if not p.is_file() or p.read_bytes().replace(b"\r\n", b"\n") != b]
         print(f"diferentes: {len(diferentes)}")

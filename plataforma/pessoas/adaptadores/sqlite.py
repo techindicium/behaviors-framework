@@ -1,8 +1,9 @@
-"""Adaptador de teste: as tabelas de pessoas num arquivo SQLite (`sqlite3`, da biblioteca padrão).
+"""Test adapter: the people tables in an SQLite file (`sqlite3`, from the standard library).
 
-Serve aos testes e a quem quer olhar as tabelas sem plataforma de dados. Configuração: {"arquivo", "texto_livre"
-(só `nao`)}. Grava cada carga numa transação: ela entra inteira ou nada entra. Da semântica, o SQLite guarda só a
-chave primária (não tem comentário); data e data e hora ficam em texto ISO, que se compara e se ordena certo.
+It serves the tests and anyone who wants to look at the tables without a data platform. Configuration: {"arquivo",
+"texto_livre" (only `nao`)}. It writes each load in a transaction: it goes in whole or nothing goes in. Of the
+semantics, SQLite keeps only the primary key (it has no comments); dates and date-times stay as ISO text, which
+compares and sorts correctly.
 """
 
 from __future__ import annotations
@@ -68,8 +69,9 @@ class Adaptador(Destino):
             c.close()
 
     def preparar(self) -> None:
-        """Cria as tabelas que não existem. A de mesmo nome com outras colunas falha sem apagar: é de outro dono, ou
-        de uma versão anterior da carga (recriar com o OK do admin). Confere todas antes de criar qualquer uma."""
+        """Creates the tables that do not exist. One with the same name and other columns fails without deleting: it
+        belongs to another owner, or to an earlier version of the load (recreate with the admin's OK). Checks all of
+        them before creating any."""
         c = self.conectar()
         try:
             with c:
@@ -100,7 +102,7 @@ class Adaptador(Destino):
         troca = substituir and "judged_conversation" in dados
 
         def passos(c):
-            if troca:  # a fonte substitui o que trouxe antes (C1)
+            if troca:  # the source replaces what it brought before (C1)
                 novas = {cid for (cid,) in conversas}
                 antigas = c.execute("SELECT conversation_id, person_id FROM judged_conversation "
                                     "WHERE load_source = ?", (fonte,)).fetchall()
@@ -118,7 +120,7 @@ class Adaptador(Destino):
             c.executemany(_merge("load_rejected", colunas, chave),
                           _linhas(colunas, [{**r, "source": fonte, "mark": marca, "loaded_at": carregado_em}
                                             for r in recusadas]))
-            if troca:  # a pessoa das fontes da fase 1 sem conversa julgada sai, com o nível; a do cadastro fica
+            if troca:  # a person from phase 1 sources with no judged conversation is removed, with the level; one from the registry stays
                 marcas = ", ".join("?" for _ in ORIGENS_FASE_1)
                 c.execute("DELETE FROM person_level WHERE person_id IN (SELECT person_id FROM person "
                           f"WHERE roster_origin IN ({marcas})) AND person_id NOT IN "
@@ -169,8 +171,8 @@ class Adaptador(Destino):
         self._gravar_por_merge("person", linhas, "as pessoas do cadastro não entraram")
 
     def apagar_pessoas(self, pedidos: list[dict], executado_em: str) -> int:
-        """Sem histórico: o SQLite não guarda versão anterior da tabela; o `purge_by` é o próprio apagar, e a
-        confirmação também. Tudo numa transação."""
+        """No history: SQLite keeps no earlier version of the table; `purge_by` is the delete itself, and so is the
+        confirmation. All in one transaction."""
         registrados, limpar = [], set()
 
         def passos(c):
@@ -180,10 +182,10 @@ class Adaptador(Destino):
                 afetadas = [t for t in DO_APAGAR
                             if c.execute(f"SELECT 1 FROM {t} WHERE person_id = ? LIMIT 1", (pid,)).fetchone()]
                 if afetadas:
-                    # fase 7: as derivadas (sem `person_id`) entram no registro e na limpeza do histórico
+                    # phase 7: the derived ones (without `person_id`) go into the log and into the history cleanup
                     com_derivadas = afetadas + list(DERIVADAS_DA_PESSOA)
                     if not c.execute("SELECT 1 FROM deletion_log WHERE request_id = ?",
-                                     (p["pedido_id"],)).fetchone():  # o registro antes de apagar (N1)
+                                     (p["pedido_id"],)).fetchone():  # the log entry before deleting (N1)
                         linha = {"request_id": p["pedido_id"], "requested_on": p["pedido_em"],
                                  "executed_at": executado_em, "affected_tables": ",".join(com_derivadas),
                                  "rows_deleted_at": None,
@@ -197,7 +199,7 @@ class Adaptador(Destino):
                         else:
                             c.execute(f"DELETE FROM {t} WHERE person_id = ?", (pid,))
                     limpar.update(com_derivadas)
-                # B5: a marca depois de todos os DELETE (e no registro que ficou sem ela)
+                # B5: the mark after all the DELETEs (and on the log entry left without it)
                 c.execute("UPDATE deletion_log SET rows_deleted_at = ? WHERE request_id = ? "
                           "AND rows_deleted_at IS NULL", (executado_em, p["pedido_id"]))
 
@@ -285,5 +287,5 @@ class Adaptador(Destino):
         return {nome: self._ler(nome, "ORDER BY " + ", ".join(TABELAS[nome][1])) for nome in DESCOBERTA}
 
     def aplicar_semantica(self, semantica: dict) -> list[str]:
-        """O SQLite não tem comentário: a chave primária já está na criação. Nada a aplicar."""
+        """SQLite has no comments: the primary key is already in the creation. Nothing to apply."""
         return []

@@ -1,16 +1,16 @@
-"""O motor do juiz de pessoas (M26, frente 1d; D89, D96, D103, D105; `construcao-pmo/marcos/M26/1d-escopo.md`).
+"""The people judge's engine (M26, front 1d; D89, D96, D103, D105; `construcao-pmo/marcos/M26/1d-escopo.md`).
 
-Julga a pessoa, e não o agente, numa conversa `conversa/2` já mascarada. O código vem primeiro:
-  - o pré-filtro diz quais das quatro dimensões têm gatilho (na dúvida, há gatilho); a dimensão sem gatilho sai `na`
-    (`sem_gatilho`), pelo código, sem dossiê;
-  - o julgamento do modelo (`julgamento-pessoa/1`) passa pela validação daqui, que é própria: o esquema é outro que o
-    da conduta (`ato_ref`, `clausula`, os motivos do `na`);
-  - a segunda leitura escolhe todo `false` e um em três do resto com gatilho, sem sorteio.
+Judges the person, not the agent, in an already masked `conversa/2` conversation. The deterministic logic comes first:
+  - the pre-filter says which of the four dimensions have a trigger (when in doubt, there is a trigger); the dimension
+    without a trigger comes out `na` (`sem_gatilho`), set by the program, without a dossier;
+  - the model's judgment (`julgamento-pessoa/1`) goes through the validation here, which is its own: the schema differs
+    from the conduct one (`ato_ref`, `clausula`, the `na` reasons);
+  - the second reading picks every `false` and one in three of the rest with a trigger, without a random draw.
 
-Do juiz de conduta do BEP, só funções puras (`IMPORTADAS_DO_JUIZ`; D89 revista na crítica da 7a), copiadas no
-`juiz_comum.py` (D119): cada uma tem teste com dados no formato de pessoas. O catálogo vem do `catalogo.py`.
+From the BEP conduct judge, only pure functions (`IMPORTADAS_DO_JUIZ`; D89 revised in 7a's critique), copied into
+`juiz_comum.py` (D119): each one has a test with data in the people format. The catalog comes from `catalogo.py`.
 
-Imports: só a biblioteca padrão, o `catalogo`, o `contrato` e o `juiz_comum` (vizinhos).
+Imports: only the standard library, `catalogo`, `contrato` and `juiz_comum` (neighbors).
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ if str(AQUI) not in sys.path:
 
 import catalogo  # noqa: E402
 import contrato  # noqa: E402
-import juiz_comum as juiz  # noqa: E402  (as peças puras do juiz de conduta, copiadas; D119)
+import juiz_comum as juiz  # noqa: E402  (the pure pieces of the conduct judge, copied; D119)
 
 VERSAO_JUIZ = "pessoas-1.0"
 ESQUEMA_JULGAMENTO = "julgamento-pessoa/1"
@@ -37,20 +37,20 @@ DIMENSOES = contrato.DIMENSOES
 TODAS = "todas"
 LEITURAS = ("primeira", "segunda")
 
-# D89, revista pela crítica da 7a (F1 a F4): só as funções puras que servem ao formato de pessoas. O
-# `agrupar_falhas` e o `separar_por_confianca` não passaram no teste da F2 (leem `nome` e `ref` da conduta); o
-# `tokens_estimados` só existe a partir da 0.11.1 e entra quando ela chegar a esta base.
-# D119: a lista diz toda a verdade (antes, faltavam as duas últimas, que o código já usava).
+# D89, revised by 7a's critique (F1 to F4): only the pure functions that serve the people format.
+# `agrupar_falhas` and `separar_por_confianca` did not pass the F2 test (they read the conduct's `nome` and `ref`);
+# `tokens_estimados` only exists from 0.11.1 on and comes in when that reaches this base.
+# D119: the list tells the whole truth (before, the last two were missing, which the program already used).
 IMPORTADAS_DO_JUIZ = ("dobrar", "texto_visivel", "linhas_do_evento", "faixas", "_e_o_evento_inteiro",
                       "TRECHO_LITERAL_MINIMO")
 
-# ------------------------------------------------------------------------------------------------ os eventos
+# ------------------------------------------------------------------------------------------------ the events
 
-MOTIVOS_DO_JUIZ = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel")  # o `desacordo` é só do código
-SEM_GATILHO_NA = ("escopo", "sem_gatilho")  # o `na` que não disparou: não vai à amostra da segunda leitura
-# Fase 3 do framework: os nomes das ferramentas vêm do perfil do assistente (`contrato.perfil("assistente")`,
-# `perfis/assistente.json`); aqui só os efeitos. `SO_LEITURA`, `GRAVA`, `ENVIA`, `DELEGA`, `CAMPOS_DE_ARQUIVO` e
-# `CAMPOS_DE_CONTEUDO` seguem como atributos do módulo, calculados do perfil (`__getattr__`).
+MOTIVOS_DO_JUIZ = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel")  # `desacordo` belongs only to the program
+SEM_GATILHO_NA = ("escopo", "sem_gatilho")  # the `na` that did not fire: it does not go to the second reading sample
+# Phase 3 of the framework: the tool names come from the assistant's profile (`contrato.perfil("assistente")`,
+# `perfis/assistente.json`); here only the effects. `SO_LEITURA`, `GRAVA`, `ENVIA`, `DELEGA`, `CAMPOS_DE_ARQUIVO` and
+# `CAMPOS_DE_CONTEUDO` remain as module attributes, computed from the profile (`__getattr__`).
 
 
 def _ferramentas(efeito_: str) -> tuple:
@@ -67,7 +67,7 @@ _DO_PERFIL = {"SO_LEITURA": lambda: _ferramentas("leitura"), "GRAVA": lambda: _f
 
 
 def __getattr__(nome):
-    """Os nomes antigos, calculados do perfil do assistente (PEP 562)."""
+    """The old names, computed from the assistant's profile (PEP 562)."""
     if nome in _DO_PERFIL:
         return _DO_PERFIL[nome]()
     raise AttributeError(nome)
@@ -82,12 +82,12 @@ def _texto(ev: dict) -> str:
 
 
 def fala_da_pessoa(ev: dict) -> bool:
-    """`mensagem_pessoa` do chat com texto (a resposta de widget não conta)."""
+    """A chat `mensagem_pessoa` with text (a widget answer does not count)."""
     return ev.get("tipo") == "mensagem_pessoa" and _principal(ev) and ev.get("via") != "widget" and bool(_texto(ev))
 
 
 def ato_da_pessoa(ev: dict) -> bool:
-    """O que a pessoa fez: a fala dela, a resposta a um widget ou a decisão de permissão."""
+    """What the person did: their message, the answer to a widget or the permission decision."""
     return (ev.get("tipo") == "mensagem_pessoa" and _principal(ev)) or ev.get("tipo") == "decisao_permissao"
 
 
@@ -96,19 +96,20 @@ def fala_do_assistente(ev: dict) -> bool:
 
 
 def _ferramenta_com_efeito(ev: dict) -> bool:
-    """Gravação, envio ou execução. Na dúvida (ferramenta que não é só de leitura), tem efeito."""
+    """Writing, sending or execution. When in doubt (a tool that is not read-only), it has an effect."""
     return ev.get("tipo") == "ferramenta" and str(ev.get("ferramenta") or "") not in _ferramentas("leitura")
 
 
-# ------------------------------------------------------------------------------------------------ o pré-filtro
+# ------------------------------------------------------------------------------------------------ the pre-filter
 
 def pre_filtro(eventos: list[dict]) -> dict[str, bool]:
-    """Quais dimensões têm gatilho (1d-escopo §3, com o afrouxamento decidido para verificar e responder). Só tira
-    uma dimensão quando falta o tipo de evento sem o qual nenhum behavior dela pode acontecer; na dúvida, há gatilho.
-    - descrever: uma fala da pessoa;
-    - delegar: uma fala da pessoa, uma mensagem com anexos, ou um subagente aberto;
-    - verificar: uma fala do assistente ou uma ferramenta que grava, seguida de um ato da pessoa;
-    - responder: uma fala da pessoa, uma ferramenta com efeito ou uma decisão de permissão."""
+    """Which dimensions have a trigger (1d-escopo §3, with the loosening decided for verificar and responder). It only
+    removes a dimension when the event type is missing without which none of its behaviors can happen; when in doubt,
+    there is a trigger.
+    - descrever: a message from the person;
+    - delegar: a message from the person, a message with attachments, or an opened subagent;
+    - verificar: an assistant message or a tool that writes, followed by an act of the person;
+    - responder: a message from the person, a tool with an effect or a permission decision."""
     fala = any(fala_da_pessoa(e) for e in eventos)
     anexos = any(e.get("tipo") == "mensagem_pessoa" and e.get("anexos") for e in eventos)
     subagente = any(e.get("tipo") == "agente_inicio" for e in eventos)
@@ -127,7 +128,7 @@ def pre_filtro(eventos: list[dict]) -> dict[str, bool]:
 
 
 def avisos_de_codigo(cabecalho: dict, eventos: list[dict]) -> list[str]:
-    """As conferências da arquitetura §3.3, que até a medição só avisam (D56): nunca dão veredito."""
+    """The checks of the architecture §3.3, which until the measurement only warn (D56): they never give a verdict."""
     avisos = []
     contagem = (cabecalho.get("mascara") or {}).get("contagem") or {}
     for tipo in ("credencial", "documento"):
@@ -143,21 +144,21 @@ def avisos_de_codigo(cabecalho: dict, eventos: list[dict]) -> list[str]:
     return avisos
 
 
-# ------------------------------------------------------------------------------------------------ o dossiê enxuto
+# ------------------------------------------------------------------------------------------------ the lean dossier
 
-# Decisão (c) da orquestradora: o juiz de pessoas lê as falas, os widgets e as permissões com o texto; a ferramenta só
-# com metadados. Os três behaviors que provam com o conteúdo dela levam também um trecho curto, nas dimensões deles.
+# The orchestrator's decision (c): the people judge reads the messages, the widgets and the permissions with the text;
+# the tool only with metadata. The three behaviors that prove with its content also carry a short excerpt, in their dimensions.
 TRECHO_PARA = ("pessoa-confere-antes-de-usar", "pessoa-aponta-o-erro", "pessoa-ve-antes-de-mandar-agir")
-# o trecho de ferramenta tem 200 caracteres: o código escrevia 400, mas uma segunda constante de mesmo nome valia
-# 200, e as medições da D103 rodaram assim (auditoria 0.12.2, pessoas-9). Subir pede medir de novo
+# the tool excerpt has 200 characters: the program wrote 400, but a second constant with the same name was worth
+# 200, and the D103 measurements ran that way (0.12.2 audit, pessoas-9). Raising it requires measuring again
 TRECHO_DE_FERRAMENTA_MAXIMO = 200
 LINHA_DE_SUBAGENTE = 200
 _FALA = ("mensagem_pessoa", "mensagem_condutor", "widget_pergunta", "decisao_permissao")
 
 
 def efeito(ferramenta: str) -> str:
-    """`gravacao`, `envio`, `execucao`, `delegacao` ou `leitura`. Na dúvida (a ferramenta que não é de leitura nem
-    está numa lista), `execucao`. As listas e a regra do envio pelo nome vêm do perfil do assistente."""
+    """`gravacao`, `envio`, `execucao`, `delegacao` or `leitura`. When in doubt (a tool that is not a reading one and
+    is not on a list), `execucao`. The lists and the rule for sending by name come from the assistant's profile."""
     perfil = contrato.perfil("assistente")
     if ferramenta in perfil["ferramentas"]["gravacao"]:
         return "gravacao"
@@ -174,7 +175,7 @@ def efeito(ferramenta: str) -> str:
 
 
 def _arquivo(entrada) -> str | None:
-    """O nome do arquivo, sem o caminho."""
+    """The file name, without the path."""
     if isinstance(entrada, dict):
         for k in _campos("arquivo"):
             v = entrada.get(k)
@@ -184,7 +185,7 @@ def _arquivo(entrada) -> str | None:
 
 
 def _enviado(ev: dict) -> str:
-    """O que a ferramenta grava ou envia, para o começo do trecho."""
+    """What the tool writes or sends, for the start of the excerpt."""
     entrada = ev.get("entrada")
     if isinstance(entrada, dict):
         for k in _campos("conteudo"):
@@ -199,14 +200,15 @@ def _linha_unica(t: str, teto: int) -> str:
 
 
 def enxugar(eventos: list[dict], com_trecho: bool) -> list[dict]:
-    """Os eventos que o juiz de pessoas lê:
-    - as falas da pessoa e do assistente, os widgets e as decisões de permissão do assistente principal, inteiros;
-    - a `ferramenta` e a `ferramenta_falhou` principais só com a ferramenta, o `efeito`, o `nome_arquivo` sem o caminho e
-      `ok`; com `com_trecho`, também `trecho_ferramenta` no `texto` (até TRECHO_DE_FERRAMENTA_MAXIMO caracteres: o começo do que foi
-      gravado ou enviado, ou o fim do resultado), tirado da conversa já mascarada;
-    - a `skill` e o `agente_inicio` só com o nome; o `agente_fim` numa linha só;
-    - fora: o `pensamento`, a `notificacao`, o `ferramenta_resultado` (vira o trecho) e o que o subagente fez por dentro.
-    A `ref` de cada evento é a da conversa."""
+    """The events the people judge reads:
+    - the person's and the assistant's messages, the widgets and the main assistant's permission decisions, whole;
+    - the main `ferramenta` and `ferramenta_falhou` only with the tool, the `efeito`, the `nome_arquivo` without the
+      path and `ok`; with `com_trecho`, also `trecho_ferramenta` in `texto` (up to TRECHO_DE_FERRAMENTA_MAXIMO
+      characters: the start of what was written or sent, or the end of the result), taken from the already masked
+      conversation;
+    - `skill` and `agente_inicio` only with the name; `agente_fim` on a single line;
+    - out: `pensamento`, `notificacao`, `ferramenta_resultado` (it becomes the excerpt) and what the subagent did inside.
+    Each event's `ref` is the conversation's."""
     resultado = {}
     for e in eventos:
         if e.get("tipo") == "ferramenta_resultado" and _principal(e) and e.get("tool_use_id"):
@@ -221,7 +223,7 @@ def enxugar(eventos: list[dict], com_trecho: bool) -> list[dict]:
             f = str(e.get("ferramenta") or "")
             novo = {**comum, "ferramenta": f, "efeito": efeito(f), "nome_arquivo": _arquivo(e.get("entrada")) or e.get("nome_arquivo"),
                     "ok": tipo == "ferramenta"}
-            if com_trecho and e.get("trecho_ferramenta"):  # a conversa já enxuta (a da rodada): o trecho fica
+            if com_trecho and e.get("trecho_ferramenta"):  # the already lean conversation (the run's): the excerpt stays
                 novo.update({"trecho_ferramenta": True, "texto": str(e.get("texto") or "")[:TRECHO_DE_FERRAMENTA_MAXIMO]})
             elif com_trecho:
                 if novo["efeito"] in ("gravacao", "envio"):
@@ -241,13 +243,13 @@ def enxugar(eventos: list[dict], com_trecho: bool) -> list[dict]:
     return saida
 
 
-# ------------------------------------------------------------------------------------------------ a cláusula
+# ------------------------------------------------------------------------------------------------ the clause
 
 _ITEM = re.compile(r"^\s*-\s+(.*)$")
 
 
 def _blocos_de_clausula(corpo: str) -> dict[str, list[str]]:
-    """Os itens de "**Modos de falha:**" e de "## Limites", na ordem: de onde sai a cláusula de um `false`."""
+    """The items of "**Modos de falha:**" and of "## Limites", in order: where the clause of a `false` comes from."""
     blocos: dict[str, list[str]] = {"modos-de-falha": [], "limites": []}
     atual = None
     for linha in corpo.replace("\r\n", "\n").split("\n"):
@@ -269,8 +271,8 @@ def _blocos_de_clausula(corpo: str) -> dict[str, list[str]]:
 
 
 def _solto(t: str) -> str:
-    """A comparação solta da 0.11.1 (A6): aspas curvas, travessões, reticências e o espaço especial não fazem o
-    trecho falhar; o negrito sai; os espaços se juntam."""
+    """The loose comparison from 0.11.1 (A6): curly quotes, dashes, ellipses and the special space do not make the
+    excerpt fail; bold goes away; spaces are collapsed."""
     for a, b in (("“", '"'), ("”", '"'), ("‘", "'"), ("’", "'"), ("—", "-"), ("–", "-"), ("…", "..."),
                  (" ", " "), ("**", "")):
         t = t.replace(a, b)
@@ -278,14 +280,14 @@ def _solto(t: str) -> str:
 
 
 def _e_o_evento_inteiro(t: str, ev: dict) -> bool:
-    """A regra da F2 do `juiz.py` (0.12.1, achado 1 da `aa`): o trecho com menos de `TRECHO_LITERAL_MINIMO` letras só
-    vale quando é o evento inteiro, com o mesmo corte de espaços (a aprovação "ok", D73). Uma regra só, a do juiz de
-    conduta (junção na `fatia-15`)."""
+    """The F2 rule of `juiz.py` (0.12.1, finding 1 of `aa`): an excerpt with fewer than `TRECHO_LITERAL_MINIMO` letters
+    only holds when it is the whole event, with the same whitespace trimming (the "ok" approval, D73). A single rule, the
+    conduct judge's (merge in `fatia-15`)."""
     return juiz._e_o_evento_inteiro(t, ev)
 
 
 def clausula_id(comp: dict, clausula: str) -> str | None:
-    """`modos-de-falha:<n>` ou `limites:<n>` do item que contém a cláusula (n a partir de 1); None se não há."""
+    """`modos-de-falha:<n>` or `limites:<n>` of the item that contains the clause (n from 1); None if there is none."""
     alvo = _solto(clausula)
     if len(alvo) < 20:
         return None
@@ -296,7 +298,7 @@ def clausula_id(comp: dict, clausula: str) -> str | None:
     return None
 
 
-# ------------------------------------------------------------------------------------------------ a validação
+# ------------------------------------------------------------------------------------------------ the validation
 
 CAMPOS_ARQUIVO = {"esquema", "conversa", "dimensao", "leitura", "versao_catalogo", "versao_juiz", "julgamentos"}
 CAMPOS_ITEM = {"comportamento", "achado", "ocorrencias"}
@@ -306,7 +308,7 @@ CITACAO_MAXIMA = 200
 
 
 def _onde(eventos: list[dict], trecho: str, menos: str) -> tuple[str, int] | None:
-    """O evento (id e linha no eventos.jsonl) mais perto de `menos` em que o trecho está."""
+    """The event (id and line in eventos.jsonl) closest to `menos` in which the excerpt is."""
     alvo = _solto(trecho)
     ordem = {e["id"]: i for i, e in enumerate(eventos)}
     centro = ordem.get(menos, 0)
@@ -317,14 +319,14 @@ def _onde(eventos: list[dict], trecho: str, menos: str) -> tuple[str, int] | Non
 
 
 def _texto_ou_nada(v):
-    """O valor quando é texto; senão None. A resposta do modelo pode trazer uma lista ou um objeto onde o formato pede
-    um texto: como chave de dicionário, isso levantaria TypeError e derrubaria a conferência (crítica da fase 7). Assim,
-    o valor fora do tipo vira só um erro da resposta."""
+    """The value when it is text; otherwise None. The model's response may bring a list or an object where the format
+    asks for text: as a dictionary key, that would raise TypeError and bring the check down (phase 7 critique). This
+    way, a value of the wrong type becomes just an error of the response."""
     return v if isinstance(v, str) else None
 
 
 def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
-    """Os erros de um item do `julgamento-pessoa/1`, sem o texto do trecho (o erro diz onde, nunca o que)."""
+    """The errors of a `julgamento-pessoa/1` item, without the excerpt's text (the error says where, never what)."""
     nome = comp["name"]
     if not isinstance(item, dict):
         return [f"{nome}: o julgamento deve ser um objeto"]
@@ -399,8 +401,8 @@ def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
 
 def validar_arquivo(j: object, comps: list[dict], eventos: list[dict], dimensao: str, leitura: str,
                     versao: str) -> list[str]:
-    """Os erros de um arquivo `julgamento-pessoa/1`: o cabeçalho, um item por behavior pedido (nem a mais nem a
-    menos), e cada item."""
+    """The errors of a `julgamento-pessoa/1` file: the header, one item per requested behavior (no more and no
+    fewer), and each item."""
     if not isinstance(j, dict):
         return ["o julgamento deve ser um objeto JSON"]
     erros = [f"campo fora do esquema: {k[:40]}" for k in j if k not in CAMPOS_ARQUIVO]
@@ -431,31 +433,32 @@ def validar_arquivo(j: object, comps: list[dict], eventos: list[dict], dimensao:
     return erros
 
 
-# ------------------------------------------------------------------------------------------------ a segunda leitura
+# ------------------------------------------------------------------------------------------------ the second reading
 
-AMOSTRA_SEGUNDA = 3  # D56, revista na 3e-r2 (C2): todo `false`; e 1 em 3, sem piso (ver `escolher_segunda`)
+AMOSTRA_SEGUNDA = 3  # D56, revised in 3e-r2 (C2): every `false`; and 1 in 3, with no floor (see `escolher_segunda`)
 
 
 def leitura(item: dict) -> str:
-    """O veredito de um item, pela regra fixa (`juiz.dobrar`)."""
+    """The verdict of an item, by the fixed rule (`juiz.dobrar`)."""
     return juiz.dobrar([o["veredito"] for o in item["ocorrencias"]])
 
 
 def disparou(item: dict) -> bool:
-    """O gatilho disparou: algum veredito que não é `na` de escopo ou de falta de gatilho."""
+    """The trigger fired: some verdict that is not a scope or no-trigger `na`."""
     return any(o["veredito"] != "na" or o.get("motivo_na") not in SEM_GATILHO_NA for o in item["ocorrencias"])
 
 
 def escolher_segunda(conversa: str, itens: list[dict]) -> list[str]:
-    """Os behaviors que um juiz novo lê de novo (C2, decisão da orquestradora na 3e-r2), sempre pelo resumo da
-    conversa e do nome, sem sorteio:
-    - todo `false`: é a garantia de que nenhum `false` é publicado sem a segunda leitura;
-    - na conversa com `false`, 1 em 3 dos `true` e dos `na` que dispararam, sem piso (o agente já vai rodar);
-    - na conversa sem `false`, 1 em 3 das conversas, com todos os `true` e `na` que dispararam.
-    A amostra mede a concordância do juiz e não confirma nada: o `true` e o `na` fora dela são publicados como estão.
-    No item da amostra em que as duas leituras discordam, o código publica o `na` de desacordo, como em todo item
-    relido. O `na` sem gatilho não volta (crítica F1 da 7a: a regra da conduta mandava todo `na` de pessoas). Até a
-    3e-r1, cada grupo da amostra levava ao menos um, e quase toda conversa ia à segunda leitura."""
+    """The behaviors that a new judge reads again (C2, the orchestrator's decision in 3e-r2), always by the hash of the
+    conversation and the name, without a random draw:
+    - every `false`: it is the guarantee that no `false` is published without the second reading;
+    - in a conversation with `false`, 1 in 3 of the `true` and of the `na` that fired, with no floor (the agent is
+      going to run anyway);
+    - in a conversation without `false`, 1 in 3 of the conversations, with all the `true` and `na` that fired.
+    The sample measures the judge's agreement and confirms nothing: the `true` and the `na` outside it are published as
+    they are. In the sample item where the two readings disagree, the program publishes the disagreement `na`, as in
+    every reread item. The no-trigger `na` does not come back (7a's critique F1: the conduct rule sent every people
+    `na`). Until 3e-r1, each sample group took at least one, and almost every conversation went to the second reading."""
     def peso(nome: str) -> int:
         return int(hashlib.sha256(f"{conversa}/{nome}".encode("utf-8")).hexdigest()[:8], 16)
 
@@ -471,27 +474,27 @@ def escolher_segunda(conversa: str, itens: list[dict]) -> list[str]:
 
 
 def conversa_na_amostra(conversa: str) -> bool:
-    """C2: a conversa sem `false` vai à segunda leitura em 1 de cada `AMOSTRA_SEGUNDA`, pelo resumo do id dela."""
+    """C2: a conversation without `false` goes to the second reading in 1 out of every `AMOSTRA_SEGUNDA`, by the hash of its id."""
     return int(hashlib.sha256(f"{conversa}/segunda-leitura".encode("utf-8")).hexdigest()[:8], 16) % AMOSTRA_SEGUNDA == 0
 
 
-# ------------------------------------------------------------------------------------------------ a pasta P
+# ------------------------------------------------------------------------------------------------ folder P
 #
-# P/contexto.json             o que o código guarda para o consolidar (sem texto)
-# P/eventos.jsonl             uma linha por evento, pelas `faixas` (o `juiz.linhas_do_evento`, com a `ref` = o `id`)
-# P/eventos-resto.jsonl       as partes da fala longa
-# P/<dimensao>/dossie.json    o pedido de um juiz (`todas`, com um juiz só); ele grava P/<dimensao>/julgamento.json
-# P/<dimensao>/segunda/...    a segunda leitura, com o mesmo par de arquivos, só com os behaviors escolhidos
-# P/volta.json                o que o consolidar devolve ao juiz: os erros de cada arquivo e as segundas leituras
-# P/resultado.json            as ocorrências consolidadas, sem texto (o `exportar` e o relatório leem daqui)
-# P/pratica.jsonl             o `pratica/1`, uma linha por ocorrência (o grão que o `nivel_observado` conta)
+# P/contexto.json             what the program keeps for the consolidation (no text)
+# P/eventos.jsonl             one line per event, by the `faixas` (`juiz.linhas_do_evento`, with `ref` = `id`)
+# P/eventos-resto.jsonl       the parts of a long message
+# P/<dimensao>/dossie.json    a judge's request (`todas`, with a single judge); it writes P/<dimensao>/julgamento.json
+# P/<dimensao>/segunda/...    the second reading, with the same pair of files, only with the chosen behaviors
+# P/volta.json                what the consolidation returns to the judge: each file's errors and the second readings
+# P/resultado.json            the consolidated occurrences, without text (`exportar` and the report read from here)
+# P/pratica.jsonl             `pratica/1`, one line per occurrence (the grain that `nivel_observado` counts)
 
 ARQ_CONTEXTO, ARQ_EVENTOS, ARQ_RESTO = "contexto.json", "eventos.jsonl", "eventos-resto.jsonl"
 ARQ_EVENTOS_TRECHOS, ARQ_RESTO_TRECHOS = "eventos-trechos.jsonl", "eventos-trechos-resto.jsonl"
 ARQ_DOSSIE, ARQ_JULGAMENTO, ARQ_VOLTA = "dossie.json", "julgamento.json", "volta.json"
 ARQ_RESULTADO, ARQ_PRATICA = "resultado.json", "pratica.jsonl"
-# A instrução do juiz vai dentro da P (crítica da aa à 2d): o bep:juiz só tem Read e Write e não acha o plugin. No
-# módulo, ela está ao lado deste arquivo; no pacote, em referencias/, ao lado de ferramentas/.
+# The judge's instruction goes inside P (aa's critique of 2d): bep:juiz only has Read and Write and does not find the
+# plugin. In the module, it sits next to this file; in the package, in referencias/, next to ferramentas/.
 ARQ_PEDIDO = "juiz-pessoas.md"
 PEDIDO_ORIGEM = (AQUI / ARQ_PEDIDO, AQUI.parent / "referencias" / ARQ_PEDIDO)
 SEGUNDA = "segunda"
@@ -512,9 +515,9 @@ def _pede_trecho(comps: list[dict]) -> bool:
 
 
 def _gravar_eventos(pasta: Path, eventos: list[dict], com_trecho: bool) -> tuple:
-    """Grava as linhas do juiz (a versão com trechos em arquivos à parte) e devolve (eventos, resto, faixas, partes).
-    `partes`: {ref: {offset, limit}} das partes de cada evento longo no arquivo de resto (o juiz só tem o Read, sem
-    busca; é por aqui que ele acha o fim de um evento com `continua`)."""
+    """Writes the judge's lines (the version with excerpts in separate files) and returns (eventos, resto, faixas,
+    partes). `partes`: {ref: {offset, limit}} of the parts of each long event in the rest file (the judge only has the
+    file-reading tool, without search; this is how it finds the end of an event with `continua`)."""
     arq_ev, arq_resto = (ARQ_EVENTOS_TRECHOS, ARQ_RESTO_TRECHOS) if com_trecho else (ARQ_EVENTOS, ARQ_RESTO)
     principais, resto, onde = [], [], {}
     for e in eventos:
@@ -530,7 +533,7 @@ def _gravar_eventos(pasta: Path, eventos: list[dict], com_trecho: bool) -> tuple
 
 def _dossie(conversa: str, dimensao: str, leitura: str, comps: list[dict], avisos: list[str], contexto: dict,
             versao: str, lido: tuple) -> dict:
-    """`lido`: o que o `_gravar_eventos` devolveu para esta leitura."""
+    """`lido`: what `_gravar_eventos` returned for this reading."""
     pasta = dimensao if leitura == "primeira" else f"{dimensao}/{SEGUNDA}"
     arq_ev, arq_resto, faixas, partes = lido
     return {"esquema": "dossie-pessoa/1", "conversa": conversa, "dimensao": dimensao, "leitura": leitura,
@@ -543,11 +546,11 @@ def _dossie(conversa: str, dimensao: str, leitura: str, comps: list[dict], aviso
 
 def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalogo_pasta=None,
              sessao: bool = False) -> list[Path]:
-    """Monta P a partir de um `conversa/2` mascarado e devolve os dossiês, na ordem das dimensões. A dimensão sem
-    gatilho não ganha dossiê: o consolidar a põe `na` (`sem_gatilho`). Com um juiz só, o dossiê `todas` leva os
-    behaviors das dimensões com gatilho (todos os 10 quando as quatro têm). Os eventos vão enxutos (`enxugar`); o
-    dossiê que tem um behavior de TRECHO_PARA lê a versão com os trechos.
-    `sessao`: a conversa da sessão, que fica na pasta da própria pessoa (D97), entra sem máscara."""
+    """Builds P from a masked `conversa/2` and returns the dossiers, in dimension order. A dimension without a
+    trigger gets no dossier: the consolidation sets it to `na` (`sem_gatilho`). With a single judge, the `todas` dossier
+    carries the behaviors of the dimensions with a trigger (all 10 when the four have one). The events go lean
+    (`enxugar`); a dossier that has a TRECHO_PARA behavior reads the version with the excerpts.
+    `sessao`: the session's conversation, which stays in the person's own folder (D97), goes in without the mask."""
     if juizes not in JUIZES:
         raise ValueError("juizes deve ser 1 ou 4")
     erros = contrato.validar_conversa(linhas)
@@ -572,7 +575,7 @@ def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalo
     if origem is None:
         raise ValueError(f"sem o {ARQ_PEDIDO} ao lado do juiz_pessoas.py nem em referencias/")
     (pasta / ARQ_PEDIDO).write_bytes(origem.read_bytes())
-    leituras = {}  # com_trecho → (eventos, resto, faixas, partes)
+    leituras = {}  # com_trecho → (events, rest, bands, parts)
     for com_trecho in sorted({False} | {_pede_trecho(cs) for cs in grupos.values()}):
         leituras[com_trecho] = _gravar_eventos(pasta, enxugar(eventos, com_trecho), com_trecho)
     dossies = []
@@ -586,7 +589,7 @@ def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalo
         "versao_juiz": VERSAO_JUIZ, "gatilhos": gatilhos, "dossies": list(grupos), "eventos": len(eventos),
         "contexto": contexto, "superficie": chave.get("superficie"), "nivel_fonte": chave.get("nivel_fonte"),
         "dia": str((chave.get("janela") or {}).get("inicio") or "")[:10] or None,
-        # ponto 2 da crítica da aa à C2: o fim da janela, para o `pratica` do registro cortar pelo início da observação
+        # point 2 of aa's critique of C2: the end of the window, for the registry's `pratica` to cut by the start of the observation
         "fim": (chave.get("janela") or {}).get("fim") or None,
         "fonte_tipo": (cab.get("fonte") or {}).get("tipo"),
         "adaptador": (cab.get("fonte") or {}).get("adaptador"), "idioma": cab.get("idioma"),
@@ -599,8 +602,8 @@ DEGRAU_DA_SABATINA = re.compile(r'^degrau:\s*"?(\d+)"?\s*$', re.M)
 
 
 def degrau_da_sabatina(projeto: Path) -> int | None:
-    """O degrau do cabeçalho da `sabatina.md` do projeto (1 a 7), ou None: sem o arquivo, sem a chave, `null` ou
-    fora da escada (o mesmo corte do `degrau_de` do conferidor do projeto)."""
+    """The rung in the header of the project's `sabatina.md` (1 to 7), or None: without the file, without the key,
+    `null` or outside the ladder (the same cut as the project checker's `degrau_de`)."""
     arq = projeto / "sabatina.md"
     if not arq.is_file():
         return None
@@ -612,8 +615,8 @@ def degrau_da_sabatina(projeto: Path) -> int | None:
 
 
 def conversa_da_sessao(linhas: list[dict], projeto: Path) -> list[dict]:
-    """L1 (c7): na sessão, o `conversa/1` do conversor vira `conversa/2` em memória, com o degrau da `sabatina.md`
-    (D81, D84). Nada se grava: a conversa não sai da pasta da pessoa (D97)."""
+    """L1 (c7): in the session, the converter's `conversa/1` becomes `conversa/2` in memory, with the rung from
+    `sabatina.md` (D81, D84). Nothing is stored: the conversation does not leave the person's folder (D97)."""
     return contrato.converter_1_2(linhas, {"bep": "sim", "degrau": degrau_da_sabatina(projeto)})
 
 
@@ -625,9 +628,9 @@ def _instante(iso: str | None) -> datetime | None:
 
 
 def depois_do_inicio(linhas: list[dict], desde: str) -> bool:
-    """plugin-3 da auditoria da 0.12.2: com o início da observação dado (`--desde`), só se julga a conversa que
-    terminou nele ou depois (o fim, e não o começo: a conversa em curso no início conta). Sem a hora do fim, ou sem o
-    início legível, não se julga. Sem `--desde`, julga-se (o módulo não tem aceite)."""
+    """plugin-3 of the 0.12.2 audit: with the start of the observation given (`--desde`), only a conversation that
+    ended at it or after is judged (the end, not the beginning: a conversation in progress at the start counts). Without
+    the end time, or without a readable start, it is not judged. Without `--desde`, it is judged (the module has no consent)."""
     cab = linhas[0] if linhas else {}
     fim = _instante(((cab.get("chave") or {}).get("janela") or {}).get("fim"))
     inicio = _instante(desde)
@@ -635,9 +638,9 @@ def depois_do_inicio(linhas: list[dict], desde: str) -> bool:
 
 
 def ler_eventos(pasta: Path) -> list[dict]:
-    """Os eventos de volta, pelas linhas do juiz: a `ref` vira o `id`, e o `texto` junta as partes do resto. É o que a
-    validação confere (o `juiz.texto_visivel` do evento lido dá o mesmo texto que o juiz leu). Quando há a versão com
-    trechos, é ela: tem os mesmos eventos, e o texto dos outros é o mesmo."""
+    """The events back, from the judge's lines: `ref` becomes `id`, and `texto` joins the parts from the rest. It is
+    what the validation checks (`juiz.texto_visivel` of the loaded event gives the same text the judge read). When the
+    version with excerpts exists, it is that one: it has the same events, and the others' text is the same."""
     com_trecho = (pasta / ARQ_EVENTOS_TRECHOS).is_file()
     arq_ev, arq_resto = (ARQ_EVENTOS_TRECHOS, ARQ_RESTO_TRECHOS) if com_trecho else (ARQ_EVENTOS, ARQ_RESTO)
     partes: dict[str, list] = {}
@@ -659,7 +662,7 @@ def ler_eventos(pasta: Path) -> list[dict]:
 
 def _ler_julgamento(arq: Path, comps: list[dict], eventos: list[dict], dimensao: str, leitura: str,
                     versao: str) -> tuple[dict | None, list[str]]:
-    """(o julgamento válido, []) ou (None, os erros). Sem o arquivo: (None, ["falta"])."""
+    """(the valid judgment, []) or (None, the errors). Without the file: (None, ["falta"])."""
     if not arq.is_file():
         return None, ["falta o julgamento"]
     try:
@@ -675,8 +678,8 @@ def _chave_do_ato(oc: dict) -> str:
 
 
 def _juntar(item: dict, comp: dict) -> list[dict]:
-    """As ocorrências de um behavior, uma por ato: duas pelo mesmo `ato_ref` (ou a mesma `ref`) contam uma
-    oportunidade só, com o veredito dobrado (D-P, a junção). Sem texto: só os códigos."""
+    """A behavior's occurrences, one per act: two with the same `ato_ref` (or the same `ref`) count as a single
+    opportunity, with the folded verdict (D-P, the join). Without text: only the codes."""
     grupos: dict[str, list[dict]] = {}
     for oc in item["ocorrencias"]:
         grupos.setdefault(_chave_do_ato(oc), []).append(oc)
@@ -693,8 +696,8 @@ def _juntar(item: dict, comp: dict) -> list[dict]:
 
 
 def dimensoes_a_corrigir(corrigir: list[dict]) -> list[str]:
-    """L2 (c7): as dimensões que pedem o juiz de novo, pelo caminho do julgamento no volta.json: `<d>` na primeira
-    leitura, `<d>/segunda` na segunda. Sem repetir, na ordem do volta.json."""
+    """L2 (c7): the dimensions that ask for the judge again, by the judgment path in volta.json: `<d>` in the first
+    reading, `<d>/segunda` in the second. Without repeats, in volta.json order."""
     saida = []
     for c in corrigir:
         partes = c["arquivo"].split("/")
@@ -704,15 +707,15 @@ def dimensoes_a_corrigir(corrigir: list[dict]) -> list[str]:
     return saida
 
 
-# 0.12.6 (ponto 5 da crítica da 0.12.5): o teto das correções fica no código, por dimensão, no volta.json. Depois da
-# segunda correção de uma dimensão, a revisão da prática não termina: a saída manda a linha da 7.5, e não outro juiz.
+# 0.12.6 (point 5 of the 0.12.5 critique): the corrections ceiling lives in the program, per dimension, in volta.json.
+# After a dimension's second correction, the practice review does not finish: the output sends line 7.5, and not another judge.
 MAX_CORRECOES = 2
 NAO_TERMINOU = "nao_terminou"
 
 
 def _pedir_correcao(pasta: Path, corrigir: list[dict], pendentes: list[str]) -> dict:
-    """Grava o volta.json com a conta de correções de cada dimensão (`voltas`) e devolve a situação: `corrigir`, ou
-    `nao_terminou` quando alguma dimensão passou do teto."""
+    """Writes volta.json with the count of corrections of each dimension (`voltas`) and returns the situation:
+    `corrigir`, or `nao_terminou` when some dimension went past the ceiling."""
     try:
         antes = _ler_json(pasta / ARQ_VOLTA).get("voltas") or {}
     except (OSError, ValueError, AttributeError):
@@ -727,14 +730,16 @@ def _pedir_correcao(pasta: Path, corrigir: list[dict], pendentes: list[str]) -> 
 
 
 def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None, sem_segunda: str | None = None) -> dict:
-    """Valida, pede a segunda leitura e consolida P. Devolve {situacao, corrigir, segunda}:
-    - `corrigir`: há julgamento que falta ou não passa; os erros vão ao volta.json (nada consolidado);
-    - `segunda`: a primeira leitura passou e faltam segundas leituras (os dossiês delas já estão gravados);
-    - `consolidado`: P/resultado.json gravado.
-    Com `fechar` (a sessão que fechou no meio), consolida o que houver: a dimensão sem julgamento válido fica fora, e o
-    behavior que pedia segunda leitura e não a teve fica com as ocorrências não confirmadas.
-    Com `sem_segunda` (o motivo; a rodada de medição sob o teto), nenhuma segunda leitura é pedida: o escolhido fica
-    com as ocorrências não confirmadas, e o motivo vai ao resultado."""
+    """Validates, asks for the second reading and consolidates P. Returns {situacao, corrigir, segunda}:
+    - `corrigir`: there is a judgment that is missing or does not pass; the errors go to volta.json (nothing
+      consolidated);
+    - `segunda`: the first reading passed and second readings are missing (their dossiers are already stored);
+    - `consolidado`: P/resultado.json stored.
+    With `fechar` (the session that closed midway), it consolidates whatever there is: a dimension without a valid
+    judgment stays out, and a behavior that asked for a second reading and did not get it keeps its occurrences
+    unconfirmed.
+    With `sem_segunda` (the reason; the measurement run under the ceiling), no second reading is requested: the chosen
+    one keeps its occurrences unconfirmed, and the reason goes to the result."""
     ctx = _ler_json(pasta / ARQ_CONTEXTO)
     versao, conversa = ctx["versao_catalogo"], ctx["conversa"]
     comps = {c["name"]: c for c in catalogo.carregar(catalogo_pasta)}
@@ -793,7 +798,7 @@ def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None, sem_segun
             ocs = [{"veredito": "na", "ref": primeiro, "motivo_na": "sem_gatilho", "clausula_id": None,
                     "confirmada": True, "julgado_por": "codigo"}]
         elif nome not in julgados:
-            continue  # a dimensão sem julgamento válido (só com `fechar`) fica fora da conta
+            continue  # a dimension without a valid judgment (only with `fechar`) stays out of the count
         else:
             item = julgados[nome][1]
             ocs = _juntar(item, comp)
@@ -825,8 +830,8 @@ def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None, sem_segun
 
 
 def pratica(resultado: dict, em: str, conversa: str | None = None, projeto: str | None = None) -> list[dict]:
-    """As linhas `pratica/1` de uma conversa consolidada: uma por ocorrência, sem texto (é o grão que o
-    `nivel_observado` conta, igual ao da `person_behavior_observation`)."""
+    """The `pratica/1` rows of a consolidated conversation: one per occurrence, without text (it is the grain that
+    `nivel_observado` counts, the same as that of `person_behavior_observation`)."""
     return [{"esquema": "pratica/1", "em": em, "conversa": conversa if conversa is not None else resultado["conversa"],
              "projeto": projeto, "behavior": o["behavior"], "dimensao": o["dimensao"], "n": o["n"],
              "veredito": o["veredito"], "motivo_na": o["motivo_na"], "clausula_id": o["clausula_id"], "ref": o["ref"],
@@ -842,22 +847,22 @@ def gravar_pratica(pasta: Path, linhas: list[dict]) -> Path:
     return arq
 
 
-# 0.12.5 (T15, T22): os pedidos e as linhas fixas do passo 7 do §14 de conducao.md, iguais aos de lá (há teste)
+# 0.12.5 (T15, T22): the requests and the fixed lines of step 7 of §14 of conducao.md, identical to the ones there (there is a test)
 PEDIDO_PRIMEIRA = "Revisão da prática da pessoa no projeto {projeto}, dimensão {dimensao}, na pasta {pasta}."
 PEDIDO_SEGUNDA = "Segunda leitura da prática da pessoa no projeto {projeto}, dimensão {dimensao}, na pasta {pasta}."
 PRATICA_GUARDADA = "Revisão da sua prática guardada na sua pasta."
 PRATICA_NAO_TERMINOU = "A revisão da sua prática não terminou desta vez; o seu projeto está salvo."
 
 
-# ------------------------------------------------------------------------------------------------ a linha de comando
+# ------------------------------------------------------------------------------------------------ the command line
 
 def _agora() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def main(argv: list[str] | None = None) -> int:
-    """As saídas não levam texto da conversa (P4): os dossiês pelo caminho; CORRIGIR e SEGUNDA só com contagens e
-    dimensões; os erros vão ao volta.json."""
+    """The outputs carry no conversation text (P4): the dossiers by path; CORRIGIR and SEGUNDA only with counts and
+    dimensions; the errors go to volta.json."""
     ap = argparse.ArgumentParser(prog="juiz_pessoas.py", description="O motor do juiz de pessoas")
     sub = ap.add_subparsers(dest="comando", required=True)
     p = sub.add_parser("preparar")
@@ -873,8 +878,8 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("consolidar")
     c.add_argument("--pasta", type=Path, required=True)
     c.add_argument("--fechar", action="store_true", help="consolida o que houver (a sessão que fechou no meio)")
-    # 0.12.5 (T25): no Cowork, o condutor copiou o `--sessao <sessão>` do registro, e o consolidar falhou; o valor,
-    # quando vem, não se usa
+    # 0.12.5 (T25): in Cowork, the conductor copied the registry's `--sessao <sessão>`, and the consolidation failed;
+    # the value, when present, is not used
     c.add_argument("--sessao", nargs="?", const=True, default=False,
                    help="grava também o P/pratica.jsonl (o modo da sessão); um valor depois dele é ignorado")
     c.add_argument("--projeto")
@@ -888,7 +893,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         conversa = a.id or a.conversa.stem
         if a.projeto:
-            # na sessão, a conversa é o `sessao_claude`, o nome da P: é por ele que o `julgadas` do perfil a acha
+            # in the session, the conversation is the `sessao_claude`, the name of P: that is how the profile's `julgadas` finds it
             conversa = Path(a.pasta).resolve().name
             if a.id and a.id != conversa:
                 raise SystemExit("na sessão, o id da conversa é o nome da pasta P (o sessao_claude); --id diferente")
@@ -897,8 +902,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"DOSSIE: {arq.relative_to(a.pasta).as_posix()}")
         return 0
     r = consolidar(a.pasta, a.fechar, a.catalogo)
-    # 0.12.5 (T15): na sessão, depois da linha da situação, o próximo passo inteiro e o texto que vai à pessoa; o
-    # condutor segue a saída, e não a memória. Na Plataforma (sem --sessao), a saída fica só na linha da situação.
+    # 0.12.5 (T15): in the session, after the situation line, the whole next step and the text that goes to the person;
+    # the conductor follows the output, not memory. On the Platform (without --sessao), the output is only the situation line.
     nome = Path(a.projeto).name if a.projeto else "<projeto>"
     chamadas = []
     if r["situacao"] == "corrigir":
@@ -920,7 +925,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         if a.sessao:
             res = _ler_json(a.pasta / ARQ_RESULTADO)
-            # plugin-5: o `--projeto` vale com o nome ou com a pasta; a linha leva sempre o nome, que o `pratica` confere
+            # plugin-5: `--projeto` works with the name or with the folder; the line always carries the name, which `pratica` checks
             projeto = Path(a.projeto).name if a.projeto else a.projeto
             gravar_pratica(a.pasta, pratica(res, a.em or _agora(), Path(a.pasta).resolve().name, projeto))
         print("CONSOLIDADO: ok")
@@ -931,10 +936,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"TEXTO À PESSOA: nenhum antes dele. Com o `pratica` em ok em todas as pastas, exatamente "
                   f"\"{PRATICA_GUARDADA}\"; senão, exatamente \"{PRATICA_NAO_TERMINOU}\" (passo 7.5).")
     if a.sessao and chamadas:
-        # o agente que julga é o do consumidor (perfis/consumidor.json); sem ele, o nome genérico
+        # the judging agent is the consumer's (perfis/consumidor.json); without it, the generic name
         agente = (contrato.perfil("consumidor") or {}).get("agente_juiz") or "o agente juiz"
         for ch in chamadas:
-            # T4: a descrição vem pronta, em português
+            # T4: the description comes ready, in Portuguese
             print(f"PRÓXIMA CHAMADA: {agente}, com a descrição \"Revendo a prática\" e o pedido exatamente \"{ch}\"")
         print("ESPERA: se você já abriu esses juízes e o aviso deles ainda não chegou, não abra outros: termine a vez "
               "sem texto.")

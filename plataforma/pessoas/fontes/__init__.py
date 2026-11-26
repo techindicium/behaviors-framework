@@ -1,7 +1,7 @@
-"""As fontes de conversas do módulo de enablement de pessoas (M26; D86, arquitetura §2.2).
+"""The conversation sources of the people enablement module (M26; D86, architecture §2.2).
 
-A interface, as constantes e o núcleo da coleta moram em `interface.py` (frente 3a); aqui só se reexportam, para os
-adaptadores continuarem com `from . import Fonte`.
+The interface, the constants and the core of the collection live in `interface.py` (front 3a); here they are only
+re-exported, so the adapters keep using `from . import Fonte`.
 """
 
 from __future__ import annotations

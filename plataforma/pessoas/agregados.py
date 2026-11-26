@@ -1,44 +1,45 @@
-"""Os agregados da empresa (M26, frente 3c; `painel-empresa.md` §2 e §6.1): as quatro tabelas que o painel lê, sem
-pessoa, **já com os grupos juntos e as células suprimidas** (a supressão é na escrita, nunca na tela).
+"""The company aggregates (M26, front 3c; `painel-empresa.md` §2 and §6.1): the four tables the panel reads, without
+a person, **with the groups already merged and the cells suppressed** (suppression happens on write, never on screen).
 
-Entra o que as tabelas individuais têm (`person`, `judged_conversation`, `person_behavior_observation`), como listas
-de dicionários, e o catálogo (`catalogo.carregar`). Sai `{company_behavior_practice, company_level, company_coverage,
-company_training_focus}`, nas colunas de `tabelas_pessoas.TABELAS`. Quem grava é o job (a 3b o liga).
+In goes what the individual tables have (`person`, `judged_conversation`, `person_behavior_observation`), as lists
+of dictionaries, and the catalog (`catalogo.carregar`). Out comes `{company_behavior_practice, company_level,
+company_coverage, company_training_focus}`, in the columns of `tabelas_pessoas.TABELAS`. The job writes them (3b wires
+it).
 
-As regras (os números são de partida, A_CONFIRMAR, painel §8):
-- **a janela:** 90 dias que terminam no `month`, o último dia do mês (`fim - 90 dias <= day <= fim`, como o nível);
-- **a medida principal, por pessoa** (§2.1): os gatilhos são as ocorrências confirmadas, não conduzidas, `practiced`
-  ou `missed`; a pessoa é elegível com 3 gatilhos ou mais e pratica com `practiced` em 2/3 ou mais deles. Na
-  dimensão, somam-se só os behaviors `medido` dela; sem nenhum, a célula sai `em_calibracao`;
-- **os grupos (R1, R2):** um time aparece sozinho com 5 pessoas ou mais (da `person`, que só tem quem está no cadastro); os
-  menores e as pessoas sem time vão a `outros_times`; se ele fica com 1 a 4, o menor time visível entra nele (no
-  empate, o primeiro pelo nome), até passar de 4 ou não sobrar time visível;
-- **a célula (R3):** com menos de 5 elegíveis, `suprimida` (`menos_de_k_pessoas`), sem número; o behavior em
-  calibração, `suprimida` (`em_calibracao`), sem número;
-- **a supressão complementar (S1 da 7a):** a empresa é a soma dos grupos, então a célula escondida de um time sairia
-  pela diferença. Em cada item da prática, em cada faixa do nível, no movimento (com 10 reavaliadas) e na cobertura,
-  se um time está escondido, os menores visíveis saem junto (`complementar`) até os escondidos somarem 5 pessoas e
-  serem ao menos dois; sem visível, sai a da empresa. Entre as faixas da empresa, vale o mesmo (o total dela está à
-  vista). As colunas exatas (`capped_triggers`, `capped_practiced`, `guided`) somem com a célula;
-- **o motivo publicado (S1-d):** `menos_de_k_pessoas` e `complementar` são internos; na tabela, os dois saem como
-  `protecao`, para o motivo não dar um teto à célula. A calibração segue com o motivo dela;
-- **a taxa por conversa (R4):** os 10 gatilhos mais recentes de cada pessoa no item (pelo dia, pela conversa, pelo
-  behavior e pelo `n`); com menos de 20 conversas entre eles, as duas colunas ficam nulas;
-- **as contagens de pessoas (R5)** são texto: `<5`, `5-9`, `10-19`, ou o número de 20 em diante. As taxas são
-  inteiras, em pontos percentuais (os tipos neutros não têm decimal; painel §8, item 7);
-- **o nível (V4, R6, R7):** as faixas `1`, `2_ou_mais` e `sem_evidencia`, pelo `nivel_observado.valor_para_subida` no
-  `month` (só a amostra `completa` dá faixa de número); a faixa com menos de 5 pessoas sai suprimida; o movimento
-  conta quem passou de `1` para `2_ou_mais` desde o `month` de 3 meses antes, e fica nulo com menos de 10
-  reavaliadas (com faixa de número nas duas datas);
-- **a cobertura (V1):** `people_in_roster` só no recorte `empresa`; as conversas viram razões (julgadas e não
-  confiáveis sobre as recebidas), nunca contagem, que é vaidade (§5); as conduzidas também, sobre as ocorrências;
-- **as frentes (V6):** de um arquivo da configuração (`frentes/1`), sem pessoa. Campo fora da lista recusa a frente
-  inteira.
+The rules (the numbers are starting points, A_CONFIRMAR, panel §8):
+- **the window:** 90 days ending on `month`, the last day of the month (`fim - 90 dias <= day <= fim`, like the level);
+- **the main measure, per person** (§2.1): the triggers are the confirmed, non-guided occurrences, `practiced`
+  or `missed`; a person is eligible with 3 or more triggers and practices with `practiced` in 2/3 or more of them. In
+  the dimension, only its `medido` behaviors are summed; with none, the cell comes out `em_calibracao`;
+- **the groups (R1, R2):** a team appears on its own with 5 or more people (from `person`, which only has those in the
+  roster); the smaller ones and people without a team go to `outros_times`; if it ends up with 1 to 4, the smallest
+  visible team joins it (on a tie, the first by name), until it exceeds 4 or no visible team is left;
+- **the cell (R3):** with fewer than 5 eligible, `suprimida` (`menos_de_k_pessoas`), with no number; a behavior in
+  calibration, `suprimida` (`em_calibracao`), with no number;
+- **complementary suppression (S1 of 7a):** the company is the sum of the groups, so a team's hidden cell would come
+  out by difference. In each practice item, in each level band, in the movement (with 10 reassessed) and in coverage,
+  if a team is hidden, the smallest visible ones go along (`complementar`) until the hidden ones add up to 5 people
+  and are at least two; with no visible one, the company's goes. Among the company's bands, the same applies (its
+  total is in view). The exact columns (`capped_triggers`, `capped_practiced`, `guided`) disappear with the cell;
+- **the published reason (S1-d):** `menos_de_k_pessoas` and `complementar` are internal; in the table, both come out
+  as `protecao`, so the reason does not give the cell a ceiling. Calibration keeps its own reason;
+- **the per-conversation rate (R4):** each person's 10 most recent triggers in the item (by day, conversation,
+  behavior and `n`); with fewer than 20 conversations among them, the two columns stay null;
+- **the people counts (R5)** are text: `<5`, `5-9`, `10-19`, or the number from 20 on. The rates are integers, in
+  percentage points (the neutral types have no decimal; panel §8, item 7);
+- **the level (V4, R6, R7):** the bands `1`, `2_ou_mais` and `sem_evidencia`, by `nivel_observado.valor_para_subida`
+  at `month` (only the `completa` sample gives a numeric band); a band with fewer than 5 people comes out suppressed;
+  the movement counts who went from `1` to `2_ou_mais` since the `month` 3 months earlier, and stays null with fewer
+  than 10 reassessed (with a numeric band on both dates);
+- **coverage (V1):** `people_in_roster` only in the `empresa` slice; conversations become ratios (judged and
+  unreliable over received), never a count, which is vanity (§5); the guided ones too, over the occurrences;
+- **the fronts (V6):** from a configuration file (`frentes/1`), without a person. A field outside the list
+  rejects the whole front.
 
-Só biblioteca padrão. Não depende do relógio: o `month` e o `written_at` vêm do chamador.
+Standard library only. Does not depend on the clock: `month` and `written_at` come from the caller.
 
-Os nomes das colunas estão em inglês (decisão do produto, 2026-11-25); os valores dos rótulos daqui (`empresa`,
-`outros_times`, as faixas, os motivos) ficam como estavam.
+The column names are in English (product decision, 2026-11-25); the label values here (`empresa`, `outros_times`, the
+bands, the reasons) stay as they were.
 """
 
 from __future__ import annotations
@@ -63,12 +64,13 @@ OUTROS = "outros_times"
 RECORTES = (EMPRESA, "time")
 ITENS = ("comportamento", "dimensao")
 FAIXAS_NIVEL = ("1", "2_ou_mais", "sem_evidencia")
-# S1-d da 7a: o motivo publicado é um só para as duas supressões que protegem. Publicar `menos_de_k_pessoas` dava um teto
-# de 4 à célula, e duas assim, numa conta com sobra de 8, saíam exatas. Os internos ficam só aqui dentro.
+# S1-d of 7a: the published reason is a single one for the two protecting suppressions. Publishing `menos_de_k_pessoas`
+# gave the cell a ceiling of 4, and two such cells, in a sum with a remainder of 8, came out exact. The internal ones
+# stay in here only.
 MOTIVOS_SUPRESSAO = ("protecao", "em_calibracao")
 MOTIVOS_INTERNOS = ("menos_de_k_pessoas", "complementar")
 PROTECAO = "protecao"
-MISTA = "mista"  # a janela tem conversas julgadas com mais de uma versão do catálogo: não se compara com outra
+MISTA = "mista"  # the window has conversations judged with more than one catalog version: not comparable with another
 
 ESQUEMA_FRENTES = "frentes/1"
 TIPOS_FRENTE = ("workshop", "trilha", "champions", "desafio", "tempo_protegido", "acesso")
@@ -80,7 +82,8 @@ _MES = re.compile(r"(\d{4})-(\d{2})(?:-(\d{2}))?")
 
 
 def fim_do_mes(mes_ref) -> date:
-    """O último dia do mês de `AAAA-MM` ou de `AAAA-MM-DD` (que tem de ser o último dia). Fora disso, ValueError."""
+    """The last day of the month of `AAAA-MM` or of `AAAA-MM-DD` (which must be the last day). Otherwise,
+    ValueError."""
     m = _MES.fullmatch(str(mes_ref))
     if not m or not 1 <= int(m.group(2)) <= 12:
         raise ValueError("mes_ref deve ser AAAA-MM ou o último dia do mês")
@@ -92,21 +95,21 @@ def fim_do_mes(mes_ref) -> date:
 
 
 def meses_antes(fim: date, n: int) -> date:
-    """O último dia do mês `n` meses antes do de `fim`."""
+    """The last day of the month `n` months before that of `fim`."""
     total = fim.year * 12 + fim.month - 1 - n
     a, m = divmod(total, 12)
     return date(a, m + 1, calendar.monthrange(a, m + 1)[1])
 
 
 def faixa(n: int) -> str:
-    """R5: a contagem de pessoas em texto; abaixo de 20, só a faixa."""
+    """R5: the people count as text; below 20, only the band."""
     if n >= 20:
         return str(n)
     return "10-19" if n >= 10 else "5-9" if n >= K else "<5"
 
 
 def pontos(num: int, den: int) -> int | None:
-    """A razão em pontos percentuais inteiros, arredondada para cima no meio; nula sem denominador."""
+    """The ratio in whole percentage points, rounded half up; null without a denominator."""
     return (200 * num + den) // (2 * den) if den else None
 
 
@@ -115,7 +118,7 @@ def _dia(v) -> date:
 
 
 def grupos(pessoas: list[dict]) -> dict[str, str]:
-    """{person_id: grupo} pelas regras R1 e R2. O grupo é o `team_id` do time visível, ou `outros_times`."""
+    """{person_id: grupo} by rules R1 and R2. The group is the `team_id` of the visible team, or `outros_times`."""
     por_time: dict = {}
     for p in pessoas:
         por_time.setdefault(p.get("team_id"), []).append(p["person_id"])
@@ -130,12 +133,12 @@ def grupos(pessoas: list[dict]) -> dict[str, str]:
 
 
 def _ordem_dos_grupos(nomes) -> list[str]:
-    """Os times em ordem alfabética, com `outros_times` no fim (nunca ranking)."""
+    """The teams in alphabetical order, with `outros_times` at the end (never a ranking)."""
     return sorted(n for n in set(nomes) if n != OUTROS) + ([OUTROS] if OUTROS in nomes else [])
 
 
 def _recortes(g: dict[str, str]) -> list[tuple[str, str, list[str]]]:
-    """[(recorte, grupo, pessoas)]: a empresa inteira e cada grupo do recorte `time`."""
+    """[(recorte, grupo, pessoas)]: the whole company and each group of the `time` slice."""
     saida = [(EMPRESA, EMPRESA, sorted(g))]
     for nome in _ordem_dos_grupos(g.values()):
         saida.append(("time", nome, sorted(p for p, x in g.items() if x == nome)))
@@ -147,8 +150,8 @@ def _na_janela(dia, inicio: date, fim: date) -> bool:
 
 
 def versao_da_janela(conversas, catalogo, inicio: date, fim: date) -> str | None:
-    """A etiqueta da janela: a versão do catálogo com que as conversas dela foram julgadas, ou `mista` quando há
-    mais de uma (auditoria 0.12.2, pessoas-7). Sem conversa julgada na janela, a do catálogo de hoje."""
+    """The window's label: the catalog version its conversations were judged with, or `mista` when there is more than
+    one (audit 0.12.2, pessoas-7). With no judged conversation in the window, today's catalog version."""
     vistas = {c["catalog_version"] for c in conversas
               if c.get("catalog_version") and _na_janela(c["day"], inicio, fim)}
     if len(vistas) > 1:
@@ -158,19 +161,19 @@ def versao_da_janela(conversas, catalogo, inicio: date, fim: date) -> str | None
 
 def _complementar(times: list[dict], empresa: dict | None, peso, oculta, ocultar, minimo: int = K,
                   parceiro=lambda l: True, ordem=lambda l: l["group_code"], pessoas=None) -> None:
-    """S1 da 7a na 3c: a supressão complementar dentro de um item (ou de uma faixa). O recorte `empresa` é a soma dos
-    grupos, então a célula escondida de um grupo sairia pela diferença. Se há célula escondida entre os `times`,
-    escondem-se também as visíveis de menor `peso` (no empate, a primeira pelo nome do grupo) até as escondidas
-    somarem `minimo` ou mais e serem ao menos duas; sem visível para esconder junto, esconde-se a da `empresa`.
-    `peso(l)` é a contagem de pessoas por trás da célula; `oculta(l)` diz se ela está escondida; `ocultar(l)` a
-    esconde com o motivo `complementar`; `parceiro(l)` diz se a visível pode ser escondida junto (no nível, a faixa
-    com zero pessoas nunca é: fica à vista e não protege nada). `ordem(l)` desempata (o nome do grupo; outra tabela
-    sem pessoa que reaproveite a regra passa a própria chave).
+    """S1 of 7a in 3c: complementary suppression within an item (or a band). The `empresa` slice is the sum of the
+    groups, so a group's hidden cell would come out by difference. If there is a hidden cell among the `times`, the
+    visible ones with the smallest `peso` are hidden too (on a tie, the first by group name) until the hidden ones add
+    up to `minimo` or more and are at least two; with no visible one to hide along, the `empresa` one is hidden.
+    `peso(l)` is the count of people behind the cell; `oculta(l)` says whether it is hidden; `ocultar(l)` hides it
+    with the reason `complementar`; `parceiro(l)` says whether the visible one can be hidden along (in the level, a
+    band with zero people never is: it stays in view and protects nothing). `ordem(l)` breaks ties (the group name;
+    another table without a person that reuses the rule passes its own key).
 
-    Correção da fase 7: o conjunto escondido tem de ter `minimo` pessoas **distintas**. Aqui, os grupos de um recorte
-    são disjuntos (cada pessoa está num grupo só, e numa faixa só), e a soma dos pesos já conta pessoas distintas. Quem
-    reaproveita a regra com células que dividem pessoas (as formas e os meses dos shadow behaviors) passa `pessoas(l)`, o
-    conjunto das pessoas da célula, e a conta passa a ser a da união."""
+    Phase 7 fix: the hidden set must have `minimo` **distinct** people. Here, the groups of a slice are disjoint (each
+    person is in only one group, and in only one band), and the sum of the weights already counts distinct people.
+    Whoever reuses the rule with cells that share people (the forms and months of the shadow behaviors) passes
+    `pessoas(l)`, the set of the cell's people, and the count becomes that of the union."""
     escondidas = [l for l in times if oculta(l)]
     if not escondidas:
         return
@@ -193,7 +196,7 @@ def _complementar(times: list[dict], empresa: dict | None, peso, oculta, ocultar
 
 def _pratica(recortes, ocorrencias, catalogo, inicio, fim, base) -> list[dict]:
     gat: dict = {}  # (pessoa, behavior) → [(dia, conversa, behavior, n, praticou)]
-    conduzidas: dict = {}  # (pessoa, behavior) → quantas
+    conduzidas: dict = {}  # (pessoa, behavior) → how many
     for o in ocorrencias:
         if not _na_janela(o["day"], inicio, fim):
             continue
@@ -274,7 +277,7 @@ def _cobertura(recortes, conversas, ocorrencias, inicio, fim, base) -> list[dict
                 judged_coverage=pontos(sum(1 for c in cs if c["status"] == "julgada"), len(cs)),
                 unreliable=pontos(sum(1 for c in cs if c["status"] == "nao_confiavel"), len(cs)),
                 sources=",".join(sorted({c["source_type"] for c in cs if c.get("source_type")})),
-                # a razão, e não a contagem (V-1 da 7a: a contagem de ocorrências é placar, e era número exato)
+                # the ratio, not the count (V-1 of 7a: the occurrence count is a scoreboard, and was an exact number)
                 guided=pontos(sum(1 for o in os_ if o.get("guided")), len(os_)))
         linhas.append(linha)
 
@@ -286,9 +289,10 @@ def _cobertura(recortes, conversas, ocorrencias, inicio, fim, base) -> list[dict
                   next((l for l in linhas if l["group_type"] == EMPRESA), None),
                   lambda l: l["_peso"], lambda l: l["suppressed"], ocultar)
 
-    # fase 7: as métricas que saem das conversas (as razões, as fontes e as conduzidas) são de quem conversou; o k vale
-    # para as pessoas observadas, e não para as do cadastro. Com menos de `K` observadas, a linha fica (o cadastro e a
-    # faixa das observadas), mas as métricas saem sem valor, com a complementar entre os grupos pelas observadas
+    # phase 7: the metrics that come from conversations (the ratios, the sources and the guided ones) belong to those
+    # who conversed; k applies to the observed people, not to those in the roster. With fewer than `K` observed, the
+    # row stays (the roster and the band of the observed), but the metrics come out with no value, with the
+    # complementary suppression among groups by the observed
     for l in linhas:
         l["_metricas_ocultas"] = l["suppressed"] or l.get("_observadas", 0) < K
 
@@ -325,8 +329,8 @@ def _nivel(recortes, ocorrencias, conversas, catalogo, fim, base) -> list[dict]:
     todas = recortes[0][2]
     agora = _faixas(todas, ocorrencias, conversas, catalogo, fim)
     antes = _faixas(todas, ocorrencias, conversas, catalogo, meses_antes(fim, MESES_TENDENCIA))
-    # o movimento é do grupo (o mesmo nas três faixas): nulo com menos de 10 reavaliadas, e com a complementar entre
-    # os grupos, para o do grupo nulo não sair da diferença com a empresa
+    # the movement belongs to the group (the same in the three bands): null with fewer than 10 reassessed, and with the
+    # complementary suppression among groups, so a null group's movement does not come out by difference with the company
     movs = []
     for recorte, grupo, pessoas in recortes:
         reav = [p for p in pessoas if agora[p] != "sem_evidencia" and antes[p] != "sem_evidencia"]
@@ -344,7 +348,7 @@ def _nivel(recortes, ocorrencias, conversas, catalogo, fim, base) -> list[dict]:
     for (recorte, grupo, pessoas), mov in zip(recortes, movs):
         for f in FAIXAS_NIVEL:
             n = sum(1 for p in pessoas if agora[p] == f)
-            # a faixa vazia fica à vista ("0"): "ninguém está aqui" é um fato sobre o grupo inteiro, não um grupo pequeno
+            # an empty band stays in view ("0"): "nobody is here" is a fact about the whole group, not a small group
             mostra = n == 0 or n >= K
             linhas.append({**base, "group_type": recorte, "group_code": grupo, "level_band": f,
                            "people": ("0" if n == 0 else faixa(n)) if mostra else None,
@@ -365,10 +369,11 @@ def _nivel(recortes, ocorrencias, conversas, catalogo, fim, base) -> list[dict]:
     def com_gente(l):
         return l["_peso"] > 0
 
-    # A supressão nas duas direções, repetida até nada mudar (S1-c da 7a, rodada 3): cada passo pode abrir um caminho
-    # no outro sentido. O zero nunca é parceiro: com ele à vista e o total exato, a outra faixa sairia pela diferença.
-    # a parceira da coluna precisa de outra faixa com gente no grupo dela: a única com gente vale o total do grupo,
-    # voltaria pela conta da linha e deixaria a coluna desprotegida
+    # Suppression in both directions, repeated until nothing changes (S1-c of 7a, round 3): each step can open a path
+    # in the other direction. Zero is never a partner: with it in view and the exact total, the other band would come
+    # out by difference.
+    # the column partner needs another band with people in its group: the only one with people equals the group total,
+    # would come back through the row sum and would leave the column unprotected
     com_gente_no_grupo: dict = {}
     for l in linhas:
         if com_gente(l):
@@ -381,21 +386,21 @@ def _nivel(recortes, ocorrencias, conversas, catalogo, fim, base) -> list[dict]:
     def passo() -> int:
         antes_ = sum(1 for l in linhas if oculta(l))
         for f in FAIXAS_NIVEL:
-            # a coluna: em cada faixa, entre os grupos, com a empresa como total
+            # the column: in each band, among the groups, with the company as the total
             da_faixa = [l for l in linhas if l["level_band"] == f]
             emp = next((l for l in da_faixa if l["group_type"] == EMPRESA), None)
             times = [l for l in da_faixa if l["group_type"] != EMPRESA]
             _complementar(times, emp, peso, oculta, ocultar, parceiro=parceira_da_coluna)
-            # S1-b (rodada 2): a faixa escondida da empresa não volta pela soma dos times; sem time escondido nela,
-            # esconde-se junto o menor time visível dela (no empate, o primeiro pelo nome)
+            # S1-b (round 2): the company's hidden band does not come back through the sum of the teams; with no hidden
+            # team in it, its smallest visible team is hidden along (on a tie, the first by name)
             if emp is not None and oculta(emp) and not any(oculta(l) and com_gente(l) for l in times):
                 visiveis = sorted((l for l in times if parceira_da_coluna(l)),
                                   key=lambda l: (peso(l), l["group_code"]))
                 if visiveis:
                     ocultar(visiveis[0])
         for recorte, grupo, _ in recortes:
-            # a linha: as faixas de um grupo somam o grupo (o total sai em `people_in_roster`, na empresa, e em
-            # `people_observed`, quando todos conversaram)
+            # the row: a group's bands add up to the group (the total comes out in `people_in_roster`, in the company,
+            # and in `people_observed`, when everyone conversed)
             _complementar([l for l in linhas if (l["group_type"], l["group_code"]) == (recorte, grupo)], None, peso,
                           oculta, ocultar, parceiro=com_gente)
         return sum(1 for l in linhas if oculta(l)) - antes_
@@ -406,14 +411,15 @@ def _nivel(recortes, ocorrencias, conversas, catalogo, fim, base) -> list[dict]:
 
 
 def faixa_larga(n: int) -> str:
-    """S1-c (reforço): o total de um grupo com faixa de nível escondida não sai exato; de 20 em diante, a dezena."""
+    """S1-c (reinforcement): the total of a group with a hidden level band does not come out exact; from 20 on, the
+    tens range."""
     if n < 20:
         return faixa(n)
     return f"{n // 10 * 10}-{n // 10 * 10 + 9}"
 
 
 def _observadas_em_faixa(cobertura: list[dict], nivel: list[dict]) -> None:
-    """O `people_observed` do grupo com alguma faixa de nível escondida sai em `faixa_larga`."""
+    """The `people_observed` of a group with some hidden level band comes out in `faixa_larga`."""
     com_escondida = {(l["group_type"], l["group_code"]) for l in nivel if l["suppressed"]}
     for l in cobertura:
         if (l["group_type"], l["group_code"]) in com_escondida and l["people_observed"] is not None:
@@ -421,9 +427,9 @@ def _observadas_em_faixa(cobertura: list[dict], nivel: list[dict]) -> None:
 
 
 def ler_frentes(config, catalogo) -> tuple[list[dict], int]:
-    """(frentes válidas, quantas recusadas) de um `frentes/1`: {"esquema", "frentes": [{frente_id, tipo, alvo_tipo,
-    alvo, times, inicio, fim, situacao}]}. Uma frente com campo fora da lista, ou com valor fora do formato, sai
-    inteira (sem pessoa: nem participante, nem facilitador)."""
+    """(valid fronts, how many rejected) from a `frentes/1`: {"esquema", "frentes": [{frente_id, tipo, alvo_tipo,
+    alvo, times, inicio, fim, situacao}]}. A front with a field outside the list, or with a value outside the format,
+    is dropped whole (without a person: neither participant nor facilitator)."""
     if not isinstance(config, dict) or config.get("esquema") != ESQUEMA_FRENTES \
             or not isinstance(config.get("frentes"), list) or set(config) - {"esquema", "frentes"}:
         raise ValueError(f"as frentes devem ser um `{ESQUEMA_FRENTES}`")
@@ -464,13 +470,14 @@ def _frentes(frentes, origem, gravado_em) -> list[dict]:
 def calcular(individuais: dict[str, list[dict]], catalogo: list[dict], mes_ref, gravado_em: str,
              frentes: list[dict] = (), origem_frentes: str | None = None,
              motivos_internos: bool = False) -> dict[str, list[dict]]:
-    """As quatro tabelas da empresa no `mes_ref`. `individuais` tem `person`, `judged_conversation` e
-    `person_behavior_observation`; `frentes` vêm do `ler_frentes`. O motivo de supressão sai como `protecao` (S1-d);
-    `motivos_internos` só serve aos testes, para ver qual regra escondeu a célula, e o job nunca o passa."""
+    """The four company tables at `mes_ref`. `individuais` has `person`, `judged_conversation` and
+    `person_behavior_observation`; `frentes` come from `ler_frentes`. The suppression reason comes out as `protecao`
+    (S1-d); `motivos_internos` only serves the tests, to see which rule hid the cell, and the job never passes it."""
     fim = fim_do_mes(mes_ref)
     inicio = fim - timedelta(days=JANELA_DIAS)
-    # R2 da 7a (3b), sem aceite desde 2026-11-25: conta quem está em `person`; quem pediu para apagar já não tem linha
-    # lá (o apagar tira a pessoa de todas as individuais), e as ocorrências e conversas sem pessoa ficam de fora
+    # R2 of 7a (3b), no consent since 2026-11-25: counts those in `person`; whoever asked for deletion no longer has a
+    # row there (deletion removes the person from all individual tables), and occurrences and conversations without a
+    # person are left out
     pessoas = list(individuais.get("person", []))
     g = grupos(pessoas)
     ocorrencias = [o for o in individuais.get("person_behavior_observation", []) if o["person_id"] in g]
@@ -492,5 +499,5 @@ def calcular(individuais: dict[str, list[dict]], catalogo: list[dict], mes_ref, 
             for l in linhas:
                 if l.get("suppression_reason") in MOTIVOS_INTERNOS:
                     l["suppression_reason"] = PROTECAO
-    # cada linha nas colunas da tabela, na mesma ordem
+    # each row in the table's columns, in the same order
     return {nome: [{c: l[c] for c, _ in TABELAS[nome][0]} for l in linhas] for nome, linhas in tabelas.items()}

@@ -1,20 +1,22 @@
-"""A medição dos juízes de pessoas (M26, frente 1d; 1d-escopo §6 e §9). Fica à parte do `medidor.py` da conduta, que
-não muda: o gabarito `pessoas-v1` nunca se soma aos outros.
+"""Measurement of the people judges (M26, front 1d; 1d-escopo §6 and §9). Kept apart from the conduct `medidor.py`,
+which does not change: the `pessoas-v1` answer key is never added to the others.
 
-- `estimar`: antes de rodar, os subagentes e os tokens previstos de uma rodada e a projeção de 3; para acima do teto
-  da rodada (8 milhões de tokens, D2 da orquestradora).
-- `consumo`: das transcrições dos subagentes juízes, uma linha por agente: os tokens contados uma vez por
-  `message.id` (T1), com o maior valor de cada componente (D4), os cinco componentes (o cache escrito em 5 minutos e
-  1 hora, D5) e o custo ponderado pela tabela de preços dada por parâmetro, com a data (T2), e o tempo.
-- `pontuar`: o acerto do veredito do behavior-alvo em cada caso do gabarito (os 60, e os da prova à parte), por
-  behavior e por configuração; o `false` onde se esperava `true` ou `na`; o recall do pré-filtro; o custo e a espera
-  (o maior dos juízes de uma conversa, T3), com o gabarito e as reais à parte (M2). Os casos vêm por nome neutro (D1).
-- `recomendar`: a regra escrita antes (M1). O desenho de 1 juiz serve se ficar até 1 caso abaixo do de 4 em cada
-  behavior e até 3 abaixo no total; dentro disso, o custo ponderado e a espera nas reais decidem; se divergem, o empate
-  da D105: um juiz. Sem as reais, sem decisão. É recomendação: o dono do produto escolhe.
-- `regua_d105`: a régua das rodadas completas (3 rodadas, ≥5/6), para quando elas existirem.
+- `estimar`: before running, the subagents and the expected tokens of one round and the projection for 3; stops above
+  the round's ceiling (8 million tokens, D2 of the orchestrator).
+- `consumo`: from the transcripts of the judge subagents, one line per agent: the tokens counted once per
+  `message.id` (T1), with the largest value of each component (D4), the five components (the cache written at 5 minutes
+  and 1 hour, D5) and the cost weighted by the price table given as a parameter, with the date (T2), and the time.
+- `pontuar`: the accuracy of the target behavior's verdict in each answer-key case (the 60, and the proof ones apart),
+  per behavior and per configuration; the `false` where `true` or `na` was expected; the pre-filter recall; the cost
+  and the wait (the largest among a conversation's judges, T3), with the answer key and the real ones apart (M2). The
+  cases come by neutral name (D1).
+- `recomendar`: the rule written beforehand (M1). The 1-judge design is acceptable if it stays at most 1 case below
+  the 4-judge one in each behavior and at most 3 below in total; within that, the weighted cost and the wait on the real
+  ones decide; if they diverge, the D105 tie-break: one judge. Without the real ones, no decision. It is a
+  recommendation: the product owner chooses.
+- `regua_d105`: the yardstick for full rounds (3 rounds, ≥5/6), for when they exist.
 
-Nada aqui imprime texto de conversa: só contagens, nomes de behavior e números.
+Nothing here prints conversation text: only counts, behavior names and numbers.
 """
 
 from __future__ import annotations
@@ -35,24 +37,25 @@ sys.path.insert(0, str(RAIZ / "plataforma" / "pessoas"))
 import juiz_pessoas as jp  # noqa: E402
 
 CONFIGS = {"pessoas-4": 4, "pessoas-1": 1}
-# D2 da orquestradora (2026-11-18): os 60 casos e as reais numa rodada só, com o teto de 8 milhões de tokens por rodada.
-# O teto de subagentes do M4 (250) sai: no pior caso (a segunda leitura de todo dossiê), os 4 juízes passam dele.
+# D2 of the orchestrator (2026-11-18): the 60 cases and the real ones in a single round, with the ceiling of 8 million
+# tokens per round. The M4 subagent ceiling (250) is dropped: in the worst case (second reading of every dossier), the
+# 4 judges exceed it.
 TETO_TOKENS = 8_000_000
-BYTES_POR_TOKEN = 3  # conservador para português com JSON (o juiz de conduta usa 1,8 só no teto de uma leitura)
+BYTES_POR_TOKEN = 3  # conservative for Portuguese with JSON (the conduct judge uses 1.8 only in the ceiling of one read)
 SAIDA_POR_AGENTE = 3000
-# 3e-r1: o custo fixo de cada agente, pelo tipo, medido na rodada sintética r1 (o contexto que ele carrega antes de
-# ler qualquer coisa): o agente de workflow leva o CLAUDE.md do projeto; o `Explore`, não. O padrão é o maior
+# 3e-r1: the fixed cost of each agent, by type, measured in synthetic round r1 (the context it carries before
+# reading anything): the workflow agent carries the project's CLAUDE.md; the `Explore` one does not. The default is the largest
 FIXO_POR_TIPO = {"workflow": 55_000, "explore": 29_000}
 TIPO_PADRAO = "workflow"
 ABAIXO_POR_BEHAVIOR, ABAIXO_NO_TOTAL = 1, 3
 COMPONENTES = ("entrada", "saida", "cache_lido", "cache_escrito_5m", "cache_escrito_1h")
-# a pasta vai até o ponto final do pedido; o que o orquestrador põe depois, na mesma linha, fica fora
-# a forma longa do fecho (§14) traz " no projeto <projeto>" antes da dimensão; a curta é a da medição
+# the folder goes up to the request's final period; what the orchestrator adds after it, on the same line, is left out
+# the long form of the closing (§14) carries " no projeto <projeto>" before the dimension; the short one is the measurement's
 PEDIDO = re.compile(r"(Revisão|Segunda leitura) da prática da pessoa(?: no projeto [^,]+)?, dimensão (\w+), na pasta "
                     r"(.+?)(?:\.(?=\s|$)|\s*$)", re.M)
 
 
-# ------------------------------------------------------------------------------------------------ estimar
+# ------------------------------------------------------------------------------------------------ estimate
 
 def _pastas_p(raiz: Path) -> list[Path]:
     return sorted(p.parent for p in raiz.glob(f"*/{jp.ARQ_CONTEXTO}"))
@@ -60,14 +63,16 @@ def _pastas_p(raiz: Path) -> list[Path]:
 
 def estimar(raizes: list[Path], prompt: Path | None = None, so_primeira: bool = False,
             tipo: str = TIPO_PADRAO, produto_por_agente: int | None = None) -> dict:
-    """O previsto para rodar todas as pastas P de cada raiz (uma raiz por configuração): cada dossiê é um subagente
-    na primeira leitura e, no pior caso, outro na segunda (com `so_primeira`, a rodada sem a segunda leitura). Os
-    tokens de entrada de um agente são o que ele lê (o pedido, o dossiê, os eventos e as partes que o dossiê aponta)
-    vezes as leituras (cada Read volta ao contexto das seguintes), mais o custo fixo do `tipo` do agente (3e-r1).
+    """The forecast for running all P folders of each root (one root per configuration): each dossier is one subagent
+    on the first reading and, in the worst case, another on the second (with `so_primeira`, the round without the
+    second reading). An agent's input tokens are what it reads (the request, the dossier, the events and the parts the
+    dossier points to) times the reads (each file read comes back into the context of the following ones), plus the
+    fixed cost of the agent's `tipo` (3e-r1).
 
-    O modo calibrado (`produto_por_agente`, 3e-r1): cada agente custa o fixo do tipo mais o produto medido por agente
-    numa rodada anterior (o contexto da última chamada mais a saída, fora o fixo: a métrica do teto do workflow). A
-    conta pelas leituras mede o contexto acumulado, o que se paga em cache, e passa o teto em cerca de 2 vezes."""
+    The calibrated mode (`produto_por_agente`, 3e-r1): each agent costs the type's fixed amount plus the product
+    measured per agent in a previous round (the context of the last call plus the output, excluding the fixed amount:
+    the workflow ceiling metric). The count by reads measures the accumulated context, which is paid in cache, and
+    exceeds the ceiling by about 2 times."""
     if tipo not in FIXO_POR_TIPO:
         raise ValueError(f"estimar: tipo de agente fora da lista ({', '.join(FIXO_POR_TIPO)})")
     if produto_por_agente is not None and (not isinstance(produto_por_agente, int) or produto_por_agente <= 0):
@@ -81,7 +86,7 @@ def estimar(raizes: list[Path], prompt: Path | None = None, so_primeira: bool = 
                 dossie = P / d / jp.ARQ_DOSSIE
                 lido = jp._ler_json(dossie)
                 conversa = (P / lido["eventos"]).stat().st_size + (P / lido["resto"]).stat().st_size
-                leituras = len(lido["faixas"]) + 3  # o volta, o dossiê, as faixas e a gravação
+                leituras = len(lido["faixas"]) + 3  # the return, the dossier, the bands and the save
                 if produto_por_agente is not None:
                     por_agente = FIXO_POR_TIPO[tipo] + produto_por_agente
                 else:
@@ -93,15 +98,15 @@ def estimar(raizes: list[Path], prompt: Path | None = None, so_primeira: bool = 
             "passou": tokens > TETO_TOKENS}
 
 
-# ------------------------------------------------------------------------------------------------ consumo
+# ------------------------------------------------------------------------------------------------ consumption
 
 def _hora(t: str) -> datetime:
     return datetime.fromisoformat(t.replace("Z", "+00:00"))
 
 
 def _componentes(uso: dict) -> dict[str, int]:
-    """Os componentes de um `usage`. O cache escrito sai em dois (D5 da 7a): o de 5 minutos e o de 1 hora, pelo
-    `cache_creation`; sem ele, o total vai ao de 5 minutos, o padrão."""
+    """The components of a `usage`. The written cache is split in two (D5 of 7a): the 5-minute one and the 1-hour
+    one, by `cache_creation`; without it, the total goes to the 5-minute one, the default."""
     escrito = int(uso.get("cache_creation_input_tokens") or 0)
     partes = uso.get("cache_creation") if isinstance(uso.get("cache_creation"), dict) else None
     uma_hora = int((partes or {}).get("ephemeral_1h_input_tokens") or 0)
@@ -112,10 +117,10 @@ def _componentes(uso: dict) -> dict[str, int]:
 
 
 def ler_transcricao(arq: Path) -> dict | None:
-    """Um agente: o pedido (leitura, dimensão, configuração e caso, pelo caminho de P), os componentes contados uma
-    vez por resposta (`message.id`, ou o `requestId`), com o maior valor de cada um entre as linhas da mesma resposta
-    (D4 da 7a: a última linha pode trazer a saída maior), e o início e o fim. A linha sem id nenhum conta sozinha.
-    None se não for um juiz de pessoas."""
+    """One agent: the request (reading, dimension, configuration and case, by the path of P), the components counted
+    once per response (`message.id`, or the `requestId`), with the largest value of each among the lines of the same
+    response (D4 of 7a: the last line may carry the larger output), and the start and end. A line with no id at all
+    counts on its own. None if it is not a people judge."""
     pedido, por_resposta, horas = None, {}, []
     for n, linha in enumerate(arq.read_bytes().decode("utf-8", "replace").splitlines()):
         try:
@@ -150,7 +155,7 @@ def ler_transcricao(arq: Path) -> dict | None:
 
 
 def custo(linha: dict, precos: dict) -> float:
-    """O custo ponderado pela tabela (`por_milhao` de cada componente); o código não traz preço."""
+    """The cost weighted by the table (`por_milhao` of each component); the program carries no price."""
     return sum(linha[k] * float(precos["por_milhao"][k]) for k in COMPONENTES) / 1_000_000
 
 
@@ -165,15 +170,15 @@ def consumo(pasta_subagentes: Path, precos: dict) -> list[dict]:
     return linhas
 
 
-# ------------------------------------------------------------------------------------------------ pontuar
+# ------------------------------------------------------------------------------------------------ score
 
 def ler_gabarito(pasta: Path = GABARITO) -> dict:
     return jp._ler_json(pasta / "gabarito.json")
 
 
 def veredito_obtido(P: Path, behavior: str) -> tuple[str | None, list[str]]:
-    """(o veredito dobrado do behavior na pasta consolidada, as refs das ocorrências `false`); (None, []) sem
-    resultado."""
+    """(the behavior's folded verdict in the consolidated folder, the refs of the `false` occurrences); (None, []) with
+    no result."""
     arq = P / jp.ARQ_RESULTADO
     if not arq.is_file():
         return None, []
@@ -189,7 +194,8 @@ MARCA_DE_UMA_RODADA = {"situacao": "medido_provisorio", "gabarito": "nao_validad
 
 
 def _placar(raizes: dict[str, Path], casos: list[dict], nome: dict[str, str], recall: Counter | None) -> dict:
-    """O caso sem pasta P na configuração não entrou na rodada: fica fora da conta (`casos` é quantos rodaram)."""
+    """A case without a P folder in the configuration did not enter the round: it is left out of the count (`casos` is
+    how many ran)."""
     por: dict = {}
     for config, raiz in raizes.items():
         for c in casos:
@@ -211,8 +217,8 @@ def _placar(raizes: dict[str, Path], casos: list[dict], nome: dict[str, str], re
 
 
 def _marca(raizes: dict[str, Path], gabarito: dict, nome: dict[str, str]) -> dict:
-    """A marca de uma rodada só, com o que ela deixou de fora: "só a prova" quando nenhum caso fora da prova rodou, e
-    "sem segunda leitura" quando alguma P foi consolidada com `sem_segunda`."""
+    """The single-round mark, with what it left out: "só a prova" when no case outside the proof ran, and
+    "sem segunda leitura" when some P was consolidated with `sem_segunda`."""
     rodaram = [c for c in gabarito["casos"] if any((r / nome[c["caso"]]).is_dir() for r in raizes.values())]
     so_prova = bool(rodaram) and all(c["prova"] for c in rodaram)
     sem_segunda = any("sem_segunda" in jp._ler_json(P / jp.ARQ_RESULTADO) for r in raizes.values()
@@ -223,11 +229,13 @@ def _marca(raizes: dict[str, Path], gabarito: dict, nome: dict[str, str]) -> dic
 
 def pontuar(raizes: dict[str, Path], gabarito: dict, consumo_linhas: list[dict] | None = None,
             mapa: dict[str, str] | None = None, fora_por_custo: list[str] | None = None) -> dict:
-    """`raizes`: {config: a pasta com uma P por caso e por conversa real (pelo `conversa_id`)}. O nome da pasta de cada
-    caso é o neutro do `mapa` ({nome: caso}, D1 da 7a: o juiz nunca vê o id do caso); sem mapa, o próprio id.
+    """`raizes`: {config: the folder with one P per case and per real conversation (by `conversa_id`)}. The folder name
+    of each case is the neutral one from `mapa` ({nome: caso}, D1 of 7a: the judge never sees the case id); without a
+    map, the id itself.
 
-    O placar é dos 60 casos (`por_behavior`), com os da prova à parte (`por_behavior_prova`; D2). O behavior com acerto
-    em ≥5/6 e sem `false` errado leva a marca de uma rodada só (`medido_provisorio`); a D105 pede 3 rodadas."""
+    The scoreboard is for the 60 cases (`por_behavior`), with the proof ones apart (`por_behavior_prova`; D2). A
+    behavior with accuracy ≥5/6 and no wrong `false` gets the single-round mark (`medido_provisorio`); D105 requires 3
+    rounds."""
     errados = sorted(set(raizes) - set(CONFIGS))
     if errados:
         raise SystemExit(f"pasta de configuração com nome fora de {sorted(CONFIGS)}: {errados}")  # D3
@@ -251,7 +259,7 @@ def pontuar(raizes: dict[str, Path], gabarito: dict, consumo_linhas: list[dict] 
         for k in COMPONENTES:
             g[k] += l[k]
         chave = (l["caso"], l["leitura"])
-        g["espera"][chave] = max(g["espera"].get(chave, 0), l.get("segundos") or 0)  # T3: a espera é o maior
+        g["espera"][chave] = max(g["espera"].get(chave, 0), l.get("segundos") or 0)  # T3: the wait is the largest
     for g in gasto.values():
         esperas = Counter()
         for (caso, _leitura), s in g["espera"].items():
@@ -267,7 +275,7 @@ def pontuar(raizes: dict[str, Path], gabarito: dict, consumo_linhas: list[dict] 
 
 
 def nao_inferior(r: dict, um: str = "pessoas-1", quatro: str = "pessoas-4") -> bool:
-    """M1: o desenho de 1 juiz fica até 1 caso abaixo do de 4 em cada behavior e até 3 abaixo no total."""
+    """M1: the 1-judge design stays at most 1 case below the 4-judge one in each behavior and at most 3 below in total."""
     behaviors = {k.split("|")[0] for k in r["por_behavior"]}
     total1 = total4 = 0
     for b in behaviors:
@@ -280,10 +288,10 @@ def nao_inferior(r: dict, um: str = "pessoas-1", quatro: str = "pessoas-4") -> b
 
 
 def recomendar(r: dict, um: str = "pessoas-1", quatro: str = "pessoas-4") -> dict:
-    """{juizes, porque}: uma recomendação; quem escolhe é o dono do produto, no teste (D2). Fora da não-inferioridade, 4.
-    Dentro, o custo ponderado e a espera nas reais: 1 se não perde nos dois, 4 se perde nos dois, e o empate da D105
-    (1) quando divergem. Sem o gasto das reais nas duas configurações, não há decisão: `juizes` nulo (D3 da 7a:
-    faltar dado não é empate)."""
+    """{juizes, porque}: a recommendation; the product owner chooses, in the test (D2). Outside non-inferiority, 4.
+    Inside, the weighted cost and the wait on the real ones: 1 if it loses on neither, 4 if it loses on both, and the
+    D105 tie-break (1) when they diverge. Without the real ones' spend in both configurations, there is no decision:
+    `juizes` null (D3 of 7a: missing data is not a tie)."""
     g1, g4 = r["gasto"].get(f"{um}|reais"), r["gasto"].get(f"{quatro}|reais")
     if not g1 or not g4 or g1["espera_media"] is None or g4["espera_media"] is None:
         return {"juizes": None, "porque": "sem decisão: falta o gasto das reais nas duas configurações"}
@@ -298,9 +306,9 @@ def recomendar(r: dict, um: str = "pessoas-1", quatro: str = "pessoas-4") -> dic
 
 
 def regua_d105(vereditos: list[list[str | None]], esperados: list[str]) -> dict:
-    """A régua das rodadas completas: `vereditos[k][i]` é o da rodada k no caso i. Medido com a maioria das 3
-    rodadas certa em ≥5/6 dos casos, sem `false` na maioria onde se esperava `true` ou `na`, e estável (as 3 iguais)
-    em ≥5/6."""
+    """The yardstick for full rounds: `vereditos[k][i]` is that of round k in case i. Measured when the majority of the
+    3 rounds is right in ≥5/6 of the cases, with no majority `false` where `true` or `na` was expected, and stable (all
+    3 equal) in ≥5/6."""
     n = len(esperados)
     maioria = []
     for i in range(n):

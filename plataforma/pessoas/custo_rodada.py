@@ -1,21 +1,24 @@
-"""O custo da carga de pessoas (D106; X5 e Y1 da 7a): as linhas de `load_cost`, sem pessoa (D97).
+"""The cost of the people load (D106; X5 and Y1 of 7a): the rows of `load_cost`, without a person (D97).
 
-A conta de preço é a do `monitoramento/custo.py` (a única da Plataforma); aqui só se acumula e se suprime.
+The price calculation is the one in `monitoramento/custo.py` (the only one in the Platform); here it is only
+accumulated and suppressed.
 
-- **Só o total do mês, nenhuma linha por rodada (Y1).** Uma linha por rodada, ao lado do total, deixava subtrair: o
-  total menos as rodadas publicadas dava o uso da rodada retida, de uma pessoa num dia. A rodada é detalhe de
-  operação; o resumo do job a mostra a quem opera, só com contagens.
-- **O acumulado:** cada rodada soma ao total do mês dela, no armazenamento restrito (`<restrito>/custo/<AAAA-MM>.json`,
-  com os `pessoa_id` só para contar as pessoas distintas; o apagar os tira). A rodada que cai num mês já publicado
-  vai ao seguinte, com `atrasado`. Sem armazenamento restrito, não há total.
-- **O mês publicado:** sai depois de o mês fechar, com a folga (X2, padrão 7 dias), e daí não muda (o arquivo fica
-  com `publicado_em` e sem os `pessoa_id`). Uma linha `contagem` (as conversas que foram ao juiz e as que ficaram de
-  fora pelo teto e pelo orçamento) e uma por etapa × modelo, do resumo do `modelo.julgar_dossies`. Sem uso (modelo
-  não ligado), a linha `sem_uso`, com `modelo = desconhecido`. **Com menos de 5 pessoas no mês, tudo sai suprimido,
-  também a contagem.**
-- Nenhuma linha leva custo por conversa, por dia, por dimensão nem por pessoa.
-- As colunas da tabela estão em inglês (decisão do produto, 2026-11-25): as do custo, que o `monitoramento/custo.py`
-  divide com outras tabelas, trocam de nome só aqui (`COLUNA_DA_TABELA`); o acumulado no restrito não muda.
+- **Only the month's total, no row per run (Y1).** One row per run, next to the total, allowed subtraction: the total
+  minus the published runs gave the usage of the withheld run, of one person on one day. The run is an operational
+  detail; the job summary shows it to whoever operates, with counts only.
+- **The accumulated total:** each run adds to the total of its month, in the restricted storage
+  (`<restrito>/custo/<AAAA-MM>.json`, with the `pessoa_id` only to count distinct people; deletion removes them). A run
+  that falls in an already published month goes to the next one, with `atrasado`. Without restricted storage, there is
+  no total.
+- **The published month:** comes out after the month closes, with the grace period (X2, default 7 days), and from then
+  on does not change (the file keeps `publicado_em` and no `pessoa_id`). One `contagem` row (the conversations that
+  went to the judge and those left out by the cap and by the budget) and one per stage × model, from the summary of
+  `modelo.julgar_dossies`. Without usage (model not turned on), the `sem_uso` row, with `modelo = desconhecido`.
+  **With fewer than 5 people in the month, everything comes out suppressed, including the count.**
+- No row carries cost per conversation, per day, per dimension or per person.
+- The table's columns are in English (product decision, 2026-11-25): the cost columns, which `monitoramento/custo.py`
+  shares with other tables, are renamed only here (`COLUNA_DA_TABELA`); the accumulated total in the restricted
+  storage does not change.
 """
 
 from __future__ import annotations
@@ -37,7 +40,7 @@ CONTAGENS = ("conversas", "fora_por_teto", "fora_por_orcamento")
 PASTA = "custo"
 
 
-# o nome de dentro → a coluna de `load_cost` (as contagens e as colunas do `monitoramento/custo.py`, na ordem dele)
+# the internal name → the `load_cost` column (the counts and the columns of `monitoramento/custo.py`, in its order)
 COLUNA_DA_TABELA = {
     "conversas": "conversations", "fora_por_teto": "excluded_by_cap", "fora_por_orcamento": "excluded_by_budget",
     "modelo": "model", "tokens_entrada": "input_tokens", "tokens_saida": "output_tokens",
@@ -61,12 +64,13 @@ def _linha(carregado_em, mes, etapa, origem_uso, pessoas, atrasado, contagens, u
 
 
 def _usos(uso_do_modelo) -> list[dict]:
-    """[{etapa, modelo, os cinco tokens}] do resumo do juiz (a etapa é `juiz` quando não vem; a dimensão não fica)."""
+    """[{etapa, modelo, the five tokens}] from the judge's summary (the stage is `juiz` when absent; the dimension is
+    not kept)."""
     return [{"etapa": u.get("etapa", ETAPA_JUIZ), "modelo": u["modelo"],
              **{t: u.get(t, 0) for t in preco.TOKENS}} for u in (uso_do_modelo or [])]
 
 
-# ------------------------------------------------------------------------------------------------ o total do mês
+# ------------------------------------------------------------------------------------------- the month's total
 
 def _arquivo(restrito: Path, mes: str) -> Path:
     return restrito / PASTA / f"{mes[:7]}.json"
@@ -82,7 +86,7 @@ def _gravar(p: Path, dado: dict) -> None:
 
 
 def acumular(restrito: Path, carregado_em: str, pessoa_ids, contagens: dict, uso_do_modelo) -> str:
-    """Soma a rodada ao total do mês dela, ou ao primeiro mês seguinte ainda não publicado. Devolve o mês."""
+    """Adds the run to the total of its month, or to the first following month not yet published. Returns the month."""
     mes = preco.mes_de(carregado_em)
     while (_ler(_arquivo(restrito, mes)) or {}).get("publicado_em"):
         mes = preco.proximo_mes(mes)
@@ -105,7 +109,7 @@ def acumular(restrito: Path, carregado_em: str, pessoa_ids, contagens: dict, uso
 
 def publicar(restrito: Path, carregado_em: str, precos, folga_dias: int = preco.FOLGA_DIAS,
              limiar: float = preco.DIVERGENCIA) -> list[dict]:
-    """As linhas dos meses que fecham agora. Marca cada um como publicado e tira dele os `pessoa_id`."""
+    """The rows of the months that close now. Marks each one as published and removes its `pessoa_id`."""
     linhas = []
     for p in sorted((restrito / PASTA).glob("*.json")) if (restrito / PASTA).is_dir() else ():
         a = _ler(p)
@@ -131,7 +135,7 @@ def publicar(restrito: Path, carregado_em: str, precos, folga_dias: int = preco.
 
 
 def tirar_pessoas(restrito: Path, pessoa_ids) -> int:
-    """O apagar: tira os `pessoa_id` dos totais ainda abertos. Devolve em quantos meses alguém saiu."""
+    """Deletion: removes the `pessoa_id` from the totals still open. Returns in how many months someone was removed."""
     fora, n = set(pessoa_ids), 0
     for p in sorted((restrito / PASTA).glob("*.json")) if (restrito / PASTA).is_dir() else ():
         a = _ler(p)

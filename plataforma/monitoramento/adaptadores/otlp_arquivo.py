@@ -1,33 +1,35 @@
-"""Adaptador do export OpenTelemetry em arquivos: os logs (eventos) OTLP em JSON, como a telemetria do Claude os emite.
+"""Adapter for the OpenTelemetry export in files: the OTLP logs (events) in JSON, as the Claude telemetry emits them.
 
-Fontes lidas em 2026-11-25:
-- a telemetria do Claude Code: https://code.claude.com/docs/en/monitoring-usage (os eventos `claude_code.user_prompt`,
+Sources read on 2026-11-25:
+- the Claude Code telemetry: https://code.claude.com/docs/en/monitoring-usage (the events `claude_code.user_prompt`,
   `claude_code.assistant_response`, `claude_code.tool_result`, `claude_code.tool_decision`, `claude_code.api_request`
-  e `claude_code.subagent_completed`; os atributos padrão `session.id`, `user.email`, `user.account_uuid`,
-  `user.account_id`, `event.timestamp` e `event.sequence`; o `service.name` `claude-code`, e `claude-code-desktop`
-  na aba Code do app);
-- a do Cowork: https://claude.com/docs/cowork/monitoring.md (os mesmos eventos, sem o prefixo; o `service.name`
-  `cowork`; o `enduser.id` no lugar das contas nas implantações de terceiros);
-- o formato OTLP em JSON: https://opentelemetry.io/docs/specs/otlp/#json-protobuf-encoding (`resourceLogs` →
-  `scopeLogs` → `logRecords`; cada atributo é `{key, value}`, com o valor num `AnyValue`: `stringValue`, `intValue`
-  em texto, `boolValue`, `doubleValue`, `arrayValue`, `kvlistValue`, `bytesValue`; a hora em `timeUnixNano`, texto).
+  and `claude_code.subagent_completed`; the standard attributes `session.id`, `user.email`, `user.account_uuid`,
+  `user.account_id`, `event.timestamp` and `event.sequence`; the `service.name` `claude-code`, and `claude-code-desktop`
+  in the app's Code tab);
+- the Cowork one: https://claude.com/docs/cowork/monitoring.md (the same events, without the prefix; the
+  `service.name` `cowork`; `enduser.id` in place of the accounts in third-party deployments);
+- the OTLP format in JSON: https://opentelemetry.io/docs/specs/otlp/#json-protobuf-encoding (`resourceLogs` →
+  `scopeLogs` → `logRecords`; each attribute is `{key, value}`, with the value in an `AnyValue`: `stringValue`,
+  `intValue` as text, `boolValue`, `doubleValue`, `arrayValue`, `kvlistValue`, `bytesValue`; the time in
+  `timeUnixNano`, as text).
 
-**O texto da conversa não vem por padrão.** Sem as opções de conteúdo, o `prompt` não existe e o `response` chega como
-`<REDACTED>`; a sonda do texto (`plataforma/pessoas/fontes/sonda.py`) diz qual ligar:
-- no Code: `OTEL_LOG_USER_PROMPTS=1` traz a fala da pessoa (e, sem `OTEL_LOG_ASSISTANT_RESPONSES`, também a resposta);
-  `OTEL_LOG_ASSISTANT_RESPONSES=1` traz a resposta; `OTEL_LOG_TOOL_DETAILS=1` traz a entrada das ferramentas;
-- no Cowork: a chave gerenciada `otlpContentCapture` com `userPrompts` (e `assistantResponses`; `toolDetails` para as
-  ferramentas).
+**The conversation text does not come by default.** Without the content options, `prompt` does not exist and
+`response` arrives as `<REDACTED>`; the text probe (`plataforma/pessoas/fontes/sonda.py`) says which one to turn on:
+- in Code: `OTEL_LOG_USER_PROMPTS=1` brings the person's words (and, without `OTEL_LOG_ASSISTANT_RESPONSES`, also the
+  answer); `OTEL_LOG_ASSISTANT_RESPONSES=1` brings the answer; `OTEL_LOG_TOOL_DETAILS=1` brings the tool inputs;
+- in Cowork: the managed key `otlpContentCapture` with `userPrompts` (and `assistantResponses`; `toolDetails` for the
+  tools).
 
-Como lê: a pasta que a configuração dá (o exportador de arquivo de um coletor, ou um export para um storage), os
-arquivos `*.json`, `*.jsonl` e `*.ndjson`; cada valor JSON é um `ExportLogsServiceRequest` (`{"resourceLogs": [...]}`).
-O que não é log (`resourceSpans`, `resourceMetrics`) fica de fora. Cada registro de log vira um registro da interface:
-o evento é o atributo `event.name` (ou o corpo, se for texto), a hora é `event.timestamp` (ou `timeUnixNano`), os
-atributos são os do recurso mais os do registro (os do registro valem), e o `ref` é o arquivo, a linha e a posição.
-A pessoa é `user.email`, `user.account_uuid`, `user.account_id` ou `enduser.id` (a lista se troca no parâmetro
-`campos_pessoa`); o `user.id` é um id anônimo do aparelho e não conta.
+How it reads: the folder the configuration gives (a collector's file exporter, or an export to a storage), the
+`*.json`, `*.jsonl` and `*.ndjson` files; each JSON value is an `ExportLogsServiceRequest` (`{"resourceLogs": [...]}`).
+What is not a log (`resourceSpans`, `resourceMetrics`) is left out. Each log record becomes an interface record:
+the event is the `event.name` attribute (or the body, if it is text), the time is `event.timestamp` (or
+`timeUnixNano`), the attributes are the resource ones plus the record ones (the record ones win), and `ref` is the
+file, the line and the position. The person is `user.email`, `user.account_uuid`, `user.account_id` or `enduser.id`
+(the list is changed in the `campos_pessoa` parameter); `user.id` is an anonymous device id and does not count.
 
-O resto (a pasta, a listagem por pessoa, a busca, as regras de leitura) é o do adaptador genérico (`generico.py`).
+The rest (the folder, the per-person listing, the fetch, the reading rules) is that of the generic adapter
+(`generico.py`).
 """
 
 from __future__ import annotations
@@ -44,7 +46,7 @@ OUTROS_SINAIS = ("resourceSpans", "resourceMetrics", "resourceProfiles")
 
 
 def valor(v):
-    """O `AnyValue` do OTLP em JSON para o valor Python. Vazio vira None."""
+    """The OTLP `AnyValue` in JSON to the Python value. Empty becomes None."""
     if not isinstance(v, dict):
         raise RespostaForaDoFormato("valor de atributo fora do AnyValue do OTLP")
     if "stringValue" in v:
@@ -68,7 +70,7 @@ def valor(v):
 
 
 def atributos(lista) -> dict:
-    """A lista `[{key, value}]` do OTLP para um dicionário."""
+    """The OTLP `[{key, value}]` list to a dictionary."""
     if lista is None:
         return {}
     if not isinstance(lista, list):
@@ -91,7 +93,7 @@ def _hora_do_nano(nano) -> str | None:
 
 
 def mapeamento(campos_pessoa=PESSOA_PADRAO, arquivos: str = "*.json*") -> dict:
-    """O mapeamento fixo do formato achatado que `itens` entrega."""
+    """The fixed mapping of the flattened format that `itens` delivers."""
     return {"esquema": generico.ESQUEMA, "origem": {"arquivos": arquivos},
             "campos": {"sessao": "sessao", "pessoa": [f"atributos/{c}" for c in campos_pessoa], "hora": "hora",
                        "evento": "evento", "atributos": "atributos", "sequencia": "sequencia",
@@ -109,13 +111,13 @@ class Adaptador(generico.Adaptador):
         super().__init__(mapeamento(tuple(campos_pessoa), arquivos), pasta)
 
     def itens(self, obj, ref: str):
-        """Cada registro de log de um `ExportLogsServiceRequest`, achatado: {evento, hora, atributos, sessao,
+        """Each log record of an `ExportLogsServiceRequest`, flattened: {evento, hora, atributos, sessao,
         sequencia}."""
         if not isinstance(obj, dict):
             raise RespostaForaDoFormato(f"{ref}: não é um objeto OTLP")
         if "resourceLogs" not in obj:
             if any(s in obj for s in OUTROS_SINAIS):
-                return  # traços e métricas: outro sinal
+                return  # traces and metrics: another signal
             raise RespostaForaDoFormato(f"{ref}: não é um export de logs OTLP (falta resourceLogs)")
         if not isinstance(obj["resourceLogs"], list):
             raise RespostaForaDoFormato(f"{ref}: resourceLogs não é uma lista")

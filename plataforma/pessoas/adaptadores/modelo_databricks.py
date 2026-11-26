@@ -1,24 +1,29 @@
-"""Adaptador da chamada de modelo no Claude servido pela plataforma de dados Databricks (`provedor: databricks`; fase 4).
-Só biblioteca padrão: a requisição sai por HTTP cru (`urllib`), porque o módulo não instala pacote.
+"""Adapter for the model call on Claude served by the Databricks data platform (`provedor: databricks`; phase 4).
+Standard library only: the request goes out over raw HTTP (`urllib`), because the module does not install packages.
 
-- **O endpoint** é o de serving do workspace, `https://<workspace>/serving-endpoints/<nome>/invocations`, no formato de
-  chat (`messages`, com o `system` como a primeira mensagem). Vem da configuração (`endpoint`), nunca do código;
-- **o token** (um token de acesso do workspace, ou o da identidade de serviço) chega a cada chamada pelo `modelo.Modelo`,
-  que o lê da variável de ambiente, e só vai no cabeçalho `Authorization: Bearer`. Nunca na configuração nem no erro;
-- **o modelo** (`modelo`) é o id que vai à tabela de preços (`precos/1`): o endpoint tem o nome do workspace, e o custo
-  sai pelo preço do id. O preço da plataforma de dados é outro (cobrança por uso da própria plataforma): o custo
-  calculado é uma estimativa pelo preço de API, A_CONFIRMAR na fase 8;
-- **a saída estruturada:** com o `esquema` e `saida_estruturada: true`, o corpo leva `response_format` (`json_schema`).
-  Desligada por padrão até a fase 8 confirmar que o endpoint a aceita; o código confere a resposta de qualquer jeito;
-- **o uso:** `usage.prompt_tokens` e `completion_tokens`; o cache lido, quando vem (`prompt_tokens_details.cached_tokens`),
-  sai da entrada e vai ao `tokens_cache_lido`. O cache gravado não vem: fica 0;
-- **erros:** o status HTTP, o corte por tamanho (`finish_reason: length`) e o filtro (`content_filter`) viram
-  `ErroDoServico` com texto fixo. Nunca o corpo da resposta, o pedido nem o token. No corte e no filtro, a exceção
-  leva o uso (sem texto) e o motivo, que o `modelo.Modelo` passa adiante (crítica da fase 7);
-- **nenhum teste usa a rede:** `enviar_http` é injetável, e o padrão (`_enviar_urllib`) só roda na Instalação.
+- **The endpoint** is the workspace's serving one, `https://<workspace>/serving-endpoints/<nome>/invocations`, in chat
+  format (`messages`, with the `system` as the first message). It comes from the configuration (`endpoint`), never
+  from the code;
+- **the token** (a workspace access token, or the service identity's) arrives on every call through `modelo.Modelo`,
+  which reads it from the environment variable, and only goes in the `Authorization: Bearer` header. Never in the
+  configuration or in the error;
+- **the model** (`modelo`) is the id that goes to the price table (`precos/1`): the endpoint has the workspace's name,
+  and the cost goes out at the id's price. The data platform's price is different (usage billing of the platform
+  itself): the calculated cost is an estimate at the API price, A_CONFIRMAR in phase 8;
+- **structured output:** with the `esquema` and `saida_estruturada: true`, the body carries `response_format`
+  (`json_schema`). Off by default until phase 8 confirms the endpoint accepts it; the code checks the response either
+  way;
+- **the usage:** `usage.prompt_tokens` and `completion_tokens`; the cache read, when present
+  (`prompt_tokens_details.cached_tokens`), comes out of the input and goes to `tokens_cache_lido`. The written cache
+  does not come: it stays 0;
+- **errors:** the HTTP status, the cut by length (`finish_reason: length`) and the filter (`content_filter`) become
+  `ErroDoServico` with a fixed text. Never the response body, the request or the token. On the cut and the filter, the
+  exception carries the usage (without text) and the reason, which `modelo.Modelo` passes on (phase 7 critique);
+- **no test uses the network:** `enviar_http` is injectable, and the default (`_enviar_urllib`) only runs at the
+  Installation.
 
-A_CONFIRMAR na fase 8 (com o `get-open-api` do endpoint da Instalação): o formato exato da resposta do Claude servido
-(o `content` em texto ou em blocos; os campos de cache no `usage`) e se o `response_format` é aceito.
+A_CONFIRMAR in phase 8 (with the `get-open-api` of the Installation's endpoint): the exact response format of the
+served Claude (the `content` as text or as blocks; the cache fields in `usage`) and whether `response_format` is accepted.
 """
 
 from __future__ import annotations
@@ -36,9 +41,9 @@ _MODELO = re.compile(r"[a-z0-9][a-z0-9.-]{0,63}")
 
 
 class ErroDoServico(Exception):
-    """O serviço não respondeu como devia. A mensagem é fixa: nunca o corpo da resposta nem o token. No corte e no
-    filtro, o serviço cobrou: `uso` leva o modelo e os tokens (sem texto) e `motivo` (`cortada` ou `recusada`), para o
-    `modelo.Modelo` somar ao custo e marcar a conversa (crítica da fase 7)."""
+    """The service did not respond as it should. The message is fixed: never the response body or the token. On the
+    cut and the filter, the service charged: `uso` carries the model and the tokens (without text) and `motivo`
+    (`cortada` or `recusada`), for `modelo.Modelo` to add to the cost and mark the conversation (phase 7 critique)."""
 
     def __init__(self, mensagem: str, uso: dict | None = None, motivo: str | None = None):
         super().__init__(mensagem)
@@ -79,7 +84,7 @@ class Adaptador:
         self._enviar_http = enviar_http or _enviar_urllib
 
     def corpo(self, sistema: str, pedido: str, esquema: dict | None = None) -> dict:
-        # sem sistema (a descoberta manda a instrução no pedido), só a mensagem da pessoa
+        # without a system (discovery sends the instruction in the request), only the person's message
         c = {"messages": ([{"role": "system", "content": sistema}] if sistema else [])
              + [{"role": "user", "content": pedido}], "max_tokens": self.max_tokens}
         if esquema is not None and self.saida_estruturada:
@@ -112,12 +117,12 @@ class Adaptador:
         uso = {"modelo": self.modelo, "tokens_entrada": None if entrada is None else max(entrada - lido, 0),
                "tokens_saida": _inteiro(saida), "tokens_cache_lido": lido,
                "tokens_cache_gravado_5m": 0, "tokens_cache_gravado_1h": 0}
-        # o corte e o filtro vêm depois do uso: o serviço cobrou, e o uso segue na exceção (crítica da fase 7)
+        # the cut and the filter come after the usage: the service charged, and the usage goes along in the exception (phase 7 critique)
         if fim == "length":
             raise ErroDoServico("a resposta foi cortada no limite de tokens", uso, "cortada")
         if fim == "content_filter":
             raise ErroDoServico("o modelo recusou o pedido", uso, "recusada")
-        if isinstance(conteudo, list):  # em blocos: só os de texto
+        if isinstance(conteudo, list):  # in blocks: only the text ones
             texto = "".join(b.get("text", "") for b in conteudo if isinstance(b, dict) and b.get("type") == "text")
         elif isinstance(conteudo, str):
             texto = conteudo

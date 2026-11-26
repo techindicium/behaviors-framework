@@ -1,23 +1,26 @@
-"""Adaptador do Databricks para as tabelas de pessoas (exemplo da Instalação da Indicium): Delta, por `MERGE`, no
-Unity Catalog. Escrito de novo, sem importar de `plataforma/tabelas/` (D-P23).
+"""Databricks adapter for the people tables (example from the Indicium Installation): Delta, via `MERGE`, in
+Unity Catalog. Written anew, without importing from `plataforma/tabelas/` (D-P23).
 
-- **Configuração da Instalação, nunca fixa aqui:** {"catalogo", "schema", "texto_livre" (só `nao`)}. O schema tem de
-  existir: o adaptador cria as tabelas, nunca o catálogo nem o schema.
-- **Executor injetável:** `sql(texto, parametros)` devolve as linhas, e `fonte_temporaria(nome, colunas, linhas)` põe
-  as linhas numa visão temporária da sessão. No job, é o `ExecutorSpark`; no teste, um que só anota o SQL.
-- **Sem dado no SQL:** as linhas entram por uma visão temporária, e os valores das consultas, por parâmetro. Os nomes
-  passam por `nome_valido` e vão entre crases. O único texto nosso no SQL é o da semântica (`semantica/`).
-- **Tabela com outras colunas:** a carga falha dizendo o nome, sem apagar nada. Sem a marca `bep.semantica.pessoas`,
-  é de outro dono; com ela, é uma versão anterior da carga, que só se recria com o OK do admin (C4). Na fase 1 não há
-  recriação.
-- **Erros:** a mensagem leva o rótulo fixo da operação (o `MERGE` de uma tabela, uma retirada da C1, uma peça da
-  semântica), o tipo da exceção e a classe de erro e o SQLSTATE da plataforma, quando há. Nunca o texto da exceção
-  nem o SQL, que podem trazer um valor de linha.
-- **Retiradas sem subconsulta:** o que sai (C1) é calculado em Python, de leituras simples de identificadores, e
-  apagado por `MERGE ... WHEN MATCHED THEN DELETE` contra uma visão temporária.
-- **Ordem da gravação:** a da interface (`tabelas_pessoas.py`): a fonte substitui o que trouxe antes (C1), as
-  recusadas antigas da fonte saem, depois as tabelas, a pessoa sem conversa julgada sai e, por último, o estado. O Delta não tem transação de várias instruções; se cair no meio, a próxima
-  rodada refaz a mesma carga (a marca só muda no fim), e o `MERGE` não duplica.
+- **Installation configuration, never fixed here:** {"catalogo", "schema", "texto_livre" (only `nao`)}. The schema must
+  exist: the adapter creates the tables, never the catalog nor the schema.
+- **Injectable executor:** `sql(texto, parametros)` returns the rows, and `fonte_temporaria(nome, colunas, linhas)`
+  puts the rows in a session temporary view. In the job, it is `ExecutorSpark`; in the test, one that only records the
+  SQL.
+- **No data in the SQL:** the rows go in through a temporary view, and the query values, as parameters. The names
+  go through `nome_valido` and are put between backticks. Our only text in the SQL is the semantics one (`semantica/`).
+- **Table with other columns:** the load fails stating the name, without deleting anything. Without the
+  `bep.semantica.pessoas` mark, it belongs to another owner; with it, it is an earlier version of the load, which is
+  only recreated with the admin's OK (C4). In phase 1 there is no recreation.
+- **Errors:** the message carries the fixed label of the operation (the `MERGE` of a table, a C1 removal, a piece of
+  the semantics), the exception type and the platform error class and SQLSTATE, when present. Never the exception text
+  nor the SQL, which may carry a row value.
+- **Removals without subqueries:** what goes (C1) is computed in Python, from simple reads of identifiers, and
+  deleted via `MERGE ... WHEN MATCHED THEN DELETE` against a temporary view.
+- **Write order:** that of the interface (`tabelas_pessoas.py`): the source replaces what it brought before (C1), the
+  source's old rejected rows are removed, then the tables, the person with no judged conversation is removed and,
+  last, the state.
+  Delta has no multi-statement transaction; if it fails midway, the next run redoes the same load (the mark only
+  changes at the end), and `MERGE` does not duplicate.
 """
 
 from __future__ import annotations
@@ -34,11 +37,11 @@ TIPO = {"texto": "STRING", "inteiro": "BIGINT", "logico": "BOOLEAN", "data": "DA
         "decimal": "DOUBLE"}
 PROPRIEDADE = "bep.semantica.pessoas"
 DADOS = ("behavior_catalog", "person", "judged_conversation", "person_behavior_observation")
-RETENCAO_PADRAO_HORAS = 168  # o padrão do Delta; a Instalação informa o seu
+RETENCAO_PADRAO_HORAS = 168  # the Delta default; the Installation reports its own
 PROP_VETORES = "delta.enableDeletionVectors"
 PROP_RETENCAO = "delta.deletedFileRetentionDuration"
-# N4 da 7a: o log de transações guarda o mínimo e o máximo de cada coluna por arquivo (o `person_id` também) pelo
-# prazo dele, que o `VACUUM` não encurta; sem a propriedade, vale o padrão do Delta, 30 dias
+# N4 of 7a: the transaction log keeps the min and max of each column per file (`person_id` too) for its own
+# period, which `VACUUM` does not shorten; without the property, the Delta default applies, 30 days
 PROP_LOG = "delta.logRetentionDuration"
 RETENCAO_LOG_PADRAO_HORAS = 720
 _INTERVALO = re.compile(r"(?:interval\s+)?(\d+)\s*(week|day|hour|minute|second)s?", re.I)
@@ -46,7 +49,7 @@ _HORAS_POR = {"week": 168, "day": 24, "hour": 1, "minute": 1 / 60, "second": 1 /
 
 
 def horas_do_intervalo(texto) -> int | None:
-    """`interval 7 days` → 168. Arredonda para cima; o que não se lê dá None (e vale a retenção da Instalação)."""
+    """`interval 7 days` → 168. Rounds up; what cannot be parsed gives None (and the Installation retention applies)."""
     m = _INTERVALO.fullmatch(str(texto or "").strip())
     if not m:
         return None
@@ -59,8 +62,8 @@ _SQLSTATE = re.compile(r"[0-9A-Z]{5}")
 
 
 def _tipo_do_erro(e: Exception) -> str:
-    """O tipo da exceção, mais a classe de erro e o SQLSTATE da plataforma quando há (`getErrorClass`,
-    `getCondition`, `getSqlState`, ou os atributos). Só códigos de forma fixa: o texto da exceção nunca sai."""
+    """The exception type, plus the platform error class and SQLSTATE when present (`getErrorClass`,
+    `getCondition`, `getSqlState`, or the attributes). Only fixed-form codes: the exception text never comes out."""
     def chamar(*nomes):
         for nome in nomes:
             v = getattr(e, nome, None)
@@ -94,16 +97,16 @@ def merge(nome: str, fonte: str, colunas, chave) -> str:
 
 
 class Adaptador(Destino):
-    """O Delta guarda as versões anteriores da tabela (viagem no tempo): a linha apagada se lê até o `VACUUM` tirar os
-    arquivos que passaram da retenção da tabela (`delta.deletedFileRetentionDuration`, sete dias no padrão).
+    """Delta keeps earlier versions of the table (time travel): a deleted row can be read until `VACUUM` removes the
+    files past the table retention (`delta.deletedFileRetentionDuration`, seven days by default).
 
-    Com vetores de exclusão (`delta.enableDeletionVectors`), o `DELETE` só marca a linha, e o arquivo que a contém
-    continua sendo o atual: o `VACUUM` não o toca. Por isso a limpeza é `REORG TABLE … APPLY (PURGE)` nas tabelas que
-    têm os vetores (lido da propriedade de cada uma), e depois o `VACUUM` (B2-b.1 da 7a).
+    With deletion vectors (`delta.enableDeletionVectors`), `DELETE` only marks the row, and the file containing it
+    remains the current one: `VACUUM` does not touch it. So the cleanup is `REORG TABLE … APPLY (PURGE)` on the tables
+    that have the vectors (read from each one's property), and then `VACUUM` (B2-b.1 of 7a).
 
-    O adaptador nunca muda propriedade de tabela: nem os vetores, nem a retenção. A retenção que vale é a maior entre a
-    que a Instalação informa (`retencao_historico_horas`), a dos arquivos da própria tabela (B2-b.3) e a do log de
-    transações dela (N4)."""
+    The adapter never changes a table property: neither the vectors nor the retention. The retention that applies is
+    the largest among the one the Installation reports (`retencao_historico_horas`), that of the table's own files
+    (B2-b.3) and that of its transaction log (N4)."""
     nome = "databricks"
     guarda_historico = True
 
@@ -122,9 +125,9 @@ class Adaptador(Destino):
                 if len(r) > 1}
 
     def retencao_horas(self, tabelas) -> int:
-        """A maior entre a retenção da Instalação, a `delta.deletedFileRetentionDuration` de cada tabela e a
-        `delta.logRetentionDuration` dela (N4; sem a propriedade, ou ilegível, os 30 dias do padrão). Só lê as
-        propriedades; nunca as muda."""
+        """The largest among the Installation retention, each table's `delta.deletedFileRetentionDuration` and its
+        `delta.logRetentionDuration` (N4; without the property, or unreadable, the default 30 days). Only reads the
+        properties; never changes them."""
         horas = [self.retencao_historico_horas]
         for t in tabelas:
             props = self._propriedades(t)
@@ -136,8 +139,8 @@ class Adaptador(Destino):
         return max(horas)
 
     def limpar_historico(self, tabelas) -> None:
-        """Em cada tabela: a purga, se ela tem vetores de exclusão, e depois o `VACUUM` sem `RETAIN` (vale a retenção
-        da tabela, nunca zero)."""
+        """On each table: the purge, if it has deletion vectors, and then `VACUUM` without `RETAIN` (the table
+        retention applies, never zero)."""
         for t in tabelas:
             if self._propriedades(t).get(PROP_VETORES, "").strip().lower() == "true":
                 self._sql(f"REORG TABLE {self._nome(t)} APPLY (PURGE)", rotulo=f"o apagar: purgar {t}")
@@ -147,8 +150,8 @@ class Adaptador(Destino):
         return f"`{self.catalogo}`.`{self.schema}`.`{nome_valido(logico)}`"
 
     def _sql(self, texto: str, parametros: dict | None = None, rotulo: str = "sql") -> list:
-        """Roda uma instrução. Na falha, o `ErroDoDestino` diz o rótulo da operação (nosso, fixo), o tipo da exceção e a
-        classe de erro da plataforma, quando há: nunca o texto da exceção nem o SQL, que podem trazer um valor."""
+        """Runs one statement. On failure, `ErroDoDestino` states the operation label (ours, fixed), the exception type
+        and the platform error class, when present: never the exception text nor the SQL, which may carry a value."""
         try:
             return self.executor.sql(texto, parametros)
         except ErroDoDestino:
@@ -164,8 +167,8 @@ class Adaptador(Destino):
                                 f"({_tipo_do_erro(e)})") from None
 
     def _apagar(self, logico: str, coluna: str, valores, rotulo: str) -> None:
-        """Apaga de `logico` as linhas com `coluna` em `valores`, por `MERGE ... WHEN MATCHED THEN DELETE` contra uma
-        visão temporária (o `DELETE` com subconsulta numa visão temporária pode ser recusado pela plataforma)."""
+        """Deletes from `logico` the rows with `coluna` in `valores`, via `MERGE ... WHEN MATCHED THEN DELETE` against a
+        temporary view (a `DELETE` with a subquery on a temporary view may be refused by the platform)."""
         valores = sorted(set(valores))
         if not valores:
             return
@@ -188,11 +191,11 @@ class Adaptador(Destino):
                                                        rotulo=f"preparar: a marca de {logico}")}
 
     def preparar(self) -> None:
-        """Cria as tabelas que não existem; confere todas antes de criar qualquer uma."""
+        """Creates the tables that do not exist; checks all of them before creating any."""
         for logico, (colunas, _) in TABELAS.items():
             tem = self._colunas_de(logico)
             if tem and tem != [c for c, _ in colunas]:
-                # C4: uma versão anterior da própria carga (a marca, ou as colunas de uma versão anterior, D116)
+                # C4: an earlier version of the load itself (the mark, or the columns of an earlier version, D116)
                 if de_versao_anterior(logico, tem) or self._marcada(logico):
                     raise ErroDoDestino(f"a tabela {logico} é de uma versão anterior da carga, com outras colunas: "
                                         "recriar com o OK do admin; nada foi apagado")
@@ -217,12 +220,12 @@ class Adaptador(Destino):
 
     def gravar(self, fonte: str, marca: str, carregado_em: str, dados: dict[str, list[dict]],
                recusadas: list[dict], substituir: bool = True) -> None:
-        """A ordem da interface. As retiradas da C1 são calculadas aqui, de leituras simples (só identificadores, que
-        não saem deste processo), e aplicadas por `MERGE ... DELETE`: nada de `DELETE` com subconsulta."""
+        """The interface order. The C1 removals are computed here, from simple reads (identifiers only, which do not
+        leave this process), and applied via `MERGE ... DELETE`: no `DELETE` with a subquery."""
         julgada = self._nome("judged_conversation")
         novas = {l["conversation_id"] for l in dados.get("judged_conversation", [])}
         troca = substituir and "judged_conversation" in dados
-        if troca:  # a fonte substitui o que trouxe antes (C1)
+        if troca:  # the source replaces what it brought before (C1)
             antigas = self._sql(f"SELECT conversation_id, person_id FROM {julgada} WHERE load_source = :fonte",
                                 {"fonte": fonte}, "C1: as conversas antigas da fonte")
             self._apagar("person_level", "person_id", {p for c, p in antigas if c not in novas},
@@ -239,7 +242,7 @@ class Adaptador(Destino):
             self._merge(logico, dados.get(logico, []))
         self._merge("load_rejected", [{**r, "source": fonte, "mark": marca, "loaded_at": carregado_em}
                                       for r in recusadas])
-        if troca:  # a pessoa das fontes da fase 1 sem conversa julgada sai, com o nível; a do cadastro fica
+        if troca:  # a person from phase 1 sources with no judged conversation is removed, with the level; one from the registry stays
             com_conversa = set(self._valores(f"SELECT DISTINCT person_id FROM {julgada}", None,
                                              "C1: as pessoas com conversa"))
             da_fase_1 = set(self._valores(f"SELECT person_id FROM {self._nome('person')} WHERE roster_origin IN "
@@ -279,7 +282,7 @@ class Adaptador(Destino):
         self._merge("person_level", linhas)
 
     def limpar_textos(self, antes_de: str) -> int:
-        """D117 e D118: conta antes, e só muda (e limpa o histórico) a tabela que tem o que mudar."""
+        """D117 and D118: counts first, and only changes (and cleans the history of) a table that has something to change."""
         onde = "WHERE day < CAST(:antes AS DATE) AND (evidence IS NOT NULL OR rationale IS NOT NULL)"
         total, mudadas = 0, []
         for logico in TABELAS_COM_TEXTO:
@@ -309,18 +312,19 @@ class Adaptador(Destino):
         self._merge("person", linhas)
 
     def apagar_pessoas(self, pedidos: list[dict], executado_em: str) -> int:
-        """Por pedido: lê quais tabelas têm a pessoa; grava o registro, se o pedido ainda não tem (N1: antes de apagar,
-        para a retomada achar a exclusão pela metade); apaga por `DELETE` com parâmetro e tira o `person_id` do
-        registro de acessos (B1). No fim, a limpeza das tabelas afetadas: a purga e o `VACUUM` (B2-b.1). A confirmação
-        do expurgo fica para o `limpar_pendentes`, quando a retenção tiver passado. Fase 7: as tabelas derivadas
-        (`DERIVADAS_DA_PESSOA`, sem `person_id`) entram no registro e na limpeza: a versão de antes da publicação que
-        ainda contava a pessoa some com a retenção; a conta atual muda só na publicação seguinte."""
+        """Per request: reads which tables have the person; writes the log entry, if the request does not have one yet
+        (N1: before deleting, so a resume finds a half-done deletion); deletes via `DELETE` with a parameter and removes
+        `person_id` from the access log (B1). At the end, the cleanup of the affected tables: the purge and `VACUUM`
+        (B2-b.1). The purge confirmation is left to `limpar_pendentes`, once the retention has passed. Phase 7: the
+        derived tables (`DERIVADAS_DA_PESSOA`, without `person_id`) go into the log entry and the cleanup: the
+        pre-publication version that still counted the person disappears with the retention; the current count only
+        changes at the next publication."""
         registrados, limpar = 0, set()
         for p in pedidos:
             afetadas = [t for t in DO_APAGAR if self._sql(
                 f"SELECT 1 FROM {self._nome(t)} WHERE person_id = :p LIMIT 1", {"p": p["pessoa_id"]},
                 f"o apagar: procurar em {t}")]
-            if not afetadas:  # nada a apagar; o registro que caiu antes da marca a ganha agora (B5)
+            if not afetadas:  # nothing to delete; a log entry that failed before the mark gets it now (B5)
                 self._marcar_apagadas(p["pedido_id"], executado_em)
                 continue
             com_derivadas = afetadas + list(DERIVADAS_DA_PESSOA)
@@ -345,7 +349,7 @@ class Adaptador(Destino):
         return registrados
 
     def _marcar_apagadas(self, pedido_id: str, em: str) -> None:
-        """B5: a marca de que todas as linhas do pedido saíram; só no registro que ainda não a tem."""
+        """B5: the mark that all the request's rows are gone; only on a log entry that does not have it yet."""
         self._sql(f"UPDATE {self._nome('deletion_log')} SET rows_deleted_at = "
                   "CAST(:em AS TIMESTAMP) WHERE request_id = :id AND rows_deleted_at IS NULL",
                   {"em": em, "id": pedido_id}, "o apagar: marcar as linhas apagadas")
@@ -423,9 +427,9 @@ class Adaptador(Destino):
         return {l: self._ler(l, f"a descoberta: ler {l}", "ORDER BY " + ", ".join(TABELAS[l][1])) for l in DESCOBERTA}
 
     def aplicar_semantica(self, sem: dict) -> list[str]:
-        """O comentário de cada tabela e coluna, a chave primária e as estrangeiras (restrições informativas). Se a
-        marca de alguma tabela não é a versão de hoje da semântica, reaplica em todas: tirar a chave primária de uma
-        (`CASCADE`) tira as estrangeiras das outras que apontam para ela."""
+        """The comment of each table and column, the primary key and the foreign keys (informational constraints). If
+        the mark of any table is not today's semantics version, reapplies on all: dropping one table's primary key
+        (`CASCADE`) drops the foreign keys of the others that point to it."""
         versao = sem["versao"]
         if all({r[0]: r[1] for r in self._sql(f"SHOW TBLPROPERTIES {self._nome(l)}",
                                               rotulo=f"semântica: a marca de {l}")}.get(PROPRIEDADE) == versao
@@ -439,8 +443,8 @@ class Adaptador(Destino):
         return list(TABELAS)
 
     def sql_da_semantica(self, sem: dict, logicos: list[str]) -> list[tuple[str, str]]:
-        """[(rótulo, SQL)]: tirar as restrições antigas, os comentários, o NOT NULL e a chave primária, e por último as
-        estrangeiras. O rótulo diz qual operação caiu, na falha."""
+        """[(label, SQL)]: drop the old constraints, the comments, the NOT NULL and the primary key, and last the
+        foreign keys. The label says which operation failed, on failure."""
         tirar, chaves, estrangeiras = [], [], []
         for l in logicos:
             p, completo = sem["pecas"][l], self._nome(l)
@@ -460,7 +464,7 @@ class Adaptador(Destino):
                 fk = nome_valido(f"fk_{l}_{r['peca']}")
                 tirar.insert(0, (f"semântica: tirar a FK de {l} para {r['peca']}",
                                  f"ALTER TABLE {completo} DROP CONSTRAINT IF EXISTS {fk}"))
-                if r.get("so_descritiva"):  # não cita a chave do destino: fica só no comentário
+                if r.get("so_descritiva"):  # does not reference the target key: stays only in the comment
                     continue
                 estrangeiras.append((f"semântica: a FK de {l} para {r['peca']}",
                                      f"ALTER TABLE {completo} ADD CONSTRAINT {fk} FOREIGN KEY "
@@ -470,8 +474,8 @@ class Adaptador(Destino):
 
 
 def _valor(tipo: str, v):
-    """O texto ISO do núcleo no tipo do Spark: data vira `date`, data e hora vira `datetime` em UTC; o decimal vai
-    como `float` (o `DOUBLE` não aceita `int`)."""
+    """The core ISO text in the Spark type: a date becomes `date`, a date-time becomes `datetime` in UTC; a decimal goes
+    as `float` (`DOUBLE` does not accept `int`)."""
     if v is not None and tipo == "decimal":
         return float(v)
     if v is None or tipo not in ("data", "data_hora"):
@@ -482,7 +486,7 @@ def _valor(tipo: str, v):
 
 
 class ExecutorSpark:
-    """O executor do job: a sessão Spark do próprio Databricks (a credencial é a do job, nunca de arquivo)."""
+    """The job executor: Databricks' own Spark session (the credential is the job's, never from a file)."""
 
     def __init__(self, spark):
         self.spark = spark
