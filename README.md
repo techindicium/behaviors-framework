@@ -36,7 +36,8 @@ flowchart TB
   K[("<b>The list</b><br/>10 good practices in 4 themes")]
   K -.-> D
   K -.-> I
-  J -. "the enablement team approves<br/>and the practice joins the list" .-> K
+  J -.-> R["<b>Enablement team</b><br/>approves a new behavior<br/>and it joins the list"]
+  R -.-> K
 ```
 
 Two paths come out of the same conversations:

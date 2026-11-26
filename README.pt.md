@@ -36,7 +36,8 @@ flowchart TB
   K[("<b>A lista</b><br/>10 boas práticas em 4 temas")]
   K -.-> D
   K -.-> I
-  J -. "o time de capacitação aprova<br/>e a prática entra na lista" .-> K
+  J -.-> R["<b>Time de capacitação</b><br/>aprova um behavior novo<br/>e ele entra na lista"]
+  R -.-> K
 ```
 
 Dois caminhos saem das mesmas conversas:
