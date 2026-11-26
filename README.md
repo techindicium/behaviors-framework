@@ -1,34 +1,144 @@
 # behaviors-framework
 
-O framework dos **behaviors das pessoas**: como uma empresa vê, pela telemetria das conversas com a IA, quais práticas as pessoas já têm e quais faltam, sem expor ninguém.
+**Como uma empresa sabe se as pessoas usam bem a IA, sem expor ninguém.**
 
-Ele lê as conversas pela telemetria da empresa, mascara o texto, julga cada conversa contra um catálogo de behaviors no formato [Agent Behavior](referencias/agent-behavior/especificacao/ORIGEM.md), descobre padrões novos às cegas e grava tabelas com camada semântica, que um painel lê.
+O framework lê as conversas das pessoas com a IA, avalia cada uma contra 10 boas práticas (os *behaviors*) e mostra, por área, quanto da empresa já pratica cada uma. Ele também descobre o que as pessoas fazem e que a lista ainda não cobre: os *behaviors novos*, bons ou arriscados. O resultado é um painel para o time de capacitação, com o que fazer a seguir.
 
-É a fonte única do módulo. Um plugin que o use (como o BEP) o consome **preso a um commit**, sem cópia editada.
+Ninguém é exposto: o texto é mascarado antes de qualquer leitura, as pessoas entram com pseudônimo, e os números só aparecem para grupos de 5 pessoas ou mais.
 
-## O que tem
+## Como funciona
+
+```mermaid
+flowchart LR
+  A["Conversas com a IA<br/>das pessoas do programa"] --> B["Proteção dos dados<br/>nomes, e-mails e valores<br/>saem antes da leitura"]
+  B --> C["Triagem"]
+  C --> D["Avaliador (IA)<br/>a pessoa seguiu cada prática?<br/>cita a prova"]
+  D --> E["Revisão<br/>confere a prova"]
+  E --> F["Painel da empresa<br/>% que pratica, por área"]
+  K[("As 10 boas práticas<br/>em 4 temas")] -.-> D
+  B --> G["Amostra<br/>1 em 5 conversas"]
+  G --> H["Analista (IA)<br/>anota behaviors<br/>sem ver a lista"]
+  H <--> I["Revisor crítico (IA)<br/>confirma, ajusta<br/>ou descarta"]
+  I --> J["Comparação (IA)<br/>já conhecemos? é novo?"]
+  K -.-> J
+  J --> L["Painel<br/>behaviors novos e riscos"]
+  L -. "o time de capacitação aprova" .-> K
+```
+
+Dois caminhos saem das mesmas conversas:
+1. **As pessoas seguem as boas práticas?** Toda conversa é avaliada contra as 10 práticas. O painel mostra o percentual por área, a tendência em 3 meses e o que fazer agora.
+2. **O que elas fazem que ainda não conhecemos?** Uma amostra é lida por agentes que não veem a lista, para não procurar só o que já se conhece. O que se repete em várias pessoas vira um *behavior novo*, e o time de capacitação decide se ele entra na lista.
+
+Uma versão para apresentar, com o botão PT | EN, está em [`docs/como-funciona.html`](docs/como-funciona.html) (baixe e abra no navegador).
+
+## As 10 boas práticas
+
+| Tema | Behavior |
+|---|---|
+| **Pedir bem** | Explica bem o que quer · Diz o que mudar quando não ficou bom |
+| **Conferir** | Avisa quando a IA erra · Confere números e fatos antes de usar · Testa fórmulas e automações antes de adotar |
+| **Delegar com cuidado** | Acompanha tarefas longas por etapas · Não expõe dados sensíveis · Reaproveita o que já funcionou |
+| **Manter o controle** | Usa a IA para aprender, não só para ter a resposta · Revisa antes de a IA enviar ou alterar algo |
+
+A definição de cada uma, com as regras de avaliação, está em [`plataforma/pessoas/catalogo/CATALOGO.md`](plataforma/pessoas/catalogo/CATALOGO.md).
+
+## Privacidade
+
+- **Máscara antes de tudo:** nomes, e-mails, documentos, valores e segredos saem do texto antes de qualquer leitura, humana ou de IA.
+- **Pseudônimo:** nas tabelas, a pessoa é um código; o nome e o e-mail nunca são gravados.
+- **Grupos pequenos ficam escondidos:** nenhum número aparece com menos de 5 pessoas, nem pela soma de outros números.
+- **Acesso restrito ao individual:** o que cada pessoa fez fica numa tabela que só um grupo autorizado lê, e cada leitura é registrada.
+- **Apagar a pedido:** a pessoa pede, e os dados dela saem, inclusive do histórico das tabelas.
+- **Quem entra é a empresa que define,** num cadastro; sem cadastro, nada é coletado.
+
+## Onde está
+
+| Fase | Estado |
+|---|---|
+| 1 a 6. Extração, telemetria, modelo, configuração e painel | feitas |
+| 7. Crítica adversarial por outra sessão | feita, com as correções |
+| 8. Teste numa empresa, com a telemetria real | espera os acessos (abaixo) |
+
+**Ainda não foi configurado com uma telemetria real.** Tudo passa nos testes com dados fictícios, mas a primeira configuração de verdade vai achar arestas. A ideia é essa: quem configura conta o que travou e abre um PR, e o framework fica mais redondo a cada empresa (veja [Contribuir](#contribuir)).
+
+O detalhe, com o que falta decidir, está no [`ESTADO.md`](ESTADO.md).
+
+---
+
+## Para quem vai configurar
+
+### O que você precisa
+
+| Acesso | Para quê | Quem costuma dar |
+|---|---|---|
+| Uma plataforma de dados, com um schema | as tabelas e o job diário | o time de dados |
+| A telemetria das conversas com a IA, com o texto | a matéria-prima | quem administra a IA na empresa |
+| Uma conta do modelo da empresa (opcional no começo) | o avaliador rodar sozinho no job | quem administra a IA na empresa |
+| Uma identidade de serviço e um cofre de segredos | o job rodar sem a conta de alguém | o time de dados ou de segurança |
+| O cadastro de quem está no escopo | quem entra na observação | RH ou a liderança do programa |
+
+Sem a conta do modelo, o avaliador roda no **modo de sessão**: o seu assistente de IA lê os dossiês e escreve as avaliações.
+
+### 1. Ver funcionando, sem acesso nenhum
+
+Requer Python 3.9 ou mais novo; só a biblioteca padrão.
+
+```
+git clone https://github.com/techindicium/behaviors-framework.git
+cd behaviors-framework
+python -I skills/configurar/scripts/verificar.py verificar
+```
+
+A demonstração usa uma pessoa, uma conversa e um avaliador fictícios, e nada sai da máquina. Ela mostra o caminho inteiro: a coleta, a máscara, a avaliação e a consolidação.
+
+Para rodar todos os testes (cerca de 6 minutos):
+
+```
+python -I -m unittest discover -s testes -t testes
+```
+
+### 2. Configurar na sua empresa
+
+Abra o seu assistente de IA de código na pasta do repositório e peça:
+
+> Leia `skills/configurar/SKILL.md` e me conduza na configuração.
+
+A skill conduz oito passos, um de cada vez: o idioma e a plataforma de dados; a identidade e o cofre; a telemetria; o modelo; o cadastro; a máscara; o job; e o painel. No fim, ela roda uma verificação de ponta a ponta. A configuração fica em `instalacao/local/`, fora do git. Segredos nunca passam pela conversa: você os grava no cofre, num terminal à parte.
+
+O guia do admin, com a implantação, o apagar e a retenção, está em [`instalacao/GUIA.md`](instalacao/GUIA.md). O painel tem o passo a passo dele em [`painel/README.md`](painel/README.md).
+
+### 3. Criar um behavior novo
+
+Quando o time de capacitação aprova um behavior novo, ou quer propor um, a skill [`skills/construir-behavior/SKILL.md`](skills/construir-behavior/SKILL.md) leva da proposta ao catálogo, com a calibração.
+
+### 4. Quando algo travar
+
+Anote onde parou, o que esperava e o que aconteceu, sem colar dado real (nome, e-mail, valor, trecho de conversa, segredo). Depois, abra um PR com a correção, ou uma issue se não souber corrigir. O caminho está em [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Contribuir
+
+Cada configuração numa empresa nova é um teste do framework. O que vale um PR:
+- um passo da configuração que não estava claro, ou que faltava;
+- uma telemetria que o adaptador não leu (um adaptador novo, ou um ajuste no genérico);
+- um erro do conferidor ou da verificação;
+- uma regra de um behavior que avaliou errado (com um exemplo construído, nunca real).
+
+O passo a passo, com o que rodar antes do PR, está em [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## O que tem no repositório
 
 | Pasta | O quê |
 |---|---|
-| `plataforma/pessoas/` | o núcleo: o catálogo `pessoas-v1` (10 behaviors), a máscara, o juiz, a descoberta cega (observador, cético, classificador), as tabelas, a supressão e o job. Os nomes do assistente e do plugin consumidor ficam em `perfis/`; os textos que alguém lê, em `textos/<idioma>.json` |
-| `plataforma/monitoramento/` | a interface da telemetria, com um adaptador por destino (a exportação OpenTelemetry em arquivo, o genérico guiado por um mapeamento JSON, o de rastreamento de modelos); o nome da ferramenta só aparece no arquivo do adaptador |
-| `medidor/` | o medidor do juiz contra o gabarito construído (`gabaritos/pessoas-v1/`) e o contrato `conversa/1` (`FORMATO.md`) |
-| `esquemas/` | os esquemas do que chega de fora: a prática e a descoberta que sobem pelo registro de um plugin |
-| `instalacao/` | o guia do admin (`GUIA.md`) e um exemplo de implantação numa plataforma de dados |
-| `referencias/agent-behavior/` | a cópia da especificação, o validador do formato (com o modo `--candidato`, o do rascunho da descoberta), os filtros de entrada de um behavior novo |
-| `skills/` | `configurar` (os oito passos da Instalação, do idioma ao painel, e a verificação) e `construir-behavior` (da proposta ou do candidato promovido ao catálogo) |
+| `plataforma/pessoas/` | o núcleo: o catálogo (10 behaviors), a máscara, o avaliador, a descoberta dos behaviors novos, as tabelas com a camada semântica, a supressão e o job. O formato das tabelas está em `FORMATO.md` |
+| `plataforma/monitoramento/` | a leitura da telemetria, com um adaptador por fonte (a exportação em arquivo, o genérico guiado por um mapeamento, o de rastreamento de modelos) |
+| `painel/` | o painel da empresa e as consultas prontas |
+| `skills/` | `configurar` e `construir-behavior` |
+| `instalacao/` | o guia do admin e um exemplo de implantação numa plataforma de dados |
+| `medidor/` | a medição do avaliador contra um gabarito construído |
+| `esquemas/` | os formatos do que chega de fora (de um plugin que consome o framework) |
+| `referencias/agent-behavior/` | a especificação do formato dos behaviors e o validador |
+| `docs/` | o diagrama para apresentar |
 | `testes/` | a suíte, só com dados fictícios |
-
-## Como rodar
-
-Python 3.9 ou mais novo, só a biblioteca padrão.
-
-```
-python -I -m unittest discover -s testes -t testes -v
-python -I referencias/agent-behavior/validador/validar_behaviors.py plataforma/pessoas/catalogo
-```
-
-O validador acusa só `behavior-directory-location-invalid` no catálogo: a especificação pede `.agents/behaviors/<nome>/`, e o catálogo mora no módulo, que é o que sobe ao job. O `test_validador` aceita só essa regra.
 
 ## As regras que não se negociam
 
@@ -37,33 +147,10 @@ O validador acusa só `behavior-directory-location-invalid` no catálogo: a espe
 - **Toda tabela nasce com camada semântica:** grão, chave, relações e a descrição de cada coluna (`plataforma/pessoas/semantica/`).
 - **O sal e os segredos nunca aparecem:** nem em log, nem em saída, nem em teste.
 
-## Sem consentimento (diferença em relação ao módulo de pessoas do BEP)
+## Quem usa
 
-No BEP, o módulo de pessoas nasceu com o aceite de cada colaborador como porta de entrada (as decisões D76 a D105 do projeto BEP). **Este repositório não tem aceite** (decisão do dono do produto, 2026-11-25). Quem está no escopo é quem a empresa põe no cadastro:
-- o cadastro dá, por pessoa, a identidade, as outras identidades dela, o time, o início da observação (`desde`, opcional) e o pedido de apagar (`apagar`, com o dia do pedido);
-- com o `desde`, só a conversa que começa nele ou depois entra; sem ele, entra o que a fonte guarda, dentro da janela da coleta;
-- o `aceite_ref` que um consumidor ainda mande no consolidado é ignorado (só o formato é conferido, para não levar texto);
-- o BEP, que consome este módulo, mantém o consentimento dele, do lado do plugin.
-
-**Continuam obrigatórios:**
-- a máscara antes de qualquer análise;
-- o pseudônimo com sal, sem nome nem e-mail nas tabelas;
-- o grupo mínimo nas tabelas da empresa;
-- a retenção do texto (`textos_dias`, padrão 180);
-- o acesso restrito às tabelas com trecho;
-- o apagar a pedido, com prova (`instalacao/GUIA.md`, §4); o direito de apagar não depende de aceite;
-- fechado por padrão: sem cadastro, nada é coletado nem lido do registro.
-
-## O modelo
-
-O juiz e os agentes cegos chamam o modelo de dois jeitos:
-- **pela conta da empresa,** sem sessão aberta, com o provedor escolhido na configuração (uma interface, um adaptador por provedor);
-- **pela sessão,** quando ainda não há conta da empresa: a sessão de quem opera faz as leituras, e o job grava o resultado.
+É a fonte única do módulo. Um plugin que o use (como o BEP) o consome **preso a um commit**, sem cópia editada. Este repositório não pede o aceite de cada colaborador: quem está no escopo é quem a empresa põe no cadastro. Um plugin consumidor pode manter o consentimento dele, do lado dele.
 
 ## Licença do que veio de fora
 
 A especificação Agent Behavior, em `referencias/agent-behavior/especificacao/`, é do projeto `braintrustdata/agentbehavior`, sob Apache 2.0. A origem, o commit e a licença estão lá.
-
-## Onde está o estado
-
-O `ESTADO.md` diz em que fase a construção está, o que falta e o que está pendente de decisão.
