@@ -1,7 +1,7 @@
-"""Fase 5, decisão 7: o rascunho `estado: candidato` no formato Agent Behavior.
+"""Fase 5, decisão 7: o rascunho `status: candidato` no formato Agent Behavior.
 
 O que se prova: o modo candidato do validador (aceita `A_CONFIRMAR`, cobra o esqueleto do catálogo); o modelo vazio que
-o observador recebe é o esqueleto do catálogo; o `catalogo.ESTADOS` aceita `candidato`, e o candidato nunca entra no
+o observador recebe é o esqueleto do catálogo; o `catalog.ESTADOS` aceita `candidato`, e o candidato nunca entra no
 julgamento (nem no `carregar`, nem nas versões). Só dados inventados."""
 
 from __future__ import annotations
@@ -15,14 +15,14 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
-sys.path.insert(0, str(RAIZ / "referencias" / "agent-behavior" / "validador"))
+sys.path.insert(0, str(RAIZ / "references" / "agent-behavior" / "validator"))
 
-import catalogo  # noqa: E402
-import validar_behaviors as vb  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import validate_behaviors as vb  # noqa: E402
 
-MODELO = PESSOAS / "agentes" / "modelo-behavior.md"
+MODELO = PESSOAS / "agents" / "modelo-behavior.md"
 NOME = "pessoa-pede-a-conta-aberta"
 
 
@@ -62,32 +62,32 @@ def pasta_com(texto: str, nome: str = NOME) -> Path:
 
 class ModoCandidato(unittest.TestCase):
     def codigos(self, texto, **k):
-        return [c for c, _ in vb.validar_texto(texto, candidato=True, **k)]
+        return [c for c, _ in vb.validate_text(texto, candidate=True, **k)]
 
     def test_o_rascunho_preenchido_passa(self):
-        self.assertEqual(self.codigos(rascunho(), nome_da_pasta=NOME), [])
-        self.assertEqual(catalogo.erros_do_candidato(rascunho(), NOME), [])
+        self.assertEqual(self.codigos(rascunho(), folder_name=NOME), [])
+        self.assertEqual(catalogo.candidate_errors(rascunho(), NOME), [])
 
     def test_o_modelo_vazio_tem_o_esqueleto(self):
         """O modelo que o observador recebe já tem as seções; só faltam os textos."""
         t = MODELO.read_bytes().decode("utf-8")
-        for secao in vb.SECOES_DO_CANDIDATO + vb.DECIDE_NO_LOG + (vb.PROVA, "estado: candidato"):
+        for secao in vb.SKELETON_SECTIONS + vb.LOG_DECISION_LINES + (vb.PROOF, "status: candidato"):
             self.assertIn(secao, t)
 
     def test_o_esqueleto_e_o_do_catalogo(self):
         """Todo behavior do catálogo passa no modo candidato, menos no estado: o rascunho tem o mesmo esqueleto."""
-        for c in catalogo.carregar():
+        for c in catalogo.load():
             with self.subTest(c["name"]):
-                texto = Path(c["arquivo"]).read_bytes().decode("utf-8")
+                texto = Path(c["file"]).read_bytes().decode("utf-8")
                 self.assertEqual(self.codigos(texto), ["candidate-state-required"])
 
     def test_em_aberto_so_no_candidato(self):
         self.assertNotIn("camada-invalid", self.codigos(rascunho()))
-        self.assertIn("camada-invalid", [c for c, _ in vb.validar_texto(rascunho())])
+        self.assertIn("camada-invalid", [c for c, _ in vb.validate_text(rascunho())])
 
     def test_o_que_o_modo_cobra(self):
         casos = {
-            "candidate-state-required": {"  estado: candidato\n": "  estado: em_calibracao\n"},
+            "candidate-state-required": {"  status: candidato\n": "  status: em_calibracao\n"},
             "candidate-section-missing": {"**Evidência:**": "**Provas:**"},
             "candidate-decision-incomplete": {"- **`na`:**": "- **talvez:**"},
             "candidate-failure-mode-without-proof": {". Prova: a adoção": ". Veja: a adoção"},
@@ -106,10 +106,10 @@ class ModoCandidato(unittest.TestCase):
         }
         for codigo, troca in casos.items():
             with self.subTest(codigo):
-                diag = vb.validar_texto(rascunho(**troca), candidato=True)
+                diag = vb.validate_text(rascunho(**troca), candidate=True)
                 self.assertIn(codigo, [c for c, _ in diag])
                 self.assertFalse(any("solto" in m for _, m in diag))
-                self.assertTrue(catalogo.erros_do_candidato(rascunho(**troca)))
+                self.assertTrue(catalogo.candidate_errors(rascunho(**troca)))
         outros = {
             "sub-cabeçalho": {"**Evidência:**": "### Mais um\n\n**Evidência:**"},
             "segundo título": {"**Intenção:**": "# Outro título\n\n**Intenção:**"},
@@ -124,7 +124,7 @@ class ModoCandidato(unittest.TestCase):
         depois = rascunho() + "\n## Ligação com o estudo\n\nx\n\n## Formas encontradas\n\nNenhuma.\n"
         self.assertEqual(self.codigos(depois), [])
         # fora do modo candidato, nada muda
-        self.assertNotIn("candidate-key-unknown", [c for c, _ in vb.validar_texto(
+        self.assertNotIn("candidate-key-unknown", [c for c, _ in vb.validate_text(
             rascunho(**casos["candidate-key-unknown"]))])
 
     def test_a_ordem_das_secoes(self):
@@ -137,24 +137,24 @@ class ModoCandidato(unittest.TestCase):
     def test_a_pasta_do_candidato_nao_cobra_o_lugar(self):
         base = pasta_com(rascunho())
         self.addCleanup(shutil.rmtree, base, True)
-        self.assertEqual(vb.validar_diretorio(base / NOME, candidato=True), [])
-        self.assertEqual([c for c, _ in vb.validar_diretorio(base / NOME)][:1], ["behavior-directory-location-invalid"])
+        self.assertEqual(vb.validate_directory(base / NOME, candidate=True), [])
+        self.assertEqual([c for c, _ in vb.validate_directory(base / NOME)][:1], ["behavior-directory-location-invalid"])
         with redirect_stdout(io.StringIO()):
-            self.assertEqual(vb.main(["--candidato", str(base)]), 0)
+            self.assertEqual(vb.main(["--candidate", str(base)]), 0)
             self.assertEqual(vb.main([str(base)]), 1)
 
     def test_os_valores_do_catalogo_quando_preenchidos(self):
-        self.assertEqual(catalogo.erros_do_candidato(rascunho(**{"  dimensao: A_CONFIRMAR": "  dimensao: verificar"})),
+        self.assertEqual(catalogo.candidate_errors(rascunho(**{"  dimension: A_CONFIRMAR": "  dimension: verificar"})),
                          [])
         erros = {
-            "dimensao": {"  dimensao: A_CONFIRMAR": "  dimensao: conferir"},
-            "nivel_esperado": {"  nivel_esperado: A_CONFIRMAR": "  nivel_esperado: 7"},
-            "gabarito": {"  estado: candidato\n": "  estado: candidato\n  gabarito: validado\n"},
+            "dimension": {"  dimension: A_CONFIRMAR": "  dimension: conferir"},
+            "expected_level": {"  expected_level: A_CONFIRMAR": "  expected_level: 7"},
+            "answer_key": {"  status: candidato\n": "  status: candidato\n  answer_key: validado\n"},
             "name": {f"name: {NOME}": "name: pede-a-conta-aberta"},
         }
         for campo, troca in erros.items():
             with self.subTest(campo):
-                self.assertTrue(any(campo in e for e in catalogo.erros_do_candidato(rascunho(**troca))))
+                self.assertTrue(any(campo in e for e in catalogo.candidate_errors(rascunho(**troca))))
 
 
 class NoCatalogo(unittest.TestCase):
@@ -162,33 +162,33 @@ class NoCatalogo(unittest.TestCase):
 
     def setUp(self):
         self.pasta = Path(tempfile.mkdtemp()) / "catalogo"
-        shutil.copytree(catalogo.achar_pasta(), self.pasta)
+        shutil.copytree(catalogo.find_dir(), self.pasta)
         self.addCleanup(shutil.rmtree, self.pasta.parent, True)
 
     def test_candidato_esta_nos_estados_e_fora_do_julgamento(self):
-        self.assertIn("candidato", catalogo.ESTADOS)
-        self.assertNotIn("candidato", catalogo.ESTADOS_JULGADOS)
-        antes = (catalogo.versao_catalogo(self.pasta), catalogo.versao_descoberta(self.pasta),
-                 [c["name"] for c in catalogo.carregar(self.pasta)])
+        self.assertIn("candidato", catalogo.STATUSES)
+        self.assertNotIn("candidato", catalogo.JUDGED_STATUSES)
+        antes = (catalogo.catalog_version(self.pasta), catalogo.discovery_version(self.pasta),
+                 [c["name"] for c in catalogo.load(self.pasta)])
         (self.pasta / NOME).mkdir()
         (self.pasta / NOME / "BEHAVIOR.md").write_bytes(rascunho().encode("utf-8"))
-        self.assertEqual(catalogo.validar(self.pasta), [])
-        depois = (catalogo.versao_catalogo(self.pasta), catalogo.versao_descoberta(self.pasta),
-                  [c["name"] for c in catalogo.carregar(self.pasta)])
+        self.assertEqual(catalogo.validate(self.pasta), [])
+        depois = (catalogo.catalog_version(self.pasta), catalogo.discovery_version(self.pasta),
+                  [c["name"] for c in catalogo.load(self.pasta)])
         self.assertEqual(depois, antes)
-        self.assertNotIn(NOME, [l["behavior"] for l in catalogo.linhas_comportamento_catalogo(self.pasta)])
+        self.assertNotIn(NOME, [l["behavior"] for l in catalogo.behavior_catalog_rows(self.pasta)])
 
     def test_o_candidato_fora_do_formato_e_acusado(self):
         (self.pasta / NOME).mkdir()
         (self.pasta / NOME / "BEHAVIOR.md").write_bytes(rascunho(**{"## Limites": "## Fronteiras"}).encode("utf-8"))
-        self.assertTrue(any(e.startswith(NOME) for e in catalogo.validar(self.pasta)))
+        self.assertTrue(any(e.startswith(NOME) for e in catalogo.validate(self.pasta)))
 
     def test_o_estado_em_calibracao_continua_com_as_regras_dele(self):
         """O `em_calibracao` sem os campos do catálogo é erro, como antes: o modo candidato não afrouxa o catálogo."""
-        texto = rascunho(**{"  estado: candidato\n": "  estado: em_calibracao\n"})
+        texto = rascunho(**{"  status: candidato\n": "  status: em_calibracao\n"})
         (self.pasta / NOME).mkdir()
         (self.pasta / NOME / "BEHAVIOR.md").write_bytes(texto.encode("utf-8"))
-        erros = catalogo.validar(self.pasta)
+        erros = catalogo.validate(self.pasta)
         self.assertTrue(any(e.startswith(NOME) for e in erros))
 
 

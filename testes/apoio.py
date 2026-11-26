@@ -8,7 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-PESSOAS = RAIZ / "plataforma" / "pessoas"
-MONITORAMENTO = RAIZ / "plataforma" / "monitoramento"
-MEDIDOR = RAIZ / "medidor"
+PESSOAS = RAIZ / "platform" / "people"
+MONITORAMENTO = RAIZ / "platform" / "monitoring"
+MEDIDOR = RAIZ / "meter"
 FIXTURES = RAIZ / "testes" / "fixtures" / "pessoas"

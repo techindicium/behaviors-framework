@@ -1,0 +1,825 @@
+{
+ "format": "semantics/1",
+ "note": "A camada semântica das tabelas de pessoas com uma linha por pessoa ou por ato dela (M26, fase 1). Nenhuma tem nome, e-mail, texto de conversa nem achado do juiz: a pessoa aparece só pelo pseudônimo. Os adaptadores aplicam isto na plataforma (comentários e chaves). Cada texto tem 'pt' e 'en', o segundo pronto, sem preencher.",
+ "languages": [
+  "pt",
+  "en"
+ ],
+ "objects": {
+  "person": {
+   "type": "table",
+   "description": {
+    "pt": "As pessoas no escopo, que a empresa pôs no cadastro, só pelo pseudônimo, e as pessoas das fontes da fase 1. O módulo não tem aceite. Nenhum nome, e-mail nem identificador da conta. Quem está fora do cadastro, ou pediu para apagar, não tem linha.",
+    "en": null
+   },
+   "grain": {
+    "pt": "Uma pessoa.",
+    "en": null
+   },
+   "key": [
+    "person_id"
+   ],
+   "relations": [],
+   "dimensions": [
+    "team_id",
+    "roster_origin"
+   ],
+   "columns": {
+    "person_id": {
+     "description": {
+      "pt": "O pseudônimo da pessoa: o HMAC-SHA256 do identificador dela com o sal da Instalação. Sem o sal, não se volta ao identificador.",
+      "en": null
+     },
+     "format": "64 caracteres hexadecimais",
+     "derived_from": "person-consolidated/1: person_id, ou cadastro.pessoas"
+    },
+    "team_id": {
+     "description": {
+      "pt": "O código do time da pessoa na Instalação, nunca um nome. A pessoa do cadastro tem o time do cadastro; a sintética, um time fictício; a das conversas da fase 1, nulo.",
+      "en": null
+     },
+     "format": "texto ou nulo",
+     "derived_from": "o cadastro; na pessoa sintética, calculado na carga do pseudônimo"
+    },
+    "observed_since": {
+     "description": {
+      "pt": "O dia, em UTC, do início da observação que a empresa deu no cadastro; nulo quando não deu (vale tudo o que a fonte guarda, dentro da janela da coleta). Só o dia: a coleta compara pelo instante do cadastro, que não vem para a tabela.",
+      "en": null
+     },
+     "format": "data ou nulo",
+     "derived_from": "o cadastro: desde"
+    },
+    "roster_origin": {
+     "description": {
+      "pt": "De onde veio a pessoa: o cadastro da Instalação (instalacao), o cadastro que um plugin consumidor entrega (bep) ou as fontes da fase 1 (sintetico, teste_r2). Só a pessoa das fontes da fase 1 sai quando fica sem conversa julgada.",
+      "en": null
+     },
+     "format": "texto",
+     "values": [
+      "instalacao",
+      "bep",
+      "sintetico",
+      "teste_r2"
+     ],
+     "derived_from": "a carga"
+    },
+    "updated_at": {
+     "description": {
+      "pt": "Quando a carga gravou a linha pela última vez.",
+      "en": null
+     },
+     "format": "data e hora UTC",
+     "derived_from": "a carga"
+    }
+   }
+  },
+  "judged_conversation": {
+   "type": "table",
+   "description": {
+    "pt": "As conversas julgadas pelo juiz de pessoas, com o contexto e as versões, sem tokens nem texto.",
+    "en": null
+   },
+   "grain": {
+    "pt": "Uma conversa julgada.",
+    "en": null
+   },
+   "key": [
+    "conversation_id"
+   ],
+   "relations": [
+    {
+     "columns": [
+      "person_id"
+     ],
+     "object": "person",
+     "object_columns": [
+      "person_id"
+     ],
+     "cardinality": "N:1"
+    }
+   ],
+   "dimensions": [
+    "source_type",
+    "adapter",
+    "surface",
+    "bep_context",
+    "rung",
+    "source_level",
+    "language",
+    "status",
+    "judges",
+    "judge_version",
+    "catalog_version"
+   ],
+   "columns": {
+    "conversation_id": {
+     "description": {
+      "pt": "O pseudônimo da conversa: o HMAC do id da sessão com o sal.",
+      "en": null
+     },
+     "format": "64 caracteres hexadecimais",
+     "derived_from": "person-consolidated/1: conversation_id"
+    },
+    "person_id": {
+     "description": {
+      "pt": "O pseudônimo da pessoa da conversa.",
+      "en": null
+     },
+     "format": "64 caracteres hexadecimais",
+     "derived_from": "person-consolidated/1: person_id"
+    },
+    "team_id_at_time": {
+     "description": {
+      "pt": "O time da pessoa quando a conversa foi carregada (nulo para a pessoa real na fase 1).",
+      "en": null
+     },
+     "format": "texto ou nulo",
+     "derived_from": "a tabela pessoa, na carga"
+    },
+    "source_type": {
+     "description": {
+      "pt": "Que tipo de fonte deu a conversa.",
+      "en": null
+     },
+     "format": "texto",
+     "values": [
+      "telemetria",
+      "conversa_pronta",
+      "vereditos_prontos",
+      "sintetico"
+     ],
+     "derived_from": "person-consolidated/1: source_type"
+    },
+    "adapter": {
+     "description": {
+      "pt": "O adaptador de fonte que leu a conversa.",
+      "en": null
+     },
+     "format": "texto ou nulo",
+     "values": [
+      "arquivo",
+      "sintetico",
+      "telemetria"
+     ],
+     "derived_from": "person-consolidated/1: adaptador"
+    },
+    "surface": {
+     "description": {
+      "pt": "Onde a conversa aconteceu.",
+      "en": null
+     },
+     "format": "texto",
+     "values": [
+      "code",
+      "cowork",
+      "chat",
+      "api",
+      "outra",
+      "sintetico"
+     ],
+     "derived_from": "person-consolidated/1: superficie"
+    },
+    "bep_context": {
+     "description": {
+      "pt": "Se a conversa foi conduzida pelo BEP.",
+      "en": null
+     },
+     "format": "texto",
+     "values": [
+      "sim",
+      "nao",
+      "desconhecido"
+     ],
+     "derived_from": "person-consolidated/1: bep_context"
+    },
+    "rung": {
+     "description": {
+      "pt": "O degrau da escada do BEP do projeto da conversa, quando há.",
+      "en": null
+     },
+     "format": "inteiro a partir de 1, ou nulo",
+     "derived_from": "person-consolidated/1: degrau"
+    },
+    "source_level": {
+     "description": {
+      "pt": "O nível de confiança da fonte, de N0 a N3.",
+      "en": null
+     },
+     "format": "texto ou nulo",
+     "values": [
+      "N0",
+      "N1",
+      "N2",
+      "N3"
+     ],
+     "derived_from": "person-consolidated/1: source_level"
+    },
+    "day": {
+     "description": {
+      "pt": "O dia da conversa; a janela do nível observado sai daqui.",
+      "en": null
+     },
+     "format": "data",
+     "derived_from": "person-consolidated/1: dia"
+    },
+    "language": {
+     "description": {
+      "pt": "O idioma da conversa.",
+      "en": null
+     },
+     "format": "texto ou nulo",
+     "values": [
+      "pt",
+      "en",
+      "outro"
+     ],
+     "derived_from": "person-consolidated/1: idioma"
+    },
+    "status": {
+     "description": {
+      "pt": "Se a conversa foi julgada, não é confiável ou deu erro.",
+      "en": null
+     },
+     "format": "texto",
+     "values": [
+      "julgada",
+      "nao_confiavel",
+      "erro"
+     ],
+     "derived_from": "person-consolidated/1: estado"
+    },
+    "events": {
+     "description": {
+      "pt": "Quantos eventos a conversa tem.",
+      "en": null
+     },
+     "format": "inteiro",
+     "derived_from": "person-consolidated/1: eventos"
+    },
+    "triggered_dimensions": {
+     "description": {
+      "pt": "As dimensões em que o pré-filtro viu gatilho, separadas por vírgula.",
+      "en": null
+     },
+     "format": "texto separado por vírgula",
+     "values": [
+      "delegar",
+      "descrever",
+      "verificar",
+      "responder"
+     ],
+     "derived_from": "person-consolidated/1: triggered_dimensions"
+    },
+    "judges": {
+     "description": {
+      "pt": "Com quantos juízes a conversa foi julgada: 1 com todas as dimensões, ou 4, um por dimensão.",
+      "en": null
+     },
+     "format": "inteiro",
+     "values": [
+      "1",
+      "4"
+     ],
+     "derived_from": "person-consolidated/1: juizes"
+    },
+    "judged_at": {
+     "description": {
+      "pt": "Quando a conversa foi julgada. Na load_source pratica (o arquivo que a sessão sobe ao registro, D115), é a hora da subida, e não a do juiz: num projeto retomado, as duas se afastam.",
+      "en": null
+     },
+     "format": "data e hora UTC",
+     "derived_from": "person-consolidated/1: judged_at"
+    },
+    "judge_version": {
+     "description": {
+      "pt": "A versão do juiz de pessoas.",
+      "en": null
+     },
+     "format": "texto (<prefixo>-<versão>)",
+     "derived_from": "person-consolidated/1: judge_version"
+    },
+    "catalog_version": {
+     "description": {
+      "pt": "A versão do catálogo de behaviors de pessoas usado no julgamento.",
+      "en": null
+     },
+     "format": "12 caracteres hexadecimais",
+     "derived_from": "person-consolidated/1: catalog_version"
+    },
+    "load_source": {
+     "description": {
+      "pt": "A fonte da carga que trouxe a conversa. Cada fonte substitui o que trouxe antes: a conversa que não vem mais nela sai desta tabela, das ocorrências e do nível.",
+      "en": null
+     },
+     "format": "texto",
+     "values": [
+      "sintetico",
+      "entrada",
+      "manual",
+      "pratica",
+      "juiz"
+     ],
+     "derived_from": "job.py: a fonte"
+    },
+    "loaded_at": {
+     "description": {
+      "pt": "Quando a carga gravou a linha.",
+      "en": null
+     },
+     "format": "data e hora UTC",
+     "derived_from": "a carga"
+    }
+   }
+  },
+  "person_behavior_observation": {
+   "type": "table",
+   "description": {
+    "pt": "Cada ocorrência confirmada de um behavior de pessoas numa conversa: se a pessoa praticou, teve a oportunidade e não praticou, ou se não se aplica. Leva a evidência (a citação do juiz) e a justificativa dele, mascaradas (D117, decisão do produto de 2026-11-25), e por isso o acesso é restrito a quem pode ver esse tipo de dado: o time de enablement lê só os agregados e a descoberta. Há duas leituras, só pelo grupo de leitura individual: a do individual de uma pessoa, a pedido dela, passa pelo registro de acessos; os trechos de um behavior, sem a pessoa, a conversa, o time nem o dia, e só com 5 pessoas distintas ou mais com trecho (painel, consulta 10), não citam pessoa e por isso não entram nele (decisão do produto de 2026-11-25, opção c: o detalhe até o trecho fica no framework). Sem o nível da pessoa no momento.",
+    "en": null
+   },
+   "access": {
+    "pt": "Restrito: só quem pode ver a evidência e a justificativa das conversas de uma pessoa (D117). Os dois textos vencem pela retenção (textos_dias, pelo dia da conversa) e saem com o apagar da pessoa.",
+    "en": null
+   },
+   "grain": {
+    "pt": "Uma ocorrência confirmada de um behavior numa conversa julgada.",
+    "en": null
+   },
+   "key": [
+    "conversation_id",
+    "behavior",
+    "n"
+   ],
+   "relations": [
+    {
+     "columns": [
+      "conversation_id"
+     ],
+     "object": "judged_conversation",
+     "object_columns": [
+      "conversation_id"
+     ],
+     "cardinality": "N:1"
+    },
+    {
+     "columns": [
+      "person_id"
+     ],
+     "object": "person",
+     "object_columns": [
+      "person_id"
+     ],
+     "cardinality": "N:1"
+    },
+    {
+     "columns": [
+      "behavior"
+     ],
+     "object": "behavior_catalog",
+     "object_columns": [
+      "behavior"
+     ],
+     "cardinality": "N:1",
+     "descriptive_only": true
+    }
+   ],
+   "dimensions": [
+    "behavior",
+    "dimension",
+    "verdict",
+    "na_reason",
+    "step",
+    "guided",
+    "judged_by"
+   ],
+   "columns": {
+    "conversation_id": {
+     "description": {
+      "pt": "A conversa da ocorrência.",
+      "en": null
+     },
+     "format": "64 caracteres hexadecimais",
+     "derived_from": "person-consolidated/1: conversation_id"
+    },
+    "behavior": {
+     "description": {
+      "pt": "O behavior de pessoas julgado.",
+      "en": null
+     },
+     "format": "texto (pessoa-...)",
+     "derived_from": "person-consolidated/1: behavior"
+    },
+    "n": {
+     "description": {
+      "pt": "O número da ocorrência do behavior na conversa.",
+      "en": null
+     },
+     "format": "inteiro a partir de 1",
+     "derived_from": "person-consolidated/1: n"
+    },
+    "person_id": {
+     "description": {
+      "pt": "O pseudônimo da pessoa.",
+      "en": null
+     },
+     "format": "64 caracteres hexadecimais",
+     "derived_from": "person-consolidated/1: person_id"
+    },
+    "team_id_at_time": {
+     "description": {
+      "pt": "O time da pessoa na carga (nulo para a pessoa real na fase 1).",
+      "en": null
+     },
+     "format": "texto ou nulo",
+     "derived_from": "a tabela pessoa, na carga"
+    },
+    "day": {
+     "description": {
+      "pt": "O dia da conversa.",
+      "en": null
+     },
+     "format": "data",
+     "derived_from": "person-consolidated/1: dia, da linha da conversa"
+    },
+    "dimension": {
+     "description": {
+      "pt": "A dimensão do behavior.",
+      "en": null
+     },
+     "format": "texto",
+     "values": [
+      "delegar",
+      "descrever",
+      "verificar",
+      "responder"
+     ],
+     "derived_from": "person-consolidated/1: dimensao"
+    },
+    "verdict": {
+     "description": {
+      "pt": "O que a pessoa fez: praticou, teve a oportunidade e não praticou, ou não se aplica. Nunca 'falhou'.",
+      "en": null
+     },
+     "format": "texto",
+     "values": [
+      "praticou",
+      "oportunidade",
+      "na"
+     ],
+     "derived_from": "person-consolidated/1: veredito (true, false, na)"
+    },
+    "na_reason": {
+     "description": {
+      "pt": "Por que não se aplica, só em na; desacordo é o na da segunda leitura que discorda.",
+      "en": null
+     },
+     "format": "texto ou nulo",
+     "values": [
+      "escopo",
+      "sem_gatilho",
+      "lacuna",
+      "nao_julgavel",
+      "desacordo"
+     ],
+     "derived_from": "person-consolidated/1: na_reason"
+    },
+    "clause_id": {
+     "description": {
+      "pt": "Em oportunidade, a seção e o número do modo de falha do behavior; nunca o texto.",
+      "en": null
+     },
+     "format": "texto (secao:n) ou nulo",
+     "derived_from": "person-consolidated/1: clause_id"
+    },
+    "event_ref": {
+     "description": {
+      "pt": "O id do evento da conversa que prova a ocorrência; o texto do evento não sai da máquina de quem julgou. Nulo na prática que sobe pelo registro (load_source pratica, D115), que não leva o id do evento.",
+      "en": null
+     },
+     "format": "texto (E0012) ou nulo",
+     "derived_from": "person-consolidated/1: ref"
+    },
+    "step": {
+     "description": {
+      "pt": "A etapa do BEP em que o ato aconteceu, de 1 a 6, ou nula fora de uma etapa.",
+      "en": null
+     },
+     "format": "inteiro ou nulo",
+     "derived_from": "person-consolidated/1: etapa"
+    },
+    "guided": {
+     "description": {
+      "pt": "Se a prática foi conduzida pelo BEP naquela etapa; a conduzida não conta para o nível observado.",
+      "en": null
+     },
+     "format": "lógico",
+     "derived_from": "person-consolidated/1: conduzida"
+    },
+    "judged_by": {
+     "description": {
+      "pt": "Se o veredito saiu do código ou do modelo.",
+      "en": null
+     },
+     "format": "texto ou nulo",
+     "values": [
+      "codigo",
+      "modelo"
+     ],
+     "derived_from": "person-consolidated/1: judged_by"
+    },
+    "evidence": {
+     "description": {
+      "pt": "O trecho da conversa que é a evidência do veredito: a citação literal do juiz, conferida no evento (no oportunidade, o ato da pessoa), mascarada na conversa e de novo na carga. Nula no na sem prova (o que o código marca), depois da retenção e sempre com a chave textos_individuais desligada (a Instalação que promete só números somados). Acesso restrito (D117).",
+      "en": null
+     },
+     "format": "texto até 200 caracteres ou nulo",
+     "derived_from": "person-consolidated/1: evidencia (a primeira citação do julgamento)"
+    },
+    "rationale": {
+     "description": {
+      "pt": "O porquê do juiz para o veredito do behavior na conversa (o achado), mascarado na carga; no na que o código marca, o motivo fixo. O texto com um termo proibido sai nulo. Nula depois da retenção e com a chave textos_individuais desligada. Acesso restrito (D117).",
+      "en": null
+     },
+     "format": "texto até 1000 caracteres ou nulo",
+     "derived_from": "person-consolidated/1: justificativa (o achado do julgamento)"
+    },
+    "loaded_at": {
+     "description": {
+      "pt": "Quando a carga gravou a linha.",
+      "en": null
+     },
+     "format": "data e hora UTC",
+     "derived_from": "a carga"
+    }
+   }
+  },
+  "person_level": {
+   "type": "table",
+   "description": {
+    "pt": "O nível observado de cada pessoa, calculado na carga pela regra do nível observado sobre as ocorrências dos 90 dias anteriores. Só o valor da amostra completa serve à regra de subida; o parcial só se mostra.",
+    "en": null
+   },
+   "grain": {
+    "pt": "Uma pessoa numa data de cálculo.",
+    "en": null
+   },
+   "key": [
+    "person_id",
+    "computed_on"
+   ],
+   "relations": [
+    {
+     "columns": [
+      "person_id"
+     ],
+     "object": "person",
+     "object_columns": [
+      "person_id"
+     ],
+     "cardinality": "N:1"
+    }
+   ],
+   "dimensions": [
+    "observed_level",
+    "sample_status",
+    "rule_version",
+    "catalog_version"
+   ],
+   "columns": {
+    "person_id": {
+     "description": {
+      "pt": "O pseudônimo da pessoa.",
+      "en": null
+     },
+     "format": "64 caracteres hexadecimais",
+     "derived_from": "a tabela pessoa"
+    },
+    "computed_on": {
+     "description": {
+      "pt": "A data do cálculo; a janela vai dos 90 dias antes até ela.",
+      "en": null
+     },
+     "format": "data",
+     "derived_from": "o parâmetro --as-of da carga"
+    },
+    "observed_level": {
+     "description": {
+      "pt": "1, 2 ou nulo (sem evidência). A regra nunca dá 3 nem 4.",
+      "en": null
+     },
+     "format": "inteiro ou nulo",
+     "values": [
+      "1",
+      "2"
+     ],
+     "derived_from": "observed_level.compute",
+     "measure": true,
+     "does_not_measure": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
+    },
+    "sample_status": {
+     "description": {
+      "pt": "Quanto a amostra sustenta o valor.",
+      "en": null
+     },
+     "format": "texto",
+     "values": [
+      "completa",
+      "parcial",
+      "poucos_dados",
+      "sem_medidos"
+     ],
+     "derived_from": "observed_level.compute"
+    },
+    "conversations_in_window": {
+     "description": {
+      "pt": "Quantas conversas julgadas da pessoa há na janela, contando as conduzidas e as só com behaviors em calibração.",
+      "en": null
+     },
+     "format": "inteiro",
+     "derived_from": "observed_level.compute",
+     "measure": true,
+     "does_not_measure": {
+      "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+      "en": null
+     }
+    },
+    "rule_version": {
+     "description": {
+      "pt": "A versão da regra do nível observado.",
+      "en": null
+     },
+     "format": "texto",
+     "derived_from": "observed_level.RULE_VERSION"
+    },
+    "catalog_version": {
+     "description": {
+      "pt": "A versão do catálogo usado no cálculo.",
+      "en": null
+     },
+     "format": "12 caracteres hexadecimais",
+     "derived_from": "catalogo.catalog_version"
+    },
+    "team_id_at_time": {
+     "description": {
+      "pt": "O time da pessoa no cálculo (nulo para a pessoa real na fase 1).",
+      "en": null
+     },
+     "format": "texto ou nulo",
+     "derived_from": "a tabela pessoa, na carga"
+    },
+    "loaded_at": {
+     "description": {
+      "pt": "Quando a carga gravou a linha.",
+      "en": null
+     },
+     "format": "data e hora UTC",
+     "derived_from": "a carga"
+    }
+   }
+  },
+  "new_behavior_observation": {
+   "type": "table",
+   "description": {
+    "pt": "Onde cada candidato da descoberta cega apareceu: a conversa, a pessoa, o time dela no dia, os ids dos eventos que provam o padrão e o trecho que o sustenta, com o porquê curto (D118), nunca a conversa inteira. É individual, como a conversa julgada: o time de enablement não a lê. Só o grupo de leitura individual a lê, de dois jeitos: a consulta individual, a pedido da pessoa, com o acesso registrado antes (D-P18, E1 da 7a); e os trechos de um padrão, sem a pessoa, a conversa, o time nem o dia, e só com 5 pessoas distintas ou mais com trecho (painel, consulta 11), que não citam pessoa e por isso não entram no registro de acessos (decisão do produto de 2026-11-25, opção c). O job a usa para contar pessoas e conversas de cada behavior novo e para apagar a ocorrência de quem pede.",
+    "en": null
+   },
+   "grain": {
+    "pt": "Um candidato numa conversa.",
+    "en": null
+   },
+   "key": [
+    "variation_id",
+    "conversation_id"
+   ],
+   "relations": [
+    {
+     "columns": [
+      "person_id"
+     ],
+     "object": "person",
+     "object_columns": [
+      "person_id"
+     ],
+     "cardinality": "N:1"
+    },
+    {
+     "columns": [
+      "new_behavior_id"
+     ],
+     "object": "new_behavior",
+     "cardinality": "N:1",
+     "descriptive_only": true
+    },
+    {
+     "columns": [
+      "conversation_id"
+     ],
+     "object": "judged_conversation",
+     "cardinality": "N:1",
+     "descriptive_only": true
+    }
+   ],
+   "dimensions": [
+    "reason"
+   ],
+   "columns": {
+    "variation_id": {
+     "description": {
+      "pt": "O behavior novo (quando o candidato é o original) ou a variação. HMAC com o sal e um rótulo da descoberta: sem o sal, não se volta do id à conversa.",
+      "en": null
+     },
+     "format": "g- ou v- e 16 caracteres hexadecimais",
+     "derived_from": "descoberta.apply_classification"
+    },
+    "conversation_id": {
+     "description": {
+      "pt": "A conversa onde o candidato apareceu. A conversa trazida só pelo sinal pode não estar na conversa julgada.",
+      "en": null
+     },
+     "format": "64 caracteres hexadecimais",
+     "derived_from": "a coleta"
+    },
+    "new_behavior_id": {
+     "description": {
+      "pt": "O behavior novo do candidato. O behavior novo só está na tabela do enablement quando foi publicado.",
+      "en": null
+     },
+     "format": "g- e 16 caracteres hexadecimais",
+     "derived_from": "descoberta.apply_classification"
+    },
+    "person_id": {
+     "description": {
+      "pt": "O pseudônimo da pessoa da conversa. Serve só para contar pessoas e para apagar; nunca vai à fila nem ao alerta.",
+      "en": null
+     },
+     "format": "64 caracteres hexadecimais",
+     "derived_from": "a coleta"
+    },
+    "team_id_at_time": {
+     "description": {
+      "pt": "O time da pessoa no dia da conversa: o da conversa julgada; sem ela (a conversa só do sinal ou do fecho), o da pessoa na consolidação. Nulo quando não há time (D118).",
+      "en": null
+     },
+     "format": "texto ou nulo",
+     "derived_from": "a conversa julgada ou a tabela pessoa, na consolidação da descoberta"
+    },
+    "reason": {
+     "description": {
+      "pt": "Por que a conversa entrou na amostra: o sorteio de 1 em 5, o sinal da máscara no que a pessoa pôs, ou o fecho de um projeto do BEP, que a sessão do plugin analisou e subiu só com a paráfrase (D116). O side e a ordem da fila contam só o sorteio (E3); o fecho conta à parte.",
+      "en": null
+     },
+     "format": "texto",
+     "values": [
+      "sample",
+      "signal",
+      "closing"
+     ],
+     "derived_from": "descoberta.sample"
+    },
+    "event_refs": {
+     "description": {
+      "pt": "Os ids dos eventos citados como prova (E0001...), separados por vírgula. Nunca o texto.",
+      "en": null
+     },
+     "format": "lista de ids, separada por vírgula",
+     "derived_from": "o observador ou o cético, conferido pelo código"
+    },
+    "day": {
+     "description": {
+      "pt": "O dia da conversa.",
+      "en": null
+     },
+     "format": "data",
+     "derived_from": "a coleta"
+    },
+    "evidence": {
+     "description": {
+      "pt": "O trecho da conversa que sustenta o padrão: a primeira citação do observador ou do cético, conferida no evento, do texto já mascarado, e mascarada de novo na consolidação. Nula no fecho (a sessão não sobe a citação), no padrão de risco crítico (S2), com um termo proibido, depois da retenção e com a chave textos_individuais desligada. Acesso restrito (D117, D118).",
+      "en": null
+     },
+     "format": "texto até 200 caracteres ou nulo",
+     "derived_from": "o observador ou o cético, conferido pelo código"
+    },
+    "rationale": {
+     "description": {
+      "pt": "O porquê curto do padrão, do observador ou do cético, mascarado na consolidação. Nulo nos mesmos casos da evidência. Acesso restrito (D117, D118).",
+      "en": null
+     },
+     "format": "texto até 1000 caracteres ou nulo",
+     "derived_from": "o observador ou o cético (por_que)"
+    },
+    "loaded_at": {
+     "description": {
+      "pt": "Quando a descoberta gravou a linha.",
+      "en": null
+     },
+     "format": "data e hora UTC",
+     "derived_from": "a consolidação da descoberta"
+    }
+   }
+  }
+ }
+}

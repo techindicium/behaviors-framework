@@ -36,14 +36,15 @@ flowchart TB
   K[("<b>A lista</b><br/>10 boas práticas em 4 temas")]
   K -.-> D
   K -.-> I
-  J -. "o time de capacitação aprova<br/>e a prática entra na lista" .-> K
+  J -.-> R["<b>Time de capacitação</b><br/>aprova um behavior novo<br/>e ele entra na lista"]
+  R -.-> K
 ```
 
 Dois caminhos saem das mesmas conversas:
 1. **As pessoas seguem as boas práticas?** Toda conversa é avaliada contra as 10 práticas. O painel mostra o percentual por área, a tendência em 3 meses e o que fazer agora.
 2. **O que elas fazem que ainda não conhecemos?** Uma amostra é lida por agentes que não veem a lista, para não procurar só o que já se conhece. O que se repete em várias pessoas vira um *behavior novo*, e o time de capacitação decide se ele entra na lista.
 
-Uma versão para apresentar, com o botão PT | EN, está em [`docs/como-funciona.html`](docs/como-funciona.html) (baixe e abra no navegador).
+Uma versão para apresentar, com o botão PT | EN, está em [`docs/how-it-works.html`](docs/how-it-works.html) (baixe e abra no navegador).
 
 ## As 10 boas práticas
 
@@ -54,7 +55,7 @@ Uma versão para apresentar, com o botão PT | EN, está em [`docs/como-funciona
 | **Delegar com cuidado** | Acompanha tarefas longas por etapas · Não expõe dados sensíveis · Reaproveita o que já funcionou |
 | **Manter o controle** | Usa a IA para aprender, não só para ter a resposta · Revisa antes de a IA enviar ou alterar algo |
 
-A definição de cada uma, com as regras de avaliação, está em [`plataforma/pessoas/catalogo/CATALOGO.md`](plataforma/pessoas/catalogo/CATALOGO.md).
+A definição de cada uma, com as regras de avaliação, está em [`platform/people/catalog/CATALOG.md`](platform/people/catalog/CATALOG.md).
 
 ## Privacidade
 
@@ -75,7 +76,7 @@ A definição de cada uma, com as regras de avaliação, está em [`plataforma/p
 
 **Ainda não foi configurado com uma telemetria real.** Tudo passa nos testes com dados fictícios, mas a primeira configuração de verdade vai achar arestas. A ideia é essa: quem configura conta o que travou e abre um PR, e o framework fica mais redondo a cada empresa (veja [Contribuir](#contribuir)).
 
-O detalhe, com o que falta decidir, está no [`ESTADO.md`](ESTADO.md).
+O detalhe, com o que falta decidir, está no [`STATUS.md`](STATUS.md).
 
 ---
 
@@ -100,7 +101,7 @@ Requer Python 3.9 ou mais novo; só a biblioteca padrão.
 ```
 git clone https://github.com/techindicium/behaviors-framework.git
 cd behaviors-framework
-python -I skills/configurar/scripts/verificar.py verificar
+python -I skills/configure/scripts/verify.py verify
 ```
 
 A demonstração usa uma pessoa, uma conversa e um avaliador fictícios, e nada sai da máquina. Ela mostra o caminho inteiro: a coleta, a máscara, a avaliação e a consolidação.
@@ -115,15 +116,15 @@ python -I -m unittest discover -s testes -t testes
 
 Abra o seu assistente de IA de código na pasta do repositório e peça:
 
-> Leia `skills/configurar/SKILL.md` e me conduza na configuração.
+> Leia `skills/configure/SKILL.md` e me conduza na configuração.
 
-A skill conduz oito passos, um de cada vez: o idioma e a plataforma de dados; a identidade e o cofre; a telemetria; o modelo; o cadastro; a máscara; o job; e o painel. No fim, ela roda uma verificação de ponta a ponta. A configuração fica em `instalacao/local/`, fora do git. Segredos nunca passam pela conversa: você os grava no cofre, num terminal à parte.
+A skill conduz oito passos, um de cada vez: o idioma e a plataforma de dados; a identidade e o cofre; a telemetria; o modelo; o cadastro; a máscara; o job; e o painel. No fim, ela roda uma verificação de ponta a ponta. A configuração fica em `installation/local/`, fora do git. Segredos nunca passam pela conversa: você os grava no cofre, num terminal à parte.
 
-O guia do admin, com a implantação, o apagar e a retenção, está em [`instalacao/GUIA.md`](instalacao/GUIA.md). O painel tem o passo a passo dele em [`painel/README.md`](painel/README.md).
+O guia do admin, com a implantação, o apagar e a retenção, está em [`installation/GUIDE.md`](installation/GUIDE.md). O painel tem o passo a passo dele em [`dashboard/README.md`](dashboard/README.md).
 
 ### 3. Criar um behavior novo
 
-Quando o time de capacitação aprova um behavior novo, ou quer propor um, a skill [`skills/construir-behavior/SKILL.md`](skills/construir-behavior/SKILL.md) leva da proposta ao catálogo, com a calibração.
+Quando o time de capacitação aprova um behavior novo, ou quer propor um, a skill [`skills/build-behavior/SKILL.md`](skills/build-behavior/SKILL.md) leva da proposta ao catálogo, com a calibração.
 
 ### 4. Quando algo travar
 
@@ -143,14 +144,14 @@ O passo a passo, com o que rodar antes do PR, está em [`CONTRIBUTING.md`](CONTR
 
 | Pasta | O quê |
 |---|---|
-| `plataforma/pessoas/` | o núcleo: o catálogo (10 behaviors), a máscara, o avaliador, a descoberta dos behaviors novos, as tabelas com a camada semântica, a supressão e o job. O formato das tabelas está em `FORMATO.md` |
-| `plataforma/monitoramento/` | a leitura da telemetria, com um adaptador por fonte (a exportação em arquivo, o genérico guiado por um mapeamento, o de rastreamento de modelos) |
-| `painel/` | o painel da empresa e as consultas prontas |
-| `skills/` | `configurar` e `construir-behavior` |
-| `instalacao/` | o guia do admin e um exemplo de implantação numa plataforma de dados |
-| `medidor/` | a medição do avaliador contra um gabarito construído |
-| `esquemas/` | os formatos do que chega de fora (de um plugin que consome o framework) |
-| `referencias/agent-behavior/` | a especificação do formato dos behaviors e o validador |
+| `platform/people/` | o núcleo: o catálogo (10 behaviors), a máscara, o avaliador, a descoberta dos behaviors novos, as tabelas com a camada semântica, a supressão e o job. O formato das tabelas está em `FORMAT.md` |
+| `platform/monitoring/` | a leitura da telemetria, com um adaptador por fonte (a exportação em arquivo, o genérico guiado por um mapeamento, o de rastreamento de modelos) |
+| `dashboard/` | o painel da empresa e as consultas prontas |
+| `skills/` | `configure` e `build-behavior` |
+| `installation/` | o guia do admin e um exemplo de implantação numa plataforma de dados |
+| `meter/` | a medição do avaliador contra um gabarito construído |
+| `schemas/` | os formatos do que chega de fora (de um plugin que consome o framework) |
+| `references/agent-behavior/` | a especificação do formato dos behaviors e o validador |
 | `docs/` | o diagrama para apresentar |
 | `testes/` | a suíte, só com dados fictícios |
 
@@ -158,7 +159,7 @@ O passo a passo, com o que rodar antes do PR, está em [`CONTRIBUTING.md`](CONTR
 
 - **Nenhum dado real no git:** nem nomes, nem e-mails, nem valores, nem conversas. Os testes e o gabarito são construídos.
 - **Nada de ferramenta no núcleo:** o nome de uma ferramenta só aparece no adaptador dela.
-- **Toda tabela nasce com camada semântica:** grão, chave, relações e a descrição de cada coluna (`plataforma/pessoas/semantica/`).
+- **Toda tabela nasce com camada semântica:** grão, chave, relações e a descrição de cada coluna (`platform/people/semantics/`).
 - **O sal e os segredos nunca aparecem:** nem em log, nem em saída, nem em teste.
 
 ## Quem usa
@@ -167,4 +168,4 @@ O passo a passo, com o que rodar antes do PR, está em [`CONTRIBUTING.md`](CONTR
 
 ## Licença do que veio de fora
 
-A especificação Agent Behavior, em `referencias/agent-behavior/especificacao/`, é do projeto `braintrustdata/agentbehavior`, sob Apache 2.0. A origem, o commit e a licença estão lá.
+A especificação Agent Behavior, em `references/agent-behavior/especificacao/`, é do projeto `braintrustdata/agentbehavior`, sob Apache 2.0. A origem, o commit e a licença estão lá.

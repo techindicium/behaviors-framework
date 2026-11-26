@@ -1,4 +1,4 @@
-"""F3 do juiz novo (D55): o adaptador de exemplo (`plataforma/monitoramento/adaptadores/langfuse.py`) contra um
+"""F3 do juiz novo (D55): o adaptador de exemplo (`platform/monitoring/adapters/langfuse.py`) contra um
 servidor dublê local (`http.server` numa thread, em 127.0.0.1). Nenhuma ferramenta real; a credencial é de mentira e
 vem do ambiente por nomes de variável próprios do teste.
 
@@ -25,17 +25,17 @@ from urllib.parse import parse_qs, urlparse
 
 from apoio import RAIZ
 
-PLATAFORMA = RAIZ / "plataforma"
+PLATAFORMA = RAIZ / "platform"
 sys.path.insert(0, str(PLATAFORMA))
-from monitoramento import buscar_conversa, para_jsonl  # noqa: E402
-from monitoramento.adaptadores import langfuse  # noqa: E402
-from monitoramento.interface import ErroDeAutenticacao, ErroDeFonte, RespostaForaDoFormato  # noqa: E402
+from monitoring import fetch_conversation, to_jsonl  # noqa: E402
+from monitoring.adapters import langfuse  # noqa: E402
+from monitoring.interface import AuthenticationError, MalformedResponse, SourceError  # noqa: E402
 
 S = "7d2e9c41-5a3b-4f80-9e16-2b4c8d0a6e73"
 INI, FIM = "2026-11-21T10:00:00Z", "2026-11-21T12:00:00Z"
 PUB, SEC = "pk-dubleteste", "sk-segredo-que-nao-pode-vazar-qx"
-VARS = {"var_chave_publica": "BEP_TESTE_MON_PUB", "var_chave_secreta": "BEP_TESTE_MON_SEC",
-        "var_endereco": "BEP_TESTE_MON_END"}
+VARS = {"var_public_key": "BEP_TESTE_MON_PUB", "var_secret_key": "BEP_TESTE_MON_SEC",
+        "var_host": "BEP_TESTE_MON_END"}
 
 
 def obs(oid: str, evento: str, minuto: int, seq: int, **atributos) -> dict:
@@ -135,30 +135,30 @@ class ComDuble(unittest.TestCase):
     def setUp(self):
         self.duble = Duble(self.traces)
         self.addCleanup(self.duble.fechar)
-        amb = {VARS["var_chave_publica"]: PUB, VARS["var_chave_secreta"]: SEC,
-               VARS["var_endereco"]: self.duble.endereco}
+        amb = {VARS["var_public_key"]: PUB, VARS["var_secret_key"]: SEC,
+               VARS["var_host"]: self.duble.endereco}
         p = mock.patch.dict(os.environ, amb)
         p.start()
         self.addCleanup(p.stop)
-        self.adaptador = langfuse.Adaptador(**VARS, tempo_limite=5)
+        self.adaptador = langfuse.Adapter(**VARS, timeout=5)
 
     def buscar(self, superficie="code"):
-        return buscar_conversa(self.adaptador, S, INI, FIM, superficie)
+        return fetch_conversation(self.adaptador, S, INI, FIM, superficie)
 
 
 class SessaoAchada(ComDuble):
     def test_eventos_na_ordem_com_paginacao(self):
         r = self.buscar()
-        self.assertEqual([e["tipo"] for e in r["eventos"]], [
+        self.assertEqual([e["type"] for e in r["events"]], [
             "mensagem_pessoa", "mensagem_condutor", "ferramenta", "ferramenta_resultado", "mensagem_condutor"])
-        self.assertEqual(r["nivel"], "N3", "sem subagente pedido, a conversa está completa (FORMATO.md)")
-        self.assertEqual(r["faltou"], [])
-        self.assertEqual(r["eventos"][0]["fonte"], {"linha": None, "uuid": "t1/o1"})
-        self.assertEqual(r["cabecalho"]["origem"]["leitor"], "monitoramento:langfuse")
-        self.assertEqual(r["registros"]["ignorados"], {"api_request": 1})
+        self.assertEqual(r["level"], "N3", "sem subagente pedido, a conversa está completa (FORMAT.md)")
+        self.assertEqual(r["missing"], [])
+        self.assertEqual(r["events"][0]["source"], {"line": None, "uuid": "t1/o1"})
+        self.assertEqual(r["header"]["origin"]["reader"], "monitoramento:langfuse")
+        self.assertEqual(r["records"]["ignored"], {"api_request": 1})
         obs_t1 = [q for c, q, _ in self.duble.pedidos if c == "/api/public/observations" and q["traceId"] == "t1"]
         self.assertEqual([q["page"] for q in obs_t1], ["1", "2"])
-        self.assertTrue(para_jsonl(r).startswith(b'{"esquema": "conversa/1"'))
+        self.assertTrue(to_jsonl(r).startswith(b'{"schema": "conversation/1"'))
 
     def test_o_pedido_leva_sessao_janela_e_credencial(self):
         self.buscar()
@@ -169,27 +169,27 @@ class SessaoAchada(ComDuble):
 
     def test_trace_de_outra_sessao_falha_alto(self):
         self.duble.modo = "outra_sessao"
-        with self.assertRaises(RespostaForaDoFormato):
+        with self.assertRaises(MalformedResponse):
             self.buscar()
 
     def test_sem_confirmacao_da_sessao_falha_alto(self):
         # I5: a ferramenta ignorou o filtro, o trace não diz a sessão e os registros também não.
         self.duble.modo = "sem_sessao"
-        with self.assertRaises(RespostaForaDoFormato):
+        with self.assertRaises(MalformedResponse):
             self.buscar()
 
     def test_paginacao_sem_metadados_falha_alto(self):
         # I6: sem meta.totalPages, não dá para saber se a lista acabou.
         self.duble.modo = "sem_meta"
-        with self.assertRaises(RespostaForaDoFormato):
+        with self.assertRaises(MalformedResponse):
             self.buscar()
 
     def test_pagina_vazia_antes_do_fim_falha_alto(self):
         respostas = iter([b'{"data": [{"id": "t1", "sessionId": "%s"}], "meta": {"totalPages": 1}}' % S.encode(),
                           b'{"data": [], "meta": {"totalPages": 3}}'])
-        a = langfuse.Adaptador(**VARS, transporte=lambda url, c, t: (200, next(respostas)))
-        with self.assertRaises(RespostaForaDoFormato):
-            buscar_conversa(a, S, INI, FIM)
+        a = langfuse.Adapter(**VARS, transport=lambda url, c, t: (200, next(respostas)))
+        with self.assertRaises(MalformedResponse):
+            fetch_conversation(a, S, INI, FIM)
 
 
 class Redirecionamento(ComDuble):
@@ -199,27 +199,27 @@ class Redirecionamento(ComDuble):
         outro = Duble(COM_CONTEUDO)
         self.addCleanup(outro.fechar)
         self.duble.modo, self.duble.destino = "redireciona", outro.endereco
-        with self.assertRaises(ErroDeFonte) as ctx:
+        with self.assertRaises(SourceError) as ctx:
             self.buscar()
         self.assertIn("redirecionamento recusado", str(ctx.exception))
         self.assertEqual(outro.pedidos, [], "o outro endereço não recebeu nada, nem a credencial")
 
     def test_http_fora_da_maquina_recusado_sem_rede(self):
         chamadas = []
-        a = langfuse.Adaptador(**VARS, transporte=lambda url, c, t: chamadas.append(url) or (200, b"{}"))
+        a = langfuse.Adapter(**VARS, transport=lambda url, c, t: chamadas.append(url) or (200, b"{}"))
         for endereco in ("http://monitor.invalid", "http://10.0.0.5:3000", "ftp://127.0.0.1"):
-            with self.subTest(endereco=endereco), mock.patch.dict(os.environ, {VARS["var_endereco"]: endereco}):
-                with self.assertRaises(ErroDeFonte):
-                    buscar_conversa(a, S, INI, FIM)
+            with self.subTest(endereco=endereco), mock.patch.dict(os.environ, {VARS["var_host"]: endereco}):
+                with self.assertRaises(SourceError):
+                    fetch_conversation(a, S, INI, FIM)
         self.assertEqual(chamadas, [])
 
     def test_https_fora_da_maquina_e_http_local_aceitos(self):
         chamadas = []
         resposta = b'{"data": [], "meta": {"totalPages": 0}}'
-        a = langfuse.Adaptador(**VARS, transporte=lambda url, c, t: chamadas.append(url) or (200, resposta))
+        a = langfuse.Adapter(**VARS, transport=lambda url, c, t: chamadas.append(url) or (200, resposta))
         for endereco in ("https://monitor.invalid", "http://localhost:3000"):
-            with mock.patch.dict(os.environ, {VARS["var_endereco"]: endereco}):
-                self.assertIsNone(buscar_conversa(a, S, INI, FIM)["nivel"])
+            with mock.patch.dict(os.environ, {VARS["var_host"]: endereco}):
+                self.assertIsNone(fetch_conversation(a, S, INI, FIM)["level"])
         self.assertEqual([u.split("/api")[0] for u in chamadas], ["https://monitor.invalid", "http://localhost:3000"])
 
 
@@ -228,9 +228,9 @@ class SemConteudo(ComDuble):
 
     def test_n1_e_o_que_faltou(self):
         r = self.buscar()
-        self.assertEqual(r["nivel"], "N1")
-        self.assertEqual([e["tipo"] for e in r["eventos"]], ["ferramenta"])
-        self.assertEqual(r["faltou"][0]["codigo"], "sem_conteudo")
+        self.assertEqual(r["level"], "N1")
+        self.assertEqual([e["type"] for e in r["events"]], ["ferramenta"])
+        self.assertEqual(r["missing"][0]["code"], "sem_conteudo")
 
 
 class JanelaVazia(ComDuble):
@@ -238,9 +238,9 @@ class JanelaVazia(ComDuble):
 
     def test_nada_na_janela(self):
         r = self.buscar(superficie=None)
-        self.assertIsNone(r["nivel"])
-        self.assertEqual(r["eventos"], [])
-        self.assertEqual([f["codigo"] for f in r["faltou"]], ["nada_na_janela"])
+        self.assertIsNone(r["level"])
+        self.assertEqual(r["events"], [])
+        self.assertEqual([f["code"] for f in r["missing"]], ["nada_na_janela"])
         self.assertEqual([c for c, _, _ in self.duble.pedidos], ["/api/public/traces"])
 
 
@@ -256,7 +256,7 @@ class Credencial(ComDuble):
             with contextlib.redirect_stdout(saida), contextlib.redirect_stderr(erro):
                 try:
                     faz()
-                except ErroDeFonte as e:
+                except SourceError as e:
                     pego = e
                 else:
                     self.fail("devia falhar")
@@ -273,18 +273,18 @@ class Credencial(ComDuble):
     def test_credencial_recusada(self):
         self.duble.modo = "auth"
         e = self.sem_vazamento(self.buscar)
-        self.assertIsInstance(e, ErroDeAutenticacao)
+        self.assertIsInstance(e, AuthenticationError)
         self.assertIn("HTTP 401", str(e))
 
     def test_credencial_ausente_nem_chama_a_rede(self):
-        with mock.patch.dict(os.environ, {VARS["var_chave_secreta"]: ""}):
+        with mock.patch.dict(os.environ, {VARS["var_secret_key"]: ""}):
             e = self.sem_vazamento(self.buscar)
-        self.assertIsInstance(e, ErroDeAutenticacao)
-        self.assertIn(VARS["var_chave_secreta"], str(e), "diz o nome da variável, nunca o valor")
+        self.assertIsInstance(e, AuthenticationError)
+        self.assertIn(VARS["var_secret_key"], str(e), "diz o nome da variável, nunca o valor")
         self.assertEqual(self.duble.pedidos, [])
 
     def test_endereco_fora_de_http(self):
-        with mock.patch.dict(os.environ, {VARS["var_endereco"]: "file:///etc/passwd"}):
+        with mock.patch.dict(os.environ, {VARS["var_host"]: "file:///etc/passwd"}):
             self.sem_vazamento(self.buscar)
         self.assertEqual(self.duble.pedidos, [])
 
@@ -298,7 +298,7 @@ class ForaDoFormato(ComDuble):
         for modo in ("lixo", "sem_data", "obs_sem_id", "obs_sem_hora"):
             with self.subTest(modo=modo):
                 self.duble.modo = modo
-                with self.assertRaises(RespostaForaDoFormato):
+                with self.assertRaises(MalformedResponse):
                     self.buscar()
 
     def test_transporte_injetado(self):
@@ -308,20 +308,20 @@ class ForaDoFormato(ComDuble):
             chamadas.append(url)
             return 200, b'{"data": "nao e lista"}'
 
-        a = langfuse.Adaptador(**VARS, transporte=transporte)
-        with self.assertRaises(RespostaForaDoFormato):
-            buscar_conversa(a, S, INI, FIM)
+        a = langfuse.Adapter(**VARS, transport=transporte)
+        with self.assertRaises(MalformedResponse):
+            fetch_conversation(a, S, INI, FIM)
         self.assertEqual(len(chamadas), 1)
 
     def test_erro_do_servidor(self):
-        a = langfuse.Adaptador(**VARS, transporte=lambda url, c, t: (500, b""))
-        with self.assertRaises(ErroDeFonte) as ctx:
-            buscar_conversa(a, S, INI, FIM)
-        self.assertNotIsInstance(ctx.exception, (ErroDeAutenticacao, RespostaForaDoFormato))
+        a = langfuse.Adapter(**VARS, transport=lambda url, c, t: (500, b""))
+        with self.assertRaises(SourceError) as ctx:
+            fetch_conversation(a, S, INI, FIM)
+        self.assertNotIsInstance(ctx.exception, (AuthenticationError, MalformedResponse))
 
 
 class LinhaDeComando(ComDuble):
-    SCRIPT = PLATAFORMA / "monitoramento" / "buscar.py"
+    SCRIPT = PLATAFORMA / "monitoring" / "fetch.py"
 
     def rodar(self, *args, **amb):
         env = {**os.environ, "LANGFUSE_PUBLIC_KEY": PUB, "LANGFUSE_SECRET_KEY": SEC,
@@ -330,22 +330,22 @@ class LinhaDeComando(ComDuble):
                               timeout=60)
 
     def test_jsonl(self):
-        p = self.rodar("--adaptador", "langfuse", "--sessao", S, "--inicio", INI, "--fim", FIM, "--superficie",
+        p = self.rodar("--adapter", "langfuse", "--session", S, "--start", INI, "--end", FIM, "--surface",
                        "code", "--jsonl")
         self.assertEqual(p.returncode, 0, p.stderr.decode("utf-8", "replace"))
         linhas = p.stdout.decode("utf-8").split("\n")
-        self.assertEqual(json.loads(linhas[0])["chave"]["nivel_fonte"], "N3")
+        self.assertEqual(json.loads(linhas[0])["key"]["source_level"], "N3")
         self.assertEqual(len([x for x in linhas[1:] if x]), 5)
 
     def test_recusa_sem_vazar(self):
         self.duble.modo = "auth"
-        p = self.rodar("--adaptador", "langfuse", "--sessao", S, "--inicio", INI, "--fim", FIM)
+        p = self.rodar("--adapter", "langfuse", "--session", S, "--start", INI, "--end", FIM)
         self.assertEqual(p.returncode, 3)
         self.assertNotIn(SEC.encode(), p.stderr + p.stdout)
 
     def test_adaptador_inexistente(self):
         for nome in ("nao_existe", "../x"):
-            p = self.rodar("--adaptador", nome, "--sessao", S, "--inicio", INI, "--fim", FIM)
+            p = self.rodar("--adapter", nome, "--session", S, "--start", INI, "--end", FIM)
             self.assertEqual(p.returncode, 2, nome)
 
 

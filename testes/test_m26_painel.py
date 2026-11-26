@@ -1,4 +1,4 @@
-"""M26, frente 3c: o painel de capacitação (`painel.py` e `assets/painel-capacitacao.html`), no modelo do painel de
+"""M26, frente 3c: o painel de capacitação (`training_dashboard.py` e `assets/training-dashboard.html`), no modelo do painel de
 andamento (D47): o código calcula, a página não. A página sem rede e sem `innerHTML`, com PT e EN; a faixa em toda
 vista; os times em ordem alfabética, sem ranking; o behavior em calibração sem número; nenhuma métrica de vaidade
 (painel §5); a V4 nas três faixas, com a frase dos níveis 3 e 4; nada de pessoa; o bloco trocado uma vez; o relatório
@@ -16,23 +16,23 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import agregados  # noqa: E402
-import catalogo  # noqa: E402
-import painel  # noqa: E402
-import tabelas_pessoas as tp  # noqa: E402
-import textos  # noqa: E402
-from fontes import sintetico  # noqa: E402
+import aggregates as agregados  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import training_dashboard as painel  # noqa: E402
+import people_tables as tp  # noqa: E402
+import texts as textos  # noqa: E402
+from sources import synthetic as sintetico  # noqa: E402
 
 AGORA = "2026-12-01T06:00:00Z"
 MES = "2026-11"
 HEX64 = re.compile(r"[0-9a-f]{64}")
-CAT = catalogo.carregar()
+CAT = catalogo.load()
 CAT_MEDIDO = copy.deepcopy(CAT)
 for _c in CAT_MEDIDO:
-    _c["estado"] = "medido"
+    _c["status"] = "medido"
 # painel §5: o que mede volume, acesso ou esforço não aparece como dado do painel
 VAIDADES = ("conversas", "mensagens", "tokens", "licenca", "ativos", "usa_ia", "ocorrencias", "skills",
             "plugins", "projetos_criados", "horas", "minutos", "conclusao", "participantes", "satisfacao",
@@ -40,11 +40,11 @@ VAIDADES = ("conversas", "mensagens", "tokens", "licenca", "ativos", "usa_ia", "
 
 
 def individuais(semente=7, pessoas=60) -> dict:
-    return tp.linhas_da_carga(sintetico.gerar(semente, pessoas, conversas_max=30), AGORA, CAT_MEDIDO, "sintetico")[0]
+    return tp.load_rows(sintetico.generate(semente, pessoas, max_conversations=30), AGORA, CAT_MEDIDO, "sintetico")[0]
 
 
 def tabelas(cat=CAT_MEDIDO) -> dict:
-    return agregados.calcular(individuais(), cat, MES, AGORA)
+    return agregados.compute(individuais(), cat, MES, AGORA)
 
 
 def chaves(x, saida=None) -> set:
@@ -64,7 +64,7 @@ def vista(d, id_):
 
 
 class APagina(unittest.TestCase):
-    MODELO = painel.MODELO.read_text(encoding="utf-8")
+    MODELO = painel.TEMPLATE.read_text(encoding="utf-8")
 
     def test_sem_rede(self):
         for proibido in ("fetch(", "XMLHttpRequest", "import(", "WebSocket", "sendBeacon", "EventSource", "@import"):
@@ -83,7 +83,7 @@ class APagina(unittest.TestCase):
         self.assertIn('data-idioma="en"', self.MODELO)
 
     def test_um_bloco_so_e_tokens_com_tema_escuro(self):
-        self.assertEqual(len(painel.BLOCO.findall(self.MODELO)), 1)
+        self.assertEqual(len(painel.BLOCK.findall(self.MODELO)), 1)
         self.assertIn(":root", self.MODELO)
         self.assertIn("prefers-color-scheme: dark", self.MODELO)
 
@@ -95,27 +95,27 @@ class APagina(unittest.TestCase):
 
 
 class OsTextos(unittest.TestCase):
-    """Crítica da fase 7: os nomes das dimensões são os mesmos nos dois painéis e no `CATALOGO.md`, e o `painel.py` não
-    tem texto de saída solto (vem do `textos/pt.json`, `painel_empresa.*`)."""
+    """Crítica da fase 7: os nomes das dimensões são os mesmos nos dois painéis e no `CATALOG.md`, e o `training_dashboard.py` não
+    tem texto de saída solto (vem do `texts/pt.json`, `painel_empresa.*`)."""
 
     def test_as_dimensoes_com_o_nome_dos_dois_paineis(self):
-        sec = textos.secao("painel")
-        cat = (PESSOAS / "catalogo" / "CATALOGO.md").read_text(encoding="utf-8")
-        for d, nome in painel.DIMENSAO.items():
+        sec = textos.section("dashboard")
+        cat = (PESSOAS / "catalog" / "CATALOG.md").read_text(encoding="utf-8")
+        for d, nome in painel.DIMENSION.items():
             self.assertEqual(nome["pt"], sec[f"dim_{d}"])
             self.assertIn(f"| **{d.capitalize()}** | {nome['pt']} |", cat)
-        self.assertEqual(painel.DIMENSAO["descrever"]["pt"], "Pedir bem")
+        self.assertEqual(painel.DIMENSION["descrever"]["pt"], "Pedir bem")
         for antigo in ("Descrever", "Verificar", "Responder"):
-            self.assertNotIn(antigo, json.dumps(painel.DIMENSAO, ensure_ascii=False))
+            self.assertNotIn(antigo, json.dumps(painel.DIMENSION, ensure_ascii=False))
 
     def test_nenhum_texto_solto_no_codigo(self):
         """O `L(pt, en)` só leva dado ou nome da configuração, nunca uma frase literal (o `T` lê o `textos`)."""
-        fonte = (PESSOAS / "painel.py").read_text(encoding="utf-8")
+        fonte = (PESSOAS / "training_dashboard.py").read_text(encoding="utf-8")
         literais = re.findall(r"""\bL\(\s*f?["']""", fonte)
-        self.assertEqual(literais, [], "texto de saída solto no painel.py: use T(<chave>) e o textos/pt.json")
+        self.assertEqual(literais, [], "texto de saída solto no training_dashboard.py: use T(<chave>) e o texts/pt.json")
         chaves = set(re.findall(r"""\bT\(\s*f?["']([\w.]+)""", fonte))
         self.assertTrue(chaves)
-        pt = textos.carregar("pt")
+        pt = textos.load("pt")
         for c in chaves:
             if "{" not in c and not c.endswith("."):
                 self.assertIn("painel_empresa." + c, pt)
@@ -125,7 +125,7 @@ class OsDados(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.agg = tabelas()
-        cls.d = painel.dados(cls.agg, CAT_MEDIDO, {}, MES)
+        cls.d = painel.build(cls.agg, CAT_MEDIDO, {}, MES)
 
     def test_esquema_e_seis_vistas(self):
         self.assertEqual(self.d["esquema"], "painel-capacitacao/1")
@@ -136,7 +136,7 @@ class OsDados(unittest.TestCase):
         for f in [self.d["faixa"]] + [v["faixa"] for v in self.d["vistas"]]:
             self.assertIn("Não é proficiência testada nem valor de negócio", f["pt"])
             self.assertIn("capacitar, nunca para avaliar", f["pt"])
-            self.assertEqual(f["en"], textos.texto("painel_empresa.faixa", "en"))  # o en cai no pt sem o en.json
+            self.assertEqual(f["en"], textos.text("painel_empresa.faixa", "en"))  # o en cai no pt sem o en.json
         self.assertIn("vista(v)", APagina.MODELO)
         self.assertIn("t(v.faixa)", APagina.MODELO)
 
@@ -186,7 +186,7 @@ class OsDados(unittest.TestCase):
         v4 = vista(self.d, "v4")
         self.assertEqual([c["pt"] for c in v4["colunas"][:3]], ["Nível 1", "2 ou mais", "Sem evidência"])
         self.assertIn("O catálogo de hoje não alcança os níveis 3 e 4", " ".join(n["pt"] for n in v4["notas"]))
-        self.assertIn(painel.SEM_3_E_4, v4["notas"])
+        self.assertIn(painel.NO_3_AND_4, v4["notas"])
         for l in v4["linhas"]:
             self.assertEqual(len(l["celulas"]), 4)
 
@@ -202,7 +202,7 @@ class OsDados(unittest.TestCase):
                   "frentes_sugeridas": {d: {"pt": f"a oficina de {d}", "en": f"the {d} workshop"}
                                         for d in ("delegar", "descrever", "verificar", "responder")},
                   "times": {"time-ficticio-1": {"pt": "Time Um", "en": "Team One"}}}
-        d = painel.dados(self.agg, CAT_MEDIDO, config, MES)
+        d = painel.build(self.agg, CAT_MEDIDO, config, MES)
         self.assertIn("Em Time Um, a maior trava é acesso", d["topo"][1]["pt"])
         self.assertIn("Team One", d["topo"][1]["en"])  # o nome do time vem na língua de cada lado
         self.assertNotIn("Time Um", d["topo"][1]["en"])
@@ -218,7 +218,7 @@ class OsDados(unittest.TestCase):
 
 class Calibracao(unittest.TestCase):
     def test_behavior_em_calibracao_sem_numero(self):
-        d = painel.dados(tabelas(CAT), CAT, {}, MES)
+        d = painel.build(tabelas(CAT), CAT, {}, MES)
         for l in vista(d, "v3")["linhas"]:
             textos = [c["texto"]["pt"] for c in l["celulas"]]
             self.assertIn("em calibração", textos)
@@ -239,25 +239,25 @@ def celula(recorte, grupo, item, mes, taxa, versao="v1", item_tipo="dimensao"):
 class Tendencia(unittest.TestCase):
     def test_r8(self):
         agora, antes = celula("empresa", "empresa", "x", "m", 60), celula("empresa", "empresa", "x", "m", 45)
-        self.assertEqual(painel.tendencia(agora, antes), "subiu")
-        self.assertEqual(painel.tendencia(antes, agora), "caiu")
-        self.assertEqual(painel.tendencia(agora, {**antes, "taxa_pessoas": 55}), "estavel")
-        self.assertEqual(painel.tendencia(agora, None), "poucos_dados")
-        self.assertEqual(painel.tendencia(agora, celula("empresa", "empresa", "x", "m", None)), "poucos_dados")
-        self.assertEqual(painel.tendencia(agora, {**antes, "versao_catalogo": "v0"}), "catalogo_diferente")
+        self.assertEqual(painel.trend(agora, antes), "subiu")
+        self.assertEqual(painel.trend(antes, agora), "caiu")
+        self.assertEqual(painel.trend(agora, {**antes, "taxa_pessoas": 55}), "estavel")
+        self.assertEqual(painel.trend(agora, None), "poucos_dados")
+        self.assertEqual(painel.trend(agora, celula("empresa", "empresa", "x", "m", None)), "poucos_dados")
+        self.assertEqual(painel.trend(agora, {**antes, "versao_catalogo": "v0"}), "catalogo_diferente")
 
     def test_o_mes_misto_nao_tem_tendencia_nem_com_outro_misto(self):
         # auditoria 0.12.2, pessoas-7
         agora, antes = celula("empresa", "empresa", "x", "m", 60), celula("empresa", "empresa", "x", "m", 45)
-        mista = {"versao_catalogo": agregados.MISTA}
-        self.assertEqual(painel.tendencia({**agora, **mista}, {**antes, **mista}), "catalogo_diferente")
-        self.assertEqual(painel.tendencia({**agora, **mista}, antes), "catalogo_diferente")
-        self.assertEqual(painel.tendencia(agora, antes), "subiu")
+        mista = {"versao_catalogo": agregados.MIXED}
+        self.assertEqual(painel.trend({**agora, **mista}, {**antes, **mista}), "catalogo_diferente")
+        self.assertEqual(painel.trend({**agora, **mista}, antes), "catalogo_diferente")
+        self.assertEqual(painel.trend(agora, antes), "subiu")
 
     def test_a_etiqueta_vem_das_conversas_da_janela(self):
         ind = individuais()
-        hoje = CAT_MEDIDO[0]["versao_catalogo"]
-        versoes = lambda i: {l["catalog_version"] for l in agregados.calcular(i, CAT_MEDIDO, MES, AGORA)[
+        hoje = CAT_MEDIDO[0]["catalog_version"]
+        versoes = lambda i: {l["catalog_version"] for l in agregados.compute(i, CAT_MEDIDO, MES, AGORA)[
             "company_behavior_practice"]}
         self.assertEqual(versoes(ind), {hoje})
         conversas = sorted(ind["judged_conversation"], key=lambda c: str(c["day"]))
@@ -269,7 +269,7 @@ class Tendencia(unittest.TestCase):
         # uma da janela, sim: o mês sai misto
         dentro = copy.deepcopy(ind)
         dentro["judged_conversation"] = [dict(conversas[-1], catalog_version="0" * 12)] + conversas[:-1]
-        self.assertEqual(versoes(dentro), {agregados.MISTA})
+        self.assertEqual(versoes(dentro), {agregados.MIXED})
         # e toda a janela numa versão antiga leva a etiqueta dela, não a de hoje
         antiga = copy.deepcopy(ind)
         antiga["judged_conversation"] = [dict(c, catalog_version="0" * 12) for c in conversas]
@@ -280,7 +280,7 @@ class Tendencia(unittest.TestCase):
         antes = [{**l, "month": "2026-08-31", "practice_rate": max(0, l["practice_rate"] - 20)}
                  for l in agg["company_behavior_practice"] if not l["suppressed"]]
         tabs = {**agg, "company_behavior_practice": agg["company_behavior_practice"] + antes}
-        d = painel.dados(tabs, CAT_MEDIDO, {}, MES)
+        d = painel.build(tabs, CAT_MEDIDO, {}, MES)
         tendencias = {l["celulas"][4]["texto"]["pt"] for l in vista(d, "v3")["linhas"]}
         self.assertIn("subiu", tendencias)
 
@@ -306,7 +306,7 @@ class Frentes(unittest.TestCase):
     def test_delta_com_comparacao(self):
         f = {"frente_id": "oficina", "alvo_tipo": "dimensao", "alvo": "verificar", "times": ["time-a"],
              "inicio": "2026-08-15", "fim": "2026-08-31"}
-        d = painel.dados(self.tabs([f]), CAT, {}, MES)
+        d = painel.build(self.tabs([f]), CAT, {}, MES)
         l = vista(d, "v6")["linhas"][0]
         self.assertEqual([c["texto"]["pt"] for c in l["celulas"][5:]], ["+20 pontos", "+5 pontos"])
         self.assertIn("Comparação, não prova", vista(d, "v6")["notas"][0]["pt"])
@@ -316,7 +316,7 @@ class Frentes(unittest.TestCase):
                   "inicio": "2026-11-01", "fim": "2026-11-20"}
         sem_alvo = {"frente_id": "acesso", "alvo_tipo": "nenhum", "alvo": None, "times": ["time-b"],
                     "inicio": "2026-08-15", "fim": "2026-08-31"}
-        d = painel.dados(self.tabs([aberta, sem_alvo]), CAT, {}, MES)
+        d = painel.build(self.tabs([aberta, sem_alvo]), CAT, {}, MES)
         por_id = {l["rotulo"]["pt"]: [c["texto"]["pt"] for c in l["celulas"]] for l in vista(d, "v6")["linhas"]}
         self.assertEqual(por_id["trilha"][5], "a janela de depois ainda não fechou")
         self.assertEqual(por_id["acesso"][5:], ["—", "—"])
@@ -330,13 +330,13 @@ class Gravar(unittest.TestCase):
         shutil.rmtree(self.pasta, ignore_errors=True)
 
     def test_bloco_trocado_uma_vez_e_escapado(self):
-        d = painel.dados(tabelas(), CAT_MEDIDO, {"empresa": "</script><b>x</b>"}, MES)
-        destino = painel.gravar(d, self.pasta / "painel.html")
+        d = painel.build(tabelas(), CAT_MEDIDO, {"empresa": "</script><b>x</b>"}, MES)
+        destino = painel.write(d, self.pasta / "painel.html")
         html = destino.read_bytes().decode("utf-8")
         self.assertNotIn(b"\r\n", destino.read_bytes())
-        self.assertEqual(len(painel.BLOCO.findall(html)), 1)
+        self.assertEqual(len(painel.BLOCK.findall(html)), 1)
         self.assertNotIn("</script><b>", html)
-        corpo = painel.BLOCO.search(html).group(2)
+        corpo = painel.BLOCK.search(html).group(2)
         lido = json.loads(corpo)
         self.assertEqual(lido["empresa"], "</script><b>x</b>")
         self.assertEqual(lido["mes_ref"], "2026-11-30")
@@ -346,11 +346,11 @@ class Gravar(unittest.TestCase):
         bloco = '<script type="application/json" id="bep-painel">{}</script>'
         modelo.write_bytes(("<html>" + bloco + bloco + "</html>").encode("utf-8"))
         with self.assertRaises(ValueError):
-            painel.pagina({}, modelo)
+            painel.page({}, modelo)
 
     def test_recusa_dentro_de_git(self):
         with self.assertRaises(ValueError):
-            painel.gravar({}, RAIZ / "painel-teste.html")
+            painel.write({}, RAIZ / "painel-teste.html")
         self.assertFalse((RAIZ / "painel-teste.html").exists())
 
 
@@ -358,7 +358,7 @@ class RetornoDaCritica(unittest.TestCase):
     """O retorno da 7a na 3c: o rótulo da V1 e a célula escondida junto com outra."""
 
     def test_rotulo_da_v1_e_conduzidas_em_razao(self):
-        d = painel.dados(tabelas(), CAT_MEDIDO, {}, MES)
+        d = painel.build(tabelas(), CAT_MEDIDO, {}, MES)
         v1 = next(v for v in d["vistas"] if v["id"] == "v1")
         rotulos = [c["pt"] for c in v1["colunas"]]
         self.assertIn("Conversas julgadas (das recebidas)", rotulos)
@@ -368,16 +368,16 @@ class RetornoDaCritica(unittest.TestCase):
 
     def test_celula_protegida_nao_diz_quantas(self):
         """S1-d: toda célula escondida por proteção diz só que está protegida, sem "menos de 5"."""
-        c = painel._celula_pratica({"motivo_supressao": "protecao", "suprimida": True})
-        self.assertEqual(c["texto"], painel.PROTEGIDA)
+        c = painel._practice_cell({"motivo_supressao": "protecao", "suprimida": True})
+        self.assertEqual(c["texto"], painel.PROTECTED)
         self.assertNotIn("5", c["texto"]["pt"] + c["texto"]["en"])
-        self.assertEqual(painel._pessoas(None), painel.PROTEGIDA)
+        self.assertEqual(painel._people(None), painel.PROTECTED)
 
 
 class RelatorioMensal(unittest.TestCase):
     def test_frases_lacunas_e_rodape(self):
-        d = painel.dados(tabelas(), CAT_MEDIDO, {}, MES)
-        md = painel.relatorio_mensal(d)
+        d = painel.build(tabelas(), CAT_MEDIDO, {}, MES)
+        md = painel.monthly_report(d)
         for frase in d["topo"]:
             self.assertIn(frase["pt"], md)
         self.assertIn("## As duas maiores lacunas", md)

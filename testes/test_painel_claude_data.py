@@ -1,4 +1,4 @@
-"""Fase 6: o painel c1 no Claude Data (`painel/`).
+"""Fase 6: o painel c1 no Claude Data (`dashboard/`).
 
 - cada consulta só cita tabelas e colunas que existem na camada semântica, e roda (num banco de teste, com o dialeto
   do teste) devolvendo as colunas que o painel espera;
@@ -8,7 +8,7 @@
 - as consultas individuais leem só as tabelas com trecho, dizem que exigem o grupo de leitura individual, não devolvem
   pessoa, conversa, time, dia nem evento, e só trazem trecho com 5 pessoas distintas ou mais;
 - cada filtro tem um padrão que prende o valor;
-- o HTML não usa rede nem `innerHTML`, está em dia com o `montar.py`, e os dados fictícios embutidos têm as colunas de
+- o HTML não usa rede nem `innerHTML`, está em dia com o `build.py`, e os dados fictícios embutidos têm as colunas de
   saída de cada consulta;
 - todo rótulo do HTML está no arquivo de textos.
 """
@@ -24,11 +24,11 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-PAINEL = RAIZ / "painel"
-PESSOAS = RAIZ / "plataforma" / "pessoas"
-SEMANTICA = PESSOAS / "semantica"
-TEXTOS = PESSOAS / "textos" / "pt.json"
-DIALETO_EXEMPLO = RAIZ / "instalacao" / "exemplo-databricks" / "painel-dialeto.json"
+PAINEL = RAIZ / "dashboard"
+PESSOAS = RAIZ / "platform" / "people"
+SEMANTICA = PESSOAS / "semantics"
+TEXTOS = PESSOAS / "texts" / "pt.json"
+DIALETO_EXEMPLO = RAIZ / "installation" / "example-databricks" / "dashboard-dialect.json"
 
 
 def _carregar(nome: str, caminho: Path):
@@ -38,15 +38,15 @@ def _carregar(nome: str, caminho: Path):
     return mod
 
 
-montar = _carregar("painel_montar", PAINEL / "montar.py")
+montar = _carregar("painel_montar", PAINEL / "build.py")
 if str(PESSOAS) not in sys.path:
     sys.path.insert(0, str(PESSOAS))
-import tabelas_pessoas  # noqa: E402
+import people_tables as tabelas_pessoas  # noqa: E402
 
-AGREGADAS_PODEM_LER = set(tabelas_pessoas.AGREGADOS) | set(tabelas_pessoas.DESCOBERTA) | {"load_cost"}
-INDIVIDUAIS = (set(tabelas_pessoas.INDIVIDUAIS) | set(tabelas_pessoas.INDIVIDUAIS_DESCOBERTA)
+AGREGADAS_PODEM_LER = set(tabelas_pessoas.AGGREGATE) | set(tabelas_pessoas.DISCOVERY) | {"load_cost"}
+INDIVIDUAIS = (set(tabelas_pessoas.INDIVIDUAL) | set(tabelas_pessoas.DISCOVERY_INDIVIDUAL)
                | {"individual_access_log"})
-INDIVIDUAIS_PODEM_LER = set(tabelas_pessoas.TABELAS_COM_TEXTO)
+INDIVIDUAIS_PODEM_LER = set(tabelas_pessoas.TABLES_WITH_TEXT)
 NUNCA_NA_SAIDA_INDIVIDUAL = {"person_id", "conversation_id", "team_id_at_time", "day", "event_ref", "event_refs",
                              "variation_id", "loaded_at"}
 AGREGACAO = re.compile(r"\b(SUM|AVG|COUNT|MIN|MAX|STDDEV\w*|VAR\w*|MEDIAN|PERCENTILE\w*|ANY_VALUE|FIRST_VALUE|"
@@ -54,7 +54,7 @@ AGREGACAO = re.compile(r"\b(SUM|AVG|COUNT|MIN|MAX|STDDEV\w*|VAR\w*|MEDIAN|PERCEN
 HISTORICO = re.compile(r"VERSION\s+AS\s+OF|TIMESTAMP\s+AS\s+OF|FOR\s+SYSTEM_TIME|\bHISTORY\b|table_changes|"
                        r"\bCHANGES\b|@v\d|\bAT\s*\(\s*(?:TIMESTAMP|OFFSET|STATEMENT)", re.I)
 PARAMETRO = re.compile(r"\{\{([a-z_]+)\}\}")
-PREFIXO_TABELA = re.compile(r"\{catalogo\}\.\{schema\}\.([a-z_]+)")
+PREFIXO_TABELA = re.compile(r"\{catalog\}\.\{schema\}\.([a-z_]+)")
 # a fonte de rede: só o espaço de nomes do SVG, que é texto e não carrega nada
 REDE = re.compile(r"https?://(?!www\.w3\.org/2000/svg\")|\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|"
                   r"sendBeacon|\bimport\s*\(|<link\b|<iframe\b|<img\b|\ssrc\s*=|@import|url\s*\(|navigator\.", re.I)
@@ -67,27 +67,27 @@ FERRAMENTAS = re.compile(r"Databricks|Airflow|Jira|Atlassian|GitHub|GitLab|DADOS
 def semantica() -> dict:
     pecas = {}
     for arq in sorted(SEMANTICA.glob("*.json")):
-        pecas.update(json.loads(arq.read_bytes().decode("utf-8"))["pecas"])
+        pecas.update(json.loads(arq.read_bytes().decode("utf-8"))["objects"])
     return pecas
 
 
 SEM = semantica()
-CONSULTAS = montar.ler_consultas()
+CONSULTAS = montar.read_queries()
 
 
 def colunas(tabela: str) -> set:
-    return set(SEM[tabela]["colunas"])
+    return set(SEM[tabela]["columns"])
 
 
 def limpo(sql: str) -> str:
     """Sem comentários e sem o conteúdo dos textos entre aspas (fica `''`)."""
-    return re.sub(r"'[^']*'", "''", montar.sem_comentarios(sql))
+    return re.sub(r"'[^']*'", "''", montar.strip_comments(sql))
 
 
 def faixas() -> set:
     """As colunas que a tabela publica em faixa (texto: <5, 5-9, 10-19, ...): nunca entram numa conta."""
-    return {c for p in SEM.values() for c, d in p["colunas"].items()
-            if re.search(r"faixa|<5|\(R5\)", d.get("formato", "") + " " + (d.get("descricao", {}).get("pt") or ""))}
+    return {c for p in SEM.values() for c, d in p["columns"].items()
+            if re.search(r"faixa|<5|\(R5\)", d.get("format", "") + " " + (d.get("description", {}).get("pt") or ""))}
 
 
 def analisar(sql: str) -> dict:
@@ -95,7 +95,7 @@ def analisar(sql: str) -> dict:
     s = limpo(sql)
     problemas = []
     tabelas, ctes, aliases_cte = {}, set(), {}
-    for m in re.finditer(r"\{catalogo\}\.\{schema\}\.([a-z_]+)(\s+AS\s+([a-z_]+))?", s):
+    for m in re.finditer(r"\{catalog\}\.\{schema\}\.([a-z_]+)(\s+AS\s+([a-z_]+))?", s):
         if not m.group(3):
             problemas.append(f"tabela sem alias AS: {m.group(1)}")
         else:
@@ -107,7 +107,7 @@ def analisar(sql: str) -> dict:
         aliases_cte[m.group(2)] = m.group(1)
     for m in re.finditer(r"\b(?:FROM|JOIN)\s+(\S+)", s):
         alvo = m.group(1)
-        if not (alvo.startswith("{catalogo}.{schema}.") or alvo in ctes):
+        if not (alvo.startswith("{catalog}.{schema}.") or alvo in ctes):
             problemas.append(f"FROM/JOIN fora do prefixo: {alvo}")
     saidas = set(re.findall(r"\bAS\s+([a-z_][a-z0-9_]*)", s))
     reais = set(tabelas.values())
@@ -135,26 +135,26 @@ def analisar(sql: str) -> dict:
 
 class Manifesto(unittest.TestCase):
     def test_toda_consulta_esta_no_manifesto_e_vice_versa(self):
-        nos_arquivos = {p.relative_to(PAINEL).as_posix() for p in (PAINEL / "consultas").rglob("*.sql")}
-        self.assertEqual(nos_arquivos, {c["arquivo"] for c in CONSULTAS})
+        nos_arquivos = {p.relative_to(PAINEL).as_posix() for p in (PAINEL / "queries").rglob("*.sql")}
+        self.assertEqual(nos_arquivos, {c["file"] for c in CONSULTAS})
         ids = [c["id"] for c in CONSULTAS]
         self.assertEqual(len(ids), len(set(ids)))
 
     def test_o_cabecalho_diz_o_id_e_o_acesso_e_a_pasta_confere(self):
         for c in CONSULTAS:
             with self.subTest(c["id"]):
-                self.assertIn(c["acesso"], ("agregado", "individual"))
-                self.assertTrue(c["arquivo"].startswith(f"consultas/{c['acesso']}/"))
-                self.assertIn(f"-- consulta: {c['id']}\n", c["sql"])
-                self.assertIn(f"-- acesso: {c['acesso']}\n", c["sql"])
+                self.assertIn(c["access"], ("agregado", "individual"))
+                self.assertTrue(c["file"].startswith(f"queries/{c['access']}/"))
+                self.assertIn(f"-- query: {c['id']}\n", c["sql"])
+                self.assertIn(f"-- access: {c['access']}\n", c["sql"])
                 self.assertRegex(c["sql"], r"-- visual: \S")
 
     def test_os_parametros_sao_os_do_manifesto_e_cada_um_tem_padrao_que_prende(self):
-        man = montar.manifesto()["parametros"]
+        man = montar.manifest()["parameters"]
         for c in CONSULTAS:
             with self.subTest(c["id"]):
                 usados = set(PARAMETRO.findall(c["sql"]))
-                self.assertEqual(usados, set(c["parametros"]))
+                self.assertEqual(usados, set(c["parameters"]))
                 for p in usados:
                     self.assertIn(p, man)
                     # o filtro só aparece entre aspas, como texto ou data
@@ -162,42 +162,42 @@ class Manifesto(unittest.TestCase):
                                      len(re.findall(r"'\{\{" + p + r"\}\}'", c["sql"])))
         for nome, regra in man.items():
             with self.subTest(nome):
-                padrao = re.compile(regra["padrao"])
-                self.assertTrue(regra["padrao"].startswith("^") and regra["padrao"].endswith("$"))
+                padrao = re.compile(regra["pattern"])
+                self.assertTrue(regra["pattern"].startswith("^") and regra["pattern"].endswith("$"))
                 for ruim in ("x' OR '1'='1", "a\\b", "a b", "a;b", "", "2026-11-30'--"):
                     self.assertIsNone(padrao.fullmatch(ruim), ruim)
 
     def test_os_padroes_aceitam_os_valores_de_verdade(self):
-        man = montar.manifesto()["parametros"]
+        man = montar.manifest()["parameters"]
         bons = {"month": "2026-11-30", "month_before": "2026-08-31", "month_start": "2026-06-30",
                 "cost_month_start": "2026-09-01", "group_code": "outros_times",
                 "behavior": "pessoa-protege-dado-sensivel", "new_behavior_id": "g-0123456789abcdef"}
         self.assertEqual(set(bons), set(man))
         for nome, valor in bons.items():
-            self.assertRegex(valor, man[nome]["padrao"])
+            self.assertRegex(valor, man[nome]["pattern"])
 
     def test_o_month_e_so_o_fim_do_mes(self):
         """Crítica da fase 7: a janela dos trechos não é um filtro livre. O month aceita só o último dia de um mês
         (duas rodadas não diferem de um dia, e a diferença não isola os trechos daquele dia), e o começo da janela sai
         dele na consulta, sem parâmetro."""
         import calendar
-        padrao = re.compile(montar.manifesto()["parametros"]["month"]["padrao"])
+        padrao = re.compile(montar.manifest()["parameters"]["month"]["pattern"])
         for ano in (2025, 2026, 2028, 2030, 2032, 2096):
             for mes in range(1, 13):
                 ultimo = calendar.monthrange(ano, mes)[1]
                 for dia in range(1, 32):
                     valor = f"{ano:04d}-{mes:02d}-{dia:02d}"
                     self.assertEqual(bool(padrao.fullmatch(valor)), dia == ultimo, valor)
-        self.assertNotIn("window_start", montar.manifesto()["parametros"])
+        self.assertNotIn("window_start", montar.manifest()["parameters"])
         for c in CONSULTAS:
             self.assertNotIn("{{window_start}}", c["sql"], c["id"])
 
     def test_cada_consulta_tem_titulo_e_descricao_no_arquivo_de_textos(self):
-        tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["painel_consultas"]
+        tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["dashboard_queries"]
         for c in CONSULTAS:
             self.assertTrue(tx[c["id"]]["titulo"] and tx[c["id"]]["descricao"], c["id"])
         for c in CONSULTAS:
-            if c["acesso"] == "individual":
+            if c["access"] == "individual":
                 self.assertIn("grupo de leitura individual", tx[c["id"]]["descricao"])
 
 
@@ -210,15 +210,15 @@ class TabelasEColunas(unittest.TestCase):
                 self.assertTrue(a["reais"])
                 for t in a["reais"]:
                     self.assertIn(t, SEM)
-                    self.assertIn(t, tabelas_pessoas.TABELAS)
+                    self.assertIn(t, tabelas_pessoas.TABLES)
 
     def test_a_semantica_das_tabelas_lidas_tem_as_colunas_da_tabela(self):
         lidas = set().union(*(analisar(c["sql"])["reais"] for c in CONSULTAS))
         for t in lidas:
-            self.assertEqual(colunas(t), {n for n, _ in tabelas_pessoas.TABELAS[t][0]}, t)
+            self.assertEqual(colunas(t), {n for n, _ in tabelas_pessoas.TABLES[t][0]}, t)
 
     def test_a_guarda_pega_coluna_inventada_e_tabela_de_fora(self):
-        ruim = ("SELECT p.taxa_exata, nota FROM {catalogo}.{schema}.company_behavior_practice AS p "
+        ruim = ("SELECT p.taxa_exata, nota FROM {catalog}.{schema}.company_behavior_practice AS p "
                 "JOIN outra_coisa AS o ON o.x = p.group_code")
         problemas = analisar(ruim)["problemas"]
         self.assertTrue(any("taxa_exata" in x for x in problemas))
@@ -228,7 +228,7 @@ class TabelasEColunas(unittest.TestCase):
 
 class Supressao(unittest.TestCase):
     def agregadas(self):
-        return [c for c in CONSULTAS if c["acesso"] == "agregado"]
+        return [c for c in CONSULTAS if c["access"] == "agregado"]
 
     def test_nenhuma_agregada_le_tabela_individual(self):
         for c in self.agregadas():
@@ -261,53 +261,53 @@ class Supressao(unittest.TestCase):
 
     def test_nenhuma_consulta_le_versao_antiga_de_tabela(self):
         for c in CONSULTAS:
-            self.assertIsNone(HISTORICO.search(montar.sem_comentarios(c["sql"])), c["id"])
+            self.assertIsNone(HISTORICO.search(montar.strip_comments(c["sql"])), c["id"])
 
     def test_a_guarda_da_conta_pega_a_soma_de_faixas(self):
-        s = limpo("SELECT SUM(p.eligible_people) AS x FROM {catalogo}.{schema}.company_behavior_practice AS p")
+        s = limpo("SELECT SUM(p.eligible_people) AS x FROM {catalog}.{schema}.company_behavior_practice AS p")
         self.assertIsNotNone(AGREGACAO.search(s))
         self.assertIsNotNone(HISTORICO.search("SELECT * FROM t VERSION AS OF 3"))
 
     def test_a_celula_suprimida_vem_com_a_marca(self):
         """Quem lê a taxa lê também a supressão e o motivo: o painel não confunde oculta com zero."""
         for c in self.agregadas():
-            saida = montar.colunas_de_saida(c["sql"])
+            saida = montar.output_columns(c["sql"])
             if "practice_rate" in saida:
                 self.assertTrue({"suppressed", "suppression_reason", "catalog_version"} <= set(saida), c["id"])
 
 
 class Individuais(unittest.TestCase):
-    def individuais(self):
-        return [c for c in CONSULTAS if c["acesso"] == "individual"]
+    def individual_tables(self):
+        return [c for c in CONSULTAS if c["access"] == "individual"]
 
     def test_existem_e_leem_so_as_tabelas_com_trecho(self):
-        self.assertEqual({c["id"] for c in self.individuais()}, {"10_trechos_behavior", "11_trechos_shadow"})
-        for c in self.individuais():
+        self.assertEqual({c["id"] for c in self.individual_tables()}, {"10_trechos_behavior", "11_trechos_shadow"})
+        for c in self.individual_tables():
             self.assertTrue(analisar(c["sql"])["reais"] <= INDIVIDUAIS_PODEM_LER, c["id"])
 
     def test_dizem_que_exigem_o_grupo_de_leitura_individual(self):
-        for c in self.individuais():
+        for c in self.individual_tables():
             self.assertIn("-- Exige o grupo de leitura individual", c["sql"], c["id"])
             self.assertIn("Nunca compartilhe esta consulta ao vivo", c["sql"], c["id"])
 
     def test_dizem_por_que_ficam_fora_do_registro_de_acessos(self):
         # a semântica da tabela lida diz as duas leituras; a consulta diz por que esta não entra no registro
-        for c in self.individuais():
+        for c in self.individual_tables():
             self.assertIn("-- Fora do registro de acessos:", c["sql"], c["id"])
             self.assertIn("opção c", c["sql"], c["id"])
             for tabela in analisar(c["sql"])["reais"]:
-                descricao = SEM[tabela]["descricao"]["pt"]
+                descricao = SEM[tabela]["description"]["pt"]
                 self.assertIn("registro de acessos", descricao, tabela)
                 self.assertIn("5 pessoas distintas ou mais com trecho", descricao, tabela)
 
     def test_nao_devolvem_pessoa_conversa_time_dia_nem_evento(self):
-        for c in self.individuais():
-            saida = set(montar.colunas_de_saida(c["sql"]))
+        for c in self.individual_tables():
+            saida = set(montar.output_columns(c["sql"]))
             self.assertEqual(saida & NUNCA_NA_SAIDA_INDIVIDUAL, set(), c["id"])
             self.assertTrue({"evidence", "rationale"} <= saida, c["id"])
 
     def test_so_com_5_pessoas_distintas_e_sem_texto_vencido(self):
-        for c in self.individuais():
+        for c in self.individual_tables():
             s = analisar(c["sql"])["limpo"]
             self.assertRegex(s, r"HAVING\s+COUNT\(DISTINCT\s+\w+\.person_id\)\s*>=\s*5", c["id"])
             self.assertRegex(s, r"\w+\.evidence\s+IS\s+NOT\s+NULL", c["id"])
@@ -319,33 +319,33 @@ class Individuais(unittest.TestCase):
 
 # ------------------------------------------------------------------------------------------------ rodar de verdade
 
-DIALETO_TESTE = {"prefixo": "main", "trocas": [{"de": r"DATE '([^']*)' - INTERVAL '(\d+)' DAY",
-                                                "para": r"date('\1', '-\2 days')"},
-                                               {"de": r"DATE '([^']*)'", "para": r"'\1'"},
-                                               {"de": r"FETCH FIRST (\d+) ROWS ONLY", "para": r"LIMIT \1"}]}
+DIALETO_TESTE = {"prefix": "main", "replacements": [{"from": r"DATE '([^']*)' - INTERVAL '(\d+)' DAY",
+                                                     "to": r"date('\1', '-\2 days')"},
+                                                    {"from": r"DATE '([^']*)'", "to": r"'\1'"},
+                                                    {"from": r"FETCH FIRST (\d+) ROWS ONLY", "to": r"LIMIT \1"}]}
 VALORES = {"month": "2026-11-30", "month_before": "2026-08-31", "month_start": "2026-06-30",
            "cost_month_start": "2026-09-01", "group_code": "empresa",
            "behavior": "pessoa-protege-dado-sensivel", "new_behavior_id": "g-0123456789abcdef"}
-TIPO_SQLITE = {"texto": "TEXT", "inteiro": "INTEGER", "logico": "INTEGER", "data": "TEXT", "data_hora": "TEXT",
+TIPO_SQLITE = {"text": "TEXT", "integer": "INTEGER", "boolean": "INTEGER", "date": "TEXT", "timestamp": "TEXT",
                "decimal": "REAL"}
 
 
 def banco() -> sqlite3.Connection:
     con = sqlite3.connect(":memory:")
-    for nome, (cols, _) in tabelas_pessoas.TABELAS.items():
+    for nome, (cols, _) in tabelas_pessoas.TABLES.items():
         con.execute(f"CREATE TABLE {nome} (" + ", ".join(f"{c} {TIPO_SQLITE[t]}" for c, t in cols) + ")")
     return con
 
 
 def inserir(con, tabela: str, linha: dict) -> None:
-    cols = [c for c, _ in tabelas_pessoas.TABELAS[tabela][0]]
+    cols = [c for c, _ in tabelas_pessoas.TABLES[tabela][0]]
     con.execute(f"INSERT INTO {tabela} ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})",
                 [linha.get(c) for c in cols])
 
 
 def rodar(con, cid: str, valores=None) -> tuple[list[str], list[tuple]]:
     c = [x for x in CONSULTAS if x["id"] == cid][0]
-    sql = montar.renderizar(c["sql"], "cat_teste", "sch_teste", DIALETO_TESTE)
+    sql = montar.render(c["sql"], "cat_teste", "sch_teste", DIALETO_TESTE)
     for k, v in (valores or VALORES).items():
         sql = sql.replace("{{" + k + "}}", v)
     cur = con.execute(sql)
@@ -367,7 +367,7 @@ class Rodam(unittest.TestCase):
         for c in CONSULTAS:
             with self.subTest(c["id"]):
                 nomes, _ = rodar(con, c["id"])
-                self.assertEqual(nomes, montar.colunas_de_saida(c["sql"]))
+                self.assertEqual(nomes, montar.output_columns(c["sql"]))
 
     def test_a_celula_suprimida_sai_sem_numero(self):
         con = banco()
@@ -536,32 +536,32 @@ class Rodam(unittest.TestCase):
 
 class Montar(unittest.TestCase):
     def test_renderizar_troca_os_nomes_e_recusa_nome_fora_do_formato(self):
-        sql = montar.renderizar("SELECT 1 FROM {catalogo}.{schema}.person AS p FETCH FIRST 3 ROWS ONLY", "c1", "s_1",
-                                json.loads(DIALETO_EXEMPLO.read_bytes().decode("utf-8")))
+        sql = montar.render("SELECT 1 FROM {catalog}.{schema}.person AS p FETCH FIRST 3 ROWS ONLY", "c1", "s_1",
+                            json.loads(DIALETO_EXEMPLO.read_bytes().decode("utf-8")))
         self.assertEqual(sql, "SELECT 1 FROM c1.s_1.person AS p LIMIT 3")
         for ruim in ("c; DROP TABLE x", "c.d", "", "c-d"):
             with self.assertRaises(ValueError):
-                montar.renderizar("SELECT 1", ruim, "s")
+                montar.render("SELECT 1", ruim, "s")
             with self.assertRaises(ValueError):
-                montar.renderizar("SELECT 1", "c", ruim)
+                montar.render("SELECT 1", "c", ruim)
 
     def test_as_consultas_prontas_tem_os_filtros_e_nenhum_prefixo_sobrando(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(montar.main(["consultas", "--catalogo", "cat_x", "--schema", "sch_y", "--saida", d,
-                                          "--dialeto", str(DIALETO_EXEMPLO)]), 0)
+            self.assertEqual(montar.main(["queries", "--catalog", "cat_x", "--schema", "sch_y", "--output", d,
+                                          "--dialect", str(DIALETO_EXEMPLO)]), 0)
             lista = json.loads((Path(d) / "consultas-para-certificar.json").read_bytes().decode("utf-8"))
         self.assertEqual([c["id"] for c in lista], [c["id"] for c in CONSULTAS])
         for c in lista:
-            self.assertNotIn("{catalogo}", c["sql"])
+            self.assertNotIn("{catalog}", c["sql"])
             self.assertNotIn("FETCH FIRST", c["sql"])
-            self.assertEqual(set(PARAMETRO.findall(c["sql"])), set(c["filtros"]))
-            for f in c["filtros"].values():
-                self.assertIn(f["tipo"], ("text", "date", "number", "boolean"))
+            self.assertEqual(set(PARAMETRO.findall(c["sql"])), set(c["filters"]))
+            for f in c["filters"].values():
+                self.assertIn(f["type"], ("text", "date", "number", "boolean"))
 
     def test_colunas_de_saida(self):
-        self.assertEqual(montar.colunas_de_saida("WITH a AS (SELECT x.y FROM t AS x) SELECT a.y, b.z AS w, "
-                                                 "CASE WHEN a.y IS NULL THEN 1 ELSE 0 END AS k FROM a"),
+        self.assertEqual(montar.output_columns("WITH a AS (SELECT x.y FROM t AS x) SELECT a.y, b.z AS w, "
+                                               "CASE WHEN a.y IS NULL THEN 1 ELSE 0 END AS k FROM a"),
                          ["y", "w", "k"])
 
 
@@ -571,12 +571,12 @@ class Html(unittest.TestCase):
         self.script = self.html.split("<script>")[-1]
 
     def test_sem_rede(self):
-        sem_blocos = montar.embutir(self.html, {"textos": "{}", "dados": "{}"})
+        sem_blocos = montar.embed(self.html, {"texts": "{}", "data": "{}"})
         self.assertEqual(REDE.findall(sem_blocos), [])
         self.assertIn("http://www.w3.org/2000/svg", self.script)  # o espaço de nomes, que não carrega nada
 
     def test_sem_innerhtml_com_dado(self):
-        self.assertEqual(HTML_CRU.findall(montar.embutir(self.html, {"textos": "{}", "dados": "{}"})), [])
+        self.assertEqual(HTML_CRU.findall(montar.embed(self.html, {"texts": "{}", "data": "{}"})), [])
         self.assertIn("textContent", self.script)
 
     def test_as_guardas_pegam(self):
@@ -585,27 +585,27 @@ class Html(unittest.TestCase):
         self.assertTrue(HTML_CRU.search("el.innerHTML = linha.evidencia"))
 
     def test_os_blocos_estao_em_dia_com_o_montar(self):
-        self.assertEqual(montar.embutir(self.html, montar.blocos("pt")), self.html,
-                         "rode: python -I painel/montar.py html")
+        self.assertEqual(montar.embed(self.html, montar.blocks("pt")), self.html,
+                         "rode: python -I dashboard/build.py html")
 
     def test_os_dados_ficticios_tem_as_colunas_de_cada_consulta(self):
-        dados = json.loads(montar.ler_bloco(self.html, "dados"))
+        dados = json.loads(montar.read_block(self.html, "data"))
         self.assertIs(dados["demo"], True)
-        self.assertEqual(set(dados["consultas"]), {c["id"] for c in CONSULTAS})
+        self.assertEqual(set(dados["queries"]), {c["id"] for c in CONSULTAS})
         for c in CONSULTAS:
-            bloco = dados["consultas"][c["id"]]
+            bloco = dados["queries"][c["id"]]
             with self.subTest(c["id"]):
-                self.assertEqual(bloco["colunas"], montar.colunas_de_saida(c["sql"]))
-                if "de" in bloco:
-                    self.assertTrue(set(bloco["colunas"]) <= set(dados["consultas"][bloco["de"]]["colunas"]))
+                self.assertEqual(bloco["columns"], montar.output_columns(c["sql"]))
+                if "from" in bloco:
+                    self.assertTrue(set(bloco["columns"]) <= set(dados["queries"][bloco["from"]]["columns"]))
                 else:
-                    self.assertTrue(bloco["linhas"])
-                    self.assertTrue(all(len(l) == len(bloco["colunas"]) for l in bloco["linhas"]))
+                    self.assertTrue(bloco["rows"])
+                    self.assertTrue(all(len(l) == len(bloco["columns"]) for l in bloco["rows"]))
 
     def test_os_dados_ficticios_respeitam_a_supressao(self):
         """Na célula suprimida da demonstração, nenhum número; e há célula suprimida para mostrar."""
-        dados = json.loads(montar.ler_bloco(self.html, "dados"))["consultas"]["08_detalhe_behavior"]
-        linhas = [dict(zip(dados["colunas"], l)) for l in dados["linhas"]]
+        dados = json.loads(montar.read_block(self.html, "data"))["queries"]["08_detalhe_behavior"]
+        linhas = [dict(zip(dados["columns"], l)) for l in dados["rows"]]
         ocultas = [l for l in linhas if l["suppressed"]]
         self.assertTrue(ocultas)
         numeros = ("practice_rate", "eligible_people", "practicing_people", "capped_triggers", "capped_practiced",
@@ -615,46 +615,46 @@ class Html(unittest.TestCase):
     def test_d122_as_formas_ficticias_respeitam_a_supressao(self):
         """Na demonstração, a variação oculta não tem número, e nenhum behavior novo tem uma oculta só (a soma a
         revelaria)."""
-        dados = json.loads(montar.ler_bloco(self.html, "dados"))["consultas"]
-        formas = [dict(zip(dados["07b_shadow_formas_contagem"]["colunas"], l))
-                  for l in dados["07b_shadow_formas_contagem"]["linhas"]]
+        dados = json.loads(montar.read_block(self.html, "data"))["queries"]
+        formas = [dict(zip(dados["07b_shadow_formas_contagem"]["columns"], l))
+                  for l in dados["07b_shadow_formas_contagem"]["rows"]]
         ocultas = [f for f in formas if f["suppressed"]]
         self.assertTrue(ocultas)
         self.assertTrue(all(f[k] is None for f in ocultas for k in ("sampled_occurrences", "pct_of_new_behavior",
                                                                   "distinct_people")))
         for g in {f["new_behavior_id"] for f in formas}:
             self.assertNotEqual(sum(f["suppressed"] for f in formas if f["new_behavior_id"] == g), 1, g)
-        variantes = {l[0] for l in dados["07_shadow_formas"]["linhas"]}
-        grupos = {l[0] for l in dados["06_shadow"]["linhas"]}
+        variantes = {l[0] for l in dados["07_shadow_formas"]["rows"]}
+        grupos = {l[0] for l in dados["06_shadow"]["rows"]}
         self.assertTrue(all(f["variation_id"] in variantes | grupos for f in formas))
-        self.assertIn("contaForma(f.conta,false)", self.script)  # a seta do ranking
-        self.assertIn("contaForma(f.conta,true)", self.script)   # as formas agrupadas do detalhe
+        self.assertIn("variationCount(f.count,false)", self.script)  # a seta do ranking
+        self.assertIn("variationCount(f.count,true)", self.script)   # as formas agrupadas do detalhe
 
     def test_todo_rotulo_esta_no_arquivo_de_textos(self):
-        tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["painel"]
+        tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["dashboard"]
         usados = set(re.findall(r'\bT\("([a-z0-9_]+)"[,)]', self.script))
         self.assertEqual(sorted(usados - set(tx)), [])
         # as chaves montadas por prefixo: uma por valor que a tabela pode ter
         valores = {"dim_": ("delegar", "descrever", "verificar", "responder"),
-                   "risco_": SEM["new_behavior"]["colunas"]["risk_level"]["valores"],
-                   "risco_tipo_": SEM["new_behavior"]["colunas"]["risk_type"]["valores"],
-                   "parece_": SEM["new_behavior"]["colunas"]["side"]["valores"],
-                   "relacao_": SEM["new_behavior_variation"]["colunas"]["relation"]["valores"],
-                   "motivo_": SEM["new_behavior_observation"]["colunas"]["reason"]["valores"],
+                   "risco_": SEM["new_behavior"]["columns"]["risk_level"]["values"],
+                   "risco_tipo_": SEM["new_behavior"]["columns"]["risk_type"]["values"],
+                   "parece_": SEM["new_behavior"]["columns"]["side"]["values"],
+                   "relacao_": SEM["new_behavior_variation"]["columns"]["relation"]["values"],
+                   "motivo_": SEM["new_behavior_observation"]["columns"]["reason"]["values"],
                    # a dica de cada behavior do catálogo, no bloco "O que fazer agora" e no detalhe da área
-                   "dica_": sorted(p.name for p in (PESSOAS / "catalogo").iterdir() if (p / "BEHAVIOR.md").is_file())}
+                   "dica_": sorted(p.name for p in (PESSOAS / "catalog").iterdir() if (p / "BEHAVIOR.md").is_file())}
         for prefixo in re.findall(r'\bT\("([a-z_]+_)"\+', self.script):
             self.assertIn(prefixo, valores)
             for v in valores[prefixo]:
                 self.assertIn(prefixo + v, tx)
         for d in valores["dim_"]:
             self.assertIn(f"dim_{d}_desc", tx)
-        self.assertEqual(json.loads(montar.ler_bloco(self.html, "textos")), tx)
+        self.assertEqual(json.loads(montar.read_block(self.html, "texts")), tx)
 
     def test_o_que_fazer_agora_chaves(self):
         """Toda chave do bloco "O que fazer agora" está no arquivo de textos, e a sugestão de trilha (órfã) saiu. A
         trilha existe no módulo (o tipo de frente do painel da empresa); aqui a recomendação dá uma dica concreta."""
-        tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["painel"]
+        tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["dashboard"]
         chaves = set(re.findall(r'"(rec_[a-z_]+)"', self.script))
         self.assertTrue({"rec_alerta", "rec_alerta_empresa", "rec_queda", "rec_baixo", "rec_shadow",
                          "rec_shadow_empresa", "rec_forte", "rec_sem_acao", "rec_nada"} <= chaves, chaves)
@@ -672,8 +672,8 @@ class Html(unittest.TestCase):
         node = shutil.which("node")
         if not node:
             self.skipTest("sem o node na máquina: a lógica do 'O que fazer agora' só roda com ele")
-        limiares = re.search(r"var LIMIAR_FORTE=[^;]+;", self.script).group(0)
-        ini = self.script.index("function recomendacoes(")
+        limiares = re.search(r"var STRONG_THRESHOLD=[^;]+;", self.script).group(0)
+        ini = self.script.index("function recommendations(")
         nivel, fim = 0, None
         for i in range(self.script.index("{", ini), len(self.script)):
             nivel += {"{": 1, "}": -1}.get(self.script[i], 0)
@@ -681,7 +681,7 @@ class Html(unittest.TestCase):
                 fim = i + 1
                 break
         js = (limiares + "\n" + self.script[ini:fim] + "\nvar casos=" + json.dumps(casos) + ";\n"
-              "process.stdout.write(JSON.stringify(casos.map(function(c){return recomendacoes(c[0],c[1],c[2],c[3])"
+              "process.stdout.write(JSON.stringify(casos.map(function(c){return recommendations(c[0],c[1],c[2],c[3])"
               ".map(function(r){return r[0]})})));\n")
         with tempfile.TemporaryDirectory() as d:
             arq = Path(d) / "rec.js"
@@ -751,7 +751,7 @@ class Privacidade(unittest.TestCase):
     @unittest.skipIf(sys.version_info < (3, 12), "as posições dentro do f-string só são exatas a partir do 3.12")
     def test_o_montar_roda_no_python_39(self):
         guarda = _carregar("guarda_py39", RAIZ / "testes" / "test_m26_python39.py")
-        self.assertEqual(guarda.problemas(PAINEL / "montar.py"), [])
+        self.assertEqual(guarda.problemas(PAINEL / "build.py"), [])
 
 
 if __name__ == "__main__":

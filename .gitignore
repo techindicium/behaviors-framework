@@ -7,3 +7,5 @@ __pycache__/
 *.key
 local/
 .databricks/
+# Local translation work: proof tools, de-para, photos, state
+.trabalho/

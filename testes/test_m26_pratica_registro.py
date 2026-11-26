@@ -1,8 +1,8 @@
 """D115, a ponte de teste da prática: o que o plugin publica em pratica/<projeto>/<conversa>.jsonl, na branch da
-prática do registro, carregado nas tabelas de pessoas pelo job (`plataforma/pessoas/pratica.py`), com o dublê SQLite
-e uma origem em memória (o formato da `Origem` da conduta). Dados inventados.
+prática do registro, carregado nas tabelas de pessoas pelo job (`platform/people/practice.py`), com o dublê SQLite
+e uma origem em memória (o formato da `Origin` da conduta). Dados inventados.
 
-- o arquivo vira `consolidado-pessoa/1` com `ref` nulo e a conversa pelo HMAC; a proficiência fica fora;
+- o arquivo vira `person-consolidated/1` com `ref` nulo e a conversa pelo HMAC; a proficiência fica fora;
 - a dona é a conta do primeiro autor da branch do projeto; sem autor, fora do cadastro (ou da lista) ou fora do formato, o arquivo é
   recusado só com o código, e o resto entra;
 - incremental: a mesma ponta não é lida de novo; a ponta nova só acrescenta o que falta; `reler` relê tudo;
@@ -27,36 +27,36 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import cadastro as cadastro_mod  # noqa: E402
-import catalogo  # noqa: E402
-import contrato  # noqa: E402
+import roster as cadastro_mod  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import contract as contrato  # noqa: E402
 import job  # noqa: E402
-import pratica  # noqa: E402
-from adaptadores import sqlite  # noqa: E402
+import practice as pratica  # noqa: E402
+from adapters import sqlite  # noqa: E402
 
 SAL = b"sal-de-teste-da-pratica"
 EM = "2026-11-30"
 AGORA = "2026-11-30T09:00:00Z"
 A = "pessoa-a@exemplo.invalid"
 CONTA_A, CONTA_B = "conta-a", "conta-b"
-PA = contrato.pessoa_id(A, SAL)
+PA = contrato.person_id(A, SAL)
 PROJ_A, PROJ_B = "resumo-semanal-ab12", "aviso-de-estoque-cd34"
-CAT = catalogo.carregar(None)
+CAT = catalogo.load(None)
 
 
 
 def linha(projeto, conversa, behavior=None, n=1, veredito="true", **troca):
     comp = next(c for c in CAT if c["name"] == behavior) if behavior else CAT[0]
-    l = {"esquema": "pratica-registro/1", "projeto": projeto, "conversa": conversa,
-         "julgado_em": "2026-11-20T10:00:00Z", "dia": "2026-11-20", "superficie": "cowork",
-         "fonte_tipo": "vereditos_prontos", "contexto_bep": "sim", "degrau": 2, "nivel_fonte": "N2", "idioma": "pt",
-         "eventos": 40, "dimensoes_com_gatilho": [comp["dimensao"]], "behavior": comp["name"],
-         "dimensao": comp["dimensao"], "n": n, "veredito": veredito, "motivo_na": "sem_gatilho" if veredito == "na"
-         else None, "clausula_id": None, "etapa": 2, "conduzida": True, "confirmada": True, "julgado_por": "modelo",
-         "versao_catalogo": comp["versao_catalogo"], "versao_juiz": "pessoas-1.0", "juizes": 1}
+    l = {"schema": "practice-record/1", "project": projeto, "conversation": conversa,
+         "judged_at": "2026-11-20T10:00:00Z", "day": "2026-11-20", "surface": "cowork",
+         "source_type": "vereditos_prontos", "bep_context": "sim", "rung": 2, "source_level": "N2", "language": "pt",
+         "events": 40, "triggered_dimensions": [comp["dimension"]], "behavior": comp["name"],
+         "dimension": comp["dimension"], "n": n, "verdict": veredito, "na_reason": "sem_gatilho" if veredito == "na"
+         else None, "clause_id": None, "step": 2, "guided": True, "confirmed": True, "judged_by": "modelo",
+         "catalog_version": comp["catalog_version"], "judge_version": "pessoas-1.0", "judges": 1}
     l.update(troca)
     return l
 
@@ -78,30 +78,30 @@ class Origem:
         self.commits[self.atual] = anterior
         return self.atual
 
-    def ponta(self):
+    def tip(self):
         return self.atual
 
-    def arquivos(self, commit):
+    def files(self, commit):
         return {c: f"blob-{c}" for c in self.commits[commit]}
 
-    def ler(self, commit, caminhos):
+    def read(self, commit, caminhos):
         self.lidos += list(caminhos)
         return {c: self.commits[commit][c] for c in caminhos}
 
-    def autores(self, branch):
-        return [{"login": l, "nome": "Alguém"} for l in self.autores_de.get(branch, [])]
+    def authors(self, branch):
+        return [{"login": l, "name": "Alguém"} for l in self.autores_de.get(branch, [])]
 
 
-class Cadastro(cadastro_mod.Cadastro):
+class Cadastro(cadastro_mod.Roster):
     def __init__(self, *pessoas):
         self.pessoas = list(pessoas)
 
-    def ler(self):
+    def read(self):
         return [dict(a) for a in self.pessoas]
 
 
 def pessoa(identidade, outras=(), apagar=None, desde=None):
-    return {"identidade": identidade, "outras": list(outras), "time_id": "time-1", "desde": desde, "apagar": apagar}
+    return {"identity": identidade, "other_identities": list(outras), "team_id": "time-1", "since": desde, "erase": apagar}
 
 
 def sem_rede(*a, **k):
@@ -119,11 +119,11 @@ class Base(unittest.TestCase):
         self.origem = Origem({"projeto/" + PROJ_A: [CONTA_A], "projeto/" + PROJ_B: [CONTA_B, CONTA_A]})
 
     def rodar(self, contas=None, **k):
-        k.setdefault("carregado_em", AGORA)
-        p = {"origem": self.origem}
+        k.setdefault("loaded_at", AGORA)
+        p = {"origin": self.origem}
         if contas is not None:
-            p["contas"] = contas
-        return job.rodar(sqlite.Adaptador({"arquivo": self.db, "texto_livre": "nao"}), em=EM, sal=SAL, pratica=p, **k)
+            p["accounts"] = contas
+        return job.run(sqlite.Adapter({"file": self.db, "free_text": "no"}), as_of=EM, salt=SAL, practice=p, **k)
 
     def consulta(self, sql):
         c = sqlite3.connect(str(self.db))
@@ -136,40 +136,40 @@ class Base(unittest.TestCase):
 class Conversao(unittest.TestCase):
     def test_o_arquivo_vira_consolidado_com_ref_nulo(self):
         texto = arquivo(linha(PROJ_A, "s1"), linha(PROJ_A, "s1", n=2, veredito="na"))
-        saida = pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL)
-        self.assertEqual(contrato.validar_consolidado(saida), [])
-        self.assertEqual([l["tipo"] for l in saida], ["conversa", "ocorrencia", "ocorrencia"])
-        self.assertEqual(saida[0]["conversa_id"], contrato.conversa_id("s1", SAL))
+        saida = pratica.to_consolidated(texto, PROJ_A, "s1", PA, SAL)
+        self.assertEqual(contrato.validate_consolidated(saida), [])
+        self.assertEqual([l["type"] for l in saida], ["conversa", "ocorrencia", "ocorrencia"])
+        self.assertEqual(saida[0]["conversation_id"], contrato.conversation_id("s1", SAL))
         self.assertTrue(all(l.get("ref", None) is None for l in saida[1:]))
         self.assertNotIn("proficiencia", json.dumps(saida))
         self.assertNotIn("s1", json.dumps(saida))  # o id cru da conversa não passa
 
     def test_c4_a_proficiencia_nao_sobe(self):
         # C4 da 7a: a proficiência saiu do pratica-registro/1; uma linha com ela fica fora do esquema e do arquivo
-        esquema = (RAIZ / "esquemas" / "pratica-registro" / "1.schema.json").read_text(encoding="utf-8")
+        esquema = (RAIZ / "schemas" / "practice-record" / "1.schema.json").read_text(encoding="utf-8")
         self.assertNotIn("proficiencia", esquema)
         texto = arquivo(linha(PROJ_A, "s1", proficiencia=2))
         with self.assertRaises(ValueError):
-            pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL)
+            pratica.to_consolidated(texto, PROJ_A, "s1", PA, SAL)
 
     def test_fora_do_formato_falha_sem_valor(self):
         casos = {
             "campo a mais": arquivo(linha(PROJ_A, "s1", conta="alguem")),
             "outro projeto": arquivo(linha(PROJ_B, "s1")),
-            "campos da conversa mudam": arquivo(linha(PROJ_A, "s1"), linha(PROJ_A, "s1", n=2, dia="2026-11-21")),
+            "campos da conversa mudam": arquivo(linha(PROJ_A, "s1"), linha(PROJ_A, "s1", n=2, day="2026-11-21")),
             "não é json": "{ruim\n",
             "vazio": "",
-            "versão do juiz fora": arquivo(linha(PROJ_A, "s1", versao_juiz="outro-1")),
+            "versão do juiz fora": arquivo(linha(PROJ_A, "s1", judge_version="outro-1")),
         }
         for nome, texto in casos.items():
             with self.subTest(nome), self.assertRaises(ValueError) as e:
-                pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL)
+                pratica.to_consolidated(texto, PROJ_A, "s1", PA, SAL)
             self.assertNotIn("alguem", str(e.exception))
 
     def test_o_dono_e_o_primeiro_autor(self):
-        self.assertEqual(pratica.dono([{"login": "x"}, {"login": "y"}]), "x")
-        self.assertIsNone(pratica.dono([{"login": None, "nome": "Sem conta"}]))
-        self.assertIsNone(pratica.dono([]))
+        self.assertEqual(pratica.owner([{"login": "x"}, {"login": "y"}]), "x")
+        self.assertIsNone(pratica.owner([{"login": None, "name": "Sem conta"}]))
+        self.assertIsNone(pratica.owner([]))
 
 
 class Carga(Base):
@@ -182,8 +182,8 @@ class Carga(Base):
             "outra/coisa.txt": "nada",
         })
         r = self.rodar(contas={CONTA_A: A})
-        f = r["fontes"]["pratica"]
-        self.assertEqual(f["motivos"], {"fora_do_caminho": 1, "fora_do_cadastro": 1, "fora_do_contrato": 1})
+        f = r["sources"]["pratica"]
+        self.assertEqual(f["reasons"], {"fora_do_caminho": 1, "fora_do_cadastro": 1, "fora_do_contrato": 1})
         self.assertEqual(self.consulta("SELECT person_id, load_source, adapter FROM judged_conversation"),
                          [(PA, "pratica", None)])
         self.assertEqual(self.consulta("SELECT COUNT(*), COUNT(event_ref) FROM person_behavior_observation"), [(2, 0)])
@@ -195,21 +195,21 @@ class Carga(Base):
         self.origem.autores_de["projeto/" + PROJ_A] = []
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
         r = self.rodar(contas={CONTA_A: A})
-        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"sem_autor": 1})
+        self.assertEqual(r["sources"]["pratica"]["reasons"], {"sem_autor": 1})
 
     def test_incremental_pela_ponta(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
         self.rodar(contas={CONTA_A: A})
         self.origem.lidos.clear()
-        r = self.rodar(contas={CONTA_A: A}, carregado_em="2026-11-30T10:00:00Z")
-        self.assertTrue(r["fontes"]["pratica"]["pulada"])
+        r = self.rodar(contas={CONTA_A: A}, loaded_at="2026-11-30T10:00:00Z")
+        self.assertTrue(r["sources"]["pratica"]["skipped"])
         self.assertEqual(self.origem.lidos, [])  # a mesma ponta nem é lida
         self.origem.publicar({f"pratica/{PROJ_A}/s5.jsonl": arquivo(linha(PROJ_A, "s5"))})
-        r = self.rodar(contas={CONTA_A: A}, carregado_em="2026-11-30T11:00:00Z")
-        self.assertFalse(r["fontes"]["pratica"]["pulada"])
+        r = self.rodar(contas={CONTA_A: A}, loaded_at="2026-11-30T11:00:00Z")
+        self.assertFalse(r["sources"]["pratica"]["skipped"])
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(2,)])
-        r = self.rodar(contas={CONTA_A: A}, carregado_em="2026-11-30T12:00:00Z", reler=True)
-        self.assertFalse(r["fontes"]["pratica"]["pulada"])
+        r = self.rodar(contas={CONTA_A: A}, loaded_at="2026-11-30T12:00:00Z", reread=True)
+        self.assertFalse(r["sources"]["pratica"]["skipped"])
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(2,)])
 
     def test_fechado_sem_cadastro_e_sem_lista(self):
@@ -221,56 +221,56 @@ class Carga(Base):
 
     def test_com_cadastro_a_conta_nas_outras(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
-        self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A])))
+        self.rodar(roster=Cadastro(pessoa(A, outras=[CONTA_A])))
         self.assertEqual(self.consulta("SELECT person_id FROM judged_conversation"), [(PA,)])
 
     def test_c2_a_conversa_de_antes_do_inicio_fica_fora(self):
         # C2 da 7a (D115), o lado do módulo: com o `desde` do cadastro, o dia da conversa antes do dia dele é
         # recusado; o mesmo dia entra
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1")),
-                              f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", dia="2026-11-21"))})
-        r = self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A], desde="2026-11-21T15:00:00Z")))
-        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"antes_do_inicio": 1})
+                              f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", day="2026-11-21"))})
+        r = self.rodar(roster=Cadastro(pessoa(A, outras=[CONTA_A], desde="2026-11-21T15:00:00Z")))
+        self.assertEqual(r["sources"]["pratica"]["reasons"], {"antes_do_inicio": 1})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(1,)])
-        self.assertIn("antes_do_inicio", pratica.MOTIVOS)
+        self.assertIn("antes_do_inicio", pratica.REASONS)
 
     def test_sem_o_desde_as_duas_entram(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1")),
-                              f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", dia="2026-11-21"))})
-        r = self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A])))
-        self.assertEqual(r["fontes"]["pratica"]["motivos"], {})
+                              f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", day="2026-11-21"))})
+        r = self.rodar(roster=Cadastro(pessoa(A, outras=[CONTA_A])))
+        self.assertEqual(r["sources"]["pratica"]["reasons"], {})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(2,)])
 
     def test_c2_a_regra_do_dia(self):
         desde = {"x": "2026-11-21T15:00:00Z"}.get
-        self.assertTrue(pratica.antes_do_inicio("2026-11-20", "x", desde))
-        self.assertFalse(pratica.antes_do_inicio("2026-11-21", "x", desde))
-        self.assertFalse(pratica.antes_do_inicio("2026-11-20", "y", desde))  # sem o `desde` da pessoa, sem corte
-        self.assertTrue(pratica.antes_do_inicio("ruim", "x", desde))
-        self.assertFalse(pratica.antes_do_inicio("2026-11-20", "x", None))  # a lista fechada: sem corte
+        self.assertTrue(pratica.before_start("2026-11-20", "x", desde))
+        self.assertFalse(pratica.before_start("2026-11-21", "x", desde))
+        self.assertFalse(pratica.before_start("2026-11-20", "y", desde))  # sem o `desde` da pessoa, sem corte
+        self.assertTrue(pratica.before_start("ruim", "x", desde))
+        self.assertFalse(pratica.before_start("2026-11-20", "x", None))  # a lista fechada: sem corte
 
     def test_quem_pediu_para_apagar_nao_entra(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
-        r = self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A], apagar="2026-11-29")))
-        self.assertNotIn("falhas", r)  # o cadastro rodou: o "nada entrou" é pelo apagar, e não pela recusa dele
-        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"fora_do_cadastro": 1})
+        r = self.rodar(roster=Cadastro(pessoa(A, outras=[CONTA_A], apagar="2026-11-29")))
+        self.assertNotIn("failures", r)  # o cadastro rodou: o "nada entrou" é pelo apagar, e não pela recusa dele
+        self.assertEqual(r["sources"]["pratica"]["reasons"], {"fora_do_cadastro": 1})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(0,)])
 
     def test_a_falha_da_origem_vira_so_o_tipo(self):
         class Quebrada(Origem):
-            def ponta(self):
+            def tip(self):
                 raise OSError(f"falhou em {CONTA_A}")
         self.origem = Quebrada()
         r = self.rodar(contas={CONTA_A: A})
-        self.assertEqual(r["falhas"]["pratica"], "OSError")
+        self.assertEqual(r["failures"]["pratica"], "OSError")
         self.assertNotIn(CONTA_A, json.dumps(r))
 
 
 class OrigemDoServico(unittest.TestCase):
-    """A `origem_github.py` com o transporte falso: as leituras, os autores e as falhas, sem o token na mensagem."""
+    """A `origin_github.py` com o transporte falso: as leituras, os autores e as falhas, sem o token na mensagem."""
 
     def setUp(self):
-        from adaptadores import origem_github
+        from adapters import origin_github as origem_github
         self.og = origem_github
         p = mock.patch.dict("os.environ", {"BEP_TESTE_TOKEN": "tok-secreto"})
         p.start()
@@ -296,15 +296,15 @@ class OrigemDoServico(unittest.TestCase):
         return self.respostas.get(caminho, (404, b"{}"))
 
     def origem(self):
-        return self.og.Origem("dono/registro", "ramo-da-pratica", "BEP_TESTE_TOKEN", transporte=self.transporte)
+        return self.og.Origin("dono/registro", "ramo-da-pratica", "BEP_TESTE_TOKEN", transport=self.transporte)
 
     def test_le_a_branch_e_a_dona(self):
         o = self.origem()
-        ponta = o.ponta()
-        self.assertEqual(list(o.arquivos(ponta)), [f"pratica/{PROJ_A}/s1.jsonl"])
-        linhas, recusas = pratica.ler(o, pratica.identidades_da_lista({CONTA_A: A}), SAL)
+        ponta = o.tip()
+        self.assertEqual(list(o.files(ponta)), [f"pratica/{PROJ_A}/s1.jsonl"])
+        linhas, recusas = pratica.read(o, pratica.identities_from_list({CONTA_A: A}), SAL)
         self.assertEqual((len(linhas), recusas), (2, []))
-        self.assertEqual(o.autores("projeto/outro-proj-zz99"), [])  # a branch que não existe: sem autor
+        self.assertEqual(o.authors("projeto/outro-proj-zz99"), [])  # a branch que não existe: sem autor
         self.assertTrue(all(a == "Bearer tok-secreto" for a in self.pedidos))
 
     def test_falhas_sem_o_token(self):
@@ -313,23 +313,23 @@ class OrigemDoServico(unittest.TestCase):
         for nome, (caminho, resposta) in casos.items():
             with self.subTest(nome):
                 self.respostas[caminho] = resposta
-                with self.assertRaises(self.og.ErroDaOrigem) as e:
+                with self.assertRaises(self.og.OriginError) as e:
                     o = self.origem()
-                    o.arquivos(o.ponta())
+                    o.files(o.tip())
                 self.assertNotIn("tok-secreto", str(e.exception))
                 self.setUp()
 
     def test_formatos_recusados(self):
         for repo, ref, var in (("sem-barra", "r", "V"), ("d/n", "-r", "V"), ("d/n", "r", "minuscula")):
             with self.subTest(repo=repo, ref=ref, var=var), self.assertRaises(ValueError):
-                self.og.Origem(repo, ref, var)
+                self.og.Origin(repo, ref, var)
 
 
 class JobDaPlataforma(unittest.TestCase):
     """O ponto de entrada do job: a prática só liga com tudo; o token fica no ambiente só durante a carga."""
 
     def setUp(self):
-        from adaptadores import databricks_job
+        from adapters import databricks_job
         self.dj = databricks_job
         self.pasta = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.pasta, True)
@@ -337,46 +337,46 @@ class JobDaPlataforma(unittest.TestCase):
         self.contas.write_bytes(json.dumps({CONTA_A: A}).encode("utf-8"))
 
     def args(self, *extra):
-        return self.dj.argumentos(["--catalogo", "c", "--schema", "s", *extra])
+        return self.dj.parse_args(["--catalog", "c", "--schema", "s", *extra])
 
     def completo(self):
-        return self.args("--pratica-repo", "dono/registro", "--pratica-branch", "ramo", "--pratica-contas",
-                         str(self.contas), "--segredo-escopo", "cofre",
-                         "--segredo-token", "chave-t", "--segredo-sal", "chave-s")
+        return self.args("--practice-repo", "dono/registro", "--practice-branch", "ramo", "--practice-accounts",
+                         str(self.contas), "--secret-store", "cofre",
+                         "--token-key", "chave-t", "--salt-key", "chave-s")
 
     @staticmethod
     def cofre(escopo, chave):
         return {"chave-t": " tok-secreto\n", "chave-s": "sal-secreto"}[chave]
 
     def test_desligada_sem_repo(self):
-        self.assertEqual(self.dj.ligar_pratica(self.args(), None), (None, None, None))
+        self.assertEqual(self.dj.connect_practice(self.args(), None), (None, None, None))
 
     def test_faltando_um_parametro_nao_liga(self):
         a = self.completo()
-        a.segredo_sal = ""
-        with self.assertRaisesRegex(ValueError, "segredo_sal"):
-            self.dj.ligar_pratica(a, self.cofre)
+        a.salt_key = ""
+        with self.assertRaisesRegex(ValueError, "salt_key"):
+            self.dj.connect_practice(a, self.cofre)
         with self.assertRaisesRegex(ValueError, "cofre"):
-            self.dj.ligar_pratica(self.completo(), None)
+            self.dj.connect_practice(self.completo(), None)
 
     def test_o_token_so_durante_a_carga(self):
         visto = {}
 
         def carga(destino, **k):
-            visto["token"] = __import__("os").environ.get(self.dj.VAR_TOKEN)
-            visto["sal"], visto["contas"] = k["sal"], k["pratica"]["contas"]
+            visto["token"] = __import__("os").environ.get(self.dj.TOKEN_VARIABLE)
+            visto["sal"], visto["contas"] = k["salt"], k["practice"]["accounts"]
             raise RuntimeError("tok-secreto")
-        with mock.patch.object(self.dj.job, "rodar", carga), \
-                mock.patch.object(self.dj.databricks, "Adaptador", lambda *a, **k: object()):
-            r = self.dj.rodar(self.completo(), object(), self.cofre)
+        with mock.patch.object(self.dj.job, "run", carga), \
+                mock.patch.object(self.dj.databricks, "Adapter", lambda *a, **k: object()):
+            r = self.dj.run(self.completo(), object(), self.cofre)
         self.assertEqual(visto, {"token": "tok-secreto", "sal": b"sal-secreto", "contas": {CONTA_A: A}})
-        self.assertEqual(r, {"falha": "carga: RuntimeError"})
-        self.assertNotIn(self.dj.VAR_TOKEN, __import__("os").environ)
+        self.assertEqual(r, {"failure": "carga: RuntimeError"})
+        self.assertNotIn(self.dj.TOKEN_VARIABLE, __import__("os").environ)
 
     def test_segredo_com_controle_recusa(self):
         for ruim in ("", "  ", "a\x01b", None):
             with self.subTest(ruim=ruim), self.assertRaises(ValueError):
-                self.dj.segredo_limpo(ruim)
+                self.dj.clean_secret(ruim)
 
 
 class ArquivoValido(unittest.TestCase):
@@ -385,8 +385,8 @@ class ArquivoValido(unittest.TestCase):
 
     def test_o_arquivo_valido_vira_consolidado(self):
         texto = arquivo(linha(PROJ_A, "s1"), linha(PROJ_A, "s1", n=2, veredito="na"),
-                        linha(PROJ_A, "s1", n=3, veredito="false", clausula_id="modos:1"))
-        self.assertEqual(len(pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL)), 4)
+                        linha(PROJ_A, "s1", n=3, veredito="false", clause_id="modos:1"))
+        self.assertEqual(len(pratica.to_consolidated(texto, PROJ_A, "s1", PA, SAL)), 4)
 
 
 if __name__ == "__main__":
