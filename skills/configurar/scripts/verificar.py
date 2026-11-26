@@ -1,28 +1,28 @@
 """Configuration and verification of the people module (skill `configurar`, phase 5; tied to phases 3 and 4 at the merge).
 
 Four commands, none with secrets in the output:
-- `conferir --config <arquivo>`: checks the configuration file (`people-config/1`; the example is in
+- `check --config <file>`: checks the configuration file (`people-config/1`; the example is in
   `assets/configuracao.exemplo.json`, and the real one stays outside git, in `instalacao/local/`). Says what is wrong and
   what is still open (`A_CONFIRMAR`). A value that looks like a secret is refused: the secret goes to the vault, saved
-  by the admin in a separate terminal, and the configuration keeps only the key's name. The `telemetria` section is the
+  by the admin in a separate terminal, and the configuration keeps only the key's name. The `telemetry` section is the
   one the job reads (`{adapter, params, mapping}`, `fontes/configuracao.py`), and `model` is the one for
   `modelo.check_config`;
-- `para-job --config <arquivo>`: the job's configuration (`job._config`), the deployment's variables and parameters and
+- `for-job --config <file>`: the job's configuration (`job._config`), the deployment's variables and parameters and
   the content of the files the admin saves to the volume the job reads (the forbidden terms, the telemetry and the
   model; the registry of people, which has identities, the admin copies from its own place, without going through the
   conversation). With a job field open, it builds nothing and exits with 2; with another field open, it builds and
   exits with 2;
-- `verificar [--config <arquivo>] [--juiz sintetico|sessao|api] [--pasta <dir>] [--real [--identidade <id>]
-  [--inicio <iso> --fim <iso>]]`: the end of the configuration. Lists a person's sessions, runs the text probe,
+- `verify [--config <file>] [--judge synthetic|session|api] [--folder <dir>] [--real [--identity <id>]
+  [--start <iso> --end <iso>]]`: the end of the configuration. Lists a person's sessions, runs the text probe,
   masks a conversation and judges it. Without `--real`, the source, the person (`@exemplo.invalid`) and the
-  conversation are demo ones. With `--real`, the source is the one from the `telemetria` key and the person is one from
+  conversation are demo ones. With `--real`, the source is the one from the `telemetry` key and the person is one from
   the registry (`roster.file`, outside git): the identity never shows on screen. The judge is the demo one
-  (`sintetico`), the operator's session (`sessao`: stops after the dossier, and `fechar --pasta <dir>` consolidates) or
-  the model through the company account (`api`: the `modelo` key, with the credential in the environment variable it
+  (`synthetic`), the operator's session (`session`: stops after the dossier, and `close --folder <dir>` consolidates)
+  or the model through the company account (`api`: the `model` key, with the credential in the environment variable it
   names);
-- `fechar --pasta <dir>`: the end of the `sessao` mode.
+- `close --folder <dir>`: the end of the `session` mode.
 
-All output comes from `plataforma/pessoas/textos/<idioma>.json`, by the configuration's `idioma` key. Exits with 0 when
+All output comes from `plataforma/pessoas/textos/<idioma>.json`, by the configuration's `language` key. Exits with 0 when
 it passes, 1 when there is an error and 2 when something that is still `A_CONFIRMAR` is missing.
 """
 
@@ -38,9 +38,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[3]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
-for _p in (PESSOAS, RAIZ / "plataforma"):
+ROOT = Path(__file__).resolve().parents[3]
+PEOPLE = ROOT / "plataforma" / "pessoas"
+for _p in (PEOPLE, ROOT / "plataforma"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
@@ -56,13 +56,13 @@ from fontes import configuracao as fontes_configuracao  # noqa: E402
 from fontes import interface, sonda  # noqa: E402
 from fontes import telemetria as fonte_telemetria  # noqa: E402
 
-ESQUEMA = "people-config/1"
-EM_ABERTO = "A_CONFIRMAR"
-HORARIOS = ("PAUSED", "UNPAUSED")
-GENERICO = fontes_configuracao.GENERIC
-# the text fields of each section; `A_CONFIRMAR` is accepted and goes to the list of what is open. `telemetria` and
+SCHEMA = "people-config/1"
+TO_CONFIRM = "A_CONFIRMAR"
+PAUSE_STATUSES = ("PAUSED", "UNPAUSED")
+GENERIC = fontes_configuracao.GENERIC
+# the text fields of each section; `A_CONFIRMAR` is accepted and goes to the list of what is open. `telemetry` and
 # `model` have the format of the pieces the job reads and are checked by them
-TEXTOS_DA_SECAO = {
+SECTION_TEXT_FIELDS = {
     "platform": ("profile", "service_identity", "schema", "secret_store", "salt_key"),
     "telemetry": (),
     "telemetry_origin": ("where", "access"),
@@ -72,602 +72,607 @@ TEXTOS_DA_SECAO = {
     "job": ("schedule",),
     "dashboard": ("where",),
 }
-ARQUIVOS_DO_JOB = ("roster", "telemetry", "model")
-JUIZES = ("sintetico", "sessao", "api")
-# the fields without which the job cannot be deployed (`para-job` does not build the parameters with one of them open).
+JOB_FILES = ("roster", "telemetry", "model")
+JUDGES = ("synthetic", "session", "api")
+# the fields without which the job cannot be deployed (`for-job` does not build the parameters with one of them open).
 # Those of the registry, the telemetry and the model are only required when collection or the `api` mode is on
-CAMPOS_DO_JOB = ("platform.schema", "platform.secret_store", "platform.salt_key", "mask.terms_file_in_job",
-                 "mask.local_list_in_job", "platform.model_key", "model.provider", "telemetry.mapping",
-                 *(f"job.files.{a}" for a in ARQUIVOS_DO_JOB))
+JOB_FIELDS = ("platform.schema", "platform.secret_store", "platform.salt_key", "mask.terms_file_in_job",
+              "mask.local_list_in_job", "platform.model_key", "model.provider", "telemetry.mapping",
+              *(f"job.files.{a}" for a in JOB_FILES))
 # the forbidden-terms file the job reads (`--forbidden-terms`); the same schema as the job's entry point
-ESQUEMA_TERMOS = "forbidden-terms/1"
+TERMS_SCHEMA = "forbidden-terms/1"
 
 # the demo: none of this is anyone's data
-IDENTIDADE_DEMO = "pessoa-demo@exemplo.invalid"
-SESSAO_DEMO = "sessao-demo-1"
-SAL_DEMO = b"sal-de-demonstracao-da-verificacao"
-FECHADAS_ATE = "2026-11-03T00:00:00Z"
-SEM_SEGUNDA = "verificacao"
-# the real verification's window without `--inicio`/`--fim`: the last days up to now
-DIAS_DA_JANELA = 30
+DEMO_IDENTITY = "pessoa-demo@exemplo.invalid"
+DEMO_SESSION = "sessao-demo-1"
+DEMO_SALT = b"sal-de-demonstracao-da-verificacao"
+CLOSED_UNTIL = "2026-11-03T00:00:00Z"
+NO_SECOND_READING = "verificacao"
+# the real verification's window without `--start`/`--end`: the last days up to now
+WINDOW_DAYS = 30
 
 
 # ------------------------------------------------------------------------------------------------ the configuration
 
-def ler(caminho) -> dict:
-    return json.loads(Path(caminho).read_bytes().decode("utf-8"))
+def read(path) -> dict:
+    return json.loads(Path(path).read_bytes().decode("utf-8"))
 
 
-def idioma_de(config) -> str:
+def language_of(config) -> str:
     v = config.get("language", textos.DEFAULT) if isinstance(config, dict) else textos.DEFAULT
     return v if v in textos.LANGUAGES else textos.DEFAULT
 
 
 # phase 7 critique: the token formats the mask does not mark as a credential (the fine-grained token of the source
 # repository, `<prefixo>_pat_…`; the data platform's one in uppercase, `DAPI…`) and the long hexadecimal key (40 or more)
-SEGREDO_CRU = re.compile(r"(?i)(?<![A-Za-z0-9])(?:[a-z]+_pat_|dapi)[A-Za-z0-9_-]{16,}"
-                         r"|(?<![0-9A-Fa-f])[0-9A-Fa-f]{40,}(?![0-9A-Fa-f])")
+RAW_SECRET = re.compile(r"(?i)(?<![A-Za-z0-9])(?:[a-z]+_pat_|dapi)[A-Za-z0-9_-]{16,}"
+                        r"|(?<![0-9A-Fa-f])[0-9A-Fa-f]{40,}(?![0-9A-Fa-f])")
 # a key name that signals a secret, inside a nested value (`modelo.cabecalhos.x-api-key`); `var_*` and
 # `variavel_*` are environment variable names, and pass
-NOME_DE_SEGREDO = re.compile(r"(?i)token|senha|segredo|secret|password|passwd|pwd|chave|key|credencia|credential|"
-                             r"auth|cookie|bearer")
+SECRET_NAME = re.compile(r"(?i)token|senha|segredo|secret|password|passwd|pwd|chave|key|credencia|credential|"
+                         r"auth|cookie|bearer")
 
 
-def _parece_segredo(valor: str) -> bool:
+def _looks_secret(value: str) -> bool:
     """A value the mask replaces with `[credencial]` (a key, a token, a password) or that has the format of a raw
-    token (`SEGREDO_CRU`): the secret never stays here."""
-    return "[credencial]" in mascara.Mask().text(valor) or bool(SEGREDO_CRU.search(valor))
+    token (`RAW_SECRET`): the secret never stays here."""
+    return "[credencial]" in mascara.Mask().text(value) or bool(RAW_SECRET.search(value))
 
 
-def _texto_ok(valor, campo: str, idioma: str, erros: list, abertos: list) -> None:
-    if valor == EM_ABERTO:
-        abertos.append(campo)
-    elif not isinstance(valor, str) or not valor.strip():
-        erros.append(textos.text("configurar.erro.texto", idioma, campo=campo))
-    elif _parece_segredo(valor):
-        erros.append(textos.text("configurar.erro.segredo", idioma, campo=campo))
+def _check_text(value, field: str, language: str, errors: list, open_fields: list) -> None:
+    if value == TO_CONFIRM:
+        open_fields.append(field)
+    elif not isinstance(value, str) or not value.strip():
+        errors.append(textos.text("configurar.erro.texto", language, campo=field))
+    elif _looks_secret(value):
+        errors.append(textos.text("configurar.erro.segredo", language, campo=field))
 
 
-def telemetria_ligada(config) -> bool:
+def telemetry_on(config) -> bool:
     """Collection through telemetry is chosen: the adapter is stated (and not open)."""
     tel = config.get("telemetry") if isinstance(config, dict) else None
-    return isinstance(tel, dict) and tel.get("adapter") not in (None, EM_ABERTO)
+    return isinstance(tel, dict) and tel.get("adapter") not in (None, TO_CONFIRM)
 
 
-def modo_api(config) -> bool:
+def api_mode(config) -> bool:
     mod = config.get("model") if isinstance(config, dict) else None
     return isinstance(mod, dict) and mod.get("mode") == "api"
 
 
-def _segredos_em(valor, campo: str, idioma: str, erros: list, nomes: bool = True, aninhado: bool = False) -> None:
+def _secrets_in(value, field: str, language: str, errors: list, check_names: bool = True,
+                nested: bool = False) -> None:
     """Checks the whole value, at any level (phase 7 critique: before, only the first-level texts): text that looks
-    like a secret, a key that looks like a secret (reported as `<chave>`, without the value) and, with `nomes`, below
-    the first level, a key with a secret's name and a text as its value (`cabecalhos.x-api-key`). The first level has
-    the name check of its own piece."""
-    erro = lambda c: erros.append(textos.text("configurar.erro.segredo", idioma, campo=c))  # noqa: E731
-    if isinstance(valor, str):
-        if _parece_segredo(valor):
-            erro(campo)
-    elif isinstance(valor, list):
-        for i, v in enumerate(valor):
-            _segredos_em(v, f"{campo}[{i}]", idioma, erros, nomes, aninhado)
-    elif isinstance(valor, dict):
-        for k in sorted(valor, key=str):
-            v, chave = valor[k], str(k)
-            if _parece_segredo(chave):
-                erro(f"{campo}.<chave>")
+    like a secret, a key that looks like a secret (reported as `<chave>`, without the value) and, with `check_names`,
+    below the first level, a key with a secret's name and a text as its value (`cabecalhos.x-api-key`). The first level
+    has the name check of its own piece."""
+    flag = lambda c: errors.append(textos.text("configurar.erro.segredo", language, campo=c))  # noqa: E731
+    if isinstance(value, str):
+        if _looks_secret(value):
+            flag(field)
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            _secrets_in(v, f"{field}[{i}]", language, errors, check_names, nested)
+    elif isinstance(value, dict):
+        for k in sorted(value, key=str):
+            v, key = value[k], str(k)
+            if _looks_secret(key):
+                flag(f"{field}.<chave>")
                 continue
-            sub = f"{campo}.{chave}"
-            if nomes and aninhado and isinstance(v, str) and v.strip() and NOME_DE_SEGREDO.search(chave) \
-                    and not chave.lower().startswith(("var_", "variavel_")):
-                erro(sub)
+            sub = f"{field}.{key}"
+            if check_names and nested and isinstance(v, str) and v.strip() and SECRET_NAME.search(key) \
+                    and not key.lower().startswith(("var_", "variavel_")):
+                flag(sub)
                 continue
-            _segredos_em(v, sub, idioma, erros, nomes, True)
+            _secrets_in(v, sub, language, errors, check_names, True)
 
 
-def _conferir_telemetria(tel: dict, idioma: str, erros: list, abertos: list) -> None:
-    """The `telemetria` section in the format the job reads (`fontes/configuracao.conferir`); the generic adapter's
+def _check_telemetry(tel: dict, language: str, errors: list, open_fields: list) -> None:
+    """The `telemetry` section in the format the job reads (`fontes/configuracao.check`); the generic adapter's
     mapping by `telemetry-mapping/1` when it comes whole, or the path of its file (relative to the configuration)."""
-    if tel.get("adapter") == EM_ABERTO:
-        abertos.append("telemetry.adapter")
+    if tel.get("adapter") == TO_CONFIRM:
+        open_fields.append("telemetry.adapter")
         return
     try:
-        c = fontes_configuracao.check(tel, idioma)
+        c = fontes_configuracao.check(tel, language)
     except fontes_configuracao.ConfigRejected as e:
-        erros.append(textos.text("configurar.erro.telemetria", idioma, motivo=str(e)))
+        errors.append(textos.text("configurar.erro.telemetria", language, motivo=str(e)))
         return
-    _segredos_em(c["params"], "telemetry.params", idioma, erros)
-    if c["adapter"] != GENERICO:
+    _secrets_in(c["params"], "telemetry.params", language, errors)
+    if c["adapter"] != GENERIC:
         return
-    mapa = c["mapping"]
-    if mapa == EM_ABERTO:
-        abertos.append("telemetry.mapping")
-    elif isinstance(mapa, dict):
+    mapping = c["mapping"]
+    if mapping == TO_CONFIRM:
+        open_fields.append("telemetry.mapping")
+    elif isinstance(mapping, dict):
         # the mapping goes whole into the telemetry file: the values are checked (its names are field names)
-        _segredos_em(mapa, "telemetry.mapping", idioma, erros, nomes=False)
+        _secrets_in(mapping, "telemetry.mapping", language, errors, check_names=False)
         from monitoramento.adaptadores import generico
         try:
-            generico.check_mapping(mapa)
+            generico.check_mapping(mapping)
         except generico.MappingRejected as e:  # the message names the key, never a value
-            erros.append(textos.text("configurar.erro.mapeamento", idioma, motivo=str(e)))
+            errors.append(textos.text("configurar.erro.mapeamento", language, motivo=str(e)))
         else:
             # merge finding: without the surface, the conversation is not in the judge's format and silently drops out of the load
-            if not mapa.get("surface"):
-                erros.append(textos.text("configurar.erro.mapeamento", idioma,
-                                          motivo=textos.text("configurar.erro.mapeamento_sem_superficie", idioma)))
-    elif not isinstance(mapa, str) or not mapa.strip():
-        erros.append(textos.text("configurar.erro.mapeamento", idioma,
-                                  motivo=textos.text("configurar.erro.mapeamento_objeto_ou_arquivo", idioma)))
+            if not mapping.get("surface"):
+                errors.append(textos.text("configurar.erro.mapeamento", language,
+                                           motivo=textos.text("configurar.erro.mapeamento_sem_superficie", language)))
+    elif not isinstance(mapping, str) or not mapping.strip():
+        errors.append(textos.text("configurar.erro.mapeamento", language,
+                                   motivo=textos.text("configurar.erro.mapeamento_objeto_ou_arquivo", language)))
 
 
-def _conferir_modelo(mod: dict, idioma: str, erros: list, abertos: list) -> None:
+def _check_model(mod: dict, language: str, errors: list, open_fields: list) -> None:
     """The `model` section via `modelo.check_config` and, in `api` mode, via the provider's adapter (built without
     calling anything)."""
     if mod.get("mode") not in modelo_mod.MODES:
-        erros.append(textos.text("configurar.erro.modelo_modo", idioma))
+        errors.append(textos.text("configurar.erro.modelo_modo", language))
         return
     if mod["mode"] == "api":
-        if mod.get("provider") == EM_ABERTO:
-            abertos.append("model.provider")
+        if mod.get("provider") == TO_CONFIRM:
+            open_fields.append("model.provider")
             return
         if not isinstance(mod.get("provider"), str) or not mod["provider"].strip():
-            erros.append(textos.text("configurar.erro.modelo_provedor", idioma))
+            errors.append(textos.text("configurar.erro.modelo_provedor", language))
             return
-    _segredos_em({k: v for k, v in mod.items() if k not in ("mode", "provider")}, "model", idioma, erros)
+    _secrets_in({k: v for k, v in mod.items() if k not in ("mode", "provider")}, "model", language, errors)
     try:
         c = modelo_mod.check_config(mod)
         if c["mode"] == "api":
             modelo_mod.load_adapter(c["provider"], c)
     except ValueError as e:  # the texts of the model and of the adapters never carry a value
-        erros.append(textos.text("configurar.erro.modelo", idioma, motivo=str(e)))
+        errors.append(textos.text("configurar.erro.modelo", language, motivo=str(e)))
 
 
-def _conferir_arquivos_do_job(config: dict, job: dict, idioma: str, erros: list, abertos: list) -> None:
+def _check_job_files(config: dict, job: dict, language: str, errors: list, open_fields: list) -> None:
     """The paths, in the place the job reads and outside git, of the files the admin saves: the registry and the
     telemetry with collection on, the model in `api` mode. Null when not used."""
-    arqs = job.get("files")
-    if not isinstance(arqs, dict) or set(arqs) != set(ARQUIVOS_DO_JOB):
-        erros.append(textos.text("configurar.erro.arquivos_do_job", idioma, campos=", ".join(ARQUIVOS_DO_JOB)))
+    files = job.get("files")
+    if not isinstance(files, dict) or set(files) != set(JOB_FILES):
+        errors.append(textos.text("configurar.erro.arquivos_do_job", language, campos=", ".join(JOB_FILES)))
         return
-    precisa = {"roster": telemetria_ligada(config), "telemetry": telemetria_ligada(config),
-               "model": modo_api(config)}
-    for nome in ARQUIVOS_DO_JOB:
-        campo = f"job.files.{nome}"
-        if arqs[nome] is None:
-            if precisa[nome]:
-                erros.append(textos.text("configurar.erro.arquivo_no_job", idioma, campo=campo))
+    required = {"roster": telemetry_on(config), "telemetry": telemetry_on(config),
+                "model": api_mode(config)}
+    for name in JOB_FILES:
+        field = f"job.files.{name}"
+        if files[name] is None:
+            if required[name]:
+                errors.append(textos.text("configurar.erro.arquivo_no_job", language, campo=field))
         else:
-            _texto_ok(arqs[nome], campo, idioma, erros, abertos)
+            _check_text(files[name], field, language, errors, open_fields)
 
 
-def conferir_configuracao(config) -> tuple[list[str], list[str]]:
+def check_config(config) -> tuple[list[str], list[str]]:
     """(errors, open). The errors already come in the configuration's language; the open fields are the names, in order."""
-    idioma = idioma_de(config)
-    if not isinstance(config, dict) or config.get("schema") != ESQUEMA:
-        return [textos.text("configurar.erro.esquema", idioma, esquema=ESQUEMA)], []
-    erros: list[str] = []
-    abertos: list[str] = []
+    language = language_of(config)
+    if not isinstance(config, dict) or config.get("schema") != SCHEMA:
+        return [textos.text("configurar.erro.esquema", language, esquema=SCHEMA)], []
+    errors: list[str] = []
+    open_fields: list[str] = []
     if config.get("language", textos.DEFAULT) not in textos.LANGUAGES:
-        erros.append(textos.text("configurar.erro.idioma", idioma))
-    secoes = {}
-    for secao, campos in TEXTOS_DA_SECAO.items():
-        s = config.get(secao)
+        errors.append(textos.text("configurar.erro.idioma", language))
+    sections = {}
+    for section, fields in SECTION_TEXT_FIELDS.items():
+        s = config.get(section)
         if not isinstance(s, dict):
-            erros.append(textos.text("configurar.erro.secao", idioma, campo=secao))
+            errors.append(textos.text("configurar.erro.secao", language, campo=section))
             continue
-        secoes[secao] = s
-        for campo in campos:
-            _texto_ok(s.get(campo), f"{secao}.{campo}", idioma, erros, abertos)
-    if "telemetry" in secoes:
-        _conferir_telemetria(secoes["telemetry"], idioma, erros, abertos)
-    if "model" in secoes:
-        _conferir_modelo(secoes["model"], idioma, erros, abertos)
-        if modo_api(config) and "platform" in secoes:  # the model's credential comes from the vault, by the key's name
-            _texto_ok(secoes["platform"].get("model_key"), "platform.model_key", idioma, erros,
-                      abertos)
-    cad = secoes.get("roster")
-    if cad is not None:
+        sections[section] = s
+        for field in fields:
+            _check_text(s.get(field), f"{section}.{field}", language, errors, open_fields)
+    if "telemetry" in sections:
+        _check_telemetry(sections["telemetry"], language, errors, open_fields)
+    if "model" in sections:
+        _check_model(sections["model"], language, errors, open_fields)
+        if api_mode(config) and "platform" in sections:  # the model's credential comes from the vault, by the key's name
+            _check_text(sections["platform"].get("model_key"), "platform.model_key", language, errors,
+                        open_fields)
+    roster = sections.get("roster")
+    if roster is not None:
         # phase 5 critique: the job suppresses only below `agregados.K`; a larger minimum would be a promise it does not
         # keep. Until the job reads the value (phase 8), only K passes
-        k = cad.get("min_group_size")
+        k = roster.get("min_group_size")
         if isinstance(k, bool) or not isinstance(k, int) or k != agregados.K:
-            erros.append(textos.text("configurar.erro.grupo_minimo", idioma, k=agregados.K))
-        if cad.get("file") is not None:  # the registry on the configurer's machine, for the real verification
-            _texto_ok(cad["file"], "roster.file", idioma, erros, abertos)
-    masc = secoes.get("mask")
-    if masc is not None:
-        termos = masc.get("forbidden_terms")
-        if not isinstance(termos, list) or not all(isinstance(t, str) and t.strip() for t in termos):
-            erros.append(textos.text("configurar.erro.termos", idioma))
-        elif termos:  # phase 5 critique: the terms reach the job through a file outside git, in the place it reads
-            arquivo = masc.get("terms_file_in_job")
-            if arquivo != EM_ABERTO and (not isinstance(arquivo, str) or not arquivo.strip()):
-                erros.append(textos.text("configurar.erro.arquivo_dos_termos", idioma,
-                                          campo="mask.terms_file_in_job"))
+            errors.append(textos.text("configurar.erro.grupo_minimo", language, k=agregados.K))
+        if roster.get("file") is not None:  # the registry on the configurer's machine, for the real verification
+            _check_text(roster["file"], "roster.file", language, errors, open_fields)
+    mask_cfg = sections.get("mask")
+    if mask_cfg is not None:
+        terms = mask_cfg.get("forbidden_terms")
+        if not isinstance(terms, list) or not all(isinstance(t, str) and t.strip() for t in terms):
+            errors.append(textos.text("configurar.erro.termos", language))
+        elif terms:  # phase 5 critique: the terms reach the job through a file outside git, in the place it reads
+            terms_file = mask_cfg.get("terms_file_in_job")
+            if terms_file != TO_CONFIRM and (not isinstance(terms_file, str) or not terms_file.strip()):
+                errors.append(textos.text("configurar.erro.arquivo_dos_termos", language,
+                                           campo="mask.terms_file_in_job"))
             else:
-                _texto_ok(arquivo, "mask.terms_file_in_job", idioma, erros, abertos)
+                _check_text(terms_file, "mask.terms_file_in_job", language, errors, open_fields)
         # phase 7 critique: the local list reaches the job through a copy in the volume it reads (`--local-list`); with
         # collection on, the path is required. The content has names and does not go through the conversation
-        lista = masc.get("local_list_in_job")
-        if lista is None:
-            if telemetria_ligada(config):
-                erros.append(textos.text("configurar.erro.lista_no_job", idioma, campo="mask.local_list_in_job"))
+        local_list = mask_cfg.get("local_list_in_job")
+        if local_list is None:
+            if telemetry_on(config):
+                errors.append(textos.text("configurar.erro.lista_no_job", language, campo="mask.local_list_in_job"))
         else:
-            _texto_ok(lista, "mask.local_list_in_job", idioma, erros, abertos)
+            _check_text(local_list, "mask.local_list_in_job", language, errors, open_fields)
     if not isinstance(config.get("individual_texts"), bool):
-        erros.append(textos.text("configurar.erro.textos_individuais", idioma))
-    job = secoes.get("job")
+        errors.append(textos.text("configurar.erro.textos_individuais", language))
+    job = sections.get("job")
     if job is not None:
-        if job.get("pause_status") not in HORARIOS:
-            erros.append(textos.text("configurar.erro.horario", idioma))
-        _conferir_arquivos_do_job(config, job, idioma, erros, abertos)
-    return erros, sorted(abertos)
+        if job.get("pause_status") not in PAUSE_STATUSES:
+            errors.append(textos.text("configurar.erro.horario", language))
+        _check_job_files(config, job, language, errors, open_fields)
+    return errors, sorted(open_fields)
 
 
-def do_job_em_aberto(config) -> list[str]:
+def open_job_fields(config) -> list[str]:
     """The open fields without which the job cannot be deployed: the schema, the vault, the salt key, the terms file
-    and, with collection or `api` mode on, what they require. With one of them open, `para-job` does not build the
+    and, with collection or `api` mode on, what they require. With one of them open, `for-job` does not build the
     parameters."""
-    _, abertos = conferir_configuracao(config)
-    return [c for c in abertos if c in CAMPOS_DO_JOB]
+    _, open_fields = check_config(config)
+    return [c for c in open_fields if c in JOB_FIELDS]
 
 
-def _nome_do_schema(schema: str) -> tuple[str | None, str]:
+def _schema_name(schema: str) -> tuple[str | None, str]:
     """(the top level, the schema): the two-level platform has the name `<nível de cima>.<schema>`."""
-    cima, ponto, baixo = schema.partition(".")
-    return (cima, baixo) if ponto else (None, schema)
+    top, dot, bottom = schema.partition(".")
+    return (top, bottom) if dot else (None, schema)
 
 
-def telemetria_do_job(config: dict, base=None) -> dict:
+def job_telemetry(config: dict, base=None) -> dict:
     """The content of the telemetry file the job reads (`--telemetry`): `{adapter, params, mapping}`, with
     the generic adapter's mapping already inside (its file read from `base`, the configuration folder), so the admin
     saves a single file. If it cannot be read, `ValueError` (the message only has the type)."""
     tel = config["telemetry"]
-    mapa = tel.get("mapping")
-    if isinstance(mapa, str):
-        caminho = Path(mapa)
-        if not caminho.is_absolute() and base is not None:
-            caminho = Path(base) / caminho
+    mapping = tel.get("mapping")
+    if isinstance(mapping, str):
+        path = Path(mapping)
+        if not path.is_absolute() and base is not None:
+            path = Path(base) / path
         try:
-            mapa = json.loads(caminho.read_bytes().decode("utf-8"))
+            mapping = json.loads(path.read_bytes().decode("utf-8"))
         except (OSError, ValueError) as e:
             raise ValueError(type(e).__name__) from None
-    return {"adapter": tel["adapter"], "params": dict(tel.get("params") or {}), "mapping": mapa}
+    return {"adapter": tel["adapter"], "params": dict(tel.get("params") or {}), "mapping": mapping}
 
 
-def para_job(config, base=None) -> dict:
-    """From a configuration that passed `conferir_configuracao`, with no job field open (`do_job_em_aberto`):
+def for_job(config, base=None) -> dict:
+    """From a configuration that passed `check_config`, with no job field open (`open_job_fields`):
     - `config`: the keys of `job._config` (the language, the individual texts and the discovery terms);
-    - `variaveis`: the deployment's ones, fixed in it (the schema, the names of the vault and of the salt and model
+    - `variables`: the deployment's ones, fixed in it (the schema, the names of the vault and of the salt and model
       keys, the paths of the files in the volume, the individual texts, the language and the schedule). Empty leaves
       the piece out;
-    - `parametros`: the same values, as the job's entry point receives them;
-    - `arquivo_dos_termos`, `arquivo_da_telemetria` and `arquivo_do_modelo`: the path and the content the admin saves
+    - `parameters`: the same values, as the job's entry point receives them;
+    - `pause_status`: the job's schedule state;
+    - `terms_file`, `telemetry_file` and `model_file`: `{path, content}`, what the admin saves
       in the place the job reads, outside git; null when the piece is out. None carries a secret;
-    - `arquivo_do_cadastro`: only the path in the volume and where to copy from (`roster.file`); the content has
+    - `roster_file`: only the path in the volume and where to copy from (`roster.file`, in `copy_from`); the content has
       identities and does not go through the conversation;
-    - `arquivo_da_lista_local` (with collection on; phase 7 critique): likewise, only the path in the volume
+    - `local_list_file` (with collection on; phase 7 critique): likewise, only the path in the volume
       (`mask.local_list_in_job`, the `local_list` variable) and where to copy from (`mask.local_list`). In the job,
       the list goes to the mask (the names) and to the leftover check.
     `base` is the configuration folder (the mapping's relative path starts from it)."""
-    plat, masc, arqs = config["platform"], config["mask"], config["job"]["files"]
-    termos = list(masc["forbidden_terms"])
+    plat, mask_cfg, files = config["platform"], config["mask"], config["job"]["files"]
+    terms = list(mask_cfg["forbidden_terms"])
     job = {"language": config.get("language", textos.DEFAULT), "individual_texts": config["individual_texts"]}
-    if termos:
-        job["discovery"] = {"forbidden_terms": termos}
-    coleta, api = telemetria_ligada(config), modo_api(config)
-    cima, schema = _nome_do_schema(plat["schema"])
-    arquivo = masc["terms_file_in_job"] if termos else ""
-    lista = masc.get("local_list_in_job") if coleta else None
-    variaveis = {**({"catalog": cima} if cima else {}), "schema": schema, "secret_store": plat["secret_store"],
-                 "salt_key": plat["salt_key"], "forbidden_terms": arquivo,
-                 "roster": arqs["roster"] or "", "telemetry": arqs["telemetry"] if coleta else "",
-                 "local_list": lista or "",
-                 "model": arqs["model"] if api else "", "model_key": plat["model_key"] if api else "",
+    if terms:
+        job["discovery"] = {"forbidden_terms": terms}
+    collecting, api = telemetry_on(config), api_mode(config)
+    top, schema = _schema_name(plat["schema"])
+    terms_file = mask_cfg["terms_file_in_job"] if terms else ""
+    local_list = mask_cfg.get("local_list_in_job") if collecting else None
+    variables = {**({"catalog": top} if top else {}), "schema": schema, "secret_store": plat["secret_store"],
+                 "salt_key": plat["salt_key"], "forbidden_terms": terms_file,
+                 "roster": files["roster"] or "", "telemetry": files["telemetry"] if collecting else "",
+                 "local_list": local_list or "",
+                 "model": files["model"] if api else "", "model_key": plat["model_key"] if api else "",
                  "individual_texts": "sim" if config["individual_texts"] else "nao", "language": job["language"],
                  "pause_status": config["job"]["pause_status"]}
-    parametros = []
-    for nome in ("catalog", "schema", "secret_store", "salt_key", "forbidden_terms", "roster", "telemetry",
+    parameters = []
+    for name in ("catalog", "schema", "secret_store", "salt_key", "forbidden_terms", "roster", "telemetry",
                  "local_list", "model", "model_key", "individual_texts", "language"):
-        if nome in variaveis and (variaveis[nome] or nome == "forbidden_terms"):
-            parametros += ["--" + nome.replace("_", "-"), variaveis[nome]]
-    return {"config": job, "variaveis": variaveis, "parametros": parametros, "horario": config["job"]["pause_status"],
-            "arquivo_dos_termos": {"caminho": arquivo, "conteudo": {"schema": ESQUEMA_TERMOS, "terms": termos}}
-            if termos else None,
-            "arquivo_da_telemetria": {"caminho": arqs["telemetry"], "conteudo": telemetria_do_job(config, base)}
-            if coleta else None,
-            "arquivo_do_modelo": {"caminho": arqs["model"], "conteudo": dict(config["model"])} if api else None,
-            "arquivo_do_cadastro": {"caminho": arqs["roster"], "copiar_de": config["roster"].get("file")}
-            if arqs["roster"] else None,
-            "arquivo_da_lista_local": {"caminho": lista, "copiar_de": masc.get("local_list")} if lista else None}
+        if name in variables and (variables[name] or name == "forbidden_terms"):
+            parameters += ["--" + name.replace("_", "-"), variables[name]]
+    return {"config": job, "variables": variables, "parameters": parameters,
+            "pause_status": config["job"]["pause_status"],
+            "terms_file": {"path": terms_file, "content": {"schema": TERMS_SCHEMA, "terms": terms}}
+            if terms else None,
+            "telemetry_file": {"path": files["telemetry"], "content": job_telemetry(config, base)}
+            if collecting else None,
+            "model_file": {"path": files["model"], "content": dict(config["model"])} if api else None,
+            "roster_file": {"path": files["roster"], "copy_from": config["roster"].get("file")}
+            if files["roster"] else None,
+            "local_list_file": {"path": local_list, "copy_from": mask_cfg.get("local_list")} if local_list else None}
 
 
 # ------------------------------------------------------------------------------------------------ the demo
 
-def conversa_demo() -> list[dict]:
+def demo_conversation() -> list[dict]:
     """A fictitious conversation, in `conversation/2`, unmasked: the person asks for a summary, the assistant delivers it
     and she asks for a check. The demo e-mail is in the text for the mask to replace."""
-    cab = {"schema": contrato.SCHEMA_1, "type": "cabecalho",
-           "key": {"claude_session": SESSAO_DEMO, "surface": "code", "source_level": "N2",
-                   "window": {"start": "2026-11-02T10:00:00Z", "end": "2026-11-02T10:30:00Z"}},
-           "subagents": [], "missing": [], "gaps": [], "warnings": []}
-    falas = [("mensagem_pessoa", "Monte o resumo semanal da planilha de pedidos e me mostre antes de mandar para "
-                                 f"{IDENTIDADE_DEMO}."),
+    header = {"schema": contrato.SCHEMA_1, "type": "cabecalho",
+              "key": {"claude_session": DEMO_SESSION, "surface": "code", "source_level": "N2",
+                      "window": {"start": "2026-11-02T10:00:00Z", "end": "2026-11-02T10:30:00Z"}},
+              "subagents": [], "missing": [], "gaps": [], "warnings": []}
+    turns = [("mensagem_pessoa", "Monte o resumo semanal da planilha de pedidos e me mostre antes de mandar para "
+                                 f"{DEMO_IDENTITY}."),
              ("mensagem_condutor", "Pronto: o resumo tem três linhas, com o total no fim. Quer que eu mande?"),
              ("mensagem_pessoa", "Antes de mandar, confira o total da segunda linha contra a planilha.")]
-    eventos = []
-    for n, (tipo, texto) in enumerate(falas, 1):
-        ev = {"id": f"E{n:04d}", "type": tipo, "at": f"2026-11-02T10:{n:02d}:00Z", "text": texto}
-        if tipo == "mensagem_pessoa":
+    events = []
+    for n, (kind, text) in enumerate(turns, 1):
+        ev = {"id": f"E{n:04d}", "type": kind, "at": f"2026-11-02T10:{n:02d}:00Z", "text": text}
+        if kind == "mensagem_pessoa":
             ev["via"] = "chat"
-        eventos.append(ev)
-    return contrato.convert_1_to_2([cab] + eventos, {
+        events.append(ev)
+    return contrato.convert_1_to_2([header] + events, {
         "bep": "nao", "rung": None, "surface": "code",
         "source": {"type": "sintetico", "adapter": "sintetico", "adapter_version": "1"}})
 
 
-class FonteDemo(interface.Source):
+class DemoSource(interface.Source):
     """The demo source: a closed session of the demo person."""
 
     NAME = "demo"
     TYPE = "sintetico"
     FILTERS_BY_USER = "sim"
 
-    def list_sessions(self, janela, identidades):
-        if IDENTIDADE_DEMO not in {i.lower() for i in identidades}:
+    def list_sessions(self, window, identities):
+        if DEMO_IDENTITY not in {i.lower() for i in identities}:
             return []
-        return [{"session": SESSAO_DEMO, "identity": IDENTIDADE_DEMO, "surface": "code",
+        return [{"session": DEMO_SESSION, "identity": DEMO_IDENTITY, "surface": "code",
                  "start": "2026-11-02T10:00:00Z", "end": "2026-11-02T10:30:00Z"}]
 
-    def fetch_conversation(self, sessao):
-        return conversa_demo()
+    def fetch_conversation(self, session):
+        return demo_conversation()
 
 
-def julgamento_sintetico(pasta: Path, dossie: dict, idioma: str) -> dict:
+def synthetic_judgment(folder: Path, dossier: dict, language: str) -> dict:
     """The demo judgment of a dossier: every behavior `na` (`nao_julgavel`), quoting the person's first speech in
     full. Passes the judge's validator; does not count as a measurement."""
-    eventos = jp.read_events(pasta)
-    ev = next(e for e in eventos if jp.is_person_message(jp.from_dossier(e)))
-    trecho = jp.common.visible_text(ev)
-    return {"schema": jp.JUDGMENT_SCHEMA, "conversation": dossie["conversation"], "dimension": dossie["dimension"],
-            "reading": dossie["reading"], "catalog_version": dossie["catalog_version"],
-            "judge_version": dossie["judge_version"],
-            "judgments": [{"behavior": c["name"], "finding": textos.text("verificar.achado_sintetico", idioma),
+    events = jp.read_events(folder)
+    ev = next(e for e in events if jp.is_person_message(jp.from_dossier(e)))
+    excerpt = jp.common.visible_text(ev)
+    return {"schema": jp.JUDGMENT_SCHEMA, "conversation": dossier["conversation"], "dimension": dossier["dimension"],
+            "reading": dossier["reading"], "catalog_version": dossier["catalog_version"],
+            "judge_version": dossier["judge_version"],
+            "judgments": [{"behavior": c["name"], "finding": textos.text("verificar.achado_sintetico", language),
                            "occurrences": [{"responsible": "pessoa", "verdict": "na", "ref": ev["id"],
                                             "na_reason": "nao_julgavel",
-                                            "quotes": [{"ref": ev["id"], "literal_excerpt": trecho}]}]}
-                          for c in dossie["behaviors"]]}
+                                            "quotes": [{"ref": ev["id"], "literal_excerpt": excerpt}]}]}
+                          for c in dossier["behaviors"]]}
 
 
-def _fechar(pasta: Path, idioma: str, saida: list[str]) -> bool:
-    r = jp.consolidate(pasta, no_second_reading=SEM_SEGUNDA)
+def _close(folder: Path, language: str, output: list[str]) -> bool:
+    r = jp.consolidate(folder, no_second_reading=NO_SECOND_READING)
     if r["status"] != "consolidado":
-        saida.append(textos.text("verificar.fechar_falhou", idioma, situacao=r["status"]))
+        output.append(textos.text("verificar.fechar_falhou", language, situacao=r["status"]))
         return False
     return True
 
 
 # ------------------------------------------------------------------------------------------------ the verification
 
-class _Parou(Exception):
+class _Stopped(Exception):
     """The verification stopped: the exit status and the remaining lines."""
 
-    def __init__(self, codigo: int, *linhas: str):
-        super().__init__(codigo)
-        self.codigo, self.linhas = codigo, list(linhas)
+    def __init__(self, code: int, *lines: str):
+        super().__init__(code)
+        self.code, self.lines = code, list(lines)
 
 
-def _janela(janela) -> tuple[str, str]:
-    """(start, end) of the real verification; without a window, the last `DIAS_DA_JANELA` days up to now, in UTC."""
-    if janela:
-        return janela
-    fim = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
-    return (contrato.utc_text(fim - dt.timedelta(days=DIAS_DA_JANELA)), contrato.utc_text(fim))
+def _window(window) -> tuple[str, str]:
+    """(start, end) of the real verification; without a window, the last `WINDOW_DAYS` days up to now, in UTC."""
+    if window:
+        return window
+    end = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+    return (contrato.utc_text(end - dt.timedelta(days=WINDOW_DAYS)), contrato.utc_text(end))
 
 
-def _pessoa_do_cadastro(config: dict, base, identidade, t) -> tuple[dict, int]:
+def _roster_person(config: dict, base, identity, t) -> tuple[dict, int]:
     """(the registry row of the verification's person, how many people are in scope): the one for the given
-    `identidade`, or the first without a deletion request. The identity never goes into a message."""
-    caminho = Path(config["roster"]["file"])
-    if not caminho.is_absolute() and base is not None:
-        caminho = Path(base) / caminho
+    `identity`, or the first without a deletion request. The identity never goes into a message."""
+    path = Path(config["roster"]["file"])
+    if not path.is_absolute() and base is not None:
+        path = Path(base) / path
     try:
-        pessoas = cadastro.check(cadastro.FileRoster(str(caminho)).read())
+        people = cadastro.check(cadastro.FileRoster(str(path)).read())
     except cadastro.RosterRejected as e:  # the message says only the person's position
-        raise _Parou(1, t("verificar.real_cadastro_recusado", motivo=str(e)), t("verificar.falhou", passo=1))
-    no_escopo = [p for p in pessoas if p["erase"] is None]
-    if identidade is None:
-        if not no_escopo:
-            raise _Parou(1, t("verificar.real_cadastro_vazio"), t("verificar.falhou", passo=1))
-        return no_escopo[0], len(no_escopo)
-    chave = identidade.strip().lower()
-    for p in no_escopo:
-        if chave in {x.strip().lower() for x in [p["identity"], *p["other_identities"]]}:
-            return p, len(no_escopo)
-    raise _Parou(1, t("verificar.real_identidade_fora"), t("verificar.falhou", passo=1))
+        raise _Stopped(1, t("verificar.real_cadastro_recusado", motivo=str(e)), t("verificar.falhou", passo=1))
+    in_scope = [p for p in people if p["erase"] is None]
+    if identity is None:
+        if not in_scope:
+            raise _Stopped(1, t("verificar.real_cadastro_vazio"), t("verificar.falhou", passo=1))
+        return in_scope[0], len(in_scope)
+    key = identity.strip().lower()
+    for p in in_scope:
+        if key in {x.strip().lower() for x in [p["identity"], *p["other_identities"]]}:
+            return p, len(in_scope)
+    raise _Stopped(1, t("verificar.real_identidade_fora"), t("verificar.falhou", passo=1))
 
 
-def _coleta_real(config: dict, base, identidade, janela, sal: bytes, saida: list[str], t, idioma: str) -> tuple:
-    """Step 1 with the real source: the source from the `telemetria` key, the text probe on the person and the
+def _real_collection(config: dict, base, identity, window, salt: bytes, output: list[str], t, language: str) -> tuple:
+    """Step 1 with the real source: the source from the `telemetry` key, the text probe on the person and the
     collection of one of her closed conversations. Returns (the conversations, the summary, the registry row, how many
     people in scope)."""
-    faltam = [c for c, falta in (("telemetry.adapter", not telemetria_ligada(config)),
-                                 ("roster.file", config["roster"].get("file") in (None, EM_ABERTO)),
-                                 ("mask.local_list", (config.get("mask") or {}).get("local_list")
-                                  in (None, EM_ABERTO)))
-              if falta]
-    if faltam:
-        raise _Parou(2, t("verificar.real_falta", campos=", ".join(faltam)))
+    missing = [c for c, lacking in (("telemetry.adapter", not telemetry_on(config)),
+                                  ("roster.file", config["roster"].get("file") in (None, TO_CONFIRM)),
+                                  ("mask.local_list", (config.get("mask") or {}).get("local_list")
+                                   in (None, TO_CONFIRM)))
+               if lacking]
+    if missing:
+        raise _Stopped(2, t("verificar.real_falta", campos=", ".join(missing)))
     # phase 7 critique: the local list goes to the mask (the names) and to the leftover check, as in the job; without
     # it, the real conversation would go to the judge with only the default mask
-    caminho = Path(config["mask"]["local_list"])
-    if not caminho.is_absolute() and base is not None:
-        caminho = Path(base) / caminho
+    path = Path(config["mask"]["local_list"])
+    if not path.is_absolute() and base is not None:
+        path = Path(base) / path
     try:
-        lista = fontes_configuracao.read_local_list(caminho)
+        local_list = fontes_configuracao.read_local_list(path)
     except ValueError:
-        raise _Parou(1, t("verificar.lista_local_recusada"), t("verificar.falhou", passo=2))
+        raise _Stopped(1, t("verificar.lista_local_recusada"), t("verificar.falhou", passo=2))
     try:
-        monitor = fontes_configuracao.monitor(config["telemetry"], base, idioma)
+        monitor = fontes_configuracao.monitor(config["telemetry"], base, language)
     except fontes_configuracao.ConfigRejected as e:
-        raise _Parou(1, t("verificar.real_telemetria_recusada", motivo=str(e)), t("verificar.falhou", passo=1))
+        raise _Stopped(1, t("verificar.real_telemetria_recusada", motivo=str(e)), t("verificar.falhou", passo=1))
     except Exception as e:  # a mapping or folder that cannot be read: only the type, never a value
-        raise _Parou(1, t("verificar.real_telemetria_recusada", motivo=type(e).__name__),
-                     t("verificar.falhou", passo=1))
-    pessoa, no_escopo = _pessoa_do_cadastro(config, base, identidade, t)
-    inicio, fim = _janela(janela)
-    proibidos = _com_a_pessoa(lista, pessoa)
+        raise _Stopped(1, t("verificar.real_telemetria_recusada", motivo=type(e).__name__),
+                       t("verificar.falhou", passo=1))
+    person, in_scope = _roster_person(config, base, identity, t)
+    start, end = _window(window)
+    forbidden = _with_person(local_list, person)
     try:
         # phase 7 critique: the probe uses the same identities and the same observation start as the collection
-        r = sonda.probe(monitor, [pessoa["identity"], *pessoa["other_identities"]], inicio, fim, idioma,
-                        since=pessoa.get("since"))
+        r = sonda.probe(monitor, [person["identity"], *person["other_identities"]], start, end, language,
+                        since=person.get("since"))
         if not r["ok"]:
-            raise _Parou(1, t("verificar.sonda", mensagem=r["message"]), t("verificar.falhou", passo=1))
-        fonte = fonte_telemetria.Adapter(monitor)
-        conversas, resumo = interface.collect(fonte, {"start": inicio, "end": fim}, cadastro.IdentityLink([pessoa]), sal,
-                                              None, fim, lista["names"], proibidos)
-    except _Parou:
+            raise _Stopped(1, t("verificar.sonda", mensagem=r["message"]), t("verificar.falhou", passo=1))
+        source = fonte_telemetria.Adapter(monitor)
+        conversations, summary = interface.collect(source, {"start": start, "end": end},
+                                                   cadastro.IdentityLink([person]), salt, None, end,
+                                                   local_list["names"], forbidden)
+    except _Stopped:
         raise
     except Exception as e:  # the source's error may carry an event value: only the type
-        raise _Parou(1, t("verificar.real_fonte_falhou", tipo=type(e).__name__), t("verificar.falhou", passo=1))
-    saida.append(t("verificar.sonda", mensagem=r["message"]))
-    if not conversas and resumo["mask_leftovers"]:
-        raise _Parou(1, t("verificar.mascara_sobras", n=resumo["mask_leftovers"]), t("verificar.falhou", passo=2))
-    return conversas, resumo, pessoa, proibidos, no_escopo
+        raise _Stopped(1, t("verificar.real_fonte_falhou", tipo=type(e).__name__), t("verificar.falhou", passo=1))
+    output.append(t("verificar.sonda", mensagem=r["message"]))
+    if not conversations and summary["mask_leftovers"]:
+        raise _Stopped(1, t("verificar.mascara_sobras", n=summary["mask_leftovers"]), t("verificar.falhou", passo=2))
+    return conversations, summary, person, forbidden, in_scope
 
 
-def _com_a_pessoa(lista: dict, pessoa: dict) -> dict:
+def _with_person(local_list: dict, person: dict) -> dict:
     """The local list plus the identities of the verification's person (phase 7 critique): the whole e-mail and the
-    part before the at sign (`mascara.conferir` looks for both), and her other identities, as a user. In memory only."""
-    ids = [i for i in [pessoa["identity"], *pessoa["other_identities"]] if isinstance(i, str) and i.strip()]
-    return {**lista, "emails": lista["emails"] + [i for i in ids if "@" in i],
-            "users": lista["users"] + [i for i in ids if "@" not in i]}
+    part before the at sign (`mascara.check` looks for both), and her other identities, as a user. In memory only."""
+    ids = [i for i in [person["identity"], *person["other_identities"]] if isinstance(i, str) and i.strip()]
+    return {**local_list, "emails": local_list["emails"] + [i for i in ids if "@" in i],
+            "users": local_list["users"] + [i for i in ids if "@" not in i]}
 
 
-def _juiz_api(config, modelo, conversa: list[dict], pasta: Path, cid: str, idioma: str, t) -> list[str]:
+def _api_judge(config, model, conversation: list[dict], folder: Path, cid: str, language: str, t) -> list[str]:
     """Step 3 through the company account's model (the sessionless judge of phase 4), on the masked conversation."""
-    if modelo is None:
+    if model is None:
         mod = (config or {}).get("model") if isinstance(config, dict) else None
-        if not isinstance(mod, dict) or mod.get("mode") != "api" or mod.get("provider") in (None, EM_ABERTO):
-            raise _Parou(2, t("verificar.juiz_api_sem_modelo"))
+        if not isinstance(mod, dict) or mod.get("mode") != "api" or mod.get("provider") in (None, TO_CONFIRM):
+            raise _Stopped(2, t("verificar.juiz_api_sem_modelo"))
         try:
-            modelo = modelo_mod.connect(mod)
+            model = modelo_mod.connect(mod)
         except ValueError as e:
-            raise _Parou(1, t("verificar.juiz_api_config", motivo=str(e)), t("verificar.falhou", passo=3))
+            raise _Stopped(1, t("verificar.juiz_api_config", motivo=str(e)), t("verificar.falhou", passo=3))
     cm = modelo_mod.check_config((config or {}).get("model") if isinstance(config, dict) else None)
     try:
-        r = mj.judge_conversation(conversa, pasta / cid, cid, modelo, cm["judge_token_budget"], 1,
-                               mj.judge_system_prompt(idioma))
+        r = mj.judge_conversation(conversation, folder / cid, cid, model, cm["judge_token_budget"], 1,
+                               mj.judge_system_prompt(language))
     except modelo_mod.ModelMissingCredential:
-        raise _Parou(1, t("verificar.juiz_api_sem_credencial", variavel=modelo.variable),
-                     t("verificar.falhou", passo=3))
+        raise _Stopped(1, t("verificar.juiz_api_sem_credencial", variavel=model.variable),
+                       t("verificar.falhou", passo=3))
     if r["status"] != "consolidado":
-        raise _Parou(1, t("verificar.juiz_api_parou", situacao=r["status"], chamadas=r["calls"]),
-                     t("verificar.falhou", passo=3))
-    resultado = json.loads((pasta / cid / jp.RESULT_FILE).read_bytes().decode("utf-8"))
+        raise _Stopped(1, t("verificar.juiz_api_parou", situacao=r["status"], chamadas=r["calls"]),
+                       t("verificar.falhou", passo=3))
+    result = json.loads((folder / cid / jp.RESULT_FILE).read_bytes().decode("utf-8"))
     return [t("verificar.juiz_api", chamadas=r["calls"], tokens=r["tokens"],
-              ocorrencias=len(resultado["occurrences"]))]
+              ocorrencias=len(result["occurrences"]))]
 
 
-def verificar(config: dict | None = None, juiz: str = "sintetico", pasta: Path | None = None, *, real: bool = False,
-              base=None, identidade: str | None = None, janela: tuple[str, str] | None = None,
-              modelo=None) -> tuple[int, list[str]]:
+def verify(config: dict | None = None, judge: str = "synthetic", folder: Path | None = None, *, real: bool = False,
+           base=None, identity: str | None = None, window: tuple[str, str] | None = None,
+           model=None) -> tuple[int, list[str]]:
     """(exit status, lines). The sessions, the text probe, the mask and the judge, end to end.
 
     - `real`: the source from the `telemetry` key and a person from `roster.file` (the `identity`, or the first
-      without a deletion request), in the `janela` (start, end; without it, the last 30 days). `base` is the
+      without a deletion request), in the `window` (start, end; without it, the last 30 days). `base` is the
       configuration folder. The salt is new on each verification and never leaves here: the verification's pseudonym
       does not match the tables' one;
-    - `juiz`: `sintetico` (the demo one), `sessao` (stops at the dossier; requires `pasta`, which the session reads) or
-      `api` (the model from the `model` key; in the tests, the given `modelo`, with the stub transport).
-    Without `pasta`, nothing remains: the temporary working folder is removed at the end. With it, the folder remains,
+    - `judge`: `synthetic` (the demo one), `session` (stops at the dossier; requires `folder`, which the session
+      reads) or `api` (the model from the `model` key; in the tests, the given `model`, with the stub transport).
+    Without `folder`, nothing remains: the temporary working folder is removed at the end. With it, the folder remains,
     and, in the real run, the output says the masked conversation is there and that the operator deletes it when done."""
-    if juiz not in JUIZES:
-        raise ValueError(f"juiz: um de {', '.join(JUIZES)}")
-    idioma = idioma_de(config or {})
-    t = lambda chave, **v: textos.text(chave, idioma, **v)  # noqa: E731
-    saida = [t("verificar.titulo", modo=t("verificar.modo_real" if real else "verificar.modo_sintetico"))]
+    if judge not in JUDGES:
+        raise ValueError(f"judge: um de {', '.join(JUDGES)}")
+    language = language_of(config or {})
+    t = lambda key, **v: textos.text(key, language, **v)  # noqa: E731
+    output = [t("verificar.titulo", modo=t("verificar.modo_real" if real else "verificar.modo_sintetico"))]
     try:
-        if juiz == "sessao" and pasta is None:  # phase 7 critique: the temporary folder would be removed before the session reads it
-            raise _Parou(2, t("verificar.sessao_sem_pasta"))
+        if judge == "session" and folder is None:  # phase 7 critique: the temporary folder would be removed before the session reads it
+            raise _Stopped(2, t("verificar.sessao_sem_pasta"))
         if real:
             if not isinstance(config, dict):
-                raise _Parou(2, t("verificar.real_falta", campos="--config"))
-            sal = os.urandom(32)
-            conversas, resumo, pessoa, proibidos, n_pessoas = _coleta_real(config, base, identidade, janela, sal,
-                                                                           saida, t, idioma)
+                raise _Stopped(2, t("verificar.real_falta", campos="--config"))
+            salt = os.urandom(32)
+            conversations, summary, person, forbidden, n_people = _real_collection(config, base, identity, window,
+                                                                                   salt, output, t, language)
         else:
-            pessoas = cadastro.SinglePersonRoster(IDENTIDADE_DEMO).read()
-            sal = SAL_DEMO
-            conversas, resumo = interface.collect(FonteDemo(), None, cadastro.IdentityLink(pessoas), sal, None,
-                                                  FECHADAS_ATE)
-            proibidos, n_pessoas = {"emails": [IDENTIDADE_DEMO]}, len(pessoas)
-        if not conversas:
-            raise _Parou(1, t("verificar.sem_sessao"), t("verificar.falhou", passo=1))
-        saida.append(t("verificar.sessoes", listadas=resumo["listed"], coletadas=resumo["collected"]))
-        c = conversas[0]
-        linhas = c["lines"]
-        faltam = [t(lado) for lado, ok in (("verificar.lado_pessoa", any(jp.is_person_message(e) for e in linhas[1:])),
-                                           ("verificar.lado_ia", any(jp.is_assistant_message(e) for e in linhas[1:])))
-                  if not ok]
-        if faltam:
-            raise _Parou(1, t("verificar.sonda_falta", lado=" e ".join(faltam)), t("verificar.falhou", passo=1))
+            people = cadastro.SinglePersonRoster(DEMO_IDENTITY).read()
+            salt = DEMO_SALT
+            conversations, summary = interface.collect(DemoSource(), None, cadastro.IdentityLink(people), salt, None,
+                                                       CLOSED_UNTIL)
+            forbidden, n_people = {"emails": [DEMO_IDENTITY]}, len(people)
+        if not conversations:
+            raise _Stopped(1, t("verificar.sem_sessao"), t("verificar.falhou", passo=1))
+        output.append(t("verificar.sessoes", listadas=summary["listed"], coletadas=summary["collected"]))
+        c = conversations[0]
+        lines = c["lines"]
+        missing = [t(side) for side, ok in
+                   (("verificar.lado_pessoa", any(jp.is_person_message(e) for e in lines[1:])),
+                    ("verificar.lado_ia", any(jp.is_assistant_message(e) for e in lines[1:])))
+                   if not ok]
+        if missing:
+            raise _Stopped(1, t("verificar.sonda_falta", lado=" e ".join(missing)), t("verificar.falhou", passo=1))
         if not real:
-            saida.append(t("verificar.sonda_ok"))
-        trocas = sum((linhas[0].get("mask") or {}).get("counts", {}).values())
+            output.append(t("verificar.sonda_ok"))
+        replacements = sum((lines[0].get("mask") or {}).get("counts", {}).values())
         # the demo has the e-mail in the text: with no replacement, the mask did not run. In the real run, it suffices that
         # nothing from the local list or the person remains: the whole e-mail, the part before the at sign and the other
         # identities (phase 7 critique)
-        if mascara.check(linhas, proibidos) or (not real and not trocas):
-            raise _Parou(1, t("verificar.mascara_falhou"), t("verificar.falhou", passo=2))
-        saida.append(t("verificar.mascara_ok", trocas=trocas))
-        conversa = mj.to_conversation_2(linhas, c["person_id"])
-        if conversa is None:
-            raise _Parou(1, t("verificar.conversa_fora"), t("verificar.falhou", passo=3))
-        temporaria = pasta is None
-        pasta = Path(tempfile.mkdtemp(prefix="verificacao-")) if temporaria else Path(pasta)
-        if real and not temporaria:  # phase 7 critique: the masked real conversation stays on disk; says where and what to do
-            saida.append(t("verificar.pasta_fica", pasta=str(pasta)))
+        if mascara.check(lines, forbidden) or (not real and not replacements):
+            raise _Stopped(1, t("verificar.mascara_falhou"), t("verificar.falhou", passo=2))
+        output.append(t("verificar.mascara_ok", trocas=replacements))
+        conversation = mj.to_conversation_2(lines, c["person_id"])
+        if conversation is None:
+            raise _Stopped(1, t("verificar.conversa_fora"), t("verificar.falhou", passo=3))
+        temporary = folder is None
+        folder = Path(tempfile.mkdtemp(prefix="verificacao-")) if temporary else Path(folder)
+        if real and not temporary:  # phase 7 critique: the masked real conversation stays on disk; says where and what to do
+            output.append(t("verificar.pasta_fica", pasta=str(folder)))
         try:
-            if juiz == "api":
-                saida += _juiz_api(config, modelo, conversa, pasta, c["conversation_id"], idioma, t)
+            if judge == "api":
+                output += _api_judge(config, model, conversation, folder, c["conversation_id"], language, t)
             else:
-                dossies = jp.prepare(conversa, pasta, 1, c["conversation_id"])
-                if not dossies:
-                    raise _Parou(1, t("verificar.juiz_sem_gatilho"), t("verificar.falhou", passo=3))
-                if juiz == "sessao":
-                    return 0, saida + [t("verificar.juiz_sessao", dossies=len(dossies)),
-                                       t("verificar.pasta_de_trabalho", pasta=str(pasta))]
-                for arq in dossies:
-                    dossie = json.loads(arq.read_bytes().decode("utf-8"))
-                    destino = pasta / dossie["output"]
-                    destino.parent.mkdir(parents=True, exist_ok=True)
-                    destino.write_bytes(json.dumps(julgamento_sintetico(pasta, dossie, idioma), ensure_ascii=False,
-                                                   indent=1).encode("utf-8"))
-                if not _fechar(pasta, idioma, saida):
-                    raise _Parou(1, t("verificar.falhou", passo=3))
-                resultado = json.loads((pasta / jp.RESULT_FILE).read_bytes().decode("utf-8"))
-                saida.append(t("verificar.juiz_sintetico", dossies=len(dossies),
-                               ocorrencias=len(resultado["occurrences"])))
+                dossiers = jp.prepare(conversation, folder, 1, c["conversation_id"])
+                if not dossiers:
+                    raise _Stopped(1, t("verificar.juiz_sem_gatilho"), t("verificar.falhou", passo=3))
+                if judge == "session":
+                    return 0, output + [t("verificar.juiz_sessao", dossies=len(dossiers)),
+                                        t("verificar.pasta_de_trabalho", pasta=str(folder))]
+                for dossier_path in dossiers:
+                    dossier = json.loads(dossier_path.read_bytes().decode("utf-8"))
+                    target = folder / dossier["output"]
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(json.dumps(synthetic_judgment(folder, dossier, language), ensure_ascii=False,
+                                                  indent=1).encode("utf-8"))
+                if not _close(folder, language, output):
+                    raise _Stopped(1, t("verificar.falhou", passo=3))
+                result = json.loads((folder / jp.RESULT_FILE).read_bytes().decode("utf-8"))
+                output.append(t("verificar.juiz_sintetico", dossies=len(dossiers),
+                                ocorrencias=len(result["occurrences"])))
         finally:
-            if temporaria:
-                shutil.rmtree(pasta, ignore_errors=True)
-    except _Parou as p:
-        return p.codigo, saida + p.linhas
-    saida += [t("verificar.grupo_minimo", pessoas=n_pessoas, k=agregados.K), t("verificar.ok")]
-    return 0, saida
+            if temporary:
+                shutil.rmtree(folder, ignore_errors=True)
+    except _Stopped as p:
+        return p.code, output + p.lines
+    output += [t("verificar.grupo_minimo", pessoas=n_people, k=agregados.K), t("verificar.ok")]
+    return 0, output
 
 
-def fechar(pasta: Path, config: dict | None = None) -> tuple[int, list[str]]:
-    """The end of `sessao` mode: consolidates what the session wrote in the working folder."""
-    idioma = idioma_de(config or {})
-    saida: list[str] = []
-    if not _fechar(Path(pasta), idioma, saida):
-        return 1, saida + [textos.text("verificar.falhou", idioma, passo=3)]
-    resultado = json.loads((Path(pasta) / jp.RESULT_FILE).read_bytes().decode("utf-8"))
-    ctx = json.loads((Path(pasta) / jp.CONTEXT_FILE).read_bytes().decode("utf-8"))
-    return 0, [textos.text("verificar.juiz_sintetico", idioma, dossies=len(ctx["dossiers"]),
-                            ocorrencias=len(resultado["occurrences"])), textos.text("verificar.ok", idioma)]
+def close(folder: Path, config: dict | None = None) -> tuple[int, list[str]]:
+    """The end of `session` mode: consolidates what the session wrote in the working folder."""
+    language = language_of(config or {})
+    output: list[str] = []
+    if not _close(Path(folder), language, output):
+        return 1, output + [textos.text("verificar.falhou", language, passo=3)]
+    result = json.loads((Path(folder) / jp.RESULT_FILE).read_bytes().decode("utf-8"))
+    ctx = json.loads((Path(folder) / jp.CONTEXT_FILE).read_bytes().decode("utf-8"))
+    return 0, [textos.text("verificar.juiz_sintetico", language, dossies=len(ctx["dossiers"]),
+                            ocorrencias=len(result["occurrences"])), textos.text("verificar.ok", language)]
 
 
 # ------------------------------------------------------------------------------------------------ the command line
@@ -676,70 +681,70 @@ def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):  # the output is read by the session: UTF-8 in any terminal
         sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description="A configuração e a verificação do módulo de pessoas.")
-    sub = p.add_subparsers(dest="comando", required=True)
-    c = sub.add_parser("conferir")
+    sub = p.add_subparsers(dest="command", required=True)
+    c = sub.add_parser("check")
     c.add_argument("--config", required=True)
-    j = sub.add_parser("para-job")
+    j = sub.add_parser("for-job")
     j.add_argument("--config", required=True)
-    v = sub.add_parser("verificar")
+    v = sub.add_parser("verify")
     v.add_argument("--config")
-    v.add_argument("--juiz", choices=JUIZES, default="sintetico")
-    v.add_argument("--pasta")
+    v.add_argument("--judge", choices=JUDGES, default="synthetic")
+    v.add_argument("--folder")
     v.add_argument("--real", action="store_true")
-    v.add_argument("--identidade")
-    v.add_argument("--inicio")
-    v.add_argument("--fim")
-    f = sub.add_parser("fechar")
-    f.add_argument("--pasta", required=True)
+    v.add_argument("--identity")
+    v.add_argument("--start")
+    v.add_argument("--end")
+    f = sub.add_parser("close")
+    f.add_argument("--folder", required=True)
     f.add_argument("--config")
     a = p.parse_args(argv)
-    config = ler(a.config) if getattr(a, "config", None) else None
+    config = read(a.config) if getattr(a, "config", None) else None
     base = Path(a.config).resolve().parent if getattr(a, "config", None) else None
-    idioma = idioma_de(config or {})
-    if a.comando in ("conferir", "para-job"):
-        erros, abertos = conferir_configuracao(config)
-        if erros:
-            print(textos.text("configurar.config_erros", idioma, n=len(erros)))
-            for e in erros:
+    language = language_of(config or {})
+    if a.command in ("check", "for-job"):
+        errors, open_fields = check_config(config)
+        if errors:
+            print(textos.text("configurar.config_erros", language, n=len(errors)))
+            for e in errors:
                 print(f"- {e}")
             return 1
-        if a.comando == "para-job":  # phase 5 critique: with an open field, exits with 2
-            faltam = do_job_em_aberto(config)
-            if faltam:
-                print(textos.text("configurar.para_job_falta", idioma, campos=", ".join(faltam)))
+        if a.command == "for-job":  # phase 5 critique: with an open field, exits with 2
+            missing = open_job_fields(config)
+            if missing:
+                print(textos.text("configurar.para_job_falta", language, campos=", ".join(missing)))
                 return 2
             try:
-                saida = para_job(config, base)
+                output = for_job(config, base)
             except ValueError as e:  # a mapping that cannot be read: only the type
-                print(textos.text("configurar.para_job_mapeamento", idioma, tipo=str(e)))
+                print(textos.text("configurar.para_job_mapeamento", language, tipo=str(e)))
                 return 1
             # phase 7 critique: the last guard before printing, over what goes into the volume files (the mapping
-            # read from the file did not go through `conferir`)
-            achados: list[str] = []
-            for nome in ("arquivo_da_telemetria", "arquivo_do_modelo"):
-                if saida[nome] is not None:
-                    _segredos_em(saida[nome]["conteudo"], nome, idioma, achados, nomes=False)
-            if achados:
-                print(textos.text("configurar.para_job_segredo", idioma, campo=achados[0].split(":", 1)[0]))
+            # read from the file did not go through `check`)
+            found: list[str] = []
+            for name in ("telemetry_file", "model_file"):
+                if output[name] is not None:
+                    _secrets_in(output[name]["content"], name, language, found, check_names=False)
+            if found:
+                print(textos.text("configurar.para_job_segredo", language, campo=found[0].split(":", 1)[0]))
                 return 1
-            print(textos.text("configurar.para_job", idioma))
-            print(json.dumps(saida, ensure_ascii=False, indent=1))
-            if abertos:
-                print(textos.text("configurar.em_aberto", idioma, campos=", ".join(abertos)))
-            return 2 if abertos else 0
-        print(textos.text("configurar.config_ok", idioma))
-        print(textos.text("configurar.em_aberto", idioma, campos=", ".join(abertos)) if abertos
-              else textos.text("configurar.nada_em_aberto", idioma))
-        return 2 if abertos else 0
-    if a.comando == "verificar":
-        janela = (a.inicio, a.fim) if a.inicio and a.fim else None
-        codigo, linhas = verificar(config, a.juiz, Path(a.pasta) if a.pasta else None, real=a.real, base=base,
-                                   identidade=a.identidade, janela=janela)
+            print(textos.text("configurar.para_job", language))
+            print(json.dumps(output, ensure_ascii=False, indent=1))
+            if open_fields:
+                print(textos.text("configurar.em_aberto", language, campos=", ".join(open_fields)))
+            return 2 if open_fields else 0
+        print(textos.text("configurar.config_ok", language))
+        print(textos.text("configurar.em_aberto", language, campos=", ".join(open_fields)) if open_fields
+              else textos.text("configurar.nada_em_aberto", language))
+        return 2 if open_fields else 0
+    if a.command == "verify":
+        window = (a.start, a.end) if a.start and a.end else None
+        code, lines = verify(config, a.judge, Path(a.folder) if a.folder else None, real=a.real, base=base,
+                             identity=a.identity, window=window)
     else:
-        codigo, linhas = fechar(Path(a.pasta), config)
-    for linha in linhas:
-        print(linha)
-    return codigo
+        code, lines = close(Path(a.folder), config)
+    for line in lines:
+        print(line)
+    return code
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
--- consulta: 11_trechos_shadow
+-- query: 11_trechos_shadow
 -- visual: o exemplo da visão detalhada de um behavior novo (o trecho e o porquê do observador ou do cético)
--- acesso: individual
+-- access: individual
 -- Exige o grupo de leitura individual: lê a new_behavior_observation, que tem o trecho (evidence) e o porquê
 -- (rationale), com acesso restrito (D118). Nunca compartilhe esta consulta ao vivo com o time de enablement: o
 -- resultado compartilhado roda com o acesso de quem compartilhou.
@@ -22,32 +22,32 @@ WITH base AS (
          o.rationale,
          o.day,
          o.person_id
-  FROM {catalogo}.{schema}.new_behavior_observation AS o
+  FROM {catalog}.{schema}.new_behavior_observation AS o
   WHERE o.new_behavior_id = '{{new_behavior_id}}'
     AND o.evidence IS NOT NULL
 ),
-suficiente AS (
+enough AS (
   SELECT b.new_behavior_id
   FROM base AS b
   GROUP BY b.new_behavior_id
   HAVING COUNT(DISTINCT b.person_id) >= 5
 ),
-por_pessoa AS (
+per_person AS (
   SELECT b.new_behavior_id,
          b.reason,
          b.evidence,
          b.rationale,
          b.day,
-         ROW_NUMBER() OVER (PARTITION BY b.person_id ORDER BY b.day DESC, b.evidence) AS ordem_na_pessoa
+         ROW_NUMBER() OVER (PARTITION BY b.person_id ORDER BY b.day DESC, b.evidence) AS rank_in_person
   FROM base AS b
-  JOIN suficiente AS s
+  JOIN enough AS s
     ON s.new_behavior_id = b.new_behavior_id
 )
 SELECT p.new_behavior_id,
        p.reason,
        p.evidence,
        p.rationale
-FROM por_pessoa AS p
-WHERE p.ordem_na_pessoa <= 2
-ORDER BY p.day DESC, p.ordem_na_pessoa
+FROM per_person AS p
+WHERE p.rank_in_person <= 2
+ORDER BY p.day DESC, p.rank_in_person
 FETCH FIRST 20 ROWS ONLY

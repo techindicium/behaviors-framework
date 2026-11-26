@@ -16,7 +16,7 @@ The dashboard labels and each query's title and description live in the texts fi
 
 ## The queries
 
-The SQL is standard. The catalog and the schema appear as `{catalogo}.{schema}`, and the filters as `{{nome}}`, which Claude Data fills in. What changes from one platform to another lives in a dialect file of the example deployment, in `instalacao/`. Today, that file only swaps `FETCH FIRST n ROWS ONLY` for `LIMIT n`.
+The SQL is standard. The catalog and the schema appear as `{catalog}.{schema}`, and the filters as `{{name}}`, which Claude Data fills in. What changes from one platform to another lives in a dialect file of the example deployment, in `instalacao/`. Today, that file only swaps `FETCH FIRST n ROWS ONLY` for `LIMIT n`.
 
 | Id | Visual | Tables | Access |
 |---|---|---|---|
@@ -69,7 +69,7 @@ The prototype (`artefatos/paineis/c1-behaviors.html`, in the BEP project) was de
 | The list of occurrences | each one with the day, the area and the person's code, opening the conversation | there is no per-person list. The excerpts come without person, conversation, team or day, only with 5 people or more, and only for those with individual read access |
 | "See in the conversation" | the conversation with the excerpt highlighted | removed: the full conversation is not in any table. The excerpt and the reason remain |
 | "Agree" and "Disagree" | buttons that did not save | removed: there is no table for this (A_CONFIRMAR) |
-| The PT and EN button | both languages on the page | the language comes from the configuration (`--idioma`, the texts file for that language). Without the translation, it falls back to Portuguese |
+| The PT and EN button | both languages on the page | the language comes from the configuration (`--language`, the texts file for that language). Without the translation, it falls back to Portuguese |
 | The font | loaded from outside | the system font: the page uses no network |
 | The behavior in calibration | did not exist | the "cal." cell, without a number |
 | The observed level | not in c1 | it stays in the module's company dashboard (`plataforma/pessoas/assets/painel-capacitacao.html`) |
@@ -87,7 +87,7 @@ The prototype (`artefatos/paineis/c1-behaviors.html`, in the BEP project) was de
 ### 1. Generate the Installation's queries
 
 ```
-python -I painel/montar.py consultas --catalogo <catalogo> --schema <schema> --saida <pasta fora do git> --dialeto <arquivo de dialeto do exemplo, em instalacao/>
+python -I painel/montar.py queries --catalog <catalogo> --schema <schema> --output <pasta fora do git> --dialect <arquivo de dialeto do exemplo, em instalacao/>
 ```
 
 The folder receives:
@@ -112,7 +112,7 @@ In a conversation with the connector, attach `c1-behaviors.html` and ask for a d
 - only the `consulta()` function changes: it now returns the result of the certified query, run with the same parameters;
 - the `dados` block is removed, and with it the "fictitious data" label;
 - a query the account cannot read returns `null`, and its visual shows the notice instead of the excerpts;
-- the team names come from the `nomes_dos_times` block, with the team code and a name, never a person.
+- the team names come from the `team_names` block, with the team code and a name, never a person.
 
 **Check before sharing:**
 - the hidden cells appear hatched, without a number;
@@ -139,7 +139,7 @@ In a conversation with the connector, attach `c1-behaviors.html` and ask for a d
 
 ### 7. The language
 
-The labels come from the texts file of the configuration's language (`"idioma": "pt"` by default). To generate the dashboard in another language, run `python -I painel/montar.py html --idioma en`. Whatever is missing from the language file comes out in Portuguese.
+The labels come from the texts file of the configuration's language (`"language": "pt"` by default). To generate the dashboard in another language, run `python -I painel/montar.py html --language en`. Whatever is missing from the language file comes out in Portuguese.
 
 ## A_CONFIRMAR
 
@@ -154,5 +154,5 @@ The labels come from the texts file of the configuration's language (`"idioma": 
 - **The filter of excerpts by variation** (D122 proposal, not built): it is cheap, because `new_behavior_observation` already stores the variation in `variation_id` (the `new_behavior_id` for the original, the variation's id for the others) and needs no new column. It would be only on the restricted path (`11_trechos_shadow`, with a `variation_id = '{{variation_id}}'` filter and the same 5 people with an excerpt, counted within the variation) and only for a published variation, with a number in `new_behavior_variation`. It awaits the product owner.
 - **"Agree" and "Disagree"** on the analysis of an excerpt: there is no destination table.
 - **The team names:** where they come from in the Installation (the company dashboard configuration uses `times`).
-- **The `idioma` configuration key:** `montar.py` receives the language via `--idioma`; reading the key from the module's configuration waits until it exists in the core. `en.json` does not exist yet, so everything comes out in Portuguese.
+- **The `language` configuration key:** `montar.py` receives the language via `--language`; reading the key from the module's configuration waits until it exists in the core. `en.json` does not exist yet, so everything comes out in Portuguese.
 - **The real data:** today all 10 behaviors are in calibration, and the dashboard with the real tables shows "cal." in every practice cell.

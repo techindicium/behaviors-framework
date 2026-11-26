@@ -71,7 +71,7 @@
 #   Os tetos vão na configuração do modelo (judge_token_budget e discovery_token_budget, este pela carga
 #   inteira da descoberta); a variável discovery_budget, quando vem, ganha do arquivo (vazia, vale o arquivo). A credential_variable não pode ser um nome que
 #   já existe no ambiente do job (o token da prática, as da plataforma, as do sistema): o job falha antes do cofre.
-# O para-job da skill configurar monta as variáveis e o conteúdo dos arquivos do volume (os termos, a telemetria e o
+# O for-job da skill configurar monta as variáveis e o conteúdo dos arquivos do volume (os termos, a telemetria e o
 # modelo; o cadastro e a lista local, o admin copia do lugar deles).
 bundle:
   name: behaviors-load
@@ -106,7 +106,7 @@ variables:
     description: O idioma das saídas, pt ou en (en cai em pt enquanto não houver tradução). Fixo na implantação.
     default: pt
   forbidden_terms:
-    description: O caminho, num volume e fora do git, do arquivo forbidden-terms/1 da Instalação (o para-job da skill configurar o monta), que vai à descoberta. Vazio deixa só os códigos dos times. Fixo na implantação.
+    description: O caminho, num volume e fora do git, do arquivo forbidden-terms/1 da Instalação (o for-job da skill configurar o monta), que vai à descoberta. Vazio deixa só os códigos dos times. Fixo na implantação.
     default: ""
   local_list:
     description: O caminho, num volume e fora do git, da cópia da lista local de valores que não podem sobrar depois da máscara (names, users, emails, organizations; o admin a copia, e ela não passa pela conversa). Vai à máscara e à conferência da coleta. Fixo na implantação.
@@ -115,10 +115,10 @@ variables:
     description: O caminho, num volume e fora do git, do cadastro (a lista de pessoas no escopo). É o padrão do parâmetro roster da rodada. Vazio deixa a coleta fora.
     default: ""
   telemetry:
-    description: O caminho, num volume e fora do git, da configuração da telemetria (adaptador, parametros, mapeamento; o para-job a monta). É o padrão do parâmetro telemetry da rodada. Vazio deixa a coleta fora.
+    description: O caminho, num volume e fora do git, da configuração da telemetria (adaptador, parametros, mapeamento; o for-job a monta). É o padrão do parâmetro telemetry da rodada. Vazio deixa a coleta fora.
     default: ""
   model:
-    description: O caminho, num volume e fora do git, da configuração do modelo (a chave modelo; o para-job a monta). Vazio, ou no modo sessao, o modelo fica fora. Fixo na implantação.
+    description: O caminho, num volume e fora do git, da configuração do modelo (a chave modelo; o for-job a monta). Vazio, ou no modo sessao, o modelo fica fora. Fixo na implantação.
     default: ""
   model_key:
     description: A chave, no escopo, da credencial do modelo (só no modo api). Fixa na implantação.

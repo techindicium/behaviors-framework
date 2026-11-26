@@ -59,7 +59,7 @@ The first only complains about the folder's location (the catalog is not in `.ag
 - `plataforma/pessoas/catalogo/titulos_en.json`: the English title (the dashboard is PT | EN; without it, the catalog does not load);
 - the neighbors that gained a "Fora daqui" in filter 3 (each change to an existing BEHAVIOR.md belongs to the catalog owner and changes the version);
 - the tests that count the catalog: `testes/test_validador.py`, `testes/test_m26_catalogo.py`, `testes/test_m26_job_carga.py` and `testes/test_m26_juiz_pessoas.py` (the dossier with all the behaviors);
-- the answer key: the new behavior's constructed cases in `medidor/gabaritos/pessoas-v1/gerar.py` (6 per behavior), the note on the version change, and the answer key generated again (`python -I medidor/gabaritos/pessoas-v1/gerar.py`, then `--conferir`).
+- the answer key: the new behavior's constructed cases in `medidor/gabaritos/pessoas-v1/gerar.py` (6 per behavior), the note on the version change, and the answer key generated again (`python -I medidor/gabaritos/pessoas-v1/gerar.py`, then `--check`).
 
 Run the tests of each file that changed, one at a time.
 

@@ -156,15 +156,15 @@ def prepare_one(path: Path, forbidden: dict, numbers: list | None = None,
     serves the HMAC of the file name and is read before the mask. It never returns error text. For a saved
     conversation, the mask numbers go to `numeros`; for a stop by the check, the diagnosis goes to `paradas`."""
     try:
-        raw = extrator.ler_code(path, estrito=True)
-    except extrator.FormatoMudou:
+        raw = extrator.read_code(path, strict=True)
+    except extrator.FormatChanged:
         return None, "formato_mudou", None
     except Exception as e:  # the type only (the message may carry the raw id)
         return None, f"erro_na_extracao:{type(e).__name__}", None
     try:  # D6 of 7a: the rest of the preparation also skips and counts, by error type only
         session = raw["header"]["key"]["claude_session"]
         rows = [raw["header"]] + raw["events"]
-        source = {"type": "conversa_pronta", "adapter": "arquivo", "adapter_version": extrator.VERSAO}
+        source = {"type": "conversa_pronta", "adapter": "arquivo", "adapter_version": extrator.VERSION}
         conversation = contrato.convert_1_to_2(rows, {"bep": "sim", "rung": None, "source": source,
                                                    "surface": "code"})
         before = conversation
@@ -221,18 +221,18 @@ def neutral_answer_key(conversations: Path, salt: bytes, map_file: Path) -> int:
     if relatorio.inside_git(map_file):
         raise SystemExit("o mapa dos casos fica fora de git")
     names = {}
-    for c in mp.ler_gabarito()["casos"]:
-        name = contrato._hmac(CASE_DOMAIN, c["caso"], salt)[:12]
-        rows = contrato.read_jsonl(mp.GABARITO / c["arquivo"])
+    for c in mp.read_answer_key()["cases"]:
+        name = contrato._hmac(CASE_DOMAIN, c["case"], salt)[:12]
+        rows = contrato.read_jsonl(mp.ANSWER_KEY / c["file"])
         rows[0]["key"]["claude_session"] = f"gabarito-{name}"
         # the case id is also in the fictitious ids (the subagents' `agent_id`, `ag-divide-t1-03`): it becomes the name
-        rows = [json.loads(json.dumps(l, ensure_ascii=False).replace(c["caso"], name)) for l in rows]
+        rows = [json.loads(json.dumps(l, ensure_ascii=False).replace(c["case"], name)) for l in rows]
         raw_text = json.dumps(rows, ensure_ascii=False)
-        if c["caso"] in raw_text or ID_SUFFIX.search(raw_text):
+        if c["case"] in raw_text or ID_SUFFIX.search(raw_text):
             raise SystemExit("uma conversa do gabarito ainda traz o id do caso")
         contrato.write_jsonl(rows, conversations / f"{name}.jsonl")
-        names[name] = c["caso"]
-    if len(names) != len(mp.ler_gabarito()["casos"]):
+        names[name] = c["case"]
+    if len(names) != len(mp.read_answer_key()["cases"]):
         raise SystemExit("dois casos com o mesmo nome neutro: troque o sal da rodada")
     map_file.parent.mkdir(parents=True, exist_ok=True)
     map_file.write_bytes((json.dumps(names, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
@@ -265,7 +265,7 @@ def consolidate_all(output: Path, close: bool = False, no_second_reading: str | 
     """Consolidates each P of `saida`; the missing second readings go to `<saida>/segundas.txt`, like the dossiers.
     With `sem_segunda` (the reason), no second reading is requested (the measurement run under the cap)."""
     count, second_readings = Counter(), []
-    for P in mp._pastas_p(output):
+    for P in mp.p_folders(output):
         r = jp.consolidate(P, close, no_second_reading=no_second_reading)
         count[r["status"]] += 1
         second_readings += [f"{d}\t{P.resolve()}" for d in r["second"]]
@@ -298,7 +298,7 @@ def export(output: Path, person_id: str, judged_at: str) -> list[dict]:
     3e-r1 (orchestrator decision C): a result consolidated with `sem_segunda` is for measurement only and never loads;
     exportar refuses it entirely, and nothing goes to the tables or the dashboard."""
     rows = []
-    for P in mp._pastas_p(output):
+    for P in mp.p_folders(output):
         try:
             rows += mj.rows_from_folder(P, person_id, judged_at)
         except mj.NoSecondReading:
@@ -323,32 +323,32 @@ def reports(consolidated: Path, folder: Path) -> int:
 
 def score_on_screen(outputs: list[Path], usage: Path | None, map_file: Path | None, result: Path | None,
                     left_out_for_cost: list[str] | None = None) -> int:
-    """The `medidor_pessoas.pontuar` scoreboard and the M1 recommendation. On screen, only behavior names and numbers
+    """The `medidor_pessoas.score` scoreboard and the M1 recommendation. On screen, only behavior names and numbers
     (and the ids of the answer key cases cut for cost, which are fictitious)."""
     if not outputs:
         raise SystemExit("measure --score: dê ao menos uma --output")
     roots = {p.name: p for p in outputs}
     rows = contrato.read_jsonl(usage) if usage else None
     names = jp._read_json(map_file) if map_file else None
-    r = mp.pontuar(roots, mp.ler_gabarito(), consumo_linhas=rows, mapa=names, fora_por_custo=left_out_for_cost)
-    print(f"casos: {r['casos']} (prova: {r['casos_prova']}); rodadas: {r['rodadas']}; marca: {r['marca']}")
-    if r["fora_por_custo"]:
-        print(f"fora da rodada por custo: {', '.join(r['fora_por_custo'])}")
-    for key, t in r["por_behavior"].items():
-        p = r["por_behavior_prova"].get(key) or {"acertos": 0, "casos": 0}
-        mark = f"; medido provisório ({r['marca']}, gabarito não validado)" if key in r["medido_provisorio"] \
+    r = mp.score(roots, mp.read_answer_key(), consumption_lines=rows, name_map=names, left_out_for_cost=left_out_for_cost)
+    print(f"casos: {r['cases']} (prova: {r['holdout_cases']}); rodadas: {r['runs']}; marca: {r['mark']}")
+    if r["left_out_for_cost"]:
+        print(f"fora da rodada por custo: {', '.join(r['left_out_for_cost'])}")
+    for key, t in r["by_behavior"].items():
+        p = r["by_behavior_holdout"].get(key) or {"hits": 0, "cases": 0}
+        mark = f"; medido provisório ({r['mark']}, gabarito não validado)" if key in r["provisional_measured"] \
             else ""
-        print(f"{key}: {t['acertos']}/{t['casos']} (prova {p['acertos']}/{p['casos']}; false errado "
-              f"{t['false_errado']}, ato certo {t['ato_certo']}, sem resultado {t['sem_resultado']}){mark}")
-    rec = r["recall_pre_filtro"]
-    print(f"recall do pré-filtro: {rec.get('com_gatilho', 0)}/{rec.get('casos', 0)}")
-    for key, g in r["gasto"].items():
-        print(f"gasto {key}: {g['agentes']} agentes, custo {g['custo']}, espera média {g['espera_media']} s")
+        print(f"{key}: {t['hits']}/{t['cases']} (prova {p['hits']}/{p['cases']}; false errado "
+              f"{t['wrong_false']}, ato certo {t['right_act']}, sem resultado {t['no_result']}){mark}")
+    rec = r["prefilter_recall"]
+    print(f"recall do pré-filtro: {rec.get('with_trigger', 0)}/{rec.get('cases', 0)}")
+    for key, g in r["spend"].items():
+        print(f"gasto {key}: {g['agents']} agentes, custo {g['cost']}, espera média {g['mean_wait']} s")
     if set(mp.CONFIGS) <= set(roots):
-        r["recomendacao"] = mp.recomendar(r)
-        judges = r["recomendacao"]["juizes"]
+        r["recommendation"] = mp.recommend(r)
+        judges = r["recommendation"]["judges"]
         print(f"recomendação (o dono do produto escolhe): {'nenhuma' if judges is None else f'{judges} juiz(es)'}; "
-              f"{r['recomendacao']['porque']}")
+              f"{r['recommendation']['reason']}")
     if result:
         result.parent.mkdir(parents=True, exist_ok=True)
         result.write_bytes((json.dumps(r, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
@@ -385,13 +385,13 @@ def main(argv: list[str] | None = None) -> int:
     m = sub.add_parser("measure")
     m.add_argument("--estimate", action="store_true", help="só o previsto, antes de rodar (M4)")
     m.add_argument("--first-only", action="store_true", help="com --estimate, a rodada sem a segunda leitura")
-    m.add_argument("--agent-type", choices=sorted(mp.FIXO_POR_TIPO), default=mp.TIPO_PADRAO,
+    m.add_argument("--agent-type", choices=sorted(mp.FIXED_BY_TYPE), default=mp.DEFAULT_TYPE,
                    help="com --estimate, o tipo de agente que vai rodar (o custo fixo de cada um)")
     m.add_argument("--product-per-agent", type=int,
                    help="com --estimate, o modo calibrado: o produto medido por agente numa rodada anterior")
     m.add_argument("--output", type=Path, action="append", default=[], help="uma pasta de configuração (repetível)")
     m.add_argument("--subagents", type=Path, help="a pasta subagents/ da sessão que rodou os juízes")
-    m.add_argument("--prices", type=Path, help="a tabela de preços (JSON com data e por_milhao)")
+    m.add_argument("--prices", type=Path, help="a tabela de preços (JSON com date e per_million)")
     m.add_argument("--usage", type=Path, help="onde gravar o consumo, uma linha por agente (com --score, lê)")
     m.add_argument("--score", action="store_true",
                    help="o placar contra o gabarito pessoas-v1 nas --output (o nome da pasta é a configuração)")
@@ -448,19 +448,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"relatorios: {reports(a.consolidated, a.folder)}")
         return 0
     if a.estimate:
-        r = mp.estimar(a.output, HERE / "juiz-pessoas.md", a.first_only, a.agent_type, a.product_per_agent)
-        print(f"subagentes, {'só a primeira leitura' if a.first_only else 'no pior caso'}: {r['subagentes']}")
-        print(f"tokens da rodada: {r['tokens']} (teto {mp.TETO_TOKENS})")
-        print(f"tokens em 3 rodadas: {r['tokens_3_rodadas']}")
-        print("teto: passou, não rode" if r["passou"] else "teto: ok")
-        return 2 if r["passou"] else 0
+        r = mp.estimate(a.output, HERE / "juiz-pessoas.md", a.first_only, a.agent_type, a.product_per_agent)
+        print(f"subagentes, {'só a primeira leitura' if a.first_only else 'no pior caso'}: {r['subagents']}")
+        print(f"tokens da rodada: {r['tokens']} (teto {mp.TOKEN_CAP})")
+        print(f"tokens em 3 rodadas: {r['tokens_3_runs']}")
+        print("teto: passou, não rode" if r["over_cap"] else "teto: ok")
+        return 2 if r["over_cap"] else 0
     if a.score:
         return score_on_screen(a.output, a.usage, a.map_file, a.result,
                                [c for c in (a.left_out_for_cost or "").split(",") if c])
     if not (a.subagents and a.prices and a.usage):
         raise SystemExit("medir: --subagents, --prices e --usage (ou --estimate com --output)")
     prices = json.loads(a.prices.read_bytes().decode("utf-8"))
-    rows = mp.consumo(a.subagents, prices)
+    rows = mp.consumption(a.subagents, prices)
     contrato.write_jsonl(rows, a.usage)
     print(f"agentes: {len(rows)}")
     return 0

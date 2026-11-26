@@ -99,13 +99,13 @@ class ArquivoDaSkill(unittest.TestCase):
 
 class Conferir(SemRede):
     def test_o_exemplo_passa_com_campos_em_aberto(self):
-        erros, abertos = v.conferir_configuracao(exemplo())
+        erros, abertos = v.check_config(exemplo())
         self.assertEqual(erros, [])
         self.assertIn("platform.profile", abertos)
         self.assertIn("telemetry.adapter", abertos)
 
     def test_a_pronta_passa_sem_nada_em_aberto(self):
-        self.assertEqual(v.conferir_configuracao(pronta()), ([], []))
+        self.assertEqual(v.check_config(pronta()), ([], []))
 
     def test_o_que_e_cobrado(self):
         def com(**mudar):
@@ -131,11 +131,11 @@ class Conferir(SemRede):
             "grupo_minimo": com(roster__min_group_size=3),
             "termos": com(mask__forbidden_terms="sistema"),
             "textos_individuais": com(individual_texts="sim"),
-            "horario": com(job__pause_status="ligado"),
+            "pause_status": com(job__pause_status="ligado"),
         }
         for caso, c in casos.items():
             with self.subTest(caso):
-                erros, _ = v.conferir_configuracao(c)
+                erros, _ = v.check_config(c)
                 self.assertEqual(len(erros), 1, erros)
                 self.assertNotIn("x9x9", erros[0])  # o segredo nunca volta na mensagem
 
@@ -149,7 +149,7 @@ class Conferir(SemRede):
             with self.subTest(nome=nome):
                 c = pronta()
                 c["platform"]["secret_store"] = token
-                erros, _ = v.conferir_configuracao(c)
+                erros, _ = v.check_config(c)
                 self.assertEqual(erros, [textos.text("configurar.erro.segredo", campo="platform.secret_store")])
         token = crus["sk"]
 
@@ -169,7 +169,7 @@ class Conferir(SemRede):
             with self.subTest(caso):
                 c = pronta()
                 mudar(c)
-                erros, _ = v.conferir_configuracao(c)
+                erros, _ = v.check_config(c)
                 self.assertIn(textos.text("configurar.erro.segredo", campo=campo), erros)
         for caso, c, campo in (("cabecalho com o token", api(cabecalhos={"x-api-key": token}),
                                 "model.cabecalhos.x-api-key"),
@@ -178,11 +178,11 @@ class Conferir(SemRede):
                                ("lista no modelo", api(extras=[token]), "model.extras[0]"),
                                ("hex no modelo", api(endpoint_extra=crus["hex40"]), "model.endpoint_extra")):
             with self.subTest(caso):
-                erros, _ = v.conferir_configuracao(c)
+                erros, _ = v.check_config(c)
                 self.assertIn(textos.text("configurar.erro.segredo", campo=campo), erros)
                 self.assertFalse(any(token in e or "curto" in e or crus["hex40"] in e for e in erros))
         # o que é nome passa: a variável da credencial e o orçamento de tokens no primeiro nível
-        self.assertEqual(v.conferir_configuracao(api(judge_token_budget=1000))[0], [])
+        self.assertEqual(v.check_config(api(judge_token_budget=1000))[0], [])
 
     def test_o_para_job_nao_imprime_o_segredo_do_mapeamento_lido(self):
         """O mapeamento no arquivo não passa pelo `conferir`: a última guarda do `para-job` o pega antes de imprimir."""
@@ -200,7 +200,7 @@ class Conferir(SemRede):
         arq.write_bytes(json.dumps(c).encode("utf-8"))
         saida = io.StringIO()
         with redirect_stdout(saida):
-            self.assertEqual(v.main(["para-job", "--config", str(arq)]), 1)
+            self.assertEqual(v.main(["for-job", "--config", str(arq)]), 1)
         self.assertNotIn(token, saida.getvalue())
         self.assertNotIn("--secret-store", saida.getvalue())
 
@@ -215,13 +215,13 @@ class Conferir(SemRede):
             with self.subTest(m=m):
                 c = pronta()
                 c["telemetry"].update(adapter="generico", mapping=m)
-                self.assertEqual(v.conferir_configuracao(c), ([], []))
+                self.assertEqual(v.check_config(c), ([], []))
         sem_superficie = {k: x for k, x in mapa.items() if k != "surface"}
         for ruim in ({"eventos": "eventos_ficticios"}, sem_superficie):
             with self.subTest(ruim=ruim):
                 c = pronta()
                 c["telemetry"].update(adapter="generico", mapping=ruim)
-                erros, _ = v.conferir_configuracao(c)
+                erros, _ = v.check_config(c)
                 self.assertEqual(len(erros), 1, erros)
                 self.assertTrue(erros[0].startswith("telemetria.mapeamento:"), erros)
 
@@ -230,7 +230,7 @@ class Conferir(SemRede):
         c["model"].update(mode="api", provider="A_CONFIRMAR")
         c["platform"]["model_key"] = "A_CONFIRMAR"
         c["job"]["files"]["model"] = "A_CONFIRMAR"
-        self.assertEqual(v.conferir_configuracao(c), (
+        self.assertEqual(v.check_config(c), (
             [], ["job.files.model", "model.provider", "platform.model_key"]))
 
     def test_o_grupo_minimo_e_o_do_job(self):
@@ -240,58 +240,58 @@ class Conferir(SemRede):
             with self.subTest(k=k):
                 c = pronta()
                 c["roster"]["min_group_size"] = k
-                erros, _ = v.conferir_configuracao(c)
+                erros, _ = v.check_config(c)
                 self.assertEqual(erros, [textos.text("configurar.erro.grupo_minimo", k=agregados.K)])
-        self.assertEqual(v.conferir_configuracao(pronta()), ([], []))
+        self.assertEqual(v.check_config(pronta()), ([], []))
         self.assertFalse(hasattr(v, "avisos"))
 
     def test_o_job_aceita_o_que_sai_da_configuracao(self):
         for ligada in (True, False):
             c = pronta()
             c["individual_texts"] = ligada
-            saida = v.para_job(c)
+            saida = v.for_job(c)
             cfg = job._config(saida["config"])
             self.assertEqual((cfg["individual_texts"], cfg["language"]), (ligada, "pt"))
             self.assertEqual(cfg["discovery"], {"forbidden_terms": ["sistema de folha"]})
             sim = "sim" if ligada else "nao"
-            self.assertEqual(saida["parametros"], [
+            self.assertEqual(saida["parameters"], [
                 "--catalog", "catalogo_ficticio", "--schema", "pessoas", "--secret-store", "cofre-ficticio",
                 "--salt-key", "sal-pessoas", "--forbidden-terms", "/volume-ficticio/termos.json",
                 "--roster", "/volume-ficticio/cadastro.json", "--telemetry", "/volume-ficticio/telemetria.json",
                 "--local-list", "/volume-ficticio/lista.json", "--individual-texts", sim, "--language", "pt"])
-            self.assertEqual(saida["variaveis"], {
+            self.assertEqual(saida["variables"], {
                 "catalog": "catalogo_ficticio", "schema": "pessoas", "secret_store": "cofre-ficticio",
                 "salt_key": "sal-pessoas", "forbidden_terms": "/volume-ficticio/termos.json",
                 "roster": "/volume-ficticio/cadastro.json", "telemetry": "/volume-ficticio/telemetria.json",
                 "local_list": "/volume-ficticio/lista.json", "model": "", "model_key": "",
                 "individual_texts": sim, "language": "pt", "pause_status": "PAUSED"})
             # a lista local vai como o cadastro: só o caminho no volume e o de onde copiar, nunca o conteúdo
-            self.assertEqual(saida["arquivo_da_lista_local"], {"caminho": "/volume-ficticio/lista.json",
-                                                               "copiar_de": "instalacao/local/proibidos.json"})
-            self.assertEqual(saida["arquivo_dos_termos"], {
-                "caminho": "/volume-ficticio/termos.json",
-                "conteudo": {"schema": "forbidden-terms/1", "terms": ["sistema de folha"]}})
-            self.assertEqual(saida["horario"], "PAUSED")
+            self.assertEqual(saida["local_list_file"], {"path": "/volume-ficticio/lista.json",
+                                                      "copy_from": "instalacao/local/proibidos.json"})
+            self.assertEqual(saida["terms_file"], {
+                "path": "/volume-ficticio/termos.json",
+                "content": {"schema": "forbidden-terms/1", "terms": ["sistema de folha"]}})
+            self.assertEqual(saida["pause_status"], "PAUSED")
 
     def test_sem_termos_nao_ha_arquivo(self):
         c = pronta()
         c["mask"].update(forbidden_terms=[], terms_file_in_job=None)
-        self.assertEqual(v.conferir_configuracao(c), ([], []))
-        saida = v.para_job(c)
+        self.assertEqual(v.check_config(c), ([], []))
+        saida = v.for_job(c)
         self.assertNotIn("discovery", saida["config"])
-        self.assertIsNone(saida["arquivo_dos_termos"])
-        self.assertEqual(saida["variaveis"]["forbidden_terms"], "")
+        self.assertIsNone(saida["terms_file"])
+        self.assertEqual(saida["variables"]["forbidden_terms"], "")
         c["platform"]["schema"] = "pessoas"  # a plataforma de um nível só
-        self.assertNotIn("--catalog", v.para_job(c)["parametros"])
+        self.assertNotIn("--catalog", v.for_job(c)["parameters"])
 
     def test_com_termos_o_arquivo_e_cobrado(self):
-        for valor, esperado in ((None, 1), ("", 1), (v.EM_ABERTO, 0)):
+        for valor, esperado in ((None, 1), ("", 1), (v.TO_CONFIRM, 0)):
             with self.subTest(valor=valor):
                 c = pronta()
                 c["mask"]["terms_file_in_job"] = valor
-                erros, abertos = v.conferir_configuracao(c)
+                erros, abertos = v.check_config(c)
                 self.assertEqual(len(erros), esperado, erros)
-                self.assertEqual("mask.terms_file_in_job" in abertos, valor == v.EM_ABERTO)
+                self.assertEqual("mask.terms_file_in_job" in abertos, valor == v.TO_CONFIRM)
 
     def test_os_termos_chegam_ao_job(self):
         """Crítica da fase 5: os termos do passo 6 chegam à descoberta do job, pelo arquivo que o `para-job` monta."""
@@ -299,10 +299,10 @@ class Conferir(SemRede):
         import descoberta
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
-        saida = v.para_job(pronta())
+        saida = v.for_job(pronta())
         arquivo = tmp / "termos.json"
-        arquivo.write_bytes(json.dumps(saida["arquivo_dos_termos"]["conteudo"]).encode("utf-8"))
-        parametros = list(saida["parametros"])
+        arquivo.write_bytes(json.dumps(saida["terms_file"]["content"]).encode("utf-8"))
+        parametros = list(saida["parameters"])
         parametros[parametros.index("--forbidden-terms") + 1] = str(arquivo)
         for fora in ("--roster", "--telemetry", "--local-list"):  # a coleta tem o teste dela (`test_juncao_...`)
             i = parametros.index(fora)
@@ -328,9 +328,9 @@ class Conferir(SemRede):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         so_o_painel = pronta()
-        so_o_painel["dashboard"]["where"] = v.EM_ABERTO
+        so_o_painel["dashboard"]["where"] = v.TO_CONFIRM
         sem_cofre = pronta()
-        sem_cofre["platform"]["secret_store"] = v.EM_ABERTO
+        sem_cofre["platform"]["secret_store"] = v.TO_CONFIRM
         for nome, c, codigo, monta in (("pronta", pronta(), 0, True), ("painel", so_o_painel, 2, True),
                                        ("cofre", sem_cofre, 2, False), ("exemplo", exemplo(), 2, False)):
             with self.subTest(nome):
@@ -338,7 +338,7 @@ class Conferir(SemRede):
                 arq.write_bytes(json.dumps(c).encode("utf-8"))
                 saida = io.StringIO()
                 with redirect_stdout(saida):
-                    self.assertEqual(v.main(["para-job", "--config", str(arq)]), codigo)
+                    self.assertEqual(v.main(["for-job", "--config", str(arq)]), codigo)
                 self.assertEqual("--secret-store" in saida.getvalue(), monta)
 
     def test_a_linha_de_comando(self):
@@ -351,50 +351,50 @@ class Conferir(SemRede):
                 arq.write_bytes(json.dumps(c).encode("utf-8"))
                 saida = io.StringIO()
                 with redirect_stdout(saida):
-                    self.assertEqual(v.main(["conferir", "--config", str(arq)]), codigo)
+                    self.assertEqual(v.main(["check", "--config", str(arq)]), codigo)
                 self.assertTrue(saida.getvalue().strip())
 
 
 class Verificacao(SemRede):
     def test_a_conversa_de_demonstracao_e_um_conversa_2(self):
         import contrato
-        self.assertEqual(contrato.validate_conversation(v.conversa_demo()), [])
+        self.assertEqual(contrato.validate_conversation(v.demo_conversation()), [])
 
     def test_a_verificacao_sintetica_de_ponta_a_ponta(self):
-        codigo, linhas = v.verificar()
+        codigo, linhas = v.verify()
         self.assertEqual(codigo, 0, linhas)
         self.assertEqual(linhas[-1], textos.text("verificar.ok"))
         texto = "\n".join(linhas)
         self.assertIn(textos.text("verificar.sonda_ok"), texto)
-        self.assertNotIn(v.IDENTIDADE_DEMO, texto)
+        self.assertNotIn(v.DEMO_IDENTITY, texto)
         self.assertTrue(any(l.startswith("3. ") for l in linhas))
 
     def test_o_modo_de_sessao_para_no_dossie_e_o_fechar_consolida(self):
         pasta = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, pasta, True)
-        codigo, linhas = v.verificar(juiz="sessao", pasta=pasta)
+        codigo, linhas = v.verify(judge="session", folder=pasta)
         self.assertEqual(codigo, 0, linhas)
         (dossie_arq,) = sorted(pasta.rglob("dossie.json"))
         dossie = json.loads(dossie_arq.read_bytes().decode("utf-8"))
-        self.assertNotIn(v.IDENTIDADE_DEMO, (pasta / "eventos.jsonl").read_bytes().decode("utf-8"))
+        self.assertNotIn(v.DEMO_IDENTITY, (pasta / "eventos.jsonl").read_bytes().decode("utf-8"))
         # a sessão escreve o julgamento (aqui, o de demonstração) e fecha
         saida = pasta / dossie["output"]
-        saida.write_bytes(json.dumps(v.julgamento_sintetico(pasta, dossie, "pt")).encode("utf-8"))
-        self.assertEqual(v.fechar(pasta)[0], 0)
+        saida.write_bytes(json.dumps(v.synthetic_judgment(pasta, dossie, "pt")).encode("utf-8"))
+        self.assertEqual(v.close(pasta)[0], 0)
 
     def test_o_que_ainda_esta_em_aberto(self):
         """Junção das fases 3 a 6: o juiz pela conta da empresa e a fonte real ligam; sem a configuração deles, a
         verificação diz o que falta e sai com 2 (os testes de quando ligam estão em `test_juncao_configurar`)."""
-        codigo, linhas = v.verificar(juiz="api")
+        codigo, linhas = v.verify(judge="api")
         self.assertEqual((codigo, linhas[-1]), (2, textos.text("verificar.juiz_api_sem_modelo")))
         saida = io.StringIO()
         with redirect_stdout(saida):
-            self.assertEqual(v.main(["verificar", "--real"]), 2)
+            self.assertEqual(v.main(["verify", "--real"]), 2)
         self.assertIn(textos.text("verificar.real_falta", campos="--config"), saida.getvalue())
 
     def test_a_mascara_que_falha_para_a_verificacao(self):
         with mock.patch.object(v.mascara, "mask_conversation", lambda linhas, names=None: copy.deepcopy(linhas)):
-            codigo, linhas = v.verificar()
+            codigo, linhas = v.verify()
         self.assertEqual(codigo, 1)
         self.assertEqual(linhas[-2:], [textos.text("verificar.mascara_falhou"),
                                        textos.text("verificar.falhou", passo=2)])
@@ -403,7 +403,7 @@ class Verificacao(SemRede):
         """Nenhuma mensagem solta no script: os `print` só imprimem textos ou o JSON do job."""
         fonte = (SKILL / "scripts" / "verificar.py").read_bytes().decode("utf-8")
         for m in re.finditer(r"print\((.+)\)", fonte):
-            self.assertRegex(m.group(1), r"textos\.text|linha|aviso|json\.dumps|f\"- \{e\}\"")
+            self.assertRegex(m.group(1), r"textos\.text|line|aviso|json\.dumps|f\"- \{e\}\"")
         chaves = set(re.findall(r"\"((?:verificar|configurar)\.[a-z_.]+)\"", fonte))
         self.assertTrue(chaves)
         self.assertEqual(chaves - set(textos.load("pt")), set())

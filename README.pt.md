@@ -101,7 +101,7 @@ Requer Python 3.9 ou mais novo; só a biblioteca padrão.
 ```
 git clone https://github.com/techindicium/behaviors-framework.git
 cd behaviors-framework
-python -I skills/configurar/scripts/verificar.py verificar
+python -I skills/configurar/scripts/verificar.py verify
 ```
 
 A demonstração usa uma pessoa, uma conversa e um avaliador fictícios, e nada sai da máquina. Ela mostra o caminho inteiro: a coleta, a máscara, a avaliação e a consolidação.

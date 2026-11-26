@@ -38,7 +38,7 @@
   - `adaptadores/modelo_databricks.py` (novo): o Claude servido pela plataforma de dados, por HTTP com o token no `Authorization`, o endpoint da configuração e o `modelo` que vai à tabela de preços.
 - **O juiz sem sessão** (`modelo_juiz.py`, a pendência 2): a mesma pasta P do modo de sessão; o dossiê e os eventos vão inteiros na chamada, a resposta é só o JSON (com o esquema do `person-judgment/1`), conferida pela mesma `validate_file` (o trecho literal no evento, a cláusula, o motivo do `na`), com uma volta de correção e a segunda leitura. A exportação do `person-consolidated/1` por P saiu do `rodar.py` para cá (o job não importa o medidor).
 - **No job** (`job.py`, só o modelo e o custo): no modo `api`, as conversas que a coleta guardou e que ainda não estão na tabela com o par de versões vão ao juiz, até o orçamento; as consolidadas entram como a fonte `juiz` (incremental; nova em `fonte_carga`, na semântica e no `FORMATO.md`), e o uso vai ao total do mês na etapa `juiz` do `capacitacao_carga_custo`. A conversa em `conversation/1` vira `conversation/2` com a máscara da coleta e o contexto `desconhecido`; a que não fica válida fica de fora, sem chamada. Os agentes cegos da descoberta usam o mesmo modelo. No modo `sessao`, nada muda.
-- **Os textos de saída** num lugar só: `plataforma/pessoas/textos/pt.json` (as mensagens da configuração do modelo e a linha do idioma do `achado`), e a chave `idioma` da configuração (`pt`, padrão; `en` aceito, cai no `pt` sem a tradução).
+- **Os textos de saída** num lugar só: `plataforma/pessoas/textos/pt.json` (as mensagens da configuração do modelo e a linha do idioma do `achado`), e a chave `language` da configuração (`pt`, padrão; `en` aceito, cai no `pt` sem a tradução).
 - **Testes** com o transporte dublê, sem rede: `test_m26_modelo.py`, `test_m26_modelo_juiz.py` e `test_m26_job_juiz.py` (o token nunca no erro, no resumo nem na saída; a resposta fora do esquema e a citação fora do evento recusadas; o custo somado certo).
 - **As correções da crítica da fase 4:**
   - a marca `nao_terminou.txt` guarda o par (`versao_juiz`, `versao_catalogo`) e só vale com o par da rodada e fora do `rejulgar` (`modelo_juiz.mark_is_valid`); a marca antiga, sem o par, não vale. Antes, a conversa marcada nunca voltava ao juiz, nem com o catálogo novo;
@@ -55,16 +55,16 @@
 ## O que a fase 5 fez (2026-11-25, branch `f5-skills`)
 
 - **A chave dos textos individuais** (`individual_texts`, decisão 4): ligada por padrão; desligada, a `evidencia` e a `justificativa` saem nulas na `pessoa_ocorrencia` e na `descoberta_ocorrencia`, e o que já estava gravado vira nulo na rodada (`tabelas_pessoas.without_texts`, `ALL_TEXTS`; `job.py`; `descoberta.consolidate`). No bundle, `--individual-texts` e a variável `individual_texts`.
-- **O idioma das saídas:** a chave `idioma` (`pt`, o padrão, ou `en`, que cai no `pt`). Os textos que o código monta moram em `plataforma/pessoas/textos/pt.json` (`textos.py`). No bundle, `--language`.
+- **O idioma das saídas:** a chave `language` (`pt`, o padrão, ou `en`, que cai no `pt`). Os textos que o código monta moram em `plataforma/pessoas/textos/pt.json` (`textos.py`). No bundle, `--language`.
 - **O estado `candidato`** (pendência 4, resolvida): o validador ganhou o modo `--candidate` (aceita `A_CONFIRMAR`, cobra o esqueleto do catálogo); o `catalogo.STATUSES` aceita `candidato`, que nunca entra no `load` nem nas duas versões (`JUDGED_STATUSES`); `catalogo.candidate_errors`.
 - **A descoberta fala Agent Behavior** (decisão 7): o observador recebe só o modelo vazio (`agentes/modelo-behavior.md`) e devolve rascunhos `estado: candidato`; o cético os confere campo a campo; o classificador recebe o rascunho do candidato e o de cada grupo e pode devolver o consolidado (`consolidate_draft`). O rascunho fora do formato não entra (`recusado_por_formato`). A máscara, os termos e a cópia valem no texto inteiro do rascunho. O formato de antes (o do fecho do BEP) continua aceito e sai escrito no modelo. O rascunho do grupo (`behavior_draft`) nasce `candidato`, com as formas encontradas no fim.
-- **A skill `configurar`** (`skills/configurar/`): os oito passos e a verificação; o `scripts/verificar.py` (`conferir`, `para-job`, `verificar`, `fechar`) confere a configuração (`people-config/1`; o exemplo em `assets/`, a de verdade em `instalacao/local/`, fora do git), recusa o valor que parece segredo e roda a verificação sintética de ponta a ponta (as sessões, a sonda do texto, a máscara e o juiz de demonstração, ou o da sessão).
+- **A skill `configurar`** (`skills/configurar/`): os oito passos e a verificação; o `scripts/verificar.py` (`check`, `for-job`, `verify`, `close`) confere a configuração (`people-config/1`; o exemplo em `assets/`, a de verdade em `instalacao/local/`, fora do git), recusa o valor que parece segredo e roda a verificação sintética de ponta a ponta (as sessões, a sonda do texto, a máscara e o juiz de demonstração, ou o da sessão).
 - **A skill `construir-behavior`** (`skills/construir-behavior/`): da proposta ou do candidato promovido ao catálogo, pelos sete filtros, até `em_calibracao`.
 - **Fora do escopo, a menor mudança:** `adaptadores/databricks_job.py` e `instalacao/exemplo-databricks/databricks.yml` (os dois parâmetros novos e, na crítica, o `--forbidden-terms`); a guarda do Python 3.9 passou a ler `skills/`; na crítica, também `instalacao/GUIA.md` (uma linha) e `referencias/agent-behavior/validador/validar_behaviors.py` (os dois códigos do modo candidato).
 - **Testes novos:** `test_f5_textos_individuais` (12), `test_f5_candidato` (11), `test_f5_descoberta_rascunho` (16), `test_f5_configurar` (17), `test_f5_construir_behavior` (5).
 - **A crítica da fase 5** (quatro achados; três corrigidos, um recusado):
   - **o rascunho sem texto fora do esqueleto** (bloqueante): o modo candidato do validador recusa a chave de topo fora de `name`, `description` e `metadata` (`candidate-key-unknown`) e o cabeçalho fora do título e do esqueleto (`candidate-heading-unknown`; depois da `## Calibração`, só os do catálogo e o das formas). O rascunho dos agentes tem só as seções do modelo. Por defesa, o `draft_texts` lê também os cabeçalhos e todo valor livre do frontmatter;
-  - **o `para-job`** leva ao job o schema, o escopo do cofre, a chave do sal e os termos proibidos, estes por um arquivo `forbidden-terms/1` fora do git (`mask.terms_file_in_job`; no ponto de entrada do job, `--forbidden-terms`, que vai a `config['discovery']`). Com o schema, o cofre, a chave do sal ou o arquivo dos termos em aberto, não monta nada e sai com 2; com outro campo em aberto, sai com 2;
+  - **o `for-job`** leva ao job o schema, o escopo do cofre, a chave do sal e os termos proibidos, estes por um arquivo `forbidden-terms/1` fora do git (`mask.terms_file_in_job`; no ponto de entrada do job, `--forbidden-terms`, que vai a `config['discovery']`). Com o schema, o cofre, a chave do sal ou o arquivo dos termos em aberto, não monta nada e sai com 2; com outro campo em aberto, sai com 2;
   - **o grupo mínimo:** diferente do `agregados.K` é erro, e não aviso (sai o `avisos`);
   - **recusado: o `BEHAVIOR.md` do catálogo ao classificador.** O pedido do classificador continua com o resumo da 3e-r3 (`name`, intenção e `de_outro_behavior`). A 3e-r3 é decisão da orquestradora, medida com o modelo (na r2b, os Limites inteiros no pedido mandaram ao `novo` atos que o catálogo cobre) e presa no `test_m26_descoberta.test_3e_r3_o_classificador_decide_pelo_assunto`, que exige essas três chaves e nenhum "Não viola" nem "Fora de escopo" no pedido. Mudar o pedido sem medir com o modelo (que esta fase não chama) seria contradizer a decisão às cegas. Fica para a orquestradora (abaixo).
 - **Testes da crítica:** `test_f5_candidato` (12), `test_f5_descoberta_rascunho` (19), `test_f5_configurar` (21), `test_f5_textos_individuais` (12, com o bundle e o `--forbidden-terms`).
@@ -73,7 +73,7 @@
 
 - ~~A fonte real na verificação, o juiz pela conta da empresa, o painel, o cadastro por arquivo e o sal do cofre no job~~: ligados na junção (abaixo, "A junção das fases 3 a 6"). O que falta deles é a prova real, na fase 8.
 - **O grupo mínimo:** fixo em 5 (`agregados.K`); a configuração só aceita 5. Um mínimo maior pede que o job o leia (os agregados e a supressão), com o teste de que um grupo de 6 com mínimo 10 sai suprimido.
-- **Os arquivos do volume:** o `para-job` monta o conteúdo dos termos, da telemetria e do modelo; gravá-los no lugar que o job lê, e copiar o cadastro, é do admin, na implantação.
+- **Os arquivos do volume:** o `for-job` monta o conteúdo dos termos, da telemetria e do modelo; gravá-los no lugar que o job lê, e copiar o cadastro, é do admin, na implantação.
 - **O `en.json`:** a chave `idioma: en` é aceita e cai no `pt`; falta a tradução.
 - **O classificador e o catálogo (decisão da orquestradora):** a decisão 7 pede "rascunho com `BEHAVIOR.md`, no mesmo formato"; a 3e-r3 tirou do pedido tudo menos a intenção e os "Fora daqui"/"Não é daqui". A saída proposta, sem reabrir a 3e-r3: dar a cada behavior do catálogo um recorte no formato (o cabeçalho, a Intenção, a Decisão só com o `sim` e o `não`, e os Limites só com os "Fora daqui" e "Não é daqui"), sem o `na`, os "Não viola" e o "Fora de escopo". Só entra medido com o modelo (as rodadas da 3e), e com o `test_3e_r3` revisto pela orquestradora.
 - **O rascunho consolidado** mantém o `name`, o `parece` e o `risco_tipo` do grupo; o título publicado do grupo não muda com ele.
@@ -103,7 +103,7 @@ O dono do produto decidiu: "o consentimento pode ser retirado do frame, não vam
 - **A fonte pela configuração** (`fontes/configuracao.py`, pendência 3): a chave `telemetry` (`{adapter, params, mapping}`) monta a fonte; parâmetro com cara de segredo é recusado. O job (`job.run`) a usa quando não recebe fontes; na plataforma, `--roster` e `--telemetry` (JSON num volume) ligam a coleta, e a telemetria sem cadastro não liga (`cadastro.FileRoster`).
 - **O sal** (pendência 1): lido sempre que há pessoa a pseudonimizar (o cadastro ou a prática); sem ele, o cadastro fecha e nada é coletado. Na plataforma, sai do cofre.
 - **A sonda do texto** (`fontes/sonda.py`, `text-probe/1`): lê até 5 sessões de uma pessoa e confere se vêm a fala da pessoa e a resposta da IA; sem as duas, diz qual opção ligar, pelo perfil do assistente (no do Claude: no Code, `OTEL_LOG_USER_PROMPTS=1` e `OTEL_LOG_ASSISTANT_RESPONSES=1`; no Cowork, `otlpContentCapture`). Nunca leva texto nem identidade.
-- **Os textos num lugar só** (`textos.py`, `textos/pt.json`), com a chave `idioma` da configuração (`pt` no padrão; `en` aceito, volta ao `pt` sem tradução). Hoje, só os da telemetria (configuração e sonda).
+- **Os textos num lugar só** (`textos.py`, `textos/pt.json`), com a chave `language` da configuração (`pt` no padrão; `en` aceito, volta ao `pt` sem tradução). Hoje, só os da telemetria (configuração e sonda).
 - **Os nomes fora do núcleo** (pendência 6): os perfis `perfis/assistente.json` (`assistant-profile/1`: superfícies e efeito de cada ferramenta) e `perfis/consumidor.json` (`consumer-profile/1`: o prefixo, as etapas, a skill que zera e o agente juiz). O `contrato` e o `juiz_pessoas` os leem; os nomes antigos seguem como atributos, com os mesmos valores, e o `person-consolidated/1` de antes continua aceito. O `job.main` troca o `--sqlite` por `--destination <adaptador>:<arquivo>`. Uma guarda (`test_m26_perfis`) recusa nome do perfil nas constantes do núcleo.
 - **Formatos** no `plataforma/pessoas/FORMATO.md` ("A telemetria" e "Os perfis"); o `GUIA.md` (§1 e §5) e o bundle de exemplo (parâmetros `cadastro` e `telemetria`) acompanham. Nenhuma tabela nem coluna nova.
 
@@ -131,13 +131,13 @@ O dono do produto decidiu: "o consentimento pode ser retirado do frame, não vam
 ## O que a fase 6 fez (2026-11-25, branch `f6-painel`)
 
 O painel c1 dos behaviors, pronto para o Claude Data (`painel/`, com o passo a passo no `painel/README.md`). Nada foi certificado nem compartilhado.
-- **As consultas** (`painel/consultas/`, SQL padrão, `{catalogo}.{schema}` e filtros `{{nome}}`):
+- **As consultas** (`painel/consultas/`, SQL padrão, `{catalog}.{schema}` e filtros `{{name}}`):
   - dez agregadas, uma por visual, sobre a prática, a cobertura, o catálogo, o custo e a descoberta sem pessoa. Nenhuma agrega nem faz conta: a célula sai como a tabela a publicou, com a supressão e o motivo;
   - duas individuais, os trechos de um behavior e de um shadow behavior. Elas exigem o grupo de leitura individual, não devolvem pessoa, conversa, time nem dia, e só trazem trecho com 5 pessoas distintas ou mais com trecho (a linha sem trecho sai antes da conta). Não se certificam nem se compartilham ao vivo, e não entram no registro de acessos, que é da leitura do individual de uma pessoa: o detalhe até o trecho fica no framework pela decisão do produto de 2026-11-25 (opção c), e a semântica da `pessoa_ocorrencia` e da `descoberta_ocorrencia` descreve as duas leituras.
 - **O manifesto** `painel/consultas.json` prende cada filtro com um padrão.
 - **O dialeto** da plataforma do exemplo fica em `instalacao/exemplo-databricks/painel-dialeto.json` (hoje, só o `LIMIT`).
 - **O HTML** `painel/c1-behaviors.html` tem o desenho do protótipo, as colunas reais e dados fictícios embutidos, sem rede e sem `innerHTML`.
-- **O `painel/montar.py`** gera os blocos, confere se estão em dia (`verificar`) e grava as consultas com os nomes da Instalação (`consultas`).
+- **O `painel/montar.py`** gera os blocos, confere se estão em dia (`verify`) e grava as consultas com os nomes da Instalação (`queries`).
 - **Os textos:** os rótulos e os títulos das consultas ficam num lugar só, `plataforma/pessoas/textos/pt.json` (seções `dashboard` e `dashboard_queries`). É o primeiro arquivo de textos do módulo; o das skills (fase 5) entra no mesmo arquivo.
 - **Os testes:** `testes/test_painel_claude_data.py` (40).
   - As consultas citam só tabelas e colunas da semântica e rodam num banco de teste.
@@ -156,27 +156,27 @@ O painel c1 dos behaviors, pronto para o Claude Data (`painel/`, com o passo a p
 - a chave dos textos individuais (ligada aqui, desligada no BEP), que ainda não existe no núcleo. Com os textos desligados, as duas consultas devolvem nada;
 - "Concordo" e "Discordo" sobre um trecho, que saíram por falta de tabela;
 - os nomes dos times na Instalação;
-- a chave `idioma` da configuração, que o `montar.py` ainda não lê (ele recebe `--idioma`), e o `en.json`, que falta;
+- a chave `language` da configuração, que o `montar.py` ainda não lê (ele recebe `--language`), e o `en.json`, que falta;
 - com os dados reais, os 10 behaviors estão em calibração, e o painel mostra "cal." em toda célula de prática.
 
 ## A junção das fases 3 a 6 (2026-11-25, branch `integracao-3a6`)
 
 As pontas que a fase 5 deixou esperando as fases 3, 4 e 6, ligadas:
 - **Um formato só da configuração** (`people-config/1`, sem mudar o número, porque nenhuma Instalação a usou ainda): a seção `telemetry` é a que o job lê (`{adapter, params, mapping}`, conferida por `fontes/configuracao.check` e, no genérico, pelo `telemetry-mapping/1`); o `where` e o `access` foram para `telemetry_origin`. A seção `model` é a do `modelo.check_config` (e o adaptador do provedor é montado, sem chamar nada); o nome da chave da credencial no cofre foi para `platform.model_key`. Novos: `roster.file` (a cópia local da lista, para a verificação) e `job.files` (`roster`, `telemetry`, `model`: os caminhos no volume, cobrados só com a coleta ou o modo `api` ligados).
-- **`verificar --real`:** monta a fonte pela seção `telemetry`, escolhe a primeira pessoa do `roster.file` sem pedido de apagar (ou `--identidade`), roda a sonda do texto (`fontes/sonda.probe`), coleta uma conversa fechada pela fonte `telemetria` (só essa pessoa na `IdentityLink`), confere a máscara e julga. O sal é novo a cada verificação e não sai dela. A identidade nunca vai à saída.
-- **`verificar --juiz api`:** o juiz sem sessão (`modelo_juiz.judge_conversation`) pelo `modelo.connect` da seção `modelo`, sobre a conversa mascarada (a de demonstração ou a real). Sem a credencial na variável, para no passo 3 sem chamar nada; a resposta fora do formato para no passo 3.
-- **`para-job`:** leva `--roster`, `--telemetry`, `--model` e `--model-key` (só quando ligados) e devolve o conteúdo do `arquivo_da_telemetria` (com o mapeamento do genérico dentro) e do `arquivo_do_modelo`; do cadastro, só o caminho e o de onde copiar (tem identidades). Com um caminho ou a chave do modelo em aberto, não monta.
+- **`verify --real`:** monta a fonte pela seção `telemetry`, escolhe a primeira pessoa do `roster.file` sem pedido de apagar (ou `--identity`), roda a sonda do texto (`fontes/sonda.probe`), coleta uma conversa fechada pela fonte `telemetria` (só essa pessoa na `IdentityLink`), confere a máscara e julga. O sal é novo a cada verificação e não sai dela. A identidade nunca vai à saída.
+- **`verify --judge api`:** o juiz sem sessão (`modelo_juiz.judge_conversation`) pelo `modelo.connect` da seção `modelo`, sobre a conversa mascarada (a de demonstração ou a real). Sem a credencial na variável, para no passo 3 sem chamar nada; a resposta fora do formato para no passo 3.
+- **`for-job`:** leva `--roster`, `--telemetry`, `--model` e `--model-key` (só quando ligados) e devolve o conteúdo do `telemetry_file` (com o mapeamento do genérico dentro) e do `model_file`; do cadastro, só o caminho e o de onde copiar (tem identidades). Com um caminho ou a chave do modelo em aberto, não monta.
 - **O ponto de entrada do job** (`databricks_job.py`): `--model` (o JSON da seção `modelo` num volume) e `--model-key`. No modo `api`, a credencial sai do cofre e fica na variável que a configuração nomeia só durante a carga (sai no `finally`, também na falha); faltando o cofre ou com a configuração errada, `ligar o modelo: ValueError` antes de rodar. No modo `sessao`, o cofre não é lido.
 - **O bundle de exemplo:** as variáveis `roster`, `telemetry`, `model` e `model_key`, de padrão vazio. As duas primeiras viram o padrão dos parâmetros da rodada (a rodada do horário coleta sem `--params`). O horário continua pausado. A guarda do bundle (`test_m26_guardas_modulo`) aceita o `model_key` com as regras das outras chaves do cofre.
-- **Achado:** no genérico sem a `superficie` no mapeamento, a conversa coletada não vira `conversation/2` e sai calada do juiz (no job, também). O `conferir` passa a cobrá-la no mapeamento inteiro, e a verificação diz onde olhar.
+- **Achado:** no genérico sem a `superficie` no mapeamento, a conversa coletada não vira `conversation/2` e sai calada do juiz (no job, também). O `check` passa a cobrá-la no mapeamento inteiro, e a verificação diz onde olhar.
 - **A skill, o guia e a referência da telemetria** acompanham (SKILL.md passos 3, 4, 5, 7, 8 e a verificação; GUIA §1 e §5).
-- **Testes:** `test_juncao_configurar` (25: a verificação real com a exportação em arquivo e com o genérico, a sonda sem texto, a identidade fora, o juiz pelo dublê e pelo HTTP dublê do adaptador, o `para-job`, o ponto de entrada e o bundle); `test_f5_configurar` (21) no formato novo.
+- **Testes:** `test_juncao_configurar` (25: a verificação real com a exportação em arquivo e com o genérico, a sonda sem texto, a identidade fora, o juiz pelo dublê e pelo HTTP dublê do adaptador, o `for-job`, o ponto de entrada e o bundle); `test_f5_configurar` (21) no formato novo.
 
 **A_CONFIRMAR na fase 8 (da junção):**
 - a verificação real com a telemetria da Instalação de teste e uma sessão do dono do produto (a janela padrão de 30 dias, a identidade da telemetria contra a do cadastro);
-- a primeira `verificar --juiz api` real, com o OK do dono do produto (chama o modelo e tem custo);
+- a primeira `verify --judge api` real, com o OK do dono do produto (chama o modelo e tem custo);
 - no `bundle validate`, o `${var.cadastro}` e o `${var.telemetria}` como padrão dos parâmetros do job;
-- o mapeamento lido de arquivo (caminho) não é conferido pelo `conferir` (ele não lê arquivos); só o `para-job` e a verificação real o leem;
+- o mapeamento lido de arquivo (caminho) não é conferido pelo `check` (ele não lê arquivos); só o `for-job` e a verificação real o leem;
 - a configuração de verdade em `instalacao/local/`, se já existir no formato da fase 5, precisa das seções novas.
 
 ## D122: a contagem por forma de cada shadow behavior (2026-11-25, branch `d122-forma`)
@@ -209,10 +209,10 @@ A crítica (outra sessão, sobre cd45328) achou 0 bloqueantes, 12 importantes e 
 
 **As skills e a telemetria (`crit-skills`):**
 - a `mask.local_list` chega à verificação real e ao job (cópia no volume, `mask.local_list_in_job` → `--local-list`; o conteúdo não passa pela conversa); a verificação confere também a parte local do e-mail e as outras identidades;
-- o `conferir` acha segredo em qualquer nível, inclusive em listas; o `para-job` não imprime nada com segredo; o núcleo confere mais nomes de segredo e o valor do `var_*`;
+- o `check` acha segredo em qualquer nível, inclusive em listas; o `for-job` não imprime nada com segredo; o núcleo confere mais nomes de segredo e o valor do `var_*`;
 - a coleta tira a sessão duplicada antes do teto e das contagens; no genérico, o dono olha todos os campos de pessoa juntos, e a fala sem pessoa deixa a sessão sem dono;
 - a máscara passa por `tool`, `name` e `agent` e troca o caminho no `source.uuid` por `ref-<n>`; a sonda usa as identidades e o `since` da coleta;
-- o `--juiz sessao` exige `--pasta`, e o real com pasta avisa que a conversa ficou no disco; o validador recusa `## Formas encontradas` fora do modo candidato.
+- o `--judge session` exige `--folder`, e o real com pasta avisa que a conversa ficou no disco; o validador recusa `## Formas encontradas` fora do modo candidato.
 
 **O painel, o catálogo e as guardas (`crit-painel`):**
 - a `versao_catalogo` olha só a seção das regras comuns do `CATALOGO.md` e cada `BEHAVIOR.md` sem o título;
@@ -276,7 +276,7 @@ Para depois:
 **Onde as fases 3 a 6 e a D122 pedem mais atenção:**
 - **a telemetria** (`plataforma/monitoramento/adaptadores/otlp_arquivo.py` e `generico.py`, `plataforma/pessoas/fontes/configuracao.py` e `sonda.py`): um mapeamento ou um arquivo que traga texto sem máscara até o juiz, uma identidade que escape da `IdentityLink` (gente fora do cadastro), a sonda levando texto ou identidade na saída;
 - **o modelo** (`modelo.py`, `modelo_juiz.py`, `adaptadores/modelo_*.py`, a parte do juiz no `job.py`): a credencial em erro, log, resumo, teste ou corpo de pedido; o dossiê que vai ao modelo sem a máscara; a resposta do modelo aceita sem conferência; o custo que some numa falha;
-- **as skills** (`skills/configurar/scripts/verificar.py`, os modos `--real` e `--juiz api`, e o `para-job`): segredo ou identidade na saída; um valor que parece segredo e passa no `conferir`; o que o `para-job` devolve para gravar no volume;
+- **as skills** (`skills/configurar/scripts/verificar.py`, os modos `--real` e `--judge api`, e o `for-job`): segredo ou identidade na saída; um valor que parece segredo e passa no `check`; o que o `for-job` devolve para gravar no volume;
 - **a descoberta e a D122** (`descoberta.py`, `contar_formas`, a `descoberta_forma`, a `descoberta_candidato`): o rascunho `candidato` com texto fora da máscara; a supressão das formas furada por soma entre formas, entre meses, entre os lados (`parece`) ou entre duas publicações (antes e depois de um apagar); o vazamento anterior anotado na seção da D122;
 - **o painel** (`painel/consultas/`, `c1-behaviors.html`, `montar.py`): uma consulta agregada que leia tabela individual, ou que some faixa; os trechos com menos de 5 pessoas; o que a conta que compartilha o painel enxerga;
 - **os textos** (`plataforma/pessoas/textos/pt.json`, `textos.py`): texto de saída solto no código, ou que carregue dado.

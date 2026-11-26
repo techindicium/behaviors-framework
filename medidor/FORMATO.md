@@ -23,7 +23,7 @@ JSON Lines, UTF-8, fim de linha LF. **A linha 1 é o cabeçalho**; cada linha se
 ```
 
 Para dar a conversa ao `juiz.py preparar --registro <pasta>` da V1, grava-se só a parte dos eventos (sem o cabeçalho)
-em `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl` (`extrator.gravar_para_juiz`). A `ref` citável fica
+em `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl` (`extrator.write_for_judge`). A `ref` citável fica
 `<sessao curta>:E0001`, como no diário.
 
 ## Cabeçalho
@@ -59,7 +59,7 @@ em `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl` (`extrator.gravar_para_juiz`). A 
 
 **Como se calcula o nível (regra única, igual no extrator e na F3).** O nível é o **mínimo garantido, nunca o melhor
 caso**. O leitor conta cada falta em `missing` com um código da lista fechada abaixo, e o nível sai só dos códigos
-presentes (`extrator.nivel_pelas_faltas`):
+presentes (`extrator.level_from_missing`):
 1. algum código da coluna "derruba para N1" → **N1**;
 2. senão, algum da coluna "derruba para N2" → **N2**;
 3. senão → **N3**.
@@ -112,8 +112,8 @@ ferramenta (entrada que é só a marca conta `sem_entrada_de_ferramenta`).
 Cada item é `{"code", "count", "of", "detail"}`: `count` (≥ 1) e `of` (o total do que podia faltar, ou `null`
 quando não há um total) dão o "9 de 10"; `detail` é texto livre. Códigos que não ocorreram não aparecem.
 - Pensamento vazio (assinado) não é falta: pensamento não é fala.
-- O `conferir` recusa código fora da lista e um `source_level` acima do que o `missing` permite.
-- **Conversa sem nenhum evento não é `conversation/1`:** o leitor recusa e não grava (o `conferir` dá erro). Para o juiz,
+- O `check` recusa código fora da lista e um `source_level` acima do que o `missing` permite.
+- **Conversa sem nenhum evento não é `conversation/1`:** o leitor recusa e não grava (o `check` dá erro). Para o juiz,
   é o mesmo que não ter a conversa: a conduta sai "não confiável" (D52).
 
 ### `gaps` (D60, o log do anotador)
@@ -281,7 +281,7 @@ As linhas de sobrecarga do Code que foram vistas na sessão 1 (`attachment` dos 
 `atis-latch`, `cost-state`), o corpo das skills (`isMeta`) e o resumo de compactação. O cabeçalho conta cada tipo
 deixado de fora em `warnings`.
 
-**No modo estrito** (`--estrito`, o `conferir-formato` e o medidor), é **erro** (`FormatoMudou`, saída 3): o Code
+**No modo estrito** (`--strict`, o `conferir-formato` e o medidor), é **erro** (`FormatChanged`, saída 3): o Code
 mudou o arquivo, e o extrator tem de ser revisto antes de medir:
 - tipo de linha, subtipo de anexo ou tipo de bloco que o extrator não conhece;
 - linha que não é JSON, ou `user`/`assistant` sem `message.content`;

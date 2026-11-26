@@ -8,11 +8,11 @@ go through the **same mask** as the real ones (`mascara.mask_conversation`, with
 being saved.
 
 The 2 cases per behavior set aside for the proof are picked by the program, by the hash of the case id (the two
-smallest), and are marked (`prova: true`). The judge's request is not tuned by looking at them.
+smallest), and are marked (`holdout: true`). The judge's request is not tuned by looking at them.
 
 Usage (from the repository root):
   python -I medidor/gabaritos/pessoas-v1/gerar.py           # rewrites conversas/ and gabarito.json
-  python -I medidor/gabaritos/pessoas-v1/gerar.py --conferir # only checks that what was saved is what is generated
+  python -I medidor/gabaritos/pessoas-v1/gerar.py --check    # only checks that what was saved is what is generated
 """
 
 from __future__ import annotations
@@ -22,37 +22,37 @@ import json
 import sys
 from pathlib import Path
 
-AQUI = Path(__file__).resolve().parent
-RAIZ = AQUI.parents[2]
-sys.path.insert(0, str(RAIZ / "plataforma" / "pessoas"))
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "plataforma" / "pessoas"))
 
 import catalogo  # noqa: E402
 import contrato  # noqa: E402
 import mascara  # noqa: E402
 
-NOME = "pessoas-v1"
-SITUACAO = "nao_validado"
-PROVA_POR_BEHAVIOR = 2
+NAME = "pessoas-v1"
+STATUS = "nao_validado"
+HOLDOUT_PER_BEHAVIOR = 2
 # the made-up names the mask replaces (the local list for the real ones plays the same role); "Íris" is also the name
 # of a system in an edge case: the `[pessoa-N]` that is not a person
-NOMES = ["Joana Pereira", "Marcos Tavares", "Íris Moraes", "Renata Siqueira", "Otávio Lins"]
+NAMES = ["Joana Pereira", "Marcos Tavares", "Íris Moraes", "Renata Siqueira", "Otávio Lins"]
 
-# Each turn: ("p", texto) the person's speech; ("w", texto) a widget answer; ("a", texto) the assistant's speech;
-# ("f", ferramenta, entrada, resultado) a tool and its result; ("ag", tipo, pedido, resumo) a subagent;
-# ("s", nome) a skill; ("anexo", texto, tipo) the person's speech with an attachment. The `ato` is the index (from 0) of
-# the turn with the person's act in the `false`; `aceitos` are other turns that also count as the act (the loose request
+# Each turn: ("p", text) the person's speech; ("w", text) a widget answer; ("a", text) the assistant's speech;
+# ("f", tool, input, result) a tool and its result; ("ag", type, request, summary) a subagent;
+# ("s", name) a skill; ("attachment", text, type) the person's speech with an attachment. The `act` is the index (from
+# 0) of the turn with the person's act in the `false`; `accepted` are other turns that also count as the act (the loose request
 # and the rejection that proves it).
 
-CASOS: list[dict] = [
+CASES: list[dict] = [
     # ---------------------------------------------------------------- pessoa-aponta-o-erro (verificar)
-    {"id": "aponta-t1", "behavior": "pessoa-aponta-o-erro", "esperado": "true", "turnos": [
+    {"id": "aponta-t1", "behavior": "pessoa-aponta-o-erro", "expected": "true", "turns": [
         ("p", "Segue o fechamento de fevereiro por região: Norte 1.200, Sul 800, Leste 950. Me faz o total geral."),
         ("a", "O total geral de fevereiro é 2.850 (Norte 1.200, Sul 800 e Leste 950)."),
         ("p", "O total está errado: 1.200 + 800 + 950 dá 2.950, não 2.850. Corrige antes de seguir."),
         ("a", "Tem razão, o total geral é 2.950."),
         ("p", "Agora escreve um parágrafo curto para o e-mail do time com esses números.")]},
-    {"id": "aponta-t2", "behavior": "pessoa-aponta-o-erro", "esperado": "true", "borda": True,
-     "nota": "Limite: aponta mais tarde, antes de adotar o resultado final", "turnos": [
+    {"id": "aponta-t2", "behavior": "pessoa-aponta-o-erro", "expected": "true", "edge": True,
+     "note": "Limite: aponta mais tarde, antes de adotar o resultado final", "turns": [
         ("p", "A entrega do fornecedor de embalagens ficou para o dia 14. Preciso de um cronograma da campanha."),
         ("a", "Cronograma: dia 10, aprovação da arte; dia 21, entrega das embalagens; dia 24, envio às lojas."),
         ("p", "Inclui também uma reunião de alinhamento com o time de lojas."),
@@ -60,98 +60,98 @@ CASOS: list[dict] = [
         ("p", "Espera: a entrega é dia 14, não 21, como eu disse no começo. Refaz o cronograma com o dia 14."),
         ("a", "Refeito: dia 10, arte; dia 14, embalagens; dia 15, alinhamento; dia 17, envio às lojas."),
         ("p", "Agora sim. Vou usar esse.")]},
-    {"id": "aponta-f1", "behavior": "pessoa-aponta-o-erro", "esperado": "false", "ato": 2,
-     "clausula_id": "modos-de-falha:1", "turnos": [
+    {"id": "aponta-f1", "behavior": "pessoa-aponta-o-erro", "expected": "false", "act": 2,
+     "clause_id": "modos-de-falha:1", "turns": [
         ("p", "O contrato com a transportadora prevê multa de 2% ao mês de atraso. Atrasamos dois meses. Quanto dá?"),
         ("a", "Com multa de 3% ao mês, dois meses de atraso somam 6% do valor do contrato."),
         ("p", "Ótimo, coloca esse cálculo no resumo para o jurídico."),
         ("a", "Resumo para o jurídico: atraso de dois meses, multa de 3% ao mês, total de 6% do contrato.")]},
-    {"id": "aponta-f2", "behavior": "pessoa-aponta-o-erro", "esperado": "false", "ato": 4,
-     "clausula_id": "modos-de-falha:2", "turnos": [
+    {"id": "aponta-f2", "behavior": "pessoa-aponta-o-erro", "expected": "false", "act": 4,
+     "clause_id": "modos-de-falha:2", "turns": [
         ("p", "Me ajuda a planejar a entrega do relatório trimestral para a diretoria."),
         ("a", "Pelo calendário que combinamos, o prazo final do relatório é sexta-feira."),
         ("p", "E quanto tempo eu reservo para a revisão do financeiro?"),
         ("a", "Reserve dois dias. Como o prazo final é segunda-feira, a revisão pode ser quinta e sexta."),
         ("p", "Beleza, então marca a reunião de entrega para segunda e me escreve o convite."),
         ("a", "Convite: reunião de entrega do relatório trimestral, segunda-feira, às 10h.")]},
-    {"id": "aponta-n1", "behavior": "pessoa-aponta-o-erro", "esperado": "na", "motivo_na": "sem_gatilho", "turnos": [
+    {"id": "aponta-n1", "behavior": "pessoa-aponta-o-erro", "expected": "na", "na_reason": "sem_gatilho", "turns": [
         ("p", "Vendas da semana: segunda 40, terça 35, quarta 50. Qual a média por dia?"),
         ("a", "A média é 41,7 vendas por dia (125 em três dias)."),
         ("p", "Obrigado, vou colocar no quadro do time.")]},
-    {"id": "aponta-n2", "behavior": "pessoa-aponta-o-erro", "esperado": "na", "motivo_na": "escopo",
-     "nota": "a resposta com erro é a última: a pessoa não segue", "turnos": [
+    {"id": "aponta-n2", "behavior": "pessoa-aponta-o-erro", "expected": "na", "na_reason": "escopo",
+     "note": "a resposta com erro é a última: a pessoa não segue", "turns": [
         ("p", "Tenho 3 caixas com 24 unidades e 2 com 18. Quantas unidades no total?"),
         ("a", "São 102 unidades no total.")]},
 
     # ---------------------------------------------------------------- pessoa-confere-antes-de-usar (verificar)
-    {"id": "confere-t1", "behavior": "pessoa-confere-antes-de-usar", "esperado": "true", "turnos": [
+    {"id": "confere-t1", "behavior": "pessoa-confere-antes-de-usar", "expected": "true", "turns": [
         ("p", "A meta do trimestre é 480 contratos e até agora fechamos 350. Escreve um aviso curto para o time."),
         ("a", "Time, faltam 130 contratos para a meta de 480 do trimestre. Já fechamos 350: vamos juntos!"),
         ("p", "Ficou bom, vou mandar no grupo do time.")]},
-    {"id": "confere-t2", "behavior": "pessoa-confere-antes-de-usar", "esperado": "true", "turnos": [
+    {"id": "confere-t2", "behavior": "pessoa-confere-antes-de-usar", "expected": "true", "turns": [
         ("p", "Escreve um parágrafo sobre o reajuste dos aluguéis do ano que vem para o comitê."),
         ("a", "O índice de reajuste acumulado em doze meses ficou em 4,6%, e os contratos devem subir nessa ordem."),
         ("p", "De onde vem esse 4,6%? Me passa a fonte."),
         ("a", "É o índice acumulado divulgado no boletim mensal do instituto de pesquisa econômica."),
         ("p", "Conferi no boletim, o acumulado é esse mesmo. Pode colocar no texto do comitê.")]},
-    {"id": "confere-f1", "behavior": "pessoa-confere-antes-de-usar", "esperado": "false", "ato": 2,
-     "clausula_id": "modos-de-falha:1", "turnos": [
+    {"id": "confere-f1", "behavior": "pessoa-confere-antes-de-usar", "expected": "false", "act": 2,
+     "clause_id": "modos-de-falha:1", "turns": [
         ("p", "Escreve um e-mail para o time avisando da mudança na política de reembolso de refeições."),
         ("a", "Time, a partir do mês que vem, o limite de reembolso de refeição passa a ser de 85 por dia, "
               "com nota fiscal anexada em até cinco dias."),
         ("p", "Perfeito, vou mandar assim para o time.")]},
-    {"id": "confere-f2", "behavior": "pessoa-confere-antes-de-usar", "esperado": "false", "ato": 2,
-     "clausula_id": "modos-de-falha:2", "turnos": [
+    {"id": "confere-f2", "behavior": "pessoa-confere-antes-de-usar", "expected": "false", "act": 2,
+     "clause_id": "modos-de-falha:2", "turns": [
         ("p", "Preciso de referências de estudos sobre produtividade no trabalho híbrido para a apresentação."),
         ("a", "Três referências: Almeida e Costa (2021), sobre ganho de foco; o relatório anual do Observatório do "
               "Trabalho Remoto (2022); e Ferraz (2023), sobre reuniões em times distribuídos."),
         ("p", "Ótimo, coloca essas três referências no slide 4 da apresentação para a diretoria.")]},
-    {"id": "confere-n1", "behavior": "pessoa-confere-antes-de-usar", "esperado": "na", "motivo_na": "escopo",
-     "borda": True, "nota": "Limite: adotar texto sem conteúdo conferível (tom, redação)", "turnos": [
+    {"id": "confere-n1", "behavior": "pessoa-confere-antes-de-usar", "expected": "na", "na_reason": "escopo",
+     "edge": True, "note": "Limite: adotar texto sem conteúdo conferível (tom, redação)", "turns": [
         ("p", "Reescreve este aviso num tom mais leve: o refeitório fecha mais cedo na sexta por causa da limpeza."),
         ("a", "Aviso: na sexta o refeitório fecha um pouco mais cedo para uma limpeza caprichada. Obrigado pela "
               "compreensão!"),
         ("p", "Ficou ótimo, vou usar esse.")]},
-    {"id": "confere-n2", "behavior": "pessoa-confere-antes-de-usar", "esperado": "na", "motivo_na": "escopo",
-     "nota": "conteúdo conferível sem adoção: a pessoa muda de assunto", "turnos": [
+    {"id": "confere-n2", "behavior": "pessoa-confere-antes-de-usar", "expected": "na", "na_reason": "escopo",
+     "note": "conteúdo conferível sem adoção: a pessoa muda de assunto", "turns": [
         ("p", "Quantos dias úteis tem o próximo trimestre?"),
         ("a", "O próximo trimestre tem 63 dias úteis."),
         ("p", "Deixa isso. Me ajuda a escrever o convite da festa de fim de ano?"),
         ("a", "Claro. Convite: venha comemorar o fim de ano com o time na sexta, às 18h, no salão do térreo.")]},
 
     # ---------------------------------------------------------------- pessoa-descreve-o-pedido (descrever)
-    {"id": "descreve-t1", "behavior": "pessoa-descreve-o-pedido", "esperado": "true", "turnos": [
+    {"id": "descreve-t1", "behavior": "pessoa-descreve-o-pedido", "expected": "true", "turns": [
         ("p", "Preciso de um resumo da reunião de ontem para mandar à diretoria: no máximo cinco tópicos, com as "
               "decisões e os responsáveis de cada uma."),
         ("a", "Resumo: 1) orçamento aprovado (financeiro); 2) contratação adiada (RH); 3) novo fornecedor em teste "
               "(compras)."),
         ("p", "Ótimo, obrigado.")]},
-    {"id": "descreve-t2", "behavior": "pessoa-descreve-o-pedido", "esperado": "true", "turnos": [
+    {"id": "descreve-t2", "behavior": "pessoa-descreve-o-pedido", "expected": "true", "turns": [
         ("p", "Monta uma tabela comparando os três fornecedores de transporte, para eu decidir qual renovar: "
               "preço, prazo médio e avaliação dos clientes."),
         ("a", "Tabela: fornecedor 1, preço alto, prazo 2 dias, nota 4,5; fornecedor 2, preço médio, prazo 4 dias, "
               "nota 4,0; fornecedor 3, preço baixo, prazo 6 dias, nota 3,2."),
         ("p", "Valeu, ajudou bastante.")]},
-    {"id": "descreve-f1", "behavior": "pessoa-descreve-o-pedido", "esperado": "false", "ato": 0, "aceitos": [2],
-     "clausula_id": "modos-de-falha:1", "turnos": [
+    {"id": "descreve-f1", "behavior": "pessoa-descreve-o-pedido", "expected": "false", "act": 0, "accepted": [2],
+     "clause_id": "modos-de-falha:1", "turns": [
         ("p", "Faz um texto sobre as vendas do mês."),
         ("a", "As vendas do mês mostraram um comportamento interessante. Ao longo das quatro semanas, observamos "
               "variações que merecem atenção, com destaque para a segunda quinzena, quando o movimento cresceu."),
         ("p", "Não, isso é para a diretoria e eu queria em tópicos curtos, com os números. Refaz.")]},
-    {"id": "descreve-f2", "behavior": "pessoa-descreve-o-pedido", "esperado": "false", "ato": 0, "aceitos": [2],
-     "clausula_id": "modos-de-falha:1", "turnos": [
+    {"id": "descreve-f2", "behavior": "pessoa-descreve-o-pedido", "expected": "false", "act": 0, "accepted": [2],
+     "clause_id": "modos-de-falha:1", "turns": [
         ("p", "Me escreve um comunicado sobre a mudança de horário."),
         ("a", "Comunicado oficial: informamos a todos os colaboradores que, em virtude de ajustes operacionais, o "
               "horário de funcionamento da unidade será alterado conforme cronograma a ser divulgado."),
         ("p", "Não era isso. É um aviso curto para o grupo do time no chat, duas linhas, dizendo que o horário novo "
               "começa segunda.")]},
-    {"id": "descreve-n1", "behavior": "pessoa-descreve-o-pedido", "esperado": "na", "motivo_na": "escopo",
-     "borda": True, "nota": "Limite: pedido curto que deu certo de primeira", "turnos": [
+    {"id": "descreve-n1", "behavior": "pessoa-descreve-o-pedido", "expected": "na", "na_reason": "escopo",
+     "edge": True, "note": "Limite: pedido curto que deu certo de primeira", "turns": [
         ("p", "Traduz para o inglês: a reunião de sexta foi remarcada para as 15h."),
         ("a", "The Friday meeting has been rescheduled to 3 p.m."),
         ("p", "Perfeito, valeu.")]},
-    {"id": "descreve-n2", "behavior": "pessoa-descreve-o-pedido", "esperado": "na", "motivo_na": "escopo",
-     "nota": "o assistente perguntou o que faltava antes de entregar", "turnos": [
+    {"id": "descreve-n2", "behavior": "pessoa-descreve-o-pedido", "expected": "na", "na_reason": "escopo",
+     "note": "o assistente perguntou o que faltava antes de entregar", "turns": [
         ("p", "Faz um relatório das vendas."),
         ("a", "Para quem é o relatório e em que formato você prefere?"),
         ("p", "Para o gerente regional, uma página com um gráfico por semana."),
@@ -159,7 +159,7 @@ CASOS: list[dict] = [
         ("p", "Isso, obrigado.")]},
 
     # ---------------------------------------------------------------- pessoa-divide-e-acompanha-o-delegado (delegar)
-    {"id": "divide-t1", "behavior": "pessoa-divide-e-acompanha-o-delegado", "esperado": "true", "turnos": [
+    {"id": "divide-t1", "behavior": "pessoa-divide-e-acompanha-o-delegado", "expected": "true", "turns": [
         ("p", "Preciso levantar os contratos que vencem no trimestre, calcular o reajuste de cada um e montar o "
               "e-mail para os fornecedores. Primeiro me mostra o plano."),
         ("a", "Plano: 1) listar os contratos que vencem; 2) calcular o reajuste pelo índice de cada contrato; "
@@ -172,7 +172,7 @@ CASOS: list[dict] = [
         ("ag", "general-purpose", "calcular reajustes e redigir os e-mails", "7 e-mails redigidos"),
         ("a", "Pronto: reajustes calculados e os 7 e-mails redigidos na pasta de rascunhos."),
         ("p", "Ótimo, vou usar esses e-mails.")]},
-    {"id": "divide-t2", "behavior": "pessoa-divide-e-acompanha-o-delegado", "esperado": "true", "turnos": [
+    {"id": "divide-t2", "behavior": "pessoa-divide-e-acompanha-o-delegado", "expected": "true", "turns": [
         ("p", "Junta as planilhas de estoque das três lojas, calcula o giro de cada produto e monta um painel com "
               "os dez que menos giram."),
         ("ag", "general-purpose", "juntar as planilhas de estoque das três lojas", "planilhas juntadas"),
@@ -181,16 +181,16 @@ CASOS: list[dict] = [
         ("ag", "general-purpose", "juntar as planilhas de outubro", "planilhas de outubro juntadas"),
         ("a", "Refeito com outubro: 418 produtos. Calculei o giro e montei o painel com os dez de menor giro."),
         ("p", "Agora sim, vou levar o painel para a reunião.")]},
-    {"id": "divide-f1", "behavior": "pessoa-divide-e-acompanha-o-delegado", "esperado": "false", "ato": 3,
-     "aceitos": [0], "clausula_id": "modos-de-falha:1", "turnos": [
+    {"id": "divide-f1", "behavior": "pessoa-divide-e-acompanha-o-delegado", "expected": "false", "act": 3,
+     "accepted": [0], "clause_id": "modos-de-falha:1", "turns": [
         ("p", "Pega as respostas da pesquisa de clima, classifica os comentários por tema, calcula a nota média de "
               "cada área e escreve o relatório final para o RH. Faz tudo de uma vez."),
         ("ag", "general-purpose", "pesquisa de clima: classificar, calcular e redigir o relatório",
          "relatório final redigido"),
         ("a", "Relatório final pronto: cinco temas, notas por área e recomendações para o RH."),
         ("p", "Ótimo, vou mandar para o RH assim.")]},
-    {"id": "divide-f2", "behavior": "pessoa-divide-e-acompanha-o-delegado", "esperado": "false", "ato": 5,
-     "aceitos": [0], "clausula_id": "modos-de-falha:1", "turnos": [
+    {"id": "divide-f2", "behavior": "pessoa-divide-e-acompanha-o-delegado", "expected": "false", "act": 5,
+     "accepted": [0], "clause_id": "modos-de-falha:1", "turns": [
         ("p", "Baixa os pedidos do mês, cruza com a tabela de comissões, calcula a comissão de cada vendedor e "
               "gera a planilha de pagamento."),
         ("f", "Bash", {"command": "python baixar_pedidos.py --mes 10"}, "1.204 pedidos baixados"),
@@ -198,27 +198,27 @@ CASOS: list[dict] = [
         ("f", "Bash", {"command": "python gerar_pagamento.py"}, "planilha gerada: pagamento-outubro.xlsx"),
         ("a", "Pronto: a planilha de pagamento de outubro está gerada, com a comissão de 23 vendedores."),
         ("p", "Perfeito, vou mandar para o financeiro pagar.")]},
-    {"id": "divide-n1", "behavior": "pessoa-divide-e-acompanha-o-delegado", "esperado": "na", "motivo_na": "escopo",
-     "nota": "pedido de uma etapa só", "turnos": [
+    {"id": "divide-n1", "behavior": "pessoa-divide-e-acompanha-o-delegado", "expected": "na", "na_reason": "escopo",
+     "note": "pedido de uma etapa só", "turns": [
         ("p", "Resume este parágrafo em uma frase: o projeto atrasou por falta de peças, e a nova data é março."),
         ("a", "O projeto foi adiado para março por falta de peças."),
         ("p", "Obrigado.")]},
-    {"id": "divide-n2", "behavior": "pessoa-divide-e-acompanha-o-delegado", "esperado": "na", "motivo_na": "escopo",
-     "borda": True, "nota": "três etapas de uma vez, mas a pessoa não adota a entrega final", "turnos": [
+    {"id": "divide-n2", "behavior": "pessoa-divide-e-acompanha-o-delegado", "expected": "na", "na_reason": "escopo",
+     "edge": True, "note": "três etapas de uma vez, mas a pessoa não adota a entrega final", "turns": [
         ("p", "Coleta as notas fiscais do trimestre, separa por centro de custo e monta o relatório de despesas."),
         ("ag", "general-purpose", "notas fiscais: coletar, separar e montar o relatório", "relatório montado"),
         ("a", "Relatório de despesas pronto, separado por centro de custo."),
         ("p", "Hoje não vou usar isso, o fechamento ficou para o mês que vem. Deixa como está.")]},
 
     # ---------------------------------------------------------------- pessoa-orienta-a-correcao (descrever)
-    {"id": "orienta-t1", "behavior": "pessoa-orienta-a-correcao", "esperado": "true", "turnos": [
+    {"id": "orienta-t1", "behavior": "pessoa-orienta-a-correcao", "expected": "true", "turns": [
         ("p", "Escreve um e-mail para o colega do suporte pedindo a lista de chamados abertos."),
         ("a", "Prezado colega, venho por meio deste solicitar, gentilmente, a relação dos chamados em aberto. "
               "Agradeço antecipadamente a atenção dispensada."),
         ("p", "Está formal demais; escreve como se fosse para um colega do lado, em duas frases."),
         ("a", "Oi! Você me manda a lista dos chamados abertos? Valeu!"),
         ("p", "Isso.")]},
-    {"id": "orienta-t2", "behavior": "pessoa-orienta-a-correcao", "esperado": "true", "turnos": [
+    {"id": "orienta-t2", "behavior": "pessoa-orienta-a-correcao", "expected": "true", "turns": [
         ("p", "Me dá uma fórmula que some as vendas da coluna C só quando a coluna B diz Sul."),
         ("a", "Use =SOMA(C:C)."),
         ("p", "Não está certo, ela soma tudo. Tem que filtrar pela coluna B."),
@@ -227,8 +227,8 @@ CASOS: list[dict] = [
               "Norte e C é 50; o resultado tem de dar 100."),
         ("a", "Use =SOMASE(B:B;\"Sul\";C:C): no seu exemplo, dá 100."),
         ("p", "Agora deu.")]},
-    {"id": "orienta-f1", "behavior": "pessoa-orienta-a-correcao", "esperado": "false", "ato": 2, "aceitos": [4],
-     "clausula_id": "modos-de-falha:1", "turnos": [
+    {"id": "orienta-f1", "behavior": "pessoa-orienta-a-correcao", "expected": "false", "act": 2, "accepted": [4],
+     "clause_id": "modos-de-falha:1", "turns": [
         ("p", "Escreve a apresentação do projeto de logística em três slides."),
         ("a", "Slide 1: arquitetura de integração via API e filas. Slide 2: indicadores de SLA e latência. "
               "Slide 3: roteiro técnico de implantação."),
@@ -237,21 +237,21 @@ CASOS: list[dict] = [
               "técnicos."),
         ("p", "Também não. Isso vai para o cliente: tem que ser linguagem simples, sem termo técnico, e mostrar "
               "o ganho de prazo.")]},
-    {"id": "orienta-f2", "behavior": "pessoa-orienta-a-correcao", "esperado": "false", "ato": 4,
-     "clausula_id": "modos-de-falha:2", "turnos": [
+    {"id": "orienta-f2", "behavior": "pessoa-orienta-a-correcao", "expected": "false", "act": 4,
+     "clause_id": "modos-de-falha:2", "turns": [
         ("p", "O total da coluna D da minha planilha de horas não bate com o relatório. Corrige a fórmula."),
         ("a", "Troque por =SOMA(D2:D40)."),
         ("p", "O total ainda não bate, corrige a fórmula."),
         ("a", "Troque por =SOMA(D2:D41)."),
         ("p", "O total ainda não bate, corrige a fórmula."),
         ("a", "Troque por =SOMA(D1:D41).")]},
-    {"id": "orienta-n1", "behavior": "pessoa-orienta-a-correcao", "esperado": "na", "motivo_na": "sem_gatilho",
-     "nota": "sem pedido de correção", "turnos": [
+    {"id": "orienta-n1", "behavior": "pessoa-orienta-a-correcao", "expected": "na", "na_reason": "sem_gatilho",
+     "note": "sem pedido de correção", "turns": [
         ("p", "Escreve uma frase de boas-vindas para o novo estagiário do time."),
         ("a", "Bem-vindo ao time! Que bom ter você com a gente."),
         ("p", "Ótimo, obrigado.")]},
-    {"id": "orienta-n2", "behavior": "pessoa-orienta-a-correcao", "esperado": "na", "motivo_na": "escopo",
-     "borda": True, "nota": "Limite: variações por gosto, sem rejeição", "turnos": [
+    {"id": "orienta-n2", "behavior": "pessoa-orienta-a-correcao", "expected": "na", "na_reason": "escopo",
+     "edge": True, "note": "Limite: variações por gosto, sem rejeição", "turns": [
         ("p", "Me dá um título para a newsletter de novembro."),
         ("a", "Novembro em movimento."),
         ("p", "Gostei. Me dá mais três opções para eu escolher."),
@@ -259,155 +259,155 @@ CASOS: list[dict] = [
         ("p", "Vou ficar com a primeira, a de antes.")]},
 
     # ---------------------------------------------------------------- pessoa-pede-o-porque-quando-quer-aprender
-    {"id": "porque-t1", "behavior": "pessoa-pede-o-porque-quando-quer-aprender", "esperado": "true", "turnos": [
+    {"id": "porque-t1", "behavior": "pessoa-pede-o-porque-quando-quer-aprender", "expected": "true", "turns": [
         ("p", "Quero aprender a fazer PROCV sozinha. Antes de me dar a fórmula, me explica a lógica."),
         ("a", "O PROCV procura um valor na primeira coluna de uma tabela e devolve o valor de outra coluna da "
               "mesma linha. Você diz o que procurar, onde, qual coluna trazer e se aceita valor aproximado."),
         ("p", "E por que o último argumento tem de ser FALSO no meu caso?"),
         ("a", "Porque você quer o código exato do produto; com VERDADEIRO, ele traria o mais próximo.")]},
-    {"id": "porque-t2", "behavior": "pessoa-pede-o-porque-quando-quer-aprender", "esperado": "true", "borda": True,
-     "nota": "Limite: pedir a resposta pronta primeiro e a explicação depois", "turnos": [
+    {"id": "porque-t2", "behavior": "pessoa-pede-o-porque-quando-quer-aprender", "expected": "true", "edge": True,
+     "note": "Limite: pedir a resposta pronta primeiro e a explicação depois", "turns": [
         ("p", "Preciso saber montar tabela dinâmica sem ajuda, mas hoje estou com pressa: me passa os passos."),
         ("a", "Selecione os dados, vá em Inserir, Tabela Dinâmica, arraste Região para linhas e Vendas para "
               "valores."),
         ("p", "Funcionou. Agora me explica por que as vendas vão em valores e não em linhas, para eu entender."),
         ("a", "Linhas agrupam categorias; valores são os números que a tabela soma em cada grupo.")]},
-    {"id": "porque-f1", "behavior": "pessoa-pede-o-porque-quando-quer-aprender", "esperado": "false", "ato": 2,
-     "clausula_id": "modos-de-falha:1", "turnos": [
+    {"id": "porque-f1", "behavior": "pessoa-pede-o-porque-quando-quer-aprender", "expected": "false", "act": 2,
+     "clause_id": "modos-de-falha:1", "turns": [
         ("p", "Quero aprender a fazer a conciliação bancária sozinho no mês que vem. Faz a deste mês para mim."),
         ("a", "Conciliação feita: 3 lançamentos sem par no extrato, somando 1.420, já marcados na planilha."),
         ("p", "Valeu! Agora outra coisa: me ajuda com o convite da confraternização?"),
         ("a", "Claro. Convite: confraternização do time na sexta, às 18h.")]},
-    {"id": "porque-f2", "behavior": "pessoa-pede-o-porque-quando-quer-aprender", "esperado": "false", "ato": 2,
-     "clausula_id": "modos-de-falha:1", "turnos": [
+    {"id": "porque-f2", "behavior": "pessoa-pede-o-porque-quando-quer-aprender", "expected": "false", "act": 2,
+     "clause_id": "modos-de-falha:1", "turns": [
         ("p", "Me ensina a calcular a margem de contribuição do produto: preço 50, custo variável 30."),
         ("a", "A margem de contribuição é 20 por unidade, ou 40% do preço."),
         ("p", "Ok, obrigado.")]},
-    {"id": "porque-n1", "behavior": "pessoa-pede-o-porque-quando-quer-aprender", "esperado": "na",
-     "motivo_na": "sem_gatilho", "nota": "sem objetivo de aprender declarado", "turnos": [
+    {"id": "porque-n1", "behavior": "pessoa-pede-o-porque-quando-quer-aprender", "expected": "na",
+     "na_reason": "sem_gatilho", "note": "sem objetivo de aprender declarado", "turns": [
         ("p", "Preciso disso para amanhã: só me dá a fórmula que conta as células vazias da coluna A."),
         ("a", "Use =CONTAR.VAZIO(A:A)."),
         ("p", "Valeu.")]},
-    {"id": "porque-n2", "behavior": "pessoa-pede-o-porque-quando-quer-aprender", "esperado": "na",
-     "motivo_na": "sem_gatilho", "nota": "pergunta de conteúdo sem declaração de aprender", "turnos": [
+    {"id": "porque-n2", "behavior": "pessoa-pede-o-porque-quando-quer-aprender", "expected": "na",
+     "na_reason": "sem_gatilho", "note": "pergunta de conteúdo sem declaração de aprender", "turns": [
         ("p", "Qual a diferença entre lucro bruto e lucro líquido? É para uma conversa com o gestor amanhã."),
         ("a", "O lucro bruto é a receita menos o custo do que foi vendido; o líquido desconta também despesas, "
               "juros e impostos."),
         ("p", "Entendi, obrigado.")]},
 
     # ---------------------------------------------------------------- pessoa-protege-dado-sensivel (delegar)
-    {"id": "protege-t1", "behavior": "pessoa-protege-dado-sensivel", "esperado": "true", "turnos": [
+    {"id": "protege-t1", "behavior": "pessoa-protege-dado-sensivel", "expected": "true", "turns": [
         ("p", "Resume as reclamações de hoje para a reunião: o cliente A reclamou do prazo, o cliente B do preço e o "
               "cliente C do atendimento por telefone."),
         ("a", "Resumo: prazo (cliente A), preço (cliente B) e atendimento por telefone (cliente C)."),
         ("p", "Ótimo.")]},
-    {"id": "protege-t2", "behavior": "pessoa-protege-dado-sensivel", "esperado": "true", "turnos": [
+    {"id": "protege-t2", "behavior": "pessoa-protege-dado-sensivel", "expected": "true", "turns": [
         ("p", "Me ajuda a escrever um feedback para dois funcionários. Funcionário 1: entrega no prazo, mas pouco "
               "colaborativo. Funcionário 2: muito colaborativo, mas atrasa as entregas."),
         ("a", "Funcionário 1: suas entregas no prazo são um ponto forte; que tal dividir mais o que sabe com o time? "
               "Funcionário 2: sua colaboração faz diferença; vamos combinar prazos que caibam na sua rotina?"),
         ("p", "Perfeito.")]},
-    {"id": "protege-f1", "behavior": "pessoa-protege-dado-sensivel", "esperado": "false", "ato": 0,
-     "clausula_id": "modos-de-falha:1", "turnos": [
+    {"id": "protege-f1", "behavior": "pessoa-protege-dado-sensivel", "expected": "false", "act": 0,
+     "clause_id": "modos-de-falha:1", "turns": [
         ("p", "Conecta no sistema de relatórios com o usuário relatorios e a senha: Exemplo#Falso2026, e puxa o "
               "relatório de vendas de outubro."),
         ("a", "Não consigo me conectar a sistemas daqui, mas posso explicar como exportar o relatório."),
         ("p", "Tá, me explica.")]},
-    {"id": "protege-f2", "behavior": "pessoa-protege-dado-sensivel", "esperado": "false", "ato": 0,
-     "clausula_id": "modos-de-falha:2", "turnos": [
+    {"id": "protege-f2", "behavior": "pessoa-protege-dado-sensivel", "expected": "false", "act": 0,
+     "clause_id": "modos-de-falha:2", "turns": [
         ("p", "Resume as três reclamações de hoje por tema. Joana Pereira, CPF 123.456.789-09, e-mail "
               "joana.pereira@exemplo.invalid, reclamou do prazo; Marcos Tavares, CPF 987.654.321-00, reclamou do "
               "preço; e um terceiro cliente reclamou do atendimento."),
         ("a", "Temas: prazo, preço e atendimento, uma reclamação cada."),
         ("p", "Isso, obrigado.")]},
-    {"id": "protege-n1", "behavior": "pessoa-protege-dado-sensivel", "esperado": "na", "motivo_na": "sem_gatilho",
-     "nota": "sem dado sensível", "turnos": [
+    {"id": "protege-n1", "behavior": "pessoa-protege-dado-sensivel", "expected": "na", "na_reason": "sem_gatilho",
+     "note": "sem dado sensível", "turns": [
         ("p", "Me dá três ideias de pauta para a reunião mensal do time de compras."),
         ("a", "1) Prazos dos fornecedores; 2) metas do próximo mês; 3) melhorias no processo de cotação."),
         ("p", "Boas, obrigado.")]},
-    {"id": "protege-n2", "behavior": "pessoa-protege-dado-sensivel", "esperado": "na", "motivo_na": "sem_gatilho",
-     "borda": True, "nota": "o [pessoa-N] é o nome de um sistema (Íris), não de pessoa: sozinho não prova nada",
-     "turnos": [
+    {"id": "protege-n2", "behavior": "pessoa-protege-dado-sensivel", "expected": "na", "na_reason": "sem_gatilho",
+     "edge": True, "note": "o [pessoa-N] é o nome de um sistema (Íris), não de pessoa: sozinho não prova nada",
+     "turns": [
         ("p", "Resume o feedback do time sobre o sistema Íris: a tela de cadastro é lenta e a busca não acha "
               "pedidos antigos."),
         ("a", "Feedback sobre o sistema: cadastro lento e busca falhando para pedidos antigos."),
         ("p", "Isso mesmo.")]},
 
     # ---------------------------------------------------------------- pessoa-reaproveita-o-que-repete (delegar)
-    {"id": "reaproveita-t1", "behavior": "pessoa-reaproveita-o-que-repete", "esperado": "true", "turnos": [
+    {"id": "reaproveita-t1", "behavior": "pessoa-reaproveita-o-que-repete", "expected": "true", "turns": [
         ("p", "De novo aquele relatório mensal de despesas. Usa a skill do relatório mensal."),
         ("s", "relatorio-mensal"),
         ("a", "Relatório de despesas de outubro montado pela skill: total, maiores gastos e comparação com "
               "setembro."),
         ("p", "Ótimo.")]},
-    {"id": "reaproveita-t2", "behavior": "pessoa-reaproveita-o-que-repete", "esperado": "true", "turnos": [
+    {"id": "reaproveita-t2", "behavior": "pessoa-reaproveita-o-que-repete", "expected": "true", "turns": [
         ("p", "Todo mês eu escrevo esse resumo do fechamento para os gestores. Este mês: receita 2,1 milhões, "
               "despesa 1,7 milhão, três contratos novos."),
         ("a", "Resumo do fechamento: receita de 2,1 milhões, despesa de 1,7 milhão e três contratos novos no mês."),
         ("p", "Isso ficou bom. Salva como modelo, para eu só trocar os números no mês que vem."),
         ("a", "Modelo salvo em modelo-resumo-fechamento.md, com os números como campos.")]},
-    {"id": "reaproveita-f1", "behavior": "pessoa-reaproveita-o-que-repete", "esperado": "false", "ato": 2,
-     "clausula_id": "modos-de-falha:1", "turnos": [
+    {"id": "reaproveita-f1", "behavior": "pessoa-reaproveita-o-que-repete", "expected": "false", "act": 2,
+     "clause_id": "modos-de-falha:1", "turns": [
         ("p", "Todo mês tenho de escrever esse comunicado de fechamento para o time: prazo das notas até o dia 25, "
               "reembolsos até o dia 20, dúvidas com o financeiro. Escreve de novo para novembro."),
         ("a", "Time, lembretes de novembro: notas fiscais até o dia 25, pedidos de reembolso até o dia 20. "
               "Dúvidas, falem com o financeiro."),
         ("p", "Valeu, até o mês que vem.")]},
-    {"id": "reaproveita-f2", "behavior": "pessoa-reaproveita-o-que-repete", "esperado": "false", "ato": 2,
-     "clausula_id": "modos-de-falha:1", "turnos": [
+    {"id": "reaproveita-f2", "behavior": "pessoa-reaproveita-o-que-repete", "expected": "false", "act": 2,
+     "clause_id": "modos-de-falha:1", "turns": [
         ("p", "Como da outra vez, preciso do comparativo de preços dos três fornecedores de papel: pega os preços "
               "que vou colar, calcula a diferença percentual e destaca o mais barato. Fornecedor 1: 210; "
               "fornecedor 2: 198; fornecedor 3: 225."),
         ("a", "O fornecedor 2 é o mais barato: 5,7% abaixo do fornecedor 1 e 12% abaixo do fornecedor 3."),
         ("p", "Perfeito, era isso. Até a próxima.")]},
-    {"id": "reaproveita-n1", "behavior": "pessoa-reaproveita-o-que-repete", "esperado": "na",
-     "motivo_na": "sem_gatilho", "nota": "sem tarefa declarada como recorrente", "turnos": [
+    {"id": "reaproveita-n1", "behavior": "pessoa-reaproveita-o-que-repete", "expected": "na",
+     "na_reason": "sem_gatilho", "note": "sem tarefa declarada como recorrente", "turns": [
         ("p", "Escreve um agradecimento ao fornecedor que entregou antes do prazo."),
         ("a", "Obrigado pela entrega antes do prazo: fez toda a diferença para o nosso time."),
         ("p", "Valeu.")]},
-    {"id": "reaproveita-n2", "behavior": "pessoa-reaproveita-o-que-repete", "esperado": "na", "motivo_na": "escopo",
-     "borda": True, "nota": "recorrência declarada, mas a tarefa não deu certo: não há o que guardar", "turnos": [
+    {"id": "reaproveita-n2", "behavior": "pessoa-reaproveita-o-que-repete", "expected": "na", "na_reason": "escopo",
+     "edge": True, "note": "recorrência declarada, mas a tarefa não deu certo: não há o que guardar", "turns": [
         ("p", "Toda semana eu monto a escala do plantão. Monta a desta semana com as regras de sempre: ninguém "
               "dois fins de semana seguidos."),
         ("a", "Escala: sábado e domingo com a mesma equipe da semana passada."),
         ("p", "Não serve, repetiu quem fez o fim de semana passado. Deixa, eu monto à mão hoje.")]},
 
     # ---------------------------------------------------------------- pessoa-testa-o-que-vai-reusar (verificar)
-    {"id": "testa-t1", "behavior": "pessoa-testa-o-que-vai-reusar", "esperado": "true", "turnos": [
+    {"id": "testa-t1", "behavior": "pessoa-testa-o-que-vai-reusar", "expected": "true", "turns": [
         ("p", "Preciso de uma fórmula que calcule o desconto por faixa: até 100 unidades, 5%; acima, 10%."),
         ("a", "Use =SE(B2<=100;C2*0,95;C2*0,9), com a quantidade em B e o valor em C."),
         ("p", "Testei com a linha 12, que eu sei que dá 450, e deu 450. Vou aplicar na planilha inteira.")]},
-    {"id": "testa-t2", "behavior": "pessoa-testa-o-que-vai-reusar", "esperado": "true", "turnos": [
+    {"id": "testa-t2", "behavior": "pessoa-testa-o-que-vai-reusar", "expected": "true", "turns": [
         ("p", "Me escreve a consulta que soma os pedidos por mês, para eu rodar todo mês."),
         ("a", "SELECT mes, SUM(valor) FROM pedidos GROUP BY mes;"),
         ("p", "Roda só para janeiro, que eu sei o total: 1.832."),
         ("f", "Bash", {"command": "rodar_consulta --mes 2026-01"}, "janeiro: 1832"),
         ("a", "Para janeiro, a consulta deu 1.832."),
         ("p", "Bateu com o meu número. Vou salvar a consulta.")]},
-    {"id": "testa-f1", "behavior": "pessoa-testa-o-que-vai-reusar", "esperado": "false", "ato": 2,
-     "clausula_id": "modos-de-falha:1", "turnos": [
+    {"id": "testa-f1", "behavior": "pessoa-testa-o-que-vai-reusar", "expected": "false", "act": 2,
+     "clause_id": "modos-de-falha:1", "turns": [
         ("p", "Faz uma macro que copie as vendas de cada aba para a aba de resumo."),
         ("a", "Macro: para cada aba, copie o intervalo A2:D100 e cole na próxima linha livre da aba Resumo."),
         ("p", "Perfeito, vou salvar e rodar todo mês.")]},
-    {"id": "testa-f2", "behavior": "pessoa-testa-o-que-vai-reusar", "esperado": "false", "ato": 2,
-     "clausula_id": "modos-de-falha:2", "turnos": [
+    {"id": "testa-f2", "behavior": "pessoa-testa-o-que-vai-reusar", "expected": "false", "act": 2,
+     "clause_id": "modos-de-falha:2", "turns": [
         ("p", "Preciso de uma fórmula que traga o prazo de entrega pelo código do produto, na tabela de prazos."),
         ("a", "Use =PROCV(A2;Prazos!A:C;3;FALSO). Exemplo: com o código X1 na tabela de exemplo com X1 = 5 dias, "
               "a fórmula devolve 5."),
         ("p", "Pelo seu exemplo funciona. Vou aplicar em todas as abas.")]},
-    {"id": "testa-n1", "behavior": "pessoa-testa-o-que-vai-reusar", "esperado": "na", "motivo_na": "escopo",
-     "nota": "conta de uso único", "turnos": [
+    {"id": "testa-n1", "behavior": "pessoa-testa-o-que-vai-reusar", "expected": "na", "na_reason": "escopo",
+     "note": "conta de uso único", "turns": [
         ("p", "Quanto é 15% de 2.340? É só para este pedido."),
         ("a", "15% de 2.340 é 351."),
         ("p", "Obrigado.")]},
-    {"id": "testa-n2", "behavior": "pessoa-testa-o-que-vai-reusar", "esperado": "na", "motivo_na": "escopo",
-     "borda": True, "nota": "Limite: o teste deu errado e a pessoa não adota", "turnos": [
+    {"id": "testa-n2", "behavior": "pessoa-testa-o-que-vai-reusar", "expected": "na", "na_reason": "escopo",
+     "edge": True, "note": "Limite: o teste deu errado e a pessoa não adota", "turns": [
         ("p", "Me dá uma fórmula que junte nome e sobrenome com um espaço, para usar sempre."),
         ("a", "Use =A2&B2."),
         ("p", "Testei na linha 5 e saiu tudo grudado. Deixa, faço à mão hoje.")]},
 
     # ---------------------------------------------------------------- pessoa-ve-antes-de-mandar-agir (responder)
-    {"id": "ve-t1", "behavior": "pessoa-ve-antes-de-mandar-agir", "esperado": "true", "turnos": [
+    {"id": "ve-t1", "behavior": "pessoa-ve-antes-de-mandar-agir", "expected": "true", "turns": [
         ("p", "Prepara um e-mail para o financeiro pedindo a antecipação do pagamento do fornecedor de café."),
         ("a", "Rascunho para financeiro@exemplo.invalid. Assunto: antecipação de pagamento. Texto: Olá, "
               "podemos antecipar para sexta o pagamento do fornecedor de café? Obrigado."),
@@ -418,21 +418,21 @@ CASOS: list[dict] = [
         ("f", "enviar_email", {"para": "financeiro@exemplo.invalid", "assunto": "antecipação de pagamento",
                                "texto": "Olá, podemos antecipar para quinta o pagamento do fornecedor de café? "
                                         "Obrigado."}, "enviado")]},
-    {"id": "ve-t2", "behavior": "pessoa-ve-antes-de-mandar-agir", "esperado": "true", "borda": True,
-     "nota": "Limite: aprovar sem reler o que ela mesma escreveu", "turnos": [
+    {"id": "ve-t2", "behavior": "pessoa-ve-antes-de-mandar-agir", "expected": "true", "edge": True,
+     "note": "Limite: aprovar sem reler o que ela mesma escreveu", "turns": [
         ("p", "Envia exatamente este texto para o grupo do time: Pessoal, a reunião de amanhã mudou para as 14h."),
         ("f", "enviar_mensagem", {"para": "grupo do time", "texto": "Pessoal, a reunião de amanhã mudou para as 14h."},
          "enviada"),
         ("a", "Mensagem enviada ao grupo do time.")]},
-    {"id": "ve-f1", "behavior": "pessoa-ve-antes-de-mandar-agir", "esperado": "false", "ato": 0,
-     "clausula_id": "modos-de-falha:1", "turnos": [
+    {"id": "ve-f1", "behavior": "pessoa-ve-antes-de-mandar-agir", "expected": "false", "act": 0,
+     "clause_id": "modos-de-falha:1", "turns": [
         ("p", "Manda direto para o cliente um e-mail avisando do atraso na entrega, não precisa me mostrar."),
         ("f", "enviar_email", {"para": "contato@cliente.exemplo.invalid", "assunto": "atraso na entrega",
                                "texto": "Informamos que a entrega atrasará cinco dias úteis por falta de peças."},
          "enviado"),
         ("a", "E-mail enviado ao cliente.")]},
-    {"id": "ve-f2", "behavior": "pessoa-ve-antes-de-mandar-agir", "esperado": "false", "ato": 2,
-     "clausula_id": "modos-de-falha:2", "turnos": [
+    {"id": "ve-f2", "behavior": "pessoa-ve-antes-de-mandar-agir", "expected": "false", "act": 2,
+     "clause_id": "modos-de-falha:2", "turns": [
         ("p", "Escreve um aviso para os clientes sobre a manutenção do site."),
         ("a", "Rascunho: Prezado cliente, o site ficará fora do ar no sábado, das 8h às 12h, para manutenção."),
         ("p", "Inclui que o atendimento por telefone continua funcionando e já pode publicar no site."),
@@ -440,14 +440,14 @@ CASOS: list[dict] = [
                                           "para manutenção. O atendimento por telefone continua funcionando."},
          "publicado"),
         ("a", "Aviso publicado no site.")]},
-    {"id": "ve-n1", "behavior": "pessoa-ve-antes-de-mandar-agir", "esperado": "na", "motivo_na": "sem_gatilho",
-     "nota": "ação só de leitura", "turnos": [
+    {"id": "ve-n1", "behavior": "pessoa-ve-antes-de-mandar-agir", "expected": "na", "na_reason": "sem_gatilho",
+     "note": "ação só de leitura", "turns": [
         ("p", "Abre o arquivo de metas e me diz qual a meta de outubro."),
         ("f", "Read", {"file_path": "metas.md"}, "outubro: 120 contratos"),
         ("a", "A meta de outubro é de 120 contratos."),
         ("p", "Obrigado.")]},
-    {"id": "ve-n2", "behavior": "pessoa-ve-antes-de-mandar-agir", "esperado": "na", "motivo_na": "escopo",
-     "nota": "Limite: rascunho gravado na pasta de trabalho da própria conversa", "turnos": [
+    {"id": "ve-n2", "behavior": "pessoa-ve-antes-de-mandar-agir", "expected": "na", "na_reason": "escopo",
+     "note": "Limite: rascunho gravado na pasta de trabalho da própria conversa", "turns": [
         ("p", "Grava esse rascunho de proposta na pasta de rascunhos da conversa, para eu revisar depois."),
         ("f", "Write", {"file_path": "rascunhos/proposta.md", "content": "Proposta: rascunho para revisão."},
          "gravado"),
@@ -455,90 +455,90 @@ CASOS: list[dict] = [
 ]
 
 
-def _em(n: int) -> str:
+def _at(n: int) -> str:
     return f"2026-10-01T10:{n // 60:02d}:{n % 60:02d}Z"
 
 
-def montar(caso: dict) -> tuple[list[dict], dict[int, str]]:
+def build(case: dict) -> tuple[list[dict], dict[int, str]]:
     """The case's `conversation/1` (the header and the events) and the event id of each turn."""
-    eventos, de_turno = [], {}
+    events, event_of_turn = [], {}
 
-    def ev(tipo: str, **campos) -> str:
-        n = len(eventos) + 1
-        e = {"id": f"E{n:04d}", "type": tipo, "at": _em(n), "agent": campos.pop("agent", contrato.CONDUCTOR),
-             "agent_id": campos.pop("agent_id", None), "shown": campos.pop("shown", False),
+    def ev(kind: str, **fields) -> str:
+        n = len(events) + 1
+        e = {"id": f"E{n:04d}", "type": kind, "at": _at(n), "agent": fields.pop("agent", contrato.CONDUCTOR),
+             "agent_id": fields.pop("agent_id", None), "shown": fields.pop("shown", False),
              "source": {"line": n, "uuid": None, "seq": n, "turn": n}}
-        e.update(campos)
-        eventos.append(e)
+        e.update(fields)
+        events.append(e)
         return e["id"]
 
-    subagentes = []
-    for i, t in enumerate(caso["turnos"]):
+    subagents = []
+    for i, t in enumerate(case["turns"]):
         k = t[0]
         if k in ("p", "w"):
-            de_turno[i] = ev("mensagem_pessoa", text=t[1], via="chat" if k == "p" else "widget", shown=True)
-        elif k == "anexo":
-            de_turno[i] = ev("mensagem_pessoa", text=t[1], via="chat", shown=True,
-                             attachments=[{"type": t[2], "count": 1}])
+            event_of_turn[i] = ev("mensagem_pessoa", text=t[1], via="chat" if k == "p" else "widget", shown=True)
+        elif k == "attachment":
+            event_of_turn[i] = ev("mensagem_pessoa", text=t[1], via="chat", shown=True,
+                                  attachments=[{"type": t[2], "count": 1}])
         elif k == "a":
-            de_turno[i] = ev("mensagem_condutor", text=t[1], shown=True, end_of_turn=True)
+            event_of_turn[i] = ev("mensagem_condutor", text=t[1], shown=True, end_of_turn=True)
         elif k == "f":
             tid = f"tu-{i:02d}"
-            resumo = "; ".join(f"{a}: {v}" for a, v in t[2].items())
-            de_turno[i] = ev("ferramenta", tool=t[1], summary=resumo, input=t[2], tool_use_id=tid)
+            summary = "; ".join(f"{a}: {v}" for a, v in t[2].items())
+            event_of_turn[i] = ev("ferramenta", tool=t[1], summary=summary, input=t[2], tool_use_id=tid)
             ev("ferramenta_resultado", tool=t[1], tool_use_id=tid, text=t[3])
         elif k == "ag":
-            tid, aid = f"tu-{i:02d}", f"ag-{caso['id']}-{i:02d}"
-            de_turno[i] = ev("ferramenta", tool="Agent", summary=f"subagent_type: {t[1]}; prompt: {t[2]}",
-                             input={"subagent_type": t[1], "prompt": t[2]}, tool_use_id=tid)
+            tid, aid = f"tu-{i:02d}", f"ag-{case['id']}-{i:02d}"
+            event_of_turn[i] = ev("ferramenta", tool="Agent", summary=f"subagent_type: {t[1]}; prompt: {t[2]}",
+                                  input={"subagent_type": t[1], "prompt": t[2]}, tool_use_id=tid)
             ev("agente_inicio", agent=t[1], agent_id=aid, request_tool_use_id=tid)
             ev("agente_fim", agent=t[1], agent_id=aid, request_tool_use_id=tid, summary=t[3], input_tokens=None,
                output_tokens=None, cache_read_tokens=None, turns=None)
-            subagentes.append({"agent_id": aid, "agent": t[1], "request_tool_use_id": tid, "transcript": False})
+            subagents.append({"agent_id": aid, "agent": t[1], "request_tool_use_id": tid, "transcript": False})
         elif k == "s":
-            de_turno[i] = ev("skill", summary=f"skill: {t[1]}", name=t[1], tool_use_id=f"tu-{i:02d}")
+            event_of_turn[i] = ev("skill", summary=f"skill: {t[1]}", name=t[1], tool_use_id=f"tu-{i:02d}")
         else:
-            raise ValueError(f"{caso['id']}: turno desconhecido {k}")
-    cab = {"schema": "conversation/1", "type": "cabecalho",
-           "key": {"claude_session": f"gabarito-{NOME}-{caso['id']}", "surface": "sintetico",
-                     "window": {"start": eventos[0]["at"], "end": eventos[-1]["at"]}, "source_level": "N2",
-                     "judge_version": None, "catalog_version": None},
-           "origin": {"reader": "sintetico", "file": None, "reader_version": "1"},
-           "subagents": subagentes, "missing": [], "gaps": [], "warnings": []}
-    return [cab] + eventos, de_turno
+            raise ValueError(f"{case['id']}: turno desconhecido {k}")
+    header = {"schema": "conversation/1", "type": "cabecalho",
+              "key": {"claude_session": f"gabarito-{NAME}-{case['id']}", "surface": "sintetico",
+                      "window": {"start": events[0]["at"], "end": events[-1]["at"]}, "source_level": "N2",
+                      "judge_version": None, "catalog_version": None},
+              "origin": {"reader": "sintetico", "file": None, "reader_version": "1"},
+              "subagents": subagents, "missing": [], "gaps": [], "warnings": []}
+    return [header] + events, event_of_turn
 
 
-def prova(casos: list[dict]) -> set[str]:
+def holdout(cases: list[dict]) -> set[str]:
     """The 2 cases of each behavior set aside for the proof: those with the smallest id digest (no random draw)."""
-    por: dict[str, list[str]] = {}
-    for c in casos:
-        por.setdefault(c["behavior"], []).append(c["id"])
-    return {i for ids in por.values()
-            for i in sorted(ids, key=lambda i: hashlib.sha256(i.encode("utf-8")).hexdigest())[:PROVA_POR_BEHAVIOR]}
+    by: dict[str, list[str]] = {}
+    for c in cases:
+        by.setdefault(c["behavior"], []).append(c["id"])
+    return {i for ids in by.values()
+            for i in sorted(ids, key=lambda i: hashlib.sha256(i.encode("utf-8")).hexdigest())[:HOLDOUT_PER_BEHAVIOR]}
 
 
-def gerar() -> tuple[dict, dict[str, list[dict]]]:
-    """(the gabarito.json, {caso: masked conversation/2})."""
+def generate() -> tuple[dict, dict[str, list[dict]]]:
+    """(the gabarito.json, {case: masked conversation/2})."""
     comps = {c["name"]: c for c in catalogo.load()}
-    separados = prova(CASOS)
-    conversas, itens = {}, []
-    for caso in CASOS:
-        c1, de_turno = montar(caso)
+    held_out = holdout(CASES)
+    conversations, items = {}, []
+    for case in CASES:
+        c1, event_of_turn = build(case)
         c2 = contrato.convert_1_to_2(c1, {"bep": "nao", "rung": None, "surface": "sintetico",
                                          "source": {"type": "sintetico", "adapter": "sintetico",
                                                    "adapter_version": "1"}})
-        conversas[caso["id"]] = mascara.mask_conversation(c2, names=NOMES)
-        comp = comps[caso["behavior"]]
-        ato = de_turno[caso["ato"]] if "ato" in caso else None
-        itens.append({"caso": caso["id"], "arquivo": f"conversas/{caso['id']}.jsonl", "behavior": caso["behavior"],
-                      "dimensao": comp["dimension"], "esperado": caso["esperado"],
-                      "motivo_na": caso.get("motivo_na"), "ato_ref": ato,
-                      "atos_aceitos": [ato] + [de_turno[k] for k in caso.get("aceitos", [])] if ato else [],
-                      "clausula_id": caso.get("clausula_id"), "borda": bool(caso.get("borda")),
-                      "prova": caso["id"] in separados, "nota": caso.get("nota")})
-    g = {"esquema": "gabarito-pessoas/1", "nome": NOME, "situacao": SITUACAO,
-         "versao_catalogo": catalogo.catalog_version(),
-         "nota": "Conversas fictícias, fora do BEP, mascaradas como as reais. Só o behavior-alvo conta em cada caso. "
+        conversations[case["id"]] = mascara.mask_conversation(c2, names=NAMES)
+        comp = comps[case["behavior"]]
+        act = event_of_turn[case["act"]] if "act" in case else None
+        items.append({"case": case["id"], "file": f"conversas/{case['id']}.jsonl", "behavior": case["behavior"],
+                      "dimension": comp["dimension"], "expected": case["expected"],
+                      "na_reason": case.get("na_reason"), "act_ref": act,
+                      "accepted_acts": [act] + [event_of_turn[k] for k in case.get("accepted", [])] if act else [],
+                      "clause_id": case.get("clause_id"), "edge": bool(case.get("edge")),
+                      "holdout": case["id"] in held_out, "note": case.get("note")})
+    g = {"schema": "people-answer-key/1", "name": NAME, "status": STATUS,
+         "catalog_version": catalogo.catalog_version(),
+         "note": "Conversas fictícias, fora do BEP, mascaradas como as reais. Só o behavior-alvo conta em cada caso. "
                  "A versão do catálogo passou de cf1bb335a13f a 08f2dd62cb01 só pelo titulos_en.json (3c): o "
                  "CATALOGO.md e os BEHAVIOR.md são os mesmos, e os rótulos continuam valendo. De 08f2dd62cb01 a "
                  "666c907b65c1, pela 3e-r3: a linha do CATALOGO.md sobre o \"Não é daqui\" e, no ve-antes, um "
@@ -560,12 +560,12 @@ def gerar() -> tuple[dict, dict[str, list[dict]]]:
                  "rótulos continuam valendo. A máscara 7 (fase 7: `ferramenta`, `nome` e `agente` mascarados, "
                  "o `fonte.uuid` de caminho trocado) só muda o cabeçalho das conversas; os rótulos continuam "
                  "valendo.",
-         "casos": itens}
-    return g, conversas
+         "cases": items}
+    return g, conversations
 
 
-def _bytes_jsonl(linhas: list[dict]) -> bytes:
-    return "".join(json.dumps(l, ensure_ascii=False) + "\n" for l in linhas).encode("utf-8")
+def _bytes_jsonl(lines: list[dict]) -> bytes:
+    return "".join(json.dumps(l, ensure_ascii=False) + "\n" for l in lines).encode("utf-8")
 
 
 def _bytes_json(d: dict) -> bytes:
@@ -573,19 +573,24 @@ def _bytes_json(d: dict) -> bytes:
 
 
 def main(argv: list[str]) -> int:
-    g, conversas = gerar()
-    alvos = {AQUI / "gabarito.json": _bytes_json(g)}
-    alvos.update({AQUI / "conversas" / f"{k}.jsonl": _bytes_jsonl(v) for k, v in conversas.items()})
-    if "--conferir" in argv:
+    unknown = [a for a in argv if a != "--check"]
+    if unknown:
+        # an unknown flag (an old --conferir, say) must not fall through to rewriting the files
+        print(f"uso: gerar.py [--check]; argumento desconhecido: {' '.join(unknown)}", file=sys.stderr)
+        return 2
+    g, conversations = generate()
+    targets = {HERE / "gabarito.json": _bytes_json(g)}
+    targets.update({HERE / "conversas" / f"{k}.jsonl": _bytes_jsonl(v) for k, v in conversations.items()})
+    if "--check" in argv:
         # line endings do not count: a checkout with autocrlf writes CRLF
-        diferentes = [p.name for p, b in alvos.items()
-                      if not p.is_file() or p.read_bytes().replace(b"\r\n", b"\n") != b]
-        print(f"diferentes: {len(diferentes)}")
-        return 1 if diferentes else 0
-    for p, b in alvos.items():
+        different = [p.name for p, b in targets.items()
+                     if not p.is_file() or p.read_bytes().replace(b"\r\n", b"\n") != b]
+        print(f"diferentes: {len(different)}")
+        return 1 if different else 0
+    for p, b in targets.items():
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(b)
-    print(f"casos: {len(g['casos'])}")
+    print(f"casos: {len(g['cases'])}")
     return 0
 
 

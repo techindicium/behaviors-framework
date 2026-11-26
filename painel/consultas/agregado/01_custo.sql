@@ -1,6 +1,6 @@
--- consulta: 01_custo
+-- query: 01_custo
 -- visual: os três números do alto (custo da análise, tokens, dólares por milhão de tokens)
--- acesso: agregado
+-- access: agregado
 -- O custo do mês, sem pessoa nem rodada. O mês com menos de 5 pessoas já sai todo suprimido na tabela (tokens e
 -- custos vazios), e o painel o conta como suprimido, sem estimar. O mês só aparece depois de fechar, com a folga.
 -- O painel soma, no navegador, os tokens e o custo das linhas de um mesmo mês; a coluna people (faixa) nunca entra
@@ -18,7 +18,7 @@ SELECT c.month,
        c.cache_write_1h_tokens,
        c.cost_usd,
        c.late
-FROM {catalogo}.{schema}.load_cost AS c
+FROM {catalog}.{schema}.load_cost AS c
 WHERE c.month >= DATE '{{cost_month_start}}'
   AND c.month <= DATE '{{month}}'
 ORDER BY c.month, c.stage, c.model

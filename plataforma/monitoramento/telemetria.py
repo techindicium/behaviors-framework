@@ -95,7 +95,7 @@ NOTHING_IN_WINDOW = "nada_na_janela"
 
 
 def level_from_missing(missing: list) -> str:
-    """The same calculation as F1's `extrator.nivel_pelas_faltas`: N1 with missing words; N2 with a missing subagent;
+    """The same calculation as F1's `extrator.level_from_missing`: N1 with missing words; N2 with a missing subagent;
     N3 with none. Those that only count (words cut, tool without input or output...) do not lower it."""
     codes = {f["code"] for f in missing}
     if codes & set(MISSING_MESSAGE):

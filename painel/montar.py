@@ -2,15 +2,15 @@
 
 Three uses, with no network and only the standard library (Python 3.9 or newer):
 
-    python -I painel/montar.py html [--idioma pt]
+    python -I painel/montar.py html [--language pt]
         replaces, in painel/c1-behaviors.html, the two JSON blocks: the texts (from the language's texts file, with pt
         in place of whatever is missing) and the demo's fictitious data, in the output format of each query;
-    python -I painel/montar.py verificar [--idioma pt]
+    python -I painel/montar.py verify [--language pt]
         exits with 1 if the HTML blocks are not the ones `html` would write (the test uses the same path);
-    python -I painel/montar.py consultas --catalogo C --schema S --saida PASTA [--dialeto ARQUIVO] [--idioma pt]
-        writes to PASTA (outside git) each query with the Installation's catalog and schema and, if present, the
+    python -I painel/montar.py queries --catalog C --schema S --output FOLDER [--dialect FILE] [--language pt]
+        writes to FOLDER (outside git) each query with the Installation's catalog and schema and, if present, the
         platform dialect replacements (a file from the deployment example, in instalacao/), plus
-        consultas-para-certificar.json: title, description, SQL, access and the default of each filter. It neither
+        consultas-para-certificar.json: title, description, SQL, access and the pattern of each filter. It neither
         certifies nor shares anything: that belongs to whoever operates the data assistant (painel/README.md).
 
 The fictitious data is built here, by hash, with the behaviors from the module's catalog (only the names, titles and
@@ -27,281 +27,283 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
-AQUI = Path(__file__).resolve().parent
-RAIZ = AQUI.parent
-PESSOAS = RAIZ / "plataforma" / "pessoas"
-TEXTOS = PESSOAS / "textos"
-HTML = AQUI / "c1-behaviors.html"
-MANIFESTO = AQUI / "consultas.json"
-PREFIXO = "{catalogo}.{schema}"
-_NOME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
-_BLOCO = '<script type="application/json" id="{}">'
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+PEOPLE = ROOT / "plataforma" / "pessoas"
+TEXTS_DIR = PEOPLE / "textos"
+HTML = HERE / "c1-behaviors.html"
+MANIFEST = HERE / "consultas.json"
+PREFIX = "{catalog}.{schema}"
+_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
+_BLOCK = '<script type="application/json" id="{}">'
 
 
 # ------------------------------------------------------------------------------------------------ the queries
 
-def manifesto() -> dict:
-    return json.loads(MANIFESTO.read_bytes().decode("utf-8"))
+def manifest() -> dict:
+    return json.loads(MANIFEST.read_bytes().decode("utf-8"))
 
 
-def ler_consultas() -> list[dict]:
-    """[{id, arquivo, acesso, parametros, sql}], in the manifest's order."""
-    saida = []
-    for c in manifesto()["consultas"]:
+def read_queries() -> list[dict]:
+    """[{id, file, access, parameters, sql}], in the manifest's order."""
+    output = []
+    for c in manifest()["queries"]:
         item = dict(c)
-        item["sql"] = (AQUI / c["arquivo"]).read_bytes().decode("utf-8").replace("\r\n", "\n")
-        saida.append(item)
-    return saida
+        item["sql"] = (HERE / c["file"]).read_bytes().decode("utf-8").replace("\r\n", "\n")
+        output.append(item)
+    return output
 
 
-def sem_comentarios(sql: str) -> str:
+def strip_comments(sql: str) -> str:
     return re.sub(r"--[^\n]*", "", sql)
 
 
-def _no_nivel_zero(sql: str, palavra: str) -> list[int]:
-    """The positions of `palavra` (whole word, case-insensitive) outside parentheses and quotes."""
-    achados, nivel, i, alvo = [], 0, 0, palavra.upper()
-    dentro_aspa = False
+def _at_level_zero(sql: str, word: str) -> list[int]:
+    """The positions of `word` (whole word, case-insensitive) outside parentheses and quotes."""
+    found, level, i, target = [], 0, 0, word.upper()
+    in_quote = False
     while i < len(sql):
         ch = sql[i]
         if ch == "'":
-            dentro_aspa = not dentro_aspa
-        elif not dentro_aspa:
+            in_quote = not in_quote
+        elif not in_quote:
             if ch == "(":
-                nivel += 1
+                level += 1
             elif ch == ")":
-                nivel -= 1
-            elif nivel == 0 and sql[i:i + len(alvo)].upper() == alvo:
-                antes = sql[i - 1] if i else " "
-                depois = sql[i + len(alvo)] if i + len(alvo) < len(sql) else " "
-                if not (antes.isalnum() or antes == "_") and not (depois.isalnum() or depois == "_"):
-                    achados.append(i)
+                level -= 1
+            elif level == 0 and sql[i:i + len(target)].upper() == target:
+                before = sql[i - 1] if i else " "
+                after = sql[i + len(target)] if i + len(target) < len(sql) else " "
+                if not (before.isalnum() or before == "_") and not (after.isalnum() or after == "_"):
+                    found.append(i)
         i += 1
-    return achados
+    return found
 
 
-def _dividir(lista: str) -> list[str]:
-    partes, nivel, atual = [], 0, ""
-    for ch in lista:
+def _split_top(items: str) -> list[str]:
+    parts, level, current = [], 0, ""
+    for ch in items:
         if ch == "(":
-            nivel += 1
+            level += 1
         elif ch == ")":
-            nivel -= 1
-        if ch == "," and nivel == 0:
-            partes.append(atual)
-            atual = ""
+            level -= 1
+        if ch == "," and level == 0:
+            parts.append(current)
+            current = ""
         else:
-            atual += ch
-    partes.append(atual)
-    return [p.strip() for p in partes if p.strip()]
+            current += ch
+    parts.append(current)
+    return [p.strip() for p in parts if p.strip()]
 
 
-def colunas_de_saida(sql: str) -> list[str]:
+def output_columns(sql: str) -> list[str]:
     """The column names of the outer SELECT (the last one at level zero): the alias, or the column name."""
-    s = sem_comentarios(sql)
-    selects = _no_nivel_zero(s, "SELECT")
+    s = strip_comments(sql)
+    selects = _at_level_zero(s, "SELECT")
     if not selects:
         raise ValueError("consulta sem SELECT")
-    ini = selects[-1] + len("SELECT")
-    froms = [f for f in _no_nivel_zero(s, "FROM") if f > ini]
-    lista = s[ini:froms[0]] if froms else s[ini:]
-    nomes = []
-    for item in _dividir(lista):
+    start = selects[-1] + len("SELECT")
+    froms = [f for f in _at_level_zero(s, "FROM") if f > start]
+    items = s[start:froms[0]] if froms else s[start:]
+    names = []
+    for item in _split_top(items):
         m = re.search(r"\bAS\s+([A-Za-z_][A-Za-z0-9_]*)\s*$", item, re.I)
         if not m:
             m = re.search(r"([A-Za-z_][A-Za-z0-9_]*)\s*$", item)
-        nomes.append(m.group(1))
-    return nomes
+        names.append(m.group(1))
+    return names
 
 
-def renderizar(sql: str, catalogo: str, schema: str, dialeto: dict | None = None) -> str:
+def render(sql: str, catalog: str, schema: str, dialect: dict | None = None) -> str:
     """The SQL with the Installation's catalog and schema and the dialect replacements. The names go through the table
-    naming rule (no free text in the SQL); the {{nome}} filters are left for the data assistant."""
-    for valor, onde in ((catalogo, "catalogo"), (schema, "schema")):
-        if not _NOME.fullmatch(valor or ""):
-            raise ValueError(f"{onde} fora do formato (letras, números e _)")
-    prefixo = (dialeto or {}).get("prefixo", PREFIXO)
-    saida = sql.replace(PREFIXO, prefixo).replace("{catalogo}", catalogo).replace("{schema}", schema)
-    for troca in (dialeto or {}).get("trocas", []):
-        saida = re.sub(troca["de"], troca["para"], saida)
-    return saida
+    naming rule (no free text in the SQL); the {{name}} filters are left for the data assistant."""
+    for value, where in ((catalog, "catalog"), (schema, "schema")):
+        if not _NAME.fullmatch(value or ""):
+            raise ValueError(f"{where} fora do formato (letras, números e _)")
+    prefix = (dialect or {}).get("prefix", PREFIX)
+    output = sql.replace(PREFIX, prefix).replace("{catalog}", catalog).replace("{schema}", schema)
+    for replacement in (dialect or {}).get("replacements", []):
+        output = re.sub(replacement["from"], replacement["to"], output)
+    return output
 
 
 # ------------------------------------------------------------------------------------------------ the texts
 
-def textos(idioma: str = "pt") -> dict:
+def texts(language: str = "pt") -> dict:
     """The language's texts file, with pt in place of each missing key (en may fall back to pt)."""
-    base = json.loads((TEXTOS / "pt.json").read_bytes().decode("utf-8"))
-    arquivo = TEXTOS / f"{idioma}.json"
-    if idioma == "pt" or not arquivo.is_file():
+    base = json.loads((TEXTS_DIR / "pt.json").read_bytes().decode("utf-8"))
+    path = TEXTS_DIR / f"{language}.json"
+    if language == "pt" or not path.is_file():
         return base
-    outro = json.loads(arquivo.read_bytes().decode("utf-8"))
-    for secao in ("dashboard", "dashboard_queries"):  # the sections of `texts/1` (`plataforma/pessoas/textos.py`)
-        junto = dict(base.get(secao, {}))
-        junto.update(outro.get(secao, {}))
-        base[secao] = junto
-    base["language"] = idioma
+    other = json.loads(path.read_bytes().decode("utf-8"))
+    for section in ("dashboard", "dashboard_queries"):  # the sections of `texts/1` (`plataforma/pessoas/textos.py`)
+        merged = dict(base.get(section, {}))
+        merged.update(other.get(section, {}))
+        base[section] = merged
+    base["language"] = language
     return base
 
 
 # ------------------------------------------------------------------------------------------------ the fictitious data
 
-def _sorte(*partes) -> float:
+def _luck(*parts) -> float:
     """A number from 0 to 1, always the same for the same parts."""
-    h = hashlib.sha256("|".join(str(p) for p in partes).encode("utf-8")).hexdigest()
+    h = hashlib.sha256("|".join(str(p) for p in parts).encode("utf-8")).hexdigest()
     return int(h[:12], 16) / float(16 ** 12)
 
 
-def _fim_do_mes(a: int, m: int) -> date:
+def _month_end(a: int, m: int) -> date:
     return (date(a + m // 12, m % 12 + 1, 1) - timedelta(days=1))
 
 
-MESES = [_fim_do_mes(2025 + (11 + i) // 12, (11 + i) % 12 + 1) for i in range(12)]  # Dec/25 to Nov/26
-VERSAO_ANTIGA = "5f1c0a9d2b7e"  # fictitious: the catalog version before the switch, in the demo
-GRUPOS = (("empresa", "empresa"), ("time", "time-ficticio-1"), ("time", "time-ficticio-2"),
+MONTHS = [_month_end(2025 + (11 + i) // 12, (11 + i) % 12 + 1) for i in range(12)]  # Dec/25 to Nov/26
+OLD_VERSION = "5f1c0a9d2b7e"  # fictitious: the catalog version before the switch, in the demo
+GROUPS = (("empresa", "empresa"), ("time", "time-ficticio-1"), ("time", "time-ficticio-2"),
           ("time", "time-ficticio-3"), ("time", "outros_times"))
-NOMES_DOS_TIMES = {"time-ficticio-1": "Time A (fictício)", "time-ficticio-2": "Time B (fictício)",
-                   "time-ficticio-3": "Time C (fictício)"}
-ELEGIVEIS = {"empresa": 48, "time-ficticio-1": 21, "time-ficticio-2": 12, "time-ficticio-3": 6, "outros_times": 9}
-DESVIO = {"empresa": 0, "time-ficticio-1": 4, "time-ficticio-2": -5, "time-ficticio-3": 7, "outros_times": -2}
+TEAM_NAMES = {"time-ficticio-1": "Time A (fictício)", "time-ficticio-2": "Time B (fictício)",
+              "time-ficticio-3": "Time C (fictício)"}
+ELIGIBLE = {"empresa": 48, "time-ficticio-1": 21, "time-ficticio-2": 12, "time-ficticio-3": 6, "outros_times": 9}
+OFFSET = {"empresa": 0, "time-ficticio-1": 4, "time-ficticio-2": -5, "time-ficticio-3": 7, "outros_times": -2}
 BASE = {"pessoa-descreve-o-pedido": 60, "pessoa-orienta-a-correcao": 38, "pessoa-divide-e-acompanha-o-delegado": 50,
         "pessoa-protege-dado-sensivel": 66, "pessoa-reaproveita-o-que-repete": 40, "pessoa-aponta-o-erro": 52,
         "pessoa-confere-antes-de-usar": 47, "pessoa-testa-o-que-vai-reusar": 44,
         "pessoa-pede-o-porque-quando-quer-aprender": 49, "pessoa-ve-antes-de-mandar-agir": 46}
-EM_CALIBRACAO = ("pessoa-reaproveita-o-que-repete",)  # in the demo; the others pretend to be measured
+IN_CALIBRATION = ("pessoa-reaproveita-o-que-repete",)  # in the demo; the others pretend to be measured
 
 
-def _versao(i: int, atual: str) -> str:
-    return VERSAO_ANTIGA if i <= 2 else "mista" if i == 3 else atual
+def _version(i: int, current: str) -> str:
+    return OLD_VERSION if i <= 2 else "mista" if i == 3 else current
 
 
-def _faixa(n: int) -> str:
+def _band(n: int) -> str:
     return str(n) if n >= 20 else "10-19" if n >= 10 else "5-9" if n >= 5 else "<5"
 
 
-def _catalogo() -> list[dict]:
-    sys.path.insert(0, str(PESSOAS))
+def _catalog() -> list[dict]:
+    sys.path.insert(0, str(PEOPLE))
     try:
         import catalogo
-        linhas = catalogo.behavior_catalog_rows()
+        rows = catalogo.behavior_catalog_rows()
     finally:
-        sys.path.remove(str(PESSOAS))
+        sys.path.remove(str(PEOPLE))
     demo = []
-    for l in linhas:
+    for l in rows:
         l = dict(l)
-        medido = l["behavior"] not in EM_CALIBRACAO
-        l["measurement_status"], l["gold_set"] = ("medido", "nao_validado") if medido else ("em_calibracao", None)
+        measured = l["behavior"] not in IN_CALIBRATION
+        l["measurement_status"], l["gold_set"] = ("medido", "nao_validado") if measured else ("em_calibracao", None)
         demo.append(l)
-        antiga = dict(l)
-        antiga["catalog_version"] = VERSAO_ANTIGA
-        demo.append(antiga)
+        old = dict(l)
+        old["catalog_version"] = OLD_VERSION
+        demo.append(old)
     return demo
 
 
-def _historia(grupo: str, b: str, i: int) -> int:
-    if grupo == "time-ficticio-2" and b == "pessoa-protege-dado-sensivel" and i >= 7:
+def _history(group: str, b: str, i: int) -> int:
+    if group == "time-ficticio-2" and b == "pessoa-protege-dado-sensivel" and i >= 7:
         return -(i - 6) * 5
-    if grupo == "time-ficticio-1" and b == "pessoa-confere-antes-de-usar":
+    if group == "time-ficticio-1" and b == "pessoa-confere-antes-de-usar":
         return 18
-    if grupo == "time-ficticio-1" and b == "pessoa-testa-o-que-vai-reusar":
+    if group == "time-ficticio-1" and b == "pessoa-testa-o-que-vai-reusar":
         return 10
-    if grupo == "empresa" and b == "pessoa-orienta-a-correcao":
+    if group == "empresa" and b == "pessoa-orienta-a-correcao":
         return i
     return 0
 
 
-def _protegida(grupo: str, item: str, i: int) -> bool:
+def _protected(group: str, item: str, i: int) -> bool:
     """The demo's suppression: the small team's cell and the one suppressed with it (in outros_times), with no number."""
-    if item == "pessoa-protege-dado-sensivel" and grupo in ("time-ficticio-3", "outros_times"):
+    if item == "pessoa-protege-dado-sensivel" and group in ("time-ficticio-3", "outros_times"):
         return True
-    return item == "responder" and i >= 9 and grupo in ("time-ficticio-3", "outros_times")
+    return item == "responder" and i >= 9 and group in ("time-ficticio-3", "outros_times")
 
 
-def _pratica(cat: list[dict]) -> list[dict]:
-    atual = [l for l in cat if l["catalog_version"] != VERSAO_ANTIGA]
-    dimensao = {l["behavior"]: l["dimension"] for l in atual}
-    linhas = []
-    for i, fim in enumerate(MESES):
-        versao = _versao(i, atual[0]["catalog_version"])
-        for recorte, grupo in GRUPOS:
-            taxas = {}
+def _practice(cat: list[dict]) -> list[dict]:
+    current = [l for l in cat if l["catalog_version"] != OLD_VERSION]
+    dimension = {l["behavior"]: l["dimension"] for l in current}
+    rows = []
+    for i, end in enumerate(MONTHS):
+        version = _version(i, current[0]["catalog_version"])
+        for group_type, group in GROUPS:
+            rates = {}
             for b in sorted(BASE):
-                taxas[b] = max(5, min(97, int(BASE[b] + DESVIO[grupo] + 1.2 * i + _historia(grupo, b, i)
-                                              + 8 * _sorte(grupo, b, i) - 4)))
-            itens = [("comportamento", b, taxas[b], b in EM_CALIBRACAO) for b in sorted(BASE)]
+                rates[b] = max(5, min(97, int(BASE[b] + OFFSET[group] + 1.2 * i + _history(group, b, i)
+                                              + 8 * _luck(group, b, i) - 4)))
+            items = [("comportamento", b, rates[b], b in IN_CALIBRATION) for b in sorted(BASE)]
             for d in ("delegar", "descrever", "verificar", "responder"):
-                medidos = [taxas[b] for b in BASE if dimensao.get(b) == d and b not in EM_CALIBRACAO]
-                itens.append(("dimensao", d, int(sum(medidos) / len(medidos)) if medidos else None, not medidos))
-            for tipo, item, taxa, calibrando in itens:
-                n = ELEGIVEIS[grupo]
-                prot = _protegida(grupo, item, i)
-                linha = {"group_type": recorte, "group_code": grupo, "item_type": tipo, "item": item,
-                         "month": fim.isoformat(), "window_start": (fim - timedelta(days=90)).isoformat(),
-                         "catalog_version": versao, "measurement_status": "em_calibracao" if calibrando else "medido",
-                         "eligible_people": None, "practicing_people": None, "practice_rate": None,
-                         "capped_triggers": None, "capped_practiced": None, "guided": None,
-                         "suppressed": calibrando or prot,
-                         "suppression_reason": "em_calibracao" if calibrando else "protecao" if prot else None}
-                if not linha["suppressed"]:
-                    linha["eligible_people"] = _faixa(n)
-                    linha["practicing_people"] = _faixa(round(n * taxa / 100))
-                    linha["practice_rate"] = taxa
-                    linha["guided"] = int(10 * _sorte("conduzidas", grupo, item, i))
-                    if grupo in ("empresa", "time-ficticio-1") and tipo == "comportamento":
-                        gat = int(n * 4 + 40 * _sorte("gatilhos", grupo, item, i))
-                        linha["capped_triggers"] = gat
-                        linha["capped_practiced"] = int(gat * (taxa + 6 * _sorte("p", grupo, item, i) - 3) / 100)
-                linhas.append(linha)
-    return linhas
+                measured_rates = [rates[b] for b in BASE if dimension.get(b) == d and b not in IN_CALIBRATION]
+                items.append(("dimensao", d, int(sum(measured_rates) / len(measured_rates)) if measured_rates else None,
+                              not measured_rates))
+            for item_type, item, rate, calibrating in items:
+                n = ELIGIBLE[group]
+                prot = _protected(group, item, i)
+                row = {"group_type": group_type, "group_code": group, "item_type": item_type, "item": item,
+                       "month": end.isoformat(), "window_start": (end - timedelta(days=90)).isoformat(),
+                       "catalog_version": version, "measurement_status": "em_calibracao" if calibrating else "medido",
+                       "eligible_people": None, "practicing_people": None, "practice_rate": None,
+                       "capped_triggers": None, "capped_practiced": None, "guided": None,
+                       "suppressed": calibrating or prot,
+                       "suppression_reason": "em_calibracao" if calibrating else "protecao" if prot else None}
+                if not row["suppressed"]:
+                    row["eligible_people"] = _band(n)
+                    row["practicing_people"] = _band(round(n * rate / 100))
+                    row["practice_rate"] = rate
+                    row["guided"] = int(10 * _luck("conduzidas", group, item, i))
+                    if group in ("empresa", "time-ficticio-1") and item_type == "comportamento":
+                        triggers = int(n * 4 + 40 * _luck("gatilhos", group, item, i))
+                        row["capped_triggers"] = triggers
+                        row["capped_practiced"] = int(triggers * (rate + 6 * _luck("p", group, item, i) - 3) / 100)
+                rows.append(row)
+    return rows
 
 
-def _cobertura() -> list[dict]:
-    linhas = []
-    for i, fim in enumerate(MESES):
-        for recorte, grupo in GRUPOS:
-            n = ELEGIVEIS[grupo] + 3
-            linhas.append({"group_type": recorte, "group_code": grupo, "month": fim.isoformat(),
-                           "window_start": (fim - timedelta(days=90)).isoformat(),
-                           "people_in_roster": "57" if grupo == "empresa" else None,
-                           "people_observed": _faixa(n),
-                           "judged_coverage": 82 + int(12 * _sorte("cob", grupo, i)),
-                           "unreliable": 3 + int(6 * _sorte("nc", grupo, i)), "sources": "telemetria",
-                           "suppressed": False})
-    return linhas
+def _coverage() -> list[dict]:
+    rows = []
+    for i, end in enumerate(MONTHS):
+        for group_type, group in GROUPS:
+            n = ELIGIBLE[group] + 3
+            rows.append({"group_type": group_type, "group_code": group, "month": end.isoformat(),
+                         "window_start": (end - timedelta(days=90)).isoformat(),
+                         "people_in_roster": "57" if group == "empresa" else None,
+                         "people_observed": _band(n),
+                         "judged_coverage": 82 + int(12 * _luck("cob", group, i)),
+                         "unreliable": 3 + int(6 * _luck("nc", group, i)), "sources": "telemetria",
+                         "suppressed": False})
+    return rows
 
 
-def _custo() -> list[dict]:
-    linhas = []
-    for i, fim in enumerate(MESES[:-1]):  # the last month has not closed yet (the slack)
-        mes = fim.replace(day=1).isoformat()
-        suprimido = i == 0
-        conversas = None if suprimido else 120 + 9 * i + int(30 * _sorte("conv", i))
-        linhas.append({"month": mes, "stage": "coleta", "usage_origin": "contagem", "model": "nenhum",
-                       "people": "<5" if suprimido else "48", "conversations": conversas,
-                       "input_tokens": None if suprimido else 0, "output_tokens": None if suprimido else 0,
-                       "cache_read_tokens": None if suprimido else 0,
-                       "cache_write_5m_tokens": None if suprimido else 0,
-                       "cache_write_1h_tokens": None if suprimido else 0, "cost_usd": None, "late": False})
-        for etapa, fator in (("juiz", 1.0), ("segunda_leitura", 0.35), ("descoberta", 0.25)):
-            entrada = None if suprimido else int(conversas * 26000 * fator)
-            saida = None if suprimido else int(conversas * 1800 * fator)
-            lido = None if suprimido else int(conversas * 12000 * fator)
-            gravado = None if suprimido else int(conversas * 1500 * fator)
-            custo = None if suprimido else round((entrada * 3 + saida * 15 + lido * 0.3 + gravado * 3.75) / 1e6, 2)
-            linhas.append({"month": mes, "stage": etapa, "usage_origin": "modelo", "model": "modelo-ficticio",
-                           "people": "<5" if suprimido else "48", "conversations": None,
-                           "input_tokens": entrada, "output_tokens": saida, "cache_read_tokens": lido,
-                           "cache_write_5m_tokens": gravado, "cache_write_1h_tokens": None if suprimido else 0,
-                           "cost_usd": custo, "late": False})
-    return linhas
+def _cost() -> list[dict]:
+    rows = []
+    for i, end in enumerate(MONTHS[:-1]):  # the last month has not closed yet (the slack)
+        month = end.replace(day=1).isoformat()
+        suppressed = i == 0
+        conversations = None if suppressed else 120 + 9 * i + int(30 * _luck("conv", i))
+        rows.append({"month": month, "stage": "coleta", "usage_origin": "contagem", "model": "nenhum",
+                     "people": "<5" if suppressed else "48", "conversations": conversations,
+                     "input_tokens": None if suppressed else 0, "output_tokens": None if suppressed else 0,
+                     "cache_read_tokens": None if suppressed else 0,
+                     "cache_write_5m_tokens": None if suppressed else 0,
+                     "cache_write_1h_tokens": None if suppressed else 0, "cost_usd": None, "late": False})
+        for stage, factor in (("juiz", 1.0), ("segunda_leitura", 0.35), ("descoberta", 0.25)):
+            input_tokens = None if suppressed else int(conversations * 26000 * factor)
+            output = None if suppressed else int(conversations * 1800 * factor)
+            cache_read = None if suppressed else int(conversations * 12000 * factor)
+            cache_write = None if suppressed else int(conversations * 1500 * factor)
+            cost = None if suppressed else round(
+                (input_tokens * 3 + output * 15 + cache_read * 0.3 + cache_write * 3.75) / 1e6, 2)
+            rows.append({"month": month, "stage": stage, "usage_origin": "modelo", "model": "modelo-ficticio",
+                         "people": "<5" if suppressed else "48", "conversations": None,
+                         "input_tokens": input_tokens, "output_tokens": output, "cache_read_tokens": cache_read,
+                         "cache_write_5m_tokens": cache_write, "cache_write_1h_tokens": None if suppressed else 0,
+                         "cost_usd": cost, "late": False})
+    return rows
 
 
-def _gid(rotulo: str, prefixo: str = "g-") -> str:
-    return prefixo + hashlib.sha256(("demo|" + rotulo).encode("utf-8")).hexdigest()[:16]
+def _gid(label: str, prefix: str = "g-") -> str:
+    return prefix + hashlib.sha256(("demo|" + label).encode("utf-8")).hexdigest()[:16]
 
 
 # The demo's new behaviors, variations and fictitious excerpts (the markers are those of the module's mask)
-PADROES = (
+PATTERNS = (
     ("alternativas", "visible", "Pede alternativas antes de decidir", "Pede duas ou três formas de fazer e escolhe uma "
      "antes de a IA seguir.", "good", "new", None, 34, 3, "10-19", "2-4", 0),
     ("falha-anterior", "visible", "Mostra a falha anterior com exemplo", "Cola o resultado errado de antes para a IA "
@@ -315,7 +317,7 @@ PADROES = (
     ("aponta", "catalog_variation", None, None, "good", "catalog_variation", "pessoa-aponta-o-erro", 15, 1, "10-19",
      "2-4", 2),
 )
-VARIACOES = {
+VARIATIONS = {
     "alternativas": (("duplicate", "Pede opções antes de escolher", "Quer ver caminhos diferentes antes de decidir.",
                       "good", None),),
     "falha-anterior": (("variation", "Lembra o erro de antes sem o exemplo", "Diz à IA o que deu errado da última vez, "
@@ -330,16 +332,16 @@ VARIACOES = {
                 "Aponta o erro com a mensagem que o sistema deu."),),
 }
 # D122: the count of each variation over the whole window (`new_behavior_variation`, slice window), in the order of the
-# original (only for the visible new behavior) and of the variations in VARIACOES. (sampled occurrences, people in a
+# original (only for the visible new behavior) and of the variations in VARIATIONS. (sampled occurrences, people in a
 # band), or None in the protected cell: in "falha-anterior", the two variations with few people are hidden together, and
 # the original stays visible. They add up to `sampled_occurrences`
-CONTAGEM_VARIACOES = {
+VARIATION_COUNTS = {
     "alternativas": ((26, "10-19"), (8, "5-9")),
     "falha-anterior": ((17, "5-9"), None, None),
     "descreve": ((16, "10-19"), (11, "5-9")),
     "aponta": ((15, "10-19"),),
 }
-TRECHOS = {  # the verdict as person_behavior_observation stores it: practiced or missed
+EXCERPTS = {  # the verdict as person_behavior_observation stores it: practiced or missed
     "pessoa-descreve-o-pedido": (("practiced", None, "Quero o resumo do mês por região, em tabela, como o exemplo que "
                                   "colei abaixo, sem os dados de [pessoa-1].",
                                   "A pessoa diz o resultado esperado e dá um exemplo do formato."),
@@ -378,7 +380,7 @@ TRECHOS = {  # the verdict as person_behavior_observation stores it: practiced o
                                        ("missed", "modos-de-falha:1", "pode alterar direto a planilha "
                                         "compartilhada", "Mandou agir sem ver o plano.")),
 }
-TRECHOS_SHADOW = {
+SHADOW_EXCERPTS = {
     "alternativas": (("Me dá duas ou três formas de fazer antes de eu escolher.",
                       "Pede opções antes de decidir, em vez de aceitar a primeira."),
                      ("Antes de seguir, quais seriam as alternativas?", "Mesma intenção: comparar caminhos.")),
@@ -389,180 +391,181 @@ TRECHOS_SHADOW = {
 }
 
 
-def _pontos(num: int, den: int) -> int:
+def _pct(num: int, den: int) -> int:
     return (200 * num + den) // (2 * den)
 
 
-def _descoberta() -> tuple[list[dict], list[dict]]:
+def _discovery() -> tuple[list[dict], list[dict]]:
     """(new_behavior, new_behavior_variation in the window slice)."""
-    novos, variacoes = [], []
-    for (rot, como, tit, desc, lado, sit, rel, sorteio, sinal, pessoas, times, ini) in PADROES:
-        ultimo = MESES[-1].replace(day=1).isoformat()
-        linhas = []
-        if como == "visible":  # the original: only the visible new behavior has it (the catalog variation does not)
-            linhas.append({"variation_id": _gid(rot), "relation": "original", "title": tit, "description": desc,
-                           "side": lado, "risk_type": "nenhum", "first_month": None, "fit_reason": None})
-        for n, (relacao, vt, vd, vp, motivo) in enumerate(VARIACOES.get(rot, ())):
-            linhas.append({"variation_id": _gid(rot + str(n), "v-"), "relation": relacao, "title": vt,
-                           "description": vd, "side": vp, "risk_type": "nenhum",
-                           "first_month": MESES[ini + 1 + n].replace(day=1).isoformat(), "fit_reason": motivo})
+    new_behaviors, variations = [], []
+    for (key, published_as, title, desc, side, status, related, sampled, signal, people, teams, start) in PATTERNS:
+        last_month = MONTHS[-1].replace(day=1).isoformat()
+        rows = []
+        if published_as == "visible":  # the original: only the visible new behavior has it (not the catalog variation)
+            rows.append({"variation_id": _gid(key), "relation": "original", "title": title, "description": desc,
+                         "side": side, "risk_type": "nenhum", "first_month": None, "fit_reason": None})
+        for n, (relation, v_title, v_desc, v_side, fit_reason) in enumerate(VARIATIONS.get(key, ())):
+            rows.append({"variation_id": _gid(key + str(n), "v-"), "relation": relation, "title": v_title,
+                         "description": v_desc, "side": v_side, "risk_type": "nenhum",
+                         "first_month": MONTHS[start + 1 + n].replace(day=1).isoformat(), "fit_reason": fit_reason})
         # without a count, the new behavior has no variation in the demo (nor a row for the original)
-        assert (rot in CONTAGEM_VARIACOES) == (rot in VARIACOES), rot
-        if rot in CONTAGEM_VARIACOES:
-            assert len(linhas) == len(CONTAGEM_VARIACOES[rot]), rot
-            assert sum(c[0] for c in CONTAGEM_VARIACOES[rot] if c) <= sorteio, rot
-        for v, conta in zip(linhas, CONTAGEM_VARIACOES.get(rot, ())):
-            variacoes.append(dict(v, new_behavior_id=_gid(rot), slice="window", month=ultimo,
-                                  discovery_version=None,
-                                  sampled_occurrences=conta[0] if conta else None,
-                                  pct_of_new_behavior=_pontos(conta[0], sorteio) if conta else None,
-                                  distinct_people=conta[1] if conta else None, suppressed=conta is None,
-                                  suppression_reason=None if conta else "protecao"))
-        boa = sorteio if lado == "good" else sorteio // 2
-        novos.append({"new_behavior_id": _gid(rot), "published_as": como, "title": tit, "description": desc,
-                      "side": lado, "status": sit, "catalog_behavior": rel,
-                      "risk_type": "nenhum", "risk_level": "low", "sampled_occurrences": sorteio,
-                      "signal_occurrences": sinal, "good_occurrences": boa,
-                      "risky_occurrences": sorteio - boa, "closing_occurrences": None,
-                      "distinct_people": pessoas, "distinct_teams": times,
-                      "first_month": MESES[ini].replace(day=1).isoformat(),
-                      "since_month": None, "last_month": ultimo})
-    novos.append({"new_behavior_id": _gid("alerta"), "published_as": "alert",
-                  "title": "Cola uma credencial na conversa para a IA testar um acesso",
-                  "description": "Põe a chave de acesso no texto do pedido.", "side": None, "status": None,
-                  "catalog_behavior": None, "risk_type": "credencial", "risk_level": "critical",
-                  "sampled_occurrences": None, "signal_occurrences": None, "good_occurrences": None,
-                  "risky_occurrences": None, "closing_occurrences": None, "distinct_people": None,
-                  "distinct_teams": None, "first_month": None,
-                  "since_month": MESES[8].replace(day=1).isoformat(), "last_month": None})
-    return novos, variacoes
+        assert (key in VARIATION_COUNTS) == (key in VARIATIONS), key
+        if key in VARIATION_COUNTS:
+            assert len(rows) == len(VARIATION_COUNTS[key]), key
+            assert sum(c[0] for c in VARIATION_COUNTS[key] if c) <= sampled, key
+        for v, count in zip(rows, VARIATION_COUNTS.get(key, ())):
+            variations.append(dict(v, new_behavior_id=_gid(key), slice="window", month=last_month,
+                                   discovery_version=None,
+                                   sampled_occurrences=count[0] if count else None,
+                                   pct_of_new_behavior=_pct(count[0], sampled) if count else None,
+                                   distinct_people=count[1] if count else None, suppressed=count is None,
+                                   suppression_reason=None if count else "protecao"))
+        good = sampled if side == "good" else sampled // 2
+        new_behaviors.append({"new_behavior_id": _gid(key), "published_as": published_as, "title": title,
+                              "description": desc, "side": side, "status": status, "catalog_behavior": related,
+                              "risk_type": "nenhum", "risk_level": "low", "sampled_occurrences": sampled,
+                              "signal_occurrences": signal, "good_occurrences": good,
+                              "risky_occurrences": sampled - good, "closing_occurrences": None,
+                              "distinct_people": people, "distinct_teams": teams,
+                              "first_month": MONTHS[start].replace(day=1).isoformat(),
+                              "since_month": None, "last_month": last_month})
+    new_behaviors.append({"new_behavior_id": _gid("alerta"), "published_as": "alert",
+                          "title": "Cola uma credencial na conversa para a IA testar um acesso",
+                          "description": "Põe a chave de acesso no texto do pedido.", "side": None, "status": None,
+                          "catalog_behavior": None, "risk_type": "credencial", "risk_level": "critical",
+                          "sampled_occurrences": None, "signal_occurrences": None, "good_occurrences": None,
+                          "risky_occurrences": None, "closing_occurrences": None, "distinct_people": None,
+                          "distinct_teams": None, "first_month": None,
+                          "since_month": MONTHS[8].replace(day=1).isoformat(), "last_month": None})
+    return new_behaviors, variations
 
 
-def _projetar(linhas: list[dict], colunas: list[str], renomes: dict | None = None) -> dict:
-    """{colunas, linhas}: each row as a list, in the order of the query's output columns."""
-    renomes = renomes or {}
-    return {"colunas": colunas, "linhas": [[l[renomes.get(c, c)] for c in colunas] for l in linhas]}
+def _project(rows: list[dict], columns: list[str], renames: dict | None = None) -> dict:
+    """{columns, rows}: each row as a list, in the order of the query's output columns."""
+    renames = renames or {}
+    return {"columns": columns, "rows": [[l[renames.get(c, c)] for c in columns] for l in rows]}
 
 
-def dados_demo() -> dict:
+def demo_data() -> dict:
     """The fictitious data, in the output format of each query (the columns are those of its SELECT)."""
-    saida = {c["id"]: colunas_de_saida(c["sql"]) for c in ler_consultas()}
-    cat = _catalogo()
-    pratica, cob, custo = _pratica(cat), _cobertura(), _custo()
-    novos, variacoes = _descoberta()
-    cob_de = {(l["group_type"], l["group_code"], l["month"]): l for l in cob}
-    comp = [l for l in pratica if l["item_type"] == "comportamento"]
+    output = {c["id"]: output_columns(c["sql"]) for c in read_queries()}
+    cat = _catalog()
+    practice, cov, cost = _practice(cat), _coverage(), _cost()
+    new_behaviors, variations = _discovery()
+    cov_by = {(l["group_type"], l["group_code"], l["month"]): l for l in cov}
+    behavior_rows = [l for l in practice if l["item_type"] == "comportamento"]
     areas = []
-    for l in pratica:
+    for l in practice:
         if l["item_type"] != "dimensao":
             continue
-        c = cob_de[(l["group_type"], l["group_code"], l["month"])]
+        c = cov_by[(l["group_type"], l["group_code"], l["month"])]
         areas.append(dict(l, people_observed=c["people_observed"], judged_coverage=c["judged_coverage"],
                           coverage_suppressed=c["suppressed"]))
-    trechos = [{"behavior": b, "verdict": v, "clause_id": cl, "evidence": ev, "rationale": ju}
-               for b, ts in sorted(TRECHOS.items()) for v, cl, ev, ju in ts]
-    tsh = [{"new_behavior_id": _gid(rot), "reason": "sample", "evidence": ev, "rationale": ju}
-           for rot, ts in sorted(TRECHOS_SHADOW.items()) for ev, ju in ts]
-    tabelas = {
-        "00_meses": ([l for l in cob if l["group_code"] == "empresa"], {}),
+    excerpts = [{"behavior": b, "verdict": v, "clause_id": cl, "evidence": ev, "rationale": ju}
+                for b, ts in sorted(EXCERPTS.items()) for v, cl, ev, ju in ts]
+    shadow_excerpts = [{"new_behavior_id": _gid(key), "reason": "sample", "evidence": ev, "rationale": ju}
+                       for key, ts in sorted(SHADOW_EXCERPTS.items()) for ev, ju in ts]
+    tables = {
+        "00_meses": ([l for l in cov if l["group_code"] == "empresa"], {}),
         "00_catalogo": (cat, {}),
-        "01_custo": (custo, {}),
+        "01_custo": (cost, {}),
         "02_areas": (areas, {"dimension": "item"}),
-        "03_ranking": (comp, {"behavior": "item"}),
-        "04_mapa": (pratica, {}),
-        "05_insights": (comp, {"behavior": "item"}),
-        "06_shadow": (novos, {}),
-        "07_shadow_formas": ([v for v in variacoes if v["relation"] != "original"], {}),
-        "07b_shadow_formas_contagem": (variacoes, {}),
-        "08_detalhe_behavior": (comp, {"behavior": "item"}),
-        "10_trechos_behavior": (trechos, {}),
-        "11_trechos_shadow": (tsh, {}),
+        "03_ranking": (behavior_rows, {"behavior": "item"}),
+        "04_mapa": (practice, {}),
+        "05_insights": (behavior_rows, {"behavior": "item"}),
+        "06_shadow": (new_behaviors, {}),
+        "07_shadow_formas": ([v for v in variations if v["relation"] != "original"], {}),
+        "07b_shadow_formas_contagem": (variations, {}),
+        "08_detalhe_behavior": (behavior_rows, {"behavior": "item"}),
+        "10_trechos_behavior": (excerpts, {}),
+        "11_trechos_shadow": (shadow_excerpts, {}),
     }
-    consultas = {cid: _projetar(tabelas[cid][0], saida[cid], tabelas[cid][1]) for cid in saida}
+    queries = {cid: _project(tables[cid][0], output[cid], tables[cid][1]) for cid in output}
     # so the block does not double in size: a query whose columns fit within another's, over the same rows, comes
-    # as {colunas, de} and the dashboard projects it from the other one
+    # as {columns, from} and the dashboard projects it from the other one
     for cid in ("03_ranking", "05_insights"):
-        if set(saida[cid]) <= set(saida["08_detalhe_behavior"]):
-            consultas[cid] = {"colunas": saida[cid], "de": "08_detalhe_behavior"}
-    return {"demo": True, "nomes_dos_times": NOMES_DOS_TIMES, "consultas": consultas}
+        if set(output[cid]) <= set(output["08_detalhe_behavior"]):
+            queries[cid] = {"columns": output[cid], "from": "08_detalhe_behavior"}
+    return {"demo": True, "team_names": TEAM_NAMES, "queries": queries}
 
 
 # ------------------------------------------------------------------------------------------------ the HTML
 
-def _json_no_html(obj) -> str:
+def _json_in_html(obj) -> str:
     """Compact JSON, with `</` escaped so it does not close the block."""
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"), sort_keys=True).replace("</", "<\\/")
 
 
-def blocos(idioma: str = "pt") -> dict:
-    return {"textos": _json_no_html(textos(idioma)["dashboard"]), "dados": _json_no_html(dados_demo())}
+def blocks(language: str = "pt") -> dict:
+    return {"texts": _json_in_html(texts(language)["dashboard"]), "data": _json_in_html(demo_data())}
 
 
-def ler_bloco(html: str, nome: str) -> str:
-    ini = html.index(_BLOCO.format(nome)) + len(_BLOCO.format(nome))
-    return html[ini:html.index("</script>", ini)]
+def read_block(html: str, name: str) -> str:
+    start = html.index(_BLOCK.format(name)) + len(_BLOCK.format(name))
+    return html[start:html.index("</script>", start)]
 
 
-def embutir(html: str, novos: dict) -> str:
-    for nome, conteudo in novos.items():
-        abre = _BLOCO.format(nome)
-        if html.count(abre) != 1:
-            raise ValueError(f"o HTML tem de ter um bloco {nome}, e um só")
-        ini = html.index(abre) + len(abre)
-        fim = html.index("</script>", ini)
-        html = html[:ini] + conteudo + html[fim:]
+def embed(html: str, new_blocks: dict) -> str:
+    for name, content in new_blocks.items():
+        opening = _BLOCK.format(name)
+        if html.count(opening) != 1:
+            raise ValueError(f"o HTML tem de ter um bloco {name}, e um só")
+        start = html.index(opening) + len(opening)
+        end = html.index("</script>", start)
+        html = html[:start] + content + html[end:]
     return html
 
 
-def _ler_html() -> str:
+def _read_html() -> str:
     return HTML.read_bytes().decode("utf-8").replace("\r\n", "\n")
 
 
-def _consultas_prontas(catalogo: str, schema: str, saida: Path, dialeto: dict | None, idioma: str) -> int:
-    man, tx = manifesto(), textos(idioma)["dashboard_queries"]
-    saida.mkdir(parents=True, exist_ok=True)
-    lista = []
-    for c in ler_consultas():
-        sql = renderizar(c["sql"], catalogo, schema, dialeto)
-        (saida / f"{c['id']}.sql").write_bytes(sql.encode("utf-8"))
-        lista.append({"id": c["id"], "titulo": tx[c["id"]]["titulo"], "descricao": tx[c["id"]]["descricao"],
-                      "acesso": c["acesso"], "sql": sql,
-                      "filtros": {p: {"tipo": man["parametros"][p]["tipo"], "padrao": man["parametros"][p]["padrao"]}
-                                  for p in c["parametros"]}})
-    (saida / "consultas-para-certificar.json").write_bytes(
-        (json.dumps(lista, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
-    return len(lista)
+def _ready_queries(catalog: str, schema: str, output: Path, dialect: dict | None, language: str) -> int:
+    man, tx = manifest(), texts(language)["dashboard_queries"]
+    output.mkdir(parents=True, exist_ok=True)
+    items = []
+    for c in read_queries():
+        sql = render(c["sql"], catalog, schema, dialect)
+        (output / f"{c['id']}.sql").write_bytes(sql.encode("utf-8"))
+        items.append({"id": c["id"], "title": tx[c["id"]]["titulo"], "description": tx[c["id"]]["descricao"],
+                      "access": c["access"], "sql": sql,
+                      "filters": {p: {"type": man["parameters"][p]["type"],
+                                      "pattern": man["parameters"][p]["pattern"]}
+                                  for p in c["parameters"]}})
+    (output / "consultas-para-certificar.json").write_bytes(
+        (json.dumps(items, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+    return len(items)
 
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Monta o painel c1 e as consultas do assistente de dados.")
-    p.add_argument("uso", choices=("html", "verificar", "consultas"))
-    p.add_argument("--idioma", default="pt")
-    p.add_argument("--catalogo")
+    p.add_argument("command", choices=("html", "verify", "queries"))
+    p.add_argument("--language", default="pt")
+    p.add_argument("--catalog")
     p.add_argument("--schema")
-    p.add_argument("--saida")
-    p.add_argument("--dialeto")
+    p.add_argument("--output")
+    p.add_argument("--dialect")
     a = p.parse_args(argv)
-    if a.uso == "consultas":
-        if not (a.catalogo and a.schema and a.saida):
-            print("consultas: faltam --catalogo, --schema e --saida", file=sys.stderr)
+    if a.command == "queries":
+        if not (a.catalog and a.schema and a.output):
+            print("queries: faltam --catalog, --schema e --output", file=sys.stderr)
             return 2
-        dialeto = json.loads(Path(a.dialeto).read_bytes().decode("utf-8")) if a.dialeto else None
+        dialect = json.loads(Path(a.dialect).read_bytes().decode("utf-8")) if a.dialect else None
         try:
-            n = _consultas_prontas(a.catalogo, a.schema, Path(a.saida), dialeto, a.idioma)
+            n = _ready_queries(a.catalog, a.schema, Path(a.output), dialect, a.language)
         except ValueError as e:
-            print(f"consultas: {e}", file=sys.stderr)
+            print(f"queries: {e}", file=sys.stderr)
             return 2
         print(f"{n} consultas gravadas")
         return 0
-    html = _ler_html()
-    novo = embutir(html, blocos(a.idioma))
-    if a.uso == "verificar":
-        if novo != html:
+    html = _read_html()
+    new_html = embed(html, blocks(a.language))
+    if a.command == "verify":
+        if new_html != html:
             print("o HTML não está em dia: rode `python -I painel/montar.py html`", file=sys.stderr)
             return 1
         return 0
-    HTML.write_bytes(novo.encode("utf-8"))
+    HTML.write_bytes(new_html.encode("utf-8"))
     print("painel/c1-behaviors.html atualizado")
     return 0
 

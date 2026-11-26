@@ -1,6 +1,6 @@
--- consulta: 03_ranking
+-- query: 03_ranking
 -- visual: o ranking dos behaviors, os menos praticados primeiro (de behaviors, nunca de times)
--- acesso: agregado
+-- access: agregado
 -- A célula escondida (protecao) e a do behavior em calibração vêm sem número e vão para o fim da lista.
 SELECT p.item AS behavior,
        p.group_code,
@@ -11,7 +11,7 @@ SELECT p.item AS behavior,
        p.eligible_people,
        p.suppressed,
        p.suppression_reason
-FROM {catalogo}.{schema}.company_behavior_practice AS p
+FROM {catalog}.{schema}.company_behavior_practice AS p
 WHERE p.item_type = 'comportamento'
   AND p.group_code = '{{group_code}}'
   AND p.month = DATE '{{month}}'

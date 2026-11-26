@@ -13,7 +13,7 @@ session.
 - **Free text off:** `--free-text` only accepts `no` (the bundle fixes it); the adapter refuses any other value.
 - **`--as-of`:** the date for computing the observed level; without it, today in UTC.
 - **Phase 5:** `--individual-texts`, `--language` and `--forbidden-terms` (a `forbidden-terms/1` in a volume, outside
-  git, that goes to the discovery; the `para-job` of the `configurar` skill assembles it). In the phase 7 review,
+  git, that goes to the discovery; the `for-job` of the `configurar` skill assembles it). In the phase 7 review,
   `--local-list` (the copy of the Installation local list in a volume, which the admin copies without going through
   the conversation): the names go to the collection mask and the whole list to the leftover check; outside the
   format, the job fails before reading.

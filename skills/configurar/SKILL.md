@@ -10,14 +10,14 @@ You guide the Installation admin through the eight steps below, one at a time, a
 ## Rules that apply to every step
 
 - **You never choose for the admin** the data platform profile, the schema, the secret store or the source. Ask, show what you found and wait for the answer.
-- **Secrets never pass through the conversation.** The salt, the platform token and the model credential are stored by the admin, in a separate terminal, directly in the secret store. The configuration keeps only the key name. Never read `.env`, `*.pem`, `*.key`, `credentials.json` or `secrets.*`, and never print a secret. `conferir` rejects any value that looks like a secret.
+- **Secrets never pass through the conversation.** The salt, the platform token and the model credential are stored by the admin, in a separate terminal, directly in the secret store. The configuration keeps only the key name. Never read `.env`, `*.pem`, `*.key`, `credentials.json` or `secrets.*`, and never print a secret. `check` rejects any value that looks like a secret.
 - **Nothing external without the admin's OK:** no deployment, no table created, no job run, no call to the model through the company account. You show the command and wait.
 - **No real data** (name, email, conversation) goes into git. The roster and the list of forbidden values stay outside it.
 - **No consent in this module:** the roster says only who is in scope. Do not ask for acceptance.
 - After each step, run the checker and show what is still open:
 
 ```
-python -I skills/configurar/scripts/verificar.py conferir --config instalacao/local/configuracao.json
+python -I skills/configurar/scripts/verificar.py check --config instalacao/local/configuracao.json
 ```
 
 It exits with 0 (ready), 1 (there is an error; fix it) or 2 (passes, with `A_CONFIRMAR` fields).
@@ -59,7 +59,7 @@ The `model` section is the one the job reads:
 ### 6. The mask and the individual texts
 
 - `mask.forbidden_terms`: the terms that can never appear in a discovery paraphrase (an internal system, a project). The team codes from the roster are included automatically.
-- `mask.terms_file_in_job`: with any term, the path, in the place the job reads and outside git, of the file with them. The terms reach the job only through this file: `para-job` (step 7) builds the content, and the admin stores it there. Without terms, it stays `null`.
+- `mask.terms_file_in_job`: with any term, the path, in the place the job reads and outside git, of the file with them. The terms reach the job only through this file: `for-job` (step 7) builds the content, and the admin stores it there. Without terms, it stays `null`.
 - `mask.local_list`: the path, outside git, of the list of values that cannot remain after the mask: a JSON with `names`, `users`, `emails` and `organizations`, each a list of texts. The names go to the mask; the whole list goes to the check after it (a conversation with a leftover is left out). You never read or show its content.
 - `mask.local_list_in_job`: with collection turned on, the path, in the place the job reads and outside git, of the copy of the local list. The admin copies the file there, like the roster; it does not pass through the conversation. Without collection, it stays `null`.
 - `individual_texts`: `true` (the default; the excerpt and the reason for each occurrence go into the individual tables, with 180 days and restricted access) or `false` (the Installation that promises only summed numbers; both come out null, and what was already stored becomes null).
@@ -69,20 +69,21 @@ The `model` section is the one the job reads:
 Generate the parameters and show them to the admin:
 
 ```
-python -I skills/configurar/scripts/verificar.py para-job --config instalacao/local/configuracao.json
+python -I skills/configurar/scripts/verificar.py for-job --config instalacao/local/configuracao.json
 ```
 
 Before that, fill in `job.files`: the paths, in the place the job reads and outside git, of the `roster` and the `telemetry` (with collection on) and of the `model` (in `api` mode); null for what is not used.
 
 The output brings:
-- `variaveis`: the deployment's, fixed in it. They are the schema (with the top level, when the name is `<nível de cima>.<schema>`), the secret store scope and the salt and model keys (`platform.secret_store`, `platform.salt_key` and `platform.model_key`), the paths of the files in the volume (the terms, the roster, the telemetry, the local list and the model), the individual texts, the language and the schedule. Empty leaves the piece out;
-- `parametros`: the same values, as the job's entry point receives them;
-- `arquivo_dos_termos`, `arquivo_da_telemetria` and `arquivo_do_modelo`: the path and the content the admin stores in the place the job reads, outside git (the generic mapping already goes inside the telemetry). None carries a secret;
-- `arquivo_do_cadastro` and `arquivo_da_lista_local`: only the path in the volume and where to copy from. The content has identities and names: the admin copies the files, and they do not pass through the conversation.
+- `variables`: the deployment's, fixed in it. They are the schema (with the top level, when the name is `<nível de cima>.<schema>`), the secret store scope and the salt and model keys (`platform.secret_store`, `platform.salt_key` and `platform.model_key`), the paths of the files in the volume (the terms, the roster, the telemetry, the local list and the model), the individual texts, the language and the schedule. Empty leaves the piece out;
+- `parameters`: the same values, as the job's entry point receives them;
+- `pause_status`: the job's schedule state;
+- `terms_file`, `telemetry_file` and `model_file`: the `path` and the `content` the admin stores in the place the job reads, outside git (the generic mapping already goes inside the telemetry). None carries a secret;
+- `roster_file` and `local_list_file`: only the `path` in the volume and where to copy from (`copy_from`). The content has identities and names: the admin copies the files, and they do not pass through the conversation.
 
-`para-job` prints nothing if what goes to the volume files has a value that looks like a secret, at any level.
+`for-job` prints nothing if what goes to the volume files has a value that looks like a secret, at any level.
 
-With a job field in `A_CONFIRMAR` (the schema, the secret store, the salt key, the terms file, the copy of the local list and, with collection or `api` mode on, the paths and the model key), `para-job` builds nothing and exits with 2. With another field open, it builds and exits with 2.
+With a job field in `A_CONFIRMAR` (the schema, the secret store, the salt key, the terms file, the copy of the local list and, with collection or `api` mode on, the paths and the model key), `for-job` builds nothing and exits with 2. With another field open, it builds and exits with 2.
 
 The job reads from the secret store the salt (whenever there is a roster) and, in `api` mode, the model credential, which stays in the environment only during the load.
 
@@ -97,13 +98,13 @@ The deployment uses the platform example in `instalacao/` and `instalacao/GUIA.m
 The end of the configuration: list a person's sessions, mask a conversation and judge it.
 
 ```
-python -I skills/configurar/scripts/verificar.py verificar --config instalacao/local/configuracao.json
+python -I skills/configurar/scripts/verificar.py verify --config instalacao/local/configuracao.json
 ```
 
 - Without `--real`, it runs in synthetic mode: the source, the person and the conversation are for demonstration, and nothing leaves the machine. What is proven is the path (the listing, the text probe, the mask, the dossier and the consolidation), not the measurement. Start with it.
-- `--real`: the source from the `telemetry` section and the first person in `roster.file` without a deletion request (ask the admin to put themselves or a volunteer at the top of the local copy), over the last 30 days or in `--inicio <iso> --fim <iso>`. It needs `mask.local_list`: the names go to the mask, and a conversation in which a value from the list or one of the person's identities remains (the email, the part before the at sign, the other accounts) is left out, and the verification stops at step 2. It runs the text probe, with the same identities and the same observation start as the collection, and stops there if one side is missing. The identity never appears on screen. `--identidade <id>` puts the identity on the command line: only the admin uses it, in their own terminal, never you.
-- `--juiz sessao --pasta <dir>`: stops after the dossier. You read `dossie.json` and `juiz-pessoas.md` from the folder, write `julgamento.json` and close with `fechar --pasta <dir>`. Without `--pasta`, session mode does not run.
-- With `--pasta` and `--real`, with either judge, the masked conversation stays in the folder, and the output says so. Use a folder outside git and ask the admin to delete it entirely when finished.
-- `--juiz api`: the model from the `model` section, through the company account. It calls the model and has a cost: only with the admin's OK. The credential must be in the environment variable that `model.credential_variable` names, set by the admin in a separate terminal; you never ask for it or show it.
+- `--real`: the source from the `telemetry` section and the first person in `roster.file` without a deletion request (ask the admin to put themselves or a volunteer at the top of the local copy), over the last 30 days or in `--start <iso> --end <iso>`. It needs `mask.local_list`: the names go to the mask, and a conversation in which a value from the list or one of the person's identities remains (the email, the part before the at sign, the other accounts) is left out, and the verification stops at step 2. It runs the text probe, with the same identities and the same observation start as the collection, and stops there if one side is missing. The identity never appears on screen. `--identity <id>` puts the identity on the command line: only the admin uses it, in their own terminal, never you.
+- `--judge session --folder <dir>`: stops after the dossier. You read `dossie.json` and `juiz-pessoas.md` from the folder, write `julgamento.json` and close with `close --folder <dir>`. Without `--folder`, session mode does not run.
+- With `--folder` and `--real`, with either judge, the masked conversation stays in the folder, and the output says so. Use a folder outside git and ask the admin to delete it entirely when finished.
+- `--judge api`: the model from the `model` section, through the company account. It calls the model and has a cost: only with the admin's OK. The credential must be in the environment variable that `model.credential_variable` names, set by the admin in a separate terminal; you never ask for it or show it.
 
 Show the admin each line of the output. If it stops at a step, go back to the configuration step it points to.
