@@ -4,8 +4,8 @@ The Installation configuration says where the telemetry is, in a `telemetria` ke
 configuração da telemetria"):
 
     {"adaptador": "otlp_arquivo" | "generico" | <another from plataforma/monitoramento/adaptadores/>,
-     "parametros": {...},           # the adapter arguments (the folder, the NAMES of the credential variables)
-     "mapeamento": "<arquivo>.json" | {...}}   # generico only: the `mapeamento-telemetria/1`
+     "parametros": {...},           # the adapter arguments (the `folder`, the NAMES of the credential variables)
+     "mapeamento": "<arquivo>.json" | {...}}   # generico only: the `telemetry-mapping/1`
 
 From here comes the `telemetria` source (`fontes/telemetria.py`) over the chosen adapter: the job lists the sessions of
 those in the registry, one identity at a time, and fetches only those. A new destination is a new mapping, with no
@@ -105,9 +105,9 @@ def monitor(conf, base=None, idioma: str = textos.PADRAO):
     modulo = importlib.import_module(f"monitoramento.adaptadores.{c['adaptador']}")
     argumentos = dict(c["parametros"])
     if c["mapeamento"] is not None:
-        argumentos["mapeamento"] = _ler_mapeamento(c["mapeamento"], base)
+        argumentos["mapping"] = _ler_mapeamento(c["mapeamento"], base)
     try:
-        return modulo.Adaptador(**argumentos)
+        return modulo.Adapter(**argumentos)
     except TypeError:
         raise ConfiguracaoRecusada(textos.texto("telemetria.configuracao.parametros_recusados", idioma,
                                                 adaptador=c["adaptador"])) from None

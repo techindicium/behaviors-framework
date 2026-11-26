@@ -48,7 +48,7 @@
 **A_CONFIRMAR na fase 8:**
 - que o serviço aceita os esquemas da descoberta como saída estruturada (o `anyOf` com nulo e os `enum`), na primeira chamada real;
 - a primeira chamada real à Messages API (a versão `2026-10-21`, o beta do recuo e o `claude-sonnet-5-5`), com o OK do dono do produto;
-- no Claude servido pela plataforma de dados: o formato da resposta (o `content` em texto ou em blocos, os campos de cache no `usage`) e se o `response_format` é aceito (desligado por padrão); o preço (a cobrança da plataforma não é o preço de API da tabela `precos/1`: o custo calculado é estimativa);
+- no Claude servido pela plataforma de dados: o formato da resposta (o `content` em texto ou em blocos, os campos de cache no `usage`) e se o `response_format` é aceito (desligado por padrão); o preço (a cobrança da plataforma não é o preço de API da tabela `prices/1`: o custo calculado é estimativa);
 - o `en.json` dos textos (a tradução vem depois da validação);
 - o `contexto_bep` das conversas da telemetria (hoje `desconhecido`) e o `degrau` (nulo).
 
@@ -95,10 +95,10 @@ O dono do produto decidiu: "o consentimento pode ser retirado do frame, não vam
 
 ## O que a fase 3 fez (2026-11-25, branch `f3-telemetria`)
 
-- **As duas operações em todo adaptador** (`plataforma/monitoramento/interface.py`): `listar_sessoes_do_usuario(identidade, inicio, fim)` e `buscar_registros(sessao, inicio, fim)`; `lista_por_usuario(fonte)` diz se o adaptador lista por pessoa. Um teste confere as duas em todos.
+- **As duas operações em todo adaptador** (`plataforma/monitoramento/interface.py`): `list_user_sessions(identity, start, end)` e `fetch_records(claude_session, start, end, surface)`; `lists_by_user(source)` diz se o adaptador lista por pessoa. Um teste confere as duas em todos.
 - **Os adaptadores** (cada um cita no topo a documentação oficial do formato e diz que o texto só vem com a opção de log do prompt ligada):
   - `otlp_arquivo.py` (novo): a exportação OpenTelemetry em arquivo, logs OTLP em JSON, como a telemetria do Claude Code e do Cowork emite;
-  - `generico.py` (novo): qualquer JSON/JSONL numa pasta, guiado pelo `mapeamento-telemetria/1` (onde estão os eventos, a sessão, a pessoa, o papel pessoa/IA/ferramenta, o texto e a hora);
+  - `generico.py` (novo): qualquer JSON/JSONL numa pasta, guiado pelo `telemetry-mapping/1` (onde estão os eventos, a sessão, a pessoa, o papel pessoa/IA/ferramenta, o texto e a hora);
   - o de rastreamento de modelos ficou, com a listagem por `userId` (não confirmada numa conta real).
 - **A fonte pela configuração** (`fontes/configuracao.py`, pendência 3): a chave `telemetria` (`{adaptador, parametros, mapeamento}`) monta a fonte; parâmetro com cara de segredo é recusado. O job (`job.rodar`) a usa quando não recebe fontes; na plataforma, `--cadastro` e `--telemetria` (JSON num volume) ligam a coleta, e a telemetria sem cadastro não liga (`cadastro.AdaptadorArquivo`).
 - **O sal** (pendência 1): lido sempre que há pessoa a pseudonimizar (o cadastro ou a prática); sem ele, o cadastro fecha e nada é coletado. Na plataforma, sai do cofre.
@@ -162,7 +162,7 @@ O painel c1 dos behaviors, pronto para o Claude Data (`painel/`, com o passo a p
 ## A junção das fases 3 a 6 (2026-11-25, branch `integracao-3a6`)
 
 As pontas que a fase 5 deixou esperando as fases 3, 4 e 6, ligadas:
-- **Um formato só da configuração** (`configuracao-pessoas/1`, sem mudar o número, porque nenhuma Instalação a usou ainda): a seção `telemetria` é a que o job lê (`{adaptador, parametros, mapeamento}`, conferida por `fontes/configuracao.conferir` e, no genérico, pelo `mapeamento-telemetria/1`); o `onde` e o `acesso` foram para `origem_da_telemetria`. A seção `modelo` é a do `modelo.conferir_config` (e o adaptador do provedor é montado, sem chamar nada); o nome da chave da credencial no cofre foi para `plataforma.chave_do_modelo`. Novos: `cadastro.arquivo` (a cópia local da lista, para a verificação) e `job.arquivos` (`cadastro`, `telemetria`, `modelo`: os caminhos no volume, cobrados só com a coleta ou o modo `api` ligados).
+- **Um formato só da configuração** (`configuracao-pessoas/1`, sem mudar o número, porque nenhuma Instalação a usou ainda): a seção `telemetria` é a que o job lê (`{adaptador, parametros, mapeamento}`, conferida por `fontes/configuracao.conferir` e, no genérico, pelo `telemetry-mapping/1`); o `onde` e o `acesso` foram para `origem_da_telemetria`. A seção `modelo` é a do `modelo.conferir_config` (e o adaptador do provedor é montado, sem chamar nada); o nome da chave da credencial no cofre foi para `plataforma.chave_do_modelo`. Novos: `cadastro.arquivo` (a cópia local da lista, para a verificação) e `job.arquivos` (`cadastro`, `telemetria`, `modelo`: os caminhos no volume, cobrados só com a coleta ou o modo `api` ligados).
 - **`verificar --real`:** monta a fonte pela seção `telemetria`, escolhe a primeira pessoa do `cadastro.arquivo` sem pedido de apagar (ou `--identidade`), roda a sonda do texto (`fontes/sonda.sondar`), coleta uma conversa fechada pela fonte `telemetria` (só essa pessoa na `Ligacao`), confere a máscara e julga. O sal é novo a cada verificação e não sai dela. A identidade nunca vai à saída.
 - **`verificar --juiz api`:** o juiz sem sessão (`modelo_juiz.julgar_conversa`) pelo `modelo.ligar` da seção `modelo`, sobre a conversa mascarada (a de demonstração ou a real). Sem a credencial na variável, para no passo 3 sem chamar nada; a resposta fora do formato para no passo 3.
 - **`para-job`:** leva `--cadastro`, `--telemetria`, `--modelo` e `--segredo-modelo` (só quando ligados) e devolve o conteúdo do `arquivo_da_telemetria` (com o mapeamento do genérico dentro) e do `arquivo_do_modelo`; do cadastro, só o caminho e o de onde copiar (tem identidades). Com um caminho ou a chave do modelo em aberto, não monta.

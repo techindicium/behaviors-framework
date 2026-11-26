@@ -5,7 +5,7 @@ https://claude.com/docs/cowork/monitoring.md (read on 2026-11-25). The text of t
 only comes with the content options turned on (in Code, `OTEL_LOG_USER_PROMPTS` and `OTEL_LOG_ASSISTANT_RESPONSES`;
 in Cowork, `otlpContentCapture`).
 
-The two operations: `buscar_registros` (a session's events) and `listar_sessoes_do_usuario` (a person's sessions,
+The two operations: `fetch_records` (a session's events) and `list_user_sessions` (a person's sessions,
 through the traces with their `userId`).
 
 The path, NOT CONFIRMED against a real instance (session 2 checks it):
@@ -36,163 +36,163 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from ..interface import ErroDeAutenticacao, ErroDeFonte, Fonte, RespostaForaDoFormato, hora_iso
+from ..interface import AuthenticationError, MalformedResponse, MonitoringSource, SourceError, iso_time
 
-POR_PAGINA = 100
-MAX_PAGINAS = 50
-LOCAIS = ("127.0.0.1", "localhost", "::1")
+PAGE_SIZE = 100
+MAX_PAGES = 50
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 
 
-class _SemRedirecionar(urllib.request.HTTPRedirectHandler):
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Does not follow redirects: `urllib` would resend the `Authorization` to the new address (I4 of the review). The
-    3xx comes back as a status and becomes `ErroDeFonte`."""
+    3xx comes back as a status and becomes `SourceError`."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
-_ABRIDOR = urllib.request.build_opener(_SemRedirecionar)
+_OPENER = urllib.request.build_opener(_NoRedirect)
 
 
-def transporte_urllib(url: str, cabecalhos: dict, tempo_limite: float) -> tuple:
+def urllib_transport(url: str, headers: dict, timeout: float) -> tuple:
     """GET through the standard library, without following redirects. Returns (status, body in bytes). The error body
     is not read: it may echo the request."""
-    pedido = urllib.request.Request(url, headers=cabecalhos, method="GET")
+    request = urllib.request.Request(url, headers=headers, method="GET")
     try:
-        with _ABRIDOR.open(pedido, timeout=tempo_limite) as resposta:
-            return resposta.status, resposta.read()
+        with _OPENER.open(request, timeout=timeout) as response:
+            return response.status, response.read()
     except urllib.error.HTTPError as e:
         e.close()
         return e.code, b""
     except (urllib.error.URLError, OSError) as e:
-        motivo = getattr(e, "reason", None) or type(e).__name__
-        raise ErroDeFonte(f"a ferramenta não respondeu ({motivo})") from None
+        reason = getattr(e, "reason", None) or type(e).__name__
+        raise SourceError(f"a ferramenta não respondeu ({reason})") from None
 
 
-class Adaptador(Fonte):
-    nome = "langfuse"
+class Adapter(MonitoringSource):
+    name = "langfuse"
 
-    def __init__(self, var_chave_publica: str = "LANGFUSE_PUBLIC_KEY", var_chave_secreta: str = "LANGFUSE_SECRET_KEY",
-                 var_endereco: str = "LANGFUSE_HOST", transporte=None, tempo_limite: float = 30.0):
-        self.var_chave_publica = var_chave_publica
-        self.var_chave_secreta = var_chave_secreta
-        self.var_endereco = var_endereco
-        self.transporte = transporte or transporte_urllib
-        self.tempo_limite = tempo_limite
+    def __init__(self, var_public_key: str = "LANGFUSE_PUBLIC_KEY", var_secret_key: str = "LANGFUSE_SECRET_KEY",
+                 var_host: str = "LANGFUSE_HOST", transport=None, timeout: float = 30.0):
+        self.var_public_key = var_public_key
+        self.var_secret_key = var_secret_key
+        self.var_host = var_host
+        self.transport = transport or urllib_transport
+        self.timeout = timeout
 
     def __repr__(self) -> str:
-        return f"Adaptador({self.nome}, credencial em ${self.var_chave_publica} e ${self.var_chave_secreta})"
+        return f"Adapter({self.name}, credencial em ${self.var_public_key} e ${self.var_secret_key})"
 
-    def _ambiente(self, var: str) -> str:
-        valor = os.environ.get(var, "")
-        if not valor:
-            raise ErroDeAutenticacao(f"credencial ausente: defina a variável de ambiente {var}")
-        return valor
+    def _env(self, var: str) -> str:
+        value = os.environ.get(var, "")
+        if not value:
+            raise AuthenticationError(f"credencial ausente: defina a variável de ambiente {var}")
+        return value
 
-    def _get(self, caminho: str, parametros: dict) -> dict:
-        endereco = self._ambiente(self.var_endereco).rstrip("/")
-        partes = urllib.parse.urlsplit(endereco)
-        if partes.scheme not in ("http", "https") or not partes.hostname:
-            raise ErroDeFonte(f"o endereço em {self.var_endereco} não começa por http:// ou https://")
-        if partes.scheme == "http" and partes.hostname not in LOCAIS:
-            raise ErroDeFonte(f"o endereço em {self.var_endereco} usa http:// fora da máquina: a credencial iria em "
+    def _get(self, path: str, params: dict) -> dict:
+        host = self._env(self.var_host).rstrip("/")
+        parts = urllib.parse.urlsplit(host)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            raise SourceError(f"o endereço em {self.var_host} não começa por http:// ou https://")
+        if parts.scheme == "http" and parts.hostname not in LOCAL_HOSTS:
+            raise SourceError(f"o endereço em {self.var_host} usa http:// fora da máquina: a credencial iria em "
                               "claro; use https://")
-        par = f"{self._ambiente(self.var_chave_publica)}:{self._ambiente(self.var_chave_secreta)}"
-        cabecalhos = {"Authorization": "Basic " + base64.b64encode(par.encode("utf-8")).decode("ascii"),
-                      "Accept": "application/json"}
-        url = f"{endereco}{caminho}?{urllib.parse.urlencode(parametros)}"
-        status, corpo = self.transporte(url, cabecalhos, self.tempo_limite)
-        del cabecalhos, par
+        pair = f"{self._env(self.var_public_key)}:{self._env(self.var_secret_key)}"
+        headers = {"Authorization": "Basic " + base64.b64encode(pair.encode("utf-8")).decode("ascii"),
+                   "Accept": "application/json"}
+        url = f"{host}{path}?{urllib.parse.urlencode(params)}"
+        status, body = self.transport(url, headers, self.timeout)
+        del headers, pair
         if status in (401, 403):
-            raise ErroDeAutenticacao(f"a ferramenta recusou a credencial (HTTP {status})")
+            raise AuthenticationError(f"a ferramenta recusou a credencial (HTTP {status})")
         if 300 <= status < 400:
-            raise ErroDeFonte(f"HTTP {status} em {caminho}: redirecionamento recusado (a credencial não sai do "
+            raise SourceError(f"HTTP {status} em {path}: redirecionamento recusado (a credencial não sai do "
                               "endereço configurado)")
         if status != 200:
-            raise ErroDeFonte(f"HTTP {status} em {caminho}")
+            raise SourceError(f"HTTP {status} em {path}")
         try:
-            dado = json.loads(corpo.decode("utf-8"))
+            data = json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
-            raise RespostaForaDoFormato(f"{caminho}: a resposta não é JSON") from None
-        if not isinstance(dado, dict) or not isinstance(dado.get("data"), list):
-            raise RespostaForaDoFormato(f"{caminho}: a resposta não tem a lista `data`")
-        return dado
+            raise MalformedResponse(f"{path}: a resposta não é JSON") from None
+        if not isinstance(data, dict) or not isinstance(data.get("data"), list):
+            raise MalformedResponse(f"{path}: a resposta não tem a lista `data`")
+        return data
 
-    def _todas(self, caminho: str, parametros: dict) -> list:
+    def _all_pages(self, path: str, params: dict) -> list:
         """All pages, up to `meta.totalPages` (I6 of the review): without that number, fails loudly, because there is
         no way to know whether the list ended; an empty page before the end also fails loudly."""
-        itens, pagina, total = [], 1, None
+        items, page, total = [], 1, None
         while True:
-            dado = self._get(caminho, {**parametros, "page": pagina, "limit": POR_PAGINA})
-            t = (dado.get("meta") or {}).get("totalPages") if isinstance(dado.get("meta"), dict) else None
+            data = self._get(path, {**params, "page": page, "limit": PAGE_SIZE})
+            t = (data.get("meta") or {}).get("totalPages") if isinstance(data.get("meta"), dict) else None
             if isinstance(t, bool) or not isinstance(t, int) or t < 0:
-                raise RespostaForaDoFormato(f"{caminho}: a resposta não diz o total de páginas (meta.totalPages)")
+                raise MalformedResponse(f"{path}: a resposta não diz o total de páginas (meta.totalPages)")
             total = t if total is None else total
             if t != total:
-                raise RespostaForaDoFormato(f"{caminho}: o total de páginas mudou no meio da leitura")
-            if not dado["data"] and pagina < total:
-                raise RespostaForaDoFormato(f"{caminho}: página {pagina} vazia antes da última ({total})")
-            itens.extend(dado["data"])
-            if pagina >= total:
-                return itens
-            pagina += 1
-            if pagina > MAX_PAGINAS:
-                raise ErroDeFonte(f"{caminho}: mais de {MAX_PAGINAS} páginas; estreite a janela")
+                raise MalformedResponse(f"{path}: o total de páginas mudou no meio da leitura")
+            if not data["data"] and page < total:
+                raise MalformedResponse(f"{path}: página {page} vazia antes da última ({total})")
+            items.extend(data["data"])
+            if page >= total:
+                return items
+            page += 1
+            if page > MAX_PAGES:
+                raise SourceError(f"{path}: mais de {MAX_PAGES} páginas; estreite a janela")
 
-    def buscar_registros(self, sessao_claude, inicio, fim, superficie) -> list:
-        traces = self._todas("/api/public/traces", {"sessionId": sessao_claude, "fromTimestamp": hora_iso(inicio),
-                                                    "toTimestamp": hora_iso(fim)})
-        registros = []
+    def fetch_records(self, claude_session, start, end, surface) -> list:
+        traces = self._all_pages("/api/public/traces", {"sessionId": claude_session, "fromTimestamp": iso_time(start),
+                                                        "toTimestamp": iso_time(end)})
+        records = []
         for t in traces:
             if not isinstance(t, dict) or not isinstance(t.get("id"), str) or not t["id"]:
-                raise RespostaForaDoFormato("trace sem id")
-            sessao = t.get("sessionId") if isinstance(t.get("sessionId"), str) else None
-            for o in self._todas("/api/public/observations", {"traceId": t["id"]}):
-                registros.append(self._registro(o, t["id"], sessao))
-        return registros
+                raise MalformedResponse("trace sem id")
+            session = t.get("sessionId") if isinstance(t.get("sessionId"), str) else None
+            for o in self._all_pages("/api/public/observations", {"traceId": t["id"]}):
+                records.append(self._record(o, t["id"], session))
+        return records
 
-    def listar_sessoes_do_usuario(self, identidade, inicio, fim) -> list:
-        """A person's sessions: `GET /api/public/traces?userId=<identidade>&fromTimestamp&toTimestamp`, with
+    def list_user_sessions(self, identity, start, end) -> list:
+        """A person's sessions: `GET /api/public/traces?userId=<identity>&fromTimestamp&toTimestamp`, with
         pagination to the end, grouped by each trace's `sessionId`. The owner is the `userId` the tool returns in the
         trace (never the requested identity); a session with traces from two owners comes out without an owner. NOT
         CONFIRMED against a real instance: that the Claude telemetry identity arrives as the trace `userId` (it
         depends on how the collector stores it; the configuration checks it with the probe)."""
-        traces = self._todas("/api/public/traces", {"userId": identidade, "fromTimestamp": hora_iso(inicio),
-                                                    "toTimestamp": hora_iso(fim)})
-        por_sessao: dict = {}
+        traces = self._all_pages("/api/public/traces", {"userId": identity, "fromTimestamp": iso_time(start),
+                                                        "toTimestamp": iso_time(end)})
+        by_session: dict = {}
         for t in traces:
             if not isinstance(t, dict):
-                raise RespostaForaDoFormato("trace fora do formato")
-            sessao = t.get("sessionId")
-            if not isinstance(sessao, str) or not sessao:
+                raise MalformedResponse("trace fora do formato")
+            session = t.get("sessionId")
+            if not isinstance(session, str) or not session:
                 continue  # trace without a session: it is not a conversation to fetch
-            por_sessao.setdefault(sessao, []).append(t)
-        saida = []
-        for sessao, ts in sorted(por_sessao.items()):
-            donos = {t["userId"].strip() for t in ts if isinstance(t.get("userId"), str) and t["userId"].strip()}
-            horas = sorted(t["timestamp"] for t in ts if isinstance(t.get("timestamp"), str))
-            saida.append({"sessao": sessao, "identidade": next(iter(donos)) if len(donos) == 1 else None,
-                          "superficie": None, "inicio": horas[0] if horas else None,
-                          "fim": horas[-1] if horas else None})
-        return saida
+            by_session.setdefault(session, []).append(t)
+        output = []
+        for session, ts in sorted(by_session.items()):
+            owners = {t["userId"].strip() for t in ts if isinstance(t.get("userId"), str) and t["userId"].strip()}
+            times = sorted(t["timestamp"] for t in ts if isinstance(t.get("timestamp"), str))
+            output.append({"session": session, "identity": next(iter(owners)) if len(owners) == 1 else None,
+                           "surface": None, "start": times[0] if times else None,
+                           "end": times[-1] if times else None})
+        return output
 
     @staticmethod
-    def _registro(o, trace_id: str, sessao) -> dict:
+    def _record(o, trace_id: str, session) -> dict:
         if not isinstance(o, dict) or not isinstance(o.get("id"), str) or not o["id"]:
-            raise RespostaForaDoFormato(f"trace {trace_id}: observação sem id")
+            raise MalformedResponse(f"trace {trace_id}: observação sem id")
         meta = o.get("metadata")
         meta = {} if meta is None else meta
         if not isinstance(meta, dict):
-            raise RespostaForaDoFormato(f"observação {o['id']}: metadata não é um objeto")
-        atributos = meta.get("attributes") if isinstance(meta.get("attributes"), dict) else meta
-        atributos = dict(atributos)
-        for campo in ("input", "output"):
-            if o.get(campo) is not None and campo not in atributos:
-                atributos[campo] = o[campo]
-        evento = atributos.get("event.name") or o.get("name")
-        seq = atributos.get("event.sequence")
+            raise MalformedResponse(f"observação {o['id']}: metadata não é um objeto")
+        attributes = meta.get("attributes") if isinstance(meta.get("attributes"), dict) else meta
+        attributes = dict(attributes)
+        for field in ("input", "output"):
+            if o.get(field) is not None and field not in attributes:
+                attributes[field] = o[field]
+        event = attributes.get("event.name") or o.get("name")
+        seq = attributes.get("event.sequence")
         if isinstance(seq, str) and seq.isdigit():
             seq = int(seq)
-        return {"evento": evento, "em": atributos.get("event.timestamp") or o.get("startTime"),
-                "atributos": atributos, "ref": f"{trace_id}/{o['id']}", "sessao": sessao,
-                "sequencia": seq if isinstance(seq, int) and not isinstance(seq, bool) else None}
+        return {"event": event, "at": attributes.get("event.timestamp") or o.get("startTime"),
+                "attributes": attributes, "ref": f"{trace_id}/{o['id']}", "session": session,
+                "sequence": seq if isinstance(seq, int) and not isinstance(seq, bool) else None}

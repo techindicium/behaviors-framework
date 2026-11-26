@@ -94,7 +94,7 @@ class SemRede(unittest.TestCase):
 
     def config(self, **mudar) -> dict:
         c = pronta()
-        c["telemetria"].update(adaptador="otlp_arquivo", parametros={"pasta": str(self.eventos)})
+        c["telemetria"].update(adaptador="otlp_arquivo", parametros={"folder": str(self.eventos)})
         c["cadastro"]["arquivo"] = "local/cadastro.json"  # relativo à pasta da configuração
         c["mascara"]["lista_local"] = "local/lista.json"
         for chave, valor in mudar.items():
@@ -134,22 +134,22 @@ class VerificarReal(SemRede):
         self.sem([saida.getvalue()], A)
 
     def test_o_generico_com_o_mapeamento_num_arquivo(self):
-        mapa = {"esquema": "mapeamento-telemetria/1",
-                "campos": {"sessao": "s", "pessoa": "p", "hora": "h", "papel": "r", "texto": "t"},
-                "papeis": {"pessoa": ["u"], "ia": ["a"]}}
+        mapa = {"schema": "telemetry-mapping/1",
+                "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t"},
+                "roles": {"pessoa": ["u"], "ia": ["a"]}}
         (self.tmp / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
         papeis = ("u", "a", "u")
         gravar_jsonl(self.eventos / "eventos.jsonl", [
             {"s": "sessao-g-1", "p": A, "h": f"2026-11-20T10:0{n}:00Z", "r": papeis[n], "t": FALAS[n]}
             for n in range(3)])
         c = self.config()
-        c["telemetria"] = {"adaptador": "generico", "parametros": {"pasta": str(self.eventos)},
+        c["telemetria"] = {"adaptador": "generico", "parametros": {"folder": str(self.eventos)},
                            "mapeamento": "mapa.json"}
         self.assertEqual(v.conferir_configuracao(c)[0], [])
         # achado da junção: sem a superfície no mapeamento, a conversa não fica no formato do juiz
         codigo, linhas = self.verificar(c)
         self.assertEqual((codigo, linhas[-2]), (1, textos.texto("verificar.conversa_fora")))
-        (self.tmp / "mapa.json").write_bytes(json.dumps({**mapa, "superficie": {"fixa": "code"}}).encode("utf-8"))
+        (self.tmp / "mapa.json").write_bytes(json.dumps({**mapa, "surface": {"fixed": "code"}}).encode("utf-8"))
         codigo, linhas = self.verificar(c)
         self.assertEqual(codigo, 0, linhas)
         self.sem(linhas, A)
@@ -269,7 +269,7 @@ class VerificarReal(SemRede):
 
     def test_a_telemetria_recusada_e_o_cadastro_ilegivel(self):
         c = self.config()
-        c["telemetria"] = {"adaptador": "otlp_arquivo", "parametros": {"pasta": str(self.eventos), "outro": 1}}
+        c["telemetria"] = {"adaptador": "otlp_arquivo", "parametros": {"folder": str(self.eventos), "outro": 1}}
         codigo, linhas = self.verificar(c)
         self.assertEqual(codigo, 1)
         self.assertTrue(linhas[-2].startswith("1. Telemetria:"), linhas)
@@ -364,18 +364,18 @@ class ParaJob(SemRede):
         return c
 
     def test_os_arquivos_do_volume(self):
-        mapa = {"esquema": "mapeamento-telemetria/1",
-                "campos": {"sessao": "s", "pessoa": "p", "hora": "h", "papel": "r", "texto": "t"},
-                "papeis": {"pessoa": ["u"], "ia": ["a"]}}
+        mapa = {"schema": "telemetry-mapping/1",
+                "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t"},
+                "roles": {"pessoa": ["u"], "ia": ["a"]}}
         (self.tmp / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
         c = self.com_modelo()
-        c["telemetria"] = {"adaptador": "generico", "parametros": {"pasta": "/volume-ficticio/eventos"},
+        c["telemetria"] = {"adaptador": "generico", "parametros": {"folder": "/volume-ficticio/eventos"},
                            "mapeamento": "mapa.json"}
         self.assertEqual(v.conferir_configuracao(c), ([], []))
         s = v.para_job(c, self.tmp)
         self.assertEqual(s["arquivo_da_telemetria"], {
             "caminho": "/volume-ficticio/telemetria.json",
-            "conteudo": {"adaptador": "generico", "parametros": {"pasta": "/volume-ficticio/eventos"},
+            "conteudo": {"adaptador": "generico", "parametros": {"folder": "/volume-ficticio/eventos"},
                          "mapeamento": mapa}})
         self.assertEqual(configuracao.conferir(s["arquivo_da_telemetria"]["conteudo"])["adaptador"], "generico")
         self.assertEqual(s["arquivo_do_modelo"], {"caminho": "/volume-ficticio/modelo.json", "conteudo": c["modelo"]})

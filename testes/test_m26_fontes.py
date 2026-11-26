@@ -238,26 +238,26 @@ S = "3f1c0a52-9b7e-4d21-8c55-0e6a7b9d2f10"
 
 
 def reg(n, evento, minuto, **atributos):
-    return {"evento": f"claude_code.{evento}", "em": f"2026-11-02T10:{minuto:02d}:00.250Z",
-            "atributos": {"session.id": S, **atributos}, "ref": f"r{n}", "sequencia": n}
+    return {"event": f"claude_code.{evento}", "at": f"2026-11-02T10:{minuto:02d}:00.250Z",
+            "attributes": {"session.id": S, **atributos}, "ref": f"r{n}", "sequence": n}
 
 
 class Monitor:
     """Um adaptador de monitoramento de mentira, com a listagem por usuário."""
 
-    nome = "monitor_de_mentira"
+    name = "monitor_de_mentira"
 
     def __init__(self):
         self.listou = []
 
-    def listar_sessoes_do_usuario(self, identidade, inicio, fim):
+    def list_user_sessions(self, identidade, inicio, fim):
         self.listou.append(identidade)
         if identidade != NO_CADASTRO:
             return []
-        return [{"sessao": S, "identidade": NO_CADASTRO, "superficie": "code", "inicio": "2026-11-02T10:00:00Z",
-                 "fim": "2026-11-02T10:30:00Z"}]
+        return [{"session": S, "identity": NO_CADASTRO, "surface": "code", "start": "2026-11-02T10:00:00Z",
+                 "end": "2026-11-02T10:30:00Z"}]
 
-    def buscar_registros(self, sessao_claude, inicio, fim, superficie):
+    def fetch_records(self, sessao_claude, inicio, fim, superficie):
         return [reg(1, "user_prompt", 1, prompt="Quero um resumo semanal das vendas."),
                 reg(2, "assistant_response", 2, response="Entendi.")]
 
@@ -265,9 +265,9 @@ class Monitor:
 class Telemetria(SemRede):
     def test_recusa_monitor_sem_listagem_por_usuario(self):
         class SoBusca:
-            nome = "so_busca"
+            name = "so_busca"
 
-            def buscar_registros(self, *a):
+            def fetch_records(self, *a):
                 return []
 
         with self.assertRaises(interface.FonteRecusada):
@@ -294,14 +294,14 @@ class Telemetria(SemRede):
         """A sonda da 7a: o monitor ignora o usuário e devolve duas sessões sem dono, uma da pessoa e outra de quem
         está fora do cadastro. Nenhuma é buscada nem vai para o pseudônimo de quem pediu."""
         class Surdo(Monitor):
-            def listar_sessoes_do_usuario(self, identidade, inicio, fim):
+            def list_user_sessions(self, identidade, inicio, fim):
                 self.listou.append(identidade)
-                return [{"sessao": S, "superficie": "code", "inicio": "2026-11-02T10:00:00Z",
-                         "fim": "2026-11-02T10:30:00Z"},
-                        {"sessao": "9a8b7c6d-0000-4000-8000-000000000001", "superficie": "code",
-                         "inicio": "2026-11-02T10:00:00Z", "fim": "2026-11-02T10:30:00Z"}]
+                return [{"session": S, "surface": "code", "start": "2026-11-02T10:00:00Z",
+                         "end": "2026-11-02T10:30:00Z"},
+                        {"session": "9a8b7c6d-0000-4000-8000-000000000001", "surface": "code",
+                         "start": "2026-11-02T10:00:00Z", "end": "2026-11-02T10:30:00Z"}]
 
-            def buscar_registros(self, *a):
+            def fetch_records(self, *a):
                 raise AssertionError("a sessão sem dono não é buscada")
 
         conversas, resumo = interface.coletar(telemetria.Adaptador(Surdo()), JANELA, ligacao(), SAL, None,
@@ -312,11 +312,11 @@ class Telemetria(SemRede):
 
     def test_f2_a_sessao_de_outro_dono_para_a_coleta_antes_da_busca(self):
         class Mistura(Monitor):
-            def listar_sessoes_do_usuario(self, identidade, inicio, fim):
-                return [{"sessao": S, "identidade": FORA_DO_CADASTRO, "superficie": "code",
-                         "inicio": "2026-11-02T10:00:00Z", "fim": "2026-11-02T10:30:00Z"}]
+            def list_user_sessions(self, identidade, inicio, fim):
+                return [{"session": S, "identity": FORA_DO_CADASTRO, "surface": "code",
+                         "start": "2026-11-02T10:00:00Z", "end": "2026-11-02T10:30:00Z"}]
 
-            def buscar_registros(self, *a):
+            def fetch_records(self, *a):
                 raise AssertionError("nada é buscado")
 
         with self.assertRaises(interface.FonteRecusada) as erro:

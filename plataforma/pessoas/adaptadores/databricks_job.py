@@ -170,11 +170,11 @@ def _config(a) -> dict:
 
 
 def ler_precos(caminho):
-    """The checked `precos/1`, or None without a file. Outside the format, fails (the message states the field, never
+    """The checked `prices/1`, or None without a file. Outside the format, fails (the message states the field, never
     the value)."""
     if not caminho:
         return None
-    return custo_rodada.preco.conferir_precos(json.loads(Path(caminho).read_bytes().decode("utf-8")))
+    return custo_rodada.preco.check_prices(json.loads(Path(caminho).read_bytes().decode("utf-8")))
 
 
 ESQUEMA_TERMOS = "termos-proibidos/1"

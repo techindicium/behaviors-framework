@@ -48,7 +48,7 @@ def pronta() -> dict:
     c["plataforma"].update(perfil="perfil-ficticio", identidade_de_servico="servico-ficticio",
                            schema="catalogo_ficticio.pessoas", cofre="cofre-ficticio", chave_do_sal="sal-pessoas")
     c["origem_da_telemetria"].update(onde="monitor-ficticio", acesso="liberado pelo admin em 2026-11-20")
-    c["telemetria"].update(adaptador="otlp_arquivo", parametros={"pasta": "/volume-ficticio/telemetria"})
+    c["telemetria"].update(adaptador="otlp_arquivo", parametros={"folder": "/volume-ficticio/telemetria"})
     c["cadastro"].update(origem="arquivo fora do git", arquivo="instalacao/local/cadastro.json")
     c["job"]["arquivos"].update(cadastro="/volume-ficticio/cadastro.json", telemetria="/volume-ficticio/telemetria.json")
     c["mascara"].update(lista_local="instalacao/local/proibidos.json", termos_proibidos=["sistema de folha"],
@@ -189,10 +189,10 @@ class Conferir(SemRede):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         token = "dapi" + "0a1b" * 8
-        mapa = {"esquema": "mapeamento-telemetria/1",
-                "campos": {"sessao": "s", "pessoa": "p", "hora": "h", "papel": "r", "texto": "t",
+        mapa = {"schema": "telemetry-mapping/1",
+                "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t",
                            "extras": {"x": token}},
-                "papeis": {"pessoa": ["u"], "ia": ["a"]}, "superficie": {"fixa": "code"}}
+                "roles": {"pessoa": ["u"], "ia": ["a"]}, "surface": {"fixed": "code"}}
         (tmp / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
         c = pronta()
         c["telemetria"].update(adaptador="generico", mapeamento="mapa.json")
@@ -205,18 +205,18 @@ class Conferir(SemRede):
         self.assertNotIn("--segredo-escopo", saida.getvalue())
 
     def test_o_generico_com_o_mapeamento(self):
-        """Junção das fases 3 a 6: a seção `telemetria` é a que o job lê, e o mapeamento é o `mapeamento-telemetria/1`
+        """Junção das fases 3 a 6: a seção `telemetria` é a que o job lê, e o mapeamento é o `telemetry-mapping/1`
         (inteiro, ou o caminho do arquivo dele)."""
-        mapa = {"esquema": "mapeamento-telemetria/1",
-                "campos": {"sessao": "sessao_id", "pessoa": "usuario", "hora": "instante", "papel": "quem",
-                           "texto": "conteudo"},
-                "papeis": {"pessoa": ["humano"], "ia": ["assistente"]}, "superficie": {"fixa": "code"}}
+        mapa = {"schema": "telemetry-mapping/1",
+                "fields": {"session": "sessao_id", "person": "usuario", "time": "instante", "role": "quem",
+                           "text": "conteudo"},
+                "roles": {"pessoa": ["humano"], "ia": ["assistente"]}, "surface": {"fixed": "code"}}
         for m in (mapa, "mapa-da-telemetria.json"):
             with self.subTest(m=m):
                 c = pronta()
                 c["telemetria"].update(adaptador="generico", mapeamento=m)
                 self.assertEqual(v.conferir_configuracao(c), ([], []))
-        sem_superficie = {k: x for k, x in mapa.items() if k != "superficie"}
+        sem_superficie = {k: x for k, x in mapa.items() if k != "surface"}
         for ruim in ({"eventos": "eventos_ficticios"}, sem_superficie):
             with self.subTest(ruim=ruim):
                 c = pronta()

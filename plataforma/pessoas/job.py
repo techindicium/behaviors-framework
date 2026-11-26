@@ -112,7 +112,7 @@ PADROES = {"teto_por_pessoa": 20, "orcamento_conversas": None, "janela_dias": 30
            # the conversation's `day` (the row, with its closed values, stays). 180 days by default (product decision,
            # 2026-11-25)
            "retencao": {"conversas_dias": 30, "consultas_dias": 7, "textos_dias": 180},
-           "folga_dias": custo_rodada.preco.FOLGA_DIAS, "limiar_divergencia": custo_rodada.preco.DIVERGENCIA,
+           "folga_dias": custo_rodada.preco.GRACE_DAYS, "limiar_divergencia": custo_rodada.preco.DIVERGENCE,
            # 3e: the discovery configuration (`termos_proibidos` and the hardening of the risk levels) and the token
            # budget of the automatic mode, for the whole discovery load, summing the four steps (null, no cap; phase 7
            # critique: it used to apply per step). When it runs out, the run waits for the next load
@@ -898,7 +898,7 @@ def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, c
     conduct `Origem`) and, without a roster, the closed list {conta: identidade}. Returns {fontes: {fonte: {marca,
     pulada, linhas, recusadas, motivos}}, pessoas, niveis: {situação: quantas}, custo, semantica: [tabelas]} and, when
     they run, `cadastro`, `coleta`, `descoberta`, `agregados`, `retencao` and `falhas` ({parte: tipo}). `precos` is
-    the already checked `precos/1` (`monitoramento.custo`), or None; `uso_do_modelo`, the `uso` from the run's
+    the already checked `prices/1` (`monitoramento.custo`), or None; `uso_do_modelo`, the `uso` from the run's
     `modelo.julgar_dossies`, or None with no model turned on; `modelo`, the `modelo.Modelo` of discovery's automatic
     mode (without it, the manual one). Phase 4: without `modelo`, the configuration's applies (`config.modelo`, in
     `api` mode); and only in `api` mode does the judge run in the load (`_parte_juiz`, the `juiz` source)."""

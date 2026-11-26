@@ -41,7 +41,7 @@ Read `references/telemetria.md` before this step.
 
 1. Find out with the admin where the conversation telemetry is (`origem_da_telemetria.onde`): the monitoring tool, the file export, or a table in the data platform.
 2. Request read access to it for the service identity (`origem_da_telemetria.acesso`: who granted it and when).
-3. Fill in the `telemetria` section, in the format the job reads (`{adaptador, parametros, mapeamento}`): the `adaptador` is one of `plataforma/monitoramento/adaptadores/`; the `parametros` are the adapter's own (the folder, the **names** of the credential variables, never the value); the `mapeamento` only for the `generico` one (the `mapeamento-telemetria/1`, whole or as the path of the file relative to the configuration folder).
+3. Fill in the `telemetria` section, in the format the job reads (`{adaptador, parametros, mapeamento}`): the `adaptador` is one of `plataforma/monitoramento/adaptadores/`; the `parametros` are the adapter's own (the folder, the **names** of the credential variables, never the value); the `mapeamento` only for the `generico` one (the `telemetry-mapping/1`, whole or as the path of the file relative to the configuration folder).
 4. Run the text probe in the real verification (below): the telemetry must bring the person's message and the AI's response, not just counts. Without the text, the probe says which option to turn on; the admin turns it on and runs it again.
 
 ### 4. The model

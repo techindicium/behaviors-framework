@@ -56,27 +56,27 @@ class SemRede(unittest.TestCase):
 
 class Configuracao(SemRede):
     def test_monta_a_fonte_telemetria_sobre_o_adaptador(self):
-        fontes = configuracao.montar({"adaptador": "otlp_arquivo", "parametros": {"pasta": str(self.pasta)}})
+        fontes = configuracao.montar({"adaptador": "otlp_arquivo", "parametros": {"folder": str(self.pasta)}})
         self.assertEqual(len(fontes), 1)
         self.assertIsInstance(fontes[0], telemetria.Adaptador)
         self.assertEqual(configuracao.montar(None), [])
 
     def test_o_generico_com_o_mapeamento_num_arquivo_relativo(self):
-        mapa = {"esquema": "mapeamento-telemetria/1",
-                "campos": {"sessao": "s", "pessoa": "p", "hora": "h", "papel": "r", "texto": "t"},
-                "papeis": {"pessoa": ["u"], "ia": ["a"]}}
+        mapa = {"schema": "telemetry-mapping/1",
+                "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t"},
+                "roles": {"pessoa": ["u"], "ia": ["a"]}}
         (self.pasta / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
-        m = configuracao.monitor({"adaptador": "generico", "parametros": {"pasta": str(self.pasta)},
+        m = configuracao.monitor({"adaptador": "generico", "parametros": {"folder": str(self.pasta)},
                                   "mapeamento": "mapa.json"}, base=self.pasta)
-        self.assertEqual(m.nome, "generico")
+        self.assertEqual(m.name, "generico")
 
     def test_recusas(self):
         ruins = [
             None, {}, {"adaptador": "nao_existe"}, {"adaptador": "otlp_arquivo", "outra": 1},
-            {"adaptador": "generico", "parametros": {"pasta": "x"}},
-            {"adaptador": "otlp_arquivo", "parametros": {"pasta": "x"}, "mapeamento": {}},
+            {"adaptador": "generico", "parametros": {"folder": "x"}},
+            {"adaptador": "otlp_arquivo", "parametros": {"folder": "x"}, "mapeamento": {}},
             {"adaptador": "langfuse", "parametros": {"token": "valor-que-nao-pode-vazar"}},
-            {"adaptador": "otlp_arquivo", "parametros": {"pasta": "x", "nao_aceito": 1}},
+            {"adaptador": "otlp_arquivo", "parametros": {"folder": "x", "nao_aceito": 1}},
         ]
         for conf in ruins:
             with self.subTest(conf=conf), self.assertRaises(configuracao.ConfiguracaoRecusada) as e:
@@ -84,8 +84,8 @@ class Configuracao(SemRede):
             self.assertNotIn("valor-que-nao-pode-vazar", str(e.exception))
 
     def test_os_nomes_das_variaveis_passam(self):
-        c = configuracao.conferir({"adaptador": "langfuse", "parametros": {"var_chave_secreta": "MINHA_VAR"}})
-        self.assertEqual(c["parametros"], {"var_chave_secreta": "MINHA_VAR"})
+        c = configuracao.conferir({"adaptador": "langfuse", "parametros": {"var_secret_key": "MINHA_VAR"}})
+        self.assertEqual(c["parametros"], {"var_secret_key": "MINHA_VAR"})
 
     def test_o_segredo_pelo_nome_ampliado_e_pelo_valor_da_variavel(self):
         """Crítica da fase 7: mais nomes de segredo recusam o parâmetro, e o `var_*` leva o nome de uma variável,
@@ -97,13 +97,13 @@ class Configuracao(SemRede):
                 configuracao.conferir({"adaptador": "otlp_arquivo", "parametros": {chave: "x"}})
         for ruim in (valor, "a1b2c3d4" * 5, 3, "https://usuario:senha@host"):
             with self.subTest(ruim=ruim), self.assertRaises(configuracao.ConfiguracaoRecusada) as e:
-                configuracao.conferir({"adaptador": "langfuse", "parametros": {"var_chave_secreta": ruim}})
+                configuracao.conferir({"adaptador": "langfuse", "parametros": {"var_secret_key": ruim}})
             self.assertNotIn(str(ruim), str(e.exception))
         # os parâmetros de hoje continuam passando
-        for conf in ({"adaptador": "otlp_arquivo", "parametros": {"pasta": "/x", "arquivos": "*.json",
-                                                                 "campos_pessoa": ["user.email"]}},
-                     {"adaptador": "langfuse", "parametros": {"var_chave_publica": "LANGFUSE_PUBLIC_KEY",
-                                                              "var_endereco": "BEP_TESTE_MON_END"}}):
+        for conf in ({"adaptador": "otlp_arquivo", "parametros": {"folder": "/x", "files": "*.json",
+                                                                 "person_fields": ["user.email"]}},
+                     {"adaptador": "langfuse", "parametros": {"var_public_key": "LANGFUSE_PUBLIC_KEY",
+                                                              "var_host": "BEP_TESTE_MON_END"}}):
             self.assertEqual(configuracao.conferir(conf)["parametros"], conf["parametros"])
 
     def test_a_lista_local(self):
@@ -119,7 +119,7 @@ class Configuracao(SemRede):
 
     def test_a_coleta_lista_so_quem_esta_no_cadastro(self):
         gravar(self.pasta, "logs.json", conversa_com_texto(S1, A) + conversa_com_texto(S3, B, 5, FALA_DE_B))
-        fonte, = configuracao.montar({"adaptador": "otlp_arquivo", "parametros": {"pasta": str(self.pasta)}})
+        fonte, = configuracao.montar({"adaptador": "otlp_arquivo", "parametros": {"folder": str(self.pasta)}})
         ligacao = cadastro.Ligacao([{"identidade": A, "outras": [], "time_id": None, "desde": None,
                                      "apagar": None}])
         conversas, resumo = interface.coletar(fonte, JANELA, ligacao, SAL, None, FECHADAS_ATE)
@@ -132,7 +132,7 @@ class Configuracao(SemRede):
         """Crítica da fase 7: o cadastro tem o e-mail e a conta da pessoa; a mesma sessão volta nas duas listagens.
         Ela entra uma vez só, antes do teto e das contagens (antes, 2 conversas com o mesmo id)."""
         gravar(self.pasta, "logs.json", conversa_com_texto(S1, A) + conversa_com_texto(S2, A, 10))
-        fonte, = configuracao.montar({"adaptador": "otlp_arquivo", "parametros": {"pasta": str(self.pasta)}})
+        fonte, = configuracao.montar({"adaptador": "otlp_arquivo", "parametros": {"folder": str(self.pasta)}})
         ligacao = cadastro.Ligacao([{"identidade": A, "outras": [f"conta-{A[:8]}"], "time_id": None,
                                      "desde": None, "apagar": None}])
         conversas, resumo = interface.coletar(fonte, JANELA, ligacao, SAL, None, FECHADAS_ATE)
@@ -168,8 +168,8 @@ class Configuracao(SemRede):
     def test_a_fonte_recusa_o_monitor_so_com_a_base(self):
         from monitoramento import interface as mon
 
-        class SoBase(mon.Fonte):
-            def buscar_registros(self, *a):
+        class SoBase(mon.MonitoringSource):
+            def fetch_records(self, *a):
                 return []
         with self.assertRaises(interface.FonteRecusada):
             telemetria.Adaptador(SoBase())
@@ -178,7 +178,7 @@ class Configuracao(SemRede):
 class Sonda(SemRede):
     def monitor(self, linhas):
         gravar(self.pasta, "logs.json", linhas)
-        return configuracao.monitor({"adaptador": "otlp_arquivo", "parametros": {"pasta": str(self.pasta)}})
+        return configuracao.monitor({"adaptador": "otlp_arquivo", "parametros": {"folder": str(self.pasta)}})
 
     def test_ok_com_os_dois_lados(self):
         r = sonda.sondar(self.monitor(conversa_com_texto(S1, A)), A, JANELA["inicio"], JANELA["fim"])
@@ -206,10 +206,10 @@ class Sonda(SemRede):
         self.assertEqual(r["mensagem"], textos.texto("telemetria.sonda.sem_sessao"))
 
     def test_sobre_registros_colados(self):
-        regs = [{"evento": "user_prompt", "em": "2026-11-20T10:00:00Z", "ref": "r1",
-                 "atributos": {"session.id": S1, "prompt_length": 12}},
-                {"evento": "assistant_response", "em": "2026-11-20T10:01:00Z", "ref": "r2",
-                 "atributos": {"session.id": S1, "response": "Claro."}}]
+        regs = [{"event": "user_prompt", "at": "2026-11-20T10:00:00Z", "ref": "r1",
+                 "attributes": {"session.id": S1, "prompt_length": 12}},
+                {"event": "assistant_response", "at": "2026-11-20T10:01:00Z", "ref": "r2",
+                 "attributes": {"session.id": S1, "response": "Claro."}}]
         r = sonda.sondar_registros(regs, S1, JANELA["inicio"], JANELA["fim"], "code")
         self.assertEqual((r["fala_da_pessoa"], r["resposta_da_ia"], r["ligar"]),
                          (False, True, ["OTEL_LOG_USER_PROMPTS=1"]))

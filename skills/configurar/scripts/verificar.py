@@ -167,7 +167,7 @@ def _segredos_em(valor, campo: str, idioma: str, erros: list, nomes: bool = True
 
 def _conferir_telemetria(tel: dict, idioma: str, erros: list, abertos: list) -> None:
     """The `telemetria` section in the format the job reads (`fontes/configuracao.conferir`); the generic adapter's
-    mapping by `mapeamento-telemetria/1` when it comes whole, or the path of its file (relative to the configuration)."""
+    mapping by `telemetry-mapping/1` when it comes whole, or the path of its file (relative to the configuration)."""
     if tel.get("adaptador") == EM_ABERTO:
         abertos.append("telemetria.adaptador")
         return
@@ -187,12 +187,12 @@ def _conferir_telemetria(tel: dict, idioma: str, erros: list, abertos: list) -> 
         _segredos_em(mapa, "telemetria.mapeamento", idioma, erros, nomes=False)
         from monitoramento.adaptadores import generico
         try:
-            generico.conferir_mapeamento(mapa)
-        except generico.MapeamentoRecusado as e:  # the message names the key, never a value
+            generico.check_mapping(mapa)
+        except generico.MappingRejected as e:  # the message names the key, never a value
             erros.append(textos.texto("configurar.erro.mapeamento", idioma, motivo=str(e)))
         else:
             # merge finding: without the surface, the conversation is not in the judge's format and silently drops out of the load
-            if not mapa.get("superficie"):
+            if not mapa.get("surface"):
                 erros.append(textos.texto("configurar.erro.mapeamento", idioma,
                                           motivo=textos.texto("configurar.erro.mapeamento_sem_superficie", idioma)))
     elif not isinstance(mapa, str) or not mapa.strip():

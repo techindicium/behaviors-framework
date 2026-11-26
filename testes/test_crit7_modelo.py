@@ -174,7 +174,7 @@ class JuizNoJob(Base):
             r = self.rodar_cinco({"modelo": tj.API})
         self.assertEqual((r["juiz"]["sem_fim"], r["juiz"]["falhou"]), (5, 0))
         self.assertEqual(r["juiz"]["tokens"], 17000 * len(chamadas))
-        self.assertEqual(self.uso_do_mes()["tokens_saida"], 16000 * len(chamadas))
+        self.assertEqual(self.uso_do_mes()["output_tokens"], 16000 * len(chamadas))
         self.assertEqual({m["situacao"] for m in self.marcas()}, {"sem_fim"})
         antes = len(chamadas)
         with mock.patch.object(modelo_anthropic, "_enviar_urllib", http):
@@ -203,7 +203,7 @@ class JuizNoJob(Base):
         r = self.rodar_cinco({"modelo": tj.API}, modelo=modelo_mod.Modelo(t, tj.VARIAVEL))
         self.assertEqual((r["juiz"]["erros"], r["juiz"]["recusado"]), (0, 5))
         self.assertEqual(r["juiz"]["tokens"], 1100 * t.chamadas)
-        self.assertEqual(self.uso_do_mes()["tokens_entrada"], 1000 * t.chamadas)
+        self.assertEqual(self.uso_do_mes()["input_tokens"], 1000 * t.chamadas)
         antes = t.chamadas
         r = self.rodar_cinco({"modelo": tj.API}, modelo=modelo_mod.Modelo(t, tj.VARIAVEL),
                              carregado_em="2026-11-30T10:00:00Z")
@@ -218,13 +218,13 @@ class JuizNoJob(Base):
             with self.assertRaises(tabelas_pessoas.ErroDoDestino):
                 self.rodar_cinco({"modelo": tj.API}, modelo=modelo_mod.Modelo(t, tj.VARIAVEL))
         self.assertGreater(t.chamadas, 0)
-        self.assertEqual(self.uso_do_mes()["tokens_entrada"], 1000 * t.chamadas)
+        self.assertEqual(self.uso_do_mes()["input_tokens"], 1000 * t.chamadas)
         # a rodada seguinte não paga de novo e não soma o mesmo uso outra vez
         t2 = tj.Transporte()
         r = self.rodar_cinco({"modelo": tj.API}, modelo=modelo_mod.Modelo(t2, tj.VARIAVEL),
                              carregado_em="2026-11-30T10:00:00Z")
         self.assertEqual((r["juiz"]["ja_julgadas"], t2.chamadas), (5, 0))
-        self.assertEqual(self.uso_do_mes()["tokens_entrada"], 1000 * t.chamadas)
+        self.assertEqual(self.uso_do_mes()["input_tokens"], 1000 * t.chamadas)
 
     def test_o_erro_na_tabela_do_custo_nao_soma_duas_vezes(self):
         t = tj.Transporte()
@@ -232,7 +232,7 @@ class JuizNoJob(Base):
                                mock.Mock(side_effect=tabelas_pessoas.ErroDoDestino("gravar_custo: falha de teste"))):
             with self.assertRaises(tabelas_pessoas.ErroDoDestino):
                 self.rodar_cinco({"modelo": tj.API}, modelo=modelo_mod.Modelo(t, tj.VARIAVEL))
-        self.assertEqual(self.uso_do_mes()["tokens_entrada"], 1000 * t.chamadas)
+        self.assertEqual(self.uso_do_mes()["input_tokens"], 1000 * t.chamadas)
 
     def test_a_conversa_maior_que_o_orcamento_nao_trava_a_fila(self):
         api = {**tj.API, "orcamento_tokens_juiz": 1100}  # uma chamada por carga
@@ -295,14 +295,14 @@ class DescobertaNoJob(BaseDaDescoberta):
             r = self.rodar(modelo=self.modelo())
         self.assertEqual(r["falhas"], {"descoberta": "RuntimeError"})
         self.assertTrue(self.enviados)
-        self.assertEqual(self.total()["tokens_entrada"], 100 * len(self.enviados))
+        self.assertEqual(self.total()["input_tokens"], 100 * len(self.enviados))
 
     def test_o_orcamento_vale_pela_carga_e_a_rodada_segue_sem_pagar_de_novo(self):
         r = self.rodar(modelo=self.modelo(), config={"orcamento_tokens_descoberta": 150})
         self.assertTrue(r["descoberta"]["passo"].startswith("orcamento "), r["descoberta"])
         primeira = list(self.enviados)
         self.assertLessEqual(110 * len(primeira), 150 + 110)
-        self.assertEqual(self.total()["tokens_entrada"], 100 * len(primeira))
+        self.assertEqual(self.total()["input_tokens"], 100 * len(primeira))
         self.enviados.clear()
         r = self.rodar(modelo=self.modelo(), carregado_em="2026-11-30T10:00:00Z")
         self.assertEqual(r["descoberta"]["passo"], "consolidada")

@@ -149,7 +149,7 @@ TABELAS = {
          ("reason", "texto"), ("request_ref", "texto"), ("tables_read", "texto"), ("accessed_at", "data_hora")),
         ("access_id",)),
     # the month's cost, without a person and without a run (D106, X5 and Y1 of 7a; `custo_rodada.py`). The cost columns
-    # are those of `monitoramento/custo.py` (COLUNAS), in the same order, with the names of `custo_rodada.COLUNA_DA_TABELA`
+    # are those of `monitoramento/custo.py` (COLUMNS), in the same order and with the same names
     "load_cost": (
         (("loaded_at", "data_hora"), ("month", "data"), ("stage", "texto"),
          ("usage_origin", "texto"), ("people", "texto"), ("late", "logico"),

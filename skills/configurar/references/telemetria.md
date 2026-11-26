@@ -18,7 +18,7 @@ The `telemetria` section of the configuration is the same one the job reads (`pl
 
 - The `adaptador` is one of `plataforma/monitoramento/adaptadores/` (one file per destination; the tool's name appears only there): the telemetry file export, the generic one by mapping, or that of a monitoring tool. All of them list a person's sessions and fetch the events of a session.
 - The `parametros` are the adapter's own (the folder, for example). Never a credential: only the **name** of the environment variable that holds it (the `var_*` parameters). `conferir` rejects any parameter that looks like a secret.
-- **The generic one by mapping:** for any other JSON or JSONL in a folder, the `mapeamento` (`mapeamento-telemetria/1`) says where the events are and which field is which: the session, the person (the same identity as in the roster), the time, the role (person, AI or tool) and the text. It goes whole in the configuration, or as the path of a file relative to the configuration's folder. **State the surface** (`superficie`, fixed or by values): without it, the conversation does not reach the judge, and `conferir` demands it.
+- **The generic one by mapping:** for any other JSON or JSONL in a folder, the `mapeamento` (`telemetry-mapping/1`) says where the events are and which field is which: the session, the person (the same identity as in the roster), the time, the role (person, AI or tool) and the text. It goes whole in the configuration, or as the path of a file relative to the configuration's folder. **State the surface** (`surface`, fixed or by values): without it, the conversation does not reach the judge, and `conferir` demands it.
 
 ## The text probe
 

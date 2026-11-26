@@ -220,9 +220,9 @@ class Coleta(Base):
 
 
 CINCO = [f"pessoa-{i}@exemplo.invalid" for i in range(5)]
-PRECOS = {"esquema": "precos/1", "versao": 2, "vigencia": "2026-11-01", "origem": "api", "moeda": "USD",
-          "cambio_brl": 5.0, "modelos": {"modelo-a": {"entrada": 3, "saida": 15, "cache_lido": 0.3,
-                                                      "cache_gravado_5m": 3.75, "cache_gravado_1h": 6}}}
+PRECOS = {"schema": "prices/1", "version": 2, "valid_from": "2026-11-01", "origem": "api", "currency": "USD",
+          "exchange_rate_brl": 5.0, "models": {"modelo-a": {"input": 3, "output": 15, "cache_read": 0.3,
+                                                      "cache_write_5m": 3.75, "cache_write_1h": 6}}}
 USO = [{"dimensao": "d1", "modelo": "modelo-a", "chamadas": 5, "tokens_entrada": 1_000_000, "tokens_saida": 0,
         "tokens_cache_lido": 0, "tokens_cache_gravado_5m": 0, "tokens_cache_gravado_1h": 0}]
 
@@ -277,7 +277,7 @@ class Custo(Base):
 
     def test_o_mes_sai_fechado_uma_vez_e_sem_quem(self):
         from monitoramento import custo as preco
-        precos = preco.conferir_precos(PRECOS)
+        precos = preco.check_prices(PRECOS)
         self.rodar_cinco(uso_do_modelo=USO, precos=precos)
         self.rodar(carregado_em="2026-12-07T09:00:00Z", precos=precos)  # antes da folga: o mês não sai
         self.assertEqual(self.linhas(), [])

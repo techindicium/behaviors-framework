@@ -16,9 +16,8 @@ accumulated and suppressed.
   `modelo.julgar_dossies`. Without usage (model not turned on), the `sem_uso` row, with `modelo = desconhecido`.
   **With fewer than 5 people in the month, everything comes out suppressed, including the count.**
 - No row carries cost per conversation, per day, per dimension or per person.
-- The table's columns are in English (product decision, 2026-11-25): the cost columns, which `monitoramento/custo.py`
-  shares with other tables, are renamed only here (`COLUNA_DA_TABELA`); the accumulated total in the restricted
-  storage does not change.
+- The table's columns are in English (product decision, 2026-11-25): the cost columns are those of
+  `monitoramento/custo.py`, with the same names; only the run's counts are renamed here (`COLUNA_DA_TABELA`).
 """
 
 from __future__ import annotations
@@ -40,34 +39,29 @@ CONTAGENS = ("conversas", "fora_por_teto", "fora_por_orcamento")
 PASTA = "custo"
 
 
-# the internal name → the `load_cost` column (the counts and the columns of `monitoramento/custo.py`, in its order)
-COLUNA_DA_TABELA = {
-    "conversas": "conversations", "fora_por_teto": "excluded_by_cap", "fora_por_orcamento": "excluded_by_budget",
-    "modelo": "model", "tokens_entrada": "input_tokens", "tokens_saida": "output_tokens",
-    "tokens_cache_lido": "cache_read_tokens", "tokens_cache_gravado_5m": "cache_write_5m_tokens",
-    "tokens_cache_gravado_1h": "cache_write_1h_tokens", "custo_usd": "cost_usd",
-    "custo_entrada_brl": "input_cost_brl", "custo_saida_brl": "output_cost_brl",
-    "custo_cache_lido_brl": "cache_read_cost_brl", "custo_cache_gravado_brl": "cache_write_cost_brl",
-    "custo_brl": "cost_brl", "economia_cache_usd": "cache_savings_usd", "economia_cache_brl": "cache_savings_brl",
-    "precos_versao": "price_version", "cambio": "exchange_rate", "custo_usd_fonte": "source_cost_usd",
-    "diverge_da_fonte": "differs_from_source"}
+# the run's counts → the `load_cost` column (the cost columns of `monitoramento/custo.py` already have the table's names)
+COLUNA_DA_TABELA = {"conversas": "conversations", "fora_por_teto": "excluded_by_cap",
+                    "fora_por_orcamento": "excluded_by_budget"}
+# the model usage keys (`modelo.TOKENS`), in the order of `monitoramento/custo.TOKENS`
+_TOKENS_DO_MODELO = ("tokens_entrada", "tokens_saida", "tokens_cache_lido", "tokens_cache_gravado_5m",
+                     "tokens_cache_gravado_1h")
 
 
 def _vazia() -> dict:
-    return {c: None for c in preco.COLUNAS}
+    return {c: None for c in preco.COLUMNS}
 
 
 def _linha(carregado_em, mes, etapa, origem_uso, pessoas, atrasado, contagens, uso) -> dict:
     return {"loaded_at": carregado_em, "month": mes, "stage": etapa, "usage_origin": origem_uso, "people": pessoas,
             "late": atrasado, **{COLUNA_DA_TABELA[c]: (contagens or {}).get(c) for c in CONTAGENS},
-            **{COLUNA_DA_TABELA[c]: v for c, v in uso.items() if c in COLUNA_DA_TABELA}}
+            **{c: v for c, v in uso.items() if c in preco.COLUMNS}}
 
 
 def _usos(uso_do_modelo) -> list[dict]:
     """[{etapa, modelo, the five tokens}] from the judge's summary (the stage is `juiz` when absent; the dimension is
     not kept)."""
     return [{"etapa": u.get("etapa", ETAPA_JUIZ), "modelo": u["modelo"],
-             **{t: u.get(t, 0) for t in preco.TOKENS}} for u in (uso_do_modelo or [])]
+             **{t: u.get(m, 0) for t, m in zip(preco.TOKENS, _TOKENS_DO_MODELO)}} for u in (uso_do_modelo or [])]
 
 
 # ------------------------------------------------------------------------------------------- the month's total
@@ -87,14 +81,14 @@ def _gravar(p: Path, dado: dict) -> None:
 
 def acumular(restrito: Path, carregado_em: str, pessoa_ids, contagens: dict, uso_do_modelo) -> str:
     """Adds the run to the total of its month, or to the first following month not yet published. Returns the month."""
-    mes = preco.mes_de(carregado_em)
+    mes = preco.month_of(carregado_em)
     while (_ler(_arquivo(restrito, mes)) or {}).get("publicado_em"):
-        mes = preco.proximo_mes(mes)
+        mes = preco.next_month(mes)
     p = _arquivo(restrito, mes)
     a = _ler(p) or {"mes": mes, "publicado_em": None, "pessoas": [], "atrasado": False, "rodadas": 0,
                     "contagens": {c: 0 for c in CONTAGENS}, "uso": {}}
     a["pessoas"] = sorted(set(a["pessoas"]) | set(pessoa_ids))
-    a["atrasado"] = a["atrasado"] or mes != preco.mes_de(carregado_em)
+    a["atrasado"] = a["atrasado"] or mes != preco.month_of(carregado_em)
     a["rodadas"] += 1
     for c in CONTAGENS:
         a["contagens"][c] += int(contagens.get(c) or 0)
@@ -107,29 +101,29 @@ def acumular(restrito: Path, carregado_em: str, pessoa_ids, contagens: dict, uso
     return mes
 
 
-def publicar(restrito: Path, carregado_em: str, precos, folga_dias: int = preco.FOLGA_DIAS,
-             limiar: float = preco.DIVERGENCIA) -> list[dict]:
+def publicar(restrito: Path, carregado_em: str, precos, folga_dias: int = preco.GRACE_DAYS,
+             limiar: float = preco.DIVERGENCE) -> list[dict]:
     """The rows of the months that close now. Marks each one as published and removes its `pessoa_id`."""
     linhas = []
     for p in sorted((restrito / PASTA).glob("*.json")) if (restrito / PASTA).is_dir() else ():
         a = _ler(p)
-        if a.get("publicado_em") or not preco.publicavel(a["mes"], carregado_em, folga_dias):
+        if a.get("publicado_em") or not preco.publishable(a["mes"], carregado_em, folga_dias):
             continue
         n = len(a["pessoas"])
-        suprimida = n < preco.K_MINIMO
-        faixa = preco.faixa(n)
+        suprimida = n < preco.K_MIN
+        faixa = preco.band(n)
         base = (carregado_em, a["mes"])
         contagens = {c: (None if suprimida else v) for c, v in a["contagens"].items()}
         linhas.append(_linha(*base, ETAPA_COLETA, CONTAGEM, faixa, a["atrasado"], contagens,
-                             {**_vazia(), "modelo": NENHUM}))
+                             {**_vazia(), "model": NENHUM}))
         if not a["uso"]:
             linhas.append(_linha(*base, ETAPA_JUIZ, SEM_USO, faixa, a["atrasado"], None,
-                                 {**_vazia(), "modelo": DESCONHECIDO}))
+                                 {**_vazia(), "model": DESCONHECIDO}))
         for chave, tokens in sorted(a["uso"].items()):
             etapa, modelo = chave.split("|", 1)
-            uso = preco.custo({"modelo": modelo, **tokens}, precos, limiar)
+            uso = preco.cost({"model": modelo, **tokens}, precos, limiar)
             linhas.append(_linha(*base, etapa, MODELO, faixa, a["atrasado"], None,
-                                 preco.suprimir(uso) if suprimida else uso))
+                                 preco.suppress(uso) if suprimida else uso))
         _gravar(p, {**a, "pessoas": [], "pessoas_faixa": faixa, "publicado_em": carregado_em})
     return linhas
 

@@ -312,9 +312,9 @@ Product owner decision: tables and columns in English, in snake_case, short, cle
 
 ## Telemetry (framework phase 3)
 
-Collection reads the conversations from telemetry, through the `plataforma/monitoramento` interface (`interface.Fonte`). Every adapter has both operations:
-- `listar_sessoes_do_usuario(identidade, inicio, fim)`: the sessions of **one** person in the window, `[{sessao, identidade, superficie, inicio, fim}]`. The job calls it one identity at a time, only for those in the roster;
-- `buscar_registros(sessao, inicio, fim)`: the events of a session, which `telemetria.montar` decodes into `conversa/1` (levels N1 to N3 and the `faltou` codes).
+Collection reads the conversations from telemetry, through the `plataforma/monitoramento` interface (`interface.MonitoringSource`). Every adapter has both operations:
+- `list_user_sessions(identity, start, end)`: the sessions of **one** person in the window, `[{session, identity, surface, start, end}]`. The job calls it one identity at a time, only for those in the roster;
+- `fetch_records(claude_session, start, end, surface)`: the events of a session, which `telemetria.build` decodes into `conversa/1` (levels N1 to N3 and the `faltou` codes).
 
 Today's adapters, in `plataforma/monitoramento/adaptadores/` (each one cites at the top the official documentation of the format it reads):
 - `otlp_arquivo`: the OpenTelemetry file export (OTLP logs in JSON, as Claude Code and Cowork telemetry emits; `resourceLogs → scopeLogs → logRecords`). The person comes, in order, from `user.email`, `user.account_uuid`, `user.account_id` and `enduser.id`; the surface, from `service.name`;
@@ -323,20 +323,20 @@ Today's adapters, in `plataforma/monitoramento/adaptadores/` (each one cites at 
 
 **Text only comes with the option turned on.** Without it, telemetry brings the event without the text (`<REDACTED>` or nothing), and the conversation comes out N1. The option belongs to the assistant and is in its profile (`opcoes_de_conteudo`, in "The profiles"); in Claude's: in Code, `OTEL_LOG_USER_PROMPTS=1` brings the person's message, and `OTEL_LOG_ASSISTANT_RESPONSES=1`, the AI's response; in Cowork, `otlpContentCapture` with `userPrompts` and `assistantResponses`. The probe (`sonda-texto/1`, below) says which one is missing.
 
-### `mapeamento-telemetria/1`: the generic adapter mapping
+### `telemetry-mapping/1`: the generic adapter mapping
 
 A JSON; a new destination is a new mapping, with no code. Paths are strings with `/` between the keys (`attributes/session.id`), or lists of keys; a numeric key at a level that is a list is the index.
 
 | Key | What it is |
 |---|---|
-| `esquema` | `"mapeamento-telemetria/1"` |
-| `descricao` | optional, free text |
-| `origem` | `{pasta, arquivos}`: the folder (or the adapter's `pasta` parameter) and the file pattern, relative to it (default `*.jsonl`, without `..`). `.jsonl` and `.ndjson` are one object per line; `.json`, a single value or one object per line |
-| `lista` | optional: the path of the event list inside each object |
-| `campos` | `sessao`, `pessoa` (a path or a list; the first one present applies) and `hora`, required; **one** of `papel` (with `papeis`) or `evento` (the event name as Claude's telemetry states it); optional `texto`, `ferramenta`, `entrada`, `saida`, `sucesso`, `sequencia`, `superficie`, `atributos` (an object passed through whole) and `extras` (`{atributo: caminho}`) |
-| `papeis` | with `campos.papel`: `{pessoa: [...], ia: [...], ferramenta: [...]}`, the field values in each role. The same value in two roles is rejected; a value outside becomes `outro`, which the core counts and leaves out |
-| `hora` | `iso` (default), `unix_s`, `unix_ms` or `unix_ns` |
-| `superficie` | `{fixa: <superfície>}` or `{valores: {<valor do campo>: <superfície>}}` (the latter requires `campos.superficie`) |
+| `schema` | `"telemetry-mapping/1"` |
+| `description` | optional, free text |
+| `origin` | `{folder, files}`: the folder (or the adapter's `folder` parameter) and the file pattern, relative to it (default `*.jsonl`, without `..`). `.jsonl` and `.ndjson` are one object per line; `.json`, a single value or one object per line |
+| `list` | optional: the path of the event list inside each object |
+| `fields` | `session`, `person` (a path or a list; the first one present applies) and `time`, required; **one** of `role` (with `roles`) or `event` (the event name as Claude's telemetry states it); optional `text`, `tool`, `input`, `output`, `success`, `sequence`, `surface`, `attributes` (an object passed through whole) and `extras` (`{attribute: path}`) |
+| `roles` | with `fields.role`: `{pessoa: [...], ia: [...], ferramenta: [...]}`, the field values in each role (these role names are values and stay). The same value in two roles is rejected; a value outside becomes `outro`, which the core counts and leaves out |
+| `time` | `iso` (default), `unix_s`, `unix_ms` or `unix_ns` |
+| `surface` | `{fixed: <surface>}` or `{values: {<field value>: <surface>}}` (the latter requires `fields.surface`) |
 
 A record without a session belongs to another signal and is left out; with a session and without a readable time, the read fails loudly. No error message carries a field value: only the key, the file and the line. A session that does not belong to a single person comes out without an identity, and collection leaves it out. The person fields are looked at together: two people in the same field, two in different fields without a record linking them (A in one field and B only in the other), or the person's message without any person field. A record without a person field that is not the person's message (the AI's response, the tool) stays in the owner's session.
 
@@ -348,7 +348,7 @@ In the job configuration, the `telemetria` key (or a JSON file with it, the job'
 |---|---|
 | `adaptador` | the name of a file from `plataforma/monitoramento/adaptadores/` |
 | `parametros` | the adapter's arguments (the folder, the **names** of the credential variables, `var_*`). A parameter that looks like a secret (token, password, key, credential, auth, pwd, pass, dsn, salt, cookie, pat...) and does not start with `var_` rejects the configuration, without stating the value; the value of a `var_*` must be a variable name (letters, numbers and `_`), never the secret |
-| `mapeamento` | only for `generico`, and required there: the `mapeamento-telemetria/1`, inline or in a file (a relative path starts from the configuration file's folder) |
+| `mapeamento` | only for `generico`, and required there: the `telemetry-mapping/1`, inline or in a file (a relative path starts from the configuration file's folder) |
 
 And the configuration's `idioma` key (`pt` by default; `en` accepted, falling back to `pt` for text that does not have a translation yet) chooses the `textos/` file for the messages that a person or the company reads.
 

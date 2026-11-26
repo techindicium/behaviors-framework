@@ -367,7 +367,7 @@ class Automatico(Base):
         self.assertNotIn("credencial-de-teste", json.dumps(r))
         total = json.loads((self.restrito / "custo" / "2026-11.json").read_bytes())
         self.assertEqual(list(total["uso"]), ["descoberta|modelo-ficticio"])
-        self.assertGreater(total["uso"]["descoberta|modelo-ficticio"]["tokens_entrada"], 0)
+        self.assertGreater(total["uso"]["descoberta|modelo-ficticio"]["input_tokens"], 0)
         self.assertEqual(r["custo"]["acumulada_em"], "2026-11-01")
 
     def test_o_orcamento_da_descoberta_e_conferido(self):

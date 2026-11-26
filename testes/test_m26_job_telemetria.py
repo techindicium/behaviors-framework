@@ -69,7 +69,7 @@ class Base(unittest.TestCase):
             for l in conversa_com_texto(S1, A) + conversa_com_texto(S3, B, 5, FALA_DE_B)))
         self.restrito = self.pasta / "restrito"
         self.arquivo = self.pasta / "t.db"
-        self.conf = {"adaptador": "otlp_arquivo", "parametros": {"pasta": str(self.eventos)}}
+        self.conf = {"adaptador": "otlp_arquivo", "parametros": {"folder": str(self.eventos)}}
 
     def destino(self):
         return sqlite.Adaptador({"arquivo": self.arquivo, "texto_livre": "nao"})

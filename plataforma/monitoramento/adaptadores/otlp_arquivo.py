@@ -26,7 +26,7 @@ What is not a log (`resourceSpans`, `resourceMetrics`) is left out. Each log rec
 the event is the `event.name` attribute (or the body, if it is text), the time is `event.timestamp` (or
 `timeUnixNano`), the attributes are the resource ones plus the record ones (the record ones win), and `ref` is the
 file, the line and the position. The person is `user.email`, `user.account_uuid`, `user.account_id` or `enduser.id`
-(the list is changed in the `campos_pessoa` parameter); `user.id` is an anonymous device id and does not count.
+(the list is changed in the `person_fields` parameter); `user.id` is an anonymous device id and does not count.
 
 The rest (the folder, the per-person listing, the fetch, the reading rules) is that of the generic adapter
 (`generico.py`).
@@ -37,18 +37,18 @@ from __future__ import annotations
 import base64
 from datetime import datetime, timezone
 
-from ..interface import RespostaForaDoFormato
+from ..interface import MalformedResponse
 from . import generico
 
-PESSOA_PADRAO = ("user.email", "user.account_uuid", "user.account_id", "enduser.id")
-SUPERFICIE_DO_SERVICO = {"claude-code": "code", "claude-code-desktop": "code", "cowork": "cowork"}
-OUTROS_SINAIS = ("resourceSpans", "resourceMetrics", "resourceProfiles")
+DEFAULT_PERSON_FIELDS = ("user.email", "user.account_uuid", "user.account_id", "enduser.id")
+SURFACE_BY_SERVICE = {"claude-code": "code", "claude-code-desktop": "code", "cowork": "cowork"}
+OTHER_SIGNALS = ("resourceSpans", "resourceMetrics", "resourceProfiles")
 
 
-def valor(v):
+def any_value(v):
     """The OTLP `AnyValue` in JSON to the Python value. Empty becomes None."""
     if not isinstance(v, dict):
-        raise RespostaForaDoFormato("valor de atributo fora do AnyValue do OTLP")
+        raise MalformedResponse("valor de atributo fora do AnyValue do OTLP")
     if "stringValue" in v:
         return v["stringValue"]
     if "boolValue" in v:
@@ -57,83 +57,83 @@ def valor(v):
         try:
             return int(v["intValue"])
         except (TypeError, ValueError):
-            raise RespostaForaDoFormato("intValue que não é inteiro") from None
+            raise MalformedResponse("intValue que não é inteiro") from None
     if "doubleValue" in v:
         return v["doubleValue"]
     if "arrayValue" in v:
-        return [valor(x) for x in (v["arrayValue"] or {}).get("values") or []]
+        return [any_value(x) for x in (v["arrayValue"] or {}).get("values") or []]
     if "kvlistValue" in v:
-        return atributos((v["kvlistValue"] or {}).get("values") or [])
+        return attributes_of((v["kvlistValue"] or {}).get("values") or [])
     if "bytesValue" in v:
         return base64.b64decode(v["bytesValue"]).hex() if isinstance(v["bytesValue"], str) else None
     return None
 
 
-def atributos(lista) -> dict:
+def attributes_of(items) -> dict:
     """The OTLP `[{key, value}]` list to a dictionary."""
-    if lista is None:
+    if items is None:
         return {}
-    if not isinstance(lista, list):
-        raise RespostaForaDoFormato("atributos do OTLP fora de uma lista")
-    saida = {}
-    for kv in lista:
+    if not isinstance(items, list):
+        raise MalformedResponse("atributos do OTLP fora de uma lista")
+    output = {}
+    for kv in items:
         if not isinstance(kv, dict) or not isinstance(kv.get("key"), str):
-            raise RespostaForaDoFormato("atributo do OTLP sem key")
-        saida[kv["key"]] = valor(kv.get("value") or {})
-    return saida
+            raise MalformedResponse("atributo do OTLP sem key")
+        output[kv["key"]] = any_value(kv.get("value") or {})
+    return output
 
 
-def _hora_do_nano(nano) -> str | None:
+def _time_from_nano(nano) -> str | None:
     if isinstance(nano, str) and nano.strip().isdigit():
         nano = int(nano.strip())
     if isinstance(nano, bool) or not isinstance(nano, int) or nano <= 0:
         return None
     d = datetime.fromtimestamp(nano // 1000 / 1_000_000, tz=timezone.utc)
-    return generico.hora_iso_fina(d)
+    return generico.iso_time_ms(d)
 
 
-def mapeamento(campos_pessoa=PESSOA_PADRAO, arquivos: str = "*.json*") -> dict:
-    """The fixed mapping of the flattened format that `itens` delivers."""
-    return {"esquema": generico.ESQUEMA, "origem": {"arquivos": arquivos},
-            "campos": {"sessao": "sessao", "pessoa": [f"atributos/{c}" for c in campos_pessoa], "hora": "hora",
-                       "evento": "evento", "atributos": "atributos", "sequencia": "sequencia",
-                       "superficie": "atributos/service.name"},
-            "hora": "iso", "superficie": {"valores": dict(SUPERFICIE_DO_SERVICO)}}
+def mapping(person_fields=DEFAULT_PERSON_FIELDS, files: str = "*.json*") -> dict:
+    """The fixed mapping of the flattened format that `items` delivers."""
+    return {"schema": generico.SCHEMA, "origin": {"files": files},
+            "fields": {"session": "session", "person": [f"attributes/{c}" for c in person_fields], "time": "time",
+                       "event": "event", "attributes": "attributes", "sequence": "sequence",
+                       "surface": "attributes/service.name"},
+            "time": "iso", "surface": {"values": dict(SURFACE_BY_SERVICE)}}
 
 
-class Adaptador(generico.Adaptador):
-    nome = "otlp_arquivo"
+class Adapter(generico.Adapter):
+    name = "otlp_arquivo"
 
-    def __init__(self, pasta, campos_pessoa=PESSOA_PADRAO, arquivos: str = "*.json*"):
-        if isinstance(campos_pessoa, str) or not campos_pessoa \
-                or not all(isinstance(c, str) and c.strip() for c in campos_pessoa):
-            raise generico.MapeamentoRecusado("campos_pessoa: uma lista de nomes de atributo")
-        super().__init__(mapeamento(tuple(campos_pessoa), arquivos), pasta)
+    def __init__(self, folder, person_fields=DEFAULT_PERSON_FIELDS, files: str = "*.json*"):
+        if isinstance(person_fields, str) or not person_fields \
+                or not all(isinstance(c, str) and c.strip() for c in person_fields):
+            raise generico.MappingRejected("person_fields: uma lista de nomes de atributo")
+        super().__init__(mapping(tuple(person_fields), files), folder)
 
-    def itens(self, obj, ref: str):
-        """Each log record of an `ExportLogsServiceRequest`, flattened: {evento, hora, atributos, sessao,
-        sequencia}."""
+    def items(self, obj, ref: str):
+        """Each log record of an `ExportLogsServiceRequest`, flattened: {event, time, attributes, session,
+        sequence}."""
         if not isinstance(obj, dict):
-            raise RespostaForaDoFormato(f"{ref}: não é um objeto OTLP")
+            raise MalformedResponse(f"{ref}: não é um objeto OTLP")
         if "resourceLogs" not in obj:
-            if any(s in obj for s in OUTROS_SINAIS):
+            if any(s in obj for s in OTHER_SIGNALS):
                 return  # traces and metrics: another signal
-            raise RespostaForaDoFormato(f"{ref}: não é um export de logs OTLP (falta resourceLogs)")
+            raise MalformedResponse(f"{ref}: não é um export de logs OTLP (falta resourceLogs)")
         if not isinstance(obj["resourceLogs"], list):
-            raise RespostaForaDoFormato(f"{ref}: resourceLogs não é uma lista")
+            raise MalformedResponse(f"{ref}: resourceLogs não é uma lista")
         n = 0
         for rl in obj["resourceLogs"]:
-            recurso = atributos(((rl or {}).get("resource") or {}).get("attributes"))
+            resource = attributes_of(((rl or {}).get("resource") or {}).get("attributes"))
             for sl in (rl or {}).get("scopeLogs") or []:
                 for lr in (sl or {}).get("logRecords") or []:
                     n += 1
                     if not isinstance(lr, dict):
-                        raise RespostaForaDoFormato(f"{ref}:{n}: registro de log fora do formato")
-                    atrs = {**recurso, **atributos(lr.get("attributes"))}
-                    corpo = lr.get("body")
-                    corpo = valor(corpo) if isinstance(corpo, dict) else None
-                    evento = atrs.get("event.name") or (corpo if isinstance(corpo, str) else None)
-                    hora = atrs.get("event.timestamp") or _hora_do_nano(lr.get("timeUnixNano")) \
-                        or _hora_do_nano(lr.get("observedTimeUnixNano"))
-                    yield {"evento": evento, "hora": hora, "atributos": atrs, "sessao": atrs.get("session.id"),
-                           "sequencia": atrs.get("event.sequence")}, f"{ref}:{n}"
+                        raise MalformedResponse(f"{ref}:{n}: registro de log fora do formato")
+                    attrs = {**resource, **attributes_of(lr.get("attributes"))}
+                    body = lr.get("body")
+                    body = any_value(body) if isinstance(body, dict) else None
+                    event = attrs.get("event.name") or (body if isinstance(body, str) else None)
+                    time = attrs.get("event.timestamp") or _time_from_nano(lr.get("timeUnixNano")) \
+                        or _time_from_nano(lr.get("observedTimeUnixNano"))
+                    yield {"event": event, "time": time, "attributes": attrs, "session": attrs.get("session.id"),
+                           "sequence": attrs.get("event.sequence")}, f"{ref}:{n}"

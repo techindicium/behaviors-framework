@@ -2,7 +2,7 @@
 AI's answer?
 
 It reads a real record (in the tests, a fictitious one) through the same interface as the collection
-(`monitoramento.interface.buscar_conversa`) and confirms both sides. Without both, it says which telemetry option to
+(`monitoramento.interface.fetch_conversation`) and confirms both sides. Without both, it says which telemetry option to
 turn on, and the configuration stops there.
 
 **An assistant's telemetry may not carry the text by default.** The option that brings it belongs to the assistant,
@@ -73,9 +73,9 @@ def resultado(pessoa: bool, ia: bool, sessoes: int, superficie=None, idioma: str
 
 
 def sondar_conversa(buscada: dict, idioma: str = textos.PADRAO) -> dict:
-    """The probe over an already fetched conversation (the result of `buscar_conversa`)."""
-    pessoa, ia = _lados(buscada.get("eventos") or [])
-    sup = ((buscada.get("cabecalho") or {}).get("chave") or {}).get("superficie")
+    """The probe over an already fetched conversation (the result of `fetch_conversation`)."""
+    pessoa, ia = _lados(buscada.get("events") or [])
+    sup = ((buscada.get("header") or {}).get("chave") or {}).get("superficie")
     return resultado(pessoa, ia, 1, sup, idioma)
 
 
@@ -84,13 +84,13 @@ def sondar_registros(registros: list, sessao: str, inicio, fim, superficie=None,
     """The probe over records that the person configuring pasted or exported (in the adapter contract)."""
     from monitoramento import interface
 
-    class _Lista(interface.Fonte):
-        nome = "sonda"
+    class _Lista(interface.MonitoringSource):
+        name = "sonda"
 
-        def buscar_registros(self, *_a):
+        def fetch_records(self, *_a):
             return registros
 
-    return sondar_conversa(interface.buscar_conversa(_Lista(), sessao, inicio, fim, superficie), idioma)
+    return sondar_conversa(interface.fetch_conversation(_Lista(), sessao, inicio, fim, superficie), idioma)
 
 
 def sondar(monitor, identidade, inicio, fim, idioma: str = textos.PADRAO,
@@ -103,31 +103,31 @@ def sondar(monitor, identidade, inicio, fim, idioma: str = textos.PADRAO,
     and the others in the registry; each session counts once), and with `desde` (the start of the person's
     observation) a session that starts before it, or with no readable start, is not read."""
     from monitoramento import interface
-    ini, fi = interface.ler_hora(inicio, "início da janela"), interface.ler_hora(fim, "fim da janela")
+    ini, fi = interface.parse_time(inicio, "início da janela"), interface.parse_time(fim, "fim da janela")
     identidades = [identidade] if isinstance(identidade, str) else list(identidade or [])
     sessoes, vistas = [], set()
     for i in identidades:
-        for s in monitor.listar_sessoes_do_usuario(i, ini, fi):
-            if not isinstance(s, dict) or not isinstance(s.get("sessao"), str) or not s.get("identidade") \
-                    or s["sessao"] in vistas:
+        for s in monitor.list_user_sessions(i, ini, fi):
+            if not isinstance(s, dict) or not isinstance(s.get("session"), str) or not s.get("identity") \
+                    or s["session"] in vistas:
                 continue
             if desde is not None:
-                comeco, marco = contrato.instante_utc(s.get("inicio")), contrato.instante_utc(desde)
+                comeco, marco = contrato.instante_utc(s.get("start")), contrato.instante_utc(desde)
                 if comeco is None or marco is None or comeco < marco:
                     continue
-            vistas.add(s["sessao"])
+            vistas.add(s["session"])
             sessoes.append(s)
-    sessoes.sort(key=lambda s: str(s.get("fim") or s.get("inicio") or ""), reverse=True)
+    sessoes.sort(key=lambda s: str(s.get("end") or s.get("start") or ""), reverse=True)
     pessoa = ia = False
     lidas, sup = 0, None
     for s in sessoes[:maximo]:
-        s_ini = interface.ler_hora(s["inicio"], "início da sessão") if s.get("inicio") else ini
-        s_fim = interface.ler_hora(s["fim"], "fim da sessão") if s.get("fim") else fi
-        buscada = interface.buscar_conversa(monitor, s["sessao"], min(ini, s_ini), max(fi, s_fim),
-                                            s.get("superficie"))
+        s_ini = interface.parse_time(s["start"], "início da sessão") if s.get("start") else ini
+        s_fim = interface.parse_time(s["end"], "fim da sessão") if s.get("end") else fi
+        buscada = interface.fetch_conversation(monitor, s["session"], min(ini, s_ini), max(fi, s_fim),
+                                               s.get("surface"))
         lidas += 1
-        p, i = _lados(buscada["eventos"])
-        sup = sup or (buscada["cabecalho"]["chave"] or {}).get("superficie")
+        p, i = _lados(buscada["events"])
+        sup = sup or (buscada["header"]["chave"] or {}).get("superficie")
         pessoa, ia = pessoa or p, ia or i
         if p and i:
             pessoa = ia = True

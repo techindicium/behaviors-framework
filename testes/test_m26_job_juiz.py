@@ -2,7 +2,7 @@
 
 - no modo `api`, as conversas que a coleta guardou são julgadas na carga e entram como a fonte `juiz`;
 - a rodada seguinte não julga de novo o que já está na tabela;
-- o uso vai ao custo do mês, na etapa `juiz`, pelo `precos/1`;
+- o uso vai ao custo do mês, na etapa `juiz`, pelo `prices/1`;
 - sem credencial, nada é julgado, e a falha é só o tipo; o token nunca vai ao resumo;
 - no modo `sessao` (o padrão), o juiz não roda, mesmo com o `modelo` dado (a descoberta automática da 3e);
 - o adaptador da Anthropic, ligado pela configuração, leva o token só no cabeçalho;
@@ -142,7 +142,7 @@ class JuizNoJob(Base):
 
     def test_o_uso_do_juiz_vai_ao_custo_do_mes(self):
         t = Transporte()
-        precos = custo_rodada.preco.conferir_precos(PRECOS)
+        precos = custo_rodada.preco.check_prices(PRECOS)
         self.rodar_cinco({"modelo": API}, modelo=modelo_mod.Modelo(t, VARIAVEL), precos=precos)
         self.rodar(carregado_em="2026-12-08T09:00:00Z", precos=precos)
         [l] = self.consulta("SELECT stage, model, input_tokens, output_tokens, cost_usd FROM load_cost"
@@ -259,7 +259,7 @@ class DescobertaPelaConfiguracao(BaseDaDescoberta):
         total = json.loads((self.restrito / "custo" / "2026-11.json").read_bytes())
         descoberta = total["uso"][f"descoberta|{MODELO}"]
         n = sum(1 for t, _, _ in vistos if t in etapa_do_tipo)
-        self.assertEqual((descoberta["tokens_entrada"], descoberta["tokens_saida"]), (1000 * n, 100 * n))
+        self.assertEqual((descoberta["input_tokens"], descoberta["output_tokens"]), (1000 * n, 100 * n))
         self.assertNotIn(TOKEN, json.dumps(r, ensure_ascii=False))
 
 

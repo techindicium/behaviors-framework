@@ -5,7 +5,7 @@
 - a resposta fora do esquema é recusada (nada gravado, a P marcada com o par de versões);
 - a citação que não está no evento é recusada e volta uma vez com o erro, sem o trecho;
 - o token nunca aparece no resultado, no erro nem na saída;
-- o uso de cada chamada é somado por modelo, e o custo sai certo pelo `precos/1`.
+- o uso de cada chamada é somado por modelo, e o custo sai certo pelo `prices/1`.
 Só dados inventados.
 """
 
@@ -45,9 +45,9 @@ MODELO = "claude-sonnet-5-5"
 ATO = "E0003"  # a fala da pessoa depois da primeira mensagem do assistente, na fixture
 USO_POR_CHAMADA = {"tokens_entrada": 1000, "tokens_saida": 200, "tokens_cache_lido": 3000,
                    "tokens_cache_gravado_5m": 0, "tokens_cache_gravado_1h": 500}
-PRECOS = {"esquema": "precos/1", "versao": 1, "vigencia": "2026-11-01", "origem": "api", "moeda": "USD",
-          "cambio_brl": 5.0, "modelos": {MODELO: {"entrada": 2, "saida": 10, "cache_lido": 0.2,
-                                                  "cache_gravado_5m": 2.5, "cache_gravado_1h": 4}}}
+PRECOS = {"schema": "prices/1", "version": 1, "valid_from": "2026-11-01", "origem": "api", "currency": "USD",
+          "exchange_rate_brl": 5.0, "models": {MODELO: {"input": 2, "output": 10, "cache_read": 0.2,
+                                                  "cache_write_5m": 2.5, "cache_write_1h": 4}}}
 
 
 def conversa_mascarada() -> list[dict]:
@@ -282,7 +282,7 @@ class Custo(Base):
         restrito = self.tmp / "restrito"
         pessoas = [f"{i:064x}" for i in range(5)]
         custo_rodada.acumular(restrito, "2026-11-30T09:00:00Z", pessoas, {"conversas": 1}, r["uso"])
-        linhas = custo_rodada.publicar(restrito, "2026-12-08T09:00:00Z", custo_rodada.preco.conferir_precos(PRECOS))
+        linhas = custo_rodada.publicar(restrito, "2026-12-08T09:00:00Z", custo_rodada.preco.check_prices(PRECOS))
         [l] = [l for l in linhas if l["usage_origin"] == custo_rodada.MODELO]
         self.assertEqual((l["stage"], l["model"]), ("juiz", MODELO))
         # duas chamadas: 2000 de entrada, 400 de saída, 6000 de cache lido e 1000 gravados por 1 hora

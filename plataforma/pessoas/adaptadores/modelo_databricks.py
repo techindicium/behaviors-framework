@@ -7,7 +7,7 @@ Standard library only: the request goes out over raw HTTP (`urllib`), because th
 - **the token** (a workspace access token, or the service identity's) arrives on every call through `modelo.Modelo`,
   which reads it from the environment variable, and only goes in the `Authorization: Bearer` header. Never in the
   configuration or in the error;
-- **the model** (`modelo`) is the id that goes to the price table (`precos/1`): the endpoint has the workspace's name,
+- **the model** (`modelo`) is the id that goes to the price table (`prices/1`): the endpoint has the workspace's name,
   and the cost goes out at the id's price. The data platform's price is different (usage billing of the platform
   itself): the calculated cost is an estimate at the API price, A_CONFIRMAR in phase 8;
 - **structured output:** with the `esquema` and `saida_estruturada: true`, the body carries `response_format`

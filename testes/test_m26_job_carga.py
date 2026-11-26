@@ -229,7 +229,7 @@ class EntradaDaPlataforma(unittest.TestCase):
             databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--retencao-historico-horas", "-1"])
 
     def test_parametros_do_custo(self):
-        """3b-custo: vazios valem o padrão; os preços vêm de um arquivo e passam pela conferência do precos/1."""
+        """3b-custo: vazios valem o padrão; os preços vêm de um arquivo e passam pela conferência do prices/1."""
         from adaptadores import databricks_job
         a = databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--precos", "", "--folga-dias", "",
                                        "--limiar-divergencia", ""])
@@ -241,10 +241,10 @@ class EntradaDaPlataforma(unittest.TestCase):
         pasta = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, pasta, True)
         arquivo = pasta / "precos.json"
-        arquivo.write_bytes(json.dumps({"esquema": "precos/1", "versao": 1, "moeda": "USD", "cambio_brl": "A_CONFIRMAR",
-                                        "modelos": {}}).encode("utf-8"))
-        self.assertEqual(databricks_job.ler_precos(str(arquivo))["versao"], 1)
-        arquivo.write_bytes(b'{"esquema": "outro"}')
+        arquivo.write_bytes(json.dumps({"schema": "prices/1", "version": 1, "currency": "USD", "exchange_rate_brl": "A_CONFIRMAR",
+                                        "models": {}}).encode("utf-8"))
+        self.assertEqual(databricks_job.ler_precos(str(arquivo))["version"], 1)
+        arquivo.write_bytes(b'{"schema": "outro"}')
         with self.assertRaises(ValueError):
             databricks_job.ler_precos(str(arquivo))
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
