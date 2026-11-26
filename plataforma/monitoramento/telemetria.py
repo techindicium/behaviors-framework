@@ -1,25 +1,25 @@
-"""Da telemetria do Claude para os eventos `conversa/1` (o núcleo agnóstico do módulo de monitoramento, D55).
+"""From the Claude telemetry to `conversa/1` events (the agnostic core of the monitoring module, D55).
 
-Lê registros já normalizados pelo adaptador (`interface.conferir_registro`) e devolve o cabeçalho e os eventos do
-formato `conversa/1` da F1 (`ferramentas/juiz_medidor/FORMATO.md`, branch `juiz-medidor`, commit ddc416d).
+It reads records already normalized by the adapter (`interface.conferir_registro`) and returns the header and the
+events of the F1 `conversa/1` format (`ferramentas/juiz_medidor/FORMATO.md`, branch `juiz-medidor`, commit ddc416d).
 
-Os nomes de evento e de atributo são os da telemetria do próprio Claude (Code e Cowork), não os de uma ferramenta de
-monitoramento: qualquer adaptador entrega os mesmos registros. Fontes: code.claude.com/docs/en/monitoring-usage e
-claude.com/docs/cowork/monitoring.md, lidas no estudo em 2026-11-15 (`estudo-juiz/3-monitoramento-e-evals.md` A.1).
+The event and attribute names are those of Claude's own telemetry (Code and Cowork), not those of a monitoring
+tool: any adapter delivers the same records. Sources: code.claude.com/docs/en/monitoring-usage and
+claude.com/docs/cowork/monitoring.md, read in the study on 2026-11-15 (`estudo-juiz/3-monitoramento-e-evals.md` A.1).
 
-Regras:
-- nunca inventa evento: cada um sai de um registro e leva o `ref` dele em `fonte.uuid`; fala sem texto, ou só com a
-  marca de redação (`<REDACTED>`), não vira evento: vira um item de `faltou`;
-- registro sem a confirmação da sessão (o `session.id` dele, ou a sessão que a ferramenta lhe dá) fica de fora; se
-  só sobrar isso, a busca falha alto;
-- o pensamento só sai se a fonte o trouxer, como `pensamento`, sempre `mostrado: false`; nunca vira fala;
-- evento com `agent_id` é de subagente: nunca é fala do condutor nem é mostrado;
-- o nível é o **mínimo garantido** e sai só dos códigos de `faltou` (`nivel_pelas_faltas`, igual ao do extrator
-  da F1): a lista fechada e o efeito de cada código estão no FORMATO.md (0f08615) e em `FALTAS_*` abaixo;
-- o `faltou` vai no cabeçalho, `[{codigo, quantos, de, detalhe}]`;
-- fala cortada pela fonte leva `cortado: true` e conta em `fala_cortada`, sem derrubar o nível;
-- o pedido do condutor ao subagente sai como `notificacao`, nunca como fala da pessoa;
-- chamada que falhou é um evento só, `ferramenta_falhou`; o widget é a exceção (fica o `widget_pergunta`).
+Rules:
+- it never invents an event: each one comes from a record and carries its `ref` in `fonte.uuid`; words with no text,
+  or only with the redaction mark (`<REDACTED>`), do not become an event: they become a `faltou` item;
+- a record without session confirmation (its `session.id`, or the session the tool gives it) stays out; if only
+  that is left, the fetch fails loudly;
+- thinking only comes out if the source carries it, as `pensamento`, always `mostrado: false`; it never becomes words;
+- an event with `agent_id` belongs to a subagent: it is never the conductor's words nor shown;
+- the level is the **guaranteed minimum** and comes only from the `faltou` codes (`nivel_pelas_faltas`, the same as
+  the F1 extractor's): the closed list and the effect of each one are in FORMATO.md (0f08615) and in `FALTAS_*` below;
+- `faltou` goes in the header, `[{codigo, quantos, de, detalhe}]`;
+- words cut by the source carry `cortado: true` and count in `fala_cortada`, without lowering the level;
+- the conductor's request to the subagent comes out as `notificacao`, never as the person's words;
+- a failed call is a single event, `ferramenta_falhou`; the widget is the exception (`widget_pergunta` stays).
 """
 
 from __future__ import annotations
@@ -31,18 +31,18 @@ from .interface import SUPERFICIES, RespostaForaDoFormato, hora_iso, ler_hora
 
 VERSAO_LEITOR = "3"
 
-# Nomes dos atributos, por ordem de preferência. Os marcados (?) são NÃO CONFIRMADOS na documentação lida: a sessão 2
-# confere contra um registro real e corrige aqui, num lugar só. `input` e `output` são onde o adaptador põe a entrada
-# e a saída quando a ferramenta de monitoramento as guarda fora dos atributos (no span, a saída é `output`).
+# Attribute names, in order of preference. Those marked (?) are NOT CONFIRMED in the documentation read: session 2
+# checks against a real record and fixes them here, in a single place. `input` and `output` are where the adapter puts
+# the input and the output when the monitoring tool stores them outside the attributes (in the span, the output is `output`).
 ATRIBUTOS = {
     "sessao": ("session.id",),
     "fala_pessoa": ("prompt", "input"),
-    "fala_assistente": ("response", "assistant_response", "text", "content", "output"),  # (?) além de `response`
+    "fala_assistente": ("response", "assistant_response", "text", "content", "output"),  # (?) besides `response`
     "ferramenta": ("tool_name",),
     "mcp_servidor": ("mcp_server_name",),
     "mcp_ferramenta": ("mcp_tool_name",),
     "entrada": ("tool_input", "tool_parameters", "input"),
-    "saida": ("tool.output", "output", "tool_output", "tool_result"),  # só no span, com OTEL_LOG_TOOL_CONTENT
+    "saida": ("tool.output", "output", "tool_output", "tool_result"),  # only in the span, with OTEL_LOG_TOOL_CONTENT
     "sucesso": ("success",),
     "erro": ("error",),
     "decisao": ("decision",),
@@ -51,9 +51,9 @@ ATRIBUTOS = {
     "agente_pai": ("parent_agent_id", "parent_agent.id"),
     "agente_tipo": ("agent_type",),
     "servico": ("service.name",),
-    # o uso (D106, `uso.py`): os atributos do `api_request` da telemetria do Claude. O cache gravado vem num número só;
-    # os dois marcados (?) são a divisão em 5 minutos e 1 hora, que a documentação lida não traz: sem eles, tudo vai
-    # para 5 minutos, com a marca `cache_sem_divisao`
+    # usage (D106, `uso.py`): the attributes of the Claude telemetry `api_request`. The cache write comes as a single
+    # number; the two marked (?) are the split into 5 minutes and 1 hour, which the documentation read does not have:
+    # without them, everything goes to 5 minutes, with the `cache_sem_divisao` mark
     "modelo": ("model",),
     "tokens_entrada": ("input_tokens",),
     "tokens_saida": ("output_tokens",),
@@ -62,41 +62,41 @@ ATRIBUTOS = {
     "tokens_cache_gravado_5m": ("cache_creation_5m_tokens",),  # (?)
     "tokens_cache_gravado_1h": ("cache_creation_1h_tokens",),  # (?)
     "custo_usd": ("cost_usd",),
-    # quem usa o Claude, só para contar pessoas distintas no `chamadas_de_skill` (X4); nunca sai da operação
+    # who uses Claude, only to count distinct people in `chamadas_de_skill` (X4); it never leaves the operation
     "usuario": ("user.account_uuid", "user.id", "user.email"),
 }
 
-# Os eventos da telemetria que viram conversa. O resto (api_request, api_error, plugin_loaded...) é contado e fica
-# de fora, como as linhas de sobrecarga no extrator da F1. O `api_request` é lido à parte, pelo `uso.py` (D106).
+# The telemetry events that become conversation. The rest (api_request, api_error, plugin_loaded...) is counted and
+# left out, like the overhead lines in the F1 extractor. `api_request` is read separately, by `uso.py` (D106).
 TRATADOS = ("user_prompt", "assistant_response", "tool_result", "tool_decision", "subagent_completed")
 GENERICOS = ("mcp_tool", "custom", "third-party")
 RECUSAS = ("reject", "rejected", "deny", "denied")
 WIDGET, SKILL, PEDIDO_DE_AGENTE = "AskUserQuestion", "Skill", ("Agent", "Task")
 _RESPOSTA_NO_TEXTO = re.compile(r'"([^"]*)"="([^"]*)"')
-# A marca que a telemetria põe no lugar do conteúdo desligado (`<REDACTED>` no `response` do Code) e variantes; as
-# mesmas do `OCULTADO` do extrator da F1, mais a palavra sozinha.
+# The mark the telemetry puts in place of disabled content (`<REDACTED>` in Code's `response`) and variants; the
+# same as the F1 extractor's `OCULTADO`, plus the bare word.
 REDACAO = re.compile(r"\s*(<\s*redacted\s*>|\[\s*redacted\s*\]|<\s*redacted_[a-z_]*\s*>|\[\s*conte[uú]do ocultado\s*\]|"
                      r"redacted)\s*", re.I)
 
-# A lista fechada dos códigos de `faltou` e o efeito de cada um no nível: a tabela do FORMATO.md da F1 (0f08615,
-# "Lista fechada dos códigos de `faltou`"). Código novo entra lá primeiro. O teste prende esta tabela à de lá.
+# The closed list of `faltou` codes and the effect of each on the level: the table in F1's FORMATO.md (0f08615,
+# "Lista fechada dos códigos de `faltou`"). A new code goes in there first. The test ties this table to that one.
 FALTAS_DE_FALA = ("sem_conteudo", "falas_da_pessoa_sem_texto", "respostas_sem_texto", "conteudo_redigido",
                   "resposta_do_widget_ausente", "widget_sem_perguntas", "sem_falas_da_pessoa",
-                  "sem_respostas_do_condutor")  # derrubam para N1
+                  "sem_respostas_do_condutor")  # lower to N1
 FALTAS_DE_SUBAGENTE = ("sem_subagentes", "subagentes_ambiguos", "subagentes_sem_pedido",
-                       "subagente_sem_pedido_ou_retorno", "agente_sem_pai")  # derrubam para N2
+                       "subagente_sem_pedido_ou_retorno", "agente_sem_pai")  # lower to N2
 FALTAS_QUE_SO_CONTAM = ("fala_cortada", "sem_entrada_de_ferramenta", "entrada_ilegivel", "sem_resultado_de_ferramenta",
                         "nome_generico", "conteudo_cortado", "entrada_de_subagente", "registros_sem_sessao",
                         "registros_de_outra_sessao", "superficie_desconhecida")
 CODIGOS = FALTAS_DE_FALA + FALTAS_DE_SUBAGENTE + FALTAS_QUE_SO_CONTAM
-# Fora do FORMATO, só desta frente: a janela sem registro nenhum. Não vai num `conversa/1` (conversa sem eventos não é
-# `conversa/1`, e o `para_jsonl` recusa); aparece só no resultado da busca.
+# Outside the FORMATO, only for this front: a window with no record at all. It does not go into a `conversa/1` (a
+# conversation without events is not `conversa/1`, and `para_jsonl` refuses); it only appears in the fetch result.
 NADA_NA_JANELA = "nada_na_janela"
 
 
 def nivel_pelas_faltas(faltou: list) -> str:
-    """O mesmo cálculo do `extrator.nivel_pelas_faltas` da F1: N1 com falta de fala; N2 com falta de subagente; N3
-    sem nenhuma. As que só contam (fala cortada, ferramenta sem entrada ou saída...) não derrubam."""
+    """The same calculation as F1's `extrator.nivel_pelas_faltas`: N1 with missing words; N2 with a missing subagent;
+    N3 with none. Those that only count (words cut, tool without input or output...) do not lower it."""
     codigos = {f["codigo"] for f in faltou}
     if codigos & set(FALTAS_DE_FALA):
         return "N1"
@@ -135,7 +135,7 @@ def redigido(v) -> bool:
 
 
 def _conteudo(v):
-    """O texto, ou None se não há texto ou se é só a marca de redação. Devolve (texto, redigido)."""
+    """The text, or None if there is no text or it is only the redaction mark. Returns (texto, redigido)."""
     t = _texto(v)
     if t is None or not t.strip():
         return None, False
@@ -157,8 +157,8 @@ def _cortado(atrs: dict) -> bool:
 
 
 def _blocos(v):
-    """Blocos de conteúdo (formato da API de mensagens), só se a fonte os trouxe assim: lista de objetos com `type`.
-    A telemetria do Code manda só texto no `response`; um gateway ou outra fonte pode mandar blocos."""
+    """Content blocks (messages API format), only if the source brought them that way: a list of objects with `type`.
+    The Code telemetry sends only text in `response`; a gateway or another source may send blocks."""
     if isinstance(v, list):
         lista = v
     elif isinstance(v, str) and v[:1] == "[":
@@ -171,7 +171,7 @@ def _blocos(v):
 
 
 def resumo_da_ferramenta(nome: str, entrada) -> str:
-    """O `resumo` no padrão do hook da V1 (FORMATO.md, tipo `ferramenta`)."""
+    """The `resumo` in the V1 hook pattern (FORMATO.md, type `ferramenta`)."""
     if not isinstance(entrada, dict):
         return ""
     if nome in ("Read", "Write", "Edit", "MultiEdit"):
@@ -196,8 +196,8 @@ def _superficie(usados: list, pedida, avisos: list):
     for *_, r in usados:
         s = _attr(r["atributos"], "servico")
         if isinstance(s, str):
-            # code.claude.com/docs/en/monitoring-usage ("Service information", lida em 2026-11-25): `claude-code` no
-            # terminal e `claude-code-desktop` na aba Code do app; claude.com/docs/cowork/monitoring.md: `cowork`
+            # code.claude.com/docs/en/monitoring-usage ("Service information", read on 2026-11-25): `claude-code` in
+            # the terminal and `claude-code-desktop` in the app's Code tab; claude.com/docs/cowork/monitoring.md: `cowork`
             if s in ("claude-code", "claude-code-desktop"):
                 vistas.add("code")
             elif "cowork" in s.lower():
@@ -206,7 +206,7 @@ def _superficie(usados: list, pedida, avisos: list):
         raise RespostaForaDoFormato("registros de duas superfícies na mesma sessão")
     vista = next(iter(vistas), None)
     if pedida and vista and vista != pedida:
-        # m4 da crítica: o nome do serviço no Cowork é NÃO CONFIRMADO; vale a pedida, com aviso.
+        # m4 of the review: the service name in Cowork is NOT CONFIRMED; the requested one applies, with a warning.
         avisos.append(f"superfície pedida {pedida}, mas o service.name dos registros sugere {vista}; vale a pedida")
     elif not pedida and vista:
         avisos.append(f"superfície deduzida do service.name ({vista}); NÃO CONFIRMADO no Cowork")
@@ -225,7 +225,7 @@ def montar(registros: list, sessao: str, ini, fim, superficie, adaptador: str) -
         if not ditas:
             sem_sessao += 1
             continue
-        if ditas != {sessao}:  # outra sessão, ou o registro e a ferramenta discordam
+        if ditas != {sessao}:  # another session, or the record and the tool disagree
             outra_sessao += 1
             continue
         aceitos += 1
@@ -241,7 +241,7 @@ def montar(registros: list, sessao: str, ini, fim, superficie, adaptador: str) -
     avisos_extra = []
     sup = _superficie(usados, superficie, avisos_extra)
 
-    # 1ª passada: quem é subagente, de que tipo, e os pedidos de subagente.
+    # 1st pass: who is a subagent, of which type, and the subagent requests.
     tipos, ordem_sub, primeiro_do_sub, decisoes, pedidos = {}, [], {}, {}, []
     for em, seq, i, nome, r in usados:
         a = r["atributos"]
@@ -261,8 +261,8 @@ def montar(registros: list, sessao: str, ini, fim, superficie, adaptador: str) -
             pedidos.append({"ref": r["ref"], "tipo": entrada.get("subagent_type"), "agent_id": None,
                             "tem_pedido": bool(_conteudo(entrada.get("prompt"))[0]),
                             "tem_retorno": _conteudo(_attr(a, "saida"))[0] is not None})
-    # I7: liga o pedido ao subagente só sem ambiguidade: um pedido e um subagente daquele tipo na sessão. Com mais de
-    # um do mesmo tipo (em paralelo, no time), a ordem não basta, e nada se liga.
+    # I7: links the request to the subagent only without ambiguity: one request and one subagent of that type in the
+    # session. With more than one of the same type (in parallel, in the team), the order is not enough, and nothing is linked.
     ambiguos = 0
     for t in {_tipo_norm(p["tipo"]) for p in pedidos if p["tipo"]}:
         ps = [p for p in pedidos if _tipo_norm(p["tipo"]) == t]
@@ -275,7 +275,7 @@ def montar(registros: list, sessao: str, ini, fim, superficie, adaptador: str) -
     subs_sem_pedido = [a for a in ordem_sub if a not in ligados]
     por_ref = {p["ref"]: p for p in pedidos}
 
-    # 2ª passada: os eventos.
+    # 2nd pass: the events.
     itens, cont = [], {}
 
     def conta(chave, n=1):
@@ -299,7 +299,7 @@ def montar(registros: list, sessao: str, ini, fim, superficie, adaptador: str) -
             conta("cortado")
         if nome == "user_prompt":
             texto, red = _conteudo(_attr(a, "fala_pessoa"))
-            if aid:  # o pedido do condutor ao subagente: `notificacao`, nunca fala da pessoa (FORMATO, 0f08615)
+            if aid:  # the conductor's request to the subagent: `notificacao`, never the person's words (FORMATO, 0f08615)
                 if texto:
                     novo(k, "notificacao", em, ref, aid, False, texto=texto)
                 else:
@@ -373,7 +373,7 @@ def montar(registros: list, sessao: str, ini, fim, superficie, adaptador: str) -
     cont["subs_sem_pedido"], cont["subs_total"] = len(subs_sem_pedido), len(ordem_sub)
     cont["sem_sessao"], cont["outra_sessao"], cont["lidos"] = sem_sessao, outra_sessao, lidos
 
-    # O nível sai só dos códigos de `faltou` (regra única do FORMATO, a mesma do extrator da F1).
+    # The level comes only from the `faltou` codes (the single FORMATO rule, the same as the F1 extractor's).
     faltou = _faltou(usados, cont, subagentes, pedidos, sup)
     nivel = nivel_pelas_faltas(faltou) if usados else None
     avisos = list(avisos_extra)
@@ -402,7 +402,7 @@ def _ferramenta(a, ref, em, k, aid, por_ref, decisoes, primeiro_do_sub, novo, co
         raise RespostaForaDoFormato(f"registro {ref}: resultado de ferramenta sem o nome da ferramenta")
     conta("ferramentas_total")
     bruto = _attr(a, "entrada")
-    if redigido(bruto):  # entrada ocultada: conta como sem entrada, que não derruba o N2 (não é fala)
+    if redigido(bruto):  # hidden input: counts as no input, which does not lower N2 (it is not words)
         bruto = None
     bruto = _json(bruto)
     entrada = bruto if isinstance(bruto, dict) or bruto is None else None
@@ -417,7 +417,7 @@ def _ferramenta(a, ref, em, k, aid, por_ref, decisoes, primeiro_do_sub, novo, co
             nome = f"mcp__{srv}__{fer}"
         else:
             conta("nome_generico")
-    saida, _ = _conteudo(_attr(a, "saida"))  # saída ocultada: conta como sem saída, que não derruba o N2
+    saida, _ = _conteudo(_attr(a, "saida"))  # hidden output: counts as no output, which does not lower N2
     sucesso, erro = _bool(_attr(a, "sucesso")), _texto(_attr(a, "erro"))
     tuid = _texto(_attr(a, "tool_use_id"))
     sub = aid is not None
@@ -425,8 +425,8 @@ def _ferramenta(a, ref, em, k, aid, por_ref, decisoes, primeiro_do_sub, novo, co
     nome_skill = (entrada or {}).get("skill_name") or (entrada or {}).get("skill") if nome == SKILL else None
     resumo = f"skill: {nome_skill or ''}" if nome == SKILL else resumo_da_ferramenta(nome, entrada)
     if sucesso is False and nome != WIDGET:
-        # FORMATO (0f08615): a chamada que falhou é um evento só, `ferramenta_falhou`, no lugar do tipo dela; a skill
-        # com `ferramenta: "Skill"` e `resumo: "skill: <nome>"`; o `Agent` sem `agente_inicio` nem `agente_fim`.
+        # FORMATO (0f08615): a failed call is a single event, `ferramenta_falhou`, in place of its type; the skill
+        # with `ferramenta: "Skill"` and `resumo: "skill: <nome>"`; `Agent` without `agente_inicio` or `agente_fim`.
         novo(k, "ferramenta_falhou", em, ref, aid, False, ferramenta=nome, resumo=resumo, tool_use_id=tuid, texto=erro)
         return
     if nome == WIDGET:
@@ -443,8 +443,8 @@ def _ferramenta(a, ref, em, k, aid, por_ref, decisoes, primeiro_do_sub, novo, co
                 conta("widget_sem_perguntas")
         w = novo(k, "widget_pergunta", em, ref, aid, not sub, perguntas=perguntas, tool_use_id=tuid)
         if sucesso is False:
-            # A única exceção do FORMATO: a pessoa viu a pergunta; fica o `widget_pergunta` e vem o `ferramenta_falhou`
-            # com o mesmo `tool_use_id`, sem `mensagem_pessoa`. Recusar é ato da pessoa, não falta da fonte.
+            # The only FORMATO exception: the person saw the question; `widget_pergunta` stays and `ferramenta_falhou`
+            # comes with the same `tool_use_id`, without `mensagem_pessoa`. Declining is the person's act, not a source gap.
             novo(k, "ferramenta_falhou", em, ref, aid, False, ferramenta=WIDGET, resumo="widget sem resposta",
                  tool_use_id=tuid, texto=erro)
             return
@@ -466,9 +466,9 @@ def _ferramenta(a, ref, em, k, aid, por_ref, decisoes, primeiro_do_sub, novo, co
         if itens:
             novo(k, "mensagem_pessoa", em, ref, aid, not sub, via="widget", perguntas=itens, _widget=w,
                  texto="\n".join(f"{x['pergunta']} = {x['resposta']}" for x in itens))
-        if faltam and not sub:  # resposta ocultada conta em `conteudo_redigido`, não aqui
+        if faltam and not sub:  # a hidden answer counts in `conteudo_redigido`, not here
             conta("widget_sem_resposta")
-        if not itens:  # como o extrator da F1: o widget sem resposta também vira `ferramenta_falhou`
+        if not itens:  # like the F1 extractor: a widget with no answer also becomes `ferramenta_falhou`
             novo(k, "ferramenta_falhou", em, ref, aid, False, ferramenta=WIDGET, resumo="widget sem resposta",
                  tool_use_id=tuid, texto=saida)
         return
@@ -504,8 +504,8 @@ def _ferramenta(a, ref, em, k, aid, por_ref, decisoes, primeiro_do_sub, novo, co
 
 
 def _faltou(usados, cont, subagentes, pedidos, sup) -> list:
-    """O `faltou` do cabeçalho: `[{codigo, quantos, de, detalhe}]`, só os códigos que ocorreram, da lista fechada do
-    FORMATO. `de` é o total do que podia faltar, ou None quando não há um total."""
+    """The header `faltou`: `[{codigo, quantos, de, detalhe}]`, only the codes that occurred, from the FORMATO closed
+    list. `de` is the total of what could be missing, or None when there is no total."""
     if not usados:
         return [{"codigo": NADA_NA_JANELA, "quantos": 1, "de": None,
                  "detalhe": "nenhum registro desta sessão na janela pedida"}]

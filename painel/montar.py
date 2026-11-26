@@ -1,20 +1,20 @@
-"""Monta o painel c1 (fase 6): os blocos do HTML e as consultas prontas para o assistente de dados.
+"""Builds the c1 dashboard (phase 6): the HTML blocks and the ready-made queries for the data assistant.
 
-Três usos, sem rede e só com a biblioteca padrão (Python 3.9 ou mais novo):
+Three uses, with no network and only the standard library (Python 3.9 or newer):
 
     python -I painel/montar.py html [--idioma pt]
-        troca, em painel/c1-behaviors.html, os dois blocos JSON: os textos (do arquivo de textos do idioma, com o pt
-        no lugar do que faltar) e os dados fictícios da demonstração, no formato de saída de cada consulta;
+        replaces, in painel/c1-behaviors.html, the two JSON blocks: the texts (from the language's texts file, with pt
+        in place of whatever is missing) and the demo's fictitious data, in the output format of each query;
     python -I painel/montar.py verificar [--idioma pt]
-        sai com 1 se os blocos do HTML não são os que o `html` gravaria (o teste usa o mesmo caminho);
+        exits with 1 if the HTML blocks are not the ones `html` would write (the test uses the same path);
     python -I painel/montar.py consultas --catalogo C --schema S --saida PASTA [--dialeto ARQUIVO] [--idioma pt]
-        grava em PASTA (fora do git) cada consulta com o catálogo e o schema da Instalação e, se houver, as trocas
-        do dialeto da plataforma (um arquivo do exemplo de implantação, em instalacao/), mais o
-        consultas-para-certificar.json: título, descrição, SQL, acesso e o padrão de cada filtro. Não certifica nem
-        compartilha nada: isso é de quem opera o assistente de dados (painel/README.md).
+        writes to PASTA (outside git) each query with the Installation's catalog and schema and, if present, the
+        platform dialect replacements (a file from the deployment example, in instalacao/), plus
+        consultas-para-certificar.json: title, description, SQL, access and the default of each filter. It neither
+        certifies nor shares anything: that belongs to whoever operates the data assistant (painel/README.md).
 
-Os dados fictícios são construídos aqui, por hash, com os behaviors do catálogo do módulo (só os nomes, títulos e
-dimensões, que não são dado de pessoa) e com times, padrões e trechos inventados. Nada vem de uma tabela real.
+The fictitious data is built here, by hash, with the behaviors from the module's catalog (only the names, titles and
+dimensions, which are not personal data) and with made-up teams, patterns and excerpts. Nothing comes from a real table.
 """
 
 from __future__ import annotations
@@ -38,14 +38,14 @@ _NOME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 _BLOCO = '<script type="application/json" id="{}">'
 
 
-# ------------------------------------------------------------------------------------------------ as consultas
+# ------------------------------------------------------------------------------------------------ the queries
 
 def manifesto() -> dict:
     return json.loads(MANIFESTO.read_bytes().decode("utf-8"))
 
 
 def ler_consultas() -> list[dict]:
-    """[{id, arquivo, acesso, parametros, sql}], na ordem do manifesto."""
+    """[{id, arquivo, acesso, parametros, sql}], in the manifest's order."""
     saida = []
     for c in manifesto()["consultas"]:
         item = dict(c)
@@ -59,7 +59,7 @@ def sem_comentarios(sql: str) -> str:
 
 
 def _no_nivel_zero(sql: str, palavra: str) -> list[int]:
-    """As posições de `palavra` (inteira, sem caixa) fora de parênteses e de aspas."""
+    """The positions of `palavra` (whole word, case-insensitive) outside parentheses and quotes."""
     achados, nivel, i, alvo = [], 0, 0, palavra.upper()
     dentro_aspa = False
     while i < len(sql):
@@ -97,7 +97,7 @@ def _dividir(lista: str) -> list[str]:
 
 
 def colunas_de_saida(sql: str) -> list[str]:
-    """Os nomes das colunas do SELECT de fora (o último no nível zero): o alias, ou o nome da coluna."""
+    """The column names of the outer SELECT (the last one at level zero): the alias, or the column name."""
     s = sem_comentarios(sql)
     selects = _no_nivel_zero(s, "SELECT")
     if not selects:
@@ -115,8 +115,8 @@ def colunas_de_saida(sql: str) -> list[str]:
 
 
 def renderizar(sql: str, catalogo: str, schema: str, dialeto: dict | None = None) -> str:
-    """O SQL com o catálogo e o schema da Instalação e as trocas do dialeto. Os nomes passam pela regra dos nomes
-    das tabelas (nada de texto livre no SQL); os filtros {{nome}} ficam para o assistente de dados."""
+    """The SQL with the Installation's catalog and schema and the dialect replacements. The names go through the table
+    naming rule (no free text in the SQL); the {{nome}} filters are left for the data assistant."""
     for valor, onde in ((catalogo, "catalogo"), (schema, "schema")):
         if not _NOME.fullmatch(valor or ""):
             raise ValueError(f"{onde} fora do formato (letras, números e _)")
@@ -127,16 +127,16 @@ def renderizar(sql: str, catalogo: str, schema: str, dialeto: dict | None = None
     return saida
 
 
-# ------------------------------------------------------------------------------------------------ os textos
+# ------------------------------------------------------------------------------------------------ the texts
 
 def textos(idioma: str = "pt") -> dict:
-    """O arquivo de textos do idioma, com o pt no lugar de cada chave que falta (o en pode cair no pt)."""
+    """The language's texts file, with pt in place of each missing key (en may fall back to pt)."""
     base = json.loads((TEXTOS / "pt.json").read_bytes().decode("utf-8"))
     arquivo = TEXTOS / f"{idioma}.json"
     if idioma == "pt" or not arquivo.is_file():
         return base
     outro = json.loads(arquivo.read_bytes().decode("utf-8"))
-    for secao in ("painel", "painel_consultas"):  # as seções do `textos/1` (`plataforma/pessoas/textos.py`)
+    for secao in ("painel", "painel_consultas"):  # the sections of `textos/1` (`plataforma/pessoas/textos.py`)
         junto = dict(base.get(secao, {}))
         junto.update(outro.get(secao, {}))
         base[secao] = junto
@@ -144,10 +144,10 @@ def textos(idioma: str = "pt") -> dict:
     return base
 
 
-# ------------------------------------------------------------------------------------------------ os dados fictícios
+# ------------------------------------------------------------------------------------------------ the fictitious data
 
 def _sorte(*partes) -> float:
-    """Um número de 0 a 1, sempre o mesmo para as mesmas partes."""
+    """A number from 0 to 1, always the same for the same parts."""
     h = hashlib.sha256("|".join(str(p) for p in partes).encode("utf-8")).hexdigest()
     return int(h[:12], 16) / float(16 ** 12)
 
@@ -156,8 +156,8 @@ def _fim_do_mes(a: int, m: int) -> date:
     return (date(a + m // 12, m % 12 + 1, 1) - timedelta(days=1))
 
 
-MESES = [_fim_do_mes(2025 + (11 + i) // 12, (11 + i) % 12 + 1) for i in range(12)]  # dez/25 a nov/26
-VERSAO_ANTIGA = "5f1c0a9d2b7e"  # fictícia: a versão do catálogo antes da troca, na demonstração
+MESES = [_fim_do_mes(2025 + (11 + i) // 12, (11 + i) % 12 + 1) for i in range(12)]  # Dec/25 to Nov/26
+VERSAO_ANTIGA = "5f1c0a9d2b7e"  # fictitious: the catalog version before the switch, in the demo
 GRUPOS = (("empresa", "empresa"), ("time", "time-ficticio-1"), ("time", "time-ficticio-2"),
           ("time", "time-ficticio-3"), ("time", "outros_times"))
 NOMES_DOS_TIMES = {"time-ficticio-1": "Time A (fictício)", "time-ficticio-2": "Time B (fictício)",
@@ -168,7 +168,7 @@ BASE = {"pessoa-descreve-o-pedido": 60, "pessoa-orienta-a-correcao": 38, "pessoa
         "pessoa-protege-dado-sensivel": 66, "pessoa-reaproveita-o-que-repete": 40, "pessoa-aponta-o-erro": 52,
         "pessoa-confere-antes-de-usar": 47, "pessoa-testa-o-que-vai-reusar": 44,
         "pessoa-pede-o-porque-quando-quer-aprender": 49, "pessoa-ve-antes-de-mandar-agir": 46}
-EM_CALIBRACAO = ("pessoa-reaproveita-o-que-repete",)  # na demonstração; os outros fazem de conta que são medidos
+EM_CALIBRACAO = ("pessoa-reaproveita-o-que-repete",)  # in the demo; the others pretend to be measured
 
 
 def _versao(i: int, atual: str) -> str:
@@ -211,7 +211,7 @@ def _historia(grupo: str, b: str, i: int) -> int:
 
 
 def _protegida(grupo: str, item: str, i: int) -> bool:
-    """A supressão da demonstração: a célula do time pequeno e a que sai junto (em outros_times), sem número."""
+    """The demo's suppression: the small team's cell and the one suppressed with it (in outros_times), with no number."""
     if item == "pessoa-protege-dado-sensivel" and grupo in ("time-ficticio-3", "outros_times"):
         return True
     return item == "responder" and i >= 9 and grupo in ("time-ficticio-3", "outros_times")
@@ -272,7 +272,7 @@ def _cobertura() -> list[dict]:
 
 def _custo() -> list[dict]:
     linhas = []
-    for i, fim in enumerate(MESES[:-1]):  # o último mês ainda não fechou (a folga)
+    for i, fim in enumerate(MESES[:-1]):  # the last month has not closed yet (the slack)
         mes = fim.replace(day=1).isoformat()
         suprimido = i == 0
         conversas = None if suprimido else 120 + 9 * i + int(30 * _sorte("conv", i))
@@ -300,7 +300,7 @@ def _gid(rotulo: str, prefixo: str = "g-") -> str:
     return prefixo + hashlib.sha256(("demo|" + rotulo).encode("utf-8")).hexdigest()[:16]
 
 
-# Os behaviors novos, variações e trechos fictícios da demonstração (os marcadores são os da máscara do módulo)
+# The demo's new behaviors, variations and fictitious excerpts (the markers are those of the module's mask)
 PADROES = (
     ("alternativas", "visible", "Pede alternativas antes de decidir", "Pede duas ou três formas de fazer e escolhe uma "
      "antes de a IA seguir.", "good", "new", None, 34, 3, "10-19", "2-4", 0),
@@ -329,17 +329,17 @@ VARIACOES = {
     "aponta": (("catalog", "Cola a mensagem de erro inteira", "Mostra o erro completo, sem cortar.", "good",
                 "Aponta o erro com a mensagem que o sistema deu."),),
 }
-# D122: a contagem de cada variação no total da janela (`new_behavior_variation`, slice window), na ordem do original
-# (só no behavior novo visível) e das variações de VARIACOES. (ocorrências do sorteio, pessoas em faixa), ou None na
-# célula protegida: em "falha-anterior", as duas variações com poucas pessoas saem ocultas juntas, e o original fica à
-# vista. Somam o `sampled_occurrences`
+# D122: the count of each variation over the whole window (`new_behavior_variation`, slice window), in the order of the
+# original (only for the visible new behavior) and of the variations in VARIACOES. (sampled occurrences, people in a
+# band), or None in the protected cell: in "falha-anterior", the two variations with few people are hidden together, and
+# the original stays visible. They add up to `sampled_occurrences`
 CONTAGEM_VARIACOES = {
     "alternativas": ((26, "10-19"), (8, "5-9")),
     "falha-anterior": ((17, "5-9"), None, None),
     "descreve": ((16, "10-19"), (11, "5-9")),
     "aponta": ((15, "10-19"),),
 }
-TRECHOS = {  # o veredito como a person_behavior_observation o grava: practiced ou missed
+TRECHOS = {  # the verdict as person_behavior_observation stores it: practiced or missed
     "pessoa-descreve-o-pedido": (("practiced", None, "Quero o resumo do mês por região, em tabela, como o exemplo que "
                                   "colei abaixo, sem os dados de [pessoa-1].",
                                   "A pessoa diz o resultado esperado e dá um exemplo do formato."),
@@ -394,19 +394,19 @@ def _pontos(num: int, den: int) -> int:
 
 
 def _descoberta() -> tuple[list[dict], list[dict]]:
-    """(new_behavior, new_behavior_variation no recorte window)."""
+    """(new_behavior, new_behavior_variation in the window slice)."""
     novos, variacoes = [], []
     for (rot, como, tit, desc, lado, sit, rel, sorteio, sinal, pessoas, times, ini) in PADROES:
         ultimo = MESES[-1].replace(day=1).isoformat()
         linhas = []
-        if como == "visible":  # o original: só o behavior novo visível tem (a variação do catálogo não tem)
+        if como == "visible":  # the original: only the visible new behavior has it (the catalog variation does not)
             linhas.append({"variation_id": _gid(rot), "relation": "original", "title": tit, "description": desc,
                            "side": lado, "risk_type": "nenhum", "first_month": None, "fit_reason": None})
         for n, (relacao, vt, vd, vp, motivo) in enumerate(VARIACOES.get(rot, ())):
             linhas.append({"variation_id": _gid(rot + str(n), "v-"), "relation": relacao, "title": vt,
                            "description": vd, "side": vp, "risk_type": "nenhum",
                            "first_month": MESES[ini + 1 + n].replace(day=1).isoformat(), "fit_reason": motivo})
-        # sem contagem, o behavior novo não tem variação na demonstração (nem linha do original)
+        # without a count, the new behavior has no variation in the demo (nor a row for the original)
         assert (rot in CONTAGEM_VARIACOES) == (rot in VARIACOES), rot
         if rot in CONTAGEM_VARIACOES:
             assert len(linhas) == len(CONTAGEM_VARIACOES[rot]), rot
@@ -439,13 +439,13 @@ def _descoberta() -> tuple[list[dict], list[dict]]:
 
 
 def _projetar(linhas: list[dict], colunas: list[str], renomes: dict | None = None) -> dict:
-    """{colunas, linhas}: cada linha como lista, na ordem das colunas de saída da consulta."""
+    """{colunas, linhas}: each row as a list, in the order of the query's output columns."""
     renomes = renomes or {}
     return {"colunas": colunas, "linhas": [[l[renomes.get(c, c)] for c in colunas] for l in linhas]}
 
 
 def dados_demo() -> dict:
-    """Os dados fictícios, no formato de saída de cada consulta (as colunas são as do SELECT dela)."""
+    """The fictitious data, in the output format of each query (the columns are those of its SELECT)."""
     saida = {c["id"]: colunas_de_saida(c["sql"]) for c in ler_consultas()}
     cat = _catalogo()
     pratica, cob, custo = _pratica(cat), _cobertura(), _custo()
@@ -479,18 +479,18 @@ def dados_demo() -> dict:
         "11_trechos_shadow": (tsh, {}),
     }
     consultas = {cid: _projetar(tabelas[cid][0], saida[cid], tabelas[cid][1]) for cid in saida}
-    # para o bloco não dobrar de tamanho: a consulta cujas colunas cabem nas de outra, sobre as mesmas linhas, vem
-    # como {colunas, de} e o painel a projeta da outra
+    # so the block does not double in size: a query whose columns fit within another's, over the same rows, comes
+    # as {colunas, de} and the dashboard projects it from the other one
     for cid in ("03_ranking", "05_insights"):
         if set(saida[cid]) <= set(saida["08_detalhe_behavior"]):
             consultas[cid] = {"colunas": saida[cid], "de": "08_detalhe_behavior"}
     return {"demo": True, "nomes_dos_times": NOMES_DOS_TIMES, "consultas": consultas}
 
 
-# ------------------------------------------------------------------------------------------------ o HTML
+# ------------------------------------------------------------------------------------------------ the HTML
 
 def _json_no_html(obj) -> str:
-    """JSON compacto, com `</` escapado para não fechar o bloco."""
+    """Compact JSON, with `</` escaped so it does not close the block."""
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"), sort_keys=True).replace("</", "<\\/")
 
 

@@ -1,20 +1,20 @@
-"""A camada semântica das tabelas de pessoas (M26, frente 1c; D64, D-P23): lê os três arquivos de `semantica/`, no
-formato `semantica/1`, e confere que cada tabela de `tabelas_pessoas.TABELAS` está descrita por inteiro.
+"""The semantic layer of the people tables (M26, front 1c; D64, D-P23): reads the three files in `semantica/`, in the
+`semantica/1` format, and checks that each table in `tabelas_pessoas.TABELAS` is fully described.
 
-- `individuais.json`: as tabelas com uma linha por pessoa ou por ato dela (`person`, `judged_conversation`,
+- `individuais.json`: the tables with one row per person or per act of theirs (`person`, `judged_conversation`,
   `person_behavior_observation`, `person_level`);
-- `agregados.json`: as tabelas sem pessoa: `behavior_catalog` e os quatro agregados da empresa;
-- `controle.json`: as cinco tabelas de controle (a carga, as recusadas, o registro da exclusão, o do acesso individual
-  e o custo);
-- `descoberta.json`: o que o time de enablement lê da descoberta (`new_behavior` e `new_behavior_variation`, que
-  desde a junção de 2026-11-25 tem a descrição e a contagem de cada variação, a única daqui com medida e com o `en`
-  preenchido). A `new_behavior_observation`, individual, fica em `individuais.json` (E1 da 7a na 3e).
+- `agregados.json`: the tables without a person: `behavior_catalog` and the four company aggregates;
+- `controle.json`: the five control tables (the load, the rejected ones, the deletion log, the individual-access log
+  and the cost);
+- `descoberta.json`: what the enablement team reads from discovery (`new_behavior` and `new_behavior_variation`, which
+  since the merge of 2026-11-25 has the description and the count of each variation, the only one here with a measure
+  and with `en` filled in). The `new_behavior_observation`, individual, stays in `individuais.json` (E1 of 7a in 3e).
 
-O formato é o de `plataforma/tabelas/semantica.json` (descrição, grão, chave, relações, dimensões e cada coluna com
-descrição, formato, valores fechados e de onde vem; textos em `pt` e `en`; a coluna que é medida leva `"medida": true`
-e o `nao_mede`, D-P17), escrito de novo aqui: o módulo não importa
-de `plataforma/tabelas/` (D-P23). Os adaptadores montam os comentários por `comentario_da_peca` e
-`comentario_da_coluna`; nada da semântica fica escrito só no SQL de um adaptador.
+The format is that of `plataforma/tabelas/semantica.json` (description, grain, key, relations, dimensions and each
+column with description, format, closed values and where it comes from; texts in `pt` and `en`; a column that is a
+measure carries `"medida": true` and the `nao_mede`, D-P17), written again here: the module does not import
+from `plataforma/tabelas/` (D-P23). The adapters build the comments through `comentario_da_peca` and
+`comentario_da_coluna`; nothing of the semantics is written only in an adapter's SQL.
 """
 
 from __future__ import annotations
@@ -29,13 +29,13 @@ ARQUIVOS = ("individuais.json", "agregados.json", "controle.json", "descoberta.j
 FORMATO = "semantica/1"
 IDIOMA = "pt"
 CARDINALIDADES = ("1:1", "N:1", "1:N")
-# D-P17: toda medida diz que não é nenhuma destas três coisas (no `nao_mede` da coluna, que vai ao comentário)
+# D-P17: every measure states that it is none of these three things (in the column's `nao_mede`, which goes into the comment)
 NAO_MEDE = ("proficiência testada", "desempenho", "valor de negócio")
 
 
 def carregar(pasta: Path = PASTA) -> dict:
-    """{"pecas": {nome: peça}, "arquivo_da_peca": {nome: arquivo}, "versao"}: os três arquivos juntos. A versão (16
-    hexadecimais) muda quando um deles muda."""
+    """{"pecas": {nome: peça}, "arquivo_da_peca": {nome: arquivo}, "versao"}: the three files together. The version (16
+    hex digits) changes when one of them changes."""
     pecas, de_onde, h = {}, {}, hashlib.sha256()
     for nome in ARQUIVOS:
         texto = (Path(pasta) / nome).read_text(encoding="utf-8").replace("\r\n", "\n")
@@ -55,7 +55,7 @@ def texto(t: dict | None, idioma: str = IDIOMA) -> str:
 
 
 def _limpo(t: str) -> str:
-    """Texto seguro dentro de um literal SQL: sem aspa simples, barra invertida nem quebra de linha."""
+    """Text that is safe inside a SQL literal: no single quote, backslash or line break."""
     return re.sub(r"\s+", " ", t.replace("'", "’").replace("\\", "/")).strip()
 
 
@@ -82,10 +82,10 @@ def comentario_da_coluna(sem: dict, nome: str, coluna: str) -> str:
 
 
 def conferir(tabelas: dict, sem: dict | None = None, grupos: dict | None = None) -> list[str]:
-    """Os erros da semântica contra as tabelas (`{lógico: (colunas, chave)}`); vazia quando passa. Cobra a
-    descrição, o grão, a chave igual à da tabela, as relações (toda relação aponta para uma peça que existe na fase e
-    para colunas dela), as dimensões entre as colunas e cada coluna, sem sobra nem falta. Com `grupos`
-    ({arquivo: [lógicos]}), cobra também que cada tabela esteja no arquivo certo."""
+    """The errors of the semantics against the tables (`{lógico: (colunas, chave)}`); empty when it passes. Requires
+    the description, the grain, the key equal to the table's, the relations (every relation points to a piece that
+    exists in the phase and to its columns), the dimensions among the columns and each column, with nothing extra or
+    missing. With `grupos` ({arquivo: [lógicos]}), also requires each table to be in the right file."""
     sem = sem or carregar()
     pecas, erros = sem["pecas"], []
     for nome in sorted(set(pecas) - set(tabelas)):
@@ -128,8 +128,9 @@ def conferir(tabelas: dict, sem: dict | None = None, grupos: dict | None = None)
             if [c for c in r.get("colunas_da_peca", [])] and any(
                     c not in [x for x, _ in tabelas[alvo][0]] for c in r["colunas_da_peca"]):
                 erros.append(f"{nome}: a relação com {alvo} aponta coluna que não existe lá")
-            # a relação que vira FK cita a chave inteira do destino, na ordem, com os mesmos tipos (a plataforma recusa
-            # a FK que não bate com a PK: retorno da segunda rodada na plataforma); a que não cita é só descritiva
+            # a relation that becomes an FK cites the target's whole key, in order, with the same types (the platform
+            # rejects an FK that does not match the PK: feedback from the second round on the platform); one that does
+            # not cite it is descriptive only
             if r.get("so_descritiva") not in (None, True):
                 erros.append(f"{nome}: so_descritiva da relação com {alvo} só aceita true")
             elif not r.get("so_descritiva"):

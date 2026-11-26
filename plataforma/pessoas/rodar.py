@@ -1,18 +1,19 @@
-"""A linha de comando da fase 1 do módulo de pessoas (M26, frente 1d; `construcao-pmo/marcos/M26/1d-escopo.md`).
+"""The command line for phase 1 of the people module (M26, front 1d; `construcao-pmo/marcos/M26/1d-escopo.md`).
 
-`selecionar` escolhe por código as sessões do Code em que a pessoa usou o BEP, e só as interativas (as do `claude -p`
-são de uma pessoa simulada e ficam fora, contadas). Para cada uma, nesta ordem: extrai (o extrator do medidor, no modo
-estrito), converte ao `conversa/2`, mascara (com os nomes da lista local) e confere (a lista local inteira). Só então
-grava, em `<saida>/conversas/<conversa_id>.jsonl`, e só o mascarado.
+`selecionar` picks, programmatically, the Code sessions in which the person used BEP, and only the interactive ones
+(those from `claude -p` belong to a simulated person and stay out, counted). For each one, in this order: extracts
+(the meter's extractor, in strict mode), converts to `conversa/2`, masks (with the names from the local list) and
+checks (the whole local list). Only then does it save, in `<saida>/conversas/<conversa_id>.jsonl`, and only the
+masked version.
 
-Privacidade (D85; crítica da 7a, P1 e P2):
-  - nada sai na tela além de contagens por motivo: nem o id da sessão, nem o nome do arquivo, nem a mensagem de uma
-    exceção (a do extrator traz o nome do arquivo, que é o id cru);
-  - a sessão com sobra na conferência é pulada e contada, e a rodada segue. Ninguém abre a sessão crua para achar o
-    valor: o caminho é acrescentar valores à lista e rodar de novo;
-  - a lista local, o sal e a pasta de exclusão ficam fora do git.
+Privacy (D85; 7a review, P1 and P2):
+  - nothing is shown on screen beyond counts per reason: not the session id, nor the file name, nor the message of an
+    exception (the extractor's one carries the file name, which is the raw id);
+  - a session with leftovers in the check is skipped and counted, and the run goes on. No one opens the raw session to
+    find the value: the way is to add values to the list and run again;
+  - the local list, the salt and the exclusion folder stay outside git.
 
-Uso:
+Usage:
   python -I rodar.py selecionar --raiz <projects> --saida <fase1-local> --proibidos <json> --sal <arquivo>
                                 [--excluir-pasta <pasta>]... [--de-pasta <pasta>]...
 """
@@ -47,11 +48,11 @@ INTERATIVA = "cli"
 COMANDO_BEP = re.compile(r"<command-name>\s*/bep:[a-z]")
 
 
-# ------------------------------------------------------------------------------------------------ selecionar
+# ------------------------------------------------------------------------------------------------ selecionar (select)
 
 def perfil_da_sessao(arquivo: Path) -> tuple[bool, bool]:
-    """(usou o BEP, é interativa), só pela estrutura: a chamada `Skill` com `bep:` ou o `/bep:` digitado; o
-    `entrypoint` das linhas. Nenhum texto é guardado."""
+    """(used BEP, is interactive), by structure only: the `Skill` call with `bep:` or a typed `/bep:`; the
+    `entrypoint` of the lines. No text is kept."""
     bep = interativa = False
     for linha in arquivo.read_bytes().decode("utf-8", "replace").splitlines():
         try:
@@ -79,7 +80,7 @@ def perfil_da_sessao(arquivo: Path) -> tuple[bool, bool]:
 
 
 def ler_proibidos(arquivo) -> dict:
-    """A lista local (`nomes`, `usuarios`, `emails`, `organizacoes`), cada chave uma lista de textos."""
+    """The local list (`nomes`, `usuarios`, `emails`, `organizacoes`), each key a list of texts."""
     d = json.loads(Path(arquivo).read_bytes().decode("utf-8"))
     if not isinstance(d, dict) or set(d) - set(mascara.CHAVES_PROIBIDOS) or \
             not all(isinstance(d.get(k, []), list) for k in mascara.CHAVES_PROIBIDOS):
@@ -95,8 +96,9 @@ def ler_sal(arquivo) -> bytes:
 
 
 def candidatas(raiz: Path | None, de_pastas: list[Path], excluir: set[str]) -> list[Path]:
-    """Os `.jsonl` de `<raiz>/*/`, sem os da exclusão (pelo nome do arquivo, sem abri-lo), e os das pastas dadas. A
-    exclusão vale só para a raiz: a pasta da sessão 1 entra por `--de-pasta` e sai da raiz por `--excluir-pasta`."""
+    """The `.jsonl` files in `<raiz>/*/`, without the excluded ones (by file name, without opening it), plus those of
+    the given folders. The exclusion only applies to the root: the session 1 folder comes in via `--de-pasta` and is
+    removed from the root via `--excluir-pasta`."""
     achados = [a for a in (sorted(raiz.glob("*/*.jsonl")) if raiz else []) if a.stem not in excluir]
     for p in de_pastas:
         achados += sorted(p.glob("*.jsonl"))
@@ -107,8 +109,9 @@ PESSOA_N = re.compile(r"\[pessoa-(\d+)\]")
 
 
 def numeros_da_mascara(antes: list[dict], depois: list[dict], nomes: list[str]) -> dict[str, int]:
-    """R5-2 da 7a, só números: quantos `[pessoa-N]` saíram (e quantos N distintos) e quantos nomes distintos da
-    lista local estavam na conversa antes da máscara. Uma razão alta de N por nome da lista é ruído para o juiz."""
+    """R5-2 of 7a, numbers only: how many `[pessoa-N]` came out (and how many distinct N) and how many distinct names
+    from the local list were in the conversation before the mask. A high ratio of N per list name is noise for the
+    judge."""
     marcas = PESSOA_N.findall(json.dumps(depois, ensure_ascii=False))
     da_lista = sum(1 for n in nomes if mascara.conferir(antes, {"nomes": [n]}) > 0)
     return {"pessoa_n": len(marcas), "pessoa_n_distintos": len(set(marcas)), "nomes_da_lista": da_lista}
@@ -118,8 +121,8 @@ GRUPOS_DA_PARADA = ("cabecalho", "pessoa", "assistente", "ferramenta", "subagent
 
 
 def grupo_do_evento(ev: dict) -> str:
-    """Onde a sobra está: a fala da pessoa, a do assistente, a ferramenta (a chamada, o resultado ou a falha), o que o
-    subagente fez por dentro ou o resto (pensamento, notificação, widget, skill)."""
+    """Where the leftover is: the person's words, the assistant's, the tool (the call, the result or the failure), what
+    the subagent did inside or the rest (thinking, notification, widget, skill)."""
     if ev.get("agent_id") and ev.get("tipo") not in ("agente_inicio", "agente_fim"):
         return "subagente"
     tipo = ev.get("tipo")
@@ -133,9 +136,9 @@ def grupo_do_evento(ev: dict) -> str:
 
 
 def diagnosticar_parada(conversa: list[dict], proibidos: dict) -> dict:
-    """Decisão (c) da orquestradora: onde a conferência achou sobra, só em contagem, sem valor nem posição.
-    {"por_categoria": {categoria: {grupo: sobras}}, "no_enxuto": sobras}. O `no_enxuto` é o que sobraria nos eventos
-    do dossiê enxuto com os trechos (o que o juiz leria)."""
+    """Orchestrator decision (c): where the check found leftovers, as counts only, with no value or position.
+    {"por_categoria": {categoria: {grupo: sobras}}, "no_enxuto": sobras}. `no_enxuto` is what would remain in the
+    events of the slim dossier with the excerpts (what the judge would read)."""
     grupos = {"cabecalho": [conversa[0]]}
     for ev in conversa[1:]:
         grupos.setdefault(grupo_do_evento(ev), []).append(ev)
@@ -148,17 +151,17 @@ def diagnosticar_parada(conversa: list[dict], proibidos: dict) -> dict:
 
 def preparar_uma(arquivo: Path, proibidos: dict, numeros: list | None = None,
                  paradas: list | None = None) -> tuple[list[dict] | None, str, str | None]:
-    """(o `conversa/2` mascarado e enxuto, "gravada", o id cru da sessão) ou (None, o motivo, None). A conferência vale
-    sobre o que o juiz lê (`jp.enxugar` com os trechos); a conversa inteira não é gravada. O id cru só serve ao
-    HMAC do nome do arquivo e é lido antes da máscara. Nunca devolve texto de erro. Na conversa gravada, os números
-    da máscara vão a `numeros`; na parada pela conferência, o diagnóstico vai a `paradas`."""
+    """(the masked and slim `conversa/2`, "gravada", the raw session id) or (None, the reason, None). The check applies
+    to what the judge reads (`jp.enxugar` with the excerpts); the whole conversation is not saved. The raw id only
+    serves the HMAC of the file name and is read before the mask. It never returns error text. For a saved
+    conversation, the mask numbers go to `numeros`; for a stop by the check, the diagnosis goes to `paradas`."""
     try:
         bruta = extrator.ler_code(arquivo, estrito=True)
     except extrator.FormatoMudou:
         return None, "formato_mudou", None
-    except Exception as e:  # o tipo só (a mensagem pode trazer o id cru)
+    except Exception as e:  # the type only (the message may carry the raw id)
         return None, f"erro_na_extracao:{type(e).__name__}", None
-    try:  # D6 da 7a: o resto do preparo também pula e conta, só pelo tipo do erro
+    try:  # D6 of 7a: the rest of the preparation also skips and counts, by error type only
         sessao = bruta["cabecalho"]["chave"]["sessao_claude"]
         linhas = [bruta["cabecalho"]] + bruta["eventos"]
         fonte = {"tipo": "conversa_pronta", "adaptador": "arquivo", "versao_adaptador": extrator.VERSAO}
@@ -166,7 +169,7 @@ def preparar_uma(arquivo: Path, proibidos: dict, numeros: list | None = None,
                                                    "superficie": "code"})
         antes = conversa
         inteira = mascara.mascarar_conversa(conversa, nomes=proibidos["nomes"])
-        # decisão da orquestradora: grava e confere o que o juiz lê, a versão enxuta com os trechos
+        # orchestrator decision: saves and checks what the judge reads, the slim version with the excerpts
         conversa = [inteira[0]] + jp.enxugar(inteira[1:], True)
         if mascara.conferir(conversa, proibidos):
             if paradas is not None:
@@ -184,8 +187,8 @@ def preparar_uma(arquivo: Path, proibidos: dict, numeros: list | None = None,
 def selecionar(raiz: Path | None, saida: Path, proibidos: dict, sal: bytes, excluir_pastas: list[Path],
                de_pastas: list[Path], numeros: list | None = None,
                paradas: list | None = None) -> Counter:
-    """A contagem por motivo. Grava só o mascarado e conferido, pelo `conversa_id` (HMAC). Os números da máscara de
-    cada conversa gravada vão a `numeros`, e o diagnóstico de cada parada a `paradas`, na ordem, sem o nome dela."""
+    """The count per reason. Saves only what is masked and checked, by `conversa_id` (HMAC). The mask numbers of each
+    saved conversation go to `numeros`, and the diagnosis of each stop to `paradas`, in order, without its name."""
     excluir = {p.stem for pasta in excluir_pastas for p in pasta.glob("*.jsonl")}
     conta: Counter = Counter()
     conta["excluidas_pela_pasta"] = sum(1 for a in (sorted(raiz.glob("*/*.jsonl")) if raiz else [])
@@ -205,16 +208,16 @@ def selecionar(raiz: Path | None, saida: Path, proibidos: dict, sal: bytes, excl
     return conta
 
 
-# ------------------------------------------------------------------------------------------------ o gabarito da rodada
+# ------------------------------------------------------------------------------------------------ the run answer key
 
 DOMINIO_CASO = "caso"
-RESTO_DO_ID = re.compile(r"-[tfn][12]\b")  # o fim do id do caso, que diz o veredito esperado
+RESTO_DO_ID = re.compile(r"-[tfn][12]\b")  # the end of the case id, which states the expected verdict
 
 
 def gabarito_neutro(conversas: Path, sal: bytes, mapa: Path) -> int:
-    """D1 da 7a: copia as 60 conversas do `pessoas-v1` para `conversas/`, cada uma com um nome neutro (os 12 primeiros
-    hexadecimais do HMAC do id do caso com o sal da rodada), também no `sessao_claude` do cabeçalho. O mapa
-    {nome: caso}, que só o `pontuar` lê, vai a `mapa`, fora de git. Recusa a cópia que ainda traga o id do caso."""
+    """D1 of 7a: copies the 60 conversations from `pessoas-v1` to `conversas/`, each with a neutral name (the first 12
+    hex digits of the HMAC of the case id with the run salt), also in the header `sessao_claude`. The map
+    {nome: caso}, which only `pontuar` reads, goes to `mapa`, outside git. Refuses a copy that still carries the case id."""
     if relatorio.dentro_de_git(mapa):
         raise SystemExit("o mapa dos casos fica fora de git")
     nomes = {}
@@ -222,7 +225,7 @@ def gabarito_neutro(conversas: Path, sal: bytes, mapa: Path) -> int:
         nome = contrato._hmac(DOMINIO_CASO, c["caso"], sal)[:12]
         linhas = contrato.ler_jsonl(mp.GABARITO / c["arquivo"])
         linhas[0]["chave"]["sessao_claude"] = f"gabarito-{nome}"
-        # o id do caso também está nos ids fictícios (o `agent_id` dos subagentes, `ag-divide-t1-03`): vira o nome
+        # the case id is also in the fictitious ids (the subagents' `agent_id`, `ag-divide-t1-03`): it becomes the name
         linhas = [json.loads(json.dumps(l, ensure_ascii=False).replace(c["caso"], nome)) for l in linhas]
         bruto = json.dumps(linhas, ensure_ascii=False)
         if c["caso"] in bruto or RESTO_DO_ID.search(bruto):
@@ -236,15 +239,16 @@ def gabarito_neutro(conversas: Path, sal: bytes, mapa: Path) -> int:
     return len(nomes)
 
 
-# ------------------------------------------------------------------------------------------------ preparar e consolidar
+# ------------------------------------------------------------------------------------------------ prepare and consolidate
 
 ARQ_DOSSIES, ARQ_SEGUNDAS = "dossies.txt", "segundas.txt"
 SEM_SEGUNDA_NAO_CARREGA = "rodada sem segunda leitura: só para medição, não carrega"
 
 
 def preparar_todas(conversas: Path, saida: Path, juizes: int) -> Counter:
-    """Uma pasta P por conversa (`<saida>/<nome do arquivo>/`) e a lista dos dossiês em `<saida>/dossies.txt`, com o
-    caminho de cada P e a dimensão: é dela que a orquestradora monta os pedidos. A conversa já está mascarada."""
+    """One folder P per conversation (`<saida>/<nome do arquivo>/`) and the list of dossiers in `<saida>/dossies.txt`,
+    with the path of each P and the dimension: it is from this list that the orchestrator builds the requests. The
+    conversation is already masked."""
     conta, linhas = Counter(), []
     for arq in sorted(conversas.glob("*.jsonl")):
         P = saida / arq.stem
@@ -258,15 +262,15 @@ def preparar_todas(conversas: Path, saida: Path, juizes: int) -> Counter:
 
 
 def consolidar_todas(saida: Path, fechar: bool = False, sem_segunda: str | None = None) -> Counter:
-    """Consolida cada P de `saida`; as segundas leituras que faltam vão a `<saida>/segundas.txt`, como os dossiês.
-    Com `sem_segunda` (o motivo), nenhuma segunda leitura é pedida (a rodada de medição sob o teto)."""
+    """Consolidates each P of `saida`; the missing second readings go to `<saida>/segundas.txt`, like the dossiers.
+    With `sem_segunda` (the reason), no second reading is requested (the measurement run under the cap)."""
     conta, segundas = Counter(), []
     for P in mp._pastas_p(saida):
         r = jp.consolidar(P, fechar, sem_segunda=sem_segunda)
         conta[r["situacao"]] += 1
         segundas += [f"{d}\t{P.resolve()}" for d in r[jp.SEGUNDA]]
         if sem_segunda and r["situacao"] == "consolidado":
-            # 3e-r1: o que ficou fora por falta da segunda leitura, para o relatório da medição
+            # 3e-r1: what was left out for lack of the second reading, for the measurement report
             fora = [o for o in jp._ler_json(P / jp.ARQ_RESULTADO)["ocorrencias"] if not o["confirmada"]]
             conta["nao_confirmadas_sem_segunda"] += len(fora)
             conta["falsos_sem_segunda"] += sum(1 for o in fora if o["veredito"] == "false")
@@ -275,10 +279,10 @@ def consolidar_todas(saida: Path, fechar: bool = False, sem_segunda: str | None 
     return conta
 
 
-# ------------------------------------------------------------------------------------------------ exportar
+# ------------------------------------------------------------------------------------------------ exportar (export)
 
-# D117: a evidência e a justificativa de cada ocorrência, e o consolidado de uma P, moram no `modelo_juiz.py`, o
-# mesmo caminho do juiz sem sessão (fase 4); aqui ficam os nomes de antes
+# D117: the evidence and justification of each occurrence, and the consolidation of a P, live in `modelo_juiz.py`, the
+# same path as the session-less judge (phase 4); the earlier names stay here
 JUSTIFICATIVA_DO_CODIGO = mj.JUSTIFICATIVA_DO_CODIGO
 _cortar = mj._cortar
 textos_do_julgamento = mj.textos_do_julgamento
@@ -286,13 +290,13 @@ _textos_da_ocorrencia = mj._textos_da_ocorrencia
 
 
 def exportar(saida: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
-    """O `consolidado-pessoa/1` de todas as P consolidadas de `saida` (`modelo_juiz.linhas_da_pasta`, uma por P): a
-    linha da conversa e só as ocorrências confirmadas, com o texto só na evidência e na justificativa (D117; a conversa
-    já veio mascarada). O nome de cada P é o `conversa_id` (o HMAC); a que não for um HMAC, ou não estiver completa,
-    fica fora.
+    """The `consolidado-pessoa/1` of all consolidated P of `saida` (`modelo_juiz.linhas_da_pasta`, one per P): the
+    conversation row and only the confirmed occurrences, with text only in the evidence and the justification (D117;
+    the conversation already came masked). The name of each P is the `conversa_id` (the HMAC); one that is not an HMAC,
+    or is not complete, stays out.
 
-    3e-r1 (decisão C da orquestradora): o resultado consolidado com `sem_segunda` é só de medição e nunca carrega; o
-    exportar o recusa inteiro, e nada vai para as tabelas nem para o painel."""
+    3e-r1 (orchestrator decision C): a result consolidated with `sem_segunda` is for measurement only and never loads;
+    exportar refuses it entirely, and nothing goes to the tables or the dashboard."""
     linhas = []
     for P in mp._pastas_p(saida):
         try:
@@ -306,8 +310,8 @@ def exportar(saida: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
 
 
 def relatorios(consolidado: Path, pasta: Path) -> int:
-    """Um relatório da 1c por conversa do consolidado, numerados na ordem do arquivo (o nome não leva o HMAC). O
-    `relatorio.gravar` recusa pasta dentro de git."""
+    """One 1c report per consolidated conversation, numbered in file order (the name does not carry the HMAC).
+    `relatorio.gravar` refuses a folder inside git."""
     linhas = contrato.ler_jsonl(consolidado)
     comps = catalogo.carregar()
     ids = list(dict.fromkeys(l["conversa_id"] for l in linhas if l["tipo"] == "conversa"))
@@ -319,8 +323,8 @@ def relatorios(consolidado: Path, pasta: Path) -> int:
 
 def pontuar_na_tela(saidas: list[Path], consumo: Path | None, mapa: Path | None, resultado: Path | None,
                     fora_por_custo: list[str] | None = None) -> int:
-    """O placar do `medidor_pessoas.pontuar` e a recomendação da M1. Na tela, só nomes de behavior e números (e os
-    ids dos casos do gabarito cortados por custo, que são fictícios)."""
+    """The `medidor_pessoas.pontuar` scoreboard and the M1 recommendation. On screen, only behavior names and numbers
+    (and the ids of the answer key cases cut for cost, which are fictitious)."""
     if not saidas:
         raise SystemExit("medir --pontuar: dê ao menos uma --saida")
     raizes = {p.name: p for p in saidas}
@@ -351,7 +355,7 @@ def pontuar_na_tela(saidas: list[Path], consumo: Path | None, mapa: Path | None,
     return 0
 
 
-# ------------------------------------------------------------------------------------------------ a linha de comando
+# ------------------------------------------------------------------------------------------------ the command line
 
 def _agora() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -416,10 +420,10 @@ def main(argv: list[str] | None = None) -> int:
                            a.de_pasta, numeros, paradas)
         for motivo in sorted(conta):
             print(f"{motivo}: {conta[motivo]}")
-        for i, n in enumerate(numeros, 1):  # R5-2: só números, sem o nome da conversa
+        for i, n in enumerate(numeros, 1):  # R5-2: numbers only, without the conversation name
             print(f"conversa {i}: [pessoa-N] {n['pessoa_n']} ({n['pessoa_n_distintos']} distintos); "
                   f"nomes da lista achados {n['nomes_da_lista']}")
-        for i, p in enumerate(paradas, 1):  # decisão (c): só contagens, sem valor, posição nem nome da conversa
+        for i, p in enumerate(paradas, 1):  # decision (c): counts only, with no value, position or conversation name
             partes = [f"{cat} " + ", ".join(f"{g} {n}" for g, n in grupos.items() if n)
                       for cat, grupos in p["por_categoria"].items() if any(grupos.values())]
             print(f"parada {i}: {'; '.join(partes) or 'nenhuma categoria sozinha'}; no dossiê enxuto {p['no_enxuto']}")

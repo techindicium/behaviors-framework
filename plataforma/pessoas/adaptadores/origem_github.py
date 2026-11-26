@@ -1,15 +1,16 @@
-"""A origem da prática pela API REST do GitHub (exemplo da Instalação da Indicium; D115): a branch da prática do
-repositório do registro, só lendo, sem git no disco.
+"""The practice origin through the GitHub REST API (example from the Indicium Installation; D115): the practice branch
+of the registry repository, read-only, with no git on disk.
 
-A mesma leitura da origem da conduta (`plataforma/tabelas/adaptadores/github.py`), repetida aqui porque o módulo de
-pessoas não importa de lá (D-P1, D-P23), e reduzida ao que a `pratica.py` usa:
-- `GET /repos/<r>`, uma vez, antes de tudo (T6c): o 404 ou 403 é o token que não enxerga o repositório;
-- `GET /repos/<r>/git/ref/heads/<branch>`, `git/commits/<sha>`, `git/trees/<sha>?recursive=1` e `git/blobs/<sha>`;
-- `GET /repos/<r>/commits?sha=<branch>&per_page=100&page=<n>`: os autores da branch do projeto (a dona).
+The same reading as the conduct origin (`plataforma/tabelas/adaptadores/github.py`), repeated here because the people
+module does not import from there (D-P1, D-P23), and reduced to what `pratica.py` uses:
+- `GET /repos/<r>`, once, before anything else (T6c): a 404 or 403 means the token cannot see the repository;
+- `GET /repos/<r>/git/ref/heads/<branch>`, `git/commits/<sha>`, `git/trees/<sha>?recursive=1` and `git/blobs/<sha>`;
+- `GET /repos/<r>/commits?sha=<branch>&per_page=100&page=<n>`: the authors of the project branch (the owner).
 
-A árvore cortada falha alto, sem carga parcial. O token vem da variável de ambiente cujo nome se passa, lida a cada
-chamada, só com leitura do conteúdo; nunca vai para mensagem, log ou arquivo. Só `https://`, sem seguir
-redirecionamento; o transporte é injetável para o teste. A branch não tem padrão: vem da Instalação.
+A truncated tree fails loudly, with no partial load. The token comes from the environment variable whose name is
+passed, read on each call, with content read access only; it never goes into a message, log or file. Only `https://`,
+without following redirects; the transport is injectable for the test. The branch has no default: it comes from the
+Installation.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ SHA = re.compile(r"[0-9a-f]{40,64}")
 
 
 class ErroDaOrigem(Exception):
-    """A branch da prática não pôde ser lida. A mensagem é nossa e não traz token, conta nem caminho inteiro."""
+    """The practice branch could not be read. The message is ours and carries no token, account or full path."""
 
 
 class _SemRedirecionar(urllib.request.HTTPRedirectHandler):
@@ -116,7 +117,7 @@ class Origem:
         return sha_
 
     def autores(self, branch: str) -> list[dict]:
-        """[{login, nome}] dos commits da branch, do primeiro ao último, sem repetir. A branch que não existe: []."""
+        """[{login, nome}] of the branch commits, from first to last, without repeats. A branch that does not exist: []."""
         self.conferir_acesso()
         todos, anterior = [], None
         for pagina in range(1, MAXIMO_DE_PAGINAS + 1):
@@ -136,7 +137,7 @@ class Origem:
         else:
             raise ErroDaOrigem(f"os commits da branch passaram de {MAXIMO_DE_PAGINAS} páginas: nada foi carregado")
         saida = []
-        for a in reversed(todos):  # a API vem do mais novo ao mais velho
+        for a in reversed(todos):  # the API returns newest to oldest
             if a not in saida:
                 saida.append(a)
         return saida

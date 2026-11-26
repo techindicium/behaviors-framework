@@ -1,72 +1,72 @@
-# Os contratos do módulo de enablement de pessoas
+# The contracts of the people enablement module
 
-Contrato comum do conversor, da máscara, do juiz de pessoas, da regra do nível observado, do job e do relatório. Quem produz uma conversa, um julgamento ou uma linha para o job entrega **este** formato; quem lê, lê só este. Mudar um nome aqui é mudar todas as frentes. A conferência por código está em `contrato.py`.
+The shared contract of the converter, the mask, the people judge, the observed level rule, the job and the report. Whoever produces a conversation, a judgment or a row for the job delivers **this** format; whoever reads, reads only this one. Changing a name here means changing every workstream. The check in code is in `contrato.py`.
 
-Campos podem ser acrescentados; nenhum dos mínimos sai. Em todo arquivo: JSON Lines, UTF-8, fim de linha LF.
+Fields may be added; none of the minimum ones may be removed. In every file: JSON Lines, UTF-8, LF line endings.
 
-## `conversa/2`: uma conversa
+## `conversa/2`: a conversation
 
-O superconjunto do `conversa/1` (o contrato do juiz de conduta, em `ferramentas/juiz_medidor/FORMATO.md`). Tudo o que lá vale, aqui vale também: os tipos de evento, `mostrado`, "o pensamento nunca é fala", `cortado`, `faltou`, `lacunas`, `nivel_fonte` e a marca de redação. O juiz de conduta continua no `conversa/1`. O conversor `contrato.converter_1_2` não perde evento.
+The superset of `conversa/1` (the conduct judge's contract, in `ferramentas/juiz_medidor/FORMATO.md`). Everything that holds there holds here too: the event types, `mostrado`, "thinking is never speech", `cortado`, `faltou`, `lacunas`, `nivel_fonte` and the redaction mark. The conduct judge stays on `conversa/1`. The `contrato.converter_1_2` converter loses no event.
 
-### Cabeçalho (linha 1)
+### Header (line 1)
 
-| Campo | O que é |
+| Field | What it is |
 |---|---|
 | `esquema` | `"conversa/2"` |
 | `tipo` | `"cabecalho"` |
-| `chave` | a chave da D53, como no `conversa/1`. `superficie` é uma lista aberta: as do perfil do assistente (no padrão, `code`, `cowork`, `chat`, `api`; "Os perfis", abaixo), mais `outra` (e `sintetico` só em teste) |
-| `pessoa_id` | o pseudônimo, com 64 hexadecimais (`contrato.pessoa_id`), ou nulo. É nulo na sessão do BEP, porque ali nada sai da pasta e o plugin não calcula pseudônimo |
-| `aceite_ref` | opcional e ignorado: o módulo não tem aceite (2026-11-25). Um plugin consumidor (o BEP) pode mandar o dele; quando vem, só se confere o formato (`R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` ou `sintetico`), e nada vai às tabelas |
-| `fonte` | `{tipo, adaptador, versao_adaptador}`. O `tipo` é `telemetria`, `conversa_pronta`, `vereditos_prontos` ou `sintetico`. O nome da ferramenta só aparece em `adaptador` |
-| `contexto` | `{bep, degrau}`, e nada mais. `bep` vale `sim`, `nao` ou `desconhecido`; `degrau` é inteiro ou nulo e vem do projeto (o `degrau` do `sabatina.md`), nunca da conversa. A etapa não fica aqui: vai em cada evento |
-| `mascara` | `{versao, aplicada, tipos, contagem}`. `aplicada: false` até passar pela `mascara.py`. A `contagem` só tem números por tipo (`credencial`, `email`, `usuario`, `caminho_usuario`, `documento`, `numero_longo`, `nome`; versão `2` desde o retorno da 7a) |
-| `idioma` | `pt`, `en` ou `outro`, achado por código nas falas da pessoa (`contrato.detectar_idioma`) |
-| `subagentes`, `faltou`, `lacunas`, `avisos` | os mesmos do `conversa/1` |
+| `chave` | the D53 key, as in `conversa/1`. `superficie` is an open list: those of the assistant profile (by default, `code`, `cowork`, `chat`, `api`; "The profiles", below), plus `outra` (and `sintetico` only in tests) |
+| `pessoa_id` | the pseudonym, with 64 hexadecimal characters (`contrato.pessoa_id`), or null. It is null in the BEP session, because there nothing leaves the folder and the plugin does not compute a pseudonym |
+| `aceite_ref` | optional and ignored: the module has no consent acceptance (2026-11-25). A consuming plugin (the BEP) may send its own; when it comes, only the format is checked (`R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` or `sintetico`), and nothing goes to the tables |
+| `fonte` | `{tipo, adaptador, versao_adaptador}`. The `tipo` is `telemetria`, `conversa_pronta`, `vereditos_prontos` or `sintetico`. The tool name only appears in `adaptador` |
+| `contexto` | `{bep, degrau}`, and nothing else. `bep` is `sim`, `nao` or `desconhecido`; `degrau` is an integer or null and comes from the project (the `degrau` of `sabatina.md`), never from the conversation. The step is not here: it goes in each event |
+| `mascara` | `{versao, aplicada, tipos, contagem}`. `aplicada: false` until it goes through `mascara.py`. `contagem` only has numbers per type (`credencial`, `email`, `usuario`, `caminho_usuario`, `documento`, `numero_longo`, `nome`; version `2` since the 7a feedback) |
+| `idioma` | `pt`, `en` or `outro`, detected by code in the person's messages (`contrato.detectar_idioma`) |
+| `subagentes`, `faltou`, `lacunas`, `avisos` | the same as in `conversa/1` |
 
-O `origem` do `conversa/1` sai; o leitor de origem passa a `fonte.adaptador`.
+The `origem` from `conversa/1` is removed; the origin reader moves to `fonte.adaptador`.
 
-**A conferência depois da máscara** (retorno da 7a na 1b, M2). Uma conversa real só é lida depois de passar por
-duas barreiras:
-1. a máscara (`mascara.mascarar_conversa`);
-2. a conferência (`mascara.conferir(conversa, proibidos)`). Ela procura no resultado inteiro uma lista local de
-   valores que não podem sobrar, sem caixa nem acento e também dentro de identificadores, e devolve **só a
-   contagem**.
+**The check after the mask** (7a feedback on 1b, M2). A real conversation is only read after passing
+two barriers:
+1. the mask (`mascara.mascarar_conversa`);
+2. the check (`mascara.conferir(conversa, proibidos)`). It searches the whole result for a local list of
+   values that must not remain, ignoring case and accents and also inside identifiers, and returns **only the
+   count**.
 
-Com qualquer sobra, quem chama (o `rodar.py selecionar`, da 1d) **para, não grava nada e imprime só a contagem**, sem
-o valor nem a sessão.
+With any leftover, the caller (`rodar.py selecionar`, from 1d) **stops, writes nothing and prints only the count**, without
+the value or the session.
 
-A lista é um JSON com as chaves `nomes`, `usuarios`, `emails` e `organizacoes`, cada uma uma lista de textos. Ela fica
-fora do git; na fase 1, em `construcao-pmo/marcos/M26/fase1-local/valores-proibidos.json`, escrita pela
-orquestradora. Os testes usam uma lista fictícia. Sem a lista, a conversa real não se lê.
+The list is a JSON with the keys `nomes`, `usuarios`, `emails` and `organizacoes`, each a list of strings. It stays
+outside git; in phase 1, in `construcao-pmo/marcos/M26/fase1-local/valores-proibidos.json`, written by the
+orchestrator. The tests use a fictitious list. Without the list, the real conversation is not read.
 
-Na Instalação (crítica da fase 7), a lista é a `mascara.lista_local` da configuração. A verificação real da skill
-`configurar` a lê da máquina de quem configura; o job lê a cópia dela num volume (`--lista-local`,
-`fontes/configuracao.ler_lista_local`). Nos dois, os `nomes` vão à máscara e a lista inteira à conferência da coleta
-(`config['nomes']` e `config['proibidos']`): a conversa com uma sobra fica fora e é contada em `sobras_da_mascara`. A
-verificação real confere também as identidades da pessoa (o e-mail inteiro, a parte antes da arroba e as outras).
+In the Installation (phase 7 review), the list is the `mascara.lista_local` of the configuration. The real verification of the
+`configurar` skill reads it from the configurer's machine; the job reads its copy in a volume (`--lista-local`,
+`fontes/configuracao.ler_lista_local`). In both, the `nomes` go to the mask and the whole list to the collection check
+(`config['nomes']` and `config['proibidos']`): a conversation with a leftover stays out and is counted in `sobras_da_mascara`. The
+real verification also checks the person's identities (the full e-mail, the part before the at sign and the other ones).
 
-A máscara também passa pelos campos `ferramenta`, `nome` e `agente` (o nome comum volta igual), e troca o
-`fonte.uuid` que não é um UUID (na telemetria, a referência ao arquivo de origem, `<caminho>:<linha>`, que pode ter o
-e-mail na pasta) por `ref-<n>`, um número por conversa.
+The mask also goes over the `ferramenta`, `nome` and `agente` fields (a common name comes back unchanged), and replaces
+a `fonte.uuid` that is not a UUID (in telemetry, the reference to the source file, `<caminho>:<linha>`, which may have the
+e-mail in the folder) with `ref-<n>`, one number per conversation.
 
-**Os mesmos `nomes` vão à máscara** (`Mascara(nomes)` e `mascarar_conversa(linhas, nomes)`). Ela troca o nome inteiro e
-cada parte dele sozinha ("Carla", ou "Mendes", de "Carla Mendes"), com o mesmo `[pessoa-N]`. A conferência procura cada
-parte com 3 letras ou mais, como palavra; com 4 ou mais, também dentro de outras palavras. Usuários, e-mails e
-organizações são comparados sem separador (rodada 2 da 7a, R2-1).
+**The same `nomes` go to the mask** (`Mascara(nomes)` and `mascarar_conversa(linhas, nomes)`). It replaces the full name and
+each part of it on its own ("Carla", or "Mendes", from "Carla Mendes"), with the same `[pessoa-N]`. The check searches for each
+part with 3 letters or more, as a word; with 4 or more, also inside other words. Users, e-mails and
+organizations are compared without separators (round 2 of 7a, R2-1).
 
-### Eventos
+### Events
 
-Os mesmos tipos e campos do `conversa/1`, com quatro mudanças:
-- **`agente`:** o `condutor` passa a `assistente`, e os tipos de subagente ficam como estão. Numa conversa sem o BEP, `condutor` enganaria;
-- **`etapa`, em todo evento:** de 1 a 6, ou nula. A regra está abaixo;
-- **o evento novo `decisao_permissao`:** `{ferramenta, decisao, tool_use_id}`, com `decisao` igual a `aceitou`, `recusou` ou `automatica`. Nenhuma fonte o traz hoje: sem ele, o modo de falha que pede a aprovação sai `na` (`nao_julgavel`);
-- **`mensagem_pessoa.anexos`:** uma lista de `{tipo, quantos}`, com o tipo `documento`, `imagem`, `planilha` ou `outro`. Nunca leva o conteúdo nem o nome do arquivo.
+The same types and fields as `conversa/1`, with four changes:
+- **`agente`:** `condutor` becomes `assistente`, and the subagent types stay as they are. In a conversation without the BEP, `condutor` would be misleading;
+- **`etapa`, in every event:** from 1 to 6, or null. The rule is below;
+- **the new event `decisao_permissao`:** `{ferramenta, decisao, tool_use_id}`, with `decisao` equal to `aceitou`, `recusou` or `automatica`. No source provides it today: without it, the failure mode that asks for approval comes out `na` (`nao_julgavel`);
+- **`mensagem_pessoa.anexos`:** a list of `{tipo, quantos}`, with type `documento`, `imagem`, `planilha` or `outro`. It never carries the content or the file name.
 
-### A etapa (D84)
+### The step (D84)
 
-Cada evento leva a etapa da **última skill de etapa do plugin consumidor chamada até ele, inclusive o evento da própria chamada**. As skills, o prefixo e a skill que zera vêm do perfil do consumidor (`perfis/consumidor.json`, "Os perfis", abaixo); sem consumidor, nenhum evento tem etapa. No perfil padrão, o do BEP:
+Each event carries the step of **the last step skill of the consuming plugin called up to it, including the event of the call itself**. The skills, the prefix and the resetting skill come from the consumer profile (`perfis/consumidor.json`, "The profiles", below); without a consumer, no event has a step. In the default profile, the BEP's:
 
-| Skill | Etapa |
+| Skill | Step |
 |---|---|
 | `iniciar` | 1 |
 | `entender` | 2 |
@@ -74,202 +74,202 @@ Cada evento leva a etapa da **última skill de etapa do plugin consumidor chamad
 | `construir` | 4 |
 | `validar` | 5 |
 | `publicar` | 6 |
-| `retomar` | zera: o evento dele e os seguintes ficam sem etapa até a próxima skill de etapa |
+| `retomar` | resets: its event and the following ones have no step until the next step skill |
 
-- **O que conta como chamada:**
-  - o evento `skill` do assistente principal (`agent_id` nulo), com `nome` `bep:<skill>` ou só `<skill>`. No Code, o nome vem com o prefixo, como na ferramenta Skill; no Cowork, o nome é A_CONFIRMAR;
-  - a `mensagem_pessoa` `via: chat` cujo texto começa por `/bep:<skill>`. É o comando digitado, que no Code não gera evento `skill`.
+- **What counts as a call:**
+  - the `skill` event of the main assistant (`agent_id` null), with `nome` `bep:<skill>` or just `<skill>`. In Code, the name comes with the prefix, as in the Skill tool; in Cowork, the name is A_CONFIRMAR;
+  - the `mensagem_pessoa` `via: chat` whose text starts with `/bep:<skill>`. It is the typed command, which in Code does not generate a `skill` event.
 
-  Skill com outro prefixo (`outro:planejar`) não conta.
-- **Skill chamada por subagente não muda a etapa.** Os eventos do subagente levam a etapa corrente do assistente principal.
-- **Antes da primeira skill de etapa,** o evento fica sem etapa.
-- **Com `contexto.bep` diferente de `sim`,** todo evento fica sem etapa.
-- **O lado seguro** (o evento sem etapa conta como conduzido) é do juiz de pessoas, com a regra `catalogo.conduzida`, e não deste contrato.
+  A skill with another prefix (`outro:planejar`) does not count.
+- **A skill called by a subagent does not change the step.** The subagent's events carry the main assistant's current step.
+- **Before the first step skill,** the event has no step.
+- **With `contexto.bep` other than `sim`,** no event has a step.
+- **The safe side** (an event without a step counts as guided) belongs to the people judge, with the `catalogo.conduzida` rule, and not to this contract.
 
-## `julgamento-pessoa/1`: o JSON de um juiz sobre um dossiê
+## `julgamento-pessoa/1`: the JSON of a judge on a dossier
 
-Fica só na pasta do projeto (na sessão) ou na pasta local da fase 1. Nunca vai a git, tabela nem registro.
+It stays only in the project folder (in the session) or in the phase 1 local folder. It never goes to git, a table or the registry.
 
-- **Cabeçalho:**
+- **Header:**
   - `esquema`: `"julgamento-pessoa/1"`;
-  - `conversa`: o id local da conversa;
-  - `dimensao`: `delegar`, `descrever`, `verificar`, `responder` ou `todas`;
-  - `leitura`: `primeira` ou `segunda`;
-  - `versao_catalogo` e `versao_juiz`;
-  - `julgamentos`: a lista dos itens, um por behavior do dossiê, nem a mais nem a menos.
-- **Itens:** só `comportamento`, `achado` e `ocorrencias` (ao menos uma; no `na`, onde o julgamento parou). Cada ocorrência leva só:
+  - `conversa`: the local id of the conversation;
+  - `dimensao`: `delegar`, `descrever`, `verificar`, `responder` or `todas`;
+  - `leitura`: `primeira` or `segunda`;
+  - `versao_catalogo` and `versao_juiz`;
+  - `julgamentos`: the list of items, one per behavior of the dossier, no more and no fewer.
+- **Items:** only `comportamento`, `achado` and `ocorrencias` (at least one; in `na`, where the judgment stopped). Each occurrence carries only:
   - `responsavel: "pessoa"`;
-  - `veredito`: `true`, `false` ou `na`;
-  - `ref`: o id do evento;
-  - `ato_ref`: o evento do ato da pessoa (a fala dela, a resposta a um widget ou a decisão de permissão), obrigatório em `false`, e é a primeira citação;
-  - `clausula`: o texto literal do catálogo, obrigatório em `false`, com 20 caracteres ou mais, de dentro de um item de "Modos de falha" ou de "Limites" (aspas, travessões e negrito não contam);
-  - `motivo_na`: `escopo`, `sem_gatilho`, `lacuna` ou `nao_julgavel`, obrigatório em `na` e proibido fora dele;
-  - `citacoes`: `[{ref, trecho_literal}]`, cada trecho com até 200 caracteres e de dentro do texto do evento da `ref`.
+  - `veredito`: `true`, `false` or `na`;
+  - `ref`: the event id;
+  - `ato_ref`: the event of the person's act (their message, the answer to a widget or the permission decision), required in `false`, and it is the first quote;
+  - `clausula`: the literal text of the catalog, required in `false`, with 20 characters or more, from within an item of "Failure modes" or "Limits" (quotes, dashes and bold do not count);
+  - `motivo_na`: `escopo`, `sem_gatilho`, `lacuna` or `nao_julgavel`, required in `na` and forbidden outside it;
+  - `citacoes`: `[{ref, trecho_literal}]`, each excerpt with up to 200 characters and from within the text of the `ref` event.
 
-A validação é a do `juiz_pessoas.validar_arquivo`. O erro diz onde está o problema (o behavior, a ocorrência, o evento e a linha), nunca o texto.
+Validation is done by `juiz_pessoas.validar_arquivo`. The error says where the problem is (the behavior, the occurrence, the event and the line), never the text.
 
-## `consolidado-pessoa/1`: o que o job carrega
+## `consolidado-pessoa/1`: what the job loads
 
-JSON Lines, uma linha por item, com dois tipos. Sai do `rodar.py exportar` (ou do `fontes/sintetico.py`) e só leva números, códigos e pseudônimos. **O `contrato.validar_consolidado` recusa:**
-- toda chave fora da lista. Isso pega `texto`, `achado`, `trecho_literal`, `trecho`, `clausula` em texto, `citacoes`, `nome`, `identificador`, `email`, `sessao` e `conteudo`;
-- todo valor fora do formato. Cada código tem o seu formato, e nenhum aceita o UUID de uma sessão, um nome de usuário
-  ou um apelido (retorno da 7a na 1b).
+JSON Lines, one line per item, with two types. It comes out of `rodar.py exportar` (or `fontes/sintetico.py`) and carries only numbers, codes and pseudonyms. **`contrato.validar_consolidado` rejects:**
+- every key outside the list. This catches `texto`, `achado`, `trecho_literal`, `trecho`, `clausula` as text, `citacoes`, `nome`, `identificador`, `email`, `sessao` and `conteudo`;
+- every value outside the format. Each code has its own format, and none accepts the UUID of a session, a user name
+  or a nickname (7a feedback on 1b).
 
-**Linha `tipo: conversa`**. Todo campo é obrigatório, menos os marcados "opcional".
+**Row `tipo: conversa`**. Every field is required, except those marked "optional".
 
-| Campo | Formato |
+| Field | Format |
 |---|---|
 | `esquema` | `"consolidado-pessoa/1"` |
-| `conversa_id` | 64 hexadecimais: o HMAC de `conversa:<id da sessão>` com o sal (`contrato.conversa_id`; o do `pessoa_id` é de `pessoa:<identificador>`) |
-| `pessoa_id` | 64 hexadecimais |
-| `aceite_ref` | opcional e ignorado (o módulo não tem aceite, 2026-11-25): nulo ou, quando um plugin consumidor manda o dele, `R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` ou `sintetico`. Nunca vai às tabelas. A tabela `pessoa` leva o que vem do cadastro (§6.1: `time_id`, `observada_desde`, `origem_cadastro`) |
-| `superficie` | a lista do `conversa/2` |
-| `fonte_tipo` | a lista do `conversa/2` |
-| `adaptador` | um `NOME` de `fontes/` (`contrato.ADAPTADORES`: `arquivo`, `sintetico`, `telemetria`), ou nulo (opcional) |
+| `conversa_id` | 64 hexadecimal characters: the HMAC of `conversa:<id da sessão>` with the salt (`contrato.conversa_id`; the one for `pessoa_id` is of `pessoa:<identificador>`) |
+| `pessoa_id` | 64 hexadecimal characters |
+| `aceite_ref` | optional and ignored (the module has no consent acceptance, 2026-11-25): null or, when a consuming plugin sends its own, `R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` or `sintetico`. It never goes to the tables. The `pessoa` table carries what comes from the roster (§6.1: `time_id`, `observada_desde`, `origem_cadastro`) |
+| `superficie` | the list from `conversa/2` |
+| `fonte_tipo` | the list from `conversa/2` |
+| `adaptador` | a `NOME` from `fontes/` (`contrato.ADAPTADORES`: `arquivo`, `sintetico`, `telemetria`), or null (optional) |
 | `contexto_bep` | `sim`, `nao`, `desconhecido` |
-| `degrau` | inteiro de 1 em diante, ou nulo |
-| `eventos` | inteiro |
-| `dimensoes_com_gatilho` | lista sem repetição de `delegar`, `descrever`, `verificar`, `responder` |
-| `julgado_em` | data e hora UTC, `AAAA-MM-DDTHH:MM:SSZ` |
-| `dia` | `AAAA-MM-DD`, o dia da conversa (a janela do nível observado sai daqui) |
-| `versao_catalogo` | 12 hexadecimais (`catalogo.versao_catalogo`) |
-| `versao_juiz` | `<prefixo>-<versão>`, com o prefixo de `contrato.PREFIXOS_VERSAO_JUIZ` (`sintetico`, `pessoas`) e a versão numérica (`pessoas-1.0`). A 1d fixa o do motor |
-| `juizes` | `1` ou `4` |
+| `degrau` | integer from 1 up, or null |
+| `eventos` | integer |
+| `dimensoes_com_gatilho` | list without repetition of `delegar`, `descrever`, `verificar`, `responder` |
+| `julgado_em` | UTC date and time, `AAAA-MM-DDTHH:MM:SSZ` |
+| `dia` | `AAAA-MM-DD`, the day of the conversation (the observed level window comes from here) |
+| `versao_catalogo` | 12 hexadecimal characters (`catalogo.versao_catalogo`) |
+| `versao_juiz` | `<prefixo>-<versão>`, with the prefix from `contrato.PREFIXOS_VERSAO_JUIZ` (`sintetico`, `pessoas`) and the numeric version (`pessoas-1.0`). 1d sets the engine's |
+| `juizes` | `1` or `4` |
 | `estado` | `julgada`, `nao_confiavel`, `erro` |
-| `nivel_fonte` | `N0` a `N3` (opcional) |
-| `idioma` | `pt`, `en`, `outro` (opcional) |
+| `nivel_fonte` | `N0` to `N3` (optional) |
+| `idioma` | `pt`, `en`, `outro` (optional) |
 
-**Linha `tipo: ocorrencia`**. A chave é (`conversa_id`, `behavior`, `n`).
+**Row `tipo: ocorrencia`**. The key is (`conversa_id`, `behavior`, `n`).
 
-| Campo | Formato |
+| Field | Format |
 |---|---|
-| `esquema`, `conversa_id`, `pessoa_id` | como na conversa; a conversa tem de estar no mesmo arquivo, com o mesmo `pessoa_id` |
+| `esquema`, `conversa_id`, `pessoa_id` | as in the conversation; the conversation must be in the same file, with the same `pessoa_id` |
 | `behavior` | `pessoa-...` |
-| `dimensao` | a do behavior |
-| `n` | o número da ocorrência do behavior na conversa, de 1 em diante |
+| `dimensao` | the behavior's |
+| `n` | the number of the behavior's occurrence in the conversation, from 1 up |
 | `veredito` | `true`, `false`, `na` |
-| `motivo_na` | só em `na`, e aí obrigatório: `escopo`, `sem_gatilho`, `lacuna`, `nao_julgavel`, `desacordo` (o `na` que a segunda leitura gera quando discorda da primeira; o juiz não o escreve no `julgamento-pessoa/1`, a consolidação o põe) |
-| `clausula_id` | obrigatório em `false`: a seção e o número do modo de falha (`modos-de-falha:2`), nunca o texto |
-| `ref` | o id do evento (`E0012`) |
-| `etapa` | 1 a 6 ou nulo |
-| `conduzida`, `confirmada` | lógicos. O job só grava em `person_behavior_observation` a ocorrência confirmada |
-| `julgado_por` | `codigo` ou `modelo` (opcional) |
-| `evidencia` | D117 (opcional): a primeira citação literal da ocorrência que dá o veredito (no `false`, o ato da pessoa), até 200 caracteres, da conversa já mascarada. Nula, ou ausente, no `na` que o código marca. Sai do `rodar.exportar`, que a relê do `julgamento.json`; o `resultado.json` não a guarda |
-| `justificativa` | D117 (opcional): o `achado` do julgamento do behavior, até 1000 caracteres; no `na` que o código marca, o motivo fixo. O job mascara os dois textos de novo e tira o que tem termo proibido |
+| `motivo_na` | only in `na`, and required there: `escopo`, `sem_gatilho`, `lacuna`, `nao_julgavel`, `desacordo` (the `na` that the second reading generates when it disagrees with the first; the judge does not write it in `julgamento-pessoa/1`, the consolidation adds it) |
+| `clausula_id` | required in `false`: the section and the number of the failure mode (`modos-de-falha:2`), never the text |
+| `ref` | the event id (`E0012`) |
+| `etapa` | 1 to 6 or null |
+| `conduzida`, `confirmada` | booleans. The job only writes the confirmed occurrence to `person_behavior_observation` |
+| `julgado_por` | `codigo` or `modelo` (optional) |
+| `evidencia` | D117 (optional): the first literal quote of the occurrence that supports the verdict (in `false`, the person's act), up to 200 characters, from the already masked conversation. Null, or absent, in the `na` that the code marks. It comes out of `rodar.exportar`, which rereads it from `julgamento.json`; `resultado.json` does not keep it |
+| `justificativa` | D117 (optional): the `achado` of the behavior's judgment, up to 1000 characters; in the `na` that the code marks, the fixed reason. The job masks both texts again and removes whatever has a forbidden term |
 
-## `pratica/1`: o `.bep-perfil/pratica.jsonl` da pessoa
+## `pratica/1`: the person's `.bep-perfil/pratica.jsonl`
 
-Uma linha por ocorrência de um behavior julgado numa conversa (o grão da `person_behavior_observation`, que o `nivel_observado` conta), sem trecho nem achado. Sai do `juiz_pessoas.py consolidar --sessao`, em `P/pratica.jsonl`. A regra do nível observado lê este formato na sessão, e lê as linhas de `person_behavior_observation` no módulo.
+One line per occurrence of a behavior judged in a conversation (the grain of `person_behavior_observation`, which `nivel_observado` counts), with no excerpt or finding. It comes out of `juiz_pessoas.py consolidar --sessao`, in `P/pratica.jsonl`. The observed level rule reads this format in the session, and reads the `person_behavior_observation` rows in the module.
 
-| Campo | O que é |
+| Field | What it is |
 |---|---|
 | `esquema` | `"pratica/1"` |
-| `em` | data e hora UTC do fecho |
-| `conversa` | o `sessao_claude` da conversa julgada, que é o nome da pasta `<P>`; o `preparar --projeto` e o `consolidar --sessao` o tiram do nome da `<P>`, e é por ele que o `julgadas` do perfil casa a conversa com a `<P>` (sem isso, a prática contaria duas vezes) |
-| `projeto` | o id do projeto |
-| `behavior`, `dimensao`, `veredito`, `clausula_id`, `ref` | como no consolidado |
-| `conduzida`, `confirmada` | lógicos |
-| `gatilho` | verdadeiro em `true` e `false` |
-| `versao_catalogo`, `versao_juiz` | versões |
-| `juizes` | `1` ou `4` |
-| `n`, `motivo_na`, `etapa` | opcionais no esquema, como no consolidado; o `consolidar` grava os três |
+| `em` | UTC date and time of the closing |
+| `conversa` | the `sessao_claude` of the judged conversation, which is the name of the `<P>` folder; `preparar --projeto` and `consolidar --sessao` take it from the name of `<P>`, and it is through it that the profile's `julgadas` matches the conversation to `<P>` (without it, the practice would be counted twice) |
+| `projeto` | the project id |
+| `behavior`, `dimensao`, `veredito`, `clausula_id`, `ref` | as in the consolidated file |
+| `conduzida`, `confirmada` | booleans |
+| `gatilho` | true in `true` and `false` |
+| `versao_catalogo`, `versao_juiz` | versions |
+| `juizes` | `1` or `4` |
+| `n`, `motivo_na`, `etapa` | optional in the schema, as in the consolidated file; `consolidar` writes all three |
 
-O esquema JSON é o `bep/esquemas/pratica/1.schema.json` (2a, fatia 15). O `projeto` é texto obrigatório nele; na fase 1, sem projeto, o `pratica.jsonl` sai com `projeto` nulo e fica só em `fase1-local/`, fora do registro. O teste confere as linhas contra uma cópia do esquema (`testes/fixtures/pessoas/pratica-1.schema.json`).
+The JSON schema is `bep/esquemas/pratica/1.schema.json` (2a, slice 15). `projeto` is required text in it; in phase 1, without a project, `pratica.jsonl` comes out with `projeto` null and stays only in `fase1-local/`, outside the registry. The test checks the lines against a copy of the schema (`testes/fixtures/pessoas/pratica-1.schema.json`).
 
-**Conversa julgada, para o nível observado** (E4 da 7a): é a conversa com pelo menos uma linha na janela, **qualquer que seja a linha**: conta também a só com linhas `conduzida`, a só com behavior `em_calibracao` e a só com `na`. É essa contagem, com as semanas, que decide entre `completa` e `parcial`. **Os dois lados contam a mesma janela:** na sessão, pelas linhas do `pratica/1` (que traz também as não confirmadas); no módulo, pela `judged_conversation` da pessoa, mesmo a conversa sem nenhuma ocorrência confirmada na `person_behavior_observation` (o `job.py` passa essas linhas ao `nivel_observado.calcular`, no parâmetro `conversas`). Já o gatilho, o contado e o praticado de cada behavior usam só as linhas confirmadas, não conduzidas, de behavior `medido`, com `true` ou `false` (`nivel_observado.py`).
+**Judged conversation, for the observed level** (E4 of 7a): it is a conversation with at least one line in the window, **whatever the line**: one with only `conduzida` lines, one with only `em_calibracao` behaviors and one with only `na` also count. It is this count, together with the weeks, that decides between `completa` and `parcial`. **Both sides count the same window:** in the session, through the `pratica/1` lines (which also include the unconfirmed ones); in the module, through the person's `judged_conversation`, even a conversation with no confirmed occurrence in `person_behavior_observation` (`job.py` passes these rows to `nivel_observado.calcular`, in the `conversas` parameter). The trigger, the counted and the practiced of each behavior, on the other hand, use only the confirmed, non-guided lines of a `medido` behavior, with `true` or `false` (`nivel_observado.py`).
 
-**A oportunidade sustentada vale só no behavior contado** (N1 da 7a, decisão da orquestradora). Isso **aperta a letra da §3.1 da spec**, que não pedia amostra: a sustentada só existe com a mesma amostra mínima do contado (gatilho em 3 conversas na `completa`, em 2 na `parcial`). Um `false` isolado, de um behavior sem amostra para contar, não derruba o nível: o caso 3 da spec, com V `false` na única conversa dele, continua 1.
+**Sustained missed opportunity only applies to a counted behavior** (N1 of 7a, orchestrator's decision). This **tightens the letter of §3.1 of the spec**, which did not require a sample: the sustained one only exists with the same minimum sample as the counted one (trigger in 3 conversations in `completa`, in 2 in `parcial`). An isolated `false`, of a behavior without a sample to count, does not bring the level down: case 3 of the spec, with V `false` in its only conversation, stays at 1.
 
-**Cada fonte da carga substitui o que trouxe antes** (C1 da 7a): a `judged_conversation` guarda a fonte (`load_source`), e a conversa que não vem mais na entrada sai da `judged_conversation`, da `person_behavior_observation` e do nível observado (o nível de quem perdeu conversa é recalculado no `em`; o histórico dela, nos dias anteriores, sai). A pessoa sem nenhuma conversa julgada sai da `person`. Retirar uma conversa ou uma pessoa é mandar a entrada sem ela. Na carga, a conversa repetida sai inteira (as duas linhas, `conversa_repetida`), e a ocorrência cujo par (behavior, dimensão) não está no catálogo é recusada (`behavior_fora_do_catalogo`).
+**Each load source replaces what it brought before** (C1 of 7a): `judged_conversation` keeps the source (`load_source`), and a conversation that no longer comes in the input leaves `judged_conversation`, `person_behavior_observation` and the observed level (the level of whoever lost a conversation is recalculated at `em`; its history, on the previous days, is removed). A person with no judged conversation leaves `person`. Removing a conversation or a person means sending the input without it. In the load, a repeated conversation is removed entirely (both lines, `conversa_repetida`), and an occurrence whose (behavior, dimension) pair is not in the catalog is rejected (`behavior_fora_do_catalogo`).
 
-**As fontes da carga** (`load_source`): `sintetico` e `entrada` substituem; `manual` (o consolidado que a sessão exportou), `pratica` (D115) e `juiz` (fase 4: o que o juiz sem sessão julgou na própria carga, com `modelo.modo: api`) são incrementais, e o par de versões já carregado não volta. A linha da fonte `juiz` é o mesmo `consolidado-pessoa/1` da exportação da sessão (`modelo_juiz.linhas_da_pasta`), com `julgado_em` na hora da carga.
+**The load sources** (`load_source`): `sintetico` and `entrada` replace; `manual` (the consolidated file the session exported), `pratica` (D115) and `juiz` (phase 4: what the sessionless judge judged in the load itself, with `modelo.modo: api`) are incremental, and a version pair already loaded does not come back. The row from the `juiz` source is the same `consolidado-pessoa/1` as the session export (`modelo_juiz.linhas_da_pasta`), with `julgado_em` at the load time.
 
-## `retrato-pessoa/1`: o retrato de uma pessoa
+## `retrato-pessoa/1`: a person's portrait
 
-O que a pessoa vê de si, sem agregado e sem comparação com colegas. Na fase 1, o relatório o grava fora do git.
+What the person sees of themselves, with no aggregate and no comparison with colleagues. In phase 1, the report writes it outside git.
 
-- **Cabeçalho:**
+- **Header:**
   - `esquema`: `"retrato-pessoa/1"`;
-  - `janela`: `{inicio, fim}`, com 90 dias por padrão;
+  - `janela`: `{inicio, fim}`, with 90 days by default;
   - `versao_catalogo`.
 - **`nivel_observado`:** `{valor, situacao, calculado_em, regra_versao, gabarito_nao_validado}`.
-  - `valor`: `1`, `2` ou nulo ("sem evidência");
-  - `situacao`: `completa`, `parcial`, `poucos_dados` ou `sem_medidos`;
-  - `gabarito_nao_validado`: lógico, verdadeiro quando algum behavior `medido` do catálogo tem `gabarito: nao_validado` (o `medido` provisório conta como `medido`). O retrato em Markdown põe "(gabarito não validado)" ao lado do valor (E5 da 7a).
-- **`comportamentos`:** um item por behavior, com:
-  - `behavior`, `dimensao` e `estado` (`medido` ou `em_calibracao`), mais a marca do gabarito quando ela existe;
-  - `conversas_com_gatilho`, `praticou`, `oportunidade` e `conduzidas` (as conduzidas contam à parte);
-  - `taxa`: praticou / (praticou + oportunidade). Só existe para o behavior `medido`: o behavior em calibração mostra as contagens com o rótulo "em calibração: não decide nada";
-  - `oportunidades`: `[{clausula_id, dia, superficie, ref}]`, nunca o trecho.
-- **`dimensoes`:** a mesma taxa, somada pelas dimensões do catálogo.
-- **`cobertura`:** quantas conversas entraram, de quais fontes, e quantas ficaram de fora como não confiáveis.
-- **`acessos`:** `[{em, motivo, leitor_papel}]`, sem o identificador de quem leu. Fica vazio até a Plataforma.
+  - `valor`: `1`, `2` or null ("no evidence");
+  - `situacao`: `completa`, `parcial`, `poucos_dados` or `sem_medidos`;
+  - `gabarito_nao_validado`: boolean, true when some `medido` behavior of the catalog has `gabarito: nao_validado` (a provisional `medido` counts as `medido`). The Markdown portrait puts "(gold set not validated)" next to the value (E5 of 7a).
+- **`comportamentos`:** one item per behavior, with:
+  - `behavior`, `dimensao` and `estado` (`medido` or `em_calibracao`), plus the gold set mark when it exists;
+  - `conversas_com_gatilho`, `praticou`, `oportunidade` and `conduzidas` (guided ones are counted separately);
+  - `taxa`: practiced / (practiced + missed opportunity). It only exists for a `medido` behavior: a behavior in calibration shows the counts with the label "in calibration: decides nothing";
+  - `oportunidades`: `[{clausula_id, dia, superficie, ref}]`, never the excerpt.
+- **`dimensoes`:** the same rate, summed by the catalog's dimensions.
+- **`cobertura`:** how many conversations entered, from which sources, and how many were left out as unreliable.
+- **`acessos`:** `[{em, motivo, leitor_papel}]`, without the identifier of who read it. It stays empty until the Platform.
 
-**O retrato nunca leva:** nível do BEP, nome, `pessoa_id`, trecho, achado nem agregado.
+**The portrait never carries:** BEP level, name, `pessoa_id`, excerpt, finding or aggregate.
 
-## A ocorrência da descoberta (`new_behavior_observation`, D118)
+## The discovery occurrence (`new_behavior_observation`, D118)
 
-A linha de cada candidato da descoberta cega numa conversa. É individual, como a `judged_conversation`. Desde a D118 (decisão do produto, em continuidade à D117), ela leva mais três colunas:
+The row of each blind discovery candidate in a conversation. It is individual, like `judged_conversation`. Since D118 (a product decision, following D117), it carries three more columns:
 
-| Coluna | O que é |
+| Column | What it is |
 |---|---|
-| `team_id_at_time` | o time da pessoa no dia da conversa: o da `judged_conversation`; sem ela (a conversa só do sinal ou do fecho), o da `person` na consolidação. Nulo sem time |
-| `evidence` | o trecho que sustenta o padrão: a primeira citação do observador ou do cético, conferida no evento, do texto já mascarado, até 200 caracteres (`descoberta.EVIDENCIA_MAXIMA`, o teto da `person_behavior_observation`) |
-| `rationale` | o porquê curto do padrão (`por_que`), do observador ou do cético, até 1000 caracteres |
+| `team_id_at_time` | the person's team on the day of the conversation: the one from `judged_conversation`; without it (a conversation only from the signal or the closing), the one from `person` at consolidation. Null without a team |
+| `evidence` | the excerpt that supports the pattern: the first quote from the observer or the skeptic, checked against the event, from the already masked text, up to 200 characters (`descoberta.EVIDENCIA_MAXIMA`, the cap of `person_behavior_observation`) |
+| `rationale` | the short reason for the pattern (`por_que`), from the observer or the skeptic, up to 1000 characters |
 
-**As regras dos dois textos são as da D117:**
-- a consolidação (`descoberta.textos_da_descoberta`) os passa de novo pela máscara e pelos termos proibidos, no texto inteiro, e só depois os corta nos tetos; o texto com termo sai nulo;
-- os dois saem nulos no padrão de risco crítico (S2) e no fecho, que não sobe a citação. O crítico é o pior entre o tipo do candidato, o da variação e o do behavior novo de destino;
-- vencem pela `retencao.textos_dias` (180 no padrão), contados do `day`. A linha fica, e o apagar a tira inteira;
-- o acesso é restrito, como o da `person_behavior_observation` (o GUIA diz como).
+**The rules for both texts are those of D117:**
+- the consolidation (`descoberta.textos_da_descoberta`) passes them again through the mask and the forbidden terms, on the full text, and only then cuts them at the caps; text with a term comes out null;
+- both come out null in the critical risk pattern (S2) and in the closing, which does not upload the quote. The critical one is the worst among the candidate's type, the variation's and that of the target new behavior;
+- they expire with `retencao.textos_dias` (180 by default), counted from the `day`. The row stays, and the deletion removes it entirely;
+- access is restricted, like that of `person_behavior_observation` (the admin guide says how).
 
-**A chave dos textos individuais** (`textos_individuais` na configuração do job; fase 5, decisão 4 do prompt do repositório): vale para as duas tabelas com texto (`tabelas_pessoas.TABELAS_COM_TEXTO`).
-- **ligada** (`true`, o padrão deste repositório): a `evidence` e a `rationale` entram, pelas regras acima;
-- **desligada** (`false`, a Instalação que promete só números somados, como o BEP): as duas saem nulas antes de qualquer conta, na `person_behavior_observation` e na `new_behavior_observation`, e o que já estava gravado vira nulo na rodada (`limpar_textos` com `TODOS_OS_TEXTOS`). A linha fica, com os códigos. O resumo traz só as contagens (`textos.desligados`, `textos_desligados`).
+**The individual texts switch** (`textos_individuais` in the job configuration; phase 5, decision 4 of the repository prompt): it applies to both tables with text (`tabelas_pessoas.TABELAS_COM_TEXTO`).
+- **on** (`true`, the default of this repository): `evidence` and `rationale` go in, following the rules above;
+- **off** (`false`, the Installation that promises only summed numbers, such as the BEP): both come out null before any computation, in `person_behavior_observation` and in `new_behavior_observation`, and what was already written becomes null in the run (`limpar_textos` with `TODOS_OS_TEXTOS`). The row stays, with the codes. The summary only carries the counts (`textos.desligados`, `textos_desligados`).
 
-O idioma das saídas é a chave `idioma` (`pt`, o padrão, ou `en`). Os textos de saída que o código monta moram em `textos/<idioma>.json` (`textos.py`); sem tradução, o `en` cai no `pt`.
+The output language is the `idioma` key (`pt`, the default, or `en`). The output texts that the code builds live in `textos/<idioma>.json` (`textos.py`); without a translation, `en` falls back to `pt`.
 
-**A conversa inteira nunca entra nas tabelas.** A tabela da versão anterior, sem as três colunas, faz o job falhar sem apagar. Recriá-la é decisão do admin.
+**The whole conversation never goes into the tables.** A table from the previous version, without the three columns, makes the job fail without deleting. Recreating it is the admin's decision.
 
-**O rascunho do candidato** (fase 5, decisão 7 do prompt do repositório): não é coluna de tabela nenhuma. O observador escreve cada padrão como um `BEHAVIOR.md` com `estado: candidato`, a partir do modelo vazio (`agentes/modelo-behavior.md`), e o rascunho mora só no armazenamento restrito: no estado da descoberta (`grupos.<id>.rascunho`, o consolidado do behavior novo, e `variantes.<id>.rascunho`) e em `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, com as variações encontradas no fim. O formato é o modo candidato do validador (`validar_behaviors.py --candidato`, `catalogo.erros_do_candidato`): o esqueleto do catálogo, com `A_CONFIRMAR` aceito, e nada fora dele: no topo do frontmatter, só `name`, `description` e `metadata`; no corpo, só o título e os cabeçalhos do esqueleto (o rascunho dos agentes não traz as seções do catálogo nem a das variações, que a skill e o código escrevem). A máscara, os termos proibidos e a cópia valem em todo texto livre do rascunho (`descoberta.textos_do_rascunho`): todo valor de texto do frontmatter fora das listas fechadas e cada linha do corpo, também a dos cabeçalhos. O rascunho fora do formato não entra e conta em `recusado_por_formato` (no resumo da rodada); o consolidado que o classificador devolve e não passa conta em `rascunhos_consolidados_recusados`, e o behavior novo segue com o que tinha. O padrão no formato de antes (os campos da paráfrase, o do fecho) sai escrito no modelo pelo código.
+**The candidate draft** (phase 5, decision 7 of the repository prompt): it is not a column of any table. The observer writes each pattern as a `BEHAVIOR.md` with `estado: candidato`, from the empty template (`agentes/modelo-behavior.md`), and the draft lives only in the restricted storage: in the discovery state (`grupos.<id>.rascunho`, the consolidated new behavior, and `variantes.<id>.rascunho`) and in `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, with the variations found at the end. The format is the validator's candidate mode (`validar_behaviors.py --candidato`, `catalogo.erros_do_candidato`): the catalog skeleton, with `A_CONFIRMAR` accepted, and nothing outside it: at the top of the frontmatter, only `name`, `description` and `metadata`; in the body, only the title and the skeleton headings (the agents' draft does not bring the catalog sections or the variations section, which the skill and the code write). The mask, the forbidden terms and the copy apply to all free text in the draft (`descoberta.textos_do_rascunho`): every text value of the frontmatter outside the closed lists and each line of the body, including the heading lines. A draft out of format does not go in and counts in `recusado_por_formato` (in the round summary); a consolidated draft that the classifier returns and does not pass counts in `rascunhos_consolidados_recusados`, and the new behavior keeps what it had. A pattern in the previous format (the paraphrase fields, the closing one) is written into the template by the code.
 
-**A descoberta sintética** (`descoberta_sintetica.py`) preenche essas linhas, para a demonstração, com padrões, variações, trechos e porquês fictícios, escolhidos por hash. O job a roda com `--sintetico S:P[:M]` só num destino sem descoberta de verdade, sem restrito **e** sem cadastro. Nunca com o cadastro fechado. Com `M` (de 1 a 12), a janela é de `M` meses inteiros, até 2026-11-30. Sem `M`, as linhas do sintético são as de antes.
+**The synthetic discovery** (`descoberta_sintetica.py`) fills these rows, for the demonstration, with fictitious patterns, variations, excerpts and rationales, chosen by hash. The job runs it with `--sintetico S:P[:M]` only in a destination without real discovery, without restricted storage **and** without a roster. Never with the roster closed. With `M` (from 1 to 12), the window is `M` whole months, up to 2026-11-30. Without `M`, the synthetic rows are the ones from before.
 
-## As variações e a contagem delas (`new_behavior_variation`, D122 e a junção de 2026-11-25)
+## The variations and their count (`new_behavior_variation`, D122 and the 2026-11-25 merge)
 
-O que o time de enablement lê de cada variação de um behavior novo publicado, junto com o `new_behavior`: a descrição dela e quantas vezes ela apareceu, sem pessoa, área, time, conversa nem `event_ref`. Até 2026-11-25 eram duas tabelas, a da variante (a descrição) e a da forma (a contagem); a junção (decisão do dono do produto) as pôs numa só, com a descrição repetida em cada linha da variação. A conta sai da `new_behavior_observation`, que guarda a variação em `variation_id` (o `new_behavior_id` no original, o id da variação numa variação juntada). Ela é recalculada a cada publicação (`descoberta.publicar`, pela `contar_variacoes`), fora os meses congelados (abaixo). Fase 7 ("limpar e atrasar"): o apagar tira na hora as ocorrências de quem pediu, mas não republica; a variação dela sai da conta na consolidação seguinte, e o histórico da tabela é limpo no apagar e em toda carga.
+What the enablement team reads about each variation of a published new behavior, together with `new_behavior`: its description and how many times it appeared, with no person, area, team, conversation or `event_ref`. Until 2026-11-25 there were two tables, the variant one (the description) and the form one (the count); the merge (a product owner decision) put them into one, with the description repeated in each row of the variation. The count comes from `new_behavior_observation`, which keeps the variation in `variation_id` (the `new_behavior_id` for the original, the variation id for a merged variation). It is recalculated at each publication (`descoberta.publicar`, through `contar_variacoes`), except for the frozen months (below). Phase 7 ("clear and delay"): the deletion immediately removes the occurrences of whoever requested it, but does not republish; their variation leaves the count at the next consolidation, and the table history is cleared on the deletion and on every load.
 
-| Coluna | O que é |
+| Column | What it is |
 |---|---|
-| `new_behavior_id`, `variation_id` | o behavior novo e a variação: o próprio `new_behavior_id` no original, o id da variação numa variação juntada |
-| `slice`, `month` | `month`: o mês (o primeiro dia dele); `window`: o total de tudo que a descoberta guarda (todas as ocorrências guardadas, não 90 dias), com o `month` igual ao `last_month` do behavior novo. **A linha do total se distingue pelo `slice`**, nunca pelo `month` |
-| `relation` | `original`, `duplicate` (o mesmo ato com outro lado ou outro risco), `variation` ou `catalog` (variação de um behavior do catálogo) |
-| `title`, `description`, `side`, `risk_type` | a paráfrase da variação, o lado (`good` ou `risky`) e o tipo de risco; à vista também na linha suprimida, como antes (D108) |
-| `first_month` | o mês em que a variação apareceu; nulo no original (o do behavior novo está na `new_behavior`) e com menos de *k* pessoas distintas, de todas as origens |
-| `fit_reason`, `discovery_version` | só na variação de um behavior do catálogo, o motivo do encaixe; a versão do que o classificador leu |
-| `sampled_occurrences` | as conversas do sorteio em que a variação apareceu (E3). Uma conversa com duas variações conta nas duas |
-| `pct_of_new_behavior` | só na janela: a parte da variação no `sampled_occurrences` do behavior novo, em pontos inteiros |
-| `distinct_people` | as pessoas de todas as origens, na faixa da `new_behavior` |
-| `suppressed`, `suppression_reason` | a célula oculta sai sem os três números, e o motivo publicado é sempre `protecao` |
+| `new_behavior_id`, `variation_id` | the new behavior and the variation: the `new_behavior_id` itself for the original, the variation id for a merged variation |
+| `slice`, `month` | `month`: the month (its first day); `window`: the total of everything the discovery keeps (all stored occurrences, not 90 days), with `month` equal to the new behavior's `last_month`. **The total row is distinguished by `slice`**, never by `month` |
+| `relation` | `original`, `duplicate` (the same act with another side or another risk), `variation` or `catalog` (a variation of a catalog behavior) |
+| `title`, `description`, `side`, `risk_type` | the paraphrase of the variation, the side (`good` or `risky`) and the risk type; also visible in the suppressed row, as before (D108) |
+| `first_month` | the month in which the variation appeared; null for the original (the new behavior's is in `new_behavior`) and with fewer than *k* distinct people, from all origins |
+| `fit_reason`, `discovery_version` | only for a variation of a catalog behavior, the reason for the fit; the version of what the classifier read |
+| `sampled_occurrences` | the sampled conversations in which the variation appeared (E3). A conversation with two variations counts in both |
+| `pct_of_new_behavior` | only in the window: the variation's share of the new behavior's `sampled_occurrences`, in whole percentage points |
+| `distinct_people` | people from all origins, in the `new_behavior` band |
+| `suppressed`, `suppression_reason` | a hidden cell is published without the three numbers, and the published reason is always `protecao` |
 
-**O universo:** só o behavior novo `visible` ou `catalog_variation` com 3 pessoas ou mais. O alerta, o behavior novo retido e o promovido abaixo de 3 não têm linha (e as variações do promovido abaixo de 3, que antes saíam só com a descrição na tabela da variante, também não). A variação crítica de um behavior do catálogo, que só sai como alerta, nunca tem linha e saiu de toda conta do behavior novo (fase 7). A variação sem ocorrência não tem linha.
+**The universe:** only a `visible` or `catalog_variation` new behavior with 3 people or more. An alert, a retained new behavior and a promoted one below 3 have no rows (and the variations of a promoted one below 3, which used to appear only with the description in the variant table, do not either). A critical variation of a catalog behavior, which only comes out as an alert, never has a row and was removed from every count of the new behavior (phase 7). A variation with no occurrence has no row.
 
-**A supressão é na escrita** (`k` = `descoberta.k_formas`, padrão 3; só endurece):
-- a célula com menos de *k* pessoas distintas do sorteio fica sem número;
-- a complementar, com a regra dos agregados (`agregados._complementar`: as escondidas somam *k* pessoas distintas e são ao menos duas), repetida até nada mudar: entre as variações de cada lado (`side`), porque a `new_behavior` publica as ocorrências boas e arriscadas do behavior novo, que são as somas das variações de cada lado; entre as variações do behavior novo, cuja soma é o behavior novo; e entre os meses de uma variação, com a janela como total;
-- a variação com a janela escondida não tem linha de mês aberto: a janela dela pode já ser pública, e os meses a repartiriam.
+**Suppression is on write** (`k` = `descoberta.k_formas`, default 3; it can only be made stricter):
+- a cell with fewer than *k* distinct sampled people has no number;
+- the complementary one, with the aggregates rule (`agregados._complementar`: the hidden ones add up to *k* distinct people and are at least two), repeated until nothing changes: among the variations of each side (`side`), because `new_behavior` publishes the new behavior's good and risky occurrences, which are the sums of the variations of each side; among the variations of the new behavior, whose sum is the new behavior; and among the months of a variation, with the window as the total;
+- a variation with a hidden window has no open-month row: its window may already be public, and the months would split it.
 
-**Os meses fechados congelam** (a junção de 2026-11-25): a linha de mês de um mês fechado há mais de `congela_mes_dias` dias (a chave e a regra do `job.meses_a_publicar`, contados do fim do mês ao dia da carga) não se recalcula; sai com a contagem que a tabela já tinha, nem com dado novo nem depois de um apagar, e só a descrição se renova. Na complementar entre os meses, a congelada visível não se esconde junto e a congelada escondida conta como escondida. A janela e o mês aberto continuam recalculados.
+**Closed months freeze** (the 2026-11-25 merge): the month row of a month closed for more than `congela_mes_dias` days (the key and the rule of `job.meses_a_publicar`, counted from the end of the month to the load day) is not recalculated; it is published with the count the table already had, neither with new data nor after a deletion, and only the description is refreshed. In the complementary suppression among months, a visible frozen one is not hidden along with the others and a hidden frozen one counts as hidden. The window and the open month continue to be recalculated.
 
-O teste (`testes/test_d122_descoberta_forma.py`) prova, por álgebra exata, que nenhuma combinação das linhas publicadas com o que a `new_behavior` publica fixa uma célula escondida que ela sozinha já não fixasse.
+The test (`testes/test_d122_descoberta_forma.py`) proves, by exact algebra, that no combination of the published rows with what `new_behavior` publishes pins down a hidden cell that it alone did not already pin down.
 
-## Os nomes das tabelas e das colunas (o de-para de 2026-11-25)
+## The table and column names (the 2026-11-25 mapping)
 
-Decisão do dono do produto: as tabelas e as colunas em inglês, em snake_case, curtas, claras para quem não conhece o projeto e iguais para o mesmo conceito em todas. Os rótulos de leitura da descoberta também vão para o inglês; os ids, os hashes e os números não mudam. Os contratos de entrada (o `consolidado-pessoa/1`, o `pratica/1`, o cadastro, os pedidos) e o estado restrito da descoberta seguem nos nomes de antes; a troca é na fronteira (`tabelas_pessoas.linhas_da_carga`, `descoberta.na_tabela` e `descoberta.da_tabela`, `custo_rodada.COLUNA_DA_TABELA`). As descrições da camada semântica seguem em português.
+Product owner decision: tables and columns in English, in snake_case, short, clear for someone who does not know the project and identical for the same concept across all of them. The discovery's reading labels also move to English; ids, hashes and numbers do not change. The input contracts (`consolidado-pessoa/1`, `pratica/1`, the roster, the requests) and the discovery's restricted state keep the previous names; the switch happens at the boundary (`tabelas_pessoas.linhas_da_carga`, `descoberta.na_tabela` and `descoberta.da_tabela`, `custo_rodada.COLUNA_DA_TABELA`). The semantic layer descriptions remain in Portuguese.
 
-**Ficam em português, por ora** (a confirmar pelo dono do produto): os rótulos das tabelas da empresa (`empresa`, `time`, `outros_times`, `comportamento`, `dimensao`, as faixas de nível, `medido` e `em_calibracao`), os motivos de supressão (`protecao`, `complementar`, `menos_de_k_pessoas`), os que vêm do contrato (o `status` da `judged_conversation`, a fonte, a dimensão) e o `risk_type`, que a configuração da Instalação define.
+**They stay in Portuguese, for now** (to be confirmed by the product owner): the labels of the company tables (`empresa`, `time`, `outros_times`, `comportamento`, `dimensao`, the level bands, `medido` and `em_calibracao`), the suppression reasons (`protecao`, `complementar`, `menos_de_k_pessoas`), those that come from the contract (the `status` of `judged_conversation`, the source, the dimension) and `risk_type`, which the Installation configuration defines.
 
-| Tabela antiga | Tabela nova |
+| Old table | New table |
 |---|---|
 | `comportamento_catalogo` | `behavior_catalog` |
 | `pessoa` | `person` |
@@ -286,10 +286,10 @@ Decisão do dono do produto: as tabelas e as colunas em inglês, em snake_case, 
 | `capacitacao_exclusao_registro` | `deletion_log` |
 | `capacitacao_acesso_individual_registro` | `individual_access_log` |
 | `descoberta_candidato` | `new_behavior` |
-| `descoberta_variante` + `descoberta_forma` | `new_behavior_variation` (uma tabela só) |
+| `descoberta_variante` + `descoberta_forma` | `new_behavior_variation` (a single table) |
 | `descoberta_ocorrencia` | `new_behavior_observation` |
 
-**As colunas** (a antiga → a nova, na ordem da tabela):
+**The columns** (old → new, in table order):
 - `behavior_catalog`: comportamento → behavior; versao_catalogo → catalog_version; titulo_pt → title_pt; titulo_en → title_en; dimensao → dimension; nivel_esperado → expected_level; pilar_estudo → study_pillar; origem → origin; contexto → context; conduzido_etapas → guided_steps; conduzido_degraus → guided_rungs; forca_grau → evidence_grade; forca_origem → evidence_source; forca_tipo → evidence_type; ponte_log → log_visibility; estado_medicao → measurement_status; gabarito → gold_set; medido_em → measured_on.
 - `person`: pessoa_id → person_id; time_id → team_id; observada_desde → observed_since; origem_cadastro → roster_origin; atualizado_em → updated_at.
 - `judged_conversation`: conversa_id → conversation_id; pessoa_id → person_id; time_id_no_momento → team_id_at_time; fonte_tipo → source_type; adaptador → adapter; superficie → surface; contexto_bep → bep_context; degrau → rung; nivel_fonte → source_level; dia → day; idioma → language; estado → status; eventos → events; dimensoes_com_gatilho → triggered_dimensions; juizes → judges; julgado_em → judged_at; versao_juiz → judge_version; versao_catalogo → catalog_version; fonte_carga → load_source; carregado_em → loaded_at.
@@ -305,84 +305,84 @@ Decisão do dono do produto: as tabelas e as colunas em inglês, em snake_case, 
 - `deletion_log`: pedido_id → request_id; pedido_em → requested_on; executado_em → executed_at; tabelas_afetadas → affected_tables; linhas_apagadas_em → rows_deleted_at; expurgo_ate → purge_by; expurgo_confirmado_em → purge_confirmed_at.
 - `individual_access_log`: acesso_id → access_id; pessoa_id → person_id; leitor_papel → reader_role; leitor_ref → reader_ref; motivo → reason; pedido_ref → request_ref; tabelas_lidas → tables_read; em → accessed_at.
 - `new_behavior`: grupo_id → new_behavior_id; publicado_como → published_as; titulo → title; descricao → description; parece → side; situacao → status; relacionado_a → catalog_behavior; risco_tipo → risk_type; risco_nivel → risk_level; ocorrencias_sorteio → sampled_occurrences; ocorrencias_sinal → signal_occurrences; ocorrencias_boa_pratica → good_occurrences; ocorrencias_ma_pratica → risky_occurrences; variantes_criticas → critical_variations; ocorrencias_fecho → closing_occurrences; ocorrencias_fecho_boa_pratica → closing_good_occurrences; ocorrencias_fecho_ma_pratica → closing_risky_occurrences; pessoas_distintas → distinct_people; times_distintos → distinct_teams; primeiro_mes → first_month; desde_mes → since_month; ultimo_mes → last_month; decisao_motivo → decision_reason; decidido_em → decided_on; em_revisao_desde → in_review_since.
-- `new_behavior_variation` (da forma e da variante): grupo_id → new_behavior_id; forma_id e variante_id → variation_id; recorte → slice; mes_ref → month; forma_tipo e relacao → relation; titulo → title; descricao → description; parece → side; risco_tipo → risk_type; primeiro_mes → first_month; encaixe_motivo → fit_reason; versao_descoberta → discovery_version; ocorrencias_sorteio → sampled_occurrences; pct_do_grupo → pct_of_new_behavior; pessoas_distintas → distinct_people; suprimida → suppressed; motivo_supressao → suppression_reason.
+- `new_behavior_variation` (from the form and the variant tables): grupo_id → new_behavior_id; forma_id and variante_id → variation_id; recorte → slice; mes_ref → month; forma_tipo and relacao → relation; titulo → title; descricao → description; parece → side; risco_tipo → risk_type; primeiro_mes → first_month; encaixe_motivo → fit_reason; versao_descoberta → discovery_version; ocorrencias_sorteio → sampled_occurrences; pct_do_grupo → pct_of_new_behavior; pessoas_distintas → distinct_people; suprimida → suppressed; motivo_supressao → suppression_reason.
 - `new_behavior_observation`: candidato_id → variation_id; conversa_id → conversation_id; grupo_id → new_behavior_id; pessoa_id → person_id; time_id_no_momento → team_id_at_time; motivo → reason; refs → event_refs; dia → day; evidencia → evidence; justificativa → rationale; carregado_em → loaded_at.
 
-**Os rótulos da descoberta** (o código de dentro → o valor na tabela): `side` boa_pratica → good, ma_pratica → risky, misto → mixed; `published_as` visivel → visible, alerta → alert, ja_no_catalogo → catalog_variation; `status` novo → new, em_revisao → in_review, promovido → promoted, descartado → discarded, ja_no_catalogo → catalog_variation; `relation` original, duplicata → duplicate, variante → variation, catalogo → catalog; `slice` mes → month, janela → window; `risk_level` critico → critical, alto → high, medio → medium, baixo → low; `reason` sorteio → sample, sinal → signal, fecho → closing.
+**The discovery labels** (the internal code → the value in the table): `side` boa_pratica → good, ma_pratica → risky, misto → mixed; `published_as` visivel → visible, alerta → alert, ja_no_catalogo → catalog_variation; `status` novo → new, em_revisao → in_review, promovido → promoted, descartado → discarded, ja_no_catalogo → catalog_variation; `relation` original, duplicata → duplicate, variante → variation, catalogo → catalog; `slice` mes → month, janela → window; `risk_level` critico → critical, alto → high, medio → medium, baixo → low; `reason` sorteio → sample, sinal → signal, fecho → closing.
 
-## A telemetria (fase 3 do framework)
+## Telemetry (framework phase 3)
 
-A coleta lê as conversas da telemetria, pela interface de `plataforma/monitoramento` (`interface.Fonte`). Todo adaptador tem as duas operações:
-- `listar_sessoes_do_usuario(identidade, inicio, fim)`: as sessões de **uma** pessoa na janela, `[{sessao, identidade, superficie, inicio, fim}]`. O job a chama uma identidade por vez, só para quem está no cadastro;
-- `buscar_registros(sessao, inicio, fim)`: os eventos de uma sessão, que o `telemetria.montar` decodifica em `conversa/1` (níveis N1 a N3 e os códigos de `faltou`).
+Collection reads the conversations from telemetry, through the `plataforma/monitoramento` interface (`interface.Fonte`). Every adapter has both operations:
+- `listar_sessoes_do_usuario(identidade, inicio, fim)`: the sessions of **one** person in the window, `[{sessao, identidade, superficie, inicio, fim}]`. The job calls it one identity at a time, only for those in the roster;
+- `buscar_registros(sessao, inicio, fim)`: the events of a session, which `telemetria.montar` decodes into `conversa/1` (levels N1 to N3 and the `faltou` codes).
 
-Os adaptadores de hoje, em `plataforma/monitoramento/adaptadores/` (cada um cita no topo a documentação oficial do formato que lê):
-- `otlp_arquivo`: a exportação OpenTelemetry em arquivo (logs OTLP em JSON, como a telemetria do Claude Code e do Cowork emite; `resourceLogs → scopeLogs → logRecords`). A pessoa sai, na ordem, de `user.email`, `user.account_uuid`, `user.account_id` e `enduser.id`; a superfície, do `service.name`;
-- `generico`: qualquer JSON ou JSONL numa pasta, guiado pelo mapeamento abaixo;
-- o de rastreamento de modelos (o que já existia), que lista as sessões pelo `userId` do rastro (A_CONFIRMAR na Instalação de teste).
+Today's adapters, in `plataforma/monitoramento/adaptadores/` (each one cites at the top the official documentation of the format it reads):
+- `otlp_arquivo`: the OpenTelemetry file export (OTLP logs in JSON, as Claude Code and Cowork telemetry emits; `resourceLogs → scopeLogs → logRecords`). The person comes, in order, from `user.email`, `user.account_uuid`, `user.account_id` and `enduser.id`; the surface, from `service.name`;
+- `generico`: any JSON or JSONL in a folder, guided by the mapping below;
+- the model tracing one (the one that already existed), which lists sessions by the trace's `userId` (A_CONFIRMAR in the test Installation).
 
-**O texto só vem com a opção ligada.** Sem ela, a telemetria traz o evento sem o texto (`<REDACTED>` ou nada), e a conversa sai N1. A opção é do assistente e fica no perfil dele (`opcoes_de_conteudo`, em "Os perfis"); no do Claude: no Code, `OTEL_LOG_USER_PROMPTS=1` traz a fala da pessoa, e `OTEL_LOG_ASSISTANT_RESPONSES=1`, a resposta da IA; no Cowork, `otlpContentCapture` com `userPrompts` e `assistantResponses`. A sonda (`sonda-texto/1`, abaixo) diz qual falta.
+**Text only comes with the option turned on.** Without it, telemetry brings the event without the text (`<REDACTED>` or nothing), and the conversation comes out N1. The option belongs to the assistant and is in its profile (`opcoes_de_conteudo`, in "The profiles"); in Claude's: in Code, `OTEL_LOG_USER_PROMPTS=1` brings the person's message, and `OTEL_LOG_ASSISTANT_RESPONSES=1`, the AI's response; in Cowork, `otlpContentCapture` with `userPrompts` and `assistantResponses`. The probe (`sonda-texto/1`, below) says which one is missing.
 
-### `mapeamento-telemetria/1`: o mapeamento do adaptador genérico
+### `mapeamento-telemetria/1`: the generic adapter mapping
 
-Um JSON; um destino novo é um mapeamento novo, sem código. Os caminhos são textos com `/` entre as chaves (`attributes/session.id`), ou listas de chaves; a chave numérica num nível que é lista é o índice.
+A JSON; a new destination is a new mapping, with no code. Paths are strings with `/` between the keys (`attributes/session.id`), or lists of keys; a numeric key at a level that is a list is the index.
 
-| Chave | O que é |
+| Key | What it is |
 |---|---|
 | `esquema` | `"mapeamento-telemetria/1"` |
-| `descricao` | opcional, texto livre |
-| `origem` | `{pasta, arquivos}`: a pasta (ou o parâmetro `pasta` do adaptador) e o padrão dos arquivos, relativo a ela (padrão `*.jsonl`, sem `..`). `.jsonl` e `.ndjson` são um objeto por linha; `.json`, um valor só ou um objeto por linha |
-| `lista` | opcional: o caminho da lista de eventos dentro de cada objeto |
-| `campos` | `sessao`, `pessoa` (um caminho ou uma lista; vale o primeiro que vier) e `hora`, obrigatórios; **um** de `papel` (com `papeis`) ou `evento` (o nome do evento como a telemetria do Claude o diz); opcionais `texto`, `ferramenta`, `entrada`, `saida`, `sucesso`, `sequencia`, `superficie`, `atributos` (um objeto que passa inteiro) e `extras` (`{atributo: caminho}`) |
-| `papeis` | com `campos.papel`: `{pessoa: [...], ia: [...], ferramenta: [...]}`, os valores do campo em cada papel. O mesmo valor em dois papéis é recusado; o valor fora vira `outro`, que o núcleo conta e deixa de fora |
-| `hora` | `iso` (padrão), `unix_s`, `unix_ms` ou `unix_ns` |
-| `superficie` | `{fixa: <superfície>}` ou `{valores: {<valor do campo>: <superfície>}}` (este pede `campos.superficie`) |
+| `descricao` | optional, free text |
+| `origem` | `{pasta, arquivos}`: the folder (or the adapter's `pasta` parameter) and the file pattern, relative to it (default `*.jsonl`, without `..`). `.jsonl` and `.ndjson` are one object per line; `.json`, a single value or one object per line |
+| `lista` | optional: the path of the event list inside each object |
+| `campos` | `sessao`, `pessoa` (a path or a list; the first one present applies) and `hora`, required; **one** of `papel` (with `papeis`) or `evento` (the event name as Claude's telemetry states it); optional `texto`, `ferramenta`, `entrada`, `saida`, `sucesso`, `sequencia`, `superficie`, `atributos` (an object passed through whole) and `extras` (`{atributo: caminho}`) |
+| `papeis` | with `campos.papel`: `{pessoa: [...], ia: [...], ferramenta: [...]}`, the field values in each role. The same value in two roles is rejected; a value outside becomes `outro`, which the core counts and leaves out |
+| `hora` | `iso` (default), `unix_s`, `unix_ms` or `unix_ns` |
+| `superficie` | `{fixa: <superfície>}` or `{valores: {<valor do campo>: <superfície>}}` (the latter requires `campos.superficie`) |
 
-Registro sem sessão é de outro sinal e fica de fora; com sessão e sem hora legível, a leitura falha alto. Nenhuma mensagem de erro leva valor de campo: só a chave, o arquivo e a linha. Uma sessão que não é de uma pessoa só sai sem identidade, e a coleta a deixa de fora. Os campos de pessoa são olhados juntos: duas pessoas no mesmo campo, duas em campos diferentes sem um registro que as ligue (a A em um campo e a B só no outro), ou a fala da pessoa sem nenhum campo de pessoa. O registro sem campo de pessoa que não é a fala da pessoa (a resposta da IA, a ferramenta) fica na sessão do dono.
+A record without a session belongs to another signal and is left out; with a session and without a readable time, the read fails loudly. No error message carries a field value: only the key, the file and the line. A session that does not belong to a single person comes out without an identity, and collection leaves it out. The person fields are looked at together: two people in the same field, two in different fields without a record linking them (A in one field and B only in the other), or the person's message without any person field. A record without a person field that is not the person's message (the AI's response, the tool) stays in the owner's session.
 
-### A configuração da telemetria
+### The telemetry configuration
 
-Na configuração do job, a chave `telemetria` (ou um arquivo JSON com ela, o parâmetro `telemetria` do job):
+In the job configuration, the `telemetria` key (or a JSON file with it, the job's `telemetria` parameter):
 
-| Chave | O que é |
+| Key | What it is |
 |---|---|
-| `adaptador` | o nome de um arquivo de `plataforma/monitoramento/adaptadores/` |
-| `parametros` | os argumentos do adaptador (a pasta, os **nomes** das variáveis da credencial, `var_*`). Um parâmetro com cara de segredo (token, senha, chave, credential, auth, pwd, pass, dsn, salt, cookie, pat...) que não comece por `var_` recusa a configuração, sem dizer o valor; o valor de um `var_*` tem de ser um nome de variável (letras, números e `_`), nunca o segredo |
-| `mapeamento` | só do `generico`, e nele obrigatório: o `mapeamento-telemetria/1`, inline ou num arquivo (o caminho relativo parte da pasta do arquivo da configuração) |
+| `adaptador` | the name of a file from `plataforma/monitoramento/adaptadores/` |
+| `parametros` | the adapter's arguments (the folder, the **names** of the credential variables, `var_*`). A parameter that looks like a secret (token, password, key, credential, auth, pwd, pass, dsn, salt, cookie, pat...) and does not start with `var_` rejects the configuration, without stating the value; the value of a `var_*` must be a variable name (letters, numbers and `_`), never the secret |
+| `mapeamento` | only for `generico`, and required there: the `mapeamento-telemetria/1`, inline or in a file (a relative path starts from the configuration file's folder) |
 
-E a chave `idioma` da configuração (`pt` no padrão; `en` aceito, com volta ao `pt` no texto que ainda não tem tradução) escolhe o arquivo de `textos/` das mensagens que uma pessoa ou a empresa leem.
+And the configuration's `idioma` key (`pt` by default; `en` accepted, falling back to `pt` for text that does not have a translation yet) chooses the `textos/` file for the messages that a person or the company reads.
 
-Com a `telemetria` e o cadastro, o job monta a fonte (`fontes/configuracao.montar`), lista as sessões de cada identidade do cadastro (com as `outras`) e busca só essas. A telemetria sem o cadastro não liga: sem cadastro, nada é coletado. A fonte é montada na parte da coleta, depois do cadastro e do expurgo: a configuração recusada (ou o mapeamento que não se lê) falha só a coleta (`falhas.coleta`, só o tipo do erro), e o cadastro, o apagar e o expurgo rodam. **O sal** do pseudônimo é lido sempre que há pessoa a pseudonimizar (o cadastro ou a prática); sem ele, o cadastro fecha e nada é coletado.
+With `telemetria` and the roster, the job builds the source (`fontes/configuracao.montar`), lists the sessions of each identity in the roster (with the `outras`) and fetches only those. Telemetry without the roster does not turn on: without a roster, nothing is collected. The source is built in the collection part, after the roster and the purge: a rejected configuration (or a mapping that cannot be read) fails only the collection (`falhas.coleta`, only the error type), and the roster, the deletion and the purge run. **The salt** of the pseudonym is read whenever there is someone to pseudonymize (the roster or the practice); without it, the roster is closed and nothing is collected.
 
-### `sonda-texto/1`: a prova de que o texto vem
+### `sonda-texto/1`: the proof that the text comes
 
-`fontes/sonda.sondar(monitor, identidade, inicio, fim, idioma)` lê até 5 sessões da pessoa e confere se vêm **as duas** falas: a da pessoa e a resposta da IA. Devolve `{esquema, ok, fala_da_pessoa, resposta_da_ia, sessoes_lidas, superficie, ligar, mensagem}`: as duas falas dizem o que veio, e `ligar`, qual opção da telemetria ligar, pela superfície, lida do perfil do assistente (`opcoes_de_conteudo`; a superfície fora do perfil leva as de todas; sem opção no perfil, `ligar` vem vazio e a mensagem diz só que falta ligar o texto); a `mensagem` vem dos textos, no idioma da configuração. Nunca leva o texto da conversa nem a identidade.
+`fontes/sonda.sondar(monitor, identidade, inicio, fim, idioma)` reads up to 5 sessions of the person and checks whether **both** messages come: the person's message and the AI's response. It returns `{esquema, ok, fala_da_pessoa, resposta_da_ia, sessoes_lidas, superficie, ligar, mensagem}`: the two messages say what came, and `ligar`, which telemetry option to turn on, by surface, read from the assistant profile (`opcoes_de_conteudo`; a surface outside the profile gets those of all of them; with no option in the profile, `ligar` comes empty and the message only says that the text needs to be turned on); `mensagem` comes from the texts, in the configuration language. It never carries the conversation text or the identity.
 
-## Os perfis (fase 3 do framework)
+## The profiles (framework phase 3)
 
-O núcleo não tem nome de ferramenta, de superfície de produto nem de plugin. Vêm de dois arquivos em `perfis/`, lidos na primeira vez que se usam (`contrato.perfil`), e trocáveis por `contrato.usar_perfis`:
+The core has no tool name, product surface name or plugin name. They come from two files in `perfis/`, read the first time they are used (`contrato.perfil`), and swappable through `contrato.usar_perfis`:
 
-**`perfil-assistente/1`** (`perfis/assistente.json`, o do Claude):
+**`perfil-assistente/1`** (`perfis/assistente.json`, Claude's):
 
-| Chave | O que é |
+| Key | What it is |
 |---|---|
-| `superficies` | as superfícies do assistente; o núcleo soma `outra` e `sintetico` |
-| `ferramentas` | `{leitura, gravacao, envio, delegacao}`, cada uma a lista dos nomes. O efeito é conferido nessa ordem: gravação, delegação, envio, leitura; o nome fora de todas é `execucao` (na dúvida, tem efeito) |
-| `envio_por_nome` | `{prefixo, contem}`: a ferramenta com o prefixo e uma das palavras no nome é envio |
-| `campos` | `{arquivo, conteudo}`: os campos da entrada da ferramenta com o nome do arquivo e com o que ela grava ou envia |
-| `opcoes_de_conteudo` | opcional: `{fala_da_pessoa, resposta_da_ia}`, cada um `{superfície do perfil: [opção]}`, o que ligar na telemetria do assistente para o texto vir (a sonda do texto lê daqui), mais uma `descricao` com as fontes |
+| `superficies` | the assistant's surfaces; the core adds `outra` and `sintetico` |
+| `ferramentas` | `{leitura, gravacao, envio, delegacao}`, each the list of names. The effect is checked in this order: write, delegation, send, read; a name outside all of them is `execucao` (when in doubt, it has an effect) |
+| `envio_por_nome` | `{prefixo, contem}`: a tool with the prefix and one of the words in its name is a send |
+| `campos` | `{arquivo, conteudo}`: the fields of the tool input with the file name and with what it writes or sends |
+| `opcoes_de_conteudo` | optional: `{fala_da_pessoa, resposta_da_ia}`, each `{superfície do perfil: [opção]}`, what to turn on in the assistant's telemetry for the text to come (the text probe reads from here), plus a `descricao` with the sources |
 
-Quem lê o perfil do assistente, além do `contrato` e do `juiz_pessoas`: o `juiz_comum._teto` (a `delegacao`: o pedido ao subagente vai com o teto da fala), a `descoberta` (as ferramentas que só leem, `leitura` menos as de gravação, delegação e envio, e os `campos.arquivo`: o resultado da leitura de um arquivo que a pessoa nomeou conta como dela), a sonda do texto (`opcoes_de_conteudo`) e o sintético (a superfície fora do perfil sai `outra`). Uma guarda (`test_m26_perfis.Guarda`) recusa nome do perfil em todo `.py` do módulo fora de `adaptadores/`, com as exceções listadas e o motivo de cada uma.
+Who reads the assistant profile, besides `contrato` and `juiz_pessoas`: `juiz_comum._teto` (the `delegacao`: the request to the subagent goes with the message cap), `descoberta` (the tools that only read, `leitura` minus the write, delegation and send ones, and the `campos.arquivo`: the result of reading a file the person named counts as theirs), the text probe (`opcoes_de_conteudo`) and the synthetic source (a surface outside the profile comes out `outra`). A guard (`test_m26_perfis.Guarda`) rejects profile names in every `.py` of the module outside `adaptadores/`, with the listed exceptions and the reason for each.
 
-**`perfil-consumidor/1`** (`perfis/consumidor.json`, o do BEP):
+**`perfil-consumidor/1`** (`perfis/consumidor.json`, the BEP's):
 
-| Chave | O que é |
+| Key | What it is |
 |---|---|
-| `prefixo` | o prefixo das skills do plugin (`<plugin>:`); o comando digitado é `/<prefixo><skill>` |
-| `etapas` | `{skill: etapa de 1 a 6}` (a tabela da D84, acima) |
-| `retomar` | a skill que zera a etapa, ou nulo |
-| `agente_juiz` | o agente que o modo de sessão do juiz de pessoas manda abrir, ou nulo |
+| `prefixo` | the prefix of the plugin's skills (`<plugin>:`); the typed command is `/<prefixo><skill>` |
+| `etapas` | `{skill: etapa de 1 a 6}` (the D84 table, above) |
+| `retomar` | the skill that resets the step, or null |
+| `agente_juiz` | the agent that the people judge's session mode asks to open, or null |
 
-Sem consumidor (`usar_perfis(consumidor=False)`), nenhum evento tem etapa. Os nomes antigos (`contrato.SUPERFICIES`, `ETAPA_DA_SKILL`, `RETOMAR`, `PREFIXO_BEP`, `COMANDO_BEP`; `juiz_pessoas.SO_LEITURA`, `GRAVA`, `ENVIA`, `DELEGA`, `CAMPOS_DE_ARQUIVO`, `CAMPOS_DE_CONTEUDO`) seguem como atributos, calculados dos perfis; com os perfis padrão, os valores são os de antes, e o `consolidado-pessoa/1` e o `conversa/2` de antes continuam aceitos. Perfil fora do formato é recusado (`PerfilRecusado`) dizendo o campo, nunca o valor.
+Without a consumer (`usar_perfis(consumidor=False)`), no event has a step. The old names (`contrato.SUPERFICIES`, `ETAPA_DA_SKILL`, `RETOMAR`, `PREFIXO_BEP`, `COMANDO_BEP`; `juiz_pessoas.SO_LEITURA`, `GRAVA`, `ENVIA`, `DELEGA`, `CAMPOS_DE_ARQUIVO`, `CAMPOS_DE_CONTEUDO`) remain as attributes, computed from the profiles; with the default profiles, the values are the previous ones, and the previous `consolidado-pessoa/1` and `conversa/2` are still accepted. A profile out of format is rejected (`PerfilRecusado`) stating the field, never the value.
 
-**Toda cópia do módulo leva `perfis/`** ao lado do `contrato.py` (`contrato.ARQUIVOS_DOS_PERFIS`), inclusive a cópia que o pacote de um plugin consumidor leva: não há padrão embutido, de propósito, porque os nomes voltariam ao núcleo. Sem o arquivo, o primeiro uso falha alto (`PerfilRecusado`, dizendo `perfis/<qual>.json`). Um teste (`test_m26_perfis.Copia`) monta as peças do pacote numa pasta à parte e prova os dois lados.
+**Every copy of the module carries `perfis/`** next to `contrato.py` (`contrato.ARQUIVOS_DOS_PERFIS`), including the copy that a consuming plugin's package carries: there is no built-in default, on purpose, because the names would return to the core. Without the file, the first use fails loudly (`PerfilRecusado`, stating `perfis/<qual>.json`). A test (`test_m26_perfis.Copia`) assembles the package pieces in a separate folder and proves both sides.

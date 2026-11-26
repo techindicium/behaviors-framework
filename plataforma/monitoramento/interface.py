@@ -1,47 +1,53 @@
-"""Módulo de conexão com monitoramento (D55, frente F3 do juiz novo): a interface agnóstica.
+"""Monitoring connection module (D55, front F3 of the new judge): the agnostic interface.
 
-Peça da **Plataforma**, fora do plugin: roda sem sessão aberta, com a credencial da empresa (exceção aceita à D42).
-Não entra em `bep/` nem no pacote. Só lê; não grava nada em disco nem na ferramenta.
+A **Platform** piece, outside the plugin: it runs with no open session, with the company credential (an accepted
+exception to D42). It does not go into `bep/` nor into the package. It only reads; it writes nothing to disk nor to
+the tool.
 
-O que faz: recebe o id da sessão do Claude, a janela de tempo e, se se souber, a superfície; pede à ferramenta de
-monitoramento, por um adaptador, os registros de telemetria daquela conversa; e devolve os eventos da conversa no
-formato `conversa/1` da F1 (`ferramentas/juiz_medidor/FORMATO.md`, branch `juiz-medidor`), o nível da fonte (N1 a
-N3, como lá) e o que faltou. Nunca inventa evento: cada evento leva em `fonte.uuid` o `ref` do registro de onde saiu.
+What it does: it receives the Claude session id, the time window and, if known, the surface; it asks the monitoring
+tool, through an adapter, for the telemetry records of that conversation; and it returns the conversation events in
+the F1 `conversa/1` format (`ferramentas/juiz_medidor/FORMATO.md`, branch `juiz-medidor`), the source level (N1 to
+N3, as there) and what was missing. It never invents an event: each event carries in `fonte.uuid` the `ref` of the
+record it came from.
 
-Como se escreve um adaptador novo (D4: o nome da ferramenta só aparece no adaptador e nos exemplos):
-1. um arquivo em `adaptadores/<nome>.py`, com uma classe `Adaptador(Fonte)`;
-2. `buscar_registros(sessao_claude, inicio, fim, superficie)` devolve uma lista de registros, cada um um dict
-   `{"evento", "em", "atributos", "ref", "sequencia", "sessao"}` (ver `conferir_registro`):
-   - `evento`: o nome do evento da telemetria do Claude (`user_prompt`, `claude_code.tool_result` etc.);
-   - `em`: a hora do evento, ISO 8601 com fuso;
-   - `atributos`: os atributos do evento como a ferramenta os guardou (dict);
-   - `ref`: o id do registro na ferramenta, para a citação voltar ao lugar;
-   - `sequencia`: o `event.sequence`, ou None;
-   - `sessao` (opcional): a sessão que a ferramenta dá ao registro (o id da sessão do trace, por exemplo), nunca a
-     sessão pedida copiada. O núcleo só aceita o registro com uma confirmação positiva: o `session.id` dos atributos
-     ou esta; sem nenhuma, ou com outra, o registro fica de fora, e se só sobrar isso a busca falha alto;
-   - `recebido_em` (opcional): quando a ferramenta recebeu o registro, ISO 8601 com fuso, se ela o guarda. O uso
-     (`uso.py`) o leva, para o mês já publicado reconhecer o uso que chegou depois (X2 da 7a);
-3. a credencial vem do ambiente, por nome de variável, lida a cada chamada; nunca de arquivo, nunca guardada no
-   objeto, nunca em mensagem de erro nem em log;
-4. rede só pela biblioteca padrão (`urllib`), com o transporte injetável para o teste com dublê; sem seguir
-   redirecionamento (a credencial iria a outro endereço) e com `http://` só para endereço local;
-5. paginação até o fim: sem os metadados de página, falha alto; nunca devolve só a primeira página;
-6. erro de credencial vira `ErroDeAutenticacao`; resposta que não tem o formato esperado vira
-   `RespostaForaDoFormato` (falha alto, nunca devolve lista parcial); o resto, `ErroDeFonte`;
-7. opcional (D107): `listar_registros_por_evento(evento, inicio, fim)` devolve os registros de um evento de **todas**
-   as sessões na janela, no mesmo contrato, para o `uso.chamadas_de_skill`. Sem ele, a operação sai `sem_dado`;
-8. a segunda operação de todo adaptador (fase 3 do framework): `listar_sessoes_do_usuario(identidade, inicio, fim)`
-   devolve as sessões de **uma** pessoa que têm registro na janela, `[{sessao, identidade, superficie, inicio, fim}]`,
-   sem conteúdo. O `identidade` de cada sessão é o dono que a ferramenta diz (nunca a identidade pedida copiada); a
-   sessão com dois donos sai com `identidade` nula, e o núcleo a deixa de fora. É o filtro do cadastro: a fonte das
-   pessoas (`plataforma/pessoas/fontes/telemetria.py`) só pede as sessões de quem está no cadastro.
+How to write a new adapter (D4: the tool name only appears in the adapter and in the examples):
+1. a file in `adaptadores/<nome>.py`, with an `Adaptador(Fonte)` class;
+2. `buscar_registros(sessao_claude, inicio, fim, superficie)` returns a list of records, each a dict
+   `{"evento", "em", "atributos", "ref", "sequencia", "sessao"}` (see `conferir_registro`):
+   - `evento`: the event name in the Claude telemetry (`user_prompt`, `claude_code.tool_result` etc.);
+   - `em`: the event time, ISO 8601 with time zone;
+   - `atributos`: the event attributes as the tool stored them (dict);
+   - `ref`: the record id in the tool, so the citation leads back to the place;
+   - `sequencia`: the `event.sequence`, or None;
+   - `sessao` (optional): the session the tool gives the record (the trace session id, for example), never the
+     requested session copied. The core only accepts the record with a positive confirmation: the `session.id` in the
+     attributes or this one; with none, or with another, the record stays out, and if only that is left the fetch
+     fails loudly;
+   - `recebido_em` (optional): when the tool received the record, ISO 8601 with time zone, if it stores it. The usage
+     (`uso.py`) carries it, so an already published month recognizes usage that arrived later (X2 of 7a);
+3. the credential comes from the environment, by variable name, read on each call; never from a file, never stored
+   in the object, never in an error message nor in a log;
+4. network only through the standard library (`urllib`), with an injectable transport for the test with a double;
+   without following redirects (the credential would go to another address) and with `http://` only for a local
+   address;
+5. pagination to the end: without the page metadata, it fails loudly; it never returns only the first page;
+6. a credential error becomes `ErroDeAutenticacao`; a response without the expected format becomes
+   `RespostaForaDoFormato` (fails loudly, never returns a partial list); the rest, `ErroDeFonte`;
+7. optional (D107): `listar_registros_por_evento(evento, inicio, fim)` returns the records of one event from **all**
+   sessions in the window, in the same contract, for `uso.chamadas_de_skill`. Without it, the operation comes out as
+   `sem_dado`;
+8. the second operation of every adapter (framework phase 3): `listar_sessoes_do_usuario(identidade, inicio, fim)`
+   returns the sessions of **one** person that have records in the window, `[{sessao, identidade, superficie, inicio,
+   fim}]`, without content. The `identidade` of each session is the owner the tool states (never the requested
+   identity copied); a session with two owners comes out with a null `identidade`, and the core leaves it out. It is
+   the registry filter: the people source (`plataforma/pessoas/fontes/telemetria.py`) only asks for the sessions of
+   those in the registry.
 
-Os adaptadores de hoje: o de uma ferramenta de tracing de LLM (pela API), `otlp_arquivo` (o export OpenTelemetry em JSON, em
-arquivos) e `generico` (arquivos JSON ou JSONL guiados por um mapeamento; destino novo se resolve com configuração).
-Os de arquivo leem só a pasta que a configuração lhes dá, e nada de credencial; o núcleo continua sem ler arquivo.
+Today's adapters: one for an LLM tracing tool (through the API), `otlp_arquivo` (the OpenTelemetry export in JSON, in
+files) and `generico` (JSON or JSONL files guided by a mapping; a new destination is solved with configuration).
+The file ones read only the folder the configuration gives them, and no credential; the core still reads no file.
 
-As operações de uso (`uso.py`): `uso` (os pedidos ao modelo de uma sessão, D106) e `chamadas_de_skill` (D107).
+The usage operations (`uso.py`): `uso` (a session's requests to the model, D106) and `chamadas_de_skill` (D107).
 """
 
 from __future__ import annotations
@@ -56,19 +62,19 @@ _ISO = re.compile(r"(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1
 
 
 class ErroDeFonte(Exception):
-    """A ferramenta não respondeu como devia. A mensagem nunca leva credencial."""
+    """The tool did not respond as it should. The message never carries a credential."""
 
 
 class ErroDeAutenticacao(ErroDeFonte):
-    """Credencial ausente no ambiente, ou recusada pela ferramenta."""
+    """Credential missing from the environment, or refused by the tool."""
 
 
 class RespostaForaDoFormato(ErroDeFonte):
-    """A resposta não tem o formato que o adaptador ou o núcleo esperam. Falha alto: nada é devolvido."""
+    """The response does not have the format the adapter or the core expect. Fails loudly: nothing is returned."""
 
 
 class Fonte:
-    """Base dos adaptadores. `nome` identifica o adaptador na saída; o núcleo não o interpreta."""
+    """Base of the adapters. `nome` identifies the adapter in the output; the core does not interpret it."""
 
     nome = ""
 
@@ -77,26 +83,29 @@ class Fonte:
         raise NotImplementedError
 
     def listar_sessoes_do_usuario(self, identidade: str, inicio: datetime, fim: datetime) -> list:
-        """As sessões de uma pessoa na janela, sem conteúdo (regra 8 acima)."""
+        """A person's sessions in the window, without content (rule 8 above)."""
         raise NotImplementedError
 
 
 def lista_por_usuario(fonte) -> bool:
-    """Se o adaptador tem, de fato, a listagem por pessoa: o método existe e não é o da base, que só recusa."""
+    """Whether the adapter actually has the per-person listing: the method exists and is not the base one, which only
+    refuses."""
     metodo = getattr(fonte if isinstance(fonte, type) else type(fonte), "listar_sessoes_do_usuario", None)
     return callable(metodo) and metodo is not Fonte.listar_sessoes_do_usuario
 
 
 def chave_de_identidade(valor) -> str | None:
-    """A identidade comparável: sem espaço nas pontas e em minúsculas (a mesma regra do cadastro); vazia vira None."""
+    """The comparable identity: no spaces at the ends and in lowercase (the same rule as the registry); empty becomes
+    None."""
     if not isinstance(valor, str) or not valor.strip():
         return None
     return valor.strip().lower()
 
 
 def ler_hora(valor, onde: str = "hora") -> datetime:
-    """ISO 8601 (com `Z`, com fuso ou com fração de até 9 dígitos) para datetime em UTC. Sem fuso, recusa: hora
-    sem fuso não dá para pôr na janela. Funciona no Python 3.9, cujo `fromisoformat` não lê `Z`."""
+    """ISO 8601 (with `Z`, with a time zone or with a fraction of up to 9 digits) to datetime in UTC. Without a time
+    zone, refuses: a time without a zone cannot be placed in the window. Works on Python 3.9, whose `fromisoformat`
+    does not parse `Z`."""
     if isinstance(valor, datetime):
         if valor.tzinfo is None:
             raise ValueError(f"{onde}: hora sem fuso")
@@ -117,12 +126,12 @@ def ler_hora(valor, onde: str = "hora") -> datetime:
 
 
 def hora_iso(d: datetime) -> str:
-    """A forma única de hora na saída: UTC, segundos, `Z` (a mesma do `date-time` dos esquemas do registro)."""
+    """The single time form in the output: UTC, seconds, `Z` (the same as the `date-time` of the registry schemas)."""
     return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def conferir_registro(r, i: int) -> None:
-    """O contrato entre o adaptador e o núcleo. Fora dele, falha alto."""
+    """The contract between the adapter and the core. Outside it, fails loudly."""
     onde = f"registro {i}"
     if not isinstance(r, dict):
         raise RespostaForaDoFormato(f"{onde}: não é um objeto")
@@ -152,20 +161,21 @@ def conferir_registro(r, i: int) -> None:
 
 
 def buscar_conversa(fonte: Fonte, sessao_claude: str, inicio, fim, superficie: str | None = None) -> dict:
-    """A interface: os eventos de uma conversa do Claude, pela ferramenta de monitoramento.
+    """The interface: the events of a Claude conversation, through the monitoring tool.
 
-    Entrada: o adaptador (`Fonte`), o id da sessão do Claude (o `session.id` da telemetria), o início e o fim da
-    janela (ISO 8601 com fuso, ou datetime com fuso) e, opcionalmente, a superfície (`code` ou `cowork`).
+    Input: the adapter (`Fonte`), the Claude session id (the telemetry `session.id`), the start and the end of the
+    window (ISO 8601 with time zone, or datetime with time zone) and, optionally, the surface (`code` or `cowork`).
 
-    Saída (dict, esquema `monitoramento-conversa/1`):
-      - `cabecalho`: a linha 1 do `conversa/1` da F1 (`ferramentas/juiz_medidor/FORMATO.md`), com a chave da D53;
-      - `eventos`: os eventos do `conversa/1`, na ordem da conversa;
-      - `nivel`: None (nada achado), "N1", "N2" ou "N3" (o mesmo de `cabecalho.chave.nivel_fonte`);
-      - `faltou`: o mesmo `cabecalho.faltou`, `[{codigo, quantos, de, detalhe}]`, com os códigos da lista fechada do
-        FORMATO (`sem_conteudo`, `sem_subagentes`, `resposta_do_widget_ausente`, `fala_cortada`...); o nível sai
-        só deles (`telemetria.nivel_pelas_faltas`). Fora do FORMATO, só aqui: `nada_na_janela`, com nível None;
-      - `janela_pedida` {inicio, fim}, `adaptador` e `registros` {lidos, usados, fora_da_janela, ignorados}.
-    `para_jsonl` grava isso como o arquivo `conversa/1`.
+    Output (dict, schema `monitoramento-conversa/1`):
+      - `cabecalho`: line 1 of the F1 `conversa/1` (`ferramentas/juiz_medidor/FORMATO.md`), with the D53 key;
+      - `eventos`: the `conversa/1` events, in conversation order;
+      - `nivel`: None (nothing found), "N1", "N2" or "N3" (the same as `cabecalho.chave.nivel_fonte`);
+      - `faltou`: the same `cabecalho.faltou`, `[{codigo, quantos, de, detalhe}]`, with the codes from the closed list
+        of the FORMATO (`sem_conteudo`, `sem_subagentes`, `resposta_do_widget_ausente`, `fala_cortada`...); the level
+        comes only from them (`telemetria.nivel_pelas_faltas`). Outside the FORMATO, only here: `nada_na_janela`,
+        with level None;
+      - `janela_pedida` {inicio, fim}, `adaptador` and `registros` {lidos, usados, fora_da_janela, ignorados}.
+    `para_jsonl` writes this as the `conversa/1` file.
     """
     if not isinstance(sessao_claude, str) or not SESSAO_VALIDA.fullmatch(sessao_claude):
         raise ValueError("id da sessão do Claude vazio ou fora do formato")
@@ -189,9 +199,9 @@ def buscar_conversa(fonte: Fonte, sessao_claude: str, inicio, fim, superficie: s
 
 
 def para_jsonl(resultado: dict) -> bytes:
-    """O arquivo `conversa/1`: o cabeçalho na linha 1 e um evento por linha, UTF-8, fim de linha LF (bytes, para o
-    fim de linha não depender do sistema). Sem nível (nada achado) ou sem superfície, recusa: o `conversa/1` exige
-    os dois na chave, e um arquivo vazio passaria por conversa sem nada a julgar."""
+    """The `conversa/1` file: the header on line 1 and one event per line, UTF-8, LF line endings (bytes, so the line
+    ending does not depend on the system). Without a level (nothing found) or without a surface, refuses: `conversa/1`
+    requires both in the key, and an empty file would pass for a conversation with nothing to judge."""
     chave = resultado["cabecalho"]["chave"]
     if chave.get("nivel_fonte") is None or not resultado["eventos"]:
         raise ValueError("nada achado na janela, ou nenhum evento: conversa sem eventos não é conversa/1")

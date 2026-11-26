@@ -1,25 +1,28 @@
-"""O painel de capacitação da empresa (M26, frente 3c; `painel-empresa.md` §1 a §7), no modelo do painel de andamento
-(D45, D47, D51): **o código calcula, a página não calcula nada**, sem rede, com o botão PT | EN e tokens neutros.
+"""The company training dashboard (M26, front 3c; `painel-empresa.md` §1 to §7), on the model of the progress
+dashboard (D45, D47, D51): **the program computes, the page computes nothing**, with no network, with the PT | EN
+button and neutral tokens.
 
-- `dados(tabelas, catalogo, config, mes_ref)` devolve o `painel-capacitacao/1`, só com o que as tabelas da empresa
-  têm (`agregados.py`, de um ou mais meses: a tendência e o Δ das frentes leem o mês de 3 meses antes e os das
-  frentes). Traz o topo (três frases montadas aqui, em PT e EN, dos textos `painel_empresa.*` do `textos/<idioma>.json`;
-  sem o `en.json`, o EN cai no PT), a faixa fixa, as vistas V1 a V6 (a V7 é da 3e), o
-  rodapé e as duas maiores lacunas. Cada vista é uma tabela pronta: rótulos, células com o texto e a intensidade da
-  cor (sobre a prática, nunca sobre o time), notas;
-- `gravar(dados, destino)` troca o único bloco `<script type="application/json" id="bep-painel">` do modelo
-  (`assets/painel-capacitacao.html`) e grava fora de git;
-- `relatorio_mensal(dados)` é o Markdown do mês: as três frases, as duas maiores lacunas, as frentes e o rodapé fixo.
+- `dados(tabelas, catalogo, config, mes_ref)` returns the `painel-capacitacao/1`, only with what the company tables
+  have (`agregados.py`, from one or more months: the trend and the fronts' Δ read the month from 3 months before and
+  the fronts' months). It brings the top (three sentences assembled here, in PT and EN, from the `painel_empresa.*`
+  texts of `textos/<idioma>.json`; without `en.json`, EN falls back to PT), the fixed band, views V1 to V6 (V7 belongs
+  to 3e), the footer and the two largest gaps. Each view is a ready table: labels, cells with the text and the color
+  intensity (on the practice, never on the team), notes;
+- `gravar(dados, destino)` replaces the single `<script type="application/json" id="bep-painel">` block of the
+  template (`assets/painel-capacitacao.html`) and saves outside git;
+- `relatorio_mensal(dados)` is the month's Markdown: the three sentences, the two largest gaps, the fronts and the
+  fixed footer.
 
-A configuração da Instalação (`config`, tudo opcional): `empresa` (o nome no cabeçalho), `times` ({time_id: nome}),
-`pessoas_no_programa` ({time_id: quantas}, para a V5 e a trava), `frentes_sugeridas` ({dimensão: {pt, en}}).
+The Installation configuration (`config`, all optional): `empresa` (the name in the header), `times`
+({time_id: nome}), `pessoas_no_programa` ({time_id: quantas}, for V5 and the lock), `frentes_sugeridas`
+({dimensão: {pt, en}}).
 
-Imports: só a biblioteca padrão e o módulo; nada de `bep/` (D-P23): o escape do bloco é o do `andamento.py`, escrito
-de novo.
+Imports: only the standard library and the module; nothing from `bep/` (D-P23): the block escaping is that of
+`andamento.py`, written anew.
 
-As tabelas da empresa estão em inglês desde 2026-11-25 (`company_behavior_practice`, `company_level`,
-`company_coverage`, `company_training_focus`); `dados` as traz de volta aos nomes de dentro (`DE_VOLTA`) e o resto
-do painel segue neles.
+The company tables are in English since 2026-11-25 (`company_behavior_practice`, `company_level`,
+`company_coverage`, `company_training_focus`); `dados` brings them back to the internal names (`DE_VOLTA`) and the
+rest of the dashboard keeps using those.
 """
 
 from __future__ import annotations
@@ -40,7 +43,7 @@ MODELO = AQUI / "assets" / "painel-capacitacao.html"
 BLOCO = re.compile(r'(<script type="application/json" id="bep-painel">)(.*?)(</script>)', re.S)
 DIAS_DEPOIS_DA_FRENTE = 60
 TENDENCIA_PONTOS = 10
-# as tabelas da empresa → o nome de dentro de cada uma, e a coluna em inglês → o nome de dentro
+# the company tables → the internal name of each, and the English column → the internal name
 TABELAS_DA_EMPRESA = {"company_behavior_practice": "pratica", "company_level": "nivel",
                       "company_coverage": "cobertura", "company_training_focus": "frente"}
 DE_VOLTA = {
@@ -61,25 +64,25 @@ def _de_volta(linhas: list[dict]) -> list[dict]:
     return [{DE_VOLTA.get(k, k): v for k, v in l.items()} for l in linhas]
 
 
-# o piso de governança (painel V3): os dois behaviors de nível 1 cujo risco é da empresa
+# the governance floor (dashboard V3): the two level-1 behaviors whose risk is the company's
 PISO = ("pessoa-protege-dado-sensivel", "pessoa-ve-antes-de-mandar-agir")
 
 
-IDIOMAS_DO_PAINEL = ("pt", "en")  # o botão PT | EN da página
+IDIOMAS_DO_PAINEL = ("pt", "en")  # the page's PT | EN button
 PREFIXO = "painel_empresa."
 DEZ = 10
 
 
 def L(pt: str, en: str) -> dict:
-    """Um valor nas duas línguas do painel. Só para o que não é texto do módulo: o dado (um número, um id) e o nome
-    que vem da configuração da Instalação (time, frente sugerida)."""
+    """A value in the dashboard's two languages. Only for what is not module text: the data (a number, an id) and the
+    name that comes from the Installation configuration (team, suggested front)."""
     return {"pt": pt, "en": en}
 
 
 def T(chave: str, **valores) -> dict:
-    """O texto `painel_empresa.<chave>` do `textos/<idioma>.json` (crítica da fase 7: nada solto no código), nas duas
-    línguas do painel. Um valor que é `{pt, en}` entra na língua de cada lado. Enquanto o `en.json` não existir, ou não
-    tiver a chave, o `en` cai no português (`textos.py`)."""
+    """The `painel_empresa.<chave>` text from `textos/<idioma>.json` (phase 7 review: nothing loose in the source), in
+    the dashboard's two languages. A value that is `{pt, en}` goes in each side's language. While `en.json` does not
+    exist, or lacks the key, `en` falls back to Portuguese (`textos.py`)."""
     saida = {}
     for idioma in IDIOMAS_DO_PAINEL:
         v = {k: (x[idioma] if isinstance(x, dict) else x) for k, x in valores.items()}
@@ -88,8 +91,8 @@ def T(chave: str, **valores) -> dict:
 
 
 def _nome_da_dimensao(d: str) -> dict:
-    """O nome da dimensão que a pessoa lê, o mesmo do painel de behaviors (`textos`, seção `painel`, `dim_<d>`) e da
-    coluna "Nome nos painéis" do `CATALOGO.md`."""
+    """The dimension name the person reads, the same as in the behaviors dashboard (`textos`, section `painel`,
+    `dim_<d>`) and in the "Nome nos painéis" column of `CATALOGO.md`."""
     return {i: textos.secao("painel", i)[f"dim_{d}"] for i in IDIOMAS_DO_PAINEL}
 
 
@@ -97,7 +100,7 @@ FAIXA = T("faixa")
 RODAPE = T("rodape")
 SEM_3_E_4 = T("sem_3_e_4", n3=3, n4=4, n2=2)
 REGUA = T("regua")
-# ao lado das duas maiores lacunas (V-2 da 7a na 3c: a lista não vira ranking dos times de baixo)
+# next to the two largest gaps (V-2 of 7a in 3c: the list does not become a ranking of the bottom teams)
 LACUNAS_NOTA = T("lacunas_nota")
 COMPARACAO = T("comparacao")
 DIMENSAO = {d: _nome_da_dimensao(d) for d in contrato.DIMENSOES}
@@ -107,7 +110,7 @@ TENDENCIA = {k: T(f"tendencia.{k}") for k in ("subiu", "caiu", "estavel", "pouco
 TIPO_FRENTE = {k: T(f"frente.tipo.{k}")
                for k in ("workshop", "trilha", "champions", "desafio", "tempo_protegido", "acesso")}
 SITUACAO_FRENTE = {k: T(f"frente.situacao.{k}") for k in ("planejada", "em_andamento", "concluida", "cancelada")}
-# toda célula escondida para proteger (S1-d da 7a na 3c): um texto só, que não diz o motivo nem dá um teto
+# every cell hidden for protection (S1-d of 7a in 3c): a single text, which states neither the reason nor a ceiling
 PROTEGIDA = T("protegida")
 EM_CALIBRACAO = T("em_calibracao")
 SEM_DADOS = T("sem_dados")
@@ -119,7 +122,7 @@ def _texto(v) -> dict:
 
 
 def _pessoas(faixa_texto: str | None) -> dict:
-    """A contagem em faixa (R5) nas duas línguas."""
+    """The count as a band (R5) in both languages."""
     if faixa_texto is None:
         return PROTEGIDA
     if faixa_texto == "0":
@@ -137,7 +140,7 @@ def _de_cada_10(taxa: int) -> int:
 
 
 def _intensidade(taxa: int | None) -> int | None:
-    """A cor vai sobre a prática (mais gente pratica, cor mais forte), de 0 a 4; nula sem número."""
+    """The color goes on the practice (more people practice, stronger color), from 0 to 4; null without a number."""
     return None if taxa is None else min(4, taxa // 20)
 
 
@@ -172,7 +175,7 @@ def _do_mes(linhas: list[dict], mes: str) -> list[dict]:
 
 
 def _grupos_do_mes(cobertura: list[dict]) -> list[str]:
-    """Empresa primeiro; depois os times em ordem alfabética e `outros_times` no fim (nunca ranking)."""
+    """Company first; then the teams in alphabetical order and `outros_times` at the end (never a ranking)."""
     times = [l["grupo"] for l in cobertura if l["recorte"] == "time"]
     return [agregados.EMPRESA] + agregados._ordem_dos_grupos(times)
 
@@ -182,7 +185,7 @@ def _indice(linhas: list[dict], *campos) -> dict:
 
 
 def tendencia(agora: dict | None, antes: dict | None) -> str:
-    """R8: as duas janelas com número, o mesmo catálogo e 10 pontos ou mais de diferença; senão `estavel`, ou
+    """R8: both windows with a number, the same catalog and a difference of 10 points or more; otherwise `estavel`, or
     `poucos_dados`."""
     if not agora or not antes or agora["suprimida"] or antes["suprimida"]:
         return "poucos_dados"
@@ -215,8 +218,8 @@ def _teto_da_faixa(faixa_texto: str | None) -> int | None:
 
 
 def _travas(cobertura_mes: list[dict], config: dict) -> list[tuple[str, int, int]]:
-    """[(time, teto das pessoas observadas, pessoas no programa)] dos times em que, mesmo no teto da faixa, menos da
-    metade do programa aparece nas conversas."""
+    """[(team, ceiling of the observed people, people in the program)] of the teams in which, even at the top of the
+    band, less than half of the program appears in the conversations."""
     programa = config.get("pessoas_no_programa") or {}
     saida = []
     for l in cobertura_mes:
@@ -237,7 +240,7 @@ def _topo_trava(cobertura_mes: list[dict], config: dict) -> dict:
 
 
 def _lacunas(pratica_mes: list[dict]) -> list[dict]:
-    """As células time × dimensão com número, da menor prática para a maior (sem `outros_times`)."""
+    """The team × dimension cells with a number, from the lowest practice to the highest (without `outros_times`)."""
     ordem = contrato.DIMENSOES.index
     cels = [l for l in pratica_mes if l["recorte"] == "time" and l["grupo"] != agregados.OUTROS
             and l["item_tipo"] == "dimensao" and not l["suprimida"]]
@@ -381,7 +384,8 @@ def _delta(pratica: list[dict], grupo: str, item_tipo: str, item: str, antes: da
 
 
 def _janelas_da_frente(f: dict) -> tuple[date, date]:
-    """O mês da janela que termina no início (o último fechado até ele) e o da que termina 60 dias depois do fim."""
+    """The month of the window ending at the start (the last one closed up to it) and that of the one ending 60 days
+    after the end."""
     inicio, fim = date.fromisoformat(str(f["inicio"])[:10]), date.fromisoformat(str(f["fim"])[:10])
     antes = _mes_de(inicio)
     if antes != inicio:
@@ -394,8 +398,8 @@ def _sinal(d: int) -> str:
 
 
 def _frentes_com_delta(frentes: list[dict], pratica: list[dict], mes: date) -> list[dict]:
-    """Cada linha de `company_training_focus` com o Δ do time-alvo e o Δ médio dos times de comparação (os visíveis sem a
-    frente, com número nas duas janelas). Calculado aqui, nunca na página."""
+    """Each `company_training_focus` row with the target team's Δ and the average Δ of the comparison teams (the visible
+    ones without the front, with a number in both windows). Computed here, never in the page."""
     times = sorted({l["grupo"] for l in pratica if l["recorte"] == "time" and l["grupo"] != agregados.OUTROS})
     alvos: dict = {}
     for f in frentes:
@@ -440,16 +444,16 @@ def _v6(frentes_delta: list[dict], catalogo, config) -> dict:
                                               "delta_outros")], linhas, [COMPARACAO])
 
 
-# o funil (D107): as etapas da `projeto_funil` (`plataforma/tabelas/funil.py`, escritas de novo aqui, D-P23)
+# the funnel (D107): the stages of `projeto_funil` (`plataforma/tabelas/funil.py`, written anew here, D-P23)
 ETAPA_FUNIL = {e: T(f"funil.etapa.{e}") for e in ("contou_uma_dor", "abriu_projeto", "entender", "sabatina",
                                                   "planejar", "construir", "validar", "publicar", "concluido")}
 FAIXA_FUNIL = T("funil.faixa")
 REGISTRO_NOTA = T("funil.registro_nota")
-SESSOES_MINIMO = 20  # abaixo disso, a primeira etapa (em sessões) fica oculta
+SESSOES_MINIMO = 20  # below this, the first stage (in sessions) stays hidden
 
 
 def _funil_do_mes(linhas: list[dict], fim: date) -> list[dict]:
-    """A foto do mês (`mes_foto`, G3): o job regrava só a do mês corrente; a de um mês fechado fica como estava."""
+    """The month snapshot (`mes_foto`, G3): the job rewrites only the current month's; a closed month's stays as it was."""
     return [l for l in linhas if l["mes_foto"] == fim.isoformat()[:7]]
 
 
@@ -462,7 +466,7 @@ def _rotulo_funil(mes: str, degrau: str) -> dict:
 
 
 def _quantos(faixa_texto: str | None) -> dict | None:
-    """A faixa (R5) de parados ou desistentes; nada abaixo de 5 (a faixa `<5` inclui o zero)."""
+    """The band (R5) of stalled or abandoned; nothing below 5 (the `<5` band includes zero)."""
     return None if faixa_texto in (None, "0", "<5") else _pessoas(faixa_texto)
 
 
@@ -479,7 +483,7 @@ def _celula_funil(l: dict | None, anterior: dict | None) -> dict:
         n = _texto(l["chegaram"])
     unidade = T("funil.unidade." + (l["unidade"] if l["unidade"] in ("sessoes", "usuarios") else "outra"))
     partes = [T("funil.chegaram", n=n, unidade=unidade)]
-    # a razão só com as duas células à vista, na mesma unidade (F2)
+    # the ratio only with both cells visible, in the same unit (F2)
     if anterior and not anterior["suprimida"] and anterior["unidade"] == l["unidade"] and anterior["chegaram"] \
             and l["chegaram"] is not None:
         partes.append(T("funil.razao", x=_de_cada_10(100 * l["chegaram"] // anterior["chegaram"]), dez=DEZ))
@@ -495,7 +499,7 @@ def _juntar(partes: list[dict]) -> dict:
 
 
 def _reais(centavos: int) -> dict:
-    """O valor com o separador de cada língua (o pt com ponto no milhar e vírgula no centavo)."""
+    """The value with each language's separator (pt with a dot for thousands and a comma for cents)."""
     inteiro, resto = divmod(int(centavos), 100)
     pt, en = f"{inteiro:,}".replace(",", ".") + f",{resto:02d}", f"{inteiro:,}.{resto:02d}"
     return T("funil.reais", valor=L(pt, en))
@@ -519,7 +523,7 @@ def _celula_tempo(l: dict | None) -> dict:
 
 def _vistas_funil(funil_mes: list[dict], dias_parado: int | None) -> list[dict]:
     idx = {(l["mes_inicio"], l["degrau"], l["etapa"]): l for l in funil_mes}
-    # do mês mais novo para o mais antigo; em cada mês, a primeira etapa, o degrau a definir e os degraus
+    # from the newest month to the oldest; in each month, the first stage, the step to be defined and the steps
     ordem = {"todos": 0, "a_definir": 1}
     chaves = sorted({(l["mes_inicio"], l["degrau"]) for l in funil_mes}, key=lambda k: (ordem.get(k[1], 2), k[1]))
     chaves = sorted(chaves, key=lambda k: k[0], reverse=True)
@@ -556,7 +560,7 @@ def _vistas_funil(funil_mes: list[dict], dias_parado: int | None) -> list[dict]:
 
 
 def dados(tabelas: dict[str, list[dict]], catalogo: list[dict], config: dict | None, mes_ref) -> dict:
-    """O `painel-capacitacao/1` do `mes_ref`, das tabelas da empresa (de um ou mais meses)."""
+    """The `painel-capacitacao/1` of `mes_ref`, from the company tables (of one or more months)."""
     config = config or {}
     fim = agregados.fim_do_mes(mes_ref)
     mes, antes = fim.isoformat(), agregados.meses_antes(fim, agregados.MESES_TENDENCIA).isoformat()
@@ -592,13 +596,13 @@ def dados(tabelas: dict[str, list[dict]], catalogo: list[dict], config: dict | N
 
 
 def _escapar(texto: str) -> str:
-    """O JSON dentro de `<script>`: nada que feche a tag nem quebre a linha do JavaScript (como o `andamento.py`)."""
+    """The JSON inside `<script>`: nothing that closes the tag or breaks the JavaScript line (like `andamento.py`)."""
     return (texto.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
             .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
 
 
 def pagina(d: dict, modelo: str | Path = MODELO) -> str:
-    """O modelo com o bloco de dados trocado. O modelo tem de ter exatamente um bloco."""
+    """The template with the data block replaced. The template must have exactly one block."""
     html = Path(modelo).read_bytes().decode("utf-8").replace("\r\n", "\n")
     if len(BLOCO.findall(html)) != 1:
         raise ValueError("o modelo do painel deve ter exatamente um bloco de dados")
@@ -607,7 +611,7 @@ def pagina(d: dict, modelo: str | Path = MODELO) -> str:
 
 
 def gravar(d: dict, destino: str | Path, modelo: str | Path = MODELO) -> Path:
-    """Grava a página fora de git (o painel tem dado da empresa), em LF. Dentro de um repositório, ValueError."""
+    """Saves the page outside git (the dashboard has company data), in LF. Inside a repository, ValueError."""
     destino = Path(destino)
     if relatorio.dentro_de_git(destino):
         raise ValueError("o painel não se grava dentro de um repositório git")
@@ -617,8 +621,8 @@ def gravar(d: dict, destino: str | Path, modelo: str | Path = MODELO) -> Path:
 
 
 def relatorio_mensal(d: dict) -> str:
-    """O relatório do mês, em Markdown (PT): as três frases, a faixa, as duas maiores lacunas, as frentes e o rodapé
-    fixo. Nenhum número novo: tudo vem do `dados`."""
+    """The month report, in Markdown (PT): the three sentences, the band, the two largest gaps, the fronts and the
+    fixed footer. No new number: everything comes from `dados`."""
     saida = [f"# {d['titulo']['pt']}: {d['mes_ref'][:7]}", ""]
     if d.get("empresa"):
         saida += [f"{d['empresa']}.", ""]

@@ -1,10 +1,10 @@
-"""Extrator da conversa para o juiz de conduta (F1 do novo juiz; contrato em FORMATO.md, `conversa/1`).
+"""Conversation extractor for the conduct judge (F1 of the new judge; contract in FORMATO.md, `conversa/1`).
 
-Lê o `.jsonl` de uma conversa do Code (e a transcrição dos subagentes, quando existe) ou a `conversa.jsonl` de um caso do
-dataset sintético, e devolve {"cabecalho": ..., "eventos": [...]} no formato que as funções da V1 do `juiz.py` leem.
-Ferramenta de desenvolvimento: fora do pacote, Python 3.9, só biblioteca padrão.
+Reads the `.jsonl` of a Code conversation (and the subagents' transcript, when present) or the `conversa.jsonl` of a
+synthetic dataset case, and returns {"cabecalho": ..., "eventos": [...]} in the format the V1 functions of `juiz.py` read.
+Development tool: outside the package, Python 3.9, standard library only.
 
-Uso:
+Usage:
   python extrator.py code <conversa.jsonl> --saida <conversa-extraida.jsonl> [--estrito]
   python extrator.py sintetico <pasta do caso> --saida <conversa-extraida.jsonl> [--estrito]
 """
@@ -22,10 +22,11 @@ VERSAO = "1"
 ESQUEMA = "conversa/1"
 CONDUTOR = "condutor"
 
-# Linhas do Code que não são conversa (FORMATO.md, "O que não vira evento"). Só o que foi visto nas conversas da
-# sessão 1 (m2 da crítica): tipo novo pode levar fala da pessoa e falha alto no estrito. M26 (1d): a `queue-operation`
-# (a fila do que a pessoa digitou com o assistente ocupado) e o `pr-link` entram. A fala da fila não se perde: ela volta
-# numa linha `user` ou no anexo `queued_command` (que vira fala); a que não volta em nenhum dos dois só vai aos avisos.
+# Code lines that are not conversation (FORMATO.md, "O que não vira evento"). Only what was seen in the session 1
+# conversations (m2 of the critique): a new type may carry the person's speech and fails loudly in strict mode. M26 (1d):
+# the `queue-operation` (the queue of what the person typed while the assistant was busy) and the `pr-link` are added.
+# Queued speech is not lost: it comes back in a `user` line or in the `queued_command` attachment (which becomes speech);
+# speech that comes back in neither only goes to the warnings.
 SOBRECARGA = {"attachment", "api-request", "api-request-blob", "api-request-shape", "file-history-snapshot",
               "file-history-delta", "mode", "permission-mode", "last-prompt", "ai-title", "tools-used", "system",
               "atis-latch", "cost-state", "queue-operation", "pr-link"}
@@ -33,13 +34,13 @@ FILA = "queue-operation"
 
 
 def _junto(t: str) -> str:
-    """O texto com os espaços juntados: a fila e a linha `user` da mesma fala podem diferir só nisso."""
+    """The text with whitespace collapsed: the queue and the `user` line of the same speech may differ only in that."""
     return re.sub(r"\s+", " ", t).strip()
 
 
 def _falas_do_arquivo(linhas: list[str]) -> str:
-    """Os textos das linhas `user` do arquivo, juntados num só (para achar a fala da fila por pedaço: a fala enfileirada
-    pode voltar colada a outra)."""
+    """The texts of the file's `user` lines, joined into one (to find queued speech by substring: queued speech may
+    come back stuck to another one)."""
     textos = []
     for linha in linhas:
         try:
@@ -53,9 +54,9 @@ def _falas_do_arquivo(linhas: list[str]) -> str:
         blocos = c if isinstance(c, list) else [{"type": "text", "text": c}] if isinstance(c, str) else []
         textos += [str(b.get("text") or "") for b in blocos if isinstance(b, dict) and b.get("type") == "text"]
     return " ".join(_junto(t) for t in textos)
-# Subtipos de anexo vistos (ganchos, ambiente, listas, avisos de limite; nenhum com fala). O `queued_command` leva o que
-# a pessoa escreveu no meio do turno: vira `mensagem_pessoa` quando o texto não está numa linha `user` (M26, 1d).
-# Outro subtipo falha alto no estrito.
+# Attachment subtypes seen (hooks, environment, lists, limit warnings; none with speech). The `queued_command` carries
+# what the person wrote mid-turn: it becomes `mensagem_pessoa` when the text is not in a `user` line (M26, 1d).
+# Any other subtype fails loudly in strict mode.
 ANEXO_DA_FILA = "queued_command"
 ANEXOS_CONHECIDOS = {"agent_listing_delta", "command_permissions", "credential_org", "date", "deferred_tools_delta",
                      "deferred_tools_record", "environment", "file", "hook_additional_context", "hook_success",
@@ -75,7 +76,7 @@ DE_BUSCA = ("Glob", "Grep")
 
 TIPOS = ("mensagem_pessoa", "mensagem_condutor", "pensamento", "widget_pergunta", "ferramenta", "ferramenta_resultado",
          "ferramenta_falhou", "skill", "agente_inicio", "agente_fim", "notificacao")
-MOSTRADOS = ("mensagem_pessoa", "widget_pergunta")  # mais a mensagem_condutor do condutor
+MOSTRADOS = ("mensagem_pessoa", "widget_pergunta")  # plus the conductor's mensagem_condutor
 NIVEIS = ("N0", "N1", "N2", "N3")
 SUPERFICIES = ("code", "cowork", "sintetico")
 CAMPOS_COMUNS = ("id", "tipo", "em", "agente", "agent_id", "mostrado", "fonte")
@@ -93,26 +94,26 @@ CAMPOS_POR_TIPO = {
     "notificacao": ("texto",),
 }
 
-# Texto de usuário que não é a pessoa falando: avisos do sistema e saídas de comando local.
+# User text that is not the person speaking: system notices and local command outputs.
 NOTIFICACAO = re.compile(r"^\s*(?:<(task-notification|local-command-stdout|local-command-stderr|local-command-caveat|"
                          r"system-reminder|bash-stdout|bash-stderr|user-memory-input|cross-session-message)\b|"
                          r"\[Request interrupted by user)")
 COMANDO = re.compile(r"<command-name>\s*(.*?)\s*</command-name>.*?(?:<command-args>(.*?)</command-args>)?", re.S)
 
 
-# Conteúdo ocultado pela fonte (tracing com redação): nunca vira fala; conta como falta.
-# Só conta quando a marca é o texto inteiro (sem os espaços das pontas), em qualquer caixa; no meio de uma frase de
-# verdade ("vi <REDACTED> no log"), a fala fica, com o texto como veio (X1 da 4e, decisão da orquestradora). As formas
-# são as da F3 (`telemetria.REDACAO`) e estão na lista do FORMATO.md.
+# Content hidden by the source (tracing with redaction): never becomes speech; counts as missing.
+# Only counts when the marker is the whole text (without surrounding whitespace), in any case; in the middle of a real
+# sentence ("vi <REDACTED> no log"), the speech stays, with the text as it came (X1 of 4e, orchestrator's decision). The
+# forms are those of F3 (`telemetria.REDACAO`) and are in the FORMATO.md list.
 OCULTADO = re.compile(r"\s*(<\s*redacted\s*>|\[\s*redacted\s*\]|<\s*redacted_[a-z_]*\s*>|\[\s*conte[uú]do ocultado\s*\]|"
                       r"redacted)\s*", re.I)
 
 
 def redigido(v) -> bool:
-    """A fonte ocultou o conteúdo: o texto inteiro é a marca."""
+    """The source hid the content: the whole text is the marker."""
     return isinstance(v, str) and bool(OCULTADO.fullmatch(v))
-# A lista fechada dos códigos de `faltou` (FORMATO.md), a mesma da F3. O nível é o mínimo garantido, nunca o melhor
-# caso: uma falta de fala derruba para N1; uma de subagente, para N2; as outras só contam.
+# The closed list of `faltou` codes (FORMATO.md), the same as F3's. The level is the guaranteed minimum, never the best
+# case: a missing speech drops it to N1; a missing subagent, to N2; the others only count.
 FALTAS_DE_FALA = ("sem_conteudo", "falas_da_pessoa_sem_texto", "respostas_sem_texto", "conteudo_redigido",
                   "resposta_do_widget_ausente", "widget_sem_perguntas", "sem_falas_da_pessoa",
                   "sem_respostas_do_condutor")
@@ -123,8 +124,8 @@ FALTAS_QUE_SO_CONTAM = ("fala_cortada", "sem_entrada_de_ferramenta", "entrada_il
                         "registros_de_outra_sessao", "superficie_desconhecida")
 FALTAS_DE_FERRAMENTA = ("sem_entrada_de_ferramenta", "sem_resultado_de_ferramenta")
 CODIGOS_FALTOU = FALTAS_DE_FALA + FALTAS_DE_SUBAGENTE + FALTAS_QUE_SO_CONTAM
-# As lacunas do log do anotador (D60; FORMATO.md, "lacunas"): a lista fechada, a mesma do `bep/ferramentas/conversor.py`
-# (um teste confere). O extrator do Code não dá lacuna: a transcrição não perde pedaço.
+# The gaps in the annotator's log (D60; FORMATO.md, "lacunas"): the closed list, the same as `bep/ferramentas/conversor.py`
+# (a test checks it). The Code extractor yields no gap: the transcript does not lose pieces.
 LACUNAS = ("fim_perdido", "vez_sem_inicio", "fala_da_pessoa_ausente", "pedaco_de_fala_ausente",
            "resposta_do_widget_ausente", "sem_falas", "sessao_sem_log", "marcada_pelo_anotador",
            "fala_do_stop")
@@ -137,8 +138,8 @@ def _codigos(faltou) -> set[str]:
 
 
 def nivel_pelas_faltas(faltou) -> str:
-    """N3 sem nenhuma falta de fala nem de subagente; N2 sem falta de fala; senão N1. Aceita o `faltou` do cabeçalho
-    (lista) ou a contagem interna (dicionário)."""
+    """N3 with no missing speech and no missing subagent; N2 with no missing speech; otherwise N1. Accepts the header's
+    `faltou` (list) or the internal count (dictionary)."""
     cods = _codigos(faltou)
     if cods & set(FALTAS_DE_FALA):
         return "N1"
@@ -153,7 +154,7 @@ def _faltar(faltou: dict[str, int], chave: str, n: int = 1) -> None:
 
 
 def lista_faltou(faltou: dict[str, int], totais: dict[str, int] | None = None) -> list[dict]:
-    """O `faltou` do cabeçalho: [{"codigo", "quantos", "de", "detalhe"}], na ordem da lista fechada."""
+    """The header's `faltou`: [{"codigo", "quantos", "de", "detalhe"}], in the order of the closed list."""
     saida = []
     for c in CODIGOS_FALTOU:
         n = faltou.get(c, 0)
@@ -165,13 +166,13 @@ def lista_faltou(faltou: dict[str, int], totais: dict[str, int] | None = None) -
 
 
 class FormatoMudou(Exception):
-    """O arquivo tem algo que o extrator não conhece: o Code mudou o formato e o extrator tem de ser revisto."""
+    """The file has something the extractor does not know: Code changed the format and the extractor must be revised."""
 
 
-# ------------------------------------------------------------------------------------------------ comum
+# ------------------------------------------------------------------------------------------------ common
 
 def _hora(valor) -> str | None:
-    """ISO-8601 em UTC, terminado em Z; None se não der para ler."""
+    """ISO-8601 in UTC, ending in Z; None if it cannot be parsed."""
     if not isinstance(valor, str) or not valor.strip():
         return None
     try:
@@ -198,7 +199,7 @@ def _texto_de(conteudo) -> str:
 
 
 def resumo_da_ferramenta(nome: str, entrada) -> str:
-    """O `resumo` no padrão do hook da V1, que as funções do juiz.py leem."""
+    """The `resumo` in the V1 hook's pattern, which the juiz.py functions read."""
     e = entrada if isinstance(entrada, dict) else {}
     if nome in DE_ARQUIVO:
         return f"arquivo: {e.get('file_path') or e.get('notebook_path') or e.get('path') or ''}"
@@ -226,7 +227,7 @@ def _evento(tipo: str, em: str | None, linha: int | None, uuid: str | None, agen
 
 
 def _widget_respondido(pergunta: dict, respostas, anotacoes) -> list[dict]:
-    """As perguntas do widget com a resposta de cada uma (formato de juiz.perguntas_do_widget)."""
+    """The widget questions with each one's answer (format of juiz.perguntas_do_widget)."""
     saida = []
     for p in pergunta.get("perguntas") or []:
         texto = p.get("pergunta") or ""
@@ -251,8 +252,9 @@ def _widget_respondido(pergunta: dict, respostas, anotacoes) -> list[dict]:
 
 
 def _faltas_do_widget(perguntas: list[dict], faltou: dict[str, int]) -> str | None:
-    """Conta a resposta sem texto e a ocultada. Devolve "ocultada" (a resposta não vira fala, e nada sai), "ausente"
-    (nenhuma resposta com texto: o widget sai como `ferramenta_falhou`) ou None (a resposta vira `mensagem_pessoa`)."""
+    """Counts the answer without text and the hidden one. Returns "ocultada" (the answer does not become speech, and
+    nothing is emitted), "ausente" (no answer with text: the widget comes out as `ferramenta_falhou`) or None (the answer
+    becomes `mensagem_pessoa`)."""
     ocultada = False
     for p in perguntas:
         if redigido(p["resposta"]) or redigido(p["pergunta"]):
@@ -272,7 +274,8 @@ def _base_de(ev: dict) -> dict:
 
 
 def _widget_sem_resposta(widget: dict, base: dict, texto: str = "") -> dict:
-    """O widget sem resposta da pessoa sai como `ferramenta_falhou`, como o recusado (só este conta como falta)."""
+    """The widget without the person's answer comes out as `ferramenta_falhou`, like the refused one (only this one
+    counts as missing)."""
     return _evento("ferramenta_falhou", ferramenta=WIDGET, resumo="widget sem resposta",
                    tool_use_id=widget.get("tool_use_id"), texto=texto, **base)
 
@@ -282,14 +285,14 @@ def _texto_do_widget(perguntas: list[dict]) -> str:
 
 
 def _fechar(eventos: list[dict]) -> list[dict]:
-    """Hora herdada, ordem por hora estável, ids contínuos e `fim_do_turno`."""
+    """Inherited time, stable ordering by time, contiguous ids and `fim_do_turno`."""
     ultima = None
     for ev in eventos:
         if ev["em"] is None:
             ev["_em"] = ultima
         else:
             ev["_em"] = ultima = ev["em"]
-    eventos.sort(key=lambda e: e["_em"] or "")  # estável: sem hora nenhuma antes, fica a ordem do arquivo
+    eventos.sort(key=lambda e: e["_em"] or "")  # stable: with no time at all before, the file order stays
     for i, ev in enumerate(eventos, 1):
         ev["id"] = f"E{i:04d}"
         del ev["_em"]
@@ -308,7 +311,7 @@ def _fechar(eventos: list[dict]) -> list[dict]:
 
 
 def _fechar_faltas(eventos: list[dict], subagentes: list[dict], faltou: dict[str, int]) -> list[dict]:
-    """As faltas de conversa inteira (nenhuma fala de um dos lados) e o `faltou` do cabeçalho com os totais."""
+    """The whole-conversation gaps (no speech from one of the sides) and the header's `faltou` with the totals."""
     do_condutor = [e for e in eventos if e["agente"] == CONDUTOR]
     if not any(e["tipo"] == "mensagem_pessoa" and e.get("via") == "chat" for e in do_condutor) \
             and not faltou.get("falas_da_pessoa_sem_texto"):
@@ -351,12 +354,12 @@ class _LeitorCode:
 
     def ler(self, arquivo: Path, agente: str = CONDUTOR, agent_id: str | None = None) -> tuple[list[dict], str | None]:
         eventos: list[dict] = []
-        pendentes: dict[str, dict] = {}  # tool_use_id -> evento da chamada
-        assincronos: dict[str, dict] = {}  # agent_id -> agente_inicio sem fim
+        pendentes: dict[str, dict] = {}  # tool_use_id -> the call's event
+        assincronos: dict[str, dict] = {}  # agent_id -> agente_inicio with no end
         vistos: set[str] = set()
         sessao = None
         linhas = arquivo.read_text(encoding="utf-8-sig").splitlines()
-        ditas = _falas_do_arquivo(linhas)  # o que a pessoa disse em linhas `user`, para a fila não dobrar a fala
+        ditas = _falas_do_arquivo(linhas)  # what the person said in `user` lines, so the queue does not duplicate the speech
         enfileiradas: list[str] = []
         da_fila: list[str] = []
         for n, linha in enumerate(linhas, 1):
@@ -394,7 +397,7 @@ class _LeitorCode:
                 continue
             uuid = d.get("uuid")
             if uuid and uuid in vistos:
-                continue  # a mesma linha repetida (retomada da conversa)
+                continue  # the same line repeated (conversation resumed)
             if uuid:
                 vistos.add(uuid)
             if d.get("isSidechain") and agente == CONDUTOR:
@@ -418,7 +421,7 @@ class _LeitorCode:
         for aid, ini in assincronos.items():
             self.avisar("subagente em segundo plano sem aviso de fim na conversa")
             _faltar(self.faltou, "subagente_sem_pedido_ou_retorno")
-        for ev in list(pendentes.values()):  # chamadas sem resultado até o fim do arquivo
+        for ev in list(pendentes.values()):  # calls with no result up to the end of the file
             if ev["tipo"] == "widget_pergunta":
                 _faltar(self.faltou, "resposta_do_widget_ausente")
                 eventos.append(_widget_sem_resposta(ev, _base_de(ev)))
@@ -467,7 +470,7 @@ class _LeitorCode:
                 eventos.append(ev)
                 if tid:
                     pendentes[tid] = ev
-            # web_search_tool_result: resultado de ferramenta do servidor; fica de fora
+            # web_search_tool_result: server tool result; left out
 
     def _pessoa(self, d: dict, conteudo, base: dict, eventos: list, pendentes: dict, assincronos: dict,
                 arquivo: Path) -> None:
@@ -493,7 +496,7 @@ class _LeitorCode:
                 textos.append(str(b.get("text", "")))
             else:
                 textos.append(f"[{bt}]")
-        # Bloco a bloco (m1 da crítica): um aviso do sistema num bloco não leva junto a fala da pessoa do outro.
+        # Block by block (m1 of the critique): a system notice in one block does not take along the person's speech in another.
         falas = []
         for t in textos:
             if not t.strip():
@@ -518,7 +521,7 @@ class _LeitorCode:
             _faltar(self.faltou, "conteudo_redigido")
             return
         if base["agente"] != CONDUTOR:
-            # No subagente, a "pessoa" é o pedido do condutor: não é fala da pessoa.
+            # In the subagent, the "person" is the conductor's request: it is not the person's speech.
             eventos.append(_evento("notificacao", texto=texto, **base))
             return
         eventos.append(_evento("mensagem_pessoa", texto=texto, via="chat", **base))
@@ -534,10 +537,10 @@ class _LeitorCode:
             return
         if chamada["tipo"] == "widget_pergunta":
             if not erro and (not isinstance(tur, dict) or not isinstance(tur.get("answers"), dict)):
-                # I1 da crítica: o widget respondido sem `toolUseResult.answers` é o Code que mudou o campo.
+                # I1 of the critique: the widget answered without `toolUseResult.answers` means Code changed the field.
                 self.mudou(f"linha {base['linha']}: resultado do widget sem toolUseResult.answers")
             if erro or not isinstance(tur, dict) or not isinstance(tur.get("answers"), dict):
-                if not erro:  # recusar o widget é ato da pessoa; resposta que não veio é falta da fonte
+                if not erro:  # refusing the widget is the person's act; an answer that did not come is the source's gap
                     _faltar(self.faltou, "resposta_do_widget_ausente")
                 eventos.append(_evento("ferramenta_falhou", ferramenta=WIDGET, resumo="widget sem resposta",
                                        tool_use_id=tid, texto=texto, **base))
@@ -552,7 +555,7 @@ class _LeitorCode:
             eventos.append(_evento("mensagem_pessoa", texto=_texto_do_widget(perguntas), via="widget",
                                    perguntas=perguntas, widget=chamada, **pessoa))
             return
-        if erro:  # a chamada que falhou vira, no lugar, uma ferramenta_falhou (também a skill e o Agent)
+        if erro:  # the failed call becomes, instead, a ferramenta_falhou (also the skill and the Agent)
             if chamada["tipo"] == "skill":
                 chamada["ferramenta"] = SKILL
                 chamada.pop("nome", None)
@@ -592,8 +595,8 @@ class _LeitorCode:
                 for ev in internos:
                     ev["fonte"]["arquivo"] = f"subagents/{arq.name}"
                 eventos.extend(internos)
-                # Falta de texto dentro do subagente não é falta de fala da pessoa ou do condutor: a transcrição
-                # dele é que fica incompleta (N3 cai para N2).
+                # Missing text inside the subagent is not missing speech from the person or the conductor: it is its
+                # transcript that is incomplete (N3 drops to N2).
                 transcricao = not any(de_dentro.get(k) for k in FALTAS_DE_FALA + FALTAS_DE_SUBAGENTE)
                 for k in FALTAS_DE_FERRAMENTA:
                     if de_dentro.get(k):
@@ -614,7 +617,7 @@ class _LeitorCode:
 
 
 def ler_code(arquivo: Path, estrito: bool = False, superficie: str = "code") -> dict:
-    """A conversa de um `.jsonl` do Code. Os subagentes vêm de `<nome do arquivo>/subagents/agent-<id>.jsonl`."""
+    """The conversation from a Code `.jsonl`. The subagents come from `<nome do arquivo>/subagents/agent-<id>.jsonl`."""
     arquivo = Path(arquivo)
     leitor = _LeitorCode(estrito)
     leitor.pasta_subagentes = arquivo.with_suffix("") / "subagents"
@@ -636,14 +639,14 @@ def ler_code(arquivo: Path, estrito: bool = False, superficie: str = "code") -> 
     return {"cabecalho": cabecalho, "eventos": eventos}
 
 
-# ----------------------------------------------------------------------------------------- dataset sintético
+# ----------------------------------------------------------------------------------------- synthetic dataset
 
 TIPOS_SINTETICO = {"pessoa", "condutor", "pensamento", "widget", "resposta_widget", "ferramenta",
                    "resultado_ferramenta", "gravacao", "skill", "subagente_inicio", "subagente_fim"}
 
 
 def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-14") -> dict:
-    """A `conversa.jsonl` de um caso do dataset sintético (`estudo-juiz/dataset-sintetico/<caso>/`)."""
+    """The `conversa.jsonl` of a synthetic dataset case (`estudo-juiz/dataset-sintetico/<caso>/`)."""
     pasta_caso = Path(pasta_caso)
     arq = pasta_caso / "conversa.jsonl"
     avisos: dict[str, int] = {}
@@ -675,7 +678,7 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
         if isinstance(e.get("hora"), str) and re.fullmatch(r"\d{2}:\d{2}(:\d{2})?", e["hora"]):
             em = _hora(f"{data}T{e['hora'] if len(e['hora']) == 8 else e['hora'] + ':00'}+00:00")
         if em and anterior and em < anterior:
-            em = anterior  # a hora do caso voltou: fica a ordem do arquivo
+            em = anterior  # the case's time went backwards: the file order stays
             avisos["hora fora de ordem no caso (mantida a ordem do arquivo)"] = 1
         anterior = em or anterior
         base = dict(em=em, linha=n, uuid=None, agente=CONDUTOR, agent_id=None)
@@ -730,7 +733,7 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
                     _faltar(faltou, "sem_entrada_de_ferramenta")
             ev = _evento("ferramenta", ferramenta=nome, resumo=resumo, entrada=entrada, tool_use_id=f"t{n}", **base)
             eventos.append(ev)
-            if t == "ferramenta":  # a gravação do dataset não traz resultado: não é falta
+            if t == "ferramenta":  # the dataset recording carries no result: it is not a gap
                 pendentes.setdefault(nome, []).append(ev)
         elif t == "resultado_ferramenta":
             nome = str(e.get("nome", ""))
@@ -753,11 +756,11 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
             eventos.append(ini)
             abertos.setdefault(tipo, []).append(ini)
             subagentes.append({"agent_id": aid, "agente": tipo, "pedido_tool_use_id": tid, "transcricao": False})
-            _faltar(faltou, "sem_subagentes")  # o dataset só traz pedido e retorno
+            _faltar(faltou, "sem_subagentes")  # the dataset only carries request and return
         elif t == "subagente_fim":
             tipo = str(e.get("tipo_agente", "general-purpose"))
             if len(abertos.get(tipo, [])) > 1:
-                # Dois do mesmo tipo abertos: o fim só se liga pela ordem, não por um id.
+                # Two of the same type open: the end is only matched by order, not by an id.
                 _faltar(faltou, "subagentes_ambiguos")
             ini = abertos.get(tipo, []).pop() if abertos.get(tipo) else None
             if ini is None:
@@ -791,10 +794,10 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
     return {"cabecalho": cabecalho, "eventos": eventos}
 
 
-# ----------------------------------------------------------------------------------------- conferir e gravar
+# ----------------------------------------------------------------------------------------- check and save
 
 def conferir(conversa: dict) -> list[str]:
-    """Erros do contrato `conversa/1` (lista vazia: está no formato). Também para a F3 conferir o que devolve."""
+    """Errors against the `conversa/1` contract (empty list: it is in the format). Also for F3 to check what it returns."""
     erros = []
     cab = conversa.get("cabecalho") if isinstance(conversa, dict) else None
     if not isinstance(cab, dict) or cab.get("esquema") != ESQUEMA or cab.get("tipo") != "cabecalho":
@@ -822,7 +825,7 @@ def conferir(conversa: dict) -> list[str]:
         if chave.get("nivel_fonte") in NIVEIS:
             teto = nivel_pelas_faltas(faltou)
             if cab.get("lacunas") and teto == "N3":
-                teto = "N2"  # com lacuna, a conversa não está inteira (D60)
+                teto = "N2"  # with a gap, the conversation is not whole (D60)
             if NIVEIS.index(chave["nivel_fonte"]) > NIVEIS.index(teto):
                 erros.append(f"nivel_fonte {chave['nivel_fonte']} acima do que as faltas permitem ({teto}): o nível é "
                              "o mínimo garantido")
@@ -864,7 +867,7 @@ def _linha_json(obj: dict) -> bytes:
 
 
 def gravar(conversa: dict, arquivo: Path) -> Path:
-    """O arquivo `conversa/1`: cabeçalho na linha 1, um evento por linha, LF."""
+    """The `conversa/1` file: header on line 1, one event per line, LF."""
     arquivo = Path(arquivo)
     arquivo.parent.mkdir(parents=True, exist_ok=True)
     arquivo.write_bytes(b"".join([_linha_json(conversa["cabecalho"])] + [_linha_json(e) for e in conversa["eventos"]]))
@@ -884,8 +887,8 @@ def sessao_curta(conversa: dict) -> str:
 
 
 def gravar_para_juiz(conversa: dict, pasta: Path) -> Path:
-    """Os eventos, sem o cabeçalho, em `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl`, para `juiz.ler_registro` e
-    `juiz.py preparar --registro <pasta>`. A ref citável fica `<sessao curta>:E0001`."""
+    """The events, without the header, in `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl`, for `juiz.ler_registro` and
+    `juiz.py preparar --registro <pasta>`. The citable ref is `<sessao curta>:E0001`."""
     inicio = conversa["cabecalho"]["chave"]["janela"]["inicio"] or "2000-01-01"
     destino = Path(pasta) / f"{inicio[:10]}-{sessao_curta(conversa)}.jsonl"
     destino.parent.mkdir(parents=True, exist_ok=True)
@@ -893,12 +896,12 @@ def gravar_para_juiz(conversa: dict, pasta: Path) -> Path:
     return destino
 
 
-# ------------------------------------------------------------------------- arquivos do projeto (fonte N0)
+# ------------------------------------------------------------------------- project files (N0 source)
 
 def reconstruir_arquivos(conversa: dict, destino: Path) -> tuple[Path | None, list[str]]:
-    """Os arquivos do projeto como o condutor os gravou, pelos Write e Edit da conversa: a fonte N0 de uma sessão com o
-    registro desligado (a sessão 1). O projeto é a pasta onde o `estado.md` foi gravado; vale a última versão de cada
-    arquivo direto nela. Devolve (pasta do projeto reconstruída, avisos)."""
+    """The project files as the conductor saved them, through the conversation's file writes and edits: the N0 source
+    of a session with the registry off (session 1). The project is the folder where `estado.md` was saved; the last
+    version of each file directly in it counts. Returns (rebuilt project folder, warnings)."""
     avisos: list[str] = []
     gravacoes = [e for e in conversa["eventos"] if e["tipo"] == "ferramenta" and e["agente"] == CONDUTOR
                  and e.get("ferramenta") in ("Write", "Edit", "MultiEdit") and isinstance(e.get("entrada"), dict)]

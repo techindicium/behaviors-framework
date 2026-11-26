@@ -74,7 +74,7 @@ class ArquivoDaSkill(unittest.TestCase):
 
     def test_a_ordem_e_as_regras(self):
         for regra in ("filtros-de-entrada.md", "--candidato", "em_calibracao", "titulos_en.json", "CATALOGO.md",
-                      "versao_catalogo", "nunca de uma conversa real", "dono do catálogo"):
+                      "versao_catalogo", "never from a real conversation", "catalog owner"):
             self.assertIn(regra, self.texto)
         posicoes = [self.texto.index(f"## {n}. ") for n in range(1, 8)]
         self.assertEqual(posicoes, sorted(posicoes))

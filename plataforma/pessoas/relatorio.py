@@ -1,16 +1,16 @@
-"""O relatório por conversa e o retrato de uma pessoa (M26, frente 1c; FORMATO.md, `retrato-pessoa/1`), em Markdown,
-gravados fora de git.
+"""The per-conversation report and a person's portrait (M26, front 1c; FORMATO.md, `retrato-pessoa/1`), in Markdown,
+saved outside git.
 
-- **Nada da conversa:** nem trecho, nem nome, nem `pessoa_id`, nem `conversa_id`. A conversa aparece pelo número que
-  o chamador dá; a prova, pelo `ref` do evento. O texto que aparece é o do catálogo: a cláusula do modo de falha, lida
-  do `BEHAVIOR.md` pelo `clausula_id`.
-- **As palavras:** "praticou" e "oportunidade"; nunca a palavra do fracasso, nem o nome da seção do catálogo de onde
-  sai a cláusula (o relatório diz "o ponto do catálogo").
-- **Em calibração:** o behavior mostra as contagens com o rótulo "em calibração: não decide nada", sem taxa. O `medido`
-  com `gabarito: nao_validado` leva "(gabarito não validado)", também ao lado do valor do nível observado (E5 da 7a).
-- **Sem agregado:** o retrato é de uma pessoa, sem comparação com colegas nem média de time.
-- **Fora de git:** `gravar` recusa o caminho dentro de um repositório (uma pasta acima com `.git`, pasta ou arquivo,
-  como numa worktree; E3 da 7a).
+- **Nothing from the conversation:** no excerpt, no name, no `pessoa_id`, no `conversa_id`. The conversation appears by
+  the number the caller gives; the evidence, by the event `ref`. The text that appears is the catalog's: the failure
+  mode clause, read from `BEHAVIOR.md` by `clausula_id`.
+- **The words:** "praticou" and "oportunidade"; never the word for failure, nor the name of the catalog section the
+  clause comes from (the report says "o ponto do catálogo").
+- **In calibration:** the behavior shows the counts with the label "em calibração: não decide nada", with no rate. A
+  `medido` with `gabarito: nao_validado` carries "(gabarito não validado)", also next to the observed level value (E5 of 7a).
+- **No aggregate:** the portrait is of one person, with no comparison with colleagues nor team average.
+- **Outside git:** `gravar` refuses a path inside a repository (a folder above with `.git`, folder or file,
+  as in a worktree; E3 of 7a).
 """
 
 from __future__ import annotations
@@ -39,8 +39,8 @@ def _slug(texto: str) -> str:
 
 
 def clausula(comp: dict, clausula_id: str | None) -> str | None:
-    """O texto do item `n` da seção do `clausula_id` (`modos-de-falha:1`) no texto citável do behavior, sem a parte
-    da prova ("Prova: ..."). None quando a seção ou o item não existe."""
+    """The text of item `n` of the `clausula_id` section (`modos-de-falha:1`) in the behavior's citable text, without
+    the evidence part ("Prova: ..."). None when the section or the item does not exist."""
     if not clausula_id or ":" not in clausula_id:
         return None
     secao, n = clausula_id.rsplit(":", 1)
@@ -65,7 +65,7 @@ def clausula(comp: dict, clausula_id: str | None) -> str | None:
 
 
 def ponto(clausula_id: str | None) -> str:
-    """O que a pessoa lê quando a cláusula não é achada: "o ponto N do catálogo", nunca o `clausula_id` cru (C6)."""
+    """What the person reads when the clause is not found: "o ponto N do catálogo", never the raw `clausula_id` (C6)."""
     n = str(clausula_id or "").rsplit(":", 1)[-1]
     return f"o ponto {int(n)} do catálogo" if n.isdigit() else "um ponto do catálogo"
 
@@ -81,8 +81,8 @@ def _marca(comp: dict) -> str:
 
 
 def relatorio_conversa(linhas: list[dict], catalogo: list[dict], numero: int) -> str:
-    """O relatório de uma conversa, das linhas `consolidado-pessoa/1` dela (a da conversa e as ocorrências). Só as
-    ocorrências confirmadas aparecem."""
+    """The report of one conversation, from its `consolidado-pessoa/1` rows (the conversation one and the occurrences).
+    Only confirmed occurrences appear."""
     cat = _por_nome(catalogo)
     conversa = next((l for l in linhas if l.get("tipo") == "conversa"), {})
     saida = [f"## Conversa {int(numero)}", ""]
@@ -109,7 +109,7 @@ def relatorio_conversa(linhas: list[dict], catalogo: list[dict], numero: int) ->
 
 
 def _normalizar(l: dict) -> dict:
-    """Uma linha de `pratica/1` ou de `person_behavior_observation` (as colunas em inglês) no mesmo formato."""
+    """A `pratica/1` or `person_behavior_observation` row (the columns in English) in the same format."""
     if "conversation_id" in l:
         return {"conversa": l["conversation_id"], "behavior": l["behavior"], "dia": str(l["day"])[:10],
                 "veredito": _VEREDITO.get(str(l.get("verdict"))), "conduzida": l.get("guided") is True,
@@ -123,8 +123,8 @@ def _normalizar(l: dict) -> dict:
 
 
 def retrato(linhas: list[dict], catalogo: list[dict], em: str, nao_confiaveis: int = 0, conversas=None) -> dict:
-    """O `retrato-pessoa/1` de uma pessoa, das linhas dela (`pratica/1` ou `person_behavior_observation`) na janela de
-    90 dias até `em`. No módulo, `conversas` são as linhas de `judged_conversation` dela (a janela conta por elas)."""
+    """The `retrato-pessoa/1` of a person, from her rows (`pratica/1` or `person_behavior_observation`) in the 90-day
+    window up to `em`. In the module, `conversas` are her `judged_conversation` rows (the window counts by them)."""
     fim = date.fromisoformat(em)
     inicio = fim - timedelta(days=nivel_observado.JANELA_DIAS)
     ls = [n for n in map(_normalizar, linhas) if n["confirmada"] and inicio.isoformat() <= n["dia"] <= em]
@@ -164,7 +164,7 @@ def retrato(linhas: list[dict], catalogo: list[dict], em: str, nao_confiaveis: i
 
 
 def retrato_md(r: dict, catalogo: list[dict]) -> str:
-    """O retrato em Markdown."""
+    """The portrait in Markdown."""
     cat = _por_nome(catalogo)
     n = r["nivel_observado"]
     valor = SEM_EVIDENCIA if n["valor"] is None else str(n["valor"])
@@ -196,14 +196,14 @@ def retrato_md(r: dict, catalogo: list[dict]) -> str:
 
 
 def dentro_de_git(caminho) -> bool:
-    """Se o caminho fica dentro de um repositório: alguma pasta acima dele (ou ele mesmo) tem `.git`, pasta ou
-    arquivo (o `.git` de uma worktree é um arquivo)."""
+    """Whether the path is inside a repository: some folder above it (or itself) has `.git`, folder or
+    file (a worktree's `.git` is a file)."""
     p = Path(caminho).resolve()
     return any((d / ".git").exists() for d in (p, *p.parents))
 
 
 def gravar(texto: str, arquivo) -> Path:
-    """Grava o relatório em UTF-8 com LF, só fora de git (ValueError dentro)."""
+    """Saves the report in UTF-8 with LF, only outside git (ValueError inside)."""
     arquivo = Path(arquivo)
     if dentro_de_git(arquivo):
         raise ValueError("o relatório não se grava dentro de um repositório git; escolha uma pasta fora")

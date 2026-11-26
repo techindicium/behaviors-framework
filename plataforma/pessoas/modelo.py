@@ -1,25 +1,26 @@
-"""A chamada de modelo do módulo de pessoas (M26, frente 3b; fase 4 do repositório). Agnóstico: o serviço de modelo só
-aparece em `adaptadores/modelo_<provedor>.py`, um arquivo por provedor.
+"""The model call of the people module (M26, front 3b; phase 4 of the repository). Agnostic: the model service only
+appears in `adaptadores/modelo_<provedor>.py`, one file per provider.
 
-- **`Modelo.chamar(sistema, pedido, esquema=None)`** devolve {texto, modelo, tokens_entrada, tokens_saida,
-  tokens_cache_lido, tokens_cache_gravado_5m, tokens_cache_gravado_1h}. O transporte é injetado: um objeto com
-  `enviar(credencial, sistema, pedido[, esquema])` que devolve esse dicionário (o adaptador do provedor, ou o dublê dos
-  testes). O `esquema` (o JSON Schema da saída) só vai ao transporte quando vem; o adaptador que sabe pedir a saída
-  estruturada o usa, e o código confere a resposta de qualquer jeito. Quando a fonte não separa o cache gravado por
-  prazo, tudo vai no de 5 minutos (D106);
-- **a credencial** vem de uma variável de ambiente, lida a cada chamada, nunca de arquivo nem da configuração. Sem ela,
-  a falha tem texto fixo. Nenhuma mensagem de erro leva a credencial, a mensagem do serviço ou o pedido: só o tipo da
-  exceção;
-- **a configuração** (`conferir_config` e `ligar`): `modo` (`sessao`, o padrão, ou `api`), `provedor` (o nome do
-  adaptador), `variavel_credencial`, `juizes` e `orcamento_tokens_juiz`; o resto (`modelo`, `endpoint`, `max_tokens`,
-  ...) vai ao adaptador, que confere o dele. No modo `sessao`, `ligar` devolve None: quem julga é a sessão, à mão;
-- **`julgar_dossies(linhas_dossies, modelo, validar, orcamento, sistema)`**: uma chamada por linha do `dossies.txt`
-  da 1d (`<dimensão>\\t<caminho do dossiê>`). Com erro na validação (a função injetada), no máximo mais uma chamada,
-  com os erros no pedido (teto de duas voltas). O orçamento é em tokens (todos os tipos somados): quando acaba, para sem
-  erro, e o resumo diz quantos dossiês ficaram de fora. O uso sai por dimensão × modelo, sem pessoa (D97), para o custo
-  da rodada;
-- **os textos** de saída (as mensagens da configuração, a linha do idioma do juiz) ficam em `textos/<idioma>.json`
-  (`texto`); o idioma que não tem o texto cai no português.
+- **`Modelo.chamar(sistema, pedido, esquema=None)`** returns {texto, modelo, tokens_entrada, tokens_saida,
+  tokens_cache_lido, tokens_cache_gravado_5m, tokens_cache_gravado_1h}. The transport is injected: an object with
+  `enviar(credencial, sistema, pedido[, esquema])` that returns that dictionary (the provider's adapter, or the tests'
+  double). The `esquema` (the output's JSON Schema) only goes to the transport when it comes; the adapter that knows
+  how to ask for structured output uses it, and the program checks the response either way. When the source does not
+  split the written cache by duration, everything goes in the 5-minute one (D106);
+- **the credential** comes from an environment variable, read on every call, never from a file or from the
+  configuration. Without it, the failure has a fixed text. No error message carries the credential, the service's
+  message or the request: only the exception type;
+- **the configuration** (`conferir_config` and `ligar`): `modo` (`sessao`, the default, or `api`), `provedor` (the
+  adapter's name), `variavel_credencial`, `juizes` and `orcamento_tokens_juiz`; the rest (`modelo`, `endpoint`,
+  `max_tokens`, ...) goes to the adapter, which checks its own. In `sessao` mode, `ligar` returns None: the session
+  judges, by hand;
+- **`julgar_dossies(linhas_dossies, modelo, validar, orcamento, sistema)`**: one call per line of 1d's `dossies.txt`
+  (`<dimensão>\\t<caminho do dossiê>`). With a validation error (the injected function), at most one more call, with
+  the errors in the request (ceiling of two rounds). The budget is in tokens (all types added up): when it runs out,
+  it stops without error, and the summary says how many dossiers were left out. Usage goes out by dimension × model,
+  without the person (D97), for the run's cost;
+- **the output texts** (the configuration messages, the judge's language line) live in `textos/<idioma>.json`
+  (`texto`); a language that lacks the text falls back to Portuguese.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ IDIOMAS = textos_mod.IDIOMAS
 
 
 def texto(chave: str, idioma: str = IDIOMA_PADRAO) -> str:
-    """O texto da chave no idioma; sem ele (o idioma sem arquivo, ou sem a chave), o do português (`textos.py`)."""
+    """The key's text in the language; without it (a language without a file, or without the key), the Portuguese one (`textos.py`)."""
     return textos_mod.texto(chave, idioma)
 
 
@@ -51,44 +52,44 @@ NOTA_DA_SEGUNDA_VOLTA = ("A resposta anterior não passou na conferência do for
 MODOS = ("sessao", "api")
 MODO_PADRAO = "sessao"
 JUIZES = (1, 4)
-# as chaves que o núcleo lê; as outras vão ao adaptador do provedor
-# (crítica da fase 7: o `orcamento_tokens_descoberta` mora aqui também, ao lado do do juiz, para chegar ao job pelo
-# arquivo do modelo; vale pela carga inteira da descoberta, e o da configuração de topo do job, quando vem, ganha)
+# the keys the core reads; the others go to the provider's adapter
+# (phase 7 critique: `orcamento_tokens_descoberta` lives here too, next to the judge's, to reach the job through the
+# model file; it holds for the whole discovery load, and the one in the job's top-level configuration, when present, wins)
 DO_NUCLEO = ("modo", "provedor", "variavel_credencial", "juizes", "orcamento_tokens_juiz",
              "orcamento_tokens_descoberta")
 PADRAO_CONFIG = {"modo": MODO_PADRAO, "provedor": None, "variavel_credencial": VARIAVEL_CREDENCIAL, "juizes": 1,
                  "orcamento_tokens_juiz": None, "orcamento_tokens_descoberta": None}
 _PROVEDOR = re.compile(r"[a-z][a-z0-9_]{0,31}")
 _VARIAVEL = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
-# crítica da fase 7: os nomes que a credencial do modelo não pode tomar (gravada por cima durante a carga, e apagada
-# depois): os do sistema e do Python, e o do token da prática (que vai a outro serviço). O ponto de entrada do job de
-# cada plataforma recusa também os dela e os que já existem no ambiente (`nome_livre`)
+# phase 7 critique: the names the model credential cannot take (written over during the load, and erased
+# afterwards): the system's and Python's, and the practice token's (which goes to another service). Each platform's
+# job entry point also refuses its own and those that already exist in the environment (`nome_livre`)
 RESERVADAS = frozenset({"PATH", "HOME", "USER", "SHELL", "PWD", "TMP", "TEMP", "TMPDIR", "LANG", "TZ", "PYTHONPATH",
                         "PYTHONHOME", "PYTHONSTARTUP", "PYTHONSAFEPATH", "BEP_PRATICA_TOKEN"})
 _PREFIXOS_RESERVADOS = ("LC_", "PYTHON")
 
 
 class ModeloSemCredencial(Exception):
-    """A variável da credencial falta: nada funciona sem ela, e a rodada para."""
+    """The credential variable is missing: nothing works without it, and the run stops."""
 
 
 class ModeloFalhou(Exception):
-    """Uma chamada falhou. A mensagem só tem o tipo da exceção do transporte. Quando o serviço respondeu e cobrou (a
-    resposta cortada no limite de tokens, ou recusada), `uso` traz o uso já normalizado (o modelo e os tokens, sem
-    texto) e `motivo` diz qual dos dois (`SEM_FIM`): a falha que se repete a cada chamada (crítica da fase 7)."""
+    """A call failed. The message only has the transport's exception type. When the service responded and charged (the
+    response cut at the token limit, or refused), `uso` carries the already normalized usage (the model and the tokens,
+    no text) and `motivo` says which of the two (`SEM_FIM`): the failure that repeats on every call (phase 7 critique)."""
 
     def __init__(self, mensagem: str, uso: dict | None = None, motivo: str | None = None):
         super().__init__(mensagem)
         self.uso, self.motivo = uso, motivo
 
 
-# a resposta que o serviço cobrou e não serve, e que volta igual a cada chamada: cortada no limite de tokens, ou
-# recusada pelo modelo (ou pelo filtro do serviço). O adaptador a levanta com `uso` e `motivo` (um destes)
+# the response the service charged for and that is of no use, and that comes back the same on every call: cut at the
+# token limit, or refused by the model (or by the service's filter). The adapter raises it with `uso` and `motivo` (one of these)
 SEM_FIM = ("cortada", "recusada")
 
 
 def _uso_da_falha(e: Exception) -> tuple[dict | None, str | None]:
-    """(uso normalizado, motivo) que o adaptador pôs na exceção; (None, None) quando não há, ou não está no formato."""
+    """(normalized usage, reason) that the adapter put in the exception; (None, None) when there is none, or it is not in the format."""
     uso, motivo = getattr(e, "uso", None), getattr(e, "motivo", None)
     if motivo not in SEM_FIM:
         motivo = None
@@ -98,7 +99,7 @@ def _uso_da_falha(e: Exception) -> tuple[dict | None, str | None]:
         n = normalizar({**uso, "texto": ""})
     except ModeloFalhou:
         return None, motivo
-    n.pop("texto")  # só o modelo e os tokens: a resposta não serve e não segue
+    n.pop("texto")  # only the model and the tokens: the response is of no use and does not go on
     return n, motivo
 
 
@@ -123,22 +124,22 @@ class Modelo:
         return normalizar(r)
 
 
-# ------------------------------------------------------------------------------------------------ a configuração
+# ------------------------------------------------------------------------------------------------ the configuration
 
 def reservada(nome: str, outras=()) -> bool:
-    """O nome é um dos `RESERVADAS` (ou começa por um prefixo reservado), ou um dos `outras` que o chamador junta."""
+    """The name is one of `RESERVADAS` (or starts with a reserved prefix), or one of the `outras` the caller adds."""
     return nome in RESERVADAS or nome in set(outras) or nome.startswith(_PREFIXOS_RESERVADOS)
 
 
 def nome_livre(nome: str, outras=(), prefixos=(), ambiente=None) -> bool:
-    """O nome serve para a credencial no ponto de entrada do job: não é reservado (os do núcleo, `outras` e os
-    `prefixos` da plataforma) nem existe já no `ambiente` (o `os.environ`, por padrão)."""
+    """The name works for the credential at the job's entry point: it is not reserved (the core's, `outras` and the
+    platform's `prefixos`) and does not already exist in `ambiente` (`os.environ`, by default)."""
     ambiente = os.environ if ambiente is None else ambiente
     return not (reservada(nome, outras) or nome.startswith(tuple(prefixos)) or nome in ambiente)
 
 
 def conferir_config(config) -> dict:
-    """A configuração do modelo com os padrões. Erro com texto fixo (de `textos/`), nunca com o valor."""
+    """The model configuration with the defaults. Error with a fixed text (from `textos/`), never with the value."""
     if config is None:
         config = {}
     if not isinstance(config, dict):
@@ -165,7 +166,7 @@ def conferir_config(config) -> dict:
 
 
 def adaptador(provedor: str, config: dict, **k):
-    """O adaptador `adaptadores/modelo_<provedor>.py`, com a parte da configuração que é dele."""
+    """The `adaptadores/modelo_<provedor>.py` adapter, with the part of the configuration that is its own."""
     if not isinstance(provedor, str) or not _PROVEDOR.fullmatch(provedor):
         raise ValueError(texto("modelo.config.provedor"))
     try:
@@ -176,24 +177,24 @@ def adaptador(provedor: str, config: dict, **k):
 
 
 def ligar(config, **k) -> Modelo | None:
-    """O `Modelo` do modo `api`, com o adaptador do provedor; None no modo `sessao`. Nada é chamado aqui."""
+    """The `Modelo` of `api` mode, with the provider's adapter; None in `sessao` mode. Nothing is called here."""
     c = conferir_config(config)
     if c["modo"] != "api":
         return None
     return Modelo(adaptador(c["provedor"], c, **k), c["variavel_credencial"])
 
 
-# ------------------------------------------------------------------------------------------------ a resposta
+# ------------------------------------------------------------------------------------------------ the response
 
 def normalizar(r) -> dict:
-    """O retorno do transporte nas chaves fixas: texto, modelo e os cinco tokens (inteiros de 0 em diante)."""
+    """The transport's return in the fixed keys: text, model and the five tokens (integers from 0 up)."""
     if not isinstance(r, dict) or not isinstance(r.get("texto"), str) or not isinstance(r.get("modelo"), str):
         raise ModeloFalhou("a chamada ao modelo falhou (resposta fora do formato)")
     saida = {"texto": r["texto"], "modelo": r["modelo"]}
     for t in TOKENS:
         if t in r:
             v = r[t]
-        elif t == "tokens_cache_gravado_5m":  # sem separação por prazo: tudo no de 5 minutos
+        elif t == "tokens_cache_gravado_5m":  # no split by duration: everything in the 5-minute one
             v = r.get("tokens_cache_gravado")
         else:
             v = 0
@@ -209,7 +210,7 @@ def _gasto(r: dict) -> int:
 
 
 def somar_uso(usos, etapa: str) -> list[dict]:
-    """O uso de várias chamadas somado por modelo, na `etapa` do custo (sem dimensão nem pessoa)."""
+    """The usage of several calls added up per model, in the cost `etapa` (without dimension or person)."""
     soma: dict[str, dict] = {}
     for u in usos:
         s = soma.setdefault(u["modelo"], {"etapa": etapa, "modelo": u["modelo"], "chamadas": 0,
@@ -221,7 +222,7 @@ def somar_uso(usos, etapa: str) -> list[dict]:
 
 
 def ler_dossies(texto: str) -> tuple[list[tuple[str, str]], int]:
-    """([(dimensão, caminho)], linhas fora do formato) do `dossies.txt`. Linha em branco não conta."""
+    """([(dimension, path)], lines out of format) from `dossies.txt`. A blank line does not count."""
     boas, ruins = [], 0
     for linha in texto.splitlines():
         if not linha.strip():
@@ -240,9 +241,9 @@ def _ler(caminho: str) -> str:
 
 def julgar_dossies(linhas_dossies, modelo: Modelo, validar, orcamento: int | None, sistema: str,
                    ler=_ler, esquema: dict | None = None) -> dict:
-    """{julgados: [{dimensao, caminho, texto, voltas}], resumo, uso: [{dimensao, modelo, os cinco tokens, chamadas}]}.
-    `linhas_dossies` é o texto do `dossies.txt` ou a lista de (dimensão, caminho). `validar(texto)` devolve a lista
-    de erros (vazia quando passa). `esquema`, o JSON Schema da saída, vai a cada chamada."""
+    """{julgados: [{dimensao, caminho, texto, voltas}], resumo, uso: [{dimensao, modelo, the five tokens, chamadas}]}.
+    `linhas_dossies` is the text of `dossies.txt` or the list of (dimension, path). `validar(texto)` returns the list
+    of errors (empty when it passes). `esquema`, the output's JSON Schema, goes with each call."""
     if isinstance(linhas_dossies, str):
         dossies, malformadas = ler_dossies(linhas_dossies)
     else:
@@ -250,8 +251,8 @@ def julgar_dossies(linhas_dossies, modelo: Modelo, validar, orcamento: int | Non
     if orcamento is not None and (isinstance(orcamento, bool) or not isinstance(orcamento, int) or orcamento < 0):
         raise ValueError("orcamento: um inteiro de tokens, de 0 em diante, ou nulo")
     julgados, uso = [], {}
-    # `sem_fim`: o dossiê cuja chamada o serviço cobrou e não serve (cortada ou recusada; `SEM_FIM`), que volta igual
-    # a cada carga: quem chama o marca para não pagar de novo (crítica da fase 7). `falhas` são as outras
+    # `sem_fim`: the dossier whose call the service charged for and is of no use (cut or refused; `SEM_FIM`), which
+    # comes back the same on every load: the caller marks it so as not to pay again (phase 7 critique). `falhas` are the others
     resumo = {"dossies": len(dossies), "malformadas": malformadas, "julgados": 0, "segunda_volta": 0,
               "recusados": 0, "falhas": 0, "sem_fim": 0, "fora_por_orcamento": 0, "tokens": 0}
 
@@ -282,14 +283,14 @@ def julgar_dossies(linhas_dossies, modelo: Modelo, validar, orcamento: int | Non
                 try:
                     erros = list(validar(r["texto"]))
                 except (TypeError, ValueError, KeyError, AttributeError, IndexError):
-                    # crítica da fase 7: o validador que tropeça num tipo inesperado recusa a resposta (volta uma vez,
-                    # como as outras) em vez de derrubar a rodada e perder o uso já somado
+                    # phase 7 critique: the validator that trips over an unexpected type refuses the response (one more
+                    # round, like the others) instead of bringing down the run and losing the usage already added up
                     erros = ["a resposta está fora do formato: responda só o objeto pedido, com os tipos do esquema"]
                 if not erros:
                     texto = r["texto"]
                     break
         except ModeloFalhou as e:
-            if e.uso is not None:  # o serviço cobrou: o uso vai ao custo e desconta o orçamento
+            if e.uso is not None:  # the service charged: the usage goes to the cost and is deducted from the budget
                 somar(dimensao, e.uso)
             resumo["sem_fim" if e.motivo else "falhas"] += 1
             continue
@@ -299,7 +300,7 @@ def julgar_dossies(linhas_dossies, modelo: Modelo, validar, orcamento: int | Non
             resumo["segunda_volta"] += voltas > 1
         elif voltas == VOLTAS:
             resumo["recusados"] += 1
-        else:  # o orçamento acabou entre as voltas: o dossiê fica de fora, e a contagem segue no próximo laço
+        else:  # the budget ran out between rounds: the dossier is left out, and the count goes on in the next loop
             resumo["fora_por_orcamento"] += len(dossies) - i
             break
     return {"julgados": julgados, "resumo": resumo,

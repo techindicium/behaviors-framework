@@ -1,17 +1,19 @@
-"""A fonte de conversas montada pela configuração (fase 3 do framework): o adaptador de telemetria e o mapeamento.
+"""The conversation source assembled from the configuration (framework phase 3): the telemetry adapter and the mapping.
 
-A configuração da Instalação diz onde está a telemetria, numa chave `telemetria` (o formato está no `FORMATO.md`, "A
+The Installation configuration says where the telemetry is, in a `telemetria` key (the format is in `FORMATO.md`, "A
 configuração da telemetria"):
 
-    {"adaptador": "otlp_arquivo" | "generico" | <outro de plataforma/monitoramento/adaptadores/>,
-     "parametros": {...},           # os argumentos do adaptador (a pasta, os NOMES das variáveis da credencial)
-     "mapeamento": "<arquivo>.json" | {...}}   # só do generico: o `mapeamento-telemetria/1`
+    {"adaptador": "otlp_arquivo" | "generico" | <another from plataforma/monitoramento/adaptadores/>,
+     "parametros": {...},           # the adapter arguments (the folder, the NAMES of the credential variables)
+     "mapeamento": "<arquivo>.json" | {...}}   # generico only: the `mapeamento-telemetria/1`
 
-Daqui sai a fonte `telemetria` (`fontes/telemetria.py`) sobre o adaptador escolhido: o job lista as sessões de quem
-está no cadastro, uma identidade por vez, e busca só essas. Um destino novo é um mapeamento novo, sem código.
+From here comes the `telemetria` source (`fontes/telemetria.py`) over the chosen adapter: the job lists the sessions of
+those in the registry, one identity at a time, and fetches only those. A new destination is a new mapping, with no
+new program.
 
-O que não entra: segredo. A credencial vem do ambiente, pelo nome da variável (os parâmetros `var_*`); um parâmetro com
-cara de segredo (token, senha, chave...) recusa a configuração, sem dizer o valor.
+What does not go in: secrets. The credential comes from the environment, by the variable name (the `var_*`
+parameters); a parameter that looks like a secret (token, password, key...) makes the configuration be refused,
+without stating the value.
 """
 
 from __future__ import annotations
@@ -35,27 +37,27 @@ import textos  # noqa: E402
 CHAVES = ("adaptador", "parametros", "mapeamento")
 GENERICO = "generico"
 _NOME = re.compile(r"[a-z][a-z0-9_]{0,39}")
-# crítica da fase 7: também credential, auth, bearer, pwd, pass, dsn, connection_string, salt, cookie, private e pat
+# phase 7 review: also credential, auth, bearer, pwd, pass, dsn, connection_string, salt, cookie, private and pat
 _SEGREDO = re.compile(r"token|senha|segredo|secret|password|passwd|chave|key|credencia|credential|auth|bearer|pwd|"
                       r"(?<![a-z])pass(?![a-z])|(?<![a-z])dsn(?![a-z])|connection_?string|sal\b|salt|cookie|private|"
                       r"(?<![a-z])pat(?![a-z])", re.I)
-# o valor de um `var_*` é o NOME de uma variável de ambiente, nunca o segredo
+# the value of a `var_*` is the NAME of an environment variable, never the secret
 _NOME_DE_VARIAVEL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 _PARECE_TOKEN = re.compile(r"(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{20,}")
 
 
 class ConfiguracaoRecusada(FonteRecusada):
-    """A configuração da telemetria não pode ser usada. A mensagem vem dos textos e nunca traz um valor."""
+    """The telemetry configuration cannot be used. The message comes from the texts and never carries a value."""
 
 
 def adaptadores_de_monitoramento() -> list[str]:
-    """Os adaptadores que existem em `plataforma/monitoramento/adaptadores/`."""
+    """The adapters that exist in `plataforma/monitoramento/adaptadores/`."""
     pasta = _PLATAFORMA / "monitoramento" / "adaptadores"
     return sorted(p.stem for p in pasta.glob("*.py") if _NOME.fullmatch(p.stem))
 
 
 def conferir(conf, idioma: str = textos.PADRAO) -> dict:
-    """A configuração da telemetria conferida: {adaptador, parametros, mapeamento}."""
+    """The checked telemetry configuration: {adaptador, parametros, mapeamento}."""
     if not isinstance(conf, dict) or not conf.get("adaptador"):
         raise ConfiguracaoRecusada(textos.texto("telemetria.configuracao.sem_adaptador", idioma,
                                                 adaptadores=", ".join(adaptadores_de_monitoramento())))
@@ -76,7 +78,7 @@ def conferir(conf, idioma: str = textos.PADRAO) -> dict:
                                                 chaves=", ".join(segredos)))
     variaveis = sorted(k for k, v in parametros.items() if k.startswith("var_") and (
         not isinstance(v, str) or not _NOME_DE_VARIAVEL.fullmatch(v) or _PARECE_TOKEN.fullmatch(v)))
-    if variaveis:  # a mensagem diz a chave, nunca o valor
+    if variaveis:  # the message states the key, never the value
         raise ConfiguracaoRecusada(textos.texto("telemetria.configuracao.variavel_recusada", idioma,
                                                 chaves=", ".join(variaveis)))
     mapeamento = conf.get("mapeamento")
@@ -97,8 +99,8 @@ def _ler_mapeamento(mapeamento, base) -> dict:
 
 
 def monitor(conf, base=None, idioma: str = textos.PADRAO):
-    """O adaptador de monitoramento da configuração. `base` é a pasta de onde o caminho relativo do mapeamento
-    parte (a do arquivo de configuração)."""
+    """The monitoring adapter from the configuration. `base` is the folder the relative mapping path starts
+    from (that of the configuration file)."""
     c = conferir(conf, idioma)
     modulo = importlib.import_module(f"monitoramento.adaptadores.{c['adaptador']}")
     argumentos = dict(c["parametros"])
@@ -112,7 +114,8 @@ def monitor(conf, base=None, idioma: str = textos.PADRAO):
 
 
 def montar(conf, base=None, idioma: str = textos.PADRAO) -> list:
-    """As fontes de conversa da configuração: hoje, a `telemetria` sobre o adaptador escolhido. Sem a chave, nada."""
+    """The conversation sources from the configuration: today, `telemetria` over the chosen adapter. Without the key,
+    nothing."""
     if conf is None:
         return []
     from . import telemetria
@@ -120,10 +123,10 @@ def montar(conf, base=None, idioma: str = textos.PADRAO) -> list:
 
 
 def ler_lista_local(caminho) -> dict:
-    """A lista local de valores que não podem sobrar depois da máscara (`mascara.lista_local` da configuração; no job,
-    a cópia dela no volume, `--lista-local`): um objeto com as chaves de `mascara.CHAVES_PROIBIDOS` (as que faltam saem
-    vazias), cada uma uma lista de textos. Vai à coleta como os `nomes` da máscara e os `proibidos` da conferência.
-    Fora do formato, ValueError, sem o caminho nem um valor na mensagem."""
+    """The local list of values that must not remain after the mask (`mascara.lista_local` from the configuration; in
+    the job, its copy in the volume, `--lista-local`): an object with the keys of `mascara.CHAVES_PROIBIDOS` (missing
+    ones come out empty), each a list of texts. It goes to the collection as the mask's `nomes` and the check's
+    `proibidos`. Outside the format, ValueError, with neither the path nor a value in the message."""
     import mascara
     try:
         dado = json.loads(Path(caminho).read_bytes().decode("utf-8"))
@@ -139,8 +142,8 @@ def ler_lista_local(caminho) -> dict:
 
 
 def ler(arquivo) -> dict:
-    """A configuração da telemetria de um arquivo JSON (o objeto inteiro, ou a chave `telemetria` dele), com o
-    caminho relativo do mapeamento já a partir da pasta do arquivo."""
+    """The telemetry configuration from a JSON file (the whole object, or its `telemetria` key), with the relative
+    mapping path already resolved from the file's folder."""
     caminho = Path(arquivo)
     dados = json.loads(caminho.read_bytes().decode("utf-8"))
     if isinstance(dados, dict) and "telemetria" in dados:

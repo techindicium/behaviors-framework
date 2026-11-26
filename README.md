@@ -1,99 +1,101 @@
 # behaviors-framework
 
-**Como uma empresa sabe se as pessoas usam bem a IA, sem expor ninguém.**
+*English · [Português](README.pt.md)*
 
-O framework lê as conversas das pessoas com a IA, avalia cada uma contra 10 boas práticas (os *behaviors*) e mostra, por área, quanto da empresa já pratica cada uma. Ele também descobre o que as pessoas fazem e que a lista ainda não cobre: os *behaviors novos*, bons ou arriscados. O resultado é um painel para o time de capacitação, com o que fazer a seguir.
+**How a company can tell whether its people use AI well, without exposing anyone.**
 
-Ninguém é exposto: o texto é mascarado antes de qualquer leitura, as pessoas entram com pseudônimo, e os números só aparecem para grupos de 5 pessoas ou mais.
+The framework reads people's conversations with AI, assesses each one against 10 good practices (the *behaviors*), and shows, by area, how much of the company already follows each one. It also discovers what people do that the list does not cover yet: the *new behaviors*, good or risky. The result is a dashboard for the enablement team, with what to do next.
 
-## Como funciona
+No one is exposed: the text is masked before any reading, people appear under a pseudonym, and numbers only show for groups of 5 people or more.
+
+## How it works
 
 ```mermaid
 flowchart TB
-  A["<b>Conversas das pessoas com a IA</b><br/>só de quem a empresa incluiu no programa"]
-  A --> B["<b>Proteção dos dados</b><br/>nomes, e-mails e valores são apagados<br/>antes de qualquer leitura"]
+  A["<b>People's conversations with AI</b><br/>only from those the company included in the program"]
+  A --> B["<b>Data protection</b><br/>names, e-mails and values are erased<br/>before any reading"]
   B --> C
   B --> G
 
-  subgraph P1["PERGUNTA 1 · As pessoas seguem as boas práticas?"]
+  subgraph P1["QUESTION 1 · Do people follow the good practices?"]
     direction TB
-    C["<b>1. O que dá para avaliar</b><br/>cada conversa só mostra algumas práticas:<br/>quem não pediu números não tinha<br/>números para conferir"]
-    C --> D["<b>2. Avaliação por IA</b><br/>para cada prática: seguiu ou não,<br/>sempre com o trecho que prova"]
-    D --> E["<b>3. Conferência</b><br/>o trecho existe mesmo na conversa?<br/>todo 'não seguiu' é lido duas vezes"]
-    E --> F["<b>Painel da empresa</b><br/>% de pessoas que seguem cada prática,<br/>por área e por mês"]
+    C["<b>1. What can be assessed</b><br/>each conversation only shows some practices:<br/>someone who did not ask for numbers had<br/>no numbers to check"]
+    C --> D["<b>2. AI assessment</b><br/>for each practice: followed or not,<br/>always with the excerpt that proves it"]
+    D --> E["<b>3. Cross-check</b><br/>does the excerpt really exist in the conversation?<br/>every 'did not follow' is read twice"]
+    E --> F["<b>Company dashboard</b><br/>% of people who follow each practice,<br/>by area and by month"]
   end
 
-  subgraph P2["PERGUNTA 2 · O que elas fazem que ainda não conhecemos?"]
+  subgraph P2["QUESTION 2 · What do they do that we do not know yet?"]
     direction TB
-    G["<b>1. Amostra</b><br/>1 em cada 5 conversas, mais todas<br/>em que alguém colou dado sensível"]
-    G --> H["<b>2. Duas IAs leem sem ver a lista</b><br/>uma anota o que a pessoa fez,<br/>a outra contesta cada anotação"]
-    H --> I["<b>3. Comparação com a lista</b><br/>já conhecido ou novo?<br/>bom ou arriscado?"]
-    I --> J["<b>Painel de descobertas</b><br/>comportamentos novos vistos em 3 pessoas<br/>ou mais, e os riscos em destaque"]
+    G["<b>1. Sample</b><br/>1 in every 5 conversations, plus all those<br/>where someone pasted sensitive data"]
+    G --> H["<b>2. Two AIs read without seeing the list</b><br/>one notes what the person did,<br/>the other challenges each note"]
+    H --> I["<b>3. Comparison with the list</b><br/>already known or new?<br/>good or risky?"]
+    I --> J["<b>Discoveries dashboard</b><br/>new behaviors seen in 3 people<br/>or more, with the risks highlighted"]
   end
 
-  K[("<b>A lista</b><br/>10 boas práticas em 4 temas")]
+  K[("<b>The list</b><br/>10 good practices in 4 themes")]
   K -.-> D
   K -.-> I
-  J -. "o time de capacitação aprova<br/>e a prática entra na lista" .-> K
+  J -. "the enablement team approves<br/>and the practice joins the list" .-> K
 ```
 
-Dois caminhos saem das mesmas conversas:
-1. **As pessoas seguem as boas práticas?** Toda conversa é avaliada contra as 10 práticas. O painel mostra o percentual por área, a tendência em 3 meses e o que fazer agora.
-2. **O que elas fazem que ainda não conhecemos?** Uma amostra é lida por agentes que não veem a lista, para não procurar só o que já se conhece. O que se repete em várias pessoas vira um *behavior novo*, e o time de capacitação decide se ele entra na lista.
+Two paths come out of the same conversations:
+1. **Do people follow the good practices?** Every conversation is assessed against the 10 practices. The dashboard shows the percentage by area, the 3-month trend, and what to do now.
+2. **What do they do that we do not know yet?** A sample is read by agents that do not see the list, so they do not look only for what is already known. What repeats across several people becomes a *new behavior*, and the enablement team decides whether it joins the list.
 
-Uma versão para apresentar, com o botão PT | EN, está em [`docs/como-funciona.html`](docs/como-funciona.html) (baixe e abra no navegador).
+A presentation version, with the PT | EN button, is in [`docs/como-funciona.html`](docs/como-funciona.html) (download it and open it in the browser).
 
-## As 10 boas práticas
+## The 10 good practices
 
-| Tema | Behavior |
+| Theme | Behavior |
 |---|---|
-| **Pedir bem** | Explica bem o que quer · Diz o que mudar quando não ficou bom |
-| **Conferir** | Avisa quando a IA erra · Confere números e fatos antes de usar · Testa fórmulas e automações antes de adotar |
-| **Delegar com cuidado** | Acompanha tarefas longas por etapas · Não expõe dados sensíveis · Reaproveita o que já funcionou |
-| **Manter o controle** | Usa a IA para aprender, não só para ter a resposta · Revisa antes de a IA enviar ou alterar algo |
+| **Asking well** | Explains clearly what they want · Says what to change when the result is not good |
+| **Checking** | Points out when the AI is wrong · Checks numbers and facts before using them · Tests formulas and automations before adopting them |
+| **Delegating with care** | Follows long tasks step by step · Does not expose sensitive data · Reuses what already worked |
+| **Staying in control** | Uses AI to learn, not just to get the answer · Reviews before the AI sends or changes something |
 
-A definição de cada uma, com as regras de avaliação, está em [`plataforma/pessoas/catalogo/CATALOGO.md`](plataforma/pessoas/catalogo/CATALOGO.md).
+The definition of each one, with the assessment rules, is in [`plataforma/pessoas/catalogo/CATALOGO.md`](plataforma/pessoas/catalogo/CATALOGO.md).
 
-## Privacidade
+## Privacy
 
-- **Máscara antes de tudo:** nomes, e-mails, documentos, valores e segredos saem do texto antes de qualquer leitura, humana ou de IA.
-- **Pseudônimo:** nas tabelas, a pessoa é um código; o nome e o e-mail nunca são gravados.
-- **Grupos pequenos ficam escondidos:** nenhum número aparece com menos de 5 pessoas, nem pela soma de outros números.
-- **Acesso restrito ao individual:** o que cada pessoa fez fica numa tabela que só um grupo autorizado lê, e cada leitura é registrada.
-- **Apagar a pedido:** a pessoa pede, e os dados dela saem, inclusive do histórico das tabelas.
-- **Quem entra é a empresa que define,** num cadastro; sem cadastro, nada é coletado.
+- **Mask before anything else:** names, e-mails, documents, values and secrets are removed from the text before any reading, human or AI.
+- **Pseudonym:** in the tables, a person is a code; the name and e-mail are never stored.
+- **Small groups stay hidden:** no number shows for fewer than 5 people, not even through the sum of other numbers.
+- **Restricted access to individual data:** what each person did sits in a table that only an authorized group reads, and every read is logged.
+- **Deletion on request:** the person asks, and their data is removed, including from the tables' history.
+- **The company defines who is included,** in a roster; without a roster, nothing is collected.
 
-## Onde está
+## Where it stands
 
-| Fase | Estado |
+| Phase | Status |
 |---|---|
-| 1 a 6. Extração, telemetria, modelo, configuração e painel | feitas |
-| 7. Crítica adversarial por outra sessão | feita, com as correções |
-| 8. Teste numa empresa, com a telemetria real | espera os acessos (abaixo) |
+| 1 to 6. Extraction, telemetry, model, setup and dashboard | done |
+| 7. Adversarial review by another session | done, with the fixes |
+| 8. Test at a company, with real telemetry | waiting for access (below) |
 
-**Ainda não foi configurado com uma telemetria real.** Tudo passa nos testes com dados fictícios, mas a primeira configuração de verdade vai achar arestas. A ideia é essa: quem configura conta o que travou e abre um PR, e o framework fica mais redondo a cada empresa (veja [Contribuir](#contribuir)).
+**It has not yet been set up with real telemetry.** Everything passes the tests with fictitious data, but the first real setup will find rough edges. That is the idea: whoever sets it up reports what got stuck and opens a PR, and the framework gets smoother with each company (see [Contributing](#contributing)).
 
-O detalhe, com o que falta decidir, está no [`ESTADO.md`](ESTADO.md).
+The details, with what is still to be decided, are in [`ESTADO.md`](ESTADO.md).
 
 ---
 
-## Para quem vai configurar
+## For whoever will set it up
 
-### O que você precisa
+### What you need
 
-| Acesso | Para quê | Quem costuma dar |
+| Access | What for | Who usually grants it |
 |---|---|---|
-| Uma plataforma de dados, com um schema | as tabelas e o job diário | o time de dados |
-| A telemetria das conversas com a IA, com o texto | a matéria-prima | quem administra a IA na empresa |
-| Uma conta do modelo da empresa (opcional no começo) | o avaliador rodar sozinho no job | quem administra a IA na empresa |
-| Uma identidade de serviço e um cofre de segredos | o job rodar sem a conta de alguém | o time de dados ou de segurança |
-| O cadastro de quem está no escopo | quem entra na observação | RH ou a liderança do programa |
+| A data platform, with a schema | the tables and the daily job | the data team |
+| The telemetry of the conversations with AI, with the text | the raw material | whoever administers AI at the company |
+| An account for the company's model (optional at first) | the evaluator running on its own in the job | whoever administers AI at the company |
+| A service identity and a secret store | the job running without someone's account | the data or security team |
+| The roster of who is in scope | who is included in the observation | HR or the program leadership |
 
-Sem a conta do modelo, o avaliador roda no **modo de sessão**: o seu assistente de IA lê os dossiês e escreve as avaliações.
+Without the model account, the evaluator runs in **session mode**: your AI assistant reads the dossiers and writes the assessments.
 
-### 1. Ver funcionando, sem acesso nenhum
+### 1. See it working, with no access at all
 
-Requer Python 3.9 ou mais novo; só a biblioteca padrão.
+Requires Python 3.9 or newer; standard library only.
 
 ```
 git clone https://github.com/techindicium/behaviors-framework.git
@@ -101,68 +103,68 @@ cd behaviors-framework
 python -I skills/configurar/scripts/verificar.py verificar
 ```
 
-A demonstração usa uma pessoa, uma conversa e um avaliador fictícios, e nada sai da máquina. Ela mostra o caminho inteiro: a coleta, a máscara, a avaliação e a consolidação.
+The demo uses a fictitious person, conversation and evaluator, and nothing leaves the machine. It shows the whole path: collection, masking, assessment and consolidation.
 
-Para rodar todos os testes (cerca de 6 minutos):
+To run all the tests (about 6 minutes):
 
 ```
 python -I -m unittest discover -s testes -t testes
 ```
 
-### 2. Configurar na sua empresa
+### 2. Set it up at your company
 
-Abra o seu assistente de IA de código na pasta do repositório e peça:
+Open your AI coding assistant in the repository folder and ask:
 
-> Leia `skills/configurar/SKILL.md` e me conduza na configuração.
+> Read `skills/configurar/SKILL.md` and guide me through the setup.
 
-A skill conduz oito passos, um de cada vez: o idioma e a plataforma de dados; a identidade e o cofre; a telemetria; o modelo; o cadastro; a máscara; o job; e o painel. No fim, ela roda uma verificação de ponta a ponta. A configuração fica em `instalacao/local/`, fora do git. Segredos nunca passam pela conversa: você os grava no cofre, num terminal à parte.
+The skill guides eight steps, one at a time: the language and the data platform; the identity and the secret store; the telemetry; the model; the roster; the mask; the job; and the dashboard. At the end, it runs an end-to-end check. The configuration lives in `instalacao/local/`, outside git. Secrets never go through the conversation: you store them in the secret store, in a separate terminal.
 
-O guia do admin, com a implantação, o apagar e a retenção, está em [`instalacao/GUIA.md`](instalacao/GUIA.md). O painel tem o passo a passo dele em [`painel/README.md`](painel/README.md).
+The admin guide, with deployment, deletion and retention, is in [`instalacao/GUIA.md`](instalacao/GUIA.md). The dashboard has its own step-by-step in [`painel/README.md`](painel/README.md).
 
-### 3. Criar um behavior novo
+### 3. Create a new behavior
 
-Quando o time de capacitação aprova um behavior novo, ou quer propor um, a skill [`skills/construir-behavior/SKILL.md`](skills/construir-behavior/SKILL.md) leva da proposta ao catálogo, com a calibração.
+When the enablement team approves a new behavior, or wants to propose one, the skill [`skills/construir-behavior/SKILL.md`](skills/construir-behavior/SKILL.md) takes it from proposal to catalog, with calibration.
 
-### 4. Quando algo travar
+### 4. When something gets stuck
 
-Anote onde parou, o que esperava e o que aconteceu, sem colar dado real (nome, e-mail, valor, trecho de conversa, segredo). Depois, abra um PR com a correção, ou uma issue se não souber corrigir. O caminho está em [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Write down where it stopped, what you expected and what happened, without pasting real data (name, e-mail, value, conversation excerpt, secret). Then open a PR with the fix, or an issue if you do not know how to fix it. The path is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-## Contribuir
+## Contributing
 
-Cada configuração numa empresa nova é um teste do framework. O que vale um PR:
-- um passo da configuração que não estava claro, ou que faltava;
-- uma telemetria que o adaptador não leu (um adaptador novo, ou um ajuste no genérico);
-- um erro do conferidor ou da verificação;
-- uma regra de um behavior que avaliou errado (com um exemplo construído, nunca real).
+Each setup at a new company is a test of the framework. What is worth a PR:
+- a setup step that was unclear, or missing;
+- telemetry the adapter did not read (a new adapter, or an adjustment to the generic one);
+- an error in the checker or in the verification;
+- a behavior rule that assessed wrongly (with a constructed example, never a real one).
 
-O passo a passo, com o que rodar antes do PR, está em [`CONTRIBUTING.md`](CONTRIBUTING.md).
+The step-by-step, with what to run before the PR, is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-## O que tem no repositório
+## What is in the repository
 
-| Pasta | O quê |
+| Folder | What |
 |---|---|
-| `plataforma/pessoas/` | o núcleo: o catálogo (10 behaviors), a máscara, o avaliador, a descoberta dos behaviors novos, as tabelas com a camada semântica, a supressão e o job. O formato das tabelas está em `FORMATO.md` |
-| `plataforma/monitoramento/` | a leitura da telemetria, com um adaptador por fonte (a exportação em arquivo, o genérico guiado por um mapeamento, o de rastreamento de modelos) |
-| `painel/` | o painel da empresa e as consultas prontas |
-| `skills/` | `configurar` e `construir-behavior` |
-| `instalacao/` | o guia do admin e um exemplo de implantação numa plataforma de dados |
-| `medidor/` | a medição do avaliador contra um gabarito construído |
-| `esquemas/` | os formatos do que chega de fora (de um plugin que consome o framework) |
-| `referencias/agent-behavior/` | a especificação do formato dos behaviors e o validador |
-| `docs/` | o diagrama para apresentar |
-| `testes/` | a suíte, só com dados fictícios |
+| `plataforma/pessoas/` | the core: the catalog (10 behaviors), the mask, the evaluator, the discovery of new behaviors, the tables with the semantic layer, suppression and the job. The table format is in `FORMATO.md` |
+| `plataforma/monitoramento/` | reading the telemetry, with one adapter per source (the file export, the generic one driven by a mapping, the model-tracing one) |
+| `painel/` | the company dashboard and the ready-made queries |
+| `skills/` | `configurar` and `construir-behavior` |
+| `instalacao/` | the admin guide and an example deployment on a data platform |
+| `medidor/` | measuring the evaluator against a constructed answer key |
+| `esquemas/` | the formats of what comes from outside (from a plugin that consumes the framework) |
+| `referencias/agent-behavior/` | the specification of the behavior format and the validator |
+| `docs/` | the diagram for presenting |
+| `testes/` | the test suite, with fictitious data only |
 
-## As regras que não se negociam
+## The non-negotiable rules
 
-- **Nenhum dado real no git:** nem nomes, nem e-mails, nem valores, nem conversas. Os testes e o gabarito são construídos.
-- **Nada de ferramenta no núcleo:** o nome de uma ferramenta só aparece no adaptador dela.
-- **Toda tabela nasce com camada semântica:** grão, chave, relações e a descrição de cada coluna (`plataforma/pessoas/semantica/`).
-- **O sal e os segredos nunca aparecem:** nem em log, nem em saída, nem em teste.
+- **No real data in git:** no names, no e-mails, no values, no conversations. The tests and the answer key are constructed.
+- **No tools in the core:** a tool's name only appears in its adapter.
+- **Every table is born with a semantic layer:** grain, key, relationships and the description of each column (`plataforma/pessoas/semantica/`).
+- **The salt and the secrets never appear:** not in logs, not in output, not in tests.
 
-## Quem usa
+## Who uses it
 
-É a fonte única do módulo. Um plugin que o use (como o BEP) o consome **preso a um commit**, sem cópia editada. Este repositório não pede o aceite de cada colaborador: quem está no escopo é quem a empresa põe no cadastro. Um plugin consumidor pode manter o consentimento dele, do lado dele.
+It is the single source of the module. A plugin that uses it (such as the BEP) consumes it **pinned to a commit**, without an edited copy. This repository does not ask each employee for consent: who is in scope is whoever the company puts in the roster. A consuming plugin may keep its own consent, on its side.
 
-## Licença do que veio de fora
+## License of what came from outside
 
-A especificação Agent Behavior, em `referencias/agent-behavior/especificacao/`, é do projeto `braintrustdata/agentbehavior`, sob Apache 2.0. A origem, o commit e a licença estão lá.
+The Agent Behavior specification, in `referencias/agent-behavior/especificacao/`, belongs to the `braintrustdata/agentbehavior` project, under Apache 2.0. The origin, the commit and the license are there.

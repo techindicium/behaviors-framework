@@ -1,5 +1,5 @@
-"""Módulo de conexão com monitoramento (Plataforma, D55). A interface está em `interface.py`; o uso e as chamadas de
-skill, em `uso.py`; a conta de preço, em `custo.py`."""
+"""Monitoring connection module (Platform, D55). The interface is in `interface.py`; usage and skill calls, in
+`uso.py`; the price calculation, in `custo.py`."""
 
 from .interface import (ErroDeAutenticacao, ErroDeFonte, Fonte, RespostaForaDoFormato, buscar_conversa,
                         para_jsonl)

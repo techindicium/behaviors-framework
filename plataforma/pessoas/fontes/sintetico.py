@@ -1,12 +1,12 @@
-"""A fonte sintética (M26, frente 1b; D98): pessoas fictícias geradas dentro do job, sem arquivo de entrada.
+"""The synthetic source (M26, front 1b; D98): fictitious people generated inside the job, with no input file.
 
-`gerar(semente, pessoas)` devolve linhas `consolidado-pessoa/1` (já julgadas, como o `rodar.py exportar` entrega),
-determinísticas pela semente e sem relógio: a mesma semente dá as mesmas linhas. Ninguém real: o identificador é
-`ficticia-<semente>-<n>`, o pseudônimo usa o sal fixo de teste `SAL` (escrito aqui, de propósito: protege só de quem
-não tem este arquivo) e o `fonte_tipo` é `sintetico`.
+`gerar(semente, pessoas)` returns `consolidado-pessoa/1` rows (already judged, as `rodar.py exportar` delivers them),
+deterministic by the seed and with no clock: the same seed gives the same rows. No one real: the identifier is
+`ficticia-<semente>-<n>`, the pseudonym uses the fixed test salt `SAL` (written here on purpose: it only protects from
+whoever does not have this file) and `fonte_tipo` is `sintetico`.
 
-O catálogo vem do `catalogo.py`, e a marca `conduzida`, da regra do catálogo (D84): o sintético não decide nada que a
-regra decide.
+The catalog comes from `catalogo.py`, and the `conduzida` mark, from the catalog rule (D84): the synthetic source
+decides nothing that the rule decides.
 """
 
 from __future__ import annotations
@@ -28,20 +28,20 @@ import contrato  # noqa: E402
 
 SAL = b"m26-sal-de-teste-sintetico"
 VERSAO_JUIZ = "sintetico-1"
-INICIO = date(2026, 9, 1)  # a janela fictícia: 90 dias a partir daqui (fixa: o teste não depende do relógio)
+INICIO = date(2026, 9, 1)  # the fictitious window: 90 days from here (fixed: the test does not depend on the clock)
 DIAS = 90
-# D118: a janela em meses inteiros, para a demonstração (até 12), que acaba aqui (fixo, como o `INICIO`)
+# D118: the window in whole months, for the demonstration (up to 12), ending here (fixed, like `INICIO`)
 FIM_DOS_MESES = date(2026, 11, 30)
 MESES_MAXIMOS = 12
 SUPERFICIES = ("code", "cowork", "chat")
 FILTRA_POR_USUARIO = "sim"
-# os motivos do `na` que o sintético sorteia: o `desacordo` só sai da segunda leitura, que ele não simula (e a lista
-# fixa deixa as linhas iguais para a mesma semente)
+# the `na` reasons the synthetic source draws: `desacordo` only comes from the second reading, which it does not
+# simulate (and the fixed list keeps the rows the same for the same seed)
 MOTIVOS_NA = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel")
-# D117: a evidência e a justificativa fictícias, por behavior e veredito (`true` é praticou; `false`, oportunidade),
-# coerentes com o que o behavior decide no log (CATALOGO.md, "O que decide no log"). Cada par (evidência, justificativa)
-# anda junto. A escolha é por hash da chave da ocorrência, e não pelo `random`: as linhas de antes, para a mesma
-# semente, não mudam. Nenhum nome, time ou dado: a máscara não troca nada
+# D117: the fictitious evidence and justification, per behavior and verdict (`true` is praticou; `false`, oportunidade),
+# consistent with what the behavior decides in the log (CATALOGO.md, "O que decide no log"). Each (evidence,
+# justification) pair goes together. The choice is by hash of the occurrence key, not by `random`: the earlier rows,
+# for the same seed, do not change. No name, team or data: the mask replaces nothing
 TEXTOS = {
     "pessoa-protege-dado-sensivel": {
         "true": (("troca os nomes dos clientes por rótulos antes de colar a tabela de cobranças.",
@@ -167,8 +167,8 @@ JUSTIFICATIVA_NA = "Não houve como julgar nesta conversa ({motivo}): sem o ato 
 
 
 def textos_ficticios(cid: str, behavior: str, n: int, veredito: str, motivo_na) -> tuple[str | None, str]:
-    """(evidencia, justificativa) fictícias e plausíveis de uma ocorrência sintética, do banco do behavior; no `na`,
-    sem evidência."""
+    """Fictitious and plausible (evidencia, justificativa) of a synthetic occurrence, from the behavior's bank; on `na`,
+    no evidence."""
     if veredito == "na":
         return None, JUSTIFICATIVA_NA.format(motivo=motivo_na)
     opcoes = TEXTOS[behavior][veredito]
@@ -187,8 +187,8 @@ def identificador(semente: int, n: int) -> str:
 
 
 def janela(meses: int | None = None) -> tuple[date, int]:
-    """(o primeiro dia, quantos dias). Sem `meses`, a janela de sempre (`INICIO`, `DIAS`). Com `meses` (1 a
-    `MESES_MAXIMOS`), os meses inteiros que acabam em `FIM_DOS_MESES` (D118: a demonstração com até 12 meses)."""
+    """(the first day, how many days). Without `meses`, the usual window (`INICIO`, `DIAS`). With `meses` (1 to
+    `MESES_MAXIMOS`), the whole months ending at `FIM_DOS_MESES` (D118: the demonstration with up to 12 months)."""
     if meses is None:
         return INICIO, DIAS
     if isinstance(meses, bool) or not isinstance(meses, int) or not 1 <= meses <= MESES_MAXIMOS:
@@ -202,10 +202,10 @@ def janela(meses: int | None = None) -> tuple[date, int]:
 
 def gerar(semente: int, pessoas: int, juizes: int = 4, conversas_max: int = 8,
           meses: int | None = None) -> list[dict]:
-    """Linhas `consolidado-pessoa/1` de `pessoas` pessoas fictícias: para cada uma, de 1 a `conversas_max` conversas
-    na janela, e, em cada conversa, ocorrências dos behaviors das dimensões com gatilho. O padrão (8) dá as mesmas
-    linhas de antes para a mesma semente; os agregados (3c) usam mais, para ter quem converse muito. `meses` troca a
-    janela (`janela`); sem ele, as linhas são as de antes."""
+    """`consolidado-pessoa/1` rows for `pessoas` fictitious people: for each, from 1 to `conversas_max` conversations
+    in the window, and, in each conversation, occurrences of the behaviors of the dimensions with a trigger. The
+    default (8) gives the same rows as before for the same seed; the aggregates (3c) use more, to have someone who
+    talks a lot. `meses` changes the window (`janela`); without it, the rows are the earlier ones."""
     if juizes not in (1, 4):
         raise ValueError("juizes deve ser 1 ou 4")
     if isinstance(conversas_max, bool) or not isinstance(conversas_max, int) or conversas_max < 1:
@@ -215,7 +215,7 @@ def gerar(semente: int, pessoas: int, juizes: int = 4, conversas_max: int = 8,
     comps = catalogo.carregar()
     versao = comps[0]["versao_catalogo"]
     linhas: list[dict] = []
-    aceitas = set(contrato.superficies())  # com outro perfil do assistente, a superfície fora dele sai `outra`
+    aceitas = set(contrato.superficies())  # with another assistant profile, a surface outside it comes out as `outra`
     for p in range(1, pessoas + 1):
         pid = contrato.pessoa_id(identificador(semente, p), SAL)
         for c in range(1, rng.randint(1, conversas_max) + 1):

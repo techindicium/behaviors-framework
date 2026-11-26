@@ -1,10 +1,10 @@
-"""A fonte "pasta de arquivos" (M26, frente 1b): só de teste e da fase 1 (arquitetura §2.2).
+"""The "folder of files" source (M26, front 1b): only for tests and phase 1 (architecture §2.2).
 
-A pasta tem conversas prontas (`*.jsonl`, em `conversa/1` ou `conversa/2`) e um `mapa.json` ao lado:
-`{"<arquivo>.jsonl": "<identidade>", ...}`. O mapa só lista quem está no cadastro, e por isso a fonte filtra por usuário: uma
-conversa fora do mapa, ou de identidade fora da lista dada, não é listada nem lida.
+The folder has ready conversations (`*.jsonl`, in `conversa/1` or `conversa/2`) and a `mapa.json` next to them:
+`{"<arquivo>.jsonl": "<identidade>", ...}`. The map only lists who is in the registry, and so the source filters by user: a
+conversation outside the map, or with an identity outside the given list, is neither listed nor read.
 
-Nunca é o caminho das conversas do BEP na fase 3: enchê-la seria copiar à mão os logs do computador das pessoas.
+It is never the path for BEP conversations in phase 3: filling it would mean copying by hand the logs from people's computers.
 """
 
 from __future__ import annotations
@@ -38,13 +38,13 @@ class Adaptador(Fonte):
         self._sessoes: dict[str, Path] = {}
 
     def listar_sessoes(self, janela, identidades) -> list[dict]:
-        """As sessões das identidades dadas (as do cadastro), sem conteúdo. A janela `{inicio, fim}` (ISO,
-        UTC), quando dada, filtra pelo começo da conversa."""
+        """The sessions of the given identities (those in the registry), without content. The `{inicio, fim}` window
+        (ISO, UTC), when given, filters by the start of the conversation."""
         aceitas = {str(i).strip().lower() for i in (identidades or [])}
         saida = []
         for nome, identidade in sorted(self._mapa.items()):
             if identidade.strip().lower() not in aceitas:
-                continue  # quem está fora do cadastro não é listado, contado nem lido além do cabeçalho
+                continue  # whoever is outside the registry is not listed, counted nor read beyond the header
             arquivo = self.pasta / nome
             if not arquivo.is_file() or arquivo.suffix != ".jsonl" or arquivo.parent != self.pasta:
                 continue
@@ -62,7 +62,7 @@ class Adaptador(Fonte):
         return saida
 
     def buscar_conversa(self, sessao: str) -> list[dict]:
-        """As linhas da conversa de uma sessão já listada (só as listadas: o filtro do cadastro vem antes)."""
+        """The conversation lines of an already listed session (only listed ones: the registry filter comes first)."""
         if sessao not in self._sessoes:
             raise FonteRecusada("sessão não listada: liste as sessões das identidades do cadastro antes de buscar")
         return _ler_jsonl(self._sessoes[sessao])

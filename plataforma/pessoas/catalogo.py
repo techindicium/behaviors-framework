@@ -1,23 +1,24 @@
-"""O catálogo de behaviors de pessoas (`pessoas-v1`): leitura e validação (M26, frente 1a; D76, D82, D84).
+"""The people behaviors catalog (`pessoas-v1`): loading and validation (M26, front 1a; D76, D82, D84).
 
-O catálogo é do módulo de enablement de pessoas, e esta é a única peça que o lê: o motor do juiz de pessoas, a regra do
-nível observado, as tabelas e o job leem por aqui, nunca pelo leitor do `juiz.py` da conduta (que trocaria
-`nivel: pessoa` por `todos` em silêncio).
+The catalog belongs to the people enablement module, and this is the only piece that reads it: the people judge's
+engine, the observed level rule, the tables and the job read through here, never through the conduct `juiz.py`
+reader (which would silently swap `nivel: pessoa` for `todos`).
 
-Duas validações, e um behavior só entra se passar nas duas:
-  - a estrutural, a do formato Agent Behavior (`validar_behaviors.validar_diretorio`, que vem pelo `juiz_comum.py`),
-    menos o lugar da pasta: aqui o catálogo não está em `.agents/behaviors/`;
-  - a dos valores fechados do `CATALOGO.md` ("Valores fechados"): campo que falta ou valor fora da lista é erro.
+Two validations, and a behavior only gets in if it passes both:
+  - the structural one, that of the Agent Behavior format (`validar_behaviors.validar_diretorio`, which comes through
+    `juiz_comum.py`), except for the folder location: here the catalog is not in `.agents/behaviors/`;
+  - that of the closed values of `CATALOGO.md` ("Valores fechados"): a missing field or a value outside the list is an
+    error.
 
-Onde a pasta fica (D76): `--catalogo` vence; sem ele, `catalogo/` ao lado deste arquivo (o repositório); sem ela,
-`.agents/pessoas/` na raiz do plugin, a primeira pasta acima com `.claude-plugin/` (o pacote, onde este arquivo fica em
-`ferramentas/`). Sem nenhuma, falha alto.
+Where the folder is (D76): `--catalogo` wins; without it, `catalogo/` next to this file (the repository); without
+that, `.agents/pessoas/` at the plugin root, the first folder above with `.claude-plugin/` (the package, where this
+file sits in `ferramentas/`). Without any, it fails loudly.
 
-Imports: só a biblioteca padrão e o `juiz_comum.py` (vizinho), que traz o validador do formato. É uma das peças que o
-pacote do BEP leva.
+Imports: only the standard library and `juiz_comum.py` (neighbor), which brings the format validator. It is one of the
+pieces the BEP package carries.
 
-Uso:
-  python -I catalogo.py [--catalogo <pasta>]     uma linha por behavior; sai com 1 se houver erro
+Usage:
+  python -I catalogo.py [--catalogo <pasta>]     one line per behavior; exits with 1 if there is an error
 """
 
 from __future__ import annotations
@@ -32,29 +33,29 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 if str(AQUI) not in sys.path:
     sys.path.insert(0, str(AQUI))
-import juiz_comum  # noqa: E402  (o validador estrutural, o do formato Agent Behavior)
+import juiz_comum  # noqa: E402  (the structural validator, that of the Agent Behavior format)
 
 vb = juiz_comum.vb
 NOME_DO_CATALOGO = "pessoas-v1"
 ARQUIVO_DO_CATALOGO = "CATALOGO.md"
-# o título em inglês de cada behavior (o painel é PT | EN): num arquivo à parte, porque o `metadata` do BEHAVIOR.md
-# não aceita chave fora da lista
+# the English title of each behavior (the panel is PT | EN): in a separate file, because the `metadata` of BEHAVIOR.md
+# does not accept a key outside the list
 ARQUIVO_TITULOS_EN = "titulos_en.json"
 ESQUEMA_TITULOS_EN = "titulos-en/1"
 PREFIXO = "pessoa-"
-# o único diagnóstico estrutural que não vale aqui: o lugar da pasta (o catálogo não está em .agents/behaviors/)
+# the only structural diagnostic that does not hold here: the folder location (the catalog is not in .agents/behaviors/)
 LUGAR_DA_PASTA = "behavior-directory-location-invalid"
 
 DIMENSOES = ("delegar", "descrever", "verificar", "responder")
-# fase 5 (decisão 7 do prompt do repositório): `candidato` é o rascunho que a descoberta cega devolve, no formato, com
-# campos em aberto. Ele nunca entra no julgamento: o `carregar` (o juiz, o nível, as tabelas) e as duas versões só
-# veem os `ESTADOS_JULGADOS`. A skill `construir-behavior` o leva a `em_calibracao`
+# phase 5 (decision 7 of the repository prompt): `candidato` is the draft the blind discovery returns, in the format,
+# with open fields. It never enters the judgment: `carregar` (the judge, the level, the tables) and the two versions
+# only see the `ESTADOS_JULGADOS`. The `construir-behavior` skill takes it to `em_calibracao`
 CANDIDATO = "candidato"
 ESTADOS = (CANDIDATO, "em_calibracao", "medido")
 ESTADOS_JULGADOS = ("em_calibracao", "medido")
 ETAPAS = (1, 2, 3, 4, 5, 6)
 DEGRAUS = (1, 2, 3, 4, 5, 6)
-# os valores fechados (CATALOGO.md); `conduzido_*` e `nivel_esperado` têm regra própria, abaixo
+# the closed values (CATALOGO.md); `conduzido_*` and `nivel_esperado` have their own rule, below
 FECHADOS = {
     "quem": ("pessoa",),
     "nivel": ("pessoa",),
@@ -62,7 +63,7 @@ FECHADOS = {
     "catalogo": (NOME_DO_CATALOGO,),
     "dimensao": DIMENSOES,
     "contexto": ("todos", "bep"),
-    "pilar_estudo": None,  # texto livre curto (o pilar do estudo), só obrigatório
+    "pilar_estudo": None,  # short free text (the study's pillar), only required
     "forca_grau": ("forte", "forte-limiar", "emergente", "em-disputa", "opiniao"),
     "forca_origem": ("ind", "com", "nenhuma"),
     "forca_tipo": ("medido", "prescricao", "vocabulario"),
@@ -71,13 +72,13 @@ FECHADOS = {
     "estado": ESTADOS_JULGADOS,
 }
 OBRIGATORIOS = tuple(FECHADOS) + ("nivel_esperado", "conduzido_etapas", "conduzido_degraus")
-# A marca do gabarito (decisões, "três pontos que o plano conjunto deixou abertos"): o `medido` provisório, sobre um
-# gabarito ainda não validado, leva `gabarito: nao_validado`. Obrigatória com `medido`; proibida com `em_calibracao`.
+# The gold set mark (decisions, "três pontos que o plano conjunto deixou abertos"): the provisional `medido`, over a
+# gold set not yet validated, carries `gabarito: nao_validado`. Required with `medido`; forbidden with `em_calibracao`.
 GABARITOS = ("validado", "nao_validado")
-# toda chave do `metadata` está aqui: uma chave desconhecida (um erro de digitação) é erro, e não some em silêncio
+# every `metadata` key is here: an unknown key (a typo) is an error, and does not silently disappear
 CONHECIDOS = OBRIGATORIOS + ("gabarito",)
-# só no candidato: de onde veio e o que a descoberta viu (`parece` e `risco_tipo`, cujas listas são da descoberta). A
-# skill `construir-behavior` os tira ao levar o rascunho a `em_calibracao`
+# only in the candidate: where it came from and what discovery saw (`parece` and `risco_tipo`, whose lists belong to
+# discovery). The `construir-behavior` skill removes them when taking the draft to `em_calibracao`
 CAMPOS_DO_CANDIDATO = ("origem", "parece", "risco_tipo")
 CONTEXTOS_BEP = ("sim", "nao", "desconhecido")
 
@@ -90,8 +91,8 @@ def _raiz_do_plugin(aqui: Path) -> Path | None:
 
 
 def achar_pasta(pasta: str | Path | None = None) -> Path:
-    """A pasta do catálogo: `pasta` (o `--catalogo`), senão `catalogo/` vizinha, senão `.agents/pessoas/` na raiz do
-    plugin. Sem nenhuma, FileNotFoundError."""
+    """The catalog folder: `pasta` (the `--catalogo`), else the neighboring `catalogo/`, else `.agents/pessoas/` at the
+    plugin root. Without any, FileNotFoundError."""
     if pasta is not None:
         p = Path(pasta)
         if not p.is_dir():
@@ -111,7 +112,7 @@ def _pastas(raiz: Path) -> list[Path]:
 
 
 def _e_candidato(d: Path) -> bool:
-    """A pasta tem um rascunho `estado: candidato` (lido sem validar; o frontmatter ilegível não é candidato)."""
+    """The folder has an `estado: candidato` draft (loaded without validating; an unreadable frontmatter is not a candidate)."""
     try:
         fm, _ = vb.ler_spec(d)
     except (ValueError, OSError):
@@ -121,15 +122,15 @@ def _e_candidato(d: Path) -> bool:
 
 
 def _pastas_julgadas(raiz: Path) -> list[Path]:
-    """As pastas que entram no julgamento: todas menos as dos candidatos."""
+    """The folders that enter the judgment: all except the candidates'."""
     return [d for d in _pastas(raiz) if not _e_candidato(d)]
 
 
 def erros_do_candidato(texto: str, nome_da_pasta: str | None = None) -> list[str]:
-    """Os erros de um rascunho `estado: candidato` (decisão 7): o formato no modo candidato do validador (o esqueleto,
-    com `A_CONFIRMAR` aceito), o prefixo do `name` e, dos campos do catálogo, só os preenchidos: o valor tem de estar na
-    lista. Chave fora do catálogo e dos `CAMPOS_DO_CANDIDATO` é erro; a marca do gabarito não existe aqui. Vazia quando
-    passa. O `parece` e o `risco_tipo` são conferidos pela descoberta, dona das listas deles."""
+    """The errors of an `estado: candidato` draft (decision 7): the format in the validator's candidate mode (the
+    skeleton, with `A_CONFIRMAR` accepted), the `name` prefix and, of the catalog fields, only the filled ones: the value
+    must be in the list. A key outside the catalog and the `CAMPOS_DO_CANDIDATO` is an error; the gold set mark does not
+    exist here. Empty when it passes. `parece` and `risco_tipo` are checked by discovery, which owns their lists."""
     erros = [f"{c}: {m}" for c, m in vb.validar_texto(texto, nome_da_pasta, candidato=True)]
     if erros:
         return erros
@@ -158,7 +159,7 @@ def erros_do_candidato(texto: str, nome_da_pasta: str | None = None) -> list[str
 
 
 def _lista(valor, permitidos: tuple[int, ...]) -> tuple[int, ...]:
-    """`"3,4,5,6"` ou `2` em (3, 4, 5, 6); números distintos da lista; vazio ou outra forma é ValueError."""
+    """`"3,4,5,6"` or `2` into (3, 4, 5, 6); distinct numbers from the list; empty or any other form is ValueError."""
     if isinstance(valor, bool):
         raise ValueError(repr(valor))
     partes = [str(valor).strip()] if isinstance(valor, int) else \
@@ -192,7 +193,7 @@ def _conduzido(meta: dict) -> tuple[tuple[int, ...], str | tuple[int, ...], list
 
 
 def _validar_um(d: Path) -> tuple[dict | None, list[str]]:
-    """Os erros de um behavior, nos dois validadores, e o dicionário dele quando não há erro."""
+    """A behavior's errors, in both validators, and its dictionary when there is no error."""
     erros = [f"{c}: {m}" for c, m in vb.validar_diretorio(d) if c != LUGAR_DA_PASTA]
     if erros:
         return None, erros
@@ -247,9 +248,9 @@ def _validar_um(d: Path) -> tuple[dict | None, list[str]]:
 
 
 def validar(pasta: str | Path | None = None) -> list[str]:
-    """Os erros do catálogo, nos dois validadores, um por linha (`<behavior>: <erro>`); vazia quando tudo passa. O
-    rascunho `candidato` que estiver na pasta é conferido pelas regras dele (`erros_do_candidato`) e não conta como
-    behavior: o catálogo sem nenhum julgado é erro."""
+    """The catalog's errors, in both validators, one per line (`<behavior>: <erro>`); empty when everything passes. A
+    `candidato` draft in the folder is checked by its own rules (`erros_do_candidato`) and does not count as a
+    behavior: a catalog with no judged behavior is an error."""
     raiz = achar_pasta(pasta)
     erros: list[str] = []
     if not (raiz / ARQUIVO_DO_CATALOGO).is_file():
@@ -278,8 +279,8 @@ def _ler_titulos_en(raiz: Path):
 
 
 def _erros_titulos_en(raiz: Path, nomes: list[str], aceitos: list[str] | None = None) -> list[str]:
-    """Um título em inglês, texto não vazio, para cada behavior julgado, e nenhum fora de `aceitos` (os julgados e os
-    candidatos da pasta: o candidato pode já ter o dele)."""
+    """One English title, non-empty text, for each judged behavior, and none outside `aceitos` (the folder's judged
+    behaviors and candidates: a candidate may already have its own)."""
     titulos = _ler_titulos_en(raiz)
     if titulos is None:
         return [f"{ARQUIVO_TITULOS_EN}: falta o arquivo, ou ele não é `{ESQUEMA_TITULOS_EN}`"]
@@ -290,15 +291,15 @@ def _erros_titulos_en(raiz: Path, nomes: list[str], aceitos: list[str] | None = 
     return erros
 
 
-NAO_E_DAQUI = "- **Não é daqui:**"  # só o classificador da descoberta lê (3e-r3)
+NAO_E_DAQUI = "- **Não é daqui:**"  # only the discovery classifier reads it (3e-r3)
 
 
 def separar_do_classificador(corpo: str) -> tuple[str, str]:
-    """O corpo em duas partes: (o que o juiz vê, os itens "Não é daqui"). O corte é pelo item, com a regra do
-    `descoberta.limites_do_behavior`: a linha que começa com o marcador e as de continuação seguintes (dois espaços
-    na frente e algum texto). P1 da 7a: cortar só a linha deixava a continuação no texto do juiz e na versão dele.
-    Como lá, a linha em branco não encerra o item (P2): ela fica, e a continuação depois dela sai.
-    É a única função do corte: o `texto_citavel` e as duas versões passam por ela."""
+    """The body in two parts: (what the judge sees, the "Não é daqui" items). The cut is by item, with the rule of
+    `descoberta.limites_do_behavior`: the line that starts with the marker and the following continuation lines (two
+    spaces in front and some text). P1 of 7a: cutting only the line left the continuation in the judge's text and in
+    its version. As there, a blank line does not end the item (P2): it stays, and the continuation after it goes.
+    It is the only cutting function: `texto_citavel` and the two versions go through it."""
     fica, sai, dentro = [], [], False
     for linha in corpo.replace("\r\n", "\n").split("\n"):
         if not linha.strip():
@@ -316,12 +317,12 @@ def _hash(textos: list[str]) -> str:
     return h.hexdigest()[:12]
 
 
-SECAO_DAS_REGRAS = "## Regras comuns aos 10"  # a única parte do CATALOGO.md que entra na versao_catalogo
+SECAO_DAS_REGRAS = "## Regras comuns aos 10"  # the only part of CATALOGO.md that goes into versao_catalogo
 
 
 def regras_do_catalogo(texto: str) -> str:
-    """A seção das regras comuns do `CATALOGO.md`, do cabeçalho até o próximo `## ` (vazia se não houver). O resto do
-    arquivo (as tabelas, com o título e o nome das dimensões, a matriz e os candidatos) é documentação."""
+    """The common rules section of `CATALOGO.md`, from the heading to the next `## ` (empty if there is none). The rest
+    of the file (the tables, with the title and the dimension names, the matrix and the candidates) is documentation."""
     linhas, fica, dentro = texto.replace("\r\n", "\n").split("\n"), [], False
     for linha in linhas:
         if linha.startswith("## "):
@@ -332,19 +333,20 @@ def regras_do_catalogo(texto: str) -> str:
 
 
 def sem_titulo(corpo: str) -> str:
-    """O corpo do `BEHAVIOR.md` sem a primeira linha `# <título>` (o título pt, que é rótulo e não regra)."""
+    """The body of `BEHAVIOR.md` without the first `# <título>` line (the pt title, which is a label and not a rule)."""
     return re.sub(r"^# .*(\n|$)", "", corpo.replace("\r\n", "\n"), count=1, flags=re.M)
 
 
 def versao_catalogo(pasta: str | Path | None = None) -> str:
-    """12 hexadecimais do sha256 do que muda o julgamento, sem diferença de fim de linha (como a versão do catálogo da
-    conduta, D53): a seção das regras comuns do `CATALOGO.md` e cada `BEHAVIOR.md`, pelo nome, sem o título. É a versão
-    que manda julgar de novo (o par com a `versao_juiz`), e por isso fica de fora o que não muda o julgamento:
-    - os títulos (o `# ` de cada `BEHAVIOR.md`, a coluna do nome no `CATALOGO.md` e o `titulos_en.json`) e o resto do
-      `CATALOGO.md` (decisão do dono do produto, "só as regras", na crítica da fase 7: trocar um rótulo não pode
-      apagar a tendência do painel nem mandar julgar tudo de novo);
-    - as linhas "Não é daqui", que só o classificador lê (N2 da 7a na 3e-r3). Mexer só nelas muda a
-      `versao_descoberta`, e não esta."""
+    """12 hexadecimals of the sha256 of what changes the judgment, regardless of line endings (like the conduct catalog
+    version, D53): the common rules section of `CATALOGO.md` and each `BEHAVIOR.md`, by name, without the title. It is
+    the version that triggers judging again (the pair with `versao_juiz`), and that is why what does not change the
+    judgment is left out:
+    - the titles (the `# ` of each `BEHAVIOR.md`, the name column in `CATALOGO.md` and `titulos_en.json`) and the rest
+      of `CATALOGO.md` (the product owner's decision, "só as regras", in the phase 7 critique: changing a label must
+      not erase the panel's trend or trigger judging everything again);
+    - the "Não é daqui" lines, which only the classifier reads (N2 of 7a on 3e-r3). Changing only them changes
+      `versao_descoberta`, and not this one."""
     raiz = achar_pasta(pasta)
     cat = raiz / ARQUIVO_DO_CATALOGO
     textos = [regras_do_catalogo(cat.read_text(encoding="utf-8")) if cat.is_file() else ""]
@@ -355,8 +357,8 @@ def versao_catalogo(pasta: str | Path | None = None) -> str:
 
 
 def versao_descoberta(pasta: str | Path | None = None) -> str:
-    """12 hexadecimais da versão do que o classificador da descoberta lê: a `versao_catalogo` (a intenção e os "Fora
-    daqui" estão nela) mais as linhas "Não é daqui" de cada behavior, pelo nome. Muda sem refazer o juiz."""
+    """12 hexadecimals of the version of what the discovery classifier reads: `versao_catalogo` (the intent and the
+    "Fora daqui" are in it) plus each behavior's "Não é daqui" lines, by name. It changes without redoing the judge."""
     raiz = achar_pasta(pasta)
     textos = [versao_catalogo(raiz)]
     for d in _pastas_julgadas(raiz):
@@ -365,7 +367,7 @@ def versao_descoberta(pasta: str | Path | None = None) -> str:
 
 
 def carregar(pasta: str | Path | None = None) -> list[dict]:
-    """Um dicionário por behavior, na ordem do nome. Falha alto (ValueError) se algum não passa nos dois validadores."""
+    """One dictionary per behavior, in name order. Fails loudly (ValueError) if any does not pass both validators."""
     erros = validar(pasta)
     if erros:
         raise ValueError("catálogo de pessoas inválido:\n" + "\n".join(erros))
@@ -386,8 +388,8 @@ def _texto_lista(valor) -> str:
 
 
 def linhas_comportamento_catalogo(pasta: str | Path | None = None) -> list[dict]:
-    """As linhas da tabela `behavior_catalog` (uma por behavior nesta versão do catálogo). As listas vão como
-    texto separado por vírgula (`"3,4,5,6"`, `"todos"`, `""` em `nenhum`; D98); `measured_on` é nulo nesta fase."""
+    """The rows of the `behavior_catalog` table (one per behavior in this catalog version). The lists go as
+    comma-separated text (`"3,4,5,6"`, `"todos"`, `""` for `nenhum`; D98); `measured_on` is null in this phase."""
     return [{
         "behavior": c["name"], "catalog_version": c["versao_catalogo"], "title_pt": c["titulo_pt"],
         "title_en": c["titulo_en"], "dimension": c["dimensao"], "expected_level": c["nivel_esperado"],
@@ -401,7 +403,7 @@ def linhas_comportamento_catalogo(pasta: str | Path | None = None) -> list[dict]
 
 
 def mapa_dimensoes(pasta: str | Path | None = None) -> dict[str, list[str]]:
-    """O dicionário de dimensões: cada uma das quatro com os nomes dos seus behaviors, em ordem."""
+    """The dimensions dictionary: each of the four with the names of its behaviors, in order."""
     mapa: dict[str, list[str]] = {d: [] for d in DIMENSOES}
     for c in carregar(pasta):
         mapa[c["dimensao"]].append(c["name"])
@@ -409,12 +411,12 @@ def mapa_dimensoes(pasta: str | Path | None = None) -> dict[str, list[str]]:
 
 
 def conduzida(comp: dict, bep: str, etapa: int | None, degrau: int | None) -> bool:
-    """A marca de prática conduzida (D84), pelos campos fechados do behavior:
-    - sem etapa conduzida no behavior, ou numa conversa sem o BEP (`bep = "nao"`): nunca;
-    - `bep = "desconhecido"`, ou `"sim"` sem etapa: sempre (o lado seguro);
-    - `bep = "sim"` com etapa: a etapa na lista e, se os degraus não são `todos`, o degrau na lista; sem o degrau
-      nesse caso, sempre (o lado seguro).
-    `bep` fora de `sim | nao | desconhecido` é ValueError: um erro do conversor não passa por "desconhecido"."""
+    """The guided practice mark (D84), by the behavior's closed fields:
+    - without a guided stage in the behavior, or in a conversation without the BEP (`bep = "nao"`): never;
+    - `bep = "desconhecido"`, or `"sim"` without a stage: always (the safe side);
+    - `bep = "sim"` with a stage: the stage in the list and, if the rungs are not `todos`, the rung in the list; without
+      the rung in that case, always (the safe side).
+    `bep` outside `sim | nao | desconhecido` is ValueError: a converter error does not pass as "desconhecido"."""
     if bep not in CONTEXTOS_BEP:
         raise ValueError("contexto.bep deve ser sim, nao ou desconhecido")
     etapas, degraus = comp["conduzido_etapas"], comp["conduzido_degraus"]
@@ -430,9 +432,9 @@ def conduzida(comp: dict, bep: str, etapa: int | None, degrau: int | None) -> bo
 
 
 def texto_citavel(comp: dict) -> str:
-    """O corpo do behavior antes de `## Calibração`, sem os itens "Não é daqui": o único texto de onde sai a cláusula
-    de um `false`. O "Não é daqui" é do classificador e fica no fim dos Limites, então os índices `limites:<n>` não
-    mudam."""
+    """The behavior's body before `## Calibração`, without the "Não é daqui" items: the only text the clause of a
+    `false` comes from. The "Não é daqui" belongs to the classifier and sits at the end of the Limites, so the
+    `limites:<n>` indices do not change."""
     _, corpo = vb.ler_spec(Path(comp["arquivo"]).parent)
     return separar_do_classificador(corpo.replace("\r\n", "\n").split("\n## Calibração")[0])[0]
 

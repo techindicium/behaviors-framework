@@ -1,29 +1,31 @@
-"""A interface das fontes de conversas e o núcleo da coleta (M26, frente 3a; D86, arquitetura §2.2).
+"""The interface of the conversation sources and the core of the collection (M26, front 3a; D86, architecture §2.2).
 
-Um adaptador por fonte, cada um num arquivo desta pasta, com uma classe `Adaptador(Fonte)`. O nome da ferramenta só
-aparece no arquivo do adaptador (D4). Cada adaptador declara três constantes, conferidas por `conferir_adaptador`:
-- `NOME`: o nome do adaptador (minúsculas, dígitos e `_`);
-- `TIPO`: um de `TIPOS`;
-- `FILTRA_POR_USUARIO`: `"sim"` (a fonte lista só as sessões das identidades dadas) ou `"nao"` (entrega o texto de
-  todos). Com `"nao"`, a fonte só liga se a configuração tiver, para ela, o passo do admin com a frase `PASSO_DO_ADMIN`.
+One adapter per source, each in a file in this folder, with an `Adaptador(Fonte)` class. The tool name only appears
+in the adapter file (D4). Each adapter declares three constants, checked by `conferir_adaptador`:
+- `NOME`: the adapter name (lowercase letters, digits and `_`);
+- `TIPO`: one of `TIPOS`;
+- `FILTRA_POR_USUARIO`: `"sim"` (the source lists only the sessions of the given identities) or `"nao"` (it delivers
+  everyone's text). With `"nao"`, the source only turns on if the configuration has, for it, the admin step with the
+  phrase `PASSO_DO_ADMIN`.
 
-**A ordem que protege quem está fora do escopo (`coletar`):**
-1. o adaptador recebe só as identidades de quem está no cadastro sem pedido de apagar (`cadastro.Ligacao`) e lista
-   as sessões delas;
-2. cada sessão entra uma vez só, mesmo listada por mais de uma identidade da pessoa; listada com donos diferentes,
-   fica sem identidade. A sessão sem identidade fica fora e é contada, sem valor; a de identidade fora da lista é descartada sem contar
-   nada (com `"nao"`) ou derruba a coleta (com `"sim"`: é quebra de contrato do adaptador);
-3. com o início da observação da pessoa (`Ligacao.desde`, quando o cadastro o dá), a sessão que começa antes dele (os
-   dois em UTC) é descartada sem busca e sem contar (§5.2), e a que vem sem início legível fica fora sem busca, com o
-   motivo `data_ilegivel`. Sem o `desde`, não há corte;
-4. a conversa aberta (termina depois de `fechadas_ate`, ou não tem fim) fica fora e é contada;
-5. só então o núcleo calcula o `pessoa_id` e o `conversa_id` (o adaptador nunca calcula pseudônimo) e busca o texto.
-   Antes da máscara, com o `desde`, o `chave.janela.inicio` do cabeçalho buscado é conferido de novo contra ele: antes
-   dele, a conversa fica fora com o motivo `antes_do_inicio`; sem ele legível, com `data_ilegivel`. Se o cabeçalho diz
-   o dono e ele não é a pessoa da listagem, fica fora com `identidade_diferente`. Depois, mascara e, com a lista de
-   valores proibidos, confere; com sobra, fica fora.
+**The order that protects whoever is out of scope (`coletar`):**
+1. the adapter receives only the identities of those in the registry with no deletion request (`cadastro.Ligacao`)
+   and lists their sessions;
+2. each session goes in only once, even when listed by more than one identity of the person; listed with different
+   owners, it is left without identity. A session without identity stays out and is counted, with no value; one with
+   an identity outside the list is discarded without counting anything (with `"nao"`) or brings the collection down
+   (with `"sim"`: it is a breach of the adapter contract);
+3. with the start of the person's observation (`Ligacao.desde`, when the registry gives it), a session that starts
+   before it (both in UTC) is discarded with no fetch and no count (§5.2), and one that comes with no readable start
+   stays out with no fetch, with the reason `data_ilegivel`. Without `desde`, there is no cutoff;
+4. an open conversation (ends after `fechadas_ate`, or has no end) stays out and is counted;
+5. only then does the core compute `pessoa_id` and `conversa_id` (the adapter never computes a pseudonym) and fetch
+   the text. Before the mask, with `desde`, the `chave.janela.inicio` of the fetched header is checked against it
+   again: before it, the conversation stays out with the reason `antes_do_inicio`; with no readable start, with
+   `data_ilegivel`. If the header states the owner and it is not the person from the listing, it stays out with
+   `identidade_diferente`. Then it masks and, with the list of forbidden values, checks; with leftovers, it stays out.
 
-Nenhuma mensagem de erro e nenhum resumo levam identidade, sessão ou texto. O erro do adaptador sobe como veio.
+No error message and no summary carries an identity, a session or text. The adapter error propagates as it came.
 """
 
 from __future__ import annotations
@@ -40,17 +42,17 @@ TIPOS = ("conversa_pronta", "telemetria", "vereditos_prontos", "sintetico")
 FILTRA = ("sim", "nao")
 PASSO_DO_ADMIN = "esta fonte entrega o texto de todos; o módulo descarta o de quem não está no cadastro antes de gravar"
 _NOME = re.compile(r"[a-z][a-z0-9_]{0,39}")
-IDENTIDADE_NO_CABECALHO = ("identidade", "usuario", "email")  # o dono, se o cabeçalho buscado o traz
+IDENTIDADE_NO_CABECALHO = ("identidade", "usuario", "email")  # the owner, if the fetched header carries it
 
 
 class FonteRecusada(Exception):
-    """A fonte não pode ser usada como está (configuração faltando, identidade fora do cadastro). A mensagem nunca
-    traz identificador nem texto."""
+    """The source cannot be used as it is (missing configuration, identity outside the registry). The message never
+    carries an identifier or text."""
 
 
 class Fonte:
-    """A interface de uma fonte. `listar_sessoes` devolve `[{sessao, identidade, superficie, inicio, fim}]`, sem
-    conteúdo e só das identidades dadas; `buscar_conversa` devolve as linhas de um `conversa/1` ou `conversa/2`."""
+    """The interface of a source. `listar_sessoes` returns `[{sessao, identidade, superficie, inicio, fim}]`, without
+    content and only for the given identities; `buscar_conversa` returns the lines of a `conversa/1` or `conversa/2`."""
 
     NOME = ""
     TIPO = ""
@@ -65,7 +67,7 @@ class Fonte:
 
 
 def conferir_adaptador(fonte) -> None:
-    """As três constantes do adaptador. Fora do formato, `FonteRecusada`."""
+    """The adapter's three constants. Outside the format, `FonteRecusada`."""
     if not isinstance(fonte.NOME, str) or not _NOME.fullmatch(fonte.NOME):
         raise FonteRecusada("o adaptador não declara um NOME válido")
     if fonte.TIPO not in TIPOS:
@@ -75,8 +77,8 @@ def conferir_adaptador(fonte) -> None:
 
 
 def ligar(fonte, config: dict | None) -> None:
-    """Confere o adaptador e, com `"nao"`, o passo do admin: `config["fontes"][NOME]["passo_do_admin"]` com a frase
-    exata. Sem ele, a fonte não liga."""
+    """Checks the adapter and, with `"nao"`, the admin step: `config["fontes"][NOME]["passo_do_admin"]` with the exact
+    phrase. Without it, the source does not turn on."""
     conferir_adaptador(fonte)
     if fonte.FILTRA_POR_USUARIO == "sim":
         return
@@ -91,9 +93,9 @@ def _aberta(fim, fechadas_ate: str) -> bool:
 
 
 def _antes_do_inicio(inicio, desde) -> str | None:
-    """None sem o `desde` (sem corte), ou se o início é o `desde` ou depois, os dois em UTC (P6: por instante, não por
-    dia). Senão, o motivo: `data_ilegivel` (sem início, ou fora do formato: o fim não diz quando a conversa começou;
-    F1-b) ou `antes_do_inicio`."""
+    """None without `desde` (no cutoff), or if the start is at `desde` or later, both in UTC (P6: by instant, not by
+    day). Otherwise, the reason: `data_ilegivel` (no start, or outside the format: the end does not say when the
+    conversation started; F1-b) or `antes_do_inicio`."""
     import contrato
     if desde is None:
         return None
@@ -104,7 +106,7 @@ def _antes_do_inicio(inicio, desde) -> str | None:
 
 
 def _inicio_do_cabecalho(linhas):
-    """O `chave.janela.inicio` do cabeçalho da conversa buscada (`conversa/1`), ou None."""
+    """The `chave.janela.inicio` of the fetched conversation header (`conversa/1`), or None."""
     cabecalho = linhas[0] if isinstance(linhas, list) and linhas and isinstance(linhas[0], dict) else {}
     chave = cabecalho.get("chave") if isinstance(cabecalho.get("chave"), dict) else {}
     janela = chave.get("janela") if isinstance(chave.get("janela"), dict) else {}
@@ -112,8 +114,9 @@ def _inicio_do_cabecalho(linhas):
 
 
 def _dono_confere(linhas, ligacao, canonica: str) -> bool:
-    """Reforço: se o cabeçalho da conversa buscada diz o dono (numa das chaves de `IDENTIDADE_NO_CABECALHO`), ele tem
-    de ser a pessoa da listagem. O `conversa/1` de hoje não traz o dono, e aí vale só a conferência da listagem."""
+    """Reinforcement: if the fetched conversation header states the owner (in one of the keys of
+    `IDENTIDADE_NO_CABECALHO`), it must be the person from the listing. Today's `conversa/1` does not carry the owner,
+    and then only the listing check applies."""
     cabecalho = linhas[0] if isinstance(linhas, list) and linhas and isinstance(linhas[0], dict) else {}
     for chave in IDENTIDADE_NO_CABECALHO:
         if chave in cabecalho and ligacao.canonica(cabecalho[chave]) != canonica:
@@ -122,10 +125,10 @@ def _dono_confere(linhas, ligacao, canonica: str) -> bool:
 
 
 def _uma_por_sessao(sessoes: list[dict], ligacao) -> list[tuple[int, dict]]:
-    """(posição na listagem, sessão), uma por id de sessão, antes do teto, das contagens e das recusas (crítica da fase
-    7: a pessoa com outras identidades tinha a mesma sessão listada uma vez por identidade). Fica a primeira, na posição
-    dela. Se as listagens da mesma sessão dizem donos diferentes (duas pessoas do cadastro, ou uma com e outra sem
-    dono), a sessão sai sem identidade: fica fora e é contada uma vez."""
+    """(position in the listing, session), one per session id, before the cap, the counts and the refusals (phase 7
+    review: a person with other identities had the same session listed once per identity). The first one stays, at its
+    position. If the listings of the same session state different owners (two people from the registry, or one with
+    and another without an owner), the session comes out without identity: it stays out and is counted once."""
     import copy
     ordem, por_id = [], {}
     for posicao, s in enumerate(sessoes, 1):
@@ -147,12 +150,13 @@ def _uma_por_sessao(sessoes: list[dict], ligacao) -> list[tuple[int, dict]]:
 
 def coletar(fonte, janela: dict | None, ligacao, sal, config: dict | None, fechadas_ate: str, nomes=None,
             proibidos: dict | None = None) -> tuple[list[dict], dict]:
-    """(conversas, resumo) de uma fonte, na ordem que protege quem está fora do escopo.
+    """(conversations, summary) from a source, in the order that protects whoever is out of scope.
 
-    `ligacao` é a `cadastro.Ligacao` do momento; `fechadas_ate` (ISO, UTC) separa a conversa fechada da aberta.
-    Cada conversa é `{pessoa_id, conversa_id, sessao_fim, linhas}`, com as linhas já mascaradas. O resumo só tem
-    contagens: `listadas`, `sem_identidade`, `abertas`, `sobras_da_mascara`, `coletadas`, e `recusadas`
-    (`[{linha, motivo}]`, a linha é a posição da sessão na listagem, para `load_rejected`, nas colunas `line` e `reason`)."""
+    `ligacao` is the current `cadastro.Ligacao`; `fechadas_ate` (ISO, UTC) separates a closed conversation from an open
+    one. Each conversation is `{pessoa_id, conversa_id, sessao_fim, linhas}`, with the lines already masked. The
+    summary only has counts: `listadas`, `sem_identidade`, `abertas`, `sobras_da_mascara`, `coletadas`, and `recusadas`
+    (`[{linha, motivo}]`, the line is the session's position in the listing, for `load_rejected`, in the `line` and
+    `reason` columns)."""
     import contrato
     import mascara
 
@@ -161,7 +165,7 @@ def coletar(fonte, janela: dict | None, ligacao, sal, config: dict | None, fecha
     sessoes = fonte.listar_sessoes(janela, sorted(identidades)) if identidades else []
     if not isinstance(sessoes, list):
         raise FonteRecusada("o adaptador não devolveu uma lista de sessões")
-    # a listagem inteira é conferida antes de qualquer busca: a quebra de contrato para a coleta sem ler nada
+    # the whole listing is checked before any fetch: a contract breach stops the collection without reading anything
     for s in sessoes:
         if not isinstance(s, dict) or not isinstance(s.get("sessao"), str) or not s["sessao"].strip():
             raise FonteRecusada("o adaptador listou uma sessão fora do formato")
@@ -181,12 +185,12 @@ def coletar(fonte, janela: dict | None, ligacao, sal, config: dict | None, fecha
             continue
         canonica = ligacao.canonica(identidade)
         if canonica is None:
-            continue  # quem está fora do cadastro (só na fonte `nao`): nem contado, nem pseudônimo, nem busca
+            continue  # whoever is outside the registry (only in a `nao` source): no count, no pseudonym, no fetch
         desde = ligacao.desde(canonica)
         motivo = _antes_do_inicio(s.get("inicio"), desde)
         if motivo == "antes_do_inicio":
-            continue  # F1: a conversa de antes do início da observação está fora do escopo; nem contada
-        if motivo:  # sem início legível: fora, sem busca, contada sem valor
+            continue  # F1: a conversation from before the start of the observation is out of scope; not even counted
+        if motivo:  # no readable start: out, no fetch, counted with no value
             resumo["recusadas"].append({"linha": posicao, "motivo": motivo})
             continue
         resumo["listadas"] += 1
@@ -196,7 +200,7 @@ def coletar(fonte, janela: dict | None, ligacao, sal, config: dict | None, fecha
         pid = contrato.pessoa_id(canonica, sal)
         cid = contrato.conversa_id(s["sessao"], sal)
         brutas = fonte.buscar_conversa(s["sessao"])
-        # F1-b: a lista e o cabeçalho podem divergir; o início que vale é também o da conversa buscada
+        # F1-b: the list and the header may diverge; the start that counts is also that of the fetched conversation
         motivo = _antes_do_inicio(_inicio_do_cabecalho(brutas), desde)
         if motivo:
             resumo["recusadas"].append({"linha": posicao, "motivo": motivo})

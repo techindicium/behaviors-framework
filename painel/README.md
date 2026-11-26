@@ -1,158 +1,158 @@
-# O painel dos behaviors no Claude Data
+# The behaviors dashboard in Claude Data
 
-O painel c1 mostra ao time de enablement como as pessoas praticam os behaviors do catálogo e quais behaviors novos a descoberta achou. Ele vai para o **Claude Data**, o assistente de dados do Claude conectado à plataforma de dados da empresa, e lê só as tabelas que o job do módulo grava.
+The c1 dashboard shows the enablement team how people practice the catalog's behaviors and which new behaviors the discovery found. It goes to **Claude Data**, Claude's data assistant connected to the company's data platform, and reads only the tables the module's job writes.
 
-Esta pasta traz o painel pré-montado:
+This folder holds the pre-built dashboard:
 
-| Arquivo | O quê |
+| File | What |
 |---|---|
-| `c1-behaviors.html` | o painel, no desenho do protótipo c1, com dados fictícios embutidos para a demonstração. Abre direto no navegador, sem rede |
-| `consultas/agregado/*.sql` | as consultas que o time de enablement lê, uma por visual, só sobre as tabelas sem pessoa |
-| `consultas/individual/*.sql` | as consultas dos trechos, que exigem o grupo de leitura individual |
-| `consultas.json` | a lista das consultas, o acesso de cada uma e o padrão de cada filtro |
-| `montar.py` | gera os blocos do HTML (textos e dados fictícios) e as consultas com os nomes da Instalação |
+| `c1-behaviors.html` | the dashboard, in the c1 prototype design, with embedded fictitious data for the demo. It opens straight in the browser, with no network |
+| `consultas/agregado/*.sql` | the queries the enablement team reads, one per visual, only over the tables without a person |
+| `consultas/individual/*.sql` | the excerpt queries, which require the individual-read group |
+| `consultas.json` | the list of queries, each one's access and each filter's pattern |
+| `montar.py` | generates the HTML blocks (texts and fictitious data) and the queries with the Installation's names |
 
-Os rótulos do painel e o título e a descrição de cada consulta ficam no arquivo de textos, `plataforma/pessoas/textos/pt.json`, nas seções `painel` e `painel_consultas`.
+The dashboard labels and each query's title and description live in the texts file, `plataforma/pessoas/textos/pt.json`, in the `painel` and `painel_consultas` sections.
 
-## As consultas
+## The queries
 
-O SQL é padrão. O catálogo e o schema aparecem como `{catalogo}.{schema}`, e os filtros como `{{nome}}`, que o Claude Data preenche. O que muda de uma plataforma para outra fica num arquivo de dialeto do exemplo de implantação, em `instalacao/`. Hoje, esse arquivo só troca o `FETCH FIRST n ROWS ONLY` pelo `LIMIT n`.
+The SQL is standard. The catalog and the schema appear as `{catalogo}.{schema}`, and the filters as `{{nome}}`, which Claude Data fills in. What changes from one platform to another lives in a dialect file of the example deployment, in `instalacao/`. Today, that file only swaps `FETCH FIRST n ROWS ONLY` for `LIMIT n`.
 
-| Id | Visual | Tabelas | Acesso |
+| Id | Visual | Tables | Access |
 |---|---|---|---|
-| `00_meses` | o seletor do mês e a cobertura da empresa | `company_coverage` | agregado |
-| `00_catalogo` | os nomes e as dimensões dos behaviors | `behavior_catalog` | agregado |
-| `01_custo` | os números do alto: custo, tokens, dólares por milhão | `load_cost` | agregado |
-| `02_areas` | as áreas lado a lado | `company_behavior_practice`, `company_coverage` | agregado |
-| `03_ranking` | o ranking dos behaviors | `company_behavior_practice` | agregado |
-| `04_mapa` | o mapa de calor e a evolução mês a mês | `company_behavior_practice` | agregado |
-| `05_insights` | os insights e a visão detalhada de uma área | `company_behavior_practice` | agregado |
-| `06_shadow` | os behaviors novos e o alerta de risco | `new_behavior` | agregado |
-| `07_shadow_formas` | as variações de um behavior novo | `new_behavior_variation` (slice `window`, fora o original) | agregado |
-| `07b_shadow_formas_contagem` | a contagem e a % de cada variação (a seta do ranking e as variações no detalhe) | `new_behavior_variation` (slice `window`) | agregado |
-| `08_detalhe_behavior` | a visão detalhada de um behavior | `company_behavior_practice` | agregado |
-| `10_trechos_behavior` | os exemplos de um behavior (o trecho e o porquê do juiz) | `person_behavior_observation` | **individual** |
-| `11_trechos_shadow` | o exemplo de um behavior novo | `new_behavior_observation` | **individual** |
+| `00_meses` | the month selector and the company coverage | `company_coverage` | aggregate |
+| `00_catalogo` | the names and dimensions of the behaviors | `behavior_catalog` | aggregate |
+| `01_custo` | the top numbers: cost, tokens, dollars per million | `load_cost` | aggregate |
+| `02_areas` | the areas side by side | `company_behavior_practice`, `company_coverage` | aggregate |
+| `03_ranking` | the behaviors ranking | `company_behavior_practice` | aggregate |
+| `04_mapa` | the heat map and the month-by-month evolution | `company_behavior_practice` | aggregate |
+| `05_insights` | the insights and the detailed view of an area | `company_behavior_practice` | aggregate |
+| `06_shadow` | the new behaviors and the risk alert | `new_behavior` | aggregate |
+| `07_shadow_formas` | the variations of a new behavior | `new_behavior_variation` (slice `window`, excluding the original) | aggregate |
+| `07b_shadow_formas_contagem` | the count and % of each variation (the ranking arrow and the variations in the detail) | `new_behavior_variation` (slice `window`) | aggregate |
+| `08_detalhe_behavior` | the detailed view of a behavior | `company_behavior_practice` | aggregate |
+| `10_trechos_behavior` | the examples of a behavior (the excerpt and the judge's reason) | `person_behavior_observation` | **individual** |
+| `11_trechos_shadow` | the example of a new behavior | `new_behavior_observation` | **individual** |
 
-**As regras que os testes conferem** (`testes/test_painel_claude_data.py`):
-- Cada consulta só cita tabelas e colunas que existem na camada semântica (`plataforma/pessoas/semantica/`).
-- **Nenhuma consulta agregada lê tabela individual,** e nenhuma tem função de agregação nem conta. Ela lê as células como a tabela as publica, e as poucas contas do painel (a soma do custo de um mês, a média das dimensões com número, a diferença entre dois meses comparáveis) só usam células com número.
-- **Nada reabre um grupo escondido:**
-  - nenhuma consulta soma faixa nem usa a célula suprimida para chegar a uma contagem;
-  - nenhuma lê uma versão antiga da tabela (o histórico de versões da plataforma);
-  - o painel só compara dois meses quando os dois têm número e a mesma versão do catálogo.
-- **As consultas individuais** leem só as tabelas individuais com trecho e dizem, no cabeçalho, que exigem o grupo de leitura individual. Elas nunca devolvem a pessoa, a conversa, o time, o dia nem o id do evento, e só trazem trechos de um behavior ou de um behavior novo com 5 pessoas distintas ou mais **com trecho**: a linha sem trecho (vencida, anulada, do fecho ou de risco crítico) sai antes da conta. As linhas que saem também são de 5 pessoas ou mais: cada pessoa dá no máximo 2 trechos, e o corte (40 ou 20 linhas) cheio traz 20 ou 10 pessoas.
-- Cada filtro tem um padrão que prende o valor, sem aspa, barra nem espaço. O `month` aceita só o último dia de um mês, e o começo da janela dos trechos (90 dias antes) sai dele na consulta, sem filtro próprio: duas rodadas nunca diferem de um dia só.
-- O HTML não usa rede nem `innerHTML`.
-- Os blocos do HTML são os que o `montar.py` gera.
+**The rules the tests check** (`testes/test_painel_claude_data.py`):
+- Each query only cites tables and columns that exist in the semantic layer (`plataforma/pessoas/semantica/`).
+- **No aggregate query reads an individual table,** and none has an aggregation function or a calculation. It reads the cells as the table publishes them, and the dashboard's few calculations (the sum of a month's cost, the average of the dimensions with a number, the difference between two comparable months) only use cells with a number.
+- **Nothing reopens a hidden group:**
+  - no query sums bands or uses the suppressed cell to arrive at a count;
+  - none reads an old version of the table (the platform's version history);
+  - the dashboard only compares two months when both have a number and the same catalog version.
+- **The individual queries** read only the individual tables with an excerpt and state, in the header, that they require the individual-read group. They never return the person, the conversation, the team, the day or the event id, and they only bring excerpts of a behavior or a new behavior with 5 or more distinct people **with an excerpt**: a row without an excerpt (expired, voided, from the closing or of critical risk) is dropped before the count. The rows that come out are also from 5 people or more: each person gives at most 2 excerpts, and a full cut (40 or 20 rows) brings 20 or 10 people.
+- Each filter has a pattern that pins the value, with no quote, slash or space. The `month` accepts only the last day of a month, and the start of the excerpts window (90 days earlier) is derived from it in the query, with no filter of its own: two runs never differ by a single day.
+- The HTML uses no network and no `innerHTML`.
+- The HTML blocks are the ones `montar.py` generates.
 
-## O que o painel mostra, comparado ao protótipo
+## What the dashboard shows, compared with the prototype
 
-O protótipo (`artefatos/paineis/c1-behaviors.html`, no projeto BEP) foi desenhado com dados inventados na forma da `person_behavior_observation`: contagens exatas, uma nota por ocorrência e 12 meses livres. O painel mostra só o que as tabelas têm.
+The prototype (`artefatos/paineis/c1-behaviors.html`, in the BEP project) was designed with made-up data shaped like `person_behavior_observation`: exact counts, one score per occurrence and 12 free months. The dashboard shows only what the tables have.
 
-| Visual | No protótipo | No painel, pelas tabelas |
+| Visual | In the prototype | In the dashboard, from the tables |
 |---|---|---|
-| O período | de um mês a outro, somando as ocorrências | o mês de referência. Cada número é a janela de 90 dias que termina nele (`month`), e meses vizinhos se sobrepõem. O mapa mostra 6 ou 12 dessas janelas |
-| A nota | praticou sobre praticou mais oportunidade, por ocorrência | a `practice_rate`: das pessoas elegíveis (3 gatilhos ou mais), quantas praticam (2/3 ou mais). A base por conversa (`capped_practiced` de `capped_triggers`) só aparece no detalhe, quando há 20 conversas ou mais |
-| A nota geral | todas as ocorrências somadas | a média simples das taxas das dimensões com número, rotulada "média das dimensões" (não é nota de time) |
-| O custo | uma estimativa por conversa | `load_cost`, dos meses fechados da janela, somado por mês no painel. O mês com menos de 5 pessoas sai oculto e é contado à parte |
-| As pessoas por área | a contagem exata | a faixa (`pessoas_observadas`: até 4, 5 a 9, 10 a 19, o número de 20 em diante) |
-| A área oculta | um cartão inteiro hachurado | o time com menos de 5 pessoas não existe como grupo: vai para "outros times". A célula escondida (`protecao`) fica hachurada, sem dizer se é a do grupo pequeno ou a que saiu junto |
-| As áreas lado a lado | a pílula "indo bem" ou "pode melhorar" e o traço da média das áreas | sem pílula, porque o painel não avalia time. O traço é a empresa, e a ordem é fixa, sem ranking de times |
-| A tendência | a diferença entre dois meses quaisquer | só entre meses com número e a mesma versão do catálogo, nunca "mista". Senão, "não compara". A troca de versão fica marcada no cabeçalho do mapa |
-| O insight "puxada por" uma área | a área com a pior queda | saiu: seria um ranking de times |
-| O detalhe "por área" | as áreas ordenadas pela nota | as áreas em ordem fixa |
-| O mapa dos behaviors novos | conversas por mês e por área | a presença entre o `first_month` e o `last_month`, e o total do sorteio (`sampled_occurrences`; vezes 5 é a estimativa). Sem área: a descoberta não guarda time |
-| O tipo do behavior novo | "novo" ou "variante de" um behavior | o mesmo: "novo" (`visible`) ou "variação de <behavior>" quando ele bate com um behavior do catálogo (`catalog_variation`, `catalog_behavior`). O texto mantém a relação visível, por escolha do dono do produto (2026-11-25); na tabela, ele continua `catalog_variation`, à parte dos behaviors novos (D108). O alerta de risco crítico aparece à parte |
-| As variações de um behavior novo | a seta no ranking e a seção no detalhe, com a contagem e a % de cada variação, o exemplo e o filtro das ocorrências pela variação | a seta e a seção, com o original e as variações da `new_behavior_variation` (a relação e "desde") e, desde a D122, a contagem do sorteio e a % de cada variação no behavior novo, da mesma tabela, no total da janela (no detalhe, também as pessoas em faixa). A variação com menos de *k* pessoas (e a que sai junto, para a soma não a revelar) aparece oculta, como as outras células protegidas. Uma conversa com duas variações conta nas duas, e as % podem passar de 100. Na variação de um behavior do catálogo, a linha do behavior novo não tem número próprio (não há original). Clicar numa variação abre o detalhe com ela em destaque; os trechos não se filtram por variação (ver A_CONFIRMAR) |
-| A ordem das "Áreas lado a lado" | pela nota, a melhor primeiro (só no protótipo) | fixa (D92) |
-| A lista de ocorrências | cada uma com o dia, a área e o código da pessoa, abrindo a conversa | não há lista por pessoa. Os trechos vêm sem pessoa, conversa, time nem dia, só com 5 pessoas ou mais, e só para quem tem a leitura individual |
-| "Ver na conversa" | a conversa com o trecho realçado | saiu: a conversa inteira não está em tabela nenhuma. Ficam o trecho e o porquê |
-| "Concordo" e "Discordo" | botões que não gravavam | saíram: não há tabela para isso (A_CONFIRMAR) |
-| O botão PT e EN | os dois idiomas na página | o idioma vem da configuração (`--idioma`, o arquivo de textos daquele idioma). Sem a tradução, cai no português |
-| A fonte | carregada de fora | a fonte do sistema: a página não usa rede |
-| O behavior em calibração | não existia | a célula "cal.", sem número |
-| O nível observado | não está no c1 | fica no painel da empresa do módulo (`plataforma/pessoas/assets/painel-capacitacao.html`) |
+| The period | from one month to another, summing the occurrences | the reference month. Each number is the 90-day window ending in it (`month`), and neighboring months overlap. The map shows 6 or 12 of these windows |
+| The score | practiced over practiced plus opportunity, per occurrence | the `practice_rate`: of the eligible people (3 triggers or more), how many practice (2/3 or more). The per-conversation base (`capped_practiced` of `capped_triggers`) only appears in the detail, when there are 20 conversations or more |
+| The overall score | all occurrences summed | the simple average of the rates of the dimensions with a number, labeled "average of the dimensions" (it is not a team score) |
+| The cost | an estimate per conversation | `load_cost`, from the closed months of the window, summed per month in the dashboard. A month with fewer than 5 people is hidden and counted separately |
+| People per area | the exact count | the band (`pessoas_observadas`: up to 4, 5 to 9, 10 to 19, the number from 20 on) |
+| The hidden area | a whole hatched card | a team with fewer than 5 people does not exist as a group: it goes to "other teams". The hidden cell (`protecao`) is hatched, without saying whether it is the small group's or the one that was dropped along with it |
+| The areas side by side | the "doing well" or "could improve" pill and the line for the areas' average | no pill, because the dashboard does not assess teams. The line is the company, and the order is fixed, with no team ranking |
+| The trend | the difference between any two months | only between months with a number and the same catalog version, never "mixed". Otherwise, "not comparable". A version change is marked in the map header |
+| The insight "driven by" an area | the area with the worst drop | removed: it would be a team ranking |
+| The "by area" detail | the areas ordered by score | the areas in fixed order |
+| The map of new behaviors | conversations per month and per area | the presence between `first_month` and `last_month`, and the sample total (`sampled_occurrences`; times 5 is the estimate). No area: the discovery does not keep the team |
+| The type of new behavior | "new" or "variant of" a behavior | the same: "new" (`visible`) or "variation of <behavior>" when it matches a catalog behavior (`catalog_variation`, `catalog_behavior`). The text keeps the relationship visible, by the product owner's choice (2026-11-25); in the table, it remains `catalog_variation`, apart from the new behaviors (D108). The critical risk alert appears separately |
+| The variations of a new behavior | the arrow in the ranking and the section in the detail, with the count and % of each variation, the example and the filter of occurrences by variation | the arrow and the section, with the original and the variations from `new_behavior_variation` (the relationship and "since") and, since D122, the sample count and the % of each variation within the new behavior, from the same table, over the window total (in the detail, also the people in bands). A variation with fewer than *k* people (and the one dropped along with it, so the sum does not reveal it) appears hidden, like the other protected cells. A conversation with two variations counts in both, and the % can exceed 100. In a variation of a catalog behavior, the new behavior's row has no number of its own (there is no original). Clicking a variation opens the detail with it highlighted; the excerpts are not filtered by variation (see A_CONFIRMAR) |
+| The order of "Areas side by side" | by score, the best first (prototype only) | fixed (D92) |
+| The list of occurrences | each one with the day, the area and the person's code, opening the conversation | there is no per-person list. The excerpts come without person, conversation, team or day, only with 5 people or more, and only for those with individual read access |
+| "See in the conversation" | the conversation with the excerpt highlighted | removed: the full conversation is not in any table. The excerpt and the reason remain |
+| "Agree" and "Disagree" | buttons that did not save | removed: there is no table for this (A_CONFIRMAR) |
+| The PT and EN button | both languages on the page | the language comes from the configuration (`--idioma`, the texts file for that language). Without the translation, it falls back to Portuguese |
+| The font | loaded from outside | the system font: the page uses no network |
+| The behavior in calibration | did not exist | the "cal." cell, without a number |
+| The observed level | not in c1 | it stays in the module's company dashboard (`plataforma/pessoas/assets/painel-capacitacao.html`) |
 
-**Hoje, os 10 behaviors do catálogo estão em calibração.** Com os dados reais, o painel mostra "cal." em toda célula de prática até um behavior passar a medido. Na demonstração, nove fazem de conta que são medidos, para o desenho aparecer.
+**Today, all 10 catalog behaviors are in calibration.** With real data, the dashboard shows "cal." in every practice cell until a behavior becomes measured. In the demo, nine pretend to be measured, so the design shows.
 
-## Como levar ao Claude Data
+## How to take it to Claude Data
 
-**Antes:**
-- o job do módulo já gravou as tabelas pelo menos uma vez;
-- o acesso restrito está feito, como no `instalacao/GUIA.md` (§3):
-  - o time de enablement lê só as tabelas da empresa, as da descoberta sem pessoa e o catálogo;
-  - só o grupo de leitura individual lê as quatro individuais e a `new_behavior_observation`.
+**Before:**
+- the module's job has already written the tables at least once;
+- the restricted access is in place, as in `instalacao/GUIA.md` (§3):
+  - the enablement team reads only the company tables, the discovery tables without a person and the catalog;
+  - only the individual-read group reads the four individual tables and `new_behavior_observation`.
 
-### 1. Gerar as consultas da Instalação
+### 1. Generate the Installation's queries
 
 ```
 python -I painel/montar.py consultas --catalogo <catalogo> --schema <schema> --saida <pasta fora do git> --dialeto <arquivo de dialeto do exemplo, em instalacao/>
 ```
 
-A pasta recebe:
-- um `.sql` por consulta, já com os nomes da Instalação;
-- o `consultas-para-certificar.json`, com o título, a descrição, o SQL, o acesso e o padrão de cada filtro.
+The folder receives:
+- one `.sql` per query, already with the Installation's names;
+- `consultas-para-certificar.json`, with each query's title, description, SQL, access and filter pattern.
 
-### 2. Conectar
+### 2. Connect
 
-Quem administra o Claude da organização liga o conector da plataforma de dados no Claude Data. A conta que vai compartilhar o painel deve ler **só** o que o time de enablement pode ler: as tabelas da empresa, as da descoberta sem pessoa e o catálogo. Confira rodando a `00_meses` numa conversa com o conector.
+Whoever administers the organization's Claude turns on the data platform connector in Claude Data. The account that will share the dashboard must read **only** what the enablement team may read: the company tables, the discovery tables without a person and the catalog. Check by running `00_meses` in a conversation with the connector.
 
-### 3. Carregar as consultas
+### 3. Load the queries
 
-- **Certifique as agregadas** (`00_meses` a `08_detalhe_behavior`, com a `07b_shadow_formas_contagem`), cada uma com o título e a descrição do `consultas-para-certificar.json`.
-  - Cada `{{nome}}` vira um filtro com a regra do padrão. A regra prende o valor; sem ela, o filtro aceitaria qualquer texto.
-  - A certificação vale para a organização inteira: certifique só o que alguém pediu, e só estas.
-- **Não certifique as individuais** (`10_trechos_behavior` e `11_trechos_shadow`). Quem tem a leitura individual as roda na própria sessão, com o próprio acesso.
-  - Esta leitura não entra no registro de acessos (`individual_access_log`): o registro é de cada leitura do individual de uma pessoa, e estas consultas não citam pessoa nem trazem menos de 5. O detalhe até o trecho fica neste framework pela decisão do produto de 2026-11-25 (opção c); a semântica da `person_behavior_observation` e da `new_behavior_observation` descreve as duas leituras.
+- **Certify the aggregate ones** (`00_meses` to `08_detalhe_behavior`, plus `07b_shadow_formas_contagem`), each with the title and description from `consultas-para-certificar.json`.
+  - Each `{{nome}}` becomes a filter with the pattern's rule. The rule pins the value; without it, the filter would accept any text.
+  - Certification applies to the whole organization: certify only what someone asked for, and only these.
+- **Do not certify the individual ones** (`10_trechos_behavior` and `11_trechos_shadow`). Those with individual read access run them in their own session, with their own access.
+  - This read does not go into the access log (`individual_access_log`): the log is of each read of a person's individual data, and these queries do not cite a person nor bring fewer than 5. Detail down to the excerpt stays in this framework by the product decision of 2026-11-25 (option c); the semantics of `person_behavior_observation` and `new_behavior_observation` describes both reads.
 
-### 4. Montar o painel
+### 4. Build the dashboard
 
-Numa conversa com o conector, anexe o `c1-behaviors.html` e peça um painel com o mesmo desenho, ligando cada visual à consulta certificada de mesmo id. No HTML:
-- só a função `consulta()` muda: ela passa a devolver o resultado da consulta certificada, rodada com os mesmos parâmetros;
-- o bloco `dados` sai, e com ele a etiqueta "dados fictícios";
-- uma consulta que a conta não lê devolve `null`, e o visual dela mostra o aviso em vez dos trechos;
-- os nomes dos times vêm do bloco `nomes_dos_times`, com o código do time e um nome, nunca uma pessoa.
+In a conversation with the connector, attach `c1-behaviors.html` and ask for a dashboard with the same design, linking each visual to the certified query with the same id. In the HTML:
+- only the `consulta()` function changes: it now returns the result of the certified query, run with the same parameters;
+- the `dados` block is removed, and with it the "fictitious data" label;
+- a query the account cannot read returns `null`, and its visual shows the notice instead of the excerpts;
+- the team names come from the `nomes_dos_times` block, with the team code and a name, never a person.
 
-**Confira antes de compartilhar:**
-- as células ocultas aparecem hachuradas, sem número;
-- a tendência diz "não compara" onde o catálogo mudou;
-- a seção dos exemplos mostra o aviso da leitura individual.
+**Check before sharing:**
+- the hidden cells appear hatched, without a number;
+- the trend says "not comparable" where the catalog changed;
+- the examples section shows the individual-read notice.
 
-### 5. Compartilhar com o time de enablement
+### 5. Share with the enablement team
 
-- Compartilhe o painel e os resultados ao vivo **só das consultas agregadas**, com as regras dos filtros.
-- Quem abre o painel vê os resultados com o acesso de quem compartilhou. Por isso, quem compartilha tem de ser a conta do passo 2, que só lê as tabelas da empresa.
+- Share the dashboard and the live results **of the aggregate queries only**, with the filter rules.
+- Whoever opens the dashboard sees the results with the access of whoever shared it. That is why the sharer must be the account from step 2, which only reads the company tables.
 
-### 6. O que nunca compartilhar
+### 6. What never to share
 
-- **As consultas individuais** (`10_trechos_behavior`, `11_trechos_shadow`) em resultado ao vivo. Elas rodariam com o acesso de quem compartilhou, e o time leria os trechos sem a leitura individual.
-- **Qualquer consulta sobre as tabelas individuais** (`person`, `judged_conversation`, `person_behavior_observation`, `person_level`, `new_behavior_observation`) ou sobre o controle com pessoa (`individual_access_log`).
-- **A leitura do individual de uma pessoa.** Ela é a consulta individual do módulo, que registra o acesso antes de ler, só a pedido da pessoa que contesta (`instalacao/GUIA.md`); nunca um visual do painel.
-- **Uma conta que reabra o que está escondido:**
-  - a soma de faixas;
-  - a empresa menos os times;
-  - a diferença entre versões da mesma tabela (o histórico da plataforma);
-  - a comparação entre janelas de versões diferentes do catálogo.
-- **Uma cópia dos trechos** (exportação, captura de tela, colar num canal).
-- **Um ranking de times** ou qualquer uso do painel para avaliar pessoas.
+- **The individual queries** (`10_trechos_behavior`, `11_trechos_shadow`) as live results. They would run with the sharer's access, and the team would read the excerpts without individual read access.
+- **Any query over the individual tables** (`person`, `judged_conversation`, `person_behavior_observation`, `person_level`, `new_behavior_observation`) or over the control table with a person (`individual_access_log`).
+- **Reading a person's individual data.** That is the module's individual query, which logs the access before reading, only at the request of the person who disputes (`instalacao/GUIA.md`); never a dashboard visual.
+- **A calculation that reopens what is hidden:**
+  - the sum of bands;
+  - the company minus the teams;
+  - the difference between versions of the same table (the platform's history);
+  - the comparison between windows of different catalog versions.
+- **A copy of the excerpts** (export, screenshot, pasting into a channel).
+- **A team ranking** or any use of the dashboard to assess people.
 
-### 7. O idioma
+### 7. The language
 
-Os rótulos saem do arquivo de textos do idioma da configuração (`"idioma": "pt"` por padrão). Para gerar o painel noutro idioma, rode `python -I painel/montar.py html --idioma en`. O que faltar no arquivo do idioma sai em português.
+The labels come from the texts file of the configuration's language (`"idioma": "pt"` by default). To generate the dashboard in another language, run `python -I painel/montar.py html --idioma en`. Whatever is missing from the language file comes out in Portuguese.
 
 ## A_CONFIRMAR
 
-- **A ligação ao vivo:** o nome do conector, a forma de cada chamada (a ferramenta e os argumentos) e a regra de cada filtro, na Instalação de teste (fase 8). O HTML isola isso na função `consulta()`.
-- **O dialeto:** o arquivo do exemplo cobre o `LIMIT`. Ainda não foi provado na plataforma: o `DATE '...'` e o nome em três partes.
-- **Os limiares do painel:** o 50% do tracejado, os 60% de "ponto forte" e a queda de 8 pontos do "atenção". Eles vêm do protótipo, não de uma decisão.
-- **O mínimo de 5 pessoas** para mostrar trechos nas consultas individuais: foi escolhido aqui, mais apertado que o grupo publicado da descoberta (3).
-- **Quem lê os trechos e se a leitura fica registrada.** A decisão do produto de 2026-11-25 (opção c, sobre a D93 contra a D117 e a D118) põe o detalhe até o trecho neste framework, e o BEP desliga os textos individuais. Ficam para confirmar:
-  - se basta o grupo de leitura individual, ou se cada rodada da 10 e da 11 também entra no registro de acessos. Uma consulta SQL não grava; registrar pede uma peça do módulo que grave antes e rode a consulta, e uma coluna nova no registro (sem pessoa), com a camada semântica;
-  - a chave dos textos individuais (ligada aqui, desligada no BEP) ainda não existe no núcleo. Com os textos desligados, a `evidence` vem nula e as duas consultas devolvem nada.
-- **O *k* da contagem por variação** (`descoberta.k_formas`, padrão 3, o mesmo do behavior novo; D122): recomendado pela orquestradora, a confirmar pelo dono do produto. Com 5, quase toda variação de um behavior novo de 3 a 4 pessoas sai oculta.
-- **O filtro dos trechos por variação** (proposta da D122, não construída): fica barato, porque a `new_behavior_observation` já guarda a variação em `variation_id` (o `new_behavior_id` no original, o id da variação nas outras) e não precisa de coluna nova. Seria só no caminho restrito (a `11_trechos_shadow`, com um filtro `variation_id = '{{variation_id}}'` e as mesmas 5 pessoas com trecho, contadas na variação) e só para variação publicada, com número na `new_behavior_variation`. Espera o dono do produto.
-- **"Concordo" e "Discordo"** sobre a análise de um trecho: não há tabela de destino.
-- **Os nomes dos times:** de onde vêm na Instalação (a configuração do painel da empresa usa `times`).
-- **A chave `idioma` da configuração:** o `montar.py` recebe o idioma por `--idioma`; ler a chave da configuração do módulo fica para quando ela existir no núcleo. O `en.json` ainda não existe, então tudo sai em português.
-- **Os dados reais:** hoje os 10 behaviors estão em calibração, e o painel com as tabelas reais mostra "cal." em toda célula de prática.
+- **The live connection:** the connector's name, the shape of each call (the tool and the arguments) and each filter's rule, in the test Installation (phase 8). The HTML isolates this in the `consulta()` function.
+- **The dialect:** the example file covers `LIMIT`. Not yet proven on the platform: `DATE '...'` and the three-part name.
+- **The dashboard thresholds:** the 50% of the dashed line, the 60% for "strength" and the 8-point drop for "attention". They come from the prototype, not from a decision.
+- **The minimum of 5 people** to show excerpts in the individual queries: it was chosen here, stricter than the discovery's published group (3).
+- **Who reads the excerpts and whether the read is logged.** The product decision of 2026-11-25 (option c, on D93 versus D117 and D118) puts detail down to the excerpt in this framework, and the BEP turns the individual texts off. Still to confirm:
+  - whether the individual-read group is enough, or whether each run of 10 and 11 also goes into the access log. A SQL query does not write; logging requires a module component that writes first and then runs the query, and a new column in the log (without a person), with the semantic layer;
+  - the individual-texts key (on here, off in the BEP) does not exist in the core yet. With the texts off, `evidence` comes back null and both queries return nothing.
+- **The *k* of the per-variation count** (`descoberta.k_formas`, default 3, the same as the new behavior; D122): recommended by the orchestrator, to be confirmed by the product owner. With 5, almost every variation of a new behavior with 3 to 4 people comes out hidden.
+- **The filter of excerpts by variation** (D122 proposal, not built): it is cheap, because `new_behavior_observation` already stores the variation in `variation_id` (the `new_behavior_id` for the original, the variation's id for the others) and needs no new column. It would be only on the restricted path (`11_trechos_shadow`, with a `variation_id = '{{variation_id}}'` filter and the same 5 people with an excerpt, counted within the variation) and only for a published variation, with a number in `new_behavior_variation`. It awaits the product owner.
+- **"Agree" and "Disagree"** on the analysis of an excerpt: there is no destination table.
+- **The team names:** where they come from in the Installation (the company dashboard configuration uses `times`).
+- **The `idioma` configuration key:** `montar.py` receives the language via `--idioma`; reading the key from the module's configuration waits until it exists in the core. `en.json` does not exist yet, so everything comes out in Portuguese.
+- **The real data:** today all 10 behaviors are in calibration, and the dashboard with the real tables shows "cal." in every practice cell.

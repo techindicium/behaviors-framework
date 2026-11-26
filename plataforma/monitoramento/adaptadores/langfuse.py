@@ -1,28 +1,30 @@
-"""Adaptador de exemplo: Langfuse, pela API pública de leitura (D55; o nome da ferramenta só aqui, D4).
+"""Example adapter: Langfuse, through the public read API (D55; the tool name only here, D4).
 
-Os eventos e atributos são os da telemetria do Claude: https://code.claude.com/docs/en/monitoring-usage e
-https://claude.com/docs/cowork/monitoring.md (lidas em 2026-11-25). O texto da fala e da resposta só vem com as opções
-de conteúdo ligadas (no Code, `OTEL_LOG_USER_PROMPTS` e `OTEL_LOG_ASSISTANT_RESPONSES`; no Cowork, `otlpContentCapture`).
+The events and attributes are those of the Claude telemetry: https://code.claude.com/docs/en/monitoring-usage and
+https://claude.com/docs/cowork/monitoring.md (read on 2026-11-25). The text of the person's words and of the answer
+only comes with the content options turned on (in Code, `OTEL_LOG_USER_PROMPTS` and `OTEL_LOG_ASSISTANT_RESPONSES`;
+in Cowork, `otlpContentCapture`).
 
-As duas operações: `buscar_registros` (os eventos de uma sessão) e `listar_sessoes_do_usuario` (as sessões de uma
-pessoa, pelos traces com o `userId` dela).
+The two operations: `buscar_registros` (a session's events) and `listar_sessoes_do_usuario` (a person's sessions,
+through the traces with their `userId`).
 
-O caminho, NÃO CONFIRMADO contra uma instância real (a sessão 2 confere):
+The path, NOT CONFIRMED against a real instance (session 2 checks it):
 1. `GET <endereço>/api/public/traces?sessionId=<sessão>&fromTimestamp=<início>&toTimestamp=<fim>&page=<n>&limit=<n>`
-   devolve `{"data": [traces], "meta": {"page", "totalPages"}}`; cada trace tem `id` e `sessionId`;
-2. `GET <endereço>/api/public/observations?traceId=<id>&page=<n>&limit=<n>` devolve as observações do trace, cada
-   uma com `id`, `name`, `startTime`, `metadata` (os atributos da telemetria, em `metadata.attributes` ou direto em
-   `metadata`), `input` e `output`;
-3. cada observação vira um registro da interface: o evento é `event.name` ou o `name` da observação; a hora é
-   `event.timestamp` ou `startTime`; a sequência é `event.sequence`.
-Também NÃO CONFIRMADO: que o `session.id` da telemetria do Claude chegue como `sessionId` do trace, e que os eventos
-de log da telemetria (não só os spans) cheguem como observações.
+   returns `{"data": [traces], "meta": {"page", "totalPages"}}`; each trace has `id` and `sessionId`;
+2. `GET <endereço>/api/public/observations?traceId=<id>&page=<n>&limit=<n>` returns the trace observations, each
+   with `id`, `name`, `startTime`, `metadata` (the telemetry attributes, in `metadata.attributes` or directly in
+   `metadata`), `input` and `output`;
+3. each observation becomes an interface record: the event is `event.name` or the observation `name`; the time is
+   `event.timestamp` or `startTime`; the sequence is `event.sequence`.
+Also NOT CONFIRMED: that the Claude telemetry `session.id` arrives as the trace `sessionId`, and that the telemetry
+log events (not only the spans) arrive as observations.
 
-Credencial: autenticação básica com a chave pública e a secreta, lidas do ambiente a cada chamada, pelos nomes das
-variáveis (padrão: LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY e LANGFUSE_HOST). Nunca lidas de arquivo, nunca guardadas
-no objeto, nunca em mensagem de erro; este módulo não escreve log nem imprime nada. Rede só por `urllib`, sem seguir
-redirecionamento e com `http://` só para endereço local. Paginação até `meta.totalPages`; sem ele, falha alto. Cada
-registro leva a sessão do trace (`sessionId`), que o núcleo usa como confirmação; o adaptador não a copia do pedido.
+Credential: basic authentication with the public and the secret key, read from the environment on each call, by the
+variable names (default: LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and LANGFUSE_HOST). Never read from a file, never
+stored in the object, never in an error message; this module writes no log and prints nothing. Network only through
+`urllib`, without following redirects and with `http://` only for a local address. Pagination up to
+`meta.totalPages`; without it, fails loudly. Each record carries the trace session (`sessionId`), which the core uses
+as confirmation; the adapter does not copy it from the request.
 """
 
 from __future__ import annotations
@@ -42,8 +44,8 @@ LOCAIS = ("127.0.0.1", "localhost", "::1")
 
 
 class _SemRedirecionar(urllib.request.HTTPRedirectHandler):
-    """Não segue redirecionamento: o `urllib` reenviaria o `Authorization` ao endereço novo (I4 da crítica). O 3xx
-    volta como status e vira `ErroDeFonte`."""
+    """Does not follow redirects: `urllib` would resend the `Authorization` to the new address (I4 of the review). The
+    3xx comes back as a status and becomes `ErroDeFonte`."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -53,8 +55,8 @@ _ABRIDOR = urllib.request.build_opener(_SemRedirecionar)
 
 
 def transporte_urllib(url: str, cabecalhos: dict, tempo_limite: float) -> tuple:
-    """GET pela biblioteca padrão, sem seguir redirecionamento. Devolve (status, corpo em bytes). O corpo de erro
-    não é lido: pode ecoar o pedido."""
+    """GET through the standard library, without following redirects. Returns (status, body in bytes). The error body
+    is not read: it may echo the request."""
     pedido = urllib.request.Request(url, headers=cabecalhos, method="GET")
     try:
         with _ABRIDOR.open(pedido, timeout=tempo_limite) as resposta:
@@ -117,8 +119,8 @@ class Adaptador(Fonte):
         return dado
 
     def _todas(self, caminho: str, parametros: dict) -> list:
-        """Todas as páginas, até `meta.totalPages` (I6 da crítica): sem esse número, falha alto, porque não há como
-        saber se a lista acabou; página vazia antes do fim também falha alto."""
+        """All pages, up to `meta.totalPages` (I6 of the review): without that number, fails loudly, because there is
+        no way to know whether the list ended; an empty page before the end also fails loudly."""
         itens, pagina, total = [], 1, None
         while True:
             dado = self._get(caminho, {**parametros, "page": pagina, "limit": POR_PAGINA})
@@ -150,11 +152,11 @@ class Adaptador(Fonte):
         return registros
 
     def listar_sessoes_do_usuario(self, identidade, inicio, fim) -> list:
-        """As sessões de uma pessoa: `GET /api/public/traces?userId=<identidade>&fromTimestamp&toTimestamp`, com a
-        paginação até o fim, agrupadas pelo `sessionId` de cada trace. O dono é o `userId` que a ferramenta devolve no
-        trace (nunca a identidade pedida); a sessão com traces de dois donos sai sem dono. NÃO CONFIRMADO contra uma
-        instância real: que a identidade da telemetria do Claude chegue como `userId` do trace (depende de como o
-        coletor grava; a configuração confere com a sonda)."""
+        """A person's sessions: `GET /api/public/traces?userId=<identidade>&fromTimestamp&toTimestamp`, with
+        pagination to the end, grouped by each trace's `sessionId`. The owner is the `userId` the tool returns in the
+        trace (never the requested identity); a session with traces from two owners comes out without an owner. NOT
+        CONFIRMED against a real instance: that the Claude telemetry identity arrives as the trace `userId` (it
+        depends on how the collector stores it; the configuration checks it with the probe)."""
         traces = self._todas("/api/public/traces", {"userId": identidade, "fromTimestamp": hora_iso(inicio),
                                                     "toTimestamp": hora_iso(fim)})
         por_sessao: dict = {}
@@ -163,7 +165,7 @@ class Adaptador(Fonte):
                 raise RespostaForaDoFormato("trace fora do formato")
             sessao = t.get("sessionId")
             if not isinstance(sessao, str) or not sessao:
-                continue  # trace sem sessão: não é uma conversa que se busque
+                continue  # trace without a session: it is not a conversation to fetch
             por_sessao.setdefault(sessao, []).append(t)
         saida = []
         for sessao, ts in sorted(por_sessao.items()):

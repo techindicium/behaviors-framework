@@ -1,4 +1,4 @@
-"""O módulo de enablement de pessoas (M26): catálogo, contrato, máscara, juiz de pessoas, nível observado, tabelas e job.
+"""The people enablement module (M26): catalog, contract, mask, people judge, observed level, tables and job.
 
-Peça da Plataforma, fora do plugin. O pacote do plugin leva uma cópia de seis peças (D76); o resto não sai daqui.
+A Platform piece, outside the plugin. The plugin package carries a copy of six pieces (D76); the rest does not leave here.
 """

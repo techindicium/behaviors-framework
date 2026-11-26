@@ -1,15 +1,15 @@
-"""O retrato de uma pessoa a partir das tabelas do módulo (M26, frente 3b; arquitetura §5.3; FORMATO.md,
+"""A person's portrait from the module tables (M26, front 3b; architecture §5.3; FORMATO.md,
 `retrato-pessoa/1`).
 
-`retrato_do_modulo(destino, pessoa_id, catalogo, em)` usa o `relatorio.retrato` da 1c sobre as linhas da pessoa em
-`person_behavior_observation` e `judged_conversation`, e acrescenta:
-- em cada behavior, a dimensão e o **nível esperado** do catálogo; o nível observado já vem no topo;
-- `acessos`: as leituras do individual dela pelo time de enablement (`individual_access_log`), com quando, o papel,
-  o motivo, a contestação e as tabelas lidas. **Nunca quem leu** (`reader_ref`). As chaves da saída são as do
-  `retrato-pessoa/1` (`CAMPO_DO_ACESSO`: a chave → a coluna da tabela).
+`retrato_do_modulo(destino, pessoa_id, catalogo, em)` uses 1c's `relatorio.retrato` over the person's rows in
+`person_behavior_observation` and `judged_conversation`, and adds:
+- in each behavior, the dimension and the **expected level** from the catalog; the observed level already comes at the top;
+- `acessos`: the reads of her individual data by the enablement team (`individual_access_log`), with when, the role,
+  the reason, the dispute and the tables read. **Never who read** (`reader_ref`). The output keys are those of
+  `retrato-pessoa/1` (`CAMPO_DO_ACESSO`: the key → the table column).
 
-Nunca leva trecho de conversa, achado do juiz, nome, `pessoa_id`, `conversa_id` nem o nível do BEP (degrau ou nível da
-fonte). É a vista da própria pessoa: não registra acesso, porque ninguém do time lê.
+Never carries a conversation excerpt, a judge finding, a name, `pessoa_id`, `conversa_id` nor the BEP level (step or
+source level). It is the person's own view: it does not log an access, because no one on the team reads it.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ def retrato_do_modulo(destino, pessoa_id: str, catalogo: list[dict], em: str) ->
     lido = destino.ler_individual(pessoa_id, ["person_behavior_observation", "judged_conversation"])
     conversas = lido["judged_conversation"]
     da_conversa = {c["conversation_id"]: c for c in conversas}
-    # a superfície e o tipo da fonte vêm da conversa; a ocorrência não os tem
+    # the surface and the source type come from the conversation; the occurrence does not have them
     ocorrencias = [{**o, "superficie": da_conversa.get(o["conversation_id"], {}).get("surface"),
                     "fonte_tipo": da_conversa.get(o["conversation_id"], {}).get("source_type")}
                    for o in lido["person_behavior_observation"]]

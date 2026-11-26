@@ -1,13 +1,13 @@
-"""Os contratos do módulo de enablement de pessoas (M26, frente 1b; D81, D84, D98). O detalhe está no `FORMATO.md`.
+"""The contracts of the people enablement module (M26, front 1b; D81, D84, D98). The detail is in `FORMATO.md`.
 
-  - `conversa/2`: o superconjunto do `conversa/1`, com a identidade em pseudônimo, o contexto do BEP, a etapa em cada
-    evento, a máscara e o idioma. O conversor `1 → 2` não perde evento.
-  - `consolidado-pessoa/1`: o que o job carrega. Só números, códigos e pseudônimos: o validador recusa toda chave fora
-    da lista e todo valor fora do formato, para nenhum texto da conversa entrar por um campo permitido.
-  - o pseudônimo: o HMAC-SHA256 do identificador canônico com o sal. Quem calcula é o núcleo, nunca o adaptador.
+  - `conversa/2`: the superset of `conversa/1`, with the identity as a pseudonym, the BEP context, the stage in each
+    event, the mask and the language. The `1 → 2` converter does not lose any event.
+  - `consolidado-pessoa/1`: what the job loads. Only numbers, codes and pseudonyms: the validator refuses every key
+    outside the list and every value outside the format, so that no conversation text gets in through an allowed field.
+  - the pseudonym: the HMAC-SHA256 of the canonical identifier with the salt. The core computes it, never the adapter.
 
-Nenhuma mensagem de erro traz valor cru (só o nome do campo e a linha). É uma das seis peças que o pacote leva (D76):
-só importa a biblioteca padrão.
+No error message carries a raw value (only the field name and the line). It is one of the six pieces the package
+carries (D76): it only imports the standard library.
 """
 
 from __future__ import annotations
@@ -26,31 +26,31 @@ ESQUEMA_CONSOLIDADO = "consolidado-pessoa/1"
 ASSISTENTE = "assistente"
 CONDUTOR = "condutor"
 
-SUPERFICIES_DO_NUCLEO = ("outra", "sintetico")  # as do assistente vêm do perfil (`superficies()`)
+SUPERFICIES_DO_NUCLEO = ("outra", "sintetico")  # the assistant's come from the profile (`superficies()`)
 FONTE_TIPOS = ("telemetria", "conversa_pronta", "vereditos_prontos", "sintetico")
 CONTEXTO_BEP = ("sim", "nao", "desconhecido")
 IDIOMAS = ("pt", "en", "outro")
 NIVEIS_FONTE = ("N0", "N1", "N2", "N3")
 DIMENSOES = ("delegar", "descrever", "verificar", "responder")
 VEREDITOS = ("true", "false", "na")
-MOTIVOS_NA = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel", "desacordo")  # desacordo: a segunda leitura discorda
+MOTIVOS_NA = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel", "desacordo")  # desacordo: the second reading disagrees
 ESTADOS_CONVERSA = ("julgada", "nao_confiavel", "erro")
 DECISOES_PERMISSAO = ("aceitou", "recusou", "automatica")
 TIPOS_ANEXO = ("documento", "imagem", "planilha", "outro")
 
-# ------------------------------------------------------------------------------------------------ os perfis
+# ------------------------------------------------------------------------------------------------ the profiles
 #
-# Fase 3 do framework: nenhum nome de ferramenta, de superfície de produto ou de plugin no núcleo. Vêm de dois arquivos
-# (formato no `FORMATO.md`, "Os perfis"), lidos na primeira vez que se usam:
-#   - o do assistente (`perfil-assistente/1`): as superfícies dele e o efeito de cada ferramenta, pelo nome;
-#   - o do consumidor (`perfil-consumidor/1`): o plugin que conduz em etapas (D84): o prefixo das skills, a etapa de
-#     cada uma, a que zera a etapa e o agente que julga no modo de sessão. Sem consumidor, nenhuma etapa.
-# Os nomes antigos (`SUPERFICIES`, `ETAPA_DA_SKILL`, `RETOMAR`, `PREFIXO_BEP`, `COMANDO_BEP`) seguem como atributos
-# do módulo, calculados do perfil (`__getattr__`), para quem já os lê.
+# Phase 3 of the framework: no tool, product surface or plugin name in the core. They come from two files
+# (format in `FORMATO.md`, "Os perfis"), read the first time they are used:
+#   - the assistant's (`perfil-assistente/1`): its surfaces and the effect of each tool, by name;
+#   - the consumer's (`perfil-consumidor/1`): the plugin that guides in stages (D84): the skills' prefix, the stage of
+#     each one, the one that resets the stage and the agent that judges in session mode. Without a consumer, no stage.
+# The old names (`SUPERFICIES`, `ETAPA_DA_SKILL`, `RETOMAR`, `PREFIXO_BEP`, `COMANDO_BEP`) remain as module
+# attributes, computed from the profile (`__getattr__`), for whoever already reads them.
 
 PERFIS = Path(__file__).resolve().parent / "perfis"
-# O que vai junto do `contrato.py` em toda cópia (o pacote do plugin consumidor também): sem um padrão embutido, de
-# propósito (os nomes voltariam ao núcleo); a falta falha alto, dizendo o arquivo (crítica da fase 3)
+# What goes along with `contrato.py` in every copy (the consumer plugin's package too): without a built-in default, on
+# purpose (the names would come back to the core); the absence fails loudly, naming the file (phase 3 critique)
 ARQUIVOS_DOS_PERFIS = ("perfis/assistente.json", "perfis/consumidor.json")
 ESQUEMA_ASSISTENTE = "perfil-assistente/1"
 ESQUEMA_CONSUMIDOR = "perfil-consumidor/1"
@@ -62,7 +62,7 @@ _PREFIXO = re.compile(r"[a-z][a-z0-9-]*:")
 
 
 class PerfilRecusado(ValueError):
-    """O perfil do assistente ou do consumidor fora do formato. A mensagem diz o campo, nunca o valor."""
+    """The assistant's or the consumer's profile out of format. The message names the field, never the value."""
 
 
 def _textos(v, campo: str, vazio: bool = False) -> list:
@@ -75,7 +75,7 @@ LADOS_DO_TEXTO = ("fala_da_pessoa", "resposta_da_ia")
 
 
 def _opcoes_de_conteudo(o, superficies_: list) -> dict:
-    """{lado: {superficie: [opção]}}, opcional (sem ele, a sonda do texto não sabe dizer qual opção ligar)."""
+    """{lado: {superficie: [opção]}}, optional (without it, the text probe cannot tell which option to turn on)."""
     if not isinstance(o, dict) or set(o) - set(LADOS_DO_TEXTO) - {"descricao"}:
         raise PerfilRecusado(f"opcoes_de_conteudo: as chaves {', '.join(LADOS_DO_TEXTO)}")
     saida = {}
@@ -88,7 +88,7 @@ def _opcoes_de_conteudo(o, superficies_: list) -> dict:
 
 
 def conferir_assistente(p) -> dict:
-    """O perfil do assistente conferido: {superficies, ferramentas{leitura, gravacao, envio, delegacao},
+    """The checked assistant profile: {superficies, ferramentas{leitura, gravacao, envio, delegacao},
     envio_por_nome{prefixo, contem}, campos{arquivo, conteudo}, opcoes_de_conteudo{fala_da_pessoa, resposta_da_ia}}."""
     if not isinstance(p, dict) or p.get("esquema") != ESQUEMA_ASSISTENTE:
         raise PerfilRecusado(f"esquema: {ESQUEMA_ASSISTENTE}")
@@ -114,7 +114,7 @@ def conferir_assistente(p) -> dict:
 
 
 def conferir_consumidor(p) -> dict:
-    """O perfil do consumidor conferido: {prefixo, etapas, retomar, agente_juiz}."""
+    """The checked consumer profile: {prefixo, etapas, retomar, agente_juiz}."""
     if not isinstance(p, dict) or p.get("esquema") != ESQUEMA_CONSUMIDOR:
         raise PerfilRecusado(f"esquema: {ESQUEMA_CONSUMIDOR}")
     if not isinstance(p.get("prefixo"), str) or not _PREFIXO.fullmatch(p["prefixo"]):
@@ -138,8 +138,8 @@ _CONFERIR = {"assistente": conferir_assistente, "consumidor": conferir_consumido
 
 
 def usar_perfis(assistente=None, consumidor=None) -> None:
-    """Troca a origem dos perfis: um caminho de arquivo, um dicionário já lido ou, no consumidor, `False` (sem
-    consumidor). `None` deixa como está. Os perfis são lidos de novo no próximo uso."""
+    """Changes the profiles' origin: a file path, an already loaded dictionary or, for the consumer, `False` (no
+    consumer). `None` leaves it as is. The profiles are loaded again on the next use."""
     for qual, origem in (("assistente", assistente), ("consumidor", consumidor)):
         if origem is None:
             continue
@@ -150,13 +150,13 @@ def usar_perfis(assistente=None, consumidor=None) -> None:
 
 
 def perfis_padrao() -> None:
-    """Volta aos dois arquivos de `perfis/`."""
+    """Goes back to the two files in `perfis/`."""
     _ORIGEM_DOS_PERFIS.update(assistente=PERFIS / "assistente.json", consumidor=PERFIS / "consumidor.json")
     _PERFIS_LIDOS.clear()
 
 
 def perfil(qual: str) -> dict | None:
-    """O perfil conferido (`assistente` ou `consumidor`), lido uma vez. O consumidor pode ser None (sem consumidor)."""
+    """The checked profile (`assistente` or `consumidor`), loaded once. The consumer may be None (no consumer)."""
     if qual not in _CONFERIR:
         raise ValueError("perfil: assistente ou consumidor")
     if qual not in _PERFIS_LIDOS:
@@ -177,7 +177,7 @@ def perfil(qual: str) -> dict | None:
 
 
 def superficies() -> tuple:
-    """As superfícies aceitas: as do assistente e as do núcleo (`outra`, `sintetico`)."""
+    """The accepted surfaces: the assistant's and the core's (`outra`, `sintetico`)."""
     return perfil("assistente")["superficies"] + SUPERFICIES_DO_NUCLEO
 
 
@@ -186,18 +186,18 @@ def _consumidor() -> dict:
 
 
 def prefixo_do_consumidor() -> str | None:
-    """O prefixo das skills do plugin consumidor (`<plugin>:`), ou None sem consumidor."""
+    """The prefix of the consumer plugin's skills (`<plugin>:`), or None without a consumer."""
     return _consumidor()["prefixo"]
 
 
 def comando_do_consumidor():
-    """O comando digitado `/<plugin>:<skill>`, como expressão (o grupo 1 é a skill), ou None sem consumidor."""
+    """The typed command `/<plugin>:<skill>`, as a pattern (group 1 is the skill), or None without a consumer."""
     prefixo = _consumidor()["prefixo"]
     return re.compile(r"^\s*/" + re.escape(prefixo) + r"([a-z][a-z0-9-]*)\b") if prefixo else None
 
 
 def __getattr__(nome):
-    """Os nomes antigos, calculados dos perfis (PEP 562)."""
+    """The old names, computed from the profiles (PEP 562)."""
     if nome == "SUPERFICIES":
         return superficies()
     if nome == "ETAPA_DA_SKILL":
@@ -211,11 +211,11 @@ def __getattr__(nome):
     raise AttributeError(nome)
 
 
-# ------------------------------------------------------------------------------------------------ pseudônimo
+# ------------------------------------------------------------------------------------------------ pseudonym
 
 def _hmac(dominio: str, valor: str, sal) -> str:
-    """O HMAC de `<dominio>:<valor>` (1d, ponto 2 da 7a): o mesmo texto como pessoa e como sessão dá pseudônimos
-    diferentes."""
+    """The HMAC of `<dominio>:<valor>` (1d, point 2 of 7a): the same text as a person and as a session gives different
+    pseudonyms."""
     if not isinstance(valor, str) or not valor.strip():
         raise ValueError("identificador vazio")
     if isinstance(sal, str):
@@ -226,24 +226,24 @@ def _hmac(dominio: str, valor: str, sal) -> str:
 
 
 def pessoa_id(identificador: str, sal) -> str:
-    """O pseudônimo da pessoa: 64 hexadecimais. O identificador canônico é sem espaço nas pontas e em minúsculas."""
+    """The person's pseudonym: 64 hexadecimals. The canonical identifier has no surrounding spaces and is lowercase."""
     return _hmac("pessoa", identificador.strip().lower() if isinstance(identificador, str) else identificador, sal)
 
 
 def conversa_id(sessao: str, sal) -> str:
-    """O id da conversa no consolidado: o HMAC do id da sessão com o mesmo sal (o id cru não sai da máquina)."""
+    """The conversation id in the consolidated output: the HMAC of the session id with the same salt (the raw id does not leave the machine)."""
     return _hmac("conversa", sessao.strip() if isinstance(sessao, str) else sessao, sal)
 
 
-# ------------------------------------------------------------------------------------------------ o instante
+# ------------------------------------------------------------------------------------------------ the instant
 
 INSTANTE = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:\d{2})?")
 
 
 def instante_utc(texto) -> dt.datetime | None:
-    """Uma data e hora ISO (`AAAA-MM-DDTHH:MM[:SS[.f]]`, com `Z`, com fuso ou sem, que conta como UTC), em UTC.
-    A fração vai de 1 a 9 dígitos (o `fromisoformat` do 3.9 só lê 3 ou 6: aqui ela é ajustada a 6 antes). A data
-    sozinha e o que não é instante dão None: comparar por dia deixa entrar o que veio antes no mesmo dia."""
+    """An ISO date and time (`AAAA-MM-DDTHH:MM[:SS[.f]]`, with `Z`, with a time zone or without, which counts as UTC), in
+    UTC. The fraction goes from 1 to 9 digits (3.9's `fromisoformat` only reads 3 or 6: here it is adjusted to 6 first).
+    A date alone and what is not an instant give None: comparing by day lets in what came earlier on the same day."""
     m = INSTANTE.fullmatch(texto.strip()) if isinstance(texto, str) else None
     if not m:
         return None
@@ -260,15 +260,15 @@ def instante_utc(texto) -> dt.datetime | None:
 
 
 def texto_utc(quando: dt.datetime) -> str:
-    """O instante em texto, UTC, até os segundos: `AAAA-MM-DDTHH:MM:SSZ`."""
+    """The instant as text, UTC, down to the seconds: `AAAA-MM-DDTHH:MM:SSZ`."""
     return quando.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-# ------------------------------------------------------------------------------------------------ a etapa (D84)
+# ------------------------------------------------------------------------------------------------ the stage (D84)
 
 def etapa_da_skill(nome) -> int | str | None:
-    """A etapa de uma skill do consumidor pelo nome (`<plugin>:planejar` ou `planejar`): 1 a 6, o nome da skill que
-    zera (`"retomar"` no BEP), ou None (outra skill, outro prefixo, sem consumidor)."""
+    """The stage of a consumer skill by name (`<plugin>:planejar` or `planejar`): 1 to 6, the name of the skill that
+    resets (`"retomar"` in the BEP), or None (another skill, another prefix, no consumer)."""
     c = _consumidor()
     if not isinstance(nome, str) or not c["prefixo"]:
         return None
@@ -284,8 +284,8 @@ def etapa_da_skill(nome) -> int | str | None:
 
 
 def _chamada_de_etapa(ev: dict, comando=None):
-    """A etapa que um evento chama (1 a 6, a skill que zera) ou None. Conta a skill do assistente principal e o
-    comando `/<plugin>:<skill>` digitado pela pessoa (no Code, o comando digitado não gera evento `skill`)."""
+    """The stage an event calls (1 to 6, the skill that resets) or None. Counts the main assistant's skill and the
+    `/<plugin>:<skill>` command typed by the person (in Code, the typed command does not generate a `skill` event)."""
     if ev.get("tipo") == "skill" and not ev.get("agent_id"):
         return etapa_da_skill(ev.get("nome"))
     if ev.get("tipo") == "mensagem_pessoa" and ev.get("via") == "chat" and not ev.get("agent_id"):
@@ -297,8 +297,8 @@ def _chamada_de_etapa(ev: dict, comando=None):
 
 
 def marcar_etapas(eventos: list[dict], bep: str) -> None:
-    """Grava `etapa` em cada evento (no lugar): a da última skill de etapa chamada até ele, inclusive a do próprio
-    evento da chamada; `retomar` zera; sem o BEP (`bep` diferente de `sim`), nenhuma."""
+    """Stores `etapa` in each event (in place): that of the last stage skill called up to it, including that of the
+    calling event itself; `retomar` resets; without the BEP (`bep` other than `sim`), none."""
     atual = None
     retomar, comando = _consumidor()["retomar"], comando_do_consumidor()
     for ev in eventos:
@@ -311,7 +311,7 @@ def marcar_etapas(eventos: list[dict], bep: str) -> None:
         ev["etapa"] = atual if bep == "sim" else None
 
 
-# ------------------------------------------------------------------------------------------------ o idioma
+# ------------------------------------------------------------------------------------------------ the language
 
 _PALAVRAS = {
     "pt": {"de", "que", "não", "nao", "uma", "para", "com", "por", "você", "voce", "isso", "está", "esta", "mas", "como",
@@ -322,7 +322,7 @@ _PALAVRAS = {
 
 
 def detectar_idioma(textos) -> str:
-    """`pt`, `en` ou `outro`, pelas palavras comuns das falas (só contagem; nenhuma palavra é guardada)."""
+    """`pt`, `en` or `outro`, by the common words in the messages (count only; no word is kept)."""
     contagem = {"pt": 0, "en": 0}
     for t in textos or []:
         for p in re.findall(r"[a-zà-ú]+", str(t).lower()):
@@ -342,11 +342,11 @@ def detectar_idioma(textos) -> str:
 # ------------------------------------------------------------------------------------------------ 1 → 2
 
 def converter_1_2(linhas: list[dict], contexto: dict) -> list[dict]:
-    """Do `conversa/1` (cabeçalho na linha 1) ao `conversa/2`, sem perder evento.
+    """From `conversa/1` (header on line 1) to `conversa/2`, without losing any event.
 
-    `contexto`: `bep` (`sim`, `nao`, `desconhecido`; padrão `sim`, a conversa do anotador) e `degrau` (int ou None);
-    opcionais: `pessoa_id`, `fonte` ({tipo, adaptador, versao_adaptador}) e `superficie`. O módulo não tem aceite: o
-    `aceite_ref` não entra no cabeçalho."""
+    `contexto`: `bep` (`sim`, `nao`, `desconhecido`; default `sim`, the annotator's conversation) and `degrau` (int or
+    None); optional: `pessoa_id`, `fonte` ({tipo, adaptador, versao_adaptador}) and `superficie`. The module has no
+    consent: `aceite_ref` does not go in the header."""
     if not linhas or not isinstance(linhas[0], dict) or linhas[0].get("esquema") != ESQUEMA_1:
         raise ValueError("a entrada não é um conversa/1 (a linha 1 é o cabeçalho)")
     contexto = dict(contexto or {})
@@ -383,17 +383,17 @@ def converter_1_2(linhas: list[dict], contexto: dict) -> list[dict]:
     return [cab2] + eventos
 
 
-# ------------------------------------------------------------------------------------------------ validar o conversa/2
+# ------------------------------------------------------------------------------------------------ validating conversa/2
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 REF = re.compile(r"^E\d{4,6}$")
-# Os campos de código têm cada um o seu formato (retorno da 7a na 1b): nenhum aceita um UUID de sessão nem um nome de
-# usuário. O adaptador: os `NOME` de `fontes/` (o teste confere que a lista bate). A versão do catálogo: os 12
-# hexadecimais do `catalogo.versao_catalogo`. A versão do juiz: um prefixo da lista mais uma versão numérica (a 1d fixa
-# o prefixo do motor; até lá, a lista fechada).
-# O `aceite_ref` (`R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` ou `sintetico`) é do plugin consumidor (o BEP manda o dele). O
-# módulo não tem aceite (2026-11-25): o campo não é exigido e é ignorado; quando vem, só se confere o formato, para
-# que um campo de texto não carregue uma identidade
+# The coded fields each have their own format (feedback from 7a on 1b): none accepts a session UUID or a user
+# name. The adapter: the `NOME`s of `fontes/` (the test checks that the list matches). The catalog version: the 12
+# hexadecimals of `catalogo.versao_catalogo`. The judge version: a prefix from the list plus a numeric version (1d
+# fixes the engine's prefix; until then, the closed list).
+# `aceite_ref` (`R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` or `sintetico`) belongs to the consumer plugin (the BEP sends its
+# own). The module has no consent (2026-11-25): the field is not required and is ignored; when it comes, only the
+# format is checked, so that a text field does not carry an identity
 ACEITE_REF = re.compile(r"^(?:[RT]\d{1,3}-\d{4}-\d{2}-\d{2}|sintetico)$")
 ADAPTADORES = ("arquivo", "sintetico", "telemetria")
 VERSAO_CATALOGO = re.compile(r"^[0-9a-f]{12}$")
@@ -402,7 +402,7 @@ VERSAO_JUIZ = re.compile(rf"^(?:{'|'.join(PREFIXOS_VERSAO_JUIZ)})-\d{{1,3}}(?:\.
 DIA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DATA_HORA = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
 BEHAVIOR = re.compile(r"^pessoa-[a-z0-9]+(?:-[a-z0-9]+)*$")
-CLAUSULA_ID = re.compile(r"^[a-z][a-z0-9-]{0,40}:\d{1,2}$")  # a seção e o número do modo de falha
+CLAUSULA_ID = re.compile(r"^[a-z][a-z0-9-]{0,40}:\d{1,2}$")  # the section and the failure mode number
 
 
 def _etapa_ok(v) -> bool:
@@ -410,7 +410,7 @@ def _etapa_ok(v) -> bool:
 
 
 def validar_conversa(linhas: list[dict]) -> list[str]:
-    """Os erros de um `conversa/2` (cabeçalho na linha 1), sem valor cru; vazia quando passa."""
+    """The errors of a `conversa/2` (header on line 1), without raw values; empty when it passes."""
     if not linhas or not isinstance(linhas[0], dict):
         return ["linha 1: falta o cabeçalho"]
     cab, erros = linhas[0], []
@@ -471,7 +471,7 @@ def validar_conversa(linhas: list[dict]) -> list[str]:
 
 
 def _erros_anexos(anexos) -> list[str]:
-    """`anexos`: [{tipo, quantos}], nunca o conteúdo nem o nome do arquivo."""
+    """`anexos`: [{tipo, quantos}], never the content or the file name."""
     if not isinstance(anexos, list):
         return ["anexos deve ser lista"]
     erros = []
@@ -482,23 +482,23 @@ def _erros_anexos(anexos) -> list[str]:
     return erros
 
 
-# ------------------------------------------------------------------------------------------------ o consolidado
+# ------------------------------------------------------------------------------------------------ the consolidated output
 
 def _inteiro(v, minimo: int = 0) -> bool:
     return isinstance(v, int) and not isinstance(v, bool) and v >= minimo
 
 
-# D117: os tetos dos dois textos da ocorrência (a citação do juiz vai até 200; a justificativa é o `achado`)
+# D117: the ceilings of the occurrence's two texts (the judge's citation goes up to 200; the justification is the `achado`)
 EVIDENCIA_MAXIMA = 200
 JUSTIFICATIVA_MAXIMA = 1000
 
-# campo → conferência do valor; a lista é fechada: chave fora dela é erro
+# field → value check; the list is closed: a key outside it is an error
 CAMPOS_CONVERSA = {
     "esquema": lambda v: v == ESQUEMA_CONSOLIDADO,
     "tipo": lambda v: v == "conversa",
     "conversa_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
     "pessoa_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
-    "aceite_ref": lambda v: v is None or (isinstance(v, str) and bool(ACEITE_REF.match(v))),  # opcional, ignorado
+    "aceite_ref": lambda v: v is None or (isinstance(v, str) and bool(ACEITE_REF.match(v))),  # optional, ignored
     "superficie": lambda v: v in superficies(),
     "fonte_tipo": lambda v: v in FONTE_TIPOS,
     "adaptador": lambda v: v is None or v in ADAPTADORES,
@@ -527,15 +527,15 @@ CAMPOS_OCORRENCIA = {
     "veredito": lambda v: v in VEREDITOS,
     "motivo_na": lambda v: v is None or v in MOTIVOS_NA,
     "clausula_id": lambda v: v is None or (isinstance(v, str) and bool(CLAUSULA_ID.match(v))),
-    # D115: nulo na prática que sobe pelo registro (`pratica-registro/1` não leva o id do evento)
+    # D115: null in the practice that goes up through the registry (`pratica-registro/1` does not carry the event id)
     "ref": lambda v: v is None or (isinstance(v, str) and bool(REF.match(v))),
     "etapa": _etapa_ok,
     "conduzida": lambda v: isinstance(v, bool),
     "confirmada": lambda v: isinstance(v, bool),
     "julgado_por": lambda v: v in ("codigo", "modelo"),
-    # D117 (decisão do produto, 2026-11-25): a evidência (a citação literal do juiz, conferida no evento e mascarada) e
-    # a justificativa (o porquê do juiz, mascarado). Opcionais: o consolidado de antes delas continua valendo. O job
-    # mascara e confere os termos de novo antes de gravar
+    # D117 (product decision, 2026-11-25): the evidence (the judge's literal citation, checked in the event and masked)
+    # and the justification (the judge's why, masked). Optional: the consolidated output from before them still holds.
+    # The job masks and checks the terms again before storing
     "evidencia": lambda v: v is None or (isinstance(v, str) and 0 < len(v) <= EVIDENCIA_MAXIMA),
     "justificativa": lambda v: v is None or (isinstance(v, str) and 0 < len(v) <= JUSTIFICATIVA_MAXIMA),
 }
@@ -544,16 +544,16 @@ OBRIGATORIOS_CONVERSA = ("esquema", "tipo", "conversa_id", "pessoa_id", "superfi
                          "versao_catalogo", "versao_juiz", "juizes", "estado")
 OBRIGATORIOS_OCORRENCIA = ("esquema", "tipo", "conversa_id", "pessoa_id", "behavior", "dimensao", "n", "veredito",
                            "ref", "etapa", "conduzida", "confirmada")
-# o que nunca entra, dito pelo nome (a lista fechada já recusa; o nome deixa a mensagem clara)
+# what never goes in, named (the closed list already refuses it; the name makes the message clear)
 PROIBIDOS = ("texto", "achado", "trecho_literal", "trecho", "clausula", "citacoes", "nome", "identificador",
              "email", "sessao", "sessao_claude", "conteudo")
 
 
 def validar_consolidado(linhas: list[dict]) -> list[str]:
-    """Os erros de um `consolidado-pessoa/1` (uma linha por item), sem valor cru; vazia quando passa.
+    """The errors of a `consolidado-pessoa/1` (one line per item), without raw values; empty when it passes.
 
-    Cada ocorrência aponta uma conversa do mesmo arquivo, com o mesmo `pessoa_id`; `false` pede `clausula_id`; `na`
-    pede `motivo_na`; a chave (`conversa_id`, `behavior`, `n`) não se repete."""
+    Each occurrence points to a conversation in the same file, with the same `pessoa_id`; `false` requires
+    `clausula_id`; `na` requires `motivo_na`; the key (`conversa_id`, `behavior`, `n`) does not repeat."""
     erros: list[str] = []
     conversas: dict[str, str] = {}
     chaves: set[tuple] = set()
@@ -604,16 +604,16 @@ def validar_consolidado(linhas: list[dict]) -> list[str]:
     return erros
 
 
-# ------------------------------------------------------------------------------------------------ arquivo
+# ------------------------------------------------------------------------------------------------ file
 
 def ler_jsonl(arquivo) -> list[dict]:
-    """Um objeto por linha (as linhas em branco saem)."""
+    """One object per line (blank lines are dropped)."""
     texto = Path(arquivo).read_bytes().decode("utf-8")
     return [json.loads(l) for l in texto.splitlines() if l.strip()]
 
 
 def gravar_jsonl(linhas: list[dict], arquivo) -> Path:
-    """JSON Lines em UTF-8 com LF (grava bytes: Python 3.9)."""
+    """JSON Lines in UTF-8 with LF (writes bytes: Python 3.9)."""
     arquivo = Path(arquivo)
     arquivo.parent.mkdir(parents=True, exist_ok=True)
     arquivo.write_bytes(b"".join((json.dumps(l, ensure_ascii=False) + "\n").encode("utf-8") for l in linhas))

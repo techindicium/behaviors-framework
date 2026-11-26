@@ -1,24 +1,27 @@
-"""Adaptador da chamada de modelo na Messages API da Anthropic (`provedor: anthropic`; M26, frente 3b, e fase 4).
-Só biblioteca padrão: a requisição sai por HTTP cru (`urllib`), porque o módulo não instala pacote.
+"""Adapter for the model call on Anthropic's Messages API (`provedor: anthropic`; M26, front 3b, and phase 4).
+Standard library only: the request goes out over raw HTTP (`urllib`), because the module does not install packages.
 
-- **O transporte do `modelo.Modelo`:** `enviar(credencial, sistema, pedido)` devolve {texto, modelo, os tokens}. A
-  credencial chega a cada chamada (o `Modelo` a lê do ambiente) e só vai no cabeçalho `x-api-key`;
-- **o cache do prefixo:** o `sistema` (as instruções do juiz, iguais em toda chamada) vai com `cache_control`, e o
-  dossiê, que muda, vai depois dele. O prazo do cache é da configuração (`cache_ttl`: `5m` ou `1h`);
-- **o uso:** `usage.input_tokens`, `output_tokens`, `cache_read_input_tokens` e o cache gravado por prazo
-  (`usage.cache_creation.ephemeral_5m_input_tokens` e `ephemeral_1h_input_tokens`); quando a resposta não separa o
-  prazo, vai tudo em `tokens_cache_gravado`, e o `modelo.normalizar` o põe no de 5 minutos. O `modelo` é o da
-  resposta: com o recuo (`fallbacks`), é o modelo que respondeu, e todos os tokens da chamada vão para ele;
-- **o recuo na recusa:** `fallbacks: "default"`, com o cabeçalho beta, ligado por padrão; a configuração o desliga
-  (`fallbacks: null`);
-- **a saída estruturada (fase 4):** com o `esquema` da chamada, o corpo leva `output_config.format` (`json_schema`), e o
-  modelo responde só o JSON. A configuração a desliga (`saida_estruturada: false`); o código confere a resposta de
-  qualquer jeito. `esforco` (`low` a `max`) vai em `output_config.effort`; sem ele, vale o padrão do modelo. Sem
-  `temperature`, `top_p` nem `top_k` (a versão da API os recusa) e sem `thinking` (o padrão do modelo, adaptativo);
-- **erros:** o status HTTP, a recusa e o corte por `max_tokens` viram `ErroDoServico` com texto fixo. Nunca o corpo da
-  resposta, o pedido nem a credencial. Na recusa e no corte, o serviço cobrou: a exceção leva o uso (sem texto) e o
-  motivo, e o `modelo.Modelo` os passa adiante (crítica da fase 7);
-- **nenhum teste usa a rede:** `enviar_http` é injetável, e o padrão (`_enviar_urllib`) só roda na Instalação.
+- **The `modelo.Modelo` transport:** `enviar(credencial, sistema, pedido)` returns {texto, modelo, the tokens}. The
+  credential arrives on every call (the `Modelo` reads it from the environment) and only goes in the `x-api-key` header;
+- **the prefix cache:** the `sistema` (the judge's instructions, the same on every call) goes with `cache_control`, and
+  the dossier, which changes, goes after it. The cache duration comes from the configuration (`cache_ttl`: `5m` or `1h`);
+- **the usage:** `usage.input_tokens`, `output_tokens`, `cache_read_input_tokens` and the written cache by duration
+  (`usage.cache_creation.ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`); when the response does not split
+  the duration, everything goes in `tokens_cache_gravado`, and `modelo.normalizar` puts it in the 5-minute one. The
+  `modelo` is the response's: with the fallback (`fallbacks`), it is the model that responded, and all the call's
+  tokens go to it;
+- **the fallback on refusal:** `fallbacks: "default"`, with the beta header, on by default; the configuration turns it
+  off (`fallbacks: null`);
+- **structured output (phase 4):** with the call's `esquema`, the body carries `output_config.format` (`json_schema`),
+  and the model responds only with the JSON. The configuration turns it off (`saida_estruturada: false`); the code
+  checks the response either way. `esforco` (`low` to `max`) goes in `output_config.effort`; without it, the model's
+  default holds. No `temperature`, `top_p` or `top_k` (the API version refuses them) and no `thinking` (the model's
+  default, adaptive);
+- **errors:** the HTTP status, the refusal and the cut at `max_tokens` become `ErroDoServico` with a fixed text. Never
+  the response body, the request or the credential. On refusal and cut, the service charged: the exception carries the
+  usage (without text) and the reason, and `modelo.Modelo` passes them on (phase 7 critique);
+- **no test uses the network:** `enviar_http` is injectable, and the default (`_enviar_urllib`) only runs at the
+  Installation.
 """
 
 from __future__ import annotations
@@ -29,12 +32,12 @@ import urllib.error
 import urllib.request
 
 URL = "https://api.anthropic.com/v1/messages"
-# N6 da 7a: os dois valores abaixo batem com a referência da API conferida na fase 4 (2026-11-25: a versão 2026-10-21,
-# o recuo `fallbacks: "default"` com esse beta, o `claude-sonnet-5-5`); ficam A_CONFIRMAR até a primeira chamada real
-# (fase 8, com o OK do dono do produto). Com valor errado, o serviço responde 400, e o erro sai com texto fixo
+# N6 of 7a: the two values below match the API reference checked in phase 4 (2026-11-25: version 2026-10-21,
+# the `fallbacks: "default"` fallback with that beta, `claude-sonnet-5-5`); they stay A_CONFIRMAR until the first real
+# call (phase 8, with the product owner's OK). With a wrong value, the service responds 400, and the error goes out with a fixed text
 VERSAO_API = "2026-10-21"
 BETA_RECUO = "server-side-fallback-2026-07-01"
-MODELO_PADRAO = "claude-sonnet-5-5"  # o modelo do juiz (pecas.md [time])
+MODELO_PADRAO = "claude-sonnet-5-5"  # the judge's model (pecas.md [time])
 MAX_TOKENS = 16000
 ESFORCOS = ("low", "medium", "high", "xhigh", "max")
 TEMPO_SEGUNDOS = 600
@@ -42,9 +45,9 @@ _MODELO = re.compile(r"[a-z0-9][a-z0-9.-]{0,63}")
 
 
 class ErroDoServico(Exception):
-    """O serviço não respondeu como devia. A mensagem é fixa: nunca o corpo da resposta nem a credencial. Na resposta
-    cortada ou recusada, o serviço cobrou: `uso` leva o modelo e os tokens (sem texto) e `motivo` (`cortada` ou
-    `recusada`), para o `modelo.Modelo` somar ao custo e marcar a conversa (crítica da fase 7)."""
+    """The service did not respond as it should. The message is fixed: never the response body or the credential. On a
+    cut or refused response, the service charged: `uso` carries the model and the tokens (without text) and `motivo`
+    (`cortada` or `recusada`), for `modelo.Modelo` to add to the cost and mark the conversation (phase 7 critique)."""
 
     def __init__(self, mensagem: str, uso: dict | None = None, motivo: str | None = None):
         super().__init__(mensagem)
@@ -89,7 +92,7 @@ class Adaptador:
         controle = {"type": "ephemeral"} if self.cache_ttl == "5m" else {"type": "ephemeral", "ttl": "1h"}
         c = {"model": self.modelo, "max_tokens": self.max_tokens,
              "messages": [{"role": "user", "content": pedido}]}
-        if sistema:  # a descoberta manda a instrução no pedido, sem sistema: o serviço recusa o bloco de texto vazio
+        if sistema:  # discovery sends the instruction in the request, without a system: the service refuses the empty text block
             c["system"] = [{"type": "text", "text": sistema, "cache_control": controle}]
         if self.fallbacks:
             c["fallbacks"] = self.fallbacks
@@ -133,7 +136,7 @@ class Adaptador:
             saida["tokens_cache_gravado_1h"] = por_prazo.get("ephemeral_1h_input_tokens")
         else:
             saida["tokens_cache_gravado"] = usos.get("cache_creation_input_tokens")
-        # a recusa e o corte vêm depois do uso: o serviço cobrou, e o uso segue na exceção (crítica da fase 7)
+        # the refusal and the cut come after the usage: the service charged, and the usage goes along in the exception (phase 7 critique)
         if parada == "refusal":
             raise ErroDoServico("o modelo recusou o pedido", saida, "recusada")
         if parada == "max_tokens":

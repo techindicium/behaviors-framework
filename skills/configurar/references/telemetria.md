@@ -1,25 +1,25 @@
-# A telemetria (passo 3)
+# The telemetry (step 3)
 
-O módulo julga a conversa da pessoa com a IA. A conversa vem da telemetria: os eventos que a ferramenta de IA registra (a fala da pessoa, a resposta da IA, as ferramentas usadas), exportados para uma ferramenta de monitoramento ou para a plataforma de dados.
+The module judges the person's conversation with the AI. The conversation comes from the telemetry: the events the AI tool records (the person's message, the AI's response, the tools used), exported to a monitoring tool or to the data platform.
 
-## O que perguntar ao admin
+## What to ask the admin
 
-1. **Onde a telemetria está:** a ferramenta de monitoramento, a exportação em arquivo, ou uma tabela na plataforma de dados. Se ninguém sabe, peça ao time que administra a ferramenta de IA da empresa.
-2. **Se o texto vem junto:** muitas ferramentas registram só contagens por padrão. O módulo precisa do texto das mensagens; sem ele, não há o que julgar. A sonda do texto (abaixo) confere isso.
-3. **Se a fonte lista as sessões por pessoa:** a fonte que filtra por pessoa (`FILTRA_POR_USUARIO = "sim"`) recebe só as identidades do cadastro. A que entrega o texto de todos (`"nao"`) só liga com o passo do admin escrito na configuração, e o módulo descarta o texto de quem está fora do cadastro antes de gravar (`plataforma/pessoas/fontes/interface.py`).
+1. **Where the telemetry is:** the monitoring tool, the file export, or a table in the data platform. If nobody knows, ask the team that administers the company's AI tool.
+2. **Whether the text comes with it:** many tools record only counts by default. The module needs the text of the messages; without it, there is nothing to judge. The text probe (below) checks this.
+3. **Whether the source lists sessions per person:** a source that filters by person (`FILTRA_POR_USUARIO = "sim"`) receives only the identities from the roster. One that delivers everyone's text (`"nao"`) is only turned on with the admin's step written in the configuration, and the module discards the text of anyone outside the roster before storing (`plataforma/pessoas/fontes/interface.py`).
 
-## O acesso
+## The access
 
-A identidade de serviço do job lê a telemetria; a pessoa do admin, não. Peça o acesso de leitura, só ao que o módulo precisa, e anote em `origem_da_telemetria.acesso` quem deu e quando (sem token).
+The job's service identity reads the telemetry; the admin as a person does not. Request read access, only to what the module needs, and note in `origem_da_telemetria.acesso` who granted it and when (without a token).
 
-## O adaptador
+## The adapter
 
-A seção `telemetria` da configuração é a mesma que o job lê (`plataforma/pessoas/fontes/configuracao.py`; o formato está no `plataforma/pessoas/FORMATO.md`, "A configuração da telemetria"): `{adaptador, parametros, mapeamento}`.
+The `telemetria` section of the configuration is the same one the job reads (`plataforma/pessoas/fontes/configuracao.py`; the format is in `plataforma/pessoas/FORMATO.md`, "The telemetry configuration"): `{adaptador, parametros, mapeamento}`.
 
-- O `adaptador` é um de `plataforma/monitoramento/adaptadores/` (um arquivo por destino; o nome da ferramenta só aparece ali): a exportação em arquivo da telemetria, o genérico por mapeamento, ou o de uma ferramenta de monitoramento. Todos listam as sessões de uma pessoa e buscam os eventos de uma sessão.
-- Os `parametros` são os do adaptador (a pasta, por exemplo). Credencial nunca: só o **nome** da variável de ambiente que a tem (os parâmetros `var_*`). O `conferir` recusa o parâmetro com cara de segredo.
-- **O genérico por mapeamento:** para qualquer outro JSON ou JSONL numa pasta, o `mapeamento` (`mapeamento-telemetria/1`) diz onde estão os eventos e qual campo é o quê: a sessão, a pessoa (a mesma identidade do cadastro), a hora, o papel (pessoa, IA ou ferramenta) e o texto. Ele vai inteiro na configuração, ou como o caminho de um arquivo a partir da pasta dela. **Diga a superfície** (`superficie`, fixa ou por valores): sem ela, a conversa não chega ao juiz, e o `conferir` cobra.
+- The `adaptador` is one of `plataforma/monitoramento/adaptadores/` (one file per destination; the tool's name appears only there): the telemetry file export, the generic one by mapping, or that of a monitoring tool. All of them list a person's sessions and fetch the events of a session.
+- The `parametros` are the adapter's own (the folder, for example). Never a credential: only the **name** of the environment variable that holds it (the `var_*` parameters). `conferir` rejects any parameter that looks like a secret.
+- **The generic one by mapping:** for any other JSON or JSONL in a folder, the `mapeamento` (`mapeamento-telemetria/1`) says where the events are and which field is which: the session, the person (the same identity as in the roster), the time, the role (person, AI or tool) and the text. It goes whole in the configuration, or as the path of a file relative to the configuration's folder. **State the surface** (`superficie`, fixed or by values): without it, the conversation does not reach the judge, and `conferir` demands it.
 
-## A sonda do texto
+## The text probe
 
-A verificação real (`verificar --real`) lista as sessões de uma pessoa do cadastro, lê até cinco e confere que vieram a fala da pessoa e a resposta da IA (`plataforma/pessoas/fontes/sonda.py`). Sem uma delas, a configuração para ali, e a mensagem diz qual opção da telemetria ligar (vem do perfil do assistente). A sonda nunca mostra o texto nem a identidade.
+The real verification (`verificar --real`) lists the sessions of a person in the roster, reads up to five and checks that the person's message and the AI's response came through (`plataforma/pessoas/fontes/sonda.py`). If either is missing, the configuration stops there, and the message says which telemetry option to turn on (it comes from the assistant's profile). The probe never shows the text or the identity.
