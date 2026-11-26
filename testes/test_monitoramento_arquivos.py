@@ -25,11 +25,11 @@ from unittest import mock
 
 from apoio import RAIZ
 
-PLATAFORMA = RAIZ / "plataforma"
+PLATAFORMA = RAIZ / "platform"
 sys.path.insert(0, str(PLATAFORMA))
-from monitoramento import interface  # noqa: E402
-from monitoramento.adaptadores import generico, langfuse, otlp_arquivo  # noqa: E402
-from monitoramento.interface import MalformedResponse, fetch_conversation  # noqa: E402
+from monitoring import interface  # noqa: E402
+from monitoring.adapters import generic as generico, langfuse, otlp_file as otlp_arquivo  # noqa: E402
+from monitoring.interface import MalformedResponse, fetch_conversation  # noqa: E402
 
 A, B = "pessoa-a@exemplo.invalid", "pessoa-b@exemplo.invalid"
 S1, S2, S3 = "5b1d2c3e-0000-4000-8000-0000000000a1", "5b1d2c3e-0000-4000-8000-0000000000a2", \
@@ -309,17 +309,17 @@ class TracingDeLlm(unittest.TestCase):
 
 class AsDuasOperacoes(unittest.TestCase):
     def test_todo_adaptador_lista_por_pessoa_e_busca(self):
-        pasta = PLATAFORMA / "monitoramento" / "adaptadores"
+        pasta = PLATAFORMA / "monitoring" / "adapters"
         vistos = []
         for p in sorted(pasta.glob("*.py")):
             if p.stem == "__init__":
                 continue
-            mod = importlib.import_module(f"monitoramento.adaptadores.{p.stem}")
+            mod = importlib.import_module(f"monitoring.adapters.{p.stem}")
             classe = mod.Adapter
             self.assertTrue(interface.lists_by_user(classe), p.stem)
             self.assertIsNot(classe.fetch_records, interface.MonitoringSource.fetch_records, p.stem)
             vistos.append(p.stem)
-        self.assertEqual(set(vistos), {"generico", "langfuse", "otlp_arquivo"})
+        self.assertEqual(set(vistos), {"generic", "langfuse", "otlp_file"})
 
     def test_a_base_nao_conta_como_listagem(self):
         class SoBase(interface.MonitoringSource):
@@ -328,15 +328,15 @@ class AsDuasOperacoes(unittest.TestCase):
         self.assertFalse(interface.lists_by_user(SoBase()))
 
     def test_buscar_carrega_o_adaptador_com_parametros(self):
-        from monitoramento import buscar
+        from monitoring import fetch as buscar
         with tempfile.TemporaryDirectory() as d:
-            ad = buscar.load_adapter("otlp_arquivo", {"folder": d})
+            ad = buscar.load_adapter("otlp_file", {"folder": d})
             self.assertEqual(ad.name, "otlp_arquivo")
         for ruim in ("_privado", "Maiuscula", "../x"):
             with self.subTest(ruim=ruim), self.assertRaises(ValueError):
                 buscar.load_adapter(ruim)
         with self.assertRaises(ValueError):
-            buscar.load_adapter("otlp_arquivo", {"nao_existe": 1})
+            buscar.load_adapter("otlp_file", {"nao_existe": 1})
 
 
 if __name__ == "__main__":

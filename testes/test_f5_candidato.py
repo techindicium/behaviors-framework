@@ -1,7 +1,7 @@
 """Fase 5, decisão 7: o rascunho `status: candidato` no formato Agent Behavior.
 
 O que se prova: o modo candidato do validador (aceita `A_CONFIRMAR`, cobra o esqueleto do catálogo); o modelo vazio que
-o observador recebe é o esqueleto do catálogo; o `catalogo.ESTADOS` aceita `candidato`, e o candidato nunca entra no
+o observador recebe é o esqueleto do catálogo; o `catalog.ESTADOS` aceita `candidato`, e o candidato nunca entra no
 julgamento (nem no `carregar`, nem nas versões). Só dados inventados."""
 
 from __future__ import annotations
@@ -15,14 +15,14 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
-sys.path.insert(0, str(RAIZ / "referencias" / "agent-behavior" / "validador"))
+sys.path.insert(0, str(RAIZ / "references" / "agent-behavior" / "validator"))
 
-import catalogo  # noqa: E402
-import validar_behaviors as vb  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import validate_behaviors as vb  # noqa: E402
 
-MODELO = PESSOAS / "agentes" / "modelo-behavior.md"
+MODELO = PESSOAS / "agents" / "modelo-behavior.md"
 NOME = "pessoa-pede-a-conta-aberta"
 
 

@@ -15,16 +15,16 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import catalogo  # noqa: E402
-import contrato  # noqa: E402
-import descoberta as d  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import contract as contrato  # noqa: E402
+import discovery as d  # noqa: E402
 import job  # noqa: E402
-import tabelas_pessoas as tp  # noqa: E402
-import textos  # noqa: E402
-from adaptadores import databricks_job, sqlite  # noqa: E402
+import people_tables as tp  # noqa: E402
+import texts as textos  # noqa: E402
+from adapters import databricks_job, sqlite  # noqa: E402
 
 AGORA = "2026-11-30T09:00:00Z"
 EM = "2026-11-30"
@@ -183,7 +183,7 @@ class Implantacao(unittest.TestCase):
             databricks_job.parse_args(base + ["--individual-texts", "talvez"])
 
     def test_o_bundle(self):
-        t = (RAIZ / "instalacao" / "exemplo-databricks" / "databricks.yml").read_bytes().decode("utf-8")
+        t = (RAIZ / "installation" / "example-databricks" / "databricks.yml").read_bytes().decode("utf-8")
         t = t.replace("\r\n", "\n")
         self.assertRegex(t, r"\n  individual_texts:\n\s+description: .+\n\s+default: sim\n")
         self.assertRegex(t, r"\n  language:\n\s+description: .+\n\s+default: pt\n")
@@ -217,7 +217,7 @@ class Idioma(unittest.TestCase):
 
     def test_os_textos_sao_limpos(self):
         """Nenhum texto de saída leva dado, nome de ferramenta nem chave sem texto."""
-        import mascara
+        import mask as mascara
         m = mascara.Mask()
         for chave, valor in textos.load("pt").items():
             with self.subTest(chave):

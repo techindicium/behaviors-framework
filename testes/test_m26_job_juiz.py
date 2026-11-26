@@ -25,13 +25,13 @@ import test_m26_descoberta as td  # as respostas dos agentes cegos da descoberta
 from test_m26_job import AGORA, CINCO, PRECOS, Base, Cadastro, Fonte, pessoa, sessao
 from test_m26_job_descoberta import Base as BaseDaDescoberta
 
-import custo_rodada  # noqa: E402
-import descoberta as d  # noqa: E402
-import juiz_comum as juiz  # noqa: E402
-import juiz_pessoas as jp  # noqa: E402
-import modelo as modelo_mod  # noqa: E402
-import modelo_juiz  # noqa: E402
-from adaptadores import modelo_anthropic  # noqa: E402
+import run_cost as custo_rodada  # noqa: E402
+import discovery as d  # noqa: E402
+import judge_common as juiz  # noqa: E402
+import people_judge as jp  # noqa: E402
+import model as modelo_mod  # noqa: E402
+import model_judge as modelo_juiz  # noqa: E402
+from adapters import model_anthropic as modelo_anthropic  # noqa: E402
 
 VARIAVEL = "BEP_TESTE_CREDENCIAL_JOB"
 TOKEN = "credencial-ficticia-do-job-9876543210"
@@ -167,7 +167,7 @@ class JuizNoJob(Base):
     def test_a_conversa_vira_conversa_2_com_a_mascara_e_a_fonte(self):
         self.rodar_cinco()
         arq = sorted((self.restrito / "conversas").glob("*/*/*.jsonl"))[0]
-        import contrato
+        import contract as contrato
         c = modelo_juiz.to_conversation_2(contrato.read_jsonl(arq), arq.parent.name)
         self.assertEqual(contrato.validate_conversation(c), [])
         self.assertTrue(c[0]["mask"]["applied"])

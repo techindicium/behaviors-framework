@@ -15,16 +15,16 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import catalogo  # noqa: E402
-import contrato  # noqa: E402
-import custo_rodada  # noqa: E402
-import semantica  # noqa: E402
-import tabelas_pessoas as tp  # noqa: E402
-from adaptadores import databricks, sqlite  # noqa: E402
-from fontes import sintetico  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import contract as contrato  # noqa: E402
+import run_cost as custo_rodada  # noqa: E402
+import semantics as semantica  # noqa: E402
+import people_tables as tp  # noqa: E402
+from adapters import databricks, sqlite  # noqa: E402
+from sources import synthetic as sintetico  # noqa: E402
 
 AGORA = "2026-11-18T12:00:00Z"
 CRU = "valor-cru-de-teste"
@@ -820,8 +820,8 @@ class Plataforma(unittest.TestCase):
 
 
 class Semantica(unittest.TestCase):
-    GRUPOS = {"individuais.json": tp.INDIVIDUAL + tp.DISCOVERY_INDIVIDUAL, "agregados.json": tp.AGGREGATE,
-              "controle.json": tp.CONTROL, "descoberta.json": tp.DISCOVERY}
+    GRUPOS = {"individual.json": tp.INDIVIDUAL + tp.DISCOVERY_INDIVIDUAL, "aggregate.json": tp.AGGREGATE,
+              "control.json": tp.CONTROL, "discovery.json": tp.DISCOVERY}
 
     def test_a_semantica_cobre_cada_tabela(self):
         self.assertEqual(semantica.check(tp.TABLES, groups=self.GRUPOS), [])

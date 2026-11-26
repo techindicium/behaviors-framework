@@ -1,15 +1,15 @@
-"""M26, frente 1c: as guardas de privacidade e agnosticismo do módulo de pessoas (`plataforma/pessoas/`).
+"""M26, frente 1c: as guardas de privacidade e agnosticismo do módulo de pessoas (`platform/people/`).
 
 - nenhum nome de ferramenta (com os fornecedores do modelo e da telemetria) no módulo, no núcleo do monitoramento, no
-  painel, nas skills e no medidor, fora dos `adaptadores/`, dos `perfis/`, de `instalacao/` e das exceções com motivo
+  painel, nas skills e no medidor, fora dos `adapters/`, dos `profiles/`, de `installation/` e das exceções com motivo
   ("Code" e "Cowork" são superfícies, e a lista de produtos da máscara é dado, não citação);
 - nenhum nome do dono do produto nem o usuário local na árvore (pelo hash, sem o nome no teste);
-- nenhum import de rede fora de `fontes/` e `adaptadores/`;
+- nenhum import de rede fora de `sources/` e `adapters/`;
 - nenhum e-mail nem valor em reais (o `DADO_REAL`, copiado do registro do BEP) nas fixtures e no módulo, fora de
   `@exemplo.invalid`;
 - D119: o módulo não importa nada de fora do repositório (o juiz de conduta, o registro, o pacote do BEP) nem monta
   caminho para a árvore do BEP; de `plataforma/tabelas/`, nada (D-P1, D-P23); as peças de código que o pacote do BEP
-  leva importam só umas às outras, o `juiz_comum` e a biblioteca padrão;
+  leva importam só umas às outras, o `judge_common` e a biblioteca padrão;
 - o bundle do job sobe só o módulo, o monitoramento e o validador do formato (E2 da 7a, revista na D119), pausado e
   com o texto livre desligado;
 - nenhum `print` com identidade.
@@ -23,9 +23,9 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 FIXTURES = RAIZ / "testes" / "fixtures" / "pessoas"
-BUNDLE = RAIZ / "instalacao" / "exemplo-databricks" / "databricks.yml"
+BUNDLE = RAIZ / "installation" / "example-databricks" / "databricks.yml"
 # o mesmo do `registro.DADO_REAL` do BEP (bep/ferramentas/registro.py, 1a9a872)
 DADO_REAL = re.compile(r"R\$\s*\d|\b[\w.+-]+@[\w-]+\.[\w.]+\b")
 # o que é do BEP e não pode voltar ao módulo (D119)
@@ -39,39 +39,39 @@ FERRAMENTAS = re.compile(r"Databricks|Airflow|Jira|Atlassian|GitHub|GitLab|DADOS
                          r"Spark|Unity Catalog|Anthropic|Langfuse|OpenTelemetry|\bOTEL|\bOTLP\b|(?-i:\bDelta\b)|"
                          r"Claude Data|Claude Code|claude[-_]code", re.I)
 REDE = {"urllib", "http", "socket", "ssl", "requests", "ftplib", "smtplib", "httpx", "aiohttp"}
-LIVRES = ("fontes", "adaptadores")  # só para o import de rede: a fonte lê a telemetria
-# onde a guarda de nomes olha (crítica da fase 7: antes, só plataforma/pessoas, só cinco sufixos e com a fontes/ livre)
-ONDE_OLHAR = (PESSOAS, RAIZ / "plataforma" / "monitoramento", RAIZ / "painel", RAIZ / "skills", RAIZ / "medidor")
+LIVRES = ("sources", "adapters")  # só para o import de rede: a fonte lê a telemetria
+# onde a guarda de nomes olha (crítica da fase 7: antes, só platform/people, só cinco sufixos e com a sources/ livre)
+ONDE_OLHAR = (PESSOAS, RAIZ / "platform" / "monitoring", RAIZ / "dashboard", RAIZ / "skills", RAIZ / "meter")
 SUFIXOS = (".py", ".md", ".json", ".jsonl", ".yml", ".yaml", ".html", ".sql", ".txt", ".js", ".css")
 # o lugar dos nomes: os adaptadores (de cada pasta) e os perfis do assistente e do consumidor (fase 3)
-NOMES_LIVRES = ("adaptadores", "perfis")
+NOMES_LIVRES = ("adapters", "profiles")
 # (arquivo, nome em minúsculas) → o motivo. O que existe hoje e o desenho aceita; uma exceção que deixa de existir faz
 # o teste falhar (a lista não esconde nada que já saiu)
 EXCECOES = {
-    ("painel/README.md", "claude data"): "o destino do painel c1 (fase 6): o guia de quem o monta no assistente de "
+    ("dashboard/README.md", "claude data"): "o destino do painel c1 (fase 6): o guia de quem o monta no assistente de "
                                          "dados da Instalação de teste",
-    ("painel/c1-behaviors.html", "claude data"): "idem, no comentário da função consulta()",
-    ("plataforma/monitoramento/telemetria.py", "otel"): "nome do assistente e da telemetria no núcleo do "
+    ("dashboard/c1-behaviors.html", "claude data"): "idem, no comentário da função consulta()",
+    ("platform/monitoring/telemetry.py", "otel"): "nome do assistente e da telemetria no núcleo do "
                                                         "monitoramento: fica para depois (crítica da fase 7, anotado)",
-    ("plataforma/monitoramento/telemetria.py", "claude-code"): "idem",
-    ("plataforma/monitoramento/interface.py", "opentelemetry"): "idem",
-    ("plataforma/monitoramento/interface.py", "claude_code"): "idem",
-    ("plataforma/pessoas/FORMATO.md", "opentelemetry"): "o contrato de entrada descreve as fontes de telemetria de "
+    ("platform/monitoring/telemetry.py", "claude-code"): "idem",
+    ("platform/monitoring/interface.py", "opentelemetry"): "idem",
+    ("platform/monitoring/interface.py", "claude_code"): "idem",
+    ("platform/people/FORMAT.md", "opentelemetry"): "o contrato de entrada descreve as fontes de telemetria de "
                                                         "hoje (o adaptador otlp_arquivo) e as opções do texto; vai "
                                                         "com os nomes do monitoramento",
-    ("plataforma/pessoas/FORMATO.md", "otlp"): "idem",
-    ("plataforma/pessoas/FORMATO.md", "otel"): "idem",
-    ("plataforma/pessoas/FORMATO.md", "claude code"): "idem",
-    ("medidor/FORMATO.md", "claude_code"): "a variável da sessão do Code no contrato conversation/1, que o medidor lê do "
+    ("platform/people/FORMAT.md", "otlp"): "idem",
+    ("platform/people/FORMAT.md", "otel"): "idem",
+    ("platform/people/FORMAT.md", "claude code"): "idem",
+    ("meter/FORMAT.md", "claude_code"): "a variável da sessão do Code no contrato conversation/1, que o medidor lê do "
                                            "anotador do BEP; vai com os nomes do monitoramento",
 }
 # as peças de código que o pacote leva (D76, prontidão ponto 3); a da 1d é conferida quando existir
-PECAS_DO_PACOTE = ("catalogo", "contrato", "juiz_pessoas", "nivel_observado", "juiz_comum")
-DO_MODULO = {p.stem for p in PESSOAS.glob("*.py")} | {"fontes", "adaptadores"}
+PECAS_DO_PACOTE = ("catalog", "contract", "people_judge", "observed_level", "judge_common")
+DO_MODULO = {p.stem for p in PESSOAS.glob("*.py")} | {"sources", "adapters"}
 STDLIB = {"__future__", "argparse", "ast", "collections", "contextlib", "copy", "dataclasses", "datetime",
           "functools", "hashlib", "hmac", "importlib", "io", "itertools", "json", "math", "os", "pathlib", "random",
           "re", "sqlite3", "string", "sys", "tempfile", "typing", "unicodedata"}
-VALIDADOR = "referencias/agent-behavior/validador/validar_behaviors.py"
+VALIDADOR = "references/agent-behavior/validator/validate_behaviors.py"
 
 
 def arquivos(pasta: Path, sufixos=(".py", ".md", ".json", ".jsonl", ".yml")) -> list[Path]:
@@ -122,7 +122,7 @@ def nomes_de_ferramenta() -> set[tuple[str, str]]:
             if any(parte in NOMES_LIVRES for parte in p.relative_to(pasta).parts):
                 continue
             t = texto(p)
-            if p.name == "mascara.py":  # a lista de produtos é dado da heurística, não citação
+            if p.name == "mask.py":  # a lista de produtos é dado da heurística, não citação
                 t = re.sub(r"PRODUCTS = \{.*?\}", "", t, flags=re.S)
             achados |= {(p.relative_to(RAIZ).as_posix(), m.group(0).lower()) for m in FERRAMENTAS.finditer(t)}
     return achados
@@ -130,7 +130,7 @@ def nomes_de_ferramenta() -> set[tuple[str, str]]:
 
 class Agnosticismo(unittest.TestCase):
     def test_nenhum_nome_de_ferramenta_fora_dos_adaptadores(self):
-        """Em `plataforma/pessoas/` (com a `fontes/`, que é núcleo), no núcleo do monitoramento, no painel, nas skills e
+        """Em `platform/people/` (com a `sources/`, que é núcleo), no núcleo do monitoramento, no painel, nas skills e
         no medidor, em todo sufixo de texto; fora só os adaptadores, os perfis e as exceções, cada uma com o motivo."""
         achados = nomes_de_ferramenta()
         self.assertEqual(sorted(f"{a}: {n}" for a, n in achados - set(EXCECOES)), [])
@@ -145,9 +145,9 @@ class Agnosticismo(unittest.TestCase):
         for bom in ("timedelta(days=1)", "o delta do time", "deltas"):
             self.assertFalse(FERRAMENTAS.search(bom), bom)
         olhados = {a for pasta in ONDE_OLHAR for a in arquivos(pasta, SUFIXOS)}
-        for alvo in ("plataforma/pessoas/fontes/telemetria.py", "plataforma/monitoramento/interface.py",
-                     "painel/c1-behaviors.html", "painel/consultas/individual/10_trechos_behavior.sql",
-                     "medidor/medidor_pessoas.py"):
+        for alvo in ("platform/people/sources/telemetry.py", "platform/monitoring/interface.py",
+                     "dashboard/c1-behaviors.html", "dashboard/queries/individual/10_trechos_behavior.sql",
+                     "meter/people_meter.py"):
             self.assertIn(RAIZ / alvo, olhados, alvo)
 
     def test_nenhum_import_de_rede_fora_de_fontes_e_adaptadores(self):
@@ -163,7 +163,7 @@ HASH_PRIMEIRO_NOME = {"1957b9981fc9cfa67abff7eb73045b55f99b9673f7637e138fd3f8c7a
 HASH_USUARIO_LOCAL = {"beb270b457e906c956fe3d7bdc378b05b7ab9472688f75b281cabdc9c9c94562",
                       "2d68204edb255644c5d3e33bf9553a9ba9ba6958449977a91a9eb3ce87061182"}
 # a lista de primeiros nomes da máscara é dado da heurística (todo nome comum está lá), não citação
-NOMES_FORA = ("plataforma/pessoas/primeiros_nomes.py",)
+NOMES_FORA = ("platform/people/first_names.py",)
 
 
 def _sem_acento(t: str) -> str:
@@ -218,7 +218,7 @@ class Privacidade(unittest.TestCase):
         finally:
             HASH_PRIMEIRO_NOME, HASH_USUARIO_LOCAL = antes
         self.assertTrue((RAIZ / NOMES_FORA[0]).is_file())
-        self.assertIn(RAIZ / "ESTADO.md", arvore())
+        self.assertIn(RAIZ / "STATUS.md", arvore())
     def test_nenhum_dado_real_nas_fixtures_nem_no_modulo(self):
         achados = []
         for p in arquivos(FIXTURES) + arquivos(PESSOAS):
@@ -231,11 +231,11 @@ class Privacidade(unittest.TestCase):
         """N5 da 7a: o retrato lê o individual sem registrar acesso, porque é a vista da própria pessoa. Quem o chama
         é só o job, para publicar no canal dela; nenhum outro código (o painel, uma consulta do time) o importa."""
         ruins = []
-        for pasta in (RAIZ / "plataforma", RAIZ / "medidor"):
+        for pasta in (RAIZ / "platform", RAIZ / "meter"):
             for p in arquivos(pasta, (".py",)):
-                if p == PESSOAS / "job.py" or p == PESSOAS / "retrato.py":
+                if p == PESSOAS / "job.py" or p == PESSOAS / "portrait.py":
                     continue
-                if any(m == "retrato" for m, _ in imports(p)) or re.search(r"\bretrato_do_modulo\b", texto(p)):
+                if any(m == "portrait" for m, _ in imports(p)) or re.search(r"\bretrato_do_modulo\b", texto(p)):
                     ruins.append(p.relative_to(RAIZ).as_posix())
         self.assertEqual(ruins, [])
 
@@ -256,7 +256,7 @@ class Pacote(unittest.TestCase):
         (`bep/`, `revisar-conduta`, `juiz_medidor`) nem para `plataforma/tabelas`."""
         de_tabelas = {"tabelas", "plataforma"}
         ruins = []
-        for p in arquivos(PESSOAS, (".py",)) + arquivos(RAIZ / "medidor", (".py",)):
+        for p in arquivos(PESSOAS, (".py",)) + arquivos(RAIZ / "meter", (".py",)):
             ruins += [f"{p.relative_to(RAIZ)}: {m}" for m, nivel in imports(p)
                       if nivel == 0 and m not in DO_MODULO and (m in DO_BEP or m in de_tabelas)]
             # as constantes de texto do código, fora das docstrings ("bep" sozinho é dado: o `contexto.bep` da conversa)
@@ -313,20 +313,20 @@ class Bundle(unittest.TestCase):
         self.assertIn(VALIDADOR, fora)
         resto = fora - {VALIDADOR}
         self.assertTrue(resto, "a interface de monitoramento não sobe")
-        self.assertEqual([c for c in sorted(resto) if not c.startswith("plataforma/monitoramento/")], [])
-        self.assertIn("../../plataforma/pessoas", self.sync())
-        self.assertIn("../../plataforma/monitoramento", self.sync())
+        self.assertEqual([c for c in sorted(resto) if not c.startswith("platform/monitoring/")], [])
+        self.assertIn("../../platform/people", self.sync())
+        self.assertIn("../../platform/monitoring", self.sync())
         self.assertEqual(len(self.sync()), 3)
 
     def test_o_monitoramento_que_sobe_e_o_que_as_fontes_usam(self):
-        usados = {m for p in (PESSOAS / "fontes").glob("*.py") for m, nivel in imports(p) if nivel == 0}
-        self.assertIn("monitoramento", usados)
+        usados = {m for p in (PESSOAS / "sources").glob("*.py") for m, nivel in imports(p) if nivel == 0}
+        self.assertIn("monitoring", usados)
 
     def test_o_validador_existe(self):
         self.assertTrue((RAIZ / VALIDADOR).is_file(), f"falta {VALIDADOR}: o job não roda")
 
     # D115 (a ponte de teste da prática, pedida pela orquestradora): o job passa a ler a branch da prática do registro,
-    # só lendo, pela `origem_github.py` do módulo. A guarda E2 deixa de ser "nada do registro" e fica: as palavras só
+    # só lendo, pela `origin_github.py` do módulo. A guarda E2 deixa de ser "nada do registro" e fica: as palavras só
     # nos parâmetros da prática, que sobem sem valor (o repositório, a branch, o cofre e as chaves vêm na rodada, com o
     # OK do dono do produto), e nada do registro.py nem de plataforma/tabelas no sync (o `test_sobem_os_cinco`)
     # O `pratica_aceite` saiu em 2026-11-25: o módulo não tem aceite
@@ -358,7 +358,7 @@ class Bundle(unittest.TestCase):
         self.assertIn("pause_status: ${var.pause_status}", t)
         self.assertRegex(t, r"- --free-text\n\s+- \"no\"\n")
         self.assertIn("max_concurrent_runs: 1", t)
-        self.assertIn("python_file: ../../plataforma/pessoas/adaptadores/databricks_job.py", t)
+        self.assertIn("python_file: ../../platform/people/adapters/databricks_job.py", t)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
-"""3b-custo (D106, D107): a conta de preço (`plataforma/monitoramento/custo.py`) e as operações de uso
-(`plataforma/monitoramento/uso.py`), com a fonte de mentira e sem rede. Preços e tokens inventados."""
+"""3b-custo (D106, D107): a conta de preço (`platform/monitoring/cost.py`) e as operações de uso
+(`platform/monitoring/usage.py`), com a fonte de mentira e sem rede. Preços e tokens inventados."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ import unittest
 
 from apoio import RAIZ
 
-PLATAFORMA = RAIZ / "plataforma"
+PLATAFORMA = RAIZ / "platform"
 sys.path.insert(0, str(PLATAFORMA))
-from monitoramento import custo  # noqa: E402
-from monitoramento.interface import MalformedResponse  # noqa: E402
+from monitoring import cost as custo  # noqa: E402
+from monitoring.interface import MalformedResponse  # noqa: E402
 
-uso_mod = importlib.import_module("monitoramento.uso")  # o pacote exporta a função `uso` com o nome do módulo
+uso_mod = importlib.import_module("monitoring.usage")  # o pacote exporta a função `uso` com o nome do módulo
 
 S = "sessao-custo-01"
 INI, FIM = "2026-11-20T13:00:00Z", "2026-11-20T15:00:00Z"
@@ -234,8 +234,8 @@ class TestChamadasDeSkill(unittest.TestCase):
 
 class TestGuarda(unittest.TestCase):
     def test_custo_e_uso_sem_rede_nem_arquivo(self):
-        for nome in ("custo.py", "uso.py"):
-            arvore = ast.parse((PLATAFORMA / "monitoramento" / nome).read_text(encoding="utf-8"))
+        for nome in ("cost.py", "usage.py"):
+            arvore = ast.parse((PLATAFORMA / "monitoring" / nome).read_text(encoding="utf-8"))
             importados = {(n.module or "") for n in ast.walk(arvore) if isinstance(n, ast.ImportFrom)}
             importados |= {a.name for n in ast.walk(arvore) if isinstance(n, ast.Import) for a in n.names}
             with self.subTest(nome=nome):

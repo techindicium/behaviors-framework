@@ -1,4 +1,4 @@
-"""M26, frente 3b, etapa 3: a chamada de modelo (`modelo.py`) e o adaptador do serviço, só com dublês.
+"""M26, frente 3b, etapa 3: a chamada de modelo (`model.py`) e o adaptador do serviço, só com dublês.
 
 - o transporte injetado; a credencial falsa vem do ambiente a cada chamada e nunca aparece em erro;
 - as duas voltas, os dossiês do `dossies.txt` e o orçamento em tokens que para sem erro;
@@ -17,11 +17,11 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import modelo  # noqa: E402
-from adaptadores import modelo_anthropic  # noqa: E402
+import model as modelo  # noqa: E402
+from adapters import model_anthropic as modelo_anthropic  # noqa: E402
 
 CREDENCIAL = "credencial-falsa-de-teste-0000"
 SISTEMA = "Instruções fixas do juiz de pessoas (inventadas)."
@@ -275,7 +275,7 @@ class AdaptadorDaPlataformaDeDados(Base):
     """Fase 4: o Claude servido pela plataforma de dados, por HTTP com o token no cabeçalho, sem rede no teste."""
 
     def adaptador(self, http, **config):
-        from adaptadores import modelo_databricks
+        from adapters import model_databricks as modelo_databricks
         return modelo_databricks.Adapter({"endpoint": ENDPOINT, **config}, send_http=http)
 
     def test_o_corpo_o_token_e_o_uso(self):
@@ -307,7 +307,7 @@ class AdaptadorDaPlataformaDeDados(Base):
                          ('{"a": 1}', "claude-opus-5-5", 5, 0))
 
     def test_erros_com_texto_fixo_e_sem_o_token(self):
-        from adaptadores import modelo_databricks
+        from adapters import model_databricks as modelo_databricks
         casos = (Http(status=403, corpo=CREDENCIAL.encode()), Http(corpo=resposta_chat(fim="length")),
                  Http(corpo=resposta_chat(fim="content_filter")), Http(corpo=b"<html>" + CREDENCIAL.encode()),
                  Http(corpo=json.dumps({"choices": []}).encode()))
@@ -320,7 +320,7 @@ class AdaptadorDaPlataformaDeDados(Base):
         self.assertEqual(str(e.exception), "o serviço respondeu HTTP 401")
 
     def test_configuracao(self):
-        from adaptadores import modelo_databricks
+        from adapters import model_databricks as modelo_databricks
         for ruim in ({}, {"endpoint": "http://sem-tls/serving-endpoints/x/invocations"},
                      {"endpoint": ENDPOINT + "?token=x"}, {"endpoint": ENDPOINT, "max_tokens": True},
                      {"endpoint": ENDPOINT, "structured_output": 1}, {"endpoint": ENDPOINT, "model": "A B"}):

@@ -1,4 +1,4 @@
-"""Fase 6: o painel c1 no Claude Data (`painel/`).
+"""Fase 6: o painel c1 no Claude Data (`dashboard/`).
 
 - cada consulta só cita tabelas e colunas que existem na camada semântica, e roda (num banco de teste, com o dialeto
   do teste) devolvendo as colunas que o painel espera;
@@ -8,7 +8,7 @@
 - as consultas individuais leem só as tabelas com trecho, dizem que exigem o grupo de leitura individual, não devolvem
   pessoa, conversa, time, dia nem evento, e só trazem trecho com 5 pessoas distintas ou mais;
 - cada filtro tem um padrão que prende o valor;
-- o HTML não usa rede nem `innerHTML`, está em dia com o `montar.py`, e os dados fictícios embutidos têm as colunas de
+- o HTML não usa rede nem `innerHTML`, está em dia com o `build.py`, e os dados fictícios embutidos têm as colunas de
   saída de cada consulta;
 - todo rótulo do HTML está no arquivo de textos.
 """
@@ -24,11 +24,11 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-PAINEL = RAIZ / "painel"
-PESSOAS = RAIZ / "plataforma" / "pessoas"
-SEMANTICA = PESSOAS / "semantica"
-TEXTOS = PESSOAS / "textos" / "pt.json"
-DIALETO_EXEMPLO = RAIZ / "instalacao" / "exemplo-databricks" / "painel-dialeto.json"
+PAINEL = RAIZ / "dashboard"
+PESSOAS = RAIZ / "platform" / "people"
+SEMANTICA = PESSOAS / "semantics"
+TEXTOS = PESSOAS / "texts" / "pt.json"
+DIALETO_EXEMPLO = RAIZ / "installation" / "example-databricks" / "dashboard-dialect.json"
 
 
 def _carregar(nome: str, caminho: Path):
@@ -38,10 +38,10 @@ def _carregar(nome: str, caminho: Path):
     return mod
 
 
-montar = _carregar("painel_montar", PAINEL / "montar.py")
+montar = _carregar("painel_montar", PAINEL / "build.py")
 if str(PESSOAS) not in sys.path:
     sys.path.insert(0, str(PESSOAS))
-import tabelas_pessoas  # noqa: E402
+import people_tables as tabelas_pessoas  # noqa: E402
 
 AGREGADAS_PODEM_LER = set(tabelas_pessoas.AGGREGATE) | set(tabelas_pessoas.DISCOVERY) | {"load_cost"}
 INDIVIDUAIS = (set(tabelas_pessoas.INDIVIDUAL) | set(tabelas_pessoas.DISCOVERY_INDIVIDUAL)
@@ -135,7 +135,7 @@ def analisar(sql: str) -> dict:
 
 class Manifesto(unittest.TestCase):
     def test_toda_consulta_esta_no_manifesto_e_vice_versa(self):
-        nos_arquivos = {p.relative_to(PAINEL).as_posix() for p in (PAINEL / "consultas").rglob("*.sql")}
+        nos_arquivos = {p.relative_to(PAINEL).as_posix() for p in (PAINEL / "queries").rglob("*.sql")}
         self.assertEqual(nos_arquivos, {c["file"] for c in CONSULTAS})
         ids = [c["id"] for c in CONSULTAS]
         self.assertEqual(len(ids), len(set(ids)))
@@ -144,7 +144,7 @@ class Manifesto(unittest.TestCase):
         for c in CONSULTAS:
             with self.subTest(c["id"]):
                 self.assertIn(c["access"], ("agregado", "individual"))
-                self.assertTrue(c["file"].startswith(f"consultas/{c['access']}/"))
+                self.assertTrue(c["file"].startswith(f"queries/{c['access']}/"))
                 self.assertIn(f"-- query: {c['id']}\n", c["sql"])
                 self.assertIn(f"-- access: {c['access']}\n", c["sql"])
                 self.assertRegex(c["sql"], r"-- visual: \S")
@@ -586,7 +586,7 @@ class Html(unittest.TestCase):
 
     def test_os_blocos_estao_em_dia_com_o_montar(self):
         self.assertEqual(montar.embed(self.html, montar.blocks("pt")), self.html,
-                         "rode: python -I painel/montar.py html")
+                         "rode: python -I dashboard/build.py html")
 
     def test_os_dados_ficticios_tem_as_colunas_de_cada_consulta(self):
         dados = json.loads(montar.read_block(self.html, "data"))
@@ -642,7 +642,7 @@ class Html(unittest.TestCase):
                    "relacao_": SEM["new_behavior_variation"]["columns"]["relation"]["values"],
                    "motivo_": SEM["new_behavior_observation"]["columns"]["reason"]["values"],
                    # a dica de cada behavior do catálogo, no bloco "O que fazer agora" e no detalhe da área
-                   "dica_": sorted(p.name for p in (PESSOAS / "catalogo").iterdir() if (p / "BEHAVIOR.md").is_file())}
+                   "dica_": sorted(p.name for p in (PESSOAS / "catalog").iterdir() if (p / "BEHAVIOR.md").is_file())}
         for prefixo in re.findall(r'\bT\("([a-z_]+_)"\+', self.script):
             self.assertIn(prefixo, valores)
             for v in valores[prefixo]:
@@ -751,7 +751,7 @@ class Privacidade(unittest.TestCase):
     @unittest.skipIf(sys.version_info < (3, 12), "as posições dentro do f-string só são exatas a partir do 3.12")
     def test_o_montar_roda_no_python_39(self):
         guarda = _carregar("guarda_py39", RAIZ / "testes" / "test_m26_python39.py")
-        self.assertEqual(guarda.problemas(PAINEL / "montar.py"), [])
+        self.assertEqual(guarda.problemas(PAINEL / "build.py"), [])
 
 
 if __name__ == "__main__":

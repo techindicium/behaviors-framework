@@ -15,19 +15,19 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import catalogo  # noqa: E402
-import contrato  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import contract as contrato  # noqa: E402
 import job  # noqa: E402
-import juiz_pessoas as jp  # noqa: E402
-import mascara  # noqa: E402
-import rodar  # noqa: E402
-import semantica  # noqa: E402
-import tabelas_pessoas as tp  # noqa: E402
-from adaptadores import databricks, sqlite  # noqa: E402
-from fontes import sintetico  # noqa: E402
+import people_judge as jp  # noqa: E402
+import mask as mascara  # noqa: E402
+import run as rodar  # noqa: E402
+import semantics as semantica  # noqa: E402
+import people_tables as tp  # noqa: E402
+from adapters import databricks, sqlite  # noqa: E402
+from sources import synthetic as sintetico  # noqa: E402
 
 AGORA = "2026-11-30T09:00:00Z"
 EM = "2026-11-30"

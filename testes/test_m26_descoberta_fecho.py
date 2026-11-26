@@ -21,14 +21,14 @@ import sys
 import unittest
 from pathlib import Path
 
-import test_m26_pratica_registro as tr  # a origem em memória, o cadastro e a base (põe plataforma/pessoas no caminho)
+import test_m26_pratica_registro as tr  # a origem em memória, o cadastro e a base (põe platform/people no caminho)
 
-import contrato  # noqa: E402
-import descoberta as d  # noqa: E402
+import contract as contrato  # noqa: E402
+import discovery as d  # noqa: E402
 import job  # noqa: E402
-import pratica  # noqa: E402
-import tabelas_pessoas as tp  # noqa: E402
-from adaptadores import sqlite  # noqa: E402
+import practice as pratica  # noqa: E402
+import people_tables as tp  # noqa: E402
+from adapters import sqlite  # noqa: E402
 
 RAIZ = tr.RAIZ
 SAL, AGORA = tr.SAL, tr.AGORA
@@ -90,7 +90,7 @@ class Carga(unittest.TestCase):
                     pratica.to_closing(texto, p, s, "x" * 64, SAL)
 
     def test_as_listas_batem_com_o_esquema(self):
-        esq = json.loads((RAIZ / "esquemas" / "descoberta-registro" / "1.schema.json").read_text(
+        esq = json.loads((RAIZ / "schemas" / "discovery-record" / "1.schema.json").read_text(
             encoding="utf-8"))["$defs"]
         # S2: os críticos do Core não sobem; as listas dos críticos batem com a tabela do Core
         self.assertEqual(set(pratica.CORE_CRITICAL_TYPES), set(d.critical_types()))

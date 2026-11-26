@@ -1,4 +1,4 @@
-"""Fase 5: a skill `configurar` e o script da configuração e da verificação (`skills/configurar/scripts/verificar.py`).
+"""Fase 5: a skill `configurar` e o script da configuração e da verificação (`skills/configure/scripts/verify.py`).
 
 O que se prova: o arquivo da skill no formato (o YAML do cabeçalho lê, com os oito passos e a verificação); o
 conferidor da configuração (o exemplo passa com os campos em aberto; o segredo, o modo do modelo, o mapeamento do
@@ -22,18 +22,18 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-SKILL = RAIZ / "skills" / "configurar"
-sys.path.insert(0, str(RAIZ / "plataforma" / "pessoas"))
+SKILL = RAIZ / "skills" / "configure"
+sys.path.insert(0, str(RAIZ / "platform" / "people"))
 sys.path.insert(0, str(SKILL / "scripts"))
-sys.path.insert(0, str(RAIZ / "referencias" / "agent-behavior" / "validador"))
+sys.path.insert(0, str(RAIZ / "references" / "agent-behavior" / "validator"))
 
-import agregados  # noqa: E402
+import aggregates as agregados  # noqa: E402
 import job  # noqa: E402
-import textos  # noqa: E402
-import validar_behaviors as vb  # noqa: E402
-import verificar as v  # noqa: E402
+import texts as textos  # noqa: E402
+import validate_behaviors as vb  # noqa: E402
+import verify as v  # noqa: E402
 
-EXEMPLO = SKILL / "assets" / "configuracao.exemplo.json"
+EXEMPLO = SKILL / "assets" / "config.example.json"
 FERRAMENTAS = re.compile(r"Databricks|Airflow|Jira|Atlassian|GitHub|GitLab|Snowflake|BigQuery|Redshift|Spark|"
                          r"Unity Catalog|Langfuse", re.I)
 DADO_REAL = re.compile(r"R\$\s*\d|\b[\w.+-]+@[\w-]+\.[\w.]+\b")
@@ -48,7 +48,7 @@ def pronta() -> dict:
     c["platform"].update(profile="perfil-ficticio", service_identity="servico-ficticio",
                          schema="catalogo_ficticio.pessoas", secret_store="cofre-ficticio", salt_key="sal-pessoas")
     c["telemetry_origin"].update(where="monitor-ficticio", access="liberado pelo admin em 2026-11-20")
-    c["telemetry"].update(adapter="otlp_arquivo", params={"folder": "/volume-ficticio/telemetria"})
+    c["telemetry"].update(adapter="otlp_file", params={"folder": "/volume-ficticio/telemetria"})
     c["roster"].update(origin="arquivo fora do git", file="instalacao/local/cadastro.json")
     c["job"]["files"].update(roster="/volume-ficticio/cadastro.json", telemetry="/volume-ficticio/telemetria.json")
     c["mask"].update(local_list="instalacao/local/proibidos.json", forbidden_terms=["sistema de folha"],
@@ -72,7 +72,7 @@ class ArquivoDaSkill(unittest.TestCase):
         texto = (SKILL / "SKILL.md").read_bytes().decode("utf-8")
         m = vb.FRONTMATTER.match(texto)
         fm = vb.read_yaml(m.group(1))
-        self.assertEqual(fm["name"], "configurar")
+        self.assertEqual(fm["name"], "configure")
         self.assertTrue(isinstance(fm["description"], str) and 50 < len(fm["description"]) <= 1024)
         for linha in m.group(1).splitlines():  # ": " só dentro das aspas
             chave, _, valor = linha.partition(": ")
@@ -85,7 +85,7 @@ class ArquivoDaSkill(unittest.TestCase):
         self.assertIn("## The verification", texto)
         for regra in ("never choose", "in a separate terminal", "No consent", "A_CONFIRMAR"):
             self.assertIn(regra, texto)
-        for ref in ("references/telemetria.md", "assets/configuracao.exemplo.json", "scripts/verificar.py"):
+        for ref in ("references/telemetry.md", "assets/config.example.json", "scripts/verify.py"):
             self.assertTrue((SKILL / ref).is_file(), ref)
 
     def test_agnostica_e_sem_dado_real(self):
@@ -127,7 +127,7 @@ class Conferir(SemRede):
             "modelo_modo": com(model__mode="local"),
             "modelo_provedor": com(model__mode="api", model__provider=None,
                                    platform__model_key="A_CONFIRMAR", job__files__model="A_CONFIRMAR"),
-            "mapeamento": com(telemetry__adapter="generico"),
+            "mapeamento": com(telemetry__adapter="generic"),
             "grupo_minimo": com(roster__min_group_size=3),
             "termos": com(mask__forbidden_terms="sistema"),
             "textos_individuais": com(individual_texts="sim"),
@@ -195,7 +195,7 @@ class Conferir(SemRede):
                 "roles": {"pessoa": ["u"], "ia": ["a"]}, "surface": {"fixed": "code"}}
         (tmp / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
         c = pronta()
-        c["telemetry"].update(adapter="generico", mapping="mapa.json")
+        c["telemetry"].update(adapter="generic", mapping="mapa.json")
         arq = tmp / "configuracao.json"
         arq.write_bytes(json.dumps(c).encode("utf-8"))
         saida = io.StringIO()
@@ -214,13 +214,13 @@ class Conferir(SemRede):
         for m in (mapa, "mapa-da-telemetria.json"):
             with self.subTest(m=m):
                 c = pronta()
-                c["telemetry"].update(adapter="generico", mapping=m)
+                c["telemetry"].update(adapter="generic", mapping=m)
                 self.assertEqual(v.check_config(c), ([], []))
         sem_superficie = {k: x for k, x in mapa.items() if k != "surface"}
         for ruim in ({"eventos": "eventos_ficticios"}, sem_superficie):
             with self.subTest(ruim=ruim):
                 c = pronta()
-                c["telemetry"].update(adapter="generico", mapping=ruim)
+                c["telemetry"].update(adapter="generic", mapping=ruim)
                 erros, _ = v.check_config(c)
                 self.assertEqual(len(erros), 1, erros)
                 self.assertTrue(erros[0].startswith("telemetria.mapeamento:"), erros)
@@ -234,7 +234,7 @@ class Conferir(SemRede):
             [], ["job.files.model", "model.provider", "platform.model_key"]))
 
     def test_o_grupo_minimo_e_o_do_job(self):
-        """Crítica da fase 5: o job suprime só abaixo do `agregados.K`. Um mínimo maior seria uma promessa que ele não
+        """Crítica da fase 5: o job suprime só abaixo do `aggregates.K`. Um mínimo maior seria uma promessa que ele não
         cumpre: até o job ler o valor (fase 8), é erro, como o menor."""
         for k in (agregados.K - 1, agregados.K + 1, 10, True, "5"):
             with self.subTest(k=k):
@@ -295,8 +295,8 @@ class Conferir(SemRede):
 
     def test_os_termos_chegam_ao_job(self):
         """Crítica da fase 5: os termos do passo 6 chegam à descoberta do job, pelo arquivo que o `para-job` monta."""
-        from adaptadores import databricks_job
-        import descoberta
+        from adapters import databricks_job
+        import discovery as descoberta
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         saida = v.for_job(pronta())
@@ -357,7 +357,7 @@ class Conferir(SemRede):
 
 class Verificacao(SemRede):
     def test_a_conversa_de_demonstracao_e_um_conversa_2(self):
-        import contrato
+        import contract as contrato
         self.assertEqual(contrato.validate_conversation(v.demo_conversation()), [])
 
     def test_a_verificacao_sintetica_de_ponta_a_ponta(self):
@@ -393,7 +393,7 @@ class Verificacao(SemRede):
         self.assertIn(textos.text("verificar.real_falta", campos="--config"), saida.getvalue())
 
     def test_a_mascara_que_falha_para_a_verificacao(self):
-        with mock.patch.object(v.mascara, "mask_conversation", lambda linhas, names=None: copy.deepcopy(linhas)):
+        with mock.patch.object(v.mask, "mask_conversation", lambda linhas, names=None: copy.deepcopy(linhas)):
             codigo, linhas = v.verify()
         self.assertEqual(codigo, 1)
         self.assertEqual(linhas[-2:], [textos.text("verificar.mascara_falhou"),
@@ -401,9 +401,9 @@ class Verificacao(SemRede):
 
     def test_toda_saida_vem_dos_textos(self):
         """Nenhuma mensagem solta no script: os `print` só imprimem textos ou o JSON do job."""
-        fonte = (SKILL / "scripts" / "verificar.py").read_bytes().decode("utf-8")
+        fonte = (SKILL / "scripts" / "verify.py").read_bytes().decode("utf-8")
         for m in re.finditer(r"print\((.+)\)", fonte):
-            self.assertRegex(m.group(1), r"textos\.text|line|aviso|json\.dumps|f\"- \{e\}\"")
+            self.assertRegex(m.group(1), r"texts\.text|line|aviso|json\.dumps|f\"- \{e\}\"")
         chaves = set(re.findall(r"\"((?:verificar|configurar)\.[a-z_.]+)\"", fonte))
         self.assertTrue(chaves)
         self.assertEqual(chaves - set(textos.load("pt")), set())

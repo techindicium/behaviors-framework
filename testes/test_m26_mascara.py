@@ -13,12 +13,12 @@ import unittest
 
 from apoio import RAIZ
 
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 FIXTURES = RAIZ / "testes" / "fixtures" / "pessoas"
 sys.path.insert(0, str(PESSOAS))
 
-import contrato  # noqa: E402
-import mascara  # noqa: E402
+import contract as contrato  # noqa: E402
+import mask as mascara  # noqa: E402
 
 NOMES = json.loads((FIXTURES / "nomes.json").read_bytes().decode("utf-8"))["nomes"]
 
@@ -144,10 +144,10 @@ class Nomes(unittest.TestCase):
                 self.assertEqual(mascara.Mask().text(texto), esperado)
 
     def test_primeiros_nomes_so_dados(self):
-        import primeiros_nomes
+        import first_names as primeiros_nomes
         self.assertGreater(len(primeiros_nomes.FIRST_NAMES), 100)
         self.assertTrue(all(n == mascara._key(n) and " " not in n for n in primeiros_nomes.FIRST_NAMES))
-        fonte = (PESSOAS / "primeiros_nomes.py").read_text(encoding="utf-8")
+        fonte = (PESSOAS / "first_names.py").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"^(?:import|from|def|class) ", fonte, re.M), [])
         # nada da lista é palavra que nunca é nome
         self.assertEqual(primeiros_nomes.FIRST_NAMES & (mascara.SKIP | mascara.ORGANIZATIONS), set())
@@ -233,7 +233,7 @@ class Dados(unittest.TestCase):
         """pessoas-2 da auditoria 0.12.2: UUID, hash e nome de arquivo ou de tabela com ano somem como `[id-longo]`,
         que não é sinal de credencial na descoberta; o token com prefixo de chave ou com palavra de segredo antes
         continua `[credencial]`. Valores inventados."""
-        from descoberta import SIGNAL_MARKS
+        from discovery import SIGNAL_MARKS
         for texto, cru in (("sessao 3f2b8c1e-9a4d-4c7b-8e2f-1a2b3c4d5e6f aberta", "9a4d-4c7b"),
                            ("commit 9dcd57c0a1b2c3d4e5f60718293a4b5c6d7e8f90", "9dcd57c0a1b2"),
                            ("arquivo relatorio_vendas_2026_trimestre_3_final.xlsx", "relatorio_vendas"),
@@ -260,7 +260,7 @@ class Dados(unittest.TestCase):
         self.assertEqual(m.text(texto), texto)
         self.assertEqual(m.text("ids E0012 e tu-03 ficam"), "ids E0012 e tu-03 ficam")
         for fica in ("max_tokens: 4096 e tokens_entrada: 12",
-                     "veja plataforma/pessoas/catalogo/pessoa-descreve-o-pedido/BEHAVIOR.md"):
+                     "veja platform/people/catalog/pessoa-descreve-o-pedido/BEHAVIOR.md"):
             self.assertEqual(m.text(fica), fica)
 
     def test_nao_texto_volta_como_veio(self):
@@ -324,7 +324,7 @@ class OValorCruNaoSai(unittest.TestCase):
         self.assertTrue(all(isinstance(v, int) for v in m.counts.values()))
 
     def test_o_codigo_nao_grava_nem_imprime(self):
-        fonte = (PESSOAS / "mascara.py").read_text(encoding="utf-8")
+        fonte = (PESSOAS / "mask.py").read_text(encoding="utf-8")
         for proibido in ("print(", "open(", "write_text", "write_bytes", "read_text", "read_bytes", "logging"):
             self.assertNotIn(proibido, fonte, proibido)
         # o único erro é o da lista fora do formato, com texto fixo: nenhum valor entra numa mensagem

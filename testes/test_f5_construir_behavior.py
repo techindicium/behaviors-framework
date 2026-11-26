@@ -16,14 +16,14 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-SKILL = RAIZ / "skills" / "construir-behavior"
-sys.path.insert(0, str(RAIZ / "plataforma" / "pessoas"))
+SKILL = RAIZ / "skills" / "build-behavior"
+sys.path.insert(0, str(RAIZ / "platform" / "people"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(RAIZ / "referencias" / "agent-behavior" / "validador"))
+sys.path.insert(0, str(RAIZ / "references" / "agent-behavior" / "validator"))
 
-import catalogo  # noqa: E402
+import catalog as catalogo  # noqa: E402
 import test_f5_candidato as fc  # noqa: E402
-import validar_behaviors as vb  # noqa: E402
+import validate_behaviors as vb  # noqa: E402
 
 FERRAMENTAS = re.compile(r"Databricks|Airflow|Jira|Atlassian|GitHub|GitLab|Snowflake|BigQuery|Redshift|Spark|"
                          r"Unity Catalog|Langfuse", re.I)
@@ -55,25 +55,25 @@ class ArquivoDaSkill(unittest.TestCase):
     def test_o_cabecalho_le_como_yaml(self):
         m = vb.FRONTMATTER.match(self.texto)
         fm = vb.read_yaml(m.group(1))
-        self.assertEqual(fm["name"], "construir-behavior")
+        self.assertEqual(fm["name"], "build-behavior")
         self.assertTrue(isinstance(fm["description"], str) and 50 < len(fm["description"]) <= 1024)
         for linha in m.group(1).splitlines():
             _, _, valor = linha.partition(": ")
             self.assertTrue(valor.startswith('"') or ": " not in valor, linha)
 
     def test_todo_caminho_citado_existe(self):
-        caminhos = set(re.findall(r"`((?:referencias|plataforma|testes|medidor)/[^`<>\s]+)`", self.texto))
+        caminhos = set(re.findall(r"`((?:references|platform|testes|meter)/[^`<>\s]+)`", self.texto))
         self.assertGreaterEqual(len(caminhos), 10)
         for c in sorted(caminhos):
             with self.subTest(c):
                 self.assertTrue((RAIZ / c).exists(), c)
         for ref in ("agent-behavior-specification.md", "deciding-what-to-save.md", "calibrating-with-trajectories.md"):
-            self.assertTrue((RAIZ / "referencias/agent-behavior/especificacao/writing-agent-behavior/references"
+            self.assertTrue((RAIZ / "references/agent-behavior/especificacao/writing-agent-behavior/references"
                              / ref).is_file(), ref)
             self.assertIn(ref, self.texto)
 
     def test_a_ordem_e_as_regras(self):
-        for regra in ("filtros-de-entrada.md", "--candidate", "em_calibracao", "titulos_en.json", "CATALOGO.md",
+        for regra in ("entry-filters.md", "--candidate", "em_calibracao", "titles.json", "CATALOG.md",
                       "catalog_version", "never from a real conversation", "catalog owner"):
             self.assertIn(regra, self.texto)
         posicoes = [self.texto.index(f"## {n}. ") for n in range(1, 8)]
@@ -105,7 +105,7 @@ class OCaminho(unittest.TestCase):
         texto = fc.rascunho(**PREENCHIDO)
         self.assertEqual([c for c, _ in vb.validate_text(texto, fc.NOME)], [])
         self._gravar(texto)
-        self.assertTrue(any("titulos_en" in e for e in catalogo.validate(self.pasta)))  # sem o título, não carrega
+        self.assertTrue(any("titles" in e for e in catalogo.validate(self.pasta)))  # sem o título, não carrega
         self._titulo_en()
         self.assertEqual(catalogo.validate(self.pasta), [])
         comps = catalogo.load(self.pasta)

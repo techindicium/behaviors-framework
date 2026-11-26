@@ -1,12 +1,12 @@
 """Fase 3 do framework (nomes fora do núcleo): os perfis do assistente e do consumidor.
 
-- os perfis padrão (`plataforma/pessoas/perfis/`) dão os mesmos valores de antes: o `person-consolidated/1` e o
-  `conversation/2` de antes continuam aceitos, e os nomes antigos (`contrato.SUPERFICIES`, `juiz_pessoas.GRAVA`...)
+- os perfis padrão (`platform/people/profiles/`) dão os mesmos valores de antes: o `person-consolidated/1` e o
+  `conversation/2` de antes continuam aceitos, e os nomes antigos (`contract.SUPERFICIES`, `people_judge.GRAVA`...)
   continuam lendo;
 - outro assistente e outro consumidor trocam os nomes sem mexer no código; sem consumidor, nenhuma etapa;
 - o perfil fora do formato é recusado sem dizer o valor;
 - a guarda: nenhum nome de ferramenta, de superfície de produto ou do plugin consumidor nas constantes do
-  `contrato.py` e do `juiz_pessoas.py`.
+  `contract.py` e do `people_judge.py`.
 Só dados inventados.
 """
 
@@ -25,17 +25,17 @@ from pathlib import Path
 
 from apoio import RAIZ
 
-PESSOAS = RAIZ / "plataforma" / "pessoas"
-MONITORAMENTO = RAIZ / "plataforma" / "monitoramento"
+PESSOAS = RAIZ / "platform" / "people"
+MONITORAMENTO = RAIZ / "platform" / "monitoring"
 sys.path.insert(0, str(PESSOAS))
 
-import contrato  # noqa: E402
-import descoberta  # noqa: E402
-import juiz_comum  # noqa: E402
-import juiz_pessoas  # noqa: E402
+import contract as contrato  # noqa: E402
+import discovery as descoberta  # noqa: E402
+import judge_common as juiz_comum  # noqa: E402
+import people_judge as juiz_pessoas  # noqa: E402
 
-ASSISTENTE = json.loads((PESSOAS / "perfis" / "assistente.json").read_bytes().decode("utf-8"))
-CONSUMIDOR = json.loads((PESSOAS / "perfis" / "consumidor.json").read_bytes().decode("utf-8"))
+ASSISTENTE = json.loads((PESSOAS / "profiles" / "assistant.json").read_bytes().decode("utf-8"))
+CONSUMIDOR = json.loads((PESSOAS / "profiles" / "consumer.json").read_bytes().decode("utf-8"))
 
 
 def outro_assistente(**troca):
@@ -163,7 +163,7 @@ class OutrosPerfis(ComPerfis):
 
     def test_de_um_arquivo(self):
         with tempfile.TemporaryDirectory() as d:
-            arq = Path(d) / "consumidor.json"
+            arq = Path(d) / "consumer.json"
             arq.write_bytes(json.dumps(outro_consumidor()).encode("utf-8"))
             contrato.use_profiles(consumer=arq)
             self.assertEqual(contrato.skill_step("guia:fazer"), 4)
@@ -212,10 +212,10 @@ class Recusados(ComPerfis):
 
 class Copia(unittest.TestCase):
     """Crítica da fase 3: a cópia das peças do pacote (a lista de `test_m26_guardas_modulo.PECAS_DO_PACOTE`) só anda
-    com `perfis/`. Sem a pasta, falha alto dizendo o arquivo, e o teste prova as duas coisas numa pasta à parte."""
+    com `profiles/`. Sem a pasta, falha alto dizendo o arquivo, e o teste prova as duas coisas numa pasta à parte."""
 
     CODIGO = ("import sys; sys.stdout.reconfigure(encoding='utf-8'); sys.path.insert(0, sys.argv[1])\n"
-              "import contrato, juiz_pessoas\n"
+              "import contract as contrato, people_judge as juiz_pessoas\n"
               "try:\n"
               "    print(juiz_pessoas.effect('Write'), contrato.skill_step('bep:planejar'), len(contrato.surfaces()))\n"
               "except contrato.ProfileRejected as e:\n"
@@ -226,8 +226,8 @@ class Copia(unittest.TestCase):
         for nome in PECAS_DO_PACOTE:
             if (PESSOAS / f"{nome}.py").is_file():
                 shutil.copy(PESSOAS / f"{nome}.py", pasta / f"{nome}.py")
-        shutil.copy(RAIZ / VALIDADOR, pasta / "validar_behaviors.py")
-        shutil.copytree(PESSOAS / "catalogo", pasta / "catalogo")
+        shutil.copy(RAIZ / VALIDADOR, pasta / "validate_behaviors.py")
+        shutil.copytree(PESSOAS / "catalog", pasta / "catalog")
         if com_perfis:
             for arq in contrato.PROFILE_FILES:
                 (pasta / arq).parent.mkdir(exist_ok=True)
@@ -246,63 +246,63 @@ class Copia(unittest.TestCase):
     def test_a_copia_sem_perfis_diz_o_arquivo(self):
         saida = self.rodar(False)
         self.assertTrue(saida.startswith("recusado:"), saida)
-        self.assertIn("perfis/assistente.json", saida)
+        self.assertIn("profiles/assistant.json", saida)
 
     def test_os_arquivos_dos_perfis_existem(self):
-        self.assertEqual(sorted(p.relative_to(PESSOAS).as_posix() for p in (PESSOAS / "perfis").glob("*.json")),
+        self.assertEqual(sorted(p.relative_to(PESSOAS).as_posix() for p in (PESSOAS / "profiles").glob("*.json")),
                          sorted(contrato.PROFILE_FILES))
 
 
 class Guarda(unittest.TestCase):
     """Nenhum nome dos perfis nas constantes de texto do núcleo (fora das docstrings e dos comentários): todo `.py` de
-    `plataforma/pessoas/`, inclusive `fontes/`, e de `plataforma/monitoramento/`, menos o `adaptadores/` de cada um (o
+    `platform/people/`, inclusive `sources/`, e de `platform/monitoring/`, menos o `adapters/` de cada um (o
     lugar dos nomes de ferramenta) e as exceções abaixo, cada uma com o motivo (crítica da fase 3: a guarda olhava só
     dois arquivos). Desde a crítica da fase 7, o nome só de letras também conta dentro de uma frase ("no Cowork")."""
 
-    FORA = ("adaptadores",)
+    FORA = ("adapters",)
     # (arquivo, constante) → o motivo. Uma exceção que deixa de existir no código faz o teste falhar (a lista não
     # esconde nada que já saiu)
     EXCECOES = {
-        ("mascara.py", "cowork"): "a lista PRODUTOS da máscara é dado da heurística (palavras com maiúscula que não "
+        ("mask.py", "cowork"): "a lista PRODUTOS da máscara é dado da heurística (palavras com maiúscula que não "
                                   "são nome de pessoa), não o nome de uma superfície usada para decidir",
-        ("painel.py", "entender"): "as chaves da `projeto_funil` (tabela do BEP, D107) no painel; a fase 6 decide o "
+        ("training_dashboard.py", "entender"): "as chaves da `projeto_funil` (tabela do BEP, D107) no painel; a fase 6 decide o "
                                    "painel pelas tabelas",
-        ("painel.py", "sabatina"): "idem",
-        ("painel.py", "planejar"): "idem",
-        ("painel.py", "construir"): "idem",
-        ("painel.py", "validar"): "idem",
-        ("painel.py", "publicar"): "idem",
-        ("fontes/sintetico.py", "code"): "o sintético imita a Instalação de teste com dados fictícios; com outro "
+        ("training_dashboard.py", "sabatina"): "idem",
+        ("training_dashboard.py", "planejar"): "idem",
+        ("training_dashboard.py", "construir"): "idem",
+        ("training_dashboard.py", "validar"): "idem",
+        ("training_dashboard.py", "publicar"): "idem",
+        ("sources/synthetic.py", "code"): "o sintético imita a Instalação de teste com dados fictícios; com outro "
                                          "perfil, a superfície fora dele sai `outra`",
-        ("fontes/sintetico.py", "cowork"): "idem",
-        ("rodar.py", "code"): "o leitor do Code e o modo de sessão do juiz: fase 4 (ESTADO.md, A_CONFIRMAR)",
-        ("rodar.py", "Skill"): "idem",
-        ("rodar.py", "<command-name>\\s*/bep:[a-z]"): "idem",
-        ("rodar.py", "a pasta das transcrições do Code (uma subpasta por projeto)"): "idem (a ajuda do leitor do Code)",
+        ("sources/synthetic.py", "cowork"): "idem",
+        ("run.py", "code"): "o leitor do Code e o modo de sessão do juiz: fase 4 (STATUS.md, A_CONFIRMAR)",
+        ("run.py", "Skill"): "idem",
+        ("run.py", "<command-name>\\s*/bep:[a-z]"): "idem",
+        ("run.py", "a pasta das transcrições do Code (uma subpasta por projeto)"): "idem (a ajuda do leitor do Code)",
         # crítica da fase 7: o nome só de letras dentro de uma frase passou a contar. Estes são verbos em português que
         # coincidem com o nome de uma etapa do consumidor, e não a etapa
-        ("descoberta.py", "publicar: o alerta de uma forma crítica do catálogo pede o sal"):
+        ("discovery.py", "publicar: o alerta de uma forma crítica do catálogo pede o sal"):
             "o verbo publicar, numa mensagem de erro, e não a etapa do consumidor",
-        ("fontes/sintetico.py", "diz que quer entender a análise, mas pede só para mandar o resultado pronto."):
+        ("sources/synthetic.py", "diz que quer entender a análise, mas pede só para mandar o resultado pronto."):
             "o verbo entender, num texto fictício do sintético, e não a etapa do consumidor",
         # o modo de sessão do juiz lê o degrau do sabatina.md do projeto do BEP: acoplamento real ao consumidor,
-        # anotado para a fase 4 (o modo de sessão), como o rodar.py
-        ("juiz_pessoas.py", "sabatina.md"): "o degrau do projeto no modo de sessão: fase 4 (ESTADO.md, A_CONFIRMAR)",
-        ("juiz_pessoas.py", "o modo da sessão: a pasta do projeto, de onde vem o degrau (sabatina.md); sem máscara"):
+        # anotado para a fase 4 (o modo de sessão), como o run.py
+        ("people_judge.py", "sabatina.md"): "o degrau do projeto no modo de sessão: fase 4 (STATUS.md, A_CONFIRMAR)",
+        ("people_judge.py", "o modo da sessão: a pasta do projeto, de onde vem o degrau (sabatina.md); sem máscara"):
             "idem",
     }
     # crítica da fase 7: a guarda passou a olhar o núcleo do monitoramento. Os nomes do assistente que ele traz no
-    # código (as ferramentas e as superfícies, no telemetria.py, no interface.py e no buscar.py, e o prefixo das skills
-    # do consumidor no uso.py) ficam para depois: levá-los aos perfis é uma mudança da interface do monitoramento, que o
-    # BEP também usa, e não entra nesta rodada (anotado no ESTADO.md)
+    # código (as ferramentas e as superfícies, no telemetry.py, no interface.py e no fetch.py, e o prefixo das skills
+    # do consumidor no usage.py) ficam para depois: levá-los aos perfis é uma mudança da interface do monitoramento, que o
+    # BEP também usa, e não entra nesta rodada (anotado no STATUS.md)
     _MONITORAMENTO = "nome do assistente no núcleo do monitoramento: fica para depois (crítica da fase 7, anotado)"
     for _c in ("Agent", "AskUserQuestion", "Edit", "Glob", "Grep", "MultiEdit", "Read", "Skill", "Task", "Write",
                "code", "cowork", "file_path", "mcp__", "); NÃO CONFIRMADO no Cowork"):
-        EXCECOES[("../monitoramento/telemetria.py", _c)] = _MONITORAMENTO
-    for _a in ("interface.py", "buscar.py"):
+        EXCECOES[("../monitoring/telemetry.py", _c)] = _MONITORAMENTO
+    for _a in ("interface.py", "fetch.py"):
         for _c in ("code", "cowork"):
-            EXCECOES[(f"../monitoramento/{_a}", _c)] = _MONITORAMENTO
-    EXCECOES[("../monitoramento/uso.py", "bep:")] = _MONITORAMENTO
+            EXCECOES[(f"../monitoring/{_a}", _c)] = _MONITORAMENTO
+    EXCECOES[("../monitoring/usage.py", "bep:")] = _MONITORAMENTO
     del _a, _c
 
     def nomes(self) -> set[str]:
@@ -322,8 +322,8 @@ class Guarda(unittest.TestCase):
                 for ops in ASSISTENTE["content_options"][lado].values() for o in ops}
 
     def nucleo(self) -> list[Path]:
-        """O núcleo de `plataforma/pessoas/` e, desde a crítica da fase 7, o de `plataforma/monitoramento/` (a pasta
-        `adaptadores/` de cada um fica de fora), com o caminho relativo a `plataforma/pessoas/` (`../monitoramento/x`)."""
+        """O núcleo de `platform/people/` e, desde a crítica da fase 7, o de `platform/monitoring/` (a pasta
+        `adapters/` de cada um fica de fora), com o caminho relativo a `platform/people/` (`../monitoring/x`)."""
         saida = []
         for raiz in (PESSOAS, MONITORAMENTO):
             saida += [p for p in raiz.rglob("*.py") if "__pycache__" not in p.parts
@@ -371,9 +371,9 @@ class Guarda(unittest.TestCase):
         self.assertEqual(len(self._achados_de("x.py", ("otlpContentCapture com userPrompts", "Read", "ler",
                                                        "OTEL_LOG_ASSISTANT_RESPONSES=1"))), 3)
         nucleo = {self._rotulo(p) for p in self.nucleo()}
-        self.assertTrue({"contrato.py", "juiz_pessoas.py", "juiz_comum.py", "descoberta.py", "fontes/sonda.py",
-                         "../monitoramento/interface.py", "../monitoramento/telemetria.py"} <= nucleo)
-        self.assertFalse(any(n.startswith("adaptadores/") or n.startswith("../monitoramento/adaptadores/")
+        self.assertTrue({"contract.py", "people_judge.py", "judge_common.py", "discovery.py", "sources/probe.py",
+                         "../monitoring/interface.py", "../monitoring/telemetry.py"} <= nucleo)
+        self.assertFalse(any(n.startswith("adapters/") or n.startswith("../monitoring/adapters/")
                              for n in nucleo))
 
     def test_a_guarda_pega_o_nome_dentro_da_frase(self):

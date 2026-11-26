@@ -1,5 +1,5 @@
 """M26, 3b: a semântica das tabelas de pessoas inteira (D64, D-P23) e o que cada medida não mede (D-P17). A cobertura
-fina (chave, relações, a ordem das colunas) é do `semantica.conferir`, que o `test_m26_tabelas_pessoas` exercita; aqui
+fina (chave, relações, a ordem das colunas) é do `semantics.conferir`, que o `test_m26_tabelas_pessoas` exercita; aqui
 ficam a lista inteira, os dois idiomas e as medidas. Nada de rede, nada de relógio."""
 
 from __future__ import annotations
@@ -10,14 +10,14 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(RAIZ / "plataforma" / "pessoas"))
+sys.path.insert(0, str(RAIZ / "platform" / "people"))
 
-import semantica  # noqa: E402
-import tabelas_pessoas as tp  # noqa: E402
+import semantics as semantica  # noqa: E402
+import people_tables as tp  # noqa: E402
 
 SEM = semantica.load()
-GRUPOS = {"individuais.json": tp.INDIVIDUAL + tp.DISCOVERY_INDIVIDUAL, "agregados.json": tp.AGGREGATE,
-          "controle.json": tp.CONTROL, "descoberta.json": tp.DISCOVERY}
+GRUPOS = {"individual.json": tp.INDIVIDUAL + tp.DISCOVERY_INDIVIDUAL, "aggregate.json": tp.AGGREGATE,
+          "control.json": tp.CONTROL, "discovery.json": tp.DISCOVERY}
 # onde há medida: os agregados da empresa, o nível observado e a contagem por variação da descoberta (D122); as de
 # controle contam a carga, não a pessoa
 COM_MEDIDA = tp.COMPANY + ("person_level", "new_behavior_variation")
@@ -46,7 +46,7 @@ class Inteira(unittest.TestCase):
     def test_as_do_3b_estao_la(self):
         for nome in ("deletion_log", "individual_access_log",
                      "load_cost"):
-            self.assertEqual(SEM["object_file"][nome], "controle.json", nome)
+            self.assertEqual(SEM["object_file"][nome], "control.json", nome)
         # 2026-11-25: sem aceite, a `person` leva o início da observação, e nenhuma coluna do aceite
         self.assertIn("observed_since", SEM["objects"]["person"]["columns"])
         self.assertFalse([c for c in SEM["objects"]["person"]["columns"] if "aceite" in c or "revogado" in c])
@@ -62,7 +62,7 @@ class Inteira(unittest.TestCase):
 
     def test_d122_a_variacao_traz_o_en_e_as_relacoes(self):
         peca = SEM["objects"]["new_behavior_variation"]
-        self.assertEqual(SEM["object_file"]["new_behavior_variation"], "descoberta.json")
+        self.assertEqual(SEM["object_file"]["new_behavior_variation"], "discovery.json")
         for onde, t in textos(peca):
             with self.subTest(onde):
                 self.assertTrue(semantica.text(t, "en").strip())

@@ -44,7 +44,7 @@ Two paths come out of the same conversations:
 1. **Do people follow the good practices?** Every conversation is assessed against the 10 practices. The dashboard shows the percentage by area, the 3-month trend, and what to do now.
 2. **What do they do that we do not know yet?** A sample is read by agents that do not see the list, so they do not look only for what is already known. What repeats across several people becomes a *new behavior*, and the enablement team decides whether it joins the list.
 
-A presentation version, with the PT | EN button, is in [`docs/como-funciona.html`](docs/como-funciona.html) (download it and open it in the browser).
+A presentation version, with the PT | EN button, is in [`docs/how-it-works.html`](docs/how-it-works.html) (download it and open it in the browser).
 
 ## The 10 good practices
 
@@ -55,7 +55,7 @@ A presentation version, with the PT | EN button, is in [`docs/como-funciona.html
 | **Delegating with care** | Follows long tasks step by step · Does not expose sensitive data · Reuses what already worked |
 | **Staying in control** | Uses AI to learn, not just to get the answer · Reviews before the AI sends or changes something |
 
-The definition of each one, with the assessment rules, is in [`plataforma/pessoas/catalogo/CATALOGO.md`](plataforma/pessoas/catalogo/CATALOGO.md).
+The definition of each one, with the assessment rules, is in [`platform/people/catalog/CATALOG.md`](platform/people/catalog/CATALOG.md).
 
 ## Privacy
 
@@ -76,7 +76,7 @@ The definition of each one, with the assessment rules, is in [`plataforma/pessoa
 
 **It has not yet been set up with real telemetry.** Everything passes the tests with fictitious data, but the first real setup will find rough edges. That is the idea: whoever sets it up reports what got stuck and opens a PR, and the framework gets smoother with each company (see [Contributing](#contributing)).
 
-The details, with what is still to be decided, are in [`ESTADO.md`](ESTADO.md).
+The details, with what is still to be decided, are in [`STATUS.md`](STATUS.md).
 
 ---
 
@@ -101,7 +101,7 @@ Requires Python 3.9 or newer; standard library only.
 ```
 git clone https://github.com/techindicium/behaviors-framework.git
 cd behaviors-framework
-python -I skills/configurar/scripts/verificar.py verify
+python -I skills/configure/scripts/verify.py verify
 ```
 
 The demo uses a fictitious person, conversation and evaluator, and nothing leaves the machine. It shows the whole path: collection, masking, assessment and consolidation.
@@ -116,15 +116,15 @@ python -I -m unittest discover -s testes -t testes
 
 Open your AI coding assistant in the repository folder and ask:
 
-> Read `skills/configurar/SKILL.md` and guide me through the setup.
+> Read `skills/configure/SKILL.md` and guide me through the setup.
 
-The skill guides eight steps, one at a time: the language and the data platform; the identity and the secret store; the telemetry; the model; the roster; the mask; the job; and the dashboard. At the end, it runs an end-to-end check. The configuration lives in `instalacao/local/`, outside git. Secrets never go through the conversation: you store them in the secret store, in a separate terminal.
+The skill guides eight steps, one at a time: the language and the data platform; the identity and the secret store; the telemetry; the model; the roster; the mask; the job; and the dashboard. At the end, it runs an end-to-end check. The configuration lives in `installation/local/`, outside git. Secrets never go through the conversation: you store them in the secret store, in a separate terminal.
 
-The admin guide, with deployment, deletion and retention, is in [`instalacao/GUIA.md`](instalacao/GUIA.md). The dashboard has its own step-by-step in [`painel/README.md`](painel/README.md).
+The admin guide, with deployment, deletion and retention, is in [`installation/GUIDE.md`](installation/GUIDE.md). The dashboard has its own step-by-step in [`dashboard/README.md`](dashboard/README.md).
 
 ### 3. Create a new behavior
 
-When the enablement team approves a new behavior, or wants to propose one, the skill [`skills/construir-behavior/SKILL.md`](skills/construir-behavior/SKILL.md) takes it from proposal to catalog, with calibration.
+When the enablement team approves a new behavior, or wants to propose one, the skill [`skills/build-behavior/SKILL.md`](skills/build-behavior/SKILL.md) takes it from proposal to catalog, with calibration.
 
 ### 4. When something gets stuck
 
@@ -144,14 +144,14 @@ The step-by-step, with what to run before the PR, is in [`CONTRIBUTING.md`](CONT
 
 | Folder | What |
 |---|---|
-| `plataforma/pessoas/` | the core: the catalog (10 behaviors), the mask, the evaluator, the discovery of new behaviors, the tables with the semantic layer, suppression and the job. The table format is in `FORMATO.md` |
-| `plataforma/monitoramento/` | reading the telemetry, with one adapter per source (the file export, the generic one driven by a mapping, the model-tracing one) |
-| `painel/` | the company dashboard and the ready-made queries |
-| `skills/` | `configurar` and `construir-behavior` |
-| `instalacao/` | the admin guide and an example deployment on a data platform |
-| `medidor/` | measuring the evaluator against a constructed answer key |
-| `esquemas/` | the formats of what comes from outside (from a plugin that consumes the framework) |
-| `referencias/agent-behavior/` | the specification of the behavior format and the validator |
+| `platform/people/` | the core: the catalog (10 behaviors), the mask, the evaluator, the discovery of new behaviors, the tables with the semantic layer, suppression and the job. The table format is in `FORMAT.md` |
+| `platform/monitoring/` | reading the telemetry, with one adapter per source (the file export, the generic one driven by a mapping, the model-tracing one) |
+| `dashboard/` | the company dashboard and the ready-made queries |
+| `skills/` | `configure` and `build-behavior` |
+| `installation/` | the admin guide and an example deployment on a data platform |
+| `meter/` | measuring the evaluator against a constructed answer key |
+| `schemas/` | the formats of what comes from outside (from a plugin that consumes the framework) |
+| `references/agent-behavior/` | the specification of the behavior format and the validator |
 | `docs/` | the diagram for presenting |
 | `testes/` | the test suite, with fictitious data only |
 
@@ -159,7 +159,7 @@ The step-by-step, with what to run before the PR, is in [`CONTRIBUTING.md`](CONT
 
 - **No real data in git:** no names, no e-mails, no values, no conversations. The tests and the answer key are constructed.
 - **No tools in the core:** a tool's name only appears in its adapter.
-- **Every table is born with a semantic layer:** grain, key, relationships and the description of each column (`plataforma/pessoas/semantica/`).
+- **Every table is born with a semantic layer:** grain, key, relationships and the description of each column (`platform/people/semantics/`).
 - **The salt and the secrets never appear:** not in logs, not in output, not in tests.
 
 ## Who uses it
@@ -168,4 +168,4 @@ It is the single source of the module. A plugin that uses it (such as the BEP) c
 
 ## License of what came from outside
 
-The Agent Behavior specification, in `referencias/agent-behavior/especificacao/`, belongs to the `braintrustdata/agentbehavior` project, under Apache 2.0. The origin, the commit and the license are there.
+The Agent Behavior specification, in `references/agent-behavior/especificacao/`, belongs to the `braintrustdata/agentbehavior` project, under Apache 2.0. The origin, the commit and the license are there.

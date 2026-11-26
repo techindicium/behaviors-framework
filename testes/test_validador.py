@@ -1,4 +1,4 @@
-"""O validador do formato Agent Behavior (`referencias/agent-behavior/validador/validar_behaviors.py`).
+"""O validador do formato Agent Behavior (`references/agent-behavior/validator/validate_behaviors.py`).
 
 Veio do BEP com o histórico (M07, M08; D119): a classe `Validador` é a de lá, que confere cada violação da especificação
 com o código da CLI oficial. `CatalogoPassa` é daqui: todo behavior do catálogo de pessoas passa pelo validador.
@@ -13,10 +13,10 @@ from pathlib import Path
 
 from apoio import RAIZ
 
-sys.path.insert(0, str(RAIZ / "referencias" / "agent-behavior" / "validador"))
-import validar_behaviors as vb  # noqa: E402
+sys.path.insert(0, str(RAIZ / "references" / "agent-behavior" / "validator"))
+import validate_behaviors as vb  # noqa: E402
 
-CATALOGO = RAIZ / "plataforma" / "pessoas" / "catalogo"
+CATALOGO = RAIZ / "platform" / "people" / "catalog"
 # o catálogo de pessoas não fica em .agents/behaviors/; esse é o único diagnóstico que não vale para ele
 LUGAR_DA_PASTA = "behavior-directory-location-invalid"
 

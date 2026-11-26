@@ -1,4 +1,4 @@
-"""M26, frente 3c: a guarda de privacidade dos agregados da empresa (`agregados.py`; painel §2.4). Nenhuma célula com
+"""M26, frente 3c: a guarda de privacidade dos agregados da empresa (`aggregates.py`; painel §2.4). Nenhuma célula com
 número tem menos de 5 pessoas elegíveis; `outros_times` fecha a conta; as contagens vão em faixa; `pessoas_no_cadastro`
 só na empresa; nenhuma tabela da empresa tem `pessoa_id` nem valor de 64 hexadecimais; o behavior em calibração sem
 número; a medida é por pessoa (quem conversa muito não muda o número); o teto de 10; as frentes recusam campo fora da
@@ -19,16 +19,16 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import agregados  # noqa: E402
-import catalogo  # noqa: E402
-import contrato  # noqa: E402
+import aggregates as agregados  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import contract as contrato  # noqa: E402
 import job  # noqa: E402
-import tabelas_pessoas as tp  # noqa: E402
-from adaptadores import sqlite  # noqa: E402
-from fontes import sintetico  # noqa: E402
+import people_tables as tp  # noqa: E402
+from adapters import sqlite  # noqa: E402
+from sources import synthetic as sintetico  # noqa: E402
 
 AGORA = "2026-12-01T06:00:00Z"
 MES = "2026-11"
@@ -546,7 +546,7 @@ class Subtracao(unittest.TestCase):
         self.assertEqual(nivel[("time-a", "sem_evidencia")]["suppression_reason"], "complementar")
         self.assertFalse(nivel[("time-b", "sem_evidencia")]["suppressed"])
         self.conferir_cadeia(nivel, self.contagem(quantos))
-        import painel
+        import training_dashboard as painel
         self.assertEqual(painel._people("0"), painel.T("pessoas.nenhuma"))
         self.assertEqual(painel._people("0")["pt"], "nenhuma pessoa")
 
@@ -633,11 +633,11 @@ class MotivoPublicado(unittest.TestCase):
 
     def test_a_semantica_e_o_painel_nao_dizem_menos_de_5(self):
         raiz = Path(agregados.__file__).resolve().parent
-        for arquivo in (raiz / "semantica" / "agregados.json", raiz / "painel.py"):
+        for arquivo in (raiz / "semantics" / "aggregate.json", raiz / "training_dashboard.py"):
             texto = arquivo.read_text(encoding="utf-8")
             for proibido in ("menos de 5", "fewer than 5", "menos_de_k", "complementar"):
                 self.assertNotIn(proibido, texto, (arquivo.name, proibido))
-        sem = json.loads((raiz / "semantica" / "agregados.json").read_text(encoding="utf-8"))
+        sem = json.loads((raiz / "semantics" / "aggregate.json").read_text(encoding="utf-8"))
         self.assertIn(agregados.PROTECTION, json.dumps(sem, ensure_ascii=False))
 
 

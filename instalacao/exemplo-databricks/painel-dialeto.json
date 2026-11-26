@@ -1,9 +1,0 @@
-{
- "format": "dashboard-dialect/1",
- "note": "O dialeto SQL do painel nesta plataforma de dados (o exemplo de implantação). As consultas de painel/consultas/ são SQL padrão; o montar.py aplica aqui o que esta plataforma pede de diferente: o nome em três partes (catálogo, schema, tabela), que já é o padrão das consultas, e o LIMIT no lugar do FETCH FIRST. Os filtros {{nome}} ficam como estão: quem os preenche é o assistente de dados. Uso: python -I painel/montar.py queries --catalog <catalogo> --schema <schema> --output <pasta fora do git> --dialect instalacao/exemplo-databricks/painel-dialeto.json",
- "platform": "Databricks SQL",
- "prefix": "{catalog}.{schema}",
- "replacements": [
-  {"from": "FETCH FIRST (\\d+) ROWS ONLY", "to": "LIMIT \\1"}
- ]
-}

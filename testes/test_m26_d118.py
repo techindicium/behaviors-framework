@@ -15,18 +15,18 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import contrato  # noqa: E402
-import descoberta  # noqa: E402
-import descoberta_sintetica as ds  # noqa: E402
+import contract as contrato  # noqa: E402
+import discovery as descoberta  # noqa: E402
+import synthetic_discovery as ds  # noqa: E402
 import job  # noqa: E402
-import mascara  # noqa: E402
-import semantica  # noqa: E402
-import tabelas_pessoas as tp  # noqa: E402
-from adaptadores import sqlite  # noqa: E402
-from fontes import sintetico  # noqa: E402
+import mask as mascara  # noqa: E402
+import semantics as semantica  # noqa: E402
+import people_tables as tp  # noqa: E402
+from adapters import sqlite  # noqa: E402
+from sources import synthetic as sintetico  # noqa: E402
 
 AGORA = "2026-11-30T09:00:00Z"
 EM = "2026-11-30"

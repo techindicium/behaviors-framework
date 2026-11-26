@@ -1,4 +1,4 @@
-"""F3 do juiz novo (D55): o adaptador de exemplo (`plataforma/monitoramento/adaptadores/langfuse.py`) contra um
+"""F3 do juiz novo (D55): o adaptador de exemplo (`platform/monitoring/adapters/langfuse.py`) contra um
 servidor dublê local (`http.server` numa thread, em 127.0.0.1). Nenhuma ferramenta real; a credencial é de mentira e
 vem do ambiente por nomes de variável próprios do teste.
 
@@ -25,11 +25,11 @@ from urllib.parse import parse_qs, urlparse
 
 from apoio import RAIZ
 
-PLATAFORMA = RAIZ / "plataforma"
+PLATAFORMA = RAIZ / "platform"
 sys.path.insert(0, str(PLATAFORMA))
-from monitoramento import fetch_conversation, to_jsonl  # noqa: E402
-from monitoramento.adaptadores import langfuse  # noqa: E402
-from monitoramento.interface import AuthenticationError, MalformedResponse, SourceError  # noqa: E402
+from monitoring import fetch_conversation, to_jsonl  # noqa: E402
+from monitoring.adapters import langfuse  # noqa: E402
+from monitoring.interface import AuthenticationError, MalformedResponse, SourceError  # noqa: E402
 
 S = "7d2e9c41-5a3b-4f80-9e16-2b4c8d0a6e73"
 INI, FIM = "2026-11-21T10:00:00Z", "2026-11-21T12:00:00Z"
@@ -151,7 +151,7 @@ class SessaoAchada(ComDuble):
         r = self.buscar()
         self.assertEqual([e["type"] for e in r["events"]], [
             "mensagem_pessoa", "mensagem_condutor", "ferramenta", "ferramenta_resultado", "mensagem_condutor"])
-        self.assertEqual(r["level"], "N3", "sem subagente pedido, a conversa está completa (FORMATO.md)")
+        self.assertEqual(r["level"], "N3", "sem subagente pedido, a conversa está completa (FORMAT.md)")
         self.assertEqual(r["missing"], [])
         self.assertEqual(r["events"][0]["source"], {"line": None, "uuid": "t1/o1"})
         self.assertEqual(r["header"]["origin"]["reader"], "monitoramento:langfuse")
@@ -321,7 +321,7 @@ class ForaDoFormato(ComDuble):
 
 
 class LinhaDeComando(ComDuble):
-    SCRIPT = PLATAFORMA / "monitoramento" / "buscar.py"
+    SCRIPT = PLATAFORMA / "monitoring" / "fetch.py"
 
     def rodar(self, *args, **amb):
         env = {**os.environ, "LANGFUSE_PUBLIC_KEY": PUB, "LANGFUSE_SECRET_KEY": SEC,

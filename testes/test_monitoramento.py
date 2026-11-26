@@ -1,4 +1,4 @@
-"""F3 do juiz novo (D55): o núcleo agnóstico do módulo de conexão com monitoramento (`plataforma/monitoramento/`).
+"""F3 do juiz novo (D55): o núcleo agnóstico do módulo de conexão com monitoramento (`platform/monitoring/`).
 
 Os registros entram por uma fonte de mentira (sem rede); o adaptador de exemplo, com o servidor dublê, está em
 `test_monitoramento_adaptador.py`. O formato de saída é o `conversation/1` da F1 (`ferramentas/juiz_medidor/FORMATO.md`,
@@ -17,16 +17,16 @@ from datetime import datetime, timezone
 
 from apoio import RAIZ
 
-PLATAFORMA = RAIZ / "plataforma"
-MODULO = PLATAFORMA / "monitoramento"
+PLATAFORMA = RAIZ / "platform"
+MODULO = PLATAFORMA / "monitoring"
 sys.path.insert(0, str(PLATAFORMA))
-from monitoramento import interface, telemetria  # noqa: E402
-from monitoramento.interface import MalformedResponse, fetch_conversation, to_jsonl  # noqa: E402
+from monitoring import interface, telemetry as telemetria  # noqa: E402
+from monitoring.interface import MalformedResponse, fetch_conversation, to_jsonl  # noqa: E402
 
 S = "3f1c0a52-9b7e-4d21-8c55-0e6a7b9d2f10"
 INI, FIM = "2026-11-20T13:00:00Z", "2026-11-20T15:00:00Z"
 SUB = "agente-sub-01"
-# Os tipos do `conversation/1` (FORMATO.md da F1): os do diário da V1 e os novos.
+# Os tipos do `conversation/1` (FORMAT.md da F1): os do diário da V1 e os novos.
 TIPOS_CONVERSA = {"mensagem_pessoa", "mensagem_condutor", "ferramenta", "ferramenta_falhou", "skill", "agente_inicio",
                   "agente_fim", "pensamento", "widget_pergunta", "ferramenta_resultado", "notificacao"}
 COMUNS = ("id", "type", "at", "agent", "agent_id", "shown", "source")
@@ -511,7 +511,7 @@ class Ciclo1Menores(unittest.TestCase):
                 self.assertEqual([e["text"] for e in r["events"] if e["type"] == "mensagem_condutor"], [texto])
 
 
-# A tabela "Lista fechada dos códigos de `faltou`" do FORMATO.md da F1 (0f08615), copiada: código -> efeito.
+# A tabela "Lista fechada dos códigos de `faltou`" do FORMAT.md da F1 (0f08615), copiada: código -> efeito.
 TABELA_FORMATO = {
     "sem_conteudo": "N1", "falas_da_pessoa_sem_texto": "N1", "respostas_sem_texto": "N1", "conteudo_redigido": "N1",
     "resposta_do_widget_ausente": "N1", "widget_sem_perguntas": "N1", "sem_falas_da_pessoa": "N1",
@@ -522,7 +522,7 @@ TABELA_FORMATO = {
     "sem_resultado_de_ferramenta": "conta", "nome_generico": "conta", "conteudo_cortado": "conta",
     "entrada_de_subagente": "conta", "registros_sem_sessao": "conta", "registros_de_outra_sessao": "conta",
     "superficie_desconhecida": "conta"}
-FORMATO_NA_JUNCAO = RAIZ / "medidor" / "FORMATO.md"  # D119: o contrato conversation/1 veio junto
+FORMATO_NA_JUNCAO = RAIZ / "meter" / "FORMAT.md"  # D119: o contrato conversation/1 veio junto
 
 
 def tabela_do_codigo() -> dict:
@@ -537,7 +537,7 @@ def tabela_do_formato(texto: str) -> dict:
 
 
 class Ciclo2Formato(unittest.TestCase):
-    """O alinhamento ao FORMATO.md final da F1 (0f08615): `faltou` no cabeçalho, códigos da lista fechada, fala
+    """O alinhamento ao FORMAT.md final da F1 (0f08615): `faltou` no cabeçalho, códigos da lista fechada, fala
     cortada."""
 
     def test_a_tabela_do_codigo_e_a_do_formato(self):
@@ -545,7 +545,7 @@ class Ciclo2Formato(unittest.TestCase):
         self.assertEqual(len(telemetria.MISSING_CODES), len(set(telemetria.MISSING_CODES)))
 
     def test_a_tabela_do_arquivo_quando_ele_esta_na_arvore(self):
-        # Na `juiz-novo`, o FORMATO.md da F1 e este módulo estão juntos: a tabela do arquivo prende o código. Nesta
+        # Na `juiz-novo`, o FORMAT.md da F1 e este módulo estão juntos: a tabela do arquivo prende o código. Nesta
         # branch o arquivo não existe, e vale a cópia acima.
         if FORMATO_NA_JUNCAO.is_file():
             self.assertEqual(tabela_do_formato(FORMATO_NA_JUNCAO.read_text(encoding="utf-8")), tabela_do_codigo())
@@ -596,14 +596,14 @@ class Lugar(unittest.TestCase):
 
     def test_nenhum_nome_de_ferramenta_fora_dos_adaptadores(self):
         fora = [p.relative_to(RAIZ).as_posix() for p in self.fontes()
-                if not (p.parent.name == "adaptadores" and p.name != "__init__.py")
+                if not (p.parent.name == "adapters" and p.name != "__init__.py")
                 and FERRAMENTAS.search(p.read_text(encoding="utf-8"))]
         self.assertEqual(fora, [])
-        self.assertTrue((MODULO / "adaptadores" / "langfuse.py").is_file(), "o adaptador de exemplo existe")
+        self.assertTrue((MODULO / "adapters" / "langfuse.py").is_file(), "o adaptador de exemplo existe")
 
     def test_so_biblioteca_padrao(self):
         permitidos = {"__future__", "argparse", "base64", "datetime", "fnmatch", "importlib", "json", "os", "re", "sys",
-                      "urllib", "pathlib", "monitoramento"}
+                      "urllib", "pathlib", "monitoring"}
         for p in self.fontes():
             for no in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
                 nomes = [a.name for a in no.names] if isinstance(no, ast.Import) else \
@@ -614,11 +614,11 @@ class Lugar(unittest.TestCase):
     def test_nao_le_arquivo_nem_escreve_log(self):
         """O núcleo não lê arquivo. Fase 3: os adaptadores de arquivo (`generico`, `otlp_arquivo`) leem a pasta de
         eventos que a configuração lhes dá, e só eles; nenhum escreve, loga, imprime ou lê credencial."""
-        leem_arquivo = {"generico.py", "otlp_arquivo.py"}
+        leem_arquivo = {"generic.py", "otlp_file.py"}
         for p in self.fontes():
             texto = p.read_text(encoding="utf-8")
             codigo = re.sub(r'"""[\s\S]*?"""', "", texto)
-            leitura = () if p.name in leem_arquivo and p.parent.name == "adaptadores" else \
+            leitura = () if p.name in leem_arquivo and p.parent.name == "adapters" else \
                 (r"(?<![.\w])open\(", r"read_text", r"read_bytes")
             for proibido in leitura + (r"write_text", r"write_bytes", r"\blogging\b", r"\bprint\(", r"dotenv",
                                        r"\.env\b", r"\bgetpass\b", r"(?<![.\w])open\("):

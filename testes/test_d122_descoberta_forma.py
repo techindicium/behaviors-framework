@@ -1,6 +1,6 @@
 """D122 e a junção de 2026-11-25: a `new_behavior_variation`, a descrição e a contagem de cada variação de um behavior
 novo, por mês e na janela, com a supressão na escrita, e os meses fechados congelados. Só dados inventados; nada de
-rede nem de relógio. A álgebra lê as linhas nos nomes de dentro (`descoberta.from_table`).
+rede nem de relógio. A álgebra lê as linhas nos nomes de dentro (`discovery.from_table`).
 
 O que se prova, com k = 3 e k = 5:
 - **nenhuma combinação recupera a célula escondida:** com as linhas publicadas e o que a `new_behavior` já publica (o
@@ -27,12 +27,12 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import descoberta as d  # noqa: E402
-import tabelas_pessoas as tp  # noqa: E402
-from adaptadores import sqlite  # noqa: E402
+import discovery as d  # noqa: E402
+import people_tables as tp  # noqa: E402
+from adapters import sqlite  # noqa: E402
 
 EM = "2026-10-20T03:00:00Z"
 MESES = ("2026-07-01", "2026-08-01", "2026-09-01", "2026-10-01")
@@ -336,7 +336,7 @@ class NadaReabre(unittest.TestCase):
 
     def test_a_guarda_pega_a_soma_sem_a_supressao_complementar(self):
         """Sem a complementar, a mesma conta reabre a forma escondida e o mês escondido: o teste não é vazio."""
-        with mock.patch.object(d.agregados, "_complement", lambda *a, **kw: None):
+        with mock.patch.object(d.aggregates, "_complement", lambda *a, **kw: None):
             for nome, rotulo, recorte, mes in (("uma_forma_escondida", v(1), "janela", None),
                                                ("um_mes_escondido", G, "mes", MESES[1])):
                 with self.subTest(nome):

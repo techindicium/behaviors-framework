@@ -1,4 +1,4 @@
-"""M26, frente 3a: as fontes de conversas (`fontes/interface.py`, `fontes/telemetria.py`; arquitetura §2.2).
+"""M26, frente 3a: as fontes de conversas (`sources/interface.py`, `sources/telemetry.py`; arquitetura §2.2).
 
 - todo adaptador da pasta declara `NAME`, `TYPE` e `FILTERS_BY_USER`;
 - `list_sessions` só devolve as identidades da lista;
@@ -22,14 +22,14 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import cadastro  # noqa: E402
-import contrato  # noqa: E402
-import mascara  # noqa: E402
-from fontes import interface  # noqa: E402
-from fontes import arquivo, telemetria  # noqa: E402
+import roster as cadastro  # noqa: E402
+import contract as contrato  # noqa: E402
+import mask as mascara  # noqa: E402
+from sources import interface  # noqa: E402
+from sources import file as arquivo, telemetry as telemetria  # noqa: E402
 
 SAL = b"sal-de-teste-das-fontes"
 EM = "2026-11-10"
@@ -97,15 +97,15 @@ class SemRede(unittest.TestCase):
 
 class Adaptadores(SemRede):
     def test_todo_adaptador_declara_as_tres_constantes(self):
-        pasta = PESSOAS / "fontes"
+        pasta = PESSOAS / "sources"
         vistos = 0
         for p in sorted(pasta.glob("*.py")):
-            if p.stem in ("__init__", "interface", "configuracao", "sonda"):  # fase 3: a montagem e a sonda
+            if p.stem in ("__init__", "interface", "config", "probe"):  # fase 3: a montagem e a sonda
                 continue
             classes = [n for n in ast.walk(ast.parse(p.read_bytes().decode("utf-8")))
                        if isinstance(n, ast.ClassDef) and n.name == "Adapter"]
             self.assertEqual(len(classes), 1, p.name)
-            mod = importlib.import_module(f"fontes.{p.stem}")
+            mod = importlib.import_module(f"sources.{p.stem}")
             interface.check_adapter(mod.Adapter)
             vistos += 1
         self.assertGreaterEqual(vistos, 3)
@@ -118,7 +118,7 @@ class Adaptadores(SemRede):
                 interface.check_adapter(d)
 
     def test_reexporta_para_os_adaptadores_de_hoje(self):
-        import fontes
+        import sources as fontes
         self.assertIs(fontes.Source, interface.Source)
         self.assertIs(fontes.SourceRejected, interface.SourceRejected)
         self.assertTrue(issubclass(arquivo.Adapter, interface.Source))
@@ -388,7 +388,7 @@ class DonoEInicioDaObservacao(SemRede):
                                                {"line": 4, "reason": "antes_do_inicio"},
                                                {"line": 5, "reason": "data_ilegivel"}])
         self.assertNotIn(TEXTO_DE_B, json.dumps(resumo))
-        import tabelas_pessoas
+        import people_tables as tabelas_pessoas
         self.assertLessEqual({"antes_do_inicio", "data_ilegivel"}, set(tabelas_pessoas.REASONS))
 
     def test_a_fracao_de_segundo_de_qualquer_tamanho_se_le(self):
@@ -447,7 +447,7 @@ class DonoEInicioDaObservacao(SemRede):
                                                {"line": 3, "reason": "identidade_diferente"}])
         self.assertNotIn(TEXTO_DE_B, json.dumps(mascaradas))
         self.assertNotIn(FORA_DO_CADASTRO, json.dumps([conversas, resumo]))
-        import tabelas_pessoas
+        import people_tables as tabelas_pessoas
         self.assertIn("identidade_diferente", tabelas_pessoas.REASONS)
 
 

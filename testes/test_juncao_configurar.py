@@ -28,17 +28,17 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-SKILL = RAIZ / "skills" / "configurar"
-sys.path.insert(0, str(RAIZ / "plataforma" / "pessoas"))
-sys.path.insert(0, str(RAIZ / "plataforma"))
+SKILL = RAIZ / "skills" / "configure"
+sys.path.insert(0, str(RAIZ / "platform" / "people"))
+sys.path.insert(0, str(RAIZ / "platform"))
 sys.path.insert(0, str(SKILL / "scripts"))
 sys.path.insert(0, str(RAIZ / "testes"))
 
-import modelo as modelo_mod  # noqa: E402
-import textos  # noqa: E402
-import verificar as v  # noqa: E402
-from adaptadores import databricks_job, modelo_anthropic  # noqa: E402
-from fontes import configuracao  # noqa: E402
+import model as modelo_mod  # noqa: E402
+import texts as textos  # noqa: E402
+import verify as v  # noqa: E402
+from adapters import databricks_job, model_anthropic as modelo_anthropic  # noqa: E402
+from sources import config as configuracao  # noqa: E402
 from test_f5_configurar import pronta  # noqa: E402
 from test_m26_modelo_juiz import Transporte  # noqa: E402
 from test_monitoramento_arquivos import A, B, S1, S2, S3, log  # noqa: E402
@@ -94,7 +94,7 @@ class SemRede(unittest.TestCase):
 
     def config(self, **mudar) -> dict:
         c = pronta()
-        c["telemetry"].update(adapter="otlp_arquivo", params={"folder": str(self.eventos)})
+        c["telemetry"].update(adapter="otlp_file", params={"folder": str(self.eventos)})
         c["roster"]["file"] = "local/cadastro.json"  # relativo à pasta da configuração
         c["mask"]["local_list"] = "local/lista.json"
         for chave, valor in mudar.items():
@@ -143,7 +143,7 @@ class VerificarReal(SemRede):
             {"s": "sessao-g-1", "p": A, "h": f"2026-11-20T10:0{n}:00Z", "r": papeis[n], "t": FALAS[n]}
             for n in range(3)])
         c = self.config()
-        c["telemetry"] = {"adapter": "generico", "params": {"folder": str(self.eventos)},
+        c["telemetry"] = {"adapter": "generic", "params": {"folder": str(self.eventos)},
                           "mapping": "mapa.json"}
         self.assertEqual(v.check_config(c)[0], [])
         # achado da junção: sem a superfície no mapeamento, a conversa não fica no formato do juiz
@@ -269,7 +269,7 @@ class VerificarReal(SemRede):
 
     def test_a_telemetria_recusada_e_o_cadastro_ilegivel(self):
         c = self.config()
-        c["telemetry"] = {"adapter": "otlp_arquivo", "params": {"folder": str(self.eventos), "outro": 1}}
+        c["telemetry"] = {"adapter": "otlp_file", "params": {"folder": str(self.eventos), "outro": 1}}
         codigo, linhas = self.verificar(c)
         self.assertEqual(codigo, 1)
         self.assertTrue(linhas[-2].startswith("1. Telemetria:"), linhas)
@@ -305,7 +305,7 @@ class JuizPelaContaDaEmpresa(SemRede):
                     self.assertNotIn(v.DEMO_IDENTITY, pedido)
 
     def test_pela_chave_modelo_da_configuracao(self):
-        """O adaptador do provedor, montado pela configuração (`modelo.connect`), com o dublê do HTTP: o token só no
+        """O adaptador do provedor, montado pela configuração (`model.connect`), com o dublê do HTTP: o token só no
         cabeçalho, nunca na saída."""
         vistos = []
 
@@ -369,15 +369,15 @@ class ParaJob(SemRede):
                 "roles": {"pessoa": ["u"], "ia": ["a"]}}
         (self.tmp / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
         c = self.com_modelo()
-        c["telemetry"] = {"adapter": "generico", "params": {"folder": "/volume-ficticio/eventos"},
+        c["telemetry"] = {"adapter": "generic", "params": {"folder": "/volume-ficticio/eventos"},
                           "mapping": "mapa.json"}
         self.assertEqual(v.check_config(c), ([], []))
         s = v.for_job(c, self.tmp)
         self.assertEqual(s["telemetry_file"], {
             "path": "/volume-ficticio/telemetria.json",
-            "content": {"adapter": "generico", "params": {"folder": "/volume-ficticio/eventos"},
+            "content": {"adapter": "generic", "params": {"folder": "/volume-ficticio/eventos"},
                          "mapping": mapa}})
-        self.assertEqual(configuracao.check(s["telemetry_file"]["content"])["adapter"], "generico")
+        self.assertEqual(configuracao.check(s["telemetry_file"]["content"])["adapter"], "generic")
         self.assertEqual(s["model_file"], {"path": "/volume-ficticio/modelo.json", "content": c["model"]})
         self.assertEqual(modelo_mod.check_config(s["model_file"]["content"])["mode"], "api")
         self.assertEqual(s["roster_file"], {"path": "/volume-ficticio/cadastro.json",
@@ -431,7 +431,7 @@ class ParaJob(SemRede):
 
     def test_o_mapeamento_que_nao_se_le(self):
         c = self.config()
-        c["telemetry"] = {"adapter": "generico", "params": {}, "mapping": "nao-existe.json"}
+        c["telemetry"] = {"adapter": "generic", "params": {}, "mapping": "nao-existe.json"}
         arq = self.tmp / "c.json"
         arq.write_bytes(json.dumps(c).encode("utf-8"))
         saida = io.StringIO()
@@ -524,7 +524,7 @@ class PontoDeEntradaDoJob(SemRede):
         self.assertEqual(r, {"failure": "ler a lista local: ValueError"})
 
     def test_o_bundle(self):
-        t = (RAIZ / "instalacao" / "exemplo-databricks" / "databricks.yml").read_bytes().decode("utf-8")
+        t = (RAIZ / "installation" / "example-databricks" / "databricks.yml").read_bytes().decode("utf-8")
         t = t.replace("\r\n", "\n")
         for nome in ("model", "model_key", "roster", "telemetry", "local_list"):
             self.assertRegex(t, rf"\n  {nome}:\n\s+description: .+\n\s+default: \"\"\n")

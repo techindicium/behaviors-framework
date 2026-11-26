@@ -27,13 +27,13 @@ import test_m26_job_juiz as tj
 from test_m26_job import CINCO, Base, Cadastro, pessoa, sessao
 from test_m26_job_descoberta import Base as BaseDaDescoberta
 
-import descoberta as d  # noqa: E402
+import discovery as d  # noqa: E402
 import job  # noqa: E402
-import juiz_pessoas as jp  # noqa: E402
-import modelo as modelo_mod  # noqa: E402
-import modelo_juiz  # noqa: E402
-import tabelas_pessoas  # noqa: E402
-from adaptadores import databricks_job, modelo_anthropic, modelo_databricks  # noqa: E402
+import people_judge as jp  # noqa: E402
+import model as modelo_mod  # noqa: E402
+import model_judge as modelo_juiz  # noqa: E402
+import people_tables as tabelas_pessoas  # noqa: E402
+from adapters import databricks_job, model_anthropic as modelo_anthropic, model_databricks as modelo_databricks  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
 ENDPOINT = "https://exemplo.invalid/serving-endpoints/juiz/invocations"
@@ -228,7 +228,7 @@ class JuizNoJob(Base):
 
     def test_o_erro_na_tabela_do_custo_nao_soma_duas_vezes(self):
         t = tj.Transporte()
-        with mock.patch.object(job.custo_rodada, "publish",
+        with mock.patch.object(job.run_cost, "publish",
                                mock.Mock(side_effect=tabelas_pessoas.DestinationError("gravar_custo: falha de teste"))):
             with self.assertRaises(tabelas_pessoas.DestinationError):
                 self.rodar_cinco({"model": tj.API}, model=modelo_mod.Model(t, tj.VARIAVEL))
@@ -264,12 +264,12 @@ class DescobertaNoJob(BaseDaDescoberta):
         p.start()
         self.addCleanup(p.stop)
         self.enviados: list[str] = []
-        original = d.modelo_mod.judge_dossiers
+        original = d.model_mod.judge_dossiers
 
         def julgar(dossies, *a, **k):  # guarda o caminho do pedido para o dublê saber a etapa
             self._ultimo = dossies[0][1]
             return original(dossies, *a, **k)
-        p = mock.patch.object(d.modelo_mod, "judge_dossiers", julgar)
+        p = mock.patch.object(d.model_mod, "judge_dossiers", julgar)
         p.start()
         self.addCleanup(p.stop)
 
@@ -359,7 +359,7 @@ class PontoDeEntrada(unittest.TestCase):
         self.assertNotIn("discovery_token_budget", databricks_job._config(self.args(conf)))
         self.assertNotIn("discovery_token_budget",
                          databricks_job._config(self.args(conf, "--discovery-budget", "")))
-        t = (RAIZ / "instalacao" / "exemplo-databricks" / "databricks.yml").read_bytes().decode("utf-8")
+        t = (RAIZ / "installation" / "example-databricks" / "databricks.yml").read_bytes().decode("utf-8")
         t = t.replace("\r\n", "\n")
         self.assertRegex(t, r"\n  discovery_budget:\n\s+description: .+\n\s+default: \"\"\n")
         self.assertIn("- --discovery-budget\n              - ${var.discovery_budget}\n", t)

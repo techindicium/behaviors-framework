@@ -12,15 +12,15 @@ from pathlib import Path
 
 from apoio import RAIZ
 
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 FIXTURES = RAIZ / "testes" / "fixtures" / "pessoas"
 sys.path.insert(0, str(PESSOAS))
 
-import catalogo  # noqa: E402
-import contrato  # noqa: E402
-from fontes import SourceRejected  # noqa: E402
-from fontes import arquivo as fonte_arquivo  # noqa: E402
-from fontes import sintetico  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import contract as contrato  # noqa: E402
+from sources import SourceRejected  # noqa: E402
+from sources import file as fonte_arquivo  # noqa: E402
+from sources import synthetic as sintetico  # noqa: E402
 
 SAL = b"sal-de-teste-do-contrato"
 
@@ -235,10 +235,10 @@ class Consolidado(unittest.TestCase):
     def test_a_lista_de_adaptadores_bate_com_fontes(self):
         import importlib
         nomes = set()
-        for arq in sorted((PESSOAS / "fontes").glob("*.py")):
+        for arq in sorted((PESSOAS / "sources").glob("*.py")):
             # a interface (3a) não é adaptador; a configuração e a sonda (fase 3 do framework) também não
-            if arq.stem not in ("__init__", "interface", "configuracao", "sonda"):
-                nomes.add(importlib.import_module(f"fontes.{arq.stem}").Adapter.NAME)
+            if arq.stem not in ("__init__", "interface", "config", "probe"):
+                nomes.add(importlib.import_module(f"sources.{arq.stem}").Adapter.NAME)
         self.assertEqual(nomes, set(contrato.ADAPTERS))
 
     def test_regras_entre_linhas(self):

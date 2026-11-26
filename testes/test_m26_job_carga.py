@@ -18,12 +18,12 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
 import job  # noqa: E402
-import tabelas_pessoas as tp  # noqa: E402
-from adaptadores import sqlite  # noqa: E402
+import people_tables as tp  # noqa: E402
+from adapters import sqlite  # noqa: E402
 
 ENTRADA = RAIZ / "testes" / "fixtures" / "pessoas" / "consolidado-1c.jsonl"
 EM = "2026-11-30"
@@ -110,8 +110,8 @@ class Carga(unittest.TestCase):
     def test_janela_conta_pela_judged_conversation(self):
         """Retorno da orquestradora na 1c: a conversa sem ocorrência confirmada fica fora da `person_behavior_observation`, mas
         conta na janela do nível, como na sessão."""
-        import contrato
-        from fontes import sintetico
+        import contract as contrato
+        from sources import synthetic as sintetico
         linhas = sintetico.generate(5, 1)
         primeira = next(l["conversation_id"] for l in linhas if l["type"] == "conversa")
         for l in linhas:
@@ -127,8 +127,8 @@ class Carga(unittest.TestCase):
     def test_entrada_nova_retira_o_que_saiu(self):
         """C1 da 7a: retirar uma conversa ou uma pessoa é mandar a entrada sem ela. A conversa sai da
         `judged_conversation`, da `person_behavior_observation` e do nível; a pessoa que sai inteira não deixa linha."""
-        import contrato
-        from fontes import sintetico
+        import contract as contrato
+        from sources import synthetic as sintetico
         linhas = sintetico.generate(5, 2)
         conversas = [l["person_id"] for l in linhas if l["type"] == "conversa"]
         p1, p2 = sorted(set(conversas), key=lambda p: (-conversas.count(p), p))  # p1 com mais conversas
@@ -174,7 +174,7 @@ class Carga(unittest.TestCase):
         self.assertNotIn("nao-existe", erro.getvalue())
 
     def test_o_destino_da_linha_de_comando_e_um_adaptador(self):
-        """Fase 3 (nomes fora do núcleo): o destino local vem por nome, de adaptadores/; o job não importa nenhum."""
+        """Fase 3 (nomes fora do núcleo): o destino local vem por nome, de adapters/; o job não importa nenhum."""
         for errado in ("sem-dois-pontos", "nao_existe:x.db", "origem_github:x.db", ":x.db"):
             with self.subTest(errado):
                 erro = io.StringIO()
@@ -188,7 +188,7 @@ class EntradaDaPlataforma(unittest.TestCase):
     """O ponto de entrada do job na plataforma, com um executor que só anota (sem Spark)."""
 
     def test_falha_so_com_o_tipo(self):
-        from adaptadores import databricks_job
+        from adapters import databricks_job
 
         class Quebra:
             def sql(self, texto, parametros=None):
@@ -206,13 +206,13 @@ class EntradaDaPlataforma(unittest.TestCase):
                                      "plataforma recusou (RuntimeError)")
 
     def test_texto_livre_so_nao(self):
-        from adaptadores import databricks_job
+        from adapters import databricks_job
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             databricks_job.parse_args(["--catalog", "c", "--schema", "s", "--free-text", "sim"])
 
     def test_parametros_do_3b_vazios_valem_o_padrao(self):
         """O job passa o parâmetro vazio quando ninguém o preenche: vale o padrão, nunca um erro."""
-        from adaptadores import databricks, databricks_job
+        from adapters import databricks, databricks_job
         a = databricks_job.parse_args(["--catalog", "c", "--schema", "s", "--restricted", "",
                                        "--history-retention-hours", "", "--rejudge", "nao"])
         self.assertEqual(a.history_retention_hours, databricks.DEFAULT_RETENTION_HOURS)
@@ -220,7 +220,7 @@ class EntradaDaPlataforma(unittest.TestCase):
         self.assertEqual(databricks_job._config(a), {})
 
     def test_parametros_do_3b_chegam_ao_destino_e_ao_job(self):
-        from adaptadores import databricks_job
+        from adapters import databricks_job
         a = databricks_job.parse_args(["--catalog", "c", "--schema", "s", "--history-retention-hours", "720",
                                        "--cap-per-person", "3", "--conversation-budget", "40"])
         self.assertEqual(a.history_retention_hours, 720)
@@ -230,7 +230,7 @@ class EntradaDaPlataforma(unittest.TestCase):
 
     def test_parametros_do_custo(self):
         """3b-custo: vazios valem o padrão; os preços vêm de um arquivo e passam pela conferência do prices/1."""
-        from adaptadores import databricks_job
+        from adapters import databricks_job
         a = databricks_job.parse_args(["--catalog", "c", "--schema", "s", "--prices", "", "--grace-days", "",
                                        "--divergence-threshold", ""])
         self.assertEqual(databricks_job._config(a), {})

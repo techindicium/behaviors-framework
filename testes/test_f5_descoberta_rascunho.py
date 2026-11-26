@@ -17,12 +17,12 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import catalogo  # noqa: E402
-import descoberta as d  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import discovery as d  # noqa: E402
 import test_f5_candidato as fc  # noqa: E402
 import test_m26_descoberta as base  # noqa: E402
 

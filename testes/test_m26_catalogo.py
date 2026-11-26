@@ -1,4 +1,4 @@
-"""M26, frente 1a: o catálogo de behaviors de pessoas (`pessoas-v1`) em `plataforma/pessoas/`
+"""M26, frente 1a: o catálogo de behaviors de pessoas (`pessoas-v1`) em `platform/people/`
 (construcao-pmo/marcos/M26/1a-escopo.md; D76, D82, D84).
 
 Os 10 passam no validador do formato (menos o lugar da pasta) e no validador próprio dos valores fechados; a
@@ -20,14 +20,14 @@ from pathlib import Path
 
 from apoio import RAIZ
 
-PESSOAS = RAIZ / "plataforma" / "pessoas"
-VALIDADOR = RAIZ / "referencias" / "agent-behavior" / "validador" / "validar_behaviors.py"
+PESSOAS = RAIZ / "platform" / "people"
+VALIDADOR = RAIZ / "references" / "agent-behavior" / "validator" / "validate_behaviors.py"
 sys.path.insert(0, str(PESSOAS))
 
-import catalogo  # noqa: E402
-import juiz_comum  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import judge_common as juiz_comum  # noqa: E402
 
-PASTA = PESSOAS / "catalogo"
+PASTA = PESSOAS / "catalog"
 DEZ = (
     "pessoa-aponta-o-erro", "pessoa-confere-antes-de-usar", "pessoa-descreve-o-pedido",
     "pessoa-divide-e-acompanha-o-delegado", "pessoa-orienta-a-correcao", "pessoa-pede-o-porque-quando-quer-aprender",
@@ -56,14 +56,14 @@ class OsDezPassam(unittest.TestCase):
         self.assertEqual(catalogo.validate(), [])
 
     def test_validador_do_formato_so_reclama_do_lugar(self):
-        self.assertIs(catalogo.vb, juiz_comum.vb)  # um validador só, o de referencias/agent-behavior/validador/
+        self.assertIs(catalogo.vb, juiz_comum.vb)  # um validador só, o de references/agent-behavior/validator/
         for nome in DEZ:
             with self.subTest(nome):
                 codigos = {c for c, _ in catalogo.vb.validate_directory(PASTA / nome)}
                 self.assertEqual(codigos, {catalogo.DIR_LOCATION_CODE})
 
     def test_linha_de_comando(self):
-        r = subprocess.run([sys.executable, "-I", str(PESSOAS / "catalogo.py")], capture_output=True)
+        r = subprocess.run([sys.executable, "-I", str(PESSOAS / "catalog.py")], capture_output=True)
         self.assertEqual(r.returncode, 0, r.stdout.decode("utf-8", "replace"))
         self.assertEqual(r.stdout.decode("utf-8", "replace").count(": ok ("), 10)
 
@@ -148,7 +148,7 @@ class ValoresFechados(unittest.TestCase):
     def test_sem_o_arquivo_do_catalogo_da_erro(self):
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
-            (pasta / "CATALOGO.md").unlink()
+            (pasta / "CATALOG.md").unlink()
             self.assertTrue(catalogo.validate(pasta))
 
 
@@ -243,13 +243,13 @@ class AcharPasta(unittest.TestCase):
         (raiz / ".claude-plugin").mkdir()
         ferr = raiz / "ferramentas"
         ferr.mkdir()
-        # D119: o pacote leva o catalogo.py, o juiz_comum.py e o validador, vizinhos; nada do juiz de conduta
-        for nome in ("catalogo.py", "juiz_comum.py"):
+        # D119: o pacote leva o catalog.py, o judge_common.py e o validador, vizinhos; nada do juiz de conduta
+        for nome in ("catalog.py", "judge_common.py"):
             shutil.copy2(PESSOAS / nome, ferr / nome)
-        shutil.copy2(VALIDADOR, ferr / "validar_behaviors.py")
+        shutil.copy2(VALIDADOR, ferr / "validate_behaviors.py")
         if com_catalogo:
-            shutil.copytree(PASTA, raiz / ".agents" / "pessoas")
-        return ferr / "catalogo.py"
+            shutil.copytree(PASTA, raiz / ".agents" / "people")
+        return ferr / "catalog.py"
 
     def test_agents_pessoas_no_pacote(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -295,7 +295,7 @@ class LinhasDaTabela(unittest.TestCase):
 
 
 class TitulosEn(unittest.TestCase):
-    """3c: o `titulo_en` vem do `titulos_en.json`, um para cada behavior. Desde a crítica da fase 7 ("só as regras",
+    """3c: o `titulo_en` vem do `titles.json`, um para cada behavior. Desde a crítica da fase 7 ("só as regras",
     decisão do dono do produto), ele não entra na versão do catálogo: trocar um título não manda julgar de novo."""
 
     def test_um_para_cada_behavior(self):
@@ -341,13 +341,13 @@ class Versao(unittest.TestCase):
             self.assertNotEqual(catalogo.catalog_version(pasta), original)
 
     def test_so_as_regras_mudam_a_versao(self):
-        """Crítica da fase 7 ("só as regras", decisão do dono do produto): no `CATALOGO.md`, só a seção das regras
+        """Crítica da fase 7 ("só as regras", decisão do dono do produto): no `CATALOG.md`, só a seção das regras
         comuns entra na versão. Trocar o título na tabela ou o nome de uma dimensão não muda a versão (a tendência do
         painel não some e o job não julga tudo de novo); trocar uma regra muda."""
         original = catalogo.catalog_version()
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
-            cat = pasta / "CATALOGO.md"
+            cat = pasta / "CATALOG.md"
             _trocar(cat, "| Avisa quando a IA erra |", "| Aponta o erro da IA |")
             _trocar(cat, "| Conferir |", "| Conferir de outro jeito |")
             self.assertEqual(catalogo.catalog_version(pasta), original)
@@ -384,7 +384,7 @@ class Versao(unittest.TestCase):
     def test_p1_o_corte_e_pelo_item_com_a_continuacao(self):
         """P1 da 7a na 3e-r3: o "Não é daqui" quebrado em duas linhas (a segunda com dois espaços, que o validar aceita)
         sai inteiro do texto do juiz e da `versao_catalogo`, pela mesma regra com que a descoberta junta o item."""
-        import descoberta
+        import discovery as descoberta
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
             juiz0 = catalogo.catalog_version(pasta)

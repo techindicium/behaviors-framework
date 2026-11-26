@@ -1,4 +1,4 @@
-"""Uma conversa fictícia no formato do transcript do Code, para os testes da seleção (`rodar.py select`).
+"""Uma conversa fictícia no formato do transcript do Code, para os testes da seleção (`run.py select`).
 
 Veio do `test_m25_juiz_medidor.py` do BEP (D119): só as funções que o teste do juiz de pessoas usava; o resto daquele
 arquivo testa o medidor de conduta, que fica no BEP. Tudo fictício.

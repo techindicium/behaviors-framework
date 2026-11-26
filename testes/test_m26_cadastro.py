@@ -1,4 +1,4 @@
-"""M26, frente 3a: o cadastro de pessoas (`cadastro.py`; arquitetura §5.2, §6.1 e §9; sem aceite desde 2026-11-25).
+"""M26, frente 3a: o cadastro de pessoas (`roster.py`; arquitetura §5.2, §6.1 e §9; sem aceite desde 2026-11-25).
 
 - a interface aceita o adaptador sintético e o de uma pessoa só;
 - o `pessoa_id` é HMAC estável, e as outras identidades da pessoa caem no mesmo;
@@ -20,12 +20,12 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(RAIZ / "plataforma" / "pessoas"))
+sys.path.insert(0, str(RAIZ / "platform" / "people"))
 
-import cadastro  # noqa: E402
-import contrato  # noqa: E402
-import tabelas_pessoas as tp  # noqa: E402
-from fontes import interface, sintetico  # noqa: E402
+import roster as cadastro  # noqa: E402
+import contract as contrato  # noqa: E402
+import people_tables as tp  # noqa: E402
+from sources import interface, synthetic as sintetico  # noqa: E402
 
 SAL = b"sal-de-teste-do-cadastro"
 AGORA = "2026-11-10T06:00:00Z"
@@ -48,7 +48,7 @@ class Interface(unittest.TestCase):
     def test_o_adaptador_sintetico(self):
         lidas = cadastro.check(cadastro.SyntheticRoster(7, 12).read())
         self.assertEqual(len(lidas), 12)
-        # as mesmas identidades do `fontes.sintetico`: o mesmo pseudônimo
+        # as mesmas identidades do `sources.synthetic`: o mesmo pseudônimo
         self.assertEqual(cadastro.person_rows(lidas, SAL, AGORA)[0]["person_id"],
                          min(contrato.person_id(sintetico.identifier(7, n), SAL) for n in range(1, 13)))
         times = {a["team_id"] for a in lidas}

@@ -10,10 +10,10 @@ from datetime import date, timedelta
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(RAIZ / "plataforma" / "pessoas"))
+sys.path.insert(0, str(RAIZ / "platform" / "people"))
 
-import catalogo  # noqa: E402
-import nivel_observado  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import observed_level as nivel_observado  # noqa: E402
 
 P, V, Q = "pessoa-protege-dado-sensivel", "pessoa-ve-antes-de-mandar-agir", "pessoa-pede-o-porque-quando-quer-aprender"
 D, C = "pessoa-descreve-o-pedido", "pessoa-confere-antes-de-usar"

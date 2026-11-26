@@ -1,4 +1,4 @@
-"""M26, frente 1c: o relatório por conversa e o retrato (`relatorio.py`). Nenhum trecho de conversa (nenhuma sequência
+"""M26, frente 1c: o relatório por conversa e o retrato (`report.py`). Nenhum trecho de conversa (nenhuma sequência
 de 12 caracteres ou mais de um evento), nem nome, nem `pessoa_id`, nem `conversa_id`; "praticou" e "oportunidade",
 nunca a palavra do fracasso; o retrato sem agregado; a marca do gabarito também no nível (E5); gravado só fora de git,
 com `.git` pasta ou arquivo (E3)."""
@@ -13,12 +13,12 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import catalogo  # noqa: E402
-import contrato  # noqa: E402
-import relatorio  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import contract as contrato  # noqa: E402
+import report as relatorio  # noqa: E402
 
 CONVERSA = RAIZ / "testes" / "fixtures" / "pessoas" / "conversa1-projeto.jsonl"
 NOMES = RAIZ / "testes" / "fixtures" / "pessoas" / "nomes.json"

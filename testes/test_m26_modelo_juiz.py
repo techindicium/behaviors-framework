@@ -1,4 +1,4 @@
-"""Fase 4: o juiz de pessoas sem sessão (`plataforma/pessoas/modelo_juiz.py`), com um transporte dublê (sem rede).
+"""Fase 4: o juiz de pessoas sem sessão (`platform/people/model_judge.py`), com um transporte dublê (sem rede).
 
 - o pedido leva o dossiê e os eventos inteiros, e a chamada leva o esquema do `person-judgment/1`;
 - a resposta certa é gravada, a segunda leitura roda, e a P consolida e exporta o `person-consolidated/1`;
@@ -25,16 +25,16 @@ from unittest import mock
 from apoio import FIXTURES, PESSOAS, RAIZ
 
 sys.path.insert(0, str(PESSOAS))
-sys.path.insert(0, str(RAIZ / "plataforma"))
+sys.path.insert(0, str(RAIZ / "platform"))
 
-import catalogo  # noqa: E402
-import contrato  # noqa: E402
-import custo_rodada  # noqa: E402
-import juiz_comum as juiz  # noqa: E402
-import juiz_pessoas as jp  # noqa: E402
-import mascara  # noqa: E402
-import modelo as modelo_mod  # noqa: E402
-import modelo_juiz as mj  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import contract as contrato  # noqa: E402
+import run_cost as custo_rodada  # noqa: E402
+import judge_common as juiz  # noqa: E402
+import people_judge as jp  # noqa: E402
+import mask as mascara  # noqa: E402
+import model as modelo_mod  # noqa: E402
+import model_judge as mj  # noqa: E402
 
 COMPS = {c["name"]: c for c in catalogo.load()}
 VARIAVEL = "BEP_TESTE_CREDENCIAL_JUIZ"

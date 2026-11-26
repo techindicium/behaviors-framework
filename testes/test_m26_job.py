@@ -21,18 +21,18 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import agregados  # noqa: E402
-import cadastro as cadastro_mod  # noqa: E402
-import catalogo  # noqa: E402
-import contrato  # noqa: E402
+import aggregates as agregados  # noqa: E402
+import roster as cadastro_mod  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import contract as contrato  # noqa: E402
 import job  # noqa: E402
-import tabelas_pessoas as tp  # noqa: E402
-from adaptadores import sqlite  # noqa: E402
-from fontes import interface  # noqa: E402
-from fontes import sintetico  # noqa: E402
+import people_tables as tp  # noqa: E402
+from adapters import sqlite  # noqa: E402
+from sources import interface  # noqa: E402
+from sources import synthetic as sintetico  # noqa: E402
 
 SAL = b"sal-de-teste-do-job"
 EM = "2026-11-30"
@@ -248,7 +248,7 @@ class Custo(Base):
 
     def test_y1_nenhuma_combinacao_das_linhas_devolve_a_rodada_retida(self):
         """O ataque da Y1: muitas rodadas grandes e uma de uma pessoa no mesmo mês. Só o total sai."""
-        import custo_rodada
+        import run_cost as custo_rodada
         uso = [{"dimension": "d1", "model": "modelo-a", "input_tokens": 70_000}]
         for dia in range(1, 21):
             custo_rodada.accumulate(self.restrito, f"2026-11-{dia:02d}T09:00:00Z", [f"g{i}" for i in range(6)],
@@ -261,7 +261,7 @@ class Custo(Base):
                                   ("2026-12-08T09:00:00Z", "juiz", None, 21 * 70_000)])
 
     def test_mes_com_menos_de_cinco_pessoas_suprime_tudo_tambem_a_contagem(self):
-        import custo_rodada
+        import run_cost as custo_rodada
         custo_rodada.accumulate(self.restrito, "2026-11-10T09:00:00Z", ["p1", "p2"], {"conversations": 3},
                               [{"dimension": "d1", "model": "modelo-a", "input_tokens": 100}])
         self.rodar(loaded_at="2026-12-08T09:00:00Z")
@@ -276,7 +276,7 @@ class Custo(Base):
         self.assertEqual(self.linhas(), [])
 
     def test_o_mes_sai_fechado_uma_vez_e_sem_quem(self):
-        from monitoramento import custo as preco
+        from monitoring import cost as preco
         precos = preco.check_prices(PRECOS)
         self.rodar_cinco(model_usage=USO, prices=precos)
         self.rodar(loaded_at="2026-12-07T09:00:00Z", prices=precos)  # antes da folga: o mês não sai
@@ -294,7 +294,7 @@ class Custo(Base):
         self.assertEqual(json.loads((self.restrito / "custo" / "2026-12.json").read_bytes())["late"], True)
 
     def test_o_apagar_tira_a_pessoa_do_total_aberto(self):
-        import custo_rodada
+        import run_cost as custo_rodada
         self.rodar_cinco()
         pid = contrato.person_id(CINCO[0], SAL)
         self.assertEqual(custo_rodada.remove_people(self.restrito, {pid}), 1)

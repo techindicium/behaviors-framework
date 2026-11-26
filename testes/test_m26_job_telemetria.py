@@ -23,15 +23,15 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 sys.path.insert(0, str(RAIZ / "testes"))
 
-import cadastro as cadastro_mod  # noqa: E402
-import contrato  # noqa: E402
+import roster as cadastro_mod  # noqa: E402
+import contract as contrato  # noqa: E402
 import job  # noqa: E402
-from adaptadores import sqlite  # noqa: E402
-from fontes import configuracao  # noqa: E402
+from adapters import sqlite  # noqa: E402
+from sources import config as configuracao  # noqa: E402
 from test_monitoramento_arquivos import A, B, FALA_DE_B, S1, S3, conversa_com_texto  # noqa: E402
 
 SAL = b"sal-de-teste-do-job-da-telemetria"
@@ -69,7 +69,7 @@ class Base(unittest.TestCase):
             for l in conversa_com_texto(S1, A) + conversa_com_texto(S3, B, 5, FALA_DE_B)))
         self.restrito = self.pasta / "restrito"
         self.arquivo = self.pasta / "t.db"
-        self.conf = {"adapter": "otlp_arquivo", "params": {"folder": str(self.eventos)}}
+        self.conf = {"adapter": "otlp_file", "params": {"folder": str(self.eventos)}}
 
     def destino(self):
         return sqlite.Adapter({"file": self.arquivo, "free_text": "no"})
@@ -96,8 +96,8 @@ class FontePelaConfiguracao(Base):
 
     def test_configuracao_fora_do_formato_falha_so_a_coleta(self):
         """Crítica da fase 3: a telemetria recusada não derruba a rodada; o cadastro, o apagar e o expurgo rodam."""
-        for conf in ({"adapter": "nao_existe"}, {"adapter": "otlp_arquivo", "fora": 1},
-                     {"adapter": "generico", "mapping": str(self.pasta / "nao-existe.json")}):
+        for conf in ({"adapter": "nao_existe"}, {"adapter": "otlp_file", "fora": 1},
+                     {"adapter": "generic", "mapping": str(self.pasta / "nao-existe.json")}):
             with self.subTest(conf=conf):
                 r = job.run(self.destino(), as_of=EM, loaded_at=AGORA, salt=SAL, roster=Cadastro(pessoa(A)),
                               config={"telemetry": conf})
@@ -156,7 +156,7 @@ class Sal(Base):
 class EntradaDaPlataforma(Base):
     def setUp(self):
         super().setUp()
-        from adaptadores import databricks_job
+        from adapters import databricks_job
         self.dj = databricks_job
         self.cadastro = self.pasta / "cadastro.json"
         self.cadastro.write_bytes(json.dumps([pessoa(A)]).encode("utf-8"))
@@ -178,7 +178,7 @@ class EntradaDaPlataforma(Base):
             self.dj.connect_collection(self.args("--telemetry", str(self.telemetria)))
 
     def test_o_mapeamento_relativo_parte_da_pasta_do_arquivo(self):
-        self.telemetria.write_bytes(json.dumps({"adapter": "generico", "mapping": "mapa.json"}).encode("utf-8"))
+        self.telemetria.write_bytes(json.dumps({"adapter": "generic", "mapping": "mapa.json"}).encode("utf-8"))
         conf = configuracao.read(self.telemetria)
         self.assertEqual(Path(conf["mapping"]), self.pasta / "mapa.json")
 
@@ -195,7 +195,7 @@ class EntradaDaPlataforma(Base):
             r = self.dj.run(a, object(), self.cofre)
         self.assertEqual(r, {"ok": True})
         self.assertEqual(visto, {"salt": b"sal-do-cofre", "roster": [pessoa(A)], "telemetria": self.conf})
-        self.assertNotIn("cadastro.json", repr(self.dj.cadastro_mod.FileRoster(str(self.cadastro))))
+        self.assertNotIn("cadastro.json", repr(self.dj.roster_mod.FileRoster(str(self.cadastro))))
 
     def test_o_cadastro_sem_o_cofre_falha_antes_de_ler(self):
         a = self.args("--roster", str(self.cadastro))

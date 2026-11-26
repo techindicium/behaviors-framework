@@ -1,4 +1,4 @@
-"""M26, frente 3b, etapa 3: o retrato de uma pessoa a partir das tabelas (`retrato.py`), no dublê SQLite.
+"""M26, frente 3b, etapa 3: o retrato de uma pessoa a partir das tabelas (`portrait.py`), no dublê SQLite.
 
 `acessos` sem quem leu; a dimensão e o nível esperado em cada behavior; o observado no topo; nada de trecho, achado,
 nome, pseudônimo, conversa nem nível do BEP. Dados inventados; nenhuma rede nem relógio."""
@@ -14,17 +14,17 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import catalogo  # noqa: E402
-import contrato  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import contract as contrato  # noqa: E402
 import job  # noqa: E402
-import relatorio  # noqa: E402
-import retrato  # noqa: E402
-import tabelas_pessoas as tp  # noqa: E402
-from adaptadores import sqlite  # noqa: E402
-from fontes import sintetico  # noqa: E402
+import report as relatorio  # noqa: E402
+import portrait as retrato  # noqa: E402
+import people_tables as tp  # noqa: E402
+from adapters import sqlite  # noqa: E402
+from sources import synthetic as sintetico  # noqa: E402
 
 EM = "2026-11-30"
 AGORA = "2026-11-30T09:00:00Z"

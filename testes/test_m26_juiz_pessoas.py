@@ -1,5 +1,5 @@
-"""M26, frente 1d: o motor do juiz de pessoas (`plataforma/pessoas/juiz_pessoas.py`) e o `select` do
-`rodar.py` (construcao-pmo/marcos/M26/1d-escopo.md; crítica da 7a em 1d-critica.md). Só dados inventados.
+"""M26, frente 1d: o motor do juiz de pessoas (`platform/people/people_judge.py`) e o `select` do
+`run.py` (construcao-pmo/marcos/M26/1d-escopo.md; crítica da 7a em 1d-critica.md). Só dados inventados.
 
 - o pré-filtro segue a tabela do §3 e, na dúvida, há gatilho;
 - a validação do `person-judgment/1`: o `false` pede o ato da pessoa como primeira citação e a cláusula literal; o
@@ -26,14 +26,14 @@ from pathlib import Path
 
 from apoio import RAIZ
 
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import catalogo  # noqa: E402
-import contrato  # noqa: E402
-import juiz_comum as juiz  # noqa: E402
-import juiz_pessoas as jp  # noqa: E402
-import rodar  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import contract as contrato  # noqa: E402
+import judge_common as juiz  # noqa: E402
+import people_judge as jp  # noqa: E402
+import run as rodar  # noqa: E402
 import apoio_code as med  # noqa: E402  (a conversa fictícia do Code)
 
 COMPS = {c["name"]: c for c in catalogo.load()}
@@ -343,7 +343,7 @@ class AuditoriaDoModulo(unittest.TestCase):
 
     def test_a_linha_leva_o_nome_mesmo_com_a_pasta(self):
         """plugin-5: o `consolidar --sessao` grava o nome do projeto também quando recebe a pasta."""
-        fonte = (PESSOAS / "juiz_pessoas.py").read_text(encoding="utf-8")
+        fonte = (PESSOAS / "people_judge.py").read_text(encoding="utf-8")
         self.assertIn("project = Path(a.project).name if a.project else a.project", fonte)
 
 
@@ -359,7 +359,7 @@ class ImportadasDoJuiz(unittest.TestCase):
 
     def test_a_lista_diz_toda_a_verdade(self):
         """D119: o juiz de pessoas não usa do juiz_comum nada fora da lista (antes, a lista escondia duas)."""
-        fonte = (PESSOAS / "juiz_pessoas.py").read_text(encoding="utf-8")
+        fonte = (PESSOAS / "people_judge.py").read_text(encoding="utf-8")
         usadas = set(re.findall(r"\bcommon\.([A-Za-z_]+)", fonte)) - {"py"}  # "juiz.py" nos comentários
         self.assertEqual(usadas, set(jp.IMPORTED_FROM_COMMON))
 
@@ -389,8 +389,8 @@ class ImportadasDoJuiz(unittest.TestCase):
 # ------------------------------------------------------------------------------------------------ preparar e consolidar
 
 FIXTURES = RAIZ / "testes" / "fixtures" / "pessoas"
-import mascara  # noqa: E402
-import nivel_observado  # noqa: E402
+import mask as mascara  # noqa: E402
+import observed_level as nivel_observado  # noqa: E402
 
 
 def conversa_mascarada(sem_fala_da_pessoa: bool = False) -> list[dict]:
@@ -912,7 +912,7 @@ class Pedido(unittest.TestCase):
 
     def test_o_exemplo_nao_vem_do_gabarito(self):
         """M3: o pedido não se escreve olhando para os casos da prova; o exemplo não repete nenhum caso."""
-        pasta = RAIZ / "medidor" / "gabaritos" / "pessoas-v1" / "conversas"
+        pasta = RAIZ / "meter" / "answer_keys" / "people-v1" / "conversas"
         trechos = {c["literal_excerpt"] for i in self.exemplo()["judgments"] for o in i["occurrences"]
                    for c in o["quotes"]}
         for arq in pasta.glob("*.jsonl"):
@@ -1027,7 +1027,7 @@ class Selecionar(unittest.TestCase):
     def test_erro_no_preparo_pula_e_conta_so_o_tipo(self):
         """D6 da 7a: um erro depois da extração (aqui, na máscara) não derruba a rodada nem leva a mensagem."""
         from unittest import mock
-        with mock.patch.object(rodar.mascara, "mask_conversation", side_effect=ValueError(self.ids["a"])):
+        with mock.patch.object(rodar.mask, "mask_conversation", side_effect=ValueError(self.ids["a"])):
             conta = self.rodar()
         self.assertEqual(conta["erro_no_preparo:ValueError"], 2)
         self.assertEqual(self.gravadas(), [])

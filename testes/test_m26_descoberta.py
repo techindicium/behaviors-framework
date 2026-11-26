@@ -3,7 +3,7 @@
 O que se prova: a cegueira; a amostra, com o sinal só no que a pessoa pôs; as conferências do código; os grupos, as
 variantes e o `ja_no_catalogo`; o risco, que a Instalação só endurece; a fila e o alerta crítico sem pessoa; o
 apagar; o rascunho em calibração; a ocorrência individual; e o modo manual igual ao automático. Desde a junção de
-2026-11-25, as tabelas falam inglês; o teste lê as linhas nos nomes de dentro (`descoberta.from_table`)."""
+2026-11-25, as tabelas falam inglês; o teste lê as linhas nos nomes de dentro (`discovery.from_table`)."""
 
 from __future__ import annotations
 
@@ -19,14 +19,14 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import catalogo  # noqa: E402
-import descoberta as d  # noqa: E402
-import modelo  # noqa: E402
-import tabelas_pessoas as tp  # noqa: E402
-from adaptadores import sqlite  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import discovery as d  # noqa: E402
+import model as modelo  # noqa: E402
+import people_tables as tp  # noqa: E402
+from adapters import sqlite  # noqa: E402
 
 SAL = b"sal-de-teste-da-descoberta"
 CAT = catalogo.load()
@@ -737,7 +737,7 @@ class FilaEAlerta(unittest.TestCase):
         self.assertEqual(d.queue(dest.publicado, "2026-10-20T00:00:00Z")["in_review_over_30_days"], 1)
 
     def test_o_painel_da_empresa_nao_tem_nada_da_descoberta(self):
-        for nome in ("painel.py", "agregados.py"):
+        for nome in ("training_dashboard.py", "aggregates.py"):
             self.assertNotIn("descoberta", (PESSOAS / nome).read_bytes().decode("utf-8"), nome)
         self.assertFalse(set(tp.DISCOVERY) & set(tp.COMPANY))
 

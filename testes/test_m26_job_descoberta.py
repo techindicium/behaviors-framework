@@ -17,11 +17,11 @@ from unittest import mock
 import test_m26_descoberta as td  # os dublês da descoberta (conversas, padrões e as respostas dos três agentes)
 from test_m26_job import SAL, Cadastro, pessoa, sem_rede
 
-import contrato  # noqa: E402  (o test_m26_job já pôs plataforma/pessoas no caminho)
-import descoberta as d  # noqa: E402
+import contract as contrato  # noqa: E402  (o test_m26_job já pôs platform/people no caminho)
+import discovery as d  # noqa: E402
 import job  # noqa: E402
-import modelo  # noqa: E402
-from adaptadores import sqlite  # noqa: E402
+import model as modelo  # noqa: E402
+from adapters import sqlite  # noqa: E402
 
 EM = "2026-11-30"
 AGORA = "2026-11-30T09:00:00Z"
@@ -312,7 +312,7 @@ class Manual(Base):
         self.rodar()
         self.assertTrue(self.rodada().exists())
 
-        class Quebrado(job.cadastro_mod.Roster):
+        class Quebrado(job.roster_mod.Roster):
             def read(self):
                 raise OSError("sem acesso")
         r = self.rodar(cadastro=Quebrado(), loaded_at="2027-01-05T09:00:00Z")
@@ -354,14 +354,14 @@ class Automatico(Base):
                     break
             return {"text": td.PontaAPonta.resposta(etapa, pedido), "model": "modelo-ficticio",
                     "input_tokens": 100, "output_tokens": 10}
-        original = d.modelo_mod.judge_dossiers
+        original = d.model_mod.judge_dossiers
 
         def julgar(dossies, *a, **k):  # guarda o caminho do pedido para o dublê saber a etapa
             self._ultimo = dossies[0][1]
             return original(dossies, *a, **k)
         transporte.send.side_effect = enviar
         with mock.patch.dict(os.environ, {modelo.CREDENTIAL_VARIABLE: "credencial-de-teste"}), \
-                mock.patch.object(d.modelo_mod, "judge_dossiers", julgar):
+                mock.patch.object(d.model_mod, "judge_dossiers", julgar):
             r = self.rodar(model=modelo.Model(transporte))
         self.assertEqual(r["discovery"]["step"], "consolidada")
         self.assertNotIn("credencial-de-teste", json.dumps(r))

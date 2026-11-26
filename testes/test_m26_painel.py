@@ -1,4 +1,4 @@
-"""M26, frente 3c: o painel de capacitação (`painel.py` e `assets/painel-capacitacao.html`), no modelo do painel de
+"""M26, frente 3c: o painel de capacitação (`training_dashboard.py` e `assets/training-dashboard.html`), no modelo do painel de
 andamento (D47): o código calcula, a página não. A página sem rede e sem `innerHTML`, com PT e EN; a faixa em toda
 vista; os times em ordem alfabética, sem ranking; o behavior em calibração sem número; nenhuma métrica de vaidade
 (painel §5); a V4 nas três faixas, com a frase dos níveis 3 e 4; nada de pessoa; o bloco trocado uma vez; o relatório
@@ -16,15 +16,15 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import agregados  # noqa: E402
-import catalogo  # noqa: E402
-import painel  # noqa: E402
-import tabelas_pessoas as tp  # noqa: E402
-import textos  # noqa: E402
-from fontes import sintetico  # noqa: E402
+import aggregates as agregados  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import training_dashboard as painel  # noqa: E402
+import people_tables as tp  # noqa: E402
+import texts as textos  # noqa: E402
+from sources import synthetic as sintetico  # noqa: E402
 
 AGORA = "2026-12-01T06:00:00Z"
 MES = "2026-11"
@@ -95,12 +95,12 @@ class APagina(unittest.TestCase):
 
 
 class OsTextos(unittest.TestCase):
-    """Crítica da fase 7: os nomes das dimensões são os mesmos nos dois painéis e no `CATALOGO.md`, e o `painel.py` não
-    tem texto de saída solto (vem do `textos/pt.json`, `painel_empresa.*`)."""
+    """Crítica da fase 7: os nomes das dimensões são os mesmos nos dois painéis e no `CATALOG.md`, e o `training_dashboard.py` não
+    tem texto de saída solto (vem do `texts/pt.json`, `painel_empresa.*`)."""
 
     def test_as_dimensoes_com_o_nome_dos_dois_paineis(self):
         sec = textos.section("dashboard")
-        cat = (PESSOAS / "catalogo" / "CATALOGO.md").read_text(encoding="utf-8")
+        cat = (PESSOAS / "catalog" / "CATALOG.md").read_text(encoding="utf-8")
         for d, nome in painel.DIMENSION.items():
             self.assertEqual(nome["pt"], sec[f"dim_{d}"])
             self.assertIn(f"| **{d.capitalize()}** | {nome['pt']} |", cat)
@@ -110,9 +110,9 @@ class OsTextos(unittest.TestCase):
 
     def test_nenhum_texto_solto_no_codigo(self):
         """O `L(pt, en)` só leva dado ou nome da configuração, nunca uma frase literal (o `T` lê o `textos`)."""
-        fonte = (PESSOAS / "painel.py").read_text(encoding="utf-8")
+        fonte = (PESSOAS / "training_dashboard.py").read_text(encoding="utf-8")
         literais = re.findall(r"""\bL\(\s*f?["']""", fonte)
-        self.assertEqual(literais, [], "texto de saída solto no painel.py: use T(<chave>) e o textos/pt.json")
+        self.assertEqual(literais, [], "texto de saída solto no training_dashboard.py: use T(<chave>) e o texts/pt.json")
         chaves = set(re.findall(r"""\bT\(\s*f?["']([\w.]+)""", fonte))
         self.assertTrue(chaves)
         pt = textos.load("pt")

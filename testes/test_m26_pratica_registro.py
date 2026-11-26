@@ -1,5 +1,5 @@
 """D115, a ponte de teste da prática: o que o plugin publica em pratica/<projeto>/<conversa>.jsonl, na branch da
-prática do registro, carregado nas tabelas de pessoas pelo job (`plataforma/pessoas/pratica.py`), com o dublê SQLite
+prática do registro, carregado nas tabelas de pessoas pelo job (`platform/people/practice.py`), com o dublê SQLite
 e uma origem em memória (o formato da `Origin` da conduta). Dados inventados.
 
 - o arquivo vira `person-consolidated/1` com `ref` nulo e a conversa pelo HMAC; a proficiência fica fora;
@@ -27,15 +27,15 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
 
-import cadastro as cadastro_mod  # noqa: E402
-import catalogo  # noqa: E402
-import contrato  # noqa: E402
+import roster as cadastro_mod  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import contract as contrato  # noqa: E402
 import job  # noqa: E402
-import pratica  # noqa: E402
-from adaptadores import sqlite  # noqa: E402
+import practice as pratica  # noqa: E402
+from adapters import sqlite  # noqa: E402
 
 SAL = b"sal-de-teste-da-pratica"
 EM = "2026-11-30"
@@ -146,7 +146,7 @@ class Conversao(unittest.TestCase):
 
     def test_c4_a_proficiencia_nao_sobe(self):
         # C4 da 7a: a proficiência saiu do pratica-registro/1; uma linha com ela fica fora do esquema e do arquivo
-        esquema = (RAIZ / "esquemas" / "pratica-registro" / "1.schema.json").read_text(encoding="utf-8")
+        esquema = (RAIZ / "schemas" / "practice-record" / "1.schema.json").read_text(encoding="utf-8")
         self.assertNotIn("proficiencia", esquema)
         texto = arquivo(linha(PROJ_A, "s1", proficiencia=2))
         with self.assertRaises(ValueError):
@@ -267,10 +267,10 @@ class Carga(Base):
 
 
 class OrigemDoServico(unittest.TestCase):
-    """A `origem_github.py` com o transporte falso: as leituras, os autores e as falhas, sem o token na mensagem."""
+    """A `origin_github.py` com o transporte falso: as leituras, os autores e as falhas, sem o token na mensagem."""
 
     def setUp(self):
-        from adaptadores import origem_github
+        from adapters import origin_github as origem_github
         self.og = origem_github
         p = mock.patch.dict("os.environ", {"BEP_TESTE_TOKEN": "tok-secreto"})
         p.start()
@@ -329,7 +329,7 @@ class JobDaPlataforma(unittest.TestCase):
     """O ponto de entrada do job: a prática só liga com tudo; o token fica no ambiente só durante a carga."""
 
     def setUp(self):
-        from adaptadores import databricks_job
+        from adapters import databricks_job
         self.dj = databricks_job
         self.pasta = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.pasta, True)

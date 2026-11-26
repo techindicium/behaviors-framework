@@ -1,12 +1,12 @@
 """Fase 3 do framework: a fonte montada pela configuração, a sonda do texto e os textos por idioma.
 
-- `fontes/configuracao.py`: o adaptador e o mapeamento vêm da configuração; segredo nos parâmetros recusa;
+- `sources/config.py`: o adaptador e o mapeamento vêm da configuração; segredo nos parâmetros recusa;
 - a coleta pela fonte montada lista só as sessões de quem está no cadastro, com os eventos fictícios no formato
   documentado da telemetria do Claude (https://code.claude.com/docs/en/monitoring-usage e
   https://claude.com/docs/cowork/monitoring.md);
-- `fontes/sonda.py`: confirma a fala da pessoa e a resposta da IA; sem os dois, diz qual opção ligar (o texto só vem
+- `sources/probe.py`: confirma a fala da pessoa e a resposta da IA; sem os dois, diz qual opção ligar (o texto só vem
   com a opção de log do prompt ligada: `OTEL_LOG_USER_PROMPTS` no Code, `otlpContentCapture` no Cowork);
-- `textos.py`: a mensagem vem de `textos/<idioma>.json`, e o `en` cai no `pt` enquanto não há tradução.
+- `texts.py`: a mensagem vem de `texts/<idioma>.json`, e o `en` cai no `pt` enquanto não há tradução.
 Só identidades inventadas (`@exemplo.invalid`), nada de rede.
 """
 
@@ -22,15 +22,15 @@ from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
-PESSOAS = RAIZ / "plataforma" / "pessoas"
+PESSOAS = RAIZ / "platform" / "people"
 sys.path.insert(0, str(PESSOAS))
-sys.path.insert(0, str(RAIZ / "plataforma"))
+sys.path.insert(0, str(RAIZ / "platform"))
 sys.path.insert(0, str(RAIZ / "testes"))
 
-import cadastro  # noqa: E402
-import contrato  # noqa: E402
-import textos  # noqa: E402
-from fontes import configuracao, interface, sonda, telemetria  # noqa: E402
+import roster as cadastro  # noqa: E402
+import contract as contrato  # noqa: E402
+import texts as textos  # noqa: E402
+from sources import config as configuracao, interface, probe as sonda, telemetry as telemetria  # noqa: E402
 from test_monitoramento_arquivos import (A, B, FALA_DE_B, S1, S2, S3, conversa_com_texto,  # noqa: E402
                                          conversa_redigida, log)
 
@@ -56,7 +56,7 @@ class SemRede(unittest.TestCase):
 
 class Configuracao(SemRede):
     def test_monta_a_fonte_telemetria_sobre_o_adaptador(self):
-        fontes = configuracao.build({"adapter": "otlp_arquivo", "params": {"folder": str(self.pasta)}})
+        fontes = configuracao.build({"adapter": "otlp_file", "params": {"folder": str(self.pasta)}})
         self.assertEqual(len(fontes), 1)
         self.assertIsInstance(fontes[0], telemetria.Adapter)
         self.assertEqual(configuracao.build(None), [])
@@ -66,17 +66,17 @@ class Configuracao(SemRede):
                 "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t"},
                 "roles": {"pessoa": ["u"], "ia": ["a"]}}
         (self.pasta / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
-        m = configuracao.monitor({"adapter": "generico", "params": {"folder": str(self.pasta)},
+        m = configuracao.monitor({"adapter": "generic", "params": {"folder": str(self.pasta)},
                                   "mapping": "mapa.json"}, base=self.pasta)
         self.assertEqual(m.name, "generico")
 
     def test_recusas(self):
         ruins = [
-            None, {}, {"adapter": "nao_existe"}, {"adapter": "otlp_arquivo", "outra": 1},
-            {"adapter": "generico", "params": {"folder": "x"}},
-            {"adapter": "otlp_arquivo", "params": {"folder": "x"}, "mapping": {}},
+            None, {}, {"adapter": "nao_existe"}, {"adapter": "otlp_file", "outra": 1},
+            {"adapter": "generic", "params": {"folder": "x"}},
+            {"adapter": "otlp_file", "params": {"folder": "x"}, "mapping": {}},
             {"adapter": "langfuse", "params": {"token": "valor-que-nao-pode-vazar"}},
-            {"adapter": "otlp_arquivo", "params": {"folder": "x", "nao_aceito": 1}},
+            {"adapter": "otlp_file", "params": {"folder": "x", "nao_aceito": 1}},
         ]
         for conf in ruins:
             with self.subTest(conf=conf), self.assertRaises(configuracao.ConfigRejected) as e:
@@ -94,13 +94,13 @@ class Configuracao(SemRede):
         for chave in ("credential", "auth", "authorization", "bearer", "pwd", "pass", "dsn", "connection_string",
                       "salt", "cookie", "private", "pat"):
             with self.subTest(chave=chave), self.assertRaises(configuracao.ConfigRejected):
-                configuracao.check({"adapter": "otlp_arquivo", "params": {chave: "x"}})
+                configuracao.check({"adapter": "otlp_file", "params": {chave: "x"}})
         for ruim in (valor, "a1b2c3d4" * 5, 3, "https://usuario:senha@host"):
             with self.subTest(ruim=ruim), self.assertRaises(configuracao.ConfigRejected) as e:
                 configuracao.check({"adapter": "langfuse", "params": {"var_secret_key": ruim}})
             self.assertNotIn(str(ruim), str(e.exception))
         # os parâmetros de hoje continuam passando
-        for conf in ({"adapter": "otlp_arquivo", "params": {"folder": "/x", "files": "*.json",
+        for conf in ({"adapter": "otlp_file", "params": {"folder": "/x", "files": "*.json",
                                                                  "person_fields": ["user.email"]}},
                      {"adapter": "langfuse", "params": {"var_public_key": "LANGFUSE_PUBLIC_KEY",
                                                               "var_host": "BEP_TESTE_MON_END"}}):
@@ -119,7 +119,7 @@ class Configuracao(SemRede):
 
     def test_a_coleta_lista_so_quem_esta_no_cadastro(self):
         gravar(self.pasta, "logs.json", conversa_com_texto(S1, A) + conversa_com_texto(S3, B, 5, FALA_DE_B))
-        fonte, = configuracao.build({"adapter": "otlp_arquivo", "params": {"folder": str(self.pasta)}})
+        fonte, = configuracao.build({"adapter": "otlp_file", "params": {"folder": str(self.pasta)}})
         ligacao = cadastro.IdentityLink([{"identity": A, "other_identities": [], "team_id": None, "since": None,
                                      "erase": None}])
         conversas, resumo = interface.collect(fonte, JANELA, ligacao, SAL, None, FECHADAS_ATE)
@@ -132,7 +132,7 @@ class Configuracao(SemRede):
         """Crítica da fase 7: o cadastro tem o e-mail e a conta da pessoa; a mesma sessão volta nas duas listagens.
         Ela entra uma vez só, antes do teto e das contagens (antes, 2 conversas com o mesmo id)."""
         gravar(self.pasta, "logs.json", conversa_com_texto(S1, A) + conversa_com_texto(S2, A, 10))
-        fonte, = configuracao.build({"adapter": "otlp_arquivo", "params": {"folder": str(self.pasta)}})
+        fonte, = configuracao.build({"adapter": "otlp_file", "params": {"folder": str(self.pasta)}})
         ligacao = cadastro.IdentityLink([{"identity": A, "other_identities": [f"conta-{A[:8]}"], "team_id": None,
                                      "since": None, "erase": None}])
         conversas, resumo = interface.collect(fonte, JANELA, ligacao, SAL, None, FECHADAS_ATE)
@@ -166,7 +166,7 @@ class Configuracao(SemRede):
                          (1, 0, [{"line": 1, "reason": "sem_identidade"}]))
 
     def test_a_fonte_recusa_o_monitor_so_com_a_base(self):
-        from monitoramento import interface as mon
+        from monitoring import interface as mon
 
         class SoBase(mon.MonitoringSource):
             def fetch_records(self, *a):
@@ -178,7 +178,7 @@ class Configuracao(SemRede):
 class Sonda(SemRede):
     def monitor(self, linhas):
         gravar(self.pasta, "logs.json", linhas)
-        return configuracao.monitor({"adapter": "otlp_arquivo", "params": {"folder": str(self.pasta)}})
+        return configuracao.monitor({"adapter": "otlp_file", "params": {"folder": str(self.pasta)}})
 
     def test_ok_com_os_dois_lados(self):
         r = sonda.probe(self.monitor(conversa_com_texto(S1, A)), A, JANELA["start"], JANELA["end"])
@@ -245,7 +245,7 @@ class SondaComOutroPerfil(unittest.TestCase):
                          ["OTEL_LOG_USER_PROMPTS=1", "otlpContentCapture com userPrompts"])
 
     def test_o_sintetico_fora_do_perfil_sai_outra(self):
-        from fontes import sintetico
+        from sources import synthetic as sintetico
         contrato.use_profiles(assistant=self.perfil())
         linhas = sintetico.generate(7, 3)
         sup = {l["surface"] for l in linhas if l["type"] == "conversa"}
@@ -265,7 +265,7 @@ class Textos(unittest.TestCase):
 
     def test_toda_chave_usada_existe(self):
         usadas = set()
-        for p in (PESSOAS / "fontes" / "sonda.py", PESSOAS / "fontes" / "configuracao.py"):
+        for p in (PESSOAS / "sources" / "probe.py", PESSOAS / "sources" / "config.py"):
             t = p.read_bytes().decode("utf-8")
             usadas |= set(__import__("re").findall(r'"(telemetria\.[a-z_.]+)"', t))
         usadas |= {f"telemetria.sonda.{l}" for l in ("fala_da_pessoa", "resposta_da_ia")}

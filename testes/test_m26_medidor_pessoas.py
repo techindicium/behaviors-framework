@@ -15,21 +15,21 @@ import unittest
 
 from apoio import RAIZ
 
-PESSOAS = RAIZ / "plataforma" / "pessoas"
-GABARITO = RAIZ / "medidor" / "gabaritos" / "pessoas-v1"
+PESSOAS = RAIZ / "platform" / "people"
+GABARITO = RAIZ / "meter" / "answer_keys" / "people-v1"
 sys.path.insert(0, str(PESSOAS))
 sys.path.insert(0, str(GABARITO))
 
-import catalogo  # noqa: E402
-import contrato  # noqa: E402
-import gerar  # noqa: E402
-import juiz_pessoas as jp  # noqa: E402
+import catalog as catalogo  # noqa: E402
+import contract as contrato  # noqa: E402
+import generate as gerar  # noqa: E402
+import people_judge as jp  # noqa: E402
 
 COMPS = {c["name"]: c for c in catalogo.load()}
 
 
 def gabarito() -> dict:
-    return jp._read_json(GABARITO / "gabarito.json")
+    return jp._read_json(GABARITO / "answer_key.json")
 
 
 class Gabarito(unittest.TestCase):
@@ -103,10 +103,10 @@ import tempfile  # noqa: E402
 from pathlib import Path  # noqa: E402
 from unittest import mock  # noqa: E402
 
-sys.path.insert(0, str(RAIZ / "medidor"))
-import juiz_comum as juiz  # noqa: E402
-import medidor_pessoas as mp  # noqa: E402
-import rodar  # noqa: E402
+sys.path.insert(0, str(RAIZ / "meter"))
+import judge_common as juiz  # noqa: E402
+import people_meter as mp  # noqa: E402
+import run as rodar  # noqa: E402
 import test_m26_juiz_pessoas as tjp  # noqa: E402  (só as funções de apoio; as classes não entram na descoberta)
 
 PRECOS = {"date": "2026-11-18", "per_million": {"input": 3, "output": 15, "cache_read": 0.3, "cache_write_5m": 3.75,
