@@ -31,7 +31,7 @@ from fontes import sintetico  # noqa: E402
 
 AGORA = "2026-11-30T09:00:00Z"
 EM = "2026-11-30"
-CAT = catalogo.carregar()
+CAT = catalogo.load()
 PID = "a" * 64
 CID = "b" * 64
 
@@ -39,8 +39,8 @@ CID = "b" * 64
 def conversa(dia="2026-11-20", **troca):
     l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "conversa", "conversation_id": CID, "person_id": PID,
          "consent_ref": "R117-2026-11-25", "surface": "cowork", "source_type": "conversa_pronta", "adapter": None,
-         "bep_context": "sim", "rung": 2, "events": 30, "triggered_dimensions": [CAT[0]["dimensao"]],
-         "judged_at": "2026-11-20T10:00:00Z", "day": dia, "catalog_version": CAT[0]["versao_catalogo"],
+         "bep_context": "sim", "rung": 2, "events": 30, "triggered_dimensions": [CAT[0]["dimension"]],
+         "judged_at": "2026-11-20T10:00:00Z", "day": dia, "catalog_version": CAT[0]["catalog_version"],
          "judge_version": "pessoas-1.0", "judges": 1, "status": "julgada"}
     l.update(troca)
     return l
@@ -48,7 +48,7 @@ def conversa(dia="2026-11-20", **troca):
 
 def ocorrencia(n=1, veredito="true", **troca):
     l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "ocorrencia", "conversation_id": CID, "person_id": PID,
-         "behavior": CAT[0]["name"], "dimension": CAT[0]["dimensao"], "n": n, "verdict": veredito,
+         "behavior": CAT[0]["name"], "dimension": CAT[0]["dimension"], "n": n, "verdict": veredito,
          "na_reason": "lacuna" if veredito == "na" else None,
          "clause_id": "modos-de-falha:1" if veredito == "false" else None, "ref": "E0003", "step": 2,
          "guided": False, "confirmed": True, "judged_by": "modelo"}
@@ -121,15 +121,15 @@ class Exportar(unittest.TestCase):
         self.P = Path(tempfile.mkdtemp()) / CID
         self.addCleanup(shutil.rmtree, self.P.parent, True)
         (self.P / "todas").mkdir(parents=True)
-        (self.P / jp.ARQ_CONTEXTO).write_bytes(json.dumps({"dossies": ["todas"]}).encode("utf-8"))
+        (self.P / jp.CONTEXT_FILE).write_bytes(json.dumps({"dossiers": ["todas"]}).encode("utf-8"))
         b = CAT[0]["name"]
-        jul = {"julgamentos": [{"comportamento": b, "achado": "  Conferiu os totais antes de adotar.  ", "ocorrencias": [
-            {"veredito": "true", "ref": "E0003", "citacoes": [{"ref": "E0003", "trecho_literal": "confere os totais"}]},
-            {"veredito": "false", "ref": "E0004", "ato_ref": "E0005",
-             "citacoes": [{"ref": "E0005", "trecho_literal": "pode mandar assim"}, {"ref": "E0004",
-                                                                                      "trecho_literal": "outra"}]},
-            {"veredito": "true", "ref": "E0005", "citacoes": [{"ref": "E0005", "trecho_literal": "pode mandar"}]}]}]}
-        (self.P / "todas" / jp.ARQ_JULGAMENTO).write_bytes(json.dumps(jul).encode("utf-8"))
+        jul = {"judgments": [{"behavior": b, "finding": "  Conferiu os totais antes de adotar.  ", "occurrences": [
+            {"verdict": "true", "ref": "E0003", "quotes": [{"ref": "E0003", "literal_excerpt": "confere os totais"}]},
+            {"verdict": "false", "ref": "E0004", "act_ref": "E0005",
+             "quotes": [{"ref": "E0005", "literal_excerpt": "pode mandar assim"}, {"ref": "E0004",
+                                                                                      "literal_excerpt": "outra"}]},
+            {"verdict": "true", "ref": "E0005", "quotes": [{"ref": "E0005", "literal_excerpt": "pode mandar"}]}]}]}
+        (self.P / "todas" / jp.JUDGMENT_FILE).write_bytes(json.dumps(jul).encode("utf-8"))
 
     def test_a_mesma_juncao_do_consolidar(self):
         t = rodar.textos_do_julgamento(self.P)
@@ -141,10 +141,10 @@ class Exportar(unittest.TestCase):
 
     def test_o_codigo_tem_justificativa_fixa_e_nenhuma_evidencia(self):
         t = rodar.textos_do_julgamento(self.P)
-        o = {"behavior": CAT[0]["name"], "n": 1, "julgado_por": "codigo", "motivo_na": "sem_gatilho"}
+        o = {"behavior": CAT[0]["name"], "n": 1, "judged_by": "codigo", "na_reason": "sem_gatilho"}
         self.assertEqual(rodar._textos_da_ocorrencia(o, t),
                          {"rationale": rodar.JUSTIFICATIVA_DO_CODIGO["sem_gatilho"]})
-        o = {"behavior": "pessoa-outra", "n": 1, "julgado_por": "modelo", "motivo_na": None}
+        o = {"behavior": "pessoa-outra", "n": 1, "judged_by": "modelo", "na_reason": None}
         self.assertEqual(rodar._textos_da_ocorrencia(o, t), {})  # sem julgamento: sem texto, e não um texto inventado
 
     def test_o_corte(self):

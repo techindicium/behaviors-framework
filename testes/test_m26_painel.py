@@ -29,10 +29,10 @@ from fontes import sintetico  # noqa: E402
 AGORA = "2026-12-01T06:00:00Z"
 MES = "2026-11"
 HEX64 = re.compile(r"[0-9a-f]{64}")
-CAT = catalogo.carregar()
+CAT = catalogo.load()
 CAT_MEDIDO = copy.deepcopy(CAT)
 for _c in CAT_MEDIDO:
-    _c["estado"] = "medido"
+    _c["status"] = "medido"
 # painel §5: o que mede volume, acesso ou esforço não aparece como dado do painel
 VAIDADES = ("conversas", "mensagens", "tokens", "licenca", "ativos", "usa_ia", "ocorrencias", "skills",
             "plugins", "projetos_criados", "horas", "minutos", "conclusao", "participantes", "satisfacao",
@@ -256,7 +256,7 @@ class Tendencia(unittest.TestCase):
 
     def test_a_etiqueta_vem_das_conversas_da_janela(self):
         ind = individuais()
-        hoje = CAT_MEDIDO[0]["versao_catalogo"]
+        hoje = CAT_MEDIDO[0]["catalog_version"]
         versoes = lambda i: {l["catalog_version"] for l in agregados.calcular(i, CAT_MEDIDO, MES, AGORA)[
             "company_behavior_practice"]}
         self.assertEqual(versoes(ind), {hoje})

@@ -2,22 +2,22 @@
 name: pessoa-pede-o-porque-quando-quer-aprender
 description: "Quando a pessoa diz que quer aprender ou saber fazer algo sozinha, ela usa o assistente para entender (pede o porquê e os passos, tenta antes e pede retorno sobre a tentativa) em vez de só levar a resposta pronta. Vale a cada conversa em que a pessoa declara um objetivo de aprender."
 metadata:
-  quem: pessoa
-  nivel: pessoa
-  camada: principio
-  catalogo: pessoas-v1
-  nivel_esperado: 1
-  dimensao: responder
-  contexto: todos
-  conduzido_etapas: nenhum
-  conduzido_degraus: nenhum
-  pilar_estudo: P
-  forca_grau: forte
-  forca_origem: ind
-  forca_tipo: medido
-  ponte_log: parcial
-  fonte_minima: N2
-  estado: em_calibracao
+  actor: pessoa
+  scope: pessoa
+  layer: principio
+  catalog: pessoas-v1
+  expected_level: 1
+  dimension: responder
+  context: todos
+  guided_steps: nenhum
+  guided_rungs: nenhum
+  study_pillar: P
+  evidence_grade: forte
+  evidence_source: ind
+  evidence_type: medido
+  log_visibility: parcial
+  min_source_level: N2
+  status: em_calibracao
 ---
 
 # Usa a IA para aprender, não só para ter a resposta

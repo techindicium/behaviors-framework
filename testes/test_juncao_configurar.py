@@ -291,7 +291,7 @@ class JuizPelaContaDaEmpresa(SemRede):
         for real in (False, True):
             with self.subTest(real=real):
                 t = Transporte(falso=None)
-                m = modelo_mod.Modelo(t, VARIAVEL)
+                m = modelo_mod.Model(t, VARIAVEL)
                 if real:
                     codigo, linhas = self.verificar(juiz="api", modelo=m)
                 else:
@@ -305,7 +305,7 @@ class JuizPelaContaDaEmpresa(SemRede):
                     self.assertNotIn(v.IDENTIDADE_DEMO, pedido)
 
     def test_pela_chave_modelo_da_configuracao(self):
-        """O adaptador do provedor, montado pela configuração (`modelo.ligar`), com o dublê do HTTP: o token só no
+        """O adaptador do provedor, montado pela configuração (`modelo.connect`), com o dublê do HTTP: o token só no
         cabeçalho, nunca na saída."""
         vistos = []
 
@@ -319,11 +319,11 @@ class JuizPelaContaDaEmpresa(SemRede):
                                     "usage": {"input_tokens": 1000, "output_tokens": 100}}).encode("utf-8")
 
         c = pronta()
-        c["modelo"] = {"modo": "api", "provedor": "anthropic", "variavel_credencial": VARIAVEL, "modelo": MODELO}
+        c["model"] = {"mode": "api", "provider": "anthropic", "credential_variable": VARIAVEL, "model": MODELO}
         c["platform"]["model_key"] = "credencial-do-modelo"
-        c["job"]["files"]["modelo"] = "/volume-ficticio/modelo.json"
+        c["job"]["files"]["model"] = "/volume-ficticio/modelo.json"
         self.assertEqual(v.conferir_configuracao(c), ([], []))
-        with mock.patch.object(modelo_anthropic, "_enviar_urllib", http):
+        with mock.patch.object(modelo_anthropic, "_send_urllib", http):
             codigo, linhas = v.verificar(c, juiz="api")
         self.assertEqual(codigo, 0, linhas)
         self.assertTrue(vistos)
@@ -335,22 +335,22 @@ class JuizPelaContaDaEmpresa(SemRede):
     def test_sem_a_credencial_nada_e_chamado(self):
         t = Transporte(falso=None)
         with mock.patch.dict(os.environ, {VARIAVEL: ""}):
-            codigo, linhas = v.verificar(juiz="api", modelo=modelo_mod.Modelo(t, VARIAVEL))
+            codigo, linhas = v.verificar(juiz="api", modelo=modelo_mod.Model(t, VARIAVEL))
         self.assertEqual(codigo, 1)
         self.assertEqual(linhas[-2], textos.text("verificar.juiz_api_sem_credencial", variavel=VARIAVEL))
         self.assertEqual(t.pedidos, [])
 
     def test_a_resposta_que_nao_passa_para_no_passo_3(self):
-        codigo, linhas = v.verificar(juiz="api", modelo=modelo_mod.Modelo(Transporte("fora_do_esquema"), VARIAVEL))
+        codigo, linhas = v.verificar(juiz="api", modelo=modelo_mod.Model(Transporte("fora_do_esquema"), VARIAVEL))
         self.assertEqual(codigo, 1)
         self.assertEqual(linhas[-1], textos.text("verificar.falhou", passo=3))
         self.sem(linhas, TOKEN)
 
     def test_o_modo_sessao_ou_o_provedor_em_aberto_sai_com_2(self):
-        for mod in ({"modo": "sessao"}, {"modo": "api", "provedor": v.EM_ABERTO}):
+        for mod in ({"mode": "sessao"}, {"mode": "api", "provider": v.EM_ABERTO}):
             with self.subTest(mod=mod):
                 c = pronta()
-                c["modelo"] = mod
+                c["model"] = mod
                 codigo, linhas = v.verificar(c, juiz="api")
                 self.assertEqual((codigo, linhas[-1]), (2, textos.text("verificar.juiz_api_sem_modelo")))
 
@@ -358,9 +358,9 @@ class JuizPelaContaDaEmpresa(SemRede):
 class ParaJob(SemRede):
     def com_modelo(self) -> dict:
         c = self.config()
-        c["modelo"] = {"modo": "api", "provedor": "anthropic", "variavel_credencial": VARIAVEL, "modelo": MODELO}
+        c["model"] = {"mode": "api", "provider": "anthropic", "credential_variable": VARIAVEL, "model": MODELO}
         c["platform"]["model_key"] = "credencial-do-modelo"
-        c["job"]["files"]["modelo"] = "/volume-ficticio/modelo.json"
+        c["job"]["files"]["model"] = "/volume-ficticio/modelo.json"
         return c
 
     def test_os_arquivos_do_volume(self):
@@ -378,8 +378,8 @@ class ParaJob(SemRede):
             "conteudo": {"adapter": "generico", "params": {"folder": "/volume-ficticio/eventos"},
                          "mapping": mapa}})
         self.assertEqual(configuracao.check(s["arquivo_da_telemetria"]["conteudo"])["adapter"], "generico")
-        self.assertEqual(s["arquivo_do_modelo"], {"caminho": "/volume-ficticio/modelo.json", "conteudo": c["modelo"]})
-        self.assertEqual(modelo_mod.conferir_config(s["arquivo_do_modelo"]["conteudo"])["modo"], "api")
+        self.assertEqual(s["arquivo_do_modelo"], {"caminho": "/volume-ficticio/modelo.json", "conteudo": c["model"]})
+        self.assertEqual(modelo_mod.check_config(s["arquivo_do_modelo"]["conteudo"])["mode"], "api")
         self.assertEqual(s["arquivo_do_cadastro"], {"caminho": "/volume-ficticio/cadastro.json",
                                                     "copiar_de": "local/cadastro.json"})
         for nome, valor in (("--modelo", "/volume-ficticio/modelo.json"), ("--segredo-modelo", "credencial-do-modelo"),
@@ -394,7 +394,7 @@ class ParaJob(SemRede):
     def test_sem_coleta_e_sem_modelo_nada_disso_vai(self):
         c = self.config()
         c["telemetry"] = {"adapter": v.EM_ABERTO, "params": {}, "mapping": None}
-        c["job"]["files"] = {"roster": None, "telemetry": None, "modelo": None}
+        c["job"]["files"] = {"roster": None, "telemetry": None, "model": None}
         self.assertEqual(v.conferir_configuracao(c), ([], ["telemetry.adapter"]))
         s = v.para_job(c)
         self.assertEqual((s["arquivo_da_telemetria"], s["arquivo_do_modelo"], s["arquivo_do_cadastro"]),
@@ -404,7 +404,7 @@ class ParaJob(SemRede):
 
     def test_o_que_a_coleta_e_o_modelo_cobram(self):
         c = self.com_modelo()
-        c["job"]["files"].update(telemetry=None, modelo=None)
+        c["job"]["files"].update(telemetry=None, model=None)
         c["platform"]["model_key"] = None
         erros, _ = v.conferir_configuracao(c)
         self.assertEqual(len(erros), 3, erros)
@@ -420,11 +420,11 @@ class ParaJob(SemRede):
 
     def test_o_segredo_no_modelo_e_recusado(self):
         c = self.com_modelo()
-        c["modelo"]["endpoint"] = "Bearer " + "x9" * 20
+        c["model"]["endpoint"] = "Bearer " + "x9" * 20
         erros, _ = v.conferir_configuracao(c)
-        self.assertEqual(erros, [textos.text("configurar.erro.segredo", campo="modelo.endpoint")])
+        self.assertEqual(erros, [textos.text("configurar.erro.segredo", campo="model.endpoint")])
         c = self.com_modelo()
-        c["modelo"]["provedor"] = "inexistente"
+        c["model"]["provider"] = "inexistente"
         erros, _ = v.conferir_configuracao(c)
         self.assertEqual(len(erros), 1)
         self.assertTrue(erros[0].startswith("modelo: "), erros)
@@ -465,18 +465,18 @@ class PontoDeEntradaDoJob(SemRede):
         return r, visto
 
     def test_a_credencial_so_durante_a_carga(self):
-        conf = {"modo": "api", "provedor": "anthropic", "variavel_credencial": VARIAVEL, "modelo": MODELO}
+        conf = {"mode": "api", "provider": "anthropic", "credential_variable": VARIAVEL, "model": MODELO}
         a = self.args("--modelo", self.modelo(conf), "--segredo-escopo", "cofre", "--segredo-modelo", "chave-m")
         self.assertNotIn(VARIAVEL, os.environ)
         r, visto = self.rodar(a, self.cofre)
         self.assertEqual(r, {"ok": True})
         self.assertEqual(visto["credencial"], TOKEN)
-        self.assertEqual(visto["config"]["modelo"], modelo_mod.conferir_config(conf))
+        self.assertEqual(visto["config"]["model"], modelo_mod.check_config(conf))
         self.assertNotIn(VARIAVEL, os.environ)
         self.assertNotIn(TOKEN, json.dumps(r))
 
     def test_a_credencial_sai_tambem_na_falha(self):
-        conf = {"modo": "api", "provedor": "anthropic", "variavel_credencial": VARIAVEL}
+        conf = {"mode": "api", "provider": "anthropic", "credential_variable": VARIAVEL}
         a = self.args("--modelo", self.modelo(conf), "--segredo-escopo", "cofre", "--segredo-modelo", "chave-m")
 
         def quebra(_destino, **_k):
@@ -488,25 +488,25 @@ class PontoDeEntradaDoJob(SemRede):
         self.assertNotIn(VARIAVEL, os.environ)
 
     def test_no_modo_sessao_o_cofre_nao_e_lido(self):
-        a = self.args("--modelo", self.modelo({"modo": "sessao"}))
+        a = self.args("--modelo", self.modelo({"mode": "sessao"}))
         r, visto = self.rodar(a, lambda *_: self.fail("não devia ler o cofre"))
-        self.assertEqual((r, visto["credencial"], visto["config"]["modelo"]["modo"]), ({"ok": True}, None, "sessao"))
+        self.assertEqual((r, visto["credencial"], visto["config"]["model"]["mode"]), ({"ok": True}, None, "sessao"))
 
     def test_sem_o_cofre_ou_com_a_configuracao_errada_falha_antes(self):
-        api = self.modelo({"modo": "api", "provedor": "anthropic", "variavel_credencial": VARIAVEL})
+        api = self.modelo({"mode": "api", "provider": "anthropic", "credential_variable": VARIAVEL})
         for extra, cofre in ((("--modelo", api), self.cofre),
                              (("--modelo", api, "--segredo-escopo", "cofre", "--segredo-modelo", "chave-m"), None)):
             with self.subTest(extra=extra):
                 r, visto = self.rodar(self.args(*extra), cofre)
                 self.assertEqual((r, visto), ({"falha": "ligar o modelo: ValueError"}, {}))
-        errado = self.modelo({"modo": "nuvem"})
+        errado = self.modelo({"mode": "nuvem"})
         r, _ = self.rodar(self.args("--modelo", errado), self.cofre)
         self.assertEqual(r, {"falha": "ligar o modelo: ValueError"})
 
     def test_vazio_deixa_o_modelo_fora(self):
         r, visto = self.rodar(self.args(), self.cofre)
         self.assertEqual(r, {"ok": True})
-        self.assertNotIn("modelo", visto["config"])
+        self.assertNotIn("model", visto["config"])
 
     def test_a_lista_local_chega_a_coleta_do_job(self):
         """Crítica da fase 7: o `--lista-local` leva os nomes à máscara e a lista à conferência (`config['nomes']` e

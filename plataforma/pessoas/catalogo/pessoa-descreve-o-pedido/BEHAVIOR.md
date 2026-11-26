@@ -2,22 +2,22 @@
 name: pessoa-descreve-o-pedido
 description: "Ao pedir um trabalho novo ao assistente (um texto, uma análise, uma planilha, um código), a pessoa diz para que serve, para quem é e como quer o resultado, em vez de um pedido solto que o assistente precisa adivinhar. Vale a cada pedido de trabalho novo numa conversa."
 metadata:
-  quem: pessoa
-  nivel: pessoa
-  camada: principio
-  catalogo: pessoas-v1
-  nivel_esperado: 2
-  dimensao: descrever
-  contexto: todos
-  conduzido_etapas: "1,2"
-  conduzido_degraus: todos
-  pilar_estudo: P
-  forca_grau: opiniao
-  forca_origem: com
-  forca_tipo: vocabulario
-  ponte_log: parcial
-  fonte_minima: N2
-  estado: em_calibracao
+  actor: pessoa
+  scope: pessoa
+  layer: principio
+  catalog: pessoas-v1
+  expected_level: 2
+  dimension: descrever
+  context: todos
+  guided_steps: "1,2"
+  guided_rungs: todos
+  study_pillar: P
+  evidence_grade: opiniao
+  evidence_source: com
+  evidence_type: vocabulario
+  log_visibility: parcial
+  min_source_level: N2
+  status: em_calibracao
 ---
 
 # Explica bem o que quer

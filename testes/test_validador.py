@@ -27,7 +27,7 @@ class CatalogoPassa(unittest.TestCase):
         self.assertEqual(len(pastas), 10)
         for d in pastas:
             with self.subTest(d.name):
-                self.assertEqual([c for c, _ in vb.validar_diretorio(d) if c != LUGAR_DA_PASTA], [])
+                self.assertEqual([c for c, _ in vb.validate_directory(d) if c != LUGAR_DA_PASTA], [])
 
 
 class Validador(unittest.TestCase):
@@ -49,7 +49,7 @@ class Validador(unittest.TestCase):
         return d
 
     def codigos(self, d: Path) -> list[str]:
-        return [c for c, _ in vb.validar_diretorio(d)]
+        return [c for c, _ in vb.validate_directory(d)]
 
     def test_valida(self):
         d = self.spec("x-y", "---\nname: x-y\ndescription: algo\nmetadata:\n  dono: z\n---\n# X\n")
@@ -96,7 +96,7 @@ class Validador(unittest.TestCase):
     def test_arquivo_ausente_e_variante(self):
         self.assertIn("behavior-file-missing", self.codigos(self.spec("a", None)))
         d = self.spec("b", "---\nname: b\ndescription: d\n---\n", arquivo="behavior.md")
-        diag = vb.validar_diretorio(d)
+        diag = vb.validate_directory(d)
         self.assertEqual(diag[0][0], "behavior-file-missing")
         self.assertIn("behavior.md", diag[0][1])
 
@@ -104,24 +104,24 @@ class Validador(unittest.TestCase):
         # m1 do M07: " #" em valor sem aspas é comentário (como no YAML); entre aspas, é texto.
         d = self.spec("x-y", "---\nname: x-y # id\ndescription: viram # no registro\n---\n")
         self.assertEqual(self.codigos(d), [])
-        fm, _ = vb.ler_spec(d)
+        fm, _ = vb.read_spec(d)
         self.assertEqual(fm["name"], "x-y")
         self.assertEqual(fm["description"], "viram")
         d = self.spec("z", '---\nname: z\ndescription: "viram # no registro"\n---\n')
-        self.assertEqual(vb.ler_spec(d)[0]["description"], "viram # no registro")
+        self.assertEqual(vb.read_spec(d)[0]["description"], "viram # no registro")
         # N4 do ciclo 2: aspas seguidas de comentário.
         d = self.spec("q-r", "---\nname: \"q-r\" # id\ndescription: 'texto' # nota\n---\n")
         self.assertEqual(self.codigos(d), [])
-        self.assertEqual(vb.ler_spec(d)[0], {"name": "q-r", "description": "texto"})
+        self.assertEqual(vb.read_spec(d)[0], {"name": "q-r", "description": "texto"})
 
     def test_ler_spec_sem_quebra_final(self):
         # I6 do M07: arquivo que termina em "---" sem quebra final é válido e ler_spec não quebra.
         d = self.spec("a", "---\nname: a\ndescription: d\n---")
         self.assertEqual(self.codigos(d), [])
-        fm, corpo = vb.ler_spec(d)
+        fm, corpo = vb.read_spec(d)
         self.assertEqual((fm["name"], corpo), ("a", ""))
         with self.assertRaises(ValueError):
-            vb.ler_spec(self.spec("b", "---\nname: b\ndescription: d\n# sem fechamento\n"))
+            vb.read_spec(self.spec("b", "---\nname: b\ndescription: d\n# sem fechamento\n"))
 
     def test_pasta_inexistente(self):
         # m1 do M07: diagnóstico, não traceback.

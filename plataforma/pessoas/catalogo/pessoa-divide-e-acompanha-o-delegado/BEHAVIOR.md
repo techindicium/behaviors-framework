@@ -2,22 +2,22 @@
 name: pessoa-divide-e-acompanha-o-delegado
 description: "Quando a pessoa entrega ao assistente ou a agentes um trabalho de várias etapas (uma pesquisa com relatório, uma automação, um conjunto de arquivos), ela divide o trabalho ou pede o plano antes, combina onde quer revisar e confere o resultado de cada parte, em vez de mandar tudo de uma vez e aceitar só o final. Vale a cada trabalho de várias etapas delegado."
 metadata:
-  quem: pessoa
-  nivel: pessoa
-  camada: principio
-  catalogo: pessoas-v1
-  nivel_esperado: 4
-  dimensao: delegar
-  contexto: todos
-  conduzido_etapas: "3,4"
-  conduzido_degraus: "3"
-  pilar_estudo: P
-  forca_grau: emergente
-  forca_origem: nenhuma
-  forca_tipo: prescricao
-  ponte_log: parcial
-  fonte_minima: N2
-  estado: em_calibracao
+  actor: pessoa
+  scope: pessoa
+  layer: principio
+  catalog: pessoas-v1
+  expected_level: 4
+  dimension: delegar
+  context: todos
+  guided_steps: "3,4"
+  guided_rungs: "3"
+  study_pillar: P
+  evidence_grade: emergente
+  evidence_source: nenhuma
+  evidence_type: prescricao
+  log_visibility: parcial
+  min_source_level: N2
+  status: em_calibracao
 ---
 
 # Acompanha tarefas longas por etapas

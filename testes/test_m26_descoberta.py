@@ -29,7 +29,7 @@ import tabelas_pessoas as tp  # noqa: E402
 from adaptadores import sqlite  # noqa: E402
 
 SAL = b"sal-de-teste-da-descoberta"
-CAT = catalogo.carregar()
+CAT = catalogo.load()
 NOMES = [c["name"] for c in CAT]
 EM = "2026-10-20T03:00:00Z"
 EM_2 = "2026-10-27T03:00:00Z"
@@ -717,11 +717,11 @@ class FilaEAlerta(unittest.TestCase):
     def test_3e_r3_o_juiz_nao_le_o_nao_e_daqui(self):
         """O "Não é daqui" é só do classificador: o `texto_citavel` (o texto do dossiê do juiz e de onde sai a cláusula)
         o corta, e ele fica no fim dos Limites, então os `limites:<n>` dos outros itens não mudam."""
-        com = [c for c in CAT if catalogo.NAO_E_DAQUI in Path(c["arquivo"]).read_bytes().decode("utf-8")]
+        com = [c for c in CAT if catalogo.NOT_COVERED_MARKER in Path(c["file"]).read_bytes().decode("utf-8")]
         self.assertEqual({c["name"] for c in com}, {"pessoa-ve-antes-de-mandar-agir", "pessoa-protege-dado-sensivel",
                                                     "pessoa-pede-o-porque-quando-quer-aprender"})
         for c in com:
-            citavel = catalogo.texto_citavel(c)
+            citavel = catalogo.citable_text(c)
             self.assertNotIn("Não é daqui", citavel, c["name"])
             itens = d.limites_do_behavior(c)
             primeiro = next(n for n, i in enumerate(itens) if i.startswith("Não é daqui"))
@@ -799,14 +799,14 @@ class ApagarEDecisao(unittest.TestCase):
                          ("promovido", "2026-10-20"))
 
     def test_o_rascunho_nasce_candidato_sem_ref(self):
-        """Decisão 7 da fase 5: o rascunho do grupo é `estado: candidato`, no formato; a skill `construir-behavior` o
+        """Decisão 7 da fase 5: o rascunho do grupo é `status: candidato`, no formato; a skill `construir-behavior` o
         leva a `em_calibracao`. O grupo de antes da decisão sai escrito no modelo."""
         estado = d.estado_novo()
         estado["grupos"]["g-1"] = grupo()
         estado["variantes"]["v-1"] = {**grupo(titulo="outra-forma"), "grupo_id": "g-1", "relacao": "variante"}
         texto = d.rascunho_behavior(estado, "g-1")
-        self.assertIn("estado: candidato", texto)
-        self.assertEqual(catalogo.erros_do_candidato(texto), [])
+        self.assertIn("status: candidato", texto)
+        self.assertEqual(catalogo.candidate_errors(texto), [])
         self.assertIn("outra-forma", texto)
         self.assertIsNone(re.search(r"\bE\d{4}\b", texto))
         self.assertEqual(texto.count("\n## Calibração"), 1)
@@ -944,20 +944,20 @@ class PontaAPonta(unittest.TestCase):
                         break
             else:
                 transporte = mock.Mock()
-                transporte.enviar.side_effect = lambda _c, _s, pedido, esquema=None, etapa=etapa: {
-                    "texto": self.resposta(etapa, pedido), "modelo": "modelo-ficticio", "tokens_entrada": 100,
-                    "tokens_saida": 10}
-                with mock.patch.dict(os.environ, {modelo.VARIAVEL_CREDENCIAL: "credencial-de-teste"}):
-                    r = d.responder_com_modelo(rodada, etapa, modelo.Modelo(transporte), None, NOMES)
+                transporte.send.side_effect = lambda _c, _s, pedido, esquema=None, etapa=etapa: {
+                    "text": self.resposta(etapa, pedido), "model": "modelo-ficticio", "input_tokens": 100,
+                    "output_tokens": 10}
+                with mock.patch.dict(os.environ, {modelo.CREDENTIAL_VARIABLE: "credencial-de-teste"}):
+                    r = d.responder_com_modelo(rodada, etapa, modelo.Model(transporte), None, NOMES)
                 uso += r["uso"]
                 # crítica da fase 4: toda chamada leva o esquema da etapa
                 self.assertTrue(all(c.args[3] == d.esquema_da_etapa(etapa)
-                                    for c in transporte.enviar.call_args_list))
+                                    for c in transporte.send.call_args_list))
         resumo = d.consolidar(rodada, dest, estado_arq, SAL, NOMES, None, em)
         return resumo, uso
 
     def test_manual_e_automatico_dao_as_mesmas_tabelas(self):
-        versao = catalogo.versao_catalogo()
+        versao = catalogo.catalog_version()
         saidas = {}
         for modo in ("manual", "automatico"):
             dest = self._destino(modo)
@@ -967,13 +967,13 @@ class PontaAPonta(unittest.TestCase):
             self.assertFalse((self.tmp / modo / "descoberta" / "rodadas" / EM[:10]).exists())  # a rodada sai
             if modo == "automatico":
                 self.assertTrue(uso)
-                self.assertTrue(all(u["etapa"] == "descoberta" for u in uso))
+                self.assertTrue(all(u["stage"] == "descoberta" for u in uso))
             # na rodada 1, as duas do mesmo padrão viram um grupo só pela 2ª passada; na 2, vão ao grupo que existe
             self.assertEqual((r1["classes"]["novo"], r1["classes"]["duplicata_de"], r1["juntados_na_rodada"]),
                              (2, 1, 1))
             self.assertEqual((r2["classes"]["duplicata_de"], r2["juntados_na_rodada"]), (2, 0))
         self.assertEqual(saidas["manual"], saidas["automatico"])
-        self.assertEqual(catalogo.versao_catalogo(), versao)  # o classificador nunca escreve no catálogo
+        self.assertEqual(catalogo.catalog_version(), versao)  # o classificador nunca escreve no catálogo
         enablement, ocorrencias = saidas["manual"]
         visiveis = [c for c in novos(enablement) if c["publicado_como"] == "visivel"]
         self.assertEqual(len(visiveis), 1)
@@ -1004,8 +1004,8 @@ class PontaAPonta(unittest.TestCase):
                 self.assertEqual({o["variation_id"] for o in dest.ocorrencias_descoberta()}, set(estado["grupos"]))
                 self.assertEqual((resumo["classes"]["novo"], resumo["juntados_na_rodada"]), (1, 1))
                 if modo == "automatico":  # 2 do observador, 2 do cético, 2 do classificador e 1 da 2ª passada
-                    self.assertEqual(sum(u["chamadas"] for u in uso), 7)
-                    self.assertTrue(all(u["etapa"] == "descoberta" for u in uso))
+                    self.assertEqual(sum(u["calls"] for u in uso), 7)
+                    self.assertTrue(all(u["stage"] == "descoberta" for u in uso))
 
     def test_3e_r2_o_motivo_longo_volta_uma_vez(self):
         """Orquestradora, depois da h1 e da s1: o `novo` com o motivo que lista o catálogo se perdia. Agora volta ao
@@ -1037,7 +1037,7 @@ class PontaAPonta(unittest.TestCase):
                     self.assertEqual([v["encaixe_motivo"] for v in estado["variantes"].values()], [motivo])
                     # N2 da 7a na 3e-r3: a forma leva a versão do que o classificador leu
                     self.assertEqual([v["versao_descoberta"] for v in estado["variantes"].values()],
-                                     [CAT[0]["versao_descoberta"]])
+                                     [CAT[0]["discovery_version"]])
 
     def test_3e_r2_so_o_motivo_longo_volta(self):
         """A resposta com outro erro não volta pelo motivo; e o motivo longo sem a volta não vale."""

@@ -2,25 +2,25 @@
 name: pessoa-<nome-em-kebab-case>
 description: "<quando o padrão se aplica e o que a pessoa faz, em uma ou duas frases, com as suas palavras>"
 metadata:
-  quem: pessoa
-  nivel: pessoa
-  camada: A_CONFIRMAR
-  catalogo: pessoas-v1
-  nivel_esperado: A_CONFIRMAR
-  dimensao: A_CONFIRMAR
-  contexto: todos
-  conduzido_etapas: A_CONFIRMAR
-  conduzido_degraus: A_CONFIRMAR
-  pilar_estudo: A_CONFIRMAR
-  forca_grau: A_CONFIRMAR
-  forca_origem: A_CONFIRMAR
-  forca_tipo: A_CONFIRMAR
-  ponte_log: A_CONFIRMAR
-  fonte_minima: N2
-  estado: candidato
-  origem: descoberta
-  parece: <boa_pratica | ma_pratica>
-  risco_tipo: <um da lista do pedido>
+  actor: pessoa
+  scope: pessoa
+  layer: A_CONFIRMAR
+  catalog: pessoas-v1
+  expected_level: A_CONFIRMAR
+  dimension: A_CONFIRMAR
+  context: todos
+  guided_steps: A_CONFIRMAR
+  guided_rungs: A_CONFIRMAR
+  study_pillar: A_CONFIRMAR
+  evidence_grade: A_CONFIRMAR
+  evidence_source: A_CONFIRMAR
+  evidence_type: A_CONFIRMAR
+  log_visibility: A_CONFIRMAR
+  min_source_level: N2
+  status: candidato
+  origin: descoberta
+  side: <boa_pratica | ma_pratica>
+  risk_type: <um da lista do pedido>
 ---
 
 # <Título curto>

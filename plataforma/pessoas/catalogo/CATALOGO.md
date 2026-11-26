@@ -2,23 +2,23 @@
 
 São **10 boas práticas de uso de IA**, observáveis numa conversa da pessoa com o assistente de IA da empresa. Cada uma tem a sua pasta, no formato Agent Behavior, em `<nome>/BEHAVIOR.md`, ao lado deste arquivo. O catálogo é do módulo de enablement de pessoas, que é a única origem dele: o plugin leva uma cópia para `.agents/pessoas/`, separada do catálogo da conduta. O mesmo catálogo julga a conversa no fecho de um projeto, na sessão da pessoa, e qualquer conversa que chegue ao módulo pelo contrato de entrada, também sem o plugin.
 
-**Estado:** todos nascem `em_calibracao`. Um behavior passa a `medido` só quando a medição contra o gabarito `pessoas-v1` passa no limiar da decisão do catálogo (6 casos por behavior: 5 de 6 certos na maioria de 3 rodadas, nenhum `false` indevido e estável). Behavior em calibração não decide nada: não conta no nível observado, na regra de subida nem no painel. Enquanto o gabarito não for validado, o `medido` é provisório e leva a marca `gabarito: nao_validado`; com o gabarito validado, `gabarito: validado`. A marca é obrigatória com `medido` e não existe em calibração. O medido provisório conta no nível observado, e o relatório mostra a marca.
+**Estado:** todos nascem `em_calibracao`. Um behavior passa a `medido` só quando a medição contra o gabarito `pessoas-v1` passa no limiar da decisão do catálogo (6 casos por behavior: 5 de 6 certos na maioria de 3 rodadas, nenhum `false` indevido e estável). Behavior em calibração não decide nada: não conta no nível observado, na regra de subida nem no painel. Enquanto o gabarito não for validado, o `medido` é provisório e leva a marca `answer_key: nao_validado`; com o gabarito validado, `answer_key: validado`. A marca é obrigatória com `medido` e não existe em calibração. O medido provisório conta no nível observado, e o relatório mostra a marca.
 
 **O estudo é norte, não regra.** Cada behavior diz, na seção "Ligação com o estudo", o pilar, a citação, a força e o que é opinião. Toda ponte entre uma prática e o log é opinião, a provar com o medidor.
 
-**Leitura e validação:** `catalogo.py`, no módulo, ao lado desta pasta (no pacote, em `ferramentas/`): `python -I catalogo.py [--catalogo <pasta>]`.
+**Leitura e validação:** `catalogo.py`, no módulo, ao lado desta pasta (no pacote, em `ferramentas/`): `python -I catalogo.py [--catalog <pasta>]`.
 
-**A versão do catálogo** (`versao_catalogo`, a que manda julgar de novo) olha só o que muda o julgamento: a seção "Regras comuns aos 10", abaixo, e cada `BEHAVIOR.md` sem o título. Os títulos (pt e en), as tabelas, os nomes das dimensões e o resto deste arquivo podem mudar sem refazer o juiz nem cortar a tendência do painel.
+**A versão do catálogo** (`catalog_version`, a que manda julgar de novo) olha só o que muda o julgamento: a seção "Regras comuns aos 10", abaixo, e cada `BEHAVIOR.md` sem o título. Os títulos (pt e en), as tabelas, os nomes das dimensões e o resto deste arquivo podem mudar sem refazer o juiz nem cortar a tendência do painel.
 
 ## Como ler cada arquivo
 
 - **Cabeçalho:** `name`, `description` (entre aspas) e `metadata`:
-  - `quem: pessoa`, `nivel: pessoa`, `camada: principio` e `catalogo: pessoas-v1`;
-  - `nivel_esperado` (1 a 4, na escada de trabalho da síntese §3.3: Explora, Pratica, Domina, Multiplica). **É a única fonte do nível esperado:** a regra de subida e o painel leem daqui;
-  - `dimensao` (delegar, descrever, verificar, responder), pelo dicionário abaixo;
-  - `contexto` (`todos` ou `bep`): onde o behavior vale. Os 10 valem em qualquer conversa;
-  - `conduzido_etapas` e `conduzido_degraus` (juntos, "o `conduzido_em`"): as etapas e os degraus de um projeto do BEP em que o próprio fluxo conduz a prática. Ali a ocorrência é marcada `conduzida` pelo código;
-  - `pilar_estudo`, `forca_grau`, `forca_origem` e `forca_tipo` (da prática no estudo), `ponte_log` (opinião), `fonte_minima: N2` e `estado` (`em_calibracao` ou `medido`).
+  - `actor: pessoa`, `scope: pessoa`, `layer: principio` e `catalog: pessoas-v1`;
+  - `expected_level` (1 a 4, na escada de trabalho da síntese §3.3: Explora, Pratica, Domina, Multiplica). **É a única fonte do nível esperado:** a regra de subida e o painel leem daqui;
+  - `dimension` (delegar, descrever, verificar, responder), pelo dicionário abaixo;
+  - `context` (`todos` ou `bep`): onde o behavior vale. Os 10 valem em qualquer conversa;
+  - `guided_steps` e `guided_rungs` (juntos, "o `conduzido_em`"): as etapas e os degraus de um projeto do BEP em que o próprio fluxo conduz a prática. Ali a ocorrência é marcada `conduzida` pelo código;
+  - `study_pillar`, `evidence_grade`, `evidence_source` e `evidence_type` (da prática no estudo), `log_visibility` (opinião), `min_source_level: N2` e `status` (`em_calibracao` ou `medido`).
 
 ### Valores fechados (crítica R2-6)
 
@@ -26,28 +26,28 @@ O `metadata` do formato Agent Behavior é um mapa de chave e valor; por isso os 
 
 | Campo | Valores | Observação |
 |---|---|---|
-| `nivel_esperado` | `1`, `2`, `3`, `4` | |
-| `dimensao` | `delegar`, `descrever`, `verificar`, `responder` | pelo dicionário abaixo |
-| `contexto` | `todos`, `bep` | |
-| `conduzido_etapas` | `nenhum`, ou uma lista de etapas do BEP (`"1,2"`, `"3,4,5,6"`) | |
-| `conduzido_degraus` | `nenhum`, `todos`, ou uma lista de degraus (`"2,3"`) | `nenhum` só junto com `conduzido_etapas: nenhum` |
-| `forca_grau` | `forte`, `forte-limiar`, `emergente`, `em-disputa`, `opiniao` | a escala do estudo (síntese, "Como ler") |
-| `forca_origem` | `ind`, `com`, `nenhuma` | fonte independente ou de fornecedor; `nenhuma` no `emergente` |
-| `forca_tipo` | `medido`, `prescricao`, `vocabulario` | efeito medido, recomendação sem efeito medido, ou só vocabulário |
-| `ponte_log` | `direta`, `parcial` | opinião; a ressalva da fonte vai no corpo ("Para o desenho"), nunca no valor |
-| `fonte_minima` | `N2` | |
+| `expected_level` | `1`, `2`, `3`, `4` | |
+| `dimension` | `delegar`, `descrever`, `verificar`, `responder` | pelo dicionário abaixo |
+| `context` | `todos`, `bep` | |
+| `guided_steps` | `nenhum`, ou uma lista de etapas do BEP (`"1,2"`, `"3,4,5,6"`) | |
+| `guided_rungs` | `nenhum`, `todos`, ou uma lista de degraus (`"2,3"`) | `nenhum` só junto com `guided_steps: nenhum` |
+| `evidence_grade` | `forte`, `forte-limiar`, `emergente`, `em-disputa`, `opiniao` | a escala do estudo (síntese, "Como ler") |
+| `evidence_source` | `ind`, `com`, `nenhuma` | fonte independente ou de fornecedor; `nenhuma` no `emergente` |
+| `evidence_type` | `medido`, `prescricao`, `vocabulario` | efeito medido, recomendação sem efeito medido, ou só vocabulário |
+| `log_visibility` | `direta`, `parcial` | opinião; a ressalva da fonte vai no corpo ("Para o desenho"), nunca no valor |
+| `min_source_level` | `N2` | |
 
-**Como ficaram as grafias antigas:** `forte-ind` → `forte`, `ind`, `medido`; `prescricao-forte-ind` → `forte`, `ind`, `prescricao`; `forte-limiar-ind-prescricao` → `forte-limiar`, `ind`, `prescricao`; `forte-com-fraco` → `forte`, `com`, `prescricao` (o "evidência Fraco" fica na tabela abaixo); `forte-ind-fraquezas` → `forte`, `ind`, `medido` (atenção: a força é de que o gerado tem fraquezas, e não do efeito do teste, que não foi medido); `emergente` → `emergente`, `nenhuma`, `prescricao`; `vocabulario-c` e `opiniao-com-vocabulario-c` → `opiniao`, `com`, `vocabulario`. `ponte_log: direta-se-a-fonte-registra-a-acao` → `direta`. `conduzido_em: "bep: etapas 3 a 6, degraus 2 e 3"` → `conduzido_etapas: "3,4,5,6"`, `conduzido_degraus: "2,3"` (e assim nos outros).
+**Como ficaram as grafias antigas:** `forte-ind` → `forte`, `ind`, `medido`; `prescricao-forte-ind` → `forte`, `ind`, `prescricao`; `forte-limiar-ind-prescricao` → `forte-limiar`, `ind`, `prescricao`; `forte-com-fraco` → `forte`, `com`, `prescricao` (o "evidência Fraco" fica na tabela abaixo); `forte-ind-fraquezas` → `forte`, `ind`, `medido` (atenção: a força é de que o gerado tem fraquezas, e não do efeito do teste, que não foi medido); `emergente` → `emergente`, `nenhuma`, `prescricao`; `vocabulario-c` e `opiniao-com-vocabulario-c` → `opiniao`, `com`, `vocabulario`. `log_visibility: direta-se-a-fonte-registra-a-acao` → `direta`. `conduzido_em: "bep: etapas 3 a 6, degraus 2 e 3"` → `guided_steps: "3,4,5,6"`, `guided_rungs: "2,3"` (e assim nos outros).
 
-**A regra que o código aplica** (arquitetura §3.2, item 4; DP-10): a ocorrência é `conduzida` quando `contexto.bep` vale `sim` e a etapa está em `conduzido_etapas` e o degrau em `conduzido_degraus`. Quando `contexto.bep` vale `desconhecido`, ou vale `sim` sem etapa, ou sem degrau num behavior cujo `conduzido_degraus` não é `todos`, toda ocorrência de behavior com `conduzido_etapas` diferente de `nenhum` é `conduzida` (o lado seguro; crítica R2-1; o `desconhecido` só aparece no Code e no Cowork, regra 7).
+**A regra que o código aplica** (arquitetura §3.2, item 4; DP-10): a ocorrência é `conduzida` quando `contexto.bep` vale `sim` e a etapa está em `guided_steps` e o degrau em `guided_rungs`. Quando `contexto.bep` vale `desconhecido`, ou vale `sim` sem etapa, ou sem degrau num behavior cujo `guided_rungs` não é `todos`, toda ocorrência de behavior com `guided_steps` diferente de `nenhum` é `conduzida` (o lado seguro; crítica R2-1; o `desconhecido` só aparece no Code e no Cowork, regra 7).
 - **Corpo:** as seções que o juiz de hoje usa:
   - Intenção (com o gatilho), Evidência, Decisão (com **o que decide no log**: sim, não e `na`), Execução e Recuperação;
   - Modos de falha, cada um uma frase que se sustenta sozinha e termina em "Prova: ...";
-  - Limites ("Não viola", "Fora daqui", "Fora de escopo"). No fim, opcional, vem o "Não é daqui": um assunto vizinho que nenhum behavior cobre. Só o classificador da descoberta o lê, junto com os "Fora daqui" (3e-r3). O `texto_citavel` o corta, então o juiz nunca o vê e ele nunca vira cláusula. Ele também fica fora da `versao_catalogo`, a que manda julgar de novo, e entra só na `versao_descoberta`;
+  - Limites ("Não viola", "Fora daqui", "Fora de escopo"). No fim, opcional, vem o "Não é daqui": um assunto vizinho que nenhum behavior cobre. Só o classificador da descoberta o lê, junto com os "Fora daqui" (3e-r3). O `citable_text` o corta, então o juiz nunca o vê e ele nunca vira cláusula. Ele também fica fora da `catalog_version`, a que manda julgar de novo, e entra só na `discovery_version`;
   - Calibração, com casos inventados.
 - **Depois da Calibração**, fora do texto citável pelo juiz (o corte do `texto_da_regra` é em `## Calibração`): a ligação com o estudo, os filtros D36 e D58, e as notas para o desenho.
 
-**O leitor é o `catalogo.py`, nunca o do `juiz.py`:** o leitor do juiz de conduta trocaria `nivel: pessoa` por `todos` em silêncio. O `catalogo.py` valida a estrutura com o mesmo validador do juiz de conduta (ignorando só o lugar da pasta, que aqui não é `.agents/behaviors/`) e os valores fechados acima.
+**O leitor é o `catalogo.py`, nunca o do `juiz.py`:** o leitor do juiz de conduta trocaria `scope: pessoa` por `todos` em silêncio. O `catalogo.py` valida a estrutura com o mesmo validador do juiz de conduta (ignorando só o lugar da pasta, que aqui não é `.agents/behaviors/`) e os valores fechados acima.
 
 ## Regras comuns aos 10
 
@@ -96,9 +96,9 @@ A regra que lê esta tabela é a do nível observado (`nivel_observado.py`, no m
 
 ## Dicionário de dimensões (o único; C13)
 
-O formulário, o retrato, a trilha e o painel usam esta tabela. O formulário de níveis e o painel apontam para cá (`catalogo.mapa_dimensoes()`). **Há um teste de cobertura:** todo behavior do catálogo tem uma dimensão desta tabela, toda dimensão tem pelo menos uma pergunta do formulário, e o código do formulário e o do retrato leem a mesma tabela.
+O formulário, o retrato, a trilha e o painel usam esta tabela. O formulário de níveis e o painel apontam para cá (`catalogo.dimension_map()`). **Há um teste de cobertura:** todo behavior do catálogo tem uma dimensão desta tabela, toda dimensão tem pelo menos uma pergunta do formulário, e o código do formulário e o do retrato leem a mesma tabela.
 
-A chave (`delegar`, `descrever`, `verificar`, `responder`) é o valor fechado do `metadata.dimensao` e das tabelas. O nome que a pessoa lê é o da coluna "Nome nos painéis", o mesmo do `textos/pt.json` (`dim_<chave>`), que o painel da empresa e o painel de behaviors mostram.
+A chave (`delegar`, `descrever`, `verificar`, `responder`) é o valor fechado do `metadata.dimension` e das tabelas. O nome que a pessoa lê é o da coluna "Nome nos painéis", o mesmo do `textos/pt.json` (`dim_<chave>`), que o painel da empresa e o painel de behaviors mostram.
 
 | Dimensão | Nome nos painéis | O que é (em linguagem de negócio) | Behaviors | Perguntas do formulário | Conta do formulário |
 |---|---|---|---|---|---|

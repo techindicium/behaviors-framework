@@ -212,8 +212,8 @@ def generate(seed: int, people: int, judges: int = 4, max_conversations: int = 8
         raise ValueError("conversas_max deve ser um inteiro de 1 em diante")
     start, days = window(months)
     rng = random.Random(seed)
-    behaviors = catalogo.carregar()
-    version = behaviors[0]["versao_catalogo"]
+    behaviors = catalogo.load()
+    version = behaviors[0]["catalog_version"]
     lines: list[dict] = []
     accepted = set(contrato.surfaces())  # with another assistant profile, a surface outside it comes out as `outra`
     for p in range(1, people + 1):
@@ -236,19 +236,19 @@ def generate(seed: int, people: int, judges: int = 4, max_conversations: int = 8
                 "language": rng.choice(("pt", "pt", "en")),
             })
             for comp in behaviors:
-                if comp["dimensao"] not in dimensions or rng.random() < 0.4:
+                if comp["dimension"] not in dimensions or rng.random() < 0.4:
                     continue
                 for n in range(1, rng.choice((1, 1, 2)) + 1):
                     verdict = rng.choice(("true", "true", "false", "na"))
                     step = rng.choice((None, 1, 2, 3, 4, 5, 6)) if bep == "sim" else None
                     line = {
                         "schema": contrato.CONSOLIDATED_SCHEMA, "type": "ocorrencia", "conversation_id": cid,
-                        "person_id": pid, "behavior": comp["name"], "dimension": comp["dimensao"], "n": n,
+                        "person_id": pid, "behavior": comp["name"], "dimension": comp["dimension"], "n": n,
                         "verdict": verdict,
                         "na_reason": rng.choice(NA_REASONS) if verdict == "na" else None,
                         "clause_id": f"modos-de-falha:{rng.randint(1, 3)}" if verdict == "false" else None,
                         "ref": f"E{rng.randint(1, events):04d}", "step": step,
-                        "guided": catalogo.conduzida(comp, bep, step, rung),
+                        "guided": catalogo.is_guided(comp, bep, step, rung),
                         "confirmed": rng.random() < 0.9, "judged_by": "modelo",
                     }
                     line["evidence"], line["rationale"] = fictitious_texts(

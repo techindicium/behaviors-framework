@@ -52,7 +52,7 @@ class Retrato(unittest.TestCase):
         cls.d = sqlite.Adaptador({"arquivo": cls.pasta / "t.db", "texto_livre": "nao"})
         job.rodar(cls.d, entrada=entrada, em=EM, carregado_em=AGORA)
         cls.p, cls.outra = sorted({l["person_id"] for l in linhas})
-        cls.cat = catalogo.carregar(None)
+        cls.cat = catalogo.load(None)
         base = {"reader_role": "enablement", "reader_ref": "leitor-secreto-1", "reason": tp.MOTIVO_CONSULTA,
                 "request_ref": "contestacao-7", "tables_read": "person,judged_conversation"}
         cls.d.registrar_acesso({**base, "access_id": "a" * 32, "person_id": cls.p,
@@ -66,31 +66,31 @@ class Retrato(unittest.TestCase):
         shutil.rmtree(cls.pasta, ignore_errors=True)
 
     def test_e_o_retrato_pessoa_1_com_o_observado_no_topo(self):
-        self.assertEqual(self.r["esquema"], relatorio.ESQUEMA_RETRATO)
-        self.assertEqual(set(self.r["nivel_observado"]),
-                         {"valor", "situacao", "calculado_em", "regra_versao", "gabarito_nao_validado"})
+        self.assertEqual(self.r["schema"], relatorio.ESQUEMA_RETRATO)
+        self.assertEqual(set(self.r["observed_level"]),
+                         {"value", "sample_status", "computed_on", "rule_version", "answer_key_not_validated"})
         gravado, = self.d.ler_individual(self.p, ["person_level"])["person_level"]
-        self.assertEqual(self.r["nivel_observado"]["situacao"], gravado["sample_status"])
+        self.assertEqual(self.r["observed_level"]["sample_status"], gravado["sample_status"])
 
     def test_cada_behavior_com_a_dimensao_e_o_nivel_esperado(self):
-        do_catalogo = {c["name"]: (c["dimensao"], c["nivel_esperado"]) for c in self.cat}
-        self.assertEqual({i["behavior"]: (i["dimensao"], i["nivel_esperado"]) for i in self.r["comportamentos"]},
+        do_catalogo = {c["name"]: (c["dimension"], c["expected_level"]) for c in self.cat}
+        self.assertEqual({i["behavior"]: (i["dimension"], i["expected_level"]) for i in self.r["behaviors"]},
                          do_catalogo)
 
     def test_conta_as_conversas_dela_e_so_dela(self):
         dela = self.d.ler_individual(self.p, ["judged_conversation"])["judged_conversation"]
         inicio = "2026-09-01"
-        self.assertEqual(self.r["cobertura"]["conversas"],
+        self.assertEqual(self.r["coverage"]["conversations"],
                          len({o["conversation_id"] for o in self.d.ocorrencias([self.p]) if o["day"] >= inicio}))
         self.assertTrue(dela)
-        self.assertEqual(self.r["cobertura"]["fontes"],
+        self.assertEqual(self.r["coverage"]["sources"],
                          sorted({c["source_type"] for c in dela if c["conversation_id"] in
                                  {o["conversation_id"] for o in self.d.ocorrencias([self.p])}}))
 
     def test_acessos_sem_quem_leu(self):
-        self.assertEqual(self.r["acessos"], [{"em": "2026-11-20T10:00:00Z", "leitor_papel": "enablement",
-                                              "motivo": tp.MOTIVO_CONSULTA, "pedido_ref": "contestacao-7",
-                                              "tabelas_lidas": "person,judged_conversation"}])
+        self.assertEqual(self.r["accesses"], [{"accessed_at": "2026-11-20T10:00:00Z", "reader_role": "enablement",
+                                              "reason": tp.MOTIVO_CONSULTA, "request_ref": "contestacao-7",
+                                              "tables_read": "person,judged_conversation"}])
         self.assertNotIn("leitor-secreto-1", json.dumps(self.r))
 
     def test_nada_de_trecho_achado_nome_pseudonimo_nem_nivel_do_bep(self):
@@ -101,7 +101,7 @@ class Retrato(unittest.TestCase):
 
     def test_sem_conversa_o_retrato_sai_vazio_e_sem_erro(self):
         r = retrato.retrato_do_modulo(self.d, "c" * 64, self.cat, EM)
-        self.assertEqual((r["cobertura"]["conversas"], r["acessos"]), (0, []))
+        self.assertEqual((r["coverage"]["conversations"], r["accesses"]), (0, []))
 
 
 if __name__ == "__main__":

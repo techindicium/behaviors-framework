@@ -374,7 +374,7 @@ def linhas_da_carga(consolidado: list, carregado_em: str, catalogo, fonte: str |
     `no_cadastro` ({pessoa_id: time_id}, 3b) is the roster: the conversation of someone not in it is rejected
     (`fora_do_cadastro`, with no value), the team comes from it, and `person` comes out empty (the roster is what
     writes the person). The consolidated `aceite_ref`, when present, is ignored: the module has no consent."""
-    recusa = _recusas(consolidado, {c["name"]: c["dimensao"] for c in catalogo}, no_cadastro)
+    recusa = _recusas(consolidado, {c["name"]: c["dimension"] for c in catalogo}, no_cadastro)
     conversas = {l["conversation_id"]: l for i, l in enumerate(consolidado, 1)
                  if i not in recusa and l["type"] == "conversa"}
     pessoas: dict[str, dict] = {}

@@ -5,8 +5,8 @@ Four commands, none with secrets in the output:
   `assets/configuracao.exemplo.json`, and the real one stays outside git, in `instalacao/local/`). Says what is wrong and
   what is still open (`A_CONFIRMAR`). A value that looks like a secret is refused: the secret goes to the vault, saved
   by the admin in a separate terminal, and the configuration keeps only the key's name. The `telemetria` section is the
-  one the job reads (`{adapter, params, mapping}`, `fontes/configuracao.py`), and `modelo` is the one for
-  `modelo.conferir_config`;
+  one the job reads (`{adapter, params, mapping}`, `fontes/configuracao.py`), and `model` is the one for
+  `modelo.check_config`;
 - `para-job --config <arquivo>`: the job's configuration (`job._config`), the deployment's variables and parameters and
   the content of the files the admin saves to the volume the job reads (the forbidden terms, the telemetry and the
   model; the registry of people, which has identities, the admin copies from its own place, without going through the
@@ -61,23 +61,23 @@ EM_ABERTO = "A_CONFIRMAR"
 HORARIOS = ("PAUSED", "UNPAUSED")
 GENERICO = fontes_configuracao.GENERIC
 # the text fields of each section; `A_CONFIRMAR` is accepted and goes to the list of what is open. `telemetria` and
-# `modelo` have the format of the pieces the job reads and are checked by them
+# `model` have the format of the pieces the job reads and are checked by them
 TEXTOS_DA_SECAO = {
     "platform": ("profile", "service_identity", "schema", "secret_store", "salt_key"),
     "telemetry": (),
     "telemetry_origin": ("where", "access"),
-    "modelo": (),
+    "model": (),
     "roster": ("origin",),
     "mask": ("local_list",),
     "job": ("schedule",),
     "dashboard": ("where",),
 }
-ARQUIVOS_DO_JOB = ("roster", "telemetry", "modelo")
+ARQUIVOS_DO_JOB = ("roster", "telemetry", "model")
 JUIZES = ("sintetico", "sessao", "api")
 # the fields without which the job cannot be deployed (`para-job` does not build the parameters with one of them open).
 # Those of the registry, the telemetry and the model are only required when collection or the `api` mode is on
 CAMPOS_DO_JOB = ("platform.schema", "platform.secret_store", "platform.salt_key", "mask.terms_file_in_job",
-                 "mask.local_list_in_job", "platform.model_key", "modelo.provedor", "telemetry.mapping",
+                 "mask.local_list_in_job", "platform.model_key", "model.provider", "telemetry.mapping",
                  *(f"job.files.{a}" for a in ARQUIVOS_DO_JOB))
 # the forbidden-terms file the job reads (`--termos-proibidos`); the same schema as the job's entry point
 ESQUEMA_TERMOS = "termos-proibidos/1"
@@ -135,8 +135,8 @@ def telemetria_ligada(config) -> bool:
 
 
 def modo_api(config) -> bool:
-    mod = config.get("modelo") if isinstance(config, dict) else None
-    return isinstance(mod, dict) and mod.get("modo") == "api"
+    mod = config.get("model") if isinstance(config, dict) else None
+    return isinstance(mod, dict) and mod.get("mode") == "api"
 
 
 def _segredos_em(valor, campo: str, idioma: str, erros: list, nomes: bool = True, aninhado: bool = False) -> None:
@@ -201,23 +201,23 @@ def _conferir_telemetria(tel: dict, idioma: str, erros: list, abertos: list) -> 
 
 
 def _conferir_modelo(mod: dict, idioma: str, erros: list, abertos: list) -> None:
-    """The `modelo` section via `modelo.conferir_config` and, in `api` mode, via the provider's adapter (built without
+    """The `model` section via `modelo.check_config` and, in `api` mode, via the provider's adapter (built without
     calling anything)."""
-    if mod.get("modo") not in modelo_mod.MODOS:
+    if mod.get("mode") not in modelo_mod.MODES:
         erros.append(textos.text("configurar.erro.modelo_modo", idioma))
         return
-    if mod["modo"] == "api":
-        if mod.get("provedor") == EM_ABERTO:
-            abertos.append("modelo.provedor")
+    if mod["mode"] == "api":
+        if mod.get("provider") == EM_ABERTO:
+            abertos.append("model.provider")
             return
-        if not isinstance(mod.get("provedor"), str) or not mod["provedor"].strip():
+        if not isinstance(mod.get("provider"), str) or not mod["provider"].strip():
             erros.append(textos.text("configurar.erro.modelo_provedor", idioma))
             return
-    _segredos_em({k: v for k, v in mod.items() if k not in ("modo", "provedor")}, "modelo", idioma, erros)
+    _segredos_em({k: v for k, v in mod.items() if k not in ("mode", "provider")}, "model", idioma, erros)
     try:
-        c = modelo_mod.conferir_config(mod)
-        if c["modo"] == "api":
-            modelo_mod.adaptador(c["provedor"], c)
+        c = modelo_mod.check_config(mod)
+        if c["mode"] == "api":
+            modelo_mod.load_adapter(c["provider"], c)
     except ValueError as e:  # the texts of the model and of the adapters never carry a value
         erros.append(textos.text("configurar.erro.modelo", idioma, motivo=str(e)))
 
@@ -230,7 +230,7 @@ def _conferir_arquivos_do_job(config: dict, job: dict, idioma: str, erros: list,
         erros.append(textos.text("configurar.erro.arquivos_do_job", idioma, campos=", ".join(ARQUIVOS_DO_JOB)))
         return
     precisa = {"roster": telemetria_ligada(config), "telemetry": telemetria_ligada(config),
-               "modelo": modo_api(config)}
+               "model": modo_api(config)}
     for nome in ARQUIVOS_DO_JOB:
         campo = f"job.files.{nome}"
         if arqs[nome] is None:
@@ -260,8 +260,8 @@ def conferir_configuracao(config) -> tuple[list[str], list[str]]:
             _texto_ok(s.get(campo), f"{secao}.{campo}", idioma, erros, abertos)
     if "telemetry" in secoes:
         _conferir_telemetria(secoes["telemetry"], idioma, erros, abertos)
-    if "modelo" in secoes:
-        _conferir_modelo(secoes["modelo"], idioma, erros, abertos)
+    if "model" in secoes:
+        _conferir_modelo(secoes["model"], idioma, erros, abertos)
         if modo_api(config) and "platform" in secoes:  # the model's credential comes from the vault, by the key's name
             _texto_ok(secoes["platform"].get("model_key"), "platform.model_key", idioma, erros,
                       abertos)
@@ -363,7 +363,7 @@ def para_job(config, base=None) -> dict:
                  "segredo_sal": plat["salt_key"], "termos_proibidos": arquivo,
                  "cadastro": arqs["roster"] or "", "telemetria": arqs["telemetry"] if coleta else "",
                  "lista_local": lista or "",
-                 "modelo": arqs["modelo"] if api else "", "segredo_modelo": plat["model_key"] if api else "",
+                 "modelo": arqs["model"] if api else "", "segredo_modelo": plat["model_key"] if api else "",
                  "textos_individuais": "sim" if config["individual_texts"] else "nao", "idioma": job["language"],
                  "horario": config["job"]["pause_status"]}
     parametros = []
@@ -376,7 +376,7 @@ def para_job(config, base=None) -> dict:
             if termos else None,
             "arquivo_da_telemetria": {"caminho": arqs["telemetry"], "conteudo": telemetria_do_job(config, base)}
             if coleta else None,
-            "arquivo_do_modelo": {"caminho": arqs["modelo"], "conteudo": dict(config["modelo"])} if api else None,
+            "arquivo_do_modelo": {"caminho": arqs["model"], "conteudo": dict(config["model"])} if api else None,
             "arquivo_do_cadastro": {"caminho": arqs["roster"], "copiar_de": config["roster"].get("file")}
             if arqs["roster"] else None,
             "arquivo_da_lista_local": {"caminho": lista, "copiar_de": masc.get("local_list")} if lista else None}
@@ -426,23 +426,23 @@ class FonteDemo(interface.Source):
 def julgamento_sintetico(pasta: Path, dossie: dict, idioma: str) -> dict:
     """The demo judgment of a dossier: every behavior `na` (`nao_julgavel`), quoting the person's first speech in
     full. Passes the judge's validator; does not count as a measurement."""
-    eventos = jp.ler_eventos(pasta)
-    ev = next(e for e in eventos if jp.fala_da_pessoa(jp.from_dossier(e)))
-    trecho = jp.juiz.texto_visivel(ev)
-    return {"esquema": jp.ESQUEMA_JULGAMENTO, "conversa": dossie["conversa"], "dimensao": dossie["dimensao"],
-            "leitura": dossie["leitura"], "versao_catalogo": dossie["versao_catalogo"],
-            "versao_juiz": dossie["versao_juiz"],
-            "julgamentos": [{"comportamento": c["name"], "achado": textos.text("verificar.achado_sintetico", idioma),
-                             "ocorrencias": [{"responsavel": "pessoa", "veredito": "na", "ref": ev["id"],
-                                              "motivo_na": "nao_julgavel",
-                                              "citacoes": [{"ref": ev["id"], "trecho_literal": trecho}]}]}
-                            for c in dossie["comportamentos"]]}
+    eventos = jp.read_events(pasta)
+    ev = next(e for e in eventos if jp.is_person_message(jp.from_dossier(e)))
+    trecho = jp.common.visible_text(ev)
+    return {"schema": jp.JUDGMENT_SCHEMA, "conversation": dossie["conversation"], "dimension": dossie["dimension"],
+            "reading": dossie["reading"], "catalog_version": dossie["catalog_version"],
+            "judge_version": dossie["judge_version"],
+            "judgments": [{"behavior": c["name"], "finding": textos.text("verificar.achado_sintetico", idioma),
+                           "occurrences": [{"responsible": "pessoa", "verdict": "na", "ref": ev["id"],
+                                            "na_reason": "nao_julgavel",
+                                            "quotes": [{"ref": ev["id"], "literal_excerpt": trecho}]}]}
+                          for c in dossie["behaviors"]]}
 
 
 def _fechar(pasta: Path, idioma: str, saida: list[str]) -> bool:
-    r = jp.consolidar(pasta, sem_segunda=SEM_SEGUNDA)
-    if r["situacao"] != "consolidado":
-        saida.append(textos.text("verificar.fechar_falhou", idioma, situacao=r["situacao"]))
+    r = jp.consolidate(pasta, no_second_reading=SEM_SEGUNDA)
+    if r["status"] != "consolidado":
+        saida.append(textos.text("verificar.fechar_falhou", idioma, situacao=r["status"]))
         return False
     return True
 
@@ -547,26 +547,26 @@ def _com_a_pessoa(lista: dict, pessoa: dict) -> dict:
 def _juiz_api(config, modelo, conversa: list[dict], pasta: Path, cid: str, idioma: str, t) -> list[str]:
     """Step 3 through the company account's model (the sessionless judge of phase 4), on the masked conversation."""
     if modelo is None:
-        mod = (config or {}).get("modelo") if isinstance(config, dict) else None
-        if not isinstance(mod, dict) or mod.get("modo") != "api" or mod.get("provedor") in (None, EM_ABERTO):
+        mod = (config or {}).get("model") if isinstance(config, dict) else None
+        if not isinstance(mod, dict) or mod.get("mode") != "api" or mod.get("provider") in (None, EM_ABERTO):
             raise _Parou(2, t("verificar.juiz_api_sem_modelo"))
         try:
-            modelo = modelo_mod.ligar(mod)
+            modelo = modelo_mod.connect(mod)
         except ValueError as e:
             raise _Parou(1, t("verificar.juiz_api_config", motivo=str(e)), t("verificar.falhou", passo=3))
-    cm = modelo_mod.conferir_config((config or {}).get("modelo") if isinstance(config, dict) else None)
+    cm = modelo_mod.check_config((config or {}).get("model") if isinstance(config, dict) else None)
     try:
-        r = mj.julgar_conversa(conversa, pasta / cid, cid, modelo, cm["orcamento_tokens_juiz"], 1,
-                               mj.sistema_do_juiz(idioma))
-    except modelo_mod.ModeloSemCredencial:
-        raise _Parou(1, t("verificar.juiz_api_sem_credencial", variavel=modelo.variavel),
+        r = mj.judge_conversation(conversa, pasta / cid, cid, modelo, cm["judge_token_budget"], 1,
+                               mj.judge_system_prompt(idioma))
+    except modelo_mod.ModelMissingCredential:
+        raise _Parou(1, t("verificar.juiz_api_sem_credencial", variavel=modelo.variable),
                      t("verificar.falhou", passo=3))
-    if r["situacao"] != "consolidado":
-        raise _Parou(1, t("verificar.juiz_api_parou", situacao=r["situacao"], chamadas=r["chamadas"]),
+    if r["status"] != "consolidado":
+        raise _Parou(1, t("verificar.juiz_api_parou", situacao=r["status"], chamadas=r["calls"]),
                      t("verificar.falhou", passo=3))
-    resultado = json.loads((pasta / cid / jp.ARQ_RESULTADO).read_bytes().decode("utf-8"))
-    return [t("verificar.juiz_api", chamadas=r["chamadas"], tokens=r["tokens"],
-              ocorrencias=len(resultado["ocorrencias"]))]
+    resultado = json.loads((pasta / cid / jp.RESULT_FILE).read_bytes().decode("utf-8"))
+    return [t("verificar.juiz_api", chamadas=r["calls"], tokens=r["tokens"],
+              ocorrencias=len(resultado["occurrences"]))]
 
 
 def verificar(config: dict | None = None, juiz: str = "sintetico", pasta: Path | None = None, *, real: bool = False,
@@ -579,7 +579,7 @@ def verificar(config: dict | None = None, juiz: str = "sintetico", pasta: Path |
       configuration folder. The salt is new on each verification and never leaves here: the verification's pseudonym
       does not match the tables' one;
     - `juiz`: `sintetico` (the demo one), `sessao` (stops at the dossier; requires `pasta`, which the session reads) or
-      `api` (the model from the `modelo` key; in the tests, the given `modelo`, with the stub transport).
+      `api` (the model from the `model` key; in the tests, the given `modelo`, with the stub transport).
     Without `pasta`, nothing remains: the temporary working folder is removed at the end. With it, the folder remains,
     and, in the real run, the output says the masked conversation is there and that the operator deletes it when done."""
     if juiz not in JUIZES:
@@ -607,8 +607,8 @@ def verificar(config: dict | None = None, juiz: str = "sintetico", pasta: Path |
         saida.append(t("verificar.sessoes", listadas=resumo["listed"], coletadas=resumo["collected"]))
         c = conversas[0]
         linhas = c["lines"]
-        faltam = [t(lado) for lado, ok in (("verificar.lado_pessoa", any(jp.fala_da_pessoa(e) for e in linhas[1:])),
-                                           ("verificar.lado_ia", any(jp.fala_do_assistente(e) for e in linhas[1:])))
+        faltam = [t(lado) for lado, ok in (("verificar.lado_pessoa", any(jp.is_person_message(e) for e in linhas[1:])),
+                                           ("verificar.lado_ia", any(jp.is_assistant_message(e) for e in linhas[1:])))
                   if not ok]
         if faltam:
             raise _Parou(1, t("verificar.sonda_falta", lado=" e ".join(faltam)), t("verificar.falhou", passo=1))
@@ -621,7 +621,7 @@ def verificar(config: dict | None = None, juiz: str = "sintetico", pasta: Path |
         if mascara.check(linhas, proibidos) or (not real and not trocas):
             raise _Parou(1, t("verificar.mascara_falhou"), t("verificar.falhou", passo=2))
         saida.append(t("verificar.mascara_ok", trocas=trocas))
-        conversa = mj.para_conversa_2(linhas, c["person_id"])
+        conversa = mj.to_conversation_2(linhas, c["person_id"])
         if conversa is None:
             raise _Parou(1, t("verificar.conversa_fora"), t("verificar.falhou", passo=3))
         temporaria = pasta is None
@@ -632,7 +632,7 @@ def verificar(config: dict | None = None, juiz: str = "sintetico", pasta: Path |
             if juiz == "api":
                 saida += _juiz_api(config, modelo, conversa, pasta, c["conversation_id"], idioma, t)
             else:
-                dossies = jp.preparar(conversa, pasta, 1, c["conversation_id"])
+                dossies = jp.prepare(conversa, pasta, 1, c["conversation_id"])
                 if not dossies:
                     raise _Parou(1, t("verificar.juiz_sem_gatilho"), t("verificar.falhou", passo=3))
                 if juiz == "sessao":
@@ -640,15 +640,15 @@ def verificar(config: dict | None = None, juiz: str = "sintetico", pasta: Path |
                                        t("verificar.pasta_de_trabalho", pasta=str(pasta))]
                 for arq in dossies:
                     dossie = json.loads(arq.read_bytes().decode("utf-8"))
-                    destino = pasta / dossie["saida"]
+                    destino = pasta / dossie["output"]
                     destino.parent.mkdir(parents=True, exist_ok=True)
                     destino.write_bytes(json.dumps(julgamento_sintetico(pasta, dossie, idioma), ensure_ascii=False,
                                                    indent=1).encode("utf-8"))
                 if not _fechar(pasta, idioma, saida):
                     raise _Parou(1, t("verificar.falhou", passo=3))
-                resultado = json.loads((pasta / jp.ARQ_RESULTADO).read_bytes().decode("utf-8"))
+                resultado = json.loads((pasta / jp.RESULT_FILE).read_bytes().decode("utf-8"))
                 saida.append(t("verificar.juiz_sintetico", dossies=len(dossies),
-                               ocorrencias=len(resultado["ocorrencias"])))
+                               ocorrencias=len(resultado["occurrences"])))
         finally:
             if temporaria:
                 shutil.rmtree(pasta, ignore_errors=True)
@@ -664,10 +664,10 @@ def fechar(pasta: Path, config: dict | None = None) -> tuple[int, list[str]]:
     saida: list[str] = []
     if not _fechar(Path(pasta), idioma, saida):
         return 1, saida + [textos.text("verificar.falhou", idioma, passo=3)]
-    resultado = json.loads((Path(pasta) / jp.ARQ_RESULTADO).read_bytes().decode("utf-8"))
-    ctx = json.loads((Path(pasta) / jp.ARQ_CONTEXTO).read_bytes().decode("utf-8"))
-    return 0, [textos.text("verificar.juiz_sintetico", idioma, dossies=len(ctx["dossies"]),
-                            ocorrencias=len(resultado["ocorrencias"])), textos.text("verificar.ok", idioma)]
+    resultado = json.loads((Path(pasta) / jp.RESULT_FILE).read_bytes().decode("utf-8"))
+    ctx = json.loads((Path(pasta) / jp.CONTEXT_FILE).read_bytes().decode("utf-8"))
+    return 0, [textos.text("verificar.juiz_sintetico", idioma, dossies=len(ctx["dossiers"]),
+                            ocorrencias=len(resultado["occurrences"])), textos.text("verificar.ok", idioma)]
 
 
 # ------------------------------------------------------------------------------------------------ the command line

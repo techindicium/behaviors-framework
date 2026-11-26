@@ -173,7 +173,7 @@ class Coleta(Base):
 
     def test_a_conversa_ja_julgada_com_as_mesmas_versoes_nao_volta(self):
         cid = contrato.conversation_id("sessao-1", SAL)
-        dados, _ = tp.linhas_da_carga(sintetico.generate(5, 1), AGORA, catalogo.carregar(None), "x")
+        dados, _ = tp.linhas_da_carga(sintetico.generate(5, 1), AGORA, catalogo.load(None), "x")
         linha = dict(dados["judged_conversation"][0], conversation_id=cid, person_id=PA, judge_version=job.VERSAO_JUIZ)
         self.destino().preparar()
         self.destino().gravar("x", "m", AGORA, {"judged_conversation": [linha]}, [])
@@ -223,8 +223,8 @@ CINCO = [f"pessoa-{i}@exemplo.invalid" for i in range(5)]
 PRECOS = {"schema": "prices/1", "version": 2, "valid_from": "2026-11-01", "origem": "api", "currency": "USD",
           "exchange_rate_brl": 5.0, "models": {"modelo-a": {"input": 3, "output": 15, "cache_read": 0.3,
                                                       "cache_write_5m": 3.75, "cache_write_1h": 6}}}
-USO = [{"dimensao": "d1", "modelo": "modelo-a", "chamadas": 5, "tokens_entrada": 1_000_000, "tokens_saida": 0,
-        "tokens_cache_lido": 0, "tokens_cache_gravado_5m": 0, "tokens_cache_gravado_1h": 0}]
+USO = [{"dimension": "d1", "model": "modelo-a", "calls": 5, "input_tokens": 1_000_000, "output_tokens": 0,
+        "cache_read_tokens": 0, "cache_write_5m_tokens": 0, "cache_write_1h_tokens": 0}]
 
 
 class Custo(Base):
@@ -249,7 +249,7 @@ class Custo(Base):
     def test_y1_nenhuma_combinacao_das_linhas_devolve_a_rodada_retida(self):
         """O ataque da Y1: muitas rodadas grandes e uma de uma pessoa no mesmo mês. Só o total sai."""
         import custo_rodada
-        uso = [{"dimensao": "d1", "modelo": "modelo-a", "tokens_entrada": 70_000}]
+        uso = [{"dimension": "d1", "model": "modelo-a", "input_tokens": 70_000}]
         for dia in range(1, 21):
             custo_rodada.acumular(self.restrito, f"2026-11-{dia:02d}T09:00:00Z", [f"g{i}" for i in range(6)],
                                   {"conversas": 6}, uso)
@@ -263,7 +263,7 @@ class Custo(Base):
     def test_mes_com_menos_de_cinco_pessoas_suprime_tudo_tambem_a_contagem(self):
         import custo_rodada
         custo_rodada.acumular(self.restrito, "2026-11-10T09:00:00Z", ["p1", "p2"], {"conversas": 3},
-                              [{"dimensao": "d1", "modelo": "modelo-a", "tokens_entrada": 100}])
+                              [{"dimension": "d1", "model": "modelo-a", "input_tokens": 100}])
         self.rodar(carregado_em="2026-12-08T09:00:00Z")
         self.assertEqual(self.linhas(), [("2026-11-01", "coleta", "contagem", "<5", None, "nenhum", None, None),
                                          ("2026-11-01", "juiz", "modelo", "<5", None, "modelo-a", None, None)])
@@ -523,7 +523,7 @@ class Agregados(Base):
         meses = {m for (m,) in self.consulta("SELECT DISTINCT month FROM company_coverage")}
         self.assertEqual(meses, {"2026-10-31", "2026-11-30"})
         ind = self.destino().individuais()
-        cat = catalogo.carregar(None)
+        cat = catalogo.load(None)
         uma = ind["person"][0]["person_id"]
         fora_do_cadastro = {**ind, "person": [p for p in ind["person"] if p["person_id"] != uma]}
         sem_ela = cadastro_mod.without_people(ind, [uma])

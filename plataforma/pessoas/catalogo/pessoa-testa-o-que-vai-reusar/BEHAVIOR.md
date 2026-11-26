@@ -2,22 +2,22 @@
 name: pessoa-testa-o-que-vai-reusar
 description: "Quando o assistente entrega algo que a pessoa vai rodar ou aplicar de novo (uma fórmula, uma consulta, um código, uma macro, um modelo de documento, uma skill), ela testa com um caso cujo resultado conhece, ou pede o teste e revisa o resultado, antes de adotar. Vale a cada artefato reutilizável que a pessoa adota."
 metadata:
-  quem: pessoa
-  nivel: pessoa
-  camada: principio
-  catalogo: pessoas-v1
-  nivel_esperado: 3
-  dimensao: verificar
-  contexto: todos
-  conduzido_etapas: "5"
-  conduzido_degraus: todos
-  pilar_estudo: P
-  forca_grau: forte
-  forca_origem: ind
-  forca_tipo: medido
-  ponte_log: parcial
-  fonte_minima: N2
-  estado: em_calibracao
+  actor: pessoa
+  scope: pessoa
+  layer: principio
+  catalog: pessoas-v1
+  expected_level: 3
+  dimension: verificar
+  context: todos
+  guided_steps: "5"
+  guided_rungs: todos
+  study_pillar: P
+  evidence_grade: forte
+  evidence_source: ind
+  evidence_type: medido
+  log_visibility: parcial
+  min_source_level: N2
+  status: em_calibracao
 ---
 
 # Testa fórmulas e automações antes de adotar

@@ -84,29 +84,29 @@ Each event carries the step of **the last step skill of the consuming plugin cal
 - **A skill called by a subagent does not change the step.** The subagent's events carry the main assistant's current step.
 - **Before the first step skill,** the event has no step.
 - **With `context.bep` other than `sim`,** no event has a step.
-- **The safe side** (an event without a step counts as guided) belongs to the people judge, with the `catalogo.conduzida` rule, and not to this contract.
+- **The safe side** (an event without a step counts as guided) belongs to the people judge, with the `catalogo.is_guided` rule, and not to this contract.
 
-## `julgamento-pessoa/1`: the JSON of a judge on a dossier
+## `person-judgment/1`: the JSON of a judge on a dossier
 
 It stays only in the project folder (in the session) or in the phase 1 local folder. It never goes to git, a table or the registry.
 
 - **Header:**
-  - `esquema`: `"julgamento-pessoa/1"`;
-  - `conversa`: the local id of the conversation;
-  - `dimensao`: `delegar`, `descrever`, `verificar`, `responder` or `todas`;
-  - `leitura`: `primeira` or `segunda`;
-  - `versao_catalogo` and `versao_juiz`;
-  - `julgamentos`: the list of items, one per behavior of the dossier, no more and no fewer.
-- **Items:** only `comportamento`, `achado` and `ocorrencias` (at least one; in `na`, where the judgment stopped). Each occurrence carries only:
-  - `responsavel: "pessoa"`;
-  - `veredito`: `true`, `false` or `na`;
+  - `schema`: `"person-judgment/1"`;
+  - `conversation`: the local id of the conversation;
+  - `dimension`: `delegar`, `descrever`, `verificar`, `responder` or `todas`;
+  - `reading`: `primeira` or `segunda`;
+  - `catalog_version` and `judge_version`;
+  - `judgments`: the list of items, one per behavior of the dossier, no more and no fewer.
+- **Items:** only `behavior`, `finding` and `occurrences` (at least one; in `na`, where the judgment stopped). Each occurrence carries only:
+  - `responsible: "pessoa"`;
+  - `verdict`: `true`, `false` or `na`;
   - `ref`: the event id;
-  - `ato_ref`: the event of the person's act (their message, the answer to a widget or the permission decision), required in `false`, and it is the first quote;
-  - `clausula`: the literal text of the catalog, required in `false`, with 20 characters or more, from within an item of "Failure modes" or "Limits" (quotes, dashes and bold do not count);
-  - `motivo_na`: `escopo`, `sem_gatilho`, `lacuna` or `nao_julgavel`, required in `na` and forbidden outside it;
-  - `citacoes`: `[{ref, trecho_literal}]`, each excerpt with up to 200 characters and from within the text of the `ref` event.
+  - `act_ref`: the event of the person's act (their message, the answer to a widget or the permission decision), required in `false`, and it is the first quote;
+  - `clause`: the literal text of the catalog, required in `false`, with 20 characters or more, from within an item of "Failure modes" or "Limits" (quotes, dashes and bold do not count);
+  - `na_reason`: `escopo`, `sem_gatilho`, `lacuna` or `nao_julgavel`, required in `na` and forbidden outside it;
+  - `quotes`: `[{ref, literal_excerpt}]`, each excerpt with up to 200 characters and from within the text of the `ref` event.
 
-Validation is done by `juiz_pessoas.validar_arquivo`. The error says where the problem is (the behavior, the occurrence, the event and the line), never the text.
+Validation is done by `juiz_pessoas.validate_file`. The error says where the problem is (the behavior, the occurrence, the event and the line), never the text.
 
 ## `person-consolidated/1`: what the job loads
 
@@ -132,7 +132,7 @@ JSON Lines, one line per item, with two types. It comes out of `rodar.py exporta
 | `triggered_dimensions` | list without repetition of `delegar`, `descrever`, `verificar`, `responder` |
 | `judged_at` | UTC date and time, `AAAA-MM-DDTHH:MM:SSZ` |
 | `day` | `AAAA-MM-DD`, the day of the conversation (the observed level window comes from here) |
-| `catalog_version` | 12 hexadecimal characters (`catalogo.versao_catalogo`) |
+| `catalog_version` | 12 hexadecimal characters (`catalogo.catalog_version`) |
 | `judge_version` | `<prefixo>-<versão>`, with the prefix from `contrato.JUDGE_VERSION_PREFIXES` (`sintetico`, `pessoas`) and the numeric version (`pessoas-1.0`). 1d sets the engine's |
 | `judges` | `1` or `4` |
 | `status` | `julgada`, `nao_confiavel`, `erro` |
@@ -148,24 +148,24 @@ JSON Lines, one line per item, with two types. It comes out of `rodar.py exporta
 | `dimension` | the behavior's |
 | `n` | the number of the behavior's occurrence in the conversation, from 1 up |
 | `verdict` | `true`, `false`, `na` |
-| `na_reason` | only in `na`, and required there: `escopo`, `sem_gatilho`, `lacuna`, `nao_julgavel`, `desacordo` (the `na` that the second reading generates when it disagrees with the first; the judge does not write it in `julgamento-pessoa/1`, the consolidation adds it) |
+| `na_reason` | only in `na`, and required there: `escopo`, `sem_gatilho`, `lacuna`, `nao_julgavel`, `desacordo` (the `na` that the second reading generates when it disagrees with the first; the judge does not write it in `person-judgment/1`, the consolidation adds it) |
 | `clause_id` | required in `false`: the section and the number of the failure mode (`modos-de-falha:2`), never the text |
 | `ref` | the event id (`E0012`) |
 | `step` | 1 to 6 or null |
 | `guided`, `confirmed` | booleans. The job only writes the confirmed occurrence to `person_behavior_observation` |
 | `judged_by` | `codigo` or `modelo` (optional) |
 | `evidence` | D117 (optional): the first literal quote of the occurrence that supports the verdict (in `false`, the person's act), up to 200 characters, from the already masked conversation. Null, or absent, in the `na` that the code marks. It comes out of `rodar.exportar`, which rereads it from `julgamento.json`; `resultado.json` does not keep it |
-| `rationale` | D117 (optional): the `achado` of the behavior's judgment, up to 1000 characters; in the `na` that the code marks, the fixed reason. The job masks both texts again and removes whatever has a forbidden term |
+| `rationale` | D117 (optional): the `finding` of the behavior's judgment, up to 1000 characters; in the `na` that the code marks, the fixed reason. The job masks both texts again and removes whatever has a forbidden term |
 
 ## `pratica/1`: the person's `.bep-perfil/pratica.jsonl`
 
-One line per occurrence of a behavior judged in a conversation (the grain of `person_behavior_observation`, which `nivel_observado` counts), with no excerpt or finding. It comes out of `juiz_pessoas.py consolidar --sessao`, in `P/pratica.jsonl`. The observed level rule reads this format in the session, and reads the `person_behavior_observation` rows in the module.
+One line per occurrence of a behavior judged in a conversation (the grain of `person_behavior_observation`, which `nivel_observado` counts), with no excerpt or finding. It comes out of `juiz_pessoas.py consolidate --session`, in `P/pratica.jsonl`. The observed level rule reads this format in the session, and reads the `person_behavior_observation` rows in the module.
 
 | Field | What it is |
 |---|---|
 | `esquema` | `"pratica/1"` |
 | `em` | UTC date and time of the closing |
-| `conversa` | the `sessao_claude` of the judged conversation, which is the name of the `<P>` folder; `preparar --projeto` and `consolidar --sessao` take it from the name of `<P>`, and it is through it that the profile's `julgadas` matches the conversation to `<P>` (without it, the practice would be counted twice) |
+| `conversa` | the `sessao_claude` of the judged conversation, which is the name of the `<P>` folder; `prepare --project` and `consolidate --session` take it from the name of `<P>`, and it is through it that the profile's `julgadas` matches the conversation to `<P>` (without it, the practice would be counted twice) |
 | `projeto` | the project id |
 | `behavior`, `dimensao`, `veredito`, `clausula_id`, `ref` | as in the consolidated file |
 | `conduzida`, `confirmada` | booleans |
@@ -182,28 +182,28 @@ The JSON schema is `bep/esquemas/pratica/1.schema.json` (2a, slice 15). `projeto
 
 **Each load source replaces what it brought before** (C1 of 7a): `judged_conversation` keeps the source (`load_source`), and a conversation that no longer comes in the input leaves `judged_conversation`, `person_behavior_observation` and the observed level (the level of whoever lost a conversation is recalculated at `em`; its history, on the previous days, is removed). A person with no judged conversation leaves `person`. Removing a conversation or a person means sending the input without it. In the load, a repeated conversation is removed entirely (both lines, `conversa_repetida`), and an occurrence whose (behavior, dimension) pair is not in the catalog is rejected (`behavior_fora_do_catalogo`).
 
-**The load sources** (`load_source`): `sintetico` and `entrada` replace; `manual` (the consolidated file the session exported), `pratica` (D115) and `juiz` (phase 4: what the sessionless judge judged in the load itself, with `modelo.modo: api`) are incremental, and a version pair already loaded does not come back. The row from the `juiz` source is the same `person-consolidated/1` as the session export (`modelo_juiz.linhas_da_pasta`), with `julgado_em` at the load time.
+**The load sources** (`load_source`): `sintetico` and `entrada` replace; `manual` (the consolidated file the session exported), `pratica` (D115) and `juiz` (phase 4: what the sessionless judge judged in the load itself, with `model.mode: api`) are incremental, and a version pair already loaded does not come back. The row from the `juiz` source is the same `person-consolidated/1` as the session export (`modelo_juiz.rows_from_folder`), with `julgado_em` at the load time.
 
-## `retrato-pessoa/1`: a person's portrait
+## `person-portrait/1`: a person's portrait
 
 What the person sees of themselves, with no aggregate and no comparison with colleagues. In phase 1, the report writes it outside git.
 
 - **Header:**
-  - `esquema`: `"retrato-pessoa/1"`;
-  - `janela`: `{inicio, fim}`, with 90 days by default;
-  - `versao_catalogo`.
-- **`nivel_observado`:** `{valor, situacao, calculado_em, regra_versao, gabarito_nao_validado}`.
-  - `valor`: `1`, `2` or null ("no evidence");
-  - `situacao`: `completa`, `parcial`, `poucos_dados` or `sem_medidos`;
-  - `gabarito_nao_validado`: boolean, true when some `medido` behavior of the catalog has `gabarito: nao_validado` (a provisional `medido` counts as `medido`). The Markdown portrait puts "(gold set not validated)" next to the value (E5 of 7a).
-- **`comportamentos`:** one item per behavior, with:
-  - `behavior`, `dimensao` and `estado` (`medido` or `em_calibracao`), plus the gold set mark when it exists;
-  - `conversas_com_gatilho`, `praticou`, `oportunidade` and `conduzidas` (guided ones are counted separately);
-  - `taxa`: practiced / (practiced + missed opportunity). It only exists for a `medido` behavior: a behavior in calibration shows the counts with the label "in calibration: decides nothing";
-  - `oportunidades`: `[{clausula_id, dia, superficie, ref}]`, never the excerpt.
-- **`dimensoes`:** the same rate, summed by the catalog's dimensions.
-- **`cobertura`:** how many conversations entered, from which sources, and how many were left out as unreliable.
-- **`acessos`:** `[{em, motivo, leitor_papel}]`, without the identifier of who read it. It stays empty until the Platform.
+  - `schema`: `"person-portrait/1"`;
+  - `window`: `{start, end}`, with 90 days by default;
+  - `catalog_version`.
+- **`observed_level`:** `{value, sample_status, computed_on, rule_version, answer_key_not_validated}`.
+  - `value`: `1`, `2` or null ("no evidence");
+  - `sample_status`: `completa`, `parcial`, `poucos_dados` or `sem_medidos`;
+  - `answer_key_not_validated`: boolean, true when some `medido` behavior of the catalog has `answer_key: nao_validado` (a provisional `medido` counts as `medido`). The Markdown portrait puts "(gold set not validated)" next to the value (E5 of 7a).
+- **`behaviors`:** one item per behavior, with:
+  - `behavior`, `dimension` and `measurement_status` (`medido` or `em_calibracao`), plus the gold set mark (`answer_key`) when it exists and, in the module, the `expected_level`;
+  - `triggered_conversations`, `practiced`, `missed` and `guided` (guided ones are counted separately);
+  - `rate`: practiced / (practiced + missed opportunity). It only exists for a `medido` behavior: a behavior in calibration shows the counts with the label "in calibration: decides nothing";
+  - `misses`: `[{clause_id, day, surface, ref}]`, never the excerpt.
+- **`dimensions`:** the same `rate`, summed by the catalog's dimensions.
+- **`coverage`:** how many `conversations` entered, from which `sources`, and how many were left out as `unreliable`.
+- **`accesses`:** `[{accessed_at, reader_role, reason, request_ref, tables_read}]`, without the identifier of who read it. It stays empty until the Platform.
 
 **The portrait never carries:** BEP level, name, `pessoa_id`, excerpt, finding or aggregate.
 
@@ -231,7 +231,7 @@ The output language is the `idioma` key (`pt`, the default, or `en`). The output
 
 **The whole conversation never goes into the tables.** A table from the previous version, without the three columns, makes the job fail without deleting. Recreating it is the admin's decision.
 
-**The candidate draft** (phase 5, decision 7 of the repository prompt): it is not a column of any table. The observer writes each pattern as a `BEHAVIOR.md` with `estado: candidato`, from the empty template (`agentes/modelo-behavior.md`), and the draft lives only in the restricted storage: in the discovery state (`grupos.<id>.rascunho`, the consolidated new behavior, and `variantes.<id>.rascunho`) and in `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, with the variations found at the end. The format is the validator's candidate mode (`validar_behaviors.py --candidato`, `catalogo.erros_do_candidato`): the catalog skeleton, with `A_CONFIRMAR` accepted, and nothing outside it: at the top of the frontmatter, only `name`, `description` and `metadata`; in the body, only the title and the skeleton headings (the agents' draft does not bring the catalog sections or the variations section, which the skill and the code write). The mask, the forbidden terms and the copy apply to all free text in the draft (`descoberta.textos_do_rascunho`): every text value of the frontmatter outside the closed lists and each line of the body, including the heading lines. A draft out of format does not go in and counts in `recusado_por_formato` (in the round summary); a consolidated draft that the classifier returns and does not pass counts in `rascunhos_consolidados_recusados`, and the new behavior keeps what it had. A pattern in the previous format (the paraphrase fields, the closing one) is written into the template by the code.
+**The candidate draft** (phase 5, decision 7 of the repository prompt): it is not a column of any table. The observer writes each pattern as a `BEHAVIOR.md` with `status: candidato`, from the empty template (`agentes/modelo-behavior.md`), and the draft lives only in the restricted storage: in the discovery state (`grupos.<id>.rascunho`, the consolidated new behavior, and `variantes.<id>.rascunho`) and in `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, with the variations found at the end. The format is the validator's candidate mode (`validar_behaviors.py --candidate`, `catalogo.candidate_errors`): the catalog skeleton, with `A_CONFIRMAR` accepted, and nothing outside it: at the top of the frontmatter, only `name`, `description` and `metadata`; in the body, only the title and the skeleton headings (the agents' draft does not bring the catalog sections or the variations section, which the skill and the code write). The mask, the forbidden terms and the copy apply to all free text in the draft (`descoberta.textos_do_rascunho`): every text value of the frontmatter outside the closed lists and each line of the body, including the heading lines. A draft out of format does not go in and counts in `recusado_por_formato` (in the round summary); a consolidated draft that the classifier returns and does not pass counts in `rascunhos_consolidados_recusados`, and the new behavior keeps what it had. A pattern in the previous format (the paraphrase fields, the closing one) is written into the template by the code.
 
 **The synthetic discovery** (`descoberta_sintetica.py`) fills these rows, for the demonstration, with fictitious patterns, variations, excerpts and rationales, chosen by hash. The job runs it with `--sintetico S:P[:M]` only in a destination without real discovery, without restricted storage **and** without a roster. Never with the roster closed. With `M` (from 1 to 12), the window is `M` whole months, up to 2026-11-30. Without `M`, the synthetic rows are the ones from before.
 

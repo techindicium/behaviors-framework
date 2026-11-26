@@ -331,14 +331,14 @@ class Sintetico(unittest.TestCase):
             sintetico.generate(3, 2, judges=2)
 
     def test_conduzida_pela_regra_do_catalogo(self):
-        comps = {c["name"]: c for c in catalogo.carregar()}
+        comps = {c["name"]: c for c in catalogo.load()}
         linhas = sintetico.generate(11, 8)
         conversas = {l["conversation_id"]: l for l in linhas if l["type"] == "conversa"}
         ocorrencias = [l for l in linhas if l["type"] == "ocorrencia"]
         self.assertTrue(ocorrencias)
         for o in ocorrencias:
             c = conversas[o["conversation_id"]]
-            self.assertIs(o["guided"], catalogo.conduzida(comps[o["behavior"]], c["bep_context"], o["step"],
+            self.assertIs(o["guided"], catalogo.is_guided(comps[o["behavior"]], c["bep_context"], o["step"],
                                                               c["rung"]))
             self.assertIn(o["dimension"], c["triggered_dimensions"])
         self.assertTrue(any(o["guided"] for o in ocorrencias))

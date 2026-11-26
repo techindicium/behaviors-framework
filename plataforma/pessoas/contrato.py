@@ -376,7 +376,7 @@ HEX64 = re.compile(r"^[0-9a-f]{64}$")
 REF = re.compile(r"^E\d{4,6}$")
 # The coded fields each have their own format (feedback from 7a on 1b): none accepts a session UUID or a user
 # name. The adapter: the `NOME`s of `fontes/` (the test checks that the list matches). The catalog version: the 12
-# hexadecimals of `catalogo.versao_catalogo`. The judge version: a prefix from the list plus a numeric version (1d
+# hexadecimals of `catalogo.catalog_version`. The judge version: a prefix from the list plus a numeric version (1d
 # fixes the engine's prefix; until then, the closed list).
 # `aceite_ref` (`R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` or `sintetico`) belongs to the consumer plugin (the BEP sends its
 # own). The module has no consent (2026-11-25): the field is not required and is ignored; when it comes, only the

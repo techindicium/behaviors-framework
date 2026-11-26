@@ -71,7 +71,7 @@ class OsPadrao(ComPerfis):
         casos = {"Write": "gravacao", "Agent": "delegacao", "WebFetch": "envio", "SendMessage": "envio",
                  "mcp__board__create_item": "envio", "mcp__board__list_items": "execucao", "Read": "leitura",
                  "Bash": "execucao", "desconhecida": "execucao"}
-        self.assertEqual({f: juiz_pessoas.efeito(f) for f in casos}, casos)
+        self.assertEqual({f: juiz_pessoas.effect(f) for f in casos}, casos)
 
     def test_as_etapas_de_antes(self):
         self.assertEqual([contrato.skill_step(n) for n in ("bep:planejar", "validar", "bep:retomar", "outro:x",
@@ -95,18 +95,18 @@ class OutrosPerfis(ComPerfis):
         self.assertEqual(contrato.surfaces(), ("terminal", "outra", "sintetico"))
         casos = {"salvar": "gravacao", "chamar_ajudante": "delegacao", "mandar": "envio", "ext.publica_nota": "envio",
                  "abrir": "leitura", "Write": "execucao"}
-        self.assertEqual({f: juiz_pessoas.efeito(f) for f in casos}, casos)
-        self.assertEqual(juiz_pessoas._arquivo({"alvo": "/x/y/nota.txt", "file_path": "z.txt"}), "nota.txt")
-        self.assertEqual(juiz_pessoas.pre_filtro([{"type": "ferramenta", "tool": "abrir"}])["responder"], False)
-        self.assertEqual(juiz_pessoas.pre_filtro([{"type": "ferramenta", "tool": "salvar"}])["responder"], True)
+        self.assertEqual({f: juiz_pessoas.effect(f) for f in casos}, casos)
+        self.assertEqual(juiz_pessoas._file_of({"alvo": "/x/y/nota.txt", "file_path": "z.txt"}), "nota.txt")
+        self.assertEqual(juiz_pessoas.pre_filter([{"type": "ferramenta", "tool": "abrir"}])["responder"], False)
+        self.assertEqual(juiz_pessoas.pre_filter([{"type": "ferramenta", "tool": "salvar"}])["responder"], True)
 
     def test_a_delegacao_do_perfil_vale_no_teto_do_juiz(self):
         """Crítica da fase 3: o pedido ao ajudante vai quase inteiro (o teto da fala), pelo perfil."""
         pedido = {"tipo": "ferramenta", "ferramenta": "chamar_ajudante"}
-        self.assertEqual(juiz_comum._teto(pedido), juiz_comum.TETO_FERRAMENTA)  # o padrão não conhece o nome
+        self.assertEqual(juiz_comum._cap(pedido), juiz_comum.TOOL_CAP)  # o padrão não conhece o nome
         contrato.use_profiles(assistant=outro_assistente())
-        self.assertEqual(juiz_comum._teto(pedido), juiz_comum.TETO_FALA)
-        self.assertEqual(juiz_comum._teto({"tipo": "ferramenta", "ferramenta": "Agent"}), juiz_comum.TETO_FERRAMENTA)
+        self.assertEqual(juiz_comum._cap(pedido), juiz_comum.MESSAGE_CAP)
+        self.assertEqual(juiz_comum._cap({"tipo": "ferramenta", "ferramenta": "Agent"}), juiz_comum.TOOL_CAP)
 
     def test_a_leitura_do_perfil_vale_na_descoberta(self):
         """Crítica da fase 3: o arquivo que a pessoa pediu para ler conta como dela, pela leitura e pelo campo de
@@ -172,7 +172,7 @@ class OutrosPerfis(ComPerfis):
         contrato.use_profiles(assistant=outro_assistente(), consumer=False)
         contrato.default_profiles()
         self.assertEqual(contrato.skill_step("bep:planejar"), 3)
-        self.assertEqual(juiz_pessoas.efeito("Write"), "gravacao")
+        self.assertEqual(juiz_pessoas.effect("Write"), "gravacao")
 
 
 class Recusados(ComPerfis):
@@ -217,7 +217,7 @@ class Copia(unittest.TestCase):
     CODIGO = ("import sys; sys.stdout.reconfigure(encoding='utf-8'); sys.path.insert(0, sys.argv[1])\n"
               "import contrato, juiz_pessoas\n"
               "try:\n"
-              "    print(juiz_pessoas.efeito('Write'), contrato.skill_step('bep:planejar'), len(contrato.surfaces()))\n"
+              "    print(juiz_pessoas.effect('Write'), contrato.skill_step('bep:planejar'), len(contrato.surfaces()))\n"
               "except contrato.ProfileRejected as e:\n"
               "    print('recusado:', e)\n")
 

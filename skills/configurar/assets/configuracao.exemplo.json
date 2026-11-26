@@ -18,8 +18,8 @@
   "params": {},
   "mapping": null
  },
- "modelo": {
-  "modo": "sessao"
+ "model": {
+  "mode": "sessao"
  },
  "roster": {
   "origin": "A_CONFIRMAR",
@@ -39,7 +39,7 @@
   "files": {
    "roster": null,
    "telemetry": null,
-   "modelo": null
+   "model": null
   }
  },
  "dashboard": {

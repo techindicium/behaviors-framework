@@ -13,7 +13,7 @@ accumulated and suppressed.
 - **The published month:** comes out after the month closes, with the grace period (X2, default 7 days), and from then
   on does not change (the file keeps `publicado_em` and no `pessoa_id`). One `contagem` row (the conversations that
   went to the judge and those left out by the cap and by the budget) and one per stage × model, from the summary of
-  `modelo.julgar_dossies`. Without usage (model not turned on), the `sem_uso` row, with `modelo = desconhecido`.
+  `modelo.judge_dossiers`. Without usage (model not turned on), the `sem_uso` row, with `modelo = desconhecido`.
   **With fewer than 5 people in the month, everything comes out suppressed, including the count.**
 - No row carries cost per conversation, per day, per dimension or per person.
 - The table's columns are in English (product decision, 2026-11-25): the cost columns are those of
@@ -43,8 +43,8 @@ PASTA = "custo"
 COLUNA_DA_TABELA = {"conversas": "conversations", "fora_por_teto": "excluded_by_cap",
                     "fora_por_orcamento": "excluded_by_budget"}
 # the model usage keys (`modelo.TOKENS`), in the order of `monitoramento/custo.TOKENS`
-_TOKENS_DO_MODELO = ("tokens_entrada", "tokens_saida", "tokens_cache_lido", "tokens_cache_gravado_5m",
-                     "tokens_cache_gravado_1h")
+_TOKENS_DO_MODELO = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_5m_tokens",
+                     "cache_write_1h_tokens")
 
 
 def _vazia() -> dict:
@@ -60,7 +60,7 @@ def _linha(carregado_em, mes, etapa, origem_uso, pessoas, atrasado, contagens, u
 def _usos(uso_do_modelo) -> list[dict]:
     """[{etapa, modelo, the five tokens}] from the judge's summary (the stage is `juiz` when absent; the dimension is
     not kept)."""
-    return [{"etapa": u.get("etapa", ETAPA_JUIZ), "modelo": u["modelo"],
+    return [{"etapa": u.get("stage", ETAPA_JUIZ), "modelo": u["model"],
              **{t: u.get(m, 0) for t, m in zip(preco.TOKENS, _TOKENS_DO_MODELO)}} for u in (uso_do_modelo or [])]
 
 

@@ -13,7 +13,7 @@ Every new behavior, including one that arrives from the blind discovery as a `es
    - **specific versus generic** (the same question, and one is more specific): only create it if the specific one explains the failure better; it becomes the main one in the portrait;
    - **different questions** (the act, what was said about the act, the cause): both can exist, with a "Fora daqui" (out of here) in each one that splits the ground.
 4. **Does it pay its cost?** Every behavior enters every judgment and requires positive and negative cases in calibration. The gain (the strength of the practice in the study, the cost of the error) has to pay for that.
-5. **Layer:** declare `metadata.camada: principio` (applies to any conversation) or `fluxo` (a step in a process). A new principle is rare and requires the catalog owner's OK.
+5. **Layer:** declare `metadata.layer: principio` (applies to any conversation) or `fluxo` (a step in a process). A new principle is rare and requires the catalog owner's OK.
 6. **Observable proof:** state which conversation events decide `true`, `false` and `na`. Without observable proof, the behavior does not enter.
 7. **Case in the answer key:** at least one positive and one negative reference case, constructed (never from a real conversation), in the `## Calibração` section.
 
@@ -23,7 +23,7 @@ The criteria of the Agent Behavior framework (frequent, high impact, defines the
 
 | State | Who sets it | What it means |
 |---|---|---|
-| `candidato` | the blind discovery (the observer, checked by the skeptic and consolidated by the classifier) | a draft in the format, with fields in `A_CONFIRMAR` and without the filters answered; it does not enter judgment or the catalog versions. The validator checks it with `--candidato` |
+| `candidato` | the blind discovery (the observer, checked by the skeptic and consolidated by the classifier) | a draft in the format, with fields in `A_CONFIRMAR` and without the filters answered; it does not enter judgment or the catalog versions. The validator checks it with `--candidate` |
 | `em_calibracao` | the `construir-behavior` skill, after the seven filters | enters judgment, with the portrait marked as in calibration; changes the `versao_catalogo`, and the judge judges again |
 | `medido` | the catalog owner, after the measurement against the answer key | enters judgment without a mark; carries `gabarito: validado` or `gabarito: nao_validado` (the provisional one) |
 
@@ -31,7 +31,7 @@ The criteria of the Agent Behavior framework (frequent, high impact, defines the
 
 `plataforma/pessoas/catalogo/pessoa-confere-antes-de-usar/BEHAVIOR.md` is the reference example. Read in it:
 
-- the **header**: `metadata.quem: pessoa`, the `camada`, the `catalogo`, the `dimensao`, the `estado` and the strengths of the practice (`forca_*`, `ponte_log`). The fields and the accepted values are in the validator (`validador/validar_behaviors.py`);
+- the **header**: `metadata.actor: pessoa`, the `layer`, the `catalog`, the `dimension`, the `status` and the strengths of the practice (`evidence_*`, `log_visibility`). The fields and the accepted values are in the validator (`validador/validar_behaviors.py`);
 - the **Intenção** (intent), which says why the practice matters and when it triggers (the adoption of checkable content);
 - the **Decisão** (decision), which says what the judge does not need to decide. For example, the lack of checking in the conversation does not prove that the person did not check elsewhere, and that is why `false` requires explicit adoption;
 - the **Limites** (limits), with the "Fora daqui" that split the ground with the neighbors (filter 3);

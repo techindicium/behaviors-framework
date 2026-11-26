@@ -39,13 +39,13 @@ B = "pessoa-confere-antes-de-usar"
 
 def medido(cat=None) -> list[dict]:
     """O catálogo real com todos `medido` (o de hoje está todo em calibração)."""
-    cat = copy.deepcopy(cat or catalogo.carregar())
+    cat = copy.deepcopy(cat or catalogo.load())
     for c in cat:
-        c["estado"] = "medido"
+        c["status"] = "medido"
     return cat
 
 
-CAT = catalogo.carregar()
+CAT = catalogo.load()
 CAT_MEDIDO = medido(CAT)
 
 
@@ -81,7 +81,7 @@ class Montagem:
             dia = (date(2026, 9, 5) + timedelta(days=self.n % 80)).isoformat()
             self.conversas.append({"conversation_id": cid, "person_id": pid, "day": dia, "status": "julgada",
                                    "source_type": "sintetico"})
-            dim = next(c["dimensao"] for c in CAT if c["name"] == behavior)
+            dim = next(c["dimension"] for c in CAT if c["name"] == behavior)
             self.ocorrencias.append({"conversation_id": cid, "behavior": behavior, "n": 1, "person_id": pid,
                                      "day": dia, "dimension": dim, "verdict": veredito, "guided": conduzida})
 
@@ -235,11 +235,11 @@ class Celulas(unittest.TestCase):
     def test_dimensao_soma_so_os_medidos(self):
         m, _ = time_de_seis()
         cat = copy.deepcopy(CAT)
-        dim = next(c["dimensao"] for c in cat if c["name"] == B)
+        dim = next(c["dimension"] for c in cat if c["name"] == B)
         self.assertEqual(celula(calcular(m.tabelas(), cat, MES, AGORA), "time-a", dim)["suppression_reason"],
                          "em_calibracao")
         for c in cat:
-            c["estado"] = "medido" if c["name"] == B else c["estado"]
+            c["status"] = "medido" if c["name"] == B else c["status"]
         d = celula(calcular(m.tabelas(), cat, MES, AGORA), "time-a", dim)
         self.assertEqual((d["measurement_status"], d["practice_rate"]), ("medido", 50))
 
@@ -276,7 +276,7 @@ class Subtracao(unittest.TestCase):
             if empresa["suppressed"] or not escondidos or empresa["suppression_reason"] == "em_calibracao":
                 continue
             vistos += 1
-            bs = [item] if item_tipo == "comportamento" else [c["name"] for c in CAT_MEDIDO if c["dimensao"] == item]
+            bs = [item] if item_tipo == "comportamento" else [c["name"] for c in CAT_MEDIDO if c["dimension"] == item]
             eleg = sum(1 for p, x in g.items() if x in {l["group_code"] for l in escondidos}
                        and sum(gat.get((p, b), 0) for b in bs) >= agregados.GATILHOS_ELEGIVEL)
             with self.subTest(item=item):

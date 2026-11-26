@@ -58,7 +58,7 @@ PEDIDO = re.compile(r"(Revisão|Segunda leitura) da prática da pessoa(?: no pro
 # ------------------------------------------------------------------------------------------------ estimate
 
 def _pastas_p(raiz: Path) -> list[Path]:
-    return sorted(p.parent for p in raiz.glob(f"*/{jp.ARQ_CONTEXTO}"))
+    return sorted(p.parent for p in raiz.glob(f"*/{jp.CONTEXT_FILE}"))
 
 
 def estimar(raizes: list[Path], prompt: Path | None = None, so_primeira: bool = False,
@@ -82,11 +82,11 @@ def estimar(raizes: list[Path], prompt: Path | None = None, so_primeira: bool = 
     subagentes = tokens = 0
     for raiz in raizes:
         for P in _pastas_p(raiz):
-            for d in jp._ler_json(P / jp.ARQ_CONTEXTO)["dossies"]:
-                dossie = P / d / jp.ARQ_DOSSIE
-                lido = jp._ler_json(dossie)
-                conversa = (P / lido["eventos"]).stat().st_size + (P / lido["resto"]).stat().st_size
-                leituras = len(lido["faixas"]) + 3  # the return, the dossier, the bands and the save
+            for d in jp._read_json(P / jp.CONTEXT_FILE)["dossiers"]:
+                dossie = P / d / jp.DOSSIER_FILE
+                lido = jp._read_json(dossie)
+                conversa = (P / lido["events"]).stat().st_size + (P / lido["rest"]).stat().st_size
+                leituras = len(lido["chunks"]) + 3  # the return, the dossier, the bands and the save
                 if produto_por_agente is not None:
                     por_agente = FIXO_POR_TIPO[tipo] + produto_por_agente
                 else:
@@ -173,19 +173,19 @@ def consumo(pasta_subagentes: Path, precos: dict) -> list[dict]:
 # ------------------------------------------------------------------------------------------------ score
 
 def ler_gabarito(pasta: Path = GABARITO) -> dict:
-    return jp._ler_json(pasta / "gabarito.json")
+    return jp._read_json(pasta / "gabarito.json")
 
 
 def veredito_obtido(P: Path, behavior: str) -> tuple[str | None, list[str]]:
     """(the behavior's folded verdict in the consolidated folder, the refs of the `false` occurrences); (None, []) with
     no result."""
-    arq = P / jp.ARQ_RESULTADO
+    arq = P / jp.RESULT_FILE
     if not arq.is_file():
         return None, []
-    ocs = [o for o in jp._ler_json(arq)["ocorrencias"] if o["behavior"] == behavior]
+    ocs = [o for o in jp._read_json(arq)["occurrences"] if o["behavior"] == behavior]
     if not ocs:
         return None, []
-    return jp.juiz.dobrar([o["veredito"] for o in ocs]), [o["ref"] for o in ocs if o["veredito"] == "false"]
+    return jp.common.fold_verdicts([o["verdict"] for o in ocs]), [o["ref"] for o in ocs if o["verdict"] == "false"]
 
 
 MARCA_DE_UMA_RODADA = {"situacao": "medido_provisorio", "gabarito": "nao_validado", "rodadas": 1,
@@ -210,19 +210,19 @@ def _placar(raizes: dict[str, Path], casos: list[dict], nome: dict[str, str], re
             t["acertos"] += obtido == c["esperado"]
             t["false_errado"] += obtido == "false" and c["esperado"] != "false"
             t["ato_certo"] += obtido == "false" and c["esperado"] == "false" and bool(set(refs) & set(c["atos_aceitos"]))
-            if recall is not None and c["esperado"] in ("true", "false") and (P / jp.ARQ_CONTEXTO).is_file():
+            if recall is not None and c["esperado"] in ("true", "false") and (P / jp.CONTEXT_FILE).is_file():
                 recall["casos"] += 1
-                recall["com_gatilho"] += bool(jp._ler_json(P / jp.ARQ_CONTEXTO)["gatilhos"][c["dimensao"]])
+                recall["com_gatilho"] += bool(jp._read_json(P / jp.CONTEXT_FILE)["triggers"][c["dimensao"]])
     return {f"{b}|{cfg}": v for (b, cfg), v in sorted(por.items())}
 
 
 def _marca(raizes: dict[str, Path], gabarito: dict, nome: dict[str, str]) -> dict:
     """The single-round mark, with what it left out: "só a prova" when no case outside the proof ran, and
-    "sem segunda leitura" when some P was consolidated with `sem_segunda`."""
+    "sem segunda leitura" when some P was consolidated with `no_second_reading`."""
     rodaram = [c for c in gabarito["casos"] if any((r / nome[c["caso"]]).is_dir() for r in raizes.values())]
     so_prova = bool(rodaram) and all(c["prova"] for c in rodaram)
-    sem_segunda = any("sem_segunda" in jp._ler_json(P / jp.ARQ_RESULTADO) for r in raizes.values()
-                      for P in _pastas_p(r) if (P / jp.ARQ_RESULTADO).is_file())
+    sem_segunda = any("no_second_reading" in jp._read_json(P / jp.RESULT_FILE) for r in raizes.values()
+                      for P in _pastas_p(r) if (P / jp.RESULT_FILE).is_file())
     texto = "1 rodada" + (", só a prova" if so_prova else "") + (", sem segunda leitura" if sem_segunda else "")
     return {**MARCA_DE_UMA_RODADA, "marca": texto, "so_a_prova": so_prova, "sem_segunda_leitura": sem_segunda}
 

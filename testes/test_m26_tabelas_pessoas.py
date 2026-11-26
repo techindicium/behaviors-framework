@@ -28,7 +28,7 @@ from fontes import sintetico  # noqa: E402
 
 AGORA = "2026-11-18T12:00:00Z"
 CRU = "valor-cru-de-teste"
-CAT = catalogo.carregar()
+CAT = catalogo.load()
 
 
 def consolidado():
@@ -397,7 +397,7 @@ class Sqlite3b(unittest.TestCase):
         # 3b-custo (Y1): só o mês (mês × etapa × modelo), idempotente pela chave
         restrito = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, restrito, True)
-        uso = [{"dimensao": "d1", "modelo": "modelo-a", "tokens_entrada": 100, "tokens_saida": 10}]
+        uso = [{"dimension": "d1", "model": "modelo-a", "input_tokens": 100, "output_tokens": 10}]
         custo_rodada.acumular(restrito, "2026-11-10T09:00:00Z", [f"p{i}" for i in range(5)],
                               {"conversas": 3, "fora_por_teto": 1, "fora_por_orcamento": 0}, uso)
         linhas = custo_rodada.publicar(restrito, "2026-12-08T09:00:00Z", None)

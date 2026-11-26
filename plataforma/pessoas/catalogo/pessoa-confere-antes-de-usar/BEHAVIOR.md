@@ -2,22 +2,22 @@
 name: pessoa-confere-antes-de-usar
 description: "Quando a pessoa vai usar um fato que o assistente pôs na conversa (um número, uma conta, uma data, uma regra da empresa, uma citação, uma referência), ela garante que ele tem origem: traz o fato ou a fonte antes da resposta, pede que a suposição seja marcada, ou confere na conversa antes de usar (pede a fonte, compara com um valor que conhece, pede a conta passo a passo, contesta). Vale a cada adoção de conteúdo conferível."
 metadata:
-  quem: pessoa
-  nivel: pessoa
-  camada: principio
-  catalogo: pessoas-v1
-  nivel_esperado: 2
-  dimensao: verificar
-  contexto: todos
-  conduzido_etapas: nenhum
-  conduzido_degraus: nenhum
-  pilar_estudo: P
-  forca_grau: forte
-  forca_origem: ind
-  forca_tipo: medido
-  ponte_log: parcial
-  fonte_minima: N2
-  estado: em_calibracao
+  actor: pessoa
+  scope: pessoa
+  layer: principio
+  catalog: pessoas-v1
+  expected_level: 2
+  dimension: verificar
+  context: todos
+  guided_steps: nenhum
+  guided_rungs: nenhum
+  study_pillar: P
+  evidence_grade: forte
+  evidence_source: ind
+  evidence_type: medido
+  log_visibility: parcial
+  min_source_level: N2
+  status: em_calibracao
 ---
 
 # Confere números e fatos antes de usar

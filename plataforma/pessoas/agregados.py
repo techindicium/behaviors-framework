@@ -156,7 +156,7 @@ def versao_da_janela(conversas, catalogo, inicio: date, fim: date) -> str | None
               if c.get("catalog_version") and _na_janela(c["day"], inicio, fim)}
     if len(vistas) > 1:
         return MISTA
-    return vistas.pop() if vistas else (catalogo[0]["versao_catalogo"] if catalogo else None)
+    return vistas.pop() if vistas else (catalogo[0]["catalog_version"] if catalogo else None)
 
 
 def _complementar(times: list[dict], empresa: dict | None, peso, oculta, ocultar, minimo: int = K,
@@ -206,11 +206,11 @@ def _pratica(recortes, ocorrencias, catalogo, inicio, fim, base) -> list[dict]:
         elif o["verdict"] in ("practiced", "missed"):
             gat.setdefault(chave, []).append((str(o["day"])[:10], o["conversation_id"], o["behavior"], int(o["n"]),
                                               o["verdict"] == "practiced"))
-    itens = [("comportamento", c["name"], [c["name"]] if c["estado"] == "medido" else [], c["estado"], [c["name"]])
+    itens = [("comportamento", c["name"], [c["name"]] if c["status"] == "medido" else [], c["status"], [c["name"]])
              for c in catalogo]
     for d in contrato.DIMENSIONS:
-        dela = [c["name"] for c in catalogo if c["dimensao"] == d]
-        medidos = [c["name"] for c in catalogo if c["dimensao"] == d and c["estado"] == "medido"]
+        dela = [c["name"] for c in catalogo if c["dimension"] == d]
+        medidos = [c["name"] for c in catalogo if c["dimension"] == d and c["status"] == "medido"]
         itens.append(("dimensao", d, medidos, "medido" if medidos else "em_calibracao", dela))
     linhas = []
     for recorte, grupo, pessoas in recortes:

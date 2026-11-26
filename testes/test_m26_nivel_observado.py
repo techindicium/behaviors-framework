@@ -26,8 +26,8 @@ SEGUNDA = date(2026, 10, 5)
 
 def cat(**estados) -> dict:
     """O catálogo real, com todos `medido`, salvo os que o caso troca."""
-    return {c["name"]: {"nivel_esperado": c["nivel_esperado"], "estado": estados.get(c["name"], "medido")}
-            for c in catalogo.carregar()}
+    return {c["name"]: {"expected_level": c["expected_level"], "status": estados.get(c["name"], "medido")}
+            for c in catalogo.load()}
 
 
 def dias(n: int, semanas: int) -> list[str]:
@@ -199,7 +199,7 @@ class Regras(unittest.TestCase):
         self.assertEqual(res["conversas_na_janela"], 1)
 
     def test_aceita_a_lista_do_catalogo(self):
-        lista = [dict(c, estado="medido") for c in catalogo.carregar()]
+        lista = [dict(c, status="medido") for c in catalogo.load()]
         res = nivel_observado.calcular(caso4(dias(6, 3)), lista, EM)
         self.assertEqual((res["situacao"], res["valor"]), ("completa", 2))
 

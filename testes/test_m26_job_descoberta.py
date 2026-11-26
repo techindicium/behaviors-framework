@@ -352,17 +352,17 @@ class Automatico(Base):
             for etapa in d.ETAPAS:
                 if f"/{etapa}/" in self._ultimo.replace("\\", "/"):
                     break
-            return {"texto": td.PontaAPonta.resposta(etapa, pedido), "modelo": "modelo-ficticio",
-                    "tokens_entrada": 100, "tokens_saida": 10}
-        original = d.modelo_mod.julgar_dossies
+            return {"text": td.PontaAPonta.resposta(etapa, pedido), "model": "modelo-ficticio",
+                    "input_tokens": 100, "output_tokens": 10}
+        original = d.modelo_mod.judge_dossiers
 
         def julgar(dossies, *a, **k):  # guarda o caminho do pedido para o dublê saber a etapa
             self._ultimo = dossies[0][1]
             return original(dossies, *a, **k)
-        transporte.enviar.side_effect = enviar
-        with mock.patch.dict(os.environ, {modelo.VARIAVEL_CREDENCIAL: "credencial-de-teste"}), \
-                mock.patch.object(d.modelo_mod, "julgar_dossies", julgar):
-            r = self.rodar(modelo=modelo.Modelo(transporte))
+        transporte.send.side_effect = enviar
+        with mock.patch.dict(os.environ, {modelo.CREDENTIAL_VARIABLE: "credencial-de-teste"}), \
+                mock.patch.object(d.modelo_mod, "judge_dossiers", julgar):
+            r = self.rodar(modelo=modelo.Model(transporte))
         self.assertEqual(r["descoberta"]["passo"], "consolidada")
         self.assertNotIn("credencial-de-teste", json.dumps(r))
         total = json.loads((self.restrito / "custo" / "2026-11.json").read_bytes())

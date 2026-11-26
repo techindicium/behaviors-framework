@@ -71,7 +71,7 @@ class ArquivoDaSkill(unittest.TestCase):
     def test_o_cabecalho_le_como_yaml_e_tem_nome_e_descricao(self):
         texto = (SKILL / "SKILL.md").read_bytes().decode("utf-8")
         m = vb.FRONTMATTER.match(texto)
-        fm = vb.ler_yaml(m.group(1))
+        fm = vb.read_yaml(m.group(1))
         self.assertEqual(fm["name"], "configurar")
         self.assertTrue(isinstance(fm["description"], str) and 50 < len(fm["description"]) <= 1024)
         for linha in m.group(1).splitlines():  # ": " só dentro das aspas
@@ -124,9 +124,9 @@ class Conferir(SemRede):
             "secao": com(dashboard="nenhum"),
             "texto": com(platform__schema=""),
             "segredo": com(platform__salt_key=token),
-            "modelo_modo": com(modelo__modo="local"),
-            "modelo_provedor": com(modelo__modo="api", modelo__provedor=None,
-                                   platform__model_key="A_CONFIRMAR", job__files__modelo="A_CONFIRMAR"),
+            "modelo_modo": com(model__mode="local"),
+            "modelo_provedor": com(model__mode="api", model__provider=None,
+                                   platform__model_key="A_CONFIRMAR", job__files__model="A_CONFIRMAR"),
             "mapeamento": com(telemetry__adapter="generico"),
             "grupo_minimo": com(roster__min_group_size=3),
             "termos": com(mask__forbidden_terms="sistema"),
@@ -155,9 +155,9 @@ class Conferir(SemRede):
 
         def api(**mais):
             c = pronta()
-            c["modelo"] = {"modo": "api", "provedor": "anthropic", "variavel_credencial": "VAR_FICTICIA", **mais}
+            c["model"] = {"mode": "api", "provider": "anthropic", "credential_variable": "VAR_FICTICIA", **mais}
             c["platform"]["model_key"] = "chave-do-modelo"
-            c["job"]["files"]["modelo"] = "/volume-ficticio/modelo.json"
+            c["job"]["files"]["model"] = "/volume-ficticio/modelo.json"
             return c
         casos = {
             "telemetria aninhada": (lambda c: c["telemetry"]["params"].update(
@@ -172,17 +172,17 @@ class Conferir(SemRede):
                 erros, _ = v.conferir_configuracao(c)
                 self.assertIn(textos.text("configurar.erro.segredo", campo=campo), erros)
         for caso, c, campo in (("cabecalho com o token", api(cabecalhos={"x-api-key": token}),
-                                "modelo.cabecalhos.x-api-key"),
+                                "model.cabecalhos.x-api-key"),
                                ("cabecalho com nome de segredo", api(cabecalhos={"x-api-key": "curto"}),
-                                "modelo.cabecalhos.x-api-key"),
-                               ("lista no modelo", api(extras=[token]), "modelo.extras[0]"),
-                               ("hex no modelo", api(endpoint_extra=crus["hex40"]), "modelo.endpoint_extra")):
+                                "model.cabecalhos.x-api-key"),
+                               ("lista no modelo", api(extras=[token]), "model.extras[0]"),
+                               ("hex no modelo", api(endpoint_extra=crus["hex40"]), "model.endpoint_extra")):
             with self.subTest(caso):
                 erros, _ = v.conferir_configuracao(c)
                 self.assertIn(textos.text("configurar.erro.segredo", campo=campo), erros)
                 self.assertFalse(any(token in e or "curto" in e or crus["hex40"] in e for e in erros))
         # o que é nome passa: a variável da credencial e o orçamento de tokens no primeiro nível
-        self.assertEqual(v.conferir_configuracao(api(orcamento_tokens_juiz=1000))[0], [])
+        self.assertEqual(v.conferir_configuracao(api(judge_token_budget=1000))[0], [])
 
     def test_o_para_job_nao_imprime_o_segredo_do_mapeamento_lido(self):
         """O mapeamento no arquivo não passa pelo `conferir`: a última guarda do `para-job` o pega antes de imprimir."""
@@ -227,11 +227,11 @@ class Conferir(SemRede):
 
     def test_o_modo_api_deixa_o_provedor_em_aberto(self):
         c = pronta()
-        c["modelo"].update(modo="api", provedor="A_CONFIRMAR")
+        c["model"].update(mode="api", provider="A_CONFIRMAR")
         c["platform"]["model_key"] = "A_CONFIRMAR"
-        c["job"]["files"]["modelo"] = "A_CONFIRMAR"
+        c["job"]["files"]["model"] = "A_CONFIRMAR"
         self.assertEqual(v.conferir_configuracao(c), (
-            [], ["job.files.modelo", "modelo.provedor", "platform.model_key"]))
+            [], ["job.files.model", "model.provider", "platform.model_key"]))
 
     def test_o_grupo_minimo_e_o_do_job(self):
         """Crítica da fase 5: o job suprime só abaixo do `agregados.K`. Um mínimo maior seria uma promessa que ele não
@@ -378,7 +378,7 @@ class Verificacao(SemRede):
         dossie = json.loads(dossie_arq.read_bytes().decode("utf-8"))
         self.assertNotIn(v.IDENTIDADE_DEMO, (pasta / "eventos.jsonl").read_bytes().decode("utf-8"))
         # a sessão escreve o julgamento (aqui, o de demonstração) e fecha
-        saida = pasta / dossie["saida"]
+        saida = pasta / dossie["output"]
         saida.write_bytes(json.dumps(v.julgamento_sintetico(pasta, dossie, "pt")).encode("utf-8"))
         self.assertEqual(v.fechar(pasta)[0], 0)
 

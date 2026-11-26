@@ -29,7 +29,7 @@ session.
 - **3b-custo:** `--precos` (the copy of `base/precos.json` in a volume; empty leaves the cost empty), `--folga-dias` and
   `--limiar-divergencia`.
 - **Phase 4, the model (turned on at the junction of phases 3 to 6):** `--modelo` (the JSON of the configuration's
-  `modelo` key in a volume: `modo`, `provedor`, `variavel_credencial`...; `modelo.conferir_config`) and
+  `model` key in a volume: `mode`, `provider`, `credential_variable`...; `modelo.check_config`) and
   `--segredo-modelo` (the key, in the `--segredo-escopo` vault, of the model credential). In `api` mode, the
   credential comes from the vault and stays in the environment variable the configuration names only during the load
   (removed in a `finally`, like the practice token); the judge and the discovery run in the load, and the usage goes
@@ -74,7 +74,7 @@ from adaptadores import databricks  # noqa: E402
 from adaptadores import origem_github  # noqa: E402
 from fontes import configuracao  # noqa: E402
 
-VAR_TOKEN = "BEP_PRATICA_TOKEN"
+VAR_TOKEN = "BEHAVIORS_PRACTICE_TOKEN"
 # phase 7 review: the job environment variables on this platform, which the model credential must not take over
 PREFIXOS_DA_PLATAFORMA = ("DATABRICKS_", "SPARK_", "PYSPARK_", "JAVA_", "HADOOP_", "MLFLOW_", "DB_")
 
@@ -235,18 +235,18 @@ def ligar_modelo(a, ler_segredo) -> tuple[dict | None, str | None, str | None]:
     (`--segredo-escopo` and `--segredo-modelo`); with one missing, `ValueError` with the parameter name, never the value."""
     if not getattr(a, "modelo", ""):
         return None, None, None
-    conf = modelo_mod.conferir_config(json.loads(Path(a.modelo).read_bytes().decode("utf-8")))
-    if conf["modo"] != "api":
+    conf = modelo_mod.check_config(json.loads(Path(a.modelo).read_bytes().decode("utf-8")))
+    if conf["mode"] != "api":
         return conf, None, None
     # phase 7 review: the credential is put in the environment during the load and deleted afterwards; a name that
     # already exists (the practice token, a job or system variable) would be overwritten and then deleted. Refuses before the vault
-    if not modelo_mod.nome_livre(conf["variavel_credencial"], (VAR_TOKEN,), PREFIXOS_DA_PLATAFORMA):
-        raise ValueError(modelo_mod.texto("modelo.config.variavel_reservada"))
+    if not modelo_mod.is_free_name(conf["credential_variable"], (VAR_TOKEN,), PREFIXOS_DA_PLATAFORMA):
+        raise ValueError(modelo_mod.text("modelo.config.variavel_reservada"))
     faltam = [n for n in ("segredo_escopo", "segredo_modelo") if not getattr(a, n, "")]
     if faltam or ler_segredo is None:
         raise ValueError("o modelo precisa de " + ", ".join(faltam or ["o cofre de segredos"]))
     credencial = segredo_limpo(ler_segredo(a.segredo_escopo, a.segredo_modelo))
-    return conf, credencial, conf["variavel_credencial"]
+    return conf, credencial, conf["credential_variable"]
 
 
 def ler_sal(a, ler_segredo) -> bytes:
@@ -300,7 +300,7 @@ def rodar(a, executor, ler_segredo=None) -> dict:
     except Exception as e:  # the text may carry the path or a vault value: only the type
         return {"falha": f"ligar o modelo: {type(e).__name__}"}
     if conf_modelo is not None:
-        config["modelo"] = conf_modelo
+        config["model"] = conf_modelo
     try:
         if token is not None:
             os.environ[VAR_TOKEN] = token

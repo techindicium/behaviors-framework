@@ -519,7 +519,7 @@ def prova(casos: list[dict]) -> set[str]:
 
 def gerar() -> tuple[dict, dict[str, list[dict]]]:
     """(the gabarito.json, {caso: masked conversation/2})."""
-    comps = {c["name"]: c for c in catalogo.carregar()}
+    comps = {c["name"]: c for c in catalogo.load()}
     separados = prova(CASOS)
     conversas, itens = {}, []
     for caso in CASOS:
@@ -531,13 +531,13 @@ def gerar() -> tuple[dict, dict[str, list[dict]]]:
         comp = comps[caso["behavior"]]
         ato = de_turno[caso["ato"]] if "ato" in caso else None
         itens.append({"caso": caso["id"], "arquivo": f"conversas/{caso['id']}.jsonl", "behavior": caso["behavior"],
-                      "dimensao": comp["dimensao"], "esperado": caso["esperado"],
+                      "dimensao": comp["dimension"], "esperado": caso["esperado"],
                       "motivo_na": caso.get("motivo_na"), "ato_ref": ato,
                       "atos_aceitos": [ato] + [de_turno[k] for k in caso.get("aceitos", [])] if ato else [],
                       "clausula_id": caso.get("clausula_id"), "borda": bool(caso.get("borda")),
                       "prova": caso["id"] in separados, "nota": caso.get("nota")})
     g = {"esquema": "gabarito-pessoas/1", "nome": NOME, "situacao": SITUACAO,
-         "versao_catalogo": catalogo.versao_catalogo(),
+         "versao_catalogo": catalogo.catalog_version(),
          "nota": "Conversas fictícias, fora do BEP, mascaradas como as reais. Só o behavior-alvo conta em cada caso. "
                  "A versão do catálogo passou de cf1bb335a13f a 08f2dd62cb01 só pelo titulos_en.json (3c): o "
                  "CATALOGO.md e os BEHAVIOR.md são os mesmos, e os rótulos continuam valendo. De 08f2dd62cb01 a "

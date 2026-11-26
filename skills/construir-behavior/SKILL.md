@@ -10,7 +10,7 @@ A behavior is the yardstick for a practice that can be observed in the person's 
 ## When to use
 
 - Someone proposes a new practice for the catalog.
-- The enablement team promoted a discovery group (`descoberta.decidir(..., "promovido", ...)`). The group's draft is in the restricted storage, at `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, with `estado: candidato`, the fields in `A_CONFIRMAR` and the forms found at the end.
+- The enablement team promoted a discovery group (`descoberta.decidir(..., "promovido", ...)`). The group's draft is in the restricted storage, at `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, with `status: candidato`, the fields in `A_CONFIRMAR` and the forms found at the end.
 
 ## 1. Read before writing
 
@@ -25,7 +25,7 @@ Read, in this order, and do not skip:
 - **From the candidate:** check that it is in the format before anything else:
 
   ```
-  python -I referencias/agent-behavior/validador/validar_behaviors.py --candidato <pasta do rascunho>
+  python -I referencias/agent-behavior/validador/validar_behaviors.py --candidate <pasta do rascunho>
   ```
 
   The forms found and the reason for the fit help write the clauses; no conversation text goes into the behavior.
@@ -40,7 +40,7 @@ Run the draft through the filters in `filtros-de-entrada.md`, in this order, and
 ## 4. The BEHAVIOR.md
 
 In the folder `plataforma/pessoas/catalogo/pessoa-<nome>/BEHAVIOR.md`, following the example's mold. While the catalog is in Portuguese, the BEHAVIOR.md is still written in Portuguese, like its neighbors.
-- **the header:** `name` equal to the folder name, with the `pessoa-` prefix; `description` in quotes; the whole `metadata`, without any `A_CONFIRMAR`, with the closed values from `CATALOGO.md`, and `estado: em_calibracao`. The fields that only the candidate has (`origem`, `parece`, `risco_tipo`) are removed;
+- **the header:** `name` equal to the folder name, with the `pessoa-` prefix; `description` in quotes; the whole `metadata`, without any `A_CONFIRMAR`, with the closed values from `CATALOGO.md`, and `status: em_calibracao`. The fields that only the candidate has (`origin`, `side`, `risk_type`) are removed;
 - **the body:** Intenção (why it matters and when it triggers), Evidência (the event types), Decisão (what decides `true`, `false` and `na` in the log; `false` requires the opposite act to be visible), Modos de falha (each one with its proof in the log), `## Limites` (the "Fora daqui" from filter 3 and the "Fora de escopo"), `## Calibração` (at least one positive and one negative case, constructed, never from a real conversation), `## Ligação com o estudo` (the pillar, the strength and what is opinion) and `## Filtros D36 e D58` (the answer to each filter);
 - **removed:** the draft's `## Formas encontradas` section, which belongs to the discovery.
 
@@ -66,6 +66,6 @@ Run the tests of each file that changed, one at a time.
 ## 7. The calibration and the version
 
 - The new behavior is born `em_calibracao`: it enters the judgment, with the portrait marked, and decides nothing (it does not count in the observed level, in the promotion rule or in the dashboard).
-- The `versao_catalogo` changes by itself (it is the hash of the catalog). Note the version before and the version after in `ESTADO.md`. With the new version, the judge judges the conversations in the window again; the job does this when the admin runs it with the new version (and with `--rejulgar sim`, when they want to redo what was already judged). You do not run the job.
-- It becomes `medido` only when the measurement against the answer key passes the threshold in `CATALOGO.md`, with the mark `gabarito: nao_validado` (provisional) or `validado`. The catalog owner is the one who changes it.
+- The `catalog_version` changes by itself (it is the hash of the catalog). Note the version before and the version after in `ESTADO.md`. With the new version, the judge judges the conversations in the window again; the job does this when the admin runs it with the new version (and with `--rejulgar sim`, when they want to redo what was already judged). You do not run the job.
+- It becomes `medido` only when the measurement against the answer key passes the threshold in `CATALOGO.md`, with the mark `answer_key: nao_validado` (provisional) or `validado`. The catalog owner is the one who changes it.
 - The candidate draft stays in the restricted storage, with the group `promovido`; it never goes into the catalog as it is.

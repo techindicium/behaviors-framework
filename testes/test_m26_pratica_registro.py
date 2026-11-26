@@ -44,7 +44,7 @@ A = "pessoa-a@exemplo.invalid"
 CONTA_A, CONTA_B = "conta-a", "conta-b"
 PA = contrato.person_id(A, SAL)
 PROJ_A, PROJ_B = "resumo-semanal-ab12", "aviso-de-estoque-cd34"
-CAT = catalogo.carregar(None)
+CAT = catalogo.load(None)
 
 
 
@@ -53,10 +53,10 @@ def linha(projeto, conversa, behavior=None, n=1, veredito="true", **troca):
     l = {"esquema": "pratica-registro/1", "projeto": projeto, "conversa": conversa,
          "julgado_em": "2026-11-20T10:00:00Z", "dia": "2026-11-20", "superficie": "cowork",
          "fonte_tipo": "vereditos_prontos", "contexto_bep": "sim", "degrau": 2, "nivel_fonte": "N2", "idioma": "pt",
-         "eventos": 40, "dimensoes_com_gatilho": [comp["dimensao"]], "behavior": comp["name"],
-         "dimensao": comp["dimensao"], "n": n, "veredito": veredito, "motivo_na": "sem_gatilho" if veredito == "na"
+         "eventos": 40, "dimensoes_com_gatilho": [comp["dimension"]], "behavior": comp["name"],
+         "dimensao": comp["dimension"], "n": n, "veredito": veredito, "motivo_na": "sem_gatilho" if veredito == "na"
          else None, "clausula_id": None, "etapa": 2, "conduzida": True, "confirmada": True, "julgado_por": "modelo",
-         "versao_catalogo": comp["versao_catalogo"], "versao_juiz": "pessoas-1.0", "juizes": 1}
+         "versao_catalogo": comp["catalog_version"], "versao_juiz": "pessoas-1.0", "juizes": 1}
     l.update(troca)
     return l
 

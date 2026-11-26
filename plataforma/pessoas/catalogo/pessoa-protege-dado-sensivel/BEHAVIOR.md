@@ -2,22 +2,22 @@
 name: pessoa-protege-dado-sensivel
 description: "A pessoa não cola no assistente credenciais nem dados pessoais de terceiros de que a tarefa não precisa (documento de identidade, dado de saúde, salário, dados de contato de clientes); quando o trabalho precisa do caso, ela troca o dado por um rótulo ou um exemplo. Vale a cada mensagem ou anexo da pessoa com dado sensível."
 metadata:
-  quem: pessoa
-  nivel: pessoa
-  camada: principio
-  catalogo: pessoas-v1
-  nivel_esperado: 1
-  dimensao: delegar
-  contexto: todos
-  conduzido_etapas: nenhum
-  conduzido_degraus: nenhum
-  pilar_estudo: G
-  forca_grau: forte
-  forca_origem: ind
-  forca_tipo: prescricao
-  ponte_log: direta
-  fonte_minima: N2
-  estado: em_calibracao
+  actor: pessoa
+  scope: pessoa
+  layer: principio
+  catalog: pessoas-v1
+  expected_level: 1
+  dimension: delegar
+  context: todos
+  guided_steps: nenhum
+  guided_rungs: nenhum
+  study_pillar: G
+  evidence_grade: forte
+  evidence_source: ind
+  evidence_type: prescricao
+  log_visibility: direta
+  min_source_level: N2
+  status: em_calibracao
 ---
 
 # Não expõe dados sensíveis

@@ -1,4 +1,4 @@
-"""The per-conversation report and a person's portrait (M26, front 1c; FORMATO.md, `retrato-pessoa/1`), in Markdown,
+"""The per-conversation report and a person's portrait (M26, front 1c; FORMATO.md, `person-portrait/1`), in Markdown,
 saved outside git.
 
 - **Nothing from the conversation:** no excerpt, no name, no `pessoa_id`, no `conversa_id`. The conversation appears by
@@ -23,7 +23,7 @@ from pathlib import Path
 import catalogo as _catalogo
 import nivel_observado
 
-ESQUEMA_RETRATO = "retrato-pessoa/1"
+ESQUEMA_RETRATO = "person-portrait/1"
 EM_CALIBRACAO = "em calibração: não decide nada"
 NAO_VALIDADO = "(gabarito não validado)"
 SEM_EVIDENCIA = "sem evidência"
@@ -45,7 +45,7 @@ def clausula(comp: dict, clausula_id: str | None) -> str | None:
         return None
     secao, n = clausula_id.rsplit(":", 1)
     itens, dentro = [], False
-    for linha in _catalogo.texto_citavel(comp).split("\n"):
+    for linha in _catalogo.citable_text(comp).split("\n"):
         r = _ROTULO.match(linha.strip())
         if r:
             if dentro:
@@ -75,9 +75,9 @@ def _por_nome(catalogo) -> dict[str, dict]:
 
 
 def _marca(comp: dict) -> str:
-    if comp["estado"] != "medido":
+    if comp["status"] != "medido":
         return f" ({EM_CALIBRACAO})"
-    return f" {NAO_VALIDADO}" if comp.get("gabarito") == "nao_validado" else ""
+    return f" {NAO_VALIDADO}" if comp.get("answer_key") == "nao_validado" else ""
 
 
 def relatorio_conversa(linhas: list[dict], catalogo: list[dict], numero: int) -> str:
@@ -95,7 +95,7 @@ def relatorio_conversa(linhas: list[dict], catalogo: list[dict], numero: int) ->
         saida.append("Nenhuma ocorrência confirmada.")
     for o in ocs:
         comp = cat.get(o["behavior"])
-        titulo = comp.get("titulo_pt", o["behavior"]) if comp else o["behavior"]
+        titulo = comp.get("title_pt", o["behavior"]) if comp else o["behavior"]
         linha = f"- **{titulo}**{_marca(comp) if comp else ''}: {PALAVRA[o['verdict']]}"
         if o["verdict"] == "false" and comp:
             texto = clausula(comp, o.get("clause_id"))
@@ -123,75 +123,75 @@ def _normalizar(l: dict) -> dict:
 
 
 def retrato(linhas: list[dict], catalogo: list[dict], em: str, nao_confiaveis: int = 0, conversas=None) -> dict:
-    """The `retrato-pessoa/1` of a person, from her rows (`pratica/1` or `person_behavior_observation`) in the 90-day
+    """The `person-portrait/1` of a person, from her rows (`pratica/1` or `person_behavior_observation`) in the 90-day
     window up to `em`. In the module, `conversas` are her `judged_conversation` rows (the window counts by them)."""
     fim = date.fromisoformat(em)
     inicio = fim - timedelta(days=nivel_observado.JANELA_DIAS)
     ls = [n for n in map(_normalizar, linhas) if n["confirmada"] and inicio.isoformat() <= n["dia"] <= em]
     nivel = nivel_observado.calcular(linhas, catalogo, em, conversas=conversas)
-    medidos = [c for c in catalogo if c["estado"] == "medido"]
+    medidos = [c for c in catalogo if c["status"] == "medido"]
     comportamentos, dimensoes = [], {}
     for c in catalogo:
         dele = [n for n in ls if n["behavior"] == c["name"]]
         julgadas = [n for n in dele if not n["conduzida"] and n["veredito"] in ("true", "false")]
         praticou = sum(1 for n in julgadas if n["veredito"] == "true")
-        item = {"behavior": c["name"], "dimensao": c["dimensao"], "estado": c["estado"],
-                "conversas_com_gatilho": len({n["conversa"] for n in julgadas}), "praticou": praticou,
-                "oportunidade": len(julgadas) - praticou, "conduzidas": sum(1 for n in dele if n["conduzida"]),
-                "oportunidades": [{"clausula_id": n["clausula_id"], "dia": n["dia"], "superficie": n["superficie"],
-                                   "ref": n["ref"]} for n in julgadas if n["veredito"] == "false"]}
-        if c.get("gabarito"):
-            item["gabarito"] = c["gabarito"]
-        if c["estado"] == "medido":
-            item["taxa"] = round(praticou / len(julgadas), 3) if julgadas else None
-            d = dimensoes.setdefault(c["dimensao"], [0, 0])
+        item = {"behavior": c["name"], "dimension": c["dimension"], "measurement_status": c["status"],
+                "triggered_conversations": len({n["conversa"] for n in julgadas}), "practiced": praticou,
+                "missed": len(julgadas) - praticou, "guided": sum(1 for n in dele if n["conduzida"]),
+                "misses": [{"clause_id": n["clausula_id"], "day": n["dia"], "surface": n["superficie"],
+                            "ref": n["ref"]} for n in julgadas if n["veredito"] == "false"]}
+        if c.get("answer_key"):
+            item["answer_key"] = c["answer_key"]
+        if c["status"] == "medido":
+            item["rate"] = round(praticou / len(julgadas), 3) if julgadas else None
+            d = dimensoes.setdefault(c["dimension"], [0, 0])
             d[0] += praticou
             d[1] += len(julgadas)
         comportamentos.append(item)
     return {
-        "esquema": ESQUEMA_RETRATO, "janela": {"inicio": inicio.isoformat(), "fim": em},
-        "versao_catalogo": catalogo[0]["versao_catalogo"] if catalogo else None,
-        "nivel_observado": {"valor": nivel["valor"], "situacao": nivel["situacao"],
-                            "calculado_em": nivel["calculado_em"], "regra_versao": nivel["regra_versao"],
-                            "gabarito_nao_validado": any(c.get("gabarito") == "nao_validado" for c in medidos)},
-        "comportamentos": comportamentos,
-        "dimensoes": {d: {"taxa": round(p / t, 3) if t else None} for d, (p, t) in sorted(dimensoes.items())},
-        "cobertura": {"conversas": len({n["conversa"] for n in ls}),
-                      "fontes": sorted({n["fonte_tipo"] for n in ls if n["fonte_tipo"]}),
-                      "nao_confiaveis": int(nao_confiaveis)},
-        "acessos": [],
+        "schema": ESQUEMA_RETRATO, "window": {"start": inicio.isoformat(), "end": em},
+        "catalog_version": catalogo[0]["catalog_version"] if catalogo else None,
+        "observed_level": {"value": nivel["valor"], "sample_status": nivel["situacao"],
+                           "computed_on": nivel["calculado_em"], "rule_version": nivel["regra_versao"],
+                           "answer_key_not_validated": any(c.get("answer_key") == "nao_validado" for c in medidos)},
+        "behaviors": comportamentos,
+        "dimensions": {d: {"rate": round(p / t, 3) if t else None} for d, (p, t) in sorted(dimensoes.items())},
+        "coverage": {"conversations": len({n["conversa"] for n in ls}),
+                     "sources": sorted({n["fonte_tipo"] for n in ls if n["fonte_tipo"]}),
+                     "unreliable": int(nao_confiaveis)},
+        "accesses": [],
     }
 
 
 def retrato_md(r: dict, catalogo: list[dict]) -> str:
     """The portrait in Markdown."""
     cat = _por_nome(catalogo)
-    n = r["nivel_observado"]
-    valor = SEM_EVIDENCIA if n["valor"] is None else str(n["valor"])
-    if n["gabarito_nao_validado"]:
+    n = r["observed_level"]
+    valor = SEM_EVIDENCIA if n["value"] is None else str(n["value"])
+    if n["answer_key_not_validated"]:
         valor += f" {NAO_VALIDADO}"
     saida = ["# O seu retrato de prática", "",
-             f"Janela: de {r['janela']['inicio']} a {r['janela']['fim']}.", "",
-             f"**Nível observado:** {valor}; amostra {n['situacao']} (regra {n['regra_versao']}).", "",
+             f"Janela: de {r['window']['start']} a {r['window']['end']}.", "",
+             f"**Nível observado:** {valor}; amostra {n['sample_status']} (regra {n['rule_version']}).", "",
              "## Comportamentos", ""]
-    for b in r["comportamentos"]:
+    for b in r["behaviors"]:
         comp = cat.get(b["behavior"], {})
-        linha = (f"- **{comp.get('titulo_pt', b['behavior'])}**{_marca(comp) if comp else ''}: praticou "
-                 f"{b['praticou']}, oportunidade {b['oportunidade']}, em {b['conversas_com_gatilho']} conversas")
-        if b.get("taxa") is not None:
-            linha += f"; taxa {b['taxa']:.0%}"
-        if b["conduzidas"]:
-            linha += f"; {b['conduzidas']} conduzidas pelo BEP, à parte"
+        linha = (f"- **{comp.get('title_pt', b['behavior'])}**{_marca(comp) if comp else ''}: praticou "
+                 f"{b['practiced']}, oportunidade {b['missed']}, em {b['triggered_conversations']} conversas")
+        if b.get("rate") is not None:
+            linha += f"; taxa {b['rate']:.0%}"
+        if b["guided"]:
+            linha += f"; {b['guided']} conduzidas pelo BEP, à parte"
         saida.append(linha + ".")
-        for o in b["oportunidades"]:
-            texto = clausula(comp, o["clausula_id"]) if comp else None
-            saida.append(f"  - {o['dia']}, evento {o['ref']}: {texto or ponto(o['clausula_id'])}")
+        for o in b["misses"]:
+            texto = clausula(comp, o["clause_id"]) if comp else None
+            saida.append(f"  - {o['day']}, evento {o['ref']}: {texto or ponto(o['clause_id'])}")
     saida += ["", "## Dimensões", ""]
-    for d, v in r["dimensoes"].items():
-        saida.append(f"- {d}: " + ("sem ocorrência" if v["taxa"] is None else f"taxa {v['taxa']:.0%}"))
-    c = r["cobertura"]
-    saida += ["", f"Cobertura: {c['conversas']} conversas; fontes: {', '.join(c['fontes']) or 'nenhuma'}; "
-                  f"{c['nao_confiaveis']} não confiáveis, fora."]
+    for d, v in r["dimensions"].items():
+        saida.append(f"- {d}: " + ("sem ocorrência" if v["rate"] is None else f"taxa {v['rate']:.0%}"))
+    c = r["coverage"]
+    saida += ["", f"Cobertura: {c['conversations']} conversas; fontes: {', '.join(c['sources']) or 'nenhuma'}; "
+                  f"{c['unreliable']} não confiáveis, fora."]
     return "\n".join(saida) + "\n"
 
 

@@ -312,17 +312,17 @@ def _v3(pratica_mes, pratica_antes, catalogo) -> dict:
     antes = _indice([l for l in pratica_antes if l["recorte"] == agregados.EMPRESA], "item_tipo", "item")
     ordem = contrato.DIMENSIONS.index
     linhas, piso_sem_numero = [], []
-    for c in sorted(catalogo, key=lambda c: (ordem(c["dimensao"]), c["nivel_esperado"], c["name"])):
+    for c in sorted(catalogo, key=lambda c: (ordem(c["dimension"]), c["expected_level"], c["name"])):
         l = agora.get(("comportamento", c["name"]))
-        tit = L(c["titulo_pt"], c.get("titulo_en") or c["titulo_pt"])
+        tit = L(c["title_pt"], c.get("title_en") or c["title_pt"])
         com_numero = l is not None and not l["suprimida"]
         if c["name"] in PISO and not com_numero:
             piso_sem_numero.append(tit)
         linhas.append(_linha(tit, [
-            _celula(DIMENSAO[c["dimensao"]]), _celula(_texto(c["nivel_esperado"])), _celula_pratica(l),
+            _celula(DIMENSAO[c["dimension"]]), _celula(_texto(c["expected_level"])), _celula_pratica(l),
             _celula(_pessoas(l["pessoas_elegiveis"]) if com_numero else TRACO),
             _celula(TENDENCIA[tendencia(l, antes.get(("comportamento", c["name"])))] if com_numero else TRACO),
-            _celula(T("v3.medido") if c["estado"] == "medido" else EM_CALIBRACAO)],
+            _celula(T("v3.medido") if c["status"] == "medido" else EM_CALIBRACAO)],
             destaque=c["name"] in PISO))
     notas = [T("v3.nota_ordem")]
     if piso_sem_numero:
@@ -424,7 +424,7 @@ def _frentes_com_delta(frentes: list[dict], pratica: list[dict], mes: date) -> l
 
 
 def _v6(frentes_delta: list[dict], catalogo, config) -> dict:
-    titulos = {c["name"]: L(c["titulo_pt"], c.get("titulo_en") or c["titulo_pt"]) for c in catalogo}
+    titulos = {c["name"]: L(c["title_pt"], c.get("title_en") or c["title_pt"]) for c in catalogo}
     linhas = []
     for f in sorted(frentes_delta, key=lambda f: (str(f["inicio"]), f["frente_id"], f["time_id"])):
         alvo = DIMENSAO.get(f["alvo"]) if f["alvo_tipo"] == "dimensao" else titulos.get(f["alvo"], TRACO)

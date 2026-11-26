@@ -2,22 +2,22 @@
 name: pessoa-reaproveita-o-que-repete
 description: "Quando a pessoa diz que uma tarefa se repete (toda semana, todo mês, de novo como da outra vez), ela usa um modelo, uma instrução salva ou uma skill que já tem, ou pede para guardar o que funcionou para a próxima vez, em vez de reescrever tudo do zero. Vale a cada tarefa declarada como recorrente."
 metadata:
-  quem: pessoa
-  nivel: pessoa
-  camada: principio
-  catalogo: pessoas-v1
-  nivel_esperado: 3
-  dimensao: delegar
-  contexto: todos
-  conduzido_etapas: "3,4,5,6"
-  conduzido_degraus: "2,3"
-  pilar_estudo: A
-  forca_grau: forte
-  forca_origem: com
-  forca_tipo: prescricao
-  ponte_log: parcial
-  fonte_minima: N2
-  estado: em_calibracao
+  actor: pessoa
+  scope: pessoa
+  layer: principio
+  catalog: pessoas-v1
+  expected_level: 3
+  dimension: delegar
+  context: todos
+  guided_steps: "3,4,5,6"
+  guided_rungs: "2,3"
+  study_pillar: A
+  evidence_grade: forte
+  evidence_source: com
+  evidence_type: prescricao
+  log_visibility: parcial
+  min_source_level: N2
+  status: em_calibracao
 ---
 
 # Reaproveita o que já funcionou

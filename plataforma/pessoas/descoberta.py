@@ -54,7 +54,7 @@ What people already do with AI that the catalog does not map yet. In this order,
 **Manual and automatic mode:** the same files. `preparar_observador`, `preparar_cetico`,
 `preparar_classificador` and `preparar_juntar` write the requests and the lists `pedidos-<etapa>.txt` (the format of
 `dossies.txt`); the orchestrator session writes the answers to `respostas/<etapa>/<chave>.json`, or
-`responder_com_modelo` writes them through `modelo.julgar_dossies`. The summary has counts only.
+`responder_com_modelo` writes them through `modelo.judge_dossiers`. The summary has counts only.
 """
 
 from __future__ import annotations
@@ -156,7 +156,7 @@ _TEXTOS_DO_EVENTO = ("text", "summary", "input", "questions")
 # Phase 5, decision 7 of the repository prompt: discovery speaks Agent Behavior. The observer returns each pattern as a
 # `BEHAVIOR.md` draft with `estado: candidato`, from the EMPTY template (never a catalog behavior: the blindness holds).
 # The skeptic checks it field by field; the classifier compares it with the catalog and keeps one consolidated draft per
-# group. A draft out of format (the validator's candidate mode, `catalogo.erros_do_candidato`) does not join the group:
+# group. A draft out of format (the validator's candidate mode, `catalogo.candidate_errors`) does not join the group:
 # it counts in `recusado_por_formato`. An answer in the old format (the paraphrase fields) is still accepted, and the
 # logic writes it into the template (`rascunho_de_campos`); this is the closing path, which comes from the plugin
 MODELO_DO_RASCUNHO = AGENTES / "modelo-behavior.md"
@@ -232,7 +232,7 @@ def vezes(linhas: list[dict]) -> int:
 
 def leituras() -> frozenset:
     """The tools that only read, from the assistant profile (phase 3: no tool name in the core): those in
-    `leitura` that are not also for writing, delegation or sending (the same order as `juiz_pessoas.efeito`)."""
+    `leitura` that are not also for writing, delegation or sending (the same order as `juiz_pessoas.effect`)."""
     f = contrato.profile("assistant")["tools"]
     return frozenset(f["leitura"]) - frozenset(f["gravacao"] + f["delegacao"] + f["envio"])
 
@@ -318,7 +318,7 @@ def modelo_vazio() -> str:
 def _partes(texto: str) -> tuple[dict, dict, str]:
     """(frontmatter, metadata, body) of a draft that already passed the format check."""
     m = catalogo.vb.FRONTMATTER.match(texto)
-    fm = catalogo.vb.ler_yaml(m.group(1))
+    fm = catalogo.vb.read_yaml(m.group(1))
     meta = fm.get("metadata") if isinstance(fm.get("metadata"), dict) else {}
     return fm, meta, m.group(2).replace("\r\n", "\n")
 
@@ -329,13 +329,13 @@ def _normal(texto) -> str:
 
 def erros_do_rascunho(texto) -> list[str]:
     """The errors of a discovery draft: the validator's candidate mode and the catalog rules
-    (`catalogo.erros_do_candidato`), plus the discovery ones: no `<...>` from the template left over, no event `id` in
+    (`catalogo.candidate_errors`), plus the discovery ones: no `<...>` from the template left over, no event `id` in
     the text (the proof goes in `citacoes`), `origem: descoberta`, and `parece` and `risco_tipo` from the lists
     here."""
     if not isinstance(texto, str) or not texto.strip():
         return ["o rascunho é o texto de um BEHAVIOR.md"]
     texto = _normal(texto)
-    erros = catalogo.erros_do_candidato(texto)
+    erros = catalogo.candidate_errors(texto)
     if erros:
         return erros
     if _MARCA_DO_MODELO.search(texto):
@@ -345,23 +345,23 @@ def erros_do_rascunho(texto) -> list[str]:
     _, meta, corpo = _partes(texto)
     # phase 5 critique: the agents' draft has only the template skeleton; the catalog sections come in the skill
     # `construir-behavior`, and the forms found, from the logic (`rascunho_behavior`)
-    if any(f"{m.group(1)} {(m.group(2) or '').strip()}" in catalogo.vb.SECOES_DEPOIS_DA_CALIBRACAO
-           for m in catalogo.vb.CABECALHO.finditer(corpo)):
+    if any(f"{m.group(1)} {(m.group(2) or '').strip()}" in catalogo.vb.SECTIONS_AFTER_CALIBRATION
+           for m in catalogo.vb.HEADING.finditer(corpo)):
         erros.append("o rascunho tem só as seções do modelo")
-    if meta.get("origem") != "descoberta":
-        erros.append("`metadata.origem` é `descoberta`")
-    if meta.get("parece") not in PARECE:
-        erros.append(f"`metadata.parece` fora da lista ({', '.join(PARECE)})")
-    if meta.get("risco_tipo") not in RISCO_TIPOS:
-        erros.append(f"`metadata.risco_tipo` fora da lista ({', '.join(RISCO_TIPOS)})")
+    if meta.get("origin") != "descoberta":
+        erros.append("`metadata.origin` é `descoberta`")
+    if meta.get("side") not in PARECE:
+        erros.append(f"`metadata.side` fora da lista ({', '.join(PARECE)})")
+    if meta.get("risk_type") not in RISCO_TIPOS:
+        erros.append(f"`metadata.risk_type` fora da lista ({', '.join(RISCO_TIPOS)})")
     return erros
 
 
 def _blocos(corpo: str) -> dict[str, str]:
-    """The text of each skeleton section (`vb.SECOES_DO_CANDIDATO`), without the label, and the title (`#`)."""
+    """The text of each skeleton section (`vb.SKELETON_SECTIONS`), without the label, and the title (`#`)."""
     vb = catalogo.vb
     achados = []
-    for secao in vb.SECOES_DO_CANDIDATO:
+    for secao in vb.SKELETON_SECTIONS:
         m = re.search(r"(?m)^" + re.escape(secao) + (r"[ \t]*$" if secao.startswith("##") else ""), corpo)
         achados.append((m.start(), m.end(), secao))
     blocos = {}
@@ -388,19 +388,19 @@ def campos_do_rascunho(texto: str) -> dict:
     fm, meta, corpo = _partes(_normal(texto))
     blocos = _blocos(corpo)
     decisao = blocos["**Decisão:**"]
-    sim, nao, _ = (_linha_que_comeca(decisao, r) for r in vb.DECIDE_NO_LOG)
-    modos = vb._itens(blocos["**Modos de falha:**"])
-    return {"nome": fm["name"][len(catalogo.PREFIXO):], "intencao": fm["description"],
+    sim, nao, _ = (_linha_que_comeca(decisao, r) for r in vb.LOG_DECISION_LINES)
+    modos = vb.list_items(blocos["**Modos de falha:**"])
+    return {"nome": fm["name"][len(catalogo.PREFIX):], "intencao": fm["description"],
             "gatilho": " ".join(blocos["**Intenção:**"].split()),
-            "ato": sim if meta["parece"] == "boa_pratica" else nao,
+            "ato": sim if meta["side"] == "boa_pratica" else nao,
             "situacao": " ".join(decisao.split(DECIDE_NO_LOG)[0].split()),
-            "modo": modos[0], "parece": meta["parece"], "risco_tipo": meta["risco_tipo"]}
+            "modo": modos[0], "parece": meta["side"], "risco_tipo": meta["risk_type"]}
 
 
 def _de_lista(chave: str, valor) -> bool:
     """A `metadata` value that is in a closed list (from the catalog or from the discovery): not free text."""
-    fechados = {**catalogo.FECHADOS, "estado": catalogo.ESTADOS, "origem": ("descoberta",), "parece": PARECE,
-                "risco_tipo": RISCO_TIPOS}
+    fechados = {**catalogo.CLOSED_VALUES, "status": catalogo.STATUSES, "origin": ("descoberta",), "side": PARECE,
+                "risk_type": RISCO_TIPOS}
     return isinstance(fechados.get(chave), tuple) and valor in fechados[chave]
 
 
@@ -411,15 +411,15 @@ def textos_do_rascunho(texto: str) -> list[str]:
     forbidden terms and the copy). Phase 5 critique: before, the `## ` headings and the top keys other than `name` and
     `description` escaped all three."""
     fm, meta, corpo = _partes(_normal(texto))
-    em_aberto = catalogo.vb.EM_ABERTO
+    em_aberto = catalogo.vb.OPEN_MARK
     textos = [v for k, v in fm.items() if k != "metadata" and isinstance(v, str) and v != em_aberto]
     textos += [v for k, v in meta.items() if isinstance(v, str) and v != em_aberto and not _de_lista(k, v)]
-    fixos = set(catalogo.vb.cabecalhos_conhecidos()) | {DECIDE_NO_LOG}
+    fixos = set(catalogo.vb.known_headings()) | {DECIDE_NO_LOG}
     for linha in corpo.split("\n"):
         if not linha.strip() or " ".join(linha.split()) in fixos:
             continue
         resto = _ROTULO.sub("", linha.strip(), count=1).strip()
-        if resto and resto != catalogo.vb.EM_ABERTO:
+        if resto and resto != catalogo.vb.OPEN_MARK:
             textos.append(resto)
     return textos
 
@@ -438,14 +438,14 @@ def rascunho_de_campos(c: dict) -> str:
     comes from the plugin, and that of the groups from before decision 7. What the paraphrase does not say stays
     `A_CONFIRMAR`."""
     vb = catalogo.vb
-    aberto, boa = vb.EM_ABERTO, c["parece"] == "boa_pratica"
+    aberto, boa = vb.OPEN_MARK, c["parece"] == "boa_pratica"
     _, meta_do_modelo, _ = _partes(modelo_vazio())
-    meta = {**meta_do_modelo, "parece": c["parece"], "risco_tipo": c["risco_tipo"]}
+    meta = {**meta_do_modelo, "side": c["parece"], "risk_type": c["risco_tipo"]}
     modo = _sem_aspas(c["modo"])
-    if vb.PROVA not in modo:
-        modo = f"{modo.rstrip('.')}. {vb.PROVA} {aberto}"
-    sim, nao, na = vb.DECIDE_NO_LOG
-    linhas = ["---", f"name: {catalogo.PREFIXO}{c['nome']}", f'description: "{_sem_aspas(c["intencao"])}"',
+    if vb.PROOF not in modo:
+        modo = f"{modo.rstrip('.')}. {vb.PROOF} {aberto}"
+    sim, nao, na = vb.LOG_DECISION_LINES
+    linhas = ["---", f"name: {catalogo.PREFIX}{c['nome']}", f'description: "{_sem_aspas(c["intencao"])}"',
               "metadata:"] + [f"  {k}: {v}" for k, v in meta.items()] + [
         "---", "", f"# {_titulo(c['nome'])}", "",
         f"**Intenção:** {_sem_aspas(c['intencao'])} {_sem_aspas(c['gatilho'])}", "",
@@ -526,10 +526,10 @@ def pedido_cetico(linhas: list[dict], padroes: list[dict], termos=(), estritos=(
 def limites_do_behavior(comp: dict) -> list[str]:
     """The `## Limites` items of the behavior, without the bold (3e-r2): what it is not. Only the classifier
     receives them; the observer and the skeptic stay blind to the catalog."""
-    if not comp.get("arquivo"):
+    if not comp.get("file"):
         return []
     itens, dentro = [], False
-    for linha in Path(comp["arquivo"]).read_bytes().decode("utf-8").replace("\r\n", "\n").split("\n"):
+    for linha in Path(comp["file"]).read_bytes().decode("utf-8").replace("\r\n", "\n").split("\n"):
         if linha.startswith("## "):
             dentro = linha.strip() == "## Limites"
             continue
@@ -552,7 +552,7 @@ def resumo_do_catalogo(catalogo: list[dict]) -> list[dict]:
     """The `name`, the intent and what belongs to another behavior: the classifier decides by subject, and not by
     what the judge counts as a violation (3e-r3; in r2b, "falls in the limit" sent to `novo` acts the catalog
     covers)."""
-    return [{"name": c["name"], "intencao": c.get("descricao") or "", "de_outro_behavior": de_outro_behavior(c)}
+    return [{"name": c["name"], "intencao": c.get("description") or "", "de_outro_behavior": de_outro_behavior(c)}
             for c in catalogo]
 
 
@@ -1788,7 +1788,7 @@ def consolidar_rascunho(estado: dict, grupo_id: str, texto, termos=()) -> bool:
         return False
     texto = _normal(texto)
     fm, meta, _ = _partes(texto)
-    if (fm["name"], meta["parece"], meta["risco_tipo"]) != (catalogo.PREFIXO + g["titulo"], g["parece"],
+    if (fm["name"], meta["side"], meta["risk_type"]) != (catalogo.PREFIX + g["titulo"], g["parece"],
                                                              g["risco_tipo"]):
         return False
     for t in textos_do_rascunho(texto):
@@ -1972,7 +1972,7 @@ def preparar_classificador(rodada: Path, conversas: list[dict], catalogo: list[d
     (rodada / "candidatos.json").write_bytes(_bytes_json(candidatos))
     (rodada / "contagens.json").write_bytes(_bytes_json(conta))
     # N2 of 7a in 3e-r3: the version of what the classifier read in these requests, so each form takes it to the table
-    (rodada / ARQ_VERSAO).write_bytes((catalogo[0]["versao_descoberta"] if catalogo else "").encode("utf-8"))
+    (rodada / ARQ_VERSAO).write_bytes((catalogo[0]["discovery_version"] if catalogo else "").encode("utf-8"))
     _gravar_lista(rodada, "classificador", caminhos)
     return conta
 
@@ -2032,7 +2032,7 @@ def pedir_de_novo(rodada: Path, etapa: str, nomes_catalogo=()) -> int:
         texto = _resposta(rodada, etapa, chave)
         if chave in ja or texto is None or not _so_motivo_longo(texto, *_alvos(rodada, etapa, chave, nomes_catalogo)):
             continue
-        caminho.write_bytes((caminho.read_bytes().decode("utf-8") + "\n\n" + modelo_mod.NOTA_DA_SEGUNDA_VOLTA
+        caminho.write_bytes((caminho.read_bytes().decode("utf-8") + "\n\n" + modelo_mod.SECOND_ROUND_NOTE
                              + "\n- " + ERRO_MOTIVO_LONGO).encode("utf-8"))
         (rodada / "respostas" / etapa / f"{chave}.json").unlink()
         _marcar_de_novo(rodada, etapa, chave)
@@ -2063,7 +2063,7 @@ def preparar_juntar(rodada: Path) -> dict:
 
 
 def validador(rodada: Path, etapa: str, chave: str, nomes_catalogo=()):
-    """The format validator of a request (the one of `julgar_dossies`, which has the second try)."""
+    """The format validator of a request (the one of `judge_dossiers`, which has the second try)."""
     rodada = Path(rodada)
     if etapa == "observador":
         return erros_observador
@@ -2084,7 +2084,7 @@ def validador(rodada: Path, etapa: str, chave: str, nomes_catalogo=()):
 
 def responder_com_modelo(rodada: Path, etapa: str, modelo, orcamento: int | None, nomes_catalogo=(),
                          sistema: str = "", usos: list | None = None) -> dict:
-    """The automatic mode of a step: one `modelo.julgar_dossies` per request, with its validator, and the token
+    """The automatic mode of a step: one `modelo.judge_dossiers` per request, with its validator, and the token
     budget deducted on each one. Each call carries the stage schema (`esquema_da_etapa`), and the answer goes through
     the validator anyway. Writes the valid answers. {resumo, uso}; the usage goes to the cost in the `descoberta`
     stage. Phase 7 critique: a request that already has an answer (a round that stopped at the budget and continues in
@@ -2093,7 +2093,7 @@ def responder_com_modelo(rodada: Path, etapa: str, modelo, orcamento: int | None
     rodada = Path(rodada)
     esquema = esquema_da_etapa(etapa)
     lista = (rodada / f"pedidos-{etapa}.txt").read_bytes().decode("utf-8")
-    pedidos, _ = modelo_mod.ler_dossies(lista)
+    pedidos, _ = modelo_mod.read_dossiers(lista)
     resumo = {"pedidos": len(pedidos), "respondidos": 0, "sem_resposta": 0, "fora_por_orcamento": 0, "tokens": 0}
     uso: dict[str, dict] = {}
     for i, (_, caminho) in enumerate(pedidos):
@@ -2106,23 +2106,23 @@ def responder_com_modelo(rodada: Path, etapa: str, modelo, orcamento: int | None
             resumo["fora_por_orcamento"] = sum(not (rodada / "respostas" / etapa / f"{Path(c).stem}.json").is_file()
                                                for _, c in pedidos[i:])
             break
-        r = modelo_mod.julgar_dossies([(etapa, caminho)], modelo, validador(rodada, etapa, chave, nomes_catalogo),
-                                      restante, sistema, esquema=esquema)
+        r = modelo_mod.judge_dossiers([(etapa, caminho)], modelo, validador(rodada, etapa, chave, nomes_catalogo),
+                                      restante, sistema, schema=esquema)
         if usos is not None:
-            usos.extend(r["uso"])
-        resumo["tokens"] += r["resumo"]["tokens"]
-        for j in r["julgados"]:
-            gravar_resposta(rodada, etapa, chave, j["texto"])
+            usos.extend(r["usage"])
+        resumo["tokens"] += r["summary"]["tokens"]
+        for j in r["judged"]:
+            gravar_resposta(rodada, etapa, chave, j["text"])
             resumo["respondidos"] += 1
-            if etapa in ETAPAS_COM_MOTIVO and j["voltas"] > 1 and _so_motivo_longo(
-                    j["texto"], *_alvos(rodada, etapa, chave, nomes_catalogo)):
+            if etapa in ETAPAS_COM_MOTIVO and j["rounds"] > 1 and _so_motivo_longo(
+                    j["text"], *_alvos(rodada, etapa, chave, nomes_catalogo)):
                 _marcar_de_novo(rodada, etapa, chave)
-        resumo["sem_resposta"] += not r["julgados"]
-        for u in r["uso"]:
-            soma = uso.setdefault(u["modelo"], {**{k: 0 for k in u if k not in ("dimensao", "modelo")},
-                                                "etapa": "descoberta", "modelo": u["modelo"]})
+        resumo["sem_resposta"] += not r["judged"]
+        for u in r["usage"]:
+            soma = uso.setdefault(u["model"], {**{k: 0 for k in u if k not in ("dimension", "model")},
+                                               "stage": "descoberta", "model": u["model"]})
             for k, v in u.items():
-                if k not in ("dimensao", "modelo"):
+                if k not in ("dimension", "model"):
                     soma[k] += v
     return {"resumo": resumo, "uso": [uso[m] for m in sorted(uso)]}
 

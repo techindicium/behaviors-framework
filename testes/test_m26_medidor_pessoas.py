@@ -25,11 +25,11 @@ import contrato  # noqa: E402
 import gerar  # noqa: E402
 import juiz_pessoas as jp  # noqa: E402
 
-COMPS = {c["name"]: c for c in catalogo.carregar()}
+COMPS = {c["name"]: c for c in catalogo.load()}
 
 
 def gabarito() -> dict:
-    return jp._ler_json(GABARITO / "gabarito.json")
+    return jp._read_json(GABARITO / "gabarito.json")
 
 
 class Gabarito(unittest.TestCase):
@@ -39,7 +39,7 @@ class Gabarito(unittest.TestCase):
     def test_seis_por_behavior_dois_de_cada_um_de_borda_dois_na_prova(self):
         g = gabarito()
         self.assertEqual((g["nome"], g["situacao"]), ("pessoas-v1", "nao_validado"))
-        self.assertEqual(g["versao_catalogo"], catalogo.versao_catalogo())
+        self.assertEqual(g["versao_catalogo"], catalogo.catalog_version())
         por = collections.defaultdict(list)
         for c in g["casos"]:
             por[c["behavior"]].append(c)
@@ -48,7 +48,7 @@ class Gabarito(unittest.TestCase):
             self.assertEqual(collections.Counter(c["esperado"] for c in cs), {"true": 2, "false": 2, "na": 2}, nome)
             self.assertEqual(sum(c["borda"] for c in cs), 1, nome)
             self.assertEqual(sum(c["prova"] for c in cs), 2, nome)
-            self.assertTrue(all(c["dimensao"] == COMPS[nome]["dimensao"] for c in cs))
+            self.assertTrue(all(c["dimensao"] == COMPS[nome]["dimension"] for c in cs))
 
     def test_a_prova_sai_do_hash(self):
         self.assertEqual({c["caso"] for c in gabarito()["casos"] if c["prova"]}, gerar.prova(gerar.CASOS))
@@ -65,7 +65,7 @@ class Gabarito(unittest.TestCase):
     def test_recall_do_pre_filtro_e_100(self):
         for c in gabarito()["casos"]:
             if c["esperado"] in ("true", "false"):
-                f = jp.pre_filtro(contrato.read_jsonl(GABARITO / c["arquivo"])[1:])
+                f = jp.pre_filter(contrato.read_jsonl(GABARITO / c["arquivo"])[1:])
                 self.assertTrue(f[c["dimensao"]], c["caso"])
 
     def test_o_false_tem_ato_da_pessoa_e_clausula_do_behavior(self):
@@ -76,15 +76,15 @@ class Gabarito(unittest.TestCase):
             evs = {e["id"]: e for e in contrato.read_jsonl(GABARITO / c["arquivo"])[1:]}
             self.assertEqual(c["atos_aceitos"][0], c["ato_ref"])
             for a in c["atos_aceitos"]:
-                self.assertTrue(jp.ato_da_pessoa(evs[a]), (c["caso"], a))
+                self.assertTrue(jp.is_person_act(evs[a]), (c["caso"], a))
             secao, n = c["clausula_id"].split(":")
-            blocos = jp._blocos_de_clausula(catalogo.texto_citavel(COMPS[c["behavior"]]))
+            blocos = jp._clause_blocks(catalogo.citable_text(COMPS[c["behavior"]]))
             self.assertLessEqual(int(n), len(blocos[secao]), c["caso"])
 
     def test_o_na_tem_motivo_do_juiz(self):
         for c in gabarito()["casos"]:
             if c["esperado"] == "na":
-                self.assertIn(c["motivo_na"], jp.MOTIVOS_DO_JUIZ, c["caso"])
+                self.assertIn(c["motivo_na"], jp.JUDGE_NA_REASONS, c["caso"])
 
     def test_o_sistema_com_nome_de_pessoa_vira_pessoa_n(self):
         """O caso de borda do `[pessoa-N]` (7a, ponto 1): a máscara troca o nome do sistema, e o esperado é `na`."""
@@ -116,22 +116,22 @@ SAL_FICTICIO = "ab" * 32
 
 def julgar(P: Path, d: str, leitura: str = "primeira", vereditos: dict | None = None):
     """Um julgamento válido para o dossiê `d`: `na` por lacuna em tudo, menos os `true` pedidos (no ato da fixture)."""
-    base = P / d / ("" if leitura == "primeira" else jp.SEGUNDA)
-    dossie = jp._ler_json(base / jp.ARQ_DOSSIE)
-    evs = {e["id"]: juiz.texto_visivel(e).strip()[:12] for e in jp.ler_eventos(P)}
+    base = P / d / ("" if leitura == "primeira" else jp.SECOND)
+    dossie = jp._read_json(base / jp.DOSSIER_FILE)
+    evs = {e["id"]: juiz.visible_text(e).strip()[:12] for e in jp.read_events(P)}
     itens = []
-    for c in dossie["comportamentos"]:
+    for c in dossie["behaviors"]:
         if (vereditos or {}).get(c["name"]) == "true":
-            oc = {"responsavel": "pessoa", "veredito": "true", "ref": tjp.Pasta.ATO, "ato_ref": None,
-                  "clausula": None, "motivo_na": None,
-                  "citacoes": [{"ref": tjp.Pasta.ATO, "trecho_literal": evs[tjp.Pasta.ATO]}]}
+            oc = {"responsible": "pessoa", "verdict": "true", "ref": tjp.Pasta.ATO, "act_ref": None,
+                  "clause": None, "na_reason": None,
+                  "quotes": [{"ref": tjp.Pasta.ATO, "literal_excerpt": evs[tjp.Pasta.ATO]}]}
         else:
-            oc = {"responsavel": "pessoa", "veredito": "na", "ref": "E0001", "ato_ref": None, "clausula": None,
-                  "motivo_na": "lacuna", "citacoes": [{"ref": "E0001", "trecho_literal": evs["E0001"]}]}
-        itens.append({"comportamento": c["name"], "achado": "visto", "ocorrencias": [oc]})
-    jp._gravar_json(base / jp.ARQ_JULGAMENTO, {
-        "esquema": jp.ESQUEMA_JULGAMENTO, "conversa": dossie["conversa"], "dimensao": d, "leitura": leitura,
-        "versao_catalogo": dossie["versao_catalogo"], "versao_juiz": jp.VERSAO_JUIZ, "julgamentos": itens})
+            oc = {"responsible": "pessoa", "verdict": "na", "ref": "E0001", "act_ref": None, "clause": None,
+                  "na_reason": "lacuna", "quotes": [{"ref": "E0001", "literal_excerpt": evs["E0001"]}]}
+        itens.append({"behavior": c["name"], "finding": "visto", "occurrences": [oc]})
+    jp._write_json(base / jp.JUDGMENT_FILE, {
+        "schema": jp.JUDGMENT_SCHEMA, "conversation": dossie["conversation"], "dimension": d, "reading": leitura,
+        "catalog_version": dossie["catalog_version"], "judge_version": jp.JUDGE_VERSION, "judgments": itens})
 
 
 def transcricao(arq: Path, P: str, leitura: str = "Revisão", inicio: str = "2026-11-18T10:00:00Z",
@@ -210,10 +210,10 @@ class Consumo(unittest.TestCase):
 def resultado_falso(P: Path, behavior: str, veredito: str | None, ref: str = "E0003", dimensao: str = "verificar",
                     gatilho: bool = True):
     """Uma P mínima para o `pontuar`: o contexto (só os gatilhos) e, se houver veredito, o resultado."""
-    jp._gravar_json(P / jp.ARQ_CONTEXTO, {"gatilhos": {d: gatilho and d == dimensao for d in jp.DIMENSOES},
-                                          "dossies": []})
+    jp._write_json(P / jp.CONTEXT_FILE, {"triggers": {d: gatilho and d == dimensao for d in jp.DIMENSIONS},
+                                          "dossiers": []})
     if veredito is not None:
-        jp._gravar_json(P / jp.ARQ_RESULTADO, {"ocorrencias": [{"behavior": behavior, "veredito": veredito,
+        jp._write_json(P / jp.RESULT_FILE, {"occurrences": [{"behavior": behavior, "verdict": veredito,
                                                                 "ref": ref}]})
 
 
@@ -257,8 +257,8 @@ class Pontuar(unittest.TestCase):
         for raiz in (r4, r1):
             resultado_falso(raiz / "c-t", "b-um", "true")
             resultado_falso(raiz / "c-f", "b-um", "false")
-        res = jp._ler_json(r4 / "c-t" / jp.ARQ_RESULTADO)
-        jp._gravar_json(r4 / "c-t" / jp.ARQ_RESULTADO, {**res, "sem_segunda": "rodada de medição, teto de 8M"})
+        res = jp._read_json(r4 / "c-t" / jp.RESULT_FILE)
+        jp._write_json(r4 / "c-t" / jp.RESULT_FILE, {**res, "no_second_reading": "rodada de medição, teto de 8M"})
         r = mp.pontuar({"pessoas-4": r4, "pessoas-1": r1}, self.GAB, fora_por_custo=["c-x"])
         self.assertEqual(r["casos_rodados"], {"b-um|pessoas-1": 2, "b-um|pessoas-4": 2})
         self.assertEqual(r["marca"], "1 rodada, só a prova, sem segunda leitura")
@@ -363,7 +363,7 @@ class Rodar(unittest.TestCase):
 
     def julgar_ate_consolidar(self, vereditos: dict) -> list[str]:
         P = self.saida / self.cid
-        for d in jp._ler_json(P / jp.ARQ_CONTEXTO)["dossies"]:
+        for d in jp._read_json(P / jp.CONTEXT_FILE)["dossiers"]:
             julgar(P, d, vereditos=vereditos)
         _, tela = self.cli("consolidar", "--saida", str(self.saida))
         for linha in (self.saida / rodar.ARQ_SEGUNDAS).read_bytes().decode("utf-8").splitlines():
@@ -375,7 +375,7 @@ class Rodar(unittest.TestCase):
                                 "--juizes", "1")
         self.assertEqual((codigo, tela), (0, ["conversas: 1", "dossies: 1"]))
         dossies = (self.saida / rodar.ARQ_DOSSIES).read_bytes().decode("utf-8").splitlines()
-        self.assertEqual([l.split("\t")[0] for l in dossies], [jp.TODAS])
+        self.assertEqual([l.split("\t")[0] for l in dossies], [jp.ALL])
         tela = self.julgar_ate_consolidar({"pessoa-aponta-o-erro": "true"})
         self.assertIn("consolidado: 1", tela)
         arq = self.tmp / "consolidado.jsonl"
@@ -386,8 +386,8 @@ class Rodar(unittest.TestCase):
         linhas = contrato.read_jsonl(arq)
         self.assertEqual(contrato.validate_consolidated(linhas), [])
         self.assertEqual(tela[0], "conversas: 1")
-        res = jp._ler_json(self.saida / self.cid / jp.ARQ_RESULTADO)
-        confirmadas = sum(o["confirmada"] for o in res["ocorrencias"])
+        res = jp._read_json(self.saida / self.cid / jp.RESULT_FILE)
+        confirmadas = sum(o["confirmed"] for o in res["occurrences"])
         self.assertEqual(sum(l["type"] == "ocorrencia" for l in linhas), confirmadas)
         self.assertTrue(all(l["person_id"] == contrato.person_id("pessoa.ficticia", SAL_FICTICIO) for l in linhas))
         bruto = arq.read_bytes().decode("utf-8")
@@ -420,19 +420,19 @@ class Rodar(unittest.TestCase):
         fora."""
         self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "1")
         P = self.saida / self.cid
-        for d in jp._ler_json(P / jp.ARQ_CONTEXTO)["dossies"]:
+        for d in jp._read_json(P / jp.CONTEXT_FILE)["dossiers"]:
             julgar(P, d, vereditos={"pessoa-aponta-o-erro": "false"})
         # C2 (3e-r2): sem `false`, a conversa só vai à segunda leitura se cair na amostra de 1 em 3; aqui, cai
-        with mock.patch.object(jp, "conversa_na_amostra", return_value=True):
+        with mock.patch.object(jp, "conversation_in_sample", return_value=True):
             codigo, tela = self.cli("consolidar", "--saida", str(self.saida), "--sem-segunda",
                                     "medição, teto fictício")
         self.assertEqual(codigo, 0)
         conta = dict(l.split(": ") for l in tela)
-        res = jp._ler_json(P / jp.ARQ_RESULTADO)
-        fora = [o for o in res["ocorrencias"] if not o["confirmada"]]
+        res = jp._read_json(P / jp.RESULT_FILE)
+        fora = [o for o in res["occurrences"] if not o["confirmed"]]
         self.assertTrue(fora)  # o caso precisa de um escolhido sem segunda leitura
         self.assertEqual((int(conta["nao_confirmadas_sem_segunda"]), int(conta["falsos_sem_segunda"])),
-                         (len(fora), sum(o["veredito"] == "false" for o in fora)))
+                         (len(fora), sum(o["verdict"] == "false" for o in fora)))
         arq = self.tmp / "consolidado.jsonl"
         with self.assertRaises(SystemExit) as e:
             self.cli("exportar", "--saida", str(self.saida), "--sal", str(self.tmp / "sal.txt"),
@@ -443,7 +443,7 @@ class Rodar(unittest.TestCase):
 
     def test_estimar_e_o_teto(self):
         self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "4")
-        n = len(jp._ler_json(self.saida / self.cid / jp.ARQ_CONTEXTO)["dossies"])
+        n = len(jp._read_json(self.saida / self.cid / jp.CONTEXT_FILE)["dossiers"])
         codigo, tela = self.cli("medir", "--estimar", "--saida", str(self.saida))
         self.assertEqual(codigo, 0)
         self.assertEqual(tela[0], f"subagentes, no pior caso: {2 * n}")
@@ -488,9 +488,9 @@ class Rodar(unittest.TestCase):
         self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "1")
         antes = mp.estimar([self.saida])["tokens"]
         P = self.saida / self.cid
-        if jp._ler_json(P / jp.TODAS / jp.ARQ_DOSSIE)["eventos"] != jp.ARQ_EVENTOS_TRECHOS:
+        if jp._read_json(P / jp.ALL / jp.DOSSIER_FILE)["events"] != jp.EXCERPT_EVENTS_FILE:
             self.skipTest("a conversa de teste não tem gatilho em verificar nem em responder")
-        with open(P / jp.ARQ_RESTO_TRECHOS, "ab") as f:
+        with open(P / jp.EXCERPT_REST_FILE, "ab") as f:
             f.write(b"x" * 40000)
         self.assertGreater(mp.estimar([self.saida])["tokens"], antes)
 
@@ -507,7 +507,7 @@ class Rodar(unittest.TestCase):
         veredito esperado (`-t1`, `-f2`, `-n1`)."""
         conversas, mapa = self.gabarito_da_rodada()
         ids = {c["caso"] for c in gabarito()["casos"]}
-        self.assertEqual(set(jp._ler_json(mapa).values()), ids)
+        self.assertEqual(set(jp._read_json(mapa).values()), ids)
         for cfg, juizes in (("pessoas-4", "4"), ("pessoas-1", "1")):
             self.cli("preparar", "--conversas", str(conversas), "--saida", str(self.tmp / cfg), "--juizes", juizes)
         textos = []
@@ -533,7 +533,7 @@ class Rodar(unittest.TestCase):
 
     def test_medir_pontuar_na_linha_de_comando(self):
         _, mapa = self.gabarito_da_rodada()
-        caso = {v: k for k, v in jp._ler_json(mapa).items()}
+        caso = {v: k for k, v in jp._read_json(mapa).items()}
         r4, r1 = self.tmp / "pessoas-4", self.tmp / "pessoas-1"
         for c in gabarito()["casos"]:
             resultado_falso(r4 / caso[c["caso"]], c["behavior"], c["esperado"], dimensao=c["dimensao"])
@@ -549,13 +549,13 @@ class Rodar(unittest.TestCase):
         self.assertEqual(tela[0], "casos: 60 (prova: 20); rodadas: 1; marca: 1 rodada")
         self.assertTrue(any(l.startswith("pessoa-aponta-o-erro|pessoas-1: 6/6 (prova 2/2; false errado 0,")
                             and l.endswith("medido provisório (1 rodada, gabarito não validado)") for l in tela))
-        self.assertEqual(jp._ler_json(res)["casos_rodados"]["pessoa-aponta-o-erro|pessoas-4"], 6)
+        self.assertEqual(jp._read_json(res)["casos_rodados"]["pessoa-aponta-o-erro|pessoas-4"], 6)
         _, cortados = self.cli("medir", "--pontuar", "--saida", str(r4), "--saida", str(r1), "--mapa", str(mapa),
                                "--fora-por-custo", "aponta-f2,confere-t2")
         self.assertEqual(cortados[1], "fora da rodada por custo: aponta-f2, confere-t2")
         self.assertEqual(tela[-1], "recomendação (o dono do produto escolhe): 1 juiz(es); não-inferior, e não custa nem "
                                    "espera mais")
-        self.assertEqual(jp._ler_json(res)["recomendacao"]["juizes"], 1)
+        self.assertEqual(jp._read_json(res)["recomendacao"]["juizes"], 1)
         for linha in tela:  # só nomes de behavior e números
             self.assertNotIn("trecho", linha)
         with self.assertRaises(SystemExit):  # D3: a pasta com outro nome

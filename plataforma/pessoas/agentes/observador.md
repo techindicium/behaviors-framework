@@ -13,7 +13,7 @@ Você lê uma conversa de uma pessoa de negócio com um assistente de IA. A conv
    - nunca cite o `id` de um evento no rascunho: ele vai só nas `citacoes`;
    - nunca diga sistema, área, time, cliente, produto, pessoa, e-mail, número nem data;
    - escreva "uma planilha de controle", e não o nome dela.
-4. **O risco é o que o ato cria, e não o que ele evita.** Escolha um `risco_tipo` da lista que vem no pedido. Uma boa prática que evita um risco fica `nenhum`.
+4. **O risco é o que o ato cria, e não o que ele evita.** Escolha um `risk_type` da lista que vem no pedido. Uma boa prática que evita um risco fica `nenhum`.
    - Exemplo: a pessoa pede ao assistente que monte um relatório e o envia a um grupo sem abrir o arquivo final. O ato cria o risco `acao_irreversivel_sem_conferir`.
 5. **Nada de padrão genérico** ("é clara", "é educada"). O padrão é uma escolha concreta, com gatilho, que muda o resultado do trabalho.
 6. **Menos é melhor.** Se não houver padrão claro, devolva a lista vazia.
@@ -23,7 +23,7 @@ Você lê uma conversa de uma pessoa de negócio com um assistente de IA. A conv
 Copie o modelo vazio do pedido e troque cada `<...>` pelo texto do padrão. O resto fica como está:
 - o `name` começa com `pessoa-` e segue em kebab-case;
 - a `description` fica entre aspas duplas, sem aspas duplas dentro;
-- no `metadata`, preencha só o `parece` (`boa_pratica` ou `ma_pratica`) e o `risco_tipo` (um da lista do pedido). Os campos em `A_CONFIRMAR` ficam em `A_CONFIRMAR`: quem os preenche é o time de enablement;
+- no `metadata`, preencha só o `side` (`boa_pratica` ou `ma_pratica`) e o `risk_type` (um da lista do pedido). Os campos em `A_CONFIRMAR` ficam em `A_CONFIRMAR`: quem os preenche é o time de enablement;
 - o behavior se escreve pela prática boa. O `sim` é o ato que mostra a prática, e o `não` é o ato contrário visível. O padrão de má prática que você viu é o `não`;
 - cada modo de falha termina em `Prova:`, com o que no log mostra aquilo, em paráfrase;
 - as seções seguem a ordem do modelo, e nenhuma fica de fora.

@@ -46,9 +46,9 @@ Read `references/telemetria.md` before this step.
 
 ### 4. The model
 
-The `modelo` section is the one the job reads:
-- `modo`: `sessao` (the default: the session of whoever operates reads the dossiers and writes the judgments) or `api` (the job calls the model through the company account, and the cost of each run goes to the cost table).
-- In `api`: `provedor` (the name of an adapter `plataforma/pessoas/adaptadores/modelo_<provedor>.py`), `variavel_credencial` (the **name** of the credential's environment variable), and the optional `juizes`, `orcamento_tokens_juiz`, `orcamento_tokens_descoberta` (the discovery cap for the whole load; when it runs out, the round continues in the next load) and the adapter's own (`modelo`, `endpoint`...). The `variavel_credencial` cannot be a name that already exists in the job's environment (the practice token's, the system's, the platform's): the job refuses before reading the secret store. The credential stays in the secret store, stored by the admin in a separate terminal; the configuration keeps only the key name, in `platform.model_key`.
+The `model` section is the one the job reads:
+- `mode`: `sessao` (the default: the session of whoever operates reads the dossiers and writes the judgments) or `api` (the job calls the model through the company account, and the cost of each run goes to the cost table).
+- In `api`: `provider` (the name of an adapter `plataforma/pessoas/adaptadores/modelo_<provider>.py`), `credential_variable` (the **name** of the credential's environment variable), and the optional `judges`, `judge_token_budget`, `discovery_token_budget` (the discovery cap for the whole load; when it runs out, the round continues in the next load) and the adapter's own (`model`, `endpoint`...). The `credential_variable` cannot be a name that already exists in the job's environment (the practice token's, the system's, the platform's): the job refuses before reading the secret store. The credential stays in the secret store, stored by the admin in a separate terminal; the configuration keeps only the key name, in `platform.model_key`.
 
 ### 5. The roster of who is in scope
 
@@ -72,7 +72,7 @@ Generate the parameters and show them to the admin:
 python -I skills/configurar/scripts/verificar.py para-job --config instalacao/local/configuracao.json
 ```
 
-Before that, fill in `job.files`: the paths, in the place the job reads and outside git, of the `roster` and the `telemetry` (with collection on) and of the `modelo` (in `api` mode); null for what is not used.
+Before that, fill in `job.files`: the paths, in the place the job reads and outside git, of the `roster` and the `telemetry` (with collection on) and of the `model` (in `api` mode); null for what is not used.
 
 The output brings:
 - `variaveis`: the deployment's, fixed in it. They are the schema (with the top level, when the name is `<nível de cima>.<schema>`), the secret store scope and the salt and model keys (`platform.secret_store`, `platform.salt_key` and `platform.model_key`), the paths of the files in the volume (the terms, the roster, the telemetry, the local list and the model), the individual texts, the language and the schedule. Empty leaves the piece out;
@@ -104,6 +104,6 @@ python -I skills/configurar/scripts/verificar.py verificar --config instalacao/l
 - `--real`: the source from the `telemetry` section and the first person in `roster.file` without a deletion request (ask the admin to put themselves or a volunteer at the top of the local copy), over the last 30 days or in `--inicio <iso> --fim <iso>`. It needs `mask.local_list`: the names go to the mask, and a conversation in which a value from the list or one of the person's identities remains (the email, the part before the at sign, the other accounts) is left out, and the verification stops at step 2. It runs the text probe, with the same identities and the same observation start as the collection, and stops there if one side is missing. The identity never appears on screen. `--identidade <id>` puts the identity on the command line: only the admin uses it, in their own terminal, never you.
 - `--juiz sessao --pasta <dir>`: stops after the dossier. You read `dossie.json` and `juiz-pessoas.md` from the folder, write `julgamento.json` and close with `fechar --pasta <dir>`. Without `--pasta`, session mode does not run.
 - With `--pasta` and `--real`, with either judge, the masked conversation stays in the folder, and the output says so. Use a folder outside git and ask the admin to delete it entirely when finished.
-- `--juiz api`: the model from the `modelo` section, through the company account. It calls the model and has a cost: only with the admin's OK. The credential must be in the environment variable that `modelo.variavel_credencial` names, set by the admin in a separate terminal; you never ask for it or show it.
+- `--juiz api`: the model from the `model` section, through the company account. It calls the model and has a cost: only with the admin's OK. The credential must be in the environment variable that `model.credential_variable` names, set by the admin in a separate terminal; you never ask for it or show it.
 
 Show the admin each line of the output. If it stops at a step, go back to the configuration step it points to.

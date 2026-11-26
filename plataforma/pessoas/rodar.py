@@ -146,13 +146,13 @@ def diagnosticar_parada(conversa: list[dict], proibidos: dict) -> dict:
     for cat in sorted(proibidos):
         so = {cat: proibidos[cat]}
         por_categoria[cat] = {g: mascara.check(grupos[g], so) for g in GRUPOS_DA_PARADA if g in grupos}
-    return {"por_categoria": por_categoria, "no_enxuto": mascara.check(jp.enxugar(conversa[1:], True), proibidos)}
+    return {"por_categoria": por_categoria, "no_enxuto": mascara.check(jp.slim_events(conversa[1:], True), proibidos)}
 
 
 def preparar_uma(arquivo: Path, proibidos: dict, numeros: list | None = None,
                  paradas: list | None = None) -> tuple[list[dict] | None, str, str | None]:
     """(the masked and slim `conversation/2`, "gravada", the raw session id) or (None, the reason, None). The check applies
-    to what the judge reads (`jp.enxugar` with the excerpts); the whole conversation is not saved. The raw id only
+    to what the judge reads (`jp.slim_events` with the excerpts); the whole conversation is not saved. The raw id only
     serves the HMAC of the file name and is read before the mask. It never returns error text. For a saved
     conversation, the mask numbers go to `numeros`; for a stop by the check, the diagnosis goes to `paradas`."""
     try:
@@ -170,7 +170,7 @@ def preparar_uma(arquivo: Path, proibidos: dict, numeros: list | None = None,
         antes = conversa
         inteira = mascara.mask_conversation(conversa, names=proibidos["names"])
         # orchestrator decision: saves and checks what the judge reads, the slim version with the excerpts
-        conversa = [inteira[0]] + jp.enxugar(inteira[1:], True)
+        conversa = [inteira[0]] + jp.slim_events(inteira[1:], True)
         if mascara.check(conversa, proibidos):
             if paradas is not None:
                 paradas.append(diagnosticar_parada(inteira, proibidos))
@@ -252,7 +252,7 @@ def preparar_todas(conversas: Path, saida: Path, juizes: int) -> Counter:
     conta, linhas = Counter(), []
     for arq in sorted(conversas.glob("*.jsonl")):
         P = saida / arq.stem
-        for d in jp.preparar(contrato.read_jsonl(arq), P, juizes, arq.stem):
+        for d in jp.prepare(contrato.read_jsonl(arq), P, juizes, arq.stem):
             linhas.append(f"{d.parent.name}\t{P.resolve()}")
         conta["conversas"] += 1
     conta["dossies"] = len(linhas)
@@ -266,14 +266,14 @@ def consolidar_todas(saida: Path, fechar: bool = False, sem_segunda: str | None 
     With `sem_segunda` (the reason), no second reading is requested (the measurement run under the cap)."""
     conta, segundas = Counter(), []
     for P in mp._pastas_p(saida):
-        r = jp.consolidar(P, fechar, sem_segunda=sem_segunda)
-        conta[r["situacao"]] += 1
-        segundas += [f"{d}\t{P.resolve()}" for d in r[jp.SEGUNDA]]
-        if sem_segunda and r["situacao"] == "consolidado":
+        r = jp.consolidate(P, fechar, no_second_reading=sem_segunda)
+        conta[r["status"]] += 1
+        segundas += [f"{d}\t{P.resolve()}" for d in r["second"]]
+        if sem_segunda and r["status"] == "consolidado":
             # 3e-r1: what was left out for lack of the second reading, for the measurement report
-            fora = [o for o in jp._ler_json(P / jp.ARQ_RESULTADO)["ocorrencias"] if not o["confirmada"]]
+            fora = [o for o in jp._read_json(P / jp.RESULT_FILE)["occurrences"] if not o["confirmed"]]
             conta["nao_confirmadas_sem_segunda"] += len(fora)
-            conta["falsos_sem_segunda"] += sum(1 for o in fora if o["veredito"] == "false")
+            conta["falsos_sem_segunda"] += sum(1 for o in fora if o["verdict"] == "false")
     (saida / ARQ_SEGUNDAS).write_bytes("".join(l + "\n" for l in segundas).encode("utf-8"))
     conta["segundas_pedidas"] = len(segundas)
     return conta
@@ -283,14 +283,14 @@ def consolidar_todas(saida: Path, fechar: bool = False, sem_segunda: str | None 
 
 # D117: the evidence and justification of each occurrence, and the consolidation of a P, live in `modelo_juiz.py`, the
 # same path as the session-less judge (phase 4); the earlier names stay here
-JUSTIFICATIVA_DO_CODIGO = mj.JUSTIFICATIVA_DO_CODIGO
-_cortar = mj._cortar
-textos_do_julgamento = mj.textos_do_julgamento
-_textos_da_ocorrencia = mj._textos_da_ocorrencia
+JUSTIFICATIVA_DO_CODIGO = mj.CODE_RATIONALE
+_cortar = mj._truncate
+textos_do_julgamento = mj.judgment_texts
+_textos_da_ocorrencia = mj._occurrence_texts
 
 
 def exportar(saida: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
-    """The `person-consolidated/1` of all consolidated P of `saida` (`modelo_juiz.linhas_da_pasta`, one per P): the
+    """The `person-consolidated/1` of all consolidated P of `saida` (`modelo_juiz.rows_from_folder`, one per P): the
     conversation row and only the confirmed occurrences, with text only in the evidence and the justification (D117;
     the conversation already came masked). The name of each P is the `conversa_id` (the HMAC); one that is not an HMAC,
     or is not complete, stays out.
@@ -300,8 +300,8 @@ def exportar(saida: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
     linhas = []
     for P in mp._pastas_p(saida):
         try:
-            linhas += mj.linhas_da_pasta(P, pessoa_id, julgado_em)
-        except mj.SemSegunda:
+            linhas += mj.rows_from_folder(P, pessoa_id, julgado_em)
+        except mj.NoSecondReading:
             raise SystemExit(SEM_SEGUNDA_NAO_CARREGA) from None
     erros = contrato.validate_consolidated(linhas)
     if erros:
@@ -313,7 +313,7 @@ def relatorios(consolidado: Path, pasta: Path) -> int:
     """One 1c report per consolidated conversation, numbered in file order (the name does not carry the HMAC).
     `relatorio.gravar` refuses a folder inside git."""
     linhas = contrato.read_jsonl(consolidado)
-    comps = catalogo.carregar()
+    comps = catalogo.load()
     ids = list(dict.fromkeys(l["conversation_id"] for l in linhas if l["type"] == "conversa"))
     for n, cid in enumerate(ids, 1):
         texto = relatorio.relatorio_conversa([l for l in linhas if l["conversation_id"] == cid], comps, n)
@@ -329,7 +329,7 @@ def pontuar_na_tela(saidas: list[Path], consumo: Path | None, mapa: Path | None,
         raise SystemExit("medir --pontuar: dê ao menos uma --saida")
     raizes = {p.name: p for p in saidas}
     linhas = contrato.read_jsonl(consumo) if consumo else None
-    nomes = jp._ler_json(mapa) if mapa else None
+    nomes = jp._read_json(mapa) if mapa else None
     r = mp.pontuar(raizes, mp.ler_gabarito(), consumo_linhas=linhas, mapa=nomes, fora_por_custo=fora_por_custo)
     print(f"casos: {r['casos']} (prova: {r['casos_prova']}); rodadas: {r['rodadas']}; marca: {r['marca']}")
     if r["fora_por_custo"]:
@@ -367,7 +367,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("preparar")
     p.add_argument("--conversas", type=Path, required=True, help="a pasta das conversas mascaradas")
     p.add_argument("--saida", type=Path, required=True, help="a pasta da configuração (uma P por conversa)")
-    p.add_argument("--juizes", type=int, choices=jp.JUIZES, required=True)
+    p.add_argument("--juizes", type=int, choices=jp.JUDGES, required=True)
     c = sub.add_parser("consolidar")
     c.add_argument("--saida", type=Path, required=True)
     c.add_argument("--fechar", action="store_true")

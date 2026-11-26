@@ -75,7 +75,7 @@
             "verificar",
             "responder"
           ],
-          "de_onde": "BEHAVIOR.md: metadata.dimensao"
+          "de_onde": "BEHAVIOR.md: metadata.dimension"
         },
         "expected_level": {
           "descricao": {
@@ -116,7 +116,7 @@
             "en": null
           },
           "formato": "texto",
-          "de_onde": "BEHAVIOR.md: metadata.contexto"
+          "de_onde": "BEHAVIOR.md: metadata.context"
         },
         "guided_steps": {
           "descricao": {
@@ -176,7 +176,7 @@
             "medido",
             "em_calibracao"
           ],
-          "de_onde": "BEHAVIOR.md: metadata.estado"
+          "de_onde": "BEHAVIOR.md: metadata.status"
         },
         "gold_set": {
           "descricao": {
@@ -188,7 +188,7 @@
             "validado",
             "nao_validado"
           ],
-          "de_onde": "BEHAVIOR.md: metadata.gabarito"
+          "de_onde": "BEHAVIOR.md: metadata.answer_key"
         },
         "measured_on": {
           "descricao": {

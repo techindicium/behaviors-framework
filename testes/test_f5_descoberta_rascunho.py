@@ -1,6 +1,6 @@
 """Fase 5, decisão 7: a descoberta fala Agent Behavior.
 
-O que se prova: o observador recebe só o modelo VAZIO (a cegueira continua) e devolve rascunhos `estado: candidato`;
+O que se prova: o observador recebe só o modelo VAZIO (a cegueira continua) e devolve rascunhos `status: candidato`;
 o rascunho fora do formato não entra e conta em `recusado_por_formato`, sem derrubar os outros padrões; as
 conferências da paráfrase (máscara, termos, cópia) valem no texto inteiro do rascunho; o cético confere e reescreve o
 rascunho; o classificador recebe o rascunho e mantém um consolidado por grupo; o rascunho gravado passa no modo
@@ -32,8 +32,8 @@ EM = "2026-11-20T03:00:00Z"
 
 def rascunho(**troca) -> str:
     """O rascunho inventado do `test_f5_candidato`, como má prática de risco `decisao_sem_verificacao`."""
-    return fc.rascunho(**{"  parece: boa_pratica": "  parece: ma_pratica",
-                          "  risco_tipo: nenhum": "  risco_tipo: decisao_sem_verificacao", **troca})
+    return fc.rascunho(**{"  side: boa_pratica": "  side: ma_pratica",
+                          "  risk_type: nenhum": "  risk_type: decisao_sem_verificacao", **troca})
 
 
 def padrao(texto: str | None = None, ref: str = "E0001", trecho: str = "mande direto") -> dict:
@@ -58,11 +58,11 @@ class Cegueira(unittest.TestCase):
             for nome in base.NOMES:
                 self.assertNotIn(nome, pedido)
             for comp in base.CAT:  # nem a intenção de um behavior do catálogo
-                self.assertNotIn(comp["descricao"][:60], pedido)
+                self.assertNotIn(comp["description"][:60], pedido)
 
     def test_o_modelo_vazio_nao_e_um_behavior(self):
         texto = d.modelo_vazio()
-        self.assertIn("estado: candidato", texto)
+        self.assertIn("status: candidato", texto)
         self.assertTrue(d.erros_do_rascunho(texto))  # os `<...>` ainda estão lá
         for nome in base.NOMES:
             self.assertNotIn(nome.removeprefix("pessoa-"), texto)
@@ -91,10 +91,10 @@ class Formato(unittest.TestCase):
             "secao": rascunho(**{"## Limites": "## Fronteiras"}),
             "modelo": rascunho(**{"a adoção logo depois do total": "<o que no log mostra isso>"}),
             "ref": rascunho(**{"a adoção logo depois do total": "a adoção no E0002"}),
-            "parece": rascunho(**{"  parece: ma_pratica": "  parece: talvez"}),
-            "risco": rascunho(**{"  risco_tipo: decisao_sem_verificacao": "  risco_tipo: outro"}),
-            "origem": rascunho(**{"  origem: descoberta": "  origem: catalogo"}),
-            "estado": rascunho(**{"  estado: candidato": "  estado: medido"}),
+            "parece": rascunho(**{"  side: ma_pratica": "  side: talvez"}),
+            "risco": rascunho(**{"  risk_type: decisao_sem_verificacao": "  risk_type: outro"}),
+            "origem": rascunho(**{"  origin: descoberta": "  origin: catalogo"}),
+            "estado": rascunho(**{"  status: candidato": "  status: medido"}),
         }
         for caso, texto in casos.items():
             with self.subTest(caso):
@@ -151,15 +151,15 @@ class Formato(unittest.TestCase):
 
     def test_o_valor_de_lista_nao_e_texto_livre(self):
         """Só o texto livre do frontmatter entra nas conferências: o valor de lista fechada e o `A_CONFIRMAR`, não."""
-        textos = d.textos_do_rascunho(rascunho(**{"  dimensao: A_CONFIRMAR": "  dimensao: verificar",
-                                                  "  pilar_estudo: A_CONFIRMAR": "  pilar_estudo: conferir o total"}))
+        textos = d.textos_do_rascunho(rascunho(**{"  dimension: A_CONFIRMAR": "  dimension: verificar",
+                                                  "  study_pillar: A_CONFIRMAR": "  study_pillar: conferir o total"}))
         self.assertIn("conferir o total", textos)
         for fechado in ("verificar", "pessoa", "candidato", "descoberta", "ma_pratica", "A_CONFIRMAR"):
             self.assertNotIn(fechado, textos)
 
     def test_o_cetico_reescreve_o_rascunho(self):
-        novo = rascunho(**{"  risco_tipo: decisao_sem_verificacao": "  risco_tipo: nenhum",
-                           "  parece: ma_pratica": "  parece: boa_pratica"})
+        novo = rascunho(**{"  risk_type: decisao_sem_verificacao": "  risk_type: nenhum",
+                           "  side: ma_pratica": "  side: boa_pratica"})
         cands, _ = fechar(padrao(), decisoes=[{"decisao": "reescrito", "motivo": "o parece mudou",
                                                "padrao": padrao(novo)}])
         self.assertEqual((cands[0]["parece"], cands[0]["risco_tipo"], cands[0]["rascunho"]),
@@ -223,7 +223,7 @@ class Classificador(unittest.TestCase):
         melhor = rascunho(**{"conversa sem cálculo": "conversa sem cálculo nem total"})
         recusados = {
             "nome": rascunho(**{f"name: {fc.NOME}": "name: pessoa-outro-nome"}),
-            "risco": rascunho(**{"  risco_tipo: decisao_sem_verificacao": "  risco_tipo: credencial"}),
+            "risco": rascunho(**{"  risk_type: decisao_sem_verificacao": "  risk_type: credencial"}),
             "dado": rascunho(**{"conversa sem cálculo": "conversa com contato@exemplo.invalid"}),
             "termo": rascunho(**{"conversa sem cálculo": "conversa do time ficticio 2"}),
             "formato": rascunho(**{"## Limites": "## Fronteiras"}),
@@ -271,7 +271,7 @@ class PontaAPonta(unittest.TestCase):
                            "rascunho": self.melhor})
 
     def test_a_rodada_com_rascunhos(self):
-        versao = catalogo.versao_catalogo()
+        versao = catalogo.catalog_version()
         restrito = self.tmp / "restrito"
         rodada, estado_arq = d.pasta_da_rodada(restrito, EM), d.arquivo_do_estado(restrito)
         julgadas = {c["conversa_id"] for c in self.conversas}
@@ -296,9 +296,9 @@ class PontaAPonta(unittest.TestCase):
         self.assertEqual(estado["grupos"][gid]["rascunho"], self.melhor)
         arquivo = d.gravar_rascunho(restrito, estado, gid)
         texto = arquivo.read_bytes().decode("utf-8")
-        self.assertEqual(catalogo.erros_do_candidato(texto), [])
+        self.assertEqual(catalogo.candidate_errors(texto), [])
         self.assertIn("## Formas encontradas", texto)
-        self.assertEqual(catalogo.versao_catalogo(), versao)
+        self.assertEqual(catalogo.catalog_version(), versao)
 
 
 if __name__ == "__main__":

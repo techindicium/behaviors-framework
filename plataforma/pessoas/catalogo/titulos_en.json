@@ -1,6 +1,6 @@
 {
- "esquema": "titulos-en/1",
- "titulos": {
+ "schema": "titles/1",
+ "titles": {
   "pessoa-aponta-o-erro": "Flags when the AI gets it wrong",
   "pessoa-confere-antes-de-usar": "Checks numbers and facts before using them",
   "pessoa-descreve-o-pedido": "Explains clearly what they want",

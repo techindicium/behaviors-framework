@@ -183,7 +183,7 @@ def _catalogo() -> list[dict]:
     sys.path.insert(0, str(PESSOAS))
     try:
         import catalogo
-        linhas = catalogo.linhas_comportamento_catalogo()
+        linhas = catalogo.behavior_catalog_rows()
     finally:
         sys.path.remove(str(PESSOAS))
     demo = []

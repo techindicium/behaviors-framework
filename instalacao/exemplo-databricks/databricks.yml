@@ -64,12 +64,12 @@
 #   prática. Vazios deixam a coleta fora. Os dois arquivos ficam num volume restrito, nunca no git. Os caminhos são
 #   variáveis da implantação (--var cadastro=... --var telemetria=...), que viram o padrão dos dois parâmetros: a rodada
 #   do horário coleta sem precisar de --params.
-# - Fase 4, o modelo pela conta da empresa: modelo=<JSON num volume> (a chave modelo da configuração: modo, provedor,
-#   variavel_credencial...) e segredo_modelo (a chave, no escopo segredo_escopo, da credencial do modelo, que só o
+# - Fase 4, o modelo pela conta da empresa: modelo=<JSON num volume> (a chave model da configuração: mode, provider,
+#   credential_variable...) e segredo_modelo (a chave, no escopo segredo_escopo, da credencial do modelo, que só o
 #   admin grava). No modo api, a credencial sai do cofre e fica no ambiente só durante a carga; o juiz e a descoberta
 #   rodam na carga, e o uso vai ao custo. Vazios, ou no modo sessao, nada muda. As duas são variáveis da implantação.
-#   Os tetos vão na configuração do modelo (orcamento_tokens_juiz e orcamento_tokens_descoberta, este pela carga
-#   inteira da descoberta); a variável orcamento_descoberta, quando vem, ganha do arquivo (vazia, vale o arquivo). A variavel_credencial não pode ser um nome que
+#   Os tetos vão na configuração do modelo (judge_token_budget e discovery_token_budget, este pela carga
+#   inteira da descoberta); a variável orcamento_descoberta, quando vem, ganha do arquivo (vazia, vale o arquivo). A credential_variable não pode ser um nome que
 #   já existe no ambiente do job (o token da prática, as da plataforma, as do sistema): o job falha antes do cofre.
 # O para-job da skill configurar monta as variáveis e o conteúdo dos arquivos do volume (os termos, a telemetria e o
 # modelo; o cadastro e a lista local, o admin copia do lugar deles).

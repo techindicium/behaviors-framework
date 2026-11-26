@@ -67,8 +67,8 @@ def _normalizar(linha: dict) -> dict:
 def _catalogo(catalogo) -> dict[str, dict]:
     """{behavior: {nivel_esperado, estado}}, from the `catalogo.carregar` list or from a dictionary."""
     if isinstance(catalogo, dict):
-        return {b: {"nivel_esperado": int(c["nivel_esperado"]), "estado": c["estado"]} for b, c in catalogo.items()}
-    return {c["name"]: {"nivel_esperado": int(c["nivel_esperado"]), "estado": c["estado"]} for c in catalogo}
+        return {b: {"nivel_esperado": int(c["expected_level"]), "estado": c["status"]} for b, c in catalogo.items()}
+    return {c["name"]: {"nivel_esperado": int(c["expected_level"]), "estado": c["status"]} for c in catalogo}
 
 
 def calcular(linhas, catalogo, em, janela_dias: int = JANELA_DIAS, conversas=None) -> dict:

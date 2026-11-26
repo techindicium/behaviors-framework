@@ -28,7 +28,7 @@ from adaptadores import databricks_job, sqlite  # noqa: E402
 
 AGORA = "2026-11-30T09:00:00Z"
 EM = "2026-11-30"
-CAT = catalogo.carregar()
+CAT = catalogo.load()
 PID = "a" * 64
 CID = "b" * 64
 
@@ -36,14 +36,14 @@ CID = "b" * 64
 def conversa():
     return {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "conversa", "conversation_id": CID, "person_id": PID,
             "surface": "cowork", "source_type": "conversa_pronta", "adapter": None, "bep_context": "sim",
-            "rung": 2, "events": 30, "triggered_dimensions": [CAT[0]["dimensao"]],
-            "judged_at": "2026-11-20T10:00:00Z", "day": "2026-11-20", "catalog_version": CAT[0]["versao_catalogo"],
+            "rung": 2, "events": 30, "triggered_dimensions": [CAT[0]["dimension"]],
+            "judged_at": "2026-11-20T10:00:00Z", "day": "2026-11-20", "catalog_version": CAT[0]["catalog_version"],
             "judge_version": "pessoas-1.0", "judges": 1, "status": "julgada"}
 
 
 def ocorrencia(n, **troca):
     l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "ocorrencia", "conversation_id": CID, "person_id": PID,
-         "behavior": CAT[0]["name"], "dimension": CAT[0]["dimensao"], "n": n, "verdict": "true", "na_reason": None,
+         "behavior": CAT[0]["name"], "dimension": CAT[0]["dimension"], "n": n, "verdict": "true", "na_reason": None,
          "clause_id": None, "ref": "E0003", "step": 2, "guided": False, "confirmed": True,
          "judged_by": "modelo"}
     l.update(troca)
