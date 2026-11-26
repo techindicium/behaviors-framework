@@ -2,10 +2,13 @@
 
   python -I plataforma/monitoramento/buscar.py --adaptador <nome> --sessao <id da sessão do Claude>
          --inicio <ISO 8601 com fuso> --fim <ISO 8601 com fuso> [--superficie code|cowork] [--jsonl]
+         [--parametros '<JSON com os argumentos do adaptador>']
 
 Sem `--jsonl`, imprime o resultado inteiro em JSON (cabeçalho, eventos, nível, o que faltou). Com `--jsonl`, imprime o
 arquivo `conversa/1` (cabeçalho na linha 1, um evento por linha). A credencial vem do ambiente, pelas variáveis que o
-adaptador diz. Erro: a mensagem na saída de erro e código 2; credencial recusada, código 3.
+adaptador diz. Os adaptadores de arquivo recebem a pasta (e o genérico, o mapeamento) em `--parametros`, um objeto
+JSON com os argumentos do adaptador (`{"pasta": "...", "mapeamento": {...}}`); credencial nunca vai aí. Erro: a
+mensagem na saída de erro e código 2; credencial recusada, código 3.
 """
 
 from __future__ import annotations
@@ -22,14 +25,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from monitoramento.interface import ErroDeAutenticacao, ErroDeFonte, buscar_conversa, para_jsonl  # noqa: E402
 
 
-def carregar_adaptador(nome: str):
-    if not re.fullmatch(r"[a-z0-9_]+", nome or ""):
+def carregar_adaptador(nome: str, parametros: dict | None = None):
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", nome or ""):
         raise ValueError("nome de adaptador inválido")
     try:
         modulo = importlib.import_module(f"monitoramento.adaptadores.{nome}")
     except ImportError:
         raise ValueError(f"não há o adaptador {nome}") from None
-    return modulo.Adaptador()
+    if not hasattr(modulo, "Adaptador"):
+        raise ValueError(f"não há o adaptador {nome}")
+    if parametros is not None and not isinstance(parametros, dict):
+        raise ValueError("os parâmetros do adaptador são um objeto JSON")
+    try:
+        return modulo.Adaptador(**(parametros or {}))
+    except TypeError:
+        raise ValueError(f"parâmetros que o adaptador {nome} não aceita") from None
 
 
 def main(argv=None) -> int:
@@ -40,9 +50,12 @@ def main(argv=None) -> int:
     p.add_argument("--fim", required=True)
     p.add_argument("--superficie", choices=("code", "cowork"))
     p.add_argument("--jsonl", action="store_true")
+    p.add_argument("--parametros")
     a = p.parse_args(argv)
     try:
-        resultado = buscar_conversa(carregar_adaptador(a.adaptador), a.sessao, a.inicio, a.fim, a.superficie)
+        parametros = json.loads(a.parametros) if a.parametros else None
+        resultado = buscar_conversa(carregar_adaptador(a.adaptador, parametros), a.sessao, a.inicio, a.fim,
+                                    a.superficie)
         saida = para_jsonl(resultado) if a.jsonl else \
             json.dumps(resultado, ensure_ascii=False, indent=1).encode("utf-8") + b"\n"
     except ErroDeAutenticacao as e:

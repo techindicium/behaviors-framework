@@ -1,0 +1,48 @@
+{
+ "esquema": "configuracao-pessoas/1",
+ "idioma": "pt",
+ "plataforma": {
+  "perfil": "A_CONFIRMAR",
+  "identidade_de_servico": "A_CONFIRMAR",
+  "schema": "A_CONFIRMAR",
+  "cofre": "A_CONFIRMAR",
+  "chave_do_sal": "A_CONFIRMAR",
+  "chave_do_modelo": null
+ },
+ "origem_da_telemetria": {
+  "onde": "A_CONFIRMAR",
+  "acesso": "A_CONFIRMAR"
+ },
+ "telemetria": {
+  "adaptador": "A_CONFIRMAR",
+  "parametros": {},
+  "mapeamento": null
+ },
+ "modelo": {
+  "modo": "sessao"
+ },
+ "cadastro": {
+  "origem": "A_CONFIRMAR",
+  "arquivo": "A_CONFIRMAR",
+  "grupo_minimo": 5
+ },
+ "mascara": {
+  "termos_proibidos": [],
+  "arquivo_no_job": null,
+  "lista_local": "A_CONFIRMAR",
+  "lista_no_job": null
+ },
+ "textos_individuais": true,
+ "job": {
+  "horario": "PAUSED",
+  "agenda": "A_CONFIRMAR",
+  "arquivos": {
+   "cadastro": null,
+   "telemetria": null,
+   "modelo": null
+  }
+ },
+ "painel": {
+  "onde": "A_CONFIRMAR"
+ }
+}

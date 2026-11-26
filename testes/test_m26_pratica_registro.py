@@ -3,13 +3,15 @@ prática do registro, carregado nas tabelas de pessoas pelo job (`plataforma/pes
 e uma origem em memória (o formato da `Origem` da conduta). Dados inventados.
 
 - o arquivo vira `consolidado-pessoa/1` com `ref` nulo e a conversa pelo HMAC; a proficiência fica fora;
-- a dona é a conta do primeiro autor da branch do projeto; sem autor, sem aceite ou fora do formato, o arquivo é
+- a dona é a conta do primeiro autor da branch do projeto; sem autor, fora do cadastro (ou da lista) ou fora do formato, o arquivo é
   recusado só com o código, e o resto entra;
 - incremental: a mesma ponta não é lida de novo; a ponta nova só acrescenta o que falta; `reler` relê tudo;
 - fechado: sem cadastro e sem a lista de contas, nada é lido; a lista fechada é a ponte de teste sem cadastro;
 - com cadastro, a conta que está nas `outras` da pessoa leva ao pseudônimo da identidade principal;
-- quem pediu para apagar não entra pela prática;
-- o aceite do pedido no registro (`conferir_pedido_da_conduta`) encaminha o pedido só de pratica/ à conferência dela.
+- quem pediu para apagar não entra pela prática.
+
+D119: o lado do registro (a conferência do pedido, `conferir_pedido_da_conduta`) é do BEP e é testado lá, contra o esquema
+`pratica-registro/1` deste repositório.
 """
 
 from __future__ import annotations
@@ -43,7 +45,7 @@ CONTA_A, CONTA_B = "conta-a", "conta-b"
 PA = contrato.pessoa_id(A, SAL)
 PROJ_A, PROJ_B = "resumo-semanal-ab12", "aviso-de-estoque-cd34"
 CAT = catalogo.carregar(None)
-ACEITE = "R115-2026-11-20"
+
 
 
 def linha(projeto, conversa, behavior=None, n=1, veredito="true", **troca):
@@ -91,16 +93,15 @@ class Origem:
 
 
 class Cadastro(cadastro_mod.Cadastro):
-    def __init__(self, *aceites):
-        self.aceites = list(aceites)
+    def __init__(self, *pessoas):
+        self.pessoas = list(pessoas)
 
     def ler(self):
-        return [dict(a) for a in self.aceites]
+        return [dict(a) for a in self.pessoas]
 
 
-def aceite(identidade, outras=(), apagar=False, estado="ativo", revogado_em=None, em="2026-10-01T12:00:00Z"):
-    return {"identidade": identidade, "outras": list(outras), "time_id": "time-1", "versao_termo": "1",
-            "estado": estado, "em": em, "revogado_em": revogado_em, "apagar": apagar}
+def pessoa(identidade, outras=(), apagar=None, desde=None):
+    return {"identidade": identidade, "outras": list(outras), "time_id": "time-1", "desde": desde, "apagar": apagar}
 
 
 def sem_rede(*a, **k):
@@ -119,7 +120,7 @@ class Base(unittest.TestCase):
 
     def rodar(self, contas=None, **k):
         k.setdefault("carregado_em", AGORA)
-        p = {"origem": self.origem, "aceite_ref": ACEITE}
+        p = {"origem": self.origem}
         if contas is not None:
             p["contas"] = contas
         return job.rodar(sqlite.Adaptador({"arquivo": self.db, "texto_livre": "nao"}), em=EM, sal=SAL, pratica=p, **k)
@@ -135,7 +136,7 @@ class Base(unittest.TestCase):
 class Conversao(unittest.TestCase):
     def test_o_arquivo_vira_consolidado_com_ref_nulo(self):
         texto = arquivo(linha(PROJ_A, "s1"), linha(PROJ_A, "s1", n=2, veredito="na"))
-        saida = pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL, ACEITE)
+        saida = pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL)
         self.assertEqual(contrato.validar_consolidado(saida), [])
         self.assertEqual([l["tipo"] for l in saida], ["conversa", "ocorrencia", "ocorrencia"])
         self.assertEqual(saida[0]["conversa_id"], contrato.conversa_id("s1", SAL))
@@ -145,13 +146,11 @@ class Conversao(unittest.TestCase):
 
     def test_c4_a_proficiencia_nao_sobe(self):
         # C4 da 7a: a proficiência saiu do pratica-registro/1; uma linha com ela fica fora do esquema e do arquivo
-        sys.path.insert(0, str(RAIZ / "bep" / "ferramentas"))
-        import registro
-        self.assertNotIn("proficiencia", json.dumps(registro.esquema("pratica-registro/1")))
+        esquema = (RAIZ / "esquemas" / "pratica-registro" / "1.schema.json").read_text(encoding="utf-8")
+        self.assertNotIn("proficiencia", esquema)
         texto = arquivo(linha(PROJ_A, "s1", proficiencia=2))
-        self.assertTrue(registro.conferir_arquivo_da_pratica(PROJ_A, "s1", texto))
         with self.assertRaises(ValueError):
-            pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL, ACEITE)
+            pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL)
 
     def test_fora_do_formato_falha_sem_valor(self):
         casos = {
@@ -164,7 +163,7 @@ class Conversao(unittest.TestCase):
         }
         for nome, texto in casos.items():
             with self.subTest(nome), self.assertRaises(ValueError) as e:
-                pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL, ACEITE)
+                pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL)
             self.assertNotIn("alguem", str(e.exception))
 
     def test_o_dono_e_o_primeiro_autor(self):
@@ -184,10 +183,10 @@ class Carga(Base):
         })
         r = self.rodar(contas={CONTA_A: A})
         f = r["fontes"]["pratica"]
-        self.assertEqual(f["motivos"], {"fora_do_caminho": 1, "sem_aceite": 1, "fora_do_contrato": 1})
-        self.assertEqual(self.consulta("SELECT pessoa_id, fonte_carga, adaptador FROM conversa_julgada"),
+        self.assertEqual(f["motivos"], {"fora_do_caminho": 1, "fora_do_cadastro": 1, "fora_do_contrato": 1})
+        self.assertEqual(self.consulta("SELECT person_id, load_source, adapter FROM judged_conversation"),
                          [(PA, "pratica", None)])
-        self.assertEqual(self.consulta("SELECT COUNT(*), COUNT(ref) FROM pessoa_ocorrencia"), [(2, 0)])
+        self.assertEqual(self.consulta("SELECT COUNT(*), COUNT(event_ref) FROM person_behavior_observation"), [(2, 0)])
         texto = json.dumps(r, ensure_ascii=False)
         for cru in (CONTA_A, CONTA_B, A, "s1", PROJ_A):
             self.assertNotIn(cru, texto)
@@ -208,10 +207,10 @@ class Carga(Base):
         self.origem.publicar({f"pratica/{PROJ_A}/s5.jsonl": arquivo(linha(PROJ_A, "s5"))})
         r = self.rodar(contas={CONTA_A: A}, carregado_em="2026-11-30T11:00:00Z")
         self.assertFalse(r["fontes"]["pratica"]["pulada"])
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada"), [(2,)])
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(2,)])
         r = self.rodar(contas={CONTA_A: A}, carregado_em="2026-11-30T12:00:00Z", reler=True)
         self.assertFalse(r["fontes"]["pratica"]["pulada"])
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada"), [(2,)])
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(2,)])
 
     def test_fechado_sem_cadastro_e_sem_lista(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
@@ -222,33 +221,40 @@ class Carga(Base):
 
     def test_com_cadastro_a_conta_nas_outras(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
-        self.rodar(cadastro=Cadastro(aceite(A, outras=[CONTA_A])))
-        self.assertEqual(self.consulta("SELECT pessoa_id FROM conversa_julgada"), [(PA,)])
+        self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A])))
+        self.assertEqual(self.consulta("SELECT person_id FROM judged_conversation"), [(PA,)])
 
-    def test_c2_a_conversa_de_antes_do_aceite_fica_fora(self):
-        # C2 da 7a (D115), o lado do módulo: o dia da conversa antes do dia do aceite é recusado; o mesmo dia entra
+    def test_c2_a_conversa_de_antes_do_inicio_fica_fora(self):
+        # C2 da 7a (D115), o lado do módulo: com o `desde` do cadastro, o dia da conversa antes do dia dele é
+        # recusado; o mesmo dia entra
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1")),
                               f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", dia="2026-11-21"))})
-        r = self.rodar(cadastro=Cadastro(aceite(A, outras=[CONTA_A], em="2026-11-21T15:00:00Z")))
-        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"antes_do_aceite": 1})
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada"), [(1,)])
-        self.assertIn("antes_do_aceite", pratica.MOTIVOS)
+        r = self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A], desde="2026-11-21T15:00:00Z")))
+        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"antes_do_inicio": 1})
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(1,)])
+        self.assertIn("antes_do_inicio", pratica.MOTIVOS)
+
+    def test_sem_o_desde_as_duas_entram(self):
+        self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1")),
+                              f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", dia="2026-11-21"))})
+        r = self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A])))
+        self.assertEqual(r["fontes"]["pratica"]["motivos"], {})
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(2,)])
 
     def test_c2_a_regra_do_dia(self):
         desde = {"x": "2026-11-21T15:00:00Z"}.get
-        self.assertTrue(pratica.antes_do_aceite("2026-11-20", "x", desde))
-        self.assertFalse(pratica.antes_do_aceite("2026-11-21", "x", desde))
-        self.assertTrue(pratica.antes_do_aceite("2026-11-22", "y", desde))  # sem aceite datado, fora
-        self.assertTrue(pratica.antes_do_aceite("ruim", "x", desde))
-        self.assertFalse(pratica.antes_do_aceite("2026-11-20", "x", None))  # a lista fechada: o plugin confere
+        self.assertTrue(pratica.antes_do_inicio("2026-11-20", "x", desde))
+        self.assertFalse(pratica.antes_do_inicio("2026-11-21", "x", desde))
+        self.assertFalse(pratica.antes_do_inicio("2026-11-20", "y", desde))  # sem o `desde` da pessoa, sem corte
+        self.assertTrue(pratica.antes_do_inicio("ruim", "x", desde))
+        self.assertFalse(pratica.antes_do_inicio("2026-11-20", "x", None))  # a lista fechada: sem corte
 
     def test_quem_pediu_para_apagar_nao_entra(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
-        r = self.rodar(cadastro=Cadastro(aceite(A, outras=[CONTA_A], estado="revogado", revogado_em="2026-11-29",
-                                                apagar=True)))
+        r = self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A], apagar="2026-11-29")))
         self.assertNotIn("falhas", r)  # o cadastro rodou: o "nada entrou" é pelo apagar, e não pela recusa dele
-        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"sem_aceite": 1})
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM conversa_julgada"), [(0,)])
+        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"fora_do_cadastro": 1})
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(0,)])
 
     def test_a_falha_da_origem_vira_so_o_tipo(self):
         class Quebrada(Origem):
@@ -296,7 +302,7 @@ class OrigemDoServico(unittest.TestCase):
         o = self.origem()
         ponta = o.ponta()
         self.assertEqual(list(o.arquivos(ponta)), [f"pratica/{PROJ_A}/s1.jsonl"])
-        linhas, recusas = pratica.ler(o, pratica.identidades_da_lista({CONTA_A: A}), SAL, ACEITE)
+        linhas, recusas = pratica.ler(o, pratica.identidades_da_lista({CONTA_A: A}), SAL)
         self.assertEqual((len(linhas), recusas), (2, []))
         self.assertEqual(o.autores("projeto/outro-proj-zz99"), [])  # a branch que não existe: sem autor
         self.assertTrue(all(a == "Bearer tok-secreto" for a in self.pedidos))
@@ -335,7 +341,7 @@ class JobDaPlataforma(unittest.TestCase):
 
     def completo(self):
         return self.args("--pratica-repo", "dono/registro", "--pratica-branch", "ramo", "--pratica-contas",
-                         str(self.contas), "--pratica-aceite", ACEITE, "--segredo-escopo", "cofre",
+                         str(self.contas), "--segredo-escopo", "cofre",
                          "--segredo-token", "chave-t", "--segredo-sal", "chave-s")
 
     @staticmethod
@@ -373,50 +379,14 @@ class JobDaPlataforma(unittest.TestCase):
                 self.dj.segredo_limpo(ruim)
 
 
-class AceiteDoPedido(unittest.TestCase):
-    """O lado do registro: o pedido só de pratica/ vai à conferência da prática."""
+class ArquivoValido(unittest.TestCase):
+    """A metade do contrato que fica aqui (D119): o arquivo que o registro do BEP aceita vira consolidado sem recusa.
+    A outra metade, a conferência no registro, é testada no BEP com estas mesmas linhas."""
 
-    @classmethod
-    def setUpClass(cls):
-        sys.path.insert(0, str(RAIZ / "bep" / "ferramentas"))
-        import registro
-        cls.registro = registro
-
-    def test_um_arquivo_novo_passa(self):
-        base = {"verificacao/x.txt": "x"}
-        pedido = {**base, f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))}
-        caminho, erros = self.registro.conferir_pedido_da_conduta(base, pedido)
-        self.assertEqual((caminho, erros), (f"pratica/{PROJ_A}/s1.jsonl", []))
-
-    def test_recusas(self):
-        base = {f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))}
-        casos = {
-            "muda o que existe": {f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1", n=3)),
-                                  f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2"))},
-            "dois arquivos": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2")),
-                              f"pratica/{PROJ_A}/s3.jsonl": arquivo(linha(PROJ_A, "s3"))},
-            "com conta": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", conta="x"))},
-            "com e-mail": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2")).replace(
-                "cowork", "a@b.com")},
-            "repetida": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2"), linha(PROJ_A, "s2"))},
-            "false sem cláusula": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2",
-                                                                                         veredito="false"))},
-            "motivo fora do na": {**base, f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2",
-                                                                                         motivo_na="escopo"))},
-        }
-        for nome, pedido in casos.items():
-            with self.subTest(nome):
-                self.assertTrue(self.registro.conferir_pedido_da_conduta(base, pedido)[1])
-
-    def test_o_que_o_aceite_deixa_a_carga_aceita(self):
-        """Os dois lados concordam: o arquivo que passa no aceite vira consolidado sem recusa."""
+    def test_o_arquivo_valido_vira_consolidado(self):
         texto = arquivo(linha(PROJ_A, "s1"), linha(PROJ_A, "s1", n=2, veredito="na"),
                         linha(PROJ_A, "s1", n=3, veredito="false", clausula_id="modos:1"))
-        self.assertEqual(self.registro.conferir_arquivo_da_pratica(PROJ_A, "s1", texto), [])
-        self.assertEqual(len(pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL, ACEITE)), 4)
-
-    def test_o_esquema_vai_na_verificacao(self):
-        self.assertIn("verificacao/esquemas/pratica-registro/1.schema.json", self.registro.arquivos_da_verificacao())
+        self.assertEqual(len(pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL)), 4)
 
 
 if __name__ == "__main__":

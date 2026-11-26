@@ -28,7 +28,7 @@ from datetime import datetime
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-RAIZ = AQUI.parents[1]
+RAIZ = AQUI.parent
 GABARITO = AQUI / "gabaritos" / "pessoas-v1"
 sys.path.insert(0, str(RAIZ / "plataforma" / "pessoas"))
 

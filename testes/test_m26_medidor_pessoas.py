@@ -16,7 +16,7 @@ import unittest
 from apoio import RAIZ
 
 PESSOAS = RAIZ / "plataforma" / "pessoas"
-GABARITO = RAIZ / "ferramentas" / "juiz_medidor" / "gabaritos" / "pessoas-v1"
+GABARITO = RAIZ / "medidor" / "gabaritos" / "pessoas-v1"
 sys.path.insert(0, str(PESSOAS))
 sys.path.insert(0, str(GABARITO))
 
@@ -103,8 +103,8 @@ import tempfile  # noqa: E402
 from pathlib import Path  # noqa: E402
 from unittest import mock  # noqa: E402
 
-sys.path.insert(0, str(RAIZ / "ferramentas" / "juiz_medidor"))
-import juiz  # noqa: E402
+sys.path.insert(0, str(RAIZ / "medidor"))
+import juiz_comum as juiz  # noqa: E402
 import medidor_pessoas as mp  # noqa: E402
 import rodar  # noqa: E402
 import test_m26_juiz_pessoas as tjp  # noqa: E402  (só as funções de apoio; as classes não entram na descoberta)
@@ -175,7 +175,7 @@ class Consumo(unittest.TestCase):
 
     def test_o_texto_depois_do_pedido_fica_fora_da_pasta(self):
         """O workflow da rodada 1 pôs uma instrução depois do ponto final, na mesma linha; o caminho tem ponto e
-        espaço (usuario, Iniciativas IA)."""
+        espaço (um usuário com ponto, uma pasta com espaço)."""
         arq = self.tmp / "agent-e.jsonl"
         transcricao(arq, "C:/u/m.lima/Iniciativas IA/pessoas-4/e92165e86236")
         texto = arq.read_bytes().decode("utf-8").replace("e92165e86236.", "e92165e86236. Ao terminar, responda só ok.")
@@ -349,8 +349,7 @@ class Rodar(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.conversas, self.saida = self.tmp / "conversas", self.tmp / "pessoas-1"
         self.cid = contrato.conversa_id("sessao-ficticia", SAL_FICTICIO)
-        conversa = tjp.conversa_mascarada()  # com o cabeçalho que o `selecionar` grava (o aceite e o adaptador)
-        conversa[0]["aceite_ref"] = "R2-2026-11-18"
+        conversa = tjp.conversa_mascarada()  # com o cabeçalho que o `selecionar` grava (o adaptador)
         conversa[0]["fonte"] = dict(conversa[0]["fonte"], adaptador="arquivo")
         contrato.gravar_jsonl(conversa, self.conversas / f"{self.cid}.jsonl")
         (self.tmp / "sal.txt").write_bytes(SAL_FICTICIO.encode("utf-8"))
@@ -394,7 +393,7 @@ class Rodar(unittest.TestCase):
         bruto = arq.read_bytes().decode("utf-8")
         for proibido in ("pessoa.ficticia", "sessao-ficticia", "trecho", "achado"):
             self.assertNotIn(proibido, bruto)
-        # D117 (decisão do dono do produto, 2026-11-25): o texto entra só nos dois campos, a citação e o achado do julgamento
+        # D117 (decisão do produto, 2026-11-25): o texto entra só nos dois campos, a citação e o achado do julgamento
         # ("visto", aqui), e em nenhum outro
         for l in linhas:
             fora = {k: v for k, v in l.items() if k not in ("evidencia", "justificativa")}

@@ -20,7 +20,7 @@ metadata:
   estado: em_calibracao
 ---
 
-# Vê antes de mandar agir
+# Revisa antes de a IA enviar ou alterar algo
 
 **Intenção:** quando o assistente age com ferramentas, o erro deixa de ficar na tela: o e-mail sai, o registro muda, o arquivo some. A pessoa é o controle humano nessa ação, e o controle só existe se ela vê o que vai acontecer. Aprovar no automático é ter o controle só no papel. O comportamento dispara quando a pessoa **pede ou aprova** uma ação com efeito fora da conversa: enviar (e-mail, mensagem, convite), gravar, alterar ou apagar num sistema, publicar, mover ou apagar arquivos que não são rascunho da própria conversa.
 

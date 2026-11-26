@@ -1,5 +1,12 @@
 """Adaptador de exemplo: Langfuse, pela API pública de leitura (D55; o nome da ferramenta só aqui, D4).
 
+Os eventos e atributos são os da telemetria do Claude: https://code.claude.com/docs/en/monitoring-usage e
+https://claude.com/docs/cowork/monitoring.md (lidas em 2026-11-25). O texto da fala e da resposta só vem com as opções
+de conteúdo ligadas (no Code, `OTEL_LOG_USER_PROMPTS` e `OTEL_LOG_ASSISTANT_RESPONSES`; no Cowork, `otlpContentCapture`).
+
+As duas operações: `buscar_registros` (os eventos de uma sessão) e `listar_sessoes_do_usuario` (as sessões de uma
+pessoa, pelos traces com o `userId` dela).
+
 O caminho, NÃO CONFIRMADO contra uma instância real (a sessão 2 confere):
 1. `GET <endereço>/api/public/traces?sessionId=<sessão>&fromTimestamp=<início>&toTimestamp=<fim>&page=<n>&limit=<n>`
    devolve `{"data": [traces], "meta": {"page", "totalPages"}}`; cada trace tem `id` e `sessionId`;
@@ -141,6 +148,31 @@ class Adaptador(Fonte):
             for o in self._todas("/api/public/observations", {"traceId": t["id"]}):
                 registros.append(self._registro(o, t["id"], sessao))
         return registros
+
+    def listar_sessoes_do_usuario(self, identidade, inicio, fim) -> list:
+        """As sessões de uma pessoa: `GET /api/public/traces?userId=<identidade>&fromTimestamp&toTimestamp`, com a
+        paginação até o fim, agrupadas pelo `sessionId` de cada trace. O dono é o `userId` que a ferramenta devolve no
+        trace (nunca a identidade pedida); a sessão com traces de dois donos sai sem dono. NÃO CONFIRMADO contra uma
+        instância real: que a identidade da telemetria do Claude chegue como `userId` do trace (depende de como o
+        coletor grava; a configuração confere com a sonda)."""
+        traces = self._todas("/api/public/traces", {"userId": identidade, "fromTimestamp": hora_iso(inicio),
+                                                    "toTimestamp": hora_iso(fim)})
+        por_sessao: dict = {}
+        for t in traces:
+            if not isinstance(t, dict):
+                raise RespostaForaDoFormato("trace fora do formato")
+            sessao = t.get("sessionId")
+            if not isinstance(sessao, str) or not sessao:
+                continue  # trace sem sessão: não é uma conversa que se busque
+            por_sessao.setdefault(sessao, []).append(t)
+        saida = []
+        for sessao, ts in sorted(por_sessao.items()):
+            donos = {t["userId"].strip() for t in ts if isinstance(t.get("userId"), str) and t["userId"].strip()}
+            horas = sorted(t["timestamp"] for t in ts if isinstance(t.get("timestamp"), str))
+            saida.append({"sessao": sessao, "identidade": next(iter(donos)) if len(donos) == 1 else None,
+                          "superficie": None, "inicio": horas[0] if horas else None,
+                          "fim": horas[-1] if horas else None})
+        return saida
 
     @staticmethod
     def _registro(o, trace_id: str, sessao) -> dict:

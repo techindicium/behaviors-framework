@@ -20,7 +20,7 @@ metadata:
   estado: em_calibracao
 ---
 
-# Testa o que vai reusar
+# Testa fórmulas e automações antes de adotar
 
 **Intenção:** um texto errado erra uma vez; uma fórmula ou uma skill errada erra toda vez que roda, e quase sempre longe dos olhos de quem a fez. O código e as regras gerados por IA têm fraquezas em parcela relevante. Quem passa a reusar o que o assistente fez precisa testar com um caso conhecido antes de confiar. O comportamento dispara quando o assistente entrega um **artefato reutilizável** (fórmula, consulta, código, script, macro, regra, modelo de documento com campos, skill ou instrução salva) e a pessoa o adota: diz que vai usar, salvar, aplicar na planilha inteira ou passar adiante.
 
@@ -80,4 +80,4 @@ O que decide no log:
 ## Para o desenho
 
 - **Nível esperado 3 (Domina):** quem começa a transformar o que repete em artefato é quem mais precisa do hábito.
-- **Ligação com o BEP (parte A):** nos projetos do BEP, a etapa de validação já testa com os exemplos da pessoa. Ali, o behavior tende a sair `true` pelo próprio fluxo; com `contexto.bep: sim` e etapa 5, o código marca a ocorrência como `conduzida` (`conduzido_em`), e ela fica fora do retrato, da regra de subida e do painel (arquitetura §6.1, `pessoa_ocorrencia.conduzida`). O ato da pessoa no projeto (o caso difícil que ela trouxe, o ajuste que pediu) entra como evidência P do BEP (`niveis-e-formulario.md` §3.3), e não por este behavior.
+- **Ligação com o BEP (parte A):** nos projetos do BEP, a etapa de validação já testa com os exemplos da pessoa. Ali, o behavior tende a sair `true` pelo próprio fluxo; com `contexto.bep: sim` e etapa 5, o código marca a ocorrência como `conduzida` (`conduzido_em`), e ela fica fora do retrato, da regra de subida e do painel (arquitetura §6.1, `person_behavior_observation.guided`). O ato da pessoa no projeto (o caso difícil que ela trouxe, o ajuste que pediu) entra como evidência P do BEP (`niveis-e-formulario.md` §3.3), e não por este behavior.

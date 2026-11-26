@@ -10,22 +10,26 @@ as regras que valem lá valem aqui, escritas de novo:
 - **tabela de outro dono:** a de mesmo nome com outras colunas não é da carga; o destino falha (`ErroDoDestino`) sem
   apagar nada. A de uma versão anterior da carga (`VERSOES_ANTERIORES`) também falha sem apagar ("versão anterior da
   carga"): recriar é com o OK do admin;
-- **só o texto da D117:** `conversa_julgada` não tem tokens nem texto; `pessoa_ocorrencia` tem só a `evidencia` (a
-  citação do juiz) e a `justificativa` (o porquê dele), mascaradas e conferidas de novo no job, com acesso restrito
-  (decisão do dono do produto, 2026-11-25), e nunca o nível da pessoa no momento (o nível observado mora na tabela dele). Os
-  dois textos vencem pelo `dia` (`limpar_textos`), e a linha, com os códigos, fica.
+- **só o texto da D117:** `judged_conversation` não tem tokens nem texto; `person_behavior_observation` tem só a
+  `evidence` (a citação do juiz) e a `rationale` (o porquê dele), mascaradas e conferidas de novo no job, com acesso
+  restrito (decisão do produto, 2026-11-25), e nunca o nível da pessoa no momento (o nível observado mora na tabela
+  dele). Os dois textos vencem pelo `day` (`limpar_textos`), e a linha, com os códigos, fica;
+- **nomes em inglês** (decisão do produto, 2026-11-25): as tabelas, as colunas e os rótulos de leitura das colunas
+  (o veredito, o lado e as situações da descoberta). O consolidado e o estado restrito continuam com os nomes do
+  contrato; a troca é aqui (`linhas_da_carga`) e na publicação da descoberta.
 
 **Recusadas** (E1 da 7a): a linha do consolidado que não passa no `contrato.validar_consolidado` não entra; vai para
-`capacitacao_carga_recusada` com um **código fechado** (`MOTIVOS`), nunca a mensagem do validador, que pode trazer o
+`load_rejected` com um **código fechado** (`MOTIVOS`), nunca a mensagem do validador, que pode trazer o
 nome de uma chave com texto. A ocorrência de uma conversa recusada é recusada também (`conversa_recusada`).
 
 Como se escreve um adaptador (`adaptadores/<nome>.py`, uma classe `Adaptador(Destino)` que recebe a configuração):
 1. `preparar()` cria as tabelas que não existem e falha na de outro dono;
-2. `ultima_marca(fonte)` devolve a marca guardada em `capacitacao_carga_estado`, ou None;
+2. `ultima_marca(fonte)` devolve a marca guardada em `load_state`, ou None;
 3. `gravar(fonte, marca, carregado_em, dados, recusadas)`, nesta ordem:
-   - quando os `dados` trazem `conversa_julgada`, **a fonte substitui o que trouxe antes** (C1): o nível observado
-     das pessoas que perdem alguma conversa da fonte sai (o job o recalcula no `em`), e as conversas antigas da fonte
-     (`fonte_carga`) saem, com as ocorrências delas. Uma conversa que não vem mais na entrada sai de todas as tabelas;
+   - quando os `dados` trazem `judged_conversation`, **a fonte substitui o que trouxe antes** (C1): o nível
+     observado das pessoas que perdem alguma conversa da fonte sai (o job o recalcula no `em`), e as conversas antigas
+     da fonte (`load_source`) saem, com as ocorrências delas. Uma conversa que não vem mais na entrada sai de todas as
+     tabelas;
    - as ocorrências antigas das conversas que chegam e as recusadas antigas da fonte saem;
    - cada tabela por `MERGE`;
    - a pessoa das fontes da fase 1 (`ORIGENS_FASE_1`) sem nenhuma conversa julgada sai, com o nível dela; a do
@@ -33,9 +37,9 @@ Como se escreve um adaptador (`adaptadores/<nome>.py`, uma classe `Adaptador(Des
    - por último, o estado.
    Numa transação, quando a plataforma tem; sem ela, nessa ordem (se cair no meio, a marca não mudou e a próxima vez
    refaz a carga, sem duplicar);
-4. `ocorrencias(pessoas)` e `conversas(pessoas)` devolvem as linhas de `pessoa_ocorrencia` e de `conversa_julgada`
-   (pessoa, conversa e dia) das pessoas pedidas; `gravar_nivel(linhas)` grava
-   `pessoa_nivel_observado` por `MERGE`;
+4. `ocorrencias(pessoas)` e `conversas(pessoas)` devolvem as linhas de `person_behavior_observation` e de
+   `judged_conversation` (pessoa, conversa e dia) das pessoas pedidas; `gravar_nivel(linhas)` grava
+   `person_level` por `MERGE`;
 5. `aplicar_semantica(semantica)` faz da semântica o que a plataforma tiver (comentários, chaves);
 6. não aceita `texto_livre` diferente de `nao` na configuração (na fase 1, o módulo não grava texto);
 7. a credencial vem do ambiente da plataforma, nunca de arquivo, nunca em mensagem de erro nem em log.
@@ -59,175 +63,181 @@ ORIGENS_PESSOA = ORIGENS_CADASTRO + ORIGENS_FASE_1
 # `outros_times`) e de time que mal existe. (time, fatia em 100)
 TIMES_FICTICIOS = (("time-ficticio-1", 45), ("time-ficticio-2", 30), ("time-ficticio-3", 15),
                    ("time-ficticio-4", 7), ("time-ficticio-5", 3))
-VEREDITO_DA_TABELA = {"true": "praticou", "false": "oportunidade", "na": "na"}
+# o veredito na tabela, em inglês (decisão do produto, 2026-11-25: as tabelas e os rótulos de leitura em inglês)
+VEREDITO_DA_TABELA = {"true": "practiced", "false": "missed", "na": "na"}
 
-# lógico → (colunas [(nome, tipo)], chave). A ordem é a das colunas na tabela.
+# lógico → (colunas [(nome, tipo)], chave). A ordem é a das colunas na tabela. Nomes em inglês desde 2026-11-25
+# (decisão do produto; o de-para com os nomes de antes está no `FORMATO.md`)
 TABELAS = {
-    "comportamento_catalogo": (
-        (("comportamento", "texto"), ("versao_catalogo", "texto"), ("titulo_pt", "texto"), ("titulo_en", "texto"),
-         ("dimensao", "texto"), ("nivel_esperado", "inteiro"), ("pilar_estudo", "texto"), ("origem", "texto"),
-         ("contexto", "texto"), ("conduzido_etapas", "texto"), ("conduzido_degraus", "texto"),
-         ("forca_grau", "texto"), ("forca_origem", "texto"), ("forca_tipo", "texto"), ("ponte_log", "texto"),
-         ("estado_medicao", "texto"), ("gabarito", "texto"), ("medido_em", "data")),
-        ("comportamento", "versao_catalogo")),
-    # §6.1 (3b): o aceite em colunas. O `aceite_em` é só o dia (R1 da 7a: o instante identifica quem clicou); o
-    # instante fica no cadastro, em memória, para a coleta (P6). `aceite_ref` é a referência da decisão (R4)
-    "pessoa": (
-        (("pessoa_id", "texto"), ("time_id", "texto"), ("aceite_estado", "texto"), ("aceite_versao_termo", "texto"),
-         ("aceite_ref", "texto"), ("aceite_em", "data"), ("revogado_em", "data"), ("origem_cadastro", "texto"),
-         ("atualizado_em", "data_hora")),
-        ("pessoa_id",)),
-    "conversa_julgada": (
-        (("conversa_id", "texto"), ("pessoa_id", "texto"), ("time_id_no_momento", "texto"), ("fonte_tipo", "texto"),
-         ("adaptador", "texto"), ("superficie", "texto"), ("contexto_bep", "texto"), ("degrau", "inteiro"),
-         ("nivel_fonte", "texto"), ("dia", "data"), ("idioma", "texto"), ("estado", "texto"),
-         ("eventos", "inteiro"), ("dimensoes_com_gatilho", "texto"), ("juizes", "inteiro"),
-         ("julgado_em", "data_hora"), ("versao_juiz", "texto"), ("versao_catalogo", "texto"),
-         ("fonte_carga", "texto"), ("carregado_em", "data_hora")),
-        ("conversa_id",)),
-    "pessoa_ocorrencia": (
-        (("conversa_id", "texto"), ("comportamento", "texto"), ("n", "inteiro"), ("pessoa_id", "texto"),
-         ("time_id_no_momento", "texto"), ("dia", "data"), ("dimensao", "texto"), ("veredito", "texto"),
-         ("motivo_na", "texto"), ("clausula_id", "texto"), ("ref", "texto"), ("etapa", "inteiro"),
-         ("conduzida", "logico"), ("julgado_por", "texto"), ("evidencia", "texto"), ("justificativa", "texto"),
-         ("carregado_em", "data_hora")),
-        ("conversa_id", "comportamento", "n")),
-    "pessoa_nivel_observado": (
-        (("pessoa_id", "texto"), ("em", "data"), ("nivel_observado", "inteiro"), ("situacao", "texto"),
-         ("conversas_na_janela", "inteiro"), ("regra_versao", "texto"), ("versao_catalogo", "texto"),
-         ("time_id_no_momento", "texto"), ("carregado_em", "data_hora")),
-        ("pessoa_id", "em")),
+    "behavior_catalog": (
+        (("behavior", "texto"), ("catalog_version", "texto"), ("title_pt", "texto"), ("title_en", "texto"),
+         ("dimension", "texto"), ("expected_level", "inteiro"), ("study_pillar", "texto"), ("origin", "texto"),
+         ("context", "texto"), ("guided_steps", "texto"), ("guided_rungs", "texto"),
+         ("evidence_grade", "texto"), ("evidence_source", "texto"), ("evidence_type", "texto"),
+         ("log_visibility", "texto"), ("measurement_status", "texto"), ("gold_set", "texto"),
+         ("measured_on", "data")),
+        ("behavior", "catalog_version")),
+    # §6.1, sem aceite desde 2026-11-25: quem está no cadastro. O `observed_since` é só o dia (o instante identifica
+    # mais); o instante fica no cadastro, em memória, para a coleta. Quem pediu para apagar não tem linha
+    "person": (
+        (("person_id", "texto"), ("team_id", "texto"), ("observed_since", "data"), ("roster_origin", "texto"),
+         ("updated_at", "data_hora")),
+        ("person_id",)),
+    "judged_conversation": (
+        (("conversation_id", "texto"), ("person_id", "texto"), ("team_id_at_time", "texto"), ("source_type", "texto"),
+         ("adapter", "texto"), ("surface", "texto"), ("bep_context", "texto"), ("rung", "inteiro"),
+         ("source_level", "texto"), ("day", "data"), ("language", "texto"), ("status", "texto"),
+         ("events", "inteiro"), ("triggered_dimensions", "texto"), ("judges", "inteiro"),
+         ("judged_at", "data_hora"), ("judge_version", "texto"), ("catalog_version", "texto"),
+         ("load_source", "texto"), ("loaded_at", "data_hora")),
+        ("conversation_id",)),
+    "person_behavior_observation": (
+        (("conversation_id", "texto"), ("behavior", "texto"), ("n", "inteiro"), ("person_id", "texto"),
+         ("team_id_at_time", "texto"), ("day", "data"), ("dimension", "texto"), ("verdict", "texto"),
+         ("na_reason", "texto"), ("clause_id", "texto"), ("event_ref", "texto"), ("step", "inteiro"),
+         ("guided", "logico"), ("judged_by", "texto"), ("evidence", "texto"), ("rationale", "texto"),
+         ("loaded_at", "data_hora")),
+        ("conversation_id", "behavior", "n")),
+    "person_level": (
+        (("person_id", "texto"), ("computed_on", "data"), ("observed_level", "inteiro"), ("sample_status", "texto"),
+         ("conversations_in_window", "inteiro"), ("rule_version", "texto"), ("catalog_version", "texto"),
+         ("team_id_at_time", "texto"), ("loaded_at", "data_hora")),
+        ("person_id", "computed_on")),
     # os agregados da empresa (3c, `agregados.py`): sem pessoa, já com os grupos juntos e as células suprimidas
-    "capacitacao_pratica": (
-        (("recorte", "texto"), ("grupo", "texto"), ("item_tipo", "texto"), ("item", "texto"), ("mes_ref", "data"),
-         ("janela_inicio", "data"), ("versao_catalogo", "texto"), ("estado_medicao", "texto"),
-         ("pessoas_elegiveis", "texto"), ("pessoas_praticam", "texto"), ("taxa_pessoas", "inteiro"),
-         ("gatilhos_com_teto", "inteiro"), ("praticou_com_teto", "inteiro"), ("conduzidas", "inteiro"),
-         ("suprimida", "logico"), ("motivo_supressao", "texto"), ("gravado_em", "data_hora")),
-        ("recorte", "grupo", "item_tipo", "item", "mes_ref")),
-    "capacitacao_nivel": (
-        (("recorte", "texto"), ("grupo", "texto"), ("faixa", "texto"), ("mes_ref", "data"), ("pessoas", "texto"),
-         ("reavaliadas_trimestre", "texto"), ("movimento_trimestre", "inteiro"), ("suprimida", "logico"),
-         ("motivo_supressao", "texto"), ("regra_versao", "texto"), ("gravado_em", "data_hora")),
-        ("recorte", "grupo", "faixa", "mes_ref")),
-    "capacitacao_cobertura": (
-        (("recorte", "texto"), ("grupo", "texto"), ("mes_ref", "data"), ("janela_inicio", "data"),
-         ("pessoas_com_aceite", "texto"), ("pessoas_observadas", "texto"), ("cobertura_julgada", "inteiro"),
-         ("nao_confiaveis", "inteiro"), ("fontes", "texto"), ("conduzidas", "inteiro"), ("suprimida", "logico"),
-         ("gravado_em", "data_hora")),
-        ("recorte", "grupo", "mes_ref")),
-    "capacitacao_frente": (
-        (("frente_id", "texto"), ("time_id", "texto"), ("tipo", "texto"), ("alvo_tipo", "texto"), ("alvo", "texto"),
-         ("inicio", "data"), ("fim", "data"), ("situacao", "texto"), ("origem", "texto"), ("gravado_em", "data_hora")),
-        ("frente_id", "time_id")),
-    "capacitacao_carga_estado": (
-        (("fonte", "texto"), ("marca", "texto"), ("linhas", "inteiro"), ("recusadas", "inteiro"),
-         ("carregado_em", "data_hora")),
-        ("fonte",)),
-    "capacitacao_carga_recusada": (
-        (("fonte", "texto"), ("marca", "texto"), ("linha", "inteiro"), ("motivo", "texto"),
-         ("carregado_em", "data_hora")),
-        ("fonte", "marca", "linha")),
-    # o controle da 3b (§6.4). Prova do apagar, sem de quem era; `expurgo_ate` é a estimativa de quando o histórico
-    # da plataforma deixa de ter as linhas, e `expurgo_confirmado_em`, a prova (B2 e B2-b da 7a); `linhas_apagadas_em`
+    "company_behavior_practice": (
+        (("group_type", "texto"), ("group_code", "texto"), ("item_type", "texto"), ("item", "texto"), ("month", "data"),
+         ("window_start", "data"), ("catalog_version", "texto"), ("measurement_status", "texto"),
+         ("eligible_people", "texto"), ("practicing_people", "texto"), ("practice_rate", "inteiro"),
+         ("capped_triggers", "inteiro"), ("capped_practiced", "inteiro"), ("guided", "inteiro"),
+         ("suppressed", "logico"), ("suppression_reason", "texto"), ("written_at", "data_hora")),
+        ("group_type", "group_code", "item_type", "item", "month")),
+    "company_level": (
+        (("group_type", "texto"), ("group_code", "texto"), ("level_band", "texto"), ("month", "data"),
+         ("people", "texto"), ("reassessed_quarter", "texto"), ("moved_up_quarter", "inteiro"),
+         ("suppressed", "logico"), ("suppression_reason", "texto"), ("rule_version", "texto"),
+         ("written_at", "data_hora")),
+        ("group_type", "group_code", "level_band", "month")),
+    "company_coverage": (
+        (("group_type", "texto"), ("group_code", "texto"), ("month", "data"), ("window_start", "data"),
+         ("people_in_roster", "texto"), ("people_observed", "texto"), ("judged_coverage", "inteiro"),
+         ("unreliable", "inteiro"), ("sources", "texto"), ("guided", "inteiro"), ("suppressed", "logico"),
+         ("written_at", "data_hora")),
+        ("group_type", "group_code", "month")),
+    "company_training_focus": (
+        (("focus_id", "texto"), ("team_id", "texto"), ("focus_type", "texto"), ("target_type", "texto"),
+         ("target", "texto"), ("starts_on", "data"), ("ends_on", "data"), ("status", "texto"), ("origin", "texto"),
+         ("written_at", "data_hora")),
+        ("focus_id", "team_id")),
+    "load_state": (
+        (("source", "texto"), ("mark", "texto"), ("rows_loaded", "inteiro"), ("rows_rejected", "inteiro"),
+         ("loaded_at", "data_hora")),
+        ("source",)),
+    "load_rejected": (
+        (("source", "texto"), ("mark", "texto"), ("line", "inteiro"), ("reason", "texto"),
+         ("loaded_at", "data_hora")),
+        ("source", "mark", "line")),
+    # o controle da 3b (§6.4). Prova do apagar, sem de quem era; `purge_by` é a estimativa de quando o histórico
+    # da plataforma deixa de ter as linhas, e `purge_confirmed_at`, a prova (B2 e B2-b da 7a); `rows_deleted_at`
     # só sai depois de todos os DELETE do pedido, e sem ela não há confirmação (B5)
-    "capacitacao_exclusao_registro": (
-        (("pedido_id", "texto"), ("pedido_em", "data"), ("executado_em", "data_hora"), ("tabelas_afetadas", "texto"),
-         ("linhas_apagadas_em", "data_hora"), ("expurgo_ate", "data_hora"), ("expurgo_confirmado_em", "data_hora")),
-        ("pedido_id",)),
+    "deletion_log": (
+        (("request_id", "texto"), ("requested_on", "data"), ("executed_at", "data_hora"), ("affected_tables", "texto"),
+         ("rows_deleted_at", "data_hora"), ("purge_by", "data_hora"), ("purge_confirmed_at", "data_hora")),
+        ("request_id",)),
     # cada leitura do individual pelo time de enablement, gravada antes de ler
-    "capacitacao_acesso_individual_registro": (
-        (("acesso_id", "texto"), ("pessoa_id", "texto"), ("leitor_papel", "texto"), ("leitor_ref", "texto"),
-         ("motivo", "texto"), ("pedido_ref", "texto"), ("tabelas_lidas", "texto"), ("em", "data_hora")),
-        ("acesso_id",)),
+    "individual_access_log": (
+        (("access_id", "texto"), ("person_id", "texto"), ("reader_role", "texto"), ("reader_ref", "texto"),
+         ("reason", "texto"), ("request_ref", "texto"), ("tables_read", "texto"), ("accessed_at", "data_hora")),
+        ("access_id",)),
     # o custo do mês, sem pessoa e sem rodada (D106, X5 e Y1 da 7a; `custo_rodada.py`). As colunas de custo são as do
-    # `monitoramento/custo.py` (COLUNAS), na mesma ordem
-    "capacitacao_carga_custo": (
-        (("carregado_em", "data_hora"), ("mes", "data"), ("etapa", "texto"),
-         ("origem_uso", "texto"), ("pessoas", "texto"), ("atrasado", "logico"),
-         ("conversas", "inteiro"), ("fora_por_teto", "inteiro"), ("fora_por_orcamento", "inteiro"),
-         ("modelo", "texto"), ("tokens_entrada", "inteiro"), ("tokens_saida", "inteiro"),
-         ("tokens_cache_lido", "inteiro"), ("tokens_cache_gravado_5m", "inteiro"),
-         ("tokens_cache_gravado_1h", "inteiro"), ("custo_usd", "decimal"), ("custo_entrada_brl", "decimal"),
-         ("custo_saida_brl", "decimal"), ("custo_cache_lido_brl", "decimal"), ("custo_cache_gravado_brl", "decimal"),
-         ("custo_brl", "decimal"), ("economia_cache_usd", "decimal"), ("economia_cache_brl", "decimal"),
-         ("precos_versao", "inteiro"), ("cambio", "decimal"), ("custo_usd_fonte", "decimal"),
-         ("diverge_da_fonte", "logico")),
-        ("mes", "etapa", "modelo")),
-    # a descoberta (3e, `descoberta.py`; D108). O que o time de enablement lê: o grupo publicado e as formas
-    # alternativas, sem pessoa nem conversa (E1). As colunas do grupo são as de `descoberta.COLUNAS_CANDIDATO`
-    "descoberta_candidato": (
-        (("grupo_id", "texto"), ("publicado_como", "texto"), ("titulo", "texto"), ("descricao", "texto"),
-         ("parece", "texto"), ("situacao", "texto"), ("relacionado_a", "texto"), ("risco_tipo", "texto"),
-         ("risco_nivel", "texto"), ("ocorrencias_sorteio", "inteiro"), ("ocorrencias_sinal", "inteiro"),
-         ("ocorrencias_boa_pratica", "inteiro"), ("ocorrencias_ma_pratica", "inteiro"),
-         ("variantes_criticas", "inteiro"), ("ocorrencias_fecho", "inteiro"),
-         ("ocorrencias_fecho_boa_pratica", "inteiro"), ("ocorrencias_fecho_ma_pratica", "inteiro"),
-         ("pessoas_distintas", "texto"), ("times_distintos", "texto"), ("primeiro_mes", "data"),
-         ("desde_mes", "data"), ("ultimo_mes", "data"), ("decisao_motivo", "texto"), ("decidido_em", "data"),
-         ("em_revisao_desde", "data")),
-        ("grupo_id",)),
-    "descoberta_variante": (
-        (("variante_id", "texto"), ("grupo_id", "texto"), ("relacao", "texto"), ("titulo", "texto"),
-         ("descricao", "texto"), ("parece", "texto"), ("risco_tipo", "texto"), ("primeiro_mes", "data"),
-         ("encaixe_motivo", "texto"), ("versao_descoberta", "texto")),
-        ("variante_id",)),
+    # `monitoramento/custo.py` (COLUNAS), na mesma ordem, com os nomes da `custo_rodada.COLUNA_DA_TABELA`
+    "load_cost": (
+        (("loaded_at", "data_hora"), ("month", "data"), ("stage", "texto"),
+         ("usage_origin", "texto"), ("people", "texto"), ("late", "logico"),
+         ("conversations", "inteiro"), ("excluded_by_cap", "inteiro"), ("excluded_by_budget", "inteiro"),
+         ("model", "texto"), ("input_tokens", "inteiro"), ("output_tokens", "inteiro"),
+         ("cache_read_tokens", "inteiro"), ("cache_write_5m_tokens", "inteiro"),
+         ("cache_write_1h_tokens", "inteiro"), ("cost_usd", "decimal"), ("input_cost_brl", "decimal"),
+         ("output_cost_brl", "decimal"), ("cache_read_cost_brl", "decimal"), ("cache_write_cost_brl", "decimal"),
+         ("cost_brl", "decimal"), ("cache_savings_usd", "decimal"), ("cache_savings_brl", "decimal"),
+         ("price_version", "inteiro"), ("exchange_rate", "decimal"), ("source_cost_usd", "decimal"),
+         ("differs_from_source", "logico")),
+        ("month", "stage", "model")),
+    # a descoberta (3e, `descoberta.py`; D108). O que o time de enablement lê: o behavior novo publicado e as variações
+    # dele, sem pessoa nem conversa (E1). As colunas são as de `descoberta.COLUNAS_BEHAVIOR_NOVO`
+    "new_behavior": (
+        (("new_behavior_id", "texto"), ("published_as", "texto"), ("title", "texto"), ("description", "texto"),
+         ("side", "texto"), ("status", "texto"), ("catalog_behavior", "texto"), ("risk_type", "texto"),
+         ("risk_level", "texto"), ("sampled_occurrences", "inteiro"), ("signal_occurrences", "inteiro"),
+         ("good_occurrences", "inteiro"), ("risky_occurrences", "inteiro"),
+         ("critical_variations", "inteiro"), ("closing_occurrences", "inteiro"),
+         ("closing_good_occurrences", "inteiro"), ("closing_risky_occurrences", "inteiro"),
+         ("distinct_people", "texto"), ("distinct_teams", "texto"), ("first_month", "data"),
+         ("since_month", "data"), ("last_month", "data"), ("decision_reason", "texto"), ("decided_on", "data"),
+         ("in_review_since", "data")),
+        ("new_behavior_id",)),
+    # D122 e a junção de 2026-11-25 (a variante e a forma numa tabela só): uma linha por variação e por recorte (cada
+    # mês e a janela), com a descrição, o lado, o risco e a contagem já com a supressão (`descoberta.contar_variacoes`).
+    # Sem pessoa, área, time nem `event_ref`. As colunas são as de `descoberta.COLUNAS_VARIACAO`
+    "new_behavior_variation": (
+        (("new_behavior_id", "texto"), ("variation_id", "texto"), ("slice", "texto"), ("month", "data"),
+         ("relation", "texto"), ("title", "texto"), ("description", "texto"), ("side", "texto"),
+         ("risk_type", "texto"), ("first_month", "data"), ("fit_reason", "texto"), ("discovery_version", "texto"),
+         ("sampled_occurrences", "inteiro"), ("pct_of_new_behavior", "inteiro"), ("distinct_people", "texto"),
+         ("suppressed", "logico"), ("suppression_reason", "texto")),
+        ("new_behavior_id", "variation_id", "slice", "month")),
     # individual (E1): a pessoa e a conversa de cada candidato; só a consulta individual a lê. D118 (decisão do
-    # dono do produto, em continuidade à D117): o time no dia da conversa e o trecho que sustenta o padrão, com o porquê curto
-    "descoberta_ocorrencia": (
-        (("candidato_id", "texto"), ("conversa_id", "texto"), ("grupo_id", "texto"), ("pessoa_id", "texto"),
-         ("time_id_no_momento", "texto"), ("motivo", "texto"), ("refs", "texto"), ("dia", "data"),
-         ("evidencia", "texto"), ("justificativa", "texto"), ("carregado_em", "data_hora")),
-        ("candidato_id", "conversa_id")),
+    # produto, em continuidade à D117): o time no dia da conversa e o trecho que sustenta o padrão, com o porquê curto
+    "new_behavior_observation": (
+        (("variation_id", "texto"), ("conversation_id", "texto"), ("new_behavior_id", "texto"), ("person_id", "texto"),
+         ("team_id_at_time", "texto"), ("reason", "texto"), ("event_refs", "texto"), ("day", "data"),
+         ("evidence", "texto"), ("rationale", "texto"), ("loaded_at", "data_hora")),
+        ("variation_id", "conversation_id")),
 }
-# D117 e D118: as tabelas com os dois textos (`evidencia`, `justificativa`), que vencem pela `retencao.textos_dias`
-TABELAS_COM_TEXTO = ("pessoa_ocorrencia", "descoberta_ocorrencia")
-INDIVIDUAIS = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado")
-# E1 da 7a: a ocorrência da descoberta é individual, no regime da `conversa_julgada` (semântica em `individuais.json`)
-INDIVIDUAIS_DESCOBERTA = ("descoberta_ocorrencia",)
+# D117 e D118: as tabelas com os dois textos (`evidence`, `rationale`), que vencem pela `retencao.textos_dias`
+TABELAS_COM_TEXTO = ("person_behavior_observation", "new_behavior_observation")
+CAMPOS_DE_TEXTO = ("evidence", "rationale")
+# a chave `textos_individuais` desligada (fase 5): o `limpar_textos` com este dia alcança todas as linhas
+TODOS_OS_TEXTOS = "9999-12-31"
+
+
+def sem_textos(linhas: list[dict]) -> int:
+    """A chave `textos_individuais` desligada: a `evidence` e a `rationale` de cada linha saem nulas. Muda as
+    linhas e devolve quantos textos tirou (só a contagem)."""
+    n = 0
+    for l in linhas:
+        for campo in CAMPOS_DE_TEXTO:
+            n += l.get(campo) is not None
+            l[campo] = None
+    return n
+INDIVIDUAIS = ("person", "judged_conversation", "person_behavior_observation", "person_level")
+# E1 da 7a: a observação da descoberta é individual, no regime da `judged_conversation` (semântica em
+# `individuais.json`)
+INDIVIDUAIS_DESCOBERTA = ("new_behavior_observation",)
 # o que o time de enablement lê da descoberta (`descoberta.json`)
-DESCOBERTA = ("descoberta_candidato", "descoberta_variante")
-AGREGADOS = ("comportamento_catalogo", "capacitacao_pratica", "capacitacao_nivel", "capacitacao_cobertura",
-             "capacitacao_frente")
-# as tabelas da empresa (3c): nenhuma tem `pessoa_id`
+DESCOBERTA = ("new_behavior", "new_behavior_variation")
+AGREGADOS = ("behavior_catalog", "company_behavior_practice", "company_level", "company_coverage",
+             "company_training_focus")
+# as tabelas da empresa (3c): nenhuma tem `person_id`
 DA_EMPRESA = AGREGADOS[1:]
-CONTROLE = ("capacitacao_carga_estado", "capacitacao_carga_recusada", "capacitacao_exclusao_registro",
-            "capacitacao_acesso_individual_registro", "capacitacao_carga_custo")
-# o apagar (§6.4): as tabelas onde ele procura a pessoa. N8 da 7a: toda tabela com `pessoa_id` tem de estar aqui (há
-# teste); no registro de acessos, o `pessoa_id` vira nulo em vez de a linha sair (B1)
-DO_APAGAR = INDIVIDUAIS + INDIVIDUAIS_DESCOBERTA + ("capacitacao_acesso_individual_registro",)
-# as colunas de uma versão anterior da carga: a tabela assim é nossa, e recriar é com o OK do admin
-VERSOES_ANTERIORES = {"pessoa": ("pessoa_id", "aceite_ref", "time_id", "origem", "carregado_em"),
-                      # a da 1c até a D116, antes da evidência e da justificativa (D117)
-                      "pessoa_ocorrencia": ("conversa_id", "comportamento", "n", "pessoa_id", "time_id_no_momento",
-                                            "dia", "dimensao", "veredito", "motivo_na", "clausula_id", "ref", "etapa",
-                                            "conduzida", "julgado_por", "carregado_em"),
-                      # a da 1c, com zeros fixos (3b-custo)
-                      "capacitacao_carga_custo": ("carregado_em", "etapa", "conversas", "tokens_entrada",
-                                                  "tokens_saida", "fora_por_teto", "fora_por_orcamento"),
-                      # a da 3e-r2 até a D115, antes das contagens do fecho (D116); a da 3e-r1 está em
-                      # `VERSOES_MAIS_ANTIGAS`
-                      "descoberta_candidato": (
-                          "grupo_id", "publicado_como", "titulo", "descricao", "parece", "situacao", "relacionado_a",
-                          "risco_tipo", "risco_nivel", "ocorrencias_sorteio", "ocorrencias_sinal",
-                          "ocorrencias_boa_pratica", "ocorrencias_ma_pratica", "variantes_criticas",
-                          "pessoas_distintas", "times_distintos", "primeiro_mes", "desde_mes", "ultimo_mes",
-                          "decisao_motivo", "decidido_em", "em_revisao_desde"),
-                      # a da 3e-r1 até a 3e-r3, antes da `versao_descoberta` (N2 da 7a); a da 3e, mais antiga, só
-                      # existiu nos bancos de teste
-                      "descoberta_variante": ("variante_id", "grupo_id", "relacao", "titulo", "descricao", "parece",
-                                              "risco_tipo", "primeiro_mes", "encaixe_motivo"),
-                      # a da 3e até a D117, antes do time no momento e do trecho (D118)
-                      "descoberta_ocorrencia": ("candidato_id", "conversa_id", "grupo_id", "pessoa_id", "motivo",
-                                                "refs", "dia", "carregado_em")}
+# fase 7 ("limpar e atrasar"): as tabelas sem `person_id` cuja conta inclui a pessoa (a descoberta e os agregados com
+# mês). O apagar limpa o histórico delas na hora e as põe no registro (o `limpar_pendentes` segue limpando até a
+# confirmação); o job limpa o histórico delas em toda rodada, para a versão de antes de cada publicação sumir com a
+# retenção. A conta de agora só muda na publicação seguinte (`job.meses_a_publicar`)
+DERIVADAS_DA_PESSOA = DESCOBERTA + ("company_behavior_practice", "company_level", "company_coverage")
+# os agregados que têm `month` (os que `meses_dos_agregados` lê)
+COM_MES = ("company_behavior_practice", "company_level", "company_coverage")
+CONTROLE = ("load_state", "load_rejected", "deletion_log", "individual_access_log", "load_cost")
+# o registro das leituras do individual
+ACESSOS = "individual_access_log"
+# o apagar (§6.4): as tabelas onde ele procura a pessoa. N8 da 7a: toda tabela com `person_id` tem de estar aqui (há
+# teste); no registro de acessos, o `person_id` vira nulo em vez de a linha sair (B1)
+DO_APAGAR = INDIVIDUAIS + INDIVIDUAIS_DESCOBERTA + (ACESSOS,)
+# as colunas de uma versão anterior da carga: a tabela assim é nossa, e recriar é com o OK do admin. Os nomes em
+# inglês (2026-11-25) começam sem versão anterior: as tabelas de antes têm outros nomes e não se misturam com estas
+# (recriá-las, e apagar as de antes, é na fase 8, com o OK do dono do produto)
+VERSOES_ANTERIORES: dict = {}
 # D116: as versões de antes da anterior, também nossas (uma tabela pode ter passado por mais de uma)
-VERSOES_MAIS_ANTIGAS = {
-    # a da 3e-r1, antes da contagem das formas críticas (3e-r2); a da 3e, mais antiga, só existiu nos bancos de teste
-    "descoberta_candidato": ((
-        "grupo_id", "publicado_como", "titulo", "descricao", "parece", "situacao", "relacionado_a", "risco_tipo",
-        "risco_nivel", "ocorrencias_sorteio", "ocorrencias_sinal", "ocorrencias_boa_pratica", "ocorrencias_ma_pratica",
-        "pessoas_distintas", "times_distintos", "primeiro_mes", "desde_mes", "ultimo_mes", "decisao_motivo",
-        "decidido_em", "em_revisao_desde"),)}
+VERSOES_MAIS_ANTIGAS: dict = {}
 
 
 def de_versao_anterior(nome: str, colunas) -> bool:
@@ -236,8 +246,8 @@ def de_versao_anterior(nome: str, colunas) -> bool:
     return tem == VERSOES_ANTERIORES.get(nome) or tem in VERSOES_MAIS_ANTIGAS.get(nome, ())
 # a consulta individual (§6.4, §6.6 revista): o motivo único e as tabelas que se podem pedir
 MOTIVO_CONSULTA = "contestacao_a_pedido"
-TABELAS_CONSULTA = ("pessoa", "conversa_julgada", "pessoa_ocorrencia", "pessoa_nivel_observado",
-                    "descoberta_ocorrencia")
+TABELAS_CONSULTA = ("person", "judged_conversation", "person_behavior_observation", "person_level",
+                    "new_behavior_observation")
 ETAPAS_CUSTO = ("juiz", "segunda_leitura", "descoberta")
 # B5: o pedido de apagar que começou, não terminou e saiu do cadastro (a contagem no resumo; o job sai falho)
 EXCLUSAO_INCOMPLETA = "exclusao_incompleta"
@@ -247,12 +257,16 @@ EXCLUSAO_INCOMPLETA = "exclusao_incompleta"
 MOTIVOS = ("nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da_lista", "falta_campo",
            "fora_do_formato", "conversa_repetida", "sem_conversa", "pessoa_diferente", "ocorrencia_repetida",
            "false_sem_clausula", "na_sem_motivo", "motivo_fora_de_na", "conversa_recusada",
-           "behavior_fora_do_catalogo", "sem_identidade", "identidade_diferente", "antes_do_aceite", "data_ilegivel", "sem_aceite", "outro")
+           "behavior_fora_do_catalogo", "sem_identidade", "identidade_diferente", "antes_do_inicio", "data_ilegivel",
+           "fora_do_cadastro", "outro")
 # `sem_identidade` (3a): a sessão listada pela fonte sem identidade; a `linha` é a posição dela na listagem da coleta.
 # `identidade_diferente` (F2 da 7a na 3a): o cabeçalho da conversa buscada diz outro dono; a conversa fica fora.
-# `antes_do_aceite` (F1-b): o início no cabeçalho buscado é anterior ao instante do aceite; a conversa fica fora.
-# `data_ilegivel` (3b): o início da sessão ou do cabeçalho falta ou não se lê como instante; a conversa fica fora.
-# `sem_aceite` (3b): com cadastro, a conversa de quem não tem aceite vigente; as ocorrências dela, `conversa_recusada`
+# `antes_do_inicio` (F1-b): o início no cabeçalho buscado é anterior ao início da observação da pessoa (o `desde` do
+# cadastro, quando há); a conversa fica fora.
+# `data_ilegivel` (3b): o início da sessão ou do cabeçalho falta ou não se lê como instante, com o `desde` dado; a
+# conversa fica fora.
+# `fora_do_cadastro` (3b): com cadastro, a conversa de quem não está nele, ou pediu para apagar; as ocorrências dela,
+# `conversa_recusada`
 _MOTIVO_DA_MENSAGEM = (
     ("não é um objeto", "nao_e_objeto"), ("tipo deve ser", "tipo_desconhecido"), ("campo proibido", "campo_proibido"),
     ("campo fora da lista", "campo_fora_da_lista"), ("falta `", "falta_campo"), ("fora do formato", "fora_do_formato"),
@@ -307,7 +321,7 @@ def marca_de(conteudo: bytes) -> str:
     return hashlib.sha256(conteudo).hexdigest()[:16]
 
 
-def _recusas(linhas: list[dict], dimensao_de: dict[str, str], com_aceite: dict | None = None) -> dict[int, str]:
+def _recusas(linhas: list[dict], dimensao_de: dict[str, str], no_cadastro: dict | None = None) -> dict[int, str]:
     """{nº da linha (de 1): código} das linhas recusadas:
     - as que o `validar_consolidado` recusa;
     - a conversa repetida inteira (C2): o validador recusa a segunda linha, e a primeira sai também;
@@ -328,9 +342,9 @@ def _recusas(linhas: list[dict], dimensao_de: dict[str, str], com_aceite: dict |
     for i, l in enumerate(linhas, 1):
         if i not in recusa and conversa(l) and l.get("conversa_id") in repetidas:
             recusa[i] = "conversa_repetida"
-        # 3b: com cadastro, só entra a conversa de quem tem aceite vigente
-        elif i not in recusa and conversa(l) and com_aceite is not None and l.get("pessoa_id") not in com_aceite:
-            recusa[i] = "sem_aceite"
+        # 3b: com cadastro, só entra a conversa de quem está nele (sem pedido de apagar)
+        elif i not in recusa and conversa(l) and no_cadastro is not None and l.get("pessoa_id") not in no_cadastro:
+            recusa[i] = "fora_do_cadastro"
     ruins ={l.get("conversa_id") for i, l in enumerate(linhas, 1) if i in recusa and conversa(l)}
     for i, l in enumerate(linhas, 1):
         if i in recusa or not isinstance(l, dict) or l.get("tipo") != "ocorrencia":
@@ -343,56 +357,56 @@ def _recusas(linhas: list[dict], dimensao_de: dict[str, str], com_aceite: dict |
 
 
 def linhas_da_carga(consolidado: list, carregado_em: str, catalogo, fonte: str | None = None,
-                    com_aceite: dict | None = None) -> tuple[dict[str, list[dict]], list[dict]]:
-    """({lógico: linhas} de `pessoa`, `conversa_julgada` e `pessoa_ocorrencia`, [{linha, motivo}]) de um
-    `consolidado-pessoa/1`. Só a ocorrência confirmada vai a `pessoa_ocorrencia`; a não confirmada sai calada (não é
-    erro). O catálogo entra à parte (`job.py`); aqui, `catalogo` (a lista do `catalogo.carregar`) só confere o behavior
-    de cada ocorrência (C3). `fonte` vai para `conversa_julgada.fonte_carga`: a fonte substitui o que trouxe antes
-    (C1).
+                    no_cadastro: dict | None = None) -> tuple[dict[str, list[dict]], list[dict]]:
+    """({lógico: linhas} de `person`, `judged_conversation` e `person_behavior_observation`, [{line, reason}]) de um
+    `consolidado-pessoa/1`. Só a ocorrência confirmada vai a `person_behavior_observation`; a não confirmada sai calada
+    (não é erro). O catálogo entra à parte (`job.py`); aqui, `catalogo` (a lista do `catalogo.carregar`) só confere o
+    behavior de cada ocorrência (C3). `fonte` vai para `judged_conversation.load_source`: a fonte substitui o que
+    trouxe antes (C1). Aqui o consolidado (com os nomes do contrato, em português) vira as linhas das tabelas (com os
+    nomes em inglês).
 
-    `com_aceite` ({pessoa_id: time_id}, 3b) é o cadastro: a conversa de quem não está nele é recusada (`sem_aceite`,
-    sem valor), o time vem dele, e `pessoa` sai vazia (quem grava a pessoa é o cadastro)."""
-    recusa = _recusas(consolidado, {c["name"]: c["dimensao"] for c in catalogo}, com_aceite)
+    `no_cadastro` ({pessoa_id: time_id}, 3b) é o cadastro: a conversa de quem não está nele é recusada
+    (`fora_do_cadastro`, sem valor), o time vem dele, e `person` sai vazia (quem grava a pessoa é o cadastro). O
+    `aceite_ref` do consolidado, quando vem, é ignorado: o módulo não tem aceite."""
+    recusa = _recusas(consolidado, {c["name"]: c["dimensao"] for c in catalogo}, no_cadastro)
     conversas = {l["conversa_id"]: l for i, l in enumerate(consolidado, 1)
                  if i not in recusa and l["tipo"] == "conversa"}
     pessoas: dict[str, dict] = {}
     julgadas, ocorrencias = [], []
     for c in conversas.values():
-        sint = c["aceite_ref"] == "sintetico"
-        if com_aceite is not None:
-            time_id = com_aceite[c["pessoa_id"]]
+        sint = c["fonte_tipo"] == "sintetico"
+        if no_cadastro is not None:
+            time_id = no_cadastro[c["pessoa_id"]]
         else:
             time_id = time_ficticio(c["pessoa_id"]) if sint else None
-        # as fontes da fase 1 não têm termo: só a referência da decisão (`aceite_ref`), sem versão nem data de aceite
-        pessoas[c["pessoa_id"]] = {"pessoa_id": c["pessoa_id"], "time_id": time_id, "aceite_estado": "ativo",
-                                   "aceite_versao_termo": None, "aceite_ref": c["aceite_ref"], "aceite_em": None,
-                                   "revogado_em": None,
-                                   "origem_cadastro": "sintetico" if sint else "teste_r2",
-                                   "atualizado_em": carregado_em}
+        # as fontes da fase 1, sem cadastro: a pessoa entra sem o início da observação
+        pessoas[c["pessoa_id"]] = {"person_id": c["pessoa_id"], "team_id": time_id, "observed_since": None,
+                                   "roster_origin": "sintetico" if sint else "teste_r2",
+                                   "updated_at": carregado_em}
         julgadas.append({
-            "conversa_id": c["conversa_id"], "pessoa_id": c["pessoa_id"], "time_id_no_momento": time_id,
-            "fonte_tipo": c["fonte_tipo"], "adaptador": c.get("adaptador"), "superficie": c["superficie"],
-            "contexto_bep": c["contexto_bep"], "degrau": c["degrau"], "nivel_fonte": c.get("nivel_fonte"),
-            "dia": c["dia"], "idioma": c.get("idioma"), "estado": c["estado"], "eventos": c["eventos"],
-            "dimensoes_com_gatilho": ",".join(c["dimensoes_com_gatilho"]), "juizes": c["juizes"],
-            "julgado_em": c["julgado_em"], "versao_juiz": c["versao_juiz"], "versao_catalogo": c["versao_catalogo"],
-            "fonte_carga": fonte, "carregado_em": carregado_em})
+            "conversation_id": c["conversa_id"], "person_id": c["pessoa_id"], "team_id_at_time": time_id,
+            "source_type": c["fonte_tipo"], "adapter": c.get("adaptador"), "surface": c["superficie"],
+            "bep_context": c["contexto_bep"], "rung": c["degrau"], "source_level": c.get("nivel_fonte"),
+            "day": c["dia"], "language": c.get("idioma"), "status": c["estado"], "events": c["eventos"],
+            "triggered_dimensions": ",".join(c["dimensoes_com_gatilho"]), "judges": c["juizes"],
+            "judged_at": c["julgado_em"], "judge_version": c["versao_juiz"], "catalog_version": c["versao_catalogo"],
+            "load_source": fonte, "loaded_at": carregado_em})
     for i, o in enumerate(consolidado, 1):
         if i in recusa or o["tipo"] != "ocorrencia" or not o["confirmada"]:
             continue
         c = pessoas[o["pessoa_id"]]
         ocorrencias.append({
-            "conversa_id": o["conversa_id"], "comportamento": o["behavior"], "n": o["n"], "pessoa_id": o["pessoa_id"],
-            "time_id_no_momento": c["time_id"], "dia": conversas[o["conversa_id"]]["dia"], "dimensao": o["dimensao"],
-            "veredito": VEREDITO_DA_TABELA[o["veredito"]], "motivo_na": o.get("motivo_na"),
-            "clausula_id": o.get("clausula_id"), "ref": o["ref"], "etapa": o["etapa"], "conduzida": o["conduzida"],
-            "julgado_por": o.get("julgado_por"), "evidencia": o.get("evidencia"),
-            "justificativa": o.get("justificativa"), "carregado_em": carregado_em})
-    if com_aceite is not None:
+            "conversation_id": o["conversa_id"], "behavior": o["behavior"], "n": o["n"], "person_id": o["pessoa_id"],
+            "team_id_at_time": c["team_id"], "day": conversas[o["conversa_id"]]["dia"], "dimension": o["dimensao"],
+            "verdict": VEREDITO_DA_TABELA[o["veredito"]], "na_reason": o.get("motivo_na"),
+            "clause_id": o.get("clausula_id"), "event_ref": o["ref"], "step": o["etapa"], "guided": o["conduzida"],
+            "judged_by": o.get("julgado_por"), "evidence": o.get("evidencia"),
+            "rationale": o.get("justificativa"), "loaded_at": carregado_em})
+    if no_cadastro is not None:
         pessoas = {}
-    dados = {"pessoa": sorted(pessoas.values(), key=lambda p: p["pessoa_id"]), "conversa_julgada": julgadas,
-             "pessoa_ocorrencia": ocorrencias}
-    return dados, [{"linha": i, "motivo": m} for i, m in sorted(recusa.items())]
+    dados = {"person": sorted(pessoas.values(), key=lambda p: p["person_id"]), "judged_conversation": julgadas,
+             "person_behavior_observation": ocorrencias}
+    return dados, [{"line": i, "reason": m} for i, m in sorted(recusa.items())]
 
 
 class Destino:
@@ -412,7 +426,7 @@ class Destino:
     def expurgo_ate(self, executado_em: str, horas: int | None = None) -> str:
         """A estimativa de quando o histórico deixa de ter as linhas apagadas em `executado_em`: o próprio instante, sem
         histórico; com ele, o instante mais a retenção e mais um dia, se a carga rodar todo dia. A prova é o
-        `expurgo_confirmado_em`."""
+        `purge_confirmed_at`."""
         agora = contrato.instante_utc(executado_em)
         if not self.guarda_historico:
             return contrato.texto_utc(agora)
@@ -425,38 +439,38 @@ class Destino:
             raise NotImplementedError
 
     def pendentes_de_expurgo(self) -> list[dict]:
-        """As linhas de `capacitacao_exclusao_registro` sem `expurgo_confirmado_em`."""
+        """As linhas de `deletion_log` sem `purge_confirmed_at`."""
         raise NotImplementedError
 
     def confirmar_expurgo(self, pedido_ids: list[str], em: str) -> None:
-        """Grava `expurgo_confirmado_em` = `em` nesses pedidos."""
+        """Grava `purge_confirmed_at` = `em` nesses pedidos."""
         raise NotImplementedError
 
     def limpar_pendentes(self, agora: str, pedidos_no_cadastro=()) -> dict:
         """B2-b.2: a limpeza segue o registro do apagar, e não o cadastro. Enquanto houver pedido sem
-        `expurgo_confirmado_em`, toda rodada limpa o histórico das tabelas afetadas, e confirma o pedido cuja
+        `purge_confirmed_at`, toda rodada limpa o histórico das tabelas afetadas, e confirma o pedido cuja
         retenção já passou desde que as linhas saíram: a limpeza desta rodada é a que tira as linhas dele. A carga
         parada só atrasa a confirmação; ela não acontece antes.
 
-        B5 da 7a: só se confirma o pedido com `linhas_apagadas_em` (todos os DELETE terminaram). O pedido sem ela e
-        fora de `pedidos_no_cadastro` (os `pedido_id` do cadastro desta rodada, que refaz o apagar) não tem como
+        B5 da 7a: só se confirma o pedido com `rows_deleted_at` (todos os DELETE terminaram). O pedido sem ela e
+        fora de `pedidos_no_cadastro` (os `request_id` do cadastro desta rodada, que refaz o apagar) não tem como
         terminar: sai como `exclusao_incompleta`, uma contagem, e o job sai falho. Com `pedidos_no_cadastro` None (o
         cadastro não se leu nesta rodada), não se sabe quem saiu, e nada é contado."""
         pendentes = self.pendentes_de_expurgo()
         if not pendentes:
             return {"pendentes": 0, "confirmados": 0}
-        tabelas = sorted({t for p in pendentes for t in str(p["tabelas_afetadas"] or "").split(",") if t})
+        tabelas = sorted({t for p in pendentes for t in str(p["affected_tables"] or "").split(",") if t})
         self.limpar_historico(tabelas)
         horas = self.retencao_horas(tabelas)
         limite = contrato.instante_utc(agora) - timedelta(hours=horas)
-        prontos = sorted(p["pedido_id"] for p in pendentes if p.get("linhas_apagadas_em")
-                         and contrato.instante_utc(p["linhas_apagadas_em"]) <= limite)
+        prontos = sorted(p["request_id"] for p in pendentes if p.get("rows_deleted_at")
+                         and contrato.instante_utc(p["rows_deleted_at"]) <= limite)
         if prontos:
             self.confirmar_expurgo(prontos, agora)
         resumo = {"pendentes": len(pendentes) - len(prontos), "confirmados": len(prontos), "retencao_horas": horas}
         no_cadastro = None if pedidos_no_cadastro is None else set(pedidos_no_cadastro)
-        incompletos = [] if no_cadastro is None else [p for p in pendentes if not p.get("linhas_apagadas_em")
-                                                      and p["pedido_id"] not in no_cadastro]
+        incompletos = [] if no_cadastro is None else [p for p in pendentes if not p.get("rows_deleted_at")
+                                                      and p["request_id"] not in no_cadastro]
         if incompletos:
             resumo[EXCLUSAO_INCOMPLETA] = len(incompletos)
         return resumo
@@ -476,17 +490,17 @@ class Destino:
     # ---- 3b: o cadastro, o apagar, os agregados, a idempotência, a consulta individual e o custo
 
     def gravar_pessoas(self, linhas: list[dict]) -> None:
-        """As linhas de `pessoa` do cadastro, por `MERGE`."""
+        """As linhas de `person` do cadastro, por `MERGE`."""
         raise NotImplementedError
 
     def apagar_pessoas(self, pedidos: list[dict], executado_em: str) -> int:
         """O apagar (§5.2): `pedidos` = [{pessoa_id, pedido_id, pedido_em}]. Tira as linhas dessas pessoas das quatro
-        individuais, também as de rodadas anteriores, e troca o `pessoa_id` por nulo em
-        `capacitacao_acesso_individual_registro`, que fica como prova de auditoria (B1 da 7a).
-        O registro em `capacitacao_exclusao_registro` (`pedido_id`, `pedido_em`, `executado_em`, as tabelas afetadas,
-        `expurgo_ate`, `expurgo_confirmado_em`), sem o `pessoa_id`, sai **antes** de apagar, para o pedido que achou
-        alguma coisa e ainda não tem linha (N1: o `pedido_id` é determinístico, e a retomada acha a exclusão pela
-        metade). Depois de todos os DELETE e do UPDATE do pedido, o registro ganha `linhas_apagadas_em` (B5); o
+        individuais, também as de rodadas anteriores, e troca o `person_id` por nulo em
+        `individual_access_log`, que fica como prova de auditoria (B1 da 7a).
+        O registro em `deletion_log` (`request_id`, `requested_on`, `executed_at`, as tabelas afetadas,
+        `purge_by`, `purge_confirmed_at`), sem o `person_id`, sai **antes** de apagar, para o pedido que achou
+        alguma coisa e ainda não tem linha (N1: o `request_id` é determinístico, e a retomada acha a exclusão pela
+        metade). Depois de todos os DELETE e do UPDATE do pedido, o registro ganha `rows_deleted_at` (B5); o
         pedido que não acha mais nada e tem o registro sem ela (caiu entre o último DELETE e essa marca) também a
         ganha. Com histórico, termina pela limpeza dele (`limpar_historico`) e deixa a confirmação para o
         `limpar_pendentes`; sem histórico, confirma no ato. Devolve quantos pedidos registrou agora. Rodar de novo não
@@ -494,24 +508,29 @@ class Destino:
         raise NotImplementedError
 
     def individuais(self) -> dict[str, list[dict]]:
-        """{`pessoa`, `conversa_julgada`, `pessoa_ocorrencia`}: todas as linhas, para os agregados (3c)."""
+        """{`person`, `judged_conversation`, `person_behavior_observation`}: todas as linhas, para os agregados
+        (3c)."""
         raise NotImplementedError
 
     def gravar_agregados(self, meses: list[str], dados: dict[str, list[dict]]) -> None:
-        """Troca, nas tabelas da empresa, as linhas dos `meses` (`mes_ref`) pelas de `dados`; a `capacitacao_frente`,
-        que não tem mês, é trocada inteira quando vem."""
+        """Troca, nas tabelas da empresa, as linhas dos `meses` (`month`) pelas de `dados`; a
+        `company_training_focus`, que não tem mês, é trocada inteira quando vem."""
+        raise NotImplementedError
+
+    def meses_dos_agregados(self) -> list[str]:
+        """Os `month` (AAAA-MM-DD) que as tabelas da empresa com mês (`COM_MES`) já têm, sem repetir, em ordem."""
         raise NotImplementedError
 
     def julgadas(self, conversa_ids: list[str]) -> dict[str, tuple]:
-        """{conversa_id: (versao_juiz, versao_catalogo)} das que já estão em `conversa_julgada`."""
+        """{conversation_id: (judge_version, catalog_version)} das que já estão em `judged_conversation`."""
         raise NotImplementedError
 
     def registrar_acesso(self, linha: dict) -> None:
-        """Grava a linha em `capacitacao_acesso_individual_registro`. Falha com `ErroDoDestino`."""
+        """Grava a linha em `individual_access_log`. Falha com `ErroDoDestino`."""
         raise NotImplementedError
 
     def acessos(self, pessoa_id: str) -> list[dict]:
-        """As linhas de `capacitacao_acesso_individual_registro` da pessoa, na ordem de `em`."""
+        """As linhas de `individual_access_log` da pessoa, na ordem de `accessed_at`."""
         raise NotImplementedError
 
     def ler_individual(self, pessoa_id: str, tabelas: list[str]) -> dict[str, list[dict]]:
@@ -519,23 +538,23 @@ class Destino:
         raise NotImplementedError
 
     def gravar_custo(self, linhas: list[dict]) -> None:
-        """As linhas de `capacitacao_carga_custo`, por `MERGE`."""
+        """As linhas de `load_cost`, por `MERGE`."""
         raise NotImplementedError
 
     def ocorrencias(self, pessoas: list[str]) -> list[dict]:
         raise NotImplementedError
 
     def conversas(self, pessoas: list[str]) -> list[dict]:
-        """[{pessoa_id, conversa_id, dia}] de `conversa_julgada` das pessoas pedidas: a janela do nível observado
-        conta por aqui, também a conversa sem ocorrência confirmada."""
+        """[{person_id, conversation_id, day}] de `judged_conversation` das pessoas pedidas: a janela do nível
+        observado conta por aqui, também a conversa sem ocorrência confirmada."""
         raise NotImplementedError
 
     def gravar_nivel(self, linhas: list[dict]) -> None:
         raise NotImplementedError
 
     def limpar_textos(self, antes_de: str) -> int:
-        """D117 e D118: a retenção dos dois textos das `TABELAS_COM_TEXTO`. Põe nulos a `evidencia` e a
-        `justificativa` das linhas com `dia` anterior a `antes_de` (AAAA-MM-DD) que ainda têm texto, e devolve quantas
+        """D117 e D118: a retenção dos dois textos das `TABELAS_COM_TEXTO`. Põe nulos a `evidence` e a
+        `rationale` das linhas com `day` anterior a `antes_de` (AAAA-MM-DD) que ainda têm texto, e devolve quantas
         mudou, somando as tabelas. A linha fica. Com histórico na plataforma, o texto antigo some dele no
         `limpar_historico`."""
         raise NotImplementedError
@@ -543,11 +562,12 @@ class Destino:
     # ---- 3e: a descoberta
 
     def gravar_ocorrencias_descoberta(self, linhas: list[dict]) -> None:
-        """As linhas de `descoberta_ocorrencia`, por `MERGE`."""
+        """As linhas de `new_behavior_observation`, por `MERGE`."""
         raise NotImplementedError
 
     def ocorrencias_descoberta(self) -> list[dict]:
-        """Todas as linhas de `descoberta_ocorrencia`. Só o job as lê, para recontar; o time de enablement, nunca (E1)."""
+        """Todas as linhas de `new_behavior_observation`. Só o job as lê, para recontar; o time de enablement, nunca
+        (E1)."""
         raise NotImplementedError
 
     def publicar_descoberta(self, dados: dict[str, list[dict]]) -> None:

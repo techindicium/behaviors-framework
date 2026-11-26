@@ -17,6 +17,7 @@ import copy
 import io
 import json
 import random
+import re
 import shutil
 import sys
 import tempfile
@@ -30,10 +31,10 @@ sys.path.insert(0, str(PESSOAS))
 
 import catalogo  # noqa: E402
 import contrato  # noqa: E402
-import juiz  # noqa: E402
+import juiz_comum as juiz  # noqa: E402
 import juiz_pessoas as jp  # noqa: E402
 import rodar  # noqa: E402
-import test_m25_juiz_medidor as med  # noqa: E402  (a conversa fictícia do Code; só o módulo, sem as classes)
+import apoio_code as med  # noqa: E402  (a conversa fictícia do Code)
 
 COMPS = {c["name"]: c for c in catalogo.carregar()}
 APONTA = COMPS["pessoa-aponta-o-erro"]
@@ -315,12 +316,42 @@ class SegundaLeitura(unittest.TestCase):
         self.assertEqual(jp.leitura(item(ocorrencia_na(), ocorrencia_na())), "na")
 
 
+class AuditoriaDoModulo(unittest.TestCase):
+    """Os achados da auditoria Fable da 0.12.2 que são do módulo (vieram do `test_m26_auditoria_0122.py` do BEP na
+    D119; o resto daquele arquivo testa textos do plugin e ficou lá)."""
+
+    def test_depois_do_inicio_sem_hora_nao_julga(self):
+        """plugin-3: com o `--desde`, a conversa sem hora, ou com o início ilegível, não se julga; a que terminou no
+        início ou depois, sim."""
+        self.assertFalse(jp.depois_do_inicio([{"chave": {"janela": {"inicio": None, "fim": None}}}],
+                                             "2026-10-01T00:00:00Z"))
+        self.assertFalse(jp.depois_do_inicio([{"chave": {"janela": {"fim": "2026-10-05T14:10:00Z"}}}], "lixo"))
+        self.assertTrue(jp.depois_do_inicio([{"chave": {"janela": {"fim": "2026-10-05T14:10:00Z"}}}],
+                                            "2026-10-05T14:10:00Z"))
+        self.assertFalse(jp.depois_do_inicio([{"chave": {"janela": {"fim": "2026-10-05T14:10:00Z"}}}],
+                                             "2026-10-06T00:00:00Z"))
+
+    def test_a_linha_leva_o_nome_mesmo_com_a_pasta(self):
+        """plugin-5: o `consolidar --sessao` grava o nome do projeto também quando recebe a pasta."""
+        fonte = (PESSOAS / "juiz_pessoas.py").read_text(encoding="utf-8")
+        self.assertIn("projeto = Path(a.projeto).name if a.projeto else a.projeto", fonte)
+
+
 class ImportadasDoJuiz(unittest.TestCase):
     """F2 da 7a: cada função importada existe e serve aos dados de pessoas (eventos com `id`, vereditos em texto)."""
 
     def test_existem(self):
         for nome in jp.IMPORTADAS_DO_JUIZ:
-            self.assertTrue(callable(getattr(juiz, nome, None)), nome)
+            if nome.isupper():  # a constante (TRECHO_LITERAL_MINIMO)
+                self.assertIsInstance(getattr(juiz, nome, None), int, nome)
+            else:
+                self.assertTrue(callable(getattr(juiz, nome, None)), nome)
+
+    def test_a_lista_diz_toda_a_verdade(self):
+        """D119: o juiz de pessoas não usa do juiz_comum nada fora da lista (antes, a lista escondia duas)."""
+        fonte = (PESSOAS / "juiz_pessoas.py").read_text(encoding="utf-8")
+        usadas = set(re.findall(r"\bjuiz\.([A-Za-z_]+)", fonte)) - {"py"}  # "juiz.py" nos comentários
+        self.assertEqual(usadas, set(jp.IMPORTADAS_DO_JUIZ))
 
     def test_dobrar(self):
         self.assertEqual(juiz.dobrar(["true", "na"]), "true")
@@ -871,7 +902,7 @@ class Pedido(unittest.TestCase):
 
     def test_o_exemplo_nao_vem_do_gabarito(self):
         """M3: o pedido não se escreve olhando para os casos da prova; o exemplo não repete nenhum caso."""
-        pasta = RAIZ / "ferramentas" / "juiz_medidor" / "gabaritos" / "pessoas-v1" / "conversas"
+        pasta = RAIZ / "medidor" / "gabaritos" / "pessoas-v1" / "conversas"
         trechos = {c["trecho_literal"] for i in self.exemplo()["julgamentos"] for o in i["ocorrencias"]
                    for c in o["citacoes"]}
         for arq in pasta.glob("*.jsonl"):
@@ -967,7 +998,7 @@ class Selecionar(unittest.TestCase):
             self.assertEqual(contrato.validar_conversa(conversa), [])
             self.assertTrue(conversa[0]["mascara"]["aplicada"])
             self.assertEqual(conversa[0]["contexto"]["bep"], "sim")
-            self.assertEqual(conversa[0]["aceite_ref"], rodar.ACEITE_DA_FASE_1)
+            self.assertNotIn("aceite_ref", conversa[0])  # o módulo não tem aceite (2026-11-25)
             bruto = p.read_bytes().decode("utf-8")
             self.assertNotIn("Zuleica", bruto)
             self.assertNotIn("Quintanilha", bruto)

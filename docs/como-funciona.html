@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Módulo de Behaviors</title>
+<style>
+:root{
+  --bg:#ffffff; --fg:#1c1d2f; --muted:#5b5d75; --line:#c9c7de;
+  --code-bg:#ffffff; --code-br:#1c1d2f; --ai-bg:#3a58ee; --ai-fg:#ffffff;
+  --cat-bg:#eeecfa; --out-bg:#e3f4f5; --out-br:#7cc4c9; --arrow:#8a8ca6; --accent:#3a58ee;
+  --sans:Inter,Arial,sans-serif; --mono:"Roboto Mono","Courier New",monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#1c1d2f; --fg:#ffffff; --muted:#b9bad0; --line:#3a3c58;
+  --code-bg:#25273d; --code-br:#dedaf4; --ai-bg:#3a58ee; --ai-fg:#ffffff;
+  --cat-bg:#2c2e4a; --out-bg:#1f3a3d; --out-br:#4f9a9f; --arrow:#8a8ca6; --accent:#699bfb; color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans)}
+.wrap{max-width:1320px;margin:0 auto;padding:24px 16px 32px}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+h1{font-size:24px;margin:0}
+.lang{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;font-family:var(--mono);font-size:12px}
+.lang button{background:none;border:0;color:var(--muted);padding:6px 12px;cursor:pointer;font:inherit}
+.lang button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.scroll{overflow-x:auto;margin-top:12px}
+svg{display:block;min-width:1000px;width:100%;height:auto}
+svg text{font-family:var(--sans);fill:var(--fg)}
+.code rect{fill:var(--code-bg);stroke:var(--code-br);stroke-width:1.5}
+.ai rect{fill:var(--ai-bg);stroke:none}
+.ai text{fill:var(--ai-fg)}
+.cat rect{fill:var(--cat-bg);stroke:var(--line);stroke-dasharray:4 3}
+.out rect{fill:var(--out-bg);stroke:var(--out-br)}
+.t{font-weight:700;font-size:15px}
+.s{font-size:12px;opacity:.85}
+.lane{font-family:var(--mono);font-size:12px;letter-spacing:.06em;fill:var(--accent)}
+.arr{stroke:var(--arrow);stroke-width:1.8;fill:none}
+.lbl{font-size:11.5px;fill:var(--muted);font-style:italic}
+.legend rect{stroke-width:1.5}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="titulo"></h1>
+    <div class="lang" role="group" aria-label="Idioma / Language">
+      <button type="button" id="b-pt" aria-pressed="true">PT</button>
+      <button type="button" id="b-en" aria-pressed="false">EN</button>
+    </div>
+  </header>
+  <div class="scroll"><svg id="d" viewBox="0 0 1300 600" role="img"></svg></div>
+</div>
+<script>
+(function(){
+var NS="http://www.w3.org/2000/svg";
+var L=function(pt,en){return{pt:pt,en:en}};
+var TIT=L("Como sabemos se as pessoas usam bem a IA","How we know whether people use AI well");
+// x, y, w, h, tipo (code | ai | cat | out), título, linhas
+var BOX=[
+ {x:20,y:228,w:160,h:80,k:"code",t:L("Conversas com a IA","Conversations with AI"),s:L(["das pessoas que","participam do programa"],["from the people in","the program"])},
+ {x:205,y:228,w:150,h:80,k:"code",t:L("Proteção dos dados","Data protection"),s:L(["tira nomes, e-mails","e valores antes de ler"],["removes names, emails","and figures first"])},
+
+ {x:395,y:60,w:170,h:80,k:"code",t:L("Triagem","Screening"),s:L(["vê o que cada conversa","permite avaliar"],["sees what each","conversation can show"])},
+ {x:600,y:60,w:200,h:80,k:"ai",t:L("Avaliador","Evaluator"),s:L(["a pessoa seguiu cada boa","prática? cita a prova"],["did the person follow each","practice? quotes the proof"])},
+ {x:835,y:60,w:185,h:80,k:"code",t:L("Revisão","Review"),s:L(["confere a prova; casos","negativos são lidos 2 vezes"],["checks the proof; negative","cases are read twice"])},
+ {x:1060,y:60,w:220,h:80,k:"out",t:L("Painel da empresa","Company dashboard"),s:L(["% de pessoas que seguem cada","prática, por área"],["% of people following each","practice, by area"])},
+
+ {x:560,y:185,w:470,h:110,k:"cat",t:L("As 10 boas práticas, em 4 temas","The 10 good practices, in 4 themes"),
+  s:L(["Pedir bem (2)  ·  Conferir (3)","Delegar com cuidado (3)  ·  Manter o controle (2)"],["Asking well (2)  ·  Checking (3)","Delegating carefully (3)  ·  Staying in control (2)"])},
+
+ {x:395,y:400,w:150,h:80,k:"code",t:L("Amostra","Sample"),s:L(["1 em 5 conversas, e as","com dado sensível colado"],["1 in 5, plus any where","sensitive data was pasted"])},
+ {x:575,y:400,w:160,h:80,k:"ai",t:L("Analista","Analyst"),s:L(["anota behaviors, bons","ou ruins, sem ver a lista"],["notes behaviors, good","or bad, without the list"])},
+ {x:770,y:400,w:160,h:80,k:"ai",t:L("Revisor crítico","Critical reviewer"),s:L(["contesta: confirma,","ajusta ou descarta"],["challenges: confirms,","adjusts or discards"])},
+ {x:965,y:400,w:170,h:80,k:"ai",t:L("Comparação","Comparison"),s:L(["já conhecemos? é parecido","com algo? é novo?"],["already known? similar","to something? new?"])},
+ {x:1160,y:400,w:120,h:80,k:"out",t:L("Painel","Dashboard"),s:L(["behaviors novos","e riscos"],["new behaviors","and risks"])}
+];
+var LANES=[
+ {x:395,y:44,t:L("PERGUNTA 1 · AS PESSOAS SEGUEM AS BOAS PRÁTICAS?","QUESTION 1 · DO PEOPLE FOLLOW THE GOOD PRACTICES?")},
+ {x:395,y:384,t:L("PERGUNTA 2 · O QUE ELAS FAZEM QUE AINDA NÃO CONHECEMOS?","QUESTION 2 · WHAT DO THEY DO THAT WE DON'T KNOW YET?")}
+];
+// caminhos das setas; d = path SVG
+var ARR=[
+ {d:"M180 268 H203"},
+ {d:"M355 268 H372 V100 H393"},
+ {d:"M372 268 V440 H393"},
+ {d:"M565 100 H598"},
+ {d:"M800 100 H833"},
+ {d:"M1020 100 H1058"},
+ {d:"M700 185 V142",lbl:L("avalia contra","evaluates against"),lx:708,ly:168},
+ {d:"M545 440 H573"},
+ {d:"M735 432 H768"},
+ {d:"M770 448 H737"},
+ {d:"M930 440 H963"},
+ {d:"M1000 295 V398",lbl:L("compara com","compares with"),lx:1008,ly:350},
+ {d:"M1135 440 H1158"},
+ {d:"M1220 400 C1220 330 1120 260 1032 250",lbl:L("o time de capacitação aprova","the training team approves"),lx:1085,ly:300,lbl2:L("e vira prática nova","and it becomes a new practice"),dash:true}
+];
+var svg=document.getElementById("d");
+function el(n,a,p){var e=document.createElementNS(NS,n);for(var k in a)e.setAttribute(k,a[k]);(p||svg).appendChild(e);return e}
+function txt(x,y,c,s,p){var e=el("text",{x:x,y:y,"class":c},p);e.textContent=s;return e}
+function draw(l){
+ svg.textContent="";
+ var defs=el("defs",{});var m=el("marker",{id:"h",viewBox:"0 0 10 10",refX:"9",refY:"5",markerWidth:"7",markerHeight:"7",orient:"auto-start-reverse"},defs);
+ el("path",{d:"M0 0 L10 5 L0 10 z",fill:"#8a8ca6"},m);
+ LANES.forEach(function(a){txt(a.x,a.y,"lane",a.t[l])});
+ ARR.forEach(function(a){var p=el("path",{d:a.d,"class":"arr","marker-end":"url(#h)"});if(a.dash)p.setAttribute("stroke-dasharray","5 4");
+   if(a.lbl){txt(a.lx,a.ly,"lbl",a.lbl[l]);if(a.lbl2)txt(a.lx,a.ly+14,"lbl",a.lbl2[l])}});
+ BOX.forEach(function(b){var g=el("g",{"class":b.k});el("rect",{x:b.x,y:b.y,width:b.w,height:b.h,rx:"10"},g);
+   var cx=b.x+b.w/2,ty=b.y+26;var t=txt(cx,ty,"t",b.t[l],g);t.setAttribute("text-anchor","middle");
+   b.s[l].forEach(function(s,i){var e=txt(cx,ty+21+i*16,"s",s,g);e.setAttribute("text-anchor","middle")})});
+ // legenda
+ var lg=el("g",{"class":"legend"});
+ var it=[["code",L("regra automática, sem custo de IA","automatic rule, no AI cost")],["ai",L("etapa feita por IA","step done by AI")],["out",L("o que a empresa vê","what the company sees")]];
+ var x=20;it.forEach(function(i){var g=el("g",{"class":i[0]},lg);el("rect",{x:x,y:538,width:22,height:16,rx:"4"},g);var t=txt(x+30,551,"s",i[1][l],lg);x+=30+t.getComputedTextLength()+36});
+ txt(20,584,"lbl",L("Ninguém é exposto individualmente: os números só aparecem para grupos de pessoas (5 ou mais nas práticas, 3 ou mais nos behaviors novos).","No one is exposed individually: numbers only appear for groups of people (5 or more for practices, 3 or more for new behaviors).")[l]);
+ document.getElementById("titulo").textContent=TIT[l];
+ svg.setAttribute("aria-label",TIT[l]);
+}
+var pt=document.getElementById("b-pt"),en=document.getElementById("b-en");
+function set(l){document.documentElement.lang=l;pt.setAttribute("aria-pressed",l==="pt");en.setAttribute("aria-pressed",l==="en");document.title=l==="pt"?"Módulo de Behaviors":"Behaviors Module";draw(l)}
+pt.addEventListener("click",function(){set("pt")});en.addEventListener("click",function(){set("en")});
+set("pt");
+})();
+</script>
+</body>
+</html>

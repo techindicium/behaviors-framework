@@ -1,4 +1,4 @@
-"""O custo da carga de pessoas (D106; X5 e Y1 da 7a): as linhas de `capacitacao_carga_custo`, sem pessoa (D97).
+"""O custo da carga de pessoas (D106; X5 e Y1 da 7a): as linhas de `load_cost`, sem pessoa (D97).
 
 A conta de preço é a do `monitoramento/custo.py` (a única da Plataforma); aqui só se acumula e se suprime.
 
@@ -14,6 +14,8 @@ A conta de preço é a do `monitoramento/custo.py` (a única da Plataforma); aqu
   não ligado), a linha `sem_uso`, com `modelo = desconhecido`. **Com menos de 5 pessoas no mês, tudo sai suprimido,
   também a contagem.**
 - Nenhuma linha leva custo por conversa, por dia, por dimensão nem por pessoa.
+- As colunas da tabela estão em inglês (decisão do produto, 2026-11-25): as do custo, que o `monitoramento/custo.py`
+  divide com outras tabelas, trocam de nome só aqui (`COLUNA_DA_TABELA`); o acumulado no restrito não muda.
 """
 
 from __future__ import annotations
@@ -35,13 +37,27 @@ CONTAGENS = ("conversas", "fora_por_teto", "fora_por_orcamento")
 PASTA = "custo"
 
 
+# o nome de dentro → a coluna de `load_cost` (as contagens e as colunas do `monitoramento/custo.py`, na ordem dele)
+COLUNA_DA_TABELA = {
+    "conversas": "conversations", "fora_por_teto": "excluded_by_cap", "fora_por_orcamento": "excluded_by_budget",
+    "modelo": "model", "tokens_entrada": "input_tokens", "tokens_saida": "output_tokens",
+    "tokens_cache_lido": "cache_read_tokens", "tokens_cache_gravado_5m": "cache_write_5m_tokens",
+    "tokens_cache_gravado_1h": "cache_write_1h_tokens", "custo_usd": "cost_usd",
+    "custo_entrada_brl": "input_cost_brl", "custo_saida_brl": "output_cost_brl",
+    "custo_cache_lido_brl": "cache_read_cost_brl", "custo_cache_gravado_brl": "cache_write_cost_brl",
+    "custo_brl": "cost_brl", "economia_cache_usd": "cache_savings_usd", "economia_cache_brl": "cache_savings_brl",
+    "precos_versao": "price_version", "cambio": "exchange_rate", "custo_usd_fonte": "source_cost_usd",
+    "diverge_da_fonte": "differs_from_source"}
+
+
 def _vazia() -> dict:
     return {c: None for c in preco.COLUNAS}
 
 
 def _linha(carregado_em, mes, etapa, origem_uso, pessoas, atrasado, contagens, uso) -> dict:
-    return {"carregado_em": carregado_em, "mes": mes, "etapa": etapa, "origem_uso": origem_uso, "pessoas": pessoas,
-            "atrasado": atrasado, **{c: (contagens or {}).get(c) for c in CONTAGENS}, **uso}
+    return {"loaded_at": carregado_em, "month": mes, "stage": etapa, "usage_origin": origem_uso, "people": pessoas,
+            "late": atrasado, **{COLUNA_DA_TABELA[c]: (contagens or {}).get(c) for c in CONTAGENS},
+            **{COLUNA_DA_TABELA[c]: v for c, v in uso.items() if c in COLUNA_DA_TABELA}}
 
 
 def _usos(uso_do_modelo) -> list[dict]:

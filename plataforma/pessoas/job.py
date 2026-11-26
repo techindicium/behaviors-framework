@@ -3,13 +3,15 @@
 Peça da **Plataforma**: roda sem sessão aberta, com a credencial da empresa, por um destino (`adaptadores/`). Na
 ordem, e cada parte falha sem esconder a outra (a falha vai ao resumo só com o tipo):
 1. `preparar`: cria as tabelas que não existem (e falha na de outro dono, ou de uma versão anterior, sem apagar);
-2. o catálogo: as linhas de `comportamento_catalogo` desta versão, em toda rodada, como a fonte `catalogo`;
-3. **o cadastro** (parte 2, com `cadastro`): o sal do ambiente, os aceites, as linhas de `pessoa` (§6.1) e as
-   revogações. Quem pediu para apagar sai das quatro individuais, também das rodadas anteriores, e o pedido fica em
-   `capacitacao_exclusao_registro`, sem de quem era. Sem cadastro que se leia, nada é coletado nem carregado (o padrão
+2. o catálogo: as linhas de `behavior_catalog` desta versão, em toda rodada, como a fonte `catalogo`;
+3. **o cadastro** (parte 2, com `cadastro`): o sal do ambiente, as pessoas no escopo, as linhas de `person` (§6.1) e
+   os pedidos de apagar (o módulo não tem aceite). Quem pediu para apagar sai das quatro individuais, também das rodadas anteriores, e o pedido fica em
+   `deletion_log`, sem de quem era. Sem cadastro que se leia, nada é coletado nem carregado (o padrão
    é fechado), e o `--manual` sem cadastro falha antes de ler (B4). A limpeza do histórico da plataforma segue o
    registro, e não o cadastro: toda rodada a refaz até confirmar o expurgo (`limpar_pendentes`, B2-b.2);
-4. **a coleta** (parte 4, com `fontes` e o cadastro): para cada fonte, `fontes.interface.coletar` na janela que vai da
+4. **a coleta** (parte 4, com `fontes` e o cadastro). Fase 3: sem `fontes` dadas, a fonte sai da configuração
+   (`config["telemetria"]`: o adaptador de telemetria e, no genérico, o mapeamento; `fontes/configuracao.py`), e a
+   listagem é só das identidades do cadastro. Para cada fonte, `fontes.interface.coletar` na janela que vai da
    marca dela (`coleta:<NOME>`) a `fechadas_ate` = `carregado_em` − 24 horas. A conversa já julgada com o mesmo par
    (`versao_juiz`, `versao_catalogo`) é pulada. O `rejulgar` não pula e recua a coleta a `janela_dias`, sem a marca:
    o que a fonte ainda guarda volta ao juiz, e o mês com versões misturadas sai `mista` nos agregados. Qualquer exceção do adaptador vira a falha da
@@ -17,10 +19,14 @@ ordem, e cada parte falha sem esconder a outra (a falha vai ao resumo só com o 
 5. **o teto e o orçamento** (parte 5): no máximo `teto_por_pessoa` conversas por pessoa, pela ordem do `conversa_id`
    (que já é um HMAC: determinístico e sem viés de data), e no máximo `orcamento_conversas` na rodada. Para sem erro
    e conta o que ficou de fora. O que sobra vai, mascarado, a `<restrito>/conversas/<dia>/`, para o juiz;
+   **o juiz sem sessão** (fase 4, só com `modelo.modo: api`): as conversas do restrito que ainda não estão na tabela
+   com o par de versões vão ao `modelo_juiz` (o dossiê inline, a resposta em JSON conferida como na sessão, a segunda
+   leitura), até o `orcamento_tokens_juiz`; as consolidadas entram como a fonte `juiz`, incremental, e o uso vai ao
+   custo, na etapa `juiz`. No modo `sessao` (o padrão), nada muda: o juiz é o da sessão, e a carga vem pelo `--manual`;
 6. as fontes de consolidados, cada uma com uma marca: o **sintético** (`--sintetico S:P`), a **entrada** (`--entrada`,
    que substitui o que trouxe antes, C1) e o **manual** (`--manual <pasta>`: os `consolidado-pessoa/1` que a sessão
    da orquestradora exportou, carregados pelo mesmo caminho da entrada, mas incrementais: nada sai). Com cadastro, só
-   entra a conversa de quem tem aceite vigente (a outra vai às recusadas como `sem_aceite`), e o time vem dele.
+   entra a conversa de quem está no cadastro (a outra vai às recusadas como `fora_do_cadastro`), e o time vem dele.
    D115: a **prática** (`pratica`, `pratica.py`), o que o plugin publicou na branch da prática do registro, também
    incremental, com a marca no commit da ponta; a dona do projeto entra pelo cadastro ou pela lista fechada da ponte
    de teste, e sem nenhum dos dois nada é lido. D116 (2): com o cadastro e o restrito, a descoberta do fecho da mesma
@@ -32,16 +38,17 @@ ordem, e cada parte falha sem esconder a outra (a falha vai ao resumo só com o 
    e, com o restrito e o cadastro, **a descoberta** (3e, `descoberta.py`): a rodada aberta avança até onde der, ou
    abre uma com as conversas que chegaram desde a última amostra (`_parte_descoberta`);
 9. **os agregados** (parte 8): recalculados sempre das individuais (`destino.individuais()`), no mês do `em` e no
-   anterior, e gravados por `gravar_agregados`, que troca as linhas desses meses: a revogação reflete no painel;
+   anterior, e gravados por `gravar_agregados`, que troca as linhas desses meses: o apagar reflete no painel;
 10. o custo (`custo_rodada.py`, D106 e Y1 da 7a): a rodada soma ao total do mês, no restrito, e só os meses que
-   fecham agora vão a `capacitacao_carga_custo`; e a semântica (`semantica/`), aplicada pelo destino.
+   fecham agora vão a `load_cost`; e a semântica (`semantica/`), aplicada pelo destino.
 
 Fora da rodada, **`consulta_individual`**: só com o pedido completo, grava o acesso antes de ler, e falha fechada.
 
 O resumo só tem contagens: nenhum `pessoa_id`, nenhuma conversa, nenhum valor de linha.
 
-Linha de comando local (o dublê SQLite; a carga na plataforma é `adaptadores/<plataforma>_job.py`):
-`python -I job.py --sqlite <arquivo> [--sintetico 7:20] [--entrada <consolidado.jsonl>] [--manual <pasta>]
+Linha de comando local (o dublê, um adaptador de `adaptadores/` que grava num arquivo; a carga na plataforma é
+`adaptadores/<plataforma>_job.py`):
+`python -I job.py --destino <adaptador>:<arquivo> [--sintetico 7:20] [--entrada <consolidado.jsonl>] [--manual <pasta>]
  --em AAAA-MM-DD [--reler]`
 """
 
@@ -69,11 +76,16 @@ import contrato  # noqa: E402
 import custo_rodada  # noqa: E402
 import descoberta  # noqa: E402
 import descoberta_sintetica  # noqa: E402
+import juiz_pessoas as jp  # noqa: E402
 import mascara  # noqa: E402
+import modelo as modelo_mod  # noqa: E402
+import modelo_juiz  # noqa: E402
 import nivel_observado  # noqa: E402
 import pratica as pratica_mod  # noqa: E402
 import semantica  # noqa: E402
 import tabelas_pessoas  # noqa: E402
+import textos as textos_mod  # noqa: E402
+from fontes import configuracao as fontes_configuracao  # noqa: E402
 from fontes import interface as fontes_interface  # noqa: E402
 from fontes import sintetico  # noqa: E402
 
@@ -82,25 +94,44 @@ FONTE_SINTETICO = "sintetico"
 FONTE_ENTRADA = "entrada"
 FONTE_MANUAL = "manual"
 FONTE_PRATICA = "pratica"
+FONTE_JUIZ = "juiz"  # fase 4: o que o juiz sem sessão julgou nesta carga, incremental como o manual
 PREFIXO_COLETA = "coleta:"
 VERSAO_JUIZ = "pessoas-1.0"  # a do motor da 1d (`juiz_pessoas.versao_juiz`)
 FECHADA_HA = dt.timedelta(hours=24)
 PADROES = {"teto_por_pessoa": 20, "orcamento_conversas": None, "janela_dias": 30,
-           # D117: `textos_dias`, a retenção da evidência e da justificativa na `pessoa_ocorrencia`, pelo `dia` da
-           # conversa (a linha, com os códigos, fica). 180 dias por padrão (decisão do dono do produto, 2026-11-25)
+           # D117: `textos_dias`, a retenção da evidência e da justificativa na `person_behavior_observation`, pelo
+           # `day` da conversa (a linha, com os códigos, fica). 180 dias por padrão (decisão do produto, 2026-11-25)
            "retencao": {"conversas_dias": 30, "consultas_dias": 7, "textos_dias": 180},
            "folga_dias": custo_rodada.preco.FOLGA_DIAS, "limiar_divergencia": custo_rodada.preco.DIVERGENCIA,
            # 3e: a configuração da descoberta (`termos_proibidos` e o endurecimento dos níveis de risco) e o orçamento
-           # em tokens do modo automático por passo (nulo, sem teto)
-           "descoberta": None, "orcamento_tokens_descoberta": None}
+           # em tokens do modo automático, pela carga inteira da descoberta, somados os quatro passos (nulo, sem teto;
+           # crítica da fase 7: antes valia por passo). Quando acaba, a rodada espera a carga seguinte
+           "descoberta": None, "orcamento_tokens_descoberta": None,
+           # fase 3: onde está a telemetria ({adaptador, parametros, mapeamento}); nulo, nenhuma fonte de conversa
+           "telemetria": None,
+           # fase 4: o modelo pela conta da empresa (`modelo.conferir_config`: o `modo`, `sessao` ou `api`, o provedor
+           # e a parte dele, a variável da credencial, os juízes e o orçamento do juiz)
+           "modelo": None,
+           # fase 5 (decisão 4 do prompt do repositório; D117, D118): a chave dos textos individuais, o trecho
+           # (`evidencia`) e o porquê (`justificativa`) de cada ocorrência, nas duas `TABELAS_COM_TEXTO`. Ligada aqui;
+           # desligada (`False`) quando a Instalação promete só números somados, como o BEP: os dois saem nulos, e o
+           # que já estava gravado vira nulo na rodada
+           "textos_individuais": True,
+           # fase 7 ("limpar e atrasar"): os dias, depois do fim de um mês, em que o agregado dele ainda se republica
+           # com dado novo; passado isso, o mês fechado congela (`meses_a_publicar`). 7 por padrão: cobre a conversa
+           # que chega atrasada, e o apagar nunca republica sozinho
+           "congela_mes_dias": 7,
+           # o idioma das saídas (`textos.IDIOMAS`); o `en` é aceito e cai no `pt` enquanto não houver tradução
+           "idioma": textos_mod.PADRAO}
 _DIA = re.compile(r"\d{4}-\d{2}-\d{2}")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
-ACESSOS = "capacitacao_acesso_individual_registro"
+ACESSOS = tabelas_pessoas.ACESSOS
 # `julgamentos/<dia>/<pessoa_id>/`: a pasta de trabalho do juiz no modo manual (o dossiê com os eventos mascarados e
 # o achado), com o prazo das conversas (pessoas-5 da auditoria 0.12.2). D116 (2): `fecho/<dia>/<pessoa_id>/`, a
 # descoberta do fecho que chegou pela prática e espera a próxima rodada, também com o prazo das conversas
 PARTES_DO_RESTRITO = ("conversas", "consultas", "julgamentos", "fecho")
+# a chave do pedido da consulta individual; na linha do registro, a coluna é `tables_read`
 TABELAS_LIDAS = "tabelas_lidas"
 FALHA_DA_FONTE ="a fonte falhou; a mensagem do adaptador não é mostrada, porque pode trazer um identificador"
 
@@ -145,6 +176,12 @@ def conversas_max_dos_meses(meses: int | None) -> int:
     return 8 if meses is None else max(8, -(-8 * meses // 3))
 
 
+def precisa_de_sal(cadastro, pratica) -> bool:
+    """Se a rodada tem pessoa a pseudonimizar: o cadastro (as pessoas, os pedidos de apagar e a coleta das fontes, que
+    só roda com ele) ou a prática. O sintético usa o sal fictício dele; a entrada e o manual já chegam pseudonimizados."""
+    return cadastro is not None or bool(pratica)
+
+
 def _reter_textos(destino, cfg: dict, carregado_em: str) -> int:
     """D117 e D118: a retenção da evidência e da justificativa, pelo dia da conversa (só os textos; a linha fica)."""
     limite = (dt.date.fromisoformat(carregado_em[:10])
@@ -157,13 +194,16 @@ def _descoberta_sintetica(destino, linhas: list[dict], cfg: dict, carregado_em: 
     sem o armazenamento restrito e sem o cadastro (aa, ponto 5: nunca no cadastro fechado, que é uma rodada de verdade
     que falhou). Os textos passam pela mesma conferência da consolidação (máscara, termos e S2). Só contagens."""
     estado, ocorrencias = descoberta_sintetica.gerar(linhas, sintetico.SAL, carregado_em)
-    pessoas_time = {p["pessoa_id"]: p.get("time_id") for p in destino.individuais()["pessoa"]}
+    pessoas_time = {p["person_id"]: p.get("team_id") for p in destino.individuais()["person"]}
     criticos = descoberta.tipos_criticos(cfg.get("descoberta"))
-    riscos = {o["candidato_id"]: descoberta.riscos_da_linha(estado, o, None) for o in ocorrencias}
+    riscos = {o["variation_id"]: descoberta.riscos_da_linha(estado, o, None) for o in ocorrencias}
     termos = descoberta.termos_proibidos(sorted({t for t in pessoas_time.values() if t}), cfg.get("descoberta"))
     textos = descoberta.textos_da_descoberta(ocorrencias, riscos, termos, criticos)
+    if not cfg["textos_individuais"]:
+        textos["desligados"] = tabelas_pessoas.sem_textos(ocorrencias)
     destino.gravar_ocorrencias_descoberta(ocorrencias)
-    publicado = descoberta.publicar(destino, estado, pessoas_time, cfg.get("descoberta"), sal=sintetico.SAL)
+    publicado = descoberta.publicar(destino, estado, pessoas_time, cfg.get("descoberta"), sal=sintetico.SAL,
+                                    hoje=carregado_em[:10], congela_dias=cfg["congela_mes_dias"])
     return {"ocorrencias": len(ocorrencias), "textos": textos, **publicado}
 
 
@@ -197,13 +237,13 @@ def ler_manual(pasta) -> tuple[str, list]:
 
 
 def textos_da_ocorrencia(ocorrencias: list[dict], termos) -> dict[str, int]:
-    """D117: a `evidencia` e a `justificativa` de cada linha de `pessoa_ocorrencia` passam de novo pela máscara (o que
-    ela troca sai trocado) e pela conferência dos termos proibidos (o texto com um termo sai nulo). Muda as linhas e
+    """D117: a `evidence` e a `rationale` de cada linha de `person_behavior_observation` passam de novo pela máscara
+    (o que ela troca sai trocado) e pela conferência dos termos proibidos (o texto com um termo sai nulo). Muda as linhas e
     devolve só as contagens."""
     conta = {"mascarados": 0, "nulos_por_termo": 0}
     m = mascara.Mascara()
     for o in ocorrencias:
-        for campo in ("evidencia", "justificativa"):
+        for campo in tabelas_pessoas.CAMPOS_DE_TEXTO:
             t = o.get(campo)
             if not isinstance(t, str) or not t.strip():
                 o[campo] = None
@@ -238,6 +278,16 @@ def _config(config: dict | None) -> dict:
     o = c["orcamento_tokens_descoberta"]
     if o is not None and (isinstance(o, bool) or not isinstance(o, int) or o < 1):
         raise ValueError("orcamento_tokens_descoberta: um inteiro de 1 em diante, ou nulo")
+    c["modelo"] = modelo_mod.conferir_config(c["modelo"])
+    if c["orcamento_tokens_descoberta"] is None:  # crítica da fase 7: o do arquivo do modelo, quando o de topo falta
+        c["orcamento_tokens_descoberta"] = c["modelo"]["orcamento_tokens_descoberta"]
+    n = c["congela_mes_dias"]
+    if isinstance(n, bool) or not isinstance(n, int) or n < 0:
+        raise ValueError("congela_mes_dias: um inteiro de 0 em diante")
+    if not isinstance(c["textos_individuais"], bool):
+        raise ValueError("textos_individuais: true (o trecho e o porquê de cada ocorrência) ou false (só números)")
+    if c["idioma"] not in textos_mod.IDIOMAS:
+        raise ValueError(textos_mod.texto("job.config.idioma"))
     return c
 
 
@@ -247,28 +297,28 @@ def _nivel(destino, pessoas: dict[str, str | None], cat: list[dict], versao: str
     por_pessoa: dict[str, list] = {p: [] for p in pessoas}
     conversas: dict[str, list] = {p: [] for p in pessoas}
     for o in destino.ocorrencias(sorted(pessoas)):
-        por_pessoa.setdefault(o["pessoa_id"], []).append(o)
-    for c in destino.conversas(sorted(pessoas)):  # a janela conta pela conversa_julgada, como na sessão
-        conversas.setdefault(c["pessoa_id"], []).append(c)
+        por_pessoa.setdefault(o["person_id"], []).append(o)
+    for c in destino.conversas(sorted(pessoas)):  # a janela conta pela judged_conversation, como na sessão
+        conversas.setdefault(c["person_id"], []).append(c)
     linhas, contagem = [], {}
     for p, ocs in sorted(por_pessoa.items()):
         r = nivel_observado.calcular(ocs, cat, em, conversas=conversas.get(p))
         contagem[r["situacao"]] = contagem.get(r["situacao"], 0) + 1
-        linhas.append({"pessoa_id": p, "em": r["calculado_em"], "nivel_observado": r["valor"],
-                       "situacao": r["situacao"], "conversas_na_janela": r["conversas_na_janela"],
-                       "regra_versao": r["regra_versao"], "versao_catalogo": versao,
-                       "time_id_no_momento": pessoas.get(p), "carregado_em": carregado_em})
+        linhas.append({"person_id": p, "computed_on": r["calculado_em"], "observed_level": r["valor"],
+                       "sample_status": r["situacao"], "conversations_in_window": r["conversas_na_janela"],
+                       "rule_version": r["regra_versao"], "catalog_version": versao,
+                       "team_id_at_time": pessoas.get(p), "loaded_at": carregado_em})
     destino.gravar_nivel(linhas)
     return contagem
 
 
 # ------------------------------------------------------------------------------------------------ parte 2
 
-def pedido_id(pessoa_id: str, revogado_em: str, sal) -> str:
-    """N1 da 7a: o mesmo pedido, o mesmo id (32 hexadecimais), por HMAC com o sal do pseudônimo e um rótulo à parte.
-    Sem o sal, não se volta do id à pessoa."""
+def pedido_id(pessoa_id: str, pedido_em: str, sal) -> str:
+    """N1 da 7a: o mesmo pedido, o mesmo id (32 hexadecimais), por HMAC com o sal do pseudônimo e um rótulo à parte,
+    do dia do pedido de apagar (o `apagar` do cadastro). Sem o sal, não se volta do id à pessoa."""
     chave = sal if isinstance(sal, bytes) else str(sal).encode("utf-8")
-    return hmac.new(chave, f"exclusao|{pessoa_id}|{revogado_em}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+    return hmac.new(chave, f"exclusao|{pessoa_id}|{pedido_em}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
 
 
 def apagar_do_restrito(restrito: Path, pessoa_ids) -> int:
@@ -289,21 +339,17 @@ def apagar_do_restrito(restrito: Path, pessoa_ids) -> int:
 
 def _parte_cadastro(destino, cadastro, sal, carregado_em: str,
                     restrito: Path | None) -> tuple[dict, object, dict, set, set]:
-    """(resumo, ligação, {pessoa_id: time_id} de quem tem aceite vigente, quem pediu para apagar, os `pedido_id` do
-    cadastro). Grava `pessoa` e aplica o apagar, em toda rodada enquanto o pedido estiver no cadastro (rodar de novo
-    não acha nada)."""
-    aceites = cadastro_mod.conferir(cadastro.ler())
+    """(resumo, ligação, {pessoa_id: time_id} de quem está no cadastro sem pedido de apagar, quem pediu para apagar,
+    os `pedido_id` do cadastro). Grava `person` e aplica o apagar, em toda rodada enquanto o pedido estiver no
+    cadastro (rodar de novo não acha nada)."""
+    do_cadastro = cadastro_mod.conferir(cadastro.ler())
     origem = getattr(cadastro, "origem", cadastro_mod.ORIGEM)
-    destino.gravar_pessoas(cadastro_mod.pessoas(aceites, sal, carregado_em, origem))
-    ligacao = cadastro_mod.Ligacao(aceites, carregado_em)
-    com_aceite = {contrato.pessoa_id(a["identidade"], sal): a["time_id"] for a in aceites
-                  if ligacao.canonica(a["identidade"]) is not None}
-    pedidos = []
-    for a in aceites:
-        if a["apagar"]:
-            pid = contrato.pessoa_id(a["identidade"], sal)
-            pedidos.append({"pessoa_id": pid, "pedido_id": pedido_id(pid, a["revogado_em"], sal),
-                            "pedido_em": a["revogado_em"]})
+    destino.gravar_pessoas(cadastro_mod.pessoas(do_cadastro, sal, carregado_em, origem))
+    ligacao = cadastro_mod.Ligacao(do_cadastro)
+    no_cadastro = {contrato.pessoa_id(a["identidade"], sal): a["time_id"] for a in do_cadastro
+                   if ligacao.canonica(a["identidade"]) is not None}
+    pedidos = [dict(p, pedido_id=pedido_id(p["pessoa_id"], p["pedido_em"], sal))
+               for p in cadastro_mod.pedidos_de_apagar(do_cadastro, sal)]
     apagar = {p["pessoa_id"] for p in pedidos}
     apagados = destino.apagar_pessoas(pedidos, carregado_em) if pedidos else 0
     pastas = apagar_do_restrito(restrito, apagar) if restrito is not None and apagar else 0
@@ -312,11 +358,10 @@ def _parte_cadastro(destino, cadastro, sal, carregado_em: str,
         custo_rodada.tirar_pessoas(restrito, apagar)
         # 3e: a amostra acumulada dos alertas e a rodada da descoberta ainda não consolidada que tem conversa delas
         rodadas = descoberta.tirar_pessoas(restrito, apagar)
-    revogados = sum(1 for a in aceites if a["estado"] == "revogado")
-    return ({"aceites": len(aceites), "vigentes": len(com_aceite), "revogados": revogados,
+    return ({"pessoas": len(do_cadastro), "no_escopo": len(no_cadastro), "pedidos_de_apagar": len(pedidos),
              "pedidos_de_apagar_executados": apagados, "pastas_do_restrito_apagadas": pastas,
              "rodadas_da_descoberta_descartadas": rodadas},
-            ligacao, com_aceite, apagar, {p["pedido_id"] for p in pedidos})
+            ligacao, no_cadastro, apagar, {p["pedido_id"] for p in pedidos})
 
 
 # ------------------------------------------------------------------------------------------------ partes 4 e 5
@@ -381,6 +426,87 @@ def _parte_coleta(destino, fontes, ligacao, sal, config: dict, carregado_em: str
             "fora_por_teto": fora_teto, "fora_por_orcamento": fora_orcamento}, custo
 
 
+# ------------------------------------------------------------------------------------------------ o juiz (fase 4)
+
+def _p_da_versao(P: Path, versao_catalogo: str) -> bool:
+    """A P já consolidada, com o par de versões desta rodada: volta só pela exportação, sem chamar o modelo."""
+    arq = P / jp.ARQ_RESULTADO
+    if not arq.is_file():
+        return False
+    r = json.loads(arq.read_bytes().decode("utf-8"))
+    return (r.get("versao_juiz"), r.get("versao_catalogo")) == (jp.VERSAO_JUIZ, versao_catalogo)
+
+
+def _parte_juiz(destino, restrito: Path, modelo, config: dict, carregado_em: str, versao_catalogo: str,
+                no_cadastro: dict, rejulgar: bool, catalogo_pasta=None,
+                usos: list | None = None) -> tuple[dict, list[dict], list[dict]]:
+    """Fase 4, o modo `api`: (resumo, linhas do `consolidado-pessoa/1`, uso). Julga, pelo `modelo_juiz`, as conversas
+    mascaradas do restrito (`conversas/<dia>/<pessoa_id>/<conversa_id>.jsonl`) que ainda não estão na tabela com o
+    mesmo par de versões, na ordem do caminho, até o `orcamento_tokens_juiz` da rodada. A P de cada uma fica em
+    `julgamentos/<dia>/<pessoa_id>/<conversa_id>/`, com o prazo das conversas e no caminho do apagar: a que consolidou
+    e não chegou à tabela volta só pela exportação; a marcada (`nao_terminou.txt`) com o mesmo par de versões não volta
+    ao juiz, a não ser no `rejulgar` (a marca de outro par não vale). Sem credencial,
+    para (`falha`), e o que já foi julgado segue para a carga. Só contagens no resumo. Crítica da fase 7: a resposta
+    cortada ou recusada marca a conversa (`sem_fim`), e a que não cabe no orçamento inteiro da rodada também
+    (`maior_que_o_orcamento`): nenhuma das duas volta paga a toda carga nem trava a fila. `usos` (a lista de quem
+    chama) recebe o uso de cada chamada assim que ela volta: o gasto não se perde se a carga parar depois."""
+    usos = [] if usos is None else usos
+    inicio = len(usos)
+    cm = config["modelo"]
+    sistema = modelo_juiz.sistema_do_juiz(config["idioma"])
+    pares = [(a.parent.parent.name, a.parent.name, a.stem, a)
+             for a in sorted((restrito / "conversas").glob("*/*/*.jsonl"))
+             if _DIA.fullmatch(a.parent.parent.name) and a.parent.name in no_cadastro and _HEX64.fullmatch(a.stem)]
+    ja = {} if rejulgar else destino.julgadas([cid for _, _, cid, _ in pares])
+    resumo = {**{s: 0 for s in modelo_juiz.SITUACOES}, "ja_julgadas": 0, "marcadas": 0, "reexportadas": 0,
+              "fora_do_conversa_2": 0, "erros": 0, "tokens": 0, "chamadas": 0, "segunda_volta": 0}
+    linhas = []
+    orcamento = cm["orcamento_tokens_juiz"]
+    for dia, pid, cid, arq in pares:
+        if ja.get(cid) == (jp.VERSAO_JUIZ, versao_catalogo):
+            resumo["ja_julgadas"] += 1
+            continue
+        P = restrito / "julgamentos" / dia / pid / cid
+        # a marca só vale com o par de versões desta rodada, e não no `rejulgar` (o `julgar_conversa` refaz a P)
+        if not rejulgar and modelo_juiz.marca_vale(P, versao_catalogo, orcamento):
+            resumo["marcadas"] += 1
+            continue
+        if not rejulgar and _p_da_versao(P, versao_catalogo):
+            resumo["reexportadas"] += 1
+        else:
+            restante = None if orcamento is None else orcamento - resumo["tokens"]
+            if restante is not None and restante <= 0:
+                resumo["fora_por_orcamento"] += 1
+                continue
+            conversa = modelo_juiz.para_conversa_2(contrato.ler_jsonl(arq), pid)
+            if conversa is None:  # o que falta não se inventa: fica de fora, sem chamar o modelo
+                resumo["fora_do_conversa_2"] += 1
+                continue
+            antes = len(usos)
+            try:
+                r = modelo_juiz.julgar_conversa(conversa, P, cid, modelo, restante, cm["juizes"], sistema,
+                                                catalogo_pasta, orcamento_inteiro=restante == orcamento, usos=usos)
+            except modelo_mod.ModeloSemCredencial as e:
+                shutil.rmtree(P, ignore_errors=True)
+                resumo["falha"] = type(e).__name__
+                break
+            except Exception:  # a conversa que não se prepara não para as outras; a mensagem pode trazer um trecho
+                shutil.rmtree(P, ignore_errors=True)
+                resumo["erros"] += 1
+                # o que já foi gasto nela conta no orçamento (o uso já está em `usos`)
+                gasto = sum(modelo_mod._gasto(u) for u in usos[antes:])
+                resumo["tokens"] += gasto
+                resumo["chamadas"] += sum(int(u.get("chamadas") or 0) for u in usos[antes:])
+                continue
+            resumo[r["situacao"]] += 1
+            for k in ("tokens", "chamadas", "segunda_volta"):
+                resumo[k] += r[k]
+            if r["situacao"] != "consolidado":
+                continue
+        linhas += modelo_juiz.linhas_da_pasta(P, pid, carregado_em)
+    return resumo, linhas, modelo_mod.somar_uso(usos[inicio:], modelo_juiz.ETAPA)
+
+
 # ------------------------------------------------------------------------------------------------ a prática (D115)
 
 def _parte_pratica(destino, pratica: dict, ligacao, sal, reler: bool, recusas: dict, restrito: Path | None = None,
@@ -398,11 +524,10 @@ def _parte_pratica(destino, pratica: dict, ligacao, sal, reler: bool, recusas: d
     if not reler and destino.ultima_marca(FONTE_PRATICA) == marca:
         return FONTE_PRATICA, marca, [], False
     identidade_de = ligacao.canonica if ligacao is not None else pratica_mod.identidades_da_lista(pratica["contas"])
-    # C2 da 7a (D115): com o cadastro, a conversa de antes do dia do aceite fica fora, como na coleta
+    # C2 da 7a (D115): com o cadastro, a conversa de antes do início da observação fica fora, como na coleta
     desde_de = ligacao.desde if ligacao is not None else None
     sal = sal if sal is not None else cadastro_mod.ler_sal()
-    linhas, recusas[FONTE_PRATICA] = pratica_mod.ler(origem, identidade_de, sal, pratica["aceite_ref"], ponta,
-                                                     desde_de)
+    linhas, recusas[FONTE_PRATICA] = pratica_mod.ler(origem, identidade_de, sal, ponta, desde_de)
     if restrito is not None and fecho is not None:
         fecho.update(_guardar_fecho(restrito, *pratica_mod.ler_fecho(origem, identidade_de, sal, ponta, desde_de),
                                     apagar, carregado_em, criticos))
@@ -527,12 +652,16 @@ def _dia_mais_antigo(rodada: Path, restrito: Path) -> dt.date:
 
 
 def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dict, carregado_em: str,
-                      modelo=None) -> tuple[dict, list]:
+                      modelo=None, usos: list | None = None) -> tuple[dict, list]:
     """3e: (resumo, uso). Avança a rodada da descoberta aberta até onde der, ou abre uma com as conversas que chegaram
     desde a última amostra. No modo manual (sem `modelo`), cada passo grava os pedidos e para até a sessão gravar as
     respostas; a carga seguinte segue dali. Com `modelo`, os passos rodam todos na carga, e o uso vai ao custo, na
     etapa `descoberta`. A consolidação apaga a rodada (texto mascarado) e arruma os rascunhos. A rodada vencida já
-    saiu no `reter`, que roda antes. Só contagens."""
+    saiu no `reter`, que roda antes. Só contagens. Crítica da fase 7: o `orcamento_tokens_descoberta` vale pela carga
+    inteira (os quatro passos somados); quando acaba, a rodada para e segue na carga seguinte, sem pagar de novo o que
+    já tem resposta. `usos` (a lista de quem chama) recebe o uso de cada pedido assim que ele volta."""
+    usos = [] if usos is None else usos
+    inicio = len(usos)
     base = descoberta.arquivo_do_estado(restrito).parent
     abertas = sorted(p for p in (base / "rodadas").iterdir() if p.is_dir()) if (base / "rodadas").is_dir() else []
     resumo: dict = {}
@@ -565,9 +694,13 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
             shutil.rmtree(rodada)
             return {**resumo, "passo": "sem_amostra"}, []
     nomes = [c["name"] for c in cat]
-    times = sorted({p.get("time_id") for p in destino.individuais()["pessoa"] if p.get("time_id")})
+    times = sorted({p.get("team_id") for p in destino.individuais()["person"] if p.get("team_id")})
     termos = descoberta.termos_proibidos(times, config.get("descoberta"))
-    uso: list = []
+    orcamento = config["orcamento_tokens_descoberta"]
+
+    def uso() -> list:
+        return modelo_mod.somar_uso(usos[inicio:], "descoberta")
+
     for etapa in descoberta.ETAPAS:
         if not (rodada / f"pedidos-{etapa}.txt").is_file():
             if etapa == "cetico":
@@ -581,55 +714,90 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
             elif etapa == "juntar":
                 descoberta.preparar_juntar(rodada)
         if modelo is not None:
-            uso += descoberta.responder_com_modelo(rodada, etapa, modelo, config["orcamento_tokens_descoberta"],
-                                                   nomes)["uso"]
+            restante = None if orcamento is None else orcamento - sum(modelo_mod._gasto(u) for u in usos[inicio:])
+            r = descoberta.responder_com_modelo(rodada, etapa, modelo, restante, nomes, usos=usos)
+            if r["resumo"]["fora_por_orcamento"]:  # o orçamento da carga acabou: a rodada segue na próxima
+                return {**resumo, "passo": f"orcamento {etapa}",
+                        "pedidos_pendentes": r["resumo"]["fora_por_orcamento"]}, uso()
         else:
             # 3e-r2: a resposta que só falha no motivo longo volta à sessão uma vez
             faltam = _pendentes(rodada, etapa) or descoberta.pedir_de_novo(rodada, etapa, nomes)
             if faltam:
-                return {**resumo, "passo": f"aguardando {etapa}", "pedidos_pendentes": faltam}, uso
+                return {**resumo, "passo": f"aguardando {etapa}", "pedidos_pendentes": faltam}, uso()
     resumo["consolidada"] = descoberta.consolidar(rodada, destino, descoberta.arquivo_do_estado(restrito), sal, nomes,
-                                                  config.get("descoberta"), carregado_em)
-    return {**resumo, "passo": "consolidada"}, uso
+                                                  config.get("descoberta"), carregado_em,
+                                                  textos_individuais=config.get("textos_individuais", True),
+                                                  congela_dias=config.get("congela_mes_dias"))
+    return {**resumo, "passo": "consolidada"}, uso()
 
 
 # ------------------------------------------------------------------------------------------------ o custo
 
 def _parte_custo(destino, custo, uso_do_modelo, precos, config: dict, carregado_em: str,
-                 restrito: Path | None) -> dict:
+                 restrito: Path | None, gasto: dict | None = None) -> dict:
     """Y1: a rodada só soma ao total do mês (no restrito); a tabela recebe só os meses que fecham agora. Sem o
-    restrito, nada. Só contagens no resumo."""
+    restrito, nada. Só contagens no resumo. `gasto` (o do `rodar`) fica marcado assim que o uso entra no total: uma
+    falha depois disso (na tabela) não o soma de novo."""
     if restrito is None:
         return {"linhas": 0, "acumulada_em": None, "meses_publicados": [], "sem_restrito": True}
     mes = None
     if custo is not None or uso_do_modelo:  # 3e: o uso da descoberta soma mesmo na rodada sem coleta
         custo = custo or {"pessoas": [], "contagens": {}}
         mes = custo_rodada.acumular(restrito, carregado_em, custo["pessoas"], custo["contagens"], uso_do_modelo)
+    if gasto is not None:
+        gasto["no_custo"] = True
     linhas = custo_rodada.publicar(restrito, carregado_em, precos, config["folga_dias"],
                                    config["limiar_divergencia"])
     if linhas:
         destino.gravar_custo(linhas)
-    return {"linhas": len(linhas), "acumulada_em": mes, "meses_publicados": sorted({l["mes"] for l in linhas}),
+    return {"linhas": len(linhas), "acumulada_em": mes, "meses_publicados": sorted({l["month"] for l in linhas}),
             "sem_preco": precos is None}
 
 
 # ------------------------------------------------------------------------------------------------ parte 8
 
-def _parte_agregados(destino, cat: list[dict], em: str, carregado_em: str, frentes=(),
-                     origem_frentes: str | None = None) -> dict:
+def meses_a_publicar(em: str, dias_novos, publicados, congela_dias: int) -> tuple[list, dict[str, str]]:
+    """Fase 7 ("limpar e atrasar", decisão do dono do produto): quais dos dois meses (o anterior e o do `em`) se
+    publicam nesta rodada, e por que os outros ficam. Em ordem:
+    - o mês que nunca foi publicado (`publicados`, os `month` que a tabela já tem) sai: não há versão de antes para
+      comparar;
+    - o mês fechado há mais de `congela_dias` dias (do fim dele ao `em`) está congelado: não se republica nunca, nem
+      com dado novo nem depois de um apagar;
+    - o mês aberto só se republica junto com dado novo: alguma conversa gravada nesta rodada (`dias_novos`) dentro da
+      janela dele (os 90 dias que terminam no fim do mês). O apagar, a troca de time e a saída do cadastro, sozinhos,
+      não republicam: a conta muda na publicação seguinte, misturada com o que ela traz.
+    Devolve ([as datas do fim de cada mês a publicar], {month: motivo de ficar}). A descoberta congela os meses das
+    variações pela mesma regra (`congelado`, em `descoberta.publicar`)."""
+    hoje = dt.date.fromisoformat(em[:10])
     fim = agregados.fim_do_mes(em[:7])
-    meses = [agregados.meses_antes(fim, 1), fim]
-    individuais = destino.individuais()
-    dados: dict[str, list] = {}
+    dias = sorted({dt.date.fromisoformat(str(d)[:10]) for d in dias_novos})
+    sai, fica = [], {}
+    for mes in (agregados.meses_antes(fim, 1), fim):
+        inicio = mes - dt.timedelta(days=agregados.JANELA_DIAS)
+        if mes.isoformat() not in publicados:
+            sai.append(mes)
+        elif (hoje - mes).days > congela_dias:
+            fica[mes.isoformat()] = "congelado"
+        elif any(inicio <= d <= mes for d in dias):
+            sai.append(mes)
+        else:
+            fica[mes.isoformat()] = "sem_dado_novo"
+    return sai, fica
+
+
+def _parte_agregados(destino, cat: list[dict], em: str, carregado_em: str, frentes=(),
+                     origem_frentes: str | None = None, dias_novos=(), congela_dias: int = 0) -> dict:
+    """Os meses que `meses_a_publicar` libera; a `company_training_focus`, sem mês e sem pessoa, em toda rodada."""
+    meses, fica = meses_a_publicar(em, dias_novos, set(destino.meses_dos_agregados()), congela_dias)
+    individuais = destino.individuais() if meses else None
+    dados: dict[str, list] = {"company_training_focus": agregados._frentes(frentes, origem_frentes, carregado_em)}
     for mes in meses:
         for nome, linhas in agregados.calcular(individuais, cat, mes.isoformat(), carregado_em, frentes,
                                                origem_frentes).items():
-            if nome == "capacitacao_frente":  # a frente não tem mês: as duas contas trazem as mesmas linhas
-                dados[nome] = linhas
-            else:
+            if nome != "company_training_focus":  # a frente não tem mês: já está acima
                 dados.setdefault(nome, []).extend(linhas)
     destino.gravar_agregados([m.isoformat() for m in meses], dados)
-    return {"meses": [m.isoformat() for m in meses],
+    return {"meses": [m.isoformat() for m in meses], "meses_que_ficaram": fica,
             "linhas": {n: len(v) for n, v in sorted(dados.items())}}
 
 
@@ -670,40 +838,89 @@ def reter(restrito: Path, hoje: str, retencao: dict) -> dict[str, int]:
 
 # ------------------------------------------------------------------------------------------------ a rodada
 
-def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, catalogo_pasta=None,
-          reler: bool = False, carregado_em: str | None = None, cadastro=None, fontes=(), manual=None,
-          restrito=None, config: dict | None = None, rejulgar: bool = False, sal=None, frentes=None,
-          precos=None, uso_do_modelo=None, modelo=None, pratica=None) -> dict:
-    """A carga inteira. `pratica` (D115): {origem, aceite_ref, contas?}, a origem da branch da prática (pelo formato da
+def _guardar_uso_da_falha(gasto: dict) -> None:
+    """Crítica da fase 7: a carga parou numa exceção (um `ErroDoDestino` depois do juiz, ou outra) antes de o custo
+    somar o uso do modelo ao total do mês. O uso que a carga gastou (o do juiz e o da descoberta) vai ao total do mês
+    agora, sem pessoa nem contagem. O `uso_do_modelo` que veio de fora fica com quem chamou, que pode rodar de novo
+    com ele. Uma falha aqui não troca a exceção de origem."""
+    if gasto["no_custo"] or gasto["restrito"] is None or gasto["carregado_em"] is None:
+        return
+    usos = (modelo_mod.somar_uso(gasto["juiz"], modelo_juiz.ETAPA)
+            + modelo_mod.somar_uso(gasto["descoberta"], "descoberta"))
+    if not usos:
+        return
+    try:
+        custo_rodada.acumular(gasto["restrito"], gasto["carregado_em"], [], {}, usos)
+    except Exception:  # a exceção que vale é a de origem
+        pass
+
+
+def rodar(destino, **k) -> dict:
+    """A carga inteira (`_carga`, que tem os parâmetros e o resumo). Crítica da fase 7: se uma exceção escapa depois
+    de o modelo responder, o uso já gasto vai ao total do mês do custo antes de ela subir (`_guardar_uso_da_falha`)."""
+    gasto = {"restrito": None, "carregado_em": None, "juiz": [], "descoberta": [], "no_custo": False}
+    try:
+        return _carga(destino, gasto=gasto, **k)
+    except BaseException:
+        _guardar_uso_da_falha(gasto)
+        raise
+
+
+def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, catalogo_pasta=None,
+           reler: bool = False, carregado_em: str | None = None, cadastro=None, fontes=(), manual=None,
+           restrito=None, config: dict | None = None, rejulgar: bool = False, sal=None, frentes=None,
+           precos=None, uso_do_modelo=None, modelo=None, pratica=None, gasto: dict | None = None) -> dict:
+    """A carga inteira. `pratica` (D115): {origem, contas?}, a origem da branch da prática (pelo formato da
     `Origem` da conduta) e, sem cadastro, a lista fechada {conta: identidade}. Devolve {fontes: {fonte: {marca, pulada, linhas, recusadas, motivos}}, pessoas,
     niveis: {situação: quantas}, custo, semantica: [tabelas]} e, quando rodam, `cadastro`, `coleta`, `descoberta`,
     `agregados`, `retencao` e `falhas` ({parte: tipo}). `precos` é o `precos/1` já conferido (`monitoramento.custo`),
     ou None; `uso_do_modelo`, o `uso` do `modelo.julgar_dossies` da rodada, ou None sem modelo ligado; `modelo`, o
-    `modelo.Modelo` do modo automático da descoberta (sem ele, o manual)."""
+    `modelo.Modelo` do modo automático da descoberta (sem ele, o manual). Fase 4: sem `modelo`, vale o da configuração
+    (`config.modelo`, no modo `api`); e só no modo `api` o juiz roda na carga (`_parte_juiz`, a fonte `juiz`)."""
     dt.date.fromisoformat(em)  # a data inválida falha antes de qualquer gravação
     if manual and cadastro is None:  # B4 da 7a: o manual traz conversas reais; sem cadastro, nada entra
-        raise ValueError("--manual exige o cadastro: sem ele, não há como saber quem aceitou; nada foi lido")
+        raise ValueError("--manual exige o cadastro: sem ele, não há como saber quem está no escopo; nada foi lido")
     if pratica and cadastro is None and not (pratica.get("contas") or {}):  # D115: fecha como o manual
         raise ValueError("a prática exige o cadastro ou a lista de contas da ponte de teste; nada foi lido")
     carregado_em = carregado_em or agora_utc()
     if contrato.instante_utc(carregado_em) is None:
         raise ValueError("carregado_em deve ser uma data e hora")
     cfg = _config(config)
+    idioma = fontes_configuracao.textos.idioma_de(cfg)  # o idioma fora da lista recusa antes de gravar
+    # fase 3: a fonte pela configuração é montada só na parte da coleta (depois do cadastro e do expurgo): a telemetria
+    # recusada para a coleta e mais nada (crítica da fase 3)
+    telemetria = cfg.get("telemetria") if not fontes else None
+    # pendência do sal (fase 3): o sal é lido sempre que há pessoa a pseudonimizar (o cadastro, com a coleta, ou a
+    # prática), uma vez, antes de tudo; a falha fecha o cadastro (nada coletado) e a prática, sem o texto do erro
+    falha_do_sal = None
+    if sal is None and precisa_de_sal(cadastro, pratica):
+        try:
+            sal = cadastro_mod.ler_sal()
+        except Exception as e:
+            falha_do_sal = type(e).__name__
+    # fase 4: no modo `api`, o modelo da configuração (o adaptador do provedor; nada é chamado aqui) julga e responde
+    # a descoberta; o `modelo` dado (os testes, com o transporte dublê) vale no lugar dele
+    if modelo is None:
+        modelo = modelo_mod.ligar(cfg["modelo"])
     restrito = Path(restrito) if restrito is not None else None
+    if gasto is None:
+        gasto = {"juiz": [], "descoberta": [], "no_custo": False}
+    gasto["restrito"], gasto["carregado_em"] = restrito, carregado_em
     destino.preparar()
     cat = catalogo.carregar(catalogo_pasta)
     versao = cat[0]["versao_catalogo"]
     # o catálogo entra em toda rodada, como fonte própria: muda de versão sem que a entrada mude
     destino.gravar(FONTE_CATALOGO, f"catalogo:{versao}", carregado_em,
-                   {"comportamento_catalogo": catalogo.linhas_comportamento_catalogo(catalogo_pasta)}, [])
+                   {"behavior_catalog": catalogo.linhas_comportamento_catalogo(catalogo_pasta)}, [])
     resumo = {"fontes": {}, "pessoas": 0, "niveis": {}, "semantica": []}
     falhas: dict[str, str] = {}
-    com_aceite, ligacao, fechado, apagar, pedidos = None, None, False, set(), set()
-    if cadastro is not None:
+    no_cadastro, ligacao, fechado, apagar, pedidos = None, None, False, set(), set()
+    if cadastro is not None and falha_do_sal:  # sem o sal, nada é pseudonimizado: o cadastro fecha
+        falhas["cadastro"], fechado = falha_do_sal, True
+    elif cadastro is not None:
         try:
-            sal = sal if sal is not None else cadastro_mod.ler_sal()
-            resumo["cadastro"], ligacao, com_aceite, apagar, pedidos = _parte_cadastro(destino, cadastro, sal,
-                                                                                       carregado_em, restrito)
+            resumo["cadastro"], ligacao, no_cadastro, apagar, pedidos = _parte_cadastro(destino, cadastro, sal,
+                                                                                        carregado_em, restrito)
         except tabelas_pessoas.ErroDoDestino:
             raise
         except Exception as e:  # sem cadastro que se leia, nada é coletado nem carregado
@@ -712,6 +929,11 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     # que começou, não terminou e saiu do cadastro deixa o job falho, no fim, depois das outras partes
     resumo["expurgo"] = destino.limpar_pendentes(carregado_em, None if fechado else pedidos)
     custo = None
+    if telemetria is not None and not fechado:
+        try:
+            fontes = fontes_configuracao.montar(telemetria, idioma=idioma)
+        except Exception as e:  # a mensagem pode trazer um caminho do mapeamento: só o tipo
+            falhas["coleta"] = type(e).__name__
     if fontes and not fechado:
         if ligacao is None:
             falhas["coleta"] = "sem cadastro: a coleta não roda"
@@ -745,41 +967,68 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
             raise
         except Exception as e:  # F3: a mensagem da origem pode trazer um caminho ou uma conta; só o tipo
             falhas[FONTE_PRATICA] = type(e).__name__
+    uso_juiz: list = []
+    if cfg["modelo"]["modo"] == "api" and not fechado:  # fase 4: o juiz sem sessão, sobre o que a coleta guardou
+        if restrito is None or ligacao is None:
+            falhas[FONTE_JUIZ] = modelo_mod.texto("job.juiz.sem_restrito", cfg["idioma"])
+        else:
+            try:
+                resumo[FONTE_JUIZ], linhas_juiz, _ = _parte_juiz(
+                    destino, restrito, modelo, cfg, carregado_em, versao, no_cadastro, rejulgar, catalogo_pasta,
+                    usos=gasto["juiz"])
+            except tabelas_pessoas.ErroDoDestino:
+                raise
+            except Exception as e:  # a mensagem pode trazer um trecho mascarado: só o tipo
+                falhas[FONTE_JUIZ], linhas_juiz = type(e).__name__, []
+            # crítica da fase 7: o uso sai da lista que recebe cada chamada, e não do retorno (que some na exceção)
+            uso_juiz = modelo_mod.somar_uso(gasto["juiz"], modelo_juiz.ETAPA)
+            if resumo.get(FONTE_JUIZ, {}).get("falha"):
+                falhas[FONTE_JUIZ] = resumo[FONTE_JUIZ]["falha"]
+            if linhas_juiz:
+                conteudo = b"".join(json.dumps(l, ensure_ascii=False, sort_keys=True).encode("utf-8") + b"\n"
+                                    for l in linhas_juiz)
+                cargas.append((FONTE_JUIZ, tabelas_pessoas.marca_de(conteudo), linhas_juiz, False))
     pessoas: dict[str, str | None] = {}
     textos = {"mascarados": 0, "nulos_por_termo": 0}
+    dias_novos: set = set()  # fase 7: os dias das conversas gravadas nesta rodada (o que libera um mês aberto)
     for fonte, marca, consolidado, substituir in cargas:
         if fechado and fonte != FONTE_SINTETICO:
             continue
         pulada = not reler and destino.ultima_marca(fonte) == marca
-        aceite = None if fonte == FONTE_SINTETICO else com_aceite
-        dados, recusadas = tabelas_pessoas.linhas_da_carga(consolidado, carregado_em, cat, fonte, aceite)
+        escopo = None if fonte == FONTE_SINTETICO else no_cadastro
+        dados, recusadas = tabelas_pessoas.linhas_da_carga(consolidado, carregado_em, cat, fonte, escopo)
+        if not cfg["textos_individuais"]:  # a chave desligada: os dois textos saem nulos antes de qualquer conta
+            textos["desligados"] = textos.get("desligados", 0) + tabelas_pessoas.sem_textos(
+                dados["person_behavior_observation"])
         # D117: os dois textos, de novo pela máscara e pelos termos (os times do cadastro e os da carga)
-        times = {t for t in (com_aceite or {}).values() if t} | \
-            {o["time_id_no_momento"] for o in dados["pessoa_ocorrencia"] if o["time_id_no_momento"]}
-        for k, v in textos_da_ocorrencia(dados["pessoa_ocorrencia"],
+        times = {t for t in (no_cadastro or {}).values() if t} | \
+            {o["team_id_at_time"] for o in dados["person_behavior_observation"] if o["team_id_at_time"]}
+        for k, v in textos_da_ocorrencia(dados["person_behavior_observation"],
                                          descoberta.termos_proibidos(sorted(times), cfg.get("descoberta"))).items():
             textos[k] += v
         # D115: a recusa de um arquivo inteiro da prática, depois das linhas (a chave da recusada é fonte, marca, linha)
-        recusadas += [{"linha": len(consolidado) + i, "motivo": m}
+        recusadas += [{"line": len(consolidado) + i, "reason": m}
                       for i, m in enumerate(recusas_da_fonte.get(fonte, []), 1)]
         # quem pediu para apagar não volta pela entrada, em nenhuma rodada enquanto o pedido estiver no cadastro
         dados = cadastro_mod.sem_as_pessoas(dados, apagar)
         if not substituir and not rejulgar:  # o manual é incremental: o par de versões já carregado não volta
-            ja = destino.julgadas([c["conversa_id"] for c in dados["conversa_julgada"]])
-            repetidas = {c["conversa_id"] for c in dados["conversa_julgada"]
-                         if ja.get(c["conversa_id"]) == (c["versao_juiz"], c["versao_catalogo"])}
-            dados = {t: [l for l in v if l.get("conversa_id") not in repetidas] if t != "pessoa" else v
+            ja = destino.julgadas([c["conversation_id"] for c in dados["judged_conversation"]])
+            repetidas = {c["conversation_id"] for c in dados["judged_conversation"]
+                         if ja.get(c["conversation_id"]) == (c["judge_version"], c["catalog_version"])}
+            dados = {t: [l for l in v if l.get("conversation_id") not in repetidas] if t != "person" else v
                      for t, v in dados.items()}
         if not pulada:
             destino.gravar(fonte, marca, carregado_em, dados, recusadas, substituir=substituir)
+            dias_novos.update(c["day"] for c in dados["judged_conversation"] if c.get("day"))
         motivos: dict[str, int] = {}
         for r in recusadas:
-            motivos[r["motivo"]] = motivos.get(r["motivo"], 0) + 1
+            motivos[r["reason"]] = motivos.get(r["reason"], 0) + 1
         resumo["fontes"][fonte] = {"marca": marca, "pulada": pulada,
-                                   "linhas": len(dados["conversa_julgada"]) + len(dados["pessoa_ocorrencia"]),
+                                   "linhas": len(dados["judged_conversation"])
+                                   + len(dados["person_behavior_observation"]),
                                    "recusadas": len(recusadas), "motivos": motivos}
-        pessoas.update({p["pessoa_id"]: p["time_id"] for p in dados["pessoa"]})
-        pessoas.update({c["pessoa_id"]: c["time_id_no_momento"] for c in dados["conversa_julgada"]})
+        pessoas.update({p["person_id"]: p["team_id"] for p in dados["person"]})
+        pessoas.update({c["person_id"]: c["team_id_at_time"] for c in dados["judged_conversation"]})
     resumo["pessoas"] = len(pessoas)
     if any(textos.values()):
         resumo["textos"] = textos
@@ -792,14 +1041,16 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     vencidos = _reter_textos(destino, cfg, carregado_em)
     if restrito is not None and cadastro is not None and not fechado:  # 3e: o sal e o apagar vêm do cadastro
         try:
-            if apagar:  # pessoas-4: o que foi publicado com quem pediu para apagar sai já, sem esperar rodada
-                resumo["descoberta_republicada"] = descoberta.republicar(restrito, destino, cfg.get("descoberta"), sal)
-            resumo["descoberta"], uso_descoberta = _parte_descoberta(destino, restrito, sal, cat, cfg, carregado_em,
-                                                                     modelo)
+            # fase 7 ("limpar e atrasar"): o apagar não republica a descoberta sozinho (a diferença entre as duas
+            # publicações isolaria a pessoa); a conta sem ela sai na consolidação seguinte, junto com o que ela traz
+            resumo["descoberta"], _ = _parte_descoberta(destino, restrito, sal, cat, cfg, carregado_em, modelo,
+                                                        usos=gasto["descoberta"])
         except tabelas_pessoas.ErroDoDestino:
             raise
         except Exception as e:  # a mensagem pode trazer um trecho mascarado: só o tipo
             falhas["descoberta"] = type(e).__name__
+        # crítica da fase 7: o uso dos passos que responderam conta, mesmo quando um passo depois falha
+        uso_descoberta = modelo_mod.somar_uso(gasto["descoberta"], "descoberta")
     elif linhas_sinteticas and restrito is None and cadastro is None:
         # D118: a descoberta das pessoas fictícias, só num destino sem descoberta de verdade (aa, ponto 5)
         try:
@@ -811,15 +1062,28 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
     vencidos += _reter_textos(destino, cfg, carregado_em)
     if vencidos:
         resumo["textos_vencidos"] = vencidos
+    if not cfg["textos_individuais"]:
+        # a chave desligada depois de a Instalação já ter gravado textos: o que ficou vira nulo, em toda rodada (a
+        # linha fica, com os códigos); com histórico na plataforma, ele some no `limpar_historico`, como na retenção
+        apagados = destino.limpar_textos(tabelas_pessoas.TODOS_OS_TEXTOS)
+        if apagados:
+            resumo["textos_desligados"] = apagados
     try:
         lidas, origem_frentes = (agregados.ler_frentes(frentes, cat)[0], "instalacao") if frentes else ((), None)
-        resumo["agregados"] = _parte_agregados(destino, cat, em, carregado_em, lidas, origem_frentes)
+        resumo["agregados"] = _parte_agregados(destino, cat, em, carregado_em, lidas, origem_frentes,
+                                               sorted(dias_novos), cfg["congela_mes_dias"])
     except tabelas_pessoas.ErroDoDestino:
         raise
     except Exception as e:
         falhas["agregados"] = type(e).__name__
-    usos = list(uso_do_modelo or []) + uso_descoberta  # 3e: a etapa `descoberta` soma ao total do mês
-    resumo["custo"] = _parte_custo(destino, custo, usos or None, precos, cfg, carregado_em, restrito)
+    if destino.guarda_historico:
+        # fase 7: a versão de antes de cada publicação das derivadas (que podia contar quem pediu para apagar) some do
+        # histórico com a retenção, em toda rodada; a limpeza nunca força a retenção a zero
+        destino.limpar_historico(tabelas_pessoas.DERIVADAS_DA_PESSOA)
+        resumo["historico_derivadas"] = len(tabelas_pessoas.DERIVADAS_DA_PESSOA)
+    # 3e e fase 4: as etapas `descoberta` e `juiz` somam ao total do mês
+    usos = list(uso_do_modelo or []) + uso_juiz + uso_descoberta
+    resumo["custo"] = _parte_custo(destino, custo, usos or None, precos, cfg, carregado_em, restrito, gasto)
     resumo["semantica"] = destino.aplicar_semantica(semantica.carregar())
     if falhas:
         resumo["falhas"] = falhas
@@ -833,7 +1097,8 @@ def rodar(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, ca
 
 def conferir_pedido(pedido) -> dict:
     """O pedido da consulta individual, completo: `pessoa_id` (64 hexadecimais), `motivo` (`contestacao_a_pedido`),
-    `pedido_ref`, `tabelas_lidas` (uma lista sem repetição de `TABELAS_CONSULTA`; o nome é o da coluna do registro)
+    `pedido_ref`, `tabelas_lidas` (uma lista sem repetição de `TABELAS_CONSULTA`; vai à coluna `tables_read` do
+    registro)
     e `leitor_ref`. Qualquer falta, ou algo a mais, recusa sem ler; o erro não traz valor."""
     campos = {"pessoa_id", "motivo", "pedido_ref", TABELAS_LIDAS, "leitor_ref"}
     ok = (isinstance(pedido, dict) and set(pedido) == campos
@@ -852,7 +1117,7 @@ def conferir_pedido(pedido) -> dict:
 
 
 def consulta_individual(destino, pedido, restrito, em: str | None = None) -> dict:
-    """Grava o acesso em `capacitacao_acesso_individual_registro` e só então lê; se a gravação falha, não lê. A saída
+    """Grava o acesso em `individual_access_log` e só então lê; se a gravação falha, não lê. A saída
     vai a `<restrito>/consultas/<dia>/<acesso_id>.json`. Devolve {acesso_id, arquivo, linhas: {tabela: n}}."""
     pedido = conferir_pedido(pedido)
     if restrito is None:
@@ -861,10 +1126,10 @@ def consulta_individual(destino, pedido, restrito, em: str | None = None) -> dic
     if contrato.instante_utc(em) is None:
         raise ConsultaRecusada("em deve ser uma data e hora; nada foi lido")
     acesso_id = secrets.token_hex(16)
-    destino.registrar_acesso({"acesso_id": acesso_id, "pessoa_id": pedido["pessoa_id"], "leitor_papel": "enablement",
-                              "leitor_ref": pedido["leitor_ref"], "motivo": pedido["motivo"],
-                              "pedido_ref": pedido["pedido_ref"], TABELAS_LIDAS: ",".join(pedido[TABELAS_LIDAS]),
-                              "em": em})
+    destino.registrar_acesso({"access_id": acesso_id, "person_id": pedido["pessoa_id"], "reader_role": "enablement",
+                              "reader_ref": pedido["leitor_ref"], "reason": pedido["motivo"],
+                              "request_ref": pedido["pedido_ref"], "tables_read": ",".join(pedido[TABELAS_LIDAS]),
+                              "accessed_at": em})
     lido = destino.ler_individual(pedido["pessoa_id"], pedido[TABELAS_LIDAS])
     pasta = Path(restrito) / "consultas" / em[:10] / pedido["pessoa_id"]
     pasta.mkdir(parents=True, exist_ok=True)
@@ -875,9 +1140,29 @@ def consulta_individual(destino, pedido, restrito, em: str | None = None) -> dic
 
 # ------------------------------------------------------------------------------------------------ linha de comando
 
+_DESTINO_LOCAL = re.compile(r"([a-z][a-z0-9_]{0,39}):(.+)", re.S)
+
+
+def destino_local(valor: str):
+    """O destino da linha de comando, `<adaptador>:<arquivo>`: o adaptador de `adaptadores/` que grava num arquivo
+    local (o dublê). O nome do destino fica no adaptador, não aqui."""
+    m = _DESTINO_LOCAL.fullmatch(valor or "")
+    if not m:
+        raise ValueError("o destino é <adaptador>:<arquivo>")
+    import importlib
+    try:
+        modulo = importlib.import_module(f"adaptadores.{m.group(1)}")
+    except ImportError:
+        raise ValueError("o destino não é um adaptador de adaptadores/") from None
+    if not isinstance(getattr(modulo, "Adaptador", None), type) \
+            or not issubclass(modulo.Adaptador, tabelas_pessoas.Destino):
+        raise ValueError("o destino não é um adaptador de adaptadores/")
+    return modulo.Adaptador({"arquivo": m.group(2), "texto_livre": "nao"})
+
+
 def argumentos(argv=None):
-    p = argparse.ArgumentParser(description="Carga local das tabelas de pessoas, no dublê SQLite.")
-    p.add_argument("--sqlite", required=True)
+    p = argparse.ArgumentParser(description="Carga local das tabelas de pessoas, num destino local (o dublê).")
+    p.add_argument("--destino", required=True, help="<adaptador>:<arquivo>, um adaptador de adaptadores/")
     p.add_argument("--sintetico")
     p.add_argument("--entrada")
     p.add_argument("--manual")
@@ -890,9 +1175,8 @@ def argumentos(argv=None):
 
 def main(argv=None) -> int:
     a = argumentos(argv)
-    from adaptadores import sqlite
     try:
-        resumo = rodar(sqlite.Adaptador({"arquivo": a.sqlite, "texto_livre": "nao"}), sintetico_sp=a.sintetico,
+        resumo = rodar(destino_local(a.destino), sintetico_sp=a.sintetico,
                        entrada=a.entrada, manual=a.manual, restrito=a.restrito, em=a.em, catalogo_pasta=a.catalogo,
                        reler=a.reler)
     except (ValueError, OSError, tabelas_pessoas.ErroDoDestino) as e:

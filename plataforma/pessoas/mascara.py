@@ -68,7 +68,7 @@ import unicodedata
 
 from primeiros_nomes import PRIMEIROS_NOMES
 
-VERSAO = "6"  # 6: o `id_longo` (pessoas-2 da auditoria 0.12.2); 5: a regra (B) do 3e-r1
+VERSAO = "7"  # 7: `ferramenta`, `nome` e `agente` mascarados e o `fonte.uuid` de caminho trocado (fase 7); 6: o `id_longo` (pessoas-2 da auditoria 0.12.2); 5: a regra (B) do 3e-r1
 TIPOS = ("credencial", "id_longo", "email", "usuario", "caminho_usuario", "documento", "numero_longo", "nome")
 
 _MAI = "A-ZÀ-ÖØ-Þ"
@@ -434,6 +434,10 @@ class Mascara:
 PROTEGIDOS = {"id", "tipo", "em", "agente", "agent_id", "tool_use_id", "pedido_tool_use_id", "ferramenta", "fonte",
               "etapa", "via", "mostrado", "nome", "widget", "cortado", "fim_do_turno", "decisao", "anexos", "do_stop",
               "multipla", "outro", "tokens_entrada", "tokens_saida", "tokens_cache_lido", "turnos"}
+# os protegidos que são nomes vindos de fora (a ferramenta, a skill, o agente): passam pela máscara depois do texto;
+# o nome de ferramenta comum (`Read`, `mcp__servidor__acao`) não tem o que trocar e volta igual
+IDENTIFICADORES = ("ferramenta", "nome", "agente")
+UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
 def _textos(valor, saida: list) -> None:
@@ -469,10 +473,22 @@ def mascarar_conversa(linhas: list[dict], nomes=None) -> list[dict]:
     _textos(saida[0].get("avisos") if saida else [], textos)
     for t in textos:
         m.aprender(t)
+    refs: dict[str, str] = {}
     for ev in saida[1:]:
         for k in list(ev):
             if k not in PROTEGIDOS:
                 ev[k] = _aplicar(ev[k], m)
+        # crítica da fase 7: o nome da ferramenta, da skill e do agente vem da telemetria e pode trazer um e-mail, um
+        # número ou um nome da lista ('mcp__<servidor>__', a skill que a pessoa criou). Passa pela máscara; o nome que
+        # ela não muda (o das ferramentas do perfil, o do condutor) fica como veio
+        for k in IDENTIFICADORES:
+            if isinstance(ev.get(k), str):
+                ev[k] = m.texto(ev[k])
+        # o `fonte.uuid` da telemetria é a referência ao arquivo de origem (`<caminho>:<linha>`), que pode ter o e-mail
+        # no caminho: vira um número por conversa (o mesmo registro, o mesmo número). O UUID de uma transcrição fica
+        fonte = ev.get("fonte")
+        if isinstance(fonte, dict) and isinstance(fonte.get("uuid"), str) and not UUID.fullmatch(fonte["uuid"]):
+            fonte["uuid"] = refs.setdefault(fonte["uuid"], f"ref-{len(refs) + 1}")
     if saida:
         cab = saida[0]
         cab["avisos"] = _aplicar(cab.get("avisos") or [], m)

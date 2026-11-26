@@ -23,6 +23,7 @@ import agregados  # noqa: E402
 import catalogo  # noqa: E402
 import painel  # noqa: E402
 import tabelas_pessoas as tp  # noqa: E402
+import textos  # noqa: E402
 from fontes import sintetico  # noqa: E402
 
 AGORA = "2026-12-01T06:00:00Z"
@@ -93,6 +94,33 @@ class APagina(unittest.TestCase):
             self.assertNotIn(proibido, script)
 
 
+class OsTextos(unittest.TestCase):
+    """Crítica da fase 7: os nomes das dimensões são os mesmos nos dois painéis e no `CATALOGO.md`, e o `painel.py` não
+    tem texto de saída solto (vem do `textos/pt.json`, `painel_empresa.*`)."""
+
+    def test_as_dimensoes_com_o_nome_dos_dois_paineis(self):
+        sec = textos.secao("painel")
+        cat = (PESSOAS / "catalogo" / "CATALOGO.md").read_text(encoding="utf-8")
+        for d, nome in painel.DIMENSAO.items():
+            self.assertEqual(nome["pt"], sec[f"dim_{d}"])
+            self.assertIn(f"| **{d.capitalize()}** | {nome['pt']} |", cat)
+        self.assertEqual(painel.DIMENSAO["descrever"]["pt"], "Pedir bem")
+        for antigo in ("Descrever", "Verificar", "Responder"):
+            self.assertNotIn(antigo, json.dumps(painel.DIMENSAO, ensure_ascii=False))
+
+    def test_nenhum_texto_solto_no_codigo(self):
+        """O `L(pt, en)` só leva dado ou nome da configuração, nunca uma frase literal (o `T` lê o `textos`)."""
+        fonte = (PESSOAS / "painel.py").read_text(encoding="utf-8")
+        literais = re.findall(r"""\bL\(\s*f?["']""", fonte)
+        self.assertEqual(literais, [], "texto de saída solto no painel.py: use T(<chave>) e o textos/pt.json")
+        chaves = set(re.findall(r"""\bT\(\s*f?["']([\w.]+)""", fonte))
+        self.assertTrue(chaves)
+        pt = textos.carregar("pt")
+        for c in chaves:
+            if "{" not in c and not c.endswith("."):
+                self.assertIn("painel_empresa." + c, pt)
+
+
 class OsDados(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -108,8 +136,7 @@ class OsDados(unittest.TestCase):
         for f in [self.d["faixa"]] + [v["faixa"] for v in self.d["vistas"]]:
             self.assertIn("Não é proficiência testada nem valor de negócio", f["pt"])
             self.assertIn("capacitar, nunca para avaliar", f["pt"])
-            self.assertIn("not tested proficiency nor business value", f["en"])
-            self.assertIn("never for evaluating", f["en"])
+            self.assertEqual(f["en"], textos.texto("painel_empresa.faixa", "en"))  # o en cai no pt sem o en.json
         self.assertIn("vista(v)", APagina.MODELO)
         self.assertIn("t(v.faixa)", APagina.MODELO)
 
@@ -152,14 +179,14 @@ class OsDados(unittest.TestCase):
     def test_nada_de_pessoa(self):
         texto = json.dumps(self.d, ensure_ascii=False)
         self.assertIsNone(HEX64.search(texto))
-        self.assertNotIn("pessoa_id", chaves(self.d))
+        self.assertEqual({"pessoa_id", "person_id"} & chaves(self.d), set())
         self.assertNotIn("ficticia-", texto)
 
     def test_v4_tres_faixas_e_os_niveis_3_e_4(self):
         v4 = vista(self.d, "v4")
         self.assertEqual([c["pt"] for c in v4["colunas"][:3]], ["Nível 1", "2 ou mais", "Sem evidência"])
         self.assertIn("O catálogo de hoje não alcança os níveis 3 e 4", " ".join(n["pt"] for n in v4["notas"]))
-        self.assertIn("does not reach levels 3 and 4", " ".join(n["en"] for n in v4["notas"]))
+        self.assertIn(painel.SEM_3_E_4, v4["notas"])
         for l in v4["linhas"]:
             self.assertEqual(len(l["celulas"]), 4)
 
@@ -177,8 +204,9 @@ class OsDados(unittest.TestCase):
                   "times": {"time-ficticio-1": {"pt": "Time Um", "en": "Team One"}}}
         d = painel.dados(self.agg, CAT_MEDIDO, config, MES)
         self.assertIn("Em Time Um, a maior trava é acesso", d["topo"][1]["pt"])
-        self.assertIn("In Team One", d["topo"][1]["en"])
-        self.assertRegex(d["topo"][2]["pt"], r"^Sugestão: a oficina de \w+ para .+ \(a lacuna maior em \w+\)\.$")
+        self.assertIn("Team One", d["topo"][1]["en"])  # o nome do time vem na língua de cada lado
+        self.assertNotIn("Time Um", d["topo"][1]["en"])
+        self.assertRegex(d["topo"][2]["pt"], r"^Sugestão: a oficina de \w+ para .+ \(a lacuna maior em .+\)\.$")
         self.assertNotRegex(d["topo"][2]["pt"], r"pontos|%|de cada")  # sem número de efeito no topo (crítica C17)
         self.assertIn("acesso", [c["texto"]["pt"] for l in vista(d, "v5")["linhas"] for c in l["celulas"]])
 
@@ -229,29 +257,29 @@ class Tendencia(unittest.TestCase):
     def test_a_etiqueta_vem_das_conversas_da_janela(self):
         ind = individuais()
         hoje = CAT_MEDIDO[0]["versao_catalogo"]
-        versoes = lambda i: {l["versao_catalogo"] for l in agregados.calcular(i, CAT_MEDIDO, MES, AGORA)[
-            "capacitacao_pratica"]}
+        versoes = lambda i: {l["catalog_version"] for l in agregados.calcular(i, CAT_MEDIDO, MES, AGORA)[
+            "company_behavior_practice"]}
         self.assertEqual(versoes(ind), {hoje})
-        conversas = sorted(ind["conversa_julgada"], key=lambda c: str(c["dia"]))
+        conversas = sorted(ind["judged_conversation"], key=lambda c: str(c["day"]))
         # uma conversa de antes da janela, julgada com outra versão, não muda a etiqueta
         fora = copy.deepcopy(ind)
-        fora["conversa_julgada"] = [dict(conversas[0], conversa_id="fora", dia="2026-01-01",
-                                         versao_catalogo="0" * 12)] + conversas
+        fora["judged_conversation"] = [dict(conversas[0], conversation_id="fora", day="2026-01-01",
+                                            catalog_version="0" * 12)] + conversas
         self.assertEqual(versoes(fora), {hoje})
         # uma da janela, sim: o mês sai misto
         dentro = copy.deepcopy(ind)
-        dentro["conversa_julgada"] = [dict(conversas[-1], versao_catalogo="0" * 12)] + conversas[:-1]
+        dentro["judged_conversation"] = [dict(conversas[-1], catalog_version="0" * 12)] + conversas[:-1]
         self.assertEqual(versoes(dentro), {agregados.MISTA})
         # e toda a janela numa versão antiga leva a etiqueta dela, não a de hoje
         antiga = copy.deepcopy(ind)
-        antiga["conversa_julgada"] = [dict(c, versao_catalogo="0" * 12) for c in conversas]
+        antiga["judged_conversation"] = [dict(c, catalog_version="0" * 12) for c in conversas]
         self.assertEqual(versoes(antiga), {"0" * 12})
 
     def test_v3_le_o_mes_de_3_meses_antes(self):
         agg = tabelas()
-        antes = [{**l, "mes_ref": "2026-08-31", "taxa_pessoas": max(0, l["taxa_pessoas"] - 20)}
-                 for l in agg["capacitacao_pratica"] if not l["suprimida"]]
-        tabs = {**agg, "capacitacao_pratica": agg["capacitacao_pratica"] + antes}
+        antes = [{**l, "month": "2026-08-31", "practice_rate": max(0, l["practice_rate"] - 20)}
+                 for l in agg["company_behavior_practice"] if not l["suppressed"]]
+        tabs = {**agg, "company_behavior_practice": agg["company_behavior_practice"] + antes}
         d = painel.dados(tabs, CAT_MEDIDO, {}, MES)
         tendencias = {l["celulas"][4]["texto"]["pt"] for l in vista(d, "v3")["linhas"]}
         self.assertIn("subiu", tendencias)
@@ -261,16 +289,19 @@ class Frentes(unittest.TestCase):
     """O Δ da frente e o dos times de comparação, calculados no código (V6)."""
 
     def tabs(self, frentes):
+        """As tabelas como o painel as lê, com os nomes em inglês (o `celula` dá os nomes de dentro do painel)."""
+        para_fora = {v: k for k, v in painel.DE_VOLTA.items()}
         pratica = [celula("time", "time-a", "verificar", "2026-07-31", 40),
                    celula("time", "time-a", "verificar", "2026-10-31", 60),
                    celula("time", "time-b", "verificar", "2026-07-31", 30),
                    celula("time", "time-b", "verificar", "2026-10-31", 35),
                    celula("time", "time-c", "verificar", "2026-07-31", None),
                    celula("time", "time-c", "verificar", "2026-10-31", 50)]
-        linhas = [{"frente_id": f["frente_id"], "time_id": t, "tipo": "workshop", "alvo_tipo": f["alvo_tipo"],
-                   "alvo": f["alvo"], "inicio": f["inicio"], "fim": f["fim"], "situacao": "concluida",
-                   "origem": None, "gravado_em": AGORA} for f in frentes for t in f["times"]]
-        return {"capacitacao_pratica": pratica, "capacitacao_frente": linhas}
+        linhas = [{"focus_id": f["frente_id"], "team_id": t, "focus_type": "workshop", "target_type": f["alvo_tipo"],
+                   "target": f["alvo"], "starts_on": f["inicio"], "ends_on": f["fim"], "status": "concluida",
+                   "origin": None, "written_at": AGORA} for f in frentes for t in f["times"]]
+        return {"company_behavior_practice": [{para_fora.get(k, k): v for k, v in l.items()} for l in pratica],
+                "company_training_focus": linhas}
 
     def test_delta_com_comparacao(self):
         f = {"frente_id": "oficina", "alvo_tipo": "dimensao", "alvo": "verificar", "times": ["time-a"],

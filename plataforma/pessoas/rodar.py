@@ -14,7 +14,7 @@ Privacidade (D85; crítica da 7a, P1 e P2):
 
 Uso:
   python -I rodar.py selecionar --raiz <projects> --saida <fase1-local> --proibidos <json> --sal <arquivo>
-                                [--excluir-pasta <pasta>]... [--de-pasta <pasta>]... [--aceite R2-2026-11-18]
+                                [--excluir-pasta <pasta>]... [--de-pasta <pasta>]...
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 if str(AQUI) not in sys.path:
     sys.path.insert(0, str(AQUI))
-_MEDIDOR = AQUI.parents[1] / "ferramentas" / "juiz_medidor"
+_MEDIDOR = AQUI.parents[1] / "medidor"
 if str(_MEDIDOR) not in sys.path:
     sys.path.insert(0, str(_MEDIDOR))
 
@@ -40,9 +40,9 @@ import extrator  # noqa: E402
 import juiz_pessoas as jp  # noqa: E402
 import mascara  # noqa: E402
 import medidor_pessoas as mp  # noqa: E402
+import modelo_juiz as mj  # noqa: E402
 import relatorio  # noqa: E402
 
-ACEITE_DA_FASE_1 = "R2-2026-11-18"
 INTERATIVA = "cli"
 COMANDO_BEP = re.compile(r"<command-name>\s*/bep:[a-z]")
 
@@ -146,7 +146,7 @@ def diagnosticar_parada(conversa: list[dict], proibidos: dict) -> dict:
     return {"por_categoria": por_categoria, "no_enxuto": mascara.conferir(jp.enxugar(conversa[1:], True), proibidos)}
 
 
-def preparar_uma(arquivo: Path, proibidos: dict, aceite: str, numeros: list | None = None,
+def preparar_uma(arquivo: Path, proibidos: dict, numeros: list | None = None,
                  paradas: list | None = None) -> tuple[list[dict] | None, str, str | None]:
     """(o `conversa/2` mascarado e enxuto, "gravada", o id cru da sessão) ou (None, o motivo, None). A conferência vale
     sobre o que o juiz lê (`jp.enxugar` com os trechos); a conversa inteira não é gravada. O id cru só serve ao
@@ -162,8 +162,8 @@ def preparar_uma(arquivo: Path, proibidos: dict, aceite: str, numeros: list | No
         sessao = bruta["cabecalho"]["chave"]["sessao_claude"]
         linhas = [bruta["cabecalho"]] + bruta["eventos"]
         fonte = {"tipo": "conversa_pronta", "adaptador": "arquivo", "versao_adaptador": extrator.VERSAO}
-        conversa = contrato.converter_1_2(linhas, {"bep": "sim", "degrau": None, "aceite_ref": aceite,
-                                                   "fonte": fonte, "superficie": "code"})
+        conversa = contrato.converter_1_2(linhas, {"bep": "sim", "degrau": None, "fonte": fonte,
+                                                   "superficie": "code"})
         antes = conversa
         inteira = mascara.mascarar_conversa(conversa, nomes=proibidos["nomes"])
         # decisão da orquestradora: grava e confere o que o juiz lê, a versão enxuta com os trechos
@@ -182,7 +182,7 @@ def preparar_uma(arquivo: Path, proibidos: dict, aceite: str, numeros: list | No
 
 
 def selecionar(raiz: Path | None, saida: Path, proibidos: dict, sal: bytes, excluir_pastas: list[Path],
-               de_pastas: list[Path], aceite: str = ACEITE_DA_FASE_1, numeros: list | None = None,
+               de_pastas: list[Path], numeros: list | None = None,
                paradas: list | None = None) -> Counter:
     """A contagem por motivo. Grava só o mascarado e conferido, pelo `conversa_id` (HMAC). Os números da máscara de
     cada conversa gravada vão a `numeros`, e o diagnóstico de cada parada a `paradas`, na ordem, sem o nome dela."""
@@ -198,7 +198,7 @@ def selecionar(raiz: Path | None, saida: Path, proibidos: dict, sal: bytes, excl
         if not interativa:
             conta["simuladas_fora"] += 1
             continue
-        conversa, motivo, sessao = preparar_uma(arq, proibidos, aceite, numeros, paradas)
+        conversa, motivo, sessao = preparar_uma(arq, proibidos, numeros, paradas)
         conta[motivo] += 1
         if conversa is not None:
             contrato.gravar_jsonl(conversa, saida / "conversas" / f"{contrato.conversa_id(sessao, sal)}.jsonl")
@@ -277,89 +277,28 @@ def consolidar_todas(saida: Path, fechar: bool = False, sem_segunda: str | None 
 
 # ------------------------------------------------------------------------------------------------ exportar
 
-# D117: o veredito que o código dá (sem julgamento do modelo) leva uma justificativa fixa, e nenhuma evidência
-JUSTIFICATIVA_DO_CODIGO = {
-    "sem_gatilho": "Sem gatilho: a dimensão deste comportamento não apareceu na conversa; o código marcou, sem juiz.",
-    "desacordo": "Desacordo: a segunda leitura não confirmou a primeira; o código marcou, sem veredito.",
-}
-
-
-def _cortar(texto, teto: int):
-    """O texto sem espaço nas pontas e até `teto` caracteres (o corte termina em reticências); vazio vira None."""
-    if not isinstance(texto, str) or not texto.strip():
-        return None
-    t = texto.strip()
-    return t if len(t) <= teto else t[:teto - 1].rstrip() + "…"
-
-
-def textos_do_julgamento(P: Path) -> dict[tuple[str, int], tuple]:
-    """D117: {(behavior, n): (evidencia, justificativa)} da P, relidos dos julgamentos da primeira leitura (os que o
-    `consolidar` usa), na mesma junção dele (`jp._juntar`: uma ocorrência por ato, o veredito dobrado, `n` na ordem
-    do ato). A evidência é a primeira citação da ocorrência que dá o veredito (no `false`, o ato da pessoa), já
-    conferida no evento pelo `validar_item`; a justificativa, o `achado` do behavior. O `resultado.json` fica sem
-    texto (P4: no modo da sessão, ele mora na pasta do projeto); só a rodada, com a conversa mascarada, exporta."""
-    ctx = jp._ler_json(P / jp.ARQ_CONTEXTO)
-    textos = {}
-    for d in ctx["dossies"]:
-        arq = P / d / jp.ARQ_JULGAMENTO
-        if not arq.is_file():
-            continue
-        for item in jp._ler_json(arq).get("julgamentos", []):
-            grupos: dict[str, list[dict]] = {}
-            for oc in item.get("ocorrencias", []):
-                grupos.setdefault(jp._chave_do_ato(oc), []).append(oc)
-            for n, ocs in enumerate(grupos.values(), 1):
-                v = jp.juiz.dobrar([o["veredito"] for o in ocs])
-                principal = next(o for o in ocs if o["veredito"] == v)
-                cits = principal.get("citacoes") or [{}]
-                textos[(item["comportamento"], n)] = (
-                    _cortar(cits[0].get("trecho_literal"), contrato.EVIDENCIA_MAXIMA),
-                    _cortar(item.get("achado"), contrato.JUSTIFICATIVA_MAXIMA))
-    return textos
-
-
-def _textos_da_ocorrencia(o: dict, textos: dict) -> dict:
-    """Os dois campos D117 de uma ocorrência do resultado (só os que não são nulos)."""
-    if o["julgado_por"] == "codigo":
-        ev, ju = None, JUSTIFICATIVA_DO_CODIGO.get(o["motivo_na"])
-    else:
-        ev, ju = textos.get((o["behavior"], o["n"]), (None, None))
-    return {k: v for k, v in (("evidencia", ev), ("justificativa", ju)) if v is not None}
+# D117: a evidência e a justificativa de cada ocorrência, e o consolidado de uma P, moram no `modelo_juiz.py`, o
+# mesmo caminho do juiz sem sessão (fase 4); aqui ficam os nomes de antes
+JUSTIFICATIVA_DO_CODIGO = mj.JUSTIFICATIVA_DO_CODIGO
+_cortar = mj._cortar
+textos_do_julgamento = mj.textos_do_julgamento
+_textos_da_ocorrencia = mj._textos_da_ocorrencia
 
 
 def exportar(saida: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
-    """O `consolidado-pessoa/1` de todas as P consolidadas de `saida`: a linha da conversa e só as ocorrências
-    confirmadas, com o texto só na evidência e na justificativa (D117; a conversa já veio mascarada). O nome de cada P é o `conversa_id` (o HMAC); a que não for um HMAC, ou não estiver
-    completa, fica fora.
+    """O `consolidado-pessoa/1` de todas as P consolidadas de `saida` (`modelo_juiz.linhas_da_pasta`, uma por P): a
+    linha da conversa e só as ocorrências confirmadas, com o texto só na evidência e na justificativa (D117; a conversa
+    já veio mascarada). O nome de cada P é o `conversa_id` (o HMAC); a que não for um HMAC, ou não estiver completa,
+    fica fora.
 
     3e-r1 (decisão C da orquestradora): o resultado consolidado com `sem_segunda` é só de medição e nunca carrega; o
     exportar o recusa inteiro, e nada vai para as tabelas nem para o painel."""
     linhas = []
     for P in mp._pastas_p(saida):
-        if not contrato.HEX64.match(P.name) or not (P / jp.ARQ_RESULTADO).is_file():
-            continue
-        ctx, res = jp._ler_json(P / jp.ARQ_CONTEXTO), jp._ler_json(P / jp.ARQ_RESULTADO)
-        if res.get("sem_segunda"):
-            raise SystemExit(SEM_SEGUNDA_NAO_CARREGA)
-        if not res["completo"]:
-            continue
-        base = {"esquema": contrato.ESQUEMA_CONSOLIDADO, "conversa_id": P.name, "pessoa_id": pessoa_id}
-        conversa = {**base, "tipo": "conversa", "aceite_ref": ctx["aceite_ref"], "superficie": ctx["superficie"],
-                    "fonte_tipo": ctx["fonte_tipo"], "adaptador": ctx["adaptador"],
-                    "contexto_bep": ctx["contexto"]["bep"], "degrau": ctx["contexto"]["degrau"],
-                    "eventos": ctx["eventos"], "dimensoes_com_gatilho": [d for d in jp.DIMENSOES if ctx["gatilhos"][d]],
-                    "julgado_em": julgado_em, "dia": ctx["dia"], "versao_catalogo": res["versao_catalogo"],
-                    "versao_juiz": res["versao_juiz"], "juizes": res["juizes"], "estado": "julgada"}
-        for k in ("nivel_fonte", "idioma"):
-            if ctx.get(k):
-                conversa[k] = ctx[k]
-        linhas.append(conversa)
-        textos = textos_do_julgamento(P)
-        for o in res["ocorrencias"]:
-            if o["confirmada"]:
-                linhas.append({**base, "tipo": "ocorrencia", **{k: o[k] for k in (
-                    "behavior", "dimensao", "n", "veredito", "motivo_na", "clausula_id", "ref", "etapa", "conduzida",
-                    "confirmada", "julgado_por")}, **_textos_da_ocorrencia(o, textos)})
+        try:
+            linhas += mj.linhas_da_pasta(P, pessoa_id, julgado_em)
+        except mj.SemSegunda:
+            raise SystemExit(SEM_SEGUNDA_NAO_CARREGA) from None
     erros = contrato.validar_consolidado(linhas)
     if erros:
         raise SystemExit(f"o consolidado não passou no contrato ({len(erros)} erro(s)); nada foi gravado")
@@ -467,7 +406,6 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--saida", type=Path, required=True)
     s.add_argument("--proibidos", type=Path, required=True)
     s.add_argument("--sal", type=Path, required=True)
-    s.add_argument("--aceite", default=ACEITE_DA_FASE_1)
     a = ap.parse_args(argv)
     if a.comando == "selecionar":
         if not a.raiz and not a.de_pasta:
@@ -475,7 +413,7 @@ def main(argv: list[str] | None = None) -> int:
         numeros: list = []
         paradas: list = []
         conta = selecionar(a.raiz, a.saida, ler_proibidos(a.proibidos), ler_sal(a.sal), a.excluir_pasta,
-                           a.de_pasta, a.aceite, numeros, paradas)
+                           a.de_pasta, numeros, paradas)
         for motivo in sorted(conta):
             print(f"{motivo}: {conta[motivo]}")
         for i, n in enumerate(numeros, 1):  # R5-2: só números, sem o nome da conversa

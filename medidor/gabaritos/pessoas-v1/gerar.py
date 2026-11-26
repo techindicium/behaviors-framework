@@ -10,8 +10,8 @@ Os 2 casos por behavior separados para a prova saem por código, pelo hash do id
 marcados (`prova: true`). O pedido do juiz não é ajustado olhando para eles.
 
 Uso (a partir da raiz do repositório):
-  python -I ferramentas/juiz_medidor/gabaritos/pessoas-v1/gerar.py           # regrava conversas/ e gabarito.json
-  python -I ferramentas/juiz_medidor/gabaritos/pessoas-v1/gerar.py --conferir # só confere que o gravado é o gerado
+  python -I medidor/gabaritos/pessoas-v1/gerar.py           # regrava conversas/ e gabarito.json
+  python -I medidor/gabaritos/pessoas-v1/gerar.py --conferir # só confere que o gravado é o gerado
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-RAIZ = AQUI.parents[3]
+RAIZ = AQUI.parents[2]
 sys.path.insert(0, str(RAIZ / "plataforma" / "pessoas"))
 
 import catalogo  # noqa: E402
@@ -522,9 +522,9 @@ def gerar() -> tuple[dict, dict[str, list[dict]]]:
     conversas, itens = {}, []
     for caso in CASOS:
         c1, de_turno = montar(caso)
-        c2 = contrato.converter_1_2(c1, {"bep": "nao", "degrau": None, "aceite_ref": "sintetico", "superficie":
-                                         "sintetico", "fonte": {"tipo": "sintetico", "adaptador": "sintetico",
-                                                                "versao_adaptador": "1"}})
+        c2 = contrato.converter_1_2(c1, {"bep": "nao", "degrau": None, "superficie": "sintetico",
+                                         "fonte": {"tipo": "sintetico", "adaptador": "sintetico",
+                                                   "versao_adaptador": "1"}})
         conversas[caso["id"]] = mascara.mascarar_conversa(c2, nomes=NOMES)
         comp = comps[caso["behavior"]]
         ato = de_turno[caso["ato"]] if "ato" in caso else None
@@ -543,7 +543,21 @@ def gerar() -> tuple[dict, dict[str, list[dict]]]:
                  "\"Fora daqui\" para o confere, depois do \"Fora de escopo\" (os limites:<n> de antes não mudam). "
                  "Os itens \"Não é daqui\" ficam fora desta versão (vão à versao_descoberta) e o juiz não os vê "
                  "(texto_citavel). Os rótulos continuam valendo. A máscara 6 (pessoas-2 da auditoria 0.12.2, o "
-                 "id_longo) só muda o cabeçalho das conversas: nenhum texto destes casos tem id longo.",
+                 "id_longo) só muda o cabeçalho das conversas: nenhum texto destes casos tem id longo. De "
+                 "666c907b65c1 a 693704dcc6e4, na extração do repositório: só a referência a uma pasta que não "
+                 "existe, na seção dos filtros do confere-antes; os rótulos continuam valendo. De 693704dcc6e4 a "
+                 "58f86448e65f, os títulos dos dez behaviors (pt e en) ficaram mais simples (decisão do produto, "
+                 "2026-11-25): só o cabeçalho de cada BEHAVIOR.md, a coluna do título no CATALOGO.md e o "
+                 "titulos_en.json; os ids, as regras e os rótulos continuam valendo. De 58f86448e65f a "
+                 "a5e0e0d35eb0, na crítica da fase 7 (\"só as regras\", decisão do dono do produto): a versão "
+                 "passou a olhar só o que muda o julgamento (a seção das regras comuns do CATALOGO.md e cada "
+                 "BEHAVIOR.md sem o título), e não mais os títulos, o titulos_en.json nem as tabelas do "
+                 "CATALOGO.md; nenhum texto de regra mudou, e os rótulos continuam valendo. De a5e0e0d35eb0 a "
+                 "dddbd75e623b, nas tabelas em inglês (decisão do dono do produto, 2026-11-25): só os nomes das "
+                 "tabelas citados nas regras (behavior_catalog e person_behavior_observation.guided); os "
+                 "rótulos continuam valendo. A máscara 7 (fase 7: `ferramenta`, `nome` e `agente` mascarados, "
+                 "o `fonte.uuid` de caminho trocado) só muda o cabeçalho das conversas; os rótulos continuam "
+                 "valendo.",
          "casos": itens}
     return g, conversas
 

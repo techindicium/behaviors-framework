@@ -1,9 +1,10 @@
 """M26, frente 1a: o catálogo de behaviors de pessoas (`pessoas-v1`) em `plataforma/pessoas/`
 (construcao-pmo/marcos/M26/1a-escopo.md; D76, D82, D84).
 
-Os 10 passam no validador estrutural da conduta (menos o lugar da pasta) e no validador próprio dos valores fechados;
-a distribuição é a da régua; o texto citável corta em `## Calibração`; a marca `conduzida` lê os campos fechados; o
-catálogo da conduta e o de pessoas não se veem; a pasta se acha nas duas árvores.
+Os 10 passam no validador do formato (menos o lugar da pasta) e no validador próprio dos valores fechados; a
+distribuição é a da régua; o texto citável corta em `## Calibração`; a marca `conduzida` lê os campos fechados; a pasta
+se acha nas duas árvores (o repositório e o pacote de quem consome o módulo). D119: a separação dos catálogos de
+conduta e de pessoas é conferida no BEP, que tem os dois.
 """
 
 from __future__ import annotations
@@ -17,14 +18,14 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from apoio import PLUGIN, RAIZ
+from apoio import RAIZ
 
 PESSOAS = RAIZ / "plataforma" / "pessoas"
-SCRIPTS = PLUGIN / "skills" / "revisar-conduta" / "scripts"
+VALIDADOR = RAIZ / "referencias" / "agent-behavior" / "validador" / "validar_behaviors.py"
 sys.path.insert(0, str(PESSOAS))
 
 import catalogo  # noqa: E402
-import juiz  # noqa: E402
+import juiz_comum  # noqa: E402
 
 PASTA = PESSOAS / "catalogo"
 DEZ = (
@@ -54,8 +55,8 @@ class OsDezPassam(unittest.TestCase):
         self.assertEqual({c["estado"] for c in comps}, {"em_calibracao"})
         self.assertEqual(catalogo.validar(), [])
 
-    def test_validador_estrutural_da_conduta_so_reclama_do_lugar(self):
-        self.assertIs(catalogo.vb, juiz.vb)  # o validar_behaviors.py da conduta, sem cópia
+    def test_validador_do_formato_so_reclama_do_lugar(self):
+        self.assertIs(catalogo.vb, juiz_comum.vb)  # um validador só, o de referencias/agent-behavior/validador/
         for nome in DEZ:
             with self.subTest(nome):
                 codigos = {c for c, _ in catalogo.vb.validar_diretorio(PASTA / nome)}
@@ -125,8 +126,8 @@ class ValoresFechados(unittest.TestCase):
                 self.assertEqual(comps["pessoa-descreve-o-pedido"]["gabarito"], marca)
                 self.assertIsNone(comps["pessoa-aponta-o-erro"]["gabarito"])
                 linha = next(l for l in catalogo.linhas_comportamento_catalogo(pasta)
-                             if l["comportamento"] == "pessoa-descreve-o-pedido")
-                self.assertEqual((linha["estado_medicao"], linha["gabarito"]), ("medido", marca))
+                             if l["behavior"] == "pessoa-descreve-o-pedido")
+                self.assertEqual((linha["measurement_status"], linha["gold_set"]), ("medido", marca))
 
     def test_chave_desconhecida_nao_ecoa_o_valor(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -180,8 +181,6 @@ class TextoCitavel(unittest.TestCase):
                 self.assertNotIn("## Calibração", citavel)
                 self.assertNotIn("Positivo de referência", citavel)
                 self.assertNotIn("## Ligação com o estudo", citavel)
-                # o mesmo corte do texto da regra do juiz de conduta
-                self.assertNotIn("Positivo de referência", juiz.texto_da_regra(Path(c["arquivo"])))
 
 
 class Conduzida(unittest.TestCase):
@@ -228,20 +227,6 @@ class Conduzida(unittest.TestCase):
                 catalogo.conduzida(self.comps["pessoa-descreve-o-pedido"], bep, 1, 1)
 
 
-class CatalogosSeparados(unittest.TestCase):
-    def test_a_conduta_nao_ve_os_de_pessoas(self):
-        comps, _ = juiz.carregar_comportamentos(juiz.CATALOGO_PADRAO, None)
-        nomes_conduta = {c["nome"] for c in comps}
-        self.assertTrue(nomes_conduta)
-        self.assertFalse({n for n in nomes_conduta if n.startswith("pessoa-")})
-        self.assertFalse(nomes_conduta & set(DEZ))
-
-    def test_pessoas_nao_ve_os_da_conduta(self):
-        nomes = {c["name"] for c in catalogo.carregar()}
-        self.assertEqual(nomes, set(DEZ))
-        self.assertNotEqual(catalogo.achar_pasta().resolve(), juiz.CATALOGO_PADRAO.resolve())
-
-
 class AcharPasta(unittest.TestCase):
     def test_parametro_vence(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -258,9 +243,10 @@ class AcharPasta(unittest.TestCase):
         (raiz / ".claude-plugin").mkdir()
         ferr = raiz / "ferramentas"
         ferr.mkdir()
-        shutil.copy2(PESSOAS / "catalogo.py", ferr / "catalogo.py")
-        for nome in ("juiz.py", "validar_behaviors.py", "checar_projeto.py"):
-            shutil.copy2(SCRIPTS / nome, ferr / nome)
+        # D119: o pacote leva o catalogo.py, o juiz_comum.py e o validador, vizinhos; nada do juiz de conduta
+        for nome in ("catalogo.py", "juiz_comum.py"):
+            shutil.copy2(PESSOAS / nome, ferr / nome)
+        shutil.copy2(VALIDADOR, ferr / "validar_behaviors.py")
         if com_catalogo:
             shutil.copytree(PASTA, raiz / ".agents" / "pessoas")
         return ferr / "catalogo.py"
@@ -282,34 +268,35 @@ class AcharPasta(unittest.TestCase):
 
 
 class LinhasDaTabela(unittest.TestCase):
-    COLUNAS = {"comportamento", "versao_catalogo", "titulo_pt", "titulo_en", "dimensao", "nivel_esperado",
-               "pilar_estudo", "origem", "contexto", "conduzido_etapas", "conduzido_degraus", "forca_grau",
-               "forca_origem", "forca_tipo", "ponte_log", "estado_medicao", "gabarito", "medido_em"}
+    COLUNAS = {"behavior", "catalog_version", "title_pt", "title_en", "dimension", "expected_level",
+               "study_pillar", "origin", "context", "guided_steps", "guided_rungs", "evidence_grade",
+               "evidence_source", "evidence_type", "log_visibility", "measurement_status", "gold_set", "measured_on"}
 
     def test_colunas_e_valores(self):
-        linhas = {l["comportamento"]: l for l in catalogo.linhas_comportamento_catalogo()}
+        linhas = {l["behavior"]: l for l in catalogo.linhas_comportamento_catalogo()}
         self.assertEqual(set(linhas), set(DEZ))
         for l in linhas.values():
             self.assertEqual(set(l), self.COLUNAS)
-            self.assertEqual(l["origem"], "core")
-            self.assertTrue(l["titulo_en"])
-            self.assertIsNone(l["medido_em"])
-            self.assertIsNone(l["gabarito"])
-            self.assertEqual(l["estado_medicao"], "em_calibracao")
-            self.assertIsInstance(l["nivel_esperado"], int)
-            self.assertIsInstance(l["conduzido_etapas"], str)
-            self.assertIsInstance(l["conduzido_degraus"], str)
-            self.assertTrue(l["titulo_pt"])
-        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["conduzido_etapas"], "1,2")
-        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["conduzido_degraus"], "todos")
-        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["titulo_pt"], "Descreve o pedido")
-        self.assertEqual(linhas["pessoa-aponta-o-erro"]["conduzido_etapas"], "")
-        self.assertEqual(len({l["versao_catalogo"] for l in linhas.values()}), 1)
-        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["titulo_en"], "Describes the request")
+            self.assertEqual(l["origin"], "core")
+            self.assertTrue(l["title_en"])
+            self.assertIsNone(l["measured_on"])
+            self.assertIsNone(l["gold_set"])
+            self.assertEqual(l["measurement_status"], "em_calibracao")
+            self.assertIsInstance(l["expected_level"], int)
+            self.assertIsInstance(l["guided_steps"], str)
+            self.assertIsInstance(l["guided_rungs"], str)
+            self.assertTrue(l["title_pt"])
+        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["guided_steps"], "1,2")
+        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["guided_rungs"], "todos")
+        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["title_pt"], "Explica bem o que quer")
+        self.assertEqual(linhas["pessoa-aponta-o-erro"]["guided_steps"], "")
+        self.assertEqual(len({l["catalog_version"] for l in linhas.values()}), 1)
+        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["title_en"], "Explains clearly what they want")
 
 
 class TitulosEn(unittest.TestCase):
-    """3c: o `titulo_en` vem do `titulos_en.json`, um para cada behavior, e entra na versão do catálogo."""
+    """3c: o `titulo_en` vem do `titulos_en.json`, um para cada behavior. Desde a crítica da fase 7 ("só as regras",
+    decisão do dono do produto), ele não entra na versão do catálogo: trocar um título não manda julgar de novo."""
 
     def test_um_para_cada_behavior(self):
         self.assertEqual({c["name"]: bool(c["titulo_en"]) for c in catalogo.carregar()}, {n: True for n in DEZ})
@@ -328,12 +315,12 @@ class TitulosEn(unittest.TestCase):
             arq.unlink()
             self.assertTrue(any("falta o arquivo" in e for e in catalogo.validar(pasta)))
 
-    def test_entra_na_versao(self):
+    def test_nao_entra_na_versao(self):
         original = catalogo.versao_catalogo()
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
-            _trocar(pasta / catalogo.ARQUIVO_TITULOS_EN, "Points out the error", "Points out the mistake")
-            self.assertNotEqual(catalogo.versao_catalogo(pasta), original)
+            _trocar(pasta / catalogo.ARQUIVO_TITULOS_EN, "Flags when the AI gets it wrong", "Flags when the AI is wrong")
+            self.assertEqual(catalogo.versao_catalogo(pasta), original)
             self.assertEqual(catalogo.validar(pasta), [])
 
 
@@ -348,7 +335,23 @@ class Versao(unittest.TestCase):
             arq.write_bytes(arq.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
             self.assertEqual(catalogo.versao_catalogo(pasta), original)
             self.assertEqual(catalogo.validar(pasta), [])  # o checkout em CRLF também valida
-            _trocar(arq, "# Aponta o erro", "# Aponta o erro visto")
+            _trocar(arq, "# Avisa quando a IA erra", "# Avisa quando a IA erra de novo")
+            self.assertEqual(catalogo.versao_catalogo(pasta), original)  # o título não é regra (crítica da fase 7)
+            _trocar(arq, "o assistente troca um número", "o assistente muda um número")
+            self.assertNotEqual(catalogo.versao_catalogo(pasta), original)
+
+    def test_so_as_regras_mudam_a_versao(self):
+        """Crítica da fase 7 ("só as regras", decisão do dono do produto): no `CATALOGO.md`, só a seção das regras
+        comuns entra na versão. Trocar o título na tabela ou o nome de uma dimensão não muda a versão (a tendência do
+        painel não some e o job não julga tudo de novo); trocar uma regra muda."""
+        original = catalogo.versao_catalogo()
+        with tempfile.TemporaryDirectory() as tmp:
+            pasta = _copia(Path(tmp))
+            cat = pasta / "CATALOGO.md"
+            _trocar(cat, "| Avisa quando a IA erra |", "| Aponta o erro da IA |")
+            _trocar(cat, "| Conferir |", "| Conferir de outro jeito |")
+            self.assertEqual(catalogo.versao_catalogo(pasta), original)
+            _trocar(cat, "5. **Acerto por sorte continua `false`:**", "5. **Acerto por sorte vira `na`:**")
             self.assertNotEqual(catalogo.versao_catalogo(pasta), original)
 
     def test_n2_o_nao_e_daqui_nao_refaz_o_juiz(self):

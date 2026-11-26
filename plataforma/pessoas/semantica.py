@@ -1,13 +1,14 @@
 """A camada semântica das tabelas de pessoas (M26, frente 1c; D64, D-P23): lê os três arquivos de `semantica/`, no
 formato `semantica/1`, e confere que cada tabela de `tabelas_pessoas.TABELAS` está descrita por inteiro.
 
-- `individuais.json`: as tabelas com uma linha por pessoa ou por ato dela (`pessoa`, `conversa_julgada`,
-  `pessoa_ocorrencia`, `pessoa_nivel_observado`);
-- `agregados.json`: as tabelas sem pessoa: `comportamento_catalogo` e os quatro agregados da empresa;
+- `individuais.json`: as tabelas com uma linha por pessoa ou por ato dela (`person`, `judged_conversation`,
+  `person_behavior_observation`, `person_level`);
+- `agregados.json`: as tabelas sem pessoa: `behavior_catalog` e os quatro agregados da empresa;
 - `controle.json`: as cinco tabelas de controle (a carga, as recusadas, o registro da exclusão, o do acesso individual
   e o custo);
-- `descoberta.json`: o que o time de enablement lê da descoberta (`descoberta_candidato`, `descoberta_variante`). A
-  `descoberta_ocorrencia`, individual, fica em `individuais.json` (E1 da 7a na 3e).
+- `descoberta.json`: o que o time de enablement lê da descoberta (`new_behavior` e `new_behavior_variation`, que
+  desde a junção de 2026-11-25 tem a descrição e a contagem de cada variação, a única daqui com medida e com o `en`
+  preenchido). A `new_behavior_observation`, individual, fica em `individuais.json` (E1 da 7a na 3e).
 
 O formato é o de `plataforma/tabelas/semantica.json` (descrição, grão, chave, relações, dimensões e cada coluna com
 descrição, formato, valores fechados e de onde vem; textos em `pt` e `en`; a coluna que é medida leva `"medida": true`

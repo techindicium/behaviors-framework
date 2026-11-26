@@ -1,9 +1,11 @@
 """A fonte "telemetria" (M26, frente 3a; arquitetura §2.2): as conversas pela ferramenta de monitoramento.
 
-Usa um adaptador de `plataforma/monitoramento/` (a interface agnóstica da D55), que, além de `buscar_registros`, saiba
+O job a monta pela configuração (`fontes/configuracao.py`: o adaptador e, no genérico, o mapeamento). Usa um adaptador
+de `plataforma/monitoramento/` (a interface agnóstica da D55), que, além de `buscar_registros`, saiba
 listar as sessões de um usuário: `listar_sessoes_do_usuario(identidade, inicio, fim)` devolve
-`[{sessao, identidade, superficie, inicio, fim}]`. A listagem é uma chamada por identidade, só das que têm aceite: o
-filtro é na própria fonte (`FILTRA_POR_USUARIO = "sim"`). Sem essa operação, a fonte recusa. O dono de cada sessão vem
+`[{sessao, identidade, superficie, inicio, fim}]`. A listagem é uma chamada por identidade, só das do cadastro: o
+filtro é na própria fonte (`FILTRA_POR_USUARIO = "sim"`). A sessão que volta em mais de uma identidade (a mesma pessoa
+pelo e-mail e pela conta) sai uma vez só. Sem essa operação, a fonte recusa. O dono de cada sessão vem
 do monitor e tem de ser a identidade pedida: sem dono, a sessão fica fora; com outro, a coleta para.
 
 A conversa vem do `monitoramento.interface.buscar_conversa`, em `conversa/1` (o cabeçalho e os eventos). A credencial
@@ -39,7 +41,9 @@ class Adaptador(Fonte):
     FILTRA_POR_USUARIO = "sim"
 
     def __init__(self, monitor):
+        # fase 3: a listagem da base da interface só recusa; vale a do adaptador
         if not callable(getattr(monitor, "listar_sessoes_do_usuario", None)) \
+                or not _monitoramento().lista_por_usuario(monitor) \
                 or not callable(getattr(monitor, "buscar_registros", None)):
             raise FonteRecusada("o adaptador de monitoramento não lista as sessões por usuário: sem isso, a fonte "
                                 "entregaria a conversa de todos")
@@ -52,7 +56,7 @@ class Adaptador(Fonte):
             raise FonteRecusada("a fonte telemetria precisa da janela com início e fim")
         mon = _monitoramento()
         ini, fim = mon.ler_hora(janela["inicio"], "início da janela"), mon.ler_hora(janela["fim"], "fim da janela")
-        saida = []
+        saida, vistas = [], set()
         for identidade in identidades or []:
             sessoes = self._monitor.listar_sessoes_do_usuario(identidade, ini, fim)
             if not isinstance(sessoes, list):
@@ -64,12 +68,20 @@ class Adaptador(Fonte):
                 # (o núcleo a deixa fora e conta) e não pode ser buscada; com outro dono, o filtro falhou
                 dono = s.get("identidade")
                 if not isinstance(dono, str) or not dono.strip():
+                    if s["sessao"] in vistas:
+                        continue
+                    vistas.add(s["sessao"])
                     saida.append({"sessao": s["sessao"], "identidade": None, "superficie": s.get("superficie"),
                                   "inicio": s.get("inicio"), "fim": s.get("fim")})
                     continue
                 if _chave(dono) != _chave(identidade):
                     raise FonteRecusada("o monitor devolveu, na listagem de uma pessoa, uma sessão de outra: a "
                                         "coleta para")
+                # crítica da fase 7: a pessoa com outras identidades (o e-mail e a conta) tem a mesma sessão nas
+                # duas listagens; ela sai uma vez só (o núcleo também tira a duplicata, para toda fonte)
+                if s["sessao"] in vistas:
+                    continue
+                vistas.add(s["sessao"])
                 # a busca cobre a sessão inteira, também a parte fora da janela pedida
                 s_ini = mon.ler_hora(s["inicio"], "início da sessão") if s.get("inicio") else ini
                 s_fim = mon.ler_hora(s["fim"], "fim da sessão") if s.get("fim") else fim
@@ -81,7 +93,7 @@ class Adaptador(Fonte):
     def buscar_conversa(self, sessao: str) -> list[dict]:
         """O `conversa/1` de uma sessão já listada: o cabeçalho na linha 1 e os eventos."""
         if sessao not in self._sessoes:
-            raise FonteRecusada("sessão não listada: liste as sessões das identidades com aceite antes de buscar")
+            raise FonteRecusada("sessão não listada: liste as sessões das identidades do cadastro antes de buscar")
         ini, fim, superficie = self._sessoes[sessao]
         r = _monitoramento().buscar_conversa(self._monitor, sessao, ini, fim, superficie)
         return [r["cabecalho"], *r["eventos"]]

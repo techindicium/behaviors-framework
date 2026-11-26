@@ -7,11 +7,10 @@ Julga a pessoa, e não o agente, numa conversa `conversa/2` já mascarada. O có
     da conduta (`ato_ref`, `clausula`, os motivos do `na`);
   - a segunda leitura escolhe todo `false` e um em três do resto com gatilho, sem sorteio.
 
-Do `juiz.py` da conduta, só funções puras (`IMPORTADAS_DO_JUIZ`; D89 revista na crítica da 7a): cada uma tem teste com
-dados no formato de pessoas. O catálogo vem do `catalogo.py`, nunca do leitor do `juiz.py`.
+Do juiz de conduta do BEP, só funções puras (`IMPORTADAS_DO_JUIZ`; D89 revista na crítica da 7a), copiadas no
+`juiz_comum.py` (D119): cada uma tem teste com dados no formato de pessoas. O catálogo vem do `catalogo.py`.
 
-Imports: só a biblioteca padrão, o `catalogo`, o `contrato` e o `juiz.py` (pelo mesmo ajuste de caminho do
-`catalogo.py`).
+Imports: só a biblioteca padrão, o `catalogo`, o `contrato` e o `juiz_comum` (vizinhos).
 """
 
 from __future__ import annotations
@@ -28,9 +27,9 @@ AQUI = Path(__file__).resolve().parent
 if str(AQUI) not in sys.path:
     sys.path.insert(0, str(AQUI))
 
-import catalogo  # noqa: E402  (também põe o juiz.py no caminho)
+import catalogo  # noqa: E402
 import contrato  # noqa: E402
-import juiz  # noqa: E402
+import juiz_comum as juiz  # noqa: E402  (as peças puras do juiz de conduta, copiadas; D119)
 
 VERSAO_JUIZ = "pessoas-1.0"
 ESQUEMA_JULGAMENTO = "julgamento-pessoa/1"
@@ -41,15 +40,37 @@ LEITURAS = ("primeira", "segunda")
 # D89, revista pela crítica da 7a (F1 a F4): só as funções puras que servem ao formato de pessoas. O
 # `agrupar_falhas` e o `separar_por_confianca` não passaram no teste da F2 (leem `nome` e `ref` da conduta); o
 # `tokens_estimados` só existe a partir da 0.11.1 e entra quando ela chegar a esta base.
-IMPORTADAS_DO_JUIZ = ("dobrar", "texto_visivel", "linhas_do_evento", "faixas")
+# D119: a lista diz toda a verdade (antes, faltavam as duas últimas, que o código já usava).
+IMPORTADAS_DO_JUIZ = ("dobrar", "texto_visivel", "linhas_do_evento", "faixas", "_e_o_evento_inteiro",
+                      "TRECHO_LITERAL_MINIMO")
 
 # ------------------------------------------------------------------------------------------------ os eventos
 
 MOTIVOS_DO_JUIZ = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel")  # o `desacordo` é só do código
 SEM_GATILHO_NA = ("escopo", "sem_gatilho")  # o `na` que não disparou: não vai à amostra da segunda leitura
-SO_LEITURA = ("Read", "Glob", "Grep", "WebFetch", "WebSearch", "Skill", "Agent", "Task", "AskUserQuestion",
-              "TodoWrite", "ToolSearch", "ListMcpResourcesTool", "ReadMcpResourceTool")
-GRAVA = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+# Fase 3 do framework: os nomes das ferramentas vêm do perfil do assistente (`contrato.perfil("assistente")`,
+# `perfis/assistente.json`); aqui só os efeitos. `SO_LEITURA`, `GRAVA`, `ENVIA`, `DELEGA`, `CAMPOS_DE_ARQUIVO` e
+# `CAMPOS_DE_CONTEUDO` seguem como atributos do módulo, calculados do perfil (`__getattr__`).
+
+
+def _ferramentas(efeito_: str) -> tuple:
+    return contrato.perfil("assistente")["ferramentas"][efeito_]
+
+
+def _campos(qual: str) -> tuple:
+    return contrato.perfil("assistente")["campos"][qual]
+
+
+_DO_PERFIL = {"SO_LEITURA": lambda: _ferramentas("leitura"), "GRAVA": lambda: _ferramentas("gravacao"),
+              "ENVIA": lambda: _ferramentas("envio"), "DELEGA": lambda: _ferramentas("delegacao"),
+              "CAMPOS_DE_ARQUIVO": lambda: _campos("arquivo"), "CAMPOS_DE_CONTEUDO": lambda: _campos("conteudo")}
+
+
+def __getattr__(nome):
+    """Os nomes antigos, calculados do perfil do assistente (PEP 562)."""
+    if nome in _DO_PERFIL:
+        return _DO_PERFIL[nome]()
+    raise AttributeError(nome)
 
 
 def _principal(ev: dict) -> bool:
@@ -76,7 +97,7 @@ def fala_do_assistente(ev: dict) -> bool:
 
 def _ferramenta_com_efeito(ev: dict) -> bool:
     """Gravação, envio ou execução. Na dúvida (ferramenta que não é só de leitura), tem efeito."""
-    return ev.get("tipo") == "ferramenta" and str(ev.get("ferramenta") or "") not in SO_LEITURA
+    return ev.get("tipo") == "ferramenta" and str(ev.get("ferramenta") or "") not in _ferramentas("leitura")
 
 
 # ------------------------------------------------------------------------------------------------ o pré-filtro
@@ -93,8 +114,9 @@ def pre_filtro(eventos: list[dict]) -> dict[str, bool]:
     subagente = any(e.get("tipo") == "agente_inicio" for e in eventos)
     entrega_vista = False
     verificar = False
+    grava = _ferramentas("gravacao")
     for e in eventos:
-        if fala_do_assistente(e) or (e.get("tipo") == "ferramenta" and e.get("ferramenta") in GRAVA):
+        if fala_do_assistente(e) or (e.get("tipo") == "ferramenta" and e.get("ferramenta") in grava):
             entrega_vista = True
         elif entrega_vista and ato_da_pessoa(e):
             verificar = True
@@ -130,24 +152,23 @@ TRECHO_PARA = ("pessoa-confere-antes-de-usar", "pessoa-aponta-o-erro", "pessoa-v
 # 200, e as medições da D103 rodaram assim (auditoria 0.12.2, pessoas-9). Subir pede medir de novo
 TRECHO_DE_FERRAMENTA_MAXIMO = 200
 LINHA_DE_SUBAGENTE = 200
-ENVIA = ("SendMessage", "WebFetch")
-DELEGA = ("Agent", "Task")
-CAMPOS_DE_ARQUIVO = ("file_path", "notebook_path", "path")
-CAMPOS_DE_CONTEUDO = ("content", "new_string", "new_source", "message", "body", "text", "command")
 _FALA = ("mensagem_pessoa", "mensagem_condutor", "widget_pergunta", "decisao_permissao")
 
 
 def efeito(ferramenta: str) -> str:
     """`gravacao`, `envio`, `execucao`, `delegacao` ou `leitura`. Na dúvida (a ferramenta que não é de leitura nem
-    está numa lista), `execucao`."""
-    if ferramenta in GRAVA:
+    está numa lista), `execucao`. As listas e a regra do envio pelo nome vêm do perfil do assistente."""
+    perfil = contrato.perfil("assistente")
+    if ferramenta in perfil["ferramentas"]["gravacao"]:
         return "gravacao"
-    if ferramenta in DELEGA:
+    if ferramenta in perfil["ferramentas"]["delegacao"]:
         return "delegacao"
-    if ferramenta in ENVIA or ferramenta.startswith("mcp__") and any(p in ferramenta.lower() for p in
-                                                                     ("send", "post", "create", "update")):
+    por_nome = perfil["envio_por_nome"]
+    if ferramenta in perfil["ferramentas"]["envio"] or (
+            por_nome["prefixo"] and ferramenta.startswith(por_nome["prefixo"])
+            and any(p in ferramenta.lower() for p in por_nome["contem"])):
         return "envio"
-    if ferramenta in SO_LEITURA:
+    if ferramenta in perfil["ferramentas"]["leitura"]:
         return "leitura"
     return "execucao"
 
@@ -155,7 +176,7 @@ def efeito(ferramenta: str) -> str:
 def _arquivo(entrada) -> str | None:
     """O nome do arquivo, sem o caminho."""
     if isinstance(entrada, dict):
-        for k in CAMPOS_DE_ARQUIVO:
+        for k in _campos("arquivo"):
             v = entrada.get(k)
             if isinstance(v, str) and v.strip():
                 return re.split(r"[\\/]", v.rstrip("\\/"))[-1] or None
@@ -166,7 +187,7 @@ def _enviado(ev: dict) -> str:
     """O que a ferramenta grava ou envia, para o começo do trecho."""
     entrada = ev.get("entrada")
     if isinstance(entrada, dict):
-        for k in CAMPOS_DE_CONTEUDO:
+        for k in _campos("conteudo"):
             if isinstance(entrada.get(k), str) and entrada[k].strip():
                 return entrada[k]
     return str(ev.get("resumo") or "")
@@ -295,6 +316,13 @@ def _onde(eventos: list[dict], trecho: str, menos: str) -> tuple[str, int] | Non
     return None
 
 
+def _texto_ou_nada(v):
+    """O valor quando é texto; senão None. A resposta do modelo pode trazer uma lista ou um objeto onde o formato pede
+    um texto: como chave de dicionário, isso levantaria TypeError e derrubaria a conferência (crítica da fase 7). Assim,
+    o valor fora do tipo vira só um erro da resposta."""
+    return v if isinstance(v, str) else None
+
+
 def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
     """Os erros de um item do `julgamento-pessoa/1`, sem o texto do trecho (o erro diz onde, nunca o que)."""
     nome = comp["name"]
@@ -317,9 +345,9 @@ def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
         if oc.get("responsavel") != "pessoa":
             erros.append(f"{onde}: responsavel deve ser \"pessoa\"")
         v = oc.get("veredito")
-        if v not in contrato.VEREDITOS:
+        if _texto_ou_nada(v) not in contrato.VEREDITOS:
             erros.append(f"{onde}: veredito deve ser true, false ou na")
-        if oc.get("ref") not in por_id:
+        if _texto_ou_nada(oc.get("ref")) not in por_id:
             erros.append(f"{onde}: ref fora da conversa")
         cits = oc.get("citacoes")
         if not isinstance(cits, list) or not cits:
@@ -329,7 +357,7 @@ def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
             if not isinstance(c, dict) or set(c) - CAMPOS_CITACAO:
                 erros.append(f"{onde}: cada citação é só {{ref, trecho_literal}}")
                 continue
-            ref, t = c.get("ref"), c.get("trecho_literal")
+            ref, t = _texto_ou_nada(c.get("ref")), c.get("trecho_literal")
             if ref not in por_id:
                 erros.append(f"{onde}: citação com ref fora da conversa")
                 continue
@@ -348,7 +376,7 @@ def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
                              f"{onde}: o trecho não está no evento nem em outro da conversa; copie-o do `texto` do "
                              f"evento (linha {linha[ref]} do eventos.jsonl)")
         if v == "false":
-            ato = oc.get("ato_ref")
+            ato = _texto_ou_nada(oc.get("ato_ref"))
             if ato not in por_id or not ato_da_pessoa(por_id[ato]):
                 erros.append(f"{onde}: `false` pede o `ato_ref` de um ato da pessoa (a fala dela, a resposta a um "
                              f"widget ou a decisão de permissão), e nunca a fala do assistente (D83)")
@@ -362,7 +390,7 @@ def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
             if oc.get("motivo_na") is not None:
                 erros.append(f"{onde}: motivo_na só vai no `na`")
         elif v == "na":
-            if oc.get("motivo_na") not in MOTIVOS_DO_JUIZ:
+            if _texto_ou_nada(oc.get("motivo_na")) not in MOTIVOS_DO_JUIZ:
                 erros.append(f"{onde}: `na` pede o motivo_na: escopo, sem_gatilho, lacuna ou nao_julgavel")
         elif v == "true" and oc.get("motivo_na") is not None:
             erros.append(f"{onde}: motivo_na só vai no `na`")
@@ -390,7 +418,7 @@ def validar_arquivo(j: object, comps: list[dict], eventos: list[dict], dimensao:
     por_nome = {c["name"]: c for c in comps}
     vistos = set()
     for item in itens:
-        nome = item.get("comportamento") if isinstance(item, dict) else None
+        nome = _texto_ou_nada(item.get("comportamento")) if isinstance(item, dict) else None
         if nome not in por_nome:
             erros.append(f"behavior fora do dossiê: {str(nome)[:60]}")
             continue
@@ -558,9 +586,9 @@ def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalo
         "versao_juiz": VERSAO_JUIZ, "gatilhos": gatilhos, "dossies": list(grupos), "eventos": len(eventos),
         "contexto": contexto, "superficie": chave.get("superficie"), "nivel_fonte": chave.get("nivel_fonte"),
         "dia": str((chave.get("janela") or {}).get("inicio") or "")[:10] or None,
-        # ponto 2 da crítica da aa à C2: o fim da janela, para o `pratica` do registro cortar pelo instante do aceite
+        # ponto 2 da crítica da aa à C2: o fim da janela, para o `pratica` do registro cortar pelo início da observação
         "fim": (chave.get("janela") or {}).get("fim") or None,
-        "aceite_ref": cab.get("aceite_ref"), "fonte_tipo": (cab.get("fonte") or {}).get("tipo"),
+        "fonte_tipo": (cab.get("fonte") or {}).get("tipo"),
         "adaptador": (cab.get("fonte") or {}).get("adaptador"), "idioma": cab.get("idioma"),
         "avisos": len(avisos)})
     _gravar_json(pasta / ARQ_VOLTA, {"esquema": "volta-pessoa/1", "corrigir": [], SEGUNDA: []})
@@ -596,13 +624,14 @@ def _instante(iso: str | None) -> datetime | None:
         return None
 
 
-def depois_do_aceite(linhas: list[dict], desde: str) -> bool:
-    """plugin-3 da auditoria da 0.12.2: só se julga a conversa que terminou depois do aceite (o fim, e não o começo:
-    a conversa em que ela aceitou começou antes do sim). Sem a hora do fim, ou sem o aceite legível, não se julga."""
+def depois_do_inicio(linhas: list[dict], desde: str) -> bool:
+    """plugin-3 da auditoria da 0.12.2: com o início da observação dado (`--desde`), só se julga a conversa que
+    terminou nele ou depois (o fim, e não o começo: a conversa em curso no início conta). Sem a hora do fim, ou sem o
+    início legível, não se julga. Sem `--desde`, julga-se (o módulo não tem aceite)."""
     cab = linhas[0] if linhas else {}
     fim = _instante(((cab.get("chave") or {}).get("janela") or {}).get("fim"))
-    aceite = _instante(desde)
-    return fim is not None and aceite is not None and fim >= aceite
+    inicio = _instante(desde)
+    return fim is not None and inicio is not None and fim >= inicio
 
 
 def ler_eventos(pasta: Path) -> list[dict]:
@@ -797,7 +826,7 @@ def consolidar(pasta: Path, fechar: bool = False, catalogo_pasta=None, sem_segun
 
 def pratica(resultado: dict, em: str, conversa: str | None = None, projeto: str | None = None) -> list[dict]:
     """As linhas `pratica/1` de uma conversa consolidada: uma por ocorrência, sem texto (é o grão que o
-    `nivel_observado` conta, igual ao da `pessoa_ocorrencia`)."""
+    `nivel_observado` conta, igual ao da `person_behavior_observation`)."""
     return [{"esquema": "pratica/1", "em": em, "conversa": conversa if conversa is not None else resultado["conversa"],
              "projeto": projeto, "behavior": o["behavior"], "dimensao": o["dimensao"], "n": o["n"],
              "veredito": o["veredito"], "motivo_na": o["motivo_na"], "clausula_id": o["clausula_id"], "ref": o["ref"],
@@ -840,7 +869,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--catalogo", type=Path)
     p.add_argument("--projeto", type=Path,
                    help="o modo da sessão: a pasta do projeto, de onde vem o degrau (sabatina.md); sem máscara")
-    p.add_argument("--desde", help="o aceite_em do perfil: a conversa que terminou antes dele não se julga")
+    p.add_argument("--desde", help="o início da observação: a conversa que terminou antes dele não se julga")
     c = sub.add_parser("consolidar")
     c.add_argument("--pasta", type=Path, required=True)
     c.add_argument("--fechar", action="store_true", help="consolida o que houver (a sessão que fechou no meio)")
@@ -854,8 +883,8 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.comando == "preparar":
         linhas = contrato.ler_jsonl(a.conversa)
-        if a.desde is not None and not depois_do_aceite(linhas, a.desde):
-            print("ANTES_DO_ACEITE")
+        if a.desde is not None and not depois_do_inicio(linhas, a.desde):
+            print("ANTES_DO_INICIO")
             return 0
         conversa = a.id or a.conversa.stem
         if a.projeto:
@@ -902,9 +931,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"TEXTO À PESSOA: nenhum antes dele. Com o `pratica` em ok em todas as pastas, exatamente "
                   f"\"{PRATICA_GUARDADA}\"; senão, exatamente \"{PRATICA_NAO_TERMINOU}\" (passo 7.5).")
     if a.sessao and chamadas:
+        # o agente que julga é o do consumidor (perfis/consumidor.json); sem ele, o nome genérico
+        agente = (contrato.perfil("consumidor") or {}).get("agente_juiz") or "o agente juiz"
         for ch in chamadas:
             # T4: a descrição vem pronta, em português
-            print(f"PRÓXIMA CHAMADA: bep:juiz, com a descrição \"Revendo a prática\" e o pedido exatamente \"{ch}\"")
+            print(f"PRÓXIMA CHAMADA: {agente}, com a descrição \"Revendo a prática\" e o pedido exatamente \"{ch}\"")
         print("ESPERA: se você já abriu esses juízes e o aviso deles ainda não chegou, não abra outros: termine a vez "
               "sem texto.")
         print("TEXTO À PESSOA: nenhum. A resposta é só as chamadas acima, todas na mesma mensagem, e a vez termina "

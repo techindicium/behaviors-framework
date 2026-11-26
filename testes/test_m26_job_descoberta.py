@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest import mock
 
 import test_m26_descoberta as td  # os dublês da descoberta (conversas, padrões e as respostas dos três agentes)
-from test_m26_job import SAL, Cadastro, aceite, sem_rede
+from test_m26_job import SAL, Cadastro, pessoa, sem_rede
 
 import contrato  # noqa: E402  (o test_m26_job já pôs plataforma/pessoas no caminho)
 import descoberta as d  # noqa: E402
@@ -65,7 +65,7 @@ class Base(unittest.TestCase):
 
     def rodar(self, cadastro=None, **k):
         k.setdefault("carregado_em", AGORA)
-        cadastro = cadastro or Cadastro(*(aceite(p) for p in PESSOAS))
+        cadastro = cadastro or Cadastro(*(pessoa(p) for p in PESSOAS))
         return job.rodar(self.destino(), em=EM, sal=SAL, restrito=self.restrito, cadastro=cadastro, **k)
 
     def rodada(self) -> Path:
@@ -122,7 +122,7 @@ class AVezNaAmostra(Base):
         self.assertFalse((base / job.MARCA_DA_DESCOBERTA).exists())
 
 
-class ApagarRepublica(Base):
+class ApagarNaoRepublica(Base):
     def consolidar(self):
         self.rodar()
         for etapa in d.ETAPAS:
@@ -131,20 +131,24 @@ class ApagarRepublica(Base):
                 return
         self.fail("a rodada não consolidou")
 
-    def test_o_apagar_tira_da_descoberta_publicada_sem_rodada_nova(self):
-        """pessoas-4 da auditoria 0.12.2: numa carga sem conversa nova, o pedido de apagar já tira da descoberta
-        publicada o que vinha de quem pediu; sem pedido, a carga não mexe nela."""
+    def test_o_apagar_tira_as_ocorrencias_mas_nao_republica_a_descoberta(self):
+        """Fase 7 ("limpar e atrasar", no lugar do pessoas-4 da auditoria 0.12.2): o pedido de apagar tira na hora a
+        `new_behavior_observation` de quem pediu (a individual), mas não republica a descoberta: a diferença entre as duas
+        publicações isolaria a pessoa. A conta sem ela sai na consolidação seguinte (`publicar` recontando das
+        ocorrências, no `test_d122_descoberta_forma`), e o histórico das derivadas é limpo no apagar e em toda
+        rodada (`test_m26_job.Expurgo`)."""
         self.consolidar()
         antes = self.destino().descoberta_do_enablement()
-        self.assertTrue(antes["descoberta_candidato"])
+        self.assertTrue(antes["new_behavior"])
+        self.assertTrue(self.destino().ocorrencias_descoberta())
         r = self.rodar(carregado_em="2026-12-01T09:00:00Z")
-        self.assertNotIn("descoberta_republicada", r)
         self.assertEqual(self.destino().descoberta_do_enablement(), antes)
-        todos = Cadastro(*(aceite(p, "revogado", "2026-12-01", apagar=True) for p in PESSOAS))
+        todos = Cadastro(*(pessoa(p, apagar="2026-12-01") for p in PESSOAS))
         r = self.rodar(cadastro=todos, carregado_em="2026-12-02T09:00:00Z")
-        self.assertIn("descoberta_republicada", r)
-        depois = self.destino().descoberta_do_enablement()
-        self.assertEqual((depois["descoberta_candidato"], depois["descoberta_variante"]), ([], []))
+        self.assertEqual(r["cadastro"]["pedidos_de_apagar_executados"], len(PESSOAS))
+        self.assertNotIn("descoberta_republicada", r)
+        self.assertEqual(self.destino().ocorrencias_descoberta(), [])
+        self.assertEqual(self.destino().descoberta_do_enablement(), antes)
 
 
 class ConsolidaUmaVez(Base):
@@ -234,7 +238,7 @@ class Manual(Base):
         consolidada = r["descoberta"]["consolidada"]
         self.assertEqual((consolidada["classes"]["novo"], consolidada["juntados_na_rodada"]), (2, 3))
         self.assertFalse(self.rodada().exists())  # a rodada (texto mascarado) sai
-        candidatos = self.destino().descoberta_do_enablement()["descoberta_candidato"]
+        candidatos = self.destino().descoberta_do_enablement()["new_behavior"]
         self.assertTrue(candidatos)
         # a conversa que já foi à amostra não volta
         self.assertEqual(self.rodar(carregado_em="2026-12-07T09:00:00Z")["descoberta"], {"passo": "sem_conversa_nova"})
@@ -274,8 +278,8 @@ class Manual(Base):
     def test_o_apagar_descarta_a_rodada_aberta(self):
         self.rodar()
         self.assertTrue(self.rodada().exists())
-        pedido = Cadastro(*(aceite(p) for p in PESSOAS[1:]),
-                          aceite(PESSOAS[0], "revogado", "2026-11-30", apagar=True))
+        pedido = Cadastro(*(pessoa(p) for p in PESSOAS[1:]),
+                          pessoa(PESSOAS[0], apagar="2026-11-30"))
         r = self.rodar(cadastro=pedido, carregado_em="2026-12-01T09:00:00Z")
         self.assertEqual(r["cadastro"]["rodadas_da_descoberta_descartadas"], 1)
         self.assertFalse(self.rodada().exists())
@@ -335,7 +339,7 @@ class Manual(Base):
         r = job.rodar(self.destino(), em=EM, sal=SAL, restrito=self.restrito, carregado_em=AGORA)
         self.assertNotIn("descoberta", r)
         r = job.rodar(self.destino(), em=EM, sal=SAL, restrito=None, carregado_em=AGORA,
-                      cadastro=Cadastro(*(aceite(p) for p in PESSOAS)))
+                      cadastro=Cadastro(*(pessoa(p) for p in PESSOAS)))
         self.assertNotIn("descoberta", r)
         self.assertFalse((self.restrito / "descoberta").exists())
 
@@ -344,7 +348,7 @@ class Automatico(Base):
     def test_numa_carga_so_e_o_uso_vai_ao_custo_na_etapa_descoberta(self):
         transporte = mock.Mock()
 
-        def enviar(_c, _s, pedido):  # um modelo só para as quatro etapas: a etapa sai do caminho do pedido
+        def enviar(_c, _s, pedido, esquema=None):  # um modelo só para as quatro etapas: a etapa sai do caminho
             for etapa in d.ETAPAS:
                 if f"/{etapa}/" in self._ultimo.replace("\\", "/"):
                     break

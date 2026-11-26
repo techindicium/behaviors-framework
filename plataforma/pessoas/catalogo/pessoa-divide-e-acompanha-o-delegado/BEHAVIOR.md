@@ -20,7 +20,7 @@ metadata:
   estado: em_calibracao
 ---
 
-# Divide e acompanha o trabalho delegado
+# Acompanha tarefas longas por etapas
 
 **Intenção:** com agentes, o assistente faz muita coisa sem a pessoa olhar, e um erro na primeira etapa contamina as outras. Quem delega bem divide o trabalho, aprova o caminho antes e revisa nos pontos certos. O comportamento dispara quando a pessoa pede um trabalho com **três ou mais etapas ou entregas distintas** (ou que dispara agentes ou uma tarefa longa em segundo plano).
 

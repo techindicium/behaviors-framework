@@ -1,15 +1,15 @@
 {
  "esquema": "titulos-en/1",
  "titulos": {
-  "pessoa-aponta-o-erro": "Points out the error",
-  "pessoa-confere-antes-de-usar": "Checks before using",
-  "pessoa-descreve-o-pedido": "Describes the request",
-  "pessoa-divide-e-acompanha-o-delegado": "Splits and follows up on delegated work",
-  "pessoa-orienta-a-correcao": "Guides the correction",
-  "pessoa-pede-o-porque-quando-quer-aprender": "Asks why when wanting to learn",
-  "pessoa-protege-dado-sensivel": "Protects sensitive data",
-  "pessoa-reaproveita-o-que-repete": "Reuses what repeats",
-  "pessoa-testa-o-que-vai-reusar": "Tests what will be reused",
-  "pessoa-ve-antes-de-mandar-agir": "Looks before telling it to act"
+  "pessoa-aponta-o-erro": "Flags when the AI gets it wrong",
+  "pessoa-confere-antes-de-usar": "Checks numbers and facts before using them",
+  "pessoa-descreve-o-pedido": "Explains clearly what they want",
+  "pessoa-divide-e-acompanha-o-delegado": "Follows long tasks step by step",
+  "pessoa-orienta-a-correcao": "Says what to change when it's not right",
+  "pessoa-pede-o-porque-quando-quer-aprender": "Uses AI to learn, not just to get the answer",
+  "pessoa-protege-dado-sensivel": "Doesn't expose sensitive data",
+  "pessoa-reaproveita-o-que-repete": "Reuses what already worked",
+  "pessoa-testa-o-que-vai-reusar": "Tests formulas and automations before adopting them",
+  "pessoa-ve-antes-de-mandar-agir": "Reviews before the AI sends or changes anything"
  }
 }

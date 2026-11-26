@@ -20,7 +20,7 @@ metadata:
   estado: em_calibracao
 ---
 
-# Descreve o pedido
+# Explica bem o que quer
 
 **Intenção:** o assistente só acerta de primeira o que entende. Um pedido que diz o objetivo, o público e a forma do resultado poupa voltas e deixa claro o que é "bom". O comportamento dispara em toda `mensagem_pessoa` que pede um **trabalho novo**: um produto que ainda não estava em andamento na conversa (redigir, resumir, analisar, montar, calcular, escrever código).
 
@@ -89,5 +89,5 @@ O que decide no log:
 
 - **Código primeiro:** o código pode marcar o gatilho (mensagem longa ou curta, presença de palavras de formato e público), mas o veredito é do modelo. Contar elementos por palavra-chave é `A_CONFIRMAR` na medição (idioma PT e EN).
 - **Não premia volume:** a taxa é sobre os pedidos de trabalho novo; um pedido longo não vale mais do que um curto com os dois elementos.
-- **Conduzida (`conduzido_em`):** com `contexto.bep: sim` e etapa 1 ou 2, o código marca a ocorrência como `conduzida`; ela não entra no retrato, na regra de subida nem no painel, e é contada à parte (arquitetura §6.1, `pessoa_ocorrencia.conduzida`).
+- **Conduzida (`conduzido_em`):** com `contexto.bep: sim` e etapa 1 ou 2, o código marca a ocorrência como `conduzida`; ela não entra no retrato, na regra de subida nem no painel, e é contada à parte (arquitetura §6.1, `person_behavior_observation.guided`).
 - **Força da ponte com o log (opinião):** parcial. O pedido se lê inteiro, mas o custo só aparece quando a pessoa rejeita.

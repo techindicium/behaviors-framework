@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+# Nada local, nem segredo, nem conversa real
+.env
+.env.*
+*.pem
+*.key
+local/
+.databricks/

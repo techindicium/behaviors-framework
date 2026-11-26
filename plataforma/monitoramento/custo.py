@@ -24,7 +24,7 @@ A_CONFIRMAR = "A_CONFIRMAR"
 PRECOS = ("entrada", "saida", "cache_lido", "cache_gravado_5m", "cache_gravado_1h")
 TOKENS = ("tokens_entrada", "tokens_saida", "tokens_cache_lido", "tokens_cache_gravado_5m", "tokens_cache_gravado_1h")
 PARTES_BRL = ("custo_entrada_brl", "custo_saida_brl", "custo_cache_lido_brl", "custo_cache_gravado_brl")
-# as colunas de custo, iguais em todas as tabelas de custo (projeto_custo, as revisões e capacitacao_carga_custo)
+# as colunas de custo, iguais em todas as tabelas de custo (projeto_custo, as revisões e load_cost, nesta com os nomes em inglês)
 COLUNAS = (("modelo",) + TOKENS + ("custo_usd",) + PARTES_BRL +
            ("custo_brl", "economia_cache_usd", "economia_cache_brl", "precos_versao", "cambio", "custo_usd_fonte",
             "diverge_da_fonte"))

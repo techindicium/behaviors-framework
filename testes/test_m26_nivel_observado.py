@@ -56,11 +56,11 @@ def caso4(dd: list[str], conduzida_d: bool = False) -> list[dict]:
 
 
 def para_tabela(ls: list[dict]) -> list[dict]:
-    """As mesmas linhas, no formato de `pessoa_ocorrencia` (só as confirmadas chegam à tabela). Os 11 casos não têm
-    linha não confirmada: ali as duas formas dão o mesmo sem a `conversa_julgada`."""
-    nome = {"true": "praticou", "false": "oportunidade", "na": "na"}
-    return [{"conversa_id": x["conversa"], "dia": x["em"], "comportamento": x["behavior"],
-             "veredito": nome[x["veredito"]], "conduzida": x["conduzida"]} for x in ls if x["confirmada"]]
+    """As mesmas linhas, no formato de `person_behavior_observation` (só as confirmadas chegam à tabela). Os 11 casos não têm
+    linha não confirmada: ali as duas formas dão o mesmo sem a `judged_conversation`."""
+    nome = {"true": "practiced", "false": "missed", "na": "na"}
+    return [{"conversation_id": x["conversa"], "day": x["em"], "behavior": x["behavior"],
+             "verdict": nome[x["veredito"]], "guided": x["conduzida"]} for x in ls if x["confirmada"]]
 
 
 class Casos(unittest.TestCase):
@@ -166,7 +166,7 @@ class Regras(unittest.TestCase):
         self.assertTrue(dois["por_behavior"][V]["oportunidade_sustentada"])
         self.assertIsNone(dois["valor"])
 
-    def test_conduzida_e_calibracao_contam_como_conversa_julgada(self):
+    def test_conduzida_e_calibracao_contam_como_judged_conversation(self):
         """E4 da 7a: a conversa julgada conta as linhas conduzidas e as de behavior em calibração; é o que decide
         entre `completa` e `parcial`. Aqui, 3 conversas só com P e Q, e 3 só com linhas que não contam ao behavior."""
         dd = dias(6, 3)
@@ -178,8 +178,8 @@ class Regras(unittest.TestCase):
 
     def test_sessao_e_modulo_contam_a_mesma_janela(self):
         """Retorno da orquestradora na 1c: a conversa julgada só com ocorrências não confirmadas conta nos dois lados.
-        Na sessão, o `pratica/1` traz as linhas; no módulo, a `pessoa_ocorrencia` não as tem, e a janela conta pela
-        `conversa_julgada`."""
+        Na sessão, o `pratica/1` traz as linhas; no módulo, a `person_behavior_observation` não as tem, e a janela conta pela
+        `judged_conversation`."""
         dd = dias(6, 3)
         ls = caso3(dd)
         for x in ls:
@@ -190,10 +190,10 @@ class Regras(unittest.TestCase):
         modulo = nivel_observado.calcular(para_tabela(ls), cat(), EM, conversas=julgadas)
         self.assertEqual((sessao["situacao"], sessao["valor"], sessao["conversas_na_janela"]), ("completa", 1, 6))
         self.assertEqual(modulo, sessao)
-        # sem a conversa_julgada, o módulo veria só 3 conversas: é a divergência que o parâmetro fecha
+        # sem a judged_conversation, o módulo veria só 3 conversas: é a divergência que o parâmetro fecha
         self.assertEqual(nivel_observado.calcular(para_tabela(ls), cat(), EM)["situacao"], "parcial")
 
-    def test_conversa_julgada_fora_da_janela_nao_conta(self):
+    def test_judged_conversation_fora_da_janela_nao_conta(self):
         julgadas = [{"conversa_id": "velha", "dia": "2026-01-01"}]
         res = nivel_observado.calcular([linha(0, "2026-10-20", P, "true")], cat(), EM, conversas=julgadas)
         self.assertEqual(res["conversas_na_janela"], 1)
