@@ -82,8 +82,8 @@ class ArquivoDaSkill(unittest.TestCase):
         texto = (SKILL / "SKILL.md").read_bytes().decode("utf-8")
         for n in range(1, 9):
             self.assertIn(f"### {n}. ", texto)
-        self.assertIn("## A verificação", texto)
-        for regra in ("nunca escolhe", "num terminal à parte", "Sem consentimento", "A_CONFIRMAR"):
+        self.assertIn("## The verification", texto)
+        for regra in ("never choose", "in a separate terminal", "No consent", "A_CONFIRMAR"):
             self.assertIn(regra, texto)
         for ref in ("references/telemetria.md", "assets/configuracao.exemplo.json", "scripts/verificar.py"):
             self.assertTrue((SKILL / ref).is_file(), ref)

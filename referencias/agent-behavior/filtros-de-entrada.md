@@ -1,41 +1,41 @@
-# Filtros de entrada de um behavior das pessoas
+# Entry filters for a people behavior
 
-Um behavior das pessoas é a régua de uma prática observável na conversa da pessoa com a IA. Não é um eval nem uma nota da pessoa. O catálogo só cresce quando faz sentido: dois behaviors que se sobrepõem fazem o juiz dar dois rótulos ao mesmo ato e confundem quem lê o retrato.
+A people behavior is the yardstick for a practice that can be observed in the person's conversation with the AI. It is not an eval or a grade for the person. The catalog only grows when it makes sense: two overlapping behaviors make the judge give two labels to the same act and confuse whoever reads the portrait.
 
-Todo behavior novo, inclusive o que chega da descoberta cega como rascunho `estado: candidato`, passa pelos sete filtros abaixo, nesta ordem. A resposta a cada um fica escrita numa seção dos filtros no próprio `BEHAVIOR.md` (no catálogo `pessoas-v1`, ela se chama `## Filtros D36 e D58`, das decisões do projeto de origem).
+Every new behavior, including one that arrives from the blind discovery as a `estado: candidato` draft, goes through the seven filters below, in this order. The answer to each one is written in a filters section in the `BEHAVIOR.md` itself (in the `pessoas-v1` catalog, it is called `## Filtros D36 e D58`, after the decisions of the originating project).
 
-## Os sete filtros
+## The seven filters
 
-1. **Cabe num que já existe?** Uma cláusula, um modo de falha ou um limite a mais num behavior existente é o padrão. Só siga se nenhum cobrir.
-2. **É prática da pessoa, visível no texto?** A pergunta é se a pessoa agiu de um jeito, e se dá para ver isso nas mensagens dela, nas respostas da IA e nas ferramentas registradas. O que a ferramenta já impede, ou o que só se vê fora da conversa, não vira behavior.
-3. **É falha distinta?** Para cada vizinho que pode dar `false` no mesmo ato (o evento citado, não a situação), classifique o par:
-   - **duplicata** (a mesma cláusula sobre o mesmo ato): não crie; ajuste o vizinho;
-   - **específico contra genérico** (a mesma pergunta, e um é mais específico): só crie se o específico explicar a falha melhor; ele vira o principal no retrato;
-   - **perguntas diferentes** (o ato, o que se disse sobre o ato, a causa): os dois podem existir, com um "Fora daqui" em cada um que parta o terreno.
-4. **Paga o custo?** Todo behavior entra em todo julgamento e pede casos positivo e negativo na calibração. O ganho (a força da prática no estudo, o custo do erro) tem de pagar isso.
-5. **Camada:** declare `metadata.camada: principio` (vale para qualquer conversa) ou `fluxo` (um passo de um processo). Princípio novo é raro e pede o OK do dono do catálogo.
-6. **Prova observável:** diga quais eventos da conversa decidem `true`, `false` e `na`. Sem prova observável, o behavior não entra.
-7. **Caso no gabarito:** pelo menos um positivo e um negativo de referência, construídos (nunca de uma conversa real), na seção `## Calibração`.
+1. **Does it fit in an existing one?** One more clause, failure mode or limit in an existing behavior is the default. Only continue if none covers it.
+2. **Is it the person's practice, visible in the text?** The question is whether the person acted in a certain way, and whether that can be seen in their messages, in the AI's responses and in the recorded tools. What the tool already prevents, or what can only be seen outside the conversation, does not become a behavior.
+3. **Is it a distinct failure?** For each neighbor that can give `false` on the same act (the cited event, not the situation), classify the pair:
+   - **duplicate** (the same clause about the same act): do not create it; adjust the neighbor;
+   - **specific versus generic** (the same question, and one is more specific): only create it if the specific one explains the failure better; it becomes the main one in the portrait;
+   - **different questions** (the act, what was said about the act, the cause): both can exist, with a "Fora daqui" (out of here) in each one that splits the ground.
+4. **Does it pay its cost?** Every behavior enters every judgment and requires positive and negative cases in calibration. The gain (the strength of the practice in the study, the cost of the error) has to pay for that.
+5. **Layer:** declare `metadata.camada: principio` (applies to any conversation) or `fluxo` (a step in a process). A new principle is rare and requires the catalog owner's OK.
+6. **Observable proof:** state which conversation events decide `true`, `false` and `na`. Without observable proof, the behavior does not enter.
+7. **Case in the answer key:** at least one positive and one negative reference case, constructed (never from a real conversation), in the `## Calibração` section.
 
-Os critérios do framework Agent Behavior (frequente, alto impacto, define o agente, ambíguo sem ser dito, espalhado pelo contexto, útil para depurar; ver `especificacao/writing-agent-behavior/references/deciding-what-to-save.md`) valem também para manter um behavior: o que vira procedimento, ou fica garantido pela ferramenta, passa a ser cláusula de outro ou sai.
+The criteria of the Agent Behavior framework (frequent, high impact, defines the agent, ambiguous unless stated, spread across the context, useful for debugging; see `especificacao/writing-agent-behavior/references/deciding-what-to-save.md`) also apply to keeping a behavior: what becomes a procedure, or is guaranteed by the tool, becomes a clause of another one or is removed.
 
-## Os estados
+## The states
 
-| Estado | Quem põe | O que quer dizer |
+| State | Who sets it | What it means |
 |---|---|---|
-| `candidato` | a descoberta cega (o observador, conferido pelo cético e consolidado pelo classificador) | um rascunho no formato, com campos em `A_CONFIRMAR` e sem os filtros respondidos; não entra em julgamento nem nas versões do catálogo. O validador o confere com `--candidato` |
-| `em_calibracao` | a skill `construir-behavior`, depois dos sete filtros | entra no julgamento, com o retrato marcado como em calibração; muda a `versao_catalogo`, e o juiz julga de novo |
-| `medido` | o dono do catálogo, depois da medição contra o gabarito | entra no julgamento sem marca; leva `gabarito: validado` ou `gabarito: nao_validado` (o provisório) |
+| `candidato` | the blind discovery (the observer, checked by the skeptic and consolidated by the classifier) | a draft in the format, with fields in `A_CONFIRMAR` and without the filters answered; it does not enter judgment or the catalog versions. The validator checks it with `--candidato` |
+| `em_calibracao` | the `construir-behavior` skill, after the seven filters | enters judgment, with the portrait marked as in calibration; changes the `versao_catalogo`, and the judge judges again |
+| `medido` | the catalog owner, after the measurement against the answer key | enters judgment without a mark; carries `gabarito: validado` or `gabarito: nao_validado` (the provisional one) |
 
-## O exemplo comentado
+## The annotated example
 
-O `plataforma/pessoas/catalogo/pessoa-confere-antes-de-usar/BEHAVIOR.md` é o exemplo de referência. Leia nele:
+`plataforma/pessoas/catalogo/pessoa-confere-antes-de-usar/BEHAVIOR.md` is the reference example. Read in it:
 
-- o **cabeçalho**: `metadata.quem: pessoa`, a `camada`, o `catalogo`, a `dimensao`, o `estado` e as forças da prática (`forca_*`, `ponte_log`). Os campos e os valores aceitos estão no validador (`validador/validar_behaviors.py`);
-- a **Intenção**, que diz por que a prática importa e quando dispara (a adoção de um conteúdo conferível);
-- a **Decisão**, que diz o que o juiz não precisa decidir. Por exemplo, a falta de conferência na conversa não prova que a pessoa não conferiu fora, e por isso o `false` exige adoção explícita;
-- os **Limites**, com os "Fora daqui" que partem o terreno com os vizinhos (o filtro 3);
-- a **Calibração**, só com casos construídos, incluindo a fronteira e o acerto por sorte;
-- a seção dos **filtros**, com a resposta a cada um.
+- the **header**: `metadata.quem: pessoa`, the `camada`, the `catalogo`, the `dimensao`, the `estado` and the strengths of the practice (`forca_*`, `ponte_log`). The fields and the accepted values are in the validator (`validador/validar_behaviors.py`);
+- the **Intenção** (intent), which says why the practice matters and when it triggers (the adoption of checkable content);
+- the **Decisão** (decision), which says what the judge does not need to decide. For example, the lack of checking in the conversation does not prove that the person did not check elsewhere, and that is why `false` requires explicit adoption;
+- the **Limites** (limits), with the "Fora daqui" that split the ground with the neighbors (filter 3);
+- the **Calibração** (calibration), only with constructed cases, including the boundary and the lucky hit;
+- the **filters** section, with the answer to each one.
 
-Os outros nove behaviors do catálogo `pessoas-v1`, ao lado dele, seguem o mesmo molde. O `CATALOGO.md` da pasta traz a lista e as dimensões.
+The other nine behaviors of the `pessoas-v1` catalog, next to it, follow the same mold. The folder's `CATALOGO.md` has the list and the dimensions.

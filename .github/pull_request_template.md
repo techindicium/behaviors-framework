@@ -1,11 +1,11 @@
-## O que travou ou faltou
+## What got stuck or was missing
 
-<!-- Em que passo da configuração (ou em que parte), o que você esperava e o que aconteceu. Sem dado real. -->
+<!-- In which setup step (or in which part), what you expected and what happened. No real data. -->
 
-## O que mudou
+## What changed
 
-## Como testei
+## How I tested
 
-- [ ] A suíte passou inteira (`python -I -m unittest discover -s testes -t testes`)
-- [ ] Se mexi num behavior: `python -I plataforma/pessoas/catalogo.py` passou
-- [ ] Nenhum dado real: nem nome, nem e-mail, nem valor, nem trecho de conversa, nem segredo
+- [ ] The whole suite passed (`python -I -m unittest discover -s testes -t testes`)
+- [ ] If I changed a behavior: `python -I plataforma/pessoas/catalogo.py` passed
+- [ ] No real data: no name, no e-mail, no value, no conversation excerpt, no secret

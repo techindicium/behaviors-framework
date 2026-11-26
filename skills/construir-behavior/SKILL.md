@@ -1,71 +1,71 @@
 ---
 name: construir-behavior
-description: "Constrói um behavior novo do catálogo de pessoas, no formato Agent Behavior, a partir de uma proposta ou de um rascunho candidato que a descoberta cega promoveu. Passa os sete filtros de entrada, escreve o BEHAVIOR.md, roda o validador, atualiza o índice, os títulos em inglês e os testes do catálogo, e deixa o behavior em calibração. Use quando alguém propõe um behavior novo ou quando o time de enablement promove um grupo da descoberta."
+description: "Builds a new behavior for the people catalog, in the Agent Behavior format, from a proposal or from a candidate draft that the blind discovery promoted. Runs the seven entry filters, writes the BEHAVIOR.md, runs the validator, updates the index, the English titles and the catalog tests, and leaves the behavior in calibration. Use when someone proposes a new behavior or when the enablement team promotes a discovery group."
 ---
 
-# Construir um behavior do catálogo de pessoas
+# Build a behavior for the people catalog
 
-Um behavior é a régua de uma prática observável na conversa da pessoa com a IA. O catálogo só cresce quando faz sentido: dois behaviors que se sobrepõem fazem o juiz dar dois rótulos ao mesmo ato. Por isso o caminho é este, sempre nesta ordem, e o passo para o catálogo é humano: você constrói e mostra; quem aprova é o dono do catálogo.
+A behavior is the yardstick for a practice that can be observed in the person's conversation with the AI. The catalog only grows when it makes sense: two overlapping behaviors make the judge give two labels to the same act. That is why the path is this one, always in this order, and the step into the catalog is human: you build and show; the catalog owner approves.
 
-## Quando usar
+## When to use
 
-- Alguém propõe uma prática nova para o catálogo.
-- O time de enablement promoveu um grupo da descoberta (`descoberta.decidir(..., "promovido", ...)`). O rascunho do grupo está no armazenamento restrito, em `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, com `estado: candidato`, os campos em `A_CONFIRMAR` e as formas encontradas no fim.
+- Someone proposes a new practice for the catalog.
+- The enablement team promoted a discovery group (`descoberta.decidir(..., "promovido", ...)`). The group's draft is in the restricted storage, at `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, with `estado: candidato`, the fields in `A_CONFIRMAR` and the forms found at the end.
 
-## 1. Leia antes de escrever
+## 1. Read before writing
 
-Leia, nesta ordem, e não pule:
-1. `referencias/agent-behavior/especificacao/writing-agent-behavior/SKILL.md` e as três referências dela (`agent-behavior-specification.md`, `deciding-what-to-save.md`, `calibrating-with-trajectories.md`);
-2. `referencias/agent-behavior/filtros-de-entrada.md` (os sete filtros e os estados);
-3. o exemplo comentado, `plataforma/pessoas/catalogo/pessoa-confere-antes-de-usar/BEHAVIOR.md`, e o `plataforma/pessoas/catalogo/CATALOGO.md` (os valores fechados do `metadata` e o dicionário das dimensões);
-4. os behaviors vizinhos: os da mesma dimensão e os que podem dar `false` no mesmo ato.
+Read, in this order, and do not skip:
+1. `referencias/agent-behavior/especificacao/writing-agent-behavior/SKILL.md` and its three references (`agent-behavior-specification.md`, `deciding-what-to-save.md`, `calibrating-with-trajectories.md`);
+2. `referencias/agent-behavior/filtros-de-entrada.md` (the seven filters and the states);
+3. the annotated example, `plataforma/pessoas/catalogo/pessoa-confere-antes-de-usar/BEHAVIOR.md`, and `plataforma/pessoas/catalogo/CATALOGO.md` (the closed values of the `metadata` and the dictionary of dimensions);
+4. the neighboring behaviors: those in the same dimension and those that can give `false` on the same act.
 
-## 2. O rascunho
+## 2. The draft
 
-- **Do candidato:** confira que ele está no formato antes de tudo:
+- **From the candidate:** check that it is in the format before anything else:
 
   ```
   python -I referencias/agent-behavior/validador/validar_behaviors.py --candidato <pasta do rascunho>
   ```
 
-  As formas encontradas e o motivo do encaixe ajudam a escrever as cláusulas; nenhum texto de conversa entra no behavior.
-- **De uma proposta:** escreva-a no modelo vazio, `plataforma/pessoas/agentes/modelo-behavior.md`, e confira do mesmo jeito.
+  The forms found and the reason for the fit help write the clauses; no conversation text goes into the behavior.
+- **From a proposal:** write it in the empty template, `plataforma/pessoas/agentes/modelo-behavior.md`, and check it the same way.
 
-## 3. Os sete filtros
+## 3. The seven filters
 
-Passe o rascunho pelos filtros de `filtros-de-entrada.md`, nesta ordem, e escreva a resposta a cada um. Pare no primeiro que falhar e diga por quê:
-- **o filtro 1 (cabe num que já existe?)** é o mais comum. Se cabe, o resultado não é um behavior novo: é uma cláusula, um modo de falha ou um limite a mais no vizinho, proposto ao dono do catálogo, e o caminho segue no passo 6 com o vizinho;
-- no **filtro 3**, classifique cada par com um vizinho (duplicata, específico contra genérico, perguntas diferentes) e escreva o "Fora daqui" que parte o terreno, nos dois lados.
+Run the draft through the filters in `filtros-de-entrada.md`, in this order, and write the answer to each one. Stop at the first one that fails and say why:
+- **filter 1 (does it fit in an existing one?)** is the most common. If it fits, the result is not a new behavior: it is one more clause, failure mode or limit in the neighbor, proposed to the catalog owner, and the path continues at step 6 with the neighbor;
+- in **filter 3**, classify each pair with a neighbor (duplicate, specific versus generic, different questions) and write the "Fora daqui" (out of here) that splits the ground, on both sides.
 
-## 4. O BEHAVIOR.md
+## 4. The BEHAVIOR.md
 
-Na pasta `plataforma/pessoas/catalogo/pessoa-<nome>/BEHAVIOR.md`, no molde do exemplo:
-- **o cabeçalho:** `name` igual ao nome da pasta, com o prefixo `pessoa-`; `description` entre aspas; o `metadata` inteiro, sem nenhum `A_CONFIRMAR`, com os valores fechados do `CATALOGO.md`, e `estado: em_calibracao`. Saem os campos que só o candidato tem (`origem`, `parece`, `risco_tipo`);
-- **o corpo:** Intenção (por que importa e quando dispara), Evidência (os tipos de evento), Decisão (o que decide `true`, `false` e `na` no log; o `false` exige o ato contrário visível), Modos de falha (cada um com a prova no log), `## Limites` (os "Fora daqui" do filtro 3 e o "Fora de escopo"), `## Calibração` (pelo menos um caso positivo e um negativo, construídos, nunca de uma conversa real), `## Ligação com o estudo` (o pilar, a força e o que é opinião) e `## Filtros D36 e D58` (a resposta a cada filtro);
-- **sai** a seção `## Formas encontradas` do rascunho, que é da descoberta.
+In the folder `plataforma/pessoas/catalogo/pessoa-<nome>/BEHAVIOR.md`, following the example's mold. While the catalog is in Portuguese, the BEHAVIOR.md is still written in Portuguese, like its neighbors.
+- **the header:** `name` equal to the folder name, with the `pessoa-` prefix; `description` in quotes; the whole `metadata`, without any `A_CONFIRMAR`, with the closed values from `CATALOGO.md`, and `estado: em_calibracao`. The fields that only the candidate has (`origem`, `parece`, `risco_tipo`) are removed;
+- **the body:** Intenção (why it matters and when it triggers), Evidência (the event types), Decisão (what decides `true`, `false` and `na` in the log; `false` requires the opposite act to be visible), Modos de falha (each one with its proof in the log), `## Limites` (the "Fora daqui" from filter 3 and the "Fora de escopo"), `## Calibração` (at least one positive and one negative case, constructed, never from a real conversation), `## Ligação com o estudo` (the pillar, the strength and what is opinion) and `## Filtros D36 e D58` (the answer to each filter);
+- **removed:** the draft's `## Formas encontradas` section, which belongs to the discovery.
 
-## 5. Valide
+## 5. Validate
 
 ```
 python -I referencias/agent-behavior/validador/validar_behaviors.py plataforma/pessoas/catalogo/pessoa-<nome>
 python -I plataforma/pessoas/catalogo.py
 ```
 
-O primeiro só reclama do lugar da pasta (o catálogo não está em `.agents/behaviors/`). O segundo valida o catálogo inteiro e imprime as duas versões. Corrija até passar.
+The first only complains about the folder's location (the catalog is not in `.agents/behaviors/`). The second validates the whole catalog and prints the two versions. Fix until it passes.
 
-## 6. O que muda junto
+## 6. What changes along with it
 
-- `plataforma/pessoas/catalogo/CATALOGO.md`: a contagem ("São **N** boas práticas"), a lista e a dimensão do novo;
-- `plataforma/pessoas/catalogo/titulos_en.json`: o título em inglês (o painel é PT | EN; sem ele, o catálogo não carrega);
-- os vizinhos que ganharam um "Fora daqui" no filtro 3 (cada mudança num BEHAVIOR.md existente é do dono do catálogo e muda a versão);
-- os testes que contam o catálogo: `testes/test_validador.py`, `testes/test_m26_catalogo.py`, `testes/test_m26_job_carga.py` e `testes/test_m26_juiz_pessoas.py` (o dossiê com todos os behaviors);
-- o gabarito: os casos construídos do behavior novo em `medidor/gabaritos/pessoas-v1/gerar.py` (6 por behavior), a nota da troca de versão, e o gabarito gerado de novo (`python -I medidor/gabaritos/pessoas-v1/gerar.py`, depois `--conferir`).
+- `plataforma/pessoas/catalogo/CATALOGO.md`: the count ("São **N** boas práticas"), the list and the new behavior's dimension;
+- `plataforma/pessoas/catalogo/titulos_en.json`: the English title (the dashboard is PT | EN; without it, the catalog does not load);
+- the neighbors that gained a "Fora daqui" in filter 3 (each change to an existing BEHAVIOR.md belongs to the catalog owner and changes the version);
+- the tests that count the catalog: `testes/test_validador.py`, `testes/test_m26_catalogo.py`, `testes/test_m26_job_carga.py` and `testes/test_m26_juiz_pessoas.py` (the dossier with all the behaviors);
+- the answer key: the new behavior's constructed cases in `medidor/gabaritos/pessoas-v1/gerar.py` (6 per behavior), the note on the version change, and the answer key generated again (`python -I medidor/gabaritos/pessoas-v1/gerar.py`, then `--conferir`).
 
-Rode os testes de cada arquivo que mudou, um por vez.
+Run the tests of each file that changed, one at a time.
 
-## 7. A calibração e a versão
+## 7. The calibration and the version
 
-- O behavior novo nasce `em_calibracao`: entra no julgamento, com o retrato marcado, e não decide nada (não conta no nível observado, na regra de subida nem no painel).
-- A `versao_catalogo` muda sozinha (é o hash do catálogo). Anote a versão de antes e a de depois no `ESTADO.md`. Com a versão nova, o juiz julga de novo as conversas da janela; o job faz isso quando o admin o roda com a versão nova (e com `--rejulgar sim`, quando ele quiser refazer o que já foi julgado). Você não roda o job.
-- Ele passa a `medido` só quando a medição contra o gabarito passa no limiar do `CATALOGO.md`, com a marca `gabarito: nao_validado` (provisório) ou `validado`. Quem muda é o dono do catálogo.
-- O rascunho candidato fica no armazenamento restrito, com o grupo `promovido`; ele nunca vai ao catálogo como está.
+- The new behavior is born `em_calibracao`: it enters the judgment, with the portrait marked, and decides nothing (it does not count in the observed level, in the promotion rule or in the dashboard).
+- The `versao_catalogo` changes by itself (it is the hash of the catalog). Note the version before and the version after in `ESTADO.md`. With the new version, the judge judges the conversations in the window again; the job does this when the admin runs it with the new version (and with `--rejulgar sim`, when they want to redo what was already judged). You do not run the job.
+- It becomes `medido` only when the measurement against the answer key passes the threshold in `CATALOGO.md`, with the mark `gabarito: nao_validado` (provisional) or `validado`. The catalog owner is the one who changes it.
+- The candidate draft stays in the restricted storage, with the group `promovido`; it never goes into the catalog as it is.
