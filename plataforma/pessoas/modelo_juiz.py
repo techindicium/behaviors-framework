@@ -21,7 +21,7 @@ is only the judgment's JSON**, which the program checks before storing:
 - **the usage** of each call is added up per model, in the cost's `juiz` stage (D106), without person or conversation.
 
 `julgar_conversa` returns only the situation and counts. The masked text stays in folder P (in the restricted
-storage, with the conversations' retention); `linhas_da_pasta` builds the `consolidado-pessoa/1` of the consolidated
+storage, with the conversations' retention); `linhas_da_pasta` builds the `person-consolidated/1` of the consolidated
 P, with the evidence and the justification (D117), along the same path as session mode's `rodar.exportar`.
 """
 
@@ -117,7 +117,7 @@ def esquema_do_julgamento(dossie: dict) -> dict:
                "properties": {"ref": {"type": "string"}, "trecho_literal": {"type": "string"}}}
     ocorrencia = {**fechado, "required": sorted(jp.CAMPOS_OCORRENCIA), "properties": {
         "responsavel": {"type": "string", "enum": ["pessoa"]},
-        "veredito": {"type": "string", "enum": list(contrato.VEREDITOS)},
+        "veredito": {"type": "string", "enum": list(contrato.VERDICTS)},
         "ref": {"type": "string"},
         "ato_ref": _talvez_nulo({"type": "string"}),
         "clausula": _talvez_nulo({"type": "string"}),
@@ -182,35 +182,35 @@ def julgar_dossie(P: Path, arq_dossie: Path, modelo, orcamento: int | None, sist
 
 
 def _fonte_do_cabecalho(cab: dict) -> dict:
-    """The source of a `conversa/1` by the header's reader: the monitoring one (`monitoramento:<ferramenta>`) is the
+    """The source of a `conversation/1` by the header's reader: the monitoring one (`monitoramento:<ferramenta>`) is the
     telemetry; the other is a ready conversation, with the adapter only when it is one on the list."""
-    origem = cab.get("origem") if isinstance(cab.get("origem"), dict) else {}
-    leitor = str(origem.get("leitor") or "")
+    origem = cab.get("origin") if isinstance(cab.get("origin"), dict) else {}
+    leitor = str(origem.get("reader") or "")
     if leitor.startswith("monitoramento:"):
-        return {"tipo": "telemetria", "adaptador": "telemetria", "versao_adaptador": origem.get("versao_leitor")}
-    return {"tipo": "conversa_pronta", "adaptador": leitor if leitor in contrato.ADAPTADORES else None,
-            "versao_adaptador": origem.get("versao_leitor")}
+        return {"type": "telemetria", "adapter": "telemetria", "adapter_version": origem.get("reader_version")}
+    return {"type": "conversa_pronta", "adapter": leitor if leitor in contrato.ADAPTERS else None,
+            "adapter_version": origem.get("reader_version")}
 
 
 def para_conversa_2(linhas: list[dict], pessoa_id: str) -> list[dict] | None:
-    """The conversation the collection kept (masked, in `conversa/1` or `conversa/2`) in the `conversa/2` the judge
+    """The conversation the collection kept (masked, in `conversation/1` or `conversation/2`) in the `conversation/2` the judge
     reads, with the folder's `pessoa_id`; None when it does not become valid (what is missing is not invented: the
-    conversation is left out). The job does not know whether the conversation was with the BEP: in `conversa/1`, the
+    conversation is left out). The job does not know whether the conversation was with the BEP: in `conversation/1`, the
     context is `desconhecido`."""
     if not linhas or not isinstance(linhas[0], dict):
         return None
-    if linhas[0].get("esquema") == contrato.ESQUEMA_1:
-        mascara = linhas[0].get("mascara")  # the mask the collection applied: the conversion does not undo it
+    if linhas[0].get("schema") == contrato.SCHEMA_1:
+        mascara = linhas[0].get("mask")  # the mask the collection applied: the conversion does not undo it
         try:
-            linhas = contrato.converter_1_2(linhas, {"bep": "desconhecido", "degrau": None, "pessoa_id": pessoa_id,
-                                                     "fonte": _fonte_do_cabecalho(linhas[0])})
+            linhas = contrato.convert_1_to_2(linhas, {"bep": "desconhecido", "rung": None, "person_id": pessoa_id,
+                                                     "source": _fonte_do_cabecalho(linhas[0])})
         except ValueError:
             return None
         if isinstance(mascara, dict):
-            linhas = [{**linhas[0], "mascara": mascara}] + linhas[1:]
-    elif linhas[0].get("pessoa_id") is None:
-        linhas = [{**linhas[0], "pessoa_id": pessoa_id}] + linhas[1:]
-    return None if contrato.validar_conversa(linhas) else linhas
+            linhas = [{**linhas[0], "mask": mascara}] + linhas[1:]
+    elif linhas[0].get("person_id") is None:
+        linhas = [{**linhas[0], "person_id": pessoa_id}] + linhas[1:]
+    return None if contrato.validate_conversation(linhas) else linhas
 
 
 def marca_vale(P: Path, versao_catalogo: str, orcamento: int | None = None) -> bool:
@@ -333,8 +333,8 @@ def textos_do_julgamento(P: Path) -> dict[tuple[str, int], tuple]:
                 principal = next(o for o in ocs if o["veredito"] == v)
                 cits = principal.get("citacoes") or [{}]
                 textos[(item["comportamento"], n)] = (
-                    _cortar(cits[0].get("trecho_literal"), contrato.EVIDENCIA_MAXIMA),
-                    _cortar(item.get("achado"), contrato.JUSTIFICATIVA_MAXIMA))
+                    _cortar(cits[0].get("trecho_literal"), contrato.MAX_EVIDENCE),
+                    _cortar(item.get("achado"), contrato.MAX_RATIONALE))
     return textos
 
 
@@ -344,7 +344,7 @@ def _textos_da_ocorrencia(o: dict, textos: dict) -> dict:
         ev, ju = None, JUSTIFICATIVA_DO_CODIGO.get(o["motivo_na"])
     else:
         ev, ju = textos.get((o["behavior"], o["n"]), (None, None))
-    return {k: v for k, v in (("evidencia", ev), ("justificativa", ju)) if v is not None}
+    return {k: v for k, v in (("evidence", ev), ("rationale", ju)) if v is not None}
 
 
 class SemSegunda(Exception):
@@ -352,7 +352,7 @@ class SemSegunda(Exception):
 
 
 def linhas_da_pasta(P: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
-    """The `consolidado-pessoa/1` of a consolidated P: the conversation row and only the confirmed occurrences, with
+    """The `person-consolidated/1` of a consolidated P: the conversation row and only the confirmed occurrences, with
     text only in the evidence and the justification (D117; the conversation already came masked). P's name is the
     `conversa_id` (the HMAC); one that is not an HMAC, or is not complete, gives []. A result with `sem_segunda` fails
     (`SemSegunda`)."""
@@ -363,21 +363,24 @@ def linhas_da_pasta(P: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
         raise SemSegunda("rodada sem segunda leitura: só para medição, não carrega")
     if not res["completo"]:
         return []
-    base = {"esquema": contrato.ESQUEMA_CONSOLIDADO, "conversa_id": P.name, "pessoa_id": pessoa_id}
-    conversa = {**base, "tipo": "conversa", "superficie": ctx["superficie"],
-                "fonte_tipo": ctx["fonte_tipo"], "adaptador": ctx["adaptador"],
-                "contexto_bep": ctx["contexto"]["bep"], "degrau": ctx["contexto"]["degrau"],
-                "eventos": ctx["eventos"], "dimensoes_com_gatilho": [d for d in jp.DIMENSOES if ctx["gatilhos"][d]],
-                "julgado_em": julgado_em, "dia": ctx["dia"], "versao_catalogo": res["versao_catalogo"],
-                "versao_juiz": res["versao_juiz"], "juizes": res["juizes"], "estado": "julgada"}
-    for k in ("nivel_fonte", "idioma"):
+    base = {"schema": contrato.CONSOLIDATED_SCHEMA, "conversation_id": P.name, "person_id": pessoa_id}
+    conversa = {**base, "type": "conversa", "surface": ctx["superficie"],
+                "source_type": ctx["fonte_tipo"], "adapter": ctx["adaptador"],
+                "bep_context": ctx["contexto"]["bep"], "rung": ctx["contexto"]["degrau"],
+                "events": ctx["eventos"], "triggered_dimensions": [d for d in jp.DIMENSOES if ctx["gatilhos"][d]],
+                "judged_at": julgado_em, "day": ctx["dia"], "catalog_version": res["versao_catalogo"],
+                "judge_version": res["versao_juiz"], "judges": res["juizes"], "status": "julgada"}
+    for k, chave in (("nivel_fonte", "source_level"), ("idioma", "language")):
         if ctx.get(k):
-            conversa[k] = ctx[k]
+            conversa[chave] = ctx[k]
     linhas = [conversa]
     textos = textos_do_julgamento(P)
+    # the result's occurrence keys (the judge's) become the `person-consolidated/1` ones
+    da_ocorrencia = (("behavior", "behavior"), ("dimensao", "dimension"), ("n", "n"), ("veredito", "verdict"),
+                     ("motivo_na", "na_reason"), ("clausula_id", "clause_id"), ("ref", "ref"), ("etapa", "step"),
+                     ("conduzida", "guided"), ("confirmada", "confirmed"), ("julgado_por", "judged_by"))
     for o in res["ocorrencias"]:
         if o["confirmada"]:
-            linhas.append({**base, "tipo": "ocorrencia", **{k: o[k] for k in (
-                "behavior", "dimensao", "n", "veredito", "motivo_na", "clausula_id", "ref", "etapa", "conduzida",
-                "confirmada", "julgado_por")}, **_textos_da_ocorrencia(o, textos)})
+            linhas.append({**base, "type": "ocorrencia", **{novo: o[k] for k, novo in da_ocorrencia},
+                           **_textos_da_ocorrencia(o, textos)})
     return linhas

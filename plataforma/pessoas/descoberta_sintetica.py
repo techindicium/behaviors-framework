@@ -178,13 +178,13 @@ def gerar(linhas: list[dict], sal, carregado_em: str) -> tuple[dict, list[dict]]
     people sampled per month, so `descoberta.publicar` can release the alerts; the occurrences have the format of
     `new_behavior_observation` (the table columns, through `descoberta.na_tabela`), with the two texts already within
     the caps (the job checks them again)."""
-    conversas = sorted((l for l in linhas if l.get("tipo") == "conversa"), key=lambda l: l["conversa_id"])
+    conversas = sorted((l for l in linhas if l.get("type") == "conversa"), key=lambda l: l["conversation_id"])
     estado = descoberta.estado_novo()
     ocorrencias: list[dict] = []
     vistas: dict[str, str] = {}  # the form -> the 1st month
 
     def ocorre(nome: str, p: dict, c: dict, h: int, raro: bool = False) -> None:
-        mes = descoberta._mes(c["dia"])
+        mes = descoberta._mes(c["day"])
         if p.get("catalogo"):
             gid = "g-" + _id(sal, "sintetico-catalogo", p["catalogo"])
             estado["grupos"].setdefault(gid, _grupo({"titulo": None, "descricao": None, "parece": None,
@@ -208,40 +208,40 @@ def gerar(linhas: list[dict], sal, carregado_em: str) -> tuple[dict, list[dict]]
         vistas[cid] = min(vistas.get(cid, mes), mes)
         evidencia = justificativa = None
         if p["textos"]:
-            evidencia, justificativa = p["textos"][_hash(c["conversa_id"], nome) % len(p["textos"])]
+            evidencia, justificativa = p["textos"][_hash(c["conversation_id"], nome) % len(p["textos"])]
         ocorrencias.append({
-            "candidato_id": cid, "conversa_id": c["conversa_id"], "grupo_id": gid, "pessoa_id": c["pessoa_id"],
-            "time_id_no_momento": tabelas_pessoas.time_ficticio(c["pessoa_id"]),
+            "candidato_id": cid, "conversa_id": c["conversation_id"], "grupo_id": gid, "pessoa_id": c["person_id"],
+            "time_id_no_momento": tabelas_pessoas.time_ficticio(c["person_id"]),
             "motivo": "sinal" if (h // 7) % SINAL == 0 else "sorteio",
-            "refs": f"E{h % max(int(c.get('eventos') or 1), 1) + 1:04d}", "dia": c["dia"],
+            "refs": f"E{h % max(int(c.get('events') or 1), 1) + 1:04d}", "dia": c["day"],
             "evidencia": descoberta._cortar(evidencia, descoberta.EVIDENCIA_MAXIMA),
             "justificativa": descoberta._cortar(justificativa, descoberta.JUSTIFICATIVA_MAXIMA),
             "carregado_em": carregado_em})
 
     com_padrao = set()
     for c in conversas:
-        h = _hash("descoberta", c["conversa_id"])
+        h = _hash("descoberta", c["conversation_id"])
         if h % 100 >= PROBABILIDADE:
             continue
-        com_padrao.add(c["pessoa_id"])
-        escolha = COMUNS + 2 * PREFERIDOS.get(tabelas_pessoas.time_ficticio(c["pessoa_id"]), ())
+        com_padrao.add(c["person_id"])
+        escolha = COMUNS + 2 * PREFERIDOS.get(tabelas_pessoas.time_ficticio(c["person_id"]), ())
         primeiro = escolha[(h // 100) % len(escolha)]
         ocorre(primeiro, PADROES[primeiro], c, h)
         if (h // 100_000) % SEGUNDO_PADRAO == 0:
             segundo = escolha[(h // 1_000_000) % len(escolha)]
             if segundo != primeiro:
-                ocorre(segundo, PADROES[segundo], c, _hash("segundo", c["conversa_id"]))
+                ocorre(segundo, PADROES[segundo], c, _hash("segundo", c["conversation_id"]))
     # the rare ones: the first conversations (by id order) of distinct people
     pessoas_raras: list[str] = []
     for c in conversas:
-        if c["pessoa_id"] in pessoas_raras:
+        if c["person_id"] in pessoas_raras:
             continue
-        pessoas_raras.append(c["pessoa_id"])
+        pessoas_raras.append(c["person_id"])
         n = len(pessoas_raras)
         if n <= PESSOAS_DO_RARO:
-            ocorre(RARO[0], RARO[1], c, _hash("raro", c["conversa_id"]), raro=True)
+            ocorre(RARO[0], RARO[1], c, _hash("raro", c["conversation_id"]), raro=True)
         else:
-            ocorre(RARO_DO_CATALOGO[0], RARO_DO_CATALOGO[1], c, _hash("raro", c["conversa_id"]), raro=True)
+            ocorre(RARO_DO_CATALOGO[0], RARO_DO_CATALOGO[1], c, _hash("raro", c["conversation_id"]), raro=True)
             break
     for cid, mes in vistas.items():
         alvo = estado["grupos"].get(cid) or estado["variantes"].get(cid)
@@ -251,13 +251,13 @@ def gerar(linhas: list[dict], sal, carregado_em: str) -> tuple[dict, list[dict]]
             g["primeiro_mes"] = min(vistas.get(gid, g["primeiro_mes"]), *(
                 v["primeiro_mes"] for v in estado["variantes"].values() if v["grupo_id"] == gid), g["primeiro_mes"])
     alertas = estado["alertas"]
-    amostradas = [c for c in conversas if c["pessoa_id"] in com_padrao or c["pessoa_id"] in pessoas_raras]
-    alertas["pessoas_desde"] = sorted({c["pessoa_id"] for c in amostradas})
+    amostradas = [c for c in conversas if c["person_id"] in com_padrao or c["person_id"] in pessoas_raras]
+    alertas["pessoas_desde"] = sorted({c["person_id"] for c in amostradas})
     for c in amostradas:
-        mes = descoberta._mes(c["dia"])
+        mes = descoberta._mes(c["day"])
         alertas["pessoas_por_mes"].setdefault(mes, [])
-        if c["pessoa_id"] not in alertas["pessoas_por_mes"][mes]:
-            alertas["pessoas_por_mes"][mes].append(c["pessoa_id"])
+        if c["person_id"] not in alertas["pessoas_por_mes"][mes]:
+            alertas["pessoas_por_mes"][mes].append(c["person_id"])
     alertas["pessoas_por_mes"] = {m: sorted(ps) for m, ps in sorted(alertas["pessoas_por_mes"].items())}
     # the key is (candidato_id, conversa_id): a second pattern equal to the first already went out above
     unicas = {(o["candidato_id"], o["conversa_id"]): o for o in ocorrencias}

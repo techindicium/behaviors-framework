@@ -193,7 +193,7 @@ class Manifesto(unittest.TestCase):
             self.assertNotIn("{{window_start}}", c["sql"], c["id"])
 
     def test_cada_consulta_tem_titulo_e_descricao_no_arquivo_de_textos(self):
-        tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["painel_consultas"]
+        tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["dashboard_queries"]
         for c in CONSULTAS:
             self.assertTrue(tx[c["id"]]["titulo"] and tx[c["id"]]["descricao"], c["id"])
         for c in CONSULTAS:
@@ -631,7 +631,7 @@ class Html(unittest.TestCase):
         self.assertIn("contaForma(f.conta,true)", self.script)   # as formas agrupadas do detalhe
 
     def test_todo_rotulo_esta_no_arquivo_de_textos(self):
-        tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["painel"]
+        tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["dashboard"]
         usados = set(re.findall(r'\bT\("([a-z0-9_]+)"[,)]', self.script))
         self.assertEqual(sorted(usados - set(tx)), [])
         # as chaves montadas por prefixo: uma por valor que a tabela pode ter
@@ -654,7 +654,7 @@ class Html(unittest.TestCase):
     def test_o_que_fazer_agora_chaves(self):
         """Toda chave do bloco "O que fazer agora" está no arquivo de textos, e a sugestão de trilha (órfã) saiu. A
         trilha existe no módulo (o tipo de frente do painel da empresa); aqui a recomendação dá uma dica concreta."""
-        tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["painel"]
+        tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["dashboard"]
         chaves = set(re.findall(r'"(rec_[a-z_]+)"', self.script))
         self.assertTrue({"rec_alerta", "rec_alerta_empresa", "rec_queda", "rec_baixo", "rec_shadow",
                          "rec_shadow_empresa", "rec_forte", "rec_sem_acao", "rec_nada"} <= chaves, chaves)

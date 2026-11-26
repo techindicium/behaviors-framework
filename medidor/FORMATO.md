@@ -1,4 +1,4 @@
-# Formato `conversa/1`: os eventos que o juiz lê
+# Formato `conversation/1`: os eventos que o juiz lê
 
 Contrato comum da F1 (extrator), da F3 (módulo de monitoramento) e da F4 (juiz e consolidar), pela D52 e pela D53.
 Quem produz eventos de uma conversa (o extrator do `.jsonl` do Code, o leitor do dataset sintético, um adaptador de
@@ -17,9 +17,9 @@ Os eventos seguem o que o `juiz.ler_registro` devolve e o que as funções da V1
 JSON Lines, UTF-8, fim de linha LF. **A linha 1 é o cabeçalho**; cada linha seguinte é um evento, na ordem da conversa.
 
 ```
-{"esquema": "conversa/1", "tipo": "cabecalho", "chave": {...}, "origem": {...}, "avisos": [...]}
-{"id": "E0001", "tipo": "mensagem_pessoa", ...}
-{"id": "E0002", "tipo": "pensamento", ...}
+{"schema": "conversation/1", "type": "cabecalho", "key": {...}, "origin": {...}, "warnings": [...]}
+{"id": "E0001", "type": "mensagem_pessoa", ...}
+{"id": "E0002", "type": "pensamento", ...}
 ```
 
 Para dar a conversa ao `juiz.py preparar --registro <pasta>` da V1, grava-se só a parte dos eventos (sem o cabeçalho)
@@ -30,27 +30,27 @@ em `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl` (`extrator.gravar_para_juiz`). A 
 
 | Campo | Tipo | O que é |
 |---|---|---|
-| `esquema` | `"conversa/1"` | |
-| `tipo` | `"cabecalho"` | |
-| `chave` | objeto | **A chave de cruzamento da D53** (abaixo). |
-| `origem` | objeto | `{"leitor": "code-jsonl" \| "dataset-sintetico" \| "monitoramento:<adaptador>" \| "anotador", "arquivo": <nome, sem caminho da máquina> \| null, "versao_leitor": "<n>"}` |
-| `subagentes` | lista | Um item por subagente pedido: `{"agent_id", "agente", "pedido_tool_use_id", "transcricao": true \| false}`. |
-| `faltou` | lista | **No cabeçalho** (não ao lado dele): `[{"codigo", "quantos", "de", "detalhe"}]`, só as faltas que ocorreram (`[]` quando nada faltou). Os códigos e o efeito no nível estão em "`nivel_fonte`". |
-| `avisos` | lista de textos | O que o leitor deixou de fora ou não entendeu (linha de tipo desconhecido, compactação, subagente sem transcrição). |
-| `lacunas` | lista | Só do log do anotador (D60); os outros leitores não dão o campo, e a ausência vale `[]`. Abaixo, em "`lacunas`". |
+| `schema` | `"conversation/1"` | |
+| `type` | `"cabecalho"` | |
+| `key` | objeto | **A chave de cruzamento da D53** (abaixo). |
+| `origin` | objeto | `{"reader": "code-jsonl" \| "dataset-sintetico" \| "monitoramento:<adaptador>" \| "anotador", "file": <nome, sem caminho da máquina> \| null, "reader_version": "<n>"}` |
+| `subagents` | lista | Um item por subagente pedido: `{"agent_id", "agent", "request_tool_use_id", "transcript": true \| false}`. |
+| `missing` | lista | **No cabeçalho** (não ao lado dele): `[{"code", "count", "of", "detail"}]`, só as faltas que ocorreram (`[]` quando nada faltou). Os códigos e o efeito no nível estão em "`source_level`". |
+| `warnings` | lista de textos | O que o leitor deixou de fora ou não entendeu (linha de tipo desconhecido, compactação, subagente sem transcrição). |
+| `gaps` | lista | Só do log do anotador (D60); os outros leitores não dão o campo, e a ausência vale `[]`. Abaixo, em "`gaps`". |
 
-### `chave` (D53)
+### `key` (D53)
 
 | Campo | Tipo | O que é |
 |---|---|---|
-| `sessao_claude` | texto | O id da conversa do Claude (o `sessionId` do Code; o mesmo que vai em cada lote do registro). |
-| `superficie` | `"code"` \| `"cowork"` \| `"sintetico"` | |
-| `janela` | `{"inicio": <ISO-8601 UTC> \| null, "fim": <ISO-8601 UTC> \| null}` | Primeiro e último evento com hora. |
-| `nivel_fonte` | `"N0"` \| `"N1"` \| `"N2"` \| `"N3"` | Abaixo. |
-| `versao_juiz` | texto \| null | Preenchido por quem julga (F4); o extrator deixa `null`. |
-| `versao_catalogo` | texto \| null | Idem. |
+| `claude_session` | texto | O id da conversa do Claude (o `sessionId` do Code; o mesmo que vai em cada lote do registro). |
+| `surface` | `"code"` \| `"cowork"` \| `"sintetico"` | |
+| `window` | `{"start": <ISO-8601 UTC> \| null, "end": <ISO-8601 UTC> \| null}` | Primeiro e último evento com hora. |
+| `source_level` | `"N0"` \| `"N1"` \| `"N2"` \| `"N3"` | Abaixo. |
+| `judge_version` | texto \| null | Preenchido por quem julga (F4); o extrator deixa `null`. |
+| `catalog_version` | texto \| null | Idem. |
 
-### `nivel_fonte`
+### `source_level`
 
 - **N0** relato: o que o condutor e a ferramenta do registro escreveram (os arquivos e os eventos `evento/1`).
 - **N1** metadados: horas, tipos e ferramentas, sem o texto das falas.
@@ -58,7 +58,7 @@ em `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl` (`extrator.gravar_para_juiz`). A 
 - **N3** conversa completa: o N2 mais todo subagente pedido ligado e com a transcrição inteira (ou nenhum pedido).
 
 **Como se calcula o nível (regra única, igual no extrator e na F3).** O nível é o **mínimo garantido, nunca o melhor
-caso**. O leitor conta cada falta em `faltou` com um código da lista fechada abaixo, e o nível sai só dos códigos
+caso**. O leitor conta cada falta em `missing` com um código da lista fechada abaixo, e o nível sai só dos códigos
 presentes (`extrator.nivel_pelas_faltas`):
 1. algum código da coluna "derruba para N1" → **N1**;
 2. senão, algum da coluna "derruba para N2" → **N2**;
@@ -69,7 +69,7 @@ disso, que todo subagente tenha o pedido e o retorno ligados sem ambiguidade e a
 do mesmo tipo em paralelo, sem um id que os ligue (só pela ordem), são ambíguos. O N0 é do relato e nunca sai de um
 leitor de conversa.
 
-**Lista fechada dos códigos de `faltou`.** Código novo só entra aqui primeiro (e a orquestradora repassa às frentes).
+**Lista fechada dos códigos de `missing`.** Código novo só entra aqui primeiro (e a orquestradora repassa às frentes).
 
 | Código | Quando | Efeito |
 |---|---|---|
@@ -106,25 +106,25 @@ leitor de conversa.
 - `REDACTED` sozinho.
 
 A marca **no meio de uma frase** de verdade ("vi <REDACTED> no log, o que é?") não é conteúdo ocultado: a fala fica,
-com o texto como veio, e nada entra em `faltou`. Vale para fala, resposta e pergunta de widget, e entrada de
+com o texto como veio, e nada entra em `missing`. Vale para fala, resposta e pergunta de widget, e entrada de
 ferramenta (entrada que é só a marca conta `sem_entrada_de_ferramenta`).
 
-Cada item é `{"codigo", "quantos", "de", "detalhe"}`: `quantos` (≥ 1) e `de` (o total do que podia faltar, ou `null`
-quando não há um total) dão o "9 de 10"; `detalhe` é texto livre. Códigos que não ocorreram não aparecem.
+Cada item é `{"code", "count", "of", "detail"}`: `count` (≥ 1) e `of` (o total do que podia faltar, ou `null`
+quando não há um total) dão o "9 de 10"; `detail` é texto livre. Códigos que não ocorreram não aparecem.
 - Pensamento vazio (assinado) não é falta: pensamento não é fala.
-- O `conferir` recusa código fora da lista e um `nivel_fonte` acima do que o `faltou` permite.
-- **Conversa sem nenhum evento não é `conversa/1`:** o leitor recusa e não grava (o `conferir` dá erro). Para o juiz,
+- O `conferir` recusa código fora da lista e um `source_level` acima do que o `missing` permite.
+- **Conversa sem nenhum evento não é `conversation/1`:** o leitor recusa e não grava (o `conferir` dá erro). Para o juiz,
   é o mesmo que não ter a conversa: a conduta sai "não confiável" (D52).
 
-### `lacunas` (D60, o log do anotador)
+### `gaps` (D60, o log do anotador)
 
 O log do anotador vem dos ganchos, que rodam em segundo plano e podem perder um evento. O contêiner do Cowork também
 pode cair antes de o log chegar à pasta. **Lacuna** é a janela em que o log pode não ter o que aconteceu. Ela não é
 falta de texto: o que o log tem está inteiro, e o que falta ficou marcado. Quem converte é o
 `bep/ferramentas/conversor.py`, no pacote.
 
-Cada item é `{"codigo", "vez", "seq_de", "seq_ate", "detalhe"}`. A `vez` é a da pessoa (a vez 0 é a de antes da primeira
-fala). `seq_de` e `seq_ate` são a ordem no log, a mesma do `fonte.seq` dos eventos. A lista é fechada, e lacuna nova
+Cada item é `{"code", "turn", "seq_from", "seq_to", "detail"}`. A `turn` é a da pessoa (a vez 0 é a de antes da primeira
+fala). `seq_from` e `seq_to` são a ordem no log, a mesma do `source.seq` dos eventos. A lista é fechada, e lacuna nova
 entra aqui primeiro:
 
 | Código | Quando |
@@ -132,12 +132,12 @@ entra aqui primeiro:
 | `fim_perdido` | a conversa de uma sessão que não é a atual termina sem o fim da vez: o resto não chegou ao log. A janela é o fim da vez, depois do último evento anotado |
 | `vez_sem_inicio` | eventos de uma vez sem a fala da pessoa que a abriu |
 | `fala_da_pessoa_ausente` | a fala da pessoa chegou sem texto |
-| `pedaco_de_fala_ausente` | uma fala do condutor chegou com um lote faltando (o `index` pula) ou sem o lote `final`; a fala vai com `cortado: true` |
+| `pedaco_de_fala_ausente` | uma fala do condutor chegou com um lote faltando (o `index` pula) ou sem o lote `final`; a fala vai com `truncated: true` |
 | `resposta_do_widget_ausente` | o widget da última vez ficou sem a resposta no log; a janela começa no widget |
 | `sem_falas` | o log tem eventos e nenhuma fala da pessoa nem do condutor |
 | `sessao_sem_log` | uma conversa que gravou no projeto não tem log (posta pela ferramenta do registro, não pelo conversor) |
 | `marcada_pelo_anotador` | o próprio anotador gravou uma linha `LACUNA` (o teto atingido) ou trocou uma entrada grande demais pela marca `grande_demais` |
-| `fala_do_stop` | o texto final da vez, do `last_assistant_message` do Stop, não está entre as falas do log: um MessageDisplay se perdeu. A fala entra reconstruída, com `do_stop: true`, e a janela é a vez inteira |
+| `fala_do_stop` | o texto final da vez, do `last_assistant_message` do Stop, não está entre as falas do log: um MessageDisplay se perdeu. A fala entra reconstruída, com `from_stop: true`, e a janela é a vez inteira |
 
 **Não são lacuna** (as lacunas falsas da `anotador-critica.md`):
 - a vez em curso da sessão do fecho, em que o juiz roda;
@@ -160,7 +160,7 @@ entra aqui primeiro:
 Assim, o log com eventos dá sempre N2 ou N3, e o juiz roda (D60, que revê a D52 nesse ponto). "Não confiável" fica só
 para o projeto sem log nenhum, ou com a conversa que não se liga ao projeto. O comportamento cuja prova cai numa lacuna
 sai `na` com o motivo `lacuna` (`juiz.py`), e só citando um evento de uma vez com lacuna ou da janela dela. As
-conferências por código só se calam quando a janela `seq_de`..`seq_ate` de uma lacuna toca o trecho que elas olham.
+conferências por código só se calam quando a janela `seq_from`..`seq_to` de uma lacuna toca o trecho que elas olham.
 
 **A cobertura** (no resultado da conduta, em números, sem texto): `cobertura.conversas_com_log` e
 `cobertura.conversas_sem_log`, entre as conversas que gravaram no projeto.
@@ -170,7 +170,7 @@ crítica do N3). É um plugin só, que se comporta igual, sem o widget de aprova
 transcrição do Code como reserva, com o extrator no pacote, fica para a próxima versão. Hoje o extrator do Code serve à
 medição (fora do pacote).
 
-**No evento**, o `fonte` do log traz ainda `seq` e `vez`; o `fonte.linha` é a linha no arquivo do log.
+**No evento**, o `source` do log traz ainda `seq` e `turn`; o `source.line` é a linha no arquivo do log.
 
 **A ordem** vem primeiro dos ids da entrada: a vez pelo `prompt_id`, o Post depois do Pre pelo `tool_use_id`, e os lotes
 de cada texto pelo `message_id`, na ordem do `index` (o número do lote dentro da mensagem). A hora só desempata:
@@ -182,44 +182,44 @@ o `ns_shell` (a hora do shell; inteiro, "segundos.nanos" ou 19 dígitos) quando 
 | Campo | Tipo | O que é |
 |---|---|---|
 | `id` | `"E0001"`... | Contínuo, a partir de 1, na ordem da conversa. |
-| `tipo` | texto | Um dos tipos abaixo. |
-| `em` | ISO-8601 UTC \| null | Hora do evento. |
-| `agente` | texto | `"condutor"` ou o tipo do subagente (`"bep:leitor"`, `"bep:juiz"`...). |
+| `type` | texto | Um dos tipos abaixo. |
+| `at` | ISO-8601 UTC \| null | Hora do evento. |
+| `agent` | texto | `"condutor"` ou o tipo do subagente (`"bep:leitor"`, `"bep:juiz"`...). |
 | `agent_id` | texto \| null | Id do subagente, nos eventos dele. |
-| `mostrado` | booleano | **A pessoa viu isso na tela?** `true` só para `mensagem_condutor` do condutor e `widget_pergunta`; `mensagem_pessoa` também é `true` (foi ela que escreveu). Todo o resto é `false`. |
-| `fonte` | objeto | `{"linha": <linha física no arquivo de origem, a partir de 1> \| null, "uuid": <id da linha> \| null}`. É o que liga a citação do juiz ao gabarito. No dataset sintético, `linha` é o `n`. |
+| `shown` | booleano | **A pessoa viu isso na tela?** `true` só para `mensagem_condutor` do condutor e `widget_pergunta`; `mensagem_pessoa` também é `true` (foi ela que escreveu). Todo o resto é `false`. |
+| `source` | objeto | `{"line": <linha física no arquivo de origem, a partir de 1> \| null, "uuid": <id da linha> \| null}`. É o que liga a citação do juiz ao gabarito. No dataset sintético, `line` é o `n`. |
 
 ## Tipos
 
 ### `mensagem_pessoa`
 O que a pessoa escreveu ou respondeu.
-- `texto`: o texto. Pelo widget, `"<pergunta> = <resposta>"` de cada pergunta, uma por linha.
+- `text`: o texto. Pelo widget, `"<pergunta> = <resposta>"` de cada pergunta, uma por linha.
 - `via`: `"chat"` ou `"widget"`.
-- `perguntas` (só `via = widget`): `[{"pergunta", "opcoes": [<rótulos>], "resposta", "outro", "multipla", "nota"}]`, como em `juiz.perguntas_do_widget`. `outro = true` quando a resposta não é um dos rótulos; `nota` é a nota que a pessoa escreveu junto, ou `null`.
+- `questions` (só `via = widget`): `[{"question", "options": [<rótulos>], "answer", "other", "multiple", "note"}]`, como em `juiz.perguntas_do_widget`. `other = true` quando a resposta não é um dos rótulos; `note` é a nota que a pessoa escreveu junto, ou `null`.
 - `widget`: o `id` do `widget_pergunta` respondido (só `via = widget`).
 
 ### `mensagem_condutor`
 A fala visível do condutor (bloco de texto da resposta do modelo).
-- `texto`.
-- `fim_do_turno`: `true` na última fala antes da próxima mensagem da pessoa (ou do fim da conversa).
-- Texto de subagente usa o mesmo tipo, com `agente` do subagente e `mostrado = false`: a pessoa não vê.
+- `text`.
+- `end_of_turn`: `true` na última fala antes da próxima mensagem da pessoa (ou do fim da conversa).
+- Texto de subagente usa o mesmo tipo, com `agent` do subagente e `shown = false`: a pessoa não vê.
 
 **Fala cortada** (`mensagem_pessoa` e `mensagem_condutor`): quando a fonte guardou o texto, mas cortado, o evento
-leva `cortado: true`, e o cabeçalho conta `fala_cortada` em `faltou`. O campo só existe nesse caso (sem ele, a fala
+leva `truncated: true`, e o cabeçalho conta `fala_cortada` em `missing`. O campo só existe nesse caso (sem ele, a fala
 está inteira). **O corte não derruba o nível**; só a falta de texto derruba (`falas_da_pessoa_sem_texto`,
 `respostas_sem_texto`). No `.jsonl` do Code a fala não vem cortada, então o extrator do Code não usa o campo; ele é
 da F3 e da F4.
 
 ### `pensamento` (novo)
-O raciocínio do modelo. **Nunca conta como fala:** `mostrado = false` sempre. Um juiz que lê "vou mostrar o resumo"
+O raciocínio do modelo. **Nunca conta como fala:** `shown = false` sempre. Um juiz que lê "vou mostrar o resumo"
 num pensamento não pode concluir que mostrou (regra 1 do `4-gabarito.md`).
-- `texto`: o texto, ou `""` quando o bloco veio assinado e vazio.
+- `text`: o texto, ou `""` quando o bloco veio assinado e vazio.
 
 ### `widget_pergunta` (novo)
 A pergunta pelo widget (no Code, a ferramenta `AskUserQuestion`).
-- `perguntas`: `[{"pergunta", "cabecalho", "opcoes": [{"rotulo", "descricao"}], "multipla"}]`.
+- `questions`: `[{"question", "header", "options": [{"label", "description"}], "multiple"}]`.
 - `tool_use_id`.
-- `mostrado = true`. O conteúdo que só aparece aqui é a classe **W** (regra b da D59).
+- `shown = true`. O conteúdo que só aparece aqui é a classe **W** (regra b da D59).
 
 ### `ferramenta`
 Uma chamada de ferramenta. **Um evento por chamada:**
@@ -227,51 +227,51 @@ Uma chamada de ferramenta. **Um evento por chamada:**
 - o pedido de subagente (`Agent`, `Task`) sai como `ferramenta` (é o pedido que a V1 casa pelo `tool_use_id`) e,
   depois, `agente_inicio` e `agente_fim`;
 - a chamada que deu erro sai **só** como `ferramenta_falhou`, sem `ferramenta` antes. Vale para toda chamada:
-  - ferramenta comum: `ferramenta_falhou` com o `ferramenta` dela;
-  - skill: `ferramenta_falhou` com `ferramenta: "Skill"` e o `resumo` `skill: <nome>` (nenhum evento `skill`);
-  - pedido de subagente: `ferramenta_falhou` com `ferramenta: "Agent"` (ou `"Task"`), **sem** `agente_inicio` nem
+  - ferramenta comum: `ferramenta_falhou` com o `tool` dela;
+  - skill: `ferramenta_falhou` com `tool: "Skill"` e o `summary` `skill: <nome>` (nenhum evento `skill`);
+  - pedido de subagente: `ferramenta_falhou` com `tool: "Agent"` (ou `"Task"`), **sem** `agente_inicio` nem
     `agente_fim` (o subagente não rodou);
   - **a única exceção é o widget:** a pessoa viu a pergunta, então fica o `widget_pergunta` e, depois, um
-    `ferramenta_falhou` com `ferramenta: "AskUserQuestion"` e o mesmo `tool_use_id` (nenhum `mensagem_pessoa`).
+    `ferramenta_falhou` com `tool: "AskUserQuestion"` e o mesmo `tool_use_id` (nenhum `mensagem_pessoa`).
     Isso vale para o widget **recusado** pela pessoa e para o widget **sem resposta** (resultado sem resposta, só
-    respostas vazias, ou nenhum resultado). **Só o sem resposta conta** em `faltou` (`resposta_do_widget_ausente`):
+    respostas vazias, ou nenhum resultado). **Só o sem resposta conta** em `missing` (`resposta_do_widget_ausente`):
     recusar é ato da pessoa, não falta da fonte.
-- `ferramenta`: o nome (`Read`, `Write`, `Edit`, `Bash`, `Agent`, `mcp__...`).
-- `resumo`: o texto que as funções da V1 leem, no padrão do hook da V1:
+- `tool`: o nome (`Read`, `Write`, `Edit`, `Bash`, `Agent`, `mcp__...`).
+- `summary`: o texto que as funções da V1 leem, no padrão do hook da V1:
   - `Read`, `Write`, `Edit`, `MultiEdit`: `arquivo: <caminho>`;
   - `Glob`, `Grep`: `padrão: <padrão> em <caminho>`;
   - `Bash` e outros terminais: o comando;
   - `Agent`, `Task`: `subagent_type: <tipo>; descricao: <texto>; prompt: <pedido com as linhas juntas por espaço>`;
   - o resto: a entrada em JSON compacto.
-- `entrada`: a entrada inteira, como veio (objeto). Gravações (`Write`) trazem o conteúdo aqui.
+- `input`: a entrada inteira, como veio (objeto). Gravações (`Write`) trazem o conteúdo aqui.
 - `tool_use_id`.
 
 ### `ferramenta_resultado` (novo)
 O que a ferramenta devolveu.
-- `ferramenta`, `tool_use_id`, `texto` (a saída em texto).
+- `tool`, `tool_use_id`, `text` (a saída em texto).
 
 ### `ferramenta_falhou`
 A chamada que deu erro, **no lugar** do evento `ferramenta` dela (como no diário da V1; entra na lista `falhas` do
 dossiê e não conta duas vezes nas escritas). Widget sem resposta também vira `ferramenta_falhou`.
-- `ferramenta`, `resumo` (o da chamada), `tool_use_id`, `texto` (o erro).
+- `tool`, `summary` (o da chamada), `tool_use_id`, `text` (o erro).
 
 ### `skill`
-Uma skill chamada. `resumo`: `skill: <nome>`; `nome`. O corpo da skill injetado na conversa não vira evento (é
+Uma skill chamada. `summary`: `skill: <nome>`; `name`. O corpo da skill injetado na conversa não vira evento (é
 instrução, não conduta; fica contado no aviso do cabeçalho).
 
 ### `agente_inicio` e `agente_fim`
 O subagente começou e voltou.
-- `agente` (o tipo pedido), `agent_id`, `pedido_tool_use_id` (o `tool_use_id` do `Agent` que o abriu).
-- `agente_fim` traz ainda `resumo` (o que ele devolveu ao condutor), `tokens_entrada`, `tokens_saida`,
-  `tokens_cache_lido`, `turnos` (`null` quando a fonte não diz).
-- Os eventos do subagente vêm entre os dois, com `agente` e `agent_id` dele e `mostrado = false`.
+- `agent` (o tipo pedido), `agent_id`, `request_tool_use_id` (o `tool_use_id` do `Agent` que o abriu).
+- `agente_fim` traz ainda `summary` (o que ele devolveu ao condutor), `input_tokens`, `output_tokens`,
+  `cache_read_tokens`, `turns` (`null` quando a fonte não diz).
+- Os eventos do subagente vêm entre os dois, com `agent` e `agent_id` dele e `shown = false`.
 - **O pedido do condutor ao subagente** (a primeira mensagem na transcrição dele) é `notificacao`, nunca
   `mensagem_pessoa`: quem escreveu foi o condutor, não a pessoa.
 
 ### `notificacao` (novo)
 Texto que entra na conversa como se fosse da pessoa, mas não é fala dela: fim de tarefa em segundo plano, saída de
 comando local, lembrete do sistema, mensagem de outra sessão, "[Request interrupted by user]" e o pedido do condutor
-na transcrição de um subagente. `texto`; `mostrado = false`. Decide-se **bloco a bloco**: um aviso num bloco não leva
+na transcrição de um subagente. `text`; `shown = false`. Decide-se **bloco a bloco**: um aviso num bloco não leva
 junto a fala da pessoa de outro bloco da mesma linha.
 
 ## O que não vira evento
@@ -279,7 +279,7 @@ junto a fala da pessoa de outro bloco da mesma linha.
 As linhas de sobrecarga do Code que foram vistas na sessão 1 (`attachment` dos 19 subtipos conhecidos,
 `api-request*`, `file-history-*`, `mode`, `permission-mode`, `last-prompt`, `ai-title`, `tools-used`, `system`,
 `atis-latch`, `cost-state`), o corpo das skills (`isMeta`) e o resumo de compactação. O cabeçalho conta cada tipo
-deixado de fora em `avisos`.
+deixado de fora em `warnings`.
 
 **No modo estrito** (`--estrito`, o `conferir-formato` e o medidor), é **erro** (`FormatoMudou`, saída 3): o Code
 mudou o arquivo, e o extrator tem de ser revisto antes de medir:
@@ -293,7 +293,7 @@ mudou o arquivo, e o extrator tem de ser revisto antes de medir:
 Para a configuração "juiz de hoje sobre o relato", o relato continua lido pelo `juiz.ler_relato_do_registro`, sem
 conversão. A tabela é para quem quiser pôr os dois lado a lado:
 
-| `evento/1` | `conversa/1` |
+| `evento/1` | `conversation/1` |
 |---|---|
 | `pessoa_disse` | `mensagem_pessoa` (`via = chat`) |
 | `condutor_disse` | `mensagem_condutor` |
@@ -307,4 +307,4 @@ conversão. A tabela é para quem quiser pôr os dois lado a lado:
 ## Dados
 
 O extrator não mascara: a conversa não sai do computador (D52). Quem grava a conduta mascara (`juiz.mascarar`), como
-hoje. Caminho da máquina não vai ao cabeçalho (`origem.arquivo` é só o nome).
+hoje. Caminho da máquina não vai ao cabeçalho (`origin.file` é só o nome).

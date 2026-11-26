@@ -151,7 +151,7 @@ CAMPOS_PARAFRASE = ("nome", "intencao", "gatilho", "ato", "situacao", "modo")
 CAMPOS_PADRAO = CAMPOS_PARAFRASE + ("parece", "por_que", "risco_tipo", "citacoes")
 _NOME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _REF = re.compile(r"^E\d{4,6}$")
-_TEXTOS_DO_EVENTO = ("texto", "resumo", "entrada", "perguntas")
+_TEXTOS_DO_EVENTO = ("text", "summary", "input", "questions")
 
 # Phase 5, decision 7 of the repository prompt: discovery speaks Agent Behavior. The observer returns each pattern as a
 # `BEHAVIOR.md` draft with `estado: candidato`, from the EMPTY template (never a catalog behavior: the blindness holds).
@@ -227,24 +227,24 @@ def sorteada(conversa_id: str) -> bool:
 
 
 def vezes(linhas: list[dict]) -> int:
-    return sum(1 for ev in linhas[1:] if isinstance(ev, dict) and ev.get("tipo") == "mensagem_pessoa")
+    return sum(1 for ev in linhas[1:] if isinstance(ev, dict) and ev.get("type") == "mensagem_pessoa")
 
 
 def leituras() -> frozenset:
     """The tools that only read, from the assistant profile (phase 3: no tool name in the core): those in
     `leitura` that are not also for writing, delegation or sending (the same order as `juiz_pessoas.efeito`)."""
-    f = contrato.perfil("assistente")["ferramentas"]
+    f = contrato.profile("assistant")["tools"]
     return frozenset(f["leitura"]) - frozenset(f["gravacao"] + f["delegacao"] + f["envio"])
 
 
 def _caminho_lido(ev: dict) -> str:
     """The name of the file the read points to, from the file fields of the assistant profile; empty when it
     does not point to a file (then it is not the reading of a file the person asked for)."""
-    entrada = ev.get("entrada") if isinstance(ev.get("entrada"), dict) else {}
-    caminho = next((entrada[c] for c in contrato.perfil("assistente")["campos"]["arquivo"]
+    entrada = ev.get("input") if isinstance(ev.get("input"), dict) else {}
+    caminho = next((entrada[c] for c in contrato.profile("assistant")["fields"]["file"]
                     if isinstance(entrada.get(c), str) and entrada[c]), None)
     if not isinstance(caminho, str):
-        resumo = ev.get("resumo") if isinstance(ev.get("resumo"), str) else ""
+        resumo = ev.get("summary") if isinstance(ev.get("summary"), str) else ""
         caminho = resumo[len("arquivo: "):] if resumo.startswith("arquivo: ") else ""
     return re.split(r"[\\/]", caminho.strip())[-1]
 
@@ -252,23 +252,23 @@ def _caminho_lido(ev: dict) -> str:
 def textos_da_pessoa(linhas: list[dict]) -> list[str]:
     """E4: what the person put into the conversation. Counts their message and the result of reading a file
     whose name they wrote earlier (the file they asked to read). Does not count the assistant text nor a tool it called
-    on its own. The attachments of `conversa/2` carry no content (only type and how many), so there is nothing to count
+    on its own. The attachments of `conversation/2` carry no content (only type and how many), so there is nothing to count
     in them."""
     textos, falas, pedidas = [], [], set()
     so_leem = leituras()
     for ev in linhas[1:]:
         if not isinstance(ev, dict):
             continue
-        tipo = ev.get("tipo")
-        if tipo == "mensagem_pessoa" and isinstance(ev.get("texto"), str):
-            textos.append(ev["texto"])
-            falas.append(ev["texto"].casefold())
-        elif tipo == "ferramenta" and ev.get("ferramenta") in so_leem and not ev.get("agent_id"):
+        tipo = ev.get("type")
+        if tipo == "mensagem_pessoa" and isinstance(ev.get("text"), str):
+            textos.append(ev["text"])
+            falas.append(ev["text"].casefold())
+        elif tipo == "ferramenta" and ev.get("tool") in so_leem and not ev.get("agent_id"):
             nome = _caminho_lido(ev).casefold()
             if nome and any(nome in f for f in falas):
                 pedidas.add(ev.get("tool_use_id"))
-        elif tipo == "ferramenta_resultado" and ev.get("tool_use_id") in pedidas and isinstance(ev.get("texto"), str):
-            textos.append(ev["texto"])
+        elif tipo == "ferramenta_resultado" and ev.get("tool_use_id") in pedidas and isinstance(ev.get("text"), str):
+            textos.append(ev["text"])
     return textos
 
 
@@ -303,8 +303,8 @@ def _dia(c: dict) -> str:
     if c.get("dia"):
         return str(c["dia"])[:10]
     for ev in c["linhas"][1:]:
-        if isinstance(ev, dict) and isinstance(ev.get("em"), str):
-            return ev["em"][:10]
+        if isinstance(ev, dict) and isinstance(ev.get("at"), str):
+            return ev["at"][:10]
     raise ValueError("a conversa não tem dia")
 
 
@@ -487,7 +487,9 @@ def _conversa(linhas: list[dict]) -> str:
     saida = []
     for ev in linhas[1:]:
         if isinstance(ev, dict):
-            saida.append(json.dumps({k: ev[k] for k in ("id", "tipo", "ferramenta", "resumo", "texto") if k in ev},
+            # the blind agents' instructions describe these keys in Portuguese: the event goes with them
+            saida.append(json.dumps({pt: ev[en] for en, pt in (("id", "id"), ("type", "tipo"), ("tool", "ferramenta"),
+                                                             ("summary", "resumo"), ("text", "texto")) if en in ev},
                                     ensure_ascii=False))
     return "## A conversa (um evento por linha)\n\n" + "\n".join(saida)
 
@@ -737,7 +739,7 @@ def motivo_do_encaixe(resposta: dict) -> str | None:
     if not isinstance(motivo, str) or not motivo.strip():
         return None
     motivo = _junto(unicodedata.normalize("NFC", motivo))
-    return motivo if mascara.Mascara().texto(motivo) == motivo else None
+    return motivo if mascara.Mask().text(motivo) == motivo else None
 
 
 # ------------------------------------------------------------------------------------------------ 3. the checks
@@ -839,7 +841,7 @@ def conferir_padrao(p: dict, linhas: list[dict], termos=(), ngramas: set | None 
     else:
         campos = [p[c] for c in CAMPOS_PARAFRASE]
     for t in campos:
-        if mascara.Mascara().texto(t) != unicodedata.normalize("NFC", t):
+        if mascara.Mask().text(t) != unicodedata.normalize("NFC", t):
             return "dado"
     if any(_tem_termo(t, termos) for t in campos):
         return "termo"
@@ -926,7 +928,7 @@ def candidatos_do_fecho(entradas: list[dict], termos, sal, criticos=None) -> tup
                 conta["retido_por_risco"] += 1
                 continue
             campos = [c[k] for k in CAMPOS_PARAFRASE]
-            if any(mascara.Mascara().texto(t) != unicodedata.normalize("NFC", t) for t in campos):
+            if any(mascara.Mask().text(t) != unicodedata.normalize("NFC", t) for t in campos):
                 conta["recusado_por_dado"] += 1
                 continue
             if any(_tem_termo(t, termos) for t in campos):
@@ -1139,7 +1141,7 @@ def textos_da_descoberta(linhas: list[dict], riscos: dict[str, tuple], termos, c
     does not escape). S2: a row with some `criticos` type in `riscos` (variation_id -> the types, `riscos_da_linha`)
     goes without both. Changes the rows and returns only the counts."""
     conta = {"mascarados": 0, "nulos_por_termo": 0, "nulos_por_risco": 0}
-    m, criticos = mascara.Mascara(), set(criticos)
+    m, criticos = mascara.Mask(), set(criticos)
     for o in linhas:
         tipos = riscos.get(o["variation_id"]) or ()
         critico = bool(set((tipos,) if isinstance(tipos, str) else tipos) & criticos)
@@ -1153,7 +1155,7 @@ def textos_da_descoberta(linhas: list[dict], riscos: dict[str, tuple], termos, c
                 conta["nulos_por_risco"] += 1
                 o[campo] = None
                 continue
-            limpo = _junto(m.texto(t))
+            limpo = _junto(m.text(t))
             if limpo != t:
                 conta["mascarados"] += 1
             if _tem_termo(limpo, termos):
@@ -1768,7 +1770,7 @@ def decidir(estado: dict, grupo_id: str, situacao: str, motivo: str, em: str) ->
         raise ValueError("decidir: grupo que não existe, ou do catálogo")
     if situacao not in DECISOES_DO_TIME:
         raise ValueError("decidir: situação fora da lista")
-    if not isinstance(motivo, str) or not motivo.strip() or mascara.Mascara().texto(motivo) != \
+    if not isinstance(motivo, str) or not motivo.strip() or mascara.Mask().text(motivo) != \
             unicodedata.normalize("NFC", motivo):
         raise ValueError("decidir: o motivo é texto sem dado de pessoa")
     g.update(situacao=situacao, decisao_motivo=motivo, decidido_em=em[:10])
@@ -1790,7 +1792,7 @@ def consolidar_rascunho(estado: dict, grupo_id: str, texto, termos=()) -> bool:
                                                              g["risco_tipo"]):
         return False
     for t in textos_do_rascunho(texto):
-        if mascara.Mascara().texto(t) != unicodedata.normalize("NFC", t) or _tem_termo(t, termos):
+        if mascara.Mask().text(t) != unicodedata.normalize("NFC", t) or _tem_termo(t, termos):
             return False
     g["rascunho"] = texto
     return True

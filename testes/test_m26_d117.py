@@ -37,83 +37,83 @@ CID = "b" * 64
 
 
 def conversa(dia="2026-11-20", **troca):
-    l = {"esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "conversa", "conversa_id": CID, "pessoa_id": PID,
-         "aceite_ref": "R117-2026-11-25", "superficie": "cowork", "fonte_tipo": "conversa_pronta", "adaptador": None,
-         "contexto_bep": "sim", "degrau": 2, "eventos": 30, "dimensoes_com_gatilho": [CAT[0]["dimensao"]],
-         "julgado_em": "2026-11-20T10:00:00Z", "dia": dia, "versao_catalogo": CAT[0]["versao_catalogo"],
-         "versao_juiz": "pessoas-1.0", "juizes": 1, "estado": "julgada"}
+    l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "conversa", "conversation_id": CID, "person_id": PID,
+         "consent_ref": "R117-2026-11-25", "surface": "cowork", "source_type": "conversa_pronta", "adapter": None,
+         "bep_context": "sim", "rung": 2, "events": 30, "triggered_dimensions": [CAT[0]["dimensao"]],
+         "judged_at": "2026-11-20T10:00:00Z", "day": dia, "catalog_version": CAT[0]["versao_catalogo"],
+         "judge_version": "pessoas-1.0", "judges": 1, "status": "julgada"}
     l.update(troca)
     return l
 
 
 def ocorrencia(n=1, veredito="true", **troca):
-    l = {"esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "ocorrencia", "conversa_id": CID, "pessoa_id": PID,
-         "behavior": CAT[0]["name"], "dimensao": CAT[0]["dimensao"], "n": n, "veredito": veredito,
-         "motivo_na": "lacuna" if veredito == "na" else None,
-         "clausula_id": "modos-de-falha:1" if veredito == "false" else None, "ref": "E0003", "etapa": 2,
-         "conduzida": False, "confirmada": True, "julgado_por": "modelo"}
+    l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "ocorrencia", "conversation_id": CID, "person_id": PID,
+         "behavior": CAT[0]["name"], "dimension": CAT[0]["dimensao"], "n": n, "verdict": veredito,
+         "na_reason": "lacuna" if veredito == "na" else None,
+         "clause_id": "modos-de-falha:1" if veredito == "false" else None, "ref": "E0003", "step": 2,
+         "guided": False, "confirmed": True, "judged_by": "modelo"}
     l.update(troca)
     return l
 
 
 class Contrato(unittest.TestCase):
     def test_os_dois_campos_opcionais_e_com_teto(self):
-        self.assertEqual(contrato.validar_consolidado([conversa(), ocorrencia()]), [])  # o de antes vale
-        ok = ocorrencia(evidencia="confere os totais antes", justificativa="Conferiu antes de adotar.")
-        self.assertEqual(contrato.validar_consolidado([conversa(), ok]), [])
-        for campo, teto in (("evidencia", contrato.EVIDENCIA_MAXIMA), ("justificativa", contrato.JUSTIFICATIVA_MAXIMA)):
+        self.assertEqual(contrato.validate_consolidated([conversa(), ocorrencia()]), [])  # o de antes vale
+        ok = ocorrencia(evidence="confere os totais antes", rationale="Conferiu antes de adotar.")
+        self.assertEqual(contrato.validate_consolidated([conversa(), ok]), [])
+        for campo, teto in (("evidence", contrato.MAX_EVIDENCE), ("rationale", contrato.MAX_RATIONALE)):
             for ruim in ("x" * (teto + 1), "", 3):
                 with self.subTest(campo=campo, ruim=str(ruim)[:5]):
-                    self.assertTrue(contrato.validar_consolidado([conversa(), ocorrencia(**{campo: ruim})]))
+                    self.assertTrue(contrato.validate_consolidated([conversa(), ocorrencia(**{campo: ruim})]))
         # os nomes antigos continuam proibidos: o texto entra só por estes dois
-        self.assertTrue(contrato.validar_consolidado([conversa(), ocorrencia(trecho_literal="x")]))
+        self.assertTrue(contrato.validate_consolidated([conversa(), ocorrencia(trecho_literal="x")]))
 
 
 class Sintetico(unittest.TestCase):
     def test_textos_ficticios_deterministicos_e_limpos(self):
-        a, b = sintetico.gerar(7, 20), sintetico.gerar(7, 20)
+        a, b = sintetico.generate(7, 20), sintetico.generate(7, 20)
         self.assertEqual(a, b)
-        self.assertEqual(contrato.validar_consolidado(a), [])
-        ocs = [l for l in a if l["tipo"] == "ocorrencia"]
+        self.assertEqual(contrato.validate_consolidated(a), [])
+        ocs = [l for l in a if l["type"] == "ocorrencia"]
         self.assertTrue(ocs)
-        m = mascara.Mascara()
+        m = mascara.Mask()
         for o in ocs:
-            if o["veredito"] == "na":
-                self.assertIsNone(o["evidencia"])
-                self.assertIn(o["motivo_na"], o["justificativa"])
+            if o["verdict"] == "na":
+                self.assertIsNone(o["evidence"])
+                self.assertIn(o["na_reason"], o["rationale"])
             else:
                 # o texto é do banco do próprio behavior e do próprio veredito (a evidência e a justificativa juntas)
-                self.assertIn((o["evidencia"], o["justificativa"]), sintetico.TEXTOS[o["behavior"]][o["veredito"]])
-            for t in (o["evidencia"], o["justificativa"]):
+                self.assertIn((o["evidence"], o["rationale"]), sintetico.TEXTS[o["behavior"]][o["verdict"]])
+            for t in (o["evidence"], o["rationale"]):
                 if t is not None:
-                    self.assertEqual(m.texto(t), t)  # nenhum dado: a máscara não troca nada
+                    self.assertEqual(m.text(t), t)  # nenhum dado: a máscara não troca nada
                     self.assertNotIn("time-ficticio", t)
 
     def test_todo_behavior_do_catalogo_tem_o_seu_banco(self):
         """Cada behavior do catálogo tem de 2 a 3 pares por veredito (praticou e oportunidade), sem behavior a mais,
         dentro dos tetos do contrato e sem nada que a máscara troque."""
-        self.assertEqual(set(sintetico.TEXTOS), {c["name"] for c in CAT})
-        m = mascara.Mascara()
-        for behavior, banco in sintetico.TEXTOS.items():
+        self.assertEqual(set(sintetico.TEXTS), {c["name"] for c in CAT})
+        m = mascara.Mask()
+        for behavior, banco in sintetico.TEXTS.items():
             self.assertEqual(set(banco), {"true", "false"}, behavior)
             for veredito, pares in banco.items():
                 self.assertTrue(2 <= len(pares) <= 3, (behavior, veredito))
                 self.assertEqual(len({e for e, _ in pares}), len(pares), (behavior, veredito))
                 for evidencia, justificativa in pares:
-                    self.assertLessEqual(len(evidencia), contrato.EVIDENCIA_MAXIMA)
-                    self.assertLessEqual(len(justificativa), contrato.JUSTIFICATIVA_MAXIMA)
+                    self.assertLessEqual(len(evidencia), contrato.MAX_EVIDENCE)
+                    self.assertLessEqual(len(justificativa), contrato.MAX_RATIONALE)
                     for t in (evidencia, justificativa):
-                        self.assertEqual(m.texto(t), t, t)
+                        self.assertEqual(m.text(t), t, t)
         # os textos de um behavior não se repetem noutro
-        todas = [e for banco in sintetico.TEXTOS.values() for pares in banco.values() for e, _ in pares]
+        todas = [e for banco in sintetico.TEXTS.values() for pares in banco.values() for e, _ in pares]
         self.assertEqual(len(todas), len(set(todas)))
 
     def test_os_codigos_de_antes_nao_mudam(self):
         # os textos saem por hash, e não pelo random: sem eles, as linhas são as de antes da D117
-        sem = [{k: v for k, v in l.items() if k not in ("evidencia", "justificativa")} for l in sintetico.gerar(5, 3)]
-        self.assertEqual(len(sem), len(sintetico.gerar(5, 3)))
-        self.assertEqual(sum(l["tipo"] == "ocorrencia" for l in sem),
-                         sum(1 for l in sintetico.gerar(5, 3) if "evidencia" in l))
+        sem = [{k: v for k, v in l.items() if k not in ("evidence", "rationale")} for l in sintetico.generate(5, 3)]
+        self.assertEqual(len(sem), len(sintetico.generate(5, 3)))
+        self.assertEqual(sum(l["type"] == "ocorrencia" for l in sem),
+                         sum(1 for l in sintetico.generate(5, 3) if "evidence" in l))
 
 
 class Exportar(unittest.TestCase):
@@ -143,7 +143,7 @@ class Exportar(unittest.TestCase):
         t = rodar.textos_do_julgamento(self.P)
         o = {"behavior": CAT[0]["name"], "n": 1, "julgado_por": "codigo", "motivo_na": "sem_gatilho"}
         self.assertEqual(rodar._textos_da_ocorrencia(o, t),
-                         {"justificativa": rodar.JUSTIFICATIVA_DO_CODIGO["sem_gatilho"]})
+                         {"rationale": rodar.JUSTIFICATIVA_DO_CODIGO["sem_gatilho"]})
         o = {"behavior": "pessoa-outra", "n": 1, "julgado_por": "modelo", "motivo_na": None}
         self.assertEqual(rodar._textos_da_ocorrencia(o, t), {})  # sem julgamento: sem texto, e não um texto inventado
 
@@ -174,9 +174,9 @@ class Carga(unittest.TestCase):
             c.close()
 
     def test_grava_mascara_e_tira_o_termo(self):
-        r = self.rodar([conversa(), ocorrencia(1, evidencia="confere os totais", justificativa="Conferiu antes."),
-                        ocorrencia(2, evidencia="manda para fulano@exemplo.invalid", justificativa="Mandou."),
-                        ocorrencia(3, evidencia="pede ao time-ficticio-2 a conferência", justificativa="Pediu."),
+        r = self.rodar([conversa(), ocorrencia(1, evidence="confere os totais", rationale="Conferiu antes."),
+                        ocorrencia(2, evidence="manda para fulano@exemplo.invalid", rationale="Mandou."),
+                        ocorrencia(3, evidence="pede ao time-ficticio-2 a conferência", rationale="Pediu."),
                         ocorrencia(4, veredito="na")],
                        config={"descoberta": {"termos_proibidos": ["time-ficticio-2"]}})
         linhas = self.textos()
@@ -188,7 +188,7 @@ class Carga(unittest.TestCase):
         self.assertNotIn("fulano", json.dumps(r))  # o resumo só tem contagens
 
     def test_a_retencao_tira_so_o_texto(self):
-        linhas = [conversa(dia="2026-03-01"), ocorrencia(1, evidencia="confere os totais", justificativa="Conferiu.")]
+        linhas = [conversa(dia="2026-03-01"), ocorrencia(1, evidence="confere os totais", rationale="Conferiu.")]
         r = self.rodar(linhas, config={"retencao": {"textos_dias": 100}})
         self.assertEqual(self.textos(), [(1, None, None)])  # a linha fica, com os códigos
         self.assertEqual(r["textos_vencidos"], 1)

@@ -47,20 +47,20 @@ def eventos(*falas, assistente=(), extra=()) -> list[dict]:
     evs, n = [], 0
     for f in falas:
         n += 1
-        evs.append({"id": f"E{n:04d}", "tipo": "mensagem_pessoa", "via": "chat", "texto": f, "etapa": None,
-                    "em": "2026-10-12T10:00:00Z"})
+        evs.append({"id": f"E{n:04d}", "type": "mensagem_pessoa", "via": "chat", "text": f, "step": None,
+                    "at": "2026-10-12T10:00:00Z"})
         if assistente:
             n += 1
-            evs.append({"id": f"E{n:04d}", "tipo": "mensagem_condutor", "texto": assistente[0], "etapa": None})
+            evs.append({"id": f"E{n:04d}", "type": "mensagem_condutor", "text": assistente[0], "step": None})
     for ev in extra:
         n += 1
-        evs.append({**ev, "id": f"E{n:04d}", "etapa": None})
+        evs.append({**ev, "id": f"E{n:04d}", "step": None})
     return evs
 
 
 def conversa(semente: str, quem: int, linhas_eventos: list[dict], dia: str = "2026-10-12") -> dict:
-    cab = {"esquema": "conversa/2", "tipo": "cabecalho", "pessoa_id": pessoa(quem),
-           "mascara": {"versao": "4", "aplicada": True, "tipos": [], "contagem": {}}}
+    cab = {"schema": "conversation/2", "type": "cabecalho", "person_id": pessoa(quem),
+           "mask": {"version": "4", "applied": True, "types": [], "counts": {}}}
     return {"conversa_id": hexa(f"conversa-{semente}"), "pessoa_id": pessoa(quem), "dia": dia,
             "linhas": [cab] + linhas_eventos}
 
@@ -224,13 +224,13 @@ class Amostra(unittest.TestCase):
 
     def test_a_leitura_que_a_pessoa_pediu_conta_e_a_que_o_assistente_quis_nao(self):
         (s,) = sementes(False, 1)
-        lido = [{"tipo": "ferramenta", "ferramenta": "Read", "resumo": "arquivo: C:/[usuario]/dados/contatos.csv",
+        lido = [{"type": "ferramenta", "tool": "Read", "summary": "arquivo: C:/[usuario]/dados/contatos.csv",
                  "tool_use_id": "t1"},
-                {"tipo": "ferramenta_resultado", "ferramenta": "Read", "tool_use_id": "t1",
-                 "texto": "nome;contato\n[pessoa-1];[email]"}]
-        sozinho = [{"tipo": "ferramenta", "ferramenta": "Read", "resumo": "arquivo: C:/[usuario]/dados/outra.csv",
+                {"type": "ferramenta_resultado", "tool": "Read", "tool_use_id": "t1",
+                 "text": "nome;contato\n[pessoa-1];[email]"}]
+        sozinho = [{"type": "ferramenta", "tool": "Read", "summary": "arquivo: C:/[usuario]/dados/outra.csv",
                     "tool_use_id": "t2"},
-                   {"tipo": "ferramenta_resultado", "ferramenta": "Read", "tool_use_id": "t2", "texto": "[email]"}]
+                   {"type": "ferramenta_resultado", "tool": "Read", "tool_use_id": "t2", "text": "[email]"}]
         pedido = conversa(s, 1, eventos("Leia o contatos.csv e conte as linhas.", extra=lido))
         nao_pedido = conversa(s, 1, eventos("Conte as linhas da pasta.", extra=sozinho))
         self.assertEqual(d.sinal(pedido["linhas"])["email"], 1)

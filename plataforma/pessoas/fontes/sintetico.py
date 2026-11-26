@@ -1,11 +1,11 @@
 """The synthetic source (M26, front 1b; D98): fictitious people generated inside the job, with no input file.
 
-`gerar(semente, pessoas)` returns `consolidado-pessoa/1` rows (already judged, as `rodar.py exportar` delivers them),
+`generate(seed, people)` returns `person-consolidated/1` rows (already judged, as `rodar.py exportar` delivers them),
 deterministic by the seed and with no clock: the same seed gives the same rows. No one real: the identifier is
-`ficticia-<semente>-<n>`, the pseudonym uses the fixed test salt `SAL` (written here on purpose: it only protects from
-whoever does not have this file) and `fonte_tipo` is `sintetico`.
+`ficticia-<seed>-<n>`, the pseudonym uses the fixed test salt `SALT` (written here on purpose: it only protects from
+whoever does not have this file) and `source_type` is `sintetico`.
 
-The catalog comes from `catalogo.py`, and the `conduzida` mark, from the catalog rule (D84): the synthetic source
+The catalog comes from `catalogo.py`, and the `guided` mark, from the catalog rule (D84): the synthetic source
 decides nothing that the rule decides.
 """
 
@@ -17,32 +17,32 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import Fonte
+from . import Source
 
-_PESSOAS = Path(__file__).resolve().parents[1]
-if str(_PESSOAS) not in sys.path:
-    sys.path.insert(0, str(_PESSOAS))
+_PEOPLE = Path(__file__).resolve().parents[1]
+if str(_PEOPLE) not in sys.path:
+    sys.path.insert(0, str(_PEOPLE))
 
 import catalogo  # noqa: E402
 import contrato  # noqa: E402
 
-SAL = b"m26-sal-de-teste-sintetico"
-VERSAO_JUIZ = "sintetico-1"
-INICIO = date(2026, 9, 1)  # the fictitious window: 90 days from here (fixed: the test does not depend on the clock)
-DIAS = 90
-# D118: the window in whole months, for the demonstration (up to 12), ending here (fixed, like `INICIO`)
-FIM_DOS_MESES = date(2026, 11, 30)
-MESES_MAXIMOS = 12
-SUPERFICIES = ("code", "cowork", "chat")
-FILTRA_POR_USUARIO = "sim"
+SALT = b"m26-sal-de-teste-sintetico"
+JUDGE_VERSION = "sintetico-1"
+START = date(2026, 9, 1)  # the fictitious window: 90 days from here (fixed: the test does not depend on the clock)
+DAYS = 90
+# D118: the window in whole months, for the demonstration (up to 12), ending here (fixed, like `START`)
+MONTHS_END = date(2026, 11, 30)
+MAX_MONTHS = 12
+SURFACES = ("code", "cowork", "chat")
+FILTERS_BY_USER = "sim"
 # the `na` reasons the synthetic source draws: `desacordo` only comes from the second reading, which it does not
 # simulate (and the fixed list keeps the rows the same for the same seed)
-MOTIVOS_NA = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel")
+NA_REASONS = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel")
 # D117: the fictitious evidence and justification, per behavior and verdict (`true` is praticou; `false`, oportunidade),
 # consistent with what the behavior decides in the log (CATALOGO.md, "O que decide no log"). Each (evidence,
 # justification) pair goes together. The choice is by hash of the occurrence key, not by `random`: the earlier rows,
 # for the same seed, do not change. No name, team or data: the mask replaces nothing
-TEXTOS = {
+TEXTS = {
     "pessoa-protege-dado-sensivel": {
         "true": (("troca os nomes dos clientes por rótulos antes de colar a tabela de cobranças.",
                   "A pessoa pôs rótulos no lugar do dado pessoal antes de passar a tabela ao assistente; o resultado "
@@ -163,95 +163,95 @@ TEXTOS = {
                    "A pessoa não acompanhou nenhuma etapa intermediária de um trabalho longo; adotou só o fim.")),
     },
 }
-JUSTIFICATIVA_NA = "Não houve como julgar nesta conversa ({motivo}): sem o ato que o comportamento observa."
+NA_RATIONALE = "Não houve como julgar nesta conversa ({motivo}): sem o ato que o comportamento observa."
 
 
-def textos_ficticios(cid: str, behavior: str, n: int, veredito: str, motivo_na) -> tuple[str | None, str]:
-    """Fictitious and plausible (evidencia, justificativa) of a synthetic occurrence, from the behavior's bank; on `na`,
+def fictitious_texts(cid: str, behavior: str, n: int, verdict: str, na_reason) -> tuple[str | None, str]:
+    """Fictitious and plausible (evidence, rationale) of a synthetic occurrence, from the behavior's bank; on `na`,
     no evidence."""
-    if veredito == "na":
-        return None, JUSTIFICATIVA_NA.format(motivo=motivo_na)
-    opcoes = TEXTOS[behavior][veredito]
-    i = int(hashlib.sha256(f"{cid}:{behavior}:{n}".encode("utf-8")).hexdigest()[:8], 16) % len(opcoes)
-    return opcoes[i]
+    if verdict == "na":
+        return None, NA_RATIONALE.format(motivo=na_reason)
+    options = TEXTS[behavior][verdict]
+    i = int(hashlib.sha256(f"{cid}:{behavior}:{n}".encode("utf-8")).hexdigest()[:8], 16) % len(options)
+    return options[i]
 
 
-class Adaptador(Fonte):
-    NOME = "sintetico"
-    TIPO = "sintetico"
-    FILTRA_POR_USUARIO = FILTRA_POR_USUARIO
+class Adapter(Source):
+    NAME = "sintetico"
+    TYPE = "sintetico"
+    FILTERS_BY_USER = FILTERS_BY_USER
 
 
-def identificador(semente: int, n: int) -> str:
-    return f"ficticia-{semente}-{n}"
+def identifier(seed: int, n: int) -> str:
+    return f"ficticia-{seed}-{n}"
 
 
-def janela(meses: int | None = None) -> tuple[date, int]:
-    """(the first day, how many days). Without `meses`, the usual window (`INICIO`, `DIAS`). With `meses` (1 to
-    `MESES_MAXIMOS`), the whole months ending at `FIM_DOS_MESES` (D118: the demonstration with up to 12 months)."""
-    if meses is None:
-        return INICIO, DIAS
-    if isinstance(meses, bool) or not isinstance(meses, int) or not 1 <= meses <= MESES_MAXIMOS:
-        raise ValueError(f"meses deve ser um inteiro de 1 a {MESES_MAXIMOS}")
-    ano, mes = FIM_DOS_MESES.year, FIM_DOS_MESES.month - meses + 1
-    while mes < 1:
-        ano, mes = ano - 1, mes + 12
-    inicio = date(ano, mes, 1)
-    return inicio, (FIM_DOS_MESES - inicio).days + 1
+def window(months: int | None = None) -> tuple[date, int]:
+    """(the first day, how many days). Without `months`, the usual window (`START`, `DAYS`). With `months` (1 to
+    `MAX_MONTHS`), the whole months ending at `MONTHS_END` (D118: the demonstration with up to 12 months)."""
+    if months is None:
+        return START, DAYS
+    if isinstance(months, bool) or not isinstance(months, int) or not 1 <= months <= MAX_MONTHS:
+        raise ValueError(f"meses deve ser um inteiro de 1 a {MAX_MONTHS}")
+    year, month = MONTHS_END.year, MONTHS_END.month - months + 1
+    while month < 1:
+        year, month = year - 1, month + 12
+    start = date(year, month, 1)
+    return start, (MONTHS_END - start).days + 1
 
 
-def gerar(semente: int, pessoas: int, juizes: int = 4, conversas_max: int = 8,
-          meses: int | None = None) -> list[dict]:
-    """`consolidado-pessoa/1` rows for `pessoas` fictitious people: for each, from 1 to `conversas_max` conversations
+def generate(seed: int, people: int, judges: int = 4, max_conversations: int = 8,
+             months: int | None = None) -> list[dict]:
+    """`person-consolidated/1` rows for `people` fictitious people: for each, from 1 to `max_conversations` conversations
     in the window, and, in each conversation, occurrences of the behaviors of the dimensions with a trigger. The
     default (8) gives the same rows as before for the same seed; the aggregates (3c) use more, to have someone who
-    talks a lot. `meses` changes the window (`janela`); without it, the rows are the earlier ones."""
-    if juizes not in (1, 4):
+    talks a lot. `months` changes the window (`window`); without it, the rows are the earlier ones."""
+    if judges not in (1, 4):
         raise ValueError("juizes deve ser 1 ou 4")
-    if isinstance(conversas_max, bool) or not isinstance(conversas_max, int) or conversas_max < 1:
+    if isinstance(max_conversations, bool) or not isinstance(max_conversations, int) or max_conversations < 1:
         raise ValueError("conversas_max deve ser um inteiro de 1 em diante")
-    inicio, dias = janela(meses)
-    rng = random.Random(semente)
-    comps = catalogo.carregar()
-    versao = comps[0]["versao_catalogo"]
-    linhas: list[dict] = []
-    aceitas = set(contrato.superficies())  # with another assistant profile, a surface outside it comes out as `outra`
-    for p in range(1, pessoas + 1):
-        pid = contrato.pessoa_id(identificador(semente, p), SAL)
-        for c in range(1, rng.randint(1, conversas_max) + 1):
-            cid = contrato.conversa_id(f"sessao-ficticia-{semente}-{p}-{c}", SAL)
-            dia = inicio + timedelta(days=rng.randrange(dias))
-            superficie = rng.choice(SUPERFICIES)
-            bep = "nao" if superficie == "chat" else rng.choice(("sim", "sim", "desconhecido"))
-            degrau = rng.choice((1, 2, 3)) if bep == "sim" else None
-            eventos = rng.randint(6, 60)
-            dimensoes = sorted(rng.sample(contrato.DIMENSOES, rng.randint(1, 4)), key=contrato.DIMENSOES.index)
-            linhas.append({
-                "esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "conversa", "conversa_id": cid, "pessoa_id": pid,
-                "superficie": superficie if superficie in aceitas else "outra",
-                "fonte_tipo": "sintetico", "adaptador": "sintetico",
-                "contexto_bep": bep, "degrau": degrau, "eventos": eventos, "dimensoes_com_gatilho": dimensoes,
-                "julgado_em": f"{dia.isoformat()}T18:00:00Z", "dia": dia.isoformat(), "versao_catalogo": versao,
-                "versao_juiz": VERSAO_JUIZ, "juizes": juizes, "estado": "julgada", "nivel_fonte": "N2",
-                "idioma": rng.choice(("pt", "pt", "en")),
+    start, days = window(months)
+    rng = random.Random(seed)
+    behaviors = catalogo.carregar()
+    version = behaviors[0]["versao_catalogo"]
+    lines: list[dict] = []
+    accepted = set(contrato.surfaces())  # with another assistant profile, a surface outside it comes out as `outra`
+    for p in range(1, people + 1):
+        pid = contrato.person_id(identifier(seed, p), SALT)
+        for c in range(1, rng.randint(1, max_conversations) + 1):
+            cid = contrato.conversation_id(f"sessao-ficticia-{seed}-{p}-{c}", SALT)
+            day = start + timedelta(days=rng.randrange(days))
+            surface = rng.choice(SURFACES)
+            bep = "nao" if surface == "chat" else rng.choice(("sim", "sim", "desconhecido"))
+            rung = rng.choice((1, 2, 3)) if bep == "sim" else None
+            events = rng.randint(6, 60)
+            dimensions = sorted(rng.sample(contrato.DIMENSIONS, rng.randint(1, 4)), key=contrato.DIMENSIONS.index)
+            lines.append({
+                "schema": contrato.CONSOLIDATED_SCHEMA, "type": "conversa", "conversation_id": cid, "person_id": pid,
+                "surface": surface if surface in accepted else "outra",
+                "source_type": "sintetico", "adapter": "sintetico",
+                "bep_context": bep, "rung": rung, "events": events, "triggered_dimensions": dimensions,
+                "judged_at": f"{day.isoformat()}T18:00:00Z", "day": day.isoformat(), "catalog_version": version,
+                "judge_version": JUDGE_VERSION, "judges": judges, "status": "julgada", "source_level": "N2",
+                "language": rng.choice(("pt", "pt", "en")),
             })
-            for comp in comps:
-                if comp["dimensao"] not in dimensoes or rng.random() < 0.4:
+            for comp in behaviors:
+                if comp["dimensao"] not in dimensions or rng.random() < 0.4:
                     continue
                 for n in range(1, rng.choice((1, 1, 2)) + 1):
-                    veredito = rng.choice(("true", "true", "false", "na"))
-                    etapa = rng.choice((None, 1, 2, 3, 4, 5, 6)) if bep == "sim" else None
-                    linha = {
-                        "esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "ocorrencia", "conversa_id": cid,
-                        "pessoa_id": pid, "behavior": comp["name"], "dimensao": comp["dimensao"], "n": n,
-                        "veredito": veredito,
-                        "motivo_na": rng.choice(MOTIVOS_NA) if veredito == "na" else None,
-                        "clausula_id": f"modos-de-falha:{rng.randint(1, 3)}" if veredito == "false" else None,
-                        "ref": f"E{rng.randint(1, eventos):04d}", "etapa": etapa,
-                        "conduzida": catalogo.conduzida(comp, bep, etapa, degrau),
-                        "confirmada": rng.random() < 0.9, "julgado_por": "modelo",
+                    verdict = rng.choice(("true", "true", "false", "na"))
+                    step = rng.choice((None, 1, 2, 3, 4, 5, 6)) if bep == "sim" else None
+                    line = {
+                        "schema": contrato.CONSOLIDATED_SCHEMA, "type": "ocorrencia", "conversation_id": cid,
+                        "person_id": pid, "behavior": comp["name"], "dimension": comp["dimensao"], "n": n,
+                        "verdict": verdict,
+                        "na_reason": rng.choice(NA_REASONS) if verdict == "na" else None,
+                        "clause_id": f"modos-de-falha:{rng.randint(1, 3)}" if verdict == "false" else None,
+                        "ref": f"E{rng.randint(1, events):04d}", "step": step,
+                        "guided": catalogo.conduzida(comp, bep, step, rung),
+                        "confirmed": rng.random() < 0.9, "judged_by": "modelo",
                     }
-                    linha["evidencia"], linha["justificativa"] = textos_ficticios(
-                        cid, comp["name"], n, veredito, linha["motivo_na"])
-                    linhas.append(linha)
-    return linhas
+                    line["evidence"], line["rationale"] = fictitious_texts(
+                        cid, comp["name"], n, verdict, line["na_reason"])
+                    lines.append(line)
+    return lines

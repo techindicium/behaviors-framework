@@ -32,7 +32,7 @@ CAT = catalogo.carregar()
 
 
 def consolidado():
-    return sintetico.gerar(5, 3)
+    return sintetico.generate(5, 3)
 
 
 class Colunas(unittest.TestCase):
@@ -61,14 +61,14 @@ class Colunas(unittest.TestCase):
         self.assertEqual(tipo, "texto")
         for l in dados["judged_conversation"]:
             self.assertIsInstance(l["triggered_dimensions"], str)
-            self.assertTrue(set(l["triggered_dimensions"].split(",")) <= set(contrato.DIMENSOES))
+            self.assertTrue(set(l["triggered_dimensions"].split(",")) <= set(contrato.DIMENSIONS))
 
     def test_vereditos_da_tabela_e_so_confirmadas(self):
         c = consolidado()
         dados, recusadas = tp.linhas_da_carga(c, AGORA, CAT)
         self.assertEqual(recusadas, [])
         self.assertEqual(len(dados["person_behavior_observation"]),
-                         sum(1 for l in c if l["tipo"] == "ocorrencia" and l["confirmada"]))
+                         sum(1 for l in c if l["type"] == "ocorrencia" and l["confirmed"]))
         self.assertTrue({l["verdict"] for l in dados["person_behavior_observation"]} <= {"practiced", "missed", "na"})
 
 
@@ -77,12 +77,12 @@ class Recusadas(unittest.TestCase):
 
     def linha_ruim(self, mexer):
         c = consolidado()
-        oc = next(l for l in c if l["tipo"] == "ocorrencia")
+        oc = next(l for l in c if l["type"] == "ocorrencia")
         mexer(c, oc)
         return tp.linhas_da_carga(c, AGORA, CAT)
 
     def test_campo_proibido_vira_codigo_sem_valor_nem_chave(self):
-        dados, recusadas = self.linha_ruim(lambda c, oc: oc.update(texto=CRU))
+        dados, recusadas = self.linha_ruim(lambda c, oc: oc.update(text=CRU))
         self.assertEqual([r["reason"] for r in recusadas], ["campo_proibido"])
         self.assertNotIn(CRU, json.dumps([dados, recusadas]))
 
@@ -94,15 +94,15 @@ class Recusadas(unittest.TestCase):
     def test_cada_mensagem_do_validador_tem_codigo(self):
         casos = {
             "nao_e_objeto": lambda c, oc: c.append(None),
-            "tipo_desconhecido": lambda c, oc: oc.update(tipo="outro"),
+            "tipo_desconhecido": lambda c, oc: oc.update(type="outro"),
             "falta_campo": lambda c, oc: oc.pop("ref"),
             "fora_do_formato": lambda c, oc: oc.update(ref="evento-1"),
-            "sem_conversa": lambda c, oc: oc.update(conversa_id="e" * 64),
-            "pessoa_diferente": lambda c, oc: oc.update(pessoa_id="d" * 64),
+            "sem_conversa": lambda c, oc: oc.update(conversation_id="e" * 64),
+            "pessoa_diferente": lambda c, oc: oc.update(person_id="d" * 64),
             "ocorrencia_repetida": lambda c, oc: c.append(dict(oc)),
-            "false_sem_clausula": lambda c, oc: oc.update(veredito="false", clausula_id=None, motivo_na=None),
-            "na_sem_motivo": lambda c, oc: oc.update(veredito="na", motivo_na=None, clausula_id=None),
-            "motivo_fora_de_na": lambda c, oc: oc.update(veredito="true", motivo_na="escopo", clausula_id=None),
+            "false_sem_clausula": lambda c, oc: oc.update(verdict="false", clause_id=None, na_reason=None),
+            "na_sem_motivo": lambda c, oc: oc.update(verdict="na", na_reason=None, clause_id=None),
+            "motivo_fora_de_na": lambda c, oc: oc.update(verdict="true", na_reason="escopo", clause_id=None),
         }
         for codigo, mexer in casos.items():
             with self.subTest(codigo):
@@ -112,12 +112,12 @@ class Recusadas(unittest.TestCase):
 
     def test_conversa_repetida_e_ocorrencias_da_recusada(self):
         def mexer(c, oc):
-            conv = next(l for l in c if l["tipo"] == "conversa" and l["conversa_id"] == oc["conversa_id"])
+            conv = next(l for l in c if l["type"] == "conversa" and l["conversation_id"] == oc["conversation_id"])
             c.append(dict(conv))
         dados, recusadas = self.linha_ruim(mexer)
         motivos = {r["reason"] for r in recusadas}
         self.assertEqual(motivos, {"conversa_repetida", "conversa_recusada"})
-        alvo = next(l for l in consolidado() if l["tipo"] == "ocorrencia")["conversa_id"]
+        alvo = next(l for l in consolidado() if l["type"] == "ocorrencia")["conversation_id"]
         self.assertNotIn(alvo, {l["conversation_id"] for l in dados["person_behavior_observation"]})
         # C2: as duas linhas da conversa repetida saem; ela não conta na janela sem as ocorrências
         self.assertNotIn(alvo, {l["conversation_id"] for l in dados["judged_conversation"]})
@@ -127,7 +127,7 @@ class Recusadas(unittest.TestCase):
         """C3: a forma certa não basta; o par (behavior, dimensão) tem de estar no catálogo da carga."""
         nome = "pessoa-" + CRU
         for mexer in (lambda c, oc: oc.update(behavior=nome),
-                      lambda c, oc: oc.update(dimensao=next(d for d in contrato.DIMENSOES if d != oc["dimensao"]))):
+                      lambda c, oc: oc.update(dimension=next(d for d in contrato.DIMENSIONS if d != oc["dimension"]))):
             with self.subTest():
                 dados, recusadas = self.linha_ruim(mexer)
                 self.assertEqual([r["reason"] for r in recusadas], ["behavior_fora_do_catalogo"])
@@ -140,7 +140,7 @@ class Recusadas(unittest.TestCase):
         _, ruins = job.ler_entrada(RAIZ / "testes" / "fixtures" / "pessoas" / "consolidado-1c.jsonl")
         repetida = consolidado()
         repetida += [dict(l) for l in repetida[:4]]
-        for c in (consolidado(), sintetico.gerar(11, 40), ruins, repetida):
+        for c in (consolidado(), sintetico.generate(11, 40), ruins, repetida):
             dados, _ = tp.linhas_da_carga(c, AGORA, CAT)
             for nome, linhas in dados.items():
                 chave = tp.TABELAS[nome][1]
@@ -203,7 +203,7 @@ class Sqlite(unittest.TestCase):
         """C1: a conversa que não vem mais na entrada sai da conversa julgada, das ocorrências e do nível; a pessoa
         sem nenhuma conversa sai inteira. A outra fonte não é tocada."""
         dados, _ = tp.linhas_da_carga(consolidado(), AGORA, CAT, "entrada")
-        outra, _ = tp.linhas_da_carga(sintetico.gerar(9, 2), AGORA, CAT, "sintetico")
+        outra, _ = tp.linhas_da_carga(sintetico.generate(9, 2), AGORA, CAT, "sintetico")
         self.d.gravar("sintetico", "s1", AGORA, outra, [])
         self.d.gravar("entrada", "m1", AGORA, dados, [])
         p1, p2 = dados["person"][0]["person_id"], dados["person"][1]["person_id"]
@@ -211,7 +211,7 @@ class Sqlite(unittest.TestCase):
             self.nivel(p)
         sai = next(l["conversation_id"] for l in dados["judged_conversation"] if l["person_id"] == p1
                    and any(o["conversation_id"] == l["conversation_id"] for o in dados["person_behavior_observation"]))
-        nova, _ = tp.linhas_da_carga([l for l in consolidado() if l["conversa_id"] != sai and l["pessoa_id"] != p2],
+        nova, _ = tp.linhas_da_carga([l for l in consolidado() if l["conversation_id"] != sai and l["person_id"] != p2],
                                      AGORA, CAT, "entrada")
         antes_outra = self.contar()["judged_conversation"] - len(dados["judged_conversation"])
         self.d.gravar("entrada", "m2", AGORA, nova, [])
@@ -834,13 +834,13 @@ class Semantica(unittest.TestCase):
         """F1 da crítica do escopo da 1d: a coluna `na_reason` leva o `desacordo`, e a semântica lista os motivos do
         contrato."""
         c = consolidado()
-        oc = next(l for l in c if l["tipo"] == "ocorrencia" and l["confirmada"])
-        oc.update(veredito="na", motivo_na="desacordo", clausula_id=None)
+        oc = next(l for l in c if l["type"] == "ocorrencia" and l["confirmed"])
+        oc.update(verdict="na", na_reason="desacordo", clause_id=None)
         dados, recusadas = tp.linhas_da_carga(c, AGORA, CAT)
         self.assertEqual(recusadas, [])
         self.assertIn("desacordo", {l["na_reason"] for l in dados["person_behavior_observation"]})
         valores = semantica.carregar()["pecas"]["person_behavior_observation"]["colunas"]["na_reason"]["valores"]
-        self.assertEqual(tuple(valores), contrato.MOTIVOS_NA)
+        self.assertEqual(tuple(valores), contrato.NA_REASONS)
 
     def test_os_valores_do_motivo_sao_os_codigos(self):
         sem = semantica.carregar()

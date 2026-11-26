@@ -117,18 +117,18 @@ class OtlpArquivo(Pasta):
 
     def test_busca_a_conversa_com_a_fala_e_a_resposta(self):
         r = fetch_conversation(self.ad, S1, INI, FIM, "code")
-        tipos = [(e["tipo"], e["texto"]) for e in r["events"]]
+        tipos = [(e["type"], e["text"]) for e in r["events"]]
         self.assertEqual(tipos, [("mensagem_pessoa", "Quero um resumo semanal das vendas."),
                                  ("mensagem_condutor", "Entendi. Vou montar o resumo.")])
         self.assertEqual(r["level"], "N3")
         self.assertEqual(r["adapter"], "otlp_arquivo")
-        self.assertTrue(all(e["fonte"]["uuid"].startswith("logs.json:") for e in r["events"]))
+        self.assertTrue(all(e["source"]["uuid"].startswith("logs.json:") for e in r["events"]))
 
     def test_sem_as_opcoes_de_conteudo_e_n1(self):
         r = fetch_conversation(self.ad, S2, INI, FIM, "code")
         self.assertEqual(r["events"], [])
         self.assertEqual(r["level"], "N1")
-        self.assertIn("sem_conteudo", {f["codigo"] for f in r["missing"]})
+        self.assertIn("sem_conteudo", {f["code"] for f in r["missing"]})
 
     def test_hora_pelo_time_unix_nano_e_cowork(self):
         registro = log("user_prompt", S1, A, 1, servico="cowork", prompt="oi")
@@ -235,8 +235,8 @@ class Generico(Pasta):
         s, = self.ad.list_user_sessions(A, interface.parse_time(INI), interface.parse_time(FIM))
         self.assertEqual((s["session"], s["identity"], s["surface"]), ("c1", A, "code"))
         r = fetch_conversation(self.ad, "c1", INI, FIM, s["surface"])
-        self.assertEqual([e["tipo"] for e in r["events"]], ["mensagem_pessoa", "mensagem_condutor", "ferramenta"])
-        self.assertEqual(r["events"][2]["resumo"], "arquivo: dados.csv")
+        self.assertEqual([e["type"] for e in r["events"]], ["mensagem_pessoa", "mensagem_condutor", "ferramenta"])
+        self.assertEqual(r["events"][2]["summary"], "arquivo: dados.csv")
         self.assertEqual(r["records"]["ignored"], {"outro": 1})
         self.assertNotIn(FALA_DE_B, json.dumps(r))
 
@@ -252,7 +252,7 @@ class Generico(Pasta):
         mapa["origin"] = {"files": "*.json"}
         ad = generico.Adapter(mapa, folder=str(self.pasta))
         r = fetch_conversation(ad, "s9", INI, FIM, "code")
-        self.assertEqual([e["tipo"] for e in r["events"]], ["mensagem_pessoa", "mensagem_condutor"])
+        self.assertEqual([e["type"] for e in r["events"]], ["mensagem_pessoa", "mensagem_condutor"])
 
     def test_hora_ilegivel_falha_alto_sem_o_valor(self):
         self.gravar("eventos.jsonl", [{"conversa": "c1", "quem": {"email": A}, "papel": "user",

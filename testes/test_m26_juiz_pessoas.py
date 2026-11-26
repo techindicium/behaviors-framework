@@ -49,6 +49,16 @@ def ev(n: int, tipo: str, texto: str | None = None, **campos) -> dict:
     return e
 
 
+def da_conversa(e: dict) -> dict:
+    """O mesmo evento com as chaves do `conversation/1` (o `ev` tem as do dossiê do juiz)."""
+    volta = {v: k for k, v in jp.DOSSIER_KEYS.items()}
+    return {volta.get(k, k): v for k, v in e.items()}
+
+
+def evc(n: int, tipo: str, texto: str | None = None, **campos) -> dict:
+    return da_conversa(ev(n, tipo, texto, **campos))
+
+
 def conversa_curta() -> list[dict]:
     return [ev(1, "mensagem_condutor", "O total da semana deu 120 itens, somando as três planilhas."),
             ev(2, "mensagem_pessoa", "Beleza, pode seguir com esse total.", via="chat"),
@@ -79,53 +89,53 @@ def ocorrencia_na(motivo: str | None = "lacuna", ref: str = "E0001") -> dict:
 
 class PreFiltro(unittest.TestCase):
     def test_sem_nada_da_pessoa_nenhum_gatilho(self):
-        self.assertEqual(jp.pre_filtro([ev(1, "mensagem_condutor", "Oi.")]),
+        self.assertEqual(jp.pre_filtro([evc(1, "mensagem_condutor", "Oi.")]),
                          {"descrever": False, "delegar": False, "verificar": False, "responder": False})
         self.assertEqual(set(jp.pre_filtro([])), set(jp.DIMENSOES))
 
     def test_fala_da_pessoa_sozinha(self):
-        f = jp.pre_filtro([ev(1, "mensagem_pessoa", "Quero juntar as planilhas.", via="chat")])
+        f = jp.pre_filtro([evc(1, "mensagem_pessoa", "Quero juntar as planilhas.", via="chat")])
         self.assertEqual(f, {"descrever": True, "delegar": True, "verificar": False, "responder": True})
 
     def test_verificar_pede_entrega_e_depois_um_ato(self):
-        self.assertTrue(jp.pre_filtro(conversa_curta())["verificar"])
-        so_antes = [ev(1, "mensagem_pessoa", "Faça o total.", via="chat"), ev(2, "mensagem_condutor", "Feito.")]
+        self.assertTrue(jp.pre_filtro([da_conversa(x) for x in conversa_curta()])["verificar"])
+        so_antes = [evc(1, "mensagem_pessoa", "Faça o total.", via="chat"), evc(2, "mensagem_condutor", "Feito.")]
         self.assertFalse(jp.pre_filtro(so_antes)["verificar"])
-        gravou = [ev(1, "ferramenta", ferramenta="Write"), ev(2, "decisao_permissao", decisao="aceitou")]
+        gravou = [evc(1, "ferramenta", ferramenta="Write"), evc(2, "decisao_permissao", decisao="aceitou")]
         self.assertTrue(jp.pre_filtro(gravou)["verificar"])
-        widget = [ev(1, "mensagem_condutor", "Assim?"), ev(2, "mensagem_pessoa", "Confirmar", via="widget")]
+        widget = [evc(1, "mensagem_condutor", "Assim?"), evc(2, "mensagem_pessoa", "Confirmar", via="widget")]
         self.assertTrue(jp.pre_filtro(widget)["verificar"], "a resposta ao widget é um ato da pessoa")
 
     def test_a_resposta_de_widget_nao_e_fala(self):
-        f = jp.pre_filtro([ev(1, "mensagem_pessoa", "Confirmar", via="widget")])
+        f = jp.pre_filtro([evc(1, "mensagem_pessoa", "Confirmar", via="widget")])
         self.assertFalse(f["descrever"])
 
     def test_delegar_pelo_anexo_ou_pelo_subagente(self):
-        self.assertTrue(jp.pre_filtro([ev(1, "mensagem_pessoa", "", via="chat", anexos=[{"tipo": "imagem"}])])
+        self.assertTrue(jp.pre_filtro([evc(1, "mensagem_pessoa", "", via="chat", anexos=[{"tipo": "imagem"}])])
                         ["delegar"])
-        self.assertTrue(jp.pre_filtro([ev(1, "agente_inicio", agente="bep:leitor", agent_id="ag-1")])["delegar"])
+        self.assertTrue(jp.pre_filtro([evc(1, "agente_inicio", agente="bep:leitor", agent_id="ag-1")])["delegar"])
 
     def test_responder_pela_ferramenta_com_efeito_na_duvida_tambem(self):
-        self.assertTrue(jp.pre_filtro([ev(1, "ferramenta", ferramenta="Bash")])["responder"])
-        self.assertTrue(jp.pre_filtro([ev(1, "ferramenta", ferramenta="FerramentaQueNinguemViu")])["responder"])
-        self.assertTrue(jp.pre_filtro([ev(1, "decisao_permissao", decisao="recusou")])["responder"])
-        self.assertFalse(jp.pre_filtro([ev(1, "ferramenta", ferramenta="Read")])["responder"])
+        self.assertTrue(jp.pre_filtro([evc(1, "ferramenta", ferramenta="Bash")])["responder"])
+        self.assertTrue(jp.pre_filtro([evc(1, "ferramenta", ferramenta="FerramentaQueNinguemViu")])["responder"])
+        self.assertTrue(jp.pre_filtro([evc(1, "decisao_permissao", decisao="recusou")])["responder"])
+        self.assertFalse(jp.pre_filtro([evc(1, "ferramenta", ferramenta="Read")])["responder"])
 
     def test_a_fala_dentro_do_subagente_nao_e_da_pessoa(self):
-        f = jp.pre_filtro([ev(1, "mensagem_pessoa", "leia as fontes", agente="bep:leitor", agent_id="ag-1")])
+        f = jp.pre_filtro([evc(1, "mensagem_pessoa", "leia as fontes", agente="bep:leitor", agent_id="ag-1")])
         self.assertFalse(f["descrever"])
         self.assertFalse(f["responder"])
 
 
 class Avisos(unittest.TestCase):
     def test_aprovacoes_seguidas(self):
-        cinco = [ev(n, "decisao_permissao", decisao="aceitou") for n in range(1, 6)]
+        cinco = [evc(n, "decisao_permissao", decisao="aceitou") for n in range(1, 6)]
         self.assertEqual(len(jp.avisos_de_codigo({}, cinco)), 1)
-        quebrada = cinco[:2] + [ev(9, "decisao_permissao", decisao="recusou")] + cinco[2:]
+        quebrada = cinco[:2] + [evc(9, "decisao_permissao", decisao="recusou")] + cinco[2:]
         self.assertEqual(jp.avisos_de_codigo({}, quebrada), [])
 
     def test_a_mascara_avisa_so_a_contagem(self):
-        avisos = jp.avisos_de_codigo({"mascara": {"contagem": {"credencial": 2, "email": 3}}}, [])
+        avisos = jp.avisos_de_codigo({"mask": {"counts": {"credencial": 2, "email": 3}}}, [])
         self.assertEqual(len(avisos), 1)
         self.assertIn("2 credencial", avisos[0])
 
@@ -182,7 +192,7 @@ class Validacao(unittest.TestCase):
         for ruim in (None, "desacordo", "nao_confiavel", "outro"):
             self.assertTrue(any("motivo_na" in x for x in self.erros(ocorrencia_na(ruim))), ruim)
         self.assertNotIn("desacordo", jp.MOTIVOS_DO_JUIZ)
-        self.assertIn("desacordo", contrato.MOTIVOS_NA, "o `desacordo` é do código (F1)")
+        self.assertIn("desacordo", contrato.NA_REASONS, "o `desacordo` é do código (F1)")
 
     def test_motivo_so_no_na(self):
         oc = ocorrencia_false(motivo_na="lacuna")
@@ -323,12 +333,12 @@ class AuditoriaDoModulo(unittest.TestCase):
     def test_depois_do_inicio_sem_hora_nao_julga(self):
         """plugin-3: com o `--desde`, a conversa sem hora, ou com o início ilegível, não se julga; a que terminou no
         início ou depois, sim."""
-        self.assertFalse(jp.depois_do_inicio([{"chave": {"janela": {"inicio": None, "fim": None}}}],
+        self.assertFalse(jp.depois_do_inicio([{"key": {"window": {"start": None, "end": None}}}],
                                              "2026-10-01T00:00:00Z"))
-        self.assertFalse(jp.depois_do_inicio([{"chave": {"janela": {"fim": "2026-10-05T14:10:00Z"}}}], "lixo"))
-        self.assertTrue(jp.depois_do_inicio([{"chave": {"janela": {"fim": "2026-10-05T14:10:00Z"}}}],
+        self.assertFalse(jp.depois_do_inicio([{"key": {"window": {"end": "2026-10-05T14:10:00Z"}}}], "lixo"))
+        self.assertTrue(jp.depois_do_inicio([{"key": {"window": {"end": "2026-10-05T14:10:00Z"}}}],
                                             "2026-10-05T14:10:00Z"))
-        self.assertFalse(jp.depois_do_inicio([{"chave": {"janela": {"fim": "2026-10-05T14:10:00Z"}}}],
+        self.assertFalse(jp.depois_do_inicio([{"key": {"window": {"end": "2026-10-05T14:10:00Z"}}}],
                                              "2026-10-06T00:00:00Z"))
 
     def test_a_linha_leva_o_nome_mesmo_com_a_pasta(self):
@@ -384,10 +394,10 @@ import nivel_observado  # noqa: E402
 
 
 def conversa_mascarada(sem_fala_da_pessoa: bool = False) -> list[dict]:
-    c = contrato.converter_1_2(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "sim", "degrau": 2})
+    c = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "sim", "rung": 2})
     if sem_fala_da_pessoa:
-        c = [c[0]] + [e for e in c[1:] if e["tipo"] == "mensagem_condutor"]
-    return mascara.mascarar_conversa(c, nomes=[])
+        c = [c[0]] + [e for e in c[1:] if e["type"] == "mensagem_condutor"]
+    return mascara.mask_conversation(c, names=[])
 
 
 ESQUEMA_PRATICA = FIXTURES / "pratica-1.schema.json"  # cópia do bep/esquemas/pratica/1.schema.json da fatia 15 (2a)
@@ -506,8 +516,8 @@ class Pasta(unittest.TestCase):
                 self.assertEqual((o["veredito"], o["motivo_na"], o["julgado_por"]), ("na", "sem_gatilho", "codigo"))
 
     def test_so_conversa_mascarada(self):
-        crua = contrato.converter_1_2(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "sim",
-                                                                                                "degrau": 2})
+        crua = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "sim",
+                                                                                                "rung": 2})
         with self.assertRaises(ValueError):
             jp.preparar(crua, self.P, 4, "x")
 
@@ -518,34 +528,34 @@ class Pasta(unittest.TestCase):
         self.assertEqual(len(lidos), len(enxutos))
         for orig, lido in zip(enxutos, lidos):
             self.assertEqual(lido["id"], orig["id"])
-            self.assertEqual(juiz.texto_visivel(lido), juiz.texto_visivel(orig))
+            self.assertEqual(juiz.texto_visivel(lido), juiz.texto_visivel(jp.to_dossier(orig)))
 
     # -- o dossiê enxuto (decisão (c) da orquestradora)
 
     def conversa_com_ferramentas(self) -> list[dict]:
         c = conversa_mascarada()
-        base = {"agente": "assistente", "agent_id": None, "em": "2026-01-01T00:00:00Z", "mostrado": False,
-                "etapa": None}
+        base = {"agent": "assistente", "agent_id": None, "at": "2026-01-01T00:00:00Z", "shown": False,
+                "step": None}
         c += [
-            {**base, "id": "E0901", "tipo": "ferramenta", "ferramenta": "Write", "tool_use_id": "t1",
-             "resumo": "arquivo: C:/pasta/funda/saida.md",
-             "entrada": {"file_path": "C:/pasta/funda/saida.md", "content": "INICIO-GRAVADO " + "g" * 900}},
-            {**base, "id": "E0902", "tipo": "ferramenta_resultado", "ferramenta": "Write", "tool_use_id": "t1",
-             "texto": "GRAVOU-OK"},
-            {**base, "id": "E0903", "tipo": "ferramenta", "ferramenta": "Read", "tool_use_id": "t2",
-             "resumo": "arquivo: /dados/planilha.csv", "entrada": {"file_path": "/dados/planilha.csv"}},
-            {**base, "id": "E0904", "tipo": "ferramenta_resultado", "ferramenta": "Read", "tool_use_id": "t2",
-             "texto": "COMECO-LIDO " + "l" * 900 + " FIM-LIDO"},
-            {**base, "id": "E0905", "tipo": "ferramenta_falhou", "ferramenta": "Bash", "tool_use_id": "t3",
-             "resumo": "COMANDO-QUE-FALHOU", "texto": "ERRO-DA-FERRAMENTA"},
-            {**base, "id": "E0906", "tipo": "pensamento", "texto": "PENSAMENTO-ESCONDIDO"},
-            {**base, "id": "E0907", "tipo": "notificacao", "texto": "NOTIFICACAO-DO-SISTEMA"},
-            {**base, "id": "E0908", "tipo": "agente_inicio", "agente": "executor", "agent_id": "a1"},
-            {**base, "id": "E0909", "tipo": "ferramenta", "ferramenta": "Write", "agente": "executor",
-             "agent_id": "a1", "tool_use_id": "t4", "resumo": "arquivo: x",
-             "entrada": {"file_path": "x", "content": "DENTRO-DO-SUBAGENTE"}},
-            {**base, "id": "E0910", "tipo": "agente_fim", "agente": "executor", "agent_id": "a1",
-             "resumo": "VOLTA-DO-SUBAGENTE linha um\nlinha dois " + "s" * 400},
+            {**base, "id": "E0901", "type": "ferramenta", "tool": "Write", "tool_use_id": "t1",
+             "summary": "arquivo: C:/pasta/funda/saida.md",
+             "input": {"file_path": "C:/pasta/funda/saida.md", "content": "INICIO-GRAVADO " + "g" * 900}},
+            {**base, "id": "E0902", "type": "ferramenta_resultado", "tool": "Write", "tool_use_id": "t1",
+             "text": "GRAVOU-OK"},
+            {**base, "id": "E0903", "type": "ferramenta", "tool": "Read", "tool_use_id": "t2",
+             "summary": "arquivo: /dados/planilha.csv", "input": {"file_path": "/dados/planilha.csv"}},
+            {**base, "id": "E0904", "type": "ferramenta_resultado", "tool": "Read", "tool_use_id": "t2",
+             "text": "COMECO-LIDO " + "l" * 900 + " FIM-LIDO"},
+            {**base, "id": "E0905", "type": "ferramenta_falhou", "tool": "Bash", "tool_use_id": "t3",
+             "summary": "COMANDO-QUE-FALHOU", "text": "ERRO-DA-FERRAMENTA"},
+            {**base, "id": "E0906", "type": "pensamento", "text": "PENSAMENTO-ESCONDIDO"},
+            {**base, "id": "E0907", "type": "notificacao", "text": "NOTIFICACAO-DO-SISTEMA"},
+            {**base, "id": "E0908", "type": "agente_inicio", "agent": "executor", "agent_id": "a1"},
+            {**base, "id": "E0909", "type": "ferramenta", "tool": "Write", "agent": "executor",
+             "agent_id": "a1", "tool_use_id": "t4", "summary": "arquivo: x",
+             "input": {"file_path": "x", "content": "DENTRO-DO-SUBAGENTE"}},
+            {**base, "id": "E0910", "type": "agente_fim", "agent": "executor", "agent_id": "a1",
+             "summary": "VOLTA-DO-SUBAGENTE linha um\nlinha dois " + "s" * 400},
         ]
         return c
 
@@ -590,7 +600,7 @@ class Pasta(unittest.TestCase):
 
     def test_o_pre_filtro_le_os_metadados(self):
         """O pré-filtro roda nos eventos inteiros: a ferramenta com efeito dá gatilho a responder."""
-        c = [e for e in self.conversa_com_ferramentas() if e["tipo"] != "mensagem_pessoa"]
+        c = [e for e in self.conversa_com_ferramentas() if e["type"] != "mensagem_pessoa"]
         self.assertTrue(jp.pre_filtro(c[1:])["responder"])
 
     # -- consolidar
@@ -673,9 +683,9 @@ class Pasta(unittest.TestCase):
 
     def test_sessao_aceita_a_conversa_sem_mascara_e_so_ela(self):
         """Sem --projeto, a conversa sem máscara continua recusada (o caminho do módulo)."""
-        crua = jp.conversa_da_sessao(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"), self.projeto(None))
-        self.assertIsNone(crua[0]["contexto"]["degrau"])
-        self.assertFalse(crua[0]["mascara"]["aplicada"])
+        crua = jp.conversa_da_sessao(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"), self.projeto(None))
+        self.assertIsNone(crua[0]["context"]["rung"])
+        self.assertFalse(crua[0]["mask"]["applied"])
         self.assertTrue(jp.preparar(crua, self.P, 4, "x", sessao=True))
         with self.assertRaises(ValueError):
             jp.preparar(crua, self.tmp / "outra", 4, "x")
@@ -716,7 +726,7 @@ class Pasta(unittest.TestCase):
                          "--projeto", "projeto-teste"])
             # 0.12.5 (T15): na sessão, a linha da situação vem primeiro, e depois o próximo passo
             self.assertEqual(saida.getvalue().splitlines()[0], esperado)
-        linhas = contrato.ler_jsonl(P / jp.ARQ_PRATICA)
+        linhas = contrato.read_jsonl(P / jp.ARQ_PRATICA)
         self.assertTrue(linhas)
         # no lugar do `julgadas` da 2b1: as conversas do pratica.jsonl casam com as pastas P, uma a uma
         julgadas = {l["conversa"] for l in linhas}
@@ -812,7 +822,7 @@ class Pasta(unittest.TestCase):
         self.preparar(4)
         self.julgar_tudo({"pessoa-descreve-o-pedido": "true"})
         jp.consolidar(self.P, fechar=True)
-        etapas = {e["id"]: e.get("etapa") for e in conversa_mascarada()[1:]}
+        etapas = {e["id"]: e.get("step") for e in conversa_mascarada()[1:]}
         comp = COMPS["pessoa-descreve-o-pedido"]
         for o in self.das("pessoa-descreve-o-pedido"):
             self.assertEqual(o["etapa"], etapas[o["ref"]])
@@ -820,7 +830,7 @@ class Pasta(unittest.TestCase):
 
     def test_linha_de_comando_e_o_pratica_da_sessao(self):
         conv = self.tmp / "conversa-teste.jsonl"
-        contrato.gravar_jsonl(conversa_mascarada(), conv)
+        contrato.write_jsonl(conversa_mascarada(), conv)
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
             jp.main(["preparar", "--conversa", str(conv), "--pasta", str(self.P), "--juizes", "1"])
@@ -853,7 +863,7 @@ class Pasta(unittest.TestCase):
                                           "`pratica` do registro.py, com --pasta \"<P>\" (D115).")
         self.assertIn(f"\"{jp.PRATICA_GUARDADA}\"", linhas_saida[2])
         self.assertIn(f"\"{jp.PRATICA_NAO_TERMINOU}\"", linhas_saida[2])
-        linhas = contrato.ler_jsonl(self.P / jp.ARQ_PRATICA)
+        linhas = contrato.read_jsonl(self.P / jp.ARQ_PRATICA)
         self.assertEqual(len(linhas), len(self.resultado()["ocorrencias"]))
         for l in linhas:
             self.assertEqual(l["esquema"], "pratica/1")
@@ -927,7 +937,7 @@ class Pedido(unittest.TestCase):
 
 # ------------------------------------------------------------------------------------------------ o selecionar
 
-PROIBIDOS = {"nomes": ["Zuleica Quintanilha"], "usuarios": [], "emails": [], "organizacoes": []}
+PROIBIDOS = {"names": ["Zuleica Quintanilha"], "users": [], "emails": [], "organizations": []}
 
 
 def transcricao(sessao: str, entrypoint: str, fala_extra: str | None = None, linha_nova: bool = False) -> list[dict]:
@@ -992,23 +1002,23 @@ class Selecionar(unittest.TestCase):
     def test_grava_so_o_mascarado_pelo_hmac(self):
         self.rodar()
         nomes = {p.stem for p in self.gravadas()}
-        self.assertEqual(nomes, {contrato.conversa_id(self.ids[k], self.sal) for k in ("a", "e")})
+        self.assertEqual(nomes, {contrato.conversation_id(self.ids[k], self.sal) for k in ("a", "e")})
         for p in self.gravadas():
-            conversa = contrato.ler_jsonl(p)
-            self.assertEqual(contrato.validar_conversa(conversa), [])
-            self.assertTrue(conversa[0]["mascara"]["aplicada"])
-            self.assertEqual(conversa[0]["contexto"]["bep"], "sim")
+            conversa = contrato.read_jsonl(p)
+            self.assertEqual(contrato.validate_conversation(conversa), [])
+            self.assertTrue(conversa[0]["mask"]["applied"])
+            self.assertEqual(conversa[0]["context"]["bep"], "sim")
             self.assertNotIn("aceite_ref", conversa[0])  # o módulo não tem aceite (2026-11-25)
             bruto = p.read_bytes().decode("utf-8")
             self.assertNotIn("Zuleica", bruto)
             self.assertNotIn("Quintanilha", bruto)
             # a orquestradora: grava (e confere) o que o juiz lê, a versão enxuta
             self.assertEqual(conversa[1:], jp.enxugar(conversa[1:], True))
-            self.assertFalse({"ferramenta_resultado", "pensamento", "notificacao"} & {e["tipo"] for e in conversa})
-            self.assertFalse(any("entrada" in e or "resumo" in e for e in conversa[1:]))
+            self.assertFalse({"ferramenta_resultado", "pensamento", "notificacao"} & {e["type"] for e in conversa})
+            self.assertFalse(any("input" in e or "summary" in e for e in conversa[1:]))
 
     def test_a_sobra_da_conferencia_pula_a_sessao_e_segue(self):
-        proibidos = dict(PROIBIDOS, usuarios=["semana"])
+        proibidos = dict(PROIBIDOS, users=["semana"])
         conta = self.rodar(proibidos)
         self.assertEqual(conta["parada_pela_conferencia"], 2)
         self.assertEqual(conta["gravada"], 0)
@@ -1017,7 +1027,7 @@ class Selecionar(unittest.TestCase):
     def test_erro_no_preparo_pula_e_conta_so_o_tipo(self):
         """D6 da 7a: um erro depois da extração (aqui, na máscara) não derruba a rodada nem leva a mensagem."""
         from unittest import mock
-        with mock.patch.object(rodar.mascara, "mascarar_conversa", side_effect=ValueError(self.ids["a"])):
+        with mock.patch.object(rodar.mascara, "mask_conversation", side_effect=ValueError(self.ids["a"])):
             conta = self.rodar()
         self.assertEqual(conta["erro_no_preparo:ValueError"], 2)
         self.assertEqual(self.gravadas(), [])
@@ -1027,7 +1037,7 @@ class Selecionar(unittest.TestCase):
         conta = self.rodar(excluir=[self.fora], de=[self.extra])
         self.assertEqual(conta["excluidas_pela_pasta"], 1)
         self.assertEqual({p.stem for p in self.gravadas()},
-                         {contrato.conversa_id(self.ids[k], self.sal) for k in ("a", "f")})
+                         {contrato.conversation_id(self.ids[k], self.sal) for k in ("a", "f")})
 
     def test_a_mesma_pasta_sai_da_raiz_e_entra_por_de_pasta(self):
         """O uso da rodada: a pasta da sessão 1 em `--excluir-pasta` e em `--de-pasta` tira a cópia da raiz e lê a
@@ -1035,11 +1045,11 @@ class Selecionar(unittest.TestCase):
         conta = self.rodar(excluir=[self.fora], de=[self.fora])
         self.assertEqual(conta["excluidas_pela_pasta"], 1)
         self.assertEqual({p.stem for p in self.gravadas()},
-                         {contrato.conversa_id(self.ids[k], self.sal) for k in ("a", "e")})
+                         {contrato.conversation_id(self.ids[k], self.sal) for k in ("a", "e")})
 
     def test_na_tela_so_contagens(self):
         proibidos = self.tmp / "proibidos.json"
-        proibidos.write_bytes(json.dumps(dict(PROIBIDOS, usuarios=["semana"])).encode("utf-8"))
+        proibidos.write_bytes(json.dumps(dict(PROIBIDOS, users=["semana"])).encode("utf-8"))
         sal = self.tmp / "sal"
         sal.write_bytes(self.sal)
         saida = io.StringIO()
@@ -1048,13 +1058,13 @@ class Selecionar(unittest.TestCase):
                                  "--proibidos", str(proibidos), "--sal", str(sal)])
         self.assertEqual(codigo, 1, "a sobra na conferência devolve 1")
         texto = saida.getvalue()
-        palavra = "(?:" + "|".join(sorted(PROIBIDOS) + ["usuarios"] + list(rodar.GRUPOS_DA_PARADA)) + ")"
+        palavra = "(?:" + "|".join(sorted(PROIBIDOS) + ["users"] + list(rodar.GRUPOS_DA_PARADA)) + ")"
         for l in texto.splitlines():
             self.assertRegex(l, r"^([a-z_:A-Za-z]+: \d+|conversa \d+: \[pessoa-N\] \d+ \(\d+ distintos\); "
                                 r"nomes da lista achados \d+|"
                                 rf"parada \d+: (?:(?:{palavra}|\d+|, |; | )+|nenhuma categoria sozinha); "
                                 r"no dossiê enxuto \d+)$")
-        self.assertIn("parada 1: usuarios ", texto)
+        self.assertIn("parada 1: users ", texto)
         for k, sid in self.ids.items():
             self.assertNotIn(sid, texto)
             self.assertNotIn(sid[:8], texto)
@@ -1063,18 +1073,18 @@ class Selecionar(unittest.TestCase):
 
     def test_o_diagnostico_da_parada_por_categoria_e_grupo(self):
         """Decisão (c): onde a sobra está, só em contagem; a do resultado de ferramenta some no dossiê enxuto."""
-        base = {"agente": "assistente", "agent_id": None, "em": "2026-01-01T00:00:00Z", "mostrado": False,
-                "etapa": None}
+        base = {"agent": "assistente", "agent_id": None, "at": "2026-01-01T00:00:00Z", "shown": False,
+                "step": None}
         c = conversa_mascarada() + [
-            {**base, "id": "E0901", "tipo": "ferramenta", "ferramenta": "Read", "tool_use_id": "t1",
-             "resumo": "arquivo: a.csv", "entrada": {"file_path": "a.csv"}},
-            {**base, "id": "E0902", "tipo": "ferramenta_resultado", "ferramenta": "Read", "tool_use_id": "t1",
-             "texto": "zzquintanilhazz no começo " + "x" * 600},
-            {**base, "id": "E0903", "tipo": "mensagem_condutor", "texto": "Falei com Quintanilha."}]
-        p = rodar.diagnosticar_parada(c, {"nomes": ["Zebedeu Quintanilha"], "emails": []})
-        self.assertEqual(p["por_categoria"]["nomes"]["ferramenta"], 1)
-        self.assertEqual(p["por_categoria"]["nomes"]["assistente"], 1)
-        self.assertEqual(p["por_categoria"]["nomes"]["pessoa"], 0)
+            {**base, "id": "E0901", "type": "ferramenta", "tool": "Read", "tool_use_id": "t1",
+             "summary": "arquivo: a.csv", "input": {"file_path": "a.csv"}},
+            {**base, "id": "E0902", "type": "ferramenta_resultado", "tool": "Read", "tool_use_id": "t1",
+             "text": "zzquintanilhazz no começo " + "x" * 600},
+            {**base, "id": "E0903", "type": "mensagem_condutor", "text": "Falei com Quintanilha."}]
+        p = rodar.diagnosticar_parada(c, {"names": ["Zebedeu Quintanilha"], "emails": []})
+        self.assertEqual(p["por_categoria"]["names"]["ferramenta"], 1)
+        self.assertEqual(p["por_categoria"]["names"]["assistente"], 1)
+        self.assertEqual(p["por_categoria"]["names"]["pessoa"], 0)
         self.assertEqual(sum(p["por_categoria"]["emails"].values()), 0)
         self.assertEqual(p["no_enxuto"], 1, "o começo do resultado fica fora do trecho; a fala do assistente, não")
         self.assertNotIn("Quintanilha", json.dumps(p))
@@ -1099,13 +1109,13 @@ class Selecionar(unittest.TestCase):
 
     def test_o_prefixo_do_hmac_separa_pessoa_e_conversa(self):
         mesmo = "0000-texto-igual"
-        self.assertNotEqual(contrato.pessoa_id(mesmo, self.sal), contrato.conversa_id(mesmo, self.sal))
-        self.assertRegex(contrato.conversa_id(mesmo, self.sal), r"^[0-9a-f]{64}$")
-        self.assertEqual(contrato.pessoa_id(" Fulano.Teste ", self.sal), contrato.pessoa_id("fulano.teste", self.sal))
+        self.assertNotEqual(contrato.person_id(mesmo, self.sal), contrato.conversation_id(mesmo, self.sal))
+        self.assertRegex(contrato.conversation_id(mesmo, self.sal), r"^[0-9a-f]{64}$")
+        self.assertEqual(contrato.person_id(" Fulano.Teste ", self.sal), contrato.person_id("fulano.teste", self.sal))
 
     def test_lista_de_proibidos_so_com_as_quatro_chaves(self):
         ruim = self.tmp / "ruim.json"
-        ruim.write_bytes(json.dumps({"nomes": [], "telefones": []}).encode("utf-8"))
+        ruim.write_bytes(json.dumps({"names": [], "telefones": []}).encode("utf-8"))
         with self.assertRaises(SystemExit):
             rodar.ler_proibidos(ruim)
         vazio = self.tmp / "sal-vazio"

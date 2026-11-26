@@ -9,7 +9,7 @@
 # O horário diário sobe pausado (horario=PAUSED) e fica assim na fase 1.
 #
 # - Fontes: o sintético (pessoas fictícias geradas no job, parâmetro sintetico=<semente>:<pessoas>[:<meses>]) e a entrada (um
-#   consolidado-pessoa/1 exportado pelo rodar.py, parâmetro entrada=<caminho num volume>). Vazio deixa a fonte fora.
+#   person-consolidated/1 exportado pelo rodar.py, parâmetro entrada=<caminho num volume>). Vazio deixa a fonte fora.
 # - O consolidado só leva números, códigos e pseudônimos; a linha fora do contrato vai para
 #   load_rejected com um código fechado, nunca com o valor.
 # - O texto livre fica desligado e fixo (--texto-livre nao). A exceção é a D117 (decisão do produto, 2026-11-25): a
@@ -109,7 +109,7 @@ variables:
     description: O caminho, num volume e fora do git, do arquivo termos-proibidos/1 da Instalação (o para-job da skill configurar o monta), que vai à descoberta. Vazio deixa só os códigos dos times. Fixo na implantação.
     default: ""
   lista_local:
-    description: O caminho, num volume e fora do git, da cópia da lista local de valores que não podem sobrar depois da máscara (nomes, usuarios, emails, organizacoes; o admin a copia, e ela não passa pela conversa). Vai à máscara e à conferência da coleta. Fixo na implantação.
+    description: O caminho, num volume e fora do git, da cópia da lista local de valores que não podem sobrar depois da máscara (names, users, emails, organizations; o admin a copia, e ela não passa pela conversa). Vai à máscara e à conferência da coleta. Fixo na implantação.
     default: ""
   cadastro:
     description: O caminho, num volume e fora do git, do cadastro (a lista de pessoas no escopo). É o padrão do parâmetro cadastro da rodada. Vazio deixa a coleta fora.

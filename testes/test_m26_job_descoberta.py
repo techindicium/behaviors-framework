@@ -37,7 +37,7 @@ class Base(unittest.TestCase):
         p = mock.patch.object(socket, "socket", sem_rede)
         p.start()
         self.addCleanup(p.stop)
-        self.pids = [contrato.pessoa_id(i, SAL) for i in PESSOAS]
+        self.pids = [contrato.person_id(i, SAL) for i in PESSOAS]
         # quatro conversas que o hash sorteia (julgadas, com 4 falas) e uma que entra pelo sinal da máscara
         sorteadas = td.sementes(True, 4, "job")
         self.conversas = [self.guardar(s, self.pids[i], td.eventos(*td.FALAS, assistente=("Pronto.",)))
@@ -55,8 +55,8 @@ class Base(unittest.TestCase):
         cid = td.hexa(f"conversa-{semente}")
         pasta = self.restrito / "conversas" / dia / pid
         pasta.mkdir(parents=True, exist_ok=True)
-        cab = {"esquema": "conversa/2", "tipo": "cabecalho", "pessoa_id": pid,
-               "mascara": {"versao": "4", "aplicada": True, "tipos": [], "contagem": {}}}
+        cab = {"schema": "conversation/2", "type": "cabecalho", "person_id": pid,
+               "mask": {"version": "4", "applied": True, "types": [], "counts": {}}}
         (pasta / f"{cid}.jsonl").write_bytes(b"".join(json.dumps(l).encode("utf-8") + b"\n" for l in [cab] + evs))
         return cid
 
@@ -312,8 +312,8 @@ class Manual(Base):
         self.rodar()
         self.assertTrue(self.rodada().exists())
 
-        class Quebrado(job.cadastro_mod.Cadastro):
-            def ler(self):
+        class Quebrado(job.cadastro_mod.Roster):
+            def read(self):
                 raise OSError("sem acesso")
         r = self.rodar(cadastro=Quebrado(), carregado_em="2027-01-05T09:00:00Z")
         self.assertEqual(r["falhas"]["cadastro"], "OSError")

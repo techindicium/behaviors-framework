@@ -40,14 +40,14 @@ AGORA = "2026-11-30T09:00:00Z"
 
 
 def pessoa(identidade):
-    return {"identidade": identidade, "outras": [], "time_id": "time-1", "desde": None, "apagar": None}
+    return {"identity": identidade, "other_identities": [], "team_id": "time-1", "since": None, "erase": None}
 
 
-class Cadastro(cadastro_mod.Cadastro):
+class Cadastro(cadastro_mod.Roster):
     def __init__(self, *pessoas):
         self.pessoas = list(pessoas)
 
-    def ler(self):
+    def read(self):
         return [dict(p) for p in self.pessoas]
 
 
@@ -69,7 +69,7 @@ class Base(unittest.TestCase):
             for l in conversa_com_texto(S1, A) + conversa_com_texto(S3, B, 5, FALA_DE_B)))
         self.restrito = self.pasta / "restrito"
         self.arquivo = self.pasta / "t.db"
-        self.conf = {"adaptador": "otlp_arquivo", "parametros": {"folder": str(self.eventos)}}
+        self.conf = {"adapter": "otlp_arquivo", "params": {"folder": str(self.eventos)}}
 
     def destino(self):
         return sqlite.Adaptador({"arquivo": self.arquivo, "texto_livre": "nao"})
@@ -78,11 +78,11 @@ class Base(unittest.TestCase):
 class FontePelaConfiguracao(Base):
     def test_coleta_so_quem_esta_no_cadastro(self):
         r = job.rodar(self.destino(), em=EM, carregado_em=AGORA, sal=SAL, restrito=self.restrito,
-                      cadastro=Cadastro(pessoa(A)), config={"telemetria": self.conf})
+                      cadastro=Cadastro(pessoa(A)), config={"telemetry": self.conf})
         resumo = r["coleta"]["fontes"]["coleta:telemetria"]
-        self.assertEqual((resumo["coletadas"], r["coleta"]["para_o_juiz"]), (1, 1))
+        self.assertEqual((resumo["collected"], r["coleta"]["para_o_juiz"]), (1, 1))
         arquivos = list(self.restrito.rglob("*.jsonl"))
-        self.assertEqual([a.stem for a in arquivos], [contrato.conversa_id(S1, SAL)])
+        self.assertEqual([a.stem for a in arquivos], [contrato.conversation_id(S1, SAL)])
         conteudo = arquivos[0].read_bytes().decode("utf-8")
         self.assertNotIn(FALA_DE_B, conteudo)
         self.assertNotIn(A, conteudo)
@@ -91,17 +91,17 @@ class FontePelaConfiguracao(Base):
 
     def test_as_fontes_dadas_valem_sobre_a_configuracao(self):
         r = job.rodar(self.destino(), em=EM, carregado_em=AGORA, sal=SAL, restrito=self.restrito,
-                      cadastro=Cadastro(pessoa(A)), fontes=[], config={"telemetria": self.conf})
+                      cadastro=Cadastro(pessoa(A)), fontes=[], config={"telemetry": self.conf})
         self.assertIn("coleta:telemetria", r["coleta"]["fontes"])  # vazio = sem fontes dadas: vale a configuração
 
     def test_configuracao_fora_do_formato_falha_so_a_coleta(self):
         """Crítica da fase 3: a telemetria recusada não derruba a rodada; o cadastro, o apagar e o expurgo rodam."""
-        for conf in ({"adaptador": "nao_existe"}, {"adaptador": "otlp_arquivo", "fora": 1},
-                     {"adaptador": "generico", "mapeamento": str(self.pasta / "nao-existe.json")}):
+        for conf in ({"adapter": "nao_existe"}, {"adapter": "otlp_arquivo", "fora": 1},
+                     {"adapter": "generico", "mapping": str(self.pasta / "nao-existe.json")}):
             with self.subTest(conf=conf):
                 r = job.rodar(self.destino(), em=EM, carregado_em=AGORA, sal=SAL, cadastro=Cadastro(pessoa(A)),
-                              config={"telemetria": conf})
-                self.assertIn(r["falhas"]["coleta"], ("ConfiguracaoRecusada", "FileNotFoundError"))
+                              config={"telemetry": conf})
+                self.assertIn(r["falhas"]["coleta"], ("ConfigRejected", "FileNotFoundError"))
                 self.assertNotIn("coleta", r)
                 self.assertEqual(r["cadastro"]["no_escopo"], 1)
                 self.assertIn("expurgo", r)
@@ -109,13 +109,13 @@ class FontePelaConfiguracao(Base):
 
     def test_o_apagar_roda_com_a_telemetria_recusada(self):
         job.rodar(self.destino(), em=EM, carregado_em=AGORA, sal=SAL, restrito=self.restrito,
-                  cadastro=Cadastro(pessoa(A)), config={"telemetria": self.conf})
-        pasta_de_a = self.restrito / "conversas" / EM / contrato.pessoa_id(A, SAL)
+                  cadastro=Cadastro(pessoa(A)), config={"telemetry": self.conf})
+        pasta_de_a = self.restrito / "conversas" / EM / contrato.person_id(A, SAL)
         self.assertTrue(pasta_de_a.is_dir())
         r = job.rodar(self.destino(), em=EM, carregado_em="2026-11-30T10:00:00Z", sal=SAL, restrito=self.restrito,
-                      cadastro=Cadastro(dict(pessoa(A), apagar="2026-11-30")),
-                      config={"telemetria": {"adaptador": "nao_existe"}})
-        self.assertEqual(r["falhas"]["coleta"], "ConfiguracaoRecusada")
+                      cadastro=Cadastro(dict(pessoa(A), erase="2026-11-30")),
+                      config={"telemetry": {"adapter": "nao_existe"}})
+        self.assertEqual(r["falhas"]["coleta"], "ConfigRejected")
         self.assertEqual(r["cadastro"]["pedidos_de_apagar"], 1)
         self.assertGreaterEqual(r["cadastro"]["pastas_do_restrito_apagadas"], 1)
         self.assertFalse(pasta_de_a.exists())
@@ -123,7 +123,7 @@ class FontePelaConfiguracao(Base):
     def test_idioma_fora_recusa(self):
         with self.assertRaises(ValueError):
             job.rodar(self.destino(), em=EM, carregado_em=AGORA, sal=SAL, cadastro=Cadastro(pessoa(A)),
-                      config={"telemetria": self.conf, "idioma": "fr"})
+                      config={"telemetry": self.conf, "language": "fr"})
 
 
 class Sal(Base):
@@ -133,22 +133,22 @@ class Sal(Base):
         self.assertFalse(job.precisa_de_sal(None, None))
 
     def test_o_sal_do_ambiente_com_o_cadastro(self):
-        with mock.patch.dict("os.environ", {cadastro_mod.SAL_VARIAVEL: SAL.decode()}, clear=True):
+        with mock.patch.dict("os.environ", {cadastro_mod.SALT_VARIABLE: SAL.decode()}, clear=True):
             r = job.rodar(self.destino(), em=EM, carregado_em=AGORA, restrito=self.restrito,
-                          cadastro=Cadastro(pessoa(A)), config={"telemetria": self.conf})
-        self.assertEqual(r["coleta"]["fontes"]["coleta:telemetria"]["coletadas"], 1)
-        self.assertTrue((self.restrito / "conversas" / EM / contrato.pessoa_id(A, SAL)).is_dir())
+                          cadastro=Cadastro(pessoa(A)), config={"telemetry": self.conf})
+        self.assertEqual(r["coleta"]["fontes"]["coleta:telemetria"]["collected"], 1)
+        self.assertTrue((self.restrito / "conversas" / EM / contrato.person_id(A, SAL)).is_dir())
 
     def test_sem_sal_o_cadastro_fecha_e_nada_e_coletado(self):
         with mock.patch.dict("os.environ", {}, clear=True):
             r = job.rodar(self.destino(), em=EM, carregado_em=AGORA, restrito=self.restrito,
-                          cadastro=Cadastro(pessoa(A)), config={"telemetria": self.conf})
-        self.assertEqual(r["falhas"]["cadastro"], "CadastroRecusado")
+                          cadastro=Cadastro(pessoa(A)), config={"telemetry": self.conf})
+        self.assertEqual(r["falhas"]["cadastro"], "RosterRejected")
         self.assertNotIn("coleta", r)
         self.assertFalse(list(self.restrito.rglob("*.jsonl")))
 
     def test_sem_pessoa_o_sal_nao_e_lido(self):
-        with mock.patch.object(cadastro_mod, "ler_sal", side_effect=AssertionError("não devia ler o sal")):
+        with mock.patch.object(cadastro_mod, "read_salt", side_effect=AssertionError("não devia ler o sal")):
             r = job.rodar(self.destino(), em=EM, carregado_em=AGORA, sintetico_sp="7:3")
         self.assertNotIn("falhas", r)
 
@@ -161,7 +161,7 @@ class EntradaDaPlataforma(Base):
         self.cadastro = self.pasta / "cadastro.json"
         self.cadastro.write_bytes(json.dumps([pessoa(A)]).encode("utf-8"))
         self.telemetria = self.pasta / "telemetria.json"
-        self.telemetria.write_bytes(json.dumps({"telemetria": self.conf}).encode("utf-8"))
+        self.telemetria.write_bytes(json.dumps({"telemetry": self.conf}).encode("utf-8"))
 
     def args(self, *extra):
         return self.dj.argumentos(["--catalogo", "c", "--schema", "s", *extra])
@@ -178,15 +178,15 @@ class EntradaDaPlataforma(Base):
             self.dj.ligar_coleta(self.args("--telemetria", str(self.telemetria)))
 
     def test_o_mapeamento_relativo_parte_da_pasta_do_arquivo(self):
-        self.telemetria.write_bytes(json.dumps({"adaptador": "generico", "mapeamento": "mapa.json"}).encode("utf-8"))
-        conf = configuracao.ler(self.telemetria)
-        self.assertEqual(Path(conf["mapeamento"]), self.pasta / "mapa.json")
+        self.telemetria.write_bytes(json.dumps({"adapter": "generico", "mapping": "mapa.json"}).encode("utf-8"))
+        conf = configuracao.read(self.telemetria)
+        self.assertEqual(Path(conf["mapping"]), self.pasta / "mapa.json")
 
     def test_o_cadastro_e_a_telemetria_chegam_ao_job_com_o_sal_do_cofre(self):
         visto = {}
 
         def carga(destino, **k):
-            visto.update(sal=k["sal"], cadastro=k["cadastro"].ler(), telemetria=k["config"]["telemetria"])
+            visto.update(sal=k["sal"], cadastro=k["cadastro"].read(), telemetria=k["config"]["telemetry"])
             return {"ok": True}
         a = self.args("--cadastro", str(self.cadastro), "--telemetria", str(self.telemetria),
                       "--segredo-escopo", "cofre", "--segredo-sal", "chave-s")
@@ -195,7 +195,7 @@ class EntradaDaPlataforma(Base):
             r = self.dj.rodar(a, object(), self.cofre)
         self.assertEqual(r, {"ok": True})
         self.assertEqual(visto, {"sal": b"sal-do-cofre", "cadastro": [pessoa(A)], "telemetria": self.conf})
-        self.assertNotIn("cadastro.json", repr(self.dj.cadastro_mod.AdaptadorArquivo(str(self.cadastro))))
+        self.assertNotIn("cadastro.json", repr(self.dj.cadastro_mod.FileRoster(str(self.cadastro))))
 
     def test_o_cadastro_sem_o_cofre_falha_antes_de_ler(self):
         a = self.args("--cadastro", str(self.cadastro))
@@ -206,8 +206,8 @@ class EntradaDaPlataforma(Base):
 
     def test_o_cadastro_ilegivel_recusa_sem_o_caminho(self):
         self.cadastro.write_bytes(b"nao e json")
-        with self.assertRaises(cadastro_mod.CadastroRecusado) as e:
-            cadastro_mod.AdaptadorArquivo(str(self.cadastro)).ler()
+        with self.assertRaises(cadastro_mod.RosterRejected) as e:
+            cadastro_mod.FileRoster(str(self.cadastro)).read()
         self.assertNotIn(str(self.pasta), str(e.exception))
 
 

@@ -136,11 +136,11 @@ def textos(idioma: str = "pt") -> dict:
     if idioma == "pt" or not arquivo.is_file():
         return base
     outro = json.loads(arquivo.read_bytes().decode("utf-8"))
-    for secao in ("painel", "painel_consultas"):  # the sections of `textos/1` (`plataforma/pessoas/textos.py`)
+    for secao in ("dashboard", "dashboard_queries"):  # the sections of `texts/1` (`plataforma/pessoas/textos.py`)
         junto = dict(base.get(secao, {}))
         junto.update(outro.get(secao, {}))
         base[secao] = junto
-    base["idioma"] = idioma
+    base["language"] = idioma
     return base
 
 
@@ -495,7 +495,7 @@ def _json_no_html(obj) -> str:
 
 
 def blocos(idioma: str = "pt") -> dict:
-    return {"textos": _json_no_html(textos(idioma)["painel"]), "dados": _json_no_html(dados_demo())}
+    return {"textos": _json_no_html(textos(idioma)["dashboard"]), "dados": _json_no_html(dados_demo())}
 
 
 def ler_bloco(html: str, nome: str) -> str:
@@ -519,7 +519,7 @@ def _ler_html() -> str:
 
 
 def _consultas_prontas(catalogo: str, schema: str, saida: Path, dialeto: dict | None, idioma: str) -> int:
-    man, tx = manifesto(), textos(idioma)["painel_consultas"]
+    man, tx = manifesto(), textos(idioma)["dashboard_queries"]
     saida.mkdir(parents=True, exist_ok=True)
     lista = []
     for c in ler_consultas():

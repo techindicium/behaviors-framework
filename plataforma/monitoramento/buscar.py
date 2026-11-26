@@ -5,7 +5,7 @@
          [--params '<JSON com os argumentos do adaptador>']
 
 Without `--jsonl`, prints the whole result in JSON (header, events, level, what was missing). With `--jsonl`, prints the
-`conversa/1` file (header on line 1, one event per line). The credential comes from the environment, through the
+`conversation/1` file (header on line 1, one event per line). The credential comes from the environment, through the
 variables the adapter names. The file adapters receive the folder (and the generic one, the mapping) in `--params`,
 a JSON object with the adapter arguments (`{"folder": "...", "mapping": {...}}`); a credential never goes there.
 Error: the message on standard error and exit status 2; credential refused, exit status 3.

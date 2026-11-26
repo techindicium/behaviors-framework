@@ -2,7 +2,7 @@
 prática do registro, carregado nas tabelas de pessoas pelo job (`plataforma/pessoas/pratica.py`), com o dublê SQLite
 e uma origem em memória (o formato da `Origem` da conduta). Dados inventados.
 
-- o arquivo vira `consolidado-pessoa/1` com `ref` nulo e a conversa pelo HMAC; a proficiência fica fora;
+- o arquivo vira `person-consolidated/1` com `ref` nulo e a conversa pelo HMAC; a proficiência fica fora;
 - a dona é a conta do primeiro autor da branch do projeto; sem autor, fora do cadastro (ou da lista) ou fora do formato, o arquivo é
   recusado só com o código, e o resto entra;
 - incremental: a mesma ponta não é lida de novo; a ponta nova só acrescenta o que falta; `reler` relê tudo;
@@ -42,7 +42,7 @@ EM = "2026-11-30"
 AGORA = "2026-11-30T09:00:00Z"
 A = "pessoa-a@exemplo.invalid"
 CONTA_A, CONTA_B = "conta-a", "conta-b"
-PA = contrato.pessoa_id(A, SAL)
+PA = contrato.person_id(A, SAL)
 PROJ_A, PROJ_B = "resumo-semanal-ab12", "aviso-de-estoque-cd34"
 CAT = catalogo.carregar(None)
 
@@ -92,16 +92,16 @@ class Origem:
         return [{"login": l, "nome": "Alguém"} for l in self.autores_de.get(branch, [])]
 
 
-class Cadastro(cadastro_mod.Cadastro):
+class Cadastro(cadastro_mod.Roster):
     def __init__(self, *pessoas):
         self.pessoas = list(pessoas)
 
-    def ler(self):
+    def read(self):
         return [dict(a) for a in self.pessoas]
 
 
 def pessoa(identidade, outras=(), apagar=None, desde=None):
-    return {"identidade": identidade, "outras": list(outras), "time_id": "time-1", "desde": desde, "apagar": apagar}
+    return {"identity": identidade, "other_identities": list(outras), "team_id": "time-1", "since": desde, "erase": apagar}
 
 
 def sem_rede(*a, **k):
@@ -137,9 +137,9 @@ class Conversao(unittest.TestCase):
     def test_o_arquivo_vira_consolidado_com_ref_nulo(self):
         texto = arquivo(linha(PROJ_A, "s1"), linha(PROJ_A, "s1", n=2, veredito="na"))
         saida = pratica.para_consolidado(texto, PROJ_A, "s1", PA, SAL)
-        self.assertEqual(contrato.validar_consolidado(saida), [])
-        self.assertEqual([l["tipo"] for l in saida], ["conversa", "ocorrencia", "ocorrencia"])
-        self.assertEqual(saida[0]["conversa_id"], contrato.conversa_id("s1", SAL))
+        self.assertEqual(contrato.validate_consolidated(saida), [])
+        self.assertEqual([l["type"] for l in saida], ["conversa", "ocorrencia", "ocorrencia"])
+        self.assertEqual(saida[0]["conversation_id"], contrato.conversation_id("s1", SAL))
         self.assertTrue(all(l.get("ref", None) is None for l in saida[1:]))
         self.assertNotIn("proficiencia", json.dumps(saida))
         self.assertNotIn("s1", json.dumps(saida))  # o id cru da conversa não passa

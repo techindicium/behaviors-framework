@@ -1,7 +1,7 @@
 """Fase 3 do framework (nomes fora do núcleo): os perfis do assistente e do consumidor.
 
-- os perfis padrão (`plataforma/pessoas/perfis/`) dão os mesmos valores de antes: o `consolidado-pessoa/1` e o
-  `conversa/2` de antes continuam aceitos, e os nomes antigos (`contrato.SUPERFICIES`, `juiz_pessoas.GRAVA`...)
+- os perfis padrão (`plataforma/pessoas/perfis/`) dão os mesmos valores de antes: o `person-consolidated/1` e o
+  `conversation/2` de antes continuam aceitos, e os nomes antigos (`contrato.SUPERFICIES`, `juiz_pessoas.GRAVA`...)
   continuam lendo;
 - outro assistente e outro consumidor trocam os nomes sem mexer no código; sem consumidor, nenhuma etapa;
 - o perfil fora do formato é recusado sem dizer o valor;
@@ -39,30 +39,30 @@ CONSUMIDOR = json.loads((PESSOAS / "perfis" / "consumidor.json").read_bytes().de
 
 
 def outro_assistente(**troca):
-    return {"esquema": "perfil-assistente/1", "superficies": ["terminal"],
-            "ferramentas": {"leitura": ["abrir"], "gravacao": ["salvar"], "envio": ["mandar"],
+    return {"schema": "assistant-profile/1", "surfaces": ["terminal"],
+            "tools": {"leitura": ["abrir"], "gravacao": ["salvar"], "envio": ["mandar"],
                             "delegacao": ["chamar_ajudante"]},
-            "envio_por_nome": {"prefixo": "ext.", "contem": ["publica"]},
-            "campos": {"arquivo": ["alvo"], "conteudo": ["corpo"]}, **troca}
+            "send_by_name": {"prefix": "ext.", "contains": ["publica"]},
+            "fields": {"file": ["alvo"], "content": ["corpo"]}, **troca}
 
 
 def outro_consumidor(**troca):
-    return {"esquema": "perfil-consumidor/1", "prefixo": "guia:", "etapas": {"comecar": 1, "fazer": 4},
-            "retomar": "voltar", "agente_juiz": "guia:avaliador", **troca}
+    return {"schema": "consumer-profile/1", "prefix": "guia:", "steps": {"comecar": 1, "fazer": 4},
+            "resume_skill": "voltar", "judge_agent": "guia:avaliador", **troca}
 
 
 class ComPerfis(unittest.TestCase):
     def setUp(self):
-        self.addCleanup(contrato.perfis_padrao)
+        self.addCleanup(contrato.default_profiles)
 
 
 class OsPadrao(ComPerfis):
     def test_os_valores_de_antes(self):
-        self.assertEqual(contrato.SUPERFICIES, ("code", "cowork", "chat", "api", "outra", "sintetico"))
-        self.assertEqual(contrato.ETAPA_DA_SKILL, {"iniciar": 1, "entender": 2, "sabatina": 3, "planejar": 3,
+        self.assertEqual(contrato.surfaces(), ("code", "cowork", "chat", "api", "outra", "sintetico"))
+        self.assertEqual(contrato.profile("consumer")["steps"], {"iniciar": 1, "entender": 2, "sabatina": 3, "planejar": 3,
                                                    "construir": 4, "validar": 5, "publicar": 6})
-        self.assertEqual((contrato.RETOMAR, contrato.PREFIXO_BEP), ("retomar", "bep:"))
-        self.assertEqual(contrato.COMANDO_BEP.match("/bep:planejar agora").group(1), "planejar")
+        self.assertEqual((contrato.profile("consumer")["resume_skill"], contrato.consumer_prefix()), ("retomar", "bep:"))
+        self.assertEqual(contrato.consumer_command().match("/bep:planejar agora").group(1), "planejar")
         self.assertEqual(juiz_pessoas.GRAVA, ("Write", "Edit", "MultiEdit", "NotebookEdit"))
         self.assertEqual(juiz_pessoas.DELEGA, ("Agent", "Task"))
         self.assertEqual(juiz_pessoas.CAMPOS_DE_ARQUIVO, ("file_path", "notebook_path", "path"))
@@ -74,13 +74,13 @@ class OsPadrao(ComPerfis):
         self.assertEqual({f: juiz_pessoas.efeito(f) for f in casos}, casos)
 
     def test_as_etapas_de_antes(self):
-        self.assertEqual([contrato.etapa_da_skill(n) for n in ("bep:planejar", "validar", "bep:retomar", "outro:x",
+        self.assertEqual([contrato.skill_step(n) for n in ("bep:planejar", "validar", "bep:retomar", "outro:x",
                                                                 "bep:nada")], [3, 5, "retomar", None, None])
-        eventos = [{"tipo": "mensagem_pessoa", "via": "chat", "texto": "/bep:entender"},
-                   {"tipo": "skill", "nome": "bep:construir"}, {"tipo": "skill", "nome": "bep:retomar"},
-                   {"tipo": "mensagem_condutor", "texto": "ok"}]
-        contrato.marcar_etapas(eventos, "sim")
-        self.assertEqual([e["etapa"] for e in eventos], [2, 4, None, None])
+        eventos = [{"type": "mensagem_pessoa", "via": "chat", "text": "/bep:entender"},
+                   {"type": "skill", "name": "bep:construir"}, {"type": "skill", "name": "bep:retomar"},
+                   {"type": "mensagem_condutor", "text": "ok"}]
+        contrato.mark_steps(eventos, "sim")
+        self.assertEqual([e["step"] for e in eventos], [2, 4, None, None])
 
     def test_o_nome_desconhecido_nao_existe(self):
         with self.assertRaises(AttributeError):
@@ -91,123 +91,123 @@ class OsPadrao(ComPerfis):
 
 class OutrosPerfis(ComPerfis):
     def test_outro_assistente(self):
-        contrato.usar_perfis(assistente=outro_assistente())
-        self.assertEqual(contrato.superficies(), ("terminal", "outra", "sintetico"))
+        contrato.use_profiles(assistant=outro_assistente())
+        self.assertEqual(contrato.surfaces(), ("terminal", "outra", "sintetico"))
         casos = {"salvar": "gravacao", "chamar_ajudante": "delegacao", "mandar": "envio", "ext.publica_nota": "envio",
                  "abrir": "leitura", "Write": "execucao"}
         self.assertEqual({f: juiz_pessoas.efeito(f) for f in casos}, casos)
         self.assertEqual(juiz_pessoas._arquivo({"alvo": "/x/y/nota.txt", "file_path": "z.txt"}), "nota.txt")
-        self.assertEqual(juiz_pessoas.pre_filtro([{"tipo": "ferramenta", "ferramenta": "abrir"}])["responder"], False)
-        self.assertEqual(juiz_pessoas.pre_filtro([{"tipo": "ferramenta", "ferramenta": "salvar"}])["responder"], True)
+        self.assertEqual(juiz_pessoas.pre_filtro([{"type": "ferramenta", "tool": "abrir"}])["responder"], False)
+        self.assertEqual(juiz_pessoas.pre_filtro([{"type": "ferramenta", "tool": "salvar"}])["responder"], True)
 
     def test_a_delegacao_do_perfil_vale_no_teto_do_juiz(self):
         """Crítica da fase 3: o pedido ao ajudante vai quase inteiro (o teto da fala), pelo perfil."""
         pedido = {"tipo": "ferramenta", "ferramenta": "chamar_ajudante"}
         self.assertEqual(juiz_comum._teto(pedido), juiz_comum.TETO_FERRAMENTA)  # o padrão não conhece o nome
-        contrato.usar_perfis(assistente=outro_assistente())
+        contrato.use_profiles(assistant=outro_assistente())
         self.assertEqual(juiz_comum._teto(pedido), juiz_comum.TETO_FALA)
         self.assertEqual(juiz_comum._teto({"tipo": "ferramenta", "ferramenta": "Agent"}), juiz_comum.TETO_FERRAMENTA)
 
     def test_a_leitura_do_perfil_vale_na_descoberta(self):
         """Crítica da fase 3: o arquivo que a pessoa pediu para ler conta como dela, pela leitura e pelo campo de
         arquivo do perfil."""
-        linhas = [{"esquema": "conversa/2"},
-                  {"tipo": "mensagem_pessoa", "texto": "leia o notas.txt"},
-                  {"tipo": "ferramenta", "ferramenta": "abrir", "tool_use_id": "t1", "entrada": {"alvo": "/x/notas.txt"}},
-                  {"tipo": "ferramenta_resultado", "tool_use_id": "t1", "texto": "conteúdo [email]"}]
+        linhas = [{"schema": "conversation/2"},
+                  {"type": "mensagem_pessoa", "text": "leia o notas.txt"},
+                  {"type": "ferramenta", "tool": "abrir", "tool_use_id": "t1", "input": {"alvo": "/x/notas.txt"}},
+                  {"type": "ferramenta_resultado", "tool_use_id": "t1", "text": "conteúdo [email]"}]
         self.assertEqual(descoberta.textos_da_pessoa(linhas), ["leia o notas.txt"])
-        contrato.usar_perfis(assistente=outro_assistente())
+        contrato.use_profiles(assistant=outro_assistente())
         self.assertEqual(descoberta.textos_da_pessoa(linhas), ["leia o notas.txt", "conteúdo [email]"])
         self.assertEqual(descoberta.sinal(linhas)["email"], 1)
         # a ferramenta que grava não é leitura, mesmo com o campo de arquivo
-        linhas[2]["ferramenta"] = "salvar"
+        linhas[2]["tool"] = "salvar"
         self.assertEqual(descoberta.textos_da_pessoa(linhas), ["leia o notas.txt"])
 
     def test_a_leitura_padrao_e_a_de_antes(self):
-        linhas = [{"esquema": "conversa/2"},
-                  {"tipo": "mensagem_pessoa", "texto": "leia o notas.txt"},
-                  {"tipo": "ferramenta", "ferramenta": "Read", "tool_use_id": "t1",
-                   "entrada": {"file_path": "/x/notas.txt"}},
-                  {"tipo": "ferramenta_resultado", "tool_use_id": "t1", "texto": "conteúdo"},
-                  {"tipo": "ferramenta", "ferramenta": "Agent", "tool_use_id": "t2", "entrada": {"path": "notas.txt"}},
-                  {"tipo": "ferramenta_resultado", "tool_use_id": "t2", "texto": "do subagente"}]
+        linhas = [{"schema": "conversation/2"},
+                  {"type": "mensagem_pessoa", "text": "leia o notas.txt"},
+                  {"type": "ferramenta", "tool": "Read", "tool_use_id": "t1",
+                   "input": {"file_path": "/x/notas.txt"}},
+                  {"type": "ferramenta_resultado", "tool_use_id": "t1", "text": "conteúdo"},
+                  {"type": "ferramenta", "tool": "Agent", "tool_use_id": "t2", "input": {"path": "notas.txt"}},
+                  {"type": "ferramenta_resultado", "tool_use_id": "t2", "text": "do subagente"}]
         self.assertEqual(descoberta.textos_da_pessoa(linhas), ["leia o notas.txt", "conteúdo"])
         self.assertIn("Read", descoberta.leituras())
         self.assertFalse({"Agent", "Task", "WebFetch"} & descoberta.leituras())
 
     def test_a_superficie_do_assistente_vale_no_contrato(self):
-        contrato.usar_perfis(assistente=outro_assistente())
-        cab = {"esquema": "conversa/2", "tipo": "cabecalho", "chave": {"superficie": "code"}}
-        self.assertIn("cabeçalho: chave.superficie fora da lista", contrato.validar_conversa([cab]))
-        cab["chave"]["superficie"] = "terminal"
-        self.assertNotIn("cabeçalho: chave.superficie fora da lista", contrato.validar_conversa([cab]))
+        contrato.use_profiles(assistant=outro_assistente())
+        cab = {"schema": "conversation/2", "type": "cabecalho", "key": {"surface": "code"}}
+        self.assertIn("cabeçalho: chave.superficie fora da lista", contrato.validate_conversation([cab]))
+        cab["key"]["surface"] = "terminal"
+        self.assertNotIn("cabeçalho: chave.superficie fora da lista", contrato.validate_conversation([cab]))
 
     def test_outro_consumidor(self):
-        contrato.usar_perfis(consumidor=outro_consumidor())
-        self.assertEqual([contrato.etapa_da_skill(n) for n in ("guia:fazer", "comecar", "guia:voltar", "bep:planejar")],
+        contrato.use_profiles(consumer=outro_consumidor())
+        self.assertEqual([contrato.skill_step(n) for n in ("guia:fazer", "comecar", "guia:voltar", "bep:planejar")],
                          [4, 1, "voltar", None])
-        eventos = [{"tipo": "mensagem_pessoa", "via": "chat", "texto": "/guia:comecar"},
-                   {"tipo": "mensagem_pessoa", "via": "chat", "texto": "/bep:construir"},
-                   {"tipo": "skill", "nome": "guia:voltar"}]
-        contrato.marcar_etapas(eventos, "sim")
-        self.assertEqual([e["etapa"] for e in eventos], [1, 1, None])
+        eventos = [{"type": "mensagem_pessoa", "via": "chat", "text": "/guia:comecar"},
+                   {"type": "mensagem_pessoa", "via": "chat", "text": "/bep:construir"},
+                   {"type": "skill", "name": "guia:voltar"}]
+        contrato.mark_steps(eventos, "sim")
+        self.assertEqual([e["step"] for e in eventos], [1, 1, None])
 
     def test_sem_consumidor_nenhuma_etapa(self):
-        contrato.usar_perfis(consumidor=False)
-        eventos = [{"tipo": "skill", "nome": "bep:planejar"},
-                   {"tipo": "mensagem_pessoa", "via": "chat", "texto": "/bep:construir"}]
-        contrato.marcar_etapas(eventos, "sim")
-        self.assertEqual([e["etapa"] for e in eventos], [None, None])
-        self.assertIsNone(contrato.etapa_da_skill("bep:planejar"))
-        self.assertIsNone(contrato.PREFIXO_BEP)
+        contrato.use_profiles(consumer=False)
+        eventos = [{"type": "skill", "name": "bep:planejar"},
+                   {"type": "mensagem_pessoa", "via": "chat", "text": "/bep:construir"}]
+        contrato.mark_steps(eventos, "sim")
+        self.assertEqual([e["step"] for e in eventos], [None, None])
+        self.assertIsNone(contrato.skill_step("bep:planejar"))
+        self.assertIsNone(contrato.consumer_prefix())
 
     def test_de_um_arquivo(self):
         with tempfile.TemporaryDirectory() as d:
             arq = Path(d) / "consumidor.json"
             arq.write_bytes(json.dumps(outro_consumidor()).encode("utf-8"))
-            contrato.usar_perfis(consumidor=arq)
-            self.assertEqual(contrato.etapa_da_skill("guia:fazer"), 4)
+            contrato.use_profiles(consumer=arq)
+            self.assertEqual(contrato.skill_step("guia:fazer"), 4)
 
     def test_volta_ao_padrao(self):
-        contrato.usar_perfis(assistente=outro_assistente(), consumidor=False)
-        contrato.perfis_padrao()
-        self.assertEqual(contrato.etapa_da_skill("bep:planejar"), 3)
+        contrato.use_profiles(assistant=outro_assistente(), consumer=False)
+        contrato.default_profiles()
+        self.assertEqual(contrato.skill_step("bep:planejar"), 3)
         self.assertEqual(juiz_pessoas.efeito("Write"), "gravacao")
 
 
 class Recusados(ComPerfis):
     def test_fora_do_formato(self):
         ruins = {
-            "assistente": [{}, outro_assistente(esquema="x"), outro_assistente(superficies=[]),
-                           outro_assistente(superficies=["outra"]), outro_assistente(ferramentas={"leitura": []}),
-                           outro_assistente(campos=[]), outro_assistente(envio_por_nome={"contem": []}),
-                           outro_assistente(opcoes_de_conteudo={"fala_da_pessoa": {"code": ["x"]}}),
-                           outro_assistente(opcoes_de_conteudo={"outro_lado": {}}),
-                           outro_assistente(opcoes_de_conteudo={"resposta_da_ia": {"terminal": []}})],
-            "consumidor": [outro_consumidor(prefixo="guia"), outro_consumidor(etapas={"x": 7}),
-                           outro_consumidor(etapas={"x": True}), outro_consumidor(retomar="fazer"),
-                           outro_consumidor(etapas={})],
+            "assistant": [{}, outro_assistente(schema="x"), outro_assistente(surfaces=[]),
+                           outro_assistente(surfaces=["outra"]), outro_assistente(tools={"leitura": []}),
+                           outro_assistente(fields=[]), outro_assistente(send_by_name={"contains": []}),
+                           outro_assistente(content_options={"person_text": {"code": ["x"]}}),
+                           outro_assistente(content_options={"outro_lado": {}}),
+                           outro_assistente(content_options={"assistant_text": {"terminal": []}})],
+            "consumer": [outro_consumidor(prefix="guia"), outro_consumidor(steps={"x": 7}),
+                           outro_consumidor(steps={"x": True}), outro_consumidor(resume_skill="fazer"),
+                           outro_consumidor(steps={})],
         }
         for qual, lista in ruins.items():
             for p in lista:
                 with self.subTest(qual=qual, perfil=p):
-                    contrato.usar_perfis(**{qual: p})
-                    with self.assertRaises(contrato.PerfilRecusado):
-                        contrato.perfil(qual)
-                    contrato.perfis_padrao()
+                    contrato.use_profiles(**{qual: p})
+                    with self.assertRaises(contrato.ProfileRejected):
+                        contrato.profile(qual)
+                    contrato.default_profiles()
 
     def test_arquivo_ilegivel_sem_o_caminho(self):
         with tempfile.TemporaryDirectory() as d:
             arq = Path(d) / "segredo-de-nome.json"
             arq.write_bytes(b"nao e json")
-            contrato.usar_perfis(assistente=arq)
-            with self.assertRaises(contrato.PerfilRecusado) as e:
-                contrato.perfil("assistente")
+            contrato.use_profiles(assistant=arq)
+            with self.assertRaises(contrato.ProfileRejected) as e:
+                contrato.profile("assistant")
             self.assertNotIn("segredo-de-nome", str(e.exception))
 
     def test_o_assistente_nao_falta(self):
-        with self.assertRaises(contrato.PerfilRecusado):
-            contrato.usar_perfis(assistente=False)
+        with self.assertRaises(contrato.ProfileRejected):
+            contrato.use_profiles(assistant=False)
 
 
 class Copia(unittest.TestCase):
@@ -217,8 +217,8 @@ class Copia(unittest.TestCase):
     CODIGO = ("import sys; sys.stdout.reconfigure(encoding='utf-8'); sys.path.insert(0, sys.argv[1])\n"
               "import contrato, juiz_pessoas\n"
               "try:\n"
-              "    print(juiz_pessoas.efeito('Write'), contrato.etapa_da_skill('bep:planejar'), len(contrato.superficies()))\n"
-              "except contrato.PerfilRecusado as e:\n"
+              "    print(juiz_pessoas.efeito('Write'), contrato.skill_step('bep:planejar'), len(contrato.surfaces()))\n"
+              "except contrato.ProfileRejected as e:\n"
               "    print('recusado:', e)\n")
 
     def montar(self, pasta: Path, com_perfis: bool) -> None:
@@ -229,7 +229,7 @@ class Copia(unittest.TestCase):
         shutil.copy(RAIZ / VALIDADOR, pasta / "validar_behaviors.py")
         shutil.copytree(PESSOAS / "catalogo", pasta / "catalogo")
         if com_perfis:
-            for arq in contrato.ARQUIVOS_DOS_PERFIS:
+            for arq in contrato.PROFILE_FILES:
                 (pasta / arq).parent.mkdir(exist_ok=True)
                 shutil.copy(PESSOAS / arq, pasta / arq)
 
@@ -250,7 +250,7 @@ class Copia(unittest.TestCase):
 
     def test_os_arquivos_dos_perfis_existem(self):
         self.assertEqual(sorted(p.relative_to(PESSOAS).as_posix() for p in (PESSOAS / "perfis").glob("*.json")),
-                         sorted(contrato.ARQUIVOS_DOS_PERFIS))
+                         sorted(contrato.PROFILE_FILES))
 
 
 class Guarda(unittest.TestCase):
@@ -306,10 +306,10 @@ class Guarda(unittest.TestCase):
     del _a, _c
 
     def nomes(self) -> set[str]:
-        f = ASSISTENTE["ferramentas"]
-        nomes = {n for k in f for n in f[k]} | set(ASSISTENTE["campos"]["arquivo"])
-        nomes |= {ASSISTENTE["envio_por_nome"]["prefixo"], CONSUMIDOR["prefixo"], CONSUMIDOR["agente_juiz"]}
-        nomes |= set(CONSUMIDOR["etapas"]) | {s for s in ASSISTENTE["superficies"] if s not in ("chat", "api")}
+        f = ASSISTENTE["tools"]
+        nomes = {n for k in f for n in f[k]} | set(ASSISTENTE["fields"]["file"])
+        nomes |= {ASSISTENTE["send_by_name"]["prefix"], CONSUMIDOR["prefix"], CONSUMIDOR["judge_agent"]}
+        nomes |= set(CONSUMIDOR["steps"]) | {s for s in ASSISTENTE["surfaces"] if s not in ("chat", "api")}
         nomes |= self.opcoes()
         # "path" e "text" são palavras comuns demais; o que importa são os nomes próprios
         return nomes - {"path"}
@@ -318,8 +318,8 @@ class Guarda(unittest.TestCase):
     def opcoes() -> set[str]:
         """As opções de conteúdo da telemetria (o nome da variável ou da chave, antes do primeiro espaço ou do `=`):
         procuradas dentro de qualquer texto."""
-        return {o.split()[0].split("=")[0] for lado in ("fala_da_pessoa", "resposta_da_ia")
-                for ops in ASSISTENTE["opcoes_de_conteudo"][lado].values() for o in ops}
+        return {o.split()[0].split("=")[0] for lado in ("person_text", "assistant_text")
+                for ops in ASSISTENTE["content_options"][lado].values() for o in ops}
 
     def nucleo(self) -> list[Path]:
         """O núcleo de `plataforma/pessoas/` e, desde a crítica da fase 7, o de `plataforma/monitoramento/` (a pasta

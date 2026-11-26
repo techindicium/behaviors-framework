@@ -40,7 +40,7 @@ VAIDADES = ("conversas", "mensagens", "tokens", "licenca", "ativos", "usa_ia", "
 
 
 def individuais(semente=7, pessoas=60) -> dict:
-    return tp.linhas_da_carga(sintetico.gerar(semente, pessoas, conversas_max=30), AGORA, CAT_MEDIDO, "sintetico")[0]
+    return tp.linhas_da_carga(sintetico.generate(semente, pessoas, max_conversations=30), AGORA, CAT_MEDIDO, "sintetico")[0]
 
 
 def tabelas(cat=CAT_MEDIDO) -> dict:
@@ -99,7 +99,7 @@ class OsTextos(unittest.TestCase):
     tem texto de saída solto (vem do `textos/pt.json`, `painel_empresa.*`)."""
 
     def test_as_dimensoes_com_o_nome_dos_dois_paineis(self):
-        sec = textos.secao("painel")
+        sec = textos.section("dashboard")
         cat = (PESSOAS / "catalogo" / "CATALOGO.md").read_text(encoding="utf-8")
         for d, nome in painel.DIMENSAO.items():
             self.assertEqual(nome["pt"], sec[f"dim_{d}"])
@@ -115,7 +115,7 @@ class OsTextos(unittest.TestCase):
         self.assertEqual(literais, [], "texto de saída solto no painel.py: use T(<chave>) e o textos/pt.json")
         chaves = set(re.findall(r"""\bT\(\s*f?["']([\w.]+)""", fonte))
         self.assertTrue(chaves)
-        pt = textos.carregar("pt")
+        pt = textos.load("pt")
         for c in chaves:
             if "{" not in c and not c.endswith("."):
                 self.assertIn("painel_empresa." + c, pt)
@@ -136,7 +136,7 @@ class OsDados(unittest.TestCase):
         for f in [self.d["faixa"]] + [v["faixa"] for v in self.d["vistas"]]:
             self.assertIn("Não é proficiência testada nem valor de negócio", f["pt"])
             self.assertIn("capacitar, nunca para avaliar", f["pt"])
-            self.assertEqual(f["en"], textos.texto("painel_empresa.faixa", "en"))  # o en cai no pt sem o en.json
+            self.assertEqual(f["en"], textos.text("painel_empresa.faixa", "en"))  # o en cai no pt sem o en.json
         self.assertIn("vista(v)", APagina.MODELO)
         self.assertIn("t(v.faixa)", APagina.MODELO)
 

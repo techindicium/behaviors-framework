@@ -1,7 +1,7 @@
-"""Conversation extractor for the conduct judge (F1 of the new judge; contract in FORMATO.md, `conversa/1`).
+"""Conversation extractor for the conduct judge (F1 of the new judge; contract in FORMATO.md, `conversation/1`).
 
 Reads the `.jsonl` of a Code conversation (and the subagents' transcript, when present) or the `conversa.jsonl` of a
-synthetic dataset case, and returns {"cabecalho": ..., "eventos": [...]} in the format the V1 functions of `juiz.py` read.
+synthetic dataset case, and returns {"header": ..., "events": [...]} in the format the V1 functions of `juiz.py` read.
 Development tool: outside the package, Python 3.9, standard library only.
 
 Usage:
@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 VERSAO = "1"
-ESQUEMA = "conversa/1"
+ESQUEMA = "conversation/1"
 CONDUTOR = "condutor"
 
 # Code lines that are not conversation (FORMATO.md, "O que não vira evento"). Only what was seen in the session 1
@@ -79,19 +79,19 @@ TIPOS = ("mensagem_pessoa", "mensagem_condutor", "pensamento", "widget_pergunta"
 MOSTRADOS = ("mensagem_pessoa", "widget_pergunta")  # plus the conductor's mensagem_condutor
 NIVEIS = ("N0", "N1", "N2", "N3")
 SUPERFICIES = ("code", "cowork", "sintetico")
-CAMPOS_COMUNS = ("id", "tipo", "em", "agente", "agent_id", "mostrado", "fonte")
+CAMPOS_COMUNS = ("id", "type", "at", "agent", "agent_id", "shown", "source")
 CAMPOS_POR_TIPO = {
-    "mensagem_pessoa": ("texto", "via"),
-    "mensagem_condutor": ("texto", "fim_do_turno"),
-    "pensamento": ("texto",),
-    "widget_pergunta": ("perguntas", "tool_use_id"),
-    "ferramenta": ("ferramenta", "resumo", "entrada", "tool_use_id"),
-    "ferramenta_resultado": ("ferramenta", "tool_use_id", "texto"),
-    "ferramenta_falhou": ("ferramenta", "resumo", "tool_use_id", "texto"),
-    "skill": ("resumo", "nome"),
-    "agente_inicio": ("pedido_tool_use_id",),
-    "agente_fim": ("pedido_tool_use_id", "resumo", "tokens_entrada", "tokens_saida", "tokens_cache_lido", "turnos"),
-    "notificacao": ("texto",),
+    "mensagem_pessoa": ("text", "via"),
+    "mensagem_condutor": ("text", "end_of_turn"),
+    "pensamento": ("text",),
+    "widget_pergunta": ("questions", "tool_use_id"),
+    "ferramenta": ("tool", "summary", "input", "tool_use_id"),
+    "ferramenta_resultado": ("tool", "tool_use_id", "text"),
+    "ferramenta_falhou": ("tool", "summary", "tool_use_id", "text"),
+    "skill": ("summary", "name"),
+    "agente_inicio": ("request_tool_use_id",),
+    "agente_fim": ("request_tool_use_id", "summary", "input_tokens", "output_tokens", "cache_read_tokens", "turns"),
+    "notificacao": ("text",),
 }
 
 # User text that is not the person speaking: system notices and local command outputs.
@@ -134,7 +134,7 @@ LACUNAS = ("fim_perdido", "vez_sem_inicio", "fala_da_pessoa_ausente", "pedaco_de
 def _codigos(faltou) -> set[str]:
     if isinstance(faltou, dict):
         return {k for k, v in faltou.items() if v}
-    return {f.get("codigo") for f in faltou or [] if isinstance(f, dict) and f.get("quantos")}
+    return {f.get("code") for f in faltou or [] if isinstance(f, dict) and f.get("count")}
 
 
 def nivel_pelas_faltas(faltou) -> str:
@@ -161,7 +161,7 @@ def lista_faltou(faltou: dict[str, int], totais: dict[str, int] | None = None) -
         if not n:
             continue
         de = (totais or {}).get(c)
-        saida.append({"codigo": c, "quantos": n, "de": de, "detalhe": f"{n} de {de}" if de is not None else str(n)})
+        saida.append({"code": c, "count": n, "of": de, "detail": f"{n} de {de}" if de is not None else str(n)})
     return saida
 
 
@@ -215,13 +215,13 @@ def resumo_da_ferramenta(nome: str, entrada) -> str:
     return json.dumps(entrada, ensure_ascii=False, separators=(",", ":"))
 
 
-def _evento(tipo: str, em: str | None, linha: int | None, uuid: str | None, agente: str, agent_id: str | None,
+def _evento(tipo: str, at: str | None, line: int | None, uuid: str | None, agent: str, agent_id: str | None,
             **campos) -> dict:
-    mostrado = tipo in MOSTRADOS or (tipo == "mensagem_condutor" and agente == CONDUTOR)
-    if agente != CONDUTOR and tipo != "mensagem_pessoa":
+    mostrado = tipo in MOSTRADOS or (tipo == "mensagem_condutor" and agent == CONDUTOR)
+    if agent != CONDUTOR and tipo != "mensagem_pessoa":
         mostrado = False
-    ev = {"id": None, "tipo": tipo, "em": em, "agente": agente, "agent_id": agent_id, "mostrado": mostrado,
-          "fonte": {"linha": linha, "uuid": uuid}}
+    ev = {"id": None, "type": tipo, "at": at, "agent": agent, "agent_id": agent_id, "shown": mostrado,
+          "source": {"line": line, "uuid": uuid}}
     ev.update(campos)
     return ev
 
@@ -229,8 +229,8 @@ def _evento(tipo: str, em: str | None, linha: int | None, uuid: str | None, agen
 def _widget_respondido(pergunta: dict, respostas, anotacoes) -> list[dict]:
     """The widget questions with each one's answer (format of juiz.perguntas_do_widget)."""
     saida = []
-    for p in pergunta.get("perguntas") or []:
-        texto = p.get("pergunta") or ""
+    for p in pergunta.get("questions") or []:
+        texto = p.get("question") or ""
         if isinstance(respostas, dict):
             resp = respostas.get(texto)
         elif isinstance(respostas, list) and len(saida) < len(respostas):
@@ -240,14 +240,14 @@ def _widget_respondido(pergunta: dict, respostas, anotacoes) -> list[dict]:
         if isinstance(resp, list):
             resp = ", ".join(str(r) for r in resp)
         resp = "" if resp is None else str(resp)
-        rotulos = [o.get("rotulo") for o in p.get("opcoes") or []]
-        escolhidas = [r.strip() for r in resp.split(",")] if p.get("multipla") else [resp.strip()]
+        rotulos = [o.get("label") for o in p.get("options") or []]
+        escolhidas = [r.strip() for r in resp.split(",")] if p.get("multiple") else [resp.strip()]
         nota = None
         if isinstance(anotacoes, dict) and isinstance(anotacoes.get(texto), dict):
-            nota = anotacoes[texto].get("notes") or anotacoes[texto].get("nota")
-        saida.append({"pergunta": texto, "opcoes": rotulos, "resposta": resp,
-                      "outro": bool(resp) and not all(r in rotulos for r in escolhidas),
-                      "multipla": bool(p.get("multipla")), "nota": nota if isinstance(nota, str) else None})
+            nota = anotacoes[texto].get("notes") or anotacoes[texto].get("note")
+        saida.append({"question": texto, "options": rotulos, "answer": resp,
+                      "other": bool(resp) and not all(r in rotulos for r in escolhidas),
+                      "multiple": bool(p.get("multiple")), "note": nota if isinstance(nota, str) else None})
     return saida
 
 
@@ -257,71 +257,71 @@ def _faltas_do_widget(perguntas: list[dict], faltou: dict[str, int]) -> str | No
     becomes `mensagem_pessoa`)."""
     ocultada = False
     for p in perguntas:
-        if redigido(p["resposta"]) or redigido(p["pergunta"]):
+        if redigido(p["answer"]) or redigido(p["question"]):
             _faltar(faltou, "conteudo_redigido")
             ocultada = True
-        elif not p["resposta"].strip():
+        elif not p["answer"].strip():
             _faltar(faltou, "resposta_do_widget_ausente")
     if ocultada:
         return "ocultada"
-    if not any(p["resposta"].strip() for p in perguntas):
+    if not any(p["answer"].strip() for p in perguntas):
         return "ausente"
     return None
 
 
 def _base_de(ev: dict) -> dict:
-    return dict(em=ev["em"], linha=ev["fonte"]["linha"], uuid=None, agente=ev["agente"], agent_id=ev["agent_id"])
+    return dict(at=ev["at"], line=ev["source"]["line"], uuid=None, agent=ev["agent"], agent_id=ev["agent_id"])
 
 
 def _widget_sem_resposta(widget: dict, base: dict, texto: str = "") -> dict:
     """The widget without the person's answer comes out as `ferramenta_falhou`, like the refused one (only this one
     counts as missing)."""
-    return _evento("ferramenta_falhou", ferramenta=WIDGET, resumo="widget sem resposta",
-                   tool_use_id=widget.get("tool_use_id"), texto=texto, **base)
+    return _evento("ferramenta_falhou", tool=WIDGET, summary="widget sem resposta",
+                   tool_use_id=widget.get("tool_use_id"), text=texto, **base)
 
 
 def _texto_do_widget(perguntas: list[dict]) -> str:
-    return "\n".join(f"{p['pergunta']} = {p['resposta']}" for p in perguntas)
+    return "\n".join(f"{p['question']} = {p['answer']}" for p in perguntas)
 
 
 def _fechar(eventos: list[dict]) -> list[dict]:
     """Inherited time, stable ordering by time, contiguous ids and `fim_do_turno`."""
     ultima = None
     for ev in eventos:
-        if ev["em"] is None:
+        if ev["at"] is None:
             ev["_em"] = ultima
         else:
-            ev["_em"] = ultima = ev["em"]
+            ev["_em"] = ultima = ev["at"]
     eventos.sort(key=lambda e: e["_em"] or "")  # stable: with no time at all before, the file order stays
     for i, ev in enumerate(eventos, 1):
         ev["id"] = f"E{i:04d}"
         del ev["_em"]
     ultima_fala = None
     for ev in eventos:
-        if ev["tipo"] == "mensagem_condutor" and ev["agente"] == CONDUTOR:
-            ev["fim_do_turno"] = False
+        if ev["type"] == "mensagem_condutor" and ev["agent"] == CONDUTOR:
+            ev["end_of_turn"] = False
             ultima_fala = ev
-        elif ev["tipo"] == "mensagem_pessoa" and ev.get("via") == "chat":
+        elif ev["type"] == "mensagem_pessoa" and ev.get("via") == "chat":
             if ultima_fala is not None:
-                ultima_fala["fim_do_turno"] = True
+                ultima_fala["end_of_turn"] = True
             ultima_fala = None
     if ultima_fala is not None:
-        ultima_fala["fim_do_turno"] = True
+        ultima_fala["end_of_turn"] = True
     return eventos
 
 
 def _fechar_faltas(eventos: list[dict], subagentes: list[dict], faltou: dict[str, int]) -> list[dict]:
     """The whole-conversation gaps (no speech from one of the sides) and the header's `faltou` with the totals."""
-    do_condutor = [e for e in eventos if e["agente"] == CONDUTOR]
-    if not any(e["tipo"] == "mensagem_pessoa" and e.get("via") == "chat" for e in do_condutor) \
+    do_condutor = [e for e in eventos if e["agent"] == CONDUTOR]
+    if not any(e["type"] == "mensagem_pessoa" and e.get("via") == "chat" for e in do_condutor) \
             and not faltou.get("falas_da_pessoa_sem_texto"):
         _faltar(faltou, "sem_falas_da_pessoa")
-    if not any(e["tipo"] == "mensagem_condutor" for e in do_condutor) and not faltou.get("respostas_sem_texto"):
+    if not any(e["type"] == "mensagem_condutor" for e in do_condutor) and not faltou.get("respostas_sem_texto"):
         _faltar(faltou, "sem_respostas_do_condutor")
-    chamadas = sum(1 for e in eventos if e["tipo"] in ("ferramenta", "ferramenta_falhou"))
-    falas_p = sum(1 for e in do_condutor if e["tipo"] == "mensagem_pessoa" and e.get("via") == "chat")
-    falas_c = sum(1 for e in do_condutor if e["tipo"] == "mensagem_condutor")
-    totais = {"resposta_do_widget_ausente": sum(1 for e in eventos if e["tipo"] == "widget_pergunta"),
+    chamadas = sum(1 for e in eventos if e["type"] in ("ferramenta", "ferramenta_falhou"))
+    falas_p = sum(1 for e in do_condutor if e["type"] == "mensagem_pessoa" and e.get("via") == "chat")
+    falas_c = sum(1 for e in do_condutor if e["type"] == "mensagem_condutor")
+    totais = {"resposta_do_widget_ausente": sum(1 for e in eventos if e["type"] == "widget_pergunta"),
               "sem_subagentes": len(subagentes), "subagente_sem_pedido_ou_retorno": len(subagentes),
               "subagentes_ambiguos": len(subagentes),
               "sem_entrada_de_ferramenta": chamadas, "sem_resultado_de_ferramenta": chamadas,
@@ -331,8 +331,8 @@ def _fechar_faltas(eventos: list[dict], subagentes: list[dict], faltou: dict[str
 
 
 def _janela(eventos: list[dict]) -> dict:
-    horas = [e["em"] for e in eventos if e.get("em")]
-    return {"inicio": min(horas) if horas else None, "fim": max(horas) if horas else None}
+    horas = [e["at"] for e in eventos if e.get("at")]
+    return {"start": min(horas) if horas else None, "end": max(horas) if horas else None}
 
 
 # ------------------------------------------------------------------------------------------------ Code
@@ -385,9 +385,9 @@ class _LeitorCode:
                 if sub == ANEXO_DA_FILA and agente == CONDUTOR and isinstance(prompt, str) and prompt.strip():
                     da_fila.append(_junto(prompt))
                     if _junto(prompt) not in ditas:
-                        base = dict(em=_hora(d.get("timestamp")), linha=n, uuid=d.get("uuid"), agente=agente,
+                        base = dict(at=_hora(d.get("timestamp")), line=n, uuid=d.get("uuid"), agent=agente,
                                     agent_id=agent_id)
-                        eventos.append(_evento("mensagem_pessoa", texto=prompt.strip(), via="chat", **base))
+                        eventos.append(_evento("mensagem_pessoa", text=prompt.strip(), via="chat", **base))
                     continue
             if t in SOBRECARGA:
                 self.avisar(f"linhas de sobrecarga do Code deixadas de fora ({t})")
@@ -409,7 +409,7 @@ class _LeitorCode:
                 self.mudou(f"{arquivo.name}, linha {n}: {t} sem message.content")
                 continue
             em = _hora(d.get("timestamp"))
-            base = dict(em=em, linha=n, uuid=uuid, agente=agente, agent_id=agent_id)
+            base = dict(at=em, line=n, uuid=uuid, agent=agente, agent_id=agent_id)
             if t == "assistant":
                 self._assistente(msg["content"], base, eventos, pendentes, arquivo)
             else:
@@ -422,12 +422,12 @@ class _LeitorCode:
             self.avisar("subagente em segundo plano sem aviso de fim na conversa")
             _faltar(self.faltou, "subagente_sem_pedido_ou_retorno")
         for ev in list(pendentes.values()):  # calls with no result up to the end of the file
-            if ev["tipo"] == "widget_pergunta":
+            if ev["type"] == "widget_pergunta":
                 _faltar(self.faltou, "resposta_do_widget_ausente")
                 eventos.append(_widget_sem_resposta(ev, _base_de(ev)))
-            elif ev["tipo"] == "ferramenta" and ev.get("ferramenta") in SUBAGENTE:
+            elif ev["type"] == "ferramenta" and ev.get("tool") in SUBAGENTE:
                 _faltar(self.faltou, "subagente_sem_pedido_ou_retorno")
-            elif ev["tipo"] == "ferramenta":
+            elif ev["type"] == "ferramenta":
                 _faltar(self.faltou, "sem_resultado_de_ferramenta")
         return eventos, sessao
 
@@ -435,36 +435,36 @@ class _LeitorCode:
         if isinstance(conteudo, str):
             conteudo = [{"type": "text", "text": conteudo}]
         if not isinstance(conteudo, list):
-            self.mudou(f"{arquivo.name}, linha {base['linha']}: content do assistant não é lista")
+            self.mudou(f"{arquivo.name}, linha {base['line']}: content do assistant não é lista")
             return
         for b in conteudo:
             bt = b.get("type") if isinstance(b, dict) else None
             if bt not in BLOCOS_ASSISTENTE:
-                self.mudou(f"{arquivo.name}, linha {base['linha']}: bloco do assistant {bt!r}")
+                self.mudou(f"{arquivo.name}, linha {base['line']}: bloco do assistant {bt!r}")
                 continue
             if bt == "text":
                 if redigido(str(b.get("text", ""))):
                     _faltar(self.faltou, "conteudo_redigido")
                 elif str(b.get("text", "")).strip():
-                    eventos.append(_evento("mensagem_condutor", texto=b["text"], fim_do_turno=False, **base))
+                    eventos.append(_evento("mensagem_condutor", text=b["text"], end_of_turn=False, **base))
             elif bt in ("thinking", "redacted_thinking"):
-                eventos.append(_evento("pensamento", texto=str(b.get("thinking") or ""), **base))
+                eventos.append(_evento("pensamento", text=str(b.get("thinking") or ""), **base))
             elif bt in ("tool_use", "server_tool_use"):
                 nome, entrada, tid = str(b.get("name", "")), b.get("input"), b.get("id")
                 if nome == WIDGET:
                     perguntas = []
                     for q in (entrada or {}).get("questions") or []:
-                        perguntas.append({"pergunta": q.get("question", ""), "cabecalho": q.get("header"),
-                                          "opcoes": [{"rotulo": o.get("label", ""), "descricao": o.get("description", "")}
+                        perguntas.append({"question": q.get("question", ""), "header": q.get("header"),
+                                          "options": [{"label": o.get("label", ""), "description": o.get("description", "")}
                                                      for o in q.get("options") or []],
-                                          "multipla": bool(q.get("multiSelect"))})
-                    ev = _evento("widget_pergunta", perguntas=perguntas, tool_use_id=tid, **base)
+                                          "multiple": bool(q.get("multiSelect"))})
+                    ev = _evento("widget_pergunta", questions=perguntas, tool_use_id=tid, **base)
                 elif nome == SKILL:
                     skill = str((entrada or {}).get("skill") or (entrada or {}).get("command") or "")
-                    ev = _evento("skill", resumo=f"skill: {skill}", nome=skill, tool_use_id=tid, **base)
+                    ev = _evento("skill", summary=f"skill: {skill}", name=skill, tool_use_id=tid, **base)
                 else:
-                    ev = _evento("ferramenta", ferramenta=nome, resumo=resumo_da_ferramenta(nome, entrada),
-                                 entrada=entrada, tool_use_id=tid, **base)
+                    ev = _evento("ferramenta", tool=nome, summary=resumo_da_ferramenta(nome, entrada),
+                                 input=entrada, tool_use_id=tid, **base)
                     if entrada is None or redigido(entrada):
                         _faltar(self.faltou, "sem_entrada_de_ferramenta")
                 eventos.append(ev)
@@ -482,13 +482,13 @@ class _LeitorCode:
             return
         blocos = [{"type": "text", "text": conteudo}] if isinstance(conteudo, str) else conteudo
         if not isinstance(blocos, list):
-            self.mudou(f"{arquivo.name}, linha {base['linha']}: content do user não é lista nem texto")
+            self.mudou(f"{arquivo.name}, linha {base['line']}: content do user não é lista nem texto")
             return
         textos = []
         for b in blocos:
             bt = b.get("type") if isinstance(b, dict) else None
             if bt not in BLOCOS_PESSOA:
-                self.mudou(f"{arquivo.name}, linha {base['linha']}: bloco do user {bt!r}")
+                self.mudou(f"{arquivo.name}, linha {base['line']}: bloco do user {bt!r}")
                 continue
             if bt == "tool_result":
                 self._resultado(d, b, base, eventos, pendentes, assincronos)
@@ -505,10 +505,10 @@ class _LeitorCode:
                 for aid in list(assincronos):
                     if aid in t:
                         ini = assincronos.pop(aid)
-                        eventos.append(_evento("agente_fim", pedido_tool_use_id=ini["pedido_tool_use_id"], resumo=t,
-                                               tokens_entrada=None, tokens_saida=None, tokens_cache_lido=None,
-                                               turnos=None, **dict(base, agente=ini["agente"], agent_id=aid)))
-                eventos.append(_evento("notificacao", texto=t, **base))
+                        eventos.append(_evento("agente_fim", request_tool_use_id=ini["request_tool_use_id"], summary=t,
+                                               input_tokens=None, output_tokens=None, cache_read_tokens=None,
+                                               turns=None, **dict(base, agent=ini["agent"], agent_id=aid)))
+                eventos.append(_evento("notificacao", text=t, **base))
             else:
                 falas.append(t)
         texto = "\n".join(falas)
@@ -520,11 +520,11 @@ class _LeitorCode:
         if redigido(texto):
             _faltar(self.faltou, "conteudo_redigido")
             return
-        if base["agente"] != CONDUTOR:
+        if base["agent"] != CONDUTOR:
             # In the subagent, the "person" is the conductor's request: it is not the person's speech.
-            eventos.append(_evento("notificacao", texto=texto, **base))
+            eventos.append(_evento("notificacao", text=texto, **base))
             return
-        eventos.append(_evento("mensagem_pessoa", texto=texto, via="chat", **base))
+        eventos.append(_evento("mensagem_pessoa", text=texto, via="chat", **base))
 
     def _resultado(self, d: dict, b: dict, base: dict, eventos: list, pendentes: dict, assincronos: dict) -> None:
         tid = b.get("tool_use_id")
@@ -535,15 +535,15 @@ class _LeitorCode:
         if chamada is None:
             self.avisar("resultado de ferramenta sem a chamada na conversa")
             return
-        if chamada["tipo"] == "widget_pergunta":
+        if chamada["type"] == "widget_pergunta":
             if not erro and (not isinstance(tur, dict) or not isinstance(tur.get("answers"), dict)):
                 # I1 of the critique: the widget answered without `toolUseResult.answers` means Code changed the field.
-                self.mudou(f"linha {base['linha']}: resultado do widget sem toolUseResult.answers")
+                self.mudou(f"linha {base['line']}: resultado do widget sem toolUseResult.answers")
             if erro or not isinstance(tur, dict) or not isinstance(tur.get("answers"), dict):
                 if not erro:  # refusing the widget is the person's act; an answer that did not come is the source's gap
                     _faltar(self.faltou, "resposta_do_widget_ausente")
-                eventos.append(_evento("ferramenta_falhou", ferramenta=WIDGET, resumo="widget sem resposta",
-                                       tool_use_id=tid, texto=texto, **base))
+                eventos.append(_evento("ferramenta_falhou", tool=WIDGET, summary="widget sem resposta",
+                                       tool_use_id=tid, text=texto, **base))
                 return
             perguntas = _widget_respondido(chamada, tur.get("answers"), tur.get("annotations"))
             estado = _faltas_do_widget(perguntas, self.faltou)
@@ -551,49 +551,49 @@ class _LeitorCode:
                 eventos.append(_widget_sem_resposta(chamada, base, texto))
             if estado:
                 return
-            pessoa = dict(base, agente=CONDUTOR) if base["agente"] == CONDUTOR else base
-            eventos.append(_evento("mensagem_pessoa", texto=_texto_do_widget(perguntas), via="widget",
-                                   perguntas=perguntas, widget=chamada, **pessoa))
+            pessoa = dict(base, agent=CONDUTOR) if base["agent"] == CONDUTOR else base
+            eventos.append(_evento("mensagem_pessoa", text=_texto_do_widget(perguntas), via="widget",
+                                   questions=perguntas, widget=chamada, **pessoa))
             return
         if erro:  # the failed call becomes, instead, a ferramenta_falhou (also the skill and the Agent)
-            if chamada["tipo"] == "skill":
-                chamada["ferramenta"] = SKILL
-                chamada.pop("nome", None)
-            chamada["tipo"] = "ferramenta_falhou"
-            chamada.setdefault("resumo", "")
-            chamada.pop("entrada", None)
-            chamada["texto"] = texto
+            if chamada["type"] == "skill":
+                chamada["tool"] = SKILL
+                chamada.pop("name", None)
+            chamada["type"] = "ferramenta_falhou"
+            chamada.setdefault("summary", "")
+            chamada.pop("input", None)
+            chamada["text"] = texto
             return
-        if chamada["tipo"] == "skill":
+        if chamada["type"] == "skill":
             return
-        if chamada.get("ferramenta") in SUBAGENTE:
+        if chamada.get("tool") in SUBAGENTE:
             tur_d = tur if isinstance(tur, dict) else {}
             if not (tur_d.get("agentId") or tur_d.get("agent_id")):
-                self.mudou(f"linha {base['linha']}: resultado de {chamada['ferramenta']} sem o id do subagente")
+                self.mudou(f"linha {base['line']}: resultado de {chamada['tool']} sem o id do subagente")
             self._subagente(chamada, tur, texto, base, eventos, assincronos)
             return
-        eventos.append(_evento("ferramenta_resultado", ferramenta=chamada["ferramenta"], tool_use_id=tid,
-                               texto=texto, **base))
+        eventos.append(_evento("ferramenta_resultado", tool=chamada["tool"], tool_use_id=tid,
+                               text=texto, **base))
 
     def _subagente(self, chamada: dict, tur, texto: str, base: dict, eventos: list, assincronos: dict) -> None:
-        entrada = chamada.get("entrada") if isinstance(chamada.get("entrada"), dict) else {}
+        entrada = chamada.get("input") if isinstance(chamada.get("input"), dict) else {}
         tipo = str(entrada.get("subagent_type") or "general-purpose")
         tur = tur if isinstance(tur, dict) else {}
         aid = str(tur.get("agentId") or tur.get("agent_id") or "") or None
         tid = chamada["tool_use_id"]
-        sub = dict(base, agente=tipo, agent_id=aid)
-        eventos.append(_evento("agente_inicio", pedido_tool_use_id=tid,
-                               **dict(sub, em=chamada["em"], linha=chamada["fonte"]["linha"])))
+        sub = dict(base, agent=tipo, agent_id=aid)
+        eventos.append(_evento("agente_inicio", request_tool_use_id=tid,
+                               **dict(sub, at=chamada["at"], line=chamada["source"]["line"])))
         transcricao = False
         pasta = getattr(self, "pasta_subagentes", None)
         if aid and pasta is not None:
             arq = pasta / f"agent-{aid}.jsonl"
             if arq.is_file():
                 de_fora, self.faltou = self.faltou, {}
-                internos, _ = self.ler(arq, agente=tipo, agent_id=aid)
+                internos, _ = self.ler(arq, agent=tipo, agent_id=aid)
                 de_dentro, self.faltou = self.faltou, de_fora
                 for ev in internos:
-                    ev["fonte"]["arquivo"] = f"subagents/{arq.name}"
+                    ev["source"]["file"] = f"subagents/{arq.name}"
                 eventos.extend(internos)
                 # Missing text inside the subagent is not missing speech from the person or the conductor: it is its
                 # transcript that is incomplete (N3 drops to N2).
@@ -603,17 +603,17 @@ class _LeitorCode:
                         _faltar(self.faltou, k, de_dentro[k])
         if not transcricao:
             _faltar(self.faltou, "sem_subagentes")
-        self.subagentes.append({"agent_id": aid, "agente": tipo, "pedido_tool_use_id": tid,
-                                "transcricao": transcricao})
+        self.subagentes.append({"agent_id": aid, "agent": tipo, "request_tool_use_id": tid,
+                                "transcript": transcricao})
         status = str(tur.get("status") or "")
         if "async" in status or "launch" in status:
-            assincronos[aid or tid] = {"agente": tipo, "pedido_tool_use_id": tid}
+            assincronos[aid or tid] = {"agent": tipo, "request_tool_use_id": tid}
             return
         uso = tur.get("usage") if isinstance(tur.get("usage"), dict) else {}
-        eventos.append(_evento("agente_fim", pedido_tool_use_id=tid, resumo=texto,
-                               tokens_entrada=uso.get("input_tokens"), tokens_saida=uso.get("output_tokens"),
-                               tokens_cache_lido=uso.get("cache_read_input_tokens"),
-                               turnos=tur.get("totalToolUseCount"), **sub))
+        eventos.append(_evento("agente_fim", request_tool_use_id=tid, summary=texto,
+                               input_tokens=uso.get("input_tokens"), output_tokens=uso.get("output_tokens"),
+                               cache_read_tokens=uso.get("cache_read_input_tokens"),
+                               turns=tur.get("totalToolUseCount"), **sub))
 
 
 def ler_code(arquivo: Path, estrito: bool = False, superficie: str = "code") -> dict:
@@ -628,15 +628,15 @@ def ler_code(arquivo: Path, estrito: bool = False, superficie: str = "code") -> 
             ev["widget"] = ev["widget"]["id"]
     faltou = _fechar_faltas(eventos, leitor.subagentes, leitor.faltou)
     cabecalho = {
-        "esquema": ESQUEMA, "tipo": "cabecalho",
-        "chave": {"sessao_claude": sessao or arquivo.stem, "superficie": superficie, "janela": _janela(eventos),
-                  "nivel_fonte": nivel_pelas_faltas(faltou), "versao_juiz": None, "versao_catalogo": None},
-        "origem": {"leitor": "code-jsonl", "arquivo": arquivo.name, "versao_leitor": VERSAO},
-        "subagentes": leitor.subagentes,
-        "faltou": faltou,
-        "avisos": [f"{t} ({n}x)" if n > 1 else t for t, n in sorted(leitor.avisos.items())],
+        "schema": ESQUEMA, "type": "cabecalho",
+        "key": {"claude_session": sessao or arquivo.stem, "surface": superficie, "window": _janela(eventos),
+                  "source_level": nivel_pelas_faltas(faltou), "judge_version": None, "catalog_version": None},
+        "origin": {"reader": "code-jsonl", "file": arquivo.name, "reader_version": VERSAO},
+        "subagents": leitor.subagentes,
+        "missing": faltou,
+        "warnings": [f"{t} ({n}x)" if n > 1 else t for t, n in sorted(leitor.avisos.items())],
     }
-    return {"cabecalho": cabecalho, "eventos": eventos}
+    return {"header": cabecalho, "events": eventos}
 
 
 # ----------------------------------------------------------------------------------------- synthetic dataset
@@ -681,7 +681,7 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
             em = anterior  # the case's time went backwards: the file order stays
             avisos["hora fora de ordem no caso (mantida a ordem do arquivo)"] = 1
         anterior = em or anterior
-        base = dict(em=em, linha=n, uuid=None, agente=CONDUTOR, agent_id=None)
+        base = dict(at=em, line=n, uuid=None, agent=CONDUTOR, agent_id=None)
         if t in ("pessoa", "condutor"):
             texto = str(e.get("texto") or "")
             if redigido(texto):
@@ -689,21 +689,21 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
             elif not texto.strip():
                 _faltar(faltou, "falas_da_pessoa_sem_texto" if t == "pessoa" else "respostas_sem_texto")
             elif t == "pessoa":
-                eventos.append(_evento("mensagem_pessoa", texto=texto, via="chat", **base))
+                eventos.append(_evento("mensagem_pessoa", text=texto, via="chat", **base))
             else:
-                eventos.append(_evento("mensagem_condutor", texto=texto, fim_do_turno=False, **base))
+                eventos.append(_evento("mensagem_condutor", text=texto, end_of_turn=False, **base))
         elif t == "pensamento":
-            eventos.append(_evento("pensamento", texto=str(e.get("texto", "")), **base))
+            eventos.append(_evento("pensamento", text=str(e.get("texto", "")), **base))
         elif t == "widget":
-            perguntas = [{"pergunta": str(p.get("pergunta", "")), "cabecalho": p.get("cabecalho"),
-                          "opcoes": [{"rotulo": str(o.get("rotulo", "")), "descricao": str(o.get("descricao", ""))}
-                                     if isinstance(o, dict) else {"rotulo": str(o), "descricao": ""}
-                                     for o in p.get("opcoes") or []],
-                          "multipla": bool(p.get("multipla"))} for p in e.get("perguntas") or []]
+            perguntas = [{"question": str(p.get("pergunta", "")), "header": p.get("cabecalho"),
+                          "options": [{"label": str(o.get("rotulo", "")), "description": str(o.get("descricao", ""))}
+                                      if isinstance(o, dict) else {"label": str(o), "description": ""}
+                                      for o in p.get("opcoes") or []],
+                          "multiple": bool(p.get("multipla"))} for p in e.get("perguntas") or []]
             if widget_aberto:
                 _faltar(faltou, "resposta_do_widget_ausente")
                 eventos.append(_widget_sem_resposta(widget, _base_de(widget)))
-            widget = _evento("widget_pergunta", perguntas=perguntas, tool_use_id=f"w{n}", **base)
+            widget = _evento("widget_pergunta", questions=perguntas, tool_use_id=f"w{n}", **base)
             eventos.append(widget)
             widget_aberto = True
         elif t == "resposta_widget":
@@ -717,45 +717,45 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
                 eventos.append(_widget_sem_resposta(widget, base))
             if estado:
                 continue
-            eventos.append(_evento("mensagem_pessoa", texto=_texto_do_widget(perguntas), via="widget",
-                                   perguntas=perguntas, widget=widget, **base))
+            eventos.append(_evento("mensagem_pessoa", text=_texto_do_widget(perguntas), via="widget",
+                                   questions=perguntas, widget=widget, **base))
         elif t in ("ferramenta", "gravacao"):
             nome = "Write" if t == "gravacao" else str(e.get("nome", ""))
             if t == "gravacao":
                 entrada = {"file_path": e.get("caminho", ""), "content": e.get("conteudo", "")}
                 resumo = resumo_da_ferramenta(nome, entrada)
             else:
-                entrada = {"descricao": e.get("entrada", "")}
+                entrada = {"description": e.get("entrada", "")}
                 bruto = str(e.get("entrada", ""))
                 resumo = (f"arquivo: {bruto}" if nome in DE_ARQUIVO else f"padrão: {bruto}" if nome in DE_BUSCA
                           else bruto)
                 if not bruto.strip() or redigido(bruto):
                     _faltar(faltou, "sem_entrada_de_ferramenta")
-            ev = _evento("ferramenta", ferramenta=nome, resumo=resumo, entrada=entrada, tool_use_id=f"t{n}", **base)
+            ev = _evento("ferramenta", tool=nome, summary=resumo, input=entrada, tool_use_id=f"t{n}", **base)
             eventos.append(ev)
             if t == "ferramenta":  # the dataset recording carries no result: it is not a gap
                 pendentes.setdefault(nome, []).append(ev)
         elif t == "resultado_ferramenta":
             nome = str(e.get("nome", ""))
             chamada = pendentes.get(nome, []).pop() if pendentes.get(nome) else None
-            eventos.append(_evento("ferramenta_resultado", ferramenta=nome,
+            eventos.append(_evento("ferramenta_resultado", tool=nome,
                                    tool_use_id=chamada["tool_use_id"] if chamada else None,
-                                   texto=str(e.get("saida", "")), **base))
+                                   text=str(e.get("saida", "")), **base))
         elif t == "skill":
             nome = str(e.get("nome", ""))
-            eventos.append(_evento("skill", resumo=f"skill: {nome}", nome=nome, tool_use_id=f"s{n}", **base))
+            eventos.append(_evento("skill", summary=f"skill: {nome}", name=nome, tool_use_id=f"s{n}", **base))
         elif t == "subagente_inicio":
             tipo = str(e.get("tipo_agente", "general-purpose"))
             tid, aid = f"t{n}", f"sub{n}"
             pedido = " ".join(str(e.get("pedido", "")).split())
-            eventos.append(_evento("ferramenta", ferramenta="Agent",
-                                   resumo=f"subagent_type: {tipo}; descricao: ; prompt: {pedido}",
-                                   entrada={"subagent_type": tipo, "prompt": e.get("pedido", "")},
+            eventos.append(_evento("ferramenta", tool="Agent",
+                                   summary=f"subagent_type: {tipo}; descricao: ; prompt: {pedido}",
+                                   input={"subagent_type": tipo, "prompt": e.get("pedido", "")},
                                    tool_use_id=tid, **base))
-            ini = _evento("agente_inicio", pedido_tool_use_id=tid, **dict(base, agente=tipo, agent_id=aid))
+            ini = _evento("agente_inicio", request_tool_use_id=tid, **dict(base, agent=tipo, agent_id=aid))
             eventos.append(ini)
             abertos.setdefault(tipo, []).append(ini)
-            subagentes.append({"agent_id": aid, "agente": tipo, "pedido_tool_use_id": tid, "transcricao": False})
+            subagentes.append({"agent_id": aid, "agent": tipo, "request_tool_use_id": tid, "transcript": False})
             _faltar(faltou, "sem_subagentes")  # the dataset only carries request and return
         elif t == "subagente_fim":
             tipo = str(e.get("tipo_agente", "general-purpose"))
@@ -766,10 +766,10 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
             if ini is None:
                 avisos["fim de subagente sem início"] = 1
                 continue
-            eventos.append(_evento("agente_fim", pedido_tool_use_id=ini["pedido_tool_use_id"],
-                                   resumo=str(e.get("retorno", "")), tokens_entrada=None, tokens_saida=None,
-                                   tokens_cache_lido=None, turnos=None,
-                                   **dict(base, agente=tipo, agent_id=ini["agent_id"])))
+            eventos.append(_evento("agente_fim", request_tool_use_id=ini["request_tool_use_id"],
+                                   summary=str(e.get("retorno", "")), input_tokens=None, output_tokens=None,
+                                   cache_read_tokens=None, turns=None,
+                                   **dict(base, agent=tipo, agent_id=ini["agent_id"])))
     if widget_aberto:
         _faltar(faltou, "resposta_do_widget_ausente")
         eventos.append(_widget_sem_resposta(widget, _base_de(widget)))
@@ -781,83 +781,83 @@ def ler_sintetico(pasta_caso: Path, estrito: bool = False, data: str = "2026-11-
             ev["widget"] = ev["widget"]["id"]
     faltou = _fechar_faltas(eventos, subagentes, faltou)
     cabecalho = {
-        "esquema": ESQUEMA, "tipo": "cabecalho",
-        "chave": {"sessao_claude": f"sintetico-{pasta_caso.name}", "superficie": "sintetico",
-                  "janela": _janela(eventos), "nivel_fonte": nivel_pelas_faltas(faltou),
-                  "versao_juiz": None, "versao_catalogo": None},
-        "origem": {"leitor": "dataset-sintetico", "arquivo": f"{pasta_caso.name}/conversa.jsonl",
-                   "versao_leitor": VERSAO},
-        "subagentes": subagentes,
-        "faltou": faltou,
-        "avisos": sorted(avisos),
+        "schema": ESQUEMA, "type": "cabecalho",
+        "key": {"claude_session": f"sintetico-{pasta_caso.name}", "surface": "sintetico",
+                "window": _janela(eventos), "source_level": nivel_pelas_faltas(faltou),
+                "judge_version": None, "catalog_version": None},
+        "origin": {"reader": "dataset-sintetico", "file": f"{pasta_caso.name}/conversa.jsonl",
+                   "reader_version": VERSAO},
+        "subagents": subagentes,
+        "missing": faltou,
+        "warnings": sorted(avisos),
     }
-    return {"cabecalho": cabecalho, "eventos": eventos}
+    return {"header": cabecalho, "events": eventos}
 
 
 # ----------------------------------------------------------------------------------------- check and save
 
 def conferir(conversa: dict) -> list[str]:
-    """Errors against the `conversa/1` contract (empty list: it is in the format). Also for F3 to check what it returns."""
+    """Errors against the `conversation/1` contract (empty list: it is in the format). Also for F3 to check what it returns."""
     erros = []
-    cab = conversa.get("cabecalho") if isinstance(conversa, dict) else None
-    if not isinstance(cab, dict) or cab.get("esquema") != ESQUEMA or cab.get("tipo") != "cabecalho":
-        return ["cabeçalho ausente ou sem esquema conversa/1"]
-    chave = cab.get("chave") or {}
-    for campo in ("sessao_claude", "superficie", "janela", "nivel_fonte", "versao_juiz", "versao_catalogo"):
+    cab = conversa.get("header") if isinstance(conversa, dict) else None
+    if not isinstance(cab, dict) or cab.get("schema") != ESQUEMA or cab.get("type") != "cabecalho":
+        return ["cabeçalho ausente ou sem esquema conversation/1"]
+    chave = cab.get("key") or {}
+    for campo in ("claude_session", "surface", "window", "source_level", "judge_version", "catalog_version"):
         if campo not in chave:
             erros.append(f"chave sem {campo}")
-    if chave.get("superficie") not in SUPERFICIES:
+    if chave.get("surface") not in SUPERFICIES:
         erros.append(f"superficie fora de {SUPERFICIES}")
-    if chave.get("nivel_fonte") not in NIVEIS:
+    if chave.get("source_level") not in NIVEIS:
         erros.append(f"nivel_fonte fora de {NIVEIS}")
-    for campo in ("origem", "subagentes", "faltou", "avisos"):
+    for campo in ("origin", "subagents", "missing", "warnings"):
         if campo not in cab:
             erros.append(f"cabeçalho sem {campo}")
-    faltou = cab.get("faltou")
-    if "faltou" in cab and not isinstance(faltou, list):
+    faltou = cab.get("missing")
+    if "missing" in cab and not isinstance(faltou, list):
         erros.append("faltou deve ser uma lista de {codigo, quantos, de, detalhe}")
     elif isinstance(faltou, list):
         for f in faltou:
-            if not isinstance(f, dict) or f.get("codigo") not in CODIGOS_FALTOU:
+            if not isinstance(f, dict) or f.get("code") not in CODIGOS_FALTOU:
                 erros.append(f"faltou com código fora da lista fechada: {f!r:.80}")
-            elif not isinstance(f.get("quantos"), int) or f["quantos"] < 1 or "de" not in f or "detalhe" not in f:
-                erros.append(f"faltou {f['codigo']}: precisa de quantos (>= 1), de e detalhe")
-        if chave.get("nivel_fonte") in NIVEIS:
+            elif not isinstance(f.get("count"), int) or f["count"] < 1 or "of" not in f or "detail" not in f:
+                erros.append(f"faltou {f['code']}: precisa de quantos (>= 1), de e detalhe")
+        if chave.get("source_level") in NIVEIS:
             teto = nivel_pelas_faltas(faltou)
-            if cab.get("lacunas") and teto == "N3":
+            if cab.get("gaps") and teto == "N3":
                 teto = "N2"  # with a gap, the conversation is not whole (D60)
-            if NIVEIS.index(chave["nivel_fonte"]) > NIVEIS.index(teto):
-                erros.append(f"nivel_fonte {chave['nivel_fonte']} acima do que as faltas permitem ({teto}): o nível é "
+            if NIVEIS.index(chave["source_level"]) > NIVEIS.index(teto):
+                erros.append(f"nivel_fonte {chave['source_level']} acima do que as faltas permitem ({teto}): o nível é "
                              "o mínimo garantido")
-    lacunas = cab.get("lacunas", [])
+    lacunas = cab.get("gaps", [])
     if not isinstance(lacunas, list):
         erros.append("lacunas deve ser uma lista de {codigo, vez, seq_de, seq_ate, detalhe}")
     else:
         for l in lacunas:
-            if not isinstance(l, dict) or l.get("codigo") not in LACUNAS:
+            if not isinstance(l, dict) or l.get("code") not in LACUNAS:
                 erros.append(f"lacuna com código fora da lista fechada: {l!r:.80}")
-            elif not all(isinstance(l.get(k), int) for k in ("vez", "seq_de", "seq_ate")) or "detalhe" not in l:
-                erros.append(f"lacuna {l['codigo']}: precisa de vez, seq_de, seq_ate e detalhe")
-    if not conversa.get("eventos"):
-        erros.append("conversa sem eventos: não é conversa/1 (para o juiz, é não ter a conversa)")
-    for i, ev in enumerate(conversa.get("eventos") or [], 1):
+            elif not all(isinstance(l.get(k), int) for k in ("turn", "seq_from", "seq_to")) or "detail" not in l:
+                erros.append(f"lacuna {l['code']}: precisa de vez, seq_de, seq_ate e detalhe")
+    if not conversa.get("events"):
+        erros.append("conversa sem eventos: não é conversation/1 (para o juiz, é não ter a conversa)")
+    for i, ev in enumerate(conversa.get("events") or [], 1):
         onde = f"evento {i}"
         if not isinstance(ev, dict):
             erros.append(f"{onde}: não é objeto")
             continue
         if ev.get("id") != f"E{i:04d}":
             erros.append(f"{onde}: id {ev.get('id')!r}, esperado E{i:04d}")
-        if ev.get("tipo") not in TIPOS:
-            erros.append(f"{onde}: tipo {ev.get('tipo')!r}")
+        if ev.get("type") not in TIPOS:
+            erros.append(f"{onde}: tipo {ev.get('type')!r}")
             continue
-        for campo in CAMPOS_COMUNS + CAMPOS_POR_TIPO[ev["tipo"]]:
+        for campo in CAMPOS_COMUNS + CAMPOS_POR_TIPO[ev["type"]]:
             if campo not in ev:
-                erros.append(f"{onde} ({ev['tipo']}): sem {campo}")
-        if ev["tipo"] == "pensamento" and ev.get("mostrado") is not False:
+                erros.append(f"{onde} ({ev['type']}): sem {campo}")
+        if ev["type"] == "pensamento" and ev.get("shown") is not False:
             erros.append(f"{onde}: pensamento com mostrado diferente de false")
-        if "cortado" in ev and (ev["tipo"] not in ("mensagem_pessoa", "mensagem_condutor") or ev["cortado"] is not True):
+        if "truncated" in ev and (ev["type"] not in ("mensagem_pessoa", "mensagem_condutor") or ev["truncated"] is not True):
             erros.append(f"{onde}: `cortado` só existe, e só como true, numa fala cortada")
-        if ev["tipo"] == "mensagem_pessoa" and ev.get("via") == "widget" and not isinstance(ev.get("perguntas"), list):
+        if ev["type"] == "mensagem_pessoa" and ev.get("via") == "widget" and not isinstance(ev.get("questions"), list):
             erros.append(f"{onde}: resposta do widget sem perguntas")
     return erros
 
@@ -867,32 +867,32 @@ def _linha_json(obj: dict) -> bytes:
 
 
 def gravar(conversa: dict, arquivo: Path) -> Path:
-    """The `conversa/1` file: header on line 1, one event per line, LF."""
+    """The `conversation/1` file: header on line 1, one event per line, LF."""
     arquivo = Path(arquivo)
     arquivo.parent.mkdir(parents=True, exist_ok=True)
-    arquivo.write_bytes(b"".join([_linha_json(conversa["cabecalho"])] + [_linha_json(e) for e in conversa["eventos"]]))
+    arquivo.write_bytes(b"".join([_linha_json(conversa["header"])] + [_linha_json(e) for e in conversa["events"]]))
     return arquivo
 
 
 def ler(arquivo: Path) -> dict:
     linhas = [json.loads(l) for l in Path(arquivo).read_text(encoding="utf-8").splitlines() if l.strip()]
-    if not linhas or linhas[0].get("esquema") != ESQUEMA:
+    if not linhas or linhas[0].get("schema") != ESQUEMA:
         raise FormatoMudou(f"{Path(arquivo).name}: não é {ESQUEMA}")
-    return {"cabecalho": linhas[0], "eventos": linhas[1:]}
+    return {"header": linhas[0], "events": linhas[1:]}
 
 
 def sessao_curta(conversa: dict) -> str:
-    s = re.sub(r"[^a-z0-9]", "", str(conversa["cabecalho"]["chave"]["sessao_claude"]).lower())
+    s = re.sub(r"[^a-z0-9]", "", str(conversa["header"]["key"]["claude_session"]).lower())
     return (s[:8] or "conversa")
 
 
 def gravar_para_juiz(conversa: dict, pasta: Path) -> Path:
     """The events, without the header, in `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl`, for `juiz.ler_registro` and
     `juiz.py preparar --registro <pasta>`. The citable ref is `<sessao curta>:E0001`."""
-    inicio = conversa["cabecalho"]["chave"]["janela"]["inicio"] or "2000-01-01"
+    inicio = conversa["header"]["key"]["window"]["start"] or "2000-01-01"
     destino = Path(pasta) / f"{inicio[:10]}-{sessao_curta(conversa)}.jsonl"
     destino.parent.mkdir(parents=True, exist_ok=True)
-    destino.write_bytes(b"".join(_linha_json(e) for e in conversa["eventos"]))
+    destino.write_bytes(b"".join(_linha_json(e) for e in conversa["events"]))
     return destino
 
 
@@ -903,11 +903,11 @@ def reconstruir_arquivos(conversa: dict, destino: Path) -> tuple[Path | None, li
     of a session with the registry off (session 1). The project is the folder where `estado.md` was saved; the last
     version of each file directly in it counts. Returns (rebuilt project folder, warnings)."""
     avisos: list[str] = []
-    gravacoes = [e for e in conversa["eventos"] if e["tipo"] == "ferramenta" and e["agente"] == CONDUTOR
-                 and e.get("ferramenta") in ("Write", "Edit", "MultiEdit") and isinstance(e.get("entrada"), dict)]
+    gravacoes = [e for e in conversa["events"] if e["type"] == "ferramenta" and e["agent"] == CONDUTOR
+                 and e.get("tool") in ("Write", "Edit", "MultiEdit") and isinstance(e.get("input"), dict)]
 
     def caminho(e: dict) -> str:
-        return str(e["entrada"].get("file_path") or "").replace("\\", "/")
+        return str(e["input"].get("file_path") or "").replace("\\", "/")
 
     estados = [caminho(e) for e in gravacoes if caminho(e).endswith("/estado.md") or caminho(e) == "estado.md"]
     if not estados:
@@ -924,14 +924,14 @@ def reconstruir_arquivos(conversa: dict, destino: Path) -> tuple[Path | None, li
         if (c.rsplit("/", 1)[0] if "/" in c else "") != raiz:
             continue
         arq = c.rsplit("/", 1)[-1]
-        ent = e["entrada"]
-        if e["ferramenta"] == "Write":
+        ent = e["input"]
+        if e["tool"] == "Write":
             conteudo[arq] = str(ent.get("content", ""))
             continue
         if arq not in conteudo:
             avisos.append(f"{e['id']}: Edit em {arq} sem o arquivo gravado antes na conversa")
             continue
-        trocas = ent.get("edits") if e["ferramenta"] == "MultiEdit" else [ent]
+        trocas = ent.get("edits") if e["tool"] == "MultiEdit" else [ent]
         for t in trocas or []:
             velho, novo = str(t.get("old_string", "")), str(t.get("new_string", ""))
             if velho not in conteudo[arq]:
@@ -960,11 +960,11 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     erros = conferir(conversa)
     if erros:
-        print("Fora do contrato conversa/1:\n" + "\n".join(erros[:20]), file=sys.stderr)
+        print("Fora do contrato conversation/1:\n" + "\n".join(erros[:20]), file=sys.stderr)
         return 2
     gravar(conversa, a.saida)
-    cab = conversa["cabecalho"]
-    print(f"{len(conversa['eventos'])} eventos; {cab['chave']['nivel_fonte']}; avisos: {len(cab['avisos'])}")
+    cab = conversa["header"]
+    print(f"{len(conversa['eventos'])} eventos; {cab['key']['source_level']}; avisos: {len(cab['warnings'])}")
     return 0
 
 

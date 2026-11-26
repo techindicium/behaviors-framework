@@ -45,16 +45,16 @@ def exemplo() -> dict:
 
 def pronta() -> dict:
     c = exemplo()
-    c["plataforma"].update(perfil="perfil-ficticio", identidade_de_servico="servico-ficticio",
-                           schema="catalogo_ficticio.pessoas", cofre="cofre-ficticio", chave_do_sal="sal-pessoas")
-    c["origem_da_telemetria"].update(onde="monitor-ficticio", acesso="liberado pelo admin em 2026-11-20")
-    c["telemetria"].update(adaptador="otlp_arquivo", parametros={"folder": "/volume-ficticio/telemetria"})
-    c["cadastro"].update(origem="arquivo fora do git", arquivo="instalacao/local/cadastro.json")
-    c["job"]["arquivos"].update(cadastro="/volume-ficticio/cadastro.json", telemetria="/volume-ficticio/telemetria.json")
-    c["mascara"].update(lista_local="instalacao/local/proibidos.json", termos_proibidos=["sistema de folha"],
-                        arquivo_no_job="/volume-ficticio/termos.json", lista_no_job="/volume-ficticio/lista.json")
-    c["job"]["agenda"] = "diaria"
-    c["painel"]["onde"] = "assistente de dados"
+    c["platform"].update(profile="perfil-ficticio", service_identity="servico-ficticio",
+                         schema="catalogo_ficticio.pessoas", secret_store="cofre-ficticio", salt_key="sal-pessoas")
+    c["telemetry_origin"].update(where="monitor-ficticio", access="liberado pelo admin em 2026-11-20")
+    c["telemetry"].update(adapter="otlp_arquivo", params={"folder": "/volume-ficticio/telemetria"})
+    c["roster"].update(origin="arquivo fora do git", file="instalacao/local/cadastro.json")
+    c["job"]["files"].update(roster="/volume-ficticio/cadastro.json", telemetry="/volume-ficticio/telemetria.json")
+    c["mask"].update(local_list="instalacao/local/proibidos.json", forbidden_terms=["sistema de folha"],
+                     terms_file_in_job="/volume-ficticio/termos.json", local_list_in_job="/volume-ficticio/lista.json")
+    c["job"]["schedule"] = "diaria"
+    c["dashboard"]["where"] = "assistente de dados"
     return c
 
 
@@ -101,8 +101,8 @@ class Conferir(SemRede):
     def test_o_exemplo_passa_com_campos_em_aberto(self):
         erros, abertos = v.conferir_configuracao(exemplo())
         self.assertEqual(erros, [])
-        self.assertIn("plataforma.perfil", abertos)
-        self.assertIn("telemetria.adaptador", abertos)
+        self.assertIn("platform.profile", abertos)
+        self.assertIn("telemetry.adapter", abertos)
 
     def test_a_pronta_passa_sem_nada_em_aberto(self):
         self.assertEqual(v.conferir_configuracao(pronta()), ([], []))
@@ -119,19 +119,19 @@ class Conferir(SemRede):
             return c
         token = "Bearer " + "x9" * 20
         casos = {
-            "esquema": com(esquema="outro/1"),
-            "idioma": com(idioma="fr"),
-            "secao": com(painel="nenhum"),
-            "texto": com(plataforma__schema=""),
-            "segredo": com(plataforma__chave_do_sal=token),
+            "esquema": com(schema="outro/1"),
+            "idioma": com(language="fr"),
+            "secao": com(dashboard="nenhum"),
+            "texto": com(platform__schema=""),
+            "segredo": com(platform__salt_key=token),
             "modelo_modo": com(modelo__modo="local"),
             "modelo_provedor": com(modelo__modo="api", modelo__provedor=None,
-                                   plataforma__chave_do_modelo="A_CONFIRMAR", job__arquivos__modelo="A_CONFIRMAR"),
-            "mapeamento": com(telemetria__adaptador="generico"),
-            "grupo_minimo": com(cadastro__grupo_minimo=3),
-            "termos": com(mascara__termos_proibidos="sistema"),
-            "textos_individuais": com(textos_individuais="sim"),
-            "horario": com(job__horario="ligado"),
+                                   platform__model_key="A_CONFIRMAR", job__files__modelo="A_CONFIRMAR"),
+            "mapeamento": com(telemetry__adapter="generico"),
+            "grupo_minimo": com(roster__min_group_size=3),
+            "termos": com(mask__forbidden_terms="sistema"),
+            "textos_individuais": com(individual_texts="sim"),
+            "horario": com(job__pause_status="ligado"),
         }
         for caso, c in casos.items():
             with self.subTest(caso):
@@ -148,29 +148,29 @@ class Conferir(SemRede):
         for nome, token in crus.items():
             with self.subTest(nome=nome):
                 c = pronta()
-                c["plataforma"]["cofre"] = token
+                c["platform"]["secret_store"] = token
                 erros, _ = v.conferir_configuracao(c)
-                self.assertEqual(erros, [textos.texto("configurar.erro.segredo", campo="plataforma.cofre")])
+                self.assertEqual(erros, [textos.text("configurar.erro.segredo", campo="platform.secret_store")])
         token = crus["sk"]
 
         def api(**mais):
             c = pronta()
             c["modelo"] = {"modo": "api", "provedor": "anthropic", "variavel_credencial": "VAR_FICTICIA", **mais}
-            c["plataforma"]["chave_do_modelo"] = "chave-do-modelo"
-            c["job"]["arquivos"]["modelo"] = "/volume-ficticio/modelo.json"
+            c["platform"]["model_key"] = "chave-do-modelo"
+            c["job"]["files"]["modelo"] = "/volume-ficticio/modelo.json"
             return c
         casos = {
-            "telemetria aninhada": (lambda c: c["telemetria"]["parametros"].update(
-                conexao={"extra": {"valor": crus["dapi"]}}), "telemetria.parametros.conexao.extra.valor"),
-            "telemetria em lista": (lambda c: c["telemetria"]["parametros"].update(extras=["ok", token]),
-                                    "telemetria.parametros.extras[1]"),
+            "telemetria aninhada": (lambda c: c["telemetry"]["params"].update(
+                conexao={"extra": {"valor": crus["dapi"]}}), "telemetry.params.conexao.extra.valor"),
+            "telemetria em lista": (lambda c: c["telemetry"]["params"].update(extras=["ok", token]),
+                                    "telemetry.params.extras[1]"),
         }
         for caso, (mudar, campo) in casos.items():
             with self.subTest(caso):
                 c = pronta()
                 mudar(c)
                 erros, _ = v.conferir_configuracao(c)
-                self.assertIn(textos.texto("configurar.erro.segredo", campo=campo), erros)
+                self.assertIn(textos.text("configurar.erro.segredo", campo=campo), erros)
         for caso, c, campo in (("cabecalho com o token", api(cabecalhos={"x-api-key": token}),
                                 "modelo.cabecalhos.x-api-key"),
                                ("cabecalho com nome de segredo", api(cabecalhos={"x-api-key": "curto"}),
@@ -179,7 +179,7 @@ class Conferir(SemRede):
                                ("hex no modelo", api(endpoint_extra=crus["hex40"]), "modelo.endpoint_extra")):
             with self.subTest(caso):
                 erros, _ = v.conferir_configuracao(c)
-                self.assertIn(textos.texto("configurar.erro.segredo", campo=campo), erros)
+                self.assertIn(textos.text("configurar.erro.segredo", campo=campo), erros)
                 self.assertFalse(any(token in e or "curto" in e or crus["hex40"] in e for e in erros))
         # o que é nome passa: a variável da credencial e o orçamento de tokens no primeiro nível
         self.assertEqual(v.conferir_configuracao(api(orcamento_tokens_juiz=1000))[0], [])
@@ -195,7 +195,7 @@ class Conferir(SemRede):
                 "roles": {"pessoa": ["u"], "ia": ["a"]}, "surface": {"fixed": "code"}}
         (tmp / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
         c = pronta()
-        c["telemetria"].update(adaptador="generico", mapeamento="mapa.json")
+        c["telemetry"].update(adapter="generico", mapping="mapa.json")
         arq = tmp / "configuracao.json"
         arq.write_bytes(json.dumps(c).encode("utf-8"))
         saida = io.StringIO()
@@ -214,13 +214,13 @@ class Conferir(SemRede):
         for m in (mapa, "mapa-da-telemetria.json"):
             with self.subTest(m=m):
                 c = pronta()
-                c["telemetria"].update(adaptador="generico", mapeamento=m)
+                c["telemetry"].update(adapter="generico", mapping=m)
                 self.assertEqual(v.conferir_configuracao(c), ([], []))
         sem_superficie = {k: x for k, x in mapa.items() if k != "surface"}
         for ruim in ({"eventos": "eventos_ficticios"}, sem_superficie):
             with self.subTest(ruim=ruim):
                 c = pronta()
-                c["telemetria"].update(adaptador="generico", mapeamento=ruim)
+                c["telemetry"].update(adapter="generico", mapping=ruim)
                 erros, _ = v.conferir_configuracao(c)
                 self.assertEqual(len(erros), 1, erros)
                 self.assertTrue(erros[0].startswith("telemetria.mapeamento:"), erros)
@@ -228,10 +228,10 @@ class Conferir(SemRede):
     def test_o_modo_api_deixa_o_provedor_em_aberto(self):
         c = pronta()
         c["modelo"].update(modo="api", provedor="A_CONFIRMAR")
-        c["plataforma"]["chave_do_modelo"] = "A_CONFIRMAR"
-        c["job"]["arquivos"]["modelo"] = "A_CONFIRMAR"
+        c["platform"]["model_key"] = "A_CONFIRMAR"
+        c["job"]["files"]["modelo"] = "A_CONFIRMAR"
         self.assertEqual(v.conferir_configuracao(c), (
-            [], ["job.arquivos.modelo", "modelo.provedor", "plataforma.chave_do_modelo"]))
+            [], ["job.files.modelo", "modelo.provedor", "platform.model_key"]))
 
     def test_o_grupo_minimo_e_o_do_job(self):
         """Crítica da fase 5: o job suprime só abaixo do `agregados.K`. Um mínimo maior seria uma promessa que ele não
@@ -239,19 +239,19 @@ class Conferir(SemRede):
         for k in (agregados.K - 1, agregados.K + 1, 10, True, "5"):
             with self.subTest(k=k):
                 c = pronta()
-                c["cadastro"]["grupo_minimo"] = k
+                c["roster"]["min_group_size"] = k
                 erros, _ = v.conferir_configuracao(c)
-                self.assertEqual(erros, [textos.texto("configurar.erro.grupo_minimo", k=agregados.K)])
+                self.assertEqual(erros, [textos.text("configurar.erro.grupo_minimo", k=agregados.K)])
         self.assertEqual(v.conferir_configuracao(pronta()), ([], []))
         self.assertFalse(hasattr(v, "avisos"))
 
     def test_o_job_aceita_o_que_sai_da_configuracao(self):
         for ligada in (True, False):
             c = pronta()
-            c["textos_individuais"] = ligada
+            c["individual_texts"] = ligada
             saida = v.para_job(c)
             cfg = job._config(saida["config"])
-            self.assertEqual((cfg["textos_individuais"], cfg["idioma"]), (ligada, "pt"))
+            self.assertEqual((cfg["individual_texts"], cfg["language"]), (ligada, "pt"))
             self.assertEqual(cfg["descoberta"], {"termos_proibidos": ["sistema de folha"]})
             sim = "sim" if ligada else "nao"
             self.assertEqual(saida["parametros"], [
@@ -275,23 +275,23 @@ class Conferir(SemRede):
 
     def test_sem_termos_nao_ha_arquivo(self):
         c = pronta()
-        c["mascara"].update(termos_proibidos=[], arquivo_no_job=None)
+        c["mask"].update(forbidden_terms=[], terms_file_in_job=None)
         self.assertEqual(v.conferir_configuracao(c), ([], []))
         saida = v.para_job(c)
         self.assertNotIn("descoberta", saida["config"])
         self.assertIsNone(saida["arquivo_dos_termos"])
         self.assertEqual(saida["variaveis"]["termos_proibidos"], "")
-        c["plataforma"]["schema"] = "pessoas"  # a plataforma de um nível só
+        c["platform"]["schema"] = "pessoas"  # a plataforma de um nível só
         self.assertNotIn("--catalogo", v.para_job(c)["parametros"])
 
     def test_com_termos_o_arquivo_e_cobrado(self):
         for valor, esperado in ((None, 1), ("", 1), (v.EM_ABERTO, 0)):
             with self.subTest(valor=valor):
                 c = pronta()
-                c["mascara"]["arquivo_no_job"] = valor
+                c["mask"]["terms_file_in_job"] = valor
                 erros, abertos = v.conferir_configuracao(c)
                 self.assertEqual(len(erros), esperado, erros)
-                self.assertEqual("mascara.arquivo_no_job" in abertos, valor == v.EM_ABERTO)
+                self.assertEqual("mask.terms_file_in_job" in abertos, valor == v.EM_ABERTO)
 
     def test_os_termos_chegam_ao_job(self):
         """Crítica da fase 5: os termos do passo 6 chegam à descoberta do job, pelo arquivo que o `para-job` monta."""
@@ -328,9 +328,9 @@ class Conferir(SemRede):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         so_o_painel = pronta()
-        so_o_painel["painel"]["onde"] = v.EM_ABERTO
+        so_o_painel["dashboard"]["where"] = v.EM_ABERTO
         sem_cofre = pronta()
-        sem_cofre["plataforma"]["cofre"] = v.EM_ABERTO
+        sem_cofre["platform"]["secret_store"] = v.EM_ABERTO
         for nome, c, codigo, monta in (("pronta", pronta(), 0, True), ("painel", so_o_painel, 2, True),
                                        ("cofre", sem_cofre, 2, False), ("exemplo", exemplo(), 2, False)):
             with self.subTest(nome):
@@ -345,7 +345,7 @@ class Conferir(SemRede):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         for nome, c, codigo in (("aberta", exemplo(), 2), ("pronta", pronta(), 0),
-                                ("errada", {**pronta(), "textos_individuais": 1}, 1)):
+                                ("errada", {**pronta(), "individual_texts": 1}, 1)):
             with self.subTest(nome):
                 arq = tmp / f"{nome}.json"
                 arq.write_bytes(json.dumps(c).encode("utf-8"))
@@ -358,14 +358,14 @@ class Conferir(SemRede):
 class Verificacao(SemRede):
     def test_a_conversa_de_demonstracao_e_um_conversa_2(self):
         import contrato
-        self.assertEqual(contrato.validar_conversa(v.conversa_demo()), [])
+        self.assertEqual(contrato.validate_conversation(v.conversa_demo()), [])
 
     def test_a_verificacao_sintetica_de_ponta_a_ponta(self):
         codigo, linhas = v.verificar()
         self.assertEqual(codigo, 0, linhas)
-        self.assertEqual(linhas[-1], textos.texto("verificar.ok"))
+        self.assertEqual(linhas[-1], textos.text("verificar.ok"))
         texto = "\n".join(linhas)
-        self.assertIn(textos.texto("verificar.sonda_ok"), texto)
+        self.assertIn(textos.text("verificar.sonda_ok"), texto)
         self.assertNotIn(v.IDENTIDADE_DEMO, texto)
         self.assertTrue(any(l.startswith("3. ") for l in linhas))
 
@@ -386,27 +386,27 @@ class Verificacao(SemRede):
         """Junção das fases 3 a 6: o juiz pela conta da empresa e a fonte real ligam; sem a configuração deles, a
         verificação diz o que falta e sai com 2 (os testes de quando ligam estão em `test_juncao_configurar`)."""
         codigo, linhas = v.verificar(juiz="api")
-        self.assertEqual((codigo, linhas[-1]), (2, textos.texto("verificar.juiz_api_sem_modelo")))
+        self.assertEqual((codigo, linhas[-1]), (2, textos.text("verificar.juiz_api_sem_modelo")))
         saida = io.StringIO()
         with redirect_stdout(saida):
             self.assertEqual(v.main(["verificar", "--real"]), 2)
-        self.assertIn(textos.texto("verificar.real_falta", campos="--config"), saida.getvalue())
+        self.assertIn(textos.text("verificar.real_falta", campos="--config"), saida.getvalue())
 
     def test_a_mascara_que_falha_para_a_verificacao(self):
-        with mock.patch.object(v.mascara, "mascarar_conversa", lambda linhas, nomes=None: copy.deepcopy(linhas)):
+        with mock.patch.object(v.mascara, "mask_conversation", lambda linhas, names=None: copy.deepcopy(linhas)):
             codigo, linhas = v.verificar()
         self.assertEqual(codigo, 1)
-        self.assertEqual(linhas[-2:], [textos.texto("verificar.mascara_falhou"),
-                                       textos.texto("verificar.falhou", passo=2)])
+        self.assertEqual(linhas[-2:], [textos.text("verificar.mascara_falhou"),
+                                       textos.text("verificar.falhou", passo=2)])
 
     def test_toda_saida_vem_dos_textos(self):
         """Nenhuma mensagem solta no script: os `print` só imprimem textos ou o JSON do job."""
         fonte = (SKILL / "scripts" / "verificar.py").read_bytes().decode("utf-8")
         for m in re.finditer(r"print\((.+)\)", fonte):
-            self.assertRegex(m.group(1), r"textos\.texto|linha|aviso|json\.dumps|f\"- \{e\}\"")
+            self.assertRegex(m.group(1), r"textos\.text|linha|aviso|json\.dumps|f\"- \{e\}\"")
         chaves = set(re.findall(r"\"((?:verificar|configurar)\.[a-z_.]+)\"", fonte))
         self.assertTrue(chaves)
-        self.assertEqual(chaves - set(textos.carregar("pt")), set())
+        self.assertEqual(chaves - set(textos.load("pt")), set())
 
 
 if __name__ == "__main__":

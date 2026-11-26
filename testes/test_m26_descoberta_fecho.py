@@ -76,7 +76,7 @@ class Carga(unittest.TestCase):
                                        "risco_tipo": "acao_irreversivel_sem_conferir"})
         e = pratica.para_fecho(texto, p, s, "x" * 64, SAL)
         self.assertEqual((e["conversa_id"], len(e["candidatos"]), e["contagem"]["candidatos"]),
-                         (contrato.conversa_id(s, SAL), 2, 2))
+                         (contrato.conversation_id(s, SAL), 2, 2))
         self.assertNotIn(s, json.dumps(e))  # o id cru da conversa não passa
 
     def test_a_carga_recusa(self):
@@ -170,7 +170,7 @@ class Job(tr.Base):
         super().setUp()
         self.restrito = self.pasta / "restrito"
         self.origem = tr.Origem({"projeto/" + p: [c] for p, c in zip(PROJETOS, CONTAS)})
-        self.pids = [contrato.pessoa_id(p, SAL) for p in PESSOAS]
+        self.pids = [contrato.person_id(p, SAL) for p in PESSOAS]
 
     def cadastro(self, apagar=()):
         return tr.Cadastro(*(tr.pessoa(p, outras=[c], apagar="2026-11-29" if p in apagar else None)

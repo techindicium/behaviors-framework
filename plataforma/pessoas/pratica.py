@@ -14,8 +14,8 @@ no excerpt, no event id and no record of who wrote it. Here:
   roster, or the closed list of the test bridge, account → identity); the pseudonym is the HMAC of the identity with
   the salt, as in the rest of the module. The account does not leave here. The module has no consent (2026-11-25):
   consent on the plugin side belongs to the plugin;
-- **the file** becomes `consolidado-pessoa/1` (one line for the conversation and one per occurrence, `ref` null,
-  `adaptador` null, `estado` julgada) and goes through `contrato.validar_consolidado`. The `proficiencia` is not
+- **the file** becomes `person-consolidated/1` (one line for the conversation and one per occurrence, `ref` null,
+  `adaptador` null, `estado` julgada) and goes through `contrato.validate_consolidated`. The `proficiencia` is not
   pushed (C4 of 7a): it comes back with a column, a decision and a notice.
 
 D116 (2): the same request may carry `descoberta/<projeto>/<conversa>.jsonl`, the discovery from the closing
@@ -45,6 +45,10 @@ DA_CONVERSA = ("projeto", "conversa", "julgado_em", "dia", "superficie", "fonte_
 DA_OCORRENCIA = ("behavior", "dimensao", "n", "veredito", "motivo_na", "clausula_id", "etapa", "conduzida",
                  "confirmada", "julgado_por")
 CAMPOS = frozenset(("esquema",) + DA_CONVERSA + DA_OCORRENCIA)
+# each occurrence field of the practice file, by its `person-consolidated/1` name
+DA_OCORRENCIA_NO_CONSOLIDADO = {"behavior": "behavior", "dimensao": "dimension", "n": "n", "veredito": "verdict",
+                                "motivo_na": "na_reason", "clausula_id": "clause_id", "etapa": "step",
+                                "conduzida": "guided", "confirmada": "confirmed", "julgado_por": "judged_by"}
 MOTIVOS = ("fora_do_caminho", "sem_autor", "fora_do_cadastro", "fora_do_contrato", "antes_do_inicio")
 
 
@@ -61,7 +65,7 @@ def dono(autores) -> str | None:
 
 
 def para_consolidado(texto: str, projeto: str, conversa: str, pessoa_id: str, sal) -> list[dict]:
-    """The `consolidado-pessoa/1` lines of a practice file. Outside the format, `ValueError` with no value."""
+    """The `person-consolidated/1` lines of a practice file. Outside the format, `ValueError` with no value."""
     try:
         linhas = [json.loads(l) for l in texto.replace("\r\n", "\n").split("\n") if l.strip()]
     except ValueError:
@@ -73,17 +77,18 @@ def para_consolidado(texto: str, projeto: str, conversa: str, pessoa_id: str, sa
     if len({json.dumps({k: l[k] for k in DA_CONVERSA}, sort_keys=True) for l in linhas}) != 1:
         raise ValueError("os campos da conversa mudam de uma linha para outra")
     c = linhas[0]
-    cid = contrato.conversa_id(conversa, sal)
-    saida = [{"esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "conversa", "conversa_id": cid, "pessoa_id": pessoa_id,
-              "superficie": c["superficie"], "fonte_tipo": c["fonte_tipo"],
-              "adaptador": None, "contexto_bep": c["contexto_bep"], "degrau": c["degrau"], "eventos": c["eventos"],
-              "dimensoes_com_gatilho": c["dimensoes_com_gatilho"], "julgado_em": c["julgado_em"], "dia": c["dia"],
-              "versao_catalogo": c["versao_catalogo"], "versao_juiz": c["versao_juiz"], "juizes": c["juizes"],
-              "nivel_fonte": c["nivel_fonte"], "idioma": c["idioma"], "estado": "julgada"}]
-    saida += [{"esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "ocorrencia", "conversa_id": cid,
-               "pessoa_id": pessoa_id, **{k: l[k] for k in DA_OCORRENCIA}, "ref": None} for l in linhas]
-    if contrato.validar_consolidado(saida):
-        raise ValueError("fora do consolidado-pessoa/1")
+    cid = contrato.conversation_id(conversa, sal)
+    saida = [{"schema": contrato.CONSOLIDATED_SCHEMA, "type": "conversa", "conversation_id": cid, "person_id": pessoa_id,
+              "surface": c["superficie"], "source_type": c["fonte_tipo"],
+              "adapter": None, "bep_context": c["contexto_bep"], "rung": c["degrau"], "events": c["eventos"],
+              "triggered_dimensions": c["dimensoes_com_gatilho"], "judged_at": c["julgado_em"], "day": c["dia"],
+              "catalog_version": c["versao_catalogo"], "judge_version": c["versao_juiz"], "judges": c["juizes"],
+              "source_level": c["nivel_fonte"], "language": c["idioma"], "status": "julgada"}]
+    saida += [{"schema": contrato.CONSOLIDATED_SCHEMA, "type": "ocorrencia", "conversation_id": cid,
+               "person_id": pessoa_id, **{DA_OCORRENCIA_NO_CONSOLIDADO[k]: l[k] for k in DA_OCORRENCIA}, "ref": None}
+              for l in linhas]
+    if contrato.validate_consolidated(saida):
+        raise ValueError("fora do person-consolidated/1")
     return saida
 
 
@@ -107,13 +112,13 @@ def _da_dona(origem, ponta: str, pasta: str, caminho_re, identidade_de, sal) -> 
         if not identidade:
             recusas.append("fora_do_cadastro")
             continue
-        validos.append((caminho, projeto, m.group(2), contrato.pessoa_id(identidade, sal), identidade))
+        validos.append((caminho, projeto, m.group(2), contrato.person_id(identidade, sal), identidade))
     return validos, recusas
 
 
 def antes_do_inicio(dia, identidade, desde_de) -> bool:
     """C2 of the D115 critique, the module side: a conversation whose day is before the day observation starts
-    (`desde_de(identidade)`, the roster's `desde`) is left out, like the collection one (`fontes.interface`). By day.
+    (`desde_de(identidade)`, the roster's `since`) is left out, like the collection one (`fontes.interface`). By day.
     Without `desde_de` (the closed list of the test bridge) or without the person's `desde`, there is no cutoff. With
     `desde`, an unreadable day is also left out."""
     if desde_de is None:
@@ -141,7 +146,7 @@ def ler(origem, identidade_de, sal, ponta: str | None = None, desde_de=None) -> 
         except ValueError:
             recusas.append("fora_do_contrato")
             continue
-        if antes_do_inicio(novas[0]["dia"], identidade, desde_de):
+        if antes_do_inicio(novas[0]["day"], identidade, desde_de):
             recusas.append("antes_do_inicio")
             continue
         linhas += novas
@@ -203,7 +208,7 @@ def para_fecho(texto: str, projeto: str, conversa: str, pessoa_id: str, sal) -> 
           and isinstance(cont["versao_sessao"], str) and _VERSAO.fullmatch(cont["versao_sessao"]))
     if not ok:
         raise ValueError(f"fora do {ESQUEMA_DESCOBERTA}")
-    return {"conversa_id": contrato.conversa_id(conversa, sal), "pessoa_id": pessoa_id, "dia": cont["dia"],
+    return {"conversa_id": contrato.conversation_id(conversa, sal), "pessoa_id": pessoa_id, "dia": cont["dia"],
             "contagem": {k: cont[k] for k in CONTAGENS},
             "candidatos": [{k: c[k] for k in ("ordem",) + PARAFRASE + ("parece", "risco_tipo")} for c in cands]}
 

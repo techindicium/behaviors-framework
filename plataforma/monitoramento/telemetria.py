@@ -1,7 +1,7 @@
-"""From the Claude telemetry to `conversa/1` events (the agnostic core of the monitoring module, D55).
+"""From the Claude telemetry to `conversation/1` events (the agnostic core of the monitoring module, D55).
 
 It reads records already normalized by the adapter (`interface.check_record`) and returns the header and the
-events of the F1 `conversa/1` format (`ferramentas/juiz_medidor/FORMATO.md`, branch `juiz-medidor`, commit ddc416d).
+events of the F1 `conversation/1` format (`ferramentas/juiz_medidor/FORMATO.md`, branch `juiz-medidor`, commit ddc416d).
 
 The event and attribute names are those of Claude's own telemetry (Code and Cowork), not those of a monitoring
 tool: any adapter delivers the same records. Sources: code.claude.com/docs/en/monitoring-usage and
@@ -89,15 +89,15 @@ MISSING_COUNT_ONLY = ("fala_cortada", "sem_entrada_de_ferramenta", "entrada_ileg
                       "nome_generico", "conteudo_cortado", "entrada_de_subagente", "registros_sem_sessao",
                       "registros_de_outra_sessao", "superficie_desconhecida")
 MISSING_CODES = MISSING_MESSAGE + MISSING_SUBAGENT + MISSING_COUNT_ONLY
-# Outside the FORMATO, only for this front: a window with no record at all. It does not go into a `conversa/1` (a
-# conversation without events is not `conversa/1`, and `to_jsonl` refuses); it only appears in the fetch result.
+# Outside the FORMATO, only for this front: a window with no record at all. It does not go into a `conversation/1` (a
+# conversation without events is not `conversation/1`, and `to_jsonl` refuses); it only appears in the fetch result.
 NOTHING_IN_WINDOW = "nada_na_janela"
 
 
 def level_from_missing(missing: list) -> str:
     """The same calculation as F1's `extrator.nivel_pelas_faltas`: N1 with missing words; N2 with a missing subagent;
     N3 with none. Those that only count (words cut, tool without input or output...) do not lower it."""
-    codes = {f["codigo"] for f in missing}
+    codes = {f["code"] for f in missing}
     if codes & set(MISSING_MESSAGE):
         return "N1"
     if codes & set(MISSING_SUBAGENT):
@@ -282,8 +282,8 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
         counts[key] = counts.get(key, 0) + n
 
     def new_event(order_key, kind, at, ref, aid, shown, **fields):
-        ev = {"id": None, "tipo": kind, "em": iso_time(at), "agente": "condutor" if aid is None else None,
-              "agent_id": aid, "mostrado": shown, "fonte": {"linha": None, "uuid": ref}}
+        ev = {"id": None, "type": kind, "at": iso_time(at), "agent": "condutor" if aid is None else None,
+              "agent_id": aid, "shown": shown, "source": {"line": None, "uuid": ref}}
         ev.update(fields)
         items.append((order_key, len(items), ev))
         return ev
@@ -301,15 +301,15 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
             text, red = _content(get_attr(a, "person_text"))
             if aid:  # the conductor's request to the subagent: `notificacao`, never the person's words (FORMATO, 0f08615)
                 if text:
-                    new_event(k, "notificacao", at, ref, aid, False, texto=text)
+                    new_event(k, "notificacao", at, ref, aid, False, text=text)
                 else:
                     count("subagent_input")
                 continue
             count("person_total")
             if text:
-                ev = new_event(k, "mensagem_pessoa", at, ref, None, True, texto=text, via="chat")
+                ev = new_event(k, "mensagem_pessoa", at, ref, None, True, text=text, via="chat")
                 if truncated:
-                    ev["cortado"] = True
+                    ev["truncated"] = True
                     count("truncated_message")
             elif red:
                 count("person_redacted")
@@ -324,15 +324,15 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
             found = hidden = False
             for b in blocks or []:
                 if b.get("type") in ("thinking", "redacted_thinking"):
-                    new_event(k, "pensamento", at, ref, aid, False, texto=str(b.get("thinking") or ""))
+                    new_event(k, "pensamento", at, ref, aid, False, text=str(b.get("thinking") or ""))
             for piece in pieces:
                 text, red = _content(piece)
                 hidden = hidden or red
                 if text:
-                    ev = new_event(k, "mensagem_condutor", at, ref, aid, aid is None, texto=text, fim_do_turno=False)
+                    ev = new_event(k, "mensagem_condutor", at, ref, aid, aid is None, text=text, end_of_turn=False)
                     found = True
                     if truncated:
-                        ev["cortado"] = True
+                        ev["truncated"] = True
             if found and truncated and not aid:
                 count("truncated_message")
             if not found and not aid:
@@ -349,16 +349,16 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
     last = None
     for n, ev in enumerate(events, 1):
         ev["id"] = f"E{n:04d}"
-        if ev["agente"] is None:
-            ev["agente"] = types.get(ev["agent_id"]) or type_of.get(ev["agent_id"]) or "desconhecido"
-        if ev["tipo"] == "mensagem_pessoa" and ev["agent_id"] is None:
+        if ev["agent"] is None:
+            ev["agent"] = types.get(ev["agent_id"]) or type_of.get(ev["agent_id"]) or "desconhecido"
+        if ev["type"] == "mensagem_pessoa" and ev["agent_id"] is None:
             if last is not None:
-                last["fim_do_turno"] = True
+                last["end_of_turn"] = True
             last = None
-        elif ev["tipo"] == "mensagem_condutor" and ev["agent_id"] is None:
+        elif ev["type"] == "mensagem_condutor" and ev["agent_id"] is None:
             last = ev
     if last is not None:
-        last["fim_do_turno"] = True
+        last["end_of_turn"] = True
     for ev in events:
         if "_widget" in ev:
             ev["widget"] = ev.pop("_widget")["id"]
@@ -366,8 +366,8 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
         if t in GENERIC_NAMES:
             count("generic_name")
 
-    subagents = [{"agent_id": p["agent_id"], "agente": p["type"], "pedido_tool_use_id": p.get("tool_use_id"),
-                  "transcricao": bool(p["agent_id"]) and any(e["agent_id"] == p["agent_id"] for e in events)}
+    subagents = [{"agent_id": p["agent_id"], "agent": p["type"], "request_tool_use_id": p.get("tool_use_id"),
+                  "transcript": bool(p["agent_id"]) and any(e["agent_id"] == p["agent_id"] for e in events)}
                  for p in requests]
     counts["ambiguous"] = ambiguous
     counts["subs_without_request"], counts["subs_total"] = len(subs_without_request), len(sub_order)
@@ -377,20 +377,20 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
     missing = _missing(used, counts, subagents, requests, surf)
     level = level_from_missing(missing) if used else None
     warnings = list(extra_warnings)
-    if any(e["tipo"] == "mensagem_pessoa" and e.get("via") == "widget" for e in events):
+    if any(e["type"] == "mensagem_pessoa" and e.get("via") == "widget" for e in events):
         warnings.append("a nota da pessoa no widget não é lida desta fonte: `nota: null` quer dizer não lida")
     if ignored:
         warnings.append("registros deixados de fora: " + ", ".join(f"{k} ({v})" for k, v in sorted(ignored.items())))
     if outside:
         warnings.append(f"{outside} registros fora da janela pedida, deixados de fora")
-    timed = [e["em"] for e in events if e["em"]]
-    header = {"esquema": "conversa/1", "tipo": "cabecalho",
-              "chave": {"sessao_claude": session, "superficie": surf,
-                        "janela": {"inicio": timed[0] if timed else None,
-                                   "fim": timed[-1] if timed else None},
-                        "nivel_fonte": level, "versao_juiz": None, "versao_catalogo": None},
-              "origem": {"leitor": f"monitoramento:{adapter}", "arquivo": None, "versao_leitor": READER_VERSION},
-              "subagentes": subagents, "faltou": missing, "avisos": warnings}
+    timed = [e["at"] for e in events if e["at"]]
+    header = {"schema": "conversation/1", "type": "cabecalho",
+              "key": {"claude_session": session, "surface": surf,
+                      "window": {"start": timed[0] if timed else None,
+                                 "end": timed[-1] if timed else None},
+                      "source_level": level, "judge_version": None, "catalog_version": None},
+              "origin": {"reader": f"monitoramento:{adapter}", "file": None, "reader_version": READER_VERSION},
+              "subagents": subagents, "missing": missing, "warnings": warnings}
     return {"header": header, "events": events, "missing": missing,
             "records": {"read": read, "used": len(used), "outside_window": outside, "ignored": ignored,
                         "no_session": no_session, "other_session": other_session}}
@@ -427,56 +427,56 @@ def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event,
     if success is False and name != WIDGET:
         # FORMATO (0f08615): a failed call is a single event, `ferramenta_falhou`, in place of its type; the skill
         # with `ferramenta: "Skill"` and `resumo: "skill: <nome>"`; `Agent` without `agente_inicio` or `agente_fim`.
-        new_event(k, "ferramenta_falhou", at, ref, aid, False, ferramenta=name, resumo=summary, tool_use_id=tuid,
-                  texto=error)
+        new_event(k, "ferramenta_falhou", at, ref, aid, False, tool=name, summary=summary, tool_use_id=tuid,
+                  text=error)
         return
     if name == WIDGET:
         questions = []
         for q in (tool_input or {}).get("questions") or []:
             if isinstance(q, dict):
-                questions.append({"pergunta": q.get("question"), "cabecalho": q.get("header"),
-                                  "opcoes": [{"rotulo": o.get("label"), "descricao": o.get("description")}
+                questions.append({"question": q.get("question"), "header": q.get("header"),
+                                  "options": [{"label": o.get("label"), "description": o.get("description")}
                                              for o in q.get("options") or [] if isinstance(o, dict)],
-                                  "multipla": bool(q.get("multiSelect", False))})
+                                  "multiple": bool(q.get("multiSelect", False))})
         if not sub:
             count("widget_total")
             if not questions:
                 count("widget_no_questions")
-        w = new_event(k, "widget_pergunta", at, ref, aid, not sub, perguntas=questions, tool_use_id=tuid)
+        w = new_event(k, "widget_pergunta", at, ref, aid, not sub, questions=questions, tool_use_id=tuid)
         if success is False:
             # The only FORMATO exception: the person saw the question; `widget_pergunta` stays and `ferramenta_falhou`
             # comes with the same `tool_use_id`, without `mensagem_pessoa`. Declining is the person's act, not a source gap.
-            new_event(k, "ferramenta_falhou", at, ref, aid, False, ferramenta=WIDGET, resumo="widget sem resposta",
-                      tool_use_id=tuid, texto=error)
+            new_event(k, "ferramenta_falhou", at, ref, aid, False, tool=WIDGET, summary="widget sem resposta",
+                      tool_use_id=tuid, text=error)
             return
         answers = (tool_input or {}).get("answers")
         if not isinstance(answers, dict) or not answers:
             answers = dict(_ANSWER_IN_TEXT.findall(output or ""))
         answered, unanswered = [], 0
         for q in questions:
-            r, red = _content(answers.get(q["pergunta"]))
+            r, red = _content(answers.get(q["question"]))
             if red and not sub:
                 count("widget_redacted")
             if r is None:
                 unanswered += 0 if red else 1
                 continue
-            labels = [o["rotulo"] for o in q["opcoes"]]
-            parts = [x.strip() for x in r.split(",")] if q["multipla"] else [r]
-            answered.append({"pergunta": q["pergunta"], "opcoes": labels, "resposta": r,
-                             "outro": any(x not in labels for x in parts), "multipla": q["multipla"], "nota": None})
+            labels = [o["label"] for o in q["options"]]
+            parts = [x.strip() for x in r.split(",")] if q["multiple"] else [r]
+            answered.append({"question": q["question"], "options": labels, "answer": r,
+                             "other": any(x not in labels for x in parts), "multiple": q["multiple"], "note": None})
         if answered:
-            new_event(k, "mensagem_pessoa", at, ref, aid, not sub, via="widget", perguntas=answered, _widget=w,
-                      texto="\n".join(f"{x['pergunta']} = {x['resposta']}" for x in answered))
+            new_event(k, "mensagem_pessoa", at, ref, aid, not sub, via="widget", questions=answered, _widget=w,
+                      text="\n".join(f"{x['question']} = {x['answer']}" for x in answered))
         if unanswered and not sub:  # a hidden answer counts in `conteudo_redigido`, not here
             count("widget_no_answer")
         if not answered:  # like the F1 extractor: a widget with no answer also becomes `ferramenta_falhou`
-            new_event(k, "ferramenta_falhou", at, ref, aid, False, ferramenta=WIDGET, resumo="widget sem resposta",
-                      tool_use_id=tuid, texto=output)
+            new_event(k, "ferramenta_falhou", at, ref, aid, False, tool=WIDGET, summary="widget sem resposta",
+                      tool_use_id=tuid, text=output)
         return
     if name == SKILL:
         if not skill_name:
             count("generic_name")
-        new_event(k, "skill", at, ref, aid, False, ferramenta=SKILL, nome=skill_name, resumo=summary, tool_use_id=tuid)
+        new_event(k, "skill", at, ref, aid, False, tool=SKILL, name=skill_name, summary=summary, tool_use_id=tuid)
         return
     if name in AGENT_REQUEST and not sub:
         p = by_ref[ref]
@@ -486,20 +486,20 @@ def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event,
             begin = first_of_sub[p["agent_id"]]
         begin = begin or k
         agent_type = p["type"] or "desconhecido"
-        new_event(begin, "ferramenta", begin[0], ref, None, False, ferramenta=name,
-                  resumo=tool_summary(name, tool_input), entrada=tool_input, tool_use_id=tuid)
-        start_ev = new_event(begin, "agente_inicio", begin[0], ref, None, False, pedido_tool_use_id=tuid)
-        start_ev.update(agente=agent_type, agent_id=p["agent_id"])
-        end_ev = new_event(k, "agente_fim", at, ref, None, False, pedido_tool_use_id=tuid, resumo=output,
-                           tokens_entrada=None, tokens_saida=None, tokens_cache_lido=None, turnos=None)
-        end_ev.update(agente=agent_type, agent_id=p["agent_id"])
+        new_event(begin, "ferramenta", begin[0], ref, None, False, tool=name,
+                  summary=tool_summary(name, tool_input), input=tool_input, tool_use_id=tuid)
+        start_ev = new_event(begin, "agente_inicio", begin[0], ref, None, False, request_tool_use_id=tuid)
+        start_ev.update(agent=agent_type, agent_id=p["agent_id"])
+        end_ev = new_event(k, "agente_fim", at, ref, None, False, request_tool_use_id=tuid, summary=output,
+                           input_tokens=None, output_tokens=None, cache_read_tokens=None, turns=None)
+        end_ev.update(agent=agent_type, agent_id=p["agent_id"])
         if output is None:
             count("no_output")
         return
-    new_event(k, "ferramenta", at, ref, aid, False, ferramenta=name, resumo=tool_summary(name, tool_input),
-              entrada=tool_input, tool_use_id=tuid)
+    new_event(k, "ferramenta", at, ref, aid, False, tool=name, summary=tool_summary(name, tool_input),
+              input=tool_input, tool_use_id=tuid)
     if output is not None:
-        new_event(k, "ferramenta_resultado", at, ref, aid, False, ferramenta=name, tool_use_id=tuid, texto=output)
+        new_event(k, "ferramenta_resultado", at, ref, aid, False, tool=name, tool_use_id=tuid, text=output)
     else:
         count("no_output")
 
@@ -508,13 +508,13 @@ def _missing(used, counts, subagents, requests, surf) -> list:
     """The header `faltou`: `[{codigo, quantos, de, detalhe}]`, only the codes that occurred, from the FORMATO closed
     list. `de` is the total of what could be missing, or None when there is no total."""
     if not used:
-        return [{"codigo": NOTHING_IN_WINDOW, "quantos": 1, "de": None,
-                 "detalhe": "nenhum registro desta sessão na janela pedida"}]
+        return [{"code": NOTHING_IN_WINDOW, "count": 1, "of": None,
+                 "detail": "nenhum registro desta sessão na janela pedida"}]
     f = []
 
     def add(code, how_many, of, detail):
         if how_many:
-            f.append({"codigo": code, "quantos": how_many, "de": of, "detalhe": detail})
+            f.append({"code": code, "count": how_many, "of": of, "detail": detail})
 
     pt, ps, pr = counts.get("person_total", 0), counts.get("person_no_text", 0), counts.get("person_redacted", 0)
     at, as_, ar = (counts.get("assistant_total", 0), counts.get("assistant_no_text", 0),
@@ -535,7 +535,7 @@ def _missing(used, counts, subagents, requests, surf) -> list:
         f"{counts.get('widget_no_answer', 0)} de {wt} perguntas pelo widget sem a resposta da pessoa")
     add("widget_sem_perguntas", counts.get("widget_no_questions", 0), wt,
         f"{counts.get('widget_no_questions', 0)} de {wt} widgets sem o texto das perguntas")
-    without = [s for s in subagents if not s["transcricao"]]
+    without = [s for s in subagents if not s["transcript"]]
     add("sem_subagentes", len(without), len(subagents),
         f"{len(without)} de {len(subagents)} subagentes pedidos sem os eventos deles ligados")
     add("subagentes_ambiguos", counts.get("ambiguous", 0), len(requests),

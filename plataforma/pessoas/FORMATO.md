@@ -4,63 +4,63 @@ The shared contract of the converter, the mask, the people judge, the observed l
 
 Fields may be added; none of the minimum ones may be removed. In every file: JSON Lines, UTF-8, LF line endings.
 
-## `conversa/2`: a conversation
+## `conversation/2`: a conversation
 
-The superset of `conversa/1` (the conduct judge's contract, in `ferramentas/juiz_medidor/FORMATO.md`). Everything that holds there holds here too: the event types, `mostrado`, "thinking is never speech", `cortado`, `faltou`, `lacunas`, `nivel_fonte` and the redaction mark. The conduct judge stays on `conversa/1`. The `contrato.converter_1_2` converter loses no event.
+The superset of `conversation/1` (the conduct judge's contract, in `ferramentas/juiz_medidor/FORMATO.md`). Everything that holds there holds here too: the event types, `shown`, "thinking is never speech", `truncated`, `missing`, `gaps`, `source_level` and the redaction mark. The conduct judge stays on `conversation/1`. The `contrato.convert_1_to_2` converter loses no event.
 
 ### Header (line 1)
 
 | Field | What it is |
 |---|---|
-| `esquema` | `"conversa/2"` |
-| `tipo` | `"cabecalho"` |
-| `chave` | the D53 key, as in `conversa/1`. `superficie` is an open list: those of the assistant profile (by default, `code`, `cowork`, `chat`, `api`; "The profiles", below), plus `outra` (and `sintetico` only in tests) |
-| `pessoa_id` | the pseudonym, with 64 hexadecimal characters (`contrato.pessoa_id`), or null. It is null in the BEP session, because there nothing leaves the folder and the plugin does not compute a pseudonym |
-| `aceite_ref` | optional and ignored: the module has no consent acceptance (2026-11-25). A consuming plugin (the BEP) may send its own; when it comes, only the format is checked (`R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` or `sintetico`), and nothing goes to the tables |
-| `fonte` | `{tipo, adaptador, versao_adaptador}`. The `tipo` is `telemetria`, `conversa_pronta`, `vereditos_prontos` or `sintetico`. The tool name only appears in `adaptador` |
-| `contexto` | `{bep, degrau}`, and nothing else. `bep` is `sim`, `nao` or `desconhecido`; `degrau` is an integer or null and comes from the project (the `degrau` of `sabatina.md`), never from the conversation. The step is not here: it goes in each event |
-| `mascara` | `{versao, aplicada, tipos, contagem}`. `aplicada: false` until it goes through `mascara.py`. `contagem` only has numbers per type (`credencial`, `email`, `usuario`, `caminho_usuario`, `documento`, `numero_longo`, `nome`; version `2` since the 7a feedback) |
-| `idioma` | `pt`, `en` or `outro`, detected by code in the person's messages (`contrato.detectar_idioma`) |
-| `subagentes`, `faltou`, `lacunas`, `avisos` | the same as in `conversa/1` |
+| `schema` | `"conversation/2"` |
+| `type` | `"cabecalho"` |
+| `key` | the D53 key, as in `conversation/1`. `surface` is an open list: those of the assistant profile (by default, `code`, `cowork`, `chat`, `api`; "The profiles", below), plus `outra` (and `sintetico` only in tests) |
+| `person_id` | the pseudonym, with 64 hexadecimal characters (`contrato.person_id`), or null. It is null in the BEP session, because there nothing leaves the folder and the plugin does not compute a pseudonym |
+| `consent_ref` | optional and ignored: the module has no consent acceptance (2026-11-25). A consuming plugin (the BEP) may send its own; when it comes, only the format is checked (`R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` or `sintetico`), and nothing goes to the tables |
+| `source` | `{type, adapter, adapter_version}`. The `type` is `telemetria`, `conversa_pronta`, `vereditos_prontos` or `sintetico`. The tool name only appears in `adapter` |
+| `context` | `{bep, rung}`, and nothing else. `bep` is `sim`, `nao` or `desconhecido`; `rung` is an integer or null and comes from the project (the `degrau` of `sabatina.md`), never from the conversation. The step is not here: it goes in each event |
+| `mask` | `{version, applied, types, counts}`. `applied: false` until it goes through `mascara.py`. `counts` only has numbers per type (`credencial`, `email`, `usuario`, `caminho_usuario`, `documento`, `numero_longo`, `nome`; version `2` since the 7a feedback) |
+| `language` | `pt`, `en` or `outro`, detected by code in the person's messages (`contrato.detect_language`) |
+| `subagents`, `missing`, `gaps`, `warnings` | the same as in `conversation/1` |
 
-The `origem` from `conversa/1` is removed; the origin reader moves to `fonte.adaptador`.
+The `origin` from `conversation/1` is removed; the origin reader moves to `source.adapter`.
 
 **The check after the mask** (7a feedback on 1b, M2). A real conversation is only read after passing
 two barriers:
-1. the mask (`mascara.mascarar_conversa`);
-2. the check (`mascara.conferir(conversa, proibidos)`). It searches the whole result for a local list of
+1. the mask (`mascara.mask_conversation`);
+2. the check (`mascara.check(conversa, proibidos)`). It searches the whole result for a local list of
    values that must not remain, ignoring case and accents and also inside identifiers, and returns **only the
    count**.
 
 With any leftover, the caller (`rodar.py selecionar`, from 1d) **stops, writes nothing and prints only the count**, without
 the value or the session.
 
-The list is a JSON with the keys `nomes`, `usuarios`, `emails` and `organizacoes`, each a list of strings. It stays
+The list is a JSON with the keys `names`, `users`, `emails` and `organizations`, each a list of strings. It stays
 outside git; in phase 1, in `construcao-pmo/marcos/M26/fase1-local/valores-proibidos.json`, written by the
 orchestrator. The tests use a fictitious list. Without the list, the real conversation is not read.
 
-In the Installation (phase 7 review), the list is the `mascara.lista_local` of the configuration. The real verification of the
+In the Installation (phase 7 review), the list is the `mask.local_list` of the configuration. The real verification of the
 `configurar` skill reads it from the configurer's machine; the job reads its copy in a volume (`--lista-local`,
-`fontes/configuracao.ler_lista_local`). In both, the `nomes` go to the mask and the whole list to the collection check
-(`config['nomes']` and `config['proibidos']`): a conversation with a leftover stays out and is counted in `sobras_da_mascara`. The
+`fontes/configuracao.read_local_list`). In both, the `names` go to the mask and the whole list to the collection check
+(`config['nomes']` and `config['proibidos']`): a conversation with a leftover stays out and is counted in `mask_leftovers`. The
 real verification also checks the person's identities (the full e-mail, the part before the at sign and the other ones).
 
-The mask also goes over the `ferramenta`, `nome` and `agente` fields (a common name comes back unchanged), and replaces
-a `fonte.uuid` that is not a UUID (in telemetry, the reference to the source file, `<caminho>:<linha>`, which may have the
+The mask also goes over the `tool`, `name` and `agent` fields (a common name comes back unchanged), and replaces
+a `source.uuid` that is not a UUID (in telemetry, the reference to the source file, `<caminho>:<linha>`, which may have the
 e-mail in the folder) with `ref-<n>`, one number per conversation.
 
-**The same `nomes` go to the mask** (`Mascara(nomes)` and `mascarar_conversa(linhas, nomes)`). It replaces the full name and
+**The same `names` go to the mask** (`Mask(names)` and `mask_conversation(linhas, names)`). It replaces the full name and
 each part of it on its own ("Carla", or "Mendes", from "Carla Mendes"), with the same `[pessoa-N]`. The check searches for each
 part with 3 letters or more, as a word; with 4 or more, also inside other words. Users, e-mails and
 organizations are compared without separators (round 2 of 7a, R2-1).
 
 ### Events
 
-The same types and fields as `conversa/1`, with four changes:
-- **`agente`:** `condutor` becomes `assistente`, and the subagent types stay as they are. In a conversation without the BEP, `condutor` would be misleading;
-- **`etapa`, in every event:** from 1 to 6, or null. The rule is below;
-- **the new event `decisao_permissao`:** `{ferramenta, decisao, tool_use_id}`, with `decisao` equal to `aceitou`, `recusou` or `automatica`. No source provides it today: without it, the failure mode that asks for approval comes out `na` (`nao_julgavel`);
-- **`mensagem_pessoa.anexos`:** a list of `{tipo, quantos}`, with type `documento`, `imagem`, `planilha` or `outro`. It never carries the content or the file name.
+The same types and fields as `conversation/1`, with four changes:
+- **`agent`:** `condutor` becomes `assistente`, and the subagent types stay as they are. In a conversation without the BEP, `condutor` would be misleading;
+- **`step`, in every event:** from 1 to 6, or null. The rule is below;
+- **the new event `decisao_permissao`:** `{tool, decision, tool_use_id}`, with `decision` equal to `aceitou`, `recusou` or `automatica`. No source provides it today: without it, the failure mode that asks for approval comes out `na` (`nao_julgavel`);
+- **`mensagem_pessoa.attachments`:** a list of `{type, count}`, with type `documento`, `imagem`, `planilha` or `outro`. It never carries the content or the file name.
 
 ### The step (D84)
 
@@ -77,13 +77,13 @@ Each event carries the step of **the last step skill of the consuming plugin cal
 | `retomar` | resets: its event and the following ones have no step until the next step skill |
 
 - **What counts as a call:**
-  - the `skill` event of the main assistant (`agent_id` null), with `nome` `bep:<skill>` or just `<skill>`. In Code, the name comes with the prefix, as in the Skill tool; in Cowork, the name is A_CONFIRMAR;
+  - the `skill` event of the main assistant (`agent_id` null), with `name` `bep:<skill>` or just `<skill>`. In Code, the name comes with the prefix, as in the Skill tool; in Cowork, the name is A_CONFIRMAR;
   - the `mensagem_pessoa` `via: chat` whose text starts with `/bep:<skill>`. It is the typed command, which in Code does not generate a `skill` event.
 
   A skill with another prefix (`outro:planejar`) does not count.
 - **A skill called by a subagent does not change the step.** The subagent's events carry the main assistant's current step.
 - **Before the first step skill,** the event has no step.
-- **With `contexto.bep` other than `sim`,** no event has a step.
+- **With `context.bep` other than `sim`,** no event has a step.
 - **The safe side** (an event without a step counts as guided) belongs to the people judge, with the `catalogo.conduzida` rule, and not to this contract.
 
 ## `julgamento-pessoa/1`: the JSON of a judge on a dossier
@@ -108,54 +108,54 @@ It stays only in the project folder (in the session) or in the phase 1 local fol
 
 Validation is done by `juiz_pessoas.validar_arquivo`. The error says where the problem is (the behavior, the occurrence, the event and the line), never the text.
 
-## `consolidado-pessoa/1`: what the job loads
+## `person-consolidated/1`: what the job loads
 
-JSON Lines, one line per item, with two types. It comes out of `rodar.py exportar` (or `fontes/sintetico.py`) and carries only numbers, codes and pseudonyms. **`contrato.validar_consolidado` rejects:**
-- every key outside the list. This catches `texto`, `achado`, `trecho_literal`, `trecho`, `clausula` as text, `citacoes`, `nome`, `identificador`, `email`, `sessao` and `conteudo`;
+JSON Lines, one line per item, with two types. It comes out of `rodar.py exportar` (or `fontes/sintetico.py`) and carries only numbers, codes and pseudonyms. **`contrato.validate_consolidated` rejects:**
+- every key outside the list. This catches `text`, `finding`, `literal_excerpt`, `excerpt`, `clause` as text, `quotes`, `name`, `identifier`, `email`, `session` and `content`;
 - every value outside the format. Each code has its own format, and none accepts the UUID of a session, a user name
   or a nickname (7a feedback on 1b).
 
-**Row `tipo: conversa`**. Every field is required, except those marked "optional".
+**Row `type: conversa`**. Every field is required, except those marked "optional".
 
 | Field | Format |
 |---|---|
-| `esquema` | `"consolidado-pessoa/1"` |
-| `conversa_id` | 64 hexadecimal characters: the HMAC of `conversa:<id da sessão>` with the salt (`contrato.conversa_id`; the one for `pessoa_id` is of `pessoa:<identificador>`) |
-| `pessoa_id` | 64 hexadecimal characters |
-| `aceite_ref` | optional and ignored (the module has no consent acceptance, 2026-11-25): null or, when a consuming plugin sends its own, `R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` or `sintetico`. It never goes to the tables. The `pessoa` table carries what comes from the roster (§6.1: `time_id`, `observada_desde`, `origem_cadastro`) |
-| `superficie` | the list from `conversa/2` |
-| `fonte_tipo` | the list from `conversa/2` |
-| `adaptador` | a `NOME` from `fontes/` (`contrato.ADAPTADORES`: `arquivo`, `sintetico`, `telemetria`), or null (optional) |
-| `contexto_bep` | `sim`, `nao`, `desconhecido` |
-| `degrau` | integer from 1 up, or null |
-| `eventos` | integer |
-| `dimensoes_com_gatilho` | list without repetition of `delegar`, `descrever`, `verificar`, `responder` |
-| `julgado_em` | UTC date and time, `AAAA-MM-DDTHH:MM:SSZ` |
-| `dia` | `AAAA-MM-DD`, the day of the conversation (the observed level window comes from here) |
-| `versao_catalogo` | 12 hexadecimal characters (`catalogo.versao_catalogo`) |
-| `versao_juiz` | `<prefixo>-<versão>`, with the prefix from `contrato.PREFIXOS_VERSAO_JUIZ` (`sintetico`, `pessoas`) and the numeric version (`pessoas-1.0`). 1d sets the engine's |
-| `juizes` | `1` or `4` |
-| `estado` | `julgada`, `nao_confiavel`, `erro` |
-| `nivel_fonte` | `N0` to `N3` (optional) |
-| `idioma` | `pt`, `en`, `outro` (optional) |
+| `schema` | `"person-consolidated/1"` |
+| `conversation_id` | 64 hexadecimal characters: the HMAC of `conversa:<id da sessão>` with the salt (`contrato.conversation_id`; the one for `person_id` is of `pessoa:<identificador>`) |
+| `person_id` | 64 hexadecimal characters |
+| `consent_ref` | optional and ignored (the module has no consent acceptance, 2026-11-25): null or, when a consuming plugin sends its own, `R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` or `sintetico`. It never goes to the tables. The `pessoa` table carries what comes from the roster (§6.1: `time_id`, `observada_desde`, `origem_cadastro`) |
+| `surface` | the list from `conversation/2` |
+| `source_type` | the list from `conversation/2` |
+| `adapter` | a `NAME` from `fontes/` (`contrato.ADAPTERS`: `arquivo`, `sintetico`, `telemetria`), or null (optional) |
+| `bep_context` | `sim`, `nao`, `desconhecido` |
+| `rung` | integer from 1 up, or null |
+| `events` | integer |
+| `triggered_dimensions` | list without repetition of `delegar`, `descrever`, `verificar`, `responder` |
+| `judged_at` | UTC date and time, `AAAA-MM-DDTHH:MM:SSZ` |
+| `day` | `AAAA-MM-DD`, the day of the conversation (the observed level window comes from here) |
+| `catalog_version` | 12 hexadecimal characters (`catalogo.versao_catalogo`) |
+| `judge_version` | `<prefixo>-<versão>`, with the prefix from `contrato.JUDGE_VERSION_PREFIXES` (`sintetico`, `pessoas`) and the numeric version (`pessoas-1.0`). 1d sets the engine's |
+| `judges` | `1` or `4` |
+| `status` | `julgada`, `nao_confiavel`, `erro` |
+| `source_level` | `N0` to `N3` (optional) |
+| `language` | `pt`, `en`, `outro` (optional) |
 
-**Row `tipo: ocorrencia`**. The key is (`conversa_id`, `behavior`, `n`).
+**Row `type: ocorrencia`**. The key is (`conversation_id`, `behavior`, `n`).
 
 | Field | Format |
 |---|---|
-| `esquema`, `conversa_id`, `pessoa_id` | as in the conversation; the conversation must be in the same file, with the same `pessoa_id` |
+| `schema`, `conversation_id`, `person_id` | as in the conversation; the conversation must be in the same file, with the same `person_id` |
 | `behavior` | `pessoa-...` |
-| `dimensao` | the behavior's |
+| `dimension` | the behavior's |
 | `n` | the number of the behavior's occurrence in the conversation, from 1 up |
-| `veredito` | `true`, `false`, `na` |
-| `motivo_na` | only in `na`, and required there: `escopo`, `sem_gatilho`, `lacuna`, `nao_julgavel`, `desacordo` (the `na` that the second reading generates when it disagrees with the first; the judge does not write it in `julgamento-pessoa/1`, the consolidation adds it) |
-| `clausula_id` | required in `false`: the section and the number of the failure mode (`modos-de-falha:2`), never the text |
+| `verdict` | `true`, `false`, `na` |
+| `na_reason` | only in `na`, and required there: `escopo`, `sem_gatilho`, `lacuna`, `nao_julgavel`, `desacordo` (the `na` that the second reading generates when it disagrees with the first; the judge does not write it in `julgamento-pessoa/1`, the consolidation adds it) |
+| `clause_id` | required in `false`: the section and the number of the failure mode (`modos-de-falha:2`), never the text |
 | `ref` | the event id (`E0012`) |
-| `etapa` | 1 to 6 or null |
-| `conduzida`, `confirmada` | booleans. The job only writes the confirmed occurrence to `person_behavior_observation` |
-| `julgado_por` | `codigo` or `modelo` (optional) |
-| `evidencia` | D117 (optional): the first literal quote of the occurrence that supports the verdict (in `false`, the person's act), up to 200 characters, from the already masked conversation. Null, or absent, in the `na` that the code marks. It comes out of `rodar.exportar`, which rereads it from `julgamento.json`; `resultado.json` does not keep it |
-| `justificativa` | D117 (optional): the `achado` of the behavior's judgment, up to 1000 characters; in the `na` that the code marks, the fixed reason. The job masks both texts again and removes whatever has a forbidden term |
+| `step` | 1 to 6 or null |
+| `guided`, `confirmed` | booleans. The job only writes the confirmed occurrence to `person_behavior_observation` |
+| `judged_by` | `codigo` or `modelo` (optional) |
+| `evidence` | D117 (optional): the first literal quote of the occurrence that supports the verdict (in `false`, the person's act), up to 200 characters, from the already masked conversation. Null, or absent, in the `na` that the code marks. It comes out of `rodar.exportar`, which rereads it from `julgamento.json`; `resultado.json` does not keep it |
+| `rationale` | D117 (optional): the `achado` of the behavior's judgment, up to 1000 characters; in the `na` that the code marks, the fixed reason. The job masks both texts again and removes whatever has a forbidden term |
 
 ## `pratica/1`: the person's `.bep-perfil/pratica.jsonl`
 
@@ -182,7 +182,7 @@ The JSON schema is `bep/esquemas/pratica/1.schema.json` (2a, slice 15). `projeto
 
 **Each load source replaces what it brought before** (C1 of 7a): `judged_conversation` keeps the source (`load_source`), and a conversation that no longer comes in the input leaves `judged_conversation`, `person_behavior_observation` and the observed level (the level of whoever lost a conversation is recalculated at `em`; its history, on the previous days, is removed). A person with no judged conversation leaves `person`. Removing a conversation or a person means sending the input without it. In the load, a repeated conversation is removed entirely (both lines, `conversa_repetida`), and an occurrence whose (behavior, dimension) pair is not in the catalog is rejected (`behavior_fora_do_catalogo`).
 
-**The load sources** (`load_source`): `sintetico` and `entrada` replace; `manual` (the consolidated file the session exported), `pratica` (D115) and `juiz` (phase 4: what the sessionless judge judged in the load itself, with `modelo.modo: api`) are incremental, and a version pair already loaded does not come back. The row from the `juiz` source is the same `consolidado-pessoa/1` as the session export (`modelo_juiz.linhas_da_pasta`), with `julgado_em` at the load time.
+**The load sources** (`load_source`): `sintetico` and `entrada` replace; `manual` (the consolidated file the session exported), `pratica` (D115) and `juiz` (phase 4: what the sessionless judge judged in the load itself, with `modelo.modo: api`) are incremental, and a version pair already loaded does not come back. The row from the `juiz` source is the same `person-consolidated/1` as the session export (`modelo_juiz.linhas_da_pasta`), with `julgado_em` at the load time.
 
 ## `retrato-pessoa/1`: a person's portrait
 
@@ -223,7 +223,7 @@ The row of each blind discovery candidate in a conversation. It is individual, l
 - they expire with `retencao.textos_dias` (180 by default), counted from the `day`. The row stays, and the deletion removes it entirely;
 - access is restricted, like that of `person_behavior_observation` (the admin guide says how).
 
-**The individual texts switch** (`textos_individuais` in the job configuration; phase 5, decision 4 of the repository prompt): it applies to both tables with text (`tabelas_pessoas.TABELAS_COM_TEXTO`).
+**The individual texts switch** (`individual_texts` in the job configuration; phase 5, decision 4 of the repository prompt): it applies to both tables with text (`tabelas_pessoas.TABELAS_COM_TEXTO`).
 - **on** (`true`, the default of this repository): `evidence` and `rationale` go in, following the rules above;
 - **off** (`false`, the Installation that promises only summed numbers, such as the BEP): both come out null before any computation, in `person_behavior_observation` and in `new_behavior_observation`, and what was already written becomes null in the run (`limpar_textos` with `TODOS_OS_TEXTOS`). The row stays, with the codes. The summary only carries the counts (`textos.desligados`, `textos_desligados`).
 
@@ -265,7 +265,7 @@ The test (`testes/test_d122_descoberta_forma.py`) proves, by exact algebra, that
 
 ## The table and column names (the 2026-11-25 mapping)
 
-Product owner decision: tables and columns in English, in snake_case, short, clear for someone who does not know the project and identical for the same concept across all of them. The discovery's reading labels also move to English; ids, hashes and numbers do not change. The input contracts (`consolidado-pessoa/1`, `pratica/1`, the roster, the requests) and the discovery's restricted state keep the previous names; the switch happens at the boundary (`tabelas_pessoas.linhas_da_carga`, `descoberta.na_tabela` and `descoberta.da_tabela`, `custo_rodada.COLUNA_DA_TABELA`). The semantic layer descriptions remain in Portuguese.
+Product owner decision: tables and columns in English, in snake_case, short, clear for someone who does not know the project and identical for the same concept across all of them. The discovery's reading labels also move to English; ids, hashes and numbers do not change. The input contracts (`person-consolidated/1`, `pratica/1`, the roster, the requests) and the discovery's restricted state keep the previous names; the switch happens at the boundary (`tabelas_pessoas.linhas_da_carga`, `descoberta.na_tabela` and `descoberta.da_tabela`, `custo_rodada.COLUNA_DA_TABELA`). The semantic layer descriptions remain in Portuguese.
 
 **They stay in Portuguese, for now** (to be confirmed by the product owner): the labels of the company tables (`empresa`, `time`, `outros_times`, `comportamento`, `dimensao`, the level bands, `medido` and `em_calibracao`), the suppression reasons (`protecao`, `complementar`, `menos_de_k_pessoas`), those that come from the contract (the `status` of `judged_conversation`, the source, the dimension) and `risk_type`, which the Installation configuration defines.
 
@@ -314,14 +314,14 @@ Product owner decision: tables and columns in English, in snake_case, short, cle
 
 Collection reads the conversations from telemetry, through the `plataforma/monitoramento` interface (`interface.MonitoringSource`). Every adapter has both operations:
 - `list_user_sessions(identity, start, end)`: the sessions of **one** person in the window, `[{session, identity, surface, start, end}]`. The job calls it one identity at a time, only for those in the roster;
-- `fetch_records(claude_session, start, end, surface)`: the events of a session, which `telemetria.build` decodes into `conversa/1` (levels N1 to N3 and the `faltou` codes).
+- `fetch_records(claude_session, start, end, surface)`: the events of a session, which `telemetria.build` decodes into `conversation/1` (levels N1 to N3 and the `faltou` codes).
 
 Today's adapters, in `plataforma/monitoramento/adaptadores/` (each one cites at the top the official documentation of the format it reads):
 - `otlp_arquivo`: the OpenTelemetry file export (OTLP logs in JSON, as Claude Code and Cowork telemetry emits; `resourceLogs → scopeLogs → logRecords`). The person comes, in order, from `user.email`, `user.account_uuid`, `user.account_id` and `enduser.id`; the surface, from `service.name`;
 - `generico`: any JSON or JSONL in a folder, guided by the mapping below;
 - the model tracing one (the one that already existed), which lists sessions by the trace's `userId` (A_CONFIRMAR in the test Installation).
 
-**Text only comes with the option turned on.** Without it, telemetry brings the event without the text (`<REDACTED>` or nothing), and the conversation comes out N1. The option belongs to the assistant and is in its profile (`opcoes_de_conteudo`, in "The profiles"); in Claude's: in Code, `OTEL_LOG_USER_PROMPTS=1` brings the person's message, and `OTEL_LOG_ASSISTANT_RESPONSES=1`, the AI's response; in Cowork, `otlpContentCapture` with `userPrompts` and `assistantResponses`. The probe (`sonda-texto/1`, below) says which one is missing.
+**Text only comes with the option turned on.** Without it, telemetry brings the event without the text (`<REDACTED>` or nothing), and the conversation comes out N1. The option belongs to the assistant and is in its profile (`opcoes_de_conteudo`, in "The profiles"); in Claude's: in Code, `OTEL_LOG_USER_PROMPTS=1` brings the person's message, and `OTEL_LOG_ASSISTANT_RESPONSES=1`, the AI's response; in Cowork, `otlpContentCapture` with `userPrompts` and `assistantResponses`. The probe (`text-probe/1`, below) says which one is missing.
 
 ### `telemetry-mapping/1`: the generic adapter mapping
 
@@ -342,47 +342,47 @@ A record without a session belongs to another signal and is left out; with a ses
 
 ### The telemetry configuration
 
-In the job configuration, the `telemetria` key (or a JSON file with it, the job's `telemetria` parameter):
+In the job configuration, the `telemetry` key (or a JSON file with it, the job's `telemetria` parameter):
 
 | Key | What it is |
 |---|---|
-| `adaptador` | the name of a file from `plataforma/monitoramento/adaptadores/` |
-| `parametros` | the adapter's arguments (the folder, the **names** of the credential variables, `var_*`). A parameter that looks like a secret (token, password, key, credential, auth, pwd, pass, dsn, salt, cookie, pat...) and does not start with `var_` rejects the configuration, without stating the value; the value of a `var_*` must be a variable name (letters, numbers and `_`), never the secret |
-| `mapeamento` | only for `generico`, and required there: the `telemetry-mapping/1`, inline or in a file (a relative path starts from the configuration file's folder) |
+| `adapter` | the name of a file from `plataforma/monitoramento/adaptadores/` |
+| `params` | the adapter's arguments (the folder, the **names** of the credential variables, `var_*`). A parameter that looks like a secret (token, password, key, credential, auth, pwd, pass, dsn, salt, cookie, pat...) and does not start with `var_` rejects the configuration, without stating the value; the value of a `var_*` must be a variable name (letters, numbers and `_`), never the secret |
+| `mapping` | only for `generico`, and required there: the `telemetry-mapping/1`, inline or in a file (a relative path starts from the configuration file's folder) |
 
-And the configuration's `idioma` key (`pt` by default; `en` accepted, falling back to `pt` for text that does not have a translation yet) chooses the `textos/` file for the messages that a person or the company reads.
+And the configuration's `language` key (`pt` by default; `en` accepted, falling back to `pt` for text that does not have a translation yet) chooses the `textos/` file for the messages that a person or the company reads.
 
-With `telemetria` and the roster, the job builds the source (`fontes/configuracao.montar`), lists the sessions of each identity in the roster (with the `outras`) and fetches only those. Telemetry without the roster does not turn on: without a roster, nothing is collected. The source is built in the collection part, after the roster and the purge: a rejected configuration (or a mapping that cannot be read) fails only the collection (`falhas.coleta`, only the error type), and the roster, the deletion and the purge run. **The salt** of the pseudonym is read whenever there is someone to pseudonymize (the roster or the practice); without it, the roster is closed and nothing is collected.
+With `telemetry` and the roster, the job builds the source (`fontes/configuracao.montar`), lists the sessions of each identity in the roster (with the `other_identities`) and fetches only those. Telemetry without the roster does not turn on: without a roster, nothing is collected. The source is built in the collection part, after the roster and the purge: a rejected configuration (or a mapping that cannot be read) fails only the collection (`falhas.coleta`, only the error type), and the roster, the deletion and the purge run. **The salt** of the pseudonym is read whenever there is someone to pseudonymize (the roster or the practice); without it, the roster is closed and nothing is collected.
 
-### `sonda-texto/1`: the proof that the text comes
+### `text-probe/1`: the proof that the text comes
 
-`fontes/sonda.sondar(monitor, identidade, inicio, fim, idioma)` reads up to 5 sessions of the person and checks whether **both** messages come: the person's message and the AI's response. It returns `{esquema, ok, fala_da_pessoa, resposta_da_ia, sessoes_lidas, superficie, ligar, mensagem}`: the two messages say what came, and `ligar`, which telemetry option to turn on, by surface, read from the assistant profile (`opcoes_de_conteudo`; a surface outside the profile gets those of all of them; with no option in the profile, `ligar` comes empty and the message only says that the text needs to be turned on); `mensagem` comes from the texts, in the configuration language. It never carries the conversation text or the identity.
+`fontes/sonda.probe(monitor, identidade, inicio, fim, idioma)` reads up to 5 sessions of the person and checks whether **both** messages come: the person's message and the AI's response. It returns `{schema, ok, person_text, assistant_text, sessions_read, surface, enable, message}`: the two messages say what came, and `enable`, which telemetry option to turn on, by surface, read from the assistant profile (`content_options`; a surface outside the profile gets those of all of them; with no option in the profile, `enable` comes empty and the message only says that the text needs to be turned on); `message` comes from the texts, in the configuration language. It never carries the conversation text or the identity.
 
 ## The profiles (framework phase 3)
 
-The core has no tool name, product surface name or plugin name. They come from two files in `perfis/`, read the first time they are used (`contrato.perfil`), and swappable through `contrato.usar_perfis`:
+The core has no tool name, product surface name or plugin name. They come from two files in `perfis/`, read the first time they are used (`contrato.profile`), and swappable through `contrato.use_profiles`:
 
-**`perfil-assistente/1`** (`perfis/assistente.json`, Claude's):
-
-| Key | What it is |
-|---|---|
-| `superficies` | the assistant's surfaces; the core adds `outra` and `sintetico` |
-| `ferramentas` | `{leitura, gravacao, envio, delegacao}`, each the list of names. The effect is checked in this order: write, delegation, send, read; a name outside all of them is `execucao` (when in doubt, it has an effect) |
-| `envio_por_nome` | `{prefixo, contem}`: a tool with the prefix and one of the words in its name is a send |
-| `campos` | `{arquivo, conteudo}`: the fields of the tool input with the file name and with what it writes or sends |
-| `opcoes_de_conteudo` | optional: `{fala_da_pessoa, resposta_da_ia}`, each `{superfície do perfil: [opção]}`, what to turn on in the assistant's telemetry for the text to come (the text probe reads from here), plus a `descricao` with the sources |
-
-Who reads the assistant profile, besides `contrato` and `juiz_pessoas`: `juiz_comum._teto` (the `delegacao`: the request to the subagent goes with the message cap), `descoberta` (the tools that only read, `leitura` minus the write, delegation and send ones, and the `campos.arquivo`: the result of reading a file the person named counts as theirs), the text probe (`opcoes_de_conteudo`) and the synthetic source (a surface outside the profile comes out `outra`). A guard (`test_m26_perfis.Guarda`) rejects profile names in every `.py` of the module outside `adaptadores/`, with the listed exceptions and the reason for each.
-
-**`perfil-consumidor/1`** (`perfis/consumidor.json`, the BEP's):
+**`assistant-profile/1`** (`perfis/assistente.json`, Claude's):
 
 | Key | What it is |
 |---|---|
-| `prefixo` | the prefix of the plugin's skills (`<plugin>:`); the typed command is `/<prefixo><skill>` |
-| `etapas` | `{skill: etapa de 1 a 6}` (the D84 table, above) |
-| `retomar` | the skill that resets the step, or null |
-| `agente_juiz` | the agent that the people judge's session mode asks to open, or null |
+| `surfaces` | the assistant's surfaces; the core adds `outra` and `sintetico` |
+| `tools` | `{leitura, gravacao, envio, delegacao}`, each the list of names. The effect is checked in this order: write, delegation, send, read; a name outside all of them is `execucao` (when in doubt, it has an effect) |
+| `send_by_name` | `{prefix, contains}`: a tool with the prefix and one of the words in its name is a send |
+| `fields` | `{file, content}`: the fields of the tool input with the file name and with what it writes or sends |
+| `content_options` | optional: `{person_text, assistant_text}`, each `{superfície do perfil: [opção]}`, what to turn on in the assistant's telemetry for the text to come (the text probe reads from here), plus a `description` with the sources |
 
-Without a consumer (`usar_perfis(consumidor=False)`), no event has a step. The old names (`contrato.SUPERFICIES`, `ETAPA_DA_SKILL`, `RETOMAR`, `PREFIXO_BEP`, `COMANDO_BEP`; `juiz_pessoas.SO_LEITURA`, `GRAVA`, `ENVIA`, `DELEGA`, `CAMPOS_DE_ARQUIVO`, `CAMPOS_DE_CONTEUDO`) remain as attributes, computed from the profiles; with the default profiles, the values are the previous ones, and the previous `consolidado-pessoa/1` and `conversa/2` are still accepted. A profile out of format is rejected (`PerfilRecusado`) stating the field, never the value.
+Who reads the assistant profile, besides `contrato` and `juiz_pessoas`: `juiz_comum._teto` (the `delegacao`: the request to the subagent goes with the message cap), `descoberta` (the tools that only read, `leitura` minus the write, delegation and send ones, and the `fields.file`: the result of reading a file the person named counts as theirs), the text probe (`content_options`) and the synthetic source (a surface outside the profile comes out `outra`). A guard (`test_m26_perfis.Guarda`) rejects profile names in every `.py` of the module outside `adaptadores/`, with the listed exceptions and the reason for each.
 
-**Every copy of the module carries `perfis/`** next to `contrato.py` (`contrato.ARQUIVOS_DOS_PERFIS`), including the copy that a consuming plugin's package carries: there is no built-in default, on purpose, because the names would return to the core. Without the file, the first use fails loudly (`PerfilRecusado`, stating `perfis/<qual>.json`). A test (`test_m26_perfis.Copia`) assembles the package pieces in a separate folder and proves both sides.
+**`consumer-profile/1`** (`perfis/consumidor.json`, the BEP's):
+
+| Key | What it is |
+|---|---|
+| `prefix` | the prefix of the plugin's skills (`<plugin>:`); the typed command is `/<prefix><skill>` |
+| `steps` | `{skill: etapa de 1 a 6}` (the D84 table, above) |
+| `resume_skill` | the skill that resets the step, or null |
+| `judge_agent` | the agent that the people judge's session mode asks to open, or null |
+
+Without a consumer (`use_profiles(consumer=False)`), no event has a step. The old names (`juiz_pessoas.SO_LEITURA`, `GRAVA`, `ENVIA`, `DELEGA`, `CAMPOS_DE_ARQUIVO`, `CAMPOS_DE_CONTEUDO`) remain as attributes, computed from the profiles; with the default profiles, the values are the previous ones, and the previous `person-consolidated/1` and `conversation/2` are still accepted. A profile out of format is rejected (`ProfileRejected`) stating the field, never the value.
+
+**Every copy of the module carries `perfis/`** next to `contrato.py` (`contrato.PROFILE_FILES`), including the copy that a consuming plugin's package carries: there is no built-in default, on purpose, because the names would return to the core. Without the file, the first use fails loudly (`ProfileRejected`, stating `perfis/<qual>.json`). A test (`test_m26_perfis.Copia`) assembles the package pieces in a separate folder and proves both sides.

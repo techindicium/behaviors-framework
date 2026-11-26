@@ -52,8 +52,8 @@ class Tabela(unittest.TestCase):
         self.assertIn("new_behavior_observation", tp.DO_APAGAR)
 
     def test_os_tetos_sao_os_do_contrato(self):
-        self.assertEqual(descoberta.EVIDENCIA_MAXIMA, contrato.EVIDENCIA_MAXIMA)
-        self.assertEqual(descoberta.JUSTIFICATIVA_MAXIMA, contrato.JUSTIFICATIVA_MAXIMA)
+        self.assertEqual(descoberta.EVIDENCIA_MAXIMA, contrato.MAX_EVIDENCE)
+        self.assertEqual(descoberta.JUSTIFICATIVA_MAXIMA, contrato.MAX_RATIONALE)
 
     def test_a_semantica_diz_o_acesso_restrito(self):
         cols = semantica.carregar()["pecas"]["new_behavior_observation"]["colunas"]
@@ -93,7 +93,7 @@ class Textos(unittest.TestCase):
         termos = descoberta.termos_proibidos(["financeiro"])
         conta = descoberta.textos_da_descoberta(linhas, riscos, termos, descoberta.tipos_criticos())
         self.assertNotIn("fulano@exemplo.com", linhas[0]["evidence"])
-        self.assertEqual(linhas[0]["evidence"], mascara.Mascara().texto("manda para fulano@exemplo.com o resumo."))
+        self.assertEqual(linhas[0]["evidence"], mascara.Mask().text("manda para fulano@exemplo.com o resumo."))
         self.assertIsNone(linhas[1]["evidence"])
         self.assertEqual(linhas[1]["rationale"], "porquê.")
         self.assertIsNone(linhas[2]["evidence"])
@@ -152,31 +152,31 @@ class Textos(unittest.TestCase):
 
 class Sintetico(unittest.TestCase):
     def test_sem_meses_as_linhas_de_antes(self):
-        self.assertEqual(sintetico.gerar(7, 12), sintetico.gerar(7, 12, meses=None))
-        self.assertEqual(sintetico.janela(), (sintetico.INICIO, sintetico.DIAS))
+        self.assertEqual(sintetico.generate(7, 12), sintetico.generate(7, 12, months=None))
+        self.assertEqual(sintetico.window(), (sintetico.START, sintetico.DAYS))
         self.assertEqual(job.sintetico_partes("7:12"), (7, 12, None))
         self.assertEqual(job.conversas_max_dos_meses(None), 8)
 
     def test_doze_meses(self):
-        inicio, dias = sintetico.janela(12)
+        inicio, dias = sintetico.window(12)
         self.assertEqual(inicio.isoformat(), "2025-12-01")
         self.assertEqual(dias, 365)
-        linhas = sintetico.gerar(7, 30, conversas_max=job.conversas_max_dos_meses(12), meses=12)
-        meses = {l["dia"][:7] for l in linhas if l["tipo"] == "conversa"}
+        linhas = sintetico.generate(7, 30, max_conversations=job.conversas_max_dos_meses(12), months=12)
+        meses = {l["day"][:7] for l in linhas if l["type"] == "conversa"}
         self.assertEqual(len(meses), 12)
         self.assertEqual(job.sintetico_partes("7:30:12"), (7, 30, 12))
         for errado in ("7:30:0", "7:30:13", "7:30:x", "7:30:1:2"):
             with self.assertRaises(ValueError):
                 job.sintetico_partes(errado)
         with self.assertRaises(ValueError):
-            sintetico.janela(13)
+            sintetico.window(13)
 
     def test_os_textos_ficticios_passam_pela_mascara_e_nos_tetos(self):
-        m = mascara.Mascara()
+        m = mascara.Mask()
         for nome, p in list(ds.PADROES.items()) + [ds.RARO, ds.RARO_DO_CATALOGO]:
             for ev, ju in p["textos"]:
-                self.assertEqual(m.texto(ev), ev, nome)
-                self.assertEqual(m.texto(ju), ju, nome)
+                self.assertEqual(m.text(ev), ev, nome)
+                self.assertEqual(m.text(ju), ju, nome)
                 self.assertLessEqual(len(ev), descoberta.EVIDENCIA_MAXIMA)
                 self.assertLessEqual(len(ju), descoberta.JUSTIFICATIVA_MAXIMA)
             if descoberta.RISCO_NIVEL[p["risco_tipo"]] == "critico":
@@ -201,7 +201,7 @@ class Sintetico(unittest.TestCase):
             self.assertTrue(any(o["evidence"] for o in ocorrencias))
             self.assertTrue(any(o["reason"] == "signal" for o in ocorrencias))
             criticos = set(descoberta.tipos_criticos())
-            estado, _ = ds.gerar(sintetico.gerar(7, 30), sintetico.SAL, AGORA)
+            estado, _ = ds.gerar(sintetico.generate(7, 30), sintetico.SALT, AGORA)
             riscos = {**{k: g["risco_tipo"] for k, g in estado["grupos"].items()},
                       **{k: v["risco_tipo"] for k, v in estado["variantes"].items()}}
             for o in ocorrencias:

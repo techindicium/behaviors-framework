@@ -2,7 +2,7 @@
 
 `selecionar` picks, programmatically, the Code sessions in which the person used BEP, and only the interactive ones
 (those from `claude -p` belong to a simulated person and stay out, counted). For each one, in this order: extracts
-(the meter's extractor, in strict mode), converts to `conversa/2`, masks (with the names from the local list) and
+(the meter's extractor, in strict mode), converts to `conversation/2`, masks (with the names from the local list) and
 checks (the whole local list). Only then does it save, in `<saida>/conversas/<conversa_id>.jsonl`, and only the
 masked version.
 
@@ -71,21 +71,21 @@ def perfil_da_sessao(arquivo: Path) -> tuple[bool, bool]:
             if not isinstance(b, dict):
                 continue
             if b.get("type") == "tool_use" and b.get("name") == "Skill" and \
-                    str((b.get("input") or {}).get("skill") or "").startswith(contrato.PREFIXO_BEP):
+                    str((b.get("input") or {}).get("skill") or "").startswith(contrato.consumer_prefix()):
                 bep = True
             elif d.get("type") == "user" and b.get("type") == "text":
                 t = str(b.get("text") or "")
-                bep = bep or bool(COMANDO_BEP.search(t)) or bool(contrato.COMANDO_BEP.match(t))
+                bep = bep or bool(COMANDO_BEP.search(t)) or bool(contrato.consumer_command().match(t))
     return bep, interativa
 
 
 def ler_proibidos(arquivo) -> dict:
-    """The local list (`nomes`, `usuarios`, `emails`, `organizacoes`), each key a list of texts."""
+    """The local list (`names`, `users`, `emails`, `organizations`), each key a list of texts."""
     d = json.loads(Path(arquivo).read_bytes().decode("utf-8"))
-    if not isinstance(d, dict) or set(d) - set(mascara.CHAVES_PROIBIDOS) or \
-            not all(isinstance(d.get(k, []), list) for k in mascara.CHAVES_PROIBIDOS):
-        raise SystemExit("a lista de valores proibidos deve ter só as chaves nomes, usuarios, emails e organizacoes")
-    return {k: [str(v) for v in d.get(k, [])] for k in mascara.CHAVES_PROIBIDOS}
+    if not isinstance(d, dict) or set(d) - set(mascara.FORBIDDEN_KEYS) or \
+            not all(isinstance(d.get(k, []), list) for k in mascara.FORBIDDEN_KEYS):
+        raise SystemExit("a lista de valores proibidos deve ter só as chaves names, users, emails e organizations")
+    return {k: [str(v) for v in d.get(k, [])] for k in mascara.FORBIDDEN_KEYS}
 
 
 def ler_sal(arquivo) -> bytes:
@@ -113,7 +113,7 @@ def numeros_da_mascara(antes: list[dict], depois: list[dict], nomes: list[str]) 
     from the local list were in the conversation before the mask. A high ratio of N per list name is noise for the
     judge."""
     marcas = PESSOA_N.findall(json.dumps(depois, ensure_ascii=False))
-    da_lista = sum(1 for n in nomes if mascara.conferir(antes, {"nomes": [n]}) > 0)
+    da_lista = sum(1 for n in nomes if mascara.check(antes, {"names": [n]}) > 0)
     return {"pessoa_n": len(marcas), "pessoa_n_distintos": len(set(marcas)), "nomes_da_lista": da_lista}
 
 
@@ -123,9 +123,9 @@ GRUPOS_DA_PARADA = ("cabecalho", "pessoa", "assistente", "ferramenta", "subagent
 def grupo_do_evento(ev: dict) -> str:
     """Where the leftover is: the person's words, the assistant's, the tool (the call, the result or the failure), what
     the subagent did inside or the rest (thinking, notification, widget, skill)."""
-    if ev.get("agent_id") and ev.get("tipo") not in ("agente_inicio", "agente_fim"):
+    if ev.get("agent_id") and ev.get("type") not in ("agente_inicio", "agente_fim"):
         return "subagente"
-    tipo = ev.get("tipo")
+    tipo = ev.get("type")
     if tipo == "mensagem_pessoa":
         return "pessoa"
     if tipo == "mensagem_condutor":
@@ -145,13 +145,13 @@ def diagnosticar_parada(conversa: list[dict], proibidos: dict) -> dict:
     por_categoria = {}
     for cat in sorted(proibidos):
         so = {cat: proibidos[cat]}
-        por_categoria[cat] = {g: mascara.conferir(grupos[g], so) for g in GRUPOS_DA_PARADA if g in grupos}
-    return {"por_categoria": por_categoria, "no_enxuto": mascara.conferir(jp.enxugar(conversa[1:], True), proibidos)}
+        por_categoria[cat] = {g: mascara.check(grupos[g], so) for g in GRUPOS_DA_PARADA if g in grupos}
+    return {"por_categoria": por_categoria, "no_enxuto": mascara.check(jp.enxugar(conversa[1:], True), proibidos)}
 
 
 def preparar_uma(arquivo: Path, proibidos: dict, numeros: list | None = None,
                  paradas: list | None = None) -> tuple[list[dict] | None, str, str | None]:
-    """(the masked and slim `conversa/2`, "gravada", the raw session id) or (None, the reason, None). The check applies
+    """(the masked and slim `conversation/2`, "gravada", the raw session id) or (None, the reason, None). The check applies
     to what the judge reads (`jp.enxugar` with the excerpts); the whole conversation is not saved. The raw id only
     serves the HMAC of the file name and is read before the mask. It never returns error text. For a saved
     conversation, the mask numbers go to `numeros`; for a stop by the check, the diagnosis goes to `paradas`."""
@@ -162,23 +162,23 @@ def preparar_uma(arquivo: Path, proibidos: dict, numeros: list | None = None,
     except Exception as e:  # the type only (the message may carry the raw id)
         return None, f"erro_na_extracao:{type(e).__name__}", None
     try:  # D6 of 7a: the rest of the preparation also skips and counts, by error type only
-        sessao = bruta["cabecalho"]["chave"]["sessao_claude"]
-        linhas = [bruta["cabecalho"]] + bruta["eventos"]
-        fonte = {"tipo": "conversa_pronta", "adaptador": "arquivo", "versao_adaptador": extrator.VERSAO}
-        conversa = contrato.converter_1_2(linhas, {"bep": "sim", "degrau": None, "fonte": fonte,
-                                                   "superficie": "code"})
+        sessao = bruta["header"]["key"]["claude_session"]
+        linhas = [bruta["header"]] + bruta["events"]
+        fonte = {"type": "conversa_pronta", "adapter": "arquivo", "adapter_version": extrator.VERSAO}
+        conversa = contrato.convert_1_to_2(linhas, {"bep": "sim", "rung": None, "source": fonte,
+                                                   "surface": "code"})
         antes = conversa
-        inteira = mascara.mascarar_conversa(conversa, nomes=proibidos["nomes"])
+        inteira = mascara.mask_conversation(conversa, names=proibidos["names"])
         # orchestrator decision: saves and checks what the judge reads, the slim version with the excerpts
         conversa = [inteira[0]] + jp.enxugar(inteira[1:], True)
-        if mascara.conferir(conversa, proibidos):
+        if mascara.check(conversa, proibidos):
             if paradas is not None:
                 paradas.append(diagnosticar_parada(inteira, proibidos))
             return None, "parada_pela_conferencia", None
-        if contrato.validar_conversa(conversa):
+        if contrato.validate_conversation(conversa):
             return None, "fora_do_conversa_2", None
         if numeros is not None:
-            numeros.append(numeros_da_mascara(antes, conversa, proibidos["nomes"]))
+            numeros.append(numeros_da_mascara(antes, conversa, proibidos["names"]))
     except Exception as e:
         return None, f"erro_no_preparo:{type(e).__name__}", None
     return conversa, "gravada", sessao
@@ -204,7 +204,7 @@ def selecionar(raiz: Path | None, saida: Path, proibidos: dict, sal: bytes, excl
         conversa, motivo, sessao = preparar_uma(arq, proibidos, numeros, paradas)
         conta[motivo] += 1
         if conversa is not None:
-            contrato.gravar_jsonl(conversa, saida / "conversas" / f"{contrato.conversa_id(sessao, sal)}.jsonl")
+            contrato.write_jsonl(conversa, saida / "conversas" / f"{contrato.conversation_id(sessao, sal)}.jsonl")
     return conta
 
 
@@ -216,21 +216,21 @@ RESTO_DO_ID = re.compile(r"-[tfn][12]\b")  # the end of the case id, which state
 
 def gabarito_neutro(conversas: Path, sal: bytes, mapa: Path) -> int:
     """D1 of 7a: copies the 60 conversations from `pessoas-v1` to `conversas/`, each with a neutral name (the first 12
-    hex digits of the HMAC of the case id with the run salt), also in the header `sessao_claude`. The map
+    hex digits of the HMAC of the case id with the run salt), also in the header `claude_session`. The map
     {nome: caso}, which only `pontuar` reads, goes to `mapa`, outside git. Refuses a copy that still carries the case id."""
     if relatorio.dentro_de_git(mapa):
         raise SystemExit("o mapa dos casos fica fora de git")
     nomes = {}
     for c in mp.ler_gabarito()["casos"]:
         nome = contrato._hmac(DOMINIO_CASO, c["caso"], sal)[:12]
-        linhas = contrato.ler_jsonl(mp.GABARITO / c["arquivo"])
-        linhas[0]["chave"]["sessao_claude"] = f"gabarito-{nome}"
+        linhas = contrato.read_jsonl(mp.GABARITO / c["arquivo"])
+        linhas[0]["key"]["claude_session"] = f"gabarito-{nome}"
         # the case id is also in the fictitious ids (the subagents' `agent_id`, `ag-divide-t1-03`): it becomes the name
         linhas = [json.loads(json.dumps(l, ensure_ascii=False).replace(c["caso"], nome)) for l in linhas]
         bruto = json.dumps(linhas, ensure_ascii=False)
         if c["caso"] in bruto or RESTO_DO_ID.search(bruto):
             raise SystemExit("uma conversa do gabarito ainda traz o id do caso")
-        contrato.gravar_jsonl(linhas, conversas / f"{nome}.jsonl")
+        contrato.write_jsonl(linhas, conversas / f"{nome}.jsonl")
         nomes[nome] = c["caso"]
     if len(nomes) != len(mp.ler_gabarito()["casos"]):
         raise SystemExit("dois casos com o mesmo nome neutro: troque o sal da rodada")
@@ -252,7 +252,7 @@ def preparar_todas(conversas: Path, saida: Path, juizes: int) -> Counter:
     conta, linhas = Counter(), []
     for arq in sorted(conversas.glob("*.jsonl")):
         P = saida / arq.stem
-        for d in jp.preparar(contrato.ler_jsonl(arq), P, juizes, arq.stem):
+        for d in jp.preparar(contrato.read_jsonl(arq), P, juizes, arq.stem):
             linhas.append(f"{d.parent.name}\t{P.resolve()}")
         conta["conversas"] += 1
     conta["dossies"] = len(linhas)
@@ -290,7 +290,7 @@ _textos_da_ocorrencia = mj._textos_da_ocorrencia
 
 
 def exportar(saida: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
-    """The `consolidado-pessoa/1` of all consolidated P of `saida` (`modelo_juiz.linhas_da_pasta`, one per P): the
+    """The `person-consolidated/1` of all consolidated P of `saida` (`modelo_juiz.linhas_da_pasta`, one per P): the
     conversation row and only the confirmed occurrences, with text only in the evidence and the justification (D117;
     the conversation already came masked). The name of each P is the `conversa_id` (the HMAC); one that is not an HMAC,
     or is not complete, stays out.
@@ -303,7 +303,7 @@ def exportar(saida: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
             linhas += mj.linhas_da_pasta(P, pessoa_id, julgado_em)
         except mj.SemSegunda:
             raise SystemExit(SEM_SEGUNDA_NAO_CARREGA) from None
-    erros = contrato.validar_consolidado(linhas)
+    erros = contrato.validate_consolidated(linhas)
     if erros:
         raise SystemExit(f"o consolidado não passou no contrato ({len(erros)} erro(s)); nada foi gravado")
     return linhas
@@ -312,11 +312,11 @@ def exportar(saida: Path, pessoa_id: str, julgado_em: str) -> list[dict]:
 def relatorios(consolidado: Path, pasta: Path) -> int:
     """One 1c report per consolidated conversation, numbered in file order (the name does not carry the HMAC).
     `relatorio.gravar` refuses a folder inside git."""
-    linhas = contrato.ler_jsonl(consolidado)
+    linhas = contrato.read_jsonl(consolidado)
     comps = catalogo.carregar()
-    ids = list(dict.fromkeys(l["conversa_id"] for l in linhas if l["tipo"] == "conversa"))
+    ids = list(dict.fromkeys(l["conversation_id"] for l in linhas if l["type"] == "conversa"))
     for n, cid in enumerate(ids, 1):
-        texto = relatorio.relatorio_conversa([l for l in linhas if l["conversa_id"] == cid], comps, n)
+        texto = relatorio.relatorio_conversa([l for l in linhas if l["conversation_id"] == cid], comps, n)
         relatorio.gravar(texto, pasta / f"conversa-{n:02d}.md")
     return len(ids)
 
@@ -328,7 +328,7 @@ def pontuar_na_tela(saidas: list[Path], consumo: Path | None, mapa: Path | None,
     if not saidas:
         raise SystemExit("medir --pontuar: dê ao menos uma --saida")
     raizes = {p.name: p for p in saidas}
-    linhas = contrato.ler_jsonl(consumo) if consumo else None
+    linhas = contrato.read_jsonl(consumo) if consumo else None
     nomes = jp._ler_json(mapa) if mapa else None
     r = mp.pontuar(raizes, mp.ler_gabarito(), consumo_linhas=linhas, mapa=nomes, fora_por_custo=fora_por_custo)
     print(f"casos: {r['casos']} (prova: {r['casos_prova']}); rodadas: {r['rodadas']}; marca: {r['marca']}")
@@ -377,7 +377,7 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--saida", type=Path, required=True)
     e.add_argument("--sal", type=Path, required=True)
     e.add_argument("--pessoa", type=Path, required=True, help="um arquivo com o identificador da pessoa (uma linha)")
-    e.add_argument("--arquivo", type=Path, required=True, help="onde gravar o consolidado-pessoa/1")
+    e.add_argument("--arquivo", type=Path, required=True, help="onde gravar o person-consolidated/1")
     e.add_argument("--julgado-em")
     r = sub.add_parser("relatorio")
     r.add_argument("--consolidado", type=Path, required=True)
@@ -436,10 +436,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.comando == "exportar":
         ident = Path(a.pessoa).read_bytes().decode("utf-8").strip()
-        linhas = exportar(a.saida, contrato.pessoa_id(ident, ler_sal(a.sal)), a.julgado_em or _agora())
-        contrato.gravar_jsonl(linhas, a.arquivo)
-        print(f"conversas: {sum(l['tipo'] == 'conversa' for l in linhas)}")
-        print(f"ocorrencias: {sum(l['tipo'] == 'ocorrencia' for l in linhas)}")
+        linhas = exportar(a.saida, contrato.person_id(ident, ler_sal(a.sal)), a.julgado_em or _agora())
+        contrato.write_jsonl(linhas, a.arquivo)
+        print(f"conversas: {sum(l['type'] == 'conversa' for l in linhas)}")
+        print(f"ocorrencias: {sum(l['type'] == 'ocorrencia' for l in linhas)}")
         return 0
     if a.comando == "gabarito":
         print(f"casos: {gabarito_neutro(a.conversas, ler_sal(a.sal_rodada), a.mapa)}")
@@ -461,7 +461,7 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("medir: --subagentes, --precos e --consumo (ou --estimar com --saida)")
     precos = json.loads(a.precos.read_bytes().decode("utf-8"))
     linhas = mp.consumo(a.subagentes, precos)
-    contrato.gravar_jsonl(linhas, a.consumo)
+    contrato.write_jsonl(linhas, a.consumo)
     print(f"agentes: {len(linhas)}")
     return 0
 

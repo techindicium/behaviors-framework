@@ -8,7 +8,7 @@ Left out are the first names that are also common words written capitalized in a
 without accents and in lowercase (the mask's `_chave`).
 """
 
-PRIMEIROS_NOMES = frozenset("""
+FIRST_NAMES = frozenset("""
 aaron adam ademir adilson adriana adriano afonso agatha agnaldo ailton alan alana albert alberto alejandro
 alessandra alessandro alex alexander alexandra alexandre alexis alfonso alfredo alice alicia aline alvaro amanda
 amelia amy ana anderson andre andrea andreia andres andressa andrew angela angelica anita anna anne anthony antonia

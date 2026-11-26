@@ -1,48 +1,48 @@
 {
- "esquema": "configuracao-pessoas/1",
- "idioma": "pt",
- "plataforma": {
-  "perfil": "A_CONFIRMAR",
-  "identidade_de_servico": "A_CONFIRMAR",
+ "schema": "people-config/1",
+ "language": "pt",
+ "platform": {
+  "profile": "A_CONFIRMAR",
+  "service_identity": "A_CONFIRMAR",
   "schema": "A_CONFIRMAR",
-  "cofre": "A_CONFIRMAR",
-  "chave_do_sal": "A_CONFIRMAR",
-  "chave_do_modelo": null
+  "secret_store": "A_CONFIRMAR",
+  "salt_key": "A_CONFIRMAR",
+  "model_key": null
  },
- "origem_da_telemetria": {
-  "onde": "A_CONFIRMAR",
-  "acesso": "A_CONFIRMAR"
+ "telemetry_origin": {
+  "where": "A_CONFIRMAR",
+  "access": "A_CONFIRMAR"
  },
- "telemetria": {
-  "adaptador": "A_CONFIRMAR",
-  "parametros": {},
-  "mapeamento": null
+ "telemetry": {
+  "adapter": "A_CONFIRMAR",
+  "params": {},
+  "mapping": null
  },
  "modelo": {
   "modo": "sessao"
  },
- "cadastro": {
-  "origem": "A_CONFIRMAR",
-  "arquivo": "A_CONFIRMAR",
-  "grupo_minimo": 5
+ "roster": {
+  "origin": "A_CONFIRMAR",
+  "file": "A_CONFIRMAR",
+  "min_group_size": 5
  },
- "mascara": {
-  "termos_proibidos": [],
-  "arquivo_no_job": null,
-  "lista_local": "A_CONFIRMAR",
-  "lista_no_job": null
+ "mask": {
+  "forbidden_terms": [],
+  "terms_file_in_job": null,
+  "local_list": "A_CONFIRMAR",
+  "local_list_in_job": null
  },
- "textos_individuais": true,
+ "individual_texts": true,
  "job": {
-  "horario": "PAUSED",
-  "agenda": "A_CONFIRMAR",
-  "arquivos": {
-   "cadastro": null,
-   "telemetria": null,
+  "pause_status": "PAUSED",
+  "schedule": "A_CONFIRMAR",
+  "files": {
+   "roster": null,
+   "telemetry": null,
    "modelo": null
   }
  },
- "painel": {
-  "onde": "A_CONFIRMAR"
+ "dashboard": {
+  "where": "A_CONFIRMAR"
  }
 }

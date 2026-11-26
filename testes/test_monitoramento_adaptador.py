@@ -149,16 +149,16 @@ class ComDuble(unittest.TestCase):
 class SessaoAchada(ComDuble):
     def test_eventos_na_ordem_com_paginacao(self):
         r = self.buscar()
-        self.assertEqual([e["tipo"] for e in r["events"]], [
+        self.assertEqual([e["type"] for e in r["events"]], [
             "mensagem_pessoa", "mensagem_condutor", "ferramenta", "ferramenta_resultado", "mensagem_condutor"])
         self.assertEqual(r["level"], "N3", "sem subagente pedido, a conversa está completa (FORMATO.md)")
         self.assertEqual(r["missing"], [])
-        self.assertEqual(r["events"][0]["fonte"], {"linha": None, "uuid": "t1/o1"})
-        self.assertEqual(r["header"]["origem"]["leitor"], "monitoramento:langfuse")
+        self.assertEqual(r["events"][0]["source"], {"line": None, "uuid": "t1/o1"})
+        self.assertEqual(r["header"]["origin"]["reader"], "monitoramento:langfuse")
         self.assertEqual(r["records"]["ignored"], {"api_request": 1})
         obs_t1 = [q for c, q, _ in self.duble.pedidos if c == "/api/public/observations" and q["traceId"] == "t1"]
         self.assertEqual([q["page"] for q in obs_t1], ["1", "2"])
-        self.assertTrue(to_jsonl(r).startswith(b'{"esquema": "conversa/1"'))
+        self.assertTrue(to_jsonl(r).startswith(b'{"schema": "conversation/1"'))
 
     def test_o_pedido_leva_sessao_janela_e_credencial(self):
         self.buscar()
@@ -229,8 +229,8 @@ class SemConteudo(ComDuble):
     def test_n1_e_o_que_faltou(self):
         r = self.buscar()
         self.assertEqual(r["level"], "N1")
-        self.assertEqual([e["tipo"] for e in r["events"]], ["ferramenta"])
-        self.assertEqual(r["missing"][0]["codigo"], "sem_conteudo")
+        self.assertEqual([e["type"] for e in r["events"]], ["ferramenta"])
+        self.assertEqual(r["missing"][0]["code"], "sem_conteudo")
 
 
 class JanelaVazia(ComDuble):
@@ -240,7 +240,7 @@ class JanelaVazia(ComDuble):
         r = self.buscar(superficie=None)
         self.assertIsNone(r["level"])
         self.assertEqual(r["events"], [])
-        self.assertEqual([f["codigo"] for f in r["missing"]], ["nada_na_janela"])
+        self.assertEqual([f["code"] for f in r["missing"]], ["nada_na_janela"])
         self.assertEqual([c for c, _, _ in self.duble.pedidos], ["/api/public/traces"])
 
 
@@ -334,7 +334,7 @@ class LinhaDeComando(ComDuble):
                        "code", "--jsonl")
         self.assertEqual(p.returncode, 0, p.stderr.decode("utf-8", "replace"))
         linhas = p.stdout.decode("utf-8").split("\n")
-        self.assertEqual(json.loads(linhas[0])["chave"]["nivel_fonte"], "N3")
+        self.assertEqual(json.loads(linhas[0])["key"]["source_level"], "N3")
         self.assertEqual(len([x for x in linhas[1:] if x]), 5)
 
     def test_recusa_sem_vazar(self):

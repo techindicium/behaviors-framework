@@ -29,26 +29,26 @@ FRACASSO = "falh"
 
 
 def eventos() -> list[dict]:
-    return [l for l in contrato.ler_jsonl(CONVERSA) if l.get("id")]
+    return [l for l in contrato.read_jsonl(CONVERSA) if l.get("id")]
 
 
 def consolidado() -> list[dict]:
-    """As linhas `consolidado-pessoa/1` de uma conversa julgada da fixture, com as refs dela."""
+    """As linhas `person-consolidated/1` de uma conversa julgada da fixture, com as refs dela."""
     evs = eventos()
-    pid = contrato.pessoa_id("ficticia-relatorio-1", SAL)
-    cid = contrato.conversa_id("sessao-ficticia-0001", SAL)
-    base = {"esquema": contrato.ESQUEMA_CONSOLIDADO, "conversa_id": cid, "pessoa_id": pid}
-    conversa = {**base, "tipo": "conversa", "superficie": "code",
-                "fonte_tipo": "conversa_pronta", "adaptador": "arquivo", "contexto_bep": "sim", "degrau": 2,
-                "eventos": len(evs), "dimensoes_com_gatilho": ["descrever", "verificar"],
-                "julgado_em": "2026-10-05T18:00:00Z", "dia": "2026-10-05", "versao_catalogo": "0" * 12,
-                "versao_juiz": "sintetico-1", "juizes": 4, "estado": "julgada"}
+    pid = contrato.person_id("ficticia-relatorio-1", SAL)
+    cid = contrato.conversation_id("sessao-ficticia-0001", SAL)
+    base = {"schema": contrato.CONSOLIDATED_SCHEMA, "conversation_id": cid, "person_id": pid}
+    conversa = {**base, "type": "conversa", "surface": "code",
+                "source_type": "conversa_pronta", "adapter": "arquivo", "bep_context": "sim", "rung": 2,
+                "events": len(evs), "triggered_dimensions": ["descrever", "verificar"],
+                "judged_at": "2026-10-05T18:00:00Z", "day": "2026-10-05", "catalog_version": "0" * 12,
+                "judge_version": "sintetico-1", "judges": 4, "status": "julgada"}
 
     def oc(behavior, dimensao, n, veredito, ref, **k):
-        return {**base, "tipo": "ocorrencia", "behavior": behavior, "dimensao": dimensao, "n": n,
-                "veredito": veredito, "motivo_na": k.get("motivo_na"), "clausula_id": k.get("clausula_id"),
-                "ref": ref, "etapa": k.get("etapa"), "conduzida": k.get("conduzida", False),
-                "confirmada": k.get("confirmada", True)}
+        return {**base, "type": "ocorrencia", "behavior": behavior, "dimension": dimensao, "n": n,
+                "verdict": veredito, "na_reason": k.get("motivo_na"), "clause_id": k.get("clausula_id"),
+                "ref": ref, "step": k.get("etapa"), "guided": k.get("conduzida", False),
+                "confirmed": k.get("confirmada", True)}
     return [conversa,
             oc(D, "descrever", 1, "false", evs[0]["id"], clausula_id="modos-de-falha:1"),
             oc(D, "descrever", 2, "true", evs[2]["id"], etapa=2, conduzida=True),
@@ -68,20 +68,20 @@ def com_medido(nao_validado: bool) -> list[dict]:
 
 def pratica() -> list[dict]:
     return [{"esquema": "pratica/1", "em": "2026-10-05T18:00:00Z", "conversa": "c-local-1", "projeto": "p-1",
-             "behavior": l["behavior"], "dimensao": l["dimensao"], "veredito": l["veredito"],
-             "clausula_id": l["clausula_id"], "ref": l["ref"], "conduzida": l["conduzida"],
-             "confirmada": l["confirmada"]} for l in consolidado() if l["tipo"] == "ocorrencia"]
+             "behavior": l["behavior"], "dimensao": l["dimension"], "veredito": l["verdict"],
+             "clausula_id": l["clause_id"], "ref": l["ref"], "conduzida": l["guided"],
+             "confirmada": l["confirmed"]} for l in consolidado() if l["type"] == "ocorrencia"]
 
 
 class SemTrecho(unittest.TestCase):
     def assert_sem_conversa(self, texto: str):
         for ev in eventos():
-            t = ev.get("texto") or ""
+            t = ev.get("text") or ""
             for i in range(max(0, len(t) - 11)):
                 self.assertNotIn(t[i:i + 12], texto, f"trecho de {ev['id']}")
         for l in consolidado():
-            self.assertNotIn(l["pessoa_id"], texto)
-            self.assertNotIn(l["conversa_id"], texto)
+            self.assertNotIn(l["person_id"], texto)
+            self.assertNotIn(l["conversation_id"], texto)
         self.assertNotIn("sessao-ficticia", texto)
         nomes = json.loads(NOMES.read_text(encoding="utf-8"))
         for n in (nomes.get("nomes") if isinstance(nomes, dict) else nomes) or []:
@@ -122,7 +122,7 @@ class SemTrecho(unittest.TestCase):
     def test_clausula_nao_achada_vira_o_ponto_do_catalogo(self):
         """C6 da 7a: sem a cláusula, a pessoa lê "o ponto N do catálogo", nunca o `clausula_id` cru."""
         linhas = consolidado()
-        linhas[1]["clausula_id"] = "modos-de-falha:9"
+        linhas[1]["clause_id"] = "modos-de-falha:9"
         texto = relatorio.relatorio_conversa(linhas, catalogo.carregar(), 1)
         self.assertIn("(o ponto 9 do catálogo)", texto)
         cat = catalogo.carregar()

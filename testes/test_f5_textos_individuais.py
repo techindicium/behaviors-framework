@@ -34,18 +34,18 @@ CID = "b" * 64
 
 
 def conversa():
-    return {"esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "conversa", "conversa_id": CID, "pessoa_id": PID,
-            "superficie": "cowork", "fonte_tipo": "conversa_pronta", "adaptador": None, "contexto_bep": "sim",
-            "degrau": 2, "eventos": 30, "dimensoes_com_gatilho": [CAT[0]["dimensao"]],
-            "julgado_em": "2026-11-20T10:00:00Z", "dia": "2026-11-20", "versao_catalogo": CAT[0]["versao_catalogo"],
-            "versao_juiz": "pessoas-1.0", "juizes": 1, "estado": "julgada"}
+    return {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "conversa", "conversation_id": CID, "person_id": PID,
+            "surface": "cowork", "source_type": "conversa_pronta", "adapter": None, "bep_context": "sim",
+            "rung": 2, "events": 30, "triggered_dimensions": [CAT[0]["dimensao"]],
+            "judged_at": "2026-11-20T10:00:00Z", "day": "2026-11-20", "catalog_version": CAT[0]["versao_catalogo"],
+            "judge_version": "pessoas-1.0", "judges": 1, "status": "julgada"}
 
 
 def ocorrencia(n, **troca):
-    l = {"esquema": contrato.ESQUEMA_CONSOLIDADO, "tipo": "ocorrencia", "conversa_id": CID, "pessoa_id": PID,
-         "behavior": CAT[0]["name"], "dimensao": CAT[0]["dimensao"], "n": n, "veredito": "true", "motivo_na": None,
-         "clausula_id": None, "ref": "E0003", "etapa": 2, "conduzida": False, "confirmada": True,
-         "julgado_por": "modelo"}
+    l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "ocorrencia", "conversation_id": CID, "person_id": PID,
+         "behavior": CAT[0]["name"], "dimension": CAT[0]["dimensao"], "n": n, "verdict": "true", "na_reason": None,
+         "clause_id": None, "ref": "E0003", "step": 2, "guided": False, "confirmed": True,
+         "judged_by": "modelo"}
     l.update(troca)
     return l
 
@@ -56,8 +56,8 @@ class Carga(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.pasta, True)
         self.db = self.pasta / "t.db"
         self.entrada = self.pasta / "c.jsonl"
-        linhas = [conversa(), ocorrencia(1, evidencia="confere os totais", justificativa="Conferiu antes."),
-                  ocorrencia(2, evidencia="pede a conta aberta", justificativa="Pediu a conta.")]
+        linhas = [conversa(), ocorrencia(1, evidence="confere os totais", rationale="Conferiu antes."),
+                  ocorrencia(2, evidence="pede a conta aberta", rationale="Pediu a conta.")]
         self.entrada.write_bytes("".join(json.dumps(l, ensure_ascii=False) + "\n" for l in linhas).encode("utf-8"))
 
     def rodar(self, **k):
@@ -75,28 +75,28 @@ class Carga(unittest.TestCase):
         return self.consultar("SELECT n, evidence, rationale FROM person_behavior_observation ORDER BY n")
 
     def test_ligada_por_padrao(self):
-        self.assertIs(job.PADROES["textos_individuais"], True)
+        self.assertIs(job.PADROES["individual_texts"], True)
         self.rodar()
         self.assertEqual(self.textos(), [(1, "confere os totais", "Conferiu antes."),
                                          (2, "pede a conta aberta", "Pediu a conta.")])
 
     def test_desligada_os_dois_saem_nulos(self):
-        r = self.rodar(config={"textos_individuais": False})
+        r = self.rodar(config={"individual_texts": False})
         self.assertEqual(self.textos(), [(1, None, None), (2, None, None)])  # a linha fica, com os códigos
         self.assertEqual(r["textos"]["desligados"], 4)
         self.assertNotIn("confere", json.dumps(r))  # o resumo só tem contagens
 
     def test_desligar_depois_tira_o_que_ja_estava_gravado(self):
         self.rodar()
-        r = self.rodar(config={"textos_individuais": False})  # a mesma entrada: pulada, mas o texto antigo sai
+        r = self.rodar(config={"individual_texts": False})  # a mesma entrada: pulada, mas o texto antigo sai
         self.assertTrue(r["fontes"]["entrada"]["pulada"])
         self.assertEqual(self.textos(), [(1, None, None), (2, None, None)])
         self.assertEqual(r["textos_desligados"], 2)
-        self.assertNotIn("textos_desligados", self.rodar(config={"textos_individuais": False}))  # nada mais a tirar
+        self.assertNotIn("textos_desligados", self.rodar(config={"individual_texts": False}))  # nada mais a tirar
 
     def test_a_descoberta_sintetica_tambem(self):
         job.rodar(sqlite.Adaptador({"arquivo": self.db, "texto_livre": "nao"}), em=EM, sintetico_sp="7:20",
-                  carregado_em=AGORA, config={"textos_individuais": False})
+                  carregado_em=AGORA, config={"individual_texts": False})
         n, com = self.consultar("SELECT COUNT(*), SUM(evidence IS NOT NULL OR rationale IS NOT NULL) "
                                 "FROM new_behavior_observation")[0]
         self.assertGreater(n, 0)
@@ -107,8 +107,8 @@ class Carga(unittest.TestCase):
     def test_a_chave_e_um_logico(self):
         for ruim in ("nao", 0, None, "false"):
             with self.subTest(ruim=ruim), self.assertRaises(ValueError):
-                job._config({"textos_individuais": ruim})
-        self.assertIs(job._config({"textos_individuais": False})["textos_individuais"], False)
+                job._config({"individual_texts": ruim})
+        self.assertIs(job._config({"individual_texts": False})["individual_texts"], False)
 
 
 class Consolidar(unittest.TestCase):
@@ -178,7 +178,7 @@ class Implantacao(unittest.TestCase):
         base = ["--catalogo", "c", "--schema", "s"]
         self.assertEqual(databricks_job._config(databricks_job.argumentos(base)), {})
         a = databricks_job.argumentos(base + ["--textos-individuais", "nao", "--idioma", "en"])
-        self.assertEqual(databricks_job._config(a), {"textos_individuais": False, "idioma": "en"})
+        self.assertEqual(databricks_job._config(a), {"individual_texts": False, "language": "en"})
         with self.assertRaises(SystemExit):
             databricks_job.argumentos(base + ["--textos-individuais", "talvez"])
 
@@ -198,31 +198,31 @@ class Implantacao(unittest.TestCase):
 
 class Idioma(unittest.TestCase):
     def test_a_chave_do_idioma(self):
-        self.assertEqual(job.PADROES["idioma"], "pt")
-        self.assertEqual(job._config({"idioma": "en"})["idioma"], "en")
+        self.assertEqual(job.PADROES["language"], "pt")
+        self.assertEqual(job._config({"language": "en"})["language"], "en")
         with self.assertRaises(ValueError):
-            job._config({"idioma": "fr"})
+            job._config({"language": "fr"})
 
     def test_o_en_cai_no_pt(self):
-        pt, en = textos.carregar("pt"), textos.carregar("en")
+        pt, en = textos.load("pt"), textos.load("en")
         self.assertTrue(pt)
         self.assertEqual(set(en), set(pt))  # a chave que falta no `en` vem do português
-        if not (textos.PASTA / "en.json").is_file():
+        if not (textos.DIR / "en.json").is_file():
             self.assertEqual(en, pt)
-        self.assertEqual(textos.texto("verificar.falhou", passo=2), "Verificação: parou no passo 2.")
+        self.assertEqual(textos.text("verificar.falhou", passo=2), "Verificação: parou no passo 2.")
         with self.assertRaises(KeyError):
-            textos.texto("nao.existe")
+            textos.text("nao.existe")
         with self.assertRaises(ValueError):
-            textos.carregar("fr")
+            textos.load("fr")
 
     def test_os_textos_sao_limpos(self):
         """Nenhum texto de saída leva dado, nome de ferramenta nem chave sem texto."""
         import mascara
-        m = mascara.Mascara()
-        for chave, valor in textos.carregar("pt").items():
+        m = mascara.Mask()
+        for chave, valor in textos.load("pt").items():
             with self.subTest(chave):
                 self.assertTrue(valor.strip())
-                self.assertEqual(m.texto(valor), valor)
+                self.assertEqual(m.text(valor), valor)
 
 
 if __name__ == "__main__":

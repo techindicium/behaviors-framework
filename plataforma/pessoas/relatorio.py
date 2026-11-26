@@ -81,28 +81,28 @@ def _marca(comp: dict) -> str:
 
 
 def relatorio_conversa(linhas: list[dict], catalogo: list[dict], numero: int) -> str:
-    """The report of one conversation, from its `consolidado-pessoa/1` rows (the conversation one and the occurrences).
+    """The report of one conversation, from its `person-consolidated/1` rows (the conversation one and the occurrences).
     Only confirmed occurrences appear."""
     cat = _por_nome(catalogo)
-    conversa = next((l for l in linhas if l.get("tipo") == "conversa"), {})
+    conversa = next((l for l in linhas if l.get("type") == "conversa"), {})
     saida = [f"## Conversa {int(numero)}", ""]
     if conversa:
-        saida += [f"- Dia: {conversa.get('dia')}; superfície: {conversa.get('superficie')}; com o BEP: "
-                  f"{conversa.get('contexto_bep')}; estado: {conversa.get('estado')}", ""]
-    ocs = sorted((l for l in linhas if l.get("tipo") == "ocorrencia" and l.get("confirmada")),
+        saida += [f"- Dia: {conversa.get('day')}; superfície: {conversa.get('surface')}; com o BEP: "
+                  f"{conversa.get('bep_context')}; estado: {conversa.get('status')}", ""]
+    ocs = sorted((l for l in linhas if l.get("type") == "ocorrencia" and l.get("confirmed")),
                  key=lambda l: (l["behavior"], l["n"]))
     if not ocs:
         saida.append("Nenhuma ocorrência confirmada.")
     for o in ocs:
         comp = cat.get(o["behavior"])
         titulo = comp.get("titulo_pt", o["behavior"]) if comp else o["behavior"]
-        linha = f"- **{titulo}**{_marca(comp) if comp else ''}: {PALAVRA[o['veredito']]}"
-        if o["veredito"] == "false" and comp:
-            texto = clausula(comp, o.get("clausula_id"))
-            linha += f" (o ponto do catálogo: {texto.rstrip('.')})" if texto else f" ({ponto(o.get('clausula_id'))})"
-        if o["veredito"] == "na" and o.get("motivo_na"):
-            linha += f" ({o['motivo_na']})"
-        if o.get("conduzida"):
+        linha = f"- **{titulo}**{_marca(comp) if comp else ''}: {PALAVRA[o['verdict']]}"
+        if o["verdict"] == "false" and comp:
+            texto = clausula(comp, o.get("clause_id"))
+            linha += f" (o ponto do catálogo: {texto.rstrip('.')})" if texto else f" ({ponto(o.get('clause_id'))})"
+        if o["verdict"] == "na" and o.get("na_reason"):
+            linha += f" ({o['na_reason']})"
+        if o.get("guided"):
             linha += "; conduzida pelo BEP, conta à parte"
         saida.append(linha + f". Prova: evento {o['ref']}.")
     return "\n".join(saida) + "\n"

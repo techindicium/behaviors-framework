@@ -6,12 +6,12 @@ It reads a real record (in the tests, a fictitious one) through the same interfa
 turn on, and the configuration stops there.
 
 **An assistant's telemetry may not carry the text by default.** The option that brings it belongs to the assistant,
-not to the core: it comes from the assistant profile (`opcoes_de_conteudo`, per side and per surface; `FORMATO.md`,
+not to the core: it comes from the assistant profile (`content_options`, per side and per surface; `FORMATO.md`,
 "Os perfis"), where the official sources also are. Without the option in the profile, the message only says the text
 still needs to be turned on in the telemetry.
 
 The output never carries conversation text or identity: only whether each side came, how many sessions were read, the
-options to turn on and the message (from `textos/<idioma>.json`, `telemetria.sonda.*`).
+options to turn on and the message (from `textos/<language>.json`, `telemetria.sonda.*`).
 """
 
 from __future__ import annotations
@@ -19,117 +19,118 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-_PESSOAS = Path(__file__).resolve().parents[1]
-_PLATAFORMA = _PESSOAS.parent
-for _p in (_PESSOAS, _PLATAFORMA):
+_PEOPLE = Path(__file__).resolve().parents[1]
+_PLATFORM = _PEOPLE.parent
+for _p in (_PEOPLE, _PLATFORM):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
 import contrato  # noqa: E402
 import textos  # noqa: E402
 
-ESQUEMA = "sonda-texto/1"
-MAXIMO_DE_SESSOES = 5
+SCHEMA = "text-probe/1"
+MAX_SESSIONS = 5
 
 
-def _lados(eventos: list) -> tuple[bool, bool]:
+def _sides(events: list) -> tuple[bool, bool]:
     """(the person's words came, the AI's answer came), only from the main assistant and with text."""
-    pessoa = any(e.get("tipo") == "mensagem_pessoa" and not e.get("agent_id") and str(e.get("texto") or "").strip()
-                 for e in eventos)
-    ia = any(e.get("tipo") == "mensagem_condutor" and not e.get("agent_id") and str(e.get("texto") or "").strip()
-             for e in eventos)
-    return pessoa, ia
+    person = any(e.get("type") == "mensagem_pessoa" and not e.get("agent_id") and str(e.get("text") or "").strip()
+                 for e in events)
+    ai = any(e.get("type") == "mensagem_condutor" and not e.get("agent_id") and str(e.get("text") or "").strip()
+             for e in events)
+    return person, ai
 
 
-def _opcoes(lado: str, superficie) -> list:
+def _options(side: str, surface) -> list:
     """The option that brings the side, by the assistant profile: the surface's one; a surface outside the profile
     gets those of all surfaces (in name order); with no option in the profile, none."""
-    por_sup = contrato.perfil("assistente")["opcoes_de_conteudo"][lado]
-    if superficie in por_sup:
-        return list(por_sup[superficie])
-    return [o for s in sorted(por_sup) for o in por_sup[s]]
+    by_surface = contrato.profile("assistant")["content_options"][side]
+    if surface in by_surface:
+        return list(by_surface[surface])
+    return [o for s in sorted(by_surface) for o in by_surface[s]]
 
 
-def resultado(pessoa: bool, ia: bool, sessoes: int, superficie=None, idioma: str = textos.PADRAO) -> dict:
+def result(person: bool, ai: bool, sessions: int, surface=None, language: str = textos.DEFAULT) -> dict:
     """The probe output from what was seen."""
-    ok = pessoa and ia
-    ligar = []
-    if sessoes and not pessoa:
-        ligar += _opcoes("fala_da_pessoa", superficie)
-    if sessoes and not ia:
-        ligar += [o for o in _opcoes("resposta_da_ia", superficie) if o not in ligar]
-    if not sessoes:
-        mensagem = textos.texto("telemetria.sonda.sem_sessao", idioma)
+    ok = person and ai
+    enable = []
+    if sessions and not person:
+        enable += _options("person_text", surface)
+    if sessions and not ai:
+        enable += [o for o in _options("assistant_text", surface) if o not in enable]
+    if not sessions:
+        message = textos.text("telemetria.sonda.sem_sessao", language)
     elif ok:
-        mensagem = textos.texto("telemetria.sonda.ok", idioma, sessoes=sessoes)
+        message = textos.text("telemetria.sonda.ok", language, sessoes=sessions)
     else:
-        faltam = [textos.texto(f"telemetria.sonda.{lado}", idioma)
-                  for lado, veio in (("fala_da_pessoa", pessoa), ("resposta_da_ia", ia)) if not veio]
-        mensagem = textos.texto("telemetria.sonda.falta", idioma, sessoes=sessoes,
-                                o_que=textos.texto("telemetria.sonda.e", idioma).join(faltam),
-                                ligar="; ".join(ligar) or textos.texto("telemetria.sonda.sem_opcao_no_perfil", idioma))
-    return {"esquema": ESQUEMA, "ok": ok, "fala_da_pessoa": pessoa, "resposta_da_ia": ia, "sessoes_lidas": sessoes,
-            "superficie": superficie, "ligar": ligar, "mensagem": mensagem}
+        # the text keys keep the Portuguese side names (`telemetria.sonda.fala_da_pessoa`)
+        missing = [textos.text(f"telemetria.sonda.{text_key}", language)
+                   for text_key, came in (("fala_da_pessoa", person), ("resposta_da_ia", ai)) if not came]
+        message = textos.text("telemetria.sonda.falta", language, sessoes=sessions,
+                              o_que=textos.text("telemetria.sonda.e", language).join(missing),
+                              ligar="; ".join(enable) or textos.text("telemetria.sonda.sem_opcao_no_perfil", language))
+    return {"schema": SCHEMA, "ok": ok, "person_text": person, "assistant_text": ai, "sessions_read": sessions,
+            "surface": surface, "enable": enable, "message": message}
 
 
-def sondar_conversa(buscada: dict, idioma: str = textos.PADRAO) -> dict:
+def probe_conversation(fetched: dict, language: str = textos.DEFAULT) -> dict:
     """The probe over an already fetched conversation (the result of `fetch_conversation`)."""
-    pessoa, ia = _lados(buscada.get("events") or [])
-    sup = ((buscada.get("header") or {}).get("chave") or {}).get("superficie")
-    return resultado(pessoa, ia, 1, sup, idioma)
+    person, ai = _sides(fetched.get("events") or [])
+    surface_ = ((fetched.get("header") or {}).get("key") or {}).get("surface")
+    return result(person, ai, 1, surface_, language)
 
 
-def sondar_registros(registros: list, sessao: str, inicio, fim, superficie=None,
-                     idioma: str = textos.PADRAO) -> dict:
+def probe_records(records: list, session: str, start, end, surface=None,
+                  language: str = textos.DEFAULT) -> dict:
     """The probe over records that the person configuring pasted or exported (in the adapter contract)."""
     from monitoramento import interface
 
-    class _Lista(interface.MonitoringSource):
+    class _List(interface.MonitoringSource):
         name = "sonda"
 
         def fetch_records(self, *_a):
-            return registros
+            return records
 
-    return sondar_conversa(interface.fetch_conversation(_Lista(), sessao, inicio, fim, superficie), idioma)
+    return probe_conversation(interface.fetch_conversation(_List(), session, start, end, surface), language)
 
 
-def sondar(monitor, identidade, inicio, fim, idioma: str = textos.PADRAO,
-           maximo: int = MAXIMO_DE_SESSOES, desde=None) -> dict:
-    """The probe through the configured source: lists the person's sessions in the window and reads up to `maximo`,
+def probe(monitor, identity, start, end, language: str = textos.DEFAULT,
+          maximum: int = MAX_SESSIONS, since=None) -> dict:
+    """The probe through the configured source: lists the person's sessions in the window and reads up to `maximum`,
     from the most recent backwards, until it finds one with both sides. The person is the one configuring (or a
     volunteer), never someone outside the registry.
 
-    Phase 7 review, the same scope as the collection: `identidade` is one identity or the list of them (the main one
-    and the others in the registry; each session counts once), and with `desde` (the start of the person's
+    Phase 7 review, the same scope as the collection: `identity` is one identity or the list of them (the main one
+    and the others in the registry; each session counts once), and with `since` (the start of the person's
     observation) a session that starts before it, or with no readable start, is not read."""
     from monitoramento import interface
-    ini, fi = interface.parse_time(inicio, "início da janela"), interface.parse_time(fim, "fim da janela")
-    identidades = [identidade] if isinstance(identidade, str) else list(identidade or [])
-    sessoes, vistas = [], set()
-    for i in identidades:
-        for s in monitor.list_user_sessions(i, ini, fi):
+    start_dt, end_dt = interface.parse_time(start, "início da janela"), interface.parse_time(end, "fim da janela")
+    identities = [identity] if isinstance(identity, str) else list(identity or [])
+    sessions, seen = [], set()
+    for i in identities:
+        for s in monitor.list_user_sessions(i, start_dt, end_dt):
             if not isinstance(s, dict) or not isinstance(s.get("session"), str) or not s.get("identity") \
-                    or s["session"] in vistas:
+                    or s["session"] in seen:
                 continue
-            if desde is not None:
-                comeco, marco = contrato.instante_utc(s.get("start")), contrato.instante_utc(desde)
-                if comeco is None or marco is None or comeco < marco:
+            if since is not None:
+                begin, cutoff = contrato.utc_instant(s.get("start")), contrato.utc_instant(since)
+                if begin is None or cutoff is None or begin < cutoff:
                     continue
-            vistas.add(s["session"])
-            sessoes.append(s)
-    sessoes.sort(key=lambda s: str(s.get("end") or s.get("start") or ""), reverse=True)
-    pessoa = ia = False
-    lidas, sup = 0, None
-    for s in sessoes[:maximo]:
-        s_ini = interface.parse_time(s["start"], "início da sessão") if s.get("start") else ini
-        s_fim = interface.parse_time(s["end"], "fim da sessão") if s.get("end") else fi
-        buscada = interface.fetch_conversation(monitor, s["session"], min(ini, s_ini), max(fi, s_fim),
+            seen.add(s["session"])
+            sessions.append(s)
+    sessions.sort(key=lambda s: str(s.get("end") or s.get("start") or ""), reverse=True)
+    person = ai = False
+    read_count, surface_ = 0, None
+    for s in sessions[:maximum]:
+        s_start = interface.parse_time(s["start"], "início da sessão") if s.get("start") else start_dt
+        s_end = interface.parse_time(s["end"], "fim da sessão") if s.get("end") else end_dt
+        fetched = interface.fetch_conversation(monitor, s["session"], min(start_dt, s_start), max(end_dt, s_end),
                                                s.get("surface"))
-        lidas += 1
-        p, i = _lados(buscada["events"])
-        sup = sup or (buscada["header"]["chave"] or {}).get("superficie")
-        pessoa, ia = pessoa or p, ia or i
+        read_count += 1
+        p, i = _sides(fetched["events"])
+        surface_ = surface_ or (fetched["header"]["key"] or {}).get("surface")
+        person, ai = person or p, ai or i
         if p and i:
-            pessoa = ia = True
+            person = ai = True
             break
-    return resultado(pessoa, ia, lidas, sup, idioma)
+    return result(person, ai, read_count, surface_, language)

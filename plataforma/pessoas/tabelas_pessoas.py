@@ -18,7 +18,7 @@ The module has the tables, the semantics reader and its adapters, and does not i
   verdict, the side and the discovery statuses). The consolidated data and the restricted state keep the contract's
   names; the switch happens here (`linhas_da_carga`) and in the discovery publication.
 
-**Rejected rows** (E1 of 7a): a consolidated line that does not pass `contrato.validar_consolidado` does not get in;
+**Rejected rows** (E1 of 7a): a consolidated line that does not pass `contrato.validate_consolidated` does not get in;
 it goes to `load_rejected` with a **closed reason value** (`MOTIVOS`), never the validator's message, which may carry
 the name of a key with text. An occurrence of a rejected conversation is rejected too (`conversa_recusada`).
 
@@ -198,12 +198,12 @@ TABELAS = {
 # D117 and D118: the tables with the two texts (`evidence`, `rationale`), which expire by `retencao.textos_dias`
 TABELAS_COM_TEXTO = ("person_behavior_observation", "new_behavior_observation")
 CAMPOS_DE_TEXTO = ("evidence", "rationale")
-# the `textos_individuais` key turned off (phase 5): `limpar_textos` with this day reaches every row
+# the `individual_texts` key turned off (phase 5): `limpar_textos` with this day reaches every row
 TODOS_OS_TEXTOS = "9999-12-31"
 
 
 def sem_textos(linhas: list[dict]) -> int:
-    """The `textos_individuais` key turned off: each row's `evidence` and `rationale` come out null. Changes the
+    """The `individual_texts` key turned off: each row's `evidence` and `rationale` come out null. Changes the
     rows and returns how many texts it removed (the count only)."""
     n = 0
     for l in linhas:
@@ -255,7 +255,7 @@ ETAPAS_CUSTO = ("juiz", "segunda_leitura", "descoberta")
 # B5: a deletion request that started, did not finish and left the roster (the count in the summary; the job fails)
 EXCLUSAO_INCOMPLETA = "exclusao_incompleta"
 
-# E1: the closed reason values. Each `validar_consolidado` message becomes one of them by the fixed piece of text;
+# E1: the closed reason values. Each `validate_consolidated` message becomes one of them by the fixed piece of text;
 # one that no piece recognizes becomes `outro`. The value and the key name never go to the table.
 MOTIVOS = ("nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da_lista", "falta_campo",
            "fora_do_formato", "conversa_repetida", "sem_conversa", "pessoa_diferente", "ocorrencia_repetida",
@@ -267,9 +267,9 @@ MOTIVOS = ("nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da
 # `identidade_diferente` (F2 of 7a in 3a): the header of the fetched conversation names another owner; the conversation
 # is left out.
 # `antes_do_inicio` (F1-b): the start in the fetched header is before the person's observation start (the roster's
-# `desde`, when there is one); the conversation is left out.
+# `since`, when there is one); the conversation is left out.
 # `data_ilegivel` (3b): the start of the session or of the header is missing or does not read as an instant, with
-# `desde` given; the conversation is left out.
+# `since` given; the conversation is left out.
 # `fora_do_cadastro` (3b): with a roster, the conversation of someone not in it, or who asked for deletion; its
 # occurrences, `conversa_recusada`
 _MOTIVO_DA_MENSAGEM = (
@@ -304,7 +304,7 @@ def tabelas_da_consulta(tabelas) -> list[str]:
 
 
 def codigo_do_motivo(mensagem: str) -> str:
-    """The closed reason value of a `validar_consolidado` message (E1)."""
+    """The closed reason value of a `validate_consolidated` message (E1)."""
     for pedaco, codigo in _MOTIVO_DA_MENSAGEM:
         if pedaco in mensagem:
             return codigo
@@ -329,35 +329,35 @@ def marca_de(conteudo: bytes) -> str:
 
 def _recusas(linhas: list[dict], dimensao_de: dict[str, str], no_cadastro: dict | None = None) -> dict[int, str]:
     """{line number (from 1): reason value} of the rejected lines:
-    - those that `validar_consolidado` rejects;
+    - those that `validate_consolidated` rejects;
     - the whole repeated conversation (C2): the validator rejects the second line, and the first goes too;
     - an occurrence of a rejected conversation (`conversa_recusada`);
     - an occurrence whose (behavior, dimension) pair is not in the load's catalog (C3, `behavior_fora_do_catalogo`):
       `behavior` is the only text column without a closed list in the contract."""
     recusa: dict[int, str] = {}
-    for erro in contrato.validar_consolidado(linhas):
+    for erro in contrato.validate_consolidated(linhas):
         m = _LINHA.match(erro)
         if m:
             recusa.setdefault(int(m.group(1)), codigo_do_motivo(erro))
 
     def conversa(l):
-        return isinstance(l, dict) and l.get("tipo") == "conversa"
+        return isinstance(l, dict) and l.get("type") == "conversa"
 
-    repetidas = {l.get("conversa_id") for i, l in enumerate(linhas, 1)
+    repetidas = {l.get("conversation_id") for i, l in enumerate(linhas, 1)
                  if conversa(l) and recusa.get(i) == "conversa_repetida"}
     for i, l in enumerate(linhas, 1):
-        if i not in recusa and conversa(l) and l.get("conversa_id") in repetidas:
+        if i not in recusa and conversa(l) and l.get("conversation_id") in repetidas:
             recusa[i] = "conversa_repetida"
         # 3b: with a roster, only the conversation of someone in it gets in (with no deletion request)
-        elif i not in recusa and conversa(l) and no_cadastro is not None and l.get("pessoa_id") not in no_cadastro:
+        elif i not in recusa and conversa(l) and no_cadastro is not None and l.get("person_id") not in no_cadastro:
             recusa[i] = "fora_do_cadastro"
-    ruins ={l.get("conversa_id") for i, l in enumerate(linhas, 1) if i in recusa and conversa(l)}
+    ruins ={l.get("conversation_id") for i, l in enumerate(linhas, 1) if i in recusa and conversa(l)}
     for i, l in enumerate(linhas, 1):
-        if i in recusa or not isinstance(l, dict) or l.get("tipo") != "ocorrencia":
+        if i in recusa or not isinstance(l, dict) or l.get("type") != "ocorrencia":
             continue
-        if l.get("conversa_id") in ruins:
+        if l.get("conversation_id") in ruins:
             recusa[i] = "conversa_recusada"
-        elif dimensao_de.get(l.get("behavior")) != l.get("dimensao"):
+        elif dimensao_de.get(l.get("behavior")) != l.get("dimension"):
             recusa[i] = "behavior_fora_do_catalogo"
     return recusa
 
@@ -365,49 +365,49 @@ def _recusas(linhas: list[dict], dimensao_de: dict[str, str], no_cadastro: dict 
 def linhas_da_carga(consolidado: list, carregado_em: str, catalogo, fonte: str | None = None,
                     no_cadastro: dict | None = None) -> tuple[dict[str, list[dict]], list[dict]]:
     """({lógico: linhas} of `person`, `judged_conversation` and `person_behavior_observation`, [{line, reason}]) of a
-    `consolidado-pessoa/1`. Only a confirmed occurrence goes to `person_behavior_observation`; an unconfirmed one is
+    `person-consolidated/1`. Only a confirmed occurrence goes to `person_behavior_observation`; an unconfirmed one is
     dropped silently (it is not an error). The catalog goes in separately (`job.py`); here, `catalogo` (the list from
     `catalogo.carregar`) only checks the behavior of each occurrence (C3). `fonte` goes to
     `judged_conversation.load_source`: the source replaces what it brought before (C1). Here the consolidated data
-    (with the contract's names, in Portuguese) becomes the table rows (with the names in English).
+    (with the contract's names) becomes the table rows (with the table names).
 
     `no_cadastro` ({pessoa_id: time_id}, 3b) is the roster: the conversation of someone not in it is rejected
     (`fora_do_cadastro`, with no value), the team comes from it, and `person` comes out empty (the roster is what
     writes the person). The consolidated `aceite_ref`, when present, is ignored: the module has no consent."""
     recusa = _recusas(consolidado, {c["name"]: c["dimensao"] for c in catalogo}, no_cadastro)
-    conversas = {l["conversa_id"]: l for i, l in enumerate(consolidado, 1)
-                 if i not in recusa and l["tipo"] == "conversa"}
+    conversas = {l["conversation_id"]: l for i, l in enumerate(consolidado, 1)
+                 if i not in recusa and l["type"] == "conversa"}
     pessoas: dict[str, dict] = {}
     julgadas, ocorrencias = [], []
     for c in conversas.values():
-        sint = c["fonte_tipo"] == "sintetico"
+        sint = c["source_type"] == "sintetico"
         if no_cadastro is not None:
-            time_id = no_cadastro[c["pessoa_id"]]
+            time_id = no_cadastro[c["person_id"]]
         else:
-            time_id = time_ficticio(c["pessoa_id"]) if sint else None
+            time_id = time_ficticio(c["person_id"]) if sint else None
         # the phase 1 sources, without a roster: the person gets in without the observation start
-        pessoas[c["pessoa_id"]] = {"person_id": c["pessoa_id"], "team_id": time_id, "observed_since": None,
+        pessoas[c["person_id"]] = {"person_id": c["person_id"], "team_id": time_id, "observed_since": None,
                                    "roster_origin": "sintetico" if sint else "teste_r2",
                                    "updated_at": carregado_em}
         julgadas.append({
-            "conversation_id": c["conversa_id"], "person_id": c["pessoa_id"], "team_id_at_time": time_id,
-            "source_type": c["fonte_tipo"], "adapter": c.get("adaptador"), "surface": c["superficie"],
-            "bep_context": c["contexto_bep"], "rung": c["degrau"], "source_level": c.get("nivel_fonte"),
-            "day": c["dia"], "language": c.get("idioma"), "status": c["estado"], "events": c["eventos"],
-            "triggered_dimensions": ",".join(c["dimensoes_com_gatilho"]), "judges": c["juizes"],
-            "judged_at": c["julgado_em"], "judge_version": c["versao_juiz"], "catalog_version": c["versao_catalogo"],
+            "conversation_id": c["conversation_id"], "person_id": c["person_id"], "team_id_at_time": time_id,
+            "source_type": c["source_type"], "adapter": c.get("adapter"), "surface": c["surface"],
+            "bep_context": c["bep_context"], "rung": c["rung"], "source_level": c.get("source_level"),
+            "day": c["day"], "language": c.get("language"), "status": c["status"], "events": c["events"],
+            "triggered_dimensions": ",".join(c["triggered_dimensions"]), "judges": c["judges"],
+            "judged_at": c["judged_at"], "judge_version": c["judge_version"], "catalog_version": c["catalog_version"],
             "load_source": fonte, "loaded_at": carregado_em})
     for i, o in enumerate(consolidado, 1):
-        if i in recusa or o["tipo"] != "ocorrencia" or not o["confirmada"]:
+        if i in recusa or o["type"] != "ocorrencia" or not o["confirmed"]:
             continue
-        c = pessoas[o["pessoa_id"]]
+        c = pessoas[o["person_id"]]
         ocorrencias.append({
-            "conversation_id": o["conversa_id"], "behavior": o["behavior"], "n": o["n"], "person_id": o["pessoa_id"],
-            "team_id_at_time": c["team_id"], "day": conversas[o["conversa_id"]]["dia"], "dimension": o["dimensao"],
-            "verdict": VEREDITO_DA_TABELA[o["veredito"]], "na_reason": o.get("motivo_na"),
-            "clause_id": o.get("clausula_id"), "event_ref": o["ref"], "step": o["etapa"], "guided": o["conduzida"],
-            "judged_by": o.get("julgado_por"), "evidence": o.get("evidencia"),
-            "rationale": o.get("justificativa"), "loaded_at": carregado_em})
+            "conversation_id": o["conversation_id"], "behavior": o["behavior"], "n": o["n"], "person_id": o["person_id"],
+            "team_id_at_time": c["team_id"], "day": conversas[o["conversation_id"]]["day"], "dimension": o["dimension"],
+            "verdict": VEREDITO_DA_TABELA[o["verdict"]], "na_reason": o.get("na_reason"),
+            "clause_id": o.get("clause_id"), "event_ref": o["ref"], "step": o["step"], "guided": o["guided"],
+            "judged_by": o.get("judged_by"), "evidence": o.get("evidence"),
+            "rationale": o.get("rationale"), "loaded_at": carregado_em})
     if no_cadastro is not None:
         pessoas = {}
     dados = {"person": sorted(pessoas.values(), key=lambda p: p["person_id"]), "judged_conversation": julgadas,
@@ -433,11 +433,11 @@ class Destino:
         """The estimate of when the history stops having the rows deleted at `executado_em`: the instant itself, without
         history; with it, the instant plus the retention plus one day, if the load runs every day. The proof is
         `purge_confirmed_at`."""
-        agora = contrato.instante_utc(executado_em)
+        agora = contrato.utc_instant(executado_em)
         if not self.guarda_historico:
-            return contrato.texto_utc(agora)
+            return contrato.utc_text(agora)
         horas = self.retencao_historico_horas if horas is None else horas
-        return contrato.texto_utc(agora + timedelta(hours=horas + 24))
+        return contrato.utc_text(agora + timedelta(hours=horas + 24))
 
     def limpar_historico(self, tabelas) -> None:
         """Purges the tables' history, with the platform's retention. Without history, nothing."""
@@ -468,9 +468,9 @@ class Destino:
         tabelas = sorted({t for p in pendentes for t in str(p["affected_tables"] or "").split(",") if t})
         self.limpar_historico(tabelas)
         horas = self.retencao_horas(tabelas)
-        limite = contrato.instante_utc(agora) - timedelta(hours=horas)
+        limite = contrato.utc_instant(agora) - timedelta(hours=horas)
         prontos = sorted(p["request_id"] for p in pendentes if p.get("rows_deleted_at")
-                         and contrato.instante_utc(p["rows_deleted_at"]) <= limite)
+                         and contrato.utc_instant(p["rows_deleted_at"]) <= limite)
         if prontos:
             self.confirmar_expurgo(prontos, agora)
         resumo = {"pendentes": len(pendentes) - len(prontos), "confirmados": len(prontos), "retencao_horas": horas}

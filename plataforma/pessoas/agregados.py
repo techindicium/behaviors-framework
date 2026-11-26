@@ -208,7 +208,7 @@ def _pratica(recortes, ocorrencias, catalogo, inicio, fim, base) -> list[dict]:
                                               o["verdict"] == "practiced"))
     itens = [("comportamento", c["name"], [c["name"]] if c["estado"] == "medido" else [], c["estado"], [c["name"]])
              for c in catalogo]
-    for d in contrato.DIMENSOES:
+    for d in contrato.DIMENSIONS:
         dela = [c["name"] for c in catalogo if c["dimensao"] == d]
         medidos = [c["name"] for c in catalogo if c["dimensao"] == d and c["estado"] == "medido"]
         itens.append(("dimensao", d, medidos, "medido" if medidos else "em_calibracao", dela))
@@ -451,7 +451,7 @@ def _frente_ok(f, nomes) -> bool:
         inicio, fim = date.fromisoformat(f["inicio"]), date.fromisoformat(f["fim"])
     except (TypeError, ValueError):
         return False
-    alvo_ok = {"dimensao": f["alvo"] in contrato.DIMENSOES, "comportamento": f["alvo"] in nomes,
+    alvo_ok = {"dimensao": f["alvo"] in contrato.DIMENSIONS, "comportamento": f["alvo"] in nomes,
                "nenhum": f["alvo"] is None}.get(f["alvo_tipo"], False)
     times = f["times"]
     return (isinstance(f["frente_id"], str) and bool(_ID.fullmatch(f["frente_id"])) and f["tipo"] in TIPOS_FRENTE

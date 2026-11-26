@@ -6,7 +6,7 @@ the tool.
 
 What it does: it receives the Claude session id, the time window and, if known, the surface; it asks the monitoring
 tool, through an adapter, for the telemetry records of that conversation; and it returns the conversation events in
-the F1 `conversa/1` format (`ferramentas/juiz_medidor/FORMATO.md`, branch `juiz-medidor`), the source level (N1 to
+the F1 `conversation/1` format (`ferramentas/juiz_medidor/FORMATO.md`, branch `juiz-medidor`), the source level (N1 to
 N3, as there) and what was missing. It never invents an event: each event carries in `fonte.uuid` the `ref` of the
 record it came from.
 
@@ -168,15 +168,15 @@ def fetch_conversation(source: MonitoringSource, claude_session: str, start, end
     `cowork`).
 
     Output (dict, schema `monitoring-conversation/1`):
-      - `header`: line 1 of the F1 `conversa/1` (`ferramentas/juiz_medidor/FORMATO.md`), with the D53 key;
-      - `events`: the `conversa/1` events, in conversation order;
+      - `header`: line 1 of the F1 `conversation/1` (`ferramentas/juiz_medidor/FORMATO.md`), with the D53 key;
+      - `events`: the `conversation/1` events, in conversation order;
       - `level`: None (nothing found), "N1", "N2" or "N3" (the same as `header.chave.nivel_fonte`);
       - `missing`: the same `header.faltou`, `[{codigo, quantos, de, detalhe}]`, with the codes from the closed list
         of the FORMATO (`sem_conteudo`, `sem_subagentes`, `resposta_do_widget_ausente`, `fala_cortada`...); the level
         comes only from them (`telemetria.level_from_missing`). Outside the FORMATO, only here: `nada_na_janela`,
         with level None;
       - `requested_window` {start, end}, `adapter` and `records` {read, used, outside_window, ignored}.
-    `to_jsonl` writes this as the `conversa/1` file.
+    `to_jsonl` writes this as the `conversation/1` file.
     """
     if not isinstance(claude_session, str) or not VALID_SESSION.fullmatch(claude_session):
         raise ValueError("id da sessão do Claude vazio ou fora do formato")
@@ -194,19 +194,19 @@ def fetch_conversation(source: MonitoringSource, claude_session: str, start, end
     name = str(source.name or "")
     body = telemetria.build(records, claude_session, start_utc, end_utc, surface, name)
     return {"schema": SCHEMA, "header": body["header"], "events": body["events"],
-            "level": body["header"]["chave"]["nivel_fonte"], "missing": body["missing"],
+            "level": body["header"]["key"]["source_level"], "missing": body["missing"],
             "requested_window": {"start": iso_time(start_utc), "end": iso_time(end_utc)}, "adapter": name,
             "records": body["records"]}
 
 
 def to_jsonl(result: dict) -> bytes:
-    """The `conversa/1` file: the header on line 1 and one event per line, UTF-8, LF line endings (bytes, so the line
-    ending does not depend on the system). Without a level (nothing found) or without a surface, refuses: `conversa/1`
+    """The `conversation/1` file: the header on line 1 and one event per line, UTF-8, LF line endings (bytes, so the line
+    ending does not depend on the system). Without a level (nothing found) or without a surface, refuses: `conversation/1`
     requires both in the key, and an empty file would pass for a conversation with nothing to judge."""
-    key = result["header"]["chave"]
-    if key.get("nivel_fonte") is None or not result["events"]:
-        raise ValueError("nada achado na janela, ou nenhum evento: conversa sem eventos não é conversa/1")
-    if key.get("superficie") not in SURFACES:
+    key = result["header"]["key"]
+    if key.get("source_level") is None or not result["events"]:
+        raise ValueError("nada achado na janela, ou nenhum evento: conversa sem eventos não é conversation/1")
+    if key.get("surface") not in SURFACES:
         raise ValueError("superfície desconhecida: diga a superfície na busca")
     import json
     lines = [result["header"], *result["events"]]

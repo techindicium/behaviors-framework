@@ -20,7 +20,7 @@ session.
 - **3b:** `--restrito` (the restricted storage volume; empty leaves retention and conversations out),
   `--retencao-historico-horas` (the Installation history retention; the larger of it and the table's applies),
   `--teto-por-pessoa`, `--orcamento-conversas` and `--rejulgar`.
-- **Phase 3, the collection:** `--cadastro` (the JSON of the people list in a volume, `cadastro.AdaptadorArquivo`) and
+- **Phase 3, the collection:** `--cadastro` (the JSON of the people list in a volume, `cadastro.FileRoster`) and
   `--telemetria` (the JSON of the telemetry configuration in a volume: the adapter, the parameters and, for the generic
   one, the mapping; `fontes/configuracao.py`). With both, the job lists the sessions of those in the registry and
   fetches only those; telemetry without the registry does not turn on. The salt comes from the vault
@@ -96,7 +96,7 @@ def argumentos(argv=None):
     # phase 5 review: the Installation forbidden terms (`termos-proibidos/1`, in a volume, outside git), which go to the
     # discovery (`config['descoberta']`); empty leaves only the team codes. Deployment variable
     p.add_argument("--termos-proibidos", default="")
-    # phase 7 review: the copy of the local list (`mascara.lista_local`) in a volume, outside git; it goes to the mask
+    # phase 7 review: the copy of the local list (`mask.local_list`) in a volume, outside git; it goes to the mask
     # (the names) and to the collection leftover check (`config['nomes']` and `config['proibidos']`). Deployment variable
     p.add_argument("--lista-local", default="")
     # 3b: the restricted storage (a volume), the history retention the Installation reports, the cap and the budget
@@ -153,9 +153,9 @@ def _config(a) -> dict:
     """The `job.rodar` configuration with what came in the parameters; what did not come stays at the job default."""
     c = {}
     if getattr(a, "textos_individuais", "sim") == "nao":
-        c["textos_individuais"] = False
+        c["individual_texts"] = False
     if getattr(a, "idioma", "pt") != "pt":
-        c["idioma"] = a.idioma
+        c["language"] = a.idioma
     if a.teto_por_pessoa is not None:
         c["teto_por_pessoa"] = a.teto_por_pessoa
     if a.orcamento_conversas is not None:
@@ -222,8 +222,8 @@ def ligar_pratica(a, ler_segredo) -> tuple[dict | None, str | None, bytes | None
 def ligar_coleta(a) -> tuple:
     """Phase 3: (the registry, the telemetry configuration), each None when the parameter comes empty. Telemetry
     without the registry does not turn on: without it, no one is in scope (`ValueError`, before reading)."""
-    cadastro = cadastro_mod.AdaptadorArquivo(a.cadastro) if getattr(a, "cadastro", "") else None
-    telemetria = configuracao.ler(a.telemetria) if getattr(a, "telemetria", "") else None
+    cadastro = cadastro_mod.FileRoster(a.cadastro) if getattr(a, "cadastro", "") else None
+    telemetria = configuracao.read(a.telemetria) if getattr(a, "telemetria", "") else None
     if telemetria is not None and cadastro is None:
         raise ValueError("a telemetria precisa do cadastro: sem ele, ninguém está no escopo")
     return cadastro, telemetria
@@ -275,14 +275,14 @@ def rodar(a, executor, ler_segredo=None) -> dict:
     except Exception as e:  # the text may carry the path or a term: only the type
         return {"falha": f"ler os termos: {type(e).__name__}"}
     try:
-        lista = configuracao.ler_lista_local(a.lista_local) if getattr(a, "lista_local", "") else None
+        lista = configuracao.read_local_list(a.lista_local) if getattr(a, "lista_local", "") else None
     except Exception as e:  # the text may carry the path or a list value: only the type
         return {"falha": f"ler a lista local: {type(e).__name__}"}
     config = _config(a)
     if termos:
         config["descoberta"] = {"termos_proibidos": termos}
     if lista is not None:
-        config["nomes"], config["proibidos"] = lista["nomes"], lista
+        config["nomes"], config["proibidos"] = lista["names"], lista
     try:
         pratica, token, sal = ligar_pratica(a, ler_segredo)
     except Exception as e:  # the text may carry the path or a vault value: only the type
@@ -294,7 +294,7 @@ def rodar(a, executor, ler_segredo=None) -> dict:
     except Exception as e:  # the text may carry the path or a vault value: only the type
         return {"falha": f"ligar a coleta: {type(e).__name__}"}
     if telemetria is not None:
-        config["telemetria"] = telemetria
+        config["telemetry"] = telemetria
     try:
         conf_modelo, credencial, var_modelo = ligar_modelo(a, ler_segredo)
     except Exception as e:  # the text may carry the path or a vault value: only the type

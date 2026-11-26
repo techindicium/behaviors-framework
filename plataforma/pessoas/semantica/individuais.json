@@ -31,7 +31,7 @@
       "en": null
      },
      "formato": "64 caracteres hexadecimais",
-     "de_onde": "consolidado-pessoa/1: person_id, ou cadastro.pessoas"
+     "de_onde": "person-consolidated/1: person_id, ou cadastro.pessoas"
     },
     "team_id": {
      "descricao": {
@@ -118,7 +118,7 @@
       "en": null
      },
      "formato": "64 caracteres hexadecimais",
-     "de_onde": "consolidado-pessoa/1: conversation_id"
+     "de_onde": "person-consolidated/1: conversation_id"
     },
     "person_id": {
      "descricao": {
@@ -126,7 +126,7 @@
       "en": null
      },
      "formato": "64 caracteres hexadecimais",
-     "de_onde": "consolidado-pessoa/1: person_id"
+     "de_onde": "person-consolidated/1: person_id"
     },
     "team_id_at_time": {
      "descricao": {
@@ -148,7 +148,7 @@
       "vereditos_prontos",
       "sintetico"
      ],
-     "de_onde": "consolidado-pessoa/1: source_type"
+     "de_onde": "person-consolidated/1: source_type"
     },
     "adapter": {
      "descricao": {
@@ -161,7 +161,7 @@
       "sintetico",
       "telemetria"
      ],
-     "de_onde": "consolidado-pessoa/1: adaptador"
+     "de_onde": "person-consolidated/1: adaptador"
     },
     "surface": {
      "descricao": {
@@ -177,7 +177,7 @@
       "outra",
       "sintetico"
      ],
-     "de_onde": "consolidado-pessoa/1: superficie"
+     "de_onde": "person-consolidated/1: superficie"
     },
     "bep_context": {
      "descricao": {
@@ -190,7 +190,7 @@
       "nao",
       "desconhecido"
      ],
-     "de_onde": "consolidado-pessoa/1: bep_context"
+     "de_onde": "person-consolidated/1: bep_context"
     },
     "rung": {
      "descricao": {
@@ -198,7 +198,7 @@
       "en": null
      },
      "formato": "inteiro a partir de 1, ou nulo",
-     "de_onde": "consolidado-pessoa/1: degrau"
+     "de_onde": "person-consolidated/1: degrau"
     },
     "source_level": {
      "descricao": {
@@ -212,7 +212,7 @@
       "N2",
       "N3"
      ],
-     "de_onde": "consolidado-pessoa/1: source_level"
+     "de_onde": "person-consolidated/1: source_level"
     },
     "day": {
      "descricao": {
@@ -220,7 +220,7 @@
       "en": null
      },
      "formato": "data",
-     "de_onde": "consolidado-pessoa/1: dia"
+     "de_onde": "person-consolidated/1: dia"
     },
     "language": {
      "descricao": {
@@ -233,7 +233,7 @@
       "en",
       "outro"
      ],
-     "de_onde": "consolidado-pessoa/1: idioma"
+     "de_onde": "person-consolidated/1: idioma"
     },
     "status": {
      "descricao": {
@@ -246,7 +246,7 @@
       "nao_confiavel",
       "erro"
      ],
-     "de_onde": "consolidado-pessoa/1: estado"
+     "de_onde": "person-consolidated/1: estado"
     },
     "events": {
      "descricao": {
@@ -254,7 +254,7 @@
       "en": null
      },
      "formato": "inteiro",
-     "de_onde": "consolidado-pessoa/1: eventos"
+     "de_onde": "person-consolidated/1: eventos"
     },
     "triggered_dimensions": {
      "descricao": {
@@ -268,7 +268,7 @@
       "verificar",
       "responder"
      ],
-     "de_onde": "consolidado-pessoa/1: triggered_dimensions"
+     "de_onde": "person-consolidated/1: triggered_dimensions"
     },
     "judges": {
      "descricao": {
@@ -280,7 +280,7 @@
       "1",
       "4"
      ],
-     "de_onde": "consolidado-pessoa/1: juizes"
+     "de_onde": "person-consolidated/1: juizes"
     },
     "judged_at": {
      "descricao": {
@@ -288,7 +288,7 @@
       "en": null
      },
      "formato": "data e hora UTC",
-     "de_onde": "consolidado-pessoa/1: judged_at"
+     "de_onde": "person-consolidated/1: judged_at"
     },
     "judge_version": {
      "descricao": {
@@ -296,7 +296,7 @@
       "en": null
      },
      "formato": "texto (<prefixo>-<versão>)",
-     "de_onde": "consolidado-pessoa/1: judge_version"
+     "de_onde": "person-consolidated/1: judge_version"
     },
     "catalog_version": {
      "descricao": {
@@ -304,7 +304,7 @@
       "en": null
      },
      "formato": "12 caracteres hexadecimais",
-     "de_onde": "consolidado-pessoa/1: catalog_version"
+     "de_onde": "person-consolidated/1: catalog_version"
     },
     "load_source": {
      "descricao": {
@@ -399,7 +399,7 @@
       "en": null
      },
      "formato": "64 caracteres hexadecimais",
-     "de_onde": "consolidado-pessoa/1: conversation_id"
+     "de_onde": "person-consolidated/1: conversation_id"
     },
     "behavior": {
      "descricao": {
@@ -407,7 +407,7 @@
       "en": null
      },
      "formato": "texto (pessoa-...)",
-     "de_onde": "consolidado-pessoa/1: behavior"
+     "de_onde": "person-consolidated/1: behavior"
     },
     "n": {
      "descricao": {
@@ -415,7 +415,7 @@
       "en": null
      },
      "formato": "inteiro a partir de 1",
-     "de_onde": "consolidado-pessoa/1: n"
+     "de_onde": "person-consolidated/1: n"
     },
     "person_id": {
      "descricao": {
@@ -423,7 +423,7 @@
       "en": null
      },
      "formato": "64 caracteres hexadecimais",
-     "de_onde": "consolidado-pessoa/1: person_id"
+     "de_onde": "person-consolidated/1: person_id"
     },
     "team_id_at_time": {
      "descricao": {
@@ -439,7 +439,7 @@
       "en": null
      },
      "formato": "data",
-     "de_onde": "consolidado-pessoa/1: dia, da linha da conversa"
+     "de_onde": "person-consolidated/1: dia, da linha da conversa"
     },
     "dimension": {
      "descricao": {
@@ -453,7 +453,7 @@
       "verificar",
       "responder"
      ],
-     "de_onde": "consolidado-pessoa/1: dimensao"
+     "de_onde": "person-consolidated/1: dimensao"
     },
     "verdict": {
      "descricao": {
@@ -466,7 +466,7 @@
       "oportunidade",
       "na"
      ],
-     "de_onde": "consolidado-pessoa/1: veredito (true, false, na)"
+     "de_onde": "person-consolidated/1: veredito (true, false, na)"
     },
     "na_reason": {
      "descricao": {
@@ -481,7 +481,7 @@
       "nao_julgavel",
       "desacordo"
      ],
-     "de_onde": "consolidado-pessoa/1: na_reason"
+     "de_onde": "person-consolidated/1: na_reason"
     },
     "clause_id": {
      "descricao": {
@@ -489,7 +489,7 @@
       "en": null
      },
      "formato": "texto (secao:n) ou nulo",
-     "de_onde": "consolidado-pessoa/1: clause_id"
+     "de_onde": "person-consolidated/1: clause_id"
     },
     "event_ref": {
      "descricao": {
@@ -497,7 +497,7 @@
       "en": null
      },
      "formato": "texto (E0012) ou nulo",
-     "de_onde": "consolidado-pessoa/1: ref"
+     "de_onde": "person-consolidated/1: ref"
     },
     "step": {
      "descricao": {
@@ -505,7 +505,7 @@
       "en": null
      },
      "formato": "inteiro ou nulo",
-     "de_onde": "consolidado-pessoa/1: etapa"
+     "de_onde": "person-consolidated/1: etapa"
     },
     "guided": {
      "descricao": {
@@ -513,7 +513,7 @@
       "en": null
      },
      "formato": "lógico",
-     "de_onde": "consolidado-pessoa/1: conduzida"
+     "de_onde": "person-consolidated/1: conduzida"
     },
     "judged_by": {
      "descricao": {
@@ -525,7 +525,7 @@
       "codigo",
       "modelo"
      ],
-     "de_onde": "consolidado-pessoa/1: judged_by"
+     "de_onde": "person-consolidated/1: judged_by"
     },
     "evidence": {
      "descricao": {
@@ -533,7 +533,7 @@
       "en": null
      },
      "formato": "texto até 200 caracteres ou nulo",
-     "de_onde": "consolidado-pessoa/1: evidencia (a primeira citação do julgamento)"
+     "de_onde": "person-consolidated/1: evidencia (a primeira citação do julgamento)"
     },
     "rationale": {
      "descricao": {
@@ -541,7 +541,7 @@
       "en": null
      },
      "formato": "texto até 1000 caracteres ou nulo",
-     "de_onde": "consolidado-pessoa/1: justificativa (o achado do julgamento)"
+     "de_onde": "person-consolidated/1: justificativa (o achado do julgamento)"
     },
     "loaded_at": {
      "descricao": {

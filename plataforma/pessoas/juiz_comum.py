@@ -121,7 +121,7 @@ def _teto(ev: dict) -> int:
         sys.path.insert(0, str(AQUI))
     import contrato
     pedido = ev.get("tipo") == "ferramenta" and ev.get("ferramenta") in \
-        contrato.perfil("assistente")["ferramentas"]["delegacao"]
+        contrato.profile("assistant")["tools"]["delegacao"]
     return TETO_FALA if ev.get("tipo") in TIPOS_DE_FALA or pedido else TETO_FERRAMENTA
 
 

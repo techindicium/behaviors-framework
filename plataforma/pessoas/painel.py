@@ -86,14 +86,14 @@ def T(chave: str, **valores) -> dict:
     saida = {}
     for idioma in IDIOMAS_DO_PAINEL:
         v = {k: (x[idioma] if isinstance(x, dict) else x) for k, x in valores.items()}
-        saida[idioma] = textos.texto(PREFIXO + chave, idioma, **v)
+        saida[idioma] = textos.text(PREFIXO + chave, idioma, **v)
     return saida
 
 
 def _nome_da_dimensao(d: str) -> dict:
-    """The dimension name the person reads, the same as in the behaviors dashboard (`textos`, section `painel`,
+    """The dimension name the person reads, the same as in the behaviors dashboard (`textos`, section `dashboard`,
     `dim_<d>`) and in the "Nome nos painéis" column of `CATALOGO.md`."""
-    return {i: textos.secao("painel", i)[f"dim_{d}"] for i in IDIOMAS_DO_PAINEL}
+    return {i: textos.section("dashboard", i)[f"dim_{d}"] for i in IDIOMAS_DO_PAINEL}
 
 
 FAIXA = T("faixa")
@@ -103,7 +103,7 @@ REGUA = T("regua")
 # next to the two largest gaps (V-2 of 7a in 3c: the list does not become a ranking of the bottom teams)
 LACUNAS_NOTA = T("lacunas_nota")
 COMPARACAO = T("comparacao")
-DIMENSAO = {d: _nome_da_dimensao(d) for d in contrato.DIMENSOES}
+DIMENSAO = {d: _nome_da_dimensao(d) for d in contrato.DIMENSIONS}
 FAIXA_NIVEL = {"1": T("faixa_nivel.1", n=1), "2_ou_mais": T("faixa_nivel.2_ou_mais", n=2),
                "sem_evidencia": T("faixa_nivel.sem_evidencia")}
 TENDENCIA = {k: T(f"tendencia.{k}") for k in ("subiu", "caiu", "estavel", "poucos_dados", "catalogo_diferente")}
@@ -201,7 +201,7 @@ def _topo_forte_fraco(pratica_mes: list[dict]) -> dict:
             and not l["suprimida"]]
     if len(dims) < 2:
         return T("topo.sem_duas_dimensoes")
-    ordem = contrato.DIMENSOES.index
+    ordem = contrato.DIMENSIONS.index
     forte = max(dims, key=lambda l: (l["taxa_pessoas"], -ordem(l["item"])))
     fraco = min(dims, key=lambda l: (l["taxa_pessoas"], ordem(l["item"])))
     f, w = DIMENSAO[forte["item"]], DIMENSAO[fraco["item"]]
@@ -241,7 +241,7 @@ def _topo_trava(cobertura_mes: list[dict], config: dict) -> dict:
 
 def _lacunas(pratica_mes: list[dict]) -> list[dict]:
     """The team × dimension cells with a number, from the lowest practice to the highest (without `outros_times`)."""
-    ordem = contrato.DIMENSOES.index
+    ordem = contrato.DIMENSIONS.index
     cels = [l for l in pratica_mes if l["recorte"] == "time" and l["grupo"] != agregados.OUTROS
             and l["item_tipo"] == "dimensao" and not l["suprimida"]]
     return sorted(cels, key=lambda l: (l["taxa_pessoas"], ordem(l["item"]), l["grupo"]))
@@ -301,16 +301,16 @@ def _v1(cobertura_mes, grupos, config) -> dict:
 
 def _v2(pratica_mes, grupos, config) -> dict:
     idx = _indice([l for l in pratica_mes if l["item_tipo"] == "dimensao"], "grupo", "item")
-    linhas = [_linha(_nome_do_grupo(g, config), [_celula_pratica(idx.get((g, d))) for d in contrato.DIMENSOES])
+    linhas = [_linha(_nome_do_grupo(g, config), [_celula_pratica(idx.get((g, d))) for d in contrato.DIMENSIONS])
               for g in grupos]
-    return _vista("v2", T("v2.titulo"), T("v2.pergunta"), [DIMENSAO[d] for d in contrato.DIMENSOES], linhas,
+    return _vista("v2", T("v2.titulo"), T("v2.pergunta"), [DIMENSAO[d] for d in contrato.DIMENSIONS], linhas,
                   [T("v2.nota")])
 
 
 def _v3(pratica_mes, pratica_antes, catalogo) -> dict:
     agora = _indice([l for l in pratica_mes if l["recorte"] == agregados.EMPRESA], "item_tipo", "item")
     antes = _indice([l for l in pratica_antes if l["recorte"] == agregados.EMPRESA], "item_tipo", "item")
-    ordem = contrato.DIMENSOES.index
+    ordem = contrato.DIMENSIONS.index
     linhas, piso_sem_numero = [], []
     for c in sorted(catalogo, key=lambda c: (ordem(c["dimensao"]), c["nivel_esperado"], c["name"])):
         l = agora.get(("comportamento", c["name"]))
@@ -628,7 +628,7 @@ def relatorio_mensal(d: dict) -> str:
         saida += [f"{d['empresa']}.", ""]
     saida += [f"{i}. {t['pt']}" for i, t in enumerate(d["topo"], 1)]
     def tx(chave: str, **valores) -> str:
-        return textos.texto(PREFIXO + chave, "pt", **valores)
+        return textos.text(PREFIXO + chave, "pt", **valores)
 
     saida += ["", f"> {d['faixa']['pt']}", "", f"## {tx('relatorio.lacunas')}", "", d["lacunas_nota"]["pt"], ""]
     saida += [f"- {l['pt']}" for l in d["lacunas"]] or [f"- {tx('relatorio.sem_lacuna')}"]

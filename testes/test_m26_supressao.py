@@ -56,7 +56,7 @@ def calcular(*a, **k):
 
 
 def sinteticas(semente=7, pessoas=60) -> dict:
-    dados, recusadas = tp.linhas_da_carga(sintetico.gerar(semente, pessoas, conversas_max=30), AGORA, CAT_MEDIDO,
+    dados, recusadas = tp.linhas_da_carga(sintetico.generate(semente, pessoas, max_conversations=30), AGORA, CAT_MEDIDO,
                                           "sintetico")
     assert recusadas == []
     return dados
@@ -69,7 +69,7 @@ class Montagem:
         self.pessoas, self.conversas, self.ocorrencias, self.n = [], [], [], 0
 
     def pessoa(self, nome: str, time_id: str | None) -> str:
-        pid = contrato.pessoa_id(nome, SAL)
+        pid = contrato.person_id(nome, SAL)
         self.pessoas.append({"person_id": pid, "team_id": time_id, "roster_origin": "sintetico",
                              "updated_at": AGORA})
         return pid
@@ -77,7 +77,7 @@ class Montagem:
     def gatilhos(self, pid: str, praticou: int, oportunidade: int, behavior: str = B, conduzida: bool = False):
         for veredito in ["practiced"] * praticou + ["missed"] * oportunidade:
             self.n += 1
-            cid = contrato.conversa_id(f"conversa-{self.n}", SAL)
+            cid = contrato.conversation_id(f"conversa-{self.n}", SAL)
             dia = (date(2026, 9, 5) + timedelta(days=self.n % 80)).isoformat()
             self.conversas.append({"conversation_id": cid, "person_id": pid, "day": dia, "status": "julgada",
                                    "source_type": "sintetico"})
@@ -119,7 +119,7 @@ class Grupos(unittest.TestCase):
     def test_outros_fecha_a_conta(self):
         """O total da empresa menos os times visíveis nunca dá de 1 a 4 (R2), em muitos tamanhos."""
         for semente in range(40):
-            dados = tp.linhas_da_carga(sintetico.gerar(semente, 3 + semente % 37), AGORA, CAT, "sintetico")[0]
+            dados = tp.linhas_da_carga(sintetico.generate(semente, 3 + semente % 37), AGORA, CAT, "sintetico")[0]
             g = agregados.grupos(dados["person"])
             visiveis = {x for x in g.values() if x != agregados.OUTROS}
             resto = len(g) - sum(1 for x in g.values() if x in visiveis)
@@ -331,7 +331,7 @@ class Subtracao(unittest.TestCase):
     def test_nos_sinteticos(self):
         vistos = 0
         for semente in range(12):
-            dados = tp.linhas_da_carga(sintetico.gerar(semente, 25 + 7 * semente, conversas_max=12), AGORA,
+            dados = tp.linhas_da_carga(sintetico.generate(semente, 25 + 7 * semente, max_conversations=12), AGORA,
                                        CAT_MEDIDO, "sintetico")[0]
             agg = calcular(dados, CAT_MEDIDO, MES, AGORA)
             vistos += self.conferir_pratica(dados, agg)
@@ -339,7 +339,7 @@ class Subtracao(unittest.TestCase):
 
     def test_nivel_e_movimento(self):
         for semente in range(8):
-            dados = tp.linhas_da_carga(sintetico.gerar(semente, 30 + 9 * semente, conversas_max=12), AGORA,
+            dados = tp.linhas_da_carga(sintetico.generate(semente, 30 + 9 * semente, max_conversations=12), AGORA,
                                        CAT_MEDIDO, "sintetico")[0]
             agg = calcular(dados, CAT_MEDIDO, MES, AGORA)
             g = agregados.grupos(dados["person"])
@@ -434,7 +434,7 @@ class Subtracao(unittest.TestCase):
                 for _ in range(n):
                     p = m.pessoa(f"{t}-{i}", t)
                     de[p] = f
-                    m.conversas.append({"conversation_id": contrato.conversa_id(f"c-{t}-{i}", SAL), "person_id": p,
+                    m.conversas.append({"conversation_id": contrato.conversation_id(f"c-{t}-{i}", SAL), "person_id": p,
                                         "day": "2026-10-10", "status": "julgada", "source_type": "sintetico"})
                     i += 1
 

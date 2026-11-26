@@ -1,7 +1,7 @@
 """Fase 4: o juiz de pessoas sem sessão (`plataforma/pessoas/modelo_juiz.py`), com um transporte dublê (sem rede).
 
 - o pedido leva o dossiê e os eventos inteiros, e a chamada leva o esquema do `julgamento-pessoa/1`;
-- a resposta certa é gravada, a segunda leitura roda, e a P consolida e exporta o `consolidado-pessoa/1`;
+- a resposta certa é gravada, a segunda leitura roda, e a P consolida e exporta o `person-consolidated/1`;
 - a resposta fora do esquema é recusada (nada gravado, a P marcada com o par de versões);
 - a citação que não está no evento é recusada e volta uma vez com o erro, sem o trecho;
 - o token nunca aparece no resultado, no erro nem na saída;
@@ -51,9 +51,9 @@ PRECOS = {"schema": "prices/1", "version": 1, "valid_from": "2026-11-01", "orige
 
 
 def conversa_mascarada() -> list[dict]:
-    c = contrato.converter_1_2(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {
-        "bep": "sim", "degrau": 2, "fonte": {"tipo": "telemetria", "adaptador": "sintetico", "versao_adaptador": "1"}})
-    return mascara.mascarar_conversa(c, nomes=[])
+    c = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {
+        "bep": "sim", "rung": 2, "source": {"type": "telemetria", "adapter": "sintetico", "adapter_version": "1"}})
+    return mascara.mask_conversation(c, names=[])
 
 
 def clausula_de(comp: dict) -> str:
@@ -175,7 +175,7 @@ class Pedido(unittest.TestCase):
                          [c["name"] for c in self.dossie["comportamentos"]])
         oc = item["properties"]["ocorrencias"]["items"]
         self.assertEqual(set(oc["required"]), set(jp.CAMPOS_OCORRENCIA))
-        self.assertEqual(oc["properties"]["veredito"]["enum"], list(contrato.VEREDITOS))
+        self.assertEqual(oc["properties"]["veredito"]["enum"], list(contrato.VERDICTS))
         self.assertEqual(e["properties"]["conversa"]["enum"], [CID])
 
     def test_ler_resposta(self):
@@ -203,12 +203,12 @@ class JulgarConversa(Base):
     def test_as_linhas_da_pasta_sao_o_consolidado(self):
         self.julgar(Transporte())
         linhas = mj.linhas_da_pasta(self.P, PESSOA, "2026-11-30T09:00:00Z")
-        self.assertEqual(linhas[0]["tipo"], "conversa")
-        self.assertEqual(linhas[0]["conversa_id"], CID)
-        self.assertEqual(contrato.validar_consolidado(linhas), [])
+        self.assertEqual(linhas[0]["type"], "conversa")
+        self.assertEqual(linhas[0]["conversation_id"], CID)
+        self.assertEqual(contrato.validate_consolidated(linhas), [])
         [o] = [l for l in linhas if l.get("behavior") == "pessoa-aponta-o-erro"]
-        self.assertEqual(o["justificativa"], "A pessoa seguiu sem conferir o total.")
-        self.assertTrue(o["evidencia"])
+        self.assertEqual(o["rationale"], "A pessoa seguiu sem conferir o total.")
+        self.assertTrue(o["evidence"])
 
     def test_resposta_fora_do_esquema_e_recusada(self):
         t = Transporte("fora_do_esquema")

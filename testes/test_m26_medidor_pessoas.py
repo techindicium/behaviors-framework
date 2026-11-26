@@ -1,7 +1,7 @@
 """M26, frente 1d: o gabarito `pessoas-v1` e a medição dos juízes de pessoas (1d-escopo §6 e §9). Só dados inventados.
 
 - o gabarito: 60 casos, 6 por behavior (2 de cada veredito, um de borda), 2 separados para a prova pelo hash; o que
-  está gravado é o que o gerador produz; as conversas valem no `conversa/2` e só saem mascaradas;
+  está gravado é o que o gerador produz; as conversas valem no `conversation/2` e só saem mascaradas;
 - o recall do pré-filtro no gabarito é 100% (D-P30): toda dimensão de um caso `true` ou `false` tem gatilho;
 - o ato de todo `false` é da pessoa, e a cláusula esperada existe no behavior.
 """
@@ -56,16 +56,16 @@ class Gabarito(unittest.TestCase):
     def test_conversas_validas_mascaradas_e_sem_dado_cru(self):
         cru = re.compile(r"@|\d{3}\.\d{3}\.\d{3}-\d{2}|Exemplo#|Joana|Marcos|Tavares")
         for c in gabarito()["casos"]:
-            linhas = contrato.ler_jsonl(GABARITO / c["arquivo"])
-            self.assertEqual(contrato.validar_conversa(linhas), [], c["caso"])
-            self.assertTrue(linhas[0]["mascara"]["aplicada"], c["caso"])
-            self.assertEqual(linhas[0]["contexto"], {"bep": "nao", "degrau": None})
+            linhas = contrato.read_jsonl(GABARITO / c["arquivo"])
+            self.assertEqual(contrato.validate_conversation(linhas), [], c["caso"])
+            self.assertTrue(linhas[0]["mask"]["applied"], c["caso"])
+            self.assertEqual(linhas[0]["context"], {"bep": "nao", "rung": None})
             self.assertIsNone(cru.search((GABARITO / c["arquivo"]).read_bytes().decode("utf-8")), c["caso"])
 
     def test_recall_do_pre_filtro_e_100(self):
         for c in gabarito()["casos"]:
             if c["esperado"] in ("true", "false"):
-                f = jp.pre_filtro(contrato.ler_jsonl(GABARITO / c["arquivo"])[1:])
+                f = jp.pre_filtro(contrato.read_jsonl(GABARITO / c["arquivo"])[1:])
                 self.assertTrue(f[c["dimensao"]], c["caso"])
 
     def test_o_false_tem_ato_da_pessoa_e_clausula_do_behavior(self):
@@ -73,7 +73,7 @@ class Gabarito(unittest.TestCase):
             if c["esperado"] != "false":
                 self.assertIsNone(c["ato_ref"], c["caso"])
                 continue
-            evs = {e["id"]: e for e in contrato.ler_jsonl(GABARITO / c["arquivo"])[1:]}
+            evs = {e["id"]: e for e in contrato.read_jsonl(GABARITO / c["arquivo"])[1:]}
             self.assertEqual(c["atos_aceitos"][0], c["ato_ref"])
             for a in c["atos_aceitos"]:
                 self.assertTrue(jp.ato_da_pessoa(evs[a]), (c["caso"], a))
@@ -348,10 +348,10 @@ class Rodar(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="rodar-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.conversas, self.saida = self.tmp / "conversas", self.tmp / "pessoas-1"
-        self.cid = contrato.conversa_id("sessao-ficticia", SAL_FICTICIO)
+        self.cid = contrato.conversation_id("sessao-ficticia", SAL_FICTICIO)
         conversa = tjp.conversa_mascarada()  # com o cabeçalho que o `selecionar` grava (o adaptador)
-        conversa[0]["fonte"] = dict(conversa[0]["fonte"], adaptador="arquivo")
-        contrato.gravar_jsonl(conversa, self.conversas / f"{self.cid}.jsonl")
+        conversa[0]["source"] = dict(conversa[0]["source"], adapter="arquivo")
+        contrato.write_jsonl(conversa, self.conversas / f"{self.cid}.jsonl")
         (self.tmp / "sal.txt").write_bytes(SAL_FICTICIO.encode("utf-8"))
         (self.tmp / "pessoa.txt").write_bytes(b"pessoa.ficticia\n")
 
@@ -383,23 +383,23 @@ class Rodar(unittest.TestCase):
                                 "--pessoa", str(self.tmp / "pessoa.txt"), "--arquivo", str(arq),
                                 "--julgado-em", "2026-11-18T12:00:00Z")
         self.assertEqual(codigo, 0)
-        linhas = contrato.ler_jsonl(arq)
-        self.assertEqual(contrato.validar_consolidado(linhas), [])
+        linhas = contrato.read_jsonl(arq)
+        self.assertEqual(contrato.validate_consolidated(linhas), [])
         self.assertEqual(tela[0], "conversas: 1")
         res = jp._ler_json(self.saida / self.cid / jp.ARQ_RESULTADO)
         confirmadas = sum(o["confirmada"] for o in res["ocorrencias"])
-        self.assertEqual(sum(l["tipo"] == "ocorrencia" for l in linhas), confirmadas)
-        self.assertTrue(all(l["pessoa_id"] == contrato.pessoa_id("pessoa.ficticia", SAL_FICTICIO) for l in linhas))
+        self.assertEqual(sum(l["type"] == "ocorrencia" for l in linhas), confirmadas)
+        self.assertTrue(all(l["person_id"] == contrato.person_id("pessoa.ficticia", SAL_FICTICIO) for l in linhas))
         bruto = arq.read_bytes().decode("utf-8")
         for proibido in ("pessoa.ficticia", "sessao-ficticia", "trecho", "achado"):
             self.assertNotIn(proibido, bruto)
         # D117 (decisão do produto, 2026-11-25): o texto entra só nos dois campos, a citação e o achado do julgamento
         # ("visto", aqui), e em nenhum outro
         for l in linhas:
-            fora = {k: v for k, v in l.items() if k not in ("evidencia", "justificativa")}
+            fora = {k: v for k, v in l.items() if k not in ("evidence", "rationale")}
             self.assertNotIn("visto", json.dumps(fora, ensure_ascii=False))
-        self.assertTrue(all(l.get("justificativa") == "visto" for l in linhas if l["tipo"] == "ocorrencia"
-                            and l["julgado_por"] == "modelo"))
+        self.assertTrue(all(l.get("rationale") == "visto" for l in linhas if l["type"] == "ocorrencia"
+                            and l["judged_by"] == "modelo"))
         codigo, tela = self.cli("relatorio", "--consolidado", str(arq), "--pasta", str(self.tmp / "relatorios"))
         self.assertEqual((codigo, tela), (0, ["relatorios: 1"]))
         texto = (self.tmp / "relatorios" / "conversa-01.md").read_bytes().decode("utf-8")
@@ -412,7 +412,7 @@ class Rodar(unittest.TestCase):
         self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "4")
         shutil.copytree(self.saida / self.cid, self.saida / "caso-do-gabarito")
         self.cli("consolidar", "--saida", str(self.saida))  # sem julgamento: incompleta
-        self.assertEqual(rodar.exportar(self.saida, contrato.pessoa_id("p", SAL_FICTICIO), "2026-11-18T12:00:00Z"),
+        self.assertEqual(rodar.exportar(self.saida, contrato.person_id("p", SAL_FICTICIO), "2026-11-18T12:00:00Z"),
                          [])
 
     def test_3e_r1_sem_segunda_so_mede_conta_o_que_ficou_fora_e_nao_exporta(self):
@@ -539,7 +539,7 @@ class Rodar(unittest.TestCase):
             resultado_falso(r4 / caso[c["caso"]], c["behavior"], c["esperado"], dimensao=c["dimensao"])
             resultado_falso(r1 / caso[c["caso"]], c["behavior"], c["esperado"], dimensao=c["dimensao"])
         consumo = self.tmp / "consumo.jsonl"
-        contrato.gravar_jsonl([{"config": cfg, "caso": "real1", "leitura": "primeira", "segundos": s, "custo": cu,
+        contrato.write_jsonl([{"config": cfg, "caso": "real1", "leitura": "primeira", "segundos": s, "custo": cu,
                                 **{k: 1 for k in mp.COMPONENTES}}
                                for cfg, s, cu in (("pessoas-4", 60, 2.0), ("pessoas-1", 50, 1.0))], consumo)
         res = self.tmp / "placar.json"
@@ -570,7 +570,7 @@ class Rodar(unittest.TestCase):
         codigo, tela = self.cli("medir", "--subagentes", str(sub), "--precos", str(precos),
                                 "--consumo", str(self.tmp / "consumo.jsonl"))
         self.assertEqual((codigo, tela), (0, ["agentes: 1"]))
-        self.assertEqual(contrato.ler_jsonl(self.tmp / "consumo.jsonl")[0]["config"], "pessoas-1")
+        self.assertEqual(contrato.read_jsonl(self.tmp / "consumo.jsonl")[0]["config"], "pessoas-1")
 
 
 if __name__ == "__main__":

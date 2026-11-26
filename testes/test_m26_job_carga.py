@@ -112,14 +112,14 @@ class Carga(unittest.TestCase):
         conta na janela do nível, como na sessão."""
         import contrato
         from fontes import sintetico
-        linhas = sintetico.gerar(5, 1)
-        primeira = next(l["conversa_id"] for l in linhas if l["tipo"] == "conversa")
+        linhas = sintetico.generate(5, 1)
+        primeira = next(l["conversation_id"] for l in linhas if l["type"] == "conversa")
         for l in linhas:
-            if l["tipo"] == "ocorrencia" and l["conversa_id"] == primeira:
-                l["confirmada"] = False
-        entrada = contrato.gravar_jsonl(linhas, self.pasta / "uma.jsonl")
+            if l["type"] == "ocorrencia" and l["conversation_id"] == primeira:
+                l["confirmed"] = False
+        entrada = contrato.write_jsonl(linhas, self.pasta / "uma.jsonl")
         self.rodar(entrada=entrada)
-        esperado = len({l["conversa_id"] for l in linhas if l["tipo"] == "conversa" and "2026-09-01" <= l["dia"] <= EM})
+        esperado = len({l["conversation_id"] for l in linhas if l["type"] == "conversa" and "2026-09-01" <= l["day"] <= EM})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM person_behavior_observation WHERE conversation_id = '"
                                        + primeira + "'"), [(0,)])
         self.assertEqual(self.consulta("SELECT conversations_in_window FROM person_level"), [(esperado,)])
@@ -129,15 +129,15 @@ class Carga(unittest.TestCase):
         `judged_conversation`, da `person_behavior_observation` e do nível; a pessoa que sai inteira não deixa linha."""
         import contrato
         from fontes import sintetico
-        linhas = sintetico.gerar(5, 2)
-        conversas = [l["pessoa_id"] for l in linhas if l["tipo"] == "conversa"]
+        linhas = sintetico.generate(5, 2)
+        conversas = [l["person_id"] for l in linhas if l["type"] == "conversa"]
         p1, p2 = sorted(set(conversas), key=lambda p: (-conversas.count(p), p))  # p1 com mais conversas
         self.assertGreater(conversas.count(p1), 1)
-        sai = max((l["dia"], l["conversa_id"]) for l in linhas if l["tipo"] == "conversa" and l["pessoa_id"] == p1)[1]
-        self.rodar(entrada=contrato.gravar_jsonl(linhas, self.pasta / "a.jsonl"))
+        sai = max((l["day"], l["conversation_id"]) for l in linhas if l["type"] == "conversa" and l["person_id"] == p1)[1]
+        self.rodar(entrada=contrato.write_jsonl(linhas, self.pasta / "a.jsonl"))
         (antes,), = self.consulta(f"SELECT conversations_in_window FROM person_level WHERE person_id = '{p1}'")
-        nova = [l for l in linhas if l["conversa_id"] != sai and l["pessoa_id"] != p2]
-        self.rodar(entrada=contrato.gravar_jsonl(nova, self.pasta / "b.jsonl"))
+        nova = [l for l in linhas if l["conversation_id"] != sai and l["person_id"] != p2]
+        self.rodar(entrada=contrato.write_jsonl(nova, self.pasta / "b.jsonl"))
         for tabela in ("judged_conversation", "person_behavior_observation"):
             self.assertEqual(self.consulta(f"SELECT COUNT(*) FROM {tabela} WHERE conversation_id = '{sai}'"), [(0,)])
         self.assertEqual(self.consulta(f"SELECT conversations_in_window FROM person_level WHERE person_id = "

@@ -12,7 +12,7 @@ In order, and each part fails without hiding the other (the failure goes to the 
    reading (B4). Purging the platform history follows the log, not the roster: every run redoes it until the purge is
    confirmed (`limpar_pendentes`, B2-b.2);
 4. **collection** (part 4, with `fontes` and the roster). Phase 3: with no `fontes` given, the source comes from the
-   configuration (`config["telemetria"]`: the telemetry adapter and, in the generic one, the mapping;
+   configuration (`config["telemetry"]`: the telemetry adapter and, in the generic one, the mapping;
    `fontes/configuracao.py`), and the listing covers only the roster's identities. For each source,
    `fontes.interface.coletar` over the window from its marker (`coleta:<NOME>`) to `fechadas_ate` = `carregado_em`
    − 24 hours. A conversation already judged with the same pair (`versao_juiz`, `versao_catalogo`) is skipped.
@@ -29,7 +29,7 @@ In order, and each part fails without hiding the other (the failure goes to the 
    incremental, and the usage goes to cost, in the `juiz` stage. In `sessao` mode (the default), nothing changes: the
    judge is the session's, and the load comes through `--manual`;
 6. the consolidated sources, each with a marker: the **synthetic** (`--sintetico S:P`), the **input** (`--entrada`,
-   which replaces what it brought before, C1) and the **manual** (`--manual <pasta>`: the `consolidado-pessoa/1` files
+   which replaces what it brought before, C1) and the **manual** (`--manual <pasta>`: the `person-consolidated/1` files
    that the orchestrator session exported, loaded through the same path as the input, but incremental: nothing goes).
    With a roster, only the conversation of someone in the roster gets in (the other goes to the rejected ones as
    `fora_do_cadastro`), and the team comes from it. D115: the **practice** (`pratica`, `pratica.py`), what the plugin
@@ -117,8 +117,8 @@ PADROES = {"teto_por_pessoa": 20, "orcamento_conversas": None, "janela_dias": 30
            # budget of the automatic mode, for the whole discovery load, summing the four steps (null, no cap; phase 7
            # critique: it used to apply per step). When it runs out, the run waits for the next load
            "descoberta": None, "orcamento_tokens_descoberta": None,
-           # phase 3: where the telemetry is ({adaptador, parametros, mapeamento}); null, no conversation source
-           "telemetria": None,
+           # phase 3: where the telemetry is ({adapter, params, mapping}); null, no conversation source
+           "telemetry": None,
            # phase 4: the model through the company account (`modelo.conferir_config`: the `modo`, `sessao` or `api`,
            # the provider and its part, the credential variable, the judges and the judge budget)
            "modelo": None,
@@ -126,13 +126,13 @@ PADROES = {"teto_por_pessoa": 20, "orcamento_conversas": None, "janela_dias": 30
            # (`evidencia`) and the why (`justificativa`) of each occurrence, in the two `TABELAS_COM_TEXTO`. On here;
            # off (`False`) when the Installation promises only summed numbers, like the BEP: both come out null, and
            # what was already stored becomes null in the run
-           "textos_individuais": True,
+           "individual_texts": True,
            # phase 7 ("limpar e atrasar"): the days, after a month ends, during which its aggregate is still
            # republished with new data; after that, the closed month freezes (`meses_a_publicar`). 7 by default: covers
            # the conversation that arrives late, and deletion never republishes on its own
            "congela_mes_dias": 7,
-           # the output language (`textos.IDIOMAS`); `en` is accepted and falls back to `pt` while there is no translation
-           "idioma": textos_mod.PADRAO}
+           # the output language (`textos.LANGUAGES`); `en` is accepted and falls back to `pt` while there is no translation
+           "language": textos_mod.DEFAULT}
 _DIA = re.compile(r"\d{4}-\d{2}-\d{2}")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -176,8 +176,8 @@ def sintetico_partes(texto: str) -> tuple[int, int, int | None]:
         m = int(partes[2])
     except ValueError:
         raise ValueError("--sintetico deve ser semente:pessoas ou semente:pessoas:meses, inteiros") from None
-    if not 1 <= m <= sintetico.MESES_MAXIMOS:
-        raise ValueError(f"--sintetico: meses de 1 a {sintetico.MESES_MAXIMOS}")
+    if not 1 <= m <= sintetico.MAX_MONTHS:
+        raise ValueError(f"--sintetico: meses de 1 a {sintetico.MAX_MONTHS}")
     return s, p, m
 
 
@@ -206,16 +206,16 @@ def _descoberta_sintetica(destino, linhas: list[dict], cfg: dict, carregado_em: 
     discovery: without the restricted storage and without the roster (aa, point 5: never with the closed roster, which
     is a real run that failed). The texts go through the same check as consolidation (mask, terms and S2). Counts
     only."""
-    estado, ocorrencias = descoberta_sintetica.gerar(linhas, sintetico.SAL, carregado_em)
+    estado, ocorrencias = descoberta_sintetica.gerar(linhas, sintetico.SALT, carregado_em)
     pessoas_time = {p["person_id"]: p.get("team_id") for p in destino.individuais()["person"]}
     criticos = descoberta.tipos_criticos(cfg.get("descoberta"))
     riscos = {o["variation_id"]: descoberta.riscos_da_linha(estado, o, None) for o in ocorrencias}
     termos = descoberta.termos_proibidos(sorted({t for t in pessoas_time.values() if t}), cfg.get("descoberta"))
     textos = descoberta.textos_da_descoberta(ocorrencias, riscos, termos, criticos)
-    if not cfg["textos_individuais"]:
+    if not cfg["individual_texts"]:
         textos["desligados"] = tabelas_pessoas.sem_textos(ocorrencias)
     destino.gravar_ocorrencias_descoberta(ocorrencias)
-    publicado = descoberta.publicar(destino, estado, pessoas_time, cfg.get("descoberta"), sal=sintetico.SAL,
+    publicado = descoberta.publicar(destino, estado, pessoas_time, cfg.get("descoberta"), sal=sintetico.SALT,
                                     hoje=carregado_em[:10], congela_dias=cfg["congela_mes_dias"])
     return {"ocorrencias": len(ocorrencias), "textos": textos, **publicado}
 
@@ -241,7 +241,7 @@ def ler_entrada(arquivo) -> tuple[str, list]:
 
 
 def ler_manual(pasta) -> tuple[str, list]:
-    """(marca, linhas) of the `consolidado-pessoa/1` files in a folder (`*.jsonl`, in name order). The marker is that
+    """(marca, linhas) of the `person-consolidated/1` files in a folder (`*.jsonl`, in name order). The marker is that
     of the content of all of them, in the same order: same folder, same marker."""
     arquivos = sorted(Path(pasta).glob("*.jsonl"))
     if not arquivos:
@@ -255,14 +255,14 @@ def textos_da_ocorrencia(ocorrencias: list[dict], termos) -> dict[str, int]:
     (what it replaces comes out replaced) and through the forbidden terms check (a text with a term comes out null).
     Changes the rows and returns only the counts."""
     conta = {"mascarados": 0, "nulos_por_termo": 0}
-    m = mascara.Mascara()
+    m = mascara.Mask()
     for o in ocorrencias:
         for campo in tabelas_pessoas.CAMPOS_DE_TEXTO:
             t = o.get(campo)
             if not isinstance(t, str) or not t.strip():
                 o[campo] = None
                 continue
-            limpo = m.texto(t)
+            limpo = m.text(t)
             if limpo != t:
                 conta["mascarados"] += 1
             if descoberta._tem_termo(limpo, termos):
@@ -298,10 +298,10 @@ def _config(config: dict | None) -> dict:
     n = c["congela_mes_dias"]
     if isinstance(n, bool) or not isinstance(n, int) or n < 0:
         raise ValueError("congela_mes_dias: um inteiro de 0 em diante")
-    if not isinstance(c["textos_individuais"], bool):
-        raise ValueError("textos_individuais: true (o trecho e o porquê de cada ocorrência) ou false (só números)")
-    if c["idioma"] not in textos_mod.IDIOMAS:
-        raise ValueError(textos_mod.texto("job.config.idioma"))
+    if not isinstance(c["individual_texts"], bool):
+        raise ValueError("individual_texts: true (o trecho e o porquê de cada ocorrência) ou false (só números)")
+    if c["language"] not in textos_mod.LANGUAGES:
+        raise ValueError(textos_mod.text("job.config.idioma"))
     return c
 
 
@@ -330,7 +330,7 @@ def _nivel(destino, pessoas: dict[str, str | None], cat: list[dict], versao: str
 
 def pedido_id(pessoa_id: str, pedido_em: str, sal) -> str:
     """N1 of 7a: same request, same id (32 hex digits), by HMAC with the pseudonym salt and a separate label, from the
-    day of the deletion request (the roster's `apagar`). Without the salt, there is no way back from the id to the
+    day of the deletion request (the roster's `erase`). Without the salt, there is no way back from the id to the
     person."""
     chave = sal if isinstance(sal, bytes) else str(sal).encode("utf-8")
     return hmac.new(chave, f"exclusao|{pessoa_id}|{pedido_em}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
@@ -357,14 +357,16 @@ def _parte_cadastro(destino, cadastro, sal, carregado_em: str,
     """(summary, link, {pessoa_id: time_id} of those in the roster with no deletion request, those who asked for
     deletion, the roster's `pedido_id` values). Stores `person` and applies deletion, on every run while the request is
     in the roster (running again finds nothing)."""
-    do_cadastro = cadastro_mod.conferir(cadastro.ler())
-    origem = getattr(cadastro, "origem", cadastro_mod.ORIGEM)
-    destino.gravar_pessoas(cadastro_mod.pessoas(do_cadastro, sal, carregado_em, origem))
-    ligacao = cadastro_mod.Ligacao(do_cadastro)
-    no_cadastro = {contrato.pessoa_id(a["identidade"], sal): a["time_id"] for a in do_cadastro
-                   if ligacao.canonica(a["identidade"]) is not None}
-    pedidos = [dict(p, pedido_id=pedido_id(p["pessoa_id"], p["pedido_em"], sal))
-               for p in cadastro_mod.pedidos_de_apagar(do_cadastro, sal)]
+    do_cadastro = cadastro_mod.check(cadastro.read())
+    origem = getattr(cadastro, "origin", cadastro_mod.ORIGIN)
+    destino.gravar_pessoas(cadastro_mod.person_rows(do_cadastro, sal, carregado_em, origem))
+    ligacao = cadastro_mod.IdentityLink(do_cadastro)
+    no_cadastro = {contrato.person_id(a["identity"], sal): a["team_id"] for a in do_cadastro
+                   if ligacao.canonical(a["identity"]) is not None}
+    # the destinations' deletion request ({pessoa_id, pedido_em, pedido_id}), from the roster's {person_id, requested_on}
+    pedidos = [{"pessoa_id": p["person_id"], "pedido_em": p["requested_on"],
+                "pedido_id": pedido_id(p["person_id"], p["requested_on"], sal)}
+               for p in cadastro_mod.erase_requests(do_cadastro, sal)]
     apagar = {p["pessoa_id"] for p in pedidos}
     apagados = destino.apagar_pessoas(pedidos, carregado_em) if pedidos else 0
     pastas = apagar_do_restrito(restrito, apagar) if restrito is not None and apagar else 0
@@ -383,12 +385,12 @@ def _parte_cadastro(destino, cadastro, sal, carregado_em: str,
 
 def aplicar_teto(conversas: list[dict], teto: int, orcamento: int | None) -> tuple[list[dict], int, int]:
     """(those that stay, out by the cap, out by the budget). Per person, the first `teto` in `conversa_id` order;
-    then, the first `orcamento` of the run, in the same order."""
+    then, the first `orcamento` of the run, in the same order. The conversations are those of `collect`."""
     por_pessoa: dict[str, int] = {}
     ficam, fora_teto = [], 0
-    for c in sorted(conversas, key=lambda c: c["conversa_id"]):
-        por_pessoa[c["pessoa_id"]] = por_pessoa.get(c["pessoa_id"], 0) + 1
-        if por_pessoa[c["pessoa_id"]] > teto:
+    for c in sorted(conversas, key=lambda c: c["conversation_id"]):
+        por_pessoa[c["person_id"]] = por_pessoa.get(c["person_id"], 0) + 1
+        if por_pessoa[c["person_id"]] > teto:
             fora_teto += 1
         else:
             ficam.append(c)
@@ -398,36 +400,36 @@ def aplicar_teto(conversas: list[dict], teto: int, orcamento: int | None) -> tup
 
 
 def _gravar_conversa(restrito: Path, dia: str, conversa: dict) -> None:
-    pasta = restrito / "conversas" / dia / conversa["pessoa_id"]  # per person: deletion removes their folder
+    pasta = restrito / "conversas" / dia / conversa["person_id"]  # per person: deletion removes their folder
     pasta.mkdir(parents=True, exist_ok=True)
-    (pasta / f"{conversa['conversa_id']}.jsonl").write_bytes(
-        b"".join(json.dumps(l, ensure_ascii=False).encode("utf-8") + b"\n" for l in conversa["linhas"]))
+    (pasta / f"{conversa['conversation_id']}.jsonl").write_bytes(
+        b"".join(json.dumps(l, ensure_ascii=False).encode("utf-8") + b"\n" for l in conversa["lines"]))
 
 
 def _parte_coleta(destino, fontes, ligacao, sal, config: dict, carregado_em: str, versao_catalogo: str,
                   restrito: Path | None, rejulgar: bool) -> tuple[dict, dict]:
     """({fonte: resumo}, custo). A source that fails does not advance the marker and does not stop the others."""
-    agora = contrato.instante_utc(carregado_em)
-    fechadas_ate = contrato.texto_utc(agora - FECHADA_HA)
+    agora = contrato.utc_instant(carregado_em)
+    fechadas_ate = contrato.utc_text(agora - FECHADA_HA)
     resumo, guardar = {}, []
     for fonte in fontes:
-        nome = PREFIXO_COLETA + str(getattr(fonte, "NOME", "") or "sem_nome")
+        nome = PREFIXO_COLETA + str(getattr(fonte, "NAME", "") or "sem_nome")
         # rejulgar moves collection back to the whole window, as in the first load (audit 0.12.2, pessoas-7): what the
         # source still keeps goes back to the judge; what it no longer keeps stays with the old version, and the
         # aggregate comes out `mista`
         inicio = (None if rejulgar else destino.ultima_marca(nome)) \
-            or contrato.texto_utc(agora - FECHADA_HA - dt.timedelta(days=config["janela_dias"]))
+            or contrato.utc_text(agora - FECHADA_HA - dt.timedelta(days=config["janela_dias"]))
         try:
-            conversas, r = fontes_interface.coletar(fonte, {"inicio": inicio, "fim": fechadas_ate}, ligacao, sal,
+            conversas, r = fontes_interface.collect(fonte, {"start": inicio, "end": fechadas_ate}, ligacao, sal,
                                                     config, fechadas_ate, config.get("nomes"),
                                                     config.get("proibidos"))
         except Exception as e:  # F3: the type and a fixed text; the marker does not move
             resumo[nome] = {"falha": type(e).__name__, "detalhe": FALHA_DA_FONTE}
             continue
-        ja = {} if rejulgar else destino.julgadas([c["conversa_id"] for c in conversas])
-        novas = [c for c in conversas if ja.get(c["conversa_id"]) != (VERSAO_JUIZ, versao_catalogo)]
-        destino.gravar(nome, fechadas_ate, carregado_em, {}, r["recusadas"])
-        resumo[nome] = {**{k: v for k, v in r.items() if k != "recusadas"}, "recusadas": len(r["recusadas"]),
+        ja = {} if rejulgar else destino.julgadas([c["conversation_id"] for c in conversas])
+        novas = [c for c in conversas if ja.get(c["conversation_id"]) != (VERSAO_JUIZ, versao_catalogo)]
+        destino.gravar(nome, fechadas_ate, carregado_em, {}, r["rejected"])
+        resumo[nome] = {**{k: v for k, v in r.items() if k != "rejected"}, "recusadas": len(r["rejected"]),
                         "ja_julgadas": len(conversas) - len(novas)}
         guardar += novas
     ficam, fora_teto, fora_orcamento = aplicar_teto(guardar, config["teto_por_pessoa"],
@@ -436,7 +438,7 @@ def _parte_coleta(destino, fontes, ligacao, sal, config: dict, carregado_em: str
         for c in ficam:
             _gravar_conversa(restrito, carregado_em[:10], c)
     # the run's cost (3b-custo): the counts and who went to the judge, only for the suppression k (never goes to the table)
-    custo = {"pessoas": sorted({c["pessoa_id"] for c in ficam}),
+    custo = {"pessoas": sorted({c["person_id"] for c in ficam}),
              "contagens": {"conversas": len(ficam), "fora_por_teto": fora_teto, "fora_por_orcamento": fora_orcamento}}
     return {"fontes": resumo, "para_o_juiz": len(ficam) if restrito is not None else 0,
             "fora_por_teto": fora_teto, "fora_por_orcamento": fora_orcamento}, custo
@@ -457,7 +459,7 @@ def _p_da_versao(P: Path, versao_catalogo: str) -> bool:
 def _parte_juiz(destino, restrito: Path, modelo, config: dict, carregado_em: str, versao_catalogo: str,
                 no_cadastro: dict, rejulgar: bool, catalogo_pasta=None,
                 usos: list | None = None) -> tuple[dict, list[dict], list[dict]]:
-    """Phase 4, the `api` mode: (summary, `consolidado-pessoa/1` lines, usage). Judges, through `modelo_juiz`, the
+    """Phase 4, the `api` mode: (summary, `person-consolidated/1` lines, usage). Judges, through `modelo_juiz`, the
     masked conversations in the restricted storage (`conversas/<dia>/<pessoa_id>/<conversa_id>.jsonl`) that are not yet
     in the table with the same pair of versions, in path order, up to the run's `orcamento_tokens_juiz`. The P of each
     one stays in `julgamentos/<dia>/<pessoa_id>/<conversa_id>/`, with the conversations' deadline and on the deletion
@@ -471,7 +473,7 @@ def _parte_juiz(destino, restrito: Path, modelo, config: dict, carregado_em: str
     usos = [] if usos is None else usos
     inicio = len(usos)
     cm = config["modelo"]
-    sistema = modelo_juiz.sistema_do_juiz(config["idioma"])
+    sistema = modelo_juiz.sistema_do_juiz(config["language"])
     pares = [(a.parent.parent.name, a.parent.name, a.stem, a)
              for a in sorted((restrito / "conversas").glob("*/*/*.jsonl"))
              if _DIA.fullmatch(a.parent.parent.name) and a.parent.name in no_cadastro and _HEX64.fullmatch(a.stem)]
@@ -496,7 +498,7 @@ def _parte_juiz(destino, restrito: Path, modelo, config: dict, carregado_em: str
             if restante is not None and restante <= 0:
                 resumo["fora_por_orcamento"] += 1
                 continue
-            conversa = modelo_juiz.para_conversa_2(contrato.ler_jsonl(arq), pid)
+            conversa = modelo_juiz.para_conversa_2(contrato.read_jsonl(arq), pid)
             if conversa is None:  # what is missing is not invented: it stays out, without calling the model
                 resumo["fora_do_conversa_2"] += 1
                 continue
@@ -541,10 +543,10 @@ def _parte_pratica(destino, pratica: dict, ligacao, sal, reler: bool, recusas: d
     marca = pratica_mod.marca(ponta)
     if not reler and destino.ultima_marca(FONTE_PRATICA) == marca:
         return FONTE_PRATICA, marca, [], False
-    identidade_de = ligacao.canonica if ligacao is not None else pratica_mod.identidades_da_lista(pratica["contas"])
+    identidade_de = ligacao.canonical if ligacao is not None else pratica_mod.identidades_da_lista(pratica["contas"])
     # C2 of 7a (D115): with the roster, a conversation from before the observation start is left out, as in collection
-    desde_de = ligacao.desde if ligacao is not None else None
-    sal = sal if sal is not None else cadastro_mod.ler_sal()
+    desde_de = ligacao.since if ligacao is not None else None
+    sal = sal if sal is not None else cadastro_mod.read_salt()
     linhas, recusas[FONTE_PRATICA] = pratica_mod.ler(origem, identidade_de, sal, ponta, desde_de)
     if restrito is not None and fecho is not None:
         fecho.update(_guardar_fecho(restrito, *pratica_mod.ler_fecho(origem, identidade_de, sal, ponta, desde_de),
@@ -748,7 +750,7 @@ def _parte_descoberta(destino, restrito: Path, sal, cat: list[dict], config: dic
                 return {**resumo, "passo": f"aguardando {etapa}", "pedidos_pendentes": faltam}, uso()
     resumo["consolidada"] = descoberta.consolidar(rodada, destino, descoberta.arquivo_do_estado(restrito), sal, nomes,
                                                   config.get("descoberta"), carregado_em,
-                                                  textos_individuais=config.get("textos_individuais", True),
+                                                  textos_individuais=config.get("individual_texts", True),
                                                   congela_dias=config.get("congela_mes_dias"))
     return {**resumo, "passo": "consolidada"}, uso()
 
@@ -908,20 +910,20 @@ def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, c
     if pratica and cadastro is None and not (pratica.get("contas") or {}):  # D115: closes like the manual one
         raise ValueError("a prática exige o cadastro ou a lista de contas da ponte de teste; nada foi lido")
     carregado_em = carregado_em or agora_utc()
-    if contrato.instante_utc(carregado_em) is None:
+    if contrato.utc_instant(carregado_em) is None:
         raise ValueError("carregado_em deve ser uma data e hora")
     cfg = _config(config)
-    idioma = fontes_configuracao.textos.idioma_de(cfg)  # a language outside the list is rejected before writing
+    idioma = fontes_configuracao.textos.language_of(cfg)  # a language outside the list is rejected before writing
     # phase 3: the source from the configuration is built only in the collection part (after the roster and the purge):
     # a rejected telemetry stops collection and nothing else (phase 3 critique)
-    telemetria = cfg.get("telemetria") if not fontes else None
+    telemetria = cfg.get("telemetry") if not fontes else None
     # salt follow-up (phase 3): the salt is read whenever there is a person to pseudonymize (the roster, with
     # collection, or the practice), once, before everything; the failure closes the roster (nothing collected) and the
     # practice, without the error text
     falha_do_sal = None
     if sal is None and precisa_de_sal(cadastro, pratica):
         try:
-            sal = cadastro_mod.ler_sal()
+            sal = cadastro_mod.read_salt()
         except Exception as e:
             falha_do_sal = type(e).__name__
     # phase 4: in `api` mode, the configuration's model (the provider adapter; nothing is called here) judges and
@@ -957,7 +959,7 @@ def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, c
     custo = None
     if telemetria is not None and not fechado:
         try:
-            fontes = fontes_configuracao.montar(telemetria, idioma=idioma)
+            fontes = fontes_configuracao.build(telemetria, language=idioma)
         except Exception as e:  # the message may carry a mapping path: the type only
             falhas["coleta"] = type(e).__name__
     if fontes and not fechado:
@@ -971,7 +973,7 @@ def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, c
     linhas_sinteticas: list[dict] = []
     if sintetico_sp:
         s, p, m = sintetico_partes(sintetico_sp)
-        linhas_sinteticas = sintetico.gerar(s, p, conversas_max=conversas_max_dos_meses(m), meses=m)
+        linhas_sinteticas = sintetico.generate(s, p, max_conversations=conversas_max_dos_meses(m), months=m)
         marca = f"sintetico:{s}:{p}" if m is None else f"sintetico:{s}:{p}:{m}"
         cargas.append((FONTE_SINTETICO, marca, linhas_sinteticas, True))
     if entrada:
@@ -996,7 +998,7 @@ def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, c
     uso_juiz: list = []
     if cfg["modelo"]["modo"] == "api" and not fechado:  # phase 4: the sessionless judge, over what collection stored
         if restrito is None or ligacao is None:
-            falhas[FONTE_JUIZ] = modelo_mod.texto("job.juiz.sem_restrito", cfg["idioma"])
+            falhas[FONTE_JUIZ] = modelo_mod.texto("job.juiz.sem_restrito", cfg["language"])
         else:
             try:
                 resumo[FONTE_JUIZ], linhas_juiz, _ = _parte_juiz(
@@ -1024,7 +1026,7 @@ def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, c
         pulada = not reler and destino.ultima_marca(fonte) == marca
         escopo = None if fonte == FONTE_SINTETICO else no_cadastro
         dados, recusadas = tabelas_pessoas.linhas_da_carga(consolidado, carregado_em, cat, fonte, escopo)
-        if not cfg["textos_individuais"]:  # the key turned off: both texts come out null before any count
+        if not cfg["individual_texts"]:  # the key turned off: both texts come out null before any count
             textos["desligados"] = textos.get("desligados", 0) + tabelas_pessoas.sem_textos(
                 dados["person_behavior_observation"])
         # D117: the two texts, again through the mask and the terms (the roster's teams and the load's)
@@ -1037,7 +1039,7 @@ def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, c
         recusadas += [{"line": len(consolidado) + i, "reason": m}
                       for i, m in enumerate(recusas_da_fonte.get(fonte, []), 1)]
         # whoever asked for deletion does not come back through the input, in any run while the request is in the roster
-        dados = cadastro_mod.sem_as_pessoas(dados, apagar)
+        dados = cadastro_mod.without_people(dados, apagar)
         if not substituir and not rejulgar:  # the manual one is incremental: a pair of versions already loaded does not come back
             ja = destino.julgadas([c["conversation_id"] for c in dados["judged_conversation"]])
             repetidas = {c["conversation_id"] for c in dados["judged_conversation"]
@@ -1090,7 +1092,7 @@ def _carga(destino, *, sintetico_sp: str | None = None, entrada=None, em: str, c
     vencidos += _reter_textos(destino, cfg, carregado_em)
     if vencidos:
         resumo["textos_vencidos"] = vencidos
-    if not cfg["textos_individuais"]:
+    if not cfg["individual_texts"]:
         # the key turned off after the Installation already stored texts: what remained becomes null, on every run (the
         # row stays, with its closed values); with history on the platform, it disappears in `limpar_historico`, as in
         # retention
@@ -1152,7 +1154,7 @@ def consulta_individual(destino, pedido, restrito, em: str | None = None) -> dic
     if restrito is None:
         raise ConsultaRecusada("a consulta individual precisa do armazenamento restrito; nada foi lido")
     em = em or agora_utc()
-    if contrato.instante_utc(em) is None:
+    if contrato.utc_instant(em) is None:
         raise ConsultaRecusada("em deve ser uma data e hora; nada foi lido")
     acesso_id = secrets.token_hex(16)
     destino.registrar_acesso({"access_id": acesso_id, "person_id": pedido["pessoa_id"], "reader_role": "enablement",

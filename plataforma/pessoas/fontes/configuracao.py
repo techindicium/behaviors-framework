@@ -1,11 +1,11 @@
 """The conversation source assembled from the configuration (framework phase 3): the telemetry adapter and the mapping.
 
-The Installation configuration says where the telemetry is, in a `telemetria` key (the format is in `FORMATO.md`, "A
+The Installation configuration says where the telemetry is, in a `telemetry` key (the format is in `FORMATO.md`, "A
 configuração da telemetria"):
 
-    {"adaptador": "otlp_arquivo" | "generico" | <another from plataforma/monitoramento/adaptadores/>,
-     "parametros": {...},           # the adapter arguments (the `folder`, the NAMES of the credential variables)
-     "mapeamento": "<arquivo>.json" | {...}}   # generico only: the `telemetry-mapping/1`
+    {"adapter": "otlp_arquivo" | "generico" | <another from plataforma/monitoramento/adaptadores/>,
+     "params": {...},               # the adapter arguments (the `folder`, the NAMES of the credential variables)
+     "mapping": "<file>.json" | {...}}      # generico only: the `telemetry-mapping/1`
 
 From here comes the `telemetria` source (`fontes/telemetria.py`) over the chosen adapter: the job lists the sessions of
 those in the registry, one identity at a time, and fetches only those. A new destination is a new mapping, with no
@@ -24,131 +24,131 @@ import re
 import sys
 from pathlib import Path
 
-from . import FonteRecusada
+from . import SourceRejected
 
-_PESSOAS = Path(__file__).resolve().parents[1]
-_PLATAFORMA = _PESSOAS.parent
-for _p in (_PESSOAS, _PLATAFORMA):
+_PEOPLE = Path(__file__).resolve().parents[1]
+_PLATFORM = _PEOPLE.parent
+for _p in (_PEOPLE, _PLATFORM):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
 import textos  # noqa: E402
 
-CHAVES = ("adaptador", "parametros", "mapeamento")
-GENERICO = "generico"
-_NOME = re.compile(r"[a-z][a-z0-9_]{0,39}")
+KEYS = ("adapter", "params", "mapping")
+GENERIC = "generico"
+_NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 # phase 7 review: also credential, auth, bearer, pwd, pass, dsn, connection_string, salt, cookie, private and pat
-_SEGREDO = re.compile(r"token|senha|segredo|secret|password|passwd|chave|key|credencia|credential|auth|bearer|pwd|"
+_SECRET = re.compile(r"token|senha|segredo|secret|password|passwd|chave|key|credencia|credential|auth|bearer|pwd|"
                       r"(?<![a-z])pass(?![a-z])|(?<![a-z])dsn(?![a-z])|connection_?string|sal\b|salt|cookie|private|"
                       r"(?<![a-z])pat(?![a-z])", re.I)
 # the value of a `var_*` is the NAME of an environment variable, never the secret
-_NOME_DE_VARIAVEL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
-_PARECE_TOKEN = re.compile(r"(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{20,}")
+_VARIABLE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
+_LOOKS_LIKE_TOKEN = re.compile(r"(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{20,}")
 
 
-class ConfiguracaoRecusada(FonteRecusada):
+class ConfigRejected(SourceRejected):
     """The telemetry configuration cannot be used. The message comes from the texts and never carries a value."""
 
 
-def adaptadores_de_monitoramento() -> list[str]:
+def monitoring_adapters() -> list[str]:
     """The adapters that exist in `plataforma/monitoramento/adaptadores/`."""
-    pasta = _PLATAFORMA / "monitoramento" / "adaptadores"
-    return sorted(p.stem for p in pasta.glob("*.py") if _NOME.fullmatch(p.stem))
+    folder = _PLATFORM / "monitoramento" / "adaptadores"
+    return sorted(p.stem for p in folder.glob("*.py") if _NAME.fullmatch(p.stem))
 
 
-def conferir(conf, idioma: str = textos.PADRAO) -> dict:
-    """The checked telemetry configuration: {adaptador, parametros, mapeamento}."""
-    if not isinstance(conf, dict) or not conf.get("adaptador"):
-        raise ConfiguracaoRecusada(textos.texto("telemetria.configuracao.sem_adaptador", idioma,
-                                                adaptadores=", ".join(adaptadores_de_monitoramento())))
-    fora = sorted(set(conf) - set(CHAVES))
-    if fora:
-        raise ConfiguracaoRecusada(textos.texto("telemetria.configuracao.chave_fora", idioma, chaves=", ".join(fora)))
-    nome = conf["adaptador"]
-    if not isinstance(nome, str) or nome not in adaptadores_de_monitoramento():
-        raise ConfiguracaoRecusada(textos.texto("telemetria.configuracao.adaptador_desconhecido", idioma,
-                                                adaptador=str(nome)[:40]))
-    parametros = conf.get("parametros") or {}
-    if not isinstance(parametros, dict) or not all(isinstance(k, str) for k in parametros):
-        raise ConfiguracaoRecusada(textos.texto("telemetria.configuracao.parametros_recusados", idioma,
-                                                adaptador=nome))
-    segredos = sorted(k for k in parametros if _SEGREDO.search(k) and not k.startswith("var_"))
-    if segredos:
-        raise ConfiguracaoRecusada(textos.texto("telemetria.configuracao.segredo_nos_parametros", idioma,
-                                                chaves=", ".join(segredos)))
-    variaveis = sorted(k for k, v in parametros.items() if k.startswith("var_") and (
-        not isinstance(v, str) or not _NOME_DE_VARIAVEL.fullmatch(v) or _PARECE_TOKEN.fullmatch(v)))
-    if variaveis:  # the message states the key, never the value
-        raise ConfiguracaoRecusada(textos.texto("telemetria.configuracao.variavel_recusada", idioma,
-                                                chaves=", ".join(variaveis)))
-    mapeamento = conf.get("mapeamento")
-    if nome == GENERICO and mapeamento is None:
-        raise ConfiguracaoRecusada(textos.texto("telemetria.configuracao.sem_mapeamento", idioma))
-    if nome != GENERICO and mapeamento is not None:
-        raise ConfiguracaoRecusada(textos.texto("telemetria.configuracao.mapeamento_so_do_generico", idioma))
-    return {"adaptador": nome, "parametros": dict(parametros), "mapeamento": mapeamento}
+def check(conf, language: str = textos.DEFAULT) -> dict:
+    """The checked telemetry configuration: {adapter, params, mapping}."""
+    if not isinstance(conf, dict) or not conf.get("adapter"):
+        raise ConfigRejected(textos.text("telemetria.configuracao.sem_adaptador", language,
+                                         adaptadores=", ".join(monitoring_adapters())))
+    outside = sorted(set(conf) - set(KEYS))
+    if outside:
+        raise ConfigRejected(textos.text("telemetria.configuracao.chave_fora", language, chaves=", ".join(outside)))
+    name = conf["adapter"]
+    if not isinstance(name, str) or name not in monitoring_adapters():
+        raise ConfigRejected(textos.text("telemetria.configuracao.adaptador_desconhecido", language,
+                                         adaptador=str(name)[:40]))
+    params = conf.get("params") or {}
+    if not isinstance(params, dict) or not all(isinstance(k, str) for k in params):
+        raise ConfigRejected(textos.text("telemetria.configuracao.parametros_recusados", language,
+                                         adaptador=name))
+    secrets = sorted(k for k in params if _SECRET.search(k) and not k.startswith("var_"))
+    if secrets:
+        raise ConfigRejected(textos.text("telemetria.configuracao.segredo_nos_parametros", language,
+                                         chaves=", ".join(secrets)))
+    variables = sorted(k for k, v in params.items() if k.startswith("var_") and (
+        not isinstance(v, str) or not _VARIABLE_NAME.fullmatch(v) or _LOOKS_LIKE_TOKEN.fullmatch(v)))
+    if variables:  # the message states the key, never the value
+        raise ConfigRejected(textos.text("telemetria.configuracao.variavel_recusada", language,
+                                         chaves=", ".join(variables)))
+    mapping = conf.get("mapping")
+    if name == GENERIC and mapping is None:
+        raise ConfigRejected(textos.text("telemetria.configuracao.sem_mapeamento", language))
+    if name != GENERIC and mapping is not None:
+        raise ConfigRejected(textos.text("telemetria.configuracao.mapeamento_so_do_generico", language))
+    return {"adapter": name, "params": dict(params), "mapping": mapping}
 
 
-def _ler_mapeamento(mapeamento, base) -> dict:
-    if isinstance(mapeamento, dict):
-        return mapeamento
-    arquivo = Path(mapeamento)
-    if not arquivo.is_absolute() and base is not None:
-        arquivo = Path(base) / arquivo
-    return json.loads(arquivo.read_bytes().decode("utf-8"))
+def _read_mapping(mapping, base) -> dict:
+    if isinstance(mapping, dict):
+        return mapping
+    path = Path(mapping)
+    if not path.is_absolute() and base is not None:
+        path = Path(base) / path
+    return json.loads(path.read_bytes().decode("utf-8"))
 
 
-def monitor(conf, base=None, idioma: str = textos.PADRAO):
+def monitor(conf, base=None, language: str = textos.DEFAULT):
     """The monitoring adapter from the configuration. `base` is the folder the relative mapping path starts
     from (that of the configuration file)."""
-    c = conferir(conf, idioma)
-    modulo = importlib.import_module(f"monitoramento.adaptadores.{c['adaptador']}")
-    argumentos = dict(c["parametros"])
-    if c["mapeamento"] is not None:
-        argumentos["mapping"] = _ler_mapeamento(c["mapeamento"], base)
+    c = check(conf, language)
+    module = importlib.import_module(f"monitoramento.adaptadores.{c['adapter']}")
+    kwargs = dict(c["params"])
+    if c["mapping"] is not None:
+        kwargs["mapping"] = _read_mapping(c["mapping"], base)
     try:
-        return modulo.Adapter(**argumentos)
+        return module.Adapter(**kwargs)
     except TypeError:
-        raise ConfiguracaoRecusada(textos.texto("telemetria.configuracao.parametros_recusados", idioma,
-                                                adaptador=c["adaptador"])) from None
+        raise ConfigRejected(textos.text("telemetria.configuracao.parametros_recusados", language,
+                                         adaptador=c["adapter"])) from None
 
 
-def montar(conf, base=None, idioma: str = textos.PADRAO) -> list:
+def build(conf, base=None, language: str = textos.DEFAULT) -> list:
     """The conversation sources from the configuration: today, `telemetria` over the chosen adapter. Without the key,
     nothing."""
     if conf is None:
         return []
     from . import telemetria
-    return [telemetria.Adaptador(monitor(conf, base, idioma))]
+    return [telemetria.Adapter(monitor(conf, base, language))]
 
 
-def ler_lista_local(caminho) -> dict:
-    """The local list of values that must not remain after the mask (`mascara.lista_local` from the configuration; in
-    the job, its copy in the volume, `--lista-local`): an object with the keys of `mascara.CHAVES_PROIBIDOS` (missing
-    ones come out empty), each a list of texts. It goes to the collection as the mask's `nomes` and the check's
-    `proibidos`. Outside the format, ValueError, with neither the path nor a value in the message."""
+def read_local_list(path_) -> dict:
+    """The local list of values that must not remain after the mask (`mask.local_list` from the configuration; in
+    the job, its copy in the volume, `--lista-local`): an object with the keys of `mascara.FORBIDDEN_KEYS` (missing
+    ones come out empty), each a list of texts. It goes to the collection as the mask's `names` and the check's
+    `forbidden`. Outside the format, ValueError, with neither the path nor a value in the message."""
     import mascara
     try:
-        dado = json.loads(Path(caminho).read_bytes().decode("utf-8"))
+        data = json.loads(Path(path_).read_bytes().decode("utf-8"))
     except (OSError, ValueError, UnicodeDecodeError):
         raise ValueError("a lista local não se lê como JSON") from None
-    chaves = mascara.CHAVES_PROIBIDOS
-    if not isinstance(dado, dict) or set(dado) - set(chaves) or any(
-            not isinstance(dado.get(k, []), list) or not all(isinstance(x, str) for x in dado.get(k, []))
-            for k in chaves):
-        raise ValueError("lista local fora do formato: um objeto com nomes, usuarios, emails e organizacoes, cada um "
+    keys = mascara.FORBIDDEN_KEYS
+    if not isinstance(data, dict) or set(data) - set(keys) or any(
+            not isinstance(data.get(k, []), list) or not all(isinstance(x, str) for x in data.get(k, []))
+            for k in keys):
+        raise ValueError("lista local fora do formato: um objeto com names, users, emails e organizations, cada um "
                          "uma lista de textos")
-    return {k: [x for x in dado.get(k, []) if x.strip()] for k in chaves}
+    return {k: [x for x in data.get(k, []) if x.strip()] for k in keys}
 
 
-def ler(arquivo) -> dict:
-    """The telemetry configuration from a JSON file (the whole object, or its `telemetria` key), with the relative
+def read(path) -> dict:
+    """The telemetry configuration from a JSON file (the whole object, or its `telemetry` key), with the relative
     mapping path already resolved from the file's folder."""
-    caminho = Path(arquivo)
-    dados = json.loads(caminho.read_bytes().decode("utf-8"))
-    if isinstance(dados, dict) and "telemetria" in dados:
-        dados = dados["telemetria"]
-    if isinstance(dados, dict) and isinstance(dados.get("mapeamento"), str) \
-            and not Path(dados["mapeamento"]).is_absolute():
-        dados = {**dados, "mapeamento": str(caminho.parent / dados["mapeamento"])}
-    return dados
+    path_ = Path(path)
+    data = json.loads(path_.read_bytes().decode("utf-8"))
+    if isinstance(data, dict) and "telemetry" in data:
+        data = data["telemetry"]
+    if isinstance(data, dict) and isinstance(data.get("mapping"), str) \
+            and not Path(data["mapping"]).is_absolute():
+        data = {**data, "mapping": str(path_.parent / data["mapping"])}
+    return data

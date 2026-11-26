@@ -32,13 +32,13 @@ from pathlib import Path
 
 import textos as textos_mod  # noqa: E402
 
-IDIOMA_PADRAO = textos_mod.PADRAO
-IDIOMAS = textos_mod.IDIOMAS
+IDIOMA_PADRAO = textos_mod.DEFAULT
+IDIOMAS = textos_mod.LANGUAGES
 
 
 def texto(chave: str, idioma: str = IDIOMA_PADRAO) -> str:
     """The key's text in the language; without it (a language without a file, or without the key), the Portuguese one (`textos.py`)."""
-    return textos_mod.texto(chave, idioma)
+    return textos_mod.text(chave, idioma)
 
 
 VARIAVEL_CREDENCIAL = "BEP_MODELO_CREDENCIAL"

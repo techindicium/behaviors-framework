@@ -1,8 +1,8 @@
 {
-  "esquema": "textos/1",
-  "idioma": "pt",
-  "_sobre": "Os textos de saída que a pessoa, a empresa ou quem configura leem, em português. Em `textos`, uma chave plana por texto, com o prefixo da peça (telemetria., modelo., job., configurar., verificar.); as chaves entre chaves ({nome}) são o lugar de um valor. As seções `painel` e `painel_consultas` vão inteiras ao painel. Outro idioma tem o arquivo dele (en.json); a chave que falta lá cai neste.",
-  "textos": {
+  "schema": "texts/1",
+  "language": "pt",
+  "_about": "Os textos de saída que a pessoa, a empresa ou quem configura leem, em português. Em `texts`, uma chave plana por texto, com o prefixo da peça (telemetria., modelo., job., configurar., verificar.); as chaves entre chaves ({nome}) são o lugar de um valor. As seções `dashboard` e `dashboard_queries` vão inteiras ao painel. Outro idioma tem o arquivo dele (en.json); a chave que falta lá cai neste.",
+  "texts": {
     "configurar.config_ok": "Configuração: ok.",
     "configurar.config_erros": "Configuração: {n} problema(s). Corrija antes de seguir:",
     "configurar.em_aberto": "Ainda em aberto (A_CONFIRMAR): {campos}.",
@@ -34,7 +34,7 @@
     "verificar.sessao_sem_pasta": "3. Juiz no modo de sessão: precisa de --pasta, a pasta de trabalho que a sessão lê. Rode de novo com ela.",
     "verificar.pasta_fica": "   A conversa mascarada da verificação ficou na pasta de trabalho ({pasta}). Apague a pasta inteira quando terminar, e nunca a ponha no git.",
     "verificar.mascara_sobras": "2. Máscara: {n} conversa(s) da pessoa ficaram fora porque um valor da lista local, ou uma identidade dela, sobrou depois da máscara. A configuração para aqui; confira a lista local (passo 6).",
-    "verificar.lista_local_recusada": "2. Lista local: o arquivo não se lê ou está fora do formato (um objeto com nomes, usuarios, emails e organizacoes, cada um uma lista de textos). Volte ao passo 6.",
+    "verificar.lista_local_recusada": "2. Lista local: o arquivo não se lê ou está fora do formato (um objeto com names, users, emails e organizations, cada um uma lista de textos). Volte ao passo 6.",
     "verificar.real_falta":"1. A verificação com a fonte real precisa de {campos} (hoje em aberto). Preencha e rode de novo; até lá, rode a sintética.",
     "verificar.real_telemetria_recusada": "1. Telemetria: a fonte não liga ({motivo}). Volte ao passo 3.",
     "verificar.real_cadastro_recusado": "1. Cadastro: o arquivo não se lê ou está fora do formato ({motivo}). Volte ao passo 5.",
@@ -230,7 +230,7 @@
     "painel_empresa.relatorio.frentes": "As frentes",
     "painel_empresa.relatorio.frente": "{frente} ({tipo}, {alvo}, {time}): {situacao}; no time, {delta}; nos outros, {comparacao}."
   },
-  "painel": {
+  "dashboard": {
     "idioma": "pt",
     "lang": "pt-BR",
     "locale": "pt-BR",
@@ -469,7 +469,7 @@
     "dica_pessoa-reaproveita-o-que-repete": "se a tarefa se repete, guarde o pedido que funcionou como modelo, instrução salva ou skill.",
     "dica_pessoa-pede-o-porque-quando-quer-aprender": "quando quiser aprender, peça o porquê e os passos, tente antes e peça retorno sobre a sua tentativa."
   },
-  "painel_consultas": {
+  "dashboard_queries": {
     "00_meses": {
       "titulo": "Behaviors: os meses e a cobertura",
       "descricao": "Os meses de referência que as tabelas de behaviors têm e, para a empresa inteira, quantas pessoas foram observadas e quanto das conversas foi julgado. Contagens em faixa; nada de pessoa."

@@ -47,11 +47,11 @@ class Retrato(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.pasta = Path(tempfile.mkdtemp())
-        linhas = sintetico.gerar(11, 2)
-        entrada = contrato.gravar_jsonl(linhas, cls.pasta / "e.jsonl")
+        linhas = sintetico.generate(11, 2)
+        entrada = contrato.write_jsonl(linhas, cls.pasta / "e.jsonl")
         cls.d = sqlite.Adaptador({"arquivo": cls.pasta / "t.db", "texto_livre": "nao"})
         job.rodar(cls.d, entrada=entrada, em=EM, carregado_em=AGORA)
-        cls.p, cls.outra = sorted({l["pessoa_id"] for l in linhas})
+        cls.p, cls.outra = sorted({l["person_id"] for l in linhas})
         cls.cat = catalogo.carregar(None)
         base = {"reader_role": "enablement", "reader_ref": "leitor-secreto-1", "reason": tp.MOTIVO_CONSULTA,
                 "request_ref": "contestacao-7", "tables_read": "person,judged_conversation"}

@@ -12,7 +12,7 @@ This folder holds the pre-built dashboard:
 | `consultas.json` | the list of queries, each one's access and each filter's pattern |
 | `montar.py` | generates the HTML blocks (texts and fictitious data) and the queries with the Installation's names |
 
-The dashboard labels and each query's title and description live in the texts file, `plataforma/pessoas/textos/pt.json`, in the `painel` and `painel_consultas` sections.
+The dashboard labels and each query's title and description live in the texts file, `plataforma/pessoas/textos/pt.json`, in the `dashboard` and `dashboard_queries` sections.
 
 ## The queries
 

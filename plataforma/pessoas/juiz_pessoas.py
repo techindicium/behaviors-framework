@@ -1,6 +1,6 @@
 """The people judge's engine (M26, front 1d; D89, D96, D103, D105; `construcao-pmo/marcos/M26/1d-escopo.md`).
 
-Judges the person, not the agent, in an already masked `conversa/2` conversation. The deterministic logic comes first:
+Judges the person, not the agent, in an already masked `conversation/2` conversation. The deterministic logic comes first:
   - the pre-filter says which of the four dimensions have a trigger (when in doubt, there is a trigger); the dimension
     without a trigger comes out `na` (`sem_gatilho`), set by the program, without a dossier;
   - the model's judgment (`julgamento-pessoa/1`) goes through the validation here, which is its own: the schema differs
@@ -33,7 +33,7 @@ import juiz_comum as juiz  # noqa: E402  (the pure pieces of the conduct judge, 
 
 VERSAO_JUIZ = "pessoas-1.0"
 ESQUEMA_JULGAMENTO = "julgamento-pessoa/1"
-DIMENSOES = contrato.DIMENSOES
+DIMENSOES = contrato.DIMENSIONS
 TODAS = "todas"
 LEITURAS = ("primeira", "segunda")
 
@@ -54,16 +54,16 @@ SEM_GATILHO_NA = ("escopo", "sem_gatilho")  # the `na` that did not fire: it doe
 
 
 def _ferramentas(efeito_: str) -> tuple:
-    return contrato.perfil("assistente")["ferramentas"][efeito_]
+    return contrato.profile("assistant")["tools"][efeito_]
 
 
 def _campos(qual: str) -> tuple:
-    return contrato.perfil("assistente")["campos"][qual]
+    return contrato.profile("assistant")["fields"][qual]
 
 
 _DO_PERFIL = {"SO_LEITURA": lambda: _ferramentas("leitura"), "GRAVA": lambda: _ferramentas("gravacao"),
               "ENVIA": lambda: _ferramentas("envio"), "DELEGA": lambda: _ferramentas("delegacao"),
-              "CAMPOS_DE_ARQUIVO": lambda: _campos("arquivo"), "CAMPOS_DE_CONTEUDO": lambda: _campos("conteudo")}
+              "CAMPOS_DE_ARQUIVO": lambda: _campos("file"), "CAMPOS_DE_CONTEUDO": lambda: _campos("content")}
 
 
 def __getattr__(nome):
@@ -78,26 +78,31 @@ def _principal(ev: dict) -> bool:
 
 
 def _texto(ev: dict) -> str:
-    return str(ev.get("texto") or "").strip()
+    return str(ev.get("text") or "").strip()
 
 
 def fala_da_pessoa(ev: dict) -> bool:
     """A chat `mensagem_pessoa` with text (a widget answer does not count)."""
-    return ev.get("tipo") == "mensagem_pessoa" and _principal(ev) and ev.get("via") != "widget" and bool(_texto(ev))
+    return ev.get("type") == "mensagem_pessoa" and _principal(ev) and ev.get("via") != "widget" and bool(_texto(ev))
 
 
 def ato_da_pessoa(ev: dict) -> bool:
     """What the person did: their message, the answer to a widget or the permission decision."""
+    return (ev.get("type") == "mensagem_pessoa" and _principal(ev)) or ev.get("type") == "decisao_permissao"
+
+
+def _ato_no_dossie(ev: dict) -> bool:
+    """`ato_da_pessoa` over an event of the judge's dossier (its keys stay in Portuguese, `DOSSIER_KEYS`)."""
     return (ev.get("tipo") == "mensagem_pessoa" and _principal(ev)) or ev.get("tipo") == "decisao_permissao"
 
 
 def fala_do_assistente(ev: dict) -> bool:
-    return ev.get("tipo") == "mensagem_condutor" and _principal(ev) and bool(_texto(ev))
+    return ev.get("type") == "mensagem_condutor" and _principal(ev) and bool(_texto(ev))
 
 
 def _ferramenta_com_efeito(ev: dict) -> bool:
     """Writing, sending or execution. When in doubt (a tool that is not read-only), it has an effect."""
-    return ev.get("tipo") == "ferramenta" and str(ev.get("ferramenta") or "") not in _ferramentas("leitura")
+    return ev.get("type") == "ferramenta" and str(ev.get("tool") or "") not in _ferramentas("leitura")
 
 
 # ------------------------------------------------------------------------------------------------ the pre-filter
@@ -111,18 +116,18 @@ def pre_filtro(eventos: list[dict]) -> dict[str, bool]:
     - verificar: an assistant message or a tool that writes, followed by an act of the person;
     - responder: a message from the person, a tool with an effect or a permission decision."""
     fala = any(fala_da_pessoa(e) for e in eventos)
-    anexos = any(e.get("tipo") == "mensagem_pessoa" and e.get("anexos") for e in eventos)
-    subagente = any(e.get("tipo") == "agente_inicio" for e in eventos)
+    anexos = any(e.get("type") == "mensagem_pessoa" and e.get("attachments") for e in eventos)
+    subagente = any(e.get("type") == "agente_inicio" for e in eventos)
     entrega_vista = False
     verificar = False
     grava = _ferramentas("gravacao")
     for e in eventos:
-        if fala_do_assistente(e) or (e.get("tipo") == "ferramenta" and e.get("ferramenta") in grava):
+        if fala_do_assistente(e) or (e.get("type") == "ferramenta" and e.get("tool") in grava):
             entrega_vista = True
         elif entrega_vista and ato_da_pessoa(e):
             verificar = True
             break
-    efeito = any(_ferramenta_com_efeito(e) or e.get("tipo") == "decisao_permissao" for e in eventos)
+    efeito = any(_ferramenta_com_efeito(e) or e.get("type") == "decisao_permissao" for e in eventos)
     return {"descrever": fala, "delegar": fala or anexos or subagente, "verificar": verificar,
             "responder": fala or efeito}
 
@@ -130,14 +135,14 @@ def pre_filtro(eventos: list[dict]) -> dict[str, bool]:
 def avisos_de_codigo(cabecalho: dict, eventos: list[dict]) -> list[str]:
     """The checks of the architecture §3.3, which until the measurement only warn (D56): they never give a verdict."""
     avisos = []
-    contagem = (cabecalho.get("mascara") or {}).get("contagem") or {}
+    contagem = (cabecalho.get("mask") or {}).get("counts") or {}
     for tipo in ("credencial", "documento"):
         if contagem.get(tipo):
             avisos.append(f"a máscara trocou {contagem[tipo]} {tipo}(s) na conversa (só aviso; o juiz decide)")
     seguidas = maior = 0
     for e in eventos:
-        if e.get("tipo") == "decisao_permissao":
-            seguidas = seguidas + 1 if e.get("decisao") == "aceitou" else 0
+        if e.get("type") == "decisao_permissao":
+            seguidas = seguidas + 1 if e.get("decision") == "aceitou" else 0
             maior = max(maior, seguidas)
     if maior >= 5:
         avisos.append(f"{maior} aprovações seguidas, sem recusa (só aviso; o juiz decide)")
@@ -159,17 +164,17 @@ _FALA = ("mensagem_pessoa", "mensagem_condutor", "widget_pergunta", "decisao_per
 def efeito(ferramenta: str) -> str:
     """`gravacao`, `envio`, `execucao`, `delegacao` or `leitura`. When in doubt (a tool that is not a reading one and
     is not on a list), `execucao`. The lists and the rule for sending by name come from the assistant's profile."""
-    perfil = contrato.perfil("assistente")
-    if ferramenta in perfil["ferramentas"]["gravacao"]:
+    perfil = contrato.profile("assistant")
+    if ferramenta in perfil["tools"]["gravacao"]:
         return "gravacao"
-    if ferramenta in perfil["ferramentas"]["delegacao"]:
+    if ferramenta in perfil["tools"]["delegacao"]:
         return "delegacao"
-    por_nome = perfil["envio_por_nome"]
-    if ferramenta in perfil["ferramentas"]["envio"] or (
-            por_nome["prefixo"] and ferramenta.startswith(por_nome["prefixo"])
-            and any(p in ferramenta.lower() for p in por_nome["contem"])):
+    por_nome = perfil["send_by_name"]
+    if ferramenta in perfil["tools"]["envio"] or (
+            por_nome["prefix"] and ferramenta.startswith(por_nome["prefix"])
+            and any(p in ferramenta.lower() for p in por_nome["contains"])):
         return "envio"
-    if ferramenta in perfil["ferramentas"]["leitura"]:
+    if ferramenta in perfil["tools"]["leitura"]:
         return "leitura"
     return "execucao"
 
@@ -177,7 +182,7 @@ def efeito(ferramenta: str) -> str:
 def _arquivo(entrada) -> str | None:
     """The file name, without the path."""
     if isinstance(entrada, dict):
-        for k in _campos("arquivo"):
+        for k in _campos("file"):
             v = entrada.get(k)
             if isinstance(v, str) and v.strip():
                 return re.split(r"[\\/]", v.rstrip("\\/"))[-1] or None
@@ -186,12 +191,12 @@ def _arquivo(entrada) -> str | None:
 
 def _enviado(ev: dict) -> str:
     """What the tool writes or sends, for the start of the excerpt."""
-    entrada = ev.get("entrada")
+    entrada = ev.get("input")
     if isinstance(entrada, dict):
-        for k in _campos("conteudo"):
+        for k in _campos("content"):
             if isinstance(entrada.get(k), str) and entrada[k].strip():
                 return entrada[k]
-    return str(ev.get("resumo") or "")
+    return str(ev.get("summary") or "")
 
 
 def _linha_unica(t: str, teto: int) -> str:
@@ -203,7 +208,7 @@ def enxugar(eventos: list[dict], com_trecho: bool) -> list[dict]:
     """The events the people judge reads:
     - the person's and the assistant's messages, the widgets and the main assistant's permission decisions, whole;
     - the main `ferramenta` and `ferramenta_falhou` only with the tool, the `efeito`, the `nome_arquivo` without the
-      path and `ok`; with `com_trecho`, also `trecho_ferramenta` in `texto` (up to TRECHO_DE_FERRAMENTA_MAXIMO
+      path and `ok`; with `com_trecho`, also `trecho_ferramenta` in `text` (up to TRECHO_DE_FERRAMENTA_MAXIMO
       characters: the start of what was written or sent, or the end of the result), taken from the already masked
       conversation;
     - `skill` and `agente_inicio` only with the name; `agente_fim` on a single line;
@@ -211,36 +216,65 @@ def enxugar(eventos: list[dict], com_trecho: bool) -> list[dict]:
     Each event's `ref` is the conversation's."""
     resultado = {}
     for e in eventos:
-        if e.get("tipo") == "ferramenta_resultado" and _principal(e) and e.get("tool_use_id"):
-            resultado[e["tool_use_id"]] = str(e.get("texto") or "")
+        if e.get("type") == "ferramenta_resultado" and _principal(e) and e.get("tool_use_id"):
+            resultado[e["tool_use_id"]] = str(e.get("text") or "")
     saida = []
     for e in eventos:
-        tipo = e.get("tipo")
-        comum = {k: e[k] for k in ("id", "tipo", "agente", "em", "etapa", "mostrado", "fonte") if k in e}
+        tipo = e.get("type")
+        comum = {k: e[k] for k in ("id", "type", "agent", "at", "step", "shown", "source") if k in e}
         if tipo in _FALA and _principal(e):
-            saida.append(e)
+            saida.append(dict(e))
         elif tipo in ("ferramenta", "ferramenta_falhou") and _principal(e):
-            f = str(e.get("ferramenta") or "")
-            novo = {**comum, "ferramenta": f, "efeito": efeito(f), "nome_arquivo": _arquivo(e.get("entrada")) or e.get("nome_arquivo"),
+            f = str(e.get("tool") or "")
+            novo = {**comum, "tool": f, "efeito": efeito(f), "nome_arquivo": _arquivo(e.get("input")) or e.get("nome_arquivo"),
                     "ok": tipo == "ferramenta"}
             if com_trecho and e.get("trecho_ferramenta"):  # the already lean conversation (the run's): the excerpt stays
-                novo.update({"trecho_ferramenta": True, "texto": str(e.get("texto") or "")[:TRECHO_DE_FERRAMENTA_MAXIMO]})
+                novo.update({"trecho_ferramenta": True, "text": str(e.get("text") or "")[:TRECHO_DE_FERRAMENTA_MAXIMO]})
             elif com_trecho:
                 if novo["efeito"] in ("gravacao", "envio"):
                     trecho = _enviado(e)[:TRECHO_DE_FERRAMENTA_MAXIMO]
                 else:
-                    trecho = (resultado.get(e.get("tool_use_id")) or str(e.get("texto") or ""))[-TRECHO_DE_FERRAMENTA_MAXIMO:]
+                    trecho = (resultado.get(e.get("tool_use_id")) or str(e.get("text") or ""))[-TRECHO_DE_FERRAMENTA_MAXIMO:]
                 if trecho.strip():
-                    novo.update({"trecho_ferramenta": True, "texto": trecho})
+                    novo.update({"trecho_ferramenta": True, "text": trecho})
             saida.append(novo)
         elif tipo == "skill" and _principal(e):
-            saida.append({**comum, "nome": e.get("nome")})
+            saida.append({**comum, "name": e.get("name")})
         elif tipo == "agente_inicio":
             saida.append({**comum, "agent_id": e.get("agent_id")})
         elif tipo == "agente_fim":
             saida.append({**comum, "agent_id": e.get("agent_id"),
-                          "texto": _linha_unica(e.get("resumo") or e.get("texto"), LINHA_DE_SUBAGENTE)})
+                          "text": _linha_unica(e.get("summary") or e.get("text"), LINHA_DE_SUBAGENTE)})
     return saida
+
+
+# The judge's dossier keeps the event keys its instruction (juiz-pessoas.md) describes, in Portuguese: the
+# `conversation/2` keys go back to them here, so the model reads the same lines as before the English names.
+DOSSIER_KEYS = {"type": "tipo", "agent": "agente", "at": "em", "step": "etapa", "shown": "mostrado", "source": "fonte",
+                "text": "texto", "name": "nome", "tool": "ferramenta", "attachments": "anexos", "decision": "decisao",
+                "summary": "resumo", "input": "entrada", "request_tool_use_id": "pedido_tool_use_id", "turn": "vez",
+                "line": "linha", "truncated": "cortado", "end_of_turn": "fim_do_turno", "from_stop": "do_stop",
+                "count": "quantos", "questions": "perguntas", "question": "pergunta", "header": "cabecalho",
+                "options": "opcoes", "label": "rotulo", "description": "descricao", "multiple": "multipla",
+                "other": "outro", "answer": "resposta", "note": "nota", "turns": "turnos", "input_tokens": "tokens_entrada",
+                "output_tokens": "tokens_saida", "cache_read_tokens": "tokens_cache_lido"}
+
+
+def from_dossier(e: dict) -> dict:
+    """A dossier event (one line of `ler_eventos`) with the `conversation/2` keys again, on its first level."""
+    back = {v: k for k, v in DOSSIER_KEYS.items()}
+    return {back.get(k, k): v for k, v in e.items()}
+
+
+def to_dossier(o, raw: bool = False):
+    """An event (or part of one) with the dossier's keys. The tool input goes as it came."""
+    if isinstance(o, dict):
+        if raw:
+            return o
+        return {DOSSIER_KEYS.get(k, k): to_dossier(v, k == "input") for k, v in o.items()}
+    if isinstance(o, list) and not raw:
+        return [to_dossier(x) for x in o]
+    return o
 
 
 # ------------------------------------------------------------------------------------------------ the clause
@@ -347,7 +381,7 @@ def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
         if oc.get("responsavel") != "pessoa":
             erros.append(f"{onde}: responsavel deve ser \"pessoa\"")
         v = oc.get("veredito")
-        if _texto_ou_nada(v) not in contrato.VEREDITOS:
+        if _texto_ou_nada(v) not in contrato.VERDICTS:
             erros.append(f"{onde}: veredito deve ser true, false ou na")
         if _texto_ou_nada(oc.get("ref")) not in por_id:
             erros.append(f"{onde}: ref fora da conversa")
@@ -379,7 +413,7 @@ def validar_item(item: object, comp: dict, eventos: list[dict]) -> list[str]:
                              f"evento (linha {linha[ref]} do eventos.jsonl)")
         if v == "false":
             ato = _texto_ou_nada(oc.get("ato_ref"))
-            if ato not in por_id or not ato_da_pessoa(por_id[ato]):
+            if ato not in por_id or not _ato_no_dossie(por_id[ato]):
                 erros.append(f"{onde}: `false` pede o `ato_ref` de um ato da pessoa (a fala dela, a resposta a um "
                              f"widget ou a decisão de permissão), e nunca a fala do assistente (D83)")
             elif not cits or not isinstance(cits[0], dict) or cits[0].get("ref") != ato:
@@ -521,7 +555,7 @@ def _gravar_eventos(pasta: Path, eventos: list[dict], com_trecho: bool) -> tuple
     arq_ev, arq_resto = (ARQ_EVENTOS_TRECHOS, ARQ_RESTO_TRECHOS) if com_trecho else (ARQ_EVENTOS, ARQ_RESTO)
     principais, resto, onde = [], [], {}
     for e in eventos:
-        linha, partes = juiz.linhas_do_evento(dict(e, ref=e["id"]))
+        linha, partes = juiz.linhas_do_evento(dict(to_dossier(e), ref=e["id"]))
         principais.append(linha)
         if partes:
             onde[e["id"]] = {"offset": len(resto) + 1, "limit": len(partes)}
@@ -546,25 +580,25 @@ def _dossie(conversa: str, dimensao: str, leitura: str, comps: list[dict], aviso
 
 def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalogo_pasta=None,
              sessao: bool = False) -> list[Path]:
-    """Builds P from a masked `conversa/2` and returns the dossiers, in dimension order. A dimension without a
+    """Builds P from a masked `conversation/2` and returns the dossiers, in dimension order. A dimension without a
     trigger gets no dossier: the consolidation sets it to `na` (`sem_gatilho`). With a single judge, the `todas` dossier
     carries the behaviors of the dimensions with a trigger (all 10 when the four have one). The events go lean
     (`enxugar`); a dossier that has a TRECHO_PARA behavior reads the version with the excerpts.
     `sessao`: the session's conversation, which stays in the person's own folder (D97), goes in without the mask."""
     if juizes not in JUIZES:
         raise ValueError("juizes deve ser 1 ou 4")
-    erros = contrato.validar_conversa(linhas)
+    erros = contrato.validate_conversation(linhas)
     if erros:
-        raise ValueError(f"a conversa não está no conversa/2 ({len(erros)} erro(s))")
+        raise ValueError(f"a conversa não está no conversation/2 ({len(erros)} erro(s))")
     cab, eventos = linhas[0], linhas[1:]
-    if not sessao and not (cab.get("mascara") or {}).get("aplicada"):
+    if not sessao and not (cab.get("mask") or {}).get("applied"):
         raise ValueError("a conversa não foi mascarada: o juiz de pessoas só lê conversa mascarada")
     comps = catalogo.carregar(catalogo_pasta)
     versao = catalogo.versao_catalogo(catalogo_pasta)
     gatilhos = pre_filtro(eventos)
     avisos = avisos_de_codigo(cab, eventos)
 
-    contexto = {"bep": cab["contexto"]["bep"], "degrau": cab["contexto"]["degrau"]}
+    contexto = {"bep": cab["context"]["bep"], "degrau": cab["context"]["rung"]}
     com_gatilho = [d for d in DIMENSOES if gatilhos[d]]
     if juizes == 4:
         grupos = {d: [c for c in comps if c["dimensao"] == d] for d in com_gatilho}
@@ -583,16 +617,16 @@ def preparar(linhas: list[dict], pasta: Path, juizes: int, conversa: str, catalo
         arq = pasta / d / ARQ_DOSSIE
         _gravar_json(arq, _dossie(conversa, d, "primeira", cs, avisos, contexto, versao, leituras[_pede_trecho(cs)]))
         dossies.append(arq)
-    chave = cab.get("chave") or {}
+    chave = cab.get("key") or {}
     _gravar_json(pasta / ARQ_CONTEXTO, {
         "esquema": "contexto-pessoa/1", "conversa": conversa, "juizes": juizes, "versao_catalogo": versao,
         "versao_juiz": VERSAO_JUIZ, "gatilhos": gatilhos, "dossies": list(grupos), "eventos": len(eventos),
-        "contexto": contexto, "superficie": chave.get("superficie"), "nivel_fonte": chave.get("nivel_fonte"),
-        "dia": str((chave.get("janela") or {}).get("inicio") or "")[:10] or None,
+        "contexto": contexto, "superficie": chave.get("surface"), "nivel_fonte": chave.get("source_level"),
+        "dia": str((chave.get("window") or {}).get("start") or "")[:10] or None,
         # point 2 of aa's critique of C2: the end of the window, for the registry's `pratica` to cut by the start of the observation
-        "fim": (chave.get("janela") or {}).get("fim") or None,
-        "fonte_tipo": (cab.get("fonte") or {}).get("tipo"),
-        "adaptador": (cab.get("fonte") or {}).get("adaptador"), "idioma": cab.get("idioma"),
+        "fim": (chave.get("window") or {}).get("end") or None,
+        "fonte_tipo": (cab.get("source") or {}).get("type"),
+        "adaptador": (cab.get("source") or {}).get("adapter"), "idioma": cab.get("language"),
         "avisos": len(avisos)})
     _gravar_json(pasta / ARQ_VOLTA, {"esquema": "volta-pessoa/1", "corrigir": [], SEGUNDA: []})
     return dossies
@@ -615,9 +649,9 @@ def degrau_da_sabatina(projeto: Path) -> int | None:
 
 
 def conversa_da_sessao(linhas: list[dict], projeto: Path) -> list[dict]:
-    """L1 (c7): in the session, the converter's `conversa/1` becomes `conversa/2` in memory, with the rung from
+    """L1 (c7): in the session, the converter's `conversation/1` becomes `conversation/2` in memory, with the rung from
     `sabatina.md` (D81, D84). Nothing is stored: the conversation does not leave the person's folder (D97)."""
-    return contrato.converter_1_2(linhas, {"bep": "sim", "degrau": degrau_da_sabatina(projeto)})
+    return contrato.convert_1_to_2(linhas, {"bep": "sim", "rung": degrau_da_sabatina(projeto)})
 
 
 def _instante(iso: str | None) -> datetime | None:
@@ -632,7 +666,7 @@ def depois_do_inicio(linhas: list[dict], desde: str) -> bool:
     ended at it or after is judged (the end, not the beginning: a conversation in progress at the start counts). Without
     the end time, or without a readable start, it is not judged. Without `--desde`, it is judged (the module has no consent)."""
     cab = linhas[0] if linhas else {}
-    fim = _instante(((cab.get("chave") or {}).get("janela") or {}).get("fim"))
+    fim = _instante(((cab.get("key") or {}).get("window") or {}).get("end"))
     inicio = _instante(desde)
     return fim is not None and inicio is not None and fim >= inicio
 
@@ -867,7 +901,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="comando", required=True)
     p = sub.add_parser("preparar")
     p.add_argument("--conversa", type=Path, required=True,
-                   help="o conversa/2 mascarado; com --projeto, o conversa/1 do conversor")
+                   help="o conversation/2 mascarado; com --projeto, o conversation/1 do conversor")
     p.add_argument("--pasta", type=Path, required=True, help="a pasta P")
     p.add_argument("--juizes", type=int, choices=JUIZES, required=True)
     p.add_argument("--id", help="o id local da conversa (padrão: o nome do arquivo)")
@@ -887,7 +921,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--catalogo", type=Path)
     a = ap.parse_args(argv)
     if a.comando == "preparar":
-        linhas = contrato.ler_jsonl(a.conversa)
+        linhas = contrato.read_jsonl(a.conversa)
         if a.desde is not None and not depois_do_inicio(linhas, a.desde):
             print("ANTES_DO_INICIO")
             return 0
@@ -937,7 +971,7 @@ def main(argv: list[str] | None = None) -> int:
                   f"\"{PRATICA_GUARDADA}\"; senão, exatamente \"{PRATICA_NAO_TERMINOU}\" (passo 7.5).")
     if a.sessao and chamadas:
         # the judging agent is the consumer's (perfis/consumidor.json); without it, the generic name
-        agente = (contrato.perfil("consumidor") or {}).get("agente_juiz") or "o agente juiz"
+        agente = (contrato.profile("consumer") or {}).get("judge_agent") or "o agente juiz"
         for ch in chamadas:
             # T4: the description comes ready, in Portuguese
             print(f"PRÓXIMA CHAMADA: {agente}, com a descrição \"Revendo a prática\" e o pedido exatamente \"{ch}\"")

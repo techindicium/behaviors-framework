@@ -62,7 +62,7 @@ EXCECOES = {
     ("plataforma/pessoas/FORMATO.md", "otlp"): "idem",
     ("plataforma/pessoas/FORMATO.md", "otel"): "idem",
     ("plataforma/pessoas/FORMATO.md", "claude code"): "idem",
-    ("medidor/FORMATO.md", "claude_code"): "a variável da sessão do Code no contrato conversa/1, que o medidor lê do "
+    ("medidor/FORMATO.md", "claude_code"): "a variável da sessão do Code no contrato conversation/1, que o medidor lê do "
                                            "anotador do BEP; vai com os nomes do monitoramento",
 }
 # as peças de código que o pacote leva (D76, prontidão ponto 3); a da 1d é conferida quando existir
@@ -123,7 +123,7 @@ def nomes_de_ferramenta() -> set[tuple[str, str]]:
                 continue
             t = texto(p)
             if p.name == "mascara.py":  # a lista de produtos é dado da heurística, não citação
-                t = re.sub(r"PRODUTOS = \{.*?\}", "", t, flags=re.S)
+                t = re.sub(r"PRODUCTS = \{.*?\}", "", t, flags=re.S)
             achados |= {(p.relative_to(RAIZ).as_posix(), m.group(0).lower()) for m in FERRAMENTAS.finditer(t)}
     return achados
 

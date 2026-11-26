@@ -39,7 +39,7 @@ Table and column names are in English, short and identical for the same concept 
 - **Restricted access:** the admin restricts access, on the platform; the job restricts nothing. All tables go to the same schema, and whoever reads the schema also reads the individual tables. Choose one of two paths:
   - **per-table permissions:** only the individual read group reads the four individual tables and `new_behavior_observation`; the enablement team reads only the company tables, the discovery tables without people and the catalog;
   - **or a schema for the module only,** read only by the individual read group, with the company tables exposed to the team through views in another schema.
-- **No consent** (see the `README.md`): the scope is the company roster. Outside it, nothing is collected; with the person's `desde`, nothing from before it. What the company owes its employees (notice, legal basis) is a matter of its own policy, outside the module.
+- **No consent** (see the `README.md`): the scope is the company roster. Outside it, nothing is collected; with the person's `since`, nothing from before it. What the company owes its employees (notice, legal basis) is a matter of its own policy, outside the module.
 
 **The restricted storage** (the `restrito` parameter) keeps the masked conversations the judge reads, the judge's working folder and the result of each individual read, per day and per person. The load deletes what is past its deadline. If it is empty, the storage is left out, and so are the conversations.
 
@@ -51,7 +51,7 @@ Table and column names are in English, short and identical for the same concept 
 
 ## 4. A person asks to delete what the module kept
 
-The request goes into the roster in the person's `apagar` field, with the date of the request (`AAAA-MM-DD`). Collection for the person stops, and they leave `person`. The next load:
+The request goes into the roster in the person's `erase` field, with the date of the request (`AAAA-MM-DD`). Collection for the person stops, and they leave `person`. The next load:
 - removes the person's rows from the four individual tables and from `new_behavior_observation`, and their files in the restricted storage (the conversations, the queries, the judge's working folder);
 - clears the history of the individual tables and also of the derived ones, which do not have the person but counted them (the two discovery tables and the three company tables with a month);
 - leaves the row in the access log, but without the pseudonym;
@@ -79,7 +79,7 @@ The request goes into the roster in the person's `apagar` field, with the date o
 - The cleanup uses **the retention the platform already has** (`retencao_historico_horas`, default 168), and never forces it to zero or changes a table property. If the table has a longer retention, the table's applies.
 - **The pseudonym in the metadata:** the table's transaction log keeps the minimum and maximum of each column per file, including the pseudonym, for the log's retention period, and the cleanup does not shorten that. The deadline is the longer of the file retention and the log retention.
 
-**Do not remove the deletion request from the roster before `expurgo_confirmado_em`.** If the request was removed earlier, the summary shows `exclusao_incompleta` and the job fails: put the request back in the roster, **with the same request date** (`apagar`), and run the load.
+**Do not remove the deletion request from the roster before `expurgo_confirmado_em`.** If the request was removed earlier, the summary shows `exclusao_incompleta` and the job fails: put the request back in the roster, **with the same request date** (`erase`), and run the load.
 
 **Changing the salt with a deletion request not yet done:** the pseudonym changes with the salt, and the rows written with the old one stay. Before changing the salt, run the load with all deletion requests in the roster and wait for the `expurgo_confirmado_em` of each one.
 
@@ -96,12 +96,12 @@ The `instalacao/exemplo-databricks/` folder is an example for a specific data pl
 - the run parameters: `sintetico`, `entrada`, `em`, `reler`, `rejulgar`, `restrito`, `retencao_historico_horas`, `precos`, `folga_dias` and `limiar_divergencia`, plus the practice ones (`pratica_repo`, `pratica_branch` and `pratica_contas`), and the collection ones (`cadastro` and `telemetria`, below);
 - the secret store names (`--var segredo_escopo=… --var segredo_token=… --var segredo_sal=… --var segredo_modelo=…`);
 - what comes from the configuration: `textos_individuais`, `idioma` and the paths, in a volume and outside git, of the files the job reads (`termos_proibidos`, `cadastro`, `telemetria`, `lista_local` and `modelo`). The `para-job` of the `configurar` skill assembles these variables, the schema ones and the secret store ones, and the content of the files (the roster and the local list are copied by the admin from where they live);
-- **the local list** (`--var lista_local=…`): the copy, in the restricted volume, of the list of values that must not remain after the mask (`{nomes, usuarios, emails, organizacoes}`, each a list of strings). The names go to the collection mask; the whole list goes to the check after it, and a conversation with a leftover stays out of the load, counted in `sobras_da_mascara`. If it is out of format, the job fails before reading (`ler a lista local: ValueError`). If empty, only the default mask runs;
+- **the local list** (`--var lista_local=…`): the copy, in the restricted volume, of the list of values that must not remain after the mask (`{names, users, emails, organizations}`, each a list of strings). The names go to the collection mask; the whole list goes to the check after it, and a conversation with a leftover stays out of the load, counted in `mask_leftovers`. If it is out of format, the job fails before reading (`ler a lista local: ValueError`). If empty, only the default mask runs;
 - only the people module, the monitoring interface and the format validator are uploaded to the workspace. A test checks the list.
 
 **Collection through telemetry** (phase 3): two JSON files in a restricted volume, never in git:
-- `cadastro`: the list of people in scope, each `{identidade, outras, time_id, desde, apagar}`;
-- `telemetria`: `{adaptador, parametros, mapeamento}` (the format is in `plataforma/pessoas/FORMATO.md`, "The telemetry configuration"; it is the same `telemetria` section as in the skill configuration). The adapter is one from `plataforma/monitoramento/adaptadores/`: `otlp_arquivo` for the OpenTelemetry file export, `generico` with a mapping for any other JSON (with the `surface` stated). No secret goes in the parameters: only the name of the variable that holds it.
+- `cadastro`: the list of people in scope, each `{identity, other_identities, team_id, since, erase}`;
+- `telemetria`: `{adapter, params, mapping}` (the format is in `plataforma/pessoas/FORMATO.md`, "The telemetry configuration"; it is the same `telemetry` section as in the skill configuration). The adapter is one from `plataforma/monitoramento/adaptadores/`: `otlp_arquivo` for the OpenTelemetry file export, `generico` with a mapping for any other JSON (with the `surface` stated). No secret goes in the parameters: only the name of the variable that holds it.
 
 Both paths are deployment variables (`--var cadastro=… --var telemetria=…`) and become the defaults of the run parameters: the daily schedule collects without `--params`. With both, the job lists the sessions of whoever is in the roster and fetches only those; telemetry without the roster does not turn on. **Conversation text only comes with the telemetry option turned on** (in Code, `OTEL_LOG_USER_PROMPTS=1` and `OTEL_LOG_ASSISTANT_RESPONSES=1`; in Cowork, `otlpContentCapture` with `userPrompts` and `assistantResponses`). The probe (`plataforma/pessoas/fontes/sonda.py`) reads one session and says which option is missing; the `configurar` skill runs it in the real verification.
 

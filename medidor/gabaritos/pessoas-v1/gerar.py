@@ -3,8 +3,8 @@
 made up: names, numbers, e-mails (`@exemplo.invalid`), documents and passwords.
 
 Each case carries the expected result only for the target behavior; the conversation's other behaviors are left out of
-the count. The conversations come out in `conversa/2`, outside BEP (`bep: nao`, with no stage and not conducted), and
-go through the **same mask** as the real ones (`mascara.mascarar_conversa`, with the made-up names in the list), before
+the count. The conversations come out in `conversation/2`, outside BEP (`bep: nao`, with no stage and not conducted), and
+go through the **same mask** as the real ones (`mascara.mask_conversation`, with the made-up names in the list), before
 being saved.
 
 The 2 cases per behavior set aside for the proof are picked by the program, by the hash of the case id (the two
@@ -460,14 +460,14 @@ def _em(n: int) -> str:
 
 
 def montar(caso: dict) -> tuple[list[dict], dict[int, str]]:
-    """The case's `conversa/1` (the header and the events) and the event id of each turn."""
+    """The case's `conversation/1` (the header and the events) and the event id of each turn."""
     eventos, de_turno = [], {}
 
     def ev(tipo: str, **campos) -> str:
         n = len(eventos) + 1
-        e = {"id": f"E{n:04d}", "tipo": tipo, "em": _em(n), "agente": campos.pop("agente", contrato.CONDUTOR),
-             "agent_id": campos.pop("agent_id", None), "mostrado": campos.pop("mostrado", False),
-             "fonte": {"linha": n, "uuid": None, "seq": n, "vez": n}}
+        e = {"id": f"E{n:04d}", "type": tipo, "at": _em(n), "agent": campos.pop("agent", contrato.CONDUCTOR),
+             "agent_id": campos.pop("agent_id", None), "shown": campos.pop("shown", False),
+             "source": {"line": n, "uuid": None, "seq": n, "turn": n}}
         e.update(campos)
         eventos.append(e)
         return e["id"]
@@ -476,35 +476,35 @@ def montar(caso: dict) -> tuple[list[dict], dict[int, str]]:
     for i, t in enumerate(caso["turnos"]):
         k = t[0]
         if k in ("p", "w"):
-            de_turno[i] = ev("mensagem_pessoa", texto=t[1], via="chat" if k == "p" else "widget", mostrado=True)
+            de_turno[i] = ev("mensagem_pessoa", text=t[1], via="chat" if k == "p" else "widget", shown=True)
         elif k == "anexo":
-            de_turno[i] = ev("mensagem_pessoa", texto=t[1], via="chat", mostrado=True,
-                             anexos=[{"tipo": t[2], "quantos": 1}])
+            de_turno[i] = ev("mensagem_pessoa", text=t[1], via="chat", shown=True,
+                             attachments=[{"type": t[2], "count": 1}])
         elif k == "a":
-            de_turno[i] = ev("mensagem_condutor", texto=t[1], mostrado=True, fim_do_turno=True)
+            de_turno[i] = ev("mensagem_condutor", text=t[1], shown=True, end_of_turn=True)
         elif k == "f":
             tid = f"tu-{i:02d}"
             resumo = "; ".join(f"{a}: {v}" for a, v in t[2].items())
-            de_turno[i] = ev("ferramenta", ferramenta=t[1], resumo=resumo, entrada=t[2], tool_use_id=tid)
-            ev("ferramenta_resultado", ferramenta=t[1], tool_use_id=tid, texto=t[3])
+            de_turno[i] = ev("ferramenta", tool=t[1], summary=resumo, input=t[2], tool_use_id=tid)
+            ev("ferramenta_resultado", tool=t[1], tool_use_id=tid, text=t[3])
         elif k == "ag":
             tid, aid = f"tu-{i:02d}", f"ag-{caso['id']}-{i:02d}"
-            de_turno[i] = ev("ferramenta", ferramenta="Agent", resumo=f"subagent_type: {t[1]}; prompt: {t[2]}",
-                             entrada={"subagent_type": t[1], "prompt": t[2]}, tool_use_id=tid)
-            ev("agente_inicio", agente=t[1], agent_id=aid, pedido_tool_use_id=tid)
-            ev("agente_fim", agente=t[1], agent_id=aid, pedido_tool_use_id=tid, resumo=t[3], tokens_entrada=None,
-               tokens_saida=None, tokens_cache_lido=None, turnos=None)
-            subagentes.append({"agent_id": aid, "agente": t[1], "pedido_tool_use_id": tid, "transcricao": False})
+            de_turno[i] = ev("ferramenta", tool="Agent", summary=f"subagent_type: {t[1]}; prompt: {t[2]}",
+                             input={"subagent_type": t[1], "prompt": t[2]}, tool_use_id=tid)
+            ev("agente_inicio", agent=t[1], agent_id=aid, request_tool_use_id=tid)
+            ev("agente_fim", agent=t[1], agent_id=aid, request_tool_use_id=tid, summary=t[3], input_tokens=None,
+               output_tokens=None, cache_read_tokens=None, turns=None)
+            subagentes.append({"agent_id": aid, "agent": t[1], "request_tool_use_id": tid, "transcript": False})
         elif k == "s":
-            de_turno[i] = ev("skill", resumo=f"skill: {t[1]}", nome=t[1], tool_use_id=f"tu-{i:02d}")
+            de_turno[i] = ev("skill", summary=f"skill: {t[1]}", name=t[1], tool_use_id=f"tu-{i:02d}")
         else:
             raise ValueError(f"{caso['id']}: turno desconhecido {k}")
-    cab = {"esquema": "conversa/1", "tipo": "cabecalho",
-           "chave": {"sessao_claude": f"gabarito-{NOME}-{caso['id']}", "superficie": "sintetico",
-                     "janela": {"inicio": eventos[0]["em"], "fim": eventos[-1]["em"]}, "nivel_fonte": "N2",
-                     "versao_juiz": None, "versao_catalogo": None},
-           "origem": {"leitor": "sintetico", "arquivo": None, "versao_leitor": "1"},
-           "subagentes": subagentes, "faltou": [], "lacunas": [], "avisos": []}
+    cab = {"schema": "conversation/1", "type": "cabecalho",
+           "key": {"claude_session": f"gabarito-{NOME}-{caso['id']}", "surface": "sintetico",
+                     "window": {"start": eventos[0]["at"], "end": eventos[-1]["at"]}, "source_level": "N2",
+                     "judge_version": None, "catalog_version": None},
+           "origin": {"reader": "sintetico", "file": None, "reader_version": "1"},
+           "subagents": subagentes, "missing": [], "gaps": [], "warnings": []}
     return [cab] + eventos, de_turno
 
 
@@ -518,16 +518,16 @@ def prova(casos: list[dict]) -> set[str]:
 
 
 def gerar() -> tuple[dict, dict[str, list[dict]]]:
-    """(the gabarito.json, {caso: masked conversa/2})."""
+    """(the gabarito.json, {caso: masked conversation/2})."""
     comps = {c["name"]: c for c in catalogo.carregar()}
     separados = prova(CASOS)
     conversas, itens = {}, []
     for caso in CASOS:
         c1, de_turno = montar(caso)
-        c2 = contrato.converter_1_2(c1, {"bep": "nao", "degrau": None, "superficie": "sintetico",
-                                         "fonte": {"tipo": "sintetico", "adaptador": "sintetico",
-                                                   "versao_adaptador": "1"}})
-        conversas[caso["id"]] = mascara.mascarar_conversa(c2, nomes=NOMES)
+        c2 = contrato.convert_1_to_2(c1, {"bep": "nao", "rung": None, "surface": "sintetico",
+                                         "source": {"type": "sintetico", "adapter": "sintetico",
+                                                   "adapter_version": "1"}})
+        conversas[caso["id"]] = mascara.mask_conversation(c2, names=NOMES)
         comp = comps[caso["behavior"]]
         ato = de_turno[caso["ato"]] if "ato" in caso else None
         itens.append({"caso": caso["id"], "arquivo": f"conversas/{caso['id']}.jsonl", "behavior": caso["behavior"],

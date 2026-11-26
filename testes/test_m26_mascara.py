@@ -25,8 +25,8 @@ NOMES = json.loads((FIXTURES / "nomes.json").read_bytes().decode("utf-8"))["nome
 
 class Nomes(unittest.TestCase):
     def test_lista_da_instalacao(self):
-        m = mascara.Mascara(NOMES)
-        saida = m.texto("o ricardo tavares aprovou, e a JOANA PRATES também; o Otávio Lins não.")
+        m = mascara.Mask(NOMES)
+        saida = m.text("o ricardo tavares aprovou, e a JOANA PRATES também; o Otávio Lins não.")
         for nome in ("ricardo", "tavares", "JOANA", "PRATES", "Otávio", "Lins"):
             self.assertNotIn(nome, saida)
         self.assertEqual(saida.count("[pessoa-"), 3)
@@ -41,28 +41,28 @@ class Nomes(unittest.TestCase):
         )
         for texto in casos:
             with self.subTest(texto):
-                saida = mascara.Mascara().texto(texto)
+                saida = mascara.Mask().text(texto)
                 self.assertIn("[pessoa-1]", saida)
                 for nome in ("Fernanda", "Rocha", "Caio", "Helena", "Martin"):
                     self.assertNotIn(nome, saida)
 
     def test_estavel_na_conversa(self):
-        m = mascara.Mascara()
-        a = m.texto("Falei com a Fernanda Rocha e com o Caio.")
-        b = m.texto("Fernanda disse que o Caio manda amanhã.")
+        m = mascara.Mask()
+        a = m.text("Falei com a Fernanda Rocha e com o Caio.")
+        b = m.text("Fernanda disse que o Caio manda amanhã.")
         self.assertEqual(a, "Falei com a [pessoa-1] e com o [pessoa-2].")
         self.assertEqual(b, "[pessoa-1] disse que o [pessoa-2] manda amanhã.")
 
     def test_nome_achado_depois_vale_antes(self):
-        linhas = contrato.converter_1_2(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"),
+        linhas = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"),
                                         {"bep": "sim", "degrau": 2})
-        linhas[1]["texto"] = "Ana mandou o pedido."  # começo de frase: sozinho, a heurística não pegaria
-        saida = mascara.mascarar_conversa(linhas)
-        self.assertNotIn("Ana", saida[1]["texto"])
-        self.assertEqual(saida[1]["texto"].split()[0], re.search(r"\[pessoa-\d+\]", saida[6]["texto"]).group(0))
+        linhas[1]["text"] = "Ana mandou o pedido."  # começo de frase: sozinho, a heurística não pegaria
+        saida = mascara.mask_conversation(linhas)
+        self.assertNotIn("Ana", saida[1]["text"])
+        self.assertEqual(saida[1]["text"].split()[0], re.search(r"\[pessoa-\d+\]", saida[6]["text"]).group(0))
 
     def test_nao_nome(self):
-        saida = mascara.Mascara().texto("A reunião ficou para Março, na segunda.")
+        saida = mascara.Mask().text("A reunião ficou para Março, na segunda.")
         self.assertIn("Março", saida)
         self.assertNotIn("[pessoa-", saida)
 
@@ -80,27 +80,27 @@ class Nomes(unittest.TestCase):
         )
         for texto, nomes, esperado in casos:
             with self.subTest(texto):
-                saida = mascara.Mascara().texto(texto)
+                saida = mascara.Mask().text(texto)
                 self.assertEqual(saida, esperado)
                 for nome in nomes:
                     self.assertNotIn(nome, saida)
 
     def test_o_nome_nao_atravessa_a_quebra_de_linha(self):
         """Rodada 2 da 7a (R2-2): a quebra de linha e a palavra de baixo ficam."""
-        self.assertEqual(mascara.Mascara().texto("Para: Bruno Lacerda\nAssunto: fechamento"),
+        self.assertEqual(mascara.Mask().text("Para: Bruno Lacerda\nAssunto: fechamento"),
                          "Para: [pessoa-1]\nAssunto: fechamento")
-        self.assertEqual(mascara.Mascara().texto("mandei para a Carla Mendes\nRevisar o plano"),
+        self.assertEqual(mascara.Mask().text("mandei para a Carla Mendes\nRevisar o plano"),
                          "mandei para a [pessoa-1]\nRevisar o plano")
 
     def test_passo_nao_e_senha(self):
         for texto in ("passo: revisar o plano", "os passos: entender e planejar"):
             with self.subTest(texto):
-                self.assertEqual(mascara.Mascara().texto(texto), texto)
+                self.assertEqual(mascara.Mask().text(texto), texto)
 
     def test_uma_palavra_no_comeco_fica(self):
         for texto in ("Revisar o relatório amanhã.", "Lista:\n- Revisar\n- Enviar"):
             with self.subTest(texto):
-                self.assertEqual(mascara.Mascara().texto(texto), texto)
+                self.assertEqual(mascara.Mask().text(texto), texto)
 
     def test_sem_sinal_nao_e_nome(self):
         """Retorno da 7a na máscara: a sequência com maiúscula só vira pessoa com um sinal (primeiro nome comum,
@@ -118,19 +118,19 @@ class Nomes(unittest.TestCase):
                       "cole na aba Resumo e confira",
                       "o mesmo para o Time Comercial"):
             with self.subTest(texto):
-                self.assertEqual(mascara.Mascara().texto(texto), texto)
+                self.assertEqual(mascara.Mask().text(texto), texto)
 
     def test_lista_de_presentes(self):
         """R5-1 da 7a: a lista separada por vírgula e "e" depois de um rótulo de ata; o primeiro item escapava."""
         for rotulo in ("Presentes", "Participantes", "Ausentes", "Attendees"):
             with self.subTest(rotulo):
-                saida = mascara.Mascara().texto(f"{rotulo}: Eustáquio, Olegária e Teotônio")
+                saida = mascara.Mask().text(f"{rotulo}: Eustáquio, Olegária e Teotônio")
                 self.assertEqual(saida, f"{rotulo}: [pessoa-1], [pessoa-2] e [pessoa-3]")
 
     def test_falso_positivo_conhecido(self):
         """O limite escrito da v4: a palavra com maiúscula depois de uma palavra em minúscula é nome (o sinal da v2,
         rodada 4 da 7a). O menu de um programa citado no meio da frase vira pessoa; erra para o lado seguro."""
-        self.assertEqual(mascara.Mascara().texto("vá em Inserir e escolha o gráfico"),
+        self.assertEqual(mascara.Mask().text("vá em Inserir e escolha o gráfico"),
                          "vá em [pessoa-1] e escolha o gráfico")
 
     def test_com_sinal_e_nome(self):
@@ -141,16 +141,16 @@ class Nomes(unittest.TestCase):
                  ("a Sra. Quitéria Bastos assinou", "a Sra. [pessoa-1] assinou"))
         for texto, esperado in casos:
             with self.subTest(texto):
-                self.assertEqual(mascara.Mascara().texto(texto), esperado)
+                self.assertEqual(mascara.Mask().text(texto), esperado)
 
     def test_primeiros_nomes_so_dados(self):
         import primeiros_nomes
-        self.assertGreater(len(primeiros_nomes.PRIMEIROS_NOMES), 100)
-        self.assertTrue(all(n == mascara._chave(n) and " " not in n for n in primeiros_nomes.PRIMEIROS_NOMES))
+        self.assertGreater(len(primeiros_nomes.FIRST_NAMES), 100)
+        self.assertTrue(all(n == mascara._key(n) and " " not in n for n in primeiros_nomes.FIRST_NAMES))
         fonte = (PESSOAS / "primeiros_nomes.py").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"^(?:import|from|def|class) ", fonte, re.M), [])
         # nada da lista é palavra que nunca é nome
-        self.assertEqual(primeiros_nomes.PRIMEIROS_NOMES & (mascara.PULAR | mascara.ORGANIZACAO), set())
+        self.assertEqual(primeiros_nomes.FIRST_NAMES & (mascara.SKIP | mascara.ORGANIZATIONS), set())
 
 
 class Deslocamento(unittest.TestCase):
@@ -159,15 +159,15 @@ class Deslocamento(unittest.TestCase):
     def test_acento_decomposto_antes_do_nome(self):
         texto = unicodedata.normalize("NFD", "Reunião com a Fernanda Rocha amanhã")
         self.assertNotEqual(texto, unicodedata.normalize("NFC", texto))
-        self.assertEqual(mascara.Mascara().texto(texto), "Reunião com a [pessoa-1] amanhã")
+        self.assertEqual(mascara.Mask().text(texto), "Reunião com a [pessoa-1] amanhã")
 
     def test_esse_tse_antes_do_nome(self):
-        self.assertEqual(mascara.Mascara().texto("Straße com a Fernanda Rocha amanhã"),
+        self.assertEqual(mascara.Mask().text("Straße com a Fernanda Rocha amanhã"),
                          "Straße com a [pessoa-1] amanhã")
 
     def test_nome_da_lista_com_acento_decomposto(self):
         texto = unicodedata.normalize("NFD", "ação: o Otávio Lins e a JOANA PRATES aprovaram")
-        saida = mascara.Mascara(NOMES).texto(texto)
+        saida = mascara.Mask(NOMES).text(texto)
         self.assertEqual(saida, "ação: o [pessoa-1] e a [pessoa-2] aprovaram")
 
 
@@ -178,16 +178,16 @@ class Produtos(unittest.TestCase):
         for texto in ("exporta do Excel e sobe no Power BI pelo Python", "mandei pelo Teams e pelo Outlook",
                       "a planilha no Google Sheets e o texto no Word"):
             with self.subTest(texto):
-                self.assertEqual(mascara.Mascara().texto(texto), texto)
+                self.assertEqual(mascara.Mask().text(texto), texto)
 
     def test_nome_depois_do_produto_sai(self):
-        saida = mascara.Mascara().texto("abri o Excel da Fernanda Rocha")
+        saida = mascara.Mask().text("abri o Excel da Fernanda Rocha")
         self.assertEqual(saida, "abri o Excel da [pessoa-1]")
 
 
 class Dados(unittest.TestCase):
     def test_trocas(self):
-        m = mascara.Mascara()
+        m = mascara.Mask()
         casos = (
             ("minha senha: Fict1cia#2026", "Fict1cia#2026", "credencial"),
             ("token=abc123def456ghi789jkl0", "abc123def456ghi789jkl0", "credencial"),
@@ -224,10 +224,10 @@ class Dados(unittest.TestCase):
         )
         for texto, cru, tipo in casos:
             with self.subTest(tipo=tipo, texto=texto[:30]):
-                antes = m.contagem[tipo]
-                saida = m.texto(texto)
+                antes = m.counts[tipo]
+                saida = m.text(texto)
                 self.assertNotIn(cru, saida)
-                self.assertGreater(m.contagem[tipo], antes)
+                self.assertGreater(m.counts[tipo], antes)
 
     def test_o_id_longo_some_sem_ser_credencial(self):
         """pessoas-2 da auditoria 0.12.2: UUID, hash e nome de arquivo ou de tabela com ano somem como `[id-longo]`,
@@ -239,89 +239,89 @@ class Dados(unittest.TestCase):
                            ("arquivo relatorio_vendas_2026_trimestre_3_final.xlsx", "relatorio_vendas"),
                            ("a tabela dim_cliente_ativo_2026_v2", "dim_cliente_ativo")):
             with self.subTest(texto=texto[:20]):
-                m = mascara.Mascara()
-                saida = m.texto(texto)
+                m = mascara.Mask()
+                saida = m.text(texto)
                 self.assertNotIn(cru, saida)
                 self.assertIn("[id-longo]", saida)
-                self.assertEqual((m.contagem["id_longo"], m.contagem["credencial"]), (1, 0))
+                self.assertEqual((m.counts["id_longo"], m.counts["credencial"]), (1, 0))
                 self.assertFalse([marca for marca in SINAL.values() if marca in saida])
         for texto, cru in (("use ghp_Ab12Cd34Ef56Gh78Ij90Kl12", "Ab12Cd34"),
                            ("a chave é q8Zr2LmN7pT4vW1yK9sB3xD6", "q8Zr2LmN"),
                            ("token novo, guarda: Zx91Qw82Er73Ty64Ui55", "Zx91Qw82")):
             with self.subTest(texto=texto[:20]):
-                m = mascara.Mascara()
-                saida = m.texto(texto)
+                m = mascara.Mask()
+                saida = m.text(texto)
                 self.assertNotIn(cru, saida)
-                self.assertEqual((m.contagem["credencial"], m.contagem["id_longo"]), (1, 0))
+                self.assertEqual((m.counts["credencial"], m.counts["id_longo"]), (1, 0))
 
     def test_o_que_fica(self):
-        m = mascara.Mascara()
+        m = mascara.Mask()
         texto = "Reunião em 2026-11-18T10:00:00Z, às 14:30, no dia 18/11/2026; são 12 itens e 350 linhas."
-        self.assertEqual(m.texto(texto), texto)
-        self.assertEqual(m.texto("ids E0012 e tu-03 ficam"), "ids E0012 e tu-03 ficam")
+        self.assertEqual(m.text(texto), texto)
+        self.assertEqual(m.text("ids E0012 e tu-03 ficam"), "ids E0012 e tu-03 ficam")
         for fica in ("max_tokens: 4096 e tokens_entrada: 12",
                      "veja plataforma/pessoas/catalogo/pessoa-descreve-o-pedido/BEHAVIOR.md"):
-            self.assertEqual(m.texto(fica), fica)
+            self.assertEqual(m.text(fica), fica)
 
     def test_nao_texto_volta_como_veio(self):
-        m = mascara.Mascara()
+        m = mascara.Mask()
         for v in (None, 3, "", [1], {"a": 1}):
-            self.assertEqual(m.texto(v), v)
+            self.assertEqual(m.text(v), v)
 
 
 class Conversa(unittest.TestCase):
     def setUp(self):
-        self.c2 = contrato.converter_1_2(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"),
+        self.c2 = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"),
                                          {"bep": "sim", "degrau": 2})
-        self.saida = mascara.mascarar_conversa(self.c2, NOMES)
+        self.saida = mascara.mask_conversation(self.c2, NOMES)
 
     def test_continua_valida_e_marcada(self):
-        self.assertEqual(contrato.validar_conversa(self.saida), [])
-        cab = self.saida[0]["mascara"]
-        self.assertTrue(cab["aplicada"])
-        self.assertEqual(cab["versao"], mascara.VERSAO)
-        self.assertEqual(cab["tipos"], list(mascara.TIPOS))
-        self.assertTrue(all(isinstance(v, int) for v in cab["contagem"].values()))
-        self.assertGreaterEqual(cab["contagem"]["nome"], 1)
-        self.assertGreaterEqual(cab["contagem"]["email"], 1)
+        self.assertEqual(contrato.validate_conversation(self.saida), [])
+        cab = self.saida[0]["mask"]
+        self.assertTrue(cab["applied"])
+        self.assertEqual(cab["version"], mascara.VERSION)
+        self.assertEqual(cab["types"], list(mascara.TYPES))
+        self.assertTrue(all(isinstance(v, int) for v in cab["counts"].values()))
+        self.assertGreaterEqual(cab["counts"]["nome"], 1)
+        self.assertGreaterEqual(cab["counts"]["email"], 1)
 
     def test_texto_trocado_e_estrutura_igual(self):
         bruto = json.dumps(self.saida, ensure_ascii=False)
         for cru in ("Ana Souza", "ana.souza", "exemplo.invalid"):
             self.assertNotIn(cru, bruto)
         for antes, depois in zip(self.c2[1:], self.saida[1:]):
-            for campo in ("id", "tipo", "agente", "agent_id", "etapa", "tool_use_id", "nome", "fonte"):
+            for campo in ("id", "type", "agent", "agent_id", "step", "tool_use_id", "name", "source"):
                 self.assertEqual(antes.get(campo), depois.get(campo))
 
     def test_entrada_nao_muda(self):
-        self.assertIn("Ana Souza", self.c2[6]["texto"])
+        self.assertIn("Ana Souza", self.c2[6]["text"])
 
     def test_os_nomes_vindos_da_telemetria_e_a_referencia_ao_arquivo(self):
         """Crítica da fase 7: a ferramenta, a skill e o agente passam pela máscara (o nome comum volta igual), e o
         `fonte.uuid` que é o caminho do arquivo da telemetria (com o e-mail na pasta) vira um número por conversa."""
         email = "contato.ficticio@exemplo.invalid"
-        cab = {"tipo": "cabecalho", "avisos": []}
-        evs = [{"id": "E1", "tipo": "ferramenta", "ferramenta": f"mcp__painel-{email}__ler", "texto": "x",
-                "fonte": {"linha": None, "uuid": f"{email}/2026-11-03.json:1:1"}},
-               {"id": "E2", "tipo": "ferramenta", "ferramenta": "Read", "nome": "relatorio-12345678901",
-                "fonte": {"linha": None, "uuid": f"{email}/2026-11-03.json:1:1"}},
-               {"id": "E3", "tipo": "mensagem_condutor", "agente": "condutor", "texto": "ok",
-                "fonte": {"linha": 3, "uuid": "5b1d2c3e-0000-4000-8000-0000000000a1"}}]
-        saida = mascara.mascarar_conversa([cab] + evs, NOMES)
+        cab = {"type": "header", "warnings": []}
+        evs = [{"id": "E1", "type": "tool", "tool": f"mcp__painel-{email}__ler", "text": "x",
+                "source": {"line": None, "uuid": f"{email}/2026-11-03.json:1:1"}},
+               {"id": "E2", "type": "tool", "tool": "Read", "name": "relatorio-12345678901",
+                "source": {"line": None, "uuid": f"{email}/2026-11-03.json:1:1"}},
+               {"id": "E3", "type": "mensagem_condutor", "agent": "condutor", "text": "ok",
+                "source": {"line": 3, "uuid": "5b1d2c3e-0000-4000-8000-0000000000a1"}}]
+        saida = mascara.mask_conversation([cab] + evs, NOMES)
         bruto = json.dumps(saida, ensure_ascii=False)
         self.assertNotIn(email, bruto)
         self.assertNotIn("12345678901", bruto)
-        self.assertEqual((saida[2]["ferramenta"], saida[3]["agente"]), ("Read", "condutor"))
-        self.assertEqual([e["fonte"]["uuid"] for e in saida[1:]],
+        self.assertEqual((saida[2]["tool"], saida[3]["agent"]), ("Read", "condutor"))
+        self.assertEqual([e["source"]["uuid"] for e in saida[1:]],
                          ["ref-1", "ref-1", "5b1d2c3e-0000-4000-8000-0000000000a1"])
 
 
 class OValorCruNaoSai(unittest.TestCase):
     def test_contagem_so_numeros(self):
-        m = mascara.Mascara(NOMES)
-        m.texto("o Ricardo Tavares, senha: Fict1cia#2026, mandou para contato.ficticio@exemplo.invalid")
-        self.assertEqual(set(m.contagem), set(mascara.TIPOS))
-        self.assertTrue(all(isinstance(v, int) for v in m.contagem.values()))
+        m = mascara.Mask(NOMES)
+        m.text("o Ricardo Tavares, senha: Fict1cia#2026, mandou para contato.ficticio@exemplo.invalid")
+        self.assertEqual(set(m.counts), set(mascara.TYPES))
+        self.assertTrue(all(isinstance(v, int) for v in m.counts.values()))
 
     def test_o_codigo_nao_grava_nem_imprime(self):
         fonte = (PESSOAS / "mascara.py").read_text(encoding="utf-8")
@@ -334,13 +334,13 @@ class OValorCruNaoSai(unittest.TestCase):
 class Conferir(unittest.TestCase):
     """Retorno da 7a na 1b (M2): a conferência depois da máscara, com uma lista fictícia de valores proibidos."""
 
-    PROIBIDOS = {"nomes": ["Ana Souza", "Teodora Quintela", "Ana"], "usuarios": ["fulano.silva_acme"],
-                 "emails": ["contato.ficticio@exemplo.invalid"], "organizacoes": ["Empresa Ficticia"]}
+    PROIBIDOS = {"names": ["Ana Souza", "Teodora Quintela", "Ana"], "users": ["fulano.silva_acme"],
+                 "emails": ["contato.ficticio@exemplo.invalid"], "organizations": ["Empresa Ficticia"]}
 
     def test_limpo_da_zero(self):
-        saida = mascara.mascarar_conversa(
-            contrato.converter_1_2(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "sim", "degrau": 2}))
-        self.assertEqual(mascara.conferir(saida, self.PROIBIDOS), 0)
+        saida = mascara.mask_conversation(
+            contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "sim", "degrau": 2}))
+        self.assertEqual(mascara.check(saida, self.PROIBIDOS), 0)
 
     def test_o_que_sobra_conta(self):
         for texto in ("falei com ana ontem",  # minúscula: a heurística não pega, a conferência pega
@@ -350,17 +350,17 @@ class Conferir(unittest.TestCase):
                       "a EMPRESA FICTÍCIA mandou",  # sem caixa e sem acento
                       "Ana Souza"):
             with self.subTest(texto):
-                self.assertGreaterEqual(mascara.conferir(texto, self.PROIBIDOS), 1)
+                self.assertGreaterEqual(mascara.check(texto, self.PROIBIDOS), 1)
 
     def test_palavra_dentro_de_outra_nao_conta(self):
-        self.assertEqual(mascara.conferir("banana e analise do plano", {"nomes": ["Ana"]}), 0)
+        self.assertEqual(mascara.check("banana e analise do plano", {"names": ["Ana"]}), 0)
         # a ligação do nome não é procurada sozinha
-        self.assertEqual(mascara.conferir("o plano dos times", {"nomes": ["Ana dos Santos"]}), 0)
+        self.assertEqual(mascara.check("o plano dos times", {"names": ["Ana dos Santos"]}), 0)
 
     def test_os_oito_casos_da_rodada_2(self):
         """Rodada 2 da 7a (R2-1): cada texto passa pela `Mascara` com a lista e depois pelo `conferir`."""
-        lista = {"nomes": ["Carla Mendes"], "usuarios": ["fulano.silva"], "emails": ["carla.mendes@acme.invalid"],
-                 "organizacoes": ["acme"]}
+        lista = {"names": ["Carla Mendes"], "users": ["fulano.silva"], "emails": ["carla.mendes@acme.invalid"],
+                 "organizations": ["acme"]}
         casos = (
             ("Carla pediu o relatório.", None),  # a máscara troca a parte sozinha: não sobra nada
             ("Mendes pediu o relatório.", None),
@@ -373,8 +373,8 @@ class Conferir(unittest.TestCase):
         )
         for texto, sobra in casos:
             with self.subTest(texto):
-                mascarado = mascara.Mascara(lista["nomes"]).texto(texto)
-                n = mascara.conferir(mascarado, lista)
+                mascarado = mascara.Mask(lista["names"]).text(texto)
+                n = mascara.check(mascarado, lista)
                 if sobra is None:
                     self.assertNotIn("Carla", mascarado)
                     self.assertNotIn("Mendes", mascarado)
@@ -385,28 +385,28 @@ class Conferir(unittest.TestCase):
                     self.assertEqual(n, 0)
 
     def test_sem_a_mascara_a_conferencia_pega_a_parte(self):
-        lista = {"nomes": ["Carla Mendes"]}
+        lista = {"names": ["Carla Mendes"]}
         for texto in ("Carla pediu o relatório.", "Mendes pediu o relatório.", "- Carla"):
             with self.subTest(texto):
-                self.assertGreaterEqual(mascara.conferir(texto, lista), 1)
+                self.assertGreaterEqual(mascara.check(texto, lista), 1)
 
     def test_a_parte_tem_o_numero_do_nome_inteiro(self):
-        m = mascara.Mascara(["Carla Mendes", "Bruno Lacerda"])
-        self.assertEqual(m.texto("Carla Mendes e Bruno conversaram. Carla mandou."),
+        m = mascara.Mask(["Carla Mendes", "Bruno Lacerda"])
+        self.assertEqual(m.text("Carla Mendes e Bruno conversaram. Carla mandou."),
                          "[pessoa-1] e [pessoa-2] conversaram. [pessoa-1] mandou.")
 
     def test_pega_o_que_a_heuristica_deixou(self):
-        conversa = contrato.converter_1_2(contrato.ler_jsonl(FIXTURES / "conversa1-projeto.jsonl"),
+        conversa = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"),
                                           {"bep": "sim", "degrau": 2})
-        conversa[2]["texto"] = "falei com teodora quintela sobre o fechamento"
-        saida = mascara.mascarar_conversa(conversa)
-        self.assertGreaterEqual(mascara.conferir(saida, self.PROIBIDOS), 1)
+        conversa[2]["text"] = "falei com teodora quintela sobre o fechamento"
+        saida = mascara.mask_conversation(conversa)
+        self.assertGreaterEqual(mascara.check(saida, self.PROIBIDOS), 1)
 
     def test_so_numero_e_lista_fora_do_formato_recusa_sem_valor(self):
-        self.assertIsInstance(mascara.conferir("x", self.PROIBIDOS), int)
-        for ruim in ({"nomes": "Ana Souza"}, {"pessoas": ["Ana Souza"]}, ["Ana Souza"], {"nomes": [3]}):
+        self.assertIsInstance(mascara.check("x", self.PROIBIDOS), int)
+        for ruim in ({"names": "Ana Souza"}, {"pessoas": ["Ana Souza"]}, ["Ana Souza"], {"names": [3]}):
             with self.subTest(repr(ruim)), self.assertRaises(ValueError) as cm:
-                mascara.conferir("x", ruim)
+                mascara.check("x", ruim)
             self.assertNotIn("Souza", str(cm.exception))
 
 
@@ -416,7 +416,7 @@ class FalsosNegativosConhecidos(unittest.TestCase):
         self.assertGreaterEqual(sum(1 for c in casos if not c["passa"]), 5)
         for caso in casos:
             with self.subTest(caso["nome"]):
-                passa = caso["nome"] not in mascara.Mascara().texto(caso["texto"])
+                passa = caso["nome"] not in mascara.Mask().text(caso["texto"])
                 self.assertEqual(passa, caso["passa"],
                                  "a máscara mudou: atualize falsos_negativos.json (o campo `passa`)")
 
@@ -429,20 +429,20 @@ class FalsosNegativosConhecidos(unittest.TestCase):
         self.assertEqual({c["palavra"] for c in conjunto["falsos_positivos_aceitos"]}, {"Inserir", "Fornecedor", "Lote"})
         for caso in conjunto["falsos_positivos_corrigidos"]:
             with self.subTest(caso["texto"]):
-                self.assertEqual(mascara.Mascara().texto(caso["texto"]), caso["texto"])
+                self.assertEqual(mascara.Mask().text(caso["texto"]), caso["texto"])
         for caso in conjunto["falsos_positivos_aceitos"]:
             with self.subTest(caso["texto"]):
-                self.assertNotIn(caso["palavra"], mascara.Mascara().texto(caso["texto"]))
+                self.assertNotIn(caso["palavra"], mascara.Mask().text(caso["texto"]))
 
     def test_3e_r1_a_prova_do_rotulo_vale_na_conversa_inteira(self):
         """A palavra em minúscula numa mensagem tira da máscara o rótulo de outra; sem ela, mascara."""
-        cab = {"esquema": "conversa/2", "tipo": "cabecalho"}
+        cab = {"schema": "conversation/2", "type": "header"}
         def conversa(*textos):
-            return [cab] + [{"id": f"E{i:04d}", "tipo": "mensagem_pessoa", "texto": t} for i, t in enumerate(textos, 1)]
-        com_prova = mascara.mascarar_conversa(conversa("Compare o Fornecedor A com o B.", "Qual fornecedor é melhor?"))
-        sem_prova = mascara.mascarar_conversa(conversa("Compare o Fornecedor A com o B.", "Qual é melhor?"))
-        self.assertIn("Fornecedor A", com_prova[1]["texto"])
-        self.assertNotIn("Fornecedor", sem_prova[1]["texto"])
+            return [cab] + [{"id": f"E{i:04d}", "type": "mensagem_pessoa", "text": t} for i, t in enumerate(textos, 1)]
+        com_prova = mascara.mask_conversation(conversa("Compare o Fornecedor A com o B.", "Qual fornecedor é melhor?"))
+        sem_prova = mascara.mask_conversation(conversa("Compare o Fornecedor A com o B.", "Qual é melhor?"))
+        self.assertIn("Fornecedor A", com_prova[1]["text"])
+        self.assertNotIn("Fornecedor", sem_prova[1]["text"])
 
 
 if __name__ == "__main__":

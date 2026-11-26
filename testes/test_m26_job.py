@@ -39,54 +39,54 @@ EM = "2026-11-30"
 AGORA = "2026-11-30T09:00:00Z"  # fechadas_ate = 2026-11-29T09:00:00Z
 A = "pessoa-a@exemplo.invalid"
 B = "pessoa-b@exemplo.invalid"
-PA, PB = contrato.pessoa_id(A, SAL), contrato.pessoa_id(B, SAL)
+PA, PB = contrato.person_id(A, SAL), contrato.person_id(B, SAL)
 
 
 def pessoa(identidade, apagar=None, time_id="time-1", desde="2026-10-01T12:00:00Z"):
-    return {"identidade": identidade, "outras": [], "time_id": time_id, "desde": desde, "apagar": apagar}
+    return {"identity": identidade, "other_identities": [], "team_id": time_id, "since": desde, "erase": apagar}
 
 
-class Cadastro(cadastro_mod.Cadastro):
+class Cadastro(cadastro_mod.Roster):
     def __init__(self, *pessoas):
         self.pessoas = list(pessoas)
 
-    def ler(self):
+    def read(self):
         return [dict(a) for a in self.pessoas]
 
 
-class Fonte(interface.Fonte):
-    NOME = "duble"
-    TIPO = "conversa_pronta"
-    FILTRA_POR_USUARIO = "sim"
+class Fonte(interface.Source):
+    NAME = "duble"
+    TYPE = "conversa_pronta"
+    FILTERS_BY_USER = "sim"
 
     def __init__(self, sessoes, quebra=None):
         self.sessoes, self.quebra = sessoes, quebra
 
-    def listar_sessoes(self, janela, identidades):
+    def list_sessions(self, janela, identidades):
         if self.quebra:
             raise self.quebra
         listadas = {i.lower() for i in identidades}
-        return [{k: s[k] for k in ("sessao", "identidade", "superficie", "inicio", "fim")} for s in self.sessoes
-                if s["identidade"].lower() in listadas]
+        return [{k: s[k] for k in ("session", "identity", "surface", "start", "end")} for s in self.sessoes
+                if s["identity"].lower() in listadas]
 
-    def buscar_conversa(self, sessao):
-        s = next(s for s in self.sessoes if s["sessao"] == sessao)
-        return [{"esquema": "conversa/1", "chave": {"janela": {"inicio": s["inicio"]}}, "avisos": []},
-                {"id": "E0001", "tipo": "mensagem_pessoa", "em": s["inicio"], "texto": "Quero um resumo semanal."}]
+    def fetch_conversation(self, sessao):
+        s = next(s for s in self.sessoes if s["session"] == sessao)
+        return [{"schema": "conversation/1", "key": {"window": {"start": s["start"]}}, "warnings": []},
+                {"id": "E0001", "type": "mensagem_pessoa", "at": s["start"], "text": "Quero um resumo semanal."}]
 
 
 def sessao(n, identidade, fim="2026-11-28T10:00:00Z"):
-    return {"sessao": f"sessao-{n}", "identidade": identidade, "superficie": "code", "inicio": "2026-11-28T09:00:00Z",
-            "fim": fim}
+    return {"session": f"sessao-{n}", "identity": identidade, "surface": "code", "start": "2026-11-28T09:00:00Z",
+            "end": fim}
 
 
 def consolidado_de_a_e_b():
     """Um consolidado sintético de duas pessoas, com os pseudônimos de A e de B no lugar dos sintéticos."""
-    linhas = sintetico.gerar(5, 2)
-    p1, p2 = sorted({l["pessoa_id"] for l in linhas})
+    linhas = sintetico.generate(5, 2)
+    p1, p2 = sorted({l["person_id"] for l in linhas})
     troca = {p1: PA, p2: PB}
     for l in linhas:
-        l["pessoa_id"] = troca[l["pessoa_id"]]
+        l["person_id"] = troca[l["person_id"]]
     return linhas
 
 
@@ -119,7 +119,7 @@ class Base(unittest.TestCase):
             c.close()
 
     def entrada(self, linhas, nome="e.jsonl"):
-        return contrato.gravar_jsonl(linhas, self.pasta / nome)
+        return contrato.write_jsonl(linhas, self.pasta / nome)
 
 
 class CadastroDonoDaPessoa(Base):
@@ -136,12 +136,12 @@ class CadastroDonoDaPessoa(Base):
         self.assertEqual(r["cadastro"]["no_escopo"], 1)
 
     def test_sem_cadastro_que_se_leia_nada_entra(self):
-        class Quebrado(cadastro_mod.Cadastro):
-            def ler(self):
-                raise cadastro_mod.CadastroRecusado(f"{A} sem time")
+        class Quebrado(cadastro_mod.Roster):
+            def read(self):
+                raise cadastro_mod.RosterRejected(f"{A} sem time")
 
         r = self.rodar(cadastro=Quebrado(), entrada=self.entrada(consolidado_de_a_e_b()), fontes=[Fonte([])])
-        self.assertEqual(r["falhas"]["cadastro"], "CadastroRecusado")
+        self.assertEqual(r["falhas"]["cadastro"], "RosterRejected")
         self.assertNotIn("entrada", r["fontes"])
         self.assertNotIn("coleta", r)
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(0,)])
@@ -151,7 +151,7 @@ class CadastroDonoDaPessoa(Base):
         with mock.patch.dict("os.environ", {}, clear=True):
             r = job.rodar(self.destino(), em=EM, carregado_em=AGORA, cadastro=Cadastro(pessoa(A)),
                           entrada=self.entrada(consolidado_de_a_e_b()))
-        self.assertEqual(r["falhas"]["cadastro"], "CadastroRecusado")
+        self.assertEqual(r["falhas"]["cadastro"], "RosterRejected")
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM person"), [(0,)])
 
 
@@ -160,10 +160,10 @@ class Coleta(Base):
         f = Fonte([sessao(1, A), sessao(2, A, fim="2026-11-29T20:00:00Z"), sessao(3, B)])
         r = self.rodar(cadastro=Cadastro(pessoa(A)), fontes=[f])
         resumo = r["coleta"]["fontes"]["coleta:duble"]
-        self.assertEqual((resumo["abertas"], r["coleta"]["para_o_juiz"]), (1, 1))
+        self.assertEqual((resumo["open"], r["coleta"]["para_o_juiz"]), (1, 1))
         self.assertEqual(self.destino().ultima_marca("coleta:duble"), "2026-11-29T09:00:00Z")
         arquivos = sorted(p.relative_to(self.restrito).as_posix() for p in self.restrito.rglob("*.jsonl"))
-        self.assertEqual(arquivos, [f"conversas/2026-11-30/{PA}/{contrato.conversa_id('sessao-1', SAL)}.jsonl"])
+        self.assertEqual(arquivos, [f"conversas/2026-11-30/{PA}/{contrato.conversation_id('sessao-1', SAL)}.jsonl"])
         conteudo = (self.restrito / arquivos[0]).read_bytes()
         self.assertNotIn(b"\r\n", conteudo)
         self.assertNotIn(A.encode(), conteudo)
@@ -172,8 +172,8 @@ class Coleta(Base):
         self.assertEqual(r["custo"]["acumulada_em"], "2026-11-01")
 
     def test_a_conversa_ja_julgada_com_as_mesmas_versoes_nao_volta(self):
-        cid = contrato.conversa_id("sessao-1", SAL)
-        dados, _ = tp.linhas_da_carga(sintetico.gerar(5, 1), AGORA, catalogo.carregar(None), "x")
+        cid = contrato.conversation_id("sessao-1", SAL)
+        dados, _ = tp.linhas_da_carga(sintetico.generate(5, 1), AGORA, catalogo.carregar(None), "x")
         linha = dict(dados["judged_conversation"][0], conversation_id=cid, person_id=PA, judge_version=job.VERSAO_JUIZ)
         self.destino().preparar()
         self.destino().gravar("x", "m", AGORA, {"judged_conversation": [linha]}, [])
@@ -185,9 +185,9 @@ class Coleta(Base):
     def test_o_rejulgar_recua_a_coleta_a_janela_inteira(self):
         # auditoria 0.12.2, pessoas-7: sem o rejulgar, a coleta parte da marca; com ele, da janela inteira
         class Anota(Fonte):
-            def listar_sessoes(self, janela, identidades):
-                self.janelas.append(janela["inicio"])
-                return super().listar_sessoes(janela, identidades)
+            def list_sessions(self, janela, identidades):
+                self.janelas.append(janela["start"])
+                return super().list_sessions(janela, identidades)
         self.destino().preparar()
         self.destino().gravar("coleta:duble", "2026-11-29T09:00:00Z", AGORA, {}, [])
         normal = Anota([sessao(1, A)])
@@ -201,7 +201,7 @@ class Coleta(Base):
 
     def test_a_fonte_que_falha_nao_anda_e_nao_mostra_a_mensagem(self):
         class Outra(Fonte):
-            NOME = "outra"
+            NAME = "outra"
         quebrada = Fonte([sessao(1, A)], quebra=RuntimeError(f"timeout ao ler {A} na sessao-1"))
         r = self.rodar(cadastro=Cadastro(pessoa(A)), fontes=[quebrada, Outra([sessao(2, A)])])
         falha = r["coleta"]["fontes"]["coleta:duble"]
@@ -288,7 +288,7 @@ class Custo(Base):
         self.rodar(carregado_em="2026-12-09T09:00:00Z", precos=precos)  # congelado: não volta a sair
         self.assertEqual(self.linhas(), mes)
         guardado = (self.restrito / "custo" / "2026-11.json").read_bytes().decode("utf-8")
-        self.assertNotIn(contrato.pessoa_id(CINCO[0], SAL), guardado)
+        self.assertNotIn(contrato.person_id(CINCO[0], SAL), guardado)
         # a rodada que cai num mês já publicado vai ao seguinte, marcada
         self.rodar_cinco(carregado_em="2026-11-30T10:00:00Z", rejulgar=True)
         self.assertEqual(json.loads((self.restrito / "custo" / "2026-12.json").read_bytes())["atrasado"], True)
@@ -296,7 +296,7 @@ class Custo(Base):
     def test_o_apagar_tira_a_pessoa_do_total_aberto(self):
         import custo_rodada
         self.rodar_cinco()
-        pid = contrato.pessoa_id(CINCO[0], SAL)
+        pid = contrato.person_id(CINCO[0], SAL)
         self.assertEqual(custo_rodada.tirar_pessoas(self.restrito, {pid}), 1)
         self.assertNotIn(pid, (self.restrito / "custo" / "2026-11.json").read_bytes().decode("utf-8"))
 
@@ -317,12 +317,12 @@ class Custo(Base):
 
 class TetoEOrcamento(Base):
     def test_teto_por_pessoa_e_orcamento_pela_ordem_do_id(self):
-        cs = [{"pessoa_id": p, "conversa_id": f"{p}-{i}"} for p in ("p1", "p2") for i in range(3)]
+        cs = [{"person_id": p, "conversation_id": f"{p}-{i}"} for p in ("p1", "p2") for i in range(3)]
         ficam, teto, orc = job.aplicar_teto(list(reversed(cs)), 2, None)
-        self.assertEqual([c["conversa_id"] for c in ficam], ["p1-0", "p1-1", "p2-0", "p2-1"])
+        self.assertEqual([c["conversation_id"] for c in ficam], ["p1-0", "p1-1", "p2-0", "p2-1"])
         self.assertEqual((teto, orc), (2, 0))
         ficam, teto, orc = job.aplicar_teto(cs, 2, 3)
-        self.assertEqual(([c["conversa_id"] for c in ficam], teto, orc), (["p1-0", "p1-1", "p2-0"], 2, 1))
+        self.assertEqual(([c["conversation_id"] for c in ficam], teto, orc), (["p1-0", "p1-1", "p2-0"], 2, 1))
 
     def test_o_job_conta_o_que_ficou_de_fora(self):
         f = Fonte([sessao(i, A) for i in range(4)] + [sessao(9, B)])
@@ -496,8 +496,8 @@ class Expurgo(Base):
         self.apagar_b()
         self.sem_a_marca()
 
-        class Quebrado(cadastro_mod.Cadastro):
-            def ler(self):
+        class Quebrado(cadastro_mod.Roster):
+            def read(self):
                 raise OSError("sem acesso")
         r = self.rodar(cadastro=Quebrado(), carregado_em="2026-12-08T09:00:00Z")
         self.assertNotIn(tp.EXCLUSAO_INCOMPLETA, r["expurgo"])
@@ -517,7 +517,7 @@ class Agregados(Base):
     def test_os_dois_meses_sao_recalculados_da_tabela_e_sem_quem_saiu_do_cadastro(self):
         """R2 da 7a, sem aceite: quem não está na `person` (saiu do cadastro ou pediu para apagar) sai da conta,
         mesmo com linhas que ainda não saíram das outras individuais."""
-        linhas = sintetico.gerar(7, 40)
+        linhas = sintetico.generate(7, 40)
         r = self.rodar(entrada=self.entrada(linhas))
         self.assertEqual(r["agregados"]["meses"], ["2026-10-31", "2026-11-30"])
         meses = {m for (m,) in self.consulta("SELECT DISTINCT month FROM company_coverage")}
@@ -526,7 +526,7 @@ class Agregados(Base):
         cat = catalogo.carregar(None)
         uma = ind["person"][0]["person_id"]
         fora_do_cadastro = {**ind, "person": [p for p in ind["person"] if p["person_id"] != uma]}
-        sem_ela = cadastro_mod.sem_as_pessoas(ind, [uma])
+        sem_ela = cadastro_mod.without_people(ind, [uma])
         self.assertEqual(agregados.calcular(fora_do_cadastro, cat, "2026-11", AGORA),
                          agregados.calcular(sem_ela, cat, "2026-11", AGORA))
         self.assertNotEqual(agregados.calcular(ind, cat, "2026-11", AGORA)["company_coverage"],
@@ -668,16 +668,16 @@ class Manual(Base):
         linhas = consolidado_de_a_e_b()
         um = self.pasta / "manual-1"
         um.mkdir()
-        contrato.gravar_jsonl(linhas, um / "a.jsonl")
+        contrato.write_jsonl(linhas, um / "a.jsonl")
         r = self.rodar(cadastro=Cadastro(pessoa(A), pessoa(B, time_id="time-2")), manual=um)
         antes = self.consulta("SELECT COUNT(*) FROM judged_conversation")[0][0]
         self.assertGreater(antes, 0)
         self.assertEqual(r["fontes"]["manual"]["pulada"], False)
         # uma pasta nova só com uma conversa: nada sai (incremental), e a repetida não volta
-        primeira = next(l for l in linhas if l["tipo"] == "conversa")
+        primeira = next(l for l in linhas if l["type"] == "conversa")
         dois = self.pasta / "manual-2"
         dois.mkdir()
-        contrato.gravar_jsonl([primeira], dois / "b.jsonl")
+        contrato.write_jsonl([primeira], dois / "b.jsonl")
         r = self.rodar(cadastro=Cadastro(pessoa(A), pessoa(B, time_id="time-2")), manual=dois)
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation")[0][0], antes)
         self.assertEqual(r["fontes"]["manual"]["linhas"], 0)
@@ -687,13 +687,13 @@ class Manual(Base):
     def test_sem_cadastro_o_manual_falha_antes_de_ler(self):
         """B4 da 7a (a sonda): seis pessoas de verdade numa pasta exportada, sem cadastro. O `aceite_ref` que um
         consumidor ainda mande no consolidado é ignorado e não abre a porta."""
-        linhas = sintetico.gerar(3, 6)
+        linhas = sintetico.generate(3, 6)
         for l in linhas:
-            if l["tipo"] == "conversa":
-                l["aceite_ref"] = "T1-2026-10-01"
+            if l["type"] == "conversa":
+                l["consent_ref"] = "T1-2026-10-01"
         pasta = self.pasta / "manual"
         pasta.mkdir()
-        contrato.gravar_jsonl(linhas, pasta / "a.jsonl")
+        contrato.write_jsonl(linhas, pasta / "a.jsonl")
         with mock.patch.object(job, "ler_manual", side_effect=AssertionError("leu a pasta")), \
                 self.assertRaises(ValueError):
             self.rodar(manual=pasta)
@@ -702,7 +702,7 @@ class Manual(Base):
     def test_quem_pediu_para_apagar_nao_volta_pelo_manual(self):
         pasta = self.pasta / "manual"
         pasta.mkdir()
-        contrato.gravar_jsonl(consolidado_de_a_e_b(), pasta / "a.jsonl")
+        contrato.write_jsonl(consolidado_de_a_e_b(), pasta / "a.jsonl")
         pedido = Cadastro(pessoa(A), pessoa(B, apagar="2026-11-29"))
         r = self.rodar(cadastro=pedido, manual=pasta)
         self.assertEqual({p for (p,) in self.consulta("SELECT DISTINCT person_id FROM judged_conversation")}, {PA})

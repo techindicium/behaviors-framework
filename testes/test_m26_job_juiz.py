@@ -57,10 +57,10 @@ def julgamento(pedido: str) -> dict:
 class FonteCompleta(Fonte):
     """A conversa com o cabeçalho que o monitoramento monta (a superfície, o nível da fonte, a sessão, o leitor)."""
 
-    def buscar_conversa(self, sessao):
-        cab, *eventos = super().buscar_conversa(sessao)
-        cab["chave"].update({"sessao_claude": sessao, "superficie": "code", "nivel_fonte": "N2"})
-        cab["origem"] = {"leitor": "monitoramento:ficticio", "versao_leitor": "1"}
+    def fetch_conversation(self, sessao):
+        cab, *eventos = super().fetch_conversation(sessao)
+        cab["key"].update({"claude_session": sessao, "surface": "code", "source_level": "N2"})
+        cab["origin"] = {"reader": "monitoramento:ficticio", "reader_version": "1"}
         return [cab] + eventos
 
 
@@ -168,10 +168,10 @@ class JuizNoJob(Base):
         self.rodar_cinco()
         arq = sorted((self.restrito / "conversas").glob("*/*/*.jsonl"))[0]
         import contrato
-        c = modelo_juiz.para_conversa_2(contrato.ler_jsonl(arq), arq.parent.name)
-        self.assertEqual(contrato.validar_conversa(c), [])
-        self.assertTrue(c[0]["mascara"]["aplicada"])
-        self.assertEqual((c[0]["pessoa_id"], c[0]["fonte"]["tipo"], c[0]["contexto"]["bep"]),
+        c = modelo_juiz.para_conversa_2(contrato.read_jsonl(arq), arq.parent.name)
+        self.assertEqual(contrato.validate_conversation(c), [])
+        self.assertTrue(c[0]["mask"]["applied"])
+        self.assertEqual((c[0]["person_id"], c[0]["source"]["type"], c[0]["context"]["bep"]),
                          (arq.parent.name, "telemetria", "desconhecido"))
 
     def test_no_modo_sessao_o_juiz_nao_roda(self):
@@ -207,7 +207,7 @@ class JuizNoJob(Base):
 
     def test_configuracao_errada_falha_antes_de_gravar(self):
         for config in ({"modelo": {"modo": "nuvem"}}, {"modelo": {"modo": "api"}},
-                       {"modelo": {"modo": "api", "provedor": "inexistente"}}, {"idioma": "fr"}):
+                       {"modelo": {"modo": "api", "provedor": "inexistente"}}, {"language": "fr"}):
             with self.subTest(config=config):
                 with self.assertRaises(ValueError):
                     self.rodar_cinco(config)
