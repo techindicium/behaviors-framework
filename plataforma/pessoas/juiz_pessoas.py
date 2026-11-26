@@ -520,7 +520,7 @@ def conversation_in_sample(conversation: str) -> bool:
 # P/<dimensao>/dossie.json    a judge's request (`todas`, with a single judge); it writes P/<dimensao>/julgamento.json
 # P/<dimensao>/segunda/...    the second reading, with the same pair of files, only with the chosen behaviors
 # P/volta.json                what the consolidation returns to the judge: each file's errors and the second readings
-# P/resultado.json            the consolidated occurrences, without text (`exportar` and the report read from here)
+# P/resultado.json            the consolidated occurrences, without text (`export` and the report read from here)
 # P/pratica.jsonl             `practice/1`, one line per occurrence (the grain that `nivel_observado` counts)
 
 CONTEXT_FILE, EVENTS_FILE, REST_FILE = "contexto.json", "eventos.jsonl", "eventos-resto.jsonl"

@@ -1,7 +1,7 @@
 """Test adapter: the people tables in an SQLite file (`sqlite3`, from the standard library).
 
-It serves the tests and anyone who wants to look at the tables without a data platform. Configuration: {"arquivo",
-"texto_livre" (only `nao`)}. It writes each load in a transaction: it goes in whole or nothing goes in. Of the
+It serves the tests and anyone who wants to look at the tables without a data platform. Configuration: {"file",
+"free_text" (only `no`)}. It writes each load in a transaction: it goes in whole or nothing goes in. Of the
 semantics, SQLite keeps only the primary key (it has no comments); dates and date-times stay as ISO text, which
 compares and sorts correctly.
 """
@@ -10,282 +10,282 @@ from __future__ import annotations
 
 import sqlite3
 
-from tabelas_pessoas import (ACESSOS, COM_MES, DA_EMPRESA, DERIVADAS_DA_PESSOA, DESCOBERTA, DO_APAGAR, ORIGENS_FASE_1,
-                             TABELAS, TABELAS_COM_TEXTO, Destino, ErroDoDestino, conferir_config, de_versao_anterior,
-                             tabelas_da_consulta)
+from tabelas_pessoas import (ACCESS_LOG, WITH_MONTH, COMPANY, PERSON_DERIVED, DISCOVERY, ERASABLE, PHASE_1_ORIGINS,
+                             TABLES, TABLES_WITH_TEXT, Destination, DestinationError, check_config, from_previous_version,
+                             query_tables)
 
-TIPO = {"texto": "TEXT", "inteiro": "INTEGER", "logico": "INTEGER", "data": "TEXT", "data_hora": "TEXT",
+TYPE = {"text": "TEXT", "integer": "INTEGER", "boolean": "INTEGER", "date": "TEXT", "timestamp": "TEXT",
         "decimal": "REAL"}
-LOGICAS = {nome: [c for c, t in colunas if t == "logico"] for nome, (colunas, _) in TABELAS.items()}
+BOOLEANS = {name: [c for c, t in columns if t == "boolean"] for name, (columns, _) in TABLES.items()}
 
 
-def _criar(nome: str, colunas, chave) -> str:
-    cols = ", ".join(f"{c} {TIPO[t]}" for c, t in colunas)
-    return f"CREATE TABLE IF NOT EXISTS {nome} ({cols}, PRIMARY KEY ({', '.join(chave)}))"
+def _create(name: str, columns, key) -> str:
+    cols = ", ".join(f"{c} {TYPE[t]}" for c, t in columns)
+    return f"CREATE TABLE IF NOT EXISTS {name} ({cols}, PRIMARY KEY ({', '.join(key)}))"
 
 
-def _merge(nome: str, colunas, chave) -> str:
-    nomes = [c for c, _ in colunas]
-    resto = [c for c in nomes if c not in chave]
-    return (f"INSERT INTO {nome} ({', '.join(nomes)}) VALUES ({', '.join('?' for _ in nomes)}) "
-            f"ON CONFLICT ({', '.join(chave)}) DO UPDATE SET " + ", ".join(f"{c} = excluded.{c}" for c in resto))
+def _merge(name: str, columns, key) -> str:
+    names = [c for c, _ in columns]
+    rest = [c for c in names if c not in key]
+    return (f"INSERT INTO {name} ({', '.join(names)}) VALUES ({', '.join('?' for _ in names)}) "
+            f"ON CONFLICT ({', '.join(key)}) DO UPDATE SET " + ", ".join(f"{c} = excluded.{c}" for c in rest))
 
 
-def _linhas(colunas, dados) -> list[tuple]:
-    return [tuple(d.get(c) for c, _ in colunas) for d in dados]
+def _rows(columns, data) -> list[tuple]:
+    return [tuple(d.get(c) for c, _ in columns) for d in data]
 
 
-class Adaptador(Destino):
-    nome = "sqlite"
+class Adapter(Destination):
+    name = "sqlite"
 
     def __init__(self, config: dict):
-        conferir_config(config)
-        self.arquivo = str(config["arquivo"])
+        check_config(config)
+        self.path = str(config["file"])
 
-    def conectar(self) -> sqlite3.Connection:
-        return sqlite3.connect(self.arquivo)
+    def connect(self) -> sqlite3.Connection:
+        return sqlite3.connect(self.path)
 
-    def _ler(self, nome: str, onde: str = "", parametros=()) -> list[dict]:
-        colunas = [c for c, _ in TABELAS[nome][0]]
-        c = self.conectar()
+    def _read(self, name: str, where: str = "", params=()) -> list[dict]:
+        columns = [c for c, _ in TABLES[name][0]]
+        c = self.connect()
         try:
-            linhas = [dict(zip(colunas, r)) for r in c.execute(f"SELECT {', '.join(colunas)} FROM {nome} {onde}",
-                                                               parametros)]
+            rows = [dict(zip(columns, r)) for r in c.execute(f"SELECT {', '.join(columns)} FROM {name} {where}",
+                                                               params)]
         finally:
             c.close()
-        for l in linhas:
-            for col in LOGICAS[nome]:
+        for l in rows:
+            for col in BOOLEANS[name]:
                 l[col] = None if l[col] is None else bool(l[col])
-        return linhas
+        return rows
 
-    def _transacao(self, rotulo: str, passos) -> None:
-        c = self.conectar()
+    def _transaction(self, label: str, steps) -> None:
+        c = self.connect()
         try:
             with c:
-                passos(c)
+                steps(c)
         except (sqlite3.Error, OverflowError) as e:
-            raise ErroDoDestino(f"{rotulo}: {type(e).__name__}") from None
+            raise DestinationError(f"{label}: {type(e).__name__}") from None
         finally:
             c.close()
 
-    def preparar(self) -> None:
+    def prepare(self) -> None:
         """Creates the tables that do not exist. One with the same name and other columns fails without deleting: it
         belongs to another owner, or to an earlier version of the load (recreate with the admin's OK). Checks all of
         them before creating any."""
-        c = self.conectar()
+        c = self.connect()
         try:
             with c:
-                for nome, (colunas, _) in TABELAS.items():
-                    tem = [r[1].lower() for r in c.execute(f"PRAGMA table_info({nome})")]
-                    if tem and tem != [n for n, _ in colunas]:
-                        if de_versao_anterior(nome, tem):
-                            raise ErroDoDestino(f"a tabela {nome} é de uma versão anterior da carga, com outras "
+                for name, (columns, _) in TABLES.items():
+                    found = [r[1].lower() for r in c.execute(f"PRAGMA table_info({name})")]
+                    if found and found != [n for n, _ in columns]:
+                        if from_previous_version(name, found):
+                            raise DestinationError(f"a tabela {name} é de uma versão anterior da carga, com outras "
                                                 "colunas: recriar com o OK do admin; nada foi apagado")
-                        raise ErroDoDestino(f"a tabela {nome} já existe com outras colunas e não é da carga: nada "
+                        raise DestinationError(f"a tabela {name} já existe com outras colunas e não é da carga: nada "
                                             "foi apagado")
-                for nome, (colunas, chave) in TABELAS.items():
-                    c.execute(_criar(nome, colunas, chave))
+                for name, (columns, key) in TABLES.items():
+                    c.execute(_create(name, columns, key))
         finally:
             c.close()
 
-    def ultima_marca(self, fonte: str) -> str | None:
-        c = self.conectar()
+    def last_mark(self, source: str) -> str | None:
+        c = self.connect()
         try:
-            r = c.execute("SELECT mark FROM load_state WHERE source = ?", (fonte,)).fetchone()
+            r = c.execute("SELECT mark FROM load_state WHERE source = ?", (source,)).fetchone()
         finally:
             c.close()
         return r[0] if r else None
 
-    def gravar(self, fonte: str, marca: str, carregado_em: str, dados: dict[str, list[dict]],
-               recusadas: list[dict], substituir: bool = True) -> None:
-        conversas = [(l["conversation_id"],) for l in dados.get("judged_conversation", [])]
-        troca = substituir and "judged_conversation" in dados
+    def write(self, source: str, mark: str, loaded_at: str, data: dict[str, list[dict]],
+               rejected: list[dict], replace: bool = True) -> None:
+        conversations = [(l["conversation_id"],) for l in data.get("judged_conversation", [])]
+        replacing = replace and "judged_conversation" in data
 
-        def passos(c):
-            if troca:  # the source replaces what it brought before (C1)
-                novas = {cid for (cid,) in conversas}
-                antigas = c.execute("SELECT conversation_id, person_id FROM judged_conversation "
-                                    "WHERE load_source = ?", (fonte,)).fetchall()
+        def steps(c):
+            if replacing:  # the source replaces what it brought before (C1)
+                new = {cid for (cid,) in conversations}
+                old = c.execute("SELECT conversation_id, person_id FROM judged_conversation "
+                                    "WHERE load_source = ?", (source,)).fetchall()
                 c.executemany("DELETE FROM person_level WHERE person_id = ?",
-                              sorted({(p,) for cid, p in antigas if cid not in novas}))
+                              sorted({(p,) for cid, p in old if cid not in new}))
                 c.execute("DELETE FROM person_behavior_observation WHERE conversation_id IN "
-                          "(SELECT conversation_id FROM judged_conversation WHERE load_source = ?)", (fonte,))
-                c.execute("DELETE FROM judged_conversation WHERE load_source = ?", (fonte,))
-            c.executemany("DELETE FROM person_behavior_observation WHERE conversation_id = ?", conversas)
-            c.execute("DELETE FROM load_rejected WHERE source = ?", (fonte,))
-            for nome in ("behavior_catalog", "person", "judged_conversation", "person_behavior_observation"):
-                colunas, chave = TABELAS[nome]
-                c.executemany(_merge(nome, colunas, chave), _linhas(colunas, dados.get(nome, [])))
-            colunas, chave = TABELAS["load_rejected"]
-            c.executemany(_merge("load_rejected", colunas, chave),
-                          _linhas(colunas, [{**r, "source": fonte, "mark": marca, "loaded_at": carregado_em}
-                                            for r in recusadas]))
-            if troca:  # a person from phase 1 sources with no judged conversation is removed, with the level; one from the registry stays
-                marcas = ", ".join("?" for _ in ORIGENS_FASE_1)
+                          "(SELECT conversation_id FROM judged_conversation WHERE load_source = ?)", (source,))
+                c.execute("DELETE FROM judged_conversation WHERE load_source = ?", (source,))
+            c.executemany("DELETE FROM person_behavior_observation WHERE conversation_id = ?", conversations)
+            c.execute("DELETE FROM load_rejected WHERE source = ?", (source,))
+            for name in ("behavior_catalog", "person", "judged_conversation", "person_behavior_observation"):
+                columns, key = TABLES[name]
+                c.executemany(_merge(name, columns, key), _rows(columns, data.get(name, [])))
+            columns, key = TABLES["load_rejected"]
+            c.executemany(_merge("load_rejected", columns, key),
+                          _rows(columns, [{**r, "source": source, "mark": mark, "loaded_at": loaded_at}
+                                            for r in rejected]))
+            if replacing:  # a person from phase 1 sources with no judged conversation is removed, with the level; one from the registry stays
+                placeholders = ", ".join("?" for _ in PHASE_1_ORIGINS)
                 c.execute("DELETE FROM person_level WHERE person_id IN (SELECT person_id FROM person "
-                          f"WHERE roster_origin IN ({marcas})) AND person_id NOT IN "
-                          "(SELECT person_id FROM judged_conversation)", ORIGENS_FASE_1)
-                c.execute(f"DELETE FROM person WHERE roster_origin IN ({marcas}) AND person_id NOT IN "
-                          "(SELECT person_id FROM judged_conversation)", ORIGENS_FASE_1)
-            colunas, chave = TABELAS["load_state"]
-            c.execute(_merge("load_state", colunas, chave),
-                      (fonte, marca, sum(len(dados.get(n, [])) for n in ("judged_conversation",
+                          f"WHERE roster_origin IN ({placeholders})) AND person_id NOT IN "
+                          "(SELECT person_id FROM judged_conversation)", PHASE_1_ORIGINS)
+                c.execute(f"DELETE FROM person WHERE roster_origin IN ({placeholders}) AND person_id NOT IN "
+                          "(SELECT person_id FROM judged_conversation)", PHASE_1_ORIGINS)
+            columns, key = TABLES["load_state"]
+            c.execute(_merge("load_state", columns, key),
+                      (source, mark, sum(len(data.get(n, [])) for n in ("judged_conversation",
                                                                           "person_behavior_observation")),
-                       len(recusadas), carregado_em))
+                       len(rejected), loaded_at))
 
-        self._transacao("a gravação não entrou", passos)
+        self._transaction("a gravação não entrou", steps)
 
-    def ocorrencias(self, pessoas: list[str]) -> list[dict]:
-        linhas = []
-        for p in pessoas:
-            linhas += self._ler("person_behavior_observation",
+    def observations(self, people: list[str]) -> list[dict]:
+        rows = []
+        for p in people:
+            rows += self._read("person_behavior_observation",
                                 "WHERE person_id = ? ORDER BY day, conversation_id, behavior, n", (p,))
-        return linhas
+        return rows
 
-    def conversas(self, pessoas: list[str]) -> list[dict]:
-        c = self.conectar()
+    def conversations(self, people: list[str]) -> list[dict]:
+        c = self.connect()
         try:
-            return [{"person_id": p, "conversation_id": cid, "day": dia} for p in pessoas
-                    for cid, dia in c.execute("SELECT conversation_id, day FROM judged_conversation "
+            return [{"person_id": p, "conversation_id": cid, "day": day} for p in people
+                    for cid, day in c.execute("SELECT conversation_id, day FROM judged_conversation "
                                               "WHERE person_id = ? ORDER BY day, conversation_id", (p,))]
         finally:
             c.close()
 
-    def gravar_nivel(self, linhas: list[dict]) -> None:
-        self._gravar_por_merge("person_level", linhas, "o nível observado não entrou")
+    def write_level(self, rows: list[dict]) -> None:
+        self._write_by_merge("person_level", rows, "o nível observado não entrou")
 
-    def limpar_textos(self, antes_de: str) -> int:
-        mudou = []
-        self._transacao("a retenção dos textos não entrou", lambda c: mudou.extend(c.execute(
+    def clear_texts(self, before: str) -> int:
+        changed = []
+        self._transaction("a retenção dos textos não entrou", lambda c: changed.extend(c.execute(
             f"UPDATE {t} SET evidence = NULL, rationale = NULL WHERE day < ? AND "
-            "(evidence IS NOT NULL OR rationale IS NOT NULL)", (antes_de,)).rowcount for t in TABELAS_COM_TEXTO))
-        return sum(mudou)
+            "(evidence IS NOT NULL OR rationale IS NOT NULL)", (before,)).rowcount for t in TABLES_WITH_TEXT))
+        return sum(changed)
 
-    def _gravar_por_merge(self, nome: str, linhas: list[dict], rotulo: str) -> None:
-        colunas, chave = TABELAS[nome]
-        self._transacao(rotulo, lambda c: c.executemany(_merge(nome, colunas, chave), _linhas(colunas, linhas)))
+    def _write_by_merge(self, name: str, rows: list[dict], label: str) -> None:
+        columns, key = TABLES[name]
+        self._transaction(label, lambda c: c.executemany(_merge(name, columns, key), _rows(columns, rows)))
 
     # ---- 3b
 
-    def gravar_pessoas(self, linhas: list[dict]) -> None:
-        self._gravar_por_merge("person", linhas, "as pessoas do cadastro não entraram")
+    def write_people(self, rows: list[dict]) -> None:
+        self._write_by_merge("person", rows, "as pessoas do cadastro não entraram")
 
-    def apagar_pessoas(self, pedidos: list[dict], executado_em: str) -> int:
+    def erase_people(self, requests: list[dict], executed_at: str) -> int:
         """No history: SQLite keeps no earlier version of the table; `purge_by` is the delete itself, and so is the
         confirmation. All in one transaction."""
-        registrados, limpar = [], set()
+        logged, to_clear = [], set()
 
-        def passos(c):
-            colunas, chave = TABELAS["deletion_log"]
-            for p in pedidos:
-                pid = p["pessoa_id"]
-                afetadas = [t for t in DO_APAGAR
+        def steps(c):
+            columns, key = TABLES["deletion_log"]
+            for p in requests:
+                pid = p["person_id"]
+                affected = [t for t in ERASABLE
                             if c.execute(f"SELECT 1 FROM {t} WHERE person_id = ? LIMIT 1", (pid,)).fetchone()]
-                if afetadas:
+                if affected:
                     # phase 7: the derived ones (without `person_id`) go into the log and into the history cleanup
-                    com_derivadas = afetadas + list(DERIVADAS_DA_PESSOA)
+                    with_derived = affected + list(PERSON_DERIVED)
                     if not c.execute("SELECT 1 FROM deletion_log WHERE request_id = ?",
-                                     (p["pedido_id"],)).fetchone():  # the log entry before deleting (N1)
-                        linha = {"request_id": p["pedido_id"], "requested_on": p["pedido_em"],
-                                 "executed_at": executado_em, "affected_tables": ",".join(com_derivadas),
+                                     (p["request_id"],)).fetchone():  # the log entry before deleting (N1)
+                        row = {"request_id": p["request_id"], "requested_on": p["requested_on"],
+                                 "executed_at": executed_at, "affected_tables": ",".join(with_derived),
                                  "rows_deleted_at": None,
-                                 "purge_by": self.expurgo_ate(executado_em, self.retencao_horas(com_derivadas)),
-                                 "purge_confirmed_at": None if self.guarda_historico else executado_em}
-                        c.execute(_merge("deletion_log", colunas, chave), _linhas(colunas, [linha])[0])
-                        registrados.append(p["pedido_id"])
-                    for t in afetadas:
-                        if t == ACESSOS:
-                            c.execute(f"UPDATE {ACESSOS} SET person_id = NULL WHERE person_id = ?", (pid,))
+                                 "purge_by": self.purge_by(executed_at, self.retention_hours(with_derived)),
+                                 "purge_confirmed_at": None if self.keeps_history else executed_at}
+                        c.execute(_merge("deletion_log", columns, key), _rows(columns, [row])[0])
+                        logged.append(p["request_id"])
+                    for t in affected:
+                        if t == ACCESS_LOG:
+                            c.execute(f"UPDATE {ACCESS_LOG} SET person_id = NULL WHERE person_id = ?", (pid,))
                         else:
                             c.execute(f"DELETE FROM {t} WHERE person_id = ?", (pid,))
-                    limpar.update(com_derivadas)
+                    to_clear.update(with_derived)
                 # B5: the mark after all the DELETEs (and on the log entry left without it)
                 c.execute("UPDATE deletion_log SET rows_deleted_at = ? WHERE request_id = ? "
-                          "AND rows_deleted_at IS NULL", (executado_em, p["pedido_id"]))
+                          "AND rows_deleted_at IS NULL", (executed_at, p["request_id"]))
 
-        self._transacao("o apagar não entrou", passos)
-        if limpar and self.guarda_historico:
-            self.limpar_historico(sorted(limpar))
-        return len(registrados)
+        self._transaction("o apagar não entrou", steps)
+        if to_clear and self.keeps_history:
+            self.clear_history(sorted(to_clear))
+        return len(logged)
 
-    def pendentes_de_expurgo(self) -> list[dict]:
-        return self._ler("deletion_log", "WHERE purge_confirmed_at IS NULL ORDER BY request_id")
+    def pending_purges(self) -> list[dict]:
+        return self._read("deletion_log", "WHERE purge_confirmed_at IS NULL ORDER BY request_id")
 
-    def confirmar_expurgo(self, pedido_ids: list[str], em: str) -> None:
-        self._transacao("a confirmação do expurgo não entrou", lambda c: c.executemany(
+    def confirm_purge(self, request_ids: list[str], at: str) -> None:
+        self._transaction("a confirmação do expurgo não entrou", lambda c: c.executemany(
             "UPDATE deletion_log SET purge_confirmed_at = ? WHERE request_id = ?",
-            [(em, p) for p in pedido_ids]))
+            [(at, p) for p in request_ids]))
 
-    def individuais(self) -> dict[str, list[dict]]:
-        return {t: self._ler(t) for t in ("person", "judged_conversation", "person_behavior_observation")}
+    def individual_tables(self) -> dict[str, list[dict]]:
+        return {t: self._read(t) for t in ("person", "judged_conversation", "person_behavior_observation")}
 
-    def gravar_agregados(self, meses: list[str], dados: dict[str, list[dict]]) -> None:
-        def passos(c):
-            for nome in DA_EMPRESA:
-                if nome not in dados:
+    def write_aggregates(self, months: list[str], data: dict[str, list[dict]]) -> None:
+        def steps(c):
+            for name in COMPANY:
+                if name not in data:
                     continue
-                colunas, chave = TABELAS[nome]
-                if "month" in [n for n, _ in colunas]:
-                    c.executemany(f"DELETE FROM {nome} WHERE month = ?", [(m,) for m in meses])
+                columns, key = TABLES[name]
+                if "month" in [n for n, _ in columns]:
+                    c.executemany(f"DELETE FROM {name} WHERE month = ?", [(m,) for m in months])
                 else:
-                    c.execute(f"DELETE FROM {nome}")
-                c.executemany(_merge(nome, colunas, chave), _linhas(colunas, dados[nome]))
+                    c.execute(f"DELETE FROM {name}")
+                c.executemany(_merge(name, columns, key), _rows(columns, data[name]))
 
-        self._transacao("os agregados não entraram", passos)
+        self._transaction("os agregados não entraram", steps)
 
-    def meses_dos_agregados(self) -> list[str]:
-        c = self.conectar()
+    def aggregate_months(self) -> list[str]:
+        c = self.connect()
         try:
-            return sorted({str(r[0])[:10] for t in COM_MES
+            return sorted({str(r[0])[:10] for t in WITH_MONTH
                            for r in c.execute(f"SELECT DISTINCT month FROM {t}") if r[0] is not None})
         finally:
             c.close()
 
-    def julgadas(self, conversa_ids: list[str]) -> dict[str, tuple]:
-        c = self.conectar()
+    def judged(self, conversation_ids: list[str]) -> dict[str, tuple]:
+        c = self.connect()
         try:
-            achadas = {}
-            for cid in conversa_ids:
+            found = {}
+            for cid in conversation_ids:
                 r = c.execute("SELECT judge_version, catalog_version FROM judged_conversation "
                               "WHERE conversation_id = ?", (cid,)).fetchone()
                 if r:
-                    achadas[cid] = tuple(r)
-            return achadas
+                    found[cid] = tuple(r)
+            return found
         finally:
             c.close()
 
-    def registrar_acesso(self, linha: dict) -> None:
-        self._gravar_por_merge(ACESSOS, [linha], "o registro do acesso não entrou")
+    def log_access(self, row: dict) -> None:
+        self._write_by_merge(ACCESS_LOG, [row], "o registro do acesso não entrou")
 
-    def acessos(self, pessoa_id: str) -> list[dict]:
-        return self._ler(ACESSOS, "WHERE person_id = ? ORDER BY accessed_at, access_id", (pessoa_id,))
+    def accesses(self, person_id: str) -> list[dict]:
+        return self._read(ACCESS_LOG, "WHERE person_id = ? ORDER BY accessed_at, access_id", (person_id,))
 
-    def ler_individual(self, pessoa_id: str, tabelas: list[str]) -> dict[str, list[dict]]:
-        return {t: self._ler(t, "WHERE person_id = ?", (pessoa_id,)) for t in tabelas_da_consulta(tabelas)}
+    def read_individual(self, person_id: str, tables: list[str]) -> dict[str, list[dict]]:
+        return {t: self._read(t, "WHERE person_id = ?", (person_id,)) for t in query_tables(tables)}
 
-    def gravar_custo(self, linhas: list[dict]) -> None:
-        self._gravar_por_merge("load_cost", linhas, "o custo não entrou")
+    def write_cost(self, rows: list[dict]) -> None:
+        self._write_by_merge("load_cost", rows, "o custo não entrou")
 
     # ---- 3e
 
-    def gravar_ocorrencias_descoberta(self, linhas: list[dict]) -> None:
-        self._gravar_por_merge("new_behavior_observation", linhas, "as ocorrências da descoberta não entraram")
+    def write_discovery_observations(self, rows: list[dict]) -> None:
+        self._write_by_merge("new_behavior_observation", rows, "as ocorrências da descoberta não entraram")
 
-    def ocorrencias_descoberta(self) -> list[dict]:
-        return self._ler("new_behavior_observation", "ORDER BY variation_id, conversation_id")
+    def discovery_observations(self) -> list[dict]:
+        return self._read("new_behavior_observation", "ORDER BY variation_id, conversation_id")
 
-    def publicar_descoberta(self, dados: dict[str, list[dict]]) -> None:
-        def passos(c):
-            for nome in DESCOBERTA:
-                colunas, chave = TABELAS[nome]
-                c.execute(f"DELETE FROM {nome}")
-                c.executemany(_merge(nome, colunas, chave), _linhas(colunas, dados.get(nome, [])))
+    def publish_discovery(self, data: dict[str, list[dict]]) -> None:
+        def steps(c):
+            for name in DISCOVERY:
+                columns, key = TABLES[name]
+                c.execute(f"DELETE FROM {name}")
+                c.executemany(_merge(name, columns, key), _rows(columns, data.get(name, [])))
 
-        self._transacao("a descoberta não foi publicada", passos)
+        self._transaction("a descoberta não foi publicada", steps)
 
-    def descoberta_do_enablement(self) -> dict[str, list[dict]]:
-        return {nome: self._ler(nome, "ORDER BY " + ", ".join(TABELAS[nome][1])) for nome in DESCOBERTA}
+    def discovery_for_enablement(self) -> dict[str, list[dict]]:
+        return {name: self._read(name, "ORDER BY " + ", ".join(TABLES[name][1])) for name in DISCOVERY}
 
-    def aplicar_semantica(self, semantica: dict) -> list[str]:
+    def apply_semantics(self, semantics: dict) -> list[str]:
         """SQLite has no comments: the primary key is already in the creation. Nothing to apply."""
         return []

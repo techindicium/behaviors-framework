@@ -281,9 +281,9 @@ class Custo(Base):
         r = self.julgar(Transporte())
         restrito = self.tmp / "restrito"
         pessoas = [f"{i:064x}" for i in range(5)]
-        custo_rodada.acumular(restrito, "2026-11-30T09:00:00Z", pessoas, {"conversas": 1}, r["usage"])
-        linhas = custo_rodada.publicar(restrito, "2026-12-08T09:00:00Z", custo_rodada.preco.check_prices(PRECOS))
-        [l] = [l for l in linhas if l["usage_origin"] == custo_rodada.MODELO]
+        custo_rodada.accumulate(restrito, "2026-11-30T09:00:00Z", pessoas, {"conversas": 1}, r["usage"])
+        linhas = custo_rodada.publish(restrito, "2026-12-08T09:00:00Z", custo_rodada.pricing.check_prices(PRECOS))
+        [l] = [l for l in linhas if l["usage_origin"] == custo_rodada.MODEL]
         self.assertEqual((l["stage"], l["model"]), ("juiz", MODELO))
         # duas chamadas: 2000 de entrada, 400 de saída, 6000 de cache lido e 1000 gravados por 1 hora
         esperado = (2000 * 2 + 400 * 10 + 6000 * 0.2 + 1000 * 4) / 1_000_000

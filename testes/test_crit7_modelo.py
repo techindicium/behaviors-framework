@@ -149,13 +149,13 @@ class JuizNoJob(Base):
 
     def rodar_cinco(self, config=None, **k):
         f = tj.FonteCompleta([sessao(i, p) for i, p in enumerate(CINCO)])
-        return self.rodar(cadastro=Cadastro(*(pessoa(p) for p in CINCO)), fontes=[f], config=config, **k)
+        return self.rodar(roster=Cadastro(*(pessoa(p) for p in CINCO)), sources=[f], config=config, **k)
 
     def uso_do_mes(self, etapa="juiz"):
         arq = self.restrito / "custo" / "2026-11.json"
         if not arq.is_file():
             return None
-        return json.loads(arq.read_bytes()).get("uso", {}).get(f"{etapa}|{tj.MODELO}")
+        return json.loads(arq.read_bytes()).get("usage", {}).get(f"{etapa}|{tj.MODELO}")
 
     def julgadas(self) -> int:
         return len(self.consulta("SELECT conversation_id FROM judged_conversation"))
@@ -178,8 +178,8 @@ class JuizNoJob(Base):
         self.assertEqual({m["situacao"] for m in self.marcas()}, {"sem_fim"})
         antes = len(chamadas)
         with mock.patch.object(modelo_anthropic, "_send_urllib", http):
-            r = self.rodar_cinco({"model": tj.API}, carregado_em="2026-11-30T10:00:00Z")
-        self.assertEqual((r["juiz"]["marcadas"], len(chamadas) - antes), (5, 0))
+            r = self.rodar_cinco({"model": tj.API}, loaded_at="2026-11-30T10:00:00Z")
+        self.assertEqual((r["juiz"]["marked"], len(chamadas) - antes), (5, 0))
 
     def test_a_cortada_desconta_o_orcamento(self):
         chamadas = []
@@ -200,38 +200,38 @@ class JuizNoJob(Base):
                 j["judgments"][0]["occurrences"][0]["ref"] = ["x"]
                 return {"text": json.dumps(j), "model": tj.MODELO, **tj.USO}
         t = T()
-        r = self.rodar_cinco({"model": tj.API}, modelo=modelo_mod.Model(t, tj.VARIAVEL))
-        self.assertEqual((r["juiz"]["erros"], r["juiz"]["recusado"]), (0, 5))
+        r = self.rodar_cinco({"model": tj.API}, model=modelo_mod.Model(t, tj.VARIAVEL))
+        self.assertEqual((r["juiz"]["errors"], r["juiz"]["recusado"]), (0, 5))
         self.assertEqual(r["juiz"]["tokens"], 1100 * t.chamadas)
         self.assertEqual(self.uso_do_mes()["input_tokens"], 1000 * t.chamadas)
         antes = t.chamadas
-        r = self.rodar_cinco({"model": tj.API}, modelo=modelo_mod.Model(t, tj.VARIAVEL),
-                             carregado_em="2026-11-30T10:00:00Z")
-        self.assertEqual((r["juiz"]["marcadas"], t.chamadas), (5, antes))
+        r = self.rodar_cinco({"model": tj.API}, model=modelo_mod.Model(t, tj.VARIAVEL),
+                             loaded_at="2026-11-30T10:00:00Z")
+        self.assertEqual((r["juiz"]["marked"], t.chamadas), (5, antes))
 
     def test_o_erro_do_destino_depois_do_juiz_guarda_o_uso(self):
         t = tj.Transporte()
 
         def explode(*a, **k):
-            raise tabelas_pessoas.ErroDoDestino("gravar_agregados: falha de teste")
-        with mock.patch.object(job, "_parte_agregados", explode):
-            with self.assertRaises(tabelas_pessoas.ErroDoDestino):
-                self.rodar_cinco({"model": tj.API}, modelo=modelo_mod.Model(t, tj.VARIAVEL))
+            raise tabelas_pessoas.DestinationError("gravar_agregados: falha de teste")
+        with mock.patch.object(job, "_aggregates_part", explode):
+            with self.assertRaises(tabelas_pessoas.DestinationError):
+                self.rodar_cinco({"model": tj.API}, model=modelo_mod.Model(t, tj.VARIAVEL))
         self.assertGreater(t.chamadas, 0)
         self.assertEqual(self.uso_do_mes()["input_tokens"], 1000 * t.chamadas)
         # a rodada seguinte não paga de novo e não soma o mesmo uso outra vez
         t2 = tj.Transporte()
-        r = self.rodar_cinco({"model": tj.API}, modelo=modelo_mod.Model(t2, tj.VARIAVEL),
-                             carregado_em="2026-11-30T10:00:00Z")
-        self.assertEqual((r["juiz"]["ja_julgadas"], t2.chamadas), (5, 0))
+        r = self.rodar_cinco({"model": tj.API}, model=modelo_mod.Model(t2, tj.VARIAVEL),
+                             loaded_at="2026-11-30T10:00:00Z")
+        self.assertEqual((r["juiz"]["already_judged"], t2.chamadas), (5, 0))
         self.assertEqual(self.uso_do_mes()["input_tokens"], 1000 * t.chamadas)
 
     def test_o_erro_na_tabela_do_custo_nao_soma_duas_vezes(self):
         t = tj.Transporte()
-        with mock.patch.object(job.custo_rodada, "publicar",
-                               mock.Mock(side_effect=tabelas_pessoas.ErroDoDestino("gravar_custo: falha de teste"))):
-            with self.assertRaises(tabelas_pessoas.ErroDoDestino):
-                self.rodar_cinco({"model": tj.API}, modelo=modelo_mod.Model(t, tj.VARIAVEL))
+        with mock.patch.object(job.custo_rodada, "publish",
+                               mock.Mock(side_effect=tabelas_pessoas.DestinationError("gravar_custo: falha de teste"))):
+            with self.assertRaises(tabelas_pessoas.DestinationError):
+                self.rodar_cinco({"model": tj.API}, model=modelo_mod.Model(t, tj.VARIAVEL))
         self.assertEqual(self.uso_do_mes()["input_tokens"], 1000 * t.chamadas)
 
     def test_a_conversa_maior_que_o_orcamento_nao_trava_a_fila(self):
@@ -239,8 +239,8 @@ class JuizNoJob(Base):
         andou = []
         for i in range(6):
             t = tj.Transporte()
-            r = self.rodar_cinco({"model": api}, modelo=modelo_mod.Model(t, tj.VARIAVEL),
-                                 carregado_em=f"2026-11-29T1{i}:00:00Z")
+            r = self.rodar_cinco({"model": api}, model=modelo_mod.Model(t, tj.VARIAVEL),
+                                 loaded_at=f"2026-11-29T1{i}:00:00Z")
             andou.append(r["juiz"]["consolidado"] + r["juiz"]["maior_que_o_orcamento"])
             self.assertLessEqual(t.chamadas, 1)
         self.assertEqual(andou[:5], [1] * 5, "cada carga julga ou marca uma conversa nova; nenhuma volta paga")
@@ -249,8 +249,8 @@ class JuizNoJob(Base):
         self.assertTrue(maiores)
         self.assertEqual({m["orcamento"] for m in maiores}, {1100})
         # com o orçamento maior (aqui, sem teto), as marcadas voltam e são julgadas
-        r = self.rodar_cinco({"model": tj.API}, modelo=modelo_mod.Model(tj.Transporte(), tj.VARIAVEL),
-                             carregado_em="2026-11-29T20:00:00Z")
+        r = self.rodar_cinco({"model": tj.API}, model=modelo_mod.Model(tj.Transporte(), tj.VARIAVEL),
+                             loaded_at="2026-11-29T20:00:00Z")
         self.assertEqual(r["juiz"]["consolidado"], len(maiores))
         self.assertEqual(self.julgadas(), 5)
 
@@ -288,31 +288,31 @@ class DescobertaNoJob(BaseDaDescoberta):
 
     def total(self):
         arq = self.restrito / "custo" / "2026-11.json"
-        return json.loads(arq.read_bytes())["uso"].get("descoberta|modelo-ficticio") if arq.is_file() else None
+        return json.loads(arq.read_bytes())["usage"].get("descoberta|modelo-ficticio") if arq.is_file() else None
 
     def test_o_passo_que_falha_nao_perde_o_uso_dos_anteriores(self):
         with mock.patch.object(d, "prepare_classifier", mock.Mock(side_effect=RuntimeError("de teste"))):
-            r = self.rodar(modelo=self.modelo())
-        self.assertEqual(r["falhas"], {"descoberta": "RuntimeError"})
+            r = self.rodar(model=self.modelo())
+        self.assertEqual(r["failures"], {"discovery": "RuntimeError"})
         self.assertTrue(self.enviados)
         self.assertEqual(self.total()["input_tokens"], 100 * len(self.enviados))
 
     def test_o_orcamento_vale_pela_carga_e_a_rodada_segue_sem_pagar_de_novo(self):
-        r = self.rodar(modelo=self.modelo(), config={"orcamento_tokens_descoberta": 150})
-        self.assertTrue(r["descoberta"]["passo"].startswith("orcamento "), r["descoberta"])
+        r = self.rodar(model=self.modelo(), config={"discovery_token_budget": 150})
+        self.assertTrue(r["discovery"]["step"].startswith("orcamento "), r["discovery"])
         primeira = list(self.enviados)
         self.assertLessEqual(110 * len(primeira), 150 + 110)
         self.assertEqual(self.total()["input_tokens"], 100 * len(primeira))
         self.enviados.clear()
-        r = self.rodar(modelo=self.modelo(), carregado_em="2026-11-30T10:00:00Z")
-        self.assertEqual(r["descoberta"]["passo"], "consolidada")
+        r = self.rodar(model=self.modelo(), loaded_at="2026-11-30T10:00:00Z")
+        self.assertEqual(r["discovery"]["step"], "consolidada")
         self.assertFalse(set(primeira) & set(self.enviados), "o pedido que já tem resposta não é pago de novo")
 
     def test_o_orcamento_vem_do_arquivo_do_modelo(self):
         c = job._config({"model": {"discovery_token_budget": 7000}})
-        self.assertEqual(c["orcamento_tokens_descoberta"], 7000)
-        c = job._config({"orcamento_tokens_descoberta": 500, "model": {"discovery_token_budget": 7000}})
-        self.assertEqual(c["orcamento_tokens_descoberta"], 500)
+        self.assertEqual(c["discovery_token_budget"], 7000)
+        c = job._config({"discovery_token_budget": 500, "model": {"discovery_token_budget": 7000}})
+        self.assertEqual(c["discovery_token_budget"], 500)
         for ruim in (0, True, "10"):
             with self.assertRaises(ValueError):
                 modelo_mod.check_config({"discovery_token_budget": ruim})
@@ -328,8 +328,8 @@ class PontoDeEntrada(unittest.TestCase):
     def args(self, conf, *extra):
         arq = self.tmp / "modelo.json"
         arq.write_bytes(json.dumps(conf).encode("utf-8"))
-        return databricks_job.argumentos(["--catalogo", "c", "--schema", "s", "--modelo", str(arq),
-                                          "--segredo-escopo", "cofre", "--segredo-modelo", "chave-m", *extra])
+        return databricks_job.parse_args(["--catalog", "c", "--schema", "s", "--model", str(arq),
+                                          "--secret-store", "cofre", "--model-key", "chave-m", *extra])
 
     def test_a_variavel_reservada_e_recusada_na_configuracao(self):
         for nome in ("PATH", "BEHAVIORS_PRACTICE_TOKEN", "PYTHONPATH", "LC_ALL", "HOME"):
@@ -346,23 +346,23 @@ class PontoDeEntrada(unittest.TestCase):
                 with self.subTest(nome=nome):
                     conf = {"mode": "api", "provider": "anthropic", "credential_variable": nome}
                     with self.assertRaises(ValueError):
-                        databricks_job.ligar_modelo(self.args(conf), cofre)
+                        databricks_job.connect_model(self.args(conf), cofre)
             self.assertEqual(os.environ[existe], "valor-de-antes")
         cofre.assert_not_called()
         conf = {"mode": "api", "provider": "anthropic", "credential_variable": "BEP_TESTE_LIVRE"}
-        self.assertEqual(databricks_job.ligar_modelo(self.args(conf), cofre)[2], "BEP_TESTE_LIVRE")
+        self.assertEqual(databricks_job.connect_model(self.args(conf), cofre)[2], "BEP_TESTE_LIVRE")
 
     def test_o_orcamento_da_descoberta_chega_ao_job(self):
         conf = {"mode": "sessao"}
-        self.assertEqual(databricks_job._config(self.args(conf, "--orcamento-descoberta", "5000"))
-                         ["orcamento_tokens_descoberta"], 5000)
-        self.assertNotIn("orcamento_tokens_descoberta", databricks_job._config(self.args(conf)))
-        self.assertNotIn("orcamento_tokens_descoberta",
-                         databricks_job._config(self.args(conf, "--orcamento-descoberta", "")))
+        self.assertEqual(databricks_job._config(self.args(conf, "--discovery-budget", "5000"))
+                         ["discovery_token_budget"], 5000)
+        self.assertNotIn("discovery_token_budget", databricks_job._config(self.args(conf)))
+        self.assertNotIn("discovery_token_budget",
+                         databricks_job._config(self.args(conf, "--discovery-budget", "")))
         t = (RAIZ / "instalacao" / "exemplo-databricks" / "databricks.yml").read_bytes().decode("utf-8")
         t = t.replace("\r\n", "\n")
-        self.assertRegex(t, r"\n  orcamento_descoberta:\n\s+description: .+\n\s+default: \"\"\n")
-        self.assertIn("- --orcamento-descoberta\n              - ${var.orcamento_descoberta}\n", t)
+        self.assertRegex(t, r"\n  discovery_budget:\n\s+description: .+\n\s+default: \"\"\n")
+        self.assertIn("- --discovery-budget\n              - ${var.discovery_budget}\n", t)
 
 
 if __name__ == "__main__":

@@ -8,11 +8,11 @@ whys are fictitious, consistent with each pattern, and none has a name, team or 
 
 **Deterministic, without `random`:** everything comes from the hash of `conversation_id`. The rows of `sintetico.generate` do
 not change, and the same seed gives the same discovery. The team is the conversation's
-(`tabelas_pessoas.time_ficticio`), and each team has its favorite patterns, so the per-team map has shape. The
+(`tabelas_pessoas.fictitious_team`), and each team has its favorite patterns, so the per-team map has shape. The
 critical-risk pattern goes out without excerpt and without why (S2); the rare one (2 people) becomes an alert, and so
 does the critical catalog form.
 
-The job only uses it with `--sintetico`, in a destination with no real discovery: without the restricted storage
+The job only uses it with `--synthetic`, in a destination with no real discovery: without the restricted storage
 **and** without the roster. Never with the roster closed, which is a real round that failed (aa, point 5).
 
 **The ids:** the synthetic occurrence carries in `variation_id` the variation id (`g-` for the group or `v-` for the
@@ -213,7 +213,7 @@ def generate(rows: list[dict], salt, loaded_at: str) -> tuple[dict, list[dict]]:
             evidence, rationale = p["texts"][_hash(c["conversation_id"], name) % len(p["texts"])]
         observations.append({
             "variation_id": cid, "conversation_id": c["conversation_id"], "new_behavior_id": gid,
-            "person_id": c["person_id"], "team_id_at_time": tabelas_pessoas.time_ficticio(c["person_id"]),
+            "person_id": c["person_id"], "team_id_at_time": tabelas_pessoas.fictitious_team(c["person_id"]),
             "reason": "sinal" if (h // 7) % SIGNAL_EVERY == 0 else "sorteio",
             "event_refs": f"E{h % max(int(c.get('events') or 1), 1) + 1:04d}", "day": c["day"],
             "evidence": descoberta._cut(evidence, descoberta.MAX_EVIDENCE),
@@ -226,7 +226,7 @@ def generate(rows: list[dict], salt, loaded_at: str) -> tuple[dict, list[dict]]:
         if h % 100 >= PROBABILITY:
             continue
         with_pattern.add(c["person_id"])
-        choice = COMMON + 2 * PREFERRED.get(tabelas_pessoas.time_ficticio(c["person_id"]), ())
+        choice = COMMON + 2 * PREFERRED.get(tabelas_pessoas.fictitious_team(c["person_id"]), ())
         first = choice[(h // 100) % len(choice)]
         occur(first, PATTERNS[first], c, h)
         if (h // 100_000) % SECOND_PATTERN == 0:

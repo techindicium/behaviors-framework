@@ -349,7 +349,7 @@ class Rodar(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.conversas, self.saida = self.tmp / "conversas", self.tmp / "pessoas-1"
         self.cid = contrato.conversation_id("sessao-ficticia", SAL_FICTICIO)
-        conversa = tjp.conversa_mascarada()  # com o cabeçalho que o `selecionar` grava (o adaptador)
+        conversa = tjp.conversa_mascarada()  # com o cabeçalho que o `select` grava (o adaptador)
         conversa[0]["source"] = dict(conversa[0]["source"], adapter="arquivo")
         contrato.write_jsonl(conversa, self.conversas / f"{self.cid}.jsonl")
         (self.tmp / "sal.txt").write_bytes(SAL_FICTICIO.encode("utf-8"))
@@ -365,23 +365,23 @@ class Rodar(unittest.TestCase):
         P = self.saida / self.cid
         for d in jp._read_json(P / jp.CONTEXT_FILE)["dossiers"]:
             julgar(P, d, vereditos=vereditos)
-        _, tela = self.cli("consolidar", "--saida", str(self.saida))
-        for linha in (self.saida / rodar.ARQ_SEGUNDAS).read_bytes().decode("utf-8").splitlines():
+        _, tela = self.cli("consolidate", "--output", str(self.saida))
+        for linha in (self.saida / rodar.SECOND_READINGS_FILE).read_bytes().decode("utf-8").splitlines():
             julgar(P, linha.split("\t")[0], "segunda", vereditos)
-        return self.cli("consolidar", "--saida", str(self.saida))[1]
+        return self.cli("consolidate", "--output", str(self.saida))[1]
 
     def test_preparar_consolidar_e_exportar(self):
-        codigo, tela = self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida),
-                                "--juizes", "1")
+        codigo, tela = self.cli("prepare", "--conversations", str(self.conversas), "--output", str(self.saida),
+                                "--judges", "1")
         self.assertEqual((codigo, tela), (0, ["conversas: 1", "dossies: 1"]))
-        dossies = (self.saida / rodar.ARQ_DOSSIES).read_bytes().decode("utf-8").splitlines()
+        dossies = (self.saida / rodar.DOSSIERS_FILE).read_bytes().decode("utf-8").splitlines()
         self.assertEqual([l.split("\t")[0] for l in dossies], [jp.ALL])
         tela = self.julgar_ate_consolidar({"pessoa-aponta-o-erro": "true"})
         self.assertIn("consolidado: 1", tela)
         arq = self.tmp / "consolidado.jsonl"
-        codigo, tela = self.cli("exportar", "--saida", str(self.saida), "--sal", str(self.tmp / "sal.txt"),
-                                "--pessoa", str(self.tmp / "pessoa.txt"), "--arquivo", str(arq),
-                                "--julgado-em", "2026-11-18T12:00:00Z")
+        codigo, tela = self.cli("export", "--output", str(self.saida), "--salt", str(self.tmp / "sal.txt"),
+                                "--person", str(self.tmp / "pessoa.txt"), "--path", str(arq),
+                                "--judged-at", "2026-11-18T12:00:00Z")
         self.assertEqual(codigo, 0)
         linhas = contrato.read_jsonl(arq)
         self.assertEqual(contrato.validate_consolidated(linhas), [])
@@ -400,31 +400,31 @@ class Rodar(unittest.TestCase):
             self.assertNotIn("visto", json.dumps(fora, ensure_ascii=False))
         self.assertTrue(all(l.get("rationale") == "visto" for l in linhas if l["type"] == "ocorrencia"
                             and l["judged_by"] == "modelo"))
-        codigo, tela = self.cli("relatorio", "--consolidado", str(arq), "--pasta", str(self.tmp / "relatorios"))
+        codigo, tela = self.cli("report", "--consolidated", str(arq), "--folder", str(self.tmp / "relatorios"))
         self.assertEqual((codigo, tela), (0, ["relatorios: 1"]))
         texto = (self.tmp / "relatorios" / "conversa-01.md").read_bytes().decode("utf-8")
         self.assertNotIn(self.cid, texto)
         with self.assertRaises(ValueError):  # dentro de git, não grava
-            self.cli("relatorio", "--consolidado", str(arq), "--pasta", str(RAIZ / "nao-grava-aqui"))
+            self.cli("report", "--consolidated", str(arq), "--folder", str(RAIZ / "nao-grava-aqui"))
         self.assertFalse((RAIZ / "nao-grava-aqui").exists())
 
     def test_exportar_deixa_de_fora_a_incompleta_e_o_nome_que_nao_e_hmac(self):
-        self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "4")
+        self.cli("prepare", "--conversations", str(self.conversas), "--output", str(self.saida), "--judges", "4")
         shutil.copytree(self.saida / self.cid, self.saida / "caso-do-gabarito")
-        self.cli("consolidar", "--saida", str(self.saida))  # sem julgamento: incompleta
-        self.assertEqual(rodar.exportar(self.saida, contrato.person_id("p", SAL_FICTICIO), "2026-11-18T12:00:00Z"),
+        self.cli("consolidate", "--output", str(self.saida))  # sem julgamento: incompleta
+        self.assertEqual(rodar.export(self.saida, contrato.person_id("p", SAL_FICTICIO), "2026-11-18T12:00:00Z"),
                          [])
 
     def test_3e_r1_sem_segunda_so_mede_conta_o_que_ficou_fora_e_nao_exporta(self):
         """Decisão C da orquestradora: a rodada sem segunda leitura nunca carrega; a tela diz quantos `false` ficaram
         fora."""
-        self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "1")
+        self.cli("prepare", "--conversations", str(self.conversas), "--output", str(self.saida), "--judges", "1")
         P = self.saida / self.cid
         for d in jp._read_json(P / jp.CONTEXT_FILE)["dossiers"]:
             julgar(P, d, vereditos={"pessoa-aponta-o-erro": "false"})
         # C2 (3e-r2): sem `false`, a conversa só vai à segunda leitura se cair na amostra de 1 em 3; aqui, cai
         with mock.patch.object(jp, "conversation_in_sample", return_value=True):
-            codigo, tela = self.cli("consolidar", "--saida", str(self.saida), "--sem-segunda",
+            codigo, tela = self.cli("consolidate", "--output", str(self.saida), "--no-second-reading",
                                     "medição, teto fictício")
         self.assertEqual(codigo, 0)
         conta = dict(l.split(": ") for l in tela)
@@ -435,49 +435,49 @@ class Rodar(unittest.TestCase):
                          (len(fora), sum(o["verdict"] == "false" for o in fora)))
         arq = self.tmp / "consolidado.jsonl"
         with self.assertRaises(SystemExit) as e:
-            self.cli("exportar", "--saida", str(self.saida), "--sal", str(self.tmp / "sal.txt"),
-                     "--pessoa", str(self.tmp / "pessoa.txt"), "--arquivo", str(arq),
-                     "--julgado-em", "2026-11-18T12:00:00Z")
-        self.assertEqual(str(e.exception.code), rodar.SEM_SEGUNDA_NAO_CARREGA)
+            self.cli("export", "--output", str(self.saida), "--salt", str(self.tmp / "sal.txt"),
+                     "--person", str(self.tmp / "pessoa.txt"), "--path", str(arq),
+                     "--judged-at", "2026-11-18T12:00:00Z")
+        self.assertEqual(str(e.exception.code), rodar.NO_SECOND_READING_NO_LOAD)
         self.assertFalse(arq.exists())
 
     def test_estimar_e_o_teto(self):
-        self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "4")
+        self.cli("prepare", "--conversations", str(self.conversas), "--output", str(self.saida), "--judges", "4")
         n = len(jp._read_json(self.saida / self.cid / jp.CONTEXT_FILE)["dossiers"])
-        codigo, tela = self.cli("medir", "--estimar", "--saida", str(self.saida))
+        codigo, tela = self.cli("measure", "--estimate", "--output", str(self.saida))
         self.assertEqual(codigo, 0)
         self.assertEqual(tela[0], f"subagentes, no pior caso: {2 * n}")
         tokens = int(tela[1].split(": ")[1].split(" ")[0])
         self.assertEqual(tela[2], f"tokens em 3 rodadas: {3 * tokens}")
         self.assertEqual(tela[-1], "teto: ok")
         with mock.patch.object(mp, "TETO_TOKENS", 1):
-            codigo, tela = self.cli("medir", "--estimar", "--saida", str(self.saida))
+            codigo, tela = self.cli("measure", "--estimate", "--output", str(self.saida))
         self.assertEqual((codigo, tela[-1]), (2, "teto: passou, não rode"))
         # opção (a): só a primeira leitura, metade dos agentes e dos tokens
-        codigo, tela = self.cli("medir", "--estimar", "--so-primeira", "--saida", str(self.saida))
+        codigo, tela = self.cli("measure", "--estimate", "--first-only", "--output", str(self.saida))
         self.assertEqual(tela[0], f"subagentes, só a primeira leitura: {n}")
         self.assertEqual(2 * int(tela[1].split(": ")[1].split(" ")[0]), tokens)
 
     def test_3e_r1_estimar_soma_o_custo_fixo_do_tipo_de_agente(self):
-        self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "4")
+        self.cli("prepare", "--conversations", str(self.conversas), "--output", str(self.saida), "--judges", "4")
         w, e = mp.estimar([self.saida]), mp.estimar([self.saida], tipo="explore")
         diferenca = mp.FIXO_POR_TIPO["workflow"] - mp.FIXO_POR_TIPO["explore"]
         self.assertEqual(w["tokens"] - e["tokens"], w["subagentes"] * diferenca)
         self.assertGreaterEqual(w["tokens"], w["subagentes"] * mp.FIXO_POR_TIPO["workflow"])
-        codigo, tela = self.cli("medir", "--estimar", "--tipo-agente", "explore", "--saida", str(self.saida))
+        codigo, tela = self.cli("measure", "--estimate", "--agent-type", "explore", "--output", str(self.saida))
         self.assertEqual(int(tela[1].split(": ")[1].split(" ")[0]), mp.estimar(
-            [self.saida], rodar.AQUI / "juiz-pessoas.md", tipo="explore")["tokens"])
+            [self.saida], rodar.HERE / "juiz-pessoas.md", tipo="explore")["tokens"])
         with self.assertRaises(ValueError):
             mp.estimar([self.saida], tipo="outro")
 
     def test_3e_r1_estimar_calibrado_usa_o_produto_medido(self):
-        self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "4")
+        self.cli("prepare", "--conversations", str(self.conversas), "--output", str(self.saida), "--judges", "4")
         c = mp.estimar([self.saida], tipo="explore", produto_por_agente=32_000)
         self.assertEqual(c["tokens"], c["subagentes"] * (mp.FIXO_POR_TIPO["explore"] + 32_000))
         so = mp.estimar([self.saida], so_primeira=True, tipo="explore", produto_por_agente=32_000)
         self.assertEqual(2 * so["tokens"], c["tokens"])
-        codigo, tela = self.cli("medir", "--estimar", "--tipo-agente", "explore", "--produto-por-agente", "32000",
-                                "--saida", str(self.saida))
+        codigo, tela = self.cli("measure", "--estimate", "--agent-type", "explore", "--product-per-agent", "32000",
+                                "--output", str(self.saida))
         self.assertEqual(int(tela[1].split(": ")[1].split(" ")[0]), c["tokens"])
         for ruim in (0, -1, 3.5):
             with self.subTest(ruim=ruim), self.assertRaises(ValueError):
@@ -485,7 +485,7 @@ class Rodar(unittest.TestCase):
 
     def test_estimar_le_os_arquivos_do_dossie(self):
         """O dossiê com trechos lê o eventos-trechos.jsonl: é ele que entra na conta."""
-        self.cli("preparar", "--conversas", str(self.conversas), "--saida", str(self.saida), "--juizes", "1")
+        self.cli("prepare", "--conversations", str(self.conversas), "--output", str(self.saida), "--judges", "1")
         antes = mp.estimar([self.saida])["tokens"]
         P = self.saida / self.cid
         if jp._read_json(P / jp.ALL / jp.DOSSIER_FILE)["events"] != jp.EXCERPT_EVENTS_FILE:
@@ -497,8 +497,8 @@ class Rodar(unittest.TestCase):
     def gabarito_da_rodada(self) -> tuple[Path, Path]:
         conversas, mapa = self.tmp / "gabarito-rodada", self.tmp / "local" / "mapa.json"
         (self.tmp / "sal-rodada.txt").write_bytes(b"cd" * 32)
-        codigo, tela = self.cli("gabarito", "--conversas", str(conversas), "--sal-rodada",
-                                str(self.tmp / "sal-rodada.txt"), "--mapa", str(mapa))
+        codigo, tela = self.cli("answer-key", "--conversations", str(conversas), "--run-salt",
+                                str(self.tmp / "sal-rodada.txt"), "--map-file", str(mapa))
         self.assertEqual((codigo, tela), (0, ["casos: 60"]))
         return conversas, mapa
 
@@ -509,26 +509,26 @@ class Rodar(unittest.TestCase):
         ids = {c["caso"] for c in gabarito()["casos"]}
         self.assertEqual(set(jp._read_json(mapa).values()), ids)
         for cfg, juizes in (("pessoas-4", "4"), ("pessoas-1", "1")):
-            self.cli("preparar", "--conversas", str(conversas), "--saida", str(self.tmp / cfg), "--juizes", juizes)
+            self.cli("prepare", "--conversations", str(conversas), "--output", str(self.tmp / cfg), "--judges", juizes)
         textos = []
         for arq in list(conversas.rglob("*")) + list((self.tmp / "pessoas-4").rglob("*")) + \
                 list((self.tmp / "pessoas-1").rglob("*")):
             if arq.is_file():
                 textos.append(str(arq) + "\n" + arq.read_bytes().decode("utf-8"))
         for cfg in ("pessoas-4", "pessoas-1"):  # os pedidos que a orquestradora monta, pela lista dos dossiês
-            for linha in (self.tmp / cfg / rodar.ARQ_DOSSIES).read_bytes().decode("utf-8").splitlines():
+            for linha in (self.tmp / cfg / rodar.DOSSIERS_FILE).read_bytes().decode("utf-8").splitlines():
                 d, P = linha.split("\t")
                 textos.append(f"Revisão da prática da pessoa, dimensão {d}, na pasta {P}.")
         self.assertGreater(len(textos), 120)
         for t in textos:
             visto = t.replace(str(self.tmp), "")  # a pasta temporária do teste não é do juiz
-            self.assertIsNone(rodar.RESTO_DO_ID.search(visto))
+            self.assertIsNone(rodar.ID_SUFFIX.search(visto))
             self.assertFalse([i for i in ids if i in visto])
 
     def test_o_mapa_fica_fora_de_git(self):
         (self.tmp / "sal-rodada.txt").write_bytes(b"cd" * 32)
         with self.assertRaises(SystemExit):
-            rodar.gabarito_neutro(self.tmp / "c", b"cd" * 32, RAIZ / "nao-grava-aqui" / "mapa.json")
+            rodar.neutral_answer_key(self.tmp / "c", b"cd" * 32, RAIZ / "nao-grava-aqui" / "mapa.json")
         self.assertFalse((RAIZ / "nao-grava-aqui").exists())
 
     def test_medir_pontuar_na_linha_de_comando(self):
@@ -543,15 +543,15 @@ class Rodar(unittest.TestCase):
                                 **{k: 1 for k in mp.COMPONENTES}}
                                for cfg, s, cu in (("pessoas-4", 60, 2.0), ("pessoas-1", 50, 1.0))], consumo)
         res = self.tmp / "placar.json"
-        codigo, tela = self.cli("medir", "--pontuar", "--saida", str(r4), "--saida", str(r1),
-                                "--consumo", str(consumo), "--mapa", str(mapa), "--resultado", str(res))
+        codigo, tela = self.cli("measure", "--score", "--output", str(r4), "--output", str(r1),
+                                "--usage", str(consumo), "--map-file", str(mapa), "--result", str(res))
         self.assertEqual(codigo, 0)
         self.assertEqual(tela[0], "casos: 60 (prova: 20); rodadas: 1; marca: 1 rodada")
         self.assertTrue(any(l.startswith("pessoa-aponta-o-erro|pessoas-1: 6/6 (prova 2/2; false errado 0,")
                             and l.endswith("medido provisório (1 rodada, gabarito não validado)") for l in tela))
         self.assertEqual(jp._read_json(res)["casos_rodados"]["pessoa-aponta-o-erro|pessoas-4"], 6)
-        _, cortados = self.cli("medir", "--pontuar", "--saida", str(r4), "--saida", str(r1), "--mapa", str(mapa),
-                               "--fora-por-custo", "aponta-f2,confere-t2")
+        _, cortados = self.cli("measure", "--score", "--output", str(r4), "--output", str(r1), "--map-file", str(mapa),
+                               "--left-out-for-cost", "aponta-f2,confere-t2")
         self.assertEqual(cortados[1], "fora da rodada por custo: aponta-f2, confere-t2")
         self.assertEqual(tela[-1], "recomendação (o dono do produto escolhe): 1 juiz(es); não-inferior, e não custa nem "
                                    "espera mais")
@@ -559,7 +559,7 @@ class Rodar(unittest.TestCase):
         for linha in tela:  # só nomes de behavior e números
             self.assertNotIn("trecho", linha)
         with self.assertRaises(SystemExit):  # D3: a pasta com outro nome
-            self.cli("medir", "--pontuar", "--saida", str(self.tmp / "local"))
+            self.cli("measure", "--score", "--output", str(self.tmp / "local"))
 
     def test_medir_o_consumo(self):
         sub = self.tmp / "subagents"
@@ -567,8 +567,8 @@ class Rodar(unittest.TestCase):
         transcricao(sub / "agent-a.jsonl", str(self.saida / self.cid))
         precos = self.tmp / "precos.json"
         precos.write_bytes(json.dumps(PRECOS).encode("utf-8"))
-        codigo, tela = self.cli("medir", "--subagentes", str(sub), "--precos", str(precos),
-                                "--consumo", str(self.tmp / "consumo.jsonl"))
+        codigo, tela = self.cli("measure", "--subagents", str(sub), "--prices", str(precos),
+                                "--usage", str(self.tmp / "consumo.jsonl"))
         self.assertEqual((codigo, tela), (0, ["agentes: 1"]))
         self.assertEqual(contrato.read_jsonl(self.tmp / "consumo.jsonl")[0]["config"], "pessoas-1")
 

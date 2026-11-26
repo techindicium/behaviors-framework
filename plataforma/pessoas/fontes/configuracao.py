@@ -124,7 +124,7 @@ def build(conf, base=None, language: str = textos.DEFAULT) -> list:
 
 def read_local_list(path_) -> dict:
     """The local list of values that must not remain after the mask (`mask.local_list` from the configuration; in
-    the job, its copy in the volume, `--lista-local`): an object with the keys of `mascara.FORBIDDEN_KEYS` (missing
+    the job, its copy in the volume, `--local-list`): an object with the keys of `mascara.FORBIDDEN_KEYS` (missing
     ones come out empty), each a list of texts. It goes to the collection as the mask's `names` and the check's
     `forbidden`. Outside the format, ValueError, with neither the path nor a value in the message."""
     import mascara

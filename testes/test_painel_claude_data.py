@@ -43,10 +43,10 @@ if str(PESSOAS) not in sys.path:
     sys.path.insert(0, str(PESSOAS))
 import tabelas_pessoas  # noqa: E402
 
-AGREGADAS_PODEM_LER = set(tabelas_pessoas.AGREGADOS) | set(tabelas_pessoas.DESCOBERTA) | {"load_cost"}
-INDIVIDUAIS = (set(tabelas_pessoas.INDIVIDUAIS) | set(tabelas_pessoas.INDIVIDUAIS_DESCOBERTA)
+AGREGADAS_PODEM_LER = set(tabelas_pessoas.AGGREGATE) | set(tabelas_pessoas.DISCOVERY) | {"load_cost"}
+INDIVIDUAIS = (set(tabelas_pessoas.INDIVIDUAL) | set(tabelas_pessoas.DISCOVERY_INDIVIDUAL)
                | {"individual_access_log"})
-INDIVIDUAIS_PODEM_LER = set(tabelas_pessoas.TABELAS_COM_TEXTO)
+INDIVIDUAIS_PODEM_LER = set(tabelas_pessoas.TABLES_WITH_TEXT)
 NUNCA_NA_SAIDA_INDIVIDUAL = {"person_id", "conversation_id", "team_id_at_time", "day", "event_ref", "event_refs",
                              "variation_id", "loaded_at"}
 AGREGACAO = re.compile(r"\b(SUM|AVG|COUNT|MIN|MAX|STDDEV\w*|VAR\w*|MEDIAN|PERCENTILE\w*|ANY_VALUE|FIRST_VALUE|"
@@ -67,7 +67,7 @@ FERRAMENTAS = re.compile(r"Databricks|Airflow|Jira|Atlassian|GitHub|GitLab|DADOS
 def semantica() -> dict:
     pecas = {}
     for arq in sorted(SEMANTICA.glob("*.json")):
-        pecas.update(json.loads(arq.read_bytes().decode("utf-8"))["pecas"])
+        pecas.update(json.loads(arq.read_bytes().decode("utf-8"))["objects"])
     return pecas
 
 
@@ -76,7 +76,7 @@ CONSULTAS = montar.ler_consultas()
 
 
 def colunas(tabela: str) -> set:
-    return set(SEM[tabela]["colunas"])
+    return set(SEM[tabela]["columns"])
 
 
 def limpo(sql: str) -> str:
@@ -86,8 +86,8 @@ def limpo(sql: str) -> str:
 
 def faixas() -> set:
     """As colunas que a tabela publica em faixa (texto: <5, 5-9, 10-19, ...): nunca entram numa conta."""
-    return {c for p in SEM.values() for c, d in p["colunas"].items()
-            if re.search(r"faixa|<5|\(R5\)", d.get("formato", "") + " " + (d.get("descricao", {}).get("pt") or ""))}
+    return {c for p in SEM.values() for c, d in p["columns"].items()
+            if re.search(r"faixa|<5|\(R5\)", d.get("format", "") + " " + (d.get("description", {}).get("pt") or ""))}
 
 
 def analisar(sql: str) -> dict:
@@ -210,12 +210,12 @@ class TabelasEColunas(unittest.TestCase):
                 self.assertTrue(a["reais"])
                 for t in a["reais"]:
                     self.assertIn(t, SEM)
-                    self.assertIn(t, tabelas_pessoas.TABELAS)
+                    self.assertIn(t, tabelas_pessoas.TABLES)
 
     def test_a_semantica_das_tabelas_lidas_tem_as_colunas_da_tabela(self):
         lidas = set().union(*(analisar(c["sql"])["reais"] for c in CONSULTAS))
         for t in lidas:
-            self.assertEqual(colunas(t), {n for n, _ in tabelas_pessoas.TABELAS[t][0]}, t)
+            self.assertEqual(colunas(t), {n for n, _ in tabelas_pessoas.TABLES[t][0]}, t)
 
     def test_a_guarda_pega_coluna_inventada_e_tabela_de_fora(self):
         ruim = ("SELECT p.taxa_exata, nota FROM {catalogo}.{schema}.company_behavior_practice AS p "
@@ -277,37 +277,37 @@ class Supressao(unittest.TestCase):
 
 
 class Individuais(unittest.TestCase):
-    def individuais(self):
+    def individual_tables(self):
         return [c for c in CONSULTAS if c["acesso"] == "individual"]
 
     def test_existem_e_leem_so_as_tabelas_com_trecho(self):
-        self.assertEqual({c["id"] for c in self.individuais()}, {"10_trechos_behavior", "11_trechos_shadow"})
-        for c in self.individuais():
+        self.assertEqual({c["id"] for c in self.individual_tables()}, {"10_trechos_behavior", "11_trechos_shadow"})
+        for c in self.individual_tables():
             self.assertTrue(analisar(c["sql"])["reais"] <= INDIVIDUAIS_PODEM_LER, c["id"])
 
     def test_dizem_que_exigem_o_grupo_de_leitura_individual(self):
-        for c in self.individuais():
+        for c in self.individual_tables():
             self.assertIn("-- Exige o grupo de leitura individual", c["sql"], c["id"])
             self.assertIn("Nunca compartilhe esta consulta ao vivo", c["sql"], c["id"])
 
     def test_dizem_por_que_ficam_fora_do_registro_de_acessos(self):
         # a semântica da tabela lida diz as duas leituras; a consulta diz por que esta não entra no registro
-        for c in self.individuais():
+        for c in self.individual_tables():
             self.assertIn("-- Fora do registro de acessos:", c["sql"], c["id"])
             self.assertIn("opção c", c["sql"], c["id"])
             for tabela in analisar(c["sql"])["reais"]:
-                descricao = SEM[tabela]["descricao"]["pt"]
+                descricao = SEM[tabela]["description"]["pt"]
                 self.assertIn("registro de acessos", descricao, tabela)
                 self.assertIn("5 pessoas distintas ou mais com trecho", descricao, tabela)
 
     def test_nao_devolvem_pessoa_conversa_time_dia_nem_evento(self):
-        for c in self.individuais():
+        for c in self.individual_tables():
             saida = set(montar.colunas_de_saida(c["sql"]))
             self.assertEqual(saida & NUNCA_NA_SAIDA_INDIVIDUAL, set(), c["id"])
             self.assertTrue({"evidence", "rationale"} <= saida, c["id"])
 
     def test_so_com_5_pessoas_distintas_e_sem_texto_vencido(self):
-        for c in self.individuais():
+        for c in self.individual_tables():
             s = analisar(c["sql"])["limpo"]
             self.assertRegex(s, r"HAVING\s+COUNT\(DISTINCT\s+\w+\.person_id\)\s*>=\s*5", c["id"])
             self.assertRegex(s, r"\w+\.evidence\s+IS\s+NOT\s+NULL", c["id"])
@@ -326,19 +326,19 @@ DIALETO_TESTE = {"prefixo": "main", "trocas": [{"de": r"DATE '([^']*)' - INTERVA
 VALORES = {"month": "2026-11-30", "month_before": "2026-08-31", "month_start": "2026-06-30",
            "cost_month_start": "2026-09-01", "group_code": "empresa",
            "behavior": "pessoa-protege-dado-sensivel", "new_behavior_id": "g-0123456789abcdef"}
-TIPO_SQLITE = {"texto": "TEXT", "inteiro": "INTEGER", "logico": "INTEGER", "data": "TEXT", "data_hora": "TEXT",
+TIPO_SQLITE = {"text": "TEXT", "integer": "INTEGER", "boolean": "INTEGER", "date": "TEXT", "timestamp": "TEXT",
                "decimal": "REAL"}
 
 
 def banco() -> sqlite3.Connection:
     con = sqlite3.connect(":memory:")
-    for nome, (cols, _) in tabelas_pessoas.TABELAS.items():
+    for nome, (cols, _) in tabelas_pessoas.TABLES.items():
         con.execute(f"CREATE TABLE {nome} (" + ", ".join(f"{c} {TIPO_SQLITE[t]}" for c, t in cols) + ")")
     return con
 
 
 def inserir(con, tabela: str, linha: dict) -> None:
-    cols = [c for c, _ in tabelas_pessoas.TABELAS[tabela][0]]
+    cols = [c for c, _ in tabelas_pessoas.TABLES[tabela][0]]
     con.execute(f"INSERT INTO {tabela} ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})",
                 [linha.get(c) for c in cols])
 
@@ -636,11 +636,11 @@ class Html(unittest.TestCase):
         self.assertEqual(sorted(usados - set(tx)), [])
         # as chaves montadas por prefixo: uma por valor que a tabela pode ter
         valores = {"dim_": ("delegar", "descrever", "verificar", "responder"),
-                   "risco_": SEM["new_behavior"]["colunas"]["risk_level"]["valores"],
-                   "risco_tipo_": SEM["new_behavior"]["colunas"]["risk_type"]["valores"],
-                   "parece_": SEM["new_behavior"]["colunas"]["side"]["valores"],
-                   "relacao_": SEM["new_behavior_variation"]["colunas"]["relation"]["valores"],
-                   "motivo_": SEM["new_behavior_observation"]["colunas"]["reason"]["valores"],
+                   "risco_": SEM["new_behavior"]["columns"]["risk_level"]["values"],
+                   "risco_tipo_": SEM["new_behavior"]["columns"]["risk_type"]["values"],
+                   "parece_": SEM["new_behavior"]["columns"]["side"]["values"],
+                   "relacao_": SEM["new_behavior_variation"]["columns"]["relation"]["values"],
+                   "motivo_": SEM["new_behavior_observation"]["columns"]["reason"]["values"],
                    # a dica de cada behavior do catálogo, no bloco "O que fazer agora" e no detalhe da área
                    "dica_": sorted(p.name for p in (PESSOAS / "catalogo").iterdir() if (p / "BEHAVIOR.md").is_file())}
         for prefixo in re.findall(r'\bT\("([a-z_]+_)"\+', self.script):

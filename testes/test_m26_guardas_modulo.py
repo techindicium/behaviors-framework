@@ -330,10 +330,10 @@ class Bundle(unittest.TestCase):
     # nos parâmetros da prática, que sobem sem valor (o repositório, a branch, o cofre e as chaves vêm na rodada, com o
     # OK do dono do produto), e nada do registro.py nem de plataforma/tabelas no sync (o `test_sobem_os_cinco`)
     # O `pratica_aceite` saiu em 2026-11-25: o módulo não tem aceite
-    PARAMETROS_DA_PRATICA = ("pratica_repo", "pratica_branch", "pratica_contas")
+    PARAMETROS_DA_PRATICA = ("practice_repo", "practice_branch", "practice_accounts")
     # N1 da crítica da D115: os nomes do cofre são variáveis do bundle, fixas na implantação, e não da rodada
     # Junção das fases 3 a 6: a chave da credencial do modelo (fase 4) entra com as mesmas regras
-    VARIAVEIS_DO_COFRE = ("segredo_escopo", "segredo_token", "segredo_sal", "segredo_modelo")
+    VARIAVEIS_DO_COFRE = ("secret_store", "token_key", "salt_key", "model_key")
 
     def test_o_registro_so_nos_parametros_da_pratica(self):
         t = texto(BUNDLE).replace("\r\n", "\n")
@@ -341,7 +341,7 @@ class Bundle(unittest.TestCase):
         nomes = "|".join(p.replace("_", "[_-]") for p in self.PARAMETROS_DA_PRATICA + self.VARIAVEIS_DO_COFRE)
         da_pratica = re.compile(r"^\s*(?:(?:- name: |- --|- \"\{\{job\.parameters\.|- \$\{var\.)(?:" + nomes
                                 + r")(?:\}\}\"|\})?|(?:" + "|".join(self.VARIAVEIS_DO_COFRE) + r"):)\s*$")
-        ruins = [l.strip() for l in codigo if re.search(r"registro|segredo|token|repo", l) and not da_pratica.match(l)]
+        ruins = [l.strip() for l in codigo if re.search(r"registro|segredo|secret|token|repo|salt_key|model_key", l) and not da_pratica.match(l)]
         self.assertEqual(ruins, [])
         for p in self.PARAMETROS_DA_PRATICA:  # sobem sem valor: nada da Instalação no arquivo
             self.assertRegex(t, rf"- name: {p}\n\s+default: \"\"\n")
@@ -354,9 +354,9 @@ class Bundle(unittest.TestCase):
 
     def test_pausado_e_texto_livre_desligado(self):
         t = texto(BUNDLE).replace("\r\n", "\n")  # o checkout no Windows o deixa em CRLF
-        self.assertRegex(t, r"horario:\n\s+description: .+\n\s+default: PAUSED")
-        self.assertIn("pause_status: ${var.horario}", t)
-        self.assertRegex(t, r"- --texto-livre\n\s+- nao\n")
+        self.assertRegex(t, r"pause_status:\n\s+description: .+\n\s+default: PAUSED")
+        self.assertIn("pause_status: ${var.pause_status}", t)
+        self.assertRegex(t, r"- --free-text\n\s+- \"no\"\n")
         self.assertIn("max_concurrent_runs: 1", t)
         self.assertIn("python_file: ../../plataforma/pessoas/adaptadores/databricks_job.py", t)
 

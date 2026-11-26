@@ -52,7 +52,7 @@ class Interface(unittest.TestCase):
         self.assertEqual(cadastro.person_rows(lidas, SAL, AGORA)[0]["person_id"],
                          min(contrato.person_id(sintetico.identifier(7, n), SAL) for n in range(1, 13)))
         times = {a["team_id"] for a in lidas}
-        self.assertLessEqual(times, {t for t, _ in tp.TIMES_FICTICIOS})
+        self.assertLessEqual(times, {t for t, _ in tp.FICTITIOUS_TEAMS})
 
     def test_o_adaptador_de_uma_pessoa(self):
         cad = cadastro.SinglePersonRoster(A, "2026-10-01T15:00:00Z", other_identities=["conta-a"])
@@ -121,9 +121,9 @@ class TabelaPessoa(unittest.TestCase):
         ids = {l["person_id"] for l in linhas}
         self.assertEqual(ids, {contrato.person_id(x, SAL) for x in (A, B, D)})  # C pediu para apagar
         for l in linhas:
-            self.assertEqual(list(l), [c for c, _ in tp.TABELAS["person"][0]])
+            self.assertEqual(list(l), [c for c, _ in tp.TABLES["person"][0]])
             self.assertEqual((l["roster_origin"], l["updated_at"]), ("instalacao", AGORA))
-            self.assertIn(l["roster_origin"], tp.ORIGENS_CADASTRO)
+            self.assertIn(l["roster_origin"], tp.ROSTER_ORIGINS)
         por_id = {l["person_id"]: l for l in linhas}
         a, d = por_id[contrato.person_id(A, SAL)], por_id[contrato.person_id(D, SAL)]
         # na tabela, só o dia do início; o instante fica no cadastro
@@ -144,14 +144,14 @@ class Apagar(unittest.TestCase):
     def test_sem_as_pessoas_apaga_das_quatro_individuais(self):
         c = contrato.person_id(C, SAL)
         a = contrato.person_id(A, SAL)
-        individuais = {t: [{"person_id": c}, {"person_id": a}] for t in tp.INDIVIDUAIS}
+        individuais = {t: [{"person_id": c}, {"person_id": a}] for t in tp.INDIVIDUAL}
         individuais["behavior_catalog"] = [{"behavior": "x"}]
         fora = [p["person_id"] for p in cadastro.erase_requests(PESSOAS, SAL)]
         depois = cadastro.without_people(individuais, fora)
-        for t in tp.INDIVIDUAIS:
+        for t in tp.INDIVIDUAL:
             self.assertEqual(depois[t], [{"person_id": a}], t)
         self.assertEqual(depois["behavior_catalog"], [{"behavior": "x"}])
-        self.assertEqual(len(tp.INDIVIDUAIS), 4)
+        self.assertEqual(len(tp.INDIVIDUAL), 4)
 
 
 class ConversaSemIdentidade(unittest.TestCase):
@@ -165,7 +165,7 @@ class ConversaSemIdentidade(unittest.TestCase):
         conversas, resumo = interface.collect(Fonte(), None, cadastro.IdentityLink(PESSOAS), SAL, None,
                                               "2026-11-10T00:00:00Z")
         self.assertEqual((conversas, resumo["no_identity"]), ([], 1))
-        self.assertIn("sem_identidade", tp.MOTIVOS)
+        self.assertIn("sem_identidade", tp.REASONS)
         self.assertEqual(resumo["rejected"], [{"line": 1, "reason": "sem_identidade"}])
 
 

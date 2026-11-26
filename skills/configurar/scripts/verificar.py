@@ -79,8 +79,8 @@ JUIZES = ("sintetico", "sessao", "api")
 CAMPOS_DO_JOB = ("platform.schema", "platform.secret_store", "platform.salt_key", "mask.terms_file_in_job",
                  "mask.local_list_in_job", "platform.model_key", "model.provider", "telemetry.mapping",
                  *(f"job.files.{a}" for a in ARQUIVOS_DO_JOB))
-# the forbidden-terms file the job reads (`--termos-proibidos`); the same schema as the job's entry point
-ESQUEMA_TERMOS = "termos-proibidos/1"
+# the forbidden-terms file the job reads (`--forbidden-terms`); the same schema as the job's entry point
+ESQUEMA_TERMOS = "forbidden-terms/1"
 
 # the demo: none of this is anyone's data
 IDENTIDADE_DEMO = "pessoa-demo@exemplo.invalid"
@@ -286,7 +286,7 @@ def conferir_configuracao(config) -> tuple[list[str], list[str]]:
                                           campo="mask.terms_file_in_job"))
             else:
                 _texto_ok(arquivo, "mask.terms_file_in_job", idioma, erros, abertos)
-        # phase 7 critique: the local list reaches the job through a copy in the volume it reads (`--lista-local`); with
+        # phase 7 critique: the local list reaches the job through a copy in the volume it reads (`--local-list`); with
         # collection on, the path is required. The content has names and does not go through the conversation
         lista = masc.get("local_list_in_job")
         if lista is None:
@@ -319,7 +319,7 @@ def _nome_do_schema(schema: str) -> tuple[str | None, str]:
 
 
 def telemetria_do_job(config: dict, base=None) -> dict:
-    """The content of the telemetry file the job reads (`--telemetria`): `{adapter, params, mapping}`, with
+    """The content of the telemetry file the job reads (`--telemetry`): `{adapter, params, mapping}`, with
     the generic adapter's mapping already inside (its file read from `base`, the configuration folder), so the admin
     saves a single file. If it cannot be read, `ValueError` (the message only has the type)."""
     tel = config["telemetry"]
@@ -347,7 +347,7 @@ def para_job(config, base=None) -> dict:
     - `arquivo_do_cadastro`: only the path in the volume and where to copy from (`roster.file`); the content has
       identities and does not go through the conversation;
     - `arquivo_da_lista_local` (with collection on; phase 7 critique): likewise, only the path in the volume
-      (`mask.local_list_in_job`, the `lista_local` variable) and where to copy from (`mask.local_list`). In the job,
+      (`mask.local_list_in_job`, the `local_list` variable) and where to copy from (`mask.local_list`). In the job,
       the list goes to the mask (the names) and to the leftover check.
     `base` is the configuration folder (the mapping's relative path starts from it)."""
     plat, masc, arqs = config["platform"], config["mask"], config["job"]["files"]
@@ -359,20 +359,20 @@ def para_job(config, base=None) -> dict:
     cima, schema = _nome_do_schema(plat["schema"])
     arquivo = masc["terms_file_in_job"] if termos else ""
     lista = masc.get("local_list_in_job") if coleta else None
-    variaveis = {**({"catalogo": cima} if cima else {}), "schema": schema, "segredo_escopo": plat["secret_store"],
-                 "segredo_sal": plat["salt_key"], "termos_proibidos": arquivo,
-                 "cadastro": arqs["roster"] or "", "telemetria": arqs["telemetry"] if coleta else "",
-                 "lista_local": lista or "",
-                 "modelo": arqs["model"] if api else "", "segredo_modelo": plat["model_key"] if api else "",
-                 "textos_individuais": "sim" if config["individual_texts"] else "nao", "idioma": job["language"],
-                 "horario": config["job"]["pause_status"]}
+    variaveis = {**({"catalog": cima} if cima else {}), "schema": schema, "secret_store": plat["secret_store"],
+                 "salt_key": plat["salt_key"], "forbidden_terms": arquivo,
+                 "roster": arqs["roster"] or "", "telemetry": arqs["telemetry"] if coleta else "",
+                 "local_list": lista or "",
+                 "model": arqs["model"] if api else "", "model_key": plat["model_key"] if api else "",
+                 "individual_texts": "sim" if config["individual_texts"] else "nao", "language": job["language"],
+                 "pause_status": config["job"]["pause_status"]}
     parametros = []
-    for nome in ("catalogo", "schema", "segredo_escopo", "segredo_sal", "termos_proibidos", "cadastro", "telemetria",
-                 "lista_local", "modelo", "segredo_modelo", "textos_individuais", "idioma"):
-        if nome in variaveis and (variaveis[nome] or nome == "termos_proibidos"):
+    for nome in ("catalog", "schema", "secret_store", "salt_key", "forbidden_terms", "roster", "telemetry",
+                 "local_list", "model", "model_key", "individual_texts", "language"):
+        if nome in variaveis and (variaveis[nome] or nome == "forbidden_terms"):
             parametros += ["--" + nome.replace("_", "-"), variaveis[nome]]
     return {"config": job, "variaveis": variaveis, "parametros": parametros, "horario": config["job"]["pause_status"],
-            "arquivo_dos_termos": {"caminho": arquivo, "conteudo": {"esquema": ESQUEMA_TERMOS, "termos": termos}}
+            "arquivo_dos_termos": {"caminho": arquivo, "conteudo": {"schema": ESQUEMA_TERMOS, "terms": termos}}
             if termos else None,
             "arquivo_da_telemetria": {"caminho": arqs["telemetry"], "conteudo": telemetria_do_job(config, base)}
             if coleta else None,

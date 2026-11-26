@@ -52,11 +52,11 @@ CAT_MEDIDO = medido(CAT)
 def calcular(*a, **k):
     """Os agregados com os motivos internos (`menos_de_k_pessoas`, `complementar`), para os testes verem qual regra
     escondeu a célula. O que sai publicado (`protecao`) tem teste próprio (`MotivoPublicado`)."""
-    return agregados.calcular(*a, motivos_internos=True, **k)
+    return agregados.compute(*a, internal_reasons=True, **k)
 
 
 def sinteticas(semente=7, pessoas=60) -> dict:
-    dados, recusadas = tp.linhas_da_carga(sintetico.generate(semente, pessoas, max_conversations=30), AGORA, CAT_MEDIDO,
+    dados, recusadas = tp.load_rows(sintetico.generate(semente, pessoas, max_conversations=30), AGORA, CAT_MEDIDO,
                                           "sintetico")
     assert recusadas == []
     return dados
@@ -108,20 +108,20 @@ class Grupos(unittest.TestCase):
                 for t, n in tamanhos.items() for i in range(n)]
 
     def test_outros_puxa_o_menor_time_visivel(self):
-        g = agregados.grupos(self.pessoas({"time-a": 7, "time-b": 6, "time-c": 2}))
-        self.assertEqual({p for p, x in g.items() if x == agregados.OUTROS} >= {"time-b-0", "time-c-0"}, True)
+        g = agregados.groups(self.pessoas({"time-a": 7, "time-b": 6, "time-c": 2}))
+        self.assertEqual({p for p, x in g.items() if x == agregados.OTHER_TEAMS} >= {"time-b-0", "time-c-0"}, True)
         self.assertEqual(sorted(set(g.values())), ["outros_times", "time-a"])
 
     def test_no_empate_vai_o_primeiro_pelo_nome(self):
-        g = agregados.grupos(self.pessoas({"time-b": 6, "time-a": 6, "sem": 1}))
+        g = agregados.groups(self.pessoas({"time-b": 6, "time-a": 6, "sem": 1}))
         self.assertEqual(sorted(set(g.values())), ["outros_times", "time-b"])
 
     def test_outros_fecha_a_conta(self):
         """O total da empresa menos os times visíveis nunca dá de 1 a 4 (R2), em muitos tamanhos."""
         for semente in range(40):
-            dados = tp.linhas_da_carga(sintetico.generate(semente, 3 + semente % 37), AGORA, CAT, "sintetico")[0]
-            g = agregados.grupos(dados["person"])
-            visiveis = {x for x in g.values() if x != agregados.OUTROS}
+            dados = tp.load_rows(sintetico.generate(semente, 3 + semente % 37), AGORA, CAT, "sintetico")[0]
+            g = agregados.groups(dados["person"])
+            visiveis = {x for x in g.values() if x != agregados.OTHER_TEAMS}
             resto = len(g) - sum(1 for x in g.values() if x in visiveis)
             with self.subTest(semente=semente):
                 self.assertTrue(resto == 0 or resto >= agregados.K or not visiveis, (resto, visiveis))
@@ -129,8 +129,8 @@ class Grupos(unittest.TestCase):
                     self.assertGreaterEqual(sum(1 for x in g.values() if x == t), agregados.K)
 
     def test_sem_time_vai_para_outros(self):
-        g = agregados.grupos(self.pessoas({"time-a": 5, "sem": 5}))
-        self.assertEqual(sum(1 for x in g.values() if x == agregados.OUTROS), 5)
+        g = agregados.groups(self.pessoas({"time-a": 5, "sem": 5}))
+        self.assertEqual(sum(1 for x in g.values() if x == agregados.OTHER_TEAMS), 5)
 
 
 class Celulas(unittest.TestCase):
@@ -144,7 +144,7 @@ class Celulas(unittest.TestCase):
                 self.assertTrue(all(l[c] is None for c in ("eligible_people", "practicing_people", "practice_rate",
                                                            "capped_triggers", "capped_practiced", "guided")))
                 # com `motivos_internos`, também os internos; o que sai publicado é o `MotivoPublicado`
-                self.assertIn(l["suppression_reason"], agregados.MOTIVOS_SUPRESSAO + agregados.MOTIVOS_INTERNOS)
+                self.assertIn(l["suppression_reason"], agregados.SUPPRESSION_REASONS + agregados.INTERNAL_REASONS)
             else:
                 self.assertNotIn(l["eligible_people"], (None, "<5"))
         for l in self.agg["company_level"]:
@@ -161,7 +161,7 @@ class Celulas(unittest.TestCase):
 
     def test_faixas_de_contagem(self):
         casos = {0: "<5", 4: "<5", 5: "5-9", 9: "5-9", 10: "10-19", 19: "10-19", 20: "20", 137: "137"}
-        self.assertEqual({n: agregados.faixa(n) for n in casos}, casos)
+        self.assertEqual({n: agregados.band(n) for n in casos}, casos)
         for l in self.agg["company_behavior_practice"] + self.agg["company_coverage"] + self.agg["company_level"]:
             for col in ("eligible_people", "practicing_people", "people_in_roster", "people_observed",
                         "people", "reassessed_quarter"):
@@ -175,7 +175,7 @@ class Celulas(unittest.TestCase):
 
     def test_pessoas_no_cadastro_so_na_empresa(self):
         for l in self.agg["company_coverage"]:
-            if l["group_type"] == agregados.EMPRESA:
+            if l["group_type"] == agregados.COMPANY:
                 self.assertIsNotNone(l["people_in_roster"])
             else:
                 self.assertIsNone(l["people_in_roster"])
@@ -201,11 +201,11 @@ class Celulas(unittest.TestCase):
         # o menor visível (time-b, 8 observadas) sai junto; o time-c e a empresa ficam
         self.assertEqual([cob["time-b"][x] for x in metricas], [None] * 4)
         self.assertIsNotNone(cob["time-c"]["judged_coverage"])
-        self.assertIsNotNone(cob[agregados.EMPRESA]["judged_coverage"])
+        self.assertIsNotNone(cob[agregados.COMPANY]["judged_coverage"])
 
     def test_sem_pessoa_id_nem_hex64(self):
-        for nome in tp.DA_EMPRESA:
-            self.assertNotIn("person_id", [c for c, _ in tp.TABELAS[nome][0]])
+        for nome in tp.COMPANY:
+            self.assertNotIn("person_id", [c for c, _ in tp.TABLES[nome][0]])
         texto = json.dumps(self.agg)
         self.assertIsNone(HEX64.search(texto))
         for linhas in self.agg.values():
@@ -213,17 +213,17 @@ class Celulas(unittest.TestCase):
                 self.assertNotIn("person_id", l)
 
     def test_colunas_sao_as_das_tabelas(self):
-        frentes, _ = agregados.ler_frentes({"esquema": "frentes/1", "frentes": [FRENTE]}, CAT)
+        frentes, _ = agregados.read_focus({"esquema": "frentes/1", "frentes": [FRENTE]}, CAT)
         agg = calcular(sinteticas(3, 20), CAT_MEDIDO, MES, AGORA, frentes, "frentes.json@teste")
         for nome, linhas in agg.items():
             self.assertTrue(linhas, nome)
             for l in linhas:
-                self.assertEqual(list(l), [c for c, _ in tp.TABELAS[nome][0]], nome)
+                self.assertEqual(list(l), [c for c, _ in tp.TABLES[nome][0]], nome)
 
     def test_conversas_so_como_razao(self):
         """V1: a contagem de conversas é vaidade (§5); a cobertura só tem razões."""
-        for nome in tp.DA_EMPRESA:
-            for c, _ in tp.TABELAS[nome][0]:
+        for nome in tp.COMPANY:
+            for c, _ in tp.TABLES[nome][0]:
                 self.assertFalse(c.startswith("conversations"), (nome, c))
 
     def test_calibracao_sem_numero(self):
@@ -264,21 +264,21 @@ class Subtracao(unittest.TestCase):
 
     def conferir_pratica(self, individuais: dict, agg: dict) -> int:
         """Confere a regra em cada item; devolve quantos itens tinham time escondido com a empresa visível."""
-        g = agregados.grupos(individuais["person"])
+        g = agregados.groups(individuais["person"])
         gat: dict = {}
         for o in individuais["person_behavior_observation"]:
             if not o.get("guided") and o["verdict"] in ("practiced", "missed"):
                 gat[(o["person_id"], o["behavior"])] = gat.get((o["person_id"], o["behavior"]), 0) + 1
         vistos = 0
         for (item_tipo, item), linhas in self.por_item(agg["company_behavior_practice"]).items():
-            empresa = next(l for l in linhas if l["group_type"] == agregados.EMPRESA)
+            empresa = next(l for l in linhas if l["group_type"] == agregados.COMPANY)
             escondidos = [l for l in linhas if l["group_type"] == "time" and l["suppressed"]]
             if empresa["suppressed"] or not escondidos or empresa["suppression_reason"] == "em_calibracao":
                 continue
             vistos += 1
             bs = [item] if item_tipo == "comportamento" else [c["name"] for c in CAT_MEDIDO if c["dimension"] == item]
             eleg = sum(1 for p, x in g.items() if x in {l["group_code"] for l in escondidos}
-                       and sum(gat.get((p, b), 0) for b in bs) >= agregados.GATILHOS_ELEGIVEL)
+                       and sum(gat.get((p, b), 0) for b in bs) >= agregados.MIN_TRIGGERS)
             with self.subTest(item=item):
                 self.assertGreaterEqual(len(escondidos), 2)
                 self.assertGreaterEqual(eleg, agregados.K)
@@ -303,7 +303,7 @@ class Subtracao(unittest.TestCase):
         # o menor time visível sai junto, com o motivo novo; o maior fica
         self.assertEqual((c["suppressed"], c["suppression_reason"]), (True, "complementar"))
         self.assertFalse(b["suppressed"])
-        self.assertFalse(celula(agg, agregados.EMPRESA)["suppressed"])
+        self.assertFalse(celula(agg, agregados.COMPANY)["suppressed"])
         self.assertGreaterEqual(self.conferir_pratica(m.tabelas(), agg), 1)
 
     def test_sem_visivel_para_esconder_junto_sai_a_empresa(self):
@@ -317,7 +317,7 @@ class Subtracao(unittest.TestCase):
         agg = calcular(m.tabelas(), CAT_MEDIDO, MES, AGORA)
         # time-a escondido (3), time-b sai junto (8): os dois somam 11, e a empresa pode ficar
         self.assertEqual(celula(agg, "time-b")["suppression_reason"], "complementar")
-        self.assertFalse(celula(agg, agregados.EMPRESA)["suppressed"])
+        self.assertFalse(celula(agg, agregados.COMPANY)["suppressed"])
         um = Montagem()
         for i in range(6):
             p = um.pessoa(f"a-{i}", "time-a")
@@ -326,12 +326,12 @@ class Subtracao(unittest.TestCase):
         agg = calcular(um.tabelas(), CAT_MEDIDO, MES, AGORA)
         # um time só, escondido: a empresa seria ele mesmo
         self.assertEqual(sorted({l["group_code"] for l in agg["company_behavior_practice"]}), ["empresa", "time-a"])
-        self.assertTrue(celula(agg, agregados.EMPRESA)["suppressed"])
+        self.assertTrue(celula(agg, agregados.COMPANY)["suppressed"])
 
     def test_nos_sinteticos(self):
         vistos = 0
         for semente in range(12):
-            dados = tp.linhas_da_carga(sintetico.generate(semente, 25 + 7 * semente, max_conversations=12), AGORA,
+            dados = tp.load_rows(sintetico.generate(semente, 25 + 7 * semente, max_conversations=12), AGORA,
                                        CAT_MEDIDO, "sintetico")[0]
             agg = calcular(dados, CAT_MEDIDO, MES, AGORA)
             vistos += self.conferir_pratica(dados, agg)
@@ -339,19 +339,19 @@ class Subtracao(unittest.TestCase):
 
     def test_nivel_e_movimento(self):
         for semente in range(8):
-            dados = tp.linhas_da_carga(sintetico.generate(semente, 30 + 9 * semente, max_conversations=12), AGORA,
+            dados = tp.load_rows(sintetico.generate(semente, 30 + 9 * semente, max_conversations=12), AGORA,
                                        CAT_MEDIDO, "sintetico")[0]
             agg = calcular(dados, CAT_MEDIDO, MES, AGORA)
-            g = agregados.grupos(dados["person"])
-            fim = agregados.fim_do_mes(MES)
-            agora = agregados._faixas(list(g), dados["person_behavior_observation"], dados["judged_conversation"], CAT_MEDIDO,
+            g = agregados.groups(dados["person"])
+            fim = agregados.month_end(MES)
+            agora = agregados._bands(list(g), dados["person_behavior_observation"], dados["judged_conversation"], CAT_MEDIDO,
                                       fim)
-            antes = agregados._faixas(list(g), dados["person_behavior_observation"], dados["judged_conversation"], CAT_MEDIDO,
-                                      agregados.meses_antes(fim, agregados.MESES_TENDENCIA))
+            antes = agregados._bands(list(g), dados["person_behavior_observation"], dados["judged_conversation"], CAT_MEDIDO,
+                                      agregados.months_before(fim, agregados.TREND_MONTHS))
             nivel = agg["company_level"]
-            for f in agregados.FAIXAS_NIVEL:
+            for f in agregados.LEVEL_BANDS:
                 da_faixa = [l for l in nivel if l["level_band"] == f]
-                empresa = next(l for l in da_faixa if l["group_type"] == agregados.EMPRESA)
+                empresa = next(l for l in da_faixa if l["group_type"] == agregados.COMPANY)
                 escondidos = {l["group_code"] for l in da_faixa if l["group_type"] == "time" and l["suppressed"]}
                 if empresa["suppressed"] or not escondidos:
                     continue
@@ -360,22 +360,22 @@ class Subtracao(unittest.TestCase):
                     self.assertGreaterEqual(sum(1 for p, x in g.items() if x in escondidos and agora[p] == f),
                                             agregados.K)
             por_grupo = {(l["group_type"], l["group_code"]): l for l in nivel}
-            empresa = por_grupo[(agregados.EMPRESA, agregados.EMPRESA)]
+            empresa = por_grupo[(agregados.COMPANY, agregados.COMPANY)]
             nulos = {gr for (r, gr), l in por_grupo.items() if r == "time" and l["moved_up_quarter"] is None}
             if empresa["moved_up_quarter"] is not None and nulos:
                 reav = sum(1 for p, x in g.items() if x in nulos
                            and agora[p] != "sem_evidencia" and antes[p] != "sem_evidencia")
                 with self.subTest(semente=semente, movimento=True):
                     self.assertGreaterEqual(len(nulos), 2)
-                    self.assertGreaterEqual(reav, agregados.REAVALIADAS_MIN)
+                    self.assertGreaterEqual(reav, agregados.MIN_REASSESSED)
             # entre as faixas da empresa: nunca uma só escondida
-            esc = [l for l in nivel if l["group_type"] == agregados.EMPRESA and l["suppressed"]]
+            esc = [l for l in nivel if l["group_type"] == agregados.COMPANY and l["suppressed"]]
             self.assertNotEqual(len(esc), 1)
             def n(gr, f):
-                return sum(1 for p, x in g.items() if (gr == agregados.EMPRESA or x == gr) and agora[p] == f)
+                return sum(1 for p, x in g.items() if (gr == agregados.COMPANY or x == gr) and agora[p] == f)
 
             def tamanho(gr):
-                return sum(1 for x in g.values() if gr == agregados.EMPRESA or x == gr)
+                return sum(1 for x in g.values() if gr == agregados.COMPANY or x == gr)
 
             with self.subTest(semente=semente, cadeia=True):
                 self.conferir_cadeia({(l["group_code"], l["level_band"]): l for l in nivel}, n)
@@ -392,12 +392,12 @@ class Subtracao(unittest.TestCase):
                 p = m.pessoa(f"{t}-{i}", t)
                 if i < d:
                     dois.add(p)
-        fim = agregados.fim_do_mes(MES)
+        fim = agregados.month_end(MES)
 
         def faixas(pessoas, _o, _c, _cat, em):
             return {p: ("2_ou_mais" if p in dois else "1") if em == fim else "1" for p in pessoas}
 
-        with mock.patch.object(agregados, "_faixas", faixas):
+        with mock.patch.object(agregados, "_bands", faixas):
             agg = calcular(m.tabelas(), CAT_MEDIDO, MES, AGORA)
         nivel = {(l["group_code"], l["level_band"]): l for l in agg["company_level"]}
         self.assertEqual(nivel[("time-a", "2_ou_mais")]["suppression_reason"], "menos_de_k_pessoas")
@@ -415,12 +415,12 @@ class Subtracao(unittest.TestCase):
         # a faixa `sem_evidencia` da empresa tem 0 pessoas: fica à vista e não leva outra faixa junto
         self.assertEqual((nivel[("empresa", "sem_evidencia")]["people"],
                           nivel[("empresa", "sem_evidencia")]["suppressed"]), ("0", False))
-        self.assertFalse(any(nivel[("empresa", f)]["suppressed"] for f in agregados.FAIXAS_NIVEL))
+        self.assertFalse(any(nivel[("empresa", f)]["suppressed"] for f in agregados.LEVEL_BANDS))
 
     @staticmethod
     def contagem(quantos: dict):
         def n(g, f):
-            return sum(q.get(f, 0) for t, q in quantos.items() if g in (t, agregados.EMPRESA))
+            return sum(q.get(f, 0) for t, q in quantos.items() if g in (t, agregados.COMPANY))
         return n
 
     @staticmethod
@@ -441,9 +441,9 @@ class Subtracao(unittest.TestCase):
         def faixas(pessoas, _o, _c, _cat, _em):
             return {p: de[p] for p in pessoas}
 
-        with mock.patch.object(agregados, "_faixas", faixas):
+        with mock.patch.object(agregados, "_bands", faixas):
             if publicado:
-                return agregados.calcular(m.tabelas(), CAT_MEDIDO, MES, AGORA)
+                return agregados.compute(m.tabelas(), CAT_MEDIDO, MES, AGORA)
             return calcular(m.tabelas(), CAT_MEDIDO, MES, AGORA)
 
     def nivel_montado(self, quantos: dict) -> dict:
@@ -458,9 +458,9 @@ class Subtracao(unittest.TestCase):
            única escondida com gente;
         2. resolvendo, até nada mudar, toda conta com uma só incógnita, nenhuma célula de 1 a 4 fica sabida."""
         grupos = sorted({g for g, _ in nivel})
-        times = [g for g in grupos if g != agregados.EMPRESA]
-        contas = [([(g, f) for f in agregados.FAIXAS_NIVEL], [], tamanho(g)) for g in grupos]
-        contas += [([(t, f) for t in times], [(agregados.EMPRESA, f)], 0) for f in agregados.FAIXAS_NIVEL]
+        times = [g for g in grupos if g != agregados.COMPANY]
+        contas = [([(g, f) for f in agregados.LEVEL_BANDS], [], tamanho(g)) for g in grupos]
+        contas += [([(t, f) for t in times], [(agregados.COMPANY, f)], 0) for f in agregados.LEVEL_BANDS]
         sabido = {k: n(*k) for k, l in nivel.items() if not l["suppressed"]}
         for mais, menos, total in contas:
             if any(k not in sabido for k in menos):
@@ -493,22 +493,22 @@ class Subtracao(unittest.TestCase):
         agg = self.calcular_montado(quantos)
         nivel = {(l["group_code"], l["level_band"]): l for l in agg["company_level"]}
         n = self.contagem(quantos)
-        self.auditar(nivel, n, lambda g: sum(n(g, f) for f in agregados.FAIXAS_NIVEL))
-        for g in ("time-b", "time-c", agregados.EMPRESA):
-            com_gente = [f for f in agregados.FAIXAS_NIVEL if n(g, f) > 0]
+        self.auditar(nivel, n, lambda g: sum(n(g, f) for f in agregados.LEVEL_BANDS))
+        for g in ("time-b", "time-c", agregados.COMPANY):
+            com_gente = [f for f in agregados.LEVEL_BANDS if n(g, f) > 0]
             self.assertGreaterEqual(sum(1 for f in com_gente if nivel[(g, f)]["suppressed"]), 2, g)
         cob = {l["group_code"]: l for l in agg["company_coverage"]}
         # o reforço: o total do grupo com faixa escondida sai na dezena
         self.assertEqual(cob["time-c"]["people_observed"], "40-49")
-        self.assertEqual(cob[agregados.EMPRESA]["people_observed"], "80-89")
-        self.assertEqual(agregados.faixa_larga(19), "10-19")
+        self.assertEqual(cob[agregados.COMPANY]["people_observed"], "80-89")
+        self.assertEqual(agregados.wide_band(19), "10-19")
 
     def conferir_cadeia(self, nivel: dict, n) -> None:
         """S1-b: toda faixa escondida da empresa tem um time escondido nela, com gente; o zero nunca é escondido.
         `n(grupo, faixa)` é a contagem verdadeira de pessoas da célula."""
-        grupos = {g for g, _ in nivel} - {agregados.EMPRESA}
-        for f in agregados.FAIXAS_NIVEL:
-            if nivel[(agregados.EMPRESA, f)]["suppressed"]:
+        grupos = {g for g, _ in nivel} - {agregados.COMPANY}
+        for f in agregados.LEVEL_BANDS:
+            if nivel[(agregados.COMPANY, f)]["suppressed"]:
                 self.assertTrue(any(nivel[(g, f)]["suppressed"] and n(g, f) > 0 for g in grupos), f)
         for (g, f), l in nivel.items():
             if n(g, f) == 0:
@@ -520,7 +520,7 @@ class Subtracao(unittest.TestCase):
         quantos = {"time-b": {"1": 20, "2_ou_mais": 1, "sem_evidencia": 20},
                    "time-c": {"1": 21, "2_ou_mais": 2, "sem_evidencia": 22}}
         nivel = self.nivel_montado(quantos)
-        e = agregados.EMPRESA
+        e = agregados.COMPANY
         self.assertEqual(nivel[(e, "2_ou_mais")]["suppression_reason"], "menos_de_k_pessoas")
         self.assertEqual(nivel[(e, "1")]["suppression_reason"], "complementar")
         self.assertFalse(nivel[(e, "sem_evidencia")]["suppressed"])
@@ -536,7 +536,7 @@ class Subtracao(unittest.TestCase):
         escondida. Empresa: 3 no 1, 0 no 2 ou mais, 22 sem evidência."""
         quantos = {"time-a": {"1": 3, "sem_evidencia": 10}, "time-b": {"sem_evidencia": 12}}
         nivel = self.nivel_montado(quantos)
-        e = agregados.EMPRESA
+        e = agregados.COMPANY
         self.assertEqual(nivel[(e, "1")]["suppression_reason"], "menos_de_k_pessoas")
         # com o 0 à vista e o total exato, o 1 sairia pela diferença: a outra faixa com gente sai junto
         self.assertEqual((nivel[(e, "2_ou_mais")]["people"], nivel[(e, "2_ou_mais")]["suppressed"]), ("0", False))
@@ -547,8 +547,8 @@ class Subtracao(unittest.TestCase):
         self.assertFalse(nivel[("time-b", "sem_evidencia")]["suppressed"])
         self.conferir_cadeia(nivel, self.contagem(quantos))
         import painel
-        self.assertEqual(painel._pessoas("0"), painel.T("pessoas.nenhuma"))
-        self.assertEqual(painel._pessoas("0")["pt"], "nenhuma pessoa")
+        self.assertEqual(painel._people("0"), painel.T("pessoas.nenhuma"))
+        self.assertEqual(painel._people("0")["pt"], "nenhuma pessoa")
 
     @staticmethod
     def atacar(agg: dict) -> dict:
@@ -567,7 +567,7 @@ class Subtracao(unittest.TestCase):
             return (int(t), int(t))
 
         niv, cob = agg["company_level"], agg["company_coverage"]
-        e = agregados.EMPRESA
+        e = agregados.COMPANY
         times = sorted({l["group_code"] for l in niv if l["group_code"] != e})
         cel = {}
         for l in niv:
@@ -579,8 +579,8 @@ class Subtracao(unittest.TestCase):
         for l in cob:
             v = l["people_in_roster"] if l["group_code"] == e else l["people_observed"]
             tot[l["group_code"]] = (0, inf) if v is None else intervalo(v)
-        contas = [(("tot", g), [(g, f) for f in agregados.FAIXAS_NIVEL]) for g in [e] + times]
-        contas += [(("cel", (e, f)), [(t, f) for t in times]) for f in agregados.FAIXAS_NIVEL]
+        contas = [(("tot", g), [(g, f) for f in agregados.LEVEL_BANDS]) for g in [e] + times]
+        contas += [(("cel", (e, f)), [(t, f) for t in times]) for f in agregados.LEVEL_BANDS]
         mudou = True
         while mudou:
             mudou = False
@@ -610,7 +610,7 @@ class Subtracao(unittest.TestCase):
         interno = self.calcular_montado(quantos)
         nivel = {(l["group_code"], l["level_band"]): l for l in interno["company_level"]}
         self.assertEqual(nivel[("time-b", "sem_evidencia")]["suppression_reason"], "menos_de_k_pessoas")
-        self.auditar(nivel, n, lambda g: sum(n(g, f) for f in agregados.FAIXAS_NIVEL))
+        self.auditar(nivel, n, lambda g: sum(n(g, f) for f in agregados.LEVEL_BANDS))
         # o motivo interno vaza: o atacante acha os dois 4
         self.assertEqual(self.atacar(interno)[("time-b", "sem_evidencia")], (4, 4))
         publicado = self.calcular_montado(quantos, publicado=True)
@@ -624,12 +624,12 @@ class MotivoPublicado(unittest.TestCase):
 
     def test_so_os_motivos_publicados(self):
         for semente in range(1, 9):
-            agg = agregados.calcular(sinteticas(semente=semente, pessoas=30), CAT_MEDIDO, MES, AGORA)
+            agg = agregados.compute(sinteticas(semente=semente, pessoas=30), CAT_MEDIDO, MES, AGORA)
             texto = json.dumps(agg, ensure_ascii=False)
             for proibido in ("menos_de_k", "complementar", "menos de 5", "menos de K"):
                 self.assertNotIn(proibido, texto, (semente, proibido))
             motivos = {l.get("suppression_reason") for ls in agg.values() for l in ls} - {None}
-            self.assertLessEqual(motivos, set(agregados.MOTIVOS_SUPRESSAO), semente)
+            self.assertLessEqual(motivos, set(agregados.SUPPRESSION_REASONS), semente)
 
     def test_a_semantica_e_o_painel_nao_dizem_menos_de_5(self):
         raiz = Path(agregados.__file__).resolve().parent
@@ -638,7 +638,7 @@ class MotivoPublicado(unittest.TestCase):
             for proibido in ("menos de 5", "fewer than 5", "menos_de_k", "complementar"):
                 self.assertNotIn(proibido, texto, (arquivo.name, proibido))
         sem = json.loads((raiz / "semantica" / "agregados.json").read_text(encoding="utf-8"))
-        self.assertIn(agregados.PROTECAO, json.dumps(sem, ensure_ascii=False))
+        self.assertIn(agregados.PROTECTION, json.dumps(sem, ensure_ascii=False))
 
 
 class PorPessoa(unittest.TestCase):
@@ -682,7 +682,7 @@ FRENTE = {"frente_id": "oficina-conferencia", "tipo": "workshop", "alvo_tipo": "
 
 class Frentes(unittest.TestCase):
     def ler(self, *frentes):
-        return agregados.ler_frentes({"esquema": "frentes/1", "frentes": list(frentes)}, CAT)
+        return agregados.read_focus({"esquema": "frentes/1", "frentes": list(frentes)}, CAT)
 
     def test_frente_valida(self):
         validas, recusadas = self.ler(FRENTE)
@@ -702,9 +702,9 @@ class Frentes(unittest.TestCase):
 
     def test_arquivo_fora_do_esquema(self):
         with self.assertRaises(ValueError):
-            agregados.ler_frentes({"frentes": [FRENTE]}, CAT)
+            agregados.read_focus({"frentes": [FRENTE]}, CAT)
         with self.assertRaises(ValueError):
-            agregados.ler_frentes({"esquema": "frentes/1", "frentes": [], "pessoas": []}, CAT)
+            agregados.read_focus({"esquema": "frentes/1", "frentes": [], "pessoas": []}, CAT)
 
     def test_uma_linha_por_time_sem_pessoa(self):
         validas, _ = self.ler({**FRENTE, "times": ["time-ficticio-2", "time-ficticio-1"]})
@@ -714,12 +714,12 @@ class Frentes(unittest.TestCase):
 
 class MesRef(unittest.TestCase):
     def test_mes_e_ultimo_dia(self):
-        self.assertEqual(agregados.fim_do_mes("2026-02"), date(2026, 2, 28))
-        self.assertEqual(agregados.fim_do_mes("2026-11-30"), date(2026, 11, 30))
+        self.assertEqual(agregados.month_end("2026-02"), date(2026, 2, 28))
+        self.assertEqual(agregados.month_end("2026-11-30"), date(2026, 11, 30))
         for ruim in ("2026-11-29", "2026-13", "nov"):
             with self.assertRaises(ValueError):
-                agregados.fim_do_mes(ruim)
-        self.assertEqual(agregados.meses_antes(date(2026, 2, 28), 3), date(2025, 11, 30))
+                agregados.month_end(ruim)
+        self.assertEqual(agregados.months_before(date(2026, 2, 28), 3), date(2025, 11, 30))
 
 
 class SobreOdubleSqlite(unittest.TestCase):
@@ -733,18 +733,18 @@ class SobreOdubleSqlite(unittest.TestCase):
 
     def test_da_carga_ao_agregado(self):
         arquivo = self.pasta / "t.db"
-        job.rodar(sqlite.Adaptador({"arquivo": arquivo, "texto_livre": "nao"}), sintetico_sp="7:40", em="2026-11-30",
-                  carregado_em=AGORA)
+        job.run(sqlite.Adapter({"file": arquivo, "free_text": "no"}), synthetic_spec="7:40", as_of="2026-11-30",
+                  loaded_at=AGORA)
         c = sqlite3.connect(str(arquivo))
         try:
             lidas = {}
             for nome in ("person", "judged_conversation", "person_behavior_observation"):
-                cols = [n for n, _ in tp.TABELAS[nome][0]]
+                cols = [n for n, _ in tp.TABLES[nome][0]]
                 lidas[nome] = [dict(zip(cols, r)) for r in c.execute(f"SELECT {', '.join(cols)} FROM {nome}")]
             existentes = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         finally:
             c.close()
-        self.assertTrue(set(tp.DA_EMPRESA) <= existentes)
+        self.assertTrue(set(tp.COMPANY) <= existentes)
         agg = calcular(lidas, CAT_MEDIDO, MES, AGORA)
         self.assertEqual(agg["company_coverage"][0]["people_in_roster"], "40")
         self.assertTrue(any(not l["suppressed"] for l in agg["company_behavior_practice"]))

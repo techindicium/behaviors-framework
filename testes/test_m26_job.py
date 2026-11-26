@@ -105,11 +105,11 @@ class Base(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.pasta, True)
 
     def destino(self):
-        return sqlite.Adaptador({"arquivo": self.arquivo, "texto_livre": "nao"})
+        return sqlite.Adapter({"file": self.arquivo, "free_text": "no"})
 
     def rodar(self, **k):
-        k.setdefault("carregado_em", AGORA)
-        return job.rodar(self.destino(), em=EM, sal=SAL, restrito=self.restrito, **k)
+        k.setdefault("loaded_at", AGORA)
+        return job.run(self.destino(), as_of=EM, salt=SAL, restricted=self.restrito, **k)
 
     def consulta(self, sql, parametros=()):
         c = sqlite3.connect(str(self.arquivo))
@@ -124,44 +124,44 @@ class Base(unittest.TestCase):
 
 class CadastroDonoDaPessoa(Base):
     def test_o_cadastro_grava_a_pessoa_e_recusa_quem_esta_fora(self):
-        r = self.rodar(cadastro=Cadastro(pessoa(A)), entrada=self.entrada(consolidado_de_a_e_b()))
+        r = self.rodar(roster=Cadastro(pessoa(A)), input_path=self.entrada(consolidado_de_a_e_b()))
         self.assertEqual(self.consulta("SELECT person_id, roster_origin, observed_since, team_id FROM person"),
                          [(PA, "instalacao", "2026-10-01", "time-1")])
         self.assertEqual({p for (p,) in self.consulta("SELECT DISTINCT person_id FROM judged_conversation")}, {PA})
         self.assertEqual({t for (t,) in self.consulta("SELECT DISTINCT team_id_at_time FROM judged_conversation")},
                          {"time-1"})
-        motivos = r["fontes"]["entrada"]["motivos"]
+        motivos = r["sources"]["entrada"]["reasons"]
         self.assertGreater(motivos["fora_do_cadastro"], 0)
         self.assertNotIn(PB, json.dumps(r))
-        self.assertEqual(r["cadastro"]["no_escopo"], 1)
+        self.assertEqual(r["roster"]["in_scope"], 1)
 
     def test_sem_cadastro_que_se_leia_nada_entra(self):
         class Quebrado(cadastro_mod.Roster):
             def read(self):
                 raise cadastro_mod.RosterRejected(f"{A} sem time")
 
-        r = self.rodar(cadastro=Quebrado(), entrada=self.entrada(consolidado_de_a_e_b()), fontes=[Fonte([])])
-        self.assertEqual(r["falhas"]["cadastro"], "RosterRejected")
-        self.assertNotIn("entrada", r["fontes"])
-        self.assertNotIn("coleta", r)
+        r = self.rodar(roster=Quebrado(), input_path=self.entrada(consolidado_de_a_e_b()), sources=[Fonte([])])
+        self.assertEqual(r["failures"]["roster"], "RosterRejected")
+        self.assertNotIn("entrada", r["sources"])
+        self.assertNotIn("collection", r)
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(0,)])
         self.assertNotIn(A, json.dumps(r))
 
     def test_sem_sal_no_ambiente_falha_fechado(self):
         with mock.patch.dict("os.environ", {}, clear=True):
-            r = job.rodar(self.destino(), em=EM, carregado_em=AGORA, cadastro=Cadastro(pessoa(A)),
-                          entrada=self.entrada(consolidado_de_a_e_b()))
-        self.assertEqual(r["falhas"]["cadastro"], "RosterRejected")
+            r = job.run(self.destino(), as_of=EM, loaded_at=AGORA, roster=Cadastro(pessoa(A)),
+                          input_path=self.entrada(consolidado_de_a_e_b()))
+        self.assertEqual(r["failures"]["roster"], "RosterRejected")
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM person"), [(0,)])
 
 
 class Coleta(Base):
     def test_so_a_fechada_ha_24_horas_e_a_marca_anda(self):
         f = Fonte([sessao(1, A), sessao(2, A, fim="2026-11-29T20:00:00Z"), sessao(3, B)])
-        r = self.rodar(cadastro=Cadastro(pessoa(A)), fontes=[f])
-        resumo = r["coleta"]["fontes"]["coleta:duble"]
-        self.assertEqual((resumo["open"], r["coleta"]["para_o_juiz"]), (1, 1))
-        self.assertEqual(self.destino().ultima_marca("coleta:duble"), "2026-11-29T09:00:00Z")
+        r = self.rodar(roster=Cadastro(pessoa(A)), sources=[f])
+        resumo = r["collection"]["sources"]["coleta:duble"]
+        self.assertEqual((resumo["open"], r["collection"]["to_judge"]), (1, 1))
+        self.assertEqual(self.destino().last_mark("coleta:duble"), "2026-11-29T09:00:00Z")
         arquivos = sorted(p.relative_to(self.restrito).as_posix() for p in self.restrito.rglob("*.jsonl"))
         self.assertEqual(arquivos, [f"conversas/2026-11-30/{PA}/{contrato.conversation_id('sessao-1', SAL)}.jsonl"])
         conteudo = (self.restrito / arquivos[0]).read_bytes()
@@ -169,18 +169,18 @@ class Coleta(Base):
         self.assertNotIn(A.encode(), conteudo)
         # Y1: nenhuma linha por rodada; o uso vai ao total do mês, no restrito
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM load_cost"), [(0,)])
-        self.assertEqual(r["custo"]["acumulada_em"], "2026-11-01")
+        self.assertEqual(r["cost"]["accumulated_in"], "2026-11-01")
 
     def test_a_conversa_ja_julgada_com_as_mesmas_versoes_nao_volta(self):
         cid = contrato.conversation_id("sessao-1", SAL)
-        dados, _ = tp.linhas_da_carga(sintetico.generate(5, 1), AGORA, catalogo.load(None), "x")
-        linha = dict(dados["judged_conversation"][0], conversation_id=cid, person_id=PA, judge_version=job.VERSAO_JUIZ)
-        self.destino().preparar()
-        self.destino().gravar("x", "m", AGORA, {"judged_conversation": [linha]}, [])
-        r = self.rodar(cadastro=Cadastro(pessoa(A)), fontes=[Fonte([sessao(1, A)])])
-        self.assertEqual((r["coleta"]["fontes"]["coleta:duble"]["ja_julgadas"], r["coleta"]["para_o_juiz"]), (1, 0))
-        r = self.rodar(cadastro=Cadastro(pessoa(A)), fontes=[Fonte([sessao(1, A)])], rejulgar=True)
-        self.assertEqual(r["coleta"]["para_o_juiz"], 1)
+        dados, _ = tp.load_rows(sintetico.generate(5, 1), AGORA, catalogo.load(None), "x")
+        linha = dict(dados["judged_conversation"][0], conversation_id=cid, person_id=PA, judge_version=job.JUDGE_VERSION)
+        self.destino().prepare()
+        self.destino().write("x", "m", AGORA, {"judged_conversation": [linha]}, [])
+        r = self.rodar(roster=Cadastro(pessoa(A)), sources=[Fonte([sessao(1, A)])])
+        self.assertEqual((r["collection"]["sources"]["coleta:duble"]["already_judged"], r["collection"]["to_judge"]), (1, 0))
+        r = self.rodar(roster=Cadastro(pessoa(A)), sources=[Fonte([sessao(1, A)])], rejudge=True)
+        self.assertEqual(r["collection"]["to_judge"], 1)
 
     def test_o_rejulgar_recua_a_coleta_a_janela_inteira(self):
         # auditoria 0.12.2, pessoas-7: sem o rejulgar, a coleta parte da marca; com ele, da janela inteira
@@ -188,34 +188,34 @@ class Coleta(Base):
             def list_sessions(self, janela, identidades):
                 self.janelas.append(janela["start"])
                 return super().list_sessions(janela, identidades)
-        self.destino().preparar()
-        self.destino().gravar("coleta:duble", "2026-11-29T09:00:00Z", AGORA, {}, [])
+        self.destino().prepare()
+        self.destino().write("coleta:duble", "2026-11-29T09:00:00Z", AGORA, {}, [])
         normal = Anota([sessao(1, A)])
         normal.janelas = []
-        self.rodar(cadastro=Cadastro(pessoa(A)), fontes=[normal])
+        self.rodar(roster=Cadastro(pessoa(A)), sources=[normal])
         self.assertEqual(normal.janelas, ["2026-11-29T09:00:00Z"])
         de_novo = Anota([sessao(1, A)])
         de_novo.janelas = []
-        self.rodar(cadastro=Cadastro(pessoa(A)), fontes=[de_novo], rejulgar=True)
+        self.rodar(roster=Cadastro(pessoa(A)), sources=[de_novo], rejudge=True)
         self.assertEqual(de_novo.janelas, ["2026-10-30T09:00:00Z"])  # 30 dias antes das fechadas
 
     def test_a_fonte_que_falha_nao_anda_e_nao_mostra_a_mensagem(self):
         class Outra(Fonte):
             NAME = "outra"
         quebrada = Fonte([sessao(1, A)], quebra=RuntimeError(f"timeout ao ler {A} na sessao-1"))
-        r = self.rodar(cadastro=Cadastro(pessoa(A)), fontes=[quebrada, Outra([sessao(2, A)])])
-        falha = r["coleta"]["fontes"]["coleta:duble"]
-        self.assertEqual(falha, {"falha": "RuntimeError", "detalhe": job.FALHA_DA_FONTE})
-        self.assertEqual(r["falhas_das_fontes"], ["coleta:duble"])
+        r = self.rodar(roster=Cadastro(pessoa(A)), sources=[quebrada, Outra([sessao(2, A)])])
+        falha = r["collection"]["sources"]["coleta:duble"]
+        self.assertEqual(falha, {"failure": "RuntimeError", "detail": job.SOURCE_FAILURE})
+        self.assertEqual(r["source_failures"], ["coleta:duble"])
         self.assertNotIn(A, json.dumps(r, ensure_ascii=False))
         self.assertNotIn("sessao-1", json.dumps(r, ensure_ascii=False))
-        self.assertIsNone(self.destino().ultima_marca("coleta:duble"))
-        self.assertEqual(self.destino().ultima_marca("coleta:outra"), "2026-11-29T09:00:00Z")
-        self.assertEqual(r["coleta"]["para_o_juiz"], 1)
+        self.assertIsNone(self.destino().last_mark("coleta:duble"))
+        self.assertEqual(self.destino().last_mark("coleta:outra"), "2026-11-29T09:00:00Z")
+        self.assertEqual(r["collection"]["to_judge"], 1)
 
     def test_sem_cadastro_a_coleta_nao_roda(self):
-        r = self.rodar(fontes=[Fonte([sessao(1, A)])])
-        self.assertIn("coleta", r["falhas"])
+        r = self.rodar(sources=[Fonte([sessao(1, A)])])
+        self.assertIn("collection", r["failures"])
         self.assertFalse(self.restrito.exists())
 
 
@@ -232,7 +232,7 @@ class Custo(Base):
 
     def rodar_cinco(self, **k):
         f = Fonte([sessao(i, p) for i, p in enumerate(CINCO)])
-        return self.rodar(cadastro=Cadastro(*(pessoa(p) for p in CINCO)), fontes=[f], **k)
+        return self.rodar(roster=Cadastro(*(pessoa(p) for p in CINCO)), sources=[f], **k)
 
     def linhas(self, onde="1 = 1"):
         cols = "month, stage, usage_origin, people, conversations, model, input_tokens, cost_usd"
@@ -241,8 +241,8 @@ class Custo(Base):
     def test_y1_a_rodada_nao_grava_linha_so_soma_ao_mes(self):
         r = self.rodar_cinco()
         self.assertEqual(self.linhas(), [])
-        self.assertEqual(r["custo"]["acumulada_em"], "2026-11-01")
-        self.rodar(carregado_em="2026-12-08T09:00:00Z")
+        self.assertEqual(r["cost"]["accumulated_in"], "2026-11-01")
+        self.rodar(loaded_at="2026-12-08T09:00:00Z")
         self.assertEqual(self.linhas(), [("2026-11-01", "coleta", "contagem", "5-9", 5, "nenhum", None, None),
                                          ("2026-11-01", "juiz", "sem_uso", "5-9", None, "desconhecido", None, None)])
 
@@ -251,10 +251,10 @@ class Custo(Base):
         import custo_rodada
         uso = [{"dimension": "d1", "model": "modelo-a", "input_tokens": 70_000}]
         for dia in range(1, 21):
-            custo_rodada.acumular(self.restrito, f"2026-11-{dia:02d}T09:00:00Z", [f"g{i}" for i in range(6)],
-                                  {"conversas": 6}, uso)
-        custo_rodada.acumular(self.restrito, "2026-11-25T09:00:00Z", ["sozinha"], {"conversas": 1}, uso)
-        self.rodar(carregado_em="2026-12-08T09:00:00Z")
+            custo_rodada.accumulate(self.restrito, f"2026-11-{dia:02d}T09:00:00Z", [f"g{i}" for i in range(6)],
+                                  {"conversations": 6}, uso)
+        custo_rodada.accumulate(self.restrito, "2026-11-25T09:00:00Z", ["sozinha"], {"conversations": 1}, uso)
+        self.rodar(loaded_at="2026-12-08T09:00:00Z")
         linhas = self.consulta("SELECT loaded_at, stage, conversations, input_tokens FROM load_cost "
                                "ORDER BY stage")
         self.assertEqual(linhas, [("2026-12-08T09:00:00Z", "coleta", 121, None),
@@ -262,83 +262,83 @@ class Custo(Base):
 
     def test_mes_com_menos_de_cinco_pessoas_suprime_tudo_tambem_a_contagem(self):
         import custo_rodada
-        custo_rodada.acumular(self.restrito, "2026-11-10T09:00:00Z", ["p1", "p2"], {"conversas": 3},
+        custo_rodada.accumulate(self.restrito, "2026-11-10T09:00:00Z", ["p1", "p2"], {"conversations": 3},
                               [{"dimension": "d1", "model": "modelo-a", "input_tokens": 100}])
-        self.rodar(carregado_em="2026-12-08T09:00:00Z")
+        self.rodar(loaded_at="2026-12-08T09:00:00Z")
         self.assertEqual(self.linhas(), [("2026-11-01", "coleta", "contagem", "<5", None, "nenhum", None, None),
                                          ("2026-11-01", "juiz", "modelo", "<5", None, "modelo-a", None, None)])
 
     def test_sem_restrito_nao_ha_custo(self):
         f = Fonte([sessao(i, p) for i, p in enumerate(CINCO)])
-        r = job.rodar(self.destino(), em=EM, sal=SAL, carregado_em=AGORA, restrito=None,
-                      cadastro=Cadastro(*(pessoa(p) for p in CINCO)), fontes=[f])
-        self.assertTrue(r["custo"]["sem_restrito"])
+        r = job.run(self.destino(), as_of=EM, salt=SAL, loaded_at=AGORA, restricted=None,
+                      roster=Cadastro(*(pessoa(p) for p in CINCO)), sources=[f])
+        self.assertTrue(r["cost"]["no_restricted"])
         self.assertEqual(self.linhas(), [])
 
     def test_o_mes_sai_fechado_uma_vez_e_sem_quem(self):
         from monitoramento import custo as preco
         precos = preco.check_prices(PRECOS)
-        self.rodar_cinco(uso_do_modelo=USO, precos=precos)
-        self.rodar(carregado_em="2026-12-07T09:00:00Z", precos=precos)  # antes da folga: o mês não sai
+        self.rodar_cinco(model_usage=USO, prices=precos)
+        self.rodar(loaded_at="2026-12-07T09:00:00Z", prices=precos)  # antes da folga: o mês não sai
         self.assertEqual(self.linhas(), [])
-        self.rodar(carregado_em="2026-12-08T09:00:00Z", precos=precos)
+        self.rodar(loaded_at="2026-12-08T09:00:00Z", prices=precos)
         mes = self.linhas()
         self.assertEqual([m[1:] for m in mes], [("coleta", "contagem", "5-9", 5, "nenhum", None, None),
                                                 ("juiz", "modelo", "5-9", None, "modelo-a", 1_000_000, 3.0)])
-        self.rodar(carregado_em="2026-12-09T09:00:00Z", precos=precos)  # congelado: não volta a sair
+        self.rodar(loaded_at="2026-12-09T09:00:00Z", prices=precos)  # congelado: não volta a sair
         self.assertEqual(self.linhas(), mes)
         guardado = (self.restrito / "custo" / "2026-11.json").read_bytes().decode("utf-8")
         self.assertNotIn(contrato.person_id(CINCO[0], SAL), guardado)
         # a rodada que cai num mês já publicado vai ao seguinte, marcada
-        self.rodar_cinco(carregado_em="2026-11-30T10:00:00Z", rejulgar=True)
-        self.assertEqual(json.loads((self.restrito / "custo" / "2026-12.json").read_bytes())["atrasado"], True)
+        self.rodar_cinco(loaded_at="2026-11-30T10:00:00Z", rejudge=True)
+        self.assertEqual(json.loads((self.restrito / "custo" / "2026-12.json").read_bytes())["late"], True)
 
     def test_o_apagar_tira_a_pessoa_do_total_aberto(self):
         import custo_rodada
         self.rodar_cinco()
         pid = contrato.person_id(CINCO[0], SAL)
-        self.assertEqual(custo_rodada.tirar_pessoas(self.restrito, {pid}), 1)
+        self.assertEqual(custo_rodada.remove_people(self.restrito, {pid}), 1)
         self.assertNotIn(pid, (self.restrito / "custo" / "2026-11.json").read_bytes().decode("utf-8"))
 
     def test_c4_nenhum_custo_por_pessoa_conversa_ou_dia(self):
-        colunas = {c for c, _ in tp.TABELAS["load_cost"][0]}
+        colunas = {c for c, _ in tp.TABLES["load_cost"][0]}
         self.assertFalse(colunas & {"person_id", "conversation_id", "team_id", "team_id_at_time", "day", "dimension",
                                     "period"})
-        julgada = {c for c, _ in tp.TABELAS["judged_conversation"][0]}
+        julgada = {c for c, _ in tp.TABLES["judged_conversation"][0]}
         self.assertFalse({c for c in julgada if "tokens" in c or "cost" in c})
-        for t, (cols, _) in tp.TABELAS.items():
+        for t, (cols, _) in tp.TABLES.items():
             if t != "load_cost":
                 self.assertFalse({c for c, _ in cols if "cost" in c}, t)
 
     def test_n8_toda_tabela_com_pessoa_id_esta_no_apagar(self):
-        com_pessoa = {t for t, (cols, _) in tp.TABELAS.items() if "person_id" in {c for c, _ in cols}}
-        self.assertEqual(com_pessoa, set(tp.DO_APAGAR))
+        com_pessoa = {t for t, (cols, _) in tp.TABLES.items() if "person_id" in {c for c, _ in cols}}
+        self.assertEqual(com_pessoa, set(tp.ERASABLE))
 
 
 class TetoEOrcamento(Base):
     def test_teto_por_pessoa_e_orcamento_pela_ordem_do_id(self):
         cs = [{"person_id": p, "conversation_id": f"{p}-{i}"} for p in ("p1", "p2") for i in range(3)]
-        ficam, teto, orc = job.aplicar_teto(list(reversed(cs)), 2, None)
+        ficam, teto, orc = job.apply_cap(list(reversed(cs)), 2, None)
         self.assertEqual([c["conversation_id"] for c in ficam], ["p1-0", "p1-1", "p2-0", "p2-1"])
         self.assertEqual((teto, orc), (2, 0))
-        ficam, teto, orc = job.aplicar_teto(cs, 2, 3)
+        ficam, teto, orc = job.apply_cap(cs, 2, 3)
         self.assertEqual(([c["conversation_id"] for c in ficam], teto, orc), (["p1-0", "p1-1", "p2-0"], 2, 1))
 
     def test_o_job_conta_o_que_ficou_de_fora(self):
         f = Fonte([sessao(i, A) for i in range(4)] + [sessao(9, B)])
-        r = self.rodar(cadastro=Cadastro(pessoa(A), pessoa(B, time_id="time-2")), fontes=[f],
-                       config={"teto_por_pessoa": 2, "orcamento_conversas": 2})
-        self.assertEqual((r["coleta"]["para_o_juiz"], r["coleta"]["fora_por_teto"], r["coleta"]["fora_por_orcamento"]),
+        r = self.rodar(roster=Cadastro(pessoa(A), pessoa(B, time_id="time-2")), sources=[f],
+                       config={"cap_per_person": 2, "conversation_budget": 2})
+        self.assertEqual((r["collection"]["to_judge"], r["collection"]["over_cap"], r["collection"]["over_budget"]),
                          (2, 2, 1))
         # Y1: duas pessoas; as contagens vão só ao total do mês, e saem quando ele fechar (suprimidas, < 5)
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM load_cost"), [(0,)])
-        self.rodar(carregado_em="2026-12-08T09:00:00Z")
+        self.rodar(loaded_at="2026-12-08T09:00:00Z")
         self.assertEqual(self.consulta("SELECT month, people, conversations, excluded_by_cap FROM "
                                        "load_cost WHERE usage_origin = 'contagem'"),
                          [("2026-11-01", "<5", None, None)])
 
     def test_configuracao_errada_falha_antes_de_gravar(self):
-        for errado in ({"teto_por_pessoa": 0}, {"orcamento_conversas": -1}, {"retencao": {"conversas_dias": 0}}):
+        for errado in ({"cap_per_person": 0}, {"conversation_budget": -1}, {"retention": {"conversations_days": 0}}):
             with self.subTest(errado), self.assertRaises(ValueError):
                 self.rodar(config=errado)
         self.assertFalse(self.arquivo.exists())
@@ -353,16 +353,16 @@ class Apagar(Base):
 
     def test_o_apagar_tira_tudo_e_a_pessoa_nao_volta_pela_entrada(self):
         entrada = self.entrada(consolidado_de_a_e_b())
-        self.rodar(entrada=entrada)  # a fase 1, sem cadastro: as duas entram
+        self.rodar(input_path=entrada)  # a fase 1, sem cadastro: as duas entram
         self.assertEqual(len(self.consulta("SELECT * FROM judged_conversation WHERE person_id = ?", (PB,))) > 0, True)
         self.arquivos_no_restrito(PA)
         self.arquivos_no_restrito(PB)
         pedido = Cadastro(pessoa(A), pessoa(B, apagar="2026-11-29"))
         for i, (quando, reler) in enumerate((("2026-12-01T09:00:00Z", False), ("2026-12-02T09:00:00Z", True))):
-            r = self.rodar(cadastro=pedido, entrada=entrada, carregado_em=quando, reler=reler)
-            for t in tp.INDIVIDUAIS:
+            r = self.rodar(roster=pedido, input_path=entrada, loaded_at=quando, reread=reler)
+            for t in tp.INDIVIDUAL:
                 self.assertEqual(self.consulta(f"SELECT COUNT(*) FROM {t} WHERE person_id = ?", (PB,)), [(0,)], t)
-            self.assertEqual(r["cadastro"]["pedidos_de_apagar_executados"], 1 - i)
+            self.assertEqual(r["roster"]["erase_requests_done"], 1 - i)
         restam = sorted(p.relative_to(self.restrito).as_posix() for p in self.restrito.rglob("*") if p.is_file())
         # 3e e pessoas-1: a lista da descoberta guarda só as conversas que já tiveram a vez e ainda estão no
         # restrito, sem pessoa; a `c` não foi julgada nem tem sinal, então segue candidata (a lista fica vazia)
@@ -374,16 +374,16 @@ class Apagar(Base):
         self.assertNotEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation WHERE person_id = ?", (PA,)), [(0,)])
 
 
-class ComHistorico(sqlite.Adaptador):
+class ComHistorico(sqlite.Adapter):
     """O dublê SQLite fingindo uma plataforma com histórico de 168 h: anota cada limpeza."""
-    guarda_historico = True
-    retencao_historico_horas = 168
+    keeps_history = True
+    history_retention_hours = 168
 
     def __init__(self, config, limpezas):
         super().__init__(config)
         self.limpezas = limpezas
 
-    def limpar_historico(self, tabelas):
+    def clear_history(self, tabelas):
         self.limpezas.append(list(tabelas))
 
 
@@ -395,36 +395,36 @@ class Expurgo(Base):
         self.limpezas = []
 
     def destino(self):
-        return ComHistorico({"arquivo": self.arquivo, "texto_livre": "nao"}, self.limpezas)
+        return ComHistorico({"file": self.arquivo, "free_text": "no"}, self.limpezas)
 
     def apagar_b(self):
-        self.rodar(entrada=self.entrada(consolidado_de_a_e_b()))
+        self.rodar(input_path=self.entrada(consolidado_de_a_e_b()))
         pedido = Cadastro(pessoa(A), pessoa(B, apagar="2026-11-29"))
-        r = self.rodar(cadastro=pedido, carregado_em="2026-12-01T09:00:00Z")
-        self.assertEqual(r["cadastro"]["pedidos_de_apagar_executados"], 1)
+        r = self.rodar(roster=pedido, loaded_at="2026-12-01T09:00:00Z")
+        self.assertEqual(r["roster"]["erase_requests_done"], 1)
         (ate, confirmado), = self.consulta("SELECT purge_by, purge_confirmed_at FROM "
                                            "deletion_log")
         self.assertEqual((ate, confirmado), ("2026-12-09T09:00:00Z", None))
-        self.assertEqual(r["expurgo"], {"pendentes": 1, "confirmados": 0, "retencao_horas": 168})
+        self.assertEqual(r["purge"], {"pending": 1, "confirmed": 0, "retention_hours": 168})
         return len(self.do_registro())
 
     def do_registro(self):
         """As limpezas que seguem o registro do apagar (com tabela individual); a das derivadas é de toda rodada."""
-        return [l for l in self.limpezas if set(l) & set(tp.INDIVIDUAIS)]
+        return [l for l in self.limpezas if set(l) & set(tp.INDIVIDUAL)]
 
     def test_a_pessoa_tirada_do_cadastro_segue_sendo_limpa_ate_a_confirmacao(self):
         antes = self.apagar_b()
         sem_b = Cadastro(pessoa(A))  # o admin tirou a pessoa do cadastro
-        r = self.rodar(cadastro=sem_b, carregado_em="2026-12-05T09:00:00Z")
-        self.assertEqual(r["expurgo"]["pendentes"], 1)
+        r = self.rodar(roster=sem_b, loaded_at="2026-12-05T09:00:00Z")
+        self.assertEqual(r["purge"]["pending"], 1)
         self.assertEqual(len(self.do_registro()), antes + 1)
-        r = self.rodar(cadastro=sem_b, carregado_em="2026-12-08T09:00:00Z")  # 168 h depois do apagar
-        self.assertEqual(r["expurgo"]["confirmados"], 1)
+        r = self.rodar(roster=sem_b, loaded_at="2026-12-08T09:00:00Z")  # 168 h depois do apagar
+        self.assertEqual(r["purge"]["confirmed"], 1)
         self.assertEqual(self.consulta("SELECT purge_confirmed_at FROM deletion_log"),
                          [("2026-12-08T09:00:00Z",)])
         depois = len(self.do_registro())
-        r = self.rodar(cadastro=sem_b, carregado_em="2026-12-09T09:00:00Z")
-        self.assertEqual((r["expurgo"], len(self.do_registro())), ({"pendentes": 0, "confirmados": 0}, depois))
+        r = self.rodar(roster=sem_b, loaded_at="2026-12-09T09:00:00Z")
+        self.assertEqual((r["purge"], len(self.do_registro())), ({"pending": 0, "confirmed": 0}, depois))
 
     def test_o_apagar_limpa_o_historico_das_derivadas_e_a_rodada_tambem(self):
         """Fase 7 ("limpar e atrasar"): a descoberta e os agregados com mês não têm `pessoa_id`, mas a conta deles
@@ -432,24 +432,24 @@ class Expurgo(Base):
         de antes de cada publicação sumir com a retenção."""
         self.apagar_b()
         (afetadas,), = self.consulta("SELECT affected_tables FROM deletion_log")
-        for t in tp.DERIVADAS_DA_PESSOA:
+        for t in tp.PERSON_DERIVED:
             self.assertIn(t, afetadas.split(","))
         # a limpeza do próprio apagar já leva as derivadas
-        self.assertTrue(any(set(tp.INDIVIDUAIS) & set(l) and set(tp.DERIVADAS_DA_PESSOA) <= set(l)
+        self.assertTrue(any(set(tp.INDIVIDUAL) & set(l) and set(tp.PERSON_DERIVED) <= set(l)
                             for l in self.limpezas))
         # a rodada depois da confirmação, sem pedido pendente, ainda limpa as derivadas
-        self.rodar(carregado_em="2027-01-02T09:00:00Z")
+        self.rodar(loaded_at="2027-01-02T09:00:00Z")
         n = len(self.limpezas)
-        r = self.rodar(carregado_em="2027-01-03T09:00:00Z")
-        self.assertEqual(r["expurgo"], {"pendentes": 0, "confirmados": 0})
-        self.assertEqual(self.limpezas[n:], [list(tp.DERIVADAS_DA_PESSOA)])
-        self.assertEqual(r["historico_derivadas"], len(tp.DERIVADAS_DA_PESSOA))
+        r = self.rodar(loaded_at="2027-01-03T09:00:00Z")
+        self.assertEqual(r["purge"], {"pending": 0, "confirmed": 0})
+        self.assertEqual(self.limpezas[n:], [list(tp.PERSON_DERIVED)])
+        self.assertEqual(r["derived_history"], len(tp.PERSON_DERIVED))
 
     def test_a_carga_pausada_confirma_quando_volta(self):
         self.apagar_b()
         # a carga ficou parada um mês: a confirmação é a da primeira limpeza depois de voltar, e não a estimativa
-        r = self.rodar(carregado_em="2027-01-02T09:00:00Z")
-        self.assertEqual(r["expurgo"]["confirmados"], 1)
+        r = self.rodar(loaded_at="2027-01-02T09:00:00Z")
+        self.assertEqual(r["purge"]["confirmed"], 1)
         self.assertEqual(self.consulta("SELECT purge_by, purge_confirmed_at FROM deletion_log"),
                          [("2026-12-09T09:00:00Z", "2027-01-02T09:00:00Z")])
 
@@ -473,24 +473,24 @@ class Expurgo(Base):
         self.sem_a_marca()
         sem_b = Cadastro(pessoa(A))
         for quando in ("2026-12-08T09:00:00Z", "2027-01-02T09:00:00Z"):
-            r = self.rodar(cadastro=sem_b, carregado_em=quando)
-            self.assertEqual(r["expurgo"]["confirmados"], 0)
-            self.assertEqual(r["expurgo"][tp.EXCLUSAO_INCOMPLETA], 1)
-            self.assertIn(tp.EXCLUSAO_INCOMPLETA, r["falha"])
+            r = self.rodar(roster=sem_b, loaded_at=quando)
+            self.assertEqual(r["purge"]["confirmed"], 0)
+            self.assertEqual(r["purge"][tp.INCOMPLETE_DELETION], 1)
+            self.assertIn(tp.INCOMPLETE_DELETION, r["failure"])
         self.assertEqual(self.consulta("SELECT purge_confirmed_at FROM deletion_log"), [(None,)])
 
     def test_b5_com_o_pedido_no_cadastro_a_rodada_seguinte_termina(self):
         self.apagar_b()
         self.sem_a_marca()
         pedido = Cadastro(pessoa(A), pessoa(B, apagar="2026-11-29"))
-        r = self.rodar(cadastro=pedido, carregado_em="2026-12-02T09:00:00Z")
-        self.assertNotIn(tp.EXCLUSAO_INCOMPLETA, r["expurgo"])
-        self.assertNotIn("falha", r)
+        r = self.rodar(roster=pedido, loaded_at="2026-12-02T09:00:00Z")
+        self.assertNotIn(tp.INCOMPLETE_DELETION, r["purge"])
+        self.assertNotIn("failure", r)
         self.assertEqual(self.consulta("SELECT rows_deleted_at FROM deletion_log"),
                          [("2026-12-02T09:00:00Z",)])
         # a retenção conta desde a marca, e não desde o registro
-        self.assertEqual(self.rodar(cadastro=pedido, carregado_em="2026-12-08T09:00:00Z")["expurgo"]["confirmados"], 0)
-        self.assertEqual(self.rodar(cadastro=pedido, carregado_em="2026-12-09T09:00:00Z")["expurgo"]["confirmados"], 1)
+        self.assertEqual(self.rodar(roster=pedido, loaded_at="2026-12-08T09:00:00Z")["purge"]["confirmed"], 0)
+        self.assertEqual(self.rodar(roster=pedido, loaded_at="2026-12-09T09:00:00Z")["purge"]["confirmed"], 1)
 
     def test_b5_cadastro_ilegivel_nao_conta_incompleta(self):
         self.apagar_b()
@@ -499,18 +499,18 @@ class Expurgo(Base):
         class Quebrado(cadastro_mod.Roster):
             def read(self):
                 raise OSError("sem acesso")
-        r = self.rodar(cadastro=Quebrado(), carregado_em="2026-12-08T09:00:00Z")
-        self.assertNotIn(tp.EXCLUSAO_INCOMPLETA, r["expurgo"])
-        self.assertEqual(r["expurgo"]["confirmados"], 0)
+        r = self.rodar(roster=Quebrado(), loaded_at="2026-12-08T09:00:00Z")
+        self.assertNotIn(tp.INCOMPLETE_DELETION, r["purge"])
+        self.assertEqual(r["purge"]["confirmed"], 0)
 
     def test_o_pedido_id_e_o_mesmo_para_o_mesmo_pedido(self):
-        self.assertEqual(job.pedido_id(PB, "2026-11-29", SAL), job.pedido_id(PB, "2026-11-29", SAL))
-        self.assertNotEqual(job.pedido_id(PB, "2026-11-29", SAL), job.pedido_id(PB, "2026-11-30", SAL))
-        self.assertNotEqual(job.pedido_id(PB, "2026-11-29", SAL), job.pedido_id(PB, "2026-11-29", b"outro-sal"))
-        self.assertRegex(job.pedido_id(PB, "2026-11-29", SAL), r"^[0-9a-f]{32}$")
+        self.assertEqual(job.request_id(PB, "2026-11-29", SAL), job.request_id(PB, "2026-11-29", SAL))
+        self.assertNotEqual(job.request_id(PB, "2026-11-29", SAL), job.request_id(PB, "2026-11-30", SAL))
+        self.assertNotEqual(job.request_id(PB, "2026-11-29", SAL), job.request_id(PB, "2026-11-29", b"outro-sal"))
+        self.assertRegex(job.request_id(PB, "2026-11-29", SAL), r"^[0-9a-f]{32}$")
         self.apagar_b()
         (registrado,), = self.consulta("SELECT request_id FROM deletion_log")
-        self.assertEqual(registrado, job.pedido_id(PB, "2026-11-29", SAL))
+        self.assertEqual(registrado, job.request_id(PB, "2026-11-29", SAL))
 
 
 class Agregados(Base):
@@ -518,19 +518,19 @@ class Agregados(Base):
         """R2 da 7a, sem aceite: quem não está na `person` (saiu do cadastro ou pediu para apagar) sai da conta,
         mesmo com linhas que ainda não saíram das outras individuais."""
         linhas = sintetico.generate(7, 40)
-        r = self.rodar(entrada=self.entrada(linhas))
-        self.assertEqual(r["agregados"]["meses"], ["2026-10-31", "2026-11-30"])
+        r = self.rodar(input_path=self.entrada(linhas))
+        self.assertEqual(r["aggregates"]["months"], ["2026-10-31", "2026-11-30"])
         meses = {m for (m,) in self.consulta("SELECT DISTINCT month FROM company_coverage")}
         self.assertEqual(meses, {"2026-10-31", "2026-11-30"})
-        ind = self.destino().individuais()
+        ind = self.destino().individual_tables()
         cat = catalogo.load(None)
         uma = ind["person"][0]["person_id"]
         fora_do_cadastro = {**ind, "person": [p for p in ind["person"] if p["person_id"] != uma]}
         sem_ela = cadastro_mod.without_people(ind, [uma])
-        self.assertEqual(agregados.calcular(fora_do_cadastro, cat, "2026-11", AGORA),
-                         agregados.calcular(sem_ela, cat, "2026-11", AGORA))
-        self.assertNotEqual(agregados.calcular(ind, cat, "2026-11", AGORA)["company_coverage"],
-                            agregados.calcular(sem_ela, cat, "2026-11", AGORA)["company_coverage"])
+        self.assertEqual(agregados.compute(fora_do_cadastro, cat, "2026-11", AGORA),
+                         agregados.compute(sem_ela, cat, "2026-11", AGORA))
+        self.assertNotEqual(agregados.compute(ind, cat, "2026-11", AGORA)["company_coverage"],
+                            agregados.compute(sem_ela, cat, "2026-11", AGORA)["company_coverage"])
 
     def test_a_regra_dos_meses_a_publicar(self):
         """Fase 7 ("limpar e atrasar"): o mês que nunca saiu sai; o fechado há mais de N dias congela; o aberto só sai
@@ -556,32 +556,32 @@ class Agregados(Base):
         )
         for em, dias, publicados, n, (meses, fica) in casos:
             with self.subTest(em=em, dias=dias, n=n):
-                sai, ficou = job.meses_a_publicar(em, dias, publicados, n)
+                sai, ficou = job.months_to_publish(em, dias, publicados, n)
                 self.assertEqual(([m.isoformat() for m in sai], ficou), (meses, fica))
 
     def test_o_apagar_nao_republica_os_agregados_sozinho(self):
         """Fase 7: numa rodada sem conversa nova, o apagar tira a pessoa das individuais, mas os números da empresa
         não mudam (a diferença entre as duas publicações a isolaria); a conta sem ela sai com a próxima conversa."""
-        self.rodar(entrada=self.entrada(consolidado_de_a_e_b()))
+        self.rodar(input_path=self.entrada(consolidado_de_a_e_b()))
         sql = ("SELECT group_type, group_code, month, people_observed, judged_coverage, suppressed "
                "FROM company_coverage ORDER BY month, group_type, group_code")
         antes = self.consulta(sql)
         self.assertTrue(antes)
         pedido = Cadastro(pessoa(A), pessoa(B, apagar="2026-11-29"))
-        r = self.rodar(cadastro=pedido, carregado_em="2026-12-01T09:00:00Z")
-        self.assertEqual(r["cadastro"]["pedidos_de_apagar_executados"], 1)
+        r = self.rodar(roster=pedido, loaded_at="2026-12-01T09:00:00Z")
+        self.assertEqual(r["roster"]["erase_requests_done"], 1)
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation WHERE person_id = ?", (PB,)), [(0,)])
-        self.assertEqual(r["agregados"]["meses"], [])
-        self.assertEqual(r["agregados"]["meses_que_ficaram"],
+        self.assertEqual(r["aggregates"]["months"], [])
+        self.assertEqual(r["aggregates"]["months_held"],
                          {"2026-10-31": "congelado", "2026-11-30": "sem_dado_novo"})
         self.assertEqual(self.consulta(sql), antes)
 
     def test_a_configuracao_do_congelamento(self):
-        self.assertEqual(job._config(None)["congela_mes_dias"], 7)
-        self.assertEqual(job._config({"congela_mes_dias": 0})["congela_mes_dias"], 0)
+        self.assertEqual(job._config(None)["month_freeze_days"], 7)
+        self.assertEqual(job._config({"month_freeze_days": 0})["month_freeze_days"], 0)
         for errado in (-1, True, "7", 1.5, None):
             with self.subTest(errado), self.assertRaises(ValueError):
-                job._config({"congela_mes_dias": errado})
+                job._config({"month_freeze_days": errado})
 
 
 class Retencao(Base):
@@ -589,9 +589,9 @@ class Retencao(Base):
         for parte, dia in (("conversas", "2026-10-30"), ("conversas", "2026-10-31"), ("consultas", "2026-11-22"),
                            ("consultas", "2026-11-23"), ("conversas", "nao-e-dia")):
             (self.restrito / parte / dia).mkdir(parents=True)
-        apagadas = job.reter(self.restrito, EM, {"conversas_dias": 30, "consultas_dias": 7})
+        apagadas = job.apply_retention(self.restrito, EM, {"conversations_days": 30, "queries_days": 7})
         # D116 (2): o fecho que espera a rodada é uma parte do restrito, com o prazo das conversas
-        self.assertEqual(apagadas, {"rodadas_da_descoberta": 0, "conversas": 1, "consultas": 1, "julgamentos": 0,
+        self.assertEqual(apagadas, {"discovery_runs": 0, "conversas": 1, "consultas": 1, "julgamentos": 0,
                                     "fecho": 0})
         restam = sorted(p.relative_to(self.restrito).as_posix() for p in self.restrito.glob("*/*"))
         self.assertEqual(restam, ["consultas/2026-11-23", "conversas/2026-10-31", "conversas/nao-e-dia"])
@@ -602,65 +602,65 @@ class Retencao(Base):
             p = self.restrito / "julgamentos" / dia / pid
             p.mkdir(parents=True)
             (p / "achado.json").write_bytes(b"{}")
-        apagadas = job.reter(self.restrito, EM, {"conversas_dias": 30, "consultas_dias": 7})
+        apagadas = job.apply_retention(self.restrito, EM, {"conversations_days": 30, "queries_days": 7})
         self.assertEqual(apagadas["julgamentos"], 1)
-        self.assertEqual(job.apagar_do_restrito(self.restrito, {PB}), 1)
+        self.assertEqual(job.erase_from_restricted(self.restrito, {PB}), 1)
         restam = sorted(p.relative_to(self.restrito).as_posix() for p in self.restrito.rglob("*.json"))
         self.assertEqual(restam, [f"julgamentos/2026-10-31/{PA}/achado.json"])
 
     def test_o_job_aplica_a_retencao(self):
         (self.restrito / "conversas" / "2026-01-01").mkdir(parents=True)
-        r = self.rodar(sintetico_sp="1:1")
-        self.assertEqual(r["retencao"], {"rodadas_da_descoberta": 0, "conversas": 1, "consultas": 0,
+        r = self.rodar(synthetic_spec="1:1")
+        self.assertEqual(r["retention"], {"discovery_runs": 0, "conversas": 1, "consultas": 0,
                                          "julgamentos": 0, "fecho": 0})
 
 
 class ConsultaIndividual(Base):
     def pedido(self, **troca):
-        return {"pessoa_id": PA, "motivo": tp.MOTIVO_CONSULTA, "pedido_ref": "contestacao-1",
-                "tabelas_lidas": ["person", "judged_conversation"], "leitor_ref": "leitor-1", **troca}
+        return {"person_id": PA, "reason": tp.QUERY_REASON, "request_ref": "contestacao-1",
+                "tables_read": ["person", "judged_conversation"], "reader_ref": "leitor-1", **troca}
 
     def test_registra_antes_de_ler_e_grava_no_restrito(self):
-        self.rodar(cadastro=Cadastro(pessoa(A)), entrada=self.entrada(consolidado_de_a_e_b()))
+        self.rodar(roster=Cadastro(pessoa(A)), input_path=self.entrada(consolidado_de_a_e_b()))
         ordem = []
         d = self.destino()
-        registrar, ler = d.registrar_acesso, d.ler_individual
-        d.registrar_acesso = lambda l: (ordem.append("registro"), registrar(l))[1]
-        d.ler_individual = lambda p, t: (ordem.append("leitura"), ler(p, t))[1]
-        r = job.consulta_individual(d, self.pedido(), self.restrito, "2026-11-30T10:00:00Z")
+        registrar, ler = d.log_access, d.read_individual
+        d.log_access = lambda l: (ordem.append("registro"), registrar(l))[1]
+        d.read_individual = lambda p, t: (ordem.append("leitura"), ler(p, t))[1]
+        r = job.individual_query(d, self.pedido(), self.restrito, "2026-11-30T10:00:00Z")
         self.assertEqual(ordem, ["registro", "leitura"])
-        self.assertEqual(Path(r["arquivo"]).relative_to(self.restrito).as_posix(),
-                         f"consultas/2026-11-30/{PA}/{r['acesso_id']}.json")
-        self.assertEqual(r["linhas"]["person"], 1)
-        acesso, = self.destino().acessos(PA)
+        self.assertEqual(Path(r["file"]).relative_to(self.restrito).as_posix(),
+                         f"consultas/2026-11-30/{PA}/{r['access_id']}.json")
+        self.assertEqual(r["rows"]["person"], 1)
+        acesso, = self.destino().accesses(PA)
         self.assertEqual((acesso["tables_read"], acesso["reader_role"]), ("person,judged_conversation", "enablement"))
 
     def test_pedido_incompleto_ou_a_mais_nao_le(self):
         d = self.destino()
-        d.preparar()
+        d.prepare()
         sem_leitor = self.pedido()
-        del sem_leitor["leitor_ref"]
-        for errado in (sem_leitor, self.pedido(motivo="curiosidade"), self.pedido(tabelas_lidas=[]),
-                       self.pedido(tabelas_lidas=["individual_access_log"]),
-                       self.pedido(tabelas_lidas=["person", "person"]), self.pedido(pessoa_id="abc"),
-                       self.pedido(extra="x"), self.pedido(pedido_ref="tem espaço"), None):
-            with self.subTest(errado), self.assertRaises(job.ConsultaRecusada):
-                job.consulta_individual(d, errado, self.restrito, "2026-11-30T10:00:00Z")
-        with self.assertRaises(job.ConsultaRecusada):
-            job.consulta_individual(d, self.pedido(), None, "2026-11-30T10:00:00Z")
+        del sem_leitor["reader_ref"]
+        for errado in (sem_leitor, self.pedido(reason="curiosidade"), self.pedido(tables_read=[]),
+                       self.pedido(tables_read=["individual_access_log"]),
+                       self.pedido(tables_read=["person", "person"]), self.pedido(person_id="abc"),
+                       self.pedido(extra="x"), self.pedido(request_ref="tem espaço"), None):
+            with self.subTest(errado), self.assertRaises(job.QueryRejected):
+                job.individual_query(d, errado, self.restrito, "2026-11-30T10:00:00Z")
+        with self.assertRaises(job.QueryRejected):
+            job.individual_query(d, self.pedido(), None, "2026-11-30T10:00:00Z")
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM individual_access_log"), [(0,)])
         self.assertFalse(self.restrito.exists())
 
     def test_se_o_registro_falha_nao_le(self):
         d = self.destino()
-        d.preparar()
+        d.prepare()
 
         def falha(_l):
-            raise tp.ErroDoDestino("o registro do acesso não entrou")
-        d.registrar_acesso = falha
-        d.ler_individual = lambda *a: self.fail("leu sem registrar")
-        with self.assertRaises(tp.ErroDoDestino):
-            job.consulta_individual(d, self.pedido(), self.restrito, "2026-11-30T10:00:00Z")
+            raise tp.DestinationError("o registro do acesso não entrou")
+        d.log_access = falha
+        d.read_individual = lambda *a: self.fail("leu sem registrar")
+        with self.assertRaises(tp.DestinationError):
+            job.individual_query(d, self.pedido(), self.restrito, "2026-11-30T10:00:00Z")
 
 
 class Manual(Base):
@@ -669,20 +669,20 @@ class Manual(Base):
         um = self.pasta / "manual-1"
         um.mkdir()
         contrato.write_jsonl(linhas, um / "a.jsonl")
-        r = self.rodar(cadastro=Cadastro(pessoa(A), pessoa(B, time_id="time-2")), manual=um)
+        r = self.rodar(roster=Cadastro(pessoa(A), pessoa(B, time_id="time-2")), manual_dir=um)
         antes = self.consulta("SELECT COUNT(*) FROM judged_conversation")[0][0]
         self.assertGreater(antes, 0)
-        self.assertEqual(r["fontes"]["manual"]["pulada"], False)
+        self.assertEqual(r["sources"]["manual"]["skipped"], False)
         # uma pasta nova só com uma conversa: nada sai (incremental), e a repetida não volta
         primeira = next(l for l in linhas if l["type"] == "conversa")
         dois = self.pasta / "manual-2"
         dois.mkdir()
         contrato.write_jsonl([primeira], dois / "b.jsonl")
-        r = self.rodar(cadastro=Cadastro(pessoa(A), pessoa(B, time_id="time-2")), manual=dois)
+        r = self.rodar(roster=Cadastro(pessoa(A), pessoa(B, time_id="time-2")), manual_dir=dois)
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation")[0][0], antes)
-        self.assertEqual(r["fontes"]["manual"]["linhas"], 0)
-        r = self.rodar(cadastro=Cadastro(pessoa(A), pessoa(B, time_id="time-2")), manual=dois)
-        self.assertTrue(r["fontes"]["manual"]["pulada"])
+        self.assertEqual(r["sources"]["manual"]["rows"], 0)
+        r = self.rodar(roster=Cadastro(pessoa(A), pessoa(B, time_id="time-2")), manual_dir=dois)
+        self.assertTrue(r["sources"]["manual"]["skipped"])
 
     def test_sem_cadastro_o_manual_falha_antes_de_ler(self):
         """B4 da 7a (a sonda): seis pessoas de verdade numa pasta exportada, sem cadastro. O `aceite_ref` que um
@@ -694,9 +694,9 @@ class Manual(Base):
         pasta = self.pasta / "manual"
         pasta.mkdir()
         contrato.write_jsonl(linhas, pasta / "a.jsonl")
-        with mock.patch.object(job, "ler_manual", side_effect=AssertionError("leu a pasta")), \
+        with mock.patch.object(job, "read_manual", side_effect=AssertionError("leu a pasta")), \
                 self.assertRaises(ValueError):
-            self.rodar(manual=pasta)
+            self.rodar(manual_dir=pasta)
         self.assertFalse(self.arquivo.exists())
 
     def test_quem_pediu_para_apagar_nao_volta_pelo_manual(self):
@@ -704,15 +704,15 @@ class Manual(Base):
         pasta.mkdir()
         contrato.write_jsonl(consolidado_de_a_e_b(), pasta / "a.jsonl")
         pedido = Cadastro(pessoa(A), pessoa(B, apagar="2026-11-29"))
-        r = self.rodar(cadastro=pedido, manual=pasta)
+        r = self.rodar(roster=pedido, manual_dir=pasta)
         self.assertEqual({p for (p,) in self.consulta("SELECT DISTINCT person_id FROM judged_conversation")}, {PA})
-        self.assertGreater(r["fontes"]["manual"]["motivos"]["fora_do_cadastro"], 0)
+        self.assertGreater(r["sources"]["manual"]["reasons"]["fora_do_cadastro"], 0)
 
     def test_pasta_vazia_falha(self):
         vazia = self.pasta / "vazia"
         vazia.mkdir()
         with self.assertRaises(ValueError):
-            job.ler_manual(vazia)
+            job.read_manual(vazia)
 
 
 if __name__ == "__main__":

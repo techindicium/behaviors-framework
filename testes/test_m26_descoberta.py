@@ -97,20 +97,20 @@ class Destino:
     def __init__(self, pessoas=()):
         self.occ, self.publicado, self.pessoas = {}, None, [{"person_id": p, "team_id": t} for p, t in pessoas]
 
-    def gravar_ocorrencias_descoberta(self, linhas):
+    def write_discovery_observations(self, linhas):
         for l in linhas:
             self.occ[(l["variation_id"], l["conversation_id"])] = dict(l)
 
-    def ocorrencias_descoberta(self):
+    def discovery_observations(self):
         return [self.occ[k] for k in sorted(self.occ)]
 
-    def publicar_descoberta(self, dados):
+    def publish_discovery(self, dados):
         self.publicado = json.loads(json.dumps(dados))
 
-    def descoberta_do_enablement(self):
+    def discovery_for_enablement(self):
         return json.loads(json.dumps(self.publicado or {}))
 
-    def individuais(self):
+    def individual_tables(self):
         return {"person": self.pessoas}
 
 
@@ -406,7 +406,7 @@ class FilaEAlerta(unittest.TestCase):
         ocs += [linha_occ("g-alto", f"a{i}", "g-alto", 20 + i) for i in range(aberto_pessoas)]
         ocs += [linha_occ("g-poucos", "p0", "g-poucos", 40)]
         dest = Destino([(pessoa(n), "time-ficticio-1") for n in range(1, 100)])
-        dest.gravar_ocorrencias_descoberta(ocs)
+        dest.write_discovery_observations(ocs)
         return estado, dest
 
     def test_e2_o_alerta_fica_retido_ate_cinco_pessoas_na_amostra(self):
@@ -433,7 +433,7 @@ class FilaEAlerta(unittest.TestCase):
         f = d.queue(dest.publicado, EM)
         self.assertEqual(set(f["alerts"][0]), {"new_behavior_id", "title", "description", "risk_type", "risk_level", "month",
                                                 "since_month"})
-        self.assertNotIn("loaded_at", dict(tp.TABELAS["new_behavior"][0]))
+        self.assertNotIn("loaded_at", dict(tp.TABLES["new_behavior"][0]))
 
     def test_3e_r1_r2_o_alerta_segue_a_regra_estrita_e_o_visivel_a_em_contexto(self):
         """R2 da 7a: com o time `financeiro`, o alerta crítico cuja paráfrase diz "fechamento financeiro" sai só com o
@@ -486,7 +486,7 @@ class FilaEAlerta(unittest.TestCase):
                 estado["alerts"]["people_since"] = sorted({p for ps in por_mes.values() for p in ps})
                 estado["alerts"]["people_by_month"] = por_mes
                 dest = Destino([(pessoa(n), "time-ficticio-1") for n in range(1, 10)])
-                dest.gravar_ocorrencias_descoberta([linha_occ("g-critico", "k", "g-critico", 1, "sinal", "2026-09-15")])
+                dest.write_discovery_observations([linha_occ("g-critico", "k", "g-critico", 1, "sinal", "2026-09-15")])
                 r = d.publish(dest, estado, times_de(dest))
                 self.assertEqual(r["alerts_released_now"], 1)
                 linha = novos(dest.publicado)[0]
@@ -532,7 +532,7 @@ class FilaEAlerta(unittest.TestCase):
                 estado["variations"].update({f"v-{i}": {**grupo(), "new_behavior_id": "g-cat", "relation": "catalogo"}
                                             for i in range(3)})
                 dest = Destino()
-                dest.gravar_ocorrencias_descoberta([linha_occ(f"v-{i}", f"c{i}", "g-cat", i) for i in range(n)])
+                dest.write_discovery_observations([linha_occ(f"v-{i}", f"c{i}", "g-cat", i) for i in range(n)])
                 d.publish(dest, estado, {})
                 f = d.queue(dest.publicado, EM)
                 self.assertEqual(len(f["already_in_catalog"]), 1 if n == 3 else 0)
@@ -554,7 +554,7 @@ class FilaEAlerta(unittest.TestCase):
         for n, esperado in ((4, (None, None, 4)), (6, (3, 3, 6))):
             with self.subTest(conversas=n):
                 estado, dest = d.new_state(), Destino()
-                dest.gravar_ocorrencias_descoberta([
+                dest.write_discovery_observations([
                     d.apply_classification(estado, c, {"class": "ja_no_catalogo", "target": NOMES[0], "reason": m},
                                             SAL, EM)
                     for c, m in zip(cands[:n], motivos[:n])])
@@ -595,7 +595,7 @@ class FilaEAlerta(unittest.TestCase):
         cands = [{**padrao(nome=n, parece=p, risco=r), "candidate_id": f"c-{i}", "conversation_id": hexa(f"prot{i}"),
                   "person_id": pessoa(i), "reason": m, "event_refs": ["E0001"], "day": "2026-10-12"}
                  for i, (n, p, r, m) in enumerate(formas)]
-        dest.gravar_ocorrencias_descoberta([
+        dest.write_discovery_observations([
             d.apply_classification(estado, c, {"class": "ja_no_catalogo", "target": protege,
                                                 "reason": "Cuida do dado sensível na conversa."}, SAL, EM)
             for c in cands])
@@ -739,7 +739,7 @@ class FilaEAlerta(unittest.TestCase):
     def test_o_painel_da_empresa_nao_tem_nada_da_descoberta(self):
         for nome in ("painel.py", "agregados.py"):
             self.assertNotIn("descoberta", (PESSOAS / nome).read_bytes().decode("utf-8"), nome)
-        self.assertFalse(set(tp.DESCOBERTA) & set(tp.DA_EMPRESA))
+        self.assertFalse(set(tp.DISCOVERY) & set(tp.COMPANY))
 
 
 class ApagarEDecisao(unittest.TestCase):
@@ -758,7 +758,7 @@ class ApagarEDecisao(unittest.TestCase):
         estado = d.new_state()
         estado["new_behaviors"]["g-1"] = grupo()
         dest = Destino()
-        dest.gravar_ocorrencias_descoberta([linha_occ("g-1", f"c{i}", "g-1", i) for i in range(3)])
+        dest.write_discovery_observations([linha_occ("g-1", f"c{i}", "g-1", i) for i in range(3)])
         d.publish(dest, estado, {})
         self.assertEqual(len(novos(dest.publicado)), 1)
         del dest.occ[("g-1", hexa("c2"))]
@@ -778,7 +778,7 @@ class ApagarEDecisao(unittest.TestCase):
             d.write_draft(restrito, estado, gid)
         self.assertIn("forma-da-pessoa-1", d.behavior_draft(estado, "g-prom"))
         dest = Destino()
-        dest.gravar_ocorrencias_descoberta([linha_occ("g-prom", "p0", "g-prom", 2)])  # o apagar já tirou as da pessoa 1
+        dest.write_discovery_observations([linha_occ("g-prom", "p0", "g-prom", 2)])  # o apagar já tirou as da pessoa 1
         d.publish(dest, estado, {})
         self.assertEqual(d.tidy_drafts(restrito, estado), {"drafts_deleted": 1, "drafts_rewritten": 1})
         candidatos = restrito / "descoberta" / "candidatos"
@@ -816,19 +816,19 @@ class Ocorrencia(unittest.TestCase):
     """E1: a ocorrência é individual; o enablement lê só o grupo e a variante."""
 
     def test_regime_individual(self):
-        self.assertIn("new_behavior_observation", tp.DO_APAGAR)
-        self.assertIn("new_behavior_observation", tp.TABELAS_CONSULTA)
-        self.assertNotIn("new_behavior_observation", tp.DESCOBERTA)
+        self.assertIn("new_behavior_observation", tp.ERASABLE)
+        self.assertIn("new_behavior_observation", tp.QUERY_TABLES)
+        self.assertNotIn("new_behavior_observation", tp.DISCOVERY)
 
     def test_o_que_o_enablement_le_nao_junta_com_tabela_individual(self):
-        chaves_individuais = {c for t in tp.INDIVIDUAIS for c in tp.TABELAS[t][1]} | {
+        chaves_individuais = {c for t in tp.INDIVIDUAL for c in tp.TABLES[t][1]} | {
             "person_id", "conversation_id", "team_id", "team_id_at_time"}
-        for nome in tp.DESCOBERTA:
-            colunas = {c for c, _ in tp.TABELAS[nome][0]}
+        for nome in tp.DISCOVERY:
+            colunas = {c for c, _ in tp.TABLES[nome][0]}
             self.assertEqual(colunas & chaves_individuais, set(), nome)
-        self.assertEqual([c for c, _ in tp.TABELAS["new_behavior"][0]], [c for c, _ in d.NEW_BEHAVIOR_COLUMNS])
-        self.assertEqual([c for c, _ in tp.TABELAS["new_behavior_variation"][0]], [c for c, _ in d.VARIATION_COLUMNS])
-        self.assertEqual([c for c, _ in tp.TABELAS["new_behavior_observation"][0]],
+        self.assertEqual([c for c, _ in tp.TABLES["new_behavior"][0]], [c for c, _ in d.NEW_BEHAVIOR_COLUMNS])
+        self.assertEqual([c for c, _ in tp.TABLES["new_behavior_variation"][0]], [c for c, _ in d.VARIATION_COLUMNS])
+        self.assertEqual([c for c, _ in tp.TABLES["new_behavior_observation"][0]],
                          [c for c, _ in d.OBSERVATION_COLUMNS])
 
 
@@ -902,9 +902,9 @@ class PontaAPonta(unittest.TestCase):
         self.conversas.append(conversa("sinal-1", 9, eventos("Use [credencial] e mande direto.")))
 
     def _destino(self, nome):
-        dest = sqlite.Adaptador({"arquivo": str(self.tmp / f"{nome}.db"), "texto_livre": "nao"})
-        dest.preparar()
-        dest.gravar_pessoas([{"person_id": c["person_id"], "team_id": "time-ficticio-1", "observed_since": None,
+        dest = sqlite.Adapter({"file": str(self.tmp / f"{nome}.db"), "free_text": "no"})
+        dest.prepare()
+        dest.write_people([{"person_id": c["person_id"], "team_id": "time-ficticio-1", "observed_since": None,
                               "roster_origin": "sintetico", "updated_at": EM} for c in self.conversas])
         return dest
 
@@ -971,7 +971,7 @@ class PontaAPonta(unittest.TestCase):
             dest = self._destino(modo)
             r1, uso = self._rodada(modo, dest, EM, self.conversas[:2] + self.conversas[4:])
             r2, _ = self._rodada(modo, dest, EM_2, self.conversas[2:4])
-            saidas[modo] = (dest.descoberta_do_enablement(), dest.ocorrencias_descoberta())
+            saidas[modo] = (dest.discovery_for_enablement(), dest.discovery_observations())
             self.assertFalse((self.tmp / modo / "descoberta" / "rodadas" / EM[:10]).exists())  # a rodada sai
             if modo == "automatico":
                 self.assertTrue(uso)
@@ -1008,8 +1008,8 @@ class PontaAPonta(unittest.TestCase):
                 self.assertEqual(len(estado["new_behaviors"]), 1)
                 # fase 7: a duplicata soma na forma do primeiro (o original), sem forma nova
                 self.assertEqual(estado["variations"], {})
-                self.assertEqual({o["new_behavior_id"] for o in dest.ocorrencias_descoberta()}, set(estado["new_behaviors"]))
-                self.assertEqual({o["variation_id"] for o in dest.ocorrencias_descoberta()}, set(estado["new_behaviors"]))
+                self.assertEqual({o["new_behavior_id"] for o in dest.discovery_observations()}, set(estado["new_behaviors"]))
+                self.assertEqual({o["variation_id"] for o in dest.discovery_observations()}, set(estado["new_behaviors"]))
                 self.assertEqual((resumo["classes"]["novo"], resumo["merged_in_run"]), (1, 1))
                 if modo == "automatico":  # 2 do observador, 2 do cético, 2 do classificador e 1 da 2ª passada
                     self.assertEqual(sum(u["calls"] for u in uso), 7)
@@ -1088,10 +1088,10 @@ class PontaAPonta(unittest.TestCase):
     def test_o_apagar_tira_a_ocorrencia_e_a_rodada_pendente(self):
         dest = self._destino("apagar")
         self._rodada("manual", dest, EM, self.conversas[:2])
-        self.assertEqual(len(dest.ocorrencias_descoberta()), 2)
-        dest.apagar_pessoas([{"pessoa_id": self.conversas[0]["person_id"], "pedido_id": "p" * 32,
-                              "pedido_em": "2026-10-21"}], EM_2)
-        self.assertEqual(len(dest.ocorrencias_descoberta()), 1)
+        self.assertEqual(len(dest.discovery_observations()), 2)
+        dest.erase_people([{"person_id": self.conversas[0]["person_id"], "request_id": "p" * 32,
+                              "requested_on": "2026-10-21"}], EM_2)
+        self.assertEqual(len(dest.discovery_observations()), 1)
         restrito = self.tmp / "manual"
         d.prepare_observer(d.run_dir(restrito, EM_2), self.conversas[:1], {self.conversas[0]["conversation_id"]})
         estado = d.read_state(d.state_file(restrito))
@@ -1105,7 +1105,7 @@ class PontaAPonta(unittest.TestCase):
         resumo, _ = self._rodada("manual", dest, EM_2, self.conversas[2:3])
         self.assertEqual(resumo["runs_dropped_by_erase"], 1)
         self.assertEqual(d.read_state(d.state_file(restrito))["runs_dropped_by_erase"], 0)
-        self.assertEqual(dest.ler_individual(self.conversas[1]["person_id"], ["new_behavior_observation"])
+        self.assertEqual(dest.read_individual(self.conversas[1]["person_id"], ["new_behavior_observation"])
                          ["new_behavior_observation"][0]["reason"], "sample")
 
 

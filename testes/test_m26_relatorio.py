@@ -89,55 +89,55 @@ class SemTrecho(unittest.TestCase):
         self.assertNotIn(FRACASSO, texto.lower())
 
     def test_relatorio_da_conversa(self):
-        texto = relatorio.relatorio_conversa(consolidado(), com_medido(True), 3)
+        texto = relatorio.conversation_report(consolidado(), com_medido(True), 3)
         self.assert_sem_conversa(texto)
         self.assertIn("## Conversa 3", texto)
         self.assertIn("oportunidade", texto)
         self.assertIn("praticou", texto)
         self.assertIn("conduzida pelo BEP", texto)
-        self.assertIn(relatorio.EM_CALIBRACAO, texto)
-        self.assertIn(relatorio.NAO_VALIDADO, texto)
+        self.assertIn(relatorio.CALIBRATING, texto)
+        self.assertIn(relatorio.NOT_VALIDATED, texto)
 
     def test_so_confirmadas(self):
-        texto = relatorio.relatorio_conversa(consolidado(), com_medido(False), 1)
+        texto = relatorio.conversation_report(consolidado(), com_medido(False), 1)
         titulo_p = next(c["title_pt"] for c in catalogo.load() if c["name"] == P)
         self.assertNotIn(titulo_p, texto)
-        self.assertNotIn(relatorio.NAO_VALIDADO, texto)
+        self.assertNotIn(relatorio.NOT_VALIDATED, texto)
 
     def test_a_clausula_vem_do_catalogo(self):
         comp = next(c for c in catalogo.load() if c["name"] == D)
-        texto = relatorio.clausula(comp, "modos-de-falha:1")
+        texto = relatorio.clause(comp, "modos-de-falha:1")
         self.assertTrue(texto.startswith("Pedir um trabalho novo"))
         self.assertNotIn("Prova:", texto)
-        self.assertIsNone(relatorio.clausula(comp, "modos-de-falha:9"))
-        self.assertIsNone(relatorio.clausula(comp, "nao-existe:1"))
+        self.assertIsNone(relatorio.clause(comp, "modos-de-falha:9"))
+        self.assertIsNone(relatorio.clause(comp, "nao-existe:1"))
         self.assertIn(f"(o ponto do catálogo: {texto.rstrip('.')})",
-                      relatorio.relatorio_conversa(consolidado(), catalogo.load(), 1))
+                      relatorio.conversation_report(consolidado(), catalogo.load(), 1))
 
     def test_retrato_em_markdown(self):
         cat = com_medido(True)
-        texto = relatorio.retrato_md(relatorio.retrato(pratica(), cat, EM), cat)
+        texto = relatorio.portrait_markdown(relatorio.portrait(pratica(), cat, EM), cat)
         self.assert_sem_conversa(texto)
 
     def test_clausula_nao_achada_vira_o_ponto_do_catalogo(self):
         """C6 da 7a: sem a cláusula, a pessoa lê "o ponto N do catálogo", nunca o `clausula_id` cru."""
         linhas = consolidado()
         linhas[1]["clause_id"] = "modos-de-falha:9"
-        texto = relatorio.relatorio_conversa(linhas, catalogo.load(), 1)
+        texto = relatorio.conversation_report(linhas, catalogo.load(), 1)
         self.assertIn("(o ponto 9 do catálogo)", texto)
         cat = catalogo.load()
         pr = [{**l, "clause_id": "modos-de-falha:9"} for l in pratica()]
-        md = relatorio.retrato_md(relatorio.retrato(pr, cat, EM), cat)
+        md = relatorio.portrait_markdown(relatorio.portrait(pr, cat, EM), cat)
         self.assertIn("o ponto 9 do catálogo", md)
         for t in (texto, md):
             self.assertNotIn("modos-de", t)
             self.assertNotIn(FRACASSO, t.lower())
-        self.assertEqual(relatorio.ponto(None), "um ponto do catálogo")
+        self.assertEqual(relatorio.point(None), "um ponto do catálogo")
 
 
 class Retrato(unittest.TestCase):
     def test_campos_e_sem_agregado(self):
-        r = relatorio.retrato(pratica(), com_medido(False), EM)
+        r = relatorio.portrait(pratica(), com_medido(False), EM)
         self.assertEqual(set(r), {"schema", "window", "catalog_version", "observed_level", "behaviors",
                                   "dimensions", "coverage", "accesses"})
         self.assertEqual(r["schema"], "person-portrait/1")
@@ -147,7 +147,7 @@ class Retrato(unittest.TestCase):
         self.assertEqual(r["accesses"], [])
 
     def test_contagens_e_taxa_so_do_medido(self):
-        r = relatorio.retrato(pratica(), com_medido(False), EM)
+        r = relatorio.portrait(pratica(), com_medido(False), EM)
         por = {b["behavior"]: b for b in r["behaviors"]}
         self.assertEqual((por[C]["practiced"], por[C]["missed"], por[C]["rate"]), (1, 0, 1.0))
         self.assertEqual((por[D]["practiced"], por[D]["missed"], por[D]["guided"]), (0, 1, 1))
@@ -159,21 +159,21 @@ class Retrato(unittest.TestCase):
     def test_marca_do_gabarito_no_nivel(self):
         """E5 da 7a: o valor do nível observado leva a marca quando há `medido` provisório."""
         cat = com_medido(True)
-        r = relatorio.retrato(pratica(), cat, EM)
+        r = relatorio.portrait(pratica(), cat, EM)
         self.assertTrue(r["observed_level"]["answer_key_not_validated"])
-        linha = next(l for l in relatorio.retrato_md(r, cat).splitlines() if l.startswith("**Nível observado:**"))
-        self.assertIn(relatorio.NAO_VALIDADO, linha)
-        r = relatorio.retrato(pratica(), com_medido(False), EM)
+        linha = next(l for l in relatorio.portrait_markdown(r, cat).splitlines() if l.startswith("**Nível observado:**"))
+        self.assertIn(relatorio.NOT_VALIDATED, linha)
+        r = relatorio.portrait(pratica(), com_medido(False), EM)
         self.assertFalse(r["observed_level"]["answer_key_not_validated"])
-        self.assertNotIn(relatorio.NAO_VALIDADO, relatorio.retrato_md(r, com_medido(False)))
+        self.assertNotIn(relatorio.NOT_VALIDATED, relatorio.portrait_markdown(r, com_medido(False)))
 
     def test_le_tambem_a_tabela(self):
         tabela = [{"conversation_id": "c-local-1", "day": "2026-10-05", "behavior": l["behavior"],
                    "verdict": {"true": "practiced", "false": "missed", "na": "na"}[l["verdict"]],
                    "guided": l["guided"], "clause_id": l["clause_id"], "event_ref": l["ref"]}
                   for l in pratica() if l["confirmed"]]
-        a = relatorio.retrato(pratica(), com_medido(False), EM)
-        b = relatorio.retrato(tabela, com_medido(False), EM)
+        a = relatorio.portrait(pratica(), com_medido(False), EM)
+        b = relatorio.portrait(tabela, com_medido(False), EM)
         self.assertEqual(a["behaviors"], b["behaviors"])
         self.assertEqual(a["observed_level"], b["observed_level"])
 
@@ -186,13 +186,13 @@ class Gravar(unittest.TestCase):
         shutil.rmtree(self.pasta, ignore_errors=True)
 
     def test_grava_fora_de_git_com_lf(self):
-        arq = relatorio.gravar("a\r\nb\n", self.pasta / "fora" / "r.md")
+        arq = relatorio.write("a\r\nb\n", self.pasta / "fora" / "r.md")
         self.assertEqual(arq.read_bytes(), b"a\nb\n")
 
     def test_recusa_dentro_de_git_com_pasta(self):
         (self.pasta / "repo" / ".git").mkdir(parents=True)
         with self.assertRaises(ValueError):
-            relatorio.gravar("x", self.pasta / "repo" / "sub" / "r.md")
+            relatorio.write("x", self.pasta / "repo" / "sub" / "r.md")
         self.assertFalse((self.pasta / "repo" / "sub").exists())
 
     def test_recusa_dentro_de_worktree_com_arquivo(self):
@@ -200,11 +200,11 @@ class Gravar(unittest.TestCase):
         (self.pasta / "wt").mkdir()
         (self.pasta / "wt" / ".git").write_bytes(b"gitdir: ../repo/.git/worktrees/wt\n")
         with self.assertRaises(ValueError):
-            relatorio.gravar("x", self.pasta / "wt" / "r.md")
+            relatorio.write("x", self.pasta / "wt" / "r.md")
 
     def test_recusa_no_repositorio_do_bep(self):
         with self.assertRaises(ValueError):
-            relatorio.gravar("x", RAIZ / "nao-grava-aqui.md")
+            relatorio.write("x", RAIZ / "nao-grava-aqui.md")
         self.assertFalse((RAIZ / "nao-grava-aqui.md").exists())
 
 

@@ -1,6 +1,6 @@
 """D115, a ponte de teste da prática: o que o plugin publica em pratica/<projeto>/<conversa>.jsonl, na branch da
 prática do registro, carregado nas tabelas de pessoas pelo job (`plataforma/pessoas/pratica.py`), com o dublê SQLite
-e uma origem em memória (o formato da `Origem` da conduta). Dados inventados.
+e uma origem em memória (o formato da `Origin` da conduta). Dados inventados.
 
 - o arquivo vira `person-consolidated/1` com `ref` nulo e a conversa pelo HMAC; a proficiência fica fora;
 - a dona é a conta do primeiro autor da branch do projeto; sem autor, fora do cadastro (ou da lista) ou fora do formato, o arquivo é
@@ -78,18 +78,18 @@ class Origem:
         self.commits[self.atual] = anterior
         return self.atual
 
-    def ponta(self):
+    def tip(self):
         return self.atual
 
-    def arquivos(self, commit):
+    def files(self, commit):
         return {c: f"blob-{c}" for c in self.commits[commit]}
 
-    def ler(self, commit, caminhos):
+    def read(self, commit, caminhos):
         self.lidos += list(caminhos)
         return {c: self.commits[commit][c] for c in caminhos}
 
-    def autores(self, branch):
-        return [{"login": l, "nome": "Alguém"} for l in self.autores_de.get(branch, [])]
+    def authors(self, branch):
+        return [{"login": l, "name": "Alguém"} for l in self.autores_de.get(branch, [])]
 
 
 class Cadastro(cadastro_mod.Roster):
@@ -119,11 +119,11 @@ class Base(unittest.TestCase):
         self.origem = Origem({"projeto/" + PROJ_A: [CONTA_A], "projeto/" + PROJ_B: [CONTA_B, CONTA_A]})
 
     def rodar(self, contas=None, **k):
-        k.setdefault("carregado_em", AGORA)
+        k.setdefault("loaded_at", AGORA)
         p = {"origin": self.origem}
         if contas is not None:
             p["accounts"] = contas
-        return job.rodar(sqlite.Adaptador({"arquivo": self.db, "texto_livre": "nao"}), em=EM, sal=SAL, pratica=p, **k)
+        return job.run(sqlite.Adapter({"file": self.db, "free_text": "no"}), as_of=EM, salt=SAL, practice=p, **k)
 
     def consulta(self, sql):
         c = sqlite3.connect(str(self.db))
@@ -168,7 +168,7 @@ class Conversao(unittest.TestCase):
 
     def test_o_dono_e_o_primeiro_autor(self):
         self.assertEqual(pratica.owner([{"login": "x"}, {"login": "y"}]), "x")
-        self.assertIsNone(pratica.owner([{"login": None, "nome": "Sem conta"}]))
+        self.assertIsNone(pratica.owner([{"login": None, "name": "Sem conta"}]))
         self.assertIsNone(pratica.owner([]))
 
 
@@ -182,8 +182,8 @@ class Carga(Base):
             "outra/coisa.txt": "nada",
         })
         r = self.rodar(contas={CONTA_A: A})
-        f = r["fontes"]["pratica"]
-        self.assertEqual(f["motivos"], {"fora_do_caminho": 1, "fora_do_cadastro": 1, "fora_do_contrato": 1})
+        f = r["sources"]["pratica"]
+        self.assertEqual(f["reasons"], {"fora_do_caminho": 1, "fora_do_cadastro": 1, "fora_do_contrato": 1})
         self.assertEqual(self.consulta("SELECT person_id, load_source, adapter FROM judged_conversation"),
                          [(PA, "pratica", None)])
         self.assertEqual(self.consulta("SELECT COUNT(*), COUNT(event_ref) FROM person_behavior_observation"), [(2, 0)])
@@ -195,21 +195,21 @@ class Carga(Base):
         self.origem.autores_de["projeto/" + PROJ_A] = []
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
         r = self.rodar(contas={CONTA_A: A})
-        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"sem_autor": 1})
+        self.assertEqual(r["sources"]["pratica"]["reasons"], {"sem_autor": 1})
 
     def test_incremental_pela_ponta(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
         self.rodar(contas={CONTA_A: A})
         self.origem.lidos.clear()
-        r = self.rodar(contas={CONTA_A: A}, carregado_em="2026-11-30T10:00:00Z")
-        self.assertTrue(r["fontes"]["pratica"]["pulada"])
+        r = self.rodar(contas={CONTA_A: A}, loaded_at="2026-11-30T10:00:00Z")
+        self.assertTrue(r["sources"]["pratica"]["skipped"])
         self.assertEqual(self.origem.lidos, [])  # a mesma ponta nem é lida
         self.origem.publicar({f"pratica/{PROJ_A}/s5.jsonl": arquivo(linha(PROJ_A, "s5"))})
-        r = self.rodar(contas={CONTA_A: A}, carregado_em="2026-11-30T11:00:00Z")
-        self.assertFalse(r["fontes"]["pratica"]["pulada"])
+        r = self.rodar(contas={CONTA_A: A}, loaded_at="2026-11-30T11:00:00Z")
+        self.assertFalse(r["sources"]["pratica"]["skipped"])
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(2,)])
-        r = self.rodar(contas={CONTA_A: A}, carregado_em="2026-11-30T12:00:00Z", reler=True)
-        self.assertFalse(r["fontes"]["pratica"]["pulada"])
+        r = self.rodar(contas={CONTA_A: A}, loaded_at="2026-11-30T12:00:00Z", reread=True)
+        self.assertFalse(r["sources"]["pratica"]["skipped"])
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(2,)])
 
     def test_fechado_sem_cadastro_e_sem_lista(self):
@@ -221,7 +221,7 @@ class Carga(Base):
 
     def test_com_cadastro_a_conta_nas_outras(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
-        self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A])))
+        self.rodar(roster=Cadastro(pessoa(A, outras=[CONTA_A])))
         self.assertEqual(self.consulta("SELECT person_id FROM judged_conversation"), [(PA,)])
 
     def test_c2_a_conversa_de_antes_do_inicio_fica_fora(self):
@@ -229,16 +229,16 @@ class Carga(Base):
         # recusado; o mesmo dia entra
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1")),
                               f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", day="2026-11-21"))})
-        r = self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A], desde="2026-11-21T15:00:00Z")))
-        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"antes_do_inicio": 1})
+        r = self.rodar(roster=Cadastro(pessoa(A, outras=[CONTA_A], desde="2026-11-21T15:00:00Z")))
+        self.assertEqual(r["sources"]["pratica"]["reasons"], {"antes_do_inicio": 1})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(1,)])
         self.assertIn("antes_do_inicio", pratica.REASONS)
 
     def test_sem_o_desde_as_duas_entram(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1")),
                               f"pratica/{PROJ_A}/s2.jsonl": arquivo(linha(PROJ_A, "s2", day="2026-11-21"))})
-        r = self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A])))
-        self.assertEqual(r["fontes"]["pratica"]["motivos"], {})
+        r = self.rodar(roster=Cadastro(pessoa(A, outras=[CONTA_A])))
+        self.assertEqual(r["sources"]["pratica"]["reasons"], {})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(2,)])
 
     def test_c2_a_regra_do_dia(self):
@@ -251,18 +251,18 @@ class Carga(Base):
 
     def test_quem_pediu_para_apagar_nao_entra(self):
         self.origem.publicar({f"pratica/{PROJ_A}/s1.jsonl": arquivo(linha(PROJ_A, "s1"))})
-        r = self.rodar(cadastro=Cadastro(pessoa(A, outras=[CONTA_A], apagar="2026-11-29")))
-        self.assertNotIn("falhas", r)  # o cadastro rodou: o "nada entrou" é pelo apagar, e não pela recusa dele
-        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"fora_do_cadastro": 1})
+        r = self.rodar(roster=Cadastro(pessoa(A, outras=[CONTA_A], apagar="2026-11-29")))
+        self.assertNotIn("failures", r)  # o cadastro rodou: o "nada entrou" é pelo apagar, e não pela recusa dele
+        self.assertEqual(r["sources"]["pratica"]["reasons"], {"fora_do_cadastro": 1})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation"), [(0,)])
 
     def test_a_falha_da_origem_vira_so_o_tipo(self):
         class Quebrada(Origem):
-            def ponta(self):
+            def tip(self):
                 raise OSError(f"falhou em {CONTA_A}")
         self.origem = Quebrada()
         r = self.rodar(contas={CONTA_A: A})
-        self.assertEqual(r["falhas"]["pratica"], "OSError")
+        self.assertEqual(r["failures"]["pratica"], "OSError")
         self.assertNotIn(CONTA_A, json.dumps(r))
 
 
@@ -296,15 +296,15 @@ class OrigemDoServico(unittest.TestCase):
         return self.respostas.get(caminho, (404, b"{}"))
 
     def origem(self):
-        return self.og.Origem("dono/registro", "ramo-da-pratica", "BEP_TESTE_TOKEN", transporte=self.transporte)
+        return self.og.Origin("dono/registro", "ramo-da-pratica", "BEP_TESTE_TOKEN", transport=self.transporte)
 
     def test_le_a_branch_e_a_dona(self):
         o = self.origem()
-        ponta = o.ponta()
-        self.assertEqual(list(o.arquivos(ponta)), [f"pratica/{PROJ_A}/s1.jsonl"])
+        ponta = o.tip()
+        self.assertEqual(list(o.files(ponta)), [f"pratica/{PROJ_A}/s1.jsonl"])
         linhas, recusas = pratica.read(o, pratica.identities_from_list({CONTA_A: A}), SAL)
         self.assertEqual((len(linhas), recusas), (2, []))
-        self.assertEqual(o.autores("projeto/outro-proj-zz99"), [])  # a branch que não existe: sem autor
+        self.assertEqual(o.authors("projeto/outro-proj-zz99"), [])  # a branch que não existe: sem autor
         self.assertTrue(all(a == "Bearer tok-secreto" for a in self.pedidos))
 
     def test_falhas_sem_o_token(self):
@@ -313,16 +313,16 @@ class OrigemDoServico(unittest.TestCase):
         for nome, (caminho, resposta) in casos.items():
             with self.subTest(nome):
                 self.respostas[caminho] = resposta
-                with self.assertRaises(self.og.ErroDaOrigem) as e:
+                with self.assertRaises(self.og.OriginError) as e:
                     o = self.origem()
-                    o.arquivos(o.ponta())
+                    o.files(o.tip())
                 self.assertNotIn("tok-secreto", str(e.exception))
                 self.setUp()
 
     def test_formatos_recusados(self):
         for repo, ref, var in (("sem-barra", "r", "V"), ("d/n", "-r", "V"), ("d/n", "r", "minuscula")):
             with self.subTest(repo=repo, ref=ref, var=var), self.assertRaises(ValueError):
-                self.og.Origem(repo, ref, var)
+                self.og.Origin(repo, ref, var)
 
 
 class JobDaPlataforma(unittest.TestCase):
@@ -337,46 +337,46 @@ class JobDaPlataforma(unittest.TestCase):
         self.contas.write_bytes(json.dumps({CONTA_A: A}).encode("utf-8"))
 
     def args(self, *extra):
-        return self.dj.argumentos(["--catalogo", "c", "--schema", "s", *extra])
+        return self.dj.parse_args(["--catalog", "c", "--schema", "s", *extra])
 
     def completo(self):
-        return self.args("--pratica-repo", "dono/registro", "--pratica-branch", "ramo", "--pratica-contas",
-                         str(self.contas), "--segredo-escopo", "cofre",
-                         "--segredo-token", "chave-t", "--segredo-sal", "chave-s")
+        return self.args("--practice-repo", "dono/registro", "--practice-branch", "ramo", "--practice-accounts",
+                         str(self.contas), "--secret-store", "cofre",
+                         "--token-key", "chave-t", "--salt-key", "chave-s")
 
     @staticmethod
     def cofre(escopo, chave):
         return {"chave-t": " tok-secreto\n", "chave-s": "sal-secreto"}[chave]
 
     def test_desligada_sem_repo(self):
-        self.assertEqual(self.dj.ligar_pratica(self.args(), None), (None, None, None))
+        self.assertEqual(self.dj.connect_practice(self.args(), None), (None, None, None))
 
     def test_faltando_um_parametro_nao_liga(self):
         a = self.completo()
-        a.segredo_sal = ""
-        with self.assertRaisesRegex(ValueError, "segredo_sal"):
-            self.dj.ligar_pratica(a, self.cofre)
+        a.salt_key = ""
+        with self.assertRaisesRegex(ValueError, "salt_key"):
+            self.dj.connect_practice(a, self.cofre)
         with self.assertRaisesRegex(ValueError, "cofre"):
-            self.dj.ligar_pratica(self.completo(), None)
+            self.dj.connect_practice(self.completo(), None)
 
     def test_o_token_so_durante_a_carga(self):
         visto = {}
 
         def carga(destino, **k):
-            visto["token"] = __import__("os").environ.get(self.dj.VAR_TOKEN)
-            visto["sal"], visto["contas"] = k["sal"], k["pratica"]["accounts"]
+            visto["token"] = __import__("os").environ.get(self.dj.TOKEN_VARIABLE)
+            visto["sal"], visto["contas"] = k["salt"], k["practice"]["accounts"]
             raise RuntimeError("tok-secreto")
-        with mock.patch.object(self.dj.job, "rodar", carga), \
-                mock.patch.object(self.dj.databricks, "Adaptador", lambda *a, **k: object()):
-            r = self.dj.rodar(self.completo(), object(), self.cofre)
+        with mock.patch.object(self.dj.job, "run", carga), \
+                mock.patch.object(self.dj.databricks, "Adapter", lambda *a, **k: object()):
+            r = self.dj.run(self.completo(), object(), self.cofre)
         self.assertEqual(visto, {"token": "tok-secreto", "sal": b"sal-secreto", "contas": {CONTA_A: A}})
-        self.assertEqual(r, {"falha": "carga: RuntimeError"})
-        self.assertNotIn(self.dj.VAR_TOKEN, __import__("os").environ)
+        self.assertEqual(r, {"failure": "carga: RuntimeError"})
+        self.assertNotIn(self.dj.TOKEN_VARIABLE, __import__("os").environ)
 
     def test_segredo_com_controle_recusa(self):
         for ruim in ("", "  ", "a\x01b", None):
             with self.subTest(ruim=ruim), self.assertRaises(ValueError):
-                self.dj.segredo_limpo(ruim)
+                self.dj.clean_secret(ruim)
 
 
 class ArquivoValido(unittest.TestCase):

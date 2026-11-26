@@ -61,8 +61,8 @@ class Carga(unittest.TestCase):
         self.entrada.write_bytes("".join(json.dumps(l, ensure_ascii=False) + "\n" for l in linhas).encode("utf-8"))
 
     def rodar(self, **k):
-        return job.rodar(sqlite.Adaptador({"arquivo": self.db, "texto_livre": "nao"}), em=EM, entrada=self.entrada,
-                         carregado_em=AGORA, **k)
+        return job.run(sqlite.Adapter({"file": self.db, "free_text": "no"}), as_of=EM, input_path=self.entrada,
+                         loaded_at=AGORA, **k)
 
     def consultar(self, sql):
         c = sqlite3.connect(str(self.db))
@@ -75,7 +75,7 @@ class Carga(unittest.TestCase):
         return self.consultar("SELECT n, evidence, rationale FROM person_behavior_observation ORDER BY n")
 
     def test_ligada_por_padrao(self):
-        self.assertIs(job.PADROES["individual_texts"], True)
+        self.assertIs(job.DEFAULTS["individual_texts"], True)
         self.rodar()
         self.assertEqual(self.textos(), [(1, "confere os totais", "Conferiu antes."),
                                          (2, "pede a conta aberta", "Pediu a conta.")])
@@ -83,20 +83,20 @@ class Carga(unittest.TestCase):
     def test_desligada_os_dois_saem_nulos(self):
         r = self.rodar(config={"individual_texts": False})
         self.assertEqual(self.textos(), [(1, None, None), (2, None, None)])  # a linha fica, com os códigos
-        self.assertEqual(r["textos"]["desligados"], 4)
+        self.assertEqual(r["texts"]["disabled"], 4)
         self.assertNotIn("confere", json.dumps(r))  # o resumo só tem contagens
 
     def test_desligar_depois_tira_o_que_ja_estava_gravado(self):
         self.rodar()
         r = self.rodar(config={"individual_texts": False})  # a mesma entrada: pulada, mas o texto antigo sai
-        self.assertTrue(r["fontes"]["entrada"]["pulada"])
+        self.assertTrue(r["sources"]["entrada"]["skipped"])
         self.assertEqual(self.textos(), [(1, None, None), (2, None, None)])
-        self.assertEqual(r["textos_desligados"], 2)
-        self.assertNotIn("textos_desligados", self.rodar(config={"individual_texts": False}))  # nada mais a tirar
+        self.assertEqual(r["disabled_texts"], 2)
+        self.assertNotIn("disabled_texts", self.rodar(config={"individual_texts": False}))  # nada mais a tirar
 
     def test_a_descoberta_sintetica_tambem(self):
-        job.rodar(sqlite.Adaptador({"arquivo": self.db, "texto_livre": "nao"}), em=EM, sintetico_sp="7:20",
-                  carregado_em=AGORA, config={"individual_texts": False})
+        job.run(sqlite.Adapter({"file": self.db, "free_text": "no"}), as_of=EM, synthetic_spec="7:20",
+                  loaded_at=AGORA, config={"individual_texts": False})
         n, com = self.consultar("SELECT COUNT(*), SUM(evidence IS NOT NULL OR rationale IS NOT NULL) "
                                 "FROM new_behavior_observation")[0]
         self.assertGreater(n, 0)
@@ -118,16 +118,16 @@ class Consolidar(unittest.TestCase):
         def __init__(self):
             self.occ, self.publicado = [], None
 
-        def individuais(self):
+        def individual_tables(self):
             return {"person": [{"person_id": PID, "team_id": None}], "judged_conversation": []}
 
-        def gravar_ocorrencias_descoberta(self, linhas):
+        def write_discovery_observations(self, linhas):
             self.occ += [dict(l) for l in linhas]
 
-        def ocorrencias_descoberta(self):
+        def discovery_observations(self):
             return self.occ
 
-        def publicar_descoberta(self, dados):
+        def publish_discovery(self, dados):
             self.publicado = dados
 
     def _rodada(self, base: Path) -> Path:
@@ -165,40 +165,40 @@ class Consolidar(unittest.TestCase):
 class Tabelas(unittest.TestCase):
     def test_sem_textos(self):
         linhas = [{"evidence": "x", "rationale": None}, {"n": 1}]
-        self.assertEqual(tp.sem_textos(linhas), 1)
+        self.assertEqual(tp.without_texts(linhas), 1)
         self.assertEqual(linhas, [{"evidence": None, "rationale": None},
                                   {"n": 1, "evidence": None, "rationale": None}])
-        self.assertEqual(tp.CAMPOS_DE_TEXTO, ("evidence", "rationale"))
+        self.assertEqual(tp.TEXT_FIELDS, ("evidence", "rationale"))
 
 
 class Implantacao(unittest.TestCase):
     """As duas chaves são variáveis da implantação no exemplo de bundle, e o job as passa ao `job.rodar`."""
 
     def test_os_argumentos(self):
-        base = ["--catalogo", "c", "--schema", "s"]
-        self.assertEqual(databricks_job._config(databricks_job.argumentos(base)), {})
-        a = databricks_job.argumentos(base + ["--textos-individuais", "nao", "--idioma", "en"])
+        base = ["--catalog", "c", "--schema", "s"]
+        self.assertEqual(databricks_job._config(databricks_job.parse_args(base)), {})
+        a = databricks_job.parse_args(base + ["--individual-texts", "nao", "--language", "en"])
         self.assertEqual(databricks_job._config(a), {"individual_texts": False, "language": "en"})
         with self.assertRaises(SystemExit):
-            databricks_job.argumentos(base + ["--textos-individuais", "talvez"])
+            databricks_job.parse_args(base + ["--individual-texts", "talvez"])
 
     def test_o_bundle(self):
         t = (RAIZ / "instalacao" / "exemplo-databricks" / "databricks.yml").read_bytes().decode("utf-8")
         t = t.replace("\r\n", "\n")
-        self.assertRegex(t, r"\n  textos_individuais:\n\s+description: .+\n\s+default: sim\n")
-        self.assertRegex(t, r"\n  idioma:\n\s+description: .+\n\s+default: pt\n")
-        self.assertIn("- --textos-individuais\n              - ${var.textos_individuais}\n", t)
-        self.assertIn("- --idioma\n              - ${var.idioma}\n", t)
+        self.assertRegex(t, r"\n  individual_texts:\n\s+description: .+\n\s+default: sim\n")
+        self.assertRegex(t, r"\n  language:\n\s+description: .+\n\s+default: pt\n")
+        self.assertIn("- --individual-texts\n              - ${var.individual_texts}\n", t)
+        self.assertIn("- --language\n              - ${var.language}\n", t)
         # crítica da fase 5: os termos proibidos da configuração, por um arquivo fora do git
-        self.assertRegex(t, r"\n  termos_proibidos:\n\s+description: .+\n\s+default: \"\"\n")
-        self.assertIn("- --termos-proibidos\n              - ${var.termos_proibidos}\n", t)
-        self.assertEqual(databricks_job.argumentos(["--catalogo", "c", "--schema", "s"]).termos_proibidos, "")
-        self.assertEqual(databricks_job.ler_termos(""), [])
+        self.assertRegex(t, r"\n  forbidden_terms:\n\s+description: .+\n\s+default: \"\"\n")
+        self.assertIn("- --forbidden-terms\n              - ${var.forbidden_terms}\n", t)
+        self.assertEqual(databricks_job.parse_args(["--catalog", "c", "--schema", "s"]).forbidden_terms, "")
+        self.assertEqual(databricks_job.read_terms(""), [])
 
 
 class Idioma(unittest.TestCase):
     def test_a_chave_do_idioma(self):
-        self.assertEqual(job.PADROES["language"], "pt")
+        self.assertEqual(job.DEFAULTS["language"], "pt")
         self.assertEqual(job._config({"language": "en"})["language"], "en")
         with self.assertRaises(ValueError):
             job._config({"language": "fr"})

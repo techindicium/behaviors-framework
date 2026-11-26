@@ -116,8 +116,8 @@ def person_rows(roster_rows, salt, loaded_at: str, origin: str = ORIGIN) -> list
     """The `person` rows, in the columns of §6.1: those in the roster with no deletion request, by pseudonym.
     No column with the identity. `observed_since` carries only the day, in UTC; the instant stays here, for the
     collection."""
-    if origin not in tp.ORIGENS_CADASTRO:
-        raise ValueError(f"origem do cadastro fora de {tp.ORIGENS_CADASTRO}")
+    if origin not in tp.ROSTER_ORIGINS:
+        raise ValueError(f"origem do cadastro fora de {tp.ROSTER_ORIGINS}")
     lines = []
     for a in check(roster_rows):
         if a["erase"] is not None:
@@ -138,7 +138,7 @@ def erase_requests(roster_rows, salt) -> list[dict]:
 def without_people(individual: dict[str, list[dict]], person_ids) -> dict[str, list[dict]]:
     """The individual tables without these people's rows (deletion). The other tables pass through as they came."""
     excluded = set(person_ids)
-    return {t: ([l for l in lines if l.get("person_id") not in excluded] if t in tp.INDIVIDUAIS else lines)
+    return {t: ([l for l in lines if l.get("person_id") not in excluded] if t in tp.INDIVIDUAL else lines)
             for t, lines in individual.items()}
 
 
@@ -161,7 +161,7 @@ class SyntheticRoster(Roster):
         self.seed, self.count, self.since = seed, count, since
 
     def read(self) -> list[dict]:
-        teams = [t for t, _ in tp.TIMES_FICTICIOS]
+        teams = [t for t, _ in tp.FICTITIOUS_TEAMS]
         return [{"identity": f"ficticia-{self.seed}-{n}", "other_identities": [], "team_id": teams[n % len(teams)],
                  "since": self.since, "erase": None}
                 for n in range(1, self.count + 1)]

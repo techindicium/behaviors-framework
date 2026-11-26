@@ -919,7 +919,7 @@ def closing_candidates(entries: list[dict], terms, salt, criticals=None) -> tupl
     again, what does not need it: the mask (`dado`) and the real forbidden terms, with the roster teams (`termo`),
     which the session does not know. The candidate enters with the reason `fecho`, without `event_refs`. S2: a
     critical-risk one (`criticals`; without them, the Core ones) does not enter: it counts only in `held_by_risk` (the job already
-    drops it when storing, `job._guardar_fecho`). That is why the critical alert is not born from the closing."""
+    drops it when storing, `job._store_closing`). That is why the critical alert is not born from the closing."""
     criticals = critical_types() if criticals is None else criticals
     tally = {"conversations": len(entries), **{f"session_{k}": 0 for k in CLOSING_COUNTS},
              "rejected_by_data": 0, "rejected_by_term": 0, "held_by_risk": 0, "candidates": 0}
@@ -1261,12 +1261,12 @@ def recount(state: dict, observations: list[dict], teams: dict[str, str | None],
 
 def frozen_since(today: str | None, freeze_days: int | None):
     """The 2026-11-25 merge (product owner decision): `frozen(month)` says whether the month (`AAAA-MM-01`)
-    closed more than `freeze_days` days before `today`, the same rule and the same key (`congela_mes_dias`) as
-    `job.meses_a_publicar`. Without `today` or without `freeze_days`, no month freezes."""
+    closed more than `freeze_days` days before `today`, the same rule and the same key (`month_freeze_days`) as
+    `job.months_to_publish`. Without `today` or without `freeze_days`, no month freezes."""
     if today is None or freeze_days is None:
         return lambda month: False
     h = dt.date.fromisoformat(str(today)[:10])
-    return lambda month: (h - agregados.fim_do_mes(str(month)[:7])).days > freeze_days
+    return lambda month: (h - agregados.month_end(str(month)[:7])).days > freeze_days
 
 
 def publish(destination, state: dict, person_team: dict[str, str | None], config: dict | None = None,
@@ -1285,7 +1285,7 @@ def publish(destination, state: dict, person_team: dict[str, str | None], config
     (S2)."""
     table, softened = level_table(config)
     k = k_variations(config)
-    observations = [from_table(o, OBSERVATION_COLUMNS) for o in destination.ocorrencias_descoberta()]
+    observations = [from_table(o, OBSERVATION_COLUMNS) for o in destination.discovery_observations()]
     counts = recount(state, observations, person_team, table)
     alerts = state["alerts"]
     alerts["people_since"] = sorted({p for p in alerts["people_since"] if p in person_team})
@@ -1393,7 +1393,7 @@ def publish(destination, state: dict, person_team: dict[str, str | None], config
     frozen = frozen_since(today, freeze_days)
     frozen_rows = {}
     if freeze_days is not None and today is not None:
-        for r in destination.descoberta_do_enablement().get("new_behavior_variation", []):
+        for r in destination.discovery_for_enablement().get("new_behavior_variation", []):
             v = from_table(r, VARIATION_COLUMNS)
             if v["slice"] == "mes":
                 v["month"] = str(v["month"])[:10]
@@ -1401,7 +1401,7 @@ def publish(destination, state: dict, person_team: dict[str, str | None], config
     variation_rows = count_variations(state, observations, candidates, counts, critical_forms, k,
                                       people_per_variation=people_per_variation, frozen=frozen,
                                       frozen_rows=frozen_rows)
-    destination.publicar_descoberta({"new_behavior": [to_table(c, NEW_BEHAVIOR_COLUMNS) for c in candidates],
+    destination.publish_discovery({"new_behavior": [to_table(c, NEW_BEHAVIOR_COLUMNS) for c in candidates],
                                      "new_behavior_variation": [to_table(v, VARIATION_COLUMNS)
                                                                 for v in variation_rows]})
     return {"new_behaviors": len(state["new_behaviors"]),
@@ -1444,24 +1444,24 @@ def _variations(state: dict, gid: str, excluded=(), people: dict[str, int] | Non
 # test). `suppression_reason` and `risk_type` keep their values (the reason is the same as in the company tables; the
 # risk type comes from the Installation config)
 NEW_BEHAVIOR_COLUMNS = (
-    ("new_behavior_id", "texto"), ("published_as", "texto"), ("title", "texto"), ("description", "texto"),
-    ("side", "texto"), ("status", "texto"), ("catalog_behavior", "texto"), ("risk_type", "texto"),
-    ("risk_level", "texto"), ("sampled_occurrences", "inteiro"), ("signal_occurrences", "inteiro"),
-    ("good_occurrences", "inteiro"), ("risky_occurrences", "inteiro"), ("critical_variations", "inteiro"),
-    ("closing_occurrences", "inteiro"), ("closing_good_occurrences", "inteiro"),
-    ("closing_risky_occurrences", "inteiro"), ("distinct_people", "texto"), ("distinct_teams", "texto"),
-    ("first_month", "data"), ("since_month", "data"), ("last_month", "data"), ("decision_reason", "texto"),
-    ("decided_on", "data"), ("in_review_since", "data"))
+    ("new_behavior_id", "text"), ("published_as", "text"), ("title", "text"), ("description", "text"),
+    ("side", "text"), ("status", "text"), ("catalog_behavior", "text"), ("risk_type", "text"),
+    ("risk_level", "text"), ("sampled_occurrences", "integer"), ("signal_occurrences", "integer"),
+    ("good_occurrences", "integer"), ("risky_occurrences", "integer"), ("critical_variations", "integer"),
+    ("closing_occurrences", "integer"), ("closing_good_occurrences", "integer"),
+    ("closing_risky_occurrences", "integer"), ("distinct_people", "text"), ("distinct_teams", "text"),
+    ("first_month", "date"), ("since_month", "date"), ("last_month", "date"), ("decision_reason", "text"),
+    ("decided_on", "date"), ("in_review_since", "date"))
 VARIATION_COLUMNS = (
-    ("new_behavior_id", "texto"), ("variation_id", "texto"), ("slice", "texto"), ("month", "data"),
-    ("relation", "texto"), ("title", "texto"), ("description", "texto"), ("side", "texto"), ("risk_type", "texto"),
-    ("first_month", "data"), ("fit_reason", "texto"), ("discovery_version", "texto"),
-    ("sampled_occurrences", "inteiro"), ("pct_of_new_behavior", "inteiro"), ("distinct_people", "texto"),
-    ("suppressed", "logico"), ("suppression_reason", "texto"))
+    ("new_behavior_id", "text"), ("variation_id", "text"), ("slice", "text"), ("month", "date"),
+    ("relation", "text"), ("title", "text"), ("description", "text"), ("side", "text"), ("risk_type", "text"),
+    ("first_month", "date"), ("fit_reason", "text"), ("discovery_version", "text"),
+    ("sampled_occurrences", "integer"), ("pct_of_new_behavior", "integer"), ("distinct_people", "text"),
+    ("suppressed", "boolean"), ("suppression_reason", "text"))
 OBSERVATION_COLUMNS = (
-    ("variation_id", "texto"), ("conversation_id", "texto"), ("new_behavior_id", "texto"), ("person_id", "texto"),
-    ("team_id_at_time", "texto"), ("reason", "texto"), ("event_refs", "texto"), ("day", "data"),
-    ("evidence", "texto"), ("rationale", "texto"), ("loaded_at", "data_hora"))
+    ("variation_id", "text"), ("conversation_id", "text"), ("new_behavior_id", "text"), ("person_id", "text"),
+    ("team_id_at_time", "text"), ("reason", "text"), ("event_refs", "text"), ("day", "date"),
+    ("evidence", "text"), ("rationale", "text"), ("loaded_at", "timestamp"))
 # the reading labels, by column: the inner value -> the value in the table
 TABLE_VALUES = {
     "side": {"boa_pratica": "good", "ma_pratica": "risky", "misto": "mixed"},
@@ -1499,7 +1499,7 @@ def k_variations(config: dict | None = None) -> int:
 
 
 def _points(num: int, den: int) -> int | None:
-    """The share in whole percentage points, rounded half up (like `agregados.pontos`)."""
+    """The share in whole percentage points, rounded half up (like `agregados.points`)."""
     return (200 * num + den) // (2 * den) if den else None
 
 
@@ -1545,19 +1545,19 @@ def count_variations(state: dict, observations: list[dict], candidates: list[dic
     - **a cell** with fewer than `k` distinct people **from the draw** goes out without a number
       (`menos_de_k_pessoas`; phase 7, the N1 of D116 the other way round: the published number is the draw's, and the
       other origins do not protect it);
-    - **the complementary suppression** (`agregados._complementar`, the hidden ones with `k` **distinct** draw people
+    - **the complementary suppression** (`agregados._complement`, the hidden ones with `k` **distinct** draw people
       in the union, phase 7, and being at least two), repeated until nothing changes: (1) among the windows of the
       variations of each `side`, because `new_behavior` publishes the group's good and risky occurrences, which are
       the sums of the variations of each side; (2) among the windows of all the group's variations, whose sum is the
       published group; (3) among the months of a variation, with the window as the total. A variation with a hidden
       window has no open month row: its window may already be public (the only variation of a side is the group's
       good or risky sum), and the months would split it;
-    - **the frozen months** (`frozen(month)`, the rule of `job.meses_a_publicar`): the row of a closed month goes out
+    - **the frozen months** (`frozen(month)`, the rule of `job.months_to_publish`): the row of a closed month goes out
       with the count the table already has (`frozen_rows`, {(group, form, month): the inner row}), and only the
       description is renewed. In the complementary step (3), a visible frozen one is not hidden (`parceiro`) and a
       hidden frozen one counts as hidden with the current people. The cell of a closed month the table does not have
       yet (the first publication, or a variation that only now passed k) goes out calculated, like the never-published
-      month of `job.meses_a_publicar`: there is no earlier version to keep. Only a still-published variation carries
+      month of `job.months_to_publish`: there is no earlier version to keep. Only a still-published variation carries
       the frozen ones;
     - **the published reason** is `protecao`, so as not to give a ceiling to the cell; `internal_reasons` only serves
       the tests."""
@@ -1631,12 +1631,12 @@ def count_variations(state: dict, observations: list[dict], candidates: list[dic
         for windows in group_windows.values():
             # each side first (its sum is in new_behavior); then the group, which is the sum of the two
             for side in sorted({str(l["_side"]) for l in windows}):
-                agregados._complementar([l for l in windows if str(l["_side"]) == side], None, weight, is_hidden, hide,
-                                        minimo=k, ordem=variation_order, pessoas=who)
-            agregados._complementar(windows, None, weight, is_hidden, hide, minimo=k, ordem=variation_order, pessoas=who)
+                agregados._complement([l for l in windows if str(l["_side"]) == side], None, weight, is_hidden, hide,
+                                        minimum=k, order=variation_order, people=who)
+            agregados._complement(windows, None, weight, is_hidden, hide, minimum=k, order=variation_order, people=who)
         for window, months in variation_cells:
-            agregados._complementar(months, window, weight, is_hidden, hide, minimo=k, ordem=month_order, pessoas=who,
-                                    parceiro=is_open)
+            agregados._complement(months, window, weight, is_hidden, hide, minimum=k, order=month_order, people=who,
+                                    partner=is_open)
         after = sum(is_hidden(l) for ls in group_windows.values() for l in ls) + sum(
             is_hidden(m) for _, ms in variation_cells for m in ms)
         return after - before
@@ -1671,7 +1671,7 @@ def count_variations(state: dict, observations: list[dict], candidates: list[dic
 # ------------------------------------------------------------------------------------------------ the queue (V7)
 
 def queue(tables: dict, as_of: str) -> dict:
-    """`queue-descoberta/1`, only from what enablement reads (`descoberta_do_enablement`): the alerts, the open
+    """`queue-descoberta/1`, only from what enablement reads (`discovery_for_enablement`): the alerts, the open
     patterns (by level, then by draw occurrences), the `ja_no_catalogo` ones and the V7 counts. The fields are a closed
     list: nothing else passes. The tables come in English and go back to the inner codes (`from_table`); the variants
     are the window rows of `new_behavior_variation` that are not the original."""
@@ -1920,7 +1920,7 @@ def prepare_skeptic(run: Path, conversations: list[dict], terms=(), strict=(), c
 VERSION_FILE = "versao_descoberta.txt"
 RUN_ID_FILE = "id.txt"
 # D116 (2): the closing conversations the round takes to the classifier, [{conversation_id, person_id, day, count,
-# candidates}], with the paraphrase only (the job puts them in the round when it opens, `job._parte_descoberta`)
+# candidates}], with the paraphrase only (the job puts them in the round when it opens, `job._discovery_part`)
 CLOSING_FILE = "fecho.json"
 
 
@@ -2165,7 +2165,7 @@ def consolidate(run: Path, destination, state_path: Path, salt, catalog_names, c
     consolidated = {True: 0, False: 0}  # decision 7: the consolidated draft the classifier returned
     # D118: the team on the conversation day, by the same rule as `person_behavior_observation` (that of
     # `judged_conversation`; without it, the person's); and the terms with the roster teams, as in the skeptic
-    individual = destination.individuais()
+    individual = destination.individual_tables()
     person_team = {p["person_id"]: p.get("team_id") for p in individual["person"]}
     team_of_conversation = {c["conversation_id"]: c.get("team_id_at_time")
                         for c in individual.get("judged_conversation", [])}
@@ -2200,7 +2200,7 @@ def consolidate(run: Path, destination, state_path: Path, salt, catalog_names, c
         for o in lines:
             o["evidence"] = o["rationale"] = None
     if lines:
-        destination.gravar_ocorrencias_descoberta(lines)
+        destination.write_discovery_observations(lines)
     sampled_rows = _read_json(run / "amostra.json") if (run / "amostra.json").is_file() else []
     sampled_rows += read_closing(run)  # D116 (2): whoever came through the closing counts in the alert people, as in K
     alerts = state["alerts"]
@@ -2237,7 +2237,7 @@ def republish(restricted: Path, destination, config: dict | None = None, salt=No
     if not path.is_file():
         return {}
     state = read_state(path)
-    person_team = {p["person_id"]: p.get("team_id") for p in destination.individuais()["person"]}
+    person_team = {p["person_id"]: p.get("team_id") for p in destination.individual_tables()["person"]}
     published = publish(destination, state, person_team, config, salt=salt, today=today, freeze_days=freeze_days)
     drafts = tidy_drafts(Path(restricted), state)
     write_state(path, state)
@@ -2249,7 +2249,7 @@ def remove_people(restricted: Path, person_ids) -> int:
     removes the people from the accumulated alert sample (overall and per month, I1) and deletes any not yet
     consolidated round that has a conversation of theirs, with the others' conversations (the safe side). Returns how
     many rounds were removed and counts them in the state, for the summary of the next consolidation (I4). The
-    occurrences leave through `DO_APAGAR`; the next publication recounts and tidies the drafts (I2)."""
+    occurrences leave through `ERASABLE`; the next publication recounts and tidies the drafts (I2)."""
     excluded, n = set(person_ids), 0
     base = Path(restricted) / "descoberta" / "rodadas"
     for run in (sorted(base.iterdir()) if base.is_dir() else ()):

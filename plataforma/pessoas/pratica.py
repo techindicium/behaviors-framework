@@ -6,7 +6,7 @@ no excerpt, no event id and no record of who wrote it. Here:
 - **the origin** comes from outside, through the format (`ponta`, `arquivos`, `ler` and `autores`, those of the conduct
   origin): the module does not import `plataforma/tabelas/` nor `registro.py` (D-P1, D-P23) and repeats in its own
   source what it needs;
-- **the marker** is the tip commit: the same tip is not read again (`job.rodar`, `reler` rereads everything); since
+- **the marker** is the tip commit: the same tip is not read again (`job.run`, `reread` rereads everything); since
   the request only appends, reading the whole branch at each new tip is incremental through what the destination
   already has (a conversation already judged with the same pair of versions does not come back, the `--manual` path);
 - **the person** is the project owner: the account (`login`) of the first author of the `projeto/<projeto>` branch,
@@ -92,7 +92,7 @@ def to_consolidated(text: str, project: str, conversation: str, person_id: str, 
 def _owned_files(origin, tip: str, folder: str, path_re, identity_of, salt) -> tuple[list[tuple], list[str]]:
     """([(path, project, conversation, person_id, identity)], rejections) of the files in `folder` at the tip: the path in
     the format and the project with an owner in the roster (or in the test bridge list)."""
-    paths = sorted(c for c, s in origin.arquivos(tip).items() if c.startswith(folder) and s)
+    paths = sorted(c for c, s in origin.files(tip).items() if c.startswith(folder) and s)
     rejections, valid, owners = [], [], {}
     for path in paths:
         m = path_re.fullmatch(path)
@@ -101,7 +101,7 @@ def _owned_files(origin, tip: str, folder: str, path_re, identity_of, salt) -> t
             continue
         project = m.group(1)
         if project not in owners:
-            owners[project] = owner(origin.autores(PROJECT_BRANCH_PREFIX + project))
+            owners[project] = owner(origin.authors(PROJECT_BRANCH_PREFIX + project))
         if owners[project] is None:
             rejections.append("sem_autor")
             continue
@@ -131,12 +131,12 @@ def read(origin, identity_of, salt, tip: str | None = None, since_of=None) -> tu
     at `tip` (without it, the origin's). `identity_of(account)` returns the person's identity in the roster, or
     None; `since_of(identity)`, the start of their observation, and a conversation before it is rejected
     (`before_start`). The origin's failures propagate (the job counts them as a source failure, by type only)."""
-    tip = tip or origin.ponta()
+    tip = tip or origin.tip()
     if not tip:
         return [], []
     lines = []
     valid, rejections = _owned_files(origin, tip, DIR, PATH_RE, identity_of, salt)
-    texts = origin.ler(tip, [v[0] for v in valid]) if valid else {}
+    texts = origin.read(tip, [v[0] for v in valid]) if valid else {}
     for path, project, conversation, pid, identity in valid:
         try:
             new_lines = to_consolidated(texts.get(path, ""), project, conversation, pid, salt)
@@ -215,11 +215,11 @@ def read_closing(origin, identity_of, salt, tip: str | None = None, since_of=Non
     """D116 (2): (the closing conversations, the rejections per file) from the `descoberta/` folder of the same
     branch, with the same owner and the same cutoff by the practice's observation start. The job takes them to
     discovery, which checks the mask and the terms again."""
-    tip = tip or origin.ponta()
+    tip = tip or origin.tip()
     if not tip:
         return [], []
     valid, rejections = _owned_files(origin, tip, DISCOVERY_DIR, DISCOVERY_PATH_RE, identity_of, salt)
-    texts = origin.ler(tip, [v[0] for v in valid]) if valid else {}
+    texts = origin.read(tip, [v[0] for v in valid]) if valid else {}
     entries = []
     for path, project, conversation, pid, identity in valid:
         try:

@@ -54,20 +54,20 @@ class Destino:
         self.occ, self.publicado = {}, None
         self.pessoas = [{"person_id": p, "team_id": None} for p in pessoas]
 
-    def gravar_ocorrencias_descoberta(self, linhas):
+    def write_discovery_observations(self, linhas):
         for l in linhas:
             self.occ[(l["variation_id"], l["conversation_id"])] = dict(l)
 
-    def ocorrencias_descoberta(self):
+    def discovery_observations(self):
         return [self.occ[k] for k in sorted(self.occ)]
 
-    def publicar_descoberta(self, dados):
+    def publish_discovery(self, dados):
         self.publicado = json.loads(json.dumps(dados))
 
-    def individuais(self):
+    def individual_tables(self):
         return {"person": self.pessoas}
 
-    def descoberta_do_enablement(self):
+    def discovery_for_enablement(self):
         return json.loads(json.dumps(self.publicado or {"new_behavior": [], "new_behavior_variation": []}))
 
 
@@ -117,7 +117,7 @@ class Cenario:
                 self.parece[fid] = parece
                 if catalogo and d.RISK_LEVEL[risco] == "critico":
                     self.criticas.add(fid)
-                self.dest.gravar_ocorrencias_descoberta([linha])
+                self.dest.write_discovery_observations([linha])
                 if motivo == "sorteio":
                     for chave in ((fid, "janela", None), (fid, "mes", mes)):
                         self.verdade[chave] = self.verdade.get(chave, 0) + 1
@@ -290,7 +290,7 @@ class NadaReabre(unittest.TestCase):
         self.assertFalse(janelas[i[v(3)]]["suppressed"])
         self.assertEqual((janelas[i[G]]["pct_of_new_behavior"], janelas[i[v(3)]]["pct_of_new_behavior"]), (40, 35))  # 8 e 7 de 20
         # o motivo interno diz qual é qual; o publicado, nunca
-        occ = [d.from_table(o, d.OBSERVATION_COLUMNS) for o in c.dest.ocorrencias_descoberta()]
+        occ = [d.from_table(o, d.OBSERVATION_COLUMNS) for o in c.dest.discovery_observations()]
         cands = [d.from_table(x, d.NEW_BEHAVIOR_COLUMNS) for x in c.dest.publicado["new_behavior"]]
         linhas = d.count_variations(c.estado, occ, cands, d.recount(c.estado, occ, {}, d.RISK_LEVEL), {}, 3,
                                     internal_reasons=True)
@@ -336,7 +336,7 @@ class NadaReabre(unittest.TestCase):
 
     def test_a_guarda_pega_a_soma_sem_a_supressao_complementar(self):
         """Sem a complementar, a mesma conta reabre a forma escondida e o mês escondido: o teste não é vazio."""
-        with mock.patch.object(d.agregados, "_complementar", lambda *a, **kw: None):
+        with mock.patch.object(d.agregados, "_complement", lambda *a, **kw: None):
             for nome, rotulo, recorte, mes in (("uma_forma_escondida", v(1), "janela", None),
                                                ("um_mes_escondido", G, "mes", MESES[1])):
                 with self.subTest(nome):
@@ -353,7 +353,7 @@ class NadaReabre(unittest.TestCase):
                 + gente(meses[4], 1))
         c = Cenario(G, [(G, "boa_pratica", "nenhum", occs)])
         quem = {}
-        for o in c.dest.ocorrencias_descoberta():
+        for o in c.dest.discovery_observations():
             quem.setdefault(o["day"][:8] + "01", set()).add(o["person_id"])
         for k in KS:
             with self.subTest(k=k):
@@ -547,7 +547,7 @@ class Apagar(unittest.TestCase):
         d.republish(restrito, c.dest, {"k_variations": 3}, salt=b"s")
         antes = {l["variation_id"]: l["sampled_occurrences"] for l in c.linhas() if l["slice"] == "janela"}
         self.assertEqual(antes, {G_: 6, v1: 4, v2: 5})
-        # a pessoa 7 pede para apagar: a ocorrência dela sai (o `DO_APAGAR`), e a republicação reconta
+        # a pessoa 7 pede para apagar: a ocorrência dela sai (o `ERASABLE`), e a republicação reconta
         c.dest.occ = {k: o for k, o in c.dest.occ.items() if o["person_id"] != pessoa(7)}
         c.dest.pessoas = [p for p in c.dest.pessoas if p["person_id"] != pessoa(7)]
         d.republish(restrito, c.dest, {"k_variations": 3}, salt=b"s")
@@ -635,7 +635,7 @@ class Juncao(unittest.TestCase):
 
 class Congelado(unittest.TestCase):
     """A junção de 2026-11-25: a linha de mês de um mês fechado há mais de `congela_mes_dias` dias não se recalcula
-    (a regra do `job.meses_a_publicar`); o mês aberto muda com dado novo."""
+    (a regra do `job.months_to_publish`); o mês aberto muda com dado novo."""
 
     HOJE, DIAS = "2026-10-20", 7  # julho, agosto e setembro fechados há mais de 7 dias; outubro aberto
 
@@ -647,7 +647,7 @@ class Congelado(unittest.TestCase):
         cand = candidato(n, G, "boa_pratica", "nenhum", mes, quem, "sorteio")
         linha = d.apply_classification(c.estado, cand, {"class": "duplicata_de", "target": c.ids[G],
                                                           "reason": "O mesmo ato."}, SAL, EM)
-        c.dest.gravar_ocorrencias_descoberta([linha])
+        c.dest.write_discovery_observations([linha])
 
     def meses(self, c: Cenario) -> dict:
         return {(l["variation_id"], l["month"]): l for l in c.tabela() if l["slice"] == "month"}
@@ -672,7 +672,7 @@ class Congelado(unittest.TestCase):
         self.assertEqual(self.meses(c)[julho]["sampled_occurrences"], 4)
 
     def test_o_mes_fechado_nunca_publicado_sai_calculado(self):
-        """Como o mês nunca publicado do `job.meses_a_publicar`: sem versão de antes, a célula sai calculada (senão a
+        """Como o mês nunca publicado do `job.months_to_publish`: sem versão de antes, a célula sai calculada (senão a
         primeira publicação da tabela esconderia toda janela com mês fechado)."""
         c = self.cenario()
         resumo = c.publicar(3, hoje=self.HOJE, congela_dias=self.DIAS)
@@ -697,12 +697,12 @@ class Forma(unittest.TestCase):
                 d.k_variations({"k_variations": ruim})
 
     def test_as_colunas_sao_as_da_tabela_e_nenhuma_e_de_pessoa(self):
-        self.assertEqual(tp.TABELAS["new_behavior_variation"][0], d.VARIATION_COLUMNS)
-        self.assertEqual(tp.TABELAS["new_behavior_variation"][1], ("new_behavior_id", "variation_id", "slice", "month"))
-        self.assertEqual(tp.TABELAS["new_behavior"][0], d.NEW_BEHAVIOR_COLUMNS)
-        self.assertEqual(tp.TABELAS["new_behavior_observation"][0], d.OBSERVATION_COLUMNS)
-        self.assertIn("new_behavior_variation", tp.DESCOBERTA)
-        self.assertNotIn("new_behavior_variation", tp.DO_APAGAR + tp.TABELAS_CONSULTA + tp.DA_EMPRESA)
+        self.assertEqual(tp.TABLES["new_behavior_variation"][0], d.VARIATION_COLUMNS)
+        self.assertEqual(tp.TABLES["new_behavior_variation"][1], ("new_behavior_id", "variation_id", "slice", "month"))
+        self.assertEqual(tp.TABLES["new_behavior"][0], d.NEW_BEHAVIOR_COLUMNS)
+        self.assertEqual(tp.TABLES["new_behavior_observation"][0], d.OBSERVATION_COLUMNS)
+        self.assertIn("new_behavior_variation", tp.DISCOVERY)
+        self.assertNotIn("new_behavior_variation", tp.ERASABLE + tp.QUERY_TABLES + tp.COMPANY)
         nomes = {c for c, _ in d.VARIATION_COLUMNS}
         for proibida in ("person_id", "conversation_id", "team_id", "team_id_at_time", "event_ref", "event_refs",
                          "day", "area", "evidence", "rationale"):
@@ -722,12 +722,12 @@ class Forma(unittest.TestCase):
     def test_o_dubleh_sqlite_grava_e_le_a_tabela(self):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        dest = sqlite.Adaptador({"arquivo": str(tmp / "d122.db"), "texto_livre": "nao"})
-        dest.preparar()
+        dest = sqlite.Adapter({"file": str(tmp / "d122.db"), "free_text": "no"})
+        dest.prepare()
         c = Cenario(G, CASOS["duas_formas_escondidas"])
-        dest.gravar_ocorrencias_descoberta(c.dest.ocorrencias_descoberta())
+        dest.write_discovery_observations(c.dest.discovery_observations())
         d.publish(dest, c.estado, {}, {"k_variations": 3})
-        lido = dest.descoberta_do_enablement()["new_behavior_variation"]
+        lido = dest.discovery_for_enablement()["new_behavior_variation"]
         c.publicar(3)
         normal = lambda ls: sorted(json.dumps({k: (bool(x) if k == "suppressed" else x) for k, x in l.items()},  # noqa: E731
                                               sort_keys=True) for l in ls)

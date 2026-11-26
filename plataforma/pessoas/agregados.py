@@ -2,8 +2,8 @@
 a person, **with the groups already merged and the cells suppressed** (suppression happens on write, never on screen).
 
 In goes what the individual tables have (`person`, `judged_conversation`, `person_behavior_observation`), as lists
-of dictionaries, and the catalog (`catalogo.carregar`). Out comes `{company_behavior_practice, company_level,
-company_coverage, company_training_focus}`, in the columns of `tabelas_pessoas.TABELAS`. The job writes them (3b wires
+of dictionaries, and the catalog (`catalogo.load`). Out comes `{company_behavior_practice, company_level,
+company_coverage, company_training_focus}`, in the columns of `tabelas_pessoas.TABLES`. The job writes them (3b wires
 it).
 
 The rules (the numbers are starting points, A_CONFIRMAR, panel §8):
@@ -50,122 +50,122 @@ from datetime import date, timedelta
 
 import contrato
 import nivel_observado
-from tabelas_pessoas import TABELAS
+from tabelas_pessoas import TABLES
 
 K = 5
-GATILHOS_ELEGIVEL = 3
-TETO = 10
-CONVERSAS_TAXA = 20
-REAVALIADAS_MIN = 10
-JANELA_DIAS = nivel_observado.WINDOW_DAYS
-MESES_TENDENCIA = 3
-EMPRESA = "empresa"
-OUTROS = "outros_times"
-RECORTES = (EMPRESA, "time")
-ITENS = ("comportamento", "dimensao")
-FAIXAS_NIVEL = ("1", "2_ou_mais", "sem_evidencia")
+MIN_TRIGGERS = 3
+CAP = 10
+RATE_MIN_CONVERSATIONS = 20
+MIN_REASSESSED = 10
+WINDOW_DAYS = nivel_observado.WINDOW_DAYS
+TREND_MONTHS = 3
+COMPANY = "empresa"
+OTHER_TEAMS = "outros_times"
+GROUP_TYPES = (COMPANY, "time")
+ITEM_TYPES = ("comportamento", "dimensao")
+LEVEL_BANDS = ("1", "2_ou_mais", "sem_evidencia")
 # S1-d of 7a: the published reason is a single one for the two protecting suppressions. Publishing `menos_de_k_pessoas`
 # gave the cell a ceiling of 4, and two such cells, in a sum with a remainder of 8, came out exact. The internal ones
 # stay in here only.
-MOTIVOS_SUPRESSAO = ("protecao", "em_calibracao")
-MOTIVOS_INTERNOS = ("menos_de_k_pessoas", "complementar")
-PROTECAO = "protecao"
-MISTA = "mista"  # the window has conversations judged with more than one catalog version: not comparable with another
+SUPPRESSION_REASONS = ("protecao", "em_calibracao")
+INTERNAL_REASONS = ("menos_de_k_pessoas", "complementar")
+PROTECTION = "protecao"
+MIXED = "mista"  # the window has conversations judged with more than one catalog version: not comparable with another
 
-ESQUEMA_FRENTES = "frentes/1"
-TIPOS_FRENTE = ("workshop", "trilha", "champions", "desafio", "tempo_protegido", "acesso")
-ALVOS_FRENTE = ("dimensao", "comportamento", "nenhum")
-SITUACOES_FRENTE = ("planejada", "em_andamento", "concluida", "cancelada")
-CAMPOS_FRENTE = ("frente_id", "tipo", "alvo_tipo", "alvo", "times", "inicio", "fim", "situacao")
+FOCUS_SCHEMA = "frentes/1"
+FOCUS_TYPES = ("workshop", "trilha", "champions", "desafio", "tempo_protegido", "acesso")
+FOCUS_TARGETS = ("dimensao", "comportamento", "nenhum")
+FOCUS_STATUSES = ("planejada", "em_andamento", "concluida", "cancelada")
+FOCUS_FIELDS = ("frente_id", "tipo", "alvo_tipo", "alvo", "times", "inicio", "fim", "situacao")
 _ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
-_MES = re.compile(r"(\d{4})-(\d{2})(?:-(\d{2}))?")
+_MONTH = re.compile(r"(\d{4})-(\d{2})(?:-(\d{2}))?")
 
 
-def fim_do_mes(mes_ref) -> date:
+def month_end(month) -> date:
     """The last day of the month of `AAAA-MM` or of `AAAA-MM-DD` (which must be the last day). Otherwise,
     ValueError."""
-    m = _MES.fullmatch(str(mes_ref))
+    m = _MONTH.fullmatch(str(month))
     if not m or not 1 <= int(m.group(2)) <= 12:
         raise ValueError("mes_ref deve ser AAAA-MM ou o último dia do mês")
-    a, me = int(m.group(1)), int(m.group(2))
-    fim = date(a, me, calendar.monthrange(a, me)[1])
-    if m.group(3) and int(m.group(3)) != fim.day:
+    a, mo = int(m.group(1)), int(m.group(2))
+    end = date(a, mo, calendar.monthrange(a, mo)[1])
+    if m.group(3) and int(m.group(3)) != end.day:
         raise ValueError("mes_ref deve ser AAAA-MM ou o último dia do mês")
-    return fim
+    return end
 
 
-def meses_antes(fim: date, n: int) -> date:
+def months_before(end: date, n: int) -> date:
     """The last day of the month `n` months before that of `fim`."""
-    total = fim.year * 12 + fim.month - 1 - n
+    total = end.year * 12 + end.month - 1 - n
     a, m = divmod(total, 12)
     return date(a, m + 1, calendar.monthrange(a, m + 1)[1])
 
 
-def faixa(n: int) -> str:
+def band(n: int) -> str:
     """R5: the people count as text; below 20, only the band."""
     if n >= 20:
         return str(n)
     return "10-19" if n >= 10 else "5-9" if n >= K else "<5"
 
 
-def pontos(num: int, den: int) -> int | None:
+def points(num: int, den: int) -> int | None:
     """The ratio in whole percentage points, rounded half up; null without a denominator."""
     return (200 * num + den) // (2 * den) if den else None
 
 
-def _dia(v) -> date:
+def _day(v) -> date:
     return date.fromisoformat(str(v)[:10])
 
 
-def grupos(pessoas: list[dict]) -> dict[str, str]:
+def groups(people: list[dict]) -> dict[str, str]:
     """{person_id: grupo} by rules R1 and R2. The group is the `team_id` of the visible team, or `outros_times`."""
-    por_time: dict = {}
-    for p in pessoas:
-        por_time.setdefault(p.get("team_id"), []).append(p["person_id"])
-    visiveis = {t: ids for t, ids in por_time.items() if t not in (None, OUTROS) and len(ids) >= K}
-    outros = [i for t, ids in por_time.items() if t not in visiveis for i in ids]
-    while 0 < len(outros) < K and visiveis:
-        menor = min(visiveis, key=lambda t: (len(visiveis[t]), t))
-        outros += visiveis.pop(menor)
-    g = {i: t for t, ids in visiveis.items() for i in ids}
-    g.update({i: OUTROS for i in outros})
+    by_team: dict = {}
+    for p in people:
+        by_team.setdefault(p.get("team_id"), []).append(p["person_id"])
+    visible = {t: ids for t, ids in by_team.items() if t not in (None, OTHER_TEAMS) and len(ids) >= K}
+    others = [i for t, ids in by_team.items() if t not in visible for i in ids]
+    while 0 < len(others) < K and visible:
+        smallest = min(visible, key=lambda t: (len(visible[t]), t))
+        others += visible.pop(smallest)
+    g = {i: t for t, ids in visible.items() for i in ids}
+    g.update({i: OTHER_TEAMS for i in others})
     return g
 
 
-def _ordem_dos_grupos(nomes) -> list[str]:
+def _group_order(names) -> list[str]:
     """The teams in alphabetical order, with `outros_times` at the end (never a ranking)."""
-    return sorted(n for n in set(nomes) if n != OUTROS) + ([OUTROS] if OUTROS in nomes else [])
+    return sorted(n for n in set(names) if n != OTHER_TEAMS) + ([OTHER_TEAMS] if OTHER_TEAMS in names else [])
 
 
-def _recortes(g: dict[str, str]) -> list[tuple[str, str, list[str]]]:
+def _group_slices(g: dict[str, str]) -> list[tuple[str, str, list[str]]]:
     """[(recorte, grupo, pessoas)]: the whole company and each group of the `time` slice."""
-    saida = [(EMPRESA, EMPRESA, sorted(g))]
-    for nome in _ordem_dos_grupos(g.values()):
-        saida.append(("time", nome, sorted(p for p, x in g.items() if x == nome)))
-    return saida
+    out = [(COMPANY, COMPANY, sorted(g))]
+    for name in _group_order(g.values()):
+        out.append(("time", name, sorted(p for p, x in g.items() if x == name)))
+    return out
 
 
-def _na_janela(dia, inicio: date, fim: date) -> bool:
-    return inicio <= _dia(dia) <= fim
+def _in_window(day, start: date, end: date) -> bool:
+    return start <= _day(day) <= end
 
 
-def versao_da_janela(conversas, catalogo, inicio: date, fim: date) -> str | None:
+def window_version(conversations, catalog, start: date, end: date) -> str | None:
     """The window's label: the catalog version its conversations were judged with, or `mista` when there is more than
     one (audit 0.12.2, pessoas-7). With no judged conversation in the window, today's catalog version."""
-    vistas = {c["catalog_version"] for c in conversas
-              if c.get("catalog_version") and _na_janela(c["day"], inicio, fim)}
-    if len(vistas) > 1:
-        return MISTA
-    return vistas.pop() if vistas else (catalogo[0]["catalog_version"] if catalogo else None)
+    seen = {c["catalog_version"] for c in conversations
+              if c.get("catalog_version") and _in_window(c["day"], start, end)}
+    if len(seen) > 1:
+        return MIXED
+    return seen.pop() if seen else (catalog[0]["catalog_version"] if catalog else None)
 
 
-def _complementar(times: list[dict], empresa: dict | None, peso, oculta, ocultar, minimo: int = K,
-                  parceiro=lambda l: True, ordem=lambda l: l["group_code"], pessoas=None) -> None:
+def _complement(teams: list[dict], company: dict | None, weight, hidden, hide, minimum: int = K,
+                  partner=lambda l: True, order=lambda l: l["group_code"], people=None) -> None:
     """S1 of 7a in 3c: complementary suppression within an item (or a band). The `empresa` slice is the sum of the
     groups, so a group's hidden cell would come out by difference. If there is a hidden cell among the `times`, the
-    visible ones with the smallest `peso` are hidden too (on a tie, the first by group name) until the hidden ones add
-    up to `minimo` or more and are at least two; with no visible one to hide along, the `empresa` one is hidden.
-    `peso(l)` is the count of people behind the cell; `oculta(l)` says whether it is hidden; `ocultar(l)` hides it
+    visible ones with the smallest `weight` are hidden too (on a tie, the first by group name) until the hidden ones add
+    up to `minimum` or more and are at least two; with no visible one to hide along, the `empresa` one is hidden.
+    `weight(l)` is the count of people behind the cell; `hidden(l)` says whether it is hidden; `hide(l)` hides it
     with the reason `complementar`; `parceiro(l)` says whether the visible one can be hidden along (in the level, a
     band with zero people never is: it stays in view and protects nothing). `ordem(l)` breaks ties (the group name;
     another table without a person that reuses the rule passes its own key).
@@ -174,199 +174,199 @@ def _complementar(times: list[dict], empresa: dict | None, peso, oculta, ocultar
     person is in only one group, and in only one band), and the sum of the weights already counts distinct people.
     Whoever reuses the rule with cells that share people (the forms and months of the shadow behaviors) passes
     `pessoas(l)`, the set of the cell's people, and the count becomes that of the union."""
-    escondidas = [l for l in times if oculta(l)]
-    if not escondidas:
+    hidden_cells = [l for l in teams if hidden(l)]
+    if not hidden_cells:
         return
-    visiveis = sorted((l for l in times if not oculta(l) and parceiro(l)), key=lambda l: (peso(l), ordem(l)))
+    visible = sorted((l for l in teams if not hidden(l) and partner(l)), key=lambda l: (weight(l), order(l)))
 
-    def poucas() -> bool:
-        if pessoas is None:
-            return sum(peso(l) for l in escondidas) < minimo
-        return len(set().union(*(pessoas(l) for l in escondidas))) < minimo
+    def too_few() -> bool:
+        if people is None:
+            return sum(weight(l) for l in hidden_cells) < minimum
+        return len(set().union(*(people(l) for l in hidden_cells))) < minimum
 
-    while poucas() or len(escondidas) < 2:
-        if not visiveis:
-            if empresa is not None and not oculta(empresa):
-                ocultar(empresa)
+    while too_few() or len(hidden_cells) < 2:
+        if not visible:
+            if company is not None and not hidden(company):
+                hide(company)
             return
-        l = visiveis.pop(0)
-        ocultar(l)
-        escondidas.append(l)
+        l = visible.pop(0)
+        hide(l)
+        hidden_cells.append(l)
 
 
-def _pratica(recortes, ocorrencias, catalogo, inicio, fim, base) -> list[dict]:
-    gat: dict = {}  # (pessoa, behavior) → [(dia, conversa, behavior, n, praticou)]
-    conduzidas: dict = {}  # (pessoa, behavior) → how many
-    for o in ocorrencias:
-        if not _na_janela(o["day"], inicio, fim):
+def _practice(slices, observations, catalog, start, end, base) -> list[dict]:
+    triggers: dict = {}  # (pessoa, behavior) → [(dia, conversa, behavior, n, praticou)]
+    guided_counts: dict = {}  # (pessoa, behavior) → how many
+    for o in observations:
+        if not _in_window(o["day"], start, end):
             continue
-        chave = (o["person_id"], o["behavior"])
+        key = (o["person_id"], o["behavior"])
         if o.get("guided"):
-            conduzidas[chave] = conduzidas.get(chave, 0) + 1
+            guided_counts[key] = guided_counts.get(key, 0) + 1
         elif o["verdict"] in ("practiced", "missed"):
-            gat.setdefault(chave, []).append((str(o["day"])[:10], o["conversation_id"], o["behavior"], int(o["n"]),
+            triggers.setdefault(key, []).append((str(o["day"])[:10], o["conversation_id"], o["behavior"], int(o["n"]),
                                               o["verdict"] == "practiced"))
-    itens = [("comportamento", c["name"], [c["name"]] if c["status"] == "medido" else [], c["status"], [c["name"]])
-             for c in catalogo]
+    items = [("comportamento", c["name"], [c["name"]] if c["status"] == "medido" else [], c["status"], [c["name"]])
+             for c in catalog]
     for d in contrato.DIMENSIONS:
-        dela = [c["name"] for c in catalogo if c["dimension"] == d]
-        medidos = [c["name"] for c in catalogo if c["dimension"] == d and c["status"] == "medido"]
-        itens.append(("dimensao", d, medidos, "medido" if medidos else "em_calibracao", dela))
-    linhas = []
-    for recorte, grupo, pessoas in recortes:
-        for item_tipo, item, medidos, estado, todos in itens:
-            linha = {**base, "group_type": recorte, "group_code": grupo, "item_type": item_tipo, "item": item,
-                     "measurement_status": estado, "eligible_people": None, "practicing_people": None,
+        of_dimension = [c["name"] for c in catalog if c["dimension"] == d]
+        measured = [c["name"] for c in catalog if c["dimension"] == d and c["status"] == "medido"]
+        items.append(("dimensao", d, measured, "medido" if measured else "em_calibracao", of_dimension))
+    rows = []
+    for group_type, group, people in slices:
+        for item_type, item, measured, status, all_names in items:
+            row = {**base, "group_type": group_type, "group_code": group, "item_type": item_type, "item": item,
+                     "measurement_status": status, "eligible_people": None, "practicing_people": None,
                      "practice_rate": None, "capped_triggers": None, "capped_practiced": None, "guided": None,
                      "suppressed": True, "suppression_reason": None}
-            if not medidos:
-                linha["suppression_reason"] = "em_calibracao"
-                linhas.append(linha)
+            if not measured:
+                row["suppression_reason"] = "em_calibracao"
+                rows.append(row)
                 continue
-            elegiveis = praticam = gt = pt = 0
-            conversas = set()
-            for p in pessoas:
-                ls = sorted(x for b in medidos for x in gat.get((p, b), ()))
-                if len(ls) >= GATILHOS_ELEGIVEL:
-                    elegiveis += 1
-                    praticam += 3 * sum(1 for x in ls if x[4]) >= 2 * len(ls)
-                ultimos = ls[-TETO:]
-                gt += len(ultimos)
-                pt += sum(1 for x in ultimos if x[4])
-                conversas.update(x[1] for x in ultimos)
-            linha["_peso"] = elegiveis
-            if elegiveis < K:
-                linha["suppression_reason"] = "menos_de_k_pessoas"
-                linhas.append(linha)
+            eligible = practicing = gt = pt = 0
+            conversations = set()
+            for p in people:
+                ls = sorted(x for b in measured for x in triggers.get((p, b), ()))
+                if len(ls) >= MIN_TRIGGERS:
+                    eligible += 1
+                    practicing += 3 * sum(1 for x in ls if x[4]) >= 2 * len(ls)
+                latest = ls[-CAP:]
+                gt += len(latest)
+                pt += sum(1 for x in latest if x[4])
+                conversations.update(x[1] for x in latest)
+            row["_peso"] = eligible
+            if eligible < K:
+                row["suppression_reason"] = "menos_de_k_pessoas"
+                rows.append(row)
                 continue
-            linha.update(suppressed=False, eligible_people=faixa(elegiveis), practicing_people=faixa(praticam),
-                         practice_rate=pontos(praticam, elegiveis),
-                         guided=sum(conduzidas.get((p, b), 0) for p in pessoas for b in todos))
-            if len(conversas) >= CONVERSAS_TAXA:
-                linha.update(capped_triggers=gt, capped_practiced=pt)
-            linhas.append(linha)
+            row.update(suppressed=False, eligible_people=band(eligible), practicing_people=band(practicing),
+                         practice_rate=points(practicing, eligible),
+                         guided=sum(guided_counts.get((p, b), 0) for p in people for b in all_names))
+            if len(conversations) >= RATE_MIN_CONVERSATIONS:
+                row.update(capped_triggers=gt, capped_practiced=pt)
+            rows.append(row)
 
-    def ocultar(l: dict) -> None:
+    def hide(l: dict) -> None:
         l.update(suppressed=True, suppression_reason="complementar", eligible_people=None, practicing_people=None,
                  practice_rate=None, capped_triggers=None, capped_practiced=None, guided=None)
 
-    for item_tipo, item, medidos, _, _ in itens:
-        if not medidos:
+    for item_type, item, measured, _, _ in items:
+        if not measured:
             continue
-        do_item = [l for l in linhas if (l["item_type"], l["item"]) == (item_tipo, item)]
-        _complementar([l for l in do_item if l["group_type"] != EMPRESA],
-                      next((l for l in do_item if l["group_type"] == EMPRESA), None),
-                      lambda l: l["_peso"], lambda l: l["suppressed"], ocultar)
-    return linhas
+        of_item = [l for l in rows if (l["item_type"], l["item"]) == (item_type, item)]
+        _complement([l for l in of_item if l["group_type"] != COMPANY],
+                      next((l for l in of_item if l["group_type"] == COMPANY), None),
+                      lambda l: l["_peso"], lambda l: l["suppressed"], hide)
+    return rows
 
 
-def _cobertura(recortes, conversas, ocorrencias, inicio, fim, base) -> list[dict]:
-    linhas = []
-    for recorte, grupo, pessoas in recortes:
-        dele = set(pessoas)
-        cs = [c for c in conversas if c["person_id"] in dele and _na_janela(c["day"], inicio, fim)]
-        linha = {**base, "group_type": recorte, "group_code": grupo, "people_in_roster": None,
+def _coverage(slices, conversations, observations, start, end, base) -> list[dict]:
+    rows = []
+    for group_type, group, people in slices:
+        of_group = set(people)
+        cs = [c for c in conversations if c["person_id"] in of_group and _in_window(c["day"], start, end)]
+        row = {**base, "group_type": group_type, "group_code": group, "people_in_roster": None,
                  "people_observed": None, "judged_coverage": None, "unreliable": None, "sources": None,
-                 "guided": None, "suppressed": len(pessoas) < K, "_peso": len(pessoas)}
-        if not linha["suppressed"]:
-            os_ = [o for o in ocorrencias if o["person_id"] in dele and _na_janela(o["day"], inicio, fim)]
-            linha.update(
-                people_in_roster=faixa(len(pessoas)) if recorte == EMPRESA else None,
-                people_observed=faixa(len({c["person_id"] for c in cs})),
+                 "guided": None, "suppressed": len(people) < K, "_peso": len(people)}
+        if not row["suppressed"]:
+            obs = [o for o in observations if o["person_id"] in of_group and _in_window(o["day"], start, end)]
+            row.update(
+                people_in_roster=band(len(people)) if group_type == COMPANY else None,
+                people_observed=band(len({c["person_id"] for c in cs})),
                 _observadas=len({c["person_id"] for c in cs}),
-                judged_coverage=pontos(sum(1 for c in cs if c["status"] == "julgada"), len(cs)),
-                unreliable=pontos(sum(1 for c in cs if c["status"] == "nao_confiavel"), len(cs)),
+                judged_coverage=points(sum(1 for c in cs if c["status"] == "julgada"), len(cs)),
+                unreliable=points(sum(1 for c in cs if c["status"] == "nao_confiavel"), len(cs)),
                 sources=",".join(sorted({c["source_type"] for c in cs if c.get("source_type")})),
                 # the ratio, not the count (V-1 of 7a: the occurrence count is a scoreboard, and was an exact number)
-                guided=pontos(sum(1 for o in os_ if o.get("guided")), len(os_)))
-        linhas.append(linha)
+                guided=points(sum(1 for o in obs if o.get("guided")), len(obs)))
+        rows.append(row)
 
-    def ocultar(l: dict) -> None:
+    def hide(l: dict) -> None:
         l.update(suppressed=True, people_in_roster=None, people_observed=None, judged_coverage=None,
                  unreliable=None, sources=None, guided=None)
 
-    _complementar([l for l in linhas if l["group_type"] != EMPRESA],
-                  next((l for l in linhas if l["group_type"] == EMPRESA), None),
-                  lambda l: l["_peso"], lambda l: l["suppressed"], ocultar)
+    _complement([l for l in rows if l["group_type"] != COMPANY],
+                  next((l for l in rows if l["group_type"] == COMPANY), None),
+                  lambda l: l["_peso"], lambda l: l["suppressed"], hide)
 
     # phase 7: the metrics that come from conversations (the ratios, the sources and the guided ones) belong to those
     # who conversed; k applies to the observed people, not to those in the roster. With fewer than `K` observed, the
     # row stays (the roster and the band of the observed), but the metrics come out with no value, with the
     # complementary suppression among groups by the observed
-    for l in linhas:
+    for l in rows:
         l["_metricas_ocultas"] = l["suppressed"] or l.get("_observadas", 0) < K
 
-    def sem_metricas(l: dict) -> None:
+    def without_metrics(l: dict) -> None:
         l.update(_metricas_ocultas=True, judged_coverage=None, unreliable=None, sources=None, guided=None)
 
-    for l in linhas:
+    for l in rows:
         if l["_metricas_ocultas"]:
-            sem_metricas(l)
-    _complementar([l for l in linhas if l["group_type"] != EMPRESA],
-                  next((l for l in linhas if l["group_type"] == EMPRESA), None),
-                  lambda l: l.get("_observadas", 0), lambda l: l["_metricas_ocultas"], sem_metricas)
-    return linhas
+            without_metrics(l)
+    _complement([l for l in rows if l["group_type"] != COMPANY],
+                  next((l for l in rows if l["group_type"] == COMPANY), None),
+                  lambda l: l.get("_observadas", 0), lambda l: l["_metricas_ocultas"], without_metrics)
+    return rows
 
 
-def faixa_de_nivel(resultado: dict) -> str:
-    v = nivel_observado.value_for_promotion(resultado)
+def level_band(result: dict) -> str:
+    v = nivel_observado.value_for_promotion(result)
     return "sem_evidencia" if v is None else "1" if v == 1 else "2_ou_mais"
 
 
-def _faixas(pessoas, ocorrencias, conversas, catalogo, em: date) -> dict[str, str]:
-    por_o, por_c = {p: [] for p in pessoas}, {p: [] for p in pessoas}
-    for o in ocorrencias:
-        if o["person_id"] in por_o:
-            por_o[o["person_id"]].append(o)
-    for c in conversas:
-        if c["person_id"] in por_c:
-            por_c[c["person_id"]].append(c)
-    return {p: faixa_de_nivel(nivel_observado.compute(por_o[p], catalogo, em.isoformat(), conversations=por_c[p]))
-            for p in pessoas}
+def _bands(people, observations, conversations, catalog, as_of: date) -> dict[str, str]:
+    by_o, by_c = {p: [] for p in people}, {p: [] for p in people}
+    for o in observations:
+        if o["person_id"] in by_o:
+            by_o[o["person_id"]].append(o)
+    for c in conversations:
+        if c["person_id"] in by_c:
+            by_c[c["person_id"]].append(c)
+    return {p: level_band(nivel_observado.compute(by_o[p], catalog, as_of.isoformat(), conversations=by_c[p]))
+            for p in people}
 
 
-def _nivel(recortes, ocorrencias, conversas, catalogo, fim, base) -> list[dict]:
-    todas = recortes[0][2]
-    agora = _faixas(todas, ocorrencias, conversas, catalogo, fim)
-    antes = _faixas(todas, ocorrencias, conversas, catalogo, meses_antes(fim, MESES_TENDENCIA))
+def _level(slices, observations, conversations, catalog, end, base) -> list[dict]:
+    everyone = slices[0][2]
+    now = _bands(everyone, observations, conversations, catalog, end)
+    before = _bands(everyone, observations, conversations, catalog, months_before(end, TREND_MONTHS))
     # the movement belongs to the group (the same in the three bands): null with fewer than 10 reassessed, and with the
     # complementary suppression among groups, so a null group's movement does not come out by difference with the company
     movs = []
-    for recorte, grupo, pessoas in recortes:
-        reav = [p for p in pessoas if agora[p] != "sem_evidencia" and antes[p] != "sem_evidencia"]
-        subiram = sum(1 for p in reav if antes[p] == "1" and agora[p] == "2_ou_mais")
-        mov = {"group_type": recorte, "group_code": grupo, "_peso": len(reav), "reassessed_quarter": None,
+    for group_type, group, people in slices:
+        reassessed = [p for p in people if now[p] != "sem_evidencia" and before[p] != "sem_evidencia"]
+        moved_up = sum(1 for p in reassessed if before[p] == "1" and now[p] == "2_ou_mais")
+        mov = {"group_type": group_type, "group_code": group, "_peso": len(reassessed), "reassessed_quarter": None,
                "moved_up_quarter": None}
-        if len(reav) >= REAVALIADAS_MIN:
-            mov.update(reassessed_quarter=faixa(len(reav)), moved_up_quarter=pontos(subiram, len(reav)))
+        if len(reassessed) >= MIN_REASSESSED:
+            mov.update(reassessed_quarter=band(len(reassessed)), moved_up_quarter=points(moved_up, len(reassessed)))
         movs.append(mov)
-    _complementar([m for m in movs if m["group_type"] != EMPRESA], movs[0], lambda m: m["_peso"],
+    _complement([m for m in movs if m["group_type"] != COMPANY], movs[0], lambda m: m["_peso"],
                   lambda m: m["moved_up_quarter"] is None,
                   lambda m: m.update(reassessed_quarter=None, moved_up_quarter=None),
-                  minimo=REAVALIADAS_MIN)
-    linhas = []
-    for (recorte, grupo, pessoas), mov in zip(recortes, movs):
-        for f in FAIXAS_NIVEL:
-            n = sum(1 for p in pessoas if agora[p] == f)
+                  minimum=MIN_REASSESSED)
+    rows = []
+    for (group_type, group, people), mov in zip(slices, movs):
+        for f in LEVEL_BANDS:
+            n = sum(1 for p in people if now[p] == f)
             # an empty band stays in view ("0"): "nobody is here" is a fact about the whole group, not a small group
-            mostra = n == 0 or n >= K
-            linhas.append({**base, "group_type": recorte, "group_code": grupo, "level_band": f,
-                           "people": ("0" if n == 0 else faixa(n)) if mostra else None,
+            shows = n == 0 or n >= K
+            rows.append({**base, "group_type": group_type, "group_code": group, "level_band": f,
+                           "people": ("0" if n == 0 else band(n)) if shows else None,
                            "reassessed_quarter": mov["reassessed_quarter"],
-                           "moved_up_quarter": mov["moved_up_quarter"], "suppressed": not mostra,
-                           "suppression_reason": None if mostra else "menos_de_k_pessoas",
+                           "moved_up_quarter": mov["moved_up_quarter"], "suppressed": not shows,
+                           "suppression_reason": None if shows else "menos_de_k_pessoas",
                            "rule_version": nivel_observado.RULE_VERSION, "_peso": n})
 
-    def ocultar(l: dict) -> None:
+    def hide(l: dict) -> None:
         l.update(suppressed=True, suppression_reason="complementar", people=None)
 
-    def peso(l):
+    def weight(l):
         return l["_peso"]
 
-    def oculta(l):
+    def hidden(l):
         return l["suppressed"]
 
-    def com_gente(l):
+    def has_people(l):
         return l["_peso"] > 0
 
     # Suppression in both directions, repeated until nothing changes (S1-c of 7a, round 3): each step can open a path
@@ -374,130 +374,130 @@ def _nivel(recortes, ocorrencias, conversas, catalogo, fim, base) -> list[dict]:
     # out by difference.
     # the column partner needs another band with people in its group: the only one with people equals the group total,
     # would come back through the row sum and would leave the column unprotected
-    com_gente_no_grupo: dict = {}
-    for l in linhas:
-        if com_gente(l):
-            chave = (l["group_type"], l["group_code"])
-            com_gente_no_grupo[chave] = com_gente_no_grupo.get(chave, 0) + 1
+    with_people_in_group: dict = {}
+    for l in rows:
+        if has_people(l):
+            key = (l["group_type"], l["group_code"])
+            with_people_in_group[key] = with_people_in_group.get(key, 0) + 1
 
-    def parceira_da_coluna(l) -> bool:
-        return com_gente(l) and com_gente_no_grupo[(l["group_type"], l["group_code"])] >= 2
+    def column_partner(l) -> bool:
+        return has_people(l) and with_people_in_group[(l["group_type"], l["group_code"])] >= 2
 
-    def passo() -> int:
-        antes_ = sum(1 for l in linhas if oculta(l))
-        for f in FAIXAS_NIVEL:
+    def step() -> int:
+        hidden_before = sum(1 for l in rows if hidden(l))
+        for f in LEVEL_BANDS:
             # the column: in each band, among the groups, with the company as the total
-            da_faixa = [l for l in linhas if l["level_band"] == f]
-            emp = next((l for l in da_faixa if l["group_type"] == EMPRESA), None)
-            times = [l for l in da_faixa if l["group_type"] != EMPRESA]
-            _complementar(times, emp, peso, oculta, ocultar, parceiro=parceira_da_coluna)
+            of_band = [l for l in rows if l["level_band"] == f]
+            company_row = next((l for l in of_band if l["group_type"] == COMPANY), None)
+            teams = [l for l in of_band if l["group_type"] != COMPANY]
+            _complement(teams, company_row, weight, hidden, hide, partner=column_partner)
             # S1-b (round 2): the company's hidden band does not come back through the sum of the teams; with no hidden
             # team in it, its smallest visible team is hidden along (on a tie, the first by name)
-            if emp is not None and oculta(emp) and not any(oculta(l) and com_gente(l) for l in times):
-                visiveis = sorted((l for l in times if parceira_da_coluna(l)),
-                                  key=lambda l: (peso(l), l["group_code"]))
-                if visiveis:
-                    ocultar(visiveis[0])
-        for recorte, grupo, _ in recortes:
+            if company_row is not None and hidden(company_row) and not any(hidden(l) and has_people(l) for l in teams):
+                visible = sorted((l for l in teams if column_partner(l)),
+                                  key=lambda l: (weight(l), l["group_code"]))
+                if visible:
+                    hide(visible[0])
+        for group_type, group, _ in slices:
             # the row: a group's bands add up to the group (the total comes out in `people_in_roster`, in the company,
             # and in `people_observed`, when everyone conversed)
-            _complementar([l for l in linhas if (l["group_type"], l["group_code"]) == (recorte, grupo)], None, peso,
-                          oculta, ocultar, parceiro=com_gente)
-        return sum(1 for l in linhas if oculta(l)) - antes_
+            _complement([l for l in rows if (l["group_type"], l["group_code"]) == (group_type, group)], None, weight,
+                          hidden, hide, partner=has_people)
+        return sum(1 for l in rows if hidden(l)) - hidden_before
 
-    while passo():
+    while step():
         pass
-    return linhas
+    return rows
 
 
-def faixa_larga(n: int) -> str:
+def wide_band(n: int) -> str:
     """S1-c (reinforcement): the total of a group with a hidden level band does not come out exact; from 20 on, the
     tens range."""
     if n < 20:
-        return faixa(n)
+        return band(n)
     return f"{n // 10 * 10}-{n // 10 * 10 + 9}"
 
 
-def _observadas_em_faixa(cobertura: list[dict], nivel: list[dict]) -> None:
-    """The `people_observed` of a group with some hidden level band comes out in `faixa_larga`."""
-    com_escondida = {(l["group_type"], l["group_code"]) for l in nivel if l["suppressed"]}
-    for l in cobertura:
-        if (l["group_type"], l["group_code"]) in com_escondida and l["people_observed"] is not None:
-            l["people_observed"] = faixa_larga(l["_observadas"])
+def _observed_as_band(coverage: list[dict], level: list[dict]) -> None:
+    """The `people_observed` of a group with some hidden level band comes out in `wide_band`."""
+    with_hidden = {(l["group_type"], l["group_code"]) for l in level if l["suppressed"]}
+    for l in coverage:
+        if (l["group_type"], l["group_code"]) in with_hidden and l["people_observed"] is not None:
+            l["people_observed"] = wide_band(l["_observadas"])
 
 
-def ler_frentes(config, catalogo) -> tuple[list[dict], int]:
+def read_focus(config, catalog) -> tuple[list[dict], int]:
     """(valid fronts, how many rejected) from a `frentes/1`: {"esquema", "frentes": [{frente_id, tipo, alvo_tipo,
     alvo, times, inicio, fim, situacao}]}. A front with a field outside the list, or with a value outside the format,
     is dropped whole (without a person: neither participant nor facilitator)."""
-    if not isinstance(config, dict) or config.get("esquema") != ESQUEMA_FRENTES \
+    if not isinstance(config, dict) or config.get("esquema") != FOCUS_SCHEMA \
             or not isinstance(config.get("frentes"), list) or set(config) - {"esquema", "frentes"}:
-        raise ValueError(f"as frentes devem ser um `{ESQUEMA_FRENTES}`")
-    nomes = {c["name"] for c in catalogo}
-    validas, recusadas, vistos = [], 0, set()
+        raise ValueError(f"as frentes devem ser um `{FOCUS_SCHEMA}`")
+    names = {c["name"] for c in catalog}
+    valid, rejected, seen_ids = [], 0, set()
     for f in config["frentes"]:
-        if _frente_ok(f, nomes) and f["frente_id"] not in vistos:
-            vistos.add(f["frente_id"])
-            validas.append(f)
+        if _focus_ok(f, names) and f["frente_id"] not in seen_ids:
+            seen_ids.add(f["frente_id"])
+            valid.append(f)
         else:
-            recusadas += 1
-    return validas, recusadas
+            rejected += 1
+    return valid, rejected
 
 
-def _frente_ok(f, nomes) -> bool:
-    if not isinstance(f, dict) or set(f) != set(CAMPOS_FRENTE):
+def _focus_ok(f, names) -> bool:
+    if not isinstance(f, dict) or set(f) != set(FOCUS_FIELDS):
         return False
     try:
-        inicio, fim = date.fromisoformat(f["inicio"]), date.fromisoformat(f["fim"])
+        start, end = date.fromisoformat(f["inicio"]), date.fromisoformat(f["fim"])
     except (TypeError, ValueError):
         return False
-    alvo_ok = {"dimensao": f["alvo"] in contrato.DIMENSIONS, "comportamento": f["alvo"] in nomes,
+    target_ok = {"dimensao": f["alvo"] in contrato.DIMENSIONS, "comportamento": f["alvo"] in names,
                "nenhum": f["alvo"] is None}.get(f["alvo_tipo"], False)
-    times = f["times"]
-    return (isinstance(f["frente_id"], str) and bool(_ID.fullmatch(f["frente_id"])) and f["tipo"] in TIPOS_FRENTE
-            and alvo_ok and f["situacao"] in SITUACOES_FRENTE and inicio <= fim
-            and isinstance(times, list) and bool(times) and len(set(map(str, times))) == len(times)
-            and all(isinstance(t, str) and _ID.fullmatch(t) for t in times))
+    teams = f["times"]
+    return (isinstance(f["frente_id"], str) and bool(_ID.fullmatch(f["frente_id"])) and f["tipo"] in FOCUS_TYPES
+            and target_ok and f["situacao"] in FOCUS_STATUSES and start <= end
+            and isinstance(teams, list) and bool(teams) and len(set(map(str, teams))) == len(teams)
+            and all(isinstance(t, str) and _ID.fullmatch(t) for t in teams))
 
 
-def _frentes(frentes, origem, gravado_em) -> list[dict]:
+def focus_rows(focus, origin, written_at) -> list[dict]:
     return [{"focus_id": f["frente_id"], "team_id": t, "focus_type": f["tipo"], "target_type": f["alvo_tipo"],
              "target": f["alvo"], "starts_on": f["inicio"], "ends_on": f["fim"], "status": f["situacao"],
-             "origin": origem, "written_at": gravado_em}
-            for f in sorted(frentes, key=lambda f: f["frente_id"]) for t in sorted(f["times"])]
+             "origin": origin, "written_at": written_at}
+            for f in sorted(focus, key=lambda f: f["frente_id"]) for t in sorted(f["times"])]
 
 
-def calcular(individuais: dict[str, list[dict]], catalogo: list[dict], mes_ref, gravado_em: str,
-             frentes: list[dict] = (), origem_frentes: str | None = None,
-             motivos_internos: bool = False) -> dict[str, list[dict]]:
-    """The four company tables at `mes_ref`. `individuais` has `person`, `judged_conversation` and
-    `person_behavior_observation`; `frentes` come from `ler_frentes`. The suppression reason comes out as `protecao`
+def compute(individual: dict[str, list[dict]], catalog: list[dict], month, written_at: str,
+             focus: list[dict] = (), focus_origin: str | None = None,
+             internal_reasons: bool = False) -> dict[str, list[dict]]:
+    """The four company tables at `month`. `individual` has `person`, `judged_conversation` and
+    `person_behavior_observation`; `frentes` come from `read_focus`. The suppression reason comes out as `protecao`
     (S1-d); `motivos_internos` only serves the tests, to see which rule hid the cell, and the job never passes it."""
-    fim = fim_do_mes(mes_ref)
-    inicio = fim - timedelta(days=JANELA_DIAS)
+    end = month_end(month)
+    start = end - timedelta(days=WINDOW_DAYS)
     # R2 of 7a (3b), no consent since 2026-11-25: counts those in `person`; whoever asked for deletion no longer has a
     # row there (deletion removes the person from all individual tables), and occurrences and conversations without a
     # person are left out
-    pessoas = list(individuais.get("person", []))
-    g = grupos(pessoas)
-    ocorrencias = [o for o in individuais.get("person_behavior_observation", []) if o["person_id"] in g]
-    conversas = [c for c in individuais.get("judged_conversation", []) if c["person_id"] in g]
-    rec = _recortes(g)
-    versao = versao_da_janela(conversas, catalogo, inicio, fim)
-    base = {"month": fim.isoformat(), "written_at": gravado_em}
-    tabelas = {
-        "company_behavior_practice": _pratica(rec, ocorrencias, catalogo, inicio, fim,
-                                              {**base, "window_start": inicio.isoformat(), "catalog_version": versao}),
-        "company_level": _nivel(rec, ocorrencias, conversas, catalogo, fim, base),
-        "company_coverage": _cobertura(rec, conversas, ocorrencias, inicio, fim,
-                                       {**base, "window_start": inicio.isoformat()}),
-        "company_training_focus": _frentes(frentes, origem_frentes, gravado_em),
+    people = list(individual.get("person", []))
+    g = groups(people)
+    observations = [o for o in individual.get("person_behavior_observation", []) if o["person_id"] in g]
+    conversations = [c for c in individual.get("judged_conversation", []) if c["person_id"] in g]
+    slices = _group_slices(g)
+    version = window_version(conversations, catalog, start, end)
+    base = {"month": end.isoformat(), "written_at": written_at}
+    tables = {
+        "company_behavior_practice": _practice(slices, observations, catalog, start, end,
+                                              {**base, "window_start": start.isoformat(), "catalog_version": version}),
+        "company_level": _level(slices, observations, conversations, catalog, end, base),
+        "company_coverage": _coverage(slices, conversations, observations, start, end,
+                                       {**base, "window_start": start.isoformat()}),
+        "company_training_focus": focus_rows(focus, focus_origin, written_at),
     }
-    _observadas_em_faixa(tabelas["company_coverage"], tabelas["company_level"])
-    if not motivos_internos:
-        for linhas in tabelas.values():
-            for l in linhas:
-                if l.get("suppression_reason") in MOTIVOS_INTERNOS:
-                    l["suppression_reason"] = PROTECAO
+    _observed_as_band(tables["company_coverage"], tables["company_level"])
+    if not internal_reasons:
+        for rows in tables.values():
+            for l in rows:
+                if l.get("suppression_reason") in INTERNAL_REASONS:
+                    l["suppression_reason"] = PROTECTION
     # each row in the table's columns, in the same order
-    return {nome: [{c: l[c] for c, _ in TABELAS[nome][0]} for l in linhas] for nome, linhas in tabelas.items()}
+    return {name: [{c: l[c] for c, _ in TABLES[name][0]} for l in rows] for name, rows in tables.items()}

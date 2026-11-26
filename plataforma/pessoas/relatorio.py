@@ -23,190 +23,190 @@ from pathlib import Path
 import catalogo as _catalogo
 import nivel_observado
 
-ESQUEMA_RETRATO = "person-portrait/1"
-EM_CALIBRACAO = "em calibração: não decide nada"
-NAO_VALIDADO = "(gabarito não validado)"
-SEM_EVIDENCIA = "sem evidência"
-PALAVRA = {"true": "praticou", "false": "oportunidade", "na": "não se aplica"}
-_VEREDITO = {"true": "true", "false": "false", "na": "na", "practiced": "true", "missed": "false"}
+PORTRAIT_SCHEMA = "person-portrait/1"
+CALIBRATING = "em calibração: não decide nada"
+NOT_VALIDATED = "(gabarito não validado)"
+NO_EVIDENCE = "sem evidência"
+VERDICT_WORD = {"true": "praticou", "false": "oportunidade", "na": "não se aplica"}
+_VERDICT = {"true": "true", "false": "false", "na": "na", "practiced": "true", "missed": "false"}
 _ITEM = re.compile(r"^(?:- |\d+\. )(.+)$")
-_ROTULO = re.compile(r"^\*\*(.+?):\*\*\s*$")
+_LABEL = re.compile(r"^\*\*(.+?):\*\*\s*$")
 
 
-def _slug(texto: str) -> str:
-    sem_acento = "".join(c for c in unicodedata.normalize("NFD", texto) if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9]+", "-", sem_acento.lower()).strip("-")
+def _slug(text: str) -> str:
+    plain = "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")
 
 
-def clausula(comp: dict, clausula_id: str | None) -> str | None:
+def clause(comp: dict, clause_id: str | None) -> str | None:
     """The text of item `n` of the `clausula_id` section (`modos-de-falha:1`) in the behavior's citable text, without
     the evidence part ("Prova: ..."). None when the section or the item does not exist."""
-    if not clausula_id or ":" not in clausula_id:
+    if not clause_id or ":" not in clause_id:
         return None
-    secao, n = clausula_id.rsplit(":", 1)
-    itens, dentro = [], False
-    for linha in _catalogo.citable_text(comp).split("\n"):
-        r = _ROTULO.match(linha.strip())
+    section, n = clause_id.rsplit(":", 1)
+    items, inside = [], False
+    for line in _catalogo.citable_text(comp).split("\n"):
+        r = _LABEL.match(line.strip())
         if r:
-            if dentro:
+            if inside:
                 break
-            dentro = _slug(r.group(1)) == secao
+            inside = _slug(r.group(1)) == section
             continue
-        if not dentro:
+        if not inside:
             continue
-        m = _ITEM.match(linha.strip())
+        m = _ITEM.match(line.strip())
         if m:
-            itens.append(m.group(1))
-        elif linha.strip() and itens:
+            items.append(m.group(1))
+        elif line.strip() and items:
             break
-    if not n.isdigit() or not 1 <= int(n) <= len(itens):
+    if not n.isdigit() or not 1 <= int(n) <= len(items):
         return None
-    return itens[int(n) - 1].split(" Prova:")[0].strip()
+    return items[int(n) - 1].split(" Prova:")[0].strip()
 
 
-def ponto(clausula_id: str | None) -> str:
+def point(clause_id: str | None) -> str:
     """What the person reads when the clause is not found: "o ponto N do catálogo", never the raw `clausula_id` (C6)."""
-    n = str(clausula_id or "").rsplit(":", 1)[-1]
+    n = str(clause_id or "").rsplit(":", 1)[-1]
     return f"o ponto {int(n)} do catálogo" if n.isdigit() else "um ponto do catálogo"
 
 
-def _por_nome(catalogo) -> dict[str, dict]:
-    return {c["name"]: c for c in catalogo}
+def _by_name(catalog) -> dict[str, dict]:
+    return {c["name"]: c for c in catalog}
 
 
-def _marca(comp: dict) -> str:
+def _mark(comp: dict) -> str:
     if comp["status"] != "medido":
-        return f" ({EM_CALIBRACAO})"
-    return f" {NAO_VALIDADO}" if comp.get("answer_key") == "nao_validado" else ""
+        return f" ({CALIBRATING})"
+    return f" {NOT_VALIDATED}" if comp.get("answer_key") == "nao_validado" else ""
 
 
-def relatorio_conversa(linhas: list[dict], catalogo: list[dict], numero: int) -> str:
+def conversation_report(rows: list[dict], catalog: list[dict], number: int) -> str:
     """The report of one conversation, from its `person-consolidated/1` rows (the conversation one and the occurrences).
     Only confirmed occurrences appear."""
-    cat = _por_nome(catalogo)
-    conversa = next((l for l in linhas if l.get("type") == "conversa"), {})
-    saida = [f"## Conversa {int(numero)}", ""]
-    if conversa:
-        saida += [f"- Dia: {conversa.get('day')}; superfície: {conversa.get('surface')}; com o BEP: "
-                  f"{conversa.get('bep_context')}; estado: {conversa.get('status')}", ""]
-    ocs = sorted((l for l in linhas if l.get("type") == "ocorrencia" and l.get("confirmed")),
+    cat = _by_name(catalog)
+    conversation = next((l for l in rows if l.get("type") == "conversa"), {})
+    out = [f"## Conversa {int(number)}", ""]
+    if conversation:
+        out += [f"- Dia: {conversation.get('day')}; superfície: {conversation.get('surface')}; com o BEP: "
+                  f"{conversation.get('bep_context')}; estado: {conversation.get('status')}", ""]
+    obs = sorted((l for l in rows if l.get("type") == "ocorrencia" and l.get("confirmed")),
                  key=lambda l: (l["behavior"], l["n"]))
-    if not ocs:
-        saida.append("Nenhuma ocorrência confirmada.")
-    for o in ocs:
+    if not obs:
+        out.append("Nenhuma ocorrência confirmada.")
+    for o in obs:
         comp = cat.get(o["behavior"])
-        titulo = comp.get("title_pt", o["behavior"]) if comp else o["behavior"]
-        linha = f"- **{titulo}**{_marca(comp) if comp else ''}: {PALAVRA[o['verdict']]}"
+        title = comp.get("title_pt", o["behavior"]) if comp else o["behavior"]
+        line = f"- **{title}**{_mark(comp) if comp else ''}: {VERDICT_WORD[o['verdict']]}"
         if o["verdict"] == "false" and comp:
-            texto = clausula(comp, o.get("clause_id"))
-            linha += f" (o ponto do catálogo: {texto.rstrip('.')})" if texto else f" ({ponto(o.get('clause_id'))})"
+            text = clause(comp, o.get("clause_id"))
+            line += f" (o ponto do catálogo: {text.rstrip('.')})" if text else f" ({point(o.get('clause_id'))})"
         if o["verdict"] == "na" and o.get("na_reason"):
-            linha += f" ({o['na_reason']})"
+            line += f" ({o['na_reason']})"
         if o.get("guided"):
-            linha += "; conduzida pelo BEP, conta à parte"
-        saida.append(linha + f". Prova: evento {o['ref']}.")
-    return "\n".join(saida) + "\n"
+            line += "; conduzida pelo BEP, conta à parte"
+        out.append(line + f". Prova: evento {o['ref']}.")
+    return "\n".join(out) + "\n"
 
 
-def _normalizar(l: dict) -> dict:
+def _normalize(l: dict) -> dict:
     """A `practice/1` or `person_behavior_observation` row (the columns in English) in the same format."""
     if "conversation_id" in l:
         return {"conversa": l["conversation_id"], "behavior": l["behavior"], "dia": str(l["day"])[:10],
-                "veredito": _VEREDITO.get(str(l.get("verdict"))), "conduzida": l.get("guided") is True,
+                "veredito": _VERDICT.get(str(l.get("verdict"))), "conduzida": l.get("guided") is True,
                 "confirmada": True, "clausula_id": l.get("clause_id"), "ref": l.get("event_ref"),
                 "superficie": l.get("superficie"), "fonte_tipo": l.get("fonte_tipo")}
     return {"conversa": l.get("conversation"), "behavior": l["behavior"],
-            "dia": str(l.get("day") or l.get("at"))[:10], "veredito": _VEREDITO.get(str(l.get("verdict"))),
+            "dia": str(l.get("day") or l.get("at"))[:10], "veredito": _VERDICT.get(str(l.get("verdict"))),
             "conduzida": l.get("guided") is True, "confirmada": l.get("confirmed", True) is not False,
             "clausula_id": l.get("clause_id"), "ref": l.get("ref"), "superficie": l.get("superficie"),
             "fonte_tipo": l.get("fonte_tipo")}
 
 
-def retrato(linhas: list[dict], catalogo: list[dict], em: str, nao_confiaveis: int = 0, conversas=None) -> dict:
+def portrait(rows: list[dict], catalog: list[dict], as_of: str, unreliable: int = 0, conversations=None) -> dict:
     """The `person-portrait/1` of a person, from her rows (`practice/1` or `person_behavior_observation`) in the 90-day
     window up to `em`. In the module, `conversas` are her `judged_conversation` rows (the window counts by them)."""
-    fim = date.fromisoformat(em)
-    inicio = fim - timedelta(days=nivel_observado.WINDOW_DAYS)
-    ls = [n for n in map(_normalizar, linhas) if n["confirmada"] and inicio.isoformat() <= n["dia"] <= em]
-    nivel = nivel_observado.compute(linhas, catalogo, em, conversations=conversas)
-    medidos = [c for c in catalogo if c["status"] == "medido"]
-    comportamentos, dimensoes = [], {}
-    for c in catalogo:
-        dele = [n for n in ls if n["behavior"] == c["name"]]
-        julgadas = [n for n in dele if not n["conduzida"] and n["veredito"] in ("true", "false")]
-        praticou = sum(1 for n in julgadas if n["veredito"] == "true")
+    end = date.fromisoformat(as_of)
+    start = end - timedelta(days=nivel_observado.WINDOW_DAYS)
+    ls = [n for n in map(_normalize, rows) if n["confirmada"] and start.isoformat() <= n["dia"] <= as_of]
+    level = nivel_observado.compute(rows, catalog, as_of, conversations=conversations)
+    measured = [c for c in catalog if c["status"] == "medido"]
+    behaviors, dimensions = [], {}
+    for c in catalog:
+        own = [n for n in ls if n["behavior"] == c["name"]]
+        judged = [n for n in own if not n["conduzida"] and n["veredito"] in ("true", "false")]
+        practiced = sum(1 for n in judged if n["veredito"] == "true")
         item = {"behavior": c["name"], "dimension": c["dimension"], "measurement_status": c["status"],
-                "triggered_conversations": len({n["conversa"] for n in julgadas}), "practiced": praticou,
-                "missed": len(julgadas) - praticou, "guided": sum(1 for n in dele if n["conduzida"]),
+                "triggered_conversations": len({n["conversa"] for n in judged}), "practiced": practiced,
+                "missed": len(judged) - practiced, "guided": sum(1 for n in own if n["conduzida"]),
                 "misses": [{"clause_id": n["clausula_id"], "day": n["dia"], "surface": n["superficie"],
-                            "ref": n["ref"]} for n in julgadas if n["veredito"] == "false"]}
+                            "ref": n["ref"]} for n in judged if n["veredito"] == "false"]}
         if c.get("answer_key"):
             item["answer_key"] = c["answer_key"]
         if c["status"] == "medido":
-            item["rate"] = round(praticou / len(julgadas), 3) if julgadas else None
-            d = dimensoes.setdefault(c["dimension"], [0, 0])
-            d[0] += praticou
-            d[1] += len(julgadas)
-        comportamentos.append(item)
+            item["rate"] = round(practiced / len(judged), 3) if judged else None
+            d = dimensions.setdefault(c["dimension"], [0, 0])
+            d[0] += practiced
+            d[1] += len(judged)
+        behaviors.append(item)
     return {
-        "schema": ESQUEMA_RETRATO, "window": {"start": inicio.isoformat(), "end": em},
-        "catalog_version": catalogo[0]["catalog_version"] if catalogo else None,
-        "observed_level": {"value": nivel["value"], "sample_status": nivel["sample_status"],
-                           "computed_on": nivel["computed_on"], "rule_version": nivel["rule_version"],
-                           "answer_key_not_validated": any(c.get("answer_key") == "nao_validado" for c in medidos)},
-        "behaviors": comportamentos,
-        "dimensions": {d: {"rate": round(p / t, 3) if t else None} for d, (p, t) in sorted(dimensoes.items())},
+        "schema": PORTRAIT_SCHEMA, "window": {"start": start.isoformat(), "end": as_of},
+        "catalog_version": catalog[0]["catalog_version"] if catalog else None,
+        "observed_level": {"value": level["value"], "sample_status": level["sample_status"],
+                           "computed_on": level["computed_on"], "rule_version": level["rule_version"],
+                           "answer_key_not_validated": any(c.get("answer_key") == "nao_validado" for c in measured)},
+        "behaviors": behaviors,
+        "dimensions": {d: {"rate": round(p / t, 3) if t else None} for d, (p, t) in sorted(dimensions.items())},
         "coverage": {"conversations": len({n["conversa"] for n in ls}),
                      "sources": sorted({n["fonte_tipo"] for n in ls if n["fonte_tipo"]}),
-                     "unreliable": int(nao_confiaveis)},
+                     "unreliable": int(unreliable)},
         "accesses": [],
     }
 
 
-def retrato_md(r: dict, catalogo: list[dict]) -> str:
+def portrait_markdown(r: dict, catalog: list[dict]) -> str:
     """The portrait in Markdown."""
-    cat = _por_nome(catalogo)
+    cat = _by_name(catalog)
     n = r["observed_level"]
-    valor = SEM_EVIDENCIA if n["value"] is None else str(n["value"])
+    value = NO_EVIDENCE if n["value"] is None else str(n["value"])
     if n["answer_key_not_validated"]:
-        valor += f" {NAO_VALIDADO}"
-    saida = ["# O seu retrato de prática", "",
+        value += f" {NOT_VALIDATED}"
+    out = ["# O seu retrato de prática", "",
              f"Janela: de {r['window']['start']} a {r['window']['end']}.", "",
-             f"**Nível observado:** {valor}; amostra {n['sample_status']} (regra {n['rule_version']}).", "",
+             f"**Nível observado:** {value}; amostra {n['sample_status']} (regra {n['rule_version']}).", "",
              "## Comportamentos", ""]
     for b in r["behaviors"]:
         comp = cat.get(b["behavior"], {})
-        linha = (f"- **{comp.get('title_pt', b['behavior'])}**{_marca(comp) if comp else ''}: praticou "
+        line = (f"- **{comp.get('title_pt', b['behavior'])}**{_mark(comp) if comp else ''}: praticou "
                  f"{b['practiced']}, oportunidade {b['missed']}, em {b['triggered_conversations']} conversas")
         if b.get("rate") is not None:
-            linha += f"; taxa {b['rate']:.0%}"
+            line += f"; taxa {b['rate']:.0%}"
         if b["guided"]:
-            linha += f"; {b['guided']} conduzidas pelo BEP, à parte"
-        saida.append(linha + ".")
+            line += f"; {b['guided']} conduzidas pelo BEP, à parte"
+        out.append(line + ".")
         for o in b["misses"]:
-            texto = clausula(comp, o["clause_id"]) if comp else None
-            saida.append(f"  - {o['day']}, evento {o['ref']}: {texto or ponto(o['clause_id'])}")
-    saida += ["", "## Dimensões", ""]
+            text = clause(comp, o["clause_id"]) if comp else None
+            out.append(f"  - {o['day']}, evento {o['ref']}: {text or point(o['clause_id'])}")
+    out += ["", "## Dimensões", ""]
     for d, v in r["dimensions"].items():
-        saida.append(f"- {d}: " + ("sem ocorrência" if v["rate"] is None else f"taxa {v['rate']:.0%}"))
+        out.append(f"- {d}: " + ("sem ocorrência" if v["rate"] is None else f"taxa {v['rate']:.0%}"))
     c = r["coverage"]
-    saida += ["", f"Cobertura: {c['conversations']} conversas; fontes: {', '.join(c['sources']) or 'nenhuma'}; "
+    out += ["", f"Cobertura: {c['conversations']} conversas; fontes: {', '.join(c['sources']) or 'nenhuma'}; "
                   f"{c['unreliable']} não confiáveis, fora."]
-    return "\n".join(saida) + "\n"
+    return "\n".join(out) + "\n"
 
 
-def dentro_de_git(caminho) -> bool:
+def inside_git(path) -> bool:
     """Whether the path is inside a repository: some folder above it (or itself) has `.git`, folder or
     file (a worktree's `.git` is a file)."""
-    p = Path(caminho).resolve()
+    p = Path(path).resolve()
     return any((d / ".git").exists() for d in (p, *p.parents))
 
 
-def gravar(texto: str, arquivo) -> Path:
+def write(text: str, path) -> Path:
     """Saves the report in UTF-8 with LF, only outside git (ValueError inside)."""
-    arquivo = Path(arquivo)
-    if dentro_de_git(arquivo):
+    path = Path(path)
+    if inside_git(path):
         raise ValueError("o relatório não se grava dentro de um repositório git; escolha uma pasta fora")
-    arquivo.parent.mkdir(parents=True, exist_ok=True)
-    arquivo.write_bytes(texto.replace("\r\n", "\n").encode("utf-8"))
-    return arquivo
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(text.replace("\r\n", "\n").encode("utf-8"))
+    return path

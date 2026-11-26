@@ -66,6 +66,6 @@ Run the tests of each file that changed, one at a time.
 ## 7. The calibration and the version
 
 - The new behavior is born `em_calibracao`: it enters the judgment, with the portrait marked, and decides nothing (it does not count in the observed level, in the promotion rule or in the dashboard).
-- The `catalog_version` changes by itself (it is the hash of the catalog). Note the version before and the version after in `ESTADO.md`. With the new version, the judge judges the conversations in the window again; the job does this when the admin runs it with the new version (and with `--rejulgar sim`, when they want to redo what was already judged). You do not run the job.
+- The `catalog_version` changes by itself (it is the hash of the catalog). Note the version before and the version after in `ESTADO.md`. With the new version, the judge judges the conversations in the window again; the job does this when the admin runs it with the new version (and with `--rejudge sim`, when they want to redo what was already judged). You do not run the job.
 - It becomes `medido` only when the measurement against the answer key passes the threshold in `CATALOGO.md`, with the mark `answer_key: nao_validado` (provisional) or `validado`. The catalog owner is the one who changes it.
 - The candidate draft stays in the restricted storage, with the group `promovido`; it never goes into the catalog as it is.

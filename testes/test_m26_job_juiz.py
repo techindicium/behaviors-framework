@@ -1,4 +1,4 @@
-"""Fase 4: o juiz sem sessão dentro do job (`job._parte_juiz`), no dublê SQLite, com o modelo dublê (sem rede).
+"""Fase 4: o juiz sem sessão dentro do job (`job._judge_part`), no dublê SQLite, com o modelo dublê (sem rede).
 
 - no modo `api`, as conversas que a coleta guardou são julgadas na carga e entram como a fonte `juiz`;
 - a rodada seguinte não julga de novo o que já está na tabela;
@@ -84,25 +84,25 @@ class JuizNoJob(Base):
 
     def rodar_cinco(self, config=None, fonte=FonteCompleta, **k):
         f = fonte([sessao(i, p) for i, p in enumerate(CINCO)])
-        return self.rodar(cadastro=Cadastro(*(pessoa(p) for p in CINCO)), fontes=[f], config=config, **k)
+        return self.rodar(roster=Cadastro(*(pessoa(p) for p in CINCO)), sources=[f], config=config, **k)
 
     def julgadas(self):
         return self.consulta("SELECT load_source, judge_version FROM judged_conversation ORDER BY conversation_id")
 
     def test_o_modo_api_julga_na_carga_e_carrega_a_fonte_juiz(self):
         t = Transporte()
-        r = self.rodar_cinco({"model": API}, modelo=modelo_mod.Model(t, VARIAVEL))
-        self.assertNotIn("falhas", r)
+        r = self.rodar_cinco({"model": API}, model=modelo_mod.Model(t, VARIAVEL))
+        self.assertNotIn("failures", r)
         self.assertEqual(r["juiz"]["consolidado"], 5)
-        self.assertEqual(r["juiz"]["chamadas"], t.chamadas)
+        self.assertEqual(r["juiz"]["calls"], t.chamadas)
         self.assertEqual(self.julgadas(), [("juiz", jp.JUDGE_VERSION)] * 5)
-        self.assertEqual(r["fontes"]["juiz"]["recusadas"], 0)
+        self.assertEqual(r["sources"]["juiz"]["rejected"], 0)
         self.assertNotIn(TOKEN, json.dumps(r, ensure_ascii=False))
         # a rodada seguinte não chama o modelo para o que já está na tabela
         antes = t.chamadas
-        r2 = self.rodar_cinco({"model": API}, modelo=modelo_mod.Model(t, VARIAVEL),
-                              carregado_em="2026-11-30T10:00:00Z")
-        self.assertEqual(r2["juiz"]["ja_julgadas"], 5)
+        r2 = self.rodar_cinco({"model": API}, model=modelo_mod.Model(t, VARIAVEL),
+                              loaded_at="2026-11-30T10:00:00Z")
+        self.assertEqual(r2["juiz"]["already_judged"], 5)
         self.assertEqual(t.chamadas, antes)
         self.assertEqual(len(self.julgadas()), 5)
 
@@ -112,39 +112,39 @@ class JuizNoJob(Base):
     def test_a_marca_so_vale_com_o_mesmo_par_de_versoes(self):
         """Crítica da fase 4: a conversa recusada fica marcada com o par de versões; na mesma versão, não volta ao
         juiz; com a marca de outro catálogo, ou a antiga (sem o par), volta e é julgada."""
-        r = self.rodar_cinco({"model": API}, modelo=modelo_mod.Model(Transporte(fora_do_formato=True), VARIAVEL))
+        r = self.rodar_cinco({"model": API}, model=modelo_mod.Model(Transporte(fora_do_formato=True), VARIAVEL))
         self.assertEqual((r["juiz"]["recusado"], len(self.marcas())), (5, 5))
         t = Transporte()
-        r = self.rodar_cinco({"model": API}, modelo=modelo_mod.Model(t, VARIAVEL),
-                             carregado_em="2026-11-30T10:00:00Z")
-        self.assertEqual((r["juiz"]["marcadas"], t.chamadas, self.julgadas()), (5, 0, []))
+        r = self.rodar_cinco({"model": API}, model=modelo_mod.Model(t, VARIAVEL),
+                             loaded_at="2026-11-30T10:00:00Z")
+        self.assertEqual((r["juiz"]["marked"], t.chamadas, self.julgadas()), (5, 0, []))
         antiga, *outras = self.marcas()
         antiga.write_bytes(b"recusado")  # a marca de antes da correção, sem o par
         for m in outras:
             m.write_bytes(json.dumps({"situacao": "recusado", "versao_juiz": jp.JUDGE_VERSION,
                                       "versao_catalogo": "catalogo-antigo"}).encode("utf-8"))
-        r = self.rodar_cinco({"model": API}, modelo=modelo_mod.Model(t, VARIAVEL),
-                             carregado_em="2026-11-30T11:00:00Z")
-        self.assertEqual((r["juiz"]["marcadas"], r["juiz"]["consolidado"]), (0, 5))
+        r = self.rodar_cinco({"model": API}, model=modelo_mod.Model(t, VARIAVEL),
+                             loaded_at="2026-11-30T11:00:00Z")
+        self.assertEqual((r["juiz"]["marked"], r["juiz"]["consolidado"]), (0, 5))
         self.assertGreater(t.chamadas, 0)
         self.assertEqual(self.julgadas(), [("juiz", jp.JUDGE_VERSION)] * 5)
         self.assertEqual(self.marcas(), [])
 
     def test_o_rejulgar_ignora_a_marca(self):
-        self.rodar_cinco({"model": API}, modelo=modelo_mod.Model(Transporte(fora_do_formato=True), VARIAVEL))
+        self.rodar_cinco({"model": API}, model=modelo_mod.Model(Transporte(fora_do_formato=True), VARIAVEL))
         self.assertEqual(len(self.marcas()), 5)
         t = Transporte()
-        r = self.rodar_cinco({"model": API}, modelo=modelo_mod.Model(t, VARIAVEL),
-                             carregado_em="2026-11-30T10:00:00Z", rejulgar=True)
-        self.assertEqual((r["juiz"]["marcadas"], r["juiz"]["consolidado"]), (0, 5))
+        r = self.rodar_cinco({"model": API}, model=modelo_mod.Model(t, VARIAVEL),
+                             loaded_at="2026-11-30T10:00:00Z", rejudge=True)
+        self.assertEqual((r["juiz"]["marked"], r["juiz"]["consolidado"]), (0, 5))
         self.assertEqual(self.julgadas(), [("juiz", jp.JUDGE_VERSION)] * 5)
         self.assertEqual(self.marcas(), [])
 
     def test_o_uso_do_juiz_vai_ao_custo_do_mes(self):
         t = Transporte()
-        precos = custo_rodada.preco.check_prices(PRECOS)
-        self.rodar_cinco({"model": API}, modelo=modelo_mod.Model(t, VARIAVEL), precos=precos)
-        self.rodar(carregado_em="2026-12-08T09:00:00Z", precos=precos)
+        precos = custo_rodada.pricing.check_prices(PRECOS)
+        self.rodar_cinco({"model": API}, model=modelo_mod.Model(t, VARIAVEL), prices=precos)
+        self.rodar(loaded_at="2026-12-08T09:00:00Z", prices=precos)
         [l] = self.consulta("SELECT stage, model, input_tokens, output_tokens, cost_usd FROM load_cost"
                             " WHERE usage_origin = 'modelo'")
         self.assertEqual(l[:4], ("juiz", MODELO, 1000 * t.chamadas, 100 * t.chamadas))
@@ -153,15 +153,15 @@ class JuizNoJob(Base):
     def test_sem_credencial_nada_e_julgado_e_a_falha_e_so_o_tipo(self):
         t = Transporte()
         with mock.patch.dict(os.environ, {VARIAVEL: ""}):
-            r = self.rodar_cinco({"model": API}, modelo=modelo_mod.Model(t, VARIAVEL))
-        self.assertEqual(r["falhas"], {"juiz": "ModelMissingCredential"})
+            r = self.rodar_cinco({"model": API}, model=modelo_mod.Model(t, VARIAVEL))
+        self.assertEqual(r["failures"], {"juiz": "ModelMissingCredential"})
         self.assertEqual((t.chamadas, self.julgadas()), (0, []))
         self.assertFalse(list((self.restrito / "julgamentos").rglob("*.json")), "nenhuma P sobra")
 
     def test_a_conversa_sem_o_que_o_conversa_2_pede_fica_de_fora_sem_chamada(self):
         t = Transporte()
-        r = self.rodar_cinco({"model": API}, fonte=Fonte, modelo=modelo_mod.Model(t, VARIAVEL))
-        self.assertEqual((r["juiz"]["fora_do_conversa_2"], t.chamadas), (5, 0))
+        r = self.rodar_cinco({"model": API}, fonte=Fonte, model=modelo_mod.Model(t, VARIAVEL))
+        self.assertEqual((r["juiz"]["outside_conversation_2"], t.chamadas), (5, 0))
         self.assertEqual(self.julgadas(), [])
 
     def test_a_conversa_vira_conversa_2_com_a_mascara_e_a_fonte(self):
@@ -176,13 +176,13 @@ class JuizNoJob(Base):
 
     def test_no_modo_sessao_o_juiz_nao_roda(self):
         t = Transporte()
-        r = self.rodar_cinco(modelo=modelo_mod.Model(t, VARIAVEL))
+        r = self.rodar_cinco(model=modelo_mod.Model(t, VARIAVEL))
         self.assertNotIn("juiz", r)
         self.assertEqual(self.julgadas(), [])
 
     def test_sem_cadastro_o_modo_api_avisa_e_nao_julga(self):
-        r = self.rodar(config={"model": API}, modelo=modelo_mod.Model(Transporte(), VARIAVEL))
-        self.assertEqual(r["falhas"]["juiz"], modelo_mod.text("job.juiz.sem_restrito"))
+        r = self.rodar(config={"model": API}, model=modelo_mod.Model(Transporte(), VARIAVEL))
+        self.assertEqual(r["failures"]["juiz"], modelo_mod.text("job.juiz.sem_restrito"))
 
     def test_o_adaptador_da_configuracao_leva_o_token_so_no_cabecalho(self):
         vistos = []
@@ -245,8 +245,8 @@ class DescobertaPelaConfiguracao(BaseDaDescoberta):
 
         with mock.patch.object(modelo_anthropic, "_send_urllib", http):
             r = self.rodar(config={"model": API})
-        self.assertEqual(r["descoberta"]["passo"], "consolidada")
-        self.assertGreater(sum(r["descoberta"]["consolidada"]["classes"].values()), 0)  # as respostas valeram
+        self.assertEqual(r["discovery"]["step"], "consolidada")
+        self.assertGreater(sum(r["discovery"]["consolidated"]["classes"].values()), 0)  # as respostas valeram
         tipos = {t for t, _, _ in vistos}
         self.assertLessEqual({"patterns", "decisions", "class"}, tipos)
         etapa_do_tipo = {"patterns": "observador", "decisions": "cetico", "class": "classificador"}
@@ -257,7 +257,7 @@ class DescobertaPelaConfiguracao(BaseDaDescoberta):
                                  {"type": "json_schema", "schema": d.stage_schema(etapa_do_tipo[tipo])})
                 self.assertNotIn("system", pedido)  # a instrução vai no pedido; nada de bloco vazio
         total = json.loads((self.restrito / "custo" / "2026-11.json").read_bytes())
-        descoberta = total["uso"][f"descoberta|{MODELO}"]
+        descoberta = total["usage"][f"descoberta|{MODELO}"]
         n = sum(1 for t, _, _ in vistos if t in etapa_do_tipo)
         self.assertEqual((descoberta["input_tokens"], descoberta["output_tokens"]), (1000 * n, 100 * n))
         self.assertNotIn(TOKEN, json.dumps(r, ensure_ascii=False))

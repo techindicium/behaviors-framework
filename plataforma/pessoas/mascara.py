@@ -6,7 +6,7 @@ The text comes in as NFC (the composed form), and the name search without accent
 letter, where each letter was in the original: the cut never moves, not even with a decomposed accent or with `ß`
 (feedback from 7a on 1b).
 
-What it replaces, in this order (the types in `TIPOS`):
+What it replaces, in this order (the types in `TYPES`):
   - `credencial`: private key block; user and password in a URL; `Bearer <token>`; the secret environment variable
     (`PGPASSWORD=`, `DB_PASS=`, of any length); the value after a secret name, also inside an identifier (`senha:`,
     `token=`, `aws_secret_access_key =`, "a senha do banco é"); the long token mixing letters and digits (20
@@ -505,7 +505,7 @@ def mask_conversation(lines: list[dict], names=None) -> list[dict]:
 
 # The local list of values that must not be left (outside git; in phase 1, in
 # `construcao-pmo/marcos/M26/fase1-local/valores-proibidos.json`, written by the orchestrator): a JSON with these keys,
-# each one a list of texts. The caller reads the file (the `rodar.py selecionar`, 1d); here it is only checked.
+# each one a list of texts. The caller reads the file (the `rodar.py select`, 1d); here it is only checked.
 FORBIDDEN_KEYS = ("names", "users", "emails", "organizations")
 # the length from which a value is also searched inside other words (below it, only as a word, so that a short
 # acronym does not match pieces of hashes and ids and stop every session)

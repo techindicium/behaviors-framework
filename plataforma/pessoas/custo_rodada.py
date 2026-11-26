@@ -7,17 +7,17 @@ accumulated and suppressed.
   minus the published runs gave the usage of the withheld run, of one person on one day. The run is an operational
   detail; the job summary shows it to whoever operates, with counts only.
 - **The accumulated total:** each run adds to the total of its month, in the restricted storage
-  (`<restrito>/custo/<AAAA-MM>.json`, with the `pessoa_id` only to count distinct people; deletion removes them). A run
-  that falls in an already published month goes to the next one, with `atrasado`. Without restricted storage, there is
+  (`<restricted>/custo/<AAAA-MM>.json`, with the `person_id` only to count distinct people; deletion removes them). A run
+  that falls in an already published month goes to the next one, with `late`. Without restricted storage, there is
   no total.
 - **The published month:** comes out after the month closes, with the grace period (X2, default 7 days), and from then
-  on does not change (the file keeps `publicado_em` and no `pessoa_id`). One `contagem` row (the conversations that
+  on does not change (the file keeps `published_at` and no `person_id`). One `contagem` row (the conversations that
   went to the judge and those left out by the cap and by the budget) and one per stage × model, from the summary of
   `modelo.judge_dossiers`. Without usage (model not turned on), the `sem_uso` row, with `modelo = desconhecido`.
   **With fewer than 5 people in the month, everything comes out suppressed, including the count.**
 - No row carries cost per conversation, per day, per dimension or per person.
 - The table's columns are in English (product decision, 2026-11-25): the cost columns are those of
-  `monitoramento/custo.py`, with the same names; only the run's counts are renamed here (`COLUNA_DA_TABELA`).
+  `monitoramento/custo.py`, with the same names; only the run's counts are renamed here (`COUNT_COLUMNS`).
 """
 
 from __future__ import annotations
@@ -26,114 +26,114 @@ import json
 import sys
 from pathlib import Path
 
-_PLATAFORMA = Path(__file__).resolve().parents[1]
-if str(_PLATAFORMA) not in sys.path:
-    sys.path.insert(0, str(_PLATAFORMA))
+_PLATFORM = Path(__file__).resolve().parents[1]
+if str(_PLATFORM) not in sys.path:
+    sys.path.insert(0, str(_PLATFORM))
 
-from monitoramento import custo as preco  # noqa: E402
+from monitoramento import custo as pricing  # noqa: E402
 
-MODELO, SEM_USO, CONTAGEM = "modelo", "sem_uso", "contagem"
-DESCONHECIDO, NENHUM = "desconhecido", "nenhum"
-ETAPA_COLETA, ETAPA_JUIZ = "coleta", "juiz"
-CONTAGENS = ("conversas", "fora_por_teto", "fora_por_orcamento")
-PASTA = "custo"
+MODEL, NO_USAGE, COUNT = "modelo", "sem_uso", "contagem"
+UNKNOWN, NONE = "desconhecido", "nenhum"
+STAGE_COLLECTION, STAGE_JUDGE = "coleta", "juiz"
+COUNTS = ("conversations", "over_cap", "over_budget")
+DIR = "custo"
 
 
 # the run's counts → the `load_cost` column (the cost columns of `monitoramento/custo.py` already have the table's names)
-COLUNA_DA_TABELA = {"conversas": "conversations", "fora_por_teto": "excluded_by_cap",
-                    "fora_por_orcamento": "excluded_by_budget"}
+COUNT_COLUMNS = {"conversations": "conversations", "over_cap": "excluded_by_cap",
+                    "over_budget": "excluded_by_budget"}
 # the model usage keys (`modelo.TOKENS`), in the order of `monitoramento/custo.TOKENS`
-_TOKENS_DO_MODELO = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_5m_tokens",
+_MODEL_TOKENS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_5m_tokens",
                      "cache_write_1h_tokens")
 
 
-def _vazia() -> dict:
-    return {c: None for c in preco.COLUMNS}
+def _empty() -> dict:
+    return {c: None for c in pricing.COLUMNS}
 
 
-def _linha(carregado_em, mes, etapa, origem_uso, pessoas, atrasado, contagens, uso) -> dict:
-    return {"loaded_at": carregado_em, "month": mes, "stage": etapa, "usage_origin": origem_uso, "people": pessoas,
-            "late": atrasado, **{COLUNA_DA_TABELA[c]: (contagens or {}).get(c) for c in CONTAGENS},
-            **{c: v for c, v in uso.items() if c in preco.COLUMNS}}
+def _row(loaded_at, month, stage, usage_origin, people, late, counts, usage) -> dict:
+    return {"loaded_at": loaded_at, "month": month, "stage": stage, "usage_origin": usage_origin, "people": people,
+            "late": late, **{COUNT_COLUMNS[c]: (counts or {}).get(c) for c in COUNTS},
+            **{c: v for c, v in usage.items() if c in pricing.COLUMNS}}
 
 
-def _usos(uso_do_modelo) -> list[dict]:
-    """[{etapa, modelo, the five tokens}] from the judge's summary (the stage is `juiz` when absent; the dimension is
+def _usages(model_usage) -> list[dict]:
+    """[{stage, model, the five tokens}] from the judge's summary (the stage is `juiz` when absent; the dimension is
     not kept)."""
-    return [{"etapa": u.get("stage", ETAPA_JUIZ), "modelo": u["model"],
-             **{t: u.get(m, 0) for t, m in zip(preco.TOKENS, _TOKENS_DO_MODELO)}} for u in (uso_do_modelo or [])]
+    return [{"stage": u.get("stage", STAGE_JUDGE), "model": u["model"],
+             **{t: u.get(m, 0) for t, m in zip(pricing.TOKENS, _MODEL_TOKENS)}} for u in (model_usage or [])]
 
 
 # ------------------------------------------------------------------------------------------- the month's total
 
-def _arquivo(restrito: Path, mes: str) -> Path:
-    return restrito / PASTA / f"{mes[:7]}.json"
+def _file(restricted: Path, month: str) -> Path:
+    return restricted / DIR / f"{month[:7]}.json"
 
 
-def _ler(p: Path) -> dict | None:
+def _read(p: Path) -> dict | None:
     return json.loads(p.read_bytes().decode("utf-8")) if p.is_file() else None
 
 
-def _gravar(p: Path, dado: dict) -> None:
+def _write(p: Path, data: dict) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_bytes(json.dumps(dado, ensure_ascii=False, sort_keys=True).encode("utf-8") + b"\n")
+    p.write_bytes(json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8") + b"\n")
 
 
-def acumular(restrito: Path, carregado_em: str, pessoa_ids, contagens: dict, uso_do_modelo) -> str:
+def accumulate(restricted: Path, loaded_at: str, person_ids, counts: dict, model_usage) -> str:
     """Adds the run to the total of its month, or to the first following month not yet published. Returns the month."""
-    mes = preco.month_of(carregado_em)
-    while (_ler(_arquivo(restrito, mes)) or {}).get("publicado_em"):
-        mes = preco.next_month(mes)
-    p = _arquivo(restrito, mes)
-    a = _ler(p) or {"mes": mes, "publicado_em": None, "pessoas": [], "atrasado": False, "rodadas": 0,
-                    "contagens": {c: 0 for c in CONTAGENS}, "uso": {}}
-    a["pessoas"] = sorted(set(a["pessoas"]) | set(pessoa_ids))
-    a["atrasado"] = a["atrasado"] or mes != preco.month_of(carregado_em)
-    a["rodadas"] += 1
-    for c in CONTAGENS:
-        a["contagens"][c] += int(contagens.get(c) or 0)
-    for u in _usos(uso_do_modelo):
-        chave = f"{u['etapa']}|{u['modelo']}"
-        soma = a["uso"].setdefault(chave, {t: 0 for t in preco.TOKENS})
-        for t in preco.TOKENS:
-            soma[t] += u[t]
-    _gravar(p, a)
-    return mes
+    month = pricing.month_of(loaded_at)
+    while (_read(_file(restricted, month)) or {}).get("published_at"):
+        month = pricing.next_month(month)
+    p = _file(restricted, month)
+    a = _read(p) or {"month": month, "published_at": None, "people": [], "late": False, "runs": 0,
+                    "counts": {c: 0 for c in COUNTS}, "usage": {}}
+    a["people"] = sorted(set(a["people"]) | set(person_ids))
+    a["late"] = a["late"] or month != pricing.month_of(loaded_at)
+    a["runs"] += 1
+    for c in COUNTS:
+        a["counts"][c] += int(counts.get(c) or 0)
+    for u in _usages(model_usage):
+        key = f"{u['stage']}|{u['model']}"
+        total = a["usage"].setdefault(key, {t: 0 for t in pricing.TOKENS})
+        for t in pricing.TOKENS:
+            total[t] += u[t]
+    _write(p, a)
+    return month
 
 
-def publicar(restrito: Path, carregado_em: str, precos, folga_dias: int = preco.GRACE_DAYS,
-             limiar: float = preco.DIVERGENCE) -> list[dict]:
-    """The rows of the months that close now. Marks each one as published and removes its `pessoa_id`."""
-    linhas = []
-    for p in sorted((restrito / PASTA).glob("*.json")) if (restrito / PASTA).is_dir() else ():
-        a = _ler(p)
-        if a.get("publicado_em") or not preco.publishable(a["mes"], carregado_em, folga_dias):
+def publish(restricted: Path, loaded_at: str, prices, grace_days: int = pricing.GRACE_DAYS,
+             threshold: float = pricing.DIVERGENCE) -> list[dict]:
+    """The rows of the months that close now. Marks each one as published and removes its `person_id`."""
+    rows = []
+    for p in sorted((restricted / DIR).glob("*.json")) if (restricted / DIR).is_dir() else ():
+        a = _read(p)
+        if a.get("published_at") or not pricing.publishable(a["month"], loaded_at, grace_days):
             continue
-        n = len(a["pessoas"])
-        suprimida = n < preco.K_MIN
-        faixa = preco.band(n)
-        base = (carregado_em, a["mes"])
-        contagens = {c: (None if suprimida else v) for c, v in a["contagens"].items()}
-        linhas.append(_linha(*base, ETAPA_COLETA, CONTAGEM, faixa, a["atrasado"], contagens,
-                             {**_vazia(), "model": NENHUM}))
-        if not a["uso"]:
-            linhas.append(_linha(*base, ETAPA_JUIZ, SEM_USO, faixa, a["atrasado"], None,
-                                 {**_vazia(), "model": DESCONHECIDO}))
-        for chave, tokens in sorted(a["uso"].items()):
-            etapa, modelo = chave.split("|", 1)
-            uso = preco.cost({"model": modelo, **tokens}, precos, limiar)
-            linhas.append(_linha(*base, etapa, MODELO, faixa, a["atrasado"], None,
-                                 preco.suppress(uso) if suprimida else uso))
-        _gravar(p, {**a, "pessoas": [], "pessoas_faixa": faixa, "publicado_em": carregado_em})
-    return linhas
+        n = len(a["people"])
+        suppressed = n < pricing.K_MIN
+        band = pricing.band(n)
+        base = (loaded_at, a["month"])
+        counts = {c: (None if suppressed else v) for c, v in a["counts"].items()}
+        rows.append(_row(*base, STAGE_COLLECTION, COUNT, band, a["late"], counts,
+                             {**_empty(), "model": NONE}))
+        if not a["usage"]:
+            rows.append(_row(*base, STAGE_JUDGE, NO_USAGE, band, a["late"], None,
+                                 {**_empty(), "model": UNKNOWN}))
+        for key, tokens in sorted(a["usage"].items()):
+            stage, model = key.split("|", 1)
+            usage = pricing.cost({"model": model, **tokens}, prices, threshold)
+            rows.append(_row(*base, stage, MODEL, band, a["late"], None,
+                                 pricing.suppress(usage) if suppressed else usage))
+        _write(p, {**a, "people": [], "people_band": band, "published_at": loaded_at})
+    return rows
 
 
-def tirar_pessoas(restrito: Path, pessoa_ids) -> int:
-    """Deletion: removes the `pessoa_id` from the totals still open. Returns in how many months someone was removed."""
-    fora, n = set(pessoa_ids), 0
-    for p in sorted((restrito / PASTA).glob("*.json")) if (restrito / PASTA).is_dir() else ():
-        a = _ler(p)
-        if fora & set(a.get("pessoas", [])):
-            _gravar(p, {**a, "pessoas": sorted(set(a["pessoas"]) - fora)})
+def remove_people(restricted: Path, person_ids) -> int:
+    """Deletion: removes the `person_id` from the totals still open. Returns in how many months someone was removed."""
+    removed, n = set(person_ids), 0
+    for p in sorted((restricted / DIR).glob("*.json")) if (restricted / DIR).is_dir() else ():
+        a = _read(p)
+        if removed & set(a.get("people", [])):
+            _write(p, {**a, "people": sorted(set(a["people"]) - removed)})
             n += 1
     return n

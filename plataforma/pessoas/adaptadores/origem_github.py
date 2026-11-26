@@ -23,151 +23,151 @@ import urllib.error
 import urllib.request
 from urllib.parse import quote, urlsplit
 
-API_PADRAO = "https://api.github.com"
-REPO_VALIDO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
-MODOS_DE_ARQUIVO = ("100644", "100755")
-POR_PAGINA = 100
-MAXIMO_DE_PAGINAS = 200
+DEFAULT_API = "https://api.github.com"
+VALID_REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+FILE_MODES = ("100644", "100755")
+PER_PAGE = 100
+MAX_PAGES = 200
 SHA = re.compile(r"[0-9a-f]{40,64}")
 
 
-class ErroDaOrigem(Exception):
+class OriginError(Exception):
     """The practice branch could not be read. The message is ours and carries no token, account or full path."""
 
 
-class _SemRedirecionar(urllib.request.HTTPRedirectHandler):
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
 
 
-def _transporte_padrao(url: str, cabecalhos: dict) -> tuple[int, bytes]:
-    abrir = urllib.request.build_opener(_SemRedirecionar).open
+def _default_transport(url: str, headers_: dict) -> tuple[int, bytes]:
+    open_url = urllib.request.build_opener(_NoRedirect).open
     try:
-        with abrir(urllib.request.Request(url, headers=cabecalhos), timeout=60) as r:
+        with open_url(urllib.request.Request(url, headers=headers_), timeout=60) as r:
             return r.status, r.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()
     except urllib.error.URLError as e:
-        raise ErroDaOrigem(f"o serviço do repositório não respondeu ({type(e.reason).__name__})") from None
+        raise OriginError(f"o serviço do repositório não respondeu ({type(e.reason).__name__})") from None
 
 
-class Origem:
-    def __init__(self, repo: str, ref: str, var_token: str, api: str = API_PADRAO, transporte=None):
-        if not REPO_VALIDO.fullmatch(repo or ""):
+class Origin:
+    def __init__(self, repo: str, ref: str, token_variable: str, api: str = DEFAULT_API, transport=None):
+        if not VALID_REPO.fullmatch(repo or ""):
             raise ValueError("repositório fora do formato dono/nome")
         if not ref or ref.startswith("-") or not re.fullmatch(r"[A-Za-z0-9._/-]{1,100}", ref):
             raise ValueError("branch fora do formato")
-        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", var_token or ""):
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", token_variable or ""):
             raise ValueError("nome da variável do token fora do formato")
-        partes = urlsplit(api)
-        if partes.scheme != "https" or not partes.hostname:
+        parts = urlsplit(api)
+        if parts.scheme != "https" or not parts.hostname:
             raise ValueError("o endereço da API tem de ser https")
-        self.repo, self.ref, self.var_token, self.api = repo, ref, var_token, api.rstrip("/")
-        self._transporte = transporte or _transporte_padrao
-        self._arvores: dict[str, dict] = {}
-        self._acesso_conferido = False
+        self.repo, self.ref, self.token_variable, self.api = repo, ref, token_variable, api.rstrip("/")
+        self._transport = transport or _default_transport
+        self._trees: dict[str, dict] = {}
+        self._access_checked = False
 
-    def _pedir(self, caminho: str) -> tuple[int, bytes]:
-        token = os.environ.get(self.var_token, "").strip()
+    def _request(self, path: str) -> tuple[int, bytes]:
+        token = os.environ.get(self.token_variable, "").strip()
         if not token:
-            raise ErroDaOrigem(f"falta {self.var_token} no ambiente")
-        return self._transporte(f"{self.api}/repos/{self.repo}" + (f"/{caminho}" if caminho else ""),
+            raise OriginError(f"falta {self.token_variable} no ambiente")
+        return self._transport(f"{self.api}/repos/{self.repo}" + (f"/{path}" if path else ""),
                                 {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
                                  "X-GitHub-Api-Version": "2022-11-28"})
 
-    def conferir_acesso(self) -> None:
-        if self._acesso_conferido:
+    def check_access(self) -> None:
+        if self._access_checked:
             return
-        status, corpo = self._pedir("")
+        status, body = self._request("")
         if status in (403, 404):
-            raise ErroDaOrigem(f"o token não enxerga o repositório (HTTP {status}): confira o acesso e a aprovação")
+            raise OriginError(f"o token não enxerga o repositório (HTTP {status}): confira o acesso e a aprovação")
         if status != 200:
-            raise ErroDaOrigem(f"o serviço respondeu HTTP {status} no repositório")
+            raise OriginError(f"o serviço respondeu HTTP {status} no repositório")
         try:
-            ok = isinstance(json.loads(corpo), dict)
+            ok = isinstance(json.loads(body), dict)
         except ValueError:
             ok = False
         if not ok:
-            raise ErroDaOrigem("resposta do serviço fora do formato")
-        self._acesso_conferido = True
+            raise OriginError("resposta do serviço fora do formato")
+        self._access_checked = True
 
-    def _get(self, caminho: str, aceita_404: bool = False):
-        status, corpo = self._pedir(caminho)
-        if status == 404 and aceita_404:
+    def _get(self, path: str, accept_404: bool = False):
+        status, body = self._request(path)
+        if status == 404 and accept_404:
             return None
         if status in (401, 403):
-            raise ErroDaOrigem(f"o serviço recusou a credencial (HTTP {status})")
+            raise OriginError(f"o serviço recusou a credencial (HTTP {status})")
         if status != 200:
-            partes = caminho.split("?", 1)[0].split("/")
-            raise ErroDaOrigem(f"o serviço respondeu HTTP {status} em "
-                               f"{partes[1] if partes[0] == 'git' and len(partes) > 1 else partes[0]}")
+            parts = path.split("?", 1)[0].split("/")
+            raise OriginError(f"o serviço respondeu HTTP {status} em "
+                               f"{parts[1] if parts[0] == 'git' and len(parts) > 1 else parts[0]}")
         try:
-            return json.loads(corpo)
+            return json.loads(body)
         except ValueError:
-            raise ErroDaOrigem("resposta do serviço fora do formato") from None
+            raise OriginError("resposta do serviço fora do formato") from None
 
-    def ponta(self) -> str | None:
-        self.conferir_acesso()
-        d = self._get(f"git/ref/heads/{quote(self.ref)}", aceita_404=True)
+    def tip(self) -> str | None:
+        self.check_access()
+        d = self._get(f"git/ref/heads/{quote(self.ref)}", accept_404=True)
         if d is None:
             return None
         sha_ = (d.get("object") or {}).get("sha") if isinstance(d, dict) else None
         if not isinstance(sha_, str) or not SHA.fullmatch(sha_):
-            raise ErroDaOrigem("resposta do serviço fora do formato")
+            raise OriginError("resposta do serviço fora do formato")
         return sha_
 
-    def autores(self, branch: str) -> list[dict]:
+    def authors(self, branch: str) -> list[dict]:
         """[{login, nome}] of the branch commits, from first to last, without repeats. A branch that does not exist: []."""
-        self.conferir_acesso()
-        todos, anterior = [], None
-        for pagina in range(1, MAXIMO_DE_PAGINAS + 1):
-            d = self._get(f"commits?sha={quote(branch, safe='')}&per_page={POR_PAGINA}&page={pagina}",
-                          aceita_404=True)
+        self.check_access()
+        everyone, previous = [], None
+        for page in range(1, MAX_PAGES + 1):
+            d = self._get(f"commits?sha={quote(branch, safe='')}&per_page={PER_PAGE}&page={page}",
+                          accept_404=True)
             if d is None:
                 return []
             if not isinstance(d, list) or any(not isinstance(c, dict) for c in d):
-                raise ErroDaOrigem("resposta do serviço fora do formato")
-            if d and d == anterior:
-                raise ErroDaOrigem("o serviço repetiu a página dos commits: a lista de autores viria cortada")
-            todos += [{"login": (c.get("author") or {}).get("login"),
-                       "nome": ((c.get("commit") or {}).get("author") or {}).get("name")} for c in d]
-            if len(d) < POR_PAGINA:
+                raise OriginError("resposta do serviço fora do formato")
+            if d and d == previous:
+                raise OriginError("o serviço repetiu a página dos commits: a lista de autores viria cortada")
+            everyone += [{"login": (c.get("author") or {}).get("login"),
+                       "name": ((c.get("commit") or {}).get("author") or {}).get("name")} for c in d]
+            if len(d) < PER_PAGE:
                 break
-            anterior = d
+            previous = d
         else:
-            raise ErroDaOrigem(f"os commits da branch passaram de {MAXIMO_DE_PAGINAS} páginas: nada foi carregado")
-        saida = []
-        for a in reversed(todos):  # the API returns newest to oldest
-            if a not in saida:
-                saida.append(a)
-        return saida
+            raise OriginError(f"os commits da branch passaram de {MAX_PAGES} páginas: nada foi carregado")
+        out = []
+        for a in reversed(everyone):  # the API returns newest to oldest
+            if a not in out:
+                out.append(a)
+        return out
 
-    def _arvore(self, commit: str) -> dict:
-        if commit not in self._arvores:
+    def _tree(self, commit: str) -> dict:
+        if commit not in self._trees:
             if not SHA.fullmatch(commit or ""):
-                raise ErroDaOrigem("commit fora do formato")
-            c = self._get(f"git/commits/{commit}", aceita_404=True)
+                raise OriginError("commit fora do formato")
+            c = self._get(f"git/commits/{commit}", accept_404=True)
             if c is None:
-                raise ErroDaOrigem("o commit não existe no repositório")
+                raise OriginError("o commit não existe no repositório")
             t = self._get(f"git/trees/{c['tree']['sha']}?recursive=1")
             if t.get("truncated"):
-                raise ErroDaOrigem("o serviço cortou a árvore da branch: nada foi carregado")
-            self._arvores[commit] = {i["path"]: i for i in t.get("tree", []) if i.get("type") != "tree"}
-        return self._arvores[commit]
+                raise OriginError("o serviço cortou a árvore da branch: nada foi carregado")
+            self._trees[commit] = {i["path"]: i for i in t.get("tree", []) if i.get("type") != "tree"}
+        return self._trees[commit]
 
-    def arquivos(self, commit: str) -> dict[str, str | None]:
-        return {c: (i["sha"] if i.get("type") == "blob" and i.get("mode") in MODOS_DE_ARQUIVO else None)
-                for c, i in self._arvore(commit).items()}
+    def files(self, commit: str) -> dict[str, str | None]:
+        return {c: (i["sha"] if i.get("type") == "blob" and i.get("mode") in FILE_MODES else None)
+                for c, i in self._tree(commit).items()}
 
-    def ler(self, commit: str, caminhos: list[str]) -> dict[str, str]:
-        ids = self.arquivos(commit)
-        textos = {}
-        for c in caminhos:
+    def read(self, commit: str, paths: list[str]) -> dict[str, str]:
+        ids = self.files(commit)
+        texts = {}
+        for c in paths:
             if not ids.get(c):
                 continue
             b = self._get(f"git/blobs/{ids[c]}")
             try:
-                textos[c] = base64.b64decode(b["content"]).decode("utf-8")
+                texts[c] = base64.b64decode(b["content"]).decode("utf-8")
             except (KeyError, TypeError, ValueError, UnicodeDecodeError):
-                raise ErroDaOrigem("um arquivo da prática não veio como texto UTF-8") from None
-        return textos
+                raise OriginError("um arquivo da prática não veio como texto UTF-8") from None
+        return texts

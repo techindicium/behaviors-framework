@@ -202,7 +202,7 @@ class Conferir(SemRede):
         with redirect_stdout(saida):
             self.assertEqual(v.main(["para-job", "--config", str(arq)]), 1)
         self.assertNotIn(token, saida.getvalue())
-        self.assertNotIn("--segredo-escopo", saida.getvalue())
+        self.assertNotIn("--secret-store", saida.getvalue())
 
     def test_o_generico_com_o_mapeamento(self):
         """Junção das fases 3 a 6: a seção `telemetria` é a que o job lê, e o mapeamento é o `telemetry-mapping/1`
@@ -255,22 +255,22 @@ class Conferir(SemRede):
             self.assertEqual(cfg["discovery"], {"forbidden_terms": ["sistema de folha"]})
             sim = "sim" if ligada else "nao"
             self.assertEqual(saida["parametros"], [
-                "--catalogo", "catalogo_ficticio", "--schema", "pessoas", "--segredo-escopo", "cofre-ficticio",
-                "--segredo-sal", "sal-pessoas", "--termos-proibidos", "/volume-ficticio/termos.json",
-                "--cadastro", "/volume-ficticio/cadastro.json", "--telemetria", "/volume-ficticio/telemetria.json",
-                "--lista-local", "/volume-ficticio/lista.json", "--textos-individuais", sim, "--idioma", "pt"])
+                "--catalog", "catalogo_ficticio", "--schema", "pessoas", "--secret-store", "cofre-ficticio",
+                "--salt-key", "sal-pessoas", "--forbidden-terms", "/volume-ficticio/termos.json",
+                "--roster", "/volume-ficticio/cadastro.json", "--telemetry", "/volume-ficticio/telemetria.json",
+                "--local-list", "/volume-ficticio/lista.json", "--individual-texts", sim, "--language", "pt"])
             self.assertEqual(saida["variaveis"], {
-                "catalogo": "catalogo_ficticio", "schema": "pessoas", "segredo_escopo": "cofre-ficticio",
-                "segredo_sal": "sal-pessoas", "termos_proibidos": "/volume-ficticio/termos.json",
-                "cadastro": "/volume-ficticio/cadastro.json", "telemetria": "/volume-ficticio/telemetria.json",
-                "lista_local": "/volume-ficticio/lista.json", "modelo": "", "segredo_modelo": "",
-                "textos_individuais": sim, "idioma": "pt", "horario": "PAUSED"})
+                "catalog": "catalogo_ficticio", "schema": "pessoas", "secret_store": "cofre-ficticio",
+                "salt_key": "sal-pessoas", "forbidden_terms": "/volume-ficticio/termos.json",
+                "roster": "/volume-ficticio/cadastro.json", "telemetry": "/volume-ficticio/telemetria.json",
+                "local_list": "/volume-ficticio/lista.json", "model": "", "model_key": "",
+                "individual_texts": sim, "language": "pt", "pause_status": "PAUSED"})
             # a lista local vai como o cadastro: só o caminho no volume e o de onde copiar, nunca o conteúdo
             self.assertEqual(saida["arquivo_da_lista_local"], {"caminho": "/volume-ficticio/lista.json",
                                                                "copiar_de": "instalacao/local/proibidos.json"})
             self.assertEqual(saida["arquivo_dos_termos"], {
                 "caminho": "/volume-ficticio/termos.json",
-                "conteudo": {"esquema": "termos-proibidos/1", "termos": ["sistema de folha"]}})
+                "conteudo": {"schema": "forbidden-terms/1", "terms": ["sistema de folha"]}})
             self.assertEqual(saida["horario"], "PAUSED")
 
     def test_sem_termos_nao_ha_arquivo(self):
@@ -280,9 +280,9 @@ class Conferir(SemRede):
         saida = v.para_job(c)
         self.assertNotIn("discovery", saida["config"])
         self.assertIsNone(saida["arquivo_dos_termos"])
-        self.assertEqual(saida["variaveis"]["termos_proibidos"], "")
+        self.assertEqual(saida["variaveis"]["forbidden_terms"], "")
         c["platform"]["schema"] = "pessoas"  # a plataforma de um nível só
-        self.assertNotIn("--catalogo", v.para_job(c)["parametros"])
+        self.assertNotIn("--catalog", v.para_job(c)["parametros"])
 
     def test_com_termos_o_arquivo_e_cobrado(self):
         for valor, esperado in ((None, 1), ("", 1), (v.EM_ABERTO, 0)):
@@ -303,26 +303,26 @@ class Conferir(SemRede):
         arquivo = tmp / "termos.json"
         arquivo.write_bytes(json.dumps(saida["arquivo_dos_termos"]["conteudo"]).encode("utf-8"))
         parametros = list(saida["parametros"])
-        parametros[parametros.index("--termos-proibidos") + 1] = str(arquivo)
-        for fora in ("--cadastro", "--telemetria", "--lista-local"):  # a coleta tem o teste dela (`test_juncao_...`)
+        parametros[parametros.index("--forbidden-terms") + 1] = str(arquivo)
+        for fora in ("--roster", "--telemetry", "--local-list"):  # a coleta tem o teste dela (`test_juncao_...`)
             i = parametros.index(fora)
             del parametros[i:i + 2]
-        a = databricks_job.argumentos(parametros)
+        a = databricks_job.parse_args(parametros)
         visto = {}
 
         def rodar(_destino, **k):
             visto.update(k)
             return {"ok": True}
-        with mock.patch.object(databricks_job.databricks, "Adaptador", lambda *_a, **_k: object()), \
-                mock.patch.object(databricks_job.job, "rodar", rodar):
-            self.assertEqual(databricks_job.rodar(a, executor=None), {"ok": True})
+        with mock.patch.object(databricks_job.databricks, "Adapter", lambda *_a, **_k: object()), \
+                mock.patch.object(databricks_job.job, "run", rodar):
+            self.assertEqual(databricks_job.run(a, executor=None), {"ok": True})
         cfg = job._config(visto["config"])
         self.assertEqual(cfg["discovery"], {"forbidden_terms": ["sistema de folha"]})
         self.assertIn(("sistema", "de", "folha"), descoberta.forbidden_terms(["time-ficticio-1"], cfg["discovery"]))
         # o arquivo fora do formato faz o job falhar antes de rodar, sem o termo na mensagem
         arquivo.write_bytes(json.dumps({"termos": ["sistema de folha"]}).encode("utf-8"))
-        r = databricks_job.rodar(a, executor=None)
-        self.assertEqual(r, {"falha": "ler os termos: ValueError"})
+        r = databricks_job.run(a, executor=None)
+        self.assertEqual(r, {"failure": "ler os termos: ValueError"})
 
     def test_o_para_job_com_campos_em_aberto(self):
         tmp = Path(tempfile.mkdtemp())
@@ -339,7 +339,7 @@ class Conferir(SemRede):
                 saida = io.StringIO()
                 with redirect_stdout(saida):
                     self.assertEqual(v.main(["para-job", "--config", str(arq)]), codigo)
-                self.assertEqual("--segredo-escopo" in saida.getvalue(), monta)
+                self.assertEqual("--secret-store" in saida.getvalue(), monta)
 
     def test_a_linha_de_comando(self):
         tmp = Path(tempfile.mkdtemp())

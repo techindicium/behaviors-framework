@@ -1,4 +1,4 @@
-"""M26, frente 1d: o motor do juiz de pessoas (`plataforma/pessoas/juiz_pessoas.py`) e o `selecionar` do
+"""M26, frente 1d: o motor do juiz de pessoas (`plataforma/pessoas/juiz_pessoas.py`) e o `select` do
 `rodar.py` (construcao-pmo/marcos/M26/1d-escopo.md; crítica da 7a em 1d-critica.md). Só dados inventados.
 
 - o pré-filtro segue a tabela do §3 e, na dúvida, há gatilho;
@@ -6,7 +6,7 @@
   `na` pede o motivo do juiz; o trecho no evento errado volta com a `ref` certa; o erro nunca traz o trecho;
 - a segunda leitura não leva o `na` sem gatilho (F1);
 - as funções importadas do `juiz.py` existem e funcionam com dados de pessoas (F2);
-- o `selecionar`: só sessão com o BEP e interativa; a sobra da conferência pula a sessão (P2); grava só o mascarado,
+- o `select`: só sessão com o BEP e interativa; a sobra da conferência pula a sessão (P2); grava só o mascarado,
   pelo HMAC; na tela, só contagens (P1).
 """
 
@@ -979,7 +979,7 @@ class Selecionar(unittest.TestCase):
         med.gravar_jsonl(self.extra / f"{self.ids['f']}.jsonl", transcricao(self.ids["f"], "cli"))
 
     def rodar(self, proibidos: dict = PROIBIDOS, **k):
-        return rodar.selecionar(self.raiz, self.saida, proibidos, self.sal, k.get("excluir", []),
+        return rodar.select(self.raiz, self.saida, proibidos, self.sal, k.get("excluir", []),
                                 k.get("de", []))
 
     def gravadas(self) -> list[Path]:
@@ -987,9 +987,9 @@ class Selecionar(unittest.TestCase):
 
     def test_perfil_da_sessao(self):
         p = self.raiz / "projeto-a"
-        self.assertEqual(rodar.perfil_da_sessao(p / f"{self.ids['a']}.jsonl"), (True, True))
-        self.assertEqual(rodar.perfil_da_sessao(p / f"{self.ids['b']}.jsonl"), (True, False))
-        self.assertEqual(rodar.perfil_da_sessao(p / f"{self.ids['c']}.jsonl"), (False, True))
+        self.assertEqual(rodar.session_profile(p / f"{self.ids['a']}.jsonl"), (True, True))
+        self.assertEqual(rodar.session_profile(p / f"{self.ids['b']}.jsonl"), (True, False))
+        self.assertEqual(rodar.session_profile(p / f"{self.ids['c']}.jsonl"), (False, True))
 
     def test_so_as_interativas_com_o_bep_e_o_formato_novo_pula(self):
         conta = self.rodar()
@@ -1040,7 +1040,7 @@ class Selecionar(unittest.TestCase):
                          {contrato.conversation_id(self.ids[k], self.sal) for k in ("a", "f")})
 
     def test_a_mesma_pasta_sai_da_raiz_e_entra_por_de_pasta(self):
-        """O uso da rodada: a pasta da sessão 1 em `--excluir-pasta` e em `--de-pasta` tira a cópia da raiz e lê a
+        """O uso da rodada: a pasta da sessão 1 em `--exclude-folder` e em `--from-folder` tira a cópia da raiz e lê a
         da pasta, uma vez só."""
         conta = self.rodar(excluir=[self.fora], de=[self.fora])
         self.assertEqual(conta["excluidas_pela_pasta"], 1)
@@ -1054,11 +1054,11 @@ class Selecionar(unittest.TestCase):
         sal.write_bytes(self.sal)
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida), contextlib.redirect_stderr(saida):
-            codigo = rodar.main(["selecionar", "--raiz", str(self.raiz), "--saida", str(self.saida),
-                                 "--proibidos", str(proibidos), "--sal", str(sal)])
+            codigo = rodar.main(["select", "--root", str(self.raiz), "--output", str(self.saida),
+                                 "--forbidden", str(proibidos), "--salt", str(sal)])
         self.assertEqual(codigo, 1, "a sobra na conferência devolve 1")
         texto = saida.getvalue()
-        palavra = "(?:" + "|".join(sorted(PROIBIDOS) + ["users"] + list(rodar.GRUPOS_DA_PARADA)) + ")"
+        palavra = "(?:" + "|".join(sorted(PROIBIDOS) + ["users"] + list(rodar.STOP_GROUPS)) + ")"
         for l in texto.splitlines():
             self.assertRegex(l, r"^([a-z_:A-Za-z]+: \d+|conversa \d+: \[pessoa-N\] \d+ \(\d+ distintos\); "
                                 r"nomes da lista achados \d+|"
@@ -1081,7 +1081,7 @@ class Selecionar(unittest.TestCase):
             {**base, "id": "E0902", "type": "ferramenta_resultado", "tool": "Read", "tool_use_id": "t1",
              "text": "zzquintanilhazz no começo " + "x" * 600},
             {**base, "id": "E0903", "type": "mensagem_condutor", "text": "Falei com Quintanilha."}]
-        p = rodar.diagnosticar_parada(c, {"names": ["Zebedeu Quintanilha"], "emails": []})
+        p = rodar.diagnose_stop(c, {"names": ["Zebedeu Quintanilha"], "emails": []})
         self.assertEqual(p["por_categoria"]["names"]["ferramenta"], 1)
         self.assertEqual(p["por_categoria"]["names"]["assistente"], 1)
         self.assertEqual(p["por_categoria"]["names"]["pessoa"], 0)
@@ -1097,8 +1097,8 @@ class Selecionar(unittest.TestCase):
         sal.write_bytes(self.sal)
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
-            codigo = rodar.main(["selecionar", "--raiz", str(self.raiz), "--saida", str(self.saida),
-                                 "--proibidos", str(proibidos), "--sal", str(sal)])
+            codigo = rodar.main(["select", "--root", str(self.raiz), "--output", str(self.saida),
+                                 "--forbidden", str(proibidos), "--salt", str(sal)])
         self.assertEqual(codigo, 0)
         linhas = [l for l in saida.getvalue().splitlines() if l.startswith("conversa ")]
         self.assertEqual(len(linhas), len(self.gravadas()))
@@ -1117,11 +1117,11 @@ class Selecionar(unittest.TestCase):
         ruim = self.tmp / "ruim.json"
         ruim.write_bytes(json.dumps({"names": [], "telefones": []}).encode("utf-8"))
         with self.assertRaises(SystemExit):
-            rodar.ler_proibidos(ruim)
+            rodar.read_forbidden(ruim)
         vazio = self.tmp / "sal-vazio"
         vazio.write_bytes(b"\n")
         with self.assertRaises(SystemExit):
-            rodar.ler_sal(vazio)
+            rodar.read_salt(vazio)
 
 
 if __name__ == "__main__":

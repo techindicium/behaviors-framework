@@ -389,7 +389,7 @@ class DonoEInicioDaObservacao(SemRede):
                                                {"line": 5, "reason": "data_ilegivel"}])
         self.assertNotIn(TEXTO_DE_B, json.dumps(resumo))
         import tabelas_pessoas
-        self.assertLessEqual({"antes_do_inicio", "data_ilegivel"}, set(tabelas_pessoas.MOTIVOS))
+        self.assertLessEqual({"antes_do_inicio", "data_ilegivel"}, set(tabelas_pessoas.REASONS))
 
     def test_a_fracao_de_segundo_de_qualquer_tamanho_se_le(self):
         """O `fromisoformat` do 3.9 só lê 3 ou 6 dígitos; a leitura própria aceita de 1 a 9 e não recusa por isso."""
@@ -448,7 +448,7 @@ class DonoEInicioDaObservacao(SemRede):
         self.assertNotIn(TEXTO_DE_B, json.dumps(mascaradas))
         self.assertNotIn(FORA_DO_CADASTRO, json.dumps([conversas, resumo]))
         import tabelas_pessoas
-        self.assertIn("identidade_diferente", tabelas_pessoas.MOTIVOS)
+        self.assertIn("identidade_diferente", tabelas_pessoas.REASONS)
 
 
 if __name__ == "__main__":

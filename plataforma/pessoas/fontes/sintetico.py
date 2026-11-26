@@ -1,6 +1,6 @@
 """The synthetic source (M26, front 1b; D98): fictitious people generated inside the job, with no input file.
 
-`generate(seed, people)` returns `person-consolidated/1` rows (already judged, as `rodar.py exportar` delivers them),
+`generate(seed, people)` returns `person-consolidated/1` rows (already judged, as `rodar.py export` delivers them),
 deterministic by the seed and with no clock: the same seed gives the same rows. No one real: the identifier is
 `ficticia-<seed>-<n>`, the pseudonym uses the fixed test salt `SALT` (written here on purpose: it only protects from
 whoever does not have this file) and `source_type` is `sintetico`.

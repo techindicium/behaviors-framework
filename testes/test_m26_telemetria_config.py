@@ -140,7 +140,7 @@ class Configuracao(SemRede):
         self.assertEqual(len({c["conversation_id"] for c in conversas}), 2)
         self.assertEqual((resumo["listed"], resumo["collected"]), (2, 2))
         import job
-        ficam, fora_teto, _ = job.aplicar_teto(conversas, 2, None)
+        ficam, fora_teto, _ = job.apply_cap(conversas, 2, None)
         self.assertEqual((len(ficam), fora_teto), (2, 0))
 
     def test_o_nucleo_tira_a_duplicata_de_qualquer_fonte(self):

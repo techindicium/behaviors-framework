@@ -10,7 +10,7 @@ button and neutral tokens.
   intensity (on the practice, never on the team), notes;
 - `gravar(dados, destino)` replaces the single `<script type="application/json" id="bep-painel">` block of the
   template (`assets/painel-capacitacao.html`) and saves outside git;
-- `relatorio_mensal(dados)` is the month's Markdown: the three sentences, the two largest gaps, the fronts and the
+- `monthly_report(dados)` is the month's Markdown: the three sentences, the two largest gaps, the fronts and the
   fixed footer.
 
 The Installation configuration (`config`, all optional): `empresa` (the name in the header), `times`
@@ -37,14 +37,14 @@ import contrato
 import relatorio
 import textos
 
-ESQUEMA = "painel-capacitacao/1"
-AQUI = Path(__file__).resolve().parent
-MODELO = AQUI / "assets" / "painel-capacitacao.html"
-BLOCO = re.compile(r'(<script type="application/json" id="bep-painel">)(.*?)(</script>)', re.S)
-DIAS_DEPOIS_DA_FRENTE = 60
-TENDENCIA_PONTOS = 10
+SCHEMA = "painel-capacitacao/1"
+HERE = Path(__file__).resolve().parent
+TEMPLATE = HERE / "assets" / "painel-capacitacao.html"
+BLOCK = re.compile(r'(<script type="application/json" id="bep-painel">)(.*?)(</script>)', re.S)
+DAYS_AFTER_FOCUS = 60
+TREND_POINTS = 10
 # the company tables → the internal name of each, and the English column → the internal name
-TABELAS_DA_EMPRESA = {"company_behavior_practice": "pratica", "company_level": "nivel",
+COMPANY_TABLES = {"company_behavior_practice": "pratica", "company_level": "nivel",
                       "company_coverage": "cobertura", "company_training_focus": "frente"}
 DE_VOLTA = {
     "group_type": "recorte", "group_code": "grupo", "item_type": "item_tipo", "month": "mes_ref",
@@ -60,17 +60,17 @@ DE_VOLTA = {
     "target": "alvo", "starts_on": "inicio", "ends_on": "fim", "status": "situacao", "origin": "origem"}
 
 
-def _de_volta(linhas: list[dict]) -> list[dict]:
-    return [{DE_VOLTA.get(k, k): v for k, v in l.items()} for l in linhas]
+def _de_volta(rows: list[dict]) -> list[dict]:
+    return [{DE_VOLTA.get(k, k): v for k, v in l.items()} for l in rows]
 
 
 # the governance floor (dashboard V3): the two level-1 behaviors whose risk is the company's
-PISO = ("pessoa-protege-dado-sensivel", "pessoa-ve-antes-de-mandar-agir")
+FLOOR = ("pessoa-protege-dado-sensivel", "pessoa-ve-antes-de-mandar-agir")
 
 
-IDIOMAS_DO_PAINEL = ("pt", "en")  # the page's PT | EN button
-PREFIXO = "painel_empresa."
-DEZ = 10
+DASHBOARD_LANGUAGES = ("pt", "en")  # the page's PT | EN button
+PREFIX = "painel_empresa."
+TEN = 10
 
 
 def L(pt: str, en: str) -> dict:
@@ -79,566 +79,566 @@ def L(pt: str, en: str) -> dict:
     return {"pt": pt, "en": en}
 
 
-def T(chave: str, **valores) -> dict:
+def T(key: str, **values) -> dict:
     """The `painel_empresa.<chave>` text from `textos/<idioma>.json` (phase 7 review: nothing loose in the source), in
     the dashboard's two languages. A value that is `{pt, en}` goes in each side's language. While `en.json` does not
     exist, or lacks the key, `en` falls back to Portuguese (`textos.py`)."""
-    saida = {}
-    for idioma in IDIOMAS_DO_PAINEL:
-        v = {k: (x[idioma] if isinstance(x, dict) else x) for k, x in valores.items()}
-        saida[idioma] = textos.text(PREFIXO + chave, idioma, **v)
-    return saida
+    out = {}
+    for language in DASHBOARD_LANGUAGES:
+        v = {k: (x[language] if isinstance(x, dict) else x) for k, x in values.items()}
+        out[language] = textos.text(PREFIX + key, language, **v)
+    return out
 
 
-def _nome_da_dimensao(d: str) -> dict:
+def _dimension_name(d: str) -> dict:
     """The dimension name the person reads, the same as in the behaviors dashboard (`textos`, section `dashboard`,
     `dim_<d>`) and in the "Nome nos painéis" column of `CATALOGO.md`."""
-    return {i: textos.section("dashboard", i)[f"dim_{d}"] for i in IDIOMAS_DO_PAINEL}
+    return {i: textos.section("dashboard", i)[f"dim_{d}"] for i in DASHBOARD_LANGUAGES}
 
 
-FAIXA = T("faixa")
-RODAPE = T("rodape")
-SEM_3_E_4 = T("sem_3_e_4", n3=3, n4=4, n2=2)
-REGUA = T("regua")
+BAND = T("faixa")
+FOOTER = T("rodape")
+NO_3_AND_4 = T("sem_3_e_4", n3=3, n4=4, n2=2)
+SCALE = T("regua")
 # next to the two largest gaps (V-2 of 7a in 3c: the list does not become a ranking of the bottom teams)
-LACUNAS_NOTA = T("lacunas_nota")
-COMPARACAO = T("comparacao")
-DIMENSAO = {d: _nome_da_dimensao(d) for d in contrato.DIMENSIONS}
-FAIXA_NIVEL = {"1": T("faixa_nivel.1", n=1), "2_ou_mais": T("faixa_nivel.2_ou_mais", n=2),
+GAPS_NOTE = T("lacunas_nota")
+COMPARISON = T("comparacao")
+DIMENSION = {d: _dimension_name(d) for d in contrato.DIMENSIONS}
+LEVEL_BAND = {"1": T("faixa_nivel.1", n=1), "2_ou_mais": T("faixa_nivel.2_ou_mais", n=2),
                "sem_evidencia": T("faixa_nivel.sem_evidencia")}
-TENDENCIA = {k: T(f"tendencia.{k}") for k in ("subiu", "caiu", "estavel", "poucos_dados", "catalogo_diferente")}
-TIPO_FRENTE = {k: T(f"frente.tipo.{k}")
+TREND = {k: T(f"tendencia.{k}") for k in ("subiu", "caiu", "estavel", "poucos_dados", "catalogo_diferente")}
+FOCUS_TYPE = {k: T(f"frente.tipo.{k}")
                for k in ("workshop", "trilha", "champions", "desafio", "tempo_protegido", "acesso")}
-SITUACAO_FRENTE = {k: T(f"frente.situacao.{k}") for k in ("planejada", "em_andamento", "concluida", "cancelada")}
+FOCUS_STATUS = {k: T(f"frente.situacao.{k}") for k in ("planejada", "em_andamento", "concluida", "cancelada")}
 # every cell hidden for protection (S1-d of 7a in 3c): a single text, which states neither the reason nor a ceiling
-PROTEGIDA = T("protegida")
-EM_CALIBRACAO = T("em_calibracao")
-SEM_DADOS = T("sem_dados")
-TRACO = T("traco")
+PROTECTED = T("protegida")
+CALIBRATING = T("em_calibracao")
+NO_DATA = T("sem_dados")
+DASH = T("traco")
 
 
-def _texto(v) -> dict:
+def _text(v) -> dict:
     return L(str(v), str(v))
 
 
-def _pessoas(faixa_texto: str | None) -> dict:
+def _people(band_text: str | None) -> dict:
     """The count as a band (R5) in both languages."""
-    if faixa_texto is None:
-        return PROTEGIDA
-    if faixa_texto == "0":
+    if band_text is None:
+        return PROTECTED
+    if band_text == "0":
         return T("pessoas.nenhuma")
-    if faixa_texto == "<5":
+    if band_text == "<5":
         return T("pessoas.ate", n=agregados.K - 1)
-    if "-" in faixa_texto:
-        a, b = faixa_texto.split("-")
+    if "-" in band_text:
+        a, b = band_text.split("-")
         return T("pessoas.faixa", a=a, b=b)
-    return _texto(faixa_texto)
+    return _text(band_text)
 
 
-def _de_cada_10(taxa: int) -> int:
-    return (taxa + 5) // 10
+def _out_of_10(rate: int) -> int:
+    return (rate + 5) // 10
 
 
-def _intensidade(taxa: int | None) -> int | None:
+def _intensity(rate: int | None) -> int | None:
     """The color goes on the practice (more people practice, stronger color), from 0 to 4; null without a number."""
-    return None if taxa is None else min(4, taxa // 20)
+    return None if rate is None else min(4, rate // 20)
 
 
-def _celula_pratica(l: dict | None) -> dict:
+def _practice_cell(l: dict | None) -> dict:
     if l is None:
-        return {"texto": SEM_DADOS, "intensidade": None}
+        return {"texto": NO_DATA, "intensidade": None}
     if l["motivo_supressao"] == "em_calibracao":
-        return {"texto": EM_CALIBRACAO, "intensidade": None}
+        return {"texto": CALIBRATING, "intensidade": None}
     if l["suprimida"]:
-        return {"texto": PROTEGIDA, "intensidade": None}
-    x = _de_cada_10(l["taxa_pessoas"])
-    return {"texto": T("praticam", x=x, dez=DEZ), "intensidade": _intensidade(l["taxa_pessoas"])}
+        return {"texto": PROTECTED, "intensidade": None}
+    x = _out_of_10(l["taxa_pessoas"])
+    return {"texto": T("praticam", x=x, dez=TEN), "intensidade": _intensity(l["taxa_pessoas"])}
 
 
-def _celula(texto: dict) -> dict:
-    return {"texto": texto, "intensidade": None}
+def _cell(text: dict) -> dict:
+    return {"texto": text, "intensidade": None}
 
 
-def _nome_do_grupo(grupo: str, config: dict) -> dict:
-    if grupo == agregados.EMPRESA:
+def _group_name(group: str, config: dict) -> dict:
+    if group == agregados.COMPANY:
         return T("grupo.empresa")
-    if grupo == agregados.OUTROS:
+    if group == agregados.OTHER_TEAMS:
         return T("grupo.outros")
-    nome = (config.get("times") or {}).get(grupo)
-    if isinstance(nome, dict):
-        return L(str(nome.get("pt") or grupo), str(nome.get("en") or nome.get("pt") or grupo))
-    return _texto(nome or grupo)
+    name = (config.get("times") or {}).get(group)
+    if isinstance(name, dict):
+        return L(str(name.get("pt") or group), str(name.get("en") or name.get("pt") or group))
+    return _text(name or group)
 
 
-def _do_mes(linhas: list[dict], mes: str) -> list[dict]:
-    return [l for l in linhas if str(l["mes_ref"])[:10] == mes]
+def _of_month(rows: list[dict], month: str) -> list[dict]:
+    return [l for l in rows if str(l["mes_ref"])[:10] == month]
 
 
-def _grupos_do_mes(cobertura: list[dict]) -> list[str]:
+def _month_groups(coverage: list[dict]) -> list[str]:
     """Company first; then the teams in alphabetical order and `outros_times` at the end (never a ranking)."""
-    times = [l["grupo"] for l in cobertura if l["recorte"] == "time"]
-    return [agregados.EMPRESA] + agregados._ordem_dos_grupos(times)
+    teams = [l["grupo"] for l in coverage if l["recorte"] == "time"]
+    return [agregados.COMPANY] + agregados._group_order(teams)
 
 
-def _indice(linhas: list[dict], *campos) -> dict:
-    return {tuple(l[c] for c in campos): l for l in linhas}
+def _index(rows: list[dict], *fields) -> dict:
+    return {tuple(l[c] for c in fields): l for l in rows}
 
 
-def tendencia(agora: dict | None, antes: dict | None) -> str:
+def trend(now: dict | None, before: dict | None) -> str:
     """R8: both windows with a number, the same catalog and a difference of 10 points or more; otherwise `estavel`, or
     `poucos_dados`."""
-    if not agora or not antes or agora["suprimida"] or antes["suprimida"]:
+    if not now or not before or now["suprimida"] or before["suprimida"]:
         return "poucos_dados"
-    if agora["versao_catalogo"] != antes["versao_catalogo"] or agregados.MISTA in (agora["versao_catalogo"],
-                                                                                  antes["versao_catalogo"]):
+    if now["versao_catalogo"] != before["versao_catalogo"] or agregados.MIXED in (now["versao_catalogo"],
+                                                                                  before["versao_catalogo"]):
         return "catalogo_diferente"
-    d = agora["taxa_pessoas"] - antes["taxa_pessoas"]
-    return "estavel" if abs(d) < TENDENCIA_PONTOS else "subiu" if d > 0 else "caiu"
+    d = now["taxa_pessoas"] - before["taxa_pessoas"]
+    return "estavel" if abs(d) < TREND_POINTS else "subiu" if d > 0 else "caiu"
 
 
-def _topo_forte_fraco(pratica_mes: list[dict]) -> dict:
-    dims = [l for l in pratica_mes if l["recorte"] == agregados.EMPRESA and l["item_tipo"] == "dimensao"
+def _headline_strong_weak(practice_month: list[dict]) -> dict:
+    dims = [l for l in practice_month if l["recorte"] == agregados.COMPANY and l["item_tipo"] == "dimensao"
             and not l["suprimida"]]
     if len(dims) < 2:
         return T("topo.sem_duas_dimensoes")
-    ordem = contrato.DIMENSIONS.index
-    forte = max(dims, key=lambda l: (l["taxa_pessoas"], -ordem(l["item"])))
-    fraco = min(dims, key=lambda l: (l["taxa_pessoas"], ordem(l["item"])))
-    f, w = DIMENSAO[forte["item"]], DIMENSAO[fraco["item"]]
-    x, y = _de_cada_10(forte["taxa_pessoas"]), _de_cada_10(fraco["taxa_pessoas"])
-    return T("topo.forte_fraco", forte=f, fraco=w, x=x, y=y, dez=DEZ)
+    order = contrato.DIMENSIONS.index
+    strong = max(dims, key=lambda l: (l["taxa_pessoas"], -order(l["item"])))
+    weak = min(dims, key=lambda l: (l["taxa_pessoas"], order(l["item"])))
+    f, w = DIMENSION[strong["item"]], DIMENSION[weak["item"]]
+    x, y = _out_of_10(strong["taxa_pessoas"]), _out_of_10(weak["taxa_pessoas"])
+    return T("topo.forte_fraco", forte=f, fraco=w, x=x, y=y, dez=TEN)
 
 
-def _teto_da_faixa(faixa_texto: str | None) -> int | None:
-    if faixa_texto is None:
+def _band_ceiling(band_text: str | None) -> int | None:
+    if band_text is None:
         return None
-    if faixa_texto == "<5":
+    if band_text == "<5":
         return agregados.K - 1
-    return int(faixa_texto.split("-")[-1])
+    return int(band_text.split("-")[-1])
 
 
-def _travas(cobertura_mes: list[dict], config: dict) -> list[tuple[str, int, int]]:
+def _locks(coverage_month: list[dict], config: dict) -> list[tuple[str, int, int]]:
     """[(team, ceiling of the observed people, people in the program)] of the teams in which, even at the top of the
     band, less than half of the program appears in the conversations."""
-    programa = config.get("pessoas_no_programa") or {}
-    saida = []
-    for l in cobertura_mes:
-        n = programa.get(l["grupo"])
-        teto = _teto_da_faixa(l["pessoas_observadas"])
-        if l["recorte"] == "time" and isinstance(n, int) and n > 0 and teto is not None and 2 * teto < n:
-            saida.append((l["grupo"], teto, n))
-    return sorted(saida, key=lambda t: (t[1] / t[2], t[0]))
+    program = config.get("pessoas_no_programa") or {}
+    out = []
+    for l in coverage_month:
+        n = program.get(l["grupo"])
+        ceiling = _band_ceiling(l["pessoas_observadas"])
+        if l["recorte"] == "time" and isinstance(n, int) and n > 0 and ceiling is not None and 2 * ceiling < n:
+            out.append((l["grupo"], ceiling, n))
+    return sorted(out, key=lambda t: (t[1] / t[2], t[0]))
 
 
-def _topo_trava(cobertura_mes: list[dict], config: dict) -> dict:
+def _headline_lock(coverage_month: list[dict], config: dict) -> dict:
     if not config.get("pessoas_no_programa"):
         return T("topo.sem_programa")
-    travas = _travas(cobertura_mes, config)
-    if not travas:
+    locks = _locks(coverage_month, config)
+    if not locks:
         return T("topo.sem_trava")
-    return T("topo.trava", time=_nome_do_grupo(travas[0][0], config))
+    return T("topo.trava", time=_group_name(locks[0][0], config))
 
 
-def _lacunas(pratica_mes: list[dict]) -> list[dict]:
+def _gaps(practice_month: list[dict]) -> list[dict]:
     """The team × dimension cells with a number, from the lowest practice to the highest (without `outros_times`)."""
-    ordem = contrato.DIMENSIONS.index
-    cels = [l for l in pratica_mes if l["recorte"] == "time" and l["grupo"] != agregados.OUTROS
+    order = contrato.DIMENSIONS.index
+    cells = [l for l in practice_month if l["recorte"] == "time" and l["grupo"] != agregados.OTHER_TEAMS
             and l["item_tipo"] == "dimensao" and not l["suprimida"]]
-    return sorted(cels, key=lambda l: (l["taxa_pessoas"], ordem(l["item"]), l["grupo"]))
+    return sorted(cells, key=lambda l: (l["taxa_pessoas"], order(l["item"]), l["grupo"]))
 
 
-def _topo_sugestao(lacunas: list[dict], config: dict) -> dict:
-    if not lacunas:
+def _headline_suggestion(gaps: list[dict], config: dict) -> dict:
+    if not gaps:
         return T("topo.sem_lacuna")
-    l = lacunas[0]
-    nome, dim = _nome_do_grupo(l["grupo"], config), DIMENSAO[l["item"]]
-    frente = (config.get("frentes_sugeridas") or {}).get(l["item"])
-    if isinstance(frente, dict) and frente.get("pt"):
-        f = L(str(frente["pt"]), str(frente.get("en") or frente["pt"]))
+    l = gaps[0]
+    name, dim = _group_name(l["grupo"], config), DIMENSION[l["item"]]
+    focus_item = (config.get("frentes_sugeridas") or {}).get(l["item"])
+    if isinstance(focus_item, dict) and focus_item.get("pt"):
+        f = L(str(focus_item["pt"]), str(focus_item.get("en") or focus_item["pt"]))
     else:
         f = T("topo.frente_de", dim=dim)
-    return T("topo.sugestao", frente=f, time=nome, dim=dim)
+    return T("topo.sugestao", frente=f, time=name, dim=dim)
 
 
-def _vista(id_: str, titulo: dict, pergunta: dict, colunas: list[dict], linhas: list[dict],
-           notas: list[dict] = (), faixa: dict = FAIXA) -> dict:
-    return {"id": id_, "titulo": titulo, "pergunta": pergunta, "faixa": faixa, "colunas": colunas,
-            "linhas": linhas, "notas": list(notas)}
+def _view(id_: str, title: dict, question: dict, columns: list[dict], rows: list[dict],
+           notes: list[dict] = (), band: dict = BAND) -> dict:
+    return {"id": id_, "titulo": title, "pergunta": question, "faixa": band, "colunas": columns,
+            "linhas": rows, "notas": list(notes)}
 
 
-def _linha(rotulo: dict, celulas: list[dict], destaque: bool = False) -> dict:
-    return {"rotulo": rotulo, "celulas": celulas, "destaque": destaque}
+def _row(label: dict, cells: list[dict], highlight: bool = False) -> dict:
+    return {"rotulo": label, "celulas": cells, "destaque": highlight}
 
 
-def _pontos(v) -> dict:
-    return TRACO if v is None else T("pontos", v=v)
+def _points(v) -> dict:
+    return DASH if v is None else T("pontos", v=v)
 
 
-def _v1(cobertura_mes, grupos, config) -> dict:
-    idx = _indice(cobertura_mes, "grupo")
-    linhas, notas = [], []
-    for g in grupos:
+def _v1(coverage_month, groups, config) -> dict:
+    idx = _index(coverage_month, "grupo")
+    rows, notes = [], []
+    for g in groups:
         l = idx.get((g,))
         if l is None or l["suprimida"]:
-            linhas.append(_linha(_nome_do_grupo(g, config), [_celula(PROTEGIDA)]
-                                 + [_celula(TRACO)] * 4))
+            rows.append(_row(_group_name(g, config), [_cell(PROTECTED)]
+                                 + [_cell(DASH)] * 4))
             continue
-        linhas.append(_linha(_nome_do_grupo(g, config), [
-            _celula(_pessoas(l["pessoas_observadas"])), _celula(_pontos(l["cobertura_julgada"])),
-            _celula(_pontos(l["nao_confiaveis"])), _celula(_texto(l["fontes"] or "—")),
-            _celula(_pontos(l["conduzidas"]))]))
-        if l["pessoas_observadas"] == "<5" and g != agregados.EMPRESA:
-            notas.append(T("v1.nota_poucas", time=_nome_do_grupo(g, config)))
+        rows.append(_row(_group_name(g, config), [
+            _cell(_people(l["pessoas_observadas"])), _cell(_points(l["cobertura_julgada"])),
+            _cell(_points(l["nao_confiaveis"])), _cell(_text(l["fontes"] or "—")),
+            _cell(_points(l["conduzidas"]))]))
+        if l["pessoas_observadas"] == "<5" and g != agregados.COMPANY:
+            notes.append(T("v1.nota_poucas", time=_group_name(g, config)))
         if l["nao_confiaveis"] is not None and 3 * l["nao_confiaveis"] > 100:
-            notas.append(T("v1.nota_nao_confiaveis", time=_nome_do_grupo(g, config)))
-    empresa = idx.get((agregados.EMPRESA,))
+            notes.append(T("v1.nota_nao_confiaveis", time=_group_name(g, config)))
+    empresa = idx.get((agregados.COMPANY,))
     if empresa and not empresa["suprimida"]:
-        notas.insert(0, T("v1.nota_cadastro", n=_pessoas(empresa["pessoas_no_cadastro"])))
-    return _vista("v1", T("v1.titulo"), T("v1.pergunta"),
+        notes.insert(0, T("v1.nota_cadastro", n=_people(empresa["pessoas_no_cadastro"])))
+    return _view("v1", T("v1.titulo"), T("v1.pergunta"),
                   [T(f"v1.col.{c}") for c in ("observadas", "julgadas", "nao_confiaveis", "fontes", "conduzidas")],
-                  linhas, notas)
+                  rows, notes)
 
 
-def _v2(pratica_mes, grupos, config) -> dict:
-    idx = _indice([l for l in pratica_mes if l["item_tipo"] == "dimensao"], "grupo", "item")
-    linhas = [_linha(_nome_do_grupo(g, config), [_celula_pratica(idx.get((g, d))) for d in contrato.DIMENSIONS])
-              for g in grupos]
-    return _vista("v2", T("v2.titulo"), T("v2.pergunta"), [DIMENSAO[d] for d in contrato.DIMENSIONS], linhas,
+def _v2(practice_month, groups, config) -> dict:
+    idx = _index([l for l in practice_month if l["item_tipo"] == "dimensao"], "grupo", "item")
+    rows = [_row(_group_name(g, config), [_practice_cell(idx.get((g, d))) for d in contrato.DIMENSIONS])
+              for g in groups]
+    return _view("v2", T("v2.titulo"), T("v2.pergunta"), [DIMENSION[d] for d in contrato.DIMENSIONS], rows,
                   [T("v2.nota")])
 
 
-def _v3(pratica_mes, pratica_antes, catalogo) -> dict:
-    agora = _indice([l for l in pratica_mes if l["recorte"] == agregados.EMPRESA], "item_tipo", "item")
-    antes = _indice([l for l in pratica_antes if l["recorte"] == agregados.EMPRESA], "item_tipo", "item")
-    ordem = contrato.DIMENSIONS.index
-    linhas, piso_sem_numero = [], []
-    for c in sorted(catalogo, key=lambda c: (ordem(c["dimension"]), c["expected_level"], c["name"])):
-        l = agora.get(("comportamento", c["name"]))
-        tit = L(c["title_pt"], c.get("title_en") or c["title_pt"])
-        com_numero = l is not None and not l["suprimida"]
-        if c["name"] in PISO and not com_numero:
-            piso_sem_numero.append(tit)
-        linhas.append(_linha(tit, [
-            _celula(DIMENSAO[c["dimension"]]), _celula(_texto(c["expected_level"])), _celula_pratica(l),
-            _celula(_pessoas(l["pessoas_elegiveis"]) if com_numero else TRACO),
-            _celula(TENDENCIA[tendencia(l, antes.get(("comportamento", c["name"])))] if com_numero else TRACO),
-            _celula(T("v3.medido") if c["status"] == "medido" else EM_CALIBRACAO)],
-            destaque=c["name"] in PISO))
-    notas = [T("v3.nota_ordem")]
-    if piso_sem_numero:
-        notas.append(T("v3.nota_piso"))
-    return _vista("v3", T("v3.titulo"), T("v3.pergunta"),
+def _v3(practice_month, practice_before, catalog) -> dict:
+    now = _index([l for l in practice_month if l["recorte"] == agregados.COMPANY], "item_tipo", "item")
+    before = _index([l for l in practice_before if l["recorte"] == agregados.COMPANY], "item_tipo", "item")
+    order = contrato.DIMENSIONS.index
+    rows, floor_without_number = [], []
+    for c in sorted(catalog, key=lambda c: (order(c["dimension"]), c["expected_level"], c["name"])):
+        l = now.get(("comportamento", c["name"]))
+        title = L(c["title_pt"], c.get("title_en") or c["title_pt"])
+        with_number = l is not None and not l["suprimida"]
+        if c["name"] in FLOOR and not with_number:
+            floor_without_number.append(title)
+        rows.append(_row(title, [
+            _cell(DIMENSION[c["dimension"]]), _cell(_text(c["expected_level"])), _practice_cell(l),
+            _cell(_people(l["pessoas_elegiveis"]) if with_number else DASH),
+            _cell(TREND[trend(l, before.get(("comportamento", c["name"])))] if with_number else DASH),
+            _cell(T("v3.medido") if c["status"] == "medido" else CALIBRATING)],
+            highlight=c["name"] in FLOOR))
+    notes = [T("v3.nota_ordem")]
+    if floor_without_number:
+        notes.append(T("v3.nota_piso"))
+    return _view("v3", T("v3.titulo"), T("v3.pergunta"),
                   [T(f"v3.col.{c}") for c in ("dimensao", "nivel_esperado", "praticam", "elegiveis", "tendencia",
-                                              "estado")], linhas, notas)
+                                              "estado")], rows, notes)
 
 
-def _v4(nivel_mes, grupos, config) -> dict:
-    idx = _indice(nivel_mes, "grupo", "faixa")
-    linhas = []
-    for g in grupos:
-        cels = []
-        for f in agregados.FAIXAS_NIVEL:
+def _v4(level_month, groups, config) -> dict:
+    idx = _index(level_month, "grupo", "faixa")
+    rows = []
+    for g in groups:
+        cells = []
+        for f in agregados.LEVEL_BANDS:
             l = idx.get((g, f))
-            cels.append(_celula(PROTEGIDA if l is None or l["suprimida"] else _pessoas(l["pessoas"])))
+            cells.append(_cell(PROTECTED if l is None or l["suprimida"] else _people(l["pessoas"])))
         l = idx.get((g, "1"))
         mov = None if l is None else l["movimento_trimestre"]
-        cels.append(_celula(T("v4.poucas_reavaliacoes") if mov is None else _pontos(mov)))
-        linhas.append(_linha(_nome_do_grupo(g, config), cels))
-    return _vista("v4", T("v4.titulo"), T("v4.pergunta"),
-                  [FAIXA_NIVEL[f] for f in agregados.FAIXAS_NIVEL]
+        cells.append(_cell(T("v4.poucas_reavaliacoes") if mov is None else _points(mov)))
+        rows.append(_row(_group_name(g, config), cells))
+    return _view("v4", T("v4.titulo"), T("v4.pergunta"),
+                  [LEVEL_BAND[f] for f in agregados.LEVEL_BANDS]
                   + [T("v4.col.subiram", de=1, para=2, meses=3)],
-                  linhas, [SEM_3_E_4, REGUA])
+                  rows, [NO_3_AND_4, SCALE])
 
 
-def _v5(cobertura_mes, grupos, config) -> dict:
-    idx = _indice(cobertura_mes, "grupo")
-    programa = config.get("pessoas_no_programa") or {}
-    travas = {t for t, _, _ in _travas(cobertura_mes, config)}
-    linhas = []
-    for g in grupos:
-        if g == agregados.EMPRESA:
+def _v5(coverage_month, groups, config) -> dict:
+    idx = _index(coverage_month, "grupo")
+    program = config.get("pessoas_no_programa") or {}
+    locks = {t for t, _, _ in _locks(coverage_month, config)}
+    rows = []
+    for g in groups:
+        if g == agregados.COMPANY:
             continue
         l = idx.get((g,))
-        obs = PROTEGIDA if l is None or l["suprimida"] else _pessoas(l["pessoas_observadas"])
-        n = programa.get(g)
-        linhas.append(_linha(_nome_do_grupo(g, config), [
-            _celula(obs), _celula(_texto(n) if isinstance(n, int) else TRACO),
-            _celula(T("v5.acesso") if g in travas else TRACO)]))
-    return _vista("v5", T("v5.titulo"), T("v5.pergunta"),
-                  [T("v5.col.observadas"), T("v5.col.programa"), T("v5.col.trava")], linhas,
+        obs = PROTECTED if l is None or l["suprimida"] else _people(l["pessoas_observadas"])
+        n = program.get(g)
+        rows.append(_row(_group_name(g, config), [
+            _cell(obs), _cell(_text(n) if isinstance(n, int) else DASH),
+            _cell(T("v5.acesso") if g in locks else DASH)]))
+    return _view("v5", T("v5.titulo"), T("v5.pergunta"),
+                  [T("v5.col.observadas"), T("v5.col.programa"), T("v5.col.trava")], rows,
                   [T("v5.nota_razao"), T("v5.nota_projetos")])
 
 
-def _mes_de(dia: date) -> date:
-    return agregados.fim_do_mes(f"{dia.year:04d}-{dia.month:02d}")
+def _month_of(day: date) -> date:
+    return agregados.month_end(f"{day.year:04d}-{day.month:02d}")
 
 
-def _delta(pratica: list[dict], grupo: str, item_tipo: str, item: str, antes: date, depois: date) -> int | None:
-    idx = _indice(pratica, "recorte", "grupo", "item_tipo", "item", "mes_ref")
-    a = idx.get(("time", grupo, item_tipo, item, antes.isoformat()))
-    d = idx.get(("time", grupo, item_tipo, item, depois.isoformat()))
+def _delta(practice: list[dict], group: str, item_type: str, item: str, before: date, after: date) -> int | None:
+    idx = _index(practice, "recorte", "grupo", "item_tipo", "item", "mes_ref")
+    a = idx.get(("time", group, item_type, item, before.isoformat()))
+    d = idx.get(("time", group, item_type, item, after.isoformat()))
     if not a or not d or a["suprimida"] or d["suprimida"] or a["versao_catalogo"] != d["versao_catalogo"] \
-            or a["versao_catalogo"] == agregados.MISTA:
+            or a["versao_catalogo"] == agregados.MIXED:
         return None
     return d["taxa_pessoas"] - a["taxa_pessoas"]
 
 
-def _janelas_da_frente(f: dict) -> tuple[date, date]:
+def _focus_windows(f: dict) -> tuple[date, date]:
     """The month of the window ending at the start (the last one closed up to it) and that of the one ending 60 days
     after the end."""
-    inicio, fim = date.fromisoformat(str(f["inicio"])[:10]), date.fromisoformat(str(f["fim"])[:10])
-    antes = _mes_de(inicio)
-    if antes != inicio:
-        antes = agregados.meses_antes(antes, 1)
-    return antes, _mes_de(fim + timedelta(days=DIAS_DEPOIS_DA_FRENTE))
+    start, end = date.fromisoformat(str(f["inicio"])[:10]), date.fromisoformat(str(f["fim"])[:10])
+    before = _month_of(start)
+    if before != start:
+        before = agregados.months_before(before, 1)
+    return before, _month_of(end + timedelta(days=DAYS_AFTER_FOCUS))
 
 
-def _sinal(d: int) -> str:
+def _signed(d: int) -> str:
     return f"+{d}" if d > 0 else str(d)
 
 
-def _frentes_com_delta(frentes: list[dict], pratica: list[dict], mes: date) -> list[dict]:
+def _focus_with_delta(focus: list[dict], practice: list[dict], month: date) -> list[dict]:
     """Each `company_training_focus` row with the target team's Δ and the average Δ of the comparison teams (the visible
     ones without the front, with a number in both windows). Computed here, never in the page."""
-    times = sorted({l["grupo"] for l in pratica if l["recorte"] == "time" and l["grupo"] != agregados.OUTROS})
-    alvos: dict = {}
-    for f in frentes:
-        alvos.setdefault(f["frente_id"], set()).add(f["time_id"])
-    saida = []
-    for f in frentes:
-        antes, depois = _janelas_da_frente(f)
+    teams = sorted({l["grupo"] for l in practice if l["recorte"] == "time" and l["grupo"] != agregados.OTHER_TEAMS})
+    targets: dict = {}
+    for f in focus:
+        targets.setdefault(f["frente_id"], set()).add(f["time_id"])
+    out = []
+    for f in focus:
+        before, after = _focus_windows(f)
         r = {**f, "delta": None, "delta_comparacao": None, "situacao_delta": "sem_alvo"}
         if f["alvo_tipo"] != "nenhum":
-            if depois > mes:
+            if after > month:
                 r["situacao_delta"] = "janela_aberta"
             else:
-                r["delta"] = _delta(pratica, f["time_id"], f["alvo_tipo"], f["alvo"], antes, depois)
-                outros = [d for t in times if t not in alvos[f["frente_id"]]
-                          for d in [_delta(pratica, t, f["alvo_tipo"], f["alvo"], antes, depois)] if d is not None]
-                if outros:
-                    r["delta_comparacao"] = round(sum(outros) / len(outros))
+                r["delta"] = _delta(practice, f["time_id"], f["alvo_tipo"], f["alvo"], before, after)
+                others = [d for t in teams if t not in targets[f["frente_id"]]
+                          for d in [_delta(practice, t, f["alvo_tipo"], f["alvo"], before, after)] if d is not None]
+                if others:
+                    r["delta_comparacao"] = round(sum(others) / len(others))
                 r["situacao_delta"] = "sem_dados" if r["delta"] is None else \
-                    "com_comparacao" if outros else "sem_comparacao"
-        saida.append(r)
-    return saida
+                    "com_comparacao" if others else "sem_comparacao"
+        out.append(r)
+    return out
 
 
-def _v6(frentes_delta: list[dict], catalogo, config) -> dict:
-    titulos = {c["name"]: L(c["title_pt"], c.get("title_en") or c["title_pt"]) for c in catalogo}
-    linhas = []
-    for f in sorted(frentes_delta, key=lambda f: (str(f["inicio"]), f["frente_id"], f["time_id"])):
-        alvo = DIMENSAO.get(f["alvo"]) if f["alvo_tipo"] == "dimensao" else titulos.get(f["alvo"], TRACO)
-        delta = {"sem_alvo": TRACO, "janela_aberta": T("v6.janela_aberta"),
-                 "sem_dados": SEM_DADOS}.get(f["situacao_delta"])
+def _v6(focus_delta: list[dict], catalog, config) -> dict:
+    titles = {c["name"]: L(c["title_pt"], c.get("title_en") or c["title_pt"]) for c in catalog}
+    rows = []
+    for f in sorted(focus_delta, key=lambda f: (str(f["inicio"]), f["frente_id"], f["time_id"])):
+        target = DIMENSION.get(f["alvo"]) if f["alvo_tipo"] == "dimensao" else titles.get(f["alvo"], DASH)
+        delta = {"sem_alvo": DASH, "janela_aberta": T("v6.janela_aberta"),
+                 "sem_dados": NO_DATA}.get(f["situacao_delta"])
         if delta is None:
-            delta = T("v6.pontos", d=_sinal(f["delta"]))
-        comp = TRACO if f["situacao_delta"] in ("sem_alvo", "janela_aberta", "sem_dados") else \
+            delta = T("v6.pontos", d=_signed(f["delta"]))
+        comp = DASH if f["situacao_delta"] in ("sem_alvo", "janela_aberta", "sem_dados") else \
             T("v6.sem_comparacao") if f["delta_comparacao"] is None else \
-            T("v6.pontos", d=_sinal(f["delta_comparacao"]))
-        linhas.append(_linha(_texto(f["frente_id"]), [
-            _celula(TIPO_FRENTE[f["tipo"]]), _celula(alvo or TRACO), _celula(_nome_do_grupo(f["time_id"], config)),
-            _celula(_texto(f"{str(f['inicio'])[:10]} → {str(f['fim'])[:10]}")),
-            _celula(SITUACAO_FRENTE[f["situacao"]]), _celula(delta), _celula(comp)]))
-    return _vista("v6", T("v6.titulo"), T("v6.pergunta"),
+            T("v6.pontos", d=_signed(f["delta_comparacao"]))
+        rows.append(_row(_text(f["frente_id"]), [
+            _cell(FOCUS_TYPE[f["tipo"]]), _cell(target or DASH), _cell(_group_name(f["time_id"], config)),
+            _cell(_text(f"{str(f['inicio'])[:10]} → {str(f['fim'])[:10]}")),
+            _cell(FOCUS_STATUS[f["situacao"]]), _cell(delta), _cell(comp)]))
+    return _view("v6", T("v6.titulo"), T("v6.pergunta"),
                   [T(f"v6.col.{c}") for c in ("tipo", "alvo", "time", "datas", "situacao", "delta_time",
-                                              "delta_outros")], linhas, [COMPARACAO])
+                                              "delta_outros")], rows, [COMPARISON])
 
 
 # the funnel (D107): the stages of `projeto_funil` (`plataforma/tabelas/funil.py`, written anew here, D-P23)
-ETAPA_FUNIL = {e: T(f"funil.etapa.{e}") for e in ("contou_uma_dor", "abriu_projeto", "entender", "sabatina",
+FUNNEL_STEP = {e: T(f"funil.etapa.{e}") for e in ("contou_uma_dor", "abriu_projeto", "entender", "sabatina",
                                                   "planejar", "construir", "validar", "publicar", "concluido")}
-FAIXA_FUNIL = T("funil.faixa")
-REGISTRO_NOTA = T("funil.registro_nota")
-SESSOES_MINIMO = 20  # below this, the first stage (in sessions) stays hidden
+FUNNEL_BAND = T("funil.faixa")
+REGISTRY_NOTE = T("funil.registro_nota")
+MIN_SESSIONS = 20  # below this, the first stage (in sessions) stays hidden
 
 
-def _funil_do_mes(linhas: list[dict], fim: date) -> list[dict]:
+def _funnel_of_month(rows: list[dict], end: date) -> list[dict]:
     """The month snapshot (`mes_foto`, G3): the job rewrites only the current month's; a closed month's stays as it was."""
-    return [l for l in linhas if l["mes_foto"] == fim.isoformat()[:7]]
+    return [l for l in rows if l["mes_foto"] == end.isoformat()[:7]]
 
 
-def _rotulo_funil(mes: str, degrau: str) -> dict:
-    if degrau == "todos":
-        return T("funil.rotulo_todos", mes=mes)
-    if degrau == "a_definir":
-        return T("funil.rotulo_a_definir", mes=mes)
-    return T("funil.rotulo_degrau", mes=mes, degrau=degrau)
+def _funnel_label(month: str, rung: str) -> dict:
+    if rung == "todos":
+        return T("funil.rotulo_todos", mes=month)
+    if rung == "a_definir":
+        return T("funil.rotulo_a_definir", mes=month)
+    return T("funil.rotulo_degrau", mes=month, degrau=rung)
 
 
-def _quantos(faixa_texto: str | None) -> dict | None:
+def _how_many(band_text: str | None) -> dict | None:
     """The band (R5) of stalled or abandoned; nothing below 5 (the `<5` band includes zero)."""
-    return None if faixa_texto in (None, "0", "<5") else _pessoas(faixa_texto)
+    return None if band_text in (None, "0", "<5") else _people(band_text)
 
 
-def _celula_funil(l: dict | None, anterior: dict | None) -> dict:
+def _funnel_cell(l: dict | None, previous: dict | None) -> dict:
     if l is None:
-        return _celula(TRACO)
+        return _cell(DASH)
     if l["fonte"] == "sem_dado":
-        return _celula(SEM_DADOS)
+        return _cell(NO_DATA)
     if l["suprimida"]:
-        return _celula(PROTEGIDA)
+        return _cell(PROTECTED)
     if l["chegaram"] is None:
-        n = _pessoas(l["chegaram_faixa"])
+        n = _people(l["chegaram_faixa"])
     else:
-        n = _texto(l["chegaram"])
-    unidade = T("funil.unidade." + (l["unidade"] if l["unidade"] in ("sessoes", "usuarios") else "outra"))
-    partes = [T("funil.chegaram", n=n, unidade=unidade)]
+        n = _text(l["chegaram"])
+    unit = T("funil.unidade." + (l["unidade"] if l["unidade"] in ("sessoes", "usuarios") else "outra"))
+    parts = [T("funil.chegaram", n=n, unidade=unit)]
     # the ratio only with both cells visible, in the same unit (F2)
-    if anterior and not anterior["suprimida"] and anterior["unidade"] == l["unidade"] and anterior["chegaram"] \
+    if previous and not previous["suprimida"] and previous["unidade"] == l["unidade"] and previous["chegaram"] \
             and l["chegaram"] is not None:
-        partes.append(T("funil.razao", x=_de_cada_10(100 * l["chegaram"] // anterior["chegaram"]), dez=DEZ))
-    for campo in ("parados", "desistiram"):
-        q = _quantos(l.get(campo))
+        parts.append(T("funil.razao", x=_out_of_10(100 * l["chegaram"] // previous["chegaram"]), dez=TEN))
+    for field in ("parados", "desistiram"):
+        q = _how_many(l.get(field))
         if q:
-            partes.append(T(f"funil.{campo}", n=q))
-    return _celula(_juntar(partes))
+            parts.append(T(f"funil.{field}", n=q))
+    return _cell(_join(parts))
 
 
-def _juntar(partes: list[dict]) -> dict:
-    return {i: "; ".join(p[i] for p in partes) for i in IDIOMAS_DO_PAINEL}
+def _join(parts: list[dict]) -> dict:
+    return {i: "; ".join(p[i] for p in parts) for i in DASHBOARD_LANGUAGES}
 
 
-def _reais(centavos: int) -> dict:
+def _brl(cents: int) -> dict:
     """The value with each language's separator (pt with a dot for thousands and a comma for cents)."""
-    inteiro, resto = divmod(int(centavos), 100)
-    pt, en = f"{inteiro:,}".replace(",", ".") + f",{resto:02d}", f"{inteiro:,}.{resto:02d}"
+    whole, remainder = divmod(int(cents), 100)
+    pt, en = f"{whole:,}".replace(",", ".") + f",{remainder:02d}", f"{whole:,}.{remainder:02d}"
     return T("funil.reais", valor=L(pt, en))
 
 
-def _celula_tempo(l: dict | None) -> dict:
+def _time_cell(l: dict | None) -> dict:
     if l is None:
-        return _celula(TRACO)
+        return _cell(DASH)
     if l["suprimida"]:
-        return _celula(PROTEGIDA)
-    dias, custo = l["mediana_dias_ate_chegar"], l["mediana_custo_centavos_brl"]
-    if dias is None and custo is None:
-        return _celula(TRACO)
-    partes = []
-    if dias is not None:
-        partes.append(T("funil.dia", n=dias))
-    if custo is not None:
-        partes.append(_reais(custo))
-    return _celula(_juntar(partes))
+        return _cell(PROTECTED)
+    days, cost = l["mediana_dias_ate_chegar"], l["mediana_custo_centavos_brl"]
+    if days is None and cost is None:
+        return _cell(DASH)
+    parts = []
+    if days is not None:
+        parts.append(T("funil.dia", n=days))
+    if cost is not None:
+        parts.append(_brl(cost))
+    return _cell(_join(parts))
 
 
-def _vistas_funil(funil_mes: list[dict], dias_parado: int | None) -> list[dict]:
-    idx = {(l["mes_inicio"], l["degrau"], l["etapa"]): l for l in funil_mes}
+def _funnel_views(funnel_month: list[dict], stalled_days: int | None) -> list[dict]:
+    idx = {(l["mes_inicio"], l["degrau"], l["etapa"]): l for l in funnel_month}
     # from the newest month to the oldest; in each month, the first stage, the step to be defined and the steps
-    ordem = {"todos": 0, "a_definir": 1}
-    chaves = sorted({(l["mes_inicio"], l["degrau"]) for l in funil_mes}, key=lambda k: (ordem.get(k[1], 2), k[1]))
-    chaves = sorted(chaves, key=lambda k: k[0], reverse=True)
-    etapas = list(ETAPA_FUNIL)
-    linhas, tempo, sessoes = [], [], False
-    for mes, degrau in chaves:
-        celulas, anterior = [], None
-        for e in etapas:
-            l = idx.get((mes, degrau, e))
-            celulas.append(_celula_funil(l, anterior))
-            anterior = l
-            sessoes = sessoes or bool(l and l["unidade"] == "sessoes" and not l["suprimida"]
+    order = {"todos": 0, "a_definir": 1}
+    keys = sorted({(l["mes_inicio"], l["degrau"]) for l in funnel_month}, key=lambda k: (order.get(k[1], 2), k[1]))
+    keys = sorted(keys, key=lambda k: k[0], reverse=True)
+    steps = list(FUNNEL_STEP)
+    rows, timing, sessions = [], [], False
+    for month, rung in keys:
+        cells, previous = [], None
+        for e in steps:
+            l = idx.get((month, rung, e))
+            cells.append(_funnel_cell(l, previous))
+            previous = l
+            sessions = sessions or bool(l and l["unidade"] == "sessoes" and not l["suprimida"]
                                       and l["fonte"] != "sem_dado")
-        linhas.append(_linha(_rotulo_funil(mes, degrau), celulas))
-        if degrau != "todos":
-            tempo.append(_linha(_rotulo_funil(mes, degrau), [_celula_tempo(idx.get((mes, degrau, e)))
-                                                              for e in etapas[1:]]))
-    parado = T("funil.parado_dias", n=dias_parado) if dias_parado else T("funil.parado")
+        rows.append(_row(_funnel_label(month, rung), cells))
+        if rung != "todos":
+            timing.append(_row(_funnel_label(month, rung), [_time_cell(idx.get((month, rung, e)))
+                                                              for e in steps[1:]]))
+    stalled = T("funil.parado_dias", n=stalled_days) if stalled_days else T("funil.parado")
     k = agregados.K
-    notas = [T("funil.nota_donos", k=k), T("funil.nota_chegar"), parado, T("funil.nota_parados", k=k),
+    notes = [T("funil.nota_donos", k=k), T("funil.nota_chegar"), stalled, T("funil.nota_parados", k=k),
              T("funil.nota_desistiu")]
-    if sessoes:
-        notas.append(T("funil.nota_sessoes", n=SESSOES_MINIMO))
-    if any(l["etapa"] == "contou_uma_dor" and l["fonte"] == "sem_dado" for l in funil_mes):
-        notas.append(T("funil.nota_sem_dado"))
-    notas.append(REGISTRO_NOTA)
+    if sessions:
+        notes.append(T("funil.nota_sessoes", n=MIN_SESSIONS))
+    if any(l["etapa"] == "contou_uma_dor" and l["fonte"] == "sem_dado" for l in funnel_month):
+        notes.append(T("funil.nota_sem_dado"))
+    notes.append(REGISTRY_NOTE)
     return [
-        _vista("funil", T("funil.titulo"), T("funil.pergunta"),
-               [ETAPA_FUNIL[e] for e in etapas], linhas, notas, faixa=FAIXA_FUNIL),
-        _vista("funil_tempo", T("funil_tempo.titulo"), T("funil_tempo.pergunta"),
-               [ETAPA_FUNIL[e] for e in etapas[1:]], tempo,
-               [T("funil_tempo.nota", k=k), REGISTRO_NOTA], faixa=FAIXA_FUNIL),
+        _view("funil", T("funil.titulo"), T("funil.pergunta"),
+               [FUNNEL_STEP[e] for e in steps], rows, notes, band=FUNNEL_BAND),
+        _view("funil_tempo", T("funil_tempo.titulo"), T("funil_tempo.pergunta"),
+               [FUNNEL_STEP[e] for e in steps[1:]], timing,
+               [T("funil_tempo.nota", k=k), REGISTRY_NOTE], band=FUNNEL_BAND),
     ]
 
 
-def dados(tabelas: dict[str, list[dict]], catalogo: list[dict], config: dict | None, mes_ref) -> dict:
+def build(tabelas: dict[str, list[dict]], catalog: list[dict], config: dict | None, month_ref) -> dict:
     """The `painel-capacitacao/1` of `mes_ref`, from the company tables (of one or more months)."""
     config = config or {}
-    fim = agregados.fim_do_mes(mes_ref)
-    mes, antes = fim.isoformat(), agregados.meses_antes(fim, agregados.MESES_TENDENCIA).isoformat()
-    da_empresa = {d: _de_volta(tabelas.get(t, [])) for t, d in TABELAS_DA_EMPRESA.items()}
-    pratica = da_empresa["pratica"]
-    pratica_mes, pratica_antes = _do_mes(pratica, mes), _do_mes(pratica, antes)
-    cobertura_mes = _do_mes(da_empresa["cobertura"], mes)
-    nivel_mes = _do_mes(da_empresa["nivel"], mes)
-    grupos = _grupos_do_mes(cobertura_mes)
-    lacunas = _lacunas(pratica_mes)
-    frentes = _frentes_com_delta(da_empresa["frente"], pratica, fim)
-    gravado = sorted({str(l["gravado_em"]) for l in pratica_mes + cobertura_mes if l.get("gravado_em")})
-    versoes = sorted({l["versao_catalogo"] for l in pratica_mes if l.get("versao_catalogo")})
-    funil_mes = _funil_do_mes(tabelas.get("projeto_funil", []), fim)
-    funil = _vistas_funil(funil_mes, funil_mes[0].get("dias_parado")) if funil_mes else []
+    end = agregados.month_end(month_ref)
+    month, before = end.isoformat(), agregados.months_before(end, agregados.TREND_MONTHS).isoformat()
+    company = {d: _de_volta(tabelas.get(t, [])) for t, d in COMPANY_TABLES.items()}
+    practice = company["pratica"]
+    practice_month, practice_before = _of_month(practice, month), _of_month(practice, before)
+    coverage_month = _of_month(company["cobertura"], month)
+    level_month = _of_month(company["nivel"], month)
+    groups = _month_groups(coverage_month)
+    gaps = _gaps(practice_month)
+    focus = _focus_with_delta(company["frente"], practice, end)
+    written = sorted({str(l["gravado_em"]) for l in practice_month + coverage_month if l.get("gravado_em")})
+    versions = sorted({l["versao_catalogo"] for l in practice_month if l.get("versao_catalogo")})
+    funnel_month = _funnel_of_month(tabelas.get("projeto_funil", []), end)
+    funnel = _funnel_views(funnel_month, funnel_month[0].get("dias_parado")) if funnel_month else []
     return {
-        "esquema": ESQUEMA, "mes_ref": mes, "janela_inicio": (fim - timedelta(days=agregados.JANELA_DIAS)).isoformat(),
-        "versao_catalogo": versoes[0] if len(versoes) == 1 else None,
-        "atualizado_em": gravado[-1] if gravado else None,
+        "esquema": SCHEMA, "mes_ref": month, "janela_inicio": (end - timedelta(days=agregados.WINDOW_DAYS)).isoformat(),
+        "versao_catalogo": versions[0] if len(versions) == 1 else None,
+        "atualizado_em": written[-1] if written else None,
         "empresa": str(config["empresa"]) if config.get("empresa") else None,
         "titulo": T("titulo"),
-        "topo": [_topo_forte_fraco(pratica_mes), _topo_trava(cobertura_mes, config),
-                 _topo_sugestao(lacunas, config)],
-        "faixa": FAIXA,
-        "lacunas": [T("lacuna", time=_nome_do_grupo(l["grupo"], config), dim=DIMENSAO[l["item"]],
-                      x=_de_cada_10(l["taxa_pessoas"]), dez=DEZ) for l in lacunas[:2]],
-        "lacunas_nota": LACUNAS_NOTA,
-        "vistas": [_v1(cobertura_mes, grupos, config), _v2(pratica_mes, grupos, config),
-                   _v3(pratica_mes, pratica_antes, catalogo), _v4(nivel_mes, grupos, config),
-                   _v5(cobertura_mes, grupos, config), _v6(frentes, catalogo, config)] + funil,
-        "rodape": RODAPE,
+        "topo": [_headline_strong_weak(practice_month), _headline_lock(coverage_month, config),
+                 _headline_suggestion(gaps, config)],
+        "faixa": BAND,
+        "lacunas": [T("lacuna", time=_group_name(l["grupo"], config), dim=DIMENSION[l["item"]],
+                      x=_out_of_10(l["taxa_pessoas"]), dez=TEN) for l in gaps[:2]],
+        "lacunas_nota": GAPS_NOTE,
+        "vistas": [_v1(coverage_month, groups, config), _v2(practice_month, groups, config),
+                   _v3(practice_month, practice_before, catalog), _v4(level_month, groups, config),
+                   _v5(coverage_month, groups, config), _v6(focus, catalog, config)] + funnel,
+        "rodape": FOOTER,
     }
 
 
-def _escapar(texto: str) -> str:
+def _escape(text: str) -> str:
     """The JSON inside `<script>`: nothing that closes the tag or breaks the JavaScript line (like `andamento.py`)."""
-    return (texto.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+    return (text.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
             .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
 
 
-def pagina(d: dict, modelo: str | Path = MODELO) -> str:
+def page(d: dict, template: str | Path = TEMPLATE) -> str:
     """The template with the data block replaced. The template must have exactly one block."""
-    html = Path(modelo).read_bytes().decode("utf-8").replace("\r\n", "\n")
-    if len(BLOCO.findall(html)) != 1:
+    html = Path(template).read_bytes().decode("utf-8").replace("\r\n", "\n")
+    if len(BLOCK.findall(html)) != 1:
         raise ValueError("o modelo do painel deve ter exatamente um bloco de dados")
-    corpo = _escapar(json.dumps(d, ensure_ascii=False, separators=(",", ":")))
-    return BLOCO.sub(lambda m: m.group(1) + corpo + m.group(3), html)
+    body = _escape(json.dumps(d, ensure_ascii=False, separators=(",", ":")))
+    return BLOCK.sub(lambda m: m.group(1) + body + m.group(3), html)
 
 
-def gravar(d: dict, destino: str | Path, modelo: str | Path = MODELO) -> Path:
+def write(d: dict, destination: str | Path, template: str | Path = TEMPLATE) -> Path:
     """Saves the page outside git (the dashboard has company data), in LF. Inside a repository, ValueError."""
-    destino = Path(destino)
-    if relatorio.dentro_de_git(destino):
+    destination = Path(destination)
+    if relatorio.inside_git(destination):
         raise ValueError("o painel não se grava dentro de um repositório git")
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    destino.write_bytes(pagina(d, modelo).encode("utf-8"))
-    return destino
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(page(d, template).encode("utf-8"))
+    return destination
 
 
-def relatorio_mensal(d: dict) -> str:
+def monthly_report(d: dict) -> str:
     """The month report, in Markdown (PT): the three sentences, the band, the two largest gaps, the fronts and the
     fixed footer. No new number: everything comes from `dados`."""
-    saida = [f"# {d['titulo']['pt']}: {d['mes_ref'][:7]}", ""]
+    out = [f"# {d['titulo']['pt']}: {d['mes_ref'][:7]}", ""]
     if d.get("empresa"):
-        saida += [f"{d['empresa']}.", ""]
-    saida += [f"{i}. {t['pt']}" for i, t in enumerate(d["topo"], 1)]
-    def tx(chave: str, **valores) -> str:
-        return textos.text(PREFIXO + chave, "pt", **valores)
+        out += [f"{d['empresa']}.", ""]
+    out += [f"{i}. {t['pt']}" for i, t in enumerate(d["topo"], 1)]
+    def tx(key: str, **values) -> str:
+        return textos.text(PREFIX + key, "pt", **values)
 
-    saida += ["", f"> {d['faixa']['pt']}", "", f"## {tx('relatorio.lacunas')}", "", d["lacunas_nota"]["pt"], ""]
-    saida += [f"- {l['pt']}" for l in d["lacunas"]] or [f"- {tx('relatorio.sem_lacuna')}"]
+    out += ["", f"> {d['faixa']['pt']}", "", f"## {tx('relatorio.lacunas')}", "", d["lacunas_nota"]["pt"], ""]
+    out += [f"- {l['pt']}" for l in d["lacunas"]] or [f"- {tx('relatorio.sem_lacuna')}"]
     v6 = next(v for v in d["vistas"] if v["id"] == "v6")
     if v6["linhas"]:
-        saida += ["", f"## {tx('relatorio.frentes')}", ""]
+        out += ["", f"## {tx('relatorio.frentes')}", ""]
         for l in v6["linhas"]:
             c = [x["texto"]["pt"] for x in l["celulas"]]
-            saida.append("- " + tx("relatorio.frente", frente=l["rotulo"]["pt"], tipo=c[0], alvo=c[1], time=c[2],
+            out.append("- " + tx("relatorio.frente", frente=l["rotulo"]["pt"], tipo=c[0], alvo=c[1], time=c[2],
                                    situacao=c[4], delta=c[5], comparacao=c[6]))
-        saida.append(f"- {COMPARACAO['pt']}")
-    saida += ["", "---", "", d["rodape"]["pt"]]
-    return "\n".join(saida) + "\n"
+        out.append(f"- {COMPARISON['pt']}")
+    out += ["", "---", "", d["rodape"]["pt"]]
+    return "\n".join(out) + "\n"

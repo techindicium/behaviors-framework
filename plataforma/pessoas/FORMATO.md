@@ -32,7 +32,7 @@ two barriers:
    values that must not remain, ignoring case and accents and also inside identifiers, and returns **only the
    count**.
 
-With any leftover, the caller (`rodar.py selecionar`, from 1d) **stops, writes nothing and prints only the count**, without
+With any leftover, the caller (`rodar.py select`, from 1d) **stops, writes nothing and prints only the count**, without
 the value or the session.
 
 The list is a JSON with the keys `names`, `users`, `emails` and `organizations`, each a list of strings. It stays
@@ -40,7 +40,7 @@ outside git; in phase 1, in `construcao-pmo/marcos/M26/fase1-local/valores-proib
 orchestrator. The tests use a fictitious list. Without the list, the real conversation is not read.
 
 In the Installation (phase 7 review), the list is the `mask.local_list` of the configuration. The real verification of the
-`configurar` skill reads it from the configurer's machine; the job reads its copy in a volume (`--lista-local`,
+`configurar` skill reads it from the configurer's machine; the job reads its copy in a volume (`--local-list`,
 `fontes/configuracao.read_local_list`). In both, the `names` go to the mask and the whole list to the collection check
 (`config['nomes']` and `config['proibidos']`): a conversation with a leftover stays out and is counted in `mask_leftovers`. The
 real verification also checks the person's identities (the full e-mail, the part before the at sign and the other ones).
@@ -110,7 +110,7 @@ Validation is done by `juiz_pessoas.validate_file`. The error says where the pro
 
 ## `person-consolidated/1`: what the job loads
 
-JSON Lines, one line per item, with two types. It comes out of `rodar.py exportar` (or `fontes/sintetico.py`) and carries only numbers, codes and pseudonyms. **`contrato.validate_consolidated` rejects:**
+JSON Lines, one line per item, with two types. It comes out of `rodar.py export` (or `fontes/sintetico.py`) and carries only numbers, codes and pseudonyms. **`contrato.validate_consolidated` rejects:**
 - every key outside the list. This catches `text`, `finding`, `literal_excerpt`, `excerpt`, `clause` as text, `quotes`, `name`, `identifier`, `email`, `session` and `content`;
 - every value outside the format. Each code has its own format, and none accepts the UUID of a session, a user name
   or a nickname (7a feedback on 1b).
@@ -154,7 +154,7 @@ JSON Lines, one line per item, with two types. It comes out of `rodar.py exporta
 | `step` | 1 to 6 or null |
 | `guided`, `confirmed` | booleans. The job only writes the confirmed occurrence to `person_behavior_observation` |
 | `judged_by` | `codigo` or `modelo` (optional) |
-| `evidence` | D117 (optional): the first literal quote of the occurrence that supports the verdict (in `false`, the person's act), up to 200 characters, from the already masked conversation. Null, or absent, in the `na` that the code marks. It comes out of `rodar.exportar`, which rereads it from `julgamento.json`; `resultado.json` does not keep it |
+| `evidence` | D117 (optional): the first literal quote of the occurrence that supports the verdict (in `false`, the person's act), up to 200 characters, from the already masked conversation. Null, or absent, in the `na` that the code marks. It comes out of `rodar.export`, which rereads it from `julgamento.json`; `resultado.json` does not keep it |
 | `rationale` | D117 (optional): the `finding` of the behavior's judgment, up to 1000 characters; in the `na` that the code marks, the fixed reason. The job masks both texts again and removes whatever has a forbidden term |
 
 ## `practice/1`: the person's `.bep-perfil/pratica.jsonl`
@@ -220,12 +220,12 @@ The row of each blind discovery candidate in a conversation. It is individual, l
 **The rules for both texts are those of D117:**
 - the consolidation (`descoberta.discovery_texts`) passes them again through the mask and the forbidden terms, on the full text, and only then cuts them at the caps; text with a term comes out null;
 - both come out null in the critical risk pattern (S2) and in the closing, which does not upload the quote. The critical one is the worst among the candidate's type, the variation's and that of the target new behavior;
-- they expire with `retencao.textos_dias` (180 by default), counted from the `day`. The row stays, and the deletion removes it entirely;
+- they expire with `retention.texts_days` (180 by default), counted from the `day`. The row stays, and the deletion removes it entirely;
 - access is restricted, like that of `person_behavior_observation` (the admin guide says how).
 
-**The individual texts switch** (`individual_texts` in the job configuration; phase 5, decision 4 of the repository prompt): it applies to both tables with text (`tabelas_pessoas.TABELAS_COM_TEXTO`).
+**The individual texts switch** (`individual_texts` in the job configuration; phase 5, decision 4 of the repository prompt): it applies to both tables with text (`tabelas_pessoas.TABLES_WITH_TEXT`).
 - **on** (`true`, the default of this repository): `evidence` and `rationale` go in, following the rules above;
-- **off** (`false`, the Installation that promises only summed numbers, such as the BEP): both come out null before any computation, in `person_behavior_observation` and in `new_behavior_observation`, and what was already written becomes null in the run (`limpar_textos` with `TODOS_OS_TEXTOS`). The row stays, with the codes. The summary only carries the counts (`textos.desligados`, `textos_desligados`).
+- **off** (`false`, the Installation that promises only summed numbers, such as the BEP): both come out null before any computation, in `person_behavior_observation` and in `new_behavior_observation`, and what was already written becomes null in the run (`clear_texts` with `ALL_TEXTS`). The row stays, with the codes. The summary only carries the counts (`texts.disabled`, `disabled_texts`).
 
 The output language is the `idioma` key (`pt`, the default, or `en`). The output texts that the code builds live in `textos/<idioma>.json` (`textos.py`); without a translation, `en` falls back to `pt`.
 
@@ -233,7 +233,7 @@ The output language is the `idioma` key (`pt`, the default, or `en`). The output
 
 **The candidate draft** (phase 5, decision 7 of the repository prompt): it is not a column of any table. The observer writes each pattern as a `BEHAVIOR.md` with `status: candidato`, from the empty template (`agentes/modelo-behavior.md`), and the draft lives only in the restricted storage: in the discovery state (`grupos.<id>.rascunho`, the consolidated new behavior, and `variantes.<id>.rascunho`) and in `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, with the variations found at the end. The format is the validator's candidate mode (`validar_behaviors.py --candidate`, `catalogo.candidate_errors`): the catalog skeleton, with `A_CONFIRMAR` accepted, and nothing outside it: at the top of the frontmatter, only `name`, `description` and `metadata`; in the body, only the title and the skeleton headings (the agents' draft does not bring the catalog sections or the variations section, which the skill and the code write). The mask, the forbidden terms and the copy apply to all free text in the draft (`descoberta.draft_texts`): every text value of the frontmatter outside the closed lists and each line of the body, including the heading lines. A draft out of format does not go in and counts in `recusado_por_formato` (in the round summary); a consolidated draft that the classifier returns and does not pass counts in `rascunhos_consolidados_recusados`, and the new behavior keeps what it had. A pattern in the previous format (the paraphrase fields, the closing one) is written into the template by the code.
 
-**The synthetic discovery** (`descoberta_sintetica.py`) fills these rows, for the demonstration, with fictitious patterns, variations, excerpts and rationales, chosen by hash. The job runs it with `--sintetico S:P[:M]` only in a destination without real discovery, without restricted storage **and** without a roster. Never with the roster closed. With `M` (from 1 to 12), the window is `M` whole months, up to 2026-11-30. Without `M`, the synthetic rows are the ones from before.
+**The synthetic discovery** (`descoberta_sintetica.py`) fills these rows, for the demonstration, with fictitious patterns, variations, excerpts and rationales, chosen by hash. The job runs it with `--synthetic S:P[:M]` only in a destination without real discovery, without restricted storage **and** without a roster. Never with the roster closed. With `M` (from 1 to 12), the window is `M` whole months, up to 2026-11-30. Without `M`, the synthetic rows are the ones from before.
 
 ## The variations and their count (`new_behavior_variation`, D122 and the 2026-11-25 merge)
 
@@ -256,16 +256,16 @@ What the enablement team reads about each variation of a published new behavior,
 
 **Suppression is on write** (`k` = `discovery.k_variations`, default 3; it can only be made stricter):
 - a cell with fewer than *k* distinct sampled people has no number;
-- the complementary one, with the aggregates rule (`agregados._complementar`: the hidden ones add up to *k* distinct people and are at least two), repeated until nothing changes: among the variations of each side (`side`), because `new_behavior` publishes the new behavior's good and risky occurrences, which are the sums of the variations of each side; among the variations of the new behavior, whose sum is the new behavior; and among the months of a variation, with the window as the total;
+- the complementary one, with the aggregates rule (`agregados._complement`: the hidden ones add up to *k* distinct people and are at least two), repeated until nothing changes: among the variations of each side (`side`), because `new_behavior` publishes the new behavior's good and risky occurrences, which are the sums of the variations of each side; among the variations of the new behavior, whose sum is the new behavior; and among the months of a variation, with the window as the total;
 - a variation with a hidden window has no open-month row: its window may already be public, and the months would split it.
 
-**Closed months freeze** (the 2026-11-25 merge): the month row of a month closed for more than `congela_mes_dias` days (the key and the rule of `job.meses_a_publicar`, counted from the end of the month to the load day) is not recalculated; it is published with the count the table already had, neither with new data nor after a deletion, and only the description is refreshed. In the complementary suppression among months, a visible frozen one is not hidden along with the others and a hidden frozen one counts as hidden. The window and the open month continue to be recalculated.
+**Closed months freeze** (the 2026-11-25 merge): the month row of a month closed for more than `month_freeze_days` days (the key and the rule of `job.months_to_publish`, counted from the end of the month to the load day) is not recalculated; it is published with the count the table already had, neither with new data nor after a deletion, and only the description is refreshed. In the complementary suppression among months, a visible frozen one is not hidden along with the others and a hidden frozen one counts as hidden. The window and the open month continue to be recalculated.
 
 The test (`testes/test_d122_descoberta_forma.py`) proves, by exact algebra, that no combination of the published rows with what `new_behavior` publishes pins down a hidden cell that it alone did not already pin down.
 
 ## The table and column names (the 2026-11-25 mapping)
 
-Product owner decision: tables and columns in English, in snake_case, short, clear for someone who does not know the project and identical for the same concept across all of them. The discovery's reading labels also move to English; ids, hashes and numbers do not change. The keys of `practice/1`, `practice-record/1`, `discovery-record/1` and of the discovery's restricted state are in English too (translation, stage 2); the values the tables store still switch at the boundary (`tabelas_pessoas.linhas_da_carga`, `descoberta.to_table` and `descoberta.from_table` over `descoberta.TABLE_VALUES`, `custo_rodada.COLUNA_DA_TABELA`). The semantic layer descriptions remain in Portuguese.
+Product owner decision: tables and columns in English, in snake_case, short, clear for someone who does not know the project and identical for the same concept across all of them. The discovery's reading labels also move to English; ids, hashes and numbers do not change. The keys of `practice/1`, `practice-record/1`, `discovery-record/1` and of the discovery's restricted state are in English too (translation, stage 2); the values the tables store still switch at the boundary (`tabelas_pessoas.load_rows`, `descoberta.to_table` and `descoberta.from_table` over `descoberta.TABLE_VALUES`, `custo_rodada.COUNT_COLUMNS`). The semantic layer descriptions remain in Portuguese.
 
 **They stay in Portuguese, for now** (to be confirmed by the product owner): the labels of the company tables (`empresa`, `time`, `outros_times`, `comportamento`, `dimensao`, the level bands, `medido` and `em_calibracao`), the suppression reasons (`protecao`, `complementar`, `menos_de_k_pessoas`), those that come from the contract (the `status` of `judged_conversation`, the source, the dimension) and `risk_type`, which the Installation configuration defines.
 

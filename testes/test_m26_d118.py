@@ -36,50 +36,50 @@ CID = "b" * 64
 
 
 def _destino(pasta: str, nome: str = "d.db"):
-    return sqlite.Adaptador({"arquivo": str(Path(pasta) / nome), "texto_livre": "nao"})
+    return sqlite.Adapter({"file": str(Path(pasta) / nome), "free_text": "no"})
 
 
 class Tabela(unittest.TestCase):
     def test_as_colunas_novas_e_sem_versao_anterior(self):
-        colunas = [c for c, _ in tp.TABELAS["new_behavior_observation"][0]]
+        colunas = [c for c, _ in tp.TABLES["new_behavior_observation"][0]]
         for c in ("team_id_at_time", "evidence", "rationale"):
             self.assertIn(c, colunas)
-        self.assertEqual(tp.TABELAS["new_behavior_observation"][1], ("variation_id", "conversation_id"))
+        self.assertEqual(tp.TABLES["new_behavior_observation"][1], ("variation_id", "conversation_id"))
         self.assertEqual(colunas, [c for c, _ in descoberta.OBSERVATION_COLUMNS])
         # o nome em inglês começa sem versão anterior (a `descoberta_ocorrencia` de antes é outra tabela)
-        self.assertNotIn("new_behavior_observation", tp.VERSOES_ANTERIORES)
-        self.assertIn("new_behavior_observation", tp.TABELAS_COM_TEXTO)
-        self.assertIn("new_behavior_observation", tp.DO_APAGAR)
+        self.assertNotIn("new_behavior_observation", tp.PREVIOUS_VERSIONS)
+        self.assertIn("new_behavior_observation", tp.TABLES_WITH_TEXT)
+        self.assertIn("new_behavior_observation", tp.ERASABLE)
 
     def test_os_tetos_sao_os_do_contrato(self):
         self.assertEqual(descoberta.MAX_EVIDENCE, contrato.MAX_EVIDENCE)
         self.assertEqual(descoberta.MAX_RATIONALE, contrato.MAX_RATIONALE)
 
     def test_a_semantica_diz_o_acesso_restrito(self):
-        cols = semantica.carregar()["pecas"]["new_behavior_observation"]["colunas"]
+        cols = semantica.load()["objects"]["new_behavior_observation"]["columns"]
         for c in ("evidence", "rationale"):
-            self.assertIn("restrito", cols[c]["descricao"]["pt"])
-            self.assertIn("D118", cols[c]["descricao"]["pt"])
+            self.assertIn("restrito", cols[c]["description"]["pt"])
+            self.assertIn("D118", cols[c]["description"]["pt"])
         self.assertIn("team_id_at_time", cols)
 
     def test_a_retencao_alcanca_a_descoberta(self):
         with tempfile.TemporaryDirectory() as d:
             dest = _destino(d)
-            dest.preparar()
+            dest.prepare()
             base = {"new_behavior_id": "g-1", "person_id": PID, "team_id_at_time": "time-x", "reason": "sample",
                     "event_refs": "E0001", "loaded_at": AGORA}
-            dest.gravar_ocorrencias_descoberta([
+            dest.write_discovery_observations([
                 {**base, "variation_id": "g-1", "conversation_id": CID, "day": "2026-01-10",
                  "evidence": "um trecho antigo.", "rationale": "um porquê antigo."},
                 {**base, "variation_id": "g-1", "conversation_id": "c" * 64, "day": "2026-11-10",
                  "evidence": "um trecho novo.", "rationale": "um porquê novo."}])
-            self.assertEqual(dest.limpar_textos("2026-06-01"), 1)
-            linhas = {o["day"][:10]: o for o in dest.ocorrencias_descoberta()}
+            self.assertEqual(dest.clear_texts("2026-06-01"), 1)
+            linhas = {o["day"][:10]: o for o in dest.discovery_observations()}
             self.assertIsNone(linhas["2026-01-10"]["evidence"])
             self.assertIsNone(linhas["2026-01-10"]["rationale"])
             self.assertEqual(linhas["2026-01-10"]["team_id_at_time"], "time-x")  # a linha fica
             self.assertEqual(linhas["2026-11-10"]["evidence"], "um trecho novo.")
-            self.assertEqual(dest.limpar_textos("2026-06-01"), 0)
+            self.assertEqual(dest.clear_texts("2026-06-01"), 0)
 
 
 class Textos(unittest.TestCase):
@@ -131,7 +131,7 @@ class Textos(unittest.TestCase):
                 "trigger": "g", "action": "a", "situation": "s", "mode": "m", "side": "boa_pratica",
                 "risk_type": "nenhum", "evidence": "o trecho.", "rationale": "o porquê."}
         linha = descoberta.apply_classification(estado, cand, {"class": "novo"}, SAL, AGORA, None, "time-y")
-        self.assertEqual([c for c, _ in tp.TABELAS["new_behavior_observation"][0]], list(linha))
+        self.assertEqual([c for c, _ in tp.TABLES["new_behavior_observation"][0]], list(linha))
         self.assertEqual((linha["team_id_at_time"], linha["evidence"], linha["rationale"], linha["reason"]),
                          ("time-y", "o trecho.", "o porquê.", "sample"))
         sem = {k: v for k, v in cand.items() if k not in ("evidence", "rationale")}  # rodada de antes da D118
@@ -154,20 +154,20 @@ class Sintetico(unittest.TestCase):
     def test_sem_meses_as_linhas_de_antes(self):
         self.assertEqual(sintetico.generate(7, 12), sintetico.generate(7, 12, months=None))
         self.assertEqual(sintetico.window(), (sintetico.START, sintetico.DAYS))
-        self.assertEqual(job.sintetico_partes("7:12"), (7, 12, None))
-        self.assertEqual(job.conversas_max_dos_meses(None), 8)
+        self.assertEqual(job.synthetic_parts("7:12"), (7, 12, None))
+        self.assertEqual(job.max_conversations_for_months(None), 8)
 
     def test_doze_meses(self):
         inicio, dias = sintetico.window(12)
         self.assertEqual(inicio.isoformat(), "2025-12-01")
         self.assertEqual(dias, 365)
-        linhas = sintetico.generate(7, 30, max_conversations=job.conversas_max_dos_meses(12), months=12)
+        linhas = sintetico.generate(7, 30, max_conversations=job.max_conversations_for_months(12), months=12)
         meses = {l["day"][:7] for l in linhas if l["type"] == "conversa"}
         self.assertEqual(len(meses), 12)
-        self.assertEqual(job.sintetico_partes("7:30:12"), (7, 30, 12))
+        self.assertEqual(job.synthetic_parts("7:30:12"), (7, 30, 12))
         for errado in ("7:30:0", "7:30:13", "7:30:x", "7:30:1:2"):
             with self.assertRaises(ValueError):
-                job.sintetico_partes(errado)
+                job.synthetic_parts(errado)
         with self.assertRaises(ValueError):
             sintetico.window(13)
 
@@ -189,14 +189,14 @@ class Sintetico(unittest.TestCase):
             resumos, tabelas = [], []
             for n in (1, 2):
                 dest = _destino(d, f"{n}.db")
-                resumos.append(job.rodar(dest, sintetico_sp="7:30", em=EM, carregado_em=AGORA))
-                tabelas.append((dest.ocorrencias_descoberta(), dest.descoberta_do_enablement()))
+                resumos.append(job.run(dest, synthetic_spec="7:30", as_of=EM, loaded_at=AGORA))
+                tabelas.append((dest.discovery_observations(), dest.discovery_for_enablement()))
             self.assertEqual(tabelas[0], tabelas[1])  # determinística
-            r = resumos[0]["descoberta_sintetica"]
-            self.assertNotIn("falhas", resumos[0])
-            self.assertEqual(resumos[0]["fontes"]["sintetico"]["marca"], "sintetico:7:30")
+            r = resumos[0]["synthetic_discovery"]
+            self.assertNotIn("failures", resumos[0])
+            self.assertEqual(resumos[0]["sources"]["sintetico"]["mark"], "sintetico:7:30")
             ocorrencias, publicadas = tabelas[0]
-            self.assertEqual(r["ocorrencias"], len(ocorrencias))
+            self.assertEqual(r["observations"], len(ocorrencias))
             self.assertTrue(all(o["team_id_at_time"] for o in ocorrencias))
             self.assertTrue(any(o["evidence"] for o in ocorrencias))
             self.assertTrue(any(o["reason"] == "signal" for o in ocorrencias))
@@ -231,18 +231,18 @@ class Sintetico(unittest.TestCase):
             dest = _destino(d)
             restrito = Path(d) / "restrito"
             restrito.mkdir()
-            r = job.rodar(dest, sintetico_sp="7:30", em=EM, carregado_em=AGORA, restrito=restrito)
-            self.assertNotIn("descoberta_sintetica", r)
-            self.assertNotIn("descoberta_sintetica", r.get("falhas", {}))
-            self.assertEqual(dest.ocorrencias_descoberta(), [])
-            self.assertEqual(dest.descoberta_do_enablement()["new_behavior"], [])
+            r = job.run(dest, synthetic_spec="7:30", as_of=EM, loaded_at=AGORA, restricted=restrito)
+            self.assertNotIn("synthetic_discovery", r)
+            self.assertNotIn("synthetic_discovery", r.get("failures", {}))
+            self.assertEqual(dest.discovery_observations(), [])
+            self.assertEqual(dest.discovery_for_enablement()["new_behavior"], [])
 
     def test_os_meses_no_job(self):
         with tempfile.TemporaryDirectory() as d:
             dest = _destino(d)
-            r = job.rodar(dest, sintetico_sp="7:30:12", em=EM, carregado_em=AGORA)
-            self.assertEqual(r["fontes"]["sintetico"]["marca"], "sintetico:7:30:12")
-            ocorrencias = dest.ocorrencias_descoberta()
+            r = job.run(dest, synthetic_spec="7:30:12", as_of=EM, loaded_at=AGORA)
+            self.assertEqual(r["sources"]["sintetico"]["mark"], "sintetico:7:30:12")
+            ocorrencias = dest.discovery_observations()
             self.assertEqual(len({str(o["day"])[:7] for o in ocorrencias}), 12)
             # D117 e D118: o trecho com mais de 180 dias já sai nulo na mesma rodada
             for o in ocorrencias:

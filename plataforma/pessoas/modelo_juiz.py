@@ -22,7 +22,7 @@ is only the judgment's JSON**, which the program checks before storing:
 
 `judge_conversation` returns only the status and counts. The masked text stays in folder P (in the restricted
 storage, with the conversations' retention); `rows_from_folder` builds the `person-consolidated/1` of the consolidated
-P, with the evidence and the justification (D117), along the same path as session mode's `rodar.exportar`.
+P, with the evidence and the justification (D117), along the same path as session mode's `rodar.export`.
 """
 
 from __future__ import annotations

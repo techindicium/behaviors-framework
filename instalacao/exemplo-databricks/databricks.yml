@@ -2,19 +2,19 @@
 #
 # Implantação a partir desta pasta, com o perfil que o admin escolher e os nomes da Instalação passados na hora
 # (nenhum fica neste arquivo). A implantação e cada rodada só com o OK do dono do produto:
-#   VARS="--var catalogo=<catalogo> --var schema=<schema>"
+#   VARS="--var catalog=<catalogo> --var schema=<schema>"
 #   databricks bundle validate --strict -p <perfil> $VARS
 #   databricks bundle deploy -p <perfil> $VARS
-#   databricks bundle run capacitacao_carga -p <perfil> $VARS --params sintetico=7:20
-# O horário diário sobe pausado (horario=PAUSED) e fica assim na fase 1.
+#   databricks bundle run behaviors_load -p <perfil> $VARS --params synthetic=7:20
+# O horário diário sobe pausado (pause_status=PAUSED) e fica assim na fase 1.
 #
-# - Fontes: o sintético (pessoas fictícias geradas no job, parâmetro sintetico=<semente>:<pessoas>[:<meses>]) e a entrada (um
-#   person-consolidated/1 exportado pelo rodar.py, parâmetro entrada=<caminho num volume>). Vazio deixa a fonte fora.
+# - Fontes: o sintético (pessoas fictícias geradas no job, parâmetro synthetic=<semente>:<pessoas>[:<meses>]) e a entrada (um
+#   person-consolidated/1 exportado pelo rodar.py, parâmetro input=<caminho num volume>). Vazio deixa a fonte fora.
 # - O consolidado só leva números, códigos e pseudônimos; a linha fora do contrato vai para
 #   load_rejected com um código fechado, nunca com o valor.
-# - O texto livre fica desligado e fixo (--texto-livre nao). A exceção é a D117 (decisão do produto, 2026-11-25): a
+# - O texto livre fica desligado e fixo (--free-text no). A exceção é a D117 (decisão do produto, 2026-11-25): a
 #   person_behavior_observation leva a evidence e a rationale do juiz, mascaradas e conferidas de novo na carga, com
-#   acesso restrito; os dois textos vencem pela retenção textos_dias (180 no padrão) e saem com o apagar. A tabela
+#   acesso restrito; os dois textos vencem pela retenção texts_days (180 no padrão) e saem com o apagar. A tabela
 #   da versão anterior (sem as duas colunas) faz o job falhar sem apagar: recriar é com o OK do dono do produto.
 # - O schema fica com 17 tabelas de pessoas, com os nomes em inglês desde 2026-11-25 (o de-para está no FORMATO.md
 #   do módulo): as três da descoberta (abaixo), o catálogo (behavior_catalog), as quatro individuais (person,
@@ -34,47 +34,47 @@
 #   com as regras da D117; a da versão anterior faz o job falhar sem apagar (recriar com o OK do dono do produto). Só num
 #   destino sem descoberta de verdade (sem restrito E sem cadastro; nunca com o cadastro fechado), o sintético
 #   preenche a descoberta com padrões fictícios (descoberta_sintetica.py), e
-#   sintetico=<semente>:<pessoas>:<meses> (meses de 1 a 12) estende a janela para a demonstração.
-# - 3b: restrito=<volume> liga o armazenamento restrito (as conversas mascaradas para o juiz, a retenção e as pastas
-#   que o apagar tira); vazio o deixa de fora. retencao_historico_horas é a retenção do histórico das tabelas que a
+#   synthetic=<semente>:<pessoas>:<meses> (meses de 1 a 12) estende a janela para a demonstração.
+# - 3b: restricted=<volume> liga o armazenamento restrito (as conversas mascaradas para o juiz, a retenção e as pastas
+#   que o apagar tira); vazio o deixa de fora. history_retention_hours é a retenção do histórico das tabelas que a
 #   Instalação usa (padrão 168, o do Delta); o expurgo vale a maior entre ela e a da tabela. O job nunca muda a
-#   propriedade da tabela. rejulgar=sim julga de novo as conversas já julgadas e
-#   recua a coleta à janela inteira (janela_dias): o que a fonte já não guarda fica com a versão antiga, e o mês com
+#   propriedade da tabela. rejudge=sim julga de novo as conversas já julgadas e
+#   recua a coleta à janela inteira (window_days): o que a fonte já não guarda fica com a versão antiga, e o mês com
 #   versões misturadas sai "mista" nos agregados, sem tendência.
-# - 3b-custo (D106): precos=<arquivo num volume>, a cópia do base/precos.json (vazio deixa o custo vazio, e os tokens
-#   ficam); folga_dias é a folga depois do fim do mês para o total do mês sair (padrão 7); limiar_divergencia, a
+# - 3b-custo (D106): prices=<arquivo num volume>, a cópia do base/precos.json (vazio deixa o custo vazio, e os tokens
+#   ficam); grace_days é a folga depois do fim do mês para o total do mês sair (padrão 7); divergence_threshold, a
 #   fração acima da qual o custo da fonte diverge do calculado (padrão 0.10). Sai só o total do mês, com 5 pessoas ou
 #   mais (Y1); sem restrito, não há custo. A load_cost da versão
 #   anterior (com zeros fixos) faz o job falhar sem apagar: recriar é com o OK do admin.
 # - Sobem para o workspace só o módulo de pessoas, a interface de monitoramento (plataforma/monitoramento, que as
 #   fontes de telemetria usam) e o validador do formato (referencias/agent-behavior/validador). Desde a D119, as peças
 #   do juiz de conduta que o módulo usa vêm copiadas no juiz_comum.py, e nada do BEP sobe. Nada de conversa.
-# - D115, a ponte de teste da prática: com pratica_repo, o job lê a branch da prática (pratica_branch) do
+# - D115, a ponte de teste da prática: com practice_repo, o job lê a branch da prática (practice_branch) do
 #   repositório do registro pela API (adaptadores/origem_github.py, a leitura repetida no módulo, D-P23), só lendo. O
-#   token de leitura e o sal do pseudônimo vêm do cofre (segredo_escopo, com as chaves segredo_token e segredo_sal),
+#   token de leitura e o sal do pseudônimo vêm do cofre (secret_store, com as chaves token_key e salt_key),
 #   criados à mão; só o admin grava, e ninguém lê o valor. Os três nomes do cofre são variáveis do bundle, fixas na
-#   implantação (--var segredo_escopo=... etc.), e não parâmetros da rodada (N1 da 7a): quem roda o job não troca o
-#   cofre. Sem cadastro aqui, a dona do projeto entra só pela lista fechada pratica_contas (um JSON conta →
+#   implantação (--var secret_store=... etc.), e não parâmetros da rodada (N1 da 7a): quem roda o job não troca o
+#   cofre. Sem cadastro aqui, a dona do projeto entra só pela lista fechada practice_accounts (um JSON conta →
 #   identidade num volume, com o OK dele). O módulo não tem aceite (2026-11-25): o consentimento do lado do plugin é
 #   do plugin. Vazio deixa a prática fora, e faltando um, o job falha antes de ler. Nada sobe sem o OK do dono do produto: a rodada com a prática é dele.
-# - Fase 3, a coleta pela telemetria: cadastro=<JSON num volume> (a lista de pessoas no escopo) e
-#   telemetria=<JSON num volume> (o adaptador de plataforma/monitoramento/adaptadores, os parâmetros e, no genérico,
+# - Fase 3, a coleta pela telemetria: roster=<JSON num volume> (a lista de pessoas no escopo) e
+#   telemetry=<JSON num volume> (o adaptador de plataforma/monitoramento/adaptadores, os parâmetros e, no genérico,
 #   o mapeamento). Com os dois, o job lista as sessões de quem está no cadastro e busca só essas; a telemetria sem o
-#   cadastro não liga. O sal do pseudônimo vem do cofre (segredo_escopo e segredo_sal) sempre que há cadastro ou
+#   cadastro não liga. O sal do pseudônimo vem do cofre (secret_store e salt_key) sempre que há cadastro ou
 #   prática. Vazios deixam a coleta fora. Os dois arquivos ficam num volume restrito, nunca no git. Os caminhos são
-#   variáveis da implantação (--var cadastro=... --var telemetria=...), que viram o padrão dos dois parâmetros: a rodada
+#   variáveis da implantação (--var roster=... --var telemetry=...), que viram o padrão dos dois parâmetros: a rodada
 #   do horário coleta sem precisar de --params.
-# - Fase 4, o modelo pela conta da empresa: modelo=<JSON num volume> (a chave model da configuração: mode, provider,
-#   credential_variable...) e segredo_modelo (a chave, no escopo segredo_escopo, da credencial do modelo, que só o
+# - Fase 4, o modelo pela conta da empresa: model=<JSON num volume> (a chave model da configuração: mode, provider,
+#   credential_variable...) e model_key (a chave, no escopo secret_store, da credencial do modelo, que só o
 #   admin grava). No modo api, a credencial sai do cofre e fica no ambiente só durante a carga; o juiz e a descoberta
 #   rodam na carga, e o uso vai ao custo. Vazios, ou no modo sessao, nada muda. As duas são variáveis da implantação.
 #   Os tetos vão na configuração do modelo (judge_token_budget e discovery_token_budget, este pela carga
-#   inteira da descoberta); a variável orcamento_descoberta, quando vem, ganha do arquivo (vazia, vale o arquivo). A credential_variable não pode ser um nome que
+#   inteira da descoberta); a variável discovery_budget, quando vem, ganha do arquivo (vazia, vale o arquivo). A credential_variable não pode ser um nome que
 #   já existe no ambiente do job (o token da prática, as da plataforma, as do sistema): o job falha antes do cofre.
 # O para-job da skill configurar monta as variáveis e o conteúdo dos arquivos do volume (os termos, a telemetria e o
 # modelo; o cadastro e a lista local, o admin copia do lugar deles).
 bundle:
-  name: bep-capacitacao-carga
+  name: behaviors-load
 
 sync:
   paths:
@@ -83,54 +83,54 @@ sync:
     - ../../referencias/agent-behavior/validador
 
 variables:
-  catalogo:
+  catalog:
     description: Catálogo das tabelas de pessoas (já existe). Sem padrão; passe com --var.
   schema:
     description: Schema das tabelas de pessoas (já existe). Sem padrão; passe com --var.
-  horario:
+  pause_status:
     description: O horário diário, PAUSED ou UNPAUSED. Fica pausado na fase 1.
     default: PAUSED
-  segredo_escopo:
+  secret_store:
     description: O escopo do cofre da prática (D115, N1 da 7a), fixo na implantação. Vazio deixa a prática fora.
     default: ""
-  segredo_token:
+  token_key:
     description: A chave, no escopo, da credencial de leitura da prática. Fixa na implantação.
     default: ""
-  segredo_sal:
+  salt_key:
     description: A chave, no escopo, do sal do pseudônimo. Fixa na implantação.
     default: ""
-  textos_individuais:
+  individual_texts:
     description: O trecho e o porquê de cada ocorrência, sim ou nao (nao quando a Instalação promete só números somados). Fixa na implantação.
     default: sim
-  idioma:
+  language:
     description: O idioma das saídas, pt ou en (en cai em pt enquanto não houver tradução). Fixo na implantação.
     default: pt
-  termos_proibidos:
-    description: O caminho, num volume e fora do git, do arquivo termos-proibidos/1 da Instalação (o para-job da skill configurar o monta), que vai à descoberta. Vazio deixa só os códigos dos times. Fixo na implantação.
+  forbidden_terms:
+    description: O caminho, num volume e fora do git, do arquivo forbidden-terms/1 da Instalação (o para-job da skill configurar o monta), que vai à descoberta. Vazio deixa só os códigos dos times. Fixo na implantação.
     default: ""
-  lista_local:
+  local_list:
     description: O caminho, num volume e fora do git, da cópia da lista local de valores que não podem sobrar depois da máscara (names, users, emails, organizations; o admin a copia, e ela não passa pela conversa). Vai à máscara e à conferência da coleta. Fixo na implantação.
     default: ""
-  cadastro:
-    description: O caminho, num volume e fora do git, do cadastro (a lista de pessoas no escopo). É o padrão do parâmetro cadastro da rodada. Vazio deixa a coleta fora.
+  roster:
+    description: O caminho, num volume e fora do git, do cadastro (a lista de pessoas no escopo). É o padrão do parâmetro roster da rodada. Vazio deixa a coleta fora.
     default: ""
-  telemetria:
-    description: O caminho, num volume e fora do git, da configuração da telemetria (adaptador, parametros, mapeamento; o para-job a monta). É o padrão do parâmetro telemetria da rodada. Vazio deixa a coleta fora.
+  telemetry:
+    description: O caminho, num volume e fora do git, da configuração da telemetria (adaptador, parametros, mapeamento; o para-job a monta). É o padrão do parâmetro telemetry da rodada. Vazio deixa a coleta fora.
     default: ""
-  modelo:
+  model:
     description: O caminho, num volume e fora do git, da configuração do modelo (a chave modelo; o para-job a monta). Vazio, ou no modo sessao, o modelo fica fora. Fixo na implantação.
     default: ""
-  segredo_modelo:
+  model_key:
     description: A chave, no escopo, da credencial do modelo (só no modo api). Fixa na implantação.
     default: ""
-  orcamento_descoberta:
+  discovery_budget:
     description: O teto do uso do modelo na descoberta, no modo api, pela carga inteira (os quatro passos somados); quando acaba, a rodada segue na carga seguinte. Vazio deixa o do arquivo do modelo, ou sem teto. Fixo na implantação.
     default: ""
 
 resources:
   jobs:
-    capacitacao_carga:
-      name: capacitacao-carga (BEP)
+    behaviors_load:
+      name: behaviors-load
       description: Carrega as tabelas de pessoas do BEP (fase 1, sintético e teste R2), sem texto.
       max_concurrent_runs: 1
       queue:
@@ -138,102 +138,102 @@ resources:
       schedule:
         quartz_cron_expression: "0 30 6 * * ?"
         timezone_id: America/Sao_Paulo
-        pause_status: ${var.horario}
+        pause_status: ${var.pause_status}
       parameters:
-        - name: sintetico
+        - name: synthetic
           default: ""
-        - name: entrada
+        - name: input
           default: ""
-        - name: em
+        - name: as_of
           default: ""
-        - name: reler
+        - name: reread
           default: nao
-        - name: rejulgar
+        - name: rejudge
           default: nao
-        - name: restrito
+        - name: restricted
           default: ""
-        - name: retencao_historico_horas
+        - name: history_retention_hours
           default: "168"
-        - name: precos
+        - name: prices
           default: ""
-        - name: folga_dias
+        - name: grace_days
           default: "7"
-        - name: limiar_divergencia
+        - name: divergence_threshold
           default: "0.10"
-        - name: pratica_repo
+        - name: practice_repo
           default: ""
-        - name: pratica_branch
+        - name: practice_branch
           default: ""
-        - name: pratica_contas
+        - name: practice_accounts
           default: ""
-        - name: cadastro
-          default: ${var.cadastro}
-        - name: telemetria
-          default: ${var.telemetria}
+        - name: roster
+          default: ${var.roster}
+        - name: telemetry
+          default: ${var.telemetry}
       tasks:
-        - task_key: carregar
+        - task_key: load
           spark_python_task:
             python_file: ../../plataforma/pessoas/adaptadores/databricks_job.py
             parameters:
-              - --catalogo
-              - ${var.catalogo}
+              - --catalog
+              - ${var.catalog}
               - --schema
               - ${var.schema}
-              - --sintetico
-              - "{{job.parameters.sintetico}}"
-              - --entrada
-              - "{{job.parameters.entrada}}"
-              - --em
-              - "{{job.parameters.em}}"
-              - --reler
-              - "{{job.parameters.reler}}"
-              - --rejulgar
-              - "{{job.parameters.rejulgar}}"
-              - --restrito
-              - "{{job.parameters.restrito}}"
-              - --retencao-historico-horas
-              - "{{job.parameters.retencao_historico_horas}}"
-              - --precos
-              - "{{job.parameters.precos}}"
-              - --folga-dias
-              - "{{job.parameters.folga_dias}}"
-              - --limiar-divergencia
-              - "{{job.parameters.limiar_divergencia}}"
-              - --pratica-repo
-              - "{{job.parameters.pratica_repo}}"
-              - --pratica-branch
-              - "{{job.parameters.pratica_branch}}"
-              - --pratica-contas
-              - "{{job.parameters.pratica_contas}}"
-              - --cadastro
-              - "{{job.parameters.cadastro}}"
-              - --telemetria
-              - "{{job.parameters.telemetria}}"
-              - --segredo-escopo
-              - ${var.segredo_escopo}
-              - --segredo-token
-              - ${var.segredo_token}
-              - --segredo-sal
-              - ${var.segredo_sal}
-              - --texto-livre
-              - nao
-              - --textos-individuais
-              - ${var.textos_individuais}
-              - --idioma
-              - ${var.idioma}
-              - --termos-proibidos
-              - ${var.termos_proibidos}
-              - --lista-local
-              - ${var.lista_local}
-              - --modelo
-              - ${var.modelo}
-              - --segredo-modelo
-              - ${var.segredo_modelo}
-              - --orcamento-descoberta
-              - ${var.orcamento_descoberta}
-          environment_key: padrao
+              - --synthetic
+              - "{{job.parameters.synthetic}}"
+              - --input
+              - "{{job.parameters.input}}"
+              - --as-of
+              - "{{job.parameters.as_of}}"
+              - --reread
+              - "{{job.parameters.reread}}"
+              - --rejudge
+              - "{{job.parameters.rejudge}}"
+              - --restricted
+              - "{{job.parameters.restricted}}"
+              - --history-retention-hours
+              - "{{job.parameters.history_retention_hours}}"
+              - --prices
+              - "{{job.parameters.prices}}"
+              - --grace-days
+              - "{{job.parameters.grace_days}}"
+              - --divergence-threshold
+              - "{{job.parameters.divergence_threshold}}"
+              - --practice-repo
+              - "{{job.parameters.practice_repo}}"
+              - --practice-branch
+              - "{{job.parameters.practice_branch}}"
+              - --practice-accounts
+              - "{{job.parameters.practice_accounts}}"
+              - --roster
+              - "{{job.parameters.roster}}"
+              - --telemetry
+              - "{{job.parameters.telemetry}}"
+              - --secret-store
+              - ${var.secret_store}
+              - --token-key
+              - ${var.token_key}
+              - --salt-key
+              - ${var.salt_key}
+              - --free-text
+              - "no"
+              - --individual-texts
+              - ${var.individual_texts}
+              - --language
+              - ${var.language}
+              - --forbidden-terms
+              - ${var.forbidden_terms}
+              - --local-list
+              - ${var.local_list}
+              - --model
+              - ${var.model}
+              - --model-key
+              - ${var.model_key}
+              - --discovery-budget
+              - ${var.discovery_budget}
+          environment_key: default
       environments:
-        - environment_key: padrao
+        - environment_key: default
           spec:
             environment_version: "2"
 

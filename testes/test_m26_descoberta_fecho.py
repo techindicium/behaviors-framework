@@ -136,10 +136,10 @@ class Conta(unittest.TestCase):
             def __init__(self, occ):
                 self.occ = [d.to_table(o, d.OBSERVATION_COLUMNS) for o in occ]
 
-            def ocorrencias_descoberta(self):
+            def discovery_observations(self):
                 return self.occ
 
-            def publicar_descoberta(self, dados):
+            def publish_discovery(self, dados):
                 self.dados = dados
         dest = Destino(occ)
         d.publish(dest, estado, {"p1": None, "p2": None, "p3": None})
@@ -183,8 +183,8 @@ class Job(tr.Base):
                                 for i, p in enumerate(PROJETOS)})
 
     def rodar(self, cadastro=None, **k):
-        k.setdefault("restrito", self.restrito)
-        return super().rodar(cadastro=cadastro or self.cadastro(), **k)
+        k.setdefault("restricted", self.restrito)
+        return super().rodar(roster=cadastro or self.cadastro(), **k)
 
     def rodada(self, em=AGORA) -> Path:
         return d.run_dir(self.restrito, em)
@@ -203,17 +203,17 @@ class Job(tr.Base):
     def test_do_pedido_a_publicacao(self):
         self.publicar_tres()
         r = self.rodar()
-        self.assertEqual(r["fecho"], {"lidas": 3, "guardadas": 3, "recusadas": 0, "motivos": {},
-                                      "retidos_por_risco": 0})
-        self.assertEqual((r["descoberta"]["passo"], r["descoberta"]["fecho"]), ("aguardando classificador", 3))
+        self.assertEqual(r["closing"], {"read": 3, "stored": 3, "rejected": 0, "reasons": {},
+                                      "held_by_risk": 0})
+        self.assertEqual((r["discovery"]["step"], r["discovery"]["closing"]), ("aguardando classificador", 3))
         self.assertEqual(list((self.restrito / "fecho").glob("*/*/*.json")), [])  # foram para a rodada
-        self.assertEqual(d.read_closing(self.rodada())[0]["chegou"], "2026-11-20")  # S3: o dia da conversa
+        self.assertEqual(d.read_closing(self.rodada())[0]["arrived"], "2026-11-20")  # S3: o dia da conversa
         self.responder("classificador")
-        self.assertEqual(self.rodar(carregado_em="2026-11-30T10:00:00Z")["descoberta"]["passo"], "aguardando juntar")
+        self.assertEqual(self.rodar(loaded_at="2026-11-30T10:00:00Z")["discovery"]["step"], "aguardando juntar")
         self.responder("juntar")
-        r = self.rodar(carregado_em="2026-11-30T11:00:00Z")
-        cons = r["descoberta"]["consolidada"]
-        self.assertEqual((r["descoberta"]["passo"], cons["fecho"]["candidates"], cons["published"]),
+        r = self.rodar(loaded_at="2026-11-30T11:00:00Z")
+        cons = r["discovery"]["consolidated"]
+        self.assertEqual((r["discovery"]["step"], cons["fecho"]["candidates"], cons["published"]),
                          ("consolidada", 3, 1))
         self.assertEqual(self.consulta("SELECT sampled_occurrences, closing_occurrences, closing_good_occurrences, "
                                        "side, distinct_people FROM new_behavior"),
@@ -225,22 +225,22 @@ class Job(tr.Base):
             self.assertNotIn(cru, texto)
         # a ponta nova relê a branch, mas a conversa já guardada não volta
         self.origem.publicar({"outra/coisa.txt": "nada"})
-        r = self.rodar(carregado_em="2026-11-30T12:00:00Z")
-        self.assertEqual((r["fecho"]["guardadas"], r["descoberta"]["passo"]), (0, "sem_conversa_nova"))
+        r = self.rodar(loaded_at="2026-11-30T12:00:00Z")
+        self.assertEqual((r["closing"]["stored"], r["discovery"]["step"]), (0, "sem_conversa_nova"))
 
     def test_o_termo_do_cadastro_e_recusado_no_job(self):
         self.publicar_tres(action="Pede ao time 1 uma segunda leitura.")  # "time-1" é o time do cadastro
-        self.assertEqual(self.rodar()["descoberta"]["passo"], "consolidada")  # nenhum candidato: nada a classificar
+        self.assertEqual(self.rodar()["discovery"]["step"], "consolidada")  # nenhum candidato: nada a classificar
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM new_behavior_observation"), [(0,)])
 
     def test_quem_pediu_para_apagar_nao_entra_e_a_rodada_sai(self):
         self.publicar_tres()
         r = self.rodar(cadastro=self.cadastro(apagar=PESSOAS[:1]))
-        self.assertNotIn("falhas", r)
-        self.assertEqual(r["fecho"]["guardadas"], 2)
+        self.assertNotIn("failures", r)
+        self.assertEqual(r["closing"]["stored"], 2)
         self.assertEqual({e["person_id"] for e in d.read_closing(self.rodada())}, set(self.pids[1:]))
-        r = self.rodar(cadastro=self.cadastro(apagar=PESSOAS[:2]), carregado_em="2026-11-30T10:00:00Z")
-        self.assertEqual(r["cadastro"]["rodadas_da_descoberta_descartadas"], 1)
+        r = self.rodar(cadastro=self.cadastro(apagar=PESSOAS[:2]), loaded_at="2026-11-30T10:00:00Z")
+        self.assertEqual(r["roster"]["discovery_runs_dropped"], 1)
         self.assertFalse(self.rodada().exists())
 
     def test_o_fecho_que_espera_sai_com_o_apagar_e_com_a_retencao(self):
@@ -249,14 +249,14 @@ class Job(tr.Base):
         self.assertTrue(self.rodada().is_dir())
         # sem a descoberta (rodada aberta esperando a sessão), o fecho novo espera em fecho/<dia>/<pessoa>/
         self.origem.publicar({f"descoberta/{PROJETOS[0]}/s9.jsonl": da_conversa(PROJETOS[0], "s9")})
-        self.rodar(carregado_em="2026-11-30T10:00:00Z")
+        self.rodar(loaded_at="2026-11-30T10:00:00Z")
         pasta = self.restrito / "fecho" / "2026-11-20" / self.pids[0]  # S3: a pasta é a do dia da conversa
         self.assertTrue(pasta.is_dir())
-        self.rodar(cadastro=self.cadastro(apagar=PESSOAS[:1]), carregado_em="2026-11-30T11:00:00Z")
+        self.rodar(cadastro=self.cadastro(apagar=PESSOAS[:1]), loaded_at="2026-11-30T11:00:00Z")
         self.assertFalse(pasta.exists())
-        self.assertIn("fecho", job.PARTES_DO_RESTRITO)
-        apagadas = job.reter(self.restrito, "2027-01-30", job.PADROES["retencao"])
-        self.assertEqual(apagadas["rodadas_da_descoberta"], 0)  # a do apagar já saiu
+        self.assertIn("fecho", job.RESTRICTED_PARTS)
+        apagadas = job.apply_retention(self.restrito, "2027-01-30", job.DEFAULTS["retention"])
+        self.assertEqual(apagadas["discovery_runs"], 0)  # a do apagar já saiu
         self.assertIn("fecho", apagadas)
 
     def test_c2_o_fecho_de_antes_do_inicio_fica_fora(self):
@@ -266,14 +266,14 @@ class Job(tr.Base):
         cad = tr.Cadastro(*(tr.pessoa(p, outras=[c], desde="2026-11-21T08:00:00Z" if i == 0 else None)
                             for i, (p, c) in enumerate(zip(PESSOAS, CONTAS))))
         r = self.rodar(cadastro=cad)
-        self.assertEqual((r["fecho"]["guardadas"], r["fecho"]["motivos"]), (2, {"antes_do_inicio": 1}))
-        self.assertEqual(r["fontes"]["pratica"]["motivos"], {"antes_do_inicio": 1})
+        self.assertEqual((r["closing"]["stored"], r["closing"]["reasons"]), (2, {"antes_do_inicio": 1}))
+        self.assertEqual(r["sources"]["pratica"]["reasons"], {"antes_do_inicio": 1})
         self.assertEqual({e["person_id"] for e in d.read_closing(self.rodada())}, set(self.pids[1:]))
 
     def test_sem_cadastro_o_fecho_nao_e_guardado(self):
         self.publicar_tres()
-        r = tr.Base.rodar(self, contas={CONTAS[0]: PESSOAS[0]}, restrito=self.restrito)  # a lista, sem cadastro
-        self.assertNotIn("fecho", r)
+        r = tr.Base.rodar(self, contas={CONTAS[0]: PESSOAS[0]}, restricted=self.restrito)  # a lista, sem cadastro
+        self.assertNotIn("closing", r)
         self.assertFalse((self.restrito / "fecho").exists())
 
 
@@ -284,9 +284,9 @@ class Tabelas(unittest.TestCase):
         apagar as de antes é na fase 8, com o OK do dono do produto)."""
         import tempfile
         import shutil
-        for nome in tp.DESCOBERTA + tp.INDIVIDUAIS_DESCOBERTA:
-            self.assertNotIn(nome, tp.VERSOES_ANTERIORES)
-            self.assertNotIn(nome, tp.VERSOES_MAIS_ANTIGAS)
+        for nome in tp.DISCOVERY + tp.DISCOVERY_INDIVIDUAL:
+            self.assertNotIn(nome, tp.PREVIOUS_VERSIONS)
+            self.assertNotIn(nome, tp.OLDER_VERSIONS)
         pasta = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, pasta, True)
         arquivo = pasta / "antes.db"
@@ -295,7 +295,7 @@ class Tabelas(unittest.TestCase):
             c.execute("CREATE TABLE descoberta_candidato (grupo_id, publicado_como, ocorrencias_fecho)")
             c.execute("INSERT INTO descoberta_candidato VALUES ('g-1', 'visivel', 3)")
         c.close()
-        sqlite.Adaptador({"arquivo": arquivo}).preparar()
+        sqlite.Adapter({"file": arquivo}).prepare()
         c = sqlite3.connect(str(arquivo))
         try:
             self.assertEqual(c.execute("SELECT * FROM descoberta_candidato").fetchall(), [("g-1", "visivel", 3)])
@@ -304,7 +304,7 @@ class Tabelas(unittest.TestCase):
             c.close()
 
     def test_as_colunas_novas_nas_duas_listas(self):
-        cols = [c for c, _ in tp.TABELAS["new_behavior"][0]]
+        cols = [c for c, _ in tp.TABLES["new_behavior"][0]]
         self.assertEqual(cols, [c for c, _ in d.NEW_BEHAVIOR_COLUMNS])
         self.assertTrue({"closing_occurrences", "closing_good_occurrences", "closing_risky_occurrences"} <= set(cols))
         self.assertIn("fecho", d.REASONS)
@@ -335,9 +335,9 @@ class RiscoCriticoRetido(tr.Base):
         irreversivel = {"name": "apaga-sem-conferir", "action": "Apaga a planilha antiga sem abrir.",
                         "side": "ma_pratica", "risk_type": "acao_irreversivel_sem_conferir"}
         self.origem.publicar({f"descoberta/{PROJETOS[0]}/s1.jsonl": da_conversa(PROJETOS[0], "s1", {}, irreversivel)})
-        r = self.rodar(cadastro=tr.Cadastro(tr.pessoa(PESSOAS[0], outras=[CONTAS[0]])), restrito=restrito,
+        r = self.rodar(roster=tr.Cadastro(tr.pessoa(PESSOAS[0], outras=[CONTAS[0]])), restricted=restrito,
                        config={"discovery": {"risk": {"acao_irreversivel_sem_conferir": "critico"}}})
-        self.assertEqual(r["fecho"]["retidos_por_risco"], 1)
+        self.assertEqual(r["closing"]["held_by_risk"], 1)
         entradas = d.read_closing(d.run_dir(restrito, AGORA))
         self.assertEqual([c["risk_type"] for c in entradas[0]["candidates"]], ["nenhum"])
         self.assertEqual((entradas[0]["count"]["held_by_risk"], entradas[0]["count"]["candidates"]), (1, 1))
@@ -353,26 +353,26 @@ class RiscoCriticoRetido(tr.Base):
 
 class DiaDoFecho(tr.Base):
     """S3 da crítica do escopo da D116: o dia de uma conversa do fecho é o `dia` do arquivo; a rodada que só tem o
-    fecho sobrevive ao `reter` dentro do prazo e sai depois dele (antes, o `_dia_mais_antigo` dava `date.min`)."""
+    fecho sobrevive ao `reter` dentro do prazo e sai depois dele (antes, o `_oldest_day` dava `date.min`)."""
 
     def test_a_rodada_do_fecho_vive_o_prazo_e_sai_depois(self):
         restrito = self.pasta / "restrito"
         self.origem = tr.Origem({"projeto/" + PROJETOS[0]: [CONTAS[0]]})
         self.origem.publicar({f"descoberta/{PROJETOS[0]}/s1.jsonl": da_conversa(PROJETOS[0], "s1")})
-        self.rodar(cadastro=tr.Cadastro(tr.pessoa(PESSOAS[0], outras=[CONTAS[0]])), restrito=restrito)
+        self.rodar(roster=tr.Cadastro(tr.pessoa(PESSOAS[0], outras=[CONTAS[0]])), restricted=restrito)
         rodada = d.run_dir(restrito, AGORA)
         self.assertTrue(rodada.is_dir())
-        self.assertEqual(job._dia_mais_antigo(rodada, restrito).isoformat(), "2026-11-20")  # o dia do arquivo
-        prazo = job.PADROES["retencao"]
-        self.assertEqual(job.reter(restrito, "2026-12-20", prazo)["rodadas_da_descoberta"], 0)  # 30 dias: fica
+        self.assertEqual(job._oldest_day(rodada, restrito).isoformat(), "2026-11-20")  # o dia do arquivo
+        prazo = job.DEFAULTS["retention"]
+        self.assertEqual(job.apply_retention(restrito, "2026-12-20", prazo)["discovery_runs"], 0)  # 30 dias: fica
         self.assertTrue(rodada.is_dir())
-        self.assertEqual(job.reter(restrito, "2026-12-21", prazo)["rodadas_da_descoberta"], 1)  # 31: sai
+        self.assertEqual(job.apply_retention(restrito, "2026-12-21", prazo)["discovery_runs"], 1)  # 31: sai
         self.assertFalse(rodada.exists())
 
     def test_o_dia_no_futuro_nao_estica_o_prazo(self):
-        self.assertEqual(job._dia_do_fecho({"day": "2027-05-01"}, AGORA), AGORA[:10])
-        self.assertEqual(job._dia_do_fecho({"day": "2026-11-20"}, AGORA), "2026-11-20")
-        self.assertEqual(job._dia_do_fecho({"day": "x"}, AGORA), AGORA[:10])
+        self.assertEqual(job._closing_day({"day": "2027-05-01"}, AGORA), AGORA[:10])
+        self.assertEqual(job._closing_day({"day": "2026-11-20"}, AGORA), "2026-11-20")
+        self.assertEqual(job._closing_day({"day": "x"}, AGORA), AGORA[:10])
 
 
 if __name__ == "__main__":

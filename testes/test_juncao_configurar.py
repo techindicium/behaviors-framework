@@ -7,7 +7,7 @@
   `modelo` da configuração (o dublê do HTTP do adaptador). A credencial só pela variável de ambiente, nunca na saída;
 - **`para-job`:** a telemetria, o cadastro e o modelo chegam ao ponto de entrada do job; o conteúdo dos arquivos do
   volume (sem segredo, e sem o cadastro, que tem identidades);
-- **o ponto de entrada do job:** `--modelo` e `--segredo-modelo`, com a credencial no ambiente só durante a carga;
+- **o ponto de entrada do job:** `--model` e `--model-key`, com a credencial no ambiente só durante a carga;
 - **o bundle de exemplo:** as variáveis novas, com padrão vazio, e o horário pausado.
 Só identidades inventadas (`@exemplo.invalid`), nada de rede.
 """
@@ -382,14 +382,14 @@ class ParaJob(SemRede):
         self.assertEqual(modelo_mod.check_config(s["arquivo_do_modelo"]["conteudo"])["mode"], "api")
         self.assertEqual(s["arquivo_do_cadastro"], {"caminho": "/volume-ficticio/cadastro.json",
                                                     "copiar_de": "local/cadastro.json"})
-        for nome, valor in (("--modelo", "/volume-ficticio/modelo.json"), ("--segredo-modelo", "credencial-do-modelo"),
-                            ("--cadastro", "/volume-ficticio/cadastro.json"),
-                            ("--telemetria", "/volume-ficticio/telemetria.json")):
+        for nome, valor in (("--model", "/volume-ficticio/modelo.json"), ("--model-key", "credencial-do-modelo"),
+                            ("--roster", "/volume-ficticio/cadastro.json"),
+                            ("--telemetry", "/volume-ficticio/telemetria.json")):
             self.assertEqual(s["parametros"][s["parametros"].index(nome) + 1], valor)
-        self.assertEqual((s["variaveis"]["modelo"], s["variaveis"]["segredo_modelo"]),
+        self.assertEqual((s["variaveis"]["model"], s["variaveis"]["model_key"]),
                          ("/volume-ficticio/modelo.json", "credencial-do-modelo"))
         self.sem([json.dumps(s, ensure_ascii=False)], A, B, TOKEN)
-        databricks_job.argumentos(["--catalogo", "c", "--schema", "s", *s["parametros"]])  # o job aceita tudo
+        databricks_job.parse_args(["--catalog", "c", "--schema", "s", *s["parametros"]])  # o job aceita tudo
 
     def test_sem_coleta_e_sem_modelo_nada_disso_vai(self):
         c = self.config()
@@ -399,7 +399,7 @@ class ParaJob(SemRede):
         s = v.para_job(c)
         self.assertEqual((s["arquivo_da_telemetria"], s["arquivo_do_modelo"], s["arquivo_do_cadastro"]),
                          (None, None, None))
-        for nome in ("--cadastro", "--telemetria", "--modelo", "--segredo-modelo"):
+        for nome in ("--roster", "--telemetry", "--model", "--model-key"):
             self.assertNotIn(nome, s["parametros"])
 
     def test_o_que_a_coleta_e_o_modelo_cobram(self):
@@ -416,7 +416,7 @@ class ParaJob(SemRede):
         saida = io.StringIO()
         with redirect_stdout(saida):
             self.assertEqual(v.main(["para-job", "--config", str(arq)]), 2)
-        self.assertNotIn("--segredo-escopo", saida.getvalue())
+        self.assertNotIn("--secret-store", saida.getvalue())
 
     def test_o_segredo_no_modelo_e_recusado(self):
         c = self.com_modelo()
@@ -446,7 +446,7 @@ class PontoDeEntradaDoJob(SemRede):
         return {"chave-s": "sal-do-cofre", "chave-m": f"  {TOKEN}\n"}[chave]
 
     def args(self, *extra):
-        return databricks_job.argumentos(["--catalogo", "c", "--schema", "s", *extra])
+        return databricks_job.parse_args(["--catalog", "c", "--schema", "s", *extra])
 
     def modelo(self, conf) -> str:
         arq = self.tmp / "modelo.json"
@@ -459,14 +459,14 @@ class PontoDeEntradaDoJob(SemRede):
         def carga(_destino, **k):
             visto.update(config=k["config"], credencial=os.environ.get(VARIAVEL))
             return {"ok": True}
-        with mock.patch.object(databricks_job.job, "rodar", carga), \
-                mock.patch.object(databricks_job.databricks, "Adaptador", lambda *x, **y: object()):
-            r = databricks_job.rodar(a, object(), cofre)
+        with mock.patch.object(databricks_job.job, "run", carga), \
+                mock.patch.object(databricks_job.databricks, "Adapter", lambda *x, **y: object()):
+            r = databricks_job.run(a, object(), cofre)
         return r, visto
 
     def test_a_credencial_so_durante_a_carga(self):
         conf = {"mode": "api", "provider": "anthropic", "credential_variable": VARIAVEL, "model": MODELO}
-        a = self.args("--modelo", self.modelo(conf), "--segredo-escopo", "cofre", "--segredo-modelo", "chave-m")
+        a = self.args("--model", self.modelo(conf), "--secret-store", "cofre", "--model-key", "chave-m")
         self.assertNotIn(VARIAVEL, os.environ)
         r, visto = self.rodar(a, self.cofre)
         self.assertEqual(r, {"ok": True})
@@ -477,31 +477,31 @@ class PontoDeEntradaDoJob(SemRede):
 
     def test_a_credencial_sai_tambem_na_falha(self):
         conf = {"mode": "api", "provider": "anthropic", "credential_variable": VARIAVEL}
-        a = self.args("--modelo", self.modelo(conf), "--segredo-escopo", "cofre", "--segredo-modelo", "chave-m")
+        a = self.args("--model", self.modelo(conf), "--secret-store", "cofre", "--model-key", "chave-m")
 
         def quebra(_destino, **_k):
             raise RuntimeError(f"falhou com {os.environ.get(VARIAVEL)}")
-        with mock.patch.object(databricks_job.job, "rodar", quebra), \
-                mock.patch.object(databricks_job.databricks, "Adaptador", lambda *x, **y: object()):
-            r = databricks_job.rodar(a, object(), self.cofre)
-        self.assertEqual(r, {"falha": "carga: RuntimeError"})
+        with mock.patch.object(databricks_job.job, "run", quebra), \
+                mock.patch.object(databricks_job.databricks, "Adapter", lambda *x, **y: object()):
+            r = databricks_job.run(a, object(), self.cofre)
+        self.assertEqual(r, {"failure": "carga: RuntimeError"})
         self.assertNotIn(VARIAVEL, os.environ)
 
     def test_no_modo_sessao_o_cofre_nao_e_lido(self):
-        a = self.args("--modelo", self.modelo({"mode": "sessao"}))
+        a = self.args("--model", self.modelo({"mode": "sessao"}))
         r, visto = self.rodar(a, lambda *_: self.fail("não devia ler o cofre"))
         self.assertEqual((r, visto["credencial"], visto["config"]["model"]["mode"]), ({"ok": True}, None, "sessao"))
 
     def test_sem_o_cofre_ou_com_a_configuracao_errada_falha_antes(self):
         api = self.modelo({"mode": "api", "provider": "anthropic", "credential_variable": VARIAVEL})
-        for extra, cofre in ((("--modelo", api), self.cofre),
-                             (("--modelo", api, "--segredo-escopo", "cofre", "--segredo-modelo", "chave-m"), None)):
+        for extra, cofre in ((("--model", api), self.cofre),
+                             (("--model", api, "--secret-store", "cofre", "--model-key", "chave-m"), None)):
             with self.subTest(extra=extra):
                 r, visto = self.rodar(self.args(*extra), cofre)
-                self.assertEqual((r, visto), ({"falha": "ligar o modelo: ValueError"}, {}))
+                self.assertEqual((r, visto), ({"failure": "ligar o modelo: ValueError"}, {}))
         errado = self.modelo({"mode": "nuvem"})
-        r, _ = self.rodar(self.args("--modelo", errado), self.cofre)
-        self.assertEqual(r, {"falha": "ligar o modelo: ValueError"})
+        r, _ = self.rodar(self.args("--model", errado), self.cofre)
+        self.assertEqual(r, {"failure": "ligar o modelo: ValueError"})
 
     def test_vazio_deixa_o_modelo_fora(self):
         r, visto = self.rodar(self.args(), self.cofre)
@@ -509,33 +509,33 @@ class PontoDeEntradaDoJob(SemRede):
         self.assertNotIn("model", visto["config"])
 
     def test_a_lista_local_chega_a_coleta_do_job(self):
-        """Crítica da fase 7: o `--lista-local` leva os nomes à máscara e a lista à conferência (`config['nomes']` e
+        """Crítica da fase 7: o `--local-list` leva os nomes à máscara e a lista à conferência (`config['nomes']` e
         `config['proibidos']`, que a coleta do job lê); fora do formato, falha antes de ler, só com o tipo."""
         arq = self.tmp / "local" / "lista.json"
         self.lista({"names": ["Zuleica Quintanilha"], "organizations": ["clientezeta"]})
-        r, visto = self.rodar(self.args("--lista-local", str(arq)), self.cofre)
+        r, visto = self.rodar(self.args("--local-list", str(arq)), self.cofre)
         self.assertEqual(r, {"ok": True})
-        self.assertEqual(visto["config"]["nomes"], ["Zuleica Quintanilha"])
-        self.assertEqual(visto["config"]["proibidos"]["organizations"], ["clientezeta"])
+        self.assertEqual(visto["config"]["names"], ["Zuleica Quintanilha"])
+        self.assertEqual(visto["config"]["forbidden"]["organizations"], ["clientezeta"])
         r, visto = self.rodar(self.args(), self.cofre)
-        self.assertNotIn("proibidos", visto["config"])
+        self.assertNotIn("forbidden", visto["config"])
         self.lista({"names": "Zuleica Quintanilha"})
-        r, _ = self.rodar(self.args("--lista-local", str(arq)), self.cofre)
-        self.assertEqual(r, {"falha": "ler a lista local: ValueError"})
+        r, _ = self.rodar(self.args("--local-list", str(arq)), self.cofre)
+        self.assertEqual(r, {"failure": "ler a lista local: ValueError"})
 
     def test_o_bundle(self):
         t = (RAIZ / "instalacao" / "exemplo-databricks" / "databricks.yml").read_bytes().decode("utf-8")
         t = t.replace("\r\n", "\n")
-        for nome in ("modelo", "segredo_modelo", "cadastro", "telemetria", "lista_local"):
+        for nome in ("model", "model_key", "roster", "telemetry", "local_list"):
             self.assertRegex(t, rf"\n  {nome}:\n\s+description: .+\n\s+default: \"\"\n")
-        self.assertIn("- --modelo\n              - ${var.modelo}\n", t)
-        self.assertIn("- --lista-local\n              - ${var.lista_local}\n", t)
-        self.assertIn("- --segredo-modelo\n              - ${var.segredo_modelo}\n", t)
-        self.assertIn("- name: cadastro\n          default: ${var.cadastro}\n", t)
-        self.assertIn("- name: telemetria\n          default: ${var.telemetria}\n", t)
-        self.assertRegex(t, r"\n  horario:\n\s+description: .+\n\s+default: PAUSED\n")
+        self.assertIn("- --model\n              - ${var.model}\n", t)
+        self.assertIn("- --local-list\n              - ${var.local_list}\n", t)
+        self.assertIn("- --model-key\n              - ${var.model_key}\n", t)
+        self.assertIn("- name: roster\n          default: ${var.roster}\n", t)
+        self.assertIn("- name: telemetry\n          default: ${var.telemetry}\n", t)
+        self.assertRegex(t, r"\n  pause_status:\n\s+description: .+\n\s+default: PAUSED\n")
         # a credencial nunca é parâmetro da rodada: só o nome da chave, como variável da implantação
-        self.assertIsNone(re.search(r"- name: segredo_modelo", t))
+        self.assertIsNone(re.search(r"- name: model_key", t))
 
 
 if __name__ == "__main__":
