@@ -347,20 +347,21 @@ class Configuracao(Base):
         self.assertEqual(m.transport.endpoint, ENDPOINT)
 
     def test_configuracao_errada_com_texto_fixo(self):
-        casos = (([], "modelo.config.nao_e_objeto"), ({"mode": "auto"}, "modelo.config.modo"),
-                 ({"mode": "api"}, "modelo.config.provedor"), ({"mode": "api", "provider": "../fora"},
-                                                               "modelo.config.provedor"),
-                 ({"mode": "api", "provider": "nenhum_assim"}, "modelo.config.provedor_sem_adaptador"),
-                 ({"credential_variable": "chave-em-texto"}, "modelo.config.variavel_credencial"),
-                 ({"judges": 2}, "modelo.config.juizes"), ({"judges": True}, "modelo.config.juizes"),
-                 ({"judge_token_budget": 0}, "modelo.config.orcamento"))
+        casos = (([], "model.config.not_an_object"), ({"mode": "auto"}, "model.config.mode"),
+                 ({"mode": "api"}, "model.config.provider"), ({"mode": "api", "provider": "../fora"},
+                                                               "model.config.provider"),
+                 ({"mode": "api", "provider": "nenhum_assim"}, "model.config.provider_without_adapter"),
+                 ({"credential_variable": "chave-em-texto"}, "model.config.credential_variable"),
+                 ({"judges": 2}, "model.config.judges"), ({"judges": True}, "model.config.judges"),
+                 ({"judge_token_budget": 0}, "model.config.budget"))
         for config, chave in casos:
             with self.subTest(config), self.assertRaises(ValueError) as e:
                 modelo.connect(config)
             self.assertEqual(str(e.exception), modelo.text(chave))
 
     def test_os_textos_caem_no_portugues(self):
-        self.assertEqual(modelo.text("modelo.config.modo", "en"), modelo.text("modelo.config.modo"))
+        self.assertEqual(modelo.text("model.config.mode", "en"), "model.mode: api or sessao")
+        self.assertEqual(modelo.text("model.config.mode"), "model.mode: api ou sessao")
         with self.assertRaises(KeyError):
             modelo.text("modelo.nao_existe")
 

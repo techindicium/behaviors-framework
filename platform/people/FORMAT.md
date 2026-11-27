@@ -227,7 +227,7 @@ The row of each blind discovery candidate in a conversation. It is individual, l
 - **on** (`true`, the default of this repository): `evidence` and `rationale` go in, following the rules above;
 - **off** (`false`, the Installation that promises only summed numbers, such as the BEP): both come out null before any computation, in `person_behavior_observation` and in `new_behavior_observation`, and what was already written becomes null in the run (`clear_texts` with `ALL_TEXTS`). The row stays, with the codes. The summary only carries the counts (`texts.disabled`, `disabled_texts`).
 
-The output language is the `idioma` key (`pt`, the default, or `en`). The output texts that the code builds live in `texts/<idioma>.json` (`texts.py`); without a translation, `en` falls back to `pt`.
+The output language is the `language` key (`pt`, the default, or `en`). The output texts that the code builds live in `texts/<language>.json` (`texts.py`), `pt.json` and `en.json` with the same keys; a key missing in `en` falls back to `pt`. The code's fixed reason in `rationale` (`judge.code_rationale.*`) follows the language.
 
 **The whole conversation never goes into the tables.** A table from the previous version, without the three columns, makes the job fail without deleting. Recreating it is the admin's decision.
 
@@ -350,7 +350,7 @@ In the job configuration, the `telemetry` key (or a JSON file with it, the job's
 | `params` | the adapter's arguments (the folder, the **names** of the credential variables, `var_*`). A parameter that looks like a secret (token, password, key, credential, auth, pwd, pass, dsn, salt, cookie, pat...) and does not start with `var_` rejects the configuration, without stating the value; the value of a `var_*` must be a variable name (letters, numbers and `_`), never the secret |
 | `mapping` | only for `generic`, and required there: the `telemetry-mapping/1`, inline or in a file (a relative path starts from the configuration file's folder) |
 
-And the configuration's `language` key (`pt` by default; `en` accepted, falling back to `pt` for text that does not have a translation yet) chooses the `texts/` file for the messages that a person or the company reads.
+And the configuration's `language` key (`pt` by default, or `en`; a key missing in `en.json` falls back to `pt`) chooses the `texts/` file for the messages that a person or the company reads.
 
 With `telemetry` and the roster, the job builds the source (`sources/config.build`), lists the sessions of each identity in the roster (with the `other_identities`) and fetches only those. Telemetry without the roster does not turn on: without a roster, nothing is collected. The source is built in the collection part, after the roster and the purge: a rejected configuration (or a mapping that cannot be read) fails only the collection (`falhas.coleta`, only the error type), and the roster, the deletion and the purge run. **The salt** of the pseudonym is read whenever there is someone to pseudonymize (the roster or the practice); without it, the roster is closed and nothing is collected.
 

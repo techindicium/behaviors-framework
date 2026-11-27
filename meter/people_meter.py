@@ -35,6 +35,7 @@ ANSWER_KEY = HERE / "answer_keys" / "people-v1"
 sys.path.insert(0, str(ROOT / "platform" / "people"))
 
 import people_judge as jp  # noqa: E402
+import texts  # noqa: E402
 
 CONFIGS = {"pessoas-4": 4, "pessoas-1": 1}
 # D2 of the orchestrator (2026-11-18): the 60 cases and the real ones in a single round, with the ceiling of 8 million
@@ -225,7 +226,8 @@ def _mark(roots: dict[str, Path], answer_key: dict, name_of: dict[str, str]) -> 
     holdout_only = bool(ran) and all(c["holdout"] for c in ran)
     no_second = any("no_second_reading" in jp._read_json(P / jp.RESULT_FILE) for r in roots.values()
                     for P in p_folders(r) if (P / jp.RESULT_FILE).is_file())
-    text = "1 rodada" + (", só a prova" if holdout_only else "") + (", sem segunda leitura" if no_second else "")
+    text = (texts.text("meter.single_run") + (texts.text("meter.holdout_only") if holdout_only else "")
+            + (texts.text("meter.no_second_reading") if no_second else ""))
     return {**SINGLE_RUN_MARK, "mark": text, "holdout_only": holdout_only, "no_second_reading": no_second}
 
 
@@ -296,15 +298,15 @@ def recommend(r: dict, one: str = "pessoas-1", four: str = "pessoas-4") -> dict:
     `judges` null (D3 of 7a: missing data is not a tie)."""
     g1, g4 = r["spend"].get(f"{one}|reais"), r["spend"].get(f"{four}|reais")
     if not g1 or not g4 or g1["mean_wait"] is None or g4["mean_wait"] is None:
-        return {"judges": None, "reason": "sem decisão: falta o gasto das reais nas duas configurações"}
+        return {"judges": None, "reason": texts.text("meter.recommend_reason.no_decision")}
     if not non_inferior(r, one, four):
-        return {"judges": 4, "reason": "um juiz fica abaixo do limite de não-inferioridade"}
+        return {"judges": 4, "reason": texts.text("meter.recommend_reason.below_limit")}
     cheaper, faster = g1["cost"] <= g4["cost"], g1["mean_wait"] <= g4["mean_wait"]
     if cheaper and faster:
-        return {"judges": 1, "reason": "não-inferior, e não custa nem espera mais"}
+        return {"judges": 1, "reason": texts.text("meter.recommend_reason.not_costlier")}
     if not cheaper and not faster:
-        return {"judges": 4, "reason": "não-inferior, mas custa e espera mais"}
-    return {"judges": 1, "reason": "não-inferior; custo e espera divergem: empate da D105"}
+        return {"judges": 4, "reason": texts.text("meter.recommend_reason.costlier_and_slower")}
+    return {"judges": 1, "reason": texts.text("meter.recommend_reason.d105_tie")}
 
 
 def d105_yardstick(verdicts: list[list[str | None]], expected: list[str]) -> dict:

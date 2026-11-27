@@ -195,10 +195,10 @@ class Manifesto(unittest.TestCase):
     def test_cada_consulta_tem_titulo_e_descricao_no_arquivo_de_textos(self):
         tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["dashboard_queries"]
         for c in CONSULTAS:
-            self.assertTrue(tx[c["id"]]["titulo"] and tx[c["id"]]["descricao"], c["id"])
+            self.assertTrue(tx[c["id"]]["title"] and tx[c["id"]]["description"], c["id"])
         for c in CONSULTAS:
             if c["access"] == "individual":
-                self.assertIn("grupo de leitura individual", tx[c["id"]]["descricao"])
+                self.assertIn("grupo de leitura individual", tx[c["id"]]["description"])
 
 
 class TabelasEColunas(unittest.TestCase):
@@ -636,13 +636,13 @@ class Html(unittest.TestCase):
         self.assertEqual(sorted(usados - set(tx)), [])
         # as chaves montadas por prefixo: uma por valor que a tabela pode ter
         valores = {"dim_": ("delegar", "descrever", "verificar", "responder"),
-                   "risco_": SEM["new_behavior"]["columns"]["risk_level"]["values"],
-                   "risco_tipo_": SEM["new_behavior"]["columns"]["risk_type"]["values"],
-                   "parece_": SEM["new_behavior"]["columns"]["side"]["values"],
-                   "relacao_": SEM["new_behavior_variation"]["columns"]["relation"]["values"],
-                   "motivo_": SEM["new_behavior_observation"]["columns"]["reason"]["values"],
+                   "risk_": SEM["new_behavior"]["columns"]["risk_level"]["values"],
+                   "risk_type_": SEM["new_behavior"]["columns"]["risk_type"]["values"],
+                   "looks_": SEM["new_behavior"]["columns"]["side"]["values"],
+                   "relation_": SEM["new_behavior_variation"]["columns"]["relation"]["values"],
+                   "reason_": SEM["new_behavior_observation"]["columns"]["reason"]["values"],
                    # a dica de cada behavior do catálogo, no bloco "O que fazer agora" e no detalhe da área
-                   "dica_": sorted(p.name for p in (PESSOAS / "catalog").iterdir() if (p / "BEHAVIOR.md").is_file())}
+                   "tip_": sorted(p.name for p in (PESSOAS / "catalog").iterdir() if (p / "BEHAVIOR.md").is_file())}
         for prefixo in re.findall(r'\bT\("([a-z_]+_)"\+', self.script):
             self.assertIn(prefixo, valores)
             for v in valores[prefixo]:
@@ -656,8 +656,8 @@ class Html(unittest.TestCase):
         trilha existe no módulo (o tipo de frente do painel da empresa); aqui a recomendação dá uma dica concreta."""
         tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["dashboard"]
         chaves = set(re.findall(r'"(rec_[a-z_]+)"', self.script))
-        self.assertTrue({"rec_alerta", "rec_alerta_empresa", "rec_queda", "rec_baixo", "rec_shadow",
-                         "rec_shadow_empresa", "rec_forte", "rec_sem_acao", "rec_nada"} <= chaves, chaves)
+        self.assertTrue({"rec_alert", "rec_alert_company", "rec_drop", "rec_low", "rec_shadow",
+                         "rec_shadow_company", "rec_strong", "rec_no_action", "rec_nothing"} <= chaves, chaves)
         self.assertEqual(sorted(chaves - set(tx)), [])
         self.assertNotIn("sugestao_trilha", tx)
         self.assertNotIn("sugestao_trilha", self.html)
@@ -692,12 +692,12 @@ class Html(unittest.TestCase):
 
     def test_o_que_fazer_agora_logica(self):
         """Crítica da fase 7: a escolha respeita os limiares e diz de quem é cada recomendação.
-        - o exemplo (rec_forte) só com o behavior em 60% ou mais e diferente do mais fraco: uma linha só a 20% não vira
+        - o exemplo (rec_strong) só com o behavior em 60% ou mais e diferente do mais fraco: uma linha só a 20% não vira
           exemplo;
-        - o "para melhorar" (rec_baixo) só abaixo de 50%: com tudo acima de 80%, nenhum;
+        - o "para melhorar" (rec_low) só abaixo de 50%: com tudo acima de 80%, nenhum;
         - na visão de uma área, o alerta e o shadow dizem que são da empresa;
         - o shadow não some quando não há linha de behavior com número;
-        - sem número, sem alerta e sem shadow: rec_nada; com número e nada a fazer: rec_sem_acao;
+        - sem número, sem alerta e sem shadow: rec_nothing; com número e nada a fazer: rec_no_action;
         - a queda de 8 p.p. ou mais vem primeiro, e o mesmo behavior não volta como "para melhorar"."""
         def r(b, s, d=None):
             return {"b": b, "s": s, "d": d}
@@ -714,14 +714,14 @@ class Html(unittest.TestCase):
             [[r("a", 40, -12), r("b", 70)], None, 0, False],              # a queda do mais fraco
         ]
         saida = self._recomendacoes(casos)
-        self.assertEqual(saida[0], ["rec_baixo"])
-        self.assertEqual(saida[1], ["rec_forte"])
-        self.assertEqual(saida[2], ["rec_baixo", "rec_forte"])
-        self.assertEqual(saida[3], ["rec_sem_acao"])
+        self.assertEqual(saida[0], ["rec_low"])
+        self.assertEqual(saida[1], ["rec_strong"])
+        self.assertEqual(saida[2], ["rec_low", "rec_strong"])
+        self.assertEqual(saida[3], ["rec_no_action"])
         self.assertEqual(saida[4], ["rec_shadow"])
-        self.assertEqual(saida[5], ["rec_nada"])
-        self.assertEqual(saida[6], ["rec_alerta_empresa", "rec_baixo", "rec_shadow_empresa"])
-        self.assertEqual(saida[7], ["rec_queda", "rec_forte"])
+        self.assertEqual(saida[5], ["rec_nothing"])
+        self.assertEqual(saida[6], ["rec_alert_company", "rec_low", "rec_shadow_company"])
+        self.assertEqual(saida[7], ["rec_drop", "rec_strong"])
         self.assertTrue(all(len(x) <= 3 for x in saida))
 
     def test_nenhum_texto_de_rotulo_escrito_no_script(self):

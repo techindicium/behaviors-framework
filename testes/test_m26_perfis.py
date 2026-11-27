@@ -228,6 +228,7 @@ class Copia(unittest.TestCase):
                 shutil.copy(PESSOAS / f"{nome}.py", pasta / f"{nome}.py")
         shutil.copy(RAIZ / VALIDADOR, pasta / "validate_behaviors.py")
         shutil.copytree(PESSOAS / "catalog", pasta / "catalog")
+        shutil.copytree(PESSOAS / "texts", pasta / "texts")  # texts.py lê texts/*.json (o juiz monta pedidos dele)
         if com_perfis:
             for arq in contrato.PROFILE_FILES:
                 (pasta / arq).parent.mkdir(exist_ok=True)

@@ -38,9 +38,14 @@ _PEOPLE = Path(__file__).resolve().parents[1]
 if str(_PEOPLE) not in sys.path:
     sys.path.insert(0, str(_PEOPLE))
 
+import texts  # noqa: E402
+
 TYPES = ("conversa_pronta", "telemetria", "vereditos_prontos", "sintetico")
 FILTERS = ("sim", "nao")
-ADMIN_STEP = "esta fonte entrega o texto de todos; o módulo descarta o de quem não está no cadastro antes de gravar"
+# the admin's phrase comes from `texts/<language>.json` (`sources.admin_step`): the configuration may carry the
+# Portuguese one or the English one, byte for byte
+ADMIN_STEP = texts.text("sources.admin_step")
+ADMIN_STEPS = tuple(texts.text("sources.admin_step", language) for language in texts.LANGUAGES)
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 IDENTITY_IN_HEADER = ("identity", "user", "email")  # the owner, if the fetched header carries it
 
@@ -78,12 +83,12 @@ def check_adapter(source) -> None:
 
 def enable(source, config: dict | None) -> None:
     """Checks the adapter and, with `"nao"`, the admin step: `config["sources"][NAME]["admin_step"]` with the exact
-    phrase. Without it, the source does not turn on."""
+    phrase, in Portuguese or in English (`ADMIN_STEPS`). Without it, the source does not turn on."""
     check_adapter(source)
     if source.FILTERS_BY_USER == "sim":
         return
     source_config = (((config or {}).get("sources") or {}).get(source.NAME) or {})
-    if not isinstance(source_config, dict) or source_config.get("admin_step") != ADMIN_STEP:
+    if not isinstance(source_config, dict) or source_config.get("admin_step") not in ADMIN_STEPS:
         raise SourceRejected("esta fonte entrega o texto de todos e só liga com o passo do admin na configuração: "
                              f"\"{ADMIN_STEP}\"")
 

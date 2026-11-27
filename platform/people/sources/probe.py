@@ -11,7 +11,7 @@ not to the core: it comes from the assistant profile (`content_options`, per sid
 still needs to be turned on in the telemetry.
 
 The output never carries conversation text or identity: only whether each side came, how many sessions were read, the
-options to turn on and the message (from `texts/<language>.json`, `telemetria.sonda.*`).
+options to turn on and the message (from `texts/<language>.json`, `telemetry.probe.*`).
 """
 
 from __future__ import annotations
@@ -59,16 +59,16 @@ def result(person: bool, ai: bool, sessions: int, surface=None, language: str = 
     if sessions and not ai:
         enable += [o for o in _options("assistant_text", surface) if o not in enable]
     if not sessions:
-        message = texts.text("telemetria.sonda.sem_sessao", language)
+        message = texts.text("telemetry.probe.no_session", language)
     elif ok:
-        message = texts.text("telemetria.sonda.ok", language, sessoes=sessions)
+        message = texts.text("telemetry.probe.ok", language, sessions=sessions)
     else:
-        # the text keys keep the Portuguese side names (`telemetria.sonda.fala_da_pessoa`)
-        missing = [texts.text(f"telemetria.sonda.{text_key}", language)
-                   for text_key, came in (("fala_da_pessoa", person), ("resposta_da_ia", ai)) if not came]
-        message = texts.text("telemetria.sonda.falta", language, sessoes=sessions,
-                              o_que=texts.text("telemetria.sonda.e", language).join(missing),
-                              ligar="; ".join(enable) or texts.text("telemetria.sonda.sem_opcao_no_perfil", language))
+        # the text keys are the sides' names (`telemetry.probe.person_text`, `telemetry.probe.assistant_text`)
+        missing = [texts.text(f"telemetry.probe.{side}", language)
+                   for side, came in (("person_text", person), ("assistant_text", ai)) if not came]
+        message = texts.text("telemetry.probe.missing", language, sessions=sessions,
+                              what=texts.text("telemetry.probe.and", language).join(missing),
+                              enable="; ".join(enable) or texts.text("telemetry.probe.no_option_in_profile", language))
     return {"schema": SCHEMA, "ok": ok, "person_text": person, "assistant_text": ai, "sessions_read": sessions,
             "surface": surface, "enable": enable, "message": message}
 

@@ -96,7 +96,7 @@ class APagina(unittest.TestCase):
 
 class OsTextos(unittest.TestCase):
     """Crítica da fase 7: os nomes das dimensões são os mesmos nos dois painéis e no `CATALOG.md`, e o `training_dashboard.py` não
-    tem texto de saída solto (vem do `texts/pt.json`, `painel_empresa.*`)."""
+    tem texto de saída solto (vem do `texts/pt.json`, `training_dashboard.*`)."""
 
     def test_as_dimensoes_com_o_nome_dos_dois_paineis(self):
         sec = textos.section("dashboard")
@@ -118,7 +118,7 @@ class OsTextos(unittest.TestCase):
         pt = textos.load("pt")
         for c in chaves:
             if "{" not in c and not c.endswith("."):
-                self.assertIn("painel_empresa." + c, pt)
+                self.assertIn("training_dashboard." + c, pt)
 
 
 class OsDados(unittest.TestCase):
@@ -136,7 +136,7 @@ class OsDados(unittest.TestCase):
         for f in [self.d["faixa"]] + [v["faixa"] for v in self.d["vistas"]]:
             self.assertIn("Não é proficiência testada nem valor de negócio", f["pt"])
             self.assertIn("capacitar, nunca para avaliar", f["pt"])
-            self.assertEqual(f["en"], textos.text("painel_empresa.faixa", "en"))  # o en cai no pt sem o en.json
+            self.assertEqual(f["en"], textos.text("training_dashboard.band", "en"))  # o en vem do en.json
         self.assertIn("vista(v)", APagina.MODELO)
         self.assertIn("t(v.faixa)", APagina.MODELO)
 

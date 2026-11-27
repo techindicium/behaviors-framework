@@ -164,8 +164,12 @@ class Pedido(unittest.TestCase):
     def test_o_sistema_e_o_juiz_da_sessao_com_o_preambulo_e_o_idioma(self):
         s = mj.judge_system_prompt()
         self.assertTrue(s.startswith(mj.PREAMBLE))
-        self.assertIn(modelo_mod.text("modelo.juiz.idioma_do_achado"), s)
-        self.assertEqual(mj.judge_system_prompt("en"), s, "sem tradução, o en cai no pt")
+        self.assertIn(modelo_mod.text("model.judge.finding_language"), s)
+        # o en muda só a linha do idioma do achado (en.json)
+        self.assertEqual(mj.judge_system_prompt("en"),
+                         s.replace(modelo_mod.text("model.judge.finding_language"),
+                                   modelo_mod.text("model.judge.finding_language", "en")))
+        self.assertNotEqual(mj.judge_system_prompt("en"), s)
 
     def test_o_esquema_fecha_os_nomes_e_os_vereditos(self):
         e = mj.judgment_json_schema(self.dossie)

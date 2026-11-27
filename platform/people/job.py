@@ -131,7 +131,7 @@ DEFAULTS = {"cap_per_person": 20, "conversation_budget": None, "window_days": 30
            # republished with new data; after that, the closed month freezes (`months_to_publish`). 7 by default: covers
            # the conversation that arrives late, and deletion never republishes on its own
            "month_freeze_days": 7,
-           # the output language (`texts.LANGUAGES`); `en` is accepted and falls back to `pt` while there is no translation
+           # the output language (`texts.LANGUAGES`); a key missing in `en.json` falls back to `pt`
            "language": texts_mod.DEFAULT}
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
@@ -301,7 +301,7 @@ def _config(config: dict | None) -> dict:
     if not isinstance(c["individual_texts"], bool):
         raise ValueError("individual_texts: true (o trecho e o porquê de cada ocorrência) ou false (só números)")
     if c["language"] not in texts_mod.LANGUAGES:
-        raise ValueError(texts_mod.text("job.config.idioma"))
+        raise ValueError(texts_mod.text("job.config.language"))
     return c
 
 
@@ -523,7 +523,7 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
                 summary[k] += r[k_r]
             if r["status"] != "consolidado":
                 continue
-        rows += model_judge.rows_from_folder(P, pid, loaded_at)
+        rows += model_judge.rows_from_folder(P, pid, loaded_at, config["language"])
     return summary, rows, model_mod.sum_usage(usages[start:], model_judge.STAGE)
 
 
@@ -998,7 +998,7 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
     judge_usage: list = []
     if cfg["model"]["mode"] == "api" and not closed:  # phase 4: the sessionless judge, over what collection stored
         if restricted is None or link is None:
-            failures[SOURCE_JUDGE] = model_mod.text("job.juiz.sem_restrito", cfg["language"])
+            failures[SOURCE_JUDGE] = model_mod.text("job.judge.no_restricted", cfg["language"])
         else:
             try:
                 summary[SOURCE_JUDGE], judge_rows, _ = _judge_part(

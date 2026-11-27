@@ -22,12 +22,14 @@ from pathlib import Path
 
 import catalog as _catalog
 import observed_level
+import texts
 
 PORTRAIT_SCHEMA = "person-portrait/1"
 CALIBRATING = "em calibração: não decide nada"
 NOT_VALIDATED = "(gabarito não validado)"
 NO_EVIDENCE = "sem evidência"
-VERDICT_WORD = {"true": "praticou", "false": "oportunidade", "na": "não se aplica"}
+VERDICT_WORD = {"true": texts.text("report.word.practiced"), "false": texts.text("report.word.missed"),
+                "na": texts.text("report.word.na")}
 _VERDICT = {"true": "true", "false": "false", "na": "na", "practiced": "true", "missed": "false"}
 _ITEM = re.compile(r"^(?:- |\d+\. )(.+)$")
 _LABEL = re.compile(r"^\*\*(.+?):\*\*\s*$")

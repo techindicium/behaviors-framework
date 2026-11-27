@@ -59,33 +59,33 @@ def monitoring_adapters() -> list[str]:
 def check(conf, language: str = texts.DEFAULT) -> dict:
     """The checked telemetry configuration: {adapter, params, mapping}."""
     if not isinstance(conf, dict) or not conf.get("adapter"):
-        raise ConfigRejected(texts.text("telemetria.configuracao.sem_adaptador", language,
-                                         adaptadores=", ".join(monitoring_adapters())))
+        raise ConfigRejected(texts.text("telemetry.config.no_adapter", language,
+                                         adapters=", ".join(monitoring_adapters())))
     outside = sorted(set(conf) - set(KEYS))
     if outside:
-        raise ConfigRejected(texts.text("telemetria.configuracao.chave_fora", language, chaves=", ".join(outside)))
+        raise ConfigRejected(texts.text("telemetry.config.unknown_key", language, keys=", ".join(outside)))
     name = conf["adapter"]
     if not isinstance(name, str) or name not in monitoring_adapters():
-        raise ConfigRejected(texts.text("telemetria.configuracao.adaptador_desconhecido", language,
-                                         adaptador=str(name)[:40]))
+        raise ConfigRejected(texts.text("telemetry.config.unknown_adapter", language,
+                                         adapter=str(name)[:40]))
     params = conf.get("params") or {}
     if not isinstance(params, dict) or not all(isinstance(k, str) for k in params):
-        raise ConfigRejected(texts.text("telemetria.configuracao.parametros_recusados", language,
-                                         adaptador=name))
+        raise ConfigRejected(texts.text("telemetry.config.params_rejected", language,
+                                         adapter=name))
     secrets = sorted(k for k in params if _SECRET.search(k) and not k.startswith("var_"))
     if secrets:
-        raise ConfigRejected(texts.text("telemetria.configuracao.segredo_nos_parametros", language,
-                                         chaves=", ".join(secrets)))
+        raise ConfigRejected(texts.text("telemetry.config.secret_in_params", language,
+                                         keys=", ".join(secrets)))
     variables = sorted(k for k, v in params.items() if k.startswith("var_") and (
         not isinstance(v, str) or not _VARIABLE_NAME.fullmatch(v) or _LOOKS_LIKE_TOKEN.fullmatch(v)))
     if variables:  # the message states the key, never the value
-        raise ConfigRejected(texts.text("telemetria.configuracao.variavel_recusada", language,
-                                         chaves=", ".join(variables)))
+        raise ConfigRejected(texts.text("telemetry.config.variable_rejected", language,
+                                         keys=", ".join(variables)))
     mapping = conf.get("mapping")
     if name == GENERIC and mapping is None:
-        raise ConfigRejected(texts.text("telemetria.configuracao.sem_mapeamento", language))
+        raise ConfigRejected(texts.text("telemetry.config.no_mapping", language))
     if name != GENERIC and mapping is not None:
-        raise ConfigRejected(texts.text("telemetria.configuracao.mapeamento_so_do_generico", language))
+        raise ConfigRejected(texts.text("telemetry.config.mapping_only_for_generic", language))
     return {"adapter": name, "params": dict(params), "mapping": mapping}
 
 
@@ -109,8 +109,8 @@ def monitor(conf, base=None, language: str = texts.DEFAULT):
     try:
         return module.Adapter(**kwargs)
     except TypeError:
-        raise ConfigRejected(texts.text("telemetria.configuracao.parametros_recusados", language,
-                                         adaptador=c["adapter"])) from None
+        raise ConfigRejected(texts.text("telemetry.config.params_rejected", language,
+                                         adapter=c["adapter"])) from None
 
 
 def build(conf, base=None, language: str = texts.DEFAULT) -> list:

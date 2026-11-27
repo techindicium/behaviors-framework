@@ -209,7 +209,7 @@ class Idioma(unittest.TestCase):
         self.assertEqual(set(en), set(pt))  # a chave que falta no `en` vem do português
         if not (textos.DIR / "en.json").is_file():
             self.assertEqual(en, pt)
-        self.assertEqual(textos.text("verificar.falhou", passo=2), "Verificação: parou no passo 2.")
+        self.assertEqual(textos.text("verify.failed", step=2), "Verificação: parou no passo 2.")
         with self.assertRaises(KeyError):
             textos.text("nao.existe")
         with self.assertRaises(ValueError):

@@ -241,7 +241,7 @@ def connect_model(a, read_secret) -> tuple[dict | None, str | None, str | None]:
     # phase 7 review: the credential is put in the environment during the load and deleted afterwards; a name that
     # already exists (the practice token, a job or system variable) would be overwritten and then deleted. Refuses before the vault
     if not model_mod.is_free_name(conf["credential_variable"], (TOKEN_VARIABLE,), PLATFORM_PREFIXES):
-        raise ValueError(model_mod.text("modelo.config.variavel_reservada"))
+        raise ValueError(model_mod.text("model.config.reserved_variable"))
     missing = [n for n in ("secret_store", "model_key") if not getattr(a, n, "")]
     if missing or read_secret is None:
         raise ValueError("o modelo precisa de " + ", ".join(missing or ["o cofre de segredos"]))

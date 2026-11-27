@@ -150,7 +150,7 @@ class Conferir(SemRede):
                 c = pronta()
                 c["platform"]["secret_store"] = token
                 erros, _ = v.check_config(c)
-                self.assertEqual(erros, [textos.text("configurar.erro.segredo", campo="platform.secret_store")])
+                self.assertEqual(erros, [textos.text("configure.error.secret", field="platform.secret_store")])
         token = crus["sk"]
 
         def api(**mais):
@@ -170,7 +170,7 @@ class Conferir(SemRede):
                 c = pronta()
                 mudar(c)
                 erros, _ = v.check_config(c)
-                self.assertIn(textos.text("configurar.erro.segredo", campo=campo), erros)
+                self.assertIn(textos.text("configure.error.secret", field=campo), erros)
         for caso, c, campo in (("cabecalho com o token", api(cabecalhos={"x-api-key": token}),
                                 "model.cabecalhos.x-api-key"),
                                ("cabecalho com nome de segredo", api(cabecalhos={"x-api-key": "curto"}),
@@ -179,7 +179,7 @@ class Conferir(SemRede):
                                ("hex no modelo", api(endpoint_extra=crus["hex40"]), "model.endpoint_extra")):
             with self.subTest(caso):
                 erros, _ = v.check_config(c)
-                self.assertIn(textos.text("configurar.erro.segredo", campo=campo), erros)
+                self.assertIn(textos.text("configure.error.secret", field=campo), erros)
                 self.assertFalse(any(token in e or "curto" in e or crus["hex40"] in e for e in erros))
         # o que é nome passa: a variável da credencial e o orçamento de tokens no primeiro nível
         self.assertEqual(v.check_config(api(judge_token_budget=1000))[0], [])
@@ -223,7 +223,7 @@ class Conferir(SemRede):
                 c["telemetry"].update(adapter="generic", mapping=ruim)
                 erros, _ = v.check_config(c)
                 self.assertEqual(len(erros), 1, erros)
-                self.assertTrue(erros[0].startswith("telemetria.mapeamento:"), erros)
+                self.assertTrue(erros[0].startswith("telemetry.mapping:"), erros)
 
     def test_o_modo_api_deixa_o_provedor_em_aberto(self):
         c = pronta()
@@ -241,7 +241,7 @@ class Conferir(SemRede):
                 c = pronta()
                 c["roster"]["min_group_size"] = k
                 erros, _ = v.check_config(c)
-                self.assertEqual(erros, [textos.text("configurar.erro.grupo_minimo", k=agregados.K)])
+                self.assertEqual(erros, [textos.text("configure.error.min_group_size", k=agregados.K)])
         self.assertEqual(v.check_config(pronta()), ([], []))
         self.assertFalse(hasattr(v, "avisos"))
 
@@ -363,9 +363,9 @@ class Verificacao(SemRede):
     def test_a_verificacao_sintetica_de_ponta_a_ponta(self):
         codigo, linhas = v.verify()
         self.assertEqual(codigo, 0, linhas)
-        self.assertEqual(linhas[-1], textos.text("verificar.ok"))
+        self.assertEqual(linhas[-1], textos.text("verify.ok"))
         texto = "\n".join(linhas)
-        self.assertIn(textos.text("verificar.sonda_ok"), texto)
+        self.assertIn(textos.text("verify.probe_ok"), texto)
         self.assertNotIn(v.DEMO_IDENTITY, texto)
         self.assertTrue(any(l.startswith("3. ") for l in linhas))
 
@@ -386,25 +386,25 @@ class Verificacao(SemRede):
         """Junção das fases 3 a 6: o juiz pela conta da empresa e a fonte real ligam; sem a configuração deles, a
         verificação diz o que falta e sai com 2 (os testes de quando ligam estão em `test_juncao_configurar`)."""
         codigo, linhas = v.verify(judge="api")
-        self.assertEqual((codigo, linhas[-1]), (2, textos.text("verificar.juiz_api_sem_modelo")))
+        self.assertEqual((codigo, linhas[-1]), (2, textos.text("verify.api_judge_no_model")))
         saida = io.StringIO()
         with redirect_stdout(saida):
             self.assertEqual(v.main(["verify", "--real"]), 2)
-        self.assertIn(textos.text("verificar.real_falta", campos="--config"), saida.getvalue())
+        self.assertIn(textos.text("verify.real_missing", fields="--config"), saida.getvalue())
 
     def test_a_mascara_que_falha_para_a_verificacao(self):
         with mock.patch.object(v.mask, "mask_conversation", lambda linhas, names=None: copy.deepcopy(linhas)):
             codigo, linhas = v.verify()
         self.assertEqual(codigo, 1)
-        self.assertEqual(linhas[-2:], [textos.text("verificar.mascara_falhou"),
-                                       textos.text("verificar.falhou", passo=2)])
+        self.assertEqual(linhas[-2:], [textos.text("verify.mask_failed"),
+                                       textos.text("verify.failed", step=2)])
 
     def test_toda_saida_vem_dos_textos(self):
         """Nenhuma mensagem solta no script: os `print` só imprimem textos ou o JSON do job."""
         fonte = (SKILL / "scripts" / "verify.py").read_bytes().decode("utf-8")
         for m in re.finditer(r"print\((.+)\)", fonte):
             self.assertRegex(m.group(1), r"texts\.text|line|aviso|json\.dumps|f\"- \{e\}\"")
-        chaves = set(re.findall(r"\"((?:verificar|configurar)\.[a-z_.]+)\"", fonte))
+        chaves = set(re.findall(r"\"((?:verify|configure)\.[a-z_.]+)\"", fonte))
         self.assertTrue(chaves)
         self.assertEqual(chaves - set(textos.load("pt")), set())
 

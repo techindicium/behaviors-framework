@@ -547,7 +547,7 @@ class Subtracao(unittest.TestCase):
         self.assertFalse(nivel[("time-b", "sem_evidencia")]["suppressed"])
         self.conferir_cadeia(nivel, self.contagem(quantos))
         import training_dashboard as painel
-        self.assertEqual(painel._people("0"), painel.T("pessoas.nenhuma"))
+        self.assertEqual(painel._people("0"), painel.T("people.none"))
         self.assertEqual(painel._people("0")["pt"], "nenhuma pessoa")
 
     @staticmethod

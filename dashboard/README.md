@@ -12,7 +12,7 @@ This folder holds the pre-built dashboard:
 | `queries.json` | the list of queries, each one's access and each filter's pattern |
 | `build.py` | generates the HTML blocks (texts and fictitious data) and the queries with the Installation's names |
 
-The dashboard labels and each query's title and description live in the texts file, `platform/people/texts/pt.json`, in the `dashboard` and `dashboard_queries` sections.
+The dashboard labels and each query's title and description live in the texts files, `platform/people/texts/pt.json` and `en.json` (the same keys), in the `dashboard` and `dashboard_queries` sections.
 
 ## The queries
 
@@ -69,7 +69,7 @@ The prototype (`artefatos/paineis/c1-behaviors.html`, in the BEP project) was de
 | The list of occurrences | each one with the day, the area and the person's code, opening the conversation | there is no per-person list. The excerpts come without person, conversation, team or day, only with 5 people or more, and only for those with individual read access |
 | "See in the conversation" | the conversation with the excerpt highlighted | removed: the full conversation is not in any table. The excerpt and the reason remain |
 | "Agree" and "Disagree" | buttons that did not save | removed: there is no table for this (A_CONFIRMAR) |
-| The PT and EN button | both languages on the page | the language comes from the configuration (`--language`, the texts file for that language). Without the translation, it falls back to Portuguese |
+| The PT and EN button | both languages on the page | the language comes from the configuration (`--language`, the texts file for that language). A key missing in `en.json` falls back to Portuguese |
 | The font | loaded from outside | the system font: the page uses no network |
 | The behavior in calibration | did not exist | the "cal." cell, without a number |
 | The observed level | not in c1 | it stays in the module's company dashboard (`platform/people/assets/training-dashboard.html`) |
@@ -154,5 +154,5 @@ The labels come from the texts file of the configuration's language (`"language"
 - **The filter of excerpts by variation** (D122 proposal, not built): it is cheap, because `new_behavior_observation` already stores the variation in `variation_id` (the `new_behavior_id` for the original, the variation's id for the others) and needs no new column. It would be only on the restricted path (`11_trechos_shadow`, with a `variation_id = '{{variation_id}}'` filter and the same 5 people with an excerpt, counted within the variation) and only for a published variation, with a number in `new_behavior_variation`. It awaits the product owner.
 - **"Agree" and "Disagree"** on the analysis of an excerpt: there is no destination table.
 - **The team names:** where they come from in the Installation (the company dashboard configuration uses `times`).
-- **The `language` configuration key:** `build.py` receives the language via `--language`; reading the key from the module's configuration waits until it exists in the core. `en.json` does not exist yet, so everything comes out in Portuguese.
+- **The `language` configuration key:** `build.py` receives the language via `--language`; reading the key from the module's configuration waits until it exists in the core. `build.py html --language en` writes the page in English (`en.json`); the committed HTML is the Portuguese one.
 - **The real data:** today all 10 behaviors are in calibration, and the dashboard with the real tables shows "cal." in every practice cell.

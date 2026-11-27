@@ -527,7 +527,7 @@ def _ready_queries(catalog: str, schema: str, output: Path, dialect: dict | None
     for c in read_queries():
         sql = render(c["sql"], catalog, schema, dialect)
         (output / f"{c['id']}.sql").write_bytes(sql.encode("utf-8"))
-        items.append({"id": c["id"], "title": tx[c["id"]]["titulo"], "description": tx[c["id"]]["descricao"],
+        items.append({"id": c["id"], "title": tx[c["id"]]["title"], "description": tx[c["id"]]["description"],
                       "access": c["access"], "sql": sql,
                       "filters": {p: {"type": man["parameters"][p]["type"],
                                       "pattern": man["parameters"][p]["pattern"]}

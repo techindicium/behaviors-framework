@@ -66,7 +66,8 @@ EXCECOES = {
                                            "anotador do BEP; vai com os nomes do monitoramento",
 }
 # as peças de código que o pacote leva (D76, prontidão ponto 3); a da 1d é conferida quando existir
-PECAS_DO_PACOTE = ("catalog", "contract", "people_judge", "observed_level", "judge_common")
+# (`texts` entrou no estágio 3 da tradução: o people_judge lê dele os pedidos e as linhas fixas; vai com texts/*.json)
+PECAS_DO_PACOTE = ("catalog", "contract", "people_judge", "observed_level", "judge_common", "texts")
 DO_MODULO = {p.stem for p in PESSOAS.glob("*.py")} | {"sources", "adapters"}
 STDLIB = {"__future__", "argparse", "ast", "collections", "contextlib", "copy", "dataclasses", "datetime",
           "functools", "hashlib", "hmac", "importlib", "io", "itertools", "json", "math", "os", "pathlib", "random",
@@ -194,8 +195,8 @@ class Privacidade(unittest.TestCase):
         achados = []
         for p in arvore():
             rel = p.relative_to(RAIZ).as_posix()
-            if rel in NOMES_FORA:
-                continue
+            if rel in NOMES_FORA or rel.startswith(".trabalho/"):
+                continue  # .trabalho/ é estado de trabalho local, fora do git (.gitignore)
             try:
                 t = p.read_bytes().decode("utf-8")
             except UnicodeDecodeError:

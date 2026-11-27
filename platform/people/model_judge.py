@@ -74,7 +74,7 @@ def _read_json(p: Path):
 def judge_system_prompt(language: str = model_mod.DEFAULT_LANGUAGE) -> str:
     origin = next(p for p in jp.PROMPT_SOURCES if p.is_file())
     return (PREAMBLE + origin.read_bytes().decode("utf-8").replace("\r\n", "\n").rstrip() + "\n\n## O idioma\n\n"
-            + model_mod.text("modelo.juiz.idioma_do_achado", language) + "\n")
+            + model_mod.text("model.judge.finding_language", language) + "\n")
 
 
 def _dossier_events(P: Path, dossier: dict) -> list[dict]:
@@ -296,11 +296,17 @@ def judge_conversation(lines: list[dict], P: Path, conversation_id: str, model, 
 
 # ------------------------------------------------------------------------------------------------ the consolidated result
 
-# D117: the verdict the program gives (without the model's judgment) carries a fixed justification, and no evidence
-CODE_RATIONALE = {
-    "sem_gatilho": "Sem gatilho: a dimensão deste comportamento não apareceu na conversa; o código marcou, sem juiz.",
-    "desacordo": "Desacordo: a segunda leitura não confirmou a primeira; o código marcou, sem veredito.",
-}
+# D117: the verdict the program gives (without the model's judgment) carries a fixed justification, and no evidence.
+# The text comes from `texts/<language>.json` (`judge.code_rationale.*`), by the `na_reason`
+CODE_RATIONALE_KEYS = {"sem_gatilho": "judge.code_rationale.no_trigger", "desacordo": "judge.code_rationale.disagreement"}
+
+
+def code_rationale(language: str = model_mod.DEFAULT_LANGUAGE) -> dict[str, str]:
+    """{na_reason: the fixed justification} in the language."""
+    return {reason: model_mod.text(key, language) for reason, key in CODE_RATIONALE_KEYS.items()}
+
+
+CODE_RATIONALE = code_rationale()
 
 
 def _truncate(text, cap: int):
@@ -338,10 +344,10 @@ def judgment_texts(P: Path) -> dict[tuple[str, int], tuple]:
     return texts
 
 
-def _occurrence_texts(o: dict, texts: dict) -> dict:
+def _occurrence_texts(o: dict, texts: dict, language: str = model_mod.DEFAULT_LANGUAGE) -> dict:
     """The two D117 fields of an occurrence of the result (only the ones that are not null)."""
     if o["judged_by"] == "codigo":
-        ev, rationale = None, CODE_RATIONALE.get(o["na_reason"])
+        ev, rationale = None, code_rationale(language).get(o["na_reason"])
     else:
         ev, rationale = texts.get((o["behavior"], o["n"]), (None, None))
     return {k: v for k, v in (("evidence", ev), ("rationale", rationale)) if v is not None}
@@ -351,9 +357,11 @@ class NoSecondReading(Exception):
     """The consolidated result without the second reading is for measurement only and never loads (3e-r1, decision C)."""
 
 
-def rows_from_folder(P: Path, person_id: str, judged_at: str) -> list[dict]:
+def rows_from_folder(P: Path, person_id: str, judged_at: str,
+                     language: str = model_mod.DEFAULT_LANGUAGE) -> list[dict]:
     """The `person-consolidated/1` of a consolidated P: the conversation row and only the confirmed occurrences, with
-    text only in the evidence and the justification (D117; the conversation already came masked). P's name is the
+    text only in the evidence and the justification (D117; the conversation already came masked; the code's fixed
+    justification in the output `language`). P's name is the
     `conversa_id` (the HMAC); one that is not an HMAC, or is not complete, gives []. A result with `no_second_reading` fails
     (`NoSecondReading`)."""
     if not contract.HEX64.match(P.name) or not (P / jp.RESULT_FILE).is_file():
@@ -381,5 +389,5 @@ def rows_from_folder(P: Path, person_id: str, judged_at: str) -> list[dict]:
     for o in res["occurrences"]:
         if o["confirmed"]:
             lines.append({**base, "type": "ocorrencia", **{k: o[k] for k in occurrence_keys},
-                           **_occurrence_texts(o, texts)})
+                           **_occurrence_texts(o, texts, language)})
     return lines

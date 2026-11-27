@@ -44,7 +44,7 @@ def text(key: str, language: str = DEFAULT_LANGUAGE) -> str:
 CREDENTIAL_VARIABLE = "BEHAVIORS_MODEL_CREDENTIAL"
 TOKENS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_5m_tokens", "cache_write_1h_tokens")
 ROUNDS = 2
-NO_CREDENTIAL = text("modelo.sem_credencial")
+NO_CREDENTIAL = text("model.no_credential")
 SECOND_ROUND_NOTE = ("A resposta anterior não passou na conferência do formato. Responda de novo, inteira, "
                          "corrigindo estes pontos:")
 
@@ -141,36 +141,36 @@ def check_config(config) -> dict:
     if config is None:
         config = {}
     if not isinstance(config, dict):
-        raise ValueError(text("modelo.config.nao_e_objeto"))
+        raise ValueError(text("model.config.not_an_object"))
     c = {**DEFAULT_CONFIG, **config}
     if c["mode"] not in MODES:
-        raise ValueError(text("modelo.config.modo"))
+        raise ValueError(text("model.config.mode"))
     if c["mode"] == "api" or c["provider"] is not None:
         if not isinstance(c["provider"], str) or not _PROVIDER.fullmatch(c["provider"]):
-            raise ValueError(text("modelo.config.provedor"))
+            raise ValueError(text("model.config.provider"))
     if not isinstance(c["credential_variable"], str) or not _VARIABLE.fullmatch(c["credential_variable"]):
-        raise ValueError(text("modelo.config.variavel_credencial"))
+        raise ValueError(text("model.config.credential_variable"))
     if is_reserved(c["credential_variable"]):
-        raise ValueError(text("modelo.config.variavel_reservada"))
+        raise ValueError(text("model.config.reserved_variable"))
     if c["judges"] not in JUDGES or isinstance(c["judges"], bool):
-        raise ValueError(text("modelo.config.juizes"))
+        raise ValueError(text("model.config.judges"))
     o = c["judge_token_budget"]
     if o is not None and (isinstance(o, bool) or not isinstance(o, int) or o < 1):
-        raise ValueError(text("modelo.config.orcamento"))
+        raise ValueError(text("model.config.budget"))
     o = c["discovery_token_budget"]
     if o is not None and (isinstance(o, bool) or not isinstance(o, int) or o < 1):
-        raise ValueError(text("modelo.config.orcamento_descoberta"))
+        raise ValueError(text("model.config.discovery_budget"))
     return c
 
 
 def load_adapter(provider: str, config: dict, **k):
     """The `adapters/model_<provider>.py` adapter, with the part of the configuration that is its own."""
     if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
-        raise ValueError(text("modelo.config.provedor"))
+        raise ValueError(text("model.config.provider"))
     try:
         module = importlib.import_module(f"adapters.model_{provider}")
     except ImportError:
-        raise ValueError(text("modelo.config.provedor_sem_adaptador")) from None
+        raise ValueError(text("model.config.provider_without_adapter")) from None
     return module.Adapter({k2: v for k2, v in config.items() if k2 not in CORE_KEYS}, **k)
 
 

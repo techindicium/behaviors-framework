@@ -336,7 +336,7 @@ class PontoDeEntrada(unittest.TestCase):
             with self.subTest(nome=nome):
                 with self.assertRaises(ValueError) as e:
                     modelo_mod.check_config({"credential_variable": nome})
-                self.assertEqual(str(e.exception), modelo_mod.text("modelo.config.variavel_reservada"))
+                self.assertEqual(str(e.exception), modelo_mod.text("model.config.reserved_variable"))
 
     def test_a_variavel_que_ja_existe_ou_da_plataforma_falha_antes_do_cofre(self):
         cofre = mock.Mock(return_value="credencial")

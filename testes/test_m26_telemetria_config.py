@@ -6,7 +6,7 @@
   https://claude.com/docs/cowork/monitoring.md);
 - `sources/probe.py`: confirma a fala da pessoa e a resposta da IA; sem os dois, diz qual opção ligar (o texto só vem
   com a opção de log do prompt ligada: `OTEL_LOG_USER_PROMPTS` no Code, `otlpContentCapture` no Cowork);
-- `texts.py`: a mensagem vem de `texts/<idioma>.json`, e o `en` cai no `pt` enquanto não há tradução.
+- `texts.py`: a mensagem vem de `texts/<idioma>.json`, e a chave que falta no `en` cai no `pt`.
 Só identidades inventadas (`@exemplo.invalid`), nada de rede.
 """
 
@@ -203,7 +203,7 @@ class Sonda(SemRede):
     def test_sem_sessao(self):
         r = sonda.probe(self.monitor(conversa_com_texto(S1, B)), A, JANELA["start"], JANELA["end"])
         self.assertEqual((r["ok"], r["sessions_read"], r["enable"]), (False, 0, []))
-        self.assertEqual(r["message"], textos.text("telemetria.sonda.sem_sessao"))
+        self.assertEqual(r["message"], textos.text("telemetry.probe.no_session"))
 
     def test_sobre_registros_colados(self):
         regs = [{"event": "user_prompt", "at": "2026-11-20T10:00:00Z", "ref": "r1",
@@ -230,7 +230,7 @@ class SondaComOutroPerfil(unittest.TestCase):
         contrato.use_profiles(assistant=self.perfil())
         r = sonda.result(False, False, 1, "terminal")
         self.assertEqual(r["enable"], [])
-        self.assertIn(textos.text("telemetria.sonda.sem_opcao_no_perfil"), r["message"])
+        self.assertIn(textos.text("telemetry.probe.no_option_in_profile"), r["message"])
         for nome in ("OTEL_", "otlpContentCapture"):
             self.assertNotIn(nome, json.dumps(r))
 
@@ -255,7 +255,15 @@ class SondaComOutroPerfil(unittest.TestCase):
 
 class Textos(unittest.TestCase):
     def test_en_cai_no_pt_e_idioma_fora_recusa(self):
-        self.assertEqual(textos.text("telemetria.sonda.e", "en"), textos.text("telemetria.sonda.e", "pt"))
+        self.assertEqual(textos.text("telemetry.probe.and", "en"), " nor ")
+        # a chave que falta no en.json cai no pt
+        en = textos._read("en")
+        try:
+            textos._CACHE["en"] = {**en, "texts": {k: v for k, v in en["texts"].items()
+                                                   if k != "telemetry.probe.and"}}
+            self.assertEqual(textos.text("telemetry.probe.and", "en"), textos.text("telemetry.probe.and", "pt"))
+        finally:
+            textos._CACHE["en"] = en
         self.assertEqual(textos.language_of({}), "pt")
         self.assertEqual(textos.language_of({"language": "en"}), "en")
         with self.assertRaises(ValueError):
@@ -267,8 +275,8 @@ class Textos(unittest.TestCase):
         usadas = set()
         for p in (PESSOAS / "sources" / "probe.py", PESSOAS / "sources" / "config.py"):
             t = p.read_bytes().decode("utf-8")
-            usadas |= set(__import__("re").findall(r'"(telemetria\.[a-z_.]+)"', t))
-        usadas |= {f"telemetria.sonda.{l}" for l in ("fala_da_pessoa", "resposta_da_ia")}
+            usadas |= set(__import__("re").findall(r'"(telemetry\.[a-z_.]+)"', t))
+        usadas |= {f"telemetry.probe.{l}" for l in ("person_text", "assistant_text")}
         self.assertTrue(usadas)
         for chave in sorted(usadas):
             with self.subTest(chave=chave):

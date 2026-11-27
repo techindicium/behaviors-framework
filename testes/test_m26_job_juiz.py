@@ -182,7 +182,7 @@ class JuizNoJob(Base):
 
     def test_sem_cadastro_o_modo_api_avisa_e_nao_julga(self):
         r = self.rodar(config={"model": API}, model=modelo_mod.Model(Transporte(), VARIAVEL))
-        self.assertEqual(r["failures"]["juiz"], modelo_mod.text("job.juiz.sem_restrito"))
+        self.assertEqual(r["failures"]["juiz"], modelo_mod.text("job.judge.no_restricted"))
 
     def test_o_adaptador_da_configuracao_leva_o_token_so_no_cabecalho(self):
         vistos = []

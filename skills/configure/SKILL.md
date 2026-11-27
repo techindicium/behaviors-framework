@@ -26,7 +26,7 @@ It exits with 0 (ready), 1 (there is an error; fix it) or 2 (passes, with `A_CON
 
 ### 1. The language and the data platform
 
-- `language`: the language of the module's outputs, `pt` (the default) or `en`. While there is no translation, `en` falls back to `pt`; the texts live in `platform/people/texts/<idioma>.json`.
+- `language`: the language of the module's outputs, `pt` (the default) or `en`. The texts live in `platform/people/texts/<language>.json` (`pt.json` and `en.json`, with the same keys); a key missing in `en` falls back to `pt`.
 - `platform.profile`: the data platform access profile the admin uses. List the profiles the platform tool knows and **ask which one**; never choose on your own.
 
 ### 2. The service identity, the schema, the secret store and the salt

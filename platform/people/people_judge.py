@@ -30,6 +30,7 @@ if str(HERE) not in sys.path:
 import catalog  # noqa: E402
 import contract  # noqa: E402
 import judge_common as common  # noqa: E402  (the pure pieces of the conduct judge, copied; D119)
+import texts  # noqa: E402
 
 JUDGE_VERSION = "pessoas-1.0"
 JUDGMENT_SCHEMA = "person-judgment/1"
@@ -882,11 +883,12 @@ def write_practice(folder: Path, lines: list[dict]) -> Path:
     return path
 
 
-# 0.12.5 (T15, T22): the requests and the fixed lines of step 7 of §14 of conducao.md, identical to the ones there (there is a test)
-FIRST_READING_REQUEST = "Revisão da prática da pessoa no projeto {projeto}, dimensão {dimensao}, na pasta {pasta}."
-SECOND_READING_REQUEST = "Segunda leitura da prática da pessoa no projeto {projeto}, dimensão {dimensao}, na pasta {pasta}."
-PRACTICE_SAVED = "Revisão da sua prática guardada na sua pasta."
-PRACTICE_UNFINISHED = "A revisão da sua prática não terminou desta vez; o seu projeto está salvo."
+# 0.12.5 (T15, T22): the requests and the fixed lines of step 7 of §14 of conducao.md, identical to the ones there (there is a test).
+# The texts live in `texts/pt.json` (`judge.*`); the conductor's session reads them in Portuguese
+FIRST_READING_REQUEST = texts.text("judge.first_reading_request")
+SECOND_READING_REQUEST = texts.text("judge.second_reading_request")
+PRACTICE_SAVED = texts.text("judge.practice_saved")
+PRACTICE_UNFINISHED = texts.text("judge.practice_unfinished")
 
 
 # ------------------------------------------------------------------------------------------------ the command line
@@ -945,8 +947,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"CORRIGIR: {', '.join(r['dimensions'])}")
         for d in r["dimensions"]:
             dim, _, second_part = d.partition("/")
-            calls.append((SECOND_READING_REQUEST if second_part else FIRST_READING_REQUEST).format(projeto=name, dimensao=dim,
-                                                                               pasta=a.folder))
+            calls.append((SECOND_READING_REQUEST if second_part else FIRST_READING_REQUEST).format(
+                project=name, dimension=dim, folder=a.folder))
     elif r["status"] == UNFINISHED:
         print(f"NAO_TERMINOU: {', '.join(r['dimensions'])}")
         if a.session:
@@ -956,7 +958,7 @@ def main(argv: list[str] | None = None) -> int:
                   "terminarem.")
     elif r["status"] == SECOND:
         print(f"SEGUNDA: {', '.join(r['second'])}")
-        calls = [SECOND_READING_REQUEST.format(projeto=name, dimensao=d, pasta=a.folder) for d in r["second"]]
+        calls = [SECOND_READING_REQUEST.format(project=name, dimension=d, folder=a.folder) for d in r["second"]]
     else:
         if a.session:
             res = _read_json(a.folder / RESULT_FILE)
