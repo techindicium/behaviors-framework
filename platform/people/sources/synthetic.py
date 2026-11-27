@@ -3,7 +3,7 @@
 `generate(seed, people)` returns `person-consolidated/1` rows (already judged, as `run.py export` delivers them),
 deterministic by the seed and with no clock: the same seed gives the same rows. No one real: the identifier is
 `ficticia-<seed>-<n>`, the pseudonym uses the fixed test salt `SALT` (written here on purpose: it only protects from
-whoever does not have this file) and `source_type` is `sintetico`.
+whoever does not have this file) and `source_type` is `synthetic`.
 
 The catalog comes from `catalog.py`, and the `guided` mark, from the catalog rule (D84): the synthetic source
 decides nothing that the rule decides.
@@ -34,7 +34,7 @@ DAYS = 90
 MONTHS_END = date(2026, 11, 30)
 MAX_MONTHS = 12
 SURFACES = ("code", "cowork", "chat")
-FILTERS_BY_USER = "sim"
+FILTERS_BY_USER = "yes"
 # the `na` reasons the synthetic source draws: `desacordo` only comes from the second reading, which it does not
 # simulate (and the fixed list keeps the rows the same for the same seed)
 NA_REASONS = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel")
@@ -177,8 +177,8 @@ def fictitious_texts(cid: str, behavior: str, n: int, verdict: str, na_reason) -
 
 
 class Adapter(Source):
-    NAME = "sintetico"
-    TYPE = "sintetico"
+    NAME = "synthetic"
+    TYPE = "synthetic"
     FILTERS_BY_USER = FILTERS_BY_USER
 
 
@@ -215,24 +215,24 @@ def generate(seed: int, people: int, judges: int = 4, max_conversations: int = 8
     behaviors = catalog.load()
     version = behaviors[0]["catalog_version"]
     lines: list[dict] = []
-    accepted = set(contract.surfaces())  # with another assistant profile, a surface outside it comes out as `outra`
+    accepted = set(contract.surfaces())  # with another assistant profile, a surface outside it comes out as `other`
     for p in range(1, people + 1):
         pid = contract.person_id(identifier(seed, p), SALT)
         for c in range(1, rng.randint(1, max_conversations) + 1):
             cid = contract.conversation_id(f"sessao-ficticia-{seed}-{p}-{c}", SALT)
             day = start + timedelta(days=rng.randrange(days))
             surface = rng.choice(SURFACES)
-            bep = "nao" if surface == "chat" else rng.choice(("sim", "sim", "desconhecido"))
-            rung = rng.choice((1, 2, 3)) if bep == "sim" else None
+            bep = "no" if surface == "chat" else rng.choice(("yes", "yes", "unknown"))
+            rung = rng.choice((1, 2, 3)) if bep == "yes" else None
             events = rng.randint(6, 60)
             dimensions = sorted(rng.sample(contract.DIMENSIONS, rng.randint(1, 4)), key=contract.DIMENSIONS.index)
             lines.append({
-                "schema": contract.CONSOLIDATED_SCHEMA, "type": "conversa", "conversation_id": cid, "person_id": pid,
-                "surface": surface if surface in accepted else "outra",
-                "source_type": "sintetico", "adapter": "sintetico",
+                "schema": contract.CONSOLIDATED_SCHEMA, "type": "conversation", "conversation_id": cid, "person_id": pid,
+                "surface": surface if surface in accepted else "other",
+                "source_type": "synthetic", "adapter": "synthetic",
                 "bep_context": bep, "rung": rung, "events": events, "triggered_dimensions": dimensions,
                 "judged_at": f"{day.isoformat()}T18:00:00Z", "day": day.isoformat(), "catalog_version": version,
-                "judge_version": JUDGE_VERSION, "judges": judges, "status": "julgada", "source_level": "N2",
+                "judge_version": JUDGE_VERSION, "judges": judges, "status": "judged", "source_level": "N2",
                 "language": rng.choice(("pt", "pt", "en")),
             })
             for comp in behaviors:
@@ -240,9 +240,9 @@ def generate(seed: int, people: int, judges: int = 4, max_conversations: int = 8
                     continue
                 for n in range(1, rng.choice((1, 1, 2)) + 1):
                     verdict = rng.choice(("true", "true", "false", "na"))
-                    step = rng.choice((None, 1, 2, 3, 4, 5, 6)) if bep == "sim" else None
+                    step = rng.choice((None, 1, 2, 3, 4, 5, 6)) if bep == "yes" else None
                     line = {
-                        "schema": contract.CONSOLIDATED_SCHEMA, "type": "ocorrencia", "conversation_id": cid,
+                        "schema": contract.CONSOLIDATED_SCHEMA, "type": "occurrence", "conversation_id": cid,
                         "person_id": pid, "behavior": comp["name"], "dimension": comp["dimension"], "n": n,
                         "verdict": verdict,
                         "na_reason": rng.choice(NA_REASONS) if verdict == "na" else None,

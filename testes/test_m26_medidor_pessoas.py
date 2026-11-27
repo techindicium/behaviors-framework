@@ -59,7 +59,7 @@ class Gabarito(unittest.TestCase):
             linhas = contrato.read_jsonl(GABARITO / c["file"])
             self.assertEqual(contrato.validate_conversation(linhas), [], c["case"])
             self.assertTrue(linhas[0]["mask"]["applied"], c["case"])
-            self.assertEqual(linhas[0]["context"], {"bep": "nao", "rung": None})
+            self.assertEqual(linhas[0]["context"], {"bep": "no", "rung": None})
             self.assertIsNone(cru.search((GABARITO / c["file"]).read_bytes().decode("utf-8")), c["case"])
 
     def test_recall_do_pre_filtro_e_100(self):
@@ -350,7 +350,7 @@ class Rodar(unittest.TestCase):
         self.conversas, self.saida = self.tmp / "conversas", self.tmp / "pessoas-1"
         self.cid = contrato.conversation_id("sessao-ficticia", SAL_FICTICIO)
         conversa = tjp.conversa_mascarada()  # com o cabeçalho que o `select` grava (o adaptador)
-        conversa[0]["source"] = dict(conversa[0]["source"], adapter="arquivo")
+        conversa[0]["source"] = dict(conversa[0]["source"], adapter="file")
         contrato.write_jsonl(conversa, self.conversas / f"{self.cid}.jsonl")
         (self.tmp / "sal.txt").write_bytes(SAL_FICTICIO.encode("utf-8"))
         (self.tmp / "pessoa.txt").write_bytes(b"pessoa.ficticia\n")
@@ -388,7 +388,7 @@ class Rodar(unittest.TestCase):
         self.assertEqual(tela[0], "conversas: 1")
         res = jp._read_json(self.saida / self.cid / jp.RESULT_FILE)
         confirmadas = sum(o["confirmed"] for o in res["occurrences"])
-        self.assertEqual(sum(l["type"] == "ocorrencia" for l in linhas), confirmadas)
+        self.assertEqual(sum(l["type"] == "occurrence" for l in linhas), confirmadas)
         self.assertTrue(all(l["person_id"] == contrato.person_id("pessoa.ficticia", SAL_FICTICIO) for l in linhas))
         bruto = arq.read_bytes().decode("utf-8")
         for proibido in ("pessoa.ficticia", "sessao-ficticia", "trecho", "achado"):
@@ -398,7 +398,7 @@ class Rodar(unittest.TestCase):
         for l in linhas:
             fora = {k: v for k, v in l.items() if k not in ("evidence", "rationale")}
             self.assertNotIn("visto", json.dumps(fora, ensure_ascii=False))
-        self.assertTrue(all(l.get("rationale") == "visto" for l in linhas if l["type"] == "ocorrencia"
+        self.assertTrue(all(l.get("rationale") == "visto" for l in linhas if l["type"] == "occurrence"
                             and l["judged_by"] == "modelo"))
         codigo, tela = self.cli("report", "--consolidated", str(arq), "--folder", str(self.tmp / "relatorios"))
         self.assertEqual((codigo, tela), (0, ["relatorios: 1"]))

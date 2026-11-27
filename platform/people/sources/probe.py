@@ -34,9 +34,9 @@ MAX_SESSIONS = 5
 
 def _sides(events: list) -> tuple[bool, bool]:
     """(the person's words came, the AI's answer came), only from the main assistant and with text."""
-    person = any(e.get("type") == "mensagem_pessoa" and not e.get("agent_id") and str(e.get("text") or "").strip()
+    person = any(e.get("type") == "person_message" and not e.get("agent_id") and str(e.get("text") or "").strip()
                  for e in events)
-    ai = any(e.get("type") == "mensagem_condutor" and not e.get("agent_id") and str(e.get("text") or "").strip()
+    ai = any(e.get("type") == "assistant_message" and not e.get("agent_id") and str(e.get("text") or "").strip()
              for e in events)
     return person, ai
 
@@ -86,7 +86,7 @@ def probe_records(records: list, session: str, start, end, surface=None,
     from monitoring import interface
 
     class _List(interface.MonitoringSource):
-        name = "sonda"
+        name = "probe"
 
         def fetch_records(self, *_a):
             return records

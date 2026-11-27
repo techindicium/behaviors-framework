@@ -123,14 +123,14 @@ STOP_GROUPS = ("cabecalho", "pessoa", "assistente", "ferramenta", "subagente", "
 def event_group(ev: dict) -> str:
     """Where the leftover is: the person's words, the assistant's, the tool (the call, the result or the failure), what
     the subagent did inside or the rest (thinking, notification, widget, skill)."""
-    if ev.get("agent_id") and ev.get("type") not in ("agente_inicio", "agente_fim"):
+    if ev.get("agent_id") and ev.get("type") not in ("agent_start", "agent_end"):
         return "subagente"
     kind = ev.get("type")
-    if kind == "mensagem_pessoa":
+    if kind == "person_message":
         return "pessoa"
-    if kind == "mensagem_condutor":
+    if kind == "assistant_message":
         return "assistente"
-    if kind in ("ferramenta", "ferramenta_resultado", "ferramenta_falhou"):
+    if kind in ("tool_call", "tool_returned", "tool_failed"):
         return "ferramenta"
     return "outro"
 
@@ -164,8 +164,8 @@ def prepare_one(path: Path, forbidden: dict, numbers: list | None = None,
     try:  # D6 of 7a: the rest of the preparation also skips and counts, by error type only
         session = raw["header"]["key"]["claude_session"]
         rows = [raw["header"]] + raw["events"]
-        source = {"type": "conversa_pronta", "adapter": "arquivo", "adapter_version": extractor.VERSION}
-        conversation = contract.convert_1_to_2(rows, {"bep": "sim", "rung": None, "source": source,
+        source = {"type": "ready_conversation", "adapter": "file", "adapter_version": extractor.VERSION}
+        conversation = contract.convert_1_to_2(rows, {"bep": "yes", "rung": None, "source": source,
                                                    "surface": "code"})
         before = conversation
         whole = mask.mask_conversation(conversation, names=forbidden["names"])
@@ -314,7 +314,7 @@ def reports(consolidated: Path, folder: Path) -> int:
     `report.gravar` refuses a folder inside git."""
     rows = contract.read_jsonl(consolidated)
     behaviors = catalog.load()
-    ids = list(dict.fromkeys(l["conversation_id"] for l in rows if l["type"] == "conversa"))
+    ids = list(dict.fromkeys(l["conversation_id"] for l in rows if l["type"] == "conversation"))
     for n, cid in enumerate(ids, 1):
         text = report.conversation_report([l for l in rows if l["conversation_id"] == cid], behaviors, n)
         report.write(text, folder / f"conversa-{n:02d}.md")
@@ -438,8 +438,8 @@ def main(argv: list[str] | None = None) -> int:
         identity = Path(a.person).read_bytes().decode("utf-8").strip()
         rows = export(a.output, contract.person_id(identity, read_salt(a.salt)), a.judged_at or _now())
         contract.write_jsonl(rows, a.path)
-        print(f"conversas: {sum(l['type'] == 'conversa' for l in rows)}")
-        print(f"ocorrencias: {sum(l['type'] == 'ocorrencia' for l in rows)}")
+        print(f"conversas: {sum(l['type'] == 'conversation' for l in rows)}")
+        print(f"ocorrencias: {sum(l['type'] == 'occurrence' for l in rows)}")
         return 0
     if a.command == "answer-key":
         print(f"casos: {neutral_answer_key(a.conversations, read_salt(a.run_salt), a.map_file)}")

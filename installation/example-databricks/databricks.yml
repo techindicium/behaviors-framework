@@ -38,7 +38,7 @@
 # - 3b: restricted=<volume> liga o armazenamento restrito (as conversas mascaradas para o juiz, a retenção e as pastas
 #   que o apagar tira); vazio o deixa de fora. history_retention_hours é a retenção do histórico das tabelas que a
 #   Instalação usa (padrão 168, o do Delta); o expurgo vale a maior entre ela e a da tabela. O job nunca muda a
-#   propriedade da tabela. rejudge=sim julga de novo as conversas já julgadas e
+#   propriedade da tabela. rejudge=yes julga de novo as conversas já julgadas e
 #   recua a coleta à janela inteira (window_days): o que a fonte já não guarda fica com a versão antiga, e o mês com
 #   versões misturadas sai "mista" nos agregados, sem tendência.
 # - 3b-custo (D106): prices=<arquivo num volume>, a cópia do base/precos.json (vazio deixa o custo vazio, e os tokens
@@ -67,7 +67,7 @@
 # - Fase 4, o modelo pela conta da empresa: model=<JSON num volume> (a chave model da configuração: mode, provider,
 #   credential_variable...) e model_key (a chave, no escopo secret_store, da credencial do modelo, que só o
 #   admin grava). No modo api, a credencial sai do cofre e fica no ambiente só durante a carga; o juiz e a descoberta
-#   rodam na carga, e o uso vai ao custo. Vazios, ou no modo sessao, nada muda. As duas são variáveis da implantação.
+#   rodam na carga, e o uso vai ao custo. Vazios, ou no modo session, nada muda. As duas são variáveis da implantação.
 #   Os tetos vão na configuração do modelo (judge_token_budget e discovery_token_budget, este pela carga
 #   inteira da descoberta); a variável discovery_budget, quando vem, ganha do arquivo (vazia, vale o arquivo). A credential_variable não pode ser um nome que
 #   já existe no ambiente do job (o token da prática, as da plataforma, as do sistema): o job falha antes do cofre.
@@ -100,8 +100,8 @@ variables:
     description: A chave, no escopo, do sal do pseudônimo. Fixa na implantação.
     default: ""
   individual_texts:
-    description: O trecho e o porquê de cada ocorrência, sim ou nao (nao quando a Instalação promete só números somados). Fixa na implantação.
-    default: sim
+    description: O trecho e o porquê de cada ocorrência, yes ou no (no quando a Instalação promete só números somados). Fixa na implantação.
+    default: "yes"
   language:
     description: O idioma das saídas, pt ou en (en cai em pt enquanto não houver tradução). Fixo na implantação.
     default: pt
@@ -118,7 +118,7 @@ variables:
     description: O caminho, num volume e fora do git, da configuração da telemetria (adaptador, parametros, mapeamento; o for-job a monta). É o padrão do parâmetro telemetry da rodada. Vazio deixa a coleta fora.
     default: ""
   model:
-    description: O caminho, num volume e fora do git, da configuração do modelo (a chave modelo; o for-job a monta). Vazio, ou no modo sessao, o modelo fica fora. Fixo na implantação.
+    description: O caminho, num volume e fora do git, da configuração do modelo (a chave modelo; o for-job a monta). Vazio, ou no modo session, o modelo fica fora. Fixo na implantação.
     default: ""
   model_key:
     description: A chave, no escopo, da credencial do modelo (só no modo api). Fixa na implantação.
@@ -147,9 +147,9 @@ resources:
         - name: as_of
           default: ""
         - name: reread
-          default: nao
+          default: "no"
         - name: rejudge
-          default: nao
+          default: "no"
         - name: restricted
           default: ""
         - name: history_retention_hours

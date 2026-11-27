@@ -64,7 +64,7 @@ class Configuracao(SemRede):
     def test_o_generico_com_o_mapeamento_num_arquivo_relativo(self):
         mapa = {"schema": "telemetry-mapping/1",
                 "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t"},
-                "roles": {"pessoa": ["u"], "ia": ["a"]}}
+                "roles": {"person": ["u"], "ai": ["a"]}}
         (self.pasta / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
         m = configuracao.monitor({"adapter": "generic", "params": {"folder": str(self.pasta)},
                                   "mapping": "mapa.json"}, base=self.pasta)
@@ -126,7 +126,7 @@ class Configuracao(SemRede):
         self.assertEqual(resumo["collected"], 1)
         self.assertNotIn(FALA_DE_B, json.dumps(conversas))
         self.assertNotIn(A, json.dumps(conversas))
-        self.assertEqual([e["type"] for e in conversas[0]["lines"][1:]], ["mensagem_pessoa", "mensagem_condutor"])
+        self.assertEqual([e["type"] for e in conversas[0]["lines"][1:]], ["person_message", "assistant_message"])
 
     def test_a_sessao_da_pessoa_com_outras_identidades_entra_uma_vez(self):
         """Crítica da fase 7: o cadastro tem o e-mail e a conta da pessoa; a mesma sessão volta nas duas listagens.
@@ -147,7 +147,7 @@ class Configuracao(SemRede):
         """A fonte que lista a mesma sessão duas vezes: uma entra; com donos diferentes, sai sem identidade e é
         contada uma vez."""
         class Dobrada(interface.Source):
-            NAME, TYPE, FILTERS_BY_USER = "dobrada", "sintetico", "sim"
+            NAME, TYPE, FILTERS_BY_USER = "dobrada", "synthetic", "yes"
 
             def __init__(self, listagem):
                 self.listagem = listagem
@@ -163,7 +163,7 @@ class Configuracao(SemRede):
         _, r = interface.collect(Dobrada([dict(base, identity=A), dict(base, identity=B)]), JANELA, ligacao, SAL,
                                  None, FECHADAS_ATE)
         self.assertEqual((r["no_identity"], r["listed"], r["rejected"]),
-                         (1, 0, [{"line": 1, "reason": "sem_identidade"}]))
+                         (1, 0, [{"line": 1, "reason": "no_identity"}]))
 
     def test_a_fonte_recusa_o_monitor_so_com_a_base(self):
         from monitoring import interface as mon
@@ -224,7 +224,7 @@ class SondaComOutroPerfil(unittest.TestCase):
     @staticmethod
     def perfil(**troca):
         return {"schema": "assistant-profile/1", "surfaces": ["terminal"],
-                "tools": {"leitura": [], "gravacao": [], "envio": [], "delegacao": []}, **troca}
+                "tools": {"read": [], "write": [], "send": [], "delegation": []}, **troca}
 
     def test_sem_opcao_no_perfil_nao_inventa(self):
         contrato.use_profiles(assistant=self.perfil())
@@ -248,8 +248,8 @@ class SondaComOutroPerfil(unittest.TestCase):
         from sources import synthetic as sintetico
         contrato.use_profiles(assistant=self.perfil())
         linhas = sintetico.generate(7, 3)
-        sup = {l["surface"] for l in linhas if l["type"] == "conversa"}
-        self.assertEqual(sup, {"outra"})
+        sup = {l["surface"] for l in linhas if l["type"] == "conversation"}
+        self.assertEqual(sup, {"other"})
         self.assertEqual(contrato.validate_consolidated(linhas), [])
 
 

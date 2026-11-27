@@ -130,7 +130,7 @@ class Conferir(SemRede):
             "mapeamento": com(telemetry__adapter="generic"),
             "grupo_minimo": com(roster__min_group_size=3),
             "termos": com(mask__forbidden_terms="sistema"),
-            "textos_individuais": com(individual_texts="sim"),
+            "textos_individuais": com(individual_texts="yes"),
             "pause_status": com(job__pause_status="ligado"),
         }
         for caso, c in casos.items():
@@ -192,7 +192,7 @@ class Conferir(SemRede):
         mapa = {"schema": "telemetry-mapping/1",
                 "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t",
                            "extras": {"x": token}},
-                "roles": {"pessoa": ["u"], "ia": ["a"]}, "surface": {"fixed": "code"}}
+                "roles": {"person": ["u"], "ai": ["a"]}, "surface": {"fixed": "code"}}
         (tmp / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
         c = pronta()
         c["telemetry"].update(adapter="generic", mapping="mapa.json")
@@ -210,7 +210,7 @@ class Conferir(SemRede):
         mapa = {"schema": "telemetry-mapping/1",
                 "fields": {"session": "sessao_id", "person": "usuario", "time": "instante", "role": "quem",
                            "text": "conteudo"},
-                "roles": {"pessoa": ["humano"], "ia": ["assistente"]}, "surface": {"fixed": "code"}}
+                "roles": {"person": ["humano"], "ai": ["assistente"]}, "surface": {"fixed": "code"}}
         for m in (mapa, "mapa-da-telemetria.json"):
             with self.subTest(m=m):
                 c = pronta()
@@ -253,7 +253,7 @@ class Conferir(SemRede):
             cfg = job._config(saida["config"])
             self.assertEqual((cfg["individual_texts"], cfg["language"]), (ligada, "pt"))
             self.assertEqual(cfg["discovery"], {"forbidden_terms": ["sistema de folha"]})
-            sim = "sim" if ligada else "nao"
+            sim = "yes" if ligada else "no"
             self.assertEqual(saida["parameters"], [
                 "--catalog", "catalogo_ficticio", "--schema", "pessoas", "--secret-store", "cofre-ficticio",
                 "--salt-key", "sal-pessoas", "--forbidden-terms", "/volume-ficticio/termos.json",

@@ -12,14 +12,14 @@ Rules:
   or only with the redaction mark (`<REDACTED>`), do not become an event: they become a `faltou` item;
 - a record without session confirmation (its `session.id`, or the session the tool gives it) stays out; if only
   that is left, the fetch fails loudly;
-- thinking only comes out if the source carries it, as `pensamento`, always `mostrado: false`; it never becomes words;
+- thinking only comes out if the source carries it, as `thinking`, always `mostrado: false`; it never becomes words;
 - an event with `agent_id` belongs to a subagent: it is never the conductor's words nor shown;
 - the level is the **guaranteed minimum** and comes only from the `faltou` codes (`level_from_missing`, the same as
   the F1 extractor's): the closed list and the effect of each one are in FORMAT.md (0f08615) and in `MISSING_*` below;
 - `faltou` goes in the header, `[{codigo, quantos, de, detalhe}]`;
-- words cut by the source carry `cortado: true` and count in `fala_cortada`, without lowering the level;
-- the conductor's request to the subagent comes out as `notificacao`, never as the person's words;
-- a failed call is a single event, `ferramenta_falhou`; the widget is the exception (`widget_pergunta` stays).
+- words cut by the source carry `cortado: true` and count in `truncated_message`, without lowering the level;
+- the conductor's request to the subagent comes out as `notification`, never as the person's words;
+- a failed call is a single event, `tool_failed`; the widget is the exception (`widget_question` stays).
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ ATTRIBUTES = {
     "service": ("service.name",),
     # usage (D106, `usage.py`): the attributes of the Claude telemetry `api_request`. The cache write comes as a single
     # number; the two marked (?) are the split into 5 minutes and 1 hour, which the documentation read does not have:
-    # without them, everything goes to 5 minutes, with the `cache_sem_divisao` mark
+    # without them, everything goes to 5 minutes, with the `cache_not_split` mark
     "model": ("model",),
     "input_tokens": ("input_tokens",),
     "output_tokens": ("output_tokens",),
@@ -80,18 +80,18 @@ REDACTION = re.compile(r"\s*(<\s*redacted\s*>|\[\s*redacted\s*\]|<\s*redacted_[a
 
 # The closed list of `faltou` codes and the effect of each on the level: the table in F1's FORMAT.md (0f08615,
 # "Lista fechada dos códigos de `faltou`"). A new code goes in there first. The test ties this table to that one.
-MISSING_MESSAGE = ("sem_conteudo", "falas_da_pessoa_sem_texto", "respostas_sem_texto", "conteudo_redigido",
-                   "resposta_do_widget_ausente", "widget_sem_perguntas", "sem_falas_da_pessoa",
-                   "sem_respostas_do_condutor")  # lower to N1
-MISSING_SUBAGENT = ("sem_subagentes", "subagentes_ambiguos", "subagentes_sem_pedido",
-                    "subagente_sem_pedido_ou_retorno", "agente_sem_pai")  # lower to N2
-MISSING_COUNT_ONLY = ("fala_cortada", "sem_entrada_de_ferramenta", "entrada_ilegivel", "sem_resultado_de_ferramenta",
-                      "nome_generico", "conteudo_cortado", "entrada_de_subagente", "registros_sem_sessao",
-                      "registros_de_outra_sessao", "superficie_desconhecida")
+MISSING_MESSAGE = ("no_content", "person_messages_without_text", "responses_without_text", "redacted_content",
+                   "missing_widget_answer", "widget_without_questions", "no_person_messages",
+                   "no_assistant_responses")  # lower to N1
+MISSING_SUBAGENT = ("no_subagents", "ambiguous_subagents", "subagents_without_request",
+                    "subagent_without_request_or_return", "agent_without_parent")  # lower to N2
+MISSING_COUNT_ONLY = ("truncated_message", "no_tool_input", "unreadable_input", "no_tool_return",
+                      "generic_name", "truncated_content", "subagent_input", "records_without_session",
+                      "records_from_other_session", "unknown_surface")
 MISSING_CODES = MISSING_MESSAGE + MISSING_SUBAGENT + MISSING_COUNT_ONLY
 # Outside the FORMATO, only for this front: a window with no record at all. It does not go into a `conversation/1` (a
 # conversation without events is not `conversation/1`, and `to_jsonl` refuses); it only appears in the fetch result.
-NOTHING_IN_WINDOW = "nada_na_janela"
+NOTHING_IN_WINDOW = "nothing_in_window"
 
 
 def level_from_missing(missing: list) -> str:
@@ -171,18 +171,18 @@ def _blocks(v):
 
 
 def tool_summary(name: str, tool_input) -> str:
-    """The `resumo` in the V1 hook pattern (FORMAT.md, type `ferramenta`)."""
+    """The `resumo` in the V1 hook pattern (FORMAT.md, type `tool_call`)."""
     if not isinstance(tool_input, dict):
         return ""
     if name in ("Read", "Write", "Edit", "MultiEdit"):
-        return f"arquivo: {tool_input.get('file_path', '')}"
+        return f"file: {tool_input.get('file_path', '')}"
     if name in ("Glob", "Grep"):
-        return f"padrão: {tool_input.get('pattern', '')} em {tool_input.get('path', '')}"
+        return f"pattern: {tool_input.get('pattern', '')} in {tool_input.get('path', '')}"
     if name in ("Bash", "PowerShell") and "command" in tool_input:
         return str(tool_input["command"])
     if name in AGENT_REQUEST:
         request = " ".join(str(tool_input.get("prompt", "")).splitlines())
-        return (f"subagent_type: {tool_input.get('subagent_type', '')}; descricao: {tool_input.get('description', '')}; "
+        return (f"subagent_type: {tool_input.get('subagent_type', '')}; description: {tool_input.get('description', '')}; "
                 f"prompt: {request}")
     return json.dumps(tool_input, ensure_ascii=False, separators=(",", ":"))
 
@@ -282,7 +282,7 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
         counts[key] = counts.get(key, 0) + n
 
     def new_event(order_key, kind, at, ref, aid, shown, **fields):
-        ev = {"id": None, "type": kind, "at": iso_time(at), "agent": "condutor" if aid is None else None,
+        ev = {"id": None, "type": kind, "at": iso_time(at), "agent": "assistant" if aid is None else None,
               "agent_id": aid, "shown": shown, "source": {"line": None, "uuid": ref}}
         ev.update(fields)
         items.append((order_key, len(items), ev))
@@ -299,15 +299,15 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
             count("truncated")
         if name == "user_prompt":
             text, red = _content(get_attr(a, "person_text"))
-            if aid:  # the conductor's request to the subagent: `notificacao`, never the person's words (FORMATO, 0f08615)
+            if aid:  # the conductor's request to the subagent: `notification`, never the person's words (FORMATO, 0f08615)
                 if text:
-                    new_event(k, "notificacao", at, ref, aid, False, text=text)
+                    new_event(k, "notification", at, ref, aid, False, text=text)
                 else:
                     count("subagent_input")
                 continue
             count("person_total")
             if text:
-                ev = new_event(k, "mensagem_pessoa", at, ref, None, True, text=text, via="chat")
+                ev = new_event(k, "person_message", at, ref, None, True, text=text, via="chat")
                 if truncated:
                     ev["truncated"] = True
                     count("truncated_message")
@@ -324,12 +324,12 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
             found = hidden = False
             for b in blocks or []:
                 if b.get("type") in ("thinking", "redacted_thinking"):
-                    new_event(k, "pensamento", at, ref, aid, False, text=str(b.get("thinking") or ""))
+                    new_event(k, "thinking", at, ref, aid, False, text=str(b.get("thinking") or ""))
             for piece in pieces:
                 text, red = _content(piece)
                 hidden = hidden or red
                 if text:
-                    ev = new_event(k, "mensagem_condutor", at, ref, aid, aid is None, text=text, end_of_turn=False)
+                    ev = new_event(k, "assistant_message", at, ref, aid, aid is None, text=text, end_of_turn=False)
                     found = True
                     if truncated:
                         ev["truncated"] = True
@@ -350,12 +350,12 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
     for n, ev in enumerate(events, 1):
         ev["id"] = f"E{n:04d}"
         if ev["agent"] is None:
-            ev["agent"] = types.get(ev["agent_id"]) or type_of.get(ev["agent_id"]) or "desconhecido"
-        if ev["type"] == "mensagem_pessoa" and ev["agent_id"] is None:
+            ev["agent"] = types.get(ev["agent_id"]) or type_of.get(ev["agent_id"]) or "unknown"
+        if ev["type"] == "person_message" and ev["agent_id"] is None:
             if last is not None:
                 last["end_of_turn"] = True
             last = None
-        elif ev["type"] == "mensagem_condutor" and ev["agent_id"] is None:
+        elif ev["type"] == "assistant_message" and ev["agent_id"] is None:
             last = ev
     if last is not None:
         last["end_of_turn"] = True
@@ -377,19 +377,19 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
     missing = _missing(used, counts, subagents, requests, surf)
     level = level_from_missing(missing) if used else None
     warnings = list(extra_warnings)
-    if any(e["type"] == "mensagem_pessoa" and e.get("via") == "widget" for e in events):
+    if any(e["type"] == "person_message" and e.get("via") == "widget" for e in events):
         warnings.append("a nota da pessoa no widget não é lida desta fonte: `nota: null` quer dizer não lida")
     if ignored:
         warnings.append("registros deixados de fora: " + ", ".join(f"{k} ({v})" for k, v in sorted(ignored.items())))
     if outside:
         warnings.append(f"{outside} registros fora da janela pedida, deixados de fora")
     timed = [e["at"] for e in events if e["at"]]
-    header = {"schema": "conversation/1", "type": "cabecalho",
+    header = {"schema": "conversation/1", "type": "header",
               "key": {"claude_session": session, "surface": surf,
                       "window": {"start": timed[0] if timed else None,
                                  "end": timed[-1] if timed else None},
                       "source_level": level, "judge_version": None, "catalog_version": None},
-              "origin": {"reader": f"monitoramento:{adapter}", "file": None, "reader_version": READER_VERSION},
+              "origin": {"reader": f"monitoring:{adapter}", "file": None, "reader_version": READER_VERSION},
               "subagents": subagents, "missing": missing, "warnings": warnings}
     return {"header": header, "events": events, "missing": missing,
             "records": {"read": read, "used": len(used), "outside_window": outside, "ignored": ignored,
@@ -425,9 +425,9 @@ def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event,
     skill_name = (tool_input or {}).get("skill_name") or (tool_input or {}).get("skill") if name == SKILL else None
     summary = f"skill: {skill_name or ''}" if name == SKILL else tool_summary(name, tool_input)
     if success is False and name != WIDGET:
-        # FORMATO (0f08615): a failed call is a single event, `ferramenta_falhou`, in place of its type; the skill
-        # with `ferramenta: "Skill"` and `resumo: "skill: <nome>"`; `Agent` without `agente_inicio` or `agente_fim`.
-        new_event(k, "ferramenta_falhou", at, ref, aid, False, tool=name, summary=summary, tool_use_id=tuid,
+        # FORMATO (0f08615): a failed call is a single event, `tool_failed`, in place of its type; the skill
+        # with `ferramenta: "Skill"` and `resumo: "skill: <nome>"`; `Agent` without `agent_start` or `agent_end`.
+        new_event(k, "tool_failed", at, ref, aid, False, tool=name, summary=summary, tool_use_id=tuid,
                   text=error)
         return
     if name == WIDGET:
@@ -442,11 +442,11 @@ def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event,
             count("widget_total")
             if not questions:
                 count("widget_no_questions")
-        w = new_event(k, "widget_pergunta", at, ref, aid, not sub, questions=questions, tool_use_id=tuid)
+        w = new_event(k, "widget_question", at, ref, aid, not sub, questions=questions, tool_use_id=tuid)
         if success is False:
-            # The only FORMATO exception: the person saw the question; `widget_pergunta` stays and `ferramenta_falhou`
-            # comes with the same `tool_use_id`, without `mensagem_pessoa`. Declining is the person's act, not a source gap.
-            new_event(k, "ferramenta_falhou", at, ref, aid, False, tool=WIDGET, summary="widget sem resposta",
+            # The only FORMATO exception: the person saw the question; `widget_question` stays and `tool_failed`
+            # comes with the same `tool_use_id`, without `person_message`. Declining is the person's act, not a source gap.
+            new_event(k, "tool_failed", at, ref, aid, False, tool=WIDGET, summary="widget without answer",
                       tool_use_id=tuid, text=error)
             return
         answers = (tool_input or {}).get("answers")
@@ -465,12 +465,12 @@ def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event,
             answered.append({"question": q["question"], "options": labels, "answer": r,
                              "other": any(x not in labels for x in parts), "multiple": q["multiple"], "note": None})
         if answered:
-            new_event(k, "mensagem_pessoa", at, ref, aid, not sub, via="widget", questions=answered, _widget=w,
+            new_event(k, "person_message", at, ref, aid, not sub, via="widget", questions=answered, _widget=w,
                       text="\n".join(f"{x['question']} = {x['answer']}" for x in answered))
-        if unanswered and not sub:  # a hidden answer counts in `conteudo_redigido`, not here
+        if unanswered and not sub:  # a hidden answer counts in `redacted_content`, not here
             count("widget_no_answer")
-        if not answered:  # like the F1 extractor: a widget with no answer also becomes `ferramenta_falhou`
-            new_event(k, "ferramenta_falhou", at, ref, aid, False, tool=WIDGET, summary="widget sem resposta",
+        if not answered:  # like the F1 extractor: a widget with no answer also becomes `tool_failed`
+            new_event(k, "tool_failed", at, ref, aid, False, tool=WIDGET, summary="widget without answer",
                       tool_use_id=tuid, text=output)
         return
     if name == SKILL:
@@ -485,21 +485,21 @@ def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event,
         if begin is None and p["agent_id"]:
             begin = first_of_sub[p["agent_id"]]
         begin = begin or k
-        agent_type = p["type"] or "desconhecido"
-        new_event(begin, "ferramenta", begin[0], ref, None, False, tool=name,
+        agent_type = p["type"] or "unknown"
+        new_event(begin, "tool_call", begin[0], ref, None, False, tool=name,
                   summary=tool_summary(name, tool_input), input=tool_input, tool_use_id=tuid)
-        start_ev = new_event(begin, "agente_inicio", begin[0], ref, None, False, request_tool_use_id=tuid)
+        start_ev = new_event(begin, "agent_start", begin[0], ref, None, False, request_tool_use_id=tuid)
         start_ev.update(agent=agent_type, agent_id=p["agent_id"])
-        end_ev = new_event(k, "agente_fim", at, ref, None, False, request_tool_use_id=tuid, summary=output,
+        end_ev = new_event(k, "agent_end", at, ref, None, False, request_tool_use_id=tuid, summary=output,
                            input_tokens=None, output_tokens=None, cache_read_tokens=None, turns=None)
         end_ev.update(agent=agent_type, agent_id=p["agent_id"])
         if output is None:
             count("no_output")
         return
-    new_event(k, "ferramenta", at, ref, aid, False, tool=name, summary=tool_summary(name, tool_input),
+    new_event(k, "tool_call", at, ref, aid, False, tool=name, summary=tool_summary(name, tool_input),
               input=tool_input, tool_use_id=tuid)
     if output is not None:
-        new_event(k, "ferramenta_resultado", at, ref, aid, False, tool=name, tool_use_id=tuid, text=output)
+        new_event(k, "tool_returned", at, ref, aid, False, tool=name, tool_use_id=tuid, text=output)
     else:
         count("no_output")
 
@@ -522,52 +522,52 @@ def _missing(used, counts, subagents, requests, surf) -> list:
     wt, wr = counts.get("widget_total", 0), counts.get("widget_redacted", 0)
     ft = counts.get("tools_total", 0)
     if (pt or at) and ps + pr == pt and as_ + ar == at:
-        add("sem_conteudo", pt + at, pt + at, f"nenhuma fala com texto ({pt} da pessoa, {at} do condutor): a captura "
+        add("no_content", pt + at, pt + at, f"nenhuma fala com texto ({pt} da pessoa, {at} do condutor): a captura "
                                               "de conteúdo está desligada ou a ferramenta não a guardou")
     else:
-        add("falas_da_pessoa_sem_texto", ps, pt, f"{ps} de {pt} falas da pessoa sem texto")
-        add("respostas_sem_texto", as_, at, f"{as_} de {at} respostas do condutor sem texto")
-    add("sem_falas_da_pessoa", int(not pt), None, "nenhuma fala da pessoa na janela")
-    add("sem_respostas_do_condutor", int(not at), None, "nenhuma resposta do condutor na janela")
-    add("conteudo_redigido", pr + ar + wr, pt + at + wt,
+        add("person_messages_without_text", ps, pt, f"{ps} de {pt} falas da pessoa sem texto")
+        add("responses_without_text", as_, at, f"{as_} de {at} respostas do condutor sem texto")
+    add("no_person_messages", int(not pt), None, "nenhuma fala da pessoa na janela")
+    add("no_assistant_responses", int(not at), None, "nenhuma resposta do condutor na janela")
+    add("redacted_content", pr + ar + wr, pt + at + wt,
         f"{pr + ar + wr} falas ou respostas de widget só com a marca de redação (<REDACTED>): não viram fala")
-    add("resposta_do_widget_ausente", counts.get("widget_no_answer", 0), wt,
+    add("missing_widget_answer", counts.get("widget_no_answer", 0), wt,
         f"{counts.get('widget_no_answer', 0)} de {wt} perguntas pelo widget sem a resposta da pessoa")
-    add("widget_sem_perguntas", counts.get("widget_no_questions", 0), wt,
+    add("widget_without_questions", counts.get("widget_no_questions", 0), wt,
         f"{counts.get('widget_no_questions', 0)} de {wt} widgets sem o texto das perguntas")
     without = [s for s in subagents if not s["transcript"]]
-    add("sem_subagentes", len(without), len(subagents),
+    add("no_subagents", len(without), len(subagents),
         f"{len(without)} de {len(subagents)} subagentes pedidos sem os eventos deles ligados")
-    add("subagentes_ambiguos", counts.get("ambiguous", 0), len(requests),
+    add("ambiguous_subagents", counts.get("ambiguous", 0), len(requests),
         f"{counts.get('ambiguous', 0)} pedidos de subagente com outro do mesmo tipo: sem um id que os ligue, nenhum "
         "foi ligado")
-    add("subagentes_sem_pedido", counts.get("subs_without_request", 0), counts.get("subs_total", 0),
+    add("subagents_without_request", counts.get("subs_without_request", 0), counts.get("subs_total", 0),
         f"{counts.get('subs_without_request', 0)} subagentes com eventos e sem o pedido ligado")
     incomplete = [p for p in requests if not (p["has_request"] and p["has_return"])]
-    add("subagente_sem_pedido_ou_retorno", len(incomplete), len(requests),
+    add("subagent_without_request_or_return", len(incomplete), len(requests),
         f"{len(incomplete)} de {len(requests)} pedidos de subagente sem o texto do pedido ou do retorno")
-    add("agente_sem_pai", counts.get("agent_without_parent", 0), None,
+    add("agent_without_parent", counts.get("agent_without_parent", 0), None,
         f"{counts.get('agent_without_parent', 0)} registros com agent_id e sem parent_agent_id, tratados como de "
         "subagente e não mostrados (a documentação diz, por resumo, que o pai falta quando quem abriu foi a sessão "
         "principal: NÃO CONFIRMADO)")
-    add("fala_cortada", counts.get("truncated_message", 0), pt + at,
+    add("truncated_message", counts.get("truncated_message", 0), pt + at,
         f"{counts.get('truncated_message', 0)} de {pt + at} falas com o texto cortado pela fonte (o evento leva cortado)")
-    add("sem_entrada_de_ferramenta", counts.get("no_input", 0), ft,
+    add("no_tool_input", counts.get("no_input", 0), ft,
         f"{counts.get('no_input', 0)} de {ft} chamadas sem a entrada")
-    add("entrada_ilegivel", counts.get("unreadable_input", 0), ft,
+    add("unreadable_input", counts.get("unreadable_input", 0), ft,
         f"{counts.get('unreadable_input', 0)} de {ft} entradas que não são um objeto (cortadas?)")
-    add("sem_resultado_de_ferramenta", counts.get("no_output", 0), ft,
+    add("no_tool_return", counts.get("no_output", 0), ft,
         f"{counts.get('no_output', 0)} de {ft} chamadas sem a saída")
-    add("nome_generico", counts.get("generic_name", 0), None,
+    add("generic_name", counts.get("generic_name", 0), None,
         f"{counts.get('generic_name', 0)} nomes genéricos (mcp_tool, custom, third-party ou skill sem nome)")
-    add("conteudo_cortado", counts.get("truncated", 0), None,
+    add("truncated_content", counts.get("truncated", 0), None,
         f"{counts.get('truncated', 0)} registros de ferramenta que a fonte diz ter cortado")
-    add("entrada_de_subagente", counts.get("subagent_input", 0), None,
+    add("subagent_input", counts.get("subagent_input", 0), None,
         f"{counts.get('subagent_input', 0)} pedidos recebidos por subagente sem texto, deixados de fora")
-    add("registros_sem_sessao", counts.get("no_session", 0), counts.get("read"),
+    add("records_without_session", counts.get("no_session", 0), counts.get("read"),
         f"{counts.get('no_session', 0)} registros sem o id da sessão, deixados de fora")
-    add("registros_de_outra_sessao", counts.get("other_session", 0), counts.get("read"),
+    add("records_from_other_session", counts.get("other_session", 0), counts.get("read"),
         f"{counts.get('other_session', 0)} registros de outra sessão, deixados de fora")
-    add("superficie_desconhecida", int(surf not in SURFACES), None,
+    add("unknown_surface", int(surf not in SURFACES), None,
         "nem o pedido nem os registros dizem a superfície")
     return f

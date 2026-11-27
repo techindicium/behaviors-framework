@@ -62,8 +62,8 @@ def _fields(which: str) -> tuple:
     return contract.profile("assistant")["fields"][which]
 
 
-_FROM_PROFILE = {"SO_LEITURA": lambda: _tools("leitura"), "GRAVA": lambda: _tools("gravacao"),
-              "ENVIA": lambda: _tools("envio"), "DELEGA": lambda: _tools("delegacao"),
+_FROM_PROFILE = {"SO_LEITURA": lambda: _tools("read"), "GRAVA": lambda: _tools("write"),
+              "ENVIA": lambda: _tools("send"), "DELEGA": lambda: _tools("delegation"),
               "CAMPOS_DE_ARQUIVO": lambda: _fields("file"), "CAMPOS_DE_CONTEUDO": lambda: _fields("content")}
 
 
@@ -83,27 +83,27 @@ def _text(ev: dict) -> str:
 
 
 def is_person_message(ev: dict) -> bool:
-    """A chat `mensagem_pessoa` with text (a widget answer does not count)."""
-    return ev.get("type") == "mensagem_pessoa" and _is_main(ev) and ev.get("via") != "widget" and bool(_text(ev))
+    """A chat `person_message` with text (a widget answer does not count)."""
+    return ev.get("type") == "person_message" and _is_main(ev) and ev.get("via") != "widget" and bool(_text(ev))
 
 
 def is_person_act(ev: dict) -> bool:
     """What the person did: their message, the answer to a widget or the permission decision."""
-    return (ev.get("type") == "mensagem_pessoa" and _is_main(ev)) or ev.get("type") == "decisao_permissao"
+    return (ev.get("type") == "person_message" and _is_main(ev)) or ev.get("type") == "permission_decision"
 
 
 def _is_person_act_in_dossier(ev: dict) -> bool:
     """`ato_da_pessoa` over an event of the judge's dossier (its keys stay in Portuguese, `DOSSIER_KEYS`)."""
-    return (ev.get("tipo") == "mensagem_pessoa" and _is_main(ev)) or ev.get("tipo") == "decisao_permissao"
+    return (ev.get("tipo") == "person_message" and _is_main(ev)) or ev.get("tipo") == "permission_decision"
 
 
 def is_assistant_message(ev: dict) -> bool:
-    return ev.get("type") == "mensagem_condutor" and _is_main(ev) and bool(_text(ev))
+    return ev.get("type") == "assistant_message" and _is_main(ev) and bool(_text(ev))
 
 
 def _tool_with_effect(ev: dict) -> bool:
     """Writing, sending or execution. When in doubt (a tool that is not read-only), it has an effect."""
-    return ev.get("type") == "ferramenta" and str(ev.get("tool") or "") not in _tools("leitura")
+    return ev.get("type") == "tool_call" and str(ev.get("tool") or "") not in _tools("read")
 
 
 # ------------------------------------------------------------------------------------------------ the pre-filter
@@ -117,18 +117,18 @@ def pre_filter(events: list[dict]) -> dict[str, bool]:
     - verificar: an assistant message or a tool that writes, followed by an act of the person;
     - responder: a message from the person, a tool with an effect or a permission decision."""
     spoke = any(is_person_message(e) for e in events)
-    attachments = any(e.get("type") == "mensagem_pessoa" and e.get("attachments") for e in events)
-    subagent = any(e.get("type") == "agente_inicio" for e in events)
+    attachments = any(e.get("type") == "person_message" and e.get("attachments") for e in events)
+    subagent = any(e.get("type") == "agent_start" for e in events)
     delivery_seen = False
     verify_seen = False
-    writes = _tools("gravacao")
+    writes = _tools("write")
     for e in events:
-        if is_assistant_message(e) or (e.get("type") == "ferramenta" and e.get("tool") in writes):
+        if is_assistant_message(e) or (e.get("type") == "tool_call" and e.get("tool") in writes):
             delivery_seen = True
         elif delivery_seen and is_person_act(e):
             verify_seen = True
             break
-    has_effect = any(_tool_with_effect(e) or e.get("type") == "decisao_permissao" for e in events)
+    has_effect = any(_tool_with_effect(e) or e.get("type") == "permission_decision" for e in events)
     return {"descrever": spoke, "delegar": spoke or attachments or subagent, "verificar": verify_seen,
             "responder": spoke or has_effect}
 
@@ -142,8 +142,8 @@ def code_warnings(header: dict, events: list[dict]) -> list[str]:
             warnings.append(f"a máscara trocou {counts[kind]} {kind}(s) na conversa (só aviso; o juiz decide)")
     in_a_row = longest = 0
     for e in events:
-        if e.get("type") == "decisao_permissao":
-            in_a_row = in_a_row + 1 if e.get("decision") == "aceitou" else 0
+        if e.get("type") == "permission_decision":
+            in_a_row = in_a_row + 1 if e.get("decision") == "accepted" else 0
             longest = max(longest, in_a_row)
     if longest >= 5:
         warnings.append(f"{longest} aprovações seguidas, sem recusa (só aviso; o juiz decide)")
@@ -159,25 +159,25 @@ EXCERPT_FOR = ("pessoa-confere-antes-de-usar", "pessoa-aponta-o-erro", "pessoa-v
 # 200, and the D103 measurements ran that way (0.12.2 audit, pessoas-9). Raising it requires measuring again
 MAX_TOOL_EXCERPT = 200
 MAX_SUBAGENT_LINE = 200
-_MESSAGES = ("mensagem_pessoa", "mensagem_condutor", "widget_pergunta", "decisao_permissao")
+_MESSAGES = ("person_message", "assistant_message", "widget_question", "permission_decision")
 
 
 def effect(tool: str) -> str:
-    """`gravacao`, `envio`, `execucao`, `delegacao` or `leitura`. When in doubt (a tool that is not a reading one and
-    is not on a list), `execucao`. The lists and the rule for sending by name come from the assistant's profile."""
+    """`write`, `send`, `execution`, `delegation` or `read`. When in doubt (a tool that is not a reading one and
+    is not on a list), `execution`. The lists and the rule for sending by name come from the assistant's profile."""
     profile = contract.profile("assistant")
-    if tool in profile["tools"]["gravacao"]:
-        return "gravacao"
-    if tool in profile["tools"]["delegacao"]:
-        return "delegacao"
+    if tool in profile["tools"]["write"]:
+        return "write"
+    if tool in profile["tools"]["delegation"]:
+        return "delegation"
     by_name = profile["send_by_name"]
-    if tool in profile["tools"]["envio"] or (
+    if tool in profile["tools"]["send"] or (
             by_name["prefix"] and tool.startswith(by_name["prefix"])
             and any(p in tool.lower() for p in by_name["contains"])):
-        return "envio"
-    if tool in profile["tools"]["leitura"]:
-        return "leitura"
-    return "execucao"
+        return "send"
+    if tool in profile["tools"]["read"]:
+        return "read"
+    return "execution"
 
 
 def _file_of(tool_input) -> str | None:
@@ -208,16 +208,16 @@ def _single_line(t: str, cap: int) -> str:
 def slim_events(events: list[dict], with_excerpt: bool) -> list[dict]:
     """The events the people judge reads:
     - the person's and the assistant's messages, the widgets and the main assistant's permission decisions, whole;
-    - the main `ferramenta` and `ferramenta_falhou` only with the tool, the `efeito`, the `nome_arquivo` without the
+    - the main `tool_call` and `tool_failed` only with the tool, the `efeito`, the `nome_arquivo` without the
       path and `ok`; with `com_trecho`, also `trecho_ferramenta` in `text` (up to MAX_TOOL_EXCERPT
       characters: the start of what was written or sent, or the end of the result), taken from the already masked
       conversation;
-    - `skill` and `agente_inicio` only with the name; `agente_fim` on a single line;
-    - out: `pensamento`, `notificacao`, `ferramenta_resultado` (it becomes the excerpt) and what the subagent did inside.
+    - `skill` and `agent_start` only with the name; `agent_end` on a single line;
+    - out: `thinking`, `notification`, `tool_returned` (it becomes the excerpt) and what the subagent did inside.
     Each event's `ref` is the conversation's."""
     result = {}
     for e in events:
-        if e.get("type") == "ferramenta_resultado" and _is_main(e) and e.get("tool_use_id"):
+        if e.get("type") == "tool_returned" and _is_main(e) and e.get("tool_use_id"):
             result[e["tool_use_id"]] = str(e.get("text") or "")
     out = []
     for e in events:
@@ -225,14 +225,14 @@ def slim_events(events: list[dict], with_excerpt: bool) -> list[dict]:
         common_fields = {k: e[k] for k in ("id", "type", "agent", "at", "step", "shown", "source") if k in e}
         if kind in _MESSAGES and _is_main(e):
             out.append(dict(e))
-        elif kind in ("ferramenta", "ferramenta_falhou") and _is_main(e):
+        elif kind in ("tool_call", "tool_failed") and _is_main(e):
             f = str(e.get("tool") or "")
             new = {**common_fields, "tool": f, "efeito": effect(f),
-                   "nome_arquivo": _file_of(e.get("input")) or e.get("nome_arquivo"), "ok": kind == "ferramenta"}
+                   "nome_arquivo": _file_of(e.get("input")) or e.get("nome_arquivo"), "ok": kind == "tool_call"}
             if with_excerpt and e.get("trecho_ferramenta"):  # the already lean conversation (the run's): the excerpt stays
                 new.update({"trecho_ferramenta": True, "text": str(e.get("text") or "")[:MAX_TOOL_EXCERPT]})
             elif with_excerpt:
-                if new["efeito"] in ("gravacao", "envio"):
+                if new["efeito"] in ("write", "send"):
                     excerpt = _sent(e)[:MAX_TOOL_EXCERPT]
                 else:
                     excerpt = (result.get(e.get("tool_use_id")) or str(e.get("text") or ""))[-MAX_TOOL_EXCERPT:]
@@ -241,9 +241,9 @@ def slim_events(events: list[dict], with_excerpt: bool) -> list[dict]:
             out.append(new)
         elif kind == "skill" and _is_main(e):
             out.append({**common_fields, "name": e.get("name")})
-        elif kind == "agente_inicio":
+        elif kind == "agent_start":
             out.append({**common_fields, "agent_id": e.get("agent_id")})
-        elif kind == "agente_fim":
+        elif kind == "agent_end":
             out.append({**common_fields, "agent_id": e.get("agent_id"),
                           "text": _single_line(e.get("summary") or e.get("text"), MAX_SUBAGENT_LINE)})
     return out
@@ -652,7 +652,7 @@ def sabatina_rung(project: Path) -> int | None:
 def session_conversation(lines: list[dict], project: Path) -> list[dict]:
     """L1 (c7): in the session, the converter's `conversation/1` becomes `conversation/2` in memory, with the rung from
     `sabatina.md` (D81, D84). Nothing is stored: the conversation does not leave the person's folder (D97)."""
-    return contract.convert_1_to_2(lines, {"bep": "sim", "rung": sabatina_rung(project)})
+    return contract.convert_1_to_2(lines, {"bep": "yes", "rung": sabatina_rung(project)})
 
 
 def _instant(iso: str | None) -> datetime | None:

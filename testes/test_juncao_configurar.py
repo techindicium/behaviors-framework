@@ -136,7 +136,7 @@ class VerificarReal(SemRede):
     def test_o_generico_com_o_mapeamento_num_arquivo(self):
         mapa = {"schema": "telemetry-mapping/1",
                 "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t"},
-                "roles": {"pessoa": ["u"], "ia": ["a"]}}
+                "roles": {"person": ["u"], "ai": ["a"]}}
         (self.tmp / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
         papeis = ("u", "a", "u")
         gravar_jsonl(self.eventos / "eventos.jsonl", [
@@ -347,7 +347,7 @@ class JuizPelaContaDaEmpresa(SemRede):
         self.sem(linhas, TOKEN)
 
     def test_o_modo_sessao_ou_o_provedor_em_aberto_sai_com_2(self):
-        for mod in ({"mode": "sessao"}, {"mode": "api", "provider": v.TO_CONFIRM}):
+        for mod in ({"mode": "session"}, {"mode": "api", "provider": v.TO_CONFIRM}):
             with self.subTest(mod=mod):
                 c = pronta()
                 c["model"] = mod
@@ -366,7 +366,7 @@ class ParaJob(SemRede):
     def test_os_arquivos_do_volume(self):
         mapa = {"schema": "telemetry-mapping/1",
                 "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t"},
-                "roles": {"pessoa": ["u"], "ia": ["a"]}}
+                "roles": {"person": ["u"], "ai": ["a"]}}
         (self.tmp / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
         c = self.com_modelo()
         c["telemetry"] = {"adapter": "generic", "params": {"folder": "/volume-ficticio/eventos"},
@@ -488,9 +488,9 @@ class PontoDeEntradaDoJob(SemRede):
         self.assertNotIn(VARIAVEL, os.environ)
 
     def test_no_modo_sessao_o_cofre_nao_e_lido(self):
-        a = self.args("--model", self.modelo({"mode": "sessao"}))
+        a = self.args("--model", self.modelo({"mode": "session"}))
         r, visto = self.rodar(a, lambda *_: self.fail("não devia ler o cofre"))
-        self.assertEqual((r, visto["credencial"], visto["config"]["model"]["mode"]), ({"ok": True}, None, "sessao"))
+        self.assertEqual((r, visto["credencial"], visto["config"]["model"]["mode"]), ({"ok": True}, None, "session"))
 
     def test_sem_o_cofre_ou_com_a_configuracao_errada_falha_antes(self):
         api = self.modelo({"mode": "api", "provider": "anthropic", "credential_variable": VARIAVEL})

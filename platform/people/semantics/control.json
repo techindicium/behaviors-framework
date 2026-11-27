@@ -26,7 +26,7 @@
       "columns": {
         "source": {
           "description": {
-            "pt": "A fonte: catalogo (o catálogo, em toda rodada), sintetico, entrada, manual (os consolidados do modo manual) ou coleta:<adaptador> (até onde a coleta de uma fonte de conversas chegou; a que falha não avança).",
+            "pt": "A fonte: catalog (o catálogo, em toda rodada), synthetic, input, manual (os consolidados do modo manual) ou collection:<adaptador> (até onde a coleta de uma fonte de conversas chegou; a que falha não avança).",
             "en": null
           },
           "format": "texto",
@@ -100,7 +100,7 @@
       "columns": {
         "source": {
           "description": {
-            "pt": "A fonte da linha: sintetico, entrada, manual ou coleta:<adaptador>.",
+            "pt": "A fonte da linha: synthetic, input, manual ou collection:<adaptador>.",
             "en": null
           },
           "format": "texto",
@@ -116,7 +116,7 @@
         },
         "line": {
           "description": {
-            "pt": "O número da linha no consolidado, de 1 em diante; no motivo sem_identidade, a posição da sessão na listagem da coleta.",
+            "pt": "O número da linha no consolidado, de 1 em diante; no motivo no_identity, a posição da sessão na listagem da coleta.",
             "en": null
           },
           "format": "inteiro",
@@ -124,32 +124,32 @@
         },
         "reason": {
           "description": {
-            "pt": "Por que a linha foi recusada, num código fechado. sem_identidade: a fonte listou uma sessão sem dono, que fica fora sem nenhum valor. identidade_diferente: a conversa buscada diz no cabeçalho outro dono que não o da listagem, e fica fora sem ser mascarada nem gravada. antes_do_inicio: com o início da observação no cadastro, o início da conversa buscada é de antes dele (os dois em UTC); ela fica fora sem ser mascarada nem gravada. data_ilegivel: com o início da observação no cadastro, o início da sessão ou da conversa buscada falta ou não se lê como data e hora; ela fica fora, sem valor. fora_do_cadastro: com o cadastro ligado, a conversa de quem não está nele (ou pediu para apagar); ela e as ocorrências dela ficam fora, sem valor.",
+            "pt": "Por que a linha foi recusada, num código fechado. no_identity: a fonte listou uma sessão sem dono, que fica fora sem nenhum valor. different_identity: a conversa buscada diz no cabeçalho outro dono que não o da listagem, e fica fora sem ser mascarada nem gravada. before_start: com o início da observação no cadastro, o início da conversa buscada é de antes dele (os dois em UTC); ela fica fora sem ser mascarada nem gravada. unreadable_date: com o início da observação no cadastro, o início da sessão ou da conversa buscada falta ou não se lê como data e hora; ela fica fora, sem valor. not_in_roster: com o cadastro ligado, a conversa de quem não está nele (ou pediu para apagar); ela e as ocorrências dela ficam fora, sem valor.",
             "en": null
           },
           "format": "texto",
           "values": [
-            "nao_e_objeto",
-            "tipo_desconhecido",
-            "campo_proibido",
-            "campo_fora_da_lista",
-            "falta_campo",
-            "fora_do_formato",
-            "conversa_repetida",
-            "sem_conversa",
-            "pessoa_diferente",
-            "ocorrencia_repetida",
-            "false_sem_clausula",
-            "na_sem_motivo",
-            "motivo_fora_de_na",
-            "conversa_recusada",
-            "behavior_fora_do_catalogo",
-            "sem_identidade",
-            "identidade_diferente",
-            "antes_do_inicio",
-            "data_ilegivel",
-            "fora_do_cadastro",
-            "outro"
+            "not_an_object",
+            "unknown_type",
+            "forbidden_field",
+            "unlisted_field",
+            "missing_field",
+            "bad_format",
+            "repeated_conversation",
+            "no_conversation",
+            "different_person",
+            "repeated_occurrence",
+            "false_without_clause",
+            "na_without_reason",
+            "reason_outside_na",
+            "rejected_conversation",
+            "behavior_not_in_catalog",
+            "no_identity",
+            "different_identity",
+            "before_start",
+            "unreadable_date",
+            "not_in_roster",
+            "other"
           ],
           "derived_from": "tabelas_pessoas.codigo_do_motivo e fontes.interface.coletar"
         },
@@ -213,7 +213,7 @@
         },
         "rows_deleted_at": {
           "description": {
-            "pt": "Quando todas as linhas do pedido saíram das tabelas (depois do último DELETE e da troca do pseudônimo no registro de acessos). Nulo enquanto o apagar não terminou: o registro sai antes de apagar, e uma rodada que cai no meio deixa o pedido assim até a seguinte, que refaz o apagar se o pedido seguir no cadastro. Sem ela, não há confirmação; se o pedido saiu do cadastro sem ela, o job conta exclusao_incompleta e sai falho.",
+            "pt": "Quando todas as linhas do pedido saíram das tabelas (depois do último DELETE e da troca do pseudônimo no registro de acessos). Nulo enquanto o apagar não terminou: o registro sai antes de apagar, e uma rodada que cai no meio deixa o pedido assim até a seguinte, que refaz o apagar se o pedido seguir no cadastro. Sem ela, não há confirmação; se o pedido saiu do cadastro sem ela, o job conta incomplete_deletion e sai falho.",
             "en": null
           },
           "format": "data e hora UTC ou nulo",
@@ -310,7 +310,7 @@
           },
           "format": "texto",
           "values": [
-            "contestacao_a_pedido"
+            "dispute_on_request"
           ],
           "derived_from": "o pedido da consulta_individual"
         },
@@ -395,13 +395,13 @@
         },
         "usage_origin": {
           "description": {
-            "pt": "modelo (o uso que o modelo informou), sem_uso (o mês sem modelo ligado: tokens e custos vazios) ou contagem (a linha das conversas).",
+            "pt": "modelo (o uso que o modelo informou), no_usage (o mês sem modelo ligado: tokens e custos vazios) ou contagem (a linha das conversas).",
             "en": null
           },
           "format": "texto",
           "values": [
             "modelo",
-            "sem_uso",
+            "no_usage",
             "contagem"
           ],
           "derived_from": "a carga"
@@ -448,7 +448,7 @@
         },
         "model": {
           "description": {
-            "pt": "O modelo que respondeu; desconhecido no sem_uso e nenhum na linha contagem.",
+            "pt": "O modelo que respondeu; desconhecido no no_usage e nenhum na linha contagem.",
             "en": null
           },
           "format": "texto",

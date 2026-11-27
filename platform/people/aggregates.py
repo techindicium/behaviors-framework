@@ -274,8 +274,8 @@ def _coverage(slices, conversations, observations, start, end, base) -> list[dic
                 people_in_roster=band(len(people)) if group_type == COMPANY else None,
                 people_observed=band(len({c["person_id"] for c in cs})),
                 _observadas=len({c["person_id"] for c in cs}),
-                judged_coverage=points(sum(1 for c in cs if c["status"] == "julgada"), len(cs)),
-                unreliable=points(sum(1 for c in cs if c["status"] == "nao_confiavel"), len(cs)),
+                judged_coverage=points(sum(1 for c in cs if c["status"] == "judged"), len(cs)),
+                unreliable=points(sum(1 for c in cs if c["status"] == "unreliable"), len(cs)),
                 sources=",".join(sorted({c["source_type"] for c in cs if c.get("source_type")})),
                 # the ratio, not the count (V-1 of 7a: the occurrence count is a scoreboard, and was an exact number)
                 guided=points(sum(1 for o in obs if o.get("guided")), len(obs)))

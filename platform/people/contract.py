@@ -23,20 +23,19 @@ from pathlib import Path
 SCHEMA = "conversation/2"
 SCHEMA_1 = "conversation/1"
 CONSOLIDATED_SCHEMA = "person-consolidated/1"
-ASSISTANT = "assistente"  # the main agent in `conversation/2`
-CONDUCTOR = "condutor"  # the main agent in `conversation/1`
+ASSISTANT = "assistant"  # the main agent, in `conversation/1` and `conversation/2`
 
-CORE_SURFACES = ("outra", "sintetico")  # the assistant's come from the profile (`surfaces()`)
-SOURCE_TYPES = ("telemetria", "conversa_pronta", "vereditos_prontos", "sintetico")
-BEP_CONTEXTS = ("sim", "nao", "desconhecido")
-LANGUAGES = ("pt", "en", "outro")
+CORE_SURFACES = ("other", "synthetic")  # the assistant's come from the profile (`surfaces()`)
+SOURCE_TYPES = ("telemetry", "ready_conversation", "ready_verdicts", "synthetic")
+BEP_CONTEXTS = ("yes", "no", "unknown")
+LANGUAGES = ("pt", "en", "other")
 SOURCE_LEVELS = ("N0", "N1", "N2", "N3")
 DIMENSIONS = ("delegar", "descrever", "verificar", "responder")
 VERDICTS = ("true", "false", "na")
 NA_REASONS = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel", "desacordo")  # desacordo: the second reading disagrees
-CONVERSATION_STATUSES = ("julgada", "nao_confiavel", "erro")
-PERMISSION_DECISIONS = ("aceitou", "recusou", "automatica")
-ATTACHMENT_TYPES = ("documento", "imagem", "planilha", "outro")
+CONVERSATION_STATUSES = ("judged", "unreliable", "error")
+PERMISSION_DECISIONS = ("accepted", "rejected", "automatic")
+ATTACHMENT_TYPES = ("document", "image", "spreadsheet", "other")
 
 # ------------------------------------------------------------------------------------------------ the profiles
 #
@@ -54,7 +53,7 @@ PROFILES_DIR = Path(__file__).resolve().parent / "profiles"
 PROFILE_FILES = ("profiles/assistant.json", "profiles/consumer.json")
 ASSISTANT_PROFILE_SCHEMA = "assistant-profile/1"
 CONSUMER_PROFILE_SCHEMA = "consumer-profile/1"
-EFFECTS = ("leitura", "gravacao", "envio", "delegacao")
+EFFECTS = ("read", "write", "send", "delegation")
 _PROFILE_FILE_NAMES = {"assistant": "assistant.json", "consumer": "consumer.json"}
 _PROFILE_ORIGINS: dict = {k: PROFILES_DIR / v for k, v in _PROFILE_FILE_NAMES.items()}
 _LOADED_PROFILES: dict = {}
@@ -89,7 +88,7 @@ def _content_options(o, surfaces_: list) -> dict:
 
 
 def check_assistant_profile(p) -> dict:
-    """The checked assistant profile: {surfaces, tools{leitura, gravacao, envio, delegacao},
+    """The checked assistant profile: {surfaces, tools{read, write, send, delegation},
     send_by_name{prefix, contains}, fields{file, content}, content_options{person_text, assistant_text}}."""
     if not isinstance(p, dict) or p.get("schema") != ASSISTANT_PROFILE_SCHEMA:
         raise ProfileRejected(f"schema: {ASSISTANT_PROFILE_SCHEMA}")
@@ -179,7 +178,7 @@ def profile(which: str) -> dict | None:
 
 
 def surfaces() -> tuple:
-    """The accepted surfaces: the assistant's and the core's (`outra`, `sintetico`)."""
+    """The accepted surfaces: the assistant's and the core's (`other`, `synthetic`)."""
     return profile("assistant")["surfaces"] + CORE_SURFACES
 
 
@@ -275,7 +274,7 @@ def _step_call(ev: dict, command=None):
     `/<plugin>:<skill>` command typed by the person (in Code, the typed command does not generate a `skill` event)."""
     if ev.get("type") == "skill" and not ev.get("agent_id"):
         return skill_step(ev.get("name"))
-    if ev.get("type") == "mensagem_pessoa" and ev.get("via") == "chat" and not ev.get("agent_id"):
+    if ev.get("type") == "person_message" and ev.get("via") == "chat" and not ev.get("agent_id"):
         command = command or consumer_command()
         m = command.match(str(ev.get("text") or "")) if command else None
         if m:
@@ -285,17 +284,17 @@ def _step_call(ev: dict, command=None):
 
 def mark_steps(events: list[dict], bep: str) -> None:
     """Stores `etapa` in each event (in place): that of the last stage skill called up to it, including that of the
-    calling event itself; `retomar` resets; without the BEP (`bep` other than `sim`), none."""
+    calling event itself; `retomar` resets; without the BEP (`bep` other than `yes`), none."""
     current = None
     resume, command = _consumer()["resume_skill"], consumer_command()
     for ev in events:
-        if bep == "sim":
+        if bep == "yes":
             call = _step_call(ev, command)
             if call is not None and call == resume:
                 current = None
             elif call is not None:
                 current = call
-        ev["step"] = current if bep == "sim" else None
+        ev["step"] = current if bep == "yes" else None
 
 
 # ------------------------------------------------------------------------------------------------ the language
@@ -309,7 +308,7 @@ _WORDS = {
 
 
 def detect_language(texts) -> str:
-    """`pt`, `en` or `outro`, by the common words in the messages (count only; no word is kept)."""
+    """`pt`, `en` or `other`, by the common words in the messages (count only; no word is kept)."""
     counts = {"pt": 0, "en": 0}
     for t in texts or []:
         for p in re.findall(r"[a-zà-ú]+", str(t).lower()):
@@ -318,12 +317,12 @@ def detect_language(texts) -> str:
                     counts[language] += 1
     total = counts["pt"] + counts["en"]
     if total < 3:
-        return "outro"
+        return "other"
     if counts["pt"] >= 2 * counts["en"]:
         return "pt"
     if counts["en"] >= 2 * counts["pt"]:
         return "en"
-    return "outro"
+    return "other"
 
 
 # ------------------------------------------------------------------------------------------------ 1 → 2
@@ -331,13 +330,13 @@ def detect_language(texts) -> str:
 def convert_1_to_2(lines: list[dict], context: dict) -> list[dict]:
     """From `conversation/1` (header on line 1) to `conversation/2`, without losing any event.
 
-    `context`: `bep` (`sim`, `nao`, `desconhecido`; default `sim`, the annotator's conversation) and `rung` (int or
+    `context`: `bep` (`yes`, `no`, `unknown`; default `yes`, the annotator's conversation) and `rung` (int or
     None); optional: `person_id`, `source` ({type, adapter, adapter_version}) and `surface`. The module has no
     consent: `consent_ref` does not go in the header."""
     if not lines or not isinstance(lines[0], dict) or lines[0].get("schema") != SCHEMA_1:
         raise ValueError("a entrada não é um conversation/1 (a linha 1 é o cabeçalho)")
     context = dict(context or {})
-    bep = context.get("bep", "sim")
+    bep = context.get("bep", "yes")
     if bep not in BEP_CONTEXTS:
         raise ValueError("contexto.bep fora da lista")
     rung = context.get("rung")
@@ -345,19 +344,16 @@ def convert_1_to_2(lines: list[dict], context: dict) -> list[dict]:
         raise ValueError("contexto.degrau deve ser inteiro ou nulo")
     header1 = lines[0]
     events = copy.deepcopy(lines[1:])
-    for ev in events:
-        if ev.get("agent") == CONDUCTOR:
-            ev["agent"] = ASSISTANT
     mark_steps(events, bep)
     origin = header1.get("origin") or {}
-    source = context.get("source") or {"type": "conversa_pronta", "adapter": origin.get("reader"),
+    source = context.get("source") or {"type": "ready_conversation", "adapter": origin.get("reader"),
                                       "adapter_version": origin.get("reader_version")}
     key = copy.deepcopy(header1.get("key") or {})
     if context.get("surface"):
         key["surface"] = context["surface"]
-    messages = [e.get("text") for e in events if e.get("type") == "mensagem_pessoa" and e.get("via") == "chat"]
+    messages = [e.get("text") for e in events if e.get("type") == "person_message" and e.get("via") == "chat"]
     header2 = {
-        "schema": SCHEMA, "type": "cabecalho", "key": key,
+        "schema": SCHEMA, "type": "header", "key": key,
         "person_id": context.get("person_id"),
         "source": source, "context": {"bep": bep, "rung": rung},
         "mask": {"version": None, "applied": False, "types": [], "counts": {}},
@@ -382,7 +378,7 @@ REF = re.compile(r"^E\d{4,6}$")
 # own). The module has no consent (2026-11-25): the field is not required and is ignored; when it comes, only the
 # format is checked, so that a text field does not carry an identity
 CONSENT_REF = re.compile(r"^(?:[RT]\d{1,3}-\d{4}-\d{2}-\d{2}|sintetico)$")
-ADAPTERS = ("arquivo", "sintetico", "telemetria")
+ADAPTERS = ("file", "synthetic", "telemetry")
 CATALOG_VERSION = re.compile(r"^[0-9a-f]{12}$")
 JUDGE_VERSION_PREFIXES = ("sintetico", "pessoas")
 JUDGE_VERSION = re.compile(rf"^(?:{'|'.join(JUDGE_VERSION_PREFIXES)})-\d{{1,3}}(?:\.\d{{1,3}}){{0,2}}$")
@@ -401,7 +397,7 @@ def validate_conversation(lines: list[dict]) -> list[str]:
     if not lines or not isinstance(lines[0], dict):
         return ["linha 1: falta o cabeçalho"]
     header, errors = lines[0], []
-    if header.get("schema") != SCHEMA or header.get("type") != "cabecalho":
+    if header.get("schema") != SCHEMA or header.get("type") != "header":
         errors.append("linha 1: esquema ou tipo do cabeçalho errado")
     key = header.get("key") if isinstance(header.get("key"), dict) else {}
     if key.get("surface") not in surfaces():
@@ -444,14 +440,12 @@ def validate_conversation(lines: list[dict]) -> list[str]:
         if not isinstance(ev.get("id"), str) or not REF.match(ev["id"]) or ev["id"] in ids:
             errors.append(f"linha {n}: id ausente, fora do formato ou repetido")
         ids.add(ev.get("id"))
-        if ev.get("agent") == CONDUCTOR:
-            errors.append(f"linha {n}: agente `condutor` no conversation/2 (é `assistente`)")
         if "step" not in ev or not _step_ok(ev.get("step")):
             errors.append(f"linha {n}: etapa ausente ou fora de 1 a 6")
-        elif bep != "sim" and ev.get("step") is not None:
+        elif bep != "yes" and ev.get("step") is not None:
             errors.append(f"linha {n}: etapa sem o BEP")
-        if ev.get("type") == "decisao_permissao" and ev.get("decision") not in PERMISSION_DECISIONS:
-            errors.append(f"linha {n}: decisao_permissao.decisao fora da lista")
+        if ev.get("type") == "permission_decision" and ev.get("decision") not in PERMISSION_DECISIONS:
+            errors.append(f"linha {n}: permission_decision.decisao fora da lista")
         if "attachments" in ev:
             errors += [f"linha {n}: {e}" for e in _attachment_errors(ev["attachments"])]
     return errors
@@ -482,7 +476,7 @@ MAX_RATIONALE = 1000
 # field → value check; the list is closed: a key outside it is an error
 CONVERSATION_FIELDS = {
     "schema": lambda v: v == CONSOLIDATED_SCHEMA,
-    "type": lambda v: v == "conversa",
+    "type": lambda v: v == "conversation",
     "conversation_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
     "person_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
     "consent_ref": lambda v: v is None or (isinstance(v, str) and bool(CONSENT_REF.match(v))),  # optional, ignored
@@ -505,7 +499,7 @@ CONVERSATION_FIELDS = {
 }
 OCCURRENCE_FIELDS = {
     "schema": lambda v: v == CONSOLIDATED_SCHEMA,
-    "type": lambda v: v == "ocorrencia",
+    "type": lambda v: v == "occurrence",
     "conversation_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
     "person_id": lambda v: isinstance(v, str) and bool(HEX64.match(v)),
     "behavior": lambda v: isinstance(v, str) and bool(BEHAVIOR.match(v)),
@@ -549,10 +543,10 @@ def validate_consolidated(lines: list[dict]) -> list[str]:
         if not isinstance(l, dict):
             errors.append(f"linha {n}: não é um objeto")
             continue
-        fields_, required = (CONVERSATION_FIELDS, REQUIRED_CONVERSATION_FIELDS) if l.get("type") == "conversa" else \
-            (OCCURRENCE_FIELDS, REQUIRED_OCCURRENCE_FIELDS) if l.get("type") == "ocorrencia" else (None, None)
+        fields_, required = (CONVERSATION_FIELDS, REQUIRED_CONVERSATION_FIELDS) if l.get("type") == "conversation" else \
+            (OCCURRENCE_FIELDS, REQUIRED_OCCURRENCE_FIELDS) if l.get("type") == "occurrence" else (None, None)
         if fields_ is None:
-            errors.append(f"linha {n}: tipo deve ser conversa ou ocorrencia")
+            errors.append(f"linha {n}: tipo deve ser conversation ou occurrence")
             continue
         for k in l:
             if k in FORBIDDEN_FIELDS:
@@ -566,11 +560,11 @@ def validate_consolidated(lines: list[dict]) -> list[str]:
         for k, ok in fields_.items():
             if k in l and not ok(l[k]):
                 errors.append(f"linha {n}: `{k}` fora do formato")
-        if l.get("type") == "conversa" and isinstance(l.get("conversation_id"), str):
+        if l.get("type") == "conversation" and isinstance(l.get("conversation_id"), str):
             if l["conversation_id"] in conversations:
                 errors.append(f"linha {n}: conversa repetida")
             conversations[l["conversation_id"]] = l.get("person_id")
-        elif l.get("type") == "ocorrencia":
+        elif l.get("type") == "occurrence":
             occurrences.append((n, l))
     for n, l in occurrences:
         cid = l.get("conversation_id")

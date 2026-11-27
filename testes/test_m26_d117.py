@@ -37,17 +37,17 @@ CID = "b" * 64
 
 
 def conversa(dia="2026-11-20", **troca):
-    l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "conversa", "conversation_id": CID, "person_id": PID,
-         "consent_ref": "R117-2026-11-25", "surface": "cowork", "source_type": "conversa_pronta", "adapter": None,
-         "bep_context": "sim", "rung": 2, "events": 30, "triggered_dimensions": [CAT[0]["dimension"]],
+    l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "conversation", "conversation_id": CID, "person_id": PID,
+         "consent_ref": "R117-2026-11-25", "surface": "cowork", "source_type": "ready_conversation", "adapter": None,
+         "bep_context": "yes", "rung": 2, "events": 30, "triggered_dimensions": [CAT[0]["dimension"]],
          "judged_at": "2026-11-20T10:00:00Z", "day": dia, "catalog_version": CAT[0]["catalog_version"],
-         "judge_version": "pessoas-1.0", "judges": 1, "status": "julgada"}
+         "judge_version": "pessoas-1.0", "judges": 1, "status": "judged"}
     l.update(troca)
     return l
 
 
 def ocorrencia(n=1, veredito="true", **troca):
-    l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "ocorrencia", "conversation_id": CID, "person_id": PID,
+    l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "occurrence", "conversation_id": CID, "person_id": PID,
          "behavior": CAT[0]["name"], "dimension": CAT[0]["dimension"], "n": n, "verdict": veredito,
          "na_reason": "lacuna" if veredito == "na" else None,
          "clause_id": "modos-de-falha:1" if veredito == "false" else None, "ref": "E0003", "step": 2,
@@ -74,7 +74,7 @@ class Sintetico(unittest.TestCase):
         a, b = sintetico.generate(7, 20), sintetico.generate(7, 20)
         self.assertEqual(a, b)
         self.assertEqual(contrato.validate_consolidated(a), [])
-        ocs = [l for l in a if l["type"] == "ocorrencia"]
+        ocs = [l for l in a if l["type"] == "occurrence"]
         self.assertTrue(ocs)
         m = mascara.Mask()
         for o in ocs:
@@ -112,7 +112,7 @@ class Sintetico(unittest.TestCase):
         # os textos saem por hash, e não pelo random: sem eles, as linhas são as de antes da D117
         sem = [{k: v for k, v in l.items() if k not in ("evidence", "rationale")} for l in sintetico.generate(5, 3)]
         self.assertEqual(len(sem), len(sintetico.generate(5, 3)))
-        self.assertEqual(sum(l["type"] == "ocorrencia" for l in sem),
+        self.assertEqual(sum(l["type"] == "occurrence" for l in sem),
                          sum(1 for l in sintetico.generate(5, 3) if "evidence" in l))
 
 

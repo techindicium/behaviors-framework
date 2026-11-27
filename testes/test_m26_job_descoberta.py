@@ -55,7 +55,7 @@ class Base(unittest.TestCase):
         cid = td.hexa(f"conversa-{semente}")
         pasta = self.restrito / "conversas" / dia / pid
         pasta.mkdir(parents=True, exist_ok=True)
-        cab = {"schema": "conversation/2", "type": "cabecalho", "person_id": pid,
+        cab = {"schema": "conversation/2", "type": "header", "person_id": pid,
                "mask": {"version": "4", "applied": True, "types": [], "counts": {}}}
         (pasta / f"{cid}.jsonl").write_bytes(b"".join(json.dumps(l).encode("utf-8") + b"\n" for l in [cab] + evs))
         return cid

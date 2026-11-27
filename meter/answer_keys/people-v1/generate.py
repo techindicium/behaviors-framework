@@ -465,7 +465,7 @@ def build(case: dict) -> tuple[list[dict], dict[int, str]]:
 
     def ev(kind: str, **fields) -> str:
         n = len(events) + 1
-        e = {"id": f"E{n:04d}", "type": kind, "at": _at(n), "agent": fields.pop("agent", contract.CONDUCTOR),
+        e = {"id": f"E{n:04d}", "type": kind, "at": _at(n), "agent": fields.pop("agent", contract.ASSISTANT),
              "agent_id": fields.pop("agent_id", None), "shown": fields.pop("shown", False),
              "source": {"line": n, "uuid": None, "seq": n, "turn": n}}
         e.update(fields)
@@ -476,34 +476,34 @@ def build(case: dict) -> tuple[list[dict], dict[int, str]]:
     for i, t in enumerate(case["turns"]):
         k = t[0]
         if k in ("p", "w"):
-            event_of_turn[i] = ev("mensagem_pessoa", text=t[1], via="chat" if k == "p" else "widget", shown=True)
+            event_of_turn[i] = ev("person_message", text=t[1], via="chat" if k == "p" else "widget", shown=True)
         elif k == "attachment":
-            event_of_turn[i] = ev("mensagem_pessoa", text=t[1], via="chat", shown=True,
+            event_of_turn[i] = ev("person_message", text=t[1], via="chat", shown=True,
                                   attachments=[{"type": t[2], "count": 1}])
         elif k == "a":
-            event_of_turn[i] = ev("mensagem_condutor", text=t[1], shown=True, end_of_turn=True)
+            event_of_turn[i] = ev("assistant_message", text=t[1], shown=True, end_of_turn=True)
         elif k == "f":
             tid = f"tu-{i:02d}"
             summary = "; ".join(f"{a}: {v}" for a, v in t[2].items())
-            event_of_turn[i] = ev("ferramenta", tool=t[1], summary=summary, input=t[2], tool_use_id=tid)
-            ev("ferramenta_resultado", tool=t[1], tool_use_id=tid, text=t[3])
+            event_of_turn[i] = ev("tool_call", tool=t[1], summary=summary, input=t[2], tool_use_id=tid)
+            ev("tool_returned", tool=t[1], tool_use_id=tid, text=t[3])
         elif k == "ag":
             tid, aid = f"tu-{i:02d}", f"ag-{case['id']}-{i:02d}"
-            event_of_turn[i] = ev("ferramenta", tool="Agent", summary=f"subagent_type: {t[1]}; prompt: {t[2]}",
+            event_of_turn[i] = ev("tool_call", tool="Agent", summary=f"subagent_type: {t[1]}; prompt: {t[2]}",
                                   input={"subagent_type": t[1], "prompt": t[2]}, tool_use_id=tid)
-            ev("agente_inicio", agent=t[1], agent_id=aid, request_tool_use_id=tid)
-            ev("agente_fim", agent=t[1], agent_id=aid, request_tool_use_id=tid, summary=t[3], input_tokens=None,
+            ev("agent_start", agent=t[1], agent_id=aid, request_tool_use_id=tid)
+            ev("agent_end", agent=t[1], agent_id=aid, request_tool_use_id=tid, summary=t[3], input_tokens=None,
                output_tokens=None, cache_read_tokens=None, turns=None)
             subagents.append({"agent_id": aid, "agent": t[1], "request_tool_use_id": tid, "transcript": False})
         elif k == "s":
             event_of_turn[i] = ev("skill", summary=f"skill: {t[1]}", name=t[1], tool_use_id=f"tu-{i:02d}")
         else:
             raise ValueError(f"{case['id']}: turno desconhecido {k}")
-    header = {"schema": "conversation/1", "type": "cabecalho",
-              "key": {"claude_session": f"gabarito-{NAME}-{case['id']}", "surface": "sintetico",
+    header = {"schema": "conversation/1", "type": "header",
+              "key": {"claude_session": f"gabarito-{NAME}-{case['id']}", "surface": "synthetic",
                       "window": {"start": events[0]["at"], "end": events[-1]["at"]}, "source_level": "N2",
                       "judge_version": None, "catalog_version": None},
-              "origin": {"reader": "sintetico", "file": None, "reader_version": "1"},
+              "origin": {"reader": "synthetic", "file": None, "reader_version": "1"},
               "subagents": subagents, "missing": [], "gaps": [], "warnings": []}
     return [header] + events, event_of_turn
 
@@ -524,8 +524,8 @@ def generate() -> tuple[dict, dict[str, list[dict]]]:
     conversations, items = {}, []
     for case in CASES:
         c1, event_of_turn = build(case)
-        c2 = contract.convert_1_to_2(c1, {"bep": "nao", "rung": None, "surface": "sintetico",
-                                         "source": {"type": "sintetico", "adapter": "sintetico",
+        c2 = contract.convert_1_to_2(c1, {"bep": "no", "rung": None, "surface": "synthetic",
+                                         "source": {"type": "synthetic", "adapter": "synthetic",
                                                    "adapter_version": "1"}})
         conversations[case["id"]] = mask.mask_conversation(c2, names=NAMES)
         comp = comps[case["behavior"]]

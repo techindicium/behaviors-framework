@@ -4,7 +4,7 @@ A **Platform** piece: runs with no open session, with the company credential, th
 In order, and each part fails without hiding the other (the failure goes to the summary with its type only):
 1. `prepare`: creates the tables that do not exist (and fails on one of another owner, or of a previous version,
    without deleting);
-2. the catalog: the `behavior_catalog` rows of this version, on every run, as the `catalogo` source;
+2. the catalog: the `behavior_catalog` rows of this version, on every run, as the `catalog` source;
 3. **the roster** (part 2, with `roster`): the salt from the environment, the people in scope, the `person` rows
    (§6.1) and the deletion requests (the module has no consent). Whoever asked for deletion leaves the four individual
    tables, including previous runs, and the request stays in `deletion_log`, without whom it was for. Without a readable
@@ -14,7 +14,7 @@ In order, and each part fails without hiding the other (the failure goes to the 
 4. **collection** (part 4, with `sources` and the roster). Phase 3: with no `sources` given, the source comes from the
    configuration (`config["telemetry"]`: the telemetry adapter and, in the generic one, the mapping;
    `sources/config.py`), and the listing covers only the roster's identities. For each source,
-   `sources.interface.collect` over the window from its marker (`coleta:<NOME>`) to `closed_until` = `loaded_at`
+   `sources.interface.collect` over the window from its marker (`collection:<NAME>`) to `closed_until` = `loaded_at`
    − 24 hours. A conversation already judged with the same pair (`judge_version`, `catalog_version`) is skipped.
    `rejudge` does not skip and moves collection back to `window_days`, without the marker: what the source still
    keeps goes back to the judge, and a month with mixed versions comes out `mista` in the aggregates. Any adapter
@@ -25,14 +25,14 @@ In order, and each part fails without hiding the other (the failure goes to the 
    without error and counts what was left out. What remains goes, masked, to `<restrito>/conversas/<dia>/`, for the
    judge; **the sessionless judge** (phase 4, only with `model.mode: api`): the restricted conversations not yet in
    the table with the pair of versions go to `modelo_juiz` (the inline dossier, the JSON answer checked as in the
-   session, the second reading), up to `judge_token_budget`; the consolidated ones get in as the `juiz` source,
-   incremental, and the usage goes to cost, in the `juiz` stage. In `sessao` mode (the default), nothing changes: the
+   session, the second reading), up to `judge_token_budget`; the consolidated ones get in as the `judge` source,
+   incremental, and the usage goes to cost, in the `juiz` stage. In `session` mode (the default), nothing changes: the
    judge is the session's, and the load comes through `--manual`;
 6. the consolidated sources, each with a marker: the **synthetic** (`--synthetic S:P`), the **input** (`--input`,
    which replaces what it brought before, C1) and the **manual** (`--manual <pasta>`: the `person-consolidated/1` files
    that the orchestrator session exported, loaded through the same path as the input, but incremental: nothing goes).
    With a roster, only the conversation of someone in the roster gets in (the other goes to the rejected ones as
-   `fora_do_cadastro`), and the team comes from it. D115: the **practice** (`pratica`, `practice.py`), what the plugin
+   `not_in_roster`), and the team comes from it. D115: the **practice** (`practice`, `practice.py`), what the plugin
    published on the registry's practice branch, also incremental, with the marker at the tip commit; the project
    owner gets in through the roster or through the closed list of the test bridge, and without either nothing is
    read. D116 (2): with the roster and the restricted storage, the closing discovery from the same tip
@@ -98,13 +98,13 @@ from sources import config as config_source  # noqa: E402
 from sources import interface as sources_interface  # noqa: E402
 from sources import synthetic  # noqa: E402
 
-SOURCE_CATALOG = "catalogo"
-SOURCE_SYNTHETIC = "sintetico"
-SOURCE_INPUT = "entrada"
+SOURCE_CATALOG = "catalog"
+SOURCE_SYNTHETIC = "synthetic"
+SOURCE_INPUT = "input"
 SOURCE_MANUAL = "manual"
-SOURCE_PRACTICE = "pratica"
-SOURCE_JUDGE = "juiz"  # phase 4: what the sessionless judge judged in this load, incremental like the manual one
-COLLECTION_PREFIX = "coleta:"
+SOURCE_PRACTICE = "practice"
+SOURCE_JUDGE = "judge"  # phase 4: what the sessionless judge judged in this load, incremental like the manual one
+COLLECTION_PREFIX = "collection:"
 JUDGE_VERSION = "pessoas-1.0"  # that of the 1d engine (`people_judge.JUDGE_VERSION`)
 CLOSED_AFTER = dt.timedelta(hours=24)
 DEFAULTS = {"cap_per_person": 20, "conversation_budget": None, "window_days": 30,
@@ -119,7 +119,7 @@ DEFAULTS = {"cap_per_person": 20, "conversation_budget": None, "window_days": 30
            "discovery": None, "discovery_token_budget": None,
            # phase 3: where the telemetry is ({adapter, params, mapping}); null, no conversation source
            "telemetry": None,
-           # phase 4: the model through the company account (`model.check_config`: the `mode`, `sessao` or `api`,
+           # phase 4: the model through the company account (`model.check_config`: the `mode`, `session` or `api`,
            # the provider and its part, the credential variable, the judges and the judge budget)
            "model": None,
            # phase 5 (decision 4 of the repository prompt; D117, D118): the key for the individual texts, the excerpt
@@ -221,7 +221,7 @@ def _synthetic_discovery(destination, rows: list[dict], cfg: dict, loaded_at: st
 
 
 def _jsonl_rows(content: bytes) -> list:
-    """A line that is not JSON becomes None, and the check rejects it (`nao_e_objeto`); blank lines are removed
+    """A line that is not JSON becomes None, and the check rejects it (`not_an_object`); blank lines are removed
     first."""
     rows = []
     for l in content.decode("utf-8").splitlines():
@@ -413,7 +413,7 @@ def _collection_part(destination, sources, link, salt, config: dict, loaded_at: 
     closed_until = contract.utc_text(now - CLOSED_AFTER)
     summary, to_store = {}, []
     for source in sources:
-        name = COLLECTION_PREFIX + str(getattr(source, "NAME", "") or "sem_nome")
+        name = COLLECTION_PREFIX + str(getattr(source, "NAME", "") or "unnamed")
         # rejulgar moves collection back to the whole window, as in the first load (audit 0.12.2, pessoas-7): what the
         # source still keeps goes back to the judge; what it no longer keeps stays with the old version, and the
         # aggregate comes out `mista`
@@ -896,14 +896,14 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
            reread: bool = False, loaded_at: str | None = None, roster=None, sources=(), manual_dir=None,
            restricted=None, config: dict | None = None, rejudge: bool = False, salt=None, focus=None,
            prices=None, model_usage=None, model=None, practice=None, spent: dict | None = None) -> dict:
-    """The whole load. `pratica` (D115): {origem, contas?}, the origin of the practice branch (in the format of the
+    """The whole load. `practice` (D115): {origem, contas?}, the origin of the practice branch (in the format of the
     conduct `Origin`) and, without a roster, the closed list {conta: identidade}. Returns {fontes: {fonte: {marca,
     pulada, linhas, recusadas, motivos}}, pessoas, niveis: {situação: quantas}, custo, semantica: [tabelas]} and, when
     they run, `roster`, `coleta`, `descoberta`, `agregados`, `retention` and `failures` ({parte: tipo}). `prices` is
     the already checked `prices/1` (`monitoring.cost`), or None; `model_usage`, the `uso` from the run's
     `model.judge_dossiers`, or None with no model turned on; `modelo`, the `model.Model` of discovery's automatic
     mode (without it, the manual one). Phase 4: without `modelo`, the configuration's applies (`config.model`, in
-    `api` mode); and only in `api` mode does the judge run in the load (`_judge_part`, the `juiz` source)."""
+    `api` mode); and only in `api` mode does the judge run in the load (`_judge_part`, the `judge` source)."""
     dt.date.fromisoformat(as_of)  # an invalid date fails before any write
     if manual_dir and roster is None:  # B4 of 7a: the manual one brings real conversations; without a roster, nothing gets in
         raise ValueError("--manual exige o cadastro: sem ele, não há como saber quem está no escopo; nada foi lido")
@@ -938,7 +938,7 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
     cat = catalog.load(catalog_dir)
     version = cat[0]["catalog_version"]
     # the catalog goes in on every run, as its own source: it changes version without the input changing
-    destination.write(SOURCE_CATALOG, f"catalogo:{version}", loaded_at,
+    destination.write(SOURCE_CATALOG, f"catalog:{version}", loaded_at,
                    {"behavior_catalog": catalog.behavior_catalog_rows(catalog_dir)}, [])
     summary = {"sources": {}, "people": 0, "levels": {}, "semantics": []}
     failures: dict[str, str] = {}
@@ -974,7 +974,7 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
     if synthetic_spec:
         s, p, m = synthetic_parts(synthetic_spec)
         synthetic_rows = synthetic.generate(s, p, max_conversations=max_conversations_for_months(m), months=m)
-        mark = f"sintetico:{s}:{p}" if m is None else f"sintetico:{s}:{p}:{m}"
+        mark = f"synthetic:{s}:{p}" if m is None else f"synthetic:{s}:{p}:{m}"
         loads.append((SOURCE_SYNTHETIC, mark, synthetic_rows, True))
     if input_path:
         mark, rows = read_input(input_path)
@@ -1127,7 +1127,7 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
 # ------------------------------------------------------------------------------------------------ query
 
 def check_request(request) -> dict:
-    """The individual query request, complete: `person_id` (64 hex digits), `reason` (`contestacao_a_pedido`),
+    """The individual query request, complete: `person_id` (64 hex digits), `reason` (`dispute_on_request`),
     `request_ref`, `tables_read` (a list without repeats from `QUERY_TABLES`; goes to the log's `tables_read`
     column)
     and `reader_ref`. Anything missing, or anything extra, rejects without reading; the error carries no value."""

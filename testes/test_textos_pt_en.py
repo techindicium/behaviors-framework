@@ -92,8 +92,8 @@ class OPassoDoAdmin(unittest.TestCase):
 
     class Fonte(interface.Source):
         NAME = "duble"
-        TYPE = "telemetria"
-        FILTERS_BY_USER = "nao"
+        TYPE = "telemetry"
+        FILTERS_BY_USER = "no"
 
     def test_aceita_pt_e_en(self):
         for idioma in ("pt", "en"):

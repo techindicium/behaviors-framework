@@ -206,16 +206,16 @@ class Conduzida(unittest.TestCase):
         fora_degrau = next(d for d in range(1, 7) if d not in lista["guided_rungs"])
         fora_etapa = next((e for e in range(1, 7) if e not in descreve["guided_steps"]))
         casos = (
-            (aponta, "sim", 2, 3, False, "sem etapa conduzida no behavior"),
-            (aponta, "desconhecido", None, None, False, "sem etapa conduzida, nem no lado seguro"),
-            (descreve, "nao", 1, 3, False, "conversa sem o BEP"),
-            (descreve, "desconhecido", None, None, True, "lado seguro: BEP desconhecido"),
-            (descreve, "sim", None, 3, True, "lado seguro: sim sem etapa"),
-            (descreve, "sim", 1, None, True, "degraus todos: o degrau não importa"),
-            (descreve, "sim", fora_etapa, 3, False, "etapa fora da lista"),
-            (lista, "sim", etapa, degrau, True, "etapa e degrau na lista"),
-            (lista, "sim", etapa, fora_degrau, False, "degrau fora da lista"),
-            (lista, "sim", etapa, None, True, "lado seguro: sem degrau, com lista de degraus"),
+            (aponta, "yes", 2, 3, False, "sem etapa conduzida no behavior"),
+            (aponta, "unknown", None, None, False, "sem etapa conduzida, nem no lado seguro"),
+            (descreve, "no", 1, 3, False, "conversa sem o BEP"),
+            (descreve, "unknown", None, None, True, "lado seguro: BEP desconhecido"),
+            (descreve, "yes", None, 3, True, "lado seguro: sim sem etapa"),
+            (descreve, "yes", 1, None, True, "degraus todos: o degrau não importa"),
+            (descreve, "yes", fora_etapa, 3, False, "etapa fora da lista"),
+            (lista, "yes", etapa, degrau, True, "etapa e degrau na lista"),
+            (lista, "yes", etapa, fora_degrau, False, "degrau fora da lista"),
+            (lista, "yes", etapa, None, True, "lado seguro: sem degrau, com lista de degraus"),
         )
         for comp, bep, e, d, esperado, porque in casos:
             with self.subTest(porque):

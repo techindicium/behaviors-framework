@@ -19,7 +19,7 @@
   "mapping": null
  },
  "model": {
-  "mode": "sessao"
+  "mode": "session"
  },
  "roster": {
   "origin": "A_CONFIRMAR",

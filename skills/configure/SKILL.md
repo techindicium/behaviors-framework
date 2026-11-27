@@ -47,7 +47,7 @@ Read `references/telemetry.md` before this step.
 ### 4. The model
 
 The `model` section is the one the job reads:
-- `mode`: `sessao` (the default: the session of whoever operates reads the dossiers and writes the judgments) or `api` (the job calls the model through the company account, and the cost of each run goes to the cost table).
+- `mode`: `session` (the default: the session of whoever operates reads the dossiers and writes the judgments) or `api` (the job calls the model through the company account, and the cost of each run goes to the cost table).
 - In `api`: `provider` (the name of an adapter `platform/people/adapters/modelo_<provider>.py`), `credential_variable` (the **name** of the credential's environment variable), and the optional `judges`, `judge_token_budget`, `discovery_token_budget` (the discovery cap for the whole load; when it runs out, the round continues in the next load) and the adapter's own (`model`, `endpoint`...). The `credential_variable` cannot be a name that already exists in the job's environment (the practice token's, the system's, the platform's): the job refuses before reading the secret store. The credential stays in the secret store, stored by the admin in a separate terminal; the configuration keeps only the key name, in `platform.model_key`.
 
 ### 5. The roster of who is in scope

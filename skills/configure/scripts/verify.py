@@ -366,7 +366,7 @@ def for_job(config, base=None) -> dict:
                  "roster": files["roster"] or "", "telemetry": files["telemetry"] if collecting else "",
                  "local_list": local_list or "",
                  "model": files["model"] if api else "", "model_key": plat["model_key"] if api else "",
-                 "individual_texts": "sim" if config["individual_texts"] else "nao", "language": job["language"],
+                 "individual_texts": "yes" if config["individual_texts"] else "no", "language": job["language"],
                  "pause_status": config["job"]["pause_status"]}
     parameters = []
     for name in ("catalog", "schema", "secret_store", "salt_key", "forbidden_terms", "roster", "telemetry",
@@ -390,31 +390,31 @@ def for_job(config, base=None) -> dict:
 def demo_conversation() -> list[dict]:
     """A fictitious conversation, in `conversation/2`, unmasked: the person asks for a summary, the assistant delivers it
     and she asks for a check. The demo e-mail is in the text for the mask to replace."""
-    header = {"schema": contract.SCHEMA_1, "type": "cabecalho",
+    header = {"schema": contract.SCHEMA_1, "type": "header",
               "key": {"claude_session": DEMO_SESSION, "surface": "code", "source_level": "N2",
                       "window": {"start": "2026-11-02T10:00:00Z", "end": "2026-11-02T10:30:00Z"}},
               "subagents": [], "missing": [], "gaps": [], "warnings": []}
-    turns = [("mensagem_pessoa", "Monte o resumo semanal da planilha de pedidos e me mostre antes de mandar para "
+    turns = [("person_message", "Monte o resumo semanal da planilha de pedidos e me mostre antes de mandar para "
                                  f"{DEMO_IDENTITY}."),
-             ("mensagem_condutor", "Pronto: o resumo tem três linhas, com o total no fim. Quer que eu mande?"),
-             ("mensagem_pessoa", "Antes de mandar, confira o total da segunda linha contra a planilha.")]
+             ("assistant_message", "Pronto: o resumo tem três linhas, com o total no fim. Quer que eu mande?"),
+             ("person_message", "Antes de mandar, confira o total da segunda linha contra a planilha.")]
     events = []
     for n, (kind, text) in enumerate(turns, 1):
         ev = {"id": f"E{n:04d}", "type": kind, "at": f"2026-11-02T10:{n:02d}:00Z", "text": text}
-        if kind == "mensagem_pessoa":
+        if kind == "person_message":
             ev["via"] = "chat"
         events.append(ev)
     return contract.convert_1_to_2([header] + events, {
-        "bep": "nao", "rung": None, "surface": "code",
-        "source": {"type": "sintetico", "adapter": "sintetico", "adapter_version": "1"}})
+        "bep": "no", "rung": None, "surface": "code",
+        "source": {"type": "synthetic", "adapter": "synthetic", "adapter_version": "1"}})
 
 
 class DemoSource(interface.Source):
     """The demo source: a closed session of the demo person."""
 
     NAME = "demo"
-    TYPE = "sintetico"
-    FILTERS_BY_USER = "sim"
+    TYPE = "synthetic"
+    FILTERS_BY_USER = "yes"
 
     def list_sessions(self, window, identities):
         if DEMO_IDENTITY not in {i.lower() for i in identities}:

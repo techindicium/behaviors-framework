@@ -227,14 +227,14 @@ def sampled(conversation_id: str) -> bool:
 
 
 def turn_count(lines: list[dict]) -> int:
-    return sum(1 for ev in lines[1:] if isinstance(ev, dict) and ev.get("type") == "mensagem_pessoa")
+    return sum(1 for ev in lines[1:] if isinstance(ev, dict) and ev.get("type") == "person_message")
 
 
 def reads() -> frozenset:
     """The tools that only read, from the assistant profile (phase 3: no tool name in the core): those in
-    `leitura` that are not also for writing, delegation or sending (the same order as `people_judge.effect`)."""
+    `read` that are not also for writing, delegation or sending (the same order as `people_judge.effect`)."""
     f = contract.profile("assistant")["tools"]
-    return frozenset(f["leitura"]) - frozenset(f["gravacao"] + f["delegacao"] + f["envio"])
+    return frozenset(f["read"]) - frozenset(f["write"] + f["delegation"] + f["send"])
 
 
 def _read_path(ev: dict) -> str:
@@ -245,7 +245,7 @@ def _read_path(ev: dict) -> str:
                     if isinstance(entry.get(c), str) and entry[c]), None)
     if not isinstance(path, str):
         summary = ev.get("summary") if isinstance(ev.get("summary"), str) else ""
-        path = summary[len("arquivo: "):] if summary.startswith("arquivo: ") else ""
+        path = summary[len("file: "):] if summary.startswith("file: ") else ""
     return re.split(r"[\\/]", path.strip())[-1]
 
 
@@ -260,14 +260,14 @@ def person_texts(lines: list[dict]) -> list[str]:
         if not isinstance(ev, dict):
             continue
         kind = ev.get("type")
-        if kind == "mensagem_pessoa" and isinstance(ev.get("text"), str):
+        if kind == "person_message" and isinstance(ev.get("text"), str):
             texts.append(ev["text"])
             said.append(ev["text"].casefold())
-        elif kind == "ferramenta" and ev.get("tool") in read_only and not ev.get("agent_id"):
+        elif kind == "tool_call" and ev.get("tool") in read_only and not ev.get("agent_id"):
             name = _read_path(ev).casefold()
             if name and any(name in f for f in said):
                 requested.add(ev.get("tool_use_id"))
-        elif kind == "ferramenta_resultado" and ev.get("tool_use_id") in requested and isinstance(ev.get("text"), str):
+        elif kind == "tool_returned" and ev.get("tool_use_id") in requested and isinstance(ev.get("text"), str):
             texts.append(ev["text"])
     return texts
 

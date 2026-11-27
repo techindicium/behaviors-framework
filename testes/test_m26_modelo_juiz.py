@@ -52,7 +52,7 @@ PRECOS = {"schema": "prices/1", "version": 1, "valid_from": "2026-11-01", "orige
 
 def conversa_mascarada() -> list[dict]:
     c = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {
-        "bep": "sim", "rung": 2, "source": {"type": "telemetria", "adapter": "sintetico", "adapter_version": "1"}})
+        "bep": "yes", "rung": 2, "source": {"type": "telemetry", "adapter": "synthetic", "adapter_version": "1"}})
     return mascara.mask_conversation(c, names=[])
 
 
@@ -207,7 +207,7 @@ class JulgarConversa(Base):
     def test_as_linhas_da_pasta_sao_o_consolidado(self):
         self.julgar(Transporte())
         linhas = mj.rows_from_folder(self.P, PESSOA, "2026-11-30T09:00:00Z")
-        self.assertEqual(linhas[0]["type"], "conversa")
+        self.assertEqual(linhas[0]["type"], "conversation")
         self.assertEqual(linhas[0]["conversation_id"], CID)
         self.assertEqual(contrato.validate_consolidated(linhas), [])
         [o] = [l for l in linhas if l.get("behavior") == "pessoa-aponta-o-erro"]
@@ -222,7 +222,7 @@ class JulgarConversa(Base):
         self.assertFalse(list(self.P.rglob(jp.JUDGMENT_FILE)), "nada gravado")
         versao = catalogo.catalog_version()
         self.assertEqual(json.loads((self.P / mj.UNFINISHED_MARK).read_bytes()),
-                         {"situacao": "recusado", "versao_juiz": jp.JUDGE_VERSION, "versao_catalogo": versao})
+                         {"status": "recusado", "judge_version": jp.JUDGE_VERSION, "catalog_version": versao})
         self.assertTrue(mj.mark_is_valid(self.P, versao))
         self.assertFalse(mj.mark_is_valid(self.P, "versao-de-outro-catalogo"))
         self.assertIn(modelo_mod.SECOND_ROUND_NOTE, t.pedidos[1])

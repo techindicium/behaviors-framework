@@ -13,14 +13,14 @@ The superset of `conversation/1` (the conduct judge's contract, in `ferramentas/
 | Field | What it is |
 |---|---|
 | `schema` | `"conversation/2"` |
-| `type` | `"cabecalho"` |
-| `key` | the D53 key, as in `conversation/1`. `surface` is an open list: those of the assistant profile (by default, `code`, `cowork`, `chat`, `api`; "The profiles", below), plus `outra` (and `sintetico` only in tests) |
+| `type` | `"header"` |
+| `key` | the D53 key, as in `conversation/1`. `surface` is an open list: those of the assistant profile (by default, `code`, `cowork`, `chat`, `api`; "The profiles", below), plus `other` (and `synthetic` only in tests) |
 | `person_id` | the pseudonym, with 64 hexadecimal characters (`contract.person_id`), or null. It is null in the BEP session, because there nothing leaves the folder and the plugin does not compute a pseudonym |
 | `consent_ref` | optional and ignored: the module has no consent acceptance (2026-11-25). A consuming plugin (the BEP) may send its own; when it comes, only the format is checked (`R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` or `sintetico`), and nothing goes to the tables |
-| `source` | `{type, adapter, adapter_version}`. The `type` is `telemetria`, `conversa_pronta`, `vereditos_prontos` or `sintetico`. The tool name only appears in `adapter` |
-| `context` | `{bep, rung}`, and nothing else. `bep` is `sim`, `nao` or `desconhecido`; `rung` is an integer or null and comes from the project (the `degrau` of `sabatina.md`), never from the conversation. The step is not here: it goes in each event |
+| `source` | `{type, adapter, adapter_version}`. The `type` is `telemetry`, `ready_conversation`, `ready_verdicts` or `synthetic`. The tool name only appears in `adapter` |
+| `context` | `{bep, rung}`, and nothing else. `bep` is `yes`, `no` or `unknown`; `rung` is an integer or null and comes from the project (the `degrau` of `sabatina.md`), never from the conversation. The step is not here: it goes in each event |
 | `mask` | `{version, applied, types, counts}`. `applied: false` until it goes through `mask.py`. `counts` only has numbers per type (`credencial`, `email`, `usuario`, `caminho_usuario`, `documento`, `numero_longo`, `nome`; version `2` since the 7a feedback) |
-| `language` | `pt`, `en` or `outro`, detected by code in the person's messages (`contract.detect_language`) |
+| `language` | `pt`, `en` or `other`, detected by code in the person's messages (`contract.detect_language`) |
 | `subagents`, `missing`, `gaps`, `warnings` | the same as in `conversation/1` |
 
 The `origin` from `conversation/1` is removed; the origin reader moves to `source.adapter`.
@@ -57,10 +57,10 @@ organizations are compared without separators (round 2 of 7a, R2-1).
 ### Events
 
 The same types and fields as `conversation/1`, with four changes:
-- **`agent`:** `condutor` becomes `assistente`, and the subagent types stay as they are. In a conversation without the BEP, `condutor` would be misleading;
+- **`agent`:** the main agent is `assistant` in both contracts (`conversation/1` and `/2`), and the subagent types stay as they are;
 - **`step`, in every event:** from 1 to 6, or null. The rule is below;
-- **the new event `decisao_permissao`:** `{tool, decision, tool_use_id}`, with `decision` equal to `aceitou`, `recusou` or `automatica`. No source provides it today: without it, the failure mode that asks for approval comes out `na` (`nao_julgavel`);
-- **`mensagem_pessoa.attachments`:** a list of `{type, count}`, with type `documento`, `imagem`, `planilha` or `outro`. It never carries the content or the file name.
+- **the new event `permission_decision`:** `{tool, decision, tool_use_id}`, with `decision` equal to `accepted`, `rejected` or `automatic`. No source provides it today: without it, the failure mode that asks for approval comes out `na` (`nao_julgavel`);
+- **`person_message.attachments`:** a list of `{type, count}`, with type `document`, `image`, `spreadsheet` or `other`. It never carries the content or the file name.
 
 ### The step (D84)
 
@@ -78,12 +78,12 @@ Each event carries the step of **the last step skill of the consuming plugin cal
 
 - **What counts as a call:**
   - the `skill` event of the main assistant (`agent_id` null), with `name` `bep:<skill>` or just `<skill>`. In Code, the name comes with the prefix, as in the Skill tool; in Cowork, the name is A_CONFIRMAR;
-  - the `mensagem_pessoa` `via: chat` whose text starts with `/bep:<skill>`. It is the typed command, which in Code does not generate a `skill` event.
+  - the `person_message` `via: chat` whose text starts with `/bep:<skill>`. It is the typed command, which in Code does not generate a `skill` event.
 
   A skill with another prefix (`outro:planejar`) does not count.
 - **A skill called by a subagent does not change the step.** The subagent's events carry the main assistant's current step.
 - **Before the first step skill,** the event has no step.
-- **With `context.bep` other than `sim`,** no event has a step.
+- **With `context.bep` other than `yes`,** no event has a step.
 - **The safe side** (an event without a step counts as guided) belongs to the people judge, with the `catalog.is_guided` rule, and not to this contract.
 
 ## `person-judgment/1`: the JSON of a judge on a dossier
@@ -125,8 +125,8 @@ JSON Lines, one line per item, with two types. It comes out of `run.py export` (
 | `consent_ref` | optional and ignored (the module has no consent acceptance, 2026-11-25): null or, when a consuming plugin sends its own, `R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` or `sintetico`. It never goes to the tables. The `pessoa` table carries what comes from the roster (§6.1: `time_id`, `observada_desde`, `origem_cadastro`) |
 | `surface` | the list from `conversation/2` |
 | `source_type` | the list from `conversation/2` |
-| `adapter` | a `NAME` from `sources/` (`contract.ADAPTERS`: `arquivo`, `sintetico`, `telemetria`), or null (optional) |
-| `bep_context` | `sim`, `nao`, `desconhecido` |
+| `adapter` | a `NAME` from `sources/` (`contract.ADAPTERS`: `file`, `synthetic`, `telemetry`), or null (optional) |
+| `bep_context` | `yes`, `no`, `unknown` |
 | `rung` | integer from 1 up, or null |
 | `events` | integer |
 | `triggered_dimensions` | list without repetition of `delegar`, `descrever`, `verificar`, `responder` |
@@ -135,9 +135,9 @@ JSON Lines, one line per item, with two types. It comes out of `run.py export` (
 | `catalog_version` | 12 hexadecimal characters (`catalog.catalog_version`) |
 | `judge_version` | `<prefixo>-<versão>`, with the prefix from `contract.JUDGE_VERSION_PREFIXES` (`sintetico`, `pessoas`) and the numeric version (`pessoas-1.0`). 1d sets the engine's |
 | `judges` | `1` or `4` |
-| `status` | `julgada`, `nao_confiavel`, `erro` |
+| `status` | `judged`, `unreliable`, `error` |
 | `source_level` | `N0` to `N3` (optional) |
-| `language` | `pt`, `en`, `outro` (optional) |
+| `language` | `pt`, `en`, `other` (optional) |
 
 **Row `type: ocorrencia`**. The key is (`conversation_id`, `behavior`, `n`).
 
@@ -180,9 +180,9 @@ The JSON schema is `bep/esquemas/pratica/1.schema.json` (2a, slice 15). `project
 
 **Sustained missed opportunity only applies to a counted behavior** (N1 of 7a, orchestrator's decision). This **tightens the letter of §3.1 of the spec**, which did not require a sample: the sustained one only exists with the same minimum sample as the counted one (trigger in 3 conversations in `completa`, in 2 in `parcial`). An isolated `false`, of a behavior without a sample to count, does not bring the level down: case 3 of the spec, with V `false` in its only conversation, stays at 1.
 
-**Each load source replaces what it brought before** (C1 of 7a): `judged_conversation` keeps the source (`load_source`), and a conversation that no longer comes in the input leaves `judged_conversation`, `person_behavior_observation` and the observed level (the level of whoever lost a conversation is recalculated at `em`; its history, on the previous days, is removed). A person with no judged conversation leaves `person`. Removing a conversation or a person means sending the input without it. In the load, a repeated conversation is removed entirely (both lines, `conversa_repetida`), and an occurrence whose (behavior, dimension) pair is not in the catalog is rejected (`behavior_fora_do_catalogo`).
+**Each load source replaces what it brought before** (C1 of 7a): `judged_conversation` keeps the source (`load_source`), and a conversation that no longer comes in the input leaves `judged_conversation`, `person_behavior_observation` and the observed level (the level of whoever lost a conversation is recalculated at `em`; its history, on the previous days, is removed). A person with no judged conversation leaves `person`. Removing a conversation or a person means sending the input without it. In the load, a repeated conversation is removed entirely (both lines, `repeated_conversation`), and an occurrence whose (behavior, dimension) pair is not in the catalog is rejected (`behavior_not_in_catalog`).
 
-**The load sources** (`load_source`): `sintetico` and `entrada` replace; `manual` (the consolidated file the session exported), `pratica` (D115) and `juiz` (phase 4: what the sessionless judge judged in the load itself, with `model.mode: api`) are incremental, and a version pair already loaded does not come back. The row from the `juiz` source is the same `person-consolidated/1` as the session export (`model_judge.rows_from_folder`), with `julgado_em` at the load time.
+**The load sources** (`load_source`): `synthetic` and `input` replace; `manual` (the consolidated file the session exported), `practice` (D115) and `judge` (phase 4: what the sessionless judge judged in the load itself, with `model.mode: api`) are incremental, and a version pair already loaded does not come back. The row from the `judge` source is the same `person-consolidated/1` as the session export (`model_judge.rows_from_folder`), with `julgado_em` at the load time.
 
 ## `person-portrait/1`: a person's portrait
 
@@ -334,7 +334,7 @@ A JSON; a new destination is a new mapping, with no code. Paths are strings with
 | `origin` | `{folder, files}`: the folder (or the adapter's `folder` parameter) and the file pattern, relative to it (default `*.jsonl`, without `..`). `.jsonl` and `.ndjson` are one object per line; `.json`, a single value or one object per line |
 | `list` | optional: the path of the event list inside each object |
 | `fields` | `session`, `person` (a path or a list; the first one present applies) and `time`, required; **one** of `role` (with `roles`) or `event` (the event name as Claude's telemetry states it); optional `text`, `tool`, `input`, `output`, `success`, `sequence`, `surface`, `attributes` (an object passed through whole) and `extras` (`{attribute: path}`) |
-| `roles` | with `fields.role`: `{pessoa: [...], ia: [...], ferramenta: [...]}`, the field values in each role (these role names are values and stay). The same value in two roles is rejected; a value outside becomes `outro`, which the core counts and leaves out |
+| `roles` | with `fields.role`: `{person: [...], ai: [...], tool: [...]}`, the field values in each role. The same value in two roles is rejected; a value outside becomes `other`, which the core counts and leaves out |
 | `time` | `iso` (default), `unix_s`, `unix_ms` or `unix_ns` |
 | `surface` | `{fixed: <surface>}` or `{values: {<field value>: <surface>}}` (the latter requires `fields.surface`) |
 
@@ -366,13 +366,13 @@ The core has no tool name, product surface name or plugin name. They come from t
 
 | Key | What it is |
 |---|---|
-| `surfaces` | the assistant's surfaces; the core adds `outra` and `sintetico` |
-| `tools` | `{leitura, gravacao, envio, delegacao}`, each the list of names. The effect is checked in this order: write, delegation, send, read; a name outside all of them is `execucao` (when in doubt, it has an effect) |
+| `surfaces` | the assistant's surfaces; the core adds `other` and `synthetic` |
+| `tools` | `{read, write, send, delegation}`, each the list of names. The effect is checked in this order: write, delegation, send, read; a name outside all of them is `execution` (when in doubt, it has an effect) |
 | `send_by_name` | `{prefix, contains}`: a tool with the prefix and one of the words in its name is a send |
 | `fields` | `{file, content}`: the fields of the tool input with the file name and with what it writes or sends |
 | `content_options` | optional: `{person_text, assistant_text}`, each `{superfície do perfil: [opção]}`, what to turn on in the assistant's telemetry for the text to come (the text probe reads from here), plus a `description` with the sources |
 
-Who reads the assistant profile, besides `contrato` and `juiz_pessoas`: `judge_common._teto` (the `delegacao`: the request to the subagent goes with the message cap), `descoberta` (the tools that only read, `leitura` minus the write, delegation and send ones, and the `fields.file`: the result of reading a file the person named counts as theirs), the text probe (`content_options`) and the synthetic source (a surface outside the profile comes out `outra`). A guard (`test_m26_perfis.Guarda`) rejects profile names in every `.py` of the module outside `adapters/`, with the listed exceptions and the reason for each.
+Who reads the assistant profile, besides `contrato` and `juiz_pessoas`: `judge_common._teto` (the `delegation`: the request to the subagent goes with the message cap), `descoberta` (the tools that only read, `read` minus the write, delegation and send ones, and the `fields.file`: the result of reading a file the person named counts as theirs), the text probe (`content_options`) and the synthetic source (a surface outside the profile comes out `other`). A guard (`test_m26_perfis.Guarda`) rejects profile names in every `.py` of the module outside `adapters/`, with the listed exceptions and the reason for each.
 
 **`consumer-profile/1`** (`profiles/consumer.json`, the BEP's):
 

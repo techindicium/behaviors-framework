@@ -40,8 +40,8 @@ CONSUMIDOR = json.loads((PESSOAS / "profiles" / "consumer.json").read_bytes().de
 
 def outro_assistente(**troca):
     return {"schema": "assistant-profile/1", "surfaces": ["terminal"],
-            "tools": {"leitura": ["abrir"], "gravacao": ["salvar"], "envio": ["mandar"],
-                            "delegacao": ["chamar_ajudante"]},
+            "tools": {"read": ["abrir"], "write": ["salvar"], "send": ["mandar"],
+                            "delegation": ["chamar_ajudante"]},
             "send_by_name": {"prefix": "ext.", "contains": ["publica"]},
             "fields": {"file": ["alvo"], "content": ["corpo"]}, **troca}
 
@@ -58,7 +58,7 @@ class ComPerfis(unittest.TestCase):
 
 class OsPadrao(ComPerfis):
     def test_os_valores_de_antes(self):
-        self.assertEqual(contrato.surfaces(), ("code", "cowork", "chat", "api", "outra", "sintetico"))
+        self.assertEqual(contrato.surfaces(), ("code", "cowork", "chat", "api", "other", "synthetic"))
         self.assertEqual(contrato.profile("consumer")["steps"], {"iniciar": 1, "entender": 2, "sabatina": 3, "planejar": 3,
                                                    "construir": 4, "validar": 5, "publicar": 6})
         self.assertEqual((contrato.profile("consumer")["resume_skill"], contrato.consumer_prefix()), ("retomar", "bep:"))
@@ -68,18 +68,18 @@ class OsPadrao(ComPerfis):
         self.assertEqual(juiz_pessoas.CAMPOS_DE_ARQUIVO, ("file_path", "notebook_path", "path"))
 
     def test_o_efeito_de_antes(self):
-        casos = {"Write": "gravacao", "Agent": "delegacao", "WebFetch": "envio", "SendMessage": "envio",
-                 "mcp__board__create_item": "envio", "mcp__board__list_items": "execucao", "Read": "leitura",
-                 "Bash": "execucao", "desconhecida": "execucao"}
+        casos = {"Write": "write", "Agent": "delegation", "WebFetch": "send", "SendMessage": "send",
+                 "mcp__board__create_item": "send", "mcp__board__list_items": "execution", "Read": "read",
+                 "Bash": "execution", "desconhecida": "execution"}
         self.assertEqual({f: juiz_pessoas.effect(f) for f in casos}, casos)
 
     def test_as_etapas_de_antes(self):
         self.assertEqual([contrato.skill_step(n) for n in ("bep:planejar", "validar", "bep:retomar", "outro:x",
                                                                 "bep:nada")], [3, 5, "retomar", None, None])
-        eventos = [{"type": "mensagem_pessoa", "via": "chat", "text": "/bep:entender"},
+        eventos = [{"type": "person_message", "via": "chat", "text": "/bep:entender"},
                    {"type": "skill", "name": "bep:construir"}, {"type": "skill", "name": "bep:retomar"},
-                   {"type": "mensagem_condutor", "text": "ok"}]
-        contrato.mark_steps(eventos, "sim")
+                   {"type": "assistant_message", "text": "ok"}]
+        contrato.mark_steps(eventos, "yes")
         self.assertEqual([e["step"] for e in eventos], [2, 4, None, None])
 
     def test_o_nome_desconhecido_nao_existe(self):
@@ -92,29 +92,29 @@ class OsPadrao(ComPerfis):
 class OutrosPerfis(ComPerfis):
     def test_outro_assistente(self):
         contrato.use_profiles(assistant=outro_assistente())
-        self.assertEqual(contrato.surfaces(), ("terminal", "outra", "sintetico"))
-        casos = {"salvar": "gravacao", "chamar_ajudante": "delegacao", "mandar": "envio", "ext.publica_nota": "envio",
-                 "abrir": "leitura", "Write": "execucao"}
+        self.assertEqual(contrato.surfaces(), ("terminal", "other", "synthetic"))
+        casos = {"salvar": "write", "chamar_ajudante": "delegation", "mandar": "send", "ext.publica_nota": "send",
+                 "abrir": "read", "Write": "execution"}
         self.assertEqual({f: juiz_pessoas.effect(f) for f in casos}, casos)
         self.assertEqual(juiz_pessoas._file_of({"alvo": "/x/y/nota.txt", "file_path": "z.txt"}), "nota.txt")
-        self.assertEqual(juiz_pessoas.pre_filter([{"type": "ferramenta", "tool": "abrir"}])["responder"], False)
-        self.assertEqual(juiz_pessoas.pre_filter([{"type": "ferramenta", "tool": "salvar"}])["responder"], True)
+        self.assertEqual(juiz_pessoas.pre_filter([{"type": "tool_call", "tool": "abrir"}])["responder"], False)
+        self.assertEqual(juiz_pessoas.pre_filter([{"type": "tool_call", "tool": "salvar"}])["responder"], True)
 
     def test_a_delegacao_do_perfil_vale_no_teto_do_juiz(self):
         """Crítica da fase 3: o pedido ao ajudante vai quase inteiro (o teto da fala), pelo perfil."""
-        pedido = {"tipo": "ferramenta", "ferramenta": "chamar_ajudante"}
+        pedido = {"tipo": "tool_call", "ferramenta": "chamar_ajudante"}
         self.assertEqual(juiz_comum._cap(pedido), juiz_comum.TOOL_CAP)  # o padrão não conhece o nome
         contrato.use_profiles(assistant=outro_assistente())
         self.assertEqual(juiz_comum._cap(pedido), juiz_comum.MESSAGE_CAP)
-        self.assertEqual(juiz_comum._cap({"tipo": "ferramenta", "ferramenta": "Agent"}), juiz_comum.TOOL_CAP)
+        self.assertEqual(juiz_comum._cap({"tipo": "tool_call", "ferramenta": "Agent"}), juiz_comum.TOOL_CAP)
 
     def test_a_leitura_do_perfil_vale_na_descoberta(self):
         """Crítica da fase 3: o arquivo que a pessoa pediu para ler conta como dela, pela leitura e pelo campo de
         arquivo do perfil."""
         linhas = [{"schema": "conversation/2"},
-                  {"type": "mensagem_pessoa", "text": "leia o notas.txt"},
-                  {"type": "ferramenta", "tool": "abrir", "tool_use_id": "t1", "input": {"alvo": "/x/notas.txt"}},
-                  {"type": "ferramenta_resultado", "tool_use_id": "t1", "text": "conteúdo [email]"}]
+                  {"type": "person_message", "text": "leia o notas.txt"},
+                  {"type": "tool_call", "tool": "abrir", "tool_use_id": "t1", "input": {"alvo": "/x/notas.txt"}},
+                  {"type": "tool_returned", "tool_use_id": "t1", "text": "conteúdo [email]"}]
         self.assertEqual(descoberta.person_texts(linhas), ["leia o notas.txt"])
         contrato.use_profiles(assistant=outro_assistente())
         self.assertEqual(descoberta.person_texts(linhas), ["leia o notas.txt", "conteúdo [email]"])
@@ -125,19 +125,19 @@ class OutrosPerfis(ComPerfis):
 
     def test_a_leitura_padrao_e_a_de_antes(self):
         linhas = [{"schema": "conversation/2"},
-                  {"type": "mensagem_pessoa", "text": "leia o notas.txt"},
-                  {"type": "ferramenta", "tool": "Read", "tool_use_id": "t1",
+                  {"type": "person_message", "text": "leia o notas.txt"},
+                  {"type": "tool_call", "tool": "Read", "tool_use_id": "t1",
                    "input": {"file_path": "/x/notas.txt"}},
-                  {"type": "ferramenta_resultado", "tool_use_id": "t1", "text": "conteúdo"},
-                  {"type": "ferramenta", "tool": "Agent", "tool_use_id": "t2", "input": {"path": "notas.txt"}},
-                  {"type": "ferramenta_resultado", "tool_use_id": "t2", "text": "do subagente"}]
+                  {"type": "tool_returned", "tool_use_id": "t1", "text": "conteúdo"},
+                  {"type": "tool_call", "tool": "Agent", "tool_use_id": "t2", "input": {"path": "notas.txt"}},
+                  {"type": "tool_returned", "tool_use_id": "t2", "text": "do subagente"}]
         self.assertEqual(descoberta.person_texts(linhas), ["leia o notas.txt", "conteúdo"])
         self.assertIn("Read", descoberta.reads())
         self.assertFalse({"Agent", "Task", "WebFetch"} & descoberta.reads())
 
     def test_a_superficie_do_assistente_vale_no_contrato(self):
         contrato.use_profiles(assistant=outro_assistente())
-        cab = {"schema": "conversation/2", "type": "cabecalho", "key": {"surface": "code"}}
+        cab = {"schema": "conversation/2", "type": "header", "key": {"surface": "code"}}
         self.assertIn("cabeçalho: chave.superficie fora da lista", contrato.validate_conversation([cab]))
         cab["key"]["surface"] = "terminal"
         self.assertNotIn("cabeçalho: chave.superficie fora da lista", contrato.validate_conversation([cab]))
@@ -146,17 +146,17 @@ class OutrosPerfis(ComPerfis):
         contrato.use_profiles(consumer=outro_consumidor())
         self.assertEqual([contrato.skill_step(n) for n in ("guia:fazer", "comecar", "guia:voltar", "bep:planejar")],
                          [4, 1, "voltar", None])
-        eventos = [{"type": "mensagem_pessoa", "via": "chat", "text": "/guia:comecar"},
-                   {"type": "mensagem_pessoa", "via": "chat", "text": "/bep:construir"},
+        eventos = [{"type": "person_message", "via": "chat", "text": "/guia:comecar"},
+                   {"type": "person_message", "via": "chat", "text": "/bep:construir"},
                    {"type": "skill", "name": "guia:voltar"}]
-        contrato.mark_steps(eventos, "sim")
+        contrato.mark_steps(eventos, "yes")
         self.assertEqual([e["step"] for e in eventos], [1, 1, None])
 
     def test_sem_consumidor_nenhuma_etapa(self):
         contrato.use_profiles(consumer=False)
         eventos = [{"type": "skill", "name": "bep:planejar"},
-                   {"type": "mensagem_pessoa", "via": "chat", "text": "/bep:construir"}]
-        contrato.mark_steps(eventos, "sim")
+                   {"type": "person_message", "via": "chat", "text": "/bep:construir"}]
+        contrato.mark_steps(eventos, "yes")
         self.assertEqual([e["step"] for e in eventos], [None, None])
         self.assertIsNone(contrato.skill_step("bep:planejar"))
         self.assertIsNone(contrato.consumer_prefix())
@@ -172,14 +172,14 @@ class OutrosPerfis(ComPerfis):
         contrato.use_profiles(assistant=outro_assistente(), consumer=False)
         contrato.default_profiles()
         self.assertEqual(contrato.skill_step("bep:planejar"), 3)
-        self.assertEqual(juiz_pessoas.effect("Write"), "gravacao")
+        self.assertEqual(juiz_pessoas.effect("Write"), "write")
 
 
 class Recusados(ComPerfis):
     def test_fora_do_formato(self):
         ruins = {
             "assistant": [{}, outro_assistente(schema="x"), outro_assistente(surfaces=[]),
-                           outro_assistente(surfaces=["outra"]), outro_assistente(tools={"leitura": []}),
+                           outro_assistente(surfaces=["other"]), outro_assistente(tools={"read": []}),
                            outro_assistente(fields=[]), outro_assistente(send_by_name={"contains": []}),
                            outro_assistente(content_options={"person_text": {"code": ["x"]}}),
                            outro_assistente(content_options={"outro_lado": {}}),
@@ -242,7 +242,7 @@ class Copia(unittest.TestCase):
             return r.stdout.decode("utf-8").strip()
 
     def test_a_copia_com_perfis_anda(self):
-        self.assertEqual(self.rodar(True), "gravacao 3 6")
+        self.assertEqual(self.rodar(True), "write 3 6")
 
     def test_a_copia_sem_perfis_diz_o_arquivo(self):
         saida = self.rodar(False)

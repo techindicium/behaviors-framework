@@ -266,8 +266,8 @@ class Job(tr.Base):
         cad = tr.Cadastro(*(tr.pessoa(p, outras=[c], desde="2026-11-21T08:00:00Z" if i == 0 else None)
                             for i, (p, c) in enumerate(zip(PESSOAS, CONTAS))))
         r = self.rodar(cadastro=cad)
-        self.assertEqual((r["closing"]["stored"], r["closing"]["reasons"]), (2, {"antes_do_inicio": 1}))
-        self.assertEqual(r["sources"]["pratica"]["reasons"], {"antes_do_inicio": 1})
+        self.assertEqual((r["closing"]["stored"], r["closing"]["reasons"]), (2, {"before_start": 1}))
+        self.assertEqual(r["sources"]["practice"]["reasons"], {"before_start": 1})
         self.assertEqual({e["person_id"] for e in d.read_closing(self.rodada())}, set(self.pids[1:]))
 
     def test_sem_cadastro_o_fecho_nao_e_guardado(self):

@@ -329,12 +329,12 @@ class AdaptadorDaPlataformaDeDados(Base):
 
 
 class Configuracao(Base):
-    """Fase 4: a chave `modo` escolhe `api` ou `sessao`; o provedor é o nome do adaptador; a credencial só pelo nome da
+    """Fase 4: a chave `modo` escolhe `api` ou `session`; o provedor é o nome do adaptador; a credencial só pelo nome da
     variável; os erros vêm do arquivo de textos, sem o valor."""
 
     def test_o_padrao_e_a_sessao(self):
         self.assertIsNone(modelo.connect(None))
-        self.assertIsNone(modelo.connect({"mode": "sessao"}))
+        self.assertIsNone(modelo.connect({"mode": "session"}))
         self.assertEqual(modelo.check_config({})["judges"], 1)
 
     def test_api_liga_o_adaptador_do_provedor(self):
@@ -360,8 +360,8 @@ class Configuracao(Base):
             self.assertEqual(str(e.exception), modelo.text(chave))
 
     def test_os_textos_caem_no_portugues(self):
-        self.assertEqual(modelo.text("model.config.mode", "en"), "model.mode: api or sessao")
-        self.assertEqual(modelo.text("model.config.mode"), "model.mode: api ou sessao")
+        self.assertEqual(modelo.text("model.config.mode", "en"), "model.mode: api or session")
+        self.assertEqual(modelo.text("model.config.mode"), "model.mode: api ou session")
         with self.assertRaises(KeyError):
             modelo.text("modelo.nao_existe")
 

@@ -13,7 +13,7 @@ accumulated and suppressed.
 - **The published month:** comes out after the month closes, with the grace period (X2, default 7 days), and from then
   on does not change (the file keeps `published_at` and no `person_id`). One `contagem` row (the conversations that
   went to the judge and those left out by the cap and by the budget) and one per stage × model, from the summary of
-  `model.judge_dossiers`. Without usage (model not turned on), the `sem_uso` row, with `modelo = desconhecido`.
+  `model.judge_dossiers`. Without usage (model not turned on), the `no_usage` row, with `modelo = desconhecido`.
   **With fewer than 5 people in the month, everything comes out suppressed, including the count.**
 - No row carries cost per conversation, per day, per dimension or per person.
 - The table's columns are in English (product decision, 2026-11-25): the cost columns are those of
@@ -32,7 +32,7 @@ if str(_PLATFORM) not in sys.path:
 
 from monitoring import cost as pricing  # noqa: E402
 
-MODEL, NO_USAGE, COUNT = "modelo", "sem_uso", "contagem"
+MODEL, NO_USAGE, COUNT = "modelo", "no_usage", "contagem"
 UNKNOWN, NONE = "desconhecido", "nenhum"
 STAGE_COLLECTION, STAGE_JUDGE = "coleta", "juiz"
 COUNTS = ("conversations", "over_cap", "over_budget")

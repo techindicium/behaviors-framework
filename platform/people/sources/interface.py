@@ -4,8 +4,8 @@ One adapter per source, each in a file in this folder, with an `Adapter(Source)`
 in the adapter file (D4). Each adapter declares three constants, checked by `check_adapter`:
 - `NAME`: the adapter name (lowercase letters, digits and `_`);
 - `TYPE`: one of `TYPES`;
-- `FILTERS_BY_USER`: `"sim"` (the source lists only the sessions of the given identities) or `"nao"` (it delivers
-  everyone's text). With `"nao"`, the source only turns on if the configuration has, for it, the admin step with the
+- `FILTERS_BY_USER`: `"yes"` (the source lists only the sessions of the given identities) or `"no"` (it delivers
+  everyone's text). With `"no"`, the source only turns on if the configuration has, for it, the admin step with the
   phrase `ADMIN_STEP`.
 
 **The order that protects whoever is out of scope (`collect`):**
@@ -13,17 +13,17 @@ in the adapter file (D4). Each adapter declares three constants, checked by `che
    and lists their sessions;
 2. each session goes in only once, even when listed by more than one identity of the person; listed with different
    owners, it is left without identity. A session without identity stays out and is counted, with no value; one with
-   an identity outside the list is discarded without counting anything (with `"nao"`) or brings the collection down
-   (with `"sim"`: it is a breach of the adapter contract);
+   an identity outside the list is discarded without counting anything (with `"no"`) or brings the collection down
+   (with `"yes"`: it is a breach of the adapter contract);
 3. with the start of the person's observation (`IdentityLink.since`, when the registry gives it), a session that starts
    before it (both in UTC) is discarded with no fetch and no count (§5.2), and one that comes with no readable start
-   stays out with no fetch, with the reason `data_ilegivel`. Without `since`, there is no cutoff;
+   stays out with no fetch, with the reason `unreadable_date`. Without `since`, there is no cutoff;
 4. an open conversation (ends after `closed_until`, or has no end) stays out and is counted;
 5. only then does the core compute `person_id` and `conversation_id` (the adapter never computes a pseudonym) and fetch
    the text. Before the mask, with `since`, the `key.window.start` of the fetched header is checked against it
-   again: before it, the conversation stays out with the reason `antes_do_inicio`; with no readable start, with
-   `data_ilegivel`. If the header states the owner and it is not the person from the listing, it stays out with
-   `identidade_diferente`. Then it masks and, with the list of forbidden values, checks; with leftovers, it stays out.
+   again: before it, the conversation stays out with the reason `before_start`; with no readable start, with
+   `unreadable_date`. If the header states the owner and it is not the person from the listing, it stays out with
+   `different_identity`. Then it masks and, with the list of forbidden values, checks; with leftovers, it stays out.
 
 No error message and no summary carries an identity, a session or text. The adapter error propagates as it came.
 """
@@ -40,8 +40,8 @@ if str(_PEOPLE) not in sys.path:
 
 import texts  # noqa: E402
 
-TYPES = ("conversa_pronta", "telemetria", "vereditos_prontos", "sintetico")
-FILTERS = ("sim", "nao")
+TYPES = ("ready_conversation", "telemetry", "ready_verdicts", "synthetic")
+FILTERS = ("yes", "no")
 # the admin's phrase comes from `texts/<language>.json` (`sources.admin_step`): the configuration may carry the
 # Portuguese one or the English one, byte for byte
 ADMIN_STEP = texts.text("sources.admin_step")
@@ -82,10 +82,10 @@ def check_adapter(source) -> None:
 
 
 def enable(source, config: dict | None) -> None:
-    """Checks the adapter and, with `"nao"`, the admin step: `config["sources"][NAME]["admin_step"]` with the exact
+    """Checks the adapter and, with `"no"`, the admin step: `config["sources"][NAME]["admin_step"]` with the exact
     phrase, in Portuguese or in English (`ADMIN_STEPS`). Without it, the source does not turn on."""
     check_adapter(source)
-    if source.FILTERS_BY_USER == "sim":
+    if source.FILTERS_BY_USER == "yes":
         return
     source_config = (((config or {}).get("sources") or {}).get(source.NAME) or {})
     if not isinstance(source_config, dict) or source_config.get("admin_step") not in ADMIN_STEPS:
@@ -99,15 +99,15 @@ def _is_open(end, closed_until: str) -> bool:
 
 def _before_start(start, since) -> str | None:
     """None without `since` (no cutoff), or if the start is at `since` or later, both in UTC (P6: by instant, not by
-    day). Otherwise, the reason: `data_ilegivel` (no start, or outside the format: the end does not say when the
-    conversation started; F1-b) or `antes_do_inicio`."""
+    day). Otherwise, the reason: `unreadable_date` (no start, or outside the format: the end does not say when the
+    conversation started; F1-b) or `before_start`."""
     import contract
     if since is None:
         return None
     begin, cutoff = contract.utc_instant(start), contract.utc_instant(since)
     if begin is None or cutoff is None:
-        return "data_ilegivel"
-    return "antes_do_inicio" if begin < cutoff else None
+        return "unreadable_date"
+    return "before_start" if begin < cutoff else None
 
 
 def _header_start(lines):
@@ -175,7 +175,7 @@ def collect(source, window: dict | None, identity_link, salt, config: dict | Non
         if not isinstance(s, dict) or not isinstance(s.get("session"), str) or not s["session"].strip():
             raise SourceRejected("o adaptador listou uma sessão fora do formato")
         identity = s.get("identity")
-        if source.FILTERS_BY_USER == "sim" and isinstance(identity, str) and identity.strip() \
+        if source.FILTERS_BY_USER == "yes" and isinstance(identity, str) and identity.strip() \
                 and identity_link.canonical(identity) is None:
             raise SourceRejected("o adaptador diz que filtra por usuário e listou uma sessão de quem não está na "
                                 "lista: a coleta para")
@@ -185,14 +185,14 @@ def collect(source, window: dict | None, identity_link, salt, config: dict | Non
         identity = s.get("identity")
         if not isinstance(identity, str) or not identity.strip():
             summary["no_identity"] += 1
-            summary["rejected"].append({"line": position, "reason": "sem_identidade"})
+            summary["rejected"].append({"line": position, "reason": "no_identity"})
             continue
         canonical = identity_link.canonical(identity)
         if canonical is None:
-            continue  # whoever is outside the registry (only in a `nao` source): no count, no pseudonym, no fetch
+            continue  # whoever is outside the registry (only in a `no` source): no count, no pseudonym, no fetch
         since = identity_link.since(canonical)
         reason = _before_start(s.get("start"), since)
-        if reason == "antes_do_inicio":
+        if reason == "before_start":
             continue  # F1: a conversation from before the start of the observation is out of scope; not even counted
         if reason:  # no readable start: out, no fetch, counted with no value
             summary["rejected"].append({"line": position, "reason": reason})
@@ -210,7 +210,7 @@ def collect(source, window: dict | None, identity_link, salt, config: dict | Non
             summary["rejected"].append({"line": position, "reason": reason})
             continue
         if not _owner_matches(raw, identity_link, canonical):
-            summary["rejected"].append({"line": position, "reason": "identidade_diferente"})
+            summary["rejected"].append({"line": position, "reason": "different_identity"})
             continue
         lines = mask.mask_conversation(raw, names)
         if forbidden and mask.check(lines, forbidden):

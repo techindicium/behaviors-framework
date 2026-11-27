@@ -40,7 +40,7 @@ VAIDADES = ("conversas", "mensagens", "tokens", "licenca", "ativos", "usa_ia", "
 
 
 def individuais(semente=7, pessoas=60) -> dict:
-    return tp.load_rows(sintetico.generate(semente, pessoas, max_conversations=30), AGORA, CAT_MEDIDO, "sintetico")[0]
+    return tp.load_rows(sintetico.generate(semente, pessoas, max_conversations=30), AGORA, CAT_MEDIDO, "synthetic")[0]
 
 
 def tabelas(cat=CAT_MEDIDO) -> dict:

@@ -51,15 +51,15 @@
     },
     "roster_origin": {
      "description": {
-      "pt": "De onde veio a pessoa: o cadastro da Instalação (instalacao), o cadastro que um plugin consumidor entrega (bep) ou as fontes da fase 1 (sintetico, teste_r2). Só a pessoa das fontes da fase 1 sai quando fica sem conversa julgada.",
+      "pt": "De onde veio a pessoa: o cadastro da Instalação (installation), o cadastro que um plugin consumidor entrega (bep) ou as fontes da fase 1 (synthetic, test_r2). Só a pessoa das fontes da fase 1 sai quando fica sem conversa julgada.",
       "en": null
      },
      "format": "texto",
      "values": [
-      "instalacao",
+      "installation",
       "bep",
-      "sintetico",
-      "teste_r2"
+      "synthetic",
+      "test_r2"
      ],
      "derived_from": "a carga"
     },
@@ -143,10 +143,10 @@
      },
      "format": "texto",
      "values": [
-      "telemetria",
-      "conversa_pronta",
-      "vereditos_prontos",
-      "sintetico"
+      "telemetry",
+      "ready_conversation",
+      "ready_verdicts",
+      "synthetic"
      ],
      "derived_from": "person-consolidated/1: source_type"
     },
@@ -157,9 +157,9 @@
      },
      "format": "texto ou nulo",
      "values": [
-      "arquivo",
-      "sintetico",
-      "telemetria"
+      "file",
+      "synthetic",
+      "telemetry"
      ],
      "derived_from": "person-consolidated/1: adaptador"
     },
@@ -174,8 +174,8 @@
       "cowork",
       "chat",
       "api",
-      "outra",
-      "sintetico"
+      "other",
+      "synthetic"
      ],
      "derived_from": "person-consolidated/1: superficie"
     },
@@ -186,9 +186,9 @@
      },
      "format": "texto",
      "values": [
-      "sim",
-      "nao",
-      "desconhecido"
+      "yes",
+      "no",
+      "unknown"
      ],
      "derived_from": "person-consolidated/1: bep_context"
     },
@@ -231,7 +231,7 @@
      "values": [
       "pt",
       "en",
-      "outro"
+      "other"
      ],
      "derived_from": "person-consolidated/1: idioma"
     },
@@ -242,9 +242,9 @@
      },
      "format": "texto",
      "values": [
-      "julgada",
-      "nao_confiavel",
-      "erro"
+      "judged",
+      "unreliable",
+      "error"
      ],
      "derived_from": "person-consolidated/1: estado"
     },
@@ -284,7 +284,7 @@
     },
     "judged_at": {
      "description": {
-      "pt": "Quando a conversa foi julgada. Na load_source pratica (o arquivo que a sessão sobe ao registro, D115), é a hora da subida, e não a do juiz: num projeto retomado, as duas se afastam.",
+      "pt": "Quando a conversa foi julgada. Na load_source practice (o arquivo que a sessão sobe ao registro, D115), é a hora da subida, e não a do juiz: num projeto retomado, as duas se afastam.",
       "en": null
      },
      "format": "data e hora UTC",
@@ -313,11 +313,11 @@
      },
      "format": "texto",
      "values": [
-      "sintetico",
-      "entrada",
+      "synthetic",
+      "input",
       "manual",
-      "pratica",
-      "juiz"
+      "practice",
+      "judge"
      ],
      "derived_from": "job.py: a fonte"
     },
@@ -493,7 +493,7 @@
     },
     "event_ref": {
      "description": {
-      "pt": "O id do evento da conversa que prova a ocorrência; o texto do evento não sai da máquina de quem julgou. Nulo na prática que sobe pelo registro (load_source pratica, D115), que não leva o id do evento.",
+      "pt": "O id do evento da conversa que prova a ocorrência; o texto do evento não sai da máquina de quem julgou. Nulo na prática que sobe pelo registro (load_source practice, D115), que não leva o id do evento.",
       "en": null
      },
      "format": "texto (E0012) ou nulo",

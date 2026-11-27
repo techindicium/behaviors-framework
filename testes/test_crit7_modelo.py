@@ -172,14 +172,14 @@ class JuizNoJob(Base):
             return 200, resposta_anthropic("max_tokens")
         with mock.patch.object(modelo_anthropic, "_send_urllib", http):
             r = self.rodar_cinco({"model": tj.API})
-        self.assertEqual((r["juiz"]["sem_fim"], r["juiz"]["falhou"]), (5, 0))
-        self.assertEqual(r["juiz"]["tokens"], 17000 * len(chamadas))
+        self.assertEqual((r["judge"]["sem_fim"], r["judge"]["falhou"]), (5, 0))
+        self.assertEqual(r["judge"]["tokens"], 17000 * len(chamadas))
         self.assertEqual(self.uso_do_mes()["output_tokens"], 16000 * len(chamadas))
-        self.assertEqual({m["situacao"] for m in self.marcas()}, {"sem_fim"})
+        self.assertEqual({m["status"] for m in self.marcas()}, {"sem_fim"})
         antes = len(chamadas)
         with mock.patch.object(modelo_anthropic, "_send_urllib", http):
             r = self.rodar_cinco({"model": tj.API}, loaded_at="2026-11-30T10:00:00Z")
-        self.assertEqual((r["juiz"]["marked"], len(chamadas) - antes), (5, 0))
+        self.assertEqual((r["judge"]["marked"], len(chamadas) - antes), (5, 0))
 
     def test_a_cortada_desconta_o_orcamento(self):
         chamadas = []
@@ -190,7 +190,7 @@ class JuizNoJob(Base):
         with mock.patch.object(modelo_anthropic, "_send_urllib", http):
             r = self.rodar_cinco({"model": {**tj.API, "judge_token_budget": 1}})
         self.assertEqual(len(chamadas), 1)
-        self.assertEqual((r["juiz"]["sem_fim"], r["juiz"]["fora_por_orcamento"]), (1, 4))
+        self.assertEqual((r["judge"]["sem_fim"], r["judge"]["fora_por_orcamento"]), (1, 4))
 
     def test_a_lista_no_lugar_do_texto_e_recusada_e_o_uso_fica(self):
         class T(tj.Transporte):
@@ -201,13 +201,13 @@ class JuizNoJob(Base):
                 return {"text": json.dumps(j), "model": tj.MODELO, **tj.USO}
         t = T()
         r = self.rodar_cinco({"model": tj.API}, model=modelo_mod.Model(t, tj.VARIAVEL))
-        self.assertEqual((r["juiz"]["errors"], r["juiz"]["recusado"]), (0, 5))
-        self.assertEqual(r["juiz"]["tokens"], 1100 * t.chamadas)
+        self.assertEqual((r["judge"]["errors"], r["judge"]["recusado"]), (0, 5))
+        self.assertEqual(r["judge"]["tokens"], 1100 * t.chamadas)
         self.assertEqual(self.uso_do_mes()["input_tokens"], 1000 * t.chamadas)
         antes = t.chamadas
         r = self.rodar_cinco({"model": tj.API}, model=modelo_mod.Model(t, tj.VARIAVEL),
                              loaded_at="2026-11-30T10:00:00Z")
-        self.assertEqual((r["juiz"]["marked"], t.chamadas), (5, antes))
+        self.assertEqual((r["judge"]["marked"], t.chamadas), (5, antes))
 
     def test_o_erro_do_destino_depois_do_juiz_guarda_o_uso(self):
         t = tj.Transporte()
@@ -223,7 +223,7 @@ class JuizNoJob(Base):
         t2 = tj.Transporte()
         r = self.rodar_cinco({"model": tj.API}, model=modelo_mod.Model(t2, tj.VARIAVEL),
                              loaded_at="2026-11-30T10:00:00Z")
-        self.assertEqual((r["juiz"]["already_judged"], t2.chamadas), (5, 0))
+        self.assertEqual((r["judge"]["already_judged"], t2.chamadas), (5, 0))
         self.assertEqual(self.uso_do_mes()["input_tokens"], 1000 * t.chamadas)
 
     def test_o_erro_na_tabela_do_custo_nao_soma_duas_vezes(self):
@@ -241,17 +241,17 @@ class JuizNoJob(Base):
             t = tj.Transporte()
             r = self.rodar_cinco({"model": api}, model=modelo_mod.Model(t, tj.VARIAVEL),
                                  loaded_at=f"2026-11-29T1{i}:00:00Z")
-            andou.append(r["juiz"]["consolidado"] + r["juiz"]["maior_que_o_orcamento"])
+            andou.append(r["judge"]["consolidado"] + r["judge"]["maior_que_o_orcamento"])
             self.assertLessEqual(t.chamadas, 1)
         self.assertEqual(andou[:5], [1] * 5, "cada carga julga ou marca uma conversa nova; nenhuma volta paga")
         self.assertEqual(self.julgadas() + len(self.marcas()), 5)
-        maiores = [m for m in self.marcas() if m["situacao"] == "maior_que_o_orcamento"]
+        maiores = [m for m in self.marcas() if m["status"] == "maior_que_o_orcamento"]
         self.assertTrue(maiores)
-        self.assertEqual({m["orcamento"] for m in maiores}, {1100})
+        self.assertEqual({m["budget"] for m in maiores}, {1100})
         # com o orçamento maior (aqui, sem teto), as marcadas voltam e são julgadas
         r = self.rodar_cinco({"model": tj.API}, model=modelo_mod.Model(tj.Transporte(), tj.VARIAVEL),
                              loaded_at="2026-11-29T20:00:00Z")
-        self.assertEqual(r["juiz"]["consolidado"], len(maiores))
+        self.assertEqual(r["judge"]["consolidado"], len(maiores))
         self.assertEqual(self.julgadas(), 5)
 
 
@@ -353,7 +353,7 @@ class PontoDeEntrada(unittest.TestCase):
         self.assertEqual(databricks_job.connect_model(self.args(conf), cofre)[2], "BEP_TESTE_LIVRE")
 
     def test_o_orcamento_da_descoberta_chega_ao_job(self):
-        conf = {"mode": "sessao"}
+        conf = {"mode": "session"}
         self.assertEqual(databricks_job._config(self.args(conf, "--discovery-budget", "5000"))
                          ["discovery_token_budget"], 5000)
         self.assertNotIn("discovery_token_budget", databricks_job._config(self.args(conf)))

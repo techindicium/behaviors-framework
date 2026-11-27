@@ -22,8 +22,8 @@ D116 (2): the same request may carry `descoberta/<projeto>/<conversa>.jsonl`, th
 (`discovery-record/1`, the paraphrase only). `read_closing` reads it with the same owner and the same cutoff; the job
 takes it to discovery, which checks the mask and the forbidden terms again.
 
-Rejections per file, with the reason name only: `fora_do_caminho`, `sem_autor`, `fora_do_cadastro`,
-`fora_do_contrato` and `antes_do_inicio`. No message carries a line value, account or path.
+Rejections per file, with the reason name only: `outside_path`, `no_author`, `not_in_roster`,
+`outside_contract` and `before_start`. No message carries a line value, account or path.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ import contract
 DIR = "pratica/"
 PROJECT_BRANCH_PREFIX = "projeto/"
 SCHEMA = "practice-record/1"
-MARK = "pratica:"
+MARK = "practice:"
 PATH_RE = re.compile(r"pratica/([a-z0-9]+(?:-[a-z0-9]+)*-[a-z0-9]{4})/([A-Za-z0-9][A-Za-z0-9._-]{0,79})\.jsonl")
 # the conversation fields, equal in every line of the file (those of `registro.CAMPOS_DA_CONVERSA_NA_PRATICA`)
 CONVERSATION_FIELDS = ("project", "conversation", "judged_at", "day", "surface", "source_type", "bep_context", "rung",
@@ -46,12 +46,12 @@ CONVERSATION_FIELDS = ("project", "conversation", "judged_at", "day", "surface",
 OBSERVATION_FIELDS = ("behavior", "dimension", "n", "verdict", "na_reason", "clause_id", "step", "guided",
                       "confirmed", "judged_by")
 FIELDS = frozenset(("schema",) + CONVERSATION_FIELDS + OBSERVATION_FIELDS)
-REASONS = ("fora_do_caminho", "sem_autor", "fora_do_cadastro", "fora_do_contrato", "antes_do_inicio")
+REASONS = ("outside_path", "no_author", "not_in_roster", "outside_contract", "before_start")
 
 
 def mark(tip: str | None) -> str:
-    """The source marker: the tip commit, or `pratica:sem_branch`."""
-    return MARK + (tip or "sem_branch")
+    """The source marker: the tip commit, or `practice:no_branch`."""
+    return MARK + (tip or "no_branch")
 
 
 def owner(authors) -> str | None:
@@ -75,13 +75,13 @@ def to_consolidated(text: str, project: str, conversation: str, person_id: str, 
         raise ValueError("os campos da conversa mudam de uma linha para outra")
     c = lines[0]
     cid = contract.conversation_id(conversation, salt)
-    out = [{"schema": contract.CONSOLIDATED_SCHEMA, "type": "conversa", "conversation_id": cid, "person_id": person_id,
+    out = [{"schema": contract.CONSOLIDATED_SCHEMA, "type": "conversation", "conversation_id": cid, "person_id": person_id,
             "surface": c["surface"], "source_type": c["source_type"],
             "adapter": None, "bep_context": c["bep_context"], "rung": c["rung"], "events": c["events"],
             "triggered_dimensions": c["triggered_dimensions"], "judged_at": c["judged_at"], "day": c["day"],
             "catalog_version": c["catalog_version"], "judge_version": c["judge_version"], "judges": c["judges"],
-            "source_level": c["source_level"], "language": c["language"], "status": "julgada"}]
-    out += [{"schema": contract.CONSOLIDATED_SCHEMA, "type": "ocorrencia", "conversation_id": cid,
+            "source_level": c["source_level"], "language": c["language"], "status": "judged"}]
+    out += [{"schema": contract.CONSOLIDATED_SCHEMA, "type": "occurrence", "conversation_id": cid,
              "person_id": person_id, **{k: l[k] for k in OBSERVATION_FIELDS}, "ref": None}
             for l in lines]
     if contract.validate_consolidated(out):
@@ -97,17 +97,17 @@ def _owned_files(origin, tip: str, folder: str, path_re, identity_of, salt) -> t
     for path in paths:
         m = path_re.fullmatch(path)
         if not m:
-            rejections.append("fora_do_caminho")
+            rejections.append("outside_path")
             continue
         project = m.group(1)
         if project not in owners:
             owners[project] = owner(origin.authors(PROJECT_BRANCH_PREFIX + project))
         if owners[project] is None:
-            rejections.append("sem_autor")
+            rejections.append("no_author")
             continue
         identity = identity_of(owners[project])
         if not identity:
-            rejections.append("fora_do_cadastro")
+            rejections.append("not_in_roster")
             continue
         valid.append((path, project, m.group(2), contract.person_id(identity, salt), identity))
     return valid, rejections
@@ -141,10 +141,10 @@ def read(origin, identity_of, salt, tip: str | None = None, since_of=None) -> tu
         try:
             new_lines = to_consolidated(texts.get(path, ""), project, conversation, pid, salt)
         except ValueError:
-            rejections.append("fora_do_contrato")
+            rejections.append("outside_contract")
             continue
         if before_start(new_lines[0]["day"], identity, since_of):
-            rejections.append("antes_do_inicio")
+            rejections.append("before_start")
             continue
         lines += new_lines
     return lines, rejections
@@ -225,10 +225,10 @@ def read_closing(origin, identity_of, salt, tip: str | None = None, since_of=Non
         try:
             e = to_closing(texts.get(path, ""), project, conversation, pid, salt)
         except ValueError:
-            rejections.append("fora_do_contrato")
+            rejections.append("outside_contract")
             continue
         if before_start(e["day"], identity, since_of):
-            rejections.append("antes_do_inicio")
+            rejections.append("before_start")
             continue
         entries.append(e)
     return entries, rejections

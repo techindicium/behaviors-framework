@@ -32,7 +32,7 @@ def module_portrait(destination, person_id: str, catalog: list[dict], as_of: str
                    for o in read_rows["person_behavior_observation"]]
     start = (date.fromisoformat(as_of) - timedelta(days=observed_level.WINDOW_DAYS)).isoformat()
     unreliable = sum(1 for c in conversations
-                         if c.get("status") == "nao_confiavel" and start <= str(c["day"])[:10] <= as_of)
+                         if c.get("status") == "unreliable" and start <= str(c["day"])[:10] <= as_of)
     r = report.portrait(observations, catalog, as_of, unreliable,
                           conversations=[{"person_id": c["person_id"], "conversation_id": c["conversation_id"],
                                       "day": c["day"]} for c in conversations])

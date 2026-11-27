@@ -33,7 +33,7 @@ session.
   `--model-key` (the key, in the `--secret-store` vault, of the model credential). In `api` mode, the
   credential comes from the vault and stays in the environment variable the configuration names only during the load
   (removed in a `finally`, like the practice token); the judge and the discovery run in the load, and the usage goes
-  to the cost. Empty, or in `sessao` mode, nothing changes: the run writes `sem_uso`.
+  to the cost. Empty, or in `session` mode, nothing changes: the run writes `no_usage`.
 - **Output:** the `job.run` summary, in JSON, with counts only. On failure, `CARGA: falhou (<fase>: <tipo>)` and
   exit status 2: the job shows as failed. From `DestinationError` comes the message, which is ours (the operation label,
   the type and the platform error codes); from any other exception, only the type, never the text.
@@ -86,12 +86,12 @@ def parse_args(argv=None):
     p.add_argument("--synthetic")
     p.add_argument("--input")
     p.add_argument("--as-of")
-    p.add_argument("--reread", choices=("sim", "nao"), default="nao")
-    p.add_argument("--rejudge", choices=("sim", "nao"), default="nao")
+    p.add_argument("--reread", choices=("yes", "no"), default="no")
+    p.add_argument("--rejudge", choices=("yes", "no"), default="no")
     p.add_argument("--free-text", choices=("no",), default="no")
-    # phase 5: the individual texts key (the excerpt and the why; `nao` when the Installation promises numbers only) and
+    # phase 5: the individual texts key (the excerpt and the why; `no` when the Installation promises numbers only) and
     # the output language; both are deployment variables, not run variables
-    p.add_argument("--individual-texts", choices=("sim", "nao"), default="sim")
+    p.add_argument("--individual-texts", choices=("yes", "no"), default="yes")
     p.add_argument("--language", choices=("pt", "en"), default="pt")
     # phase 5 review: the Installation forbidden terms (`forbidden-terms/1`, in a volume, outside git), which go to the
     # discovery (`config['discovery']`); empty leaves only the team codes. Deployment variable
@@ -152,7 +152,7 @@ def _fraction(text: str) -> float | None:
 def _config(a) -> dict:
     """The `job.run` configuration with what came in the parameters; what did not come stays at the job default."""
     c = {}
-    if getattr(a, "individual_texts", "sim") == "nao":
+    if getattr(a, "individual_texts", "yes") == "no":
         c["individual_texts"] = False
     if getattr(a, "language", "pt") != "pt":
         c["language"] = a.language
@@ -231,7 +231,7 @@ def connect_collection(a) -> tuple:
 
 def connect_model(a, read_secret) -> tuple[dict | None, str | None, str | None]:
     """Phase 4, at the junction: (the model configuration, the credential, its variable name), or (None, None, None)
-    without `--model`. In `sessao` mode, no credential. In `api` mode, the credential comes from the vault
+    without `--model`. In `session` mode, no credential. In `api` mode, the credential comes from the vault
     (`--secret-store` and `--model-key`); with one missing, `ValueError` with the parameter name, never the value."""
     if not getattr(a, "model", ""):
         return None, None, None
@@ -306,8 +306,8 @@ def run(a, executor, read_secret=None) -> dict:
             os.environ[TOKEN_VARIABLE] = token
         if credential is not None:  # only during the load, like the practice token
             os.environ[model_variable] = credential
-        return job.run(destination, synthetic_spec=a.synthetic, input_path=a.input, as_of=as_of, reread=a.reread == "sim",
-                         rejudge=a.rejudge == "sim", restricted=a.restricted or None, config=config,
+        return job.run(destination, synthetic_spec=a.synthetic, input_path=a.input, as_of=as_of, reread=a.reread == "yes",
+                         rejudge=a.rejudge == "yes", restricted=a.restricted or None, config=config,
                          prices=prices, practice=practice, salt=salt, roster=roster)
     except people_tables.DestinationError as e:  # the message is ours: the operation label and the error codes
         return {"failure": f"carga: DestinationError: {e}"}

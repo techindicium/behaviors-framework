@@ -162,7 +162,7 @@ class Sintetico(unittest.TestCase):
         self.assertEqual(inicio.isoformat(), "2025-12-01")
         self.assertEqual(dias, 365)
         linhas = sintetico.generate(7, 30, max_conversations=job.max_conversations_for_months(12), months=12)
-        meses = {l["day"][:7] for l in linhas if l["type"] == "conversa"}
+        meses = {l["day"][:7] for l in linhas if l["type"] == "conversation"}
         self.assertEqual(len(meses), 12)
         self.assertEqual(job.synthetic_parts("7:30:12"), (7, 30, 12))
         for errado in ("7:30:0", "7:30:13", "7:30:x", "7:30:1:2"):
@@ -194,7 +194,7 @@ class Sintetico(unittest.TestCase):
             self.assertEqual(tabelas[0], tabelas[1])  # determinística
             r = resumos[0]["synthetic_discovery"]
             self.assertNotIn("failures", resumos[0])
-            self.assertEqual(resumos[0]["sources"]["sintetico"]["mark"], "sintetico:7:30")
+            self.assertEqual(resumos[0]["sources"]["synthetic"]["mark"], "synthetic:7:30")
             ocorrencias, publicadas = tabelas[0]
             self.assertEqual(r["observations"], len(ocorrencias))
             self.assertTrue(all(o["team_id_at_time"] for o in ocorrencias))
@@ -241,7 +241,7 @@ class Sintetico(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             dest = _destino(d)
             r = job.run(dest, synthetic_spec="7:30:12", as_of=EM, loaded_at=AGORA)
-            self.assertEqual(r["sources"]["sintetico"]["mark"], "sintetico:7:30:12")
+            self.assertEqual(r["sources"]["synthetic"]["mark"], "synthetic:7:30:12")
             ocorrencias = dest.discovery_observations()
             self.assertEqual(len({str(o["day"])[:7] for o in ocorrencias}), 12)
             # D117 e D118: o trecho com mais de 180 dias já sai nulo na mesma rodada

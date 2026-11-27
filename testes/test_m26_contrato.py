@@ -32,28 +32,27 @@ def conversa1() -> list[dict]:
 class Conversor(unittest.TestCase):
     def setUp(self):
         self.c1 = conversa1()
-        self.c2 = contrato.convert_1_to_2(self.c1, {"bep": "sim", "rung": 2})
+        self.c2 = contrato.convert_1_to_2(self.c1, {"bep": "yes", "rung": 2})
 
     def test_valida(self):
         self.assertEqual(contrato.validate_conversation(self.c2), [])
         self.assertEqual(self.c2[0]["schema"], "conversation/2")
-        self.assertEqual(self.c2[0]["context"], {"bep": "sim", "rung": 2})
+        self.assertEqual(self.c2[0]["context"], {"bep": "yes", "rung": 2})
         self.assertFalse(self.c2[0]["mask"]["applied"])
-        self.assertIn(self.c2[0]["language"], ("pt", "en", "outro"))
+        self.assertIn(self.c2[0]["language"], ("pt", "en", "other"))
         self.assertEqual(self.c2[0]["language"], "pt")
 
     def test_nao_perde_evento(self):
         self.assertEqual(len(self.c2), len(self.c1))
         for e1, e2 in zip(self.c1[1:], self.c2[1:]):
             sem = {k: v for k, v in e2.items() if k != "step"}
-            esperado = dict(e1, agent="assistente") if e1["agent"] == "condutor" else e1
-            self.assertEqual(sem, esperado)
+            self.assertEqual(sem, e1)
         self.assertEqual(self.c1, conversa1(), "a entrada não muda")
 
     def test_condutor_vira_assistente(self):
         agentes = {e["agent"] for e in self.c2[1:]}
         self.assertNotIn("condutor", agentes)
-        self.assertEqual(agentes, {"assistente", "bep:leitor"})
+        self.assertEqual(agentes, {"assistant", "bep:leitor"})
 
     def test_etapa_de_cada_evento(self):
         etapas = {e["id"]: e["step"] for e in self.c2[1:]}
@@ -71,7 +70,7 @@ class Conversor(unittest.TestCase):
         self.assertEqual(etapas, esperado)
 
     def test_sem_bep_nenhuma_etapa(self):
-        for bep in ("nao", "desconhecido"):
+        for bep in ("no", "unknown"):
             with self.subTest(bep):
                 c2 = contrato.convert_1_to_2(self.c1, {"bep": bep, "rung": None})
                 self.assertEqual({e["step"] for e in c2[1:]}, {None})
@@ -91,13 +90,12 @@ class Conversor(unittest.TestCase):
         with self.assertRaises(ValueError):
             contrato.convert_1_to_2(self.c1, {"bep": "talvez"})
         with self.assertRaises(ValueError):
-            contrato.convert_1_to_2(self.c1, {"bep": "sim", "rung": "2"})
+            contrato.convert_1_to_2(self.c1, {"bep": "yes", "rung": "2"})
         with self.assertRaises(ValueError):
-            contrato.convert_1_to_2(self.c2, {"bep": "sim"})  # já é conversation/2
+            contrato.convert_1_to_2(self.c2, {"bep": "yes"})  # já é conversation/2
 
     def test_validar_acusa(self):
         casos = {
-            "agente condutor": lambda c: c[1].update(agent="condutor"),
             "etapa fora": lambda c: c[3].update(step=7),
             "sem etapa": lambda c: c[3].pop("step"),
             "etapa no cabeçalho": lambda c: c[0]["context"].update(step=2),
@@ -105,9 +103,9 @@ class Conversor(unittest.TestCase):
             "pessoa_id cru": lambda c: c[0].update(person_id="pessoa.ficticia@exemplo.invalid"),
             "superficie fora": lambda c: c[0]["key"].update(surface="desconhecida"),
             "id repetido": lambda c: c[2].update(id="E0001"),
-            "anexo com nome": lambda c: c[1].update(attachments=[{"type": "documento", "count": 1, "name": "x.pdf"}]),
-            "anexo com conteudo": lambda c: c[1].update(attachments=[{"type": "documento", "conteudo": "texto"}]),
-            "decisao fora": lambda c: c.append(dict(c[1], id="E0099", type="decisao_permissao", decision="talvez")),
+            "anexo com nome": lambda c: c[1].update(attachments=[{"type": "document", "count": 1, "name": "x.pdf"}]),
+            "anexo com conteudo": lambda c: c[1].update(attachments=[{"type": "document", "conteudo": "texto"}]),
+            "decisao fora": lambda c: c.append(dict(c[1], id="E0099", type="permission_decision", decision="talvez")),
         }
         for nome, mudar in casos.items():
             with self.subTest(nome):
@@ -117,10 +115,10 @@ class Conversor(unittest.TestCase):
 
     def test_anexos_e_decisao_validos(self):
         c = copy.deepcopy(self.c2)
-        c[1]["attachments"] = [{"type": "planilha", "count": 2}]
-        c.append({"id": "E0018", "type": "decisao_permissao", "at": None, "agent": "assistente", "agent_id": None,
+        c[1]["attachments"] = [{"type": "spreadsheet", "count": 2}]
+        c.append({"id": "E0018", "type": "permission_decision", "at": None, "agent": "assistant", "agent_id": None,
                   "shown": False, "source": {"line": None, "uuid": None}, "tool": "Write",
-                  "decision": "aceitou", "tool_use_id": "tu-09", "step": 3})
+                  "decision": "accepted", "tool_use_id": "tu-09", "step": 3})
         self.assertEqual(contrato.validate_conversation(c), [])
 
     def test_mensagem_de_erro_sem_valor_cru(self):
@@ -157,12 +155,12 @@ class Pseudonimo(unittest.TestCase):
 def consolidado_minimo() -> list[dict]:
     cid = contrato.conversation_id("sessao-ficticia-0001", SAL)
     pid = contrato.person_id("conta-ficticia-a", SAL)
-    conversa = {"schema": "person-consolidated/1", "type": "conversa", "conversation_id": cid, "person_id": pid,
-                "surface": "code", "source_type": "conversa_pronta",
-                "bep_context": "sim", "rung": 2, "events": 17, "triggered_dimensions": ["descrever", "verificar"],
+    conversa = {"schema": "person-consolidated/1", "type": "conversation", "conversation_id": cid, "person_id": pid,
+                "surface": "code", "source_type": "ready_conversation",
+                "bep_context": "yes", "rung": 2, "events": 17, "triggered_dimensions": ["descrever", "verificar"],
                 "judged_at": "2026-10-05T18:00:00Z", "day": "2026-10-05", "catalog_version": "abc123def456",
-                "judge_version": "sintetico-1", "judges": 4, "status": "julgada"}
-    base = {"schema": "person-consolidated/1", "type": "ocorrencia", "conversation_id": cid, "person_id": pid,
+                "judge_version": "sintetico-1", "judges": 4, "status": "judged"}
+    base = {"schema": "person-consolidated/1", "type": "occurrence", "conversation_id": cid, "person_id": pid,
             "dimension": "descrever", "step": 2, "guided": True, "confirmed": True}
     return [conversa,
             dict(base, behavior="pessoa-descreve-o-pedido", n=1, verdict="true", ref="E0006"),
@@ -210,7 +208,7 @@ class Consolidado(unittest.TestCase):
                     erros = contrato.validate_consolidated(linhas)
                     self.assertTrue(erros)
                     self.assertNotIn(valor, " ".join(erros))
-        c = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "sim", "rung": 2})
+        c = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "yes", "rung": 2})
         c[0]["consent_ref"] = intrusos[0]
         self.assertTrue(contrato.validate_conversation(c))
 
@@ -224,7 +222,7 @@ class Consolidado(unittest.TestCase):
         self.assertEqual(contrato.validate_consolidated(linhas), [])
 
     def test_os_formatos_aceitos(self):
-        for campo, valor in (("consent_ref", "R2-2026-11-18"), ("consent_ref", "sintetico"), ("adapter", "arquivo"),
+        for campo, valor in (("consent_ref", "R2-2026-11-18"), ("consent_ref", "sintetico"), ("adapter", "file"),
                              ("adapter", None), ("catalog_version", "0123456789ab"), ("judge_version", "pessoas-1.0"),
                              ("judge_version", "sintetico-1")):
             with self.subTest(campo=campo, valor=valor):
@@ -269,18 +267,18 @@ class Idioma(unittest.TestCase):
     def test_idiomas(self):
         self.assertEqual(contrato.detect_language(["Preciso de um resumo para a reunião, com os números do mês"]), "pt")
         self.assertEqual(contrato.detect_language(["Please make a summary of this for the team and the board"]), "en")
-        self.assertEqual(contrato.detect_language(["ok"]), "outro")
-        self.assertEqual(contrato.detect_language([]), "outro")
+        self.assertEqual(contrato.detect_language(["ok"]), "other")
+        self.assertEqual(contrato.detect_language([]), "other")
 
 
 class FontePasta(unittest.TestCase):
     PASTA = FIXTURES / "arquivo"
 
     def test_declara_que_filtra(self):
-        self.assertEqual(fonte_arquivo.Adapter.FILTERS_BY_USER, "sim")
-        self.assertEqual(sintetico.Adapter.FILTERS_BY_USER, "sim")
+        self.assertEqual(fonte_arquivo.Adapter.FILTERS_BY_USER, "yes")
+        self.assertEqual(sintetico.Adapter.FILTERS_BY_USER, "yes")
         for a in (fonte_arquivo.Adapter, sintetico.Adapter):
-            self.assertIn(a.FILTERS_BY_USER, ("sim", "nao"))
+            self.assertIn(a.FILTERS_BY_USER, ("yes", "no"))
 
     def test_lista_so_as_identidades_da_lista(self):
         fonte = fonte_arquivo.Adapter(self.PASTA)
@@ -289,7 +287,7 @@ class FontePasta(unittest.TestCase):
         self.assertEqual(fonte.list_sessions(None, []), [])
         linhas = fonte.fetch_conversation("sessao-ficticia-a")
         self.assertEqual(linhas[0]["schema"], "conversation/1")
-        c2 = contrato.convert_1_to_2(linhas, {"bep": "desconhecido", "rung": None,
+        c2 = contrato.convert_1_to_2(linhas, {"bep": "unknown", "rung": None,
                                              "person_id": contrato.person_id("conta-ficticia-a", SAL)})
         self.assertEqual(contrato.validate_conversation(c2), [])
 
@@ -326,15 +324,15 @@ class Sintetico(unittest.TestCase):
 
     def test_um_juiz(self):
         linhas = sintetico.generate(3, 2, judges=1)
-        self.assertEqual({l["judges"] for l in linhas if l["type"] == "conversa"}, {1})
+        self.assertEqual({l["judges"] for l in linhas if l["type"] == "conversation"}, {1})
         with self.assertRaises(ValueError):
             sintetico.generate(3, 2, judges=2)
 
     def test_conduzida_pela_regra_do_catalogo(self):
         comps = {c["name"]: c for c in catalogo.load()}
         linhas = sintetico.generate(11, 8)
-        conversas = {l["conversation_id"]: l for l in linhas if l["type"] == "conversa"}
-        ocorrencias = [l for l in linhas if l["type"] == "ocorrencia"]
+        conversas = {l["conversation_id"]: l for l in linhas if l["type"] == "conversation"}
+        ocorrencias = [l for l in linhas if l["type"] == "occurrence"]
         self.assertTrue(ocorrencias)
         for o in ocorrencias:
             c = conversas[o["conversation_id"]]
@@ -350,7 +348,7 @@ class Desacordo(unittest.TestCase):
 
     def com_motivo(self, motivo):
         linhas = sintetico.generate(2, 1)
-        oc = next(l for l in linhas if l["type"] == "ocorrencia")
+        oc = next(l for l in linhas if l["type"] == "occurrence")
         oc.update(verdict="na", na_reason=motivo, clause_id=None)
         return contrato.validate_consolidated(linhas)
 

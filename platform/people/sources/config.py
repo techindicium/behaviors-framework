@@ -7,7 +7,7 @@ configuração da telemetria"):
      "params": {...},               # the adapter arguments (the `folder`, the NAMES of the credential variables)
      "mapping": "<file>.json" | {...}}      # generic only: the `telemetry-mapping/1`
 
-From here comes the `telemetria` source (`sources/telemetry.py`) over the chosen adapter: the job lists the sessions of
+From here comes the `telemetry` source (`sources/telemetry.py`) over the chosen adapter: the job lists the sessions of
 those in the registry, one identity at a time, and fetches only those. A new destination is a new mapping, with no
 new program.
 
@@ -114,7 +114,7 @@ def monitor(conf, base=None, language: str = texts.DEFAULT):
 
 
 def build(conf, base=None, language: str = texts.DEFAULT) -> list:
-    """The conversation sources from the configuration: today, `telemetria` over the chosen adapter. Without the key,
+    """The conversation sources from the configuration: today, `telemetry` over the chosen adapter. Without the key,
     nothing."""
     if conf is None:
         return []

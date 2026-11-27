@@ -20,7 +20,7 @@ from pathlib import Path
 
 VERSION = "1"
 SCHEMA = "conversation/1"
-ASSISTANT = "condutor"
+ASSISTANT = "assistant"
 
 # Code lines that are not conversation (FORMAT.md, "O que não vira evento"). Only what was seen in the session 1
 # conversations (m2 of the critique): a new type may carry the person's speech and fails loudly in strict mode. M26 (1d):
@@ -55,7 +55,7 @@ def _file_messages(lines: list[str]) -> str:
         texts += [str(b.get("text") or "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"]
     return " ".join(_collapsed(t) for t in texts)
 # Attachment subtypes seen (hooks, environment, lists, limit warnings; none with speech). The `queued_command` carries
-# what the person wrote mid-turn: it becomes `mensagem_pessoa` when the text is not in a `user` line (M26, 1d).
+# what the person wrote mid-turn: it becomes `person_message` when the text is not in a `user` line (M26, 1d).
 # Any other subtype fails loudly in strict mode.
 QUEUED_ATTACHMENT = "queued_command"
 KNOWN_ATTACHMENTS = {"agent_listing_delta", "command_permissions", "credential_org", "date", "deferred_tools_delta",
@@ -74,24 +74,24 @@ SUBAGENT_TOOLS = ("Agent", "Task")
 FILE_TOOLS = ("Read", "Write", "Edit", "MultiEdit", "NotebookEdit")
 SEARCH_TOOLS = ("Glob", "Grep")
 
-TYPES = ("mensagem_pessoa", "mensagem_condutor", "pensamento", "widget_pergunta", "ferramenta", "ferramenta_resultado",
-         "ferramenta_falhou", "skill", "agente_inicio", "agente_fim", "notificacao")
-SHOWN_TYPES = ("mensagem_pessoa", "widget_pergunta")  # plus the conductor's mensagem_condutor
+TYPES = ("person_message", "assistant_message", "thinking", "widget_question", "tool_call", "tool_returned",
+         "tool_failed", "skill", "agent_start", "agent_end", "notification")
+SHOWN_TYPES = ("person_message", "widget_question")  # plus the conductor's assistant_message
 LEVELS = ("N0", "N1", "N2", "N3")
-SURFACES = ("code", "cowork", "sintetico")
+SURFACES = ("code", "cowork", "synthetic")
 COMMON_FIELDS = ("id", "type", "at", "agent", "agent_id", "shown", "source")
 FIELDS_BY_TYPE = {
-    "mensagem_pessoa": ("text", "via"),
-    "mensagem_condutor": ("text", "end_of_turn"),
-    "pensamento": ("text",),
-    "widget_pergunta": ("questions", "tool_use_id"),
-    "ferramenta": ("tool", "summary", "input", "tool_use_id"),
-    "ferramenta_resultado": ("tool", "tool_use_id", "text"),
-    "ferramenta_falhou": ("tool", "summary", "tool_use_id", "text"),
+    "person_message": ("text", "via"),
+    "assistant_message": ("text", "end_of_turn"),
+    "thinking": ("text",),
+    "widget_question": ("questions", "tool_use_id"),
+    "tool_call": ("tool", "summary", "input", "tool_use_id"),
+    "tool_returned": ("tool", "tool_use_id", "text"),
+    "tool_failed": ("tool", "summary", "tool_use_id", "text"),
     "skill": ("summary", "name"),
-    "agente_inicio": ("request_tool_use_id",),
-    "agente_fim": ("request_tool_use_id", "summary", "input_tokens", "output_tokens", "cache_read_tokens", "turns"),
-    "notificacao": ("text",),
+    "agent_start": ("request_tool_use_id",),
+    "agent_end": ("request_tool_use_id", "summary", "input_tokens", "output_tokens", "cache_read_tokens", "turns"),
+    "notification": ("text",),
 }
 
 # User text that is not the person speaking: system notices and local command outputs.
@@ -114,21 +114,21 @@ def is_redacted(v) -> bool:
     return isinstance(v, str) and bool(HIDDEN.fullmatch(v))
 # The closed list of `missing` codes (FORMAT.md), the same as F3's. The level is the guaranteed minimum, never the best
 # case: a missing speech drops it to N1; a missing subagent, to N2; the others only count.
-MISSING_MESSAGE = ("sem_conteudo", "falas_da_pessoa_sem_texto", "respostas_sem_texto", "conteudo_redigido",
-                  "resposta_do_widget_ausente", "widget_sem_perguntas", "sem_falas_da_pessoa",
-                  "sem_respostas_do_condutor")
-MISSING_SUBAGENT = ("sem_subagentes", "subagentes_ambiguos", "subagentes_sem_pedido",
-                       "subagente_sem_pedido_ou_retorno", "agente_sem_pai")
-MISSING_COUNT_ONLY = ("fala_cortada", "sem_entrada_de_ferramenta", "entrada_ilegivel", "sem_resultado_de_ferramenta",
-                        "nome_generico", "conteudo_cortado", "entrada_de_subagente", "registros_sem_sessao",
-                        "registros_de_outra_sessao", "superficie_desconhecida")
-MISSING_TOOL = ("sem_entrada_de_ferramenta", "sem_resultado_de_ferramenta")
+MISSING_MESSAGE = ("no_content", "person_messages_without_text", "responses_without_text", "redacted_content",
+                  "missing_widget_answer", "widget_without_questions", "no_person_messages",
+                  "no_assistant_responses")
+MISSING_SUBAGENT = ("no_subagents", "ambiguous_subagents", "subagents_without_request",
+                       "subagent_without_request_or_return", "agent_without_parent")
+MISSING_COUNT_ONLY = ("truncated_message", "no_tool_input", "unreadable_input", "no_tool_return",
+                        "generic_name", "truncated_content", "subagent_input", "records_without_session",
+                        "records_from_other_session", "unknown_surface")
+MISSING_TOOL = ("no_tool_input", "no_tool_return")
 MISSING_CODES = MISSING_MESSAGE + MISSING_SUBAGENT + MISSING_COUNT_ONLY
 # The gaps in the annotator's log (D60; FORMAT.md, `gaps`): the closed list, the same as `bep/ferramentas/conversor.py`
 # (a test checks it). The Code extractor yields no gap: the transcript does not lose pieces.
-GAPS = ("fim_perdido", "vez_sem_inicio", "fala_da_pessoa_ausente", "pedaco_de_fala_ausente",
-           "resposta_do_widget_ausente", "sem_falas", "sessao_sem_log", "marcada_pelo_anotador",
-           "fala_do_stop")
+GAPS = ("lost_end", "turn_without_start", "missing_person_message", "missing_message_piece",
+           "missing_widget_answer", "no_messages", "session_without_log", "flagged_by_annotator",
+           "stop_message")
 
 
 def _codes(missing) -> set[str]:
@@ -193,7 +193,7 @@ def _text_of(content) -> str:
             if isinstance(b, dict) and b.get("type") == "text":
                 parts.append(str(b.get("text", "")))
             elif isinstance(b, dict) and b.get("type") == "image":
-                parts.append("[imagem]")
+                parts.append("[image]")
         return "\n".join(parts)
     return "" if content is None else str(content)
 
@@ -202,12 +202,12 @@ def tool_summary(name: str, tool_input) -> str:
     """The `summary` in the V1 hook's pattern, which the juiz.py functions read."""
     e = tool_input if isinstance(tool_input, dict) else {}
     if name in FILE_TOOLS:
-        return f"arquivo: {e.get('file_path') or e.get('notebook_path') or e.get('path') or ''}"
+        return f"file: {e.get('file_path') or e.get('notebook_path') or e.get('path') or ''}"
     if name in SEARCH_TOOLS:
-        return f"padrão: {e.get('pattern', '')} em {e.get('path') or '.'}"
+        return f"pattern: {e.get('pattern', '')} in {e.get('path') or '.'}"
     if name in SUBAGENT_TOOLS:
         prompt = " ".join(str(e.get("prompt", "")).split())
-        return f"subagent_type: {e.get('subagent_type') or 'general-purpose'}; descricao: {e.get('description', '')}; prompt: {prompt}"
+        return f"subagent_type: {e.get('subagent_type') or 'general-purpose'}; description: {e.get('description', '')}; prompt: {prompt}"
     if "command" in e and isinstance(e.get("command"), str):
         return e["command"]
     if not isinstance(tool_input, dict):
@@ -217,8 +217,8 @@ def tool_summary(name: str, tool_input) -> str:
 
 def _event(kind: str, at: str | None, line: int | None, uuid: str | None, agent: str, agent_id: str | None,
             **fields) -> dict:
-    shown = kind in SHOWN_TYPES or (kind == "mensagem_condutor" and agent == ASSISTANT)
-    if agent != ASSISTANT and kind != "mensagem_pessoa":
+    shown = kind in SHOWN_TYPES or (kind == "assistant_message" and agent == ASSISTANT)
+    if agent != ASSISTANT and kind != "person_message":
         shown = False
     ev = {"id": None, "type": kind, "at": at, "agent": agent, "agent_id": agent_id, "shown": shown,
           "source": {"line": line, "uuid": uuid}}
@@ -253,15 +253,15 @@ def _answered_widget(widget_call: dict, answers, annotations) -> list[dict]:
 
 def _widget_gaps(questions: list[dict], missing: dict[str, int]) -> str | None:
     """Counts the answer without text and the hidden one. Returns "ocultada" (the answer does not become speech, and
-    nothing is emitted), "ausente" (no answer with text: the widget comes out as `ferramenta_falhou`) or None (the answer
-    becomes `mensagem_pessoa`)."""
+    nothing is emitted), "ausente" (no answer with text: the widget comes out as `tool_failed`) or None (the answer
+    becomes `person_message`)."""
     hidden = False
     for p in questions:
         if is_redacted(p["answer"]) or is_redacted(p["question"]):
-            _add_missing(missing, "conteudo_redigido")
+            _add_missing(missing, "redacted_content")
             hidden = True
         elif not p["answer"].strip():
-            _add_missing(missing, "resposta_do_widget_ausente")
+            _add_missing(missing, "missing_widget_answer")
     if hidden:
         return "ocultada"
     if not any(p["answer"].strip() for p in questions):
@@ -274,9 +274,9 @@ def _base_of(ev: dict) -> dict:
 
 
 def _unanswered_widget(widget: dict, base: dict, text: str = "") -> dict:
-    """The widget without the person's answer comes out as `ferramenta_falhou`, like the refused one (only this one
+    """The widget without the person's answer comes out as `tool_failed`, like the refused one (only this one
     counts as missing)."""
-    return _event("ferramenta_falhou", tool=WIDGET, summary="widget sem resposta",
+    return _event("tool_failed", tool=WIDGET, summary="widget without answer",
                    tool_use_id=widget.get("tool_use_id"), text=text, **base)
 
 
@@ -298,10 +298,10 @@ def _finish(events: list[dict]) -> list[dict]:
         del ev["_at"]
     last_message = None
     for ev in events:
-        if ev["type"] == "mensagem_condutor" and ev["agent"] == ASSISTANT:
+        if ev["type"] == "assistant_message" and ev["agent"] == ASSISTANT:
             ev["end_of_turn"] = False
             last_message = ev
-        elif ev["type"] == "mensagem_pessoa" and ev.get("via") == "chat":
+        elif ev["type"] == "person_message" and ev.get("via") == "chat":
             if last_message is not None:
                 last_message["end_of_turn"] = True
             last_message = None
@@ -313,20 +313,20 @@ def _finish(events: list[dict]) -> list[dict]:
 def _finish_missing(events: list[dict], subagents: list[dict], missing: dict[str, int]) -> list[dict]:
     """The whole-conversation gaps (no speech from one of the sides) and the header's `missing` with the totals."""
     from_assistant = [e for e in events if e["agent"] == ASSISTANT]
-    if not any(e["type"] == "mensagem_pessoa" and e.get("via") == "chat" for e in from_assistant) \
-            and not missing.get("falas_da_pessoa_sem_texto"):
-        _add_missing(missing, "sem_falas_da_pessoa")
-    if not any(e["type"] == "mensagem_condutor" for e in from_assistant) and not missing.get("respostas_sem_texto"):
-        _add_missing(missing, "sem_respostas_do_condutor")
-    calls = sum(1 for e in events if e["type"] in ("ferramenta", "ferramenta_falhou"))
-    person_messages = sum(1 for e in from_assistant if e["type"] == "mensagem_pessoa" and e.get("via") == "chat")
-    assistant_messages = sum(1 for e in from_assistant if e["type"] == "mensagem_condutor")
-    totals = {"resposta_do_widget_ausente": sum(1 for e in events if e["type"] == "widget_pergunta"),
-              "sem_subagentes": len(subagents), "subagente_sem_pedido_ou_retorno": len(subagents),
-              "subagentes_ambiguos": len(subagents),
-              "sem_entrada_de_ferramenta": calls, "sem_resultado_de_ferramenta": calls,
-              "falas_da_pessoa_sem_texto": person_messages + missing.get("falas_da_pessoa_sem_texto", 0),
-              "respostas_sem_texto": assistant_messages + missing.get("respostas_sem_texto", 0)}
+    if not any(e["type"] == "person_message" and e.get("via") == "chat" for e in from_assistant) \
+            and not missing.get("person_messages_without_text"):
+        _add_missing(missing, "no_person_messages")
+    if not any(e["type"] == "assistant_message" for e in from_assistant) and not missing.get("responses_without_text"):
+        _add_missing(missing, "no_assistant_responses")
+    calls = sum(1 for e in events if e["type"] in ("tool_call", "tool_failed"))
+    person_messages = sum(1 for e in from_assistant if e["type"] == "person_message" and e.get("via") == "chat")
+    assistant_messages = sum(1 for e in from_assistant if e["type"] == "assistant_message")
+    totals = {"missing_widget_answer": sum(1 for e in events if e["type"] == "widget_question"),
+              "no_subagents": len(subagents), "subagent_without_request_or_return": len(subagents),
+              "ambiguous_subagents": len(subagents),
+              "no_tool_input": calls, "no_tool_return": calls,
+              "person_messages_without_text": person_messages + missing.get("person_messages_without_text", 0),
+              "responses_without_text": assistant_messages + missing.get("responses_without_text", 0)}
     return missing_list(missing, totals)
 
 
@@ -355,7 +355,7 @@ class _CodeReader:
     def read(self, path: Path, agent: str = ASSISTANT, agent_id: str | None = None) -> tuple[list[dict], str | None]:
         events: list[dict] = []
         pending: dict[str, dict] = {}  # tool_use_id -> the call's event
-        background: dict[str, dict] = {}  # agent_id -> agente_inicio with no end
+        background: dict[str, dict] = {}  # agent_id -> agent_start with no end
         seen: set[str] = set()
         session = None
         lines = path.read_text(encoding="utf-8-sig").splitlines()
@@ -387,7 +387,7 @@ class _CodeReader:
                     if _collapsed(prompt) not in said:
                         base = dict(at=_utc_time(d.get("timestamp")), line=n, uuid=d.get("uuid"), agent=agent,
                                     agent_id=agent_id)
-                        events.append(_event("mensagem_pessoa", text=prompt.strip(), via="chat", **base))
+                        events.append(_event("person_message", text=prompt.strip(), via="chat", **base))
                     continue
             if t in OVERHEAD_LINES:
                 self.warn(f"linhas de sobrecarga do Code deixadas de fora ({t})")
@@ -420,15 +420,15 @@ class _CodeReader:
             self.warn(f"fala enfileirada que não voltou como fala ({not_returned}x)")
         for aid, start_event in background.items():
             self.warn("subagente em segundo plano sem aviso de fim na conversa")
-            _add_missing(self.missing, "subagente_sem_pedido_ou_retorno")
+            _add_missing(self.missing, "subagent_without_request_or_return")
         for ev in list(pending.values()):  # calls with no result up to the end of the file
-            if ev["type"] == "widget_pergunta":
-                _add_missing(self.missing, "resposta_do_widget_ausente")
+            if ev["type"] == "widget_question":
+                _add_missing(self.missing, "missing_widget_answer")
                 events.append(_unanswered_widget(ev, _base_of(ev)))
-            elif ev["type"] == "ferramenta" and ev.get("tool") in SUBAGENT_TOOLS:
-                _add_missing(self.missing, "subagente_sem_pedido_ou_retorno")
-            elif ev["type"] == "ferramenta":
-                _add_missing(self.missing, "sem_resultado_de_ferramenta")
+            elif ev["type"] == "tool_call" and ev.get("tool") in SUBAGENT_TOOLS:
+                _add_missing(self.missing, "subagent_without_request_or_return")
+            elif ev["type"] == "tool_call":
+                _add_missing(self.missing, "no_tool_return")
         return events, session
 
     def _assistant(self, content, base: dict, events: list, pending: dict, path: Path) -> None:
@@ -444,11 +444,11 @@ class _CodeReader:
                 continue
             if bt == "text":
                 if is_redacted(str(b.get("text", ""))):
-                    _add_missing(self.missing, "conteudo_redigido")
+                    _add_missing(self.missing, "redacted_content")
                 elif str(b.get("text", "")).strip():
-                    events.append(_event("mensagem_condutor", text=b["text"], end_of_turn=False, **base))
+                    events.append(_event("assistant_message", text=b["text"], end_of_turn=False, **base))
             elif bt in ("thinking", "redacted_thinking"):
-                events.append(_event("pensamento", text=str(b.get("thinking") or ""), **base))
+                events.append(_event("thinking", text=str(b.get("thinking") or ""), **base))
             elif bt in ("tool_use", "server_tool_use"):
                 name, tool_input, tid = str(b.get("name", "")), b.get("input"), b.get("id")
                 if name == WIDGET:
@@ -458,15 +458,15 @@ class _CodeReader:
                                           "options": [{"label": o.get("label", ""), "description": o.get("description", "")}
                                                      for o in q.get("options") or []],
                                           "multiple": bool(q.get("multiSelect"))})
-                    ev = _event("widget_pergunta", questions=questions, tool_use_id=tid, **base)
+                    ev = _event("widget_question", questions=questions, tool_use_id=tid, **base)
                 elif name == SKILL:
                     skill = str((tool_input or {}).get("skill") or (tool_input or {}).get("command") or "")
                     ev = _event("skill", summary=f"skill: {skill}", name=skill, tool_use_id=tid, **base)
                 else:
-                    ev = _event("ferramenta", tool=name, summary=tool_summary(name, tool_input),
+                    ev = _event("tool_call", tool=name, summary=tool_summary(name, tool_input),
                                  input=tool_input, tool_use_id=tid, **base)
                     if tool_input is None or is_redacted(tool_input):
-                        _add_missing(self.missing, "sem_entrada_de_ferramenta")
+                        _add_missing(self.missing, "no_tool_input")
                 events.append(ev)
                 if tid:
                     pending[tid] = ev
@@ -505,10 +505,10 @@ class _CodeReader:
                 for aid in list(background):
                     if aid in t:
                         start_event = background.pop(aid)
-                        events.append(_event("agente_fim", request_tool_use_id=start_event["request_tool_use_id"], summary=t,
+                        events.append(_event("agent_end", request_tool_use_id=start_event["request_tool_use_id"], summary=t,
                                                input_tokens=None, output_tokens=None, cache_read_tokens=None,
                                                turns=None, **dict(base, agent=start_event["agent"], agent_id=aid)))
-                events.append(_event("notificacao", text=t, **base))
+                events.append(_event("notification", text=t, **base))
             else:
                 messages.append(t)
         text = "\n".join(messages)
@@ -518,13 +518,13 @@ class _CodeReader:
         if m and text.lstrip().startswith("<command-"):
             text = f"{m.group(1)} {m.group(2) or ''}".strip()
         if is_redacted(text):
-            _add_missing(self.missing, "conteudo_redigido")
+            _add_missing(self.missing, "redacted_content")
             return
         if base["agent"] != ASSISTANT:
             # In the subagent, the "person" is the conductor's request: it is not the person's speech.
-            events.append(_event("notificacao", text=text, **base))
+            events.append(_event("notification", text=text, **base))
             return
-        events.append(_event("mensagem_pessoa", text=text, via="chat", **base))
+        events.append(_event("person_message", text=text, via="chat", **base))
 
     def _result(self, d: dict, b: dict, base: dict, events: list, pending: dict, background: dict) -> None:
         tid = b.get("tool_use_id")
@@ -535,14 +535,14 @@ class _CodeReader:
         if call is None:
             self.warn("resultado de ferramenta sem a chamada na conversa")
             return
-        if call["type"] == "widget_pergunta":
+        if call["type"] == "widget_question":
             if not error and (not isinstance(tur, dict) or not isinstance(tur.get("answers"), dict)):
                 # I1 of the critique: the widget answered without `toolUseResult.answers` means Code changed the field.
                 self.changed(f"linha {base['line']}: resultado do widget sem toolUseResult.answers")
             if error or not isinstance(tur, dict) or not isinstance(tur.get("answers"), dict):
                 if not error:  # refusing the widget is the person's act; an answer that did not come is the source's gap
-                    _add_missing(self.missing, "resposta_do_widget_ausente")
-                events.append(_event("ferramenta_falhou", tool=WIDGET, summary="widget sem resposta",
+                    _add_missing(self.missing, "missing_widget_answer")
+                events.append(_event("tool_failed", tool=WIDGET, summary="widget without answer",
                                        tool_use_id=tid, text=text, **base))
                 return
             questions = _answered_widget(call, tur.get("answers"), tur.get("annotations"))
@@ -552,14 +552,14 @@ class _CodeReader:
             if state:
                 return
             person = dict(base, agent=ASSISTANT) if base["agent"] == ASSISTANT else base
-            events.append(_event("mensagem_pessoa", text=_widget_text(questions), via="widget",
+            events.append(_event("person_message", text=_widget_text(questions), via="widget",
                                    questions=questions, widget=call, **person))
             return
-        if error:  # the failed call becomes, instead, a ferramenta_falhou (also the skill and the Agent)
+        if error:  # the failed call becomes, instead, a tool_failed (also the skill and the Agent)
             if call["type"] == "skill":
                 call["tool"] = SKILL
                 call.pop("name", None)
-            call["type"] = "ferramenta_falhou"
+            call["type"] = "tool_failed"
             call.setdefault("summary", "")
             call.pop("input", None)
             call["text"] = text
@@ -572,7 +572,7 @@ class _CodeReader:
                 self.changed(f"linha {base['line']}: resultado de {call['tool']} sem o id do subagente")
             self._subagent(call, tur, text, base, events, background)
             return
-        events.append(_event("ferramenta_resultado", tool=call["tool"], tool_use_id=tid,
+        events.append(_event("tool_returned", tool=call["tool"], tool_use_id=tid,
                                text=text, **base))
 
     def _subagent(self, call: dict, tur, text: str, base: dict, events: list, background: dict) -> None:
@@ -582,7 +582,7 @@ class _CodeReader:
         aid = str(tur.get("agentId") or tur.get("agent_id") or "") or None
         tid = call["tool_use_id"]
         sub = dict(base, agent=kind, agent_id=aid)
-        events.append(_event("agente_inicio", request_tool_use_id=tid,
+        events.append(_event("agent_start", request_tool_use_id=tid,
                                **dict(sub, at=call["at"], line=call["source"]["line"])))
         has_transcript = False
         folder = getattr(self, "subagents_dir", None)
@@ -602,7 +602,7 @@ class _CodeReader:
                     if inner_missing.get(k):
                         _add_missing(self.missing, k, inner_missing[k])
         if not has_transcript:
-            _add_missing(self.missing, "sem_subagentes")
+            _add_missing(self.missing, "no_subagents")
         self.subagents.append({"agent_id": aid, "agent": kind, "request_tool_use_id": tid,
                                 "transcript": has_transcript})
         status = str(tur.get("status") or "")
@@ -610,7 +610,7 @@ class _CodeReader:
             background[aid or tid] = {"agent": kind, "request_tool_use_id": tid}
             return
         usage = tur.get("usage") if isinstance(tur.get("usage"), dict) else {}
-        events.append(_event("agente_fim", request_tool_use_id=tid, summary=text,
+        events.append(_event("agent_end", request_tool_use_id=tid, summary=text,
                                input_tokens=usage.get("input_tokens"), output_tokens=usage.get("output_tokens"),
                                cache_read_tokens=usage.get("cache_read_input_tokens"),
                                turns=tur.get("totalToolUseCount"), **sub))
@@ -628,7 +628,7 @@ def read_code(path: Path, strict: bool = False, surface: str = "code") -> dict:
             ev["widget"] = ev["widget"]["id"]
     missing = _finish_missing(events, reader.subagents, reader.missing)
     header = {
-        "schema": SCHEMA, "type": "cabecalho",
+        "schema": SCHEMA, "type": "header",
         "key": {"claude_session": session or path.stem, "surface": surface, "window": _window(events),
                   "source_level": level_from_missing(missing), "judge_version": None, "catalog_version": None},
         "origin": {"reader": "code-jsonl", "file": path.name, "reader_version": VERSION},
@@ -685,15 +685,15 @@ def read_synthetic(case_folder: Path, strict: bool = False, data: str = "2026-11
         if t in ("person", "assistant"):
             text = str(e.get("text") or "")
             if is_redacted(text):
-                _add_missing(missing, "conteudo_redigido")
+                _add_missing(missing, "redacted_content")
             elif not text.strip():
-                _add_missing(missing, "falas_da_pessoa_sem_texto" if t == "person" else "respostas_sem_texto")
+                _add_missing(missing, "person_messages_without_text" if t == "person" else "responses_without_text")
             elif t == "person":
-                events.append(_event("mensagem_pessoa", text=text, via="chat", **base))
+                events.append(_event("person_message", text=text, via="chat", **base))
             else:
-                events.append(_event("mensagem_condutor", text=text, end_of_turn=False, **base))
+                events.append(_event("assistant_message", text=text, end_of_turn=False, **base))
         elif t == "thinking":
-            events.append(_event("pensamento", text=str(e.get("text", "")), **base))
+            events.append(_event("thinking", text=str(e.get("text", "")), **base))
         elif t == "widget":
             questions = [{"question": str(p.get("question", "")), "header": p.get("header"),
                           "options": [{"label": str(o.get("label", "")), "description": str(o.get("description", ""))}
@@ -701,9 +701,9 @@ def read_synthetic(case_folder: Path, strict: bool = False, data: str = "2026-11
                                       for o in p.get("options") or []],
                           "multiple": bool(p.get("multiple"))} for p in e.get("questions") or []]
             if widget_open:
-                _add_missing(missing, "resposta_do_widget_ausente")
+                _add_missing(missing, "missing_widget_answer")
                 events.append(_unanswered_widget(widget, _base_of(widget)))
-            widget = _event("widget_pergunta", questions=questions, tool_use_id=f"w{n}", **base)
+            widget = _event("widget_question", questions=questions, tool_use_id=f"w{n}", **base)
             events.append(widget)
             widget_open = True
         elif t == "widget_answer":
@@ -717,7 +717,7 @@ def read_synthetic(case_folder: Path, strict: bool = False, data: str = "2026-11
                 events.append(_unanswered_widget(widget, base))
             if state:
                 continue
-            events.append(_event("mensagem_pessoa", text=_widget_text(questions), via="widget",
+            events.append(_event("person_message", text=_widget_text(questions), via="widget",
                                    questions=questions, widget=widget, **base))
         elif t in ("tool_call", "write"):
             name = "Write" if t == "write" else str(e.get("name", ""))
@@ -727,18 +727,18 @@ def read_synthetic(case_folder: Path, strict: bool = False, data: str = "2026-11
             else:
                 tool_input = {"description": e.get("input", "")}
                 raw = str(e.get("input", ""))
-                summary = (f"arquivo: {raw}" if name in FILE_TOOLS else f"padrão: {raw}" if name in SEARCH_TOOLS
+                summary = (f"file: {raw}" if name in FILE_TOOLS else f"pattern: {raw}" if name in SEARCH_TOOLS
                           else raw)
                 if not raw.strip() or is_redacted(raw):
-                    _add_missing(missing, "sem_entrada_de_ferramenta")
-            ev = _event("ferramenta", tool=name, summary=summary, input=tool_input, tool_use_id=f"t{n}", **base)
+                    _add_missing(missing, "no_tool_input")
+            ev = _event("tool_call", tool=name, summary=summary, input=tool_input, tool_use_id=f"t{n}", **base)
             events.append(ev)
             if t == "tool_call":  # the dataset recording carries no result: it is not a gap
                 pending.setdefault(name, []).append(ev)
         elif t == "tool_returned":
             name = str(e.get("name", ""))
             call = pending.get(name, []).pop() if pending.get(name) else None
-            events.append(_event("ferramenta_resultado", tool=name,
+            events.append(_event("tool_returned", tool=name,
                                    tool_use_id=call["tool_use_id"] if call else None,
                                    text=str(e.get("output", "")), **base))
         elif t == "skill":
@@ -748,44 +748,44 @@ def read_synthetic(case_folder: Path, strict: bool = False, data: str = "2026-11
             kind = str(e.get("agent_type", "general-purpose"))
             tid, aid = f"t{n}", f"sub{n}"
             request = " ".join(str(e.get("request", "")).split())
-            events.append(_event("ferramenta", tool="Agent",
-                                   summary=f"subagent_type: {kind}; descricao: ; prompt: {request}",
+            events.append(_event("tool_call", tool="Agent",
+                                   summary=f"subagent_type: {kind}; description: ; prompt: {request}",
                                    input={"subagent_type": kind, "prompt": e.get("request", "")},
                                    tool_use_id=tid, **base))
-            start_event = _event("agente_inicio", request_tool_use_id=tid, **dict(base, agent=kind, agent_id=aid))
+            start_event = _event("agent_start", request_tool_use_id=tid, **dict(base, agent=kind, agent_id=aid))
             events.append(start_event)
             open_subagents.setdefault(kind, []).append(start_event)
             subagents.append({"agent_id": aid, "agent": kind, "request_tool_use_id": tid, "transcript": False})
-            _add_missing(missing, "sem_subagentes")  # the dataset only carries request and return
+            _add_missing(missing, "no_subagents")  # the dataset only carries request and return
         elif t == "subagent_end":
             kind = str(e.get("agent_type", "general-purpose"))
             if len(open_subagents.get(kind, [])) > 1:
                 # Two of the same type open: the end is only matched by order, not by an id.
-                _add_missing(missing, "subagentes_ambiguos")
+                _add_missing(missing, "ambiguous_subagents")
             start_event = open_subagents.get(kind, []).pop() if open_subagents.get(kind) else None
             if start_event is None:
                 warnings["fim de subagente sem início"] = 1
                 continue
-            events.append(_event("agente_fim", request_tool_use_id=start_event["request_tool_use_id"],
+            events.append(_event("agent_end", request_tool_use_id=start_event["request_tool_use_id"],
                                    summary=str(e.get("return", "")), input_tokens=None, output_tokens=None,
                                    cache_read_tokens=None, turns=None,
                                    **dict(base, agent=kind, agent_id=start_event["agent_id"])))
     if widget_open:
-        _add_missing(missing, "resposta_do_widget_ausente")
+        _add_missing(missing, "missing_widget_answer")
         events.append(_unanswered_widget(widget, _base_of(widget)))
-    _add_missing(missing, "subagente_sem_pedido_ou_retorno", sum(len(v) for v in open_subagents.values()))
-    _add_missing(missing, "sem_resultado_de_ferramenta", sum(len(v) for v in pending.values()))
+    _add_missing(missing, "subagent_without_request_or_return", sum(len(v) for v in open_subagents.values()))
+    _add_missing(missing, "no_tool_return", sum(len(v) for v in pending.values()))
     events = _finish(events)
     for ev in events:
         if isinstance(ev.get("widget"), dict):
             ev["widget"] = ev["widget"]["id"]
     missing = _finish_missing(events, subagents, missing)
     header = {
-        "schema": SCHEMA, "type": "cabecalho",
-        "key": {"claude_session": f"sintetico-{case_folder.name}", "surface": "sintetico",
+        "schema": SCHEMA, "type": "header",
+        "key": {"claude_session": f"synthetic-{case_folder.name}", "surface": "synthetic",
                 "window": _window(events), "source_level": level_from_missing(missing),
                 "judge_version": None, "catalog_version": None},
-        "origin": {"reader": "dataset-sintetico", "file": f"{case_folder.name}/conversa.jsonl",
+        "origin": {"reader": "synthetic-dataset", "file": f"{case_folder.name}/conversa.jsonl",
                    "reader_version": VERSION},
         "subagents": subagents,
         "missing": missing,
@@ -800,7 +800,7 @@ def check(conversation: dict) -> list[str]:
     """Errors against the `conversation/1` contract (empty list: it is in the format). Also for F3 to check what it returns."""
     errors = []
     header = conversation.get("header") if isinstance(conversation, dict) else None
-    if not isinstance(header, dict) or header.get("schema") != SCHEMA or header.get("type") != "cabecalho":
+    if not isinstance(header, dict) or header.get("schema") != SCHEMA or header.get("type") != "header":
         return ["cabeçalho ausente ou sem esquema conversation/1"]
     key = header.get("key") or {}
     for field in ("claude_session", "surface", "window", "source_level", "judge_version", "catalog_version"):
@@ -853,11 +853,11 @@ def check(conversation: dict) -> list[str]:
         for field in COMMON_FIELDS + FIELDS_BY_TYPE[ev["type"]]:
             if field not in ev:
                 errors.append(f"{where} ({ev['type']}): sem {field}")
-        if ev["type"] == "pensamento" and ev.get("shown") is not False:
+        if ev["type"] == "thinking" and ev.get("shown") is not False:
             errors.append(f"{where}: pensamento com mostrado diferente de false")
-        if "truncated" in ev and (ev["type"] not in ("mensagem_pessoa", "mensagem_condutor") or ev["truncated"] is not True):
+        if "truncated" in ev and (ev["type"] not in ("person_message", "assistant_message") or ev["truncated"] is not True):
             errors.append(f"{where}: `cortado` só existe, e só como true, numa fala cortada")
-        if ev["type"] == "mensagem_pessoa" and ev.get("via") == "widget" and not isinstance(ev.get("questions"), list):
+        if ev["type"] == "person_message" and ev.get("via") == "widget" and not isinstance(ev.get("questions"), list):
             errors.append(f"{where}: resposta do widget sem perguntas")
     return errors
 
@@ -903,7 +903,7 @@ def rebuild_files(conversation: dict, target: Path) -> tuple[Path | None, list[s
     of a session with the registry off (session 1). The project is the folder where `estado.md` was saved; the last
     version of each file directly in it counts. Returns (rebuilt project folder, warnings)."""
     warnings: list[str] = []
-    writes = [e for e in conversation["events"] if e["type"] == "ferramenta" and e["agent"] == ASSISTANT
+    writes = [e for e in conversation["events"] if e["type"] == "tool_call" and e["agent"] == ASSISTANT
               and e.get("tool") in ("Write", "Edit", "MultiEdit") and isinstance(e.get("input"), dict)]
 
     def file_path_of(e: dict) -> str:

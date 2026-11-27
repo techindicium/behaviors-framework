@@ -6,7 +6,7 @@ The module judges the person's conversation with the AI. The conversation comes 
 
 1. **Where the telemetry is:** the monitoring tool, the file export, or a table in the data platform. If nobody knows, ask the team that administers the company's AI tool.
 2. **Whether the text comes with it:** many tools record only counts by default. The module needs the text of the messages; without it, there is nothing to judge. The text probe (below) checks this.
-3. **Whether the source lists sessions per person:** a source that filters by person (`FILTERS_BY_USER = "sim"`) receives only the identities from the roster. One that delivers everyone's text (`"nao"`) is only turned on with the admin's step written in the configuration, and the module discards the text of anyone outside the roster before storing (`platform/people/sources/interface.py`).
+3. **Whether the source lists sessions per person:** a source that filters by person (`FILTERS_BY_USER = "yes"`) receives only the identities from the roster. One that delivers everyone's text (`"no"`) is only turned on with the admin's step written in the configuration, and the module discards the text of anyone outside the roster before storing (`platform/people/sources/interface.py`).
 
 ## The access
 

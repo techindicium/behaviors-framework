@@ -79,20 +79,20 @@ class FontePelaConfiguracao(Base):
     def test_coleta_so_quem_esta_no_cadastro(self):
         r = job.run(self.destino(), as_of=EM, loaded_at=AGORA, salt=SAL, restricted=self.restrito,
                       roster=Cadastro(pessoa(A)), config={"telemetry": self.conf})
-        resumo = r["collection"]["sources"]["coleta:telemetria"]
+        resumo = r["collection"]["sources"]["collection:telemetry"]
         self.assertEqual((resumo["collected"], r["collection"]["to_judge"]), (1, 1))
         arquivos = list(self.restrito.rglob("*.jsonl"))
         self.assertEqual([a.stem for a in arquivos], [contrato.conversation_id(S1, SAL)])
         conteudo = arquivos[0].read_bytes().decode("utf-8")
         self.assertNotIn(FALA_DE_B, conteudo)
         self.assertNotIn(A, conteudo)
-        self.assertIn("mensagem_condutor", conteudo)
+        self.assertIn("assistant_message", conteudo)
         self.assertNotIn(A, json.dumps(r))
 
     def test_as_fontes_dadas_valem_sobre_a_configuracao(self):
         r = job.run(self.destino(), as_of=EM, loaded_at=AGORA, salt=SAL, restricted=self.restrito,
                       roster=Cadastro(pessoa(A)), sources=[], config={"telemetry": self.conf})
-        self.assertIn("coleta:telemetria", r["collection"]["sources"])  # vazio = sem fontes dadas: vale a configuração
+        self.assertIn("collection:telemetry", r["collection"]["sources"])  # vazio = sem fontes dadas: vale a configuração
 
     def test_configuracao_fora_do_formato_falha_so_a_coleta(self):
         """Crítica da fase 3: a telemetria recusada não derruba a rodada; o cadastro, o apagar e o expurgo rodam."""
@@ -136,7 +136,7 @@ class Sal(Base):
         with mock.patch.dict("os.environ", {cadastro_mod.SALT_VARIABLE: SAL.decode()}, clear=True):
             r = job.run(self.destino(), as_of=EM, loaded_at=AGORA, restricted=self.restrito,
                           roster=Cadastro(pessoa(A)), config={"telemetry": self.conf})
-        self.assertEqual(r["collection"]["sources"]["coleta:telemetria"]["collected"], 1)
+        self.assertEqual(r["collection"]["sources"]["collection:telemetry"]["collected"], 1)
         self.assertTrue((self.restrito / "conversas" / EM / contrato.person_id(A, SAL)).is_dir())
 
     def test_sem_sal_o_cadastro_fecha_e_nada_e_coletado(self):

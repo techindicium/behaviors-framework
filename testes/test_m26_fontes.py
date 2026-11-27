@@ -2,9 +2,9 @@
 
 - todo adaptador da pasta declara `NAME`, `TYPE` e `FILTERS_BY_USER`;
 - `list_sessions` só devolve as identidades da lista;
-- a fonte `nao` não liga sem o passo do admin, com a frase exata;
+- a fonte `no` não liga sem o passo do admin, com a frase exata;
 - o texto de quem está fora do cadastro é descartado antes do pseudônimo, da busca e da máscara (dublês que anotam as chamadas);
-- a fonte `sim` que lista fora da lista derruba a coleta; a conversa aberta e a sobra da máscara ficam fora;
+- a fonte `yes` que lista fora da lista derruba a coleta; a conversa aberta e a sobra da máscara ficam fora;
 - a telemetria recusa o monitor sem a listagem por usuário e monta o `conversation/1` com um dublê;
 - nada de rede, nada de relógio; só identidades inventadas.
 """
@@ -52,16 +52,16 @@ def ligacao(*pessoas) -> cadastro.IdentityLink:
 def conversa(texto: str, inicio="2026-11-02T10:00:00Z") -> list[dict]:
     chave = {"window": {"start": inicio}} if inicio is not None else {}
     return [{"schema": "conversation/1", "key": chave, "warnings": []},
-            {"id": "E0001", "type": "mensagem_pessoa", "at": "2026-11-02T10:00:00Z", "text": texto}]
+            {"id": "E0001", "type": "person_message", "at": "2026-11-02T10:00:00Z", "text": texto}]
 
 
 class Duble(interface.Source):
     """Uma fonte de mentira: guarda as sessões de todos e anota cada chamada."""
 
     NAME = "duble"
-    TYPE = "conversa_pronta"
+    TYPE = "ready_conversation"
 
-    def __init__(self, sessoes, filtra="sim"):
+    def __init__(self, sessoes, filtra="yes"):
         self.FILTERS_BY_USER = filtra
         self._todas = sessoes  # [{sessao, identidade, fim, texto}]
         self.listou_com, self.buscadas = None, []
@@ -70,7 +70,7 @@ class Duble(interface.Source):
         self.listou_com = list(identidades)
         listadas = {i.lower() for i in identidades}
         return [{k: s.get(k) for k in ("session", "identity", "surface", "start", "end")} for s in self._todas
-                if self.FILTERS_BY_USER == "nao" or (s.get("identity") or "").lower() in listadas]
+                if self.FILTERS_BY_USER == "no" or (s.get("identity") or "").lower() in listadas]
 
     def fetch_conversation(self, sessao):
         self.buscadas.append(sessao)
@@ -152,7 +152,7 @@ class Listagem(SemRede):
 
 class FonteQueNaoFiltra(SemRede):
     def test_sem_o_passo_do_admin_nao_liga(self):
-        d = Duble([sessao(1, NO_CADASTRO)], filtra="nao")
+        d = Duble([sessao(1, NO_CADASTRO)], filtra="no")
         for config in (None, {}, {"sources": {"duble": {}}},
                        {"sources": {"duble": {"admin_step": interface.ADMIN_STEP[:-1]}}},
                        {"sources": {"outra": {"admin_step": interface.ADMIN_STEP}}}):
@@ -161,7 +161,7 @@ class FonteQueNaoFiltra(SemRede):
         self.assertIsNone(d.listou_com)
 
     def test_quem_esta_fora_do_cadastro_e_descartado_antes_de_tudo(self):
-        d = Duble([sessao(1, NO_CADASTRO), sessao(2, FORA_DO_CADASTRO, texto=TEXTO_DE_B)], filtra="nao")
+        d = Duble([sessao(1, NO_CADASTRO), sessao(2, FORA_DO_CADASTRO, texto=TEXTO_DE_B)], filtra="no")
         pseudonimos, mascaradas = [], []
         pid, masc = contrato.person_id, mascara.mask_conversation
         with mock.patch.object(contrato, "person_id", lambda i, s: pseudonimos.append(i) or pid(i, s)), \
@@ -209,11 +209,11 @@ class Coleta(SemRede):
         self.assertEqual(d.buscadas, ["sessao-3"])
 
     def test_sem_identidade_fica_fora_e_e_contada_sem_valor(self):
-        d = Duble([sessao(1, None), sessao(2, ""), sessao(3, NO_CADASTRO)], filtra="nao")
+        d = Duble([sessao(1, None), sessao(2, ""), sessao(3, NO_CADASTRO)], filtra="no")
         conversas, resumo = interface.collect(d, JANELA, ligacao(), SAL, CONFIG_NAO, FECHADAS_ATE)
         self.assertEqual((len(conversas), resumo["no_identity"]), (1, 2))
-        self.assertEqual(resumo["rejected"], [{"line": 1, "reason": "sem_identidade"},
-                                               {"line": 2, "reason": "sem_identidade"}])
+        self.assertEqual(resumo["rejected"], [{"line": 1, "reason": "no_identity"},
+                                               {"line": 2, "reason": "no_identity"}])
         self.assertNotIn("sessao-1", json.dumps(resumo))
 
     def test_a_sobra_da_mascara_tira_a_conversa(self):
@@ -280,7 +280,7 @@ class Telemetria(SemRede):
         self.assertEqual(resumo["collected"], 1)
         linhas = conversas[0]["lines"]
         self.assertEqual(linhas[0]["schema"], "conversation/1")
-        self.assertEqual([e["type"] for e in linhas[1:]], ["mensagem_pessoa", "mensagem_condutor"])
+        self.assertEqual([e["type"] for e in linhas[1:]], ["person_message", "assistant_message"])
 
     def test_sem_janela_recusa(self):
         with self.assertRaises(interface.SourceRejected):
@@ -361,8 +361,8 @@ class DonoEInicioDaObservacao(SemRede):
         self.assertEqual(d.buscadas, ["sessao-2", "sessao-7", "sessao-8"])
         self.assertEqual((len(conversas), resumo["listed"], resumo["open"]), (3, 3, 0))
         # a sem início sai sem busca, contada como data ilegível; a de antes do início nem é contada
-        self.assertEqual(resumo["rejected"], [{"line": 3, "reason": "data_ilegivel"},
-                                               {"line": 4, "reason": "data_ilegivel"}])
+        self.assertEqual(resumo["rejected"], [{"line": 3, "reason": "unreadable_date"},
+                                               {"line": 4, "reason": "unreadable_date"}])
         self.assertEqual(lig.since(NO_CADASTRO), "2026-10-20T15:00:00Z")
         self.assertIsNone(lig.since(FORA_DO_CADASTRO))
 
@@ -382,14 +382,14 @@ class DonoEInicioDaObservacao(SemRede):
             conversas, resumo = interface.collect(d, {"start": "2026-10-01T00:00:00Z", "end": "2026-11-01T00:00:00Z"},
                                                   lig, SAL, None, "2026-11-01T00:00:00Z")
         self.assertEqual((conversas, mascaradas), ([], []))
-        self.assertEqual(resumo["rejected"], [{"line": 1, "reason": "antes_do_inicio"},
-                                               {"line": 2, "reason": "data_ilegivel"},
-                                               {"line": 3, "reason": "data_ilegivel"},
-                                               {"line": 4, "reason": "antes_do_inicio"},
-                                               {"line": 5, "reason": "data_ilegivel"}])
+        self.assertEqual(resumo["rejected"], [{"line": 1, "reason": "before_start"},
+                                               {"line": 2, "reason": "unreadable_date"},
+                                               {"line": 3, "reason": "unreadable_date"},
+                                               {"line": 4, "reason": "before_start"},
+                                               {"line": 5, "reason": "unreadable_date"}])
         self.assertNotIn(TEXTO_DE_B, json.dumps(resumo))
         import people_tables as tabelas_pessoas
-        self.assertLessEqual({"antes_do_inicio", "data_ilegivel"}, set(tabelas_pessoas.REASONS))
+        self.assertLessEqual({"before_start", "unreadable_date"}, set(tabelas_pessoas.REASONS))
 
     def test_a_fracao_de_segundo_de_qualquer_tamanho_se_le(self):
         """O `fromisoformat` do 3.9 só lê 3 ou 6 dígitos; a leitura própria aceita de 1 a 9 e não recusa por isso."""
@@ -425,7 +425,7 @@ class DonoEInicioDaObservacao(SemRede):
         conversas, resumo = interface.collect(ComEmail([sessao(1, NO_CADASTRO)]), JANELA, ligacao(), SAL, None,
                                               FECHADAS_ATE)
         self.assertEqual(conversas, [])
-        self.assertEqual(resumo["rejected"], [{"line": 1, "reason": "identidade_diferente"}])
+        self.assertEqual(resumo["rejected"], [{"line": 1, "reason": "different_identity"}])
 
     def test_f2_o_cabecalho_com_outro_dono_tira_a_conversa_sem_mascarar(self):
         class ComDono(Duble):
@@ -443,12 +443,12 @@ class DonoEInicioDaObservacao(SemRede):
             conversas, resumo = interface.collect(d, JANELA, ligacao(), SAL, None, FECHADAS_ATE)
         # a sessão-1 diz outro dono; a sessão-3 diz a chave sem valor, e também não bate
         self.assertEqual([c["conversation_id"] for c in conversas], [contrato.conversation_id("sessao-2", SAL)])
-        self.assertEqual(resumo["rejected"], [{"line": 1, "reason": "identidade_diferente"},
-                                               {"line": 3, "reason": "identidade_diferente"}])
+        self.assertEqual(resumo["rejected"], [{"line": 1, "reason": "different_identity"},
+                                               {"line": 3, "reason": "different_identity"}])
         self.assertNotIn(TEXTO_DE_B, json.dumps(mascaradas))
         self.assertNotIn(FORA_DO_CADASTRO, json.dumps([conversas, resumo]))
         import people_tables as tabelas_pessoas
-        self.assertIn("identidade_diferente", tabelas_pessoas.REASONS)
+        self.assertIn("different_identity", tabelas_pessoas.REASONS)
 
 
 if __name__ == "__main__":

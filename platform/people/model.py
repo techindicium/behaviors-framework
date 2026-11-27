@@ -10,9 +10,9 @@ appears in `adapters/model_<provider>.py`, one file per provider.
 - **the credential** comes from an environment variable, read on every call, never from a file or from the
   configuration. Without it, the failure has a fixed text. No error message carries the credential, the service's
   message or the request: only the exception type;
-- **the configuration** (`check_config` and `connect`): `mode` (`sessao`, the default, or `api`), `provider` (the
+- **the configuration** (`check_config` and `connect`): `mode` (`session`, the default, or `api`), `provider` (the
   adapter's name), `credential_variable`, `judges` and `judge_token_budget`; the rest (`model`, `endpoint`,
-  `max_tokens`, ...) goes to the adapter, which checks its own. In `sessao` mode, `connect` returns None: the session
+  `max_tokens`, ...) goes to the adapter, which checks its own. In `session` mode, `connect` returns None: the session
   judges, by hand;
 - **`judge_dossiers(dossier_lines, model, validate, budget, system)`**: one call per line of 1d's `dossies.txt`
   (`<dimensão>\\t<caminho do dossiê>`). With a validation error (the injected function), at most one more call, with
@@ -48,8 +48,8 @@ NO_CREDENTIAL = text("model.no_credential")
 SECOND_ROUND_NOTE = ("A resposta anterior não passou na conferência do formato. Responda de novo, inteira, "
                          "corrigindo estes pontos:")
 
-MODES = ("sessao", "api")
-DEFAULT_MODE = "sessao"
+MODES = ("session", "api")
+DEFAULT_MODE = "session"
 JUDGES = (1, 4)
 # the keys the core reads; the others go to the provider's adapter
 # (phase 7 critique: `discovery_token_budget` lives here too, next to the judge's, to reach the job through the
@@ -175,7 +175,7 @@ def load_adapter(provider: str, config: dict, **k):
 
 
 def connect(config, **k) -> Model | None:
-    """The `Model` of `api` mode, with the provider's adapter; None in `sessao` mode. Nothing is called here."""
+    """The `Model` of `api` mode, with the provider's adapter; None in `session` mode. Nothing is called here."""
     c = check_config(config)
     if c["mode"] != "api":
         return None

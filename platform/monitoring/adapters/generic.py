@@ -9,7 +9,7 @@ telemetria") states:
   each object;
 - **which field is what** (`fields`), each a path with `/` between the keys (`attributes/session.id`):
   - `session`, `time` and `person` (a path or a list; the first one present is the record's) are required;
-  - either `role` (with `roles`: `{pessoa: [...], ia: [...], ferramenta: [...]}`, the field values for each role)
+  - either `role` (with `roles`: `{person: [...], ai: [...], tool: [...]}`, the field values for each role)
     or `event` (the event name already as the Claude telemetry states it: `user_prompt`, `assistant_response`...);
   - optional: `text`, `tool`, `input`, `output`, `success`, `sequence`, `surface`, `attributes` (an object
     passed whole to the record attributes) and `extras` (`{attribute: path}`, for example `tool_use_id`);
@@ -18,7 +18,7 @@ telemetria") states:
 
 The role becomes the event the core (`telemetry.build`) understands: the person is `user_prompt` (the text in
 `prompt`), the AI is `assistant_response` (in `response`), the tool is `tool_result` (the name in `tool_name`, the
-input in `tool_input`, the output in `output`, the success in `success`). A role outside the list becomes `outro`,
+input in `tool_input`, the output in `output`, the success in `success`). A role outside the list becomes `other`,
 which the core counts and leaves out.
 
 Rules:
@@ -45,15 +45,15 @@ from ..interface import (SURFACES, MalformedResponse, MonitoringSource, SourceEr
 SCHEMA = "telemetry-mapping/1"
 EXTENSIONS = (".jsonl", ".ndjson", ".json")
 TIME_FORMATS = ("iso", "unix_s", "unix_ms", "unix_ns")
-ROLES = ("pessoa", "ia", "ferramenta")
+ROLES = ("person", "ai", "tool")
 KEYS = ("schema", "description", "origin", "list", "fields", "roles", "time", "surface")
 FIELDS = ("session", "person", "time", "role", "event", "text", "tool", "input", "output", "success",
           "sequence", "surface", "attributes", "extras")
 REQUIRED = ("session", "person", "time")
 # the role → (the core event, the text attribute)
-EVENT_BY_ROLE = {"pessoa": ("user_prompt", "prompt"), "ia": ("assistant_response", "response"),
-                 "ferramenta": ("tool_result", "output")}
-OTHER = "outro"
+EVENT_BY_ROLE = {"person": ("user_prompt", "prompt"), "ai": ("assistant_response", "response"),
+                 "tool": ("tool_result", "output")}
+OTHER = "other"
 _ATTRIBUTE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]{0,63}")
 _DIVISOR = {"unix_s": 1, "unix_ms": 1_000, "unix_ns": 1_000_000_000}
 
@@ -332,7 +332,7 @@ class Adapter(MonitoringSource):
         for r in rs:
             nodes = {(i, identity_key(v)) for i, v in enumerate(r["identities"]) if v is not None}
             if not nodes:
-                if r["record"]["event"].rsplit(".", 1)[-1] == EVENT_BY_ROLE["pessoa"][0]:
+                if r["record"]["event"].rsplit(".", 1)[-1] == EVENT_BY_ROLE["person"][0]:
                     return False
                 continue
             for i, k in nodes:

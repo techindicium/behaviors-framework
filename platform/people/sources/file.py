@@ -22,9 +22,9 @@ def _read_jsonl(path: Path) -> list[dict]:
 
 
 class Adapter(Source):
-    NAME = "arquivo"
-    TYPE = "conversa_pronta"
-    FILTERS_BY_USER = "sim"
+    NAME = "file"
+    TYPE = "ready_conversation"
+    FILTERS_BY_USER = "yes"
 
     def __init__(self, folder):
         self.folder = Path(folder)

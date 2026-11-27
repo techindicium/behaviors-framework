@@ -42,7 +42,7 @@ STATUSES = ("consolidado", "recusado", "falhou", "fora_por_orcamento", "nao_term
              "maior_que_o_orcamento")
 # the P that did not finish for a reason that repeats (the response out of format twice, the consolidation that does
 # not close) gets this mark and does not go back to the judge in the next run: the cost does not repeat on every load.
-# The mark keeps the pair (`versao_juiz`, `versao_catalogo`) and only holds with it (`mark_is_valid`): with a new catalog
+# The mark keeps the pair (`judge_version`, `catalog_version`) and only holds with it (`mark_is_valid`): with a new catalog
 # or judge, or on the job's `rejulgar`, the conversation goes back to the judge (phase 4 critique). Phase 7 critique:
 # also the response the service charged for and is of no use (cut at the token limit or refused: `sem_fim`) and the
 # conversation that did not fit in the run's whole budget (`maior_que_o_orcamento`); this one keeps the budget and
@@ -182,13 +182,13 @@ def judge_dossier(P: Path, dossier_file: Path, model, budget: int | None, system
 
 
 def _source_of_header(header: dict) -> dict:
-    """The source of a `conversation/1` by the header's reader: the monitoring one (`monitoramento:<ferramenta>`) is the
+    """The source of a `conversation/1` by the header's reader: the monitoring one (`monitoring:<tool>`) is the
     telemetry; the other is a ready conversation, with the adapter only when it is one on the list."""
     origin = header.get("origin") if isinstance(header.get("origin"), dict) else {}
     reader = str(origin.get("reader") or "")
-    if reader.startswith("monitoramento:"):
-        return {"type": "telemetria", "adapter": "telemetria", "adapter_version": origin.get("reader_version")}
-    return {"type": "conversa_pronta", "adapter": reader if reader in contract.ADAPTERS else None,
+    if reader.startswith("monitoring:"):
+        return {"type": "telemetry", "adapter": "telemetry", "adapter_version": origin.get("reader_version")}
+    return {"type": "ready_conversation", "adapter": reader if reader in contract.ADAPTERS else None,
             "adapter_version": origin.get("reader_version")}
 
 
@@ -196,13 +196,13 @@ def to_conversation_2(lines: list[dict], person_id: str) -> list[dict] | None:
     """The conversation the collection kept (masked, in `conversation/1` or `conversation/2`) in the `conversation/2` the judge
     reads, with the folder's `pessoa_id`; None when it does not become valid (what is missing is not invented: the
     conversation is left out). The job does not know whether the conversation was with the BEP: in `conversation/1`, the
-    context is `desconhecido`."""
+    context is `unknown`."""
     if not lines or not isinstance(lines[0], dict):
         return None
     if lines[0].get("schema") == contract.SCHEMA_1:
         mask = lines[0].get("mask")  # the mask the collection applied: the conversion does not undo it
         try:
-            lines = contract.convert_1_to_2(lines, {"bep": "desconhecido", "rung": None, "person_id": person_id,
+            lines = contract.convert_1_to_2(lines, {"bep": "unknown", "rung": None, "person_id": person_id,
                                                      "source": _source_of_header(lines[0])})
         except ValueError:
             return None
@@ -225,11 +225,11 @@ def mark_is_valid(P: Path, catalog_version: str, budget: int | None = None) -> b
         m = json.loads(path.read_bytes().decode("utf-8"))
     except ValueError:
         return False
-    if not isinstance(m, dict) or (m.get("versao_juiz"), m.get("versao_catalogo")) != (jp.JUDGE_VERSION,
+    if not isinstance(m, dict) or (m.get("judge_version"), m.get("catalog_version")) != (jp.JUDGE_VERSION,
                                                                                           catalog_version):
         return False
-    if m.get("situacao") == "maior_que_o_orcamento":
-        stored = m.get("orcamento")
+    if m.get("status") == "maior_que_o_orcamento":
+        stored = m.get("budget")
         return (budget is not None and isinstance(stored, int) and not isinstance(stored, bool)
                 and budget <= stored)
     return True
@@ -270,10 +270,10 @@ def judge_conversation(lines: list[dict], P: Path, conversation_id: str, model, 
 
     def finish(status: str) -> dict:
         if status in MARKED:
-            mark = {"situacao": status, "versao_juiz": jp.JUDGE_VERSION,
-                     "versao_catalogo": catalog.catalog_version(catalog_dir)}
+            mark = {"status": status, "judge_version": jp.JUDGE_VERSION,
+                     "catalog_version": catalog.catalog_version(catalog_dir)}
             if status == "maior_que_o_orcamento":
-                mark["orcamento"] = budget
+                mark["budget"] = budget
             P.mkdir(parents=True, exist_ok=True)
             (P / UNFINISHED_MARK).write_bytes(json.dumps(mark, sort_keys=True).encode("utf-8"))
         elif status != "consolidado":  # the service failure and the budget try again on the next load
@@ -372,12 +372,12 @@ def rows_from_folder(P: Path, person_id: str, judged_at: str,
     if not res["complete"]:
         return []
     base = {"schema": contract.CONSOLIDATED_SCHEMA, "conversation_id": P.name, "person_id": person_id}
-    conversation = {**base, "type": "conversa", "surface": ctx["surface"],
+    conversation = {**base, "type": "conversation", "surface": ctx["surface"],
                 "source_type": ctx["source_type"], "adapter": ctx["adapter"],
                 "bep_context": ctx["context"]["bep"], "rung": ctx["context"]["rung"],
                 "events": ctx["events"], "triggered_dimensions": [d for d in jp.DIMENSIONS if ctx["triggers"][d]],
                 "judged_at": judged_at, "day": ctx["day"], "catalog_version": res["catalog_version"],
-                "judge_version": res["judge_version"], "judges": res["judges"], "status": "julgada"}
+                "judge_version": res["judge_version"], "judges": res["judges"], "status": "judged"}
     for key in ("source_level", "language"):
         if ctx.get(key):
             conversation[key] = ctx[key]
@@ -388,6 +388,6 @@ def rows_from_folder(P: Path, person_id: str, judged_at: str,
                        "confirmed", "judged_by")
     for o in res["occurrences"]:
         if o["confirmed"]:
-            lines.append({**base, "type": "ocorrencia", **{k: o[k] for k in occurrence_keys},
+            lines.append({**base, "type": "occurrence", **{k: o[k] for k in occurrence_keys},
                            **_occurrence_texts(o, texts, language)})
     return lines

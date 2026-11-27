@@ -80,7 +80,7 @@ KNOWN_FIELDS = REQUIRED_FIELDS + ("answer_key",)
 # only in the candidate: where it came from and what discovery saw (`side` and `risk_type`, whose lists belong to
 # discovery). The `build-behavior` skill removes them when taking the draft to `em_calibracao`
 CANDIDATE_FIELDS = ("origin", "side", "risk_type")
-BEP_CONTEXTS = ("sim", "nao", "desconhecido")
+BEP_CONTEXTS = ("yes", "no", "unknown")
 
 
 def _plugin_root(here: Path) -> Path | None:
@@ -415,17 +415,17 @@ def dimension_map(folder: str | Path | None = None) -> dict[str, list[str]]:
 
 def is_guided(comp: dict, bep: str, step: int | None, rung: int | None) -> bool:
     """The guided practice mark (D84), by the behavior's closed fields:
-    - without a guided stage in the behavior, or in a conversation without the BEP (`bep = "nao"`): never;
-    - `bep = "desconhecido"`, or `"sim"` without a stage: always (the safe side);
-    - `bep = "sim"` with a stage: the stage in the list and, if the rungs are not `todos`, the rung in the list; without
+    - without a guided stage in the behavior, or in a conversation without the BEP (`bep = "no"`): never;
+    - `bep = "unknown"`, or `"yes"` without a stage: always (the safe side);
+    - `bep = "yes"` with a stage: the stage in the list and, if the rungs are not `todos`, the rung in the list; without
       the rung in that case, always (the safe side).
-    `bep` outside `sim | nao | desconhecido` is ValueError: a converter error does not pass as "desconhecido"."""
+    `bep` outside `yes | no | unknown` is ValueError: a converter error does not pass as "unknown"."""
     if bep not in BEP_CONTEXTS:
-        raise ValueError("context.bep deve ser sim, nao ou desconhecido")
+        raise ValueError("context.bep deve ser yes, no ou unknown")
     steps, rungs = comp["guided_steps"], comp["guided_rungs"]
-    if not steps or bep == "nao":
+    if not steps or bep == "no":
         return False
-    if bep != "sim" or step is None:
+    if bep != "yes" or step is None:
         return True
     if step not in steps:
         return False

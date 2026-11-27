@@ -29,7 +29,7 @@ import contract
 import people_tables as tp
 
 FIELDS = ("identity", "other_identities", "team_id", "since", "erase")
-ORIGIN = "instalacao"  # the Installation's roster; `bep` is the roster that a consuming plugin (the BEP) delivers
+ORIGIN = "installation"  # the Installation's roster; `bep` is the roster that a consuming plugin (the BEP) delivers
 SALT_VARIABLE = "BEHAVIORS_SALT"
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _TEAM = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
@@ -155,7 +155,7 @@ def read_salt(variable: str = SALT_VARIABLE) -> bytes:
 class SyntheticRoster(Roster):
     """Fictitious people, with the same identities as `sources.synthetic` and the uneven fictitious teams."""
 
-    name = "sintetico"
+    name = "synthetic"
 
     def __init__(self, seed: int, count: int, since: str | None = "2026-09-01T00:00:00Z"):
         self.seed, self.count, self.since = seed, count, since
@@ -172,7 +172,7 @@ class FileRoster(Roster):
     platform (a volume), never in git. Phase 3: it is what the platform job reads to list the sessions of those in
     scope. The path does not appear in the `repr` nor in an error."""
 
-    name = "arquivo"
+    name = "file"
 
     def __init__(self, path):
         self._path = path
@@ -193,7 +193,7 @@ class SinglePersonRoster(Roster):
     """The roster of a single person (the pilot): the data comes from the job configuration, never from a file in
     git."""
 
-    name = "uma_pessoa"
+    name = "single_person"
 
     def __init__(self, identity: str, since: str | None = None, other_identities=(), team_id: str | None = None):
         self._person = {"identity": identity, "other_identities": list(other_identities), "team_id": team_id,

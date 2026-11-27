@@ -178,7 +178,7 @@ def generate(rows: list[dict], salt, loaded_at: str) -> tuple[dict, list[dict]]:
     people sampled per month, so `discovery.publish` can release the alerts; the occurrences have the format of
     `new_behavior_observation` (the table columns, through `discovery.to_table`), with the two texts already within
     the caps (the job checks them again)."""
-    conversations = sorted((l for l in rows if l.get("type") == "conversa"), key=lambda l: l["conversation_id"])
+    conversations = sorted((l for l in rows if l.get("type") == "conversation"), key=lambda l: l["conversation_id"])
     state = discovery.new_state()
     observations: list[dict] = []
     seen: dict[str, str] = {}  # the form -> the 1st month

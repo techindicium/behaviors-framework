@@ -57,7 +57,7 @@ def calcular(*a, **k):
 
 def sinteticas(semente=7, pessoas=60) -> dict:
     dados, recusadas = tp.load_rows(sintetico.generate(semente, pessoas, max_conversations=30), AGORA, CAT_MEDIDO,
-                                          "sintetico")
+                                          "synthetic")
     assert recusadas == []
     return dados
 
@@ -70,7 +70,7 @@ class Montagem:
 
     def pessoa(self, nome: str, time_id: str | None) -> str:
         pid = contrato.person_id(nome, SAL)
-        self.pessoas.append({"person_id": pid, "team_id": time_id, "roster_origin": "sintetico",
+        self.pessoas.append({"person_id": pid, "team_id": time_id, "roster_origin": "synthetic",
                              "updated_at": AGORA})
         return pid
 
@@ -79,8 +79,8 @@ class Montagem:
             self.n += 1
             cid = contrato.conversation_id(f"conversa-{self.n}", SAL)
             dia = (date(2026, 9, 5) + timedelta(days=self.n % 80)).isoformat()
-            self.conversas.append({"conversation_id": cid, "person_id": pid, "day": dia, "status": "julgada",
-                                   "source_type": "sintetico"})
+            self.conversas.append({"conversation_id": cid, "person_id": pid, "day": dia, "status": "judged",
+                                   "source_type": "synthetic"})
             dim = next(c["dimension"] for c in CAT if c["name"] == behavior)
             self.ocorrencias.append({"conversation_id": cid, "behavior": behavior, "n": 1, "person_id": pid,
                                      "day": dia, "dimension": dim, "verdict": veredito, "guided": conduzida})
@@ -119,7 +119,7 @@ class Grupos(unittest.TestCase):
     def test_outros_fecha_a_conta(self):
         """O total da empresa menos os times visíveis nunca dá de 1 a 4 (R2), em muitos tamanhos."""
         for semente in range(40):
-            dados = tp.load_rows(sintetico.generate(semente, 3 + semente % 37), AGORA, CAT, "sintetico")[0]
+            dados = tp.load_rows(sintetico.generate(semente, 3 + semente % 37), AGORA, CAT, "synthetic")[0]
             g = agregados.groups(dados["person"])
             visiveis = {x for x in g.values() if x != agregados.OTHER_TEAMS}
             resto = len(g) - sum(1 for x in g.values() if x in visiveis)
@@ -193,7 +193,7 @@ class Celulas(unittest.TestCase):
         for p in b + c:
             m.gatilhos(p, 3, 0)
         t = m.tabelas()
-        t["judged_conversation"][0]["status"] = "nao_confiavel"
+        t["judged_conversation"][0]["status"] = "unreliable"
         cob = {l["group_code"]: l for l in calcular(t, CAT_MEDIDO, MES, AGORA)["company_coverage"]}
         metricas = ("judged_coverage", "unreliable", "sources", "guided")
         self.assertEqual([cob["time-a"][x] for x in metricas], [None] * 4)
@@ -332,7 +332,7 @@ class Subtracao(unittest.TestCase):
         vistos = 0
         for semente in range(12):
             dados = tp.load_rows(sintetico.generate(semente, 25 + 7 * semente, max_conversations=12), AGORA,
-                                       CAT_MEDIDO, "sintetico")[0]
+                                       CAT_MEDIDO, "synthetic")[0]
             agg = calcular(dados, CAT_MEDIDO, MES, AGORA)
             vistos += self.conferir_pratica(dados, agg)
         self.assertGreater(vistos, 0)
@@ -340,7 +340,7 @@ class Subtracao(unittest.TestCase):
     def test_nivel_e_movimento(self):
         for semente in range(8):
             dados = tp.load_rows(sintetico.generate(semente, 30 + 9 * semente, max_conversations=12), AGORA,
-                                       CAT_MEDIDO, "sintetico")[0]
+                                       CAT_MEDIDO, "synthetic")[0]
             agg = calcular(dados, CAT_MEDIDO, MES, AGORA)
             g = agregados.groups(dados["person"])
             fim = agregados.month_end(MES)
@@ -435,7 +435,7 @@ class Subtracao(unittest.TestCase):
                     p = m.pessoa(f"{t}-{i}", t)
                     de[p] = f
                     m.conversas.append({"conversation_id": contrato.conversation_id(f"c-{t}-{i}", SAL), "person_id": p,
-                                        "day": "2026-10-10", "status": "julgada", "source_type": "sintetico"})
+                                        "day": "2026-10-10", "status": "judged", "source_type": "synthetic"})
                     i += 1
 
         def faixas(pessoas, _o, _c, _cat, _em):

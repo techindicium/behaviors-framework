@@ -266,7 +266,7 @@ def _coverage() -> list[dict]:
                          "people_in_roster": "57" if group == "empresa" else None,
                          "people_observed": _band(n),
                          "judged_coverage": 82 + int(12 * _luck("cob", group, i)),
-                         "unreliable": 3 + int(6 * _luck("nc", group, i)), "sources": "telemetria",
+                         "unreliable": 3 + int(6 * _luck("nc", group, i)), "sources": "telemetry",
                          "suppressed": False})
     return rows
 

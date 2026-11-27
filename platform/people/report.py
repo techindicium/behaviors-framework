@@ -86,12 +86,12 @@ def conversation_report(rows: list[dict], catalog: list[dict], number: int) -> s
     """The report of one conversation, from its `person-consolidated/1` rows (the conversation one and the occurrences).
     Only confirmed occurrences appear."""
     cat = _by_name(catalog)
-    conversation = next((l for l in rows if l.get("type") == "conversa"), {})
+    conversation = next((l for l in rows if l.get("type") == "conversation"), {})
     out = [f"## Conversa {int(number)}", ""]
     if conversation:
         out += [f"- Dia: {conversation.get('day')}; superfície: {conversation.get('surface')}; com o BEP: "
                   f"{conversation.get('bep_context')}; estado: {conversation.get('status')}", ""]
-    obs = sorted((l for l in rows if l.get("type") == "ocorrencia" and l.get("confirmed")),
+    obs = sorted((l for l in rows if l.get("type") == "occurrence" and l.get("confirmed")),
                  key=lambda l: (l["behavior"], l["n"]))
     if not obs:
         out.append("Nenhuma ocorrência confirmada.")
