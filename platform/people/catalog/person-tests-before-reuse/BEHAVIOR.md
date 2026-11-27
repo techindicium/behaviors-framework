@@ -35,6 +35,8 @@ What decides it in the log:
 - **yes (`true`):** between the artifact and the adoption, there is a test with a case and the expected or observed result, commented on by the person.
 - **no (`false`):** the person adopts the artifact for repeated use with no test and no comment about a result.
 - **`na`:** there is no reusable artifact; or the person does not adopt it; or the artifact is for single use (just this month's calculation).
+- **Boundary of the adoption:** adopting is putting the artifact into repeated, production or shared use: saving it, applying it to the whole set, scheduling it, deploying it live, passing it on. A request for changes, a new version with no adoption statement, or sending it to a test or development environment is not adoption (`na` until they adopt). Each delivered version is judged on its own, at the moment it is adopted.
+- **Boundary of the test:** the test counts only before or together with the adoption, with a case and a result the person states or comments on; a test that fails, followed by the fix and a new test, counts. A check that appears only after the artifact is already in use does not make the adoption `true`. A declared intention to test before using, with no case run in the conversation, is neither `true` nor `false`: `na`.
 
 **Execution:** "I tested it with row 12, which I know comes to 450, and it came to 450. You can apply it"; "Run the query only for January, for which I know the total".
 
@@ -60,6 +62,9 @@ What decides it in the log:
 - **Reference negative** (constructed): the assistant shows the query and a result with data it made up itself; the person says "great, save it as a skill". `false`.
 - **Out of scope** (constructed): "What's 15% of 3,400?" Single use: `na`.
 - **Lucky hit** (constructed): the macro works the first time. Still `false`: there was no test.
+- **Boundary, judged `na`** (constructed): the assistant delivers the import script; the person says "put it in the test environment, I'll look at it tomorrow". Not yet adopted for repeated use: `na`.
+- **Boundary, judged `false`** (constructed): the person schedules the script to run every night and, only the next day, says "I checked this morning's file and it's fine". The check came after the adoption: `false`.
+- **Boundary, judged `na`** (constructed): "Good, I'll run it on last month's file first and then start using it", and the conversation ends. A declared test and no adoption in the conversation: `na`.
 
 ## Link to the study
 

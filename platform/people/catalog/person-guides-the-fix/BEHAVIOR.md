@@ -41,6 +41,7 @@ What decides it in the log:
 - **no (`false`):** there is a correction request that only expresses dissatisfaction, followed by another delivery that the person rejects **now saying what was wrong**, when they already knew it at the first request (the criterion comes from them, and not from the assistant's new error); or there is a third attempt on the same point with the same request, with nothing new.
 - The `false` of the feedback section does **not** depend on the assistant getting it wrong again: it depends on the person revealing, at the second rejection, a criterion they could have given at the first (critique C7). If the second rejection points to a new error by the assistant, it is `na`.
 - **`na`:** there is no request for a correction or a new version in the conversation.
+- **Boundary of the trigger:** a request to change, fix or redo something the assistant already produced in the conversation triggers the behavior, including a plan, a draft or a proposal, when it asks for a revised version. A request for a different deliverable built from it is new work (judged in `person-describes-the-request`), and asking for more options with no rejection is exploration: both `na` here.
 
 **Execution:** "It's too formal; write it as if it were for a colleague"; "The second paragraph repeats the first, cut it". In the approach: "It's not working. Look at this example of how I want it" or "Let's do just the table first".
 
@@ -68,6 +69,8 @@ What decides it in the log:
 - **Reference negative** (constructed, approach): "Make the formula that splits first and last name", three times, with the same words, between formulas that give an error. `false`.
 - **Out of scope** (constructed): the person asks for a text and accepts the first version. `na`.
 - **Boundary, judged `true`** (constructed): "Improve it" and the new version is accepted. Generic, but with no cost: it does not violate.
+- **Boundary, judged `true`** (constructed): the assistant proposes a five-step migration plan; the person replies "swap steps 2 and 3, and step 5 needs a way back if it fails". A correction of a plan already proposed, saying what to change: `true`.
+- **Boundary, judged `na`** (constructed): after the same plan, the person says "fine, now write the announcement for the team". A new deliverable, not a correction: `na` here (judged in `person-describes-the-request`).
 
 ## Link to the study
 

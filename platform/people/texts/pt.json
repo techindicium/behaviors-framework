@@ -104,6 +104,7 @@
     "model.config.judges": "model.judges: 1 ou 4",
     "model.config.budget": "model.judge_token_budget: um inteiro de 1 em diante, ou nulo",
     "model.config.discovery_budget": "model.discovery_token_budget: um inteiro de 1 em diante, ou nulo (o teto da descoberta pela carga inteira)",
+    "model.config.concurrency": "model.concurrency: um inteiro de 1 a 64 (as chamadas ao modelo ao mesmo tempo)",
     "model.judge.finding_language": "Escreva o campo `finding` em português brasileiro, numa frase.",
     "discovery.output_language": "Escreva o seu texto (o rascunho e todo campo de texto livre da resposta) em português brasileiro. As citações continuam copiadas da conversa, no idioma dela.",
     "job.config.language": "language: o idioma das saídas, pt ou en (sem a tradução, o en cai no pt)",

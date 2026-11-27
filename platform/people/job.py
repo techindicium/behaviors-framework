@@ -72,6 +72,7 @@ import re
 import secrets
 import shutil
 import sys
+import threading
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
@@ -118,6 +119,9 @@ DEFAULTS = {"cap_per_person": 20, "conversation_budget": None, "window_days": 30
            # budget of the automatic mode, for the whole discovery load, summing the four steps (null, no cap; phase 7
            # critique: it used to apply per step). When it runs out, the run waits for the next load
            "discovery": None, "discovery_token_budget": None,
+           # `false` leaves discovery out of the load (the judge's measurement over the answer key, which only measures
+           # the judge); true by default
+           "discovery_enabled": True,
            # phase 3: where the telemetry is ({adapter, params, mapping}); null, no conversation source
            "telemetry": None,
            # phase 4: the model through the company account (`model.check_config`: the `mode`, `session` or `api`,
@@ -301,6 +305,8 @@ def _config(config: dict | None) -> dict:
         raise ValueError("month_freeze_days: um inteiro de 0 em diante")
     if not isinstance(c["individual_texts"], bool):
         raise ValueError("individual_texts: true (o trecho e o porquê de cada ocorrência) ou false (só números)")
+    if not isinstance(c["discovery_enabled"], bool):
+        raise ValueError("discovery_enabled: true or false")
     if c["language"] not in texts_mod.LANGUAGES:
         raise ValueError(texts_mod.text("job.config.language"))
     return c
@@ -474,6 +480,7 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
     usages = [] if usages is None else usages
     start = len(usages)
     cm = config["model"]
+    concurrency = cm.get("concurrency", 1)
     system = model_judge.judge_system_prompt(config["language"])
     pairs = [(a.parent.parent.name, a.parent.name, a.stem, a)
              for a in sorted((restricted / "conversas").glob("*/*/*.jsonl"))
@@ -481,8 +488,9 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
     already = {} if rejudge else destination.judged([cid for _, _, cid, _ in pairs])
     summary = {**{s: 0 for s in model_judge.STATUSES}, "already_judged": 0, "marked": 0, "reexported": 0,
               "outside_conversation_2": 0, "errors": 0, "tokens": 0, "calls": 0, "second_round": 0}
-    rows = []
     budget = cm["judge_token_budget"]
+    # first, in path order, what each conversation needs without the model; the model ones become a queue
+    plan, queue = [], []
     for day, pid, cid, path in pairs:
         if already.get(cid) == (jp.JUDGE_VERSION, catalog_version):
             summary["already_judged"] += 1
@@ -494,37 +502,64 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
             continue
         if not rejudge and _p_of_version(P, catalog_version):
             summary["reexported"] += 1
-        else:
-            remaining = None if budget is None else budget - summary["tokens"]
-            if remaining is not None and remaining <= 0:
-                summary[model_judge.OVER_BUDGET] += 1
-                continue
+            plan.append((P, pid, True))
+            continue
+        plan.append((P, pid, False))
+        queue.append((P, pid, cid, path))
+    consolidated = set()
+    lock = threading.Lock()
+    pending = list(queue)
+    while pending:
+        remaining = None if budget is None else budget - summary["tokens"]
+        if remaining is not None and remaining <= 0:
+            summary[model_judge.OVER_BUDGET] += len(pending)
+            break
+        batch, pending = pending[:concurrency], pending[concurrency:]
+
+        def work(item, remaining=remaining):
+            P, pid, cid, path = item
+            own = model_mod.SharedUsage(usages, lock)
             conversation = model_judge.to_conversation_2(contract.read_jsonl(path), pid)
             if conversation is None:  # what is missing is not invented: it stays out, without calling the model
+                return None, own
+            try:
+                return model_judge.judge_conversation(conversation, P, cid, model, remaining, cm["judges"], system,
+                                                      catalog_dir, whole_budget=remaining == budget, usages=own), own
+            except Exception as e:
+                e.own_usage = own  # what was already spent on it still counts
+                raise
+        stop = False
+        for (P, pid, cid, _), (ok, value) in zip(batch, model_mod.run_batch(work, batch, concurrency)):
+            if stop:  # without a credential, the rest of the batch failed the same way
+                shutil.rmtree(P, ignore_errors=True)
+                continue
+            if not ok:
+                shutil.rmtree(P, ignore_errors=True)
+                if isinstance(value, model_mod.ModelMissingCredential):
+                    summary["failure"] = type(value).__name__
+                    stop = True
+                    continue
+                # a conversation that cannot be prepared does not stop the others; the message may carry an excerpt
+                summary["errors"] += 1
+                own = getattr(value, "own_usage", [])
+                summary["tokens"] += sum(model_mod._spend(u) for u in own)
+                summary["calls"] += sum(int(u.get("calls") or 0) for u in own)
+                continue
+            r, _own = value
+            if r is None:
                 summary["outside_conversation_2"] += 1
                 continue
-            before = len(usages)
-            try:
-                r = model_judge.judge_conversation(conversation, P, cid, model, remaining, cm["judges"], system,
-                                                catalog_dir, whole_budget=remaining == budget, usages=usages)
-            except model_mod.ModelMissingCredential as e:
-                shutil.rmtree(P, ignore_errors=True)
-                summary["failure"] = type(e).__name__
-                break
-            except Exception:  # a conversation that cannot be prepared does not stop the others; the message may carry an excerpt
-                shutil.rmtree(P, ignore_errors=True)
-                summary["errors"] += 1
-                # what was already spent on it counts in the budget (the usage is already in `usages`)
-                spent = sum(model_mod._spend(u) for u in usages[before:])
-                summary["tokens"] += spent
-                summary["calls"] += sum(int(u.get("calls") or 0) for u in usages[before:])
-                continue
             summary[r["status"]] += 1
-            for k, k_r in (("tokens", "tokens"), ("calls", "calls"), ("second_round", "second_round")):
-                summary[k] += r[k_r]
-            if r["status"] != model_judge.CONSOLIDATED:
-                continue
-        rows += model_judge.rows_from_folder(P, pid, loaded_at, config["language"])
+            for k in ("tokens", "calls", "second_round"):
+                summary[k] += r[k]
+            if r["status"] == model_judge.CONSOLIDATED:
+                consolidated.add(P)
+        if stop:
+            break
+    rows = []
+    for P, pid, reexported in plan:  # the rows in path order, whatever the timing of the calls
+        if reexported or P in consolidated:
+            rows += model_judge.rows_from_folder(P, pid, loaded_at, config["language"])
     return summary, rows, model_mod.sum_usage(usages[start:], model_judge.STAGE)
 
 
@@ -742,7 +777,8 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
                 discovery.prepare_merge(run_dir, language)
         if model is not None:
             remaining = None if budget is None else budget - sum(model_mod._spend(u) for u in usages[start:])
-            r = discovery.answer_with_model(run_dir, stage, model, remaining, names, usages=usages)
+            r = discovery.answer_with_model(run_dir, stage, model, remaining, names, usages=usages,
+                                            concurrency=(config.get("model") or {}).get("concurrency", 1))
             if r["summary"]["over_budget"]:  # the load's budget ran out: the run continues in the next one
                 return {**summary, "step": f"budget {stage}",
                         "pending_requests": r["summary"]["over_budget"]}, usage()
@@ -1071,7 +1107,8 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
     # D117 and D118: text retention before discovery (if it stops on a destination error, the expired ones are already
     # gone; aa, point 3) and again after, so the excerpt stored in this run also expires right away
     expired = _expire_texts(destination, cfg, loaded_at)
-    if restricted is not None and roster is not None and not closed:  # 3e: the salt and the deletion come from the roster
+    if restricted is not None and roster is not None and not closed and cfg["discovery_enabled"]:
+        # 3e: the salt and the deletion come from the roster
         try:
             # phase 7 ("limpar e atrasar"): deletion does not republish discovery on its own (the difference between
             # the two publications would isolate the person); the count without them comes out in the next
