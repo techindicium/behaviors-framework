@@ -55,7 +55,7 @@ class Nomes(unittest.TestCase):
 
     def test_nome_achado_depois_vale_antes(self):
         linhas = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"),
-                                        {"bep": "sim", "degrau": 2})
+                                        {"bep": "yes", "degrau": 2})
         linhas[1]["text"] = "Ana mandou o pedido."  # começo de frase: sozinho, a heurística não pegaria
         saida = mascara.mask_conversation(linhas)
         self.assertNotIn("Ana", saida[1]["text"])
@@ -272,7 +272,7 @@ class Dados(unittest.TestCase):
 class Conversa(unittest.TestCase):
     def setUp(self):
         self.c2 = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"),
-                                         {"bep": "sim", "degrau": 2})
+                                         {"bep": "yes", "degrau": 2})
         self.saida = mascara.mask_conversation(self.c2, NOMES)
 
     def test_continua_valida_e_marcada(self):
@@ -305,13 +305,13 @@ class Conversa(unittest.TestCase):
                 "source": {"line": None, "uuid": f"{email}/2026-11-03.json:1:1"}},
                {"id": "E2", "type": "tool", "tool": "Read", "name": "relatorio-12345678901",
                 "source": {"line": None, "uuid": f"{email}/2026-11-03.json:1:1"}},
-               {"id": "E3", "type": "mensagem_condutor", "agent": "condutor", "text": "ok",
+               {"id": "E3", "type": "assistant_message", "agent": "assistant", "text": "ok",
                 "source": {"line": 3, "uuid": "5b1d2c3e-0000-4000-8000-0000000000a1"}}]
         saida = mascara.mask_conversation([cab] + evs, NOMES)
         bruto = json.dumps(saida, ensure_ascii=False)
         self.assertNotIn(email, bruto)
         self.assertNotIn("12345678901", bruto)
-        self.assertEqual((saida[2]["tool"], saida[3]["agent"]), ("Read", "condutor"))
+        self.assertEqual((saida[2]["tool"], saida[3]["agent"]), ("Read", "assistant"))
         self.assertEqual([e["source"]["uuid"] for e in saida[1:]],
                          ["ref-1", "ref-1", "5b1d2c3e-0000-4000-8000-0000000000a1"])
 
@@ -339,7 +339,7 @@ class Conferir(unittest.TestCase):
 
     def test_limpo_da_zero(self):
         saida = mascara.mask_conversation(
-            contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "sim", "degrau": 2}))
+            contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "yes", "degrau": 2}))
         self.assertEqual(mascara.check(saida, self.PROIBIDOS), 0)
 
     def test_o_que_sobra_conta(self):
@@ -397,7 +397,7 @@ class Conferir(unittest.TestCase):
 
     def test_pega_o_que_a_heuristica_deixou(self):
         conversa = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"),
-                                          {"bep": "sim", "degrau": 2})
+                                          {"bep": "yes", "degrau": 2})
         conversa[2]["text"] = "falei com teodora quintela sobre o fechamento"
         saida = mascara.mask_conversation(conversa)
         self.assertGreaterEqual(mascara.check(saida, self.PROIBIDOS), 1)
@@ -438,7 +438,7 @@ class FalsosNegativosConhecidos(unittest.TestCase):
         """A palavra em minúscula numa mensagem tira da máscara o rótulo de outra; sem ela, mascara."""
         cab = {"schema": "conversation/2", "type": "header"}
         def conversa(*textos):
-            return [cab] + [{"id": f"E{i:04d}", "type": "mensagem_pessoa", "text": t} for i, t in enumerate(textos, 1)]
+            return [cab] + [{"id": f"E{i:04d}", "type": "person_message", "text": t} for i, t in enumerate(textos, 1)]
         com_prova = mascara.mask_conversation(conversa("Compare o Fornecedor A com o B.", "Qual fornecedor é melhor?"))
         sem_prova = mascara.mask_conversation(conversa("Compare o Fornecedor A com o B.", "Qual é melhor?"))
         self.assertIn("Fornecedor A", com_prova[1]["text"])

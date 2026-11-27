@@ -6,7 +6,7 @@
   https://claude.com/docs/cowork/monitoring.md);
 - `sources/probe.py`: confirma a fala da pessoa e a resposta da IA; sem os dois, diz qual opção ligar (o texto só vem
   com a opção de log do prompt ligada: `OTEL_LOG_USER_PROMPTS` no Code, `otlpContentCapture` no Cowork);
-- `texts.py`: a mensagem vem de `texts/<idioma>.json`, e o `en` cai no `pt` enquanto não há tradução.
+- `texts.py`: a mensagem vem de `texts/<idioma>.json`, e a chave que falta no `en` cai no `pt`.
 Só identidades inventadas (`@exemplo.invalid`), nada de rede.
 """
 
@@ -64,7 +64,7 @@ class Configuracao(SemRede):
     def test_o_generico_com_o_mapeamento_num_arquivo_relativo(self):
         mapa = {"schema": "telemetry-mapping/1",
                 "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t"},
-                "roles": {"pessoa": ["u"], "ia": ["a"]}}
+                "roles": {"person": ["u"], "ai": ["a"]}}
         (self.pasta / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
         m = configuracao.monitor({"adapter": "generic", "params": {"folder": str(self.pasta)},
                                   "mapping": "mapa.json"}, base=self.pasta)
@@ -126,7 +126,7 @@ class Configuracao(SemRede):
         self.assertEqual(resumo["collected"], 1)
         self.assertNotIn(FALA_DE_B, json.dumps(conversas))
         self.assertNotIn(A, json.dumps(conversas))
-        self.assertEqual([e["type"] for e in conversas[0]["lines"][1:]], ["mensagem_pessoa", "mensagem_condutor"])
+        self.assertEqual([e["type"] for e in conversas[0]["lines"][1:]], ["person_message", "assistant_message"])
 
     def test_a_sessao_da_pessoa_com_outras_identidades_entra_uma_vez(self):
         """Crítica da fase 7: o cadastro tem o e-mail e a conta da pessoa; a mesma sessão volta nas duas listagens.
@@ -147,7 +147,7 @@ class Configuracao(SemRede):
         """A fonte que lista a mesma sessão duas vezes: uma entra; com donos diferentes, sai sem identidade e é
         contada uma vez."""
         class Dobrada(interface.Source):
-            NAME, TYPE, FILTERS_BY_USER = "dobrada", "sintetico", "sim"
+            NAME, TYPE, FILTERS_BY_USER = "dobrada", "synthetic", "yes"
 
             def __init__(self, listagem):
                 self.listagem = listagem
@@ -163,7 +163,7 @@ class Configuracao(SemRede):
         _, r = interface.collect(Dobrada([dict(base, identity=A), dict(base, identity=B)]), JANELA, ligacao, SAL,
                                  None, FECHADAS_ATE)
         self.assertEqual((r["no_identity"], r["listed"], r["rejected"]),
-                         (1, 0, [{"line": 1, "reason": "sem_identidade"}]))
+                         (1, 0, [{"line": 1, "reason": "no_identity"}]))
 
     def test_a_fonte_recusa_o_monitor_so_com_a_base(self):
         from monitoring import interface as mon
@@ -203,7 +203,7 @@ class Sonda(SemRede):
     def test_sem_sessao(self):
         r = sonda.probe(self.monitor(conversa_com_texto(S1, B)), A, JANELA["start"], JANELA["end"])
         self.assertEqual((r["ok"], r["sessions_read"], r["enable"]), (False, 0, []))
-        self.assertEqual(r["message"], textos.text("telemetria.sonda.sem_sessao"))
+        self.assertEqual(r["message"], textos.text("telemetry.probe.no_session"))
 
     def test_sobre_registros_colados(self):
         regs = [{"event": "user_prompt", "at": "2026-11-20T10:00:00Z", "ref": "r1",
@@ -224,13 +224,13 @@ class SondaComOutroPerfil(unittest.TestCase):
     @staticmethod
     def perfil(**troca):
         return {"schema": "assistant-profile/1", "surfaces": ["terminal"],
-                "tools": {"leitura": [], "gravacao": [], "envio": [], "delegacao": []}, **troca}
+                "tools": {"read": [], "write": [], "send": [], "delegation": []}, **troca}
 
     def test_sem_opcao_no_perfil_nao_inventa(self):
         contrato.use_profiles(assistant=self.perfil())
         r = sonda.result(False, False, 1, "terminal")
         self.assertEqual(r["enable"], [])
-        self.assertIn(textos.text("telemetria.sonda.sem_opcao_no_perfil"), r["message"])
+        self.assertIn(textos.text("telemetry.probe.no_option_in_profile"), r["message"])
         for nome in ("OTEL_", "otlpContentCapture"):
             self.assertNotIn(nome, json.dumps(r))
 
@@ -248,14 +248,22 @@ class SondaComOutroPerfil(unittest.TestCase):
         from sources import synthetic as sintetico
         contrato.use_profiles(assistant=self.perfil())
         linhas = sintetico.generate(7, 3)
-        sup = {l["surface"] for l in linhas if l["type"] == "conversa"}
-        self.assertEqual(sup, {"outra"})
+        sup = {l["surface"] for l in linhas if l["type"] == "conversation"}
+        self.assertEqual(sup, {"other"})
         self.assertEqual(contrato.validate_consolidated(linhas), [])
 
 
 class Textos(unittest.TestCase):
     def test_en_cai_no_pt_e_idioma_fora_recusa(self):
-        self.assertEqual(textos.text("telemetria.sonda.e", "en"), textos.text("telemetria.sonda.e", "pt"))
+        self.assertEqual(textos.text("telemetry.probe.and", "en"), " nor ")
+        # a chave que falta no en.json cai no pt
+        en = textos._read("en")
+        try:
+            textos._CACHE["en"] = {**en, "texts": {k: v for k, v in en["texts"].items()
+                                                   if k != "telemetry.probe.and"}}
+            self.assertEqual(textos.text("telemetry.probe.and", "en"), textos.text("telemetry.probe.and", "pt"))
+        finally:
+            textos._CACHE["en"] = en
         self.assertEqual(textos.language_of({}), "pt")
         self.assertEqual(textos.language_of({"language": "en"}), "en")
         with self.assertRaises(ValueError):
@@ -267,8 +275,8 @@ class Textos(unittest.TestCase):
         usadas = set()
         for p in (PESSOAS / "sources" / "probe.py", PESSOAS / "sources" / "config.py"):
             t = p.read_bytes().decode("utf-8")
-            usadas |= set(__import__("re").findall(r'"(telemetria\.[a-z_.]+)"', t))
-        usadas |= {f"telemetria.sonda.{l}" for l in ("fala_da_pessoa", "resposta_da_ia")}
+            usadas |= set(__import__("re").findall(r'"(telemetry\.[a-z_.]+)"', t))
+        usadas |= {f"telemetry.probe.{l}" for l in ("person_text", "assistant_text")}
         self.assertTrue(usadas)
         for chave in sorted(usadas):
             with self.subTest(chave=chave):

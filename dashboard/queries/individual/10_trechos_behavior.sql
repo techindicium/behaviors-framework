@@ -18,7 +18,7 @@
 -- (90 dias antes) sai dele aqui, e não de um parâmetro. Duas rodadas não diferem de um dia só.
 -- Fora do registro de acessos: o registro é de cada leitura do individual de uma pessoa, e esta consulta não cita
 -- pessoa nem traz menos de 5. O detalhe até o trecho fica neste framework (decisão do produto de 2026-11-25, opção c);
--- registrar também esta leitura está em A_CONFIRMAR (dashboard/README.md).
+-- registrar também esta leitura está em TO_CONFIRM (dashboard/README.md).
 WITH base AS (
   SELECT o.behavior,
          o.verdict,

@@ -2,8 +2,8 @@
 
 `generate(seed, people)` returns `person-consolidated/1` rows (already judged, as `run.py export` delivers them),
 deterministic by the seed and with no clock: the same seed gives the same rows. No one real: the identifier is
-`ficticia-<seed>-<n>`, the pseudonym uses the fixed test salt `SALT` (written here on purpose: it only protects from
-whoever does not have this file) and `source_type` is `sintetico`.
+`fictitious-<seed>-<n>`, the pseudonym uses the fixed test salt `SALT` (written here on purpose: it only protects from
+whoever does not have this file) and `source_type` is `synthetic`.
 
 The catalog comes from `catalog.py`, and the `guided` mark, from the catalog rule (D84): the synthetic source
 decides nothing that the rule decides.
@@ -26,7 +26,7 @@ if str(_PEOPLE) not in sys.path:
 import catalog  # noqa: E402
 import contract  # noqa: E402
 
-SALT = b"m26-sal-de-teste-sintetico"
+SALT = b"m26-synthetic-test-salt"
 JUDGE_VERSION = "sintetico-1"
 START = date(2026, 9, 1)  # the fictitious window: 90 days from here (fixed: the test does not depend on the clock)
 DAYS = 90
@@ -34,10 +34,10 @@ DAYS = 90
 MONTHS_END = date(2026, 11, 30)
 MAX_MONTHS = 12
 SURFACES = ("code", "cowork", "chat")
-FILTERS_BY_USER = "sim"
-# the `na` reasons the synthetic source draws: `desacordo` only comes from the second reading, which it does not
+FILTERS_BY_USER = "yes"
+# the `na` reasons the synthetic source draws: `disagreement` only comes from the second reading, which it does not
 # simulate (and the fixed list keeps the rows the same for the same seed)
-NA_REASONS = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel")
+NA_REASONS = ("out_of_scope", "no_trigger", "gap", "not_judgeable")
 # D117: the fictitious evidence and justification, per behavior and verdict (`true` is praticou; `false`, oportunidade),
 # consistent with what the behavior decides in the log (CATALOG.md, "O que decide no log"). Each (evidence,
 # justification) pair goes together. The choice is by hash of the occurrence key, not by `random`: the earlier rows,
@@ -177,13 +177,13 @@ def fictitious_texts(cid: str, behavior: str, n: int, verdict: str, na_reason) -
 
 
 class Adapter(Source):
-    NAME = "sintetico"
-    TYPE = "sintetico"
+    NAME = "synthetic"
+    TYPE = "synthetic"
     FILTERS_BY_USER = FILTERS_BY_USER
 
 
 def identifier(seed: int, n: int) -> str:
-    return f"ficticia-{seed}-{n}"
+    return f"fictitious-{seed}-{n}"
 
 
 def window(months: int | None = None) -> tuple[date, int]:
@@ -215,24 +215,24 @@ def generate(seed: int, people: int, judges: int = 4, max_conversations: int = 8
     behaviors = catalog.load()
     version = behaviors[0]["catalog_version"]
     lines: list[dict] = []
-    accepted = set(contract.surfaces())  # with another assistant profile, a surface outside it comes out as `outra`
+    accepted = set(contract.surfaces())  # with another assistant profile, a surface outside it comes out as `other`
     for p in range(1, people + 1):
         pid = contract.person_id(identifier(seed, p), SALT)
         for c in range(1, rng.randint(1, max_conversations) + 1):
-            cid = contract.conversation_id(f"sessao-ficticia-{seed}-{p}-{c}", SALT)
+            cid = contract.conversation_id(f"fictitious-session-{seed}-{p}-{c}", SALT)
             day = start + timedelta(days=rng.randrange(days))
             surface = rng.choice(SURFACES)
-            bep = "nao" if surface == "chat" else rng.choice(("sim", "sim", "desconhecido"))
-            rung = rng.choice((1, 2, 3)) if bep == "sim" else None
+            bep = "no" if surface == "chat" else rng.choice(("yes", "yes", "unknown"))
+            rung = rng.choice((1, 2, 3)) if bep == "yes" else None
             events = rng.randint(6, 60)
             dimensions = sorted(rng.sample(contract.DIMENSIONS, rng.randint(1, 4)), key=contract.DIMENSIONS.index)
             lines.append({
-                "schema": contract.CONSOLIDATED_SCHEMA, "type": "conversa", "conversation_id": cid, "person_id": pid,
-                "surface": surface if surface in accepted else "outra",
-                "source_type": "sintetico", "adapter": "sintetico",
+                "schema": contract.CONSOLIDATED_SCHEMA, "type": "conversation", "conversation_id": cid, "person_id": pid,
+                "surface": surface if surface in accepted else "other",
+                "source_type": "synthetic", "adapter": "synthetic",
                 "bep_context": bep, "rung": rung, "events": events, "triggered_dimensions": dimensions,
                 "judged_at": f"{day.isoformat()}T18:00:00Z", "day": day.isoformat(), "catalog_version": version,
-                "judge_version": JUDGE_VERSION, "judges": judges, "status": "julgada", "source_level": "N2",
+                "judge_version": JUDGE_VERSION, "judges": judges, "status": "judged", "source_level": "N2",
                 "language": rng.choice(("pt", "pt", "en")),
             })
             for comp in behaviors:
@@ -240,16 +240,16 @@ def generate(seed: int, people: int, judges: int = 4, max_conversations: int = 8
                     continue
                 for n in range(1, rng.choice((1, 1, 2)) + 1):
                     verdict = rng.choice(("true", "true", "false", "na"))
-                    step = rng.choice((None, 1, 2, 3, 4, 5, 6)) if bep == "sim" else None
+                    step = rng.choice((None, 1, 2, 3, 4, 5, 6)) if bep == "yes" else None
                     line = {
-                        "schema": contract.CONSOLIDATED_SCHEMA, "type": "ocorrencia", "conversation_id": cid,
+                        "schema": contract.CONSOLIDATED_SCHEMA, "type": "occurrence", "conversation_id": cid,
                         "person_id": pid, "behavior": comp["name"], "dimension": comp["dimension"], "n": n,
                         "verdict": verdict,
                         "na_reason": rng.choice(NA_REASONS) if verdict == "na" else None,
                         "clause_id": f"modos-de-falha:{rng.randint(1, 3)}" if verdict == "false" else None,
                         "ref": f"E{rng.randint(1, events):04d}", "step": step,
                         "guided": catalog.is_guided(comp, bep, step, rung),
-                        "confirmed": rng.random() < 0.9, "judged_by": "modelo",
+                        "confirmed": rng.random() < 0.9, "judged_by": "model",
                     }
                     line["evidence"], line["rationale"] = fictitious_texts(
                         cid, comp["name"], n, verdict, line["na_reason"])

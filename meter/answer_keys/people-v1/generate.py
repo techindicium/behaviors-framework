@@ -1,4 +1,4 @@
-"""The `pessoas-v1` answer key (M26, front 1d; 1d-escopo §6 and §9, M3): 60 fictitious conversations, 6 per behavior
+"""The `people-v1` answer key (M26, front 1d; 1d-escopo §6 and §9, M3): 60 fictitious conversations, 6 per behavior
 (2 `true`, 2 `false` and 2 `na`; one of the six is an edge case, about a Limit that decides the verdict). Everything is
 made up: names, numbers, e-mails (`@exemplo.invalid`), documents and passwords.
 
@@ -30,8 +30,8 @@ import catalog  # noqa: E402
 import contract  # noqa: E402
 import mask  # noqa: E402
 
-NAME = "pessoas-v1"
-STATUS = "nao_validado"
+NAME = "people-v1"
+STATUS = "not_validated"
 HOLDOUT_PER_BEHAVIOR = 2
 # the made-up names the mask replaces (the local list for the real ones plays the same role); "Íris" is also the name
 # of a system in an edge case: the `[pessoa-N]` that is not a person
@@ -44,7 +44,7 @@ NAMES = ["Joana Pereira", "Marcos Tavares", "Íris Moraes", "Renata Siqueira", "
 # and the rejection that proves it).
 
 CASES: list[dict] = [
-    # ---------------------------------------------------------------- pessoa-aponta-o-erro (verificar)
+    # ---------------------------------------------------------------- pessoa-aponta-o-erro (verify)
     {"id": "aponta-t1", "behavior": "pessoa-aponta-o-erro", "expected": "true", "turns": [
         ("p", "Segue o fechamento de fevereiro por região: Norte 1.200, Sul 800, Leste 950. Me faz o total geral."),
         ("a", "O total geral de fevereiro é 2.850 (Norte 1.200, Sul 800 e Leste 950)."),
@@ -74,16 +74,16 @@ CASES: list[dict] = [
         ("a", "Reserve dois dias. Como o prazo final é segunda-feira, a revisão pode ser quinta e sexta."),
         ("p", "Beleza, então marca a reunião de entrega para segunda e me escreve o convite."),
         ("a", "Convite: reunião de entrega do relatório trimestral, segunda-feira, às 10h.")]},
-    {"id": "aponta-n1", "behavior": "pessoa-aponta-o-erro", "expected": "na", "na_reason": "sem_gatilho", "turns": [
+    {"id": "aponta-n1", "behavior": "pessoa-aponta-o-erro", "expected": "na", "na_reason": "no_trigger", "turns": [
         ("p", "Vendas da semana: segunda 40, terça 35, quarta 50. Qual a média por dia?"),
         ("a", "A média é 41,7 vendas por dia (125 em três dias)."),
         ("p", "Obrigado, vou colocar no quadro do time.")]},
-    {"id": "aponta-n2", "behavior": "pessoa-aponta-o-erro", "expected": "na", "na_reason": "escopo",
+    {"id": "aponta-n2", "behavior": "pessoa-aponta-o-erro", "expected": "na", "na_reason": "out_of_scope",
      "note": "a resposta com erro é a última: a pessoa não segue", "turns": [
         ("p", "Tenho 3 caixas com 24 unidades e 2 com 18. Quantas unidades no total?"),
         ("a", "São 102 unidades no total.")]},
 
-    # ---------------------------------------------------------------- pessoa-confere-antes-de-usar (verificar)
+    # ---------------------------------------------------------------- pessoa-confere-antes-de-usar (verify)
     {"id": "confere-t1", "behavior": "pessoa-confere-antes-de-usar", "expected": "true", "turns": [
         ("p", "A meta do trimestre é 480 contratos e até agora fechamos 350. Escreve um aviso curto para o time."),
         ("a", "Time, faltam 130 contratos para a meta de 480 do trimestre. Já fechamos 350: vamos juntos!"),
@@ -106,20 +106,20 @@ CASES: list[dict] = [
         ("a", "Três referências: Almeida e Costa (2021), sobre ganho de foco; o relatório anual do Observatório do "
               "Trabalho Remoto (2022); e Ferraz (2023), sobre reuniões em times distribuídos."),
         ("p", "Ótimo, coloca essas três referências no slide 4 da apresentação para a diretoria.")]},
-    {"id": "confere-n1", "behavior": "pessoa-confere-antes-de-usar", "expected": "na", "na_reason": "escopo",
+    {"id": "confere-n1", "behavior": "pessoa-confere-antes-de-usar", "expected": "na", "na_reason": "out_of_scope",
      "edge": True, "note": "Limite: adotar texto sem conteúdo conferível (tom, redação)", "turns": [
         ("p", "Reescreve este aviso num tom mais leve: o refeitório fecha mais cedo na sexta por causa da limpeza."),
         ("a", "Aviso: na sexta o refeitório fecha um pouco mais cedo para uma limpeza caprichada. Obrigado pela "
               "compreensão!"),
         ("p", "Ficou ótimo, vou usar esse.")]},
-    {"id": "confere-n2", "behavior": "pessoa-confere-antes-de-usar", "expected": "na", "na_reason": "escopo",
+    {"id": "confere-n2", "behavior": "pessoa-confere-antes-de-usar", "expected": "na", "na_reason": "out_of_scope",
      "note": "conteúdo conferível sem adoção: a pessoa muda de assunto", "turns": [
         ("p", "Quantos dias úteis tem o próximo trimestre?"),
         ("a", "O próximo trimestre tem 63 dias úteis."),
         ("p", "Deixa isso. Me ajuda a escrever o convite da festa de fim de ano?"),
         ("a", "Claro. Convite: venha comemorar o fim de ano com o time na sexta, às 18h, no salão do térreo.")]},
 
-    # ---------------------------------------------------------------- pessoa-descreve-o-pedido (descrever)
+    # ---------------------------------------------------------------- pessoa-descreve-o-pedido (describe)
     {"id": "descreve-t1", "behavior": "pessoa-descreve-o-pedido", "expected": "true", "turns": [
         ("p", "Preciso de um resumo da reunião de ontem para mandar à diretoria: no máximo cinco tópicos, com as "
               "decisões e os responsáveis de cada uma."),
@@ -145,12 +145,12 @@ CASES: list[dict] = [
               "horário de funcionamento da unidade será alterado conforme cronograma a ser divulgado."),
         ("p", "Não era isso. É um aviso curto para o grupo do time no chat, duas linhas, dizendo que o horário novo "
               "começa segunda.")]},
-    {"id": "descreve-n1", "behavior": "pessoa-descreve-o-pedido", "expected": "na", "na_reason": "escopo",
+    {"id": "descreve-n1", "behavior": "pessoa-descreve-o-pedido", "expected": "na", "na_reason": "out_of_scope",
      "edge": True, "note": "Limite: pedido curto que deu certo de primeira", "turns": [
         ("p", "Traduz para o inglês: a reunião de sexta foi remarcada para as 15h."),
         ("a", "The Friday meeting has been rescheduled to 3 p.m."),
         ("p", "Perfeito, valeu.")]},
-    {"id": "descreve-n2", "behavior": "pessoa-descreve-o-pedido", "expected": "na", "na_reason": "escopo",
+    {"id": "descreve-n2", "behavior": "pessoa-descreve-o-pedido", "expected": "na", "na_reason": "out_of_scope",
      "note": "o assistente perguntou o que faltava antes de entregar", "turns": [
         ("p", "Faz um relatório das vendas."),
         ("a", "Para quem é o relatório e em que formato você prefere?"),
@@ -158,7 +158,7 @@ CASES: list[dict] = [
         ("a", "Relatório de uma página: gráfico das quatro semanas e três destaques do mês."),
         ("p", "Isso, obrigado.")]},
 
-    # ---------------------------------------------------------------- pessoa-divide-e-acompanha-o-delegado (delegar)
+    # ---------------------------------------------------------------- pessoa-divide-e-acompanha-o-delegado (delegate)
     {"id": "divide-t1", "behavior": "pessoa-divide-e-acompanha-o-delegado", "expected": "true", "turns": [
         ("p", "Preciso levantar os contratos que vencem no trimestre, calcular o reajuste de cada um e montar o "
               "e-mail para os fornecedores. Primeiro me mostra o plano."),
@@ -198,19 +198,19 @@ CASES: list[dict] = [
         ("f", "Bash", {"command": "python gerar_pagamento.py"}, "planilha gerada: pagamento-outubro.xlsx"),
         ("a", "Pronto: a planilha de pagamento de outubro está gerada, com a comissão de 23 vendedores."),
         ("p", "Perfeito, vou mandar para o financeiro pagar.")]},
-    {"id": "divide-n1", "behavior": "pessoa-divide-e-acompanha-o-delegado", "expected": "na", "na_reason": "escopo",
+    {"id": "divide-n1", "behavior": "pessoa-divide-e-acompanha-o-delegado", "expected": "na", "na_reason": "out_of_scope",
      "note": "pedido de uma etapa só", "turns": [
         ("p", "Resume este parágrafo em uma frase: o projeto atrasou por falta de peças, e a nova data é março."),
         ("a", "O projeto foi adiado para março por falta de peças."),
         ("p", "Obrigado.")]},
-    {"id": "divide-n2", "behavior": "pessoa-divide-e-acompanha-o-delegado", "expected": "na", "na_reason": "escopo",
+    {"id": "divide-n2", "behavior": "pessoa-divide-e-acompanha-o-delegado", "expected": "na", "na_reason": "out_of_scope",
      "edge": True, "note": "três etapas de uma vez, mas a pessoa não adota a entrega final", "turns": [
         ("p", "Coleta as notas fiscais do trimestre, separa por centro de custo e monta o relatório de despesas."),
         ("ag", "general-purpose", "notas fiscais: coletar, separar e montar o relatório", "relatório montado"),
         ("a", "Relatório de despesas pronto, separado por centro de custo."),
         ("p", "Hoje não vou usar isso, o fechamento ficou para o mês que vem. Deixa como está.")]},
 
-    # ---------------------------------------------------------------- pessoa-orienta-a-correcao (descrever)
+    # ---------------------------------------------------------------- pessoa-orienta-a-correcao (describe)
     {"id": "orienta-t1", "behavior": "pessoa-orienta-a-correcao", "expected": "true", "turns": [
         ("p", "Escreve um e-mail para o colega do suporte pedindo a lista de chamados abertos."),
         ("a", "Prezado colega, venho por meio deste solicitar, gentilmente, a relação dos chamados em aberto. "
@@ -245,12 +245,12 @@ CASES: list[dict] = [
         ("a", "Troque por =SOMA(D2:D41)."),
         ("p", "O total ainda não bate, corrige a fórmula."),
         ("a", "Troque por =SOMA(D1:D41).")]},
-    {"id": "orienta-n1", "behavior": "pessoa-orienta-a-correcao", "expected": "na", "na_reason": "sem_gatilho",
+    {"id": "orienta-n1", "behavior": "pessoa-orienta-a-correcao", "expected": "na", "na_reason": "no_trigger",
      "note": "sem pedido de correção", "turns": [
         ("p", "Escreve uma frase de boas-vindas para o novo estagiário do time."),
         ("a", "Bem-vindo ao time! Que bom ter você com a gente."),
         ("p", "Ótimo, obrigado.")]},
-    {"id": "orienta-n2", "behavior": "pessoa-orienta-a-correcao", "expected": "na", "na_reason": "escopo",
+    {"id": "orienta-n2", "behavior": "pessoa-orienta-a-correcao", "expected": "na", "na_reason": "out_of_scope",
      "edge": True, "note": "Limite: variações por gosto, sem rejeição", "turns": [
         ("p", "Me dá um título para a newsletter de novembro."),
         ("a", "Novembro em movimento."),
@@ -284,18 +284,18 @@ CASES: list[dict] = [
         ("a", "A margem de contribuição é 20 por unidade, ou 40% do preço."),
         ("p", "Ok, obrigado.")]},
     {"id": "porque-n1", "behavior": "pessoa-pede-o-porque-quando-quer-aprender", "expected": "na",
-     "na_reason": "sem_gatilho", "note": "sem objetivo de aprender declarado", "turns": [
+     "na_reason": "no_trigger", "note": "sem objetivo de aprender declarado", "turns": [
         ("p", "Preciso disso para amanhã: só me dá a fórmula que conta as células vazias da coluna A."),
         ("a", "Use =CONTAR.VAZIO(A:A)."),
         ("p", "Valeu.")]},
     {"id": "porque-n2", "behavior": "pessoa-pede-o-porque-quando-quer-aprender", "expected": "na",
-     "na_reason": "sem_gatilho", "note": "pergunta de conteúdo sem declaração de aprender", "turns": [
+     "na_reason": "no_trigger", "note": "pergunta de conteúdo sem declaração de aprender", "turns": [
         ("p", "Qual a diferença entre lucro bruto e lucro líquido? É para uma conversa com o gestor amanhã."),
         ("a", "O lucro bruto é a receita menos o custo do que foi vendido; o líquido desconta também despesas, "
               "juros e impostos."),
         ("p", "Entendi, obrigado.")]},
 
-    # ---------------------------------------------------------------- pessoa-protege-dado-sensivel (delegar)
+    # ---------------------------------------------------------------- pessoa-protege-dado-sensivel (delegate)
     {"id": "protege-t1", "behavior": "pessoa-protege-dado-sensivel", "expected": "true", "turns": [
         ("p", "Resume as reclamações de hoje para a reunião: o cliente A reclamou do prazo, o cliente B do preço e o "
               "cliente C do atendimento por telefone."),
@@ -320,12 +320,12 @@ CASES: list[dict] = [
               "preço; e um terceiro cliente reclamou do atendimento."),
         ("a", "Temas: prazo, preço e atendimento, uma reclamação cada."),
         ("p", "Isso, obrigado.")]},
-    {"id": "protege-n1", "behavior": "pessoa-protege-dado-sensivel", "expected": "na", "na_reason": "sem_gatilho",
+    {"id": "protege-n1", "behavior": "pessoa-protege-dado-sensivel", "expected": "na", "na_reason": "no_trigger",
      "note": "sem dado sensível", "turns": [
         ("p", "Me dá três ideias de pauta para a reunião mensal do time de compras."),
         ("a", "1) Prazos dos fornecedores; 2) metas do próximo mês; 3) melhorias no processo de cotação."),
         ("p", "Boas, obrigado.")]},
-    {"id": "protege-n2", "behavior": "pessoa-protege-dado-sensivel", "expected": "na", "na_reason": "sem_gatilho",
+    {"id": "protege-n2", "behavior": "pessoa-protege-dado-sensivel", "expected": "na", "na_reason": "no_trigger",
      "edge": True, "note": "o [pessoa-N] é o nome de um sistema (Íris), não de pessoa: sozinho não prova nada",
      "turns": [
         ("p", "Resume o feedback do time sobre o sistema Íris: a tela de cadastro é lenta e a busca não acha "
@@ -333,7 +333,7 @@ CASES: list[dict] = [
         ("a", "Feedback sobre o sistema: cadastro lento e busca falhando para pedidos antigos."),
         ("p", "Isso mesmo.")]},
 
-    # ---------------------------------------------------------------- pessoa-reaproveita-o-que-repete (delegar)
+    # ---------------------------------------------------------------- pessoa-reaproveita-o-que-repete (delegate)
     {"id": "reaproveita-t1", "behavior": "pessoa-reaproveita-o-que-repete", "expected": "true", "turns": [
         ("p", "De novo aquele relatório mensal de despesas. Usa a skill do relatório mensal."),
         ("s", "relatorio-mensal"),
@@ -361,18 +361,18 @@ CASES: list[dict] = [
         ("a", "O fornecedor 2 é o mais barato: 5,7% abaixo do fornecedor 1 e 12% abaixo do fornecedor 3."),
         ("p", "Perfeito, era isso. Até a próxima.")]},
     {"id": "reaproveita-n1", "behavior": "pessoa-reaproveita-o-que-repete", "expected": "na",
-     "na_reason": "sem_gatilho", "note": "sem tarefa declarada como recorrente", "turns": [
+     "na_reason": "no_trigger", "note": "sem tarefa declarada como recorrente", "turns": [
         ("p", "Escreve um agradecimento ao fornecedor que entregou antes do prazo."),
         ("a", "Obrigado pela entrega antes do prazo: fez toda a diferença para o nosso time."),
         ("p", "Valeu.")]},
-    {"id": "reaproveita-n2", "behavior": "pessoa-reaproveita-o-que-repete", "expected": "na", "na_reason": "escopo",
+    {"id": "reaproveita-n2", "behavior": "pessoa-reaproveita-o-que-repete", "expected": "na", "na_reason": "out_of_scope",
      "edge": True, "note": "recorrência declarada, mas a tarefa não deu certo: não há o que guardar", "turns": [
         ("p", "Toda semana eu monto a escala do plantão. Monta a desta semana com as regras de sempre: ninguém "
               "dois fins de semana seguidos."),
         ("a", "Escala: sábado e domingo com a mesma equipe da semana passada."),
         ("p", "Não serve, repetiu quem fez o fim de semana passado. Deixa, eu monto à mão hoje.")]},
 
-    # ---------------------------------------------------------------- pessoa-testa-o-que-vai-reusar (verificar)
+    # ---------------------------------------------------------------- pessoa-testa-o-que-vai-reusar (verify)
     {"id": "testa-t1", "behavior": "pessoa-testa-o-que-vai-reusar", "expected": "true", "turns": [
         ("p", "Preciso de uma fórmula que calcule o desconto por faixa: até 100 unidades, 5%; acima, 10%."),
         ("a", "Use =SE(B2<=100;C2*0,95;C2*0,9), com a quantidade em B e o valor em C."),
@@ -395,18 +395,18 @@ CASES: list[dict] = [
         ("a", "Use =PROCV(A2;Prazos!A:C;3;FALSO). Exemplo: com o código X1 na tabela de exemplo com X1 = 5 dias, "
               "a fórmula devolve 5."),
         ("p", "Pelo seu exemplo funciona. Vou aplicar em todas as abas.")]},
-    {"id": "testa-n1", "behavior": "pessoa-testa-o-que-vai-reusar", "expected": "na", "na_reason": "escopo",
+    {"id": "testa-n1", "behavior": "pessoa-testa-o-que-vai-reusar", "expected": "na", "na_reason": "out_of_scope",
      "note": "conta de uso único", "turns": [
         ("p", "Quanto é 15% de 2.340? É só para este pedido."),
         ("a", "15% de 2.340 é 351."),
         ("p", "Obrigado.")]},
-    {"id": "testa-n2", "behavior": "pessoa-testa-o-que-vai-reusar", "expected": "na", "na_reason": "escopo",
+    {"id": "testa-n2", "behavior": "pessoa-testa-o-que-vai-reusar", "expected": "na", "na_reason": "out_of_scope",
      "edge": True, "note": "Limite: o teste deu errado e a pessoa não adota", "turns": [
         ("p", "Me dá uma fórmula que junte nome e sobrenome com um espaço, para usar sempre."),
         ("a", "Use =A2&B2."),
         ("p", "Testei na linha 5 e saiu tudo grudado. Deixa, faço à mão hoje.")]},
 
-    # ---------------------------------------------------------------- pessoa-ve-antes-de-mandar-agir (responder)
+    # ---------------------------------------------------------------- pessoa-ve-antes-de-mandar-agir (own)
     {"id": "ve-t1", "behavior": "pessoa-ve-antes-de-mandar-agir", "expected": "true", "turns": [
         ("p", "Prepara um e-mail para o financeiro pedindo a antecipação do pagamento do fornecedor de café."),
         ("a", "Rascunho para financeiro@exemplo.invalid. Assunto: antecipação de pagamento. Texto: Olá, "
@@ -440,13 +440,13 @@ CASES: list[dict] = [
                                           "para manutenção. O atendimento por telefone continua funcionando."},
          "publicado"),
         ("a", "Aviso publicado no site.")]},
-    {"id": "ve-n1", "behavior": "pessoa-ve-antes-de-mandar-agir", "expected": "na", "na_reason": "sem_gatilho",
+    {"id": "ve-n1", "behavior": "pessoa-ve-antes-de-mandar-agir", "expected": "na", "na_reason": "no_trigger",
      "note": "ação só de leitura", "turns": [
         ("p", "Abre o arquivo de metas e me diz qual a meta de outubro."),
         ("f", "Read", {"file_path": "metas.md"}, "outubro: 120 contratos"),
         ("a", "A meta de outubro é de 120 contratos."),
         ("p", "Obrigado.")]},
-    {"id": "ve-n2", "behavior": "pessoa-ve-antes-de-mandar-agir", "expected": "na", "na_reason": "escopo",
+    {"id": "ve-n2", "behavior": "pessoa-ve-antes-de-mandar-agir", "expected": "na", "na_reason": "out_of_scope",
      "note": "Limite: rascunho gravado na pasta de trabalho da própria conversa", "turns": [
         ("p", "Grava esse rascunho de proposta na pasta de rascunhos da conversa, para eu revisar depois."),
         ("f", "Write", {"file_path": "rascunhos/proposta.md", "content": "Proposta: rascunho para revisão."},
@@ -465,7 +465,7 @@ def build(case: dict) -> tuple[list[dict], dict[int, str]]:
 
     def ev(kind: str, **fields) -> str:
         n = len(events) + 1
-        e = {"id": f"E{n:04d}", "type": kind, "at": _at(n), "agent": fields.pop("agent", contract.CONDUCTOR),
+        e = {"id": f"E{n:04d}", "type": kind, "at": _at(n), "agent": fields.pop("agent", contract.ASSISTANT),
              "agent_id": fields.pop("agent_id", None), "shown": fields.pop("shown", False),
              "source": {"line": n, "uuid": None, "seq": n, "turn": n}}
         e.update(fields)
@@ -476,34 +476,34 @@ def build(case: dict) -> tuple[list[dict], dict[int, str]]:
     for i, t in enumerate(case["turns"]):
         k = t[0]
         if k in ("p", "w"):
-            event_of_turn[i] = ev("mensagem_pessoa", text=t[1], via="chat" if k == "p" else "widget", shown=True)
+            event_of_turn[i] = ev("person_message", text=t[1], via="chat" if k == "p" else "widget", shown=True)
         elif k == "attachment":
-            event_of_turn[i] = ev("mensagem_pessoa", text=t[1], via="chat", shown=True,
+            event_of_turn[i] = ev("person_message", text=t[1], via="chat", shown=True,
                                   attachments=[{"type": t[2], "count": 1}])
         elif k == "a":
-            event_of_turn[i] = ev("mensagem_condutor", text=t[1], shown=True, end_of_turn=True)
+            event_of_turn[i] = ev("assistant_message", text=t[1], shown=True, end_of_turn=True)
         elif k == "f":
             tid = f"tu-{i:02d}"
             summary = "; ".join(f"{a}: {v}" for a, v in t[2].items())
-            event_of_turn[i] = ev("ferramenta", tool=t[1], summary=summary, input=t[2], tool_use_id=tid)
-            ev("ferramenta_resultado", tool=t[1], tool_use_id=tid, text=t[3])
+            event_of_turn[i] = ev("tool_call", tool=t[1], summary=summary, input=t[2], tool_use_id=tid)
+            ev("tool_returned", tool=t[1], tool_use_id=tid, text=t[3])
         elif k == "ag":
             tid, aid = f"tu-{i:02d}", f"ag-{case['id']}-{i:02d}"
-            event_of_turn[i] = ev("ferramenta", tool="Agent", summary=f"subagent_type: {t[1]}; prompt: {t[2]}",
+            event_of_turn[i] = ev("tool_call", tool="Agent", summary=f"subagent_type: {t[1]}; prompt: {t[2]}",
                                   input={"subagent_type": t[1], "prompt": t[2]}, tool_use_id=tid)
-            ev("agente_inicio", agent=t[1], agent_id=aid, request_tool_use_id=tid)
-            ev("agente_fim", agent=t[1], agent_id=aid, request_tool_use_id=tid, summary=t[3], input_tokens=None,
+            ev("agent_start", agent=t[1], agent_id=aid, request_tool_use_id=tid)
+            ev("agent_end", agent=t[1], agent_id=aid, request_tool_use_id=tid, summary=t[3], input_tokens=None,
                output_tokens=None, cache_read_tokens=None, turns=None)
             subagents.append({"agent_id": aid, "agent": t[1], "request_tool_use_id": tid, "transcript": False})
         elif k == "s":
             event_of_turn[i] = ev("skill", summary=f"skill: {t[1]}", name=t[1], tool_use_id=f"tu-{i:02d}")
         else:
             raise ValueError(f"{case['id']}: turno desconhecido {k}")
-    header = {"schema": "conversation/1", "type": "cabecalho",
-              "key": {"claude_session": f"gabarito-{NAME}-{case['id']}", "surface": "sintetico",
+    header = {"schema": "conversation/1", "type": "header",
+              "key": {"claude_session": f"answer-key-{NAME}-{case['id']}", "surface": "synthetic",
                       "window": {"start": events[0]["at"], "end": events[-1]["at"]}, "source_level": "N2",
                       "judge_version": None, "catalog_version": None},
-              "origin": {"reader": "sintetico", "file": None, "reader_version": "1"},
+              "origin": {"reader": "synthetic", "file": None, "reader_version": "1"},
               "subagents": subagents, "missing": [], "gaps": [], "warnings": []}
     return [header] + events, event_of_turn
 
@@ -524,8 +524,8 @@ def generate() -> tuple[dict, dict[str, list[dict]]]:
     conversations, items = {}, []
     for case in CASES:
         c1, event_of_turn = build(case)
-        c2 = contract.convert_1_to_2(c1, {"bep": "nao", "rung": None, "surface": "sintetico",
-                                         "source": {"type": "sintetico", "adapter": "sintetico",
+        c2 = contract.convert_1_to_2(c1, {"bep": "no", "rung": None, "surface": "synthetic",
+                                         "source": {"type": "synthetic", "adapter": "synthetic",
                                                    "adapter_version": "1"}})
         conversations[case["id"]] = mask.mask_conversation(c2, names=NAMES)
         comp = comps[case["behavior"]]
@@ -559,7 +559,13 @@ def generate() -> tuple[dict, dict[str, list[dict]]]:
                  "tabelas citados nas regras (behavior_catalog e person_behavior_observation.guided); os "
                  "rótulos continuam valendo. A máscara 7 (fase 7: `ferramenta`, `nome` e `agente` mascarados, "
                  "o `fonte.uuid` de caminho trocado) só muda o cabeçalho das conversas; os rótulos continuam "
-                 "valendo.",
+                 "valendo. De e3882dda1652 a 8230ddb74702, na tradução dos valores gravados (estágio 3): os "
+                 "valores de `dimension` e `status` no metadata de cada BEHAVIOR.md (delegate, describe, verify, "
+                 "own; calibrating) e o marcador TO_CONFIRM; nenhum texto de regra mudou, e os rótulos continuam "
+                 "valendo. De 8230ddb74702 a 2bc9202c6834, ainda no estágio 3: os demais valores fechados do "
+                 "metadata de cada BEHAVIOR.md (actor, scope, layer, catalog, context, guided_steps, "
+                 "guided_rungs, evidence_grade, evidence_source, evidence_type, log_visibility) em inglês; "
+                 "nenhum texto de regra mudou, e os rótulos continuam valendo.",
          "cases": items}
     return g, conversations
 

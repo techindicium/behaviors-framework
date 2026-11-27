@@ -93,7 +93,7 @@ BYTES_PER_TOKEN, TOKENS_PER_LINE, TOKENS_PER_READ = 1.8, 3, 20000
 # escrita (o português fica no TETO_FALA; uma escrita de 3 bytes por letra, abaixo dele).
 PARTS_PER_READ = 10
 TOKENS_PER_PART = TOKENS_PER_READ // PARTS_PER_READ
-MESSAGE_TYPES = ("mensagem_condutor", "mensagem_pessoa", "widget_pergunta", "skill", "notificacao")
+MESSAGE_TYPES = ("assistant_message", "person_message", "widget_question", "skill", "notification")
 TEXT_FIELDS = ("texto", "resumo", "perguntas", "entrada")
 CODE_ONLY_FIELDS = ("arquivo", "linha", "fonte", "id")
 SOURCE_FIELDS = ("vez", "seq")
@@ -120,8 +120,8 @@ def _cap(ev: dict) -> int:
     if str(HERE) not in sys.path:
         sys.path.insert(0, str(HERE))
     import contract
-    is_request = ev.get("tipo") == "ferramenta" and ev.get("ferramenta") in \
-        contract.profile("assistant")["tools"]["delegacao"]
+    is_request = ev.get("tipo") == "tool_call" and ev.get("ferramenta") in \
+        contract.profile("assistant")["tools"]["delegation"]
     return MESSAGE_CAP if ev.get("tipo") in MESSAGE_TYPES or is_request else TOOL_CAP
 
 

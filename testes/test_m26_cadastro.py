@@ -122,7 +122,7 @@ class TabelaPessoa(unittest.TestCase):
         self.assertEqual(ids, {contrato.person_id(x, SAL) for x in (A, B, D)})  # C pediu para apagar
         for l in linhas:
             self.assertEqual(list(l), [c for c, _ in tp.TABLES["person"][0]])
-            self.assertEqual((l["roster_origin"], l["updated_at"]), ("instalacao", AGORA))
+            self.assertEqual((l["roster_origin"], l["updated_at"]), ("installation", AGORA))
             self.assertIn(l["roster_origin"], tp.ROSTER_ORIGINS)
         por_id = {l["person_id"]: l for l in linhas}
         a, d = por_id[contrato.person_id(A, SAL)], por_id[contrato.person_id(D, SAL)]
@@ -132,7 +132,7 @@ class TabelaPessoa(unittest.TestCase):
         for velha in ("aceite_estado", "aceite_versao_termo", "aceite_ref", "aceite_em", "revogado_em"):
             self.assertNotIn(velha, a)
         with self.assertRaises(ValueError):
-            cadastro.person_rows(PESSOAS, SAL, AGORA, origin="sintetico")
+            cadastro.person_rows(PESSOAS, SAL, AGORA, origin="synthetic")
 
 
 class Apagar(unittest.TestCase):
@@ -157,7 +157,7 @@ class Apagar(unittest.TestCase):
 class ConversaSemIdentidade(unittest.TestCase):
     def test_fica_fora_contada_em_sem_identidade(self):
         class Fonte(interface.Source):
-            NAME, TYPE, FILTERS_BY_USER = "duble", "conversa_pronta", "sim"
+            NAME, TYPE, FILTERS_BY_USER = "duble", "ready_conversation", "yes"
 
             def list_sessions(self, janela, identidades):
                 return [{"session": "s-1", "identity": None, "end": "2026-11-02T10:00:00Z"}]
@@ -165,8 +165,8 @@ class ConversaSemIdentidade(unittest.TestCase):
         conversas, resumo = interface.collect(Fonte(), None, cadastro.IdentityLink(PESSOAS), SAL, None,
                                               "2026-11-10T00:00:00Z")
         self.assertEqual((conversas, resumo["no_identity"]), ([], 1))
-        self.assertIn("sem_identidade", tp.REASONS)
-        self.assertEqual(resumo["rejected"], [{"line": 1, "reason": "sem_identidade"}])
+        self.assertIn("no_identity", tp.REASONS)
+        self.assertEqual(resumo["rejected"], [{"line": 1, "reason": "no_identity"}])
 
 
 class Sal(unittest.TestCase):

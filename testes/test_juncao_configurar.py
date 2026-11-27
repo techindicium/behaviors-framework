@@ -116,11 +116,11 @@ class VerificarReal(SemRede):
         gravar_jsonl(self.eventos / "logs.json", conversa_otlp(S1, A) + conversa_otlp(S3, B, 5))
         codigo, linhas = self.verificar()
         self.assertEqual(codigo, 0, linhas)
-        self.assertEqual(linhas[0], textos.text("verificar.titulo", modo=textos.text("verificar.modo_real")))
-        self.assertIn(textos.text("verificar.sonda", mensagem=textos.text("telemetria.sonda.ok", sessoes=1)), linhas)
-        self.assertIn(textos.text("verificar.sessoes", listadas=1, coletadas=1), linhas)
-        self.assertEqual(linhas[-2:], [textos.text("verificar.grupo_minimo", pessoas=1, k=5),
-                                       textos.text("verificar.ok")])
+        self.assertEqual(linhas[0], textos.text("verify.title", mode=textos.text("verify.real_mode")))
+        self.assertIn(textos.text("verify.probe", message=textos.text("telemetry.probe.ok", sessions=1)), linhas)
+        self.assertIn(textos.text("verify.sessions", listed=1, collected=1), linhas)
+        self.assertEqual(linhas[-2:], [textos.text("verify.min_group_size", people=1, k=5),
+                                       textos.text("verify.ok")])
         self.sem(linhas, A, B, "pessoa-c@", FALAS[2])
 
     def test_pela_linha_de_comando(self):
@@ -136,7 +136,7 @@ class VerificarReal(SemRede):
     def test_o_generico_com_o_mapeamento_num_arquivo(self):
         mapa = {"schema": "telemetry-mapping/1",
                 "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t"},
-                "roles": {"pessoa": ["u"], "ia": ["a"]}}
+                "roles": {"person": ["u"], "ai": ["a"]}}
         (self.tmp / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
         papeis = ("u", "a", "u")
         gravar_jsonl(self.eventos / "eventos.jsonl", [
@@ -148,7 +148,7 @@ class VerificarReal(SemRede):
         self.assertEqual(v.check_config(c)[0], [])
         # achado da junção: sem a superfície no mapeamento, a conversa não fica no formato do juiz
         codigo, linhas = self.verificar(c)
-        self.assertEqual((codigo, linhas[-2]), (1, textos.text("verificar.conversa_fora")))
+        self.assertEqual((codigo, linhas[-2]), (1, textos.text("verify.conversation_outside")))
         (self.tmp / "mapa.json").write_bytes(json.dumps({**mapa, "surface": {"fixed": "code"}}).encode("utf-8"))
         codigo, linhas = self.verificar(c)
         self.assertEqual(codigo, 0, linhas)
@@ -159,14 +159,14 @@ class VerificarReal(SemRede):
         codigo, linhas = self.verificar()
         self.assertEqual(codigo, 1)
         self.assertIn("OTEL_LOG_USER_PROMPTS=1", linhas[-2])
-        self.assertEqual(linhas[-1], textos.text("verificar.falhou", passo=1))
+        self.assertEqual(linhas[-1], textos.text("verify.failed", step=1))
 
     def test_a_identidade_fora_do_cadastro_ou_que_pediu_para_apagar(self):
         gravar_jsonl(self.eventos / "logs.json", conversa_otlp(S3, B))
         for identidade in (B, "pessoa-x@exemplo.invalid"):
             with self.subTest(identity=identidade):
                 codigo, linhas = self.verificar(identity=identidade)
-                self.assertEqual((codigo, linhas[-2]), (1, textos.text("verificar.real_identidade_fora")))
+                self.assertEqual((codigo, linhas[-2]), (1, textos.text("verify.real_identity_outside")))
                 self.sem(linhas, identidade)
 
     def test_a_outra_conta_da_pessoa_vale(self):
@@ -179,16 +179,16 @@ class VerificarReal(SemRede):
         gravar_jsonl(self.eventos / "logs.json", conversa_otlp(S1, A))
         codigo, linhas = self.verificar(window=("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z"))
         self.assertEqual(codigo, 1)
-        self.assertEqual(linhas[-2], textos.text("verificar.sonda",
-                                                  mensagem=textos.text("telemetria.sonda.sem_sessao")))
+        self.assertEqual(linhas[-2], textos.text("verify.probe",
+                                                  message=textos.text("telemetry.probe.no_session")))
 
     def test_o_que_falta_sai_com_2(self):
         c = self.config()
         c["telemetry"]["adapter"] = v.TO_CONFIRM
         c["roster"]["file"] = v.TO_CONFIRM
         codigo, linhas = self.verificar(c)
-        self.assertEqual((codigo, linhas[-1]), (2, textos.text("verificar.real_falta",
-                                                                 campos="telemetry.adapter, roster.file")))
+        self.assertEqual((codigo, linhas[-1]), (2, textos.text("verify.real_missing",
+                                                                 fields="telemetry.adapter, roster.file")))
 
     def test_a_lista_local_chega_a_mascara_e_a_conferencia(self):
         """Crítica da fase 7: os nomes da lista local vão à máscara (o nome em minúscula sai) e o que sobra da lista
@@ -212,17 +212,17 @@ class VerificarReal(SemRede):
         gravar_jsonl(self.eventos / "logs.json", linhas)
         self.lista({"organizations": [org]})
         codigo, saida = self.verificar()
-        self.assertEqual((codigo, saida[-2:]), (1, [textos.text("verificar.mascara_sobras", n=1),
-                                                    textos.text("verificar.falhou", passo=2)]))
+        self.assertEqual((codigo, saida[-2:]), (1, [textos.text("verify.mask_leftovers", n=1),
+                                                    textos.text("verify.failed", step=2)]))
         self.sem(saida, org)
 
     def test_a_lista_local_que_falta_ou_esta_fora_do_formato(self):
         c = self.config()
         c["mask"]["local_list"] = v.TO_CONFIRM
-        self.assertEqual(self.verificar(c)[1][-1], textos.text("verificar.real_falta", campos="mask.local_list"))
+        self.assertEqual(self.verificar(c)[1][-1], textos.text("verify.real_missing", fields="mask.local_list"))
         self.lista({"pessoas": ["Zuleica Quintanilha"]})
         codigo, saida = self.verificar()
-        self.assertEqual((codigo, saida[-2]), (1, textos.text("verificar.lista_local_recusada")))
+        self.assertEqual((codigo, saida[-2]), (1, textos.text("verify.local_list_rejected")))
         self.sem(saida, "Zuleica")
 
     def test_o_login_da_pessoa_que_sobra_para_a_verificacao(self):
@@ -234,7 +234,7 @@ class VerificarReal(SemRede):
                   log("user_prompt", S1, A, 3, prompt="Confira o total.")]
         gravar_jsonl(self.eventos / "logs.json", linhas)
         codigo, saida = self.verificar()
-        self.assertEqual((codigo, saida[-2]), (1, textos.text("verificar.mascara_sobras", n=1)))
+        self.assertEqual((codigo, saida[-2]), (1, textos.text("verify.mask_leftovers", n=1)))
         self.sem(saida, login)
 
     def test_o_modo_de_sessao_sem_pasta_e_a_pasta_que_fica(self):
@@ -242,14 +242,14 @@ class VerificarReal(SemRede):
         ler); com `--pasta` e `--real`, a saída diz que a conversa mascarada ficou lá."""
         gravar_jsonl(self.eventos / "logs.json", conversa_otlp(S1, A))
         codigo, saida = self.verificar(judge="session")
-        self.assertEqual((codigo, saida[-1]), (2, textos.text("verificar.sessao_sem_pasta")))
+        self.assertEqual((codigo, saida[-1]), (2, textos.text("verify.session_without_folder")))
         self.assertEqual(v.verify(judge="session")[0], 2)
         pasta = self.tmp / "trabalho"
         for juiz in ("synthetic", "session"):
             with self.subTest(judge=juiz):
                 codigo, saida = self.verificar(judge=juiz, folder=pasta)
                 self.assertEqual(codigo, 0, saida)
-                self.assertIn(textos.text("verificar.pasta_fica", pasta=str(pasta)), saida)
+                self.assertIn(textos.text("verify.folder_kept", folder=str(pasta)), saida)
                 shutil.rmtree(pasta, True)
 
     def test_a_sonda_usa_as_outras_identidades_e_o_desde(self):
@@ -264,8 +264,8 @@ class VerificarReal(SemRede):
         desde = dict(pessoa("principal-a@exemplo.invalid", outras=[outra]), since="2026-11-20T12:00:00Z")
         (self.tmp / "local" / "cadastro.json").write_bytes(json.dumps([desde]).encode("utf-8"))
         codigo, saida = self.verificar()
-        self.assertEqual((codigo, saida[-2]), (1, textos.text("verificar.sonda", mensagem=textos.text(
-            "telemetria.sonda.sem_sessao"))))
+        self.assertEqual((codigo, saida[-2]), (1, textos.text("verify.probe", message=textos.text(
+            "telemetry.probe.no_session"))))
 
     def test_a_telemetria_recusada_e_o_cadastro_ilegivel(self):
         c = self.config()
@@ -337,22 +337,22 @@ class JuizPelaContaDaEmpresa(SemRede):
         with mock.patch.dict(os.environ, {VARIAVEL: ""}):
             codigo, linhas = v.verify(judge="api", model=modelo_mod.Model(t, VARIAVEL))
         self.assertEqual(codigo, 1)
-        self.assertEqual(linhas[-2], textos.text("verificar.juiz_api_sem_credencial", variavel=VARIAVEL))
+        self.assertEqual(linhas[-2], textos.text("verify.api_judge_no_credential", variable=VARIAVEL))
         self.assertEqual(t.pedidos, [])
 
     def test_a_resposta_que_nao_passa_para_no_passo_3(self):
         codigo, linhas = v.verify(judge="api", model=modelo_mod.Model(Transporte("fora_do_esquema"), VARIAVEL))
         self.assertEqual(codigo, 1)
-        self.assertEqual(linhas[-1], textos.text("verificar.falhou", passo=3))
+        self.assertEqual(linhas[-1], textos.text("verify.failed", step=3))
         self.sem(linhas, TOKEN)
 
     def test_o_modo_sessao_ou_o_provedor_em_aberto_sai_com_2(self):
-        for mod in ({"mode": "sessao"}, {"mode": "api", "provider": v.TO_CONFIRM}):
+        for mod in ({"mode": "session"}, {"mode": "api", "provider": v.TO_CONFIRM}):
             with self.subTest(mod=mod):
                 c = pronta()
                 c["model"] = mod
                 codigo, linhas = v.verify(c, judge="api")
-                self.assertEqual((codigo, linhas[-1]), (2, textos.text("verificar.juiz_api_sem_modelo")))
+                self.assertEqual((codigo, linhas[-1]), (2, textos.text("verify.api_judge_no_model")))
 
 
 class ParaJob(SemRede):
@@ -366,7 +366,7 @@ class ParaJob(SemRede):
     def test_os_arquivos_do_volume(self):
         mapa = {"schema": "telemetry-mapping/1",
                 "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t"},
-                "roles": {"pessoa": ["u"], "ia": ["a"]}}
+                "roles": {"person": ["u"], "ai": ["a"]}}
         (self.tmp / "mapa.json").write_bytes(json.dumps(mapa).encode("utf-8"))
         c = self.com_modelo()
         c["telemetry"] = {"adapter": "generic", "params": {"folder": "/volume-ficticio/eventos"},
@@ -422,12 +422,12 @@ class ParaJob(SemRede):
         c = self.com_modelo()
         c["model"]["endpoint"] = "Bearer " + "x9" * 20
         erros, _ = v.check_config(c)
-        self.assertEqual(erros, [textos.text("configurar.erro.segredo", campo="model.endpoint")])
+        self.assertEqual(erros, [textos.text("configure.error.secret", field="model.endpoint")])
         c = self.com_modelo()
         c["model"]["provider"] = "inexistente"
         erros, _ = v.check_config(c)
         self.assertEqual(len(erros), 1)
-        self.assertTrue(erros[0].startswith("modelo: "), erros)
+        self.assertTrue(erros[0].startswith("model: "), erros)
 
     def test_o_mapeamento_que_nao_se_le(self):
         c = self.config()
@@ -437,7 +437,7 @@ class ParaJob(SemRede):
         saida = io.StringIO()
         with redirect_stdout(saida):
             self.assertEqual(v.main(["for-job", "--config", str(arq)]), 1)
-        self.assertIn(textos.text("configurar.para_job_mapeamento", tipo="FileNotFoundError"), saida.getvalue())
+        self.assertIn(textos.text("configure.for_job_mapping", type="FileNotFoundError"), saida.getvalue())
 
 
 class PontoDeEntradaDoJob(SemRede):
@@ -484,13 +484,13 @@ class PontoDeEntradaDoJob(SemRede):
         with mock.patch.object(databricks_job.job, "run", quebra), \
                 mock.patch.object(databricks_job.databricks, "Adapter", lambda *x, **y: object()):
             r = databricks_job.run(a, object(), self.cofre)
-        self.assertEqual(r, {"failure": "carga: RuntimeError"})
+        self.assertEqual(r, {"failure": "load: RuntimeError"})
         self.assertNotIn(VARIAVEL, os.environ)
 
     def test_no_modo_sessao_o_cofre_nao_e_lido(self):
-        a = self.args("--model", self.modelo({"mode": "sessao"}))
+        a = self.args("--model", self.modelo({"mode": "session"}))
         r, visto = self.rodar(a, lambda *_: self.fail("não devia ler o cofre"))
-        self.assertEqual((r, visto["credencial"], visto["config"]["model"]["mode"]), ({"ok": True}, None, "sessao"))
+        self.assertEqual((r, visto["credencial"], visto["config"]["model"]["mode"]), ({"ok": True}, None, "session"))
 
     def test_sem_o_cofre_ou_com_a_configuracao_errada_falha_antes(self):
         api = self.modelo({"mode": "api", "provider": "anthropic", "credential_variable": VARIAVEL})
@@ -498,10 +498,10 @@ class PontoDeEntradaDoJob(SemRede):
                              (("--model", api, "--secret-store", "cofre", "--model-key", "chave-m"), None)):
             with self.subTest(extra=extra):
                 r, visto = self.rodar(self.args(*extra), cofre)
-                self.assertEqual((r, visto), ({"failure": "ligar o modelo: ValueError"}, {}))
+                self.assertEqual((r, visto), ({"failure": "connect model: ValueError"}, {}))
         errado = self.modelo({"mode": "nuvem"})
         r, _ = self.rodar(self.args("--model", errado), self.cofre)
-        self.assertEqual(r, {"failure": "ligar o modelo: ValueError"})
+        self.assertEqual(r, {"failure": "connect model: ValueError"})
 
     def test_vazio_deixa_o_modelo_fora(self):
         r, visto = self.rodar(self.args(), self.cofre)
@@ -521,7 +521,7 @@ class PontoDeEntradaDoJob(SemRede):
         self.assertNotIn("forbidden", visto["config"])
         self.lista({"names": "Zuleica Quintanilha"})
         r, _ = self.rodar(self.args("--local-list", str(arq)), self.cofre)
-        self.assertEqual(r, {"failure": "ler a lista local: ValueError"})
+        self.assertEqual(r, {"failure": "read local list: ValueError"})
 
     def test_o_bundle(self):
         t = (RAIZ / "installation" / "example-databricks" / "databricks.yml").read_bytes().decode("utf-8")

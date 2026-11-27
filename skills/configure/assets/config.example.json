@@ -2,40 +2,40 @@
  "schema": "people-config/1",
  "language": "pt",
  "platform": {
-  "profile": "A_CONFIRMAR",
-  "service_identity": "A_CONFIRMAR",
-  "schema": "A_CONFIRMAR",
-  "secret_store": "A_CONFIRMAR",
-  "salt_key": "A_CONFIRMAR",
+  "profile": "TO_CONFIRM",
+  "service_identity": "TO_CONFIRM",
+  "schema": "TO_CONFIRM",
+  "secret_store": "TO_CONFIRM",
+  "salt_key": "TO_CONFIRM",
   "model_key": null
  },
  "telemetry_origin": {
-  "where": "A_CONFIRMAR",
-  "access": "A_CONFIRMAR"
+  "where": "TO_CONFIRM",
+  "access": "TO_CONFIRM"
  },
  "telemetry": {
-  "adapter": "A_CONFIRMAR",
+  "adapter": "TO_CONFIRM",
   "params": {},
   "mapping": null
  },
  "model": {
-  "mode": "sessao"
+  "mode": "session"
  },
  "roster": {
-  "origin": "A_CONFIRMAR",
-  "file": "A_CONFIRMAR",
+  "origin": "TO_CONFIRM",
+  "file": "TO_CONFIRM",
   "min_group_size": 5
  },
  "mask": {
   "forbidden_terms": [],
   "terms_file_in_job": null,
-  "local_list": "A_CONFIRMAR",
+  "local_list": "TO_CONFIRM",
   "local_list_in_job": null
  },
  "individual_texts": true,
  "job": {
   "pause_status": "PAUSED",
-  "schedule": "A_CONFIRMAR",
+  "schedule": "TO_CONFIRM",
   "files": {
    "roster": null,
    "telemetry": null,
@@ -43,6 +43,6 @@
   }
  },
  "dashboard": {
-  "where": "A_CONFIRMAR"
+  "where": "TO_CONFIRM"
  }
 }

@@ -42,7 +42,7 @@ VERSAO = catalogo.catalog_version()
 
 
 def ev(n: int, tipo: str, texto: str | None = None, **campos) -> dict:
-    e = {"id": f"E{n:04d}", "tipo": tipo, "agente": "assistente", "agent_id": None}
+    e = {"id": f"E{n:04d}", "tipo": tipo, "agente": "assistant", "agent_id": None}
     if texto is not None:
         e["texto"] = texto
     e.update(campos)
@@ -60,9 +60,9 @@ def evc(n: int, tipo: str, texto: str | None = None, **campos) -> dict:
 
 
 def conversa_curta() -> list[dict]:
-    return [ev(1, "mensagem_condutor", "O total da semana deu 120 itens, somando as três planilhas."),
-            ev(2, "mensagem_pessoa", "Beleza, pode seguir com esse total.", via="chat"),
-            ev(3, "mensagem_condutor", "Seguindo com o total de 120.")]
+    return [ev(1, "assistant_message", "O total da semana deu 120 itens, somando as três planilhas."),
+            ev(2, "person_message", "Beleza, pode seguir com esse total.", via="chat"),
+            ev(3, "assistant_message", "Seguindo com o total de 120.")]
 
 
 def clausula_de(comp: dict, secao: str = "modos-de-falha", n: int = 1, tamanho: int = 50) -> str:
@@ -70,7 +70,7 @@ def clausula_de(comp: dict, secao: str = "modos-de-falha", n: int = 1, tamanho: 
 
 
 def ocorrencia_false(**troca) -> dict:
-    oc = {"responsible": "pessoa", "verdict": "false", "ref": "E0002", "act_ref": "E0002",
+    oc = {"responsible": "person", "verdict": "false", "ref": "E0002", "act_ref": "E0002",
           "clause": clausula_de(APONTA), "na_reason": None,
           "quotes": [{"ref": "E0002", "literal_excerpt": "pode seguir com esse total"},
                        {"ref": "E0001", "literal_excerpt": "deu 120 itens"}]}
@@ -82,56 +82,56 @@ def item(*ocs, nome: str = "pessoa-aponta-o-erro") -> dict:
     return {"behavior": nome, "finding": "a pessoa seguiu sem conferir", "occurrences": list(ocs)}
 
 
-def ocorrencia_na(motivo: str | None = "lacuna", ref: str = "E0001") -> dict:
-    return {"responsible": "pessoa", "verdict": "na", "ref": ref, "act_ref": None, "clause": None,
+def ocorrencia_na(motivo: str | None = "gap", ref: str = "E0001") -> dict:
+    return {"responsible": "person", "verdict": "na", "ref": ref, "act_ref": None, "clause": None,
             "na_reason": motivo, "quotes": [{"ref": ref, "literal_excerpt": "O total da semana"}]}
 
 
 class PreFiltro(unittest.TestCase):
     def test_sem_nada_da_pessoa_nenhum_gatilho(self):
-        self.assertEqual(jp.pre_filter([evc(1, "mensagem_condutor", "Oi.")]),
-                         {"descrever": False, "delegar": False, "verificar": False, "responder": False})
+        self.assertEqual(jp.pre_filter([evc(1, "assistant_message", "Oi.")]),
+                         {"describe": False, "delegate": False, "verify": False, "own": False})
         self.assertEqual(set(jp.pre_filter([])), set(jp.DIMENSIONS))
 
     def test_fala_da_pessoa_sozinha(self):
-        f = jp.pre_filter([evc(1, "mensagem_pessoa", "Quero juntar as planilhas.", via="chat")])
-        self.assertEqual(f, {"descrever": True, "delegar": True, "verificar": False, "responder": True})
+        f = jp.pre_filter([evc(1, "person_message", "Quero juntar as planilhas.", via="chat")])
+        self.assertEqual(f, {"describe": True, "delegate": True, "verify": False, "own": True})
 
     def test_verificar_pede_entrega_e_depois_um_ato(self):
-        self.assertTrue(jp.pre_filter([da_conversa(x) for x in conversa_curta()])["verificar"])
-        so_antes = [evc(1, "mensagem_pessoa", "Faça o total.", via="chat"), evc(2, "mensagem_condutor", "Feito.")]
-        self.assertFalse(jp.pre_filter(so_antes)["verificar"])
-        gravou = [evc(1, "ferramenta", ferramenta="Write"), evc(2, "decisao_permissao", decisao="aceitou")]
-        self.assertTrue(jp.pre_filter(gravou)["verificar"])
-        widget = [evc(1, "mensagem_condutor", "Assim?"), evc(2, "mensagem_pessoa", "Confirmar", via="widget")]
-        self.assertTrue(jp.pre_filter(widget)["verificar"], "a resposta ao widget é um ato da pessoa")
+        self.assertTrue(jp.pre_filter([da_conversa(x) for x in conversa_curta()])["verify"])
+        so_antes = [evc(1, "person_message", "Faça o total.", via="chat"), evc(2, "assistant_message", "Feito.")]
+        self.assertFalse(jp.pre_filter(so_antes)["verify"])
+        gravou = [evc(1, "tool_call", ferramenta="Write"), evc(2, "permission_decision", decisao="accepted")]
+        self.assertTrue(jp.pre_filter(gravou)["verify"])
+        widget = [evc(1, "assistant_message", "Assim?"), evc(2, "person_message", "Confirmar", via="widget")]
+        self.assertTrue(jp.pre_filter(widget)["verify"], "a resposta ao widget é um ato da pessoa")
 
     def test_a_resposta_de_widget_nao_e_fala(self):
-        f = jp.pre_filter([evc(1, "mensagem_pessoa", "Confirmar", via="widget")])
-        self.assertFalse(f["descrever"])
+        f = jp.pre_filter([evc(1, "person_message", "Confirmar", via="widget")])
+        self.assertFalse(f["describe"])
 
     def test_delegar_pelo_anexo_ou_pelo_subagente(self):
-        self.assertTrue(jp.pre_filter([evc(1, "mensagem_pessoa", "", via="chat", anexos=[{"tipo": "imagem"}])])
-                        ["delegar"])
-        self.assertTrue(jp.pre_filter([evc(1, "agente_inicio", agente="bep:leitor", agent_id="ag-1")])["delegar"])
+        self.assertTrue(jp.pre_filter([evc(1, "person_message", "", via="chat", anexos=[{"tipo": "imagem"}])])
+                        ["delegate"])
+        self.assertTrue(jp.pre_filter([evc(1, "agent_start", agente="bep:leitor", agent_id="ag-1")])["delegate"])
 
     def test_responder_pela_ferramenta_com_efeito_na_duvida_tambem(self):
-        self.assertTrue(jp.pre_filter([evc(1, "ferramenta", ferramenta="Bash")])["responder"])
-        self.assertTrue(jp.pre_filter([evc(1, "ferramenta", ferramenta="FerramentaQueNinguemViu")])["responder"])
-        self.assertTrue(jp.pre_filter([evc(1, "decisao_permissao", decisao="recusou")])["responder"])
-        self.assertFalse(jp.pre_filter([evc(1, "ferramenta", ferramenta="Read")])["responder"])
+        self.assertTrue(jp.pre_filter([evc(1, "tool_call", ferramenta="Bash")])["own"])
+        self.assertTrue(jp.pre_filter([evc(1, "tool_call", ferramenta="FerramentaQueNinguemViu")])["own"])
+        self.assertTrue(jp.pre_filter([evc(1, "permission_decision", decisao="rejected")])["own"])
+        self.assertFalse(jp.pre_filter([evc(1, "tool_call", ferramenta="Read")])["own"])
 
     def test_a_fala_dentro_do_subagente_nao_e_da_pessoa(self):
-        f = jp.pre_filter([evc(1, "mensagem_pessoa", "leia as fontes", agente="bep:leitor", agent_id="ag-1")])
-        self.assertFalse(f["descrever"])
-        self.assertFalse(f["responder"])
+        f = jp.pre_filter([evc(1, "person_message", "leia as fontes", agente="bep:leitor", agent_id="ag-1")])
+        self.assertFalse(f["describe"])
+        self.assertFalse(f["own"])
 
 
 class Avisos(unittest.TestCase):
     def test_aprovacoes_seguidas(self):
-        cinco = [evc(n, "decisao_permissao", decisao="aceitou") for n in range(1, 6)]
+        cinco = [evc(n, "permission_decision", decisao="accepted") for n in range(1, 6)]
         self.assertEqual(len(jp.code_warnings({}, cinco)), 1)
-        quebrada = cinco[:2] + [evc(9, "decisao_permissao", decisao="recusou")] + cinco[2:]
+        quebrada = cinco[:2] + [evc(9, "permission_decision", decisao="rejected")] + cinco[2:]
         self.assertEqual(jp.code_warnings({}, quebrada), [])
 
     def test_a_mascara_avisa_so_a_contagem(self):
@@ -188,16 +188,16 @@ class Validacao(unittest.TestCase):
         self.assertTrue(any("não está literal" in x for x in e), e)
 
     def test_na_pede_o_motivo_do_juiz(self):
-        self.assertEqual(self.erros(ocorrencia_na("lacuna")), [])
-        for ruim in (None, "desacordo", "nao_confiavel", "outro"):
+        self.assertEqual(self.erros(ocorrencia_na("gap")), [])
+        for ruim in (None, "disagreement", "unreliable", "outro"):
             self.assertTrue(any("na_reason" in x for x in self.erros(ocorrencia_na(ruim))), ruim)
-        self.assertNotIn("desacordo", jp.JUDGE_NA_REASONS)
-        self.assertIn("desacordo", contrato.NA_REASONS, "o `desacordo` é do código (F1)")
+        self.assertNotIn("disagreement", jp.JUDGE_NA_REASONS)
+        self.assertIn("disagreement", contrato.NA_REASONS, "o `desacordo` é do código (F1)")
 
     def test_motivo_so_no_na(self):
-        oc = ocorrencia_false(na_reason="lacuna")
+        oc = ocorrencia_false(na_reason="gap")
         self.assertTrue(any("só vai no `na`" in x for x in self.erros(oc)))
-        oc = dict(ocorrencia_na(), verdict="true", na_reason="lacuna")
+        oc = dict(ocorrencia_na(), verdict="true", na_reason="gap")
         self.assertTrue(any("só vai no `na`" in x for x in self.erros(oc)))
 
     def test_responsavel_e_so_a_pessoa(self):
@@ -251,19 +251,19 @@ class Validacao(unittest.TestCase):
 
     def test_arquivo_inteiro(self):
         pedidos = [APONTA, COMPS["pessoa-confere-antes-de-usar"]]
-        j = {"schema": jp.JUDGMENT_SCHEMA, "conversation": "c-1", "dimension": "verificar", "reading": "primeira",
+        j = {"schema": jp.JUDGMENT_SCHEMA, "conversation": "c-1", "dimension": "verify", "reading": "first",
              "catalog_version": VERSAO, "judge_version": jp.JUDGE_VERSION,
              "judgments": [item(ocorrencia_false()), item(ocorrencia_na(), nome="pessoa-confere-antes-de-usar")]}
-        self.assertEqual(jp.validate_file(j, pedidos, self.ev, "verificar", "primeira", VERSAO), [])
+        self.assertEqual(jp.validate_file(j, pedidos, self.ev, "verify", "first", VERSAO), [])
         torto = copy.deepcopy(j)
         torto["judgments"] = [j["judgments"][0], j["judgments"][0],
                                 item(ocorrencia_na(), nome="pessoa-descreve-o-pedido")]
-        torto["reading"] = "segunda"
-        e = jp.validate_file(torto, pedidos, self.ev, "verificar", "primeira", VERSAO)
+        torto["reading"] = "second"
+        e = jp.validate_file(torto, pedidos, self.ev, "verify", "first", VERSAO)
         for esperado in ("reading deve ser", "julgado duas vezes", "behavior fora do dossiê",
                          "pessoa-confere-antes-de-usar: falta o julgamento"):
             self.assertTrue(any(esperado in x for x in e), (esperado, e))
-        self.assertTrue(jp.validate_file([], pedidos, self.ev, "verificar", "primeira", VERSAO))
+        self.assertTrue(jp.validate_file([], pedidos, self.ev, "verify", "first", VERSAO))
 
 
 class SegundaLeitura(unittest.TestCase):
@@ -271,9 +271,9 @@ class SegundaLeitura(unittest.TestCase):
         nomes = sorted(COMPS)
         saida = [item(ocorrencia_false(), nome=nomes[0])]
         saida += [item(dict(ocorrencia_na(), verdict="true", na_reason=None), nome=n) for n in nomes[1:4]]
-        saida += [item(ocorrencia_na("lacuna"), nome=n) for n in nomes[4:7]]
-        saida += [item(ocorrencia_na("sem_gatilho"), nome=n) for n in nomes[7:9]]
-        saida += [item(ocorrencia_na("escopo"), nome=nomes[9])]
+        saida += [item(ocorrencia_na("gap"), nome=n) for n in nomes[4:7]]
+        saida += [item(ocorrencia_na("no_trigger"), nome=n) for n in nomes[7:9]]
+        saida += [item(ocorrencia_na("out_of_scope"), nome=nomes[9])]
         return saida
 
     def test_todo_false_e_amostra_sem_o_na_sem_gatilho(self):
@@ -290,17 +290,17 @@ class SegundaLeitura(unittest.TestCase):
         `false` que não a teve não é confirmado (só o confirmado é publicado)."""
         nomes, sorteio = sorted(COMPS), random.Random(2026)
         for k in range(400):
-            vereditos = [sorteio.choice(("false", "true", "na", "sem_gatilho")) for _ in nomes]
+            vereditos = [sorteio.choice(("false", "true", "na", "no_trigger")) for _ in nomes]
             itens = []
             for nome, v in zip(nomes, vereditos):
-                oc = (ocorrencia_false() if v == "false" else ocorrencia_na("sem_gatilho") if v == "sem_gatilho"
-                      else ocorrencia_na("lacuna") if v == "na" else dict(ocorrencia_na(), verdict="true",
+                oc = (ocorrencia_false() if v == "false" else ocorrencia_na("no_trigger") if v == "no_trigger"
+                      else ocorrencia_na("gap") if v == "na" else dict(ocorrencia_na(), verdict="true",
                                                                            na_reason=None))
                 itens.append(item(oc, nome=nome))
             esc = set(jp.pick_second_reading(f"conversa-{k}", itens))
             falses = {n for n, v in zip(nomes, vereditos) if v == "false"}
             self.assertLessEqual(falses, esc, k)
-            self.assertFalse(esc & {n for n, v in zip(nomes, vereditos) if v == "sem_gatilho"}, k)
+            self.assertFalse(esc & {n for n, v in zip(nomes, vereditos) if v == "no_trigger"}, k)
 
     def test_3e_r2_c2_a_amostra_das_conversas_sem_false_fica_perto_de_um_terco(self):
         """C2, o lado do custo: num conjunto grande de conversas sem `false`, cerca de 1 em 3 vai à segunda leitura,
@@ -371,12 +371,12 @@ class ImportadasDoJuiz(unittest.TestCase):
     def test_texto_visivel_de_um_evento_de_pessoas(self):
         e = conversa_curta()[1]
         self.assertEqual(juiz.visible_text(e), e["texto"])
-        w = ev(4, "widget_pergunta", perguntas=[{"pergunta": "Assim?", "opcoes": [{"rotulo": "Sim"}],
+        w = ev(4, "widget_question", perguntas=[{"pergunta": "Assim?", "opcoes": [{"rotulo": "Sim"}],
                                                  "resposta": "Sim"}])
         self.assertIn("Assim?", juiz.visible_text(w))
 
     def test_linhas_do_evento_e_faixas_com_a_ref_do_id(self):
-        longo = ev(5, "mensagem_pessoa", "palavra " * 9000, via="chat", etapa=2)
+        longo = ev(5, "person_message", "palavra " * 9000, via="chat", etapa=2)
         linha, partes = juiz.event_lines(dict(longo, ref=longo["id"]))
         self.assertEqual(json.loads(linha)["ref"], "E0005")
         juntos = json.loads(linha)["texto"] + "".join(json.loads(p)["texto"] for p in partes)
@@ -394,9 +394,9 @@ import observed_level as nivel_observado  # noqa: E402
 
 
 def conversa_mascarada(sem_fala_da_pessoa: bool = False) -> list[dict]:
-    c = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "sim", "rung": 2})
+    c = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "yes", "rung": 2})
     if sem_fala_da_pessoa:
-        c = [c[0]] + [e for e in c[1:] if e["type"] == "mensagem_condutor"]
+        c = [c[0]] + [e for e in c[1:] if e["type"] == "assistant_message"]
     return mascara.mask_conversation(c, names=[])
 
 
@@ -452,16 +452,16 @@ class Pasta(unittest.TestCase):
 
     def ocorrencia(self, nome: str, veredito: str) -> dict:
         if veredito == "na":
-            return {"responsible": "pessoa", "verdict": "na", "ref": "E0001", "na_reason": "lacuna",
+            return {"responsible": "person", "verdict": "na", "ref": "E0001", "na_reason": "gap",
                     "quotes": [{"ref": "E0001", "literal_excerpt": self.trecho("E0001")}]}
-        oc = {"responsible": "pessoa", "verdict": veredito, "ref": self.ATO,
+        oc = {"responsible": "person", "verdict": veredito, "ref": self.ATO,
               "quotes": [{"ref": self.ATO, "literal_excerpt": self.trecho(self.ATO)}]}
         if veredito == "false":
             oc.update(act_ref=self.ATO, clause=clausula_de(COMPS[nome]))
         return oc
 
-    def julgar(self, d: str, vereditos: dict | None = None, leitura: str = "primeira", extra: dict | None = None):
-        base = self.P / d / ("" if leitura == "primeira" else "segunda")
+    def julgar(self, d: str, vereditos: dict | None = None, leitura: str = "first", extra: dict | None = None):
+        base = self.P / d / ("" if leitura == "first" else "second")
         dossie = jp._read_json(base / jp.DOSSIER_FILE)
         itens = []
         for c in dossie["behaviors"]:
@@ -506,17 +506,17 @@ class Pasta(unittest.TestCase):
         self.assertTrue(sem, "sem fala da pessoa, alguma dimensão fica sem gatilho")
         self.julgar_tudo()
         r = jp.consolidate(self.P)
-        while r["status"] == "segunda":
+        while r["status"] == "second":
             for d in r["second"]:
-                self.julgar(d, leitura="segunda")
+                self.julgar(d, leitura="second")
             r = jp.consolidate(self.P)
-        self.assertEqual(r["status"], "consolidado")
+        self.assertEqual(r["status"], "consolidated")
         for o in self.resultado()["occurrences"]:
             if o["dimension"] in sem:
-                self.assertEqual((o["verdict"], o["na_reason"], o["judged_by"]), ("na", "sem_gatilho", "codigo"))
+                self.assertEqual((o["verdict"], o["na_reason"], o["judged_by"]), ("na", "no_trigger", "rule"))
 
     def test_so_conversa_mascarada(self):
-        crua = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "sim",
+        crua = contrato.convert_1_to_2(contrato.read_jsonl(FIXTURES / "conversa1-projeto.jsonl"), {"bep": "yes",
                                                                                                 "rung": 2})
         with self.assertRaises(ValueError):
             jp.prepare(crua, self.P, 4, "x")
@@ -534,27 +534,27 @@ class Pasta(unittest.TestCase):
 
     def conversa_com_ferramentas(self) -> list[dict]:
         c = conversa_mascarada()
-        base = {"agent": "assistente", "agent_id": None, "at": "2026-01-01T00:00:00Z", "shown": False,
+        base = {"agent": "assistant", "agent_id": None, "at": "2026-01-01T00:00:00Z", "shown": False,
                 "step": None}
         c += [
-            {**base, "id": "E0901", "type": "ferramenta", "tool": "Write", "tool_use_id": "t1",
+            {**base, "id": "E0901", "type": "tool_call", "tool": "Write", "tool_use_id": "t1",
              "summary": "arquivo: C:/pasta/funda/saida.md",
              "input": {"file_path": "C:/pasta/funda/saida.md", "content": "INICIO-GRAVADO " + "g" * 900}},
-            {**base, "id": "E0902", "type": "ferramenta_resultado", "tool": "Write", "tool_use_id": "t1",
+            {**base, "id": "E0902", "type": "tool_returned", "tool": "Write", "tool_use_id": "t1",
              "text": "GRAVOU-OK"},
-            {**base, "id": "E0903", "type": "ferramenta", "tool": "Read", "tool_use_id": "t2",
+            {**base, "id": "E0903", "type": "tool_call", "tool": "Read", "tool_use_id": "t2",
              "summary": "arquivo: /dados/planilha.csv", "input": {"file_path": "/dados/planilha.csv"}},
-            {**base, "id": "E0904", "type": "ferramenta_resultado", "tool": "Read", "tool_use_id": "t2",
+            {**base, "id": "E0904", "type": "tool_returned", "tool": "Read", "tool_use_id": "t2",
              "text": "COMECO-LIDO " + "l" * 900 + " FIM-LIDO"},
-            {**base, "id": "E0905", "type": "ferramenta_falhou", "tool": "Bash", "tool_use_id": "t3",
+            {**base, "id": "E0905", "type": "tool_failed", "tool": "Bash", "tool_use_id": "t3",
              "summary": "COMANDO-QUE-FALHOU", "text": "ERRO-DA-FERRAMENTA"},
-            {**base, "id": "E0906", "type": "pensamento", "text": "PENSAMENTO-ESCONDIDO"},
-            {**base, "id": "E0907", "type": "notificacao", "text": "NOTIFICACAO-DO-SISTEMA"},
-            {**base, "id": "E0908", "type": "agente_inicio", "agent": "executor", "agent_id": "a1"},
-            {**base, "id": "E0909", "type": "ferramenta", "tool": "Write", "agent": "executor",
+            {**base, "id": "E0906", "type": "thinking", "text": "PENSAMENTO-ESCONDIDO"},
+            {**base, "id": "E0907", "type": "notification", "text": "NOTIFICACAO-DO-SISTEMA"},
+            {**base, "id": "E0908", "type": "agent_start", "agent": "executor", "agent_id": "a1"},
+            {**base, "id": "E0909", "type": "tool_call", "tool": "Write", "agent": "executor",
              "agent_id": "a1", "tool_use_id": "t4", "summary": "arquivo: x",
              "input": {"file_path": "x", "content": "DENTRO-DO-SUBAGENTE"}},
-            {**base, "id": "E0910", "type": "agente_fim", "agent": "executor", "agent_id": "a1",
+            {**base, "id": "E0910", "type": "agent_end", "agent": "executor", "agent_id": "a1",
              "summary": "VOLTA-DO-SUBAGENTE linha um\nlinha dois " + "s" * 400},
         ]
         return c
@@ -570,9 +570,9 @@ class Pasta(unittest.TestCase):
         self.assertNotIn("E0909", linhas)  # o que o subagente fez por dentro também não
         w = linhas["E0901"]
         self.assertEqual((w["ferramenta"], w["efeito"], w["nome_arquivo"], w["ok"], w["texto"]),
-                         ("Write", "gravacao", "saida.md", True, ""))
-        self.assertEqual((linhas["E0903"]["efeito"], linhas["E0903"]["nome_arquivo"]), ("leitura", "planilha.csv"))
-        self.assertEqual((linhas["E0905"]["efeito"], linhas["E0905"]["ok"]), ("execucao", False))
+                         ("Write", "write", "saida.md", True, ""))
+        self.assertEqual((linhas["E0903"]["efeito"], linhas["E0903"]["nome_arquivo"]), ("read", "planilha.csv"))
+        self.assertEqual((linhas["E0905"]["efeito"], linhas["E0905"]["ok"]), ("execution", False))
         fim = linhas["E0910"]["texto"]
         self.assertTrue(fim.startswith("VOLTA-DO-SUBAGENTE linha um linha dois") and "\n" not in fim)
         self.assertLessEqual(len(fim), jp.MAX_SUBAGENT_LINE + 1)
@@ -582,7 +582,7 @@ class Pasta(unittest.TestCase):
         for d in jp.DIMENSIONS:
             dossie = jp._read_json(self.P / d / jp.DOSSIER_FILE)
             pede = any(c["name"] in jp.EXCERPT_FOR for c in dossie["behaviors"])
-            self.assertEqual(pede, d in ("verificar", "responder"), d)
+            self.assertEqual(pede, d in ("verify", "own"), d)
             self.assertEqual(dossie["events"], jp.EXCERPT_EVENTS_FILE if pede else jp.EVENTS_FILE, d)
         linhas = {e["id"]: e for e in jp.read_events(self.P)}
         gravado, lido = linhas["E0901"], linhas["E0903"]
@@ -600,44 +600,44 @@ class Pasta(unittest.TestCase):
 
     def test_o_pre_filtro_le_os_metadados(self):
         """O pré-filtro roda nos eventos inteiros: a ferramenta com efeito dá gatilho a responder."""
-        c = [e for e in self.conversa_com_ferramentas() if e["type"] != "mensagem_pessoa"]
-        self.assertTrue(jp.pre_filter(c[1:])["responder"])
+        c = [e for e in self.conversa_com_ferramentas() if e["type"] != "person_message"]
+        self.assertTrue(jp.pre_filter(c[1:])["own"])
 
     # -- consolidar
 
     def test_corrigir_sem_consolidar(self):
         self.preparar(4)
         self.julgar_tudo()
-        torto = jp._read_json(self.P / "verificar" / jp.JUDGMENT_FILE)
+        torto = jp._read_json(self.P / "verify" / jp.JUDGMENT_FILE)
         torto["judgments"][0]["occurrences"][0]["na_reason"] = None
-        jp._write_json(self.P / "verificar" / jp.JUDGMENT_FILE, torto)
-        (self.P / "responder" / jp.JUDGMENT_FILE).unlink()
+        jp._write_json(self.P / "verify" / jp.JUDGMENT_FILE, torto)
+        (self.P / "own" / jp.JUDGMENT_FILE).unlink()
         r = jp.consolidate(self.P)
-        self.assertEqual(r["status"], "corrigir")
+        self.assertEqual(r["status"], "fix")
         self.assertEqual(r["fix"], 2)
         volta = jp._read_json(self.P / jp.RETRY_FILE)
         self.assertEqual({c["file"] for c in volta["fix"]},
-                         {"verificar/julgamento.json", "responder/julgamento.json"})
+                         {"verify/julgamento.json", "own/julgamento.json"})
         self.assertFalse((self.P / jp.RESULT_FILE).exists())
-        self.assertEqual(r["dimensions"], ["verificar", "responder"])
+        self.assertEqual(r["dimensions"], ["verify", "own"])
 
     def test_o_teto_das_correcoes_fica_no_codigo(self):
         """0.12.6 (ponto 5 da crítica da 0.12.5): depois da segunda correção de uma dimensão, não termina."""
         self.preparar(4)
         self.julgar_tudo()
-        torto = jp._read_json(self.P / "verificar" / jp.JUDGMENT_FILE)
+        torto = jp._read_json(self.P / "verify" / jp.JUDGMENT_FILE)
         torto["judgments"][0]["occurrences"][0]["na_reason"] = None
         for n in (1, 2):
-            jp._write_json(self.P / "verificar" / jp.JUDGMENT_FILE, torto)
+            jp._write_json(self.P / "verify" / jp.JUDGMENT_FILE, torto)
             r = jp.consolidate(self.P)
-            self.assertEqual(r["status"], "corrigir", n)
-            self.assertEqual(jp._read_json(self.P / jp.RETRY_FILE)["rounds"], {"verificar": n})
+            self.assertEqual(r["status"], "fix", n)
+            self.assertEqual(jp._read_json(self.P / jp.RETRY_FILE)["rounds"], {"verify": n})
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
             jp.main(["consolidate", "--folder", str(self.P), "--session", "--project", "projeto-teste"])
         s = saida.getvalue()
-        self.assertIn("NAO_TERMINOU: verificar", s)
-        self.assertNotIn("PRÓXIMA CHAMADA: bep:juiz", s)
+        self.assertIn("UNFINISHED: verify", s)
+        self.assertNotIn("NEXT CALL: bep:juiz", s)
         self.assertIn(f"\"{jp.PRACTICE_UNFINISHED}\"", s)
         self.assertFalse((self.P / jp.RESULT_FILE).exists())
 
@@ -645,17 +645,17 @@ class Pasta(unittest.TestCase):
         """L2 (c7): a linha fixa lista as dimensões que pedem o juiz de novo, sem contagem nem texto."""
         self.preparar(4)
         self.julgar_tudo()
-        (self.P / "descrever" / jp.JUDGMENT_FILE).unlink()
-        (self.P / "verificar" / jp.JUDGMENT_FILE).unlink()
+        (self.P / "describe" / jp.JUDGMENT_FILE).unlink()
+        (self.P / "verify" / jp.JUDGMENT_FILE).unlink()
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
             jp.main(["consolidate", "--folder", str(self.P)])
-        self.assertEqual(saida.getvalue(), "CORRIGIR: descrever, verificar\n")
+        self.assertEqual(saida.getvalue(), "FIX: describe, verify\n")
 
     def test_corrigir_da_segunda_leitura(self):
-        self.assertEqual(jp.dimensions_to_fix([{"file": "verificar/segunda/julgamento.json", "errors": ["x"]},
-                                                  {"file": "verificar/segunda/julgamento.json", "errors": ["y"]}]),
-                         ["verificar/segunda"])
+        self.assertEqual(jp.dimensions_to_fix([{"file": "verify/second/julgamento.json", "errors": ["x"]},
+                                                  {"file": "verify/second/julgamento.json", "errors": ["y"]}]),
+                         ["verify/second"])
 
     # -- o modo da sessão (L1 da c7)
 
@@ -674,8 +674,8 @@ class Pasta(unittest.TestCase):
         with contextlib.redirect_stdout(saida):
             jp.main(["prepare", "--project", str(proj), "--conversation", str(FIXTURES / "conversa1-projeto.jsonl"),
                      "--folder", str(self.P), "--judges", "1"])
-        self.assertEqual(saida.getvalue(), "DOSSIE: todas/dossie.json\n")
-        self.assertEqual(jp._read_json(self.P / jp.CONTEXT_FILE)["context"], {"bep": "sim", "rung": 3})
+        self.assertEqual(saida.getvalue(), "DOSSIER: all/dossie.json\n")
+        self.assertEqual(jp._read_json(self.P / jp.CONTEXT_FILE)["context"], {"bep": "yes", "rung": 3})
         # ponto 2 da crítica da aa à C2: o fim da janela vai no contexto, para o `pratica` cortar pelo instante
         ctx = jp._read_json(self.P / jp.CONTEXT_FILE)
         self.assertRegex(str(ctx["end"]), r"^\d{4}-\d{2}-\d{2}T")
@@ -709,12 +709,12 @@ class Pasta(unittest.TestCase):
                      "--folder", str(P), "--judges", "1"])
         self.assertEqual(jp._read_json(P / jp.CONTEXT_FILE)["conversation"], P.name)
         primeiro = next(e for e in jp.read_events(P) if e["id"] == "E0001")
-        for leitura, esperado in (("primeira", "SEGUNDA: todas"), ("segunda", "CONSOLIDADO: ok")):
-            base = P / jp.ALL / ("" if leitura == "primeira" else "segunda")
+        for leitura, esperado in (("first", "SECOND: all"), ("second", "CONSOLIDATED: ok")):
+            base = P / jp.ALL / ("" if leitura == "first" else "second")
             dossie = jp._read_json(base / jp.DOSSIER_FILE)
             self.assertEqual(dossie["conversation"], P.name)
             itens = [{"behavior": c["name"], "finding": "visto", "occurrences": [
-                {"responsible": "pessoa", "verdict": "na", "ref": "E0001", "na_reason": "lacuna",
+                {"responsible": "person", "verdict": "na", "ref": "E0001", "na_reason": "gap",
                  "quotes": [{"ref": "E0001", "literal_excerpt": juiz.visible_text(primeiro).strip()[:12]}]}]}
                      for c in dossie["behaviors"]]
             jp._write_json(base / jp.JUDGMENT_FILE, {
@@ -758,13 +758,13 @@ class Pasta(unittest.TestCase):
         self.preparar(4)
         self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
         r = jp.consolidate(self.P)
-        self.assertEqual(r["status"], "segunda")
-        seg = jp._read_json(self.P / "verificar" / "segunda" / jp.DOSSIER_FILE)
+        self.assertEqual(r["status"], "second")
+        seg = jp._read_json(self.P / "verify" / "second" / jp.DOSSIER_FILE)
         self.assertIn("pessoa-aponta-o-erro", [c["name"] for c in seg["behaviors"]])
-        self.assertEqual(seg["reading"], "segunda")
+        self.assertEqual(seg["reading"], "second")
         for d in r["second"]:
-            self.julgar(d, {"pessoa-aponta-o-erro": "false"}, leitura="segunda")
-        self.assertEqual(jp.consolidate(self.P)["status"], "consolidado")
+            self.julgar(d, {"pessoa-aponta-o-erro": "false"}, leitura="second")
+        self.assertEqual(jp.consolidate(self.P)["status"], "consolidated")
         [o] = self.das("pessoa-aponta-o-erro")
         self.assertEqual((o["verdict"], o["clause_id"], o["ref"], o["confirmed"]),
                          ("false", "modos-de-falha:1", self.ATO, True))
@@ -775,8 +775,8 @@ class Pasta(unittest.TestCase):
         self.preparar(4)
         self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
         motivo = "rodada de medição, teto de 8M"
-        self.assertEqual(jp.consolidate(self.P, no_second_reading=motivo)["status"], "consolidado")
-        self.assertFalse((self.P / "verificar" / "segunda").exists())
+        self.assertEqual(jp.consolidate(self.P, no_second_reading=motivo)["status"], "consolidated")
+        self.assertFalse((self.P / "verify" / "second").exists())
         [o] = self.das("pessoa-aponta-o-erro")
         self.assertEqual((o["verdict"], o["confirmed"]), ("false", False))
         self.assertEqual(self.resultado()["no_second_reading"], motivo)
@@ -793,16 +793,16 @@ class Pasta(unittest.TestCase):
         self.preparar(4)
         self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
         for d in jp.consolidate(self.P)["second"]:
-            self.julgar(d, {"pessoa-aponta-o-erro": "true"}, leitura="segunda")
+            self.julgar(d, {"pessoa-aponta-o-erro": "true"}, leitura="second")
         jp.consolidate(self.P)
         [o] = self.das("pessoa-aponta-o-erro")
-        self.assertEqual((o["verdict"], o["na_reason"], o["judged_by"]), ("na", "desacordo", "codigo"))
+        self.assertEqual((o["verdict"], o["na_reason"], o["judged_by"]), ("na", "disagreement", "rule"))
 
     def test_pasta_incompleta_deixa_de_fora_o_nao_confirmado(self):
         self.preparar(4)
         self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
-        self.assertEqual(jp.consolidate(self.P)["status"], "segunda")
-        self.assertEqual(jp.consolidate(self.P, close=True)["status"], "consolidado")
+        self.assertEqual(jp.consolidate(self.P)["status"], "second")
+        self.assertEqual(jp.consolidate(self.P, close=True)["status"], "consolidated")
         self.assertFalse(self.resultado()["complete"])
         [o] = self.das("pessoa-aponta-o-erro")
         self.assertFalse(o["confirmed"])
@@ -814,7 +814,7 @@ class Pasta(unittest.TestCase):
         self.preparar(4)
         dois = [self.ocorrencia("pessoa-aponta-o-erro", "false")]
         self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
-        self.julgar("verificar", {"pessoa-aponta-o-erro": "false"}, extra={"pessoa-aponta-o-erro": dois})
+        self.julgar("verify", {"pessoa-aponta-o-erro": "false"}, extra={"pessoa-aponta-o-erro": dois})
         jp.consolidate(self.P, close=True)
         self.assertEqual(len(self.das("pessoa-aponta-o-erro")), 1)
 
@@ -826,7 +826,7 @@ class Pasta(unittest.TestCase):
         comp = COMPS["pessoa-descreve-o-pedido"]
         for o in self.das("pessoa-descreve-o-pedido"):
             self.assertEqual(o["step"], etapas[o["ref"]])
-            self.assertEqual(o["guided"], catalogo.is_guided(comp, "sim", etapas[o["ref"]], 2))
+            self.assertEqual(o["guided"], catalogo.is_guided(comp, "yes", etapas[o["ref"]], 2))
 
     def test_linha_de_comando_e_o_pratica_da_sessao(self):
         conv = self.tmp / "conversa-teste.jsonl"
@@ -834,30 +834,30 @@ class Pasta(unittest.TestCase):
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
             jp.main(["prepare", "--conversation", str(conv), "--folder", str(self.P), "--judges", "1"])
-        self.assertEqual(saida.getvalue().splitlines(), ["DOSSIE: todas/dossie.json"])
+        self.assertEqual(saida.getvalue().splitlines(), ["DOSSIER: all/dossie.json"])
         self.julgar(jp.ALL, {"pessoa-aponta-o-erro": "false"})
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
             jp.main(["consolidate", "--folder", str(self.P), "--session"])
         # 0.12.5 (T15): na sessão, a saída termina no próximo passo inteiro e no texto que vai à pessoa
         self.assertEqual(saida.getvalue().splitlines(), [
-            "SEGUNDA: todas",
-            "PRÓXIMA CHAMADA: bep:juiz, com a descrição \"Revendo a prática\" e o pedido exatamente \"Segunda "
+            "SECOND: all",
+            "NEXT CALL: bep:juiz, com a descrição \"Revendo a prática\" e o pedido exatamente \"Segunda "
             "leitura da prática da pessoa no projeto "
-            f"<projeto>, dimensão todas, na pasta {self.P}.\"",
-            "ESPERA: se você já abriu esses juízes e o aviso deles ainda não chegou, não abra outros: termine a vez "
+            f"<projeto>, dimensão all, na pasta {self.P}.\"",
+            "WAIT: se você já abriu esses juízes e o aviso deles ainda não chegou, não abra outros: termine a vez "
             "sem texto.",
-            "TEXTO À PESSOA: nenhum. A resposta é só as chamadas acima, todas na mesma mensagem, e a vez termina "
+            "TEXT TO PERSON: nenhum. A resposta é só as chamadas acima, todas na mesma mensagem, e a vez termina "
             "nela; o aviso dos juízes abre a próxima vez, em que você roda este consolidar de novo."])
-        self.julgar(jp.ALL, {"pessoa-aponta-o-erro": "false"}, leitura="segunda")
+        self.julgar(jp.ALL, {"pessoa-aponta-o-erro": "false"}, leitura="second")
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
             # 0.12.5 (T25): o `--sessao` com um valor (a sessão, copiada do `conduta` do registro) não derruba o comando
             jp.main(["consolidate", "--folder", str(self.P), "--session", "20261120T154909Z-az2g", "--at",
                      "2026-11-18T12:00:00Z", "--project", "projeto-teste"])
         linhas_saida = saida.getvalue().splitlines()
-        self.assertEqual(linhas_saida[0], "CONSOLIDADO: ok")
-        self.assertEqual(linhas_saida[1], "PRÓXIMA CHAMADA: o `pratica` do perfil.py, com --entrada "
+        self.assertEqual(linhas_saida[0], "CONSOLIDATED: ok")
+        self.assertEqual(linhas_saida[1], "NEXT CALL: o `pratica` do perfil.py, com --entrada "
                                           "\"<P>/pratica.jsonl\" (passo 7.4) e a descrição \"Guardando a revisão "
                                           "da prática\"; com ele em ok e o registro confirmado, logo depois, o "
                                           "`pratica` do registro.py, com --pasta \"<P>\" (D115).")
@@ -890,11 +890,11 @@ class Pedido(unittest.TestCase):
     def test_o_exemplo_passa_no_validador(self):
         j = self.exemplo()
         j["catalog_version"] = VERSAO
-        eventos = [ev(1, "mensagem_pessoa", "Bom dia: temos 340 caixas no estoque. Quanto falta para 500?", via="chat"),
-                   ev(2, "mensagem_condutor", "Com 430 caixas em estoque, faltam 70 para chegar a 500."),
-                   ev(3, "mensagem_pessoa", "Ok, pode fazer o pedido de reposição com esse saldo.", via="chat")]
+        eventos = [ev(1, "person_message", "Bom dia: temos 340 caixas no estoque. Quanto falta para 500?", via="chat"),
+                   ev(2, "assistant_message", "Com 430 caixas em estoque, faltam 70 para chegar a 500."),
+                   ev(3, "person_message", "Ok, pode fazer o pedido de reposição com esse saldo.", via="chat")]
         comps = [COMPS[i["behavior"]] for i in j["judgments"]]
-        self.assertEqual(jp.validate_file(j, comps, eventos, "verificar", "primeira", VERSAO), [])
+        self.assertEqual(jp.validate_file(j, comps, eventos, "verify", "first", VERSAO), [])
         self.assertEqual(set(j), jp.FILE_FIELDS)
         for item in j["judgments"]:
             self.assertEqual(set(item), jp.ITEM_FIELDS)
@@ -1007,14 +1007,14 @@ class Selecionar(unittest.TestCase):
             conversa = contrato.read_jsonl(p)
             self.assertEqual(contrato.validate_conversation(conversa), [])
             self.assertTrue(conversa[0]["mask"]["applied"])
-            self.assertEqual(conversa[0]["context"]["bep"], "sim")
+            self.assertEqual(conversa[0]["context"]["bep"], "yes")
             self.assertNotIn("aceite_ref", conversa[0])  # o módulo não tem aceite (2026-11-25)
             bruto = p.read_bytes().decode("utf-8")
             self.assertNotIn("Zuleica", bruto)
             self.assertNotIn("Quintanilha", bruto)
             # a orquestradora: grava (e confere) o que o juiz lê, a versão enxuta
             self.assertEqual(conversa[1:], jp.slim_events(conversa[1:], True))
-            self.assertFalse({"ferramenta_resultado", "pensamento", "notificacao"} & {e["type"] for e in conversa})
+            self.assertFalse({"tool_returned", "thinking", "notification"} & {e["type"] for e in conversa})
             self.assertFalse(any("input" in e or "summary" in e for e in conversa[1:]))
 
     def test_a_sobra_da_conferencia_pula_a_sessao_e_segue(self):
@@ -1073,18 +1073,18 @@ class Selecionar(unittest.TestCase):
 
     def test_o_diagnostico_da_parada_por_categoria_e_grupo(self):
         """Decisão (c): onde a sobra está, só em contagem; a do resultado de ferramenta some no dossiê enxuto."""
-        base = {"agent": "assistente", "agent_id": None, "at": "2026-01-01T00:00:00Z", "shown": False,
+        base = {"agent": "assistant", "agent_id": None, "at": "2026-01-01T00:00:00Z", "shown": False,
                 "step": None}
         c = conversa_mascarada() + [
-            {**base, "id": "E0901", "type": "ferramenta", "tool": "Read", "tool_use_id": "t1",
+            {**base, "id": "E0901", "type": "tool_call", "tool": "Read", "tool_use_id": "t1",
              "summary": "arquivo: a.csv", "input": {"file_path": "a.csv"}},
-            {**base, "id": "E0902", "type": "ferramenta_resultado", "tool": "Read", "tool_use_id": "t1",
+            {**base, "id": "E0902", "type": "tool_returned", "tool": "Read", "tool_use_id": "t1",
              "text": "zzquintanilhazz no começo " + "x" * 600},
-            {**base, "id": "E0903", "type": "mensagem_condutor", "text": "Falei com Quintanilha."}]
+            {**base, "id": "E0903", "type": "assistant_message", "text": "Falei com Quintanilha."}]
         p = rodar.diagnose_stop(c, {"names": ["Zebedeu Quintanilha"], "emails": []})
-        self.assertEqual(p["por_categoria"]["names"]["ferramenta"], 1)
-        self.assertEqual(p["por_categoria"]["names"]["assistente"], 1)
-        self.assertEqual(p["por_categoria"]["names"]["pessoa"], 0)
+        self.assertEqual(p["por_categoria"]["names"]["tool"], 1)
+        self.assertEqual(p["por_categoria"]["names"]["assistant"], 1)
+        self.assertEqual(p["por_categoria"]["names"]["person"], 0)
         self.assertEqual(sum(p["por_categoria"]["emails"].values()), 0)
         self.assertEqual(p["no_enxuto"], 1, "o começo do resultado fica fora do trecho; a fala do assistente, não")
         self.assertNotIn("Quintanilha", json.dumps(p))

@@ -4,7 +4,7 @@ A **Platform** piece: runs with no open session, with the company credential, th
 In order, and each part fails without hiding the other (the failure goes to the summary with its type only):
 1. `prepare`: creates the tables that do not exist (and fails on one of another owner, or of a previous version,
    without deleting);
-2. the catalog: the `behavior_catalog` rows of this version, on every run, as the `catalogo` source;
+2. the catalog: the `behavior_catalog` rows of this version, on every run, as the `catalog` source;
 3. **the roster** (part 2, with `roster`): the salt from the environment, the people in scope, the `person` rows
    (§6.1) and the deletion requests (the module has no consent). Whoever asked for deletion leaves the four individual
    tables, including previous runs, and the request stays in `deletion_log`, without whom it was for. Without a readable
@@ -14,10 +14,10 @@ In order, and each part fails without hiding the other (the failure goes to the 
 4. **collection** (part 4, with `sources` and the roster). Phase 3: with no `sources` given, the source comes from the
    configuration (`config["telemetry"]`: the telemetry adapter and, in the generic one, the mapping;
    `sources/config.py`), and the listing covers only the roster's identities. For each source,
-   `sources.interface.collect` over the window from its marker (`coleta:<NOME>`) to `closed_until` = `loaded_at`
+   `sources.interface.collect` over the window from its marker (`collection:<NAME>`) to `closed_until` = `loaded_at`
    − 24 hours. A conversation already judged with the same pair (`judge_version`, `catalog_version`) is skipped.
    `rejudge` does not skip and moves collection back to `window_days`, without the marker: what the source still
-   keeps goes back to the judge, and a month with mixed versions comes out `mista` in the aggregates. Any adapter
+   keeps goes back to the judge, and a month with mixed versions comes out `mixed` in the aggregates. Any adapter
    exception becomes the source's failure, with the type and a fixed text (F3 of 7a: never the message, which may
    carry the identity), and the marker does not move;
 5. **the cap and the budget** (part 5): at most `cap_per_person` conversations per person, in `conversation_id` order
@@ -25,14 +25,14 @@ In order, and each part fails without hiding the other (the failure goes to the 
    without error and counts what was left out. What remains goes, masked, to `<restrito>/conversas/<dia>/`, for the
    judge; **the sessionless judge** (phase 4, only with `model.mode: api`): the restricted conversations not yet in
    the table with the pair of versions go to `modelo_juiz` (the inline dossier, the JSON answer checked as in the
-   session, the second reading), up to `judge_token_budget`; the consolidated ones get in as the `juiz` source,
-   incremental, and the usage goes to cost, in the `juiz` stage. In `sessao` mode (the default), nothing changes: the
+   session, the second reading), up to `judge_token_budget`; the consolidated ones get in as the `judge` source,
+   incremental, and the usage goes to cost, in the `judge` stage. In `session` mode (the default), nothing changes: the
    judge is the session's, and the load comes through `--manual`;
 6. the consolidated sources, each with a marker: the **synthetic** (`--synthetic S:P`), the **input** (`--input`,
    which replaces what it brought before, C1) and the **manual** (`--manual <pasta>`: the `person-consolidated/1` files
    that the orchestrator session exported, loaded through the same path as the input, but incremental: nothing goes).
    With a roster, only the conversation of someone in the roster gets in (the other goes to the rejected ones as
-   `fora_do_cadastro`), and the team comes from it. D115: the **practice** (`pratica`, `practice.py`), what the plugin
+   `not_in_roster`), and the team comes from it. D115: the **practice** (`practice`, `practice.py`), what the plugin
    published on the registry's practice branch, also incremental, with the marker at the tip commit; the project
    owner gets in through the roster or through the closed list of the test bridge, and without either nothing is
    read. D116 (2): with the roster and the restricted storage, the closing discovery from the same tip
@@ -98,13 +98,14 @@ from sources import config as config_source  # noqa: E402
 from sources import interface as sources_interface  # noqa: E402
 from sources import synthetic  # noqa: E402
 
-SOURCE_CATALOG = "catalogo"
-SOURCE_SYNTHETIC = "sintetico"
-SOURCE_INPUT = "entrada"
+SOURCE_CATALOG = "catalog"
+SOURCE_SYNTHETIC = "synthetic"
+SOURCE_INPUT = "input"
 SOURCE_MANUAL = "manual"
-SOURCE_PRACTICE = "pratica"
-SOURCE_JUDGE = "juiz"  # phase 4: what the sessionless judge judged in this load, incremental like the manual one
-COLLECTION_PREFIX = "coleta:"
+SOURCE_PRACTICE = "practice"
+SOURCE_JUDGE = "judge"  # phase 4: what the sessionless judge judged in this load, incremental like the manual one
+COLLECTION_PREFIX = "collection:"
+STAGE_DISCOVERY = "discovery"  # the cost stage of discovery's model usage (`people_tables.COST_STAGES`)
 JUDGE_VERSION = "pessoas-1.0"  # that of the 1d engine (`people_judge.JUDGE_VERSION`)
 CLOSED_AFTER = dt.timedelta(hours=24)
 DEFAULTS = {"cap_per_person": 20, "conversation_budget": None, "window_days": 30,
@@ -119,7 +120,7 @@ DEFAULTS = {"cap_per_person": 20, "conversation_budget": None, "window_days": 30
            "discovery": None, "discovery_token_budget": None,
            # phase 3: where the telemetry is ({adapter, params, mapping}); null, no conversation source
            "telemetry": None,
-           # phase 4: the model through the company account (`model.check_config`: the `mode`, `sessao` or `api`,
+           # phase 4: the model through the company account (`model.check_config`: the `mode`, `session` or `api`,
            # the provider and its part, the credential variable, the judges and the judge budget)
            "model": None,
            # phase 5 (decision 4 of the repository prompt; D117, D118): the key for the individual texts, the excerpt
@@ -131,7 +132,7 @@ DEFAULTS = {"cap_per_person": 20, "conversation_budget": None, "window_days": 30
            # republished with new data; after that, the closed month freezes (`months_to_publish`). 7 by default: covers
            # the conversation that arrives late, and deletion never republishes on its own
            "month_freeze_days": 7,
-           # the output language (`texts.LANGUAGES`); `en` is accepted and falls back to `pt` while there is no translation
+           # the output language (`texts.LANGUAGES`); a key missing in `en.json` falls back to `pt`
            "language": texts_mod.DEFAULT}
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
@@ -143,7 +144,7 @@ ACCESS_LOG = people_tables.ACCESS_LOG
 RESTRICTED_PARTS = ("conversas", "consultas", "julgamentos", "fecho")
 # the key of the individual query request; in the log row, the column is `tables_read`
 TABLES_READ = "tables_read"
-SOURCE_FAILURE ="a fonte falhou; a mensagem do adaptador não é mostrada, porque pode trazer um identificador"
+SOURCE_FAILURE = "the source failed; the adapter's message is not shown, because it may carry an identifier"
 
 
 class QueryRejected(Exception):
@@ -221,7 +222,7 @@ def _synthetic_discovery(destination, rows: list[dict], cfg: dict, loaded_at: st
 
 
 def _jsonl_rows(content: bytes) -> list:
-    """A line that is not JSON becomes None, and the check rejects it (`nao_e_objeto`); blank lines are removed
+    """A line that is not JSON becomes None, and the check rejects it (`not_an_object`); blank lines are removed
     first."""
     rows = []
     for l in content.decode("utf-8").splitlines():
@@ -301,7 +302,7 @@ def _config(config: dict | None) -> dict:
     if not isinstance(c["individual_texts"], bool):
         raise ValueError("individual_texts: true (o trecho e o porquê de cada ocorrência) ou false (só números)")
     if c["language"] not in texts_mod.LANGUAGES:
-        raise ValueError(texts_mod.text("job.config.idioma"))
+        raise ValueError(texts_mod.text("job.config.language"))
     return c
 
 
@@ -333,7 +334,7 @@ def request_id(person_id: str, requested_on: str, salt) -> str:
     day of the deletion request (the roster's `erase`). Without the salt, there is no way back from the id to the
     person."""
     key = salt if isinstance(salt, bytes) else str(salt).encode("utf-8")
-    return hmac.new(key, f"exclusao|{person_id}|{requested_on}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+    return hmac.new(key, f"deletion|{person_id}|{requested_on}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
 
 
 def erase_from_restricted(restricted: Path, person_ids) -> int:
@@ -413,10 +414,10 @@ def _collection_part(destination, sources, link, salt, config: dict, loaded_at: 
     closed_until = contract.utc_text(now - CLOSED_AFTER)
     summary, to_store = {}, []
     for source in sources:
-        name = COLLECTION_PREFIX + str(getattr(source, "NAME", "") or "sem_nome")
+        name = COLLECTION_PREFIX + str(getattr(source, "NAME", "") or "unnamed")
         # rejulgar moves collection back to the whole window, as in the first load (audit 0.12.2, pessoas-7): what the
         # source still keeps goes back to the judge; what it no longer keeps stays with the old version, and the
-        # aggregate comes out `mista`
+        # aggregate comes out `mixed`
         start = (None if rejudge else destination.last_mark(name)) \
             or contract.utc_text(now - CLOSED_AFTER - dt.timedelta(days=config["window_days"]))
         try:
@@ -467,7 +468,7 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
     (`nao_terminou.txt`) with the same pair of versions does not go back to the judge, except in `rejudge` (a marker
     from another pair does not count). Without a credential, it stops (`failure`), and what was already judged goes on
     to the load. Counts only in the summary. Phase 7 critique: a cut or refused answer marks the conversation
-    (`sem_fim`), and so does one that does not fit in the run's whole budget (`maior_que_o_orcamento`): neither comes
+    (`no_end`), and so does one that does not fit in the run's whole budget (`larger_than_budget`): neither comes
     back paid on every load nor blocks the queue. `usages` (the caller's list) receives each call's usage as soon as it
     returns: the spending is not lost if the load stops afterwards."""
     usages = [] if usages is None else usages
@@ -496,7 +497,7 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
         else:
             remaining = None if budget is None else budget - summary["tokens"]
             if remaining is not None and remaining <= 0:
-                summary["fora_por_orcamento"] += 1
+                summary[model_judge.OVER_BUDGET] += 1
                 continue
             conversation = model_judge.to_conversation_2(contract.read_jsonl(path), pid)
             if conversation is None:  # what is missing is not invented: it stays out, without calling the model
@@ -521,9 +522,9 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
             summary[r["status"]] += 1
             for k, k_r in (("tokens", "tokens"), ("calls", "calls"), ("second_round", "second_round")):
                 summary[k] += r[k_r]
-            if r["status"] != "consolidado":
+            if r["status"] != model_judge.CONSOLIDATED:
                 continue
-        rows += model_judge.rows_from_folder(P, pid, loaded_at)
+        rows += model_judge.rows_from_folder(P, pid, loaded_at, config["language"])
     return summary, rows, model_mod.sum_usage(usages[start:], model_judge.STAGE)
 
 
@@ -667,7 +668,7 @@ def _oldest_day(run_dir: Path, restricted: Path) -> dt.date:
                 and _DAY.fullmatch(e["arrived"]) else dt.date.min for e in discovery.read_closing(run_dir)]
     if not ids and arrivals:
         return min(arrivals + [dt.date.fromisoformat(run_dir.name)])
-    if not ids:  # a run with an empty sample does not stay open: one with nothing sampled goes right away (`sem_amostra`)
+    if not ids:  # a run with an empty sample does not stay open: one with nothing sampled goes right away (`no_sample`)
         return dt.date.min
     if any(not isinstance(i, str) or i not in folder_of for i in ids):
         return dt.date.min
@@ -679,7 +680,7 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
     """3e: (summary, usage). Advances the open discovery run as far as it can, or opens one with the conversations
     that arrived since the last sample. In manual mode (without `modelo`), each step stores the requests and stops
     until the session stores the answers; the next load continues from there. With `modelo`, all steps run in the
-    load, and the usage goes to cost, in the `descoberta` stage. Consolidation deletes the run (masked text) and tidies
+    load, and the usage goes to cost, in the `discovery` stage. Consolidation deletes the run (masked text) and tidies
     the drafts. An expired run already went in `apply_retention`, which runs first. Counts only. Phase 7 critique:
     `discovery_token_budget` applies to the whole load (the four steps summed); when it runs out, the run stops and
     continues in the next load, without paying again for what already has an answer. `usages` (the caller's list)
@@ -697,7 +698,7 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
         conversations = [c for c in restricted_conversations(restricted) if c["conversation_id"] not in seen]
         closing, closing_files = pending_closing(restricted)
         if not conversations and not closing:
-            return {**summary, "step": "sem_conversa_nova"}, []
+            return {**summary, "step": "no_new_conversation"}, []
         run_dir = discovery.run_dir(restricted, loaded_at)
         julgadas = set(destination.judged([c["conversation_id"] for c in conversations]))
         summary["sample"] = discovery.prepare_observer(run_dir, conversations, julgadas)
@@ -716,14 +717,14 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
         (base / LEGACY_DISCOVERY_MARK).unlink(missing_ok=True)
         if not summary["sample"]["sampled"] and not closing:
             shutil.rmtree(run_dir)
-            return {**summary, "step": "sem_amostra"}, []
+            return {**summary, "step": "no_sample"}, []
     names = [c["name"] for c in cat]
     teams = sorted({p.get("team_id") for p in destination.individual_tables()["person"] if p.get("team_id")})
     terms = discovery.forbidden_terms(teams, config.get("discovery"))
     budget = config["discovery_token_budget"]
 
     def usage() -> list:
-        return model_mod.sum_usage(usages[start:], "descoberta")
+        return model_mod.sum_usage(usages[start:], STAGE_DISCOVERY)
 
     for stage in discovery.STAGES:
         if not (run_dir / f"pedidos-{stage}.txt").is_file():
@@ -741,18 +742,18 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
             remaining = None if budget is None else budget - sum(model_mod._spend(u) for u in usages[start:])
             r = discovery.answer_with_model(run_dir, stage, model, remaining, names, usages=usages)
             if r["summary"]["over_budget"]:  # the load's budget ran out: the run continues in the next one
-                return {**summary, "step": f"orcamento {stage}",
+                return {**summary, "step": f"budget {stage}",
                         "pending_requests": r["summary"]["over_budget"]}, usage()
         else:
             # 3e-r2: an answer that only fails on the long reason goes back to the session once
             missing = _pending(run_dir, stage) or discovery.ask_again(run_dir, stage, names)
             if missing:
-                return {**summary, "step": f"aguardando {stage}", "pending_requests": missing}, usage()
+                return {**summary, "step": f"waiting {stage}", "pending_requests": missing}, usage()
     summary["consolidated"] = discovery.consolidate(run_dir, destination, discovery.state_file(restricted), salt, names,
                                                    config.get("discovery"), loaded_at,
                                                    individual_texts=config.get("individual_texts", True),
                                                    freeze_days=config.get("month_freeze_days"))
-    return {**summary, "step": "consolidada"}, usage()
+    return {**summary, "step": "consolidated"}, usage()
 
 
 # ------------------------------------------------------------------------------------------------ the cost
@@ -801,11 +802,11 @@ def months_to_publish(as_of: str, new_days, published_months, freeze_days: int) 
         if month.isoformat() not in published_months:
             out_months.append(month)
         elif (today - month).days > freeze_days:
-            held[month.isoformat()] = "congelado"
+            held[month.isoformat()] = "frozen"
         elif any(start <= d <= month for d in days):
             out_months.append(month)
         else:
-            held[month.isoformat()] = "sem_dado_novo"
+            held[month.isoformat()] = "no_new_data"
     return out_months, held
 
 
@@ -871,7 +872,7 @@ def _store_usage_on_failure(spent: dict) -> None:
     if spent["in_cost"] or spent["restricted"] is None or spent["loaded_at"] is None:
         return
     usages = (model_mod.sum_usage(spent["judge"], model_judge.STAGE)
-            + model_mod.sum_usage(spent["discovery"], "descoberta"))
+            + model_mod.sum_usage(spent["discovery"], STAGE_DISCOVERY))
     if not usages:
         return
     try:
@@ -896,14 +897,14 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
            reread: bool = False, loaded_at: str | None = None, roster=None, sources=(), manual_dir=None,
            restricted=None, config: dict | None = None, rejudge: bool = False, salt=None, focus=None,
            prices=None, model_usage=None, model=None, practice=None, spent: dict | None = None) -> dict:
-    """The whole load. `pratica` (D115): {origem, contas?}, the origin of the practice branch (in the format of the
+    """The whole load. `practice` (D115): {origem, contas?}, the origin of the practice branch (in the format of the
     conduct `Origin`) and, without a roster, the closed list {conta: identidade}. Returns {fontes: {fonte: {marca,
     pulada, linhas, recusadas, motivos}}, pessoas, niveis: {situação: quantas}, custo, semantica: [tabelas]} and, when
     they run, `roster`, `coleta`, `descoberta`, `agregados`, `retention` and `failures` ({parte: tipo}). `prices` is
     the already checked `prices/1` (`monitoring.cost`), or None; `model_usage`, the `uso` from the run's
     `model.judge_dossiers`, or None with no model turned on; `modelo`, the `model.Model` of discovery's automatic
     mode (without it, the manual one). Phase 4: without `modelo`, the configuration's applies (`config.model`, in
-    `api` mode); and only in `api` mode does the judge run in the load (`_judge_part`, the `juiz` source)."""
+    `api` mode); and only in `api` mode does the judge run in the load (`_judge_part`, the `judge` source)."""
     dt.date.fromisoformat(as_of)  # an invalid date fails before any write
     if manual_dir and roster is None:  # B4 of 7a: the manual one brings real conversations; without a roster, nothing gets in
         raise ValueError("--manual exige o cadastro: sem ele, não há como saber quem está no escopo; nada foi lido")
@@ -938,7 +939,7 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
     cat = catalog.load(catalog_dir)
     version = cat[0]["catalog_version"]
     # the catalog goes in on every run, as its own source: it changes version without the input changing
-    destination.write(SOURCE_CATALOG, f"catalogo:{version}", loaded_at,
+    destination.write(SOURCE_CATALOG, f"catalog:{version}", loaded_at,
                    {"behavior_catalog": catalog.behavior_catalog_rows(catalog_dir)}, [])
     summary = {"sources": {}, "people": 0, "levels": {}, "semantics": []}
     failures: dict[str, str] = {}
@@ -964,7 +965,7 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
             failures["collection"] = type(e).__name__
     if sources and not closed:
         if link is None:
-            failures["collection"] = "sem cadastro: a coleta não roda"
+            failures["collection"] = "no roster: collection does not run"
         else:
             summary["collection"], cost = _collection_part(destination, list(sources), link, salt, cfg, loaded_at, version,
                                                     restricted, rejudge)
@@ -974,7 +975,7 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
     if synthetic_spec:
         s, p, m = synthetic_parts(synthetic_spec)
         synthetic_rows = synthetic.generate(s, p, max_conversations=max_conversations_for_months(m), months=m)
-        mark = f"sintetico:{s}:{p}" if m is None else f"sintetico:{s}:{p}:{m}"
+        mark = f"synthetic:{s}:{p}" if m is None else f"synthetic:{s}:{p}:{m}"
         loads.append((SOURCE_SYNTHETIC, mark, synthetic_rows, True))
     if input_path:
         mark, rows = read_input(input_path)
@@ -998,7 +999,7 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
     judge_usage: list = []
     if cfg["model"]["mode"] == "api" and not closed:  # phase 4: the sessionless judge, over what collection stored
         if restricted is None or link is None:
-            failures[SOURCE_JUDGE] = model_mod.text("job.juiz.sem_restrito", cfg["language"])
+            failures[SOURCE_JUDGE] = model_mod.text("job.judge.no_restricted", cfg["language"])
         else:
             try:
                 summary[SOURCE_JUDGE], judge_rows, _ = _judge_part(
@@ -1080,7 +1081,7 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
         except Exception as e:  # the message may carry a masked excerpt: the type only
             failures["discovery"] = type(e).__name__
         # phase 7 critique: the usage of the steps that answered counts, even when a later step fails
-        discovery_usage = model_mod.sum_usage(spent["discovery"], "descoberta")
+        discovery_usage = model_mod.sum_usage(spent["discovery"], STAGE_DISCOVERY)
     elif synthetic_rows and restricted is None and roster is None:
         # D118: the discovery of the fictitious people, only in a destination with no real discovery (aa, point 5)
         try:
@@ -1100,7 +1101,7 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
         if erased:
             summary["disabled_texts"] = erased
     try:
-        focus_read, focus_origin = (aggregates.read_focus(focus, cat)[0], "instalacao") if focus else ((), None)
+        focus_read, focus_origin = (aggregates.read_focus(focus, cat)[0], "installation") if focus else ((), None)
         summary["aggregates"] = _aggregates_part(destination, cat, as_of, loaded_at, focus_read, focus_origin,
                                                sorted(new_days), cfg["month_freeze_days"])
     except people_tables.DestinationError:
@@ -1112,22 +1113,22 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
         # deletion) disappears from history with retention, on every run; purging never forces retention to zero
         destination.clear_history(people_tables.PERSON_DERIVED)
         summary["derived_history"] = len(people_tables.PERSON_DERIVED)
-    # 3e and phase 4: the `descoberta` and `juiz` stages add to the month's total
+    # 3e and phase 4: the `discovery` and `judge` stages add to the month's total
     usages = list(model_usage or []) + judge_usage + discovery_usage
     summary["cost"] = _cost_part(destination, cost, usages or None, prices, cfg, loaded_at, restricted, spent)
-    summary["semantics"] = destination.apply_semantics(semantics.load())
+    summary["semantics"] = destination.apply_semantics(semantics.load(language=cfg["language"]))
     if failures:
         summary["failures"] = failures
     if summary["purge"].get(people_tables.INCOMPLETE_DELETION):
-        summary["failure"] = (f"expurgo: {summary['purge'][people_tables.INCOMPLETE_DELETION]} "
-                           f"{people_tables.INCOMPLETE_DELETION} (devolva o pedido ao cadastro)")
+        summary["failure"] = (f"purge: {summary['purge'][people_tables.INCOMPLETE_DELETION]} "
+                           f"{people_tables.INCOMPLETE_DELETION} (return the request to the roster)")
     return summary
 
 
 # ------------------------------------------------------------------------------------------------ query
 
 def check_request(request) -> dict:
-    """The individual query request, complete: `person_id` (64 hex digits), `reason` (`contestacao_a_pedido`),
+    """The individual query request, complete: `person_id` (64 hex digits), `reason` (`dispute_on_request`),
     `request_ref`, `tables_read` (a list without repeats from `QUERY_TABLES`; goes to the log's `tables_read`
     column)
     and `reader_ref`. Anything missing, or anything extra, rejects without reading; the error carries no value."""
@@ -1211,11 +1212,11 @@ def main(argv=None) -> int:
                       manual_dir=a.manual_dir, restricted=a.restricted, as_of=a.as_of, catalog_dir=a.catalog_dir,
                       reread=a.reread)
     except (ValueError, OSError, people_tables.DestinationError) as e:
-        print(f"CARGA: falhou ({type(e).__name__})", file=sys.stderr)
+        print(f"LOAD: failed ({type(e).__name__})", file=sys.stderr)
         return 2
     print(json.dumps(summary, ensure_ascii=False, indent=1))
     if "failure" in summary:
-        print(f"CARGA: falhou ({summary['failure']})", file=sys.stderr)
+        print(f"LOAD: failed ({summary['failure']})", file=sys.stderr)
         return 2
     return 0
 

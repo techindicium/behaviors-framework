@@ -55,7 +55,7 @@ class Base(unittest.TestCase):
         cid = td.hexa(f"conversa-{semente}")
         pasta = self.restrito / "conversas" / dia / pid
         pasta.mkdir(parents=True, exist_ok=True)
-        cab = {"schema": "conversation/2", "type": "cabecalho", "person_id": pid,
+        cab = {"schema": "conversation/2", "type": "header", "person_id": pid,
                "mask": {"version": "4", "applied": True, "types": [], "counts": {}}}
         (pasta / f"{cid}.jsonl").write_bytes(b"".join(json.dumps(l).encode("utf-8") + b"\n" for l in [cab] + evs))
         return cid
@@ -99,7 +99,7 @@ class AVezNaAmostra(Base):
         self.assertEqual(self.vistas(), sorted(self.conversas))
         # o outro lado: a que já teve a vez não volta
         shutil.rmtree(d.run_dir(self.restrito, "2026-12-01T09:00:00Z"))
-        self.assertEqual(self.rodar(loaded_at="2026-12-02T09:00:00Z")["discovery"], {"step": "sem_conversa_nova"})
+        self.assertEqual(self.rodar(loaded_at="2026-12-02T09:00:00Z")["discovery"], {"step": "no_new_conversation"})
 
     def test_a_segunda_carga_do_mesmo_dia_ve_a_conversa_nova(self):
         self.rodar()
@@ -114,7 +114,7 @@ class AVezNaAmostra(Base):
         base = self.restrito / "descoberta"
         base.mkdir(parents=True)
         (base / job.LEGACY_DISCOVERY_MARK).write_bytes(DIA.encode("utf-8"))
-        self.assertEqual(self.rodar()["discovery"], {"step": "sem_conversa_nova"})
+        self.assertEqual(self.rodar()["discovery"], {"step": "no_new_conversation"})
         nova = self.guardar("job-sinal-3", self.pids[0], td.eventos("Cole [credencial] aqui."), dia="2026-11-30")
         r = self.rodar()
         self.assertEqual(r["discovery"]["sample"]["collected"], 1)
@@ -127,7 +127,7 @@ class ApagarNaoRepublica(Base):
         self.rodar()
         for etapa in d.STAGES:
             self.responder(etapa)
-            if self.rodar()["discovery"]["step"] == "consolidada":
+            if self.rodar()["discovery"]["step"] == "consolidated":
                 return
         self.fail("a rodada não consolidou")
 
@@ -167,7 +167,7 @@ class ConsolidaUmaVez(Base):
             self.responder(etapa)
             with mock.patch.object(d.shutil, "rmtree", falha_na_rodada):
                 r = self.rodar()
-            if not str((r.get("discovery") or {}).get("step", "")).startswith("aguardando"):
+            if not str((r.get("discovery") or {}).get("step", "")).startswith("waiting"):
                 break
         self.assertEqual(r["failures"]["discovery"], "OSError")
         self.assertTrue(rodada.is_dir())  # a pasta sobrou
@@ -186,7 +186,7 @@ class ConsolidaUmaVez(Base):
         self.rodar()
         for etapa in d.STAGES:
             self.responder(etapa)
-            if self.rodar()["discovery"]["step"] == "consolidada":
+            if self.rodar()["discovery"]["step"] == "consolidated":
                 break
         self.assertFalse(rodada.exists())
         estado = d.read_state(d.state_file(self.restrito))
@@ -209,7 +209,7 @@ class ConsolidaUmaVez(Base):
         for etapa in d.STAGES:
             self.responder(etapa)
             r = self.rodar()
-            if r["discovery"]["step"] == "consolidada":
+            if r["discovery"]["step"] == "consolidated":
                 break
         self.assertNotIn("already_consolidated", r["discovery"]["consolidated"])
         self.assertIn("classes", r["discovery"]["consolidated"])
@@ -223,25 +223,25 @@ class Manual(Base):
         self.assertNotIn("failures", r)
         self.assertEqual(r["discovery"]["sample"], {"collected": 5, "sampled": 5, "by_draw": 4,
                                                       "by_signal": 1})
-        self.assertEqual((r["discovery"]["step"], r["discovery"]["pending_requests"]), ("aguardando observador", 5))
+        self.assertEqual((r["discovery"]["step"], r["discovery"]["pending_requests"]), ("waiting observador", 5))
         vistas = (self.restrito / "descoberta" / job.DISCOVERY_SEEN).read_bytes().decode("utf-8").split()
         self.assertEqual(sorted(vistas), sorted(self.conversas))
         passos = []
         for etapa in d.STAGES:
-            self.assertEqual(self.rodar()["discovery"]["step"], f"aguardando {etapa}")  # sem resposta, não anda
+            self.assertEqual(self.rodar()["discovery"]["step"], f"waiting {etapa}")  # sem resposta, não anda
             self.responder(etapa)
             r = self.rodar()
             passos.append(r["discovery"]["step"])
-            if r["discovery"]["step"] == "consolidada":
+            if r["discovery"]["step"] == "consolidated":
                 break
-        self.assertEqual(passos, ["aguardando cetico", "aguardando classificador", "aguardando juntar", "consolidada"])
+        self.assertEqual(passos, ["waiting cetico", "waiting classificador", "waiting juntar", "consolidated"])
         consolidada = r["discovery"]["consolidated"]
-        self.assertEqual((consolidada["classes"]["novo"], consolidada["merged_in_run"]), (2, 3))
+        self.assertEqual((consolidada["classes"]["new"], consolidada["merged_in_run"]), (2, 3))
         self.assertFalse(self.rodada().exists())  # a rodada (texto mascarado) sai
         candidatos = self.destino().discovery_for_enablement()["new_behavior"]
         self.assertTrue(candidatos)
         # a conversa que já foi à amostra não volta
-        self.assertEqual(self.rodar(loaded_at="2026-12-07T09:00:00Z")["discovery"], {"step": "sem_conversa_nova"})
+        self.assertEqual(self.rodar(loaded_at="2026-12-07T09:00:00Z")["discovery"], {"step": "no_new_conversation"})
         # e o resumo só tem contagens: nenhum pseudônimo nem conversa
         texto = json.dumps(r)
         for x in self.pids + self.conversas:
@@ -253,9 +253,9 @@ class Manual(Base):
         for etapa in ("observador", "cetico"):
             self.rodar()
             self.responder(etapa)
-        self.assertEqual(self.rodar()["discovery"]["step"], "aguardando classificador")
+        self.assertEqual(self.rodar()["discovery"]["step"], "waiting classificador")
         lista = (self.rodada() / "pedidos-classificador.txt").read_bytes().decode("utf-8").splitlines()
-        longo = json.dumps({"class": "novo", "target": None, "reason": "longo " * 60})
+        longo = json.dumps({"class": "new", "target": None, "reason": "longo " * 60})
 
         def responder_longo():
             for linha in lista:
@@ -265,11 +265,11 @@ class Manual(Base):
         responder_longo()
         r = self.rodar()
         self.assertEqual((r["discovery"]["step"], r["discovery"]["pending_requests"]),
-                         ("aguardando classificador", len(lista)))
+                         ("waiting classificador", len(lista)))
         self.assertIn(d.LONG_REASON_ERROR, Path(lista[0].split("\t")[1]).read_bytes().decode("utf-8"))
         responder_longo()
         r = self.rodar()
-        self.assertEqual(r["discovery"]["step"], "aguardando juntar")  # não volta uma terceira vez
+        self.assertEqual(r["discovery"]["step"], "waiting juntar")  # não volta uma terceira vez
         self.responder("juntar")
         consolidada = self.rodar()["discovery"]["consolidated"]
         self.assertEqual(consolidada["unclassified"], 0)
@@ -327,10 +327,10 @@ class Manual(Base):
         (self.restrito / "conversas" / DIA).rename(self.restrito / "conversas" / "2026-11-01")
         aberta = d.run_dir(self.restrito, "2026-11-25T09:00:00Z")
         self.assertEqual(self.rodar(loaded_at="2026-11-25T09:00:00Z")["discovery"]["step"],
-                         "aguardando observador")
+                         "waiting observador")
         r = self.rodar(loaded_at="2026-12-01T09:00:00Z")  # 30 dias da conversa: ainda vale
         self.assertEqual(r["retention"]["discovery_runs"], 0)
-        self.assertEqual(r["discovery"]["step"], "aguardando observador")
+        self.assertEqual(r["discovery"]["step"], "waiting observador")
         r = self.rodar(loaded_at="2026-12-02T09:00:00Z")  # 31 dias da conversa, 7 da rodada
         self.assertEqual(r["retention"]["discovery_runs"], 1)
         self.assertFalse(aberta.exists())
@@ -363,11 +363,11 @@ class Automatico(Base):
         with mock.patch.dict(os.environ, {modelo.CREDENTIAL_VARIABLE: "credencial-de-teste"}), \
                 mock.patch.object(d.model_mod, "judge_dossiers", julgar):
             r = self.rodar(model=modelo.Model(transporte))
-        self.assertEqual(r["discovery"]["step"], "consolidada")
+        self.assertEqual(r["discovery"]["step"], "consolidated")
         self.assertNotIn("credencial-de-teste", json.dumps(r))
         total = json.loads((self.restrito / "custo" / "2026-11.json").read_bytes())
-        self.assertEqual(list(total["usage"]), ["descoberta|modelo-ficticio"])
-        self.assertGreater(total["usage"]["descoberta|modelo-ficticio"]["input_tokens"], 0)
+        self.assertEqual(list(total["usage"]), ["discovery|modelo-ficticio"])
+        self.assertGreater(total["usage"]["discovery|modelo-ficticio"]["input_tokens"], 0)
         self.assertEqual(r["cost"]["accumulated_in"], "2026-11-01")
 
     def test_o_orcamento_da_descoberta_e_conferido(self):

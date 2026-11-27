@@ -1,7 +1,7 @@
-"""Fase 5, decisão 7: o rascunho `status: candidato` no formato Agent Behavior.
+"""Fase 5, decisão 7: o rascunho `status: candidate` no formato Agent Behavior.
 
-O que se prova: o modo candidato do validador (aceita `A_CONFIRMAR`, cobra o esqueleto do catálogo); o modelo vazio que
-o observador recebe é o esqueleto do catálogo; o `catalog.ESTADOS` aceita `candidato`, e o candidato nunca entra no
+O que se prova: o modo candidato do validador (aceita `TO_CONFIRM`, cobra o esqueleto do catálogo); o modelo vazio que
+o observador recebe é o esqueleto do catálogo; o `catalog.ESTADOS` aceita `candidate`, e o candidato nunca entra no
 julgamento (nem no `carregar`, nem nas versões). Só dados inventados."""
 
 from __future__ import annotations
@@ -33,8 +33,8 @@ def rascunho(**troca) -> str:
         "pessoa-<nome-em-kebab-case>": NOME,
         "<quando o padrão se aplica e o que a pessoa faz, em uma ou duas frases, com as suas palavras>":
             "Quando recebe um total calculado, a pessoa pede os passos da conta antes de seguir.",
-        "<boa_pratica | ma_pratica>": "boa_pratica",
-        "<um da lista do pedido>": "nenhum",
+        "<good | risky>": "good",
+        "<um da lista do pedido>": "none",
         "<Título curto>": "Pede a conta aberta",
         "<por que isso importa no trabalho, em uma frase>": "Um total errado passa adiante sem que ninguém veja",
         "<Quando o padrão dispara: o gatilho, a situação em que a pessoa escolhe>": "Dispara quando chega um total",
@@ -71,7 +71,7 @@ class ModoCandidato(unittest.TestCase):
     def test_o_modelo_vazio_tem_o_esqueleto(self):
         """O modelo que o observador recebe já tem as seções; só faltam os textos."""
         t = MODELO.read_bytes().decode("utf-8")
-        for secao in vb.SKELETON_SECTIONS + vb.LOG_DECISION_LINES + (vb.PROOF, "status: candidato"):
+        for secao in vb.SKELETON_SECTIONS + vb.LOG_DECISION_LINES + (vb.PROOF, "status: candidate"):
             self.assertIn(secao, t)
 
     def test_o_esqueleto_e_o_do_catalogo(self):
@@ -87,7 +87,7 @@ class ModoCandidato(unittest.TestCase):
 
     def test_o_que_o_modo_cobra(self):
         casos = {
-            "candidate-state-required": {"  status: candidato\n": "  status: em_calibracao\n"},
+            "candidate-state-required": {"  status: candidate\n": "  status: calibrating\n"},
             "candidate-section-missing": {"**Evidência:**": "**Provas:**"},
             "candidate-decision-incomplete": {"- **`na`:**": "- **talvez:**"},
             "candidate-failure-mode-without-proof": {". Prova: a adoção": ". Veja: a adoção"},
@@ -144,12 +144,12 @@ class ModoCandidato(unittest.TestCase):
             self.assertEqual(vb.main([str(base)]), 1)
 
     def test_os_valores_do_catalogo_quando_preenchidos(self):
-        self.assertEqual(catalogo.candidate_errors(rascunho(**{"  dimension: A_CONFIRMAR": "  dimension: verificar"})),
+        self.assertEqual(catalogo.candidate_errors(rascunho(**{"  dimension: TO_CONFIRM": "  dimension: verify"})),
                          [])
         erros = {
-            "dimension": {"  dimension: A_CONFIRMAR": "  dimension: conferir"},
-            "expected_level": {"  expected_level: A_CONFIRMAR": "  expected_level: 7"},
-            "answer_key": {"  status: candidato\n": "  status: candidato\n  answer_key: validado\n"},
+            "dimension": {"  dimension: TO_CONFIRM": "  dimension: conferir"},
+            "expected_level": {"  expected_level: TO_CONFIRM": "  expected_level: 7"},
+            "answer_key": {"  status: candidate\n": "  status: candidate\n  answer_key: validated\n"},
             "name": {f"name: {NOME}": "name: pede-a-conta-aberta"},
         }
         for campo, troca in erros.items():
@@ -166,8 +166,8 @@ class NoCatalogo(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.pasta.parent, True)
 
     def test_candidato_esta_nos_estados_e_fora_do_julgamento(self):
-        self.assertIn("candidato", catalogo.STATUSES)
-        self.assertNotIn("candidato", catalogo.JUDGED_STATUSES)
+        self.assertIn("candidate", catalogo.STATUSES)
+        self.assertNotIn("candidate", catalogo.JUDGED_STATUSES)
         antes = (catalogo.catalog_version(self.pasta), catalogo.discovery_version(self.pasta),
                  [c["name"] for c in catalogo.load(self.pasta)])
         (self.pasta / NOME).mkdir()
@@ -184,8 +184,8 @@ class NoCatalogo(unittest.TestCase):
         self.assertTrue(any(e.startswith(NOME) for e in catalogo.validate(self.pasta)))
 
     def test_o_estado_em_calibracao_continua_com_as_regras_dele(self):
-        """O `em_calibracao` sem os campos do catálogo é erro, como antes: o modo candidato não afrouxa o catálogo."""
-        texto = rascunho(**{"  status: candidato\n": "  status: em_calibracao\n"})
+        """O `calibrating` sem os campos do catálogo é erro, como antes: o modo candidato não afrouxa o catálogo."""
+        texto = rascunho(**{"  status: candidate\n": "  status: calibrating\n"})
         (self.pasta / NOME).mkdir()
         (self.pasta / NOME / "BEHAVIOR.md").write_bytes(texto.encode("utf-8"))
         erros = catalogo.validate(self.pasta)

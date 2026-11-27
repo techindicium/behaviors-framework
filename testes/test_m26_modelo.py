@@ -329,12 +329,12 @@ class AdaptadorDaPlataformaDeDados(Base):
 
 
 class Configuracao(Base):
-    """Fase 4: a chave `modo` escolhe `api` ou `sessao`; o provedor é o nome do adaptador; a credencial só pelo nome da
+    """Fase 4: a chave `modo` escolhe `api` ou `session`; o provedor é o nome do adaptador; a credencial só pelo nome da
     variável; os erros vêm do arquivo de textos, sem o valor."""
 
     def test_o_padrao_e_a_sessao(self):
         self.assertIsNone(modelo.connect(None))
-        self.assertIsNone(modelo.connect({"mode": "sessao"}))
+        self.assertIsNone(modelo.connect({"mode": "session"}))
         self.assertEqual(modelo.check_config({})["judges"], 1)
 
     def test_api_liga_o_adaptador_do_provedor(self):
@@ -347,31 +347,32 @@ class Configuracao(Base):
         self.assertEqual(m.transport.endpoint, ENDPOINT)
 
     def test_configuracao_errada_com_texto_fixo(self):
-        casos = (([], "modelo.config.nao_e_objeto"), ({"mode": "auto"}, "modelo.config.modo"),
-                 ({"mode": "api"}, "modelo.config.provedor"), ({"mode": "api", "provider": "../fora"},
-                                                               "modelo.config.provedor"),
-                 ({"mode": "api", "provider": "nenhum_assim"}, "modelo.config.provedor_sem_adaptador"),
-                 ({"credential_variable": "chave-em-texto"}, "modelo.config.variavel_credencial"),
-                 ({"judges": 2}, "modelo.config.juizes"), ({"judges": True}, "modelo.config.juizes"),
-                 ({"judge_token_budget": 0}, "modelo.config.orcamento"))
+        casos = (([], "model.config.not_an_object"), ({"mode": "auto"}, "model.config.mode"),
+                 ({"mode": "api"}, "model.config.provider"), ({"mode": "api", "provider": "../fora"},
+                                                               "model.config.provider"),
+                 ({"mode": "api", "provider": "nenhum_assim"}, "model.config.provider_without_adapter"),
+                 ({"credential_variable": "chave-em-texto"}, "model.config.credential_variable"),
+                 ({"judges": 2}, "model.config.judges"), ({"judges": True}, "model.config.judges"),
+                 ({"judge_token_budget": 0}, "model.config.budget"))
         for config, chave in casos:
             with self.subTest(config), self.assertRaises(ValueError) as e:
                 modelo.connect(config)
             self.assertEqual(str(e.exception), modelo.text(chave))
 
     def test_os_textos_caem_no_portugues(self):
-        self.assertEqual(modelo.text("modelo.config.modo", "en"), modelo.text("modelo.config.modo"))
+        self.assertEqual(modelo.text("model.config.mode", "en"), "model.mode: api or session")
+        self.assertEqual(modelo.text("model.config.mode"), "model.mode: api ou session")
         with self.assertRaises(KeyError):
             modelo.text("modelo.nao_existe")
 
     def test_somar_uso_por_modelo_na_etapa(self):
-        usos = [{"dimension": "todas", "model": "m", "calls": 2, "input_tokens": 10, "output_tokens": 1},
-                {"dimension": "todas", "model": "m", "calls": 1, "input_tokens": 5, "cache_read_tokens": 7},
+        usos = [{"dimension": "all", "model": "m", "calls": 2, "input_tokens": 10, "output_tokens": 1},
+                {"dimension": "all", "model": "m", "calls": 1, "input_tokens": 5, "cache_read_tokens": 7},
                 {"dimension": "x", "model": "n", "calls": 1, "output_tokens": 3}]
-        self.assertEqual(modelo.sum_usage(usos, "juiz"), [
-            {"stage": "juiz", "model": "m", "calls": 3, "input_tokens": 15, "output_tokens": 1,
+        self.assertEqual(modelo.sum_usage(usos, "judge"), [
+            {"stage": "judge", "model": "m", "calls": 3, "input_tokens": 15, "output_tokens": 1,
              "cache_read_tokens": 7, "cache_write_5m_tokens": 0, "cache_write_1h_tokens": 0},
-            {"stage": "juiz", "model": "n", "calls": 1, "input_tokens": 0, "output_tokens": 3,
+            {"stage": "judge", "model": "n", "calls": 1, "input_tokens": 0, "output_tokens": 3,
              "cache_read_tokens": 0, "cache_write_5m_tokens": 0, "cache_write_1h_tokens": 0}])
 
 

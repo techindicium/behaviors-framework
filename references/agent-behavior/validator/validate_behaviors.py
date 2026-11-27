@@ -11,11 +11,11 @@ especificação (docs/specification.mdx, "Structural validity") com os mesmos c�
   behaviors-directory-missing
 
 Mais três do BEP, fora da especificação: camada-required (`metadata.layer` ausente num spec com
-`metadata.catalog: bep-v1`) e camada-invalid (`metadata.layer` fora do formato `principio`, `fluxo` ou
+`metadata.catalog: bep-v1`) e camada-invalid (`metadata.layer` fora do formato `principle`, `flow` ou
 `secao=camada, ...`), do M19; degraus-invalid (`metadata.untriggered_rungs` fora de `1`, `2`, `4`), do M22.
 
 O **modo candidato** (`--candidate`; `validate_text(..., candidate=True)`), do behaviors-framework: o rascunho que a
-descoberta cega devolve, com `metadata.status: candidato`, fora de `.agents/behaviors/`. Aceita `A_CONFIRMAR` nos campos
+descoberta cega devolve, com `metadata.status: candidate`, fora de `.agents/behaviors/`. Aceita `TO_CONFIRM` nos campos
 que o observador não sabe preencher e cobra o esqueleto do catálogo, com mais oito códigos: candidate-state-required,
 candidate-section-missing, candidate-section-order, candidate-decision-incomplete,
 candidate-failure-mode-without-proof, candidate-limits-empty, candidate-key-unknown (chave de topo fora de `name`,
@@ -138,11 +138,11 @@ def validate_directory(directory: Path, candidate: bool = False) -> list[tuple[s
 
 
 # O modo candidato (fase 5 do behaviors-framework, decisão 7): o rascunho que a descoberta cega devolve, no esqueleto
-# do catálogo, com `metadata.status: candidato`. Os campos que o observador não sabe preencher ficam em aberto, com
-# `A_CONFIRMAR` (no metadata ou no corpo); a skill `build-behavior` os completa. O esqueleto é cobrado: as seções na
+# do catálogo, com `metadata.status: candidate`. Os campos que o observador não sabe preencher ficam em aberto, com
+# `TO_CONFIRM` (no metadata ou no corpo); a skill `build-behavior` os completa. O esqueleto é cobrado: as seções na
 # ordem, as três linhas do que decide no log, cada modo de falha com a prova e ao menos um limite.
-OPEN_MARK = "A_CONFIRMAR"
-CANDIDATE_STATUS = "candidato"
+OPEN_MARK = "TO_CONFIRM"
+CANDIDATE_STATUS = "candidate"
 SKELETON_SECTIONS = ("**Intenção:**", "**Evidência:**", "**Decisão:**", "**Modos de falha:**", "## Limites",
                        "## Calibração")
 LOG_DECISION_LINES = ("- **sim (`true`):**", "- **não (`false`):**", "- **`na`:**")
@@ -165,7 +165,7 @@ def known_headings() -> tuple[str, ...]:
 
 
 def is_open(value) -> bool:
-    """O valor que o rascunho deixou para depois: `A_CONFIRMAR` (ou vazio)."""
+    """O valor que o rascunho deixou para depois: `TO_CONFIRM` (ou vazio)."""
     return value is None or (isinstance(value, str) and value.strip() in ("", OPEN_MARK))
 
 
@@ -205,7 +205,7 @@ def candidate_diagnostics(meta, body: str) -> list[tuple[str, str]]:
     """As regras do modo candidato sobre o `metadata` e o corpo (o frontmatter já passou na estrutura)."""
     diag: list[tuple[str, str]] = []
     if not isinstance(meta, dict) or meta.get("status") != CANDIDATE_STATUS:
-        diag.append(("candidate-state-required", "A draft must declare `metadata.status: candidato`."))
+        diag.append(("candidate-state-required", "A draft must declare `metadata.status: candidate`."))
     body = body.replace("\r\n", "\n")
     positions = []
     for section in SKELETON_SECTIONS:
@@ -240,7 +240,7 @@ def candidate_diagnostics(meta, body: str) -> list[tuple[str, str]]:
 
 def validate_text(text: str, folder_name: str | None = None, candidate: bool = False) -> list[tuple[str, str]]:
     """Os diagnósticos do texto de um BEHAVIOR.md. `folder_name`, quando dado, tem de ser o `name`. Com `candidate`,
-    os valores `A_CONFIRMAR` do metadata passam, e valem as regras do esqueleto (`candidate_diagnostics`)."""
+    os valores `TO_CONFIRM` do metadata passam, e valem as regras do esqueleto (`candidate_diagnostics`)."""
     diag: list[tuple[str, str]] = []
     if not re.match(r"^---[ \t]*(?:\r?\n|$)", text):
         return diag + [("frontmatter-missing", "BEHAVIOR.md must start with YAML frontmatter delimited by ---.")]
@@ -279,7 +279,7 @@ def validate_text(text: str, folder_name: str | None = None, candidate: bool = F
             except ValueError as e:
                 diag.append(("camada-invalid", str(e)))
         elif "layer" not in meta and meta.get("catalog") == "bep-v1":
-            diag.append(("camada-required", "`metadata.layer` (principio | fluxo | secao=camada, ...) is required in "
+            diag.append(("camada-required", "`metadata.layer` (principle | flow | section=layer, ...) is required in "
                                             "the BEP catalog."))
         if "untriggered_rungs" in meta and not (candidate and is_open(meta["untriggered_rungs"])):
             try:
@@ -299,7 +299,7 @@ def validate_text(text: str, folder_name: str | None = None, candidate: bool = F
     return diag
 
 
-LAYERS = ("principio", "fluxo")
+LAYERS = ("principle", "flow")
 # M22: degraus em que o código pode dar `na` sem modelo (juiz leve). Só os sem time (1, 2 e 4, conducao.md §12).
 LIGHT_RUNGS = (1, 2, 4)
 
@@ -315,7 +315,7 @@ def read_rungs(value) -> list[int]:
 
 
 def read_layer(value) -> dict[str, str]:
-    """`metadata.layer` (M19): `principio`, `fluxo` ou, num spec com seções, `secao=camada, ...`. Devolve
+    """`metadata.layer` (M19): `principle`, `flow` ou, num spec com seções, `secao=camada, ...`. Devolve
     {secao: camada}; sem seções, a chave é "" (o behavior inteiro)."""
     if not isinstance(value, str) or not value.strip():
         raise ValueError("`metadata.layer` must be a non-empty string.")
@@ -328,7 +328,7 @@ def read_layer(value) -> dict[str, str]:
     for p in parts:
         m = re.fullmatch(r"([a-z][a-z0-9-]*)=([a-z]+)", p)
         if not m or m.group(2) not in LAYERS or m.group(1) in layers:
-            raise ValueError(f"`metadata.layer` with sections must be `secao=principio|fluxo, ...`: {p}")
+            raise ValueError(f"`metadata.layer` with sections must be `section=principle|flow, ...`: {p}")
         layers[m.group(1)] = m.group(2)
     return layers
 

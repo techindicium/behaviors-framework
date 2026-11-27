@@ -5,7 +5,7 @@ description: "Configures the people behaviors module in an Installation, with th
 
 # Configure the people module
 
-You guide the Installation admin through the eight steps below, one at a time, and finish with the verification. The result is a configuration file (`people-config/1`) outside git, at `installation/local/configuracao.json`, based on the example `assets/config.example.json`. Whatever is not yet known stays `A_CONFIRMAR`, never invented.
+You guide the Installation admin through the eight steps below, one at a time, and finish with the verification. The result is a configuration file (`people-config/1`) outside git, at `installation/local/configuracao.json`, based on the example `assets/config.example.json`. Whatever is not yet known stays `TO_CONFIRM`, never invented.
 
 ## Rules that apply to every step
 
@@ -20,13 +20,13 @@ You guide the Installation admin through the eight steps below, one at a time, a
 python -I skills/configure/scripts/verify.py check --config installation/local/configuracao.json
 ```
 
-It exits with 0 (ready), 1 (there is an error; fix it) or 2 (passes, with `A_CONFIRMAR` fields).
+It exits with 0 (ready), 1 (there is an error; fix it) or 2 (passes, with `TO_CONFIRM` fields).
 
 ## The eight steps
 
 ### 1. The language and the data platform
 
-- `language`: the language of the module's outputs, `pt` (the default) or `en`. While there is no translation, `en` falls back to `pt`; the texts live in `platform/people/texts/<idioma>.json`.
+- `language`: the language of the module's outputs, `pt` (the default) or `en`. The texts live in `platform/people/texts/<language>.json` (`pt.json` and `en.json`, with the same keys); a key missing in `en` falls back to `pt`.
 - `platform.profile`: the data platform access profile the admin uses. List the profiles the platform tool knows and **ask which one**; never choose on your own.
 
 ### 2. The service identity, the schema, the secret store and the salt
@@ -47,14 +47,14 @@ Read `references/telemetry.md` before this step.
 ### 4. The model
 
 The `model` section is the one the job reads:
-- `mode`: `sessao` (the default: the session of whoever operates reads the dossiers and writes the judgments) or `api` (the job calls the model through the company account, and the cost of each run goes to the cost table).
+- `mode`: `session` (the default: the session of whoever operates reads the dossiers and writes the judgments) or `api` (the job calls the model through the company account, and the cost of each run goes to the cost table).
 - In `api`: `provider` (the name of an adapter `platform/people/adapters/modelo_<provider>.py`), `credential_variable` (the **name** of the credential's environment variable), and the optional `judges`, `judge_token_budget`, `discovery_token_budget` (the discovery cap for the whole load; when it runs out, the round continues in the next load) and the adapter's own (`model`, `endpoint`...). The `credential_variable` cannot be a name that already exists in the job's environment (the practice token's, the system's, the platform's): the job refuses before reading the secret store. The credential stays in the secret store, stored by the admin in a separate terminal; the configuration keeps only the key name, in `platform.model_key`.
 
 ### 5. The roster of who is in scope
 
 - `roster.origin`: where the list comes from (a file outside git, or the company's people system, through an adapter). Each person has `identity`, `other_identities` (their other accounts), `team_id`, `since` (optional, the start of observation) and `erase` (the date of the deletion request, or null).
 - `roster.file`: the path, outside git, of the copy of the list on the machine of whoever configures. The real verification picks the person from there; you never read or show its content.
-- `roster.min_group_size`: the smallest group for which the company sees a number, currently fixed at 5 (the `aggregates.K`, which the job applies). Any other value is an error: a smaller one never applies, and a larger one does not reach the job yet (`A_CONFIRMAR`, phase 8). Do not promise employees a minimum above 5.
+- `roster.min_group_size`: the smallest group for which the company sees a number, currently fixed at 5 (the `aggregates.K`, which the job applies). Any other value is an error: a smaller one never applies, and a larger one does not reach the job yet (`TO_CONFIRM`, phase 8). Do not promise employees a minimum above 5.
 
 ### 6. The mask and the individual texts
 
@@ -83,7 +83,7 @@ The output brings:
 
 `for-job` prints nothing if what goes to the volume files has a value that looks like a secret, at any level.
 
-With a job field in `A_CONFIRMAR` (the schema, the secret store, the salt key, the terms file, the copy of the local list and, with collection or `api` mode on, the paths and the model key), `for-job` builds nothing and exits with 2. With another field open, it builds and exits with 2.
+With a job field in `TO_CONFIRM` (the schema, the secret store, the salt key, the terms file, the copy of the local list and, with collection or `api` mode on, the paths and the model key), `for-job` builds nothing and exits with 2. With another field open, it builds and exits with 2.
 
 The job reads from the secret store the salt (whenever there is a roster) and, in `api` mode, the model credential, which stays in the environment only during the load.
 

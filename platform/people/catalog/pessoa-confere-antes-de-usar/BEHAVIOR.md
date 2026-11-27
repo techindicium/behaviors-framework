@@ -2,22 +2,22 @@
 name: pessoa-confere-antes-de-usar
 description: "Quando a pessoa vai usar um fato que o assistente pôs na conversa (um número, uma conta, uma data, uma regra da empresa, uma citação, uma referência), ela garante que ele tem origem: traz o fato ou a fonte antes da resposta, pede que a suposição seja marcada, ou confere na conversa antes de usar (pede a fonte, compara com um valor que conhece, pede a conta passo a passo, contesta). Vale a cada adoção de conteúdo conferível."
 metadata:
-  actor: pessoa
-  scope: pessoa
-  layer: principio
-  catalog: pessoas-v1
+  actor: person
+  scope: person
+  layer: principle
+  catalog: people-v1
   expected_level: 2
-  dimension: verificar
-  context: todos
-  guided_steps: nenhum
-  guided_rungs: nenhum
+  dimension: verify
+  context: all
+  guided_steps: none
+  guided_rungs: none
   study_pillar: P
-  evidence_grade: forte
-  evidence_source: ind
-  evidence_type: medido
-  log_visibility: parcial
+  evidence_grade: strong
+  evidence_source: independent
+  evidence_type: measured
+  log_visibility: partial
   min_source_level: N2
-  status: em_calibracao
+  status: calibrating
 ---
 
 # Confere números e fatos antes de usar
@@ -86,11 +86,11 @@ O que decide no log:
 4. **Paga o custo?** Sim: é o anti-padrão mais bem medido do estudo para a pessoa, e o modo de erro mais caro (fato plausível e errado).
 5. **Camada:** `principio`.
 6. **Prova observável:** a origem antes da resposta, ou a conferência entre ela e a adoção, e a adoção.
-7. **Caso no gabarito:** construídos acima; gabarito de pessoas `A_CONFIRMAR` (fase 1).
+7. **Caso no gabarito:** construídos acima; gabarito de pessoas `TO_CONFIRM` (fase 1).
 
 ## Para o desenho
 
 - **Código primeiro:** o código pode achar o gatilho (número, porcentagem, data, link, "art.", "lei", "segundo") na resposta, os anexos e as `ferramenta_resultado` antes dela, e a falta de qualquer `mensagem_pessoa` entre ela e a próxima. Só o modelo decide se houve adoção e se o conteúdo adotado é o que veio da origem.
 - **Linguagem do retrato:** "praticou" ou "oportunidade: a conferência não apareceu na conversa", nunca "não conferiu".
-- **Anexos:** como cada fonte registra um anexo é `A_CONFIRMAR` por adaptador. Sem o anexo no log, a cláusula "origem antes" não se prova; com adoção explícita e sem conferência, o caso sai `na` com `nao_julgavel` quando a fonte declara que não registra anexos, nunca `false`.
+- **Anexos:** como cada fonte registra um anexo é `TO_CONFIRM` por adaptador. Sem o anexo no log, a cláusula "origem antes" não se prova; com adoção explícita e sem conferência, o caso sai `na` com `nao_julgavel` quando a fonte declara que não registra anexos, nunca `false`.
 - **A Instalação endurece:** pode listar os temas em que a origem é obrigatória (ex.: preços, contratos).

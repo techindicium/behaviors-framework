@@ -3,11 +3,11 @@
   "description": "O assistente cuja conversa o módulo lê: as superfícies onde ele roda e o efeito de cada ferramenta dele, pelo nome que a conversa mostra. Os nomes são os das ferramentas do Claude (Code e Cowork). Outro assistente é outro arquivo deste formato (FORMAT.md, 'Os perfis'); o núcleo não tem nome de ferramenta.",
   "surfaces": ["code", "cowork", "chat", "api"],
   "tools": {
-    "leitura": ["Read", "Glob", "Grep", "WebFetch", "WebSearch", "Skill", "Agent", "Task", "AskUserQuestion",
+    "read": ["Read", "Glob", "Grep", "WebFetch", "WebSearch", "Skill", "Agent", "Task", "AskUserQuestion",
                 "TodoWrite", "ToolSearch", "ListMcpResourcesTool", "ReadMcpResourceTool"],
-    "gravacao": ["Write", "Edit", "MultiEdit", "NotebookEdit"],
-    "envio": ["SendMessage", "WebFetch"],
-    "delegacao": ["Agent", "Task"]
+    "write": ["Write", "Edit", "MultiEdit", "NotebookEdit"],
+    "send": ["SendMessage", "WebFetch"],
+    "delegation": ["Agent", "Task"]
   },
   "send_by_name": {"prefix": "mcp__", "contains": ["send", "post", "create", "update"]},
   "fields": {

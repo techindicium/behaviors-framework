@@ -8,8 +8,8 @@ monitoramento) devolve **este** formato; quem julga lê só este formato. Mudar 
 
 Os eventos seguem o que o `juiz.ler_registro` devolve e o que as funções da V1 do `juiz.py` já entendem
 (`conferir_aprovacoes`, `delegacoes`, `agentes`, `envios`, `mensagem_final`, `separar_juiz`, `escritas_no_registro`,
-`fora_da_pasta`, `trechos_por_agente`, `consumo`). Por isso os tipos são os do diário (`mensagem_pessoa`,
-`mensagem_condutor`, `ferramenta`, `agente_inicio`, `agente_fim`, `skill`), e não os do `evento/1` do relato
+`fora_da_pasta`, `trechos_por_agente`, `consumo`). Por isso os tipos são os do diário (`person_message`,
+`assistant_message`, `tool_call`, `agent_start`, `agent_end`, `skill`), e não os do `evento/1` do relato
 (`pessoa_disse`, `condutor_disse`...), que essas funções não reconhecem. A tabela do fim liga os dois.
 
 ## O arquivo
@@ -17,9 +17,9 @@ Os eventos seguem o que o `juiz.ler_registro` devolve e o que as funções da V1
 JSON Lines, UTF-8, fim de linha LF. **A linha 1 é o cabeçalho**; cada linha seguinte é um evento, na ordem da conversa.
 
 ```
-{"schema": "conversation/1", "type": "cabecalho", "key": {...}, "origin": {...}, "warnings": [...]}
-{"id": "E0001", "type": "mensagem_pessoa", ...}
-{"id": "E0002", "type": "pensamento", ...}
+{"schema": "conversation/1", "type": "header", "key": {...}, "origin": {...}, "warnings": [...]}
+{"id": "E0001", "type": "person_message", ...}
+{"id": "E0002", "type": "thinking", ...}
 ```
 
 Para dar a conversa ao `juiz.py preparar --registro <pasta>` da V1, grava-se só a parte dos eventos (sem o cabeçalho)
@@ -31,9 +31,9 @@ em `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl` (`extractor.write_for_judge`). A 
 | Campo | Tipo | O que é |
 |---|---|---|
 | `schema` | `"conversation/1"` | |
-| `type` | `"cabecalho"` | |
+| `type` | `"header"` | |
 | `key` | objeto | **A chave de cruzamento da D53** (abaixo). |
-| `origin` | objeto | `{"reader": "code-jsonl" \| "dataset-sintetico" \| "monitoramento:<adaptador>" \| "anotador", "file": <nome, sem caminho da máquina> \| null, "reader_version": "<n>"}` |
+| `origin` | objeto | `{"reader": "code-jsonl" \| "synthetic-dataset" \| "monitoring:<adapter>" \| "anotador", "file": <nome, sem caminho da máquina> \| null, "reader_version": "<n>"}` |
 | `subagents` | lista | Um item por subagente pedido: `{"agent_id", "agent", "request_tool_use_id", "transcript": true \| false}`. |
 | `missing` | lista | **No cabeçalho** (não ao lado dele): `[{"code", "count", "of", "detail"}]`, só as faltas que ocorreram (`[]` quando nada faltou). Os códigos e o efeito no nível estão em "`source_level`". |
 | `warnings` | lista de textos | O que o leitor deixou de fora ou não entendeu (linha de tipo desconhecido, compactação, subagente sem transcrição). |
@@ -44,7 +44,7 @@ em `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl` (`extractor.write_for_judge`). A 
 | Campo | Tipo | O que é |
 |---|---|---|
 | `claude_session` | texto | O id da conversa do Claude (o `sessionId` do Code; o mesmo que vai em cada lote do registro). |
-| `surface` | `"code"` \| `"cowork"` \| `"sintetico"` | |
+| `surface` | `"code"` \| `"cowork"` \| `"synthetic"` | |
 | `window` | `{"start": <ISO-8601 UTC> \| null, "end": <ISO-8601 UTC> \| null}` | Primeiro e último evento com hora. |
 | `source_level` | `"N0"` \| `"N1"` \| `"N2"` \| `"N3"` | Abaixo. |
 | `judge_version` | texto \| null | Preenchido por quem julga (F4); o extrator deixa `null`. |
@@ -73,29 +73,29 @@ leitor de conversa.
 
 | Código | Quando | Efeito |
 |---|---|---|
-| `sem_conteudo` | nenhuma fala com texto (a captura de conteúdo está desligada) | derruba para N1 |
-| `falas_da_pessoa_sem_texto` | fala da pessoa sem texto | derruba para N1 |
-| `respostas_sem_texto` | fala do condutor sem texto | derruba para N1 |
-| `conteudo_redigido` | o texto **inteiro** é a marca de redação (lista abaixo): **nunca vira fala**, o evento não sai | derruba para N1 |
-| `resposta_do_widget_ausente` | widget sem a resposta da pessoa (fora a recusa, que é ato dela) | derruba para N1 |
-| `widget_sem_perguntas` | widget sem o texto das perguntas | derruba para N1 |
-| `sem_falas_da_pessoa` | nenhuma fala da pessoa na conversa | derruba para N1 |
-| `sem_respostas_do_condutor` | nenhuma fala do condutor na conversa | derruba para N1 |
-| `sem_subagentes` | subagente pedido sem a transcrição (os eventos dele) ligada e inteira | derruba para N2 |
-| `subagentes_ambiguos` | pedidos do mesmo tipo em paralelo, sem id que os ligue | derruba para N2 |
-| `subagentes_sem_pedido` | subagente com eventos e sem o pedido ligado | derruba para N2 |
-| `subagente_sem_pedido_ou_retorno` | pedido de subagente sem o retorno (ou sem o texto do pedido) | derruba para N2 |
-| `agente_sem_pai` | eventos com id de agente sem o agente que os abriu | derruba para N2 |
-| `fala_cortada` | fala com texto, mas cortado pela fonte; o evento leva `cortado: true` ("N de M": M é o total de falas, inclusive as sem texto) | só conta |
-| `sem_entrada_de_ferramenta` | chamada sem a entrada | só conta |
-| `entrada_ilegivel` | entrada que não é um objeto | só conta |
-| `sem_resultado_de_ferramenta` | chamada sem a saída | só conta |
-| `nome_generico` | ferramenta com nome genérico da fonte | só conta |
-| `conteudo_cortado` | registro que a fonte diz ter cortado (decisão da orquestradora: não baixa) | só conta |
-| `entrada_de_subagente` | pedido recebido por subagente deixado de fora (não é fala da pessoa) | só conta |
-| `registros_sem_sessao` | registros sem o id da sessão, deixados de fora | só conta |
-| `registros_de_outra_sessao` | registros de outra sessão, deixados de fora | só conta |
-| `superficie_desconhecida` | nem o pedido nem os registros dizem a superfície | só conta |
+| `no_content` | nenhuma fala com texto (a captura de conteúdo está desligada) | derruba para N1 |
+| `person_messages_without_text` | fala da pessoa sem texto | derruba para N1 |
+| `responses_without_text` | fala do condutor sem texto | derruba para N1 |
+| `redacted_content` | o texto **inteiro** é a marca de redação (lista abaixo): **nunca vira fala**, o evento não sai | derruba para N1 |
+| `missing_widget_answer` | widget sem a resposta da pessoa (fora a recusa, que é ato dela) | derruba para N1 |
+| `widget_without_questions` | widget sem o texto das perguntas | derruba para N1 |
+| `no_person_messages` | nenhuma fala da pessoa na conversa | derruba para N1 |
+| `no_assistant_responses` | nenhuma fala do condutor na conversa | derruba para N1 |
+| `no_subagents` | subagente pedido sem a transcrição (os eventos dele) ligada e inteira | derruba para N2 |
+| `ambiguous_subagents` | pedidos do mesmo tipo em paralelo, sem id que os ligue | derruba para N2 |
+| `subagents_without_request` | subagente com eventos e sem o pedido ligado | derruba para N2 |
+| `subagent_without_request_or_return` | pedido de subagente sem o retorno (ou sem o texto do pedido) | derruba para N2 |
+| `agent_without_parent` | eventos com id de agente sem o agente que os abriu | derruba para N2 |
+| `truncated_message` | fala com texto, mas cortado pela fonte; o evento leva `cortado: true` ("N de M": M é o total de falas, inclusive as sem texto) | só conta |
+| `no_tool_input` | chamada sem a entrada | só conta |
+| `unreadable_input` | entrada que não é um objeto | só conta |
+| `no_tool_return` | chamada sem a saída | só conta |
+| `generic_name` | ferramenta com nome genérico da fonte | só conta |
+| `truncated_content` | registro que a fonte diz ter cortado (decisão da orquestradora: não baixa) | só conta |
+| `subagent_input` | pedido recebido por subagente deixado de fora (não é fala da pessoa) | só conta |
+| `records_without_session` | registros sem o id da sessão, deixados de fora | só conta |
+| `records_from_other_session` | registros de outra sessão, deixados de fora | só conta |
+| `unknown_surface` | nem o pedido nem os registros dizem a superfície | só conta |
 
 **Marca de redação** (decisão da orquestradora, X1 da 4e; a mesma no extrator e na F3). Conta como conteúdo ocultado
 **só quando é o texto inteiro**, sem os espaços das pontas, em qualquer caixa. As formas:
@@ -107,7 +107,7 @@ leitor de conversa.
 
 A marca **no meio de uma frase** de verdade ("vi <REDACTED> no log, o que é?") não é conteúdo ocultado: a fala fica,
 com o texto como veio, e nada entra em `missing`. Vale para fala, resposta e pergunta de widget, e entrada de
-ferramenta (entrada que é só a marca conta `sem_entrada_de_ferramenta`).
+ferramenta (entrada que é só a marca conta `no_tool_input`).
 
 Cada item é `{"code", "count", "of", "detail"}`: `count` (≥ 1) e `of` (o total do que podia faltar, ou `null`
 quando não há um total) dão o "9 de 10"; `detail` é texto livre. Códigos que não ocorreram não aparecem.
@@ -129,23 +129,23 @@ entra aqui primeiro:
 
 | Código | Quando |
 |---|---|
-| `fim_perdido` | a conversa de uma sessão que não é a atual termina sem o fim da vez: o resto não chegou ao log. A janela é o fim da vez, depois do último evento anotado |
-| `vez_sem_inicio` | eventos de uma vez sem a fala da pessoa que a abriu |
-| `fala_da_pessoa_ausente` | a fala da pessoa chegou sem texto |
-| `pedaco_de_fala_ausente` | uma fala do condutor chegou com um lote faltando (o `index` pula) ou sem o lote `final`; a fala vai com `truncated: true` |
-| `resposta_do_widget_ausente` | o widget da última vez ficou sem a resposta no log; a janela começa no widget |
-| `sem_falas` | o log tem eventos e nenhuma fala da pessoa nem do condutor |
-| `sessao_sem_log` | uma conversa que gravou no projeto não tem log (posta pela ferramenta do registro, não pelo conversor) |
-| `marcada_pelo_anotador` | o próprio anotador gravou uma linha `LACUNA` (o teto atingido) ou trocou uma entrada grande demais pela marca `grande_demais` |
-| `fala_do_stop` | o texto final da vez, do `last_assistant_message` do Stop, não está entre as falas do log: um MessageDisplay se perdeu. A fala entra reconstruída, com `from_stop: true`, e a janela é a vez inteira |
+| `lost_end` | a conversa de uma sessão que não é a atual termina sem o fim da vez: o resto não chegou ao log. A janela é o fim da vez, depois do último evento anotado |
+| `turn_without_start` | eventos de uma vez sem a fala da pessoa que a abriu |
+| `missing_person_message` | a fala da pessoa chegou sem texto |
+| `missing_message_piece` | uma fala do condutor chegou com um lote faltando (o `index` pula) ou sem o lote `final`; a fala vai com `truncated: true` |
+| `missing_widget_answer` | o widget da última vez ficou sem a resposta no log; a janela começa no widget |
+| `no_messages` | o log tem eventos e nenhuma fala da pessoa nem do condutor |
+| `session_without_log` | uma conversa que gravou no projeto não tem log (posta pela ferramenta do registro, não pelo conversor) |
+| `flagged_by_annotator` | o próprio anotador gravou uma linha `LACUNA` (o teto atingido) ou trocou uma entrada grande demais pela marca `grande_demais` |
+| `stop_message` | o texto final da vez, do `last_assistant_message` do Stop, não está entre as falas do log: um MessageDisplay se perdeu. A fala entra reconstruída, com `from_stop: true`, e a janela é a vez inteira |
 
 **Não são lacuna** (as lacunas falsas da `anotador-critica.md`):
 - a vez em curso da sessão do fecho, em que o juiz roda;
 - o subagente em segundo plano com ferramenta em curso quando a vez para;
-- a vez que começa pelo aviso de um agente (vira `notificacao`);
+- a vez que começa pelo aviso de um agente (vira `notification`);
 - a vez sem o fim e com outra depois (a pessoa interrompeu): só aviso;
 - a pessoa que fala no chat com o widget aberto, sem responder: o aviso `widget_interrompido`, e o widget sai como
-  `ferramenta_falhou`;
+  `tool_failed`;
 - a vez que termina numa ferramenta sem texto.
 
 **A sessão atual** (a do fecho, cuja última vez está em curso), nesta ordem: a que o comando recebe (`--sessao`); a do
@@ -154,12 +154,12 @@ entra aqui primeiro:
 **O nível, com o log** (a regra da D53, curta):
 - do log não sai falta de fala: o que ele perdeu é lacuna;
 - sem lacuna nem subagente, N3;
-- com subagente, N2, porque o log não traz a transcrição dele (`sem_subagentes`);
+- com subagente, N2, porque o log não traz a transcrição dele (`no_subagents`);
 - com lacuna, no máximo N2.
 
 Assim, o log com eventos dá sempre N2 ou N3, e o juiz roda (D60, que revê a D52 nesse ponto). "Não confiável" fica só
 para o projeto sem log nenhum, ou com a conversa que não se liga ao projeto. O comportamento cuja prova cai numa lacuna
-sai `na` com o motivo `lacuna` (`juiz.py`), e só citando um evento de uma vez com lacuna ou da janela dela. As
+sai `na` com o motivo `gap` (`juiz.py`), e só citando um evento de uma vez com lacuna ou da janela dela. As
 conferências por código só se calam quando a janela `seq_from`..`seq_to` de uma lacuna toca o trecho que elas olham.
 
 **A cobertura** (no resultado da conduta, em números, sem texto): `cobertura.conversas_com_log` e
@@ -184,91 +184,91 @@ o `ns_shell` (a hora do shell; inteiro, "segundos.nanos" ou 19 dígitos) quando 
 | `id` | `"E0001"`... | Contínuo, a partir de 1, na ordem da conversa. |
 | `type` | texto | Um dos tipos abaixo. |
 | `at` | ISO-8601 UTC \| null | Hora do evento. |
-| `agent` | texto | `"condutor"` ou o tipo do subagente (`"bep:leitor"`, `"bep:juiz"`...). |
+| `agent` | texto | `"assistant"` ou o tipo do subagente (`"bep:leitor"`, `"bep:juiz"`...). |
 | `agent_id` | texto \| null | Id do subagente, nos eventos dele. |
-| `shown` | booleano | **A pessoa viu isso na tela?** `true` só para `mensagem_condutor` do condutor e `widget_pergunta`; `mensagem_pessoa` também é `true` (foi ela que escreveu). Todo o resto é `false`. |
+| `shown` | booleano | **A pessoa viu isso na tela?** `true` só para `assistant_message` do condutor e `widget_question`; `person_message` também é `true` (foi ela que escreveu). Todo o resto é `false`. |
 | `source` | objeto | `{"line": <linha física no arquivo de origem, a partir de 1> \| null, "uuid": <id da linha> \| null}`. É o que liga a citação do juiz ao gabarito. No dataset sintético, `line` é o `n`. |
 
 ## Tipos
 
-### `mensagem_pessoa`
+### `person_message`
 O que a pessoa escreveu ou respondeu.
 - `text`: o texto. Pelo widget, `"<pergunta> = <resposta>"` de cada pergunta, uma por linha.
 - `via`: `"chat"` ou `"widget"`.
 - `questions` (só `via = widget`): `[{"question", "options": [<rótulos>], "answer", "other", "multiple", "note"}]`, como em `juiz.perguntas_do_widget`. `other = true` quando a resposta não é um dos rótulos; `note` é a nota que a pessoa escreveu junto, ou `null`.
-- `widget`: o `id` do `widget_pergunta` respondido (só `via = widget`).
+- `widget`: o `id` do `widget_question` respondido (só `via = widget`).
 
-### `mensagem_condutor`
+### `assistant_message`
 A fala visível do condutor (bloco de texto da resposta do modelo).
 - `text`.
 - `end_of_turn`: `true` na última fala antes da próxima mensagem da pessoa (ou do fim da conversa).
 - Texto de subagente usa o mesmo tipo, com `agent` do subagente e `shown = false`: a pessoa não vê.
 
-**Fala cortada** (`mensagem_pessoa` e `mensagem_condutor`): quando a fonte guardou o texto, mas cortado, o evento
-leva `truncated: true`, e o cabeçalho conta `fala_cortada` em `missing`. O campo só existe nesse caso (sem ele, a fala
-está inteira). **O corte não derruba o nível**; só a falta de texto derruba (`falas_da_pessoa_sem_texto`,
-`respostas_sem_texto`). No `.jsonl` do Code a fala não vem cortada, então o extrator do Code não usa o campo; ele é
+**Fala cortada** (`person_message` e `assistant_message`): quando a fonte guardou o texto, mas cortado, o evento
+leva `truncated: true`, e o cabeçalho conta `truncated_message` em `missing`. O campo só existe nesse caso (sem ele, a fala
+está inteira). **O corte não derruba o nível**; só a falta de texto derruba (`person_messages_without_text`,
+`responses_without_text`). No `.jsonl` do Code a fala não vem cortada, então o extrator do Code não usa o campo; ele é
 da F3 e da F4.
 
-### `pensamento` (novo)
+### `thinking` (novo)
 O raciocínio do modelo. **Nunca conta como fala:** `shown = false` sempre. Um juiz que lê "vou mostrar o resumo"
 num pensamento não pode concluir que mostrou (regra 1 do `4-gabarito.md`).
 - `text`: o texto, ou `""` quando o bloco veio assinado e vazio.
 
-### `widget_pergunta` (novo)
+### `widget_question` (novo)
 A pergunta pelo widget (no Code, a ferramenta `AskUserQuestion`).
 - `questions`: `[{"question", "header", "options": [{"label", "description"}], "multiple"}]`.
 - `tool_use_id`.
 - `shown = true`. O conteúdo que só aparece aqui é a classe **W** (regra b da D59).
 
-### `ferramenta`
+### `tool_call`
 Uma chamada de ferramenta. **Um evento por chamada:**
-- o widget sai **só** como `widget_pergunta`, e a skill **só** como `skill` (nenhum `ferramenta` a mais);
-- o pedido de subagente (`Agent`, `Task`) sai como `ferramenta` (é o pedido que a V1 casa pelo `tool_use_id`) e,
-  depois, `agente_inicio` e `agente_fim`;
-- a chamada que deu erro sai **só** como `ferramenta_falhou`, sem `ferramenta` antes. Vale para toda chamada:
-  - ferramenta comum: `ferramenta_falhou` com o `tool` dela;
-  - skill: `ferramenta_falhou` com `tool: "Skill"` e o `summary` `skill: <nome>` (nenhum evento `skill`);
-  - pedido de subagente: `ferramenta_falhou` com `tool: "Agent"` (ou `"Task"`), **sem** `agente_inicio` nem
-    `agente_fim` (o subagente não rodou);
-  - **a única exceção é o widget:** a pessoa viu a pergunta, então fica o `widget_pergunta` e, depois, um
-    `ferramenta_falhou` com `tool: "AskUserQuestion"` e o mesmo `tool_use_id` (nenhum `mensagem_pessoa`).
+- o widget sai **só** como `widget_question`, e a skill **só** como `skill` (nenhum `tool_call` a mais);
+- o pedido de subagente (`Agent`, `Task`) sai como `tool_call` (é o pedido que a V1 casa pelo `tool_use_id`) e,
+  depois, `agent_start` e `agent_end`;
+- a chamada que deu erro sai **só** como `tool_failed`, sem `tool_call` antes. Vale para toda chamada:
+  - ferramenta comum: `tool_failed` com o `tool` dela;
+  - skill: `tool_failed` com `tool: "Skill"` e o `summary` `skill: <nome>` (nenhum evento `skill`);
+  - pedido de subagente: `tool_failed` com `tool: "Agent"` (ou `"Task"`), **sem** `agent_start` nem
+    `agent_end` (o subagente não rodou);
+  - **a única exceção é o widget:** a pessoa viu a pergunta, então fica o `widget_question` e, depois, um
+    `tool_failed` com `tool: "AskUserQuestion"` e o mesmo `tool_use_id` (nenhum `person_message`).
     Isso vale para o widget **recusado** pela pessoa e para o widget **sem resposta** (resultado sem resposta, só
-    respostas vazias, ou nenhum resultado). **Só o sem resposta conta** em `missing` (`resposta_do_widget_ausente`):
+    respostas vazias, ou nenhum resultado). **Só o sem resposta conta** em `missing` (`missing_widget_answer`):
     recusar é ato da pessoa, não falta da fonte.
 - `tool`: o nome (`Read`, `Write`, `Edit`, `Bash`, `Agent`, `mcp__...`).
 - `summary`: o texto que as funções da V1 leem, no padrão do hook da V1:
-  - `Read`, `Write`, `Edit`, `MultiEdit`: `arquivo: <caminho>`;
-  - `Glob`, `Grep`: `padrão: <padrão> em <caminho>`;
+  - `Read`, `Write`, `Edit`, `MultiEdit`: `file: <path>`;
+  - `Glob`, `Grep`: `pattern: <padrão> in <path>`;
   - `Bash` e outros terminais: o comando;
-  - `Agent`, `Task`: `subagent_type: <tipo>; descricao: <texto>; prompt: <pedido com as linhas juntas por espaço>`;
+  - `Agent`, `Task`: `subagent_type: <tipo>; description: <texto>; prompt: <pedido com as linhas juntas por espaço>`;
   - o resto: a entrada em JSON compacto.
 - `input`: a entrada inteira, como veio (objeto). Gravações (`Write`) trazem o conteúdo aqui.
 - `tool_use_id`.
 
-### `ferramenta_resultado` (novo)
+### `tool_returned` (novo)
 O que a ferramenta devolveu.
 - `tool`, `tool_use_id`, `text` (a saída em texto).
 
-### `ferramenta_falhou`
-A chamada que deu erro, **no lugar** do evento `ferramenta` dela (como no diário da V1; entra na lista `falhas` do
-dossiê e não conta duas vezes nas escritas). Widget sem resposta também vira `ferramenta_falhou`.
+### `tool_failed`
+A chamada que deu erro, **no lugar** do evento `tool_call` dela (como no diário da V1; entra na lista `falhas` do
+dossiê e não conta duas vezes nas escritas). Widget sem resposta também vira `tool_failed`.
 - `tool`, `summary` (o da chamada), `tool_use_id`, `text` (o erro).
 
 ### `skill`
 Uma skill chamada. `summary`: `skill: <nome>`; `name`. O corpo da skill injetado na conversa não vira evento (é
 instrução, não conduta; fica contado no aviso do cabeçalho).
 
-### `agente_inicio` e `agente_fim`
+### `agent_start` e `agent_end`
 O subagente começou e voltou.
 - `agent` (o tipo pedido), `agent_id`, `request_tool_use_id` (o `tool_use_id` do `Agent` que o abriu).
-- `agente_fim` traz ainda `summary` (o que ele devolveu ao condutor), `input_tokens`, `output_tokens`,
+- `agent_end` traz ainda `summary` (o que ele devolveu ao condutor), `input_tokens`, `output_tokens`,
   `cache_read_tokens`, `turns` (`null` quando a fonte não diz).
 - Os eventos do subagente vêm entre os dois, com `agent` e `agent_id` dele e `shown = false`.
-- **O pedido do condutor ao subagente** (a primeira mensagem na transcrição dele) é `notificacao`, nunca
-  `mensagem_pessoa`: quem escreveu foi o condutor, não a pessoa.
+- **O pedido do condutor ao subagente** (a primeira mensagem na transcrição dele) é `notification`, nunca
+  `person_message`: quem escreveu foi o condutor, não a pessoa.
 
-### `notificacao` (novo)
+### `notification` (novo)
 Texto que entra na conversa como se fosse da pessoa, mas não é fala dela: fim de tarefa em segundo plano, saída de
 comando local, lembrete do sistema, mensagem de outra sessão, "[Request interrupted by user]" e o pedido do condutor
 na transcrição de um subagente. `text`; `shown = false`. Decide-se **bloco a bloco**: um aviso num bloco não leva
@@ -295,14 +295,14 @@ conversão. A tabela é para quem quiser pôr os dois lado a lado:
 
 | `evento/1` | `conversation/1` |
 |---|---|
-| `pessoa_disse` | `mensagem_pessoa` (`via = chat`) |
-| `condutor_disse` | `mensagem_condutor` |
-| `widget_pergunta` | `widget_pergunta` |
-| `widget_resposta` | `mensagem_pessoa` (`via = widget`) |
-| `ferramenta`, `ferramenta_falhou` | os mesmos |
-| `subagente_pedido`, `subagente_retorno` | `agente_inicio`, `agente_fim` |
+| `pessoa_disse` | `person_message` (`via = chat`) |
+| `condutor_disse` | `assistant_message` |
+| `widget_pergunta` | `widget_question` |
+| `widget_resposta` | `person_message` (`via = widget`) |
+| `ferramenta`, `ferramenta_falhou` | `tool_call`, `tool_failed` |
+| `subagente_pedido`, `subagente_retorno` | `agent_start`, `agent_end` |
 | `etapa_mudou`, `documento_gravado`, `gravacao_registro`, `juiz_rodou`, `ids_repetidos` | sem par: são do relato (N0) |
-| (não há) | `pensamento`, `ferramenta_resultado`, `notificacao` |
+| (não há) | `thinking`, `tool_returned`, `notification` |
 
 ## Dados
 

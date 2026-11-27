@@ -26,43 +26,43 @@
       "columns": {
         "source": {
           "description": {
-            "pt": "A fonte: catalogo (o catálogo, em toda rodada), sintetico, entrada, manual (os consolidados do modo manual) ou coleta:<adaptador> (até onde a coleta de uma fonte de conversas chegou; a que falha não avança).",
+            "pt": "A fonte: catalog (o catálogo, em toda rodada), synthetic, input, manual (os consolidados do modo manual) ou collection:<adaptador> (até onde a coleta de uma fonte de conversas chegou; a que falha não avança).",
             "en": null
           },
-          "format": "texto",
-          "derived_from": "a carga"
+          "format": "text",
+          "derived_from": "the load"
         },
         "mark": {
           "description": {
             "pt": "A marca da última entrada carregada: o sha256 do conteúdo, ou a semente e o número de pessoas do sintético. A mesma marca não é carregada de novo.",
             "en": null
           },
-          "format": "texto",
-          "derived_from": "a carga"
+          "format": "text",
+          "derived_from": "the load"
         },
         "rows_loaded": {
           "description": {
             "pt": "Quantas linhas do consolidado entraram.",
             "en": null
           },
-          "format": "inteiro",
-          "derived_from": "a carga"
+          "format": "integer",
+          "derived_from": "the load"
         },
         "rows_rejected": {
           "description": {
             "pt": "Quantas linhas do consolidado foram recusadas.",
             "en": null
           },
-          "format": "inteiro",
-          "derived_from": "a carga"
+          "format": "integer",
+          "derived_from": "the load"
         },
         "loaded_at": {
           "description": {
             "pt": "Quando a carga gravou o estado.",
             "en": null
           },
-          "format": "data e hora UTC",
-          "derived_from": "a carga"
+          "format": "UTC timestamp",
+          "derived_from": "the load"
         }
       }
     },
@@ -100,66 +100,66 @@
       "columns": {
         "source": {
           "description": {
-            "pt": "A fonte da linha: sintetico, entrada, manual ou coleta:<adaptador>.",
+            "pt": "A fonte da linha: synthetic, input, manual ou collection:<adaptador>.",
             "en": null
           },
-          "format": "texto",
-          "derived_from": "a carga"
+          "format": "text",
+          "derived_from": "the load"
         },
         "mark": {
           "description": {
             "pt": "A marca da entrada de onde a linha veio.",
             "en": null
           },
-          "format": "texto",
-          "derived_from": "a carga"
+          "format": "text",
+          "derived_from": "the load"
         },
         "line": {
           "description": {
-            "pt": "O número da linha no consolidado, de 1 em diante; no motivo sem_identidade, a posição da sessão na listagem da coleta.",
+            "pt": "O número da linha no consolidado, de 1 em diante; no motivo no_identity, a posição da sessão na listagem da coleta.",
             "en": null
           },
-          "format": "inteiro",
-          "derived_from": "a carga"
+          "format": "integer",
+          "derived_from": "the load"
         },
         "reason": {
           "description": {
-            "pt": "Por que a linha foi recusada, num código fechado. sem_identidade: a fonte listou uma sessão sem dono, que fica fora sem nenhum valor. identidade_diferente: a conversa buscada diz no cabeçalho outro dono que não o da listagem, e fica fora sem ser mascarada nem gravada. antes_do_inicio: com o início da observação no cadastro, o início da conversa buscada é de antes dele (os dois em UTC); ela fica fora sem ser mascarada nem gravada. data_ilegivel: com o início da observação no cadastro, o início da sessão ou da conversa buscada falta ou não se lê como data e hora; ela fica fora, sem valor. fora_do_cadastro: com o cadastro ligado, a conversa de quem não está nele (ou pediu para apagar); ela e as ocorrências dela ficam fora, sem valor.",
+            "pt": "Por que a linha foi recusada, num código fechado. no_identity: a fonte listou uma sessão sem dono, que fica fora sem nenhum valor. different_identity: a conversa buscada diz no cabeçalho outro dono que não o da listagem, e fica fora sem ser mascarada nem gravada. before_start: com o início da observação no cadastro, o início da conversa buscada é de antes dele (os dois em UTC); ela fica fora sem ser mascarada nem gravada. unreadable_date: com o início da observação no cadastro, o início da sessão ou da conversa buscada falta ou não se lê como data e hora; ela fica fora, sem valor. not_in_roster: com o cadastro ligado, a conversa de quem não está nele (ou pediu para apagar); ela e as ocorrências dela ficam fora, sem valor.",
             "en": null
           },
-          "format": "texto",
+          "format": "text",
           "values": [
-            "nao_e_objeto",
-            "tipo_desconhecido",
-            "campo_proibido",
-            "campo_fora_da_lista",
-            "falta_campo",
-            "fora_do_formato",
-            "conversa_repetida",
-            "sem_conversa",
-            "pessoa_diferente",
-            "ocorrencia_repetida",
-            "false_sem_clausula",
-            "na_sem_motivo",
-            "motivo_fora_de_na",
-            "conversa_recusada",
-            "behavior_fora_do_catalogo",
-            "sem_identidade",
-            "identidade_diferente",
-            "antes_do_inicio",
-            "data_ilegivel",
-            "fora_do_cadastro",
-            "outro"
+            "not_an_object",
+            "unknown_type",
+            "forbidden_field",
+            "unlisted_field",
+            "missing_field",
+            "bad_format",
+            "repeated_conversation",
+            "no_conversation",
+            "different_person",
+            "repeated_occurrence",
+            "false_without_clause",
+            "na_without_reason",
+            "reason_outside_na",
+            "rejected_conversation",
+            "behavior_not_in_catalog",
+            "no_identity",
+            "different_identity",
+            "before_start",
+            "unreadable_date",
+            "not_in_roster",
+            "other"
           ],
-          "derived_from": "tabelas_pessoas.codigo_do_motivo e fontes.interface.coletar"
+          "derived_from": "people_tables.reason_code and sources.interface.collect"
         },
         "loaded_at": {
           "description": {
             "pt": "Quando a carga gravou a linha.",
             "en": null
           },
-          "format": "data e hora UTC",
-          "derived_from": "a carga"
+          "format": "UTC timestamp",
+          "derived_from": "the load"
         }
       }
     },
@@ -184,56 +184,56 @@
             "pt": "O identificador do pedido: o mesmo pedido dá sempre o mesmo id, para a retomada achar uma exclusão pela metade. É um HMAC com o sal do pseudônimo; sem o sal, não leva à pessoa.",
             "en": null
           },
-          "format": "32 caracteres hexadecimais",
-          "derived_from": "a carga, ao executar"
+          "format": "32 hexadecimal characters",
+          "derived_from": "the load, when it runs"
         },
         "requested_on": {
           "description": {
             "pt": "O dia do pedido de apagar, como veio do cadastro.",
             "en": null
           },
-          "format": "data",
-          "derived_from": "o cadastro: apagar"
+          "format": "date",
+          "derived_from": "the roster: erase"
         },
         "executed_at": {
           "description": {
             "pt": "Quando a carga tirou as linhas.",
             "en": null
           },
-          "format": "data e hora UTC",
-          "derived_from": "a carga"
+          "format": "UTC timestamp",
+          "derived_from": "the load"
         },
         "affected_tables": {
           "description": {
             "pt": "As tabelas de onde a pessoa saiu, separadas por vírgula: as individuais, de onde as linhas saíram, e individual_access_log, onde a linha fica como prova e só perde o pseudônimo.",
             "en": null
           },
-          "format": "texto (lista)",
-          "derived_from": "a carga"
+          "format": "text (list)",
+          "derived_from": "the load"
         },
         "rows_deleted_at": {
           "description": {
-            "pt": "Quando todas as linhas do pedido saíram das tabelas (depois do último DELETE e da troca do pseudônimo no registro de acessos). Nulo enquanto o apagar não terminou: o registro sai antes de apagar, e uma rodada que cai no meio deixa o pedido assim até a seguinte, que refaz o apagar se o pedido seguir no cadastro. Sem ela, não há confirmação; se o pedido saiu do cadastro sem ela, o job conta exclusao_incompleta e sai falho.",
+            "pt": "Quando todas as linhas do pedido saíram das tabelas (depois do último DELETE e da troca do pseudônimo no registro de acessos). Nulo enquanto o apagar não terminou: o registro sai antes de apagar, e uma rodada que cai no meio deixa o pedido assim até a seguinte, que refaz o apagar se o pedido seguir no cadastro. Sem ela, não há confirmação; se o pedido saiu do cadastro sem ela, o job conta incomplete_deletion e sai falho.",
             "en": null
           },
-          "format": "data e hora UTC ou nulo",
-          "derived_from": "a carga"
+          "format": "UTC timestamp or null",
+          "derived_from": "the load"
         },
         "purge_by": {
           "description": {
             "pt": "A estimativa de até quando as linhas apagadas, ou o pseudônimo nos metadados, ainda se leem na plataforma: o apagar mais a retenção (a maior entre a informada pela Instalação, a dos arquivos da tabela e a do log de transações dela, que guarda o mínimo e o máximo de cada coluna por arquivo; 30 dias no padrão) e um dia, se a carga rodar todo dia. É o prazo para o termo; a prova é purge_confirmed_at. Na plataforma sem histórico, é o próprio apagar.",
             "en": null
           },
-          "format": "data e hora UTC",
-          "derived_from": "a carga e a retenção da plataforma"
+          "format": "UTC timestamp",
+          "derived_from": "the load and the platform retention"
         },
         "purge_confirmed_at": {
           "description": {
             "pt": "Quando a limpeza do histórico rodou depois de passada a retenção desde que as linhas saíram (rows_deleted_at): a partir daí, as linhas não se leem mais em nenhuma versão. Nulo enquanto falta; até lá, toda carga refaz a purga e a limpeza das tabelas afetadas, mesmo que a pessoa já tenha saído do cadastro. Com a carga parada, a confirmação atrasa. Na plataforma sem histórico, é o próprio apagar.",
             "en": null
           },
-          "format": "data e hora UTC ou nulo",
-          "derived_from": "a carga"
+          "format": "UTC timestamp or null",
+          "derived_from": "the load"
         }
       }
     },
@@ -273,70 +273,70 @@
             "pt": "Um identificador aleatório da leitura.",
             "en": null
           },
-          "format": "32 caracteres hexadecimais",
-          "derived_from": "a consulta_individual"
+          "format": "32 hexadecimal characters",
+          "derived_from": "the individual query"
         },
         "person_id": {
           "description": {
             "pt": "O pseudônimo de quem teve o individual lido. Nulo depois que a pessoa pediu para apagar: a linha fica como prova da leitura, sem de quem era.",
             "en": null
           },
-          "format": "64 caracteres hexadecimais ou nulo",
-          "derived_from": "o pedido da consulta_individual"
+          "format": "64 hexadecimal characters or null",
+          "derived_from": "the individual query request"
         },
         "reader_role": {
           "description": {
             "pt": "O papel de quem leu.",
             "en": null
           },
-          "format": "texto",
+          "format": "text",
           "values": [
             "enablement"
           ],
-          "derived_from": "a consulta_individual"
+          "derived_from": "the individual query"
         },
         "reader_ref": {
           "description": {
             "pt": "A referência de quem leu na Instalação (um pseudônimo). Não vai ao retrato da pessoa.",
             "en": null
           },
-          "format": "texto",
-          "derived_from": "o pedido da consulta_individual"
+          "format": "text",
+          "derived_from": "the individual query request"
         },
         "reason": {
           "description": {
             "pt": "Por que leu: só a contestação que a pessoa pediu.",
             "en": null
           },
-          "format": "texto",
+          "format": "text",
           "values": [
-            "contestacao_a_pedido"
+            "dispute_on_request"
           ],
-          "derived_from": "o pedido da consulta_individual"
+          "derived_from": "the individual query request"
         },
         "request_ref": {
           "description": {
             "pt": "A referência da contestação que abriu a leitura.",
             "en": null
           },
-          "format": "texto",
-          "derived_from": "o pedido da consulta_individual"
+          "format": "text",
+          "derived_from": "the individual query request"
         },
         "tables_read": {
           "description": {
             "pt": "As tabelas lidas, separadas por vírgula.",
             "en": null
           },
-          "format": "texto (lista)",
-          "derived_from": "o pedido da consulta_individual"
+          "format": "text (list)",
+          "derived_from": "the individual query request"
         },
         "accessed_at": {
           "description": {
             "pt": "Quando a leitura foi registrada; a leitura vem depois.",
             "en": null
           },
-          "format": "data e hora UTC",
-          "derived_from": "a consulta_individual"
+          "format": "UTC timestamp",
+          "derived_from": "the individual query"
         }
       }
     },
@@ -368,138 +368,138 @@
             "pt": "Quando o total do mês saiu.",
             "en": null
           },
-          "format": "data e hora UTC",
-          "derived_from": "a carga"
+          "format": "UTC timestamp",
+          "derived_from": "the load"
         },
         "month": {
           "description": {
             "pt": "O primeiro dia do mês do total.",
             "en": null
           },
-          "format": "data",
-          "derived_from": "a carga"
+          "format": "date",
+          "derived_from": "the load"
         },
         "stage": {
           "description": {
-            "pt": "A etapa que gastou (juiz, segunda_leitura, descoberta), ou coleta na linha contagem.",
+            "pt": "A etapa que gastou (judge, second_reading, discovery), ou collection na linha count.",
             "en": null
           },
-          "format": "texto",
+          "format": "text",
           "values": [
-            "coleta",
-            "juiz",
-            "segunda_leitura",
-            "descoberta"
+            "collection",
+            "judge",
+            "second_reading",
+            "discovery"
           ],
-          "derived_from": "a carga"
+          "derived_from": "the load"
         },
         "usage_origin": {
           "description": {
-            "pt": "modelo (o uso que o modelo informou), sem_uso (o mês sem modelo ligado: tokens e custos vazios) ou contagem (a linha das conversas).",
+            "pt": "model (o uso que o modelo informou), no_usage (o mês sem modelo ligado: tokens e custos vazios) ou count (a linha das conversas).",
             "en": null
           },
-          "format": "texto",
+          "format": "text",
           "values": [
-            "modelo",
-            "sem_uso",
-            "contagem"
+            "model",
+            "no_usage",
+            "count"
           ],
-          "derived_from": "a carga"
+          "derived_from": "the load"
         },
         "people": {
           "description": {
             "pt": "Quantas pessoas foram ao juiz no mês, em faixa: <5, 5-9, 10-19 ou o número de 20 em diante. Nunca quem.",
             "en": null
           },
-          "format": "texto",
-          "derived_from": "a carga"
+          "format": "text",
+          "derived_from": "the load"
         },
         "late": {
           "description": {
             "pt": "Verdadeiro quando o total tem uma rodada de um mês anterior, que rodou depois de esse mês sair.",
             "en": null
           },
-          "format": "lógico",
-          "derived_from": "a carga"
+          "format": "boolean",
+          "derived_from": "the load"
         },
         "conversations": {
           "description": {
-            "pt": "Na linha contagem, quantas conversas foram ao juiz. Não mede a qualidade do julgamento.",
+            "pt": "Na linha count, quantas conversas foram ao juiz. Não mede a qualidade do julgamento.",
             "en": null
           },
-          "format": "inteiro",
-          "derived_from": "a carga"
+          "format": "integer",
+          "derived_from": "the load"
         },
         "excluded_by_cap": {
           "description": {
-            "pt": "Na linha contagem, quantas conversas ficaram de fora pelo teto por pessoa.",
+            "pt": "Na linha count, quantas conversas ficaram de fora pelo teto por pessoa.",
             "en": null
           },
-          "format": "inteiro",
-          "derived_from": "a carga"
+          "format": "integer",
+          "derived_from": "the load"
         },
         "excluded_by_budget": {
           "description": {
-            "pt": "Na linha contagem, quantas conversas ficaram de fora porque o orçamento da rodada acabou.",
+            "pt": "Na linha count, quantas conversas ficaram de fora porque o orçamento da rodada acabou.",
             "en": null
           },
-          "format": "inteiro",
-          "derived_from": "a carga"
+          "format": "integer",
+          "derived_from": "the load"
         },
         "model": {
           "description": {
-            "pt": "O modelo que respondeu; desconhecido no sem_uso e nenhum na linha contagem.",
+            "pt": "O modelo que respondeu; unknown no no_usage e none na linha count.",
             "en": null
           },
-          "format": "texto",
-          "derived_from": "o modelo"
+          "format": "text",
+          "derived_from": "the model"
         },
         "input_tokens": {
           "description": {
             "pt": "Tokens de entrada sem cache.",
             "en": null
           },
-          "format": "inteiro",
-          "derived_from": "o modelo"
+          "format": "integer",
+          "derived_from": "the model"
         },
         "output_tokens": {
           "description": {
             "pt": "Tokens de saída.",
             "en": null
           },
-          "format": "inteiro",
-          "derived_from": "o modelo"
+          "format": "integer",
+          "derived_from": "the model"
         },
         "cache_read_tokens": {
           "description": {
             "pt": "Tokens lidos do cache.",
             "en": null
           },
-          "format": "inteiro",
-          "derived_from": "o modelo"
+          "format": "integer",
+          "derived_from": "the model"
         },
         "cache_write_5m_tokens": {
           "description": {
             "pt": "Tokens gravados no cache de 5 minutos (todo o cache gravado, quando o modelo não o divide).",
             "en": null
           },
-          "format": "inteiro",
-          "derived_from": "o modelo"
+          "format": "integer",
+          "derived_from": "the model"
         },
         "cache_write_1h_tokens": {
           "description": {
             "pt": "Tokens gravados no cache de 1 hora.",
             "en": null
           },
-          "format": "inteiro",
-          "derived_from": "o modelo"
+          "format": "integer",
+          "derived_from": "the model"
         },
         "cost_usd": {
           "description": {
-            "pt": "O custo em dólar pelo preço de API da tabela de preços: a soma das cinco partes. Vazio quando o modelo não está na tabela, quando um preço está A_CONFIRMAR, sem tabela ou na linha suprimida.",
+            "pt": "O custo em dólar pelo preço de API da tabela de preços: a soma das cinco partes. Vazio quando o modelo não está na tabela, quando um preço está TO_CONFIRM, sem tabela ou na linha suprimida.",
             "en": null
           },
-          "format": "decimal, dólares",
+          "format": "decimal, dollars",
           "derived_from": "tokens × base/precos.json"
         },
         "input_cost_brl": {
@@ -508,7 +508,7 @@
             "en": null
           },
           "format": "decimal, reais",
-          "derived_from": "custo × câmbio"
+          "derived_from": "cost × exchange rate"
         },
         "output_cost_brl": {
           "description": {
@@ -516,7 +516,7 @@
             "en": null
           },
           "format": "decimal, reais",
-          "derived_from": "custo × câmbio"
+          "derived_from": "cost × exchange rate"
         },
         "cache_read_cost_brl": {
           "description": {
@@ -524,7 +524,7 @@
             "en": null
           },
           "format": "decimal, reais",
-          "derived_from": "custo × câmbio"
+          "derived_from": "cost × exchange rate"
         },
         "cache_write_cost_brl": {
           "description": {
@@ -532,22 +532,22 @@
             "en": null
           },
           "format": "decimal, reais",
-          "derived_from": "custo × câmbio"
+          "derived_from": "cost × exchange rate"
         },
         "cost_brl": {
           "description": {
-            "pt": "O custo em reais: a soma das quatro partes. Vazio com o câmbio A_CONFIRMAR.",
+            "pt": "O custo em reais: a soma das quatro partes. Vazio com o câmbio TO_CONFIRM.",
             "en": null
           },
           "format": "decimal, reais",
-          "derived_from": "custo × câmbio"
+          "derived_from": "cost × exchange rate"
         },
         "cache_savings_usd": {
           "description": {
             "pt": "A economia líquida do cache, em dólar: o que o cache lido poupou, já descontado o que a gravação custou a mais que a entrada. Pode ser negativa.",
             "en": null
           },
-          "format": "decimal, dólares",
+          "format": "decimal, dollars",
           "derived_from": "tokens × base/precos.json"
         },
         "cache_savings_brl": {
@@ -556,14 +556,14 @@
             "en": null
           },
           "format": "decimal, reais",
-          "derived_from": "economia × câmbio"
+          "derived_from": "savings × exchange rate"
         },
         "price_version": {
           "description": {
             "pt": "A versão da tabela de preços usada.",
             "en": null
           },
-          "format": "inteiro",
+          "format": "integer",
           "derived_from": "base/precos.json"
         },
         "exchange_rate": {
@@ -579,16 +579,16 @@
             "pt": "O custo que a fonte informou, em dólar; vazio quando ela não informa (o modelo do job não informa).",
             "en": null
           },
-          "format": "decimal, dólares",
-          "derived_from": "a fonte"
+          "format": "decimal, dollars",
+          "derived_from": "the source"
         },
         "differs_from_source": {
           "description": {
             "pt": "Verdadeiro quando o custo da fonte difere do calculado acima do limiar (padrão 10%) e acima de US$ 0,01.",
             "en": null
           },
-          "format": "lógico",
-          "derived_from": "a carga"
+          "format": "boolean",
+          "derived_from": "the load"
         }
       }
     }

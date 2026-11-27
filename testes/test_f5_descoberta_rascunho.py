@@ -1,6 +1,6 @@
 """Fase 5, decisão 7: a descoberta fala Agent Behavior.
 
-O que se prova: o observador recebe só o modelo VAZIO (a cegueira continua) e devolve rascunhos `status: candidato`;
+O que se prova: o observador recebe só o modelo VAZIO (a cegueira continua) e devolve rascunhos `status: candidate`;
 o rascunho fora do formato não entra e conta em `recusado_por_formato`, sem derrubar os outros padrões; as
 conferências da paráfrase (máscara, termos, cópia) valem no texto inteiro do rascunho; o cético confere e reescreve o
 rascunho; o classificador recebe o rascunho e mantém um consolidado por grupo; o rascunho gravado passa no modo
@@ -31,9 +31,9 @@ EM = "2026-11-20T03:00:00Z"
 
 
 def rascunho(**troca) -> str:
-    """O rascunho inventado do `test_f5_candidato`, como má prática de risco `decisao_sem_verificacao`."""
-    return fc.rascunho(**{"  side: boa_pratica": "  side: ma_pratica",
-                          "  risk_type: nenhum": "  risk_type: decisao_sem_verificacao", **troca})
+    """O rascunho inventado do `test_f5_candidato`, como má prática de risco `unverified_decision`."""
+    return fc.rascunho(**{"  side: good": "  side: risky",
+                          "  risk_type: none": "  risk_type: unverified_decision", **troca})
 
 
 def padrao(texto: str | None = None, ref: str = "E0001", trecho: str = "mande direto") -> dict:
@@ -42,11 +42,11 @@ def padrao(texto: str | None = None, ref: str = "E0001", trecho: str = "mande di
 
 
 def conversa(semente: str = "rasc", quem: int = 1) -> dict:
-    return {**base.conversa(semente, quem, base.eventos(*base.FALAS, assistente=("Pronto.",))), "reason": "sorteio"}
+    return {**base.conversa(semente, quem, base.eventos(*base.FALAS, assistente=("Pronto.",))), "reason": "sample"}
 
 
 def fechar(*padroes, decisoes=None, termos=()):
-    decisoes = decisoes or [{"decision": "mantido", "reason": "ok"} for _ in padroes]
+    decisoes = decisoes or [{"decision": "kept", "reason": "ok"} for _ in padroes]
     return d.close_debate(conversa(), {"patterns": list(padroes)}, {"decisions": decisoes}, termos, SAL)
 
 
@@ -62,7 +62,7 @@ class Cegueira(unittest.TestCase):
 
     def test_o_modelo_vazio_nao_e_um_behavior(self):
         texto = d.empty_template()
-        self.assertIn("status: candidato", texto)
+        self.assertIn("status: candidate", texto)
         self.assertTrue(d.draft_errors(texto))  # os `<...>` ainda estão lá
         for nome in base.NOMES:
             self.assertNotIn(nome.removeprefix("pessoa-"), texto)
@@ -80,7 +80,7 @@ class Formato(unittest.TestCase):
         self.assertEqual((conta["candidates"], conta["rejected_by_format"]), (1, 0))
         (c,) = cands
         self.assertEqual((c["name"], c["side"], c["risk_type"]),
-                         ("pede-a-conta-aberta", "ma_pratica", "decisao_sem_verificacao"))
+                         ("pede-a-conta-aberta", "risky", "unverified_decision"))
         self.assertEqual(c["action"], "adota o total e pede o próximo passo")  # a má prática é o `não`
         self.assertEqual(c["draft"], rascunho())
         self.assertEqual((c["evidence"], c["rationale"]), ("mande direto", "Um total sem conta passa adiante."))
@@ -91,10 +91,10 @@ class Formato(unittest.TestCase):
             "secao": rascunho(**{"## Limites": "## Fronteiras"}),
             "modelo": rascunho(**{"a adoção logo depois do total": "<o que no log mostra isso>"}),
             "ref": rascunho(**{"a adoção logo depois do total": "a adoção no E0002"}),
-            "side": rascunho(**{"  side: ma_pratica": "  side: talvez"}),
-            "risk": rascunho(**{"  risk_type: decisao_sem_verificacao": "  risk_type: outro"}),
-            "origem": rascunho(**{"  origin: descoberta": "  origin: catalogo"}),
-            "estado": rascunho(**{"  status: candidato": "  status: medido"}),
+            "side": rascunho(**{"  side: risky": "  side: talvez"}),
+            "risk": rascunho(**{"  risk_type: unverified_decision": "  risk_type: outro"}),
+            "origem": rascunho(**{"  origin: discovery": "  origin: catalog"}),
+            "estado": rascunho(**{"  status: candidate": "  status: measured"}),
         }
         for caso, texto in casos.items():
             with self.subTest(caso):
@@ -121,7 +121,7 @@ class Formato(unittest.TestCase):
         """Crítica da fase 5: o texto num cabeçalho `## ` a mais ou numa chave de topo a mais passava sem máscara, sem
         termo e sem cópia. Agora o formato o recusa; e, por defesa, as conferências também o leem."""
         termos = d.forbidden_terms(["comercial"])
-        frases = {"termo": "Relatorio do time comercial", "dado": "Relatorio de contato@exemplo.invalid"}
+        frases = {"term": "Relatorio do time comercial", "data": "Relatorio de contato@exemplo.invalid"}
         for motivo, frase in frases.items():
             lugares = {"cabeçalho": {"## Calibração": f"## {frase}\n\n## Calibração"},
                        "chave de topo": {"metadata:\n": f'notas: "{frase}"\nmetadata:\n'}}
@@ -129,7 +129,7 @@ class Formato(unittest.TestCase):
                 with self.subTest(motivo=motivo, lugar=lugar):
                     texto = rascunho(**troca)
                     self.assertTrue(d.draft_errors(texto))
-                    self.assertEqual(d.check_pattern(padrao(texto), conversa()["lines"], termos), "formato")
+                    self.assertEqual(d.check_pattern(padrao(texto), conversa()["lines"], termos), "format")
                     cands, conta = fechar(padrao(texto), termos=termos)
                     self.assertEqual((cands, conta["rejected_by_format"]), ([], 1))
         # a defesa em profundidade: com o formato fora do caminho, as conferências acham o texto do cabeçalho e da chave
@@ -150,21 +150,21 @@ class Formato(unittest.TestCase):
                 self.assertTrue(d.draft_errors(rascunho() + f"\n{secao}\n\nx\n"))
 
     def test_o_valor_de_lista_nao_e_texto_livre(self):
-        """Só o texto livre do frontmatter entra nas conferências: o valor de lista fechada e o `A_CONFIRMAR`, não."""
-        textos = d.draft_texts(rascunho(**{"  dimension: A_CONFIRMAR": "  dimension: verificar",
-                                                  "  study_pillar: A_CONFIRMAR": "  study_pillar: conferir o total"}))
+        """Só o texto livre do frontmatter entra nas conferências: o valor de lista fechada e o `TO_CONFIRM`, não."""
+        textos = d.draft_texts(rascunho(**{"  dimension: TO_CONFIRM": "  dimension: verify",
+                                                  "  study_pillar: TO_CONFIRM": "  study_pillar: conferir o total"}))
         self.assertIn("conferir o total", textos)
-        for fechado in ("verificar", "pessoa", "candidato", "descoberta", "ma_pratica", "A_CONFIRMAR"):
+        for fechado in ("verify", "person", "candidate", "discovery", "risky", "TO_CONFIRM"):
             self.assertNotIn(fechado, textos)
 
     def test_o_cetico_reescreve_o_rascunho(self):
-        novo = rascunho(**{"  risk_type: decisao_sem_verificacao": "  risk_type: nenhum",
-                           "  side: ma_pratica": "  side: boa_pratica"})
-        cands, _ = fechar(padrao(), decisoes=[{"decision": "reescrito", "reason": "o parece mudou",
+        novo = rascunho(**{"  risk_type: unverified_decision": "  risk_type: none",
+                           "  side: risky": "  side: good"})
+        cands, _ = fechar(padrao(), decisoes=[{"decision": "rewritten", "reason": "o parece mudou",
                                                "pattern": padrao(novo)}])
         self.assertEqual((cands[0]["side"], cands[0]["risk_type"], cands[0]["draft"]),
-                         ("boa_pratica", "nenhum", novo))
-        self.assertEqual(d.skeptic_errors(json.dumps({"decisions": [{"decision": "reescrito", "reason": "m",
+                         ("good", "none", novo))
+        self.assertEqual(d.skeptic_errors(json.dumps({"decisions": [{"decision": "rewritten", "reason": "m",
                                                                   "pattern": {"draft": ""}}]}), 1)[:1],
                          ["decisão 1: falta `quotes`"])
 
@@ -191,7 +191,7 @@ class FormatoDeAntes(unittest.TestCase):
     def test_o_modo_sem_prova_ganha_a_prova_em_aberto(self):
         texto = d.draft_from_fields(base.padrao(mode="Segue sem ler."))
         self.assertEqual(d.draft_errors(texto), [])
-        self.assertIn("Segue sem ler. Prova: A_CONFIRMAR", texto)
+        self.assertIn("Segue sem ler. Prova: TO_CONFIRM", texto)
 
     def test_o_candidato_de_antes_leva_o_rascunho(self):
         cands, _ = fechar(base.padrao())
@@ -210,7 +210,7 @@ class Classificador(unittest.TestCase):
         self.assertIn(base.NOMES[0], pedido)
 
     def test_o_rascunho_consolidado_na_resposta(self):
-        ok = {"class": "duplicata_de", "target": "g-1", "reason": "O mesmo ato.", "draft": rascunho()}
+        ok = {"class": "duplicate_of", "target": "g-1", "reason": "O mesmo ato.", "draft": rascunho()}
         self.assertEqual(d.classifier_errors(json.dumps(ok), ["g-1"], ()), [])
         self.assertEqual(d.classifier_errors(json.dumps({**ok, "draft": None}), ["g-1"], ()), [])
         self.assertTrue(d.classifier_errors(json.dumps({**ok, "draft": ""}), ["g-1"], ()))
@@ -218,12 +218,12 @@ class Classificador(unittest.TestCase):
     def test_consolidar_rascunho(self):
         cand, = fechar(padrao())[0]
         estado = d.new_state()
-        gid = d.apply_classification(estado, cand, {"class": "novo", "target": None}, SAL, EM)["new_behavior_id"]
+        gid = d.apply_classification(estado, cand, {"class": "new", "target": None}, SAL, EM)["new_behavior_id"]
         self.assertEqual(estado["new_behaviors"][gid]["draft"], rascunho())
         melhor = rascunho(**{"conversa sem cálculo": "conversa sem cálculo nem total"})
         recusados = {
             "name": rascunho(**{f"name: {fc.NOME}": "name: pessoa-outro-nome"}),
-            "risk": rascunho(**{"  risk_type: decisao_sem_verificacao": "  risk_type: credencial"}),
+            "risk": rascunho(**{"  risk_type: unverified_decision": "  risk_type: credential"}),
             "dado": rascunho(**{"conversa sem cálculo": "conversa com contato@exemplo.invalid"}),
             "termo": rascunho(**{"conversa sem cálculo": "conversa do time ficticio 2"}),
             "formato": rascunho(**{"## Limites": "## Fronteiras"}),
@@ -263,11 +263,11 @@ class PontaAPonta(unittest.TestCase):
         if etapa == "observador":
             return json.dumps({"patterns": [padrao(), padrao(rascunho(**{"## Limites": "## Fronteiras"}))]})
         if etapa == "cetico":
-            return json.dumps({"decisions": [{"decision": "mantido", "reason": "passa"}] * 2})
+            return json.dumps({"decisions": [{"decision": "kept", "reason": "passa"}] * 2})
         if etapa == "classificador":
-            return json.dumps({"class": "novo", "target": None, "reason": "Nada da lista cobre o ato."})
+            return json.dumps({"class": "new", "target": None, "reason": "Nada da lista cobre o ato."})
         lista = json.loads(pedido.split("## Os grupos parecidos\n\n")[1])
-        return json.dumps({"class": "duplicata_de", "target": lista[0]["new_behavior_id"], "reason": "O mesmo ato.",
+        return json.dumps({"class": "duplicate_of", "target": lista[0]["new_behavior_id"], "reason": "O mesmo ato.",
                            "draft": self.melhor})
 
     def test_a_rodada_com_rascunhos(self):

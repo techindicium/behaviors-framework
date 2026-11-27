@@ -11,9 +11,9 @@ accumulated and suppressed.
   that falls in an already published month goes to the next one, with `late`. Without restricted storage, there is
   no total.
 - **The published month:** comes out after the month closes, with the grace period (X2, default 7 days), and from then
-  on does not change (the file keeps `published_at` and no `person_id`). One `contagem` row (the conversations that
+  on does not change (the file keeps `published_at` and no `person_id`). One `count` row (the conversations that
   went to the judge and those left out by the cap and by the budget) and one per stage × model, from the summary of
-  `model.judge_dossiers`. Without usage (model not turned on), the `sem_uso` row, with `modelo = desconhecido`.
+  `model.judge_dossiers`. Without usage (model not turned on), the `no_usage` row, with `model = unknown`.
   **With fewer than 5 people in the month, everything comes out suppressed, including the count.**
 - No row carries cost per conversation, per day, per dimension or per person.
 - The table's columns are in English (product decision, 2026-11-25): the cost columns are those of
@@ -32,9 +32,9 @@ if str(_PLATFORM) not in sys.path:
 
 from monitoring import cost as pricing  # noqa: E402
 
-MODEL, NO_USAGE, COUNT = "modelo", "sem_uso", "contagem"
-UNKNOWN, NONE = "desconhecido", "nenhum"
-STAGE_COLLECTION, STAGE_JUDGE = "coleta", "juiz"
+MODEL, NO_USAGE, COUNT = "model", "no_usage", "count"
+UNKNOWN, NONE = "unknown", "none"
+STAGE_COLLECTION, STAGE_JUDGE = "collection", "judge"
 COUNTS = ("conversations", "over_cap", "over_budget")
 DIR = "custo"
 
@@ -58,7 +58,7 @@ def _row(loaded_at, month, stage, usage_origin, people, late, counts, usage) -> 
 
 
 def _usages(model_usage) -> list[dict]:
-    """[{stage, model, the five tokens}] from the judge's summary (the stage is `juiz` when absent; the dimension is
+    """[{stage, model, the five tokens}] from the judge's summary (the stage is `judge` when absent; the dimension is
     not kept)."""
     return [{"stage": u.get("stage", STAGE_JUDGE), "model": u["model"],
              **{t: u.get(m, 0) for t, m in zip(pricing.TOKENS, _MODEL_TOKENS)}} for u in (model_usage or [])]

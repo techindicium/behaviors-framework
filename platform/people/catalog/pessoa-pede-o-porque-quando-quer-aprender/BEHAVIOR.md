@@ -2,22 +2,22 @@
 name: pessoa-pede-o-porque-quando-quer-aprender
 description: "Quando a pessoa diz que quer aprender ou saber fazer algo sozinha, ela usa o assistente para entender (pede o porquê e os passos, tenta antes e pede retorno sobre a tentativa) em vez de só levar a resposta pronta. Vale a cada conversa em que a pessoa declara um objetivo de aprender."
 metadata:
-  actor: pessoa
-  scope: pessoa
-  layer: principio
-  catalog: pessoas-v1
+  actor: person
+  scope: person
+  layer: principle
+  catalog: people-v1
   expected_level: 1
-  dimension: responder
-  context: todos
-  guided_steps: nenhum
-  guided_rungs: nenhum
+  dimension: own
+  context: all
+  guided_steps: none
+  guided_rungs: none
   study_pillar: P
-  evidence_grade: forte
-  evidence_source: ind
-  evidence_type: medido
-  log_visibility: parcial
+  evidence_grade: strong
+  evidence_source: independent
+  evidence_type: measured
+  log_visibility: partial
   min_source_level: N2
-  status: em_calibracao
+  status: calibrating
 ---
 
 # Usa a IA para aprender, não só para ter a resposta
@@ -72,7 +72,7 @@ O que decide no log:
 4. **Paga o custo?** Dispara pouco (só com declaração), mas é a ponte direta com a trilha do BEP: quem declarou querer aprender é quem a trilha quer ajudar. Evidência A. Sim.
 5. **Camada:** `principio`.
 6. **Prova observável:** a declaração, a resposta pronta e a falta de movimento de aprender.
-7. **Caso no gabarito:** construídos acima; gabarito de pessoas `A_CONFIRMAR` (fase 1).
+7. **Caso no gabarito:** construídos acima; gabarito de pessoas `TO_CONFIRM` (fase 1).
 
 ## Para o desenho
 

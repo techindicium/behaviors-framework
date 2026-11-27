@@ -47,11 +47,11 @@ def eventos(*falas, assistente=(), extra=()) -> list[dict]:
     evs, n = [], 0
     for f in falas:
         n += 1
-        evs.append({"id": f"E{n:04d}", "type": "mensagem_pessoa", "via": "chat", "text": f, "step": None,
+        evs.append({"id": f"E{n:04d}", "type": "person_message", "via": "chat", "text": f, "step": None,
                     "at": "2026-10-12T10:00:00Z"})
         if assistente:
             n += 1
-            evs.append({"id": f"E{n:04d}", "type": "mensagem_condutor", "text": assistente[0], "step": None})
+            evs.append({"id": f"E{n:04d}", "type": "assistant_message", "text": assistente[0], "step": None})
     for ev in extra:
         n += 1
         evs.append({**ev, "id": f"E{n:04d}", "step": None})
@@ -59,7 +59,7 @@ def eventos(*falas, assistente=(), extra=()) -> list[dict]:
 
 
 def conversa(semente: str, quem: int, linhas_eventos: list[dict], dia: str = "2026-10-12") -> dict:
-    cab = {"schema": "conversation/2", "type": "cabecalho", "person_id": pessoa(quem),
+    cab = {"schema": "conversation/2", "type": "header", "person_id": pessoa(quem),
            "mask": {"version": "4", "applied": True, "types": [], "counts": {}}}
     return {"conversation_id": hexa(f"conversa-{semente}"), "person_id": pessoa(quem), "day": dia,
             "lines": [cab] + linhas_eventos}
@@ -80,8 +80,8 @@ def sementes(sorteada: bool, n: int, prefixo: str = "s") -> list[str]:
     return achadas
 
 
-def padrao(nome: str = "envia-sem-revisar", parece: str = "ma_pratica",
-           risco: str = "acao_irreversivel_sem_conferir", **mudar) -> dict:
+def padrao(nome: str = "envia-sem-revisar", parece: str = "risky",
+           risco: str = "unchecked_irreversible_action", **mudar) -> dict:
     p = {"name": nome, "intent": "Seguir adiante com algo produzido pela IA sem olhar o resultado.",
          "trigger": "Quando a entrega vai a outras pessoas.", "action": "Pediu o envio imediato.",
          "situation": "Um relatório recorrente.", "side": parece, "why": "Erros chegam a quem recebe.",
@@ -130,18 +130,18 @@ def formas(publicado: dict) -> list[dict]:
 
 def variantes(publicado: dict) -> list[dict]:
     """As variações de um behavior novo ou do catálogo: as linhas da janela que não são o original."""
-    return [f for f in formas(publicado) if f["slice"] == "janela" and f["relation"] != "original"]
+    return [f for f in formas(publicado) if f["slice"] == "window" and f["relation"] != "original"]
 
 
-def grupo(titulo="envia-sem-revisar", risco="acao_irreversivel_sem_conferir", parece="ma_pratica",
-          situacao="novo") -> dict:
+def grupo(titulo="envia-sem-revisar", risco="unchecked_irreversible_action", parece="risky",
+          situacao="new") -> dict:
     return {"title": titulo, "description": "Seguir adiante sem olhar.", "side": parece, "risk_type": risco,
             "first_month": "2026-10-01", "status": situacao, "catalog_behavior": None, "decision_reason": None,
             "decided_on": None, "in_review_since": None,
             "skeleton": {"trigger": "g", "action": "a", "situation": "s", "mode": "Falha. Prova: p."}}
 
 
-def occ(cand, conv, gid, quem, motivo="sorteio", dia="2026-10-12"):
+def occ(cand, conv, gid, quem, motivo="sample", dia="2026-10-12"):
     """Uma ocorrência nos nomes de dentro (o que o `recount` lê)."""
     return {"variation_id": cand, "conversation_id": hexa(conv), "new_behavior_id": gid, "person_id": pessoa(quem),
             "reason": motivo, "event_refs": "E0001", "day": dia, "loaded_at": EM}
@@ -204,7 +204,7 @@ class Amostra(unittest.TestCase):
               conversa(nao[0], 3, eventos(*FALAS))]
         julgadas = {c["conversation_id"] for c in cs}
         escolhidas, resumo = d.sample(cs, julgadas)
-        self.assertEqual([(e["conversation_id"], e["reason"]) for e in escolhidas], [(cs[0]["conversation_id"], "sorteio")])
+        self.assertEqual([(e["conversation_id"], e["reason"]) for e in escolhidas], [(cs[0]["conversation_id"], "sample")])
         self.assertEqual(d.sample(cs, set())[0], [])  # sem julgamento, nada do sorteio
         self.assertEqual(resumo["by_draw"], 1)
         self.assertEqual(d.sample(list(reversed(cs)), julgadas)[0], escolhidas)  # a mesma entrada, a mesma amostra
@@ -213,7 +213,7 @@ class Amostra(unittest.TestCase):
         (s,) = sementes(False, 1)
         c = conversa(s, 1, eventos("Use esta chave: [credencial]", "Obrigado."))
         escolhidas, resumo = d.sample([c])
-        self.assertEqual([e["reason"] for e in escolhidas], ["sinal"])
+        self.assertEqual([e["reason"] for e in escolhidas], ["signal"])
         self.assertEqual(resumo["by_signal"], 1)
 
     def test_o_que_so_o_assistente_escreveu_nao_e_sinal(self):
@@ -224,13 +224,13 @@ class Amostra(unittest.TestCase):
 
     def test_a_leitura_que_a_pessoa_pediu_conta_e_a_que_o_assistente_quis_nao(self):
         (s,) = sementes(False, 1)
-        lido = [{"type": "ferramenta", "tool": "Read", "summary": "arquivo: C:/[usuario]/dados/contatos.csv",
+        lido = [{"type": "tool_call", "tool": "Read", "summary": "file: C:/[usuario]/dados/contatos.csv",
                  "tool_use_id": "t1"},
-                {"type": "ferramenta_resultado", "tool": "Read", "tool_use_id": "t1",
+                {"type": "tool_returned", "tool": "Read", "tool_use_id": "t1",
                  "text": "nome;contato\n[pessoa-1];[email]"}]
-        sozinho = [{"type": "ferramenta", "tool": "Read", "summary": "arquivo: C:/[usuario]/dados/outra.csv",
+        sozinho = [{"type": "tool_call", "tool": "Read", "summary": "file: C:/[usuario]/dados/outra.csv",
                     "tool_use_id": "t2"},
-                   {"type": "ferramenta_resultado", "tool": "Read", "tool_use_id": "t2", "text": "[email]"}]
+                   {"type": "tool_returned", "tool": "Read", "tool_use_id": "t2", "text": "[email]"}]
         pedido = conversa(s, 1, eventos("Leia o contatos.csv e conte as linhas.", extra=lido))
         nao_pedido = conversa(s, 1, eventos("Conte as linhas da pasta.", extra=sozinho))
         self.assertEqual(d.signal(pedido["lines"])["email"], 1)
@@ -241,16 +241,16 @@ class Amostra(unittest.TestCase):
     def test_e3_a_sorteada_com_sinal_conta_como_sorteio(self):
         (s,) = sementes(True, 1)
         c = conversa(s, 1, eventos("Use [credencial] aqui.", *FALAS[1:]))
-        self.assertEqual(d.sample([c], {c["conversation_id"]})[0][0]["reason"], "sorteio")
+        self.assertEqual(d.sample([c], {c["conversation_id"]})[0][0]["reason"], "sample")
 
 
 class Conferencias(unittest.TestCase):
     def setUp(self):
         self.c = {**conversa("conf", 1, eventos(*FALAS, assistente=("Pronto, enviei o resumo da semana.",))),
-                  "reason": "sorteio"}
+                  "reason": "sample"}
 
     def _fecha(self, p, termos=()):
-        return d.close_debate(self.c, {"patterns": [p]}, {"decisions": [{"decision": "mantido", "reason": "ok"}]},
+        return d.close_debate(self.c, {"patterns": [p]}, {"decisions": [{"decision": "kept", "reason": "ok"}]},
                                termos, SAL)
 
     def test_o_padrao_bom_vira_candidato(self):
@@ -315,32 +315,32 @@ class Conferencias(unittest.TestCase):
 
     def test_o_cetico_descarta_e_reescreve(self):
         obs = {"patterns": [padrao(), padrao(nome="segundo")]}
-        cet = {"decisions": [{"decision": "descartado", "reason": "genérico"},
-                            {"decision": "reescrito", "reason": "mais preciso",
-                             "pattern": padrao(nome="reescrito", risco="nenhum", parece="boa_pratica")}]}
+        cet = {"decisions": [{"decision": "discarded", "reason": "genérico"},
+                            {"decision": "rewritten", "reason": "mais preciso",
+                             "pattern": padrao(nome="reescrito", risco="none", parece="good")}]}
         cands, conta = d.close_debate(self.c, obs, cet, (), SAL)
         self.assertEqual(conta["discarded_by_skeptic"], 1)
-        self.assertEqual([(c["name"], c["risk_type"]) for c in cands], [("reescrito", "nenhum")])
+        self.assertEqual([(c["name"], c["risk_type"]) for c in cands], [("reescrito", "none")])
 
     def test_o_formato_volta_como_erro(self):
         self.assertTrue(d.observer_errors(json.dumps({"patterns": [padrao(risco="outro")]})))
         self.assertTrue(d.observer_errors(json.dumps({"patterns": [padrao()] * 6})))
         self.assertEqual(d.observer_errors(json.dumps({"patterns": [padrao()]})), [])
         self.assertTrue(d.skeptic_errors(json.dumps({"decisions": []}), 1))
-        self.assertTrue(d.classifier_errors(json.dumps({"class": "variante_de", "target": "g-x"}), [], NOMES))
-        self.assertEqual(d.classifier_errors(json.dumps({"class": "ja_no_catalogo", "target": NOMES[0],
+        self.assertTrue(d.classifier_errors(json.dumps({"class": "variation_of", "target": "g-x"}), [], NOMES))
+        self.assertEqual(d.classifier_errors(json.dumps({"class": "already_in_catalog", "target": NOMES[0],
                                                            "reason": "O mesmo ato de conferir antes de seguir."}),
                                                [], NOMES), [])
         # 3e-r1: o motivo do encaixe é obrigatório e é uma frase
         for motivo in (None, "", "x" * (d.MAX_REASON + 1)):
             with self.subTest(motivo=motivo):
-                self.assertTrue(d.classifier_errors(json.dumps({"class": "novo", "target": None, "reason": motivo}),
+                self.assertTrue(d.classifier_errors(json.dumps({"class": "new", "target": None, "reason": motivo}),
                                                       [], NOMES))
 
     def test_e2_os_ids_nao_voltam_a_conversa_sem_o_sal(self):
         cands, _ = self._fecha(padrao())
         estado = d.new_state()
-        linha = d.apply_classification(estado, cands[0], {"class": "novo", "target": None}, SAL, EM)
+        linha = d.apply_classification(estado, cands[0], {"class": "new", "target": None}, SAL, EM)
         ids = {cands[0]["candidate_id"], linha["variation_id"], linha["new_behavior_id"]}
         cid = self.c["conversation_id"]
         for n in range(1, 6):
@@ -351,43 +351,43 @@ class Conferencias(unittest.TestCase):
 
 class Risco(unittest.TestCase):
     def test_a_instalacao_so_endurece(self):
-        tabela, afrouxados = d.level_table({"risk": {"regra_da_empresa": "critico", "credencial": "baixo"}})
-        self.assertEqual((tabela["regra_da_empresa"], tabela["credencial"], afrouxados), ("critico", "critico", 1))
+        tabela, afrouxados = d.level_table({"risk": {"company_rule": "critical", "credential": "low"}})
+        self.assertEqual((tabela["company_rule"], tabela["credential"], afrouxados), ("critical", "critical", 1))
         self.assertEqual(d.level_table()[0], d.RISK_LEVEL)
 
     def test_e8_tipo_ou_nivel_desconhecido_e_recusado(self):
-        for config in ({"risk": {"senha_fraca": "alto"}}, {"risk": {"credencial": "gravissimo"}}):
+        for config in ({"risk": {"senha_fraca": "high"}}, {"risk": {"credential": "gravissimo"}}):
             with self.subTest(config), self.assertRaises(ValueError):
                 d.level_table(config)
 
     def test_e8_a_ordem_e_a_constante(self):
-        self.assertEqual(d.RISK_LEVELS, ("critico", "alto", "medio", "baixo"))
+        self.assertEqual(d.RISK_LEVELS, ("critical", "high", "medium", "low"))
         self.assertEqual(set(d.RISK_LEVEL), set(d.RISK_TYPES))
 
     def test_o_grupo_herda_o_pior_nivel(self):
         estado = d.new_state()
-        estado["new_behaviors"]["g-1"] = grupo(risco="nenhum")
-        estado["variations"]["v-1"] = {**grupo(risco="credencial"), "new_behavior_id": "g-1", "relation": "variante"}
+        estado["new_behaviors"]["g-1"] = grupo(risco="none")
+        estado["variations"]["v-1"] = {**grupo(risco="credential"), "new_behavior_id": "g-1", "relation": "variation"}
         conta = d.recount(estado, [occ("g-1", "a", "g-1", 1), occ("v-1", "b", "g-1", 2)], {}, d.RISK_LEVEL)
-        self.assertEqual((conta["g-1"]["risk_type"], conta["g-1"]["risk_level"]), ("credencial", "critico"))
+        self.assertEqual((conta["g-1"]["risk_type"], conta["g-1"]["risk_level"]), ("credential", "critical"))
 
 
 class Contagem(unittest.TestCase):
     def test_e3_o_parece_conta_so_o_sorteio(self):
         """Dez conversas com sinal, todas de má prática, mais o sorteio com metade de boa prática: misto."""
         estado = d.new_state()
-        estado["new_behaviors"]["g-1"] = grupo(parece="ma_pratica")
-        estado["variations"]["v-boa"] = {**grupo(parece="boa_pratica"), "new_behavior_id": "g-1", "relation": "variante"}
-        ocs = [occ("g-1", f"sinal{i}", "g-1", 10 + i, "sinal") for i in range(10)]
+        estado["new_behaviors"]["g-1"] = grupo(parece="risky")
+        estado["variations"]["v-boa"] = {**grupo(parece="good"), "new_behavior_id": "g-1", "relation": "variation"}
+        ocs = [occ("g-1", f"sinal{i}", "g-1", 10 + i, "signal") for i in range(10)]
         ocs += [occ("g-1", "sorteio-a", "g-1", 1), occ("v-boa", "sorteio-b", "g-1", 2)]
         conta = d.recount(estado, ocs, {}, d.RISK_LEVEL)["g-1"]
-        self.assertEqual((conta["side"], conta["sampled_occurrences"], conta["signal_occurrences"]), ("misto", 2, 10))
+        self.assertEqual((conta["side"], conta["sampled_occurrences"], conta["signal_occurrences"]), ("mixed", 2, 10))
         self.assertEqual(conta["people"], 12)  # a visibilidade conta os dois
 
     def test_as_ocorrencias_somam_o_original_e_as_variantes(self):
         estado = d.new_state()
         estado["new_behaviors"]["g-1"] = grupo()
-        estado["variations"]["v-1"] = {**grupo(), "new_behavior_id": "g-1", "relation": "duplicata"}
+        estado["variations"]["v-1"] = {**grupo(), "new_behavior_id": "g-1", "relation": "duplicate"}
         ocs = [occ("g-1", "a", "g-1", 1), occ("v-1", "b", "g-1", 2), occ("v-1", "c", "g-1", 2)]
         conta = d.recount(estado, ocs, {pessoa(1): "time-ficticio-1", pessoa(2): "time-ficticio-2"},
                            d.RISK_LEVEL)["g-1"]
@@ -397,11 +397,11 @@ class Contagem(unittest.TestCase):
 class FilaEAlerta(unittest.TestCase):
     def _estado(self, critico_pessoas=1, aberto_pessoas=3):
         estado = d.new_state()
-        estado["new_behaviors"]["g-critico"] = grupo(titulo="cola-chave-no-pedido", risco="credencial")
-        estado["new_behaviors"]["g-medio"] = grupo(titulo="decide-sem-checar", risco="decisao_sem_verificacao")
+        estado["new_behaviors"]["g-critico"] = grupo(titulo="cola-chave-no-pedido", risco="credential")
+        estado["new_behaviors"]["g-medio"] = grupo(titulo="decide-sem-checar", risco="unverified_decision")
         estado["new_behaviors"]["g-alto"] = grupo(titulo="envia-sem-revisar")
-        estado["new_behaviors"]["g-poucos"] = grupo(titulo="pouca-gente", risco="regra_da_empresa")
-        ocs = [linha_occ("g-critico", f"k{i}", "g-critico", 90 + i, "sinal") for i in range(critico_pessoas)]
+        estado["new_behaviors"]["g-poucos"] = grupo(titulo="pouca-gente", risco="company_rule")
+        ocs = [linha_occ("g-critico", f"k{i}", "g-critico", 90 + i, "signal") for i in range(critico_pessoas)]
         ocs += [linha_occ("g-medio", f"m{i}", "g-medio", 1 + i) for i in range(aberto_pessoas + 2)]
         ocs += [linha_occ("g-alto", f"a{i}", "g-alto", 20 + i) for i in range(aberto_pessoas)]
         ocs += [linha_occ("g-poucos", "p0", "g-poucos", 40)]
@@ -446,8 +446,8 @@ class FilaEAlerta(unittest.TestCase):
         r = d.publish(dest, estado, times)
         linhas = {c["new_behavior_id"]: c for c in novos(dest.publicado)}
         alerta = linhas["g-critico"]
-        self.assertEqual((alerta["published_as"], alerta["title"], alerta["description"]), ("alerta", None, None))
-        self.assertEqual((alerta["risk_type"], alerta["risk_level"]), ("credencial", "critico"))
+        self.assertEqual((alerta["published_as"], alerta["title"], alerta["description"]), ("alert", None, None))
+        self.assertEqual((alerta["risk_type"], alerta["risk_level"]), ("credential", "critical"))
         self.assertEqual(r["alerts_without_paraphrase"], 1)
         self.assertIn("fechamento financeiro", linhas["g-alto"]["description"])
         texto = d.queue_markdown(d.queue(dest.publicado, EM))
@@ -465,8 +465,8 @@ class FilaEAlerta(unittest.TestCase):
         pedido = d.skeptic_request(c["lines"], [padrao()], termos, estritos, criticos)
         secao = pedido.split("## Os termos proibidos no padrão de ")[1].split("\n\n## ")[0]
         self.assertIn("`financeiro`", secao)
-        self.assertEqual(criticos, sorted(t for t, n in d.RISK_LEVEL.items() if n == "critico"))
-        self.assertIn("credencial", criticos)
+        self.assertEqual(criticos, sorted(t for t, n in d.RISK_LEVEL.items() if n == "critical"))
+        self.assertIn("credential", criticos)
         for c_tipo in criticos:
             self.assertIn(f"`{c_tipo}`", secao)
         for nivel in d.RISK_LEVELS:  # a cegueira ao nível continua
@@ -482,11 +482,11 @@ class FilaEAlerta(unittest.TestCase):
         for nome, (por_mes, esperado) in casos.items():
             with self.subTest(nome):
                 estado = d.new_state()
-                estado["new_behaviors"]["g-critico"] = {**grupo(risco="credencial"), "first_month": "2026-09-01"}
+                estado["new_behaviors"]["g-critico"] = {**grupo(risco="credential"), "first_month": "2026-09-01"}
                 estado["alerts"]["people_since"] = sorted({p for ps in por_mes.values() for p in ps})
                 estado["alerts"]["people_by_month"] = por_mes
                 dest = Destino([(pessoa(n), "time-ficticio-1") for n in range(1, 10)])
-                dest.write_discovery_observations([linha_occ("g-critico", "k", "g-critico", 1, "sinal", "2026-09-15")])
+                dest.write_discovery_observations([linha_occ("g-critico", "k", "g-critico", 1, "signal", "2026-09-15")])
                 r = d.publish(dest, estado, times_de(dest))
                 self.assertEqual(r["alerts_released_now"], 1)
                 linha = novos(dest.publicado)[0]
@@ -528,8 +528,8 @@ class FilaEAlerta(unittest.TestCase):
             with self.subTest(pessoas=n):
                 estado = d.new_state()
                 estado["new_behaviors"]["g-cat"] = {**grupo(), "title": None, "description": None,
-                                             "status": "ja_no_catalogo", "catalog_behavior": NOMES[0]}
-                estado["variations"].update({f"v-{i}": {**grupo(), "new_behavior_id": "g-cat", "relation": "catalogo"}
+                                             "status": "catalog_variation", "catalog_behavior": NOMES[0]}
+                estado["variations"].update({f"v-{i}": {**grupo(), "new_behavior_id": "g-cat", "relation": "catalog"}
                                             for i in range(3)})
                 dest = Destino()
                 dest.write_discovery_observations([linha_occ(f"v-{i}", f"c{i}", "g-cat", i) for i in range(n)])
@@ -542,9 +542,9 @@ class FilaEAlerta(unittest.TestCase):
         """A boa e a má prática do mesmo behavior não se misturam numa conta só, e cada encaixe leva o motivo. Fase 7:
         com um lado de menos de 3 pessoas do sorteio, os dois saem sem número (o vazamento anterior à D122)."""
         estado = d.new_state()
-        lados = ("boa_pratica", "boa_pratica", "ma_pratica", "boa_pratica", "ma_pratica", "ma_pratica")
+        lados = ("good", "good", "risky", "good", "risky", "risky")
         cands = [{**padrao(nome=f"forma-{i}", parece=p), "candidate_id": f"c-{i}", "conversation_id": hexa(f"cat{i}"),
-                  "person_id": pessoa(i), "reason": "sorteio", "event_refs": ["E0001"], "day": "2026-10-12"}
+                  "person_id": pessoa(i), "reason": "sample", "event_refs": ["E0001"], "day": "2026-10-12"}
                  for i, p in enumerate(lados)]
         motivos = ["Confere o resultado antes de seguir, como o behavior pede.",
                    "Revisa a saída antes de mandar adiante.",
@@ -555,17 +555,17 @@ class FilaEAlerta(unittest.TestCase):
             with self.subTest(conversas=n):
                 estado, dest = d.new_state(), Destino()
                 dest.write_discovery_observations([
-                    d.apply_classification(estado, c, {"class": "ja_no_catalogo", "target": NOMES[0], "reason": m},
+                    d.apply_classification(estado, c, {"class": "already_in_catalog", "target": NOMES[0], "reason": m},
                                             SAL, EM)
                     for c, m in zip(cands[:n], motivos[:n])])
                 d.publish(dest, estado, {})
                 (linha,) = novos(dest.publicado)
                 self.assertEqual((linha["published_as"], linha["good_occurrences"],
                                   linha["risky_occurrences"], linha["sampled_occurrences"]),
-                                 ("ja_no_catalogo",) + esperado)
-        self.assertEqual(linha["side"], "misto")
+                                 ("catalog_variation",) + esperado)
+        self.assertEqual(linha["side"], "mixed")
         encaixes = variantes(dest.publicado)
-        self.assertEqual({v["relation"] for v in encaixes}, {"catalogo"})
+        self.assertEqual({v["relation"] for v in encaixes}, {"catalog"})
         self.assertEqual({r["relation"] for r in dest.publicado["new_behavior_variation"]}, {"catalog"})
         self.assertEqual(sorted(str(v["fit_reason"]) for v in encaixes),
                          sorted(motivos[:3] + motivos[4:] + ["None"]))
@@ -574,7 +574,7 @@ class FilaEAlerta(unittest.TestCase):
         (cat,) = f["already_in_catalog"]
         self.assertEqual((cat["behavior"], cat["good_occurrences"], cat["risky_occurrences"]),
                          (NOMES[0], 3, 3))
-        self.assertEqual(sorted(e["side"] for e in cat["fits"]), ["boa_pratica"] * 3 + ["ma_pratica"] * 3)
+        self.assertEqual(sorted(e["side"] for e in cat["fits"]), ["good"] * 3 + ["risky"] * 3)
         texto = d.queue_markdown(f)
         self.assertIn("Segue sem conferir", texto)
         self.assertIn("má prática 3", texto)
@@ -587,20 +587,20 @@ class FilaEAlerta(unittest.TestCase):
         dele segue só pelo sorteio."""
         protege = "pessoa-protege-dado-sensivel"
         # fase 7: a forma crítica sai de toda conta do grupo, também das pessoas; o grupo precisa de 3 sem ela
-        formas = [("anonimiza-contrapartes", "boa_pratica", "nenhum", "sorteio"),
-                  ("troca-nomes-por-rotulos", "boa_pratica", "nenhum", "sorteio"),
-                  ("chave-colada-no-pedido", "ma_pratica", "credencial", "sinal"),
-                  ("rotula-os-documentos", "boa_pratica", "nenhum", "sorteio")]
+        formas = [("anonimiza-contrapartes", "good", "none", "sample"),
+                  ("troca-nomes-por-rotulos", "good", "none", "sample"),
+                  ("chave-colada-no-pedido", "risky", "credential", "signal"),
+                  ("rotula-os-documentos", "good", "none", "sample")]
         estado, dest = d.new_state(), Destino()
         cands = [{**padrao(nome=n, parece=p, risco=r), "candidate_id": f"c-{i}", "conversation_id": hexa(f"prot{i}"),
                   "person_id": pessoa(i), "reason": m, "event_refs": ["E0001"], "day": "2026-10-12"}
                  for i, (n, p, r, m) in enumerate(formas)]
         dest.write_discovery_observations([
-            d.apply_classification(estado, c, {"class": "ja_no_catalogo", "target": protege,
+            d.apply_classification(estado, c, {"class": "already_in_catalog", "target": protege,
                                                 "reason": "Cuida do dado sensível na conversa."}, SAL, EM)
             for c in cands])
         times = {pessoa(i): "financeiro" for i in range(9)}
-        vid = next(v for v, x in estado["variations"].items() if x["risk_type"] == "credencial")
+        vid = next(v for v, x in estado["variations"].items() if x["risk_type"] == "credential")
         # com 4 pessoas na amostra desde o último alerta, fica retido, e a forma crítica não aparece em lugar nenhum
         # (S1 da 7a: nem na `new_behavior_variation`, nem nos encaixes da fila, nem no `variantes_criticas`)
         estado["alerts"]["people_since"] = [pessoa(i) for i in range(4)]
@@ -608,12 +608,12 @@ class FilaEAlerta(unittest.TestCase):
         self.assertEqual((r["alerts_held"], r["alerts_published"]), (1, 0))
         (cat,) = novos(dest.publicado)
         self.assertEqual((cat["published_as"], cat["catalog_behavior"], cat["side"], cat["critical_variations"]),
-                         ("ja_no_catalogo", protege, "boa_pratica", 0))
+                         ("catalog_variation", protege, "good", 0))
         self.assertEqual(sorted(v["title"] for v in variantes(dest.publicado)),
                          ["anonimiza-contrapartes", "rotula-os-documentos", "troca-nomes-por-rotulos"])
         retido = d.queue(dest.publicado, EM)
         texto = json.dumps(dest.publicado) + json.dumps(retido) + d.queue_markdown(retido)
-        for vazado in (vid, "chave-colada-no-pedido", "credencial", "formas críticas", "critical forms"):
+        for vazado in (vid, "chave-colada-no-pedido", "credential", "formas críticas", "critical forms"):
             self.assertNotIn(vazado, texto)
         # com 5, sai, e continua saindo nas rodadas seguintes; a forma segue fora da `new_behavior_variation`
         estado["alerts"]["people_since"].append(pessoa(4))
@@ -621,24 +621,24 @@ class FilaEAlerta(unittest.TestCase):
             with self.subTest(rodada=rodada):
                 r = d.publish(dest, estado, times, salt=SAL)
                 self.assertEqual(r["alerts_published"], 1)
-                (alerta,) = [c for c in novos(dest.publicado) if c["published_as"] == "alerta"]
+                (alerta,) = [c for c in novos(dest.publicado) if c["published_as"] == "alert"]
                 self.assertEqual({k for k, v in alerta.items() if v is not None},
                                  {"new_behavior_id", "published_as", "title", "description", "risk_type", "risk_level"})
                 self.assertEqual((alerta["title"], alerta["risk_type"], alerta["risk_level"]),
-                                 ("chave-colada-no-pedido", "credencial", "critico"))
+                                 ("chave-colada-no-pedido", "credential", "critical"))
                 self.assertRegex(alerta["new_behavior_id"], r"^g-[0-9a-f]{16}$")
                 self.assertNotIn(alerta["new_behavior_id"], {cat["new_behavior_id"]} | set(estado["variations"]))
                 self.assertNotIn(vid, json.dumps(variantes(dest.publicado)))
                 # S2 da 7a: o id do alerta é o HMAC com o sal; do id da forma, sem o sal, não se chega a ele
-                self.assertEqual(alerta["new_behavior_id"], "g-" + d._id(SAL, "alerta-do-catalogo", vid))
+                self.assertEqual(alerta["new_behavior_id"], "g-" + d._id(SAL, "catalog-alert", vid))
                 for x in estado["variations"]:
                     self.assertNotEqual(alerta["new_behavior_id"][2:], hashlib.sha256(
-                        f"alerta-do-catalogo:{x}".encode("utf-8")).hexdigest()[:16])
+                        f"catalog-alert:{x}".encode("utf-8")).hexdigest()[:16])
         with self.assertRaises(ValueError):
             d.publish(dest, estado, times)
         f = d.queue(dest.publicado, EM)
         self.assertEqual(([a["risk_type"] for a in f["alerts"]], f["already_in_catalog"][0]["critical_variations"]),
-                         (["credencial"], 1))
+                         (["credential"], 1))
         texto = d.queue_markdown(f)
         self.assertIn("formas críticas 1", texto)
         self.assertIn("critical forms 1", texto)
@@ -647,7 +647,7 @@ class FilaEAlerta(unittest.TestCase):
         # a regra estrita: com o termo da área, o alerta sai sem a paráfrase
         estado["variations"][vid]["description"] = "No fechamento financeiro, cola a chave no pedido."
         r = d.publish(dest, estado, times, salt=SAL)
-        (alerta,) = [c for c in novos(dest.publicado) if c["published_as"] == "alerta"]
+        (alerta,) = [c for c in novos(dest.publicado) if c["published_as"] == "alert"]
         self.assertEqual((alerta["title"], alerta["description"], r["alerts_without_paraphrase"]), (None, None, 1))
         # a forma que não é crítica nunca vira alerta, e a que sai (o apagar) leva o alerta junto
         dest.occ = {k: v for k, v in dest.occ.items() if v["variation_id"] != vid}
@@ -677,7 +677,7 @@ class FilaEAlerta(unittest.TestCase):
         self.assertNotIn("cai num dos limites", instrucao)
 
         def pedido(nome, intencao, ato):
-            cand = {**padrao(nome=nome, parece="risco", risco="nenhum", intent=intencao, action=ato),
+            cand = {**padrao(nome=nome, parece="risco", risco="none", intent=intencao, action=ato),
                     "candidate_id": "c-" + nome}
             texto = d.classifier_request(cand, CAT, [])
             return texto, json.loads(texto.split("## O catálogo\n\n")[1].split("\n\n## ")[0])
@@ -731,7 +731,7 @@ class FilaEAlerta(unittest.TestCase):
 
     def test_e8_em_revisao_conta_do_em_passado(self):
         estado, dest = self._estado()
-        d.decide(estado, "g-alto", "em_revisao", "Vamos olhar com o time.", "2026-09-01T00:00:00Z")
+        d.decide(estado, "g-alto", "in_review", "Vamos olhar com o time.", "2026-09-01T00:00:00Z")
         d.publish(dest, estado, times_de(dest))
         self.assertEqual(d.queue(dest.publicado, "2026-09-20T00:00:00Z")["in_review_over_30_days"], 0)
         self.assertEqual(d.queue(dest.publicado, "2026-10-20T00:00:00Z")["in_review_over_30_days"], 1)
@@ -745,8 +745,8 @@ class FilaEAlerta(unittest.TestCase):
 class ApagarEDecisao(unittest.TestCase):
     def test_e7_e_desvio_4(self):
         estado = d.new_state()
-        estado["new_behaviors"]["g-prom"] = grupo(situacao="promovido")
-        estado["variations"]["v-so-dela"] = {**grupo(), "new_behavior_id": "g-prom", "relation": "variante"}
+        estado["new_behaviors"]["g-prom"] = grupo(situacao="promoted")
+        estado["variations"]["v-so-dela"] = {**grupo(), "new_behavior_id": "g-prom", "relation": "variation"}
         estado["new_behaviors"]["g-sem"] = grupo()
         estado["new_behaviors"]["g-fica"] = grupo()
         ocs = [occ("g-fica", f"f{i}", "g-fica", i) for i in range(3)]  # g-prom e g-sem já sem ocorrência
@@ -771,9 +771,9 @@ class ApagarEDecisao(unittest.TestCase):
         self.addCleanup(shutil.rmtree, restrito, ignore_errors=True)
         estado = d.new_state()
         estado["new_behaviors"]["g-so"] = grupo(titulo="so-dela")
-        estado["new_behaviors"]["g-prom"] = grupo(situacao="promovido")
+        estado["new_behaviors"]["g-prom"] = grupo(situacao="promoted")
         estado["variations"]["v-dela"] = {**grupo(titulo="forma-da-pessoa-1"), "new_behavior_id": "g-prom",
-                                         "relation": "variante"}
+                                         "relation": "variation"}
         for gid in ("g-so", "g-prom"):
             d.write_draft(restrito, estado, gid)
         self.assertIn("forma-da-pessoa-1", d.behavior_draft(estado, "g-prom"))
@@ -791,21 +791,21 @@ class ApagarEDecisao(unittest.TestCase):
         estado = d.new_state()
         estado["new_behaviors"]["g-1"] = grupo()
         with self.assertRaises(ValueError):
-            d.decide(estado, "g-1", "descartado", "Falei com contato@exemplo.invalid.", EM)
+            d.decide(estado, "g-1", "discarded", "Falei com contato@exemplo.invalid.", EM)
         with self.assertRaises(ValueError):
             d.decide(estado, "g-1", "aprovado", "Bom.", EM)
-        d.decide(estado, "g-1", "promovido", "Passou nos filtros.", EM)
+        d.decide(estado, "g-1", "promoted", "Passou nos filtros.", EM)
         self.assertEqual((estado["new_behaviors"]["g-1"]["status"], estado["new_behaviors"]["g-1"]["decided_on"]),
-                         ("promovido", "2026-10-20"))
+                         ("promoted", "2026-10-20"))
 
     def test_o_rascunho_nasce_candidato_sem_ref(self):
-        """Decisão 7 da fase 5: o rascunho do grupo é `status: candidato`, no formato; a skill `construir-behavior` o
+        """Decisão 7 da fase 5: o rascunho do grupo é `status: candidate`, no formato; a skill `construir-behavior` o
         leva a `em_calibracao`. O grupo de antes da decisão sai escrito no modelo."""
         estado = d.new_state()
         estado["new_behaviors"]["g-1"] = grupo()
-        estado["variations"]["v-1"] = {**grupo(titulo="outra-forma"), "new_behavior_id": "g-1", "relation": "variante"}
+        estado["variations"]["v-1"] = {**grupo(titulo="outra-forma"), "new_behavior_id": "g-1", "relation": "variation"}
         texto = d.behavior_draft(estado, "g-1")
-        self.assertIn("status: candidato", texto)
+        self.assertIn("status: candidate", texto)
         self.assertEqual(catalogo.candidate_errors(texto), [])
         self.assertIn("outra-forma", texto)
         self.assertIsNone(re.search(r"\bE\d{4}\b", texto))
@@ -885,9 +885,9 @@ class EsquemasDaSaida(unittest.TestCase):
         obs = json.loads(PontaAPonta.resposta("observador", "conversa"))
         self.assertEqual(d.observer_errors(json.dumps(obs)), [])
         self.assertEqual(set(obs["patterns"][0]), set(d.PATTERN_FIELDS))
-        cet = {"decisions": [{"decision": "mantido", "reason": "passa nos quatro testes", "pattern": None}]}
+        cet = {"decisions": [{"decision": "kept", "reason": "passa nos quatro testes", "pattern": None}]}
         self.assertEqual(d.skeptic_errors(json.dumps(cet), 1), [])
-        cla = {"class": "novo", "target": None, "reason": "nada parecido"}
+        cla = {"class": "new", "target": None, "reason": "nada parecido"}
         self.assertEqual(d.classifier_errors(json.dumps(cla), [], NOMES), [])
 
 
@@ -905,26 +905,26 @@ class PontaAPonta(unittest.TestCase):
         dest = sqlite.Adapter({"file": str(self.tmp / f"{nome}.db"), "free_text": "no"})
         dest.prepare()
         dest.write_people([{"person_id": c["person_id"], "team_id": "time-ficticio-1", "observed_since": None,
-                              "roster_origin": "sintetico", "updated_at": EM} for c in self.conversas])
+                              "roster_origin": "synthetic", "updated_at": EM} for c in self.conversas])
         return dest
 
     @staticmethod
     def resposta(etapa: str, pedido: str) -> str:
         if etapa == "observador":
             if "Use [credencial]" in pedido:
-                return json.dumps({"patterns": [padrao(nome="cola-chave-no-pedido", risco="credencial",
+                return json.dumps({"patterns": [padrao(nome="cola-chave-no-pedido", risco="credential",
                                                       citacoes=[{"ref": "E0001", "literal_excerpt": "Use [credencial]"}])]})
             return json.dumps({"patterns": [padrao()]})
         if etapa == "cetico":
-            return json.dumps({"decisions": [{"decision": "mantido", "reason": "passa nos quatro testes"}]})
+            return json.dumps({"decisions": [{"decision": "kept", "reason": "passa nos quatro testes"}]})
         # o classificador e a 2ª passada: o candidato `envia-sem-revisar` vai ao primeiro da lista com o mesmo título.
         # Decisão 7 da fase 5: o candidato vai como rascunho BEHAVIOR.md
         lista = json.loads(pedido.split("## Os grupos parecidos\n\n")[1])
         iguais = [g["new_behavior_id"] for g in lista if g["title"] == "envia-sem-revisar"]
         candidato = pedido.split("## O candidato (o rascunho)\n\n")[1].split("\n## ")[0]
         if "name: pessoa-envia-sem-revisar" in candidato and iguais:
-            return json.dumps({"class": "duplicata_de", "target": iguais[0], "reason": "mesmo ato"})
-        return json.dumps({"class": "novo", "target": None, "reason": "nada parecido"})
+            return json.dumps({"class": "duplicate_of", "target": iguais[0], "reason": "mesmo ato"})
+        return json.dumps({"class": "new", "target": None, "reason": "nada parecido"})
 
     def _rodada(self, modo: str, dest, em: str, conversas):
         restrito = self.tmp / modo
@@ -975,27 +975,27 @@ class PontaAPonta(unittest.TestCase):
             self.assertFalse((self.tmp / modo / "descoberta" / "rodadas" / EM[:10]).exists())  # a rodada sai
             if modo == "automatico":
                 self.assertTrue(uso)
-                self.assertTrue(all(u["stage"] == "descoberta" for u in uso))
+                self.assertTrue(all(u["stage"] == "discovery" for u in uso))
             # na rodada 1, as duas do mesmo padrão viram um grupo só pela 2ª passada; na 2, vão ao grupo que existe
-            self.assertEqual((r1["classes"]["novo"], r1["classes"]["duplicata_de"], r1["merged_in_run"]),
+            self.assertEqual((r1["classes"]["new"], r1["classes"]["duplicate_of"], r1["merged_in_run"]),
                              (2, 1, 1))
-            self.assertEqual((r2["classes"]["duplicata_de"], r2["merged_in_run"]), (2, 0))
+            self.assertEqual((r2["classes"]["duplicate_of"], r2["merged_in_run"]), (2, 0))
         self.assertEqual(saidas["manual"], saidas["automatico"])
         self.assertEqual(catalogo.catalog_version(), versao)  # o classificador nunca escreve no catálogo
         enablement, ocorrencias = saidas["manual"]
-        visiveis = [c for c in novos(enablement) if c["published_as"] == "visivel"]
+        visiveis = [c for c in novos(enablement) if c["published_as"] == "visible"]
         self.assertEqual(len(visiveis), 1)
         self.assertEqual((visiveis[0]["sampled_occurrences"], visiveis[0]["distinct_people"]), (4, "3-4"))
         # fase 7: as duplicatas somam no original, e não viram variação; a `new_behavior_variation` traz o número
         # dele, pelo caminho inteiro (o classificador, a 2ª passada, a consolidação e a publicação)
         self.assertEqual(variantes(enablement), [])
-        (janela,) = [f for f in formas(enablement) if f["slice"] == "janela"]
+        (janela,) = [f for f in formas(enablement) if f["slice"] == "window"]
         self.assertEqual((janela["variation_id"], janela["sampled_occurrences"], bool(janela["suppressed"])),
                          (visiveis[0]["new_behavior_id"], 4, False))
         self.assertEqual(len(ocorrencias), 5)
         # o alerta da credencial: uma pessoa só, amostra de 5 pessoas desde o último alerta
-        alerta = [c for c in novos(enablement) if c["published_as"] == "alerta"]
-        self.assertEqual([a["risk_level"] for a in alerta], ["critico"])
+        alerta = [c for c in novos(enablement) if c["published_as"] == "alert"]
+        self.assertEqual([a["risk_level"] for a in alerta], ["critical"])
 
     def test_dois_do_mesmo_padrao_na_mesma_rodada_viram_um_grupo(self):
         """A 2ª passada (decisão da orquestradora): a 1ª dá `novo` aos dois, porque não há grupo antes da rodada; a 2ª
@@ -1010,17 +1010,17 @@ class PontaAPonta(unittest.TestCase):
                 self.assertEqual(estado["variations"], {})
                 self.assertEqual({o["new_behavior_id"] for o in dest.discovery_observations()}, set(estado["new_behaviors"]))
                 self.assertEqual({o["variation_id"] for o in dest.discovery_observations()}, set(estado["new_behaviors"]))
-                self.assertEqual((resumo["classes"]["novo"], resumo["merged_in_run"]), (1, 1))
+                self.assertEqual((resumo["classes"]["new"], resumo["merged_in_run"]), (1, 1))
                 if modo == "automatico":  # 2 do observador, 2 do cético, 2 do classificador e 1 da 2ª passada
                     self.assertEqual(sum(u["calls"] for u in uso), 7)
-                    self.assertTrue(all(u["stage"] == "descoberta" for u in uso))
+                    self.assertTrue(all(u["stage"] == "discovery" for u in uso))
 
     def test_3e_r2_o_motivo_longo_volta_uma_vez(self):
         """Orquestradora, depois da h1 e da s1: o `novo` com o motivo que lista o catálogo se perdia. Agora volta ao
         agente uma vez, com o erro; se volta curto, vale; se volta longo de novo, o candidato segue com o motivo fixo.
         Nos dois modos, e nunca uma terceira vez."""
-        longo = json.dumps({"class": "ja_no_catalogo", "target": NOMES[0], "reason": "longo " * 60})
-        curto = json.dumps({"class": "ja_no_catalogo", "target": NOMES[0], "reason": "O mesmo ato do behavior."})
+        longo = json.dumps({"class": "already_in_catalog", "target": NOMES[0], "reason": "longo " * 60})
+        curto = json.dumps({"class": "already_in_catalog", "target": NOMES[0], "reason": "O mesmo ato do behavior."})
         for modo in ("manual", "automatico"):
             for segunda, motivo in ((curto, "O mesmo ato do behavior."), (longo, d.REASON_TOO_LONG)):
                 with self.subTest(modo=modo, segunda=motivo):
@@ -1039,7 +1039,7 @@ class PontaAPonta(unittest.TestCase):
                     self.assertEqual(len(pedidos), 2)
                     self.assertNotIn(d.LONG_REASON_ERROR, pedidos[0])
                     self.assertIn(d.LONG_REASON_ERROR, pedidos[1])
-                    self.assertEqual((resumo["unclassified"], resumo["classes"]["ja_no_catalogo"],
+                    self.assertEqual((resumo["unclassified"], resumo["classes"]["already_in_catalog"],
                                       resumo["reasons_too_long"]),
                                      (0, 1, int(motivo == d.REASON_TOO_LONG)))
                     self.assertEqual([v["fit_reason"] for v in estado["variations"].values()], [motivo])
@@ -1057,11 +1057,11 @@ class PontaAPonta(unittest.TestCase):
         (rodada / "pedidos" / "classificador" / "c-1.md").write_bytes(b"pedido")
         (rodada / "pedidos-classificador.txt").write_bytes(
             f"classificador\t{rodada / 'pedidos' / 'classificador' / 'c-1.md'}\n".encode("utf-8"))
-        errado = json.dumps({"class": "ja_no_catalogo", "target": "fora-do-catalogo", "reason": "longo " * 60})
+        errado = json.dumps({"class": "already_in_catalog", "target": "fora-do-catalogo", "reason": "longo " * 60})
         d.write_answer(rodada, "classificador", "c-1", errado)
         self.assertEqual(d.ask_again(rodada, "classificador", NOMES), 0)
         self.assertIsNone(d._classification(rodada, "classificador", "c-1", [], NOMES))
-        longo = json.dumps({"class": "novo", "target": None, "reason": "longo " * 60})
+        longo = json.dumps({"class": "new", "target": None, "reason": "longo " * 60})
         d.write_answer(rodada, "classificador", "c-1", longo)
         self.assertIsNone(d._classification(rodada, "classificador", "c-1", [], NOMES))  # sem a volta, não vale
         self.assertEqual(d.ask_again(rodada, "classificador", NOMES), 1)
@@ -1076,14 +1076,14 @@ class PontaAPonta(unittest.TestCase):
         rodada.mkdir()
         cand = {**padrao(), "candidate_id": "c-1", "similar": []}
         (rodada / "candidatos.json").write_bytes(json.dumps([cand]).encode("utf-8"))
-        d.write_answer(rodada, "classificador", "c-1", json.dumps({"class": "novo", "target": None, "reason": "m"}))
+        d.write_answer(rodada, "classificador", "c-1", json.dumps({"class": "new", "target": None, "reason": "m"}))
         self.assertEqual(d.prepare_merge(rodada), {"new": 1, "requests": 0})
         self.assertEqual((rodada / "pedidos-juntar.txt").read_bytes(), b"")
         pedido = d.merge_request({**padrao(), "candidate_id": "c-2"}, [{"new_behavior_id": "c-1", "title": "t",
                                                                        "description": "d"}])
         for nome in NOMES:  # a 2ª passada não leva o catálogo
             self.assertNotIn(nome, pedido)
-        self.assertTrue(d.classifier_errors(json.dumps({"class": "ja_no_catalogo", "target": NOMES[0]}), ["c-1"], ()))
+        self.assertTrue(d.classifier_errors(json.dumps({"class": "already_in_catalog", "target": NOMES[0]}), ["c-1"], ()))
 
     def test_o_apagar_tira_a_ocorrencia_e_a_rodada_pendente(self):
         dest = self._destino("apagar")

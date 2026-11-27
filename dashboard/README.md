@@ -7,12 +7,12 @@ This folder holds the pre-built dashboard:
 | File | What |
 |---|---|
 | `c1-behaviors.html` | the dashboard, in the c1 prototype design, with embedded fictitious data for the demo. It opens straight in the browser, with no network |
-| `queries/agregado/*.sql` | the queries the enablement team reads, one per visual, only over the tables without a person |
+| `queries/aggregate/*.sql` | the queries the enablement team reads, one per visual, only over the tables without a person |
 | `queries/individual/*.sql` | the excerpt queries, which require the individual-read group |
 | `queries.json` | the list of queries, each one's access and each filter's pattern |
 | `build.py` | generates the HTML blocks (texts and fictitious data) and the queries with the Installation's names |
 
-The dashboard labels and each query's title and description live in the texts file, `platform/people/texts/pt.json`, in the `dashboard` and `dashboard_queries` sections.
+The dashboard labels and each query's title and description live in the texts files, `platform/people/texts/pt.json` and `en.json` (the same keys), in the `dashboard` and `dashboard_queries` sections.
 
 ## The queries
 
@@ -57,19 +57,19 @@ The prototype (`artefatos/paineis/c1-behaviors.html`, in the BEP project) was de
 | The overall score | all occurrences summed | the simple average of the rates of the dimensions with a number, labeled "average of the dimensions" (it is not a team score) |
 | The cost | an estimate per conversation | `load_cost`, from the closed months of the window, summed per month in the dashboard. A month with fewer than 5 people is hidden and counted separately |
 | People per area | the exact count | the band (`pessoas_observadas`: up to 4, 5 to 9, 10 to 19, the number from 20 on) |
-| The hidden area | a whole hatched card | a team with fewer than 5 people does not exist as a group: it goes to "other teams". The hidden cell (`protecao`) is hatched, without saying whether it is the small group's or the one that was dropped along with it |
+| The hidden area | a whole hatched card | a team with fewer than 5 people does not exist as a group: it goes to "other teams". The hidden cell (`protection`) is hatched, without saying whether it is the small group's or the one that was dropped along with it |
 | The areas side by side | the "doing well" or "could improve" pill and the line for the areas' average | no pill, because the dashboard does not assess teams. The line is the company, and the order is fixed, with no team ranking |
 | The trend | the difference between any two months | only between months with a number and the same catalog version, never "mixed". Otherwise, "not comparable". A version change is marked in the map header |
 | The insight "driven by" an area | the area with the worst drop | removed: it would be a team ranking |
 | The "by area" detail | the areas ordered by score | the areas in fixed order |
 | The map of new behaviors | conversations per month and per area | the presence between `first_month` and `last_month`, and the sample total (`sampled_occurrences`; times 5 is the estimate). No area: the discovery does not keep the team |
 | The type of new behavior | "new" or "variant of" a behavior | the same: "new" (`visible`) or "variation of <behavior>" when it matches a catalog behavior (`catalog_variation`, `catalog_behavior`). The text keeps the relationship visible, by the product owner's choice (2026-11-25); in the table, it remains `catalog_variation`, apart from the new behaviors (D108). The critical risk alert appears separately |
-| The variations of a new behavior | the arrow in the ranking and the section in the detail, with the count and % of each variation, the example and the filter of occurrences by variation | the arrow and the section, with the original and the variations from `new_behavior_variation` (the relationship and "since") and, since D122, the sample count and the % of each variation within the new behavior, from the same table, over the window total (in the detail, also the people in bands). A variation with fewer than *k* people (and the one dropped along with it, so the sum does not reveal it) appears hidden, like the other protected cells. A conversation with two variations counts in both, and the % can exceed 100. In a variation of a catalog behavior, the new behavior's row has no number of its own (there is no original). Clicking a variation opens the detail with it highlighted; the excerpts are not filtered by variation (see A_CONFIRMAR) |
+| The variations of a new behavior | the arrow in the ranking and the section in the detail, with the count and % of each variation, the example and the filter of occurrences by variation | the arrow and the section, with the original and the variations from `new_behavior_variation` (the relationship and "since") and, since D122, the sample count and the % of each variation within the new behavior, from the same table, over the window total (in the detail, also the people in bands). A variation with fewer than *k* people (and the one dropped along with it, so the sum does not reveal it) appears hidden, like the other protected cells. A conversation with two variations counts in both, and the % can exceed 100. In a variation of a catalog behavior, the new behavior's row has no number of its own (there is no original). Clicking a variation opens the detail with it highlighted; the excerpts are not filtered by variation (see TO_CONFIRM) |
 | The order of "Areas side by side" | by score, the best first (prototype only) | fixed (D92) |
 | The list of occurrences | each one with the day, the area and the person's code, opening the conversation | there is no per-person list. The excerpts come without person, conversation, team or day, only with 5 people or more, and only for those with individual read access |
 | "See in the conversation" | the conversation with the excerpt highlighted | removed: the full conversation is not in any table. The excerpt and the reason remain |
-| "Agree" and "Disagree" | buttons that did not save | removed: there is no table for this (A_CONFIRMAR) |
-| The PT and EN button | both languages on the page | the language comes from the configuration (`--language`, the texts file for that language). Without the translation, it falls back to Portuguese |
+| "Agree" and "Disagree" | buttons that did not save | removed: there is no table for this (TO_CONFIRM) |
+| The PT and EN button | both languages on the page | the language comes from the configuration (`--language`, the texts file for that language). A key missing in `en.json` falls back to Portuguese |
 | The font | loaded from outside | the system font: the page uses no network |
 | The behavior in calibration | did not exist | the "cal." cell, without a number |
 | The observed level | not in c1 | it stays in the module's company dashboard (`platform/people/assets/training-dashboard.html`) |
@@ -141,7 +141,7 @@ In a conversation with the connector, attach `c1-behaviors.html` and ask for a d
 
 The labels come from the texts file of the configuration's language (`"language": "pt"` by default). To generate the dashboard in another language, run `python -I dashboard/build.py html --language en`. Whatever is missing from the language file comes out in Portuguese.
 
-## A_CONFIRMAR
+## TO_CONFIRM
 
 - **The live connection:** the connector's name, the shape of each call (the tool and the arguments) and each filter's rule, in the test Installation (phase 8). The HTML isolates this in the `consulta()` function.
 - **The dialect:** the example file covers `LIMIT`. Not yet proven on the platform: `DATE '...'` and the three-part name.
@@ -154,5 +154,5 @@ The labels come from the texts file of the configuration's language (`"language"
 - **The filter of excerpts by variation** (D122 proposal, not built): it is cheap, because `new_behavior_observation` already stores the variation in `variation_id` (the `new_behavior_id` for the original, the variation's id for the others) and needs no new column. It would be only on the restricted path (`11_trechos_shadow`, with a `variation_id = '{{variation_id}}'` filter and the same 5 people with an excerpt, counted within the variation) and only for a published variation, with a number in `new_behavior_variation`. It awaits the product owner.
 - **"Agree" and "Disagree"** on the analysis of an excerpt: there is no destination table.
 - **The team names:** where they come from in the Installation (the company dashboard configuration uses `times`).
-- **The `language` configuration key:** `build.py` receives the language via `--language`; reading the key from the module's configuration waits until it exists in the core. `en.json` does not exist yet, so everything comes out in Portuguese.
+- **The `language` configuration key:** `build.py` receives the language via `--language`; reading the key from the module's configuration waits until it exists in the core. `build.py html --language en` writes the page in English (`en.json`); the committed HTML is the Portuguese one.
 - **The real data:** today all 10 behaviors are in calibration, and the dashboard with the real tables shows "cal." in every practice cell.

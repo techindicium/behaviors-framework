@@ -33,7 +33,7 @@ import urllib.request
 
 URL = "https://api.anthropic.com/v1/messages"
 # N6 of 7a: the two values below match the API reference checked in phase 4 (2026-11-25: version 2026-10-21,
-# the `fallbacks: "default"` fallback with that beta, `claude-sonnet-5-5`); they stay A_CONFIRMAR until the first real
+# the `fallbacks: "default"` fallback with that beta, `claude-sonnet-5-5`); they stay TO_CONFIRM until the first real
 # call (phase 8, with the product owner's OK). With a wrong value, the service responds 400, and the error goes out with a fixed text
 API_VERSION = "2026-10-21"
 BETA_FALLBACK = "server-side-fallback-2026-07-01"
@@ -47,7 +47,7 @@ _MODEL = re.compile(r"[a-z0-9][a-z0-9.-]{0,63}")
 class ServiceError(Exception):
     """The service did not respond as it should. The message is fixed: never the response body or the credential. On a
     cut or refused response, the service charged: `usage` carries the model and the tokens (without text) and `reason`
-    (`cortada` or `recusada`), for `model.Model` to add to the cost and mark the conversation (phase 7 critique)."""
+    (`truncated` or `refused`), for `model.Model` to add to the cost and mark the conversation (phase 7 critique)."""
 
     def __init__(self, message: str, usage: dict | None = None, reason: str | None = None):
         super().__init__(message)
@@ -138,9 +138,9 @@ class Adapter:
             out["cache_write_tokens"] = usage_raw.get("cache_creation_input_tokens")
         # the refusal and the cut come after the usage: the service charged, and the usage goes along in the exception (phase 7 critique)
         if stop == "refusal":
-            raise ServiceError("o modelo recusou o pedido", out, "recusada")
+            raise ServiceError("o modelo recusou o pedido", out, "refused")
         if stop == "max_tokens":
-            raise ServiceError("a resposta foi cortada no limite de tokens", out, "cortada")
+            raise ServiceError("a resposta foi cortada no limite de tokens", out, "truncated")
         out["text"] = "".join(b.get("text", "") for b in blocks
                                if isinstance(b, dict) and b.get("type") == "text")
         return out

@@ -20,7 +20,7 @@ The module has the tables, the semantics reader and its adapters, and does not i
 
 **Rejected rows** (E1 of 7a): a consolidated line that does not pass `contract.validate_consolidated` does not get in;
 it goes to `load_rejected` with a **closed reason value** (`REASONS`), never the validator's message, which may carry
-the name of a key with text. An occurrence of a rejected conversation is rejected too (`conversa_recusada`).
+the name of a key with text. An occurrence of a rejected conversation is rejected too (`rejected_conversation`).
 
 How an adapter is built (`adapters/<nome>.py`, a class `Adapter(Destination)` that receives the configuration):
 1. `prepare()` creates the tables that do not exist and fails on one of another owner;
@@ -54,15 +54,15 @@ from datetime import timedelta
 import contract
 
 TYPES = ("text", "integer", "boolean", "date", "timestamp", "decimal")
-# `origem_cadastro` (§6.1): the roster (`instalacao`, `bep`) or the phase 1 sources (`sintetico`, `teste_r2`). Only a
+# `roster_origin` (§6.1): the roster (`installation`, `bep`) or the phase 1 sources (`synthetic`, `test_r2`). Only a
 # person from the phase 1 sources leaves the table when left with no judged conversation; one from the roster stays (3b)
-ROSTER_ORIGINS = ("instalacao", "bep")
-PHASE_1_ORIGINS = ("sintetico", "teste_r2")
+ROSTER_ORIGINS = ("installation", "bep")
+PHASE_1_ORIGINS = ("synthetic", "test_r2")
 PERSON_ORIGINS = ROSTER_ORIGINS + PHASE_1_ORIGINS
 # the fictitious teams are uneven on purpose (3c): the aggregates need a large team, a small team (which goes to
-# `outros_times`) and a team that barely exists. (team, share out of 100)
-FICTITIOUS_TEAMS = (("time-ficticio-1", 45), ("time-ficticio-2", 30), ("time-ficticio-3", 15),
-                   ("time-ficticio-4", 7), ("time-ficticio-5", 3))
+# `other_teams`) and a team that barely exists. (team, share out of 100)
+FICTITIOUS_TEAMS = (("fictitious-team-1", 45), ("fictitious-team-2", 30), ("fictitious-team-3", 15),
+                   ("fictitious-team-4", 7), ("fictitious-team-5", 3))
 # the verdict in the table, in English (product decision, 2026-11-25: the tables and the reading labels in English)
 TABLE_VERDICT = {"true": "practiced", "false": "missed", "na": "na"}
 
@@ -74,7 +74,7 @@ TABLES = {
          ("dimension", "text"), ("expected_level", "integer"), ("study_pillar", "text"), ("origin", "text"),
          ("context", "text"), ("guided_steps", "text"), ("guided_rungs", "text"),
          ("evidence_grade", "text"), ("evidence_source", "text"), ("evidence_type", "text"),
-         ("log_visibility", "text"), ("measurement_status", "text"), ("gold_set", "text"),
+         ("log_visibility", "text"), ("measurement_status", "text"), ("answer_key", "text"),
          ("measured_on", "date")),
         ("behavior", "catalog_version")),
     # §6.1, no consent since 2026-11-25: those in the roster. `observed_since` is only the day (the instant identifies
@@ -248,37 +248,37 @@ def from_previous_version(name: str, columns) -> bool:
     found = tuple(columns)
     return found == PREVIOUS_VERSIONS.get(name) or found in OLDER_VERSIONS.get(name, ())
 # the individual query (§6.4, §6.6 revised): the single reason and the tables that can be requested
-QUERY_REASON = "contestacao_a_pedido"
+QUERY_REASON = "dispute_on_request"
 QUERY_TABLES = ("person", "judged_conversation", "person_behavior_observation", "person_level",
                     "new_behavior_observation")
-COST_STAGES = ("juiz", "segunda_leitura", "descoberta")
+COST_STAGES = ("judge", "second_reading", "discovery")
 # B5: a deletion request that started, did not finish and left the roster (the count in the summary; the job fails)
-INCOMPLETE_DELETION = "exclusao_incompleta"
+INCOMPLETE_DELETION = "incomplete_deletion"
 
 # E1: the closed reason values. Each `validate_consolidated` message becomes one of them by the fixed piece of text;
-# one that no piece recognizes becomes `outro`. The value and the key name never go to the table.
-REASONS = ("nao_e_objeto", "tipo_desconhecido", "campo_proibido", "campo_fora_da_lista", "falta_campo",
-           "fora_do_formato", "conversa_repetida", "sem_conversa", "pessoa_diferente", "ocorrencia_repetida",
-           "false_sem_clausula", "na_sem_motivo", "motivo_fora_de_na", "conversa_recusada",
-           "behavior_fora_do_catalogo", "sem_identidade", "identidade_diferente", "antes_do_inicio", "data_ilegivel",
-           "fora_do_cadastro", "outro")
-# `sem_identidade` (3a): a session listed by the source without an identity; `linha` is its position in the collection
+# one that no piece recognizes becomes `other`. The value and the key name never go to the table.
+REASONS = ("not_an_object", "unknown_type", "forbidden_field", "unlisted_field", "missing_field",
+           "bad_format", "repeated_conversation", "no_conversation", "different_person", "repeated_occurrence",
+           "false_without_clause", "na_without_reason", "reason_outside_na", "rejected_conversation",
+           "behavior_not_in_catalog", "no_identity", "different_identity", "before_start", "unreadable_date",
+           "not_in_roster", "other")
+# `no_identity` (3a): a session listed by the source without an identity; `linha` is its position in the collection
 # listing.
-# `identidade_diferente` (F2 of 7a in 3a): the header of the fetched conversation names another owner; the conversation
+# `different_identity` (F2 of 7a in 3a): the header of the fetched conversation names another owner; the conversation
 # is left out.
-# `antes_do_inicio` (F1-b): the start in the fetched header is before the person's observation start (the roster's
+# `before_start` (F1-b): the start in the fetched header is before the person's observation start (the roster's
 # `since`, when there is one); the conversation is left out.
-# `data_ilegivel` (3b): the start of the session or of the header is missing or does not read as an instant, with
+# `unreadable_date` (3b): the start of the session or of the header is missing or does not read as an instant, with
 # `since` given; the conversation is left out.
-# `fora_do_cadastro` (3b): with a roster, the conversation of someone not in it, or who asked for deletion; its
-# occurrences, `conversa_recusada`
+# `not_in_roster` (3b): with a roster, the conversation of someone not in it, or who asked for deletion; its
+# occurrences, `rejected_conversation`
 _REASON_BY_MESSAGE = (
-    ("não é um objeto", "nao_e_objeto"), ("tipo deve ser", "tipo_desconhecido"), ("campo proibido", "campo_proibido"),
-    ("campo fora da lista", "campo_fora_da_lista"), ("falta `", "falta_campo"), ("fora do formato", "fora_do_formato"),
-    ("conversa repetida", "conversa_repetida"), ("sem a linha da conversa", "sem_conversa"),
-    ("pessoa_id diferente", "pessoa_diferente"), ("ocorrência repetida", "ocorrencia_repetida"),
-    ("`false` sem clausula_id", "false_sem_clausula"), ("`na` sem motivo_na", "na_sem_motivo"),
-    ("motivo_na fora de `na`", "motivo_fora_de_na"))
+    ("não é um objeto", "not_an_object"), ("tipo deve ser", "unknown_type"), ("campo proibido", "forbidden_field"),
+    ("campo fora da lista", "unlisted_field"), ("falta `", "missing_field"), ("fora do formato", "bad_format"),
+    ("conversa repetida", "repeated_conversation"), ("sem a linha da conversa", "no_conversation"),
+    ("pessoa_id diferente", "different_person"), ("ocorrência repetida", "repeated_occurrence"),
+    ("`false` sem clausula_id", "false_without_clause"), ("`na` sem motivo_na", "na_without_reason"),
+    ("motivo_na fora de `na`", "reason_outside_na"))
 _LINE = re.compile(r"^linha (\d+): ")
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 
@@ -308,7 +308,7 @@ def reason_code(message: str) -> str:
     for piece, code in _REASON_BY_MESSAGE:
         if piece in message:
             return code
-    return "outro"
+    return "other"
 
 
 def fictitious_team(person_id: str) -> str:
@@ -331,8 +331,8 @@ def _rejections(rows: list[dict], dimension_of: dict[str, str], roster: dict | N
     """{line number (from 1): reason value} of the rejected lines:
     - those that `validate_consolidated` rejects;
     - the whole repeated conversation (C2): the validator rejects the second line, and the first goes too;
-    - an occurrence of a rejected conversation (`conversa_recusada`);
-    - an occurrence whose (behavior, dimension) pair is not in the load's catalog (C3, `behavior_fora_do_catalogo`):
+    - an occurrence of a rejected conversation (`rejected_conversation`);
+    - an occurrence whose (behavior, dimension) pair is not in the load's catalog (C3, `behavior_not_in_catalog`):
       `behavior` is the only text column without a closed list in the contract."""
     rejections: dict[int, str] = {}
     for error in contract.validate_consolidated(rows):
@@ -341,24 +341,24 @@ def _rejections(rows: list[dict], dimension_of: dict[str, str], roster: dict | N
             rejections.setdefault(int(m.group(1)), reason_code(error))
 
     def is_conversation(l):
-        return isinstance(l, dict) and l.get("type") == "conversa"
+        return isinstance(l, dict) and l.get("type") == "conversation"
 
     repeated = {l.get("conversation_id") for i, l in enumerate(rows, 1)
-                 if is_conversation(l) and rejections.get(i) == "conversa_repetida"}
+                 if is_conversation(l) and rejections.get(i) == "repeated_conversation"}
     for i, l in enumerate(rows, 1):
         if i not in rejections and is_conversation(l) and l.get("conversation_id") in repeated:
-            rejections[i] = "conversa_repetida"
+            rejections[i] = "repeated_conversation"
         # 3b: with a roster, only the conversation of someone in it gets in (with no deletion request)
         elif i not in rejections and is_conversation(l) and roster is not None and l.get("person_id") not in roster:
-            rejections[i] = "fora_do_cadastro"
+            rejections[i] = "not_in_roster"
     bad ={l.get("conversation_id") for i, l in enumerate(rows, 1) if i in rejections and is_conversation(l)}
     for i, l in enumerate(rows, 1):
-        if i in rejections or not isinstance(l, dict) or l.get("type") != "ocorrencia":
+        if i in rejections or not isinstance(l, dict) or l.get("type") != "occurrence":
             continue
         if l.get("conversation_id") in bad:
-            rejections[i] = "conversa_recusada"
+            rejections[i] = "rejected_conversation"
         elif dimension_of.get(l.get("behavior")) != l.get("dimension"):
-            rejections[i] = "behavior_fora_do_catalogo"
+            rejections[i] = "behavior_not_in_catalog"
     return rejections
 
 
@@ -372,22 +372,22 @@ def load_rows(consolidated: list, loaded_at: str, catalog, source: str | None = 
     (with the contract's names) becomes the table rows (with the table names).
 
     `roster` ({person_id: team_id}, 3b) is the roster: the conversation of someone not in it is rejected
-    (`fora_do_cadastro`, with no value), the team comes from it, and `person` comes out empty (the roster is what
+    (`not_in_roster`, with no value), the team comes from it, and `person` comes out empty (the roster is what
     writes the person). The consolidated `aceite_ref`, when present, is ignored: the module has no consent."""
     rejections = _rejections(consolidated, {c["name"]: c["dimension"] for c in catalog}, roster)
     conversations = {l["conversation_id"]: l for i, l in enumerate(consolidated, 1)
-                 if i not in rejections and l["type"] == "conversa"}
+                 if i not in rejections and l["type"] == "conversation"}
     people: dict[str, dict] = {}
     judged, observations = [], []
     for c in conversations.values():
-        synthetic = c["source_type"] == "sintetico"
+        synthetic = c["source_type"] == "synthetic"
         if roster is not None:
             team_id = roster[c["person_id"]]
         else:
             team_id = fictitious_team(c["person_id"]) if synthetic else None
         # the phase 1 sources, without a roster: the person gets in without the observation start
         people[c["person_id"]] = {"person_id": c["person_id"], "team_id": team_id, "observed_since": None,
-                                   "roster_origin": "sintetico" if synthetic else "teste_r2",
+                                   "roster_origin": "synthetic" if synthetic else "test_r2",
                                    "updated_at": loaded_at}
         judged.append({
             "conversation_id": c["conversation_id"], "person_id": c["person_id"], "team_id_at_time": team_id,
@@ -398,7 +398,7 @@ def load_rows(consolidated: list, loaded_at: str, catalog, source: str | None = 
             "judged_at": c["judged_at"], "judge_version": c["judge_version"], "catalog_version": c["catalog_version"],
             "load_source": source, "loaded_at": loaded_at})
     for i, o in enumerate(consolidated, 1):
-        if i in rejections or o["type"] != "ocorrencia" or not o["confirmed"]:
+        if i in rejections or o["type"] != "occurrence" or not o["confirmed"]:
             continue
         c = people[o["person_id"]]
         observations.append({
@@ -460,7 +460,7 @@ class Destination:
 
         B5 of 7a: only a request with `rows_deleted_at` is confirmed (all DELETEs finished). A request without it and
         outside `roster_requests` (the `request_id` values from this run's roster, which redoes the deletion) has no
-        way to finish: it comes out as `exclusao_incompleta`, a count, and the job fails. With `roster_requests`
+        way to finish: it comes out as `incomplete_deletion`, a count, and the job fails. With `roster_requests`
         None (the roster was not read in this run), it is unknown who left, and nothing is counted."""
         pending = self.pending_purges()
         if not pending:

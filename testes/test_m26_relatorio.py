@@ -38,23 +38,23 @@ def consolidado() -> list[dict]:
     pid = contrato.person_id("ficticia-relatorio-1", SAL)
     cid = contrato.conversation_id("sessao-ficticia-0001", SAL)
     base = {"schema": contrato.CONSOLIDATED_SCHEMA, "conversation_id": cid, "person_id": pid}
-    conversa = {**base, "type": "conversa", "surface": "code",
-                "source_type": "conversa_pronta", "adapter": "arquivo", "bep_context": "sim", "rung": 2,
-                "events": len(evs), "triggered_dimensions": ["descrever", "verificar"],
+    conversa = {**base, "type": "conversation", "surface": "code",
+                "source_type": "ready_conversation", "adapter": "file", "bep_context": "yes", "rung": 2,
+                "events": len(evs), "triggered_dimensions": ["describe", "verify"],
                 "judged_at": "2026-10-05T18:00:00Z", "day": "2026-10-05", "catalog_version": "0" * 12,
-                "judge_version": "sintetico-1", "judges": 4, "status": "julgada"}
+                "judge_version": "sintetico-1", "judges": 4, "status": "judged"}
 
     def oc(behavior, dimensao, n, veredito, ref, **k):
-        return {**base, "type": "ocorrencia", "behavior": behavior, "dimension": dimensao, "n": n,
+        return {**base, "type": "occurrence", "behavior": behavior, "dimension": dimensao, "n": n,
                 "verdict": veredito, "na_reason": k.get("motivo_na"), "clause_id": k.get("clausula_id"),
                 "ref": ref, "step": k.get("etapa"), "guided": k.get("conduzida", False),
                 "confirmed": k.get("confirmada", True)}
     return [conversa,
-            oc(D, "descrever", 1, "false", evs[0]["id"], clausula_id="modos-de-falha:1"),
-            oc(D, "descrever", 2, "true", evs[2]["id"], etapa=2, conduzida=True),
-            oc(C, "verificar", 1, "true", evs[4]["id"]),
-            oc(C, "verificar", 2, "na", evs[5]["id"], motivo_na="sem_gatilho"),
-            oc(P, "delegar", 1, "false", evs[1]["id"], clausula_id="modos-de-falha:1", confirmada=False)]
+            oc(D, "describe", 1, "false", evs[0]["id"], clausula_id="modos-de-falha:1"),
+            oc(D, "describe", 2, "true", evs[2]["id"], etapa=2, conduzida=True),
+            oc(C, "verify", 1, "true", evs[4]["id"]),
+            oc(C, "verify", 2, "na", evs[5]["id"], motivo_na="no_trigger"),
+            oc(P, "delegate", 1, "false", evs[1]["id"], clausula_id="modos-de-falha:1", confirmada=False)]
 
 
 def com_medido(nao_validado: bool) -> list[dict]:
@@ -62,7 +62,7 @@ def com_medido(nao_validado: bool) -> list[dict]:
     cat = catalogo.load()
     for c in cat:
         if c["name"] == C:
-            c.update(status="medido", answer_key="nao_validado" if nao_validado else "validado")
+            c.update(status="measured", answer_key="not_validated" if nao_validado else "validated")
     return cat
 
 
@@ -70,7 +70,7 @@ def pratica() -> list[dict]:
     return [{"schema": "practice/1", "at": "2026-10-05T18:00:00Z", "conversation": "c-local-1", "project": "p-1",
              "behavior": l["behavior"], "dimension": l["dimension"], "verdict": l["verdict"],
              "clause_id": l["clause_id"], "ref": l["ref"], "guided": l["guided"],
-             "confirmed": l["confirmed"]} for l in consolidado() if l["type"] == "ocorrencia"]
+             "confirmed": l["confirmed"]} for l in consolidado() if l["type"] == "occurrence"]
 
 
 class SemTrecho(unittest.TestCase):
@@ -154,7 +154,7 @@ class Retrato(unittest.TestCase):
         self.assertNotIn("rate", por[D])
         self.assertEqual(por[D]["misses"][0]["clause_id"], "modos-de-falha:1")
         self.assertEqual(por[P]["missed"], 0)  # a não confirmada não entra
-        self.assertEqual(set(r["dimensions"]), {"verificar"})
+        self.assertEqual(set(r["dimensions"]), {"verify"})
 
     def test_marca_do_gabarito_no_nivel(self):
         """E5 da 7a: o valor do nível observado leva a marca quando há `medido` provisório."""

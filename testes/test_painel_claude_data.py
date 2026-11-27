@@ -143,7 +143,7 @@ class Manifesto(unittest.TestCase):
     def test_o_cabecalho_diz_o_id_e_o_acesso_e_a_pasta_confere(self):
         for c in CONSULTAS:
             with self.subTest(c["id"]):
-                self.assertIn(c["access"], ("agregado", "individual"))
+                self.assertIn(c["access"], ("aggregate", "individual"))
                 self.assertTrue(c["file"].startswith(f"queries/{c['access']}/"))
                 self.assertIn(f"-- query: {c['id']}\n", c["sql"])
                 self.assertIn(f"-- access: {c['access']}\n", c["sql"])
@@ -170,7 +170,7 @@ class Manifesto(unittest.TestCase):
     def test_os_padroes_aceitam_os_valores_de_verdade(self):
         man = montar.manifest()["parameters"]
         bons = {"month": "2026-11-30", "month_before": "2026-08-31", "month_start": "2026-06-30",
-                "cost_month_start": "2026-09-01", "group_code": "outros_times",
+                "cost_month_start": "2026-09-01", "group_code": "other_teams",
                 "behavior": "pessoa-protege-dado-sensivel", "new_behavior_id": "g-0123456789abcdef"}
         self.assertEqual(set(bons), set(man))
         for nome, valor in bons.items():
@@ -195,10 +195,10 @@ class Manifesto(unittest.TestCase):
     def test_cada_consulta_tem_titulo_e_descricao_no_arquivo_de_textos(self):
         tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["dashboard_queries"]
         for c in CONSULTAS:
-            self.assertTrue(tx[c["id"]]["titulo"] and tx[c["id"]]["descricao"], c["id"])
+            self.assertTrue(tx[c["id"]]["title"] and tx[c["id"]]["description"], c["id"])
         for c in CONSULTAS:
             if c["access"] == "individual":
-                self.assertIn("grupo de leitura individual", tx[c["id"]]["descricao"])
+                self.assertIn("grupo de leitura individual", tx[c["id"]]["description"])
 
 
 class TabelasEColunas(unittest.TestCase):
@@ -228,7 +228,7 @@ class TabelasEColunas(unittest.TestCase):
 
 class Supressao(unittest.TestCase):
     def agregadas(self):
-        return [c for c in CONSULTAS if c["access"] == "agregado"]
+        return [c for c in CONSULTAS if c["access"] == "aggregate"]
 
     def test_nenhuma_agregada_le_tabela_individual(self):
         for c in self.agregadas():
@@ -324,7 +324,7 @@ DIALETO_TESTE = {"prefix": "main", "replacements": [{"from": r"DATE '([^']*)' - 
                                                     {"from": r"DATE '([^']*)'", "to": r"'\1'"},
                                                     {"from": r"FETCH FIRST (\d+) ROWS ONLY", "to": r"LIMIT \1"}]}
 VALORES = {"month": "2026-11-30", "month_before": "2026-08-31", "month_start": "2026-06-30",
-           "cost_month_start": "2026-09-01", "group_code": "empresa",
+           "cost_month_start": "2026-09-01", "group_code": "company",
            "behavior": "pessoa-protege-dado-sensivel", "new_behavior_id": "g-0123456789abcdef"}
 TIPO_SQLITE = {"text": "TEXT", "integer": "INTEGER", "boolean": "INTEGER", "date": "TEXT", "timestamp": "TEXT",
                "decimal": "REAL"}
@@ -354,7 +354,7 @@ def rodar(con, cid: str, valores=None) -> tuple[list[str], list[tuple]]:
 
 def ocorrencia(num: int, pessoa: str, **mais) -> dict:
     base = {"conversation_id": f"{num:064x}", "behavior": "pessoa-protege-dado-sensivel", "n": 1, "person_id": pessoa,
-            "team_id_at_time": "time-ficticio-1", "day": "2026-11-10", "dimension": "delegar",
+            "team_id_at_time": "fictitious-team-1", "day": "2026-11-10", "dimension": "delegate",
             "verdict": "practiced", "guided": 0, "evidence": "Troquei o nome por [pessoa-1] antes de colar.",
             "rationale": "Tirou o dado sensível antes de mandar.", "loaded_at": "2026-11-30T00:00:00Z"}
     base.update(mais)
@@ -371,19 +371,19 @@ class Rodam(unittest.TestCase):
 
     def test_a_celula_suprimida_sai_sem_numero(self):
         con = banco()
-        comum = {"group_type": "time", "item_type": "comportamento", "item": "pessoa-protege-dado-sensivel",
-                 "month": "2026-11-30", "catalog_version": "693704dcc6e4", "measurement_status": "medido"}
-        inserir(con, "company_behavior_practice", dict(comum, group_code="time-ficticio-1", practice_rate=70,
+        comum = {"group_type": "team", "item_type": "behavior", "item": "pessoa-protege-dado-sensivel",
+                 "month": "2026-11-30", "catalog_version": "693704dcc6e4", "measurement_status": "measured"}
+        inserir(con, "company_behavior_practice", dict(comum, group_code="fictitious-team-1", practice_rate=70,
                                                  eligible_people="5-9", suppressed=0))
-        inserir(con, "company_behavior_practice", dict(comum, group_code="outros_times", suppressed=1,
-                                                 suppression_reason="protecao"))
+        inserir(con, "company_behavior_practice", dict(comum, group_code="other_teams", suppressed=1,
+                                                 suppression_reason="protection"))
         nomes, linhas = rodar(con, "08_detalhe_behavior")
         por_grupo = {l[nomes.index("group_code")]: dict(zip(nomes, l)) for l in linhas}
-        self.assertEqual(por_grupo["time-ficticio-1"]["practice_rate"], 70)
-        oculta = por_grupo["outros_times"]
+        self.assertEqual(por_grupo["fictitious-team-1"]["practice_rate"], 70)
+        oculta = por_grupo["other_teams"]
         self.assertEqual([oculta[k] for k in ("practice_rate", "eligible_people", "practicing_people",
                                               "capped_triggers", "capped_practiced", "guided")], [None] * 6)
-        self.assertEqual((oculta["suppressed"], oculta["suppression_reason"]), (1, "protecao"))
+        self.assertEqual((oculta["suppressed"], oculta["suppression_reason"]), (1, "protection"))
 
     def test_d122_a_contagem_por_variacao_le_so_a_janela_e_a_celula_oculta_sem_numero(self):
         con = banco()
@@ -396,7 +396,7 @@ class Rodam(unittest.TestCase):
                                                     suppressed=0))
         for n in (1, 2):
             inserir(con, "new_behavior_variation", dict(comum, variation_id=f"v-000000000000000{n}", slice="window",
-                                                        suppressed=1, suppression_reason="protecao"))
+                                                        suppressed=1, suppression_reason="protection"))
         nomes, linhas = rodar(con, "07b_shadow_formas_contagem")
         por_variacao = [dict(zip(nomes, l)) for l in linhas]
         self.assertEqual(len(por_variacao), 3)  # só a janela
@@ -404,7 +404,7 @@ class Rodam(unittest.TestCase):
         for oculta in por_variacao[1:]:
             self.assertEqual([oculta[k] for k in ("sampled_occurrences", "pct_of_new_behavior", "distinct_people")],
                              [None] * 3)
-            self.assertEqual((oculta["suppressed"], oculta["suppression_reason"]), (1, "protecao"))
+            self.assertEqual((oculta["suppressed"], oculta["suppression_reason"]), (1, "protection"))
 
     def test_trechos_so_com_5_pessoas_distintas(self):
         con = banco()
@@ -635,14 +635,14 @@ class Html(unittest.TestCase):
         usados = set(re.findall(r'\bT\("([a-z0-9_]+)"[,)]', self.script))
         self.assertEqual(sorted(usados - set(tx)), [])
         # as chaves montadas por prefixo: uma por valor que a tabela pode ter
-        valores = {"dim_": ("delegar", "descrever", "verificar", "responder"),
-                   "risco_": SEM["new_behavior"]["columns"]["risk_level"]["values"],
-                   "risco_tipo_": SEM["new_behavior"]["columns"]["risk_type"]["values"],
-                   "parece_": SEM["new_behavior"]["columns"]["side"]["values"],
-                   "relacao_": SEM["new_behavior_variation"]["columns"]["relation"]["values"],
-                   "motivo_": SEM["new_behavior_observation"]["columns"]["reason"]["values"],
+        valores = {"dim_": ("delegate", "describe", "verify", "own"),
+                   "risk_": SEM["new_behavior"]["columns"]["risk_level"]["values"],
+                   "risk_type_": SEM["new_behavior"]["columns"]["risk_type"]["values"],
+                   "looks_": SEM["new_behavior"]["columns"]["side"]["values"],
+                   "relation_": SEM["new_behavior_variation"]["columns"]["relation"]["values"],
+                   "reason_": SEM["new_behavior_observation"]["columns"]["reason"]["values"],
                    # a dica de cada behavior do catálogo, no bloco "O que fazer agora" e no detalhe da área
-                   "dica_": sorted(p.name for p in (PESSOAS / "catalog").iterdir() if (p / "BEHAVIOR.md").is_file())}
+                   "tip_": sorted(p.name for p in (PESSOAS / "catalog").iterdir() if (p / "BEHAVIOR.md").is_file())}
         for prefixo in re.findall(r'\bT\("([a-z_]+_)"\+', self.script):
             self.assertIn(prefixo, valores)
             for v in valores[prefixo]:
@@ -656,8 +656,8 @@ class Html(unittest.TestCase):
         trilha existe no módulo (o tipo de frente do painel da empresa); aqui a recomendação dá uma dica concreta."""
         tx = json.loads(TEXTOS.read_bytes().decode("utf-8"))["dashboard"]
         chaves = set(re.findall(r'"(rec_[a-z_]+)"', self.script))
-        self.assertTrue({"rec_alerta", "rec_alerta_empresa", "rec_queda", "rec_baixo", "rec_shadow",
-                         "rec_shadow_empresa", "rec_forte", "rec_sem_acao", "rec_nada"} <= chaves, chaves)
+        self.assertTrue({"rec_alert", "rec_alert_company", "rec_drop", "rec_low", "rec_shadow",
+                         "rec_shadow_company", "rec_strong", "rec_no_action", "rec_nothing"} <= chaves, chaves)
         self.assertEqual(sorted(chaves - set(tx)), [])
         self.assertNotIn("sugestao_trilha", tx)
         self.assertNotIn("sugestao_trilha", self.html)
@@ -692,12 +692,12 @@ class Html(unittest.TestCase):
 
     def test_o_que_fazer_agora_logica(self):
         """Crítica da fase 7: a escolha respeita os limiares e diz de quem é cada recomendação.
-        - o exemplo (rec_forte) só com o behavior em 60% ou mais e diferente do mais fraco: uma linha só a 20% não vira
+        - o exemplo (rec_strong) só com o behavior em 60% ou mais e diferente do mais fraco: uma linha só a 20% não vira
           exemplo;
-        - o "para melhorar" (rec_baixo) só abaixo de 50%: com tudo acima de 80%, nenhum;
+        - o "para melhorar" (rec_low) só abaixo de 50%: com tudo acima de 80%, nenhum;
         - na visão de uma área, o alerta e o shadow dizem que são da empresa;
         - o shadow não some quando não há linha de behavior com número;
-        - sem número, sem alerta e sem shadow: rec_nada; com número e nada a fazer: rec_sem_acao;
+        - sem número, sem alerta e sem shadow: rec_nothing; com número e nada a fazer: rec_no_action;
         - a queda de 8 p.p. ou mais vem primeiro, e o mesmo behavior não volta como "para melhorar"."""
         def r(b, s, d=None):
             return {"b": b, "s": s, "d": d}
@@ -714,14 +714,14 @@ class Html(unittest.TestCase):
             [[r("a", 40, -12), r("b", 70)], None, 0, False],              # a queda do mais fraco
         ]
         saida = self._recomendacoes(casos)
-        self.assertEqual(saida[0], ["rec_baixo"])
-        self.assertEqual(saida[1], ["rec_forte"])
-        self.assertEqual(saida[2], ["rec_baixo", "rec_forte"])
-        self.assertEqual(saida[3], ["rec_sem_acao"])
+        self.assertEqual(saida[0], ["rec_low"])
+        self.assertEqual(saida[1], ["rec_strong"])
+        self.assertEqual(saida[2], ["rec_low", "rec_strong"])
+        self.assertEqual(saida[3], ["rec_no_action"])
         self.assertEqual(saida[4], ["rec_shadow"])
-        self.assertEqual(saida[5], ["rec_nada"])
-        self.assertEqual(saida[6], ["rec_alerta_empresa", "rec_baixo", "rec_shadow_empresa"])
-        self.assertEqual(saida[7], ["rec_queda", "rec_forte"])
+        self.assertEqual(saida[5], ["rec_nothing"])
+        self.assertEqual(saida[6], ["rec_alert_company", "rec_low", "rec_shadow_company"])
+        self.assertEqual(saida[7], ["rec_drop", "rec_strong"])
         self.assertTrue(all(len(x) <= 3 for x in saida))
 
     def test_nenhum_texto_de_rotulo_escrito_no_script(self):

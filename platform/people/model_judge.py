@@ -18,7 +18,7 @@ is only the judgment's JSON**, which the program checks before storing:
   is not stored;
 - **the second reading** is that of `people_judge.consolidate`: the behaviors it picks go to a new dossier, judged the
   same way, without the first reading in the request;
-- **the usage** of each call is added up per model, in the cost's `juiz` stage (D106), without person or conversation.
+- **the usage** of each call is added up per model, in the cost's `judge` stage (D106), without person or conversation.
 
 `judge_conversation` returns only the status and counts. The masked text stays in folder P (in the restricted
 storage, with the conversations' retention); `rows_from_folder` builds the `person-consolidated/1` of the consolidated
@@ -37,18 +37,19 @@ import contract
 import people_judge as jp
 import model as model_mod
 
-STAGE = "juiz"
-STATUSES = ("consolidado", "recusado", "falhou", "fora_por_orcamento", "nao_terminou", "sem_fim",
-             "maior_que_o_orcamento")
+STAGE = "judge"
+CONSOLIDATED, REJECTED, FAILED, OVER_BUDGET, UNFINISHED, NO_END, LARGER_THAN_BUDGET = (
+    "consolidated", "rejected", "failed", "over_budget", "unfinished", "no_end", "larger_than_budget")
+STATUSES = (CONSOLIDATED, REJECTED, FAILED, OVER_BUDGET, UNFINISHED, NO_END, LARGER_THAN_BUDGET)
 # the P that did not finish for a reason that repeats (the response out of format twice, the consolidation that does
 # not close) gets this mark and does not go back to the judge in the next run: the cost does not repeat on every load.
-# The mark keeps the pair (`versao_juiz`, `versao_catalogo`) and only holds with it (`mark_is_valid`): with a new catalog
+# The mark keeps the pair (`judge_version`, `catalog_version`) and only holds with it (`mark_is_valid`): with a new catalog
 # or judge, or on the job's `rejulgar`, the conversation goes back to the judge (phase 4 critique). Phase 7 critique:
-# also the response the service charged for and is of no use (cut at the token limit or refused: `sem_fim`) and the
-# conversation that did not fit in the run's whole budget (`maior_que_o_orcamento`); this one keeps the budget and
+# also the response the service charged for and is of no use (cut at the token limit or refused: `no_end`) and the
+# conversation that did not fit in the run's whole budget (`larger_than_budget`); this one keeps the budget and
 # comes back when the run has a bigger one (or none)
 UNFINISHED_MARK = "nao_terminou.txt"
-MARKED = ("recusado", "nao_terminou", "sem_fim", "maior_que_o_orcamento")
+MARKED = (REJECTED, UNFINISHED, NO_END, LARGER_THAN_BUDGET)
 _NO_PATH_KEYS = ("events", "rest", "chunks", "parts", "output", "retry")
 
 PREAMBLE = """# Modo sem sessão
@@ -74,7 +75,7 @@ def _read_json(p: Path):
 def judge_system_prompt(language: str = model_mod.DEFAULT_LANGUAGE) -> str:
     origin = next(p for p in jp.PROMPT_SOURCES if p.is_file())
     return (PREAMBLE + origin.read_bytes().decode("utf-8").replace("\r\n", "\n").rstrip() + "\n\n## O idioma\n\n"
-            + model_mod.text("modelo.juiz.idioma_do_achado", language) + "\n")
+            + model_mod.text("model.judge.finding_language", language) + "\n")
 
 
 def _dossier_events(P: Path, dossier: dict) -> list[dict]:
@@ -116,7 +117,7 @@ def judgment_json_schema(dossier: dict) -> dict:
     quote = {**closed, "required": ["ref", "literal_excerpt"],
              "properties": {"ref": {"type": "string"}, "literal_excerpt": {"type": "string"}}}
     occurrence = {**closed, "required": sorted(jp.OCCURRENCE_FIELDS), "properties": {
-        "responsible": {"type": "string", "enum": ["pessoa"]},
+        "responsible": {"type": "string", "enum": [jp.RESPONSIBLE]},
         "verdict": {"type": "string", "enum": list(contract.VERDICTS)},
         "ref": {"type": "string"},
         "act_ref": _nullable({"type": "string"}),
@@ -182,13 +183,13 @@ def judge_dossier(P: Path, dossier_file: Path, model, budget: int | None, system
 
 
 def _source_of_header(header: dict) -> dict:
-    """The source of a `conversation/1` by the header's reader: the monitoring one (`monitoramento:<ferramenta>`) is the
+    """The source of a `conversation/1` by the header's reader: the monitoring one (`monitoring:<tool>`) is the
     telemetry; the other is a ready conversation, with the adapter only when it is one on the list."""
     origin = header.get("origin") if isinstance(header.get("origin"), dict) else {}
     reader = str(origin.get("reader") or "")
-    if reader.startswith("monitoramento:"):
-        return {"type": "telemetria", "adapter": "telemetria", "adapter_version": origin.get("reader_version")}
-    return {"type": "conversa_pronta", "adapter": reader if reader in contract.ADAPTERS else None,
+    if reader.startswith("monitoring:"):
+        return {"type": "telemetry", "adapter": "telemetry", "adapter_version": origin.get("reader_version")}
+    return {"type": "ready_conversation", "adapter": reader if reader in contract.ADAPTERS else None,
             "adapter_version": origin.get("reader_version")}
 
 
@@ -196,13 +197,13 @@ def to_conversation_2(lines: list[dict], person_id: str) -> list[dict] | None:
     """The conversation the collection kept (masked, in `conversation/1` or `conversation/2`) in the `conversation/2` the judge
     reads, with the folder's `pessoa_id`; None when it does not become valid (what is missing is not invented: the
     conversation is left out). The job does not know whether the conversation was with the BEP: in `conversation/1`, the
-    context is `desconhecido`."""
+    context is `unknown`."""
     if not lines or not isinstance(lines[0], dict):
         return None
     if lines[0].get("schema") == contract.SCHEMA_1:
         mask = lines[0].get("mask")  # the mask the collection applied: the conversion does not undo it
         try:
-            lines = contract.convert_1_to_2(lines, {"bep": "desconhecido", "rung": None, "person_id": person_id,
+            lines = contract.convert_1_to_2(lines, {"bep": "unknown", "rung": None, "person_id": person_id,
                                                      "source": _source_of_header(lines[0])})
         except ValueError:
             return None
@@ -216,7 +217,7 @@ def to_conversation_2(lines: list[dict], person_id: str) -> list[dict] | None:
 def mark_is_valid(P: Path, catalog_version: str, budget: int | None = None) -> bool:
     """P has the `nao_terminou.txt` mark with this run's pair of versions. The mark of another pair, or the old one
     (only the situation, without the pair), does not hold: the conversation goes back to the judge. The one of
-    `maior_que_o_orcamento` only holds while the run's `budget` (the `judge_token_budget`) does not exceed what it
+    `larger_than_budget` only holds while the run's `budget` (the `judge_token_budget`) does not exceed what it
     kept: with a bigger one, or without a ceiling, it comes back."""
     path = P / UNFINISHED_MARK
     if not path.is_file():
@@ -225,11 +226,11 @@ def mark_is_valid(P: Path, catalog_version: str, budget: int | None = None) -> b
         m = json.loads(path.read_bytes().decode("utf-8"))
     except ValueError:
         return False
-    if not isinstance(m, dict) or (m.get("versao_juiz"), m.get("versao_catalogo")) != (jp.JUDGE_VERSION,
+    if not isinstance(m, dict) or (m.get("judge_version"), m.get("catalog_version")) != (jp.JUDGE_VERSION,
                                                                                           catalog_version):
         return False
-    if m.get("situacao") == "maior_que_o_orcamento":
-        stored = m.get("orcamento")
+    if m.get("status") == LARGER_THAN_BUDGET:
+        stored = m.get("budget")
         return (budget is not None and isinstance(stored, int) and not isinstance(stored, bool)
                 and budget <= stored)
     return True
@@ -242,7 +243,7 @@ def judge_conversation(lines: list[dict], P: Path, conversation_id: str, model, 
     {status, tokens, calls, second_round, usage}, without text. The earlier P (a run that stopped in the middle) is
     removed and redone. `ModelMissingCredential` propagates: without a credential, nothing runs. `whole_budget`: the
     `budget` is that of the whole run (nothing was spent before); if it still runs out, the conversation does not fit
-    in it and gets marked (`maior_que_o_orcamento`). `usages`, when given, receives the usage of each call as soon as it
+    in it and gets marked (`larger_than_budget`). `usages`, when given, receives the usage of each call as soon as it
     returns (the caller's is not lost in an exception)."""
     if P.exists():
         shutil.rmtree(P)
@@ -260,23 +261,23 @@ def judge_conversation(lines: list[dict], P: Path, conversation_id: str, model, 
         usages.extend(r["usage"])
         if r["judged"]:
             return None
-        for key, status in (("over_budget", "fora_por_orcamento"), ("no_end", "sem_fim"),
-                            ("failures", "falhou"), ("rejected", "recusado")):
+        for key, status in (("over_budget", OVER_BUDGET), ("no_end", NO_END),
+                            ("failures", FAILED), ("rejected", REJECTED)):
             if r["summary"].get(key):
-                if status == "fora_por_orcamento" and whole_budget and budget is not None:
-                    return "maior_que_o_orcamento"  # not even the run's whole budget is enough: it does not come back on every load
+                if status == OVER_BUDGET and whole_budget and budget is not None:
+                    return LARGER_THAN_BUDGET  # not even the run's whole budget is enough: it does not come back on every load
                 return status
-        return "nao_terminou"
+        return UNFINISHED
 
     def finish(status: str) -> dict:
         if status in MARKED:
-            mark = {"situacao": status, "versao_juiz": jp.JUDGE_VERSION,
-                     "versao_catalogo": catalog.catalog_version(catalog_dir)}
-            if status == "maior_que_o_orcamento":
-                mark["orcamento"] = budget
+            mark = {"status": status, "judge_version": jp.JUDGE_VERSION,
+                     "catalog_version": catalog.catalog_version(catalog_dir)}
+            if status == LARGER_THAN_BUDGET:
+                mark["budget"] = budget
             P.mkdir(parents=True, exist_ok=True)
             (P / UNFINISHED_MARK).write_bytes(json.dumps(mark, sort_keys=True).encode("utf-8"))
-        elif status != "consolidado":  # the service failure and the budget try again on the next load
+        elif status != CONSOLIDATED:  # the service failure and the budget try again on the next load
             shutil.rmtree(P, ignore_errors=True)
         return {"status": status, **tally, "usage": model_mod.sum_usage(usages[start:], STAGE)}
 
@@ -291,16 +292,22 @@ def judge_conversation(lines: list[dict], P: Path, conversation_id: str, model, 
             if stopped:
                 return finish(stopped)
         c = jp.consolidate(P, catalog_dir=catalog_dir)
-    return finish("consolidado" if c["status"] == "consolidado" else "nao_terminou")
+    return finish(CONSOLIDATED if c["status"] == jp.CONSOLIDATED else UNFINISHED)
 
 
 # ------------------------------------------------------------------------------------------------ the consolidated result
 
-# D117: the verdict the program gives (without the model's judgment) carries a fixed justification, and no evidence
-CODE_RATIONALE = {
-    "sem_gatilho": "Sem gatilho: a dimensão deste comportamento não apareceu na conversa; o código marcou, sem juiz.",
-    "desacordo": "Desacordo: a segunda leitura não confirmou a primeira; o código marcou, sem veredito.",
-}
+# D117: the verdict the program gives (without the model's judgment) carries a fixed justification, and no evidence.
+# The text comes from `texts/<language>.json` (`judge.code_rationale.*`), by the `na_reason`
+CODE_RATIONALE_KEYS = {"no_trigger": "judge.code_rationale.no_trigger", "disagreement": "judge.code_rationale.disagreement"}
+
+
+def code_rationale(language: str = model_mod.DEFAULT_LANGUAGE) -> dict[str, str]:
+    """{na_reason: the fixed justification} in the language."""
+    return {reason: model_mod.text(key, language) for reason, key in CODE_RATIONALE_KEYS.items()}
+
+
+CODE_RATIONALE = code_rationale()
 
 
 def _truncate(text, cap: int):
@@ -338,10 +345,10 @@ def judgment_texts(P: Path) -> dict[tuple[str, int], tuple]:
     return texts
 
 
-def _occurrence_texts(o: dict, texts: dict) -> dict:
+def _occurrence_texts(o: dict, texts: dict, language: str = model_mod.DEFAULT_LANGUAGE) -> dict:
     """The two D117 fields of an occurrence of the result (only the ones that are not null)."""
-    if o["judged_by"] == "codigo":
-        ev, rationale = None, CODE_RATIONALE.get(o["na_reason"])
+    if o["judged_by"] == jp.JUDGED_BY_RULE:
+        ev, rationale = None, code_rationale(language).get(o["na_reason"])
     else:
         ev, rationale = texts.get((o["behavior"], o["n"]), (None, None))
     return {k: v for k, v in (("evidence", ev), ("rationale", rationale)) if v is not None}
@@ -351,9 +358,11 @@ class NoSecondReading(Exception):
     """The consolidated result without the second reading is for measurement only and never loads (3e-r1, decision C)."""
 
 
-def rows_from_folder(P: Path, person_id: str, judged_at: str) -> list[dict]:
+def rows_from_folder(P: Path, person_id: str, judged_at: str,
+                     language: str = model_mod.DEFAULT_LANGUAGE) -> list[dict]:
     """The `person-consolidated/1` of a consolidated P: the conversation row and only the confirmed occurrences, with
-    text only in the evidence and the justification (D117; the conversation already came masked). P's name is the
+    text only in the evidence and the justification (D117; the conversation already came masked; the code's fixed
+    justification in the output `language`). P's name is the
     `conversa_id` (the HMAC); one that is not an HMAC, or is not complete, gives []. A result with `no_second_reading` fails
     (`NoSecondReading`)."""
     if not contract.HEX64.match(P.name) or not (P / jp.RESULT_FILE).is_file():
@@ -364,12 +373,12 @@ def rows_from_folder(P: Path, person_id: str, judged_at: str) -> list[dict]:
     if not res["complete"]:
         return []
     base = {"schema": contract.CONSOLIDATED_SCHEMA, "conversation_id": P.name, "person_id": person_id}
-    conversation = {**base, "type": "conversa", "surface": ctx["surface"],
+    conversation = {**base, "type": "conversation", "surface": ctx["surface"],
                 "source_type": ctx["source_type"], "adapter": ctx["adapter"],
                 "bep_context": ctx["context"]["bep"], "rung": ctx["context"]["rung"],
                 "events": ctx["events"], "triggered_dimensions": [d for d in jp.DIMENSIONS if ctx["triggers"][d]],
                 "judged_at": judged_at, "day": ctx["day"], "catalog_version": res["catalog_version"],
-                "judge_version": res["judge_version"], "judges": res["judges"], "status": "julgada"}
+                "judge_version": res["judge_version"], "judges": res["judges"], "status": "judged"}
     for key in ("source_level", "language"):
         if ctx.get(key):
             conversation[key] = ctx[key]
@@ -380,6 +389,6 @@ def rows_from_folder(P: Path, person_id: str, judged_at: str) -> list[dict]:
                        "confirmed", "judged_by")
     for o in res["occurrences"]:
         if o["confirmed"]:
-            lines.append({**base, "type": "ocorrencia", **{k: o[k] for k in occurrence_keys},
-                           **_occurrence_texts(o, texts)})
+            lines.append({**base, "type": "occurrence", **{k: o[k] for k in occurrence_keys},
+                           **_occurrence_texts(o, texts, language)})
     return lines

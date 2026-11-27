@@ -68,7 +68,7 @@ class Colunas(unittest.TestCase):
         dados, recusadas = tp.load_rows(c, AGORA, CAT)
         self.assertEqual(recusadas, [])
         self.assertEqual(len(dados["person_behavior_observation"]),
-                         sum(1 for l in c if l["type"] == "ocorrencia" and l["confirmed"]))
+                         sum(1 for l in c if l["type"] == "occurrence" and l["confirmed"]))
         self.assertTrue({l["verdict"] for l in dados["person_behavior_observation"]} <= {"practiced", "missed", "na"})
 
 
@@ -77,32 +77,32 @@ class Recusadas(unittest.TestCase):
 
     def linha_ruim(self, mexer):
         c = consolidado()
-        oc = next(l for l in c if l["type"] == "ocorrencia")
+        oc = next(l for l in c if l["type"] == "occurrence")
         mexer(c, oc)
         return tp.load_rows(c, AGORA, CAT)
 
     def test_campo_proibido_vira_codigo_sem_valor_nem_chave(self):
         dados, recusadas = self.linha_ruim(lambda c, oc: oc.update(text=CRU))
-        self.assertEqual([r["reason"] for r in recusadas], ["campo_proibido"])
+        self.assertEqual([r["reason"] for r in recusadas], ["forbidden_field"])
         self.assertNotIn(CRU, json.dumps([dados, recusadas]))
 
     def test_chave_desconhecida_nao_vai_a_tabela(self):
         _, recusadas = self.linha_ruim(lambda c, oc: oc.update({"nome_de_alguem_" + CRU: 1}))
-        self.assertEqual([r["reason"] for r in recusadas], ["campo_fora_da_lista"])
+        self.assertEqual([r["reason"] for r in recusadas], ["unlisted_field"])
         self.assertNotIn(CRU, json.dumps(recusadas))
 
     def test_cada_mensagem_do_validador_tem_codigo(self):
         casos = {
-            "nao_e_objeto": lambda c, oc: c.append(None),
-            "tipo_desconhecido": lambda c, oc: oc.update(type="outro"),
-            "falta_campo": lambda c, oc: oc.pop("ref"),
-            "fora_do_formato": lambda c, oc: oc.update(ref="evento-1"),
-            "sem_conversa": lambda c, oc: oc.update(conversation_id="e" * 64),
-            "pessoa_diferente": lambda c, oc: oc.update(person_id="d" * 64),
-            "ocorrencia_repetida": lambda c, oc: c.append(dict(oc)),
-            "false_sem_clausula": lambda c, oc: oc.update(verdict="false", clause_id=None, na_reason=None),
-            "na_sem_motivo": lambda c, oc: oc.update(verdict="na", na_reason=None, clause_id=None),
-            "motivo_fora_de_na": lambda c, oc: oc.update(verdict="true", na_reason="escopo", clause_id=None),
+            "not_an_object": lambda c, oc: c.append(None),
+            "unknown_type": lambda c, oc: oc.update(type="outro"),
+            "missing_field": lambda c, oc: oc.pop("ref"),
+            "bad_format": lambda c, oc: oc.update(ref="evento-1"),
+            "no_conversation": lambda c, oc: oc.update(conversation_id="e" * 64),
+            "different_person": lambda c, oc: oc.update(person_id="d" * 64),
+            "repeated_occurrence": lambda c, oc: c.append(dict(oc)),
+            "false_without_clause": lambda c, oc: oc.update(verdict="false", clause_id=None, na_reason=None),
+            "na_without_reason": lambda c, oc: oc.update(verdict="na", na_reason=None, clause_id=None),
+            "reason_outside_na": lambda c, oc: oc.update(verdict="true", na_reason="out_of_scope", clause_id=None),
         }
         for codigo, mexer in casos.items():
             with self.subTest(codigo):
@@ -112,16 +112,16 @@ class Recusadas(unittest.TestCase):
 
     def test_conversa_repetida_e_ocorrencias_da_recusada(self):
         def mexer(c, oc):
-            conv = next(l for l in c if l["type"] == "conversa" and l["conversation_id"] == oc["conversation_id"])
+            conv = next(l for l in c if l["type"] == "conversation" and l["conversation_id"] == oc["conversation_id"])
             c.append(dict(conv))
         dados, recusadas = self.linha_ruim(mexer)
         motivos = {r["reason"] for r in recusadas}
-        self.assertEqual(motivos, {"conversa_repetida", "conversa_recusada"})
-        alvo = next(l for l in consolidado() if l["type"] == "ocorrencia")["conversation_id"]
+        self.assertEqual(motivos, {"repeated_conversation", "rejected_conversation"})
+        alvo = next(l for l in consolidado() if l["type"] == "occurrence")["conversation_id"]
         self.assertNotIn(alvo, {l["conversation_id"] for l in dados["person_behavior_observation"]})
         # C2: as duas linhas da conversa repetida saem; ela não conta na janela sem as ocorrências
         self.assertNotIn(alvo, {l["conversation_id"] for l in dados["judged_conversation"]})
-        self.assertEqual(sum(1 for r in recusadas if r["reason"] == "conversa_repetida"), 2)
+        self.assertEqual(sum(1 for r in recusadas if r["reason"] == "repeated_conversation"), 2)
 
     def test_behavior_fora_do_catalogo(self):
         """C3: a forma certa não basta; o par (behavior, dimensão) tem de estar no catálogo da carga."""
@@ -130,7 +130,7 @@ class Recusadas(unittest.TestCase):
                       lambda c, oc: oc.update(dimension=next(d for d in contrato.DIMENSIONS if d != oc["dimension"]))):
             with self.subTest():
                 dados, recusadas = self.linha_ruim(mexer)
-                self.assertEqual([r["reason"] for r in recusadas], ["behavior_fora_do_catalogo"])
+                self.assertEqual([r["reason"] for r in recusadas], ["behavior_not_in_catalog"])
                 self.assertNotIn(CRU, json.dumps([dados, recusadas]))
 
     def test_nenhuma_chave_repetida(self):
@@ -148,7 +148,7 @@ class Recusadas(unittest.TestCase):
                 self.assertEqual(len(chaves), len(set(chaves)), nome)
 
     def test_mensagem_desconhecida_vira_outro(self):
-        self.assertEqual(tp.reason_code("linha 3: algo novo " + CRU), "outro")
+        self.assertEqual(tp.reason_code("linha 3: algo novo " + CRU), "other")
 
 
 class Sqlite(unittest.TestCase):
@@ -170,20 +170,20 @@ class Sqlite(unittest.TestCase):
 
     def test_merge_idempotente(self):
         dados, recusadas = tp.load_rows(consolidado(), AGORA, CAT)
-        self.d.write("sintetico", "m1", AGORA, dados, recusadas)
+        self.d.write("synthetic", "m1", AGORA, dados, recusadas)
         antes = self.contar()
-        self.d.write("sintetico", "m1", AGORA, copy.deepcopy(dados), recusadas)
+        self.d.write("synthetic", "m1", AGORA, copy.deepcopy(dados), recusadas)
         self.assertEqual(self.contar(), antes)
         self.assertEqual(antes["person"], 3)
-        self.assertEqual(self.d.last_mark("sintetico"), "m1")
+        self.assertEqual(self.d.last_mark("synthetic"), "m1")
 
     def test_ocorrencias_antigas_da_conversa_saem(self):
         dados, _ = tp.load_rows(consolidado(), AGORA, CAT)
-        self.d.write("sintetico", "m1", AGORA, dados, [])
+        self.d.write("synthetic", "m1", AGORA, dados, [])
         alvo = dados["person_behavior_observation"][0]["conversation_id"]
         dados["person_behavior_observation"] = [o for o in dados["person_behavior_observation"]
                                                 if o["conversation_id"] != alvo]
-        self.d.write("sintetico", "m2", AGORA, dados, [])
+        self.d.write("synthetic", "m2", AGORA, dados, [])
         self.assertEqual([o for o in self.d.observations([dados["person"][0]["person_id"]])
                           if o["conversation_id"] == alvo], [])
 
@@ -196,25 +196,25 @@ class Sqlite(unittest.TestCase):
 
     def nivel(self, pessoa):
         self.d.write_level([{"person_id": pessoa, "computed_on": "2026-10-01", "observed_level": 1,
-                              "sample_status": "completa", "conversations_in_window": 6, "rule_version": "1",
+                              "sample_status": "complete", "conversations_in_window": 6, "rule_version": "1",
                               "catalog_version": "x", "team_id_at_time": None, "loaded_at": AGORA}])
 
     def test_a_fonte_substitui_o_que_trouxe_antes(self):
         """C1: a conversa que não vem mais na entrada sai da conversa julgada, das ocorrências e do nível; a pessoa
         sem nenhuma conversa sai inteira. A outra fonte não é tocada."""
-        dados, _ = tp.load_rows(consolidado(), AGORA, CAT, "entrada")
-        outra, _ = tp.load_rows(sintetico.generate(9, 2), AGORA, CAT, "sintetico")
-        self.d.write("sintetico", "s1", AGORA, outra, [])
-        self.d.write("entrada", "m1", AGORA, dados, [])
+        dados, _ = tp.load_rows(consolidado(), AGORA, CAT, "input")
+        outra, _ = tp.load_rows(sintetico.generate(9, 2), AGORA, CAT, "synthetic")
+        self.d.write("synthetic", "s1", AGORA, outra, [])
+        self.d.write("input", "m1", AGORA, dados, [])
         p1, p2 = dados["person"][0]["person_id"], dados["person"][1]["person_id"]
         for p in (p1, p2):
             self.nivel(p)
         sai = next(l["conversation_id"] for l in dados["judged_conversation"] if l["person_id"] == p1
                    and any(o["conversation_id"] == l["conversation_id"] for o in dados["person_behavior_observation"]))
         nova, _ = tp.load_rows([l for l in consolidado() if l["conversation_id"] != sai and l["person_id"] != p2],
-                                     AGORA, CAT, "entrada")
+                                     AGORA, CAT, "input")
         antes_outra = self.contar()["judged_conversation"] - len(dados["judged_conversation"])
-        self.d.write("entrada", "m2", AGORA, nova, [])
+        self.d.write("input", "m2", AGORA, nova, [])
         self.assertNotIn(sai, {r[0] for r in self.linhas_de("judged_conversation", p1)})
         self.assertEqual([o for o in self.d.observations([p1]) if o["conversation_id"] == sai], [])
         self.assertEqual(self.linhas_de("person_level", p1), [])  # o job o recalcula no `em`
@@ -223,12 +223,12 @@ class Sqlite(unittest.TestCase):
         self.assertEqual(self.contar()["judged_conversation"] - len(nova["judged_conversation"]), antes_outra)
 
     def test_recusadas_da_fonte_sao_trocadas(self):
-        self.d.write("entrada", "m1", AGORA, {}, [{"line": 3, "reason": "outro"}])
-        self.d.write("entrada", "m2", AGORA, {}, [{"line": 5, "reason": "falta_campo"}])
+        self.d.write("input", "m1", AGORA, {}, [{"line": 3, "reason": "other"}])
+        self.d.write("input", "m2", AGORA, {}, [{"line": 5, "reason": "missing_field"}])
         c = sqlite3.connect(str(self.arquivo))
         try:
             self.assertEqual(c.execute("SELECT mark, line, reason FROM load_rejected").fetchall(),
-                             [("m2", 5, "falta_campo")])
+                             [("m2", 5, "missing_field")])
         finally:
             c.close()
 
@@ -255,7 +255,7 @@ class Sqlite(unittest.TestCase):
 
 def pessoa_do_cadastro(pid: str, time_id: str = "time-a") -> dict:
     return {"person_id": pid, "team_id": time_id, "observed_since": "2026-10-01",
-            "roster_origin": "instalacao",
+            "roster_origin": "installation",
             "updated_at": AGORA}
 
 
@@ -266,11 +266,11 @@ class Sqlite3b(unittest.TestCase):
         Sqlite.nivel
 
     def test_a_pessoa_do_cadastro_fica_sem_conversa(self):
-        dados, _ = tp.load_rows(consolidado(), AGORA, CAT, "entrada")
+        dados, _ = tp.load_rows(consolidado(), AGORA, CAT, "input")
         cad = "c" * 64
         self.d.write_people([pessoa_do_cadastro(cad)])
-        self.d.write("entrada", "m1", AGORA, dados, [])
-        self.d.write("entrada", "m2", AGORA, {"person": [], "judged_conversation": [], "person_behavior_observation": []}, [])
+        self.d.write("input", "m1", AGORA, dados, [])
+        self.d.write("input", "m2", AGORA, {"person": [], "judged_conversation": [], "person_behavior_observation": []}, [])
         # a das fontes da fase 1 saiu com a última conversa; a do cadastro ficou
         self.assertEqual([r[0] for r in self.linhas_de("person", cad)], [cad])
         self.assertEqual(self.contar()["person"], 1)
@@ -286,12 +286,12 @@ class Sqlite3b(unittest.TestCase):
         c = sqlite3.connect(str(arquivo))
         with c:
             c.execute(f"CREATE TABLE person ({', '.join(v + ' TEXT' for v in velhas)})")
-            c.execute("INSERT INTO person VALUES ('p', 'R1-2026-11-18', NULL, 'teste_r2', 'x')")
+            c.execute("INSERT INTO person VALUES ('p', 'R1-2026-11-18', NULL, 'test_r2', 'x')")
         c.close()
         with mock.patch.dict(tp.PREVIOUS_VERSIONS, {"person": velhas}), \
                 self.assertRaises(tp.DestinationError) as e:
             sqlite.Adapter({"file": arquivo}).prepare()
-        self.assertIn("versão anterior da carga", str(e.exception))
+        self.assertIn("earlier load version", str(e.exception))
         c = sqlite3.connect(str(arquivo))
         try:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM person").fetchone()[0], 1)
@@ -352,8 +352,8 @@ class Sqlite3b(unittest.TestCase):
         self.assertEqual(self.contar()["judged_conversation"], len(dados["judged_conversation"]))
 
     def test_individuais_julgadas_e_agregados(self):
-        dados, _ = tp.load_rows(consolidado(), AGORA, CAT, "entrada")
-        self.d.write("entrada", "m1", AGORA, dados, [])
+        dados, _ = tp.load_rows(consolidado(), AGORA, CAT, "input")
+        self.d.write("input", "m1", AGORA, dados, [])
         ind = self.d.individual_tables()
         self.assertEqual({t: len(v) for t, v in ind.items()},
                          {t: len(dados[t]) for t in ("person", "judged_conversation", "person_behavior_observation")})
@@ -364,7 +364,7 @@ class Sqlite3b(unittest.TestCase):
         linha = {c: None for c, _ in tp.TABLES["company_coverage"][0]}
 
         def cob(mes, grupo):
-            return dict(linha, group_type="empresa", group_code=grupo, month=mes, suppressed=False, written_at=AGORA)
+            return dict(linha, group_type="company", group_code=grupo, month=mes, suppressed=False, written_at=AGORA)
 
         self.d.write_aggregates(["2026-10-31", "2026-11-30"], {"company_coverage": [cob("2026-10-31", "a"),
                                                                                           cob("2026-11-30", "a")]})
@@ -377,8 +377,8 @@ class Sqlite3b(unittest.TestCase):
             c.close()
 
     def test_acessos_consulta_e_custo(self):
-        dados, _ = tp.load_rows(consolidado(), AGORA, CAT, "entrada")
-        self.d.write("entrada", "m1", AGORA, dados, [])
+        dados, _ = tp.load_rows(consolidado(), AGORA, CAT, "input")
+        self.d.write("input", "m1", AGORA, dados, [])
         p = dados["person"][0]["person_id"]
         acesso = {"access_id": "d" * 32, "person_id": p, "reader_role": "enablement", "reader_ref": "leitor-1",
                   "reason": tp.QUERY_REASON, "request_ref": "pedido-1", "tables_read": "person",
@@ -452,7 +452,7 @@ class Plataforma(unittest.TestCase):
     def test_nenhum_valor_de_linha_no_sql(self):
         self.d.prepare()
         dados, _ = tp.load_rows(consolidado(), AGORA, CAT)
-        self.d.write("sintetico", "m1", AGORA, dados, [{"line": 1, "reason": "outro"}])
+        self.d.write("synthetic", "m1", AGORA, dados, [{"line": 1, "reason": "other"}])
         texto = "\n".join(t for t, _ in self.ex.sql_feito)
         for l in dados["person_behavior_observation"] + dados["judged_conversation"]:
             self.assertNotIn(l["conversation_id"], texto)
@@ -481,12 +481,12 @@ class Plataforma(unittest.TestCase):
 
     def test_ordem_da_gravacao_estado_por_ultimo(self):
         """C1 sem `DELETE` com subconsulta: as retiradas vêm de leituras simples e saem por `MERGE ... DELETE`."""
-        dados, _ = tp.load_rows(consolidado(), AGORA, CAT, "sintetico")
+        dados, _ = tp.load_rows(consolidado(), AGORA, CAT, "synthetic")
         nova = dados["judged_conversation"][0]
         self.com_antigas([("c-velha", "p-velha"), (nova["conversation_id"], nova["person_id"])],
                          com_conversa=[nova["person_id"]], no_nivel=["p-velha", nova["person_id"]],
                          na_pessoa=["p-velha"])
-        self.d.write("sintetico", "m1", AGORA, dados, [])
+        self.d.write("synthetic", "m1", AGORA, dados, [])
         textos = [t for t, _ in self.ex.sql_feito]
         self.assertFalse(any(t.startswith("DELETE") and "SELECT" in t for t in textos))
         apagar = [t.split(" AS t")[0].split("`")[-2] for t in textos if t.endswith("WHEN MATCHED THEN DELETE")]
@@ -495,7 +495,7 @@ class Plataforma(unittest.TestCase):
                                   "person_level", "person"])
         self.assertEqual(self.ex.temporarias["people_erase_person"], [{"person_id": "p-velha"}])
         i = textos.index("DELETE FROM `cat_teste`.`sch_teste`.`judged_conversation` WHERE load_source = :source")
-        self.assertEqual(self.ex.sql_feito[i][1], {"source": "sintetico"})
+        self.assertEqual(self.ex.sql_feito[i][1], {"source": "synthetic"})
         self.assertLess(i, next(j for j, t in enumerate(textos) if t.startswith("MERGE INTO `cat_teste`.`sch_teste`."
                                                                                "`judged_conversation`")))
         self.assertIn("load_state", textos[-1])
@@ -641,7 +641,7 @@ class Plataforma(unittest.TestCase):
 
     def test_b5_a_queda_entre_o_registro_e_o_delete_nao_vira_prova(self):
         """B5 da 7a: o registro entrou, o DELETE caiu, a pessoa saiu do cadastro. A confirmação nunca sai, e o pedido
-        conta como `exclusao_incompleta`."""
+        conta como `incomplete_deletion`."""
         pedido = self.com_registro()
         self.ex.quebrar = True
         with self.assertRaises(tp.DestinationError):
@@ -717,13 +717,13 @@ class Plataforma(unittest.TestCase):
         with mock.patch.dict(tp.PREVIOUS_VERSIONS, {"person": velhas}), \
                 self.assertRaises(tp.DestinationError) as e:
             self.d.prepare()
-        self.assertIn("versão anterior da carga", str(e.exception))
+        self.assertIn("earlier load version", str(e.exception))
         self.assertFalse(any(t.startswith(("CREATE", "DROP", "DELETE")) for t, _ in self.ex.sql_feito))
 
     def test_entrada_vazia_ainda_substitui(self):
         """C1: a entrada sem nenhuma conversa válida tira tudo o que a fonte trouxe."""
         self.com_antigas([("c-velha", "p-velha")], no_nivel=["p-velha"], na_pessoa=["p-velha"])
-        self.d.write("entrada", "m1", AGORA, {"person": [], "judged_conversation": [], "person_behavior_observation": []}, [])
+        self.d.write("input", "m1", AGORA, {"person": [], "judged_conversation": [], "person_behavior_observation": []}, [])
         self.assertIn("DELETE FROM `cat_teste`.`sch_teste`.`judged_conversation` WHERE load_source = :source",
                       [t for t, _ in self.ex.sql_feito])
         self.assertEqual(self.ex.temporarias["people_erase_person"], [{"person_id": "p-velha"}])
@@ -745,11 +745,11 @@ class Plataforma(unittest.TestCase):
                     raise ErroDaPlataforma("a linha " + CRU)
                 return []
         d = databricks.Adapter({"catalog": "cat_teste", "schema": "sch_teste"}, QuebraNoMerge())
-        dados, _ = tp.load_rows(consolidado(), AGORA, CAT, "sintetico")
+        dados, _ = tp.load_rows(consolidado(), AGORA, CAT, "synthetic")
         with self.assertRaises(tp.DestinationError) as e:
-            d.write("sintetico", "m1", AGORA, dados, [])
+            d.write("synthetic", "m1", AGORA, dados, [])
         msg = str(e.exception)
-        self.assertEqual(msg, "MERGE de judged_conversation: a plataforma recusou (ErroDaPlataforma, "
+        self.assertEqual(msg, "MERGE of judged_conversation: the platform refused (ErroDaPlataforma, "
                               "DELTA_MERGE_UNRESOLVED_EXPRESSION, SQLSTATE 42601)")
 
     def test_classe_fora_da_forma_nao_sai(self):
@@ -761,11 +761,11 @@ class Plataforma(unittest.TestCase):
         pares = self.d.semantics_sql(semantica.load(), list(tp.TABLES))
         rotulos = [r for r, _ in pares]
         self.assertEqual(len(rotulos), len(set(rotulos)))
-        self.assertIn("semântica: NOT NULL em person.person_id", rotulos)
-        self.assertIn("semântica: a FK de person_behavior_observation para person", rotulos)
+        self.assertIn("semantics: NOT NULL on person.person_id", rotulos)
+        self.assertIn("semantics: the FK of person_behavior_observation to person", rotulos)
 
     def test_catalogo_nao_mexe_nas_conversas(self):
-        self.d.write("catalogo", "c1", AGORA, {"behavior_catalog": []}, [])
+        self.d.write("catalog", "c1", AGORA, {"behavior_catalog": []}, [])
         self.assertFalse(any("judged_conversation" in t for t, _ in self.ex.sql_feito))
 
     def test_tabela_marcada_com_outras_colunas_falha(self):
@@ -782,7 +782,7 @@ class Plataforma(unittest.TestCase):
         d = databricks.Adapter({"catalog": "cat_teste", "schema": "sch_teste"}, ex)
         with self.assertRaises(tp.DestinationError) as e:
             d.prepare()
-        self.assertIn("versão anterior", str(e.exception))
+        self.assertIn("earlier load version", str(e.exception))
         self.assertFalse(any(t.startswith(("CREATE", "DELETE", "MERGE", "DROP")) for t, _ in ex.sql_feito))
 
     def test_erro_da_plataforma_so_com_o_tipo(self):
@@ -790,7 +790,7 @@ class Plataforma(unittest.TestCase):
             raise RuntimeError("a linha " + CRU + " não entrou")
         self.ex.sql = quebra
         with self.assertRaises(tp.DestinationError) as e:
-            self.d.last_mark("sintetico")
+            self.d.last_mark("synthetic")
         self.assertNotIn(CRU, str(e.exception))
 
     def test_semantica_aplica_comentario_e_chaves(self):
@@ -800,7 +800,7 @@ class Plataforma(unittest.TestCase):
             self.assertIn(f"COMMENT ON TABLE `cat_teste`.`sch_teste`.`{nome}`", texto)
             self.assertIn(f"ADD CONSTRAINT pk_{nome} PRIMARY KEY ({', '.join(chave)})", texto)
         self.assertIn("FOREIGN KEY (person_id) REFERENCES `cat_teste`.`sch_teste`.`person`", texto)
-        self.assertIn("bep.semantica.pessoas", texto)
+        self.assertIn("behaviors.semantics.version", texto)
 
     def test_toda_fk_cita_a_chave_do_destino(self):
         """Retorno da segunda rodada na plataforma: a FK que não cita a PK inteira do destino é recusada
@@ -834,11 +834,11 @@ class Semantica(unittest.TestCase):
         """F1 da crítica do escopo da 1d: a coluna `na_reason` leva o `desacordo`, e a semântica lista os motivos do
         contrato."""
         c = consolidado()
-        oc = next(l for l in c if l["type"] == "ocorrencia" and l["confirmed"])
-        oc.update(verdict="na", na_reason="desacordo", clause_id=None)
+        oc = next(l for l in c if l["type"] == "occurrence" and l["confirmed"])
+        oc.update(verdict="na", na_reason="disagreement", clause_id=None)
         dados, recusadas = tp.load_rows(c, AGORA, CAT)
         self.assertEqual(recusadas, [])
-        self.assertIn("desacordo", {l["na_reason"] for l in dados["person_behavior_observation"]})
+        self.assertIn("disagreement", {l["na_reason"] for l in dados["person_behavior_observation"]})
         valores = semantica.load()["objects"]["person_behavior_observation"]["columns"]["na_reason"]["values"]
         self.assertEqual(tuple(valores), contrato.NA_REASONS)
 

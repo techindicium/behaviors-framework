@@ -14,7 +14,7 @@
 -- as pessoas do base (5 ou mais). A pessoa só ordena; não sai.
 -- Fora do registro de acessos: o registro é de cada leitura do individual de uma pessoa, e esta consulta não cita
 -- pessoa nem traz menos de 5. O detalhe até o trecho fica neste framework (decisão do produto de 2026-11-25, opção c);
--- registrar também esta leitura está em A_CONFIRMAR (dashboard/README.md).
+-- registrar também esta leitura está em TO_CONFIRM (dashboard/README.md).
 WITH base AS (
   SELECT o.new_behavior_id,
          o.reason,

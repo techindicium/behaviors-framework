@@ -1,8 +1,8 @@
-"""The people behaviors catalog (`pessoas-v1`): loading and validation (M26, front 1a; D76, D82, D84).
+"""The people behaviors catalog (`people-v1`): loading and validation (M26, front 1a; D76, D82, D84).
 
 The catalog belongs to the people enablement module, and this is the only piece that reads it: the people judge's
 engine, the observed level rule, the tables and the job read through here, never through the conduct `juiz.py`
-reader (which would silently swap `scope: pessoa` for `todos`).
+reader (which would silently swap `scope: person` for `all`).
 
 Two validations, and a behavior only gets in if it passes both:
   - the structural one, that of the Agent Behavior format (`validate_behaviors.validate_directory`, which comes through
@@ -36,7 +36,7 @@ if str(HERE) not in sys.path:
 import judge_common  # noqa: E402  (the structural validator, that of the Agent Behavior format)
 
 vb = judge_common.vb
-CATALOG_NAME = "pessoas-v1"
+CATALOG_NAME = "people-v1"
 CATALOG_FILE = "CATALOG.md"
 # the English title of each behavior (the panel is PT | EN): in a separate file, because the `metadata` of BEHAVIOR.md
 # does not accept a key outside the list
@@ -46,41 +46,44 @@ PREFIX = "pessoa-"
 # the only structural diagnostic that does not hold here: the folder location (the catalog is not in .agents/behaviors/)
 DIR_LOCATION_CODE = "behavior-directory-location-invalid"
 
-DIMENSIONS = ("delegar", "descrever", "verificar", "responder")
-# phase 5 (decision 7 of the repository prompt): `candidato` is the draft the blind discovery returns, in the format,
+DIMENSIONS = ("delegate", "describe", "verify", "own")
+# phase 5 (decision 7 of the repository prompt): `candidate` is the draft the blind discovery returns, in the format,
 # with open fields. It never enters the judgment: `load` (the judge, the level, the tables) and the two versions
-# only see the `JUDGED_STATUSES`. The `build-behavior` skill takes it to `em_calibracao`
-CANDIDATE = "candidato"
-STATUSES = (CANDIDATE, "em_calibracao", "medido")
-JUDGED_STATUSES = ("em_calibracao", "medido")
+# only see the `JUDGED_STATUSES`. The `build-behavior` skill takes it to `calibrating`
+CANDIDATE = "candidate"
+CALIBRATING, MEASURED = "calibrating", "measured"
+STATUSES = (CANDIDATE, CALIBRATING, MEASURED)
+JUDGED_STATUSES = (CALIBRATING, MEASURED)
 STEPS = (1, 2, 3, 4, 5, 6)
 RUNGS = (1, 2, 3, 4, 5, 6)
+# `guided_steps` and `guided_rungs` with no stage, and `guided_rungs` (and `context`) with all of them
+NONE, ALL = "none", "all"
 # the closed values (CATALOG.md); `guided_*` and `expected_level` have their own rule, below
 CLOSED_VALUES = {
-    "actor": ("pessoa",),
-    "scope": ("pessoa",),
-    "layer": ("principio",),
+    "actor": ("person",),
+    "scope": ("person",),
+    "layer": ("principle",),
     "catalog": (CATALOG_NAME,),
     "dimension": DIMENSIONS,
-    "context": ("todos", "bep"),
+    "context": (ALL, "bep"),
     "study_pillar": None,  # short free text (the study's pillar), only required
-    "evidence_grade": ("forte", "forte-limiar", "emergente", "em-disputa", "opiniao"),
-    "evidence_source": ("ind", "com", "nenhuma"),
-    "evidence_type": ("medido", "prescricao", "vocabulario"),
-    "log_visibility": ("direta", "parcial"),
+    "evidence_grade": ("strong", "strong-threshold", "emerging", "disputed", "opinion"),
+    "evidence_source": ("independent", "vendor", NONE),
+    "evidence_type": ("measured", "prescription", "vocabulary"),
+    "log_visibility": ("direct", "partial"),
     "min_source_level": ("N2",),
     "status": JUDGED_STATUSES,
 }
 REQUIRED_FIELDS = tuple(CLOSED_VALUES) + ("expected_level", "guided_steps", "guided_rungs")
 # The gold set mark (decisions, "três pontos que o plano conjunto deixou abertos"): the provisional `medido`, over a
-# gold set not yet validated, carries `answer_key: nao_validado`. Required with `medido`; forbidden with `em_calibracao`.
-ANSWER_KEY_VALUES = ("validado", "nao_validado")
+# gold set not yet validated, carries `answer_key: not_validated`. Required with `measured`; forbidden with `calibrating`.
+ANSWER_KEY_VALUES = ("validated", "not_validated")
 # every `metadata` key is here: an unknown key (a typo) is an error, and does not silently disappear
 KNOWN_FIELDS = REQUIRED_FIELDS + ("answer_key",)
 # only in the candidate: where it came from and what discovery saw (`side` and `risk_type`, whose lists belong to
-# discovery). The `build-behavior` skill removes them when taking the draft to `em_calibracao`
+# discovery). The `build-behavior` skill removes them when taking the draft to `calibrating`
 CANDIDATE_FIELDS = ("origin", "side", "risk_type")
-BEP_CONTEXTS = ("sim", "nao", "desconhecido")
+BEP_CONTEXTS = ("yes", "no", "unknown")
 
 
 def _plugin_root(here: Path) -> Path | None:
@@ -112,7 +115,7 @@ def _dirs(root: Path) -> list[Path]:
 
 
 def _is_candidate(d: Path) -> bool:
-    """The folder has an `status: candidato` draft (loaded without validating; an unreadable frontmatter is not a candidate)."""
+    """The folder has an `status: candidate` draft (loaded without validating; an unreadable frontmatter is not a candidate)."""
     try:
         fm, _ = vb.read_spec(d)
     except (ValueError, OSError):
@@ -127,8 +130,8 @@ def _judged_dirs(root: Path) -> list[Path]:
 
 
 def candidate_errors(text: str, folder_name: str | None = None) -> list[str]:
-    """The errors of an `status: candidato` draft (decision 7): the format in the validator's candidate mode (the
-    skeleton, with `A_CONFIRMAR` accepted), the `name` prefix and, of the catalog fields, only the filled ones: the value
+    """The errors of an `status: candidate` draft (decision 7): the format in the validator's candidate mode (the
+    skeleton, with `TO_CONFIRM` accepted), the `name` prefix and, of the catalog fields, only the filled ones: the value
     must be in the list. A key outside the catalog and the `CANDIDATE_FIELDS` is an error; the gold set mark does not
     exist here. Empty when it passes. `side` and `risk_type` are checked by discovery, which owns their lists."""
     errors = [f"{c}: {m}" for c, m in vb.validate_text(text, folder_name, candidate=True)]
@@ -174,21 +177,21 @@ def _guided(meta: dict) -> tuple[tuple[int, ...], str | tuple[int, ...], list[st
     raw_steps, raw_rungs = meta.get("guided_steps"), meta.get("guided_rungs")
     steps: tuple[int, ...] = ()
     rungs: str | tuple[int, ...] = ()
-    if raw_steps != "nenhum":
+    if raw_steps != NONE:
         try:
             steps = _int_list(raw_steps, STEPS)
         except ValueError:
-            errors.append(f"`guided_steps` deve ser `nenhum` ou etapas distintas entre 1 e 6: {raw_steps!r}")
-    if raw_rungs == "todos":
-        rungs = "todos"
-    elif raw_rungs != "nenhum":
+            errors.append(f"`guided_steps` deve ser `{NONE}` ou etapas distintas entre 1 e 6: {raw_steps!r}")
+    if raw_rungs == ALL:
+        rungs = ALL
+    elif raw_rungs != NONE:
         try:
             rungs = _int_list(raw_rungs, RUNGS)
         except ValueError:
-            errors.append(f"`guided_rungs` deve ser `nenhum`, `todos` ou degraus distintos entre 1 e 6: "
+            errors.append(f"`guided_rungs` deve ser `{NONE}`, `{ALL}` ou degraus distintos entre 1 e 6: "
                          f"{raw_rungs!r}")
-    if not errors and (raw_steps == "nenhum") != (raw_rungs == "nenhum"):
-        errors.append("`guided_steps` e `guided_rungs` valem `nenhum` juntos, ou nenhum dos dois")
+    if not errors and (raw_steps == NONE) != (raw_rungs == NONE):
+        errors.append(f"`guided_steps` e `guided_rungs` valem `{NONE}` juntos, ou nenhum dos dois")
     return steps, rungs, errors
 
 
@@ -209,10 +212,10 @@ def _validate_one(d: Path) -> tuple[dict | None, list[str]]:
     answer_key = meta.get("answer_key")
     if "answer_key" in meta and answer_key not in ANSWER_KEY_VALUES:
         errors.append(f"`metadata.answer_key` fora da lista ({', '.join(ANSWER_KEY_VALUES)}): {answer_key!r}")
-    elif meta.get("status") == "medido" and answer_key is None:
-        errors.append("`metadata.answer_key` (validado | nao_validado) é obrigatório com `status: medido`")
-    elif meta.get("status") == "em_calibracao" and "answer_key" in meta:
-        errors.append("`metadata.answer_key` só existe com `status: medido`")
+    elif meta.get("status") == MEASURED and answer_key is None:
+        errors.append("`metadata.answer_key` (validated | not_validated) é obrigatório com `status: measured`")
+    elif meta.get("status") == CALIBRATING and "answer_key" in meta:
+        errors.append("`metadata.answer_key` só existe com `status: measured`")
     for field, values in CLOSED_VALUES.items():
         v = meta.get(field)
         if v is None or v == "":
@@ -251,7 +254,7 @@ def _validate_one(d: Path) -> tuple[dict | None, list[str]]:
 
 def validate(folder: str | Path | None = None) -> list[str]:
     """The catalog's errors, in both validators, one per line (`<behavior>: <erro>`); empty when everything passes. A
-    `candidato` draft in the folder is checked by its own rules (`candidate_errors`) and does not count as a
+    `candidate` draft in the folder is checked by its own rules (`candidate_errors`) and does not count as a
     behavior: a catalog with no judged behavior is an error."""
     root = find_dir(folder)
     errors: list[str] = []
@@ -391,7 +394,7 @@ def _list_text(value) -> str:
 
 def behavior_catalog_rows(folder: str | Path | None = None) -> list[dict]:
     """The rows of the `behavior_catalog` table (one per behavior in this catalog version). The lists go as
-    comma-separated text (`"3,4,5,6"`, `"todos"`, `""` for `nenhum`; D98); `measured_on` is null in this phase."""
+    comma-separated text (`"3,4,5,6"`, `"all"`, `""` for `none`; D98); `measured_on` is null in this phase."""
     return [{
         "behavior": c["name"], "catalog_version": c["catalog_version"], "title_pt": c["title_pt"],
         "title_en": c["title_en"], "dimension": c["dimension"], "expected_level": c["expected_level"],
@@ -400,7 +403,7 @@ def behavior_catalog_rows(folder: str | Path | None = None) -> list[dict]:
         "guided_rungs": _list_text(c["guided_rungs"]),
         "evidence_grade": c["evidence_grade"], "evidence_source": c["evidence_source"],
         "evidence_type": c["evidence_type"],
-        "log_visibility": c["log_visibility"], "measurement_status": c["status"], "gold_set": c["answer_key"],
+        "log_visibility": c["log_visibility"], "measurement_status": c["status"], "answer_key": c["answer_key"],
         "measured_on": None,
     } for c in load(folder)]
 
@@ -415,21 +418,21 @@ def dimension_map(folder: str | Path | None = None) -> dict[str, list[str]]:
 
 def is_guided(comp: dict, bep: str, step: int | None, rung: int | None) -> bool:
     """The guided practice mark (D84), by the behavior's closed fields:
-    - without a guided stage in the behavior, or in a conversation without the BEP (`bep = "nao"`): never;
-    - `bep = "desconhecido"`, or `"sim"` without a stage: always (the safe side);
-    - `bep = "sim"` with a stage: the stage in the list and, if the rungs are not `todos`, the rung in the list; without
+    - without a guided stage in the behavior, or in a conversation without the BEP (`bep = "no"`): never;
+    - `bep = "unknown"`, or `"yes"` without a stage: always (the safe side);
+    - `bep = "yes"` with a stage: the stage in the list and, if the rungs are not `all`, the rung in the list; without
       the rung in that case, always (the safe side).
-    `bep` outside `sim | nao | desconhecido` is ValueError: a converter error does not pass as "desconhecido"."""
+    `bep` outside `yes | no | unknown` is ValueError: a converter error does not pass as "unknown"."""
     if bep not in BEP_CONTEXTS:
-        raise ValueError("context.bep deve ser sim, nao ou desconhecido")
+        raise ValueError("context.bep deve ser yes, no ou unknown")
     steps, rungs = comp["guided_steps"], comp["guided_rungs"]
-    if not steps or bep == "nao":
+    if not steps or bep == "no":
         return False
-    if bep != "sim" or step is None:
+    if bep != "yes" or step is None:
         return True
     if step not in steps:
         return False
-    if rungs == "todos":
+    if rungs == ALL:
         return True
     return rung is None or rung in rungs
 

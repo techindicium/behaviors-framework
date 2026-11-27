@@ -1,18 +1,19 @@
 """The module's output texts, in one place: one file per language in `texts/<language>.json` (`texts/1`).
 
-Every text that the person or the company reads and that the program assembles (the messages from configuration, the
-probe, verification and the model, the new descriptions) lives here, by key, and never loose in the source. The source
-stays in Portuguese; the translation of the outputs comes through these files.
+Every text that the person, the company or the model reads and that the program assembles (the messages from
+configuration, the probe, verification and the model, the judge's fixed lines, the dashboards) lives here, by key, and
+never loose in the source. `pt.json` and `en.json` have exactly the same keys and the same placeholders (there is a
+test).
 
 The `texts/1` format: `{schema, language, texts: {key: text}, <section>: {...}}`.
-- **The keys of `texts` are flat,** with the subject in front (`telemetria.sonda.ok`, `modelo.config.modo`,
-  `configurar.`, `verificar.`), so each piece adds its own without touching the others'. `{nome}` is the placeholder
-  for a value.
+- **The keys of `texts` are flat,** with the piece in front (`telemetry.probe.ok`, `model.config.mode`, `configure.`,
+  `verify.`, `judge.`, `report.`, `meter.`, `training_dashboard.`), so each piece adds its own without touching the
+  others'. `{name}` is the placeholder for a value.
 - **The sections** (`dashboard`, `dashboard_queries`) are blocks that go whole to one piece (the panel embeds the block
   in the HTML).
 
-The `language` key of the configuration picks the file (`pt`, the default, or `en`). While `en.json` does not exist, or
-lacks a key, the Portuguese text applies: the key is accepted, and the output falls back to `pt`.
+The `language` key of the configuration picks the file (`pt`, the default, or `en`). A key missing in `en.json` falls
+back to the Portuguese text.
 
 Imports: standard library only.
 """

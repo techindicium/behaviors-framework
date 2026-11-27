@@ -1,5 +1,5 @@
 """Measurement of the people judges (M26, front 1d; 1d-escopo §6 and §9). Kept apart from the conduct `medidor.py`,
-which does not change: the `pessoas-v1` answer key is never added to the others.
+which does not change: the `people-v1` answer key is never added to the others.
 
 - `estimate`: before running, the subagents and the expected tokens of one round and the projection for 3; stops above
   the round's ceiling (8 million tokens, D2 of the orchestrator).
@@ -35,8 +35,11 @@ ANSWER_KEY = HERE / "answer_keys" / "people-v1"
 sys.path.insert(0, str(ROOT / "platform" / "people"))
 
 import people_judge as jp  # noqa: E402
+import texts  # noqa: E402
 
-CONFIGS = {"pessoas-4": 4, "pessoas-1": 1}
+CONFIGS = {"people-4": 4, "people-1": 1}
+# the two spend groups: the answer key's cases and the real conversations
+ANSWER_KEY_GROUP, REAL_GROUP = "answer_key", "real"
 # D2 of the orchestrator (2026-11-18): the 60 cases and the real ones in a single round, with the ceiling of 8 million
 # tokens per round. The M4 subagent ceiling (250) is dropped: in the worst case (second reading of every dossier), the
 # 4 judges exceed it.
@@ -138,7 +141,7 @@ def read_transcript(path: Path) -> dict | None:
             m = REQUEST.search(text or "")
             if m:
                 P = Path(m.group(3).strip().strip("`\"'"))
-                request = {"reading": "segunda" if m.group(1) == "Segunda leitura" else "primeira",
+                request = {"reading": jp.SECOND if m.group(1) == "Segunda leitura" else jp.FIRST,
                            "dimension": m.group(2), "config": P.parent.name, "case": P.name}
         usage = msg.get("usage")
         if d.get("type") == "assistant" and isinstance(usage, dict):
@@ -189,7 +192,7 @@ def obtained_verdict(P: Path, behavior: str) -> tuple[str | None, list[str]]:
             [o["ref"] for o in occurrences if o["verdict"] == "false"])
 
 
-SINGLE_RUN_MARK = {"status": "medido_provisorio", "answer_key": "nao_validado", "runs": 1,
+SINGLE_RUN_MARK = {"status": "provisional_measured", "answer_key": "not_validated", "runs": 1,
                    "yardstick": "acerto em ≥5/6 dos casos e nenhum false onde se esperava true ou na, numa rodada só; "
                                  "a régua da D105 (3 rodadas) fica para quando houver 3"}
 
@@ -225,7 +228,8 @@ def _mark(roots: dict[str, Path], answer_key: dict, name_of: dict[str, str]) -> 
     holdout_only = bool(ran) and all(c["holdout"] for c in ran)
     no_second = any("no_second_reading" in jp._read_json(P / jp.RESULT_FILE) for r in roots.values()
                     for P in p_folders(r) if (P / jp.RESULT_FILE).is_file())
-    text = "1 rodada" + (", só a prova" if holdout_only else "") + (", sem segunda leitura" if no_second else "")
+    text = (texts.text("meter.single_run") + (texts.text("meter.holdout_only") if holdout_only else "")
+            + (texts.text("meter.no_second_reading") if no_second else ""))
     return {**SINGLE_RUN_MARK, "mark": text, "holdout_only": holdout_only, "no_second_reading": no_second}
 
 
@@ -253,7 +257,7 @@ def score(roots: dict[str, Path], answer_key: dict, consumption_lines: list[dict
     answer_key_names = set(name_of.values())
     spend: dict = {}
     for l in consumption_lines or []:
-        group = "gabarito" if l["case"] in answer_key_names else "reais"
+        group = ANSWER_KEY_GROUP if l["case"] in answer_key_names else REAL_GROUP
         g = spend.setdefault((l["config"], group), {"agents": 0, "cost": 0.0, **{k: 0 for k in COMPONENTS},
                                                     "wait": {}})
         g["agents"] += 1
@@ -276,7 +280,7 @@ def score(roots: dict[str, Path], answer_key: dict, consumption_lines: list[dict
             "left_out_for_cost": sorted(left_out_for_cost or []), "runs": 1}
 
 
-def non_inferior(r: dict, one: str = "pessoas-1", four: str = "pessoas-4") -> bool:
+def non_inferior(r: dict, one: str = "people-1", four: str = "people-4") -> bool:
     """M1: the 1-judge design stays at most 1 case below the 4-judge one in each behavior and at most 3 below in total."""
     behaviors = {k.split("|")[0] for k in r["by_behavior"]}
     total1 = total4 = 0
@@ -289,22 +293,22 @@ def non_inferior(r: dict, one: str = "pessoas-1", four: str = "pessoas-4") -> bo
     return total1 >= total4 - MAX_BELOW_IN_TOTAL
 
 
-def recommend(r: dict, one: str = "pessoas-1", four: str = "pessoas-4") -> dict:
+def recommend(r: dict, one: str = "people-1", four: str = "people-4") -> dict:
     """{judges, reason}: a recommendation; the product owner chooses, in the test (D2). Outside non-inferiority, 4.
     Inside, the weighted cost and the wait on the real ones: 1 if it loses on neither, 4 if it loses on both, and the
     D105 tie-break (1) when they diverge. Without the real ones' spend in both configurations, there is no decision:
     `judges` null (D3 of 7a: missing data is not a tie)."""
-    g1, g4 = r["spend"].get(f"{one}|reais"), r["spend"].get(f"{four}|reais")
+    g1, g4 = r["spend"].get(f"{one}|{REAL_GROUP}"), r["spend"].get(f"{four}|{REAL_GROUP}")
     if not g1 or not g4 or g1["mean_wait"] is None or g4["mean_wait"] is None:
-        return {"judges": None, "reason": "sem decisão: falta o gasto das reais nas duas configurações"}
+        return {"judges": None, "reason": texts.text("meter.recommend_reason.no_decision")}
     if not non_inferior(r, one, four):
-        return {"judges": 4, "reason": "um juiz fica abaixo do limite de não-inferioridade"}
+        return {"judges": 4, "reason": texts.text("meter.recommend_reason.below_limit")}
     cheaper, faster = g1["cost"] <= g4["cost"], g1["mean_wait"] <= g4["mean_wait"]
     if cheaper and faster:
-        return {"judges": 1, "reason": "não-inferior, e não custa nem espera mais"}
+        return {"judges": 1, "reason": texts.text("meter.recommend_reason.not_costlier")}
     if not cheaper and not faster:
-        return {"judges": 4, "reason": "não-inferior, mas custa e espera mais"}
-    return {"judges": 1, "reason": "não-inferior; custo e espera divergem: empate da D105"}
+        return {"judges": 4, "reason": texts.text("meter.recommend_reason.costlier_and_slower")}
+    return {"judges": 1, "reason": texts.text("meter.recommend_reason.d105_tie")}
 
 
 def d105_yardstick(verdicts: list[list[str | None]], expected: list[str]) -> dict:

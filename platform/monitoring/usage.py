@@ -3,15 +3,15 @@ over the same normalized adapter records (`interface.check_record`).
 
 - **`usage(source, claude_session, start, end)`:** the `api_request` events of a Claude session in the window, one per
   request to the model: `{at, received_at, model, the five tokens, source_cost_usd, agent}`, and the sum per model.
-  It never returns conversation text. With no `api_request`, `status = sem_uso`. When the telemetry carries the
+  It never returns conversation text. With no `api_request`, `status = no_usage`. When the telemetry carries the
   cache write without the split into 5 minutes and 1 hour, everything goes to 5 minutes, and the output says
-  `cache_sem_divisao`. `agent` is the type of the subagent that made the request, when the telemetry states it (the
+  `cache_not_split`. `agent` is the type of the subagent that made the request, when the telemetry states it (the
   matching sends the review one to the `revisoes` bucket, X1 of 7a).
 - **`skill_calls(source, start, end)`:** how many sessions called each BEP skill (`bep:*`), per month, from the
   `tool_result` events of the `Skill` tool across **all** sessions. Counts only. The suppression is here (X4 of 7a): a
   cell with fewer than 5 distinct people (counted by the telemetry user, which never comes out) goes without a
   number; so does a cell with any record lacking the user, because k cannot be checked. It asks the adapter for the
-  `list_records_by_event(event, start, end)` method; without it, `status = sem_dado`.
+  `list_records_by_event(event, start, end)` method; without it, `status = no_data`.
 
 The session rules are those of `telemetry.build`: only a record with positive session confirmation goes in.
 """
@@ -24,9 +24,9 @@ from .telemetry import SKILL, get_attr, parse_json, to_bool
 
 USAGE_SCHEMA = "monitoring-usage/1"
 SKILL_CALLS_SCHEMA = "monitoring-skill-calls/1"
-HAS_USAGE, NO_USAGE = "com_uso", "sem_uso"
-HAS_DATA, NO_DATA = "com_dado", "sem_dado"
-CACHE_NOT_SPLIT = "cache_sem_divisao"
+HAS_USAGE, NO_USAGE = "has_usage", "no_usage"
+HAS_DATA, NO_DATA = "has_data", "no_data"
+CACHE_NOT_SPLIT = "cache_not_split"
 SKILL_PREFIX = "bep:"
 LISTING_METHOD = "list_records_by_event"
 NO_LISTING = "o adaptador não lista os registros de todas as sessões (list_records_by_event)"
@@ -141,7 +141,7 @@ def _skill(a) -> str | None:
 
 def skill_calls(source, start, end, prefix: str = SKILL_PREFIX) -> dict:
     """The sessions per BEP skill and per month, with suppression by distinct people
-    (`monitoring-skill-calls/1`). Without the listing in the adapter, `sem_dado`."""
+    (`monitoring-skill-calls/1`). Without the listing in the adapter, `no_data`."""
     start_utc, end_utc = _window(start, end)
     window = {"start": iso_time(start_utc), "end": iso_time(end_utc)}
     list_records = getattr(source, LISTING_METHOD, None)

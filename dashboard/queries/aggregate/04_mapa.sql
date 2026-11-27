@@ -1,8 +1,8 @@
 -- query: 04_mapa
 -- visual: o mapa de calor (behaviors e dimensões × mês) e a evolução mês a mês do detalhe
--- access: agregado
+-- access: aggregate
 -- Cada mês é a janela de 90 dias que termina nele: meses vizinhos se sobrepõem. O painel só compara dois meses
--- quando os dois têm a mesma versão do catálogo (e nenhuma é "mista"), e nunca tira um número de uma célula
+-- quando os dois têm a mesma versão do catálogo (e nenhuma é "mixed"), e nunca tira um número de uma célula
 -- escondida a partir de outras.
 SELECT p.group_code,
        p.item_type,

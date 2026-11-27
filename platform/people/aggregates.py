@@ -6,40 +6,40 @@ of dictionaries, and the catalog (`catalog.load`). Out comes `{company_behavior_
 company_coverage, company_training_focus}`, in the columns of `people_tables.TABLES`. The job writes them (3b wires
 it).
 
-The rules (the numbers are starting points, A_CONFIRMAR, panel §8):
+The rules (the numbers are starting points, TO_CONFIRM, panel §8):
 - **the window:** 90 days ending on `month`, the last day of the month (`fim - 90 dias <= day <= fim`, like the level);
 - **the main measure, per person** (§2.1): the triggers are the confirmed, non-guided occurrences, `practiced`
   or `missed`; a person is eligible with 3 or more triggers and practices with `practiced` in 2/3 or more of them. In
-  the dimension, only its `medido` behaviors are summed; with none, the cell comes out `em_calibracao`;
+  the dimension, only its `measured` behaviors are summed; with none, the cell comes out `calibrating`;
 - **the groups (R1, R2):** a team appears on its own with 5 or more people (from `person`, which only has those in the
-  roster); the smaller ones and people without a team go to `outros_times`; if it ends up with 1 to 4, the smallest
+  roster); the smaller ones and people without a team go to `other_teams`; if it ends up with 1 to 4, the smallest
   visible team joins it (on a tie, the first by name), until it exceeds 4 or no visible team is left;
-- **the cell (R3):** with fewer than 5 eligible, `suprimida` (`menos_de_k_pessoas`), with no number; a behavior in
-  calibration, `suprimida` (`em_calibracao`), with no number;
+- **the cell (R3):** with fewer than 5 eligible, `suppressed` (`fewer_than_k_people`), with no number; a behavior in
+  calibration, `suppressed` (`calibrating`), with no number;
 - **complementary suppression (S1 of 7a):** the company is the sum of the groups, so a team's hidden cell would come
   out by difference. In each practice item, in each level band, in the movement (with 10 reassessed) and in coverage,
-  if a team is hidden, the smallest visible ones go along (`complementar`) until the hidden ones add up to 5 people
+  if a team is hidden, the smallest visible ones go along (`complementary`) until the hidden ones add up to 5 people
   and are at least two; with no visible one, the company's goes. Among the company's bands, the same applies (its
   total is in view). The exact columns (`capped_triggers`, `capped_practiced`, `guided`) disappear with the cell;
-- **the published reason (S1-d):** `menos_de_k_pessoas` and `complementar` are internal; in the table, both come out
-  as `protecao`, so the reason does not give the cell a ceiling. Calibration keeps its own reason;
+- **the published reason (S1-d):** `fewer_than_k_people` and `complementary` are internal; in the table, both come out
+  as `protection`, so the reason does not give the cell a ceiling. Calibration keeps its own reason;
 - **the per-conversation rate (R4):** each person's 10 most recent triggers in the item (by day, conversation,
   behavior and `n`); with fewer than 20 conversations among them, the two columns stay null;
 - **the people counts (R5)** are text: `<5`, `5-9`, `10-19`, or the number from 20 on. The rates are integers, in
   percentage points (the neutral types have no decimal; panel §8, item 7);
-- **the level (V4, R6, R7):** the bands `1`, `2_ou_mais` and `sem_evidencia`, by `observed_level.value_for_promotion`
-  at `month` (only the `completa` sample gives a numeric band); a band with fewer than 5 people comes out suppressed;
-  the movement counts who went from `1` to `2_ou_mais` since the `month` 3 months earlier, and stays null with fewer
+- **the level (V4, R6, R7):** the bands `1`, `2_or_more` and `no_evidence`, by `observed_level.value_for_promotion`
+  at `month` (only the `complete` sample gives a numeric band); a band with fewer than 5 people comes out suppressed;
+  the movement counts who went from `1` to `2_or_more` since the `month` 3 months earlier, and stays null with fewer
   than 10 reassessed (with a numeric band on both dates);
-- **coverage (V1):** `people_in_roster` only in the `empresa` slice; conversations become ratios (judged and
+- **coverage (V1):** `people_in_roster` only in the `company` slice; conversations become ratios (judged and
   unreliable over received), never a count, which is vanity (§5); the guided ones too, over the occurrences;
 - **the fronts (V6):** from a configuration file (`frentes/1`), without a person. A field outside the list
   rejects the whole front.
 
 Standard library only. Does not depend on the clock: `month` and `written_at` come from the caller.
 
-The column names are in English (product decision, 2026-11-25); the label values here (`empresa`, `outros_times`, the
-bands, the reasons) stay as they were.
+The column names are in English (product decision, 2026-11-25), and so are the values (`company`, `other_teams`, the
+bands, the reasons), since the translation.
 """
 
 from __future__ import annotations
@@ -59,23 +59,27 @@ RATE_MIN_CONVERSATIONS = 20
 MIN_REASSESSED = 10
 WINDOW_DAYS = observed_level.WINDOW_DAYS
 TREND_MONTHS = 3
-COMPANY = "empresa"
-OTHER_TEAMS = "outros_times"
-GROUP_TYPES = (COMPANY, "time")
-ITEM_TYPES = ("comportamento", "dimensao")
-LEVEL_BANDS = ("1", "2_ou_mais", "sem_evidencia")
-# S1-d of 7a: the published reason is a single one for the two protecting suppressions. Publishing `menos_de_k_pessoas`
+COMPANY = "company"
+OTHER_TEAMS = "other_teams"
+TEAM = "team"
+GROUP_TYPES = (COMPANY, TEAM)
+BEHAVIOR, DIMENSION = "behavior", "dimension"
+ITEM_TYPES = (BEHAVIOR, DIMENSION)
+ONE, TWO_OR_MORE, NO_EVIDENCE = "1", "2_or_more", "no_evidence"
+LEVEL_BANDS = (ONE, TWO_OR_MORE, NO_EVIDENCE)
+# S1-d of 7a: the published reason is a single one for the two protecting suppressions. Publishing `fewer_than_k_people`
 # gave the cell a ceiling of 4, and two such cells, in a sum with a remainder of 8, came out exact. The internal ones
 # stay in here only.
-SUPPRESSION_REASONS = ("protecao", "em_calibracao")
-INTERNAL_REASONS = ("menos_de_k_pessoas", "complementar")
-PROTECTION = "protecao"
-MIXED = "mista"  # the window has conversations judged with more than one catalog version: not comparable with another
+SUPPRESSION_REASONS = ("protection", "calibrating")
+FEWER_THAN_K, COMPLEMENTARY = "fewer_than_k_people", "complementary"
+INTERNAL_REASONS = (FEWER_THAN_K, COMPLEMENTARY)
+PROTECTION, CALIBRATING = SUPPRESSION_REASONS
+MIXED = "mixed"  # the window has conversations judged with more than one catalog version: not comparable with another
 
 FOCUS_SCHEMA = "frentes/1"
-FOCUS_TYPES = ("workshop", "trilha", "champions", "desafio", "tempo_protegido", "acesso")
-FOCUS_TARGETS = ("dimensao", "comportamento", "nenhum")
-FOCUS_STATUSES = ("planejada", "em_andamento", "concluida", "cancelada")
+FOCUS_TYPES = ("workshop", "track", "champions", "challenge", "protected_time", "access")
+FOCUS_TARGETS = (DIMENSION, BEHAVIOR, "none")
+FOCUS_STATUSES = ("planned", "in_progress", "done", "cancelled")
 FOCUS_FIELDS = ("frente_id", "tipo", "alvo_tipo", "alvo", "times", "inicio", "fim", "situacao")
 _ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 _MONTH = re.compile(r"(\d{4})-(\d{2})(?:-(\d{2}))?")
@@ -118,7 +122,7 @@ def _day(v) -> date:
 
 
 def groups(people: list[dict]) -> dict[str, str]:
-    """{person_id: grupo} by rules R1 and R2. The group is the `team_id` of the visible team, or `outros_times`."""
+    """{person_id: grupo} by rules R1 and R2. The group is the `team_id` of the visible team, or `other_teams`."""
     by_team: dict = {}
     for p in people:
         by_team.setdefault(p.get("team_id"), []).append(p["person_id"])
@@ -133,15 +137,15 @@ def groups(people: list[dict]) -> dict[str, str]:
 
 
 def _group_order(names) -> list[str]:
-    """The teams in alphabetical order, with `outros_times` at the end (never a ranking)."""
+    """The teams in alphabetical order, with `other_teams` at the end (never a ranking)."""
     return sorted(n for n in set(names) if n != OTHER_TEAMS) + ([OTHER_TEAMS] if OTHER_TEAMS in names else [])
 
 
 def _group_slices(g: dict[str, str]) -> list[tuple[str, str, list[str]]]:
-    """[(recorte, grupo, pessoas)]: the whole company and each group of the `time` slice."""
+    """[(recorte, grupo, pessoas)]: the whole company and each group of the `team` slice."""
     out = [(COMPANY, COMPANY, sorted(g))]
     for name in _group_order(g.values()):
-        out.append(("time", name, sorted(p for p, x in g.items() if x == name)))
+        out.append((TEAM, name, sorted(p for p, x in g.items() if x == name)))
     return out
 
 
@@ -150,7 +154,7 @@ def _in_window(day, start: date, end: date) -> bool:
 
 
 def window_version(conversations, catalog, start: date, end: date) -> str | None:
-    """The window's label: the catalog version its conversations were judged with, or `mista` when there is more than
+    """The window's label: the catalog version its conversations were judged with, or `mixed` when there is more than
     one (audit 0.12.2, pessoas-7). With no judged conversation in the window, today's catalog version."""
     seen = {c["catalog_version"] for c in conversations
               if c.get("catalog_version") and _in_window(c["day"], start, end)}
@@ -161,12 +165,12 @@ def window_version(conversations, catalog, start: date, end: date) -> str | None
 
 def _complement(teams: list[dict], company: dict | None, weight, hidden, hide, minimum: int = K,
                   partner=lambda l: True, order=lambda l: l["group_code"], people=None) -> None:
-    """S1 of 7a in 3c: complementary suppression within an item (or a band). The `empresa` slice is the sum of the
-    groups, so a group's hidden cell would come out by difference. If there is a hidden cell among the `times`, the
+    """S1 of 7a in 3c: complementary suppression within an item (or a band). The `company` slice is the sum of the
+    groups, so a group's hidden cell would come out by difference. If there is a hidden cell among the teams, the
     visible ones with the smallest `weight` are hidden too (on a tie, the first by group name) until the hidden ones add
-    up to `minimum` or more and are at least two; with no visible one to hide along, the `empresa` one is hidden.
+    up to `minimum` or more and are at least two; with no visible one to hide along, the `company` one is hidden.
     `weight(l)` is the count of people behind the cell; `hidden(l)` says whether it is hidden; `hide(l)` hides it
-    with the reason `complementar`; `parceiro(l)` says whether the visible one can be hidden along (in the level, a
+    with the reason `complementary`; `parceiro(l)` says whether the visible one can be hidden along (in the level, a
     band with zero people never is: it stays in view and protects nothing). `ordem(l)` breaks ties (the group name;
     another table without a person that reuses the rule passes its own key).
 
@@ -206,12 +210,14 @@ def _practice(slices, observations, catalog, start, end, base) -> list[dict]:
         elif o["verdict"] in ("practiced", "missed"):
             triggers.setdefault(key, []).append((str(o["day"])[:10], o["conversation_id"], o["behavior"], int(o["n"]),
                                               o["verdict"] == "practiced"))
-    items = [("comportamento", c["name"], [c["name"]] if c["status"] == "medido" else [], c["status"], [c["name"]])
+    items = [(BEHAVIOR, c["name"], [c["name"]] if c["status"] == observed_level.MEASURED else [], c["status"],
+              [c["name"]])
              for c in catalog]
     for d in contract.DIMENSIONS:
         of_dimension = [c["name"] for c in catalog if c["dimension"] == d]
-        measured = [c["name"] for c in catalog if c["dimension"] == d and c["status"] == "medido"]
-        items.append(("dimensao", d, measured, "medido" if measured else "em_calibracao", of_dimension))
+        measured = [c["name"] for c in catalog if c["dimension"] == d and c["status"] == observed_level.MEASURED]
+        items.append((DIMENSION, d, measured, observed_level.MEASURED if measured else CALIBRATING,
+                      of_dimension))
     rows = []
     for group_type, group, people in slices:
         for item_type, item, measured, status, all_names in items:
@@ -220,7 +226,7 @@ def _practice(slices, observations, catalog, start, end, base) -> list[dict]:
                      "practice_rate": None, "capped_triggers": None, "capped_practiced": None, "guided": None,
                      "suppressed": True, "suppression_reason": None}
             if not measured:
-                row["suppression_reason"] = "em_calibracao"
+                row["suppression_reason"] = CALIBRATING
                 rows.append(row)
                 continue
             eligible = practicing = gt = pt = 0
@@ -236,7 +242,7 @@ def _practice(slices, observations, catalog, start, end, base) -> list[dict]:
                 conversations.update(x[1] for x in latest)
             row["_peso"] = eligible
             if eligible < K:
-                row["suppression_reason"] = "menos_de_k_pessoas"
+                row["suppression_reason"] = FEWER_THAN_K
                 rows.append(row)
                 continue
             row.update(suppressed=False, eligible_people=band(eligible), practicing_people=band(practicing),
@@ -247,7 +253,7 @@ def _practice(slices, observations, catalog, start, end, base) -> list[dict]:
             rows.append(row)
 
     def hide(l: dict) -> None:
-        l.update(suppressed=True, suppression_reason="complementar", eligible_people=None, practicing_people=None,
+        l.update(suppressed=True, suppression_reason=COMPLEMENTARY, eligible_people=None, practicing_people=None,
                  practice_rate=None, capped_triggers=None, capped_practiced=None, guided=None)
 
     for item_type, item, measured, _, _ in items:
@@ -274,8 +280,8 @@ def _coverage(slices, conversations, observations, start, end, base) -> list[dic
                 people_in_roster=band(len(people)) if group_type == COMPANY else None,
                 people_observed=band(len({c["person_id"] for c in cs})),
                 _observadas=len({c["person_id"] for c in cs}),
-                judged_coverage=points(sum(1 for c in cs if c["status"] == "julgada"), len(cs)),
-                unreliable=points(sum(1 for c in cs if c["status"] == "nao_confiavel"), len(cs)),
+                judged_coverage=points(sum(1 for c in cs if c["status"] == "judged"), len(cs)),
+                unreliable=points(sum(1 for c in cs if c["status"] == "unreliable"), len(cs)),
                 sources=",".join(sorted({c["source_type"] for c in cs if c.get("source_type")})),
                 # the ratio, not the count (V-1 of 7a: the occurrence count is a scoreboard, and was an exact number)
                 guided=points(sum(1 for o in obs if o.get("guided")), len(obs)))
@@ -310,7 +316,7 @@ def _coverage(slices, conversations, observations, start, end, base) -> list[dic
 
 def level_band(result: dict) -> str:
     v = observed_level.value_for_promotion(result)
-    return "sem_evidencia" if v is None else "1" if v == 1 else "2_ou_mais"
+    return NO_EVIDENCE if v is None else ONE if v == 1 else TWO_OR_MORE
 
 
 def _bands(people, observations, conversations, catalog, as_of: date) -> dict[str, str]:
@@ -333,8 +339,8 @@ def _level(slices, observations, conversations, catalog, end, base) -> list[dict
     # complementary suppression among groups, so a null group's movement does not come out by difference with the company
     movs = []
     for group_type, group, people in slices:
-        reassessed = [p for p in people if now[p] != "sem_evidencia" and before[p] != "sem_evidencia"]
-        moved_up = sum(1 for p in reassessed if before[p] == "1" and now[p] == "2_ou_mais")
+        reassessed = [p for p in people if now[p] != NO_EVIDENCE and before[p] != NO_EVIDENCE]
+        moved_up = sum(1 for p in reassessed if before[p] == ONE and now[p] == TWO_OR_MORE)
         mov = {"group_type": group_type, "group_code": group, "_peso": len(reassessed), "reassessed_quarter": None,
                "moved_up_quarter": None}
         if len(reassessed) >= MIN_REASSESSED:
@@ -354,11 +360,11 @@ def _level(slices, observations, conversations, catalog, end, base) -> list[dict
                            "people": ("0" if n == 0 else band(n)) if shows else None,
                            "reassessed_quarter": mov["reassessed_quarter"],
                            "moved_up_quarter": mov["moved_up_quarter"], "suppressed": not shows,
-                           "suppression_reason": None if shows else "menos_de_k_pessoas",
+                           "suppression_reason": None if shows else FEWER_THAN_K,
                            "rule_version": observed_level.RULE_VERSION, "_peso": n})
 
     def hide(l: dict) -> None:
-        l.update(suppressed=True, suppression_reason="complementar", people=None)
+        l.update(suppressed=True, suppression_reason=COMPLEMENTARY, people=None)
 
     def weight(l):
         return l["_peso"]
@@ -451,8 +457,8 @@ def _focus_ok(f, names) -> bool:
         start, end = date.fromisoformat(f["inicio"]), date.fromisoformat(f["fim"])
     except (TypeError, ValueError):
         return False
-    target_ok = {"dimensao": f["alvo"] in contract.DIMENSIONS, "comportamento": f["alvo"] in names,
-               "nenhum": f["alvo"] is None}.get(f["alvo_tipo"], False)
+    target_ok = {DIMENSION: f["alvo"] in contract.DIMENSIONS, BEHAVIOR: f["alvo"] in names,
+               "none": f["alvo"] is None}.get(f["alvo_tipo"], False)
     teams = f["times"]
     return (isinstance(f["frente_id"], str) and bool(_ID.fullmatch(f["frente_id"])) and f["tipo"] in FOCUS_TYPES
             and target_ok and f["situacao"] in FOCUS_STATUSES and start <= end
@@ -471,7 +477,7 @@ def compute(individual: dict[str, list[dict]], catalog: list[dict], month, writt
              focus: list[dict] = (), focus_origin: str | None = None,
              internal_reasons: bool = False) -> dict[str, list[dict]]:
     """The four company tables at `month`. `individual` has `person`, `judged_conversation` and
-    `person_behavior_observation`; `frentes` come from `read_focus`. The suppression reason comes out as `protecao`
+    `person_behavior_observation`; `frentes` come from `read_focus`. The suppression reason comes out as `protection`
     (S1-d); `motivos_internos` only serves the tests, to see which rule hid the cell, and the job never passes it."""
     end = month_end(month)
     start = end - timedelta(days=WINDOW_DAYS)

@@ -1,9 +1,9 @@
 -- query: 02_areas
 -- visual: as áreas lado a lado (a taxa de cada dimensão por time, com o traço da empresa)
--- access: agregado
+-- access: aggregate
 -- A taxa é a de pessoas: das elegíveis (3 gatilhos ou mais na janela de 90 dias), quantas praticam. Os times
--- pequenos já vêm juntos em outros_times, e a célula escondida vem sem número (suppressed, motivo protecao ou
--- em_calibracao). Esta consulta só lê; nada de soma de faixas nem diferença entre células.
+-- pequenos já vêm juntos em other_teams, e a célula escondida vem sem número (suppressed, motivo protection ou
+-- calibrating). Esta consulta só lê; nada de soma de faixas nem diferença entre células.
 SELECT p.group_type,
        p.group_code,
        p.item AS dimension,
@@ -22,6 +22,6 @@ LEFT JOIN {catalog}.{schema}.company_coverage AS c
   ON c.group_type = p.group_type
  AND c.group_code = p.group_code
  AND c.month = p.month
-WHERE p.item_type = 'dimensao'
+WHERE p.item_type = 'dimension'
   AND p.month = DATE '{{month}}'
 ORDER BY p.group_type, p.group_code, p.item

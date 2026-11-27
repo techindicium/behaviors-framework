@@ -150,11 +150,11 @@ class SessaoAchada(ComDuble):
     def test_eventos_na_ordem_com_paginacao(self):
         r = self.buscar()
         self.assertEqual([e["type"] for e in r["events"]], [
-            "mensagem_pessoa", "mensagem_condutor", "ferramenta", "ferramenta_resultado", "mensagem_condutor"])
+            "person_message", "assistant_message", "tool_call", "tool_returned", "assistant_message"])
         self.assertEqual(r["level"], "N3", "sem subagente pedido, a conversa está completa (FORMAT.md)")
         self.assertEqual(r["missing"], [])
         self.assertEqual(r["events"][0]["source"], {"line": None, "uuid": "t1/o1"})
-        self.assertEqual(r["header"]["origin"]["reader"], "monitoramento:langfuse")
+        self.assertEqual(r["header"]["origin"]["reader"], "monitoring:langfuse")
         self.assertEqual(r["records"]["ignored"], {"api_request": 1})
         obs_t1 = [q for c, q, _ in self.duble.pedidos if c == "/api/public/observations" and q["traceId"] == "t1"]
         self.assertEqual([q["page"] for q in obs_t1], ["1", "2"])
@@ -229,8 +229,8 @@ class SemConteudo(ComDuble):
     def test_n1_e_o_que_faltou(self):
         r = self.buscar()
         self.assertEqual(r["level"], "N1")
-        self.assertEqual([e["type"] for e in r["events"]], ["ferramenta"])
-        self.assertEqual(r["missing"][0]["code"], "sem_conteudo")
+        self.assertEqual([e["type"] for e in r["events"]], ["tool_call"])
+        self.assertEqual(r["missing"][0]["code"], "no_content")
 
 
 class JanelaVazia(ComDuble):
@@ -240,7 +240,7 @@ class JanelaVazia(ComDuble):
         r = self.buscar(superficie=None)
         self.assertIsNone(r["level"])
         self.assertEqual(r["events"], [])
-        self.assertEqual([f["code"] for f in r["missing"]], ["nada_na_janela"])
+        self.assertEqual([f["code"] for f in r["missing"]], ["nothing_in_window"])
         self.assertEqual([c for c, _, _ in self.duble.pedidos], ["/api/public/traces"])
 
 

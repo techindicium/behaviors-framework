@@ -37,21 +37,21 @@ CID = "b" * 64
 
 
 def conversa(dia="2026-11-20", **troca):
-    l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "conversa", "conversation_id": CID, "person_id": PID,
-         "consent_ref": "R117-2026-11-25", "surface": "cowork", "source_type": "conversa_pronta", "adapter": None,
-         "bep_context": "sim", "rung": 2, "events": 30, "triggered_dimensions": [CAT[0]["dimension"]],
+    l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "conversation", "conversation_id": CID, "person_id": PID,
+         "consent_ref": "R117-2026-11-25", "surface": "cowork", "source_type": "ready_conversation", "adapter": None,
+         "bep_context": "yes", "rung": 2, "events": 30, "triggered_dimensions": [CAT[0]["dimension"]],
          "judged_at": "2026-11-20T10:00:00Z", "day": dia, "catalog_version": CAT[0]["catalog_version"],
-         "judge_version": "pessoas-1.0", "judges": 1, "status": "julgada"}
+         "judge_version": "pessoas-1.0", "judges": 1, "status": "judged"}
     l.update(troca)
     return l
 
 
 def ocorrencia(n=1, veredito="true", **troca):
-    l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "ocorrencia", "conversation_id": CID, "person_id": PID,
+    l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "occurrence", "conversation_id": CID, "person_id": PID,
          "behavior": CAT[0]["name"], "dimension": CAT[0]["dimension"], "n": n, "verdict": veredito,
-         "na_reason": "lacuna" if veredito == "na" else None,
+         "na_reason": "gap" if veredito == "na" else None,
          "clause_id": "modos-de-falha:1" if veredito == "false" else None, "ref": "E0003", "step": 2,
-         "guided": False, "confirmed": True, "judged_by": "modelo"}
+         "guided": False, "confirmed": True, "judged_by": "model"}
     l.update(troca)
     return l
 
@@ -74,7 +74,7 @@ class Sintetico(unittest.TestCase):
         a, b = sintetico.generate(7, 20), sintetico.generate(7, 20)
         self.assertEqual(a, b)
         self.assertEqual(contrato.validate_consolidated(a), [])
-        ocs = [l for l in a if l["type"] == "ocorrencia"]
+        ocs = [l for l in a if l["type"] == "occurrence"]
         self.assertTrue(ocs)
         m = mascara.Mask()
         for o in ocs:
@@ -87,7 +87,7 @@ class Sintetico(unittest.TestCase):
             for t in (o["evidence"], o["rationale"]):
                 if t is not None:
                     self.assertEqual(m.text(t), t)  # nenhum dado: a máscara não troca nada
-                    self.assertNotIn("time-ficticio", t)
+                    self.assertNotIn("fictitious-team", t)
 
     def test_todo_behavior_do_catalogo_tem_o_seu_banco(self):
         """Cada behavior do catálogo tem de 2 a 3 pares por veredito (praticou e oportunidade), sem behavior a mais,
@@ -112,7 +112,7 @@ class Sintetico(unittest.TestCase):
         # os textos saem por hash, e não pelo random: sem eles, as linhas são as de antes da D117
         sem = [{k: v for k, v in l.items() if k not in ("evidence", "rationale")} for l in sintetico.generate(5, 3)]
         self.assertEqual(len(sem), len(sintetico.generate(5, 3)))
-        self.assertEqual(sum(l["type"] == "ocorrencia" for l in sem),
+        self.assertEqual(sum(l["type"] == "occurrence" for l in sem),
                          sum(1 for l in sintetico.generate(5, 3) if "evidence" in l))
 
 
@@ -120,8 +120,8 @@ class Exportar(unittest.TestCase):
     def setUp(self):
         self.P = Path(tempfile.mkdtemp()) / CID
         self.addCleanup(shutil.rmtree, self.P.parent, True)
-        (self.P / "todas").mkdir(parents=True)
-        (self.P / jp.CONTEXT_FILE).write_bytes(json.dumps({"dossiers": ["todas"]}).encode("utf-8"))
+        (self.P / "all").mkdir(parents=True)
+        (self.P / jp.CONTEXT_FILE).write_bytes(json.dumps({"dossiers": ["all"]}).encode("utf-8"))
         b = CAT[0]["name"]
         jul = {"judgments": [{"behavior": b, "finding": "  Conferiu os totais antes de adotar.  ", "occurrences": [
             {"verdict": "true", "ref": "E0003", "quotes": [{"ref": "E0003", "literal_excerpt": "confere os totais"}]},
@@ -129,7 +129,7 @@ class Exportar(unittest.TestCase):
              "quotes": [{"ref": "E0005", "literal_excerpt": "pode mandar assim"}, {"ref": "E0004",
                                                                                       "literal_excerpt": "outra"}]},
             {"verdict": "true", "ref": "E0005", "quotes": [{"ref": "E0005", "literal_excerpt": "pode mandar"}]}]}]}
-        (self.P / "todas" / jp.JUDGMENT_FILE).write_bytes(json.dumps(jul).encode("utf-8"))
+        (self.P / "all" / jp.JUDGMENT_FILE).write_bytes(json.dumps(jul).encode("utf-8"))
 
     def test_a_mesma_juncao_do_consolidar(self):
         t = rodar.judgment_texts(self.P)
@@ -141,10 +141,10 @@ class Exportar(unittest.TestCase):
 
     def test_o_codigo_tem_justificativa_fixa_e_nenhuma_evidencia(self):
         t = rodar.judgment_texts(self.P)
-        o = {"behavior": CAT[0]["name"], "n": 1, "judged_by": "codigo", "na_reason": "sem_gatilho"}
+        o = {"behavior": CAT[0]["name"], "n": 1, "judged_by": "rule", "na_reason": "no_trigger"}
         self.assertEqual(rodar._occurrence_texts(o, t),
-                         {"rationale": rodar.CODE_RATIONALE["sem_gatilho"]})
-        o = {"behavior": "pessoa-outra", "n": 1, "judged_by": "modelo", "na_reason": None}
+                         {"rationale": rodar.CODE_RATIONALE["no_trigger"]})
+        o = {"behavior": "pessoa-outra", "n": 1, "judged_by": "model", "na_reason": None}
         self.assertEqual(rodar._occurrence_texts(o, t), {})  # sem julgamento: sem texto, e não um texto inventado
 
     def test_o_corte(self):
@@ -176,9 +176,9 @@ class Carga(unittest.TestCase):
     def test_grava_mascara_e_tira_o_termo(self):
         r = self.rodar([conversa(), ocorrencia(1, evidence="confere os totais", rationale="Conferiu antes."),
                         ocorrencia(2, evidence="manda para fulano@exemplo.invalid", rationale="Mandou."),
-                        ocorrencia(3, evidence="pede ao time-ficticio-2 a conferência", rationale="Pediu."),
+                        ocorrencia(3, evidence="pede ao fictitious-team-2 a conferência", rationale="Pediu."),
                         ocorrencia(4, veredito="na")],
-                       config={"discovery": {"forbidden_terms": ["time-ficticio-2"]}})
+                       config={"discovery": {"forbidden_terms": ["fictitious-team-2"]}})
         linhas = self.textos()
         self.assertEqual(linhas[0], (1, "confere os totais", "Conferiu antes."))
         self.assertNotIn("fulano@exemplo.invalid", linhas[1][1])  # a máscara trocou
@@ -223,7 +223,7 @@ class Tabela(unittest.TestCase):
         c.commit()
         c.close()
         with mock.patch.dict(tp.PREVIOUS_VERSIONS, {"person_behavior_observation": antigas}), \
-                self.assertRaisesRegex(tp.DestinationError, "versão anterior"):
+                self.assertRaisesRegex(tp.DestinationError, "earlier load version"):
             sqlite.Adapter({"file": db, "free_text": "no"}).prepare()
         self.assertEqual([x for x, _ in tp.TABLES["person_behavior_observation"][0] if x not in antigas],
                          ["evidence", "rationale"])

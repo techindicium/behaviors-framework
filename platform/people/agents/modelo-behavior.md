@@ -2,24 +2,24 @@
 name: pessoa-<nome-em-kebab-case>
 description: "<quando o padrão se aplica e o que a pessoa faz, em uma ou duas frases, com as suas palavras>"
 metadata:
-  actor: pessoa
-  scope: pessoa
-  layer: A_CONFIRMAR
-  catalog: pessoas-v1
-  expected_level: A_CONFIRMAR
-  dimension: A_CONFIRMAR
-  context: todos
-  guided_steps: A_CONFIRMAR
-  guided_rungs: A_CONFIRMAR
-  study_pillar: A_CONFIRMAR
-  evidence_grade: A_CONFIRMAR
-  evidence_source: A_CONFIRMAR
-  evidence_type: A_CONFIRMAR
-  log_visibility: A_CONFIRMAR
+  actor: person
+  scope: person
+  layer: TO_CONFIRM
+  catalog: people-v1
+  expected_level: TO_CONFIRM
+  dimension: TO_CONFIRM
+  context: all
+  guided_steps: TO_CONFIRM
+  guided_rungs: TO_CONFIRM
+  study_pillar: TO_CONFIRM
+  evidence_grade: TO_CONFIRM
+  evidence_source: TO_CONFIRM
+  evidence_type: TO_CONFIRM
+  log_visibility: TO_CONFIRM
   min_source_level: N2
-  status: candidato
-  origin: descoberta
-  side: <boa_pratica | ma_pratica>
+  status: candidate
+  origin: discovery
+  side: <good | risky>
   risk_type: <um da lista do pedido>
 ---
 
@@ -46,4 +46,4 @@ O que decide no log:
 
 ## Calibração
 
-A_CONFIRMAR
+TO_CONFIRM

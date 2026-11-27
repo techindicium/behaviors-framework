@@ -52,8 +52,8 @@ def contagem(projeto, conversa, candidatos=1, **troca):
 
 def candidato(projeto, conversa, ordem=1, **troca):
     l = {"schema": "discovery-record/1", "type": "candidate", "project": projeto, "conversation": conversa,
-         "day": "2026-11-20", "session_version": VERSAO, "order": ordem, **PARAFRASE, "side": "boa_pratica",
-         "risk_type": "nenhum"}
+         "day": "2026-11-20", "session_version": VERSAO, "order": ordem, **PARAFRASE, "side": "good",
+         "risk_type": "none"}
     l.update(troca)
     return l
 
@@ -72,8 +72,8 @@ class Carga(unittest.TestCase):
 
     def test_o_arquivo_valido_entra(self):
         p, s = PROJETOS[0], "s1"
-        texto = da_conversa(p, s, {}, {"name": "outro-padrao", "side": "ma_pratica",
-                                       "risk_type": "acao_irreversivel_sem_conferir"})
+        texto = da_conversa(p, s, {}, {"name": "outro-padrao", "side": "risky",
+                                       "risk_type": "unchecked_irreversible_action"})
         e = pratica.to_closing(texto, p, s, "x" * 64, SAL)
         self.assertEqual((e["conversation_id"], len(e["candidates"]), e["count"]["candidates"]),
                          (contrato.conversation_id(s, SAL), 2, 2))
@@ -106,7 +106,7 @@ class Conta(unittest.TestCase):
     def entrada(self, pid, conversa, **troca):
         return {"conversation_id": conversa, "person_id": pid, "day": "2026-11-20",
                 "count": {k: 0 for k in d.CLOSING_COUNTS} | {"candidates": 1},
-                "candidates": [{"order": 1, **PARAFRASE, "side": "boa_pratica", "risk_type": "nenhum", **troca}]}
+                "candidates": [{"order": 1, **PARAFRASE, "side": "good", "risk_type": "none", **troca}]}
 
     def test_a_mascara_e_o_termo_de_novo(self):
         termos = d.forbidden_terms(["time-ficticio-2"])
@@ -114,20 +114,20 @@ class Conta(unittest.TestCase):
             [self.entrada("p1", "c1"), self.entrada("p2", "c2", action="Pede ao time ficticio 2 uma leitura."),
              self.entrada("p3", "c3", action="Escreve para fulano@exemplo.invalid.")], termos, SAL)
         self.assertEqual((conta["candidates"], conta["rejected_by_term"], conta["rejected_by_data"]), (1, 1, 1))
-        self.assertEqual((cands[0]["reason"], cands[0]["event_refs"]), ("fecho", []))
+        self.assertEqual((cands[0]["reason"], cands[0]["event_refs"]), ("closing", []))
         # o id é de um rótulo próprio: a mesma conversa e a mesma ordem do sorteio dão outro candidato
-        self.assertNotEqual(cands[0]["candidate_id"], "c-" + d._id(SAL, "candidato", "c1", "1"))
+        self.assertNotEqual(cands[0]["candidate_id"], "c-" + d._id(SAL, "candidate", "c1", "1"))
 
     def test_o_fecho_a_parte_e_o_k_soma(self):
         """Um do sorteio e dois do fecho, três pessoas: o grupo aparece, o fecho conta à parte e fora do parece."""
         estado = d.new_state()
-        estado["new_behaviors"]["g1"] = {"title": "t", "description": "x", "side": "boa_pratica", "risk_type": "nenhum",
-                                  "first_month": "2026-11-01", "skeleton": None, "status": "novo",
+        estado["new_behaviors"]["g1"] = {"title": "t", "description": "x", "side": "good", "risk_type": "none",
+                                  "first_month": "2026-11-01", "skeleton": None, "status": "new",
                                   "catalog_behavior": None, "decision_reason": None, "decided_on": None,
                                   "in_review_since": None}
         occ = [{"variation_id": "g1", "conversation_id": c, "person_id": p, "reason": m, "day": "2026-11-20"}
-               for c, p, m in (("c1", "p1", "sorteio"), ("c2", "p2", "fecho"), ("c3", "p3", "fecho"),
-                               ("c1", "p1", "fecho"))]  # a c1 também veio do fecho: conta só no sorteio
+               for c, p, m in (("c1", "p1", "sample"), ("c2", "p2", "closing"), ("c3", "p3", "closing"),
+                               ("c1", "p1", "closing"))]  # a c1 também veio do fecho: conta só no sorteio
         c = d.recount(estado, occ, {}, d.RISK_LEVEL)["g1"]
         self.assertEqual((c["sampled_occurrences"], c["closing_occurrences"], c["closing_good"], c["good"], c["people"],
                           c["closing_people"]), (1, 2, 2, 1, 3, 2))
@@ -151,9 +151,9 @@ class Conta(unittest.TestCase):
         # N1 da crítica da D116: o grupo aparece (3 pessoas, somando as origens), mas o fecho só tem 2: nulo
         self.assertEqual((linha["published_as"], linha["closing_occurrences"], linha["closing_good_occurrences"],
                           linha["closing_risky_occurrences"], linha["distinct_people"]),
-                         ("visivel", None, None, None, "3-4"))
+                         ("visible", None, None, None, "3-4"))
         # com a terceira pessoa no fecho, as contagens dele aparecem
-        dest = Destino(occ + [{"variation_id": "g1", "conversation_id": "c4", "person_id": "p4", "reason": "fecho",
+        dest = Destino(occ + [{"variation_id": "g1", "conversation_id": "c4", "person_id": "p4", "reason": "closing",
                                "day": "2026-11-20"}])
         d.publish(dest, estado, {"p1": None, "p2": None, "p3": None, "p4": None})
         linha = dest.dados["new_behavior"][0]
@@ -194,9 +194,9 @@ class Job(tr.Base):
         for l in (rodada / f"pedidos-{etapa}.txt").read_bytes().decode("utf-8").splitlines():
             chave = Path(l.split("\t")[1]).stem
             if etapa == "classificador":
-                r = {"class": "novo", "target": None, "reason": "Nenhum behavior cobre a conferência pedida."}
+                r = {"class": "new", "target": None, "reason": "Nenhum behavior cobre a conferência pedida."}
             else:
-                r = {"class": "duplicata_de", "target": json.loads((rodada / "juntar.json").read_bytes())[chave][0],
+                r = {"class": "duplicate_of", "target": json.loads((rodada / "juntar.json").read_bytes())[chave][0],
                      "reason": "É o mesmo pedido de conferência."}
             d.write_answer(rodada, etapa, chave, json.dumps(r, ensure_ascii=False))
 
@@ -205,16 +205,16 @@ class Job(tr.Base):
         r = self.rodar()
         self.assertEqual(r["closing"], {"read": 3, "stored": 3, "rejected": 0, "reasons": {},
                                       "held_by_risk": 0})
-        self.assertEqual((r["discovery"]["step"], r["discovery"]["closing"]), ("aguardando classificador", 3))
+        self.assertEqual((r["discovery"]["step"], r["discovery"]["closing"]), ("waiting classificador", 3))
         self.assertEqual(list((self.restrito / "fecho").glob("*/*/*.json")), [])  # foram para a rodada
         self.assertEqual(d.read_closing(self.rodada())[0]["arrived"], "2026-11-20")  # S3: o dia da conversa
         self.responder("classificador")
-        self.assertEqual(self.rodar(loaded_at="2026-11-30T10:00:00Z")["discovery"]["step"], "aguardando juntar")
+        self.assertEqual(self.rodar(loaded_at="2026-11-30T10:00:00Z")["discovery"]["step"], "waiting juntar")
         self.responder("juntar")
         r = self.rodar(loaded_at="2026-11-30T11:00:00Z")
         cons = r["discovery"]["consolidated"]
-        self.assertEqual((r["discovery"]["step"], cons["fecho"]["candidates"], cons["published"]),
-                         ("consolidada", 3, 1))
+        self.assertEqual((r["discovery"]["step"], cons["closing"]["candidates"], cons["published"]),
+                         ("consolidated", 3, 1))
         self.assertEqual(self.consulta("SELECT sampled_occurrences, closing_occurrences, closing_good_occurrences, "
                                        "side, distinct_people FROM new_behavior"),
                          [(0, 3, 3, None, "3-4")])
@@ -226,11 +226,11 @@ class Job(tr.Base):
         # a ponta nova relê a branch, mas a conversa já guardada não volta
         self.origem.publicar({"outra/coisa.txt": "nada"})
         r = self.rodar(loaded_at="2026-11-30T12:00:00Z")
-        self.assertEqual((r["closing"]["stored"], r["discovery"]["step"]), (0, "sem_conversa_nova"))
+        self.assertEqual((r["closing"]["stored"], r["discovery"]["step"]), (0, "no_new_conversation"))
 
     def test_o_termo_do_cadastro_e_recusado_no_job(self):
         self.publicar_tres(action="Pede ao time 1 uma segunda leitura.")  # "time-1" é o time do cadastro
-        self.assertEqual(self.rodar()["discovery"]["step"], "consolidada")  # nenhum candidato: nada a classificar
+        self.assertEqual(self.rodar()["discovery"]["step"], "consolidated")  # nenhum candidato: nada a classificar
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM new_behavior_observation"), [(0,)])
 
     def test_quem_pediu_para_apagar_nao_entra_e_a_rodada_sai(self):
@@ -266,8 +266,8 @@ class Job(tr.Base):
         cad = tr.Cadastro(*(tr.pessoa(p, outras=[c], desde="2026-11-21T08:00:00Z" if i == 0 else None)
                             for i, (p, c) in enumerate(zip(PESSOAS, CONTAS))))
         r = self.rodar(cadastro=cad)
-        self.assertEqual((r["closing"]["stored"], r["closing"]["reasons"]), (2, {"antes_do_inicio": 1}))
-        self.assertEqual(r["sources"]["pratica"]["reasons"], {"antes_do_inicio": 1})
+        self.assertEqual((r["closing"]["stored"], r["closing"]["reasons"]), (2, {"before_start": 1}))
+        self.assertEqual(r["sources"]["practice"]["reasons"], {"before_start": 1})
         self.assertEqual({e["person_id"] for e in d.read_closing(self.rodada())}, set(self.pids[1:]))
 
     def test_sem_cadastro_o_fecho_nao_e_guardado(self):
@@ -307,8 +307,8 @@ class Tabelas(unittest.TestCase):
         cols = [c for c, _ in tp.TABLES["new_behavior"][0]]
         self.assertEqual(cols, [c for c, _ in d.NEW_BEHAVIOR_COLUMNS])
         self.assertTrue({"closing_occurrences", "closing_good_occurrences", "closing_risky_occurrences"} <= set(cols))
-        self.assertIn("fecho", d.REASONS)
-        self.assertEqual(d.TABLE_VALUES["reason"]["fecho"], "closing")
+        self.assertIn("closing", d.REASONS)
+        self.assertEqual(d.REASONS, ("sample", "signal", "closing"))
 
 
 class RiscoCriticoRetido(tr.Base):
@@ -327,27 +327,27 @@ class RiscoCriticoRetido(tr.Base):
         # o que a sessão sobe: só a contagem, com o retido e sem tipo
         texto = tr.arquivo(contagem(p, s, 0, patterns=1, held_by_risk=1))
         self.assertEqual(pratica.to_closing(texto, p, s, "x" * 64, SAL)["count"]["held_by_risk"], 1)
-        self.assertNotIn("credencial", texto)
+        self.assertNotIn("credential", texto)
 
     def test_o_job_retem_o_que_a_instalacao_endureceu(self):
         restrito = self.pasta / "restrito"
         self.origem = tr.Origem({"projeto/" + PROJETOS[0]: [CONTAS[0]]})
         irreversivel = {"name": "apaga-sem-conferir", "action": "Apaga a planilha antiga sem abrir.",
-                        "side": "ma_pratica", "risk_type": "acao_irreversivel_sem_conferir"}
+                        "side": "risky", "risk_type": "unchecked_irreversible_action"}
         self.origem.publicar({f"descoberta/{PROJETOS[0]}/s1.jsonl": da_conversa(PROJETOS[0], "s1", {}, irreversivel)})
         r = self.rodar(roster=tr.Cadastro(tr.pessoa(PESSOAS[0], outras=[CONTAS[0]])), restricted=restrito,
-                       config={"discovery": {"risk": {"acao_irreversivel_sem_conferir": "critico"}}})
+                       config={"discovery": {"risk": {"unchecked_irreversible_action": "critical"}}})
         self.assertEqual(r["closing"]["held_by_risk"], 1)
         entradas = d.read_closing(d.run_dir(restrito, AGORA))
-        self.assertEqual([c["risk_type"] for c in entradas[0]["candidates"]], ["nenhum"])
+        self.assertEqual([c["risk_type"] for c in entradas[0]["candidates"]], ["none"])
         self.assertEqual((entradas[0]["count"]["held_by_risk"], entradas[0]["count"]["candidates"]), (1, 1))
         guardado = json.dumps(entradas, ensure_ascii=False)
-        for cru in (irreversivel["name"], irreversivel["action"], "acao_irreversivel_sem_conferir"):
+        for cru in (irreversivel["name"], irreversivel["action"], "unchecked_irreversible_action"):
             self.assertNotIn(cru, guardado)
         # e no classificador: o crítico não vira candidato (nem a forma crítica nem o alerta nascem do fecho)
         cands, conta = d.closing_candidates(
             [{**entradas[0], "candidates": entradas[0]["candidates"]
-              + [{"order": 2, **PARAFRASE, "side": "ma_pratica", "risk_type": "credencial"}]}], (), SAL)
+              + [{"order": 2, **PARAFRASE, "side": "risky", "risk_type": "credential"}]}], (), SAL)
         self.assertEqual((len(cands), conta["held_by_risk"], conta["session_held_by_risk"]), (1, 1, 1))
 
 

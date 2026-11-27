@@ -67,7 +67,7 @@ class Carga(unittest.TestCase):
         self.assertEqual(r["people"], 20)
         # sem cadastro, o início da observação fica nulo, e a origem diz que é sintético
         self.assertEqual(self.consulta("SELECT DISTINCT observed_since, roster_origin FROM person"),
-                         [(None, "sintetico")])
+                         [(None, "synthetic")])
         times = {t for (t,) in self.consulta("SELECT DISTINCT team_id FROM person")}
         self.assertTrue(times <= {t for t, _ in tp.FICTITIOUS_TEAMS})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM person_level")[0][0], 20)
@@ -75,13 +75,13 @@ class Carga(unittest.TestCase):
 
     def test_entrada_com_recusadas_em_codigo(self):
         r = self.rodar(input_path=ENTRADA)
-        f = r["sources"]["entrada"]
+        f = r["sources"]["input"]
         self.assertEqual(f["rejected"], 4)
-        self.assertEqual(f["reasons"], {"fora_do_formato": 1, "conversa_recusada": 1, "campo_proibido": 1,
-                                        "nao_e_objeto": 1})
+        self.assertEqual(f["reasons"], {"bad_format": 1, "rejected_conversation": 1, "forbidden_field": 1,
+                                        "not_an_object": 1})
         motivos = {m for (m,) in self.consulta("SELECT reason FROM load_rejected")}
         self.assertTrue(motivos <= set(tp.REASONS))
-        self.assertEqual(self.consulta("SELECT DISTINCT roster_origin, team_id FROM person"), [("teste_r2", None)])
+        self.assertEqual(self.consulta("SELECT DISTINCT roster_origin, team_id FROM person"), [("test_r2", None)])
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation WHERE conversation_id = '"
                                        + "f" * 64 + "'"),
                          [(0,)])
@@ -93,17 +93,17 @@ class Carga(unittest.TestCase):
         self.rodar(synthetic_spec="3:4", input_path=ENTRADA)
         antes = self.contar()
         r = self.rodar(synthetic_spec="3:4", input_path=ENTRADA)
-        self.assertTrue(r["sources"]["sintetico"]["skipped"] and r["sources"]["entrada"]["skipped"])
+        self.assertTrue(r["sources"]["synthetic"]["skipped"] and r["sources"]["input"]["skipped"])
         self.assertEqual(self.contar(), antes)
         r = self.rodar(synthetic_spec="3:4", input_path=ENTRADA, reread=True)
-        self.assertFalse(r["sources"]["entrada"]["skipped"])
+        self.assertFalse(r["sources"]["input"]["skipped"])
         self.assertEqual(self.contar(), antes)
 
     def test_nivel_calculado_sobre_a_tabela(self):
         self.rodar(synthetic_spec="7:20")
         situacoes = {s for (s,) in self.consulta("SELECT DISTINCT sample_status FROM person_level")}
         # o catálogo de hoje está todo em calibração: nenhum behavior decide nada
-        self.assertEqual(situacoes, {"sem_medidos"})
+        self.assertEqual(situacoes, {"none_measured"})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM person_level WHERE observed_level IS NOT "
                                        "NULL"), [(0,)])
 
@@ -113,13 +113,13 @@ class Carga(unittest.TestCase):
         import contract as contrato
         from sources import synthetic as sintetico
         linhas = sintetico.generate(5, 1)
-        primeira = next(l["conversation_id"] for l in linhas if l["type"] == "conversa")
+        primeira = next(l["conversation_id"] for l in linhas if l["type"] == "conversation")
         for l in linhas:
-            if l["type"] == "ocorrencia" and l["conversation_id"] == primeira:
+            if l["type"] == "occurrence" and l["conversation_id"] == primeira:
                 l["confirmed"] = False
         entrada = contrato.write_jsonl(linhas, self.pasta / "uma.jsonl")
         self.rodar(input_path=entrada)
-        esperado = len({l["conversation_id"] for l in linhas if l["type"] == "conversa" and "2026-09-01" <= l["day"] <= EM})
+        esperado = len({l["conversation_id"] for l in linhas if l["type"] == "conversation" and "2026-09-01" <= l["day"] <= EM})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM person_behavior_observation WHERE conversation_id = '"
                                        + primeira + "'"), [(0,)])
         self.assertEqual(self.consulta("SELECT conversations_in_window FROM person_level"), [(esperado,)])
@@ -130,10 +130,10 @@ class Carga(unittest.TestCase):
         import contract as contrato
         from sources import synthetic as sintetico
         linhas = sintetico.generate(5, 2)
-        conversas = [l["person_id"] for l in linhas if l["type"] == "conversa"]
+        conversas = [l["person_id"] for l in linhas if l["type"] == "conversation"]
         p1, p2 = sorted(set(conversas), key=lambda p: (-conversas.count(p), p))  # p1 com mais conversas
         self.assertGreater(conversas.count(p1), 1)
-        sai = max((l["day"], l["conversation_id"]) for l in linhas if l["type"] == "conversa" and l["person_id"] == p1)[1]
+        sai = max((l["day"], l["conversation_id"]) for l in linhas if l["type"] == "conversation" and l["person_id"] == p1)[1]
         self.rodar(input_path=contrato.write_jsonl(linhas, self.pasta / "a.jsonl"))
         (antes,), = self.consulta(f"SELECT conversations_in_window FROM person_level WHERE person_id = '{p1}'")
         nova = [l for l in linhas if l["conversation_id"] != sai and l["person_id"] != p2]
@@ -202,8 +202,8 @@ class EntradaDaPlataforma(unittest.TestCase):
         self.assertIn("failure", r)
         self.assertNotIn("valor-cru-de-teste", r["failure"])
         # o DestinationError diz a operação que caiu (retorno da primeira rodada na plataforma)
-        self.assertEqual(r["failure"], "carga: DestinationError: preparar: as colunas de behavior_catalog: a "
-                                     "plataforma recusou (RuntimeError)")
+        self.assertEqual(r["failure"], "load: DestinationError: prepare: the columns of behavior_catalog: the "
+                                     "platform refused (RuntimeError)")
 
     def test_texto_livre_so_nao(self):
         from adapters import databricks_job
@@ -214,7 +214,7 @@ class EntradaDaPlataforma(unittest.TestCase):
         """O job passa o parâmetro vazio quando ninguém o preenche: vale o padrão, nunca um erro."""
         from adapters import databricks, databricks_job
         a = databricks_job.parse_args(["--catalog", "c", "--schema", "s", "--restricted", "",
-                                       "--history-retention-hours", "", "--rejudge", "nao"])
+                                       "--history-retention-hours", "", "--rejudge", "no"])
         self.assertEqual(a.history_retention_hours, databricks.DEFAULT_RETENTION_HOURS)
         self.assertFalse(a.restricted)
         self.assertEqual(databricks_job._config(a), {})
@@ -241,7 +241,7 @@ class EntradaDaPlataforma(unittest.TestCase):
         pasta = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, pasta, True)
         arquivo = pasta / "precos.json"
-        arquivo.write_bytes(json.dumps({"schema": "prices/1", "version": 1, "currency": "USD", "exchange_rate_brl": "A_CONFIRMAR",
+        arquivo.write_bytes(json.dumps({"schema": "prices/1", "version": 1, "currency": "USD", "exchange_rate_brl": "TO_CONFIRM",
                                         "models": {}}).encode("utf-8"))
         self.assertEqual(databricks_job.read_prices(str(arquivo))["version"], 1)
         arquivo.write_bytes(b'{"schema": "outro"}')

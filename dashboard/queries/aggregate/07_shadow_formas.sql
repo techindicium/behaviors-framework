@@ -1,6 +1,6 @@
 -- query: 07_shadow_formas
 -- visual: a visão detalhada de um behavior novo (as variações dele)
--- access: agregado
+-- access: aggregate
 -- As variações que o classificador juntou ao behavior novo, em paráfrase, sem pessoa nem conversa: as linhas do
 -- total da janela (slice window) da new_behavior_variation, fora a do original.
 SELECT v.variation_id,

@@ -2,22 +2,22 @@
 name: pessoa-descreve-o-pedido
 description: "Ao pedir um trabalho novo ao assistente (um texto, uma análise, uma planilha, um código), a pessoa diz para que serve, para quem é e como quer o resultado, em vez de um pedido solto que o assistente precisa adivinhar. Vale a cada pedido de trabalho novo numa conversa."
 metadata:
-  actor: pessoa
-  scope: pessoa
-  layer: principio
-  catalog: pessoas-v1
+  actor: person
+  scope: person
+  layer: principle
+  catalog: people-v1
   expected_level: 2
-  dimension: descrever
-  context: todos
+  dimension: describe
+  context: all
   guided_steps: "1,2"
-  guided_rungs: todos
+  guided_rungs: all
   study_pillar: P
-  evidence_grade: opiniao
-  evidence_source: com
-  evidence_type: vocabulario
-  log_visibility: parcial
+  evidence_grade: opinion
+  evidence_source: vendor
+  evidence_type: vocabulary
+  log_visibility: partial
   min_source_level: N2
-  status: em_calibracao
+  status: calibrating
 ---
 
 # Explica bem o que quer
@@ -83,11 +83,11 @@ O que decide no log:
 4. **Paga o custo?** Dispara em quase toda conversa de trabalho e explica a causa mais comum de retrabalho visível. Sim.
 5. **Camada:** `principio` (vale em qualquer conversa, com ou sem o BEP).
 6. **Prova observável:** cada modo de falha diz a mensagem do pedido e a mensagem que mostra o custo.
-7. **Caso no gabarito:** casos construídos acima; os casos rotulados no gabarito de pessoas ainda não existem (`A_CONFIRMAR`, fase 1). Sem eles, o behavior não dá `false` em produção.
+7. **Caso no gabarito:** casos construídos acima; os casos rotulados no gabarito de pessoas ainda não existem (`TO_CONFIRM`, fase 1). Sem eles, o behavior não dá `false` em produção.
 
 ## Para o desenho
 
-- **Código primeiro:** o código pode marcar o gatilho (mensagem longa ou curta, presença de palavras de formato e público), mas o veredito é do modelo. Contar elementos por palavra-chave é `A_CONFIRMAR` na medição (idioma PT e EN).
+- **Código primeiro:** o código pode marcar o gatilho (mensagem longa ou curta, presença de palavras de formato e público), mas o veredito é do modelo. Contar elementos por palavra-chave é `TO_CONFIRM` na medição (idioma PT e EN).
 - **Não premia volume:** a taxa é sobre os pedidos de trabalho novo; um pedido longo não vale mais do que um curto com os dois elementos.
 - **Conduzida (`conduzido_em`):** com `contexto.bep: sim` e etapa 1 ou 2, o código marca a ocorrência como `conduzida`; ela não entra no retrato, na regra de subida nem no painel, e é contada à parte (arquitetura §6.1, `person_behavior_observation.guided`).
 - **Força da ponte com o log (opinião):** parcial. O pedido se lê inteiro, mas o custo só aparece quando a pessoa rejeita.

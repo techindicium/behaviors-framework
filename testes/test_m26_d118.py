@@ -89,7 +89,7 @@ class Textos(unittest.TestCase):
             {"variation_id": "g-b", "evidence": "pede ao time financeiro a tabela.", "rationale": "porquê."},
             {"variation_id": "g-c", "evidence": "cola o trecho.", "rationale": "porquê crítico."},
             {"variation_id": "g-d", "evidence": "x" * 500, "rationale": "   "}]
-        riscos = {"g-a": "nenhum", "g-b": "nenhum", "g-c": "credencial", "g-d": "nenhum"}
+        riscos = {"g-a": "none", "g-b": "none", "g-c": "credential", "g-d": "none"}
         termos = descoberta.forbidden_terms(["financeiro"])
         conta = descoberta.discovery_texts(linhas, riscos, termos, descoberta.critical_types())
         self.assertNotIn("fulano@exemplo.com", linhas[0]["evidence"])
@@ -115,11 +115,11 @@ class Textos(unittest.TestCase):
     def test_a_s2_usa_o_pior_risco(self):
         # aa, nota 1: o candidato `nenhum` juntado a um grupo `credencial` fica sem texto
         estado = descoberta.new_state()
-        estado["new_behaviors"]["g-x"] = {"risk_type": "credencial"}
-        estado["variations"]["v-y"] = {"risk_type": "nenhum", "new_behavior_id": "g-x"}
+        estado["new_behaviors"]["g-x"] = {"risk_type": "credential"}
+        estado["variations"]["v-y"] = {"risk_type": "none", "new_behavior_id": "g-x"}
         linha = {"variation_id": "v-y", "new_behavior_id": "g-x", "evidence": "um trecho.", "rationale": "um porquê."}
-        riscos = {"v-y": descoberta.row_risks(estado, linha, "nenhum")}
-        self.assertEqual(set(riscos["v-y"]), {"nenhum", "credencial"})
+        riscos = {"v-y": descoberta.row_risks(estado, linha, "none")}
+        self.assertEqual(set(riscos["v-y"]), {"none", "credential"})
         conta = descoberta.discovery_texts([linha], riscos, [], descoberta.critical_types())
         self.assertEqual((linha["evidence"], linha["rationale"]), (None, None))
         self.assertEqual(conta["nulled_by_risk"], 2)
@@ -127,23 +127,23 @@ class Textos(unittest.TestCase):
     def test_a_linha_leva_o_time_e_os_textos(self):
         estado = descoberta.new_state()
         cand = {"candidate_id": "c-1", "conversation_id": CID, "person_id": PID, "day": "2026-11-10",
-                "reason": "sorteio", "event_refs": ["E0002"], "name": "um-padrao", "intent": "faz algo.",
-                "trigger": "g", "action": "a", "situation": "s", "mode": "m", "side": "boa_pratica",
-                "risk_type": "nenhum", "evidence": "o trecho.", "rationale": "o porquê."}
-        linha = descoberta.apply_classification(estado, cand, {"class": "novo"}, SAL, AGORA, None, "time-y")
+                "reason": "sample", "event_refs": ["E0002"], "name": "um-padrao", "intent": "faz algo.",
+                "trigger": "g", "action": "a", "situation": "s", "mode": "m", "side": "good",
+                "risk_type": "none", "evidence": "o trecho.", "rationale": "o porquê."}
+        linha = descoberta.apply_classification(estado, cand, {"class": "new"}, SAL, AGORA, None, "time-y")
         self.assertEqual([c for c, _ in tp.TABLES["new_behavior_observation"][0]], list(linha))
         self.assertEqual((linha["team_id_at_time"], linha["evidence"], linha["rationale"], linha["reason"]),
                          ("time-y", "o trecho.", "o porquê.", "sample"))
         sem = {k: v for k, v in cand.items() if k not in ("evidence", "rationale")}  # rodada de antes da D118
-        linha = descoberta.apply_classification(estado, {**sem, "candidate_id": "c-2"}, {"class": "novo"}, SAL,
+        linha = descoberta.apply_classification(estado, {**sem, "candidate_id": "c-2"}, {"class": "new"}, SAL,
                                                  AGORA)
         self.assertEqual((linha["team_id_at_time"], linha["evidence"], linha["rationale"]), (None, None, None))
 
     def test_o_fecho_nao_traz_texto(self):
         entrada = {"conversation_id": CID, "person_id": PID, "day": "2026-11-10", "count": {"candidates": 1},
                    "candidates": [{"order": 1, "name": "um-padrao", "intent": "faz algo.", "trigger": "g",
-                                   "action": "a", "situation": "s", "mode": "m", "side": "boa_pratica",
-                                   "risk_type": "nenhum"}]}
+                                   "action": "a", "situation": "s", "mode": "m", "side": "good",
+                                   "risk_type": "none"}]}
         cands, _ = descoberta.closing_candidates([entrada], [], SAL)
         self.assertEqual(len(cands), 1)
         self.assertIsNone(cands[0]["evidence"])
@@ -162,7 +162,7 @@ class Sintetico(unittest.TestCase):
         self.assertEqual(inicio.isoformat(), "2025-12-01")
         self.assertEqual(dias, 365)
         linhas = sintetico.generate(7, 30, max_conversations=job.max_conversations_for_months(12), months=12)
-        meses = {l["day"][:7] for l in linhas if l["type"] == "conversa"}
+        meses = {l["day"][:7] for l in linhas if l["type"] == "conversation"}
         self.assertEqual(len(meses), 12)
         self.assertEqual(job.synthetic_parts("7:30:12"), (7, 30, 12))
         for errado in ("7:30:0", "7:30:13", "7:30:x", "7:30:1:2"):
@@ -179,7 +179,7 @@ class Sintetico(unittest.TestCase):
                 self.assertEqual(m.text(ju), ju, nome)
                 self.assertLessEqual(len(ev), descoberta.MAX_EVIDENCE)
                 self.assertLessEqual(len(ju), descoberta.MAX_RATIONALE)
-            if descoberta.RISK_LEVEL[p["risk_type"]] == "critico":
+            if descoberta.RISK_LEVEL[p["risk_type"]] == "critical":
                 self.assertEqual(p["texts"], (), nome)  # S2: o crítico não tem trecho
             self.assertIn(p["side"], descoberta.SIDES)
             self.assertIn(p["risk_type"], descoberta.RISK_TYPES)
@@ -194,7 +194,7 @@ class Sintetico(unittest.TestCase):
             self.assertEqual(tabelas[0], tabelas[1])  # determinística
             r = resumos[0]["synthetic_discovery"]
             self.assertNotIn("failures", resumos[0])
-            self.assertEqual(resumos[0]["sources"]["sintetico"]["mark"], "sintetico:7:30")
+            self.assertEqual(resumos[0]["sources"]["synthetic"]["mark"], "synthetic:7:30")
             ocorrencias, publicadas = tabelas[0]
             self.assertEqual(r["observations"], len(ocorrencias))
             self.assertTrue(all(o["team_id_at_time"] for o in ocorrencias))
@@ -209,13 +209,13 @@ class Sintetico(unittest.TestCase):
                     self.assertIsNone(o["evidence"])
                     self.assertIsNone(o["rationale"])
             cands = [descoberta.from_table(c, descoberta.NEW_BEHAVIOR_COLUMNS) for c in publicadas["new_behavior"]]
-            visiveis = [c for c in cands if c["published_as"] == "visivel"]
+            visiveis = [c for c in cands if c["published_as"] == "visible"]
             self.assertGreaterEqual(len(visiveis), 5)
             self.assertTrue(all(c["distinct_people"] for c in visiveis))  # o K de 3 pessoas
             self.assertTrue(any(c["distinct_teams"] for c in visiveis))
-            self.assertTrue(any(c["side"] == "ma_pratica" for c in visiveis))
-            self.assertEqual(sum(c["published_as"] == "alerta" for c in cands), 2)
-            self.assertEqual(sum(c["published_as"] == "ja_no_catalogo" for c in cands), 1)
+            self.assertTrue(any(c["side"] == "risky" for c in visiveis))
+            self.assertEqual(sum(c["published_as"] == "alert" for c in cands), 2)
+            self.assertEqual(sum(c["published_as"] == "catalog_variation" for c in cands), 1)
             self.assertTrue([v for v in publicadas["new_behavior_variation"]
                              if v["slice"] == "window" and v["relation"] != "original"])
             self.assertEqual({c["published_as"] for c in publicadas["new_behavior"]},
@@ -241,7 +241,7 @@ class Sintetico(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             dest = _destino(d)
             r = job.run(dest, synthetic_spec="7:30:12", as_of=EM, loaded_at=AGORA)
-            self.assertEqual(r["sources"]["sintetico"]["mark"], "sintetico:7:30:12")
+            self.assertEqual(r["sources"]["synthetic"]["mark"], "synthetic:7:30:12")
             ocorrencias = dest.discovery_observations()
             self.assertEqual(len({str(o["day"])[:7] for o in ocorrencias}), 12)
             # D117 e D118: o trecho com mais de 180 dias já sai nulo na mesma rodada

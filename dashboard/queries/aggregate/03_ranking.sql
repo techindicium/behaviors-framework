@@ -1,7 +1,7 @@
 -- query: 03_ranking
 -- visual: o ranking dos behaviors, os menos praticados primeiro (de behaviors, nunca de times)
--- access: agregado
--- A célula escondida (protecao) e a do behavior em calibração vêm sem número e vão para o fim da lista.
+-- access: aggregate
+-- A célula escondida (protection) e a do behavior em calibração vêm sem número e vão para o fim da lista.
 SELECT p.item AS behavior,
        p.group_code,
        p.month,
@@ -12,7 +12,7 @@ SELECT p.item AS behavior,
        p.suppressed,
        p.suppression_reason
 FROM {catalog}.{schema}.company_behavior_practice AS p
-WHERE p.item_type = 'comportamento'
+WHERE p.item_type = 'behavior'
   AND p.group_code = '{{group_code}}'
   AND p.month = DATE '{{month}}'
 ORDER BY CASE WHEN p.practice_rate IS NULL THEN 1 ELSE 0 END,

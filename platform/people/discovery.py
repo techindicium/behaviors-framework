@@ -4,27 +4,27 @@ What people already do with AI that the catalog does not map yet. In this order,
 1. **the sample** (`sample`): 1 in 5 of the judged conversations with 4 turns or more, by the hash of `conversa_id`;
    and, always, the conversation with a mask signal **in what the person put in** (E4: their messages and the result
    of reading a file they asked for; never the assistant text nor a tool it called on its own). The conversation the
-   hash draws is `sorteio`, with priority; the other is `signal` (E3). D116 (2): the **closing** (`fecho`) is the third
+   hash draws is `sample`, with priority; the other is `signal` (E3). D116 (2): the **closing** (`closing`) is the third
    origin, that of the candidates the plugin session found at the closing of a project and sent up through the
    practice bridge; they enter at step 4, with the debate already closed, and are counted apart
    (`ocorrencias_fecho`), adding to the other origins only in the K people;
 2. **the observer** and **the skeptic**, blind: the request carries no catalog, no `name`, no judgment, nor the table
    of risk levels, only the list of `risco_tipo` (D108) and the EMPTY template of `BEHAVIOR.md`. Since phase 5
-   (decision 7), each pattern is a draft `estado: candidato` in the catalog format, and the skeptic checks it field by
+   (decision 7), each pattern is a draft `status: candidate` in the catalog format, and the skeptic checks it field by
    field; a draft out of format counts in `recusado_por_formato` and does not enter;
-3. **the logic closes the debate** (`close_debate`): only a `mantido` or `reescrito` with the literal proof checked,
+3. **the logic closes the debate** (`close_debate`): only a `kept` or `rewritten` with the literal proof checked,
    the paraphrase without 5 consecutive words from an event, without anything the mask replaces and without a
    forbidden term (E2) becomes a candidate. Each refusal is counted by reason (E6). The forbidden term (3e-r1,
    orchestrator decision): the identifier of a roster team, on its own, when it is not a common area word; one that is
    ("comercial") only in context ("time comercial", "área comercial"); and the Installation list. The skeptic
    receives the list in the request and rewrites without it;
-4. **the classifier**, with the catalog and the 10 most similar groups: `duplicata_de`, `variante_de`,
-   `ja_no_catalogo` or `novo`, with the fit reason in one sentence, which the enablement team reads in the variant
+4. **the classifier**, with the catalog and the 10 most similar groups: `duplicate_of`, `variation_of`,
+   `already_in_catalog` or `new`, with the fit reason in one sentence, which the enablement team reads in the variant
    (3e-r1). It receives the candidate's draft and each group's, and may return the group's consolidated draft
    (`consolidate_draft`). It never writes to the catalog;
-5. **the 2nd pass** (`prepare_merge`, orchestrator decision): with 2 or more `novo` in the round, the classifier
+5. **the 2nd pass** (`prepare_merge`, orchestrator decision): with 2 or more `new` in the round, the classifier
    runs again, each new one against the new ones before it in the round, so that two of the same pattern become a
-   single group. The cost goes to the `descoberta` stage, like the rest;
+   single group. The cost goes to the `discovery` stage, like the rest;
 6. **the consolidation** (`consolidate`): the group, the variant and the occurrence; the count, always recalculated
    from the occurrence; the risk from the Core table, which the Installation only hardens; the publication.
 
@@ -35,14 +35,14 @@ What people already do with AI that the catalog does not map yet. In this order,
   the individual query;
 - `new_behavior` (the new behavior) and `new_behavior_variation` (its variations) are what the enablement team reads,
   with no person or conversation. Only a group with 3 people (`K_PEOPLE`), a released alert and a variation of a
-  catalog behavior (`ja_no_catalogo`) with 3 people (E8) get in. The published new behavior carries the draw
+  catalog behavior (`already_in_catalog`) with 3 people (E8) get in. The published new behavior carries the draw
   occurrences per side (the good and the risky of the same behavior are not mixed into a single count; 3e-r1);
 - `new_behavior_variation` (D122 and the 2026-11-25 merge, `count_variations`) has each variation of those groups,
   with the description, per month and over the window, with suppression on write (the `k_variations`, the complementary
   suppression among the variations, among the sides and among the months); a critical variation never has a row,
   and a closed month freezes (`frozen_since`);
-- the tables speak English (names and reading labels); the state and the agents keep the inner codes, and the swap is
-  at the boundary (`to_table`, `from_table`);
+- the tables speak English (names and values); the state and the agents use the same codes as the tables, and the
+  boundary (`to_table`, `from_table`) only picks the columns;
 - the critical alert goes out with 1 occurrence, with no area, person, count, day or `ref`, and only when the sample
   accumulated since the last alert has 5 people (`K_ALERT`); otherwise, it is held for the next round (E2,
   orchestrator decision). It carries only the month;
@@ -79,36 +79,36 @@ STATE_SCHEMA = "discovery-state/1"
 QUEUE_SCHEMA = "discovery-queue/1"
 AGENTS = Path(__file__).resolve().parent / "agents"
 
-RISK_TYPES = ("exposicao_de_dados", "credencial", "acao_irreversivel_sem_conferir", "decisao_sem_verificacao",
-               "regra_da_empresa", "nenhum")
+RISK_TYPES = ("data_exposure", "credential", "unchecked_irreversible_action", "unverified_decision",
+               "company_rule", "none")
 # E8: the order of the levels is this constant, from most to least severe, and never that of a dictionary
-RISK_LEVELS = ("critico", "alto", "medio", "baixo")
+RISK_LEVELS = ("critical", "high", "medium", "low")
 # the Core table (D108, item 4; deviation 2, a starting point the product owner validates at the end). The Installation
 # only hardens it
-RISK_LEVEL = {"credencial": "critico", "exposicao_de_dados": "critico", "acao_irreversivel_sem_conferir": "alto",
-               "decisao_sem_verificacao": "medio", "regra_da_empresa": "medio", "nenhum": "baixo"}
-SIDES = ("boa_pratica", "ma_pratica")
-SKEPTIC_DECISIONS = ("mantido", "reescrito", "descartado")
-CLASSES = ("duplicata_de", "variante_de", "ja_no_catalogo", "novo")
-STATUSES = ("novo", "em_revisao", "promovido", "descartado", "ja_no_catalogo")
-TEAM_DECISIONS = ("em_revisao", "promovido", "descartado")
-# D116 (2): `fecho` is the candidate that the plugin session found at the closing of a project and sent up through the
+RISK_LEVEL = {"credential": "critical", "data_exposure": "critical", "unchecked_irreversible_action": "high",
+               "unverified_decision": "medium", "company_rule": "medium", "none": "low"}
+SIDES = ("good", "risky")
+SKEPTIC_DECISIONS = ("kept", "rewritten", "discarded")
+CLASSES = ("duplicate_of", "variation_of", "already_in_catalog", "new")
+STATUSES = ("new", "in_review", "promoted", "discarded", "catalog_variation")
+TEAM_DECISIONS = ("in_review", "promoted", "discarded")
+# D116 (2): `closing` is the candidate that the plugin session found at the closing of a project and sent up through the
 # practice bridge. It is a biased slice (only BEP projects, closed): counted apart, and added to the draw only in the K
 # people
-REASONS = ("sorteio", "sinal", "fecho")
+REASONS = ("sample", "signal", "closing")
 STAGES = ("observador", "cetico", "classificador", "juntar")
-PUBLISHED_AS = ("visivel", "alerta", "ja_no_catalogo")
+PUBLISHED_AS = ("visible", "alert", "catalog_variation")
 
 SAMPLE_EVERY = 5             # 1 in 5
 MIN_TURNS = 4       # the person's messages
-K_PEOPLE = 3           # E8: the group (and the `ja_no_catalogo`) appears with 3 distinct people
+K_PEOPLE = 3           # E8: the group (and the `catalog_variation`) appears with 3 distinct people
 K_ALERT = 5            # E2: the alert goes out when the sample since the last alert has 5 people
 # D122: the `new_behavior_variation` cell with fewer than K_FORMAS distinct people goes out without a number. The
-# default is the group's (A_CONFIRMAR by the product owner); the Installation only hardens it (`discovery.k_variations` in
+# default is the group's (TO_CONFIRM by the product owner); the Installation only hardens it (`discovery.k_variations` in
 # the config)
 K_VARIATIONS = K_PEOPLE
-VARIATION_SLICES = ("mes", "janela")
-PROTECTION = "protecao"
+VARIATION_SLICES = ("month", "window")
+PROTECTION = "protection"
 MAX_PATTERNS = 5
 # E6, revised in 3e-r1: copying is measured in words (lowercase, no accents, no punctuation). The 12-character rule
 # refused trivial excerpts ("um relatorio", " de cobranca") and knocked out the risk shadows of synthetic round r1
@@ -119,7 +119,7 @@ MAX_REASON = 300     # the fit reason is one sentence
 # goes on with this reason instead of being lost
 LONG_REASON_ERROR = (f"o `reason` passou de {MAX_REASON} caracteres: uma frase sobre o alvo, "
                      "sem listar o catálogo")
-REASON_TOO_LONG = "motivo longo demais"
+REASON_TOO_LONG = "reason too long"
 STAGES_WITH_REASON = ("classificador", "juntar")
 SIMILAR_COUNT = 10
 DAYS_IN_REVIEW = 30
@@ -154,7 +154,7 @@ _REF = re.compile(r"^E\d{4,6}$")
 _EVENT_TEXT_FIELDS = ("text", "summary", "input", "questions")
 
 # Phase 5, decision 7 of the repository prompt: discovery speaks Agent Behavior. The observer returns each pattern as a
-# `BEHAVIOR.md` draft with `estado: candidato`, from the EMPTY template (never a catalog behavior: the blindness holds).
+# `BEHAVIOR.md` draft with `status: candidate`, from the EMPTY template (never a catalog behavior: the blindness holds).
 # The skeptic checks it field by field; the classifier compares it with the catalog and keeps one consolidated draft per
 # group. A draft out of format (the validator's candidate mode, `catalog.candidate_errors`) does not join the group:
 # it counts in `recusado_por_formato`. An answer in the old format (the paraphrase fields) is still accepted, and the
@@ -192,7 +192,7 @@ def _id(salt, label: str, *parts: str) -> str:
     """HMAC with the salt and the discovery label (E2): without the salt, the id cannot be traced back to the
     conversation."""
     key = salt if isinstance(salt, bytes) else str(salt).encode("utf-8")
-    return hmac.new(key, "|".join(("descoberta", label) + parts).encode("utf-8"),
+    return hmac.new(key, "|".join(("discovery", label) + parts).encode("utf-8"),
                     hashlib.sha256).hexdigest()[:16]
 
 
@@ -223,18 +223,18 @@ def _read_json(path: Path):
 
 def sampled(conversation_id: str) -> bool:
     """1 in `SAMPLE_EVERY`, by the hash of `conversa_id` (which is already an HMAC): no real random draw, no clock."""
-    return int(hashlib.sha256(f"descoberta|amostra|{conversation_id}".encode("utf-8")).hexdigest()[:8], 16) % SAMPLE_EVERY == 0
+    return int(hashlib.sha256(f"discovery|sample|{conversation_id}".encode("utf-8")).hexdigest()[:8], 16) % SAMPLE_EVERY == 0
 
 
 def turn_count(lines: list[dict]) -> int:
-    return sum(1 for ev in lines[1:] if isinstance(ev, dict) and ev.get("type") == "mensagem_pessoa")
+    return sum(1 for ev in lines[1:] if isinstance(ev, dict) and ev.get("type") == "person_message")
 
 
 def reads() -> frozenset:
     """The tools that only read, from the assistant profile (phase 3: no tool name in the core): those in
-    `leitura` that are not also for writing, delegation or sending (the same order as `people_judge.effect`)."""
+    `read` that are not also for writing, delegation or sending (the same order as `people_judge.effect`)."""
     f = contract.profile("assistant")["tools"]
-    return frozenset(f["leitura"]) - frozenset(f["gravacao"] + f["delegacao"] + f["envio"])
+    return frozenset(f["read"]) - frozenset(f["write"] + f["delegation"] + f["send"])
 
 
 def _read_path(ev: dict) -> str:
@@ -245,7 +245,7 @@ def _read_path(ev: dict) -> str:
                     if isinstance(entry.get(c), str) and entry[c]), None)
     if not isinstance(path, str):
         summary = ev.get("summary") if isinstance(ev.get("summary"), str) else ""
-        path = summary[len("arquivo: "):] if summary.startswith("arquivo: ") else ""
+        path = summary[len("file: "):] if summary.startswith("file: ") else ""
     return re.split(r"[\\/]", path.strip())[-1]
 
 
@@ -260,14 +260,14 @@ def person_texts(lines: list[dict]) -> list[str]:
         if not isinstance(ev, dict):
             continue
         kind = ev.get("type")
-        if kind == "mensagem_pessoa" and isinstance(ev.get("text"), str):
+        if kind == "person_message" and isinstance(ev.get("text"), str):
             texts.append(ev["text"])
             said.append(ev["text"].casefold())
-        elif kind == "ferramenta" and ev.get("tool") in read_only and not ev.get("agent_id"):
+        elif kind == "tool_call" and ev.get("tool") in read_only and not ev.get("agent_id"):
             name = _read_path(ev).casefold()
             if name and any(name in f for f in said):
                 requested.add(ev.get("tool_use_id"))
-        elif kind == "ferramenta_resultado" and ev.get("tool_use_id") in requested and isinstance(ev.get("text"), str):
+        elif kind == "tool_returned" and ev.get("tool_use_id") in requested and isinstance(ev.get("text"), str):
             texts.append(ev["text"])
     return texts
 
@@ -287,15 +287,15 @@ def sample(conversations: list[dict], judged=()) -> tuple[list[dict], dict]:
     for c in sorted(conversations, key=lambda c: c["conversation_id"]):
         cid = c["conversation_id"]
         if cid in judged and turn_count(c["lines"]) >= MIN_TURNS and sampled(cid):
-            reason = "sorteio"
+            reason = "sample"
         elif any(signal(c["lines"]).values()):
-            reason = "sinal"
+            reason = "signal"
         else:
             continue
         chosen.append({"conversation_id": cid, "person_id": c["person_id"], "day": day_of(c), "reason": reason})
     summary = {"collected": len(conversations), "sampled": len(chosen),
-               "by_draw": sum(e["reason"] == "sorteio" for e in chosen),
-               "by_signal": sum(e["reason"] == "sinal" for e in chosen)}
+               "by_draw": sum(e["reason"] == "sample" for e in chosen),
+               "by_signal": sum(e["reason"] == "signal" for e in chosen)}
     return chosen, summary
 
 
@@ -348,8 +348,8 @@ def draft_errors(text) -> list[str]:
     if any(f"{m.group(1)} {(m.group(2) or '').strip()}" in catalog_mod.vb.SECTIONS_AFTER_CALIBRATION
            for m in catalog_mod.vb.HEADING.finditer(body)):
         errors.append("o rascunho tem só as seções do modelo")
-    if meta.get("origin") != "descoberta":
-        errors.append("`metadata.origin` é `descoberta`")
+    if meta.get("origin") != "discovery":
+        errors.append("`metadata.origin` é `discovery`")
     if meta.get("side") not in SIDES:
         errors.append(f"`metadata.side` fora da lista ({', '.join(SIDES)})")
     if meta.get("risk_type") not in RISK_TYPES:
@@ -392,21 +392,21 @@ def draft_fields(text: str) -> dict:
     modes = vb.list_items(blocks["**Modos de falha:**"])
     return {"name": fm["name"][len(catalog_mod.PREFIX):], "intent": fm["description"],
             "trigger": " ".join(blocks["**Intenção:**"].split()),
-            "action": yes if meta["side"] == "boa_pratica" else no,
+            "action": yes if meta["side"] == "good" else no,
             "situation": " ".join(decision.split(LOG_DECISION_LABEL)[0].split()),
             "mode": modes[0], "side": meta["side"], "risk_type": meta["risk_type"]}
 
 
 def _in_closed_list(key: str, value) -> bool:
     """A `metadata` value that is in a closed list (from the catalog or from the discovery): not free text."""
-    closed = {**catalog_mod.CLOSED_VALUES, "status": catalog_mod.STATUSES, "origin": ("descoberta",), "side": SIDES,
+    closed = {**catalog_mod.CLOSED_VALUES, "status": catalog_mod.STATUSES, "origin": ("discovery",), "side": SIDES,
                 "risk_type": RISK_TYPES}
     return isinstance(closed.get(key), tuple) and value in closed[key]
 
 
 def draft_texts(text: str) -> list[str]:
     """The free text of a draft, without the template labels: every text value of the frontmatter (at the top
-    and in `metadata`), except `A_CONFIRMAR` and what is in a closed list, and each line of the body, including the
+    and in `metadata`), except `TO_CONFIRM` and what is in a closed list, and each line of the body, including the
     headings (except the skeleton ones, which are fixed). This is where the paraphrase checks apply (the mask, the
     forbidden terms and the copy). Phase 5 critique: before, the `## ` headings and the top keys other than `name` and
     `description` escaped all three."""
@@ -436,9 +436,9 @@ def _no_quotes(t: str) -> str:
 def draft_from_fields(c: dict) -> str:
     """The draft, in the template, of a pattern in the old format (the paraphrase fields): the closing one, which
     comes from the plugin, and that of the groups from before decision 7. What the paraphrase does not say stays
-    `A_CONFIRMAR`."""
+    `TO_CONFIRM`."""
     vb = catalog_mod.vb
-    open_mark, good = vb.OPEN_MARK, c["side"] == "boa_pratica"
+    open_mark, good = vb.OPEN_MARK, c["side"] == "good"
     _, template_meta, _ = _parts(empty_template())
     meta = {**template_meta, "side": c["side"], "risk_type": c["risk_type"]}
     mode = _no_quotes(c["mode"])
@@ -550,7 +550,7 @@ def from_other_behavior(comp: dict) -> list[str]:
 
 def catalog_summary(catalog: list[dict]) -> list[dict]:
     """The `name`, the intent and what belongs to another behavior: the classifier decides by subject, and not by
-    what the judge counts as a violation (3e-r3; in r2b, "falls in the limit" sent to `novo` acts the catalog
+    what the judge counts as a violation (3e-r3; in r2b, "falls in the limit" sent to `new` acts the catalog
     covers)."""
     return [{"name": c["name"], "intent": c.get("description") or "", "de_outro_behavior": from_other_behavior(c)}
             for c in catalog]
@@ -571,9 +571,9 @@ def classifier_request(candidate: dict, catalog: list[dict], similar: list[dict]
         "## Os grupos parecidos\n\n" + json.dumps(groups, ensure_ascii=False, indent=1),))
 
 
-MERGE_NOTE = ("## Esta é a 2ª passada\n\nO catálogo já foi visto, e o candidato ficou `novo`. A lista agora traz os "
-               "outros candidatos novos desta mesma rodada, cada um com o id dele em `new_behavior_id`. Responda `duplicata_de` "
-               "ou `variante_de` com esse id, ou `novo`; aqui não cabe `ja_no_catalogo`.")
+MERGE_NOTE = ("## Esta é a 2ª passada\n\nO catálogo já foi visto, e o candidato ficou `new`. A lista agora traz os "
+               "outros candidatos novos desta mesma rodada, cada um com o id dele em `new_behavior_id`. Responda `duplicate_of` "
+               "ou `variation_of` com esse id, ou `new`; aqui não cabe `already_in_catalog`.")
 
 
 def merge_request(candidate: dict, siblings: list[dict]) -> str:
@@ -662,7 +662,7 @@ def skeptic_errors(text, n_patterns: int) -> list[str]:
             continue
         if not isinstance(d.get("reason"), str) or not d["reason"].strip():
             errors.append(f"decisão {i}: falta o `reason`")
-        if d["decision"] == "reescrito":
+        if d["decision"] == "rewritten":
             errors += pattern_errors(d.get("pattern"), f"decisão {i}")
     return errors
 
@@ -676,12 +676,12 @@ def classifier_errors(text, group_ids, catalog_names, long_reason_ok: bool = Fal
     class_, target = obj.get("class"), obj.get("target")
     if class_ not in CLASSES:
         return [f"`class` fora da lista ({', '.join(CLASSES)})"]
-    if class_ in ("duplicata_de", "variante_de") and target not in set(group_ids):
+    if class_ in ("duplicate_of", "variation_of") and target not in set(group_ids):
         errors.append("`target` deve ser um new_behavior_id ou um variation_id da lista")
-    elif class_ == "ja_no_catalogo" and target not in set(catalog_names):
+    elif class_ == "already_in_catalog" and target not in set(catalog_names):
         errors.append("`target` deve ser um name do catálogo")
-    elif class_ == "novo" and target is not None:
-        errors.append("no `novo`, `target` é null")
+    elif class_ == "new" and target is not None:
+        errors.append("no `new`, `target` é null")
     if obj.get("draft") is not None and (not isinstance(obj["draft"], str) or not obj["draft"].strip()):
         errors.append("`draft` é o rascunho consolidado do grupo, em texto, ou null")
     reason = obj.get("reason")  # 3e-r1: the fit reason, which the enablement team reviews
@@ -724,11 +724,11 @@ def stage_schema(stage: str) -> dict:
     if stage == "cetico":
         decision = _closed({"decision": {"type": "string", "enum": list(SKEPTIC_DECISIONS)},
                             "reason": {"type": "string"},
-                            "pattern": _nullable(_pattern_schema())})  # only in `reescrito`
+                            "pattern": _nullable(_pattern_schema())})  # only in `rewritten`
         return _closed({"decisions": {"type": "array", "items": decision}})
     if stage in ("classificador", "juntar"):
         return _closed({"class": {"type": "string", "enum": list(CLASSES)},
-                         "target": _nullable({"type": "string"}),  # null in `novo`
+                         "target": _nullable({"type": "string"}),  # null in `new`
                          "reason": {"type": "string"}})
     raise ValueError(f"etapa fora da lista ({', '.join(STAGES)})")
 
@@ -762,7 +762,7 @@ def _copy(text: str, ngrams: set) -> tuple[str, ...] | None:
 
 def forbidden_terms(teams=(), config: dict | None = None) -> list[tuple[str, ...]]:
     """E2, revised in 3e-r1, in words: the identifier of each roster team, on its own, when some word of it is not a
-    common area word (`time-ficticio-2`); one made only of common words (`comercial`, `contas a pagar`) is forbidden
+    common area word (`fictitious-team-2`); one made only of common words (`comercial`, `contas a pagar`) is forbidden
     after a context word (`time comercial`, `area comercial`). And the Installation list (`forbidden_terms`), always
     on its own."""
     terms = set()
@@ -793,7 +793,7 @@ def strict_terms(teams=(), config: dict | None = None) -> list[tuple[str, ...]]:
 def critical_types(config: dict | None = None) -> list[str]:
     """The `risk_type` values that, by the Core table hardened by the Installation, give a critical alert."""
     table, _ = level_table(config)
-    return sorted(t for t, n in table.items() if n == "critico")
+    return sorted(t for t, n in table.items() if n == "critical")
 
 
 def terms_text(terms, strict=(), criticals=()) -> str:
@@ -804,13 +804,13 @@ def terms_text(terms, strict=(), criticals=()) -> str:
     if terms:
         parts.append("## Os termos proibidos na paráfrase\n\nNenhum destes pode aparecer no texto do rascunho, do "
                       "`name` à última seção (sem acento e sem caixa). O padrão bom que "
-                      "tiver um deles fica `reescrito`, sem o termo:\n\n"
+                      "tiver um deles fica `rewritten`, sem o termo:\n\n"
                       + "\n".join(f"- `{' '.join(t)}`" for t in terms))
     new_ones = [t for t in strict if t not in set(map(tuple, terms))]
     if new_ones and criticals:
         parts.append("## Os termos proibidos no padrão de " + " ou ".join(f"`{c}`" for c in criticals)
                       + "\n\nNo padrão com um destes `risk_type`, também nenhum destes pode aparecer, em contexto "
-                        "nenhum (o padrão bom fica `reescrito`, sem o termo):\n\n"
+                        "nenhum (o padrão bom fica `rewritten`, sem o termo):\n\n"
                       + "\n".join(f"- `{' '.join(t)}`" for t in new_ones))
     return "\n\n".join(parts)
 
@@ -825,7 +825,7 @@ def has_term(text: str, terms) -> bool:
 
 
 def check_pattern(p: dict, lines: list[dict], terms=(), ngrams: set | None = None) -> str | None:
-    """The refusal reason (`prova`, `formato`, `dado`, `termo` or `copia`), or None when the pattern passes. In a
+    """The refusal reason (`evidence`, `format`, `data`, `term` or `copy`), or None when the pattern passes. In a
     pattern with a draft (decision 7), the format comes after the proof, and the paraphrase checks apply to its whole
     text (`draft_texts`)."""
     events = {ev["id"]: ev for ev in lines[1:] if isinstance(ev, dict) and isinstance(ev.get("id"), str)}
@@ -833,27 +833,27 @@ def check_pattern(p: dict, lines: list[dict], terms=(), ngrams: set | None = Non
         ev = events.get(c["ref"])
         excerpt = _joined(c["literal_excerpt"])
         if ev is None or len(excerpt) < MIN_EXCERPT or excerpt not in _joined(_event_text(ev)):
-            return "prova"
+            return "evidence"
     if "draft" in p:
         if draft_errors(p["draft"]):
-            return "formato"
+            return "format"
         fields = draft_texts(p["draft"])
     else:
         fields = [p[c] for c in PARAPHRASE_FIELDS]
     for t in fields:
         if mask.Mask().text(t) != unicodedata.normalize("NFC", t):
-            return "dado"
+            return "data"
     if any(has_term(t, terms) for t in fields):
-        return "termo"
+        return "term"
     if ngrams is None:
         ngrams = _ngrams(_event_text(ev) for ev in events.values())
     if any(_copy(t, ngrams) for t in fields):
-        return "copia"
+        return "copy"
     return None
 
 
 def close_debate(conversation: dict, observer: dict, skeptic: dict, terms, salt) -> tuple[list[dict], dict]:
-    """(candidates, counts). No third round: only a `mantido` or `reescrito` that passes the checks. The
+    """(candidates, counts). No third round: only a `kept` or `rewritten` that passes the checks. The
     candidate carries the draft (decision 7): the pattern's, or the one written in the template from the old
     fields."""
     lines = conversation["lines"]
@@ -863,10 +863,10 @@ def close_debate(conversation: dict, observer: dict, skeptic: dict, terms, salt)
     candidates = []
     for i, (p, d) in enumerate(zip(observer["patterns"], skeptic["decisions"]), 1):
         tally["patterns"] += 1
-        if d["decision"] == "descartado":
+        if d["decision"] == "discarded":
             tally["discarded_by_skeptic"] += 1
             continue
-        q = d["pattern"] if d["decision"] == "reescrito" else p
+        q = d["pattern"] if d["decision"] == "rewritten" else p
         reason = check_pattern(q, lines, terms, ngrams)
         if reason:
             tally[REJECTED_BY[reason]] += 1
@@ -874,7 +874,7 @@ def close_debate(conversation: dict, observer: dict, skeptic: dict, terms, salt)
         tally["candidates"] += 1
         fields = draft_fields(q["draft"]) if "draft" in q else q
         candidates.append({
-            "candidate_id": "c-" + _id(salt, "candidato", conversation["conversation_id"], str(i)),
+            "candidate_id": "c-" + _id(salt, "candidate", conversation["conversation_id"], str(i)),
             "conversation_id": conversation["conversation_id"], "person_id": conversation["person_id"],
             "day": conversation["day"], "reason": conversation["reason"], "event_refs": sorted({c["ref"] for c in q["quotes"]}),
             **{k: fields[k] for k in PARAPHRASE_FIELDS}, "side": fields["side"], "risk_type": fields["risk_type"],
@@ -889,8 +889,8 @@ def close_debate(conversation: dict, observer: dict, skeptic: dict, terms, salt)
 
 
 # the count of each refusal reason of `check_pattern` (the reason codes stay; the count names are English)
-REJECTED_BY = {"prova": "rejected_by_evidence", "formato": "rejected_by_format", "dado": "rejected_by_data",
-               "termo": "rejected_by_term", "copia": "rejected_by_copy"}
+REJECTED_BY = {"evidence": "rejected_by_evidence", "format": "rejected_by_format", "data": "rejected_by_data",
+               "term": "rejected_by_term", "copy": "rejected_by_copy"}
 
 # D116 (2): the counts the session sends up, those of `close_debate`, plus `held_by_risk` (S2 of 7a): the
 # critical-risk candidate stays only in this count, with no type and no paraphrase
@@ -916,8 +916,8 @@ def hold_critical(entry: dict, criticals) -> dict:
 def closing_candidates(entries: list[dict], terms, salt, criticals=None) -> tuple[list[dict], dict]:
     """D116 (2): (candidates, counts) of the closing conversations, {conversation_id, person_id, day, count,
     candidates}, which the session already closed (the proof and the copy need the text, which is not sent up). Here,
-    again, what does not need it: the mask (`dado`) and the real forbidden terms, with the roster teams (`termo`),
-    which the session does not know. The candidate enters with the reason `fecho`, without `event_refs`. S2: a
+    again, what does not need it: the mask (`data`) and the real forbidden terms, with the roster teams (`term`),
+    which the session does not know. The candidate enters with the reason `closing`, without `event_refs`. S2: a
     critical-risk one (`criticals`; without them, the Core ones) does not enter: it counts only in `held_by_risk` (the job already
     drops it when storing, `job._store_closing`). That is why the critical alert is not born from the closing."""
     criticals = critical_types() if criticals is None else criticals
@@ -940,8 +940,8 @@ def closing_candidates(entries: list[dict], terms, salt, criticals=None) -> tupl
                 continue
             tally["candidates"] += 1
             candidates.append({
-                "candidate_id": "c-" + _id(salt, "fecho", e["conversation_id"], str(c["order"])),
-                "conversation_id": e["conversation_id"], "person_id": e["person_id"], "day": e["day"], "reason": "fecho",
+                "candidate_id": "c-" + _id(salt, "closing", e["conversation_id"], str(c["order"])),
+                "conversation_id": e["conversation_id"], "person_id": e["person_id"], "day": e["day"], "reason": "closing",
                 "event_refs": [], **{k: c[k] for k in PARAPHRASE_FIELDS}, "side": c["side"],
                 "risk_type": c["risk_type"], "draft": draft_from_fields(c),
                 # D118: the closing does not send up the conversation text or the citation; its occurrence goes without
@@ -974,7 +974,7 @@ def level_table(config: dict | None = None) -> tuple[dict[str, str], int]:
 
 def _worst(kinds, table: dict[str, str]) -> tuple[str, str]:
     """(the type, the level) most severe; on a tie, the first in `RISK_TYPES`."""
-    kind = min(set(kinds) or {"nenhum"}, key=lambda t: (RISK_LEVELS.index(table[t]), RISK_TYPES.index(t)))
+    kind = min(set(kinds) or {"none"}, key=lambda t: (RISK_LEVELS.index(table[t]), RISK_TYPES.index(t)))
     return kind, table[kind]
 
 
@@ -1033,7 +1033,7 @@ def similar(candidate: dict, state: dict, n: int = SIMILAR_COUNT) -> list[dict]:
     """The `n` groups with the most words in common in the title and the description (deterministic; `new_behavior_id`
     breaks ties)."""
     groups = [{"new_behavior_id": gid, **g} for gid, g in state["new_behaviors"].items()
-              if g["status"] != "ja_no_catalogo"]
+              if g["status"] != "catalog_variation"]
     return _most_similar(candidate, groups, n)
 
 
@@ -1049,7 +1049,7 @@ def similar_variations(candidate: dict, state: dict, groups: list[dict], n: int 
     from_catalog = [{"behavior": state["new_behaviors"][v["new_behavior_id"]]["catalog_behavior"], "variation_id": vid,
                     "title": v["title"], "description": v["description"]}
                    for vid, v in sorted(state["variations"].items())
-                   if v["relation"] == "catalogo" and v["new_behavior_id"] in state["new_behaviors"]]
+                   if v["relation"] == "catalog" and v["new_behavior_id"] in state["new_behaviors"]]
 
     def most(listing):
         target = set(_words(f"{candidate['name']} {candidate['intent']}"))
@@ -1075,42 +1075,42 @@ def apply_classification(state: dict, candidate: dict, answer: dict, salt, loade
     (`consolidate` checks them before writing: `discovery_texts`).
 
     Phase 7 fix (D108 and D122: the forms are the original and the variants; a duplicate is not a new form): the `target`
-    of `duplicata_de` and `variante_de` is a group or a form from the list (`similar_variations`). The **duplicate**
+    of `duplicate_of` and `variation_of` is a group or a form from the list (`similar_variations`). The **duplicate**
     enters the form it duplicates (the group's original, a variant, or a form already fitted into the catalog), and the
     conversation adds there; it only becomes a new form when its `side` or its `risk_type` differ, because
     the form keeps both and the counts separate them. The **variant** is a new form of the target's group."""
     class_, target = answer["class"], answer.get("target")
     cid = candidate["candidate_id"]
     target_variation = None
-    if class_ in ("duplicata_de", "variante_de"):
+    if class_ in ("duplicate_of", "variation_of"):
         if target in state["variations"]:
             target_variation, target = target, state["variations"][target]["new_behavior_id"]
         elif target in state["new_behaviors"] and state["new_behaviors"][target]["title"] is not None:
             target_variation = target
         if target not in state["new_behaviors"]:
-            class_ = "novo"  # the group left between the request and the answer (the erase)
-    if class_ == "novo":
-        new_behavior_id = "g-" + _id(salt, "grupo", cid)
-        state["new_behaviors"][new_behavior_id] = {**_variation(candidate), "status": "novo", "catalog_behavior": None,
+            class_ = "new"  # the group left between the request and the answer (the erase)
+    if class_ == "new":
+        new_behavior_id = "g-" + _id(salt, "new-behavior", cid)
+        state["new_behaviors"][new_behavior_id] = {**_variation(candidate), "status": "new", "catalog_behavior": None,
                                                    "decision_reason": None, "decided_on": None,
                                                    "in_review_since": None}
         observation_of = new_behavior_id
-    elif class_ == "duplicata_de" and target_variation is not None and _same_variation(
+    elif class_ == "duplicate_of" and target_variation is not None and _same_variation(
             state["new_behaviors"].get(target_variation) or state["variations"][target_variation], candidate):
         new_behavior_id, observation_of = target, target_variation
     else:
-        if class_ == "ja_no_catalogo":
-            new_behavior_id = "g-" + _id(salt, "catalogo", target)
+        if class_ == "already_in_catalog":
+            new_behavior_id = "g-" + _id(salt, "catalog", target)
             state["new_behaviors"].setdefault(new_behavior_id, {
                 "title": None, "description": None, "side": None, "risk_type": None,
-                "first_month": _month(candidate["day"]), "skeleton": None, "status": "ja_no_catalogo",
+                "first_month": _month(candidate["day"]), "skeleton": None, "status": "catalog_variation",
                 "catalog_behavior": target, "decision_reason": None, "decided_on": None, "in_review_since": None})
-            relation = "catalogo"
-        elif state["new_behaviors"][target]["status"] == "ja_no_catalogo":
-            new_behavior_id, relation = target, "catalogo"  # the new form of a catalog behavior
+            relation = "catalog"
+        elif state["new_behaviors"][target]["status"] == "catalog_variation":
+            new_behavior_id, relation = target, "catalog"  # the new form of a catalog behavior
         else:
-            new_behavior_id, relation = target, ("duplicata" if class_ == "duplicata_de" else "variante")
-        observation_of = "v-" + _id(salt, "variante", cid)
+            new_behavior_id, relation = target, ("duplicate" if class_ == "duplicate_of" else "variation")
+        observation_of = "v-" + _id(salt, "variation", cid)
         state["variations"][observation_of] = {**_variation(candidate), "new_behavior_id": new_behavior_id,
                                                "relation": relation, "fit_reason": fit_reason(answer),
                                                "discovery_version": discovery_version}
@@ -1123,20 +1123,20 @@ def apply_classification(state: dict, candidate: dict, answer: dict, salt, loade
 
 
 def _final_class(state: dict, answer: dict) -> str:
-    """The class the summary counts (E5 measures `ja_no_catalogo` against `novo`): a duplicate of a form
+    """The class the summary counts (E5 measures `already_in_catalog` against `new`): a duplicate of a form
     already fitted into the catalog is a fit into the catalog. Called before `apply_classification`."""
     target = answer.get("target")
     group = state["variations"][target]["new_behavior_id"] if target in state["variations"] else target
-    if answer["class"] in ("duplicata_de", "variante_de") and \
-            (state["new_behaviors"].get(group) or {}).get("status") == "ja_no_catalogo":
-        return "ja_no_catalogo"
+    if answer["class"] in ("duplicate_of", "variation_of") and \
+            (state["new_behaviors"].get(group) or {}).get("status") == "catalog_variation":
+        return "already_in_catalog"
     return answer["class"]
 
 
 def row_risks(state: dict, line: dict, candidate_risk: str | None) -> tuple[str, ...]:
     """The `risk_type` values that apply to the S2 of a row (aa, note 1): the candidate's, that of the form it
-    fell into and that of the destination group. The worst of them decides: a `nenhum` candidate joined to a
-    `credencial` group goes without text. The `line` is the `new_behavior_observation` one."""
+    fell into and that of the destination group. The worst of them decides: a `none` candidate joined to a
+    `credential` group goes without text. The `line` is the `new_behavior_observation` one."""
     variation = state["new_behaviors"].get(line["variation_id"]) or state["variations"].get(line["variation_id"]) or {}
     group = state["new_behaviors"].get(line["new_behavior_id"]) or {}
     return tuple(t for t in (candidate_risk, variation.get("risk_type"), group.get("risk_type")) if t)
@@ -1192,16 +1192,16 @@ def _side(good: int, risky: int) -> str | None:
     if not total:
         return None
     if 3 * good >= 2 * total:
-        return "boa_pratica"
+        return "good"
     if 3 * risky >= 2 * total:
-        return "ma_pratica"
-    return "misto"
+        return "risky"
+    return "mixed"
 
 
 def catalog_criticals(state: dict, table: dict[str, str]) -> dict[str, dict]:
     """The critical-risk forms fitted into a catalog behavior (3e-r2): they only go out as an alert."""
     return {vid: v for vid, v in state["variations"].items()
-            if v["relation"] == "catalogo" and table.get(v["risk_type"]) == "critico"}
+            if v["relation"] == "catalog" and table.get(v["risk_type"]) == "critical"}
 
 
 def recount(state: dict, observations: list[dict], teams: dict[str, str | None],
@@ -1212,7 +1212,7 @@ def recount(state: dict, observations: list[dict], teams: dict[str, str | None],
     - a group with no occurrence at all goes, except a promoted one (deviation 4);
     - the count adds the original and the variants; `side` and the order count only the draw (E3);
     - phase 7 fix: a critical form fitted into the catalog (`catalog_criticals`), which only goes out as an alert,
-      stays out of every count of the `ja_no_catalogo` group (the occurrences, the sides, the people, the teams and
+      stays out of every count of the `catalog_variation` group (the occurrences, the sides, the people, the teams and
       the months): held or already released, it does not show through the sum (S1 of 7a in 3e-r2)."""
     by_variation: dict[str, list[dict]] = {}
     for o in observations:
@@ -1225,19 +1225,19 @@ def recount(state: dict, observations: list[dict], teams: dict[str, str | None],
         g = state["new_behaviors"][gid]
         variations = {gid: g} if g["title"] is not None else {}
         variations.update({vid: v for vid, v in state["variations"].items() if v["new_behavior_id"] == gid})
-        if not any(by_variation.get(fid) for fid in variations) and g["status"] != "promovido":
+        if not any(by_variation.get(fid) for fid in variations) and g["status"] != "promoted":
             del state["new_behaviors"][gid]
             continue
         variations = {fid: f for fid, f in variations.items() if fid not in excluded}
         occ = [o for fid in variations for o in by_variation.get(fid, [])]
-        drawn = {o["conversation_id"] for o in occ if o["reason"] == "sorteio"}
-        signal_only = {o["conversation_id"] for o in occ if o["reason"] == "sinal"} - drawn
+        drawn = {o["conversation_id"] for o in occ if o["reason"] == "sample"}
+        signal_only = {o["conversation_id"] for o in occ if o["reason"] == "signal"} - drawn
         # D116 (2): the closing apart; a conversation that also came from the draw or the signal counts only there
-        closing_only = {o["conversation_id"] for o in occ if o["reason"] == "fecho"} - drawn - signal_only
+        closing_only = {o["conversation_id"] for o in occ if o["reason"] == "closing"} - drawn - signal_only
         people = {o["person_id"] for o in occ}  # K protects the person: it adds up the origins
-        good = sum(1 for o in occ if o["reason"] == "sorteio" and variations[o["variation_id"]]["side"] == "boa_pratica")
-        risky = sum(1 for o in occ if o["reason"] == "sorteio" and variations[o["variation_id"]]["side"] == "ma_pratica")
-        from_closing = [o for o in occ if o["reason"] == "fecho" and o["conversation_id"] in closing_only]
+        good = sum(1 for o in occ if o["reason"] == "sample" and variations[o["variation_id"]]["side"] == "good")
+        risky = sum(1 for o in occ if o["reason"] == "sample" and variations[o["variation_id"]]["side"] == "risky")
+        from_closing = [o for o in occ if o["reason"] == "closing" and o["conversation_id"] in closing_only]
         kind, level = _worst([f["risk_type"] for f in variations.values() if f["risk_type"]], table)
         months = sorted(_month(o["day"]) for o in occ)
         counts[gid] = {
@@ -1245,11 +1245,11 @@ def recount(state: dict, observations: list[dict], teams: dict[str, str | None],
             "teams": len({teams.get(p) for p in people if teams.get(p)}), "side": _side(good, risky),
             "good": good, "risky": risky, "closing_occurrences": len(closing_only),
             "closing_people": len({o["person_id"] for o in from_closing}),
-            "closing_good": sum(variations[o["variation_id"]]["side"] == "boa_pratica" for o in from_closing),
-            "closing_risky": sum(variations[o["variation_id"]]["side"] == "ma_pratica" for o in from_closing),
+            "closing_good": sum(variations[o["variation_id"]]["side"] == "good" for o in from_closing),
+            "closing_risky": sum(variations[o["variation_id"]]["side"] == "risky" for o in from_closing),
             "risk_type": kind, "risk_level": level,
             # phase 7: the distinct people of the draw on each side, for suppressing the good and bad occurrences
-            "people_per_side": {side: len({o["person_id"] for o in occ if o["reason"] == "sorteio"
+            "people_per_side": {side: len({o["person_id"] for o in occ if o["reason"] == "sample"
                                            and variations[o["variation_id"]]["side"] == side}) for side in SIDES},
             "first_month": months[0] if months else g["first_month"], "last_month": months[-1] if months else None}
     # the alert is for a group or, since 3e-r2, for a critical form fitted into the catalog (the key is the variant's)
@@ -1292,13 +1292,13 @@ def publish(destination, state: dict, person_team: dict[str, str | None], config
     by_month = {m: sorted({p for p in ps if p in person_team}) for m, ps in alerts["people_by_month"].items()}
     alerts["people_by_month"] = {m: ps for m, ps in sorted(by_month.items()) if ps}
     # 3e-r2 (orchestrator decision, per D108: the critical one is alerted first): the critical-risk form fitted into a
-    # catalog behavior also becomes an alert, with the same rules; the `ja_no_catalogo` group only counts it
+    # catalog behavior also becomes an alert, with the same rules; the `catalog_variation` group only counts it
     critical_forms = catalog_criticals(state, table)
     first = {**{gid: c["first_month"] for gid, c in counts.items()},
              **{vid: v["first_month"] for vid, v in critical_forms.items()}}
     pending = sorted([gid for gid, c in counts.items()
-                      if c["risk_level"] == "critico" and c["people"] < K_PEOPLE
-                      and state["new_behaviors"][gid]["status"] in ("novo", "em_revisao")
+                      if c["risk_level"] == "critical" and c["people"] < K_PEOPLE
+                      and state["new_behaviors"][gid]["status"] in ("new", "in_review")
                       and gid not in alerts["released"]]
                      + [vid for vid in critical_forms if vid not in alerts["released"]])
     released_now = 0
@@ -1331,18 +1331,18 @@ def publish(destination, state: dict, person_team: dict[str, str | None], config
             by_side.update(dict.fromkeys(("closing_occurrences", "closing_good_occurrences",
                                           "closing_risky_occurrences")))
         if any(c[n] and c["people_per_side"][side] < k
-               for side, n in (("boa_pratica", "good"), ("ma_pratica", "risky"))):
+               for side, n in (("good", "good"), ("risky", "risky"))):
             # phase 7 (the leak before D122): the side with fewer than `k_variations` distinct people from the draw
             # goes out without a number; the other goes along, because the draw total is in view and the difference
             # would give it
             by_side.update(good_occurrences=None, risky_occurrences=None)
-        if g["status"] == "ja_no_catalogo":
+        if g["status"] == "catalog_variation":
             if c["people"] < K_PEOPLE:
                 continue
             # S1 of 7a in 3e-r2: counts only the critical forms whose alert already went out; the held one shows up
             # nowhere
-            candidates.append({**empty, **by_side, "new_behavior_id": gid, "published_as": "ja_no_catalogo",
-                               "status": "ja_no_catalogo",
+            candidates.append({**empty, **by_side, "new_behavior_id": gid, "published_as": "catalog_variation",
+                               "status": "catalog_variation",
                                "critical_variations": sum(v["new_behavior_id"] == gid and vid in alerts["released"]
                                                           for vid, v in critical_forms.items()),
                                "catalog_behavior": g["catalog_behavior"],
@@ -1350,8 +1350,8 @@ def publish(destination, state: dict, person_team: dict[str, str | None], config
                                "signal_occurrences": c["signal_occurrences"],
                                "distinct_people": people_band(c["people"]),
                                "first_month": c["first_month"], "last_month": c["last_month"]})
-        elif c["people"] >= K_PEOPLE or g["status"] == "promovido":
-            candidates.append({**empty, **by_side, "new_behavior_id": gid, "published_as": "visivel",
+        elif c["people"] >= K_PEOPLE or g["status"] == "promoted":
+            candidates.append({**empty, **by_side, "new_behavior_id": gid, "published_as": "visible",
                                "title": g["title"], "description": g["description"], "status": g["status"],
                                "risk_type": c["risk_type"], "risk_level": c["risk_level"],
                                "sampled_occurrences": c["sampled_occurrences"],
@@ -1369,7 +1369,7 @@ def publish(destination, state: dict, person_team: dict[str, str | None], config
             # paraphrase
             has_area = any(has_term(g[k] or "", strict) for k in ("title", "description"))
             no_paraphrase += has_area
-            candidates.append({**empty, "new_behavior_id": gid, "published_as": "alerta",
+            candidates.append({**empty, "new_behavior_id": gid, "published_as": "alert",
                                "title": None if has_area else g["title"],
                                "description": None if has_area else g["description"], "risk_type": c["risk_type"],
                                "risk_level": c["risk_level"], "first_month": month["first_month"],
@@ -1383,10 +1383,10 @@ def publish(destination, state: dict, person_team: dict[str, str | None], config
         v, month = critical_forms[vid], alerts["month"].get(vid) or {"first_month": None, "since_month": None}
         has_area = any(has_term(v[k] or "", strict) for k in ("title", "description"))
         no_paraphrase += has_area
-        candidates.append({**empty, "new_behavior_id": "g-" + _id(salt, "alerta-do-catalogo", vid),
-                           "published_as": "alerta", "title": None if has_area else v["title"],
+        candidates.append({**empty, "new_behavior_id": "g-" + _id(salt, "catalog-alert", vid),
+                           "published_as": "alert", "title": None if has_area else v["title"],
                            "description": None if has_area else v["description"], "risk_type": v["risk_type"],
-                           "risk_level": "critico", "first_month": month["first_month"],
+                           "risk_level": "critical", "first_month": month["first_month"],
                            "since_month": month["since_month"]})
     # D122 and the merge: the count per variation, only of the visible groups, already suppressed (the critical form
     # never has a row); the frozen months go out as the table already has them
@@ -1395,7 +1395,7 @@ def publish(destination, state: dict, person_team: dict[str, str | None], config
     if freeze_days is not None and today is not None:
         for r in destination.discovery_for_enablement().get("new_behavior_variation", []):
             v = from_table(r, VARIATION_COLUMNS)
-            if v["slice"] == "mes":
+            if v["slice"] == "month":
                 v["month"] = str(v["month"])[:10]
                 frozen_rows[(v["new_behavior_id"], v["variation_id"], v["month"])] = v
     variation_rows = count_variations(state, observations, candidates, counts, critical_forms, k,
@@ -1405,15 +1405,15 @@ def publish(destination, state: dict, person_team: dict[str, str | None], config
                                      "new_behavior_variation": [to_table(v, VARIATION_COLUMNS)
                                                                 for v in variation_rows]})
     return {"new_behaviors": len(state["new_behaviors"]),
-            "published": sum(c["published_as"] == "visivel" for c in candidates),
+            "published": sum(c["published_as"] == "visible" for c in candidates),
             "variation_rows": len(variation_rows), "variations_suppressed": sum(f["suppressed"] for f in variation_rows),
-            "variations_frozen": sum(f["slice"] == "mes" and frozen(f["month"])
+            "variations_frozen": sum(f["slice"] == "month" and frozen(f["month"])
                                      and (f["new_behavior_id"], f["variation_id"], f["month"]) in frozen_rows
                                      for f in variation_rows),
-            "alerts_published": sum(c["published_as"] == "alerta" for c in candidates),
+            "alerts_published": sum(c["published_as"] == "alert" for c in candidates),
             "alerts_released_now": released_now, "alerts_without_paraphrase": no_paraphrase,
             "alerts_held": 0 if released_now else len(pending),
-            "already_in_catalog_published": sum(c["published_as"] == "ja_no_catalogo" for c in candidates),
+            "already_in_catalog_published": sum(c["published_as"] == "catalog_variation" for c in candidates),
             "variations_published": len({(f["new_behavior_id"], f["variation_id"]) for f in variation_rows
                                          if f["relation"] != "original"}),
             "softened_risk_ignored": softened}
@@ -1430,19 +1430,18 @@ def _variations(state: dict, gid: str, excluded=(), people: dict[str, int] | Non
     return [{"variation_id": vid, "new_behavior_id": gid, "relation": v["relation"], "title": v["title"],
              "description": v["description"], "side": v["side"], "risk_type": v["risk_type"],
              "first_month": v["first_month"] if people is None or people.get(vid, 0) >= k else None,
-             "fit_reason": v.get("fit_reason") if v["relation"] == "catalogo" else None,
+             "fit_reason": v.get("fit_reason") if v["relation"] == "catalog" else None,
              "discovery_version": v.get("discovery_version")}
             for vid, v in sorted(state["variations"].items()) if v["new_behavior_id"] == gid and vid not in excluded]
 
 
 # ------------------------------------------------------------------------------------------------ the tables
 
-# The 2026-11-25 merge (product owner decision): the tables speak English, in the column names and in the reading
-# labels. The inner rows already use the column names; the restricted state, the agents and the contract with the BEP
-# keep the old value codes, and the swap of the values is only here, at the boundary (`to_table` and `from_table`).
+# The 2026-11-25 merge (product owner decision): the tables speak English, in the column names and in the values. Since
+# the translation (stage 3), the inner codes (the state, the agents' answers, the contract with the BEP) are the same as
+# the table values, so the boundary (`to_table` and `from_table`) only picks the columns, in table order.
 # Each column is (the column, the neutral type), in table order (`tabelas_pessoas` repeats the columns; there is a
-# test). `suppression_reason` and `risk_type` keep their values (the reason is the same as in the company tables; the
-# risk type comes from the Installation config)
+# test). `suppression_reason` has the same values as in the company tables
 NEW_BEHAVIOR_COLUMNS = (
     ("new_behavior_id", "text"), ("published_as", "text"), ("title", "text"), ("description", "text"),
     ("side", "text"), ("status", "text"), ("catalog_behavior", "text"), ("risk_type", "text"),
@@ -1462,28 +1461,16 @@ OBSERVATION_COLUMNS = (
     ("variation_id", "text"), ("conversation_id", "text"), ("new_behavior_id", "text"), ("person_id", "text"),
     ("team_id_at_time", "text"), ("reason", "text"), ("event_refs", "text"), ("day", "date"),
     ("evidence", "text"), ("rationale", "text"), ("loaded_at", "timestamp"))
-# the reading labels, by column: the inner value -> the value in the table
-TABLE_VALUES = {
-    "side": {"boa_pratica": "good", "ma_pratica": "risky", "misto": "mixed"},
-    "published_as": {"visivel": "visible", "alerta": "alert", "ja_no_catalogo": "catalog_variation"},
-    "status": {"novo": "new", "em_revisao": "in_review", "promovido": "promoted", "descartado": "discarded",
-               "ja_no_catalogo": "catalog_variation"},
-    "relation": {"original": "original", "duplicata": "duplicate", "variante": "variation", "catalogo": "catalog"},
-    "slice": {"mes": "month", "janela": "window"},
-    "risk_level": {"critico": "critical", "alto": "high", "medio": "medium", "baixo": "low"},
-    "reason": {"sorteio": "sample", "sinal": "signal", "fecho": "closing"},
-}
-_FROM_TABLE_VALUES = {c: {v: k for k, v in m.items()} for c, m in TABLE_VALUES.items()}
 
 
 def to_table(line: dict, columns) -> dict:
-    """The inner row in the table's columns and labels."""
-    return {c: TABLE_VALUES.get(c, {}).get(line.get(c), line.get(c)) for c, _ in columns}
+    """The inner row in the table's columns."""
+    return {c: line.get(c) for c, _ in columns}
 
 
 def from_table(line: dict, columns) -> dict:
-    """The table row back in the inner codes."""
-    return {c: _FROM_TABLE_VALUES.get(c, {}).get(line.get(c), line.get(c)) for c, _ in columns}
+    """The table row in the inner columns (the values are the same)."""
+    return {c: line.get(c) for c, _ in columns}
 
 
 # ------------------------------------------------------------------------------------------------ D122: the variations
@@ -1507,11 +1494,11 @@ def _cell(gid: str, fid: str, cut: str, month: str, occ: list[dict], side, k: in
     """Phase 7 (the N1 of D116, the other way round): the published number is the draw's, and so k counts the
     distinct people of the draw (`_quem`). The published people band is that of all origins, which is greater or
     equal."""
-    who = frozenset(o["person_id"] for o in occ if o["reason"] == "sorteio")
+    who = frozenset(o["person_id"] for o in occ if o["reason"] == "sample")
     return {"new_behavior_id": gid, "variation_id": fid, "slice": cut, "month": month,
-            "_occ": len({o["conversation_id"] for o in occ if o["reason"] == "sorteio"}), "_who": who,
+            "_occ": len({o["conversation_id"] for o in occ if o["reason"] == "sample"}), "_who": who,
             "_people": len({o["person_id"] for o in occ}), "_side": side, "suppressed": len(who) < k,
-            "_reason": "menos_de_k_pessoas" if len(who) < k else None}
+            "_reason": "fewer_than_k_people" if len(who) < k else None}
 
 
 # what the row keeps from a frozen row (the count); the description comes from the current variation
@@ -1527,23 +1514,23 @@ def count_variations(state: dict, observations: list[dict], candidates: list[dic
     and slice, with its description (the title, the description, the side, the risk, the first month, the fit reason
     and the version), which used to go in a separate table (the variant, before the merge).
 
-    - **the universe:** only a group published as `visivel` or `ja_no_catalogo`, and with `K_PEOPLE` people or more
+    - **the universe:** only a group published as `visible` or `catalog_variation`, and with `K_PEOPLE` people or more
       (a promoted one below that, which `new_behavior` shows, stays out, and so do its variations). The alert and the
       held group have no row;
     - **the variations:** the original (`relation` `original`; its occurrence has the `new_behavior_id` in
-      `variation_id`; `ja_no_catalogo` has none) and each published variant (its id in `variation_id`). A variation
+      `variation_id`; `catalog_variation` has none) and each published variant (its id in `variation_id`). A variation
       with no occurrence has no row. The critical catalog form (`critical_forms`), which only goes out as an alert,
       never has a row;
     - **the description:** the usual one (D108: the paraphrase, the side and the risk stay in view, also in a
       suppressed row). The variant's `first_month` goes out null below `k` distinct people from all origins
       (`people_per_variation`); the original's always goes out null (the group's is in `new_behavior`);
-    - **the grain:** one row per variation and month (`slice` `mes`, `month` is the first day of the month) and one
-      for the window total (`slice` `janela`, `month` is the group's `last_month`). The window is that of
+    - **the grain:** one row per variation and month (`slice` `month`, `month` is the first day of the month) and one
+      for the window total (`slice` `window`, `month` is the group's `last_month`). The window is that of
       `new_behavior_observation` (all stored occurrences);
     - **the count:** the draw conversations (E3); the people band is that of all origins. `pct_of_new_behavior`, only
       in the window, is the share of the group's `sampled_occurrences`;
     - **a cell** with fewer than `k` distinct people **from the draw** goes out without a number
-      (`menos_de_k_pessoas`; phase 7, the N1 of D116 the other way round: the published number is the draw's, and the
+      (`fewer_than_k_people`; phase 7, the N1 of D116 the other way round: the published number is the draw's, and the
       other origins do not protect it);
     - **the complementary suppression** (`aggregates._complement`, the hidden ones with `k` **distinct** draw people
       in the union, phase 7, and being at least two), repeated until nothing changes: (1) among the windows of the
@@ -1559,7 +1546,7 @@ def count_variations(state: dict, observations: list[dict], candidates: list[dic
       yet (the first publication, or a variation that only now passed k) goes out calculated, like the never-published
       month of `job.months_to_publish`: there is no earlier version to keep. Only a still-published variation carries
       the frozen ones;
-    - **the published reason** is `protecao`, so as not to give a ceiling to the cell; `internal_reasons` only serves
+    - **the published reason** is `protection`, so as not to give a ceiling to the cell; `internal_reasons` only serves
       the tests."""
     frozen_rows = frozen_rows or {}
     by_variation: dict[str, list[dict]] = {}
@@ -1570,7 +1557,7 @@ def count_variations(state: dict, observations: list[dict], candidates: list[dic
     description: dict[tuple[str, str], dict] = {}
     for cand in candidates:
         gid = cand["new_behavior_id"]
-        if cand["published_as"] not in ("visivel", "ja_no_catalogo") or counts[gid]["people"] < K_PEOPLE:
+        if cand["published_as"] not in ("visible", "catalog_variation") or counts[gid]["people"] < K_PEOPLE:
             continue
         g, c = state["new_behaviors"][gid], counts[gid]
         variations = [(gid, {"relation": "original", "title": g["title"], "description": g["description"],
@@ -1585,7 +1572,7 @@ def count_variations(state: dict, observations: list[dict], candidates: list[dic
             if not occ:
                 continue
             description[(gid, fid)] = desc
-            window = _cell(gid, fid, "janela", c["last_month"], occ, desc["side"], k)
+            window = _cell(gid, fid, "window", c["last_month"], occ, desc["side"], k)
             group_windows.setdefault(gid, []).append(window)
             months: dict[str, list[dict]] = {}
             for o in occ:
@@ -1595,12 +1582,12 @@ def count_variations(state: dict, observations: list[dict], candidates: list[dic
                     months.setdefault(am, [])
             cells = []
             for m, os_ in sorted(months.items()):
-                cell = _cell(gid, fid, "mes", m, os_, desc["side"], k)
+                cell = _cell(gid, fid, "month", m, os_, desc["side"], k)
                 if frozen(m) and (gid, fid, m) in frozen_rows:
                     old = frozen_rows[(gid, fid, m)]
                     cell["_frozen"] = old
                     cell["suppressed"] = bool(old["suppressed"])
-                    cell["_reason"] = "congelada" if cell["suppressed"] else None
+                    cell["_reason"] = "frozen" if cell["suppressed"] else None
                 cells.append(cell)
             variation_cells.append((window, cells))
 
@@ -1614,7 +1601,7 @@ def count_variations(state: dict, observations: list[dict], candidates: list[dic
         return l["suppressed"]
 
     def hide(l):
-        l["suppressed"], l["_reason"] = True, l["_reason"] or "complementar"
+        l["suppressed"], l["_reason"] = True, l["_reason"] or "complementary"
 
     def variation_order(l):
         return l["_occ"], l["variation_id"]
@@ -1661,7 +1648,7 @@ def count_variations(state: dict, observations: list[dict], candidates: list[dic
             reason = None if visible else (l["_reason"] if internal_reasons else PROTECTION)
             lines.append({
                 **key, "sampled_occurrences": l["_occ"] if visible else None,
-                "pct_of_new_behavior": _points(l["_occ"], total) if visible and l["slice"] == "janela" else None,
+                "pct_of_new_behavior": _points(l["_occ"], total) if visible and l["slice"] == "window" else None,
                 "distinct_people": people_band(l["_people"]) if visible else None,
                 "suppressed": not visible, "suppression_reason": reason})
     lines.sort(key=lambda l: (l["new_behavior_id"], l["variation_id"], VARIATION_SLICES.index(l["slice"]), l["month"]))
@@ -1672,18 +1659,18 @@ def count_variations(state: dict, observations: list[dict], candidates: list[dic
 
 def queue(tables: dict, as_of: str) -> dict:
     """`queue-descoberta/1`, only from what enablement reads (`discovery_for_enablement`): the alerts, the open
-    patterns (by level, then by draw occurrences), the `ja_no_catalogo` ones and the V7 counts. The fields are a closed
+    patterns (by level, then by draw occurrences), the `catalog_variation` ones and the V7 counts. The fields are a closed
     list: nothing else passes. The tables come in English and go back to the inner codes (`from_table`); the variants
     are the window rows of `new_behavior_variation` that are not the original."""
     lines = [from_table(r, NEW_BEHAVIOR_COLUMNS) for r in tables["new_behavior"]]
     variant_rows = [v for v in (from_table(r, VARIATION_COLUMNS) for r in tables["new_behavior_variation"])
-                    if v["slice"] == "janela" and v["relation"] != "original"]
+                    if v["slice"] == "window" and v["relation"] != "original"]
     order = lambda r: (RISK_LEVELS.index(r["risk_level"]) if r["risk_level"] in RISK_LEVELS else len(RISK_LEVELS),  # noqa: E731
                        -(r["sampled_occurrences"] or 0), r["new_behavior_id"])
     alerts = [{k: r[k] for k in ("new_behavior_id", "title", "description", "risk_type", "risk_level", "since_month")}
               | {"month": r["first_month"]}
-              for r in sorted((r for r in lines if r["published_as"] == "alerta"), key=order)]
-    open_rows = [r for r in lines if r["published_as"] == "visivel" and r["status"] in ("novo", "em_revisao")]
+              for r in sorted((r for r in lines if r["published_as"] == "alert"), key=order)]
+    open_rows = [r for r in lines if r["published_as"] == "visible" and r["status"] in ("new", "in_review")]
     patterns = [{k: r[k] for k in ("new_behavior_id", "title", "description", "side", "status", "risk_type",
                                   "risk_level", "sampled_occurrences", "signal_occurrences", "good_occurrences",
                                   "risky_occurrences", "closing_occurrences", "closing_good_occurrences",
@@ -1701,14 +1688,14 @@ def queue(tables: dict, as_of: str) -> dict:
                  "closing_risky_occurrences": r["closing_risky_occurrences"],
                      "fits": [{"title": v["title"], "side": v["side"], "reason": v["fit_reason"]}
                               for v in variant_rows if v["new_behavior_id"] == r["new_behavior_id"]]}
-                    for r in sorted((r for r in lines if r["published_as"] == "ja_no_catalogo"),
+                    for r in sorted((r for r in lines if r["published_as"] == "catalog_variation"),
                                     key=lambda r: r["catalog_behavior"])]
     limit = _days_before(as_of[:10], DAYS_IN_REVIEW)
     return {"schema": QUEUE_SCHEMA, "month": _month(as_of[:10]), "alerts": alerts, "patterns": patterns,
             "already_in_catalog": catalog_rows,
             "new_this_month": sum(1 for r in open_rows
-                                  if r["status"] == "novo" and r["first_month"] == _month(as_of[:10])),
-            "in_review_over_30_days": sum(1 for r in open_rows if r["status"] == "em_revisao"
+                                  if r["status"] == "new" and r["first_month"] == _month(as_of[:10])),
+            "in_review_over_30_days": sum(1 for r in open_rows if r["status"] == "in_review"
                                           and r["in_review_since"] and r["in_review_since"] < limit)}
 
 
@@ -1772,7 +1759,7 @@ def decide(state: dict, new_behavior_id: str, status: str, reason: str, as_of: s
     """The enablement team's decision. The reason goes through the mask and is refused if it replaces
     anything."""
     g = state["new_behaviors"].get(new_behavior_id)
-    if g is None or g["status"] == "ja_no_catalogo":
+    if g is None or g["status"] == "catalog_variation":
         raise ValueError("decidir: grupo que não existe, ou do catálogo")
     if status not in TEAM_DECISIONS:
         raise ValueError("decidir: situação fora da lista")
@@ -1780,7 +1767,7 @@ def decide(state: dict, new_behavior_id: str, status: str, reason: str, as_of: s
             unicodedata.normalize("NFC", reason):
         raise ValueError("decidir: o motivo é texto sem dado de pessoa")
     g.update(status=status, decision_reason=reason, decided_on=as_of[:10])
-    if status == "em_revisao":
+    if status == "in_review":
         g["in_review_since"] = as_of[:10]
 
 
@@ -1805,7 +1792,7 @@ def consolidate_draft(state: dict, new_behavior_id: str, text, terms=()) -> bool
 
 
 def behavior_draft(state: dict, new_behavior_id: str) -> str:
-    """The group's provisional `BEHAVIOR.md`, `estado: candidato` (decision 7), with no `ref` or excerpt: the
+    """The group's provisional `BEHAVIOR.md`, `status: candidate` (decision 7), with no `ref` or excerpt: the
     consolidated draft (a group from before the decision gets it written in the template), with the forms found at the
     end. The skill `build-behavior` takes it to the catalog, in calibration; the step is human (the D36 and D58
     filters, built cases and the review request)."""
@@ -1966,7 +1953,7 @@ def prepare_classifier(run: Path, conversations: list[dict], catalog: list[dict]
         candidates += new_ones
     # D116 (2): the closing candidates enter here, with no observer or skeptic in the round (the session already did
     # them)
-    from_closing, tally["fecho"] = closing_candidates(read_closing(run), terms, salt, criticals)
+    from_closing, tally["closing"] = closing_candidates(read_closing(run), terms, salt, criticals)
     candidates += from_closing
     for cand in candidates:
         listing = similar(cand, state)
@@ -2047,14 +2034,14 @@ def ask_again(run: Path, stage: str, catalog_names=()) -> int:
 
 
 def prepare_merge(run: Path) -> dict:
-    """Step 6, the 2nd pass: with 2 or more `novo` candidates in the round, writes the request of each new one,
+    """Step 6, the 2nd pass: with 2 or more `new` candidates in the round, writes the request of each new one,
     from the second on, against the new ones before it (the most similar, up to `SIMILAR_COUNT`). Without this, two of the
     same pattern in the same round became two groups, because the 1st pass only sees the groups from before the
     round."""
     run = Path(run)
     candidates = _read_json(run / "candidatos.json") if (run / "candidatos.json").is_file() else []
     new_ones = [c for c in candidates
-                if (_classification(run, "classificador", c["candidate_id"], c["similar"]) or {}).get("class") == "novo"]
+                if (_classification(run, "classificador", c["candidate_id"], c["similar"]) or {}).get("class") == "new"]
     siblings, paths = {}, []
     if len(new_ones) >= 2:
         for i, cand in enumerate(new_ones[1:], 1):
@@ -2092,7 +2079,7 @@ def answer_with_model(run: Path, stage: str, model, budget: int | None, catalog_
                          system: str = "", usages: list | None = None) -> dict:
     """The automatic mode of a step: one `model.judge_dossiers` per request, with its validator, and the token
     budget deducted on each one. Each call carries the stage schema (`stage_schema`), and the answer goes through
-    the validator anyway. Writes the valid answers. {summary, usage}; the usage goes to the cost in the `descoberta`
+    the validator anyway. Writes the valid answers. {summary, usage}; the usage goes to the cost in the `discovery`
     stage. Phase 7 critique: a request that already has an answer (a round that stopped at the budget and continues in
     another load) is not paid for again; and `usages`, when given, receives the usage of each request as soon as it
     comes back (it is not lost in an exception)."""
@@ -2126,7 +2113,7 @@ def answer_with_model(run: Path, stage: str, model, budget: int | None, catalog_
         summary["no_answer"] += not r["judged"]
         for u in r["usage"]:
             acc = usage.setdefault(u["model"], {**{k: 0 for k in u if k not in ("dimension", "model")},
-                                               "stage": "descoberta", "model": u["model"]})
+                                               "stage": "discovery", "model": u["model"]})
             for k, v in u.items():
                 if k not in ("dimension", "model"):
                     acc[k] += v
@@ -2137,7 +2124,7 @@ def consolidate(run: Path, destination, state_path: Path, salt, catalog_names, c
                loaded_at: str, individual_texts: bool = True, freeze_days: int | None = None) -> dict:
     """Step 7: applies the classifier answers (the 2nd pass joins a new one to the group of an earlier new one
     in the round), writes the occurrences, publishes and deletes the round folder (which has the masked text). The
-    summary carries the final classes, to measure `ja_no_catalogo` against `novo` (E5), and how many the 2nd pass
+    summary carries the final classes, to measure `already_in_catalog` against `new` (E5), and how many the 2nd pass
     joined.
     With `individual_texts` off (the Installation key), the occurrence goes out without the excerpt and without the
     why. With `freeze_days`, the closed months of the variations are not recalculated (`publish`, with the day of
@@ -2176,10 +2163,10 @@ def consolidate(run: Path, destination, state_path: Path, salt, catalog_names, c
         if answer is None:
             unclassified += 1
             continue
-        is_new = answer["class"] == "novo"
+        is_new = answer["class"] == "new"
         if is_new and cid in siblings:
             merged = _classification(run, "juntar", cid, siblings[cid])
-            if merged and merged["class"] != "novo" and merged["target"] in variation_of_new:
+            if merged and merged["class"] != "new" and merged["target"] in variation_of_new:
                 # phase 7: the target is the form the earlier new one fell into (the duplicate adds to it; the variant
                 # goes to its group)
                 answer, merged_count = {**merged, "target": variation_of_new[merged["target"]]}, merged_count + 1
@@ -2187,7 +2174,7 @@ def consolidate(run: Path, destination, state_path: Path, salt, catalog_names, c
         too_long += answer.get("reason") == REASON_TOO_LONG
         team_id = team_of_conversation.get(cand["conversation_id"]) or person_team.get(cand["person_id"])
         line = apply_classification(state, cand, answer, salt, loaded_at, version or None, team_id)
-        if answer["class"] in ("duplicata_de", "variante_de") and answer.get("draft") is not None:
+        if answer["class"] in ("duplicate_of", "variation_of") and answer.get("draft") is not None:
             ok = consolidate_draft(state, line["new_behavior_id"], answer["draft"], terms)
             consolidated[ok] += 1
         if is_new:  # the next one that joins this one goes to its form, even if it joined another

@@ -24,7 +24,7 @@ TABELA = {"schema": "prices/1", "version": 3, "valid_from": "2026-11-01", "orige
           "exchange_rate_brl": 5.0,
           "models": {M: {"input": 3, "output": 15, "cache_read": 0.3, "cache_write_5m": 3.75,
                           "cache_write_1h": 6},
-                      "modelo-b": {"input": 1, "output": 5, "cache_read": "A_CONFIRMAR", "cache_write_5m": 1.25,
+                      "modelo-b": {"input": 1, "output": 5, "cache_read": "TO_CONFIRM", "cache_write_5m": 1.25,
                                    "cache_write_1h": 2}}}
 USO = {"model": M, "input_tokens": 1_000_000, "output_tokens": 100_000, "cache_read_tokens": 2_000_000,
        "cache_write_5m_tokens": 400_000, "cache_write_1h_tokens": 100_000}
@@ -103,7 +103,7 @@ class TestPrecos(unittest.TestCase):
                 self.assertEqual(linha["input_tokens"], USO["input_tokens"])
 
     def test_cambio_a_confirmar_deixa_so_os_dolares(self):
-        p = custo.check_prices({**TABELA, "exchange_rate_brl": "A_CONFIRMAR"})
+        p = custo.check_prices({**TABELA, "exchange_rate_brl": "TO_CONFIRM"})
         linha = custo.cost(USO, p)
         self.assertAlmostEqual(linha["cost_usd"], 7.2)
         self.assertAlmostEqual(linha["cache_savings_usd"], 4.8)
@@ -141,7 +141,7 @@ class TestUso(unittest.TestCase):
                 {"event": "claude_code.user_prompt", "at": "2026-11-20T14:09:00Z",
                  "attributes": {"session.id": S, "prompt": "texto da pessoa"}, "ref": "u1", "sequence": 0}]
         r = uso_mod.usage(Fonte(regs), S, INI, FIM)
-        self.assertEqual(r["status"], "com_uso")
+        self.assertEqual(r["status"], "has_usage")
         self.assertEqual(len(r["requests"]), 2)
         p = r["requests"][0]
         self.assertEqual((p["cache_read_tokens"], p["cache_write_5m_tokens"], p["cache_write_1h_tokens"]),
@@ -155,14 +155,14 @@ class TestUso(unittest.TestCase):
         r = uso_mod.usage(Fonte([pedido(1, 10, cache_creation_tokens="40")]), S, INI, FIM)
         self.assertEqual((r["requests"][0]["cache_write_5m_tokens"], r["requests"][0]["cache_write_1h_tokens"]),
                          (40, 0))
-        self.assertEqual(r["flags"], ["cache_sem_divisao"])
+        self.assertEqual(r["flags"], ["cache_not_split"])
 
     def test_sem_api_request_e_sem_uso(self):
         reg = {"event": "claude_code.user_prompt", "at": "2026-11-20T14:09:00Z", "attributes": {"session.id": S},
                "ref": "u1", "sequence": 0}
         r = uso_mod.usage(Fonte([reg]), S, INI, FIM)
-        self.assertEqual(r["status"], "sem_uso")
-        self.assertEqual(uso_mod.usage(Fonte([]), S, INI, FIM)["status"], "sem_uso")
+        self.assertEqual(r["status"], "no_usage")
+        self.assertEqual(uso_mod.usage(Fonte([]), S, INI, FIM)["status"], "no_usage")
 
     def test_o_recebido_em_e_o_agente_quando_a_fonte_diz(self):
         reg = pedido(1, 10, agent_type="bep:juiz")
@@ -185,7 +185,7 @@ class TestUso(unittest.TestCase):
 
     def test_fora_da_janela_nao_conta(self):
         r = uso_mod.usage(Fonte([pedido(1, 10)]), S, INI, "2026-11-20T14:05:00Z")
-        self.assertEqual(r["status"], "sem_uso")
+        self.assertEqual(r["status"], "no_usage")
         self.assertEqual(r["records"]["outside_window"], 1)
 
 
@@ -194,7 +194,7 @@ class TestChamadasDeSkill(unittest.TestCase):
 
     def test_sem_a_listagem_e_sem_dado(self):
         r = uso_mod.skill_calls(Fonte([]), *self.JANELA)
-        self.assertEqual(r["status"], "sem_dado")
+        self.assertEqual(r["status"], "no_data")
         self.assertEqual(r["counts"], [])
         self.assertIn("list_records_by_event", r["reason"])
 

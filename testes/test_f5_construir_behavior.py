@@ -2,7 +2,7 @@
 
 O que se prova: o arquivo da skill no formato (o YAML do cabeçalho lê; todo caminho que ela manda ler ou mudar existe);
 e o caminho que ela descreve, numa cópia do catálogo: o rascunho candidato fica fora do julgamento; levado a
-`em_calibracao`, com o `metadata` inteiro e o título em inglês, ele entra, e a versão do catálogo muda (o juiz julga de
+`calibrating`, com o `metadata` inteiro e o título em inglês, ele entra, e a versão do catálogo muda (o juiz julga de
 novo). Sem o título em inglês, o catálogo não carrega. Só dados inventados."""
 
 from __future__ import annotations
@@ -30,21 +30,21 @@ FERRAMENTAS = re.compile(r"Databricks|Airflow|Jira|Atlassian|GitHub|GitLab|Snowf
 
 # o que o passo 4 da skill faz com o metadata do rascunho: tudo preenchido, sem os campos do candidato
 PREENCHIDO = {
-    "  layer: A_CONFIRMAR": "  layer: principio",
-    "  expected_level: A_CONFIRMAR": "  expected_level: 2",
-    "  dimension: A_CONFIRMAR": "  dimension: verificar",
-    "  guided_steps: A_CONFIRMAR": "  guided_steps: nenhum",
-    "  guided_rungs: A_CONFIRMAR": "  guided_rungs: nenhum",
-    "  study_pillar: A_CONFIRMAR": "  study_pillar: verificacao",
-    "  evidence_grade: A_CONFIRMAR": "  evidence_grade: emergente",
-    "  evidence_source: A_CONFIRMAR": "  evidence_source: nenhuma",
-    "  evidence_type: A_CONFIRMAR": "  evidence_type: prescricao",
-    "  log_visibility: A_CONFIRMAR": "  log_visibility: parcial",
-    "  status: candidato\n": "  status: em_calibracao\n",
-    "  origin: descoberta\n": "",
-    "  side: boa_pratica\n": "",
-    "  risk_type: nenhum\n": "",
-    "\nA_CONFIRMAR\n": "\nPositivo construído: pede os passos antes de usar o total. Negativo construído: adota o total.\n",
+    "  layer: TO_CONFIRM": "  layer: principle",
+    "  expected_level: TO_CONFIRM": "  expected_level: 2",
+    "  dimension: TO_CONFIRM": "  dimension: verify",
+    "  guided_steps: TO_CONFIRM": "  guided_steps: none",
+    "  guided_rungs: TO_CONFIRM": "  guided_rungs: none",
+    "  study_pillar: TO_CONFIRM": "  study_pillar: verificacao",
+    "  evidence_grade: TO_CONFIRM": "  evidence_grade: emerging",
+    "  evidence_source: TO_CONFIRM": "  evidence_source: none",
+    "  evidence_type: TO_CONFIRM": "  evidence_type: prescription",
+    "  log_visibility: TO_CONFIRM": "  log_visibility: partial",
+    "  status: candidate\n": "  status: calibrating\n",
+    "  origin: discovery\n": "",
+    "  side: good\n": "",
+    "  risk_type: none\n": "",
+    "\nTO_CONFIRM\n": "\nPositivo construído: pede os passos antes de usar o total. Negativo construído: adota o total.\n",
 }
 
 
@@ -73,7 +73,7 @@ class ArquivoDaSkill(unittest.TestCase):
             self.assertIn(ref, self.texto)
 
     def test_a_ordem_e_as_regras(self):
-        for regra in ("entry-filters.md", "--candidate", "em_calibracao", "titles.json", "CATALOG.md",
+        for regra in ("entry-filters.md", "--candidate", "calibrating", "titles.json", "CATALOG.md",
                       "catalog_version", "never from a real conversation", "catalog owner"):
             self.assertIn(regra, self.texto)
         posicoes = [self.texto.index(f"## {n}. ") for n in range(1, 8)]
@@ -111,12 +111,12 @@ class OCaminho(unittest.TestCase):
         comps = catalogo.load(self.pasta)
         self.assertEqual(len(comps), self.n + 1)
         novo = next(c for c in comps if c["name"] == fc.NOME)
-        self.assertEqual(novo["status"], "em_calibracao")
+        self.assertEqual(novo["status"], "calibrating")
         self.assertNotEqual(catalogo.catalog_version(self.pasta), self.versao)  # o juiz julga de novo
 
     def test_o_campo_do_candidato_nao_passa_no_catalogo(self):
         sobra = dict(PREENCHIDO)
-        del sobra["  risk_type: nenhum\n"]
+        del sobra["  risk_type: none\n"]
         self._gravar(fc.rascunho(**sobra))
         self._titulo_en()
         self.assertTrue(any("risk_type" in e for e in catalogo.validate(self.pasta)))

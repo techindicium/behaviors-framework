@@ -118,8 +118,8 @@ class OtlpArquivo(Pasta):
     def test_busca_a_conversa_com_a_fala_e_a_resposta(self):
         r = fetch_conversation(self.ad, S1, INI, FIM, "code")
         tipos = [(e["type"], e["text"]) for e in r["events"]]
-        self.assertEqual(tipos, [("mensagem_pessoa", "Quero um resumo semanal das vendas."),
-                                 ("mensagem_condutor", "Entendi. Vou montar o resumo.")])
+        self.assertEqual(tipos, [("person_message", "Quero um resumo semanal das vendas."),
+                                 ("assistant_message", "Entendi. Vou montar o resumo.")])
         self.assertEqual(r["level"], "N3")
         self.assertEqual(r["adapter"], "otlp_arquivo")
         self.assertTrue(all(e["source"]["uuid"].startswith("logs.json:") for e in r["events"]))
@@ -128,7 +128,7 @@ class OtlpArquivo(Pasta):
         r = fetch_conversation(self.ad, S2, INI, FIM, "code")
         self.assertEqual(r["events"], [])
         self.assertEqual(r["level"], "N1")
-        self.assertIn("sem_conteudo", {f["code"] for f in r["missing"]})
+        self.assertIn("no_content", {f["code"] for f in r["missing"]})
 
     def test_hora_pelo_time_unix_nano_e_cowork(self):
         registro = log("user_prompt", S1, A, 1, servico="cowork", prompt="oi")
@@ -151,7 +151,7 @@ class OtlpArquivo(Pasta):
         resposta sem campo de pessoa fica."""
         mapa = {"schema": "telemetry-mapping/1",
                 "fields": {"session": "s", "person": ["email", "conta"], "time": "h", "role": "r", "text": "t"},
-                "roles": {"pessoa": ["u"], "ia": ["a"]}, "surface": {"fixed": "code"}}
+                "roles": {"person": ["u"], "ai": ["a"]}, "surface": {"fixed": "code"}}
 
         def ev(minuto, papel, texto, **pessoa):
             return {"s": "s-1", "h": f"2026-11-20T10:{minuto:02d}:00Z", "r": papel, "t": texto, **pessoa}
@@ -203,7 +203,7 @@ MAPA = {"schema": "telemetry-mapping/1",
         "fields": {"session": "conversa", "person": ["quem/email", "quem/conta"], "time": "quando",
                    "role": "papel", "text": "conteudo", "tool": "ferramenta/nome",
                    "input": "ferramenta/entrada", "extras": {"tool_use_id": "ferramenta/id"}},
-        "roles": {"pessoa": ["user"], "ia": ["assistant"], "ferramenta": ["tool"]},
+        "roles": {"person": ["user"], "ai": ["assistant"], "tool": ["tool"]},
         "time": "unix_ms",
         "surface": {"fixed": "code"}}
 MS = 1795168800000  # 2026-11-20T10:00:00Z
@@ -235,9 +235,9 @@ class Generico(Pasta):
         s, = self.ad.list_user_sessions(A, interface.parse_time(INI), interface.parse_time(FIM))
         self.assertEqual((s["session"], s["identity"], s["surface"]), ("c1", A, "code"))
         r = fetch_conversation(self.ad, "c1", INI, FIM, s["surface"])
-        self.assertEqual([e["type"] for e in r["events"]], ["mensagem_pessoa", "mensagem_condutor", "ferramenta"])
-        self.assertEqual(r["events"][2]["summary"], "arquivo: dados.csv")
-        self.assertEqual(r["records"]["ignored"], {"outro": 1})
+        self.assertEqual([e["type"] for e in r["events"]], ["person_message", "assistant_message", "tool_call"])
+        self.assertEqual(r["events"][2]["summary"], "file: dados.csv")
+        self.assertEqual(r["records"]["ignored"], {"other": 1})
         self.assertNotIn(FALA_DE_B, json.dumps(r))
 
     def test_evento_ja_com_o_nome_da_telemetria(self):
@@ -252,7 +252,7 @@ class Generico(Pasta):
         mapa["origin"] = {"files": "*.json"}
         ad = generico.Adapter(mapa, folder=str(self.pasta))
         r = fetch_conversation(ad, "s9", INI, FIM, "code")
-        self.assertEqual([e["type"] for e in r["events"]], ["mensagem_pessoa", "mensagem_condutor"])
+        self.assertEqual([e["type"] for e in r["events"]], ["person_message", "assistant_message"])
 
     def test_hora_ilegivel_falha_alto_sem_o_valor(self):
         self.gravar("eventos.jsonl", [{"conversa": "c1", "quem": {"email": A}, "papel": "user",
@@ -266,11 +266,11 @@ class Generico(Pasta):
             {**MAPA, "schema": "outro"},
             {**MAPA, "fields": {k: v for k, v in MAPA["fields"].items() if k != "session"}},
             {**MAPA, "fields": {**MAPA["fields"], "event": "nome"}},
-            {**MAPA, "roles": {"pessoa": ["user"], "ia": ["user"]}},
+            {**MAPA, "roles": {"person": ["user"], "ai": ["user"]}},
             {**MAPA, "roles": {"chefe": ["user"]}},
             {**MAPA, "origin": {"files": "../*.jsonl"}},
             {**MAPA, "time": "relativa"},
-            {**MAPA, "surface": {"fixed": "outra"}},
+            {**MAPA, "surface": {"fixed": "other"}},
             {**MAPA, "chave_nova": 1},
         ]
         for m in ruins:

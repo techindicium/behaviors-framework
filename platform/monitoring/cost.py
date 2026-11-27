@@ -4,8 +4,8 @@ by the job for the conduct and project tables and by the job for the people tabl
 - **The table** is the `prices/1` from the Installation base (`base/precos.json`, from c7), already read by the job:
   the five prices per model, in dollars per million tokens, the version, the validity and the exchange rate (reais
   per dollar). This file reads no file at all: it receives the object.
-- **`A_CONFIRMAR`** in place of a price, or a model outside the table, leaves the cost of that row empty; the tokens
-  stay. The exchange rate as `A_CONFIRMAR` leaves the reais empty, and the dollars stay. Without a table, every cost
+- **`TO_CONFIRM`** in place of a price, or a model outside the table, leaves the cost of that row empty; the tokens
+  stay. The exchange rate as `TO_CONFIRM` leaves the reais empty, and the dollars stay. Without a table, every cost
   stays empty.
 - **The value is the table's API price, not the invoice.** The request multipliers (fast mode, inference in a single
   country) and the price tier by request size are left out (base README); so, when the source carries its own cost
@@ -21,7 +21,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 SCHEMA = "prices/1"
-A_CONFIRMAR = "A_CONFIRMAR"
+TO_CONFIRM = "TO_CONFIRM"
 PRICES = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")
 TOKENS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_5m_tokens", "cache_write_1h_tokens")
 BRL_PARTS = ("input_cost_brl", "output_cost_brl", "cache_read_cost_brl", "cache_write_cost_brl")
@@ -40,11 +40,11 @@ class PriceTableRejected(ValueError):
 
 
 def _value(v, where: str):
-    """The non-negative number, or None for `A_CONFIRMAR`."""
-    if v == A_CONFIRMAR:
+    """The non-negative number, or None for `TO_CONFIRM`."""
+    if v == TO_CONFIRM:
         return None
     if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
-        raise PriceTableRejected(f"{where}: não é número não negativo nem {A_CONFIRMAR}")
+        raise PriceTableRejected(f"{where}: não é número não negativo nem {TO_CONFIRM}")
     return float(v)
 
 

@@ -35,7 +35,7 @@ How to write a new adapter (D4: the tool name only appears in the adapter and in
    `MalformedResponse` (fails loudly, never returns a partial list); the rest, `SourceError`;
 7. optional (D107): `list_records_by_event(event, start, end)` returns the records of one event from **all**
    sessions in the window, in the same contract, for `usage.skill_calls`. Without it, the operation comes out as
-   `sem_dado`;
+   `no_data`;
 8. the second operation of every adapter (framework phase 3): `list_user_sessions(identity, start, end)`
    returns the sessions of **one** person that have records in the window, `[{session, identity, surface, start,
    end}]`, without content. The `identity` of each session is the owner the tool states (never the requested
@@ -172,8 +172,8 @@ def fetch_conversation(source: MonitoringSource, claude_session: str, start, end
       - `events`: the `conversation/1` events, in conversation order;
       - `level`: None (nothing found), "N1", "N2" or "N3" (the same as `header.chave.nivel_fonte`);
       - `missing`: the same `header.faltou`, `[{codigo, quantos, de, detalhe}]`, with the codes from the closed list
-        of the FORMATO (`sem_conteudo`, `sem_subagentes`, `resposta_do_widget_ausente`, `fala_cortada`...); the level
-        comes only from them (`telemetry.level_from_missing`). Outside the FORMATO, only here: `nada_na_janela`,
+        of the FORMATO (`no_content`, `no_subagents`, `missing_widget_answer`, `truncated_message`...); the level
+        comes only from them (`telemetry.level_from_missing`). Outside the FORMATO, only here: `nothing_in_window`,
         with level None;
       - `requested_window` {start, end}, `adapter` and `records` {read, used, outside_window, ignored}.
     `to_jsonl` writes this as the `conversation/1` file.

@@ -4,13 +4,13 @@ without the BEP.
 
 The rule is the spec's, §3.1, "A regra do nível observado, em casos", with one tightening (N1, below):
   - **input:** the person's rows in the 90-day window before the calculation date (`as_of - 90 days <= day <= as_of`).
-    Only confirmed, non-guided occurrences of a `medido` behavior count, with verdict `true` or `false`. A judged
+    Only confirmed, non-guided occurrences of a `measured` behavior count, with verdict `true` or `false`. A judged
     conversation is a conversation with at least one row in the window, whatever the verdict (in the module, also
     one that is only in `judged_conversation`, through the `conversations` parameter);
-  - **sample status:** `sem_medidos` when the catalog has no `medido` behavior (beats the others); `completa` with 6
-    judged conversations or more in 3 different ISO weeks or more; `parcial` with 2 or more that do not make the
-    complete one; `poucos_dados` with fewer than 2;
-  - **counted:** the behavior with a trigger in 3 conversations or more (`completa`) or in 2 or more (`parcial`).
+  - **sample status:** `none_measured` when the catalog has no `measured` behavior (beats the others); `complete` with 6
+    judged conversations or more in 3 different ISO weeks or more; `partial` with 2 or more that do not make the
+    complete one; `few_data` with fewer than 2;
+  - **counted:** the behavior with a trigger in 3 conversations or more (`complete`) or in 2 or more (`partial`).
     **Practiced:** `true` in 2/3 or more of its occurrences. **Sustained opportunity:** only in a counted behavior
     (N1, the orchestrator's decision, which tightens the letter of §3.1: an isolated `false`, without a sample to
     count, does not bring the level down), `false` in more than half of its last 5 conversations with a trigger (or
@@ -19,9 +19,9 @@ The rule is the spec's, §3.1, "A regra do nível observado, em casos", with one
   - **portrait OK for N** (1 or 2): at least 2 counted behaviors of level N, all counted ones of level N
     practiced, and no behavior of level up to N in sustained opportunity;
   - **value:** null ("sem evidência"); 1 with portrait OK for 1; 2 with OK for 1 and for 2; never 3 or 4. In
-    `sem_medidos` and `poucos_dados`, null. `parcial` is only shown: `value_for_promotion` ignores it.
+    `none_measured` and `few_data`, null. `partial` is only shown: `value_for_promotion` ignores it.
 
-The provisional `medido` (`answer_key: nao_validado`) counts as `medido`; the report and the portrait show the mark.
+The provisional `measured` (`answer_key: not_validated`) counts as `measured`; the report and the portrait show the mark.
 
 It is one of the six pieces the package carries (D76): standard library only. It does not depend on the clock: the
 date comes from the caller.
@@ -33,7 +33,9 @@ from datetime import date, timedelta
 
 RULE_VERSION = "1"
 WINDOW_DAYS = 90
-SAMPLE_STATUSES = ("completa", "parcial", "poucos_dados", "sem_medidos")
+COMPLETE, PARTIAL, FEW_DATA, NONE_MEASURED = "complete", "partial", "few_data", "none_measured"
+SAMPLE_STATUSES = (COMPLETE, PARTIAL, FEW_DATA, NONE_MEASURED)
+MEASURED = "measured"  # the catalog status that counts (`catalog.MEASURED`; this piece goes alone in the package)
 COMPLETE_CONVERSATIONS = 6
 COMPLETE_WEEKS = 3
 PARTIAL_CONVERSATIONS = 2
@@ -73,14 +75,14 @@ def _catalog_levels(catalog) -> dict[str, dict]:
 
 def compute(rows, catalog, as_of, window_days: int = WINDOW_DAYS, conversations=None) -> dict:
     """The observed level of a person at `as_of` (`AAAA-MM-DD`): {value, sample_status, computed_on, rule_version,
-    conversations_in_window, weeks, by_behavior}. `by_behavior` only has the `medido` behaviors.
+    conversations_in_window, weeks, by_behavior}. `by_behavior` only has the `measured` behaviors.
 
     `conversations`: in the module, the person's `judged_conversation` rows (`conversation_id`, `day`). The occurrences
     table only has the confirmed ones, and a judged conversation without a confirmed occurrence would count in the session
     (`practice/1` brings the row) and not in the module; with `conversations`, both sides count the same window."""
     as_of_day = _day(as_of)
     cat = _catalog_levels(catalog)
-    measured = sorted(b for b, c in cat.items() if c["status"] == "medido")
+    measured = sorted(b for b, c in cat.items() if c["status"] == MEASURED)
     start = as_of_day - timedelta(days=window_days)
     in_window = [n for n in map(_normalize, rows) if start <= n["day"] <= as_of_day]
     judged = [(c.get("conversation", c.get("conversation_id")),
@@ -90,15 +92,15 @@ def compute(rows, catalog, as_of, window_days: int = WINDOW_DAYS, conversations=
         conversations[cid] = min(day, conversations.get(cid, day))
     weeks = {d.isocalendar()[:2] for d in conversations.values()}
     if not measured:
-        sample_status = "sem_medidos"
+        sample_status = NONE_MEASURED
     elif len(conversations) >= COMPLETE_CONVERSATIONS and len(weeks) >= COMPLETE_WEEKS:
-        sample_status = "completa"
+        sample_status = COMPLETE
     elif len(conversations) >= PARTIAL_CONVERSATIONS:
-        sample_status = "parcial"
+        sample_status = PARTIAL
     else:
-        sample_status = "poucos_dados"
-    threshold = COMPLETE_TRIGGERS if sample_status == "completa" else PARTIAL_TRIGGERS
-    decides = sample_status in ("completa", "parcial")
+        sample_status = FEW_DATA
+    threshold = COMPLETE_TRIGGERS if sample_status == COMPLETE else PARTIAL_TRIGGERS
+    decides = sample_status in (COMPLETE, PARTIAL)
 
     by_behavior: dict[str, dict] = {}
     for b in measured:
@@ -132,5 +134,5 @@ def compute(rows, catalog, as_of, window_days: int = WINDOW_DAYS, conversations=
 
 
 def value_for_promotion(result: dict) -> int | None:
-    """The value the promotion rule may use: only that of the complete sample. `parcial` is only shown (D-P24)."""
-    return result["value"] if result.get("sample_status") == "completa" else None
+    """The value the promotion rule may use: only that of the complete sample. `partial` is only shown (D-P24)."""
+    return result["value"] if result.get("sample_status") == COMPLETE else None

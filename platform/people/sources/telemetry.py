@@ -1,10 +1,10 @@
-"""The "telemetria" source (M26, front 3a; architecture §2.2): the conversations through the monitoring tool.
+"""The "telemetry" source (M26, front 3a; architecture §2.2): the conversations through the monitoring tool.
 
 The job assembles it from the configuration (`sources/config.py`: the adapter and, for the generic one, the
 mapping). It uses an adapter from `platform/monitoring/` (the agnostic interface of D55) that, besides
 `fetch_records`, can list a user's sessions: `list_user_sessions(identity, start, end)` returns
 `[{session, identity, surface, start, end}]`. The listing is one call per identity, only for those in the
-registry: the filter is in the source itself (`FILTERS_BY_USER = "sim"`). A session that comes back under more than
+registry: the filter is in the source itself (`FILTERS_BY_USER = "yes"`). A session that comes back under more than
 one identity (the same person by e-mail and by account) comes out only once. Without that operation, the source
 refuses. The owner of each session comes from the monitor and must be the requested identity: with no owner, the
 session stays out; with another one, the collection stops.
@@ -39,9 +39,9 @@ def _monitoring():
 
 
 class Adapter(Source):
-    NAME = "telemetria"
-    TYPE = "telemetria"
-    FILTERS_BY_USER = "sim"
+    NAME = "telemetry"
+    TYPE = "telemetry"
+    FILTERS_BY_USER = "yes"
 
     def __init__(self, monitor):
         # phase 3: the interface base listing only refuses; the adapter's one applies

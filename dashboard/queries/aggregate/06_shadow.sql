@@ -1,6 +1,6 @@
 -- query: 06_shadow
 -- visual: os behaviors novos (o ranking, o mapa de presença e o alerta de risco)
--- access: agregado
+-- access: aggregate
 -- A fila da descoberta cega, sem pessoa, conversa, área nem dia: só o behavior novo publicado (3 pessoas ou mais), a
 -- variação de um behavior do catálogo e o alerta de risco crítico (só a paráfrase, o tipo, o nível e o mês). Não tem
 -- área, então o filtro de área do painel não vale aqui. As contagens de pessoas e times vêm em faixa.

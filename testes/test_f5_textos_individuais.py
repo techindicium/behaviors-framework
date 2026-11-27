@@ -34,18 +34,18 @@ CID = "b" * 64
 
 
 def conversa():
-    return {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "conversa", "conversation_id": CID, "person_id": PID,
-            "surface": "cowork", "source_type": "conversa_pronta", "adapter": None, "bep_context": "sim",
+    return {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "conversation", "conversation_id": CID, "person_id": PID,
+            "surface": "cowork", "source_type": "ready_conversation", "adapter": None, "bep_context": "yes",
             "rung": 2, "events": 30, "triggered_dimensions": [CAT[0]["dimension"]],
             "judged_at": "2026-11-20T10:00:00Z", "day": "2026-11-20", "catalog_version": CAT[0]["catalog_version"],
-            "judge_version": "pessoas-1.0", "judges": 1, "status": "julgada"}
+            "judge_version": "pessoas-1.0", "judges": 1, "status": "judged"}
 
 
 def ocorrencia(n, **troca):
-    l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "ocorrencia", "conversation_id": CID, "person_id": PID,
+    l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "occurrence", "conversation_id": CID, "person_id": PID,
          "behavior": CAT[0]["name"], "dimension": CAT[0]["dimension"], "n": n, "verdict": "true", "na_reason": None,
          "clause_id": None, "ref": "E0003", "step": 2, "guided": False, "confirmed": True,
-         "judged_by": "modelo"}
+         "judged_by": "model"}
     l.update(troca)
     return l
 
@@ -89,7 +89,7 @@ class Carga(unittest.TestCase):
     def test_desligar_depois_tira_o_que_ja_estava_gravado(self):
         self.rodar()
         r = self.rodar(config={"individual_texts": False})  # a mesma entrada: pulada, mas o texto antigo sai
-        self.assertTrue(r["sources"]["entrada"]["skipped"])
+        self.assertTrue(r["sources"]["input"]["skipped"])
         self.assertEqual(self.textos(), [(1, None, None), (2, None, None)])
         self.assertEqual(r["disabled_texts"], 2)
         self.assertNotIn("disabled_texts", self.rodar(config={"individual_texts": False}))  # nada mais a tirar
@@ -105,7 +105,7 @@ class Carga(unittest.TestCase):
                                         "OR rationale IS NOT NULL")[0][0], 0)
 
     def test_a_chave_e_um_logico(self):
-        for ruim in ("nao", 0, None, "false"):
+        for ruim in ("no", 0, None, "false"):
             with self.subTest(ruim=ruim), self.assertRaises(ValueError):
                 job._config({"individual_texts": ruim})
         self.assertIs(job._config({"individual_texts": False})["individual_texts"], False)
@@ -133,15 +133,15 @@ class Consolidar(unittest.TestCase):
     def _rodada(self, base: Path) -> Path:
         rodada = base / "descoberta" / "rodadas" / EM
         (rodada / "respostas" / "classificador").mkdir(parents=True)
-        cand = {"candidate_id": "c-1", "conversation_id": CID, "person_id": PID, "day": "2026-11-20", "reason": "sorteio",
+        cand = {"candidate_id": "c-1", "conversation_id": CID, "person_id": PID, "day": "2026-11-20", "reason": "sample",
                 "event_refs": ["E0001"], "name": "pede-a-conta-aberta", "intent": "Pede a conta passo a passo.",
                 "trigger": "Quando recebe um total.", "action": "Pede os passos.", "situation": "Um fechamento.",
-                "mode": "Acerto: vê a conta. Prova: o pedido logo depois do total.", "side": "boa_pratica",
-                "risk_type": "nenhum", "evidence": "me mostra a conta", "rationale": "Pediu a conta.",
+                "mode": "Acerto: vê a conta. Prova: o pedido logo depois do total.", "side": "good",
+                "risk_type": "none", "evidence": "me mostra a conta", "rationale": "Pediu a conta.",
                 "similar": []}
         (rodada / "candidatos.json").write_bytes(json.dumps([cand]).encode("utf-8"))
         (rodada / "respostas" / "classificador" / "c-1.json").write_bytes(json.dumps(
-            {"class": "novo", "target": None, "reason": "Pedir a conta aberta; nada da lista cobre."}).encode("utf-8"))
+            {"class": "new", "target": None, "reason": "Pedir a conta aberta; nada da lista cobre."}).encode("utf-8"))
         return rodada
 
     def test_desligada_a_ocorrencia_sai_sem_os_textos(self):
@@ -177,7 +177,7 @@ class Implantacao(unittest.TestCase):
     def test_os_argumentos(self):
         base = ["--catalog", "c", "--schema", "s"]
         self.assertEqual(databricks_job._config(databricks_job.parse_args(base)), {})
-        a = databricks_job.parse_args(base + ["--individual-texts", "nao", "--language", "en"])
+        a = databricks_job.parse_args(base + ["--individual-texts", "no", "--language", "en"])
         self.assertEqual(databricks_job._config(a), {"individual_texts": False, "language": "en"})
         with self.assertRaises(SystemExit):
             databricks_job.parse_args(base + ["--individual-texts", "talvez"])
@@ -185,7 +185,7 @@ class Implantacao(unittest.TestCase):
     def test_o_bundle(self):
         t = (RAIZ / "installation" / "example-databricks" / "databricks.yml").read_bytes().decode("utf-8")
         t = t.replace("\r\n", "\n")
-        self.assertRegex(t, r"\n  individual_texts:\n\s+description: .+\n\s+default: sim\n")
+        self.assertRegex(t, r"\n  individual_texts:\n\s+description: .+\n\s+default: \"yes\"\n")
         self.assertRegex(t, r"\n  language:\n\s+description: .+\n\s+default: pt\n")
         self.assertIn("- --individual-texts\n              - ${var.individual_texts}\n", t)
         self.assertIn("- --language\n              - ${var.language}\n", t)
@@ -209,7 +209,7 @@ class Idioma(unittest.TestCase):
         self.assertEqual(set(en), set(pt))  # a chave que falta no `en` vem do português
         if not (textos.DIR / "en.json").is_file():
             self.assertEqual(en, pt)
-        self.assertEqual(textos.text("verificar.falhou", passo=2), "Verificação: parou no passo 2.")
+        self.assertEqual(textos.text("verify.failed", step=2), "Verificação: parou no passo 2.")
         with self.assertRaises(KeyError):
             textos.text("nao.existe")
         with self.assertRaises(ValueError):

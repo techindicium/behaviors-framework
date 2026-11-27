@@ -117,29 +117,29 @@ def mask_numbers(before: list[dict], after: list[dict], names: list[str]) -> dic
     return {"pessoa_n": len(marks), "pessoa_n_distintos": len(set(marks)), "nomes_da_lista": from_list}
 
 
-STOP_GROUPS = ("cabecalho", "pessoa", "assistente", "ferramenta", "subagente", "outro")
+STOP_GROUPS = ("header", "person", "assistant", "tool", "subagent", "other")
 
 
 def event_group(ev: dict) -> str:
     """Where the leftover is: the person's words, the assistant's, the tool (the call, the result or the failure), what
     the subagent did inside or the rest (thinking, notification, widget, skill)."""
-    if ev.get("agent_id") and ev.get("type") not in ("agente_inicio", "agente_fim"):
-        return "subagente"
+    if ev.get("agent_id") and ev.get("type") not in ("agent_start", "agent_end"):
+        return "subagent"
     kind = ev.get("type")
-    if kind == "mensagem_pessoa":
-        return "pessoa"
-    if kind == "mensagem_condutor":
-        return "assistente"
-    if kind in ("ferramenta", "ferramenta_resultado", "ferramenta_falhou"):
-        return "ferramenta"
-    return "outro"
+    if kind == "person_message":
+        return "person"
+    if kind == "assistant_message":
+        return "assistant"
+    if kind in ("tool_call", "tool_returned", "tool_failed"):
+        return "tool"
+    return "other"
 
 
 def diagnose_stop(conversation: list[dict], forbidden: dict) -> dict:
     """Orchestrator decision (c): where the check found leftovers, as counts only, with no value or position.
     {"por_categoria": {categoria: {grupo: sobras}}, "no_enxuto": sobras}. `no_enxuto` is what would remain in the
     events of the slim dossier with the excerpts (what the judge would read)."""
-    groups = {"cabecalho": [conversation[0]]}
+    groups = {"header": [conversation[0]]}
     for ev in conversation[1:]:
         groups.setdefault(event_group(ev), []).append(ev)
     by_category = {}
@@ -164,8 +164,8 @@ def prepare_one(path: Path, forbidden: dict, numbers: list | None = None,
     try:  # D6 of 7a: the rest of the preparation also skips and counts, by error type only
         session = raw["header"]["key"]["claude_session"]
         rows = [raw["header"]] + raw["events"]
-        source = {"type": "conversa_pronta", "adapter": "arquivo", "adapter_version": extractor.VERSION}
-        conversation = contract.convert_1_to_2(rows, {"bep": "sim", "rung": None, "source": source,
+        source = {"type": "ready_conversation", "adapter": "file", "adapter_version": extractor.VERSION}
+        conversation = contract.convert_1_to_2(rows, {"bep": "yes", "rung": None, "source": source,
                                                    "surface": "code"})
         before = conversation
         whole = mask.mask_conversation(conversation, names=forbidden["names"])
@@ -210,12 +210,12 @@ def select(root: Path | None, output: Path, forbidden: dict, salt: bytes, exclud
 
 # ------------------------------------------------------------------------------------------------ the run answer key
 
-CASE_DOMAIN = "caso"
+CASE_DOMAIN = "case"
 ID_SUFFIX = re.compile(r"-[tfn][12]\b")  # the end of the case id, which states the expected verdict
 
 
 def neutral_answer_key(conversations: Path, salt: bytes, map_file: Path) -> int:
-    """D1 of 7a: copies the 60 conversations from `pessoas-v1` to `conversas/`, each with a neutral name (the first 12
+    """D1 of 7a: copies the 60 conversations from `people-v1` to `conversas/`, each with a neutral name (the first 12
     hex digits of the HMAC of the case id with the run salt), also in the header `claude_session`. The map
     {nome: caso}, which only `pontuar` reads, goes to `mapa`, outside git. Refuses a copy that still carries the case id."""
     if report.inside_git(map_file):
@@ -224,7 +224,7 @@ def neutral_answer_key(conversations: Path, salt: bytes, map_file: Path) -> int:
     for c in mp.read_answer_key()["cases"]:
         name = contract._hmac(CASE_DOMAIN, c["case"], salt)[:12]
         rows = contract.read_jsonl(mp.ANSWER_KEY / c["file"])
-        rows[0]["key"]["claude_session"] = f"gabarito-{name}"
+        rows[0]["key"]["claude_session"] = f"answer-key-{name}"
         # the case id is also in the fictitious ids (the subagents' `agent_id`, `ag-divide-t1-03`): it becomes the name
         rows = [json.loads(json.dumps(l, ensure_ascii=False).replace(c["case"], name)) for l in rows]
         raw_text = json.dumps(rows, ensure_ascii=False)
@@ -269,7 +269,7 @@ def consolidate_all(output: Path, close: bool = False, no_second_reading: str | 
         r = jp.consolidate(P, close, no_second_reading=no_second_reading)
         count[r["status"]] += 1
         second_readings += [f"{d}\t{P.resolve()}" for d in r["second"]]
-        if no_second_reading and r["status"] == "consolidado":
+        if no_second_reading and r["status"] == jp.CONSOLIDATED:
             # 3e-r1: what was left out for lack of the second reading, for the measurement report
             left_out = [o for o in jp._read_json(P / jp.RESULT_FILE)["occurrences"] if not o["confirmed"]]
             count["nao_confirmadas_sem_segunda"] += len(left_out)
@@ -314,7 +314,7 @@ def reports(consolidated: Path, folder: Path) -> int:
     `report.gravar` refuses a folder inside git."""
     rows = contract.read_jsonl(consolidated)
     behaviors = catalog.load()
-    ids = list(dict.fromkeys(l["conversation_id"] for l in rows if l["type"] == "conversa"))
+    ids = list(dict.fromkeys(l["conversation_id"] for l in rows if l["type"] == "conversation"))
     for n, cid in enumerate(ids, 1):
         text = report.conversation_report([l for l in rows if l["conversation_id"] == cid], behaviors, n)
         report.write(text, folder / f"conversa-{n:02d}.md")
@@ -394,10 +394,10 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--prices", type=Path, help="a tabela de preços (JSON com date e per_million)")
     m.add_argument("--usage", type=Path, help="onde gravar o consumo, uma linha por agente (com --score, lê)")
     m.add_argument("--score", action="store_true",
-                   help="o placar contra o gabarito pessoas-v1 nas --output (o nome da pasta é a configuração)")
+                   help="o placar contra o gabarito people-v1 nas --output (o nome da pasta é a configuração)")
     m.add_argument("--map-file", type=Path, help="com --score, o mapa dos nomes neutros (o do comando answer-key)")
     m.add_argument("--left-out-for-cost", help="com --score, os casos da prova cortados por custo (ids, por vírgula)")
-    g = sub.add_parser("answer-key", help="as conversas do pessoas-v1 com nomes neutros, para a rodada (D1)")
+    g = sub.add_parser("answer-key", help="as conversas do people-v1 com nomes neutros, para a rodada (D1)")
     g.add_argument("--conversations", type=Path, required=True)
     g.add_argument("--run-salt", type=Path, required=True)
     g.add_argument("--map-file", type=Path, required=True, help="o mapa {nome: caso}, fora de git")
@@ -438,8 +438,8 @@ def main(argv: list[str] | None = None) -> int:
         identity = Path(a.person).read_bytes().decode("utf-8").strip()
         rows = export(a.output, contract.person_id(identity, read_salt(a.salt)), a.judged_at or _now())
         contract.write_jsonl(rows, a.path)
-        print(f"conversas: {sum(l['type'] == 'conversa' for l in rows)}")
-        print(f"ocorrencias: {sum(l['type'] == 'ocorrencia' for l in rows)}")
+        print(f"conversas: {sum(l['type'] == 'conversation' for l in rows)}")
+        print(f"ocorrencias: {sum(l['type'] == 'occurrence' for l in rows)}")
         return 0
     if a.command == "answer-key":
         print(f"casos: {neutral_answer_key(a.conversations, read_salt(a.run_salt), a.map_file)}")

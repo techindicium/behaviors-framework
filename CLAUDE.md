@@ -16,7 +16,7 @@ Guidance for Claude Code in this repository.
 - **The model never writes a number** in a table; numbers come from code.
 - **Minimum group for company-level numbers: 3** (an Installation may raise it, never lower it).
 - **Both English and Portuguese conversations** must work; the mask recognizes both.
-- **Git:** never rewrite history; `main` only by PR, merged by Mateus (the adev merge-guard blocks agents; do not bypass it). Commit messages start with `construtora frame: `. Pause mid-work only with a green commit, or a marked stash restored by SHA, never `pop`.
+- **Git:** never rewrite history; `main` only by PR, merged by the product owner (the adev merge-guard blocks agents; do not bypass it). Commit messages start with `construtora frame: `. Pause mid-work only with a green commit, or a marked stash restored by SHA, never `pop`.
 - **Bash:** one command per call, no `&&` or `;` (pipes are fine).
 
 ## Commands (from the repo root, or with absolute paths)

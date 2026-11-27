@@ -2,22 +2,22 @@
 name: pessoa-reaproveita-o-que-repete
 description: "Quando a pessoa diz que uma tarefa se repete (toda semana, todo mês, de novo como da outra vez), ela usa um modelo, uma instrução salva ou uma skill que já tem, ou pede para guardar o que funcionou para a próxima vez, em vez de reescrever tudo do zero. Vale a cada tarefa declarada como recorrente."
 metadata:
-  actor: pessoa
-  scope: pessoa
-  layer: principio
-  catalog: pessoas-v1
+  actor: person
+  scope: person
+  layer: principle
+  catalog: people-v1
   expected_level: 3
-  dimension: delegar
-  context: todos
+  dimension: delegate
+  context: all
   guided_steps: "3,4,5,6"
   guided_rungs: "2,3"
   study_pillar: A
-  evidence_grade: forte
-  evidence_source: com
-  evidence_type: prescricao
-  log_visibility: parcial
+  evidence_grade: strong
+  evidence_source: vendor
+  evidence_type: prescription
+  log_visibility: partial
   min_source_level: N2
-  status: em_calibracao
+  status: calibrating
 ---
 
 # Reaproveita o que já funcionou
@@ -74,7 +74,7 @@ O que decide no log:
 4. **Paga o custo?** Sim: é a ponte entre o uso e o degrau seguinte, e o sinal mais direto para a trilha do BEP.
 5. **Camada:** `principio`.
 6. **Prova observável:** a declaração, a falta de evento `skill` ou menção a modelo, e o fim do assunto.
-7. **Caso no gabarito:** construídos acima; gabarito de pessoas `A_CONFIRMAR` (fase 1).
+7. **Caso no gabarito:** construídos acima; gabarito de pessoas `TO_CONFIRM` (fase 1).
 
 ## Para o desenho
 

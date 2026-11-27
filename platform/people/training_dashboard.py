@@ -4,8 +4,8 @@ button and neutral tokens.
 
 - `dados(tabelas, catalogo, config, mes_ref)` returns the `painel-capacitacao/1`, only with what the company tables
   have (`aggregates.py`, from one or more months: the trend and the fronts' Δ read the month from 3 months before and
-  the fronts' months). It brings the top (three sentences assembled here, in PT and EN, from the `painel_empresa.*`
-  texts of `texts/<idioma>.json`; without `en.json`, EN falls back to PT), the fixed band, views V1 to V6 (V7 belongs
+  the fronts' months). It brings the top (three sentences assembled here, in PT and EN, from the `training_dashboard.*`
+  texts of `texts/<language>.json`; a key missing in `en.json` falls back to PT), the fixed band, views V1 to V6 (V7 belongs
   to 3e), the footer and the two largest gaps. Each view is a ready table: labels, cells with the text and the color
   intensity (on the practice, never on the team), notes;
 - `gravar(dados, destino)` replaces the single `<script type="application/json" id="bep-painel">` block of the
@@ -69,7 +69,7 @@ FLOOR = ("pessoa-protege-dado-sensivel", "pessoa-ve-antes-de-mandar-agir")
 
 
 DASHBOARD_LANGUAGES = ("pt", "en")  # the page's PT | EN button
-PREFIX = "painel_empresa."
+PREFIX = "training_dashboard."
 TEN = 10
 
 
@@ -80,9 +80,9 @@ def L(pt: str, en: str) -> dict:
 
 
 def T(key: str, **values) -> dict:
-    """The `painel_empresa.<chave>` text from `texts/<idioma>.json` (phase 7 review: nothing loose in the source), in
-    the dashboard's two languages. A value that is `{pt, en}` goes in each side's language. While `en.json` does not
-    exist, or lacks the key, `en` falls back to Portuguese (`texts.py`)."""
+    """The `training_dashboard.<key>` text from `texts/<language>.json` (phase 7 review: nothing loose in the source),
+    in the dashboard's two languages. A value that is `{pt, en}` goes in each side's language. When `en.json` lacks the
+    key, `en` falls back to Portuguese (`texts.py`)."""
     out = {}
     for language in DASHBOARD_LANGUAGES:
         v = {k: (x[language] if isinstance(x, dict) else x) for k, x in values.items()}
@@ -96,25 +96,26 @@ def _dimension_name(d: str) -> dict:
     return {i: texts.section("dashboard", i)[f"dim_{d}"] for i in DASHBOARD_LANGUAGES}
 
 
-BAND = T("faixa")
-FOOTER = T("rodape")
-NO_3_AND_4 = T("sem_3_e_4", n3=3, n4=4, n2=2)
-SCALE = T("regua")
+BAND = T("band")
+FOOTER = T("footer")
+NO_3_AND_4 = T("without_3_and_4", n3=3, n4=4, n2=2)
+SCALE = T("scale")
 # next to the two largest gaps (V-2 of 7a in 3c: the list does not become a ranking of the bottom teams)
-GAPS_NOTE = T("lacunas_nota")
-COMPARISON = T("comparacao")
+GAPS_NOTE = T("gaps_note")
+COMPARISON = T("comparison")
 DIMENSION = {d: _dimension_name(d) for d in contract.DIMENSIONS}
-LEVEL_BAND = {"1": T("faixa_nivel.1", n=1), "2_ou_mais": T("faixa_nivel.2_ou_mais", n=2),
-               "sem_evidencia": T("faixa_nivel.sem_evidencia")}
-TREND = {k: T(f"tendencia.{k}") for k in ("subiu", "caiu", "estavel", "poucos_dados", "catalogo_diferente")}
-FOCUS_TYPE = {k: T(f"frente.tipo.{k}")
-               for k in ("workshop", "trilha", "champions", "desafio", "tempo_protegido", "acesso")}
-FOCUS_STATUS = {k: T(f"frente.situacao.{k}") for k in ("planejada", "em_andamento", "concluida", "cancelada")}
+LEVEL_BAND = {aggregates.ONE: T("level_band.1", n=1), aggregates.TWO_OR_MORE: T("level_band.2_or_more", n=2),
+               aggregates.NO_EVIDENCE: T("level_band.no_evidence")}
+# {stored value: text}; the text key is the stored value
+TRENDS = ("up", "down", "stable", "few_data", "catalog_changed")
+TREND = {k: T(f"trend.{k}") for k in TRENDS}
+FOCUS_TYPE = {k: T(f"focus.type.{k}") for k in aggregates.FOCUS_TYPES}
+FOCUS_STATUS = {k: T(f"focus.status.{k}") for k in aggregates.FOCUS_STATUSES}
 # every cell hidden for protection (S1-d of 7a in 3c): a single text, which states neither the reason nor a ceiling
-PROTECTED = T("protegida")
-CALIBRATING = T("em_calibracao")
-NO_DATA = T("sem_dados")
-DASH = T("traco")
+PROTECTED = T("protected")
+CALIBRATING = T("calibrating")
+NO_DATA = T("no_data")
+DASH = T("dash")
 
 
 def _text(v) -> dict:
@@ -126,12 +127,12 @@ def _people(band_text: str | None) -> dict:
     if band_text is None:
         return PROTECTED
     if band_text == "0":
-        return T("pessoas.nenhuma")
+        return T("people.none")
     if band_text == "<5":
-        return T("pessoas.ate", n=aggregates.K - 1)
+        return T("people.up_to", n=aggregates.K - 1)
     if "-" in band_text:
         a, b = band_text.split("-")
-        return T("pessoas.faixa", a=a, b=b)
+        return T("people.band", a=a, b=b)
     return _text(band_text)
 
 
@@ -147,12 +148,12 @@ def _intensity(rate: int | None) -> int | None:
 def _practice_cell(l: dict | None) -> dict:
     if l is None:
         return {"texto": NO_DATA, "intensidade": None}
-    if l["motivo_supressao"] == "em_calibracao":
+    if l["motivo_supressao"] == aggregates.CALIBRATING:
         return {"texto": CALIBRATING, "intensidade": None}
     if l["suprimida"]:
         return {"texto": PROTECTED, "intensidade": None}
     x = _out_of_10(l["taxa_pessoas"])
-    return {"texto": T("praticam", x=x, dez=TEN), "intensidade": _intensity(l["taxa_pessoas"])}
+    return {"texto": T("practicing", x=x, ten=TEN), "intensidade": _intensity(l["taxa_pessoas"])}
 
 
 def _cell(text: dict) -> dict:
@@ -161,9 +162,9 @@ def _cell(text: dict) -> dict:
 
 def _group_name(group: str, config: dict) -> dict:
     if group == aggregates.COMPANY:
-        return T("grupo.empresa")
+        return T("group.company")
     if group == aggregates.OTHER_TEAMS:
-        return T("grupo.outros")
+        return T("group.other_teams")
     name = (config.get("times") or {}).get(group)
     if isinstance(name, dict):
         return L(str(name.get("pt") or group), str(name.get("en") or name.get("pt") or group))
@@ -175,8 +176,8 @@ def _of_month(rows: list[dict], month: str) -> list[dict]:
 
 
 def _month_groups(coverage: list[dict]) -> list[str]:
-    """Company first; then the teams in alphabetical order and `outros_times` at the end (never a ranking)."""
-    teams = [l["grupo"] for l in coverage if l["recorte"] == "time"]
+    """Company first; then the teams in alphabetical order and `other_teams` at the end (never a ranking)."""
+    teams = [l["grupo"] for l in coverage if l["recorte"] == aggregates.TEAM]
     return [aggregates.COMPANY] + aggregates._group_order(teams)
 
 
@@ -185,28 +186,28 @@ def _index(rows: list[dict], *fields) -> dict:
 
 
 def trend(now: dict | None, before: dict | None) -> str:
-    """R8: both windows with a number, the same catalog and a difference of 10 points or more; otherwise `estavel`, or
-    `poucos_dados`."""
+    """R8: both windows with a number, the same catalog and a difference of 10 points or more; otherwise `stable`, or
+    `few_data`."""
     if not now or not before or now["suprimida"] or before["suprimida"]:
-        return "poucos_dados"
+        return "few_data"
     if now["versao_catalogo"] != before["versao_catalogo"] or aggregates.MIXED in (now["versao_catalogo"],
                                                                                   before["versao_catalogo"]):
-        return "catalogo_diferente"
+        return "catalog_changed"
     d = now["taxa_pessoas"] - before["taxa_pessoas"]
-    return "estavel" if abs(d) < TREND_POINTS else "subiu" if d > 0 else "caiu"
+    return "stable" if abs(d) < TREND_POINTS else "up" if d > 0 else "down"
 
 
 def _headline_strong_weak(practice_month: list[dict]) -> dict:
-    dims = [l for l in practice_month if l["recorte"] == aggregates.COMPANY and l["item_tipo"] == "dimensao"
+    dims = [l for l in practice_month if l["recorte"] == aggregates.COMPANY and l["item_tipo"] == aggregates.DIMENSION
             and not l["suprimida"]]
     if len(dims) < 2:
-        return T("topo.sem_duas_dimensoes")
+        return T("headline.without_two_dimensions")
     order = contract.DIMENSIONS.index
     strong = max(dims, key=lambda l: (l["taxa_pessoas"], -order(l["item"])))
     weak = min(dims, key=lambda l: (l["taxa_pessoas"], order(l["item"])))
     f, w = DIMENSION[strong["item"]], DIMENSION[weak["item"]]
     x, y = _out_of_10(strong["taxa_pessoas"]), _out_of_10(weak["taxa_pessoas"])
-    return T("topo.forte_fraco", forte=f, fraco=w, x=x, y=y, dez=TEN)
+    return T("headline.strong_weak", strong=f, weak=w, x=x, y=y, ten=TEN)
 
 
 def _band_ceiling(band_text: str | None) -> int | None:
@@ -225,39 +226,39 @@ def _locks(coverage_month: list[dict], config: dict) -> list[tuple[str, int, int
     for l in coverage_month:
         n = program.get(l["grupo"])
         ceiling = _band_ceiling(l["pessoas_observadas"])
-        if l["recorte"] == "time" and isinstance(n, int) and n > 0 and ceiling is not None and 2 * ceiling < n:
+        if l["recorte"] == aggregates.TEAM and isinstance(n, int) and n > 0 and ceiling is not None and 2 * ceiling < n:
             out.append((l["grupo"], ceiling, n))
     return sorted(out, key=lambda t: (t[1] / t[2], t[0]))
 
 
 def _headline_lock(coverage_month: list[dict], config: dict) -> dict:
     if not config.get("pessoas_no_programa"):
-        return T("topo.sem_programa")
+        return T("headline.no_program")
     locks = _locks(coverage_month, config)
     if not locks:
-        return T("topo.sem_trava")
-    return T("topo.trava", time=_group_name(locks[0][0], config))
+        return T("headline.no_lock")
+    return T("headline.lock", team=_group_name(locks[0][0], config))
 
 
 def _gaps(practice_month: list[dict]) -> list[dict]:
-    """The team × dimension cells with a number, from the lowest practice to the highest (without `outros_times`)."""
+    """The team × dimension cells with a number, from the lowest practice to the highest (without `other_teams`)."""
     order = contract.DIMENSIONS.index
-    cells = [l for l in practice_month if l["recorte"] == "time" and l["grupo"] != aggregates.OTHER_TEAMS
-            and l["item_tipo"] == "dimensao" and not l["suprimida"]]
+    cells = [l for l in practice_month if l["recorte"] == aggregates.TEAM and l["grupo"] != aggregates.OTHER_TEAMS
+            and l["item_tipo"] == aggregates.DIMENSION and not l["suprimida"]]
     return sorted(cells, key=lambda l: (l["taxa_pessoas"], order(l["item"]), l["grupo"]))
 
 
 def _headline_suggestion(gaps: list[dict], config: dict) -> dict:
     if not gaps:
-        return T("topo.sem_lacuna")
+        return T("headline.no_gap")
     l = gaps[0]
     name, dim = _group_name(l["grupo"], config), DIMENSION[l["item"]]
     focus_item = (config.get("frentes_sugeridas") or {}).get(l["item"])
     if isinstance(focus_item, dict) and focus_item.get("pt"):
         f = L(str(focus_item["pt"]), str(focus_item.get("en") or focus_item["pt"]))
     else:
-        f = T("topo.frente_de", dim=dim)
-    return T("topo.sugestao", frente=f, time=name, dim=dim)
+        f = T("headline.focus_of", dim=dim)
+    return T("headline.suggestion", focus=f, team=name, dim=dim)
 
 
 def _view(id_: str, title: dict, question: dict, columns: list[dict], rows: list[dict],
@@ -271,7 +272,7 @@ def _row(label: dict, cells: list[dict], highlight: bool = False) -> dict:
 
 
 def _points(v) -> dict:
-    return DASH if v is None else T("pontos", v=v)
+    return DASH if v is None else T("points", v=v)
 
 
 def _v1(coverage_month, groups, config) -> dict:
@@ -288,23 +289,23 @@ def _v1(coverage_month, groups, config) -> dict:
             _cell(_points(l["nao_confiaveis"])), _cell(_text(l["fontes"] or "—")),
             _cell(_points(l["conduzidas"]))]))
         if l["pessoas_observadas"] == "<5" and g != aggregates.COMPANY:
-            notes.append(T("v1.nota_poucas", time=_group_name(g, config)))
+            notes.append(T("v1.note_few", team=_group_name(g, config)))
         if l["nao_confiaveis"] is not None and 3 * l["nao_confiaveis"] > 100:
-            notes.append(T("v1.nota_nao_confiaveis", time=_group_name(g, config)))
+            notes.append(T("v1.note_unreliable", team=_group_name(g, config)))
     empresa = idx.get((aggregates.COMPANY,))
     if empresa and not empresa["suprimida"]:
-        notes.insert(0, T("v1.nota_cadastro", n=_people(empresa["pessoas_no_cadastro"])))
-    return _view("v1", T("v1.titulo"), T("v1.pergunta"),
-                  [T(f"v1.col.{c}") for c in ("observadas", "julgadas", "nao_confiaveis", "fontes", "conduzidas")],
+        notes.insert(0, T("v1.note_roster", n=_people(empresa["pessoas_no_cadastro"])))
+    return _view("v1", T("v1.title"), T("v1.question"),
+                  [T(f"v1.col.{c}") for c in ("observed", "judged", "unreliable", "sources", "guided")],
                   rows, notes)
 
 
 def _v2(practice_month, groups, config) -> dict:
-    idx = _index([l for l in practice_month if l["item_tipo"] == "dimensao"], "grupo", "item")
+    idx = _index([l for l in practice_month if l["item_tipo"] == aggregates.DIMENSION], "grupo", "item")
     rows = [_row(_group_name(g, config), [_practice_cell(idx.get((g, d))) for d in contract.DIMENSIONS])
               for g in groups]
-    return _view("v2", T("v2.titulo"), T("v2.pergunta"), [DIMENSION[d] for d in contract.DIMENSIONS], rows,
-                  [T("v2.nota")])
+    return _view("v2", T("v2.title"), T("v2.question"), [DIMENSION[d] for d in contract.DIMENSIONS], rows,
+                  [T("v2.note")])
 
 
 def _v3(practice_month, practice_before, catalog) -> dict:
@@ -313,7 +314,7 @@ def _v3(practice_month, practice_before, catalog) -> dict:
     order = contract.DIMENSIONS.index
     rows, floor_without_number = [], []
     for c in sorted(catalog, key=lambda c: (order(c["dimension"]), c["expected_level"], c["name"])):
-        l = now.get(("comportamento", c["name"]))
+        l = now.get((aggregates.BEHAVIOR, c["name"]))
         title = L(c["title_pt"], c.get("title_en") or c["title_pt"])
         with_number = l is not None and not l["suprimida"]
         if c["name"] in FLOOR and not with_number:
@@ -321,15 +322,15 @@ def _v3(practice_month, practice_before, catalog) -> dict:
         rows.append(_row(title, [
             _cell(DIMENSION[c["dimension"]]), _cell(_text(c["expected_level"])), _practice_cell(l),
             _cell(_people(l["pessoas_elegiveis"]) if with_number else DASH),
-            _cell(TREND[trend(l, before.get(("comportamento", c["name"])))] if with_number else DASH),
-            _cell(T("v3.medido") if c["status"] == "medido" else CALIBRATING)],
+            _cell(TREND[trend(l, before.get((aggregates.BEHAVIOR, c["name"])))] if with_number else DASH),
+            _cell(T("v3.measured") if c["status"] == "measured" else CALIBRATING)],
             highlight=c["name"] in FLOOR))
-    notes = [T("v3.nota_ordem")]
+    notes = [T("v3.note_order")]
     if floor_without_number:
-        notes.append(T("v3.nota_piso"))
-    return _view("v3", T("v3.titulo"), T("v3.pergunta"),
-                  [T(f"v3.col.{c}") for c in ("dimensao", "nivel_esperado", "praticam", "elegiveis", "tendencia",
-                                              "estado")], rows, notes)
+        notes.append(T("v3.note_floor"))
+    return _view("v3", T("v3.title"), T("v3.question"),
+                  [T(f"v3.col.{c}") for c in ("dimension", "expected_level", "practicing", "eligible", "trend",
+                                              "status")], rows, notes)
 
 
 def _v4(level_month, groups, config) -> dict:
@@ -342,11 +343,11 @@ def _v4(level_month, groups, config) -> dict:
             cells.append(_cell(PROTECTED if l is None or l["suprimida"] else _people(l["pessoas"])))
         l = idx.get((g, "1"))
         mov = None if l is None else l["movimento_trimestre"]
-        cells.append(_cell(T("v4.poucas_reavaliacoes") if mov is None else _points(mov)))
+        cells.append(_cell(T("v4.few_reassessments") if mov is None else _points(mov)))
         rows.append(_row(_group_name(g, config), cells))
-    return _view("v4", T("v4.titulo"), T("v4.pergunta"),
+    return _view("v4", T("v4.title"), T("v4.question"),
                   [LEVEL_BAND[f] for f in aggregates.LEVEL_BANDS]
-                  + [T("v4.col.subiram", de=1, para=2, meses=3)],
+                  + [T("v4.col.moved_up", from_level=1, to_level=2, months=3)],
                   rows, [NO_3_AND_4, SCALE])
 
 
@@ -363,10 +364,10 @@ def _v5(coverage_month, groups, config) -> dict:
         n = program.get(g)
         rows.append(_row(_group_name(g, config), [
             _cell(obs), _cell(_text(n) if isinstance(n, int) else DASH),
-            _cell(T("v5.acesso") if g in locks else DASH)]))
-    return _view("v5", T("v5.titulo"), T("v5.pergunta"),
-                  [T("v5.col.observadas"), T("v5.col.programa"), T("v5.col.trava")], rows,
-                  [T("v5.nota_razao"), T("v5.nota_projetos")])
+            _cell(T("v5.access") if g in locks else DASH)]))
+    return _view("v5", T("v5.title"), T("v5.question"),
+                  [T("v5.col.observed"), T("v5.col.program"), T("v5.col.lock")], rows,
+                  [T("v5.note_ratio"), T("v5.note_projects")])
 
 
 def _month_of(day: date) -> date:
@@ -375,8 +376,8 @@ def _month_of(day: date) -> date:
 
 def _delta(practice: list[dict], group: str, item_type: str, item: str, before: date, after: date) -> int | None:
     idx = _index(practice, "recorte", "grupo", "item_tipo", "item", "mes_ref")
-    a = idx.get(("time", group, item_type, item, before.isoformat()))
-    d = idx.get(("time", group, item_type, item, after.isoformat()))
+    a = idx.get((aggregates.TEAM, group, item_type, item, before.isoformat()))
+    d = idx.get((aggregates.TEAM, group, item_type, item, after.isoformat()))
     if not a or not d or a["suprimida"] or d["suprimida"] or a["versao_catalogo"] != d["versao_catalogo"] \
             or a["versao_catalogo"] == aggregates.MIXED:
         return None
@@ -400,25 +401,25 @@ def _signed(d: int) -> str:
 def _focus_with_delta(focus: list[dict], practice: list[dict], month: date) -> list[dict]:
     """Each `company_training_focus` row with the target team's Δ and the average Δ of the comparison teams (the visible
     ones without the front, with a number in both windows). Computed here, never in the page."""
-    teams = sorted({l["grupo"] for l in practice if l["recorte"] == "time" and l["grupo"] != aggregates.OTHER_TEAMS})
+    teams = sorted({l["grupo"] for l in practice if l["recorte"] == aggregates.TEAM and l["grupo"] != aggregates.OTHER_TEAMS})
     targets: dict = {}
     for f in focus:
         targets.setdefault(f["frente_id"], set()).add(f["time_id"])
     out = []
     for f in focus:
         before, after = _focus_windows(f)
-        r = {**f, "delta": None, "delta_comparacao": None, "situacao_delta": "sem_alvo"}
-        if f["alvo_tipo"] != "nenhum":
+        r = {**f, "delta": None, "delta_comparacao": None, "situacao_delta": "no_target"}
+        if f["alvo_tipo"] != "none":
             if after > month:
-                r["situacao_delta"] = "janela_aberta"
+                r["situacao_delta"] = "window_open"
             else:
                 r["delta"] = _delta(practice, f["time_id"], f["alvo_tipo"], f["alvo"], before, after)
                 others = [d for t in teams if t not in targets[f["frente_id"]]
                           for d in [_delta(practice, t, f["alvo_tipo"], f["alvo"], before, after)] if d is not None]
                 if others:
                     r["delta_comparacao"] = round(sum(others) / len(others))
-                r["situacao_delta"] = "sem_dados" if r["delta"] is None else \
-                    "com_comparacao" if others else "sem_comparacao"
+                r["situacao_delta"] = "no_data" if r["delta"] is None else \
+                    "with_comparison" if others else "no_comparison"
         out.append(r)
     return out
 
@@ -427,28 +428,31 @@ def _v6(focus_delta: list[dict], catalog, config) -> dict:
     titles = {c["name"]: L(c["title_pt"], c.get("title_en") or c["title_pt"]) for c in catalog}
     rows = []
     for f in sorted(focus_delta, key=lambda f: (str(f["inicio"]), f["frente_id"], f["time_id"])):
-        target = DIMENSION.get(f["alvo"]) if f["alvo_tipo"] == "dimensao" else titles.get(f["alvo"], DASH)
-        delta = {"sem_alvo": DASH, "janela_aberta": T("v6.janela_aberta"),
-                 "sem_dados": NO_DATA}.get(f["situacao_delta"])
+        target = DIMENSION.get(f["alvo"]) if f["alvo_tipo"] == aggregates.DIMENSION else titles.get(f["alvo"], DASH)
+        delta = {"no_target": DASH, "window_open": T("v6.window_open"),
+                 "no_data": NO_DATA}.get(f["situacao_delta"])
         if delta is None:
-            delta = T("v6.pontos", d=_signed(f["delta"]))
-        comp = DASH if f["situacao_delta"] in ("sem_alvo", "janela_aberta", "sem_dados") else \
-            T("v6.sem_comparacao") if f["delta_comparacao"] is None else \
-            T("v6.pontos", d=_signed(f["delta_comparacao"]))
+            delta = T("v6.points", d=_signed(f["delta"]))
+        comp = DASH if f["situacao_delta"] in ("no_target", "window_open", "no_data") else \
+            T("v6.no_comparison") if f["delta_comparacao"] is None else \
+            T("v6.points", d=_signed(f["delta_comparacao"]))
         rows.append(_row(_text(f["frente_id"]), [
             _cell(FOCUS_TYPE[f["tipo"]]), _cell(target or DASH), _cell(_group_name(f["time_id"], config)),
             _cell(_text(f"{str(f['inicio'])[:10]} → {str(f['fim'])[:10]}")),
             _cell(FOCUS_STATUS[f["situacao"]]), _cell(delta), _cell(comp)]))
-    return _view("v6", T("v6.titulo"), T("v6.pergunta"),
-                  [T(f"v6.col.{c}") for c in ("tipo", "alvo", "time", "datas", "situacao", "delta_time",
-                                              "delta_outros")], rows, [COMPARISON])
+    return _view("v6", T("v6.title"), T("v6.question"),
+                  [T(f"v6.col.{c}") for c in ("type", "target", "team", "dates", "status", "team_delta",
+                                              "other_teams_delta")], rows, [COMPARISON])
 
 
 # the funnel (D107): the stages of `projeto_funil` (`plataforma/tabelas/funil.py`, written anew here, D-P23)
-FUNNEL_STEP = {e: T(f"funil.etapa.{e}") for e in ("contou_uma_dor", "abriu_projeto", "entender", "sabatina",
-                                                  "planejar", "construir", "validar", "publicar", "concluido")}
-FUNNEL_BAND = T("funil.faixa")
-REGISTRY_NOTE = T("funil.registro_nota")
+# {the stage value of the BEP's table: text}; the skill-named stages (entender..publicar) keep the name in the key
+FUNNEL_STEP = {e: T(f"funnel.step.{t}") for e, t in (
+    ("contou_uma_dor", "told_a_pain"), ("abriu_projeto", "opened_project"), ("entender", "entender"),
+    ("sabatina", "sabatina"), ("planejar", "planejar"), ("construir", "construir"), ("validar", "validar"),
+    ("publicar", "publicar"), ("concluido", "done"))}
+FUNNEL_BAND = T("funnel.band")
+REGISTRY_NOTE = T("funnel.registry_note")
 MIN_SESSIONS = 20  # below this, the first stage (in sessions) stays hidden
 
 
@@ -459,10 +463,10 @@ def _funnel_of_month(rows: list[dict], end: date) -> list[dict]:
 
 def _funnel_label(month: str, rung: str) -> dict:
     if rung == "todos":
-        return T("funil.rotulo_todos", mes=month)
+        return T("funnel.label_all", month=month)
     if rung == "a_definir":
-        return T("funil.rotulo_a_definir", mes=month)
-    return T("funil.rotulo_degrau", mes=month, degrau=rung)
+        return T("funnel.label_tbd", month=month)
+    return T("funnel.label_rung", month=month, rung=rung)
 
 
 def _how_many(band_text: str | None) -> dict | None:
@@ -481,16 +485,16 @@ def _funnel_cell(l: dict | None, previous: dict | None) -> dict:
         n = _people(l["chegaram_faixa"])
     else:
         n = _text(l["chegaram"])
-    unit = T("funil.unidade." + (l["unidade"] if l["unidade"] in ("sessoes", "usuarios") else "outra"))
-    parts = [T("funil.chegaram", n=n, unidade=unit)]
+    unit = T("funnel.unit." + {"sessoes": "sessions", "usuarios": "users"}.get(l["unidade"], "other"))
+    parts = [T("funnel.reached", n=n, unit=unit)]
     # the ratio only with both cells visible, in the same unit (F2)
     if previous and not previous["suprimida"] and previous["unidade"] == l["unidade"] and previous["chegaram"] \
             and l["chegaram"] is not None:
-        parts.append(T("funil.razao", x=_out_of_10(100 * l["chegaram"] // previous["chegaram"]), dez=TEN))
-    for field in ("parados", "desistiram"):
+        parts.append(T("funnel.ratio", x=_out_of_10(100 * l["chegaram"] // previous["chegaram"]), ten=TEN))
+    for field, key in (("parados", "stalled"), ("desistiram", "gave_up")):
         q = _how_many(l.get(field))
         if q:
-            parts.append(T(f"funil.{field}", n=q))
+            parts.append(T(f"funnel.{key}", n=q))
     return _cell(_join(parts))
 
 
@@ -502,7 +506,7 @@ def _brl(cents: int) -> dict:
     """The value with each language's separator (pt with a dot for thousands and a comma for cents)."""
     whole, remainder = divmod(int(cents), 100)
     pt, en = f"{whole:,}".replace(",", ".") + f",{remainder:02d}", f"{whole:,}.{remainder:02d}"
-    return T("funil.reais", valor=L(pt, en))
+    return T("funnel.brl", value=L(pt, en))
 
 
 def _time_cell(l: dict | None) -> dict:
@@ -515,7 +519,7 @@ def _time_cell(l: dict | None) -> dict:
         return _cell(DASH)
     parts = []
     if days is not None:
-        parts.append(T("funil.dia", n=days))
+        parts.append(T("funnel.day", n=days))
     if cost is not None:
         parts.append(_brl(cost))
     return _cell(_join(parts))
@@ -541,21 +545,21 @@ def _funnel_views(funnel_month: list[dict], stalled_days: int | None) -> list[di
         if rung != "todos":
             timing.append(_row(_funnel_label(month, rung), [_time_cell(idx.get((month, rung, e)))
                                                               for e in steps[1:]]))
-    stalled = T("funil.parado_dias", n=stalled_days) if stalled_days else T("funil.parado")
+    stalled = T("funnel.stalled_days", n=stalled_days) if stalled_days else T("funnel.stalled_one")
     k = aggregates.K
-    notes = [T("funil.nota_donos", k=k), T("funil.nota_chegar"), stalled, T("funil.nota_parados", k=k),
-             T("funil.nota_desistiu")]
+    notes = [T("funnel.note_owners", k=k), T("funnel.note_reach"), stalled, T("funnel.note_stalled", k=k),
+             T("funnel.note_gave_up")]
     if sessions:
-        notes.append(T("funil.nota_sessoes", n=MIN_SESSIONS))
+        notes.append(T("funnel.note_sessions", n=MIN_SESSIONS))
     if any(l["etapa"] == "contou_uma_dor" and l["fonte"] == "sem_dado" for l in funnel_month):
-        notes.append(T("funil.nota_sem_dado"))
+        notes.append(T("funnel.note_no_data"))
     notes.append(REGISTRY_NOTE)
     return [
-        _view("funil", T("funil.titulo"), T("funil.pergunta"),
+        _view("funil", T("funnel.title"), T("funnel.question"),
                [FUNNEL_STEP[e] for e in steps], rows, notes, band=FUNNEL_BAND),
-        _view("funil_tempo", T("funil_tempo.titulo"), T("funil_tempo.pergunta"),
+        _view("funil_tempo", T("funnel_time.title"), T("funnel_time.question"),
                [FUNNEL_STEP[e] for e in steps[1:]], timing,
-               [T("funil_tempo.nota", k=k), REGISTRY_NOTE], band=FUNNEL_BAND),
+               [T("funnel_time.note", k=k), REGISTRY_NOTE], band=FUNNEL_BAND),
     ]
 
 
@@ -581,12 +585,12 @@ def build(tabelas: dict[str, list[dict]], catalog: list[dict], config: dict | No
         "versao_catalogo": versions[0] if len(versions) == 1 else None,
         "atualizado_em": written[-1] if written else None,
         "empresa": str(config["empresa"]) if config.get("empresa") else None,
-        "titulo": T("titulo"),
+        "titulo": T("title"),
         "topo": [_headline_strong_weak(practice_month), _headline_lock(coverage_month, config),
                  _headline_suggestion(gaps, config)],
         "faixa": BAND,
-        "lacunas": [T("lacuna", time=_group_name(l["grupo"], config), dim=DIMENSION[l["item"]],
-                      x=_out_of_10(l["taxa_pessoas"]), dez=TEN) for l in gaps[:2]],
+        "lacunas": [T("gap", team=_group_name(l["grupo"], config), dim=DIMENSION[l["item"]],
+                      x=_out_of_10(l["taxa_pessoas"]), ten=TEN) for l in gaps[:2]],
         "lacunas_nota": GAPS_NOTE,
         "vistas": [_v1(coverage_month, groups, config), _v2(practice_month, groups, config),
                    _v3(practice_month, practice_before, catalog), _v4(level_month, groups, config),
@@ -630,15 +634,15 @@ def monthly_report(d: dict) -> str:
     def tx(key: str, **values) -> str:
         return texts.text(PREFIX + key, "pt", **values)
 
-    out += ["", f"> {d['faixa']['pt']}", "", f"## {tx('relatorio.lacunas')}", "", d["lacunas_nota"]["pt"], ""]
-    out += [f"- {l['pt']}" for l in d["lacunas"]] or [f"- {tx('relatorio.sem_lacuna')}"]
+    out += ["", f"> {d['faixa']['pt']}", "", f"## {tx('report.gaps')}", "", d["lacunas_nota"]["pt"], ""]
+    out += [f"- {l['pt']}" for l in d["lacunas"]] or [f"- {tx('report.no_gap')}"]
     v6 = next(v for v in d["vistas"] if v["id"] == "v6")
     if v6["linhas"]:
-        out += ["", f"## {tx('relatorio.frentes')}", ""]
+        out += ["", f"## {tx('report.focus')}", ""]
         for l in v6["linhas"]:
             c = [x["texto"]["pt"] for x in l["celulas"]]
-            out.append("- " + tx("relatorio.frente", frente=l["rotulo"]["pt"], tipo=c[0], alvo=c[1], time=c[2],
-                                   situacao=c[4], delta=c[5], comparacao=c[6]))
+            out.append("- " + tx("report.focus_item", focus=l["rotulo"]["pt"], type=c[0], target=c[1], team=c[2],
+                                   status=c[4], delta=c[5], comparison=c[6]))
         out.append(f"- {COMPARISON['pt']}")
     out += ["", "---", "", d["rodape"]["pt"]]
     return "\n".join(out) + "\n"
