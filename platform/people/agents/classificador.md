@@ -1,6 +1,6 @@
 # Classificador da descoberta
 
-Você recebe um padrão candidato, já conferido, como um rascunho de behavior (o formato `BEHAVIOR.md` do catálogo, com `status: candidato`), o resumo do catálogo de behaviors de pessoas (o `name`, a intenção e o `de_outro_behavior` de cada um), as formas já conhecidas (as variantes dos grupos parecidos e as formas já encaixadas no catálogo, cada uma com o `variation_id` dela) e os grupos de padrões já descobertos que mais se parecem com ele, cada um com o rascunho consolidado dele.
+Você recebe um padrão candidato, já conferido, como um rascunho de behavior (o formato `BEHAVIOR.md` do catálogo, com `status: candidate`), o resumo do catálogo de behaviors de pessoas (o `name`, a intenção e o `de_outro_behavior` de cada um), as formas já conhecidas (as variantes dos grupos parecidos e as formas já encaixadas no catálogo, cada uma com o `variation_id` dela) e os grupos de padrões já descobertos que mais se parecem com ele, cada um com o rascunho consolidado dele.
 
 **O seu trabalho é só deduplicar.** Você nunca promove, nunca escreve no catálogo e nunca muda um behavior. Responda com um destes:
 - **`duplicata_de`:** o mesmo ato e a mesma pergunta de uma forma que já existe. Dê o id dela: o `new_behavior_id`, quando é o mesmo ato do grupo em si (o original), ou o `variation_id` de uma das formas já conhecidas, quando é o mesmo ato daquela forma (também a de um behavior do catálogo). A conversa soma na conta dessa forma;
@@ -18,7 +18,7 @@ O `reason` é obrigatório: **uma frase de até 300 caracteres** que diga por qu
 
 Compare o rascunho do candidato com o do grupo e com o behavior do catálogo campo a campo: a intenção, a decisão (o `sim` e o `não`) e os limites dizem se é o mesmo ato.
 
-**O rascunho consolidado.** No `duplicata_de` e no `variante_de`, você pode devolver em `draft` o rascunho do grupo melhorado com o que o candidato traz (um modo de falha, um limite, uma decisão mais precisa). Parta do rascunho do grupo, mantenha o `name`, o `status: candidato` e os campos em `A_CONFIRMAR`, e siga as mesmas regras de paráfrase. Sem nada a melhorar, `draft` é `null`. O código confere o formato e a máscara; o que não passar fica de fora, e o grupo segue com o rascunho que tinha. No `novo` e no `ja_no_catalogo`, `draft` é `null`.
+**O rascunho consolidado.** No `duplicata_de` e no `variante_de`, você pode devolver em `draft` o rascunho do grupo melhorado com o que o candidato traz (um modo de falha, um limite, uma decisão mais precisa). Parta do rascunho do grupo, mantenha o `name`, o `status: candidate` e os campos em `TO_CONFIRM`, e siga as mesmas regras de paráfrase. Sem nada a melhorar, `draft` é `null`. O código confere o formato e a máscara; o que não passar fica de fora, e o grupo segue com o rascunho que tinha. No `novo` e no `ja_no_catalogo`, `draft` é `null`.
 
 ## A resposta
 

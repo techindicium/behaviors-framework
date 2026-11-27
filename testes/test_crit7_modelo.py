@@ -71,7 +71,7 @@ class AdaptadoresLevamOUso(unittest.TestCase):
         self.addCleanup(p.stop)
 
     def test_anthropic_cortada_e_recusada_levam_o_uso_e_o_motivo(self):
-        for parada, motivo in (("max_tokens", "cortada"), ("refusal", "recusada")):
+        for parada, motivo in (("max_tokens", "truncated"), ("refusal", "refused")):
             with self.subTest(parada=parada):
                 a = modelo_anthropic.Adapter({"model": tj.MODELO},
                                                send_http=lambda u, c, b, p=parada: (200, resposta_anthropic(p)))
@@ -84,7 +84,7 @@ class AdaptadoresLevamOUso(unittest.TestCase):
                 self.assertNotIn(tj.TOKEN, str(e.exception))
 
     def test_databricks_corte_e_filtro_levam_o_uso_e_o_motivo(self):
-        for fim, motivo in (("length", "cortada"), ("content_filter", "recusada")):
+        for fim, motivo in (("length", "truncated"), ("content_filter", "refused")):
             with self.subTest(fim=fim):
                 a = modelo_databricks.Adapter({"endpoint": ENDPOINT},
                                                 send_http=lambda u, c, b, f=fim: (200, resposta_databricks(f)))
@@ -108,7 +108,7 @@ class JulgarDossies(unittest.TestCase):
 
     def test_a_cortada_soma_o_uso_desconta_o_orcamento_e_conta_sem_fim(self):
         uso = {"model": tj.MODELO, "input_tokens": 1000, "output_tokens": 16000}
-        t = Transporte(erro=modelo_anthropic.ServiceError("cortada", uso, "cortada"))
+        t = Transporte(erro=modelo_anthropic.ServiceError("truncated", uso, "truncated"))
         r = modelo_mod.judge_dossiers([("a", "x"), ("b", "y")], modelo_mod.Model(t, tj.VARIAVEL), lambda _t: [],
                                       1, "s", read=lambda _c: "pedido")
         self.assertEqual(t.chamadas, 1)  # a segunda ficou de fora: o orçamento já foi gasto
@@ -129,8 +129,8 @@ class JulgarDossies(unittest.TestCase):
     def test_a_conferencia_do_juiz_recusa_a_lista_no_lugar_do_texto(self):
         comp = {"name": "b-um", "modos_de_falha": [], "limites": []}
         eventos = [{"id": "e1", "ref": "e1", "texto": "uma fala"}]
-        oc = {"responsible": "pessoa", "verdict": ["na"], "ref": ["e1"], "act_ref": ["e1"], "clause": None,
-              "na_reason": ["lacuna"], "quotes": [{"ref": ["e1"], "literal_excerpt": "uma fala"}]}
+        oc = {"responsible": "person", "verdict": ["na"], "ref": ["e1"], "act_ref": ["e1"], "clause": None,
+              "na_reason": ["gap"], "quotes": [{"ref": ["e1"], "literal_excerpt": "uma fala"}]}
         erros = jp.validate_item({"behavior": "b-um", "finding": "a", "occurrences": [oc]}, comp, eventos)
         self.assertIn("b-um, ocorrência 1: ref fora da conversa", erros)
         self.assertIn("b-um, ocorrência 1: citação com ref fora da conversa", erros)
@@ -151,7 +151,7 @@ class JuizNoJob(Base):
         f = tj.FonteCompleta([sessao(i, p) for i, p in enumerate(CINCO)])
         return self.rodar(roster=Cadastro(*(pessoa(p) for p in CINCO)), sources=[f], config=config, **k)
 
-    def uso_do_mes(self, etapa="juiz"):
+    def uso_do_mes(self, etapa="judge"):
         arq = self.restrito / "custo" / "2026-11.json"
         if not arq.is_file():
             return None
@@ -172,10 +172,10 @@ class JuizNoJob(Base):
             return 200, resposta_anthropic("max_tokens")
         with mock.patch.object(modelo_anthropic, "_send_urllib", http):
             r = self.rodar_cinco({"model": tj.API})
-        self.assertEqual((r["judge"]["sem_fim"], r["judge"]["falhou"]), (5, 0))
+        self.assertEqual((r["judge"]["no_end"], r["judge"]["failed"]), (5, 0))
         self.assertEqual(r["judge"]["tokens"], 17000 * len(chamadas))
         self.assertEqual(self.uso_do_mes()["output_tokens"], 16000 * len(chamadas))
-        self.assertEqual({m["status"] for m in self.marcas()}, {"sem_fim"})
+        self.assertEqual({m["status"] for m in self.marcas()}, {"no_end"})
         antes = len(chamadas)
         with mock.patch.object(modelo_anthropic, "_send_urllib", http):
             r = self.rodar_cinco({"model": tj.API}, loaded_at="2026-11-30T10:00:00Z")
@@ -190,7 +190,7 @@ class JuizNoJob(Base):
         with mock.patch.object(modelo_anthropic, "_send_urllib", http):
             r = self.rodar_cinco({"model": {**tj.API, "judge_token_budget": 1}})
         self.assertEqual(len(chamadas), 1)
-        self.assertEqual((r["judge"]["sem_fim"], r["judge"]["fora_por_orcamento"]), (1, 4))
+        self.assertEqual((r["judge"]["no_end"], r["judge"]["over_budget"]), (1, 4))
 
     def test_a_lista_no_lugar_do_texto_e_recusada_e_o_uso_fica(self):
         class T(tj.Transporte):
@@ -201,7 +201,7 @@ class JuizNoJob(Base):
                 return {"text": json.dumps(j), "model": tj.MODELO, **tj.USO}
         t = T()
         r = self.rodar_cinco({"model": tj.API}, model=modelo_mod.Model(t, tj.VARIAVEL))
-        self.assertEqual((r["judge"]["errors"], r["judge"]["recusado"]), (0, 5))
+        self.assertEqual((r["judge"]["errors"], r["judge"]["rejected"]), (0, 5))
         self.assertEqual(r["judge"]["tokens"], 1100 * t.chamadas)
         self.assertEqual(self.uso_do_mes()["input_tokens"], 1000 * t.chamadas)
         antes = t.chamadas
@@ -241,17 +241,17 @@ class JuizNoJob(Base):
             t = tj.Transporte()
             r = self.rodar_cinco({"model": api}, model=modelo_mod.Model(t, tj.VARIAVEL),
                                  loaded_at=f"2026-11-29T1{i}:00:00Z")
-            andou.append(r["judge"]["consolidado"] + r["judge"]["maior_que_o_orcamento"])
+            andou.append(r["judge"]["consolidated"] + r["judge"]["larger_than_budget"])
             self.assertLessEqual(t.chamadas, 1)
         self.assertEqual(andou[:5], [1] * 5, "cada carga julga ou marca uma conversa nova; nenhuma volta paga")
         self.assertEqual(self.julgadas() + len(self.marcas()), 5)
-        maiores = [m for m in self.marcas() if m["status"] == "maior_que_o_orcamento"]
+        maiores = [m for m in self.marcas() if m["status"] == "larger_than_budget"]
         self.assertTrue(maiores)
         self.assertEqual({m["budget"] for m in maiores}, {1100})
         # com o orçamento maior (aqui, sem teto), as marcadas voltam e são julgadas
         r = self.rodar_cinco({"model": tj.API}, model=modelo_mod.Model(tj.Transporte(), tj.VARIAVEL),
                              loaded_at="2026-11-29T20:00:00Z")
-        self.assertEqual(r["judge"]["consolidado"], len(maiores))
+        self.assertEqual(r["judge"]["consolidated"], len(maiores))
         self.assertEqual(self.julgadas(), 5)
 
 
@@ -288,7 +288,7 @@ class DescobertaNoJob(BaseDaDescoberta):
 
     def total(self):
         arq = self.restrito / "custo" / "2026-11.json"
-        return json.loads(arq.read_bytes())["usage"].get("descoberta|modelo-ficticio") if arq.is_file() else None
+        return json.loads(arq.read_bytes())["usage"].get("discovery|modelo-ficticio") if arq.is_file() else None
 
     def test_o_passo_que_falha_nao_perde_o_uso_dos_anteriores(self):
         with mock.patch.object(d, "prepare_classifier", mock.Mock(side_effect=RuntimeError("de teste"))):
@@ -299,13 +299,13 @@ class DescobertaNoJob(BaseDaDescoberta):
 
     def test_o_orcamento_vale_pela_carga_e_a_rodada_segue_sem_pagar_de_novo(self):
         r = self.rodar(model=self.modelo(), config={"discovery_token_budget": 150})
-        self.assertTrue(r["discovery"]["step"].startswith("orcamento "), r["discovery"])
+        self.assertTrue(r["discovery"]["step"].startswith("budget "), r["discovery"])
         primeira = list(self.enviados)
         self.assertLessEqual(110 * len(primeira), 150 + 110)
         self.assertEqual(self.total()["input_tokens"], 100 * len(primeira))
         self.enviados.clear()
         r = self.rodar(model=self.modelo(), loaded_at="2026-11-30T10:00:00Z")
-        self.assertEqual(r["discovery"]["step"], "consolidada")
+        self.assertEqual(r["discovery"]["step"], "consolidated")
         self.assertFalse(set(primeira) & set(self.enviados), "o pedido que já tem resposta não é pago de novo")
 
     def test_o_orcamento_vem_do_arquivo_do_modelo(self):

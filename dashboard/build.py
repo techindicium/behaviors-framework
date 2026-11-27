@@ -190,7 +190,7 @@ def _catalog() -> list[dict]:
     for l in rows:
         l = dict(l)
         measured = l["behavior"] not in IN_CALIBRATION
-        l["measurement_status"], l["gold_set"] = ("medido", "nao_validado") if measured else ("em_calibracao", None)
+        l["measurement_status"], l["answer_key"] = ("measured", "not_validated") if measured else ("calibrating", None)
         demo.append(l)
         old = dict(l)
         old["catalog_version"] = OLD_VERSION
@@ -214,7 +214,7 @@ def _protected(group: str, item: str, i: int) -> bool:
     """The demo's suppression: the small team's cell and the one suppressed with it (in outros_times), with no number."""
     if item == "pessoa-protege-dado-sensivel" and group in ("time-ficticio-3", "outros_times"):
         return True
-    return item == "responder" and i >= 9 and group in ("time-ficticio-3", "outros_times")
+    return item == "own" and i >= 9 and group in ("time-ficticio-3", "outros_times")
 
 
 def _practice(cat: list[dict]) -> list[dict]:
@@ -229,7 +229,7 @@ def _practice(cat: list[dict]) -> list[dict]:
                 rates[b] = max(5, min(97, int(BASE[b] + OFFSET[group] + 1.2 * i + _history(group, b, i)
                                               + 8 * _luck(group, b, i) - 4)))
             items = [("comportamento", b, rates[b], b in IN_CALIBRATION) for b in sorted(BASE)]
-            for d in ("delegar", "descrever", "verificar", "responder"):
+            for d in ("delegate", "describe", "verify", "own"):
                 measured_rates = [rates[b] for b in BASE if dimension.get(b) == d and b not in IN_CALIBRATION]
                 items.append(("dimensao", d, int(sum(measured_rates) / len(measured_rates)) if measured_rates else None,
                               not measured_rates))
@@ -238,7 +238,7 @@ def _practice(cat: list[dict]) -> list[dict]:
                 prot = _protected(group, item, i)
                 row = {"group_type": group_type, "group_code": group, "item_type": item_type, "item": item,
                        "month": end.isoformat(), "window_start": (end - timedelta(days=90)).isoformat(),
-                       "catalog_version": version, "measurement_status": "em_calibracao" if calibrating else "medido",
+                       "catalog_version": version, "measurement_status": "calibrating" if calibrating else "measured",
                        "eligible_people": None, "practicing_people": None, "practice_rate": None,
                        "capped_triggers": None, "capped_practiced": None, "guided": None,
                        "suppressed": calibrating or prot,
@@ -277,20 +277,20 @@ def _cost() -> list[dict]:
         month = end.replace(day=1).isoformat()
         suppressed = i == 0
         conversations = None if suppressed else 120 + 9 * i + int(30 * _luck("conv", i))
-        rows.append({"month": month, "stage": "coleta", "usage_origin": "contagem", "model": "nenhum",
+        rows.append({"month": month, "stage": "collection", "usage_origin": "count", "model": "none",
                      "people": "<5" if suppressed else "48", "conversations": conversations,
                      "input_tokens": None if suppressed else 0, "output_tokens": None if suppressed else 0,
                      "cache_read_tokens": None if suppressed else 0,
                      "cache_write_5m_tokens": None if suppressed else 0,
                      "cache_write_1h_tokens": None if suppressed else 0, "cost_usd": None, "late": False})
-        for stage, factor in (("juiz", 1.0), ("segunda_leitura", 0.35), ("descoberta", 0.25)):
+        for stage, factor in (("judge", 1.0), ("second_reading", 0.35), ("discovery", 0.25)):
             input_tokens = None if suppressed else int(conversations * 26000 * factor)
             output = None if suppressed else int(conversations * 1800 * factor)
             cache_read = None if suppressed else int(conversations * 12000 * factor)
             cache_write = None if suppressed else int(conversations * 1500 * factor)
             cost = None if suppressed else round(
                 (input_tokens * 3 + output * 15 + cache_read * 0.3 + cache_write * 3.75) / 1e6, 2)
-            rows.append({"month": month, "stage": stage, "usage_origin": "modelo", "model": "modelo-ficticio",
+            rows.append({"month": month, "stage": stage, "usage_origin": "model", "model": "modelo-ficticio",
                          "people": "<5" if suppressed else "48", "conversations": None,
                          "input_tokens": input_tokens, "output_tokens": output, "cache_read_tokens": cache_read,
                          "cache_write_5m_tokens": cache_write, "cache_write_1h_tokens": None if suppressed else 0,

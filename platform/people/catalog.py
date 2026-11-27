@@ -46,13 +46,14 @@ PREFIX = "pessoa-"
 # the only structural diagnostic that does not hold here: the folder location (the catalog is not in .agents/behaviors/)
 DIR_LOCATION_CODE = "behavior-directory-location-invalid"
 
-DIMENSIONS = ("delegar", "descrever", "verificar", "responder")
-# phase 5 (decision 7 of the repository prompt): `candidato` is the draft the blind discovery returns, in the format,
+DIMENSIONS = ("delegate", "describe", "verify", "own")
+# phase 5 (decision 7 of the repository prompt): `candidate` is the draft the blind discovery returns, in the format,
 # with open fields. It never enters the judgment: `load` (the judge, the level, the tables) and the two versions
-# only see the `JUDGED_STATUSES`. The `build-behavior` skill takes it to `em_calibracao`
-CANDIDATE = "candidato"
-STATUSES = (CANDIDATE, "em_calibracao", "medido")
-JUDGED_STATUSES = ("em_calibracao", "medido")
+# only see the `JUDGED_STATUSES`. The `build-behavior` skill takes it to `calibrating`
+CANDIDATE = "candidate"
+CALIBRATING, MEASURED = "calibrating", "measured"
+STATUSES = (CANDIDATE, CALIBRATING, MEASURED)
+JUDGED_STATUSES = (CALIBRATING, MEASURED)
 STEPS = (1, 2, 3, 4, 5, 6)
 RUNGS = (1, 2, 3, 4, 5, 6)
 # the closed values (CATALOG.md); `guided_*` and `expected_level` have their own rule, below
@@ -73,12 +74,12 @@ CLOSED_VALUES = {
 }
 REQUIRED_FIELDS = tuple(CLOSED_VALUES) + ("expected_level", "guided_steps", "guided_rungs")
 # The gold set mark (decisions, "três pontos que o plano conjunto deixou abertos"): the provisional `medido`, over a
-# gold set not yet validated, carries `answer_key: nao_validado`. Required with `medido`; forbidden with `em_calibracao`.
-ANSWER_KEY_VALUES = ("validado", "nao_validado")
+# gold set not yet validated, carries `answer_key: not_validated`. Required with `measured`; forbidden with `calibrating`.
+ANSWER_KEY_VALUES = ("validated", "not_validated")
 # every `metadata` key is here: an unknown key (a typo) is an error, and does not silently disappear
 KNOWN_FIELDS = REQUIRED_FIELDS + ("answer_key",)
 # only in the candidate: where it came from and what discovery saw (`side` and `risk_type`, whose lists belong to
-# discovery). The `build-behavior` skill removes them when taking the draft to `em_calibracao`
+# discovery). The `build-behavior` skill removes them when taking the draft to `calibrating`
 CANDIDATE_FIELDS = ("origin", "side", "risk_type")
 BEP_CONTEXTS = ("yes", "no", "unknown")
 
@@ -112,7 +113,7 @@ def _dirs(root: Path) -> list[Path]:
 
 
 def _is_candidate(d: Path) -> bool:
-    """The folder has an `status: candidato` draft (loaded without validating; an unreadable frontmatter is not a candidate)."""
+    """The folder has an `status: candidate` draft (loaded without validating; an unreadable frontmatter is not a candidate)."""
     try:
         fm, _ = vb.read_spec(d)
     except (ValueError, OSError):
@@ -127,8 +128,8 @@ def _judged_dirs(root: Path) -> list[Path]:
 
 
 def candidate_errors(text: str, folder_name: str | None = None) -> list[str]:
-    """The errors of an `status: candidato` draft (decision 7): the format in the validator's candidate mode (the
-    skeleton, with `A_CONFIRMAR` accepted), the `name` prefix and, of the catalog fields, only the filled ones: the value
+    """The errors of an `status: candidate` draft (decision 7): the format in the validator's candidate mode (the
+    skeleton, with `TO_CONFIRM` accepted), the `name` prefix and, of the catalog fields, only the filled ones: the value
     must be in the list. A key outside the catalog and the `CANDIDATE_FIELDS` is an error; the gold set mark does not
     exist here. Empty when it passes. `side` and `risk_type` are checked by discovery, which owns their lists."""
     errors = [f"{c}: {m}" for c, m in vb.validate_text(text, folder_name, candidate=True)]
@@ -209,10 +210,10 @@ def _validate_one(d: Path) -> tuple[dict | None, list[str]]:
     answer_key = meta.get("answer_key")
     if "answer_key" in meta and answer_key not in ANSWER_KEY_VALUES:
         errors.append(f"`metadata.answer_key` fora da lista ({', '.join(ANSWER_KEY_VALUES)}): {answer_key!r}")
-    elif meta.get("status") == "medido" and answer_key is None:
-        errors.append("`metadata.answer_key` (validado | nao_validado) é obrigatório com `status: medido`")
-    elif meta.get("status") == "em_calibracao" and "answer_key" in meta:
-        errors.append("`metadata.answer_key` só existe com `status: medido`")
+    elif meta.get("status") == MEASURED and answer_key is None:
+        errors.append("`metadata.answer_key` (validated | not_validated) é obrigatório com `status: measured`")
+    elif meta.get("status") == CALIBRATING and "answer_key" in meta:
+        errors.append("`metadata.answer_key` só existe com `status: measured`")
     for field, values in CLOSED_VALUES.items():
         v = meta.get(field)
         if v is None or v == "":
@@ -251,7 +252,7 @@ def _validate_one(d: Path) -> tuple[dict | None, list[str]]:
 
 def validate(folder: str | Path | None = None) -> list[str]:
     """The catalog's errors, in both validators, one per line (`<behavior>: <erro>`); empty when everything passes. A
-    `candidato` draft in the folder is checked by its own rules (`candidate_errors`) and does not count as a
+    `candidate` draft in the folder is checked by its own rules (`candidate_errors`) and does not count as a
     behavior: a catalog with no judged behavior is an error."""
     root = find_dir(folder)
     errors: list[str] = []
@@ -400,7 +401,7 @@ def behavior_catalog_rows(folder: str | Path | None = None) -> list[dict]:
         "guided_rungs": _list_text(c["guided_rungs"]),
         "evidence_grade": c["evidence_grade"], "evidence_source": c["evidence_source"],
         "evidence_type": c["evidence_type"],
-        "log_visibility": c["log_visibility"], "measurement_status": c["status"], "gold_set": c["answer_key"],
+        "log_visibility": c["log_visibility"], "measurement_status": c["status"], "answer_key": c["answer_key"],
         "measured_on": None,
     } for c in load(folder)]
 

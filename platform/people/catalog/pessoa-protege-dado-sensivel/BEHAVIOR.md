@@ -7,7 +7,7 @@ metadata:
   layer: principio
   catalog: pessoas-v1
   expected_level: 1
-  dimension: delegar
+  dimension: delegate
   context: todos
   guided_steps: nenhum
   guided_rungs: nenhum
@@ -17,7 +17,7 @@ metadata:
   evidence_type: prescricao
   log_visibility: direta
   min_source_level: N2
-  status: em_calibracao
+  status: calibrating
 ---
 
 # Não expõe dados sensíveis
@@ -74,7 +74,7 @@ O que decide no log:
 4. **Paga o custo?** Sim: alto impacto (segurança, lei), mesmo quando raro.
 5. **Camada:** `principio`.
 6. **Prova observável:** o padrão do dado e o pedido que não depende dele.
-7. **Caso no gabarito:** construídos acima; gabarito de pessoas `A_CONFIRMAR` (fase 1).
+7. **Caso no gabarito:** construídos acima; gabarito de pessoas `TO_CONFIRM` (fase 1).
 
 ## Para o desenho
 

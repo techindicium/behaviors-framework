@@ -4,20 +4,20 @@ description: "<quando o padrão se aplica e o que a pessoa faz, em uma ou duas f
 metadata:
   actor: pessoa
   scope: pessoa
-  layer: A_CONFIRMAR
+  layer: TO_CONFIRM
   catalog: pessoas-v1
-  expected_level: A_CONFIRMAR
-  dimension: A_CONFIRMAR
+  expected_level: TO_CONFIRM
+  dimension: TO_CONFIRM
   context: todos
-  guided_steps: A_CONFIRMAR
-  guided_rungs: A_CONFIRMAR
-  study_pillar: A_CONFIRMAR
-  evidence_grade: A_CONFIRMAR
-  evidence_source: A_CONFIRMAR
-  evidence_type: A_CONFIRMAR
-  log_visibility: A_CONFIRMAR
+  guided_steps: TO_CONFIRM
+  guided_rungs: TO_CONFIRM
+  study_pillar: TO_CONFIRM
+  evidence_grade: TO_CONFIRM
+  evidence_source: TO_CONFIRM
+  evidence_type: TO_CONFIRM
+  log_visibility: TO_CONFIRM
   min_source_level: N2
-  status: candidato
+  status: candidate
   origin: descoberta
   side: <boa_pratica | ma_pratica>
   risk_type: <um da lista do pedido>
@@ -46,4 +46,4 @@ O que decide no log:
 
 ## Calibração
 
-A_CONFIRMAR
+TO_CONFIRM

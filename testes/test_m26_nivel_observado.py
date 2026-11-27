@@ -26,7 +26,7 @@ SEGUNDA = date(2026, 10, 5)
 
 def cat(**estados) -> dict:
     """O catálogo real, com todos `medido`, salvo os que o caso troca."""
-    return {c["name"]: {"expected_level": c["expected_level"], "status": estados.get(c["name"], "medido")}
+    return {c["name"]: {"expected_level": c["expected_level"], "status": estados.get(c["name"], "measured")}
             for c in catalogo.load()}
 
 
@@ -71,44 +71,44 @@ class Casos(unittest.TestCase):
         return res
 
     def test_01_uma_conversa(self):
-        self.conferir([linha(0, "2026-10-20", P, "true")], cat(), "poucos_dados", None)
+        self.conferir([linha(0, "2026-10-20", P, "true")], cat(), "few_data", None)
 
     def test_02_sem_medidos_vence(self):
         dd = dias(8, 4)
         ls = [linha(i, dd[i], P, "true") for i in range(8)] + [linha(i, dd[i], Q, "true") for i in range(8)]
-        todos_em_calibracao = {b: "em_calibracao" for b in cat()}
-        self.conferir(ls, cat(**todos_em_calibracao), "sem_medidos", None)
+        todos_em_calibracao = {b: "calibrating" for b in cat()}
+        self.conferir(ls, cat(**todos_em_calibracao), "none_measured", None)
 
     def test_03_completa_1(self):
-        res = self.conferir(caso3(dias(6, 3)), cat(), "completa", 1)
+        res = self.conferir(caso3(dias(6, 3)), cat(), "complete", 1)
         self.assertFalse(res["by_behavior"][V]["counted"])
 
     def test_04_completa_2(self):
-        self.conferir(caso4(dias(6, 3)), cat(), "completa", 2)
+        self.conferir(caso4(dias(6, 3)), cat(), "complete", 2)
 
     def test_05_p_nao_praticado(self):
         dd = dias(6, 3)
         ls = [x for x in caso4(dd) if x["behavior"] != P]
         ls += [linha(i, dd[i], P, "true") for i in range(2)] + [linha(i, dd[i], P, "false") for i in range(2, 5)]
-        res = self.conferir(ls, cat(), "completa", None)
+        res = self.conferir(ls, cat(), "complete", None)
         self.assertTrue(res["by_behavior"][P]["counted"])
         self.assertFalse(res["by_behavior"][P]["practiced"])
 
     def test_06_seis_em_duas_semanas_e_parcial(self):
-        res = self.conferir(caso4(dias(6, 2)), cat(), "parcial", 2)
+        res = self.conferir(caso4(dias(6, 2)), cat(), "partial", 2)
         self.assertIsNone(nivel_observado.value_for_promotion(res))
 
     def test_07_duas_conversas(self):
         dd = dias(2, 1)
         ls = [linha(i, dd[i], P, "true") for i in range(2)] + [linha(i, dd[i], Q, "true") for i in range(2)]
-        self.conferir(ls, cat(), "parcial", 1)
+        self.conferir(ls, cat(), "partial", 1)
 
     def test_08_d_conduzida_nao_conta(self):
-        res = self.conferir(caso4(dias(6, 3), conduzida_d=True), cat(), "completa", 1)
+        res = self.conferir(caso4(dias(6, 3), conduzida_d=True), cat(), "complete", 1)
         self.assertFalse(res["by_behavior"][D]["counted"])
 
     def test_09_c_em_calibracao_nao_conta(self):
-        res = self.conferir(caso4(dias(6, 3)), cat(**{C: "em_calibracao"}), "completa", 1)
+        res = self.conferir(caso4(dias(6, 3)), cat(**{C: "calibrating"}), "complete", 1)
         self.assertNotIn(C, res["by_behavior"])
 
     def test_10_tres_conversas_fora_da_janela(self):
@@ -117,19 +117,19 @@ class Casos(unittest.TestCase):
         # as conversas 0 a 2 ficam na janela; das 3 a 5, as ocorrências passam a ser de 100 dias atrás
         ls = [linha(i, dd[i], P, "true") for i in range(3)] + [linha(i, dd[i], Q, "true") for i in range(3)]
         ls += [linha(i, velho, A, "na") for i in range(3, 6)] + [linha(i, velho, P, "false") for i in range(3, 6)]
-        res = self.conferir(ls, cat(), "parcial", 1)
+        res = self.conferir(ls, cat(), "partial", 1)
         self.assertEqual(res["conversations_in_window"], 3)
 
     def test_11_nunca_passa_de_2(self):
         dd = dias(6, 3)
         ls = caso4(dd) + [linha(i, dd[i], b, "true") for i in range(5) for b in (TESTA, DIVIDE)]
-        self.conferir(ls, cat(), "completa", 2)
+        self.conferir(ls, cat(), "complete", 2)
 
 
 class Regras(unittest.TestCase):
     def test_parcial_so_se_mostra(self):
-        self.assertIsNone(nivel_observado.value_for_promotion({"sample_status": "parcial", "value": 1}))
-        self.assertEqual(nivel_observado.value_for_promotion({"sample_status": "completa", "value": 2}), 2)
+        self.assertIsNone(nivel_observado.value_for_promotion({"sample_status": "partial", "value": 1}))
+        self.assertEqual(nivel_observado.value_for_promotion({"sample_status": "complete", "value": 2}), 2)
 
     def test_nao_confirmada_nao_conta(self):
         dd = dias(6, 3)
@@ -151,7 +151,7 @@ class Regras(unittest.TestCase):
         com V `false` na única conversa dele continua 1, nas duas formas; com V em 3 conversas, derruba."""
         dd = dias(6, 3)
         ls = [x if x["behavior"] != V else {**x, "verdict": "false"} for x in caso3(dd)]
-        res = Casos.conferir(self, ls, cat(), "completa", 1)
+        res = Casos.conferir(self, ls, cat(), "complete", 1)
         self.assertFalse(res["by_behavior"][V]["counted"])
         self.assertFalse(res["by_behavior"][V]["sustained_missed"])
         ls += [linha(i, dd[i], V, "false") for i in (1, 2)]
@@ -161,7 +161,7 @@ class Regras(unittest.TestCase):
         dd = dias(2, 1)
         ls = [linha(i, dd[i], P, "true") for i in range(2)] + [linha(i, dd[i], Q, "true") for i in range(2)]
         um = nivel_observado.compute(ls + [linha(0, dd[0], V, "false")], cat(), EM)
-        self.assertEqual((um["sample_status"], um["value"]), ("parcial", 1))
+        self.assertEqual((um["sample_status"], um["value"]), ("partial", 1))
         dois = nivel_observado.compute(ls + [linha(i, dd[i], V, "false") for i in range(2)], cat(), EM)
         self.assertTrue(dois["by_behavior"][V]["sustained_missed"])
         self.assertIsNone(dois["value"])
@@ -172,8 +172,8 @@ class Regras(unittest.TestCase):
         dd = dias(6, 3)
         ls = [linha(i, dd[i], P, "true") for i in range(3)] + [linha(i, dd[i], Q, "true") for i in range(3)]
         ls += [linha(3, dd[3], D, "true", conduzida=True), linha(4, dd[4], C, "false"), linha(5, dd[5], C, "true")]
-        res = nivel_observado.compute(ls, cat(**{C: "em_calibracao"}), EM)
-        self.assertEqual((res["conversations_in_window"], res["sample_status"], res["value"]), (6, "completa", 1))
+        res = nivel_observado.compute(ls, cat(**{C: "calibrating"}), EM)
+        self.assertEqual((res["conversations_in_window"], res["sample_status"], res["value"]), (6, "complete", 1))
         self.assertEqual(res["by_behavior"][D]["triggered_conversations"], 0)
 
     def test_sessao_e_modulo_contam_a_mesma_janela(self):
@@ -188,10 +188,10 @@ class Regras(unittest.TestCase):
         julgadas = [{"conversation_id": f"c{i:02d}", "day": dd[i]} for i in range(6)]
         sessao = nivel_observado.compute(ls, cat(), EM)
         modulo = nivel_observado.compute(para_tabela(ls), cat(), EM, conversations=julgadas)
-        self.assertEqual((sessao["sample_status"], sessao["value"], sessao["conversations_in_window"]), ("completa", 1, 6))
+        self.assertEqual((sessao["sample_status"], sessao["value"], sessao["conversations_in_window"]), ("complete", 1, 6))
         self.assertEqual(modulo, sessao)
         # sem a judged_conversation, o módulo veria só 3 conversas: é a divergência que o parâmetro fecha
-        self.assertEqual(nivel_observado.compute(para_tabela(ls), cat(), EM)["sample_status"], "parcial")
+        self.assertEqual(nivel_observado.compute(para_tabela(ls), cat(), EM)["sample_status"], "partial")
 
     def test_judged_conversation_fora_da_janela_nao_conta(self):
         julgadas = [{"conversation_id": "velha", "day": "2026-01-01"}]
@@ -199,9 +199,9 @@ class Regras(unittest.TestCase):
         self.assertEqual(res["conversations_in_window"], 1)
 
     def test_aceita_a_lista_do_catalogo(self):
-        lista = [dict(c, status="medido") for c in catalogo.load()]
+        lista = [dict(c, status="measured") for c in catalogo.load()]
         res = nivel_observado.compute(caso4(dias(6, 3)), lista, EM)
-        self.assertEqual((res["sample_status"], res["value"]), ("completa", 2))
+        self.assertEqual((res["sample_status"], res["value"]), ("complete", 2))
 
     def test_campos_e_versao(self):
         res = nivel_observado.compute(caso3(dias(6, 3)), cat(), EM)

@@ -45,7 +45,7 @@
   - os agentes cegos da descoberta pedem a saída com esquema (`discovery.stage_schema`: o observador, o cético, o classificador e o juntar, com os campos que os `erros_*` conferem); os `erros_*` continuam conferindo depois. Teste da carga só com a configuração `api` (sem `modelo` dado), pelo dublê do `_enviar_urllib`: o esquema em cada pedido e o uso na etapa `descoberta`;
   - achado no caminho: a descoberta chama sem sistema, e o adaptador do serviço mandava o bloco de texto vazio (com o cache), que o serviço recusa; agora o corpo vai sem `system` (e, no da plataforma de dados, sem a mensagem de sistema).
 
-**A_CONFIRMAR na fase 8:**
+**TO_CONFIRM na fase 8:**
 - que o serviço aceita os esquemas da descoberta como saída estruturada (o `anyOf` com nulo e os `enum`), na primeira chamada real;
 - a primeira chamada real à Messages API (a versão `2026-10-21`, o beta do recuo e o `claude-sonnet-5-5`), com o OK do dono do produto;
 - no Claude servido pela plataforma de dados: o formato da resposta (o `content` em texto ou em blocos, os campos de cache no `usage`) e se o `response_format` é aceito (desligado por padrão); o preço (a cobrança da plataforma não é o preço de API da tabela `prices/1`: o custo calculado é estimativa);
@@ -56,7 +56,7 @@
 
 - **A chave dos textos individuais** (`individual_texts`, decisão 4): ligada por padrão; desligada, a `evidencia` e a `justificativa` saem nulas na `pessoa_ocorrencia` e na `descoberta_ocorrencia`, e o que já estava gravado vira nulo na rodada (`people_tables.without_texts`, `ALL_TEXTS`; `job.py`; `discovery.consolidate`). No bundle, `--individual-texts` e a variável `individual_texts`.
 - **O idioma das saídas:** a chave `language` (`pt`, o padrão, ou `en`, que cai no `pt`). Os textos que o código monta moram em `platform/people/texts/pt.json` (`texts.py`). No bundle, `--language`.
-- **O estado `candidato`** (pendência 4, resolvida): o validador ganhou o modo `--candidate` (aceita `A_CONFIRMAR`, cobra o esqueleto do catálogo); o `catalog.STATUSES` aceita `candidato`, que nunca entra no `load` nem nas duas versões (`JUDGED_STATUSES`); `catalog.candidate_errors`.
+- **O estado `candidato`** (pendência 4, resolvida): o validador ganhou o modo `--candidate` (aceita `TO_CONFIRM`, cobra o esqueleto do catálogo); o `catalog.STATUSES` aceita `candidato`, que nunca entra no `load` nem nas duas versões (`JUDGED_STATUSES`); `catalog.candidate_errors`.
 - **A descoberta fala Agent Behavior** (decisão 7): o observador recebe só o modelo vazio (`agents/modelo-behavior.md`) e devolve rascunhos `estado: candidato`; o cético os confere campo a campo; o classificador recebe o rascunho do candidato e o de cada grupo e pode devolver o consolidado (`consolidate_draft`). O rascunho fora do formato não entra (`recusado_por_formato`). A máscara, os termos e a cópia valem no texto inteiro do rascunho. O formato de antes (o do fecho do BEP) continua aceito e sai escrito no modelo. O rascunho do grupo (`behavior_draft`) nasce `candidato`, com as formas encontradas no fim.
 - **A skill `configure`** (`skills/configure/`): os oito passos e a verificação; o `scripts/verify.py` (`check`, `for-job`, `verify`, `close`) confere a configuração (`people-config/1`; o exemplo em `assets/`, a de verdade em `installation/local/`, fora do git), recusa o valor que parece segredo e roda a verificação sintética de ponta a ponta (as sessões, a sonda do texto, a máscara e o juiz de demonstração, ou o da sessão).
 - **A skill `build-behavior`** (`skills/build-behavior/`): da proposta ou do candidato promovido ao catálogo, pelos sete filtros, até `em_calibracao`.
@@ -69,7 +69,7 @@
   - **recusado: o `BEHAVIOR.md` do catálogo ao classificador.** O pedido do classificador continua com o resumo da 3e-r3 (`name`, intenção e `de_outro_behavior`). A 3e-r3 é decisão da orquestradora, medida com o modelo (na r2b, os Limites inteiros no pedido mandaram ao `novo` atos que o catálogo cobre) e presa no `test_m26_descoberta.test_3e_r3_o_classificador_decide_pelo_assunto`, que exige essas três chaves e nenhum "Não viola" nem "Fora de escopo" no pedido. Mudar o pedido sem medir com o modelo (que esta fase não chama) seria contradizer a decisão às cegas. Fica para a orquestradora (abaixo).
 - **Testes da crítica:** `test_f5_candidato` (12), `test_f5_descoberta_rascunho` (19), `test_f5_configurar` (21), `test_f5_textos_individuais` (12, com o bundle e o `--forbidden-terms`).
 
-### A_CONFIRMAR da fase 5 para a fase 8
+### TO_CONFIRM da fase 5 para a fase 8
 
 - ~~A fonte real na verificação, o juiz pela conta da empresa, o painel, o cadastro por arquivo e o sal do cofre no job~~: ligados na junção (abaixo, "A junção das fases 3 a 6"). O que falta deles é a prova real, na fase 8.
 - **O grupo mínimo:** fixo em 5 (`aggregates.K`); a configuração só aceita 5. Um mínimo maior pede que o job o leia (os agregados e a supressão), com o teste de que um grupo de 6 com mínimo 10 sai suprimido.
@@ -115,7 +115,7 @@ O dono do produto decidiu: "o consentimento pode ser retirado do frame, não vam
 - **A guarda** (`test_m26_perfis.Guarda`) olha todo `.py` de `platform/people/` menos `adapters/`, inclusive `sources/`, e pega também as opções de conteúdo. As exceções ficam listadas com o motivo (a lista `PRODUTOS` da máscara, as etapas do funil no painel, o `SUPERFICIES` do sintético, o `run.py`); uma exceção que some do código faz o teste falhar.
 - **Os perfis sem padrão embutido** (recusado, de propósito: os nomes voltariam ao núcleo). No lugar: `contract.ARQUIVOS_DOS_PERFIS` diz o que toda cópia leva, a falta falha alto dizendo `profiles/<qual>.json`, e `test_m26_perfis.Copia` monta as peças do pacote numa pasta à parte e prova os dois lados.
 
-### A_CONFIRMAR para a fase 8 (com o dono do produto, na Instalação de teste)
+### TO_CONFIRM para a fase 8 (com o dono do produto, na Instalação de teste)
 
 - O destino real da telemetria da Instalação (arquivo OTLP num volume, outro coletor com o `generic`, ou o de rastreamento) e o mapeamento dele.
 - Se a telemetria real traz as duas falas com as opções ligadas: rodar a sonda numa sessão de teste do dono do produto.
@@ -146,7 +146,7 @@ O painel c1 dos behaviors, pronto para o Claude Data (`dashboard/`, com o passo 
 - **O núcleo:** não mudou. Entrou a pasta `platform/people/texts/`, e a descrição da `pessoa_ocorrencia` e da `descoberta_ocorrencia` (`semantics/individual.json`) passou a dizer as duas leituras (muda a versão da semântica).
 - **Depois da crítica da fase 6:** o mínimo de 5 pessoas das consultas 10 e 11 contava também as linhas sem trecho, e os trechos podiam ser de uma pessoa só. O filtro passou para antes da conta, com testes do caso "4 sem trecho e 1 com trecho".
 
-**A_CONFIRMAR para a fase 8:**
+**TO_CONFIRM para a fase 8:**
 - a ligação ao vivo no Claude Data: o conector, a forma de cada chamada e a regra de cada filtro. O HTML isola isso na função `consulta()`;
 - o dialeto na plataforma de teste: o `DATE '...'` e o nome em três partes, ainda não provados;
 - a conta que compartilha o painel: ela tem de ler só as tabelas da empresa, porque o resultado ao vivo roda com o acesso dela;
@@ -172,7 +172,7 @@ As pontas que a fase 5 deixou esperando as fases 3, 4 e 6, ligadas:
 - **A skill, o guia e a referência da telemetria** acompanham (SKILL.md passos 3, 4, 5, 7, 8 e a verificação; GUIA §1 e §5).
 - **Testes:** `test_juncao_configurar` (25: a verificação real com a exportação em arquivo e com o genérico, a sonda sem texto, a identidade fora, o juiz pelo dublê e pelo HTTP dublê do adaptador, o `for-job`, o ponto de entrada e o bundle); `test_f5_configurar` (21) no formato novo.
 
-**A_CONFIRMAR na fase 8 (da junção):**
+**TO_CONFIRM na fase 8 (da junção):**
 - a verificação real com a telemetria da Instalação de teste e uma sessão do dono do produto (a janela padrão de 30 dias, a identidade da telemetria contra a do cadastro);
 - a primeira `verify --judge api` real, com o OK do dono do produto (chama o modelo e tem custo);
 - no `bundle validate`, o `${var.cadastro}` e o `${var.telemetria}` como padrão dos parâmetros do job;
@@ -191,7 +191,7 @@ Decisão do dono do produto, pedida pela orquestradora do BEP (texto em `docs/02
 - **O painel:** a consulta `07b_shadow_formas_contagem` e a contagem e a % de cada forma na seta do ranking e nas formas agrupadas do detalhe.
 - **Testes:** `test_d122_descoberta_forma` (15, com k=3 e k=5): prova por álgebra exata (frações e posto) que nenhuma combinação das linhas publicadas, com o total, a soma boa e a soma má do grupo, fixa uma célula escondida que a `descoberta_candidato` sozinha já não fixasse; 60 grupos sorteados com semente fixa; e um teste que mostra que o checador pega o vazamento com a complementar desligada.
 
-**A_CONFIRMAR (dono do produto):**
+**TO_CONFIRM (dono do produto):**
 - o `k` das formas: 3 (o recomendado) ou 5 (com 5, quase toda forma de um grupo de 3 a 4 pessoas fica oculta). O exemplo de implantação não tem variável para ele;
 - o filtro dos trechos por forma (proposta da D122): não construído. É barato: a `descoberta_ocorrencia` já guarda a forma em `variation_id`; o filtro iria só no caminho restrito e só para forma publicada;
 - **um vazamento anterior à D122:** quando uma forma é a única do seu lado (`parece`) num grupo, a contagem dela já sai na `descoberta_candidato` (as ocorrências boas ou más), mesmo abaixo de k; o mesmo pode valer para a forma crítica do catálogo. A tabela nova não piora isso. Corrigir pede mudar a `descoberta_candidato` (por exemplo, suprimir as ocorrências boas e más com a mesma regra).
@@ -232,7 +232,7 @@ A crítica (outra sessão, sobre cd45328) achou 0 bloqueantes, 12 importantes e 
 - no que a pessoa lê, o vocabulário é: behavior novo (o shadow behavior), variação, variação de um behavior do catálogo, bom e arriscado;
 - os contratos de entrada e o estado restrito seguem em português, traduzidos na borda.
 
-### A_CONFIRMAR da fase 7
+### TO_CONFIRM da fase 7
 
 Com o dono do produto:
 1. ~~**A versão da máscara.**~~ Subiu de 6 para 7 (o `fonte.uuid` e os três campos), sem dado real; o gabarito foi regenerado, e os rótulos continuam valendo.
@@ -261,7 +261,7 @@ Para depois:
 3. ~~**As fontes.**~~ Resolvida na fase 3: os adaptadores listam as sessões de uma pessoa, e o job monta a fonte pela configuração.
 4. ~~**O estado `candidato`.**~~ Resolvida na fase 5 (o modo candidato do validador, o `catalog.STATUSES` e a descoberta que devolve o rascunho nesse estado).
 5. ~~**O painel.**~~ Resolvida na fase 6: o painel mostra só o que as tabelas têm, e cada diferença está em `dashboard/README.md`.
-6. ~~**Nomes de ferramenta no núcleo.**~~ Resolvida na fase 3 (os perfis e o `--destination`; depois da crítica, também a sonda, o `juiz_comum` e a descoberta); o que sobra no `run.py` e no painel está no A_CONFIRMAR acima e nas exceções da guarda.
+6. ~~**Nomes de ferramenta no núcleo.**~~ Resolvida na fase 3 (os perfis e o `--destination`; depois da crítica, também a sonda, o `juiz_comum` e a descoberta); o que sobra no `run.py` e no painel está no TO_CONFIRM acima e nas exceções da guarda.
 7. **O `usage.py`** ficou no `monitoramento` (o BEP o usa preso a este repositório).
 8. **A versão do catálogo** passou de `666c907b65c1` (a do BEP em 1a9a872) a `693704dcc6e4`: saiu a referência a uma pasta que não existe, no `pessoa-confere-antes-de-usar`. O gabarito foi regerado, e os rótulos continuam valendo. Depois, de `693704dcc6e4` a `58f86448e65f` (2026-11-25): os títulos dos dez behaviors ficaram mais simples, em pt e en, por decisão do dono do produto ("Descreve o pedido" virou "Explica bem o que quer", e assim por diante; a tabela está no `CATALOG.md`). Os ids, as regras e os rótulos do gabarito não mudaram. Na fase 7, de `58f86448e65f` a `a5e0e0d35eb0`: a versão passou a olhar só as regras (decisão do dono do produto), e não mais os títulos, o `titles.json` nem as tabelas do `CATALOG.md`. Depois, de `a5e0e0d35eb0` a `dddbd75e623b`: o catálogo cita as tabelas com os nomes em inglês. O BEP passa a usar esta versão quando consumir o repositório.
 9. **Os behaviors conduzidos precisam da etapa (pedido da orquestradora do BEP, 2026-11-26).** Na 0.12.9 do BEP, o `pessoa-confere-antes-de-usar` passou a ser conduzido na etapa 5, como o `pessoa-testa-o-que-vai-reusar`; são 6 conduzidos. Quando a fonte não diz se a conversa é do BEP, ou não traz a etapa, esses 6 saem do retrato, e a dimensão verificar fica só com o aponta e o orienta. **Requisito do adaptador de telemetria:** cada conversa diz se é do BEP (sim ou não) e a etapa de cada evento, a partir das chamadas de skill; se a telemetria não der isso, o painel diz claramente que esses behaviors ficaram fora. Ao atualizar a cópia do catálogo pelo BEP, a versão passa a `eac57e61c929` (branch `m26-0129` do BEP, 1ddc272); fica para um passo próprio, fora da tradução.
@@ -281,4 +281,4 @@ Para depois:
 - **o painel** (`dashboard/queries/`, `c1-behaviors.html`, `build.py`): uma consulta agregada que leia tabela individual, ou que some faixa; os trechos com menos de 5 pessoas; o que a conta que compartilha o painel enxerga;
 - **os textos** (`platform/people/texts/pt.json`, `texts.py`): texto de saída solto no código, ou que carregue dado.
 
-**Como devolver:** uma lista; para cada achado, o arquivo e a linha, o cenário que falha, a gravidade (bloqueante, importante, menor) e se já está anotado como A_CONFIRMAR neste arquivo. Não corrija.
+**Como devolver:** uma lista; para cada achado, o arquivo e a linha, o cenário que falha, a gravidade (bloqueante, importante, menor) e se já está anotado como TO_CONFIRM neste arquivo. Não corrija.

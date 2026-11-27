@@ -45,7 +45,7 @@ def ocorrencia(n, **troca):
     l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "occurrence", "conversation_id": CID, "person_id": PID,
          "behavior": CAT[0]["name"], "dimension": CAT[0]["dimension"], "n": n, "verdict": "true", "na_reason": None,
          "clause_id": None, "ref": "E0003", "step": 2, "guided": False, "confirmed": True,
-         "judged_by": "modelo"}
+         "judged_by": "model"}
     l.update(troca)
     return l
 

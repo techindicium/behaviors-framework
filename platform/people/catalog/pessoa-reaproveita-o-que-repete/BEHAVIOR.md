@@ -7,7 +7,7 @@ metadata:
   layer: principio
   catalog: pessoas-v1
   expected_level: 3
-  dimension: delegar
+  dimension: delegate
   context: todos
   guided_steps: "3,4,5,6"
   guided_rungs: "2,3"
@@ -17,7 +17,7 @@ metadata:
   evidence_type: prescricao
   log_visibility: parcial
   min_source_level: N2
-  status: em_calibracao
+  status: calibrating
 ---
 
 # Reaproveita o que já funcionou
@@ -74,7 +74,7 @@ O que decide no log:
 4. **Paga o custo?** Sim: é a ponte entre o uso e o degrau seguinte, e o sinal mais direto para a trilha do BEP.
 5. **Camada:** `principio`.
 6. **Prova observável:** a declaração, a falta de evento `skill` ou menção a modelo, e o fim do assunto.
-7. **Caso no gabarito:** construídos acima; gabarito de pessoas `A_CONFIRMAR` (fase 1).
+7. **Caso no gabarito:** construídos acima; gabarito de pessoas `TO_CONFIRM` (fase 1).
 
 ## Para o desenho
 

@@ -41,7 +41,7 @@ def medido(cat=None) -> list[dict]:
     """O catálogo real com todos `medido` (o de hoje está todo em calibração)."""
     cat = copy.deepcopy(cat or catalogo.load())
     for c in cat:
-        c["status"] = "medido"
+        c["status"] = "measured"
     return cat
 
 
@@ -230,7 +230,7 @@ class Celulas(unittest.TestCase):
         agg = calcular(sinteticas(), CAT, MES, AGORA)
         for l in agg["company_behavior_practice"]:
             self.assertEqual((l["suppressed"], l["suppression_reason"], l["practice_rate"]), (True, "em_calibracao", None))
-            self.assertEqual(l["measurement_status"], "em_calibracao")
+            self.assertEqual(l["measurement_status"], "calibrating")
 
     def test_dimensao_soma_so_os_medidos(self):
         m, _ = time_de_seis()
@@ -239,9 +239,9 @@ class Celulas(unittest.TestCase):
         self.assertEqual(celula(calcular(m.tabelas(), cat, MES, AGORA), "time-a", dim)["suppression_reason"],
                          "em_calibracao")
         for c in cat:
-            c["status"] = "medido" if c["name"] == B else c["status"]
+            c["status"] = "measured" if c["name"] == B else c["status"]
         d = celula(calcular(m.tabelas(), cat, MES, AGORA), "time-a", dim)
-        self.assertEqual((d["measurement_status"], d["practice_rate"]), ("medido", 50))
+        self.assertEqual((d["measurement_status"], d["practice_rate"]), ("measured", 50))
 
 
 class Subtracao(unittest.TestCase):
@@ -676,7 +676,7 @@ class PorPessoa(unittest.TestCase):
         self.assertEqual((c["eligible_people"], c["practice_rate"]), ("5-9", 40))
 
 
-FRENTE = {"frente_id": "oficina-conferencia", "tipo": "workshop", "alvo_tipo": "dimensao", "alvo": "verificar",
+FRENTE = {"frente_id": "oficina-conferencia", "tipo": "workshop", "alvo_tipo": "dimensao", "alvo": "verify",
           "times": ["time-ficticio-1"], "inicio": "2026-08-01", "fim": "2026-08-31", "situacao": "concluida"}
 
 

@@ -59,7 +59,7 @@ organizations are compared without separators (round 2 of 7a, R2-1).
 The same types and fields as `conversation/1`, with four changes:
 - **`agent`:** the main agent is `assistant` in both contracts (`conversation/1` and `/2`), and the subagent types stay as they are;
 - **`step`, in every event:** from 1 to 6, or null. The rule is below;
-- **the new event `permission_decision`:** `{tool, decision, tool_use_id}`, with `decision` equal to `accepted`, `rejected` or `automatic`. No source provides it today: without it, the failure mode that asks for approval comes out `na` (`nao_julgavel`);
+- **the new event `permission_decision`:** `{tool, decision, tool_use_id}`, with `decision` equal to `accepted`, `rejected` or `automatic`. No source provides it today: without it, the failure mode that asks for approval comes out `na` (`not_judgeable`);
 - **`person_message.attachments`:** a list of `{type, count}`, with type `document`, `image`, `spreadsheet` or `other`. It never carries the content or the file name.
 
 ### The step (D84)
@@ -77,7 +77,7 @@ Each event carries the step of **the last step skill of the consuming plugin cal
 | `retomar` | resets: its event and the following ones have no step until the next step skill |
 
 - **What counts as a call:**
-  - the `skill` event of the main assistant (`agent_id` null), with `name` `bep:<skill>` or just `<skill>`. In Code, the name comes with the prefix, as in the Skill tool; in Cowork, the name is A_CONFIRMAR;
+  - the `skill` event of the main assistant (`agent_id` null), with `name` `bep:<skill>` or just `<skill>`. In Code, the name comes with the prefix, as in the Skill tool; in Cowork, the name is TO_CONFIRM;
   - the `person_message` `via: chat` whose text starts with `/bep:<skill>`. It is the typed command, which in Code does not generate a `skill` event.
 
   A skill with another prefix (`outro:planejar`) does not count.
@@ -93,17 +93,17 @@ It stays only in the project folder (in the session) or in the phase 1 local fol
 - **Header:**
   - `schema`: `"person-judgment/1"`;
   - `conversation`: the local id of the conversation;
-  - `dimension`: `delegar`, `descrever`, `verificar`, `responder` or `todas`;
-  - `reading`: `primeira` or `segunda`;
+  - `dimension`: `delegate`, `describe`, `verify`, `own` or `all`;
+  - `reading`: `first` or `second`;
   - `catalog_version` and `judge_version`;
   - `judgments`: the list of items, one per behavior of the dossier, no more and no fewer.
 - **Items:** only `behavior`, `finding` and `occurrences` (at least one; in `na`, where the judgment stopped). Each occurrence carries only:
-  - `responsible: "pessoa"`;
+  - `responsible: "person"`;
   - `verdict`: `true`, `false` or `na`;
   - `ref`: the event id;
   - `act_ref`: the event of the person's act (their message, the answer to a widget or the permission decision), required in `false`, and it is the first quote;
   - `clause`: the literal text of the catalog, required in `false`, with 20 characters or more, from within an item of "Failure modes" or "Limits" (quotes, dashes and bold do not count);
-  - `na_reason`: `escopo`, `sem_gatilho`, `lacuna` or `nao_julgavel`, required in `na` and forbidden outside it;
+  - `na_reason`: `out_of_scope`, `no_trigger`, `gap` or `not_judgeable`, required in `na` and forbidden outside it;
   - `quotes`: `[{ref, literal_excerpt}]`, each excerpt with up to 200 characters and from within the text of the `ref` event.
 
 Validation is done by `people_judge.validate_file`. The error says where the problem is (the behavior, the occurrence, the event and the line), never the text.
@@ -129,7 +129,7 @@ JSON Lines, one line per item, with two types. It comes out of `run.py export` (
 | `bep_context` | `yes`, `no`, `unknown` |
 | `rung` | integer from 1 up, or null |
 | `events` | integer |
-| `triggered_dimensions` | list without repetition of `delegar`, `descrever`, `verificar`, `responder` |
+| `triggered_dimensions` | list without repetition of `delegate`, `describe`, `verify`, `own` |
 | `judged_at` | UTC date and time, `AAAA-MM-DDTHH:MM:SSZ` |
 | `day` | `AAAA-MM-DD`, the day of the conversation (the observed level window comes from here) |
 | `catalog_version` | 12 hexadecimal characters (`catalog.catalog_version`) |
@@ -148,12 +148,12 @@ JSON Lines, one line per item, with two types. It comes out of `run.py export` (
 | `dimension` | the behavior's |
 | `n` | the number of the behavior's occurrence in the conversation, from 1 up |
 | `verdict` | `true`, `false`, `na` |
-| `na_reason` | only in `na`, and required there: `escopo`, `sem_gatilho`, `lacuna`, `nao_julgavel`, `desacordo` (the `na` that the second reading generates when it disagrees with the first; the judge does not write it in `person-judgment/1`, the consolidation adds it) |
+| `na_reason` | only in `na`, and required there: `out_of_scope`, `no_trigger`, `gap`, `not_judgeable`, `disagreement` (the `na` that the second reading generates when it disagrees with the first; the judge does not write it in `person-judgment/1`, the consolidation adds it) |
 | `clause_id` | required in `false`: the section and the number of the failure mode (`modos-de-falha:2`), never the text |
 | `ref` | the event id (`E0012`) |
 | `step` | 1 to 6 or null |
 | `guided`, `confirmed` | booleans. The job only writes the confirmed occurrence to `person_behavior_observation` |
-| `judged_by` | `codigo` or `modelo` (optional) |
+| `judged_by` | `rule` or `model` (optional) |
 | `evidence` | D117 (optional): the first literal quote of the occurrence that supports the verdict (in `false`, the person's act), up to 200 characters, from the already masked conversation. Null, or absent, in the `na` that the code marks. It comes out of `run.export`, which rereads it from `julgamento.json`; `resultado.json` does not keep it |
 | `rationale` | D117 (optional): the `finding` of the behavior's judgment, up to 1000 characters; in the `na` that the code marks, the fixed reason. The job masks both texts again and removes whatever has a forbidden term |
 
@@ -176,9 +176,9 @@ One line per occurrence of a behavior judged in a conversation (the grain of `pe
 
 The JSON schema is `bep/esquemas/pratica/1.schema.json` (2a, slice 15). `project` is required text in it; in phase 1, without a project, `pratica.jsonl` comes out with `project` null and stays only in `fase1-local/`, outside the registry. The test checks the lines against a copy of the schema (`testes/fixtures/pessoas/pratica-1.schema.json`).
 
-**Judged conversation, for the observed level** (E4 of 7a): it is a conversation with at least one line in the window, **whatever the line**: one with only `guided` lines, one with only `em_calibracao` behaviors and one with only `na` also count. It is this count, together with the weeks, that decides between `completa` and `parcial`. **Both sides count the same window:** in the session, through the `practice/1` lines (which also include the unconfirmed ones); in the module, through the person's `judged_conversation`, even a conversation with no confirmed occurrence in `person_behavior_observation` (`job.py` passes these rows to `observed_level.compute`, in the `conversations` parameter). The trigger, the counted and the practiced of each behavior, on the other hand, use only the confirmed, non-guided lines of a `medido` behavior, with `true` or `false` (`observed_level.py`).
+**Judged conversation, for the observed level** (E4 of 7a): it is a conversation with at least one line in the window, **whatever the line**: one with only `guided` lines, one with only `calibrating` behaviors and one with only `na` also count. It is this count, together with the weeks, that decides between `complete` and `partial`. **Both sides count the same window:** in the session, through the `practice/1` lines (which also include the unconfirmed ones); in the module, through the person's `judged_conversation`, even a conversation with no confirmed occurrence in `person_behavior_observation` (`job.py` passes these rows to `observed_level.compute`, in the `conversations` parameter). The trigger, the counted and the practiced of each behavior, on the other hand, use only the confirmed, non-guided lines of a `measured` behavior, with `true` or `false` (`observed_level.py`).
 
-**Sustained missed opportunity only applies to a counted behavior** (N1 of 7a, orchestrator's decision). This **tightens the letter of §3.1 of the spec**, which did not require a sample: the sustained one only exists with the same minimum sample as the counted one (trigger in 3 conversations in `completa`, in 2 in `parcial`). An isolated `false`, of a behavior without a sample to count, does not bring the level down: case 3 of the spec, with V `false` in its only conversation, stays at 1.
+**Sustained missed opportunity only applies to a counted behavior** (N1 of 7a, orchestrator's decision). This **tightens the letter of §3.1 of the spec**, which did not require a sample: the sustained one only exists with the same minimum sample as the counted one (trigger in 3 conversations in `complete`, in 2 in `partial`). An isolated `false`, of a behavior without a sample to count, does not bring the level down: case 3 of the spec, with V `false` in its only conversation, stays at 1.
 
 **Each load source replaces what it brought before** (C1 of 7a): `judged_conversation` keeps the source (`load_source`), and a conversation that no longer comes in the input leaves `judged_conversation`, `person_behavior_observation` and the observed level (the level of whoever lost a conversation is recalculated at `em`; its history, on the previous days, is removed). A person with no judged conversation leaves `person`. Removing a conversation or a person means sending the input without it. In the load, a repeated conversation is removed entirely (both lines, `repeated_conversation`), and an occurrence whose (behavior, dimension) pair is not in the catalog is rejected (`behavior_not_in_catalog`).
 
@@ -194,12 +194,12 @@ What the person sees of themselves, with no aggregate and no comparison with col
   - `catalog_version`.
 - **`observed_level`:** `{value, sample_status, computed_on, rule_version, answer_key_not_validated}`.
   - `value`: `1`, `2` or null ("no evidence");
-  - `sample_status`: `completa`, `parcial`, `poucos_dados` or `sem_medidos`;
-  - `answer_key_not_validated`: boolean, true when some `medido` behavior of the catalog has `answer_key: nao_validado` (a provisional `medido` counts as `medido`). The Markdown portrait puts "(gold set not validated)" next to the value (E5 of 7a).
+  - `sample_status`: `complete`, `partial`, `few_data` or `none_measured`;
+  - `answer_key_not_validated`: boolean, true when some `measured` behavior of the catalog has `answer_key: not_validated` (a provisional `measured` counts as `measured`). The Markdown portrait puts "(gold set not validated)" next to the value (E5 of 7a).
 - **`behaviors`:** one item per behavior, with:
-  - `behavior`, `dimension` and `measurement_status` (`medido` or `em_calibracao`), plus the gold set mark (`answer_key`) when it exists and, in the module, the `expected_level`;
+  - `behavior`, `dimension` and `measurement_status` (`measured` or `calibrating`), plus the gold set mark (`answer_key`) when it exists and, in the module, the `expected_level`;
   - `triggered_conversations`, `practiced`, `missed` and `guided` (guided ones are counted separately);
-  - `rate`: practiced / (practiced + missed opportunity). It only exists for a `medido` behavior: a behavior in calibration shows the counts with the label "in calibration: decides nothing";
+  - `rate`: practiced / (practiced + missed opportunity). It only exists for a `measured` behavior: a behavior in calibration shows the counts with the label "in calibration: decides nothing";
   - `misses`: `[{clause_id, day, surface, ref}]`, never the excerpt.
 - **`dimensions`:** the same `rate`, summed by the catalog's dimensions.
 - **`coverage`:** how many `conversations` entered, from which `sources`, and how many were left out as `unreliable`.
@@ -231,7 +231,7 @@ The output language is the `language` key (`pt`, the default, or `en`). The outp
 
 **The whole conversation never goes into the tables.** A table from the previous version, without the three columns, makes the job fail without deleting. Recreating it is the admin's decision.
 
-**The candidate draft** (phase 5, decision 7 of the repository prompt): it is not a column of any table. The observer writes each pattern as a `BEHAVIOR.md` with `status: candidato`, from the empty template (`agents/modelo-behavior.md`), and the draft lives only in the restricted storage: in the discovery state (`grupos.<id>.rascunho`, the consolidated new behavior, and `variantes.<id>.rascunho`) and in `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, with the variations found at the end. The format is the validator's candidate mode (`validate_behaviors.py --candidate`, `catalog.candidate_errors`): the catalog skeleton, with `A_CONFIRMAR` accepted, and nothing outside it: at the top of the frontmatter, only `name`, `description` and `metadata`; in the body, only the title and the skeleton headings (the agents' draft does not bring the catalog sections or the variations section, which the skill and the code write). The mask, the forbidden terms and the copy apply to all free text in the draft (`discovery.draft_texts`): every text value of the frontmatter outside the closed lists and each line of the body, including the heading lines. A draft out of format does not go in and counts in `recusado_por_formato` (in the round summary); a consolidated draft that the classifier returns and does not pass counts in `rascunhos_consolidados_recusados`, and the new behavior keeps what it had. A pattern in the previous format (the paraphrase fields, the closing one) is written into the template by the code.
+**The candidate draft** (phase 5, decision 7 of the repository prompt): it is not a column of any table. The observer writes each pattern as a `BEHAVIOR.md` with `status: candidate`, from the empty template (`agents/modelo-behavior.md`), and the draft lives only in the restricted storage: in the discovery state (`grupos.<id>.rascunho`, the consolidated new behavior, and `variantes.<id>.rascunho`) and in `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, with the variations found at the end. The format is the validator's candidate mode (`validate_behaviors.py --candidate`, `catalog.candidate_errors`): the catalog skeleton, with `TO_CONFIRM` accepted, and nothing outside it: at the top of the frontmatter, only `name`, `description` and `metadata`; in the body, only the title and the skeleton headings (the agents' draft does not bring the catalog sections or the variations section, which the skill and the code write). The mask, the forbidden terms and the copy apply to all free text in the draft (`discovery.draft_texts`): every text value of the frontmatter outside the closed lists and each line of the body, including the heading lines. A draft out of format does not go in and counts in `recusado_por_formato` (in the round summary); a consolidated draft that the classifier returns and does not pass counts in `rascunhos_consolidados_recusados`, and the new behavior keeps what it had. A pattern in the previous format (the paraphrase fields, the closing one) is written into the template by the code.
 
 **The synthetic discovery** (`synthetic_discovery.py`) fills these rows, for the demonstration, with fictitious patterns, variations, excerpts and rationales, chosen by hash. The job runs it with `--synthetic S:P[:M]` only in a destination without real discovery, without restricted storage **and** without a roster. Never with the roster closed. With `M` (from 1 to 12), the window is `M` whole months, up to 2026-11-30. Without `M`, the synthetic rows are the ones from before.
 
@@ -267,7 +267,7 @@ The test (`testes/test_d122_descoberta_forma.py`) proves, by exact algebra, that
 
 Product owner decision: tables and columns in English, in snake_case, short, clear for someone who does not know the project and identical for the same concept across all of them. The discovery's reading labels also move to English; ids, hashes and numbers do not change. The keys of `practice/1`, `practice-record/1`, `discovery-record/1` and of the discovery's restricted state are in English too (translation, stage 2); the values the tables store still switch at the boundary (`people_tables.load_rows`, `discovery.to_table` and `discovery.from_table` over `discovery.TABLE_VALUES`, `run_cost.COUNT_COLUMNS`). The semantic layer descriptions remain in Portuguese.
 
-**They stay in Portuguese, for now** (to be confirmed by the product owner): the labels of the company tables (`empresa`, `time`, `outros_times`, `comportamento`, `dimensao`, the level bands, `medido` and `em_calibracao`), the suppression reasons (`protecao`, `complementar`, `menos_de_k_pessoas`), those that come from the contract (the `status` of `judged_conversation`, the source, the dimension) and `risk_type`, which the Installation configuration defines.
+**They stay in Portuguese, for now** (to be confirmed by the product owner): the labels of the company tables (`empresa`, `time`, `outros_times`, `comportamento`, `dimensao` and the level bands), the suppression reasons (`protecao`, `complementar`, `menos_de_k_pessoas`), those that come from the contract (the `status` of `judged_conversation` and the source) and `risk_type`, which the Installation configuration defines.
 
 | Old table | New table |
 |---|---|
@@ -319,7 +319,7 @@ Collection reads the conversations from telemetry, through the `platform/monitor
 Today's adapters, in `platform/monitoring/adapters/` (each one cites at the top the official documentation of the format it reads):
 - `otlp_file`: the OpenTelemetry file export (OTLP logs in JSON, as Claude Code and Cowork telemetry emits; `resourceLogs → scopeLogs → logRecords`). The person comes, in order, from `user.email`, `user.account_uuid`, `user.account_id` and `enduser.id`; the surface, from `service.name`;
 - `generic`: any JSON or JSONL in a folder, guided by the mapping below;
-- the model tracing one (the one that already existed), which lists sessions by the trace's `userId` (A_CONFIRMAR in the test Installation).
+- the model tracing one (the one that already existed), which lists sessions by the trace's `userId` (TO_CONFIRM in the test Installation).
 
 **Text only comes with the option turned on.** Without it, telemetry brings the event without the text (`<REDACTED>` or nothing), and the conversation comes out N1. The option belongs to the assistant and is in its profile (`opcoes_de_conteudo`, in "The profiles"); in Claude's: in Code, `OTEL_LOG_USER_PROMPTS=1` brings the person's message, and `OTEL_LOG_ASSISTANT_RESPONSES=1`, the AI's response; in Cowork, `otlpContentCapture` with `userPrompts` and `assistantResponses`. The probe (`text-probe/1`, below) says which one is missing.
 

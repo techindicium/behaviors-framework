@@ -7,7 +7,7 @@ metadata:
   layer: principio
   catalog: pessoas-v1
   expected_level: 3
-  dimension: verificar
+  dimension: verify
   context: todos
   guided_steps: "5"
   guided_rungs: todos
@@ -17,7 +17,7 @@ metadata:
   evidence_type: medido
   log_visibility: parcial
   min_source_level: N2
-  status: em_calibracao
+  status: calibrating
 ---
 
 # Testa fórmulas e automações antes de adotar
@@ -75,7 +75,7 @@ O que decide no log:
 4. **Paga o custo?** Sim: alto impacto e frequente para quem automatiza.
 5. **Camada:** `principio`.
 6. **Prova observável:** o artefato, a falta de caso testado e a adoção.
-7. **Caso no gabarito:** construídos acima; gabarito de pessoas `A_CONFIRMAR` (fase 1).
+7. **Caso no gabarito:** construídos acima; gabarito de pessoas `TO_CONFIRM` (fase 1).
 
 ## Para o desenho
 

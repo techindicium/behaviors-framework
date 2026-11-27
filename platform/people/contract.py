@@ -30,10 +30,11 @@ SOURCE_TYPES = ("telemetry", "ready_conversation", "ready_verdicts", "synthetic"
 BEP_CONTEXTS = ("yes", "no", "unknown")
 LANGUAGES = ("pt", "en", "other")
 SOURCE_LEVELS = ("N0", "N1", "N2", "N3")
-DIMENSIONS = ("delegar", "descrever", "verificar", "responder")
+DIMENSIONS = ("delegate", "describe", "verify", "own")
 VERDICTS = ("true", "false", "na")
-NA_REASONS = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel", "desacordo")  # desacordo: the second reading disagrees
+NA_REASONS = ("out_of_scope", "no_trigger", "gap", "not_judgeable", "disagreement")  # disagreement: the second reading disagrees
 CONVERSATION_STATUSES = ("judged", "unreliable", "error")
+JUDGED_BY = ("rule", "model")  # who gave the verdict: the program's fixed rule or the model
 PERMISSION_DECISIONS = ("accepted", "rejected", "automatic")
 ATTACHMENT_TYPES = ("document", "image", "spreadsheet", "other")
 
@@ -513,7 +514,7 @@ OCCURRENCE_FIELDS = {
     "step": _step_ok,
     "guided": lambda v: isinstance(v, bool),
     "confirmed": lambda v: isinstance(v, bool),
-    "judged_by": lambda v: v in ("codigo", "modelo"),
+    "judged_by": lambda v: v in JUDGED_BY,
     # D117 (product decision, 2026-11-25): the evidence (the judge's literal citation, checked in the event and masked)
     # and the justification (the judge's why, masked). Optional: the consolidated output from before them still holds.
     # The job masks and checks the terms again before storing

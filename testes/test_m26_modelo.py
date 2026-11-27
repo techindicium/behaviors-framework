@@ -366,13 +366,13 @@ class Configuracao(Base):
             modelo.text("modelo.nao_existe")
 
     def test_somar_uso_por_modelo_na_etapa(self):
-        usos = [{"dimension": "todas", "model": "m", "calls": 2, "input_tokens": 10, "output_tokens": 1},
-                {"dimension": "todas", "model": "m", "calls": 1, "input_tokens": 5, "cache_read_tokens": 7},
+        usos = [{"dimension": "all", "model": "m", "calls": 2, "input_tokens": 10, "output_tokens": 1},
+                {"dimension": "all", "model": "m", "calls": 1, "input_tokens": 5, "cache_read_tokens": 7},
                 {"dimension": "x", "model": "n", "calls": 1, "output_tokens": 3}]
-        self.assertEqual(modelo.sum_usage(usos, "juiz"), [
-            {"stage": "juiz", "model": "m", "calls": 3, "input_tokens": 15, "output_tokens": 1,
+        self.assertEqual(modelo.sum_usage(usos, "judge"), [
+            {"stage": "judge", "model": "m", "calls": 3, "input_tokens": 15, "output_tokens": 1,
              "cache_read_tokens": 7, "cache_write_5m_tokens": 0, "cache_write_1h_tokens": 0},
-            {"stage": "juiz", "model": "n", "calls": 1, "input_tokens": 0, "output_tokens": 3,
+            {"stage": "judge", "model": "n", "calls": 1, "input_tokens": 0, "output_tokens": 3,
              "cache_read_tokens": 0, "cache_write_5m_tokens": 0, "cache_write_1h_tokens": 0}])
 
 

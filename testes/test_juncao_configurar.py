@@ -484,7 +484,7 @@ class PontoDeEntradaDoJob(SemRede):
         with mock.patch.object(databricks_job.job, "run", quebra), \
                 mock.patch.object(databricks_job.databricks, "Adapter", lambda *x, **y: object()):
             r = databricks_job.run(a, object(), self.cofre)
-        self.assertEqual(r, {"failure": "carga: RuntimeError"})
+        self.assertEqual(r, {"failure": "load: RuntimeError"})
         self.assertNotIn(VARIAVEL, os.environ)
 
     def test_no_modo_sessao_o_cofre_nao_e_lido(self):
@@ -498,10 +498,10 @@ class PontoDeEntradaDoJob(SemRede):
                              (("--model", api, "--secret-store", "cofre", "--model-key", "chave-m"), None)):
             with self.subTest(extra=extra):
                 r, visto = self.rodar(self.args(*extra), cofre)
-                self.assertEqual((r, visto), ({"failure": "ligar o modelo: ValueError"}, {}))
+                self.assertEqual((r, visto), ({"failure": "connect model: ValueError"}, {}))
         errado = self.modelo({"mode": "nuvem"})
         r, _ = self.rodar(self.args("--model", errado), self.cofre)
-        self.assertEqual(r, {"failure": "ligar o modelo: ValueError"})
+        self.assertEqual(r, {"failure": "connect model: ValueError"})
 
     def test_vazio_deixa_o_modelo_fora(self):
         r, visto = self.rodar(self.args(), self.cofre)
@@ -521,7 +521,7 @@ class PontoDeEntradaDoJob(SemRede):
         self.assertNotIn("forbidden", visto["config"])
         self.lista({"names": "Zuleica Quintanilha"})
         r, _ = self.rodar(self.args("--local-list", str(arq)), self.cofre)
-        self.assertEqual(r, {"failure": "ler a lista local: ValueError"})
+        self.assertEqual(r, {"failure": "read local list: ValueError"})
 
     def test_o_bundle(self):
         t = (RAIZ / "installation" / "example-databricks" / "databricks.yml").read_bytes().decode("utf-8")

@@ -79,10 +79,10 @@ class Adapter(Destination):
                     found = [r[1].lower() for r in c.execute(f"PRAGMA table_info({name})")]
                     if found and found != [n for n, _ in columns]:
                         if from_previous_version(name, found):
-                            raise DestinationError(f"a tabela {name} é de uma versão anterior da carga, com outras "
-                                                "colunas: recriar com o OK do admin; nada foi apagado")
-                        raise DestinationError(f"a tabela {name} já existe com outras colunas e não é da carga: nada "
-                                            "foi apagado")
+                            raise DestinationError(f"the table {name} is from an earlier load version, with other "
+                                                "columns: recreate it with the admin's OK; nothing was deleted")
+                        raise DestinationError(f"the table {name} already exists with other columns and is not from the load: "
+                                            "nothing was deleted")
                 for name, (columns, key) in TABLES.items():
                     c.execute(_create(name, columns, key))
         finally:
@@ -133,7 +133,7 @@ class Adapter(Destination):
                                                                           "person_behavior_observation")),
                        len(rejected), loaded_at))
 
-        self._transaction("a gravação não entrou", steps)
+        self._transaction("the write did not go in", steps)
 
     def observations(self, people: list[str]) -> list[dict]:
         rows = []
@@ -152,11 +152,11 @@ class Adapter(Destination):
             c.close()
 
     def write_level(self, rows: list[dict]) -> None:
-        self._write_by_merge("person_level", rows, "o nível observado não entrou")
+        self._write_by_merge("person_level", rows, "the observed level did not go in")
 
     def clear_texts(self, before: str) -> int:
         changed = []
-        self._transaction("a retenção dos textos não entrou", lambda c: changed.extend(c.execute(
+        self._transaction("text retention did not go in", lambda c: changed.extend(c.execute(
             f"UPDATE {t} SET evidence = NULL, rationale = NULL WHERE day < ? AND "
             "(evidence IS NOT NULL OR rationale IS NOT NULL)", (before,)).rowcount for t in TABLES_WITH_TEXT))
         return sum(changed)
@@ -168,7 +168,7 @@ class Adapter(Destination):
     # ---- 3b
 
     def write_people(self, rows: list[dict]) -> None:
-        self._write_by_merge("person", rows, "as pessoas do cadastro não entraram")
+        self._write_by_merge("person", rows, "the roster people did not go in")
 
     def erase_people(self, requests: list[dict], executed_at: str) -> int:
         """No history: SQLite keeps no earlier version of the table; `purge_by` is the delete itself, and so is the
@@ -203,7 +203,7 @@ class Adapter(Destination):
                 c.execute("UPDATE deletion_log SET rows_deleted_at = ? WHERE request_id = ? "
                           "AND rows_deleted_at IS NULL", (executed_at, p["request_id"]))
 
-        self._transaction("o apagar não entrou", steps)
+        self._transaction("the erase did not go in", steps)
         if to_clear and self.keeps_history:
             self.clear_history(sorted(to_clear))
         return len(logged)
@@ -212,7 +212,7 @@ class Adapter(Destination):
         return self._read("deletion_log", "WHERE purge_confirmed_at IS NULL ORDER BY request_id")
 
     def confirm_purge(self, request_ids: list[str], at: str) -> None:
-        self._transaction("a confirmação do expurgo não entrou", lambda c: c.executemany(
+        self._transaction("the purge confirmation did not go in", lambda c: c.executemany(
             "UPDATE deletion_log SET purge_confirmed_at = ? WHERE request_id = ?",
             [(at, p) for p in request_ids]))
 
@@ -231,7 +231,7 @@ class Adapter(Destination):
                     c.execute(f"DELETE FROM {name}")
                 c.executemany(_merge(name, columns, key), _rows(columns, data[name]))
 
-        self._transaction("os agregados não entraram", steps)
+        self._transaction("the aggregates did not go in", steps)
 
     def aggregate_months(self) -> list[str]:
         c = self.connect()
@@ -255,7 +255,7 @@ class Adapter(Destination):
             c.close()
 
     def log_access(self, row: dict) -> None:
-        self._write_by_merge(ACCESS_LOG, [row], "o registro do acesso não entrou")
+        self._write_by_merge(ACCESS_LOG, [row], "the access log row did not go in")
 
     def accesses(self, person_id: str) -> list[dict]:
         return self._read(ACCESS_LOG, "WHERE person_id = ? ORDER BY accessed_at, access_id", (person_id,))
@@ -264,12 +264,12 @@ class Adapter(Destination):
         return {t: self._read(t, "WHERE person_id = ?", (person_id,)) for t in query_tables(tables)}
 
     def write_cost(self, rows: list[dict]) -> None:
-        self._write_by_merge("load_cost", rows, "o custo não entrou")
+        self._write_by_merge("load_cost", rows, "the cost did not go in")
 
     # ---- 3e
 
     def write_discovery_observations(self, rows: list[dict]) -> None:
-        self._write_by_merge("new_behavior_observation", rows, "as ocorrências da descoberta não entraram")
+        self._write_by_merge("new_behavior_observation", rows, "the discovery occurrences did not go in")
 
     def discovery_observations(self) -> list[dict]:
         return self._read("new_behavior_observation", "ORDER BY variation_id, conversation_id")
@@ -281,7 +281,7 @@ class Adapter(Destination):
                 c.execute(f"DELETE FROM {name}")
                 c.executemany(_merge(name, columns, key), _rows(columns, data.get(name, [])))
 
-        self._transaction("a descoberta não foi publicada", steps)
+        self._transaction("the discovery was not published", steps)
 
     def discovery_for_enablement(self) -> dict[str, list[dict]]:
         return {name: self._read(name, "ORDER BY " + ", ".join(TABLES[name][1])) for name in DISCOVERY}

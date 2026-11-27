@@ -7,7 +7,7 @@ saved outside git.
 - **The words:** "praticou" and "oportunidade"; never the word for failure, nor the name of the catalog section the
   clause comes from (the report says "o ponto do catálogo").
 - **In calibration:** the behavior shows the counts with the label "em calibração: não decide nada", with no rate. A
-  `medido` with `gabarito: nao_validado` carries "(gabarito não validado)", also next to the observed level value (E5 of 7a).
+  `measured` with `answer_key: not_validated` carries "(gabarito não validado)", also next to the observed level value (E5 of 7a).
 - **No aggregate:** the portrait is of one person, with no comparison with colleagues nor team average.
 - **Outside git:** `gravar` refuses a path inside a repository (a folder above with `.git`, folder or file,
   as in a worktree; E3 of 7a).
@@ -31,6 +31,17 @@ NO_EVIDENCE = "sem evidência"
 VERDICT_WORD = {"true": texts.text("report.word.practiced"), "false": texts.text("report.word.missed"),
                 "na": texts.text("report.word.na")}
 _VERDICT = {"true": "true", "false": "false", "na": "na", "practiced": "true", "missed": "false"}
+
+
+def _label(group: str, value) -> str:
+    """The portrait's word for a stored value (`sample_status`, dimension), from texts/<language>; an unknown value
+    shows as it is."""
+    try:
+        return texts.text(f"report.{group}.{value}")
+    except KeyError:
+        return str(value)
+
+
 _ITEM = re.compile(r"^(?:- |\d+\. )(.+)$")
 _LABEL = re.compile(r"^\*\*(.+?):\*\*\s*$")
 
@@ -77,9 +88,9 @@ def _by_name(catalog) -> dict[str, dict]:
 
 
 def _mark(comp: dict) -> str:
-    if comp["status"] != "medido":
+    if comp["status"] != _catalog.MEASURED:
         return f" ({CALIBRATING})"
-    return f" {NOT_VALIDATED}" if comp.get("answer_key") == "nao_validado" else ""
+    return f" {NOT_VALIDATED}" if comp.get("answer_key") == _catalog.ANSWER_KEY_VALUES[1] else ""
 
 
 def conversation_report(rows: list[dict], catalog: list[dict], number: int) -> str:
@@ -131,7 +142,7 @@ def portrait(rows: list[dict], catalog: list[dict], as_of: str, unreliable: int 
     start = end - timedelta(days=observed_level.WINDOW_DAYS)
     ls = [n for n in map(_normalize, rows) if n["confirmada"] and start.isoformat() <= n["dia"] <= as_of]
     level = observed_level.compute(rows, catalog, as_of, conversations=conversations)
-    measured = [c for c in catalog if c["status"] == "medido"]
+    measured = [c for c in catalog if c["status"] == _catalog.MEASURED]
     behaviors, dimensions = [], {}
     for c in catalog:
         own = [n for n in ls if n["behavior"] == c["name"]]
@@ -144,7 +155,7 @@ def portrait(rows: list[dict], catalog: list[dict], as_of: str, unreliable: int 
                             "ref": n["ref"]} for n in judged if n["veredito"] == "false"]}
         if c.get("answer_key"):
             item["answer_key"] = c["answer_key"]
-        if c["status"] == "medido":
+        if c["status"] == _catalog.MEASURED:
             item["rate"] = round(practiced / len(judged), 3) if judged else None
             d = dimensions.setdefault(c["dimension"], [0, 0])
             d[0] += practiced
@@ -155,7 +166,7 @@ def portrait(rows: list[dict], catalog: list[dict], as_of: str, unreliable: int 
         "catalog_version": catalog[0]["catalog_version"] if catalog else None,
         "observed_level": {"value": level["value"], "sample_status": level["sample_status"],
                            "computed_on": level["computed_on"], "rule_version": level["rule_version"],
-                           "answer_key_not_validated": any(c.get("answer_key") == "nao_validado" for c in measured)},
+                           "answer_key_not_validated": any(c.get("answer_key") == _catalog.ANSWER_KEY_VALUES[1] for c in measured)},
         "behaviors": behaviors,
         "dimensions": {d: {"rate": round(p / t, 3) if t else None} for d, (p, t) in sorted(dimensions.items())},
         "coverage": {"conversations": len({n["conversa"] for n in ls}),
@@ -174,7 +185,7 @@ def portrait_markdown(r: dict, catalog: list[dict]) -> str:
         value += f" {NOT_VALIDATED}"
     out = ["# O seu retrato de prática", "",
              f"Janela: de {r['window']['start']} a {r['window']['end']}.", "",
-             f"**Nível observado:** {value}; amostra {n['sample_status']} (regra {n['rule_version']}).", "",
+             f"**Nível observado:** {value}; amostra {_label('sample_status', n['sample_status'])} (regra {n['rule_version']}).", "",
              "## Comportamentos", ""]
     for b in r["behaviors"]:
         comp = cat.get(b["behavior"], {})
@@ -190,7 +201,7 @@ def portrait_markdown(r: dict, catalog: list[dict]) -> str:
             out.append(f"  - {o['day']}, evento {o['ref']}: {text or point(o['clause_id'])}")
     out += ["", "## Dimensões", ""]
     for d, v in r["dimensions"].items():
-        out.append(f"- {d}: " + ("sem ocorrência" if v["rate"] is None else f"taxa {v['rate']:.0%}"))
+        out.append(f"- {_label('dimension', d)}: " +("sem ocorrência" if v["rate"] is None else f"taxa {v['rate']:.0%}"))
     c = r["coverage"]
     out += ["", f"Cobertura: {c['conversations']} conversas; fontes: {', '.join(c['sources']) or 'nenhuma'}; "
                   f"{c['unreliable']} não confiáveis, fora."]

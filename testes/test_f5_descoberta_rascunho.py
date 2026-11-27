@@ -1,6 +1,6 @@
 """Fase 5, decisão 7: a descoberta fala Agent Behavior.
 
-O que se prova: o observador recebe só o modelo VAZIO (a cegueira continua) e devolve rascunhos `status: candidato`;
+O que se prova: o observador recebe só o modelo VAZIO (a cegueira continua) e devolve rascunhos `status: candidate`;
 o rascunho fora do formato não entra e conta em `recusado_por_formato`, sem derrubar os outros padrões; as
 conferências da paráfrase (máscara, termos, cópia) valem no texto inteiro do rascunho; o cético confere e reescreve o
 rascunho; o classificador recebe o rascunho e mantém um consolidado por grupo; o rascunho gravado passa no modo
@@ -62,7 +62,7 @@ class Cegueira(unittest.TestCase):
 
     def test_o_modelo_vazio_nao_e_um_behavior(self):
         texto = d.empty_template()
-        self.assertIn("status: candidato", texto)
+        self.assertIn("status: candidate", texto)
         self.assertTrue(d.draft_errors(texto))  # os `<...>` ainda estão lá
         for nome in base.NOMES:
             self.assertNotIn(nome.removeprefix("pessoa-"), texto)
@@ -94,7 +94,7 @@ class Formato(unittest.TestCase):
             "side": rascunho(**{"  side: ma_pratica": "  side: talvez"}),
             "risk": rascunho(**{"  risk_type: decisao_sem_verificacao": "  risk_type: outro"}),
             "origem": rascunho(**{"  origin: descoberta": "  origin: catalogo"}),
-            "estado": rascunho(**{"  status: candidato": "  status: medido"}),
+            "estado": rascunho(**{"  status: candidate": "  status: measured"}),
         }
         for caso, texto in casos.items():
             with self.subTest(caso):
@@ -150,11 +150,11 @@ class Formato(unittest.TestCase):
                 self.assertTrue(d.draft_errors(rascunho() + f"\n{secao}\n\nx\n"))
 
     def test_o_valor_de_lista_nao_e_texto_livre(self):
-        """Só o texto livre do frontmatter entra nas conferências: o valor de lista fechada e o `A_CONFIRMAR`, não."""
-        textos = d.draft_texts(rascunho(**{"  dimension: A_CONFIRMAR": "  dimension: verificar",
-                                                  "  study_pillar: A_CONFIRMAR": "  study_pillar: conferir o total"}))
+        """Só o texto livre do frontmatter entra nas conferências: o valor de lista fechada e o `TO_CONFIRM`, não."""
+        textos = d.draft_texts(rascunho(**{"  dimension: TO_CONFIRM": "  dimension: verify",
+                                                  "  study_pillar: TO_CONFIRM": "  study_pillar: conferir o total"}))
         self.assertIn("conferir o total", textos)
-        for fechado in ("verificar", "pessoa", "candidato", "descoberta", "ma_pratica", "A_CONFIRMAR"):
+        for fechado in ("verify", "pessoa", "candidate", "descoberta", "ma_pratica", "TO_CONFIRM"):
             self.assertNotIn(fechado, textos)
 
     def test_o_cetico_reescreve_o_rascunho(self):
@@ -191,7 +191,7 @@ class FormatoDeAntes(unittest.TestCase):
     def test_o_modo_sem_prova_ganha_a_prova_em_aberto(self):
         texto = d.draft_from_fields(base.padrao(mode="Segue sem ler."))
         self.assertEqual(d.draft_errors(texto), [])
-        self.assertIn("Segue sem ler. Prova: A_CONFIRMAR", texto)
+        self.assertIn("Segue sem ler. Prova: TO_CONFIRM", texto)
 
     def test_o_candidato_de_antes_leva_o_rascunho(self):
         cands, _ = fechar(base.padrao())

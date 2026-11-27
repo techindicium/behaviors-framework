@@ -32,7 +32,7 @@ HEX64 = re.compile(r"[0-9a-f]{64}")
 CAT = catalogo.load()
 CAT_MEDIDO = copy.deepcopy(CAT)
 for _c in CAT_MEDIDO:
-    _c["status"] = "medido"
+    _c["status"] = "measured"
 # painel §5: o que mede volume, acesso ou esforço não aparece como dado do painel
 VAIDADES = ("conversas", "mensagens", "tokens", "licenca", "ativos", "usa_ia", "ocorrencias", "skills",
             "plugins", "projetos_criados", "horas", "minutos", "conclusao", "participantes", "satisfacao",
@@ -104,7 +104,7 @@ class OsTextos(unittest.TestCase):
         for d, nome in painel.DIMENSION.items():
             self.assertEqual(nome["pt"], sec[f"dim_{d}"])
             self.assertIn(f"| **{d.capitalize()}** | {nome['pt']} |", cat)
-        self.assertEqual(painel.DIMENSION["descrever"]["pt"], "Pedir bem")
+        self.assertEqual(painel.DIMENSION["describe"]["pt"], "Pedir bem")
         for antigo in ("Descrever", "Verificar", "Responder"):
             self.assertNotIn(antigo, json.dumps(painel.DIMENSION, ensure_ascii=False))
 
@@ -200,7 +200,7 @@ class OsDados(unittest.TestCase):
     def test_trava_e_sugestao_pela_configuracao(self):
         config = {"pessoas_no_programa": {"time-ficticio-1": 500, "time-ficticio-2": 16},
                   "frentes_sugeridas": {d: {"pt": f"a oficina de {d}", "en": f"the {d} workshop"}
-                                        for d in ("delegar", "descrever", "verificar", "responder")},
+                                        for d in ("delegate", "describe", "verify", "own")},
                   "times": {"time-ficticio-1": {"pt": "Time Um", "en": "Team One"}}}
         d = painel.build(self.agg, CAT_MEDIDO, config, MES)
         self.assertIn("Em Time Um, a maior trava é acesso", d["topo"][1]["pt"])
@@ -242,8 +242,8 @@ class Tendencia(unittest.TestCase):
         self.assertEqual(painel.trend(agora, antes), "subiu")
         self.assertEqual(painel.trend(antes, agora), "caiu")
         self.assertEqual(painel.trend(agora, {**antes, "taxa_pessoas": 55}), "estavel")
-        self.assertEqual(painel.trend(agora, None), "poucos_dados")
-        self.assertEqual(painel.trend(agora, celula("empresa", "empresa", "x", "m", None)), "poucos_dados")
+        self.assertEqual(painel.trend(agora, None), "few_data")
+        self.assertEqual(painel.trend(agora, celula("empresa", "empresa", "x", "m", None)), "few_data")
         self.assertEqual(painel.trend(agora, {**antes, "versao_catalogo": "v0"}), "catalogo_diferente")
 
     def test_o_mes_misto_nao_tem_tendencia_nem_com_outro_misto(self):
@@ -291,12 +291,12 @@ class Frentes(unittest.TestCase):
     def tabs(self, frentes):
         """As tabelas como o painel as lê, com os nomes em inglês (o `celula` dá os nomes de dentro do painel)."""
         para_fora = {v: k for k, v in painel.DE_VOLTA.items()}
-        pratica = [celula("time", "time-a", "verificar", "2026-07-31", 40),
-                   celula("time", "time-a", "verificar", "2026-10-31", 60),
-                   celula("time", "time-b", "verificar", "2026-07-31", 30),
-                   celula("time", "time-b", "verificar", "2026-10-31", 35),
-                   celula("time", "time-c", "verificar", "2026-07-31", None),
-                   celula("time", "time-c", "verificar", "2026-10-31", 50)]
+        pratica = [celula("time", "time-a", "verify", "2026-07-31", 40),
+                   celula("time", "time-a", "verify", "2026-10-31", 60),
+                   celula("time", "time-b", "verify", "2026-07-31", 30),
+                   celula("time", "time-b", "verify", "2026-10-31", 35),
+                   celula("time", "time-c", "verify", "2026-07-31", None),
+                   celula("time", "time-c", "verify", "2026-10-31", 50)]
         linhas = [{"focus_id": f["frente_id"], "team_id": t, "focus_type": "workshop", "target_type": f["alvo_tipo"],
                    "target": f["alvo"], "starts_on": f["inicio"], "ends_on": f["fim"], "status": "concluida",
                    "origin": None, "written_at": AGORA} for f in frentes for t in f["times"]]
@@ -304,7 +304,7 @@ class Frentes(unittest.TestCase):
                 "company_training_focus": linhas}
 
     def test_delta_com_comparacao(self):
-        f = {"frente_id": "oficina", "alvo_tipo": "dimensao", "alvo": "verificar", "times": ["time-a"],
+        f = {"frente_id": "oficina", "alvo_tipo": "dimensao", "alvo": "verify", "times": ["time-a"],
              "inicio": "2026-08-15", "fim": "2026-08-31"}
         d = painel.build(self.tabs([f]), CAT, {}, MES)
         l = vista(d, "v6")["linhas"][0]
@@ -312,7 +312,7 @@ class Frentes(unittest.TestCase):
         self.assertIn("Comparação, não prova", vista(d, "v6")["notas"][0]["pt"])
 
     def test_janela_aberta_e_sem_alvo(self):
-        aberta = {"frente_id": "trilha", "alvo_tipo": "dimensao", "alvo": "verificar", "times": ["time-a"],
+        aberta = {"frente_id": "trilha", "alvo_tipo": "dimensao", "alvo": "verify", "times": ["time-a"],
                   "inicio": "2026-11-01", "fim": "2026-11-20"}
         sem_alvo = {"frente_id": "acesso", "alvo_tipo": "nenhum", "alvo": None, "times": ["time-b"],
                     "inicio": "2026-08-15", "fim": "2026-08-31"}

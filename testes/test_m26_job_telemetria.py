@@ -202,7 +202,7 @@ class EntradaDaPlataforma(Base):
         with mock.patch.object(self.dj.job, "run", side_effect=AssertionError("não devia rodar")), \
                 mock.patch.object(self.dj.databricks, "Adapter", lambda *x, **y: object()):
             r = self.dj.run(a, object(), None)
-        self.assertEqual(r, {"failure": "ligar a coleta: ValueError"})
+        self.assertEqual(r, {"failure": "connect collection: ValueError"})
 
     def test_o_cadastro_ilegivel_recusa_sem_o_caminho(self):
         self.cadastro.write_bytes(b"nao e json")

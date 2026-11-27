@@ -74,7 +74,7 @@ TABLES = {
          ("dimension", "text"), ("expected_level", "integer"), ("study_pillar", "text"), ("origin", "text"),
          ("context", "text"), ("guided_steps", "text"), ("guided_rungs", "text"),
          ("evidence_grade", "text"), ("evidence_source", "text"), ("evidence_type", "text"),
-         ("log_visibility", "text"), ("measurement_status", "text"), ("gold_set", "text"),
+         ("log_visibility", "text"), ("measurement_status", "text"), ("answer_key", "text"),
          ("measured_on", "date")),
         ("behavior", "catalog_version")),
     # §6.1, no consent since 2026-11-25: those in the roster. `observed_since` is only the day (the instant identifies
@@ -251,7 +251,7 @@ def from_previous_version(name: str, columns) -> bool:
 QUERY_REASON = "dispute_on_request"
 QUERY_TABLES = ("person", "judged_conversation", "person_behavior_observation", "person_level",
                     "new_behavior_observation")
-COST_STAGES = ("juiz", "segunda_leitura", "descoberta")
+COST_STAGES = ("judge", "second_reading", "discovery")
 # B5: a deletion request that started, did not finish and left the roster (the count in the summary; the job fails)
 INCOMPLETE_DELETION = "incomplete_deletion"
 

@@ -157,17 +157,17 @@ def consolidado_minimo() -> list[dict]:
     pid = contrato.person_id("conta-ficticia-a", SAL)
     conversa = {"schema": "person-consolidated/1", "type": "conversation", "conversation_id": cid, "person_id": pid,
                 "surface": "code", "source_type": "ready_conversation",
-                "bep_context": "yes", "rung": 2, "events": 17, "triggered_dimensions": ["descrever", "verificar"],
+                "bep_context": "yes", "rung": 2, "events": 17, "triggered_dimensions": ["describe", "verify"],
                 "judged_at": "2026-10-05T18:00:00Z", "day": "2026-10-05", "catalog_version": "abc123def456",
                 "judge_version": "sintetico-1", "judges": 4, "status": "judged"}
     base = {"schema": "person-consolidated/1", "type": "occurrence", "conversation_id": cid, "person_id": pid,
-            "dimension": "descrever", "step": 2, "guided": True, "confirmed": True}
+            "dimension": "describe", "step": 2, "guided": True, "confirmed": True}
     return [conversa,
             dict(base, behavior="pessoa-descreve-o-pedido", n=1, verdict="true", ref="E0006"),
             dict(base, behavior="pessoa-orienta-a-correcao", n=1, verdict="false", ref="E0012",
                  clause_id="modos-de-falha:1", guided=False),
-            dict(base, behavior="pessoa-confere-antes-de-usar", dimension="verificar", n=1, verdict="na",
-                 ref="E0015", na_reason="sem_gatilho")]
+            dict(base, behavior="pessoa-confere-antes-de-usar", dimension="verify", n=1, verdict="na",
+                 ref="E0015", na_reason="no_trigger")]
 
 
 class Consolidado(unittest.TestCase):
@@ -243,7 +243,7 @@ class Consolidado(unittest.TestCase):
         casos = {
             "false sem clausula": lambda l: l[2].pop("clause_id"),
             "na sem motivo": lambda l: l[3].pop("na_reason"),
-            "motivo fora de na": lambda l: l[1].update(na_reason="escopo"),
+            "motivo fora de na": lambda l: l[1].update(na_reason="out_of_scope"),
             "ocorrencia sem conversa": lambda l: l.pop(0),
             "pessoa diferente": lambda l: l[1].update(person_id="f" * 64),
             "repetida": lambda l: l.append(dict(l[1])),
@@ -353,14 +353,14 @@ class Desacordo(unittest.TestCase):
         return contrato.validate_consolidated(linhas)
 
     def test_desacordo_passa(self):
-        self.assertIn("desacordo", contrato.NA_REASONS)
-        self.assertEqual(self.com_motivo("desacordo"), [])
+        self.assertIn("disagreement", contrato.NA_REASONS)
+        self.assertEqual(self.com_motivo("disagreement"), [])
 
     def test_motivo_fora_da_lista_continua_recusado(self):
         self.assertTrue(any("na_reason" in e for e in self.com_motivo("discordou")))
 
     def test_o_sintetico_nao_sorteia_desacordo(self):
-        self.assertNotIn("desacordo", {l.get("na_reason") for l in sintetico.generate(7, 20)})
+        self.assertNotIn("disagreement", {l.get("na_reason") for l in sintetico.generate(7, 20)})
 
 
 if __name__ == "__main__":

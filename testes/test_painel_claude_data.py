@@ -354,7 +354,7 @@ def rodar(con, cid: str, valores=None) -> tuple[list[str], list[tuple]]:
 
 def ocorrencia(num: int, pessoa: str, **mais) -> dict:
     base = {"conversation_id": f"{num:064x}", "behavior": "pessoa-protege-dado-sensivel", "n": 1, "person_id": pessoa,
-            "team_id_at_time": "time-ficticio-1", "day": "2026-11-10", "dimension": "delegar",
+            "team_id_at_time": "time-ficticio-1", "day": "2026-11-10", "dimension": "delegate",
             "verdict": "practiced", "guided": 0, "evidence": "Troquei o nome por [pessoa-1] antes de colar.",
             "rationale": "Tirou o dado sensível antes de mandar.", "loaded_at": "2026-11-30T00:00:00Z"}
     base.update(mais)
@@ -372,7 +372,7 @@ class Rodam(unittest.TestCase):
     def test_a_celula_suprimida_sai_sem_numero(self):
         con = banco()
         comum = {"group_type": "time", "item_type": "comportamento", "item": "pessoa-protege-dado-sensivel",
-                 "month": "2026-11-30", "catalog_version": "693704dcc6e4", "measurement_status": "medido"}
+                 "month": "2026-11-30", "catalog_version": "693704dcc6e4", "measurement_status": "measured"}
         inserir(con, "company_behavior_practice", dict(comum, group_code="time-ficticio-1", practice_rate=70,
                                                  eligible_people="5-9", suppressed=0))
         inserir(con, "company_behavior_practice", dict(comum, group_code="outros_times", suppressed=1,
@@ -635,7 +635,7 @@ class Html(unittest.TestCase):
         usados = set(re.findall(r'\bT\("([a-z0-9_]+)"[,)]', self.script))
         self.assertEqual(sorted(usados - set(tx)), [])
         # as chaves montadas por prefixo: uma por valor que a tabela pode ter
-        valores = {"dim_": ("delegar", "descrever", "verificar", "responder"),
+        valores = {"dim_": ("delegate", "describe", "verify", "own"),
                    "risk_": SEM["new_behavior"]["columns"]["risk_level"]["values"],
                    "risk_type_": SEM["new_behavior"]["columns"]["risk_type"]["values"],
                    "looks_": SEM["new_behavior"]["columns"]["side"]["values"],

@@ -83,7 +83,7 @@ class ModelFailed(Exception):
 
 # the response the service charged for and that is of no use, and that comes back the same on every call: cut at the
 # token limit, or refused by the model (or by the service's filter). The adapter raises it with `usage` and `reason` (one of these)
-NO_END_REASONS = ("cortada", "recusada")
+NO_END_REASONS = ("truncated", "refused")
 
 
 def _usage_of_failure(e: Exception) -> tuple[dict | None, str | None]:

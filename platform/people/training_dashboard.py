@@ -108,7 +108,7 @@ LEVEL_BAND = {"1": T("level_band.1", n=1), "2_ou_mais": T("level_band.2_or_more"
                "sem_evidencia": T("level_band.no_evidence")}
 # {stored value: text}; the text key is in English, the value is the one the tables store
 TREND = {k: T(f"trend.{t}") for k, t in (("subiu", "up"), ("caiu", "down"), ("estavel", "stable"),
-                                          ("poucos_dados", "few_data"), ("catalogo_diferente", "catalog_changed"))}
+                                          ("few_data", "few_data"), ("catalogo_diferente", "catalog_changed"))}
 FOCUS_TYPE = {k: T(f"focus.type.{t}")
                for k, t in (("workshop", "workshop"), ("trilha", "track"), ("champions", "champions"),
                             ("desafio", "challenge"), ("tempo_protegido", "protected_time"), ("acesso", "access"))}
@@ -190,9 +190,9 @@ def _index(rows: list[dict], *fields) -> dict:
 
 def trend(now: dict | None, before: dict | None) -> str:
     """R8: both windows with a number, the same catalog and a difference of 10 points or more; otherwise `estavel`, or
-    `poucos_dados`."""
+    `few_data`."""
     if not now or not before or now["suprimida"] or before["suprimida"]:
-        return "poucos_dados"
+        return "few_data"
     if now["versao_catalogo"] != before["versao_catalogo"] or aggregates.MIXED in (now["versao_catalogo"],
                                                                                   before["versao_catalogo"]):
         return "catalogo_diferente"
@@ -326,7 +326,7 @@ def _v3(practice_month, practice_before, catalog) -> dict:
             _cell(DIMENSION[c["dimension"]]), _cell(_text(c["expected_level"])), _practice_cell(l),
             _cell(_people(l["pessoas_elegiveis"]) if with_number else DASH),
             _cell(TREND[trend(l, before.get(("comportamento", c["name"])))] if with_number else DASH),
-            _cell(T("v3.measured") if c["status"] == "medido" else CALIBRATING)],
+            _cell(T("v3.measured") if c["status"] == "measured" else CALIBRATING)],
             highlight=c["name"] in FLOOR))
     notes = [T("v3.note_order")]
     if floor_without_number:

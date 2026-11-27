@@ -46,8 +46,8 @@ def julgamento(pedido: str) -> dict:
     cabeca, eventos = pedido.split("## O arquivo de eventos (eventos.jsonl), uma linha por evento, na ordem\n\n", 1)
     dossie = json.loads(cabeca.split("## O dossiê\n\n", 1)[1])
     e = json.loads(eventos.splitlines()[0])
-    oc = {"responsible": "pessoa", "verdict": "na", "ref": e["ref"], "act_ref": None, "clause": None,
-          "na_reason": "lacuna", "quotes": [{"ref": e["ref"], "literal_excerpt": juiz.visible_text(e).strip()}]}
+    oc = {"responsible": "person", "verdict": "na", "ref": e["ref"], "act_ref": None, "clause": None,
+          "na_reason": "gap", "quotes": [{"ref": e["ref"], "literal_excerpt": juiz.visible_text(e).strip()}]}
     return {"schema": jp.JUDGMENT_SCHEMA, "conversation": dossie["conversation"], "dimension": dossie["dimension"],
             "reading": dossie["reading"], "catalog_version": dossie["catalog_version"], "judge_version": jp.JUDGE_VERSION,
             "judgments": [{"behavior": c["name"], "finding": "Sem prova na conversa.", "occurrences": [oc]}
@@ -93,7 +93,7 @@ class JuizNoJob(Base):
         t = Transporte()
         r = self.rodar_cinco({"model": API}, model=modelo_mod.Model(t, VARIAVEL))
         self.assertNotIn("failures", r)
-        self.assertEqual(r["judge"]["consolidado"], 5)
+        self.assertEqual(r["judge"]["consolidated"], 5)
         self.assertEqual(r["judge"]["calls"], t.chamadas)
         self.assertEqual(self.julgadas(), [("judge", jp.JUDGE_VERSION)] * 5)
         self.assertEqual(r["sources"]["judge"]["rejected"], 0)
@@ -113,19 +113,19 @@ class JuizNoJob(Base):
         """Crítica da fase 4: a conversa recusada fica marcada com o par de versões; na mesma versão, não volta ao
         juiz; com a marca de outro catálogo, ou a antiga (sem o par), volta e é julgada."""
         r = self.rodar_cinco({"model": API}, model=modelo_mod.Model(Transporte(fora_do_formato=True), VARIAVEL))
-        self.assertEqual((r["judge"]["recusado"], len(self.marcas())), (5, 5))
+        self.assertEqual((r["judge"]["rejected"], len(self.marcas())), (5, 5))
         t = Transporte()
         r = self.rodar_cinco({"model": API}, model=modelo_mod.Model(t, VARIAVEL),
                              loaded_at="2026-11-30T10:00:00Z")
         self.assertEqual((r["judge"]["marked"], t.chamadas, self.julgadas()), (5, 0, []))
         antiga, *outras = self.marcas()
-        antiga.write_bytes(b"recusado")  # a marca de antes da correção, sem o par
+        antiga.write_bytes(b"rejected")  # a marca de antes da correção, sem o par
         for m in outras:
-            m.write_bytes(json.dumps({"status": "recusado", "judge_version": jp.JUDGE_VERSION,
+            m.write_bytes(json.dumps({"status": "rejected", "judge_version": jp.JUDGE_VERSION,
                                       "catalog_version": "catalogo-antigo"}).encode("utf-8"))
         r = self.rodar_cinco({"model": API}, model=modelo_mod.Model(t, VARIAVEL),
                              loaded_at="2026-11-30T11:00:00Z")
-        self.assertEqual((r["judge"]["marked"], r["judge"]["consolidado"]), (0, 5))
+        self.assertEqual((r["judge"]["marked"], r["judge"]["consolidated"]), (0, 5))
         self.assertGreater(t.chamadas, 0)
         self.assertEqual(self.julgadas(), [("judge", jp.JUDGE_VERSION)] * 5)
         self.assertEqual(self.marcas(), [])
@@ -136,7 +136,7 @@ class JuizNoJob(Base):
         t = Transporte()
         r = self.rodar_cinco({"model": API}, model=modelo_mod.Model(t, VARIAVEL),
                              loaded_at="2026-11-30T10:00:00Z", rejudge=True)
-        self.assertEqual((r["judge"]["marked"], r["judge"]["consolidado"]), (0, 5))
+        self.assertEqual((r["judge"]["marked"], r["judge"]["consolidated"]), (0, 5))
         self.assertEqual(self.julgadas(), [("judge", jp.JUDGE_VERSION)] * 5)
         self.assertEqual(self.marcas(), [])
 
@@ -146,8 +146,8 @@ class JuizNoJob(Base):
         self.rodar_cinco({"model": API}, model=modelo_mod.Model(t, VARIAVEL), prices=precos)
         self.rodar(loaded_at="2026-12-08T09:00:00Z", prices=precos)
         [l] = self.consulta("SELECT stage, model, input_tokens, output_tokens, cost_usd FROM load_cost"
-                            " WHERE usage_origin = 'modelo'")
-        self.assertEqual(l[:4], ("juiz", MODELO, 1000 * t.chamadas, 100 * t.chamadas))
+                            " WHERE usage_origin = 'model'")
+        self.assertEqual(l[:4], ("judge", MODELO, 1000 * t.chamadas, 100 * t.chamadas))
         self.assertAlmostEqual(l[4], (1000 * 3 + 100 * 15) * t.chamadas / 1_000_000, places=6)
 
     def test_sem_credencial_nada_e_julgado_e_a_falha_e_so_o_tipo(self):
@@ -197,7 +197,7 @@ class JuizNoJob(Base):
 
         with mock.patch.object(modelo_anthropic, "_send_urllib", http):
             r = self.rodar_cinco({"model": API})
-        self.assertEqual(r["judge"]["consolidado"], 5)
+        self.assertEqual(r["judge"]["consolidated"], 5)
         self.assertTrue(vistos)
         for cabecalhos, corpo in vistos:
             self.assertEqual(cabecalhos["x-api-key"], TOKEN)
@@ -245,7 +245,7 @@ class DescobertaPelaConfiguracao(BaseDaDescoberta):
 
         with mock.patch.object(modelo_anthropic, "_send_urllib", http):
             r = self.rodar(config={"model": API})
-        self.assertEqual(r["discovery"]["step"], "consolidada")
+        self.assertEqual(r["discovery"]["step"], "consolidated")
         self.assertGreater(sum(r["discovery"]["consolidated"]["classes"].values()), 0)  # as respostas valeram
         tipos = {t for t, _, _ in vistos}
         self.assertLessEqual({"patterns", "decisions", "class"}, tipos)
@@ -257,7 +257,7 @@ class DescobertaPelaConfiguracao(BaseDaDescoberta):
                                  {"type": "json_schema", "schema": d.stage_schema(etapa_do_tipo[tipo])})
                 self.assertNotIn("system", pedido)  # a instrução vai no pedido; nada de bloco vazio
         total = json.loads((self.restrito / "custo" / "2026-11.json").read_bytes())
-        descoberta = total["usage"][f"descoberta|{MODELO}"]
+        descoberta = total["usage"][f"discovery|{MODELO}"]
         n = sum(1 for t, _, _ in vistos if t in etapa_do_tipo)
         self.assertEqual((descoberta["input_tokens"], descoberta["output_tokens"]), (1000 * n, 100 * n))
         self.assertNotIn(TOKEN, json.dumps(r, ensure_ascii=False))

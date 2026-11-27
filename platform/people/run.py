@@ -117,29 +117,29 @@ def mask_numbers(before: list[dict], after: list[dict], names: list[str]) -> dic
     return {"pessoa_n": len(marks), "pessoa_n_distintos": len(set(marks)), "nomes_da_lista": from_list}
 
 
-STOP_GROUPS = ("cabecalho", "pessoa", "assistente", "ferramenta", "subagente", "outro")
+STOP_GROUPS = ("header", "person", "assistant", "tool", "subagent", "other")
 
 
 def event_group(ev: dict) -> str:
     """Where the leftover is: the person's words, the assistant's, the tool (the call, the result or the failure), what
     the subagent did inside or the rest (thinking, notification, widget, skill)."""
     if ev.get("agent_id") and ev.get("type") not in ("agent_start", "agent_end"):
-        return "subagente"
+        return "subagent"
     kind = ev.get("type")
     if kind == "person_message":
-        return "pessoa"
+        return "person"
     if kind == "assistant_message":
-        return "assistente"
+        return "assistant"
     if kind in ("tool_call", "tool_returned", "tool_failed"):
-        return "ferramenta"
-    return "outro"
+        return "tool"
+    return "other"
 
 
 def diagnose_stop(conversation: list[dict], forbidden: dict) -> dict:
     """Orchestrator decision (c): where the check found leftovers, as counts only, with no value or position.
     {"por_categoria": {categoria: {grupo: sobras}}, "no_enxuto": sobras}. `no_enxuto` is what would remain in the
     events of the slim dossier with the excerpts (what the judge would read)."""
-    groups = {"cabecalho": [conversation[0]]}
+    groups = {"header": [conversation[0]]}
     for ev in conversation[1:]:
         groups.setdefault(event_group(ev), []).append(ev)
     by_category = {}
@@ -215,7 +215,7 @@ ID_SUFFIX = re.compile(r"-[tfn][12]\b")  # the end of the case id, which states 
 
 
 def neutral_answer_key(conversations: Path, salt: bytes, map_file: Path) -> int:
-    """D1 of 7a: copies the 60 conversations from `pessoas-v1` to `conversas/`, each with a neutral name (the first 12
+    """D1 of 7a: copies the 60 conversations from `people-v1` to `conversas/`, each with a neutral name (the first 12
     hex digits of the HMAC of the case id with the run salt), also in the header `claude_session`. The map
     {nome: caso}, which only `pontuar` reads, goes to `mapa`, outside git. Refuses a copy that still carries the case id."""
     if report.inside_git(map_file):
@@ -224,7 +224,7 @@ def neutral_answer_key(conversations: Path, salt: bytes, map_file: Path) -> int:
     for c in mp.read_answer_key()["cases"]:
         name = contract._hmac(CASE_DOMAIN, c["case"], salt)[:12]
         rows = contract.read_jsonl(mp.ANSWER_KEY / c["file"])
-        rows[0]["key"]["claude_session"] = f"gabarito-{name}"
+        rows[0]["key"]["claude_session"] = f"answer-key-{name}"
         # the case id is also in the fictitious ids (the subagents' `agent_id`, `ag-divide-t1-03`): it becomes the name
         rows = [json.loads(json.dumps(l, ensure_ascii=False).replace(c["case"], name)) for l in rows]
         raw_text = json.dumps(rows, ensure_ascii=False)
@@ -269,7 +269,7 @@ def consolidate_all(output: Path, close: bool = False, no_second_reading: str | 
         r = jp.consolidate(P, close, no_second_reading=no_second_reading)
         count[r["status"]] += 1
         second_readings += [f"{d}\t{P.resolve()}" for d in r["second"]]
-        if no_second_reading and r["status"] == "consolidado":
+        if no_second_reading and r["status"] == jp.CONSOLIDATED:
             # 3e-r1: what was left out for lack of the second reading, for the measurement report
             left_out = [o for o in jp._read_json(P / jp.RESULT_FILE)["occurrences"] if not o["confirmed"]]
             count["nao_confirmadas_sem_segunda"] += len(left_out)
@@ -394,10 +394,10 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--prices", type=Path, help="a tabela de preços (JSON com date e per_million)")
     m.add_argument("--usage", type=Path, help="onde gravar o consumo, uma linha por agente (com --score, lê)")
     m.add_argument("--score", action="store_true",
-                   help="o placar contra o gabarito pessoas-v1 nas --output (o nome da pasta é a configuração)")
+                   help="o placar contra o gabarito people-v1 nas --output (o nome da pasta é a configuração)")
     m.add_argument("--map-file", type=Path, help="com --score, o mapa dos nomes neutros (o do comando answer-key)")
     m.add_argument("--left-out-for-cost", help="com --score, os casos da prova cortados por custo (ids, por vírgula)")
-    g = sub.add_parser("answer-key", help="as conversas do pessoas-v1 com nomes neutros, para a rodada (D1)")
+    g = sub.add_parser("answer-key", help="as conversas do people-v1 com nomes neutros, para a rodada (D1)")
     g.add_argument("--conversations", type=Path, required=True)
     g.add_argument("--run-salt", type=Path, required=True)
     g.add_argument("--map-file", type=Path, required=True, help="o mapa {nome: caso}, fora de git")

@@ -799,13 +799,13 @@ class ApagarEDecisao(unittest.TestCase):
                          ("promovido", "2026-10-20"))
 
     def test_o_rascunho_nasce_candidato_sem_ref(self):
-        """Decisão 7 da fase 5: o rascunho do grupo é `status: candidato`, no formato; a skill `construir-behavior` o
+        """Decisão 7 da fase 5: o rascunho do grupo é `status: candidate`, no formato; a skill `construir-behavior` o
         leva a `em_calibracao`. O grupo de antes da decisão sai escrito no modelo."""
         estado = d.new_state()
         estado["new_behaviors"]["g-1"] = grupo()
         estado["variations"]["v-1"] = {**grupo(titulo="outra-forma"), "new_behavior_id": "g-1", "relation": "variante"}
         texto = d.behavior_draft(estado, "g-1")
-        self.assertIn("status: candidato", texto)
+        self.assertIn("status: candidate", texto)
         self.assertEqual(catalogo.candidate_errors(texto), [])
         self.assertIn("outra-forma", texto)
         self.assertIsNone(re.search(r"\bE\d{4}\b", texto))
@@ -975,7 +975,7 @@ class PontaAPonta(unittest.TestCase):
             self.assertFalse((self.tmp / modo / "descoberta" / "rodadas" / EM[:10]).exists())  # a rodada sai
             if modo == "automatico":
                 self.assertTrue(uso)
-                self.assertTrue(all(u["stage"] == "descoberta" for u in uso))
+                self.assertTrue(all(u["stage"] == "discovery" for u in uso))
             # na rodada 1, as duas do mesmo padrão viram um grupo só pela 2ª passada; na 2, vão ao grupo que existe
             self.assertEqual((r1["classes"]["novo"], r1["classes"]["duplicata_de"], r1["merged_in_run"]),
                              (2, 1, 1))
@@ -1013,7 +1013,7 @@ class PontaAPonta(unittest.TestCase):
                 self.assertEqual((resumo["classes"]["novo"], resumo["merged_in_run"]), (1, 1))
                 if modo == "automatico":  # 2 do observador, 2 do cético, 2 do classificador e 1 da 2ª passada
                     self.assertEqual(sum(u["calls"] for u in uso), 7)
-                    self.assertTrue(all(u["stage"] == "descoberta" for u in uso))
+                    self.assertTrue(all(u["stage"] == "discovery" for u in uso))
 
     def test_3e_r2_o_motivo_longo_volta_uma_vez(self):
         """Orquestradora, depois da h1 e da s1: o `novo` com o motivo que lista o catálogo se perdia. Agora volta ao

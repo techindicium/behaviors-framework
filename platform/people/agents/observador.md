@@ -23,7 +23,7 @@ Você lê uma conversa de uma pessoa de negócio com um assistente de IA. A conv
 Copie o modelo vazio do pedido e troque cada `<...>` pelo texto do padrão. O resto fica como está:
 - o `name` começa com `pessoa-` e segue em kebab-case;
 - a `description` fica entre aspas duplas, sem aspas duplas dentro;
-- no `metadata`, preencha só o `side` (`boa_pratica` ou `ma_pratica`) e o `risk_type` (um da lista do pedido). Os campos em `A_CONFIRMAR` ficam em `A_CONFIRMAR`: quem os preenche é o time de enablement;
+- no `metadata`, preencha só o `side` (`boa_pratica` ou `ma_pratica`) e o `risk_type` (um da lista do pedido). Os campos em `TO_CONFIRM` ficam em `TO_CONFIRM`: quem os preenche é o time de enablement;
 - o behavior se escreve pela prática boa. O `sim` é o ato que mostra a prática, e o `não` é o ato contrário visível. O padrão de má prática que você viu é o `não`;
 - cada modo de falha termina em `Prova:`, com o que no log mostra aquilo, em paráfrase;
 - as seções seguem a ordem do modelo, e nenhuma fica de fora.

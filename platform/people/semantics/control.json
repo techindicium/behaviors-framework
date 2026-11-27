@@ -381,28 +381,28 @@
         },
         "stage": {
           "description": {
-            "pt": "A etapa que gastou (juiz, segunda_leitura, descoberta), ou coleta na linha contagem.",
+            "pt": "A etapa que gastou (judge, second_reading, discovery), ou collection na linha count.",
             "en": null
           },
           "format": "texto",
           "values": [
-            "coleta",
-            "juiz",
-            "segunda_leitura",
-            "descoberta"
+            "collection",
+            "judge",
+            "second_reading",
+            "discovery"
           ],
           "derived_from": "a carga"
         },
         "usage_origin": {
           "description": {
-            "pt": "modelo (o uso que o modelo informou), no_usage (o mês sem modelo ligado: tokens e custos vazios) ou contagem (a linha das conversas).",
+            "pt": "model (o uso que o modelo informou), no_usage (o mês sem modelo ligado: tokens e custos vazios) ou count (a linha das conversas).",
             "en": null
           },
           "format": "texto",
           "values": [
-            "modelo",
+            "model",
             "no_usage",
-            "contagem"
+            "count"
           ],
           "derived_from": "a carga"
         },
@@ -424,7 +424,7 @@
         },
         "conversations": {
           "description": {
-            "pt": "Na linha contagem, quantas conversas foram ao juiz. Não mede a qualidade do julgamento.",
+            "pt": "Na linha count, quantas conversas foram ao juiz. Não mede a qualidade do julgamento.",
             "en": null
           },
           "format": "inteiro",
@@ -432,7 +432,7 @@
         },
         "excluded_by_cap": {
           "description": {
-            "pt": "Na linha contagem, quantas conversas ficaram de fora pelo teto por pessoa.",
+            "pt": "Na linha count, quantas conversas ficaram de fora pelo teto por pessoa.",
             "en": null
           },
           "format": "inteiro",
@@ -440,7 +440,7 @@
         },
         "excluded_by_budget": {
           "description": {
-            "pt": "Na linha contagem, quantas conversas ficaram de fora porque o orçamento da rodada acabou.",
+            "pt": "Na linha count, quantas conversas ficaram de fora porque o orçamento da rodada acabou.",
             "en": null
           },
           "format": "inteiro",
@@ -448,7 +448,7 @@
         },
         "model": {
           "description": {
-            "pt": "O modelo que respondeu; desconhecido no no_usage e nenhum na linha contagem.",
+            "pt": "O modelo que respondeu; unknown no no_usage e none na linha count.",
             "en": null
           },
           "format": "texto",
@@ -496,7 +496,7 @@
         },
         "cost_usd": {
           "description": {
-            "pt": "O custo em dólar pelo preço de API da tabela de preços: a soma das cinco partes. Vazio quando o modelo não está na tabela, quando um preço está A_CONFIRMAR, sem tabela ou na linha suprimida.",
+            "pt": "O custo em dólar pelo preço de API da tabela de preços: a soma das cinco partes. Vazio quando o modelo não está na tabela, quando um preço está TO_CONFIRM, sem tabela ou na linha suprimida.",
             "en": null
           },
           "format": "decimal, dólares",
@@ -536,7 +536,7 @@
         },
         "cost_brl": {
           "description": {
-            "pt": "O custo em reais: a soma das quatro partes. Vazio com o câmbio A_CONFIRMAR.",
+            "pt": "O custo em reais: a soma das quatro partes. Vazio com o câmbio TO_CONFIRM.",
             "en": null
           },
           "format": "decimal, reais",

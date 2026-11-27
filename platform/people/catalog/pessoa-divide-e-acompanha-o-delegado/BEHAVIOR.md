@@ -7,7 +7,7 @@ metadata:
   layer: principio
   catalog: pessoas-v1
   expected_level: 4
-  dimension: delegar
+  dimension: delegate
   context: todos
   guided_steps: "3,4"
   guided_rungs: "3"
@@ -17,7 +17,7 @@ metadata:
   evidence_type: prescricao
   log_visibility: parcial
   min_source_level: N2
-  status: em_calibracao
+  status: calibrating
 ---
 
 # Acompanha tarefas longas por etapas
@@ -77,7 +77,7 @@ O que decide no log:
 4. **Paga o custo?** Dispara pouco hoje, mas define o nível mais alto e cresce com os agentes. Sim, com revisão a cada ciclo.
 5. **Camada:** `principio`.
 6. **Prova observável:** o pedido com as etapas, a falta de movimento intermediário e a adoção.
-7. **Caso no gabarito:** construídos acima; gabarito de pessoas `A_CONFIRMAR` (fase 1).
+7. **Caso no gabarito:** construídos acima; gabarito de pessoas `TO_CONFIRM` (fase 1).
 
 ## Para o desenho
 

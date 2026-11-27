@@ -83,7 +83,7 @@ class ArquivoDaSkill(unittest.TestCase):
         for n in range(1, 9):
             self.assertIn(f"### {n}. ", texto)
         self.assertIn("## The verification", texto)
-        for regra in ("never choose", "in a separate terminal", "No consent", "A_CONFIRMAR"):
+        for regra in ("never choose", "in a separate terminal", "No consent", "TO_CONFIRM"):
             self.assertIn(regra, texto)
         for ref in ("references/telemetry.md", "assets/config.example.json", "scripts/verify.py"):
             self.assertTrue((SKILL / ref).is_file(), ref)
@@ -126,7 +126,7 @@ class Conferir(SemRede):
             "segredo": com(platform__salt_key=token),
             "modelo_modo": com(model__mode="local"),
             "modelo_provedor": com(model__mode="api", model__provider=None,
-                                   platform__model_key="A_CONFIRMAR", job__files__model="A_CONFIRMAR"),
+                                   platform__model_key="TO_CONFIRM", job__files__model="TO_CONFIRM"),
             "mapeamento": com(telemetry__adapter="generic"),
             "grupo_minimo": com(roster__min_group_size=3),
             "termos": com(mask__forbidden_terms="sistema"),
@@ -227,9 +227,9 @@ class Conferir(SemRede):
 
     def test_o_modo_api_deixa_o_provedor_em_aberto(self):
         c = pronta()
-        c["model"].update(mode="api", provider="A_CONFIRMAR")
-        c["platform"]["model_key"] = "A_CONFIRMAR"
-        c["job"]["files"]["model"] = "A_CONFIRMAR"
+        c["model"].update(mode="api", provider="TO_CONFIRM")
+        c["platform"]["model_key"] = "TO_CONFIRM"
+        c["job"]["files"]["model"] = "TO_CONFIRM"
         self.assertEqual(v.check_config(c), (
             [], ["job.files.model", "model.provider", "platform.model_key"]))
 
@@ -322,7 +322,7 @@ class Conferir(SemRede):
         # o arquivo fora do formato faz o job falhar antes de rodar, sem o termo na mensagem
         arquivo.write_bytes(json.dumps({"termos": ["sistema de folha"]}).encode("utf-8"))
         r = databricks_job.run(a, executor=None)
-        self.assertEqual(r, {"failure": "ler os termos: ValueError"})
+        self.assertEqual(r, {"failure": "read terms: ValueError"})
 
     def test_o_para_job_com_campos_em_aberto(self):
         tmp = Path(tempfile.mkdtemp())

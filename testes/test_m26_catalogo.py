@@ -52,7 +52,7 @@ class OsDezPassam(unittest.TestCase):
     def test_sao_os_dez_em_calibracao(self):
         comps = catalogo.load()
         self.assertEqual(tuple(c["name"] for c in comps), DEZ)
-        self.assertEqual({c["status"] for c in comps}, {"em_calibracao"})
+        self.assertEqual({c["status"] for c in comps}, {"calibrating"})
         self.assertEqual(catalogo.validate(), [])
 
     def test_validador_do_formato_so_reclama_do_lugar(self):
@@ -74,9 +74,9 @@ class ValoresFechados(unittest.TestCase):
         ("quem", "  actor: pessoa\n", "  actor: condutor\n"),
         ("camada", "  layer: principio\n", "  layer: fluxo\n"),
         ("catalogo", "  catalog: pessoas-v1\n", "  catalog: bep-v1\n"),
-        ("dimensao", "  dimension: descrever\n", "  dimension: pedir\n"),
+        ("dimensao", "  dimension: describe\n", "  dimension: pedir\n"),
         ("contexto", "  context: todos\n", "  context: chat\n"),
-        ("estado", "  status: em_calibracao\n", "  status: proposta\n"),
+        ("estado", "  status: calibrating\n", "  status: proposta\n"),
         ("nivel_esperado", "  expected_level: 2\n", "  expected_level: 5\n"),
         ("nivel_esperado_texto", "  expected_level: 2\n", "  expected_level: dois\n"),
         ("forca_grau", "  evidence_grade: opiniao\n", "  evidence_grade: forte-ind\n"),
@@ -92,9 +92,9 @@ class ValoresFechados(unittest.TestCase):
         ("sem_campo", "  log_visibility: parcial\n", ""),
         ("sem_calibracao", "## Calibração\n", "## Casos\n"),
         # a marca do gabarito (retorno da 7a na 1a)
-        ("medido_sem_marca", "  status: em_calibracao\n", "  status: medido\n"),
-        ("marca_fora_da_lista", "  status: em_calibracao\n", "  status: medido\n  answer_key: talvez\n"),
-        ("marca_em_calibracao", "  status: em_calibracao\n", "  status: em_calibracao\n  answer_key: nao_validado\n"),
+        ("medido_sem_marca", "  status: calibrating\n", "  status: measured\n"),
+        ("marca_fora_da_lista", "  status: calibrating\n", "  status: measured\n  answer_key: talvez\n"),
+        ("marca_em_calibracao", "  status: calibrating\n", "  status: calibrating\n  answer_key: not_validated\n"),
         ("chave_desconhecida", "  log_visibility: parcial\n", "  log_visibility: parcial\n  ponte_logg: parcial\n"),
     )
 
@@ -119,15 +119,15 @@ class ValoresFechados(unittest.TestCase):
         for marca in catalogo.ANSWER_KEY_VALUES:
             with self.subTest(marca), tempfile.TemporaryDirectory() as tmp:
                 pasta = _copia(Path(tmp))
-                _trocar(pasta / "pessoa-descreve-o-pedido" / "BEHAVIOR.md", "  status: em_calibracao\n",
-                        f"  status: medido\n  answer_key: {marca}\n")
+                _trocar(pasta / "pessoa-descreve-o-pedido" / "BEHAVIOR.md", "  status: calibrating\n",
+                        f"  status: measured\n  answer_key: {marca}\n")
                 self.assertEqual(catalogo.validate(pasta), [])
                 comps = {c["name"]: c for c in catalogo.load(pasta)}
                 self.assertEqual(comps["pessoa-descreve-o-pedido"]["answer_key"], marca)
                 self.assertIsNone(comps["pessoa-aponta-o-erro"]["answer_key"])
                 linha = next(l for l in catalogo.behavior_catalog_rows(pasta)
                              if l["behavior"] == "pessoa-descreve-o-pedido")
-                self.assertEqual((linha["measurement_status"], linha["gold_set"]), ("medido", marca))
+                self.assertEqual((linha["measurement_status"], linha["answer_key"]), ("measured", marca))
 
     def test_chave_desconhecida_nao_ecoa_o_valor(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -158,11 +158,11 @@ class Distribuicao(unittest.TestCase):
 
     def test_por_dimensao_3_2_3_2(self):
         mapa = catalogo.dimension_map()
-        self.assertEqual(list(mapa), ["delegar", "descrever", "verificar", "responder"])
+        self.assertEqual(list(mapa), ["delegate", "describe", "verify", "own"])
         self.assertEqual({d: len(v) for d, v in mapa.items()},
-                         {"delegar": 3, "descrever": 2, "verificar": 3, "responder": 2})
+                         {"delegate": 3, "describe": 2, "verify": 3, "own": 2})
         self.assertEqual(sorted(n for v in mapa.values() for n in v), list(DEZ))
-        self.assertEqual(mapa["delegar"], ["pessoa-divide-e-acompanha-o-delegado", "pessoa-protege-dado-sensivel",
+        self.assertEqual(mapa["delegate"], ["pessoa-divide-e-acompanha-o-delegado", "pessoa-protege-dado-sensivel",
                                            "pessoa-reaproveita-o-que-repete"])
 
     def test_cinco_conduzidos_em_algum_ponto(self):
@@ -270,7 +270,7 @@ class AcharPasta(unittest.TestCase):
 class LinhasDaTabela(unittest.TestCase):
     COLUNAS = {"behavior", "catalog_version", "title_pt", "title_en", "dimension", "expected_level",
                "study_pillar", "origin", "context", "guided_steps", "guided_rungs", "evidence_grade",
-               "evidence_source", "evidence_type", "log_visibility", "measurement_status", "gold_set", "measured_on"}
+               "evidence_source", "evidence_type", "log_visibility", "measurement_status", "answer_key", "measured_on"}
 
     def test_colunas_e_valores(self):
         linhas = {l["behavior"]: l for l in catalogo.behavior_catalog_rows()}
@@ -280,8 +280,8 @@ class LinhasDaTabela(unittest.TestCase):
             self.assertEqual(l["origin"], "core")
             self.assertTrue(l["title_en"])
             self.assertIsNone(l["measured_on"])
-            self.assertIsNone(l["gold_set"])
-            self.assertEqual(l["measurement_status"], "em_calibracao")
+            self.assertIsNone(l["answer_key"])
+            self.assertEqual(l["measurement_status"], "calibrating")
             self.assertIsInstance(l["expected_level"], int)
             self.assertIsInstance(l["guided_steps"], str)
             self.assertIsInstance(l["guided_rungs"], str)

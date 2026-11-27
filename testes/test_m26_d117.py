@@ -49,9 +49,9 @@ def conversa(dia="2026-11-20", **troca):
 def ocorrencia(n=1, veredito="true", **troca):
     l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "occurrence", "conversation_id": CID, "person_id": PID,
          "behavior": CAT[0]["name"], "dimension": CAT[0]["dimension"], "n": n, "verdict": veredito,
-         "na_reason": "lacuna" if veredito == "na" else None,
+         "na_reason": "gap" if veredito == "na" else None,
          "clause_id": "modos-de-falha:1" if veredito == "false" else None, "ref": "E0003", "step": 2,
-         "guided": False, "confirmed": True, "judged_by": "modelo"}
+         "guided": False, "confirmed": True, "judged_by": "model"}
     l.update(troca)
     return l
 
@@ -120,8 +120,8 @@ class Exportar(unittest.TestCase):
     def setUp(self):
         self.P = Path(tempfile.mkdtemp()) / CID
         self.addCleanup(shutil.rmtree, self.P.parent, True)
-        (self.P / "todas").mkdir(parents=True)
-        (self.P / jp.CONTEXT_FILE).write_bytes(json.dumps({"dossiers": ["todas"]}).encode("utf-8"))
+        (self.P / "all").mkdir(parents=True)
+        (self.P / jp.CONTEXT_FILE).write_bytes(json.dumps({"dossiers": ["all"]}).encode("utf-8"))
         b = CAT[0]["name"]
         jul = {"judgments": [{"behavior": b, "finding": "  Conferiu os totais antes de adotar.  ", "occurrences": [
             {"verdict": "true", "ref": "E0003", "quotes": [{"ref": "E0003", "literal_excerpt": "confere os totais"}]},
@@ -129,7 +129,7 @@ class Exportar(unittest.TestCase):
              "quotes": [{"ref": "E0005", "literal_excerpt": "pode mandar assim"}, {"ref": "E0004",
                                                                                       "literal_excerpt": "outra"}]},
             {"verdict": "true", "ref": "E0005", "quotes": [{"ref": "E0005", "literal_excerpt": "pode mandar"}]}]}]}
-        (self.P / "todas" / jp.JUDGMENT_FILE).write_bytes(json.dumps(jul).encode("utf-8"))
+        (self.P / "all" / jp.JUDGMENT_FILE).write_bytes(json.dumps(jul).encode("utf-8"))
 
     def test_a_mesma_juncao_do_consolidar(self):
         t = rodar.judgment_texts(self.P)
@@ -141,10 +141,10 @@ class Exportar(unittest.TestCase):
 
     def test_o_codigo_tem_justificativa_fixa_e_nenhuma_evidencia(self):
         t = rodar.judgment_texts(self.P)
-        o = {"behavior": CAT[0]["name"], "n": 1, "judged_by": "codigo", "na_reason": "sem_gatilho"}
+        o = {"behavior": CAT[0]["name"], "n": 1, "judged_by": "rule", "na_reason": "no_trigger"}
         self.assertEqual(rodar._occurrence_texts(o, t),
-                         {"rationale": rodar.CODE_RATIONALE["sem_gatilho"]})
-        o = {"behavior": "pessoa-outra", "n": 1, "judged_by": "modelo", "na_reason": None}
+                         {"rationale": rodar.CODE_RATIONALE["no_trigger"]})
+        o = {"behavior": "pessoa-outra", "n": 1, "judged_by": "model", "na_reason": None}
         self.assertEqual(rodar._occurrence_texts(o, t), {})  # sem julgamento: sem texto, e não um texto inventado
 
     def test_o_corte(self):
@@ -223,7 +223,7 @@ class Tabela(unittest.TestCase):
         c.commit()
         c.close()
         with mock.patch.dict(tp.PREVIOUS_VERSIONS, {"person_behavior_observation": antigas}), \
-                self.assertRaisesRegex(tp.DestinationError, "versão anterior"):
+                self.assertRaisesRegex(tp.DestinationError, "earlier load version"):
             sqlite.Adapter({"file": db, "free_text": "no"}).prepare()
         self.assertEqual([x for x, _ in tp.TABLES["person_behavior_observation"][0] if x not in antigas],
                          ["evidence", "rationale"])

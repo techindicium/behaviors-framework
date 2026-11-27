@@ -24,7 +24,7 @@ TABELA = {"schema": "prices/1", "version": 3, "valid_from": "2026-11-01", "orige
           "exchange_rate_brl": 5.0,
           "models": {M: {"input": 3, "output": 15, "cache_read": 0.3, "cache_write_5m": 3.75,
                           "cache_write_1h": 6},
-                      "modelo-b": {"input": 1, "output": 5, "cache_read": "A_CONFIRMAR", "cache_write_5m": 1.25,
+                      "modelo-b": {"input": 1, "output": 5, "cache_read": "TO_CONFIRM", "cache_write_5m": 1.25,
                                    "cache_write_1h": 2}}}
 USO = {"model": M, "input_tokens": 1_000_000, "output_tokens": 100_000, "cache_read_tokens": 2_000_000,
        "cache_write_5m_tokens": 400_000, "cache_write_1h_tokens": 100_000}
@@ -103,7 +103,7 @@ class TestPrecos(unittest.TestCase):
                 self.assertEqual(linha["input_tokens"], USO["input_tokens"])
 
     def test_cambio_a_confirmar_deixa_so_os_dolares(self):
-        p = custo.check_prices({**TABELA, "exchange_rate_brl": "A_CONFIRMAR"})
+        p = custo.check_prices({**TABELA, "exchange_rate_brl": "TO_CONFIRM"})
         linha = custo.cost(USO, p)
         self.assertAlmostEqual(linha["cost_usd"], 7.2)
         self.assertAlmostEqual(linha["cache_savings_usd"], 4.8)

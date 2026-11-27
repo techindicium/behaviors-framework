@@ -7,7 +7,7 @@ metadata:
   layer: principio
   catalog: pessoas-v1
   expected_level: 1
-  dimension: responder
+  dimension: own
   context: todos
   guided_steps: nenhum
   guided_rungs: nenhum
@@ -17,7 +17,7 @@ metadata:
   evidence_type: medido
   log_visibility: parcial
   min_source_level: N2
-  status: em_calibracao
+  status: calibrating
 ---
 
 # Usa a IA para aprender, não só para ter a resposta
@@ -72,7 +72,7 @@ O que decide no log:
 4. **Paga o custo?** Dispara pouco (só com declaração), mas é a ponte direta com a trilha do BEP: quem declarou querer aprender é quem a trilha quer ajudar. Evidência A. Sim.
 5. **Camada:** `principio`.
 6. **Prova observável:** a declaração, a resposta pronta e a falta de movimento de aprender.
-7. **Caso no gabarito:** construídos acima; gabarito de pessoas `A_CONFIRMAR` (fase 1).
+7. **Caso no gabarito:** construídos acima; gabarito de pessoas `TO_CONFIRM` (fase 1).
 
 ## Para o desenho
 

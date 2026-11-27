@@ -243,8 +243,8 @@ class Custo(Base):
         self.assertEqual(self.linhas(), [])
         self.assertEqual(r["cost"]["accumulated_in"], "2026-11-01")
         self.rodar(loaded_at="2026-12-08T09:00:00Z")
-        self.assertEqual(self.linhas(), [("2026-11-01", "coleta", "contagem", "5-9", 5, "nenhum", None, None),
-                                         ("2026-11-01", "juiz", "no_usage", "5-9", None, "desconhecido", None, None)])
+        self.assertEqual(self.linhas(), [("2026-11-01", "collection", "count", "5-9", 5, "none", None, None),
+                                         ("2026-11-01", "judge", "no_usage", "5-9", None, "unknown", None, None)])
 
     def test_y1_nenhuma_combinacao_das_linhas_devolve_a_rodada_retida(self):
         """O ataque da Y1: muitas rodadas grandes e uma de uma pessoa no mesmo mês. Só o total sai."""
@@ -257,16 +257,16 @@ class Custo(Base):
         self.rodar(loaded_at="2026-12-08T09:00:00Z")
         linhas = self.consulta("SELECT loaded_at, stage, conversations, input_tokens FROM load_cost "
                                "ORDER BY stage")
-        self.assertEqual(linhas, [("2026-12-08T09:00:00Z", "coleta", 121, None),
-                                  ("2026-12-08T09:00:00Z", "juiz", None, 21 * 70_000)])
+        self.assertEqual(linhas, [("2026-12-08T09:00:00Z", "collection", 121, None),
+                                  ("2026-12-08T09:00:00Z", "judge", None, 21 * 70_000)])
 
     def test_mes_com_menos_de_cinco_pessoas_suprime_tudo_tambem_a_contagem(self):
         import run_cost as custo_rodada
         custo_rodada.accumulate(self.restrito, "2026-11-10T09:00:00Z", ["p1", "p2"], {"conversations": 3},
                               [{"dimension": "d1", "model": "modelo-a", "input_tokens": 100}])
         self.rodar(loaded_at="2026-12-08T09:00:00Z")
-        self.assertEqual(self.linhas(), [("2026-11-01", "coleta", "contagem", "<5", None, "nenhum", None, None),
-                                         ("2026-11-01", "juiz", "modelo", "<5", None, "modelo-a", None, None)])
+        self.assertEqual(self.linhas(), [("2026-11-01", "collection", "count", "<5", None, "none", None, None),
+                                         ("2026-11-01", "judge", "model", "<5", None, "modelo-a", None, None)])
 
     def test_sem_restrito_nao_ha_custo(self):
         f = Fonte([sessao(i, p) for i, p in enumerate(CINCO)])
@@ -283,8 +283,8 @@ class Custo(Base):
         self.assertEqual(self.linhas(), [])
         self.rodar(loaded_at="2026-12-08T09:00:00Z", prices=precos)
         mes = self.linhas()
-        self.assertEqual([m[1:] for m in mes], [("coleta", "contagem", "5-9", 5, "nenhum", None, None),
-                                                ("juiz", "modelo", "5-9", None, "modelo-a", 1_000_000, 3.0)])
+        self.assertEqual([m[1:] for m in mes], [("collection", "count", "5-9", 5, "none", None, None),
+                                                ("judge", "model", "5-9", None, "modelo-a", 1_000_000, 3.0)])
         self.rodar(loaded_at="2026-12-09T09:00:00Z", prices=precos)  # congelado: não volta a sair
         self.assertEqual(self.linhas(), mes)
         guardado = (self.restrito / "custo" / "2026-11.json").read_bytes().decode("utf-8")
@@ -334,7 +334,7 @@ class TetoEOrcamento(Base):
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM load_cost"), [(0,)])
         self.rodar(loaded_at="2026-12-08T09:00:00Z")
         self.assertEqual(self.consulta("SELECT month, people, conversations, excluded_by_cap FROM "
-                                       "load_cost WHERE usage_origin = 'contagem'"),
+                                       "load_cost WHERE usage_origin = 'count'"),
                          [("2026-11-01", "<5", None, None)])
 
     def test_configuracao_errada_falha_antes_de_gravar(self):
@@ -538,21 +538,21 @@ class Agregados(Base):
         pub = {"2026-10-31", "2026-11-30"}
         casos = (  # (em, dias novos, publicados, N) -> (meses, os que ficaram)
             ("2026-11-30", [], set(), 7, (["2026-10-31", "2026-11-30"], {})),
-            ("2026-11-30", [], pub, 7, ([], {"2026-10-31": "congelado", "2026-11-30": "sem_dado_novo"})),
-            ("2026-11-30", ["2026-11-28"], pub, 7, (["2026-11-30"], {"2026-10-31": "congelado"})),
+            ("2026-11-30", [], pub, 7, ([], {"2026-10-31": "frozen", "2026-11-30": "no_new_data"})),
+            ("2026-11-30", ["2026-11-28"], pub, 7, (["2026-11-30"], {"2026-10-31": "frozen"})),
             # a conversa atrasada do mês fechado, dentro dos N dias, ainda o republica (e o aberto também: a janela
             # de 90 dias dele a contém)
             ("2026-12-05", ["2026-11-29"], {"2026-11-30"}, 7, (["2026-11-30", "2026-12-31"], {})),
             ("2026-12-05", ["2026-11-29"], {"2026-11-30", "2026-12-31"}, 7, (["2026-11-30", "2026-12-31"], {})),
             # depois dos N dias, o fechado congela, mesmo com a conversa atrasada
             ("2026-12-08", ["2026-11-29"], {"2026-11-30", "2026-12-31"}, 7,
-             (["2026-12-31"], {"2026-11-30": "congelado"})),
+             (["2026-12-31"], {"2026-11-30": "frozen"})),
             # a conversa fora da janela de 90 dias do mês aberto não o republica
             ("2026-12-05", ["2026-08-01"], {"2026-11-30", "2026-12-31"}, 7,
-             ([], {"2026-11-30": "sem_dado_novo", "2026-12-31": "sem_dado_novo"})),
+             ([], {"2026-11-30": "no_new_data", "2026-12-31": "no_new_data"})),
             # N = 0: o mês fechado congela no primeiro dia do mês seguinte
             ("2026-12-01", ["2026-11-29"], {"2026-11-30", "2026-12-31"}, 0,
-             (["2026-12-31"], {"2026-11-30": "congelado"})),
+             (["2026-12-31"], {"2026-11-30": "frozen"})),
         )
         for em, dias, publicados, n, (meses, fica) in casos:
             with self.subTest(em=em, dias=dias, n=n):
@@ -573,7 +573,7 @@ class Agregados(Base):
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM judged_conversation WHERE person_id = ?", (PB,)), [(0,)])
         self.assertEqual(r["aggregates"]["months"], [])
         self.assertEqual(r["aggregates"]["months_held"],
-                         {"2026-10-31": "congelado", "2026-11-30": "sem_dado_novo"})
+                         {"2026-10-31": "frozen", "2026-11-30": "no_new_data"})
         self.assertEqual(self.consulta(sql), antes)
 
     def test_a_configuracao_do_congelamento(self):

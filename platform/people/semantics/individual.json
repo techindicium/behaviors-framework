@@ -263,10 +263,10 @@
      },
      "format": "texto separado por vírgula",
      "values": [
-      "delegar",
-      "descrever",
-      "verificar",
-      "responder"
+      "delegate",
+      "describe",
+      "verify",
+      "own"
      ],
      "derived_from": "person-consolidated/1: triggered_dimensions"
     },
@@ -448,10 +448,10 @@
      },
      "format": "texto",
      "values": [
-      "delegar",
-      "descrever",
-      "verificar",
-      "responder"
+      "delegate",
+      "describe",
+      "verify",
+      "own"
      ],
      "derived_from": "person-consolidated/1: dimensao"
     },
@@ -470,16 +470,16 @@
     },
     "na_reason": {
      "description": {
-      "pt": "Por que não se aplica, só em na; desacordo é o na da segunda leitura que discorda.",
+      "pt": "Por que não se aplica, só em na; disagreement é o na da segunda leitura que discorda.",
       "en": null
      },
      "format": "texto ou nulo",
      "values": [
-      "escopo",
-      "sem_gatilho",
-      "lacuna",
-      "nao_julgavel",
-      "desacordo"
+      "out_of_scope",
+      "no_trigger",
+      "gap",
+      "not_judgeable",
+      "disagreement"
      ],
      "derived_from": "person-consolidated/1: na_reason"
     },
@@ -517,13 +517,13 @@
     },
     "judged_by": {
      "description": {
-      "pt": "Se o veredito saiu do código ou do modelo.",
+      "pt": "Se o veredito saiu da regra fixa do código (rule) ou do modelo (model).",
       "en": null
      },
      "format": "texto ou nulo",
      "values": [
-      "codigo",
-      "modelo"
+      "rule",
+      "model"
      ],
      "derived_from": "person-consolidated/1: judged_by"
     },
@@ -626,10 +626,10 @@
      },
      "format": "texto",
      "values": [
-      "completa",
-      "parcial",
-      "poucos_dados",
-      "sem_medidos"
+      "complete",
+      "partial",
+      "few_data",
+      "none_measured"
      ],
      "derived_from": "observed_level.compute"
     },

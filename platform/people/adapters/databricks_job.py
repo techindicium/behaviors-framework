@@ -34,7 +34,7 @@ session.
   credential comes from the vault and stays in the environment variable the configuration names only during the load
   (removed in a `finally`, like the practice token); the judge and the discovery run in the load, and the usage goes
   to the cost. Empty, or in `session` mode, nothing changes: the run writes `no_usage`.
-- **Output:** the `job.run` summary, in JSON, with counts only. On failure, `CARGA: falhou (<fase>: <tipo>)` and
+- **Output:** the `job.run` summary, in JSON, with counts only. On failure, `LOAD: failed (<phase>: <type>)` and
   exit status 2: the job shows as failed. From `DestinationError` comes the message, which is ours (the operation label,
   the type and the platform error codes); from any other exception, only the type, never the text.
 """
@@ -58,7 +58,7 @@ def _this_file() -> Path:
         pass
     candidate = Path(sys.argv[0]).resolve() if sys.argv and sys.argv[0] else None
     if candidate is None or candidate.name != "databricks_job.py" or not candidate.is_file():
-        raise SystemExit("CARGA: falhou (achar o caminho: sem __file__ e sem o databricks_job.py em sys.argv[0])")
+        raise SystemExit("LOAD: failed (find the path: no __file__ and no databricks_job.py in sys.argv[0])")
     return candidate
 
 
@@ -259,25 +259,25 @@ def read_salt(a, read_secret) -> bytes:
 
 
 def run(a, executor, read_secret=None) -> dict:
-    """The summary; on failure, {"failure": "<fase>: <tipo>"}."""
+    """The summary; on failure, {"failure": "<phase>: <type>"}."""
     try:
         destination = databricks.Adapter({"catalog": a.catalog, "schema": a.schema, "free_text": a.free_text,
                                         "history_retention_hours": a.history_retention_hours}, executor)
     except Exception as e:
-        return {"failure": f"preparar o destino: {type(e).__name__}"}
+        return {"failure": f"prepare destination: {type(e).__name__}"}
     as_of = a.as_of or dt.datetime.now(dt.timezone.utc).date().isoformat()
     try:
         prices = read_prices(getattr(a, "prices", None))
     except Exception as e:
-        return {"failure": f"ler os preços: {type(e).__name__}"}
+        return {"failure": f"read prices: {type(e).__name__}"}
     try:
         terms = read_terms(getattr(a, "forbidden_terms", ""))
     except Exception as e:  # the text may carry the path or a term: only the type
-        return {"failure": f"ler os termos: {type(e).__name__}"}
+        return {"failure": f"read terms: {type(e).__name__}"}
     try:
         listing = config_mod.read_local_list(a.local_list) if getattr(a, "local_list", "") else None
     except Exception as e:  # the text may carry the path or a list value: only the type
-        return {"failure": f"ler a lista local: {type(e).__name__}"}
+        return {"failure": f"read local list: {type(e).__name__}"}
     config = _config(a)
     if terms:
         config["discovery"] = {"forbidden_terms": terms}
@@ -286,19 +286,19 @@ def run(a, executor, read_secret=None) -> dict:
     try:
         practice, token, salt = connect_practice(a, read_secret)
     except Exception as e:  # the text may carry the path or a vault value: only the type
-        return {"failure": f"ligar a prática: {type(e).__name__}"}
+        return {"failure": f"connect practice: {type(e).__name__}"}
     try:
         roster, telemetry = connect_collection(a)
         if salt is None and job.needs_salt(roster, practice):
             salt = read_salt(a, read_secret)
     except Exception as e:  # the text may carry the path or a vault value: only the type
-        return {"failure": f"ligar a coleta: {type(e).__name__}"}
+        return {"failure": f"connect collection: {type(e).__name__}"}
     if telemetry is not None:
         config["telemetry"] = telemetry
     try:
         model_conf, credential, model_variable = connect_model(a, read_secret)
     except Exception as e:  # the text may carry the path or a vault value: only the type
-        return {"failure": f"ligar o modelo: {type(e).__name__}"}
+        return {"failure": f"connect model: {type(e).__name__}"}
     if model_conf is not None:
         config["model"] = model_conf
     try:
@@ -310,9 +310,9 @@ def run(a, executor, read_secret=None) -> dict:
                          rejudge=a.rejudge == "yes", restricted=a.restricted or None, config=config,
                          prices=prices, practice=practice, salt=salt, roster=roster)
     except people_tables.DestinationError as e:  # the message is ours: the operation label and the error codes
-        return {"failure": f"carga: DestinationError: {e}"}
+        return {"failure": f"load: DestinationError: {e}"}
     except Exception as e:  # the text may carry a row value: only the type
-        return {"failure": f"carga: {type(e).__name__}"}
+        return {"failure": f"load: {type(e).__name__}"}
     finally:
         os.environ.pop(TOKEN_VARIABLE, None)
         if model_variable is not None:
@@ -332,7 +332,7 @@ def main(argv=None) -> int:
     summary = run(a, databricks.SparkExecutor(spark), read_secret)
     print(json.dumps(summary, ensure_ascii=False, indent=1))
     if "failure" in summary:
-        print(f"CARGA: falhou ({summary['failure']})", file=sys.stderr)
+        print(f"LOAD: failed ({summary['failure']})", file=sys.stderr)
         return 2
     return 0
 

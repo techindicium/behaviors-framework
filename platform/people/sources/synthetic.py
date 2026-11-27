@@ -35,9 +35,9 @@ MONTHS_END = date(2026, 11, 30)
 MAX_MONTHS = 12
 SURFACES = ("code", "cowork", "chat")
 FILTERS_BY_USER = "yes"
-# the `na` reasons the synthetic source draws: `desacordo` only comes from the second reading, which it does not
+# the `na` reasons the synthetic source draws: `disagreement` only comes from the second reading, which it does not
 # simulate (and the fixed list keeps the rows the same for the same seed)
-NA_REASONS = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel")
+NA_REASONS = ("out_of_scope", "no_trigger", "gap", "not_judgeable")
 # D117: the fictitious evidence and justification, per behavior and verdict (`true` is praticou; `false`, oportunidade),
 # consistent with what the behavior decides in the log (CATALOG.md, "O que decide no log"). Each (evidence,
 # justification) pair goes together. The choice is by hash of the occurrence key, not by `random`: the earlier rows,
@@ -249,7 +249,7 @@ def generate(seed: int, people: int, judges: int = 4, max_conversations: int = 8
                         "clause_id": f"modos-de-falha:{rng.randint(1, 3)}" if verdict == "false" else None,
                         "ref": f"E{rng.randint(1, events):04d}", "step": step,
                         "guided": catalog.is_guided(comp, bep, step, rung),
-                        "confirmed": rng.random() < 0.9, "judged_by": "modelo",
+                        "confirmed": rng.random() < 0.9, "judged_by": "model",
                     }
                     line["evidence"], line["rationale"] = fictitious_texts(
                         cid, comp["name"], n, verdict, line["na_reason"])

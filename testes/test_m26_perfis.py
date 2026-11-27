@@ -97,8 +97,8 @@ class OutrosPerfis(ComPerfis):
                  "abrir": "read", "Write": "execution"}
         self.assertEqual({f: juiz_pessoas.effect(f) for f in casos}, casos)
         self.assertEqual(juiz_pessoas._file_of({"alvo": "/x/y/nota.txt", "file_path": "z.txt"}), "nota.txt")
-        self.assertEqual(juiz_pessoas.pre_filter([{"type": "tool_call", "tool": "abrir"}])["responder"], False)
-        self.assertEqual(juiz_pessoas.pre_filter([{"type": "tool_call", "tool": "salvar"}])["responder"], True)
+        self.assertEqual(juiz_pessoas.pre_filter([{"type": "tool_call", "tool": "abrir"}])["own"], False)
+        self.assertEqual(juiz_pessoas.pre_filter([{"type": "tool_call", "tool": "salvar"}])["own"], True)
 
     def test_a_delegacao_do_perfil_vale_no_teto_do_juiz(self):
         """Crítica da fase 3: o pedido ao ajudante vai quase inteiro (o teto da fala), pelo perfil."""
@@ -276,7 +276,7 @@ class Guarda(unittest.TestCase):
         ("sources/synthetic.py", "code"): "o sintético imita a Instalação de teste com dados fictícios; com outro "
                                          "perfil, a superfície fora dele sai `outra`",
         ("sources/synthetic.py", "cowork"): "idem",
-        ("run.py", "code"): "o leitor do Code e o modo de sessão do juiz: fase 4 (STATUS.md, A_CONFIRMAR)",
+        ("run.py", "code"): "o leitor do Code e o modo de sessão do juiz: fase 4 (STATUS.md, TO_CONFIRM)",
         ("run.py", "Skill"): "idem",
         ("run.py", "<command-name>\\s*/bep:[a-z]"): "idem",
         ("run.py", "a pasta das transcrições do Code (uma subpasta por projeto)"): "idem (a ajuda do leitor do Code)",
@@ -288,7 +288,7 @@ class Guarda(unittest.TestCase):
             "o verbo entender, num texto fictício do sintético, e não a etapa do consumidor",
         # o modo de sessão do juiz lê o degrau do sabatina.md do projeto do BEP: acoplamento real ao consumidor,
         # anotado para a fase 4 (o modo de sessão), como o run.py
-        ("people_judge.py", "sabatina.md"): "o degrau do projeto no modo de sessão: fase 4 (STATUS.md, A_CONFIRMAR)",
+        ("people_judge.py", "sabatina.md"): "o degrau do projeto no modo de sessão: fase 4 (STATUS.md, TO_CONFIRM)",
         ("people_judge.py", "o modo da sessão: a pasta do projeto, de onde vem o degrau (sabatina.md); sem máscara"):
             "idem",
     }

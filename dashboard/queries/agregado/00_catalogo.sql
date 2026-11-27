@@ -9,6 +9,6 @@ SELECT k.behavior,
        k.title_en,
        k.dimension,
        k.measurement_status,
-       k.gold_set
+       k.answer_key
 FROM {catalog}.{schema}.behavior_catalog AS k
 ORDER BY k.dimension, k.behavior, k.catalog_version

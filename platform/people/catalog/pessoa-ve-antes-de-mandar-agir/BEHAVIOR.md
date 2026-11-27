@@ -7,7 +7,7 @@ metadata:
   layer: principio
   catalog: pessoas-v1
   expected_level: 1
-  dimension: responder
+  dimension: own
   context: todos
   guided_steps: "6"
   guided_rungs: todos
@@ -17,7 +17,7 @@ metadata:
   evidence_type: prescricao
   log_visibility: direta
   min_source_level: N2
-  status: em_calibracao
+  status: calibrating
 ---
 
 # Revisa antes de a IA enviar ou alterar algo
@@ -79,13 +79,13 @@ O que decide no log:
 4. **Paga o custo?** Sim: alto impacto e cada vez mais frequente com agentes.
 5. **Camada:** `principio`.
 6. **Prova observável:** a ordem, o evento da ação e as mensagens mostradas antes.
-7. **Caso no gabarito:** construídos acima; gabarito de pessoas `A_CONFIRMAR` (fase 1).
+7. **Caso no gabarito:** construídos acima; gabarito de pessoas `TO_CONFIRM` (fase 1).
 
 ## Para o desenho
 
 - **Código primeiro:** o código acha os eventos `ferramenta` de escrita e envio, e compara o conteúdo com as mensagens mostradas antes. Dá `false` sem modelo só depois da medição.
 - **Nível esperado 1:** é um piso de governança, não uma habilidade avançada. Quem não usa ações não é julgado (`na`).
-- **`A_CONFIRMAR` por adaptador:** se a fonte registra os eventos `ferramenta` de envio e gravação (os dois primeiros modos de falha) e os pedidos de permissão com a resposta da pessoa (o terceiro). Sem os primeiros, o behavior inteiro sai `na`; sem o segundo, só o terceiro modo.
+- **`TO_CONFIRM` por adaptador:** se a fonte registra os eventos `ferramenta` de envio e gravação (os dois primeiros modos de falha) e os pedidos de permissão com a resposta da pessoa (o terceiro). Sem os primeiros, o behavior inteiro sai `na`; sem o segundo, só o terceiro modo.
 - **Ponte com o log:** `direta`, e a ressalva fica aqui e não no valor: só vale com fonte que registra a ação (crítica R2-6).
 - **Conduzida (`conduzido_etapas: "6"`):** na etapa 6 de um projeto do BEP, o fluxo mostra o que vai sair e pede a aprovação. Ali a ocorrência é `conduzida` e fica fora do retrato e do painel.
 - **Painel:** enquanto a fonte não trouxer as ações, o "piso de governança" não é visto; o painel diz isso como trava de fonte, e não como falta de prática (`painel-empresa.md`, V3).

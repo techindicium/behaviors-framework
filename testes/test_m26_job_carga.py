@@ -103,7 +103,7 @@ class Carga(unittest.TestCase):
         self.rodar(synthetic_spec="7:20")
         situacoes = {s for (s,) in self.consulta("SELECT DISTINCT sample_status FROM person_level")}
         # o catálogo de hoje está todo em calibração: nenhum behavior decide nada
-        self.assertEqual(situacoes, {"sem_medidos"})
+        self.assertEqual(situacoes, {"none_measured"})
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM person_level WHERE observed_level IS NOT "
                                        "NULL"), [(0,)])
 
@@ -202,8 +202,8 @@ class EntradaDaPlataforma(unittest.TestCase):
         self.assertIn("failure", r)
         self.assertNotIn("valor-cru-de-teste", r["failure"])
         # o DestinationError diz a operação que caiu (retorno da primeira rodada na plataforma)
-        self.assertEqual(r["failure"], "carga: DestinationError: preparar: as colunas de behavior_catalog: a "
-                                     "plataforma recusou (RuntimeError)")
+        self.assertEqual(r["failure"], "load: DestinationError: prepare: the columns of behavior_catalog: the "
+                                     "platform refused (RuntimeError)")
 
     def test_texto_livre_so_nao(self):
         from adapters import databricks_job
@@ -241,7 +241,7 @@ class EntradaDaPlataforma(unittest.TestCase):
         pasta = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, pasta, True)
         arquivo = pasta / "precos.json"
-        arquivo.write_bytes(json.dumps({"schema": "prices/1", "version": 1, "currency": "USD", "exchange_rate_brl": "A_CONFIRMAR",
+        arquivo.write_bytes(json.dumps({"schema": "prices/1", "version": 1, "currency": "USD", "exchange_rate_brl": "TO_CONFIRM",
                                         "models": {}}).encode("utf-8"))
         self.assertEqual(databricks_job.read_prices(str(arquivo))["version"], 1)
         arquivo.write_bytes(b'{"schema": "outro"}')

@@ -7,7 +7,7 @@ metadata:
   layer: principio
   catalog: pessoas-v1
   expected_level: 2
-  dimension: verificar
+  dimension: verify
   context: todos
   guided_steps: nenhum
   guided_rungs: nenhum
@@ -17,7 +17,7 @@ metadata:
   evidence_type: medido
   log_visibility: direta
   min_source_level: N2
-  status: em_calibracao
+  status: calibrating
 ---
 
 # Avisa quando a IA erra
@@ -73,7 +73,7 @@ O que decide no log:
 4. **Paga o custo?** Sim: é a métrica do estudo, e o juiz consegue provar.
 5. **Camada:** `principio`.
 6. **Prova observável:** os dois eventos que mostram o erro e a mensagem que avança.
-7. **Caso no gabarito:** construídos acima; gabarito de pessoas `A_CONFIRMAR` (fase 1).
+7. **Caso no gabarito:** construídos acima; gabarito de pessoas `TO_CONFIRM` (fase 1).
 
 ## Para o desenho
 

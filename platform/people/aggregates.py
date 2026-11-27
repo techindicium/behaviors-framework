@@ -6,11 +6,11 @@ of dictionaries, and the catalog (`catalog.load`). Out comes `{company_behavior_
 company_coverage, company_training_focus}`, in the columns of `people_tables.TABLES`. The job writes them (3b wires
 it).
 
-The rules (the numbers are starting points, A_CONFIRMAR, panel §8):
+The rules (the numbers are starting points, TO_CONFIRM, panel §8):
 - **the window:** 90 days ending on `month`, the last day of the month (`fim - 90 dias <= day <= fim`, like the level);
 - **the main measure, per person** (§2.1): the triggers are the confirmed, non-guided occurrences, `practiced`
   or `missed`; a person is eligible with 3 or more triggers and practices with `practiced` in 2/3 or more of them. In
-  the dimension, only its `medido` behaviors are summed; with none, the cell comes out `em_calibracao`;
+  the dimension, only its `measured` behaviors are summed; with none, the cell comes out `calibrating`;
 - **the groups (R1, R2):** a team appears on its own with 5 or more people (from `person`, which only has those in the
   roster); the smaller ones and people without a team go to `outros_times`; if it ends up with 1 to 4, the smallest
   visible team joins it (on a tie, the first by name), until it exceeds 4 or no visible team is left;
@@ -28,7 +28,7 @@ The rules (the numbers are starting points, A_CONFIRMAR, panel §8):
 - **the people counts (R5)** are text: `<5`, `5-9`, `10-19`, or the number from 20 on. The rates are integers, in
   percentage points (the neutral types have no decimal; panel §8, item 7);
 - **the level (V4, R6, R7):** the bands `1`, `2_ou_mais` and `sem_evidencia`, by `observed_level.value_for_promotion`
-  at `month` (only the `completa` sample gives a numeric band); a band with fewer than 5 people comes out suppressed;
+  at `month` (only the `complete` sample gives a numeric band); a band with fewer than 5 people comes out suppressed;
   the movement counts who went from `1` to `2_ou_mais` since the `month` 3 months earlier, and stays null with fewer
   than 10 reassessed (with a numeric band on both dates);
 - **coverage (V1):** `people_in_roster` only in the `empresa` slice; conversations become ratios (judged and
@@ -206,12 +206,14 @@ def _practice(slices, observations, catalog, start, end, base) -> list[dict]:
         elif o["verdict"] in ("practiced", "missed"):
             triggers.setdefault(key, []).append((str(o["day"])[:10], o["conversation_id"], o["behavior"], int(o["n"]),
                                               o["verdict"] == "practiced"))
-    items = [("comportamento", c["name"], [c["name"]] if c["status"] == "medido" else [], c["status"], [c["name"]])
+    items = [("comportamento", c["name"], [c["name"]] if c["status"] == observed_level.MEASURED else [], c["status"],
+              [c["name"]])
              for c in catalog]
     for d in contract.DIMENSIONS:
         of_dimension = [c["name"] for c in catalog if c["dimension"] == d]
-        measured = [c["name"] for c in catalog if c["dimension"] == d and c["status"] == "medido"]
-        items.append(("dimensao", d, measured, "medido" if measured else "em_calibracao", of_dimension))
+        measured = [c["name"] for c in catalog if c["dimension"] == d and c["status"] == observed_level.MEASURED]
+        items.append(("dimensao", d, measured, observed_level.MEASURED if measured else "calibrating",
+                      of_dimension))
     rows = []
     for group_type, group, people in slices:
         for item_type, item, measured, status, all_names in items:

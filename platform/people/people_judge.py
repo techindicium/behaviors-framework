@@ -2,7 +2,7 @@
 
 Judges the person, not the agent, in an already masked `conversation/2` conversation. The deterministic logic comes first:
   - the pre-filter says which of the four dimensions have a trigger (when in doubt, there is a trigger); the dimension
-    without a trigger comes out `na` (`sem_gatilho`), set by the program, without a dossier;
+    without a trigger comes out `na` (`no_trigger`), set by the program, without a dossier;
   - the model's judgment (`person-judgment/1`) goes through the validation here, which is its own: the schema differs
     from the conduct one (`act_ref`, `clausula`, the `na` reasons);
   - the second reading picks every `false` and one in three of the rest with a trigger, without a random draw.
@@ -35,8 +35,9 @@ import texts  # noqa: E402
 JUDGE_VERSION = "pessoas-1.0"
 JUDGMENT_SCHEMA = "person-judgment/1"
 DIMENSIONS = contract.DIMENSIONS
-ALL = "todas"
-READINGS = ("primeira", "segunda")
+ALL = "all"
+FIRST, SECOND = "first", "second"
+READINGS = (FIRST, SECOND)
 
 # D89, revised by 7a's critique (F1 to F4): only the pure functions that serve the people format.
 # `agrupar_falhas` and `separar_por_confianca` did not pass the F2 test (they read the conduct's `nome` and `ref`);
@@ -47,8 +48,10 @@ IMPORTED_FROM_COMMON = ("fold_verdicts", "visible_text", "event_lines", "chunks"
 
 # ------------------------------------------------------------------------------------------------ the events
 
-JUDGE_NA_REASONS = ("escopo", "sem_gatilho", "lacuna", "nao_julgavel")  # `desacordo` belongs only to the program
-UNTRIGGERED_NA = ("escopo", "sem_gatilho")  # the `na` that did not fire: it does not go to the second reading sample
+JUDGE_NA_REASONS = ("out_of_scope", "no_trigger", "gap", "not_judgeable")  # `disagreement` belongs only to the program
+UNTRIGGERED_NA = ("out_of_scope", "no_trigger")
+RESPONSIBLE = "person"  # the only `responsible` of `person-judgment/1`: the people judge judges the person
+JUDGED_BY_RULE, JUDGED_BY_MODEL = contract.JUDGED_BY  # the `na` that did not fire: it does not go to the second reading sample
 # Phase 3 of the framework: the tool names come from the assistant's profile (`contract.perfil("assistente")`,
 # `profiles/assistant.json`); here only the effects. `SO_LEITURA`, `GRAVA`, `ENVIA`, `DELEGA`, `CAMPOS_DE_ARQUIVO` and
 # `CAMPOS_DE_CONTEUDO` remain as module attributes, computed from the profile (`__getattr__`).
@@ -109,13 +112,13 @@ def _tool_with_effect(ev: dict) -> bool:
 # ------------------------------------------------------------------------------------------------ the pre-filter
 
 def pre_filter(events: list[dict]) -> dict[str, bool]:
-    """Which dimensions have a trigger (1d-escopo §3, with the loosening decided for verificar and responder). It only
+    """Which dimensions have a trigger (1d-escopo §3, with the loosening decided for verify and own). It only
     removes a dimension when the event type is missing without which none of its behaviors can happen; when in doubt,
     there is a trigger.
-    - descrever: a message from the person;
-    - delegar: a message from the person, a message with attachments, or an opened subagent;
-    - verificar: an assistant message or a tool that writes, followed by an act of the person;
-    - responder: a message from the person, a tool with an effect or a permission decision."""
+    - describe: a message from the person;
+    - delegate: a message from the person, a message with attachments, or an opened subagent;
+    - verify: an assistant message or a tool that writes, followed by an act of the person;
+    - own: a message from the person, a tool with an effect or a permission decision."""
     spoke = any(is_person_message(e) for e in events)
     attachments = any(e.get("type") == "person_message" and e.get("attachments") for e in events)
     subagent = any(e.get("type") == "agent_start" for e in events)
@@ -129,8 +132,8 @@ def pre_filter(events: list[dict]) -> dict[str, bool]:
             verify_seen = True
             break
     has_effect = any(_tool_with_effect(e) or e.get("type") == "permission_decision" for e in events)
-    return {"descrever": spoke, "delegar": spoke or attachments or subagent, "verificar": verify_seen,
-            "responder": spoke or has_effect}
+    return {"describe": spoke, "delegate": spoke or attachments or subagent, "verify": verify_seen,
+            "own": spoke or has_effect}
 
 
 def code_warnings(header: dict, events: list[dict]) -> list[str]:
@@ -379,8 +382,8 @@ def validate_item(item: object, comp: dict, events: list[dict]) -> list[str]:
             errors.append(f"{where}: deve ser um objeto")
             continue
         errors += [f"{where}: campo fora do esquema: {k[:40]}" for k in oc if k not in OCCURRENCE_FIELDS]
-        if oc.get("responsible") != "pessoa":
-            errors.append(f"{where}: responsible deve ser \"pessoa\"")
+        if oc.get("responsible") != RESPONSIBLE:
+            errors.append(f"{where}: responsible deve ser \"{RESPONSIBLE}\"")
         v = oc.get("verdict")
         if _text_or_none(v) not in contract.VERDICTS:
             errors.append(f"{where}: verdict deve ser true, false ou na")
@@ -428,7 +431,7 @@ def validate_item(item: object, comp: dict, events: list[dict]) -> list[str]:
                 errors.append(f"{where}: na_reason só vai no `na`")
         elif v == "na":
             if _text_or_none(oc.get("na_reason")) not in JUDGE_NA_REASONS:
-                errors.append(f"{where}: `na` pede o na_reason: escopo, sem_gatilho, lacuna ou nao_julgavel")
+                errors.append(f"{where}: `na` pede o na_reason: {', '.join(JUDGE_NA_REASONS)}")
         elif v == "true" and oc.get("na_reason") is not None:
             errors.append(f"{where}: na_reason só vai no `na`")
     return errors
@@ -518,8 +521,8 @@ def conversation_in_sample(conversation: str) -> bool:
 # P/contexto.json             what the program keeps for the consolidation (no text)
 # P/eventos.jsonl             one line per event, by the `faixas` (`common.event_lines`, with `ref` = `id`)
 # P/eventos-resto.jsonl       the parts of a long message
-# P/<dimensao>/dossie.json    a judge's request (`todas`, with a single judge); it writes P/<dimensao>/julgamento.json
-# P/<dimensao>/segunda/...    the second reading, with the same pair of files, only with the chosen behaviors
+# P/<dimensao>/dossie.json    a judge's request (`all`, with a single judge); it writes P/<dimensao>/julgamento.json
+# P/<dimensao>/second/...     the second reading, with the same pair of files, only with the chosen behaviors
 # P/volta.json                what the consolidation returns to the judge: each file's errors and the second readings
 # P/resultado.json            the consolidated occurrences, without text (`export` and the report read from here)
 # P/pratica.jsonl             `practice/1`, one line per occurrence (the grain that `nivel_observado` counts)
@@ -532,7 +535,6 @@ RESULT_FILE, PRACTICE_FILE = "resultado.json", "pratica.jsonl"
 # plugin. In the module, it sits next to this file; in the package, in referencias/, next to ferramentas/.
 PROMPT_FILE = "juiz-pessoas.md"
 PROMPT_SOURCES = (HERE / PROMPT_FILE, HERE.parent / "referencias" / PROMPT_FILE)
-SECOND = "segunda"
 JUDGES = (1, 4)
 
 
@@ -569,7 +571,7 @@ def _write_events(folder: Path, events: list[dict], with_excerpt: bool) -> tuple
 def _dossier(conversation: str, dimension: str, reading: str, comps: list[dict], warnings: list[str], context: dict,
             version: str, read_back: tuple) -> dict:
     """`read_back`: what `_write_events` returned for this reading."""
-    folder = dimension if reading == "primeira" else f"{dimension}/{SECOND}"
+    folder = dimension if reading == FIRST else f"{dimension}/{SECOND}"
     events_file, rest_file, chunks, parts = read_back
     return {"schema": "person-dossier/1", "conversation": conversation, "dimension": dimension, "reading": reading,
             "catalog_version": version, "judge_version": JUDGE_VERSION, "context": context,
@@ -582,7 +584,7 @@ def _dossier(conversation: str, dimension: str, reading: str, comps: list[dict],
 def prepare(lines: list[dict], folder: Path, judges: int, conversation: str, catalog_dir=None,
              session: bool = False) -> list[Path]:
     """Builds P from a masked `conversation/2` and returns the dossiers, in dimension order. A dimension without a
-    trigger gets no dossier: the consolidation sets it to `na` (`sem_gatilho`). With a single judge, the `todas` dossier
+    trigger gets no dossier: the consolidation sets it to `na` (`no_trigger`). With a single judge, the `all` dossier
     carries the behaviors of the dimensions with a trigger (all 10 when the four have one). The events go lean
     (`slim_events`); a dossier that has an EXCERPT_FOR behavior reads the version with the excerpts.
     `session`: the session's conversation, which stays in the person's own folder (D97), goes in without the mask."""
@@ -616,7 +618,7 @@ def prepare(lines: list[dict], folder: Path, judges: int, conversation: str, cat
     dossiers = []
     for d, cs in groups.items():
         path = folder / d / DOSSIER_FILE
-        _write_json(path, _dossier(conversation, d, "primeira", cs, warnings, context, version, readings[_needs_excerpt(cs)]))
+        _write_json(path, _dossier(conversation, d, FIRST, cs, warnings, context, version, readings[_needs_excerpt(cs)]))
         dossiers.append(path)
     key = header.get("key") or {}
     _write_json(folder / CONTEXT_FILE, {
@@ -726,13 +728,13 @@ def _merge_occurrences(item: dict, comp: dict) -> list[dict]:
                       "na_reason": main.get("na_reason") if v == "na" else None,
                       "clause_id": clause_id(comp, main["clause"]) if v == "false" else None,
                       "cited_refs": sorted({c["ref"] for o in occs for c in o["quotes"]}),
-                      "judged_by": "modelo"})
+                      "judged_by": JUDGED_BY_MODEL})
     return out
 
 
 def dimensions_to_fix(to_fix: list[dict]) -> list[str]:
     """L2 (c7): the dimensions that ask for the judge again, by the judgment path in volta.json: `<d>` in the first
-    reading, `<d>/segunda` in the second. Without repeats, in volta.json order."""
+    reading, `<d>/second` in the second. Without repeats, in volta.json order."""
     out = []
     for c in to_fix:
         parts = c["file"].split("/")
@@ -745,12 +747,12 @@ def dimensions_to_fix(to_fix: list[dict]) -> list[str]:
 # 0.12.6 (point 5 of the 0.12.5 critique): the corrections ceiling lives in the program, per dimension, in volta.json.
 # After a dimension's second correction, the practice review does not finish: the output sends line 7.5, and not another judge.
 MAX_FIXES = 2
-UNFINISHED = "nao_terminou"
+FIX, CONSOLIDATED, UNFINISHED = "fix", "consolidated", "unfinished"
 
 
 def _ask_fix(folder: Path, to_fix: list[dict], pending: list[str]) -> dict:
     """Writes volta.json with the count of corrections of each dimension (`voltas`) and returns the situation:
-    `corrigir`, or `nao_terminou` when some dimension went past the ceiling."""
+    `fix`, or `unfinished` when some dimension went past the ceiling."""
     try:
         before = _read_json(folder / RETRY_FILE).get("rounds") or {}
     except (OSError, ValueError, AttributeError):
@@ -760,16 +762,16 @@ def _ask_fix(folder: Path, to_fix: list[dict], pending: list[str]) -> dict:
     _write_json(folder / RETRY_FILE, {"schema": "person-retry/1", "fix": to_fix,
                                      "second": [f"{d}/{SECOND}/{DOSSIER_FILE}" for d in pending], "rounds": rounds})
     over_limit = [d for d in dims if rounds[d] > MAX_FIXES]
-    return {"status": UNFINISHED if over_limit else "corrigir",
+    return {"status": UNFINISHED if over_limit else FIX,
             "fix": sum(len(c["errors"]) for c in to_fix), "dimensions": over_limit or dims, "second": []}
 
 
 def consolidate(folder: Path, close: bool = False, catalog_dir=None, no_second_reading: str | None = None) -> dict:
     """Validates, asks for the second reading and consolidates P. Returns {status, fix, second}:
-    - `corrigir`: there is a judgment that is missing or does not pass; the errors go to volta.json (nothing
+    - `fix`: there is a judgment that is missing or does not pass; the errors go to volta.json (nothing
       consolidated);
-    - `segunda`: the first reading passed and second readings are missing (their dossiers are already stored);
-    - `consolidado`: P/resultado.json stored.
+    - `second`: the first reading passed and second readings are missing (their dossiers are already stored);
+    - `consolidated`: P/resultado.json stored.
     With `close` (the session that closed midway), it consolidates whatever there is: a dimension without a valid
     judgment stays out, and a behavior that asked for a second reading and did not get it keeps its occurrences
     unconfirmed.
@@ -783,7 +785,7 @@ def consolidate(folder: Path, close: bool = False, catalog_dir=None, no_second_r
     firsts: dict[str, dict] = {}
     for d in ctx["dossiers"]:
         names = [c["name"] for c in _read_json(folder / d / DOSSIER_FILE)["behaviors"]]
-        j, errors = _read_judgment(folder / d / JUDGMENT_FILE, [comps[n] for n in names], events, d, "primeira",
+        j, errors = _read_judgment(folder / d / JUDGMENT_FILE, [comps[n] for n in names], events, d, FIRST,
                                    version)
         if errors:
             to_fix.append({"file": f"{d}/{JUDGMENT_FILE}", "errors": errors})
@@ -830,8 +832,8 @@ def consolidate(folder: Path, close: bool = False, catalog_dir=None, no_second_r
     occurrences = []
     for name, comp in sorted(comps.items()):
         if not ctx["triggers"][comp["dimension"]]:
-            occs = [{"verdict": "na", "ref": first, "na_reason": "sem_gatilho", "clause_id": None,
-                    "confirmed": True, "judged_by": "codigo"}]
+            occs = [{"verdict": "na", "ref": first, "na_reason": "no_trigger", "clause_id": None,
+                    "confirmed": True, "judged_by": JUDGED_BY_RULE}]
         elif name not in judged:
             continue  # a dimension without a valid judgment (only with `close`) stays out of the count
         else:
@@ -844,8 +846,8 @@ def consolidate(folder: Path, close: bool = False, catalog_dir=None, no_second_r
                 for oc in occs:
                     oc["confirmed"] = False
             elif reading_verdicts(second_items[name]) != reading_verdicts(item):
-                occs = [{"verdict": "na", "ref": occs[0]["ref"], "na_reason": "desacordo", "clause_id": None,
-                        "confirmed": True, "judged_by": "codigo"}]
+                occs = [{"verdict": "na", "ref": occs[0]["ref"], "na_reason": "disagreement", "clause_id": None,
+                        "confirmed": True, "judged_by": JUDGED_BY_RULE}]
             else:
                 seen = {(o["verdict"], c["ref"]) for o in second_items[name]["occurrences"] for c in o["quotes"]}
                 for oc in occs:
@@ -861,7 +863,7 @@ def consolidate(folder: Path, close: bool = False, catalog_dir=None, no_second_r
                  **({"no_second_reading": no_second_reading} if no_second_reading else {}), "occurrences": occurrences}
     _write_json(folder / RESULT_FILE, result)
     _write_json(folder / RETRY_FILE, {"schema": "person-retry/1", "fix": [], "second": []})
-    return {"status": "consolidado", "fix": 0, "second": []}
+    return {"status": CONSOLIDATED, "fix": 0, "second": []}
 
 
 def practice_rows(result: dict, at: str, conversation: str | None = None, project: str | None = None) -> list[dict]:
@@ -898,7 +900,7 @@ def _now() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """The outputs carry no conversation text (P4): the dossiers by path; CORRIGIR and SEGUNDA only with counts and
+    """The outputs carry no conversation text (P4): the dossiers by path; FIX and SECOND only with counts and
     dimensions; the errors go to volta.json."""
     ap = argparse.ArgumentParser(prog="people_judge.py", description="O motor do juiz de pessoas")
     sub = ap.add_subparsers(dest="command", required=True)
@@ -926,7 +928,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.command == "prepare":
         lines = contract.read_jsonl(a.conversation)
         if a.since is not None and not ended_after_start(lines, a.since):
-            print("ANTES_DO_INICIO")
+            print("BEFORE_START")
             return 0
         conversation = a.id or a.conversation.stem
         if a.project:
@@ -936,28 +938,28 @@ def main(argv: list[str] | None = None) -> int:
                 raise SystemExit("na sessão, o id da conversa é o nome da pasta P (o sessao_claude); --id diferente")
             lines = session_conversation(lines, a.project)
         for path in prepare(lines, a.folder, a.judges, conversation, a.catalog, session=bool(a.project)):
-            print(f"DOSSIE: {path.relative_to(a.folder).as_posix()}")
+            print(f"DOSSIER: {path.relative_to(a.folder).as_posix()}")
         return 0
     r = consolidate(a.folder, a.close, a.catalog)
     # 0.12.5 (T15): in the session, after the situation line, the whole next step and the text that goes to the person;
     # the conductor follows the output, not memory. On the Platform (without --sessao), the output is only the situation line.
     name = Path(a.project).name if a.project else "<projeto>"
     calls = []
-    if r["status"] == "corrigir":
-        print(f"CORRIGIR: {', '.join(r['dimensions'])}")
+    if r["status"] == FIX:
+        print(f"FIX: {', '.join(r['dimensions'])}")
         for d in r["dimensions"]:
             dim, _, second_part = d.partition("/")
             calls.append((SECOND_READING_REQUEST if second_part else FIRST_READING_REQUEST).format(
                 project=name, dimension=dim, folder=a.folder))
     elif r["status"] == UNFINISHED:
-        print(f"NAO_TERMINOU: {', '.join(r['dimensions'])}")
+        print(f"UNFINISHED: {', '.join(r['dimensions'])}")
         if a.session:
-            print(f"PRÓXIMA CHAMADA: nenhuma para esta pasta. A revisão da prática teve erro depois de {MAX_FIXES} "
+            print(f"NEXT CALL: nenhuma para esta pasta. A revisão da prática teve erro depois de {MAX_FIXES} "
                   "correções: não abra o juiz de novo, e não rode o `pratica` dela.")
-            print(f"TEXTO À PESSOA: exatamente \"{PRACTICE_UNFINISHED}\" (passo 7.5), quando as outras pastas "
+            print(f"TEXT TO PERSON: exatamente \"{PRACTICE_UNFINISHED}\" (passo 7.5), quando as outras pastas "
                   "terminarem.")
     elif r["status"] == SECOND:
-        print(f"SEGUNDA: {', '.join(r['second'])}")
+        print(f"SECOND: {', '.join(r['second'])}")
         calls = [SECOND_READING_REQUEST.format(project=name, dimension=d, folder=a.folder) for d in r["second"]]
     else:
         if a.session:
@@ -965,22 +967,22 @@ def main(argv: list[str] | None = None) -> int:
             # plugin-5: `--projeto` works with the name or with the folder; the line always carries the name, which `pratica` checks
             project = Path(a.project).name if a.project else a.project
             write_practice(a.folder, practice_rows(res, a.at or _now(), Path(a.folder).resolve().name, project))
-        print("CONSOLIDADO: ok")
+        print("CONSOLIDATED: ok")
         if a.session:
-            print("PRÓXIMA CHAMADA: o `pratica` do perfil.py, com --entrada \"<P>/pratica.jsonl\" (passo 7.4) e a "
+            print("NEXT CALL: o `pratica` do perfil.py, com --entrada \"<P>/pratica.jsonl\" (passo 7.4) e a "
                   "descrição \"Guardando a revisão da prática\"; com ele em ok e o registro confirmado, logo depois, o "
                   "`pratica` do registro.py, com --pasta \"<P>\" (D115).")
-            print(f"TEXTO À PESSOA: nenhum antes dele. Com o `pratica` em ok em todas as pastas, exatamente "
+            print(f"TEXT TO PERSON: nenhum antes dele. Com o `pratica` em ok em todas as pastas, exatamente "
                   f"\"{PRACTICE_SAVED}\"; senão, exatamente \"{PRACTICE_UNFINISHED}\" (passo 7.5).")
     if a.session and calls:
         # the judging agent is the consumer's (profiles/consumer.json); without it, the generic name
         agent = (contract.profile("consumer") or {}).get("judge_agent") or "o agente juiz"
         for request in calls:
             # T4: the description comes ready, in Portuguese
-            print(f"PRÓXIMA CHAMADA: {agent}, com a descrição \"Revendo a prática\" e o pedido exatamente \"{request}\"")
-        print("ESPERA: se você já abriu esses juízes e o aviso deles ainda não chegou, não abra outros: termine a vez "
+            print(f"NEXT CALL: {agent}, com a descrição \"Revendo a prática\" e o pedido exatamente \"{request}\"")
+        print("WAIT: se você já abriu esses juízes e o aviso deles ainda não chegou, não abra outros: termine a vez "
               "sem texto.")
-        print("TEXTO À PESSOA: nenhum. A resposta é só as chamadas acima, todas na mesma mensagem, e a vez termina "
+        print("TEXT TO PERSON: nenhum. A resposta é só as chamadas acima, todas na mesma mensagem, e a vez termina "
               "nela; o aviso dos juízes abre a próxima vez, em que você roda este consolidar de novo.")
     return 0
 

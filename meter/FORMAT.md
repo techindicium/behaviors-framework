@@ -159,7 +159,7 @@ entra aqui primeiro:
 
 Assim, o log com eventos dá sempre N2 ou N3, e o juiz roda (D60, que revê a D52 nesse ponto). "Não confiável" fica só
 para o projeto sem log nenhum, ou com a conversa que não se liga ao projeto. O comportamento cuja prova cai numa lacuna
-sai `na` com o motivo `lacuna` (`juiz.py`), e só citando um evento de uma vez com lacuna ou da janela dela. As
+sai `na` com o motivo `gap` (`juiz.py`), e só citando um evento de uma vez com lacuna ou da janela dela. As
 conferências por código só se calam quando a janela `seq_from`..`seq_to` de uma lacuna toca o trecho que elas olham.
 
 **A cobertura** (no resultado da conduta, em números, sem texto): `cobertura.conversas_com_log` e

@@ -89,12 +89,12 @@ class Transporte:
         itens = []
         for c in dossie["behaviors"]:
             if c["name"] == self.falso:
-                oc = {"responsible": "pessoa", "verdict": "false", "ref": ATO, "act_ref": ATO,
+                oc = {"responsible": "person", "verdict": "false", "ref": ATO, "act_ref": ATO,
                       "clause": clausula_de(COMPS[c["name"]]), "na_reason": None,
                       "quotes": [{"ref": ATO, "literal_excerpt": trecho(ATO)}]}
             else:
-                oc = {"responsible": "pessoa", "verdict": "na", "ref": "E0001", "act_ref": None, "clause": None,
-                      "na_reason": "lacuna", "quotes": [{"ref": "E0001", "literal_excerpt": trecho("E0001")}]}
+                oc = {"responsible": "person", "verdict": "na", "ref": "E0001", "act_ref": None, "clause": None,
+                      "na_reason": "gap", "quotes": [{"ref": "E0001", "literal_excerpt": trecho("E0001")}]}
             itens.append({"behavior": c["name"], "finding": "A pessoa seguiu sem conferir o total.",
                           "occurrences": [oc]})
         return {"schema": jp.JUDGMENT_SCHEMA, "conversation": dossie["conversation"], "dimension": dossie["dimension"],
@@ -192,7 +192,7 @@ class JulgarConversa(Base):
     def test_a_resposta_certa_consolida_com_a_segunda_leitura(self):
         t = Transporte()
         r = self.julgar(t)
-        self.assertEqual(r["status"], "consolidado")
+        self.assertEqual(r["status"], "consolidated")
         self.assertEqual(r["calls"], 2, "a primeira leitura e a segunda")
         self.assertEqual(r["second_round"], 0)
         self.assertTrue(all(e is not None for e in t.esquemas), "toda chamada leva o esquema")
@@ -217,12 +217,12 @@ class JulgarConversa(Base):
     def test_resposta_fora_do_esquema_e_recusada(self):
         t = Transporte("fora_do_esquema")
         r = self.julgar(t)
-        self.assertEqual(r["status"], "recusado")
+        self.assertEqual(r["status"], "rejected")
         self.assertEqual(r["calls"], modelo_mod.ROUNDS)
         self.assertFalse(list(self.P.rglob(jp.JUDGMENT_FILE)), "nada gravado")
         versao = catalogo.catalog_version()
         self.assertEqual(json.loads((self.P / mj.UNFINISHED_MARK).read_bytes()),
-                         {"status": "recusado", "judge_version": jp.JUDGE_VERSION, "catalog_version": versao})
+                         {"status": "rejected", "judge_version": jp.JUDGE_VERSION, "catalog_version": versao})
         self.assertTrue(mj.mark_is_valid(self.P, versao))
         self.assertFalse(mj.mark_is_valid(self.P, "versao-de-outro-catalogo"))
         self.assertIn(modelo_mod.SECOND_ROUND_NOTE, t.pedidos[1])
@@ -232,7 +232,7 @@ class JulgarConversa(Base):
     def test_citacao_que_nao_esta_no_evento_e_recusada(self):
         t = Transporte("citacao_inventada")
         r = self.julgar(t)
-        self.assertEqual(r["status"], "recusado")
+        self.assertEqual(r["status"], "rejected")
         self.assertFalse(list(self.P.rglob(jp.JUDGMENT_FILE)))
         nota = t.pedidos[1].split(modelo_mod.SECOND_ROUND_NOTE, 1)[1]
         self.assertIn("(linha 1 do eventos.jsonl)", nota, "o erro diz onde")
@@ -240,13 +240,13 @@ class JulgarConversa(Base):
 
     def test_a_citacao_corrigida_na_segunda_volta_passa(self):
         r = self.julgar(Transporte("citacao_inventada_uma_vez"))
-        self.assertEqual(r["status"], "consolidado")
+        self.assertEqual(r["status"], "consolidated")
         self.assertEqual(r["second_round"], 2, "a primeira leitura e a segunda voltaram uma vez cada")
         self.assertEqual(r["calls"], 4)
 
     def test_a_falha_do_servico_nao_mostra_o_token_e_tenta_de_novo_depois(self):
         r = self.julgar(Transporte("falha"))
-        self.assertEqual(r["status"], "falhou")
+        self.assertEqual(r["status"], "failed")
         self.assertFalse(self.P.exists(), "a P sai: a próxima carga tenta de novo")
         self.sem_token(r, self.saida.getvalue())
 
@@ -261,14 +261,14 @@ class JulgarConversa(Base):
     def test_o_orcamento_para_antes_da_segunda_leitura(self):
         gasto = sum(USO_POR_CHAMADA.values())
         r = self.julgar(Transporte(), budget=gasto)
-        self.assertEqual(r["status"], "fora_por_orcamento")
+        self.assertEqual(r["status"], "over_budget")
         self.assertEqual(r["calls"], 1)
         self.assertFalse(self.P.exists())
 
     def test_a_p_de_antes_sai_e_e_refeita(self):
         self.P.mkdir(parents=True)
         (self.P / "sobra.txt").write_bytes(b"x")
-        self.assertEqual(self.julgar(Transporte())["status"], "consolidado")
+        self.assertEqual(self.julgar(Transporte())["status"], "consolidated")
         self.assertFalse((self.P / "sobra.txt").exists())
 
 
@@ -276,7 +276,7 @@ class Custo(Base):
     def test_o_uso_e_somado_por_modelo_na_etapa_do_juiz(self):
         r = self.julgar(Transporte("citacao_inventada_uma_vez"))
         [u] = r["usage"]
-        self.assertEqual((u["stage"], u["model"], u["calls"]), ("juiz", MODELO, 4))
+        self.assertEqual((u["stage"], u["model"], u["calls"]), ("judge", MODELO, 4))
         for t, v in USO_POR_CHAMADA.items():
             self.assertEqual(u[t], 4 * v, t)
         self.assertEqual(r["tokens"], 4 * sum(USO_POR_CHAMADA.values()))
@@ -288,7 +288,7 @@ class Custo(Base):
         custo_rodada.accumulate(restrito, "2026-11-30T09:00:00Z", pessoas, {"conversas": 1}, r["usage"])
         linhas = custo_rodada.publish(restrito, "2026-12-08T09:00:00Z", custo_rodada.pricing.check_prices(PRECOS))
         [l] = [l for l in linhas if l["usage_origin"] == custo_rodada.MODEL]
-        self.assertEqual((l["stage"], l["model"]), ("juiz", MODELO))
+        self.assertEqual((l["stage"], l["model"]), ("judge", MODELO))
         # duas chamadas: 2000 de entrada, 400 de saída, 6000 de cache lido e 1000 gravados por 1 hora
         esperado = (2000 * 2 + 400 * 10 + 6000 * 0.2 + 1000 * 4) / 1_000_000
         self.assertAlmostEqual(l["cost_usd"], esperado, places=6)

@@ -3,7 +3,7 @@
 Four commands, none with secrets in the output:
 - `check --config <file>`: checks the configuration file (`people-config/1`; the example is in
   `assets/config.example.json`, and the real one stays outside git, in `installation/local/`). Says what is wrong and
-  what is still open (`A_CONFIRMAR`). A value that looks like a secret is refused: the secret goes to the vault, saved
+  what is still open (`TO_CONFIRM`). A value that looks like a secret is refused: the secret goes to the vault, saved
   by the admin in a separate terminal, and the configuration keeps only the key's name. The `telemetry` section is the
   one the job reads (`{adapter, params, mapping}`, `sources/config.py`), and `model` is the one for
   `model.check_config`;
@@ -23,7 +23,7 @@ Four commands, none with secrets in the output:
 - `close --folder <dir>`: the end of the `session` mode.
 
 All output comes from `platform/people/texts/<idioma>.json`, by the configuration's `language` key. Exits with 0 when
-it passes, 1 when there is an error and 2 when something that is still `A_CONFIRMAR` is missing.
+it passes, 1 when there is an error and 2 when something that is still `TO_CONFIRM` is missing.
 """
 
 from __future__ import annotations
@@ -57,10 +57,10 @@ from sources import interface, probe  # noqa: E402
 from sources import telemetry as telemetry_source  # noqa: E402
 
 SCHEMA = "people-config/1"
-TO_CONFIRM = "A_CONFIRMAR"
+TO_CONFIRM = "TO_CONFIRM"
 PAUSE_STATUSES = ("PAUSED", "UNPAUSED")
 GENERIC = config_source.GENERIC
-# the text fields of each section; `A_CONFIRMAR` is accepted and goes to the list of what is open. `telemetry` and
+# the text fields of each section; `TO_CONFIRM` is accepted and goes to the list of what is open. `telemetry` and
 # `model` have the format of the pieces the job reads and are checked by them
 SECTION_TEXT_FIELDS = {
     "platform": ("profile", "service_identity", "schema", "secret_store", "salt_key"),
@@ -87,7 +87,7 @@ DEMO_IDENTITY = "pessoa-demo@exemplo.invalid"
 DEMO_SESSION = "sessao-demo-1"
 DEMO_SALT = b"sal-de-demonstracao-da-verificacao"
 CLOSED_UNTIL = "2026-11-03T00:00:00Z"
-NO_SECOND_READING = "verificacao"
+NO_SECOND_READING = "verification"
 # the real verification's window without `--start`/`--end`: the last days up to now
 WINDOW_DAYS = 30
 
@@ -427,7 +427,7 @@ class DemoSource(interface.Source):
 
 
 def synthetic_judgment(folder: Path, dossier: dict, language: str) -> dict:
-    """The demo judgment of a dossier: every behavior `na` (`nao_julgavel`), quoting the person's first speech in
+    """The demo judgment of a dossier: every behavior `na` (`not_judgeable`), quoting the person's first speech in
     full. Passes the judge's validator; does not count as a measurement."""
     events = jp.read_events(folder)
     ev = next(e for e in events if jp.is_person_message(jp.from_dossier(e)))
@@ -436,15 +436,15 @@ def synthetic_judgment(folder: Path, dossier: dict, language: str) -> dict:
             "reading": dossier["reading"], "catalog_version": dossier["catalog_version"],
             "judge_version": dossier["judge_version"],
             "judgments": [{"behavior": c["name"], "finding": texts.text("verify.synthetic_finding", language),
-                           "occurrences": [{"responsible": "pessoa", "verdict": "na", "ref": ev["id"],
-                                            "na_reason": "nao_julgavel",
+                           "occurrences": [{"responsible": jp.RESPONSIBLE, "verdict": "na", "ref": ev["id"],
+                                            "na_reason": "not_judgeable",
                                             "quotes": [{"ref": ev["id"], "literal_excerpt": excerpt}]}]}
                           for c in dossier["behaviors"]]}
 
 
 def _close(folder: Path, language: str, output: list[str]) -> bool:
     r = jp.consolidate(folder, no_second_reading=NO_SECOND_READING)
-    if r["status"] != "consolidado":
+    if r["status"] != jp.CONSOLIDATED:
         output.append(texts.text("verify.close_failed", language, status=r["status"]))
         return False
     return True
@@ -565,7 +565,7 @@ def _api_judge(config, model, conversation: list[dict], folder: Path, cid: str, 
     except model_mod.ModelMissingCredential:
         raise _Stopped(1, t("verify.api_judge_no_credential", variable=model.variable),
                        t("verify.failed", step=3))
-    if r["status"] != "consolidado":
+    if r["status"] != jp.CONSOLIDATED:
         raise _Stopped(1, t("verify.api_judge_stopped", status=r["status"], calls=r["calls"]),
                        t("verify.failed", step=3))
     result = json.loads((folder / cid / jp.RESULT_FILE).read_bytes().decode("utf-8"))
@@ -630,7 +630,7 @@ def verify(config: dict | None = None, judge: str = "synthetic", folder: Path | 
         if conversation is None:
             raise _Stopped(1, t("verify.conversation_outside"), t("verify.failed", step=3))
         temporary = folder is None
-        folder = Path(tempfile.mkdtemp(prefix="verificacao-")) if temporary else Path(folder)
+        folder = Path(tempfile.mkdtemp(prefix="verification-")) if temporary else Path(folder)
         if real and not temporary:  # phase 7 critique: the masked real conversation stays on disk; says where and what to do
             output.append(t("verify.folder_kept", folder=str(folder)))
         try:

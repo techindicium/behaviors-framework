@@ -10,7 +10,7 @@ What people already do with AI that the catalog does not map yet. In this order,
    (`ocorrencias_fecho`), adding to the other origins only in the K people;
 2. **the observer** and **the skeptic**, blind: the request carries no catalog, no `name`, no judgment, nor the table
    of risk levels, only the list of `risco_tipo` (D108) and the EMPTY template of `BEHAVIOR.md`. Since phase 5
-   (decision 7), each pattern is a draft `estado: candidato` in the catalog format, and the skeptic checks it field by
+   (decision 7), each pattern is a draft `status: candidate` in the catalog format, and the skeptic checks it field by
    field; a draft out of format counts in `recusado_por_formato` and does not enter;
 3. **the logic closes the debate** (`close_debate`): only a `mantido` or `reescrito` with the literal proof checked,
    the paraphrase without 5 consecutive words from an event, without anything the mask replaces and without a
@@ -104,7 +104,7 @@ MIN_TURNS = 4       # the person's messages
 K_PEOPLE = 3           # E8: the group (and the `ja_no_catalogo`) appears with 3 distinct people
 K_ALERT = 5            # E2: the alert goes out when the sample since the last alert has 5 people
 # D122: the `new_behavior_variation` cell with fewer than K_FORMAS distinct people goes out without a number. The
-# default is the group's (A_CONFIRMAR by the product owner); the Installation only hardens it (`discovery.k_variations` in
+# default is the group's (TO_CONFIRM by the product owner); the Installation only hardens it (`discovery.k_variations` in
 # the config)
 K_VARIATIONS = K_PEOPLE
 VARIATION_SLICES = ("mes", "janela")
@@ -154,7 +154,7 @@ _REF = re.compile(r"^E\d{4,6}$")
 _EVENT_TEXT_FIELDS = ("text", "summary", "input", "questions")
 
 # Phase 5, decision 7 of the repository prompt: discovery speaks Agent Behavior. The observer returns each pattern as a
-# `BEHAVIOR.md` draft with `estado: candidato`, from the EMPTY template (never a catalog behavior: the blindness holds).
+# `BEHAVIOR.md` draft with `status: candidate`, from the EMPTY template (never a catalog behavior: the blindness holds).
 # The skeptic checks it field by field; the classifier compares it with the catalog and keeps one consolidated draft per
 # group. A draft out of format (the validator's candidate mode, `catalog.candidate_errors`) does not join the group:
 # it counts in `recusado_por_formato`. An answer in the old format (the paraphrase fields) is still accepted, and the
@@ -406,7 +406,7 @@ def _in_closed_list(key: str, value) -> bool:
 
 def draft_texts(text: str) -> list[str]:
     """The free text of a draft, without the template labels: every text value of the frontmatter (at the top
-    and in `metadata`), except `A_CONFIRMAR` and what is in a closed list, and each line of the body, including the
+    and in `metadata`), except `TO_CONFIRM` and what is in a closed list, and each line of the body, including the
     headings (except the skeleton ones, which are fixed). This is where the paraphrase checks apply (the mask, the
     forbidden terms and the copy). Phase 5 critique: before, the `## ` headings and the top keys other than `name` and
     `description` escaped all three."""
@@ -436,7 +436,7 @@ def _no_quotes(t: str) -> str:
 def draft_from_fields(c: dict) -> str:
     """The draft, in the template, of a pattern in the old format (the paraphrase fields): the closing one, which
     comes from the plugin, and that of the groups from before decision 7. What the paraphrase does not say stays
-    `A_CONFIRMAR`."""
+    `TO_CONFIRM`."""
     vb = catalog_mod.vb
     open_mark, good = vb.OPEN_MARK, c["side"] == "boa_pratica"
     _, template_meta, _ = _parts(empty_template())
@@ -1805,7 +1805,7 @@ def consolidate_draft(state: dict, new_behavior_id: str, text, terms=()) -> bool
 
 
 def behavior_draft(state: dict, new_behavior_id: str) -> str:
-    """The group's provisional `BEHAVIOR.md`, `estado: candidato` (decision 7), with no `ref` or excerpt: the
+    """The group's provisional `BEHAVIOR.md`, `status: candidate` (decision 7), with no `ref` or excerpt: the
     consolidated draft (a group from before the decision gets it written in the template), with the forms found at the
     end. The skill `build-behavior` takes it to the catalog, in calibration; the step is human (the D36 and D58
     filters, built cases and the review request)."""
@@ -2126,7 +2126,7 @@ def answer_with_model(run: Path, stage: str, model, budget: int | None, catalog_
         summary["no_answer"] += not r["judged"]
         for u in r["usage"]:
             acc = usage.setdefault(u["model"], {**{k: 0 for k in u if k not in ("dimension", "model")},
-                                               "stage": "descoberta", "model": u["model"]})
+                                               "stage": "discovery", "model": u["model"]})
             for k, v in u.items():
                 if k not in ("dimension", "model"):
                     acc[k] += v

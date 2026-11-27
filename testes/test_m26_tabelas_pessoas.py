@@ -102,7 +102,7 @@ class Recusadas(unittest.TestCase):
             "repeated_occurrence": lambda c, oc: c.append(dict(oc)),
             "false_without_clause": lambda c, oc: oc.update(verdict="false", clause_id=None, na_reason=None),
             "na_without_reason": lambda c, oc: oc.update(verdict="na", na_reason=None, clause_id=None),
-            "reason_outside_na": lambda c, oc: oc.update(verdict="true", na_reason="escopo", clause_id=None),
+            "reason_outside_na": lambda c, oc: oc.update(verdict="true", na_reason="out_of_scope", clause_id=None),
         }
         for codigo, mexer in casos.items():
             with self.subTest(codigo):
@@ -196,7 +196,7 @@ class Sqlite(unittest.TestCase):
 
     def nivel(self, pessoa):
         self.d.write_level([{"person_id": pessoa, "computed_on": "2026-10-01", "observed_level": 1,
-                              "sample_status": "completa", "conversations_in_window": 6, "rule_version": "1",
+                              "sample_status": "complete", "conversations_in_window": 6, "rule_version": "1",
                               "catalog_version": "x", "team_id_at_time": None, "loaded_at": AGORA}])
 
     def test_a_fonte_substitui_o_que_trouxe_antes(self):
@@ -291,7 +291,7 @@ class Sqlite3b(unittest.TestCase):
         with mock.patch.dict(tp.PREVIOUS_VERSIONS, {"person": velhas}), \
                 self.assertRaises(tp.DestinationError) as e:
             sqlite.Adapter({"file": arquivo}).prepare()
-        self.assertIn("versão anterior da carga", str(e.exception))
+        self.assertIn("earlier load version", str(e.exception))
         c = sqlite3.connect(str(arquivo))
         try:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM person").fetchone()[0], 1)
@@ -717,7 +717,7 @@ class Plataforma(unittest.TestCase):
         with mock.patch.dict(tp.PREVIOUS_VERSIONS, {"person": velhas}), \
                 self.assertRaises(tp.DestinationError) as e:
             self.d.prepare()
-        self.assertIn("versão anterior da carga", str(e.exception))
+        self.assertIn("earlier load version", str(e.exception))
         self.assertFalse(any(t.startswith(("CREATE", "DROP", "DELETE")) for t, _ in self.ex.sql_feito))
 
     def test_entrada_vazia_ainda_substitui(self):
@@ -749,7 +749,7 @@ class Plataforma(unittest.TestCase):
         with self.assertRaises(tp.DestinationError) as e:
             d.write("synthetic", "m1", AGORA, dados, [])
         msg = str(e.exception)
-        self.assertEqual(msg, "MERGE de judged_conversation: a plataforma recusou (ErroDaPlataforma, "
+        self.assertEqual(msg, "MERGE of judged_conversation: the platform refused (ErroDaPlataforma, "
                               "DELTA_MERGE_UNRESOLVED_EXPRESSION, SQLSTATE 42601)")
 
     def test_classe_fora_da_forma_nao_sai(self):
@@ -761,8 +761,8 @@ class Plataforma(unittest.TestCase):
         pares = self.d.semantics_sql(semantica.load(), list(tp.TABLES))
         rotulos = [r for r, _ in pares]
         self.assertEqual(len(rotulos), len(set(rotulos)))
-        self.assertIn("semântica: NOT NULL em person.person_id", rotulos)
-        self.assertIn("semântica: a FK de person_behavior_observation para person", rotulos)
+        self.assertIn("semantics: NOT NULL on person.person_id", rotulos)
+        self.assertIn("semantics: the FK of person_behavior_observation to person", rotulos)
 
     def test_catalogo_nao_mexe_nas_conversas(self):
         self.d.write("catalog", "c1", AGORA, {"behavior_catalog": []}, [])
@@ -782,7 +782,7 @@ class Plataforma(unittest.TestCase):
         d = databricks.Adapter({"catalog": "cat_teste", "schema": "sch_teste"}, ex)
         with self.assertRaises(tp.DestinationError) as e:
             d.prepare()
-        self.assertIn("versão anterior", str(e.exception))
+        self.assertIn("earlier load version", str(e.exception))
         self.assertFalse(any(t.startswith(("CREATE", "DELETE", "MERGE", "DROP")) for t, _ in ex.sql_feito))
 
     def test_erro_da_plataforma_so_com_o_tipo(self):
@@ -835,10 +835,10 @@ class Semantica(unittest.TestCase):
         contrato."""
         c = consolidado()
         oc = next(l for l in c if l["type"] == "occurrence" and l["confirmed"])
-        oc.update(verdict="na", na_reason="desacordo", clause_id=None)
+        oc.update(verdict="na", na_reason="disagreement", clause_id=None)
         dados, recusadas = tp.load_rows(c, AGORA, CAT)
         self.assertEqual(recusadas, [])
-        self.assertIn("desacordo", {l["na_reason"] for l in dados["person_behavior_observation"]})
+        self.assertIn("disagreement", {l["na_reason"] for l in dados["person_behavior_observation"]})
         valores = semantica.load()["objects"]["person_behavior_observation"]["columns"]["na_reason"]["values"]
         self.assertEqual(tuple(valores), contrato.NA_REASONS)
 

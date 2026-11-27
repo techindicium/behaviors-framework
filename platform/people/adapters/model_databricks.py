@@ -9,7 +9,7 @@ Standard library only: the request goes out over raw HTTP (`urllib`), because th
   configuration or in the error;
 - **the model** (`model`) is the id that goes to the price table (`prices/1`): the endpoint has the workspace's name,
   and the cost goes out at the id's price. The data platform's price is different (usage billing of the platform
-  itself): the calculated cost is an estimate at the API price, A_CONFIRMAR in phase 8;
+  itself): the calculated cost is an estimate at the API price, TO_CONFIRM in phase 8;
 - **structured output:** with the `schema` and `structured_output: true`, the body carries `response_format`
   (`json_schema`). Off by default until phase 8 confirms the endpoint accepts it; the code checks the response either
   way;
@@ -22,7 +22,7 @@ Standard library only: the request goes out over raw HTTP (`urllib`), because th
 - **no test uses the network:** `send_http` is injectable, and the default (`_send_urllib`) only runs at the
   Installation.
 
-A_CONFIRMAR in phase 8 (with the `get-open-api` of the Installation's endpoint): the exact response format of the
+TO_CONFIRM in phase 8 (with the `get-open-api` of the Installation's endpoint): the exact response format of the
 served Claude (the `content` as text or as blocks; the cache fields in `usage`) and whether `response_format` is accepted.
 """
 
@@ -43,7 +43,7 @@ _MODEL = re.compile(r"[a-z0-9][a-z0-9.-]{0,63}")
 class ServiceError(Exception):
     """The service did not respond as it should. The message is fixed: never the response body or the token. On the
     cut and the filter, the service charged: `usage` carries the model and the tokens (without text) and `reason`
-    (`cortada` or `recusada`), for `model.Model` to add to the cost and mark the conversation (phase 7 critique)."""
+    (`truncated` or `refused`), for `model.Model` to add to the cost and mark the conversation (phase 7 critique)."""
 
     def __init__(self, message: str, usage: dict | None = None, reason: str | None = None):
         super().__init__(message)
@@ -119,9 +119,9 @@ class Adapter:
                  "cache_write_5m_tokens": 0, "cache_write_1h_tokens": 0}
         # the cut and the filter come after the usage: the service charged, and the usage goes along in the exception (phase 7 critique)
         if finish == "length":
-            raise ServiceError("a resposta foi cortada no limite de tokens", usage, "cortada")
+            raise ServiceError("a resposta foi cortada no limite de tokens", usage, "truncated")
         if finish == "content_filter":
-            raise ServiceError("o modelo recusou o pedido", usage, "recusada")
+            raise ServiceError("o modelo recusou o pedido", usage, "refused")
         if isinstance(content, list):  # in blocks: only the text ones
             text = "".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
         elif isinstance(content, str):

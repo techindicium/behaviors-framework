@@ -54,8 +54,8 @@ def linha(projeto, conversa, behavior=None, n=1, veredito="true", **troca):
          "judged_at": "2026-11-20T10:00:00Z", "day": "2026-11-20", "surface": "cowork",
          "source_type": "ready_verdicts", "bep_context": "yes", "rung": 2, "source_level": "N2", "language": "pt",
          "events": 40, "triggered_dimensions": [comp["dimension"]], "behavior": comp["name"],
-         "dimension": comp["dimension"], "n": n, "verdict": veredito, "na_reason": "sem_gatilho" if veredito == "na"
-         else None, "clause_id": None, "step": 2, "guided": True, "confirmed": True, "judged_by": "modelo",
+         "dimension": comp["dimension"], "n": n, "verdict": veredito, "na_reason": "no_trigger" if veredito == "na"
+         else None, "clause_id": None, "step": 2, "guided": True, "confirmed": True, "judged_by": "model",
          "catalog_version": comp["catalog_version"], "judge_version": "pessoas-1.0", "judges": 1}
     l.update(troca)
     return l
@@ -370,7 +370,7 @@ class JobDaPlataforma(unittest.TestCase):
                 mock.patch.object(self.dj.databricks, "Adapter", lambda *a, **k: object()):
             r = self.dj.run(self.completo(), object(), self.cofre)
         self.assertEqual(visto, {"token": "tok-secreto", "sal": b"sal-secreto", "contas": {CONTA_A: A}})
-        self.assertEqual(r, {"failure": "carga: RuntimeError"})
+        self.assertEqual(r, {"failure": "load: RuntimeError"})
         self.assertNotIn(self.dj.TOKEN_VARIABLE, __import__("os").environ)
 
     def test_segredo_com_controle_recusa(self):

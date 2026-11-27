@@ -205,16 +205,16 @@ class Job(tr.Base):
         r = self.rodar()
         self.assertEqual(r["closing"], {"read": 3, "stored": 3, "rejected": 0, "reasons": {},
                                       "held_by_risk": 0})
-        self.assertEqual((r["discovery"]["step"], r["discovery"]["closing"]), ("aguardando classificador", 3))
+        self.assertEqual((r["discovery"]["step"], r["discovery"]["closing"]), ("waiting classificador", 3))
         self.assertEqual(list((self.restrito / "fecho").glob("*/*/*.json")), [])  # foram para a rodada
         self.assertEqual(d.read_closing(self.rodada())[0]["arrived"], "2026-11-20")  # S3: o dia da conversa
         self.responder("classificador")
-        self.assertEqual(self.rodar(loaded_at="2026-11-30T10:00:00Z")["discovery"]["step"], "aguardando juntar")
+        self.assertEqual(self.rodar(loaded_at="2026-11-30T10:00:00Z")["discovery"]["step"], "waiting juntar")
         self.responder("juntar")
         r = self.rodar(loaded_at="2026-11-30T11:00:00Z")
         cons = r["discovery"]["consolidated"]
         self.assertEqual((r["discovery"]["step"], cons["fecho"]["candidates"], cons["published"]),
-                         ("consolidada", 3, 1))
+                         ("consolidated", 3, 1))
         self.assertEqual(self.consulta("SELECT sampled_occurrences, closing_occurrences, closing_good_occurrences, "
                                        "side, distinct_people FROM new_behavior"),
                          [(0, 3, 3, None, "3-4")])
@@ -226,11 +226,11 @@ class Job(tr.Base):
         # a ponta nova relê a branch, mas a conversa já guardada não volta
         self.origem.publicar({"outra/coisa.txt": "nada"})
         r = self.rodar(loaded_at="2026-11-30T12:00:00Z")
-        self.assertEqual((r["closing"]["stored"], r["discovery"]["step"]), (0, "sem_conversa_nova"))
+        self.assertEqual((r["closing"]["stored"], r["discovery"]["step"]), (0, "no_new_conversation"))
 
     def test_o_termo_do_cadastro_e_recusado_no_job(self):
         self.publicar_tres(action="Pede ao time 1 uma segunda leitura.")  # "time-1" é o time do cadastro
-        self.assertEqual(self.rodar()["discovery"]["step"], "consolidada")  # nenhum candidato: nada a classificar
+        self.assertEqual(self.rodar()["discovery"]["step"], "consolidated")  # nenhum candidato: nada a classificar
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM new_behavior_observation"), [(0,)])
 
     def test_quem_pediu_para_apagar_nao_entra_e_a_rodada_sai(self):

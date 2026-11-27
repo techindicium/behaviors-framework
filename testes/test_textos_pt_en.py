@@ -80,7 +80,7 @@ class OsDoisArquivos(unittest.TestCase):
 
     def test_a_justificativa_do_codigo_segue_o_idioma(self):
         import model_judge as mj
-        o = {"judged_by": "codigo", "na_reason": "sem_gatilho", "behavior": "b", "n": 1}
+        o = {"judged_by": "rule", "na_reason": "no_trigger", "behavior": "b", "n": 1}
         self.assertEqual(mj._occurrence_texts(o, {}), {"rationale": textos.text("judge.code_rationale.no_trigger")})
         self.assertEqual(mj._occurrence_texts(o, {}, "en"),
                          {"rationale": textos.text("judge.code_rationale.no_trigger", "en")})

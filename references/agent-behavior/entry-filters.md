@@ -2,7 +2,7 @@
 
 A people behavior is the yardstick for a practice that can be observed in the person's conversation with the AI. It is not an eval or a grade for the person. The catalog only grows when it makes sense: two overlapping behaviors make the judge give two labels to the same act and confuse whoever reads the portrait.
 
-Every new behavior, including one that arrives from the blind discovery as a `estado: candidato` draft, goes through the seven filters below, in this order. The answer to each one is written in a filters section in the `BEHAVIOR.md` itself (in the `pessoas-v1` catalog, it is called `## Filtros D36 e D58`, after the decisions of the originating project).
+Every new behavior, including one that arrives from the blind discovery as a `status: candidate` draft, goes through the seven filters below, in this order. The answer to each one is written in a filters section in the `BEHAVIOR.md` itself (in the `pessoas-v1` catalog, it is called `## Filtros D36 e D58`, after the decisions of the originating project).
 
 ## The seven filters
 
@@ -23,9 +23,9 @@ The criteria of the Agent Behavior framework (frequent, high impact, defines the
 
 | State | Who sets it | What it means |
 |---|---|---|
-| `candidato` | the blind discovery (the observer, checked by the skeptic and consolidated by the classifier) | a draft in the format, with fields in `A_CONFIRMAR` and without the filters answered; it does not enter judgment or the catalog versions. The validator checks it with `--candidate` |
-| `em_calibracao` | the `build-behavior` skill, after the seven filters | enters judgment, with the portrait marked as in calibration; changes the `versao_catalogo`, and the judge judges again |
-| `medido` | the catalog owner, after the measurement against the answer key | enters judgment without a mark; carries `gabarito: validado` or `gabarito: nao_validado` (the provisional one) |
+| `candidate` | the blind discovery (the observer, checked by the skeptic and consolidated by the classifier) | a draft in the format, with fields in `TO_CONFIRM` and without the filters answered; it does not enter judgment or the catalog versions. The validator checks it with `--candidate` |
+| `calibrating` | the `build-behavior` skill, after the seven filters | enters judgment, with the portrait marked as in calibration; changes the `versao_catalogo`, and the judge judges again |
+| `measured` | the catalog owner, after the measurement against the answer key | enters judgment without a mark; carries `answer_key: validated` or `answer_key: not_validated` (the provisional one) |
 
 ## The annotated example
 
