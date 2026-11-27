@@ -1,38 +1,54 @@
 """The mask for names and sensitive data of the people enablement module (M26, front 1b; D85).
 
+Origin and licence: parts of the data patterns (the CPF check digits, the RG, the US SSN, the UK National Insurance
+number, the IBAN, the IPv4 address, the date of birth, the JWT and the wider passport number) are ported from the
+Command Centre's PII detection (`lib/pii/detect.ts`, Apache License 2.0); see the NOTICE file at the repository root.
+
 Runs in the core, before the judge and the discovery: no real conversation text reaches a model without passing here.
+It is bilingual: conversations in English and in Portuguese are masked alike (the secret words, the documents, the
+greetings, titles, introductions, header labels and closings of both languages).
 
 The text comes in as NFC (the composed form), and the name search without accents and without case keeps, letter by
 letter, where each letter was in the original: the cut never moves, not even with a decomposed accent or with `ß`
 (feedback from 7a on 1b).
 
 What it replaces, in this order (the types in `TYPES`):
-  - `credencial`: private key block; user and password in a URL; `Bearer <token>`; the secret environment variable
-    (`PGPASSWORD=`, `DB_PASS=`, of any length); the value after a secret name, also inside an identifier (`senha:`,
-    `token=`, `aws_secret_access_key =`, "a senha do banco é"); the long token mixing letters and digits (20
-    characters or more) with a known key prefix (`PREFIXO_DE_TOKEN`) and the base64 with `/` or `+` (cloud keys);
-  - `id_longo`: the long token without that prefix (UUID, hash, file or table name with a year), replaced by
-    `[id-longo]`: it disappears from the text, like the credential, but it is not a credential signal in discovery;
-  - `email`;
-  - `usuario`: the mention (`@fulano`) and the git `user.name`;
-  - `caminho_usuario`: the folder after `Users` or `home` in a path, and the rest of the name of the Code project
-    folder after `-Users-` (`C--Users-<usuario>-...`), where there is no way to know where the user name ends;
-  - `documento`: CPF and CNPJ with punctuation, and the number after "passaporte";
-  - `numero_longo`: 8 digits or more, together or with separators (phone, account, card), outside date and time;
-  - `nome`: the names on the Installation's list (in memory only) and those from the heuristic, replaced by
-    `[pessoa-N]`, stable within the conversation. The heuristic finds the sequence of capitalized words and only
+  - `credential` (`[credential]`): private key block; user and password in a URL; `Bearer <token>`; the JWT; the
+    secret environment variable (`PGPASSWORD=`, `DB_PASS=`, of any length); the value after a secret name, also inside
+    an identifier (`senha:`, `token=`, `aws_secret_access_key =`, "a senha do banco é", "the password for the
+    database is", "api key:"), also quoted with spaces; the numeric password and PIN ("a senha é 4821", "o PIN do
+    cartão é 4821"); the password with no separator when it mixes letters and digits ("usa a senha Xy7#pq9z"); the
+    long token mixing letters and digits (20 characters or more) with a known key prefix (`TOKEN_PREFIX`) and the
+    base64 with `/` or `+` (cloud keys);
+  - `long_id` (`[long-id]`): the long token without that prefix (UUID, hash, file or table name with a year): it
+    disappears from the text, like the credential, but it is not a credential signal in discovery;
+  - `email` (`[email]`);
+  - `user` (`[user]`): the mention (`@fulano`), the git `user.name` and the domain login (`DOMAIN\\user`);
+  - `user_path` (`[user]`): the folder after `Users`, `Usuários` or `home` (also `home$`) in a path, the `~user/`,
+    and the rest of the name of the Code project folder after `-Users-` (`C--Users-<user>-...`), where there is no way
+    to know where the user name ends;
+  - `document` (`[document]`): CPF (with punctuation, or bare with valid check digits) and CNPJ with punctuation; the
+    RG, the SSN, the UK National Insurance number and the date of birth after their label (the NINO also alone, in
+    its compact uppercase form); the number after "passaporte"/"passport";
+  - `long_number` (`[number]`): the IBAN; the IPv4 address (not after "version", "seção" and the like); 8 digits or
+    more, together or with separators (phone, account, card, the unlabeled `123-45-6789`), outside date and time;
+  - `name`: the names on the Installation's list (in memory only) and those from the heuristic, replaced by
+    `[person-N]`, stable within the conversation. The heuristic finds the sequence of capitalized words and only
     replaces it with one of these signals (feedback from 7a on the mask, rounds 3 and 4):
-      - one of its words is a common first name (`first_names.py`, data only, nobody's name): "Carla
-        Mendes", "Responsável: Teodora", "- Bruno";
-      - it comes after a title ("Dra.", "Sr.") or a greeting ("Oi", "Dear");
+      - one of its words is a common first name (`first_names.py`, data only, nobody's name; Portuguese, Spanish and
+        English): "Carla Mendes", "Responsável: Teodora", "- Bruno", "Owner: Megan";
+      - it comes after a title ("Dra.", "Sr.", "Mr.", "Miss") or a greeting ("Oi", "Bom dia", "Hi", "Dear", "Good
+        morning");
+      - it comes after an introduction ("my name is", "I'm", "this is", "meu nome é", "me chamo", "eu sou"); after
+        "my name is", "call me", "meu nome é" and "me chamo", also in lowercase ("meu nome é quitéria");
       - it comes right after, with no punctuation in between, a lowercase article or preposition ("com o", "para a",
         "da", "with", "to");
       - it comes before an e-mail;
       - it is on the Installation's list of names;
-      - and, only if none of its words is in `NUNCA_NOME` (the v2 signals, back in v4): it is in the middle of the
-        sentence, after a word and not after a colon ("que Edinaldo fez"); it has two words or more ("Quitéria
-        Bastos"); it comes after a header label ("Para:", "Responsável:"); or it comes on the line below a
-        closing ("Abraços,").
+      - and, only if none of its words is in `NEVER_NAMES` (the v2 signals, back in v4): it is in the middle of the
+        sentence, after a word and not after a colon ("que Edinaldo fez", "ask Jucelino"); it has two words or more
+        ("Quitéria Bastos"); it comes after a header label ("Para:", "Responsável:", "Reviewer:"); or it is the
+        signature, alone on the line below a closing ("Abraços,", "Um abraço,", "Thanks,", "Best regards,", "-- ").
     The start of the sentence, of the line, of the list item (also the numbered one, "3)") and, since v5, of the cell
     in a table's header row (the one above the "|---|") is not a signal: the lone word there only goes with one of the
     signals above.
@@ -43,22 +59,22 @@ What it replaces, in this order (the types in `TYPES`):
     Every occurrence of a name already found in the same conversation goes too, including at the start of the
     sentence; the first name of an already seen name ("Ana", after "Ana Souza") gets the same N.
 
-    Never a name: the month, the weekday, the cardinal points, title and section words (`NUNCA_NOME`), the
-    greeting, the title and the products in `PRODUTOS` ("Excel", "Power BI"), which the heuristic skips before
-    deciding; and the sequence that starts with an organization word (`ORGANIZACAO`: "Observatório do ...",
-    "Banco ...").
+    Never a name: the month, the weekday, the cardinal points, title and section words (`NEVER_NAMES`, in both
+    languages), the greeting, the title and the products in `PRODUCTS` ("Excel", "Power BI"), which the heuristic
+    skips before deciding; and the sequence that starts with an organization word (`ORGANIZATIONS`: "Observatório do
+    ...", "Banco ...", "University of ...").
 
 **The limit is written down:** the heuristic errs both ways. It replaces words that are not names (a department after
 "o" or "da", "Receita Federal", the "Inserir" menu in the middle of the sentence) and lets through what is in
 `testes/fixtures/pessoas/falsos_negativos.json` (the name not on the list, alone, at the start of the sentence or in
-the vocative). That is why there is the second barrier, `conferir`: after masking, it
+the vocative). That is why there is the second barrier, `check`: after masking, it
 searches the result for the local list of forbidden values and returns only how many were left; with any of them, the
 caller stops. And the judge's finding never copies the person's text and stays only in their folder or in the
 restricted storage.
 
 **The raw value does not leave here:** no function stores, prints or puts in an error message what it replaced.
 Outside the masked text, only the count per type leaves (and, from the check, the count of leftovers). The list of
-names and the name → N table live only in the memory of a `Mascara`.
+names and the name → N table live only in the memory of a `Mask`.
 
 Standard library only.
 """
@@ -71,14 +87,17 @@ import unicodedata
 
 from first_names import FIRST_NAMES
 
-VERSION = "7"  # 7: `tool`, `name` and `agent` masked and the path `source.uuid` replaced (phase 7); 6: the `id_longo` (pessoas-2 from the 0.12.2 audit); 5: rule (B) of 3e-r1
-TYPES = ("credencial", "id_longo", "email", "usuario", "caminho_usuario", "documento", "numero_longo", "nome")
+# 8: markers and types in English, and the mask bilingual (English and Portuguese; patterns ported from the Command
+# Centre); 7: `tool`, `name` and `agent` masked and the path `source.uuid` replaced (phase 7); 6: the `long_id`
+# (pessoas-2 from the 0.12.2 audit); 5: rule (B) of 3e-r1
+VERSION = "8"
+TYPES = ("credential", "long_id", "email", "user", "user_path", "document", "long_number", "name")
 
 _UPPER = "A-ZÀ-ÖØ-Þ"
 _LOWER = "a-zß-öø-ÿ"
 WORD = rf"[{_UPPER}][{_LOWER}]+(?:-[{_UPPER}][{_LOWER}]+)?"
 # the "e" does not link: "Carla e Bruno" are two people
-NAME_LINKERS = r"(?:de|da|do|dos|das|di|du|van|von|del|della)"
+NAME_LINKERS = r"(?:de|da|do|dos|das|di|du|van|von|del|della|of)"
 # the words of the name are linked by space or tab, never by a line break (round 2 of 7a, R2-2)
 SEQUENCE = rf"{WORD}(?:[ \t]+(?:{NAME_LINKERS}[ \t]+)?{WORD}){{0,3}}"
 # the name only starts after a space, the start of the text, a parenthesis or quotes: never inside a path, an
@@ -101,7 +120,11 @@ NEVER_NAMES = {
     "itens", "total", "subtotal", "proposta", "novidades", "pessoal", "galera", "equipe", "time", "todos", "prazo",
     "prazos", "regiao", "vendas", "status", "tarefa", "tarefas", "pendencias", "proximos", "passos", "referencias",
     "sumario", "topicos", "fechamento", "resultado", "resultados", "summary", "subject", "overview", "note", "notes",
-    "team", "all", "everyone", "the",
+    "team", "all", "everyone", "the", "introduction", "conclusion", "background", "objective", "objectives",
+    "context", "attachment", "attachments", "table", "chart", "figure", "items", "proposal", "news", "deadline",
+    "deadlines", "region", "sales", "task", "tasks", "next", "steps", "references", "topics", "result", "results",
+    "highlights", "risks", "issues", "decisions", "goals", "scope", "minutes", "update", "updates", "action",
+    "actions",
 }
 # the first word of an organization name: the sequence that starts with it is not a person
 ORGANIZATIONS = {
@@ -109,7 +132,8 @@ ORGANIZATIONS = {
     "fundacao", "conselho", "departamento", "diretoria", "gerencia", "empresa", "grupo", "comite", "prefeitura",
     "governo", "tribunal", "hospital", "escola", "centro", "agencia", "camara", "sindicato", "cooperativa",
     "companhia", "university", "institute", "department", "bank", "ministry", "council", "foundation", "committee",
-    "office", "group",
+    "office", "group", "school", "college", "agency", "hospital", "company", "corporation", "association",
+    "government", "court", "division", "union", "board",
 }
 # the lowercase article or preposition right before the name, in the middle of the sentence ("com o Caio", "para a Fernanda")
 BEFORE_NAME = {
@@ -120,12 +144,14 @@ BEFORE_NAME = {
 WORD_BEFORE = re.compile(r"(?<!\S)(\w+)[ \t]+[\"'(“]?$")
 # the greeting opens the sentence: what comes after it is already the middle of the sentence ("Oi Bruno", "Dear Ana")
 GREETINGS = {"oi", "olá", "ola", "alô", "alo", "hi", "hello", "hey", "dear", "caro", "cara", "prezado", "prezada",
-             "obrigado", "obrigada", "valeu", "thanks", "bom", "boa", "dia", "tarde", "noite"}
+             "obrigado", "obrigada", "valeu", "thanks", "bom", "boa", "dia", "tarde", "noite", "good", "morning",
+             "afternoon", "evening", "greetings", "hiya"}
 # the title before the name: it is not a name, and its period does not end the sentence
-ABBREVIATIONS = {"sr", "sra", "srta", "dr", "dra", "prof", "profa", "eng", "mr", "mrs", "ms"}
+ABBREVIATIONS = {"sr", "sra", "srta", "dr", "dra", "prof", "profa", "eng", "mr", "mrs", "ms", "mx", "miss", "sir",
+                 "dona"}
 ABBREVIATION_AT_END = re.compile(rf"(?i)\b(?:{'|'.join(sorted(ABBREVIATIONS))})\.\s*$")
 # common products and brands in a work conversation, capitalized in the middle of the sentence: they do not become
-# [pessoa-N] (the list is short on purpose; what is missing goes out as a person, the safe side)
+# [person-N] (the list is short on purpose; what is missing goes out as a person, the safe side)
 PRODUCTS = {"excel", "word", "powerpoint", "outlook", "teams", "power", "sharepoint", "onedrive", "office", "windows",
             "google", "gmail", "sheets", "docs", "drive", "slides", "chrome", "python", "java", "javascript",
             "typescript", "linux", "mac", "macos", "iphone", "android", "zoom", "slack", "notion", "jira",
@@ -136,17 +162,49 @@ _EMAIL = r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
 EMAIL = re.compile(_EMAIL)
 NAME_BEFORE_EMAIL = re.compile(_BEFORE + rf"({SEQUENCE})\s*[<(\[]?\s*(?={_EMAIL})")
 PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S)
-URL_WITH_PASSWORD = re.compile(r"(\b[a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/:@]+:[^\s/@]+@")
+# the user may be empty (`redis://:<password>@host`)
+URL_WITH_PASSWORD = re.compile(r"(\b[a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/:@]*:[^\s/@]+@")
 BEARER = re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]{8,}")
 # the secret environment variable, in uppercase: the value goes with any length (`DB_PASS=Xy7#pq`)
 SECRET_VARIABLE = re.compile(r"\b([A-Z][A-Z0-9_]*(?:PASS|PASSWD|PASSWORD|PWD|SECRET|TOKEN|KEY)[A-Z0-9_]*)"
                               r"(\s*=\s*)([\"']?)(?!\[)([^\s\"']+)\3")
-# the secret name, alone or inside an identifier (`aws_secret_access_key`), and "a senha do banco é"; the value
-# has 4 characters or more and is not only digits (`max_tokens: 4096` stays)
+# the secret name, alone or inside an identifier (`aws_secret_access_key`), "a senha do banco é" and "the password
+# for the database is". Which values go is decided in `_secret_value` (the value has 4 characters or more, 3 right
+# after `=`; only digits only after a password name, so `max_tokens: 4096` stays; after "was"/"era" or a spaced key
+# name, "the API key is missing", only with a digit or a symbol)
+_SECRET_WORDS = (r"password|passwd|passphrase|passcode|pwd|pass(?![a-z])|senha|palavra-passe|token|secret|segredo|"
+                 r"api[_ -]?key|chave[_ -]?(?:de[_ -]?)?api|access[_ -]?key|private[_ -]?key|secret[_ -]?key")
 SECRET_NAME = re.compile(
-    r"(?i)(?<![\w.-])([\w.-]*?(?:password|passwd|pwd|pass(?![a-z])|senha|token|secret|segredo|api[_-]?key|"
-    r"chave[_ -]?(?:de[_ -]?)?api|access[_-]?key|private[_-]?key)[\w.-]*(?:\s+(?:do|da|de|of|for)\s+[\w-]+)?)"
-    r"(\s*[:=]\s*|\s+(?:é|e|is)\s+)([\"']?)(?!\[)(?!\d+\b)([^\s\"',;]{4,})\3")
+    rf"(?i)(?<![\w.-])([\w.-]*?(?:{_SECRET_WORDS})[\w.-]*"
+    r"(?:\s+(?:do|da|de|dos|das|of|for|to)(?:\s+(?:the|my|our|o|a|os|as|meu|minha|nosso|nossa))?\s+[\w-]+)?)"
+    r"(\s*[:=]\s*|\s+(?:é|e|is|was|era)\s+)([\"']?)(?!\[)([^\s\"',;]{3,})\3")
+_PASSWORD_NAME = re.compile(r"(?i)password|passwd|passcode|pwd|senha")
+_SPACED_KEY = re.compile(r"(?i)\b(?:api|access|private|secret)\s+key\b")
+# the quoted value with spaces after a secret name (`password: "correct horse battery"`; the Command Centre's
+# generic secret)
+SECRET_QUOTED = re.compile(rf"(?i)(?<![\w.-])([\w.-]*?(?:{_SECRET_WORDS})[\w.-]*\s*[:=]\s*)([\"'])(?!\[)"
+                           r"(?=[^\"'\n]*\s)([^\"'\n]{4,}?)\2")
+# the PIN and the numeric passcode: only digits, 4 to 8 ("o PIN do cartão é 4821", "pin: 4821")
+PIN = re.compile(r"(?i)(\bpin(?:\s+(?:do|da|de|of|for)(?:\s+(?:the|my|o|a|meu|minha))?\s+[\w-]+)?"
+                 r"(?:\s*[:=]\s*|\s+(?:é|e|is|was|era)\s+))\d{4,8}(?![\w])")
+# the password with no separator ("usa a senha Xy7#pq9z", "the password Xy7#pq9z works"): only a value with a letter
+# and a digit, 6 characters or more
+PASSWORD_BARE = re.compile(r"(?i)(\b(?:password|passwd|passcode|senha)[ \t]+)(?!\[)"
+                           r"(?=[^\s\"',;]*\d)(?=[^\s\"',;]*[A-Za-z])[^\s\"',;]{6,}")
+
+
+def _secret_value(m: re.Match) -> bool:
+    """Whether the value after the secret name (`SECRET_NAME`) is masked."""
+    name, link, value = m.group(1), m.group(2), m.group(4)
+    if len(value) < 4 and link.strip() != "=":
+        return False
+    if value.isdigit() and not _PASSWORD_NAME.search(name):  # `max_tokens: 4096`
+        return False
+    verb = link.strip().lower()
+    weak_link = verb in ("was", "era") or (verb not in ("", ":", "=") and bool(_SPACED_KEY.search(name)))
+    if weak_link and value.isalpha():  # "the token was expired", "the API key is missing"
+        return False
+    return True
 LONG_TOKEN = re.compile(r"(?<![\w-])(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}(?![\w-])")
 # the long token is only `credencial` with a known key format prefix or with a secret word shortly
 # before, on the same line ("a chave é ..."); the rest (UUID, hash, file or table name with a year) goes out as
@@ -174,10 +232,70 @@ GIT_USER = re.compile(r"(?i)(\buser\.name\s+)(\"[^\"\n]*\"|'[^'\n]*'|\S+)")
 # the Code project folder (`C--Users-<usuario>-Desktop-...`, `-Users-<usuario>-...`): the user name may have a hyphen,
 # so the rest of the folder name goes
 PROJECT_FOLDER = re.compile(r"(?i)((?:\b[A-Za-z]-|(?<![\w-]))-(?:users|home)-)([^\\/\s\"'<>|]+)")
-USER_PATH = re.compile(r"(?i)([\\/](?:users|home)[\\/]+)([^\\/\s\"'<>|]+)")
+# the user folder: `Users`, `home` (also the hidden share `home$` of a UNC path) and the localized `Usuários`
+USER_PATH = re.compile(r"(?i)([\\/](?:users|home\$?|usu[aá]rios)[\\/]+)([^\\/\s\"'<>|]+)")
+# the home of another user in Linux (`~user/projects`); `~/` alone has no user
+TILDE_USER = re.compile(r"(?<![\w~])(~)(?!\[)([A-Za-z][\w.-]*)(?=[\\/])")
 CPF = re.compile(r"(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)")
 CNPJ = re.compile(r"(?<!\d)\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}(?!\d)")
-PASSPORT = re.compile(r"(?i)(\b(?:passaporte|passport)(?:\s+(?:n[º°o.]*|number|no\.?))?\s*:?\s*)[A-Z]{1,2}\d{6,8}\b")
+PASSPORT = re.compile(r"(?i)(\b(?:passaporte|passport)(?:\s+(?:n[º°o.]*|number|no\.?|#))?\s*[:=#-]?\s*)"
+                      r"[A-Z]{1,2}\d{6,9}\b")
+
+# --- ported from the Command Centre's PII detection (lib/pii/detect.ts, Apache 2.0; see NOTICE) ---------------------
+# The JWT (header.payload[.signature]): the whole token goes, not only its long pieces
+JWT = re.compile(r"(?<![\w-])eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?")
+# the CPF without punctuation: 11 digits only with valid check digits (an order id or a phone does not pass)
+CPF_BARE = re.compile(r"(?<![\w.\-/])\d{11}(?![\w])")
+# the RG has no national format: only after its label ("RG 12.345.678-9", "RG nº 1234567", with or without the
+# check digit)
+RG = re.compile(r"(\b(?:RG|[Rr]g)\s*(?:n[º°o]?\.?\s*)?[:=\-]?\s*)\d{1,2}\.?\d{3}\.?\d{3}(?:-?[0-9Xx])?(?![\w])")
+# the US Social Security number: after its label, in any of its spellings, or as `123-45-6789` with the label shortly
+# before on the same line ("o SSN dele é 123-45-6789"; never inside a longer run with hyphens or periods). Without the
+# label, `123-45-6789` is only a long number (a SKU, a code): `[number]`, not a document signal
+SSN_LABELED = re.compile(r"(?i)(\b(?:ssn|social security(?:\s+(?:number|no\.?|#))?)\s*[:=#-]?\s*)"
+                         r"\d{3}[ -]?\d{2}[ -]?\d{4}(?!\d)")
+SSN = re.compile(r"(?<![\w.\-])\d{3}-\d{2}-\d{4}(?![\w.\-])")
+SSN_WORD = re.compile(r"(?i)\b(?:ssn|social security)\b")
+BEFORE_SSN = 40  # characters
+# the UK National Insurance number: the real prefix rules, and token borders (without them, the shape matches inside
+# record ids and hashes). After its label, in any spelling; without the label, only the compact form in uppercase
+# (`AB123456C`): the spaced or lowercase shape alone is a ticket or a command too
+_NINO_VALUE = (r"(?!BG|GB|NK|KN|TN|NT|ZZ)[ABCEGHJ-PRSTW-Z][ABCEGHJ-NPRSTW-Z]"
+               r"[ \t]?\d{2}[ \t]?\d{2}[ \t]?\d{2}[ \t]?[A-D](?![A-Za-z0-9])")
+NINO_LABELED = re.compile(r"(?i)(\b(?:nino|ni\s+(?:number|no\.?|#)|national\s+insurance(?:\s+(?:number|no\.?|#))?)"
+                          rf"\s*[:=#-]?\s*){_NINO_VALUE}")
+NINO = re.compile(r"(?<![A-Za-z0-9])(?!BG|GB|NK|KN|TN|NT|ZZ)[ABCEGHJ-PRSTW-Z][ABCEGHJ-NPRSTW-Z]\d{6}[A-D]"
+                  r"(?![A-Za-z0-9])")
+# the date of birth, only after its label (the date alone stays, like any date): the person's birth ("was born on",
+# "nasci em", "nascida em"), and "Born:"/"Nascimento:" only as a form label at the start of the line (in the middle
+# of a sentence they also date a project)
+BIRTH_DATE = re.compile(r"(?i)((?:\b(?:DOB|date of birth|birth ?date|(?:was|were)\s+born(?:\s+on|\s+in)?|"
+                        r"data de nascimento|data\s+(?:de\s+)?nasc\.?|nasci\s+em|nasceu\s+em|nascid[oa]s?\s+em|"
+                        r"dt\.?\s*(?:de\s*)?nasc\.?)|(?:^|(?<=\n))[ \t]*(?:born|nascimento)(?=\s*:))\s*[:=\-]?\s*)"
+                        r"(?:\d{4}[/.-]\d{1,2}[/.-]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})(?![\d/.-]?\d)")
+# the IBAN with its groups (the separators are spaces only, never a line break; the compact one is already a long id)
+IBAN = re.compile(r"(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?(?![A-Za-z0-9])")
+# the IPv4 address (each part up to 255; never inside a longer run with periods, as a version `v1.2.3.4`)
+_OCTET = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
+IPV4 = re.compile(rf"(?<![\w.]){_OCTET}(?:\.{_OCTET}){{3}}(?!\w|\.\d)")
+# a version, a release or a section with four parts is not an address ("version 1.2.3.4", "seção 2.1.3.4")
+VERSION_BEFORE = re.compile(r"(?i)\b(?:v|ver|version|vers[aã]o|release|build|patch|rev|revision|revis[aã]o|"
+                            r"section|se[cç][aã]o|clause|cl[aá]usula|chapter|cap[ií]tulo|item|art|artigo|"
+                            r"par[aá]grafo|paragraph|step|passo)\.?[ \t]*$")
+BEFORE_VERSION = 20  # characters
+
+
+def _valid_cpf(value: str) -> bool:
+    """The CPF check digits (mod 11, two digits); the all-same-digit value passes the arithmetic and is refused."""
+    d = [int(c) for c in value if c.isdigit()]
+    if len(d) != 11 or len(set(d)) == 1:
+        return False
+    for size in (9, 10):
+        rest = sum(d[i] * (size + 1 - i) for i in range(size)) * 10 % 11
+        if (0 if rest == 10 else rest) != d[size]:
+            return False
+    return True
+# --- end of the ported patterns -----------------------------------------------------------------------------------
 DATETIME = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?\b"
                        r"|\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b")
 NUMBER = re.compile(r"(?<![\w])\+?(?:\(\d{1,4}\)\s?)?\d+(?:[ .\-/]\d+)*(?![\w])")
@@ -189,8 +307,28 @@ SENTENCE_START = re.compile(r"(?:^|[.!?;\n])\s*(?:(?:[-*•]|\d{1,3}[.)])\s*)?[\
 # the header or minutes label before the name, and the message closing on the line above (the signature)
 LABEL_BEFORE = re.compile(r"(?i)\b(?:respons[aá]vel|para|de|cc|cco|autor|autora|dono|dona|aprovador|aprovadora|"
                           r"contato|owner|from|to|assignee|presentes|participantes|convidados|convidadas|ausentes|"
-                          r"attendees|participants)\s*:\s*$")
-CLOSING_BEFORE = re.compile(r"(?i)\b(?:abra[cç]os|att|atenciosamente|obrigad[oa]|regards|best|cheers)\s*[,.]?\s*\n\s*$")
+                          r"attendees|participants|bcc|reviewer|approver|author|contact|requester|requested by|"
+                          r"reported by|assigned to|absent|present|revisor|revisora|solicitante)\s*:\s*$")
+# the closing only counts for the signature line: the name ends its line ("Thanks!\nNow write the tests" stays, see
+# `SIGNATURE_AFTER`); the `-- ` line is the e-mail signature separator
+CLOSING_BEFORE = re.compile(r"(?i)(?:\b(?:abra[cç]os|um abra[cç]o|abs|att|atenciosamente|cordialmente|obrigad[oa]|"
+                            r"grat[oa]|valeu|cumprimentos|sauda[cç][oõ]es|beijos|bjs|at[eé] mais|at[eé] logo|regards|"
+                            r"best|best wishes|all the best|cheers|thanks|thank you|sincerely|yours|warmly|talk soon|"
+                            r"take care|see you)\s*[,.!]?|(?:^|\n)[ \t]*--)[ \t]*\n\s*$")
+SIGNATURE_AFTER = re.compile(r"[ \t]*[,.]?[ \t]*(?:\n|$)")
+# the introduction right before the name, in both languages ("my name is", "I'm", "meu nome é", "me chamo")
+INTRODUCTION_BEFORE = re.compile(r"(?i)\b(?:my name is|my name's|i['’]m|i am|this is|call me|name is|"
+                                 r"meu nome [eé]|me chamo|eu sou(?: o| a)?|aqui [eé](?: o| a)?|quem fala [eé])"
+                                 r"[ \t]*[:,]?[ \t]+[\"'“]?$")
+# the explicit introduction also takes the name written in lowercase ("my name is quillon", "meu nome é quitéria"):
+# only these phrases, where the next word can only be the name ("i'm" and "eu sou" are followed by anything)
+INTRODUCTION_LOWERCASE = re.compile(rf"(?i)\b(?:my name is|my name's|call me|meu nome [eé]|me chamo|me chame de|"
+                                    rf"pode me chamar de)[ \t]+[\"'“]?([{_LOWER}][{_LOWER}'’-]{{2,}})(?![\w])")
+NOT_INTRODUCED = {"not", "also", "just", "still", "on", "in", "the", "written", "spelled", "listed", "missing",
+                  "wrong", "nao", "tambem", "so", "apenas", "escrito", "errado"}
+# the text around the sequence that the signals look at (the search on the whole text before it made the mask
+# quadratic on a long text)
+WINDOW = 400  # characters
 # the one-letter or number label right after the word ("Cliente B", "Lote 3"; 3e-r1, R1 of 7a): without the "I" and
 # the "E" (the English pronoun and the capitalized conjunction), and never with a period, slash or hyphen after it
 # ("B. Souza", "12/03"). The number is only a label at the end: with punctuation, "|", end of line or of text after it;
@@ -237,6 +375,8 @@ def _has_signal(before: str, skipped: list[str], rest: str, after: str = "") -> 
     keys = [_key(p) for p in skipped]
     if any(p in GREETINGS or p in ABBREVIATIONS for p in keys) or ABBREVIATION_AT_END.search(before):
         return True
+    if not keys and INTRODUCTION_BEFORE.search(before):  # "my name is Quitéria", "me chamo Jucelino"
+        return True
     if keys and keys[0] in PRODUCTS and re.fullmatch(NAME_LINKERS, keys[-1]):  # "Excel da Fernanda"
         return True
     if not all(c in PRODUCTS for c in keys):  # started with a section word: "o Time Comercial" stays
@@ -259,7 +399,9 @@ def _has_signal(before: str, skipped: list[str], rest: str, after: str = "") -> 
     # start of a sentence; a data cell does not
     table_header = before.rstrip().endswith("|") and bool(TABLE_HEADER.match(after))
     mid_sentence = not _sentence_start(before) and not before.rstrip().endswith(":") and not table_header
-    signal = mid_sentence or len(parts) >= 2 or bool(LABEL_BEFORE.search(before)) or bool(CLOSING_BEFORE.search(before))
+    # the closing only signs the line where the name ends ("Thanks,\nQuitéria"; "Thanks!\nNow write..." stays)
+    signature = bool(CLOSING_BEFORE.search(before)) and bool(SIGNATURE_AFTER.match(after) or LABEL_AFTER.match(after))
+    signal = mid_sentence or len(parts) >= 2 or bool(LABEL_BEFORE.search(before)) or signature
     return None if signal and labeled else signal
 
 
@@ -329,11 +471,16 @@ class Mask:
             k, rest = self._without_skipped(words)
             if not rest:
                 continue
-            signal = _has_signal(text[:m.start()], words[:k], rest, text[m.end():])
+            signal = _has_signal(text[max(0, m.start() - WINDOW):m.start()], words[:k], rest,
+                                 text[m.end():m.end() + WINDOW])
             if signal:
                 self._number(rest)
             elif signal is None:
                 self._pending.setdefault(_key(rest), rest)
+        for m in INTRODUCTION_LOWERCASE.finditer(text):  # "my name is quillon": every "quillon" goes
+            word = m.group(1).strip("'’-")
+            if len(word) >= 3 and _key(word) not in NOT_INTRODUCED and _key(word) not in SKIP:
+                self._number(word)
         key = _without_accents(text).casefold()
         for name in self._list:
             if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", key):
@@ -368,8 +515,8 @@ class Mask:
                 if start < end:
                     continue
                 out.append(text[end:start])
-                out.append(f"[pessoa-{self._n[name]}]")
-                self.counts["nome"] += 1
+                out.append(f"[person-{self._n[name]}]")
+                self.counts["name"] += 1
                 end = f
             out.append(text[end:])
             text = "".join(out)
@@ -388,26 +535,43 @@ class Mask:
                 return marker(m) if callable(marker) else marker
             return f
 
-        t = PRIVATE_KEY.sub(replace("credencial", "[credencial]"), t)
-        t = URL_WITH_PASSWORD.sub(replace("credencial", lambda m: m.group(1) + "[credencial]@"), t)
-        t = BEARER.sub(replace("credencial", lambda m: m.group(1) + " [credencial]"), t)
-        t = PASSWORD_IN_COMMAND.sub(replace("credencial", lambda m: m.group(1) + "[credencial]"), t)
-        t = PASSWORD_GLUED.sub(replace("credencial", lambda m: m.group(1) + "[credencial]"), t)
-        t = SECRET_VARIABLE.sub(replace("credencial", lambda m: m.group(1) + m.group(2) + "[credencial]"), t)
-        t = SECRET_NAME.sub(replace("credencial", lambda m: m.group(1) + m.group(2) + "[credencial]"), t)
-        # the name before the e-mail is found in `aprender`; here the e-mail goes
+        t = PRIVATE_KEY.sub(replace("credential", "[credential]"), t)
+        t = URL_WITH_PASSWORD.sub(replace("credential", lambda m: m.group(1) + "[credential]@"), t)
+        t = BEARER.sub(replace("credential", lambda m: m.group(1) + " [credential]"), t)
+        t = JWT.sub(replace("credential", "[credential]"), t)
+        t = PASSWORD_IN_COMMAND.sub(replace("credential", lambda m: m.group(1) + "[credential]"), t)
+        t = PASSWORD_GLUED.sub(replace("credential", lambda m: m.group(1) + "[credential]"), t)
+        t = SECRET_VARIABLE.sub(replace("credential", lambda m: m.group(1) + m.group(2) + "[credential]"), t)
+        t = SECRET_QUOTED.sub(replace("credential", lambda m: m.group(1) + "[credential]"), t)
+        t = SECRET_NAME.sub(lambda m: replace("credential", lambda m: m.group(1) + m.group(2) + "[credential]")(m)
+                            if _secret_value(m) else m.group(0), t)
+        t = PIN.sub(replace("credential", lambda m: m.group(1) + "[credential]"), t)
+        t = PASSWORD_BARE.sub(replace("credential", lambda m: m.group(1) + "[credential]"), t)
+        # the name before the e-mail is found in `learn`; here the e-mail goes
         t = EMAIL.sub(replace("email", "[email]"), t)
-        t = MENTION.sub(replace("usuario", "[usuario]"), t)
-        t = GIT_USER.sub(replace("usuario", lambda m: m.group(1) + "[usuario]"), t)
-        t = DOMAIN_LOGIN.sub(replace("usuario", lambda m: m.group(1) + "\\[usuario]"), t)
-        t = PROJECT_FOLDER.sub(replace("caminho_usuario", lambda m: m.group(1) + "[usuario]"), t)
-        t = USER_PATH.sub(replace("caminho_usuario", lambda m: m.group(1) + "[usuario]"), t)
-        t = TOKEN_BASE64.sub(replace("credencial", "[credencial]"), t)
-        t = LONG_TOKEN.sub(lambda m: replace("credencial", "[credencial]")(m) if _looks_like_key(m)
-                            else replace("id_longo", "[id-longo]")(m), t)
-        t = CPF.sub(replace("documento", "[documento]"), t)
-        t = CNPJ.sub(replace("documento", "[documento]"), t)
-        t = PASSPORT.sub(replace("documento", lambda m: m.group(1) + "[documento]"), t)
+        t = MENTION.sub(replace("user", "[user]"), t)
+        t = GIT_USER.sub(replace("user", lambda m: m.group(1) + "[user]"), t)
+        t = DOMAIN_LOGIN.sub(replace("user", lambda m: m.group(1) + "\\[user]"), t)
+        t = PROJECT_FOLDER.sub(replace("user_path", lambda m: m.group(1) + "[user]"), t)
+        t = USER_PATH.sub(replace("user_path", lambda m: m.group(1) + "[user]"), t)
+        t = TILDE_USER.sub(replace("user_path", lambda m: m.group(1) + "[user]"), t)
+        t = TOKEN_BASE64.sub(replace("credential", "[credential]"), t)
+        t = LONG_TOKEN.sub(lambda m: replace("credential", "[credential]")(m) if _looks_like_key(m)
+                           else replace("long_id", "[long-id]")(m), t)
+        t = CPF.sub(replace("document", "[document]"), t)
+        t = CNPJ.sub(replace("document", "[document]"), t)
+        t = CPF_BARE.sub(lambda m: replace("document", "[document]")(m) if _valid_cpf(m.group(0)) else m.group(0), t)
+        t = PASSPORT.sub(replace("document", lambda m: m.group(1) + "[document]"), t)
+        t = RG.sub(replace("document", lambda m: m.group(1) + "[document]"), t)
+        t = SSN_LABELED.sub(replace("document", lambda m: m.group(1) + "[document]"), t)
+        t = SSN.sub(lambda m: replace("document", "[document]")(m) if SSN_WORD.search(
+            m.string[max(0, m.start() - BEFORE_SSN):m.start()].rsplit("\n", 1)[-1]) else m.group(0), t)
+        t = NINO_LABELED.sub(replace("document", lambda m: m.group(1) + "[document]"), t)
+        t = NINO.sub(replace("document", "[document]"), t)
+        t = BIRTH_DATE.sub(replace("document", lambda m: m.group(1) + "[document]"), t)
+        t = IBAN.sub(replace("long_number", "[number]"), t)
+        t = IPV4.sub(lambda m: m.group(0) if VERSION_BEFORE.search(
+            m.string[max(0, m.start() - BEFORE_VERSION):m.start()]) else replace("long_number", "[number]")(m), t)
         kept: list[str] = []
 
         def keep(m: re.Match) -> str:
@@ -418,8 +582,8 @@ class Mask:
 
         def number(m: re.Match) -> str:
             if sum(c.isdigit() for c in m.group(0)) >= MIN_DIGITS:
-                self._count("numero_longo", count)
-                return "[numero]"
+                self._count("long_number", count)
+                return "[number]"
             return m.group(0)
 
         t = NUMBER.sub(number, t)

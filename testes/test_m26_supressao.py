@@ -34,7 +34,7 @@ AGORA = "2026-12-01T06:00:00Z"
 MES = "2026-11"
 SAL = b"sal-de-teste-da-supressao"
 HEX64 = re.compile(r"[0-9a-f]{64}")
-B = "pessoa-confere-antes-de-usar"
+B = "person-checks-before-using"
 
 
 def medido(cat=None) -> list[dict]:

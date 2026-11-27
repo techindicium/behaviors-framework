@@ -114,9 +114,9 @@ SECRET_NAME = re.compile(r"(?i)token|senha|segredo|secret|password|passwd|pwd|ch
 
 
 def _looks_secret(value: str) -> bool:
-    """A value the mask replaces with `[credencial]` (a key, a token, a password) or that has the format of a raw
+    """A value the mask replaces with `[credential]` (a key, a token, a password) or that has the format of a raw
     token (`RAW_SECRET`): the secret never stays here."""
-    return "[credencial]" in mask.Mask().text(value) or bool(RAW_SECRET.search(value))
+    return "[credential]" in mask.Mask().text(value) or bool(RAW_SECRET.search(value))
 
 
 def _check_text(value, field: str, language: str, errors: list, open_fields: list) -> None:

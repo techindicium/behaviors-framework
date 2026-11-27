@@ -132,10 +132,10 @@ class JulgarDossies(unittest.TestCase):
         oc = {"responsible": "person", "verdict": ["na"], "ref": ["e1"], "act_ref": ["e1"], "clause": None,
               "na_reason": ["gap"], "quotes": [{"ref": ["e1"], "literal_excerpt": "uma fala"}]}
         erros = jp.validate_item({"behavior": "b-um", "finding": "a", "occurrences": [oc]}, comp, eventos)
-        self.assertIn("b-um, ocorrência 1: ref fora da conversa", erros)
-        self.assertIn("b-um, ocorrência 1: citação com ref fora da conversa", erros)
+        self.assertIn("b-um, occurrence 1: ref outside the conversation", erros)
+        self.assertIn("b-um, occurrence 1: quote with ref outside the conversation", erros)
         erros = jp.validate_file({"judgments": [{"behavior": ["b-um"]}]}, [comp], eventos, "d", "l", "v")
-        self.assertTrue(any(e.startswith("behavior fora do dossiê") for e in erros))
+        self.assertTrue(any(e.startswith("behavior outside the dossier") for e in erros))
 
 
 # ------------------------------------------------------------------------------------------------ o juiz no job

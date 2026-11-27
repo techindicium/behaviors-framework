@@ -406,7 +406,7 @@
       "pt": "O behavior de pessoas julgado.",
       "en": null
      },
-     "format": "text (pessoa-...)",
+     "format": "text (person-...)",
      "derived_from": "person-consolidated/1: behavior"
     },
     "n": {

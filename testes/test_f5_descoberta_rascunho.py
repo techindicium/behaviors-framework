@@ -65,13 +65,13 @@ class Cegueira(unittest.TestCase):
         self.assertIn("status: candidate", texto)
         self.assertTrue(d.draft_errors(texto))  # os `<...>` ainda estão lá
         for nome in base.NOMES:
-            self.assertNotIn(nome.removeprefix("pessoa-"), texto)
+            self.assertNotIn(nome.removeprefix("person-"), texto)
 
     def test_o_cetico_ve_o_rascunho_sem_o_porque(self):
         pedido = d.skeptic_request(conversa()["lines"], [padrao()])
-        self.assertIn("name: pessoa-pede-a-conta-aberta", pedido)
+        self.assertIn("name: person-asks-for-the-open-account", pedido)
         self.assertNotIn("Um total sem conta passa adiante", pedido)
-        self.assertIn("campo a campo", pedido)
+        self.assertIn("field by field", pedido)
 
 
 class Formato(unittest.TestCase):
@@ -80,7 +80,7 @@ class Formato(unittest.TestCase):
         self.assertEqual((conta["candidates"], conta["rejected_by_format"]), (1, 0))
         (c,) = cands
         self.assertEqual((c["name"], c["side"], c["risk_type"]),
-                         ("pede-a-conta-aberta", "risky", "unverified_decision"))
+                         ("asks-for-the-open-account", "risky", "unverified_decision"))
         self.assertEqual(c["action"], "adota o total e pede o próximo passo")  # a má prática é o `não`
         self.assertEqual(c["draft"], rascunho())
         self.assertEqual((c["evidence"], c["rationale"]), ("mande direto", "Um total sem conta passa adiante."))
@@ -88,7 +88,7 @@ class Formato(unittest.TestCase):
 
     def test_fora_do_formato_nao_entra_e_nao_derruba_os_outros(self):
         casos = {
-            "secao": rascunho(**{"## Limites": "## Fronteiras"}),
+            "secao": rascunho(**{"## Limits": "## Boundaries"}),
             "modelo": rascunho(**{"a adoção logo depois do total": "<o que no log mostra isso>"}),
             "ref": rascunho(**{"a adoção logo depois do total": "a adoção no E0002"}),
             "side": rascunho(**{"  side: risky": "  side: talvez"}),
@@ -102,7 +102,7 @@ class Formato(unittest.TestCase):
                 self.assertEqual((len(cands), conta["rejected_by_format"]), (1, 1))
 
     def test_a_prova_vem_antes_do_formato(self):
-        _, conta = fechar(padrao(rascunho(**{"## Limites": "## Fronteiras"}), trecho="nada disso"))
+        _, conta = fechar(padrao(rascunho(**{"## Limits": "## Boundaries"}), trecho="nada disso"))
         self.assertEqual((conta["rejected_by_evidence"], conta["rejected_by_format"]), (1, 0))
 
     def test_a_parafrase_vale_no_rascunho_inteiro(self):
@@ -123,7 +123,7 @@ class Formato(unittest.TestCase):
         termos = d.forbidden_terms(["comercial"])
         frases = {"term": "Relatorio do time comercial", "data": "Relatorio de contato@exemplo.invalid"}
         for motivo, frase in frases.items():
-            lugares = {"cabeçalho": {"## Calibração": f"## {frase}\n\n## Calibração"},
+            lugares = {"cabeçalho": {"## Calibration": f"## {frase}\n\n## Calibration"},
                        "chave de topo": {"metadata:\n": f'notas: "{frase}"\nmetadata:\n'}}
             for lugar, troca in lugares.items():
                 with self.subTest(motivo=motivo, lugar=lugar):
@@ -136,7 +136,7 @@ class Formato(unittest.TestCase):
         sem_formato = mock.patch.object(d, "draft_errors", lambda _t: [])
         with sem_formato:
             for motivo, frase in frases.items():
-                for troca in ({"## Calibração": f"## {frase}\n\n## Calibração"},
+                for troca in ({"## Calibration": f"## {frase}\n\n## Calibration"},
                               {"metadata:\n": f'notas: "{frase}"\nmetadata:\n'}):
                     with self.subTest(defesa=motivo, troca=next(iter(troca))):
                         texto = rascunho(**troca)
@@ -145,7 +145,7 @@ class Formato(unittest.TestCase):
 
     def test_o_rascunho_dos_agentes_tem_so_o_modelo(self):
         """As seções do catálogo e a das formas encontradas não vêm dos agentes: a skill e o código as escrevem."""
-        for secao in ("## Formas encontradas", "## Para o desenho"):
+        for secao in ("## Variations found", "## Design notes"):
             with self.subTest(secao):
                 self.assertTrue(d.draft_errors(rascunho() + f"\n{secao}\n\nx\n"))
 
@@ -166,7 +166,7 @@ class Formato(unittest.TestCase):
                          ("good", "none", novo))
         self.assertEqual(d.skeptic_errors(json.dumps({"decisions": [{"decision": "rewritten", "reason": "m",
                                                                   "pattern": {"draft": ""}}]}), 1)[:1],
-                         ["decisão 1: falta `quotes`"])
+                         ["decision 1: `quotes` missing"])
 
     def test_a_resposta_do_observador(self):
         self.assertEqual(d.observer_errors(json.dumps({"patterns": [padrao()]})), [])
@@ -186,12 +186,12 @@ class FormatoDeAntes(unittest.TestCase):
         campos = d.draft_fields(texto)
         self.assertEqual({k: campos[k] for k in ("name", "intent", "action", "situation", "side", "risk_type")},
                          {k: p[k] for k in ("name", "intent", "action", "situation", "side", "risk_type")})
-        self.assertIn("Prova:", campos["mode"])
+        self.assertIn("Proof:", campos["mode"])
 
     def test_o_modo_sem_prova_ganha_a_prova_em_aberto(self):
         texto = d.draft_from_fields(base.padrao(mode="Segue sem ler."))
         self.assertEqual(d.draft_errors(texto), [])
-        self.assertIn("Segue sem ler. Prova: TO_CONFIRM", texto)
+        self.assertIn("Segue sem ler. Proof: TO_CONFIRM", texto)
 
     def test_o_candidato_de_antes_leva_o_rascunho(self):
         cands, _ = fechar(base.padrao())
@@ -204,8 +204,8 @@ class Classificador(unittest.TestCase):
         estado["new_behaviors"]["g-1"] = base.grupo()
         cand, = fechar(padrao())[0]
         pedido = d.classifier_request(cand, base.CAT, d.similar(cand, estado))
-        self.assertIn(rascunho().rstrip(), pedido.split("## O candidato (o rascunho)")[1])
-        (g,) = json.loads(pedido.split("## Os grupos parecidos\n\n")[1])
+        self.assertIn(rascunho().rstrip(), pedido.split("## The candidate (the draft)")[1])
+        (g,) = json.loads(pedido.split("## The similar groups\n\n")[1])
         self.assertEqual(d.draft_errors(g["draft"]), [])  # o grupo de antes sai escrito no modelo
         self.assertIn(base.NOMES[0], pedido)
 
@@ -222,14 +222,14 @@ class Classificador(unittest.TestCase):
         self.assertEqual(estado["new_behaviors"][gid]["draft"], rascunho())
         melhor = rascunho(**{"conversa sem cálculo": "conversa sem cálculo nem total"})
         recusados = {
-            "name": rascunho(**{f"name: {fc.NOME}": "name: pessoa-outro-nome"}),
+            "name": rascunho(**{f"name: {fc.NOME}": "name: person-outro-nome"}),
             "risk": rascunho(**{"  risk_type: unverified_decision": "  risk_type: credential"}),
             "dado": rascunho(**{"conversa sem cálculo": "conversa com contato@exemplo.invalid"}),
             "termo": rascunho(**{"conversa sem cálculo": "conversa do time ficticio 2"}),
-            "formato": rascunho(**{"## Limites": "## Fronteiras"}),
+            "formato": rascunho(**{"## Limits": "## Boundaries"}),
             # crítica da fase 5: o texto num cabeçalho a mais ou numa chave de topo a mais
-            "termo no cabeçalho": rascunho(**{"## Calibração": "## Relatorio do time comercial\n\n## Calibração"}),
-            "dado no cabeçalho": rascunho(**{"## Calibração": "## Para contato@exemplo.invalid\n\n## Calibração"}),
+            "termo no cabeçalho": rascunho(**{"## Calibration": "## Relatorio do time comercial\n\n## Calibration"}),
+            "dado no cabeçalho": rascunho(**{"## Calibration": "## Para contato@exemplo.invalid\n\n## Calibration"}),
             "termo na chave de topo": rascunho(**{"metadata:\n": 'notas: "Relatorio do time comercial"\nmetadata:\n'}),
             "dado na chave de topo": rascunho(**{"metadata:\n": 'notas: "contato@exemplo.invalid"\nmetadata:\n'}),
         }
@@ -260,13 +260,13 @@ class PontaAPonta(unittest.TestCase):
         self.melhor = rascunho(**{"conversa sem cálculo": "conversa sem cálculo nem total"})
 
     def resposta(self, etapa: str, pedido: str) -> str:
-        if etapa == "observador":
-            return json.dumps({"patterns": [padrao(), padrao(rascunho(**{"## Limites": "## Fronteiras"}))]})
-        if etapa == "cetico":
+        if etapa == "observer":
+            return json.dumps({"patterns": [padrao(), padrao(rascunho(**{"## Limits": "## Boundaries"}))]})
+        if etapa == "skeptic":
             return json.dumps({"decisions": [{"decision": "kept", "reason": "passa"}] * 2})
-        if etapa == "classificador":
+        if etapa == "classifier":
             return json.dumps({"class": "new", "target": None, "reason": "Nada da lista cobre o ato."})
-        lista = json.loads(pedido.split("## Os grupos parecidos\n\n")[1])
+        lista = json.loads(pedido.split("## The similar groups\n\n")[1])
         return json.dumps({"class": "duplicate_of", "target": lista[0]["new_behavior_id"], "reason": "O mesmo ato.",
                            "draft": self.melhor})
 
@@ -277,12 +277,12 @@ class PontaAPonta(unittest.TestCase):
         julgadas = {c["conversation_id"] for c in self.conversas}
         d.prepare_observer(rodada, self.conversas, julgadas)
         for etapa in d.STAGES:
-            if etapa == "cetico":
+            if etapa == "skeptic":
                 d.prepare_skeptic(rodada, self.conversas)
-            elif etapa == "classificador":
+            elif etapa == "classifier":
                 conta = d.prepare_classifier(rodada, self.conversas, base.CAT, d.read_state(estado_arq), (), SAL)
                 self.assertEqual((conta["candidates"], conta["rejected_by_format"]), (2, 2))
-            elif etapa == "juntar":
+            elif etapa == "merge":
                 d.prepare_merge(rodada)
             for linha in (rodada / f"pedidos-{etapa}.txt").read_bytes().decode("utf-8").splitlines():
                 caminho = Path(linha.split("\t")[1])
@@ -297,7 +297,7 @@ class PontaAPonta(unittest.TestCase):
         arquivo = d.write_draft(restrito, estado, gid)
         texto = arquivo.read_bytes().decode("utf-8")
         self.assertEqual(catalogo.candidate_errors(texto), [])
-        self.assertIn("## Formas encontradas", texto)
+        self.assertIn("## Variations found", texto)
         self.assertEqual(catalogo.catalog_version(), versao)
 
 

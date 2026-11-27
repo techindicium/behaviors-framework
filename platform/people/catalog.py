@@ -7,7 +7,7 @@ reader (which would silently swap `scope: person` for `all`).
 Two validations, and a behavior only gets in if it passes both:
   - the structural one, that of the Agent Behavior format (`validate_behaviors.validate_directory`, which comes through
     `judge_common.py`), except for the folder location: here the catalog is not in `.agents/behaviors/`;
-  - that of the closed values of `CATALOG.md` ("Valores fechados"): a missing field or a value outside the list is an
+  - that of the closed values of `CATALOG.md` ("Closed values"): a missing field or a value outside the list is an
     error.
 
 Where the folder is (D76): `--catalog` wins; without it, `catalog/` next to this file (the repository); without
@@ -38,11 +38,16 @@ import judge_common  # noqa: E402  (the structural validator, that of the Agent 
 vb = judge_common.vb
 CATALOG_NAME = "people-v1"
 CATALOG_FILE = "CATALOG.md"
-# the English title of each behavior (the panel is PT | EN): in a separate file, because the `metadata` of BEHAVIOR.md
-# does not accept a key outside the list
+# the title of each behavior in each language (the panel is PT | EN), `{name: {en, pt}}`: in a separate file, because
+# the `metadata` of BEHAVIOR.md does not accept a key outside the list. The `# ` heading of each BEHAVIOR.md is the `en`
 TITLES_FILE = "titles.json"
-TITLES_SCHEMA = "titles/1"
-PREFIX = "pessoa-"
+TITLES_SCHEMA = "titles/2"
+TITLE_LANGUAGES = ("en", "pt")
+# the body labels the code reads (the catalog is in English; the conversations it judges can be in English or in
+# Portuguese)
+CALIBRATION = "## Calibration"  # the cut of the citable text
+FAILURE_MODES = "**Failure modes:**"
+PREFIX = "person-"
 # the only structural diagnostic that does not hold here: the folder location (the catalog is not in .agents/behaviors/)
 DIR_LOCATION_CODE = "behavior-directory-location-invalid"
 
@@ -233,15 +238,15 @@ def _validate_one(d: Path) -> tuple[dict | None, list[str]]:
         steps, rungs, e = _guided(meta)
         errors += e
     body_lf = body.replace("\r\n", "\n")
-    if body_lf.count("\n## Calibração") != 1:
-        errors.append("o corpo deve ter um `## Calibração` (o corte do texto citável)")
-    elif "**Modos de falha:**" not in body_lf.split("\n## Calibração")[0]:
-        errors.append("os `**Modos de falha:**` devem vir antes de `## Calibração`")
+    if body_lf.count("\n" + CALIBRATION) != 1:
+        errors.append(f"o corpo deve ter um `{CALIBRATION}` (o corte do texto citável)")
+    elif FAILURE_MODES not in body_lf.split("\n" + CALIBRATION)[0]:
+        errors.append(f"os `{FAILURE_MODES}` devem vir antes de `{CALIBRATION}`")
     if errors:
         return None, errors
     title = re.search(r"^# (.+)$", body_lf, re.M)
     return {
-        "name": fm["name"], "title_pt": title.group(1).strip() if title else None,
+        "name": fm["name"], "title": title.group(1).strip() if title else None,
         "description": fm["description"], "file": str(d / vb.BEHAVIOR_FILE),
         "expected_level": expected_level, "dimension": meta["dimension"], "status": meta["status"],
         "answer_key": meta.get("answer_key"), "context": meta["context"], "guided_steps": steps,
@@ -269,7 +274,12 @@ def validate(folder: str | Path | None = None) -> list[str]:
         else:
             text = (d / vb.BEHAVIOR_FILE).read_text(encoding="utf-8")
             errors += [f"{d.name}: {e}" for e in candidate_errors(text, d.name)]
-    return errors + _titles_errors(root, [d.name for d in judged], [d.name for d in _dirs(root)])
+    headings = {}
+    for d in judged:
+        comp = _validate_one(d)[0]
+        if comp is not None:
+            headings[d.name] = comp["title"]
+    return errors + _titles_errors(root, [d.name for d in judged], [d.name for d in _dirs(root)], headings)
 
 
 def _read_titles(root: Path):
@@ -283,24 +293,36 @@ def _read_titles(root: Path):
     return data["titles"]
 
 
-def _titles_errors(root: Path, names: list[str], accepted: list[str] | None = None) -> list[str]:
-    """One English title, non-empty text, for each judged behavior, and none outside `accepted` (the folder's judged
-    behaviors and candidates: a candidate may already have its own)."""
+def _title_ok(entry) -> bool:
+    """`{en, pt}`, each one non-empty text, and nothing else."""
+    return isinstance(entry, dict) and set(entry) == set(TITLE_LANGUAGES) and all(
+        isinstance(entry[k], str) and entry[k].strip() for k in TITLE_LANGUAGES)
+
+
+def _titles_errors(root: Path, names: list[str], accepted: list[str] | None = None,
+                   headings: dict[str, str | None] | None = None) -> list[str]:
+    """One title in each language (`en` and `pt`, non-empty text) for each judged behavior, the `en` equal to the
+    `# ` heading of its BEHAVIOR.md (`headings`), and none outside `accepted` (the folder's judged behaviors and
+    candidates: a candidate may already have its own)."""
     titles = _read_titles(root)
     if titles is None:
         return [f"{TITLES_FILE}: falta o arquivo, ou ele não é `{TITLES_SCHEMA}`"]
-    errors = [f"{TITLES_FILE}: falta o título de {n}" for n in names
-             if not isinstance(titles.get(n), str) or not titles[n].strip()]
+    errors = [f"{TITLES_FILE}: falta o título de {n}" for n in names if not _title_ok(titles.get(n))]
+    errors += [f"{TITLES_FILE}: o título `en` de {n} não é o `# ` do BEHAVIOR.md"
+               for n, heading in sorted((headings or {}).items())
+               if _title_ok(titles.get(n)) and titles[n]["en"].strip() != heading]
     outside = set(titles) - set(names if accepted is None else accepted)
     errors += [f"{TITLES_FILE}: {n[:60]} não é um behavior do catálogo" for n in sorted(outside)]
+    errors += [f"{TITLES_FILE}: o título de {n[:60]} não é `{{en, pt}}`" for n in sorted(set(titles) - outside)
+               if n not in names and not _title_ok(titles[n])]
     return errors
 
 
-NOT_COVERED_MARKER = "- **Não é daqui:**"  # only the discovery classifier reads it (3e-r3)
+NOT_COVERED_MARKER = "- **Not covered:**"  # only the discovery classifier reads it (3e-r3)
 
 
 def split_not_covered(body: str) -> tuple[str, str]:
-    """The body in two parts: (what the judge sees, the "Não é daqui" items). The cut is by item, with the rule of
+    """The body in two parts: (what the judge sees, the "Not covered" items). The cut is by item, with the rule of
     `discovery.behavior_limits`: the line that starts with the marker and the following continuation lines (two
     spaces in front and some text). P1 of 7a: cutting only the line left the continuation in the judge's text and in
     its version. As there, a blank line does not end the item (P2): it stays, and the continuation after it goes.
@@ -322,7 +344,7 @@ def _hash(texts: list[str]) -> str:
     return h.hexdigest()[:12]
 
 
-RULES_SECTION = "## Regras comuns aos 10"  # the only part of CATALOG.md that goes into catalog_version
+RULES_SECTION = "## Common rules"  # the only part of CATALOG.md that goes into catalog_version
 
 
 def catalog_rules(text: str) -> str:
@@ -338,7 +360,7 @@ def catalog_rules(text: str) -> str:
 
 
 def strip_title(body: str) -> str:
-    """The body of `BEHAVIOR.md` without the first `# <título>` line (the pt title, which is a label and not a rule)."""
+    """The body of `BEHAVIOR.md` without the first `# <title>` line (the title, which is a label and not a rule)."""
     return re.sub(r"^# .*(\n|$)", "", body.replace("\r\n", "\n"), count=1, flags=re.M)
 
 
@@ -350,7 +372,7 @@ def catalog_version(folder: str | Path | None = None) -> str:
     - the titles (the `# ` of each `BEHAVIOR.md`, the name column in `CATALOG.md` and `titles.json`) and the rest
       of `CATALOG.md` (the product owner's decision, "só as regras", in the phase 7 critique: changing a label must
       not erase the panel's trend or trigger judging everything again);
-    - the "Não é daqui" lines, which only the classifier reads (N2 of 7a on 3e-r3). Changing only them changes
+    - the "Not covered" lines, which only the classifier reads (N2 of 7a on 3e-r3). Changing only them changes
       `discovery_version`, and not this one."""
     root = find_dir(folder)
     cat_file = root / CATALOG_FILE
@@ -363,7 +385,7 @@ def catalog_version(folder: str | Path | None = None) -> str:
 
 def discovery_version(folder: str | Path | None = None) -> str:
     """12 hexadecimals of the version of what the discovery classifier reads: `catalog_version` (the intent and the
-    "Fora daqui" are in it) plus each behavior's "Não é daqui" lines, by name. It changes without redoing the judge."""
+    "Elsewhere" items are in it) plus each behavior's "Not covered" lines, by name. It changes without redoing the judge."""
     root = find_dir(folder)
     texts = [catalog_version(root)]
     for d in _judged_dirs(root):
@@ -383,7 +405,9 @@ def load(folder: str | Path | None = None) -> list[dict]:
     for d in _judged_dirs(root):
         comp, _ = _validate_one(d)
         comp["catalog_version"], comp["discovery_version"] = version, discovery_ver
-        comp["title_en"] = titles[comp["name"]].strip()
+        del comp["title"]  # the `# ` heading, already checked against the `en` one (`_titles_errors`)
+        title = titles[comp["name"]]
+        comp["title_pt"], comp["title_en"] = title["pt"].strip(), title["en"].strip()
         comps.append(comp)
     return comps
 
@@ -438,11 +462,11 @@ def is_guided(comp: dict, bep: str, step: int | None, rung: int | None) -> bool:
 
 
 def citable_text(comp: dict) -> str:
-    """The behavior's body before `## Calibração`, without the "Não é daqui" items: the only text the clause of a
-    `false` comes from. The "Não é daqui" belongs to the classifier and sits at the end of the Limites, so the
-    `limites:<n>` indices do not change."""
+    """The behavior's body before `## Calibration`, without the "Not covered" items: the only text the clause of a
+    `false` comes from. The "Not covered" belongs to the classifier and sits at the end of the Limits, so the
+    `limits:<n>` indices do not change."""
     _, body = vb.read_spec(Path(comp["file"]).parent)
-    return split_not_covered(body.replace("\r\n", "\n").split("\n## Calibração")[0])[0]
+    return split_not_covered(body.replace("\r\n", "\n").split("\n" + CALIBRATION)[0])[0]
 
 
 def main(argv: list[str]) -> int:

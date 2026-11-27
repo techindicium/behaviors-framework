@@ -7,7 +7,7 @@
   "month_start": {"type": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "o primeiro month do mapa (6 ou 12 meses até o month)"},
   "cost_month_start": {"type": "date", "pattern": "^[0-9]{4}-[0-9]{2}-01$", "description": "o primeiro dia do mês dois meses antes do month (os três meses da janela)"},
   "group_code": {"type": "text", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$", "description": "company, other_teams ou o código de um time (o formato do team_id do cadastro)"},
-  "behavior": {"type": "text", "pattern": "^pessoa-[a-z0-9-]{1,80}$", "description": "o nome de um behavior do catálogo"},
+  "behavior": {"type": "text", "pattern": "^person-[a-z0-9-]{1,80}$", "description": "o nome de um behavior do catálogo"},
   "new_behavior_id": {"type": "text", "pattern": "^g-[0-9a-f]{16}$", "description": "o id de um behavior novo da descoberta"}
  },
  "queries": [

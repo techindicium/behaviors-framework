@@ -52,8 +52,8 @@ def _slug(text: str) -> str:
 
 
 def clause(comp: dict, clause_id: str | None) -> str | None:
-    """The text of item `n` of the `clausula_id` section (`modos-de-falha:1`) in the behavior's citable text, without
-    the evidence part ("Prova: ..."). None when the section or the item does not exist."""
+    """The text of item `n` of the `clausula_id` section (`failure-modes:1`, from the `**Failure modes:**` label) in the behavior's citable text, without
+    the evidence part ("Proof: ..."). None when the section or the item does not exist."""
     if not clause_id or ":" not in clause_id:
         return None
     section, n = clause_id.rsplit(":", 1)
@@ -74,7 +74,7 @@ def clause(comp: dict, clause_id: str | None) -> str | None:
             break
     if not n.isdigit() or not 1 <= int(n) <= len(items):
         return None
-    return items[int(n) - 1].split(" Prova:")[0].strip()
+    return items[int(n) - 1].split(" Proof:")[0].strip()
 
 
 def point(clause_id: str | None) -> str:

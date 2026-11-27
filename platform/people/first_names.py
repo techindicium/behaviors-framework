@@ -1,11 +1,17 @@
 """The common first names that the mask (`mask.py`) accepts as a signal of a person's name (M26, feedback from
 7a on the mask). Data only: frequent first names in Portuguese (the most common in Brazil, completed in round 4 of
-7a), Spanish and English, without surname and without anybody's name.
+7a), Spanish and English (the common English ones completed in mask version 8, for conversations in English),
+without surname and without anybody's name.
 
 Left out are the first names that are also common words written capitalized in a work conversation ("Rosa",
 "Clara", "Linda", "Vitória", "Glória", "Marco", "Pilar", "Tais", "Luz", "Paz", "Mercedes", "Will", "Mark", "May",
-"June", "Grace", "Hope"): with them, the mask would go back to replacing words that are not names. The key is
-without accents and in lowercase (the mask's `_chave`).
+"June", "Grace", "Hope", "Tom", "Nora", "Ella", "Amber", "Oscar", "Austin", "Jasmine", "Chad", "Troy", "Max",
+"Bill", "Frank", "Jordan", "Victoria"), and the English ones that are also a word, a product or a technical term at
+the start of a sentence in a conversation with an AI ("Gemma", the model; "Travis", the CI; "Roger that"; "Shannon
+entropy"; "Mike check"; "Logan", the city; "Mia", "Ted", "Randy", "Simon", "Stanley", "Russell", "Graham", "Gordon",
+"Charlie", "Luke", "Heather", "Molly", "Wendy", "Tony"): with them, the mask would go back to replacing words that are
+not names. Those still go as a name with another signal (in the middle of the sentence, after "with", after a
+greeting). The key is without accents and in lowercase (the mask's `_key`).
 """
 
 FIRST_NAMES = frozenset("""
@@ -42,4 +48,11 @@ stephanie stephen steven suelen sueli susan susana suzana tadeu tania tatiana ta
 terezinha thais theo thiago thomas tiago timothy tobias tomas tyler ulisses vagner valdemar valdir valentina valeria
 valter vanderlei vanessa vania vera veronica vicente victor vilma vinicius vitor viviane wagner wallace walter
 wanderley wellington wesley william willian wilson ximena yago yara yasmin yuri zelia zilda
+abigail adrian alison andy beth bob bradley brenda brett caleb carl carolyn catherine chris christina
+christine cindy claire connor craig cynthia dan dana danielle darren dave derek diane donald dylan eleanor ellie
+ethan evan gavin gregory hailey harold harriet ian jacqueline jake jamie jared jeff
+jenna jenny jerry jill joan joanne jon josh joyce judith judy karl katie keith kenneth kyle lauren leah liam
+louise lucy marie marilyn matt maureen melanie mitchell natasha neil noah pamela phillip philip
+rachael ralph ruth sam sean shaun sophie stacy stuart tammy tim tina
+todd tracy trevor valerie vincent wayne zachary zoe
 """.split())

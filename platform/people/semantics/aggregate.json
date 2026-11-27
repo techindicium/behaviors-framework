@@ -36,12 +36,12 @@
             "pt": "O nome do behavior.",
             "en": null
           },
-          "format": "text (pessoa-...)",
+          "format": "text (person-...)",
           "derived_from": "BEHAVIOR.md: name"
         },
         "catalog_version": {
           "description": {
-            "pt": "A versão do catálogo: muda quando qualquer behavior ou o CATALOGO.md muda, menos nos itens \"Não é daqui\", que só o classificador da descoberta lê (eles mudam a discovery_version).",
+            "pt": "A versão do catálogo: muda quando qualquer behavior ou o CATALOGO.md muda, menos nos itens \"Not covered\", que só o classificador da descoberta lê (eles mudam a discovery_version).",
             "en": null
           },
           "format": "12 hexadecimal characters",
@@ -53,7 +53,7 @@
             "en": null
           },
           "format": "text",
-          "derived_from": "BEHAVIOR.md: the title"
+          "derived_from": "catalog/titles.json (pt)"
         },
         "title_en": {
           "description": {
@@ -61,7 +61,7 @@
             "en": null
           },
           "format": "text",
-          "derived_from": "catalog/titles.json"
+          "derived_from": "catalog/titles.json (en), the title of the BEHAVIOR.md"
         },
         "dimension": {
           "description": {
@@ -264,7 +264,7 @@
         },
         "item": {
           "description": {
-            "pt": "O nome do behavior (pessoa-...) ou da dimensão.",
+            "pt": "O nome do behavior (person-...) ou da dimensão.",
             "en": null
           },
           "format": "text",

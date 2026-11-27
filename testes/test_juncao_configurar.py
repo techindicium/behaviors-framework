@@ -206,7 +206,7 @@ class VerificarReal(SemRede):
         self.assertEqual(codigo, 0, saida)
         texto = "\n".join(p.read_bytes().decode("utf-8") for p in pasta.rglob("*") if p.is_file()).lower()
         self.assertNotIn(nome, texto)
-        self.assertIn("[pessoa-", texto)
+        self.assertIn("[person-", texto)
         # com a organização na lista e no texto, a conversa fica fora
         linhas[0] = log("user_prompt", S1, A, 1, prompt=f"Monte o resumo da {org} antes de mandar.")
         gravar_jsonl(self.eventos / "logs.json", linhas)

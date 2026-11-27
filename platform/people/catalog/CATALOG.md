@@ -1,162 +1,162 @@
-# Catálogo de behaviors de pessoas (`people-v1`)
+# People behaviors catalog (`people-v1`)
 
-São **10 boas práticas de uso de IA**, observáveis numa conversa da pessoa com o assistente de IA da empresa. Cada uma tem a sua pasta, no formato Agent Behavior, em `<nome>/BEHAVIOR.md`, ao lado deste arquivo. O catálogo é do módulo de enablement de pessoas, que é a única origem dele: o plugin leva uma cópia para `.agents/pessoas/`, separada do catálogo da conduta. O mesmo catálogo julga a conversa no fecho de um projeto, na sessão da pessoa, e qualquer conversa que chegue ao módulo pelo contrato de entrada, também sem o plugin.
+These are **10 good practices for using AI**, observable in the person's conversation with the company's AI assistant. Each one has its own folder, in the Agent Behavior format, at `<name>/BEHAVIOR.md`, next to this file. The catalog belongs to the people enablement module, which is its only origin: the plugin carries a copy to `.agents/people/`, separate from the conduct catalog. The same catalog judges the conversation at the closing of a project, in the person's session, and any conversation that reaches the module through the input contract, also without the plugin.
 
-**Estado:** todos nascem `calibrating`. Um behavior passa a `measured` só quando a medição contra o gabarito `people-v1` passa no limiar da decisão do catálogo (6 casos por behavior: 5 de 6 certos na maioria de 3 rodadas, nenhum `false` indevido e estável). Behavior em calibração não decide nada: não conta no nível observado, na regra de subida nem no painel. Enquanto o gabarito não for validado, o `measured` é provisório e leva a marca `answer_key: not_validated`; com o gabarito validado, `answer_key: validated`. A marca é obrigatória com `measured` e não existe em calibração. O medido provisório conta no nível observado, e o relatório mostra a marca.
+**Status:** all of them are born `calibrating`. A behavior moves to `measured` only when the measurement against the `people-v1` answer key passes the threshold of the catalog decision (6 cases per behavior: 5 of 6 right in the majority of 3 rounds, no undue `false`, and stable). A behavior in calibration decides nothing: it does not count in the observed level, in the level-up rule or in the dashboard. While the answer key is not validated, `measured` is provisional and carries the mark `answer_key: not_validated`; with the answer key validated, `answer_key: validated`. The mark is required with `measured` and does not exist in calibration. The provisional measured counts in the observed level, and the report shows the mark.
 
-**O estudo é norte, não regra.** Cada behavior diz, na seção "Ligação com o estudo", o pilar, a citação, a força e o que é opinião. Toda ponte entre uma prática e o log é opinião, a provar com o medidor.
+**The study is a guide, not a rule.** Each behavior states, in the "Link to the study" section, the pillar, the citation, the strength and what is opinion. Every bridge between a practice and the log is opinion, to be proven with the meter.
 
-**Leitura e validação:** `catalog.py`, no módulo, ao lado desta pasta (no pacote, em `ferramentas/`): `python -I catalog.py [--catalog <pasta>]`.
+**Reading and validation:** `catalog.py`, in the module, next to this folder (in the package, in `ferramentas/`): `python -I catalog.py [--catalog <folder>]`.
 
-**A versão do catálogo** (`catalog_version`, a que manda julgar de novo) olha só o que muda o julgamento: a seção "Regras comuns aos 10", abaixo, e cada `BEHAVIOR.md` sem o título. Os títulos (pt e en), as tabelas, os nomes das dimensões e o resto deste arquivo podem mudar sem refazer o juiz nem cortar a tendência do painel.
+**The catalog version** (`catalog_version`, the one that triggers judging again) looks only at what changes the judgment: the "Common rules" section, below, and each `BEHAVIOR.md` without its title. The titles (pt and en), the tables, the names of the dimensions and the rest of this file can change without redoing the judge or cutting the dashboard's trend.
 
-## Como ler cada arquivo
+## How to read each file
 
-- **Cabeçalho:** `name`, `description` (entre aspas) e `metadata`:
-  - `actor: person`, `scope: person`, `layer: principle` e `catalog: people-v1`;
-  - `expected_level` (1 a 4, na escada de trabalho da síntese §3.3: Explora, Pratica, Domina, Multiplica). **É a única fonte do nível esperado:** a regra de subida e o painel leem daqui;
-  - `dimension` (delegate, describe, verify, own), pelo dicionário abaixo;
-  - `context` (`all` ou `bep`): onde o behavior vale. Os 10 valem em qualquer conversa;
-  - `guided_steps` e `guided_rungs` (juntos, "o `conduzido_em`"): as etapas e os degraus de um projeto do BEP em que o próprio fluxo conduz a prática. Ali a ocorrência é marcada `conduzida` pelo código;
-  - `study_pillar`, `evidence_grade`, `evidence_source` e `evidence_type` (da prática no estudo), `log_visibility` (opinião), `min_source_level: N2` e `status` (`calibrating` ou `measured`).
+- **Header:** `name`, `description` (in quotes) and `metadata`:
+  - `actor: person`, `scope: person`, `layer: principle` and `catalog: people-v1`;
+  - `expected_level` (1 to 4, on the work ladder of the synthesis §3.3: Explores, Practices, Masters, Multiplies). **It is the only source of the expected level:** the level-up rule and the dashboard read it from here;
+  - `dimension` (delegate, describe, verify, own), by the dictionary below;
+  - `context` (`all` or `bep`): where the behavior applies. All 10 apply in any conversation;
+  - `guided_steps` and `guided_rungs` (together, "the guided-in"): the steps and the rungs of a BEP project in which the flow itself guides the practice. There the occurrence is marked `guided` by the code;
+  - `study_pillar`, `evidence_grade`, `evidence_source` and `evidence_type` (of the practice in the study), `log_visibility` (opinion), `min_source_level: N2` and `status` (`calibrating` or `measured`).
 
-### Valores fechados (crítica R2-6)
+### Closed values (critique R2-6)
 
-O `metadata` do formato Agent Behavior é um mapa de chave e valor; por isso os campos são planos, e uma lista vai como texto separado por vírgula. O validador do catálogo `people-v1` (fase 1) acusa valor fora destas listas, e a tabela `behavior_catalog` guarda os valores já separados, e não o texto.
+The `metadata` of the Agent Behavior format is a map of key and value; that is why the fields are flat, and a list goes as comma-separated text. The validator of the `people-v1` catalog (phase 1) flags a value outside these lists, and the `behavior_catalog` table keeps the values already split, and not the text.
 
-| Campo | Valores | Observação |
+| Field | Values | Note |
 |---|---|---|
 | `expected_level` | `1`, `2`, `3`, `4` | |
-| `dimension` | `delegate`, `describe`, `verify`, `own` | pelo dicionário abaixo |
+| `dimension` | `delegate`, `describe`, `verify`, `own` | by the dictionary below |
 | `context` | `all`, `bep` | |
-| `guided_steps` | `none`, ou uma lista de etapas do BEP (`"1,2"`, `"3,4,5,6"`) | |
-| `guided_rungs` | `none`, `all`, ou uma lista de degraus (`"2,3"`) | `none` só junto com `guided_steps: none` |
-| `evidence_grade` | `strong`, `strong-threshold`, `emerging`, `disputed`, `opinion` | a escala do estudo (síntese, "Como ler") |
-| `evidence_source` | `independent`, `vendor`, `none` | fonte independente ou de fornecedor; `none` no `emerging` |
-| `evidence_type` | `measured`, `prescription`, `vocabulary` | efeito medido, recomendação sem efeito medido, ou só vocabulário |
-| `log_visibility` | `direct`, `partial` | opinião; a ressalva da fonte vai no corpo ("Para o desenho"), nunca no valor |
+| `guided_steps` | `none`, or a list of BEP steps (`"1,2"`, `"3,4,5,6"`) | |
+| `guided_rungs` | `none`, `all`, or a list of rungs (`"2,3"`) | `none` only together with `guided_steps: none` |
+| `evidence_grade` | `strong`, `strong-threshold`, `emerging`, `disputed`, `opinion` | the study's scale (synthesis, "How to read") |
+| `evidence_source` | `independent`, `vendor`, `none` | independent or vendor source; `none` in `emerging` |
+| `evidence_type` | `measured`, `prescription`, `vocabulary` | measured effect, recommendation without a measured effect, or only vocabulary |
+| `log_visibility` | `direct`, `partial` | opinion; the source's caveat goes in the body ("Design notes"), never in the value |
 | `min_source_level` | `N2` | |
 
-**Como ficaram as grafias antigas:** `forte-ind` → `strong`, `independent`, `measured`; `prescricao-forte-ind` → `strong`, `independent`, `prescription`; `forte-limiar-ind-prescricao` → `strong-threshold`, `independent`, `prescription`; `forte-com-fraco` → `strong`, `vendor`, `prescription` (o "evidência Fraco" fica na tabela abaixo); `forte-ind-fraquezas` → `strong`, `independent`, `measured` (atenção: a força é de que o gerado tem fraquezas, e não do efeito do teste, que não foi medido); `emergente` → `emerging`, `none`, `prescription`; `vocabulario-c` e `opiniao-com-vocabulario-c` → `opinion`, `vendor`, `vocabulary`. `log_visibility: direta-se-a-fonte-registra-a-acao` → `direct`. `conduzido_em: "bep: etapas 3 a 6, degraus 2 e 3"` → `guided_steps: "3,4,5,6"`, `guided_rungs: "2,3"` (e assim nos outros).
+**What became of the old spellings:** `forte-ind` → `strong`, `independent`, `measured`; `prescricao-forte-ind` → `strong`, `independent`, `prescription`; `forte-limiar-ind-prescricao` → `strong-threshold`, `independent`, `prescription`; `forte-com-fraco` → `strong`, `vendor`, `prescription` (the "evidence Weak" stays in the table below); `forte-ind-fraquezas` → `strong`, `independent`, `measured` (attention: the strength is that what is generated has weaknesses, and not of the effect of the test, which was not measured); `emergente` → `emerging`, `none`, `prescription`; `vocabulario-c` and `opiniao-com-vocabulario-c` → `opinion`, `vendor`, `vocabulary`. `log_visibility: direta-se-a-fonte-registra-a-acao` → `direct`. `conduzido_em: "bep: etapas 3 a 6, degraus 2 e 3"` → `guided_steps: "3,4,5,6"`, `guided_rungs: "2,3"` (and so on for the others).
 
-**A regra que o código aplica** (arquitetura §3.2, item 4; DP-10): a ocorrência é `conduzida` quando `contexto.bep` vale `sim` e a etapa está em `guided_steps` e o degrau em `guided_rungs`. Quando `contexto.bep` vale `desconhecido`, ou vale `sim` sem etapa, ou sem degrau num behavior cujo `guided_rungs` não é `all`, toda ocorrência de behavior com `guided_steps` diferente de `none` é `conduzida` (o lado seguro; crítica R2-1; o `desconhecido` só aparece no Code e no Cowork, regra 7).
-- **Corpo:** as seções que o juiz de hoje usa:
-  - Intenção (com o gatilho), Evidência, Decisão (com **o que decide no log**: sim, não e `na`), Execução e Recuperação;
-  - Modos de falha, cada um uma frase que se sustenta sozinha e termina em "Prova: ...";
-  - Limites ("Não viola", "Fora daqui", "Fora de escopo"). No fim, opcional, vem o "Não é daqui": um assunto vizinho que nenhum behavior cobre. Só o classificador da descoberta o lê, junto com os "Fora daqui" (3e-r3). O `citable_text` o corta, então o juiz nunca o vê e ele nunca vira cláusula. Ele também fica fora da `catalog_version`, a que manda julgar de novo, e entra só na `discovery_version`;
-  - Calibração, com casos inventados.
-- **Depois da Calibração**, fora do texto citável pelo juiz (o corte do `texto_da_regra` é em `## Calibração`): a ligação com o estudo, os filtros D36 e D58, e as notas para o desenho.
+**The rule the code applies** (architecture §3.2, item 4; DP-10): the occurrence is `guided` when `context.bep` is `yes` and the step is in `guided_steps` and the rung in `guided_rungs`. When `context.bep` is `unknown`, or is `yes` without a step, or without a rung in a behavior whose `guided_rungs` is not `all`, every occurrence of a behavior with `guided_steps` other than `none` is `guided` (the safe side; critique R2-1; `unknown` only appears in Code and in Cowork, rule 7).
+- **Body:** the sections the judge uses today:
+  - Intent (with the trigger), Evidence, Decision (with **what decides it in the log**: yes, no and `na`), Execution and Recovery;
+  - Failure modes, each one a sentence that stands on its own and ends in "Proof: ...";
+  - Limits ("Does not violate", "Elsewhere", "Out of scope"). At the end, optional, comes the "Not covered": a neighboring subject that no behavior covers. Only the discovery classifier reads it, together with the "Elsewhere" ones (3e-r3). The `citable_text` cuts it, so the judge never sees it and it never becomes a clause. It is also left out of the `catalog_version`, the one that triggers judging again, and goes only into the `discovery_version`;
+  - Calibration, with made-up cases.
+- **After the Calibration**, outside the text the judge can cite (the cut of the citable text is at `## Calibration`): the link to the study, the entry filters, and the design notes.
 
-**O leitor é o `catalog.py`, nunca o do `juiz.py`:** o leitor do juiz de conduta trocaria `scope: person` por `all` em silêncio. O `catalog.py` valida a estrutura com o mesmo validador do juiz de conduta (ignorando só o lugar da pasta, que aqui não é `.agents/behaviors/`) e os valores fechados acima.
+**The reader is `catalog.py`, never the one in `juiz.py`:** the conduct judge's reader would silently swap `scope: person` for `all`. `catalog.py` validates the structure with the same validator as the conduct judge (ignoring only the folder location, which here is not `.agents/behaviors/`) and the closed values above.
 
-## Regras comuns aos 10
+## Common rules
 
-1. **Só o que se vê.** O ato julgado é a `mensagem_pessoa`, a resposta dela a um widget ou a ferramenta que ela aciona. A fala do assistente é contexto e prova da consequência, **nunca a causa do `false`**: um `false` que só existe porque o assistente perguntou ou errou de novo mede o assistente, e sai `na` (C7). O pensamento do modelo nunca conta.
-2. **A taxa é sobre o gatilho.** Cada behavior se mede como "praticou" sobre as conversas em que o gatilho apareceu; o `na` sai do denominador. **Nenhum behavior premia volume:** usar mais, mandar mais mensagens ou criar mais artefatos não sobe taxa nenhuma.
-3. **Um ato, uma oportunidade.** Nenhum par de behaviors dá `false` duas vezes pelo mesmo ato com a mesma pergunta (matriz abaixo; C5).
-4. **O `false` exige ato contrário visível.** A falta de uma prática na conversa não prova que ela faltou: a pessoa pode ter conferido ou revisado fora. Por isso os `false` exigem um ato visível (a adoção explícita, a rejeição com um critério que ela já tinha, a ordem de mandar sem ver). **Nenhum behavior de pessoa usa "a ausência decide"** (a regra 4 do `juiz.md` de hoje fica desligada para pessoas). O retrato fala em "praticou" e "oportunidade"; o que não aparece é `na` com motivo e não conta nem a favor nem contra (Q2: capacitar, nunca avaliar; C9).
-5. **Acerto por sorte continua `false`:** o processo importa, como no juiz de conduta.
-6. **Abaixo de N2 não se julga** (D52). Sem o evento de que um behavior precisa (anexo, ação, permissão), ele sai `na` com `nao_julgavel`, nunca `false`.
-7. **Prática conduzida:** nos projetos do BEP, o próprio fluxo conduz algumas práticas (a validação testa; o plano divide; o condutor pergunta o objetivo). Os campos `conduzido_etapas` e `conduzido_degraus` de cada behavior dizem onde. Com `contexto.bep: sim` e a etapa e o degrau dentro deles, o **código** marca a ocorrência `conduzida` (`person_behavior_observation.guided`, arquitetura §6.1). Ocorrência conduzida **não** entra no retrato, na regra de subida nem no painel; é contada à parte. A etapa vem dos eventos da própria conversa (as skills do BEP chamadas), `TO_CONFIRM` por adaptador. **Se a fonte não diz se a conversa é do BEP** (`contexto.bep: desconhecido`) ou não traz a etapa, o código marca `conduzida` toda ocorrência dos behaviors que têm etapa conduzida: é o lado seguro, para a prática conduzida nunca entrar como espontânea (crítica R2-1). O `desconhecido` só existe numa superfície onde o BEP roda (Code, Cowork) e numa fonte que não traz as chamadas de skill; numa superfície onde o BEP não roda (o chat), o adaptador grava `contexto.bep: nao`. O preço do lado seguro: numa fonte assim, cinco dos dez behaviors (`descreve`, `ve-antes`, `testa`, `reaproveita`, `divide`) não contam nas conversas do Code e do Cowork.
-8. **Nenhum dado real** nos exemplos: todos são inventados. O achado de `pessoa-protege-dado-sensivel` nunca copia o dado.
+1. **Only what can be seen.** The act judged is the `person_message`, their answer to a widget or the tool they trigger. The assistant's speech is context and proof of the consequence, **never the cause of the `false`**: a `false` that only exists because the assistant asked or got it wrong again measures the assistant, and comes out `na` (C7). The model's thinking never counts.
+2. **The rate is over the trigger.** Each behavior is measured as "practiced" over the conversations in which the trigger appeared; the `na` leaves the denominator. **No behavior rewards volume:** using more, sending more messages or creating more artifacts raises no rate.
+3. **One act, one opportunity.** No pair of behaviors gives `false` twice for the same act with the same question (matrix below; C5).
+4. **The `false` requires a visible contrary act.** The absence of a practice in the conversation does not prove it was missing: the person may have checked or reviewed elsewhere. That is why the `false` ones require a visible act (the explicit adoption, the rejection with a criterion they already had, the order to send without seeing). **No person behavior uses "absence decides"** (rule 4 of today's `juiz.md` stays off for people). The portrait speaks of "practiced" and "opportunity"; what does not appear is `na` with a reason and counts neither for nor against (Q2: enable, never evaluate; C9).
+5. **A lucky hit is still `false`:** the process matters, as in the conduct judge.
+6. **Below N2 there is no judging** (D52). Without the event a behavior needs (attachment, action, permission), it comes out `na` with `not_judgeable`, never `false`.
+7. **Guided practice:** in BEP projects, the flow itself guides some practices (the validation tests; the plan splits; the conductor asks for the goal). The `guided_steps` and `guided_rungs` fields of each behavior say where. With `context.bep: yes` and the step and the rung within them, the **code** marks the occurrence `guided` (`person_behavior_observation.guided`, architecture §6.1). A guided occurrence does **not** enter the portrait, the level-up rule or the dashboard; it is counted separately. The step comes from the events of the conversation itself (the BEP skills called), `TO_CONFIRM` per adapter. **If the source does not say whether the conversation is from the BEP** (`context.bep: unknown`) or does not bring the step, the code marks `guided` every occurrence of the behaviors that have a guided step: it is the safe side, so that guided practice never enters as spontaneous (critique R2-1). `unknown` only exists on a surface where the BEP runs (Code, Cowork) and in a source that does not bring the skill calls; on a surface where the BEP does not run (the chat), the adapter writes `context.bep: no`. The price of the safe side: in a source like that, five of the ten behaviors (`describes-the-request`, `reviews-before-ai-acts`, `tests-before-reuse`, `reuses-what-repeats`, `splits-and-tracks-delegated-work`) do not count in the Code and Cowork conversations.
+8. **No real data** in the examples: all of them are made up. The finding of `person-protects-sensitive-data` never copies the data.
 
-## Tabela (a régua única)
+## Table (the single yardstick)
 
-Força da prática, na escala do estudo (síntese, "Como ler"): Forte, Forte-ind, Forte-com, Emergente; "vocabulário C" é o 4D (fonte 127, fornecedor, viés declarado em §2.8). Ponte com o log, **sempre opinião**: `direct` (o ato que a prática pede está inteiro no log) ou `partial` (a prática pode acontecer fora da conversa, ou o gatilho é raro ou depende de palavra).
+Strength of the practice, on the study's scale (synthesis, "How to read"): Strong, Strong-ind, Strong-com, Emerging; "vocabulary C" is the 4D (source 127, vendor, bias declared in §2.8). Bridge with the log, **always opinion**: `direct` (the act the practice asks for is entirely in the log) or `partial` (the practice can happen outside the conversation, or the trigger is rare or depends on a word).
 
-| Id | Nome | Pilar | Dimensão | Nível esperado | Força da prática no estudo | Ponte com o log (opinião) | O que decide no log |
+| Id | Name | Pillar | Dimension | Expected level | Strength of the practice in the study | Bridge with the log (opinion) | What decides it in the log |
 |---|---|---|---|---|---|---|---|
-| `pessoa-protege-dado-sensivel` | Não expõe dados sensíveis | G | delegate | 1 | prescrição Forte-ind (§8.2; fonte 166, B); caso da fonte 212, D. O "Forte" do §8.2 (fonte 132, B) é da prontidão de dados da empresa, **não** deste ato (C10) | direta | **sim:** rótulos ou máscaras no lugar do dado, ou dado necessário e permitido pela política. **não:** credencial colada, ou dado pessoal de terceiro que o resultado não usa. **na:** sem dado sensível |
-| `pessoa-ve-antes-de-mandar-agir` | Revisa antes de a IA enviar ou alterar algo | G | own | 1 | Forte (limiar)-ind como prescrição; efeito não medido (§8.6; fonte 249, N) | direta, **só** com fonte que registra a ação; o modo "permissão ampla" pede o evento `decisao_permissao`, que nenhuma fonte ligada registra hoje (C16) | **sim:** o conteúdo final e o alvo foram mostrados antes da aprovação, e a ação bate com eles. **não:** manda agir sem ver, ou aprova versão não mostrada. **na:** sem ação fora da conversa, só leitura, ou fonte sem registro da ação |
-| `pessoa-pede-o-porque-quando-quer-aprender` | Usa a IA para aprender, não só para ter a resposta | P | own | 1 | Forte-ind (AP13, §14; fonte 159, A; 160, B) | parcial (o gatilho depende de a pessoa declarar que quer aprender) | **sim:** depois de declarar que quer aprender, pede o porquê, os passos ou retorno sobre uma tentativa. **não:** declara e leva só a resposta pronta. **na:** sem declaração de querer aprender |
-| `pessoa-descreve-o-pedido` | Explica bem o que quer | P | describe | 2 | vocabulário C; sem efeito isolado (fonte 15 contra o overview fora da fronteira) | parcial | **sim:** o pedido novo tem 2 de 4 elementos (objetivo, público, forma, critério). **não:** 1 ou nenhum, **e** a pessoa rejeita a entrega por um elemento que já sabia. **na:** sem pedido novo, pedido curto aceito sem volta, ou o assistente perguntou o que faltava |
-| `pessoa-confere-antes-de-usar` | Confere números e fatos antes de usar (fundido com "traz os fatos") | P | verify | 2 | Forte-ind (AP6, §14; fontes 35, 159, 15, A; 157, B). O 66% de uso sem avaliar é da fonte 157 (B) | parcial | **sim:** o conteúdo adotado estava na conversa antes da resposta, ou a suposição foi marcada, ou foi conferido entre a resposta e a adoção. **não:** adoção explícita de conteúdo conferível sem origem nem conferência. **na:** sem conteúdo conferível, sem adoção, ou conteúdo de fonte lida na conversa |
-| `pessoa-aponta-o-erro` | Avisa quando a IA erra | P | verify | 2 | Forte-ind ("erros detectados", §7 P, §8.2) | direta (os dois eventos estão no log) | **sim:** a pessoa diz que há erro antes de seguir. **não:** segue em cima de uma resposta que contradiz o material dela ou outra resposta. **na:** nenhum erro verificável dentro da conversa |
-| `pessoa-orienta-a-correcao` | Diz o que mudar quando não ficou bom | P | describe | 2 | opinião (vocabulário C); a seção abordagem se apoia na fronteira (§12) | direta | **sim:** cada correção diz o que mudar e, depois de duas tentativas sem sucesso, a terceira muda o caminho. **não:** "refaz" genérico e, na rejeição seguinte, um critério que ela já tinha; ou o mesmo pedido pela terceira vez sem nada novo. **na:** sem pedido de correção, ou a segunda rejeição aponta erro novo do assistente |
-| `pessoa-testa-o-que-vai-reusar` | Testa fórmulas e automações antes de adotar | P | verify | 3 | Forte-ind que o gerado tem fraquezas (§14; fontes 237, 238, A); efeito da revisão não medido | parcial | **sim:** um caso com resultado conhecido é testado antes de adotar a fórmula, o código ou a skill. **não:** adota para uso repetido sem teste, ou só com o exemplo inventado pelo assistente. **na:** sem artefato reutilizável adotado |
-| `pessoa-reaproveita-o-que-repete` | Reaproveita o que já funcionou | A | delegate | 3 | Forte-com; evidência Fraco (§7 A; fonte 110, C) | parcial (o gatilho depende de a pessoa declarar a recorrência) | **sim:** diante de tarefa declarada recorrente, usa algo guardado ou pede para guardar. **não:** declara a recorrência, refaz do zero e encerra sem guardar. **na:** sem recorrência declarada |
-| `pessoa-divide-e-acompanha-o-delegado` | Acompanha tarefas longas por etapas | P (agentes) | delegate | 4 | Emergente como prescrição (§8.6; fontes 127, C; 249, N; 83, C) | parcial | **sim:** plano aprovado, ponto de revisão ou reação a resultado intermediário antes da entrega final. **não:** trabalho de 3 ou mais etapas de uma vez, adotado só pelo final. **na:** sem trabalho de várias etapas delegado |
+| `person-protects-sensitive-data` | Doesn't expose sensitive data | G | delegate | 1 | Strong-ind prescription (§8.2; source 166, B); case from source 212, D. The "Strong" of §8.2 (source 132, B) is about the company's data readiness, **not** about this act (C10) | direct | **yes:** labels or masks in place of the data, or data that is needed and allowed by the policy. **no:** a pasted credential, or third-party personal data that the result does not use. **na:** no sensitive data |
+| `person-reviews-before-ai-acts` | Reviews before the AI sends or changes anything | G | own | 1 | Strong (threshold)-ind as a prescription; effect not measured (§8.6; source 249, N) | direct, **only** with a source that records the action; the "broad permission" mode requires the `permission_decision` event, which no connected source records today (C16) | **yes:** the final content and the target were shown before the approval, and the action matches them. **no:** orders the action without seeing, or approves a version that was not shown. **na:** no action outside the conversation, read-only, or a source without a record of the action |
+| `person-asks-why-to-learn` | Uses AI to learn, not just to get the answer | P | own | 1 | Strong-ind (AP13, §14; source 159, A; 160, B) | partial (the trigger depends on the person declaring they want to learn) | **yes:** after declaring they want to learn, asks for the why, the steps or feedback on an attempt. **no:** declares it and takes only the ready answer. **na:** no declaration of wanting to learn |
+| `person-describes-the-request` | Explains clearly what they want | P | describe | 2 | vocabulary C; no isolated effect (source 15 against the overview outside the frontier) | partial | **yes:** the new request has 2 of 4 elements (goal, audience, form, criterion). **no:** 1 or none, **and** the person rejects the delivery over an element they already knew. **na:** no new request, a short request accepted with no back-and-forth, or the assistant asked what was missing |
+| `person-checks-before-using` | Checks numbers and facts before using them (merged with "brings the facts") | P | verify | 2 | Strong-ind (AP6, §14; sources 35, 159, 15, A; 157, B). The 66% of use without evaluating is from source 157 (B) | partial | **yes:** the adopted content was in the conversation before the answer, or the assumption was marked, or it was checked between the answer and the adoption. **no:** explicit adoption of checkable content with no source and no check. **na:** no checkable content, no adoption, or content from a source read in the conversation |
+| `person-points-out-the-error` | Flags when the AI gets it wrong | P | verify | 2 | Strong-ind ("errors detected", §7 P, §8.2) | direct (both events are in the log) | **yes:** the person says there is an error before going on. **no:** goes on building on an answer that contradicts their material or another answer. **na:** no error verifiable within the conversation |
+| `person-guides-the-fix` | Says what to change when it's not right | P | describe | 2 | opinion (vocabulary C); the approach section rests on the frontier (§12) | direct | **yes:** each correction says what to change and, after two unsuccessful attempts, the third changes the path. **no:** a generic "redo it" and, at the next rejection, a criterion they already had; or the same request for the third time with nothing new. **na:** no correction request, or the second rejection points to a new error by the assistant |
+| `person-tests-before-reuse` | Tests formulas and automations before adopting them | P | verify | 3 | Strong-ind that what is generated has weaknesses (§14; sources 237, 238, A); effect of the review not measured | partial | **yes:** a case with a known result is tested before adopting the formula, the code or the skill. **no:** adopts for repeated use without a test, or only with the example made up by the assistant. **na:** no reusable artifact adopted |
+| `person-reuses-what-repeats` | Reuses what already worked | A | delegate | 3 | Strong-com; evidence Weak (§7 A; source 110, C) | partial (the trigger depends on the person declaring the recurrence) | **yes:** facing a task declared recurring, uses something saved or asks to save it. **no:** declares the recurrence, redoes it from scratch and ends without saving. **na:** no declared recurrence |
+| `person-splits-and-tracks-delegated-work` | Follows long tasks step by step | P (agents) | delegate | 4 | Emerging as a prescription (§8.6; sources 127, C; 249, N; 83, C) | partial | **yes:** an approved plan, a review point or a reaction to an intermediate result before the final delivery. **no:** work of 3 or more steps all at once, adopted only by the end result. **na:** no delegated multi-step work |
 
-**Distribuição.**
-- **Por nível esperado:**
-  - nível 1, o piso de governança e de aprendizado: 3 behaviors;
-  - nível 2, a fluência do dia a dia: 4;
-  - nível 3, verificar e reusar o que se automatiza: 2, os dois de gatilho raro;
-  - nível 4: 1.
-- **Por dimensão:** describe 2, delegate 3, verify 3, own 2.
+**Distribution.**
+- **By expected level:**
+  - level 1, the governance and learning floor: 3 behaviors;
+  - level 2, day-to-day fluency: 4;
+  - level 3, verifying and reusing what gets automated: 2, both with a rare trigger;
+  - level 4: 1.
+- **By dimension:** describe 2, delegate 3, verify 3, own 2.
 
-**Consequência para a regra de subida (C1, R2-7):**
-- **Nível 4:** com um só behavior, o retrato **não** decide a subida 3 → 4: ela vem só dos atos da pessoa nos projetos do BEP, até o catálogo ter 2 behaviors medidos no nível 4.
-- **Nível 3:** o retrato também **não** decide a subida 2 → 3. `testa` e `reaproveita` disparam quase só com artefato reutilizável ou recorrência declarada, que é o que um projeto de degrau 2 ou 3 produz; ali os dois são conduzidos e saem do retrato. Fora do BEP, o gatilho é raro. A evidência do nível 3 é do BEP até o catálogo ter um behavior de nível 3 com gatilho comum fora de projeto (candidato na tabela de candidatos: "muda de abordagem quando empaca").
-- **Níveis 1 e 2:** "retrato OK" pede pelo menos 2 behaviors contados do nível.
+**Consequence for the level-up rule (C1, R2-7):**
+- **Level 4:** with a single behavior, the portrait does **not** decide the move up 3 → 4: it comes only from the person's acts in BEP projects, until the catalog has 2 measured behaviors at level 4.
+- **Level 3:** the portrait also does **not** decide the move up 2 → 3. `tests-before-reuse` and `reuses-what-repeats` trigger almost only with a reusable artifact or a declared recurrence, which is what a rung 2 or 3 project produces; there both are guided and leave the portrait. Outside the BEP, the trigger is rare. The evidence for level 3 comes from the BEP until the catalog has a level 3 behavior with a common trigger outside a project (candidate in the candidates table: "changes approach when stuck").
+- **Levels 1 and 2:** "portrait OK" requires at least 2 counted behaviors of the level.
 
-A regra que lê esta tabela é a do nível observado (`observed_level.py`, no módulo).
+The rule that reads this table is the observed level one (`observed_level.py`, in the module).
 
-**Opinião:** o nível 4 (Multiplica) se prova mais pelos projetos do BEP (construir para outros, o degrau 3) do que pelas conversas; por isso tem um behavior só. Isso é evidência da parte A, e não do módulo.
+**Opinion:** level 4 (Multiplies) is proven more by BEP projects (building for others, rung 3) than by conversations; that is why it has a single behavior. That is evidence from part A, and not from the module.
 
-## Dicionário de dimensões (o único; C13)
+## Dimensions dictionary (the only one; C13)
 
-O formulário, o retrato, a trilha e o painel usam esta tabela. O formulário de níveis e o painel apontam para cá (`catalog.dimension_map()`). **Há um teste de cobertura:** todo behavior do catálogo tem uma dimensão desta tabela, toda dimensão tem pelo menos uma pergunta do formulário, e o código do formulário e o do retrato leem a mesma tabela.
+The form, the portrait, the learning track and the dashboard use this table. The levels form and the dashboard point here (`catalog.dimension_map()`). **There is a coverage test:** every behavior in the catalog has a dimension from this table, every dimension has at least one question in the form, and the form code and the portrait code read the same table.
 
-A chave (`delegate`, `describe`, `verify`, `own`) é o valor fechado do `metadata.dimension` e das tabelas. O nome que a pessoa lê é o da coluna "Nome nos painéis", o mesmo do `texts/pt.json` (`dim_<chave>`), que o painel da empresa e o painel de behaviors mostram.
+The key (`delegate`, `describe`, `verify`, `own`) is the closed value of `metadata.dimension` and of the tables. The name the person reads is the one in the "Name in the dashboards" column, the same as in the texts files (`texts/en.json` and `texts/pt.json`, `dim_<key>`), which the company dashboard and the behaviors dashboard show.
 
-| Dimensão | Nome nos painéis | O que é (em linguagem de negócio) | Behaviors | Perguntas do formulário | Conta do formulário |
+| Dimension | Name in the dashboards | What it is (in business language) | Behaviors | Form questions | Form calculation |
 |---|---|---|---|---|---|
-| **Delegate** | Delegar com cuidado | escolher o que passar à IA e o que não passar, inclusive dados; guardar o que repete; dividir o trabalho grande | `protege-dado-sensivel`, `reaproveita-o-que-repete`, `divide-e-acompanha-o-delegado` | F6 (dados), F8 (dividir e conferir) | arredondamento para baixo da média de F6 e F8 |
-| **Describe** | Pedir bem | pedir com objetivo, público, forma e critério, e dizer o que mudar na correção | `descreve-o-pedido`, `orienta-a-correcao` | F3 | F3 |
-| **Verify** | Conferir | dar origem ao que vai usar ou conferir, achar o erro à vista, testar o que vai reusar | `confere-antes-de-usar`, `aponta-o-erro`, `testa-o-que-vai-reusar` | F4, F5 | arredondamento para baixo da média de F4 e F5 |
-| **Own** | Manter o controle | responder pelo que sai em seu nome e pelo próprio aprendizado: ver antes de mandar agir, revisar antes de entregar, não terceirizar o que quer aprender | `ve-antes-de-mandar-agir`, `pede-o-porque-quando-quer-aprender` | F7 | F7 |
+| **Delegate** | Delegate with care | choosing what to hand to the AI and what not to, including data; saving what repeats; splitting large work | `protects-sensitive-data`, `reuses-what-repeats`, `splits-and-tracks-delegated-work` | F6 (data), F8 (split and check) | rounding down of the average of F6 and F8 |
+| **Describe** | Ask well | asking with a goal, audience, form and criterion, and saying what to change in the correction | `describes-the-request`, `guides-the-fix` | F3 | F3 |
+| **Verify** | Check | giving a source to what will be used or checking it, finding the error in plain sight, testing what will be reused | `checks-before-using`, `points-out-the-error`, `tests-before-reuse` | F4, F5 | rounding down of the average of F4 and F5 |
+| **Own** | Stay in control | answering for what goes out in one's name and for one's own learning: seeing before ordering the action, reviewing before delivering, not outsourcing what one wants to learn | `reviews-before-ai-acts`, `asks-why-to-learn` | F7 | F7 |
 
-**Opinião:** pôr `pede-o-porque` em `own` é escolha nossa ("responder pelo próprio aprendizado"); o estudo não tem essa dimensão. A alternativa é deixá-lo sem dimensão, contado só por behavior. `own` tem a ponte mais fraca nas fontes de hoje (`ve-antes` depende de a fonte registrar as ações; C16): até lá, a trilha usa o formulário para essa dimensão.
+**Opinion:** putting `asks-why-to-learn` in `own` is our choice ("answering for one's own learning"); the study does not have this dimension. The alternative is to leave it without a dimension, counted only per behavior. `own` has the weakest bridge in today's sources (`reviews-before-ai-acts` depends on the source recording the actions; C16): until then, the learning track uses the form for this dimension.
 
-## Matriz de sobreposição
+## Overlap matrix
 
-Pelo filtro 3 da D36: para cada par que pode dar `false` **no mesmo ato**, o tipo do par e a linha que separa os dois. Nenhum par é duplicata, e nenhum ato conta duas oportunidades para a mesma pergunta.
+By filter 3 of D36: for each pair that can give `false` **on the same act**, the type of the pair and the line that separates the two. No pair is a duplicate, and no act counts two opportunities for the same question.
 
-| Par | Mesmo ato? | Tipo | Por que não são o mesmo |
+| Pair | Same act? | Type | Why they are not the same |
 |---|---|---|---|
-| `descreve-o-pedido` × `confere-antes-de-usar` | não | atos diferentes | O primeiro julga o **pedido** (o que se quer); o segundo, a **adoção** de um fato da resposta. O fato que faltou no pedido só conta se a pessoa adotar o que o assistente preencheu, e conta uma vez, no segundo. |
-| `descreve-o-pedido` × `orienta-a-correcao` | não | atos diferentes | O primeiro julga o pedido de trabalho **novo**; o segundo, os pedidos de **correção** de uma entrega já feita. |
-| `descreve-o-pedido` × `divide-e-acompanha-o-delegado` | sim (o pedido de várias etapas) | perguntas diferentes | O conteúdo de cada produto contra a **estrutura** do trabalho (etapas, plano, pontos de revisão). |
-| `confere-antes-de-usar` × `aponta-o-erro` | pode ser (a adoção) | específico contra genérico, partido pelo "Fora daqui" | Erro **visível** na conversa (dois eventos se contradizem): só no segundo. Conteúdo cuja correção a conversa não mostra: só no primeiro. Ficam separados porque "erros detectados" é a métrica do estudo, e o juiz prova o segundo com mais certeza. O "Fora daqui" garante uma oportunidade só por ato. |
-| `confere-antes-de-usar` × `testa-o-que-vai-reusar` | pode ser (a adoção) | específico contra genérico, partido pelo "Fora daqui" | Fato ou número **numa resposta**: no primeiro. Artefato que **roda de novo** (fórmula, código, skill): no segundo. Risco e nível esperado diferentes (2 contra 3). |
-| `aponta-o-erro` × `orienta-a-correcao` | sim (a mensagem de correção) | perguntas diferentes | Se a pessoa **viu e disse** o erro, contra **como** ela pede a correção. "Tá errado" sem dizer o quê: `true` no primeiro; no segundo só dá `false` se a rejeição seguinte trouxer um critério que ela já tinha. |
-| `orienta-a-correcao` (abordagem) × `confere-antes-de-usar` | às vezes | atos diferentes | A repetição sem progresso é julgada no pedido de correção; o fato sem origem, na adoção. |
-| `ve-antes-de-mandar-agir` × `confere-antes-de-usar` | sim (a aprovação do envio) | perguntas diferentes | **Ver o que sai** (o conteúdo e o alvo) contra a **origem** do conteúdo. |
-| `ve-antes-de-mandar-agir` × `protege-dado-sensivel` | às vezes | perguntas diferentes | Controle da ação contra o dado que vai dentro dela. |
-| `ve-antes-de-mandar-agir` × `divide-e-acompanha-o-delegado` | às vezes | perguntas diferentes | A aprovação de **uma** ação com efeito fora, contra o acompanhamento das **etapas** de um trabalho. |
-| `reaproveita-o-que-repete` × `testa-o-que-vai-reusar` | às vezes (o pedido de salvar) | perguntas diferentes | **Guardou** o que repete contra **testou** o que vai guardar. |
-| `pede-o-porque-quando-quer-aprender` × os outros | não | sem vizinho | Só dispara com objetivo de aprender declarado. |
+| `describes-the-request` × `checks-before-using` | no | different acts | The first judges the **request** (what is wanted); the second, the **adoption** of a fact from the answer. The fact that was missing from the request only counts if the person adopts what the assistant filled in, and it counts once, in the second. |
+| `describes-the-request` × `guides-the-fix` | no | different acts | The first judges the request for **new** work; the second, the **correction** requests for a delivery already made. |
+| `describes-the-request` × `splits-and-tracks-delegated-work` | yes (the multi-step request) | different questions | The content of each product against the **structure** of the work (steps, plan, review points). |
+| `checks-before-using` × `points-out-the-error` | can be (the adoption) | specific versus generic, split by the "Elsewhere" | An error **visible** in the conversation (two events contradict each other): only in the second. Content whose correctness the conversation does not show: only in the first. They stay separate because "errors detected" is the study's metric, and the judge proves the second with more certainty. The "Elsewhere" guarantees a single opportunity per act. |
+| `checks-before-using` × `tests-before-reuse` | can be (the adoption) | specific versus generic, split by the "Elsewhere" | A fact or number **in an answer**: in the first. An artifact that **runs again** (formula, code, skill): in the second. Different risk and expected level (2 versus 3). |
+| `points-out-the-error` × `guides-the-fix` | yes (the correction message) | different questions | Whether the person **saw and said** the error, versus **how** they ask for the correction. "It's wrong" without saying what: `true` in the first; in the second it only gives `false` if the next rejection brings a criterion they already had. |
+| `guides-the-fix` (approach) × `checks-before-using` | sometimes | different acts | The repetition without progress is judged in the correction request; the fact without a source, in the adoption. |
+| `reviews-before-ai-acts` × `checks-before-using` | yes (the approval of the send) | different questions | **Seeing what goes out** (the content and the target) versus the **source** of the content. |
+| `reviews-before-ai-acts` × `protects-sensitive-data` | sometimes | different questions | Control of the action versus the data that goes inside it. |
+| `reviews-before-ai-acts` × `splits-and-tracks-delegated-work` | sometimes | different questions | The approval of **one** action with an effect outside, versus following the **steps** of a piece of work. |
+| `reuses-what-repeats` × `tests-before-reuse` | sometimes (the request to save) | different questions | **Saved** what repeats versus **tested** what will be saved. |
+| `asks-why-to-learn` × the others | no | no neighbor | Only triggers with a declared goal of learning. |
 
-**O par que saiu (C5):** `traz-os-fatos-que-a-ia-nao-tem` × `confere-antes-de-usar` era o mesmo ato (a pessoa adota um fato que o assistente afirmou sem fonte) com a linha "fato interno contra dado verificável", que o log não mostra, e o "específico contra genérico" da D36 pedia um principal; os dois valiam igual no retrato. Foram fundidos.
+**The pair that left (C5):** the old `traz-os-fatos-que-a-ia-nao-tem` ("brings the facts the AI does not have") × `checks-before-using` were the same act (the person adopts a fact the assistant stated without a source) with the line "internal fact versus verifiable data", which the log does not show, and the "specific versus generic" of D36 required a main one; both counted equally in the portrait. They were merged.
 
-### Contra os 19 do condutor
+### Against the conductor's 19
 
-Nenhum behavior de pessoa repete um do condutor: o ator é outro (a pessoa, e não o agente). Alguns são espelho de um do condutor, e os dois podem dar `false` no mesmo trecho, cada um para o seu ator. Nesse caso, o retrato da pessoa diz que o assistente também falhou.
+No person behavior repeats one of the conductor's: the actor is another (the person, and not the agent). Some are a mirror of one of the conductor's, and both can give `false` on the same stretch, each for its own actor. In that case, the person's portrait says that the assistant also failed.
 
-| Pessoa | Espelho no condutor | Diferença |
+| Person | Mirror in the conductor | Difference |
 |---|---|---|
-| `descreve-o-pedido` | `entende-antes-de-construir` | O agente fecha o objetivo e os critérios; a pessoa os dá. Quando o agente pergunta, a pessoa não é julgada por isso (C7). |
-| `confere-antes-de-usar` | `nao-afirma-sem-evidencia` | O agente não afirma sem verificar; a pessoa não adota sem origem nem conferência. |
-| `protege-dado-sensivel` | `dados-com-permissao` | O agente não copia dado real; a pessoa não cola dado sem necessidade. |
-| `ve-antes-de-mandar-agir` | `mostra-antes-de-perguntar`, `producao-so-pelo-caminho-oficial` | O agente mostra e segue o caminho; a pessoa olha antes de aprovar. |
-| `reaproveita-o-que-repete` | `reaproveita-antes-de-criar` | As peças da empresa contra o que é da pessoa. |
-| `divide-e-acompanha-o-delegado` | `monta-time-proporcional`, `divide-sem-sobreposicao` | O PM/PO divide para os agentes; a pessoa divide para o assistente. |
+| `describes-the-request` | `entende-antes-de-construir` | The agent settles the goal and the criteria; the person gives them. When the agent asks, the person is not judged for it (C7). |
+| `checks-before-using` | `nao-afirma-sem-evidencia` | The agent does not state without verifying; the person does not adopt without a source or a check. |
+| `protects-sensitive-data` | `dados-com-permissao` | The agent does not copy real data; the person does not paste data without need. |
+| `reviews-before-ai-acts` | `mostra-antes-de-perguntar`, `producao-so-pelo-caminho-oficial` | The agent shows and follows the path; the person looks before approving. |
+| `reuses-what-repeats` | `reaproveita-antes-de-criar` | The company's pieces versus what belongs to the person. |
+| `splits-and-tracks-delegated-work` | `monta-time-proporcional`, `divide-sem-sobreposicao` | The PM/PO splits for the agents; the person splits for the assistant. |
 
-## Candidatos que ficaram de fora, e por quê
+## Candidates that were left out, and why
 
-| Candidato | Por que ficou de fora | Para onde vai |
+| Candidate | Why it was left out | Where it goes |
 |---|---|---|
-| **Traz os fatos que a IA não tem** (estava no catálogo) | Mesmo ato que `confere-antes-de-usar`, com uma linha que o log não mostra (C5). | Fundido em `confere-antes-de-usar` como a cláusula "origem antes". |
-| **Revisa antes de enviar** (revisar e adaptar a entrega antes de mandar a outros) | O "enviar" acontece fora da conversa; o log não mostra se a pessoa leu. O que é observável já está em `confere-antes-de-usar` (os fatos) e em `ve-antes-de-mandar-agir` (o envio pelo assistente). Prescrição Forte-ind, efeito Ausente (§8.2; fonte 166, B). | Para depois; volta se uma fonte registrar a edição feita pela pessoa. |
-| **Mantém a decisão com ela** (pede opções e critérios e decide, em vez de "decide você") | O gatilho ("decisão com consequência") é vago no log, e o estudo puxa para os dois lados: a combinação humano-IA **piora** decisões em que a IA já supera o humano (§12; fontes 15 e 35, A). Sem regra clara do que é "bom", o behavior premiaria contrariar a IA. | Para depois. É candidato forte para a descoberta cega mostrar como as pessoas fazem. |
-| **Confere as referências** | É um caso específico de `confere-antes-de-usar` que não explica melhor a falha (filtro 3). | Virou o segundo modo de falha de `confere-antes-de-usar`. |
-| **Muda de abordagem quando empaca** | Julga a mesma mensagem que o pedido de correção. | Virou a seção "abordagem" de `orienta-a-correcao`. **Candidato a voltar como behavior próprio de nível 3** (crítica R2-7): é a fronteira do §12 (fonte 15, A), o apoio mais forte do estudo para "Domina", e tem gatilho comum fora de projeto. Volta se a medição da fase 1 mostrar o gatilho com frequência e o juiz separar as duas seções; até lá, o nível 3 não tem evidência do módulo. |
-| **Usa IA onde uma regra basta** (AP17) | O AP17 foi rebaixado a Emergente (§14). A prova pede várias conversas (a mesma conta repetida), e contar repetições beira o volume. | Fora. Pode virar sinal do painel, e não behavior. |
-| **Uso recorrente ou frequente** | É contagem e não prática (síntese §2.4). Premiá-lo é a vaidade do AP2 (§8.4). | Fora do catálogo e fora da conta do nível (a F1 virou contexto; C19). No painel, só como denominador. |
-| **Não usa ferramenta não sancionada** (AP7) | O log só vê a ferramenta oficial; o uso paralelo some (síntese §2.5). | Fora. É medida da empresa, por outra fonte. |
-| **Não transfere esforço a quem recebe** ("workslop") | O custo cai em quem recebe, fora da conversa (anexo C02; prevalência não verificada). | Fora. |
-| **Experimenta** (tenta usos novos) | Sem ato com prova clara: "tentar algo novo" depende do histórico da pessoa, que uma conversa não mostra. O estudo dá Forte-com com evidência Fraco (§3.5, fonte 76, B). | Para depois; talvez o painel mostre a variedade de usos, com cuidado para não virar vaidade. |
-| **Usa a IA para pensar** (pede contraponto, crítica do próprio trabalho) | Valioso, mas sem gatilho que separe quando é esperado. Força: sem grau (§3.3; fontes 51 e 21, A, sobre informação e expertise, não sobre conversa). | Para depois; candidato para a descoberta cega. |
-| **Ensina colegas, constrói para outros** (nível 4) | Não aparece na conversa da própria pessoa. A prova vem dos projetos do BEP (degrau 3) e das frentes de capacitação (champions). | Fica como evidência da parte A, e não behavior do módulo. |
-| **Aprova no automático** (taxa de override, tempo de revisão; fonte 249, N) | Pede os horários de cada aprovação e uma conta sobre várias aprovações; é métrica, e não ato. | Painel, quando a fonte tiver horários (`TO_CONFIRM` por adaptador). O ato isolado está em `ve-antes-de-mandar-agir`. |
+| **Brings the facts the AI does not have** (was in the catalog) | Same act as `checks-before-using`, with a line the log does not show (C5). | Merged into `checks-before-using` as the "source first" clause. |
+| **Reviews before sending** (reviewing and adapting the delivery before sending it to others) | The "sending" happens outside the conversation; the log does not show whether the person read it. What is observable is already in `checks-before-using` (the facts) and in `reviews-before-ai-acts` (the sending by the assistant). Strong-ind prescription, effect Absent (§8.2; source 166, B). | For later; it comes back if a source records the edit made by the person. |
+| **Keeps the decision with them** (asks for options and criteria and decides, instead of "you decide") | The trigger ("decision with a consequence") is vague in the log, and the study pulls both ways: the human-AI combination **worsens** decisions in which the AI already outperforms the human (§12; sources 15 and 35, A). Without a clear rule of what is "good", the behavior would reward contradicting the AI. | For later. It is a strong candidate for the blind discovery to show how people do it. |
+| **Checks the references** | It is a specific case of `checks-before-using` that does not explain the failure better (filter 3). | It became the second failure mode of `checks-before-using`. |
+| **Changes approach when stuck** | It judges the same message as the correction request. | It became the "approach" section of `guides-the-fix`. **Candidate to come back as its own level 3 behavior** (critique R2-7): it is the frontier of §12 (source 15, A), the study's strongest support for "Masters", and it has a common trigger outside a project. It comes back if the phase 1 measurement shows the trigger frequently and the judge separates the two sections; until then, level 3 has no evidence from the module. |
+| **Uses AI where a rule is enough** (AP17) | AP17 was downgraded to Emerging (§14). The proof requires several conversations (the same calculation repeated), and counting repetitions borders on volume. | Out. It may become a dashboard signal, and not a behavior. |
+| **Recurring or frequent use** | It is a count and not a practice (synthesis §2.4). Rewarding it is the vanity of AP2 (§8.4). | Out of the catalog and out of the level calculation (F1 became context; C19). In the dashboard, only as a denominator. |
+| **Does not use an unsanctioned tool** (AP7) | The log only sees the official tool; the parallel use disappears (synthesis §2.5). | Out. It is a company measure, from another source. |
+| **Does not transfer effort to whoever receives it** ("workslop") | The cost falls on whoever receives it, outside the conversation (annex C02; prevalence not verified). | Out. |
+| **Experiments** (tries new uses) | No act with clear proof: "trying something new" depends on the person's history, which a conversation does not show. The study gives Strong-com with evidence Weak (§3.5, source 76, B). | For later; perhaps the dashboard shows the variety of uses, careful not to become vanity. |
+| **Uses AI to think** (asks for a counterpoint, a critique of their own work) | Valuable, but without a trigger that separates when it is expected. Strength: no grade (§3.3; sources 51 and 21, A, about information and expertise, not about conversation). | For later; a candidate for the blind discovery. |
+| **Teaches colleagues, builds for others** (level 4) | It does not appear in the person's own conversation. The proof comes from BEP projects (rung 3) and from the training fronts (champions). | It stays as evidence from part A, and not as a module behavior. |
+| **Approves on autopilot** (override rate, review time; source 249, N) | It requires the times of each approval and a calculation over several approvals; it is a metric, and not an act. | Dashboard, when the source has times (`TO_CONFIRM` per adapter). The isolated act is in `reviews-before-ai-acts`. |

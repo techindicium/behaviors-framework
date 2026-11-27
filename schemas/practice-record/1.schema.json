@@ -18,7 +18,7 @@
   "language": {"type": ["string", "null"], "enum": ["pt", "en", "other", null]},
   "events": {"type": "integer", "minimum": 0},
   "triggered_dimensions": {"type": "array", "items": {"enum": ["delegate", "describe", "verify", "own"]}},
-  "behavior": {"type": "string", "pattern": "^pessoa-[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 80},
+  "behavior": {"type": "string", "pattern": "^person-[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 80},
   "dimension": {"enum": ["delegate", "describe", "verify", "own"]},
   "n": {"type": "integer", "minimum": 1},
   "verdict": {"enum": ["true", "false", "na"]},

@@ -103,7 +103,7 @@ class OsTextos(unittest.TestCase):
         cat = (PESSOAS / "catalog" / "CATALOG.md").read_text(encoding="utf-8")
         for d, nome in painel.DIMENSION.items():
             self.assertEqual(nome["pt"], sec[f"dim_{d}"])
-            self.assertIn(f"| **{d.capitalize()}** | {nome['pt']} |", cat)
+            self.assertIn(f"| **{d.capitalize()}** | {nome['en']} |", cat)  # estágio 4: o CATALOG.md em inglês
         self.assertEqual(painel.DIMENSION["describe"]["pt"], "Pedir bem")
         for antigo in ("Descrever", "Verificar", "Responder"):
             self.assertNotIn(antigo, json.dumps(painel.DIMENSION, ensure_ascii=False))

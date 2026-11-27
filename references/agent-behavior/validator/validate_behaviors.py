@@ -10,9 +10,10 @@ especificação (docs/specification.mdx, "Structural validity") com os mesmos c�
   name-directory-mismatch, description-required, description-too-long, metadata-invalid,
   behaviors-directory-missing
 
-Mais três do BEP, fora da especificação: camada-required (`metadata.layer` ausente num spec com
-`metadata.catalog: bep-v1`) e camada-invalid (`metadata.layer` fora do formato `principle`, `flow` ou
-`secao=camada, ...`), do M19; degraus-invalid (`metadata.untriggered_rungs` fora de `1`, `2`, `4`), do M22.
+Mais três do BEP, fora da especificação: layer-required (`metadata.layer` ausente num spec com
+`metadata.catalog: bep-v1`) e layer-invalid (`metadata.layer` fora do formato `principle`, `flow` ou
+`secao=camada, ...`), do M19; rungs-invalid (`metadata.untriggered_rungs` fora de `1`, `2`, `4`), do M22. E um do
+behaviors-framework: variations-outside-draft (a seção `## Variations found` fora do modo candidato).
 
 O **modo candidato** (`--candidate`; `validate_text(..., candidate=True)`), do behaviors-framework: o rascunho que a
 descoberta cega devolve, com `metadata.status: candidate`, fora de `.agents/behaviors/`. Aceita `TO_CONFIRM` nos campos
@@ -143,24 +144,24 @@ def validate_directory(directory: Path, candidate: bool = False) -> list[tuple[s
 # ordem, as três linhas do que decide no log, cada modo de falha com a prova e ao menos um limite.
 OPEN_MARK = "TO_CONFIRM"
 CANDIDATE_STATUS = "candidate"
-SKELETON_SECTIONS = ("**Intenção:**", "**Evidência:**", "**Decisão:**", "**Modos de falha:**", "## Limites",
-                       "## Calibração")
-LOG_DECISION_LINES = ("- **sim (`true`):**", "- **não (`false`):**", "- **`na`:**")
-PROOF = "Prova:"
+SKELETON_SECTIONS = ("**Intent:**", "**Evidence:**", "**Decision:**", "**Failure modes:**", "## Limits",
+                     "## Calibration")
+LOG_DECISION_LINES = ("- **yes (`true`):**", "- **no (`false`):**", "- **`na`:**")
+PROOF = "Proof:"
 # Crítica da fase 5: o candidato não traz texto fora do esqueleto. No topo do frontmatter, só estas chaves; no corpo,
-# só o título (`# `, um, antes das seções), os cabeçalhos do esqueleto e, depois da `## Calibração`, os do catálogo e
-# o das formas que a descoberta escreve. Nenhum outro cabeçalho (`#` a `######`), para nenhum texto escapar das
+# só o título (`# `, um, antes das seções), os cabeçalhos do esqueleto e, depois da `## Calibration`, os do catálogo e
+# o das variações que a descoberta escreve. Nenhum outro cabeçalho (`#` a `######`), para nenhum texto escapar das
 # conferências da descoberta por estar num rótulo
 CANDIDATE_KEYS = ("name", "description", "metadata")
-SECTIONS_AFTER_CALIBRATION = ("## Ligação com o estudo", "## Filtros D36 e D58", "## Para o desenho",
-                               "## Formas encontradas")
+SECTIONS_AFTER_CALIBRATION = ("## Link to the study", "## Entry filters", "## Design notes",
+                              "## Variations found")
 # a seção que a descoberta escreve e só o rascunho pode ter: fora do modo candidato, é recusada
-DRAFT_ONLY_SECTION = "## Formas encontradas"
+DRAFT_ONLY_SECTION = "## Variations found"
 HEADING = re.compile(r"(?m)^[ ]{0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$")
 
 
 def known_headings() -> tuple[str, ...]:
-    """Os cabeçalhos que o candidato pode ter, além do título: os do esqueleto e os de depois da `## Calibração`."""
+    """Os cabeçalhos que o candidato pode ter, além do título: os do esqueleto e os de depois da `## Calibration`."""
     return tuple(s for s in SKELETON_SECTIONS if s.startswith("#")) + SECTIONS_AFTER_CALIBRATION
 
 
@@ -182,7 +183,7 @@ def list_items(block: str) -> list[str]:
 
 def _heading_diagnostics(body: str, start: int, calibration: int) -> list[tuple[str, str]]:
     """Os cabeçalhos fora do esqueleto: o título (`# `, com texto) só uma vez e antes das seções; os conhecidos
-    (`cabecalhos_conhecidos`) e, os de depois da `## Calibração`, só depois dela. O texto do cabeçalho desconhecido não
+    (`cabecalhos_conhecidos`) e, os de depois da `## Calibration`, só depois dela. O texto do cabeçalho desconhecido não
     volta na mensagem."""
     diag: list[tuple[str, str]] = []
     title_seen = False
@@ -226,15 +227,15 @@ def candidate_diagnostics(meta, body: str) -> list[tuple[str, str]]:
         for i in range(len(positions)))
     for line in LOG_DECISION_LINES:
         if not re.search(r"(?m)^" + re.escape(line), decision):
-            diag.append(("candidate-decision-incomplete", f"`**Decisão:**` must say what decides in the log: `{line}`."))
+            diag.append(("candidate-decision-incomplete", f"`**Decision:**` must say what decides it in the log: `{line}`."))
     failures = list_items(modes)
     if not failures:
-        diag.append(("candidate-failure-mode-without-proof", "`**Modos de falha:**` needs at least one item."))
+        diag.append(("candidate-failure-mode-without-proof", "`**Failure modes:**` needs at least one item."))
     for i, f in enumerate(failures, 1):
         if PROOF not in f:
             diag.append(("candidate-failure-mode-without-proof", f"Failure mode {i} must end with `{PROOF} ...`."))
     if not list_items(limits):
-        diag.append(("candidate-limits-empty", "`## Limites` needs at least one item (a `Fora de escopo` will do)."))
+        diag.append(("candidate-limits-empty", "`## Limits` needs at least one item (an `Out of scope` will do)."))
     return diag
 
 
@@ -277,19 +278,19 @@ def validate_text(text: str, folder_name: str | None = None, candidate: bool = F
             try:
                 read_layer(meta["layer"])
             except ValueError as e:
-                diag.append(("camada-invalid", str(e)))
+                diag.append(("layer-invalid", str(e)))
         elif "layer" not in meta and meta.get("catalog") == "bep-v1":
-            diag.append(("camada-required", "`metadata.layer` (principle | flow | section=layer, ...) is required in "
-                                            "the BEP catalog."))
+            diag.append(("layer-required", "`metadata.layer` (principle | flow | section=layer, ...) is required in "
+                                           "the BEP catalog."))
         if "untriggered_rungs" in meta and not (candidate and is_open(meta["untriggered_rungs"])):
             try:
                 read_rungs(meta["untriggered_rungs"])
             except ValueError as e:
-                diag.append(("degraus-invalid", str(e)))
+                diag.append(("rungs-invalid", str(e)))
     if not candidate and re.search(r"(?m)^[ ]{0,3}" + re.escape(DRAFT_ONLY_SECTION) + r"[ \t]*$", m.group(2)):
-        # crítica da fase 7: as formas são paráfrases de conversas reais; o behavior promovido não as leva
-        diag.append(("formas-outside-draft", f"`{DRAFT_ONLY_SECTION}` belongs only to a discovery draft "
-                                             "(`--candidate`); remove it before the behavior enters the catalog."))
+        # crítica da fase 7: as variações são paráfrases de conversas reais; o behavior promovido não as leva
+        diag.append(("variations-outside-draft", f"`{DRAFT_ONLY_SECTION}` belongs only to a discovery draft "
+                                                 "(`--candidate`); remove it before the behavior enters the catalog."))
     if candidate:
         outside = set(data) - set(CANDIDATE_KEYS)
         if outside:  # a chave desconhecida não volta na mensagem: pode trazer um dado

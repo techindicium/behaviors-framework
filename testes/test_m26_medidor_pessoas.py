@@ -87,10 +87,10 @@ class Gabarito(unittest.TestCase):
                 self.assertIn(c["na_reason"], jp.JUDGE_NA_REASONS, c["case"])
 
     def test_o_sistema_com_nome_de_pessoa_vira_pessoa_n(self):
-        """O caso de borda do `[pessoa-N]` (7a, ponto 1): a máscara troca o nome do sistema, e o esperado é `na`."""
-        c = next(c for c in gabarito()["cases"] if c["case"] == "protege-n2")
+        """O caso de borda do `[person-N]` (7a, ponto 1): a máscara troca o nome do sistema, e o esperado é `na`."""
+        c = next(c for c in gabarito()["cases"] if c["case"] == "protects-sensitive-data-n2")
         self.assertEqual(c["expected"], "na")
-        self.assertIn("[pessoa-", (GABARITO / c["file"]).read_bytes().decode("utf-8"))
+        self.assertIn("[person-", (GABARITO / c["file"]).read_bytes().decode("utf-8"))
 
 
 # ------------------------------------------------------------------------------------------------ a medição
@@ -166,12 +166,12 @@ class Consumo(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
     def test_dedup_pelo_id_o_maior_e_os_cinco_componentes(self):
-        transcricao(self.tmp / "agent-a.jsonl", "/x/people-1/aponta-t1")
+        transcricao(self.tmp / "agent-a.jsonl", "/x/people-1/points-out-the-error-t1")
         l = mp.read_transcript(self.tmp / "agent-a.jsonl")
         self.assertEqual([l[k] for k in mp.COMPONENTS], [31, 171, 7000, 5300, 100])
         self.assertEqual((l["responses"], l["seconds"]), (3, 90.0))
         self.assertEqual((l["reading"], l["dimension"], l["config"], l["case"]),
-                         ("first", "all", "people-1", "aponta-t1"))
+                         ("first", "all", "people-1", "points-out-the-error-t1"))
 
     def test_o_texto_depois_do_pedido_fica_fora_da_pasta(self):
         """O workflow da rodada 1 pôs uma instrução depois do ponto final, na mesma linha; o caminho tem ponto e
@@ -197,8 +197,8 @@ class Consumo(unittest.TestCase):
         self.assertIsNone(mp.read_transcript(self.tmp / "agent-c.jsonl"))
 
     def test_custo_pela_tabela_com_a_data(self):
-        transcricao(self.tmp / "agent-a.jsonl", "/x/people-1/aponta-t1")
-        transcricao(self.tmp / "agent-c.jsonl", "/x/people-1/aponta-t1", leitura="Segunda leitura")
+        transcricao(self.tmp / "agent-a.jsonl", "/x/people-1/points-out-the-error-t1")
+        transcricao(self.tmp / "agent-c.jsonl", "/x/people-1/points-out-the-error-t1", leitura="Segunda leitura")
         (self.tmp / "agent-d.jsonl").write_bytes(b'{"type":"user","message":{"content":"outra coisa"}}\n')
         linhas = mp.consumption(self.tmp, PRECOS)
         self.assertEqual(len(linhas), 2)
@@ -376,7 +376,7 @@ class Rodar(unittest.TestCase):
         self.assertEqual((codigo, tela), (0, ["conversas: 1", "dossies: 1"]))
         dossies = (self.saida / rodar.DOSSIERS_FILE).read_bytes().decode("utf-8").splitlines()
         self.assertEqual([l.split("\t")[0] for l in dossies], [jp.ALL])
-        tela = self.julgar_ate_consolidar({"pessoa-aponta-o-erro": "true"})
+        tela = self.julgar_ate_consolidar({"person-points-out-the-error": "true"})
         self.assertIn("consolidated: 1", tela)
         arq = self.tmp / "consolidado.jsonl"
         codigo, tela = self.cli("export", "--output", str(self.saida), "--salt", str(self.tmp / "sal.txt"),
@@ -421,7 +421,7 @@ class Rodar(unittest.TestCase):
         self.cli("prepare", "--conversations", str(self.conversas), "--output", str(self.saida), "--judges", "1")
         P = self.saida / self.cid
         for d in jp._read_json(P / jp.CONTEXT_FILE)["dossiers"]:
-            julgar(P, d, vereditos={"pessoa-aponta-o-erro": "false"})
+            julgar(P, d, vereditos={"person-points-out-the-error": "false"})
         # C2 (3e-r2): sem `false`, a conversa só vai à segunda leitura se cair na amostra de 1 em 3; aqui, cai
         with mock.patch.object(jp, "conversation_in_sample", return_value=True):
             codigo, tela = self.cli("consolidate", "--output", str(self.saida), "--no-second-reading",
@@ -466,7 +466,7 @@ class Rodar(unittest.TestCase):
         self.assertGreaterEqual(w["tokens"], w["subagents"] * mp.FIXED_BY_TYPE["workflow"])
         codigo, tela = self.cli("measure", "--estimate", "--agent-type", "explore", "--output", str(self.saida))
         self.assertEqual(int(tela[1].split(": ")[1].split(" ")[0]), mp.estimate(
-            [self.saida], rodar.HERE / "juiz-pessoas.md", agent_type="explore")["tokens"])
+            [self.saida], rodar.HERE / "people-judge.md", agent_type="explore")["tokens"])
         with self.assertRaises(ValueError):
             mp.estimate([self.saida], agent_type="outro")
 
@@ -547,12 +547,12 @@ class Rodar(unittest.TestCase):
                                 "--usage", str(consumo), "--map-file", str(mapa), "--result", str(res))
         self.assertEqual(codigo, 0)
         self.assertEqual(tela[0], "casos: 60 (prova: 20); rodadas: 1; marca: 1 rodada")
-        self.assertTrue(any(l.startswith("pessoa-aponta-o-erro|people-1: 6/6 (prova 2/2; false errado 0,")
+        self.assertTrue(any(l.startswith("person-points-out-the-error|people-1: 6/6 (prova 2/2; false errado 0,")
                             and l.endswith("medido provisório (1 rodada, gabarito não validado)") for l in tela))
-        self.assertEqual(jp._read_json(res)["cases_run"]["pessoa-aponta-o-erro|people-4"], 6)
+        self.assertEqual(jp._read_json(res)["cases_run"]["person-points-out-the-error|people-4"], 6)
         _, cortados = self.cli("measure", "--score", "--output", str(r4), "--output", str(r1), "--map-file", str(mapa),
-                               "--left-out-for-cost", "aponta-f2,confere-t2")
-        self.assertEqual(cortados[1], "fora da rodada por custo: aponta-f2, confere-t2")
+                               "--left-out-for-cost", "points-out-the-error-f2,checks-before-using-t2")
+        self.assertEqual(cortados[1], "fora da rodada por custo: checks-before-using-t2, points-out-the-error-f2")
         self.assertEqual(tela[-1], "recomendação (o dono do produto escolhe): 1 juiz(es); não-inferior, e não custa nem "
                                    "espera mais")
         self.assertEqual(jp._read_json(res)["recommendation"]["judges"], 1)

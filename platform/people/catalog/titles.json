@@ -1,15 +1,15 @@
 {
- "schema": "titles/1",
+ "schema": "titles/2",
  "titles": {
-  "pessoa-aponta-o-erro": "Flags when the AI gets it wrong",
-  "pessoa-confere-antes-de-usar": "Checks numbers and facts before using them",
-  "pessoa-descreve-o-pedido": "Explains clearly what they want",
-  "pessoa-divide-e-acompanha-o-delegado": "Follows long tasks step by step",
-  "pessoa-orienta-a-correcao": "Says what to change when it's not right",
-  "pessoa-pede-o-porque-quando-quer-aprender": "Uses AI to learn, not just to get the answer",
-  "pessoa-protege-dado-sensivel": "Doesn't expose sensitive data",
-  "pessoa-reaproveita-o-que-repete": "Reuses what already worked",
-  "pessoa-testa-o-que-vai-reusar": "Tests formulas and automations before adopting them",
-  "pessoa-ve-antes-de-mandar-agir": "Reviews before the AI sends or changes anything"
+  "person-asks-why-to-learn": {"en": "Uses AI to learn, not just to get the answer", "pt": "Usa a IA para aprender, não só para ter a resposta"},
+  "person-checks-before-using": {"en": "Checks numbers and facts before using them", "pt": "Confere números e fatos antes de usar"},
+  "person-describes-the-request": {"en": "Explains clearly what they want", "pt": "Explica bem o que quer"},
+  "person-guides-the-fix": {"en": "Says what to change when it's not right", "pt": "Diz o que mudar quando não ficou bom"},
+  "person-points-out-the-error": {"en": "Flags when the AI gets it wrong", "pt": "Avisa quando a IA erra"},
+  "person-protects-sensitive-data": {"en": "Doesn't expose sensitive data", "pt": "Não expõe dados sensíveis"},
+  "person-reuses-what-repeats": {"en": "Reuses what already worked", "pt": "Reaproveita o que já funcionou"},
+  "person-reviews-before-ai-acts": {"en": "Reviews before the AI sends or changes anything", "pt": "Revisa antes de a IA enviar ou alterar algo"},
+  "person-splits-and-tracks-delegated-work": {"en": "Follows long tasks step by step", "pt": "Acompanha tarefas longas por etapas"},
+  "person-tests-before-reuse": {"en": "Tests formulas and automations before adopting them", "pt": "Testa fórmulas e automações antes de adotar"}
  }
 }

@@ -57,13 +57,13 @@ def conversa_mascarada() -> list[dict]:
 
 
 def clausula_de(comp: dict) -> str:
-    return jp._clause_blocks(catalogo.citable_text(comp))["modos-de-falha"][0][:50]
+    return jp._clause_blocks(catalogo.citable_text(comp))["failure-modes"][0][:50]
 
 
 def ler_pedido(pedido: str) -> tuple[dict, dict[str, dict]]:
     """(o dossiê, {ref: evento}) do pedido inline, como o modelo o leria."""
-    cabeca, eventos = pedido.split("## O arquivo de eventos (eventos.jsonl), uma linha por evento, na ordem\n\n", 1)
-    dossie = json.loads(cabeca.split("## O dossiê\n\n", 1)[1])
+    cabeca, eventos = pedido.split("## The events file (eventos.jsonl), one line per event, in order\n\n", 1)
+    dossie = json.loads(cabeca.split("## The dossier\n\n", 1)[1])
     por_ref = {}
     for l in eventos.split("\n\n" + modelo_mod.SECOND_ROUND_NOTE)[0].splitlines():
         if l.strip():
@@ -75,7 +75,7 @@ def ler_pedido(pedido: str) -> tuple[dict, dict[str, dict]]:
 class Transporte:
     """O serviço dublê: responde pelo `modo`, guarda o que recebeu, e o uso é fixo por chamada."""
 
-    def __init__(self, modo: str = "certo", falso: str | None = "pessoa-aponta-o-erro"):
+    def __init__(self, modo: str = "certo", falso: str | None = "person-points-out-the-error"):
         self.modo, self.falso = modo, falso
         self.pedidos, self.esquemas, self.credenciais = [], [], []
 
@@ -199,7 +199,7 @@ class JulgarConversa(Base):
         self.assertTrue(all(c == TOKEN for c in t.credenciais))
         res = jp._read_json(self.P / jp.RESULT_FILE)
         self.assertTrue(res["complete"])
-        [o] = [o for o in res["occurrences"] if o["behavior"] == "pessoa-aponta-o-erro"]
+        [o] = [o for o in res["occurrences"] if o["behavior"] == "person-points-out-the-error"]
         self.assertEqual((o["verdict"], o["ref"], o["confirmed"]), ("false", ATO, True))
         self.assertFalse((self.P / mj.UNFINISHED_MARK).exists())
         self.sem_token(r, self.saida.getvalue())
@@ -210,7 +210,7 @@ class JulgarConversa(Base):
         self.assertEqual(linhas[0]["type"], "conversation")
         self.assertEqual(linhas[0]["conversation_id"], CID)
         self.assertEqual(contrato.validate_consolidated(linhas), [])
-        [o] = [l for l in linhas if l.get("behavior") == "pessoa-aponta-o-erro"]
+        [o] = [l for l in linhas if l.get("behavior") == "person-points-out-the-error"]
         self.assertEqual(o["rationale"], "A pessoa seguiu sem conferir o total.")
         self.assertTrue(o["evidence"])
 
@@ -235,7 +235,7 @@ class JulgarConversa(Base):
         self.assertEqual(r["status"], "rejected")
         self.assertFalse(list(self.P.rglob(jp.JUDGMENT_FILE)))
         nota = t.pedidos[1].split(modelo_mod.SECOND_ROUND_NOTE, 1)[1]
-        self.assertIn("(linha 1 do eventos.jsonl)", nota, "o erro diz onde")
+        self.assertIn("(line 1 of eventos.jsonl)", nota, "o erro diz onde")
         self.assertNotIn("frase que não existe", nota, "o erro nunca traz o trecho")
 
     def test_a_citacao_corrigida_na_segunda_volta_passa(self):

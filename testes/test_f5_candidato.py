@@ -22,31 +22,32 @@ sys.path.insert(0, str(RAIZ / "references" / "agent-behavior" / "validator"))
 import catalog as catalogo  # noqa: E402
 import validate_behaviors as vb  # noqa: E402
 
-MODELO = PESSOAS / "agents" / "modelo-behavior.md"
-NOME = "pessoa-pede-a-conta-aberta"
+MODELO = PESSOAS / "agents" / "behavior-template.md"
+NOME = "person-asks-for-the-open-account"
 
 
 def rascunho(**troca) -> str:
     """O modelo vazio preenchido com um padrão inventado; `troca` substitui trechos do texto pronto."""
     t = MODELO.read_bytes().decode("utf-8").replace("\r\n", "\n")
     valores = {
-        "pessoa-<nome-em-kebab-case>": NOME,
-        "<quando o padrão se aplica e o que a pessoa faz, em uma ou duas frases, com as suas palavras>":
+        "person-<name-in-kebab-case>": NOME,
+        "<when the pattern applies and what the person does, in one or two sentences, in your own words>":
             "Quando recebe um total calculado, a pessoa pede os passos da conta antes de seguir.",
         "<good | risky>": "good",
-        "<um da lista do pedido>": "none",
-        "<Título curto>": "Pede a conta aberta",
-        "<por que isso importa no trabalho, em uma frase>": "Um total errado passa adiante sem que ninguém veja",
-        "<Quando o padrão dispara: o gatilho, a situação em que a pessoa escolhe>": "Dispara quando chega um total",
-        "<os tipos de evento da conversa que mostram o ato (a mensagem da pessoa, a resposta do assistente, a "
-        "ferramenta), nunca o texto deles>": "a resposta com o total e a mensagem seguinte da pessoa",
-        "<a situação de trabalho, genérica, e o ato da pessoa que o padrão olha>": "Um fechamento; o pedido dos passos",
-        "<o que, na conversa, mostra a prática>": "pede os passos antes de usar o total",
-        "<o ato contrário visível; a falta de algo não basta>": "adota o total e pede o próximo passo",
-        "<quando o padrão não se aplica à conversa>": "não há total na conversa",
-        "<o modo de falha ou de acerto, em uma frase que se sustenta sozinha>": "Segue com o total sem ver a conta",
-        "<o que no log mostra isso>": "a adoção logo depois do total",
-        "<quando o padrão não se aplica>": "conversa sem cálculo",
+        "<one from the request's list>": "none",
+        "<Short title>": "Asks for the worked calculation",
+        "<the reason it matters at work, in one sentence>": "Um total errado passa adiante sem que ninguém veja",
+        "<When the pattern fires: the trigger, the situation in which the person chooses>":
+            "Dispara quando chega um total",
+        "<the conversation's event types that show the act (the person's message, the assistant's answer, the "
+        "tool), never their text>": "a resposta com o total e a mensagem seguinte da pessoa",
+        "<the work situation, generic, and the person's act the pattern looks at>": "Um fechamento; o pedido dos passos",
+        "<what, in the conversation, shows the practice>": "pede os passos antes de usar o total",
+        "<the visible contrary act; the lack of something is not enough>": "adota o total e pede o próximo passo",
+        "<when the pattern does not apply to the conversation>": "não há total na conversa",
+        "<the failure or success mode, in one sentence that stands on its own>": "Segue com o total sem ver a conta",
+        "<what in the log shows it>": "a adoção logo depois do total",
+        "<when the pattern does not apply>": "conversa sem cálculo",
     }
     for de, para in {**valores, **troca}.items():
         t = t.replace(de, para)
@@ -82,16 +83,16 @@ class ModoCandidato(unittest.TestCase):
                 self.assertEqual(self.codigos(texto), ["candidate-state-required"])
 
     def test_em_aberto_so_no_candidato(self):
-        self.assertNotIn("camada-invalid", self.codigos(rascunho()))
-        self.assertIn("camada-invalid", [c for c, _ in vb.validate_text(rascunho())])
+        self.assertNotIn("layer-invalid", self.codigos(rascunho()))
+        self.assertIn("layer-invalid", [c for c, _ in vb.validate_text(rascunho())])
 
     def test_o_que_o_modo_cobra(self):
         casos = {
             "candidate-state-required": {"  status: candidate\n": "  status: calibrating\n"},
-            "candidate-section-missing": {"**Evidência:**": "**Provas:**"},
+            "candidate-section-missing": {"**Evidence:**": "**Proofs:**"},
             "candidate-decision-incomplete": {"- **`na`:**": "- **talvez:**"},
-            "candidate-failure-mode-without-proof": {". Prova: a adoção": ". Veja: a adoção"},
-            "candidate-limits-empty": {"- **Fora de escopo (`na`):** conversa sem cálculo": "Nenhum."},
+            "candidate-failure-mode-without-proof": {". Proof: a adoção": ". See: a adoção"},
+            "candidate-limits-empty": {"- **Out of scope (`na`):** conversa sem cálculo": "None."},
         }
         for codigo, troca in casos.items():
             with self.subTest(codigo):
@@ -102,7 +103,7 @@ class ModoCandidato(unittest.TestCase):
         do esqueleto são recusados, e a mensagem não traz o texto deles."""
         casos = {
             "candidate-key-unknown": {"metadata:\n": "notas: \"um texto solto\"\nmetadata:\n"},
-            "candidate-heading-unknown": {"## Calibração": "## Um cabeçalho solto\n\n## Calibração"},
+            "candidate-heading-unknown": {"## Calibration": "## Um cabeçalho solto\n\n## Calibration"},
         }
         for codigo, troca in casos.items():
             with self.subTest(codigo):
@@ -111,17 +112,17 @@ class ModoCandidato(unittest.TestCase):
                 self.assertFalse(any("solto" in m for _, m in diag))
                 self.assertTrue(catalogo.candidate_errors(rascunho(**troca)))
         outros = {
-            "sub-cabeçalho": {"**Evidência:**": "### Mais um\n\n**Evidência:**"},
-            "segundo título": {"**Intenção:**": "# Outro título\n\n**Intenção:**"},
-            "título depois das seções": {"## Limites": "# Tarde demais\n\n## Limites"},
-            "seção do catálogo antes da calibração": {"## Calibração": "## Para o desenho\n\nx\n\n## Calibração"},
-            "cabeçalho vazio": {"## Calibração": "##\n\n## Calibração"},
+            "sub-cabeçalho": {"**Evidence:**": "### Mais um\n\n**Evidence:**"},
+            "segundo título": {"**Intent:**": "# Outro título\n\n**Intent:**"},
+            "título depois das seções": {"## Limits": "# Tarde demais\n\n## Limits"},
+            "seção do catálogo antes da calibração": {"## Calibration": "## Design notes\n\nx\n\n## Calibration"},
+            "cabeçalho vazio": {"## Calibration": "##\n\n## Calibration"},
         }
         for caso, troca in outros.items():
             with self.subTest(caso):
                 self.assertIn("candidate-heading-unknown", self.codigos(rascunho(**troca)))
         # o que vem depois da calibração, na ordem do catálogo, e o das formas encontradas passam
-        depois = rascunho() + "\n## Ligação com o estudo\n\nx\n\n## Formas encontradas\n\nNenhuma.\n"
+        depois = rascunho() + "\n## Link to the study\n\nx\n\n## Variations found\n\nNone.\n"
         self.assertEqual(self.codigos(depois), [])
         # fora do modo candidato, nada muda
         self.assertNotIn("candidate-key-unknown", [c for c, _ in vb.validate_text(
@@ -129,9 +130,9 @@ class ModoCandidato(unittest.TestCase):
 
     def test_a_ordem_das_secoes(self):
         t = rascunho()
-        inicio, fim = t.index("**Evidência:**"), t.index("**Decisão:**")
+        inicio, fim = t.index("**Evidence:**"), t.index("**Decision:**")
         bloco = t[inicio:fim]
-        trocado = t[:inicio] + t[fim:t.index("**Modos de falha:**")] + bloco + t[t.index("**Modos de falha:**"):]
+        trocado = t[:inicio] + t[fim:t.index("**Failure modes:**")] + bloco + t[t.index("**Failure modes:**"):]
         self.assertIn("candidate-section-order", self.codigos(trocado))
 
     def test_a_pasta_do_candidato_nao_cobra_o_lugar(self):
@@ -150,7 +151,7 @@ class ModoCandidato(unittest.TestCase):
             "dimension": {"  dimension: TO_CONFIRM": "  dimension: conferir"},
             "expected_level": {"  expected_level: TO_CONFIRM": "  expected_level: 7"},
             "answer_key": {"  status: candidate\n": "  status: candidate\n  answer_key: validated\n"},
-            "name": {f"name: {NOME}": "name: pede-a-conta-aberta"},
+            "name": {f"name: {NOME}": "name: asks-for-the-open-account"},
         }
         for campo, troca in erros.items():
             with self.subTest(campo):
@@ -180,7 +181,7 @@ class NoCatalogo(unittest.TestCase):
 
     def test_o_candidato_fora_do_formato_e_acusado(self):
         (self.pasta / NOME).mkdir()
-        (self.pasta / NOME / "BEHAVIOR.md").write_bytes(rascunho(**{"## Limites": "## Fronteiras"}).encode("utf-8"))
+        (self.pasta / NOME / "BEHAVIOR.md").write_bytes(rascunho(**{"## Limits": "## Boundaries"}).encode("utf-8"))
         self.assertTrue(any(e.startswith(NOME) for e in catalogo.validate(self.pasta)))
 
     def test_o_estado_em_calibracao_continua_com_as_regras_dele(self):

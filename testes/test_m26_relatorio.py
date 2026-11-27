@@ -24,7 +24,7 @@ CONVERSA = RAIZ / "testes" / "fixtures" / "pessoas" / "conversa1-projeto.jsonl"
 NOMES = RAIZ / "testes" / "fixtures" / "pessoas" / "nomes.json"
 SAL = b"sal-de-teste-do-relatorio"
 EM = "2026-10-30"
-D, C, P = "pessoa-descreve-o-pedido", "pessoa-confere-antes-de-usar", "pessoa-protege-dado-sensivel"
+D, C, P = "person-describes-the-request", "person-checks-before-using", "person-protects-sensitive-data"
 FRACASSO = "falh"
 
 
@@ -42,7 +42,7 @@ def consolidado() -> list[dict]:
                 "source_type": "ready_conversation", "adapter": "file", "bep_context": "yes", "rung": 2,
                 "events": len(evs), "triggered_dimensions": ["describe", "verify"],
                 "judged_at": "2026-10-05T18:00:00Z", "day": "2026-10-05", "catalog_version": "0" * 12,
-                "judge_version": "sintetico-1", "judges": 4, "status": "judged"}
+                "judge_version": "synthetic-1", "judges": 4, "status": "judged"}
 
     def oc(behavior, dimensao, n, veredito, ref, **k):
         return {**base, "type": "occurrence", "behavior": behavior, "dimension": dimensao, "n": n,
@@ -50,11 +50,11 @@ def consolidado() -> list[dict]:
                 "ref": ref, "step": k.get("etapa"), "guided": k.get("conduzida", False),
                 "confirmed": k.get("confirmada", True)}
     return [conversa,
-            oc(D, "describe", 1, "false", evs[0]["id"], clausula_id="modos-de-falha:1"),
+            oc(D, "describe", 1, "false", evs[0]["id"], clausula_id="failure-modes:1"),
             oc(D, "describe", 2, "true", evs[2]["id"], etapa=2, conduzida=True),
             oc(C, "verify", 1, "true", evs[4]["id"]),
             oc(C, "verify", 2, "na", evs[5]["id"], motivo_na="no_trigger"),
-            oc(P, "delegate", 1, "false", evs[1]["id"], clausula_id="modos-de-falha:1", confirmada=False)]
+            oc(P, "delegate", 1, "false", evs[1]["id"], clausula_id="failure-modes:1", confirmada=False)]
 
 
 def com_medido(nao_validado: bool) -> list[dict]:
@@ -106,10 +106,10 @@ class SemTrecho(unittest.TestCase):
 
     def test_a_clausula_vem_do_catalogo(self):
         comp = next(c for c in catalogo.load() if c["name"] == D)
-        texto = relatorio.clause(comp, "modos-de-falha:1")
-        self.assertTrue(texto.startswith("Pedir um trabalho novo"))
-        self.assertNotIn("Prova:", texto)
-        self.assertIsNone(relatorio.clause(comp, "modos-de-falha:9"))
+        texto = relatorio.clause(comp, "failure-modes:1")
+        self.assertTrue(texto.startswith("Asking for new work"))
+        self.assertNotIn("Proof:", texto)
+        self.assertIsNone(relatorio.clause(comp, "failure-modes:9"))
         self.assertIsNone(relatorio.clause(comp, "nao-existe:1"))
         self.assertIn(f"(o ponto do catálogo: {texto.rstrip('.')})",
                       relatorio.conversation_report(consolidado(), catalogo.load(), 1))
@@ -122,11 +122,11 @@ class SemTrecho(unittest.TestCase):
     def test_clausula_nao_achada_vira_o_ponto_do_catalogo(self):
         """C6 da 7a: sem a cláusula, a pessoa lê "o ponto N do catálogo", nunca o `clausula_id` cru."""
         linhas = consolidado()
-        linhas[1]["clause_id"] = "modos-de-falha:9"
+        linhas[1]["clause_id"] = "failure-modes:9"
         texto = relatorio.conversation_report(linhas, catalogo.load(), 1)
         self.assertIn("(o ponto 9 do catálogo)", texto)
         cat = catalogo.load()
-        pr = [{**l, "clause_id": "modos-de-falha:9"} for l in pratica()]
+        pr = [{**l, "clause_id": "failure-modes:9"} for l in pratica()]
         md = relatorio.portrait_markdown(relatorio.portrait(pr, cat, EM), cat)
         self.assertIn("o ponto 9 do catálogo", md)
         for t in (texto, md):
@@ -152,7 +152,7 @@ class Retrato(unittest.TestCase):
         self.assertEqual((por[C]["practiced"], por[C]["missed"], por[C]["rate"]), (1, 0, 1.0))
         self.assertEqual((por[D]["practiced"], por[D]["missed"], por[D]["guided"]), (0, 1, 1))
         self.assertNotIn("rate", por[D])
-        self.assertEqual(por[D]["misses"][0]["clause_id"], "modos-de-falha:1")
+        self.assertEqual(por[D]["misses"][0]["clause_id"], "failure-modes:1")
         self.assertEqual(por[P]["missed"], 0)  # a não confirmada não entra
         self.assertEqual(set(r["dimensions"]), {"verify"})
 

@@ -105,11 +105,11 @@ def candidates(root: Path | None, from_folders: list[Path], excluded: set[str]) 
     return found
 
 
-PERSON_N = re.compile(r"\[pessoa-(\d+)\]")
+PERSON_N = re.compile(r"\[person-(\d+)\]")
 
 
 def mask_numbers(before: list[dict], after: list[dict], names: list[str]) -> dict[str, int]:
-    """R5-2 of 7a, numbers only: how many `[pessoa-N]` came out (and how many distinct N) and how many distinct names
+    """R5-2 of 7a, numbers only: how many `[person-N]` came out (and how many distinct N) and how many distinct names
     from the local list were in the conversation before the mask. A high ratio of N per list name is noise for the
     judge."""
     marks = PERSON_N.findall(json.dumps(after, ensure_ascii=False))
@@ -225,7 +225,7 @@ def neutral_answer_key(conversations: Path, salt: bytes, map_file: Path) -> int:
         name = contract._hmac(CASE_DOMAIN, c["case"], salt)[:12]
         rows = contract.read_jsonl(mp.ANSWER_KEY / c["file"])
         rows[0]["key"]["claude_session"] = f"answer-key-{name}"
-        # the case id is also in the fictitious ids (the subagents' `agent_id`, `ag-divide-t1-03`): it becomes the name
+        # the case id is also in the fictitious ids (the subagents' `agent_id`, `ag-splits-and-tracks-delegated-work-t1-03`): it becomes the name
         rows = [json.loads(json.dumps(l, ensure_ascii=False).replace(c["case"], name)) for l in rows]
         raw_text = json.dumps(rows, ensure_ascii=False)
         if c["case"] in raw_text or ID_SUFFIX.search(raw_text):
@@ -421,7 +421,7 @@ def main(argv: list[str] | None = None) -> int:
         for reason in sorted(count):
             print(f"{reason}: {count[reason]}")
         for i, n in enumerate(numbers, 1):  # R5-2: numbers only, without the conversation name
-            print(f"conversa {i}: [pessoa-N] {n['pessoa_n']} ({n['pessoa_n_distintos']} distintos); "
+            print(f"conversa {i}: [person-N] {n['pessoa_n']} ({n['pessoa_n_distintos']} distintos); "
                   f"nomes da lista achados {n['nomes_da_lista']}")
         for i, p in enumerate(stops, 1):  # decision (c): counts only, with no value, position or conversation name
             parts = [f"{category} " + ", ".join(f"{g} {n}" for g, n in groups.items() if n)
@@ -448,7 +448,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"relatorios: {reports(a.consolidated, a.folder)}")
         return 0
     if a.estimate:
-        r = mp.estimate(a.output, HERE / "juiz-pessoas.md", a.first_only, a.agent_type, a.product_per_agent)
+        r = mp.estimate(a.output, HERE / jp.PROMPT_FILE, a.first_only, a.agent_type, a.product_per_agent)
         print(f"subagentes, {'só a primeira leitura' if a.first_only else 'no pior caso'}: {r['subagents']}")
         print(f"tokens da rodada: {r['tokens']} (teto {mp.TOKEN_CAP})")
         print(f"tokens em 3 rodadas: {r['tokens_3_runs']}")

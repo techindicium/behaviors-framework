@@ -16,7 +16,7 @@ Guidance for Claude Code in this repository.
 - **The model never writes a number** in a table; numbers come from code.
 - **Minimum group for company-level numbers: 3** (an Installation may raise it, never lower it).
 - **Both English and Portuguese conversations** must work; the mask recognizes both.
-- **Git:** never rewrite history; `main` only by PR, merged by the product owner (the adev merge-guard blocks agents; do not bypass it). Commit messages start with `construtora frame: `. Pause mid-work only with a green commit, or a marked stash restored by SHA, never `pop`.
+- **Git:** never rewrite history; `main` only by PR, merged by the product owner (the adev merge-guard blocks agents; do not bypass it). Commit messages start with `construtora frame: `, then say in English what changed in the code, for someone reading the file history (no work-process talk: no stage, layer or workflow names). One commit per finished piece of work; squash local checkpoint commits before pushing. Pause mid-work only with a green commit, or a marked stash restored by SHA, never `pop`.
 - **Bash:** one command per call, no `&&` or `;` (pipes are fine).
 
 ## Commands (from the repo root, or with absolute paths)
@@ -29,10 +29,6 @@ python -I meter/answer_keys/people-v1/generate.py --check     # answer key uncha
 python -I platform/people/catalog.py                          # catalog validator
 python -I dashboard/build.py verify                           # dashboard queries
 ```
-
-## Translation in progress
-
-The repo is being translated to English in stages (branch `traducao-ingles-2`; part 1 is PR #3). Stages 1 and 2 (code names, files, folders) are done. Next: 3 stored values and messages (pt.json + en.json), 4 catalog, prompts and bilingual mask, 5 tests (`testes/`, `ferramentas/` still in Portuguese), 6 `MIGRACAO-BEP.md` for the BEP and the PR. Every stage: workflow, then the full suite, the gold comparison of the job tables, `generate.py --check`, `verify.py verify`, and two adversarial reviewers. Proof tools and state live in `.trabalho/` (gitignored; see `.trabalho/estado.md`).
 
 ## The BEP
 

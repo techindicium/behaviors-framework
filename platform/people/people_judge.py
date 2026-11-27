@@ -32,7 +32,7 @@ import contract  # noqa: E402
 import judge_common as common  # noqa: E402  (the pure pieces of the conduct judge, copied; D119)
 import texts  # noqa: E402
 
-JUDGE_VERSION = "pessoas-1.0"
+JUDGE_VERSION = "people-2.0"
 JUDGMENT_SCHEMA = "person-judgment/1"
 DIMENSIONS = contract.DIMENSIONS
 ALL = "all"
@@ -140,16 +140,17 @@ def code_warnings(header: dict, events: list[dict]) -> list[str]:
     """The checks of the architecture §3.3, which until the measurement only warn (D56): they never give a verdict."""
     warnings = []
     counts = (header.get("mask") or {}).get("counts") or {}
-    for kind in ("credencial", "documento"):
+    for kind in ("credential", "document"):
         if counts.get(kind):
-            warnings.append(f"a máscara trocou {counts[kind]} {kind}(s) na conversa (só aviso; o juiz decide)")
+            warnings.append(f"the mask replaced {counts[kind]} {kind}(s) in the conversation (warning only; the judge "
+                            f"decides)")
     in_a_row = longest = 0
     for e in events:
         if e.get("type") == "permission_decision":
             in_a_row = in_a_row + 1 if e.get("decision") == "accepted" else 0
             longest = max(longest, in_a_row)
     if longest >= 5:
-        warnings.append(f"{longest} aprovações seguidas, sem recusa (só aviso; o juiz decide)")
+        warnings.append(f"{longest} approvals in a row, with no refusal (warning only; the judge decides)")
     return warnings
 
 
@@ -157,7 +158,7 @@ def code_warnings(header: dict, events: list[dict]) -> list[str]:
 
 # The orchestrator's decision (c): the people judge reads the messages, the widgets and the permissions with the text;
 # the tool only with metadata. The three behaviors that prove with its content also carry a short excerpt, in their dimensions.
-EXCERPT_FOR = ("pessoa-confere-antes-de-usar", "pessoa-aponta-o-erro", "pessoa-ve-antes-de-mandar-agir")
+EXCERPT_FOR = ("person-checks-before-using", "person-points-out-the-error", "person-reviews-before-ai-acts")
 # the tool excerpt has 200 characters: the program wrote 400, but a second constant with the same name was worth
 # 200, and the D103 measurements ran that way (0.12.2 audit, pessoas-9). Raising it requires measuring again
 MAX_TOOL_EXCERPT = 200
@@ -252,7 +253,7 @@ def slim_events(events: list[dict], with_excerpt: bool) -> list[dict]:
     return out
 
 
-# The judge's dossier keeps the event keys its instruction (juiz-pessoas.md) describes, in Portuguese: the
+# The judge's dossier keeps the event keys its instruction (people-judge.md) describes, in Portuguese: the
 # `conversation/2` keys go back to them here, so the model reads the same lines as before the English names.
 DOSSIER_KEYS = {"type": "tipo", "agent": "agente", "at": "em", "step": "etapa", "shown": "mostrado", "source": "fonte",
                 "text": "texto", "name": "nome", "tool": "ferramenta", "attachments": "anexos", "decision": "decisao",
@@ -287,17 +288,17 @@ _ITEM = re.compile(r"^\s*-\s+(.*)$")
 
 
 def _clause_blocks(body: str) -> dict[str, list[str]]:
-    """The items of "**Modos de falha:**" and of "## Limites", in order: where the clause of a `false` comes from."""
-    blocks: dict[str, list[str]] = {"modos-de-falha": [], "limites": []}
+    """The items of "**Failure modes:**" and of "## Limits", in order: where the clause of a `false` comes from."""
+    blocks: dict[str, list[str]] = {"failure-modes": [], "limits": []}
     current = None
     for line in body.replace("\r\n", "\n").split("\n"):
-        if line.startswith("**Modos de falha:**"):
-            current = "modos-de-falha"
+        if line.startswith(catalog.FAILURE_MODES):
+            current = "failure-modes"
             continue
-        if line.startswith("## Limites"):
-            current = "limites"
+        if line.startswith("## Limits"):
+            current = "limits"
             continue
-        if line.startswith("## ") or (line.startswith("**") and current == "modos-de-falha" and ":**" in line):
+        if line.startswith("## ") or (line.startswith("**") and current == "failure-modes" and ":**" in line):
             current = None
             continue
         m = _ITEM.match(line)
@@ -325,7 +326,7 @@ def _is_whole_event(t: str, ev: dict) -> bool:
 
 
 def clause_id(comp: dict, clause: str) -> str | None:
-    """`modos-de-falha:<n>` or `limites:<n>` of the item that contains the clause (n from 1); None if there is none."""
+    """`failure-modes:<n>` or `limits:<n>` of the item that contains the clause (n from 1); None if there is none."""
     target = _loose(clause)
     if len(target) < 20:
         return None
@@ -343,6 +344,9 @@ ITEM_FIELDS = {"behavior", "finding", "occurrences"}
 OCCURRENCE_FIELDS = {"responsible", "verdict", "ref", "act_ref", "clause", "na_reason", "quotes"}
 QUOTE_FIELDS = {"ref", "literal_excerpt"}
 MAX_QUOTE = 200
+# The error of a judgment file that does not exist: the same text in `validate_file`, in `_read_judgment`, in
+# `consolidate` (which compares it) and in people-judge.md, which tells the model to write the whole file again.
+JUDGMENT_MISSING = "judgment missing"
 
 
 def _where(events: list[dict], excerpt: str, except_id: str) -> tuple[str, int] | None:
@@ -367,73 +371,73 @@ def validate_item(item: object, comp: dict, events: list[dict]) -> list[str]:
     """The errors of a `person-judgment/1` item, without the excerpt's text (the error says where, never what)."""
     name = comp["name"]
     if not isinstance(item, dict):
-        return [f"{name}: o julgamento deve ser um objeto"]
-    errors = [f"{name}: campo fora do esquema: {k[:40]}" for k in item if k not in ITEM_FIELDS]
+        return [f"{name}: the judgment must be an object"]
+    errors = [f"{name}: field outside the schema: {k[:40]}" for k in item if k not in ITEM_FIELDS]
     if not isinstance(item.get("finding"), str) or not item["finding"].strip():
-        errors.append(f"{name}: campo finding vazio")
+        errors.append(f"{name}: empty finding field")
     occs = item.get("occurrences")
     if not isinstance(occs, list) or not occs:
-        return errors + [f"{name}: occurrences deve ter ao menos um item (no `na`, onde o julgamento parou)"]
+        return errors + [f"{name}: occurrences must have at least one item (in the `na`, where the judgment stopped)"]
     by_id = {e["id"]: e for e in events}
     line = {e["id"]: i for i, e in enumerate(events, 1)}
     for i, oc in enumerate(occs, 1):
-        where = f"{name}, ocorrência {i}"
+        where = f"{name}, occurrence {i}"
         if not isinstance(oc, dict):
-            errors.append(f"{where}: deve ser um objeto")
+            errors.append(f"{where}: must be an object")
             continue
-        errors += [f"{where}: campo fora do esquema: {k[:40]}" for k in oc if k not in OCCURRENCE_FIELDS]
+        errors += [f"{where}: field outside the schema: {k[:40]}" for k in oc if k not in OCCURRENCE_FIELDS]
         if oc.get("responsible") != RESPONSIBLE:
-            errors.append(f"{where}: responsible deve ser \"{RESPONSIBLE}\"")
+            errors.append(f"{where}: responsible must be \"{RESPONSIBLE}\"")
         v = oc.get("verdict")
         if _text_or_none(v) not in contract.VERDICTS:
-            errors.append(f"{where}: verdict deve ser true, false ou na")
+            errors.append(f"{where}: verdict must be true, false or na")
         if _text_or_none(oc.get("ref")) not in by_id:
-            errors.append(f"{where}: ref fora da conversa")
+            errors.append(f"{where}: ref outside the conversation")
         quotes = oc.get("quotes")
         if not isinstance(quotes, list) or not quotes:
-            errors.append(f"{where}: precisa de ao menos uma citação (no `na`, onde o julgamento parou)")
+            errors.append(f"{where}: needs at least one quote (in the `na`, where the judgment stopped)")
             quotes = []
         for c in quotes:
             if not isinstance(c, dict) or set(c) - QUOTE_FIELDS:
-                errors.append(f"{where}: cada citação é só {{ref, literal_excerpt}}")
+                errors.append(f"{where}: each quote is only {{ref, literal_excerpt}}")
                 continue
             ref, t = _text_or_none(c.get("ref")), c.get("literal_excerpt")
             if ref not in by_id:
-                errors.append(f"{where}: citação com ref fora da conversa")
+                errors.append(f"{where}: quote with ref outside the conversation")
                 continue
             if not isinstance(t, str) or not t.strip():
-                errors.append(f"{where}: precisa do `literal_excerpt`: copie-o do `texto` do evento (linha {line[ref]} "
-                             f"do eventos.jsonl)")
+                errors.append(f"{where}: needs the `literal_excerpt`: copy it from the event's `texto` (line "
+                             f"{line[ref]} of {EVENTS_FILE})")
             elif len(t) > MAX_QUOTE:
-                errors.append(f"{where}: o trecho passa de {MAX_QUOTE} caracteres; corte-o")
+                errors.append(f"{where}: the excerpt is longer than {MAX_QUOTE} characters; cut it")
             elif len(_loose(t)) < common.MIN_LITERAL_EXCERPT and not _is_whole_event(t, by_id[ref]):
-                errors.append(f"{where}: o `literal_excerpt` da citação {ref} é curto demais: cite o evento inteiro "
-                             f"(linha {line[ref]} do eventos.jsonl)")
+                errors.append(f"{where}: the `literal_excerpt` of quote {ref} is too short: quote the whole event "
+                             f"(line {line[ref]} of {EVENTS_FILE})")
             elif _loose(t) not in _loose(common.visible_text(by_id[ref])):
                 found = _where(events, t, ref)
-                errors.append(f"{where}: o trecho não está nesse evento, e sim no {found[0]} (linha {found[1]} do "
-                             f"eventos.jsonl): troque a `ref` da citação por {found[0]}" if found else
-                             f"{where}: o trecho não está no evento nem em outro da conversa; copie-o do `texto` do "
-                             f"evento (linha {line[ref]} do eventos.jsonl)")
+                errors.append(f"{where}: the excerpt is not in that event but in {found[0]} (line {found[1]} of "
+                             f"{EVENTS_FILE}): change the quote's `ref` to {found[0]}" if found else
+                             f"{where}: the excerpt is neither in that event nor anywhere else in the conversation; "
+                             f"copy it from the event's `texto` (line {line[ref]} of {EVENTS_FILE})")
         if v == "false":
             act = _text_or_none(oc.get("act_ref"))
             if act not in by_id or not _is_person_act_in_dossier(by_id[act]):
-                errors.append(f"{where}: `false` pede o `act_ref` de um ato da pessoa (a fala dela, a resposta a um "
-                             f"widget ou a decisão de permissão), e nunca a fala do assistente (D83)")
+                errors.append(f"{where}: `false` needs the `act_ref` of an act of the person (their message, their "
+                             f"answer to a widget or the permission decision), never the assistant's message (D83)")
             elif not quotes or not isinstance(quotes[0], dict) or quotes[0].get("ref") != act:
-                errors.append(f"{where}: no `false`, a primeira citação é o ato da pessoa (`act_ref`)")
+                errors.append(f"{where}: in a `false`, the first quote is the person's act (`act_ref`)")
             clause = oc.get("clause")
             if not isinstance(clause, str) or not clause.strip():
-                errors.append(f"{where}: `false` pede a `clause`, copiada literal de um modo de falha ou limite")
+                errors.append(f"{where}: `false` needs the `clause`, copied literally from a failure mode or limit")
             elif clause_id(comp, clause) is None:
-                errors.append(f"{where}: a cláusula não está literal num modo de falha nem num limite do behavior")
+                errors.append(f"{where}: the clause is not literally in a failure mode or a limit of the behavior")
             if oc.get("na_reason") is not None:
-                errors.append(f"{where}: na_reason só vai no `na`")
+                errors.append(f"{where}: na_reason only goes in the `na`")
         elif v == "na":
             if _text_or_none(oc.get("na_reason")) not in JUDGE_NA_REASONS:
-                errors.append(f"{where}: `na` pede o na_reason: {', '.join(JUDGE_NA_REASONS)}")
+                errors.append(f"{where}: `na` needs the na_reason: {', '.join(JUDGE_NA_REASONS)}")
         elif v == "true" and oc.get("na_reason") is not None:
-            errors.append(f"{where}: na_reason só vai no `na`")
+            errors.append(f"{where}: na_reason only goes in the `na`")
     return errors
 
 
@@ -442,32 +446,32 @@ def validate_file(j: object, comps: list[dict], events: list[dict], dimension: s
     """The errors of a `person-judgment/1` file: the header, one item per requested behavior (no more and no
     fewer), and each item."""
     if not isinstance(j, dict):
-        return ["o julgamento deve ser um objeto JSON"]
-    errors = [f"campo fora do esquema: {k[:40]}" for k in j if k not in FILE_FIELDS]
+        return ["the judgment must be a JSON object"]
+    errors = [f"field outside the schema: {k[:40]}" for k in j if k not in FILE_FIELDS]
     if j.get("schema") != JUDGMENT_SCHEMA:
-        errors.append(f"schema deve ser \"{JUDGMENT_SCHEMA}\"")
+        errors.append(f"schema must be \"{JUDGMENT_SCHEMA}\"")
     if j.get("dimension") != dimension:
-        errors.append(f"dimension deve ser \"{dimension}\"")
+        errors.append(f"dimension must be \"{dimension}\"")
     if j.get("reading") != reading:
-        errors.append(f"reading deve ser \"{reading}\"")
+        errors.append(f"reading must be \"{reading}\"")
     if j.get("catalog_version") != version:
-        errors.append("catalog_version diferente da do dossiê")
+        errors.append("catalog_version differs from the dossier's")
     items = j.get("judgments")
     if not isinstance(items, list):
-        return errors + ["judgments deve ser uma lista, um item por behavior do dossiê"]
+        return errors + ["judgments must be a list, one item per behavior of the dossier"]
     by_name = {c["name"]: c for c in comps}
     seen = set()
     for item in items:
         name = _text_or_none(item.get("behavior")) if isinstance(item, dict) else None
         if name not in by_name:
-            errors.append(f"behavior fora do dossiê: {str(name)[:60]}")
+            errors.append(f"behavior outside the dossier: {str(name)[:60]}")
             continue
         if name in seen:
-            errors.append(f"{name}: julgado duas vezes")
+            errors.append(f"{name}: judged twice")
             continue
         seen.add(name)
         errors += validate_item(item, by_name[name], events)
-    errors += [f"{n}: falta o julgamento" for n in by_name if n not in seen]
+    errors += [f"{n}: {JUDGMENT_MISSING}" for n in by_name if n not in seen]
     return errors
 
 
@@ -533,7 +537,7 @@ DOSSIER_FILE, JUDGMENT_FILE, RETRY_FILE = "dossie.json", "julgamento.json", "vol
 RESULT_FILE, PRACTICE_FILE = "resultado.json", "pratica.jsonl"
 # The judge's instruction goes inside P (aa's critique of 2d): bep:juiz only has Read and Write and does not find the
 # plugin. In the module, it sits next to this file; in the package, in referencias/, next to ferramentas/.
-PROMPT_FILE = "juiz-pessoas.md"
+PROMPT_FILE = "people-judge.md"
 PROMPT_SOURCES = (HERE / PROMPT_FILE, HERE.parent / "referencias" / PROMPT_FILE)
 JUDGES = (1, 4)
 
@@ -699,13 +703,13 @@ def read_events(folder: Path) -> list[dict]:
 
 def _read_judgment(path: Path, comps: list[dict], events: list[dict], dimension: str, reading: str,
                     version: str) -> tuple[dict | None, list[str]]:
-    """(the valid judgment, []) or (None, the errors). Without the file: (None, ["falta"])."""
+    """(the valid judgment, []) or (None, the errors). Without the file: (None, [JUDGMENT_MISSING])."""
     if not path.is_file():
-        return None, ["falta o julgamento"]
+        return None, [JUDGMENT_MISSING]
     try:
         j = _read_json(path)
     except (ValueError, UnicodeDecodeError):
-        return None, ["o arquivo não é JSON válido"]
+        return None, ["the file is not valid JSON"]
     errors = validate_file(j, comps, events, dimension, reading, version)
     return (None, errors) if errors else (j, [])
 
@@ -812,7 +816,7 @@ def consolidate(folder: Path, close: bool = False, catalog_dir=None, no_second_r
                                    version)
         if s is not None:
             seconds[d] = s
-        elif errors == ["falta o julgamento"]:
+        elif errors == [JUDGMENT_MISSING]:
             pending.append(d)
         else:
             to_fix.append({"file": f"{d}/{SECOND}/{JUDGMENT_FILE}", "errors": errors})

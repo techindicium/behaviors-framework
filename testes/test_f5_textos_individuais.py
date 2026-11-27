@@ -38,7 +38,7 @@ def conversa():
             "surface": "cowork", "source_type": "ready_conversation", "adapter": None, "bep_context": "yes",
             "rung": 2, "events": 30, "triggered_dimensions": [CAT[0]["dimension"]],
             "judged_at": "2026-11-20T10:00:00Z", "day": "2026-11-20", "catalog_version": CAT[0]["catalog_version"],
-            "judge_version": "pessoas-1.0", "judges": 1, "status": "judged"}
+            "judge_version": "people-2.0", "judges": 1, "status": "judged"}
 
 
 def ocorrencia(n, **troca):
@@ -132,7 +132,7 @@ class Consolidar(unittest.TestCase):
 
     def _rodada(self, base: Path) -> Path:
         rodada = base / "descoberta" / "rodadas" / EM
-        (rodada / "respostas" / "classificador").mkdir(parents=True)
+        (rodada / "respostas" / "classifier").mkdir(parents=True)
         cand = {"candidate_id": "c-1", "conversation_id": CID, "person_id": PID, "day": "2026-11-20", "reason": "sample",
                 "event_refs": ["E0001"], "name": "pede-a-conta-aberta", "intent": "Pede a conta passo a passo.",
                 "trigger": "Quando recebe um total.", "action": "Pede os passos.", "situation": "Um fechamento.",
@@ -140,7 +140,7 @@ class Consolidar(unittest.TestCase):
                 "risk_type": "none", "evidence": "me mostra a conta", "rationale": "Pediu a conta.",
                 "similar": []}
         (rodada / "candidatos.json").write_bytes(json.dumps([cand]).encode("utf-8"))
-        (rodada / "respostas" / "classificador" / "c-1.json").write_bytes(json.dumps(
+        (rodada / "respostas" / "classifier" / "c-1.json").write_bytes(json.dumps(
             {"class": "new", "target": None, "reason": "Pedir a conta aberta; nada da lista cobre."}).encode("utf-8"))
         return rodada
 
