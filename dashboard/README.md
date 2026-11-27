@@ -34,7 +34,7 @@ The SQL is standard. The catalog and the schema appear as `{catalog}.{schema}`, 
 | `10_trechos_behavior` | the examples of a behavior (the excerpt and the judge's reason) | `person_behavior_observation` | **individual** |
 | `11_trechos_shadow` | the example of a new behavior | `new_behavior_observation` | **individual** |
 
-**The rules the tests check** (`testes/test_painel_claude_data.py`):
+**The rules the tests check** (`tests/test_claude_data_dashboard.py`):
 - Each query only cites tables and columns that exist in the semantic layer (`platform/people/semantics/`).
 - **No aggregate query reads an individual table,** and none has an aggregation function or a calculation. It reads the cells as the table publishes them, and the dashboard's few calculations (the sum of a month's cost, the average of the dimensions with a number, the difference between two comparable months) only use cells with a number.
 - **Nothing reopens a hidden group:**

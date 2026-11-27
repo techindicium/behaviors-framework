@@ -109,7 +109,7 @@ A demonstração usa uma pessoa, uma conversa e um avaliador fictícios, e nada 
 Para rodar todos os testes (cerca de 6 minutos):
 
 ```
-python -I -m unittest discover -s testes -t testes
+python -I -m unittest discover -s tests -t tests
 ```
 
 ### 2. Configurar na sua empresa
@@ -153,7 +153,7 @@ O passo a passo, com o que rodar antes do PR, está em [`CONTRIBUTING.md`](CONTR
 | `schemas/` | os formatos do que chega de fora (de um plugin que consome o framework) |
 | `references/agent-behavior/` | a especificação do formato dos behaviors e o validador |
 | `docs/` | o diagrama para apresentar |
-| `testes/` | a suíte, só com dados fictícios |
+| `tests/` | a suíte, só com dados fictícios |
 
 ## As regras que não se negociam
 

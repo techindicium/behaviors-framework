@@ -15,4 +15,4 @@
 | `exemplos/<nome>/BEHAVIOR.md` | `examples/.agents/behaviors/<nome>/BEHAVIOR.md` |
 
 - **O que não veio:** o pacote de linha de comando em TypeScript e os exemplos de eval. O validador deste repositório (`../validator/`) é próprio, em Python da biblioteca padrão, e confere o formato desta especificação.
-- **Para atualizar:** copiar os mesmos arquivos de um commit novo, trocar o commit acima e rodar a suíte (o `test_validador` passa o validador sobre o catálogo). Mudança de formato na origem entra primeiro no validador, com teste.
+- **Para atualizar:** copiar os mesmos arquivos de um commit novo, trocar o commit acima e rodar a suíte (o `test_validator` passa o validador sobre o catálogo). Mudança de formato na origem entra primeiro no validador, com teste.

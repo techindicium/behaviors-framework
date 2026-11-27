@@ -84,7 +84,7 @@ TERMS_SCHEMA = "forbidden-terms/1"
 
 # the demo: none of this is anyone's data
 DEMO_IDENTITY = "pessoa-demo@exemplo.invalid"
-DEMO_SESSION = "sessao-demo-1"
+DEMO_SESSION = "demo-session-1"
 DEMO_SALT = b"sal-de-demonstracao-da-verificacao"
 CLOSED_UNTIL = "2026-11-03T00:00:00Z"
 NO_SECOND_READING = "verification"
