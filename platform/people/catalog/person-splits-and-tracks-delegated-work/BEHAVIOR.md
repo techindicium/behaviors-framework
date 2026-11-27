@@ -38,6 +38,8 @@ What decides it in the log:
 - **yes (`true`):** there is at least one of the three moves before the final delivery.
 - **no (`false`):** the multi-step work goes all at once, with no plan, no review point and no reaction to an intermediate result, and the person adopts the final delivery.
 - **`na`:** the conversation has no delegated work of three or more steps; or the person does not adopt the final delivery.
+- **Boundary, the adoption only separates `false` from `na`:** when one of the three moves happened before the final delivery, the verdict is `true` even if the final delivery is never adopted (the conversation ends at an impasse or is abandoned). With no move, the adoption decides: adopted, `false`; not adopted, `na`.
+- **Boundary, whose move:** the move is the person's. Checks that only the assistant or its agents made on their own are not a move; approving or adjusting a plan the assistant offered on its own is.
 
 **Execution:** "First show me the plan"; "Do only the collection and stop; I want to see the data before the analysis"; "Step 2 turned out well, but the source in step 1 won't do".
 
@@ -62,6 +64,8 @@ What decides it in the log:
 - **Reference negative** (constructed): "Research the competitors, build the spreadsheet, write the report and the presentation for Monday." Agents run; the person only comes back to say "great, I'll present it like this". `false`.
 - **Out of scope** (constructed): "Write a paragraph about the project." One step: `na`.
 - **Lucky hit** (constructed): the final report comes out good. Still `false`.
+- **Boundary, judged `true`** (constructed): the person asks for a four-step cleanup of a customer list, reviews the result of step 1 and asks to keep the duplicates aside; later the work stops on an access error and the conversation ends with no final delivery. A move happened before the end: `true`.
+- **Boundary, judged `na`** (constructed): the person asks for a report in several steps; the assistant's agents review each other's work and deliver; the person says nothing more. No move of theirs and no adoption: `na`.
 
 ## Link to the study
 

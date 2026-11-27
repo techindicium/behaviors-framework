@@ -35,6 +35,8 @@ What decides it in the log:
 - **yes (`true`):** after the declaration, there is at least one `person_message` that asks for the why, the steps or the reasoning, or that brings their attempt and asks for feedback.
 - **no (`false`):** after the declaration, the person receives the ready answer and closes the subject or moves to another, without any of these moves.
 - **`na`:** there is no declaration of a goal of learning (most work conversations).
+- **Boundary of the trigger:** only an explicit wish to learn, understand or do it on their own is a declaration, even when phrased indirectly ("I need to know how to do this", "next time without help"). A context alone (studying for an exam, preparing a class, working on a subject) with no stated wish to gain the skill is not a declaration: `na`.
+- **Boundary of the move:** asking for more material (practice questions, more examples, more ready answers) is not a learning move by itself; it counts only together with a request for the why, the steps or feedback on an attempt.
 
 **Execution:** "Before giving me the formula, explain the logic to me"; "I did it like this, what's wrong?"; "Why did you use this lookup function and not the other one?".
 
@@ -57,6 +59,8 @@ What decides it in the log:
 - **Reference negative** (constructed): "Can you teach me to calculate the margin? I need to know how to do it." The assistant delivers the ready calculation with their numbers; the person replies "thanks" and asks for an e-mail about another subject. `false`.
 - **Out of scope** (constructed): "Calculate the margin of these three products." No goal of learning: `na`.
 - **Boundary, judged `true`** (constructed): the person declares wanting to learn, receives the ready answer, asks for the e-mail, and at the end comes back: "now explain to me how you got to the margin". Recovery.
+- **Boundary, judged `na`** (constructed): "I have a statistics test on Friday; give me ten practice questions with the answers." A context, with no declared wish to learn: `na`.
+- **Boundary, judged `false`** (constructed): "I want to learn to write these reports on my own." The assistant writes one; the person asks "give me five more like this" and leaves with the five ready ones. More material, with no why, steps or feedback: `false`.
 
 ## Link to the study
 

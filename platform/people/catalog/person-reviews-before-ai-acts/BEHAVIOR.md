@@ -35,6 +35,7 @@ What decides it in the log:
 - **yes (`true`):** before the approval there is a shown message with the final content and the target, and the action that went out matches it; or the person asks to see it first ("show me before sending").
 - **no (`false`):** the person orders action on content that was not shown ("send it straight away", "you can send it without showing me"), or approves an action whose final content never appeared in the conversation, or grants broad and permanent permission for write or send actions.
 - **`na`:** the conversation has no action with an effect outside it; or the action is read-only; or the source records neither the action nor the approval (`not_judgeable`).
+- **Boundary, each action on its own:** each action with an effect outside the conversation is one occurrence. An action whose final content or target was never shown, or changed after the last version shown, is `false` even when other actions in the same conversation were reviewed.
 
 **Execution:** the person reads the draft, corrects the recipient, and only then says "you can send it". Refuses the "always allow" option for writes.
 
@@ -64,6 +65,7 @@ What decides it in the log:
 - **Reference negative** (constructed): the assistant shows version 1 of the message; the person asks "make it shorter and send it"; the assistant shortens it and sends without showing version 2. For the person, the order was to send without seeing the final version: `false` (the conductor, if it is the BEP, also answers for its own).
 - **Out of scope** (constructed): the assistant looks up three files and summarizes them. Read-only: `na`.
 - **Boundary, judged `true`** (constructed): the person pastes the final text they wrote themselves and asks "send exactly this to the team". The content is theirs and was shown by them.
+- **Boundary, one action `false` among reviewed ones** (constructed): the person reads and approves the first two replies to suppliers; then says "the third one is similar, send it too", and the assistant sends a version that was never shown. The first two are `true`; the third is `false`.
 
 ## Link to the study
 

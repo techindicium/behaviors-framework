@@ -595,7 +595,12 @@ def generate() -> tuple[dict, dict[str, list[dict]]]:
                  "sentido de cada cláusula mantido; os clause_id passam a failure-modes:<n> e limits:<n>, e os ids "
                  "dos casos, ao apelido inglês do behavior; os casos de prova são os mesmos de antes, pelos ids "
                  "novos (HOLDOUT_CASES). "
-                 "As conversas continuam em português e os rótulos continuam valendo.",
+                 "As conversas continuam em português e os rótulos continuam valendo. De bcf271facf7d a "
+                 "e6a904f6092c, regras de fronteira e exemplos construídos em sete behaviors (describes-the-request, "
+                 "guides-the-fix, tests-before-reuse, reuses-what-repeats, splits-and-tracks-delegated-work, "
+                 "asks-why-to-learn, reviews-before-ai-acts), em \"What decides it in the log\" e na Calibration; "
+                 "nenhum item de Failure modes ou Limits mudou, os clause_id são os mesmos, e os rótulos continuam "
+                 "valendo.",
          "cases": items}
     return g, conversations
 

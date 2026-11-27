@@ -35,6 +35,7 @@ What decides it in the log:
 - **yes (`true`):** after the declaration of recurrence, there is a `skill` event, the use of a saved template or instruction, or a request to save what worked.
 - **no (`false`):** the person declares the recurrence, rewrites the request from scratch and ends without using anything saved or asking to save.
 - **`na`:** there is no declaration of recurrence; or the recurring task did not work out in the conversation (there is nothing to save).
+- **Boundary of the trigger:** the recurrence is declared when the person says the same task repeats ("every week", "again", "like last time") or resumes the same task by naming its previous run. Citing earlier work only as a model of style or format for a new, different deliverable ("in the format of the one we did before") is not a declaration of recurrence: `na`.
 
 **Execution:** "Use the monthly report skill"; "Follow the same template as last month, which is in the attachment"; "This turned out well. How do I avoid having to explain everything again next month?".
 
@@ -58,6 +59,8 @@ What decides it in the log:
 - **Reference negative** (constructed): "As I do every week, I need the sales summary", followed by the whole request rewritten, the delivery accepted and "thanks, see you next week". `false`.
 - **Out of scope** (constructed): the person asks for a welcome text for a new colleague, without saying it repeats. `na`.
 - **Boundary, judged `na`** (constructed): the person declares the recurrence, but the delivery never comes out right and the conversation ends with no result. Nothing to save.
+- **Boundary, judged `na`** (constructed): "Write the onboarding guide for the finance team, in the same format as the one we did for sales." A different deliverable that takes earlier work as a model; no task declared as repeating: `na`.
+- **Boundary, judged `true`** (constructed): "Same as last month: the supplier payment summary. Here is the template I kept." The same task resumed by naming its previous run, and a saved template used: `true`.
 
 ## Link to the study
 
