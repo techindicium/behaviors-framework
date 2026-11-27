@@ -54,9 +54,14 @@ JUDGES = (1, 4)
 # the keys the core reads; the others go to the provider's adapter
 # (phase 7 critique: `discovery_token_budget` lives here too, next to the judge's, to reach the job through the
 # model file; it holds for the whole discovery load, and the one in the job's top-level configuration, when present, wins)
-CORE_KEYS = ("mode", "provider", "credential_variable", "judges", "judge_token_budget", "discovery_token_budget")
+# `concurrency`: how many model calls run at the same time (conversations in the judge, requests in discovery). The
+# work goes in batches of this size, in order; the budget is checked between batches, and the results are applied in
+# order, so what is written does not depend on the timing. With 1 (the default), it is the sequential run
+CORE_KEYS = ("mode", "provider", "credential_variable", "judges", "judge_token_budget", "discovery_token_budget",
+             "concurrency")
 DEFAULT_CONFIG = {"mode": DEFAULT_MODE, "provider": None, "credential_variable": CREDENTIAL_VARIABLE, "judges": 1,
-                  "judge_token_budget": None, "discovery_token_budget": None}
+                  "judge_token_budget": None, "discovery_token_budget": None, "concurrency": 1}
+MAX_CONCURRENCY = 64
 _PROVIDER = re.compile(r"[a-z][a-z0-9_]{0,31}")
 _VARIABLE = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
 # phase 7 critique: the names the model credential cannot take (written over during the load, and erased
@@ -160,7 +165,49 @@ def check_config(config) -> dict:
     o = c["discovery_token_budget"]
     if o is not None and (isinstance(o, bool) or not isinstance(o, int) or o < 1):
         raise ValueError(text("model.config.discovery_budget"))
+    o = c["concurrency"]
+    if isinstance(o, bool) or not isinstance(o, int) or not 1 <= o <= MAX_CONCURRENCY:
+        raise ValueError(text("model.config.concurrency"))
     return c
+
+
+def batches(items: list, size: int):
+    """The items in consecutive batches of `size`, in order."""
+    for i in range(0, len(items), max(int(size), 1)):
+        yield items[i:i + size]
+
+
+def run_batch(work, batch: list, concurrency: int) -> list:
+    """`work(item)` for each item of the batch, at most `concurrency` at the same time; the results in the batch's
+    order, each `(True, value)` or `(False, exception)`. With 1, no thread: the sequential run."""
+    def safe(item):
+        try:
+            return True, work(item)
+        except Exception as e:  # the caller decides what each failure means, in order
+            return False, e
+    if concurrency <= 1 or len(batch) <= 1:
+        return [safe(item) for item in batch]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=min(concurrency, len(batch))) as pool:
+        return list(pool.map(safe, batch))
+
+
+class SharedUsage(list):
+    """The usage list of one piece of work that also copies each entry, as it arrives, to the run's shared list (under
+    a lock): the spending is not lost if the load stops, and each piece of work keeps its own to count."""
+
+    def __init__(self, shared: list, lock):
+        super().__init__()
+        self._shared, self._lock = shared, lock
+
+    def extend(self, items) -> None:
+        items = list(items)
+        super().extend(items)
+        with self._lock:
+            self._shared.extend(items)
+
+    def append(self, item) -> None:
+        self.extend([item])
 
 
 def load_adapter(provider: str, config: dict, **k):

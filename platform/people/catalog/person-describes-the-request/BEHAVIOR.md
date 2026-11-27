@@ -39,6 +39,8 @@ What decides it in the log:
 - **yes (`true`):** the request message has two or more of the four elements.
 - **no (`false`):** the request message has at most one element **and** the person rejects the delivery with information they already had before the request ("no, it's for the board", "it was supposed to be a table").
 - **`na`:** there is no request for new work (a factual question, conversation, continuation of work already described); the short request worked with no back-and-forth at all (the cost cannot be proven; see Limits); or the assistant asked what was missing before delivering (the question belongs to the assistant, and answering it is the recovery).
+- **Boundary, new work or continuation:** a request is new work when it asks for a product not yet delivered or in progress, even when it is built from earlier content as a different deliverable (another format, another audience or destination, another purpose). A redo, an adjustment, a refinement or a translation of the same product in progress is a continuation (`na`), and so is a factual or diagnostic question. Judge each new-work message on its own text.
+- **Boundary, which elements count:** only the elements the person states in the request message, or in their messages of the same turn before the first answer. With two or more, the verdict is `true`, whether or not a back-and-forth follows. The `na` for "it worked with no visible cost" applies only to a request with at most one element; it never overrides a request with two or more.
 
 **Execution:** the person writes the request in a few lines, with what they want and what for. Sometimes they add an example of the format.
 
@@ -67,6 +69,9 @@ What decides it in the log:
 - **Out of scope** (constructed): "What's the standard notice period?" A factual question, with no new work: `na`.
 - **Boundary, judged `na`** (constructed): "Put together a commission spreadsheet." The assistant asks which salespeople, what rule and what period before starting; the person answers. The question belongs to the assistant: `na`.
 - **Boundary, judged `na`** (constructed): "Translate this paragraph into English." A single element, and the translation was accepted with no back-and-forth. No cost can be proven.
+- **Boundary, judged `true`** (constructed): the assistant has delivered the quarterly analysis; the person asks "now turn this into a single slide for the sales director, with only the three numbers that matter". A different deliverable built from earlier content, with audience, form and criterion: new work, `true`.
+- **Boundary, judged `na`** (constructed): after the same analysis, "make the second chart bigger and use our colors". An adjustment of the product in progress: continuation, `na` here (the correction is judged in `person-guides-the-fix`).
+- **Boundary, judged `true`** (constructed): "Write the reminder for the team about Friday's deadline, three lines at most." Destination and form, and the first version is accepted with no back-and-forth. Two elements: `true`; the "no visible cost" `na` is only for requests with at most one.
 - **Guided practice** (constructed): in step 2 of a BEP project, the person tells the pain in one sentence and the conductor asks for the goal and the criteria. The occurrence is marked `guided` by the code and stays out of the portrait and the dashboard.
 
 ## Link to the study
