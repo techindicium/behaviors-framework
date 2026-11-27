@@ -184,16 +184,21 @@ def spend_between(before: dict, after: dict, prices=None, stage: str = "judge") 
 
 
 def measure(destination, read_table, answer_key: dict, folder: Path, restricted: Path, as_of: str, salt: bytes,
-            model_config: dict, prices=None, language: str = "pt", model=None) -> dict:
+            model_config: dict, prices=None, language: str = "pt", model=None, resume: bool = False) -> dict:
     """Stages, loads and scores. `read_table(logical, columns)` reads the destination's rows as dicts ([] when the
     table does not exist yet); `model` (the tests' double) replaces the configured one. The credential is the
-    caller's: in the environment variable the configuration names, during the call."""
+    caller's: in the environment variable the configuration names, during the call.
+
+    `resume` continues an interrupted round: no staging and no `rejudge`, so the conversations whose judge folder is
+    already complete for this catalog version are loaded from it, and only the rest goes to the model. The spend is
+    then this run's part only (the month's total is accumulated at the end of a load, so an interrupted one left none)."""
     use_code()
     import job
-    stage(answer_key, folder, restricted, as_of, salt)
+    if not resume:
+        stage(answer_key, folder, restricted, as_of, salt)
     before = usage_totals(restricted)
     summary = job.run(destination, as_of=as_of, roster=answer_key_roster(answer_key), restricted=restricted,
-                      rejudge=True, salt=salt, prices=prices, model=model,
+                      rejudge=not resume, salt=salt, prices=prices, model=model,
                       config={"model": model_config, "discovery_enabled": False, "language": language})
     observations = read_table("person_behavior_observation", ("conversation_id", "behavior", "verdict", "event_ref"))
     judged = read_table("judged_conversation", ("conversation_id", "triggered_dimensions"))

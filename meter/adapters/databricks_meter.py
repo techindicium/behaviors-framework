@@ -47,6 +47,8 @@ def parse_args(argv=None):
     p.add_argument("--code", default="")
     p.add_argument("--answer-key", default="")
     p.add_argument("--as-of", default="")
+    p.add_argument("--resume", choices=("yes", "no"), default="no",
+                   help="continue an interrupted round: keep the staged conversations and the complete judge folders")
     return p.parse_args(argv)
 
 
@@ -77,7 +79,8 @@ def main(argv=None) -> int:
     try:
         result = table_meter.measure(destination, read_table, table_meter.read_answer_key(folder), folder,
                                      Path(a.restricted), a.as_of or dt.datetime.now(dt.timezone.utc).date().isoformat(),
-                                     salt, conf, databricks_job.read_prices(a.prices or None), a.language)
+                                     salt, conf, databricks_job.read_prices(a.prices or None), a.language,
+                                     resume=a.resume == "yes")
     finally:
         os.environ.pop(conf["credential_variable"], None)
     print(json.dumps(result, ensure_ascii=False, indent=1, default=str))

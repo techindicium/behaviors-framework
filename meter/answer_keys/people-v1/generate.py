@@ -600,7 +600,8 @@ def generate() -> tuple[dict, dict[str, list[dict]]]:
                  "guides-the-fix, tests-before-reuse, reuses-what-repeats, splits-and-tracks-delegated-work, "
                  "asks-why-to-learn, reviews-before-ai-acts), em \"What decides it in the log\" e na Calibration; "
                  "nenhum item de Failure modes ou Limits mudou, os clause_id são os mesmos, e os rótulos continuam "
-                 "valendo.",
+                 "valendo. De e6a904f6092c a 70792b056f65, a mesma coisa em protects-sensitive-data (mascarar o caso "
+                 "de terceiros reais é true; na só sem caso de terceiros), com os mesmos clause_id e rótulos.",
          "cases": items}
     return g, conversations
 
