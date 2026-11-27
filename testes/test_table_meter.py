@@ -170,6 +170,25 @@ class WholeRound(Base):
         self.assertFalse((self.restrito / "descoberta").exists())
         self.assertNotIn(TOKEN, json.dumps(r))
 
+    def test_a_resumed_round_reuses_the_complete_judge_folders(self):
+        with mock.patch.object(job, "now_utc", return_value=AGORA):
+            first = table_meter.measure(self.destino(), self.read_table, KEY, table_meter.ANSWER_KEY, self.restrito,
+                                        EM, SAL, API, CHECKED, "pt", model=model_mod.Model(Transporte(), VARIAVEL))
+            # an interrupted round writes no table rows and no source mark (both come at the end of the load); the
+            # staged conversations and the judge folders stay
+            c = sqlite3.connect(str(self.arquivo))
+            c.execute("DELETE FROM person_behavior_observation")
+            c.execute("DELETE FROM judged_conversation")
+            c.execute("DELETE FROM load_state")
+            c.commit()
+            c.close()
+            t = Transporte()
+            again = table_meter.measure(self.destino(), self.read_table, KEY, table_meter.ANSWER_KEY, self.restrito,
+                                        EM, SAL, API, CHECKED, "pt", model=model_mod.Model(t, VARIAVEL), resume=True)
+        self.assertEqual(again["score"], first["score"])
+        # only the conversations without a complete folder (the rejected ones) go back to the model
+        self.assertLess(t.chamadas, first["spend"]["input_tokens"] // 1000)
+
 
 class Pieces(unittest.TestCase):
     def test_the_table_prefix_goes_on_every_name_and_constraint(self):
