@@ -677,7 +677,7 @@ class PorPessoa(unittest.TestCase):
 
 
 FRENTE = {"frente_id": "oficina-conferencia", "tipo": "workshop", "alvo_tipo": "dimension", "alvo": "verify",
-          "times": ["time-ficticio-1"], "inicio": "2026-08-01", "fim": "2026-08-31", "situacao": "done"}
+          "times": ["fictitious-team-1"], "inicio": "2026-08-01", "fim": "2026-08-31", "situacao": "done"}
 
 
 class Frentes(unittest.TestCase):
@@ -707,9 +707,9 @@ class Frentes(unittest.TestCase):
             agregados.read_focus({"esquema": "frentes/1", "frentes": [], "pessoas": []}, CAT)
 
     def test_uma_linha_por_time_sem_pessoa(self):
-        validas, _ = self.ler({**FRENTE, "times": ["time-ficticio-2", "time-ficticio-1"]})
+        validas, _ = self.ler({**FRENTE, "times": ["fictitious-team-2", "fictitious-team-1"]})
         linhas = calcular({"person": []}, CAT, MES, AGORA, validas, None)["company_training_focus"]
-        self.assertEqual([l["team_id"] for l in linhas], ["time-ficticio-1", "time-ficticio-2"])
+        self.assertEqual([l["team_id"] for l in linhas], ["fictitious-team-1", "fictitious-team-2"])
 
 
 class MesRef(unittest.TestCase):

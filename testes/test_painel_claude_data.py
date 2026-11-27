@@ -354,7 +354,7 @@ def rodar(con, cid: str, valores=None) -> tuple[list[str], list[tuple]]:
 
 def ocorrencia(num: int, pessoa: str, **mais) -> dict:
     base = {"conversation_id": f"{num:064x}", "behavior": "pessoa-protege-dado-sensivel", "n": 1, "person_id": pessoa,
-            "team_id_at_time": "time-ficticio-1", "day": "2026-11-10", "dimension": "delegate",
+            "team_id_at_time": "fictitious-team-1", "day": "2026-11-10", "dimension": "delegate",
             "verdict": "practiced", "guided": 0, "evidence": "Troquei o nome por [pessoa-1] antes de colar.",
             "rationale": "Tirou o dado sensível antes de mandar.", "loaded_at": "2026-11-30T00:00:00Z"}
     base.update(mais)
@@ -373,13 +373,13 @@ class Rodam(unittest.TestCase):
         con = banco()
         comum = {"group_type": "team", "item_type": "behavior", "item": "pessoa-protege-dado-sensivel",
                  "month": "2026-11-30", "catalog_version": "693704dcc6e4", "measurement_status": "measured"}
-        inserir(con, "company_behavior_practice", dict(comum, group_code="time-ficticio-1", practice_rate=70,
+        inserir(con, "company_behavior_practice", dict(comum, group_code="fictitious-team-1", practice_rate=70,
                                                  eligible_people="5-9", suppressed=0))
         inserir(con, "company_behavior_practice", dict(comum, group_code="other_teams", suppressed=1,
                                                  suppression_reason="protection"))
         nomes, linhas = rodar(con, "08_detalhe_behavior")
         por_grupo = {l[nomes.index("group_code")]: dict(zip(nomes, l)) for l in linhas}
-        self.assertEqual(por_grupo["time-ficticio-1"]["practice_rate"], 70)
+        self.assertEqual(por_grupo["fictitious-team-1"]["practice_rate"], 70)
         oculta = por_grupo["other_teams"]
         self.assertEqual([oculta[k] for k in ("practice_rate", "eligible_people", "practicing_people",
                                               "capped_triggers", "capped_practiced", "guided")], [None] * 6)

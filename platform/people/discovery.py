@@ -192,7 +192,7 @@ def _id(salt, label: str, *parts: str) -> str:
     """HMAC with the salt and the discovery label (E2): without the salt, the id cannot be traced back to the
     conversation."""
     key = salt if isinstance(salt, bytes) else str(salt).encode("utf-8")
-    return hmac.new(key, "|".join(("descoberta", label) + parts).encode("utf-8"),
+    return hmac.new(key, "|".join(("discovery", label) + parts).encode("utf-8"),
                     hashlib.sha256).hexdigest()[:16]
 
 
@@ -223,7 +223,7 @@ def _read_json(path: Path):
 
 def sampled(conversation_id: str) -> bool:
     """1 in `SAMPLE_EVERY`, by the hash of `conversa_id` (which is already an HMAC): no real random draw, no clock."""
-    return int(hashlib.sha256(f"descoberta|amostra|{conversation_id}".encode("utf-8")).hexdigest()[:8], 16) % SAMPLE_EVERY == 0
+    return int(hashlib.sha256(f"discovery|sample|{conversation_id}".encode("utf-8")).hexdigest()[:8], 16) % SAMPLE_EVERY == 0
 
 
 def turn_count(lines: list[dict]) -> int:
@@ -762,7 +762,7 @@ def _copy(text: str, ngrams: set) -> tuple[str, ...] | None:
 
 def forbidden_terms(teams=(), config: dict | None = None) -> list[tuple[str, ...]]:
     """E2, revised in 3e-r1, in words: the identifier of each roster team, on its own, when some word of it is not a
-    common area word (`time-ficticio-2`); one made only of common words (`comercial`, `contas a pagar`) is forbidden
+    common area word (`fictitious-team-2`); one made only of common words (`comercial`, `contas a pagar`) is forbidden
     after a context word (`time comercial`, `area comercial`). And the Installation list (`forbidden_terms`), always
     on its own."""
     terms = set()
@@ -874,7 +874,7 @@ def close_debate(conversation: dict, observer: dict, skeptic: dict, terms, salt)
         tally["candidates"] += 1
         fields = draft_fields(q["draft"]) if "draft" in q else q
         candidates.append({
-            "candidate_id": "c-" + _id(salt, "candidato", conversation["conversation_id"], str(i)),
+            "candidate_id": "c-" + _id(salt, "candidate", conversation["conversation_id"], str(i)),
             "conversation_id": conversation["conversation_id"], "person_id": conversation["person_id"],
             "day": conversation["day"], "reason": conversation["reason"], "event_refs": sorted({c["ref"] for c in q["quotes"]}),
             **{k: fields[k] for k in PARAPHRASE_FIELDS}, "side": fields["side"], "risk_type": fields["risk_type"],
@@ -940,7 +940,7 @@ def closing_candidates(entries: list[dict], terms, salt, criticals=None) -> tupl
                 continue
             tally["candidates"] += 1
             candidates.append({
-                "candidate_id": "c-" + _id(salt, "fecho", e["conversation_id"], str(c["order"])),
+                "candidate_id": "c-" + _id(salt, "closing", e["conversation_id"], str(c["order"])),
                 "conversation_id": e["conversation_id"], "person_id": e["person_id"], "day": e["day"], "reason": "closing",
                 "event_refs": [], **{k: c[k] for k in PARAPHRASE_FIELDS}, "side": c["side"],
                 "risk_type": c["risk_type"], "draft": draft_from_fields(c),
@@ -1090,7 +1090,7 @@ def apply_classification(state: dict, candidate: dict, answer: dict, salt, loade
         if target not in state["new_behaviors"]:
             class_ = "new"  # the group left between the request and the answer (the erase)
     if class_ == "new":
-        new_behavior_id = "g-" + _id(salt, "grupo", cid)
+        new_behavior_id = "g-" + _id(salt, "new-behavior", cid)
         state["new_behaviors"][new_behavior_id] = {**_variation(candidate), "status": "new", "catalog_behavior": None,
                                                    "decision_reason": None, "decided_on": None,
                                                    "in_review_since": None}
@@ -1100,7 +1100,7 @@ def apply_classification(state: dict, candidate: dict, answer: dict, salt, loade
         new_behavior_id, observation_of = target, target_variation
     else:
         if class_ == "already_in_catalog":
-            new_behavior_id = "g-" + _id(salt, "catalogo", target)
+            new_behavior_id = "g-" + _id(salt, "catalog", target)
             state["new_behaviors"].setdefault(new_behavior_id, {
                 "title": None, "description": None, "side": None, "risk_type": None,
                 "first_month": _month(candidate["day"]), "skeleton": None, "status": "catalog_variation",
@@ -1110,7 +1110,7 @@ def apply_classification(state: dict, candidate: dict, answer: dict, salt, loade
             new_behavior_id, relation = target, "catalog"  # the new form of a catalog behavior
         else:
             new_behavior_id, relation = target, ("duplicate" if class_ == "duplicate_of" else "variation")
-        observation_of = "v-" + _id(salt, "variante", cid)
+        observation_of = "v-" + _id(salt, "variation", cid)
         state["variations"][observation_of] = {**_variation(candidate), "new_behavior_id": new_behavior_id,
                                                "relation": relation, "fit_reason": fit_reason(answer),
                                                "discovery_version": discovery_version}
@@ -1383,7 +1383,7 @@ def publish(destination, state: dict, person_team: dict[str, str | None], config
         v, month = critical_forms[vid], alerts["month"].get(vid) or {"first_month": None, "since_month": None}
         has_area = any(has_term(v[k] or "", strict) for k in ("title", "description"))
         no_paraphrase += has_area
-        candidates.append({**empty, "new_behavior_id": "g-" + _id(salt, "alerta-do-catalogo", vid),
+        candidates.append({**empty, "new_behavior_id": "g-" + _id(salt, "catalog-alert", vid),
                            "published_as": "alert", "title": None if has_area else v["title"],
                            "description": None if has_area else v["description"], "risk_type": v["risk_type"],
                            "risk_level": "critical", "first_month": month["first_month"],

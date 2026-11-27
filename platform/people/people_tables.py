@@ -61,8 +61,8 @@ PHASE_1_ORIGINS = ("synthetic", "test_r2")
 PERSON_ORIGINS = ROSTER_ORIGINS + PHASE_1_ORIGINS
 # the fictitious teams are uneven on purpose (3c): the aggregates need a large team, a small team (which goes to
 # `other_teams`) and a team that barely exists. (team, share out of 100)
-FICTITIOUS_TEAMS = (("time-ficticio-1", 45), ("time-ficticio-2", 30), ("time-ficticio-3", 15),
-                   ("time-ficticio-4", 7), ("time-ficticio-5", 3))
+FICTITIOUS_TEAMS = (("fictitious-team-1", 45), ("fictitious-team-2", 30), ("fictitious-team-3", 15),
+                   ("fictitious-team-4", 7), ("fictitious-team-5", 3))
 # the verdict in the table, in English (product decision, 2026-11-25: the tables and the reading labels in English)
 TABLE_VERDICT = {"true": "practiced", "false": "missed", "na": "na"}
 

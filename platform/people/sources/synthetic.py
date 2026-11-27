@@ -2,7 +2,7 @@
 
 `generate(seed, people)` returns `person-consolidated/1` rows (already judged, as `run.py export` delivers them),
 deterministic by the seed and with no clock: the same seed gives the same rows. No one real: the identifier is
-`ficticia-<seed>-<n>`, the pseudonym uses the fixed test salt `SALT` (written here on purpose: it only protects from
+`fictitious-<seed>-<n>`, the pseudonym uses the fixed test salt `SALT` (written here on purpose: it only protects from
 whoever does not have this file) and `source_type` is `synthetic`.
 
 The catalog comes from `catalog.py`, and the `guided` mark, from the catalog rule (D84): the synthetic source
@@ -26,7 +26,7 @@ if str(_PEOPLE) not in sys.path:
 import catalog  # noqa: E402
 import contract  # noqa: E402
 
-SALT = b"m26-sal-de-teste-sintetico"
+SALT = b"m26-synthetic-test-salt"
 JUDGE_VERSION = "sintetico-1"
 START = date(2026, 9, 1)  # the fictitious window: 90 days from here (fixed: the test does not depend on the clock)
 DAYS = 90
@@ -183,7 +183,7 @@ class Adapter(Source):
 
 
 def identifier(seed: int, n: int) -> str:
-    return f"ficticia-{seed}-{n}"
+    return f"fictitious-{seed}-{n}"
 
 
 def window(months: int | None = None) -> tuple[date, int]:
@@ -219,7 +219,7 @@ def generate(seed: int, people: int, judges: int = 4, max_conversations: int = 8
     for p in range(1, people + 1):
         pid = contract.person_id(identifier(seed, p), SALT)
         for c in range(1, rng.randint(1, max_conversations) + 1):
-            cid = contract.conversation_id(f"sessao-ficticia-{seed}-{p}-{c}", SALT)
+            cid = contract.conversation_id(f"fictitious-session-{seed}-{p}-{c}", SALT)
             day = start + timedelta(days=rng.randrange(days))
             surface = rng.choice(SURFACES)
             bep = "no" if surface == "chat" else rng.choice(("yes", "yes", "unknown"))

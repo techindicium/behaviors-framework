@@ -318,7 +318,7 @@ class Conferir(SemRede):
             self.assertEqual(databricks_job.run(a, executor=None), {"ok": True})
         cfg = job._config(visto["config"])
         self.assertEqual(cfg["discovery"], {"forbidden_terms": ["sistema de folha"]})
-        self.assertIn(("sistema", "de", "folha"), descoberta.forbidden_terms(["time-ficticio-1"], cfg["discovery"]))
+        self.assertIn(("sistema", "de", "folha"), descoberta.forbidden_terms(["fictitious-team-1"], cfg["discovery"]))
         # o arquivo fora do formato faz o job falhar antes de rodar, sem o termo na mensagem
         arquivo.write_bytes(json.dumps({"termos": ["sistema de folha"]}).encode("utf-8"))
         r = databricks_job.run(a, executor=None)

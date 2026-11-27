@@ -153,7 +153,8 @@ def _luck(*parts) -> float:
 
 
 # the seed of each group in `_luck`: the stored code was translated, the seed stays, so the fictitious numbers do not move
-SEED = {"company": "empresa", "other_teams": "outros_times"}
+SEED = {"company": "empresa", "other_teams": "outros_times", "fictitious-team-1": "time-ficticio-1",
+        "fictitious-team-2": "time-ficticio-2", "fictitious-team-3": "time-ficticio-3"}
 
 
 def _seed(group: str) -> str:
@@ -166,12 +167,12 @@ def _month_end(a: int, m: int) -> date:
 
 MONTHS = [_month_end(2025 + (11 + i) // 12, (11 + i) % 12 + 1) for i in range(12)]  # Dec/25 to Nov/26
 OLD_VERSION = "5f1c0a9d2b7e"  # fictitious: the catalog version before the switch, in the demo
-GROUPS = (("company", "company"), ("team", "time-ficticio-1"), ("team", "time-ficticio-2"),
-          ("team", "time-ficticio-3"), ("team", "other_teams"))
-TEAM_NAMES = {"time-ficticio-1": "Time A (fictício)", "time-ficticio-2": "Time B (fictício)",
-              "time-ficticio-3": "Time C (fictício)"}
-ELIGIBLE = {"company": 48, "time-ficticio-1": 21, "time-ficticio-2": 12, "time-ficticio-3": 6, "other_teams": 9}
-OFFSET = {"company": 0, "time-ficticio-1": 4, "time-ficticio-2": -5, "time-ficticio-3": 7, "other_teams": -2}
+GROUPS = (("company", "company"), ("team", "fictitious-team-1"), ("team", "fictitious-team-2"),
+          ("team", "fictitious-team-3"), ("team", "other_teams"))
+TEAM_NAMES = {"fictitious-team-1": "Time A (fictício)", "fictitious-team-2": "Time B (fictício)",
+              "fictitious-team-3": "Time C (fictício)"}
+ELIGIBLE = {"company": 48, "fictitious-team-1": 21, "fictitious-team-2": 12, "fictitious-team-3": 6, "other_teams": 9}
+OFFSET = {"company": 0, "fictitious-team-1": 4, "fictitious-team-2": -5, "fictitious-team-3": 7, "other_teams": -2}
 BASE = {"pessoa-descreve-o-pedido": 60, "pessoa-orienta-a-correcao": 38, "pessoa-divide-e-acompanha-o-delegado": 50,
         "pessoa-protege-dado-sensivel": 66, "pessoa-reaproveita-o-que-repete": 40, "pessoa-aponta-o-erro": 52,
         "pessoa-confere-antes-de-usar": 47, "pessoa-testa-o-que-vai-reusar": 44,
@@ -207,11 +208,11 @@ def _catalog() -> list[dict]:
 
 
 def _history(group: str, b: str, i: int) -> int:
-    if group == "time-ficticio-2" and b == "pessoa-protege-dado-sensivel" and i >= 7:
+    if group == "fictitious-team-2" and b == "pessoa-protege-dado-sensivel" and i >= 7:
         return -(i - 6) * 5
-    if group == "time-ficticio-1" and b == "pessoa-confere-antes-de-usar":
+    if group == "fictitious-team-1" and b == "pessoa-confere-antes-de-usar":
         return 18
-    if group == "time-ficticio-1" and b == "pessoa-testa-o-que-vai-reusar":
+    if group == "fictitious-team-1" and b == "pessoa-testa-o-que-vai-reusar":
         return 10
     if group == "company" and b == "pessoa-orienta-a-correcao":
         return i
@@ -220,9 +221,9 @@ def _history(group: str, b: str, i: int) -> int:
 
 def _protected(group: str, item: str, i: int) -> bool:
     """The demo's suppression: the small team's cell and the one suppressed with it (in other_teams), with no number."""
-    if item == "pessoa-protege-dado-sensivel" and group in ("time-ficticio-3", "other_teams"):
+    if item == "pessoa-protege-dado-sensivel" and group in ("fictitious-team-3", "other_teams"):
         return True
-    return item == "own" and i >= 9 and group in ("time-ficticio-3", "other_teams")
+    return item == "own" and i >= 9 and group in ("fictitious-team-3", "other_teams")
 
 
 def _practice(cat: list[dict]) -> list[dict]:
@@ -256,7 +257,7 @@ def _practice(cat: list[dict]) -> list[dict]:
                     row["practicing_people"] = _band(round(n * rate / 100))
                     row["practice_rate"] = rate
                     row["guided"] = int(10 * _luck("conduzidas", _seed(group), item, i))
-                    if group in ("company", "time-ficticio-1") and item_type == "behavior":
+                    if group in ("company", "fictitious-team-1") and item_type == "behavior":
                         triggers = int(n * 4 + 40 * _luck("gatilhos", _seed(group), item, i))
                         row["capped_triggers"] = triggers
                         row["capped_practiced"] = int(triggers * (rate + 6 * _luck("p", _seed(group), item, i) - 3) / 100)

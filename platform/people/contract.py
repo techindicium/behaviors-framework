@@ -214,12 +214,12 @@ def _hmac(domain: str, value: str, salt) -> str:
 
 def person_id(identifier: str, salt) -> str:
     """The person's pseudonym: 64 hexadecimals. The canonical identifier has no surrounding spaces and is lowercase."""
-    return _hmac("pessoa", identifier.strip().lower() if isinstance(identifier, str) else identifier, salt)
+    return _hmac("person", identifier.strip().lower() if isinstance(identifier, str) else identifier, salt)
 
 
 def conversation_id(session: str, salt) -> str:
     """The conversation id in the consolidated output: the HMAC of the session id with the same salt (the raw id does not leave the machine)."""
-    return _hmac("conversa", session.strip() if isinstance(session, str) else session, salt)
+    return _hmac("conversation", session.strip() if isinstance(session, str) else session, salt)
 
 
 # ------------------------------------------------------------------------------------------------ the instant

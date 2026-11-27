@@ -87,7 +87,7 @@ class Sintetico(unittest.TestCase):
             for t in (o["evidence"], o["rationale"]):
                 if t is not None:
                     self.assertEqual(m.text(t), t)  # nenhum dado: a máscara não troca nada
-                    self.assertNotIn("time-ficticio", t)
+                    self.assertNotIn("fictitious-team", t)
 
     def test_todo_behavior_do_catalogo_tem_o_seu_banco(self):
         """Cada behavior do catálogo tem de 2 a 3 pares por veredito (praticou e oportunidade), sem behavior a mais,
@@ -176,9 +176,9 @@ class Carga(unittest.TestCase):
     def test_grava_mascara_e_tira_o_termo(self):
         r = self.rodar([conversa(), ocorrencia(1, evidence="confere os totais", rationale="Conferiu antes."),
                         ocorrencia(2, evidence="manda para fulano@exemplo.invalid", rationale="Mandou."),
-                        ocorrencia(3, evidence="pede ao time-ficticio-2 a conferência", rationale="Pediu."),
+                        ocorrencia(3, evidence="pede ao fictitious-team-2 a conferência", rationale="Pediu."),
                         ocorrencia(4, veredito="na")],
-                       config={"discovery": {"forbidden_terms": ["time-ficticio-2"]}})
+                       config={"discovery": {"forbidden_terms": ["fictitious-team-2"]}})
         linhas = self.textos()
         self.assertEqual(linhas[0], (1, "confere os totais", "Conferiu antes."))
         self.assertNotIn("fulano@exemplo.invalid", linhas[1][1])  # a máscara trocou

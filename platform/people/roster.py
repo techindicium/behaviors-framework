@@ -162,7 +162,7 @@ class SyntheticRoster(Roster):
 
     def read(self) -> list[dict]:
         teams = [t for t, _ in tp.FICTITIOUS_TEAMS]
-        return [{"identity": f"ficticia-{self.seed}-{n}", "other_identities": [], "team_id": teams[n % len(teams)],
+        return [{"identity": f"fictitious-{self.seed}-{n}", "other_identities": [], "team_id": teams[n % len(teams)],
                  "since": self.since, "erase": None}
                 for n in range(1, self.count + 1)]
 

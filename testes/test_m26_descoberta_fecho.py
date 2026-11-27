@@ -116,7 +116,7 @@ class Conta(unittest.TestCase):
         self.assertEqual((conta["candidates"], conta["rejected_by_term"], conta["rejected_by_data"]), (1, 1, 1))
         self.assertEqual((cands[0]["reason"], cands[0]["event_refs"]), ("closing", []))
         # o id é de um rótulo próprio: a mesma conversa e a mesma ordem do sorteio dão outro candidato
-        self.assertNotEqual(cands[0]["candidate_id"], "c-" + d._id(SAL, "candidato", "c1", "1"))
+        self.assertNotEqual(cands[0]["candidate_id"], "c-" + d._id(SAL, "candidate", "c1", "1"))
 
     def test_o_fecho_a_parte_e_o_k_soma(self):
         """Um do sorteio e dois do fecho, três pessoas: o grupo aparece, o fecho conta à parte e fora do parece."""

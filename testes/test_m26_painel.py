@@ -180,7 +180,7 @@ class OsDados(unittest.TestCase):
         texto = json.dumps(self.d, ensure_ascii=False)
         self.assertIsNone(HEX64.search(texto))
         self.assertEqual({"pessoa_id", "person_id"} & chaves(self.d), set())
-        self.assertNotIn("ficticia-", texto)
+        self.assertNotRegex(texto, r"fictitious-(\d|session-)")
 
     def test_v4_tres_faixas_e_os_niveis_3_e_4(self):
         v4 = vista(self.d, "v4")
@@ -198,10 +198,10 @@ class OsDados(unittest.TestCase):
         self.assertIn("não vê trava de acesso", self.d["topo"][1]["pt"])
 
     def test_trava_e_sugestao_pela_configuracao(self):
-        config = {"pessoas_no_programa": {"time-ficticio-1": 500, "time-ficticio-2": 16},
+        config = {"pessoas_no_programa": {"fictitious-team-1": 500, "fictitious-team-2": 16},
                   "frentes_sugeridas": {d: {"pt": f"a oficina de {d}", "en": f"the {d} workshop"}
                                         for d in ("delegate", "describe", "verify", "own")},
-                  "times": {"time-ficticio-1": {"pt": "Time Um", "en": "Team One"}}}
+                  "times": {"fictitious-team-1": {"pt": "Time Um", "en": "Team One"}}}
         d = painel.build(self.agg, CAT_MEDIDO, config, MES)
         self.assertIn("Em Time Um, a maior trava é acesso", d["topo"][1]["pt"])
         self.assertIn("Team One", d["topo"][1]["en"])  # o nome do time vem na língua de cada lado

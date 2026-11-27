@@ -27,7 +27,7 @@ import hashlib
 import discovery
 import people_tables
 
-VERSION = "sintetico-1"
+VERSION = "synthetic-1"
 PROBABILITY = 55          # out of 100 conversations, how many have a pattern
 SECOND_PATTERN = 4          # 1 in 4 of those with a pattern have a second one
 SIGNAL_EVERY = 8                   # 1 in 8 occurrences comes through the signal; the others, through the draw
@@ -162,11 +162,11 @@ RARE_IN_CATALOG = ("pastes-system-password-to-test",
 RARE_PEOPLE = 2
 COMMON = tuple(PATTERNS)
 # each team's favorites (the per-team map): they enter two extra times in the choice
-PREFERRED = {"time-ficticio-1": ("reviews-spreadsheet-by-sample", "automates-billing-reminder"),
-              "time-ficticio-2": ("asks-for-meeting-agenda", "translates-jargon-for-client"),
-              "time-ficticio-3": ("pastes-answer-unread", "approves-bulk-deletion"),
-              "time-ficticio-4": ("compares-contract-versions", "anonymizes-spreadsheet-before-pasting"),
-              "time-ficticio-5": ("pastes-whole-customer-base", "pastes-answer-unread")}
+PREFERRED = {"fictitious-team-1": ("reviews-spreadsheet-by-sample", "automates-billing-reminder"),
+              "fictitious-team-2": ("asks-for-meeting-agenda", "translates-jargon-for-client"),
+              "fictitious-team-3": ("pastes-answer-unread", "approves-bulk-deletion"),
+              "fictitious-team-4": ("compares-contract-versions", "anonymizes-spreadsheet-before-pasting"),
+              "fictitious-team-5": ("pastes-whole-customer-base", "pastes-answer-unread")}
 
 
 def _hash(*parts: str) -> int:
@@ -200,24 +200,24 @@ def generate(rows: list[dict], salt, loaded_at: str) -> tuple[dict, list[dict]]:
     def occur(name: str, p: dict, c: dict, h: int, rare: bool = False) -> None:
         month = discovery._month(c["day"])
         if p.get("catalog"):
-            gid = "g-" + _id(salt, "sintetico-catalogo", p["catalog"])
+            gid = "g-" + _id(salt, "synthetic-catalog", p["catalog"])
             state["new_behaviors"].setdefault(gid, _new_behavior({"title": None, "description": None, "side": None,
                                                                   "risk_type": None, "first_month": month,
                                                                   "skeleton": None},
                                                                  "catalog_variation", p["catalog"]))
-            cid = "v-" + _id(salt, "sintetico-variante", p["seed"])
+            cid = "v-" + _id(salt, "synthetic-variation", p["seed"])
             state["variations"].setdefault(cid, {**_variation(name, p, month), "new_behavior_id": gid,
                                                  "relation": "catalog", "fit_reason": p["fit_reason"],
                                                  "discovery_version": VERSION})
         else:
-            gid = "g-" + _id(salt, "sintetico-grupo", p["seed"])
+            gid = "g-" + _id(salt, "synthetic-new-behavior", p["seed"])
             state["new_behaviors"].setdefault(gid, _new_behavior(_variation(name, p, month)))
             variants = p["variations"]
             if rare or not variants or (h // 1000) % 10 < ORIGINAL_SHARE:
                 cid = gid
             else:
                 vname, vseed, vdesc, relation = variants[(h // 10_000) % len(variants)]
-                cid = "v-" + _id(salt, "sintetico-variante", vseed)
+                cid = "v-" + _id(salt, "synthetic-variation", vseed)
                 state["variations"].setdefault(cid, {**_variation(vname, {**p, "description": vdesc}, month),
                                                      "new_behavior_id": gid, "relation": relation, "fit_reason": None,
                                                      "discovery_version": VERSION})
@@ -236,7 +236,7 @@ def generate(rows: list[dict], salt, loaded_at: str) -> tuple[dict, list[dict]]:
 
     with_pattern = set()
     for c in conversations:
-        h = _hash("descoberta", c["conversation_id"])
+        h = _hash("discovery", c["conversation_id"])
         if h % 100 >= PROBABILITY:
             continue
         with_pattern.add(c["person_id"])
@@ -246,7 +246,7 @@ def generate(rows: list[dict], salt, loaded_at: str) -> tuple[dict, list[dict]]:
         if (h // 100_000) % SECOND_PATTERN == 0:
             second = choice[(h // 1_000_000) % len(choice)]
             if second != first:
-                occur(second, PATTERNS[second], c, _hash("segundo", c["conversation_id"]))
+                occur(second, PATTERNS[second], c, _hash("second", c["conversation_id"]))
     # the rare ones: the first conversations (by id order) of distinct people
     rare_people: list[str] = []
     for c in conversations:
@@ -255,9 +255,9 @@ def generate(rows: list[dict], salt, loaded_at: str) -> tuple[dict, list[dict]]:
         rare_people.append(c["person_id"])
         n = len(rare_people)
         if n <= RARE_PEOPLE:
-            occur(RARE[0], RARE[1], c, _hash("raro", c["conversation_id"]), rare=True)
+            occur(RARE[0], RARE[1], c, _hash("rare", c["conversation_id"]), rare=True)
         else:
-            occur(RARE_IN_CATALOG[0], RARE_IN_CATALOG[1], c, _hash("raro", c["conversation_id"]), rare=True)
+            occur(RARE_IN_CATALOG[0], RARE_IN_CATALOG[1], c, _hash("rare", c["conversation_id"]), rare=True)
             break
     for cid, month in seen.items():
         target = state["new_behaviors"].get(cid) or state["variations"].get(cid)

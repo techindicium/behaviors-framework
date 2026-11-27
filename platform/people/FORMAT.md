@@ -120,7 +120,7 @@ JSON Lines, one line per item, with two types. It comes out of `run.py export` (
 | Field | Format |
 |---|---|
 | `schema` | `"person-consolidated/1"` |
-| `conversation_id` | 64 hexadecimal characters: the HMAC of `conversa:<id da sessão>` with the salt (`contract.conversation_id`; the one for `person_id` is of `pessoa:<identificador>`) |
+| `conversation_id` | 64 hexadecimal characters: the HMAC of `conversation:<id da sessão>` with the salt (`contract.conversation_id`; the one for `person_id` is of `person:<identificador>`) |
 | `person_id` | 64 hexadecimal characters |
 | `consent_ref` | optional and ignored (the module has no consent acceptance, 2026-11-25): null or, when a consuming plugin sends its own, `R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` or `sintetico`. It never goes to the tables. The `pessoa` table carries what comes from the roster (§6.1: `time_id`, `observada_desde`, `origem_cadastro`) |
 | `surface` | the list from `conversation/2` |

@@ -334,7 +334,7 @@ def request_id(person_id: str, requested_on: str, salt) -> str:
     day of the deletion request (the roster's `erase`). Without the salt, there is no way back from the id to the
     person."""
     key = salt if isinstance(salt, bytes) else str(salt).encode("utf-8")
-    return hmac.new(key, f"exclusao|{person_id}|{requested_on}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+    return hmac.new(key, f"deletion|{person_id}|{requested_on}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
 
 
 def erase_from_restricted(restricted: Path, person_ids) -> int:

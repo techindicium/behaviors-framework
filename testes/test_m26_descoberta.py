@@ -630,10 +630,10 @@ class FilaEAlerta(unittest.TestCase):
                 self.assertNotIn(alerta["new_behavior_id"], {cat["new_behavior_id"]} | set(estado["variations"]))
                 self.assertNotIn(vid, json.dumps(variantes(dest.publicado)))
                 # S2 da 7a: o id do alerta é o HMAC com o sal; do id da forma, sem o sal, não se chega a ele
-                self.assertEqual(alerta["new_behavior_id"], "g-" + d._id(SAL, "alerta-do-catalogo", vid))
+                self.assertEqual(alerta["new_behavior_id"], "g-" + d._id(SAL, "catalog-alert", vid))
                 for x in estado["variations"]:
                     self.assertNotEqual(alerta["new_behavior_id"][2:], hashlib.sha256(
-                        f"alerta-do-catalogo:{x}".encode("utf-8")).hexdigest()[:16])
+                        f"catalog-alert:{x}".encode("utf-8")).hexdigest()[:16])
         with self.assertRaises(ValueError):
             d.publish(dest, estado, times)
         f = d.queue(dest.publicado, EM)

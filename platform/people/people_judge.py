@@ -513,7 +513,7 @@ def pick_second_reading(conversation: str, items: list[dict]) -> list[str]:
 
 def conversation_in_sample(conversation: str) -> bool:
     """C2: a conversation without `false` goes to the second reading in 1 out of every `SECOND_READING_SAMPLE`, by the hash of its id."""
-    return int(hashlib.sha256(f"{conversation}/segunda-leitura".encode("utf-8")).hexdigest()[:8], 16) % SECOND_READING_SAMPLE == 0
+    return int(hashlib.sha256(f"{conversation}/second-reading".encode("utf-8")).hexdigest()[:8], 16) % SECOND_READING_SAMPLE == 0
 
 
 # ------------------------------------------------------------------------------------------------ folder P
