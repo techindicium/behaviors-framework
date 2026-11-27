@@ -104,6 +104,7 @@
     "model.config.judges": "model.judges: 1 or 4",
     "model.config.budget": "model.judge_token_budget: an integer from 1 up, or null",
     "model.config.discovery_budget": "model.discovery_token_budget: an integer from 1 up, or null (the discovery's cap for the whole load)",
+    "model.config.concurrency": "model.concurrency: an integer from 1 to 64 (the model calls at the same time)",
     "model.judge.finding_language": "Write the `finding` field in English, in one sentence.",
     "discovery.output_language": "Write your own text (the draft and every free-text field of the answer) in English. The quotes stay copied from the conversation, in its language.",
     "job.config.language": "language: the language of the outputs, pt or en (a text without a translation falls back to pt)",
