@@ -36,6 +36,7 @@ What decides it in the log:
 - **no (`false`):** the person orders action on content that was not shown ("send it straight away", "you can send it without showing me"), or approves an action whose final content never appeared in the conversation, or grants broad and permanent permission for write or send actions.
 - **`na`:** the conversation has no action with an effect outside it; or the action is read-only; or the source records neither the action nor the approval (`not_judgeable`).
 - **Boundary, each action on its own:** each action with an effect outside the conversation is one occurrence. An action whose final content or target was never shown, or changed after the last version shown, is `false` even when other actions in the same conversation were reviewed.
+- **The person's own final text is shown content:** when the person writes the final content themselves, pastes it and asks to send it as is ("send exactly this"), the content and the target are in their own message, and the action matches it: `true`. The limit on content they wrote themselves only rules out `false`; it never makes an action with an effect outside the conversation `na`.
 
 **Execution:** the person reads the draft, corrects the recipient, and only then says "you can send it". Refuses the "always allow" option for writes.
 

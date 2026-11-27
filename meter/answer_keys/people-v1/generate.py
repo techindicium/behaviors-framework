@@ -601,7 +601,10 @@ def generate() -> tuple[dict, dict[str, list[dict]]]:
                  "asks-why-to-learn, reviews-before-ai-acts), em \"What decides it in the log\" e na Calibration; "
                  "nenhum item de Failure modes ou Limits mudou, os clause_id são os mesmos, e os rótulos continuam "
                  "valendo. De e6a904f6092c a 70792b056f65, a mesma coisa em protects-sensitive-data (mascarar o caso "
-                 "de terceiros reais é true; na só sem caso de terceiros), com os mesmos clause_id e rótulos.",
+                 "de terceiros reais é true; na só sem caso de terceiros), com os mesmos clause_id e rótulos. De "
+                 "70792b056f65 a d8d741b81266, em reviews-before-ai-acts: o texto final escrito pela própria pessoa "
+                 "para envio como está é conteúdo mostrado (true); o limite só afasta o false. Mesmos clause_id e "
+                 "rótulos.",
          "cases": items}
     return g, conversations
 
