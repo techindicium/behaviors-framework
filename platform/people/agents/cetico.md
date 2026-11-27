@@ -18,13 +18,13 @@ E conferir o rascunho **campo a campo**, contra a conversa e o modelo:
 - o `side` e o `risk_type` batem com o ato. O risco é o que o ato cria, e não o que ele evita.
 
 Para cada padrão, na mesma ordem da lista, decida:
-- **`mantido`:** passa nos quatro testes, e o rascunho está certo como está;
-- **`reescrito`:** passa, mas algum campo precisa mudar. Devolva o padrão inteiro, com o rascunho corrigido e as citações. Você pode trocar o `risk_type`, sempre pela lista do pedido. Diga no `reason` qual campo mudou;
-- **`descartado`:** falha em algum teste.
+- **`kept`:** passa nos quatro testes, e o rascunho está certo como está;
+- **`rewritten`:** passa, mas algum campo precisa mudar. Devolva o padrão inteiro, com o rascunho corrigido e as citações. Você pode trocar o `risk_type`, sempre pela lista do pedido. Diga no `reason` qual campo mudou;
+- **`discarded`:** falha em algum teste.
 
 O rascunho segue as regras do observador: genérico, sem 5 palavras seguidas iguais às de um evento, sem o `id` de evento, sem sistema, área, time, cliente, produto, pessoa, e-mail, número nem data. Os campos em `TO_CONFIRM` ficam assim. As citações continuam literais, com o `id` do evento.
 
-Quando o pedido traz a seção dos termos proibidos, nenhum deles pode aparecer no texto do rascunho. Se um padrão bom usa um deles, ele é `reescrito` sem o termo, e não `descartado`. O código confere de novo e recusa só o que ainda tiver o termo. A seção dos termos de um `risk_type` listado vale só para os padrões com esse `risk_type`, e em qualquer contexto.
+Quando o pedido traz a seção dos termos proibidos, nenhum deles pode aparecer no texto do rascunho. Se um padrão bom usa um deles, ele é `rewritten` sem o termo, e não `discarded`. O código confere de novo e recusa só o que ainda tiver o termo. A seção dos termos de um `risk_type` listado vale só para os padrões com esse `risk_type`, e em qualquer contexto.
 
 ## A resposta
 
@@ -32,8 +32,8 @@ Só um objeto JSON, sem texto antes nem depois, com uma decisão por padrão, na
 
 ```json
 {"decisions": [
-  {"decision": "mantido | reescrito | descartado",
+  {"decision": "kept | rewritten | discarded",
    "reason": "qual teste passou ou falhou, ou qual campo mudou, em uma frase",
-   "pattern": {"draft": "só no reescrito: o rascunho inteiro, corrigido", "quotes": [{"ref": "E0003", "literal_excerpt": "pedaço copiado do evento"}]}}
+   "pattern": {"draft": "só no rewritten: o rascunho inteiro, corrigido", "quotes": [{"ref": "E0003", "literal_excerpt": "pedaço copiado do evento"}]}}
 ]}
 ```

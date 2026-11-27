@@ -562,7 +562,10 @@ def generate() -> tuple[dict, dict[str, list[dict]]]:
                  "valendo. De e3882dda1652 a 8230ddb74702, na tradução dos valores gravados (estágio 3): os "
                  "valores de `dimension` e `status` no metadata de cada BEHAVIOR.md (delegate, describe, verify, "
                  "own; calibrating) e o marcador TO_CONFIRM; nenhum texto de regra mudou, e os rótulos continuam "
-                 "valendo.",
+                 "valendo. De 8230ddb74702 a 2bc9202c6834, ainda no estágio 3: os demais valores fechados do "
+                 "metadata de cada BEHAVIOR.md (actor, scope, layer, catalog, context, guided_steps, "
+                 "guided_rungs, evidence_grade, evidence_source, evidence_type, log_visibility) em inglês; "
+                 "nenhum texto de regra mudou, e os rótulos continuam valendo.",
          "cases": items}
     return g, conversations
 

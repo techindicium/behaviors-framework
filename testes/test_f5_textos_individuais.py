@@ -133,15 +133,15 @@ class Consolidar(unittest.TestCase):
     def _rodada(self, base: Path) -> Path:
         rodada = base / "descoberta" / "rodadas" / EM
         (rodada / "respostas" / "classificador").mkdir(parents=True)
-        cand = {"candidate_id": "c-1", "conversation_id": CID, "person_id": PID, "day": "2026-11-20", "reason": "sorteio",
+        cand = {"candidate_id": "c-1", "conversation_id": CID, "person_id": PID, "day": "2026-11-20", "reason": "sample",
                 "event_refs": ["E0001"], "name": "pede-a-conta-aberta", "intent": "Pede a conta passo a passo.",
                 "trigger": "Quando recebe um total.", "action": "Pede os passos.", "situation": "Um fechamento.",
-                "mode": "Acerto: vê a conta. Prova: o pedido logo depois do total.", "side": "boa_pratica",
-                "risk_type": "nenhum", "evidence": "me mostra a conta", "rationale": "Pediu a conta.",
+                "mode": "Acerto: vê a conta. Prova: o pedido logo depois do total.", "side": "good",
+                "risk_type": "none", "evidence": "me mostra a conta", "rationale": "Pediu a conta.",
                 "similar": []}
         (rodada / "candidatos.json").write_bytes(json.dumps([cand]).encode("utf-8"))
         (rodada / "respostas" / "classificador" / "c-1.json").write_bytes(json.dumps(
-            {"class": "novo", "target": None, "reason": "Pedir a conta aberta; nada da lista cobre."}).encode("utf-8"))
+            {"class": "new", "target": None, "reason": "Pedir a conta aberta; nada da lista cobre."}).encode("utf-8"))
         return rodada
 
     def test_desligada_a_ocorrencia_sai_sem_os_textos(self):

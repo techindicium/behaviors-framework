@@ -40,7 +40,7 @@
 #   Instalação usa (padrão 168, o do Delta); o expurgo vale a maior entre ela e a da tabela. O job nunca muda a
 #   propriedade da tabela. rejudge=yes julga de novo as conversas já julgadas e
 #   recua a coleta à janela inteira (window_days): o que a fonte já não guarda fica com a versão antiga, e o mês com
-#   versões misturadas sai "mista" nos agregados, sem tendência.
+#   versões misturadas sai "mixed" nos agregados, sem tendência.
 # - 3b-custo (D106): prices=<arquivo num volume>, a cópia do base/precos.json (vazio deixa o custo vazio, e os tokens
 #   ficam); grace_days é a folga depois do fim do mês para o total do mês sair (padrão 7); divergence_threshold, a
 #   fração acima da qual o custo da fonte diverge do calculado (padrão 0.10). Sai só o total do mês, com 5 pessoas ou

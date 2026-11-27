@@ -2,20 +2,20 @@
 name: pessoa-orienta-a-correcao
 description: "Quando a entrega do assistente não serve, a pessoa diz o que mudar e por quê, em vez de um refaz genérico; e quando duas tentativas sobre o mesmo ponto não resolvem, ela muda de abordagem (dá um exemplo, divide o problema, traz outra fonte ou faz aquela parte ela mesma) em vez de repetir o pedido. Vale a cada pedido de correção ou de nova versão."
 metadata:
-  actor: pessoa
-  scope: pessoa
-  layer: principio
-  catalog: pessoas-v1
+  actor: person
+  scope: person
+  layer: principle
+  catalog: people-v1
   expected_level: 2
   dimension: describe
-  context: todos
-  guided_steps: nenhum
-  guided_rungs: nenhum
+  context: all
+  guided_steps: none
+  guided_rungs: none
   study_pillar: P
-  evidence_grade: opiniao
-  evidence_source: com
-  evidence_type: vocabulario
-  log_visibility: direta
+  evidence_grade: opinion
+  evidence_source: vendor
+  evidence_type: vocabulary
+  log_visibility: direct
   min_source_level: N2
   status: calibrating
 ---

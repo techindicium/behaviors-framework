@@ -1,4 +1,4 @@
-"""M26, frente 1d: o gabarito `pessoas-v1` e a medição dos juízes de pessoas (1d-escopo §6 e §9). Só dados inventados.
+"""M26, frente 1d: o gabarito `people-v1` e a medição dos juízes de pessoas (1d-escopo §6 e §9). Só dados inventados.
 
 - o gabarito: 60 casos, 6 por behavior (2 de cada veredito, um de borda), 2 separados para a prova pelo hash; o que
   está gravado é o que o gerador produz; as conversas valem no `conversation/2` e só saem mascaradas;

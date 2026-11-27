@@ -1,6 +1,6 @@
 -- query: 07b_shadow_formas_contagem
 -- visual: a contagem de cada variação dos behaviors novos (a seta do ranking e as variações no detalhe)
--- access: agregado
+-- access: aggregate
 -- D122: quantas vezes cada variação de um behavior novo apareceu no sorteio, no total da janela, e a parte dela no
 -- behavior novo. A célula oculta (menos de k pessoas, ou a que sai junto para a soma não revelar a escondida) vem
 -- sem número e com a marca, e o painel a mostra como as outras células protegidas. O original tem o próprio

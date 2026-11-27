@@ -2,13 +2,13 @@
 name: pessoa-<nome-em-kebab-case>
 description: "<quando o padrão se aplica e o que a pessoa faz, em uma ou duas frases, com as suas palavras>"
 metadata:
-  actor: pessoa
-  scope: pessoa
+  actor: person
+  scope: person
   layer: TO_CONFIRM
-  catalog: pessoas-v1
+  catalog: people-v1
   expected_level: TO_CONFIRM
   dimension: TO_CONFIRM
-  context: todos
+  context: all
   guided_steps: TO_CONFIRM
   guided_rungs: TO_CONFIRM
   study_pillar: TO_CONFIRM
@@ -18,8 +18,8 @@ metadata:
   log_visibility: TO_CONFIRM
   min_source_level: N2
   status: candidate
-  origin: descoberta
-  side: <boa_pratica | ma_pratica>
+  origin: discovery
+  side: <good | risky>
   risk_type: <um da lista do pedido>
 ---
 

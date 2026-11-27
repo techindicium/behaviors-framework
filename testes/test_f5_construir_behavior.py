@@ -30,20 +30,20 @@ FERRAMENTAS = re.compile(r"Databricks|Airflow|Jira|Atlassian|GitHub|GitLab|Snowf
 
 # o que o passo 4 da skill faz com o metadata do rascunho: tudo preenchido, sem os campos do candidato
 PREENCHIDO = {
-    "  layer: TO_CONFIRM": "  layer: principio",
+    "  layer: TO_CONFIRM": "  layer: principle",
     "  expected_level: TO_CONFIRM": "  expected_level: 2",
     "  dimension: TO_CONFIRM": "  dimension: verify",
-    "  guided_steps: TO_CONFIRM": "  guided_steps: nenhum",
-    "  guided_rungs: TO_CONFIRM": "  guided_rungs: nenhum",
+    "  guided_steps: TO_CONFIRM": "  guided_steps: none",
+    "  guided_rungs: TO_CONFIRM": "  guided_rungs: none",
     "  study_pillar: TO_CONFIRM": "  study_pillar: verificacao",
-    "  evidence_grade: TO_CONFIRM": "  evidence_grade: emergente",
-    "  evidence_source: TO_CONFIRM": "  evidence_source: nenhuma",
-    "  evidence_type: TO_CONFIRM": "  evidence_type: prescricao",
-    "  log_visibility: TO_CONFIRM": "  log_visibility: parcial",
+    "  evidence_grade: TO_CONFIRM": "  evidence_grade: emerging",
+    "  evidence_source: TO_CONFIRM": "  evidence_source: none",
+    "  evidence_type: TO_CONFIRM": "  evidence_type: prescription",
+    "  log_visibility: TO_CONFIRM": "  log_visibility: partial",
     "  status: candidate\n": "  status: calibrating\n",
-    "  origin: descoberta\n": "",
-    "  side: boa_pratica\n": "",
-    "  risk_type: nenhum\n": "",
+    "  origin: discovery\n": "",
+    "  side: good\n": "",
+    "  risk_type: none\n": "",
     "\nTO_CONFIRM\n": "\nPositivo construído: pede os passos antes de usar o total. Negativo construído: adota o total.\n",
 }
 
@@ -116,7 +116,7 @@ class OCaminho(unittest.TestCase):
 
     def test_o_campo_do_candidato_nao_passa_no_catalogo(self):
         sobra = dict(PREENCHIDO)
-        del sobra["  risk_type: nenhum\n"]
+        del sobra["  risk_type: none\n"]
         self._gravar(fc.rascunho(**sobra))
         self._titulo_en()
         self.assertTrue(any("risk_type" in e for e in catalogo.validate(self.pasta)))

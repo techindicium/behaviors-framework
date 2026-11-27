@@ -35,7 +35,7 @@ def textos(peca: dict):
 
 def parece_medida(coluna: dict) -> bool:
     """Um número que se lê como resultado: inteiro ou a faixa da supressão (R5)."""
-    return coluna["format"].startswith("inteiro") or "(R5)" in coluna["format"]
+    return coluna["format"].startswith("integer") or "(R5)" in coluna["format"]
 
 
 class Inteira(unittest.TestCase):
@@ -68,7 +68,7 @@ class Inteira(unittest.TestCase):
                 self.assertTrue(semantica.text(t, "en").strip())
         self.assertEqual({r["object"] for r in peca["relations"]}, {"new_behavior"})
         self.assertEqual(peca["columns"]["slice"]["values"], ["month", "window"])
-        self.assertEqual(peca["columns"]["suppression_reason"]["values"], ["protecao"])
+        self.assertEqual(peca["columns"]["suppression_reason"]["values"], ["protection"])
 
 
 class OQueNaoMede(unittest.TestCase):

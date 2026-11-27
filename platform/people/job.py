@@ -17,7 +17,7 @@ In order, and each part fails without hiding the other (the failure goes to the 
    `sources.interface.collect` over the window from its marker (`collection:<NAME>`) to `closed_until` = `loaded_at`
    − 24 hours. A conversation already judged with the same pair (`judge_version`, `catalog_version`) is skipped.
    `rejudge` does not skip and moves collection back to `window_days`, without the marker: what the source still
-   keeps goes back to the judge, and a month with mixed versions comes out `mista` in the aggregates. Any adapter
+   keeps goes back to the judge, and a month with mixed versions comes out `mixed` in the aggregates. Any adapter
    exception becomes the source's failure, with the type and a fixed text (F3 of 7a: never the message, which may
    carry the identity), and the marker does not move;
 5. **the cap and the budget** (part 5): at most `cap_per_person` conversations per person, in `conversation_id` order
@@ -417,7 +417,7 @@ def _collection_part(destination, sources, link, salt, config: dict, loaded_at: 
         name = COLLECTION_PREFIX + str(getattr(source, "NAME", "") or "unnamed")
         # rejulgar moves collection back to the whole window, as in the first load (audit 0.12.2, pessoas-7): what the
         # source still keeps goes back to the judge; what it no longer keeps stays with the old version, and the
-        # aggregate comes out `mista`
+        # aggregate comes out `mixed`
         start = (None if rejudge else destination.last_mark(name)) \
             or contract.utc_text(now - CLOSED_AFTER - dt.timedelta(days=config["window_days"]))
         try:
@@ -1101,7 +1101,7 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
         if erased:
             summary["disabled_texts"] = erased
     try:
-        focus_read, focus_origin = (aggregates.read_focus(focus, cat)[0], "instalacao") if focus else ((), None)
+        focus_read, focus_origin = (aggregates.read_focus(focus, cat)[0], "installation") if focus else ((), None)
         summary["aggregates"] = _aggregates_part(destination, cat, as_of, loaded_at, focus_read, focus_origin,
                                                sorted(new_days), cfg["month_freeze_days"])
     except people_tables.DestinationError:
@@ -1116,7 +1116,7 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
     # 3e and phase 4: the `discovery` and `judge` stages add to the month's total
     usages = list(model_usage or []) + judge_usage + discovery_usage
     summary["cost"] = _cost_part(destination, cost, usages or None, prices, cfg, loaded_at, restricted, spent)
-    summary["semantics"] = destination.apply_semantics(semantics.load())
+    summary["semantics"] = destination.apply_semantics(semantics.load(language=cfg["language"]))
     if failures:
         summary["failures"] = failures
     if summary["purge"].get(people_tables.INCOMPLETE_DELETION):

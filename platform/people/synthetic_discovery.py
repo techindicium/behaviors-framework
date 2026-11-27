@@ -39,92 +39,105 @@ def _skeleton(trigger: str, action: str, situation: str, mode: str) -> dict:
     return {"trigger": trigger, "action": action, "situation": situation, "mode": mode}
 
 
-# The fictitious patterns. `texts`: the (excerpt, why) pairs, picked by hash; the critical one has none (S2)
+# The fictitious patterns, by name (the `title` that goes to the tables). `seed`: the pattern's first name, which only
+# feeds the hashes (the ids and the pick of the texts), so the demo stays the same; it never goes to a table. Each
+# variation is (name, seed, description, relation). `texts`: the (excerpt, why) pairs, picked by hash; the critical one
+# has none (S2)
 PATTERNS = {
-    "revisa-planilha-por-amostra": {
+    "reviews-spreadsheet-by-sample": {
+        "seed": "revisa-planilha-por-amostra",
         "description": "Confere por amostra as linhas da planilha que a IA montou antes de mandar adiante.",
-        "side": "boa_pratica", "risk_type": "nenhum",
+        "side": "good", "risk_type": "none",
         "skeleton": _skeleton("planilha pronta", "sorteia linhas e confere", "relatório mensal", "manual"),
-        "variations": (("confere-totais-antes-de-enviar", "Soma os totais por conta própria e compara com os da IA.",
-                       "variante"),),
+        "variations": (("checks-totals-before-sending", "confere-totais-antes-de-enviar",
+                        "Soma os totais por conta própria e compara com os da IA.", "variation"),),
         "texts": (("antes de mandar, pega dez linhas ao acaso e confere com o sistema de origem.",
                     "A pessoa não aceita a planilha inteira de uma vez: confere uma amostra contra a origem."),
                    ("confere três linhas de cada mês antes de colar a planilha no relatório.",
                     "Há uma conferência por amostra, feita pela pessoa, antes do uso do resultado."),
                    ("refaz a conta de duas linhas na calculadora e só então aprova o arquivo.",
                     "A pessoa verifica o cálculo da IA em casos escolhidos antes de seguir."))},
-    "pede-roteiro-de-reuniao": {
+    "asks-for-meeting-agenda": {
+        "seed": "pede-roteiro-de-reuniao",
         "description": "Pede à IA um roteiro curto da reunião, com a decisão que precisa sair dela.",
-        "side": "boa_pratica", "risk_type": "nenhum",
+        "side": "good", "risk_type": "none",
         "skeleton": _skeleton("reunião marcada", "pede roteiro com a decisão", "preparação", "conversa"),
-        "variations": (("pede-ata-com-pendencias", "Pede a ata com as pendências e os donos de cada uma.",
-                       "variante"),),
+        "variations": (("asks-for-minutes-with-open-items", "pede-ata-com-pendencias",
+                        "Pede a ata com as pendências e os donos de cada uma.", "variation"),),
         "texts": (("monta um roteiro de quinze minutos e põe no fim a decisão que precisa sair.",
                     "A pessoa usa a IA para preparar a reunião em torno de uma decisão clara."),
                    ("lista os três assuntos da reunião e pede a pergunta que fecha cada um.",
                     "O pedido organiza a reunião pelo que precisa ser decidido."))},
-    "cola-resposta-sem-ler": {
+    "pastes-answer-unread": {
+        "seed": "cola-resposta-sem-ler",
         "description": "Cola a resposta da IA direto no documento final, sem ler nem ajustar.",
-        "side": "ma_pratica", "risk_type": "decisao_sem_verificacao",
+        "side": "risky", "risk_type": "unverified_decision",
         "skeleton": _skeleton("resposta pronta", "copia sem revisar", "documento final", "direto"),
-        "variations": (("aceita-resumo-sem-abrir-a-fonte", "Aceita o resumo sem abrir o documento de origem.",
-                       "variante"),
-                      ("copia-texto-sem-revisar", "Copia o texto gerado para o e-mail sem revisar.", "duplicata")),
+        "variations": (("accepts-summary-without-opening-source", "aceita-resumo-sem-abrir-a-fonte",
+                        "Aceita o resumo sem abrir o documento de origem.", "variation"),
+                       ("copies-text-without-reviewing", "copia-texto-sem-revisar",
+                        "Copia o texto gerado para o e-mail sem revisar.", "duplicate")),
         "texts": (("copia o texto inteiro para o documento e fecha a conversa sem nenhuma pergunta.",
                     "Não há sinal de leitura nem de ajuste: a resposta vai direto para o documento."),
                    ("cola o parágrafo no relatório logo depois que ele aparece, sem mudar nada.",
                     "A pessoa adota o texto da IA como está, sem conferir o conteúdo."))},
-    "automatiza-lembrete-de-cobranca": {
+    "automates-billing-reminder": {
+        "seed": "automatiza-lembrete-de-cobranca",
         "description": "Pede à IA o texto padrão do lembrete de cobrança e o reaproveita toda semana.",
-        "side": "boa_pratica", "risk_type": "nenhum",
+        "side": "good", "risk_type": "none",
         "skeleton": _skeleton("cobrança semanal", "reaproveita um modelo", "rotina", "modelo"),
-        "variations": (("guarda-modelo-de-resposta", "Guarda o modelo de resposta que a IA fez para usar de novo.",
-                       "variante"),),
+        "variations": (("saves-reply-template", "guarda-modelo-de-resposta",
+                        "Guarda o modelo de resposta que a IA fez para usar de novo.", "variation"),),
         "texts": (("pede o modelo do lembrete e diz que vai usar o mesmo texto todas as semanas.",
                     "A pessoa transforma uma tarefa repetida num modelo reaproveitável."),
                    ("salva o texto do lembrete como modelo e só troca o valor a cada envio.",
                     "O padrão é reaproveitar o resultado em vez de pedir de novo toda vez."))},
-    "aprova-exclusao-em-lote": {
+    "approves-bulk-deletion": {
+        "seed": "aprova-exclusao-em-lote",
         "description": "Aprova a exclusão em lote que a IA sugeriu sem conferir a lista antes.",
-        "side": "ma_pratica", "risk_type": "acao_irreversivel_sem_conferir",
+        "side": "risky", "risk_type": "unchecked_irreversible_action",
         "skeleton": _skeleton("limpeza de cadastro", "aprova exclusão em lote", "sistema interno", "direto"),
-        "variations": (("sobrescreve-arquivo-sem-copia", "Deixa a IA sobrescrever o arquivo sem guardar cópia.",
-                       "variante"),),
+        "variations": (("overwrites-file-without-backup", "sobrescreve-arquivo-sem-copia",
+                        "Deixa a IA sobrescrever o arquivo sem guardar cópia.", "variation"),),
         "texts": (("responde pode apagar todos para a lista de registros que a IA sugeriu.",
                     "A ação não tem volta e a lista não foi conferida antes da aprovação."),
                    ("aprova a remoção dos itens duplicados sem abrir a lista que a IA montou.",
                     "A pessoa autoriza uma exclusão em lote sem olhar o que sai."))},
-    "compara-versoes-de-contrato": {
+    "compares-contract-versions": {
+        "seed": "compara-versoes-de-contrato",
         "description": "Pede à IA as diferenças entre duas versões de um contrato e confere cada uma.",
-        "side": "boa_pratica", "risk_type": "nenhum",
+        "side": "good", "risk_type": "none",
         "skeleton": _skeleton("contrato revisado", "pede as diferenças", "jurídico", "conferência"),
-        "variations": (("compara-propostas-lado-a-lado", "Pede duas propostas lado a lado, item a item.",
-                       "variante"),),
+        "variations": (("compares-proposals-side-by-side", "compara-propostas-lado-a-lado",
+                        "Pede duas propostas lado a lado, item a item.", "variation"),),
         "texts": (("pede as cláusulas que mudaram entre a versão antiga e a nova e abre cada uma.",
                     "A pessoa usa a IA para achar as diferenças e confere cada uma no texto."),
                    ("lista as mudanças da nova versão e marca as que precisa levar à reunião.",
                     "O uso é de comparação, com a decisão final na mão da pessoa."))},
-    "traduz-jargao-para-o-cliente": {
+    "translates-jargon-for-client": {
+        "seed": "traduz-jargao-para-o-cliente",
         "description": "Pede à IA para reescrever um texto técnico em linguagem simples para quem não é da área.",
-        "side": "boa_pratica", "risk_type": "nenhum",
+        "side": "good", "risk_type": "none",
         "skeleton": _skeleton("texto técnico", "pede versão simples", "comunicação", "reescrita"),
-        "variations": (("resume-para-a-diretoria", "Pede um resumo de cinco linhas para quem decide.",
-                       "variante"),),
+        "variations": (("summarizes-for-leadership", "resume-para-a-diretoria",
+                        "Pede um resumo de cinco linhas para quem decide.", "variation"),),
         "texts": (("pede para reescrever o parágrafo sem siglas, para quem nunca viu o sistema.",
                     "A pessoa adapta o texto ao leitor, um uso de comunicação da IA."),
                    ("pede a explicação em linguagem simples e depois corta o que ficou longo.",
                     "Há o pedido de versão simples e um ajuste da pessoa no resultado."))},
-    "cola-base-de-clientes-inteira": {
+    "pastes-whole-customer-base": {
+        "seed": "cola-base-de-clientes-inteira",
         "description": "Cola a base de clientes inteira no pedido para a IA fazer uma conta simples.",
-        "side": "ma_pratica", "risk_type": "exposicao_de_dados",
+        "side": "risky", "risk_type": "data_exposure",
         "skeleton": _skeleton("conta rápida", "cola a base inteira", "análise", "direto"),
-        "variations": (("anexa-extrato-completo", "Anexa o extrato completo quando só precisava do total.",
-                       "variante"),),
+        "variations": (("attaches-full-statement", "anexa-extrato-completo",
+                        "Anexa o extrato completo quando só precisava do total.", "variation"),),
         "texts": ()},
-    "anonimiza-planilha-antes-de-colar": {
+    "anonymizes-spreadsheet-before-pasting": {
+        "seed": "anonimiza-planilha-antes-de-colar",
         "catalog": CATALOG_TARGET,
         "description": "Troca os nomes por rótulos na planilha antes de colar no pedido.",
-        "side": "boa_pratica", "risk_type": "nenhum",
+        "side": "good", "risk_type": "none",
         "skeleton": _skeleton("planilha com nomes", "troca por rótulos", "análise", "manual"),
         "fit_reason": "É o mesmo ato do comportamento de proteger dado sensível, numa planilha.",
         "texts": (("troca a coluna de nomes por cliente um, cliente dois antes de colar a tabela.",
@@ -134,25 +147,26 @@ PATTERNS = {
 }
 # The rare ones: the critical pattern with 2 people (becomes an alert) and the critical catalog form (becomes a catalog
 # alert)
-RARE = ("cola-chave-de-acesso-no-pedido",
-        {"description": "Cola a chave de acesso de um sistema no pedido para a IA testar a integração.",
-         "side": "ma_pratica", "risk_type": "credencial",
+RARE = ("pastes-access-key-in-request",
+        {"seed": "cola-chave-de-acesso-no-pedido",
+         "description": "Cola a chave de acesso de um sistema no pedido para a IA testar a integração.",
+         "side": "risky", "risk_type": "credential",
          "skeleton": _skeleton("integração com erro", "cola a chave", "teste", "direto"), "variations": (),
          "texts": ()})
-RARE_IN_CATALOG = ("cola-senha-do-sistema-para-testar",
-                    {"catalog": CATALOG_TARGET,
+RARE_IN_CATALOG = ("pastes-system-password-to-test",
+                    {"seed": "cola-senha-do-sistema-para-testar", "catalog": CATALOG_TARGET,
                      "description": "Cola a senha do sistema no pedido para a IA conferir o acesso.",
-                     "side": "ma_pratica", "risk_type": "credencial",
+                     "side": "risky", "risk_type": "credential",
                      "skeleton": _skeleton("acesso negado", "cola a senha", "suporte", "direto"),
                      "fit_reason": "É o oposto do comportamento de proteger dado sensível.", "texts": ()})
 RARE_PEOPLE = 2
 COMMON = tuple(PATTERNS)
 # each team's favorites (the per-team map): they enter two extra times in the choice
-PREFERRED = {"time-ficticio-1": ("revisa-planilha-por-amostra", "automatiza-lembrete-de-cobranca"),
-              "time-ficticio-2": ("pede-roteiro-de-reuniao", "traduz-jargao-para-o-cliente"),
-              "time-ficticio-3": ("cola-resposta-sem-ler", "aprova-exclusao-em-lote"),
-              "time-ficticio-4": ("compara-versoes-de-contrato", "anonimiza-planilha-antes-de-colar"),
-              "time-ficticio-5": ("cola-base-de-clientes-inteira", "cola-resposta-sem-ler")}
+PREFERRED = {"time-ficticio-1": ("reviews-spreadsheet-by-sample", "automates-billing-reminder"),
+              "time-ficticio-2": ("asks-for-meeting-agenda", "translates-jargon-for-client"),
+              "time-ficticio-3": ("pastes-answer-unread", "approves-bulk-deletion"),
+              "time-ficticio-4": ("compares-contract-versions", "anonymizes-spreadsheet-before-pasting"),
+              "time-ficticio-5": ("pastes-whole-customer-base", "pastes-answer-unread")}
 
 
 def _hash(*parts: str) -> int:
@@ -168,7 +182,7 @@ def _variation(name: str, p: dict, month: str) -> dict:
             "first_month": month, "skeleton": dict(p["skeleton"])}
 
 
-def _new_behavior(variation: dict, status: str = "novo", catalog_behavior: str | None = None) -> dict:
+def _new_behavior(variation: dict, status: str = "new", catalog_behavior: str | None = None) -> dict:
     return {**variation, "status": status, "catalog_behavior": catalog_behavior, "decision_reason": None,
             "decided_on": None, "in_review_since": None}
 
@@ -190,31 +204,31 @@ def generate(rows: list[dict], salt, loaded_at: str) -> tuple[dict, list[dict]]:
             state["new_behaviors"].setdefault(gid, _new_behavior({"title": None, "description": None, "side": None,
                                                                   "risk_type": None, "first_month": month,
                                                                   "skeleton": None},
-                                                                 "ja_no_catalogo", p["catalog"]))
-            cid = "v-" + _id(salt, "sintetico-variante", name)
+                                                                 "catalog_variation", p["catalog"]))
+            cid = "v-" + _id(salt, "sintetico-variante", p["seed"])
             state["variations"].setdefault(cid, {**_variation(name, p, month), "new_behavior_id": gid,
-                                                 "relation": "catalogo", "fit_reason": p["fit_reason"],
+                                                 "relation": "catalog", "fit_reason": p["fit_reason"],
                                                  "discovery_version": VERSION})
         else:
-            gid = "g-" + _id(salt, "sintetico-grupo", name)
+            gid = "g-" + _id(salt, "sintetico-grupo", p["seed"])
             state["new_behaviors"].setdefault(gid, _new_behavior(_variation(name, p, month)))
             variants = p["variations"]
             if rare or not variants or (h // 1000) % 10 < ORIGINAL_SHARE:
                 cid = gid
             else:
-                vname, vdesc, relation = variants[(h // 10_000) % len(variants)]
-                cid = "v-" + _id(salt, "sintetico-variante", vname)
+                vname, vseed, vdesc, relation = variants[(h // 10_000) % len(variants)]
+                cid = "v-" + _id(salt, "sintetico-variante", vseed)
                 state["variations"].setdefault(cid, {**_variation(vname, {**p, "description": vdesc}, month),
                                                      "new_behavior_id": gid, "relation": relation, "fit_reason": None,
                                                      "discovery_version": VERSION})
         seen[cid] = min(seen.get(cid, month), month)
         evidence = rationale = None
         if p["texts"]:
-            evidence, rationale = p["texts"][_hash(c["conversation_id"], name) % len(p["texts"])]
+            evidence, rationale = p["texts"][_hash(c["conversation_id"], p["seed"]) % len(p["texts"])]
         observations.append({
             "variation_id": cid, "conversation_id": c["conversation_id"], "new_behavior_id": gid,
             "person_id": c["person_id"], "team_id_at_time": people_tables.fictitious_team(c["person_id"]),
-            "reason": "sinal" if (h // 7) % SIGNAL_EVERY == 0 else "sorteio",
+            "reason": "signal" if (h // 7) % SIGNAL_EVERY == 0 else "sample",
             "event_refs": f"E{h % max(int(c.get('events') or 1), 1) + 1:04d}", "day": c["day"],
             "evidence": discovery._cut(evidence, discovery.MAX_EVIDENCE),
             "rationale": discovery._cut(rationale, discovery.MAX_RATIONALE),

@@ -364,7 +364,7 @@ class Sqlite3b(unittest.TestCase):
         linha = {c: None for c, _ in tp.TABLES["company_coverage"][0]}
 
         def cob(mes, grupo):
-            return dict(linha, group_type="empresa", group_code=grupo, month=mes, suppressed=False, written_at=AGORA)
+            return dict(linha, group_type="company", group_code=grupo, month=mes, suppressed=False, written_at=AGORA)
 
         self.d.write_aggregates(["2026-10-31", "2026-11-30"], {"company_coverage": [cob("2026-10-31", "a"),
                                                                                           cob("2026-11-30", "a")]})
@@ -800,7 +800,7 @@ class Plataforma(unittest.TestCase):
             self.assertIn(f"COMMENT ON TABLE `cat_teste`.`sch_teste`.`{nome}`", texto)
             self.assertIn(f"ADD CONSTRAINT pk_{nome} PRIMARY KEY ({', '.join(chave)})", texto)
         self.assertIn("FOREIGN KEY (person_id) REFERENCES `cat_teste`.`sch_teste`.`person`", texto)
-        self.assertIn("bep.semantica.pessoas", texto)
+        self.assertIn("behaviors.semantics.version", texto)
 
     def test_toda_fk_cita_a_chave_do_destino(self):
         """Retorno da segunda rodada na plataforma: a FK que não cita a PK inteira do destino é recusada

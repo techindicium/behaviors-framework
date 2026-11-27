@@ -24,18 +24,22 @@ import json
 import re
 from pathlib import Path
 
+import texts as texts_mod
+
 DIR = Path(__file__).resolve().parent / "semantics"
 FILES = ("individual.json", "aggregate.json", "control.json", "discovery.json")
 FORMAT = "semantics/1"
-LANGUAGE = "pt"
+LANGUAGE = texts_mod.DEFAULT  # the default; the comments go in the configuration's language (`load(language=...)`)
 CARDINALITIES = ("1:1", "N:1", "1:N")
 # D-P17: every measure states that it is none of these three things (in the column's `does_not_measure`, which goes into the comment)
 NOT_MEASURED = ("proficiência testada", "desempenho", "valor de negócio")
 
 
-def load(folder: Path = DIR) -> dict:
-    """{"objects": {name: object}, "object_file": {name: file}, "version"}: the three files together. The version (16
-    hex digits) changes when one of them changes."""
+def load(folder: Path = DIR, language: str = LANGUAGE) -> dict:
+    """{"objects": {name: object}, "object_file": {name: file}, "language", "version"}: the files together, and the
+    language of the comments (the configuration's `language`, `texts.LANGUAGES`). The version (16 hex digits) changes
+    when one of them changes, or the language."""
+    texts_mod.check_language(language)
     objects, origin, h = {}, {}, hashlib.sha256()
     for name in FILES:
         text = (Path(folder) / name).read_text(encoding="utf-8").replace("\r\n", "\n")
@@ -47,11 +51,19 @@ def load(folder: Path = DIR) -> dict:
                 raise ValueError(f"a peça {p} está em dois arquivos")
             objects[p], origin[p] = v, name
         h.update(text.encode("utf-8") + b"\0")
-    return {"objects": objects, "object_file": origin, "version": h.hexdigest()[:16]}
+    if language != LANGUAGE:
+        h.update(language.encode("utf-8"))
+    return {"objects": objects, "object_file": origin, "language": language, "version": h.hexdigest()[:16]}
 
 
 def text(t: dict | None, language: str = LANGUAGE) -> str:
-    return (t or {}).get(language) or ""
+    """The text in the language; a text without it falls back to Portuguese (like `texts.py`)."""
+    return (t or {}).get(language) or (t or {}).get(LANGUAGE) or ""
+
+
+def _label(key: str, language: str, **values) -> str:
+    """A comment label (`semantics.*` in `texts/<language>.json`)."""
+    return texts_mod.text(f"semantics.{key}", language, **values)
 
 
 def _clean(t: str) -> str:
@@ -60,24 +72,26 @@ def _clean(t: str) -> str:
 
 
 def object_comment(sem: dict, name: str) -> str:
-    p = sem["objects"][name]
-    parts = [text(p["description"]), "Grão: " + text(p["grain"]), "Chave: " + ", ".join(p["key"]) + "."]
+    p, language = sem["objects"][name], sem.get("language", LANGUAGE)
+    parts = [text(p["description"], language), _label("grain", language) + text(p["grain"], language),
+             _label("key", language) + ", ".join(p["key"]) + "."]
     for r in p.get("relations", []):
-        descriptive = ", sem restrição" if r.get("descriptive_only") else ""
-        parts.append(f"Liga a {r['object']} por {', '.join(r['columns'])} ({r['cardinality']}{descriptive}).")
+        descriptive = _label("unconstrained", language) if r.get("descriptive_only") else ""
+        parts.append(_label("relation", language, object=r["object"], columns=", ".join(r["columns"]),
+                            cardinality=r["cardinality"], descriptive=descriptive))
     if p.get("dimensions"):
-        parts.append("Dimensões: " + ", ".join(p["dimensions"]) + ".")
+        parts.append(_label("dimensions", language) + ", ".join(p["dimensions"]) + ".")
     return _clean(" ".join(parts))
 
 
 def column_comment(sem: dict, name: str, column: str) -> str:
-    c = sem["objects"][name]["columns"][column]
-    parts = [text(c["description"]), f"Formato: {c['format']}."]
+    c, language = sem["objects"][name]["columns"][column], sem.get("language", LANGUAGE)
+    parts = [text(c["description"], language), _label("format", language) + f"{c['format']}."]
     if c.get("values"):
-        parts.append("Valores: " + ", ".join(c["values"]) + ".")
-    parts.append(f"De onde vem: {c['derived_from']}.")
+        parts.append(_label("values", language) + ", ".join(c["values"]) + ".")
+    parts.append(_label("source", language) + f"{c['derived_from']}.")
     if c.get("measure"):
-        parts.append("Não mede: " + text(c.get("does_not_measure")))
+        parts.append(_label("does_not_measure", language) + text(c.get("does_not_measure"), language))
     return _clean(" ".join(parts))
 
 

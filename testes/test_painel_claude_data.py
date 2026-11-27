@@ -143,7 +143,7 @@ class Manifesto(unittest.TestCase):
     def test_o_cabecalho_diz_o_id_e_o_acesso_e_a_pasta_confere(self):
         for c in CONSULTAS:
             with self.subTest(c["id"]):
-                self.assertIn(c["access"], ("agregado", "individual"))
+                self.assertIn(c["access"], ("aggregate", "individual"))
                 self.assertTrue(c["file"].startswith(f"queries/{c['access']}/"))
                 self.assertIn(f"-- query: {c['id']}\n", c["sql"])
                 self.assertIn(f"-- access: {c['access']}\n", c["sql"])
@@ -170,7 +170,7 @@ class Manifesto(unittest.TestCase):
     def test_os_padroes_aceitam_os_valores_de_verdade(self):
         man = montar.manifest()["parameters"]
         bons = {"month": "2026-11-30", "month_before": "2026-08-31", "month_start": "2026-06-30",
-                "cost_month_start": "2026-09-01", "group_code": "outros_times",
+                "cost_month_start": "2026-09-01", "group_code": "other_teams",
                 "behavior": "pessoa-protege-dado-sensivel", "new_behavior_id": "g-0123456789abcdef"}
         self.assertEqual(set(bons), set(man))
         for nome, valor in bons.items():
@@ -228,7 +228,7 @@ class TabelasEColunas(unittest.TestCase):
 
 class Supressao(unittest.TestCase):
     def agregadas(self):
-        return [c for c in CONSULTAS if c["access"] == "agregado"]
+        return [c for c in CONSULTAS if c["access"] == "aggregate"]
 
     def test_nenhuma_agregada_le_tabela_individual(self):
         for c in self.agregadas():
@@ -324,7 +324,7 @@ DIALETO_TESTE = {"prefix": "main", "replacements": [{"from": r"DATE '([^']*)' - 
                                                     {"from": r"DATE '([^']*)'", "to": r"'\1'"},
                                                     {"from": r"FETCH FIRST (\d+) ROWS ONLY", "to": r"LIMIT \1"}]}
 VALORES = {"month": "2026-11-30", "month_before": "2026-08-31", "month_start": "2026-06-30",
-           "cost_month_start": "2026-09-01", "group_code": "empresa",
+           "cost_month_start": "2026-09-01", "group_code": "company",
            "behavior": "pessoa-protege-dado-sensivel", "new_behavior_id": "g-0123456789abcdef"}
 TIPO_SQLITE = {"text": "TEXT", "integer": "INTEGER", "boolean": "INTEGER", "date": "TEXT", "timestamp": "TEXT",
                "decimal": "REAL"}
@@ -371,19 +371,19 @@ class Rodam(unittest.TestCase):
 
     def test_a_celula_suprimida_sai_sem_numero(self):
         con = banco()
-        comum = {"group_type": "time", "item_type": "comportamento", "item": "pessoa-protege-dado-sensivel",
+        comum = {"group_type": "team", "item_type": "behavior", "item": "pessoa-protege-dado-sensivel",
                  "month": "2026-11-30", "catalog_version": "693704dcc6e4", "measurement_status": "measured"}
         inserir(con, "company_behavior_practice", dict(comum, group_code="time-ficticio-1", practice_rate=70,
                                                  eligible_people="5-9", suppressed=0))
-        inserir(con, "company_behavior_practice", dict(comum, group_code="outros_times", suppressed=1,
-                                                 suppression_reason="protecao"))
+        inserir(con, "company_behavior_practice", dict(comum, group_code="other_teams", suppressed=1,
+                                                 suppression_reason="protection"))
         nomes, linhas = rodar(con, "08_detalhe_behavior")
         por_grupo = {l[nomes.index("group_code")]: dict(zip(nomes, l)) for l in linhas}
         self.assertEqual(por_grupo["time-ficticio-1"]["practice_rate"], 70)
-        oculta = por_grupo["outros_times"]
+        oculta = por_grupo["other_teams"]
         self.assertEqual([oculta[k] for k in ("practice_rate", "eligible_people", "practicing_people",
                                               "capped_triggers", "capped_practiced", "guided")], [None] * 6)
-        self.assertEqual((oculta["suppressed"], oculta["suppression_reason"]), (1, "protecao"))
+        self.assertEqual((oculta["suppressed"], oculta["suppression_reason"]), (1, "protection"))
 
     def test_d122_a_contagem_por_variacao_le_so_a_janela_e_a_celula_oculta_sem_numero(self):
         con = banco()
@@ -396,7 +396,7 @@ class Rodam(unittest.TestCase):
                                                     suppressed=0))
         for n in (1, 2):
             inserir(con, "new_behavior_variation", dict(comum, variation_id=f"v-000000000000000{n}", slice="window",
-                                                        suppressed=1, suppression_reason="protecao"))
+                                                        suppressed=1, suppression_reason="protection"))
         nomes, linhas = rodar(con, "07b_shadow_formas_contagem")
         por_variacao = [dict(zip(nomes, l)) for l in linhas]
         self.assertEqual(len(por_variacao), 3)  # só a janela
@@ -404,7 +404,7 @@ class Rodam(unittest.TestCase):
         for oculta in por_variacao[1:]:
             self.assertEqual([oculta[k] for k in ("sampled_occurrences", "pct_of_new_behavior", "distinct_people")],
                              [None] * 3)
-            self.assertEqual((oculta["suppressed"], oculta["suppression_reason"]), (1, "protecao"))
+            self.assertEqual((oculta["suppressed"], oculta["suppression_reason"]), (1, "protection"))
 
     def test_trechos_so_com_5_pessoas_distintas(self):
         con = banco()

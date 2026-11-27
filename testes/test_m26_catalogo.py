@@ -1,4 +1,4 @@
-"""M26, frente 1a: o catálogo de behaviors de pessoas (`pessoas-v1`) em `platform/people/`
+"""M26, frente 1a: o catálogo de behaviors de pessoas (`people-v1`) em `platform/people/`
 (construcao-pmo/marcos/M26/1a-escopo.md; D76, D82, D84).
 
 Os 10 passam no validador do formato (menos o lugar da pasta) e no validador próprio dos valores fechados; a
@@ -70,32 +70,32 @@ class OsDezPassam(unittest.TestCase):
 
 class ValoresFechados(unittest.TestCase):
     TROCAS = (
-        ("nivel", "  scope: pessoa\n", "  scope: todos\n"),
-        ("quem", "  actor: pessoa\n", "  actor: condutor\n"),
-        ("camada", "  layer: principio\n", "  layer: fluxo\n"),
-        ("catalogo", "  catalog: pessoas-v1\n", "  catalog: bep-v1\n"),
+        ("nivel", "  scope: person\n", "  scope: all\n"),
+        ("quem", "  actor: person\n", "  actor: condutor\n"),
+        ("camada", "  layer: principle\n", "  layer: flow\n"),
+        ("catalogo", "  catalog: people-v1\n", "  catalog: bep-v1\n"),
         ("dimensao", "  dimension: describe\n", "  dimension: pedir\n"),
-        ("contexto", "  context: todos\n", "  context: chat\n"),
+        ("contexto", "  context: all\n", "  context: chat\n"),
         ("estado", "  status: calibrating\n", "  status: proposta\n"),
         ("nivel_esperado", "  expected_level: 2\n", "  expected_level: 5\n"),
         ("nivel_esperado_texto", "  expected_level: 2\n", "  expected_level: dois\n"),
-        ("forca_grau", "  evidence_grade: opiniao\n", "  evidence_grade: forte-ind\n"),
-        ("forca_origem", "  evidence_source: com\n", "  evidence_source: fornecedor\n"),
-        ("forca_tipo", "  evidence_type: vocabulario\n", "  evidence_type: efeito\n"),
-        ("ponte_log", "  log_visibility: parcial\n", "  log_visibility: direta-se-a-fonte-registra-a-acao\n"),
+        ("forca_grau", "  evidence_grade: opinion\n", "  evidence_grade: forte-ind\n"),
+        ("forca_origem", "  evidence_source: vendor\n", "  evidence_source: fornecedor\n"),
+        ("forca_tipo", "  evidence_type: vocabulary\n", "  evidence_type: efeito\n"),
+        ("ponte_log", "  log_visibility: partial\n", "  log_visibility: direta-se-a-fonte-registra-a-acao\n"),
         ("fonte_minima", "  min_source_level: N2\n", "  min_source_level: N1\n"),
         ("etapa_fora", '  guided_steps: "1,2"\n', '  guided_steps: "1,7"\n'),
         ("etapa_repetida", '  guided_steps: "1,2"\n', '  guided_steps: "2,2"\n'),
         ("etapas_texto", '  guided_steps: "1,2"\n', '  guided_steps: "bep: etapas 1 e 2"\n'),
-        ("degraus_fora", "  guided_rungs: todos\n", "  guided_rungs: alguns\n"),
-        ("degraus_nenhum_sozinho", "  guided_rungs: todos\n", "  guided_rungs: nenhum\n"),
-        ("sem_campo", "  log_visibility: parcial\n", ""),
+        ("degraus_fora", "  guided_rungs: all\n", "  guided_rungs: alguns\n"),
+        ("degraus_nenhum_sozinho", "  guided_rungs: all\n", "  guided_rungs: none\n"),
+        ("sem_campo", "  log_visibility: partial\n", ""),
         ("sem_calibracao", "## Calibração\n", "## Casos\n"),
         # a marca do gabarito (retorno da 7a na 1a)
         ("medido_sem_marca", "  status: calibrating\n", "  status: measured\n"),
         ("marca_fora_da_lista", "  status: calibrating\n", "  status: measured\n  answer_key: talvez\n"),
         ("marca_em_calibracao", "  status: calibrating\n", "  status: calibrating\n  answer_key: not_validated\n"),
-        ("chave_desconhecida", "  log_visibility: parcial\n", "  log_visibility: parcial\n  ponte_logg: parcial\n"),
+        ("chave_desconhecida", "  log_visibility: partial\n", "  log_visibility: partial\n  ponte_logg: partial\n"),
     )
 
     def test_valor_fora_da_lista_da_erro(self):
@@ -111,8 +111,8 @@ class ValoresFechados(unittest.TestCase):
     def test_etapas_nenhum_sem_degraus_nenhum_da_erro(self):
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
-            _trocar(pasta / "pessoa-aponta-o-erro" / "BEHAVIOR.md", "  guided_rungs: nenhum\n",
-                    "  guided_rungs: todos\n")
+            _trocar(pasta / "pessoa-aponta-o-erro" / "BEHAVIOR.md", "  guided_rungs: none\n",
+                    "  guided_rungs: all\n")
             self.assertTrue(catalogo.validate(pasta))
 
     def test_medido_com_marca_passa_e_aparece(self):
@@ -132,8 +132,8 @@ class ValoresFechados(unittest.TestCase):
     def test_chave_desconhecida_nao_ecoa_o_valor(self):
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
-            _trocar(pasta / "pessoa-descreve-o-pedido" / "BEHAVIOR.md", "  log_visibility: parcial\n",
-                    "  log_visibility: parcial\n  extra: valor-que-nao-sai\n")
+            _trocar(pasta / "pessoa-descreve-o-pedido" / "BEHAVIOR.md", "  log_visibility: partial\n",
+                    "  log_visibility: partial\n  extra: valor-que-nao-sai\n")
             erros = catalogo.validate(pasta)
             self.assertTrue(any("metadata.extra" in e for e in erros), erros)
             self.assertFalse(any("valor-que-nao-sai" in e for e in erros))
@@ -190,7 +190,7 @@ class Conduzida(unittest.TestCase):
     def test_campos_fechados_lidos(self):
         descreve = self.comps["pessoa-descreve-o-pedido"]
         self.assertEqual(descreve["guided_steps"], (1, 2))
-        self.assertEqual(descreve["guided_rungs"], "todos")
+        self.assertEqual(descreve["guided_rungs"], "all")
         self.assertEqual(self.comps["pessoa-aponta-o-erro"]["guided_steps"], ())
         self.assertEqual(self.comps["pessoa-aponta-o-erro"]["guided_rungs"], ())
         com_lista = [c for c in self.comps.values() if isinstance(c["guided_rungs"], tuple)
@@ -287,7 +287,7 @@ class LinhasDaTabela(unittest.TestCase):
             self.assertIsInstance(l["guided_rungs"], str)
             self.assertTrue(l["title_pt"])
         self.assertEqual(linhas["pessoa-descreve-o-pedido"]["guided_steps"], "1,2")
-        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["guided_rungs"], "todos")
+        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["guided_rungs"], "all")
         self.assertEqual(linhas["pessoa-descreve-o-pedido"]["title_pt"], "Explica bem o que quer")
         self.assertEqual(linhas["pessoa-aponta-o-erro"]["guided_steps"], "")
         self.assertEqual(len({l["catalog_version"] for l in linhas.values()}), 1)

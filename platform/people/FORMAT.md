@@ -250,7 +250,7 @@ What the enablement team reads about each variation of a published new behavior,
 | `sampled_occurrences` | the sampled conversations in which the variation appeared (E3). A conversation with two variations counts in both |
 | `pct_of_new_behavior` | only in the window: the variation's share of the new behavior's `sampled_occurrences`, in whole percentage points |
 | `distinct_people` | people from all origins, in the `new_behavior` band |
-| `suppressed`, `suppression_reason` | a hidden cell is published without the three numbers, and the published reason is always `protecao` |
+| `suppressed`, `suppression_reason` | a hidden cell is published without the three numbers, and the published reason is always `protection` |
 
 **The universe:** only a `visible` or `catalog_variation` new behavior with 3 people or more. An alert, a retained new behavior and a promoted one below 3 have no rows (and the variations of a promoted one below 3, which used to appear only with the description in the variant table, do not either). A critical variation of a catalog behavior, which only comes out as an alert, never has a row and was removed from every count of the new behavior (phase 7). A variation with no occurrence has no row.
 
@@ -265,9 +265,9 @@ The test (`testes/test_d122_descoberta_forma.py`) proves, by exact algebra, that
 
 ## The table and column names (the 2026-11-25 mapping)
 
-Product owner decision: tables and columns in English, in snake_case, short, clear for someone who does not know the project and identical for the same concept across all of them. The discovery's reading labels also move to English; ids, hashes and numbers do not change. The keys of `practice/1`, `practice-record/1`, `discovery-record/1` and of the discovery's restricted state are in English too (translation, stage 2); the values the tables store still switch at the boundary (`people_tables.load_rows`, `discovery.to_table` and `discovery.from_table` over `discovery.TABLE_VALUES`, `run_cost.COUNT_COLUMNS`). The semantic layer descriptions remain in Portuguese.
+Product owner decision: tables and columns in English, in snake_case, short, clear for someone who does not know the project and identical for the same concept across all of them. The discovery's reading labels also move to English; ids, hashes and numbers do not change. The keys of `practice/1`, `practice-record/1`, `discovery-record/1` and of the discovery's restricted state are in English too (translation, stage 2); the values the tables store are the code's own values, in English since stage 3 (`discovery.to_table` and `discovery.from_table` only pick the columns). The semantic layer descriptions remain in Portuguese.
 
-**They stay in Portuguese, for now** (to be confirmed by the product owner): the labels of the company tables (`empresa`, `time`, `outros_times`, `comportamento`, `dimensao` and the level bands), the suppression reasons (`protecao`, `complementar`, `menos_de_k_pessoas`), those that come from the contract (the `status` of `judged_conversation` and the source) and `risk_type`, which the Installation configuration defines.
+**The closed values of the company tables are in English too** (translation, stage 3): `group_type` company, team; `group_code` company, other_teams or a team id; `item_type` behavior, dimension; `level_band` 1, 2_or_more, no_evidence; `catalog_version` mixed for a window with two versions; `suppression_reason` protection, calibrating (the internal reasons fewer_than_k_people and complementary are never published); the training focus `focus_type` workshop, track, champions, challenge, protected_time, access, `target_type` dimension, behavior, none, `status` planned, in_progress, done, cancelled, `origin` installation.
 
 | Old table | New table |
 |---|---|
@@ -308,7 +308,7 @@ Product owner decision: tables and columns in English, in snake_case, short, cle
 - `new_behavior_variation` (from the form and the variant tables): grupo_id → new_behavior_id; forma_id and variante_id → variation_id; recorte → slice; mes_ref → month; forma_tipo and relacao → relation; titulo → title; descricao → description; parece → side; risco_tipo → risk_type; primeiro_mes → first_month; encaixe_motivo → fit_reason; versao_descoberta → discovery_version; ocorrencias_sorteio → sampled_occurrences; pct_do_grupo → pct_of_new_behavior; pessoas_distintas → distinct_people; suprimida → suppressed; motivo_supressao → suppression_reason.
 - `new_behavior_observation`: candidato_id → variation_id; conversa_id → conversation_id; grupo_id → new_behavior_id; pessoa_id → person_id; time_id_no_momento → team_id_at_time; motivo → reason; refs → event_refs; dia → day; evidencia → evidence; justificativa → rationale; carregado_em → loaded_at.
 
-**The discovery labels** (the internal code → the value in the table): `side` boa_pratica → good, ma_pratica → risky, misto → mixed; `published_as` visivel → visible, alerta → alert, ja_no_catalogo → catalog_variation; `status` novo → new, em_revisao → in_review, promovido → promoted, descartado → discarded, ja_no_catalogo → catalog_variation; `relation` original, duplicata → duplicate, variante → variation, catalogo → catalog; `slice` mes → month, janela → window; `risk_level` critico → critical, alto → high, medio → medium, baixo → low; `reason` sorteio → sample, sinal → signal, fecho → closing.
+**The discovery labels** (since stage 3, the same value inside the code and in the table): `side` good, risky, mixed; `published_as` visible, alert, catalog_variation; `status` new, in_review, promoted, discarded, catalog_variation; `relation` original, duplicate, variation, catalog; `slice` month, window; `risk_type` data_exposure, credential, unchecked_irreversible_action, unverified_decision, company_rule, none; `risk_level` critical, high, medium, low; `reason` sample, signal, closing; `fit_reason` "reason too long" when the classifier went over the limit twice.
 
 ## Telemetry (framework phase 3)
 

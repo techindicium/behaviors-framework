@@ -1,6 +1,6 @@
 -- query: 01_custo
 -- visual: os três números do alto (custo da análise, tokens, dólares por milhão de tokens)
--- access: agregado
+-- access: aggregate
 -- O custo do mês, sem pessoa nem rodada. O mês com menos de 5 pessoas já sai todo suprimido na tabela (tokens e
 -- custos vazios), e o painel o conta como suprimido, sem estimar. O mês só aparece depois de fechar, com a folga.
 -- O painel soma, no navegador, os tokens e o custo das linhas de um mesmo mês; a coluna people (faixa) nunca entra

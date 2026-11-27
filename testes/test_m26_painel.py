@@ -229,30 +229,30 @@ class Calibracao(unittest.TestCase):
         self.assertIn("O piso de governança não está sendo visto", " ".join(n["pt"] for n in vista(d, "v3")["notas"]))
 
 
-def celula(recorte, grupo, item, mes, taxa, versao="v1", item_tipo="dimensao"):
+def celula(recorte, grupo, item, mes, taxa, versao="v1", item_tipo="dimension"):
     return {"recorte": recorte, "grupo": grupo, "item_tipo": item_tipo, "item": item, "mes_ref": mes,
             "versao_catalogo": versao, "pessoas_elegiveis": "10-19", "pessoas_praticam": "5-9",
             "taxa_pessoas": taxa, "suprimida": taxa is None,
-            "motivo_supressao": None if taxa is not None else "protecao"}
+            "motivo_supressao": None if taxa is not None else "protection"}
 
 
 class Tendencia(unittest.TestCase):
     def test_r8(self):
-        agora, antes = celula("empresa", "empresa", "x", "m", 60), celula("empresa", "empresa", "x", "m", 45)
-        self.assertEqual(painel.trend(agora, antes), "subiu")
-        self.assertEqual(painel.trend(antes, agora), "caiu")
-        self.assertEqual(painel.trend(agora, {**antes, "taxa_pessoas": 55}), "estavel")
+        agora, antes = celula("company", "company", "x", "m", 60), celula("company", "company", "x", "m", 45)
+        self.assertEqual(painel.trend(agora, antes), "up")
+        self.assertEqual(painel.trend(antes, agora), "down")
+        self.assertEqual(painel.trend(agora, {**antes, "taxa_pessoas": 55}), "stable")
         self.assertEqual(painel.trend(agora, None), "few_data")
-        self.assertEqual(painel.trend(agora, celula("empresa", "empresa", "x", "m", None)), "few_data")
-        self.assertEqual(painel.trend(agora, {**antes, "versao_catalogo": "v0"}), "catalogo_diferente")
+        self.assertEqual(painel.trend(agora, celula("company", "company", "x", "m", None)), "few_data")
+        self.assertEqual(painel.trend(agora, {**antes, "versao_catalogo": "v0"}), "catalog_changed")
 
     def test_o_mes_misto_nao_tem_tendencia_nem_com_outro_misto(self):
         # auditoria 0.12.2, pessoas-7
-        agora, antes = celula("empresa", "empresa", "x", "m", 60), celula("empresa", "empresa", "x", "m", 45)
+        agora, antes = celula("company", "company", "x", "m", 60), celula("company", "company", "x", "m", 45)
         mista = {"versao_catalogo": agregados.MIXED}
-        self.assertEqual(painel.trend({**agora, **mista}, {**antes, **mista}), "catalogo_diferente")
-        self.assertEqual(painel.trend({**agora, **mista}, antes), "catalogo_diferente")
-        self.assertEqual(painel.trend(agora, antes), "subiu")
+        self.assertEqual(painel.trend({**agora, **mista}, {**antes, **mista}), "catalog_changed")
+        self.assertEqual(painel.trend({**agora, **mista}, antes), "catalog_changed")
+        self.assertEqual(painel.trend(agora, antes), "up")
 
     def test_a_etiqueta_vem_das_conversas_da_janela(self):
         ind = individuais()
@@ -291,20 +291,20 @@ class Frentes(unittest.TestCase):
     def tabs(self, frentes):
         """As tabelas como o painel as lê, com os nomes em inglês (o `celula` dá os nomes de dentro do painel)."""
         para_fora = {v: k for k, v in painel.DE_VOLTA.items()}
-        pratica = [celula("time", "time-a", "verify", "2026-07-31", 40),
-                   celula("time", "time-a", "verify", "2026-10-31", 60),
-                   celula("time", "time-b", "verify", "2026-07-31", 30),
-                   celula("time", "time-b", "verify", "2026-10-31", 35),
-                   celula("time", "time-c", "verify", "2026-07-31", None),
-                   celula("time", "time-c", "verify", "2026-10-31", 50)]
+        pratica = [celula("team", "time-a", "verify", "2026-07-31", 40),
+                   celula("team", "time-a", "verify", "2026-10-31", 60),
+                   celula("team", "time-b", "verify", "2026-07-31", 30),
+                   celula("team", "time-b", "verify", "2026-10-31", 35),
+                   celula("team", "time-c", "verify", "2026-07-31", None),
+                   celula("team", "time-c", "verify", "2026-10-31", 50)]
         linhas = [{"focus_id": f["frente_id"], "team_id": t, "focus_type": "workshop", "target_type": f["alvo_tipo"],
-                   "target": f["alvo"], "starts_on": f["inicio"], "ends_on": f["fim"], "status": "concluida",
+                   "target": f["alvo"], "starts_on": f["inicio"], "ends_on": f["fim"], "status": "done",
                    "origin": None, "written_at": AGORA} for f in frentes for t in f["times"]]
         return {"company_behavior_practice": [{para_fora.get(k, k): v for k, v in l.items()} for l in pratica],
                 "company_training_focus": linhas}
 
     def test_delta_com_comparacao(self):
-        f = {"frente_id": "oficina", "alvo_tipo": "dimensao", "alvo": "verify", "times": ["time-a"],
+        f = {"frente_id": "oficina", "alvo_tipo": "dimension", "alvo": "verify", "times": ["time-a"],
              "inicio": "2026-08-15", "fim": "2026-08-31"}
         d = painel.build(self.tabs([f]), CAT, {}, MES)
         l = vista(d, "v6")["linhas"][0]
@@ -312,9 +312,9 @@ class Frentes(unittest.TestCase):
         self.assertIn("Comparação, não prova", vista(d, "v6")["notas"][0]["pt"])
 
     def test_janela_aberta_e_sem_alvo(self):
-        aberta = {"frente_id": "trilha", "alvo_tipo": "dimensao", "alvo": "verify", "times": ["time-a"],
+        aberta = {"frente_id": "trilha", "alvo_tipo": "dimension", "alvo": "verify", "times": ["time-a"],
                   "inicio": "2026-11-01", "fim": "2026-11-20"}
-        sem_alvo = {"frente_id": "acesso", "alvo_tipo": "nenhum", "alvo": None, "times": ["time-b"],
+        sem_alvo = {"frente_id": "acesso", "alvo_tipo": "none", "alvo": None, "times": ["time-b"],
                     "inicio": "2026-08-15", "fim": "2026-08-31"}
         d = painel.build(self.tabs([aberta, sem_alvo]), CAT, {}, MES)
         por_id = {l["rotulo"]["pt"]: [c["texto"]["pt"] for c in l["celulas"]] for l in vista(d, "v6")["linhas"]}
@@ -368,7 +368,7 @@ class RetornoDaCritica(unittest.TestCase):
 
     def test_celula_protegida_nao_diz_quantas(self):
         """S1-d: toda célula escondida por proteção diz só que está protegida, sem "menos de 5"."""
-        c = painel._practice_cell({"motivo_supressao": "protecao", "suprimida": True})
+        c = painel._practice_cell({"motivo_supressao": "protection", "suprimida": True})
         self.assertEqual(c["texto"], painel.PROTECTED)
         self.assertNotIn("5", c["texto"]["pt"] + c["texto"]["en"])
         self.assertEqual(painel._people(None), painel.PROTECTED)

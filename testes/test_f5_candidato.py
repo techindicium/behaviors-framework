@@ -33,8 +33,8 @@ def rascunho(**troca) -> str:
         "pessoa-<nome-em-kebab-case>": NOME,
         "<quando o padrão se aplica e o que a pessoa faz, em uma ou duas frases, com as suas palavras>":
             "Quando recebe um total calculado, a pessoa pede os passos da conta antes de seguir.",
-        "<boa_pratica | ma_pratica>": "boa_pratica",
-        "<um da lista do pedido>": "nenhum",
+        "<good | risky>": "good",
+        "<um da lista do pedido>": "none",
         "<Título curto>": "Pede a conta aberta",
         "<por que isso importa no trabalho, em uma frase>": "Um total errado passa adiante sem que ninguém veja",
         "<Quando o padrão dispara: o gatilho, a situação em que a pessoa escolhe>": "Dispara quando chega um total",

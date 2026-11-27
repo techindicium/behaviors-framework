@@ -9,7 +9,7 @@ Unity Catalog. Written anew, without importing from `plataforma/tabelas/` (D-P23
 - **No data in the SQL:** the rows go in through a temporary view, and the query values, as parameters. The names
   go through `valid_name` and are put between backticks. Our only text in the SQL is the semantics one (`semantics/`).
 - **Table with other columns:** the load fails stating the name, without deleting anything. Without the
-  `bep.semantica.pessoas` mark, it belongs to another owner; with it, it is an earlier version of the load, which is
+  `behaviors.semantics.version` mark, it belongs to another owner; with it, it is an earlier version of the load, which is
   only recreated with the admin's OK (C4). In phase 1 there is no recreation.
 - **Errors:** the message carries the fixed label of the operation (the `MERGE` of a table, a C1 removal, a piece of
   the semantics), the exception type and the platform error class and SQLSTATE, when present. Never the exception text
@@ -35,7 +35,7 @@ from people_tables import (ACCESS_LOG, WITH_MONTH, COMPANY, PERSON_DERIVED, DISC
 
 TYPE = {"text": "STRING", "integer": "BIGINT", "boolean": "BOOLEAN", "date": "DATE", "timestamp": "TIMESTAMP",
         "decimal": "DOUBLE"}
-PROPERTY = "bep.semantica.pessoas"
+PROPERTY = "behaviors.semantics.version"
 DATA_TABLES = ("behavior_catalog", "person", "judged_conversation", "person_behavior_observation")
 DEFAULT_RETENTION_HOURS = 168  # the Delta default; the Installation reports its own
 PROP_VECTORS = "delta.enableDeletionVectors"

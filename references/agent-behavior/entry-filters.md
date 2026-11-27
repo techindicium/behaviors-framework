@@ -2,7 +2,7 @@
 
 A people behavior is the yardstick for a practice that can be observed in the person's conversation with the AI. It is not an eval or a grade for the person. The catalog only grows when it makes sense: two overlapping behaviors make the judge give two labels to the same act and confuse whoever reads the portrait.
 
-Every new behavior, including one that arrives from the blind discovery as a `status: candidate` draft, goes through the seven filters below, in this order. The answer to each one is written in a filters section in the `BEHAVIOR.md` itself (in the `pessoas-v1` catalog, it is called `## Filtros D36 e D58`, after the decisions of the originating project).
+Every new behavior, including one that arrives from the blind discovery as a `status: candidate` draft, goes through the seven filters below, in this order. The answer to each one is written in a filters section in the `BEHAVIOR.md` itself (in the `people-v1` catalog, it is called `## Filtros D36 e D58`, after the decisions of the originating project).
 
 ## The seven filters
 
@@ -13,7 +13,7 @@ Every new behavior, including one that arrives from the blind discovery as a `st
    - **specific versus generic** (the same question, and one is more specific): only create it if the specific one explains the failure better; it becomes the main one in the portrait;
    - **different questions** (the act, what was said about the act, the cause): both can exist, with a "Fora daqui" (out of here) in each one that splits the ground.
 4. **Does it pay its cost?** Every behavior enters every judgment and requires positive and negative cases in calibration. The gain (the strength of the practice in the study, the cost of the error) has to pay for that.
-5. **Layer:** declare `metadata.layer: principio` (applies to any conversation) or `fluxo` (a step in a process). A new principle is rare and requires the catalog owner's OK.
+5. **Layer:** declare `metadata.layer: principle` (applies to any conversation) or `flow` (a step in a process). A new principle is rare and requires the catalog owner's OK.
 6. **Observable proof:** state which conversation events decide `true`, `false` and `na`. Without observable proof, the behavior does not enter.
 7. **Case in the answer key:** at least one positive and one negative reference case, constructed (never from a real conversation), in the `## Calibração` section.
 
@@ -31,11 +31,11 @@ The criteria of the Agent Behavior framework (frequent, high impact, defines the
 
 `platform/people/catalog/pessoa-confere-antes-de-usar/BEHAVIOR.md` is the reference example. Read in it:
 
-- the **header**: `metadata.actor: pessoa`, the `layer`, the `catalog`, the `dimension`, the `status` and the strengths of the practice (`evidence_*`, `log_visibility`). The fields and the accepted values are in the validator (`validator/validate_behaviors.py`);
+- the **header**: `metadata.actor: person`, the `layer`, the `catalog`, the `dimension`, the `status` and the strengths of the practice (`evidence_*`, `log_visibility`). The fields and the accepted values are in the validator (`validator/validate_behaviors.py`);
 - the **Intenção** (intent), which says why the practice matters and when it triggers (the adoption of checkable content);
 - the **Decisão** (decision), which says what the judge does not need to decide. For example, the lack of checking in the conversation does not prove that the person did not check elsewhere, and that is why `false` requires explicit adoption;
 - the **Limites** (limits), with the "Fora daqui" that split the ground with the neighbors (filter 3);
 - the **Calibração** (calibration), only with constructed cases, including the boundary and the lucky hit;
 - the **filters** section, with the answer to each one.
 
-The other nine behaviors of the `pessoas-v1` catalog, next to it, follow the same mold. The folder's `CATALOG.md` has the list and the dimensions.
+The other nine behaviors of the `people-v1` catalog, next to it, follow the same mold. The folder's `CATALOG.md` has the list and the dimensions.

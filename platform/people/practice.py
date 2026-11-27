@@ -161,12 +161,12 @@ COUNTS = ("patterns", "discarded_by_skeptic", "rejected_by_evidence", "rejected_
           "rejected_by_copy", "held_by_risk", "candidates")
 PARAPHRASE = ("name", "intent", "trigger", "action", "situation", "mode")
 # those of `discovery.RISK_TYPES` and `discovery.SIDES` (the plugin's schema fixes them; there is a test)
-RISK_TYPES = ("exposicao_de_dados", "credencial", "acao_irreversivel_sem_conferir", "decisao_sem_verificacao",
-              "regra_da_empresa", "nenhum")
+RISK_TYPES = ("data_exposure", "credential", "unchecked_irreversible_action", "unverified_decision",
+              "company_rule", "none")
 # S2 of D116: the critical ones from the Core table (`discovery.critical_types()`, `registro.TIPOS_CRITICOS_DA_DESCOBERTA`)
 # are not pushed with the paraphrase; a file that carries one of them is outside the contract, as in the registry check
-CORE_CRITICAL_TYPES = ("credencial", "exposicao_de_dados")
-SIDES = ("boa_pratica", "ma_pratica")
+CORE_CRITICAL_TYPES = ("credential", "data_exposure")
+SIDES = ("good", "risky")
 MAX_TEXT = 400
 _NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")

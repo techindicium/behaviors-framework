@@ -7,7 +7,7 @@ This folder holds the pre-built dashboard:
 | File | What |
 |---|---|
 | `c1-behaviors.html` | the dashboard, in the c1 prototype design, with embedded fictitious data for the demo. It opens straight in the browser, with no network |
-| `queries/agregado/*.sql` | the queries the enablement team reads, one per visual, only over the tables without a person |
+| `queries/aggregate/*.sql` | the queries the enablement team reads, one per visual, only over the tables without a person |
 | `queries/individual/*.sql` | the excerpt queries, which require the individual-read group |
 | `queries.json` | the list of queries, each one's access and each filter's pattern |
 | `build.py` | generates the HTML blocks (texts and fictitious data) and the queries with the Installation's names |
@@ -57,7 +57,7 @@ The prototype (`artefatos/paineis/c1-behaviors.html`, in the BEP project) was de
 | The overall score | all occurrences summed | the simple average of the rates of the dimensions with a number, labeled "average of the dimensions" (it is not a team score) |
 | The cost | an estimate per conversation | `load_cost`, from the closed months of the window, summed per month in the dashboard. A month with fewer than 5 people is hidden and counted separately |
 | People per area | the exact count | the band (`pessoas_observadas`: up to 4, 5 to 9, 10 to 19, the number from 20 on) |
-| The hidden area | a whole hatched card | a team with fewer than 5 people does not exist as a group: it goes to "other teams". The hidden cell (`protecao`) is hatched, without saying whether it is the small group's or the one that was dropped along with it |
+| The hidden area | a whole hatched card | a team with fewer than 5 people does not exist as a group: it goes to "other teams". The hidden cell (`protection`) is hatched, without saying whether it is the small group's or the one that was dropped along with it |
 | The areas side by side | the "doing well" or "could improve" pill and the line for the areas' average | no pill, because the dashboard does not assess teams. The line is the company, and the order is fixed, with no team ranking |
 | The trend | the difference between any two months | only between months with a number and the same catalog version, never "mixed". Otherwise, "not comparable". A version change is marked in the map header |
 | The insight "driven by" an area | the area with the worst drop | removed: it would be a team ranking |

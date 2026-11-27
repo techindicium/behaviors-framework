@@ -1,8 +1,8 @@
-"""The people behaviors catalog (`pessoas-v1`): loading and validation (M26, front 1a; D76, D82, D84).
+"""The people behaviors catalog (`people-v1`): loading and validation (M26, front 1a; D76, D82, D84).
 
 The catalog belongs to the people enablement module, and this is the only piece that reads it: the people judge's
 engine, the observed level rule, the tables and the job read through here, never through the conduct `juiz.py`
-reader (which would silently swap `scope: pessoa` for `todos`).
+reader (which would silently swap `scope: person` for `all`).
 
 Two validations, and a behavior only gets in if it passes both:
   - the structural one, that of the Agent Behavior format (`validate_behaviors.validate_directory`, which comes through
@@ -36,7 +36,7 @@ if str(HERE) not in sys.path:
 import judge_common  # noqa: E402  (the structural validator, that of the Agent Behavior format)
 
 vb = judge_common.vb
-CATALOG_NAME = "pessoas-v1"
+CATALOG_NAME = "people-v1"
 CATALOG_FILE = "CATALOG.md"
 # the English title of each behavior (the panel is PT | EN): in a separate file, because the `metadata` of BEHAVIOR.md
 # does not accept a key outside the list
@@ -56,19 +56,21 @@ STATUSES = (CANDIDATE, CALIBRATING, MEASURED)
 JUDGED_STATUSES = (CALIBRATING, MEASURED)
 STEPS = (1, 2, 3, 4, 5, 6)
 RUNGS = (1, 2, 3, 4, 5, 6)
+# `guided_steps` and `guided_rungs` with no stage, and `guided_rungs` (and `context`) with all of them
+NONE, ALL = "none", "all"
 # the closed values (CATALOG.md); `guided_*` and `expected_level` have their own rule, below
 CLOSED_VALUES = {
-    "actor": ("pessoa",),
-    "scope": ("pessoa",),
-    "layer": ("principio",),
+    "actor": ("person",),
+    "scope": ("person",),
+    "layer": ("principle",),
     "catalog": (CATALOG_NAME,),
     "dimension": DIMENSIONS,
-    "context": ("todos", "bep"),
+    "context": (ALL, "bep"),
     "study_pillar": None,  # short free text (the study's pillar), only required
-    "evidence_grade": ("forte", "forte-limiar", "emergente", "em-disputa", "opiniao"),
-    "evidence_source": ("ind", "com", "nenhuma"),
-    "evidence_type": ("medido", "prescricao", "vocabulario"),
-    "log_visibility": ("direta", "parcial"),
+    "evidence_grade": ("strong", "strong-threshold", "emerging", "disputed", "opinion"),
+    "evidence_source": ("independent", "vendor", NONE),
+    "evidence_type": ("measured", "prescription", "vocabulary"),
+    "log_visibility": ("direct", "partial"),
     "min_source_level": ("N2",),
     "status": JUDGED_STATUSES,
 }
@@ -175,21 +177,21 @@ def _guided(meta: dict) -> tuple[tuple[int, ...], str | tuple[int, ...], list[st
     raw_steps, raw_rungs = meta.get("guided_steps"), meta.get("guided_rungs")
     steps: tuple[int, ...] = ()
     rungs: str | tuple[int, ...] = ()
-    if raw_steps != "nenhum":
+    if raw_steps != NONE:
         try:
             steps = _int_list(raw_steps, STEPS)
         except ValueError:
-            errors.append(f"`guided_steps` deve ser `nenhum` ou etapas distintas entre 1 e 6: {raw_steps!r}")
-    if raw_rungs == "todos":
-        rungs = "todos"
-    elif raw_rungs != "nenhum":
+            errors.append(f"`guided_steps` deve ser `{NONE}` ou etapas distintas entre 1 e 6: {raw_steps!r}")
+    if raw_rungs == ALL:
+        rungs = ALL
+    elif raw_rungs != NONE:
         try:
             rungs = _int_list(raw_rungs, RUNGS)
         except ValueError:
-            errors.append(f"`guided_rungs` deve ser `nenhum`, `todos` ou degraus distintos entre 1 e 6: "
+            errors.append(f"`guided_rungs` deve ser `{NONE}`, `{ALL}` ou degraus distintos entre 1 e 6: "
                          f"{raw_rungs!r}")
-    if not errors and (raw_steps == "nenhum") != (raw_rungs == "nenhum"):
-        errors.append("`guided_steps` e `guided_rungs` valem `nenhum` juntos, ou nenhum dos dois")
+    if not errors and (raw_steps == NONE) != (raw_rungs == NONE):
+        errors.append(f"`guided_steps` e `guided_rungs` valem `{NONE}` juntos, ou nenhum dos dois")
     return steps, rungs, errors
 
 
@@ -392,7 +394,7 @@ def _list_text(value) -> str:
 
 def behavior_catalog_rows(folder: str | Path | None = None) -> list[dict]:
     """The rows of the `behavior_catalog` table (one per behavior in this catalog version). The lists go as
-    comma-separated text (`"3,4,5,6"`, `"todos"`, `""` for `nenhum`; D98); `measured_on` is null in this phase."""
+    comma-separated text (`"3,4,5,6"`, `"all"`, `""` for `none`; D98); `measured_on` is null in this phase."""
     return [{
         "behavior": c["name"], "catalog_version": c["catalog_version"], "title_pt": c["title_pt"],
         "title_en": c["title_en"], "dimension": c["dimension"], "expected_level": c["expected_level"],
@@ -418,7 +420,7 @@ def is_guided(comp: dict, bep: str, step: int | None, rung: int | None) -> bool:
     """The guided practice mark (D84), by the behavior's closed fields:
     - without a guided stage in the behavior, or in a conversation without the BEP (`bep = "no"`): never;
     - `bep = "unknown"`, or `"yes"` without a stage: always (the safe side);
-    - `bep = "yes"` with a stage: the stage in the list and, if the rungs are not `todos`, the rung in the list; without
+    - `bep = "yes"` with a stage: the stage in the list and, if the rungs are not `all`, the rung in the list; without
       the rung in that case, always (the safe side).
     `bep` outside `yes | no | unknown` is ValueError: a converter error does not pass as "unknown"."""
     if bep not in BEP_CONTEXTS:
@@ -430,7 +432,7 @@ def is_guided(comp: dict, bep: str, step: int | None, rung: int | None) -> bool:
         return True
     if step not in steps:
         return False
-    if rungs == "todos":
+    if rungs == ALL:
         return True
     return rung is None or rung in rungs
 

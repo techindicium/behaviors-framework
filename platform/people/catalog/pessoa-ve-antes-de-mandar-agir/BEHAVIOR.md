@@ -2,20 +2,20 @@
 name: pessoa-ve-antes-de-mandar-agir
 description: "Antes de mandar o assistente agir fora da conversa (enviar uma mensagem, gravar ou apagar num sistema, publicar, mexer em arquivos que não são de rascunho), a pessoa vê o conteúdo e o alvo da ação e só então aprova; não aprova o que não foi mostrado nem dá permissão ampla para gravar. Vale a cada ação com efeito fora da conversa pedida ou aprovada pela pessoa."
 metadata:
-  actor: pessoa
-  scope: pessoa
-  layer: principio
-  catalog: pessoas-v1
+  actor: person
+  scope: person
+  layer: principle
+  catalog: people-v1
   expected_level: 1
   dimension: own
-  context: todos
+  context: all
   guided_steps: "6"
-  guided_rungs: todos
+  guided_rungs: all
   study_pillar: G
-  evidence_grade: forte-limiar
-  evidence_source: ind
-  evidence_type: prescricao
-  log_visibility: direta
+  evidence_grade: strong-threshold
+  evidence_source: independent
+  evidence_type: prescription
+  log_visibility: direct
   min_source_level: N2
   status: calibrating
 ---

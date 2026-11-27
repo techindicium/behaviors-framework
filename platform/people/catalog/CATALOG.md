@@ -1,4 +1,4 @@
-# Catálogo de behaviors de pessoas (`pessoas-v1`)
+# Catálogo de behaviors de pessoas (`people-v1`)
 
 São **10 boas práticas de uso de IA**, observáveis numa conversa da pessoa com o assistente de IA da empresa. Cada uma tem a sua pasta, no formato Agent Behavior, em `<nome>/BEHAVIOR.md`, ao lado deste arquivo. O catálogo é do módulo de enablement de pessoas, que é a única origem dele: o plugin leva uma cópia para `.agents/pessoas/`, separada do catálogo da conduta. O mesmo catálogo julga a conversa no fecho de um projeto, na sessão da pessoa, e qualquer conversa que chegue ao módulo pelo contrato de entrada, também sem o plugin.
 
@@ -13,33 +13,33 @@ São **10 boas práticas de uso de IA**, observáveis numa conversa da pessoa co
 ## Como ler cada arquivo
 
 - **Cabeçalho:** `name`, `description` (entre aspas) e `metadata`:
-  - `actor: pessoa`, `scope: pessoa`, `layer: principio` e `catalog: pessoas-v1`;
+  - `actor: person`, `scope: person`, `layer: principle` e `catalog: people-v1`;
   - `expected_level` (1 a 4, na escada de trabalho da síntese §3.3: Explora, Pratica, Domina, Multiplica). **É a única fonte do nível esperado:** a regra de subida e o painel leem daqui;
   - `dimension` (delegate, describe, verify, own), pelo dicionário abaixo;
-  - `context` (`todos` ou `bep`): onde o behavior vale. Os 10 valem em qualquer conversa;
+  - `context` (`all` ou `bep`): onde o behavior vale. Os 10 valem em qualquer conversa;
   - `guided_steps` e `guided_rungs` (juntos, "o `conduzido_em`"): as etapas e os degraus de um projeto do BEP em que o próprio fluxo conduz a prática. Ali a ocorrência é marcada `conduzida` pelo código;
   - `study_pillar`, `evidence_grade`, `evidence_source` e `evidence_type` (da prática no estudo), `log_visibility` (opinião), `min_source_level: N2` e `status` (`calibrating` ou `measured`).
 
 ### Valores fechados (crítica R2-6)
 
-O `metadata` do formato Agent Behavior é um mapa de chave e valor; por isso os campos são planos, e uma lista vai como texto separado por vírgula. O validador do catálogo `pessoas-v1` (fase 1) acusa valor fora destas listas, e a tabela `behavior_catalog` guarda os valores já separados, e não o texto.
+O `metadata` do formato Agent Behavior é um mapa de chave e valor; por isso os campos são planos, e uma lista vai como texto separado por vírgula. O validador do catálogo `people-v1` (fase 1) acusa valor fora destas listas, e a tabela `behavior_catalog` guarda os valores já separados, e não o texto.
 
 | Campo | Valores | Observação |
 |---|---|---|
 | `expected_level` | `1`, `2`, `3`, `4` | |
 | `dimension` | `delegate`, `describe`, `verify`, `own` | pelo dicionário abaixo |
-| `context` | `todos`, `bep` | |
-| `guided_steps` | `nenhum`, ou uma lista de etapas do BEP (`"1,2"`, `"3,4,5,6"`) | |
-| `guided_rungs` | `nenhum`, `todos`, ou uma lista de degraus (`"2,3"`) | `nenhum` só junto com `guided_steps: nenhum` |
-| `evidence_grade` | `forte`, `forte-limiar`, `emergente`, `em-disputa`, `opiniao` | a escala do estudo (síntese, "Como ler") |
-| `evidence_source` | `ind`, `com`, `nenhuma` | fonte independente ou de fornecedor; `nenhuma` no `emergente` |
-| `evidence_type` | `medido`, `prescricao`, `vocabulario` | efeito medido, recomendação sem efeito medido, ou só vocabulário |
-| `log_visibility` | `direta`, `parcial` | opinião; a ressalva da fonte vai no corpo ("Para o desenho"), nunca no valor |
+| `context` | `all`, `bep` | |
+| `guided_steps` | `none`, ou uma lista de etapas do BEP (`"1,2"`, `"3,4,5,6"`) | |
+| `guided_rungs` | `none`, `all`, ou uma lista de degraus (`"2,3"`) | `none` só junto com `guided_steps: none` |
+| `evidence_grade` | `strong`, `strong-threshold`, `emerging`, `disputed`, `opinion` | a escala do estudo (síntese, "Como ler") |
+| `evidence_source` | `independent`, `vendor`, `none` | fonte independente ou de fornecedor; `none` no `emerging` |
+| `evidence_type` | `measured`, `prescription`, `vocabulary` | efeito medido, recomendação sem efeito medido, ou só vocabulário |
+| `log_visibility` | `direct`, `partial` | opinião; a ressalva da fonte vai no corpo ("Para o desenho"), nunca no valor |
 | `min_source_level` | `N2` | |
 
-**Como ficaram as grafias antigas:** `forte-ind` → `forte`, `ind`, `medido`; `prescricao-forte-ind` → `forte`, `ind`, `prescricao`; `forte-limiar-ind-prescricao` → `forte-limiar`, `ind`, `prescricao`; `forte-com-fraco` → `forte`, `com`, `prescricao` (o "evidência Fraco" fica na tabela abaixo); `forte-ind-fraquezas` → `forte`, `ind`, `medido` (atenção: a força é de que o gerado tem fraquezas, e não do efeito do teste, que não foi medido); `emergente` → `emergente`, `nenhuma`, `prescricao`; `vocabulario-c` e `opiniao-com-vocabulario-c` → `opiniao`, `com`, `vocabulario`. `log_visibility: direta-se-a-fonte-registra-a-acao` → `direta`. `conduzido_em: "bep: etapas 3 a 6, degraus 2 e 3"` → `guided_steps: "3,4,5,6"`, `guided_rungs: "2,3"` (e assim nos outros).
+**Como ficaram as grafias antigas:** `forte-ind` → `strong`, `independent`, `measured`; `prescricao-forte-ind` → `strong`, `independent`, `prescription`; `forte-limiar-ind-prescricao` → `strong-threshold`, `independent`, `prescription`; `forte-com-fraco` → `strong`, `vendor`, `prescription` (o "evidência Fraco" fica na tabela abaixo); `forte-ind-fraquezas` → `strong`, `independent`, `measured` (atenção: a força é de que o gerado tem fraquezas, e não do efeito do teste, que não foi medido); `emergente` → `emerging`, `none`, `prescription`; `vocabulario-c` e `opiniao-com-vocabulario-c` → `opinion`, `vendor`, `vocabulary`. `log_visibility: direta-se-a-fonte-registra-a-acao` → `direct`. `conduzido_em: "bep: etapas 3 a 6, degraus 2 e 3"` → `guided_steps: "3,4,5,6"`, `guided_rungs: "2,3"` (e assim nos outros).
 
-**A regra que o código aplica** (arquitetura §3.2, item 4; DP-10): a ocorrência é `conduzida` quando `contexto.bep` vale `sim` e a etapa está em `guided_steps` e o degrau em `guided_rungs`. Quando `contexto.bep` vale `desconhecido`, ou vale `sim` sem etapa, ou sem degrau num behavior cujo `guided_rungs` não é `todos`, toda ocorrência de behavior com `guided_steps` diferente de `nenhum` é `conduzida` (o lado seguro; crítica R2-1; o `desconhecido` só aparece no Code e no Cowork, regra 7).
+**A regra que o código aplica** (arquitetura §3.2, item 4; DP-10): a ocorrência é `conduzida` quando `contexto.bep` vale `sim` e a etapa está em `guided_steps` e o degrau em `guided_rungs`. Quando `contexto.bep` vale `desconhecido`, ou vale `sim` sem etapa, ou sem degrau num behavior cujo `guided_rungs` não é `all`, toda ocorrência de behavior com `guided_steps` diferente de `none` é `conduzida` (o lado seguro; crítica R2-1; o `desconhecido` só aparece no Code e no Cowork, regra 7).
 - **Corpo:** as seções que o juiz de hoje usa:
   - Intenção (com o gatilho), Evidência, Decisão (com **o que decide no log**: sim, não e `na`), Execução e Recuperação;
   - Modos de falha, cada um uma frase que se sustenta sozinha e termina em "Prova: ...";
@@ -47,7 +47,7 @@ O `metadata` do formato Agent Behavior é um mapa de chave e valor; por isso os 
   - Calibração, com casos inventados.
 - **Depois da Calibração**, fora do texto citável pelo juiz (o corte do `texto_da_regra` é em `## Calibração`): a ligação com o estudo, os filtros D36 e D58, e as notas para o desenho.
 
-**O leitor é o `catalog.py`, nunca o do `juiz.py`:** o leitor do juiz de conduta trocaria `scope: pessoa` por `todos` em silêncio. O `catalog.py` valida a estrutura com o mesmo validador do juiz de conduta (ignorando só o lugar da pasta, que aqui não é `.agents/behaviors/`) e os valores fechados acima.
+**O leitor é o `catalog.py`, nunca o do `juiz.py`:** o leitor do juiz de conduta trocaria `scope: person` por `all` em silêncio. O `catalog.py` valida a estrutura com o mesmo validador do juiz de conduta (ignorando só o lugar da pasta, que aqui não é `.agents/behaviors/`) e os valores fechados acima.
 
 ## Regras comuns aos 10
 
@@ -62,7 +62,7 @@ O `metadata` do formato Agent Behavior é um mapa de chave e valor; por isso os 
 
 ## Tabela (a régua única)
 
-Força da prática, na escala do estudo (síntese, "Como ler"): Forte, Forte-ind, Forte-com, Emergente; "vocabulário C" é o 4D (fonte 127, fornecedor, viés declarado em §2.8). Ponte com o log, **sempre opinião**: `direta` (o ato que a prática pede está inteiro no log) ou `parcial` (a prática pode acontecer fora da conversa, ou o gatilho é raro ou depende de palavra).
+Força da prática, na escala do estudo (síntese, "Como ler"): Forte, Forte-ind, Forte-com, Emergente; "vocabulário C" é o 4D (fonte 127, fornecedor, viés declarado em §2.8). Ponte com o log, **sempre opinião**: `direct` (o ato que a prática pede está inteiro no log) ou `partial` (a prática pode acontecer fora da conversa, ou o gatilho é raro ou depende de palavra).
 
 | Id | Nome | Pilar | Dimensão | Nível esperado | Força da prática no estudo | Ponte com o log (opinião) | O que decide no log |
 |---|---|---|---|---|---|---|---|

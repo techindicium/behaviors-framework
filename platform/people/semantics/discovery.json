@@ -33,57 +33,57 @@
       "pt": "O id do behavior novo: HMAC com o sal e um rótulo da descoberta. Não leva à conversa.",
       "en": null
      },
-     "format": "g- e 16 caracteres hexadecimais",
-     "derived_from": "descoberta.apply_classification"
+     "format": "g- and 16 hexadecimal characters",
+     "derived_from": "discovery.apply_classification"
     },
     "published_as": {
      "description": {
       "pt": "Por que o behavior novo está aqui: visível (3 pessoas ou mais, ou promovido), alerta de risco crítico (o behavior novo com menos pessoas, ou uma variação crítica encaixada num behavior do catálogo; só a paráfrase, o tipo, o nível e o mês) ou variação de um behavior do catálogo (catalog_variation).",
       "en": null
      },
-     "format": "texto",
+     "format": "text",
      "values": [
       "visible",
       "alert",
       "catalog_variation"
      ],
-     "derived_from": "descoberta.publish"
+     "derived_from": "discovery.publish"
     },
     "title": {
      "description": {
       "pt": "O nome provisório do padrão, em paráfrase. Nulo na variação de um behavior do catálogo e no alerta cujo texto citaria um time ou termo da Instalação (a regra estrita do alerta).",
       "en": null
      },
-     "format": "texto ou nulo",
-     "derived_from": "o observador ou o cético, conferido pelo código"
+     "format": "text or null",
+     "derived_from": "the observer or the skeptic, checked by the code"
     },
     "description": {
      "description": {
       "pt": "A intenção do padrão, em paráfrase genérica, sem sistema, área, time, pessoa nem trecho da conversa. Nula na variação de um behavior do catálogo e no alerta cujo texto citaria um time ou termo da Instalação.",
       "en": null
      },
-     "format": "texto ou nulo",
-     "derived_from": "o observador ou o cético, conferido pelo código"
+     "format": "text or null",
+     "derived_from": "the observer or the skeptic, checked by the code"
     },
     "side": {
      "description": {
       "pt": "Se o padrão parece bom (good), arriscado (risky) ou misto (mixed), só pelas conversas do sorteio (E3). Nulo sem sorteio e no alerta.",
       "en": null
      },
-     "format": "texto ou nulo",
+     "format": "text or null",
      "values": [
       "good",
       "risky",
       "mixed"
      ],
-     "derived_from": "descoberta.recount"
+     "derived_from": "discovery.recount"
     },
     "status": {
      "description": {
       "pt": "A situação do behavior novo na fila. Nula no alerta.",
       "en": null
      },
-     "format": "texto ou nulo",
+     "format": "text or null",
      "values": [
       "new",
       "in_review",
@@ -91,183 +91,183 @@
       "discarded",
       "catalog_variation"
      ],
-     "derived_from": "descoberta.decide"
+     "derived_from": "discovery.decide"
     },
     "catalog_behavior": {
      "description": {
       "pt": "O behavior do catálogo, na variação de um behavior do catálogo.",
       "en": null
      },
-     "format": "texto ou nulo",
-     "derived_from": "o classificador"
+     "format": "text or null",
+     "derived_from": "the classifier"
     },
     "risk_type": {
      "description": {
       "pt": "O tipo de risco que o ato cria, o pior do behavior novo.",
       "en": null
      },
-     "format": "texto ou nulo",
+     "format": "text or null",
      "values": [
-      "exposicao_de_dados",
-      "credencial",
-      "acao_irreversivel_sem_conferir",
-      "decisao_sem_verificacao",
-      "regra_da_empresa",
-      "nenhum"
+      "data_exposure",
+      "credential",
+      "unchecked_irreversible_action",
+      "unverified_decision",
+      "company_rule",
+      "none"
      ],
-     "derived_from": "o observador ou o cético"
+     "derived_from": "the observer or the skeptic"
     },
     "risk_level": {
      "description": {
       "pt": "O nível do risco pela tabela do Core, que a Instalação só endurece; o pior do behavior novo.",
       "en": null
      },
-     "format": "texto ou nulo",
+     "format": "text or null",
      "values": [
       "critical",
       "high",
       "medium",
       "low"
      ],
-     "derived_from": "descoberta.level_table"
+     "derived_from": "discovery.level_table"
     },
     "sampled_occurrences": {
      "description": {
       "pt": "Em quantas conversas do sorteio de 1 em 5 o behavior novo apareceu. Vezes 5 é a estimativa do total. Nulo no alerta.",
       "en": null
      },
-     "format": "inteiro ou nulo",
-     "derived_from": "descoberta.recount"
+     "format": "integer or null",
+     "derived_from": "discovery.recount"
     },
     "signal_occurrences": {
      "description": {
       "pt": "Em quantas conversas trazidas só pelo sinal da máscara o behavior novo apareceu. Não estima frequência. Nulo no alerta.",
       "en": null
      },
-     "format": "inteiro ou nulo",
-     "derived_from": "descoberta.recount"
+     "format": "integer or null",
+     "derived_from": "discovery.recount"
     },
     "good_occurrences": {
      "description": {
       "pt": "Das ocorrências do sorteio, quantas pareceram boas (good). Na variação de um behavior do catálogo, separa o bom do arriscado do mesmo behavior. Nulo no alerta.",
       "en": null
      },
-     "format": "inteiro ou nulo",
-     "derived_from": "descoberta.recount"
+     "format": "integer or null",
+     "derived_from": "discovery.recount"
     },
     "risky_occurrences": {
      "description": {
       "pt": "Das ocorrências do sorteio, quantas pareceram arriscadas (risky). Nulo no alerta.",
       "en": null
      },
-     "format": "inteiro ou nulo",
-     "derived_from": "descoberta.recount"
+     "format": "integer or null",
+     "derived_from": "discovery.recount"
     },
     "critical_variations": {
      "description": {
       "pt": "Na variação de um behavior do catálogo, quantas variações encaixadas no behavior têm risco de nível crítico e já saíram como alerta, cada uma numa linha com id próprio. A variação crítica nunca aparece na new_behavior_variation, e enquanto o alerta dela está retido não é contada. Nulo fora da variação de um behavior do catálogo.",
       "en": null
      },
-     "format": "inteiro ou nulo",
-     "derived_from": "descoberta.publish"
+     "format": "integer or null",
+     "derived_from": "discovery.publish"
     },
     "closing_occurrences": {
      "description": {
       "pt": "Em quantas conversas do fecho de um projeto do BEP o behavior novo apareceu, fora as que vieram do sorteio ou do sinal. É um recorte com viés (só projetos do BEP, fechados): não estima frequência e não entra no side. Nulo no alerta e quando as pessoas distintas do fecho no behavior novo são menos de 3 (o K).",
       "en": null
      },
-     "format": "inteiro ou nulo",
-     "derived_from": "descoberta.recount e descoberta.publish"
+     "format": "integer or null",
+     "derived_from": "discovery.recount and discovery.publish"
     },
     "closing_good_occurrences": {
      "description": {
       "pt": "Das ocorrências do fecho, quantas pareceram boas (good). Nulo no alerta e abaixo de 3 pessoas no fecho, como as closing_occurrences.",
       "en": null
      },
-     "format": "inteiro ou nulo",
-     "derived_from": "descoberta.recount e descoberta.publish"
+     "format": "integer or null",
+     "derived_from": "discovery.recount and discovery.publish"
     },
     "closing_risky_occurrences": {
      "description": {
       "pt": "Das ocorrências do fecho, quantas pareceram arriscadas (risky). Nulo no alerta e abaixo de 3 pessoas no fecho, como as closing_occurrences.",
       "en": null
      },
-     "format": "inteiro ou nulo",
-     "derived_from": "descoberta.recount e descoberta.publish"
+     "format": "integer or null",
+     "derived_from": "discovery.recount and discovery.publish"
     },
     "distinct_people": {
      "description": {
       "pt": "Quantas pessoas distintas, em faixa. Nulo no alerta.",
       "en": null
      },
-     "format": "faixa ou nulo",
+     "format": "band or null",
      "values": [
       "3-4",
       "5-9",
       "10-19",
       "20+"
      ],
-     "derived_from": "descoberta.people_band"
+     "derived_from": "discovery.people_band"
     },
     "distinct_teams": {
      "description": {
       "pt": "Quantos times distintos, em faixa, só com 2 ou mais.",
       "en": null
      },
-     "format": "faixa ou nulo",
+     "format": "band or null",
      "values": [
       "2-4",
       "5+"
      ],
-     "derived_from": "descoberta.teams_band"
+     "derived_from": "discovery.teams_band"
     },
     "first_month": {
      "description": {
       "pt": "O mês da primeira ocorrência (o primeiro dia do mês). No alerta, só quando aquele mês teve 5 pessoas amostradas (I1); senão, nulo, e o alerta leva o since_month.",
       "en": null
      },
-     "format": "data ou nulo",
-     "derived_from": "descoberta.recount e descoberta.publish"
+     "format": "date or null",
+     "derived_from": "discovery.recount and discovery.publish"
     },
     "since_month": {
      "description": {
       "pt": "Só no alerta, quando o mês da primeira ocorrência não teve 5 pessoas amostradas: o primeiro mês da janela do lote que liberou o alerta, que no todo tem 5 pessoas. Leia-se 'desde este mês'. Nulo fora do alerta.",
       "en": null
      },
-     "format": "data ou nulo",
-     "derived_from": "descoberta.publish"
+     "format": "date or null",
+     "derived_from": "discovery.publish"
     },
     "last_month": {
      "description": {
       "pt": "O mês da última ocorrência. Nulo no alerta.",
       "en": null
      },
-     "format": "data ou nulo",
-     "derived_from": "descoberta.recount"
+     "format": "date or null",
+     "derived_from": "discovery.recount"
     },
     "decision_reason": {
      "description": {
       "pt": "O motivo da decisão do time, sem dado de pessoa.",
       "en": null
      },
-     "format": "texto ou nulo",
-     "derived_from": "descoberta.decide"
+     "format": "text or null",
+     "derived_from": "discovery.decide"
     },
     "decided_on": {
      "description": {
       "pt": "O dia da decisão do time.",
       "en": null
      },
-     "format": "data ou nulo",
-     "derived_from": "descoberta.decide"
+     "format": "date or null",
+     "derived_from": "discovery.decide"
     },
     "in_review_since": {
      "description": {
       "pt": "Desde quando o behavior novo está em revisão, para a V7 contar os que passam de 30 dias.",
       "en": null
      },
-     "format": "data ou nulo",
-     "derived_from": "descoberta.decide"
+     "format": "date or null",
+     "derived_from": "discovery.decide"
     }
    }
   },
@@ -313,126 +313,126 @@
       "pt": "O behavior novo da variação, como na new_behavior.",
       "en": "The variation's new behavior, as in new_behavior."
      },
-     "format": "g- e 16 caracteres hexadecimais",
-     "derived_from": "descoberta.count_variations"
+     "format": "g- and 16 hexadecimal characters",
+     "derived_from": "discovery.count_variations"
     },
     "variation_id": {
      "description": {
       "pt": "A variação: o próprio new_behavior_id no original, ou o id da variação (HMAC com o sal e um rótulo da descoberta). É o variation_id da new_behavior_observation, que liga a ocorrência à variação.",
       "en": "The variation: the new_behavior_id itself for the original, or the variation's id (an HMAC with the salt and a discovery label). It is the variation_id of new_behavior_observation, which ties each occurrence to its variation."
      },
-     "format": "g- ou v- e 16 caracteres hexadecimais",
-     "derived_from": "descoberta.apply_classification"
+     "format": "g- or v- and 16 hexadecimal characters",
+     "derived_from": "discovery.apply_classification"
     },
     "slice": {
      "description": {
       "pt": "O recorte da linha: month, as ocorrências daquele mês; window, o total de todas as ocorrências que a descoberta guarda (não são 90 dias). A linha do total se distingue por aqui, nunca pelo month.",
       "en": "The row's slice: month, the occurrences of that month; window, the total of all occurrences discovery keeps (not 90 days). The total row is told apart by this column, never by month."
      },
-     "format": "texto",
+     "format": "text",
      "values": [
       "month",
       "window"
      ],
-     "derived_from": "descoberta.count_variations"
+     "derived_from": "discovery.count_variations"
     },
     "month": {
      "description": {
       "pt": "No recorte month, o primeiro dia do mês. No recorte window, o último mês com ocorrência do behavior novo (o last_month da new_behavior), igual para todas as variações dele.",
       "en": "In the month slice, the first day of the month. In the window slice, the new behavior's last month with an occurrence (last_month in new_behavior), the same for all its variations."
      },
-     "format": "data",
-     "derived_from": "descoberta.count_variations"
+     "format": "date",
+     "derived_from": "discovery.count_variations"
     },
     "relation": {
      "description": {
       "pt": "O que a variação é do behavior novo: o original; uma duplicata (o mesmo ato, com outro lado ou outro risco); uma variação; ou uma variação de um behavior do catálogo.",
       "en": "What the variation is to the new behavior: the original; a duplicate (the same act, with another side or another risk); a variation; or a variation of a catalog behavior."
      },
-     "format": "texto",
+     "format": "text",
      "values": [
       "original",
       "duplicate",
       "variation",
       "catalog"
      ],
-     "derived_from": "o classificador"
+     "derived_from": "the classifier"
     },
     "title": {
      "description": {
       "pt": "O nome provisório da variação, em paráfrase.",
       "en": "The variation's provisional name, as a paraphrase."
      },
-     "format": "texto",
-     "derived_from": "o observador ou o cético, conferido pelo código"
+     "format": "text",
+     "derived_from": "the observer or the skeptic, checked by the code"
     },
     "description": {
      "description": {
       "pt": "A intenção da variação, em paráfrase genérica.",
       "en": "The variation's intent, as a generic paraphrase."
      },
-     "format": "texto",
-     "derived_from": "o observador ou o cético, conferido pelo código"
+     "format": "text",
+     "derived_from": "the observer or the skeptic, checked by the code"
     },
     "side": {
      "description": {
       "pt": "Se a variação parece boa (good) ou arriscada (risky).",
       "en": "Whether the variation looks good or risky."
      },
-     "format": "texto",
+     "format": "text",
      "values": [
       "good",
       "risky"
      ],
-     "derived_from": "o observador ou o cético"
+     "derived_from": "the observer or the skeptic"
     },
     "risk_type": {
      "description": {
       "pt": "O tipo de risco que o ato cria.",
       "en": "The kind of risk the act creates."
      },
-     "format": "texto",
+     "format": "text",
      "values": [
-      "exposicao_de_dados",
-      "credencial",
-      "acao_irreversivel_sem_conferir",
-      "decisao_sem_verificacao",
-      "regra_da_empresa",
-      "nenhum"
+      "data_exposure",
+      "credential",
+      "unchecked_irreversible_action",
+      "unverified_decision",
+      "company_rule",
+      "none"
      ],
-     "derived_from": "o observador ou o cético"
+     "derived_from": "the observer or the skeptic"
     },
     "first_month": {
      "description": {
       "pt": "O mês em que a variação apareceu. Nulo no original (o do behavior novo está na new_behavior) e quando a variação tem menos de k pessoas distintas, de todas as origens.",
       "en": "The month the variation first appeared. Null for the original (the new behavior's is in new_behavior) and when the variation has fewer than k distinct people, from every origin."
      },
-     "format": "data ou nulo",
-     "derived_from": "a consolidação da descoberta"
+     "format": "date or null",
+     "derived_from": "the discovery consolidation"
     },
     "fit_reason": {
      "description": {
-      "pt": "Só na variação de um behavior do catálogo: por que o classificador a pôs naquele behavior, numa frase, para o time de enablement revisar. Nulo quando a máscara trocaria algo na frase, e fora do catálogo. \"motivo longo demais\" quando o classificador passou do limite de 300 caracteres duas vezes.",
-      "en": "Only for a variation of a catalog behavior: why the classifier placed it in that behavior, in one sentence, for the enablement team to review. Null when the mask would change something in the sentence, and outside the catalog. \"motivo longo demais\" when the classifier went over the 300-character limit twice."
+      "pt": "Só na variação de um behavior do catálogo: por que o classificador a pôs naquele behavior, numa frase, para o time de enablement revisar. Nulo quando a máscara trocaria algo na frase, e fora do catálogo. \"reason too long\" quando o classificador passou do limite de 300 caracteres duas vezes.",
+      "en": "Only for a variation of a catalog behavior: why the classifier placed it in that behavior, in one sentence, for the enablement team to review. Null when the mask would change something in the sentence, and outside the catalog. \"reason too long\" when the classifier went over the 300-character limit twice."
      },
-     "format": "texto ou nulo",
-     "derived_from": "o classificador, conferido pela máscara"
+     "format": "text or null",
+     "derived_from": "the classifier, checked by the mask"
     },
     "discovery_version": {
      "description": {
       "pt": "A versão do que o classificador leu ao encaixar a variação: a versão do catálogo mais os itens \"Não é daqui\" dos behaviors, que só ele lê. Serve para revisar os encaixes feitos com uma leitura antiga do catálogo. Nulo no original e nas variações de antes desta coluna.",
       "en": "The version of what the classifier read when it placed the variation: the catalog version plus the behaviors' \"Not from here\" items, which only it reads. It serves to review placements made with an old reading of the catalog. Null for the original and for variations older than this column."
      },
-     "format": "12 caracteres hexadecimais ou nulo",
-     "derived_from": "catalogo.versao_descoberta, gravada na rodada pela descoberta.prepare_classifier"
+     "format": "12 hexadecimal characters or null",
+     "derived_from": "catalog.discovery_version, written in the round by discovery.prepare_classifier"
     },
     "sampled_occurrences": {
      "description": {
       "pt": "Em quantas conversas do sorteio de 1 em 5 a variação apareceu, no recorte. Vezes 5 é a estimativa do total. Uma conversa com duas variações conta nas duas, então as variações podem somar mais que o behavior novo. Nulo na célula suprimida.",
       "en": "In how many conversations of the 1-in-5 sample the variation appeared, in the slice. Times 5 is the estimate of the total. A conversation with two variations counts in both, so the variations may add up to more than the new behavior. Null in a suppressed cell."
      },
-     "format": "inteiro ou nulo",
-     "derived_from": "descoberta.count_variations, da new_behavior_observation",
+     "format": "integer or null",
+     "derived_from": "discovery.count_variations, from new_behavior_observation",
      "measure": true,
      "does_not_measure": {
       "pt": "não é proficiência testada, desempenho nem valor de negócio; é quantas vezes a variação apareceu na amostra, sem dizer de quem é.",
@@ -444,8 +444,8 @@
       "pt": "Só no recorte window: as ocorrências do sorteio da variação sobre as do behavior novo (sampled_occurrences da new_behavior), em pontos percentuais inteiros. Nulo no recorte month (o total do behavior novo por mês não é publicado) e na célula suprimida.",
       "en": "Only in the window slice: the variation's sampled occurrences over the new behavior's (sampled_occurrences in new_behavior), in whole percentage points. Null in the month slice (the new behavior's monthly total is not published) and in a suppressed cell."
      },
-     "format": "inteiro ou nulo",
-     "derived_from": "descoberta.count_variations",
+     "format": "integer or null",
+     "derived_from": "discovery.count_variations",
      "measure": true,
      "does_not_measure": {
       "pt": "não é proficiência testada, desempenho nem valor de negócio; é a parte da variação no behavior novo, e as partes podem passar de 100 quando uma conversa tem duas variações.",
@@ -457,14 +457,14 @@
       "pt": "Quantas pessoas distintas tiveram a variação no recorte, em faixa, de todas as origens (sorteio, sinal e fecho), como no behavior novo. Nulo na célula suprimida.",
       "en": "How many distinct people had the variation in the slice, as a band, from every origin (sample, signal and project close), as in the new behavior. Null in a suppressed cell."
      },
-     "format": "faixa ou nulo",
+     "format": "band or null",
      "values": [
       "3-4",
       "5-9",
       "10-19",
       "20+"
      ],
-     "derived_from": "descoberta.people_band",
+     "derived_from": "discovery.people_band",
      "measure": true,
      "does_not_measure": {
       "pt": "não é proficiência testada, desempenho nem valor de negócio; é quantas pessoas a variação alcança, em faixa.",
@@ -476,19 +476,19 @@
       "pt": "A célula está oculta e sem número: menos de k pessoas distintas do sorteio, ou a que sai junto para a soma não revelar a escondida. A descrição da variação continua à vista. O painel mostra a célula como as outras células protegidas.",
       "en": "The cell is hidden and has no number: fewer than k distinct sampled people, or the one hidden along so the sum does not reveal the hidden one. The variation's description stays visible. The dashboard shows it like the other protected cells."
      },
-     "format": "lógico",
-     "derived_from": "descoberta.count_variations"
+     "format": "boolean",
+     "derived_from": "discovery.count_variations"
     },
     "suppression_reason": {
      "description": {
-      "pt": "Por que a célula está oculta: sempre protecao, para o motivo não dar um teto à célula (não se diz se é a pequena ou a que saiu junto). Nulo na célula visível.",
-      "en": "Why the cell is hidden: always protecao, so the reason gives no ceiling to the cell (it does not say whether it is the small one or the one hidden along). Null in a visible cell."
+      "pt": "Por que a célula está oculta: sempre protection, para o motivo não dar um teto à célula (não se diz se é a pequena ou a que saiu junto). Nulo na célula visível.",
+      "en": "Why the cell is hidden: always protection, so the reason gives no ceiling to the cell (it does not say whether it is the small one or the one hidden along). Null in a visible cell."
      },
-     "format": "texto ou nulo",
+     "format": "text or null",
      "values": [
-      "protecao"
+      "protection"
      ],
-     "derived_from": "descoberta.count_variations"
+     "derived_from": "discovery.count_variations"
     }
    }
   }

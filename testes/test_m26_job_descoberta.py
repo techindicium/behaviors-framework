@@ -236,7 +236,7 @@ class Manual(Base):
                 break
         self.assertEqual(passos, ["waiting cetico", "waiting classificador", "waiting juntar", "consolidated"])
         consolidada = r["discovery"]["consolidated"]
-        self.assertEqual((consolidada["classes"]["novo"], consolidada["merged_in_run"]), (2, 3))
+        self.assertEqual((consolidada["classes"]["new"], consolidada["merged_in_run"]), (2, 3))
         self.assertFalse(self.rodada().exists())  # a rodada (texto mascarado) sai
         candidatos = self.destino().discovery_for_enablement()["new_behavior"]
         self.assertTrue(candidatos)
@@ -255,7 +255,7 @@ class Manual(Base):
             self.responder(etapa)
         self.assertEqual(self.rodar()["discovery"]["step"], "waiting classificador")
         lista = (self.rodada() / "pedidos-classificador.txt").read_bytes().decode("utf-8").splitlines()
-        longo = json.dumps({"class": "novo", "target": None, "reason": "longo " * 60})
+        longo = json.dumps({"class": "new", "target": None, "reason": "longo " * 60})
 
         def responder_longo():
             for linha in lista:

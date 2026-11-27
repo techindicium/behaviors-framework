@@ -152,18 +152,26 @@ def _luck(*parts) -> float:
     return int(h[:12], 16) / float(16 ** 12)
 
 
+# the seed of each group in `_luck`: the stored code was translated, the seed stays, so the fictitious numbers do not move
+SEED = {"company": "empresa", "other_teams": "outros_times"}
+
+
+def _seed(group: str) -> str:
+    return SEED.get(group, group)
+
+
 def _month_end(a: int, m: int) -> date:
     return (date(a + m // 12, m % 12 + 1, 1) - timedelta(days=1))
 
 
 MONTHS = [_month_end(2025 + (11 + i) // 12, (11 + i) % 12 + 1) for i in range(12)]  # Dec/25 to Nov/26
 OLD_VERSION = "5f1c0a9d2b7e"  # fictitious: the catalog version before the switch, in the demo
-GROUPS = (("empresa", "empresa"), ("time", "time-ficticio-1"), ("time", "time-ficticio-2"),
-          ("time", "time-ficticio-3"), ("time", "outros_times"))
+GROUPS = (("company", "company"), ("team", "time-ficticio-1"), ("team", "time-ficticio-2"),
+          ("team", "time-ficticio-3"), ("team", "other_teams"))
 TEAM_NAMES = {"time-ficticio-1": "Time A (fictício)", "time-ficticio-2": "Time B (fictício)",
               "time-ficticio-3": "Time C (fictício)"}
-ELIGIBLE = {"empresa": 48, "time-ficticio-1": 21, "time-ficticio-2": 12, "time-ficticio-3": 6, "outros_times": 9}
-OFFSET = {"empresa": 0, "time-ficticio-1": 4, "time-ficticio-2": -5, "time-ficticio-3": 7, "outros_times": -2}
+ELIGIBLE = {"company": 48, "time-ficticio-1": 21, "time-ficticio-2": 12, "time-ficticio-3": 6, "other_teams": 9}
+OFFSET = {"company": 0, "time-ficticio-1": 4, "time-ficticio-2": -5, "time-ficticio-3": 7, "other_teams": -2}
 BASE = {"pessoa-descreve-o-pedido": 60, "pessoa-orienta-a-correcao": 38, "pessoa-divide-e-acompanha-o-delegado": 50,
         "pessoa-protege-dado-sensivel": 66, "pessoa-reaproveita-o-que-repete": 40, "pessoa-aponta-o-erro": 52,
         "pessoa-confere-antes-de-usar": 47, "pessoa-testa-o-que-vai-reusar": 44,
@@ -172,7 +180,7 @@ IN_CALIBRATION = ("pessoa-reaproveita-o-que-repete",)  # in the demo; the others
 
 
 def _version(i: int, current: str) -> str:
-    return OLD_VERSION if i <= 2 else "mista" if i == 3 else current
+    return OLD_VERSION if i <= 2 else "mixed" if i == 3 else current
 
 
 def _band(n: int) -> str:
@@ -205,16 +213,16 @@ def _history(group: str, b: str, i: int) -> int:
         return 18
     if group == "time-ficticio-1" and b == "pessoa-testa-o-que-vai-reusar":
         return 10
-    if group == "empresa" and b == "pessoa-orienta-a-correcao":
+    if group == "company" and b == "pessoa-orienta-a-correcao":
         return i
     return 0
 
 
 def _protected(group: str, item: str, i: int) -> bool:
-    """The demo's suppression: the small team's cell and the one suppressed with it (in outros_times), with no number."""
-    if item == "pessoa-protege-dado-sensivel" and group in ("time-ficticio-3", "outros_times"):
+    """The demo's suppression: the small team's cell and the one suppressed with it (in other_teams), with no number."""
+    if item == "pessoa-protege-dado-sensivel" and group in ("time-ficticio-3", "other_teams"):
         return True
-    return item == "own" and i >= 9 and group in ("time-ficticio-3", "outros_times")
+    return item == "own" and i >= 9 and group in ("time-ficticio-3", "other_teams")
 
 
 def _practice(cat: list[dict]) -> list[dict]:
@@ -227,11 +235,11 @@ def _practice(cat: list[dict]) -> list[dict]:
             rates = {}
             for b in sorted(BASE):
                 rates[b] = max(5, min(97, int(BASE[b] + OFFSET[group] + 1.2 * i + _history(group, b, i)
-                                              + 8 * _luck(group, b, i) - 4)))
-            items = [("comportamento", b, rates[b], b in IN_CALIBRATION) for b in sorted(BASE)]
+                                              + 8 * _luck(_seed(group), b, i) - 4)))
+            items = [("behavior", b, rates[b], b in IN_CALIBRATION) for b in sorted(BASE)]
             for d in ("delegate", "describe", "verify", "own"):
                 measured_rates = [rates[b] for b in BASE if dimension.get(b) == d and b not in IN_CALIBRATION]
-                items.append(("dimensao", d, int(sum(measured_rates) / len(measured_rates)) if measured_rates else None,
+                items.append(("dimension", d, int(sum(measured_rates) / len(measured_rates)) if measured_rates else None,
                               not measured_rates))
             for item_type, item, rate, calibrating in items:
                 n = ELIGIBLE[group]
@@ -242,16 +250,16 @@ def _practice(cat: list[dict]) -> list[dict]:
                        "eligible_people": None, "practicing_people": None, "practice_rate": None,
                        "capped_triggers": None, "capped_practiced": None, "guided": None,
                        "suppressed": calibrating or prot,
-                       "suppression_reason": "em_calibracao" if calibrating else "protecao" if prot else None}
+                       "suppression_reason": "calibrating" if calibrating else "protection" if prot else None}
                 if not row["suppressed"]:
                     row["eligible_people"] = _band(n)
                     row["practicing_people"] = _band(round(n * rate / 100))
                     row["practice_rate"] = rate
-                    row["guided"] = int(10 * _luck("conduzidas", group, item, i))
-                    if group in ("empresa", "time-ficticio-1") and item_type == "comportamento":
-                        triggers = int(n * 4 + 40 * _luck("gatilhos", group, item, i))
+                    row["guided"] = int(10 * _luck("conduzidas", _seed(group), item, i))
+                    if group in ("company", "time-ficticio-1") and item_type == "behavior":
+                        triggers = int(n * 4 + 40 * _luck("gatilhos", _seed(group), item, i))
                         row["capped_triggers"] = triggers
-                        row["capped_practiced"] = int(triggers * (rate + 6 * _luck("p", group, item, i) - 3) / 100)
+                        row["capped_practiced"] = int(triggers * (rate + 6 * _luck("p", _seed(group), item, i) - 3) / 100)
                 rows.append(row)
     return rows
 
@@ -263,10 +271,10 @@ def _coverage() -> list[dict]:
             n = ELIGIBLE[group] + 3
             rows.append({"group_type": group_type, "group_code": group, "month": end.isoformat(),
                          "window_start": (end - timedelta(days=90)).isoformat(),
-                         "people_in_roster": "57" if group == "empresa" else None,
+                         "people_in_roster": "57" if group == "company" else None,
                          "people_observed": _band(n),
-                         "judged_coverage": 82 + int(12 * _luck("cob", group, i)),
-                         "unreliable": 3 + int(6 * _luck("nc", group, i)), "sources": "telemetry",
+                         "judged_coverage": 82 + int(12 * _luck("cob", _seed(group), i)),
+                         "unreliable": 3 + int(6 * _luck("nc", _seed(group), i)), "sources": "telemetry",
                          "suppressed": False})
     return rows
 
@@ -403,10 +411,10 @@ def _discovery() -> tuple[list[dict], list[dict]]:
         rows = []
         if published_as == "visible":  # the original: only the visible new behavior has it (not the catalog variation)
             rows.append({"variation_id": _gid(key), "relation": "original", "title": title, "description": desc,
-                         "side": side, "risk_type": "nenhum", "first_month": None, "fit_reason": None})
+                         "side": side, "risk_type": "none", "first_month": None, "fit_reason": None})
         for n, (relation, v_title, v_desc, v_side, fit_reason) in enumerate(VARIATIONS.get(key, ())):
             rows.append({"variation_id": _gid(key + str(n), "v-"), "relation": relation, "title": v_title,
-                         "description": v_desc, "side": v_side, "risk_type": "nenhum",
+                         "description": v_desc, "side": v_side, "risk_type": "none",
                          "first_month": MONTHS[start + 1 + n].replace(day=1).isoformat(), "fit_reason": fit_reason})
         # without a count, the new behavior has no variation in the demo (nor a row for the original)
         assert (key in VARIATION_COUNTS) == (key in VARIATIONS), key
@@ -419,11 +427,11 @@ def _discovery() -> tuple[list[dict], list[dict]]:
                                    sampled_occurrences=count[0] if count else None,
                                    pct_of_new_behavior=_pct(count[0], sampled) if count else None,
                                    distinct_people=count[1] if count else None, suppressed=count is None,
-                                   suppression_reason=None if count else "protecao"))
+                                   suppression_reason=None if count else "protection"))
         good = sampled if side == "good" else sampled // 2
         new_behaviors.append({"new_behavior_id": _gid(key), "published_as": published_as, "title": title,
                               "description": desc, "side": side, "status": status, "catalog_behavior": related,
-                              "risk_type": "nenhum", "risk_level": "low", "sampled_occurrences": sampled,
+                              "risk_type": "none", "risk_level": "low", "sampled_occurrences": sampled,
                               "signal_occurrences": signal, "good_occurrences": good,
                               "risky_occurrences": sampled - good, "closing_occurrences": None,
                               "distinct_people": people, "distinct_teams": teams,
@@ -432,7 +440,7 @@ def _discovery() -> tuple[list[dict], list[dict]]:
     new_behaviors.append({"new_behavior_id": _gid("alerta"), "published_as": "alert",
                           "title": "Cola uma credencial na conversa para a IA testar um acesso",
                           "description": "Põe a chave de acesso no texto do pedido.", "side": None, "status": None,
-                          "catalog_behavior": None, "risk_type": "credencial", "risk_level": "critical",
+                          "catalog_behavior": None, "risk_type": "credential", "risk_level": "critical",
                           "sampled_occurrences": None, "signal_occurrences": None, "good_occurrences": None,
                           "risky_occurrences": None, "closing_occurrences": None, "distinct_people": None,
                           "distinct_teams": None, "first_month": None,
@@ -453,10 +461,10 @@ def demo_data() -> dict:
     practice, cov, cost = _practice(cat), _coverage(), _cost()
     new_behaviors, variations = _discovery()
     cov_by = {(l["group_type"], l["group_code"], l["month"]): l for l in cov}
-    behavior_rows = [l for l in practice if l["item_type"] == "comportamento"]
+    behavior_rows = [l for l in practice if l["item_type"] == "behavior"]
     areas = []
     for l in practice:
-        if l["item_type"] != "dimensao":
+        if l["item_type"] != "dimension":
             continue
         c = cov_by[(l["group_type"], l["group_code"], l["month"])]
         areas.append(dict(l, people_observed=c["people_observed"], judged_coverage=c["judged_coverage"],
@@ -466,7 +474,7 @@ def demo_data() -> dict:
     shadow_excerpts = [{"new_behavior_id": _gid(key), "reason": "sample", "evidence": ev, "rationale": ju}
                        for key, ts in sorted(SHADOW_EXCERPTS.items()) for ev, ju in ts]
     tables = {
-        "00_meses": ([l for l in cov if l["group_code"] == "empresa"], {}),
+        "00_meses": ([l for l in cov if l["group_code"] == "company"], {}),
         "00_catalogo": (cat, {}),
         "01_custo": (cost, {}),
         "02_areas": (areas, {"dimension": "item"}),

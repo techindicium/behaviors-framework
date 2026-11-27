@@ -1,6 +1,6 @@
 -- query: 08_detalhe_behavior
 -- visual: a visão detalhada de um behavior (a taxa por área, a base por conversa e a comparação com 3 meses antes)
--- access: agregado
+-- access: aggregate
 -- Um behavior em todos os grupos, no mês de referência e três meses antes. A base por conversa (capped_triggers e
 -- capped_practiced, com no máximo 10 gatilhos por pessoa) vem nula com menos de 20 conversas e na célula escondida;
 -- o painel a mostra como está, sem completar.
@@ -19,7 +19,7 @@ SELECT p.group_type,
        p.suppressed,
        p.suppression_reason
 FROM {catalog}.{schema}.company_behavior_practice AS p
-WHERE p.item_type = 'comportamento'
+WHERE p.item_type = 'behavior'
   AND p.item = '{{behavior}}'
   AND p.month IN (DATE '{{month}}', DATE '{{month_before}}')
 ORDER BY p.group_type, p.group_code, p.month

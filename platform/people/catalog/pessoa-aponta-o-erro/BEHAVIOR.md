@@ -2,20 +2,20 @@
 name: pessoa-aponta-o-erro
 description: "Quando a resposta do assistente tem um erro que a própria conversa mostra (contradiz o material que a pessoa trouxe, uma resposta anterior ou uma conta que se refaz ali), a pessoa aponta o erro e pede a correção antes de seguir. Vale a cada resposta com erro visível na conversa."
 metadata:
-  actor: pessoa
-  scope: pessoa
-  layer: principio
-  catalog: pessoas-v1
+  actor: person
+  scope: person
+  layer: principle
+  catalog: people-v1
   expected_level: 2
   dimension: verify
-  context: todos
-  guided_steps: nenhum
-  guided_rungs: nenhum
+  context: all
+  guided_steps: none
+  guided_rungs: none
   study_pillar: P
-  evidence_grade: forte
-  evidence_source: ind
-  evidence_type: medido
-  log_visibility: direta
+  evidence_grade: strong
+  evidence_source: independent
+  evidence_type: measured
+  log_visibility: direct
   min_source_level: N2
   status: calibrating
 ---
