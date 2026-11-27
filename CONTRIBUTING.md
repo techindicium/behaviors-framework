@@ -9,10 +9,10 @@ Nothing from your company goes into the repository: no names, no e-mails, no val
 ## The path
 
 1. Create a branch from `main`, with a name that says the subject (for example, `telemetria-exportacao-csv`).
-2. Make the change. If it is code, add a test with fictitious data in `testes/`.
+2. Make the change. If it is code, add a test with fictitious data in `tests/`.
 3. Run the suite (about 6 minutes; it must pass in full):
    ```
-   python -I -m unittest discover -s testes -t testes
+   python -I -m unittest discover -s tests -t tests
    ```
 4. If you changed a behavior, validate the catalog (and follow the skill `skills/build-behavior/SKILL.md`):
    ```

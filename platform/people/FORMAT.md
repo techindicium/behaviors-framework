@@ -174,7 +174,7 @@ One line per occurrence of a behavior judged in a conversation (the grain of `pe
 | `judges` | `1` or `4` |
 | `n`, `na_reason`, `step` | optional in the schema, as in the consolidated file; `consolidate` writes all three |
 
-The JSON schema is `bep/esquemas/pratica/1.schema.json` (2a, slice 15). `project` is required text in it; in phase 1, without a project, `pratica.jsonl` comes out with `project` null and stays only in `fase1-local/`, outside the registry. The test checks the lines against a copy of the schema (`testes/fixtures/pessoas/pratica-1.schema.json`).
+The JSON schema is `bep/esquemas/pratica/1.schema.json` (2a, slice 15). `project` is required text in it; in phase 1, without a project, `pratica.jsonl` comes out with `project` null and stays only in `fase1-local/`, outside the registry. The test checks the lines against a copy of the schema (`tests/fixtures/people/practice-1.schema.json`).
 
 **Judged conversation, for the observed level** (E4 of 7a): it is a conversation with at least one line in the window, **whatever the line**: one with only `guided` lines, one with only `calibrating` behaviors and one with only `na` also count. It is this count, together with the weeks, that decides between `complete` and `partial`. **Both sides count the same window:** in the session, through the `practice/1` lines (which also include the unconfirmed ones); in the module, through the person's `judged_conversation`, even a conversation with no confirmed occurrence in `person_behavior_observation` (`job.py` passes these rows to `observed_level.compute`, in the `conversations` parameter). The trigger, the counted and the practiced of each behavior, on the other hand, use only the confirmed, non-guided lines of a `measured` behavior, with `true` or `false` (`observed_level.py`).
 
@@ -261,7 +261,7 @@ What the enablement team reads about each variation of a published new behavior,
 
 **Closed months freeze** (the 2026-11-25 merge): the month row of a month closed for more than `month_freeze_days` days (the key and the rule of `job.months_to_publish`, counted from the end of the month to the load day) is not recalculated; it is published with the count the table already had, neither with new data nor after a deletion, and only the description is refreshed. In the complementary suppression among months, a visible frozen one is not hidden along with the others and a hidden frozen one counts as hidden. The window and the open month continue to be recalculated.
 
-The test (`testes/test_d122_descoberta_forma.py`) proves, by exact algebra, that no combination of the published rows with what `new_behavior` publishes pins down a hidden cell that it alone did not already pin down.
+The test (`tests/test_discovery_variation_counts.py`) proves, by exact algebra, that no combination of the published rows with what `new_behavior` publishes pins down a hidden cell that it alone did not already pin down.
 
 ## The table and column names (the 2026-11-25 mapping)
 
@@ -372,7 +372,7 @@ The core has no tool name, product surface name or plugin name. They come from t
 | `fields` | `{file, content}`: the fields of the tool input with the file name and with what it writes or sends |
 | `content_options` | optional: `{person_text, assistant_text}`, each `{superfície do perfil: [opção]}`, what to turn on in the assistant's telemetry for the text to come (the text probe reads from here), plus a `description` with the sources |
 
-Who reads the assistant profile, besides `contrato` and `juiz_pessoas`: `judge_common._teto` (the `delegation`: the request to the subagent goes with the message cap), `descoberta` (the tools that only read, `read` minus the write, delegation and send ones, and the `fields.file`: the result of reading a file the person named counts as theirs), the text probe (`content_options`) and the synthetic source (a surface outside the profile comes out `other`). A guard (`test_m26_perfis.Guarda`) rejects profile names in every `.py` of the module outside `adapters/`, with the listed exceptions and the reason for each.
+Who reads the assistant profile, besides `contrato` and `juiz_pessoas`: `judge_common._teto` (the `delegation`: the request to the subagent goes with the message cap), `descoberta` (the tools that only read, `read` minus the write, delegation and send ones, and the `fields.file`: the result of reading a file the person named counts as theirs), the text probe (`content_options`) and the synthetic source (a surface outside the profile comes out `other`). A guard (`test_profiles.Guarda`) rejects profile names in every `.py` of the module outside `adapters/`, with the listed exceptions and the reason for each.
 
 **`consumer-profile/1`** (`profiles/consumer.json`, the BEP's):
 
@@ -385,4 +385,4 @@ Who reads the assistant profile, besides `contrato` and `juiz_pessoas`: `judge_c
 
 Without a consumer (`use_profiles(consumer=False)`), no event has a step. The old names (`people_judge.SO_LEITURA`, `GRAVA`, `ENVIA`, `DELEGA`, `CAMPOS_DE_ARQUIVO`, `CAMPOS_DE_CONTEUDO`) remain as attributes, computed from the profiles; with the default profiles, the values are the previous ones, and the previous `person-consolidated/1` and `conversation/2` are still accepted. A profile out of format is rejected (`ProfileRejected`) stating the field, never the value.
 
-**Every copy of the module carries `profiles/`** next to `contract.py` (`contract.PROFILE_FILES`), including the copy that a consuming plugin's package carries: there is no built-in default, on purpose, because the names would return to the core. Without the file, the first use fails loudly (`ProfileRejected`, stating `profiles/<qual>.json`). A test (`test_m26_perfis.Copia`) assembles the package pieces in a separate folder and proves both sides.
+**Every copy of the module carries `profiles/`** next to `contract.py` (`contract.PROFILE_FILES`), including the copy that a consuming plugin's package carries: there is no built-in default, on purpose, because the names would return to the core. Without the file, the first use fails loudly (`ProfileRejected`, stating `profiles/<qual>.json`). A test (`test_profiles.Copia`) assembles the package pieces in a separate folder and proves both sides.

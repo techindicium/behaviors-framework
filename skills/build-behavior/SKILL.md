@@ -58,7 +58,7 @@ The first only complains about the folder's location (the catalog is not in `.ag
 - `platform/people/catalog/CATALOG.md`: the count ("These are **N** good practices"), the list and the new behavior's dimension;
 - `platform/people/catalog/titles.json`: the title in English and in Portuguese, `{"en": ..., "pt": ...}`, the `en` equal to the `# ` heading of the BEHAVIOR.md (the dashboard is PT | EN; without it, the catalog does not load);
 - the neighbors that gained an "Elsewhere" in filter 3 (each change to an existing BEHAVIOR.md belongs to the catalog owner and changes the version);
-- the tests that count the catalog: `testes/test_validador.py`, `testes/test_m26_catalogo.py`, `testes/test_m26_job_carga.py` and `testes/test_m26_juiz_pessoas.py` (the dossier with all the behaviors);
+- the tests that count the catalog: `tests/test_validator.py`, `tests/test_catalog.py`, `tests/test_job_load.py` and `tests/test_people_judge.py` (the dossier with all the behaviors);
 - the answer key: the new behavior's constructed cases in `meter/answer_keys/people-v1/generate.py` (6 per behavior), the note on the version change, and the answer key generated again (`python -I meter/answer_keys/people-v1/generate.py`, then `--check`).
 
 Run the tests of each file that changed, one at a time.

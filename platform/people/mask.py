@@ -66,7 +66,7 @@ What it replaces, in this order (the types in `TYPES`):
 
 **The limit is written down:** the heuristic errs both ways. It replaces words that are not names (a department after
 "o" or "da", "Receita Federal", the "Inserir" menu in the middle of the sentence) and lets through what is in
-`testes/fixtures/pessoas/falsos_negativos.json` (the name not on the list, alone, at the start of the sentence or in
+`tests/fixtures/people/mask_false_negatives.json` (the name not on the list, alone, at the start of the sentence or in
 the vocative). That is why there is the second barrier, `check`: after masking, it
 searches the result for the local list of forbidden values and returns only how many were left; with any of them, the
 caller stops. And the judge's finding never copies the person's text and stays only in their folder or in the

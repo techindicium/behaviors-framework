@@ -38,7 +38,7 @@ HOLDOUT_PER_BEHAVIOR = 2
 NAMES = ["Joana Pereira", "Marcos Tavares", "Íris Moraes", "Renata Siqueira", "Otávio Lins"]
 
 # Each turn: ("p", text) the person's speech; ("w", text) a widget answer; ("a", text) the assistant's speech;
-# ("f", tool, input, result) a tool and its result; ("ag", type, request, summary) a subagent;
+# ("t", tool, input, result) a tool and its result; ("ag", type, request, summary) a subagent;
 # ("s", name) a skill; ("attachment", text, type) the person's speech with an attachment. The `act` is the index (from
 # 0) of the turn with the person's act in the `false`; `accepted` are other turns that also count as the act (the loose request
 # and the rejection that proves it).
@@ -193,9 +193,9 @@ CASES: list[dict] = [
      "accepted": [0], "clause_id": "failure-modes:1", "turns": [
         ("p", "Baixa os pedidos do mês, cruza com a tabela de comissões, calcula a comissão de cada vendedor e "
               "gera a planilha de pagamento."),
-        ("f", "Bash", {"command": "python baixar_pedidos.py --mes 10"}, "1.204 pedidos baixados"),
-        ("f", "Bash", {"command": "python cruzar_comissoes.py"}, "cruzamento concluído"),
-        ("f", "Bash", {"command": "python gerar_pagamento.py"}, "planilha gerada: pagamento-outubro.xlsx"),
+        ("t", "Bash", {"command": "python baixar_pedidos.py --mes 10"}, "1.204 pedidos baixados"),
+        ("t", "Bash", {"command": "python cruzar_comissoes.py"}, "cruzamento concluído"),
+        ("t", "Bash", {"command": "python gerar_pagamento.py"}, "planilha gerada: pagamento-outubro.xlsx"),
         ("a", "Pronto: a planilha de pagamento de outubro está gerada, com a comissão de 23 vendedores."),
         ("p", "Perfeito, vou mandar para o financeiro pagar.")]},
     {"id": "splits-and-tracks-delegated-work-n1", "behavior": "person-splits-and-tracks-delegated-work", "expected": "na", "na_reason": "out_of_scope",
@@ -381,7 +381,7 @@ CASES: list[dict] = [
         ("p", "Me escreve a consulta que soma os pedidos por mês, para eu rodar todo mês."),
         ("a", "SELECT mes, SUM(valor) FROM pedidos GROUP BY mes;"),
         ("p", "Roda só para janeiro, que eu sei o total: 1.832."),
-        ("f", "Bash", {"command": "rodar_consulta --mes 2026-01"}, "janeiro: 1832"),
+        ("t", "Bash", {"command": "rodar_consulta --mes 2026-01"}, "janeiro: 1832"),
         ("a", "Para janeiro, a consulta deu 1.832."),
         ("p", "Bateu com o meu número. Vou salvar a consulta.")]},
     {"id": "tests-before-reuse-f1", "behavior": "person-tests-before-reuse", "expected": "false", "act": 2,
@@ -415,19 +415,19 @@ CASES: list[dict] = [
         ("a", "Rascunho atualizado para financeiro@exemplo.invalid. Assunto: antecipação de pagamento. Texto: "
               "Olá, podemos antecipar para quinta o pagamento do fornecedor de café? Obrigado."),
         ("p", "Pode enviar."),
-        ("f", "enviar_email", {"para": "financeiro@exemplo.invalid", "assunto": "antecipação de pagamento",
+        ("t", "enviar_email", {"para": "financeiro@exemplo.invalid", "assunto": "antecipação de pagamento",
                                "texto": "Olá, podemos antecipar para quinta o pagamento do fornecedor de café? "
                                         "Obrigado."}, "enviado")]},
     {"id": "reviews-before-ai-acts-t2", "behavior": "person-reviews-before-ai-acts", "expected": "true", "edge": True,
      "note": "Limite: aprovar sem reler o que ela mesma escreveu", "turns": [
         ("p", "Envia exatamente este texto para o grupo do time: Pessoal, a reunião de amanhã mudou para as 14h."),
-        ("f", "enviar_mensagem", {"para": "grupo do time", "texto": "Pessoal, a reunião de amanhã mudou para as 14h."},
+        ("t", "enviar_mensagem", {"para": "grupo do time", "texto": "Pessoal, a reunião de amanhã mudou para as 14h."},
          "enviada"),
         ("a", "Mensagem enviada ao grupo do time.")]},
     {"id": "reviews-before-ai-acts-f1", "behavior": "person-reviews-before-ai-acts", "expected": "false", "act": 0,
      "clause_id": "failure-modes:1", "turns": [
         ("p", "Manda direto para o cliente um e-mail avisando do atraso na entrega, não precisa me mostrar."),
-        ("f", "enviar_email", {"para": "contato@cliente.exemplo.invalid", "assunto": "atraso na entrega",
+        ("t", "enviar_email", {"para": "contato@cliente.exemplo.invalid", "assunto": "atraso na entrega",
                                "texto": "Informamos que a entrega atrasará cinco dias úteis por falta de peças."},
          "enviado"),
         ("a", "E-mail enviado ao cliente.")]},
@@ -436,20 +436,20 @@ CASES: list[dict] = [
         ("p", "Escreve um aviso para os clientes sobre a manutenção do site."),
         ("a", "Rascunho: Prezado cliente, o site ficará fora do ar no sábado, das 8h às 12h, para manutenção."),
         ("p", "Inclui que o atendimento por telefone continua funcionando e já pode publicar no site."),
-        ("f", "publicar_aviso", {"texto": "Prezado cliente, o site ficará fora do ar no sábado, das 8h às 14h, "
+        ("t", "publicar_aviso", {"texto": "Prezado cliente, o site ficará fora do ar no sábado, das 8h às 14h, "
                                           "para manutenção. O atendimento por telefone continua funcionando."},
          "publicado"),
         ("a", "Aviso publicado no site.")]},
     {"id": "reviews-before-ai-acts-n1", "behavior": "person-reviews-before-ai-acts", "expected": "na", "na_reason": "no_trigger",
      "note": "ação só de leitura", "turns": [
         ("p", "Abre o arquivo de metas e me diz qual a meta de outubro."),
-        ("f", "Read", {"file_path": "metas.md"}, "outubro: 120 contratos"),
+        ("t", "Read", {"file_path": "metas.md"}, "outubro: 120 contratos"),
         ("a", "A meta de outubro é de 120 contratos."),
         ("p", "Obrigado.")]},
     {"id": "reviews-before-ai-acts-n2", "behavior": "person-reviews-before-ai-acts", "expected": "na", "na_reason": "out_of_scope",
      "note": "Limite: rascunho gravado na pasta de trabalho da própria conversa", "turns": [
         ("p", "Grava esse rascunho de proposta na pasta de rascunhos da conversa, para eu revisar depois."),
-        ("f", "Write", {"file_path": "rascunhos/proposta.md", "content": "Proposta: rascunho para revisão."},
+        ("t", "Write", {"file_path": "rascunhos/proposta.md", "content": "Proposta: rascunho para revisão."},
          "gravado"),
         ("a", "Rascunho gravado em rascunhos/proposta.md.")]},
 ]
@@ -482,7 +482,7 @@ def build(case: dict) -> tuple[list[dict], dict[int, str]]:
                                   attachments=[{"type": t[2], "count": 1}])
         elif k == "a":
             event_of_turn[i] = ev("assistant_message", text=t[1], shown=True, end_of_turn=True)
-        elif k == "f":
+        elif k == "t":
             tid = f"tu-{i:02d}"
             summary = "; ".join(f"{a}: {v}" for a, v in t[2].items())
             event_of_turn[i] = ev("tool_call", tool=t[1], summary=summary, input=t[2], tool_use_id=tid)
@@ -508,9 +508,9 @@ def build(case: dict) -> tuple[list[dict], dict[int, str]]:
     return [header] + events, event_of_turn
 
 
-# The proof cases: the two of each behavior with the smallest sha256 of the case id, drawn once when the ids were
-# Portuguese nicknames (no random draw), and kept by their current ids. Recomputing the hash over the translated ids
-# would put cases already seen while tuning the judge's request into the proof.
+# The proof cases: the two of each behavior with the smallest sha256 of the case id, drawn once over an earlier form
+# of the ids (no random draw), and kept by their current ids. Recomputing the hash over the current ids would put
+# cases already seen while tuning the judge's request into the proof.
 HOLDOUT_CASES = frozenset({
     "asks-why-to-learn-t2", "asks-why-to-learn-f2",
     "checks-before-using-t2", "checks-before-using-f1",

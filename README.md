@@ -109,7 +109,7 @@ The demo uses a fictitious person, conversation and evaluator, and nothing leave
 To run all the tests (about 6 minutes):
 
 ```
-python -I -m unittest discover -s testes -t testes
+python -I -m unittest discover -s tests -t tests
 ```
 
 ### 2. Set it up at your company
@@ -153,7 +153,7 @@ The step-by-step, with what to run before the PR, is in [`CONTRIBUTING.md`](CONT
 | `schemas/` | the formats of what comes from outside (from a plugin that consumes the framework) |
 | `references/agent-behavior/` | the specification of the behavior format and the validator |
 | `docs/` | the diagram for presenting |
-| `testes/` | the test suite, with fictitious data only |
+| `tests/` | the test suite, with fictitious data only |
 
 ## The non-negotiable rules
 
