@@ -57,6 +57,7 @@ def interval_hours(text) -> int | None:
     return int(hours) if hours == int(hours) else int(hours) + 1
 
 
+_PREFIX = re.compile(r"[a-z][a-z0-9_]{0,30}_")
 _CLASS = re.compile(r"[A-Z][A-Z0-9_.]{0,119}")
 _SQLSTATE = re.compile(r"[0-9A-Z]{5}")
 
@@ -113,6 +114,11 @@ class Adapter(Destination):
     def __init__(self, config: dict, executor=None):
         check_config(config)
         self.catalog, self.schema = (valid_name(config.get(k), k) for k in ("catalog", "schema"))
+        # an optional prefix on every table and constraint name, so a measurement run (the answer key's synthetic
+        # conversations) can live in the same schema as the real load without mixing with it
+        self.prefix = config.get("table_prefix") or ""
+        if not isinstance(self.prefix, str) or (self.prefix and not _PREFIX.fullmatch(self.prefix)):
+            raise ValueError("table_prefix: lowercase letters, digits and underscores, ending in an underscore")
         hours = config.get("history_retention_hours", DEFAULT_RETENTION_HOURS)
         if isinstance(hours, bool) or not isinstance(hours, int) or hours < 1:
             raise ValueError("history_retention_hours: um inteiro de 1 em diante (a retenção da plataforma)")
@@ -147,7 +153,7 @@ class Adapter(Destination):
             self._sql(f"VACUUM {self._name(t)}", label=f"erase: clear the history of {t}")
 
     def _name(self, logical: str) -> str:
-        return f"`{self.catalog}`.`{self.schema}`.`{valid_name(logical)}`"
+        return f"`{self.catalog}`.`{self.schema}`.`{valid_name(self.prefix + logical)}`"
 
     def _sql(self, text: str, params: dict | None = None, label: str = "sql") -> list:
         """Runs one statement. On failure, `DestinationError` states the operation label (ours, fixed), the exception type
@@ -184,7 +190,7 @@ class Adapter(Destination):
         return [str(r[0]).lower() for r in self._sql(
             f"SELECT column_name FROM `{self.catalog}`.information_schema.columns WHERE lower(table_schema) = "
             ":schema AND lower(table_name) = :table ORDER BY ordinal_position",
-            {"schema": self.schema.lower(), "table": logical}, f"prepare: the columns of {logical}")]
+            {"schema": self.schema.lower(), "table": self.prefix + logical}, f"prepare: the columns of {logical}")]
 
     def _marked(self, logical: str) -> bool:
         return PROPERTY in {r[0] for r in self._sql(f"SHOW TBLPROPERTIES {self._name(logical)}",
@@ -448,7 +454,7 @@ class Adapter(Destination):
         drops, keys, foreign = [], [], []
         for l in logical_names:
             p, full_name = sem["objects"][l], self._name(l)
-            pk = valid_name(f"pk_{l}")
+            pk = valid_name(f"pk_{self.prefix}{l}")
             drops.append((f"semantics: drop the key of {l}",
                           f"ALTER TABLE {full_name} DROP CONSTRAINT IF EXISTS {pk} CASCADE"))
             keys.append((f"semantics: the comment of {l}",
@@ -461,7 +467,7 @@ class Adapter(Destination):
             keys.append((f"semantics: the primary key of {l}",
                            f"ALTER TABLE {full_name} ADD CONSTRAINT {pk} PRIMARY KEY ({', '.join(p['key'])})"))
             for r in p.get("relations", []):
-                fk = valid_name(f"fk_{l}_{r['object']}")
+                fk = valid_name(f"fk_{self.prefix}{l}_{r['object']}")
                 drops.insert(0, (f"semantics: drop the FK of {l} to {r['object']}",
                                  f"ALTER TABLE {full_name} DROP CONSTRAINT IF EXISTS {fk}"))
                 if r.get("descriptive_only"):  # does not reference the target key: stays only in the comment

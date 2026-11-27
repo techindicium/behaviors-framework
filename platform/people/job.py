@@ -119,6 +119,9 @@ DEFAULTS = {"cap_per_person": 20, "conversation_budget": None, "window_days": 30
            # budget of the automatic mode, for the whole discovery load, summing the four steps (null, no cap; phase 7
            # critique: it used to apply per step). When it runs out, the run waits for the next load
            "discovery": None, "discovery_token_budget": None,
+           # `false` leaves discovery out of the load (the judge's measurement over the answer key, which only measures
+           # the judge); true by default
+           "discovery_enabled": True,
            # phase 3: where the telemetry is ({adapter, params, mapping}); null, no conversation source
            "telemetry": None,
            # phase 4: the model through the company account (`model.check_config`: the `mode`, `session` or `api`,
@@ -302,6 +305,8 @@ def _config(config: dict | None) -> dict:
         raise ValueError("month_freeze_days: um inteiro de 0 em diante")
     if not isinstance(c["individual_texts"], bool):
         raise ValueError("individual_texts: true (o trecho e o porquê de cada ocorrência) ou false (só números)")
+    if not isinstance(c["discovery_enabled"], bool):
+        raise ValueError("discovery_enabled: true or false")
     if c["language"] not in texts_mod.LANGUAGES:
         raise ValueError(texts_mod.text("job.config.language"))
     return c
@@ -1102,7 +1107,8 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
     # D117 and D118: text retention before discovery (if it stops on a destination error, the expired ones are already
     # gone; aa, point 3) and again after, so the excerpt stored in this run also expires right away
     expired = _expire_texts(destination, cfg, loaded_at)
-    if restricted is not None and roster is not None and not closed:  # 3e: the salt and the deletion come from the roster
+    if restricted is not None and roster is not None and not closed and cfg["discovery_enabled"]:
+        # 3e: the salt and the deletion come from the roster
         try:
             # phase 7 ("limpar e atrasar"): deletion does not republish discovery on its own (the difference between
             # the two publications would isolate the person); the count without them comes out in the next
