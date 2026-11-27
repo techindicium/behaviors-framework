@@ -4,6 +4,10 @@ Standard library only: the request goes out over raw HTTP (`urllib`), because th
 - **The endpoint** is the workspace's serving one, `https://<workspace>/serving-endpoints/<nome>/invocations`, in chat
   format (`messages`, with the `system` as the first message). It comes from the configuration (`endpoint`), never
   from the code;
+- **or the Unity Gateway**, `https://<workspace>/ai-gateway/mlflow/v1/chat/completions`, in the same chat format,
+  with the gateway's model service in the body (`"model"`). Its three-part name (`<catalog>.<schema>.<service>`)
+  comes in `gateway_model`, required with this endpoint and refused with the serving one. The gateway may keep the
+  requests and responses in its own payload table: that is the Installation's setting, outside the module;
 - **the token** (a workspace access token, or the service identity's) arrives on every call through `model.Model`,
   which reads it from the environment variable, and only goes in the `Authorization: Bearer` header. Never in the
   configuration or in the error;
@@ -36,7 +40,10 @@ import urllib.request
 DEFAULT_MODEL = "claude-sonnet-5-5"
 MAX_TOKENS = 16000
 TIMEOUT_SECONDS = 600
-_ENDPOINT = re.compile(r"https://[A-Za-z0-9.-]+(?::\d{1,5})?/serving-endpoints/[A-Za-z0-9_.-]{1,128}/invocations")
+_HOST = r"https://[A-Za-z0-9.-]+(?::\d{1,5})?"
+_ENDPOINT = re.compile(_HOST + r"/serving-endpoints/[A-Za-z0-9_.-]{1,128}/invocations")
+_GATEWAY = re.compile(_HOST + r"/ai-gateway/mlflow/v1/chat/completions")
+_GATEWAY_MODEL = re.compile(r"[A-Za-z0-9_-]{1,255}\.[A-Za-z0-9_-]{1,255}\.[A-Za-z0-9_-]{1,255}")
 _MODEL = re.compile(r"[a-z0-9][a-z0-9.-]{0,63}")
 
 
@@ -69,8 +76,15 @@ class Adapter:
     def __init__(self, config: dict | None = None, send_http=None):
         config = dict(config or {})
         self.endpoint = config.get("endpoint")
-        if not isinstance(self.endpoint, str) or not _ENDPOINT.fullmatch(self.endpoint):
-            raise ValueError("endpoint: https://<workspace>/serving-endpoints/<nome>/invocations")
+        is_gateway = isinstance(self.endpoint, str) and bool(_GATEWAY.fullmatch(self.endpoint))
+        if not is_gateway and (not isinstance(self.endpoint, str) or not _ENDPOINT.fullmatch(self.endpoint)):
+            raise ValueError("endpoint: https://<workspace>/serving-endpoints/<nome>/invocations or "
+                             "https://<workspace>/ai-gateway/mlflow/v1/chat/completions")
+        self.gateway_model = config.get("gateway_model")
+        if is_gateway and (not isinstance(self.gateway_model, str) or not _GATEWAY_MODEL.fullmatch(self.gateway_model)):
+            raise ValueError("gateway_model: the gateway's model service, <catalog>.<schema>.<service>")
+        if not is_gateway and self.gateway_model is not None:
+            raise ValueError("gateway_model: only with the gateway endpoint")
         self.model = config.get("model", DEFAULT_MODEL)
         if not isinstance(self.model, str) or not _MODEL.fullmatch(self.model):
             raise ValueError("model: o identificador do modelo na tabela de preços, só minúsculas, dígitos, ponto e "
@@ -87,6 +101,8 @@ class Adapter:
         # without a system (discovery sends the instruction in the request), only the person's message
         c = {"messages": ([{"role": "system", "content": system}] if system else [])
              + [{"role": "user", "content": prompt}], "max_tokens": self.max_tokens}
+        if self.gateway_model is not None:
+            c["model"] = self.gateway_model
         if schema is not None and self.structured_output:
             c["response_format"] = {"type": "json_schema",
                                     "json_schema": {"name": "output", "schema": schema, "strict": True}}
