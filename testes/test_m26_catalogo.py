@@ -29,10 +29,9 @@ import judge_common as juiz_comum  # noqa: E402
 
 PASTA = PESSOAS / "catalog"
 DEZ = (
-    "pessoa-aponta-o-erro", "pessoa-confere-antes-de-usar", "pessoa-descreve-o-pedido",
-    "pessoa-divide-e-acompanha-o-delegado", "pessoa-orienta-a-correcao", "pessoa-pede-o-porque-quando-quer-aprender",
-    "pessoa-protege-dado-sensivel", "pessoa-reaproveita-o-que-repete", "pessoa-testa-o-que-vai-reusar",
-    "pessoa-ve-antes-de-mandar-agir",
+    "person-asks-why-to-learn", "person-checks-before-using", "person-describes-the-request", "person-guides-the-fix",
+    "person-points-out-the-error", "person-protects-sensitive-data", "person-reuses-what-repeats",
+    "person-reviews-before-ai-acts", "person-splits-and-tracks-delegated-work", "person-tests-before-reuse",
 )
 
 
@@ -90,7 +89,7 @@ class ValoresFechados(unittest.TestCase):
         ("degraus_fora", "  guided_rungs: all\n", "  guided_rungs: alguns\n"),
         ("degraus_nenhum_sozinho", "  guided_rungs: all\n", "  guided_rungs: none\n"),
         ("sem_campo", "  log_visibility: partial\n", ""),
-        ("sem_calibracao", "## Calibração\n", "## Casos\n"),
+        ("sem_calibracao", "## Calibration\n", "## Casos\n"),
         # a marca do gabarito (retorno da 7a na 1a)
         ("medido_sem_marca", "  status: calibrating\n", "  status: measured\n"),
         ("marca_fora_da_lista", "  status: calibrating\n", "  status: measured\n  answer_key: talvez\n"),
@@ -102,16 +101,16 @@ class ValoresFechados(unittest.TestCase):
         for nome, de, para in self.TROCAS:
             with self.subTest(nome), tempfile.TemporaryDirectory() as tmp:
                 pasta = _copia(Path(tmp))
-                _trocar(pasta / "pessoa-descreve-o-pedido" / "BEHAVIOR.md", de, para)
+                _trocar(pasta / "person-describes-the-request" / "BEHAVIOR.md", de, para)
                 erros = catalogo.validate(pasta)
-                self.assertTrue(erros and all(e.startswith("pessoa-descreve-o-pedido: ") for e in erros), erros)
+                self.assertTrue(erros and all(e.startswith("person-describes-the-request: ") for e in erros), erros)
                 with self.assertRaises(ValueError):
                     catalogo.load(pasta)
 
     def test_etapas_nenhum_sem_degraus_nenhum_da_erro(self):
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
-            _trocar(pasta / "pessoa-aponta-o-erro" / "BEHAVIOR.md", "  guided_rungs: none\n",
+            _trocar(pasta / "person-points-out-the-error" / "BEHAVIOR.md", "  guided_rungs: none\n",
                     "  guided_rungs: all\n")
             self.assertTrue(catalogo.validate(pasta))
 
@@ -119,20 +118,20 @@ class ValoresFechados(unittest.TestCase):
         for marca in catalogo.ANSWER_KEY_VALUES:
             with self.subTest(marca), tempfile.TemporaryDirectory() as tmp:
                 pasta = _copia(Path(tmp))
-                _trocar(pasta / "pessoa-descreve-o-pedido" / "BEHAVIOR.md", "  status: calibrating\n",
+                _trocar(pasta / "person-describes-the-request" / "BEHAVIOR.md", "  status: calibrating\n",
                         f"  status: measured\n  answer_key: {marca}\n")
                 self.assertEqual(catalogo.validate(pasta), [])
                 comps = {c["name"]: c for c in catalogo.load(pasta)}
-                self.assertEqual(comps["pessoa-descreve-o-pedido"]["answer_key"], marca)
-                self.assertIsNone(comps["pessoa-aponta-o-erro"]["answer_key"])
+                self.assertEqual(comps["person-describes-the-request"]["answer_key"], marca)
+                self.assertIsNone(comps["person-points-out-the-error"]["answer_key"])
                 linha = next(l for l in catalogo.behavior_catalog_rows(pasta)
-                             if l["behavior"] == "pessoa-descreve-o-pedido")
+                             if l["behavior"] == "person-describes-the-request")
                 self.assertEqual((linha["measurement_status"], linha["answer_key"]), ("measured", marca))
 
     def test_chave_desconhecida_nao_ecoa_o_valor(self):
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
-            _trocar(pasta / "pessoa-descreve-o-pedido" / "BEHAVIOR.md", "  log_visibility: partial\n",
+            _trocar(pasta / "person-describes-the-request" / "BEHAVIOR.md", "  log_visibility: partial\n",
                     "  log_visibility: partial\n  extra: valor-que-nao-sai\n")
             erros = catalogo.validate(pasta)
             self.assertTrue(any("metadata.extra" in e for e in erros), erros)
@@ -141,9 +140,9 @@ class ValoresFechados(unittest.TestCase):
     def test_nome_sem_prefixo_da_erro(self):
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
-            (pasta / "pessoa-aponta-o-erro").rename(pasta / "aponta-o-erro")
-            _trocar(pasta / "aponta-o-erro" / "BEHAVIOR.md", "name: pessoa-aponta-o-erro\n", "name: aponta-o-erro\n")
-            self.assertTrue(any("pessoa-" in e for e in catalogo.validate(pasta)))
+            (pasta / "person-points-out-the-error").rename(pasta / "aponta-o-erro")
+            _trocar(pasta / "aponta-o-erro" / "BEHAVIOR.md", "name: person-points-out-the-error\n", "name: aponta-o-erro\n")
+            self.assertTrue(any("person-" in e for e in catalogo.validate(pasta)))
 
     def test_sem_o_arquivo_do_catalogo_da_erro(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -162,14 +161,14 @@ class Distribuicao(unittest.TestCase):
         self.assertEqual({d: len(v) for d, v in mapa.items()},
                          {"delegate": 3, "describe": 2, "verify": 3, "own": 2})
         self.assertEqual(sorted(n for v in mapa.values() for n in v), list(DEZ))
-        self.assertEqual(mapa["delegate"], ["pessoa-divide-e-acompanha-o-delegado", "pessoa-protege-dado-sensivel",
-                                           "pessoa-reaproveita-o-que-repete"])
+        self.assertEqual(mapa["delegate"], ["person-protects-sensitive-data", "person-reuses-what-repeats",
+                                           "person-splits-and-tracks-delegated-work"])
 
     def test_cinco_conduzidos_em_algum_ponto(self):
         conduzidos = {c["name"] for c in catalogo.load() if c["guided_steps"]}
-        self.assertEqual(conduzidos, {"pessoa-descreve-o-pedido", "pessoa-ve-antes-de-mandar-agir",
-                                      "pessoa-testa-o-que-vai-reusar", "pessoa-reaproveita-o-que-repete",
-                                      "pessoa-divide-e-acompanha-o-delegado"})
+        self.assertEqual(conduzidos, {"person-describes-the-request", "person-reviews-before-ai-acts",
+                                      "person-tests-before-reuse", "person-reuses-what-repeats",
+                                      "person-splits-and-tracks-delegated-work"})
 
 
 class TextoCitavel(unittest.TestCase):
@@ -177,10 +176,10 @@ class TextoCitavel(unittest.TestCase):
         for c in catalogo.load():
             with self.subTest(c["name"]):
                 citavel = catalogo.citable_text(c)
-                self.assertIn("**Modos de falha:**", citavel)
-                self.assertNotIn("## Calibração", citavel)
-                self.assertNotIn("Positivo de referência", citavel)
-                self.assertNotIn("## Ligação com o estudo", citavel)
+                self.assertIn("**Failure modes:**", citavel)
+                self.assertNotIn("## Calibration", citavel)
+                self.assertNotIn("Reference positive", citavel)
+                self.assertNotIn("## Link to the study", citavel)
 
 
 class Conduzida(unittest.TestCase):
@@ -188,18 +187,18 @@ class Conduzida(unittest.TestCase):
         self.comps = {c["name"]: c for c in catalogo.load()}
 
     def test_campos_fechados_lidos(self):
-        descreve = self.comps["pessoa-descreve-o-pedido"]
+        descreve = self.comps["person-describes-the-request"]
         self.assertEqual(descreve["guided_steps"], (1, 2))
         self.assertEqual(descreve["guided_rungs"], "all")
-        self.assertEqual(self.comps["pessoa-aponta-o-erro"]["guided_steps"], ())
-        self.assertEqual(self.comps["pessoa-aponta-o-erro"]["guided_rungs"], ())
+        self.assertEqual(self.comps["person-points-out-the-error"]["guided_steps"], ())
+        self.assertEqual(self.comps["person-points-out-the-error"]["guided_rungs"], ())
         com_lista = [c for c in self.comps.values() if isinstance(c["guided_rungs"], tuple)
                      and c["guided_rungs"]]
         self.assertTrue(com_lista, "algum behavior tem uma lista de degraus")
 
     def test_a_regra(self):
-        descreve = self.comps["pessoa-descreve-o-pedido"]
-        aponta = self.comps["pessoa-aponta-o-erro"]
+        descreve = self.comps["person-describes-the-request"]
+        aponta = self.comps["person-points-out-the-error"]
         lista = next(c for c in self.comps.values() if isinstance(c["guided_rungs"], tuple)
                      and c["guided_rungs"])
         etapa, degrau = lista["guided_steps"][0], lista["guided_rungs"][0]
@@ -224,7 +223,7 @@ class Conduzida(unittest.TestCase):
     def test_bep_fora_da_lista_da_erro(self):
         for bep in ("talvez", None, True):
             with self.subTest(bep), self.assertRaises(ValueError):
-                catalogo.is_guided(self.comps["pessoa-descreve-o-pedido"], bep, 1, 1)
+                catalogo.is_guided(self.comps["person-describes-the-request"], bep, 1, 1)
 
 
 class AcharPasta(unittest.TestCase):
@@ -286,12 +285,12 @@ class LinhasDaTabela(unittest.TestCase):
             self.assertIsInstance(l["guided_steps"], str)
             self.assertIsInstance(l["guided_rungs"], str)
             self.assertTrue(l["title_pt"])
-        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["guided_steps"], "1,2")
-        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["guided_rungs"], "all")
-        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["title_pt"], "Explica bem o que quer")
-        self.assertEqual(linhas["pessoa-aponta-o-erro"]["guided_steps"], "")
+        self.assertEqual(linhas["person-describes-the-request"]["guided_steps"], "1,2")
+        self.assertEqual(linhas["person-describes-the-request"]["guided_rungs"], "all")
+        self.assertEqual(linhas["person-describes-the-request"]["title_pt"], "Explica bem o que quer")
+        self.assertEqual(linhas["person-points-out-the-error"]["guided_steps"], "")
         self.assertEqual(len({l["catalog_version"] for l in linhas.values()}), 1)
-        self.assertEqual(linhas["pessoa-descreve-o-pedido"]["title_en"], "Explains clearly what they want")
+        self.assertEqual(linhas["person-describes-the-request"]["title_en"], "Explains clearly what they want")
 
 
 class TitulosEn(unittest.TestCase):
@@ -306,12 +305,12 @@ class TitulosEn(unittest.TestCase):
             pasta = _copia(Path(tmp))
             arq = pasta / catalogo.TITLES_FILE
             dados = json.loads(arq.read_text(encoding="utf-8"))
-            dados["titles"].pop("pessoa-aponta-o-erro")
-            dados["titles"]["pessoa-que-nao-existe"] = "Nope"
+            dados["titles"].pop("person-points-out-the-error")
+            dados["titles"]["person-que-nao-existe"] = {"en": "Nope", "pt": "Não"}
             arq.write_bytes(json.dumps(dados).encode("utf-8"))
             erros = catalogo.validate(pasta)
-            self.assertTrue(any("falta o título de pessoa-aponta-o-erro" in e for e in erros), erros)
-            self.assertTrue(any("pessoa-que-nao-existe não é um behavior" in e for e in erros), erros)
+            self.assertTrue(any("falta o título de person-points-out-the-error" in e for e in erros), erros)
+            self.assertTrue(any("person-que-nao-existe não é um behavior" in e for e in erros), erros)
             arq.unlink()
             self.assertTrue(any("falta o arquivo" in e for e in catalogo.validate(pasta)))
 
@@ -320,8 +319,26 @@ class TitulosEn(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
             _trocar(pasta / catalogo.TITLES_FILE, "Flags when the AI gets it wrong", "Flags when the AI is wrong")
+            _trocar(pasta / "person-points-out-the-error" / "BEHAVIOR.md", "# Flags when the AI gets it wrong",
+                    "# Flags when the AI is wrong")
+            _trocar(pasta / catalogo.TITLES_FILE, "Avisa quando a IA erra", "Aponta quando a IA erra")
             self.assertEqual(catalogo.catalog_version(pasta), original)
             self.assertEqual(catalogo.validate(pasta), [])
+            comp = next(c for c in catalogo.load(pasta) if c["name"] == "person-points-out-the-error")
+            self.assertEqual((comp["title_en"], comp["title_pt"]), ("Flags when the AI is wrong", "Aponta quando a IA erra"))
+
+    def test_en_e_o_titulo_do_behavior_md(self):
+        """Estágio 4: o `# ` de cada BEHAVIOR.md é o título `en` do `titles.json`; um diferente do outro é erro."""
+        with tempfile.TemporaryDirectory() as tmp:
+            pasta = _copia(Path(tmp))
+            _trocar(pasta / catalogo.TITLES_FILE, "Flags when the AI gets it wrong", "Flags when the AI is wrong")
+            erros = catalogo.validate(pasta)
+            self.assertTrue(any("person-points-out-the-error" in e and "`# `" in e for e in erros), erros)
+            arq = pasta / catalogo.TITLES_FILE
+            dados = json.loads(arq.read_text(encoding="utf-8"))
+            dados["titles"]["person-points-out-the-error"] = "Flags when the AI gets it wrong"
+            arq.write_bytes(json.dumps(dados).encode("utf-8"))
+            self.assertTrue(any("falta o título de person-points-out-the-error" in e for e in catalogo.validate(pasta)))
 
 
 class Versao(unittest.TestCase):
@@ -331,13 +348,13 @@ class Versao(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
             self.assertEqual(catalogo.catalog_version(pasta), original)
-            arq = pasta / "pessoa-aponta-o-erro" / "BEHAVIOR.md"
+            arq = pasta / "person-points-out-the-error" / "BEHAVIOR.md"
             arq.write_bytes(arq.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
             self.assertEqual(catalogo.catalog_version(pasta), original)
             self.assertEqual(catalogo.validate(pasta), [])  # o checkout em CRLF também valida
-            _trocar(arq, "# Avisa quando a IA erra", "# Avisa quando a IA erra de novo")
+            _trocar(arq, "# Flags when the AI gets it wrong", "# Flags when the AI gets it wrong again")
             self.assertEqual(catalogo.catalog_version(pasta), original)  # o título não é regra (crítica da fase 7)
-            _trocar(arq, "o assistente troca um número", "o assistente muda um número")
+            _trocar(arq, "the assistant swaps a number", "the assistant changes a number")
             self.assertNotEqual(catalogo.catalog_version(pasta), original)
 
     def test_so_as_regras_mudam_a_versao(self):
@@ -348,36 +365,37 @@ class Versao(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
             cat = pasta / "CATALOG.md"
-            _trocar(cat, "| Avisa quando a IA erra |", "| Aponta o erro da IA |")
-            _trocar(cat, "| Conferir |", "| Conferir de outro jeito |")
+            _trocar(cat, "| Flags when the AI gets it wrong |", "| Points out the AI's error |")
+            _trocar(cat, "| Check |", "| Check another way |")
             self.assertEqual(catalogo.catalog_version(pasta), original)
-            _trocar(cat, "5. **Acerto por sorte continua `false`:**", "5. **Acerto por sorte vira `na`:**")
+            _trocar(cat, "5. **A lucky hit is still `false`:**", "5. **A lucky hit becomes `na`:**")
             self.assertNotEqual(catalogo.catalog_version(pasta), original)
 
     def test_n2_o_nao_e_daqui_nao_refaz_o_juiz(self):
         """N2 da 7a na 3e-r3 (decisão da orquestradora): a `versao_catalogo` (o par com a `versao_juiz` que manda julgar
         de novo) não vê o "Não é daqui", que só o classificador lê; mexer nele muda só a `versao_descoberta`. Mexer num
-        "Não viola", que o juiz vê, muda as duas. Um "Não é daqui" novo também não muda a do juiz."""
+        "Não viola", que o juiz vê, muda as duas. Um "Não é daqui" novo também não muda a do juiz. (Estágio 4: os rótulos
+        em inglês, "Not covered" e "Does not violate".)"""
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
             juiz0, desc0 = catalogo.catalog_version(pasta), catalogo.discovery_version(pasta)
             self.assertEqual((juiz0, desc0), (catalogo.catalog_version(), catalogo.discovery_version()))
             self.assertNotEqual(juiz0, desc0)
-            ve = pasta / "pessoa-ve-antes-de-mandar-agir" / "BEHAVIOR.md"
-            _trocar(ve, "O gatilho deste behavior é a ação do assistente.",
-                    "O gatilho deste behavior é só a ação do assistente.")
+            ve = pasta / "person-reviews-before-ai-acts" / "BEHAVIOR.md"
+            _trocar(ve, "The trigger of this behavior is the assistant's action.",
+                    "The trigger of this behavior is only the assistant's action.")
             self.assertEqual(catalogo.catalog_version(pasta), juiz0)
             desc1 = catalogo.discovery_version(pasta)
             self.assertNotEqual(desc1, desc0)
-            aponta = pasta / "pessoa-aponta-o-erro" / "BEHAVIOR.md"
+            aponta = pasta / "person-points-out-the-error" / "BEHAVIOR.md"
             texto = aponta.read_bytes().decode("utf-8").replace("\r\n", "\n")
-            aponta.write_bytes((texto.replace("\n## Calibração", "- **Não é daqui:** um assunto sem dono.\n\n## Calibração", 1)
+            aponta.write_bytes((texto.replace("\n## Calibration", "- **Not covered:** a subject with no owner.\n\n## Calibration", 1)
                                 ).encode("utf-8"))
             self.assertEqual(catalogo.catalog_version(pasta), juiz0)
             self.assertEqual(catalogo.validate(pasta), [])
-            self.assertNotIn("Não é daqui", catalogo.citable_text(
-                next(c for c in catalogo.load(pasta) if c["name"] == "pessoa-aponta-o-erro")))
-            _trocar(ve, "- **Não viola** a ação só de leitura", "- **Não viola** a ação que só lê")
+            self.assertNotIn("Not covered", catalogo.citable_text(
+                next(c for c in catalogo.load(pasta) if c["name"] == "person-points-out-the-error")))
+            _trocar(ve, "- **Does not violate** the read-only action", "- **Does not violate** the action that only reads")
             self.assertNotEqual(catalogo.catalog_version(pasta), juiz0)
             self.assertNotEqual(catalogo.discovery_version(pasta), desc1)
 
@@ -388,31 +406,31 @@ class Versao(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             pasta = _copia(Path(tmp))
             juiz0 = catalogo.catalog_version(pasta)
-            ve = pasta / "pessoa-ve-antes-de-mandar-agir" / "BEHAVIOR.md"
-            _trocar(ve, " O gatilho deste behavior é a ação do assistente.",
-                    "\n  O gatilho deste behavior é a ação do assistente.")
+            ve = pasta / "person-reviews-before-ai-acts" / "BEHAVIOR.md"
+            _trocar(ve, " The trigger of this behavior is the assistant's action.",
+                    "\n  The trigger of this behavior is the assistant's action.")
             self.assertEqual(catalogo.validate(pasta), [])
             self.assertEqual(catalogo.catalog_version(pasta), juiz0)
-            comp = next(c for c in catalogo.load(pasta) if c["name"] == "pessoa-ve-antes-de-mandar-agir")
-            self.assertNotIn("O gatilho deste behavior", catalogo.citable_text(comp))
+            comp = next(c for c in catalogo.load(pasta) if c["name"] == "person-reviews-before-ai-acts")
+            self.assertNotIn("The trigger of this behavior", catalogo.citable_text(comp))
             _, cortado = catalogo.split_not_covered(ve.read_bytes().decode("utf-8"))
-            item = next(i for i in descoberta.from_other_behavior(comp) if i.startswith("Não é daqui"))
+            item = next(i for i in descoberta.from_other_behavior(comp) if i.startswith("Not covered"))
             self.assertEqual(" ".join(l.strip() for l in cortado[2:].split("\n")).replace("**", ""), item)
             desc1 = catalogo.discovery_version(pasta)
-            _trocar(ve, "  O gatilho deste behavior é a ação do assistente.",
-                    "  O gatilho deste behavior é só a ação do assistente.")
+            _trocar(ve, "  The trigger of this behavior is the assistant's action.",
+                    "  The trigger of this behavior is only the assistant's action.")
             self.assertEqual(catalogo.catalog_version(pasta), juiz0)
             self.assertNotEqual(catalogo.discovery_version(pasta), desc1)
             # P2: uma linha em branco antes da continuação não encerra o item, como no limites_do_behavior
-            _trocar(ve, "\n  O gatilho deste behavior é só", "\n\n  O gatilho deste behavior é só")
+            _trocar(ve, "\n  The trigger of this behavior is only", "\n\n  The trigger of this behavior is only")
             self.assertEqual(catalogo.validate(pasta), [])
             juiz1 = catalogo.catalog_version(pasta)  # a linha em branco fica no texto do juiz
-            comp = next(c for c in catalogo.load(pasta) if c["name"] == "pessoa-ve-antes-de-mandar-agir")
-            self.assertNotIn("O gatilho deste behavior", catalogo.citable_text(comp))
-            item = next(i for i in descoberta.from_other_behavior(comp) if i.startswith("Não é daqui"))
-            self.assertTrue(item.endswith("O gatilho deste behavior é só a ação do assistente."), item)
+            comp = next(c for c in catalogo.load(pasta) if c["name"] == "person-reviews-before-ai-acts")
+            self.assertNotIn("The trigger of this behavior", catalogo.citable_text(comp))
+            item = next(i for i in descoberta.from_other_behavior(comp) if i.startswith("Not covered"))
+            self.assertTrue(item.endswith("The trigger of this behavior is only the assistant's action."), item)
             desc2 = catalogo.discovery_version(pasta)
-            _trocar(ve, "  O gatilho deste behavior é só", "  O gatilho deste behavior é, só,")
+            _trocar(ve, "  The trigger of this behavior is only", "  The trigger of this behavior is, only,")
             self.assertEqual(catalogo.catalog_version(pasta), juiz1)
             self.assertNotEqual(catalogo.discovery_version(pasta), desc2)
             self.assertTrue(all(c["discovery_version"] == catalogo.discovery_version(pasta)

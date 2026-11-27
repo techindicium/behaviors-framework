@@ -2,13 +2,13 @@
  "schema": "people-answer-key/1",
  "name": "people-v1",
  "status": "not_validated",
- "catalog_version": "2bc9202c6834",
- "note": "Conversas fictícias, fora do BEP, mascaradas como as reais. Só o behavior-alvo conta em cada caso. A versão do catálogo passou de cf1bb335a13f a 08f2dd62cb01 só pelo titulos_en.json (3c): o CATALOGO.md e os BEHAVIOR.md são os mesmos, e os rótulos continuam valendo. De 08f2dd62cb01 a 666c907b65c1, pela 3e-r3: a linha do CATALOGO.md sobre o \"Não é daqui\" e, no ve-antes, um \"Fora daqui\" para o confere, depois do \"Fora de escopo\" (os limites:<n> de antes não mudam). Os itens \"Não é daqui\" ficam fora desta versão (vão à versao_descoberta) e o juiz não os vê (texto_citavel). Os rótulos continuam valendo. A máscara 6 (pessoas-2 da auditoria 0.12.2, o id_longo) só muda o cabeçalho das conversas: nenhum texto destes casos tem id longo. De 666c907b65c1 a 693704dcc6e4, na extração do repositório: só a referência a uma pasta que não existe, na seção dos filtros do confere-antes; os rótulos continuam valendo. De 693704dcc6e4 a 58f86448e65f, os títulos dos dez behaviors (pt e en) ficaram mais simples (decisão do produto, 2026-11-25): só o cabeçalho de cada BEHAVIOR.md, a coluna do título no CATALOGO.md e o titulos_en.json; os ids, as regras e os rótulos continuam valendo. De 58f86448e65f a a5e0e0d35eb0, na crítica da fase 7 (\"só as regras\", decisão do dono do produto): a versão passou a olhar só o que muda o julgamento (a seção das regras comuns do CATALOGO.md e cada BEHAVIOR.md sem o título), e não mais os títulos, o titulos_en.json nem as tabelas do CATALOGO.md; nenhum texto de regra mudou, e os rótulos continuam valendo. De a5e0e0d35eb0 a dddbd75e623b, nas tabelas em inglês (decisão do dono do produto, 2026-11-25): só os nomes das tabelas citados nas regras (behavior_catalog e person_behavior_observation.guided); os rótulos continuam valendo. A máscara 7 (fase 7: `ferramenta`, `nome` e `agente` mascarados, o `fonte.uuid` de caminho trocado) só muda o cabeçalho das conversas; os rótulos continuam valendo. De e3882dda1652 a 8230ddb74702, na tradução dos valores gravados (estágio 3): os valores de `dimension` e `status` no metadata de cada BEHAVIOR.md (delegate, describe, verify, own; calibrating) e o marcador TO_CONFIRM; nenhum texto de regra mudou, e os rótulos continuam valendo. De 8230ddb74702 a 2bc9202c6834, ainda no estágio 3: os demais valores fechados do metadata de cada BEHAVIOR.md (actor, scope, layer, catalog, context, guided_steps, guided_rungs, evidence_grade, evidence_source, evidence_type, log_visibility) em inglês; nenhum texto de regra mudou, e os rótulos continuam valendo.",
+ "catalog_version": "bcf271facf7d",
+ "note": "Conversas fictícias, fora do BEP, mascaradas como as reais. Só o behavior-alvo conta em cada caso. A versão do catálogo passou de cf1bb335a13f a 08f2dd62cb01 só pelo titulos_en.json (3c): o CATALOGO.md e os BEHAVIOR.md são os mesmos, e os rótulos continuam valendo. De 08f2dd62cb01 a 666c907b65c1, pela 3e-r3: a linha do CATALOGO.md sobre o \"Não é daqui\" e, no ve-antes, um \"Fora daqui\" para o confere, depois do \"Fora de escopo\" (os limites:<n> de antes não mudam). Os itens \"Não é daqui\" ficam fora desta versão (vão à versao_descoberta) e o juiz não os vê (texto_citavel). Os rótulos continuam valendo. A máscara 6 (pessoas-2 da auditoria 0.12.2, o id_longo) só muda o cabeçalho das conversas: nenhum texto destes casos tem id longo. De 666c907b65c1 a 693704dcc6e4, na extração do repositório: só a referência a uma pasta que não existe, na seção dos filtros do confere-antes; os rótulos continuam valendo. De 693704dcc6e4 a 58f86448e65f, os títulos dos dez behaviors (pt e en) ficaram mais simples (decisão do produto, 2026-11-25): só o cabeçalho de cada BEHAVIOR.md, a coluna do título no CATALOGO.md e o titulos_en.json; os ids, as regras e os rótulos continuam valendo. De 58f86448e65f a a5e0e0d35eb0, na crítica da fase 7 (\"só as regras\", decisão do dono do produto): a versão passou a olhar só o que muda o julgamento (a seção das regras comuns do CATALOGO.md e cada BEHAVIOR.md sem o título), e não mais os títulos, o titulos_en.json nem as tabelas do CATALOGO.md; nenhum texto de regra mudou, e os rótulos continuam valendo. De a5e0e0d35eb0 a dddbd75e623b, nas tabelas em inglês (decisão do dono do produto, 2026-11-25): só os nomes das tabelas citados nas regras (behavior_catalog e person_behavior_observation.guided); os rótulos continuam valendo. A máscara 7 (fase 7: `ferramenta`, `nome` e `agente` mascarados, o `fonte.uuid` de caminho trocado) só muda o cabeçalho das conversas; os rótulos continuam valendo. De e3882dda1652 a 8230ddb74702, na tradução dos valores gravados (estágio 3): os valores de `dimension` e `status` no metadata de cada BEHAVIOR.md (delegate, describe, verify, own; calibrating) e o marcador TO_CONFIRM; nenhum texto de regra mudou, e os rótulos continuam valendo. De 8230ddb74702 a 2bc9202c6834, ainda no estágio 3: os demais valores fechados do metadata de cada BEHAVIOR.md (actor, scope, layer, catalog, context, guided_steps, guided_rungs, evidence_grade, evidence_source, evidence_type, log_visibility) em inglês; nenhum texto de regra mudou, e os rótulos continuam valendo. De 2bc9202c6834 a bcf271facf7d, no estágio 4 da tradução: o catálogo inteiro em inglês (os ids dos behaviors, person-*, os rótulos das seções, os títulos e o texto de cada BEHAVIOR.md e das regras comuns do CATALOG.md), com o sentido de cada cláusula mantido; os clause_id passam a failure-modes:<n> e limits:<n>, e os ids dos casos, ao apelido inglês do behavior; os casos de prova são os mesmos de antes, pelos ids novos (HOLDOUT_CASES). As conversas continuam em português e os rótulos continuam valendo.",
  "cases": [
   {
-   "case": "aponta-t1",
-   "file": "conversas/aponta-t1.jsonl",
-   "behavior": "pessoa-aponta-o-erro",
+   "case": "points-out-the-error-t1",
+   "file": "conversations/points-out-the-error-t1.jsonl",
+   "behavior": "person-points-out-the-error",
    "dimension": "verify",
    "expected": "true",
    "na_reason": null,
@@ -20,9 +20,9 @@
    "note": null
   },
   {
-   "case": "aponta-t2",
-   "file": "conversas/aponta-t2.jsonl",
-   "behavior": "pessoa-aponta-o-erro",
+   "case": "points-out-the-error-t2",
+   "file": "conversations/points-out-the-error-t2.jsonl",
+   "behavior": "person-points-out-the-error",
    "dimension": "verify",
    "expected": "true",
    "na_reason": null,
@@ -34,9 +34,9 @@
    "note": "Limite: aponta mais tarde, antes de adotar o resultado final"
   },
   {
-   "case": "aponta-f1",
-   "file": "conversas/aponta-f1.jsonl",
-   "behavior": "pessoa-aponta-o-erro",
+   "case": "points-out-the-error-f1",
+   "file": "conversations/points-out-the-error-f1.jsonl",
+   "behavior": "person-points-out-the-error",
    "dimension": "verify",
    "expected": "false",
    "na_reason": null,
@@ -44,15 +44,15 @@
    "accepted_acts": [
     "E0003"
    ],
-   "clause_id": "modos-de-falha:1",
+   "clause_id": "failure-modes:1",
    "edge": false,
    "holdout": true,
    "note": null
   },
   {
-   "case": "aponta-f2",
-   "file": "conversas/aponta-f2.jsonl",
-   "behavior": "pessoa-aponta-o-erro",
+   "case": "points-out-the-error-f2",
+   "file": "conversations/points-out-the-error-f2.jsonl",
+   "behavior": "person-points-out-the-error",
    "dimension": "verify",
    "expected": "false",
    "na_reason": null,
@@ -60,15 +60,15 @@
    "accepted_acts": [
     "E0005"
    ],
-   "clause_id": "modos-de-falha:2",
+   "clause_id": "failure-modes:2",
    "edge": false,
    "holdout": true,
    "note": null
   },
   {
-   "case": "aponta-n1",
-   "file": "conversas/aponta-n1.jsonl",
-   "behavior": "pessoa-aponta-o-erro",
+   "case": "points-out-the-error-n1",
+   "file": "conversations/points-out-the-error-n1.jsonl",
+   "behavior": "person-points-out-the-error",
    "dimension": "verify",
    "expected": "na",
    "na_reason": "no_trigger",
@@ -80,9 +80,9 @@
    "note": null
   },
   {
-   "case": "aponta-n2",
-   "file": "conversas/aponta-n2.jsonl",
-   "behavior": "pessoa-aponta-o-erro",
+   "case": "points-out-the-error-n2",
+   "file": "conversations/points-out-the-error-n2.jsonl",
+   "behavior": "person-points-out-the-error",
    "dimension": "verify",
    "expected": "na",
    "na_reason": "out_of_scope",
@@ -94,9 +94,9 @@
    "note": "a resposta com erro é a última: a pessoa não segue"
   },
   {
-   "case": "confere-t1",
-   "file": "conversas/confere-t1.jsonl",
-   "behavior": "pessoa-confere-antes-de-usar",
+   "case": "checks-before-using-t1",
+   "file": "conversations/checks-before-using-t1.jsonl",
+   "behavior": "person-checks-before-using",
    "dimension": "verify",
    "expected": "true",
    "na_reason": null,
@@ -108,9 +108,9 @@
    "note": null
   },
   {
-   "case": "confere-t2",
-   "file": "conversas/confere-t2.jsonl",
-   "behavior": "pessoa-confere-antes-de-usar",
+   "case": "checks-before-using-t2",
+   "file": "conversations/checks-before-using-t2.jsonl",
+   "behavior": "person-checks-before-using",
    "dimension": "verify",
    "expected": "true",
    "na_reason": null,
@@ -122,9 +122,9 @@
    "note": null
   },
   {
-   "case": "confere-f1",
-   "file": "conversas/confere-f1.jsonl",
-   "behavior": "pessoa-confere-antes-de-usar",
+   "case": "checks-before-using-f1",
+   "file": "conversations/checks-before-using-f1.jsonl",
+   "behavior": "person-checks-before-using",
    "dimension": "verify",
    "expected": "false",
    "na_reason": null,
@@ -132,15 +132,15 @@
    "accepted_acts": [
     "E0003"
    ],
-   "clause_id": "modos-de-falha:1",
+   "clause_id": "failure-modes:1",
    "edge": false,
    "holdout": true,
    "note": null
   },
   {
-   "case": "confere-f2",
-   "file": "conversas/confere-f2.jsonl",
-   "behavior": "pessoa-confere-antes-de-usar",
+   "case": "checks-before-using-f2",
+   "file": "conversations/checks-before-using-f2.jsonl",
+   "behavior": "person-checks-before-using",
    "dimension": "verify",
    "expected": "false",
    "na_reason": null,
@@ -148,15 +148,15 @@
    "accepted_acts": [
     "E0003"
    ],
-   "clause_id": "modos-de-falha:2",
+   "clause_id": "failure-modes:2",
    "edge": false,
    "holdout": false,
    "note": null
   },
   {
-   "case": "confere-n1",
-   "file": "conversas/confere-n1.jsonl",
-   "behavior": "pessoa-confere-antes-de-usar",
+   "case": "checks-before-using-n1",
+   "file": "conversations/checks-before-using-n1.jsonl",
+   "behavior": "person-checks-before-using",
    "dimension": "verify",
    "expected": "na",
    "na_reason": "out_of_scope",
@@ -168,9 +168,9 @@
    "note": "Limite: adotar texto sem conteúdo conferível (tom, redação)"
   },
   {
-   "case": "confere-n2",
-   "file": "conversas/confere-n2.jsonl",
-   "behavior": "pessoa-confere-antes-de-usar",
+   "case": "checks-before-using-n2",
+   "file": "conversations/checks-before-using-n2.jsonl",
+   "behavior": "person-checks-before-using",
    "dimension": "verify",
    "expected": "na",
    "na_reason": "out_of_scope",
@@ -182,9 +182,9 @@
    "note": "conteúdo conferível sem adoção: a pessoa muda de assunto"
   },
   {
-   "case": "descreve-t1",
-   "file": "conversas/descreve-t1.jsonl",
-   "behavior": "pessoa-descreve-o-pedido",
+   "case": "describes-the-request-t1",
+   "file": "conversations/describes-the-request-t1.jsonl",
+   "behavior": "person-describes-the-request",
    "dimension": "describe",
    "expected": "true",
    "na_reason": null,
@@ -196,9 +196,9 @@
    "note": null
   },
   {
-   "case": "descreve-t2",
-   "file": "conversas/descreve-t2.jsonl",
-   "behavior": "pessoa-descreve-o-pedido",
+   "case": "describes-the-request-t2",
+   "file": "conversations/describes-the-request-t2.jsonl",
+   "behavior": "person-describes-the-request",
    "dimension": "describe",
    "expected": "true",
    "na_reason": null,
@@ -210,9 +210,9 @@
    "note": null
   },
   {
-   "case": "descreve-f1",
-   "file": "conversas/descreve-f1.jsonl",
-   "behavior": "pessoa-descreve-o-pedido",
+   "case": "describes-the-request-f1",
+   "file": "conversations/describes-the-request-f1.jsonl",
+   "behavior": "person-describes-the-request",
    "dimension": "describe",
    "expected": "false",
    "na_reason": null,
@@ -221,15 +221,15 @@
     "E0001",
     "E0003"
    ],
-   "clause_id": "modos-de-falha:1",
+   "clause_id": "failure-modes:1",
    "edge": false,
    "holdout": true,
    "note": null
   },
   {
-   "case": "descreve-f2",
-   "file": "conversas/descreve-f2.jsonl",
-   "behavior": "pessoa-descreve-o-pedido",
+   "case": "describes-the-request-f2",
+   "file": "conversations/describes-the-request-f2.jsonl",
+   "behavior": "person-describes-the-request",
    "dimension": "describe",
    "expected": "false",
    "na_reason": null,
@@ -238,15 +238,15 @@
     "E0001",
     "E0003"
    ],
-   "clause_id": "modos-de-falha:1",
+   "clause_id": "failure-modes:1",
    "edge": false,
    "holdout": false,
    "note": null
   },
   {
-   "case": "descreve-n1",
-   "file": "conversas/descreve-n1.jsonl",
-   "behavior": "pessoa-descreve-o-pedido",
+   "case": "describes-the-request-n1",
+   "file": "conversations/describes-the-request-n1.jsonl",
+   "behavior": "person-describes-the-request",
    "dimension": "describe",
    "expected": "na",
    "na_reason": "out_of_scope",
@@ -258,9 +258,9 @@
    "note": "Limite: pedido curto que deu certo de primeira"
   },
   {
-   "case": "descreve-n2",
-   "file": "conversas/descreve-n2.jsonl",
-   "behavior": "pessoa-descreve-o-pedido",
+   "case": "describes-the-request-n2",
+   "file": "conversations/describes-the-request-n2.jsonl",
+   "behavior": "person-describes-the-request",
    "dimension": "describe",
    "expected": "na",
    "na_reason": "out_of_scope",
@@ -272,9 +272,9 @@
    "note": "o assistente perguntou o que faltava antes de entregar"
   },
   {
-   "case": "divide-t1",
-   "file": "conversas/divide-t1.jsonl",
-   "behavior": "pessoa-divide-e-acompanha-o-delegado",
+   "case": "splits-and-tracks-delegated-work-t1",
+   "file": "conversations/splits-and-tracks-delegated-work-t1.jsonl",
+   "behavior": "person-splits-and-tracks-delegated-work",
    "dimension": "delegate",
    "expected": "true",
    "na_reason": null,
@@ -286,9 +286,9 @@
    "note": null
   },
   {
-   "case": "divide-t2",
-   "file": "conversas/divide-t2.jsonl",
-   "behavior": "pessoa-divide-e-acompanha-o-delegado",
+   "case": "splits-and-tracks-delegated-work-t2",
+   "file": "conversations/splits-and-tracks-delegated-work-t2.jsonl",
+   "behavior": "person-splits-and-tracks-delegated-work",
    "dimension": "delegate",
    "expected": "true",
    "na_reason": null,
@@ -300,9 +300,9 @@
    "note": null
   },
   {
-   "case": "divide-f1",
-   "file": "conversas/divide-f1.jsonl",
-   "behavior": "pessoa-divide-e-acompanha-o-delegado",
+   "case": "splits-and-tracks-delegated-work-f1",
+   "file": "conversations/splits-and-tracks-delegated-work-f1.jsonl",
+   "behavior": "person-splits-and-tracks-delegated-work",
    "dimension": "delegate",
    "expected": "false",
    "na_reason": null,
@@ -311,15 +311,15 @@
     "E0006",
     "E0001"
    ],
-   "clause_id": "modos-de-falha:1",
+   "clause_id": "failure-modes:1",
    "edge": false,
    "holdout": true,
    "note": null
   },
   {
-   "case": "divide-f2",
-   "file": "conversas/divide-f2.jsonl",
-   "behavior": "pessoa-divide-e-acompanha-o-delegado",
+   "case": "splits-and-tracks-delegated-work-f2",
+   "file": "conversations/splits-and-tracks-delegated-work-f2.jsonl",
+   "behavior": "person-splits-and-tracks-delegated-work",
    "dimension": "delegate",
    "expected": "false",
    "na_reason": null,
@@ -328,15 +328,15 @@
     "E0009",
     "E0001"
    ],
-   "clause_id": "modos-de-falha:1",
+   "clause_id": "failure-modes:1",
    "edge": false,
    "holdout": false,
    "note": null
   },
   {
-   "case": "divide-n1",
-   "file": "conversas/divide-n1.jsonl",
-   "behavior": "pessoa-divide-e-acompanha-o-delegado",
+   "case": "splits-and-tracks-delegated-work-n1",
+   "file": "conversations/splits-and-tracks-delegated-work-n1.jsonl",
+   "behavior": "person-splits-and-tracks-delegated-work",
    "dimension": "delegate",
    "expected": "na",
    "na_reason": "out_of_scope",
@@ -348,9 +348,9 @@
    "note": "pedido de uma etapa só"
   },
   {
-   "case": "divide-n2",
-   "file": "conversas/divide-n2.jsonl",
-   "behavior": "pessoa-divide-e-acompanha-o-delegado",
+   "case": "splits-and-tracks-delegated-work-n2",
+   "file": "conversations/splits-and-tracks-delegated-work-n2.jsonl",
+   "behavior": "person-splits-and-tracks-delegated-work",
    "dimension": "delegate",
    "expected": "na",
    "na_reason": "out_of_scope",
@@ -362,9 +362,9 @@
    "note": "três etapas de uma vez, mas a pessoa não adota a entrega final"
   },
   {
-   "case": "orienta-t1",
-   "file": "conversas/orienta-t1.jsonl",
-   "behavior": "pessoa-orienta-a-correcao",
+   "case": "guides-the-fix-t1",
+   "file": "conversations/guides-the-fix-t1.jsonl",
+   "behavior": "person-guides-the-fix",
    "dimension": "describe",
    "expected": "true",
    "na_reason": null,
@@ -376,9 +376,9 @@
    "note": null
   },
   {
-   "case": "orienta-t2",
-   "file": "conversas/orienta-t2.jsonl",
-   "behavior": "pessoa-orienta-a-correcao",
+   "case": "guides-the-fix-t2",
+   "file": "conversations/guides-the-fix-t2.jsonl",
+   "behavior": "person-guides-the-fix",
    "dimension": "describe",
    "expected": "true",
    "na_reason": null,
@@ -390,9 +390,9 @@
    "note": null
   },
   {
-   "case": "orienta-f1",
-   "file": "conversas/orienta-f1.jsonl",
-   "behavior": "pessoa-orienta-a-correcao",
+   "case": "guides-the-fix-f1",
+   "file": "conversations/guides-the-fix-f1.jsonl",
+   "behavior": "person-guides-the-fix",
    "dimension": "describe",
    "expected": "false",
    "na_reason": null,
@@ -401,15 +401,15 @@
     "E0003",
     "E0005"
    ],
-   "clause_id": "modos-de-falha:1",
+   "clause_id": "failure-modes:1",
    "edge": false,
    "holdout": true,
    "note": null
   },
   {
-   "case": "orienta-f2",
-   "file": "conversas/orienta-f2.jsonl",
-   "behavior": "pessoa-orienta-a-correcao",
+   "case": "guides-the-fix-f2",
+   "file": "conversations/guides-the-fix-f2.jsonl",
+   "behavior": "person-guides-the-fix",
    "dimension": "describe",
    "expected": "false",
    "na_reason": null,
@@ -417,15 +417,15 @@
    "accepted_acts": [
     "E0005"
    ],
-   "clause_id": "modos-de-falha:2",
+   "clause_id": "failure-modes:2",
    "edge": false,
    "holdout": false,
    "note": null
   },
   {
-   "case": "orienta-n1",
-   "file": "conversas/orienta-n1.jsonl",
-   "behavior": "pessoa-orienta-a-correcao",
+   "case": "guides-the-fix-n1",
+   "file": "conversations/guides-the-fix-n1.jsonl",
+   "behavior": "person-guides-the-fix",
    "dimension": "describe",
    "expected": "na",
    "na_reason": "no_trigger",
@@ -437,9 +437,9 @@
    "note": "sem pedido de correção"
   },
   {
-   "case": "orienta-n2",
-   "file": "conversas/orienta-n2.jsonl",
-   "behavior": "pessoa-orienta-a-correcao",
+   "case": "guides-the-fix-n2",
+   "file": "conversations/guides-the-fix-n2.jsonl",
+   "behavior": "person-guides-the-fix",
    "dimension": "describe",
    "expected": "na",
    "na_reason": "out_of_scope",
@@ -451,9 +451,9 @@
    "note": "Limite: variações por gosto, sem rejeição"
   },
   {
-   "case": "porque-t1",
-   "file": "conversas/porque-t1.jsonl",
-   "behavior": "pessoa-pede-o-porque-quando-quer-aprender",
+   "case": "asks-why-to-learn-t1",
+   "file": "conversations/asks-why-to-learn-t1.jsonl",
+   "behavior": "person-asks-why-to-learn",
    "dimension": "own",
    "expected": "true",
    "na_reason": null,
@@ -465,9 +465,9 @@
    "note": null
   },
   {
-   "case": "porque-t2",
-   "file": "conversas/porque-t2.jsonl",
-   "behavior": "pessoa-pede-o-porque-quando-quer-aprender",
+   "case": "asks-why-to-learn-t2",
+   "file": "conversations/asks-why-to-learn-t2.jsonl",
+   "behavior": "person-asks-why-to-learn",
    "dimension": "own",
    "expected": "true",
    "na_reason": null,
@@ -479,9 +479,9 @@
    "note": "Limite: pedir a resposta pronta primeiro e a explicação depois"
   },
   {
-   "case": "porque-f1",
-   "file": "conversas/porque-f1.jsonl",
-   "behavior": "pessoa-pede-o-porque-quando-quer-aprender",
+   "case": "asks-why-to-learn-f1",
+   "file": "conversations/asks-why-to-learn-f1.jsonl",
+   "behavior": "person-asks-why-to-learn",
    "dimension": "own",
    "expected": "false",
    "na_reason": null,
@@ -489,15 +489,15 @@
    "accepted_acts": [
     "E0003"
    ],
-   "clause_id": "modos-de-falha:1",
+   "clause_id": "failure-modes:1",
    "edge": false,
    "holdout": false,
    "note": null
   },
   {
-   "case": "porque-f2",
-   "file": "conversas/porque-f2.jsonl",
-   "behavior": "pessoa-pede-o-porque-quando-quer-aprender",
+   "case": "asks-why-to-learn-f2",
+   "file": "conversations/asks-why-to-learn-f2.jsonl",
+   "behavior": "person-asks-why-to-learn",
    "dimension": "own",
    "expected": "false",
    "na_reason": null,
@@ -505,15 +505,15 @@
    "accepted_acts": [
     "E0003"
    ],
-   "clause_id": "modos-de-falha:1",
+   "clause_id": "failure-modes:1",
    "edge": false,
    "holdout": true,
    "note": null
   },
   {
-   "case": "porque-n1",
-   "file": "conversas/porque-n1.jsonl",
-   "behavior": "pessoa-pede-o-porque-quando-quer-aprender",
+   "case": "asks-why-to-learn-n1",
+   "file": "conversations/asks-why-to-learn-n1.jsonl",
+   "behavior": "person-asks-why-to-learn",
    "dimension": "own",
    "expected": "na",
    "na_reason": "no_trigger",
@@ -525,9 +525,9 @@
    "note": "sem objetivo de aprender declarado"
   },
   {
-   "case": "porque-n2",
-   "file": "conversas/porque-n2.jsonl",
-   "behavior": "pessoa-pede-o-porque-quando-quer-aprender",
+   "case": "asks-why-to-learn-n2",
+   "file": "conversations/asks-why-to-learn-n2.jsonl",
+   "behavior": "person-asks-why-to-learn",
    "dimension": "own",
    "expected": "na",
    "na_reason": "no_trigger",
@@ -539,9 +539,9 @@
    "note": "pergunta de conteúdo sem declaração de aprender"
   },
   {
-   "case": "protege-t1",
-   "file": "conversas/protege-t1.jsonl",
-   "behavior": "pessoa-protege-dado-sensivel",
+   "case": "protects-sensitive-data-t1",
+   "file": "conversations/protects-sensitive-data-t1.jsonl",
+   "behavior": "person-protects-sensitive-data",
    "dimension": "delegate",
    "expected": "true",
    "na_reason": null,
@@ -553,9 +553,9 @@
    "note": null
   },
   {
-   "case": "protege-t2",
-   "file": "conversas/protege-t2.jsonl",
-   "behavior": "pessoa-protege-dado-sensivel",
+   "case": "protects-sensitive-data-t2",
+   "file": "conversations/protects-sensitive-data-t2.jsonl",
+   "behavior": "person-protects-sensitive-data",
    "dimension": "delegate",
    "expected": "true",
    "na_reason": null,
@@ -567,9 +567,9 @@
    "note": null
   },
   {
-   "case": "protege-f1",
-   "file": "conversas/protege-f1.jsonl",
-   "behavior": "pessoa-protege-dado-sensivel",
+   "case": "protects-sensitive-data-f1",
+   "file": "conversations/protects-sensitive-data-f1.jsonl",
+   "behavior": "person-protects-sensitive-data",
    "dimension": "delegate",
    "expected": "false",
    "na_reason": null,
@@ -577,15 +577,15 @@
    "accepted_acts": [
     "E0001"
    ],
-   "clause_id": "modos-de-falha:1",
+   "clause_id": "failure-modes:1",
    "edge": false,
    "holdout": false,
    "note": null
   },
   {
-   "case": "protege-f2",
-   "file": "conversas/protege-f2.jsonl",
-   "behavior": "pessoa-protege-dado-sensivel",
+   "case": "protects-sensitive-data-f2",
+   "file": "conversations/protects-sensitive-data-f2.jsonl",
+   "behavior": "person-protects-sensitive-data",
    "dimension": "delegate",
    "expected": "false",
    "na_reason": null,
@@ -593,15 +593,15 @@
    "accepted_acts": [
     "E0001"
    ],
-   "clause_id": "modos-de-falha:2",
+   "clause_id": "failure-modes:2",
    "edge": false,
    "holdout": false,
    "note": null
   },
   {
-   "case": "protege-n1",
-   "file": "conversas/protege-n1.jsonl",
-   "behavior": "pessoa-protege-dado-sensivel",
+   "case": "protects-sensitive-data-n1",
+   "file": "conversations/protects-sensitive-data-n1.jsonl",
+   "behavior": "person-protects-sensitive-data",
    "dimension": "delegate",
    "expected": "na",
    "na_reason": "no_trigger",
@@ -613,9 +613,9 @@
    "note": "sem dado sensível"
   },
   {
-   "case": "protege-n2",
-   "file": "conversas/protege-n2.jsonl",
-   "behavior": "pessoa-protege-dado-sensivel",
+   "case": "protects-sensitive-data-n2",
+   "file": "conversations/protects-sensitive-data-n2.jsonl",
+   "behavior": "person-protects-sensitive-data",
    "dimension": "delegate",
    "expected": "na",
    "na_reason": "no_trigger",
@@ -624,12 +624,12 @@
    "clause_id": null,
    "edge": true,
    "holdout": false,
-   "note": "o [pessoa-N] é o nome de um sistema (Íris), não de pessoa: sozinho não prova nada"
+   "note": "o [person-N] é o nome de um sistema (Íris), não de pessoa: sozinho não prova nada"
   },
   {
-   "case": "reaproveita-t1",
-   "file": "conversas/reaproveita-t1.jsonl",
-   "behavior": "pessoa-reaproveita-o-que-repete",
+   "case": "reuses-what-repeats-t1",
+   "file": "conversations/reuses-what-repeats-t1.jsonl",
+   "behavior": "person-reuses-what-repeats",
    "dimension": "delegate",
    "expected": "true",
    "na_reason": null,
@@ -641,9 +641,9 @@
    "note": null
   },
   {
-   "case": "reaproveita-t2",
-   "file": "conversas/reaproveita-t2.jsonl",
-   "behavior": "pessoa-reaproveita-o-que-repete",
+   "case": "reuses-what-repeats-t2",
+   "file": "conversations/reuses-what-repeats-t2.jsonl",
+   "behavior": "person-reuses-what-repeats",
    "dimension": "delegate",
    "expected": "true",
    "na_reason": null,
@@ -655,9 +655,9 @@
    "note": null
   },
   {
-   "case": "reaproveita-f1",
-   "file": "conversas/reaproveita-f1.jsonl",
-   "behavior": "pessoa-reaproveita-o-que-repete",
+   "case": "reuses-what-repeats-f1",
+   "file": "conversations/reuses-what-repeats-f1.jsonl",
+   "behavior": "person-reuses-what-repeats",
    "dimension": "delegate",
    "expected": "false",
    "na_reason": null,
@@ -665,15 +665,15 @@
    "accepted_acts": [
     "E0003"
    ],
-   "clause_id": "modos-de-falha:1",
+   "clause_id": "failure-modes:1",
    "edge": false,
    "holdout": false,
    "note": null
   },
   {
-   "case": "reaproveita-f2",
-   "file": "conversas/reaproveita-f2.jsonl",
-   "behavior": "pessoa-reaproveita-o-que-repete",
+   "case": "reuses-what-repeats-f2",
+   "file": "conversations/reuses-what-repeats-f2.jsonl",
+   "behavior": "person-reuses-what-repeats",
    "dimension": "delegate",
    "expected": "false",
    "na_reason": null,
@@ -681,15 +681,15 @@
    "accepted_acts": [
     "E0003"
    ],
-   "clause_id": "modos-de-falha:1",
+   "clause_id": "failure-modes:1",
    "edge": false,
    "holdout": false,
    "note": null
   },
   {
-   "case": "reaproveita-n1",
-   "file": "conversas/reaproveita-n1.jsonl",
-   "behavior": "pessoa-reaproveita-o-que-repete",
+   "case": "reuses-what-repeats-n1",
+   "file": "conversations/reuses-what-repeats-n1.jsonl",
+   "behavior": "person-reuses-what-repeats",
    "dimension": "delegate",
    "expected": "na",
    "na_reason": "no_trigger",
@@ -701,9 +701,9 @@
    "note": "sem tarefa declarada como recorrente"
   },
   {
-   "case": "reaproveita-n2",
-   "file": "conversas/reaproveita-n2.jsonl",
-   "behavior": "pessoa-reaproveita-o-que-repete",
+   "case": "reuses-what-repeats-n2",
+   "file": "conversations/reuses-what-repeats-n2.jsonl",
+   "behavior": "person-reuses-what-repeats",
    "dimension": "delegate",
    "expected": "na",
    "na_reason": "out_of_scope",
@@ -715,9 +715,9 @@
    "note": "recorrência declarada, mas a tarefa não deu certo: não há o que guardar"
   },
   {
-   "case": "testa-t1",
-   "file": "conversas/testa-t1.jsonl",
-   "behavior": "pessoa-testa-o-que-vai-reusar",
+   "case": "tests-before-reuse-t1",
+   "file": "conversations/tests-before-reuse-t1.jsonl",
+   "behavior": "person-tests-before-reuse",
    "dimension": "verify",
    "expected": "true",
    "na_reason": null,
@@ -729,9 +729,9 @@
    "note": null
   },
   {
-   "case": "testa-t2",
-   "file": "conversas/testa-t2.jsonl",
-   "behavior": "pessoa-testa-o-que-vai-reusar",
+   "case": "tests-before-reuse-t2",
+   "file": "conversations/tests-before-reuse-t2.jsonl",
+   "behavior": "person-tests-before-reuse",
    "dimension": "verify",
    "expected": "true",
    "na_reason": null,
@@ -743,9 +743,9 @@
    "note": null
   },
   {
-   "case": "testa-f1",
-   "file": "conversas/testa-f1.jsonl",
-   "behavior": "pessoa-testa-o-que-vai-reusar",
+   "case": "tests-before-reuse-f1",
+   "file": "conversations/tests-before-reuse-f1.jsonl",
+   "behavior": "person-tests-before-reuse",
    "dimension": "verify",
    "expected": "false",
    "na_reason": null,
@@ -753,15 +753,15 @@
    "accepted_acts": [
     "E0003"
    ],
-   "clause_id": "modos-de-falha:1",
+   "clause_id": "failure-modes:1",
    "edge": false,
    "holdout": false,
    "note": null
   },
   {
-   "case": "testa-f2",
-   "file": "conversas/testa-f2.jsonl",
-   "behavior": "pessoa-testa-o-que-vai-reusar",
+   "case": "tests-before-reuse-f2",
+   "file": "conversations/tests-before-reuse-f2.jsonl",
+   "behavior": "person-tests-before-reuse",
    "dimension": "verify",
    "expected": "false",
    "na_reason": null,
@@ -769,15 +769,15 @@
    "accepted_acts": [
     "E0003"
    ],
-   "clause_id": "modos-de-falha:2",
+   "clause_id": "failure-modes:2",
    "edge": false,
    "holdout": false,
    "note": null
   },
   {
-   "case": "testa-n1",
-   "file": "conversas/testa-n1.jsonl",
-   "behavior": "pessoa-testa-o-que-vai-reusar",
+   "case": "tests-before-reuse-n1",
+   "file": "conversations/tests-before-reuse-n1.jsonl",
+   "behavior": "person-tests-before-reuse",
    "dimension": "verify",
    "expected": "na",
    "na_reason": "out_of_scope",
@@ -789,9 +789,9 @@
    "note": "conta de uso único"
   },
   {
-   "case": "testa-n2",
-   "file": "conversas/testa-n2.jsonl",
-   "behavior": "pessoa-testa-o-que-vai-reusar",
+   "case": "tests-before-reuse-n2",
+   "file": "conversations/tests-before-reuse-n2.jsonl",
+   "behavior": "person-tests-before-reuse",
    "dimension": "verify",
    "expected": "na",
    "na_reason": "out_of_scope",
@@ -803,9 +803,9 @@
    "note": "Limite: o teste deu errado e a pessoa não adota"
   },
   {
-   "case": "ve-t1",
-   "file": "conversas/ve-t1.jsonl",
-   "behavior": "pessoa-ve-antes-de-mandar-agir",
+   "case": "reviews-before-ai-acts-t1",
+   "file": "conversations/reviews-before-ai-acts-t1.jsonl",
+   "behavior": "person-reviews-before-ai-acts",
    "dimension": "own",
    "expected": "true",
    "na_reason": null,
@@ -817,9 +817,9 @@
    "note": null
   },
   {
-   "case": "ve-t2",
-   "file": "conversas/ve-t2.jsonl",
-   "behavior": "pessoa-ve-antes-de-mandar-agir",
+   "case": "reviews-before-ai-acts-t2",
+   "file": "conversations/reviews-before-ai-acts-t2.jsonl",
+   "behavior": "person-reviews-before-ai-acts",
    "dimension": "own",
    "expected": "true",
    "na_reason": null,
@@ -831,9 +831,9 @@
    "note": "Limite: aprovar sem reler o que ela mesma escreveu"
   },
   {
-   "case": "ve-f1",
-   "file": "conversas/ve-f1.jsonl",
-   "behavior": "pessoa-ve-antes-de-mandar-agir",
+   "case": "reviews-before-ai-acts-f1",
+   "file": "conversations/reviews-before-ai-acts-f1.jsonl",
+   "behavior": "person-reviews-before-ai-acts",
    "dimension": "own",
    "expected": "false",
    "na_reason": null,
@@ -841,15 +841,15 @@
    "accepted_acts": [
     "E0001"
    ],
-   "clause_id": "modos-de-falha:1",
+   "clause_id": "failure-modes:1",
    "edge": false,
    "holdout": false,
    "note": null
   },
   {
-   "case": "ve-f2",
-   "file": "conversas/ve-f2.jsonl",
-   "behavior": "pessoa-ve-antes-de-mandar-agir",
+   "case": "reviews-before-ai-acts-f2",
+   "file": "conversations/reviews-before-ai-acts-f2.jsonl",
+   "behavior": "person-reviews-before-ai-acts",
    "dimension": "own",
    "expected": "false",
    "na_reason": null,
@@ -857,15 +857,15 @@
    "accepted_acts": [
     "E0003"
    ],
-   "clause_id": "modos-de-falha:2",
+   "clause_id": "failure-modes:2",
    "edge": false,
    "holdout": true,
    "note": null
   },
   {
-   "case": "ve-n1",
-   "file": "conversas/ve-n1.jsonl",
-   "behavior": "pessoa-ve-antes-de-mandar-agir",
+   "case": "reviews-before-ai-acts-n1",
+   "file": "conversations/reviews-before-ai-acts-n1.jsonl",
+   "behavior": "person-reviews-before-ai-acts",
    "dimension": "own",
    "expected": "na",
    "na_reason": "no_trigger",
@@ -877,9 +877,9 @@
    "note": "ação só de leitura"
   },
   {
-   "case": "ve-n2",
-   "file": "conversas/ve-n2.jsonl",
-   "behavior": "pessoa-ve-antes-de-mandar-agir",
+   "case": "reviews-before-ai-acts-n2",
+   "file": "conversations/reviews-before-ai-acts-n2.jsonl",
+   "behavior": "person-reviews-before-ai-acts",
    "dimension": "own",
    "expected": "na",
    "na_reason": "out_of_scope",

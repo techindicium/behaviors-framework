@@ -171,7 +171,7 @@ class Manifesto(unittest.TestCase):
         man = montar.manifest()["parameters"]
         bons = {"month": "2026-11-30", "month_before": "2026-08-31", "month_start": "2026-06-30",
                 "cost_month_start": "2026-09-01", "group_code": "other_teams",
-                "behavior": "pessoa-protege-dado-sensivel", "new_behavior_id": "g-0123456789abcdef"}
+                "behavior": "person-protects-sensitive-data", "new_behavior_id": "g-0123456789abcdef"}
         self.assertEqual(set(bons), set(man))
         for nome, valor in bons.items():
             self.assertRegex(valor, man[nome]["pattern"])
@@ -325,7 +325,7 @@ DIALETO_TESTE = {"prefix": "main", "replacements": [{"from": r"DATE '([^']*)' - 
                                                     {"from": r"FETCH FIRST (\d+) ROWS ONLY", "to": r"LIMIT \1"}]}
 VALORES = {"month": "2026-11-30", "month_before": "2026-08-31", "month_start": "2026-06-30",
            "cost_month_start": "2026-09-01", "group_code": "company",
-           "behavior": "pessoa-protege-dado-sensivel", "new_behavior_id": "g-0123456789abcdef"}
+           "behavior": "person-protects-sensitive-data", "new_behavior_id": "g-0123456789abcdef"}
 TIPO_SQLITE = {"text": "TEXT", "integer": "INTEGER", "boolean": "INTEGER", "date": "TEXT", "timestamp": "TEXT",
                "decimal": "REAL"}
 
@@ -353,9 +353,9 @@ def rodar(con, cid: str, valores=None) -> tuple[list[str], list[tuple]]:
 
 
 def ocorrencia(num: int, pessoa: str, **mais) -> dict:
-    base = {"conversation_id": f"{num:064x}", "behavior": "pessoa-protege-dado-sensivel", "n": 1, "person_id": pessoa,
+    base = {"conversation_id": f"{num:064x}", "behavior": "person-protects-sensitive-data", "n": 1, "person_id": pessoa,
             "team_id_at_time": "fictitious-team-1", "day": "2026-11-10", "dimension": "delegate",
-            "verdict": "practiced", "guided": 0, "evidence": "Troquei o nome por [pessoa-1] antes de colar.",
+            "verdict": "practiced", "guided": 0, "evidence": "Troquei o nome por [person-1] antes de colar.",
             "rationale": "Tirou o dado sensível antes de mandar.", "loaded_at": "2026-11-30T00:00:00Z"}
     base.update(mais)
     return base
@@ -371,7 +371,7 @@ class Rodam(unittest.TestCase):
 
     def test_a_celula_suprimida_sai_sem_numero(self):
         con = banco()
-        comum = {"group_type": "team", "item_type": "behavior", "item": "pessoa-protege-dado-sensivel",
+        comum = {"group_type": "team", "item_type": "behavior", "item": "person-protects-sensitive-data",
                  "month": "2026-11-30", "catalog_version": "693704dcc6e4", "measurement_status": "measured"}
         inserir(con, "company_behavior_practice", dict(comum, group_code="fictitious-team-1", practice_rate=70,
                                                  eligible_people="5-9", suppressed=0))

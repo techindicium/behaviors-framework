@@ -65,7 +65,7 @@ def _de_volta(rows: list[dict]) -> list[dict]:
 
 
 # the governance floor (dashboard V3): the two level-1 behaviors whose risk is the company's
-FLOOR = ("pessoa-protege-dado-sensivel", "pessoa-ve-antes-de-mandar-agir")
+FLOOR = ("person-protects-sensitive-data", "person-reviews-before-ai-acts")
 
 
 DASHBOARD_LANGUAGES = ("pt", "en")  # the page's PT | EN button
@@ -92,7 +92,7 @@ def T(key: str, **values) -> dict:
 
 def _dimension_name(d: str) -> dict:
     """The dimension name the person reads, the same as in the behaviors dashboard (`textos`, section `dashboard`,
-    `dim_<d>`) and in the "Nome nos painéis" column of `CATALOG.md`."""
+    `dim_<d>`) and, in English, in the "Name in the dashboards" column of `CATALOG.md`."""
     return {i: texts.section("dashboard", i)[f"dim_{d}"] for i in DASHBOARD_LANGUAGES}
 
 

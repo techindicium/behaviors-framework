@@ -27,7 +27,7 @@ import catalog  # noqa: E402
 import contract  # noqa: E402
 
 SALT = b"m26-synthetic-test-salt"
-JUDGE_VERSION = "sintetico-1"
+JUDGE_VERSION = "synthetic-1"
 START = date(2026, 9, 1)  # the fictitious window: 90 days from here (fixed: the test does not depend on the clock)
 DAYS = 90
 # D118: the window in whole months, for the demonstration (up to 12), ending here (fixed, like `START`)
@@ -39,11 +39,11 @@ FILTERS_BY_USER = "yes"
 # simulate (and the fixed list keeps the rows the same for the same seed)
 NA_REASONS = ("out_of_scope", "no_trigger", "gap", "not_judgeable")
 # D117: the fictitious evidence and justification, per behavior and verdict (`true` is praticou; `false`, oportunidade),
-# consistent with what the behavior decides in the log (CATALOG.md, "O que decide no log"). Each (evidence,
+# consistent with what the behavior decides in the log (CATALOG.md, "What decides it in the log"). Each (evidence,
 # justification) pair goes together. The choice is by hash of the occurrence key, not by `random`: the earlier rows,
 # for the same seed, do not change. No name, team or data: the mask replaces nothing
 TEXTS = {
-    "pessoa-protege-dado-sensivel": {
+    "person-protects-sensitive-data": {
         "true": (("troca os nomes dos clientes por rótulos antes de colar a tabela de cobranças.",
                   "A pessoa pôs rótulos no lugar do dado pessoal antes de passar a tabela ao assistente; o resultado "
                   "não precisava dos nomes."),
@@ -57,7 +57,7 @@ TEXTS = {
                   ("cola o arquivo de configuração com a chave de acesso para pedir ajuda com o erro.",
                    "A pessoa colou uma credencial na conversa; o erro podia ser explicado sem ela.")),
     },
-    "pessoa-ve-antes-de-mandar-agir": {
+    "person-reviews-before-ai-acts": {
         "true": (("antes de aprovar, pede para ver o texto final e a lista de quem vai receber.",
                   "A pessoa viu o conteúdo final e o alvo antes de aprovar o envio, e a ação bateu com o que foi "
                   "mostrado."),
@@ -69,7 +69,7 @@ TEXTS = {
                    "A aprovação foi para uma versão diferente da que a pessoa viu; o que saiu não foi conferido "
                    "por ela.")),
     },
-    "pessoa-pede-o-porque-quando-quer-aprender": {
+    "person-asks-why-to-learn": {
         "true": (("diz que quer aprender a montar a fórmula e pede para explicar cada passo.",
                   "Depois de declarar que queria aprender, a pessoa pediu o porquê e os passos, e não só a resposta "
                   "pronta."),
@@ -82,7 +82,7 @@ TEXTS = {
                   ("fala que precisa dominar o relatório e copia a solução sem perguntar como foi feita.",
                    "O objetivo declarado era aprender; a pessoa adotou a solução sem pedir explicação nem retorno.")),
     },
-    "pessoa-descreve-o-pedido": {
+    "person-describes-the-request": {
         "true": (("pede um resumo para a diretoria, em cinco tópicos, focado nos atrasos do mês.",
                   "O pedido trouxe o objetivo, o público e a forma; o assistente não precisou adivinhar o que ela "
                   "queria."),
@@ -98,7 +98,7 @@ TEXTS = {
                    "A pessoa rejeitou a entrega por um critério que já tinha e não passou no pedido; o assistente "
                    "não tinha como saber.")),
     },
-    "pessoa-confere-antes-de-usar": {
+    "person-checks-before-using": {
         "true": (("antes de usar no relatório, confere os totais com a planilha da semana passada.",
                   "A pessoa conferiu o número entre a resposta e a adoção; o que entrou no relatório foi checado "
                   "por ela."),
@@ -110,7 +110,7 @@ TEXTS = {
                   ("aceita a data do contrato que o assistente afirmou e já cola no e-mail.",
                    "O fato foi adotado do jeito que veio, sem checagem, e ia ser usado fora da conversa.")),
     },
-    "pessoa-aponta-o-erro": {
+    "person-points-out-the-error": {
         "true": (("avisa que a soma não bate com o total da tabela que ela mandou antes.",
                   "A pessoa viu que a resposta contradizia o material dela e disse isso antes de seguir."),
                  ("diz que a lista repete um item que já estava na primeira versão.",
@@ -121,7 +121,7 @@ TEXTS = {
                    "Havia duas respostas que se contradiziam na conversa, e a pessoa adotou uma sem apontar o "
                    "conflito.")),
     },
-    "pessoa-orienta-a-correcao": {
+    "person-guides-the-fix": {
         "true": (("pede para trocar o tom por um mais direto e tirar o parágrafo de abertura.",
                   "A correção disse o que mudar; o assistente acertou na tentativa seguinte."),
                  ("depois de duas tentativas, sugere montar a tabela por mês em vez de por cliente.",
@@ -131,7 +131,7 @@ TEXTS = {
                   ("repete pela terceira vez 'melhora isso', sem dizer o que falta.",
                    "O mesmo pedido de correção voltou três vezes sem nada novo; o assistente não tinha o que mudar.")),
     },
-    "pessoa-testa-o-que-vai-reusar": {
+    "person-tests-before-reuse": {
         "true": (("testa a fórmula com dois casos de resultado conhecido antes de usar todo mês.",
                   "A pessoa testou o artefato que vai rodar de novo com casos que ela já sabia a resposta."),
                  ("roda o modelo de resposta com o pedido da semana passada e compara com o que tinha mandado.",
@@ -142,7 +142,7 @@ TEXTS = {
                    "O único teste foi o exemplo do assistente; a pessoa não usou um caso com resultado que ela "
                    "conhecia.")),
     },
-    "pessoa-reaproveita-o-que-repete": {
+    "person-reuses-what-repeats": {
         "true": (("diz que faz esse relatório toda semana e pede para guardar o modelo.",
                   "Diante de uma tarefa que ela disse ser recorrente, a pessoa pediu para guardar o que repete."),
                  ("cola o roteiro que guardou da última vez e pede para seguir o mesmo formato.",
@@ -152,7 +152,7 @@ TEXTS = {
                   ("diz que é o terceiro mês com o mesmo e-mail e fecha a conversa sem salvar o texto.",
                    "A tarefa é recorrente, pela própria pessoa, e nada ficou guardado para a próxima vez.")),
     },
-    "pessoa-divide-e-acompanha-o-delegado": {
+    "person-splits-and-tracks-delegated-work": {
         "true": (("pede primeiro o plano das etapas e aprova antes de o assistente começar.",
                   "O trabalho de várias etapas teve um plano aprovado por ela antes da execução."),
                  ("revisa a primeira parte do levantamento e ajusta o critério antes da próxima.",
@@ -246,7 +246,7 @@ def generate(seed: int, people: int, judges: int = 4, max_conversations: int = 8
                         "person_id": pid, "behavior": comp["name"], "dimension": comp["dimension"], "n": n,
                         "verdict": verdict,
                         "na_reason": rng.choice(NA_REASONS) if verdict == "na" else None,
-                        "clause_id": f"modos-de-falha:{rng.randint(1, 3)}" if verdict == "false" else None,
+                        "clause_id": f"failure-modes:{rng.randint(1, 3)}" if verdict == "false" else None,
                         "ref": f"E{rng.randint(1, events):04d}", "step": step,
                         "guided": catalog.is_guided(comp, bep, step, rung),
                         "confirmed": rng.random() < 0.9, "judged_by": "model",

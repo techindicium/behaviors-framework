@@ -34,10 +34,11 @@ import contract as contrato  # noqa: E402
 import judge_common as juiz  # noqa: E402
 import people_judge as jp  # noqa: E402
 import run as rodar  # noqa: E402
+import texts as textos  # noqa: E402
 import apoio_code as med  # noqa: E402  (a conversa fictícia do Code)
 
 COMPS = {c["name"]: c for c in catalogo.load()}
-APONTA = COMPS["pessoa-aponta-o-erro"]
+APONTA = COMPS["person-points-out-the-error"]
 VERSAO = catalogo.catalog_version()
 
 
@@ -65,7 +66,7 @@ def conversa_curta() -> list[dict]:
             ev(3, "assistant_message", "Seguindo com o total de 120.")]
 
 
-def clausula_de(comp: dict, secao: str = "modos-de-falha", n: int = 1, tamanho: int = 50) -> str:
+def clausula_de(comp: dict, secao: str = "failure-modes", n: int = 1, tamanho: int = 50) -> str:
     return jp._clause_blocks(catalogo.citable_text(comp))[secao][n - 1][:tamanho]
 
 
@@ -78,7 +79,7 @@ def ocorrencia_false(**troca) -> dict:
     return oc
 
 
-def item(*ocs, nome: str = "pessoa-aponta-o-erro") -> dict:
+def item(*ocs, nome: str = "person-points-out-the-error") -> dict:
     return {"behavior": nome, "finding": "a pessoa seguiu sem conferir", "occurrences": list(ocs)}
 
 
@@ -135,22 +136,22 @@ class Avisos(unittest.TestCase):
         self.assertEqual(jp.code_warnings({}, quebrada), [])
 
     def test_a_mascara_avisa_so_a_contagem(self):
-        avisos = jp.code_warnings({"mask": {"counts": {"credencial": 2, "email": 3}}}, [])
+        avisos = jp.code_warnings({"mask": {"counts": {"credential": 2, "email": 3}}}, [])
         self.assertEqual(len(avisos), 1)
-        self.assertIn("2 credencial", avisos[0])
+        self.assertIn("2 credential", avisos[0])
 
 
 class Clausula(unittest.TestCase):
     def test_modo_de_falha_e_limite(self):
-        self.assertEqual(jp.clause_id(APONTA, clausula_de(APONTA)), "modos-de-falha:1")
-        self.assertEqual(jp.clause_id(APONTA, clausula_de(APONTA, "modos-de-falha", 2)), "modos-de-falha:2")
-        self.assertEqual(jp.clause_id(APONTA, clausula_de(APONTA, "limites", 3, 40)), "limites:3")
+        self.assertEqual(jp.clause_id(APONTA, clausula_de(APONTA)), "failure-modes:1")
+        self.assertEqual(jp.clause_id(APONTA, clausula_de(APONTA, "failure-modes", 2)), "failure-modes:2")
+        self.assertEqual(jp.clause_id(APONTA, clausula_de(APONTA, "limits", 3, 40)), "limits:3")
 
     def test_comparacao_solta(self):
-        limite = jp._clause_blocks(catalogo.citable_text(APONTA))["limites"][0]
+        limite = jp._clause_blocks(catalogo.citable_text(APONTA))["limits"][0]
         self.assertIn('"', limite)
         curvas = limite.replace('"', "“", 1).replace('"', "”", 1).replace("**", "")
-        self.assertEqual(jp.clause_id(APONTA, curvas[:80]), "limites:1")
+        self.assertEqual(jp.clause_id(APONTA, curvas[:80]), "limits:1")
 
     def test_curta_ou_inventada_nao_vale(self):
         self.assertIsNone(jp.clause_id(APONTA, clausula_de(APONTA, tamanho=15)))
@@ -158,7 +159,7 @@ class Clausula(unittest.TestCase):
 
     def test_todo_behavior_tem_modo_de_falha(self):
         for nome, c in COMPS.items():
-            self.assertTrue(jp._clause_blocks(catalogo.citable_text(c))["modos-de-falha"], nome)
+            self.assertTrue(jp._clause_blocks(catalogo.citable_text(c))["failure-modes"], nome)
 
 
 class Validacao(unittest.TestCase):
@@ -173,19 +174,19 @@ class Validacao(unittest.TestCase):
 
     def test_false_sem_ato_da_pessoa(self):
         e = self.erros(ocorrencia_false(act_ref="E0001", quotes=[{"ref": "E0001", "literal_excerpt": "deu 120"}]))
-        self.assertTrue(any("ato da pessoa" in x and "D83" in x for x in e), e)
+        self.assertTrue(any("an act of the person" in x and "D83" in x for x in e), e)
         e = self.erros(ocorrencia_false(act_ref=None))
         self.assertTrue(any("act_ref" in x for x in e), e)
 
     def test_no_false_a_primeira_citacao_e_o_ato(self):
         oc = ocorrencia_false()
         oc["quotes"].reverse()
-        self.assertTrue(any("primeira citação" in x for x in self.erros(oc)))
+        self.assertTrue(any("the first quote" in x for x in self.erros(oc)))
 
     def test_false_sem_clausula_ou_inventada(self):
         self.assertTrue(any("clause" in x for x in self.erros(ocorrencia_false(clause=None))))
         e = self.erros(ocorrencia_false(clause="a pessoa seguiu com um total que estava errado"))
-        self.assertTrue(any("não está literal" in x for x in e), e)
+        self.assertTrue(any("is not literally" in x for x in e), e)
 
     def test_na_pede_o_motivo_do_juiz(self):
         self.assertEqual(self.erros(ocorrencia_na("gap")), [])
@@ -196,9 +197,9 @@ class Validacao(unittest.TestCase):
 
     def test_motivo_so_no_na(self):
         oc = ocorrencia_false(na_reason="gap")
-        self.assertTrue(any("só vai no `na`" in x for x in self.erros(oc)))
+        self.assertTrue(any("only goes in the `na`" in x for x in self.erros(oc)))
         oc = dict(ocorrencia_na(), verdict="true", na_reason="gap")
-        self.assertTrue(any("só vai no `na`" in x for x in self.erros(oc)))
+        self.assertTrue(any("only goes in the `na`" in x for x in self.erros(oc)))
 
     def test_responsavel_e_so_a_pessoa(self):
         self.assertTrue(any("responsible" in x for x in self.erros(ocorrencia_false(responsible="agente"))))
@@ -207,34 +208,34 @@ class Validacao(unittest.TestCase):
         oc = ocorrencia_false()
         oc["quotes"][1] = {"ref": "E0002", "literal_excerpt": "deu 120 itens"}
         e = self.erros(oc)
-        self.assertTrue(any("E0001 (linha 1 do eventos.jsonl)" in x for x in e), e)
+        self.assertTrue(any("E0001 (line 1 of eventos.jsonl)" in x for x in e), e)
 
     def test_trecho_que_nao_existe(self):
         oc = ocorrencia_false()
         oc["quotes"][1] = {"ref": "E0001", "literal_excerpt": "uma frase que ninguém disse"}
-        self.assertTrue(any("nem em outro" in x and "linha 1" in x for x in self.erros(oc)))
+        self.assertTrue(any("nor anywhere else" in x and "line 1" in x for x in self.erros(oc)))
 
     def test_trecho_longo_vazio_e_campo_a_mais(self):
         oc = ocorrencia_false()
         oc["quotes"][1] = {"ref": "E0001", "literal_excerpt": "x" * 201}
-        self.assertTrue(any("passa de" in x for x in self.erros(oc)))
+        self.assertTrue(any("longer than" in x for x in self.erros(oc)))
         oc["quotes"][1] = {"ref": "E0001", "literal_excerpt": " "}
-        self.assertTrue(any("precisa do `literal_excerpt`" in x for x in self.erros(oc)))
+        self.assertTrue(any("needs the `literal_excerpt`" in x for x in self.erros(oc)))
         oc["quotes"][1] = {"ref": "E0001", "literal_excerpt": "deu 120", "o_que_prova": "x"}
         self.assertTrue(any("{ref, literal_excerpt}" in x for x in self.erros(oc)))
-        self.assertTrue(any("fora do esquema" in x for x in self.erros(ocorrencia_false(caminho="x"))))
+        self.assertTrue(any("outside the schema" in x for x in self.erros(ocorrencia_false(caminho="x"))))
 
     def test_o_trecho_curto_so_vale_quando_e_o_evento_inteiro(self):
         """Achado 1 da `aa` na 0.12.1, a regra da F2 do `juiz.py`: um "a" está em quase todo evento; o trecho com menos
         de 3 letras só vale quando é o evento inteiro."""
         self.ev[1]["texto"] = "  ok "
         oc = ocorrencia_false(quotes=[{"ref": "E0002", "literal_excerpt": "ok"}])
-        self.assertFalse(any("curto demais" in x for x in self.erros(oc)), self.erros(oc))
+        self.assertFalse(any("too short" in x for x in self.erros(oc)), self.erros(oc))
         self.ev[1]["texto"] = "ok, pode seguir com esse total."
         e = self.erros(oc)
-        self.assertTrue(any("curto demais: cite o evento inteiro" in x and "linha 2" in x for x in e), e)
+        self.assertTrue(any("too short: quote the whole event" in x and "line 2" in x for x in e), e)
         oc = ocorrencia_false(quotes=[{"ref": "E0002", "literal_excerpt": "a"}])
-        self.assertTrue(any("curto demais" in x for x in self.erros(oc)))
+        self.assertTrue(any("too short" in x for x in self.erros(oc)))
 
     def test_aspas_curvas_no_trecho_passam(self):
         self.ev[1]["texto"] = 'Beleza, pode seguir com "esse" total.'
@@ -250,18 +251,18 @@ class Validacao(unittest.TestCase):
             self.assertNotIn("inventada", x)
 
     def test_arquivo_inteiro(self):
-        pedidos = [APONTA, COMPS["pessoa-confere-antes-de-usar"]]
+        pedidos = [APONTA, COMPS["person-checks-before-using"]]
         j = {"schema": jp.JUDGMENT_SCHEMA, "conversation": "c-1", "dimension": "verify", "reading": "first",
              "catalog_version": VERSAO, "judge_version": jp.JUDGE_VERSION,
-             "judgments": [item(ocorrencia_false()), item(ocorrencia_na(), nome="pessoa-confere-antes-de-usar")]}
+             "judgments": [item(ocorrencia_false()), item(ocorrencia_na(), nome="person-checks-before-using")]}
         self.assertEqual(jp.validate_file(j, pedidos, self.ev, "verify", "first", VERSAO), [])
         torto = copy.deepcopy(j)
         torto["judgments"] = [j["judgments"][0], j["judgments"][0],
-                                item(ocorrencia_na(), nome="pessoa-descreve-o-pedido")]
+                                item(ocorrencia_na(), nome="person-describes-the-request")]
         torto["reading"] = "second"
         e = jp.validate_file(torto, pedidos, self.ev, "verify", "first", VERSAO)
-        for esperado in ("reading deve ser", "julgado duas vezes", "behavior fora do dossiê",
-                         "pessoa-confere-antes-de-usar: falta o julgamento"):
+        for esperado in ("reading must be", "judged twice", "behavior outside the dossier",
+                         "person-checks-before-using: judgment missing"):
             self.assertTrue(any(esperado in x for x in e), (esperado, e))
         self.assertTrue(jp.validate_file([], pedidos, self.ev, "verify", "first", VERSAO))
 
@@ -756,28 +757,28 @@ class Pasta(unittest.TestCase):
 
     def test_segunda_leitura_confirma_o_false(self):
         self.preparar(4)
-        self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
+        self.julgar_tudo({"person-points-out-the-error": "false"})
         r = jp.consolidate(self.P)
         self.assertEqual(r["status"], "second")
         seg = jp._read_json(self.P / "verify" / "second" / jp.DOSSIER_FILE)
-        self.assertIn("pessoa-aponta-o-erro", [c["name"] for c in seg["behaviors"]])
+        self.assertIn("person-points-out-the-error", [c["name"] for c in seg["behaviors"]])
         self.assertEqual(seg["reading"], "second")
         for d in r["second"]:
-            self.julgar(d, {"pessoa-aponta-o-erro": "false"}, leitura="second")
+            self.julgar(d, {"person-points-out-the-error": "false"}, leitura="second")
         self.assertEqual(jp.consolidate(self.P)["status"], "consolidated")
-        [o] = self.das("pessoa-aponta-o-erro")
+        [o] = self.das("person-points-out-the-error")
         self.assertEqual((o["verdict"], o["clause_id"], o["ref"], o["confirmed"]),
-                         ("false", "modos-de-falha:1", self.ATO, True))
+                         ("false", "failure-modes:1", self.ATO, True))
         self.assertTrue(self.resultado()["complete"])
 
     def test_sem_segunda_consolida_com_o_motivo(self):
         """Opção (a) da orquestradora: a rodada sob o teto não pede a segunda leitura; o escolhido não fica confirmado."""
         self.preparar(4)
-        self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
+        self.julgar_tudo({"person-points-out-the-error": "false"})
         motivo = "rodada de medição, teto de 8M"
         self.assertEqual(jp.consolidate(self.P, no_second_reading=motivo)["status"], "consolidated")
         self.assertFalse((self.P / "verify" / "second").exists())
-        [o] = self.das("pessoa-aponta-o-erro")
+        [o] = self.das("person-points-out-the-error")
         self.assertEqual((o["verdict"], o["confirmed"]), ("false", False))
         self.assertEqual(self.resultado()["no_second_reading"], motivo)
         self.assertTrue(self.resultado()["complete"])
@@ -791,20 +792,20 @@ class Pasta(unittest.TestCase):
 
     def test_desacordo_vira_na(self):
         self.preparar(4)
-        self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
+        self.julgar_tudo({"person-points-out-the-error": "false"})
         for d in jp.consolidate(self.P)["second"]:
-            self.julgar(d, {"pessoa-aponta-o-erro": "true"}, leitura="second")
+            self.julgar(d, {"person-points-out-the-error": "true"}, leitura="second")
         jp.consolidate(self.P)
-        [o] = self.das("pessoa-aponta-o-erro")
+        [o] = self.das("person-points-out-the-error")
         self.assertEqual((o["verdict"], o["na_reason"], o["judged_by"]), ("na", "disagreement", "rule"))
 
     def test_pasta_incompleta_deixa_de_fora_o_nao_confirmado(self):
         self.preparar(4)
-        self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
+        self.julgar_tudo({"person-points-out-the-error": "false"})
         self.assertEqual(jp.consolidate(self.P)["status"], "second")
         self.assertEqual(jp.consolidate(self.P, close=True)["status"], "consolidated")
         self.assertFalse(self.resultado()["complete"])
-        [o] = self.das("pessoa-aponta-o-erro")
+        [o] = self.das("person-points-out-the-error")
         self.assertFalse(o["confirmed"])
         linhas = jp.practice_rows(self.resultado(), "2026-11-18T12:00:00Z")
         n = nivel_observado.compute(linhas, catalogo.load(), "2026-11-18")
@@ -812,19 +813,19 @@ class Pasta(unittest.TestCase):
 
     def test_a_juncao_conta_um_ato_uma_vez(self):
         self.preparar(4)
-        dois = [self.ocorrencia("pessoa-aponta-o-erro", "false")]
-        self.julgar_tudo({"pessoa-aponta-o-erro": "false"})
-        self.julgar("verify", {"pessoa-aponta-o-erro": "false"}, extra={"pessoa-aponta-o-erro": dois})
+        dois = [self.ocorrencia("person-points-out-the-error", "false")]
+        self.julgar_tudo({"person-points-out-the-error": "false"})
+        self.julgar("verify", {"person-points-out-the-error": "false"}, extra={"person-points-out-the-error": dois})
         jp.consolidate(self.P, close=True)
-        self.assertEqual(len(self.das("pessoa-aponta-o-erro")), 1)
+        self.assertEqual(len(self.das("person-points-out-the-error")), 1)
 
     def test_a_conduzida_segue_o_catalogo(self):
         self.preparar(4)
-        self.julgar_tudo({"pessoa-descreve-o-pedido": "true"})
+        self.julgar_tudo({"person-describes-the-request": "true"})
         jp.consolidate(self.P, close=True)
         etapas = {e["id"]: e.get("step") for e in conversa_mascarada()[1:]}
-        comp = COMPS["pessoa-descreve-o-pedido"]
-        for o in self.das("pessoa-descreve-o-pedido"):
+        comp = COMPS["person-describes-the-request"]
+        for o in self.das("person-describes-the-request"):
             self.assertEqual(o["step"], etapas[o["ref"]])
             self.assertEqual(o["guided"], catalogo.is_guided(comp, "yes", etapas[o["ref"]], 2))
 
@@ -835,7 +836,7 @@ class Pasta(unittest.TestCase):
         with contextlib.redirect_stdout(saida):
             jp.main(["prepare", "--conversation", str(conv), "--folder", str(self.P), "--judges", "1"])
         self.assertEqual(saida.getvalue().splitlines(), ["DOSSIER: all/dossie.json"])
-        self.julgar(jp.ALL, {"pessoa-aponta-o-erro": "false"})
+        self.julgar(jp.ALL, {"person-points-out-the-error": "false"})
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
             jp.main(["consolidate", "--folder", str(self.P), "--session"])
@@ -849,7 +850,7 @@ class Pasta(unittest.TestCase):
             "sem texto.",
             "TEXT TO PERSON: nenhum. A resposta é só as chamadas acima, todas na mesma mensagem, e a vez termina "
             "nela; o aviso dos juízes abre a próxima vez, em que você roda este consolidar de novo."])
-        self.julgar(jp.ALL, {"pessoa-aponta-o-erro": "false"}, leitura="second")
+        self.julgar(jp.ALL, {"person-points-out-the-error": "false"}, leitura="second")
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
             # 0.12.5 (T25): o `--sessao` com um valor (a sessão, copiada do `conduta` do registro) não derruba o comando
@@ -880,8 +881,8 @@ class Pasta(unittest.TestCase):
 
 
 class Pedido(unittest.TestCase):
-    """O `juiz-pessoas.md`: o exemplo passa no validador, e as regras da crítica estão no texto (P4, ponto 1)."""
-    TEXTO = (PESSOAS / "juiz-pessoas.md").read_bytes().decode("utf-8").replace("\r\n", "\n")
+    """O `people-judge.md`: o exemplo passa no validador, e as regras da crítica estão no texto (P4, ponto 1)."""
+    TEXTO = (PESSOAS / "people-judge.md").read_bytes().decode("utf-8").replace("\r\n", "\n")
 
     def exemplo(self) -> dict:
         import re
@@ -902,13 +903,32 @@ class Pedido(unittest.TestCase):
                 self.assertEqual(set(oc), jp.OCCURRENCE_FIELDS)
 
     def test_as_regras_da_critica(self):
-        for trecho in ("`ok <n>`", "[pessoa-N]", "nunca prova o `false` do `pessoa-protege-dado-sensivel`",
-                       "A ausência é `na`, nunca `false`", "O acerto por sorte continua `false`",
-                       "Só Read e Write", "não leia** o julgamento da primeira", "Revisão da prática da pessoa",
-                       "Segunda leitura da prática da pessoa",
+        for trecho in ("`ok <n>`", "[person-N]", "never proves the `false` of `person-protects-sensitive-data`",
+                       "Absence is `na`, never `false`", "A lucky hit is still `false`",
+                       "Only Read and Write", "do not read** the first reading's judgment",
+                       "Review of the person's practice", "Second reading of the person's practice",
+                       "`Review of the person's practice in the project <project>, dimension <dimension>, in the "
+                       "folder <P>.`",
+                       # o pedido pode vir em português (texts/pt.json): as duas formas estão no texto
+                       "Revisão da prática da pessoa", "Segunda leitura da prática da pessoa",
                        "`Revisão da prática da pessoa no projeto <projeto>, dimensão <dimensao>, na pasta <P>.`",
-                       "a resposta é **só** `revisão não feita: <motivo curto>`"):
+                       "the answer is **only** `review not done: <short reason>`",
+                       # as duas línguas da conversa, e o achado no idioma da saída
+                       "in English, in Portuguese or in both", "never translated", "The `finding` is written in the "
+                       "output language",
+                       # o erro que o texto manda tratar é o mesmo que o programa grava em volta.json
+                       f'The error "{jp.JUDGMENT_MISSING}" asks for the whole file'):
             self.assertIn(trecho, self.TEXTO)
+
+    def test_os_pedidos_dos_textos_casam_com_as_formas_do_texto(self):
+        """O pedido que o programa monta (en ou pt, `texts/`) é uma das formas que o texto descreve."""
+        for lingua in ("en", "pt"):
+            for chave in ("judge.first_reading_request", "judge.second_reading_request"):
+                modelo = textos.text(chave, lingua).replace("{project}", "<project>").replace(
+                    "{dimension}", "<dimension>").replace("{folder}", "<P>")
+                if lingua == "pt":
+                    modelo = modelo.replace("<project>", "<projeto>").replace("<dimension>", "<dimensao>")
+                self.assertIn(f"`{modelo}`", self.TEXTO, (lingua, chave))
 
     def test_o_exemplo_nao_vem_do_gabarito(self):
         """M3: o pedido não se escreve olhando para os casos da prova; o exemplo não repete nenhum caso."""
@@ -1060,7 +1080,7 @@ class Selecionar(unittest.TestCase):
         texto = saida.getvalue()
         palavra = "(?:" + "|".join(sorted(PROIBIDOS) + ["users"] + list(rodar.STOP_GROUPS)) + ")"
         for l in texto.splitlines():
-            self.assertRegex(l, r"^([a-z_:A-Za-z]+: \d+|conversa \d+: \[pessoa-N\] \d+ \(\d+ distintos\); "
+            self.assertRegex(l, r"^([a-z_:A-Za-z]+: \d+|conversa \d+: \[person-N\] \d+ \(\d+ distintos\); "
                                 r"nomes da lista achados \d+|"
                                 rf"parada \d+: (?:(?:{palavra}|\d+|, |; | )+|nenhuma categoria sozinha); "
                                 r"no dossiê enxuto \d+)$")
@@ -1090,7 +1110,7 @@ class Selecionar(unittest.TestCase):
         self.assertNotIn("Quintanilha", json.dumps(p))
 
     def test_os_numeros_da_mascara_por_conversa(self):
-        """R5-2 da 7a: por conversa gravada, só números: os `[pessoa-N]` e os nomes da lista achados."""
+        """R5-2 da 7a: por conversa gravada, só números: os `[person-N]` e os nomes da lista achados."""
         proibidos = self.tmp / "proibidos.json"
         proibidos.write_bytes(json.dumps(PROIBIDOS).encode("utf-8"))
         sal = self.tmp / "sal"
@@ -1103,7 +1123,7 @@ class Selecionar(unittest.TestCase):
         linhas = [l for l in saida.getvalue().splitlines() if l.startswith("conversa ")]
         self.assertEqual(len(linhas), len(self.gravadas()))
         for l in linhas:
-            self.assertRegex(l, r"^conversa \d+: \[pessoa-N\] \d+ \(\d+ distintos\); nomes da lista achados \d+$")
+            self.assertRegex(l, r"^conversa \d+: \[person-N\] \d+ \(\d+ distintos\); nomes da lista achados \d+$")
         self.assertIn("nomes da lista achados 1", "\n".join(linhas))  # a sessão com o nome da lista
         self.assertNotIn("Zuleica", saida.getvalue())
 

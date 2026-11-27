@@ -108,7 +108,7 @@
      },
      "format": "text or null",
      "values": [
-      "data_exposure",
+      "information_exposure",
       "credential",
       "unchecked_irreversible_action",
       "unverified_decision",
@@ -393,7 +393,7 @@
      },
      "format": "text",
      "values": [
-      "data_exposure",
+      "information_exposure",
       "credential",
       "unchecked_irreversible_action",
       "unverified_decision",
@@ -420,8 +420,8 @@
     },
     "discovery_version": {
      "description": {
-      "pt": "A versão do que o classificador leu ao encaixar a variação: a versão do catálogo mais os itens \"Não é daqui\" dos behaviors, que só ele lê. Serve para revisar os encaixes feitos com uma leitura antiga do catálogo. Nulo no original e nas variações de antes desta coluna.",
-      "en": "The version of what the classifier read when it placed the variation: the catalog version plus the behaviors' \"Not from here\" items, which only it reads. It serves to review placements made with an old reading of the catalog. Null for the original and for variations older than this column."
+      "pt": "A versão do que o classificador leu ao encaixar a variação: a versão do catálogo mais os itens \"Not covered\" dos behaviors, que só ele lê. Serve para revisar os encaixes feitos com uma leitura antiga do catálogo. Nulo no original e nas variações de antes desta coluna.",
+      "en": "The version of what the classifier read when it placed the variation: the catalog version plus the behaviors' \"Not covered\" items, which only it reads. It serves to review placements made with an old reading of the catalog. Null for the original and for variations older than this column."
      },
      "format": "12 hexadecimal characters or null",
      "derived_from": "catalog.discovery_version, written in the round by discovery.prepare_classifier"

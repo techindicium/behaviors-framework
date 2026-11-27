@@ -45,8 +45,8 @@ CREDENTIAL_VARIABLE = "BEHAVIORS_MODEL_CREDENTIAL"
 TOKENS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_5m_tokens", "cache_write_1h_tokens")
 ROUNDS = 2
 NO_CREDENTIAL = text("model.no_credential")
-SECOND_ROUND_NOTE = ("A resposta anterior não passou na conferência do formato. Responda de novo, inteira, "
-                         "corrigindo estes pontos:")
+SECOND_ROUND_NOTE = ("The previous answer did not pass the format check. Answer again, in full, fixing these "
+                     "points:")
 
 MODES = ("session", "api")
 DEFAULT_MODE = "session"
@@ -283,7 +283,7 @@ def judge_dossiers(dossier_lines, model: Model, validate, budget: int | None, sy
                 except (TypeError, ValueError, KeyError, AttributeError, IndexError):
                     # phase 7 critique: the validator that trips over an unexpected type refuses the response (one more
                     # round, like the others) instead of bringing down the run and losing the usage already added up
-                    errors = ["a resposta está fora do formato: responda só o objeto pedido, com os tipos do esquema"]
+                    errors = ["the answer is out of format: answer only the requested object, with the schema's types"]
                 if not errors:
                     text = r["text"]
                     break

@@ -5,9 +5,9 @@ with the write tool. Here, inside the job, there is no session and no tool: the 
 the same rules and the same check, but **the dossier and the conversation go whole in the call**, and **the response
 is only the judgment's JSON**, which the program checks before storing:
 - **the request** (`dossier_prompt`): the dossier without the paths and the events file it points to, one line per
-  event, in order (the "linha N do eventos.jsonl" of the errors is the N-th line there), with the whole text of each
+  event, in order (the "line N of eventos.jsonl" of the errors is the N-th line there), with the whole text of each
   event;
-- **the system** (`judge_system_prompt`): the whole `juiz-pessoas.md`, with the sessionless-mode preamble in front and the
+- **the system** (`judge_system_prompt`): the whole `people-judge.md`, with the sessionless-mode preamble in front and the
   `finding` language line at the end (from `texts/`). It is the same on every call of the run: it is the prefix the
   cache keeps;
 - **the output** has a schema (`judgment_json_schema`, `person-judgment/1` in JSON Schema, with the dossier's
@@ -52,20 +52,24 @@ UNFINISHED_MARK = "nao_terminou.txt"
 MARKED = (REJECTED, UNFINISHED, NO_END, LARGER_THAN_BUDGET)
 _NO_PATH_KEYS = ("events", "rest", "chunks", "parts", "output", "retry")
 
-PREAMBLE = """# Modo sem sessão
+PREAMBLE = """# Sessionless mode
 
-Você roda dentro de um job, sem ferramentas. Valem as regras do texto abaixo, com estas trocas:
-- **não há arquivos para ler nem para gravar:** o dossiê e o arquivo de eventos inteiro vêm nesta mensagem, na seção
-  "O arquivo de eventos", uma linha por evento, na ordem, cada uma com o texto inteiro (nenhuma tem `continues`);
-- **a resposta é só o objeto JSON do julgamento** do passo 4, sem cercas de código, sem texto antes nem depois. Não
-  responda `ok <n>`;
-- **a volta de correção** vem na mesma mensagem, depois do pedido, com os erros: responda o julgamento inteiro de novo,
-  corrigindo só o que os erros apontam;
-- na segunda leitura, o dossiê traz só os behaviors a ler de novo, e a primeira leitura não vem.
+You run inside a job, with no tools. The rules of the text below hold, with these changes:
+- **there are no files to read or write:** the dossier and the whole events file come in this message, in the section
+  "The events file", one line per event, in order, each with its whole text (none has `continues`);
+- **the answer is only the judgment's JSON object** from step 4, with no ``` fences and no text before or after it.
+  Do not answer `ok <n>`;
+- **the fix round** comes in the same message, after the request, with the errors: answer the whole judgment again,
+  fixing only what the errors point out;
+- in the second reading, the dossier brings only the behaviors to read again, and the first reading does not come.
 
 ---
 
 """
+# the headings of the request and of the language line at the end of the system (tests split the request by them)
+DOSSIER_HEADING = "## The dossier\n\n"
+EVENTS_HEADING = f"## The events file ({jp.EVENTS_FILE}), one line per event, in order\n\n"
+LANGUAGE_HEADING = "## The language\n\n"
 
 
 def _read_json(p: Path):
@@ -74,7 +78,7 @@ def _read_json(p: Path):
 
 def judge_system_prompt(language: str = model_mod.DEFAULT_LANGUAGE) -> str:
     origin = next(p for p in jp.PROMPT_SOURCES if p.is_file())
-    return (PREAMBLE + origin.read_bytes().decode("utf-8").replace("\r\n", "\n").rstrip() + "\n\n## O idioma\n\n"
+    return (PREAMBLE + origin.read_bytes().decode("utf-8").replace("\r\n", "\n").rstrip() + "\n\n" + LANGUAGE_HEADING
             + model_mod.text("model.judge.finding_language", language) + "\n")
 
 
@@ -101,9 +105,8 @@ def _dossier_events(P: Path, dossier: dict) -> list[dict]:
 def dossier_prompt(P: Path, dossier: dict) -> str:
     without_paths = {k: v for k, v in dossier.items() if k not in _NO_PATH_KEYS}
     lines = [json.dumps(e, ensure_ascii=False) for e in _dossier_events(P, dossier)]
-    return ("## O dossiê\n\n" + json.dumps(without_paths, ensure_ascii=False, indent=1)
-            + "\n\n## O arquivo de eventos (eventos.jsonl), uma linha por evento, na ordem\n\n" + "\n".join(lines)
-            + "\n")
+    return (DOSSIER_HEADING + json.dumps(without_paths, ensure_ascii=False, indent=1)
+            + "\n\n" + EVENTS_HEADING + "\n".join(lines) + "\n")
 
 
 def _nullable(schema: dict) -> dict:
@@ -144,11 +147,11 @@ _FENCE = re.compile(r"^```[a-z]*\s*|\s*```$")
 def read_response(text) -> tuple[object, list[str]]:
     """(the object, []) or (None, [the error]). A fence around it is tolerated; anything else is not."""
     if not isinstance(text, str):
-        return None, ["a resposta não é texto"]
+        return None, ["the answer is not text"]
     try:
         return json.loads(_FENCE.sub("", text.strip())), []
     except ValueError:
-        return None, ["a resposta não é um JSON válido: responda só o objeto do julgamento"]
+        return None, ["the answer is not valid JSON: answer only the judgment object"]
 
 
 def make_validator(P: Path, dossier: dict, comps: list[dict], events: list[dict]):
@@ -161,7 +164,7 @@ def make_validator(P: Path, dossier: dict, comps: list[dict], events: list[dict]
         errors = jp.validate_file(obj, comps, events, dossier["dimension"], dossier["reading"],
                                  dossier["catalog_version"])
         if isinstance(obj, dict) and obj.get("conversation") != dossier["conversation"]:
-            errors.append("conversation deve ser a do dossiê")
+            errors.append("conversation must be the dossier's")
         return errors
     return validate
 

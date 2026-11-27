@@ -72,7 +72,7 @@ class Destino:
 
 
 SAL = b"sal-de-teste-d122"
-BEHAVIOR = "pessoa-protege-dado-sensivel"
+BEHAVIOR = "person-protects-sensitive-data"
 
 
 def candidato(n: int, rotulo: str, parece: str, risco: str, mes: str, quem: int, motivo: str) -> dict:
@@ -80,7 +80,7 @@ def candidato(n: int, rotulo: str, parece: str, risco: str, mes: str, quem: int,
     return {"candidate_id": "c-" + hexa(f"cand-{n}")[:16], "conversation_id": hexa(f"conversa-{n}"),
             "person_id": pessoa(quem), "day": mes[:8] + "12", "reason": motivo, "event_refs": ["E0001"],
             "name": f"forma-{rotulo}", "intent": f"Uma forma inventada {rotulo}.", "side": parece,
-            "risk_type": risco, "trigger": "g", "action": "a", "situation": "s", "mode": "F. Prova: p."}
+            "risk_type": risco, "trigger": "g", "action": "a", "situation": "s", "mode": "F. Proof: p."}
 
 
 class Cenario:
@@ -522,7 +522,7 @@ class CaminhoReal(unittest.TestCase):
         formas = d.similar_variations(cand, estado, d.similar(cand, estado))
         self.assertEqual([(f["variation_id"], f["behavior"]) for f in formas], [(fid, BEHAVIOR)])
         pedido = d.classifier_request(cand, [], d.similar(cand, estado), variations=formas)
-        self.assertIn("## As formas já conhecidas", pedido)
+        self.assertIn("## The known variations", pedido)
         resposta = {"class": "duplicate_of", "target": fid, "reason": "O mesmo ato da forma."}
         self.assertEqual(d.classifier_errors(json.dumps(resposta), [fid], ()), [])
         self.assertEqual(d._final_class(estado, resposta), "already_in_catalog")

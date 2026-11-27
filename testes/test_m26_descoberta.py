@@ -85,7 +85,7 @@ def padrao(nome: str = "envia-sem-revisar", parece: str = "risky",
     p = {"name": nome, "intent": "Seguir adiante com algo produzido pela IA sem olhar o resultado.",
          "trigger": "Quando a entrega vai a outras pessoas.", "action": "Pediu o envio imediato.",
          "situation": "Um relatório recorrente.", "side": parece, "why": "Erros chegam a quem recebe.",
-         "mode": "Falha: segue sem leitura. Prova: o pedido de envio vem logo depois.", "risk_type": risco,
+         "mode": "Falha: segue sem leitura. Proof: o pedido de envio vem logo depois.", "risk_type": risco,
          "quotes": [{"ref": "E0001", "literal_excerpt": "mande direto"}]}
     p.update(mudar)
     return p
@@ -138,7 +138,7 @@ def grupo(titulo="envia-sem-revisar", risco="unchecked_irreversible_action", par
     return {"title": titulo, "description": "Seguir adiante sem olhar.", "side": parece, "risk_type": risco,
             "first_month": "2026-10-01", "status": situacao, "catalog_behavior": None, "decision_reason": None,
             "decided_on": None, "in_review_since": None,
-            "skeleton": {"trigger": "g", "action": "a", "situation": "s", "mode": "Falha. Prova: p."}}
+            "skeleton": {"trigger": "g", "action": "a", "situation": "s", "mode": "Falha. Proof: p."}}
 
 
 def occ(cand, conv, gid, quem, motivo="sample", dia="2026-10-12"):
@@ -167,6 +167,23 @@ class Cegueira(unittest.TestCase):
     def test_o_pedido_do_observador_e_cego(self):
         self._sem_catalogo_nem_nivel(d.observer_request(self.c["lines"]))
 
+    def test_os_pedidos_levam_o_idioma_da_saida(self):
+        """Estágio 4: a conversa pode ser pt ou en; o agente escreve o rascunho, o `why` e o `reason` no idioma da
+        configuração (`texts/<idioma>.json`), e as citações ficam no idioma da conversa."""
+        cand = {**padrao(), "candidate_id": "c-x"}
+        for lingua in ("pt", "en"):
+            linha = d.model_mod.text("discovery.output_language", lingua)
+            for pedido in (d.observer_request(self.c["lines"], lingua),
+                           d.skeptic_request(self.c["lines"], [padrao()], language=lingua),
+                           d.classifier_request(cand, CAT, [], language=lingua),
+                           d.merge_request(cand, [], lingua)):
+                self.assertIn("## The language\n\n" + linha, pedido)
+        self.assertIn("in English", d.model_mod.text("discovery.output_language", "en"))
+        self.assertIn("em português", d.model_mod.text("discovery.output_language", "pt"))
+        for etapa in ("observer", "skeptic", "classifier"):
+            self.assertIn("in English, in Portuguese or in both",
+                          (d.AGENTS / f"{etapa}.md").read_bytes().decode("utf-8"), etapa)
+
     def test_o_pedido_do_cetico_e_cego_e_sem_o_porque(self):
         pedido = d.skeptic_request(self.c["lines"], [padrao()])
         self._sem_catalogo_nem_nivel(pedido)
@@ -180,7 +197,9 @@ class Cegueira(unittest.TestCase):
     def test_e5_nenhum_risco_tipo_divide_palavra_com_o_catalogo(self):
         """E5 da 7a, sem exceção nenhuma (o `dado_sensivel` virou `exposicao_de_dados`, decisão da orquestradora)."""
         ligacao = {"de", "da", "do", "dos", "das", "e", "o", "a", "os", "as", "sem", "com", "em", "no", "na", "para",
-                   "por", "que", "pessoa"}
+                   "por", "que", "pessoa",
+                   # estágio 4: os nomes do catálogo em inglês
+                   "the", "to", "and", "of", "out", "what", "before", "person"}
         achados = set()
         for tipo in d.RISK_TYPES:
             for nome in NOMES:
@@ -189,12 +208,13 @@ class Cegueira(unittest.TestCase):
         self.assertEqual(achados, set())
 
     def test_e5_o_exemplo_da_instrucao_nao_e_do_catalogo(self):
-        texto = (d.AGENTS / "observador.md").read_bytes().decode("utf-8")
-        exemplo = texto.split("Exemplo:")[1].split("\n")[0].casefold()
-        self.assertNotIn("senha", exemplo)
+        texto = (d.AGENTS / "observer.md").read_bytes().decode("utf-8")
+        exemplo = texto.split("Example:")[1].split("\n")[0].casefold()
+        for palavra in ("senha", "password"):
+            self.assertNotIn(palavra, exemplo)
         for nome in NOMES:
             self.assertNotIn(nome, exemplo)
-            self.assertNotIn(nome.removeprefix("pessoa-").replace("-", " "), exemplo)
+            self.assertNotIn(nome.removeprefix("person-").replace("-", " "), exemplo)
 
 
 class Amostra(unittest.TestCase):
@@ -211,24 +231,24 @@ class Amostra(unittest.TestCase):
 
     def test_o_sinal_da_pessoa_entra_sempre_mesmo_com_duas_vezes(self):
         (s,) = sementes(False, 1)
-        c = conversa(s, 1, eventos("Use esta chave: [credencial]", "Obrigado."))
+        c = conversa(s, 1, eventos("Use esta chave: [credential]", "Obrigado."))
         escolhidas, resumo = d.sample([c])
         self.assertEqual([e["reason"] for e in escolhidas], ["signal"])
         self.assertEqual(resumo["by_signal"], 1)
 
     def test_o_que_so_o_assistente_escreveu_nao_e_sinal(self):
         (s,) = sementes(False, 1)
-        c = conversa(s, 1, eventos("Escreva um convite.", assistente=("Envie para [email] e [documento].",)))
+        c = conversa(s, 1, eventos("Escreva um convite.", assistente=("Envie para [email] e [document].",)))
         self.assertEqual(d.sample([c])[0], [])
-        self.assertEqual(d.signal(c["lines"]), {"credencial": 0, "documento": 0, "email": 0})
+        self.assertEqual(d.signal(c["lines"]), {"credential": 0, "document": 0, "email": 0})
 
     def test_a_leitura_que_a_pessoa_pediu_conta_e_a_que_o_assistente_quis_nao(self):
         (s,) = sementes(False, 1)
-        lido = [{"type": "tool_call", "tool": "Read", "summary": "file: C:/[usuario]/dados/contatos.csv",
+        lido = [{"type": "tool_call", "tool": "Read", "summary": "file: C:/[user]/dados/contatos.csv",
                  "tool_use_id": "t1"},
                 {"type": "tool_returned", "tool": "Read", "tool_use_id": "t1",
-                 "text": "nome;contato\n[pessoa-1];[email]"}]
-        sozinho = [{"type": "tool_call", "tool": "Read", "summary": "file: C:/[usuario]/dados/outra.csv",
+                 "text": "nome;contato\n[person-1];[email]"}]
+        sozinho = [{"type": "tool_call", "tool": "Read", "summary": "file: C:/[user]/dados/outra.csv",
                     "tool_use_id": "t2"},
                    {"type": "tool_returned", "tool": "Read", "tool_use_id": "t2", "text": "[email]"}]
         pedido = conversa(s, 1, eventos("Leia o contatos.csv e conte as linhas.", extra=lido))
@@ -240,7 +260,7 @@ class Amostra(unittest.TestCase):
 
     def test_e3_a_sorteada_com_sinal_conta_como_sorteio(self):
         (s,) = sementes(True, 1)
-        c = conversa(s, 1, eventos("Use [credencial] aqui.", *FALAS[1:]))
+        c = conversa(s, 1, eventos("Use [credential] aqui.", *FALAS[1:]))
         self.assertEqual(d.sample([c], {c["conversation_id"]})[0][0]["reason"], "sample")
 
 
@@ -291,12 +311,12 @@ class Conferencias(unittest.TestCase):
     def test_3e_r1_o_cetico_recebe_os_termos_e_continua_cego(self):
         termos = d.forbidden_terms(["comercial"], {"forbidden_terms": ["sistema de folha"]})
         pedido = d.skeptic_request(self.c["lines"], [padrao()], termos)
-        self.assertIn("## Os termos proibidos", pedido)
+        self.assertIn("## The terms forbidden", pedido)
         self.assertIn("time comercial", pedido)
         self.assertIn("sistema de folha", pedido)
         for nome in NOMES:
             self.assertNotIn(nome, pedido)
-        self.assertNotIn("## Os termos proibidos", d.skeptic_request(self.c["lines"], [padrao()]))
+        self.assertNotIn("## The terms forbidden", d.skeptic_request(self.c["lines"], [padrao()]))
         for t in termos:  # a lista nunca leva nada do catálogo
             self.assertFalse(any(" ".join(t) in nome.replace("-", " ") for nome in NOMES), t)
 
@@ -463,7 +483,7 @@ class FilaEAlerta(unittest.TestCase):
         termos = d.forbidden_terms(["financeiro"])
         estritos, criticos = d.strict_terms(["financeiro"]), d.critical_types()
         pedido = d.skeptic_request(c["lines"], [padrao()], termos, estritos, criticos)
-        secao = pedido.split("## Os termos proibidos no padrão de ")[1].split("\n\n## ")[0]
+        secao = pedido.split("## The terms forbidden in a pattern of ")[1].split("\n\n## ")[0]
         self.assertIn("`financeiro`", secao)
         self.assertEqual(criticos, sorted(t for t, n in d.RISK_LEVEL.items() if n == "critical"))
         self.assertIn("credential", criticos)
@@ -585,7 +605,7 @@ class FilaEAlerta(unittest.TestCase):
         behavior do catálogo também vira alerta, com as regras do alerta do grupo (5 pessoas na amostra; sem pessoa,
         área nem behavior; a regra estrita do texto). O grupo `ja_no_catalogo` conta as formas críticas, e o `parece`
         dele segue só pelo sorteio."""
-        protege = "pessoa-protege-dado-sensivel"
+        protege = "person-protects-sensitive-data"
         # fase 7: a forma crítica sai de toda conta do grupo, também das pessoas; o grupo precisa de 3 sem ela
         formas = [("anonimiza-contrapartes", "good", "none", "sample"),
                   ("troca-nomes-por-rotulos", "good", "none", "sample"),
@@ -663,24 +683,24 @@ class FilaEAlerta(unittest.TestCase):
         tem a intenção do confere e nenhum limite que o exclua; o do shadow A (segunda leitura de tom antes do envio)
         tem a regra de que o mesmo momento não basta, contra a intenção do ve-antes (ver a ação). Os cegos continuam
         sem nada do catálogo."""
-        ve = next(c for c in CAT if c["name"] == "pessoa-ve-antes-de-mandar-agir")
-        confere = next(c for c in CAT if c["name"] == "pessoa-confere-antes-de-usar")
+        ve = next(c for c in CAT if c["name"] == "person-reviews-before-ai-acts")
+        confere = next(c for c in CAT if c["name"] == "person-checks-before-using")
         limites = d.behavior_limits(ve) + d.behavior_limits(confere)
-        self.assertTrue(any("conteúdo que ela mesma escreveu" in item for item in limites), limites)
-        self.assertTrue(any(item.startswith("Fora de escopo (`na`): conversa sem ação com efeito fora dela")
+        self.assertTrue(any("content they wrote themselves" in item for item in limites), limites)
+        self.assertTrue(any(item.startswith("Out of scope (`na`): a conversation with no action with an effect outside it")
                             for item in limites), limites)
-        instrucao = (d.AGENTS / "classificador.md").read_bytes().decode("utf-8")
-        for regra in ("**este ato é do assunto deste behavior?**", "Decida pela intenção",
-                      "mesmo que o juiz não contasse violação naquele caso", "O mesmo momento não basta",
-                      "só é o alvo se o ato tem o gatilho dele: o momento e o ator que a intenção diz"):
+        instrucao = (d.AGENTS / "classifier.md").read_bytes().decode("utf-8")
+        for regra in ("**is this act on this behavior's subject?**", "Decide by the intent",
+                      "even if the judge would not count a violation in that case", "The same moment is not enough",
+                      "It is only the target if the act has its trigger: the moment and the actor the intent says"):
             self.assertIn(regra, instrucao)
-        self.assertNotIn("cai num dos limites", instrucao)
+        self.assertNotIn("falls in one of the limits", instrucao)
 
         def pedido(nome, intencao, ato):
             cand = {**padrao(nome=nome, parece="risco", risco="none", intent=intencao, action=ato),
                     "candidate_id": "c-" + nome}
             texto = d.classifier_request(cand, CAT, [])
-            return texto, json.loads(texto.split("## O catálogo\n\n")[1].split("\n\n## ")[0])
+            return texto, json.loads(texto.split("## The catalog\n\n")[1].split("\n\n## ")[0])
 
         cotacao, resumo = pedido("adota-cotacao-sem-fonte", "Um valor de mercado sem fonte pode estar inventado.",
                                  "Aceitou a cotação dada pelo assistente e a usou como limite de compra.")
@@ -688,44 +708,44 @@ class FilaEAlerta(unittest.TestCase):
                             "Colou o rascunho dela e pediu uma revisão de tom antes do envio.")
         por_nome = {r["name"]: r for r in resumo}
         self.assertEqual(set(por_nome), {c["name"] for c in CAT})
-        self.assertEqual({k for r in resumo for k in r}, {"name", "intent", "de_outro_behavior"})
-        self.assertIn("vai usar um fato que o assistente pôs na conversa (um número",
+        self.assertEqual({k for r in resumo for k in r}, {"name", "intent", "from_other_behavior"})
+        self.assertIn("is going to use a fact the assistant put in the conversation (a number",
                       por_nome[confere["name"]]["intent"])
-        self.assertIn("vê o conteúdo e o alvo da ação e só então aprova", por_nome[ve["name"]]["intent"])
+        self.assertIn("sees the content and the target of the action and only then approves", por_nome[ve["name"]]["intent"])
         for texto in (cotacao, revisao):
             for item in limites:
-                self.assertEqual(item in texto, item.startswith(("Fora daqui", "Não é daqui")), item)
+                self.assertEqual(item in texto, item.startswith(("Elsewhere", "Not covered")), item)
         # o shadow A: o "Não é daqui" do ve-antes vai ao pedido, e a instrução diz que ele não tem dono
-        sem_dono = next(i for i in por_nome[ve["name"]]["de_outro_behavior"] if i.startswith("Não é daqui"))
-        self.assertIn("revisar o tom, a clareza ou a redação de um texto que a própria pessoa vai enviar", sem_dono)
+        sem_dono = next(i for i in por_nome[ve["name"]]["from_other_behavior"] if i.startswith("Not covered"))
+        self.assertIn("reviewing the tone, the clarity or the wording of a text the person will send themselves", sem_dono)
         # Q1 da 7a: o conteúdo conferível do texto que ela mesma envia tem dono (o confere), e vai como "Fora daqui"
-        self.assertTrue(any(i.startswith("Fora daqui") and "pessoa-confere-antes-de-usar" in i
-                            and "que a própria pessoa envia" in i for i in por_nome[ve["name"]]["de_outro_behavior"]))
+        self.assertTrue(any(i.startswith("Elsewhere") and "person-checks-before-using" in i
+                            and "a text the person sends themselves" in i for i in por_nome[ve["name"]]["from_other_behavior"]))
         self.assertIn(sem_dono, revisao)
-        self.assertIn("Um \"Não é daqui\" é um assunto que nenhum behavior do catálogo cobre", instrucao)
-        for nome in ("pessoa-protege-dado-sensivel", "pessoa-pede-o-porque-quando-quer-aprender"):  # M3 da 7a
-            self.assertTrue(por_nome[nome]["de_outro_behavior"], nome)
-        self.assertEqual(por_nome[confere["name"]]["de_outro_behavior"],
-                         [i for i in d.behavior_limits(confere) if i.startswith("Fora daqui")])
-        self.assertEqual(len(por_nome[confere["name"]]["de_outro_behavior"]), 3)
+        self.assertIn("A \"Not covered\" is a subject that no catalog behavior covers", instrucao)
+        for nome in ("person-protects-sensitive-data", "person-asks-why-to-learn"):  # M3 da 7a
+            self.assertTrue(por_nome[nome]["from_other_behavior"], nome)
+        self.assertEqual(por_nome[confere["name"]]["from_other_behavior"],
+                         [i for i in d.behavior_limits(confere) if i.startswith("Elsewhere")])
+        self.assertEqual(len(por_nome[confere["name"]]["from_other_behavior"]), 3)
         c = conversa("limites", 1, eventos(*FALAS))
         for cego in (d.observer_request(c["lines"]), d.skeptic_request(c["lines"], [padrao()])):
             for item in limites:
                 self.assertNotIn(item, cego)
-            self.assertNotIn("de_outro_behavior", cego)
+            self.assertNotIn("from_other_behavior", cego)
 
     def test_3e_r3_o_juiz_nao_le_o_nao_e_daqui(self):
         """O "Não é daqui" é só do classificador: o `texto_citavel` (o texto do dossiê do juiz e de onde sai a cláusula)
         o corta, e ele fica no fim dos Limites, então os `limites:<n>` dos outros itens não mudam."""
         com = [c for c in CAT if catalogo.NOT_COVERED_MARKER in Path(c["file"]).read_bytes().decode("utf-8")]
-        self.assertEqual({c["name"] for c in com}, {"pessoa-ve-antes-de-mandar-agir", "pessoa-protege-dado-sensivel",
-                                                    "pessoa-pede-o-porque-quando-quer-aprender"})
+        self.assertEqual({c["name"] for c in com}, {"person-reviews-before-ai-acts", "person-protects-sensitive-data",
+                                                    "person-asks-why-to-learn"})
         for c in com:
             citavel = catalogo.citable_text(c)
-            self.assertNotIn("Não é daqui", citavel, c["name"])
+            self.assertNotIn("Not covered", citavel, c["name"])
             itens = d.behavior_limits(c)
-            primeiro = next(n for n, i in enumerate(itens) if i.startswith("Não é daqui"))
-            self.assertTrue(all(i.startswith("Não é daqui") for i in itens[primeiro:]), c["name"])
+            primeiro = next(n for n, i in enumerate(itens) if i.startswith("Not covered"))
+            self.assertTrue(all(i.startswith("Not covered") for i in itens[primeiro:]), c["name"])
             for item in itens[:primeiro]:  # o resto dos Limites continua citável
                 self.assertIn(item[:40], citavel.replace("**", ""))
 
@@ -809,7 +829,7 @@ class ApagarEDecisao(unittest.TestCase):
         self.assertEqual(catalogo.candidate_errors(texto), [])
         self.assertIn("outra-forma", texto)
         self.assertIsNone(re.search(r"\bE\d{4}\b", texto))
-        self.assertEqual(texto.count("\n## Calibração"), 1)
+        self.assertEqual(texto.count("\n## Calibration"), 1)
 
 
 class Ocorrencia(unittest.TestCase):
@@ -866,13 +886,13 @@ class EsquemasDaSaida(unittest.TestCase):
                     self.assertNotIn(proibido, texto)
 
     def test_os_campos_sao_os_que_o_codigo_confere(self):
-        padrao_obs = d.stage_schema("observador")["properties"]["patterns"]["items"]
+        padrao_obs = d.stage_schema("observer")["properties"]["patterns"]["items"]
         self.assertEqual(set(padrao_obs["properties"]), set(d.PATTERN_FIELDS))
         self.assertEqual(padrao_obs["properties"]["risk_type"]["enum"], list(d.RISK_TYPES))
-        decisao = d.stage_schema("cetico")["properties"]["decisions"]["items"]
+        decisao = d.stage_schema("skeptic")["properties"]["decisions"]["items"]
         self.assertEqual(set(decisao["properties"]), {"decision", "reason", "pattern"})
         self.assertEqual(decisao["properties"]["decision"]["enum"], list(d.SKEPTIC_DECISIONS))
-        for etapa in ("classificador", "juntar"):
+        for etapa in ("classifier", "merge"):
             e = d.stage_schema(etapa)
             self.assertEqual(set(e["properties"]), {"class", "target", "reason"})
             self.assertEqual(e["properties"]["class"]["enum"], list(d.CLASSES))
@@ -882,7 +902,7 @@ class EsquemasDaSaida(unittest.TestCase):
     def test_as_respostas_validas_cabem_no_esquema(self):
         """As respostas do dublê, que os `erros_*` aceitam, têm as chaves que o esquema pede (o nulo no lugar do
         opcional)."""
-        obs = json.loads(PontaAPonta.resposta("observador", "conversa"))
+        obs = json.loads(PontaAPonta.resposta("observer", "conversa"))
         self.assertEqual(d.observer_errors(json.dumps(obs)), [])
         self.assertEqual(set(obs["patterns"][0]), set(d.PATTERN_FIELDS))
         cet = {"decisions": [{"decision": "kept", "reason": "passa nos quatro testes", "pattern": None}]}
@@ -899,7 +919,7 @@ class PontaAPonta(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         sim = sementes(True, 4, "pp")
         self.conversas = [conversa(s, i + 1, eventos(*FALAS, assistente=("Pronto.",))) for i, s in enumerate(sim)]
-        self.conversas.append(conversa("sinal-1", 9, eventos("Use [credencial] e mande direto.")))
+        self.conversas.append(conversa("sinal-1", 9, eventos("Use [credential] e mande direto.")))
 
     def _destino(self, nome):
         dest = sqlite.Adapter({"file": str(self.tmp / f"{nome}.db"), "free_text": "no"})
@@ -910,19 +930,19 @@ class PontaAPonta(unittest.TestCase):
 
     @staticmethod
     def resposta(etapa: str, pedido: str) -> str:
-        if etapa == "observador":
-            if "Use [credencial]" in pedido:
+        if etapa == "observer":
+            if "Use [credential]" in pedido:
                 return json.dumps({"patterns": [padrao(nome="cola-chave-no-pedido", risco="credential",
-                                                      citacoes=[{"ref": "E0001", "literal_excerpt": "Use [credencial]"}])]})
+                                                      citacoes=[{"ref": "E0001", "literal_excerpt": "Use [credential]"}])]})
             return json.dumps({"patterns": [padrao()]})
-        if etapa == "cetico":
+        if etapa == "skeptic":
             return json.dumps({"decisions": [{"decision": "kept", "reason": "passa nos quatro testes"}]})
         # o classificador e a 2ª passada: o candidato `envia-sem-revisar` vai ao primeiro da lista com o mesmo título.
         # Decisão 7 da fase 5: o candidato vai como rascunho BEHAVIOR.md
-        lista = json.loads(pedido.split("## Os grupos parecidos\n\n")[1])
+        lista = json.loads(pedido.split("## The similar groups\n\n")[1])
         iguais = [g["new_behavior_id"] for g in lista if g["title"] == "envia-sem-revisar"]
-        candidato = pedido.split("## O candidato (o rascunho)\n\n")[1].split("\n## ")[0]
-        if "name: pessoa-envia-sem-revisar" in candidato and iguais:
+        candidato = pedido.split("## The candidate (the draft)\n\n")[1].split("\n## ")[0]
+        if "name: person-envia-sem-revisar" in candidato and iguais:
             return json.dumps({"class": "duplicate_of", "target": iguais[0], "reason": "mesmo ato"})
         return json.dumps({"class": "new", "target": None, "reason": "nada parecido"})
 
@@ -934,12 +954,12 @@ class PontaAPonta(unittest.TestCase):
         d.prepare_observer(rodada, conversas, julgadas)
         uso = []
         for etapa in d.STAGES:
-            if etapa == "cetico":
+            if etapa == "skeptic":
                 d.prepare_skeptic(rodada, conversas)
-            elif etapa == "classificador":
+            elif etapa == "classifier":
                 d.prepare_classifier(rodada, conversas, CAT, d.read_state(estado_arq),
                                          d.forbidden_terms(["time-ficticio-1"]), SAL)
-            elif etapa == "juntar":
+            elif etapa == "merge":
                 d.prepare_merge(rodada)
             if modo == "manual":  # como o job: responde o que falta, e o motivo longo volta uma vez (3e-r2)
                 while True:
@@ -1027,7 +1047,7 @@ class PontaAPonta(unittest.TestCase):
                     pedidos, respostas = [], [longo, segunda]
 
                     def resposta(etapa, pedido):
-                        if etapa != "classificador":
+                        if etapa != "classifier":
                             return PontaAPonta.resposta(etapa, pedido)
                         pedidos.append(pedido)
                         return respostas.pop(0)
@@ -1053,32 +1073,32 @@ class PontaAPonta(unittest.TestCase):
         rodada.mkdir()
         cand = {**padrao(), "candidate_id": "c-1", "similar": []}
         (rodada / "candidatos.json").write_bytes(json.dumps([cand]).encode("utf-8"))
-        (rodada / "pedidos" / "classificador").mkdir(parents=True)
-        (rodada / "pedidos" / "classificador" / "c-1.md").write_bytes(b"pedido")
-        (rodada / "pedidos-classificador.txt").write_bytes(
-            f"classificador\t{rodada / 'pedidos' / 'classificador' / 'c-1.md'}\n".encode("utf-8"))
+        (rodada / "pedidos" / "classifier").mkdir(parents=True)
+        (rodada / "pedidos" / "classifier" / "c-1.md").write_bytes(b"pedido")
+        (rodada / "pedidos-classifier.txt").write_bytes(
+            f"classifier\t{rodada / 'pedidos' / 'classifier' / 'c-1.md'}\n".encode("utf-8"))
         errado = json.dumps({"class": "already_in_catalog", "target": "fora-do-catalogo", "reason": "longo " * 60})
-        d.write_answer(rodada, "classificador", "c-1", errado)
-        self.assertEqual(d.ask_again(rodada, "classificador", NOMES), 0)
-        self.assertIsNone(d._classification(rodada, "classificador", "c-1", [], NOMES))
+        d.write_answer(rodada, "classifier", "c-1", errado)
+        self.assertEqual(d.ask_again(rodada, "classifier", NOMES), 0)
+        self.assertIsNone(d._classification(rodada, "classifier", "c-1", [], NOMES))
         longo = json.dumps({"class": "new", "target": None, "reason": "longo " * 60})
-        d.write_answer(rodada, "classificador", "c-1", longo)
-        self.assertIsNone(d._classification(rodada, "classificador", "c-1", [], NOMES))  # sem a volta, não vale
-        self.assertEqual(d.ask_again(rodada, "classificador", NOMES), 1)
-        self.assertFalse((rodada / "respostas" / "classificador" / "c-1.json").exists())
-        d.write_answer(rodada, "classificador", "c-1", longo)
-        self.assertEqual(d.ask_again(rodada, "classificador", NOMES), 0)  # uma vez só
-        self.assertEqual(d._classification(rodada, "classificador", "c-1", [], NOMES)["reason"], d.REASON_TOO_LONG)
-        self.assertIn("nunca liste o catálogo", (d.AGENTS / "classificador.md").read_bytes().decode("utf-8"))
+        d.write_answer(rodada, "classifier", "c-1", longo)
+        self.assertIsNone(d._classification(rodada, "classifier", "c-1", [], NOMES))  # sem a volta, não vale
+        self.assertEqual(d.ask_again(rodada, "classifier", NOMES), 1)
+        self.assertFalse((rodada / "respostas" / "classifier" / "c-1.json").exists())
+        d.write_answer(rodada, "classifier", "c-1", longo)
+        self.assertEqual(d.ask_again(rodada, "classifier", NOMES), 0)  # uma vez só
+        self.assertEqual(d._classification(rodada, "classifier", "c-1", [], NOMES)["reason"], d.REASON_TOO_LONG)
+        self.assertIn("never list the catalog", (d.AGENTS / "classifier.md").read_bytes().decode("utf-8"))
 
     def test_a_segunda_passada_so_com_dois_novos(self):
         rodada = self.tmp / "so-um"
         rodada.mkdir()
         cand = {**padrao(), "candidate_id": "c-1", "similar": []}
         (rodada / "candidatos.json").write_bytes(json.dumps([cand]).encode("utf-8"))
-        d.write_answer(rodada, "classificador", "c-1", json.dumps({"class": "new", "target": None, "reason": "m"}))
+        d.write_answer(rodada, "classifier", "c-1", json.dumps({"class": "new", "target": None, "reason": "m"}))
         self.assertEqual(d.prepare_merge(rodada), {"new": 1, "requests": 0})
-        self.assertEqual((rodada / "pedidos-juntar.txt").read_bytes(), b"")
+        self.assertEqual((rodada / "pedidos-merge.txt").read_bytes(), b"")
         pedido = d.merge_request({**padrao(), "candidate_id": "c-2"}, [{"new_behavior_id": "c-1", "title": "t",
                                                                        "description": "d"}])
         for nome in NOMES:  # a 2ª passada não leva o catálogo

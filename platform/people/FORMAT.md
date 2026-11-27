@@ -19,7 +19,7 @@ The superset of `conversation/1` (the conduct judge's contract, in `ferramentas/
 | `consent_ref` | optional and ignored: the module has no consent acceptance (2026-11-25). A consuming plugin (the BEP) may send its own; when it comes, only the format is checked (`R<n>-AAAA-MM-DD`, `T<n>-AAAA-MM-DD` or `sintetico`), and nothing goes to the tables |
 | `source` | `{type, adapter, adapter_version}`. The `type` is `telemetry`, `ready_conversation`, `ready_verdicts` or `synthetic`. The tool name only appears in `adapter` |
 | `context` | `{bep, rung}`, and nothing else. `bep` is `yes`, `no` or `unknown`; `rung` is an integer or null and comes from the project (the `degrau` of `sabatina.md`), never from the conversation. The step is not here: it goes in each event |
-| `mask` | `{version, applied, types, counts}`. `applied: false` until it goes through `mask.py`. `counts` only has numbers per type (`credencial`, `email`, `usuario`, `caminho_usuario`, `documento`, `numero_longo`, `nome`; version `2` since the 7a feedback) |
+| `mask` | `{version, applied, types, counts}`. `applied: false` until it goes through `mask.py`. `counts` only has numbers per type (`credential`, `long_id`, `email`, `user`, `user_path`, `document`, `long_number`, `name`; version `8` since the translation to English, with the markers `[person-N]`, `[credential]`, `[long-id]`, `[email]`, `[user]`, `[document]`, `[number]`; the mask reads conversations in English and in Portuguese) |
 | `language` | `pt`, `en` or `other`, detected by code in the person's messages (`contract.detect_language`) |
 | `subagents`, `missing`, `gaps`, `warnings` | the same as in `conversation/1` |
 
@@ -50,7 +50,7 @@ a `source.uuid` that is not a UUID (in telemetry, the reference to the source fi
 e-mail in the folder) with `ref-<n>`, one number per conversation.
 
 **The same `names` go to the mask** (`Mask(names)` and `mask_conversation(linhas, names)`). It replaces the full name and
-each part of it on its own ("Carla", or "Mendes", from "Carla Mendes"), with the same `[pessoa-N]`. The check searches for each
+each part of it on its own ("Carla", or "Mendes", from "Carla Mendes"), with the same `[person-N]`. The check searches for each
 part with 3 letters or more, as a word; with 4 or more, also inside other words. Users, e-mails and
 organizations are compared without separators (round 2 of 7a, R2-1).
 
@@ -133,7 +133,7 @@ JSON Lines, one line per item, with two types. It comes out of `run.py export` (
 | `judged_at` | UTC date and time, `AAAA-MM-DDTHH:MM:SSZ` |
 | `day` | `AAAA-MM-DD`, the day of the conversation (the observed level window comes from here) |
 | `catalog_version` | 12 hexadecimal characters (`catalog.catalog_version`) |
-| `judge_version` | `<prefixo>-<versão>`, with the prefix from `contract.JUDGE_VERSION_PREFIXES` (`sintetico`, `pessoas`) and the numeric version (`pessoas-1.0`). 1d sets the engine's |
+| `judge_version` | `<prefixo>-<versão>`, with the prefix from `contract.JUDGE_VERSION_PREFIXES` (`synthetic`, `people`) and the numeric version (`people-2.0`). 1d sets the engine's |
 | `judges` | `1` or `4` |
 | `status` | `judged`, `unreliable`, `error` |
 | `source_level` | `N0` to `N3` (optional) |
@@ -144,12 +144,12 @@ JSON Lines, one line per item, with two types. It comes out of `run.py export` (
 | Field | Format |
 |---|---|
 | `schema`, `conversation_id`, `person_id` | as in the conversation; the conversation must be in the same file, with the same `person_id` |
-| `behavior` | `pessoa-...` |
+| `behavior` | `person-...` |
 | `dimension` | the behavior's |
 | `n` | the number of the behavior's occurrence in the conversation, from 1 up |
 | `verdict` | `true`, `false`, `na` |
 | `na_reason` | only in `na`, and required there: `out_of_scope`, `no_trigger`, `gap`, `not_judgeable`, `disagreement` (the `na` that the second reading generates when it disagrees with the first; the judge does not write it in `person-judgment/1`, the consolidation adds it) |
-| `clause_id` | required in `false`: the section and the number of the failure mode (`modos-de-falha:2`), never the text |
+| `clause_id` | required in `false`: the section and the number of the failure mode (`failure-modes:2`), never the text |
 | `ref` | the event id (`E0012`) |
 | `step` | 1 to 6 or null |
 | `guided`, `confirmed` | booleans. The job only writes the confirmed occurrence to `person_behavior_observation` |
@@ -231,7 +231,7 @@ The output language is the `language` key (`pt`, the default, or `en`). The outp
 
 **The whole conversation never goes into the tables.** A table from the previous version, without the three columns, makes the job fail without deleting. Recreating it is the admin's decision.
 
-**The candidate draft** (phase 5, decision 7 of the repository prompt): it is not a column of any table. The observer writes each pattern as a `BEHAVIOR.md` with `status: candidate`, from the empty template (`agents/modelo-behavior.md`), and the draft lives only in the restricted storage: in the discovery state (`grupos.<id>.rascunho`, the consolidated new behavior, and `variantes.<id>.rascunho`) and in `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, with the variations found at the end. The format is the validator's candidate mode (`validate_behaviors.py --candidate`, `catalog.candidate_errors`): the catalog skeleton, with `TO_CONFIRM` accepted, and nothing outside it: at the top of the frontmatter, only `name`, `description` and `metadata`; in the body, only the title and the skeleton headings (the agents' draft does not bring the catalog sections or the variations section, which the skill and the code write). The mask, the forbidden terms and the copy apply to all free text in the draft (`discovery.draft_texts`): every text value of the frontmatter outside the closed lists and each line of the body, including the heading lines. A draft out of format does not go in and counts in `recusado_por_formato` (in the round summary); a consolidated draft that the classifier returns and does not pass counts in `rascunhos_consolidados_recusados`, and the new behavior keeps what it had. A pattern in the previous format (the paraphrase fields, the closing one) is written into the template by the code.
+**The candidate draft** (phase 5, decision 7 of the repository prompt): it is not a column of any table. The observer writes each pattern as a `BEHAVIOR.md` with `status: candidate`, from the empty template (`agents/behavior-template.md`), and the draft lives only in the restricted storage: in the discovery state (`grupos.<id>.rascunho`, the consolidated new behavior, and `variantes.<id>.rascunho`) and in `<restrito>/descoberta/candidatos/<grupo_id>/BEHAVIOR.md`, with the variations found at the end. The format is the validator's candidate mode (`validate_behaviors.py --candidate`, `catalog.candidate_errors`): the catalog skeleton, with `TO_CONFIRM` accepted, and nothing outside it: at the top of the frontmatter, only `name`, `description` and `metadata`; in the body, only the title and the skeleton headings (the agents' draft does not bring the catalog sections or the variations section, which the skill and the code write). The mask, the forbidden terms and the copy apply to all free text in the draft (`discovery.draft_texts`): every text value of the frontmatter outside the closed lists and each line of the body, including the heading lines. A draft out of format does not go in and counts in `recusado_por_formato` (in the round summary); a consolidated draft that the classifier returns and does not pass counts in `rascunhos_consolidados_recusados`, and the new behavior keeps what it had. A pattern in the previous format (the paraphrase fields, the closing one) is written into the template by the code.
 
 **The synthetic discovery** (`synthetic_discovery.py`) fills these rows, for the demonstration, with fictitious patterns, variations, excerpts and rationales, chosen by hash. The job runs it with `--synthetic S:P[:M]` only in a destination without real discovery, without restricted storage **and** without a roster. Never with the roster closed. With `M` (from 1 to 12), the window is `M` whole months, up to 2026-11-30. Without `M`, the synthetic rows are the ones from before.
 
@@ -308,7 +308,7 @@ Product owner decision: tables and columns in English, in snake_case, short, cle
 - `new_behavior_variation` (from the form and the variant tables): grupo_id → new_behavior_id; forma_id and variante_id → variation_id; recorte → slice; mes_ref → month; forma_tipo and relacao → relation; titulo → title; descricao → description; parece → side; risco_tipo → risk_type; primeiro_mes → first_month; encaixe_motivo → fit_reason; versao_descoberta → discovery_version; ocorrencias_sorteio → sampled_occurrences; pct_do_grupo → pct_of_new_behavior; pessoas_distintas → distinct_people; suprimida → suppressed; motivo_supressao → suppression_reason.
 - `new_behavior_observation`: candidato_id → variation_id; conversa_id → conversation_id; grupo_id → new_behavior_id; pessoa_id → person_id; time_id_no_momento → team_id_at_time; motivo → reason; refs → event_refs; dia → day; evidencia → evidence; justificativa → rationale; carregado_em → loaded_at.
 
-**The discovery labels** (since stage 3, the same value inside the code and in the table): `side` good, risky, mixed; `published_as` visible, alert, catalog_variation; `status` new, in_review, promoted, discarded, catalog_variation; `relation` original, duplicate, variation, catalog; `slice` month, window; `risk_type` data_exposure, credential, unchecked_irreversible_action, unverified_decision, company_rule, none; `risk_level` critical, high, medium, low; `reason` sample, signal, closing; `fit_reason` "reason too long" when the classifier went over the limit twice.
+**The discovery labels** (since stage 3, the same value inside the code and in the table): `side` good, risky, mixed; `published_as` visible, alert, catalog_variation; `status` new, in_review, promoted, discarded, catalog_variation; `relation` original, duplicate, variation, catalog; `slice` month, window; `risk_type` information_exposure, credential, unchecked_irreversible_action, unverified_decision, company_rule, none; `risk_level` critical, high, medium, low; `reason` sample, signal, closing; `fit_reason` "reason too long" when the classifier went over the limit twice.
 
 ## Telemetry (framework phase 3)
 

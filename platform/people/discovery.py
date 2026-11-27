@@ -79,14 +79,15 @@ STATE_SCHEMA = "discovery-state/1"
 QUEUE_SCHEMA = "discovery-queue/1"
 AGENTS = Path(__file__).resolve().parent / "agents"
 
-RISK_TYPES = ("data_exposure", "credential", "unchecked_irreversible_action", "unverified_decision",
+RISK_TYPES = ("information_exposure", "credential", "unchecked_irreversible_action", "unverified_decision",
                "company_rule", "none")
 # E8: the order of the levels is this constant, from most to least severe, and never that of a dictionary
 RISK_LEVELS = ("critical", "high", "medium", "low")
 # the Core table (D108, item 4; deviation 2, a starting point the product owner validates at the end). The Installation
 # only hardens it
-RISK_LEVEL = {"credential": "critical", "data_exposure": "critical", "unchecked_irreversible_action": "high",
-               "unverified_decision": "medium", "company_rule": "medium", "none": "low"}
+RISK_LEVEL = {"credential": "critical", "information_exposure": "critical",
+              "unchecked_irreversible_action": "high", "unverified_decision": "medium", "company_rule": "medium",
+              "none": "low"}
 SIDES = ("good", "risky")
 SKEPTIC_DECISIONS = ("kept", "rewritten", "discarded")
 CLASSES = ("duplicate_of", "variation_of", "already_in_catalog", "new")
@@ -96,7 +97,7 @@ TEAM_DECISIONS = ("in_review", "promoted", "discarded")
 # practice bridge. It is a biased slice (only BEP projects, closed): counted apart, and added to the draw only in the K
 # people
 REASONS = ("sample", "signal", "closing")
-STAGES = ("observador", "cetico", "classificador", "juntar")
+STAGES = ("observer", "skeptic", "classifier", "merge")
 PUBLISHED_AS = ("visible", "alert", "catalog_variation")
 
 SAMPLE_EVERY = 5             # 1 in 5
@@ -117,10 +118,10 @@ MIN_EXCERPT = 3
 MAX_REASON = 300     # the fit reason is one sentence
 # 3e-r2 (orchestrator, after h1 and s1): the long reason goes back to the agent once; on the second time, the candidate
 # goes on with this reason instead of being lost
-LONG_REASON_ERROR = (f"o `reason` passou de {MAX_REASON} caracteres: uma frase sobre o alvo, "
-                     "sem listar o catálogo")
+LONG_REASON_ERROR = (f"the `reason` is longer than {MAX_REASON} characters: one sentence about the target, "
+                     "without listing the catalog")
 REASON_TOO_LONG = "reason too long"
-STAGES_WITH_REASON = ("classificador", "juntar")
+STAGES_WITH_REASON = ("classifier", "merge")
 SIMILAR_COUNT = 10
 DAYS_IN_REVIEW = 30
 # D118 (product decision, following D117): the occurrence carries the excerpt that supports the pattern and the short
@@ -131,7 +132,7 @@ MAX_EVIDENCE = 200
 MAX_RATIONALE = 1000
 
 # E4: the signal counts the mask's marks only in what the person put in
-SIGNAL_MARKS = {"credencial": "[credencial]", "documento": "[documento]", "email": "[email]"}
+SIGNAL_MARKS = {"credential": "[credential]", "document": "[document]", "email": "[email]"}
 
 # E2, revised in 3e-r1: a team identifier that is a common area word (no accents, lowercase) is forbidden only after
 # one of these context words; on its own, it shows up in any work paraphrase ("fechamento financeiro")
@@ -159,11 +160,15 @@ _EVENT_TEXT_FIELDS = ("text", "summary", "input", "questions")
 # group. A draft out of format (the validator's candidate mode, `catalog.candidate_errors`) does not join the group:
 # it counts in `recusado_por_formato`. An answer in the old format (the paraphrase fields) is still accepted, and the
 # logic writes it into the template (`draft_from_fields`); this is the closing path, which comes from the plugin
-DRAFT_TEMPLATE = AGENTS / "modelo-behavior.md"
+DRAFT_TEMPLATE = AGENTS / "behavior-template.md"
 _TEMPLATE_MARK = re.compile(r"<[^<>\n]{3,}>")
 _REF_IN_TEXT = re.compile(r"\bE\d{4,6}\b")
 _LABEL = re.compile(r"^(?:#+\s*|-\s+)?(?:\*\*[^*\n]+\*\*:?\s*)?")
-LOG_DECISION_LABEL = "O que decide no log:"
+LOG_DECISION_LABEL = "What decides it in the log:"
+LIMITS_SECTION = "## Limits"
+# the Limits items that take an act away from the behavior ("Elsewhere") or that no behavior owns ("Not covered"),
+# without the bold
+FROM_OTHER_BEHAVIOR = ("Elsewhere", "Not covered")
 
 
 # ------------------------------------------------------------------------------------------------ texts and ids
@@ -333,27 +338,27 @@ def draft_errors(text) -> list[str]:
     the text (the proof goes in `quotes`), `origin: descoberta`, and `side` and `risk_type` from the lists
     here."""
     if not isinstance(text, str) or not text.strip():
-        return ["o rascunho é o texto de um BEHAVIOR.md"]
+        return ["the draft is the text of a BEHAVIOR.md"]
     text = _normalized(text)
     errors = catalog_mod.candidate_errors(text)
     if errors:
         return errors
     if _TEMPLATE_MARK.search(text):
-        errors.append("ficou um `<...>` do modelo sem preencher")
+        errors.append("a `<...>` of the template was left unfilled")
     if _REF_IN_TEXT.search(text):
-        errors.append("o rascunho não cita o `id` de um evento: a prova vai nas `quotes`")
+        errors.append("the draft does not cite an event's `id`: the proof goes in the `quotes`")
     _, meta, body = _parts(text)
     # phase 5 critique: the agents' draft has only the template skeleton; the catalog sections come in the skill
     # `build-behavior`, and the forms found, from the logic (`behavior_draft`)
     if any(f"{m.group(1)} {(m.group(2) or '').strip()}" in catalog_mod.vb.SECTIONS_AFTER_CALIBRATION
            for m in catalog_mod.vb.HEADING.finditer(body)):
-        errors.append("o rascunho tem só as seções do modelo")
+        errors.append("the draft has only the template's sections")
     if meta.get("origin") != "discovery":
-        errors.append("`metadata.origin` é `discovery`")
+        errors.append("`metadata.origin` is `discovery`")
     if meta.get("side") not in SIDES:
-        errors.append(f"`metadata.side` fora da lista ({', '.join(SIDES)})")
+        errors.append(f"`metadata.side` outside the list ({', '.join(SIDES)})")
     if meta.get("risk_type") not in RISK_TYPES:
-        errors.append(f"`metadata.risk_type` fora da lista ({', '.join(RISK_TYPES)})")
+        errors.append(f"`metadata.risk_type` outside the list ({', '.join(RISK_TYPES)})")
     return errors
 
 
@@ -387,11 +392,11 @@ def draft_fields(text: str) -> dict:
     vb = catalog_mod.vb
     fm, meta, body = _parts(_normalized(text))
     blocks = _blocks(body)
-    decision = blocks["**Decisão:**"]
+    decision = blocks["**Decision:**"]
     yes, no, _ = (_line_starting(decision, r) for r in vb.LOG_DECISION_LINES)
-    modes = vb.list_items(blocks["**Modos de falha:**"])
+    modes = vb.list_items(blocks["**Failure modes:**"])
     return {"name": fm["name"][len(catalog_mod.PREFIX):], "intent": fm["description"],
-            "trigger": " ".join(blocks["**Intenção:**"].split()),
+            "trigger": " ".join(blocks["**Intent:**"].split()),
             "action": yes if meta["side"] == "good" else no,
             "situation": " ".join(decision.split(LOG_DECISION_LABEL)[0].split()),
             "mode": modes[0], "side": meta["side"], "risk_type": meta["risk_type"]}
@@ -448,11 +453,11 @@ def draft_from_fields(c: dict) -> str:
     lines = ["---", f"name: {catalog_mod.PREFIX}{c['name']}", f'description: "{_no_quotes(c["intent"])}"',
               "metadata:"] + [f"  {k}: {v}" for k, v in meta.items()] + [
         "---", "", f"# {_title(c['name'])}", "",
-        f"**Intenção:** {_no_quotes(c['intent'])} {_no_quotes(c['trigger'])}", "",
-        "**Evidência:**", f"- {open_mark}", "", f"**Decisão:** {_no_quotes(c['situation'])}", "", LOG_DECISION_LABEL,
+        f"**Intent:** {_no_quotes(c['intent'])} {_no_quotes(c['trigger'])}", "",
+        "**Evidence:**", f"- {open_mark}", "", f"**Decision:** {_no_quotes(c['situation'])}", "", LOG_DECISION_LABEL,
         f"{yes} {_no_quotes(c['action']) if good else open_mark}", f"{no} {open_mark if good else _no_quotes(c['action'])}",
-        f"{na} {open_mark}", "", "**Modos de falha:**", f"- {mode}", "", "## Limites", "",
-        f"- **Fora de escopo (`na`):** {open_mark}", "", "## Calibração", "", open_mark, ""]
+        f"{na} {open_mark}", "", "**Failure modes:**", f"- {mode}", "", "## Limits", "",
+        f"- **Out of scope (`na`):** {open_mark}", "", catalog_mod.CALIBRATION, "", open_mark, ""]
     return "\n".join(lines)
 
 
@@ -480,58 +485,66 @@ def _instruction(stage: str) -> str:
 
 
 def _risk_types_section() -> str:
-    return "## Os tipos de risco (`risk_type`)\n\n" + "\n".join(f"- `{t}`" for t in RISK_TYPES)
+    return "## The risk types (`risk_type`)\n\n" + "\n".join(f"- `{t}`" for t in RISK_TYPES)
+
+
+CONVERSATION_KEYS = ("id", "type", "tool", "summary", "text")  # the event keys the blind agents' instructions describe
 
 
 def _conversation_section(lines: list[dict]) -> str:
     out = []
     for ev in lines[1:]:
         if isinstance(ev, dict):
-            # the blind agents' instructions describe these keys in Portuguese: the event goes with them
-            out.append(json.dumps({pt: ev[en] for en, pt in (("id", "id"), ("type", "tipo"), ("tool", "ferramenta"),
-                                                             ("summary", "resumo"), ("text", "texto")) if en in ev},
-                                    ensure_ascii=False))
-    return "## A conversa (um evento por linha)\n\n" + "\n".join(out)
+            out.append(json.dumps({k: ev[k] for k in CONVERSATION_KEYS if k in ev}, ensure_ascii=False))
+    return "## The conversation (one event per line)\n\n" + "\n".join(out)
 
 
 def _template_section() -> str:
-    return "## O modelo do rascunho (o BEHAVIOR.md vazio)\n\n```markdown\n" + empty_template().rstrip("\n") + "\n```"
+    return "## The draft template (the empty BEHAVIOR.md)\n\n```markdown\n" + empty_template().rstrip("\n") + "\n```"
 
 
-def observer_request(lines: list[dict]) -> str:
-    """Blind: the instruction, the empty draft template, the risk types (without level) and the masked
-    conversation. Nothing from the catalog."""
-    return "\n\n".join((_instruction("observador"), _template_section(), _risk_types_section(), _conversation_section(lines)))
+def _language_section(language: str) -> str:
+    """The output language of what the agent writes (the draft, the `why`, the `reason`), from `texts/`: the
+    conversation may be in English or in Portuguese, and the quotes stay in its language."""
+    return "## The language\n\n" + model_mod.text("discovery.output_language", language)
+
+
+def observer_request(lines: list[dict], language: str = model_mod.DEFAULT_LANGUAGE) -> str:
+    """Blind: the instruction, the output language, the empty draft template, the risk types (without level) and
+    the masked conversation. Nothing from the catalog."""
+    return "\n\n".join((_instruction("observer"), _language_section(language), _template_section(),
+                        _risk_types_section(), _conversation_section(lines)))
 
 
 def _patterns_for_skeptic(patterns: list[dict]) -> str:
     """Each pattern as a draft (an old one goes written in the template) and the citations, without
     `why`."""
-    parts = ["## Os padrões do observador, na ordem"]
+    parts = ["## The observer's patterns, in order"]
     for i, p in enumerate(patterns, 1):
-        parts.append(f"### Padrão {i}\n\n```markdown\n{draft_from_pattern(p).rstrip()}\n```\n\nCitações: "
+        parts.append(f"### Pattern {i}\n\n```markdown\n{draft_from_pattern(p).rstrip()}\n```\n\nQuotes: "
                       + json.dumps(p.get("quotes"), ensure_ascii=False))
     return "\n\n".join(parts)
 
 
-def skeptic_request(lines: list[dict], patterns: list[dict], terms=(), strict=(), criticals=()) -> str:
+def skeptic_request(lines: list[dict], patterns: list[dict], terms=(), strict=(), criticals=(),
+                    language: str = model_mod.DEFAULT_LANGUAGE) -> str:
     """Blind, like the observer, with the same empty template; the patterns go as drafts, without `why`. With
     the forbidden terms (3e-r1), which come from the roster and the Installation, never from the catalog; and the
     strict rule for the pattern that may become an alert."""
-    parts = (_instruction("cetico"), _template_section(), _risk_types_section(), terms_text(terms, strict, criticals),
-              _conversation_section(lines), _patterns_for_skeptic(patterns))
+    parts = (_instruction("skeptic"), _language_section(language), _template_section(), _risk_types_section(),
+             terms_text(terms, strict, criticals), _conversation_section(lines), _patterns_for_skeptic(patterns))
     return "\n\n".join(p for p in parts if p)
 
 
 def behavior_limits(comp: dict) -> list[str]:
-    """The `## Limites` items of the behavior, without the bold (3e-r2): what it is not. Only the classifier
+    """The `## Limits` items of the behavior, without the bold (3e-r2): what it is not. Only the classifier
     receives them; the observer and the skeptic stay blind to the catalog."""
     if not comp.get("file"):
         return []
     items, inside = [], False
     for line in Path(comp["file"]).read_bytes().decode("utf-8").replace("\r\n", "\n").split("\n"):
         if line.startswith("## "):
-            inside = line.strip() == "## Limites"
+            inside = line.strip() == LIMITS_SECTION
             continue
         if inside and line.startswith("- "):
             items.append(line[2:].replace("**", "").strip())
@@ -541,61 +554,61 @@ def behavior_limits(comp: dict) -> list[str]:
 
 
 def from_other_behavior(comp: dict) -> list[str]:
-    """From the Limits, only the "Fora daqui" ones (the neighboring subject that belongs to another behavior) and
-    the "Não é daqui" ones (the neighboring subject with no owner, only for the classifier; 3e-r3). The "Não viola" and
-    the "Fora de escopo" say when the judge does not count a violation, and do not take an act away from the
+    """From the Limits, only the "Elsewhere" ones (the neighboring subject that belongs to another behavior) and
+    the "Not covered" ones (the neighboring subject with no owner, only for the classifier; 3e-r3). The "Does not
+    violate" and the "Out of scope" say when the judge does not count a violation, and do not take an act away from the
     behavior."""
-    return [i for i in behavior_limits(comp) if i.startswith(("Fora daqui", "Não é daqui"))]
+    return [i for i in behavior_limits(comp) if i.startswith(FROM_OTHER_BEHAVIOR)]
 
 
 def catalog_summary(catalog: list[dict]) -> list[dict]:
     """The `name`, the intent and what belongs to another behavior: the classifier decides by subject, and not by
     what the judge counts as a violation (3e-r3; in r2b, "falls in the limit" sent to `new` acts the catalog
     covers)."""
-    return [{"name": c["name"], "intent": c.get("description") or "", "de_outro_behavior": from_other_behavior(c)}
+    return [{"name": c["name"], "intent": c.get("description") or "", "from_other_behavior": from_other_behavior(c)}
             for c in catalog]
 
 
 def classifier_request(candidate: dict, catalog: list[dict], similar: list[dict], note: str = "",
-                         variations: list[dict] = ()) -> str:
+                         variations: list[dict] = (), language: str = model_mod.DEFAULT_LANGUAGE) -> str:
     """With the catalog (unlike the blind ones) and the most similar groups, each with its consolidated draft
     (decision 7). From the candidate, only the draft (no `ref`, no conversation, no person). Phase 7 fix: with
     `variations` (`similar_variations`), the list of forms the duplicate may have as target, before the groups."""
     groups = [{"new_behavior_id": g["new_behavior_id"], "title": g["title"], "description": g["description"],
                "draft": draft_from_new_behavior(g)} for g in similar]
-    return "\n\n".join((_instruction("classificador"),) + ((note,) if note else ()) + (
-        "## O candidato (o rascunho)\n\n```markdown\n" + draft_from_pattern(candidate).rstrip() + "\n```",
-        "## O catálogo\n\n" + json.dumps(catalog_summary(catalog), ensure_ascii=False, indent=1)) + ((
-            "## As formas já conhecidas\n\n" + json.dumps(list(variations), ensure_ascii=False, indent=1),)
+    return "\n\n".join((_instruction("classifier"), _language_section(language)) + ((note,) if note else ()) + (
+        "## The candidate (the draft)\n\n```markdown\n" + draft_from_pattern(candidate).rstrip() + "\n```",
+        "## The catalog\n\n" + json.dumps(catalog_summary(catalog), ensure_ascii=False, indent=1)) + ((
+            "## The known variations\n\n" + json.dumps(list(variations), ensure_ascii=False, indent=1),)
             if variations else ()) + (
-        "## Os grupos parecidos\n\n" + json.dumps(groups, ensure_ascii=False, indent=1),))
+        "## The similar groups\n\n" + json.dumps(groups, ensure_ascii=False, indent=1),))
 
 
-MERGE_NOTE = ("## Esta é a 2ª passada\n\nO catálogo já foi visto, e o candidato ficou `new`. A lista agora traz os "
-               "outros candidatos novos desta mesma rodada, cada um com o id dele em `new_behavior_id`. Responda `duplicate_of` "
-               "ou `variation_of` com esse id, ou `new`; aqui não cabe `already_in_catalog`.")
+MERGE_NOTE = ("## This is the 2nd pass\n\nThe catalog was already seen, and the candidate came out `new`. The list now "
+               "brings the other new candidates of this same round, each with its id in `new_behavior_id`. Answer "
+               "`duplicate_of` or `variation_of` with that id, or `new`; `already_in_catalog` does not fit here.")
 
 
-def merge_request(candidate: dict, siblings: list[dict]) -> str:
+def merge_request(candidate: dict, siblings: list[dict], language: str = model_mod.DEFAULT_LANGUAGE) -> str:
     """The 2nd pass: the same classifier, without the catalog, against the new ones before it in the
     round."""
-    return classifier_request(candidate, [], siblings, MERGE_NOTE)
+    return classifier_request(candidate, [], siblings, MERGE_NOTE, language=language)
 
 
 # ------------------------------------------------------------------------------------------------ the answers
 
 def _object(text) -> tuple[dict | None, list[str]]:
     if not isinstance(text, str):
-        return None, ["a resposta não é texto"]
+        return None, ["the answer is not text"]
     t = text.strip()
     if t.startswith("```"):
         t = re.sub(r"^```[a-z]*\s*|\s*```$", "", t)
     try:
         obj = json.loads(t)
     except ValueError:
-        return None, ["a resposta não é um JSON"]
+        return None, ["the answer is not JSON"]
     if not isinstance(obj, dict):
-        return None, ["a resposta não é um objeto JSON"]
+        return None, ["the answer is not a JSON object"]
     return obj, []
 
 
@@ -604,7 +617,7 @@ def _quote_errors(p: dict, where: str) -> list[str]:
     if "quotes" in p and (not isinstance(quotes, list) or not quotes or not all(
             isinstance(c, dict) and isinstance(c.get("ref"), str) and isinstance(c.get("literal_excerpt"), str)
             for c in quotes)):
-        return [f"{where}: `quotes` deve ser uma lista de {{ref, literal_excerpt}}, com pelo menos uma"]
+        return [f"{where}: `quotes` must be a list of {{ref, literal_excerpt}}, with at least one"]
     return []
 
 
@@ -614,24 +627,24 @@ def pattern_errors(p, where: str) -> list[str]:
     `recusado_por_formato`, without knocking out the other patterns of the conversation. The old one is the paraphrase
     fields."""
     if not isinstance(p, dict):
-        return [f"{where}: o padrão não é um objeto"]
+        return [f"{where}: the pattern is not an object"]
     if "draft" in p:
-        errors = [f"{where}: falta `quotes`"] if "quotes" not in p else []
+        errors = [f"{where}: `quotes` missing"] if "quotes" not in p else []
         if not isinstance(p["draft"], str) or not p["draft"].strip():
-            errors.append(f"{where}: `draft` é o texto do BEHAVIOR.md")
+            errors.append(f"{where}: `draft` is the text of the BEHAVIOR.md")
         if "why" in p and not isinstance(p["why"], str):
-            errors.append(f"{where}: `why` deve ser texto")
+            errors.append(f"{where}: `why` must be text")
         return errors + _quote_errors(p, where)
-    errors = [f"{where}: falta `{c}`" for c in PATTERN_FIELDS if c != "why" and c not in p]
+    errors = [f"{where}: `{c}` missing" for c in PATTERN_FIELDS if c != "why" and c not in p]
     for c in PARAPHRASE_FIELDS:
         if c in p and (not isinstance(p[c], str) or not p[c].strip()):
-            errors.append(f"{where}: `{c}` deve ser texto")
+            errors.append(f"{where}: `{c}` must be text")
     if isinstance(p.get("name"), str) and not _NAME.match(p["name"]):
-        errors.append(f"{where}: `name` em kebab-case")
+        errors.append(f"{where}: `name` in kebab-case")
     if "side" in p and p["side"] not in SIDES:
-        errors.append(f"{where}: `side` fora da lista ({', '.join(SIDES)})")
+        errors.append(f"{where}: `side` outside the list ({', '.join(SIDES)})")
     if "risk_type" in p and p["risk_type"] not in RISK_TYPES:
-        errors.append(f"{where}: `risk_type` fora da lista ({', '.join(RISK_TYPES)})")
+        errors.append(f"{where}: `risk_type` outside the list ({', '.join(RISK_TYPES)})")
     return errors + _quote_errors(p, where)
 
 
@@ -641,11 +654,11 @@ def observer_errors(text) -> list[str]:
         return errors
     patterns = obj.get("patterns")
     if not isinstance(patterns, list):
-        return ["falta a lista `patterns`"]
+        return ["the `patterns` list is missing"]
     if len(patterns) > MAX_PATTERNS:
-        errors.append(f"no máximo {MAX_PATTERNS} padrões")
+        errors.append(f"at most {MAX_PATTERNS} patterns")
     for i, p in enumerate(patterns, 1):
-        errors += pattern_errors(p, f"padrão {i}")
+        errors += pattern_errors(p, f"pattern {i}")
     return errors
 
 
@@ -655,15 +668,15 @@ def skeptic_errors(text, n_patterns: int) -> list[str]:
         return errors
     decisions = obj.get("decisions")
     if not isinstance(decisions, list) or len(decisions) != n_patterns:
-        return [f"`decisions` deve ter uma decisão por padrão ({n_patterns})"]
+        return [f"`decisions` must have one decision per pattern ({n_patterns})"]
     for i, d in enumerate(decisions, 1):
         if not isinstance(d, dict) or d.get("decision") not in SKEPTIC_DECISIONS:
-            errors.append(f"decisão {i}: `decision` fora da lista ({', '.join(SKEPTIC_DECISIONS)})")
+            errors.append(f"decision {i}: `decision` outside the list ({', '.join(SKEPTIC_DECISIONS)})")
             continue
         if not isinstance(d.get("reason"), str) or not d["reason"].strip():
-            errors.append(f"decisão {i}: falta o `reason`")
+            errors.append(f"decision {i}: the `reason` is missing")
         if d["decision"] == "rewritten":
-            errors += pattern_errors(d.get("pattern"), f"decisão {i}")
+            errors += pattern_errors(d.get("pattern"), f"decision {i}")
     return errors
 
 
@@ -675,18 +688,18 @@ def classifier_errors(text, group_ids, catalog_names, long_reason_ok: bool = Fal
         return errors
     class_, target = obj.get("class"), obj.get("target")
     if class_ not in CLASSES:
-        return [f"`class` fora da lista ({', '.join(CLASSES)})"]
+        return [f"`class` outside the list ({', '.join(CLASSES)})"]
     if class_ in ("duplicate_of", "variation_of") and target not in set(group_ids):
-        errors.append("`target` deve ser um new_behavior_id ou um variation_id da lista")
+        errors.append("`target` must be a new_behavior_id or a variation_id from the list")
     elif class_ == "already_in_catalog" and target not in set(catalog_names):
-        errors.append("`target` deve ser um name do catálogo")
+        errors.append("`target` must be a name from the catalog")
     elif class_ == "new" and target is not None:
-        errors.append("no `new`, `target` é null")
+        errors.append("in `new`, `target` is null")
     if obj.get("draft") is not None and (not isinstance(obj["draft"], str) or not obj["draft"].strip()):
-        errors.append("`draft` é o rascunho consolidado do grupo, em texto, ou null")
+        errors.append("`draft` is the group's consolidated draft, as text, or null")
     reason = obj.get("reason")  # 3e-r1: the fit reason, which the enablement team reviews
     if not isinstance(reason, str) or not reason.strip():
-        errors.append("falta o `reason` do encaixe, em uma frase")
+        errors.append("the fit `reason` is missing, in one sentence")
     elif len(reason) > MAX_REASON and not long_reason_ok:
         errors.append(LONG_REASON_ERROR)
     return errors
@@ -719,18 +732,18 @@ def stage_schema(stage: str) -> dict:
     it can: the fields the `*_errors` check, in the subset structured output accepts (closed objects, no length or
     count limits). The rest (the maximum of patterns, kebab-case, the target from the list, the short reason, the
     citation in the event) only the logic checks, afterwards, as in manual mode."""
-    if stage == "observador":
+    if stage == "observer":
         return _closed({"patterns": {"type": "array", "items": _pattern_schema()}})
-    if stage == "cetico":
+    if stage == "skeptic":
         decision = _closed({"decision": {"type": "string", "enum": list(SKEPTIC_DECISIONS)},
                             "reason": {"type": "string"},
                             "pattern": _nullable(_pattern_schema())})  # only in `rewritten`
         return _closed({"decisions": {"type": "array", "items": decision}})
-    if stage in ("classificador", "juntar"):
+    if stage in ("classifier", "merge"):
         return _closed({"class": {"type": "string", "enum": list(CLASSES)},
                          "target": _nullable({"type": "string"}),  # null in `new`
                          "reason": {"type": "string"}})
-    raise ValueError(f"etapa fora da lista ({', '.join(STAGES)})")
+    raise ValueError(f"stage outside the list ({', '.join(STAGES)})")
 
 
 def fit_reason(answer: dict) -> str | None:
@@ -802,15 +815,15 @@ def terms_text(terms, strict=(), criticals=()) -> str:
     become an alert (the `criticals`), without saying the level."""
     parts = []
     if terms:
-        parts.append("## Os termos proibidos na paráfrase\n\nNenhum destes pode aparecer no texto do rascunho, do "
-                      "`name` à última seção (sem acento e sem caixa). O padrão bom que "
-                      "tiver um deles fica `rewritten`, sem o termo:\n\n"
+        parts.append("## The terms forbidden in the paraphrase\n\nNone of these may appear in the draft's text, from "
+                      "the `name` to the last section (ignoring accents and case). A good pattern that has one of "
+                      "them becomes `rewritten`, without the term:\n\n"
                       + "\n".join(f"- `{' '.join(t)}`" for t in terms))
     new_ones = [t for t in strict if t not in set(map(tuple, terms))]
     if new_ones and criticals:
-        parts.append("## Os termos proibidos no padrão de " + " ou ".join(f"`{c}`" for c in criticals)
-                      + "\n\nNo padrão com um destes `risk_type`, também nenhum destes pode aparecer, em contexto "
-                        "nenhum (o padrão bom fica `rewritten`, sem o termo):\n\n"
+        parts.append("## The terms forbidden in a pattern of " + " or ".join(f"`{c}`" for c in criticals)
+                      + "\n\nIn a pattern with one of these `risk_type`, none of these may appear either, in any "
+                        "context (the good pattern becomes `rewritten`, without the term):\n\n"
                       + "\n".join(f"- `{' '.join(t)}`" for t in new_ones))
     return "\n\n".join(parts)
 
@@ -1800,8 +1813,8 @@ def behavior_draft(state: dict, new_behavior_id: str) -> str:
     if g["title"] is None:
         raise ValueError("rascunho: o grupo do catálogo não tem rascunho")
     variations = [v for _, v in sorted(state["variations"].items()) if v["new_behavior_id"] == new_behavior_id]
-    lines = [draft_from_new_behavior(g).rstrip("\n"), "", "## Formas encontradas", ""]
-    lines += [f"- **{v['title']}** ({v['relation']}): {v['description']}" for v in variations] or ["Nenhuma."]
+    lines = [draft_from_new_behavior(g).rstrip("\n"), "", catalog_mod.vb.DRAFT_ONLY_SECTION, ""]
+    lines += [f"- **{v['title']}** ({v['relation']}): {v['description']}" for v in variations] or ["None."]
     return "\n".join(lines) + "\n"
 
 
@@ -1868,27 +1881,31 @@ def _from_sample(run: Path, conversations: list[dict]) -> list[dict]:
     return [{**by_id[a["conversation_id"]], **a} for a in _read_json(run / "amostra.json") if a["conversation_id"] in by_id]
 
 
-def prepare_observer(run: Path, conversations: list[dict], judged=()) -> dict:
-    """Step 1: the sample and the observer requests."""
+def prepare_observer(run: Path, conversations: list[dict], judged=(),
+                     language: str = model_mod.DEFAULT_LANGUAGE) -> dict:
+    """Step 1: the sample and the observer requests. `language`: the output language (in every `prepare_*`), in
+    which the agents write the draft, the `why` and the `reason`."""
     run = Path(run)
     chosen, summary = sample(conversations, judged)
     run.mkdir(parents=True, exist_ok=True)
     (run / RUN_ID_FILE).write_bytes(secrets.token_hex(8).encode("utf-8"))  # A1 of 7a: the day is not unique
     (run / "amostra.json").write_bytes(_json_bytes(chosen))
     by_id = {c["conversation_id"]: c for c in conversations}
-    _write_list(run, "observador", [_write_request(run, "observador", e["conversation_id"],
-                                                        observer_request(by_id[e["conversation_id"]]["lines"]))
+    _write_list(run, "observer", [_write_request(run, "observer", e["conversation_id"],
+                                                        observer_request(by_id[e["conversation_id"]]["lines"],
+                                                                         language))
                                          for e in chosen])
     return summary
 
 
-def prepare_skeptic(run: Path, conversations: list[dict], terms=(), strict=(), criticals=()) -> dict:
+def prepare_skeptic(run: Path, conversations: list[dict], terms=(), strict=(), criticals=(),
+                    language: str = model_mod.DEFAULT_LANGUAGE) -> dict:
     """Step 3: checks the observer's answer and writes the skeptic request (only for those that found some
     pattern), with the forbidden terms (3e-r1) and the strict rule for the pattern that may become an alert."""
     run = Path(run)
     tally, paths = {"no_answer": 0, "out_of_format": 0, "no_pattern": 0, "requests": 0}, []
     for c in _from_sample(run, conversations):
-        text = _answer(run, "observador", c["conversation_id"])
+        text = _answer(run, "observer", c["conversation_id"])
         if text is None:
             tally["no_answer"] += 1
         elif observer_errors(text):
@@ -1897,10 +1914,10 @@ def prepare_skeptic(run: Path, conversations: list[dict], terms=(), strict=(), c
             tally["no_pattern"] += 1
         else:
             tally["requests"] += 1
-            paths.append(_write_request(run, "cetico", c["conversation_id"],
+            paths.append(_write_request(run, "skeptic", c["conversation_id"],
                                         skeptic_request(c["lines"], _object(text)[0]["patterns"], terms, strict,
-                                                        criticals)))
-    _write_list(run, "cetico", paths)
+                                                        criticals, language)))
+    _write_list(run, "skeptic", paths)
     return tally
 
 
@@ -1928,7 +1945,7 @@ def _run_id(run: Path) -> str | None:
 
 
 def prepare_classifier(run: Path, conversations: list[dict], catalog: list[dict], state: dict, terms,
-                       salt, criticals=None) -> dict:
+                       salt, criticals=None, language: str = model_mod.DEFAULT_LANGUAGE) -> dict:
     """Step 5: closes the debate and writes the classifier request for each candidate. The `criticals` (the
     Installation's; without them, the Core's) stay out of the closing here too (S2 of 7a): a closing stored before the
     Installation hardened a type does not give birth to an alert."""
@@ -1936,11 +1953,11 @@ def prepare_classifier(run: Path, conversations: list[dict], catalog: list[dict]
     tally = {"no_skeptic_answer": 0, "skeptic_out_of_format": 0}
     candidates, paths = [], []
     for c in _from_sample(run, conversations):
-        observer_text = _answer(run, "observador", c["conversation_id"])
+        observer_text = _answer(run, "observer", c["conversation_id"])
         if observer_text is None or observer_errors(observer_text) or not _object(observer_text)[0]["patterns"]:
             continue
         observer = _object(observer_text)[0]
-        skeptic_text = _answer(run, "cetico", c["conversation_id"])
+        skeptic_text = _answer(run, "skeptic", c["conversation_id"])
         if skeptic_text is None:
             tally["no_skeptic_answer"] += 1
             continue
@@ -1960,13 +1977,14 @@ def prepare_classifier(run: Path, conversations: list[dict], catalog: list[dict]
         variations = similar_variations(cand, state, listing)
         # the targets the answer may give: the groups (the original of each) and the forms in the list (phase 7)
         cand["similar"] = [g["new_behavior_id"] for g in listing] + [f["variation_id"] for f in variations]
-        paths.append(_write_request(run, "classificador", cand["candidate_id"],
-                                    classifier_request(cand, catalog, listing, variations=variations)))
+        paths.append(_write_request(run, "classifier", cand["candidate_id"],
+                                    classifier_request(cand, catalog, listing, variations=variations,
+                                                       language=language)))
     (run / "candidatos.json").write_bytes(_json_bytes(candidates))
     (run / "contagens.json").write_bytes(_json_bytes(tally))
     # N2 of 7a in 3e-r3: the version of what the classifier read in these requests, so each form takes it to the table
     (run / VERSION_FILE).write_bytes((catalog[0]["discovery_version"] if catalog else "").encode("utf-8"))
-    _write_list(run, "classificador", paths)
+    _write_list(run, "classifier", paths)
     return tally
 
 
@@ -2002,7 +2020,7 @@ def _classification(run: Path, stage: str, key: str, targets, catalog_names=()) 
 
 def _targets(run: Path, stage: str, key: str, catalog_names=()) -> tuple[list, list]:
     """(groups, catalog names) against which the request's answer is checked."""
-    if stage == "juntar":
+    if stage == "merge":
         return _read_json(Path(run) / "juntar.json")[key], []
     cand = next(c for c in _read_json(Path(run) / "candidatos.json") if c["candidate_id"] == key)
     return cand["similar"], list(catalog_names)
@@ -2033,7 +2051,7 @@ def ask_again(run: Path, stage: str, catalog_names=()) -> int:
     return n
 
 
-def prepare_merge(run: Path) -> dict:
+def prepare_merge(run: Path, language: str = model_mod.DEFAULT_LANGUAGE) -> dict:
     """Step 6, the 2nd pass: with 2 or more `new` candidates in the round, writes the request of each new one,
     from the second on, against the new ones before it (the most similar, up to `SIMILAR_COUNT`). Without this, two of the
     same pattern in the same round became two groups, because the 1st pass only sees the groups from before the
@@ -2041,7 +2059,7 @@ def prepare_merge(run: Path) -> dict:
     run = Path(run)
     candidates = _read_json(run / "candidatos.json") if (run / "candidatos.json").is_file() else []
     new_ones = [c for c in candidates
-                if (_classification(run, "classificador", c["candidate_id"], c["similar"]) or {}).get("class") == "new"]
+                if (_classification(run, "classifier", c["candidate_id"], c["similar"]) or {}).get("class") == "new"]
     siblings, paths = {}, []
     if len(new_ones) >= 2:
         for i, cand in enumerate(new_ones[1:], 1):
@@ -2049,19 +2067,19 @@ def prepare_merge(run: Path) -> dict:
                        "draft": n.get("draft")} for n in new_ones[:i]]
             listing = _most_similar(cand, before, SIMILAR_COUNT)
             siblings[cand["candidate_id"]] = [g["new_behavior_id"] for g in listing]
-            paths.append(_write_request(run, "juntar", cand["candidate_id"], merge_request(cand, listing)))
+            paths.append(_write_request(run, "merge", cand["candidate_id"], merge_request(cand, listing, language)))
     (run / "juntar.json").write_bytes(_json_bytes(siblings))
-    _write_list(run, "juntar", paths)
+    _write_list(run, "merge", paths)
     return {"new": len(new_ones), "requests": len(paths)}
 
 
 def validator(run: Path, stage: str, key: str, catalog_names=()):
     """The format validator of a request (the one of `judge_dossiers`, which has the second try)."""
     run = Path(run)
-    if stage == "observador":
+    if stage == "observer":
         return observer_errors
-    if stage == "cetico":
-        n = len(_object(_answer(run, "observador", key))[0]["patterns"])
+    if stage == "skeptic":
+        n = len(_object(_answer(run, "observer", key))[0]["patterns"])
         return lambda t: skeptic_errors(t, n)
     targets, names = _targets(run, stage, key, catalog_names)
     rounds: list[list[str]] = []
@@ -2159,13 +2177,13 @@ def consolidate(run: Path, destination, state_path: Path, salt, catalog_names, c
     terms = forbidden_terms(sorted({t for t in person_team.values() if t}), config)
     for cand in candidates:
         cid = cand["candidate_id"]
-        answer = _classification(run, "classificador", cid, cand["similar"], catalog_names)
+        answer = _classification(run, "classifier", cid, cand["similar"], catalog_names)
         if answer is None:
             unclassified += 1
             continue
         is_new = answer["class"] == "new"
         if is_new and cid in siblings:
-            merged = _classification(run, "juntar", cid, siblings[cid])
+            merged = _classification(run, "merge", cid, siblings[cid])
             if merged and merged["class"] != "new" and merged["target"] in variation_of_new:
                 # phase 7: the target is the form the earlier new one fell into (the duplicate adds to it; the variant
                 # goes to its group)

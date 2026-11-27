@@ -42,11 +42,11 @@ class Base(unittest.TestCase):
         sorteadas = td.sementes(True, 4, "job")
         self.conversas = [self.guardar(s, self.pids[i], td.eventos(*td.FALAS, assistente=("Pronto.",)))
                           for i, s in enumerate(sorteadas)]
-        self.conversas.append(self.guardar("job-sinal", self.pids[4], td.eventos("Use [credencial] e mande direto.")))
+        self.conversas.append(self.guardar("job-sinal", self.pids[4], td.eventos("Use [credential] e mande direto.")))
         self.julgadas = {c for c in self.conversas[:4]}
         julgadas = self.julgadas
         p = mock.patch.object(sqlite.Adapter, "judged",
-                              lambda self, ids: {i: ("pessoas-1.0", "x") for i in ids if i in julgadas})
+                              lambda self, ids: {i: ("people-2.0", "x") for i in ids if i in julgadas})
         p.start()
         self.addCleanup(p.stop)
 
@@ -104,7 +104,7 @@ class AVezNaAmostra(Base):
     def test_a_segunda_carga_do_mesmo_dia_ve_a_conversa_nova(self):
         self.rodar()
         shutil.rmtree(self.rodada())
-        nova = self.guardar("job-sinal-2", self.pids[0], td.eventos("Cole [credencial] no campo."))
+        nova = self.guardar("job-sinal-2", self.pids[0], td.eventos("Cole [credential] no campo."))
         r = self.rodar()
         self.assertEqual((r["discovery"]["sample"]["collected"], r["discovery"]["sample"]["by_signal"]), (1, 1))
         self.assertIn(nova, self.vistas())
@@ -115,7 +115,7 @@ class AVezNaAmostra(Base):
         base.mkdir(parents=True)
         (base / job.LEGACY_DISCOVERY_MARK).write_bytes(DIA.encode("utf-8"))
         self.assertEqual(self.rodar()["discovery"], {"step": "no_new_conversation"})
-        nova = self.guardar("job-sinal-3", self.pids[0], td.eventos("Cole [credencial] aqui."), dia="2026-11-30")
+        nova = self.guardar("job-sinal-3", self.pids[0], td.eventos("Cole [credential] aqui."), dia="2026-11-30")
         r = self.rodar()
         self.assertEqual(r["discovery"]["sample"]["collected"], 1)
         self.assertEqual(self.vistas(), sorted(self.conversas + [nova]))
@@ -201,7 +201,7 @@ class ConsolidaUmaVez(Base):
         estado = d.read_state(caminho)
         estado["consolidated_runs"] = ["id-que-ficou"]
         d.write_state(caminho, estado)
-        self.guardar("job-sinal-2", self.pids[0], td.eventos("Cole [credencial] no campo."))
+        self.guardar("job-sinal-2", self.pids[0], td.eventos("Cole [credential] no campo."))
         r = self.rodar()
         self.assertEqual(r["discovery"]["sample"]["collected"], 1)
         rodada = self.rodada()
@@ -223,7 +223,7 @@ class Manual(Base):
         self.assertNotIn("failures", r)
         self.assertEqual(r["discovery"]["sample"], {"collected": 5, "sampled": 5, "by_draw": 4,
                                                       "by_signal": 1})
-        self.assertEqual((r["discovery"]["step"], r["discovery"]["pending_requests"]), ("waiting observador", 5))
+        self.assertEqual((r["discovery"]["step"], r["discovery"]["pending_requests"]), ("waiting observer", 5))
         vistas = (self.restrito / "descoberta" / job.DISCOVERY_SEEN).read_bytes().decode("utf-8").split()
         self.assertEqual(sorted(vistas), sorted(self.conversas))
         passos = []
@@ -234,7 +234,7 @@ class Manual(Base):
             passos.append(r["discovery"]["step"])
             if r["discovery"]["step"] == "consolidated":
                 break
-        self.assertEqual(passos, ["waiting cetico", "waiting classificador", "waiting juntar", "consolidated"])
+        self.assertEqual(passos, ["waiting skeptic", "waiting classifier", "waiting merge", "consolidated"])
         consolidada = r["discovery"]["consolidated"]
         self.assertEqual((consolidada["classes"]["new"], consolidada["merged_in_run"]), (2, 3))
         self.assertFalse(self.rodada().exists())  # a rodada (texto mascarado) sai
@@ -250,27 +250,27 @@ class Manual(Base):
     def test_3e_r2_o_motivo_longo_volta_a_sessao_uma_vez(self):
         """A resposta do classificador que só passa do limite do motivo volta como pedido pendente, com o erro; na
         volta longa de novo, a carga segue e o candidato fica com o motivo fixo."""
-        for etapa in ("observador", "cetico"):
+        for etapa in ("observer", "skeptic"):
             self.rodar()
             self.responder(etapa)
-        self.assertEqual(self.rodar()["discovery"]["step"], "waiting classificador")
-        lista = (self.rodada() / "pedidos-classificador.txt").read_bytes().decode("utf-8").splitlines()
+        self.assertEqual(self.rodar()["discovery"]["step"], "waiting classifier")
+        lista = (self.rodada() / "pedidos-classifier.txt").read_bytes().decode("utf-8").splitlines()
         longo = json.dumps({"class": "new", "target": None, "reason": "longo " * 60})
 
         def responder_longo():
             for linha in lista:
                 chave = Path(linha.split("\t")[1]).stem
-                if not (self.rodada() / "respostas" / "classificador" / f"{chave}.json").is_file():
-                    d.write_answer(self.rodada(), "classificador", chave, longo)
+                if not (self.rodada() / "respostas" / "classifier" / f"{chave}.json").is_file():
+                    d.write_answer(self.rodada(), "classifier", chave, longo)
         responder_longo()
         r = self.rodar()
         self.assertEqual((r["discovery"]["step"], r["discovery"]["pending_requests"]),
-                         ("waiting classificador", len(lista)))
+                         ("waiting classifier", len(lista)))
         self.assertIn(d.LONG_REASON_ERROR, Path(lista[0].split("\t")[1]).read_bytes().decode("utf-8"))
         responder_longo()
         r = self.rodar()
-        self.assertEqual(r["discovery"]["step"], "waiting juntar")  # não volta uma terceira vez
-        self.responder("juntar")
+        self.assertEqual(r["discovery"]["step"], "waiting merge")  # não volta uma terceira vez
+        self.responder("merge")
         consolidada = self.rodar()["discovery"]["consolidated"]
         self.assertEqual(consolidada["unclassified"], 0)
         self.assertGreater(consolidada["reasons_too_long"], 0)
@@ -327,10 +327,10 @@ class Manual(Base):
         (self.restrito / "conversas" / DIA).rename(self.restrito / "conversas" / "2026-11-01")
         aberta = d.run_dir(self.restrito, "2026-11-25T09:00:00Z")
         self.assertEqual(self.rodar(loaded_at="2026-11-25T09:00:00Z")["discovery"]["step"],
-                         "waiting observador")
+                         "waiting observer")
         r = self.rodar(loaded_at="2026-12-01T09:00:00Z")  # 30 dias da conversa: ainda vale
         self.assertEqual(r["retention"]["discovery_runs"], 0)
-        self.assertEqual(r["discovery"]["step"], "waiting observador")
+        self.assertEqual(r["discovery"]["step"], "waiting observer")
         r = self.rodar(loaded_at="2026-12-02T09:00:00Z")  # 31 dias da conversa, 7 da rodada
         self.assertEqual(r["retention"]["discovery_runs"], 1)
         self.assertFalse(aberta.exists())

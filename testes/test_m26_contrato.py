@@ -159,14 +159,14 @@ def consolidado_minimo() -> list[dict]:
                 "surface": "code", "source_type": "ready_conversation",
                 "bep_context": "yes", "rung": 2, "events": 17, "triggered_dimensions": ["describe", "verify"],
                 "judged_at": "2026-10-05T18:00:00Z", "day": "2026-10-05", "catalog_version": "abc123def456",
-                "judge_version": "sintetico-1", "judges": 4, "status": "judged"}
+                "judge_version": "synthetic-1", "judges": 4, "status": "judged"}
     base = {"schema": "person-consolidated/1", "type": "occurrence", "conversation_id": cid, "person_id": pid,
             "dimension": "describe", "step": 2, "guided": True, "confirmed": True}
     return [conversa,
-            dict(base, behavior="pessoa-descreve-o-pedido", n=1, verdict="true", ref="E0006"),
-            dict(base, behavior="pessoa-orienta-a-correcao", n=1, verdict="false", ref="E0012",
-                 clause_id="modos-de-falha:1", guided=False),
-            dict(base, behavior="pessoa-confere-antes-de-usar", dimension="verify", n=1, verdict="na",
+            dict(base, behavior="person-describes-the-request", n=1, verdict="true", ref="E0006"),
+            dict(base, behavior="person-guides-the-fix", n=1, verdict="false", ref="E0012",
+                 clause_id="failure-modes:1", guided=False),
+            dict(base, behavior="person-checks-before-using", dimension="verify", n=1, verdict="na",
                  ref="E0015", na_reason="no_trigger")]
 
 
@@ -223,8 +223,8 @@ class Consolidado(unittest.TestCase):
 
     def test_os_formatos_aceitos(self):
         for campo, valor in (("consent_ref", "R2-2026-11-18"), ("consent_ref", "sintetico"), ("adapter", "file"),
-                             ("adapter", None), ("catalog_version", "0123456789ab"), ("judge_version", "pessoas-1.0"),
-                             ("judge_version", "sintetico-1")):
+                             ("adapter", None), ("catalog_version", "0123456789ab"), ("judge_version", "people-2.0"),
+                             ("judge_version", "synthetic-1")):
             with self.subTest(campo=campo, valor=valor):
                 linhas = consolidado_minimo()
                 linhas[0][campo] = valor

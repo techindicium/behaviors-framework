@@ -381,11 +381,11 @@ REF = re.compile(r"^E\d{4,6}$")
 CONSENT_REF = re.compile(r"^(?:[RT]\d{1,3}-\d{4}-\d{2}-\d{2}|sintetico)$")
 ADAPTERS = ("file", "synthetic", "telemetry")
 CATALOG_VERSION = re.compile(r"^[0-9a-f]{12}$")
-JUDGE_VERSION_PREFIXES = ("sintetico", "pessoas")
+JUDGE_VERSION_PREFIXES = ("synthetic", "people")
 JUDGE_VERSION = re.compile(rf"^(?:{'|'.join(JUDGE_VERSION_PREFIXES)})-\d{{1,3}}(?:\.\d{{1,3}}){{0,2}}$")
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DATETIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
-BEHAVIOR = re.compile(r"^pessoa-[a-z0-9]+(?:-[a-z0-9]+)*$")
+BEHAVIOR = re.compile(r"^person-[a-z0-9]+(?:-[a-z0-9]+)*$")
 CLAUSE_ID = re.compile(r"^[a-z][a-z0-9-]{0,40}:\d{1,2}$")  # the section and the failure mode number
 
 

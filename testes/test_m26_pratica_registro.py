@@ -56,7 +56,7 @@ def linha(projeto, conversa, behavior=None, n=1, veredito="true", **troca):
          "events": 40, "triggered_dimensions": [comp["dimension"]], "behavior": comp["name"],
          "dimension": comp["dimension"], "n": n, "verdict": veredito, "na_reason": "no_trigger" if veredito == "na"
          else None, "clause_id": None, "step": 2, "guided": True, "confirmed": True, "judged_by": "model",
-         "catalog_version": comp["catalog_version"], "judge_version": "pessoas-1.0", "judges": 1}
+         "catalog_version": comp["catalog_version"], "judge_version": "people-2.0", "judges": 1}
     l.update(troca)
     return l
 

@@ -193,7 +193,7 @@ class Job(tr.Base):
         rodada = self.rodada(em)
         for l in (rodada / f"pedidos-{etapa}.txt").read_bytes().decode("utf-8").splitlines():
             chave = Path(l.split("\t")[1]).stem
-            if etapa == "classificador":
+            if etapa == "classifier":
                 r = {"class": "new", "target": None, "reason": "Nenhum behavior cobre a conferência pedida."}
             else:
                 r = {"class": "duplicate_of", "target": json.loads((rodada / "juntar.json").read_bytes())[chave][0],
@@ -205,12 +205,12 @@ class Job(tr.Base):
         r = self.rodar()
         self.assertEqual(r["closing"], {"read": 3, "stored": 3, "rejected": 0, "reasons": {},
                                       "held_by_risk": 0})
-        self.assertEqual((r["discovery"]["step"], r["discovery"]["closing"]), ("waiting classificador", 3))
+        self.assertEqual((r["discovery"]["step"], r["discovery"]["closing"]), ("waiting classifier", 3))
         self.assertEqual(list((self.restrito / "fecho").glob("*/*/*.json")), [])  # foram para a rodada
         self.assertEqual(d.read_closing(self.rodada())[0]["arrived"], "2026-11-20")  # S3: o dia da conversa
-        self.responder("classificador")
-        self.assertEqual(self.rodar(loaded_at="2026-11-30T10:00:00Z")["discovery"]["step"], "waiting juntar")
-        self.responder("juntar")
+        self.responder("classifier")
+        self.assertEqual(self.rodar(loaded_at="2026-11-30T10:00:00Z")["discovery"]["step"], "waiting merge")
+        self.responder("merge")
         r = self.rodar(loaded_at="2026-11-30T11:00:00Z")
         cons = r["discovery"]["consolidated"]
         self.assertEqual((r["discovery"]["step"], cons["closing"]["candidates"], cons["published"]),

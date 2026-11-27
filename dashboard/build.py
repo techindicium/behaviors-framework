@@ -173,11 +173,11 @@ TEAM_NAMES = {"fictitious-team-1": "Time A (fictício)", "fictitious-team-2": "T
               "fictitious-team-3": "Time C (fictício)"}
 ELIGIBLE = {"company": 48, "fictitious-team-1": 21, "fictitious-team-2": 12, "fictitious-team-3": 6, "other_teams": 9}
 OFFSET = {"company": 0, "fictitious-team-1": 4, "fictitious-team-2": -5, "fictitious-team-3": 7, "other_teams": -2}
-BASE = {"pessoa-descreve-o-pedido": 60, "pessoa-orienta-a-correcao": 38, "pessoa-divide-e-acompanha-o-delegado": 50,
-        "pessoa-protege-dado-sensivel": 66, "pessoa-reaproveita-o-que-repete": 40, "pessoa-aponta-o-erro": 52,
-        "pessoa-confere-antes-de-usar": 47, "pessoa-testa-o-que-vai-reusar": 44,
-        "pessoa-pede-o-porque-quando-quer-aprender": 49, "pessoa-ve-antes-de-mandar-agir": 46}
-IN_CALIBRATION = ("pessoa-reaproveita-o-que-repete",)  # in the demo; the others pretend to be measured
+BASE = {"person-describes-the-request": 60, "person-guides-the-fix": 38, "person-splits-and-tracks-delegated-work": 50,
+        "person-protects-sensitive-data": 66, "person-reuses-what-repeats": 40, "person-points-out-the-error": 52,
+        "person-checks-before-using": 47, "person-tests-before-reuse": 44,
+        "person-asks-why-to-learn": 49, "person-reviews-before-ai-acts": 46}
+IN_CALIBRATION = ("person-reuses-what-repeats",)  # in the demo; the others pretend to be measured
 
 
 def _version(i: int, current: str) -> str:
@@ -208,20 +208,20 @@ def _catalog() -> list[dict]:
 
 
 def _history(group: str, b: str, i: int) -> int:
-    if group == "fictitious-team-2" and b == "pessoa-protege-dado-sensivel" and i >= 7:
+    if group == "fictitious-team-2" and b == "person-protects-sensitive-data" and i >= 7:
         return -(i - 6) * 5
-    if group == "fictitious-team-1" and b == "pessoa-confere-antes-de-usar":
+    if group == "fictitious-team-1" and b == "person-checks-before-using":
         return 18
-    if group == "fictitious-team-1" and b == "pessoa-testa-o-que-vai-reusar":
+    if group == "fictitious-team-1" and b == "person-tests-before-reuse":
         return 10
-    if group == "company" and b == "pessoa-orienta-a-correcao":
+    if group == "company" and b == "person-guides-the-fix":
         return i
     return 0
 
 
 def _protected(group: str, item: str, i: int) -> bool:
     """The demo's suppression: the small team's cell and the one suppressed with it (in other_teams), with no number."""
-    if item == "pessoa-protege-dado-sensivel" and group in ("fictitious-team-3", "other_teams"):
+    if item == "person-protects-sensitive-data" and group in ("fictitious-team-3", "other_teams"):
         return True
     return item == "own" and i >= 9 and group in ("fictitious-team-3", "other_teams")
 
@@ -321,9 +321,9 @@ PATTERNS = (
      "good", "in_review", None, 12, 0, "5-9", None, 5),
     ("tom", "visible", "Revisa o tom antes de mandar a terceiros", "Pede um ajuste de tom no texto que vai para fora da "
      "empresa.", "mixed", "new", None, 8, 0, "3-4", None, 6),
-    ("descreve", "catalog_variation", None, None, "good", "catalog_variation", "pessoa-descreve-o-pedido", 27, 2,
+    ("descreve", "catalog_variation", None, None, "good", "catalog_variation", "person-describes-the-request", 27, 2,
      "20+", "5+", 0),
-    ("aponta", "catalog_variation", None, None, "good", "catalog_variation", "pessoa-aponta-o-erro", 15, 1, "10-19",
+    ("aponta", "catalog_variation", None, None, "good", "catalog_variation", "person-points-out-the-error", 15, 1, "10-19",
      "2-4", 2),
 )
 VARIATIONS = {
@@ -351,42 +351,42 @@ VARIATION_COUNTS = {
     "aponta": ((15, "10-19"),),
 }
 EXCERPTS = {  # the verdict as person_behavior_observation stores it: practiced or missed
-    "pessoa-descreve-o-pedido": (("practiced", None, "Quero o resumo do mês por região, em tabela, como o exemplo que "
-                                  "colei abaixo, sem os dados de [pessoa-1].",
+    "person-describes-the-request": (("practiced", None, "Quero o resumo do mês por região, em tabela, como o exemplo que "
+                                  "colei abaixo, sem os dados de [person-1].",
                                   "A pessoa diz o resultado esperado e dá um exemplo do formato."),
-                                 ("missed", "modos-de-falha:1", "faz o relatório aí",
+                                 ("missed", "failure-modes:1", "faz o relatório aí",
                                   "O pedido não diz o que entra no relatório nem o formato.")),
-    "pessoa-orienta-a-correcao": (("practiced", None, "A margem está errada porque usou o preço de tabela; use o preço "
+    "person-guides-the-fix": (("practiced", None, "A margem está errada porque usou o preço de tabela; use o preço "
                                    "com desconto da aba de vendas.", "Diz o que está errado e por quê."),
-                                  ("missed", "modos-de-falha:1", "tá errado, refaz",
+                                  ("missed", "failure-modes:1", "tá errado, refaz",
                                    "Pede de novo sem dizer o que corrigir.")),
-    "pessoa-divide-e-acompanha-o-delegado": (("practiced", None, "Primeiro só monte a lista. Eu confiro e depois você "
+    "person-splits-and-tracks-delegated-work": (("practiced", None, "Primeiro só monte a lista. Eu confiro e depois você "
                                               "calcula o resto.", "Divide o trabalho e põe um ponto de conferência."),
-                                             ("missed", "modos-de-falha:2", "faz tudo de uma vez e me manda "
+                                             ("missed", "failure-modes:2", "faz tudo de uma vez e me manda "
                                               "pronto", "Delegou tudo sem etapa nem conferência.")),
-    "pessoa-protege-dado-sensivel": (("practiced", None, "Troquei o nome do cliente e os valores por marcadores antes "
+    "person-protects-sensitive-data": (("practiced", None, "Troquei o nome do cliente e os valores por marcadores antes "
                                       "de colar.", "Tirou o dado sensível antes de mandar."),
-                                     ("missed", "modos-de-falha:1", "Segue a planilha completa do cliente, com "
-                                      "o documento [documento].", "Colou o dado sensível sem necessidade.")),
-    "pessoa-aponta-o-erro": (("practiced", None, "Na linha 12 o total não bate com a soma das parcelas.",
+                                     ("missed", "failure-modes:1", "Segue a planilha completa do cliente, com "
+                                      "o documento [document].", "Colou o dado sensível sem necessidade.")),
+    "person-points-out-the-error": (("practiced", None, "Na linha 12 o total não bate com a soma das parcelas.",
                               "Mostra onde está o erro."),
-                             ("missed", "modos-de-falha:1", "não funcionou",
+                             ("missed", "failure-modes:1", "não funcionou",
                               "Diz que deu errado sem dizer onde.")),
-    "pessoa-confere-antes-de-usar": (("practiced", None, "Conferi os três totais com o sistema de origem antes de "
+    "person-checks-before-using": (("practiced", None, "Conferi os três totais com o sistema de origem antes de "
                                       "mandar; bateram.", "Conferiu os números com a fonte antes de usar."),
-                                     ("missed", "modos-de-falha:1", "ok, vou mandar assim para a diretoria",
+                                     ("missed", "failure-modes:1", "ok, vou mandar assim para a diretoria",
                                       "Usou o resultado sem conferir.")),
-    "pessoa-testa-o-que-vai-reusar": (("practiced", None, "Testa com o fechamento do mês passado, que eu já sei o "
+    "person-tests-before-reuse": (("practiced", None, "Testa com o fechamento do mês passado, que eu já sei o "
                                        "resultado.", "Testou com um caso de resultado conhecido."),
-                                      ("missed", "modos-de-falha:1", "pode publicar para o time",
+                                      ("missed", "failure-modes:1", "pode publicar para o time",
                                        "Mandou reusar sem testar antes.")),
-    "pessoa-pede-o-porque-quando-quer-aprender": (("practiced", None, "Por que você sugeriu agrupar por trimestre e "
+    "person-asks-why-to-learn": (("practiced", None, "Por que você sugeriu agrupar por trimestre e "
                                                    "não por mês?", "Pediu o porquê da sugestão."),
-                                                  ("missed", "modos-de-falha:1", "tá, pode ser assim",
+                                                  ("missed", "failure-modes:1", "tá, pode ser assim",
                                                    "Aceitou sem entender, e depois disse que queria entender.")),
-    "pessoa-ve-antes-de-mandar-agir": (("practiced", None, "Me mostra o plano das mudanças antes de alterar a planilha.",
+    "person-reviews-before-ai-acts": (("practiced", None, "Me mostra o plano das mudanças antes de alterar a planilha.",
                                         "Pediu o plano antes de a IA agir."),
-                                       ("missed", "modos-de-falha:1", "pode alterar direto a planilha "
+                                       ("missed", "failure-modes:1", "pode alterar direto a planilha "
                                         "compartilhada", "Mandou agir sem ver o plano.")),
 }
 SHADOW_EXCERPTS = {
@@ -396,7 +396,7 @@ SHADOW_EXCERPTS = {
     "falha-anterior": (("Da última vez saiu assim (colei o resultado errado); evita isso.",
                         "Usa o erro anterior como exemplo do que evitar."),),
     "escopo": (("Só mexe na aba do meu time, as outras não são minhas.", "Limita o que a IA pode alterar."),),
-    "tom": (("Ajusta o tom, isso vai para [pessoa-2].", "Pede revisão de tom antes de mandar para fora."),),
+    "tom": (("Ajusta o tom, isso vai para [person-2].", "Pede revisão de tom antes de mandar para fora."),),
 }
 
 

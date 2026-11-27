@@ -1,0 +1,22 @@
+behaviors-framework
+
+Parts of the sensitive data mask (platform/people/mask.py: the CPF check digits, the RG, the US Social Security
+number, the UK National Insurance number, the IBAN, the IPv4 address, the date of birth, the JWT and the wider
+passport number) are derived from the PII detection of Frontier Command Centre (lib/pii/detect.ts), ported to
+Python. Frontier Command Centre is licensed under the Apache License, Version 2.0
+(http://www.apache.org/licenses/LICENSE-2.0); its NOTICE follows, kept as section 4(d) of that licence requires.
+
+--------------------------------------------------------------------------------
+
+Frontier Command Centre
+Copyright 2026 Lee James
+
+Creator: Lee James
+
+Licensed under the Apache License, Version 2.0. Any redistribution must keep
+this notice, as section 4(d) of the licence requires.
+
+Frontier Command Centre is an independent open-source project. It is not an
+Anthropic product and is not endorsed by Anthropic, PBC. Claude, Claude Code
+and Claude Cowork are trademarks of Anthropic, PBC. It is not affiliated with or
+endorsed by OpenAI. ChatGPT is a trademark of OpenAI.

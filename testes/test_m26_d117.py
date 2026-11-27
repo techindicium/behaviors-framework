@@ -41,7 +41,7 @@ def conversa(dia="2026-11-20", **troca):
          "consent_ref": "R117-2026-11-25", "surface": "cowork", "source_type": "ready_conversation", "adapter": None,
          "bep_context": "yes", "rung": 2, "events": 30, "triggered_dimensions": [CAT[0]["dimension"]],
          "judged_at": "2026-11-20T10:00:00Z", "day": dia, "catalog_version": CAT[0]["catalog_version"],
-         "judge_version": "pessoas-1.0", "judges": 1, "status": "judged"}
+         "judge_version": "people-2.0", "judges": 1, "status": "judged"}
     l.update(troca)
     return l
 
@@ -50,7 +50,7 @@ def ocorrencia(n=1, veredito="true", **troca):
     l = {"schema": contrato.CONSOLIDATED_SCHEMA, "type": "occurrence", "conversation_id": CID, "person_id": PID,
          "behavior": CAT[0]["name"], "dimension": CAT[0]["dimension"], "n": n, "verdict": veredito,
          "na_reason": "gap" if veredito == "na" else None,
-         "clause_id": "modos-de-falha:1" if veredito == "false" else None, "ref": "E0003", "step": 2,
+         "clause_id": "failure-modes:1" if veredito == "false" else None, "ref": "E0003", "step": 2,
          "guided": False, "confirmed": True, "judged_by": "model"}
     l.update(troca)
     return l

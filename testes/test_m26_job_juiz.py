@@ -43,8 +43,8 @@ API = {"mode": "api", "provider": "anthropic", "credential_variable": VARIAVEL, 
 
 def julgamento(pedido: str) -> dict:
     """Tudo `na` (lacuna), citando o primeiro evento inteiro: o que o juiz responde a uma conversa de uma fala."""
-    cabeca, eventos = pedido.split("## O arquivo de eventos (eventos.jsonl), uma linha por evento, na ordem\n\n", 1)
-    dossie = json.loads(cabeca.split("## O dossiê\n\n", 1)[1])
+    cabeca, eventos = pedido.split("## The events file (eventos.jsonl), one line per event, in order\n\n", 1)
+    dossie = json.loads(cabeca.split("## The dossier\n\n", 1)[1])
     e = json.loads(eventos.splitlines()[0])
     oc = {"responsible": "person", "verdict": "na", "ref": e["ref"], "act_ref": None, "clause": None,
           "na_reason": "gap", "quotes": [{"ref": e["ref"], "literal_excerpt": juiz.visible_text(e).strip()}]}
@@ -237,7 +237,7 @@ class DescobertaPelaConfiguracao(BaseDaDescoberta):
             if tipo == "judgments":
                 texto = json.dumps(julgamento(texto_pedido), ensure_ascii=False)
             else:
-                etapa = {"patterns": "observador", "decisions": "cetico", "class": "classificador"}[tipo]
+                etapa = {"patterns": "observer", "decisions": "skeptic", "class": "classifier"}[tipo]
                 texto = td.PontaAPonta.resposta(etapa, texto_pedido)
             return 200, json.dumps({"model": MODELO, "stop_reason": "end_turn",
                                     "content": [{"type": "text", "text": texto}],
@@ -249,7 +249,7 @@ class DescobertaPelaConfiguracao(BaseDaDescoberta):
         self.assertGreater(sum(r["discovery"]["consolidated"]["classes"].values()), 0)  # as respostas valeram
         tipos = {t for t, _, _ in vistos}
         self.assertLessEqual({"patterns", "decisions", "class"}, tipos)
-        etapa_do_tipo = {"patterns": "observador", "decisions": "cetico", "class": "classificador"}
+        etapa_do_tipo = {"patterns": "observer", "decisions": "skeptic", "class": "classifier"}
         for tipo, pedido, cabecalhos in vistos:
             self.assertEqual(cabecalhos["x-api-key"], TOKEN)
             if tipo in etapa_do_tipo:

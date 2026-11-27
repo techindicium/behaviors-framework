@@ -15,10 +15,10 @@ sys.path.insert(0, str(RAIZ / "platform" / "people"))
 import catalog as catalogo  # noqa: E402
 import observed_level as nivel_observado  # noqa: E402
 
-P, V, Q = "pessoa-protege-dado-sensivel", "pessoa-ve-antes-de-mandar-agir", "pessoa-pede-o-porque-quando-quer-aprender"
-D, C = "pessoa-descreve-o-pedido", "pessoa-confere-antes-de-usar"
-A, O = "pessoa-aponta-o-erro", "pessoa-orienta-a-correcao"
-TESTA, DIVIDE = "pessoa-testa-o-que-vai-reusar", "pessoa-divide-e-acompanha-o-delegado"
+P, V, Q = "person-protects-sensitive-data", "person-reviews-before-ai-acts", "person-asks-why-to-learn"
+D, C = "person-describes-the-request", "person-checks-before-using"
+A, O = "person-points-out-the-error", "person-guides-the-fix"
+TESTA, DIVIDE = "person-tests-before-reuse", "person-splits-and-tracks-delegated-work"
 EM = "2026-10-30"
 # uma segunda-feira por semana ISO, a partir de 2026-10-05; duas conversas por semana
 SEGUNDA = date(2026, 10, 5)

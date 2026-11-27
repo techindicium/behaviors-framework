@@ -125,7 +125,7 @@ class Recusadas(unittest.TestCase):
 
     def test_behavior_fora_do_catalogo(self):
         """C3: a forma certa não basta; o par (behavior, dimensão) tem de estar no catálogo da carga."""
-        nome = "pessoa-" + CRU
+        nome = "person-" + CRU
         for mexer in (lambda c, oc: oc.update(behavior=nome),
                       lambda c, oc: oc.update(dimension=next(d for d in contrato.DIMENSIONS if d != oc["dimension"]))):
             with self.subTest():

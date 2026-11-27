@@ -106,7 +106,7 @@ SOURCE_PRACTICE = "practice"
 SOURCE_JUDGE = "judge"  # phase 4: what the sessionless judge judged in this load, incremental like the manual one
 COLLECTION_PREFIX = "collection:"
 STAGE_DISCOVERY = "discovery"  # the cost stage of discovery's model usage (`people_tables.COST_STAGES`)
-JUDGE_VERSION = "pessoas-1.0"  # that of the 1d engine (`people_judge.JUDGE_VERSION`)
+JUDGE_VERSION = "people-2.0"  # that of the 1d engine (`people_judge.JUDGE_VERSION`)
 CLOSED_AFTER = dt.timedelta(hours=24)
 DEFAULTS = {"cap_per_person": 20, "conversation_budget": None, "window_days": 30,
            # D117: `texts_days`, the retention of the evidence and the rationale in `person_behavior_observation`, by
@@ -687,6 +687,7 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
     receives each request's usage as soon as it returns."""
     usages = [] if usages is None else usages
     start = len(usages)
+    language = config.get("language", texts_mod.DEFAULT)  # the agents write the draft, `why` and `reason` in it
     base = discovery.state_file(restricted).parent
     open_runs = sorted(p for p in (base / "rodadas").iterdir() if p.is_dir()) if (base / "rodadas").is_dir() else []
     summary: dict = {}
@@ -701,7 +702,7 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
             return {**summary, "step": "no_new_conversation"}, []
         run_dir = discovery.run_dir(restricted, loaded_at)
         julgadas = set(destination.judged([c["conversation_id"] for c in conversations]))
-        summary["sample"] = discovery.prepare_observer(run_dir, conversations, julgadas)
+        summary["sample"] = discovery.prepare_observer(run_dir, conversations, julgadas, language)
         if closing:  # D116 (2): the closing goes to the run that opens, without observer or skeptic (the session already did them)
             discovery.write_closing(run_dir, closing)
             for a in closing_files:
@@ -728,16 +729,17 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
 
     for stage in discovery.STAGES:
         if not (run_dir / f"pedidos-{stage}.txt").is_file():
-            if stage == "cetico":
+            if stage == "skeptic":
                 discovery.prepare_skeptic(  # 3e-r1: the skeptic rewrites without them; in the critical pattern, the strict rule
                     run_dir, conversations, terms, discovery.strict_terms(teams, config.get("discovery")),
-                    discovery.critical_types(config.get("discovery")))
-            elif stage == "classificador":
+                    discovery.critical_types(config.get("discovery")), language)
+            elif stage == "classifier":
                 discovery.prepare_classifier(run_dir, conversations, cat,
                                               discovery.read_state(discovery.state_file(restricted)),
-                                              terms, salt, discovery.critical_types(config.get("discovery")))
-            elif stage == "juntar":
-                discovery.prepare_merge(run_dir)
+                                              terms, salt, discovery.critical_types(config.get("discovery")),
+                                              language)
+            elif stage == "merge":
+                discovery.prepare_merge(run_dir, language)
         if model is not None:
             remaining = None if budget is None else budget - sum(model_mod._spend(u) for u in usages[start:])
             r = discovery.answer_with_model(run_dir, stage, model, remaining, names, usages=usages)

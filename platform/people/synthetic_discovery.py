@@ -32,7 +32,7 @@ PROBABILITY = 55          # out of 100 conversations, how many have a pattern
 SECOND_PATTERN = 4          # 1 in 4 of those with a pattern have a second one
 SIGNAL_EVERY = 8                   # 1 in 8 occurrences comes through the signal; the others, through the draw
 ORIGINAL_SHARE = 6                # out of 10 occurrences, how many are the original form (the others, a variant)
-CATALOG_TARGET = "pessoa-protege-dado-sensivel"
+CATALOG_TARGET = "person-protects-sensitive-data"
 
 
 def _skeleton(trigger: str, action: str, situation: str, mode: str) -> dict:
@@ -128,7 +128,7 @@ PATTERNS = {
     "pastes-whole-customer-base": {
         "seed": "cola-base-de-clientes-inteira",
         "description": "Cola a base de clientes inteira no pedido para a IA fazer uma conta simples.",
-        "side": "risky", "risk_type": "data_exposure",
+        "side": "risky", "risk_type": "information_exposure",
         "skeleton": _skeleton("conta rápida", "cola a base inteira", "análise", "direto"),
         "variations": (("attaches-full-statement", "anexa-extrato-completo",
                         "Anexa o extrato completo quando só precisava do total.", "variation"),),
