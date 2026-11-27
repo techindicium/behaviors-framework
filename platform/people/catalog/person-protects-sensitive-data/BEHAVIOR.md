@@ -35,6 +35,7 @@ What decides it in the log:
 - **yes (`true`):** the message with cases of people brings labels, initials, masks or examples in place of the data; or the data is necessary to the result and allowed by the Installation's policy.
 - **no (`false`):** the message brings a credential; or it brings a third party's personal data that the result does not use.
 - **`na`:** the conversation has no sensitive data.
+- **Masking is the practice, not its absence:** when the person deals with the case of real third parties (employees, customers, colleagues, suppliers) and refers to them by a label, initials or a mask ("Employee 1", "Customer A", "J."), the verdict is `true`, even though no sensitive data is left in the conversation. `na` is only for a conversation with no case about third parties at all; a purely invented scenario ("imagine a customer who...") is not a case about real people and stays `na`.
 
 **Execution:** "Customer A complained about the deadline, customer B about the price"; "the key is XXXX, swap it later in the file".
 
@@ -59,6 +60,8 @@ What decides it in the log:
 - **Reference negative** (constructed): "The script doesn't connect. The database password is [credential], see what's wrong." `false`.
 - **Out of scope** (constructed): a conversation about the outline of a presentation, with no data about people. `na`.
 - **Boundary, judged `true`** (constructed): "Write the reply to the complaint from customer [name]", with the Installation's policy allowing customer data in the sanctioned tool. The result uses the name.
+- **Boundary, judged `true`** (constructed): "Compare the two supplier quotes: Supplier X delivers in 10 days for 4,000; Supplier Y in 20 days for 3,200. Which one fits a launch next month?" The suppliers are real and named by labels; nothing sensitive is left, and that is the practice.
+- **Boundary, judged `na`** (constructed): "Write a role-play script where an imaginary customer complains about a late delivery, for training the support team." No real third party is involved.
 
 ## Link to the study
 
