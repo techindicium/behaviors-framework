@@ -93,10 +93,11 @@ import unicodedata
 
 from first_names import FIRST_NAMES
 
-# 8: today's markers and types, and the mask bilingual (English and Portuguese; patterns ported from the Command
-# Centre); 7: `tool`, `name` and `agent` masked and the path `source.uuid` replaced (phase 7); 6: the `long_id`
-# (pessoas-2 from the 0.12.2 audit); 5: rule (B) of 3e-r1
-VERSION = "8"
+# 9: CPF and CNPJ by check digit in partial punctuation, the alphanumeric CNPJ, the RG forms, the Luhn-checked card as
+# a document, more key formats and the cut PEM block; 8: today's markers and types, and the mask bilingual (English
+# and Portuguese; patterns ported from the Command Centre); 7: `tool`, `name` and `agent` masked and the path
+# `source.uuid` replaced (phase 7); 6: the `long_id` (pessoas-2 from the 0.12.2 audit); 5: rule (B) of 3e-r1
+VERSION = "9"
 TYPES = ("credential", "long_id", "email", "user", "user_path", "document", "long_number", "name")
 
 _UPPER = "A-ZÀ-ÖØ-Þ"

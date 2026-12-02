@@ -424,7 +424,7 @@ class Bilingual(unittest.TestCase):
     def test_the_markers_and_types_in_english(self):
         self.assertEqual(mask.TYPES, ("credential", "long_id", "email", "user", "user_path", "document",
                                       "long_number", "name"))
-        self.assertEqual(mask.VERSION, "8")
+        self.assertEqual(mask.VERSION, "9")
         m = mask.Mask()
         out = m.text("Falei com a Fernanda Rocha; senha: Fict1cia#2026; @carla.mendes; CPF 123.456.789-09; "
                      "conta 0012345678; commit 9dcd57c0a1b2c3d4e5f60718293a4b5c6d7e8f90; contato.ficticio@exemplo.invalid")
