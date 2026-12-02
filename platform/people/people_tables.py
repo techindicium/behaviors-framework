@@ -120,6 +120,16 @@ TABLES = {
          ("judge_missed_human_na", "integer"), ("judge_na_human_practiced", "integer"),
          ("judge_na_human_missed", "integer"), ("suppression_reason", "text"), ("written_at", "timestamp")),
         ("month", "behavior")),
+    # the effect of the enablement team's actions (`enablement.py`): per action, the team's and the company's practice
+    # rate in the month before and in the month after, and the difference of the changes. No person; every number
+    # counted by the code, from the company computation's cells (suppressed ones give no number)
+    "enablement_action_effect": (
+        (("group_code", "text"), ("item_type", "text"), ("item", "text"), ("action_date", "date"),
+         ("description", "text"), ("month_before", "date"), ("month_after", "date"),
+         ("team_rate_before", "integer"), ("team_rate_after", "integer"), ("company_rate_before", "integer"),
+         ("company_rate_after", "integer"), ("team_change", "integer"), ("company_change", "integer"),
+         ("effect", "integer"), ("status", "text"), ("written_at", "timestamp")),
+        ("group_code", "item_type", "item", "action_date")),
     "load_state": (
         (("source", "text"), ("mark", "text"), ("rows_loaded", "integer"), ("rows_rejected", "integer"),
          ("loaded_at", "timestamp")),
@@ -208,16 +218,19 @@ INDIVIDUAL = ("person", "judged_conversation", "person_behavior_observation")
 DISCOVERY_INDIVIDUAL = ("new_behavior_observation",)
 # what the enablement team reads from discovery (`discovery.json`)
 DISCOVERY = ("new_behavior", "new_behavior_variation")
-AGGREGATE = ("behavior_catalog", "company_behavior_practice", "company_coverage", "judge_audit")
+AGGREGATE = ("behavior_catalog", "company_behavior_practice", "company_coverage", "judge_audit",
+             "enablement_action_effect")
 # the company tables (3c): none has `person_id`
 COMPANY = ("company_behavior_practice", "company_coverage")
 # the human audit of the judge, replaced whole on each load (`write_judge_audit`)
 AUDIT = ("judge_audit",)
+# the effect of the enablement actions, replaced whole on each load (`write_action_effect`)
+ACTION_EFFECT = ("enablement_action_effect",)
 # phase 7 ("limpar e atrasar"): the tables without `person_id` whose count includes the person (discovery and the
 # aggregates with a month). Deletion purges their history right away and puts them in the log (`clear_pending`
 # keeps purging until confirmation); the job purges their history on every run, so the version before each
 # publication disappears with retention. The aggregates' count changes in the next load, which recomputes every month
-PERSON_DERIVED = DISCOVERY + ("company_behavior_practice", "company_coverage") + AUDIT
+PERSON_DERIVED = DISCOVERY + ("company_behavior_practice", "company_coverage") + AUDIT + ACTION_EFFECT
 # the aggregates that have `month` (those that `aggregate_months` reads)
 WITH_MONTH = ("company_behavior_practice", "company_coverage")
 CONTROL = ("load_state", "load_rejected", "deletion_log", "individual_access_log", "load_cost")
@@ -537,6 +550,10 @@ class Destination:
 
     def write_judge_audit(self, rows: list[dict]) -> None:
         """Replaces the `judge_audit` table whole with `rows`."""
+        raise NotImplementedError
+
+    def write_action_effect(self, rows: list[dict]) -> None:
+        """Replaces the `enablement_action_effect` table whole with `rows`."""
         raise NotImplementedError
 
     def aggregate_months(self) -> list[str]:

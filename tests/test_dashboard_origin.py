@@ -173,8 +173,10 @@ class C1Marks(unittest.TestCase):
         rows = [dict(zip(data["columns"], r)) for r in data["rows"]]
         last = max(r["month"] for r in rows)
         rows = [r for r in rows if r["month"] == last]
-        cells = [(t, title) for _, c, t, title in self.views["mapped"] if c == "td"]  # only this block has a table
-        self.assertEqual(len(cells), 4 * len(rows))
+        # two blocks have a table, in page order: this one (4 cells a row), then the actions (7 cells a row)
+        every = [(t, title) for _, c, t, title in self.views["mapped"] if c == "td"]
+        cells = every[:4 * len(rows)]
+        self.assertEqual(len(every), 4 * len(rows) + 7 * len(self.actions()))
         self.assertEqual(sorted(str(r["items_audited"]) for r in rows),
                          sorted(cells[i + 1][0] for i in range(0, len(cells), 4)))
         pcts = [cells[i + 2] for i in range(0, len(cells), 4)]
@@ -184,6 +186,26 @@ class C1Marks(unittest.TestCase):
         few = [title for t, title in pcts if t == self.tx["agr_few"]]
         self.assertTrue(few)
         self.assertTrue(all(title == self.tx["agr_few_help"] for title in few))
+
+    def actions(self) -> list[dict]:
+        """The demo's actions up to the dashboard's last month (the mapped view shows the last one)."""
+        data = json.loads(build.read_block(self.html, "data"))["queries"]
+        rows = [dict(zip(data["13_action_effect"]["columns"], r)) for r in data["13_action_effect"]["rows"]]
+        return [r for r in rows if r["action_date"] <= build.MONTHS[-1].isoformat()]
+
+    def test_the_actions_block_shows_the_effect_only_when_measured(self):
+        """Actions and effect: the effect of a measured action as the table has it, with its sign; the others with
+        their status and its help, and no number."""
+        acts = self.actions()
+        self.assertEqual({r["status"] for r in acts}, {"measured", "waiting", "too_little_to_conclude"})
+        every = [(t, title) for _, c, t, title in self.views["mapped"] if c == "td"]
+        cells = every[len(every) - 7 * len(acts):]
+        effects = sorted(cells[i + 6] for i in range(0, len(cells), 7))
+        expected = sorted(((("+" if r["effect"] > 0 else "") + f"{r['effect']} p.p."), "") if r["status"] == "measured"
+                          else (self.tx["act_status_" + r["status"]], self.tx["act_status_" + r["status"] + "_help"])
+                          for r in acts)
+        self.assertEqual(effects, expected)
+        self.assertEqual(self.kinds_where("mapped", "act_title"), {"count"})
 
     def test_the_ai_judgment_is_marked_as_ai(self):
         self.assertEqual(self.kinds_where("beh", "examples"), {"ai"})  # the judge's verdict, excerpt and rationale

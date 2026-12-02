@@ -657,7 +657,10 @@ class Html(unittest.TestCase):
                   # where a part comes from: the program's count or the AI's judgment (`srcTag`)
                   "src_": ("count", "ai"),
                   # the verdicts in the human × AI agreement block (`judge_audit`'s disagreement columns)
-                  "agr_v_": ("practiced", "missed", "na")}
+                  "agr_v_": ("practiced", "missed", "na"),
+                  # the statuses without a number in the actions block (`enablement_action_effect.status`)
+                  "act_status_": [s for s in SEM["enablement_action_effect"]["columns"]["status"]["values"]
+                                  if s != "measured"]}
         for prefix in re.findall(r'\bT\("([a-z_]+_)"\+', self.script):
             self.assertIn(prefix, values)
             for v in values[prefix]:
@@ -666,6 +669,8 @@ class Html(unittest.TestCase):
             self.assertIn(f"dim_{d}_desc", tx)
         for k in values["src_"]:
             self.assertIn(f"src_{k}_help", tx)
+        for s in values["act_status_"]:
+            self.assertIn(f"act_status_{s}_help", tx)
         self.assertEqual(json.loads(build.read_block(self.html, "texts")), tx)
 
     def test_what_to_do_now_keys(self):

@@ -614,6 +614,7 @@ class Platform(unittest.TestCase):
         cleanup = [t for t in texts if t.startswith(("REORG", "VACUUM"))]
         n = "`cat_teste`.`sch_teste`"
         self.assertEqual(cleanup, [f"VACUUM {n}.`company_behavior_practice`", f"VACUUM {n}.`company_coverage`",
+                                   f"VACUUM {n}.`enablement_action_effect`",
                                    f"VACUUM {n}.`individual_access_log`", f"VACUUM {n}.`judge_audit`",
                                    f"REORG TABLE {n}.`judged_conversation` APPLY (PURGE)",
                                    f"VACUUM {n}.`judged_conversation`", f"VACUUM {n}.`new_behavior`",

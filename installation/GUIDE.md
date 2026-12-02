@@ -14,13 +14,14 @@ Only the admin writes these secrets, in a separate terminal, and no one reads th
 
 **The schedule is deployed paused** and stays that way until the admin turns it on.
 
-## 2. The 15 tables
+## 2. The 16 tables
 
 Table and column names are in English, short and identical for the same concept across all tables. The semantic layer descriptions are in Portuguese and in English. The job creates the ones that are missing, all with a semantic layer (`platform/people/semantics/`):
 - **the catalog:** `behavior_catalog`, the people behaviors;
 - **the three individual tables**, by pseudonym only: `person`, `judged_conversation` and `person_behavior_observation`;
 - **the two company tables**, with no person, with small groups suppressed: `company_behavior_practice` (how often each behavior is practiced when its situation appears, per conversation and per person) and `company_coverage`;
 - **the human audit of the judge:** `judge_audit`, with no person: per month and behavior, how often an authorized person agreed with the judge on a blind sample (§3, "The human audit of the judge");
+- **the effect of the enablement actions:** `enablement_action_effect`, with no person: per action the enablement team recorded, the team's and the company's practice rate before and after, and the difference (§3, "The enablement actions");
 - **the five control tables:** the load (`load_state`), the rejected rows (`load_rejected`), the proof of deletion (`deletion_log`, §4), the log of each individual read (`individual_access_log`) and the cost of each month (`load_cost`);
 - **the three discovery tables:** `new_behavior` (the new behavior) and `new_behavior_variation` (its variations, with the description, the side, good or risky, and how many times each one appeared, per month and in the window, with suppression on write), which the enablement team reads, with no person or conversation, and `new_behavior_observation`, individual, which is included in the deletion.
 
@@ -60,6 +61,12 @@ Every load recomputes the company tables for every month that has a judged conve
 - **who can see what:** only the auditor and whoever already reads the restricted storage see the sample, which carries excerpts. Choose an auditor allowed to read excerpts, and one who does not know the people (the excerpt is masked, not anonymous). `judge_audit` has no person and goes to the enablement team like the company tables; the c1 dashboard shows it in "Human × AI agreement", marked as a code count. With fewer audited items than `min_group_size`, the agreement rate is null (`few_items`);
 - **privacy:** the audit only runs with `individual_texts` on; turning it off deletes the sample files, empties the table and the load reports a fixed warning. A month's folder goes with `retention.texts_days`, counted from the month's last day; an item whose excerpt expired keeps its answer but loses its text, and an item whose person asked for deletion leaves the sample and the count.
 
+**The enablement actions** (`enablement_actions` in the job configuration: the path of a JSON file, outside git; empty, no actions). When the enablement team acts on a recommendation, it records the action, and the dashboard later shows whether the team's practice changed more than the company's:
+- **how the team records an action:** one entry per action in the file, `{"schema": "enablement-actions/1", "actions": [{"team": "<team_id>", "behavior": "<behavior>", "date": "YYYY-MM-DD", "description": "<what was done>"}]}`. Use `"dimension": "<dimension>"` in place of `behavior` for a whole dimension. The team is the roster's `team_id`; the description is up to 200 characters and goes to the table as written: never put a person's name in it (only an e-mail is refused). Keep adding entries; never edit the date of one already measured;
+- **what the load checks:** the whole file. An entry with a team not in the roster, an item not in the catalog, an invalid date or a date after the load's `as_of` refuses all of it, with a fixed message naming the entry number and the rule (`failures.enablement`); the table is emptied (on any other failure of this part too) and the rest of the load goes on. Fix the file and run again;
+- **what it compares:** the team's and the company's per-conversation practice rate in the whole calendar month before the action's month, and in the month that holds the day `action_wait_days` after the action (30 by default). Until that month ends, the action is `waiting`; if any of the four rates is missing (a small team, complementary protection, a behavior in calibration, or no conversation with the situation), it is `too_little_to_conclude`, with no number. The effect is the team's change minus the company's, in percentage points: a comparison, not a proof that the action caused it;
+- **where it shows:** `enablement_action_effect` has no person and goes to the enablement team like the company tables; the c1 dashboard shows it in "Actions and effect", marked as a code count. The deployment example has no variable for the file yet: set `enablement_actions` in the job configuration.
+
 **Updating an Installation whose restricted storage an earlier version of the job wrote.** The job never renames a folder or a file by itself: when it finds one under an earlier name, it stops before writing anything, with a message listing each one to rename and its new name, in the order to do it. The day, person, conversation and dimension folders appear as placeholders (`<day>`, `<person_id>`, `<conversation_id>`, `<dimension>`): do the rename in every folder the placeholder stands for. Rename them in the storage, then run the job again. The message has names only, never an id or a file's content. A discovery round left unfinished (a folder under `discovery/runs/`) keeps, inside its request lists, the paths under the earlier names: delete that round's folder instead of renaming inside it, and the next load opens a new round.
 
 **The discovery:** with the restricted storage and the roster, each load advances the open round as far as it can, or opens one with the conversations that arrived since the last sample. With no model turned on in the job, it is session mode: the session writes the answers between one load and the next. The round ends without consolidating when its oldest conversation passes the retention.
@@ -72,7 +79,7 @@ Every load recomputes the company tables for every month that has a judged conve
 
 The request goes into the roster in the person's `erase` field, with the date of the request (`YYYY-MM-DD`). Collection for the person stops, and they leave `person`. The next load:
 - removes the person's rows from the three individual tables and from `new_behavior_observation`, and their files in the restricted storage (the conversations, the queries, the judge's working folder);
-- clears the history of the individual tables and also of the derived ones, which do not have the person but counted them (the two discovery tables, the two company tables and `judge_audit`);
+- clears the history of the individual tables and also of the derived ones, which do not have the person but counted them (the two discovery tables, the two company tables, `judge_audit` and `enablement_action_effect`);
 - takes the person's items out of the audit samples (their ids go to `removed`) and out of `judge_audit`;
 - leaves the row in the access log, but without the pseudonym;
 - writes the proof to `deletion_log`, without saying whose it was. The derived tables go into `affected_tables`.

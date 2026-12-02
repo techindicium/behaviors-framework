@@ -240,6 +240,21 @@
     "agr_v_missed": "missed",
     "agr_v_na": "not applicable",
     "agr_legend": "Agreement: items where the person and the judge gave the same verdict, over the items audited. The person sees neither the judge's verdict nor who the person in the conversation is. It measures the judge, not people; it helps decide when a behavior leaves calibration.",
+    "act_title": "Actions and effect",
+    "act_sub": "The actions the enablement team recorded up to this month, the most recent first: the team's and the company's per-conversation practice rate in the month before and the month after.",
+    "act_none": "No action recorded up to this month yet.",
+    "act_action": "Action",
+    "act_team": "Team",
+    "act_item": "Behavior or dimension",
+    "act_months": "Before → after",
+    "act_team_rate": "Team",
+    "act_company_rate": "Company",
+    "act_effect": "Effect",
+    "act_status_waiting": "waiting",
+    "act_status_waiting_help": "The month after the action has not ended yet.",
+    "act_status_too_little_to_conclude": "too little to conclude",
+    "act_status_too_little_to_conclude_help": "One of the four rates has no number: it is protected (a small group, the protection of another cell or a behavior in calibration) or no conversation had the situation.",
+    "act_legend": "Effect: how much the team's rate changed, minus how much the company's changed, in percentage points. Before is the whole month before the action's month; after is the month that holds the 30th day after it (a configurable wait). It is a comparison, not a proof that the action caused the change.",
     "band": "Practice observed in the conversations with the AI, of the people in the company's scope. It is not tested proficiency, performance nor business value. It is for training, never for assessing people or ranking teams. No names; small groups do not appear.",
     "no_months": "There is no reference month in the tables yet: run the module's load and come back.",
     "reference_month": "Reference month",
@@ -517,6 +532,10 @@
     "12_agreement": {
       "title": "Behaviors: the human × AI agreement",
       "description": "Per month and behavior, how many items of the blind sample an authorized person re-judged, in how many they agreed with the judge, and each kind of disagreement. With fewer items than the minimum group, no rate. No person, conversation nor team."
+    },
+    "13_action_effect": {
+      "title": "Behaviors: the enablement actions and their effect",
+      "description": "Per action the enablement team recorded, the team's and the company's per-conversation practice rate in the month before and the month after, and the team's change minus the company's. No number outside measured. A comparison, not a proof of cause. No person."
     },
     "10_behavior_excerpts": {
       "title": "Behaviors: the excerpts of a behavior (individual reading)",

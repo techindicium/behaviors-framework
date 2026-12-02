@@ -740,6 +740,170 @@
           "derived_from": "the job"
         }
       }
+    },
+    "enablement_action_effect": {
+      "type": "table",
+      "description": {
+        "pt": "O efeito das ações do time de enablement: para cada ação registrada, a taxa de prática por conversa do time e da empresa no mês anterior e no mês depois da ação, e a variação do time menos a da empresa. É uma comparação, não uma prova de que a ação causou a mudança. Sem pessoa; os números vêm do código, das mesmas células da prática da empresa, e uma célula suprimida não dá número.",
+        "en": "The effect of the enablement team's actions: for each recorded action, the per-conversation practice rate of the team and of the company in the month before and in the month after the action, and the team's change minus the company's. It is a comparison, not a proof that the action caused the change. No person; the numbers come from the code, from the same cells as the company practice, and a suppressed cell gives no number."
+      },
+      "grain": {
+        "pt": "Uma ação do arquivo enablement-actions/1: um time, um behavior ou dimensão e um dia.",
+        "en": "One action of the enablement-actions/1 file: one team, one behavior or dimension, and one day."
+      },
+      "key": [
+        "group_code",
+        "item_type",
+        "item",
+        "action_date"
+      ],
+      "relations": [],
+      "dimensions": [
+        "group_code",
+        "item_type",
+        "item",
+        "action_date",
+        "status"
+      ],
+      "columns": {
+        "group_code": {
+          "description": {
+            "pt": "O time da ação (o team_id do roster); o mesmo de company_behavior_practice.group_code quando o time aparece sozinho.",
+            "en": "The action's team (the roster's team_id); the same as company_behavior_practice.group_code when the team appears on its own."
+          },
+          "format": "text",
+          "derived_from": "the actions file"
+        },
+        "item_type": {
+          "description": {
+            "pt": "behavior ou dimension.",
+            "en": "behavior or dimension."
+          },
+          "format": "text",
+          "values": [
+            "behavior",
+            "dimension"
+          ],
+          "derived_from": "the actions file"
+        },
+        "item": {
+          "description": {
+            "pt": "O behavior ou a dimensão da ação; o mesmo de company_behavior_practice.item.",
+            "en": "The action's behavior or dimension; the same as company_behavior_practice.item."
+          },
+          "format": "text",
+          "derived_from": "the actions file"
+        },
+        "action_date": {
+          "description": {
+            "pt": "O dia em que o time de enablement fez a ação; nunca depois do as_of da carga.",
+            "en": "The day the enablement team took the action; never after the load's as_of."
+          },
+          "format": "date",
+          "derived_from": "the actions file"
+        },
+        "description": {
+          "description": {
+            "pt": "A descrição curta da ação, escrita pelo time de enablement (até 200 caracteres, sem e-mail).",
+            "en": "The short description of the action, written by the enablement team (up to 200 characters, without an e-mail)."
+          },
+          "format": "text",
+          "derived_from": "the actions file"
+        },
+        "month_before": {
+          "description": {
+            "pt": "O último dia do mês anterior ao mês da ação: o mês inteiro antes dela.",
+            "en": "The last day of the month before the action's month: the whole month before it."
+          },
+          "format": "date",
+          "derived_from": "enablement.py"
+        },
+        "month_after": {
+          "description": {
+            "pt": "O último dia do mês que contém o dia action_wait_days depois da ação (30 por padrão), nunca o mês da própria ação.",
+            "en": "The last day of the month that holds the day action_wait_days after the action (30 by default), never the action's own month."
+          },
+          "format": "date",
+          "derived_from": "enablement.py"
+        },
+        "team_rate_before": {
+          "description": {
+            "pt": "A taxa de prática por conversa do time no mês anterior (praticou / (praticou + deixou de praticar)), em pontos percentuais. Nula fora de measured.",
+            "en": "The team's per-conversation practice rate in the month before (practiced / (practiced + missed)), in percentage points. Null outside measured."
+          },
+          "format": "integer from 0 to 100, or null",
+          "derived_from": "aggregates.py"
+        },
+        "team_rate_after": {
+          "description": {
+            "pt": "A mesma taxa do time no mês depois. Nula fora de measured.",
+            "en": "The same rate of the team in the month after. Null outside measured."
+          },
+          "format": "integer from 0 to 100, or null",
+          "derived_from": "aggregates.py"
+        },
+        "company_rate_before": {
+          "description": {
+            "pt": "A mesma taxa da empresa inteira no mês anterior. Nula fora de measured.",
+            "en": "The same rate of the whole company in the month before. Null outside measured."
+          },
+          "format": "integer from 0 to 100, or null",
+          "derived_from": "aggregates.py"
+        },
+        "company_rate_after": {
+          "description": {
+            "pt": "A mesma taxa da empresa inteira no mês depois. Nula fora de measured.",
+            "en": "The same rate of the whole company in the month after. Null outside measured."
+          },
+          "format": "integer from 0 to 100, or null",
+          "derived_from": "aggregates.py"
+        },
+        "team_change": {
+          "description": {
+            "pt": "team_rate_after menos team_rate_before, em pontos percentuais. Nula fora de measured.",
+            "en": "team_rate_after minus team_rate_before, in percentage points. Null outside measured."
+          },
+          "format": "integer from -100 to 100, or null",
+          "derived_from": "enablement.py"
+        },
+        "company_change": {
+          "description": {
+            "pt": "company_rate_after menos company_rate_before, em pontos percentuais. Nula fora de measured.",
+            "en": "company_rate_after minus company_rate_before, in percentage points. Null outside measured."
+          },
+          "format": "integer from -100 to 100, or null",
+          "derived_from": "enablement.py"
+        },
+        "effect": {
+          "description": {
+            "pt": "team_change menos company_change, em pontos percentuais: quanto o time mudou além da empresa. Uma comparação, não uma prova de causa. Nula fora de measured.",
+            "en": "team_change minus company_change, in percentage points: how much the team changed beyond the company. A comparison, not a proof of cause. Null outside measured."
+          },
+          "format": "integer from -200 to 200, or null",
+          "derived_from": "enablement.py"
+        },
+        "status": {
+          "description": {
+            "pt": "waiting: o mês depois ainda não terminou no as_of. too_little_to_conclude: alguma das quatro taxas não existe, por estar protegida (grupo pequeno, proteção de outra célula, behavior em calibração, ou time pequeno que foi para other_teams) ou por nenhuma conversa ter tido a situação. measured: as quatro taxas existem.",
+            "en": "waiting: the month after has not ended on as_of. too_little_to_conclude: one of the four rates is missing, because it is protected (a small group, the protection of another cell, a behavior in calibration, or a small team that went to other_teams) or because no conversation had the situation. measured: the four rates exist."
+          },
+          "format": "text",
+          "values": [
+            "waiting",
+            "too_little_to_conclude",
+            "measured"
+          ],
+          "derived_from": "enablement.py"
+        },
+        "written_at": {
+          "description": {
+            "pt": "Quando o job gravou a linha.",
+            "en": "When the job wrote the row."
+          },
+          "format": "UTC timestamp",
+          "derived_from": "the job"
+        }
+      }
     }
   }
 }

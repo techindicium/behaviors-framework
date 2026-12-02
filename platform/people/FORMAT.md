@@ -265,6 +265,51 @@ Never the judge's verdict, its reason, the `na` reason, the person, the team, th
 
 `items_audited = agreements + the six disagreements`. The numbers are about the judge, not people, and come from the closed verdict of the table and the closed values of the answers file. With `individual_texts` off, the sample files are deleted, the table is emptied and the summary carries a fixed warning (`audit.warning`). A month folder is deleted when its last day is more than `retention.texts_days` days old, and its rows leave the table in the same load.
 
+## The effect of an enablement action (`enablement_action_effect`, `enablement.py`)
+
+The enablement team records each action it takes. The load compares how the team's practice changed with how the company's changed. It is a comparison, not a proof that the action caused the change.
+
+Two Installation keys:
+- **`enablement_actions`**: the path of the actions file, or null. The default is null: no actions, and the table is emptied.
+- **`action_wait_days`**: an integer from 1 up, 30 by default.
+
+**The file**, `enablement-actions/1`, holds one JSON object in UTF-8 (with or without the byte-order mark), and a repeated key makes it invalid. It looks like this: `{"schema": "enablement-actions/1", "actions": [{"team": "<team_id>", "behavior": "<name>" | "dimension": "<dimension>", "date": "YYYY-MM-DD", "description": "<short text>"}]`.
+
+The load checks the whole file and refuses all of it when any entry breaks a rule:
+- the keys are exactly `team`, `date`, `description` and one of `behavior` or `dimension`;
+- the team is a `team_id` of the `person` table;
+- the behavior is in the catalog, or the dimension is one of the four;
+- the date is a valid `YYYY-MM-DD` and not after the load's `as_of`;
+- the description has 1 to 200 characters and no `@`;
+- the same team, item and date do not appear twice.
+
+A refused file gets a fixed message with the entry number and the rule, never a value (`failures.enablement`). The table is emptied and the rest of the load goes on; any other failure of this part empties it too, so a row of an earlier load never stays. The description goes to the table as written: the team must not put a person in it (only an e-mail is refused).
+
+**The comparison**, with no clock:
+- **The month before:** the calendar month before the action's month. The action's own month mixes days before and after the action.
+- **The month after:** the calendar month that holds the day `action_wait_days` after the action. It is never the action's own month.
+- **The rates:** in each of the two months, the team's and the company's per-conversation practice rate, as `company_behavior_practice` computes it (`aggregates.compute`, with the calendar month as the window). The groups, `min_group_size` and the suppression are the same, complementary suppression included.
+
+The windows are calendar months, never windows that end on the action day. The enablement team writes the dates, and windows it could shift day by day would let two actions one day apart single out one day of one team.
+
+**`enablement_action_effect`** is replaced whole on each load, with one row per action:
+
+| Column | What it is |
+|---|---|
+| `group_code`, `item_type`, `item`, `action_date`, `description` | the action, as in the file |
+| `month_before`, `month_after` | the last day of each month |
+| `team_rate_before`, `team_rate_after`, `company_rate_before`, `company_rate_after` | the four rates, in whole percentage points |
+| `team_change`, `company_change` | after minus before |
+| `effect` | `team_change - company_change` |
+| `status` | `waiting`, `too_little_to_conclude` or `measured` |
+
+The three statuses:
+- **`waiting`:** the month after has not ended on `as_of`.
+- **`too_little_to_conclude`:** at least one of the four cells has no rate. It is suppressed (fewer than `min_group_size` people, complementary suppression, a behavior in calibration, or a team below `min_group_size` that joined `other_teams`), or no conversation in it had the behavior's situation.
+- **`measured`:** all four cells have a number.
+
+Only `measured` rows have numbers, so the effect only uses cells that the company computation shows. A hidden cell never comes back through it. The table carries rates only, never a count or a people band: with no denominator, no subtraction across actions, teams or the 90-day company table gives back a hidden count (a test holds this).
+
 ## The restricted storage
 
 The job's `restricted` folder keeps what never goes to a table, per day and per person where it can. One name per folder, all of them in `restricted_layout.py`:

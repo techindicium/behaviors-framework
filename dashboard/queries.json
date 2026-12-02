@@ -23,6 +23,7 @@
   {"id": "07b_shadow_variation_counts", "file": "queries/aggregate/07b_shadow_variation_counts.sql", "access": "aggregate", "parameters": []},
   {"id": "08_behavior_detail", "file": "queries/aggregate/08_behavior_detail.sql", "access": "aggregate", "parameters": ["behavior", "month", "month_before"]},
   {"id": "12_agreement", "file": "queries/aggregate/12_agreement.sql", "access": "aggregate", "parameters": []},
+  {"id": "13_action_effect", "file": "queries/aggregate/13_action_effect.sql", "access": "aggregate", "parameters": []},
   {"id": "10_behavior_excerpts", "file": "queries/individual/10_behavior_excerpts.sql", "access": "individual", "parameters": ["behavior", "month"]},
   {"id": "11_shadow_excerpts", "file": "queries/individual/11_shadow_excerpts.sql", "access": "individual", "parameters": ["new_behavior_id"]}
  ]

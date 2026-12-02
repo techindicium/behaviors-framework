@@ -117,6 +117,13 @@ The audit checks the judge with a person, not with another model; no AI call is 
   company tables. It only runs with `individual_texts` on, and the folder goes with `retention.texts_days`
   (`installation/GUIDE.md` §3).
 
+## 4. The effect of an enablement action (no model)
+
+The effect is plain arithmetic over the company computation; no AI call is made in it (`platform/people/enablement.py`).
+The enablement team's actions file (a team, a behavior or dimension, a day and a short description, no person) is
+read by the load and never goes to a model. The rates come from the same counting as `company_behavior_practice`, and
+the effect is the team's change minus the company's (`installation/GUIDE.md` §3).
+
 ## What never goes to a model
 
 - The person's name, e-mail or any identity from the roster, and the person's pseudonym (`person_id`): the judge's
@@ -139,6 +146,7 @@ The audit checks the judge with a person, not with another model; no AI call is 
 | Limit how much is sent | `judge_token_budget` and `discovery_token_budget` in the `model` configuration: when spent, the rest waits for the next load (`platform/people/model.py`). |
 | Keep the AI's excerpts and rationales out of the tables | `individual_texts: false` (in the example, `--var individual_texts=no`): both come out empty, and what was stored is emptied on the next run. This does not stop the call; it only keeps the texts out of the tables (`installation/GUIDE.md` §3). |
 | No human audit sample | `audit_sample_size: 0` in the job configuration (answers already given keep being compared), or `individual_texts: false`, which also deletes the samples and empties `judge_audit` (`platform/people/job.py`, `_audit_part`). The audit itself calls no model. |
+| No action effect | Leave `enablement_actions` empty in the job configuration: the table is emptied (`platform/people/job.py`, `_action_effect_part`). It calls no model either way. |
 | Session mode | The job sends nothing; the operator's session reads the files only when someone runs it. Not running it is the switch. |
 | The meter and the setup check | They reach a model only when someone runs them on purpose (`meter/table_meter.py`; `verify.py verify --judge api` or `--judge session`). |
 
