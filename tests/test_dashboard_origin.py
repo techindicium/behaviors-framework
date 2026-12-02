@@ -28,6 +28,9 @@ import test_training_dashboard as ttd  # noqa: E402
 import training_dashboard  # noqa: E402
 
 HTML = ROOT / "dashboard" / "c1-behaviors.html"
+_spec = importlib.util.spec_from_file_location("dashboard_build_origin", ROOT / "dashboard" / "build.py")
+build = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(build)
 SYMBOL = {"count": "▦", "ai": "✦"}
 
 
@@ -76,8 +79,9 @@ function own(e) { return (e.children || []).filter(c => !/\bsrc\b/.test(c.classN
 function walk(e, out, where) {
   if (!e || !e.children) return;
   if (/\bsrc\b/.test(e.className || "")) out.push([where, e.className, e.textContent, e.attrs.title || ""]);
-  const heading = ["h2", "h3"].includes(e.tagName) || ["eyebrow", "kl", "st", "srcleg"].includes(e.className);
+  const heading = ["h2", "h3", "li"].includes(e.tagName) || ["eyebrow", "kl", "st", "srcleg"].includes(e.className);
   const here = heading ? own(e) : where;
+  if (e.tagName === "li") out.push([here, "li", "", ""]);
   if (e.className === "srcleg") out.push(["legend", "srcleg", text(e), ""]);
   e.children.forEach(c => walk(c, out, here));
 }
@@ -170,6 +174,34 @@ class C1Marks(unittest.TestCase):
         prefix = self.tx["map_shadow_title"].split("{n}")[0]
         shadow_map = [k for w, k in self.marks("shadow").items() if w.startswith(prefix)]
         self.assertEqual(shadow_map, [{"ai"}])
+
+    def ai_items(self, views: dict) -> list[tuple[str, str, bool]]:
+        """(view, item text, has the AI mark) of each list item that names a new behavior or the discovery's alerts:
+        the insights and the "What to do now" lines that come from the AI's judgment."""
+        data = json.loads(build.read_block(self.html, "data"))["queries"]["06_shadow"]
+        titles = [dict(zip(data["columns"], r))["title"] for r in data["rows"]]
+        signs = [t for t in titles if t] + [self.tx["ins_alert_title"], self.tx["rec_alert"].split("{")[0],
+                                             self.tx["rec_alert_company"].split("{")[0]]
+        out = []
+        for view, rows in views.items():
+            items = {w for w, c, _, _ in rows if c == "li"}
+            marked = {w for w, c, _, _ in rows if c == "src src-ai"}
+            out += [(view, w, w in marked) for w in sorted(items) if any(s and s in w for s in signs)]
+        return out
+
+    def test_list_items_from_the_discovery_carry_the_ai_mark(self):
+        items = self.ai_items(self.views)
+        self.assertGreaterEqual(len({w for _, w, _ in items}), 3, items)  # the insight, the alert and a recommendation
+        self.assertEqual([i for i in items if not i[2]], [])
+
+    def test_a_list_item_without_its_ai_mark_fails(self):
+        for before, after in ((',T("ins_alert",{n:al}),"ai"]);', ',T("ins_alert",{n:al})]);'),
+                              ('{n:fmt(top.sampled_occurrences)}),"ai"]);', '{n:fmt(top.sampled_occurrences)})]);'),
+                              ('/^rec_(alert|shadow)/.test(r[0])?"ai":null', 'null')):
+            with self.subTest(after=after):
+                broken = self.html.replace(before, after)
+                self.assertNotEqual(broken, self.html)
+                self.assertTrue([i for i in self.ai_items(render_c1(broken)) if not i[2]])
 
     def test_the_short_mark_is_the_symbol_with_the_text_in_the_title(self):
         for view in self.views.values():

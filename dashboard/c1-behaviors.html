@@ -624,11 +624,12 @@ function insights(p){
   }else it.push(["warn","·",T("ins_no_number_title"),T("ins_no_number")]);
   var top=shadows().filter(function(r){return r.published_as==="visible"&&r.sampled_occurrences})[0];
   if(top)it.push(["acc","◆",shadowName(top),T("ins_shadow",{n:fmt(top.sampled_occurrences)}),"ai"]);
-  var al=alerts().length;if(al)it.push(["bad","!",T("ins_alert_title"),T("ins_alert",{n:al})]);
-  var rec=recommendations(rows,top||null,al,g!=="company").map(recommendationText);
+  var al=alerts().length;if(al)it.push(["bad","!",T("ins_alert_title"),T("ins_alert",{n:al}),"ai"]);
+  /* a recomendação sobre os alertas ou o behavior novo vem da descoberta: leva a marca da IA */
+  var rec=recommendations(rows,top||null,al,g!=="company").map(function(r){return [/^rec_(alert|shadow)/.test(r[0])?"ai":null,recommendationText(r)]});
   return h("aside",{class:"card ins","aria-live":"polite"},h("div",{class:"sec-h"},h("div",null,h("h2",null,T("insights"),srcTag("count")),h("p",{text:T("insights_sub",{g:scopeName(),month:monthYear(p.month)})}))),
     h("ol",null,it.map(function(x){return h("li",{class:x[0]},h("span",{class:"ic","aria-hidden":"true",text:x[1]}),h("span",null,h("b",{text:x[2]}),x[4]?srcTag(x[4],true):null,x[3]))})),
-    h("div",{class:"rec"},h("h3",null,T("rec_title"),srcTag("count")),h("p",{class:"rsub",text:T("rec_sub")}),h("ol",null,rec.map(function(t){return h("li",{text:t})}))));
+    h("div",{class:"rec"},h("h3",null,T("rec_title"),srcTag("count")),h("p",{class:"rsub",text:T("rec_sub")}),h("ol",null,rec.map(function(t){return h("li",null,t[0]?srcTag(t[0],true):null,t[0]?" ":null,t[1])}))));
 }
 /* o que fazer agora: até três ações, em ordem de prioridade, tiradas das mesmas linhas visíveis dos cartões (sem
    modelo). A função é pura (sem DOM nem textos) para o teste a rodar: devolve [chave, valores].

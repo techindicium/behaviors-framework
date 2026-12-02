@@ -7,8 +7,8 @@ the PT | EN button and neutral tokens.
   key missing in `en.json` falls back to PT), the fixed band, views V1, V2, V3 and V5, the footer and the two largest
   gaps. Each view is a ready table: labels, cells with the text and the color intensity (on the practice, never on
   the team), notes, and its `origin` (`count`: every view is counted by the program, never written by the model; the
-  `origins` legend says what `count` and `ai` mean, in both dashboards' words). The rate it shows is the per-person one (`people_practice_rate`: of the eligible people, how many
-  practice); a cell whose per-person columns are hidden (`people_rate_suppressed`) shows as protected;
+  `origins` legend says what `count` and `ai` mean, in both dashboards' words). The rate it shows is the per-person
+  one (`people_practice_rate`: of the eligible people, how many practice); a cell whose per-person columns are hidden (`people_rate_suppressed`) shows as protected;
 - `write(d, destination)` replaces the single `<script type="application/json" id="training-dashboard-data">`
   block of the template (`assets/training-dashboard.html`) and saves outside git;
 - `monthly_report(d)` is the month's Markdown: the three sentences, the two largest gaps and the fixed footer.
