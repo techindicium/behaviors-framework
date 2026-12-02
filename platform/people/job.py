@@ -3,7 +3,8 @@
 A **Platform** piece: runs with no open session, with the company credential, through a destination (`adapters/`).
 In order, and each part fails without hiding the other (the failure goes to the summary with its type only):
 1. `prepare`: creates the tables that do not exist (and fails on one of another owner, or of a previous version,
-   without deleting);
+   without deleting). Before it, a restricted storage folder under an earlier name stops the load, without renaming
+   it (`restricted_layout.check`);
 2. the catalog: the `behavior_catalog` rows of this version, on every run, as the `catalog` source;
 3. **the roster** (part 2, with `roster`): the salt from the environment, the people in scope, the `person` rows
    (§6.1) and the deletion requests (the module has no consent). Whoever asked for deletion leaves the individual
@@ -22,7 +23,7 @@ In order, and each part fails without hiding the other (the failure goes to the 
    carry the identity), and the marker does not move;
 5. **the cap and the budget** (part 5): at most `cap_per_person` conversations per person, in `conversation_id` order
    (which is already an HMAC: deterministic and with no date bias), and at most `conversation_budget` in the run. Stops
-   without error and counts what was left out. What remains goes, masked, to `<restrito>/conversas/<dia>/`, for the
+   without error and counts what was left out. What remains goes, masked, to `<restricted>/conversations/<day>/`, for the
    judge; **the sessionless judge** (phase 4, only with `model.mode: api`): the restricted conversations not yet in
    the table with the pair of versions go to `modelo_juiz` (the inline dossier, the JSON answer checked as in the
    session, the second reading), up to `judge_token_budget`; the consolidated ones get in as the `judge` source,
@@ -33,7 +34,7 @@ In order, and each part fails without hiding the other (the failure goes to the 
    that the orchestrator session exported, loaded through the same path as the input, but incremental: nothing goes).
    With a roster, only the conversation of someone in the roster gets in (the other goes to the rejected ones as
    `not_in_roster`), and the team comes from it;
-7. **retention** (part 11), before discovery: deletes from the restricted storage the expired `<dia>` folders
+7. **retention** (part 11), before discovery: deletes from the restricted storage the expired `<day>` folders
    (`retention`, defaults of 30 days for conversations and 7 for queries) and the discovery runs whose oldest
    conversation has passed the conversations' deadline (J1 of 7a). The date comes from the folder name, never from the
    file's clock; and, with the restricted storage and the roster, **discovery** (3e, `discovery.py`): the open run
@@ -81,6 +82,7 @@ import roster as roster_mod  # noqa: E402
 import catalog  # noqa: E402
 import contract  # noqa: E402
 import run_cost  # noqa: E402
+import restricted_layout as layout  # noqa: E402
 import discovery  # noqa: E402
 import synthetic_discovery  # noqa: E402
 import people_judge as jp  # noqa: E402
@@ -138,9 +140,9 @@ _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 ACCESS_LOG = people_tables.ACCESS_LOG
-# `julgamentos/<dia>/<pessoa_id>/`: the judge's working folder in manual mode (the dossier with the masked events and
+# `judgments/<day>/<person_id>/`: the judge's working folder in manual mode (the dossier with the masked events and
 # the finding), with the conversations' deadline (pessoas-5 of audit 0.12.2)
-RESTRICTED_PARTS = ("conversas", "consultas", "julgamentos")
+RESTRICTED_PARTS = (layout.CONVERSATIONS, layout.QUERIES, layout.JUDGMENTS)
 # the key of the individual query request; in the log row, the column is `tables_read`
 TABLES_READ = "tables_read"
 SOURCE_FAILURE = "the source failed; the adapter's message is not shown, because it may carry an identifier"
@@ -320,7 +322,7 @@ def request_id(person_id: str, requested_on: str, salt) -> str:
 
 
 def erase_from_restricted(restricted: Path, person_ids) -> int:
-    """Removes the people's folders from the restricted storage (`<parte>/<dia>/<pessoa_id>`), in conversations and
+    """Removes the people's folders from the restricted storage (`<part>/<day>/<person_id>`), in conversations and
     queries, before retention. Returns how many folders were removed."""
     out, n = set(person_ids), 0
     for part in RESTRICTED_PARTS:
@@ -383,7 +385,7 @@ def apply_cap(conversations: list[dict], cap: int, budget: int | None) -> tuple[
 
 
 def _store_conversation(restricted: Path, day: str, conversation: dict) -> None:
-    folder = restricted / "conversas" / day / conversation["person_id"]  # per person: deletion removes their folder
+    folder = restricted / layout.CONVERSATIONS / day / conversation["person_id"]  # per person: deletion removes their folder
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{conversation['conversation_id']}.jsonl").write_bytes(
         b"".join(json.dumps(l, ensure_ascii=False).encode("utf-8") + b"\n" for l in conversation["lines"]))
@@ -443,9 +445,9 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
                 roster_scope: dict, rejudge: bool, catalog_dir=None,
                 usages: list | None = None) -> tuple[dict, list[dict], list[dict]]:
     """Phase 4, the `api` mode: (summary, `person-consolidated/1` lines, usage). Judges, through `modelo_juiz`, the
-    masked conversations in the restricted storage (`conversas/<dia>/<pessoa_id>/<conversa_id>.jsonl`) that are not yet
+    masked conversations in the restricted storage (`conversations/<day>/<person_id>/<conversation_id>.jsonl`) that are not yet
     in the table with the same pair of versions, in path order, up to the run's `judge_token_budget`. The P of each
-    one stays in `julgamentos/<dia>/<pessoa_id>/<conversa_id>/`, with the conversations' deadline and on the deletion
+    one stays in `judgments/<day>/<person_id>/<conversation_id>/`, with the conversations' deadline and on the deletion
     path: one that consolidated and did not reach the table comes back only through export; one marked
     (`nao_terminou.txt`) with the same pair of versions does not go back to the judge, except in `rejudge` (a marker
     from another pair does not count). Without a credential, it stops (`failure`), and what was already judged goes on
@@ -459,7 +461,7 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
     concurrency = cm.get("concurrency", 1)
     system = model_judge.judge_system_prompt(config["language"])
     pairs = [(a.parent.parent.name, a.parent.name, a.stem, a)
-             for a in sorted((restricted / "conversas").glob("*/*/*.jsonl"))
+             for a in sorted((restricted / layout.CONVERSATIONS).glob("*/*/*.jsonl"))
              if _DAY.fullmatch(a.parent.parent.name) and a.parent.name in roster_scope and _HEX64.fullmatch(a.stem)]
     already = {} if rejudge else destination.judged([cid for _, _, cid, _ in pairs])
     summary = {**{s: 0 for s in model_judge.STATUSES}, "already_judged": 0, "marked": 0, "reexported": 0,
@@ -471,7 +473,7 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
         if already.get(cid) == (jp.JUDGE_VERSION, catalog_version):
             summary["already_judged"] += 1
             continue
-        P = restricted / "julgamentos" / day / pid / cid
+        P = restricted / layout.JUDGMENTS / day / pid / cid
         # the marker only counts with this run's pair of versions, and not in `rejudge` (`judge_conversation` redoes the P)
         if not rejudge and model_judge.mark_is_valid(P, catalog_version, budget):
             summary["marked"] += 1
@@ -541,7 +543,7 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
 
 # ------------------------------------------------------------------------------------------------ discovery
 
-# in <restrito>/descoberta/: the `conversation_id` values that already had their turn in the sample (pessoas-1 of audit
+# in <restricted>/discovery/: the `conversation_id` values that already had their turn in the sample (pessoas-1 of audit
 # 0.12.2). Only a judged one (which may come up in the draw) and one that entered the sample by signal count as seen;
 # one not yet judged becomes a candidate again in the next load. The list only keeps those still in the restricted
 # storage.
@@ -555,16 +557,16 @@ def _seen(base: Path, restricted: Path) -> set[str]:
         return set(file_path.read_bytes().decode("utf-8").split())
     if mark.is_file():
         last_day = mark.read_bytes().decode("utf-8").strip()
-        return {a.stem for a in (restricted / "conversas").glob("*/*/*.jsonl")
+        return {a.stem for a in (restricted / layout.CONVERSATIONS).glob("*/*/*.jsonl")
                 if _DAY.fullmatch(a.parent.parent.name) and a.parent.parent.name <= last_day}
     return set()
 
 
 def restricted_conversations(restricted: Path, after: str | None = None) -> list[dict]:
-    """The masked conversations that collection stored (`<restrito>/conversas/<dia>/<pessoa_id>/<conversa_id>.jsonl`),
+    """The masked conversations that collection stored (`<restricted>/conversations/<day>/<person_id>/<conversation_id>.jsonl`),
     only from the day folders after `after`. The conversation's day is that of the first event with a time; without
     it, the folder's."""
-    base, conversations = restricted / "conversas", []
+    base, conversations = restricted / layout.CONVERSATIONS, []
     for folder in (sorted(base.iterdir()) if base.is_dir() else ()):
         if not folder.is_dir() or not _DAY.fullmatch(folder.name) or (after and folder.name <= after):
             continue
@@ -580,9 +582,9 @@ def restricted_conversations(restricted: Path, after: str | None = None) -> list
 
 
 def _pending(run_dir: Path, stage: str) -> int:
-    """How many requests of the stage still have no answer in `respostas/<etapa>/`."""
+    """How many requests of the stage still have no answer in `responses/<stage>/`."""
     listing = (run_dir / f"pedidos-{stage}.txt").read_bytes().decode("utf-8").splitlines()
-    return sum(not (run_dir / "respostas" / stage / f"{Path(l.split(chr(9), 1)[1]).stem}.json").is_file()
+    return sum(not (run_dir / layout.RESPONSES / stage / f"{Path(l.split(chr(9), 1)[1]).stem}.json").is_file()
                for l in listing if l.strip())
 
 
@@ -590,7 +592,7 @@ def _oldest_day(run_dir: Path, restricted: Path) -> dt.date:
     """The collection folder day of the oldest conversation in the run's sample, the same one part 11 uses to delete
     the conversation (`apply_retention`). A conversation that part 11 already deleted counts as expired, and a run with no
     readable sample expires right away (note from 7a: fails closed, because it is unknown when its text is from)."""
-    folder_of = {a.stem: a.parent.parent.name for a in (restricted / "conversas").glob("*/*/*.jsonl")
+    folder_of = {a.stem: a.parent.parent.name for a in (restricted / layout.CONVERSATIONS).glob("*/*/*.jsonl")
                 if _DAY.fullmatch(a.parent.parent.name)}
     try:
         read_data = json.loads((run_dir / "amostra.json").read_bytes().decode("utf-8"))
@@ -618,7 +620,7 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
     start = len(usages)
     language = config.get("language", texts_mod.DEFAULT)  # the agents write the draft, `why` and `reason` in it
     base = discovery.state_file(restricted).parent
-    open_runs = sorted(p for p in (base / "rodadas").iterdir() if p.is_dir()) if (base / "rodadas").is_dir() else []
+    open_runs = sorted(p for p in (base / layout.RUNS).iterdir() if p.is_dir()) if (base / layout.RUNS).is_dir() else []
     summary: dict = {}
     if open_runs:
         run_dir = open_runs[0]
@@ -634,7 +636,7 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
         sample = run_dir / "amostra.json"
         sampled = {a["conversation_id"] for a in json.loads(sample.read_bytes().decode("utf-8"))} \
             if sample.is_file() else set()
-        existing = {a.stem for a in (restricted / "conversas").glob("*/*/*.jsonl")}
+        existing = {a.stem for a in (restricted / layout.CONVERSATIONS).glob("*/*/*.jsonl")}
         base.mkdir(parents=True, exist_ok=True)
         (base / DISCOVERY_SEEN).write_bytes("\n".join(sorted((seen | julgadas | sampled) & existing))
                                                   .encode("utf-8"))
@@ -732,14 +734,14 @@ def _aggregates_part(destination, cat: list[dict], loaded_at: str, window_days: 
 # ------------------------------------------------------------------------------------------------ part 11
 
 def apply_retention(restricted: Path, today: str, retention: dict) -> dict[str, int]:
-    """Deletes the `<restrito>/<parte>/<AAAA-MM-DD>` folders older than the part's deadline. The date is that of the
+    """Deletes the `<restricted>/<part>/<YYYY-MM-DD>` folders older than the part's deadline. The date is that of the
     folder name; what has no day name stays (and is not counted). First, the discovery runs whose oldest conversation
     has passed the conversations' deadline (J1 of 7a): the run's masked text does not outlast the source conversation,
     and goes here also when discovery does not run (closed roster, discovery turned off)."""
-    limit_of = {"conversas": retention["conversations_days"], "consultas": retention["queries_days"],
-                 "julgamentos": retention["conversations_days"]}
+    limit_of = {layout.CONVERSATIONS: retention["conversations_days"], layout.QUERIES: retention["queries_days"],
+                layout.JUDGMENTS: retention["conversations_days"]}
     today_d = dt.date.fromisoformat(today)
-    runs = discovery.state_file(restricted).parent / "rodadas"
+    runs = discovery.state_file(restricted).parent / layout.RUNS
     expired_runs = [p for p in (sorted(runs.iterdir()) if runs.is_dir() else ())
                 if p.is_dir() and _DAY.fullmatch(p.name)
                 and (today_d - _oldest_day(p, restricted)).days > retention["conversations_days"]]
@@ -830,6 +832,8 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
     if model is None:
         model = model_mod.connect(cfg["model"])
     restricted = Path(restricted) if restricted is not None else None
+    # a folder under an earlier name stops the load before any write: the admin renames it (`restricted_layout`)
+    layout.check(restricted)
     if spent is None:
         spent = {"judge": [], "discovery": [], "in_cost": False}
     spent["restricted"], spent["loaded_at"] = restricted, loaded_at
@@ -1029,10 +1033,11 @@ def check_request(request) -> dict:
 
 def individual_query(destination, request, restricted, as_of: str | None = None) -> dict:
     """Logs the access in `individual_access_log` and only then reads; if logging fails, it does not read. The output
-    goes to `<restricted>/consultas/<day>/<person_id>/<access_id>.json`. Returns {access_id, file, rows: {table: n}}."""
+    goes to `<restricted>/queries/<day>/<person_id>/<access_id>.json`. Returns {access_id, file, rows: {table: n}}."""
     request = check_request(request)
     if restricted is None:
         raise QueryRejected("the individual query needs the restricted storage; nothing was read")
+    layout.check(restricted)
     as_of = as_of or now_utc()
     if contract.utc_instant(as_of) is None:
         raise QueryRejected("as_of must be a date and time; nothing was read")
@@ -1042,7 +1047,7 @@ def individual_query(destination, request, restricted, as_of: str | None = None)
                               "request_ref": request["request_ref"], "tables_read": ",".join(request[TABLES_READ]),
                               "accessed_at": as_of})
     read_rows = destination.read_individual(request["person_id"], request[TABLES_READ])
-    folder = Path(restricted) / "consultas" / as_of[:10] / request["person_id"]
+    folder = Path(restricted) / layout.QUERIES / as_of[:10] / request["person_id"]
     folder.mkdir(parents=True, exist_ok=True)
     file_path = folder / f"{access_id}.json"
     file_path.write_bytes(json.dumps(read_rows, ensure_ascii=False, indent=1).encode("utf-8") + b"\n")
@@ -1090,6 +1095,9 @@ def main(argv=None) -> int:
         summary = run(local_destination(a.destination), synthetic_spec=a.synthetic, input_path=a.input_path,
                       manual_dir=a.manual_dir, restricted=a.restricted, as_of=a.as_of, catalog_dir=a.catalog_dir,
                       reread=a.reread)
+    except layout.LayoutError as e:  # fixed text with folder names only
+        print(f"LOAD: failed ({e})", file=sys.stderr)
+        return 2
     except (ValueError, OSError, people_tables.DestinationError) as e:
         print(f"LOAD: failed ({type(e).__name__})", file=sys.stderr)
         return 2

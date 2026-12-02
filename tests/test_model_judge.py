@@ -125,7 +125,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="modelo-juiz-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.P = self.tmp / "julgamentos" / CID
+        self.P = self.tmp / "judgments" / CID
         env = mock.patch.dict(os.environ, {ENV_VAR: TOKEN})
         env.start()
         self.addCleanup(env.stop)

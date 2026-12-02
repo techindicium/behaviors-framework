@@ -50,7 +50,9 @@ Every load recomputes the company tables for every month that has a judged conve
   - **or a schema for the module only,** read only by the individual read group, with the company tables exposed to the team through views in another schema.
 - **No consent** (see the `README.md`): the scope is the company roster. Outside it, nothing is collected; with the person's `since`, nothing from before it. What the company owes its employees (notice, legal basis) is a matter of its own policy, outside the module.
 
-**The restricted storage** (the `restricted` parameter) keeps the masked conversations the judge reads, the judge's working folder and the result of each individual read, per day and per person. The load deletes what is past its deadline. If it is empty, the storage is left out, and so are the conversations.
+**The restricted storage** (the `restricted` parameter) keeps the masked conversations the judge reads, the judge's working folder and the result of each individual read, per day and per person. The load deletes what is past its deadline. If it is empty, the storage is left out, and so are the conversations. Its folders are `conversations/`, `judgments/`, `queries/`, `cost/` and `discovery/` (the layout is in `platform/people/FORMAT.md`).
+
+**Updating an Installation whose restricted storage an earlier version of the job wrote.** The job never renames a folder by itself: when it finds a folder under an earlier name, it stops before writing anything, with a message listing each folder to rename and its new name, in the order to do it. Rename them in the storage, then run the job again. The message has folder names only, never a file or its content.
 
 **The discovery:** with the restricted storage and the roster, each load advances the open round as far as it can, or opens one with the conversations that arrived since the last sample. With no model turned on in the job, it is session mode: the session writes the answers between one load and the next. The round ends without consolidating when its oldest conversation passes the retention.
 

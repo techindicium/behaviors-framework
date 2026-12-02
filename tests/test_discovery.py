@@ -757,7 +757,9 @@ class QueueAndAlert(unittest.TestCase):
 
     def test_company_dashboard_has_nothing_from_the_discovery(self):
         for name in ("training_dashboard.py", "aggregates.py"):
-            self.assertNotIn("descoberta", (PEOPLE / name).read_bytes().decode("utf-8"), name)
+            text = (PEOPLE / name).read_bytes().decode("utf-8")
+            for word in ("discovery", "restricted_layout"):
+                self.assertNotIn(word, text, name)
         self.assertFalse(set(tp.DISCOVERY) & set(tp.COMPANY))
 
 
@@ -800,7 +802,7 @@ class ErasureAndDecision(unittest.TestCase):
         dest.write_discovery_observations([occ_row("g-prom", "p0", "g-prom", 2)])  # erasure already removed person 1's
         d.publish(dest, state, {})
         self.assertEqual(d.tidy_drafts(restricted, state), {"drafts_deleted": 1, "drafts_rewritten": 1})
-        candidates = restricted / "descoberta" / "candidatos"
+        candidates = restricted / "discovery" / "candidates"
         self.assertFalse((candidates / "g-so").exists())
         text = (candidates / "g-prom" / "BEHAVIOR.md").read_bytes().decode("utf-8")
         self.assertNotIn("forma-da-pessoa-1", text)
@@ -965,7 +967,7 @@ class EndToEnd(unittest.TestCase):
                 while True:
                     for line in (run_dir / f"pedidos-{stage}.txt").read_bytes().decode("utf-8").splitlines():
                         path = Path(line.split("\t")[1])
-                        if not (run_dir / "respostas" / stage / f"{path.stem}.json").is_file():
+                        if not (run_dir / "responses" / stage / f"{path.stem}.json").is_file():
                             d.write_answer(run_dir, stage, path.stem,
                                            self.answer(stage, path.read_bytes().decode("utf-8")))
                     if not d.ask_again(run_dir, stage, NAMES):
@@ -992,7 +994,7 @@ class EndToEnd(unittest.TestCase):
             r1, usage = self._run(mode, dest, AT, self.conversations[:2] + self.conversations[4:])
             r2, _ = self._run(mode, dest, AT_2, self.conversations[2:4])
             outputs[mode] = (dest.discovery_for_enablement(), dest.discovery_observations())
-            self.assertFalse((self.tmp / mode / "descoberta" / "rodadas" / AT[:10]).exists())  # the run folder goes
+            self.assertFalse((self.tmp / mode / "discovery" / "runs" / AT[:10]).exists())  # the run folder goes
             if mode == "automatico":
                 self.assertTrue(usage)
                 self.assertTrue(all(u["stage"] == "discovery" for u in usage))
@@ -1075,10 +1077,10 @@ class EndToEnd(unittest.TestCase):
         run_dir.mkdir()
         cand = {**pattern(), "candidate_id": "c-1", "similar": []}
         (run_dir / "candidatos.json").write_bytes(json.dumps([cand]).encode("utf-8"))
-        (run_dir / "pedidos" / "classifier").mkdir(parents=True)
-        (run_dir / "pedidos" / "classifier" / "c-1.md").write_bytes(b"pedido")
+        (run_dir / "requests" / "classifier").mkdir(parents=True)
+        (run_dir / "requests" / "classifier" / "c-1.md").write_bytes(b"pedido")
         (run_dir / "pedidos-classifier.txt").write_bytes(
-            f"classifier\t{run_dir / 'pedidos' / 'classifier' / 'c-1.md'}\n".encode("utf-8"))
+            f"classifier\t{run_dir / 'requests' / 'classifier' / 'c-1.md'}\n".encode("utf-8"))
         wrong = json.dumps({"class": "already_in_catalog", "target": "fora-do-catalogo", "reason": "longo " * 60})
         d.write_answer(run_dir, "classifier", "c-1", wrong)
         self.assertEqual(d.ask_again(run_dir, "classifier", NAMES), 0)
@@ -1087,7 +1089,7 @@ class EndToEnd(unittest.TestCase):
         d.write_answer(run_dir, "classifier", "c-1", long)
         self.assertIsNone(d._classification(run_dir, "classifier", "c-1", [], NAMES))  # without the round trip, no
         self.assertEqual(d.ask_again(run_dir, "classifier", NAMES), 1)
-        self.assertFalse((run_dir / "respostas" / "classifier" / "c-1.json").exists())
+        self.assertFalse((run_dir / "responses" / "classifier" / "c-1.json").exists())
         d.write_answer(run_dir, "classifier", "c-1", long)
         self.assertEqual(d.ask_again(run_dir, "classifier", NAMES), 0)  # only once
         self.assertEqual(d._classification(run_dir, "classifier", "c-1", [], NAMES)["reason"], d.REASON_TOO_LONG)

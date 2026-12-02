@@ -155,7 +155,7 @@ class JudgeInTheJob(Base):
         return self.run_job(roster=Roster(*(person(p) for p in FIVE_PEOPLE)), sources=[f], config=config, **k)
 
     def month_usage(self, stage="judge"):
-        file = self.restricted / "custo" / "2026-11.json"
+        file = self.restricted / "cost" / "2026-11.json"
         if not file.is_file():
             return None
         return json.loads(file.read_bytes()).get("usage", {}).get(f"{stage}|{tj.MODEL}")
@@ -165,7 +165,7 @@ class JudgeInTheJob(Base):
 
     def marks(self) -> list[dict]:
         return [json.loads(m.read_bytes()) for m in
-                sorted((self.restricted / "julgamentos").rglob(model_judge.UNFINISHED_MARK))]
+                sorted((self.restricted / "judgments").rglob(model_judge.UNFINISHED_MARK))]
 
     def test_truncated_goes_to_the_cost_and_does_not_come_back_paid(self):
         calls = []
@@ -290,7 +290,7 @@ class DiscoveryInTheJob(DiscoveryBase):
         return model_mod.Model(transport)
 
     def total(self):
-        file = self.restricted / "custo" / "2026-11.json"
+        file = self.restricted / "cost" / "2026-11.json"
         return json.loads(file.read_bytes())["usage"].get("discovery|modelo-ficticio") if file.is_file() else None
 
     def test_failing_step_does_not_lose_the_earlier_steps_usage(self):

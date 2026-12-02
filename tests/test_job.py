@@ -5,7 +5,8 @@
   source (fixed text, no identity, and the mark does not move), the cap and the budget;
 - erasure: the tables, the restricted storage and the way back through the input two runs after the request;
 - the aggregates recomputed from what the table holds, without whoever left the roster or asked to be erased;
-- retention by folder name; the individual query (the log before the read, failing closed); manual mode.
+- retention by folder name; the individual query (the log before the read, failing closed); manual mode;
+- a restricted storage folder under an earlier name stops the job before any write, naming the rename.
 Nothing uses the network or the clock."""
 
 from __future__ import annotations
@@ -163,7 +164,7 @@ class Collection(Base):
         self.assertEqual((summary["open"], r["collection"]["to_judge"]), (1, 1))
         self.assertEqual(self.destination().last_mark("collection:duble"), "2026-11-29T09:00:00Z")
         files = sorted(p.relative_to(self.restricted).as_posix() for p in self.restricted.rglob("*.jsonl"))
-        self.assertEqual(files, [f"conversas/2026-11-30/{PA}/{contract.conversation_id('sessao-1', SALT)}.jsonl"])
+        self.assertEqual(files, [f"conversations/2026-11-30/{PA}/{contract.conversation_id('sessao-1', SALT)}.jsonl"])
         content = (self.restricted / files[0]).read_bytes()
         self.assertNotIn(b"\r\n", content)
         self.assertNotIn(A.encode(), content)
@@ -293,18 +294,18 @@ class Cost(Base):
                                                   ("judge", "model", "3-9", None, "modelo-a", 1_000_000, 3.0)])
         self.run_job(loaded_at="2026-12-09T09:00:00Z", prices=prices)  # frozen: it does not go out again
         self.assertEqual(self.rows(), month)
-        kept = (self.restricted / "custo" / "2026-11.json").read_bytes().decode("utf-8")
+        kept = (self.restricted / "cost" / "2026-11.json").read_bytes().decode("utf-8")
         self.assertNotIn(contract.person_id(FIVE_PEOPLE[0], SALT), kept)
         # a run that falls in an already published month goes to the next one, marked
         self.run_five(loaded_at="2026-11-30T10:00:00Z", rejudge=True)
-        self.assertEqual(json.loads((self.restricted / "custo" / "2026-12.json").read_bytes())["late"], True)
+        self.assertEqual(json.loads((self.restricted / "cost" / "2026-12.json").read_bytes())["late"], True)
 
     def test_erasure_removes_the_person_from_the_open_total(self):
         import run_cost
         self.run_five()
         pid = contract.person_id(FIVE_PEOPLE[0], SALT)
         self.assertEqual(run_cost.remove_people(self.restricted, {pid}), 1)
-        self.assertNotIn(pid, (self.restricted / "custo" / "2026-11.json").read_bytes().decode("utf-8"))
+        self.assertNotIn(pid, (self.restricted / "cost" / "2026-11.json").read_bytes().decode("utf-8"))
 
     def test_no_cost_per_person_conversation_or_day(self):
         columns = {c for c, _ in tp.TABLES["load_cost"][0]}
@@ -352,7 +353,7 @@ class CapAndBudget(Base):
 
 class Erasure(Base):
     def files_in_restricted(self, person_id):
-        for part, name in (("conversas", "c.jsonl"), ("consultas", "a.json")):
+        for part, name in (("conversations", "c.jsonl"), ("queries", "a.json")):
             folder = self.restricted / part / "2026-11-29" / person_id
             folder.mkdir(parents=True)
             (folder / name).write_bytes(b"{}\n")
@@ -372,9 +373,9 @@ class Erasure(Base):
         left = sorted(p.relative_to(self.restricted).as_posix() for p in self.restricted.rglob("*") if p.is_file())
         # the discovery list keeps only the conversations that already had their turn and are still in the restricted
         # storage, without a person; `c` was not judged and has no signal, so it stays a candidate (the list is empty)
-        self.assertEqual(left, [f"consultas/2026-11-29/{PA}/a.json", f"conversas/2026-11-29/{PA}/c.jsonl",
-                                "descoberta/vistas.txt"])
-        self.assertEqual((self.restricted / "descoberta" / "vistas.txt").read_bytes(), b"")
+        self.assertEqual(left, [f"conversations/2026-11-29/{PA}/c.jsonl", "discovery/vistas.txt",
+                                f"queries/2026-11-29/{PA}/a.json"])
+        self.assertEqual((self.restricted / "discovery" / "vistas.txt").read_bytes(), b"")
         log = self.query("SELECT requested_on, executed_at, purge_by FROM deletion_log")
         self.assertEqual(log, [("2026-11-29", "2026-12-01T09:00:00Z", "2026-12-01T09:00:00Z")])
         self.assertNotEqual(self.query("SELECT COUNT(*) FROM judged_conversation WHERE person_id = ?", (PA,)), [(0,)])
@@ -600,31 +601,114 @@ class Aggregates(Base):
 
 class Retention(Base):
     def test_date_comes_from_the_folder_name(self):
-        for part, day in (("conversas", "2026-10-30"), ("conversas", "2026-10-31"), ("consultas", "2026-11-22"),
-                          ("consultas", "2026-11-23"), ("conversas", "nao-e-dia")):
+        for part, day in (("conversations", "2026-10-30"), ("conversations", "2026-10-31"), ("queries", "2026-11-22"),
+                          ("queries", "2026-11-23"), ("conversations", "nao-e-dia")):
             (self.restricted / part / day).mkdir(parents=True)
         deleted = job.apply_retention(self.restricted, AS_OF, {"conversations_days": 30, "queries_days": 7})
-        self.assertEqual(deleted, {"discovery_runs": 0, "conversas": 1, "consultas": 1, "julgamentos": 0})
+        self.assertEqual(deleted, {"discovery_runs": 0, "conversations": 1, "queries": 1, "judgments": 0})
         left = sorted(p.relative_to(self.restricted).as_posix() for p in self.restricted.glob("*/*"))
-        self.assertEqual(left, ["consultas/2026-11-23", "conversas/2026-10-31", "conversas/nao-e-dia"])
+        self.assertEqual(left, ["conversations/2026-10-31", "conversations/nao-e-dia", "queries/2026-11-23"])
 
     def test_judge_folder_has_the_conversations_period_and_leaves_on_erasure(self):
-        """`julgamentos/<day>/<person_id>/` (the manual mode's dossier and finding)."""
+        """`judgments/<day>/<person_id>/` (the manual mode's dossier and finding)."""
         for day, pid in (("2026-10-30", PA), ("2026-10-31", PA), ("2026-10-31", PB)):
-            p = self.restricted / "julgamentos" / day / pid
+            p = self.restricted / "judgments" / day / pid
             p.mkdir(parents=True)
             (p / "achado.json").write_bytes(b"{}")
         deleted = job.apply_retention(self.restricted, AS_OF, {"conversations_days": 30, "queries_days": 7})
-        self.assertEqual(deleted["julgamentos"], 1)
+        self.assertEqual(deleted["judgments"], 1)
         self.assertEqual(job.erase_from_restricted(self.restricted, {PB}), 1)
         left = sorted(p.relative_to(self.restricted).as_posix() for p in self.restricted.rglob("*.json"))
-        self.assertEqual(left, [f"julgamentos/2026-10-31/{PA}/achado.json"])
+        self.assertEqual(left, [f"judgments/2026-10-31/{PA}/achado.json"])
 
     def test_job_applies_retention(self):
-        (self.restricted / "conversas" / "2026-01-01").mkdir(parents=True)
+        (self.restricted / "conversations" / "2026-01-01").mkdir(parents=True)
         r = self.run_job(synthetic_spec="1:1")
-        self.assertEqual(r["retention"], {"discovery_runs": 0, "conversas": 1, "consultas": 0,
-                                          "julgamentos": 0})
+        self.assertEqual(r["retention"], {"discovery_runs": 0, "conversations": 1, "queries": 0,
+                                          "judgments": 0})
+
+
+class EarlierFolderNames(Base):
+    """A restricted storage with a folder under an earlier name: the job stops before any write, with a fixed message
+    naming each folder to rename, and renames nothing."""
+
+    EVERY = ("the restricted storage has folders under names this job does not read; nothing was written. Rename each "
+             "one, in this order, and run the job again: descoberta/rodadas/<day>/pedidos -> requests; "
+             "descoberta/rodadas/<day>/respostas -> responses; descoberta/rodadas -> runs; "
+             "descoberta/candidatos -> candidates; conversas -> conversations; julgamentos -> judgments; "
+             "consultas -> queries; custo -> cost; descoberta -> discovery.")
+
+    def write(self, relative, content=b"{}\n"):
+        p = self.restricted / relative
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(content)
+
+    def tree(self):
+        return {p.relative_to(self.restricted).as_posix(): (p.read_bytes() if p.is_file() else None)
+                for p in self.restricted.rglob("*")}
+
+    def test_every_earlier_folder_stops_the_load_before_any_write(self):
+        self.write(f"conversas/2026-11-29/{PA}/c.jsonl")
+        self.write(f"julgamentos/2026-11-29/{PA}/achado.json")
+        self.write(f"consultas/2026-11-29/{PA}/a.json")
+        self.write("custo/2026-11.json")
+        self.write("descoberta/vistas.txt", b"c\n")
+        self.write("descoberta/rodadas/2026-11-20/pedidos/observer/c.md", b"texto mascarado\n")
+        self.write("descoberta/rodadas/2026-11-20/respostas/observer/c.json")
+        self.write("descoberta/candidatos/g-1/BEHAVIOR.md", b"rascunho\n")
+        before = self.tree()
+        with self.assertRaises(job.layout.LayoutError) as e:
+            self.run_job(roster=Roster(person(A)), sources=[Source([session(1, A)])],
+                         input_path=self.input_file(consolidated_a_and_b()))
+        self.assertEqual(str(e.exception), self.EVERY)
+        self.assertEqual(self.tree(), before)  # nothing renamed, nothing written
+        self.assertFalse(self.db_file.exists())  # not even the tables were prepared
+        for value in (PA, "2026-11-20", "2026-11-29", "texto", "rascunho", "g-1"):
+            self.assertNotIn(value, str(e.exception))
+
+    def test_each_earlier_folder_alone_is_named(self):
+        cases = {"conversas": "conversas -> conversations", "julgamentos": "julgamentos -> judgments",
+                 "consultas": "consultas -> queries", "custo": "custo -> cost", "descoberta": "descoberta -> discovery",
+                 "discovery/rodadas": "discovery/rodadas -> runs",
+                 "discovery/candidatos": "discovery/candidatos -> candidates",
+                 "discovery/runs/2026-11-20/pedidos": "discovery/runs/<day>/pedidos -> requests",
+                 "discovery/runs/2026-11-20/respostas": "discovery/runs/<day>/respostas -> responses"}
+        for folder, pair in cases.items():
+            with self.subTest(folder=folder):
+                shutil.rmtree(self.restricted, ignore_errors=True)
+                (self.restricted / folder).mkdir(parents=True)
+                before = self.tree()
+                with self.assertRaises(job.layout.LayoutError) as e:
+                    self.run_job(synthetic_spec="1:1")
+                self.assertEqual(str(e.exception), job.layout.MESSAGE + pair + ".")
+                self.assertEqual(self.tree(), before)
+                self.assertFalse(self.db_file.exists())
+
+    def test_the_current_folder_beside_the_earlier_one_does_not_stop(self):
+        (self.restricted / "conversas").mkdir(parents=True)
+        (self.restricted / "conversations").mkdir()
+        self.assertIn("retention", self.run_job(synthetic_spec="1:1"))
+
+    def test_the_individual_query_stops_before_logging(self):
+        (self.restricted / "consultas").mkdir(parents=True)
+        d = mock.Mock()
+        with self.assertRaises(job.layout.LayoutError):
+            job.individual_query(d, {"person_id": PA, "reason": tp.QUERY_REASON, "request_ref": "contestacao-1",
+                                     "tables_read": ["person"], "reader_ref": "leitor-1"},
+                                 self.restricted, "2026-11-30T10:00:00Z")
+        d.log_access.assert_not_called()
+        d.read_individual.assert_not_called()
+        self.assertEqual(sorted(p.name for p in self.restricted.iterdir()), ["consultas"])
+
+    def test_command_line_prints_the_fixed_message(self):
+        (self.restricted / "custo").mkdir(parents=True)
+        err = []
+        with mock.patch.object(sys, "stderr", mock.Mock(write=err.append)):
+            code = job.main(["--destination", f"sqlite:{self.db_file}", "--restricted", str(self.restricted),
+                             "--as-of", AS_OF])
+        self.assertEqual(code, 2)
+        self.assertIn(job.layout.MESSAGE + "custo -> cost.", "".join(err))
+        self.assertFalse(self.db_file.exists())
 
 
 class IndividualQuery(Base):
@@ -642,7 +726,7 @@ class IndividualQuery(Base):
         r = job.individual_query(d, self.request(), self.restricted, "2026-11-30T10:00:00Z")
         self.assertEqual(order, ["log", "read"])
         self.assertEqual(Path(r["file"]).relative_to(self.restricted).as_posix(),
-                         f"consultas/2026-11-30/{PA}/{r['access_id']}.json")
+                         f"queries/2026-11-30/{PA}/{r['access_id']}.json")
         self.assertEqual(r["rows"]["person"], 1)
         access, = self.destination().accesses(PA)
         self.assertEqual((access["tables_read"], access["reader_role"]), ("person,judged_conversation", "enablement"))

@@ -47,9 +47,9 @@ class Staging(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.folder, True)
 
     def test_each_case_where_the_collection_writes_with_a_neutral_id(self):
-        (self.folder / "conversas" / "2026-01-01" / "old").mkdir(parents=True)  # an earlier staging goes
+        (self.folder / "conversations" / "2026-01-01" / "old").mkdir(parents=True)  # an earlier staging goes
         ids = table_meter.stage(KEY, table_meter.ANSWER_KEY, self.folder, AS_OF, SALT)
-        files = sorted((self.folder / "conversas").glob("*/*/*.jsonl"))
+        files = sorted((self.folder / "conversations").glob("*/*/*.jsonl"))
         self.assertEqual(len(files), len(CASES))
         self.assertEqual({f.parent.parent.name for f in files}, {AS_OF})
         self.assertEqual({f.stem for f in files}, set(ids.values()))
@@ -65,6 +65,14 @@ class Staging(unittest.TestCase):
             header = json.loads(text.splitlines()[0])
             self.assertEqual(header["key"]["claude_session"], cid)
         self.assertEqual(table_meter.stage(KEY, table_meter.ANSWER_KEY, self.folder, AS_OF, SALT), ids, "the same every run")
+
+    def test_a_folder_under_an_earlier_name_stops_the_staging_before_any_write(self):
+        (self.folder / "julgamentos" / "2026-01-01").mkdir(parents=True)
+        with self.assertRaises(job.layout.LayoutError) as e:
+            table_meter.stage(KEY, table_meter.ANSWER_KEY, self.folder, AS_OF, SALT)
+        self.assertEqual(str(e.exception), job.layout.MESSAGE + "julgamentos -> judgments.")
+        self.assertEqual(sorted(p.relative_to(self.folder).as_posix() for p in self.folder.rglob("*")),
+                         ["julgamentos", "julgamentos/2026-01-01"])
 
 
 def rows_for(verdicts: dict) -> tuple[list[dict], list[dict]]:
@@ -168,7 +176,7 @@ class WholeRound(Base):
         self.assertEqual(r["spend"]["output_tokens"], 100 * t.calls)
         self.assertGreater(r["spend"]["cost_usd"], 0)
         self.assertEqual(self.read_table("new_behavior", ("new_behavior_id",)), [], "discovery stays off")
-        self.assertFalse((self.restricted / "descoberta").exists())
+        self.assertFalse((self.restricted / "discovery").exists())
         self.assertNotIn(TOKEN, json.dumps(r))
 
     def test_a_resumed_round_reuses_the_complete_judge_folders(self):

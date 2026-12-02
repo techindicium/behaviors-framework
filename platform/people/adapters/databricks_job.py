@@ -66,6 +66,7 @@ import run_cost  # noqa: E402
 import job  # noqa: E402
 import model as model_mod  # noqa: E402
 import people_tables  # noqa: E402
+import restricted_layout  # noqa: E402
 from adapters import databricks  # noqa: E402
 from sources import config as config_mod  # noqa: E402
 
@@ -297,6 +298,8 @@ def run(a, executor, read_secret=None) -> dict:
                          prices=prices, salt=salt, roster=roster)
     except people_tables.DestinationError as e:  # the message is ours: the operation label and the error codes
         return {"failure": f"load: DestinationError: {e}"}
+    except restricted_layout.LayoutError as e:  # the message is ours: fixed text with folder names only
+        return {"failure": f"load: LayoutError: {e}"}
     except Exception as e:  # the text may carry a row value: only the type
         return {"failure": f"load: {type(e).__name__}"}
     finally:

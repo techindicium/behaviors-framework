@@ -111,7 +111,7 @@ class SourceFromConfiguration(Base):
     def test_erasure_runs_with_the_telemetry_refused(self):
         job.run(self.destination(), as_of=AS_OF, loaded_at=NOW, salt=SALT, restricted=self.restricted,
                 roster=Roster(person(A)), config={"telemetry": self.conf})
-        folder_of_a = self.restricted / "conversas" / AS_OF / contract.person_id(A, SALT)
+        folder_of_a = self.restricted / "conversations" / AS_OF / contract.person_id(A, SALT)
         self.assertTrue(folder_of_a.is_dir())
         r = job.run(self.destination(), as_of=AS_OF, loaded_at="2026-11-30T10:00:00Z", salt=SALT,
                     restricted=self.restricted, roster=Roster(dict(person(A), erase="2026-11-30")),
@@ -137,7 +137,7 @@ class Salt(Base):
             r = job.run(self.destination(), as_of=AS_OF, loaded_at=NOW, restricted=self.restricted,
                         roster=Roster(person(A)), config={"telemetry": self.conf})
         self.assertEqual(r["collection"]["sources"]["collection:telemetry"]["collected"], 1)
-        self.assertTrue((self.restricted / "conversas" / AS_OF / contract.person_id(A, SALT)).is_dir())
+        self.assertTrue((self.restricted / "conversations" / AS_OF / contract.person_id(A, SALT)).is_dir())
 
     def test_without_salt_the_roster_fails_closed_and_nothing_is_collected(self):
         with mock.patch.dict("os.environ", {}, clear=True):

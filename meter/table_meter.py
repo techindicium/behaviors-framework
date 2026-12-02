@@ -4,7 +4,7 @@ tables. Kept apart from `people_meter.py`, whose subagent path does not change; 
 platform's entry point is an adapter (`adapters/`); this core names no tool.
 
 - **staging (`stage`):** each answer-key case becomes a masked conversation in the restricted storage, in the layout
-  the collection writes (`conversas/<day>/<person_id>/<conversation_id>.jsonl`), for a fictitious person of its own
+  the collection writes (`conversations/<day>/<person_id>/<conversation_id>.jsonl`), for a fictitious person of its own
   (`answer_key_roster`, one per case, team `answer-key`: the per-person cap never cuts a case). The `conversation_id`
   is a hash of the answer key's name and the case, never the case id, and the header's session key becomes that hash
   too: the judge never sees which behavior a case targets (D1 of 7a). Every staging starts from nothing (the earlier
@@ -87,8 +87,10 @@ def stage(answer_key: dict, folder: Path, restricted: Path, day: str, salt: byte
     conversations and the judge's folders). Returns {case: conversation_id}."""
     use_code()
     import contract
+    import restricted_layout as layout
     dt.date.fromisoformat(day)
-    for part in ("conversas", "julgamentos"):
+    layout.check(restricted)  # a folder under an earlier name stops the staging before any write, as in the load
+    for part in (layout.CONVERSATIONS, layout.JUDGMENTS):
         shutil.rmtree(restricted / part, ignore_errors=True)
     ids = {}
     for c in answer_key["cases"]:
@@ -97,7 +99,7 @@ def stage(answer_key: dict, folder: Path, restricted: Path, day: str, salt: byte
         raw = (folder / c["file"]).read_text(encoding="utf-8").replace(c["case"], cid[:16])
         lines = [json.loads(l) for l in raw.splitlines() if l.strip()]
         header = {**lines[0], "key": {**lines[0]["key"], "claude_session": cid}}
-        target = restricted / "conversas" / day / contract.person_id(identity(answer_key, c["case"]), salt) / f"{cid}.jsonl"
+        target = restricted / layout.CONVERSATIONS / day / contract.person_id(identity(answer_key, c["case"]), salt) / f"{cid}.jsonl"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("".join(json.dumps(l, ensure_ascii=False) + "\n" for l in [header] + lines[1:]),
                           encoding="utf-8")

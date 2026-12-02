@@ -7,7 +7,7 @@ accumulated and suppressed.
   minus the published runs gave the usage of the withheld run, of one person on one day. The run is an operational
   detail; the job summary shows it to whoever operates, with counts only.
 - **The accumulated total:** each run adds to the total of its month, in the restricted storage
-  (`<restricted>/custo/<AAAA-MM>.json`, with the `person_id` only to count distinct people; deletion removes them). A run
+  (`<restricted>/cost/<YYYY-MM>.json`, with the `person_id` only to count distinct people; deletion removes them). A run
   that falls in an already published month goes to the next one, with `late`. Without restricted storage, there is
   no total.
 - **The published month:** comes out after the month closes, with the grace period (X2, default 7 days), and from then
@@ -32,12 +32,13 @@ if str(_PLATFORM) not in sys.path:
     sys.path.insert(0, str(_PLATFORM))
 
 from monitoring import cost as pricing  # noqa: E402
+import restricted_layout as layout  # noqa: E402
 
 MODEL, NO_USAGE, COUNT = "model", "no_usage", "count"
 UNKNOWN, NONE = "unknown", "none"
 STAGE_COLLECTION, STAGE_JUDGE = "collection", "judge"
 COUNTS = ("conversations", "over_cap", "over_budget")
-DIR = "custo"
+DIR = layout.COST
 
 
 # the run's counts → the `load_cost` column (the cost columns of `monitoring/cost.py` already have the table's names)

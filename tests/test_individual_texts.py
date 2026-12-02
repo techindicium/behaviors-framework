@@ -130,8 +130,8 @@ class Consolidate(unittest.TestCase):
             self.published = data
 
     def _round(self, base: Path) -> Path:
-        round_dir = base / "descoberta" / "rodadas" / AS_OF
-        (round_dir / "respostas" / "classifier").mkdir(parents=True)
+        round_dir = base / "discovery" / "runs" / AS_OF
+        (round_dir / "responses" / "classifier").mkdir(parents=True)
         cand = {"candidate_id": "c-1", "conversation_id": CID, "person_id": PID, "day": "2026-11-20", "reason": "sample",
                 "event_refs": ["E0001"], "name": "pede-a-conta-aberta", "intent": "Pede a conta passo a passo.",
                 "trigger": "Quando recebe um total.", "action": "Pede os passos.", "situation": "Um fechamento.",
@@ -139,7 +139,7 @@ class Consolidate(unittest.TestCase):
                 "risk_type": "none", "evidence": "me mostra a conta", "rationale": "Pediu a conta.",
                 "similar": []}
         (round_dir / "candidatos.json").write_bytes(json.dumps([cand]).encode("utf-8"))
-        (round_dir / "respostas" / "classifier" / "c-1.json").write_bytes(json.dumps(
+        (round_dir / "responses" / "classifier" / "c-1.json").write_bytes(json.dumps(
             {"class": "new", "target": None, "reason": "Pedir a conta aberta; nada da lista cobre."}).encode("utf-8"))
         return round_dir
 
