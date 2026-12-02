@@ -10,7 +10,8 @@ For whoever arrives now: what the framework does today, the decisions that hold,
 - **The tables, each with its semantic layer** (`platform/people/semantics/`): the catalog, three individual tables by pseudonym only, two company tables, five control tables and three discovery tables. The model never writes a number in a table.
 - **The company aggregates.** `company_behavior_practice` says, per month, team and behavior (or dimension), how often the situation of the behavior appears and how often it is practiced when it does, per conversation and per person; `company_coverage` says how many conversations were judged. Every load recomputes every month with a judged conversation, over the Installation's window (`aggregate_window_days`, 90 by default). Small groups are suppressed on write, with complementary suppression both among the groups of an item and between a dimension and its behaviors (whose counts add up to the dimension's), so that no sum or difference reopens a hidden cell. Deletion on request removes the person's rows, and the next load recomputes the company tables without them.
 - **The discovery.** A sample of the conversations is read by blind agents (observer and skeptic) that do not see the catalog; a classifier compares what they found with the catalog. What repeats across people becomes a new behavior, good or risky, with its variations and counts, for the enablement team to decide.
-- **The dashboards.** The c1 behaviors dashboard for the data assistant (`dashboard/`, with ready queries and fictitious demo data) and the company training dashboard (`platform/people/training_dashboard.py`). A person's portrait shows only their own data.
+- **The dashboards.** The c1 behaviors dashboard for the data assistant (`dashboard/`, with ready queries and fictitious demo data) and the company training dashboard (`platform/people/training_dashboard.py`). A person's portrait shows only their own data. Both mark each part as the program's count or the AI's judgment.
+- **What goes to the AI.** `docs/ai-data-flow.md` lists each call to a model (the judge and the discovery), what it sends, what never goes and how to turn it off; `tests/test_model_writes_no_number.py` proves that no number written by the model reaches a table.
 - **The meter and the answer key.** `meter/` measures the judge against the constructed `people-v1` answer key (60 conversations, 6 per behavior); `generate.py --check` proves the key has not moved.
 - **The installation.** The `configure` skill guides the setup in eight steps, ending in an end-to-end verification; `installation/example-databricks/` is a deployment example on a data platform, with the schedule deployed paused and the secrets read from the platform's secret store.
 
@@ -48,7 +49,5 @@ For whoever arrives now: what the framework does today, the decisions that hold,
 2. Closing the loop on a recommendation: a team marks "action done", the baseline is kept, and after 30 days the team's change minus the company's change is shown; below the minimum group it says "too little to conclude".
 3. An adapter for the Compliance API (Enterprise plan): chats and local and remote sessions, with the AI's answers and the tool results.
 4. A stronger bilingual mask: national ids, card numbers checked by their digit, keys, tokens and connection strings, in pt and en.
-5. A document "what goes to the AI": each function, what it sends to the model, and how to turn it off.
-6. The dashboard marks which numbers are counted and which come from the AI's judgment; a test guards that the model never writes a number.
-7. The telemetry options for AI tools other than Claude, in `installation/GUIDE.md`.
-8. The first Installation with real telemetry beyond the test one, with the product owner.
+5. The telemetry options for AI tools other than Claude, in `installation/GUIDE.md`.
+6. The first Installation with real telemetry beyond the test one, with the product owner.

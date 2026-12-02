@@ -41,6 +41,7 @@ Every load recomputes the company tables for every month that has a judged conve
 
 - **What it does not keep:** name, e-mail and conversation text, except for the excerpt below. Free text is turned off. A row outside the contract goes to the rejected rows with a closed code, never with the value.
 - **The mask before analysis:** the conversation is masked before the judge or the discovery read it, with the names from the Installation's local list; anything from the list that remains after the mask keeps the conversation out.
+- **What goes to the AI:** each call to a model, what it sends, what never goes and the key that turns it off are in [`docs/ai-data-flow.md`](../docs/ai-data-flow.md).
 - **The salted pseudonym:** the person only appears by pseudonym.
 - **The minimum group:** the company tables suppress small groups.
 - **The excerpt and the rationale:** `person_behavior_observation` and `new_behavior_observation` carry the quoted excerpt (`evidence`, up to 200 characters) and its rationale (`rationale`). Both come from the masked conversation and go through the mask and the forbidden terms again during the load; text with a term comes out null. They expire with the `retention.texts_days` retention (default 180, counted from the day of the conversation), and the row, with the codes, stays. The critical risk pattern has neither text.

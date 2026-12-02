@@ -65,6 +65,7 @@ The definition of each one, with the assessment rules, is in [`platform/people/c
 - **Restricted access to individual data:** what each person did sits in a table that only an authorized group reads, and every read is logged.
 - **Deletion on request:** the person asks, and their data is removed, including from the tables' history.
 - **The company defines who is included,** in a roster; without a roster, nothing is collected.
+- **What goes to the AI, and how to turn it off:** each place that calls a model, what it sends and what never goes, in [`docs/ai-data-flow.md`](docs/ai-data-flow.md). The model never writes a number in a table.
 
 ## Where it stands
 
@@ -151,7 +152,7 @@ The step-by-step, with what to run before the PR, is in [`CONTRIBUTING.md`](CONT
 | `installation/` | the admin guide and an example deployment on a data platform |
 | `meter/` | measuring the evaluator against a constructed answer key |
 | `references/agent-behavior/` | the specification of the behavior format and the validator |
-| `docs/` | the diagram for presenting |
+| `docs/` | the diagram for presenting, and what goes to the AI |
 | `tests/` | the test suite, with fictitious data only |
 
 ## The non-negotiable rules
