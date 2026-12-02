@@ -46,7 +46,9 @@ In order, and each part fails without hiding the other (the failure goes to the 
    panel. The window is `aggregate_window_days` (90 by default) and the minimum group `min_group_size` (3 by default,
    which an Installation may raise, never lower). Before them, with the restricted storage, **the human audit of the
    judge** (`audit.py`, `_audit_part`): the month's blind sample, the check of the auditor's answers and the
-   `judge_audit` table;
+   `judge_audit` table; after them, **the effect of the enablement actions** (`enablement.py`, `_action_effect_part`):
+   with the Installation's `enablement_actions` file, each action's team and company rates in the month before and
+   the month after, in `enablement_action_effect`; a refused file leaves the table empty, with a fixed warning;
 9. the cost (`run_cost.py`, D106 and Y1 of 7a): the run adds to the month's total, in the restricted storage,
    and only the months that close now go to `load_cost`; and the semantics (`semantics/`), applied by the destination.
 
@@ -81,6 +83,7 @@ if str(_HERE) not in sys.path:
 
 import aggregates  # noqa: E402
 import audit  # noqa: E402
+import enablement  # noqa: E402
 import roster as roster_mod  # noqa: E402
 import catalog  # noqa: E402
 import contract  # noqa: E402
@@ -140,6 +143,9 @@ DEFAULTS = {"cap_per_person": 20, "conversation_budget": None, "window_days": 30
            # the human audit of the judge (`audit.py`): the items of each month's blind sample; 0 draws no new sample
            # (what was already answered keeps being compared, and retention and deletion keep applying)
            "audit_sample_size": audit.DEFAULT_SIZE,
+           # the enablement team's actions (`enablement.py`): the path of the `enablement-actions/1` file (null, no
+           # actions), and the days after an action before its after month (30 by default)
+           "enablement_actions": None, "action_wait_days": enablement.DEFAULT_WAIT_DAYS,
            # the output language (`texts.LANGUAGES`); a key missing in `en.json` falls back to `pt`
            "language": texts_mod.DEFAULT}
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -311,6 +317,8 @@ def _config(config: dict | None) -> dict:
     if not isinstance(c["individual_texts"], bool):
         raise ValueError("individual_texts: true (the excerpt and the reason of each occurrence) or false (numbers only)")
     audit.check_size(c["audit_sample_size"])
+    enablement.check_path(c["enablement_actions"])
+    enablement.check_wait_days(c["action_wait_days"])
     if not isinstance(c["discovery_enabled"], bool):
         raise ValueError("discovery_enabled: true or false")
     if c["language"] not in texts_mod.LANGUAGES:
@@ -761,6 +769,27 @@ def _audit_part(destination, restricted: Path, cat: list[dict], cfg: dict, loade
     return {"samples_built": len(built), "items_changed": changed, "months_expired": expired, "rows": len(rows)}
 
 
+def _action_effect_part(destination, cat: list[dict], cfg: dict, as_of: str, loaded_at: str) -> dict:
+    """The effect of the enablement actions (`enablement.py`). Without the file, the table is emptied. Any failure
+    (a refused file, with its fixed message in `enablement.ActionsRefused`, or anything else) empties the table too
+    before raising: a row of an earlier load never stays, since it could still count a person deleted since. Counts
+    only."""
+    if cfg["enablement_actions"] is None:
+        destination.write_action_effect([])
+        return {"actions": 0}
+    try:
+        individual = destination.individual_tables()
+        teams = {p["team_id"] for p in individual.get("person", []) if p.get("team_id")}
+        actions = enablement.check(enablement.read(cfg["enablement_actions"]), teams, cat, as_of)
+        rows = enablement.rows(actions, individual, cat, as_of, cfg["action_wait_days"], cfg["min_group_size"],
+                               loaded_at)
+    except Exception:
+        destination.write_action_effect([])
+        raise
+    destination.write_action_effect(rows)
+    return {"actions": len(rows), "by_status": {s: sum(r["status"] == s for r in rows) for s in enablement.STATUSES}}
+
+
 # ------------------------------------------------------------------------------------------------ part 11
 
 def apply_retention(restricted: Path, today: str, retention: dict) -> dict[str, int]:
@@ -1030,6 +1059,14 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
         raise
     except Exception as e:
         failures["aggregates"] = type(e).__name__
+    try:
+        summary["enablement"] = _action_effect_part(destination, cat, cfg, as_of, loaded_at)
+    except people_tables.DestinationError:
+        raise
+    except enablement.ActionsRefused as e:  # fixed text: the entry number and the rule, never a value
+        failures["enablement"] = str(e)
+    except Exception as e:
+        failures["enablement"] = type(e).__name__
     if destination.keeps_history:
         # phase 7: the version before each publication of the derived tables (which could count whoever asked for
         # deletion) disappears from history with retention, on every run; purging never forces retention to zero

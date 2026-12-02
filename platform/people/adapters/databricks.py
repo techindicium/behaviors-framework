@@ -362,6 +362,11 @@ class Adapter(Destination):
         self._sql(f"DELETE FROM {self._name('judge_audit')}", label="audit: remove judge_audit")
         self._merge("judge_audit", rows)
 
+    def write_action_effect(self, rows: list[dict]) -> None:
+        self._sql(f"DELETE FROM {self._name('enablement_action_effect')}",
+                  label="enablement: remove enablement_action_effect")
+        self._merge("enablement_action_effect", rows)
+
     def aggregate_months(self) -> list[str]:
         union = " UNION ".join(f"SELECT DISTINCT month FROM {self._name(t)}" for t in WITH_MONTH)
         return sorted({v.isoformat() if isinstance(v, (dt.date, dt.datetime)) else str(v)[:10]

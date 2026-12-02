@@ -216,6 +216,15 @@ class Adapter(Destination):
 
         self._transaction("the judge audit did not go in", steps)
 
+    def write_action_effect(self, rows: list[dict]) -> None:
+        columns, key = TABLES["enablement_action_effect"]
+
+        def steps(c):
+            c.execute("DELETE FROM enablement_action_effect")
+            c.executemany(_merge("enablement_action_effect", columns, key), _rows(columns, rows))
+
+        self._transaction("the action effect did not go in", steps)
+
     def aggregate_months(self) -> list[str]:
         c = self.connect()
         try:

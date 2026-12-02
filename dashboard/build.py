@@ -486,6 +486,41 @@ def _agreement(cat: list[dict]) -> list[dict]:
     return rows
 
 
+# the demo's enablement actions: (team, item type, item, months index of the action, day, description)
+ACTIONS = (("fictitious-team-1", "behavior", "person-checks-before-using", 6, 12,
+            "Oficina de conferência dos números antes de enviar"),
+           ("fictitious-team-3", "behavior", "person-protects-sensitive-data", 7, 3,
+            "Guia rápido de dados sensíveis na conversa"),
+           ("fictitious-team-2", "dimension", "verify", 11, 5, "Sessão sobre testar antes de reusar"))
+
+
+def _action_effect(practice: list[dict]) -> list[dict]:
+    """The demo's `enablement_action_effect`: one measured action, one with a protected cell (too little to conclude)
+    and one whose month after has not ended (waiting). The rates are those of the demo's practice rows."""
+    rate = {(l["group_code"], l["item_type"], l["item"], l["month"]): None if l["suppressed"] else l["practice_rate"]
+            for l in practice}
+    rows = []
+    for team, item_type, item, i, day, desc in ACTIONS:
+        before, after = MONTHS[i - 1].isoformat(), MONTHS[i + 1].isoformat() if i + 1 < len(MONTHS) else None
+        row = {"group_code": team, "item_type": item_type, "item": item,
+               "action_date": MONTHS[i].replace(day=day).isoformat(), "description": desc, "month_before": before,
+               "month_after": after or _month_end(MONTHS[i].year, MONTHS[i].month + 1).isoformat(),
+               **{c: None for c in ("team_rate_before", "team_rate_after", "company_rate_before",
+                                    "company_rate_after", "team_change", "company_change", "effect")},
+               "status": "waiting"}
+        if after:
+            four = [rate[(g, item_type, item, m)] for m in (before, after) for g in (team, "company")]
+            if None in four:
+                row["status"] = "too_little_to_conclude"
+            else:
+                tb, cb, ta, ca = four
+                row.update(team_rate_before=tb, team_rate_after=ta, company_rate_before=cb, company_rate_after=ca,
+                           team_change=ta - tb, company_change=ca - cb, effect=(ta - tb) - (ca - cb),
+                           status="measured")
+        rows.append(row)
+    return rows
+
+
 def _project(rows: list[dict], columns: list[str], renames: dict | None = None) -> dict:
     """{columns, rows}: each row as a list, in the order of the query's output columns."""
     renames = renames or {}
@@ -526,6 +561,7 @@ def demo_data() -> dict:
         "10_behavior_excerpts": (excerpts, {}),
         "11_shadow_excerpts": (shadow_excerpts, {}),
         "12_agreement": (_agreement(cat), {}),
+        "13_action_effect": (_action_effect(practice), {}),
     }
     queries = {cid: _project(tables[cid][0], output[cid], tables[cid][1]) for cid in output}
     # so the block does not double in size: a query whose columns fit within another's, over the same rows, comes
