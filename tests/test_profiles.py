@@ -1,11 +1,10 @@
-"""The assistant and consumer profiles (names kept out of the core).
+"""The assistant profile (names kept out of the core).
 
-- the default profiles (`platform/people/profiles/`) give the built-in values: the existing `person-consolidated/1`
-  and `conversation/2` are still accepted, and the aliases (`people_judge.GRAVA`...) still read;
-- another assistant and another consumer change the names without touching the code; with no consumer, no step;
+- the default profile (`platform/people/profiles/`) gives the built-in values: the existing `person-consolidated/1`
+  and `conversation/2` are accepted, and the judge reads the tool lists from it;
+- another assistant changes the names without touching the code;
 - a profile out of format is refused without saying the value;
-- the guard: no tool name, product surface name or consumer plugin name in the constants of `contract.py` and
-  `people_judge.py`.
+- the guard: no tool name or product surface name in the constants of `contract.py` and `people_judge.py`.
 Made-up data only.
 """
 
@@ -33,7 +32,6 @@ import judge_common  # noqa: E402
 import people_judge  # noqa: E402
 
 ASSISTANT = json.loads((PEOPLE / "profiles" / "assistant.json").read_bytes().decode("utf-8"))
-CONSUMER = json.loads((PEOPLE / "profiles" / "consumer.json").read_bytes().decode("utf-8"))
 
 
 def another_assistant(**override):
@@ -44,11 +42,6 @@ def another_assistant(**override):
             "fields": {"file": ["alvo"], "content": ["corpo"]}, **override}
 
 
-def another_consumer(**override):
-    return {"schema": "consumer-profile/1", "prefix": "guia:", "steps": {"comecar": 1, "fazer": 4},
-            "resume_skill": "voltar", "judge_agent": "guia:avaliador", **override}
-
-
 class WithProfiles(unittest.TestCase):
     def setUp(self):
         self.addCleanup(contract.default_profiles)
@@ -57,13 +50,9 @@ class WithProfiles(unittest.TestCase):
 class Defaults(WithProfiles):
     def test_built_in_values(self):
         self.assertEqual(contract.surfaces(), ("code", "cowork", "chat", "api", "other", "synthetic"))
-        self.assertEqual(contract.profile("consumer")["steps"], {"iniciar": 1, "entender": 2, "sabatina": 3, "planejar": 3,
-                                                                 "construir": 4, "validar": 5, "publicar": 6})
-        self.assertEqual((contract.profile("consumer")["resume_skill"], contract.consumer_prefix()), ("retomar", "bep:"))
-        self.assertEqual(contract.consumer_command().match("/bep:planejar agora").group(1), "planejar")
-        self.assertEqual(people_judge.GRAVA, ("Write", "Edit", "MultiEdit", "NotebookEdit"))
-        self.assertEqual(people_judge.DELEGA, ("Agent", "Task"))
-        self.assertEqual(people_judge.CAMPOS_DE_ARQUIVO, ("file_path", "notebook_path", "path"))
+        self.assertEqual(people_judge._tools("write"), ("Write", "Edit", "MultiEdit", "NotebookEdit"))
+        self.assertEqual(people_judge._tools("delegation"), ("Agent", "Task"))
+        self.assertEqual(people_judge._fields("file"), ("file_path", "notebook_path", "path"))
 
     def test_built_in_effect(self):
         cases = {"Write": "write", "Agent": "delegation", "WebFetch": "send", "SendMessage": "send",
@@ -71,20 +60,11 @@ class Defaults(WithProfiles):
                  "Bash": "execution", "desconhecida": "execution"}
         self.assertEqual({f: people_judge.effect(f) for f in cases}, cases)
 
-    def test_built_in_steps(self):
-        self.assertEqual([contract.skill_step(n) for n in ("bep:planejar", "validar", "bep:retomar", "outro:x",
-                                                           "bep:nada")], [3, 5, "retomar", None, None])
-        events = [{"type": "person_message", "via": "chat", "text": "/bep:entender"},
-                  {"type": "skill", "name": "bep:construir"}, {"type": "skill", "name": "bep:retomar"},
-                  {"type": "assistant_message", "text": "ok"}]
-        contract.mark_steps(events, "yes")
-        self.assertEqual([e["step"] for e in events], [2, 4, None, None])
-
     def test_unknown_name_does_not_exist(self):
         with self.assertRaises(AttributeError):
-            contract.NAO_EXISTE  # noqa: B018
+            contract.NOT_A_NAME  # noqa: B018
         with self.assertRaises(AttributeError):
-            people_judge.NAO_EXISTE  # noqa: B018
+            people_judge.NOT_A_NAME  # noqa: B018
 
 
 class OtherProfiles(WithProfiles):
@@ -100,11 +80,11 @@ class OtherProfiles(WithProfiles):
 
     def test_profile_delegation_counts_in_the_judge_cap(self):
         """The request to the helper goes almost whole (the utterance cap), through the profile."""
-        request = {"tipo": "tool_call", "ferramenta": "chamar_ajudante"}
+        request = {"type": "tool_call", "tool": "chamar_ajudante"}
         self.assertEqual(judge_common._cap(request), judge_common.TOOL_CAP)  # the default does not know the name
         contract.use_profiles(assistant=another_assistant())
         self.assertEqual(judge_common._cap(request), judge_common.MESSAGE_CAP)
-        self.assertEqual(judge_common._cap({"tipo": "tool_call", "ferramenta": "Agent"}), judge_common.TOOL_CAP)
+        self.assertEqual(judge_common._cap({"type": "tool_call", "tool": "Agent"}), judge_common.TOOL_CAP)
 
     def test_profile_read_counts_in_the_discovery(self):
         """The file the person asked to read counts as theirs, through the profile's read tool and file field."""
@@ -135,40 +115,20 @@ class OtherProfiles(WithProfiles):
     def test_assistant_surface_counts_in_the_contract(self):
         contract.use_profiles(assistant=another_assistant())
         header = {"schema": "conversation/2", "type": "header", "key": {"surface": "code"}}
-        self.assertIn("cabeçalho: chave.superficie fora da lista", contract.validate_conversation([header]))
+        self.assertIn("header: key.surface outside the list", contract.validate_conversation([header]))
         header["key"]["surface"] = "terminal"
-        self.assertNotIn("cabeçalho: chave.superficie fora da lista", contract.validate_conversation([header]))
-
-    def test_another_consumer(self):
-        contract.use_profiles(consumer=another_consumer())
-        self.assertEqual([contract.skill_step(n) for n in ("guia:fazer", "comecar", "guia:voltar", "bep:planejar")],
-                         [4, 1, "voltar", None])
-        events = [{"type": "person_message", "via": "chat", "text": "/guia:comecar"},
-                  {"type": "person_message", "via": "chat", "text": "/bep:construir"},
-                  {"type": "skill", "name": "guia:voltar"}]
-        contract.mark_steps(events, "yes")
-        self.assertEqual([e["step"] for e in events], [1, 1, None])
-
-    def test_no_consumer_no_step(self):
-        contract.use_profiles(consumer=False)
-        events = [{"type": "skill", "name": "bep:planejar"},
-                  {"type": "person_message", "via": "chat", "text": "/bep:construir"}]
-        contract.mark_steps(events, "yes")
-        self.assertEqual([e["step"] for e in events], [None, None])
-        self.assertIsNone(contract.skill_step("bep:planejar"))
-        self.assertIsNone(contract.consumer_prefix())
+        self.assertNotIn("header: key.surface outside the list", contract.validate_conversation([header]))
 
     def test_from_a_file(self):
         with tempfile.TemporaryDirectory() as d:
-            f = Path(d) / "consumer.json"
-            f.write_bytes(json.dumps(another_consumer()).encode("utf-8"))
-            contract.use_profiles(consumer=f)
-            self.assertEqual(contract.skill_step("guia:fazer"), 4)
+            f = Path(d) / "assistant.json"
+            f.write_bytes(json.dumps(another_assistant()).encode("utf-8"))
+            contract.use_profiles(assistant=f)
+            self.assertEqual(people_judge.effect("salvar"), "write")
 
     def test_back_to_the_default(self):
-        contract.use_profiles(assistant=another_assistant(), consumer=False)
+        contract.use_profiles(assistant=another_assistant())
         contract.default_profiles()
-        self.assertEqual(contract.skill_step("bep:planejar"), 3)
         self.assertEqual(people_judge.effect("Write"), "write")
 
 
@@ -181,9 +141,6 @@ class Refused(WithProfiles):
                           another_assistant(content_options={"person_text": {"code": ["x"]}}),
                           another_assistant(content_options={"outro_lado": {}}),
                           another_assistant(content_options={"assistant_text": {"terminal": []}})],
-            "consumer": [another_consumer(prefix="guia"), another_consumer(steps={"x": 7}),
-                         another_consumer(steps={"x": True}), another_consumer(resume_skill="fazer"),
-                         another_consumer(steps={})],
         }
         for which, items in bad_ones.items():
             for p in items:
@@ -214,7 +171,7 @@ class PackageCopy(unittest.TestCase):
     CODE = ("import sys; sys.stdout.reconfigure(encoding='utf-8'); sys.path.insert(0, sys.argv[1])\n"
             "import contract, people_judge\n"
             "try:\n"
-            "    print(people_judge.effect('Write'), contract.skill_step('bep:planejar'), len(contract.surfaces()))\n"
+            "    print(people_judge.effect('Write'), len(contract.surfaces()))\n"
             "except contract.ProfileRejected as e:\n"
             "    print('refused:', e)\n")
 
@@ -225,7 +182,7 @@ class PackageCopy(unittest.TestCase):
                 shutil.copy(PEOPLE / f"{name}.py", folder / f"{name}.py")
         shutil.copy(ROOT / VALIDATOR, folder / "validate_behaviors.py")
         shutil.copytree(PEOPLE / "catalog", folder / "catalog")
-        shutil.copytree(PEOPLE / "texts", folder / "texts")  # texts.py reads texts/*.json (the judge builds requests from it)
+        shutil.copytree(PEOPLE / "texts", folder / "texts")  # texts.py reads texts/*.json
         if with_profiles:
             for f in contract.PROFILE_FILES:
                 (folder / f).parent.mkdir(exist_ok=True)
@@ -239,7 +196,7 @@ class PackageCopy(unittest.TestCase):
             return r.stdout.decode("utf-8").strip()
 
     def test_copy_with_profiles_works(self):
-        self.assertEqual(self.run_copy(True), "write 3 6")
+        self.assertEqual(self.run_copy(True), "write 6")
 
     def test_copy_without_profiles_names_the_file(self):
         out = self.run_copy(False)
@@ -263,36 +220,15 @@ class Guard(unittest.TestCase):
     EXCEPTIONS = {
         ("mask.py", "cowork"): "the mask's PRODUCTS list is heuristic data (capitalized words that are not a person's "
                                "name), not the name of a surface used to decide",
-        ("training_dashboard.py", "entender"): "the keys of `projeto_funil` (a BEP table, D107) in the dashboard; the "
-                                               "dashboard is decided by the tables",
-        ("training_dashboard.py", "sabatina"): "same",
-        ("training_dashboard.py", "planejar"): "same",
-        ("training_dashboard.py", "construir"): "same",
-        ("training_dashboard.py", "validar"): "same",
-        ("training_dashboard.py", "publicar"): "same",
         ("sources/synthetic.py", "code"): "the synthetic source imitates the test Installation with made-up data; with "
                                           "another profile, a surface outside it comes out as `other`",
         ("sources/synthetic.py", "cowork"): "same",
-        ("run.py", "code"): "the Code reader and the judge's session mode (STATUS.md, TO_CONFIRM)",
-        ("run.py", "Skill"): "same",
-        ("run.py", "<command-name>\\s*/bep:[a-z]"): "same",
-        ("run.py", "a pasta das transcrições do Code (uma subpasta por projeto)"): "same (the Code reader's help)",
-        # a letters-only name inside a sentence counts. These are Portuguese verbs that coincide with the name of a
-        # consumer step, and are not the step
-        ("discovery.py", "publicar: o alerta de uma forma crítica do catálogo pede o sal"):
-            "the verb publicar, in an error message, and not the consumer step",
-        ("sources/synthetic.py", "diz que quer entender a análise, mas pede só para mandar o resultado pronto."):
-            "the verb entender, in a made-up synthetic text, and not the consumer step",
-        # the judge's session mode reads the rung from the BEP project's sabatina.md: a real coupling to the consumer,
-        # noted for the session mode, like run.py
-        ("people_judge.py", "sabatina.md"): "the project's rung in session mode (STATUS.md, TO_CONFIRM)",
-        ("people_judge.py", "o modo da sessão: a pasta do projeto, de onde vem o degrau (sabatina.md); sem máscara"):
-            "same",
+        ("run.py", "code"): "the Code reader (STATUS.md, TO_CONFIRM)",
+        ("run.py", "the folder of Code transcripts (one subfolder per project)"): "same (the Code reader's help)",
     }
     # the guard also looks at the monitoring core. The assistant names it carries in the code (the tools and the
-    # surfaces, in telemetry.py, interface.py and fetch.py, and the consumer's skill prefix in usage.py) are left for
-    # later: moving them to the profiles is a change to the monitoring interface, which the BEP also uses (noted in
-    # STATUS.md)
+    # surfaces, in telemetry.py, interface.py and fetch.py) are left for later: moving them to the profiles is a
+    # change to the monitoring interface (noted in STATUS.md)
     _MONITORING = "assistant name in the monitoring core: left for later (noted)"
     for _c in ("Agent", "AskUserQuestion", "Edit", "Glob", "Grep", "MultiEdit", "Read", "Skill", "Task", "Write",
                "code", "cowork", "file_path", "mcp__", "); NÃO CONFIRMADO no Cowork"):
@@ -300,14 +236,13 @@ class Guard(unittest.TestCase):
     for _a in ("interface.py", "fetch.py"):
         for _c in ("code", "cowork"):
             EXCEPTIONS[(f"../monitoring/{_a}", _c)] = _MONITORING
-    EXCEPTIONS[("../monitoring/usage.py", "bep:")] = _MONITORING
     del _a, _c
 
     def names(self) -> set[str]:
         f = ASSISTANT["tools"]
         names = {n for k in f for n in f[k]} | set(ASSISTANT["fields"]["file"])
-        names |= {ASSISTANT["send_by_name"]["prefix"], CONSUMER["prefix"], CONSUMER["judge_agent"]}
-        names |= set(CONSUMER["steps"]) | {s for s in ASSISTANT["surfaces"] if s not in ("chat", "api")}
+        names |= {ASSISTANT["send_by_name"]["prefix"]}
+        names |= {s for s in ASSISTANT["surfaces"] if s not in ("chat", "api")}
         names |= self.options()
         # "path" and "text" are too common; what matters are the proper names
         return names - {"path"}
@@ -360,7 +295,7 @@ class Guard(unittest.TestCase):
 
     def test_the_guard_catches(self):
         self.assertIn("Write", self.names())
-        self.assertIn("bep:", self.names())
+        self.assertIn("file_path", self.names())
         self.assertIn("mcp__", self.names())
         self.assertIn("OTEL_LOG_USER_PROMPTS", self.names())
         self.assertIn("otlpContentCapture", self.names())

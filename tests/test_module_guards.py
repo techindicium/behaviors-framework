@@ -5,11 +5,11 @@
   ("Code" and "Cowork" are surfaces, and the mask's product list is data, not a mention);
 - no name of the product owner nor the local user in the tree (by hash, without the name in the test);
 - no network import outside `sources/` and `adapters/`;
-- no e-mail nor value in reais (`REAL_DATA`, copied from the BEP record) in the fixtures and in the module, outside
-  `@exemplo.invalid`;
-- D119: the module imports nothing from outside the repository (the conduct judge, the record, the BEP package) nor
-  builds a path into the BEP tree; nothing from `plataforma/tabelas/` (D-P1, D-P23); the code pieces the BEP package
-  carries import only each other, `judge_common` and the standard library;
+- no e-mail nor value in reais (`REAL_DATA`) in the fixtures and in the module, outside `@exemplo.invalid`;
+- the module and the meter import nothing from outside the repository: each import is the standard library, a module
+  of the repository's platform or meter, or (only in `adapters/`) the runtime of the tool the adapter talks to;
+- the code pieces of the embeddable package import only each other and the standard library, never the tables nor
+  the job;
 - the job bundle uploads only the module, the monitoring and the format validator (E2, revised in D119), paused and
   with free text off;
 - no `print` with an identity.
@@ -27,11 +27,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # the sibling modules,
 from paths import FIXTURES, METER, MONITORING, PEOPLE, PLATFORM, ROOT
 
 BUNDLE = ROOT / "installation" / "example-databricks" / "databricks.yml"
-# the same as the BEP's `registro.DADO_REAL` (bep/ferramentas/registro.py, 1a9a872)
+# a value in reais or an e-mail address
 REAL_DATA = re.compile(r"R\$\s*\d|\b[\w.+-]+@[\w-]+\.[\w.]+\b")
-# what belongs to the BEP and must not come back to the module (D119)
-FROM_BEP = {"juiz", "registro", "registro_git", "pacote_fatia", "perfil", "checar_projeto", "frontmatter",
-            "descoberta_sessao", "conversor", "anotador", "andamento", "conferir_base"}
+# what the embeddable package never imports: the tables and the job stay with the Platform
+TABLES_AND_JOB = {"people_tables", "job", "aggregates", "adapters"}
 
 # the model and telemetry vendors too ("Delta" only capitalized, so as not to catch `timedelta` nor a "delta" of a
 # workstream) and the assistant products with a compound name ("Code" and "Cowork" alone are surfaces, which the
@@ -44,7 +43,7 @@ FREE = ("sources", "adapters")  # only for the network import: the source reads 
 # where the names guard looks
 WHERE_TO_LOOK = (PEOPLE, MONITORING, ROOT / "dashboard", ROOT / "skills", METER)
 SUFFIXES = (".py", ".md", ".json", ".jsonl", ".yml", ".yaml", ".html", ".sql", ".txt", ".js", ".css")
-# the place of the names: the adapters (of each folder) and the assistant and consumer profiles
+# the place of the names: the adapters (of each folder) and the assistant profile
 FREE_NAMES = ("adapters", "profiles")
 # (file, lowercase name) → the reason. What exists today and the design accepts; an exception that stops existing makes
 # the test fail (the list hides nothing that is already gone)
@@ -63,17 +62,45 @@ EXCEPTIONS = {
     ("platform/people/FORMAT.md", "otlp"): "same",
     ("platform/people/FORMAT.md", "otel"): "same",
     ("platform/people/FORMAT.md", "claude code"): "same",
-    ("meter/FORMAT.md", "claude_code"): "the Code session variable in the conversation/1 contract, which the meter "
-                                        "reads from the BEP annotator; goes with the monitoring names",
 }
 # the code pieces the package carries (D76, readiness point 3); `texts` too: people_judge reads the requests and the
 # fixed lines from it, and it goes with texts/*.json
-PACKAGE_MODULES = ("catalog", "contract", "people_judge", "observed_level", "judge_common", "texts")
+PACKAGE_MODULES = ("catalog", "contract", "people_judge", "judge_common", "texts")
 FROM_MODULE = {p.stem for p in PEOPLE.glob("*.py")} | {"sources", "adapters"}
 STDLIB = {"__future__", "argparse", "ast", "collections", "contextlib", "copy", "dataclasses", "datetime",
           "functools", "hashlib", "hmac", "importlib", "io", "itertools", "json", "math", "os", "pathlib", "random",
           "re", "sqlite3", "string", "sys", "tempfile", "typing", "unicodedata"}
 VALIDATOR = "references/agent-behavior/validator/validate_behaviors.py"
+# the modules the repository itself has, for the module and the meter: each .py file and each package of the platform
+# and of the meter
+REPO_MODULES = ({p.stem for folder in (PLATFORM, METER) for p in folder.rglob("*.py") if "__pycache__" not in p.parts}
+                | {p.name for folder in (PLATFORM, METER) for p in folder.rglob("*") if p.is_dir()})
+# the runtime an adapter runs on, which only `adapters/` may import
+ADAPTER_RUNTIME = {"pyspark"}
+
+
+def is_stdlib(name: str) -> bool:
+    """Whether the top-level module is in the standard library (by the interpreter's list, or by where it lives on 3.9)."""
+    if hasattr(sys, "stdlib_module_names"):
+        return name in sys.stdlib_module_names
+    import importlib.util
+    import sysconfig
+    spec = importlib.util.find_spec(name)
+    if spec is None:
+        return False
+    if spec.origin in ("built-in", "frozen"):
+        return True
+    where = str(Path(spec.origin or "").resolve())
+    return where.startswith(str(Path(sysconfig.get_paths()["stdlib"]).resolve())) and "site-packages" not in where
+
+
+def outside_imports(p: Path, source: str = None) -> list[str]:
+    """The top-level imports of the file that are neither the standard library nor a module of the repository (nor, in
+    an adapter, the adapter's runtime)."""
+    in_adapter = "adapters" in p.parts
+    return [m for m, level in (imports_of(source) if source is not None else imports(p))
+            if level == 0 and m not in FROM_MODULE and m not in REPO_MODULES and not is_stdlib(m)
+            and not (in_adapter and m in ADAPTER_RUNTIME)]
 
 
 def files_in(folder: Path, suffixes=(".py", ".md", ".json", ".jsonl", ".yml")) -> list[Path]:
@@ -254,23 +281,38 @@ class Privacy(unittest.TestCase):
 
 
 class Package(unittest.TestCase):
-    def test_nothing_from_the_bep_nor_from_the_tables(self):
-        """D119: the module lives alone. No import of a BEP piece, no path built into the BEP tree (`bep/`,
-        `revisar-conduta`, `juiz_medidor`) nor into `plataforma/tabelas`."""
-        from_tables = {"tabelas", "plataforma"}
-        bad = []
-        for p in files_in(PEOPLE, (".py",)) + files_in(METER, (".py",)):
-            bad += [f"{p.relative_to(ROOT)}: {m}" for m, level in imports(p)
-                    if level == 0 and m not in FROM_MODULE and (m in FROM_BEP or m in from_tables)]
-            # the code's string constants, outside the docstrings ("bep" alone is data: the conversation's `context.bep`)
-            bad += [f"{p.relative_to(ROOT)}: {c!r}" for c in constants(p)
-                    if c in ("tabelas", "revisar-conduta", "juiz_medidor") or "plataforma/tabelas" in c
-                    or "plataforma.tabelas" in c or "revisar-conduta" in c]
+    """The embeddable package: the pieces another product can carry next to the catalog run without the tables and
+    without the job."""
+
+    def test_nothing_from_outside_the_repository(self):
+        """The module lives alone: no file of the module nor of the meter imports a piece from outside the
+        repository."""
+        bad = [f"{p.relative_to(ROOT)}: {m}" for p in files_in(PEOPLE, (".py",)) + files_in(METER, (".py",))
+               for m in outside_imports(p)]
         self.assertEqual(bad, [])
 
-    def test_the_guard_catches_a_bep_import(self):
-        self.assertIn("juiz", FROM_BEP)
-        self.assertEqual([m for m, _ in imports_of("import juiz\nimport catalogo\n") if m in FROM_BEP], ["juiz"])
+    def test_the_guard_catches_an_outside_import(self):
+        core, adapter = PEOPLE / "discovery.py", PEOPLE / "adapters" / "databricks_job.py"
+        source = "import json\nimport catalog\nimport monitoring\nimport outside_piece\nimport pyspark\n"
+        self.assertEqual(outside_imports(core, source), ["outside_piece", "pyspark"])
+        self.assertEqual(outside_imports(adapter, source), ["outside_piece"])
+        self.assertEqual(outside_imports(core, "def f():\n    import tables_of_another_product\n"),
+                         ["tables_of_another_product"])
+        self.assertTrue(is_stdlib("json"))
+        self.assertFalse(is_stdlib("outside_piece"))
+
+    def test_package_does_not_import_the_tables_nor_the_job(self):
+        bad = []
+        for name in PACKAGE_MODULES:
+            p = PEOPLE / f"{name}.py"
+            if p.is_file():
+                bad += [f"{name}: {m}" for m, level in imports(p) if level == 0 and m in TABLES_AND_JOB]
+        self.assertEqual(bad, [])
+
+    def test_the_guard_catches_a_tables_import(self):
+        self.assertIn("people_tables", TABLES_AND_JOB)
+        self.assertEqual([m for m, _ in imports_of("import people_tables\nimport catalog\n") if m in TABLES_AND_JOB],
+                         ["people_tables"])
 
     def test_package_modules_import_only_each_other_and_the_standard_library(self):
         allowed = set(PACKAGE_MODULES) | STDLIB
@@ -329,26 +371,18 @@ class Bundle(unittest.TestCase):
     def test_the_validator_exists(self):
         self.assertTrue((ROOT / VALIDATOR).is_file(), f"{VALIDATOR} is missing: the job does not run")
 
-    # D115 (the practice test bridge): the job reads the record's practice branch, read-only, through the module's
-    # `origin_github.py`. The E2 guard is: the words only in the practice parameters, which are uploaded with no value
-    # (the repository, the branch, the vault and the keys come with the run, with the product owner's OK), and nothing
-    # from registro.py nor from plataforma/tabelas in the sync (`test_the_three_are_uploaded`). The module has no
-    # acceptance step
-    PRACTICE_PARAMETERS = ("practice_repo", "practice_branch", "practice_accounts")
-    # N1 of the D115 review: the vault names are bundle variables, fixed at deployment, not run parameters; the model
-    # credential key follows the same rules
-    VAULT_VARIABLES = ("secret_store", "token_key", "salt_key", "model_key")
+    # N1: the vault names (the salt and the model credential keys) are bundle variables, fixed at deployment, not run
+    # parameters, and are uploaded with no value
+    VAULT_VARIABLES = ("secret_store", "salt_key", "model_key")
 
-    def test_the_record_only_in_the_practice_parameters(self):
+    def test_secrets_only_in_the_vault_variables(self):
         t = text_of(BUNDLE).replace("\r\n", "\n")
         code = [l for l in t.splitlines() if not l.lstrip().startswith("#")]
-        names = "|".join(p.replace("_", "[_-]") for p in self.PRACTICE_PARAMETERS + self.VAULT_VARIABLES)
-        of_practice = re.compile(r"^\s*(?:(?:- name: |- --|- \"\{\{job\.parameters\.|- \$\{var\.)(?:" + names
-                                 + r")(?:\}\}\"|\})?|(?:" + "|".join(self.VAULT_VARIABLES) + r"):)\s*$")
-        bad = [l.strip() for l in code if re.search(r"registro|segredo|secret|token|repo|salt_key|model_key", l) and not of_practice.match(l)]
+        names = "|".join(p.replace("_", "[_-]") for p in self.VAULT_VARIABLES)
+        of_vault = re.compile(r"^\s*(?:(?:- name: |- --|- \"\{\{job\.parameters\.|- \$\{var\.)(?:" + names
+                              + r")(?:\}\}\"|\})?|(?:" + "|".join(self.VAULT_VARIABLES) + r"):)\s*$")
+        bad = [l.strip() for l in code if re.search(r"registro|segredo|secret|token|repo|salt_key|model_key", l) and not of_vault.match(l)]
         self.assertEqual(bad, [])
-        for p in self.PRACTICE_PARAMETERS:  # uploaded with no value: nothing of the Installation in the file
-            self.assertRegex(t, rf"- name: {p}\n\s+default: \"\"\n")
         for v in self.VAULT_VARIABLES:
             self.assertRegex(t, rf"\n  {v}:\n\s+description: .+\n\s+default: \"\"\n")
             self.assertNotIn(f"job.parameters.{v}", t)

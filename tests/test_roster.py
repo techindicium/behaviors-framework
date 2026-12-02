@@ -5,7 +5,7 @@
 - the raw identifier does not appear in the rows, the summaries nor the errors;
 - `person` only has who is in the roster without an erase request; whoever asked to be erased does not enter the link;
 - `since` cuts the collection only when the company gives it; without it, there is no cut;
-- `erase_requests` carries the request day, and `without_people` erases from the four individual tables;
+- `erase_requests` carries the request day, and `without_people` erases from the three individual tables;
 - the salt comes from the environment, and without it the failure has a fixed text.
 Made-up identities only; no network nor clock.
 """
@@ -142,7 +142,7 @@ class Erase(unittest.TestCase):
                          [{"person_id": contract.person_id(C, SALT), "requested_on": "2026-11-02"}])
         self.assertEqual(roster.erase_requests([person(A)], SALT), [])
 
-    def test_without_people_erases_from_the_four_individual_tables(self):
+    def test_without_people_erases_from_the_three_individual_tables(self):
         c = contract.person_id(C, SALT)
         a = contract.person_id(A, SALT)
         individual = {t: [{"person_id": c}, {"person_id": a}] for t in tp.INDIVIDUAL}
@@ -152,7 +152,7 @@ class Erase(unittest.TestCase):
         for t in tp.INDIVIDUAL:
             self.assertEqual(after[t], [{"person_id": a}], t)
         self.assertEqual(after["behavior_catalog"], [{"behavior": "x"}])
-        self.assertEqual(len(tp.INDIVIDUAL), 4)
+        self.assertEqual(len(tp.INDIVIDUAL), 3)
 
 
 class ConversationWithoutIdentity(unittest.TestCase):
@@ -181,7 +181,7 @@ class Salt(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(roster.RosterRejected) as e:
                 roster.read_salt()
-        self.assertEqual(str(e.exception), "o sal do pseudônimo não está no ambiente: sem ele, a carga não roda")
+        self.assertEqual(str(e.exception), "the pseudonym salt is not in the environment: without it, the load does not run")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """Guard of the Python floor (3.9): the f-string that 3.12 accepts and older versions refuse.
 
-The practice load broke on the data platform's serverless (Python below 3.12) with "f-string expression part
+The load broke on the data platform's serverless (Python below 3.12) with "f-string expression part
 cannot include a backslash", and the local suite, on 3.12 or newer, did not catch it. This test reads every `.py` of
 platform/, meter/ and references/ (D119: this repository's folders) with `ast` and refuses, in an f-string
 expression:

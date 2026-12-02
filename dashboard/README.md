@@ -41,23 +41,23 @@ The SQL is standard. The catalog and the schema appear as `{catalog}.{schema}`, 
   - no query sums bands or uses the suppressed cell to arrive at a count;
   - none reads an old version of the table (the platform's version history);
   - the dashboard only compares two months when both have a number and the same catalog version.
-- **The individual queries** read only the individual tables with an excerpt and state, in the header, that they require the individual-read group. They never return the person, the conversation, the team, the day or the event id, and they only bring excerpts of a behavior or a new behavior with 5 or more distinct people **with an excerpt**: a row without an excerpt (expired, voided, from the closing or of critical risk) is dropped before the count. The rows that come out are also from 5 people or more: each person gives at most 2 excerpts, and a full cut (40 or 20 rows) brings 20 or 10 people.
+- **The individual queries** read only the individual tables with an excerpt and state, in the header, that they require the individual-read group. They never return the person, the conversation, the team, the day or the event id, and they only bring excerpts of a behavior or a new behavior with 5 or more distinct people **with an excerpt**: a row without an excerpt (expired, voided or of critical risk) is dropped before the count. The rows that come out are also from 5 people or more: each person gives at most 2 excerpts, and a full cut (40 or 20 rows) brings 20 or 10 people.
 - Each filter has a pattern that pins the value, with no quote, slash or space. The `month` accepts only the last day of a month, and the start of the excerpts window (90 days earlier) is derived from it in the query, with no filter of its own: two runs never differ by a single day.
 - The HTML uses no network and no `innerHTML`.
 - The HTML blocks are the ones `build.py` generates.
 
 ## What the dashboard shows, compared with the prototype
 
-The prototype (`artefatos/paineis/c1-behaviors.html`, in the BEP project) was designed with made-up data shaped like `person_behavior_observation`: exact counts, one score per occurrence and 12 free months. The dashboard shows only what the tables have.
+The c1 prototype was designed with made-up data shaped like `person_behavior_observation`: exact counts, one score per occurrence and 12 free months. The dashboard shows only what the tables have.
 
 | Visual | In the prototype | In the dashboard, from the tables |
 |---|---|---|
-| The period | from one month to another, summing the occurrences | the reference month. Each number is the 90-day window ending in it (`month`), and neighboring months overlap. The map shows 6 or 12 of these windows |
-| The score | practiced over practiced plus opportunity, per occurrence | the `practice_rate`: of the eligible people (3 triggers or more), how many practice (2/3 or more). The per-conversation base (`capped_practiced` of `capped_triggers`) only appears in the detail, when there are 20 conversations or more |
+| The period | from one month to another, summing the occurrences | the reference month. Each number is the window ending in it (`month`; `aggregate_window_days`, 90 by default), and neighboring months overlap. The map shows 6 or 12 of these windows |
+| The score | practiced over practiced plus opportunity, per occurrence | the `practice_rate`, per conversation: practiced over the conversations with the situation (practiced plus missed). The detail also shows how often the situation appears (`situation_rate`) and, with 3 eligible people or more, the per-person rate: of the people with the situation in 3 conversations or more, how many practice in 2/3 or more |
 | The overall score | all occurrences summed | the simple average of the rates of the dimensions with a number, labeled "average of the dimensions" (it is not a team score) |
-| The cost | an estimate per conversation | `load_cost`, from the closed months of the window, summed per month in the dashboard. A month with fewer than 5 people is hidden and counted separately |
-| People per area | the exact count | the band (`pessoas_observadas`: up to 4, 5 to 9, 10 to 19, the number from 20 on) |
-| The hidden area | a whole hatched card | a team with fewer than 5 people does not exist as a group: it goes to "other teams". The hidden cell (`protection`) is hatched, without saying whether it is the small group's or the one that was dropped along with it |
+| The cost | an estimate per conversation | `load_cost`, from the closed months of the window, summed per month in the dashboard. A month with fewer people than the minimum group (3 by default) is hidden and counted separately |
+| People per area | the exact count | the band (`people_observed`: up to 2, 3 to 9, 10 to 19, the number from 20 on, with the default minimum group of 3) |
+| The hidden area | a whole hatched card | a team with fewer people than the minimum group does not exist as a group: it goes to "other teams". The hidden cell (`protection`) is hatched, without saying whether it is the small group's or the one that was dropped along with it |
 | The areas side by side | the "doing well" or "could improve" pill and the line for the areas' average | no pill, because the dashboard does not assess teams. The line is the company, and the order is fixed, with no team ranking |
 | The trend | the difference between any two months | only between months with a number and the same catalog version, never "mixed". Otherwise, "not comparable". A version change is marked in the map header |
 | The insight "driven by" an area | the area with the worst drop | removed: it would be a team ranking |
@@ -72,7 +72,6 @@ The prototype (`artefatos/paineis/c1-behaviors.html`, in the BEP project) was de
 | The PT and EN button | both languages on the page | the language comes from the configuration (`--language`, the texts file for that language). A key missing in `en.json` falls back to Portuguese |
 | The font | loaded from outside | the system font: the page uses no network |
 | The behavior in calibration | did not exist | the "cal." cell, without a number |
-| The observed level | not in c1 | it stays in the module's company dashboard (`platform/people/assets/training-dashboard.html`) |
 
 **Today, all 10 catalog behaviors are in calibration.** With real data, the dashboard shows "cal." in every practice cell until a behavior becomes measured. In the demo, nine pretend to be measured, so the design shows.
 
@@ -82,12 +81,12 @@ The prototype (`artefatos/paineis/c1-behaviors.html`, in the BEP project) was de
 - the module's job has already written the tables at least once;
 - the restricted access is in place, as in `installation/GUIDE.md` (§3):
   - the enablement team reads only the company tables, the discovery tables without a person and the catalog;
-  - only the individual-read group reads the four individual tables and `new_behavior_observation`.
+  - only the individual-read group reads the three individual tables and `new_behavior_observation`.
 
 ### 1. Generate the Installation's queries
 
 ```
-python -I dashboard/build.py queries --catalog <catalogo> --schema <schema> --output <pasta fora do git> --dialect <arquivo de dialeto do exemplo, em installation/>
+python -I dashboard/build.py queries --catalog <catalog> --schema <schema> --output <folder outside git> --dialect <the example's dialect file, in installation/>
 ```
 
 The folder receives:
@@ -101,7 +100,7 @@ Whoever administers the organization's Claude turns on the data platform connect
 ### 3. Load the queries
 
 - **Certify the aggregate ones** (`00_meses` to `08_detalhe_behavior`, plus `07b_shadow_formas_contagem`), each with the title and description from `consultas-para-certificar.json`.
-  - Each `{{nome}}` becomes a filter with the pattern's rule. The rule pins the value; without it, the filter would accept any text.
+  - Each `{{name}}` becomes a filter with the pattern's rule. The rule pins the value; without it, the filter would accept any text.
   - Certification applies to the whole organization: certify only what someone asked for, and only these.
 - **Do not certify the individual ones** (`10_trechos_behavior` and `11_trechos_shadow`). Those with individual read access run them in their own session, with their own access.
   - This read does not go into the access log (`individual_access_log`): the log is of each read of a person's individual data, and these queries do not cite a person nor bring fewer than 5. Detail down to the excerpt stays in this framework by the product decision of 2026-11-25 (option c); the semantics of `person_behavior_observation` and `new_behavior_observation` describes both reads.
@@ -109,8 +108,8 @@ Whoever administers the organization's Claude turns on the data platform connect
 ### 4. Build the dashboard
 
 In a conversation with the connector, attach `c1-behaviors.html` and ask for a dashboard with the same design, linking each visual to the certified query with the same id. In the HTML:
-- only the `consulta()` function changes: it now returns the result of the certified query, run with the same parameters;
-- the `dados` block is removed, and with it the "fictitious data" label;
+- only the `query()` function changes: it now returns the result of the certified query, run with the same parameters;
+- the `data` block is removed, and with it the "fictitious data" label;
 - a query the account cannot read returns `null`, and its visual shows the notice instead of the excerpts;
 - the team names come from the `team_names` block, with the team code and a name, never a person.
 
@@ -127,7 +126,7 @@ In a conversation with the connector, attach `c1-behaviors.html` and ask for a d
 ### 6. What never to share
 
 - **The individual queries** (`10_trechos_behavior`, `11_trechos_shadow`) as live results. They would run with the sharer's access, and the team would read the excerpts without individual read access.
-- **Any query over the individual tables** (`person`, `judged_conversation`, `person_behavior_observation`, `person_level`, `new_behavior_observation`) or over the control table with a person (`individual_access_log`).
+- **Any query over the individual tables** (`person`, `judged_conversation`, `person_behavior_observation`, `new_behavior_observation`) or over the control table with a person (`individual_access_log`).
 - **Reading a person's individual data.** That is the module's individual query, which logs the access before reading, only at the request of the person who disputes (`installation/GUIDE.md`); never a dashboard visual.
 - **A calculation that reopens what is hidden:**
   - the sum of bands;
@@ -143,13 +142,13 @@ The labels come from the texts file of the configuration's language (`"language"
 
 ## TO_CONFIRM
 
-- **The live connection:** the connector's name, the shape of each call (the tool and the arguments) and each filter's rule, in the test Installation (phase 8). The HTML isolates this in the `consulta()` function.
+- **The live connection:** the connector's name, the shape of each call (the tool and the arguments) and each filter's rule, in the test Installation (phase 8). The HTML isolates this in the `query()` function.
 - **The dialect:** the example file covers `LIMIT`. Not yet proven on the platform: `DATE '...'` and the three-part name.
 - **The dashboard thresholds:** the 50% of the dashed line, the 60% for "strength" and the 8-point drop for "attention". They come from the prototype, not from a decision.
 - **The minimum of 5 people** to show excerpts in the individual queries: it was chosen here, stricter than the discovery's published group (3).
-- **Who reads the excerpts and whether the read is logged.** The product decision of 2026-11-25 (option c, on D93 versus D117 and D118) puts detail down to the excerpt in this framework, and the BEP turns the individual texts off. Still to confirm:
+- **Who reads the excerpts and whether the read is logged.** The product decision of 2026-11-25 (option c, on D93 versus D117 and D118) puts detail down to the excerpt in this framework; an Installation may turn the individual texts off. Still to confirm:
   - whether the individual-read group is enough, or whether each run of 10 and 11 also goes into the access log. A SQL query does not write; logging requires a module component that writes first and then runs the query, and a new column in the log (without a person), with the semantic layer;
-  - the individual-texts key (on here, off in the BEP) does not exist in the core yet. With the texts off, `evidence` comes back null and both queries return nothing.
+  - with the individual texts off (`individual_texts`), `evidence` comes back null and both queries return nothing.
 - **The *k* of the per-variation count** (`discovery.k_variations`, default 3, the same as the new behavior; D122): recommended by the orchestrator, to be confirmed by the product owner. With 5, almost every variation of a new behavior with 3 to 4 people comes out hidden.
 - **The filter of excerpts by variation** (D122 proposal, not built): it is cheap, because `new_behavior_observation` already stores the variation in `variation_id` (the `new_behavior_id` for the original, the variation's id for the others) and needs no new column. It would be only on the restricted path (`11_trechos_shadow`, with a `variation_id = '{{variation_id}}'` filter and the same 5 people with an excerpt, counted within the variation) and only for a published variation, with a number in `new_behavior_variation`. It awaits the product owner.
 - **"Agree" and "Disagree"** on the analysis of an excerpt: there is no destination table.

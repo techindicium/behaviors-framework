@@ -74,11 +74,11 @@ class Source:
 def check_adapter(source) -> None:
     """The adapter's three constants. Outside the format, `SourceRejected`."""
     if not isinstance(source.NAME, str) or not _NAME.fullmatch(source.NAME):
-        raise SourceRejected("o adaptador não declara um NOME válido")
+        raise SourceRejected("the adapter does not declare a valid NAME")
     if source.TYPE not in TYPES:
-        raise SourceRejected(f"o adaptador declara um TIPO fora de {TYPES}")
+        raise SourceRejected(f"the adapter declares a TYPE outside {TYPES}")
     if source.FILTERS_BY_USER not in FILTERS:
-        raise SourceRejected(f"o adaptador declara FILTRA_POR_USUARIO fora de {FILTERS}")
+        raise SourceRejected(f"the adapter declares FILTERS_BY_USER outside {FILTERS}")
 
 
 def enable(source, config: dict | None) -> None:
@@ -89,7 +89,7 @@ def enable(source, config: dict | None) -> None:
         return
     source_config = (((config or {}).get("sources") or {}).get(source.NAME) or {})
     if not isinstance(source_config, dict) or source_config.get("admin_step") not in ADMIN_STEPS:
-        raise SourceRejected("esta fonte entrega o texto de todos e só liga com o passo do admin na configuração: "
+        raise SourceRejected("this source delivers everyone's text and only turns on with the admin step in the configuration: "
                              f"\"{ADMIN_STEP}\"")
 
 
@@ -169,16 +169,16 @@ def collect(source, window: dict | None, identity_link, salt, config: dict | Non
     identities = identity_link.identities()
     sessions = source.list_sessions(window, sorted(identities)) if identities else []
     if not isinstance(sessions, list):
-        raise SourceRejected("o adaptador não devolveu uma lista de sessões")
+        raise SourceRejected("the adapter did not return a list of sessions")
     # the whole listing is checked before any fetch: a contract breach stops the collection without reading anything
     for s in sessions:
         if not isinstance(s, dict) or not isinstance(s.get("session"), str) or not s["session"].strip():
-            raise SourceRejected("o adaptador listou uma sessão fora do formato")
+            raise SourceRejected("the adapter listed a session out of format")
         identity = s.get("identity")
         if source.FILTERS_BY_USER == "yes" and isinstance(identity, str) and identity.strip() \
                 and identity_link.canonical(identity) is None:
-            raise SourceRejected("o adaptador diz que filtra por usuário e listou uma sessão de quem não está na "
-                                "lista: a coleta para")
+            raise SourceRejected("the adapter says it filters by user and listed a session of someone not on the "
+                                "list: the collection stops")
     summary = {"listed": 0, "no_identity": 0, "open": 0, "mask_leftovers": 0, "collected": 0, "rejected": []}
     conversations = []
     for position, s in _one_per_session(sessions, identity_link):

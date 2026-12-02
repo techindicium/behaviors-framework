@@ -228,7 +228,7 @@ USAGE = [{"dimension": "d1", "model": "modelo-a", "calls": 5, "input_tokens": 1_
 
 
 class Cost(Base):
-    """No row per run (D106); the month goes out closed, with a minimum of 5 people, and freezes."""
+    """No row per run (D106); the month goes out closed, with the minimum group (3 people by default), and freezes."""
 
     def run_five(self, **k):
         f = Source([session(i, p) for i, p in enumerate(FIVE_PEOPLE)])
@@ -243,8 +243,14 @@ class Cost(Base):
         self.assertEqual(self.rows(), [])
         self.assertEqual(r["cost"]["accumulated_in"], "2026-11-01")
         self.run_job(loaded_at="2026-12-08T09:00:00Z")
-        self.assertEqual(self.rows(), [("2026-11-01", "collection", "count", "5-9", 5, "none", None, None),
-                                       ("2026-11-01", "judge", "no_usage", "5-9", None, "unknown", None, None)])
+        self.assertEqual(self.rows(), [("2026-11-01", "collection", "count", "3-9", 5, "none", None, None),
+                                       ("2026-11-01", "judge", "no_usage", "3-9", None, "unknown", None, None)])
+
+    def test_a_raised_minimum_group_hides_the_month(self):
+        self.run_five()
+        self.run_job(loaded_at="2026-12-08T09:00:00Z", config={"min_group_size": 6})
+        self.assertEqual(self.rows(), [("2026-11-01", "collection", "count", "<6", None, "none", None, None),
+                                       ("2026-11-01", "judge", "no_usage", "<6", None, "unknown", None, None)])
 
     def test_no_combination_of_rows_gives_back_the_held_run(self):
         """The attack: many big runs and one run of a single person in the same month. Only the total goes out."""
@@ -260,13 +266,13 @@ class Cost(Base):
         self.assertEqual(rows, [("2026-12-08T09:00:00Z", "collection", 121, None),
                                 ("2026-12-08T09:00:00Z", "judge", None, 21 * 70_000)])
 
-    def test_month_with_fewer_than_five_people_suppresses_everything_including_the_count(self):
+    def test_month_with_fewer_than_k_people_suppresses_everything_including_the_count(self):
         import run_cost
         run_cost.accumulate(self.restricted, "2026-11-10T09:00:00Z", ["p1", "p2"], {"conversations": 3},
                             [{"dimension": "d1", "model": "modelo-a", "input_tokens": 100}])
         self.run_job(loaded_at="2026-12-08T09:00:00Z")
-        self.assertEqual(self.rows(), [("2026-11-01", "collection", "count", "<5", None, "none", None, None),
-                                       ("2026-11-01", "judge", "model", "<5", None, "modelo-a", None, None)])
+        self.assertEqual(self.rows(), [("2026-11-01", "collection", "count", "<3", None, "none", None, None),
+                                       ("2026-11-01", "judge", "model", "<3", None, "modelo-a", None, None)])
 
     def test_without_restricted_storage_there_is_no_cost(self):
         f = Source([session(i, p) for i, p in enumerate(FIVE_PEOPLE)])
@@ -283,8 +289,8 @@ class Cost(Base):
         self.assertEqual(self.rows(), [])
         self.run_job(loaded_at="2026-12-08T09:00:00Z", prices=prices)
         month = self.rows()
-        self.assertEqual([m[1:] for m in month], [("collection", "count", "5-9", 5, "none", None, None),
-                                                  ("judge", "model", "5-9", None, "modelo-a", 1_000_000, 3.0)])
+        self.assertEqual([m[1:] for m in month], [("collection", "count", "3-9", 5, "none", None, None),
+                                                  ("judge", "model", "3-9", None, "modelo-a", 1_000_000, 3.0)])
         self.run_job(loaded_at="2026-12-09T09:00:00Z", prices=prices)  # frozen: it does not go out again
         self.assertEqual(self.rows(), month)
         kept = (self.restricted / "custo" / "2026-11.json").read_bytes().decode("utf-8")
@@ -330,12 +336,12 @@ class CapAndBudget(Base):
                          config={"cap_per_person": 2, "conversation_budget": 2})
         self.assertEqual((r["collection"]["to_judge"], r["collection"]["over_cap"], r["collection"]["over_budget"]),
                          (2, 2, 1))
-        # two people; the counts go only to the month's total, and go out when it closes (suppressed, < 5)
+        # two people; the counts go only to the month's total, and go out when it closes (suppressed, < 3)
         self.assertEqual(self.query("SELECT COUNT(*) FROM load_cost"), [(0,)])
         self.run_job(loaded_at="2026-12-08T09:00:00Z")
         self.assertEqual(self.query("SELECT month, people, conversations, excluded_by_cap FROM "
                                     "load_cost WHERE usage_origin = 'count'"),
-                         [("2026-11-01", "<5", None, None)])
+                         [("2026-11-01", "<3", None, None)])
 
     def test_bad_configuration_fails_before_writing(self):
         for wrong in ({"cap_per_person": 0}, {"conversation_budget": -1}, {"retention": {"conversations_days": 0}}):
@@ -520,9 +526,9 @@ class Aggregates(Base):
         not yet left the other individual tables."""
         rows = synthetic.generate(7, 40)
         r = self.run_job(input_path=self.input_file(rows))
-        self.assertEqual(r["aggregates"]["months"], ["2026-10-31", "2026-11-30"])
+        self.assertEqual(r["aggregates"]["months"], ["2026-09-30", "2026-10-31", "2026-11-30"])
         months = {m for (m,) in self.query("SELECT DISTINCT month FROM company_coverage")}
-        self.assertEqual(months, {"2026-10-31", "2026-11-30"})
+        self.assertEqual(months, {"2026-09-30", "2026-10-31", "2026-11-30"})
         ind = self.destination().individual_tables()
         cat = catalog.load(None)
         one = ind["person"][0]["person_id"]
@@ -533,50 +539,36 @@ class Aggregates(Base):
         self.assertNotEqual(aggregates.compute(ind, cat, "2026-11", NOW)["company_coverage"],
                             aggregates.compute(without_her, cat, "2026-11", NOW)["company_coverage"])
 
-    def test_rule_for_months_to_publish(self):
-        """A month that never went out goes out; one closed more than N days ago freezes; the open one goes out only
-        with a new conversation in its window."""
-        pub = {"2026-10-31", "2026-11-30"}
-        cases = (  # (as of, new days, published, N) -> (months, the ones held)
-            ("2026-11-30", [], set(), 7, (["2026-10-31", "2026-11-30"], {})),
-            ("2026-11-30", [], pub, 7, ([], {"2026-10-31": "frozen", "2026-11-30": "no_new_data"})),
-            ("2026-11-30", ["2026-11-28"], pub, 7, (["2026-11-30"], {"2026-10-31": "frozen"})),
-            # a late conversation of the closed month, within the N days, still republishes it (and the open one too:
-            # its 90-day window contains it)
-            ("2026-12-05", ["2026-11-29"], {"2026-11-30"}, 7, (["2026-11-30", "2026-12-31"], {})),
-            ("2026-12-05", ["2026-11-29"], {"2026-11-30", "2026-12-31"}, 7, (["2026-11-30", "2026-12-31"], {})),
-            # after the N days, the closed one freezes, even with the late conversation
-            ("2026-12-08", ["2026-11-29"], {"2026-11-30", "2026-12-31"}, 7,
-             (["2026-12-31"], {"2026-11-30": "frozen"})),
-            # a conversation outside the open month's 90-day window does not republish it
-            ("2026-12-05", ["2026-08-01"], {"2026-11-30", "2026-12-31"}, 7,
-             ([], {"2026-11-30": "no_new_data", "2026-12-31": "no_new_data"})),
-            # N = 0: the closed month freezes on the first day of the next month
-            ("2026-12-01", ["2026-11-29"], {"2026-11-30", "2026-12-31"}, 0,
-             (["2026-12-31"], {"2026-11-30": "frozen"})),
-        )
-        for as_of, days, published, n, (months, held) in cases:
-            with self.subTest(as_of=as_of, days=days, n=n):
-                out, kept = job.months_to_publish(as_of, days, published, n)
-                self.assertEqual(([m.isoformat() for m in out], kept), (months, held))
+    def test_every_month_with_a_conversation_and_every_published_one(self):
+        """Each load recomputes every month that has a judged conversation, plus the months the company tables already
+        have (a month whose conversations left comes out without them)."""
+        conversations = [{"day": d} for d in ("2026-11-03", "2026-09-30", "2026-11-28", "2026-07-01")]
+        self.assertEqual(job.months_to_publish({"judged_conversation": conversations}, []),
+                         ["2026-07-31", "2026-09-30", "2026-11-30"])
+        self.assertEqual(job.months_to_publish({"judged_conversation": conversations}, ["2026-08-31", "2026-11-30"]),
+                         ["2026-07-31", "2026-08-31", "2026-09-30", "2026-11-30"])
+        self.assertEqual(job.months_to_publish({}, ["2026-10-31"]), ["2026-10-31"])
+        self.assertEqual(job.months_to_publish({}, []), [])
 
-    def test_erasure_alone_does_not_republish_the_aggregates(self):
-        """In a run without a new conversation, erasure removes the person from the individual tables, but the company
-        numbers do not change (the difference between the two publications would single her out); the count without
-        her goes out with the next conversation."""
+    def test_erasure_is_reflected_at_the_same_load(self):
+        """Every load recomputes every month: the load that erases the person publishes the company tables without
+        her, and two loads over the same tables give the same rows."""
         self.run_job(input_path=self.input_file(consolidated_a_and_b()))
-        sql = ("SELECT group_type, group_code, month, people_observed, judged_coverage, suppressed "
+        sql = ("SELECT group_type, group_code, month, people_in_roster, people_observed, judged_coverage, suppressed "
                "FROM company_coverage ORDER BY month, group_type, group_code")
-        before = self.query(sql)
-        self.assertTrue(before)
+        published = sorted({m for (_, _, m, *_) in self.query(sql)})
+        self.assertTrue(published)
         request = Roster(person(A), person(B, erase="2026-11-29"))
         r = self.run_job(roster=request, loaded_at="2026-12-01T09:00:00Z")
         self.assertEqual(r["roster"]["erase_requests_done"], 1)
         self.assertEqual(self.query("SELECT COUNT(*) FROM judged_conversation WHERE person_id = ?", (PB,)), [(0,)])
-        self.assertEqual(r["aggregates"]["months"], [])
-        self.assertEqual(r["aggregates"]["months_held"],
-                         {"2026-10-31": "frozen", "2026-11-30": "no_new_data"})
-        self.assertEqual(self.query(sql), before)
+        self.assertEqual(r["aggregates"]["months"], published)
+        ind = self.destination().individual_tables()
+        self.assertNotIn(PB, {p["person_id"] for p in ind["person"]})
+        after = self.query(sql)
+        r = self.run_job(roster=request, loaded_at="2026-12-02T09:00:00Z")
+        self.assertEqual(r["aggregates"]["months"], published)
+        self.assertEqual(self.query(sql), after)
 
     def test_freeze_configuration(self):
         self.assertEqual(job._config(None)["month_freeze_days"], 7)
@@ -585,6 +577,26 @@ class Aggregates(Base):
             with self.subTest(wrong), self.assertRaises(ValueError):
                 job._config({"month_freeze_days": wrong})
 
+    def test_aggregate_configuration(self):
+        """`aggregate_window_days` (90 by default, an integer from 1 up) and `min_group_size` (3 by default; it may be
+        raised, never lowered)."""
+        c = job._config(None)
+        self.assertEqual((c["aggregate_window_days"], c["min_group_size"]), (90, 3))
+        c = job._config({"aggregate_window_days": 30, "min_group_size": 5})
+        self.assertEqual((c["aggregate_window_days"], c["min_group_size"]), (30, 5))
+        for wrong in ({"aggregate_window_days": 0}, {"aggregate_window_days": "90"}, {"aggregate_window_days": True},
+                      {"min_group_size": 2}, {"min_group_size": 3.0}, {"min_group_size": None}):
+            with self.subTest(wrong), self.assertRaises(ValueError):
+                job._config(wrong)
+
+    def test_the_window_and_the_group_reach_the_tables(self):
+        self.run_job(input_path=self.input_file(synthetic.generate(7, 40)),
+                     config={"aggregate_window_days": 30, "min_group_size": 4})
+        starts = {(m, s) for (m, s) in self.query("SELECT DISTINCT month, window_start FROM company_coverage")}
+        self.assertIn(("2026-11-30", "2026-10-31"), starts)
+        bands = {b for (b,) in self.query("SELECT people_observed FROM company_coverage") if b}
+        self.assertFalse(bands & {"<3", "3-9"})
+
 
 class Retention(Base):
     def test_date_comes_from_the_folder_name(self):
@@ -592,9 +604,7 @@ class Retention(Base):
                           ("consultas", "2026-11-23"), ("conversas", "nao-e-dia")):
             (self.restricted / part / day).mkdir(parents=True)
         deleted = job.apply_retention(self.restricted, AS_OF, {"conversations_days": 30, "queries_days": 7})
-        # D116: the closing that waits for the run is a part of the restricted storage, with the conversations' period
-        self.assertEqual(deleted, {"discovery_runs": 0, "conversas": 1, "consultas": 1, "julgamentos": 0,
-                                   "fecho": 0})
+        self.assertEqual(deleted, {"discovery_runs": 0, "conversas": 1, "consultas": 1, "julgamentos": 0})
         left = sorted(p.relative_to(self.restricted).as_posix() for p in self.restricted.glob("*/*"))
         self.assertEqual(left, ["consultas/2026-11-23", "conversas/2026-10-31", "conversas/nao-e-dia"])
 
@@ -614,7 +624,7 @@ class Retention(Base):
         (self.restricted / "conversas" / "2026-01-01").mkdir(parents=True)
         r = self.run_job(synthetic_spec="1:1")
         self.assertEqual(r["retention"], {"discovery_runs": 0, "conversas": 1, "consultas": 0,
-                                          "julgamentos": 0, "fecho": 0})
+                                          "julgamentos": 0})
 
 
 class IndividualQuery(Base):

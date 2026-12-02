@@ -10,11 +10,9 @@ from pathlib import Path
 
 SESSION = "0f0f0f0f-1111-2222-3333-444455556666"
 PROJECT_ID = "planilhas-semana-a1b2"
-FOLDER = "/tmp/w/bep-projetos/" + PROJECT_ID
-STATE = (f'---\nprojeto: "{PROJECT_ID}"\ntitulo: "Planilhas da semana"\netapa: "2-entender"\n'
-         'situacao: "em_andamento"\n---\n\n# Estado\n')
-SPEC = ("---\nprojeto: \"" + PROJECT_ID + "\"\n---\n\n# Spec\n\n## Confirmação da pessoa\n\n"
-        "- pergunta_feita: A spec está certa?\n- resposta: Confirmar\n- decisao: confirmada\n- em: 2026-11-10\n")
+FOLDER = "/tmp/w/projetos/" + PROJECT_ID
+NOTES = f'---\nprojeto: "{PROJECT_ID}"\ntitulo: "Planilhas da semana"\nstatus: "rascunho"\n---\n\n# Notas\n'
+SPEC = "---\nprojeto: \"" + PROJECT_ID + "\"\n---\n\n# Spec\n\n- formato: tabela\n- recebe: o gestor\n"
 QUESTION = "A spec está certa?"
 
 
@@ -50,15 +48,15 @@ def fictional_conversation() -> list[dict]:
                                          {"label": "Quero mudar algo", "description": "Ajustar antes"}]}]}
     return [
         {"type": "permission-mode", "permissionMode": "default", "sessionId": SESSION},
-        _user(1, "/bep:iniciar quero juntar as planilhas da semana"),
+        _user(1, "/team:start quero juntar as planilhas da semana"),
         _assist(2, {"type": "thinking", "thinking": "vou abrir o projeto", "signature": "x"}),
-        _assist(3, _tool_use("t1", "Skill", {"skill": "bep:iniciar"})),
-        _user(4, [_result("t1", "Launching skill: bep:iniciar")]),
+        _assist(3, _tool_use("t1", "Skill", {"skill": "team:start"})),
+        _user(4, [_result("t1", "Launching skill: team:start")]),
         _user(5, [{"type": "text", "text": "Base directory for this skill: ..."}], isMeta=True),
         {"type": "attachment", "uuid": "a1", "sessionId": SESSION, "attachment": {"type": "hook_success"}},
         _assist(6, {"type": "text", "text": "Entendi. Qual é o formato? E quem recebe?"}),
         _user(7, "uma tabela; o gestor"),
-        _assist(8, _tool_use("t2", "Write", {"file_path": f"{FOLDER}/estado.md", "content": STATE})),
+        _assist(8, _tool_use("t2", "Write", {"file_path": f"{FOLDER}/notas.md", "content": NOTES})),
         _user(9, [_result("t2", "ok")]),
         _assist(10, _tool_use("t3", "Write", {"file_path": f"{FOLDER}/spec.md", "content": SPEC})),
         _user(11, [_result("t3", "ok")]),
@@ -66,12 +64,12 @@ def fictional_conversation() -> list[dict]:
         _assist(13, _tool_use("t4", "AskUserQuestion", widget)),
         _user(14, [_result("t4", f'Your questions have been answered: "{QUESTION}"="Confirmar".')],
               toolUseResult={"questions": widget["questions"], "answers": {QUESTION: "Confirmar"}}),
-        _assist(15, _tool_use("t5", "Edit", {"file_path": f"{FOLDER}/estado.md", "old_string": 'etapa: "2-entender"',
-                                             "new_string": 'etapa: "3-planejar"'})),
+        _assist(15, _tool_use("t5", "Edit", {"file_path": f"{FOLDER}/notas.md", "old_string": 'status: "rascunho"',
+                                             "new_string": 'status: "revisado"'})),
         _user(16, [_result("t5", "ok")]),
-        _assist(17, _tool_use("t6", "Bash", {"command": "python registro.py gravar"})),
+        _assist(17, _tool_use("t6", "Bash", {"command": "python juntar.py --enviar"})),
         _user(18, [_result("t6", "erro: sem acesso", error=True)]),
-        _assist(19, _tool_use("t7", "Agent", {"subagent_type": "bep:leitor", "description": "ler",
+        _assist(19, _tool_use("t7", "Agent", {"subagent_type": "team:reader", "description": "ler",
                                               "prompt": "leia\nas fontes"})),
         _user(22, [_result("t7", [{"type": "text", "text": "achei 2 fontes"}])],
               toolUseResult={"agentId": "abc123", "status": "completed", "totalToolUseCount": 2,

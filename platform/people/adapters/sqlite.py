@@ -11,8 +11,8 @@ from __future__ import annotations
 import sqlite3
 
 from people_tables import (ACCESS_LOG, WITH_MONTH, COMPANY, PERSON_DERIVED, DISCOVERY, ERASABLE, PHASE_1_ORIGINS,
-                             TABLES, TABLES_WITH_TEXT, Destination, DestinationError, check_config, from_previous_version,
-                             query_tables)
+                             RETIRED, TABLES, TABLES_WITH_TEXT, Destination, DestinationError, check_config,
+                             from_previous_version, query_tables, retired)
 
 TYPE = {"text": "TEXT", "integer": "INTEGER", "boolean": "INTEGER", "date": "TEXT", "timestamp": "TEXT",
         "decimal": "REAL"}
@@ -83,6 +83,10 @@ class Adapter(Destination):
                                                 "columns: recreate it with the admin's OK; nothing was deleted")
                         raise DestinationError(f"the table {name} already exists with other columns and is not from the load: "
                                             "nothing was deleted")
+                for name in RETIRED:
+                    if retired(name, [r[1].lower() for r in c.execute(f"PRAGMA table_info({name})")]):
+                        raise DestinationError(f"the table {name} is from an earlier load version and the load no "
+                                            "longer has it: drop it with the admin's OK; nothing was deleted")
                 for name, (columns, key) in TABLES.items():
                     c.execute(_create(name, columns, key))
         finally:
@@ -103,11 +107,6 @@ class Adapter(Destination):
 
         def steps(c):
             if replacing:  # the source replaces what it brought before (C1)
-                new = {cid for (cid,) in conversations}
-                old = c.execute("SELECT conversation_id, person_id FROM judged_conversation "
-                                    "WHERE load_source = ?", (source,)).fetchall()
-                c.executemany("DELETE FROM person_level WHERE person_id = ?",
-                              sorted({(p,) for cid, p in old if cid not in new}))
                 c.execute("DELETE FROM person_behavior_observation WHERE conversation_id IN "
                           "(SELECT conversation_id FROM judged_conversation WHERE load_source = ?)", (source,))
                 c.execute("DELETE FROM judged_conversation WHERE load_source = ?", (source,))
@@ -120,11 +119,8 @@ class Adapter(Destination):
             c.executemany(_merge("load_rejected", columns, key),
                           _rows(columns, [{**r, "source": source, "mark": mark, "loaded_at": loaded_at}
                                             for r in rejected]))
-            if replacing:  # a person from phase 1 sources with no judged conversation is removed, with the level; one from the registry stays
+            if replacing:  # a person from phase 1 sources with no judged conversation is removed; one from the registry stays
                 placeholders = ", ".join("?" for _ in PHASE_1_ORIGINS)
-                c.execute("DELETE FROM person_level WHERE person_id IN (SELECT person_id FROM person "
-                          f"WHERE roster_origin IN ({placeholders})) AND person_id NOT IN "
-                          "(SELECT person_id FROM judged_conversation)", PHASE_1_ORIGINS)
                 c.execute(f"DELETE FROM person WHERE roster_origin IN ({placeholders}) AND person_id NOT IN "
                           "(SELECT person_id FROM judged_conversation)", PHASE_1_ORIGINS)
             columns, key = TABLES["load_state"]
@@ -134,25 +130,6 @@ class Adapter(Destination):
                        len(rejected), loaded_at))
 
         self._transaction("the write did not go in", steps)
-
-    def observations(self, people: list[str]) -> list[dict]:
-        rows = []
-        for p in people:
-            rows += self._read("person_behavior_observation",
-                                "WHERE person_id = ? ORDER BY day, conversation_id, behavior, n", (p,))
-        return rows
-
-    def conversations(self, people: list[str]) -> list[dict]:
-        c = self.connect()
-        try:
-            return [{"person_id": p, "conversation_id": cid, "day": day} for p in people
-                    for cid, day in c.execute("SELECT conversation_id, day FROM judged_conversation "
-                                              "WHERE person_id = ? ORDER BY day, conversation_id", (p,))]
-        finally:
-            c.close()
-
-    def write_level(self, rows: list[dict]) -> None:
-        self._write_by_merge("person_level", rows, "the observed level did not go in")
 
     def clear_texts(self, before: str) -> int:
         changed = []
@@ -225,10 +202,7 @@ class Adapter(Destination):
                 if name not in data:
                     continue
                 columns, key = TABLES[name]
-                if "month" in [n for n, _ in columns]:
-                    c.executemany(f"DELETE FROM {name} WHERE month = ?", [(m,) for m in months])
-                else:
-                    c.execute(f"DELETE FROM {name}")
+                c.executemany(f"DELETE FROM {name} WHERE month = ?", [(m,) for m in months])
                 c.executemany(_merge(name, columns, key), _rows(columns, data[name]))
 
         self._transaction("the aggregates did not go in", steps)

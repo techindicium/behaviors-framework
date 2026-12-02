@@ -339,7 +339,7 @@ class BothOperations(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 fetch.load_adapter(bad)
         with self.assertRaises(ValueError):
-            fetch.load_adapter("otlp_file", {"nao_existe": 1})
+            fetch.load_adapter("otlp_file", {"does_not_exist": 1})
 
 
 if __name__ == "__main__":

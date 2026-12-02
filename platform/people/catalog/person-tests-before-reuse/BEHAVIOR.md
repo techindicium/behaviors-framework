@@ -6,11 +6,7 @@ metadata:
   scope: person
   layer: principle
   catalog: people-v1
-  expected_level: 3
   dimension: verify
-  context: all
-  guided_steps: "5"
-  guided_rungs: all
   study_pillar: P
   evidence_grade: strong
   evidence_source: independent
@@ -70,11 +66,11 @@ What decides it in the log:
 
 - **Pillar:** P, literacy and fluency; uncritical use (§7 P). Reviewing what was generated, not only generating (§12; §14 AP6 in code).
 - **Strength:** that generated code has weaknesses in a relevant share is **Strong-ind** (§14, AP6 text; sources 237 and 238, level A). The effect of mandatory review **was not measured** (§14; §17.1).
-- **Opinion:** extending the code finding to formulas, queries and skills of a business person, and taking "known case" as the minimum test. It links directly to rungs 2 and 3 of the BEP (personal skill, team plugin), whose validation step does exactly this.
+- **Opinion:** extending the code finding to formulas, queries and skills of a business person, and taking "known case" as the minimum test. It links directly to building a personal skill or a team plugin, whose validation does exactly this.
 
 ## Entry filters
 
-1. **Does it fit in an existing one?** It could be a clause of `person-checks-before-using`. It stays separate because the act and the risk change: a fact is checked once; an artifact that runs is tested with a case, and the error multiplies. The expected level also changes (3 versus 2).
+1. **Does it fit in an existing one?** It could be a clause of `person-checks-before-using`. It stays separate because the act and the risk change: a fact is checked once; an artifact that runs is tested with a case, and the error multiplies.
 2. **Is it the person's conduct, visible in the text?** Yes: the test and the adoption are messages or executions.
 3. **Distinct failure?** With `person-checks-before-using`: specific versus generic, split by the type of content ("Elsewhere"). With `person-reuses-what-repeats`: different questions (tested versus saved).
 4. **Does it pay its cost?** Yes: high impact and frequent for whoever automates.
@@ -84,5 +80,4 @@ What decides it in the log:
 
 ## Design notes
 
-- **Expected level 3 (Masters):** whoever starts turning what repeats into an artifact is who most needs the habit.
-- **Link with the BEP (part A):** in BEP projects, the validation step already tests with the person's examples. There, the behavior tends to come out `true` by the flow itself; with `context.bep: yes` and step 5, the code marks the occurrence as `guided` (`guided_steps`), and it stays out of the portrait, the level-up rule and the dashboard (architecture §6.1, `person_behavior_observation.guided`). The person's act in the project (the hard case they brought, the adjustment they asked for) enters as BEP P evidence (`niveis-e-formulario.md` §3.3), and not through this behavior.
+- **A flow that tests by design:** when the tool the person works with already runs a validation step with their examples, the behavior tends to come out `true` by the flow itself, and it is judged like any other occurrence.

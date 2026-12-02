@@ -1,11 +1,11 @@
 __pycache__/
 *.pyc
-# Nada local, nem segredo, nem conversa real
+# Nothing local: no secrets, no real conversations
 .env
 .env.*
 *.pem
 *.key
 local/
 .databricks/
-# Local translation work: proof tools, de-para, photos, state
+# Local working notes
 .trabalho/

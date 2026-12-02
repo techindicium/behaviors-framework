@@ -1,8 +1,7 @@
 """The Agent Behavior format validator (`references/agent-behavior/validator/validate_behaviors.py`).
 
-It came from the BEP with its history (M07, M08; D119): the `Validator` class is the one from there, which checks each
-violation of the specification with the official CLI's code. `CatalogPasses` is from here: every behavior of the people
-catalog passes the validator.
+The `Validator` class checks each violation of the specification with the official CLI's code. `CatalogPasses`: every
+behavior of the people catalog passes the validator.
 """
 
 from __future__ import annotations

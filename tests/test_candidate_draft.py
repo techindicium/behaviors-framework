@@ -149,7 +149,6 @@ class CandidateMode(unittest.TestCase):
                          [])
         errors = {
             "dimension": {"  dimension: TO_CONFIRM": "  dimension: conferir"},
-            "expected_level": {"  expected_level: TO_CONFIRM": "  expected_level: 7"},
             "answer_key": {"  status: candidate\n": "  status: candidate\n  answer_key: validated\n"},
             "name": {f"name: {NAME}": "name: asks-for-the-open-account"},
         }

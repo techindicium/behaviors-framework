@@ -51,7 +51,7 @@ def _read(language: str) -> dict:
             data = json.loads(path.read_bytes().decode("utf-8"))
             if not isinstance(data, dict) or data.get("schema") != SCHEMA or data.get("language") != language \
                     or not isinstance(data.get("texts"), dict):
-                raise ValueError(f"texts/{language}.json não é {SCHEMA}")
+                raise ValueError(f"texts/{language}.json is not {SCHEMA}")
         _CACHE[language] = data
     return _CACHE[language]
 

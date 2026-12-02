@@ -6,7 +6,7 @@
 
 The framework reads people's conversations with AI, assesses each one against 10 good practices (the *behaviors*), and shows, by area, how much of the company already follows each one. It also discovers what people do that the list does not cover yet: the *new behaviors*, good or risky. The result is a dashboard for the enablement team, with what to do next.
 
-No one is exposed: the text is masked before any reading, people appear under a pseudonym, and numbers only show for groups of 5 people or more.
+No one is exposed: the text is masked before any reading, people appear under a pseudonym, and numbers only show for groups of 3 people or more (an Installation may raise it).
 
 ## How it works
 
@@ -61,7 +61,7 @@ The definition of each one, with the assessment rules, is in [`platform/people/c
 
 - **Mask before anything else:** names, e-mails, documents, values and secrets are removed from the text before any reading, human or AI.
 - **Pseudonym:** in the tables, a person is a code; the name and e-mail are never stored.
-- **Small groups stay hidden:** no number shows for fewer than 5 people, not even through the sum of other numbers.
+- **Small groups stay hidden:** no number shows for fewer than 3 people (or the larger minimum the Installation sets), not even through the sum of other numbers.
 - **Restricted access to individual data:** what each person did sits in a table that only an authorized group reads, and every read is logged.
 - **Deletion on request:** the person asks, and their data is removed, including from the tables' history.
 - **The company defines who is included,** in a roster; without a roster, nothing is collected.
@@ -150,7 +150,6 @@ The step-by-step, with what to run before the PR, is in [`CONTRIBUTING.md`](CONT
 | `skills/` | `configure` and `build-behavior` |
 | `installation/` | the admin guide and an example deployment on a data platform |
 | `meter/` | measuring the evaluator against a constructed answer key |
-| `schemas/` | the formats of what comes from outside (from a plugin that consumes the framework) |
 | `references/agent-behavior/` | the specification of the behavior format and the validator |
 | `docs/` | the diagram for presenting |
 | `tests/` | the test suite, with fictitious data only |
@@ -164,8 +163,8 @@ The step-by-step, with what to run before the PR, is in [`CONTRIBUTING.md`](CONT
 
 ## Who uses it
 
-It is the single source of the module. A plugin that uses it (such as the BEP) consumes it **pinned to a commit**, without an edited copy. This repository does not ask each employee for consent: who is in scope is whoever the company puts in the roster. A consuming plugin may keep its own consent, on its side.
+It runs on its own. Another product can consume it **pinned to a commit**, without an edited copy. This repository does not ask each employee for consent: who is in scope is whoever the company puts in the roster. A consuming product may keep its own consent, on its side.
 
 ## License of what came from outside
 
-The Agent Behavior specification, in `references/agent-behavior/especificacao/`, belongs to the `braintrustdata/agentbehavior` project, under Apache 2.0. The origin, the commit and the license are there.
+The Agent Behavior specification, in `references/agent-behavior/specification/`, belongs to the `braintrustdata/agentbehavior` project, under Apache 2.0. The origin, the commit and the license are there.

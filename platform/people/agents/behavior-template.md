@@ -6,11 +6,7 @@ metadata:
   scope: person
   layer: TO_CONFIRM
   catalog: people-v1
-  expected_level: TO_CONFIRM
   dimension: TO_CONFIRM
-  context: all
-  guided_steps: TO_CONFIRM
-  guided_rungs: TO_CONFIRM
   study_pillar: TO_CONFIRM
   evidence_grade: TO_CONFIRM
   evidence_source: TO_CONFIRM

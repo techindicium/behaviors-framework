@@ -1,8 +1,8 @@
 """Generic adapter guided by a mapping: the telemetry in JSON or JSONL files in a folder (framework phase 3).
 
 A new destination is solved with configuration, with no new program. The mapping (`telemetry-mapping/1`, a JSON
-that the Installation configuration gives; the format is in `platform/people/FORMAT.md`, "O mapeamento da
-telemetria") states:
+that the Installation configuration gives; the format is in `platform/people/FORMAT.md`, "`telemetry-mapping/1`:
+the generic adapter mapping") states:
 - **where the events are:** the folder (`origin.folder`, or the `folder` parameter) and the file pattern
   (`origin.files`, default `*.jsonl`); `.jsonl` and `.ndjson` are one object per line, `.json` is a single value (or
   one object per line, as a collector's file exporter writes). With `list`, the list of events is at that path inside
@@ -68,39 +68,39 @@ def _path(value, where: str) -> tuple:
     elif isinstance(value, list) and value and all(isinstance(p, str) for p in value):
         parts = tuple(value)
     else:
-        raise MappingRejected(f"{where}: o caminho é um texto com / entre as chaves, ou uma lista de chaves")
+        raise MappingRejected(f"{where}: the path is a text with / between the keys, or a list of keys")
     if any(not p for p in parts):
-        raise MappingRejected(f"{where}: caminho com chave vazia")
+        raise MappingRejected(f"{where}: path with an empty key")
     return parts
 
 
 def check_mapping(m) -> dict:
     """The checked and normalized mapping (the paths as tuples). Outside the format, `MappingRejected`."""
     if not isinstance(m, dict) or m.get("schema") != SCHEMA:
-        raise MappingRejected(f"o mapeamento precisa de schema {SCHEMA}")
+        raise MappingRejected(f"the mapping needs schema {SCHEMA}")
     unknown = sorted(set(m) - set(KEYS))
     if unknown:
-        raise MappingRejected(f"chave fora do formato: {', '.join(unknown)}")
+        raise MappingRejected(f"key out of format: {', '.join(unknown)}")
     origin = m.get("origin") or {}
     if not isinstance(origin, dict) or set(origin) - {"folder", "files"}:
-        raise MappingRejected("origin: só folder e files")
+        raise MappingRejected("origin: only folder and files")
     pattern = origin.get("files", "*.jsonl")
     if not isinstance(pattern, str) or not pattern or ".." in pattern or pattern.startswith(("/", "\\")) \
             or ":" in pattern:
-        raise MappingRejected("origin.files: um padrão relativo à pasta, sem ..")
+        raise MappingRejected("origin.files: a pattern relative to the folder, without ..")
     if origin.get("folder") is not None and not (isinstance(origin["folder"], str) and origin["folder"].strip()):
-        raise MappingRejected("origin.folder: um caminho")
+        raise MappingRejected("origin.folder: a path")
     fields = m.get("fields")
     if not isinstance(fields, dict):
-        raise MappingRejected("falta fields")
+        raise MappingRejected("missing fields")
     unknown = sorted(set(fields) - set(FIELDS))
     if unknown:
-        raise MappingRejected(f"fields fora do formato: {', '.join(unknown)}")
+        raise MappingRejected(f"fields out of format: {', '.join(unknown)}")
     missing = [c for c in REQUIRED if not fields.get(c)]
     if missing:
-        raise MappingRejected(f"fields: falta {', '.join(missing)}")
+        raise MappingRejected(f"fields: missing {', '.join(missing)}")
     if bool(fields.get("role")) == bool(fields.get("event")):
-        raise MappingRejected("fields: diga o role (com roles) ou o event, um dos dois")
+        raise MappingRejected("fields: give the role (with roles) or the event, one of the two")
     norm = {}
     for c in FIELDS:
         v = fields.get(c)
@@ -109,38 +109,38 @@ def check_mapping(m) -> dict:
         if c == "person":  # one path, or a list of paths (each with / between the keys)
             paths = v if isinstance(v, list) else [v]
             if not paths or not all(isinstance(x, str) for x in paths):
-                raise MappingRejected("fields.person: um caminho, ou uma lista de caminhos")
+                raise MappingRejected("fields.person: a path, or a list of paths")
             norm[c] = tuple(_path(x, f"fields.person[{i}]") for i, x in enumerate(paths))
         else:
             norm[c] = _path(v, f"fields.{c}")
     extras = fields.get("extras") or {}
     if not isinstance(extras, dict) or not all(isinstance(k, str) and _ATTRIBUTE.fullmatch(k) for k in extras):
-        raise MappingRejected("fields.extras: {atributo: caminho}")
+        raise MappingRejected("fields.extras: {attribute: path}")
     norm["extras"] = {k: _path(v, f"fields.extras.{k}") for k, v in extras.items()}
     roles = {}
     if fields.get("role"):
         raw = m.get("roles")
         if not isinstance(raw, dict) or not raw or set(raw) - set(ROLES):
-            raise MappingRejected(f"roles: {{{', '.join(ROLES)}}}, cada um uma lista de valores do campo")
+            raise MappingRejected(f"roles: {{{', '.join(ROLES)}}}, each a list of values of the field")
         for role, values in raw.items():
             if not isinstance(values, list) or not values or not all(isinstance(x, str) for x in values):
-                raise MappingRejected(f"roles.{role}: uma lista de textos")
+                raise MappingRejected(f"roles.{role}: a list of texts")
             for x in values:
                 if x in roles:
-                    raise MappingRejected("roles: o mesmo valor em dois papéis")
+                    raise MappingRejected("roles: the same value in two roles")
                 roles[x] = role
     time_format = m.get("time", "iso")
     if time_format not in TIME_FORMATS:
-        raise MappingRejected(f"time: uma de {', '.join(TIME_FORMATS)}")
+        raise MappingRejected(f"time: one of {', '.join(TIME_FORMATS)}")
     surf = m.get("surface") or {}
     if not isinstance(surf, dict) or set(surf) - {"fixed", "values"} or (surf.get("fixed") is not None
                                                                        and surf["fixed"] not in SURFACES):
-        raise MappingRejected(f"surface: {{fixed}} ou {{values}}, com valores de {SURFACES}")
+        raise MappingRejected(f"surface: {{fixed}} or {{values}}, with values from {SURFACES}")
     values = surf.get("values") or {}
     if not isinstance(values, dict) or any(v not in SURFACES for v in values.values()):
-        raise MappingRejected(f"surface.values: cada valor um de {SURFACES}")
+        raise MappingRejected(f"surface.values: each value one of {SURFACES}")
     if values and "surface" not in norm:
-        raise MappingRejected("surface.values pede fields.surface")
+        raise MappingRejected("surface.values needs fields.surface")
     list_path = _path(m["list"], "list") if m.get("list") is not None else None
     return {"folder": origin.get("folder"), "files": pattern, "list": list_path, "fields": norm, "roles": roles,
             "time": time_format, "fixed_surface": surf.get("fixed"), "surface_values": dict(values)}
@@ -173,7 +173,7 @@ def time_of(value, time_format: str, where: str) -> datetime:
             raise ValueError
         return datetime.fromtimestamp(number / _DIVISOR[time_format], tz=timezone.utc)
     except (ValueError, OverflowError, OSError):
-        raise MalformedResponse(f"{where}: hora fora do formato {time_format}") from None
+        raise MalformedResponse(f"{where}: time outside the format {time_format}") from None
 
 
 def _text_of(v):
@@ -189,7 +189,7 @@ class Adapter(MonitoringSource):
         self.mapping = check_mapping(mapping)
         folder = folder or self.mapping["folder"]
         if not isinstance(folder, str) and not isinstance(folder, Path):
-            raise MappingRejected("falta a pasta dos eventos (origin.folder, ou o parâmetro folder)")
+            raise MappingRejected("missing the events folder (origin.folder, or the folder parameter)")
         self.folder = Path(folder)
         self._loaded = None
 
@@ -200,7 +200,7 @@ class Adapter(MonitoringSource):
 
     def _files(self) -> list:
         if not self.folder.is_dir():
-            raise SourceError("a pasta dos eventos não existe ou não é uma pasta")
+            raise SourceError("the events folder does not exist or is not a folder")
         root = self.folder.resolve()
         found = []
         for p in sorted(self.folder.rglob("*") if "/" in self.mapping["files"] else self.folder.iterdir()):
@@ -209,7 +209,7 @@ class Adapter(MonitoringSource):
                     or p.suffix.lower() not in EXTENSIONS:
                 continue
             if root not in p.resolve().parents:
-                raise SourceError("um arquivo da pasta dos eventos aponta para fora dela")
+                raise SourceError("a file of the events folder points outside it")
             found.append((p, rel))
         return found
 
@@ -219,7 +219,7 @@ class Adapter(MonitoringSource):
         try:
             text = p.read_bytes().decode("utf-8-sig")
         except UnicodeDecodeError:
-            raise MalformedResponse(f"{rel}: não é UTF-8") from None
+            raise MalformedResponse(f"{rel}: not UTF-8") from None
         if p.suffix.lower() == ".json":
             try:
                 yield json.loads(text), f"{rel}:1"
@@ -232,7 +232,7 @@ class Adapter(MonitoringSource):
             try:
                 yield json.loads(line), f"{rel}:{n}"
             except ValueError:
-                raise MalformedResponse(f"{rel}:{n}: a linha não é JSON") from None
+                raise MalformedResponse(f"{rel}:{n}: the line is not JSON") from None
 
     def items(self, obj, ref: str):
         """(event, ref) of each event in a JSON value of the file. The adapter for a format of its own replaces this."""
@@ -241,7 +241,7 @@ class Adapter(MonitoringSource):
             if obj is None:
                 return
             if not isinstance(obj, list):
-                raise MalformedResponse(f"{ref}: o caminho da lista não é uma lista")
+                raise MalformedResponse(f"{ref}: the list path is not a list")
         if isinstance(obj, list):
             for i, item in enumerate(obj, 1):
                 yield item, f"{ref}:{i}"
@@ -267,7 +267,7 @@ class Adapter(MonitoringSource):
         if session is None or (isinstance(session, str) and not session.strip()):
             return None  # another signal (metric, log without a session): stays out
         if not isinstance(session, (str, int)) or isinstance(session, bool):
-            raise MalformedResponse(f"{ref}: a sessão não é um texto")
+            raise MalformedResponse(f"{ref}: the session is not a text")
         session = str(session).strip()
         at = time_of(get_path(item, c["time"]), self.mapping["time"], ref)
         identities = tuple(v if isinstance(v, str) and v.strip() else None
@@ -276,7 +276,7 @@ class Adapter(MonitoringSource):
         if "attributes" in c:
             base = get_path(item, c["attributes"])
             if base is not None and not isinstance(base, dict):
-                raise MalformedResponse(f"{ref}: os atributos não são um objeto")
+                raise MalformedResponse(f"{ref}: the attributes are not an object")
             attributes.update(base or {})
         text = get_path(item, c["text"]) if "text" in c else None
         if "role" in c:

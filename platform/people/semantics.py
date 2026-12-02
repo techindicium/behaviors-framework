@@ -2,19 +2,18 @@
 `semantics/1` format, and checks that each table in `people_tables.TABLES` is fully described.
 
 - `individual.json`: the tables with one row per person or per act of theirs (`person`, `judged_conversation`,
-  `person_behavior_observation`, `person_level`);
-- `aggregate.json`: the tables without a person: `behavior_catalog` and the four company aggregates;
+  `person_behavior_observation`);
+- `aggregate.json`: the tables without a person: `behavior_catalog` and the two company aggregates;
 - `control.json`: the five control tables (the load, the rejected ones, the deletion log, the individual-access log
   and the cost);
 - `discovery.json`: what the enablement team reads from discovery (`new_behavior` and `new_behavior_variation`, which
-  since the merge of 2026-11-25 has the description and the count of each variation, the only one here with a measure
-  and with `en` filled in). The `new_behavior_observation`, individual, stays in `individual.json` (E1 of 7a in 3e).
+  has the description and the count of each variation, the only one here with a measure). The
+  `new_behavior_observation`, individual, stays in `individual.json`.
 
-The format is that of `plataforma/tabelas/semantica.json` (description, grain, key, relations, dimensions and each
-column with description, format, closed values and where it comes from; texts in `pt` and `en`; a column that is a
-measure carries `"measure": true` and the `does_not_measure`, D-P17), written again here: the module does not import
-from `plataforma/tabelas/` (D-P23). The adapters build the comments through `object_comment` and
-`column_comment`; nothing of the semantics is written only in an adapter's SQL.
+Each object has a description, grain, key, relations, dimensions and each column with description, format, closed
+values and where it comes from; texts in `pt` and `en`; a column that is a measure carries `"measure": true` and the
+`does_not_measure` (D-P17). The module depends on no other repository (D-P23). The adapters build the comments
+through `object_comment` and `column_comment`; nothing of the semantics is written only in an adapter's SQL.
 """
 
 from __future__ import annotations
@@ -45,10 +44,10 @@ def load(folder: Path = DIR, language: str = LANGUAGE) -> dict:
         text = (Path(folder) / name).read_text(encoding="utf-8").replace("\r\n", "\n")
         doc = json.loads(text)
         if doc.get("format") != FORMAT:
-            raise ValueError(f"{name} fora do formato {FORMAT}")
+            raise ValueError(f"{name} outside the format {FORMAT}")
         for p, v in doc.get("objects", {}).items():
             if p in objects:
-                raise ValueError(f"a peça {p} está em dois arquivos")
+                raise ValueError(f"the object {p} is in two files")
             objects[p], origin[p] = v, name
         h.update(text.encode("utf-8") + b"\0")
     if language != LANGUAGE:
@@ -103,58 +102,58 @@ def check(tables: dict, sem: dict | None = None, groups: dict | None = None) -> 
     sem = sem or load()
     objects, errors = sem["objects"], []
     for name in sorted(set(objects) - set(tables)):
-        errors.append(f"{name}: peça sem tabela")
+        errors.append(f"{name}: object without a table")
     for name, (columns, key) in tables.items():
         p = objects.get(name)
         if p is None:
-            errors.append(f"{name}: tabela sem semântica")
+            errors.append(f"{name}: table without semantics")
             continue
         if p.get("type") != "table":
-            errors.append(f"{name}: tipo deve ser tabela")
+            errors.append(f"{name}: type must be table")
         for field in ("description", "grain"):
             if not text(p.get(field)):
-                errors.append(f"{name}: falta {field}")
+                errors.append(f"{name}: missing {field}")
         if tuple(p.get("key") or ()) != tuple(key):
-            errors.append(f"{name}: a chave não é a da tabela")
+            errors.append(f"{name}: the key is not the table's")
         names = [c for c, _ in columns]
         cols = p.get("columns") or {}
         if list(cols) != names:
-            errors.append(f"{name}: as colunas não são as da tabela, na mesma ordem")
+            errors.append(f"{name}: the columns are not the table's, in the same order")
         for c, d in cols.items():
             if not text(d.get("description")) or not d.get("format") or not d.get("derived_from"):
-                errors.append(f"{name}.{c}: falta descrição, formato ou de onde vem")
+                errors.append(f"{name}.{c}: missing the description, the format or where it comes from")
             if d.get("measure") not in (None, True):
-                errors.append(f"{name}.{c}: medida só aceita true")
+                errors.append(f"{name}.{c}: measure only accepts true")
             elif d.get("measure") and not all(t in text(d.get("does_not_measure")).lower() for t in NOT_MEASURED):
-                errors.append(f"{name}.{c}: a medida não diz o que não mede (D-P17)")
+                errors.append(f"{name}.{c}: the measure does not say what it does not measure (D-P17)")
         for dim in p.get("dimensions", []):
             if dim not in names:
-                errors.append(f"{name}: a dimensão {dim} não é coluna")
+                errors.append(f"{name}: the dimension {dim} is not a column")
         for r in p.get("relations", []):
             target = r.get("object")
             if target not in objects or target not in tables:
-                errors.append(f"{name}: relação com {target}, que não existe na fase")
+                errors.append(f"{name}: relation with {target}, which does not exist in the phase")
                 continue
             if r.get("cardinality") not in CARDINALITIES:
-                errors.append(f"{name}: cardinalidade fora da lista na relação com {target}")
+                errors.append(f"{name}: cardinality outside the list in the relation with {target}")
             if any(c not in names for c in r.get("columns", [])) or not r.get("columns"):
-                errors.append(f"{name}: a relação com {target} usa coluna que não existe")
+                errors.append(f"{name}: the relation with {target} uses a column that does not exist")
             if [c for c in r.get("object_columns", [])] and any(
                     c not in [x for x, _ in tables[target][0]] for c in r["object_columns"]):
-                errors.append(f"{name}: a relação com {target} aponta coluna que não existe lá")
+                errors.append(f"{name}: the relation with {target} points to a column that does not exist there")
             # a relation that becomes an FK cites the target's whole key, in order, with the same types (the platform
             # rejects an FK that does not match the PK: feedback from the second round on the platform); one that does
             # not cite it is descriptive only
             if r.get("descriptive_only") not in (None, True):
-                errors.append(f"{name}: descriptive_only da relação com {target} só aceita true")
+                errors.append(f"{name}: descriptive_only of the relation with {target} only accepts true")
             elif not r.get("descriptive_only"):
                 types, target_types = dict(columns), dict(tables[target][0])
                 if (tuple(r.get("object_columns", [])) != tuple(tables[target][1])
                         or len(r.get("columns", [])) != len(r.get("object_columns", []))
                         or any(types.get(c) != target_types.get(d) for c, d in zip(r["columns"], r["object_columns"]))):
-                    errors.append(f"{name}: a relação com {target} não cita a chave de {target} (marque descriptive_only)")
+                    errors.append(f"{name}: the relation with {target} does not cite the key of {target} (mark descriptive_only)")
     for file_name, logical_names in (groups or {}).items():
         for name in logical_names:
             if sem["object_file"].get(name) not in (None, file_name):
-                errors.append(f"{name}: deveria estar em {file_name}")
+                errors.append(f"{name}: should be in {file_name}")
     return errors

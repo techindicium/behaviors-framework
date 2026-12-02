@@ -1,9 +1,10 @@
 -- query: 08_detalhe_behavior
--- visual: a visão detalhada de um behavior (a taxa por área, a base por conversa e a comparação com 3 meses antes)
+-- visual: a visão detalhada de um behavior (a taxa por área, as conversas com a situação e a comparação com 3 meses antes)
 -- access: aggregate
--- Um behavior em todos os grupos, no mês de referência e três meses antes. A base por conversa (capped_triggers e
--- capped_practiced, com no máximo 10 gatilhos por pessoa) vem nula com menos de 20 conversas e na célula escondida;
--- o painel a mostra como está, sem completar.
+-- Um behavior em todos os grupos, no mês de referência e três meses antes. A taxa (practice_rate) é por conversa:
+-- das conversas em que a situação apareceu, em quantas a pessoa praticou. A taxa por pessoa (people_practice_rate,
+-- com eligible_people e practicing_people) vem nula com menos elegíveis que o grupo mínimo
+-- (people_rate_suppressed); a célula escondida vem sem número nenhum. O painel mostra como está, sem completar.
 SELECT p.group_type,
        p.group_code,
        p.item AS behavior,
@@ -11,11 +12,14 @@ SELECT p.group_type,
        p.catalog_version,
        p.measurement_status,
        p.practice_rate,
+       p.situation_rate,
+       p.conversations_with_situation,
+       p.conversations_practiced,
+       p.conversations_missed,
        p.eligible_people,
        p.practicing_people,
-       p.capped_triggers,
-       p.capped_practiced,
-       p.guided,
+       p.people_practice_rate,
+       p.people_rate_suppressed,
        p.suppressed,
        p.suppression_reason
 FROM {catalog}.{schema}.company_behavior_practice AS p

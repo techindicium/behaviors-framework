@@ -54,7 +54,7 @@ PRICES = {"schema": "prices/1", "version": 1, "valid_from": "2026-11-01", "orige
 
 def masked_conversation() -> list[dict]:
     c = contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"), {
-        "bep": "yes", "rung": 2, "source": {"type": "telemetry", "adapter": "synthetic", "adapter_version": "1"}})
+        "source": {"type": "telemetry", "adapter": "synthetic", "adapter_version": "1"}})
     return mask.mask_conversation(c, names=[])
 
 

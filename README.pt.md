@@ -6,7 +6,7 @@
 
 O framework lê as conversas das pessoas com a IA, avalia cada uma contra 10 boas práticas (os *behaviors*) e mostra, por área, quanto da empresa já pratica cada uma. Ele também descobre o que as pessoas fazem e que a lista ainda não cobre: os *behaviors novos*, bons ou arriscados. O resultado é um painel para o time de capacitação, com o que fazer a seguir.
 
-Ninguém é exposto: o texto é mascarado antes de qualquer leitura, as pessoas entram com pseudônimo, e os números só aparecem para grupos de 5 pessoas ou mais.
+Ninguém é exposto: o texto é mascarado antes de qualquer leitura, as pessoas entram com pseudônimo, e os números só aparecem para grupos de 3 pessoas ou mais (a Instalação pode subir).
 
 ## Como funciona
 
@@ -61,7 +61,7 @@ A definição de cada uma, com as regras de avaliação, está em [`platform/peo
 
 - **Máscara antes de tudo:** nomes, e-mails, documentos, valores e segredos saem do texto antes de qualquer leitura, humana ou de IA.
 - **Pseudônimo:** nas tabelas, a pessoa é um código; o nome e o e-mail nunca são gravados.
-- **Grupos pequenos ficam escondidos:** nenhum número aparece com menos de 5 pessoas, nem pela soma de outros números.
+- **Grupos pequenos ficam escondidos:** nenhum número aparece com menos de 3 pessoas (ou o mínimo maior que a Instalação definir), nem pela soma de outros números.
 - **Acesso restrito ao individual:** o que cada pessoa fez fica numa tabela que só um grupo autorizado lê, e cada leitura é registrada.
 - **Apagar a pedido:** a pessoa pede, e os dados dela saem, inclusive do histórico das tabelas.
 - **Quem entra é a empresa que define,** num cadastro; sem cadastro, nada é coletado.
@@ -150,7 +150,6 @@ O passo a passo, com o que rodar antes do PR, está em [`CONTRIBUTING.md`](CONTR
 | `skills/` | `configure` e `build-behavior` |
 | `installation/` | o guia do admin e um exemplo de implantação numa plataforma de dados |
 | `meter/` | a medição do avaliador contra um gabarito construído |
-| `schemas/` | os formatos do que chega de fora (de um plugin que consome o framework) |
 | `references/agent-behavior/` | a especificação do formato dos behaviors e o validador |
 | `docs/` | o diagrama para apresentar |
 | `tests/` | a suíte, só com dados fictícios |
@@ -164,8 +163,8 @@ O passo a passo, com o que rodar antes do PR, está em [`CONTRIBUTING.md`](CONTR
 
 ## Quem usa
 
-É a fonte única do módulo. Um plugin que o use (como o BEP) o consome **preso a um commit**, sem cópia editada. Este repositório não pede o aceite de cada colaborador: quem está no escopo é quem a empresa põe no cadastro. Um plugin consumidor pode manter o consentimento dele, do lado dele.
+Ele roda sozinho. Outro produto pode consumi-lo **preso a um commit**, sem cópia editada. Este repositório não pede o aceite de cada colaborador: quem está no escopo é quem a empresa põe no cadastro. Um produto consumidor pode manter o consentimento dele, do lado dele.
 
 ## Licença do que veio de fora
 
-A especificação Agent Behavior, em `references/agent-behavior/especificacao/`, é do projeto `braintrustdata/agentbehavior`, sob Apache 2.0. A origem, o commit e a licença estão lá.
+A especificação Agent Behavior, em `references/agent-behavior/specification/`, é do projeto `braintrustdata/agentbehavior`, sob Apache 2.0. A origem, o commit e a licença estão lá.

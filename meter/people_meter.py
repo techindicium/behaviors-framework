@@ -53,8 +53,7 @@ DEFAULT_TYPE = "workflow"
 MAX_BELOW_PER_BEHAVIOR, MAX_BELOW_IN_TOTAL = 1, 3
 COMPONENTS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")
 # the folder goes up to the request's final period; what the orchestrator adds after it, on the same line, is left out
-# the long form of the closing (§14) carries " no projeto <projeto>" before the dimension; the short one is the measurement's
-REQUEST = re.compile(r"(Revisão|Segunda leitura) da prática da pessoa(?: no projeto [^,]+)?, dimensão (\w+), na pasta "
+REQUEST = re.compile(r"(Revisão|Segunda leitura) da prática da pessoa, dimensão (\w+), na pasta "
                     r"(.+?)(?:\.(?=\s|$)|\s*$)", re.M)
 
 
@@ -77,9 +76,9 @@ def estimate(roots: list[Path], prompt: Path | None = None, first_only: bool = F
     the workflow ceiling metric). The count by reads measures the accumulated context, which is paid in cache, and
     exceeds the ceiling by about 2 times."""
     if agent_type not in FIXED_BY_TYPE:
-        raise ValueError(f"estimar: tipo de agente fora da lista ({', '.join(FIXED_BY_TYPE)})")
+        raise ValueError(f"estimate: agent type outside the list ({', '.join(FIXED_BY_TYPE)})")
     if product_per_agent is not None and (not isinstance(product_per_agent, int) or product_per_agent <= 0):
-        raise ValueError("estimar: o produto medido por agente é um inteiro positivo")
+        raise ValueError("estimate: the product measured per agent is a positive integer")
     base = prompt.stat().st_size if prompt and prompt.is_file() else 0
     runs_per_dossier = 1 if first_only else 2
     subagents = tokens = 0
@@ -145,7 +144,7 @@ def read_transcript(path: Path) -> dict | None:
                            "dimension": m.group(2), "config": P.parent.name, "case": P.name}
         usage = msg.get("usage")
         if d.get("type") == "assistant" and isinstance(usage, dict):
-            key = msg.get("id") or d.get("requestId") or f"sem-id:{n}"
+            key = msg.get("id") or d.get("requestId") or f"no-id:{n}"
             current = by_response.setdefault(key, dict.fromkeys(COMPONENTS, 0))
             for k, v in _components(usage).items():
                 current[k] = max(current[k], v)
@@ -193,8 +192,8 @@ def obtained_verdict(P: Path, behavior: str) -> tuple[str | None, list[str]]:
 
 
 SINGLE_RUN_MARK = {"status": "provisional_measured", "answer_key": "not_validated", "runs": 1,
-                   "yardstick": "acerto em ≥5/6 dos casos e nenhum false onde se esperava true ou na, numa rodada só; "
-                                 "a régua da D105 (3 rodadas) fica para quando houver 3"}
+                   "yardstick": "right in ≥5/6 of the cases and no false where true or na was expected, in a single round; "
+                                 "the D105 yardstick (3 rounds) waits until there are 3"}
 
 
 def _scoreboard(roots: dict[str, Path], cases: list[dict], name_of: dict[str, str], recall: Counter | None) -> dict:
@@ -222,8 +221,8 @@ def _scoreboard(roots: dict[str, Path], cases: list[dict], name_of: dict[str, st
 
 
 def _mark(roots: dict[str, Path], answer_key: dict, name_of: dict[str, str]) -> dict:
-    """The single-round mark, with what it left out: "só a prova" when no case outside the proof ran, and
-    "sem segunda leitura" when some P was consolidated with `no_second_reading`."""
+    """The single-round mark, with what it left out: `meter.holdout_only` when no case outside the holdout ran,
+    and `meter.no_second_reading` when some P was consolidated with `no_second_reading`."""
     ran = [c for c in answer_key["cases"] if any((r / name_of[c["case"]]).is_dir() for r in roots.values())]
     holdout_only = bool(ran) and all(c["holdout"] for c in ran)
     no_second = any("no_second_reading" in jp._read_json(P / jp.RESULT_FILE) for r in roots.values()
@@ -244,7 +243,7 @@ def score(roots: dict[str, Path], answer_key: dict, consumption_lines: list[dict
     rounds."""
     wrong = sorted(set(roots) - set(CONFIGS))
     if wrong:
-        raise SystemExit(f"pasta de configuração com nome fora de {sorted(CONFIGS)}: {wrong}")  # D3
+        raise SystemExit(f"configuration folder with a name outside {sorted(CONFIGS)}: {wrong}")  # D3
     name_of = {c["case"]: c["case"] for c in answer_key["cases"]}
     if name_map:
         name_of.update({case: n for n, case in name_map.items()})

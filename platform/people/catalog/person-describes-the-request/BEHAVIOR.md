@@ -6,11 +6,7 @@ metadata:
   scope: person
   layer: principle
   catalog: people-v1
-  expected_level: 2
   dimension: describe
-  context: all
-  guided_steps: "1,2"
-  guided_rungs: all
   study_pillar: P
   evidence_grade: opinion
   evidence_source: vendor
@@ -26,7 +22,7 @@ metadata:
 
 **Evidence:**
 - The `person_message` with the request (`via = chat`), and their messages in the same turn before the first answer.
-- The assistant's next delivery (`assistant_message`, from the BEP conductor or from the assistant outside the BEP) and the person's reaction to it, only as a consequence: if they discard the delivery over an element they already knew, the request was loose. The assistant's question about what was missing does **not** count as proof against the person: asking is what a good assistant does (critique C7).
+- The assistant's next delivery (`assistant_message`) and the person's reaction to it, only as a consequence: if they discard the delivery over an element they already knew, the request was loose. The assistant's question about what was missing does **not** count as proof against the person: asking is what a good assistant does (critique C7).
 - The model's thinking never counts.
 
 **Decision:** the request counts as described when it brings **at least two** of these four elements, stated by the person:
@@ -41,6 +37,9 @@ What decides it in the log:
 - **`na`:** there is no request for new work (a factual question, conversation, continuation of work already described); the short request worked with no back-and-forth at all (the cost cannot be proven; see Limits); or the assistant asked what was missing before delivering (the question belongs to the assistant, and answering it is the recovery).
 - **Boundary, new work or continuation:** a request is new work when it asks for a product not yet delivered or in progress, even when it is built from earlier content as a different deliverable (another format, another audience or destination, another purpose). A redo, an adjustment, a refinement or a translation of the same product in progress is a continuation (`na`), and so is a factual or diagnostic question. Judge each new-work message on its own text.
 - **Boundary, which elements count:** only the elements the person states in the request message, or in their messages of the same turn before the first answer. With two or more, the verdict is `true`, whether or not a back-and-forth follows. The `na` for "it worked with no visible cost" applies only to a request with at most one element; it never overrides a request with two or more.
+- **Boundary, technical work:** a request for new code, a query, a data model, an analysis or an automation is new work like any other, and its elements count the same: the goal ("so the report loads faster"), the destination ("for the finance dashboard"), the form ("a SQL view", "a Python function") and the done criterion ("keep the column names", "without touching the tests"). The first request of a conversation is new work unless it continues a product delivered earlier in the same conversation.
+- **Boundary, the assistant's questions:** with two or more elements in the request, the verdict is `true` even when the assistant asks more questions before delivering. The `na` for "the assistant asked what was missing" applies only to a request with at most one element.
+- **Boundary, the rejection:** the rejection that proves `false` is any reaction that redoes or corrects the delivery over an element the person already had (the audience, the form, the scope, the criterion), as in "I meant only the March tab" or "don't touch the layout"; it need not start with "no".
 
 **Execution:** the person writes the request in a few lines, with what they want and what for. Sometimes they add an example of the format.
 
@@ -49,14 +48,14 @@ What decides it in the log:
 **Failure modes:**
 - Asking for new work without a goal, audience, form or criterion and then rejecting the delivery over one of those points that the person already knew. Proof: the `person_message` with the request with at most one of the four elements, followed by a `person_message` that rejects the delivery citing the element that was missing.
 
-(The old second failure mode, "the assistant has to ask what is missing", was removed in the response to critique C7: the verdict measured the assistant, and in BEP conversations the conductor asks by design.)
+(The old second failure mode, "the assistant has to ask what is missing", was removed in the response to critique C7: the verdict measured the assistant, and some assistants ask by design.)
 
 ## Limits
 
 - **Does not violate** the short request that continues work already described in the same conversation ("now do the English version").
 - **Does not violate** the short request that worked on the first try, with no question from the assistant and no rejection from the person: with no visible cost, it comes out `na`.
 - **Does not violate** answering the assistant's question with what was missing: that is the expected recovery.
-- **Does not violate** the request in plain words that the flow itself asks for (in steps 1 and 2 of a BEP project, the conductor settles the goal and criteria by asking): there the occurrence is **guided** and does not enter the portrait (see "Design notes").
+- **Does not violate** the request in plain words in a flow where the assistant itself settles the goal and criteria by asking: the questions belong to the assistant, and the request comes out `na`.
 - **Elsewhere:** adopting a **fact** from the answer that came from nowhere in the conversation (the company's number, the internal rule) is judged only in `person-checks-before-using`.
 - **Elsewhere:** how the person asks for the correction after the first delivery is judged only in `person-guides-the-fix`.
 - **Elsewhere:** multi-step work handed to agents is judged, in the structure of the steps, only in `person-splits-and-tracks-delegated-work`.
@@ -72,13 +71,16 @@ What decides it in the log:
 - **Boundary, judged `true`** (constructed): the assistant has delivered the quarterly analysis; the person asks "now turn this into a single slide for the sales director, with only the three numbers that matter". A different deliverable built from earlier content, with audience, form and criterion: new work, `true`.
 - **Boundary, judged `na`** (constructed): after the same analysis, "make the second chart bigger and use our colors". An adjustment of the product in progress: continuation, `na` here (the correction is judged in `person-guides-the-fix`).
 - **Boundary, judged `true`** (constructed): "Write the reminder for the team about Friday's deadline, three lines at most." Destination and form, and the first version is accepted with no back-and-forth. Two elements: `true`; the "no visible cost" `na` is only for requests with at most one.
-- **Guided practice** (constructed): in step 2 of a BEP project, the person tells the pain in one sentence and the conductor asks for the goal and the criteria. The occurrence is marked `guided` by the code and stays out of the portrait and the dashboard.
+- **Boundary, judged `na`** (constructed): the person tells a pain in one sentence and the assistant, by design, asks for the goal and the criteria before starting; the person answers. The questions belong to the assistant: `na`.
+- **Boundary, judged `true`** (constructed, technical request): "Create a SQL view with the monthly revenue by region for the finance dashboard; keep the column names the dashboard already uses." The assistant asks which orders table to use, and the person answers. Destination, form and criterion: `true`; the assistant's question does not cancel the elements.
+- **Boundary, judged `false`** (constructed, technical rejection): "Fix the sales report." The assistant redoes the layout; the person replies "the problem was the totals in the March tab, don't touch the layout". They already knew the scope and the limit: `false`.
+- **Boundary, judged `na`** (constructed): "The build is failing, can you take a look?" A diagnostic question, not new work: `na`.
 
 ## Link to the study
 
 - **Pillar:** P, literacy and fluency (§7 P, §8.2). The "Description" dimension of the 4D (§4.3, fluency table; source 127, level C, bias declared in §2.8).
 - **Strength:** vendor vocabulary, with no isolated effect measured. **Attention:** the study does not support that "giving context" improves the result by itself; in the frontier experiment, the prompt overview worsened accuracy outside it (§4.1, source 15, level A). That is why the behavior only gives `false` when the conversation shows the cost of the loose request, and does not reward a prompt recipe.
-- **Opinion:** that describing the request is a level 2 practice (Practices) on the synthesis's work ladder (§3.3: "gives context and format").
+- **Opinion:** that describing the request is a basic practice of working with the assistant (§3.3: "gives context and format").
 
 ## Entry filters
 
@@ -86,7 +88,7 @@ What decides it in the log:
 2. **Is it the person's conduct, visible in their text?** Yes: the four elements can be read in the `person_message`.
 3. **Distinct failure?** Neighbor on the same act (the request message): `person-splits-and-tracks-delegated-work` (different questions: one product versus the structure of several steps). The fact the answer depends on is judged at the adoption, in `person-checks-before-using` (different acts). See the matrix in the README.
 4. **Does it pay its cost?** It triggers in almost every work conversation and explains the most common cause of visible rework. Yes.
-5. **Layer:** `principle` (it applies in any conversation, with or without the BEP).
+5. **Layer:** `principle` (it applies in any conversation).
 6. **Observable proof:** each failure mode states the request message and the message that shows the cost.
 7. **Case in the answer key:** cases constructed above; the labeled cases in the people answer key do not exist yet (`TO_CONFIRM`, phase 1). Without them, the behavior does not give `false` in production.
 
@@ -94,5 +96,4 @@ What decides it in the log:
 
 - **Code first:** the code can flag the trigger (a long or short message, the presence of format and audience words), but the verdict belongs to the model. Counting elements by keyword is `TO_CONFIRM` in the measurement (PT and EN language).
 - **Does not reward volume:** the rate is over the requests for new work; a long request is not worth more than a short one with the two elements.
-- **Guided (`guided_steps`):** with `context.bep: yes` and step 1 or 2, the code marks the occurrence as `guided`; it does not enter the portrait, the level-up rule or the dashboard, and is counted separately (architecture §6.1, `person_behavior_observation.guided`).
 - **Strength of the bridge with the log (opinion):** partial. The request can be read whole, but the cost only appears when the person rejects.

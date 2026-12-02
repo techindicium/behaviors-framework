@@ -87,7 +87,7 @@ import unicodedata
 
 from first_names import FIRST_NAMES
 
-# 8: markers and types in English, and the mask bilingual (English and Portuguese; patterns ported from the Command
+# 8: today's markers and types, and the mask bilingual (English and Portuguese; patterns ported from the Command
 # Centre); 7: `tool`, `name` and `agent` masked and the path `source.uuid` replaced (phase 7); 6: the `long_id`
 # (pessoas-2 from the 0.12.2 audit); 5: rule (B) of 3e-r1
 VERSION = "8"
@@ -601,7 +601,7 @@ class Mask:
 
 # structural fields of the event, which never have conversation text
 PROTECTED_FIELDS = {"id", "type", "at", "agent", "agent_id", "tool_use_id", "request_tool_use_id", "tool", "source",
-                    "step", "via", "shown", "name", "widget", "truncated", "end_of_turn", "decision", "attachments",
+                    "via", "shown", "name", "widget", "truncated", "end_of_turn", "decision", "attachments",
                     "from_stop", "multiple", "other", "input_tokens", "output_tokens", "cache_read_tokens", "turns"}
 # the protected fields that are names coming from outside (the tool, the skill, the agent): they pass through the
 # mask after the text; the common tool name (`Read`, `mcp__servidor__acao`) has nothing to replace and comes back the same
@@ -702,8 +702,8 @@ def check(content, forbidden: dict) -> int:
     The false alarms this brings err on the safe side: the caller stops and shows the count."""
     if not isinstance(forbidden, dict) or not set(forbidden) <= set(FORBIDDEN_KEYS) or any(
             not isinstance(v, list) or not all(isinstance(x, str) for x in v) for v in forbidden.values()):
-        raise ValueError("lista de valores proibidos fora do formato: um objeto com names, users, emails e "
-                         "organizations, cada um uma lista de textos")
+        raise ValueError("forbidden values list out of format: an object with names, users, emails and "
+                         "organizations, each a list of texts")
     texts: list[str] = []
     _texts(content, texts)
     base = "\n".join(_fold(unicodedata.normalize("NFC", t))[0] for t in texts)

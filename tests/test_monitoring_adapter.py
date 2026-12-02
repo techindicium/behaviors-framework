@@ -202,7 +202,7 @@ class Redirect(WithStandIn):
         self.stand_in.mode, self.stand_in.target = "redirect", other.address
         with self.assertRaises(SourceError) as ctx:
             self.fetch()
-        self.assertIn("redirecionamento recusado", str(ctx.exception))
+        self.assertIn("redirect refused", str(ctx.exception))
         self.assertEqual(other.requests, [], "the other address received nothing, not even the credential")
 
     def test_http_outside_the_machine_refused_without_network(self):

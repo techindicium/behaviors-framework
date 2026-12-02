@@ -5,7 +5,7 @@
   https://code.claude.com/docs/en/monitoring-usage);
 - a telemetry configuration out of format fails only the collection (`failures.collection`): the roster, erasure and
   purge run; a language outside the list refuses the run;
-- the salt: read from the environment with the roster or the practice; without it, the roster fails closed;
+- the salt: read from the environment with the roster; without it, the roster fails closed;
 - the platform entry point: `--roster` and `--telemetry` turn on the collection, the salt comes from the vault, and
   telemetry without the roster does not turn on.
 No network, no clock, made-up identities only.
@@ -129,9 +129,8 @@ class SourceFromConfiguration(Base):
 
 class Salt(Base):
     def test_needs_salt(self):
-        self.assertTrue(job.needs_salt(Roster(), None))
-        self.assertTrue(job.needs_salt(None, {"origin": object()}))
-        self.assertFalse(job.needs_salt(None, None))
+        self.assertTrue(job.needs_salt(Roster()))
+        self.assertFalse(job.needs_salt(None))
 
     def test_salt_from_the_environment_with_the_roster(self):
         with mock.patch.dict("os.environ", {roster_module.SALT_VARIABLE: SALT.decode()}, clear=True):
@@ -179,9 +178,9 @@ class PlatformEntryPoint(Base):
             self.dj.connect_collection(self.args("--telemetry", str(self.telemetry_file)))
 
     def test_relative_mapping_starts_from_the_file_s_folder(self):
-        self.telemetry_file.write_bytes(json.dumps({"adapter": "generic", "mapping": "mapa.json"}).encode("utf-8"))
+        self.telemetry_file.write_bytes(json.dumps({"adapter": "generic", "mapping": "map.json"}).encode("utf-8"))
         conf = config.read(self.telemetry_file)
-        self.assertEqual(Path(conf["mapping"]), self.folder / "mapa.json")
+        self.assertEqual(Path(conf["mapping"]), self.folder / "map.json")
 
     def test_roster_and_telemetry_reach_the_job_with_the_vault_salt(self):
         seen = {}

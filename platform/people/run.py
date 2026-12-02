@@ -1,9 +1,9 @@
-"""The command line for phase 1 of the people module (M26, front 1d; `construcao-pmo/marcos/M26/1d-escopo.md`).
+"""The command line for phase 1 of the people module.
 
-`select` picks, programmatically, the Code sessions in which the person used BEP, and only the interactive ones
-(those from `claude -p` belong to a simulated person and stay out, counted). For each one, in this order: extracts
+`select` picks, programmatically, the Code sessions of the given folders, and only the interactive ones (those from
+`claude -p` belong to a simulated person and stay out, counted). For each one, in this order: extracts
 (the meter's extractor, in strict mode), converts to `conversation/2`, masks (with the names from the local list) and
-checks (the whole local list). Only then does it save, in `<saida>/conversas/<conversa_id>.jsonl`, and only the
+checks (the whole local list). Only then does it save, in `<output>/conversas/<conversation_id>.jsonl`, and only the
 masked version.
 
 Privacy (D85; 7a review, P1 and P2):
@@ -14,8 +14,8 @@ Privacy (D85; 7a review, P1 and P2):
   - the local list, the salt and the exclusion folder stay outside git.
 
 Usage:
-  python -I run.py select --root <projects> --output <fase1-local> --forbidden <json> --salt <arquivo>
-                                [--exclude-folder <pasta>]... [--from-folder <pasta>]...
+  python -I run.py select --root <projects> --output <phase1-local> --forbidden <json> --salt <file>
+                                [--exclude-folder <folder>]... [--from-folder <folder>]...
 """
 
 from __future__ import annotations
@@ -45,38 +45,20 @@ import model_judge as mj  # noqa: E402
 import report  # noqa: E402
 
 INTERACTIVE = "cli"
-BEP_COMMAND = re.compile(r"<command-name>\s*/bep:[a-z]")
 
 
 # ------------------------------------------------------------------------------------------------ selecionar (select)
 
-def session_profile(path: Path) -> tuple[bool, bool]:
-    """(used BEP, is interactive), by structure only: the `Skill` call with `bep:` or a typed `/bep:`; the
-    `entrypoint` of the lines. No text is kept."""
-    used_bep = interactive = False
+def is_interactive(path: Path) -> bool:
+    """Whether the session is interactive, by structure only: the `entrypoint` of the lines. No text is kept."""
     for line in path.read_bytes().decode("utf-8", "replace").splitlines():
         try:
             d = json.loads(line)
         except ValueError:
             continue
-        if not isinstance(d, dict):
-            continue
-        interactive = interactive or d.get("entrypoint") == INTERACTIVE
-        msg = d.get("message")
-        if used_bep or not isinstance(msg, dict):
-            continue
-        c = msg.get("content")
-        blocks = c if isinstance(c, list) else [{"type": "text", "text": c}] if isinstance(c, str) else []
-        for b in blocks:
-            if not isinstance(b, dict):
-                continue
-            if b.get("type") == "tool_use" and b.get("name") == "Skill" and \
-                    str((b.get("input") or {}).get("skill") or "").startswith(contract.consumer_prefix()):
-                used_bep = True
-            elif d.get("type") == "user" and b.get("type") == "text":
-                t = str(b.get("text") or "")
-                used_bep = used_bep or bool(BEP_COMMAND.search(t)) or bool(contract.consumer_command().match(t))
-    return used_bep, interactive
+        if isinstance(d, dict) and d.get("entrypoint") == INTERACTIVE:
+            return True
+    return False
 
 
 def read_forbidden(path) -> dict:
@@ -84,19 +66,19 @@ def read_forbidden(path) -> dict:
     d = json.loads(Path(path).read_bytes().decode("utf-8"))
     if not isinstance(d, dict) or set(d) - set(mask.FORBIDDEN_KEYS) or \
             not all(isinstance(d.get(k, []), list) for k in mask.FORBIDDEN_KEYS):
-        raise SystemExit("a lista de valores proibidos deve ter só as chaves names, users, emails e organizations")
+        raise SystemExit("the forbidden values list must have only the keys names, users, emails and organizations")
     return {k: [str(v) for v in d.get(k, [])] for k in mask.FORBIDDEN_KEYS}
 
 
 def read_salt(path) -> bytes:
     salt = Path(path).read_bytes().strip()
     if not salt:
-        raise SystemExit("o arquivo do sal está vazio")
+        raise SystemExit("the salt file is empty")
     return salt
 
 
 def candidates(root: Path | None, from_folders: list[Path], excluded: set[str]) -> list[Path]:
-    """The `.jsonl` files in `<raiz>/*/`, without the excluded ones (by file name, without opening it), plus those of
+    """The `.jsonl` files in `<root>/*/`, without the excluded ones (by file name, without opening it), plus those of
     the given folders. The exclusion only applies to the root: the session 1 folder comes in via `--from-folder` and is
     removed from the root via `--exclude-folder`."""
     found = [a for a in (sorted(root.glob("*/*.jsonl")) if root else []) if a.stem not in excluded]
@@ -114,7 +96,7 @@ def mask_numbers(before: list[dict], after: list[dict], names: list[str]) -> dic
     judge."""
     marks = PERSON_N.findall(json.dumps(after, ensure_ascii=False))
     from_list = sum(1 for n in names if mask.check(before, {"names": [n]}) > 0)
-    return {"pessoa_n": len(marks), "pessoa_n_distintos": len(set(marks)), "nomes_da_lista": from_list}
+    return {"person_n": len(marks), "person_n_distinct": len(set(marks)), "list_names": from_list}
 
 
 STOP_GROUPS = ("header", "person", "assistant", "tool", "subagent", "other")
@@ -137,7 +119,7 @@ def event_group(ev: dict) -> str:
 
 def diagnose_stop(conversation: list[dict], forbidden: dict) -> dict:
     """Orchestrator decision (c): where the check found leftovers, as counts only, with no value or position.
-    {"por_categoria": {categoria: {grupo: sobras}}, "no_enxuto": sobras}. `no_enxuto` is what would remain in the
+    {"by_category": {category: {group: leftovers}}, "in_slim": leftovers}. `in_slim` is what would remain in the
     events of the slim dossier with the excerpts (what the judge would read)."""
     groups = {"header": [conversation[0]]}
     for ev in conversation[1:]:
@@ -146,27 +128,26 @@ def diagnose_stop(conversation: list[dict], forbidden: dict) -> dict:
     for category in sorted(forbidden):
         only = {category: forbidden[category]}
         by_category[category] = {g: mask.check(groups[g], only) for g in STOP_GROUPS if g in groups}
-    return {"por_categoria": by_category, "no_enxuto": mask.check(jp.slim_events(conversation[1:], True), forbidden)}
+    return {"by_category": by_category, "in_slim": mask.check(jp.slim_events(conversation[1:], True), forbidden)}
 
 
 def prepare_one(path: Path, forbidden: dict, numbers: list | None = None,
                  stops: list | None = None) -> tuple[list[dict] | None, str, str | None]:
-    """(the masked and slim `conversation/2`, "gravada", the raw session id) or (None, the reason, None). The check applies
+    """(the masked and slim `conversation/2`, "saved", the raw session id) or (None, the reason, None). The check applies
     to what the judge reads (`jp.slim_events` with the excerpts); the whole conversation is not saved. The raw id only
     serves the HMAC of the file name and is read before the mask. It never returns error text. For a saved
-    conversation, the mask numbers go to `numeros`; for a stop by the check, the diagnosis goes to `paradas`."""
+    conversation, the mask numbers go to `numbers`; for a stop by the check, the diagnosis goes to `stops`."""
     try:
         raw = extractor.read_code(path, strict=True)
     except extractor.FormatChanged:
-        return None, "formato_mudou", None
+        return None, "format_changed", None
     except Exception as e:  # the type only (the message may carry the raw id)
-        return None, f"erro_na_extracao:{type(e).__name__}", None
+        return None, f"extraction_error:{type(e).__name__}", None
     try:  # D6 of 7a: the rest of the preparation also skips and counts, by error type only
         session = raw["header"]["key"]["claude_session"]
         rows = [raw["header"]] + raw["events"]
         source = {"type": "ready_conversation", "adapter": "file", "adapter_version": extractor.VERSION}
-        conversation = contract.convert_1_to_2(rows, {"bep": "yes", "rung": None, "source": source,
-                                                   "surface": "code"})
+        conversation = contract.convert_1_to_2(rows, {"source": source, "surface": "code"})
         before = conversation
         whole = mask.mask_conversation(conversation, names=forbidden["names"])
         # orchestrator decision: saves and checks what the judge reads, the slim version with the excerpts
@@ -174,32 +155,28 @@ def prepare_one(path: Path, forbidden: dict, numbers: list | None = None,
         if mask.check(conversation, forbidden):
             if stops is not None:
                 stops.append(diagnose_stop(whole, forbidden))
-            return None, "parada_pela_conferencia", None
+            return None, "stopped_by_check", None
         if contract.validate_conversation(conversation):
-            return None, "fora_do_conversa_2", None
+            return None, "outside_conversation_2", None
         if numbers is not None:
             numbers.append(mask_numbers(before, conversation, forbidden["names"]))
     except Exception as e:
-        return None, f"erro_no_preparo:{type(e).__name__}", None
-    return conversation, "gravada", session
+        return None, f"preparation_error:{type(e).__name__}", None
+    return conversation, "saved", session
 
 
 def select(root: Path | None, output: Path, forbidden: dict, salt: bytes, exclude_folders: list[Path],
                from_folders: list[Path], numbers: list | None = None,
                stops: list | None = None) -> Counter:
-    """The count per reason. Saves only what is masked and checked, by `conversa_id` (HMAC). The mask numbers of each
-    saved conversation go to `numeros`, and the diagnosis of each stop to `paradas`, in order, without its name."""
+    """The count per reason. Saves only what is masked and checked, by `conversation_id` (HMAC). The mask numbers of each
+    saved conversation go to `numbers`, and the diagnosis of each stop to `stops`, in order, without its name."""
     excluded = {p.stem for folder in exclude_folders for p in folder.glob("*.jsonl")}
     count: Counter = Counter()
-    count["excluidas_pela_pasta"] = sum(1 for a in (sorted(root.glob("*/*.jsonl")) if root else [])
+    count["excluded_by_folder"] = sum(1 for a in (sorted(root.glob("*/*.jsonl")) if root else [])
                                         if a.stem in excluded)
     for file_path in candidates(root, from_folders, excluded):
-        used_bep, interactive = session_profile(file_path)
-        if not used_bep:
-            continue
-        count["com_o_bep"] += 1
-        if not interactive:
-            count["simuladas_fora"] += 1
+        if not is_interactive(file_path):
+            count["simulated_left_out"] += 1
             continue
         conversation, reason, session = prepare_one(file_path, forbidden, numbers, stops)
         count[reason] += 1
@@ -217,9 +194,9 @@ ID_SUFFIX = re.compile(r"-[tfn][12]\b")  # the end of the case id, which states 
 def neutral_answer_key(conversations: Path, salt: bytes, map_file: Path) -> int:
     """D1 of 7a: copies the 60 conversations from `people-v1` to `conversas/`, each with a neutral name (the first 12
     hex digits of the HMAC of the case id with the run salt), also in the header `claude_session`. The map
-    {nome: caso}, which only `pontuar` reads, goes to `mapa`, outside git. Refuses a copy that still carries the case id."""
+    {name: case}, which only the score reads, goes to the map file, outside git. Refuses a copy that still carries the case id."""
     if report.inside_git(map_file):
-        raise SystemExit("o mapa dos casos fica fora de git")
+        raise SystemExit("the case map stays outside git")
     names = {}
     for c in mp.read_answer_key()["cases"]:
         name = contract._hmac(CASE_DOMAIN, c["case"], salt)[:12]
@@ -229,11 +206,11 @@ def neutral_answer_key(conversations: Path, salt: bytes, map_file: Path) -> int:
         rows = [json.loads(json.dumps(l, ensure_ascii=False).replace(c["case"], name)) for l in rows]
         raw_text = json.dumps(rows, ensure_ascii=False)
         if c["case"] in raw_text or ID_SUFFIX.search(raw_text):
-            raise SystemExit("uma conversa do gabarito ainda traz o id do caso")
+            raise SystemExit("an answer-key conversation still carries the case id")
         contract.write_jsonl(rows, conversations / f"{name}.jsonl")
         names[name] = c["case"]
     if len(names) != len(mp.read_answer_key()["cases"]):
-        raise SystemExit("dois casos com o mesmo nome neutro: troque o sal da rodada")
+        raise SystemExit("two cases with the same neutral name: change the run salt")
     map_file.parent.mkdir(parents=True, exist_ok=True)
     map_file.write_bytes((json.dumps(names, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
     return len(names)
@@ -242,11 +219,11 @@ def neutral_answer_key(conversations: Path, salt: bytes, map_file: Path) -> int:
 # ------------------------------------------------------------------------------------------------ prepare and consolidate
 
 DOSSIERS_FILE, SECOND_READINGS_FILE = "dossies.txt", "segundas.txt"
-NO_SECOND_READING_NO_LOAD = "rodada sem segunda leitura: só para medição, não carrega"
+NO_SECOND_READING_NO_LOAD = "run without the second reading: for measurement only, it does not load"
 
 
 def prepare_all(conversations: Path, output: Path, judges: int) -> Counter:
-    """One folder P per conversation (`<saida>/<nome do arquivo>/`) and the list of dossiers in `<saida>/dossies.txt`,
+    """One folder P per conversation (`<output>/<file name>/`) and the list of dossiers in `<output>/dossies.txt`,
     with the path of each P and the dimension: it is from this list that the orchestrator builds the requests. The
     conversation is already masked."""
     count, rows = Counter(), []
@@ -254,16 +231,16 @@ def prepare_all(conversations: Path, output: Path, judges: int) -> Counter:
         P = output / file_path.stem
         for d in jp.prepare(contract.read_jsonl(file_path), P, judges, file_path.stem):
             rows.append(f"{d.parent.name}\t{P.resolve()}")
-        count["conversas"] += 1
-    count["dossies"] = len(rows)
+        count["conversations"] += 1
+    count["dossiers"] = len(rows)
     output.mkdir(parents=True, exist_ok=True)
     (output / DOSSIERS_FILE).write_bytes("".join(l + "\n" for l in rows).encode("utf-8"))
     return count
 
 
 def consolidate_all(output: Path, close: bool = False, no_second_reading: str | None = None) -> Counter:
-    """Consolidates each P of `saida`; the missing second readings go to `<saida>/segundas.txt`, like the dossiers.
-    With `sem_segunda` (the reason), no second reading is requested (the measurement run under the cap)."""
+    """Consolidates each P of `output`; the missing second readings go to `SECOND_READINGS_FILE` in `output`, like the
+    dossiers. With `no_second_reading` (the reason), no second reading is requested (the measurement run under the cap)."""
     count, second_readings = Counter(), []
     for P in mp.p_folders(output):
         r = jp.consolidate(P, close, no_second_reading=no_second_reading)
@@ -272,31 +249,24 @@ def consolidate_all(output: Path, close: bool = False, no_second_reading: str | 
         if no_second_reading and r["status"] == jp.CONSOLIDATED:
             # 3e-r1: what was left out for lack of the second reading, for the measurement report
             left_out = [o for o in jp._read_json(P / jp.RESULT_FILE)["occurrences"] if not o["confirmed"]]
-            count["nao_confirmadas_sem_segunda"] += len(left_out)
-            count["falsos_sem_segunda"] += sum(1 for o in left_out if o["verdict"] == "false")
+            count["unconfirmed_without_second"] += len(left_out)
+            count["false_without_second"] += sum(1 for o in left_out if o["verdict"] == "false")
     (output / SECOND_READINGS_FILE).write_bytes("".join(l + "\n" for l in second_readings).encode("utf-8"))
-    count["segundas_pedidas"] = len(second_readings)
+    count["second_readings_requested"] = len(second_readings)
     return count
 
 
-# ------------------------------------------------------------------------------------------------ exportar (export)
-
-# D117: the evidence and justification of each occurrence, and the consolidation of a P, live in `model_judge.py`, the
-# same path as the session-less judge (phase 4); the earlier names stay here
-CODE_RATIONALE = mj.CODE_RATIONALE
-_truncate = mj._truncate
-judgment_texts = mj.judgment_texts
-_occurrence_texts = mj._occurrence_texts
-
+# ------------------------------------------------------------------------------------------------------------ export
 
 def export(output: Path, person_id: str, judged_at: str) -> list[dict]:
-    """The `person-consolidated/1` of all consolidated P of `saida` (`model_judge.rows_from_folder`, one per P): the
-    conversation row and only the confirmed occurrences, with text only in the evidence and the justification (D117;
-    the conversation already came masked). The name of each P is the `conversa_id` (the HMAC); one that is not an HMAC,
+    """The `person-consolidated/1` of all consolidated P of `output` (`model_judge.rows_from_folder`, one per P): the
+    conversation row and only the confirmed occurrences, with text only in the evidence and the justification (the
+    conversation already came masked); these live in `model_judge.py`, the same path as the session-less judge. The
+    name of each P is the `conversation_id` (the HMAC); one that is not an HMAC,
     or is not complete, stays out.
 
-    3e-r1 (orchestrator decision C): a result consolidated with `sem_segunda` is for measurement only and never loads;
-    exportar refuses it entirely, and nothing goes to the tables or the dashboard."""
+    A result consolidated with `no_second_reading` is for measurement only and never loads: export refuses it
+    entirely, and nothing goes to the tables or the dashboard."""
     rows = []
     for P in mp.p_folders(output):
         try:
@@ -305,7 +275,7 @@ def export(output: Path, person_id: str, judged_at: str) -> list[dict]:
             raise SystemExit(NO_SECOND_READING_NO_LOAD) from None
     errors = contract.validate_consolidated(rows)
     if errors:
-        raise SystemExit(f"o consolidado não passou no contrato ({len(errors)} erro(s)); nada foi gravado")
+        raise SystemExit(f"the consolidated rows did not pass the contract ({len(errors)} error(s)); nothing was written")
     return rows
 
 
@@ -317,7 +287,7 @@ def reports(consolidated: Path, folder: Path) -> int:
     ids = list(dict.fromkeys(l["conversation_id"] for l in rows if l["type"] == "conversation"))
     for n, cid in enumerate(ids, 1):
         text = report.conversation_report([l for l in rows if l["conversation_id"] == cid], behaviors, n)
-        report.write(text, folder / f"conversa-{n:02d}.md")
+        report.write(text, folder / f"conversation-{n:02d}.md")
     return len(ids)
 
 
@@ -326,28 +296,28 @@ def score_on_screen(outputs: list[Path], usage: Path | None, map_file: Path | No
     """The `people_meter.score` scoreboard and the M1 recommendation. On screen, only behavior names and numbers
     (and the ids of the answer key cases cut for cost, which are fictitious)."""
     if not outputs:
-        raise SystemExit("measure --score: dê ao menos uma --output")
+        raise SystemExit("measure --score: give at least one --output")
     roots = {p.name: p for p in outputs}
     rows = contract.read_jsonl(usage) if usage else None
     names = jp._read_json(map_file) if map_file else None
     r = mp.score(roots, mp.read_answer_key(), consumption_lines=rows, name_map=names, left_out_for_cost=left_out_for_cost)
-    print(f"casos: {r['cases']} (prova: {r['holdout_cases']}); rodadas: {r['runs']}; marca: {r['mark']}")
+    print(f"cases: {r['cases']} (holdout: {r['holdout_cases']}); runs: {r['runs']}; mark: {r['mark']}")
     if r["left_out_for_cost"]:
-        print(f"fora da rodada por custo: {', '.join(r['left_out_for_cost'])}")
+        print(f"left out of the run for cost: {', '.join(r['left_out_for_cost'])}")
     for key, t in r["by_behavior"].items():
         p = r["by_behavior_holdout"].get(key) or {"hits": 0, "cases": 0}
-        mark = f"; medido provisório ({r['mark']}, gabarito não validado)" if key in r["provisional_measured"] \
+        mark = f"; provisionally measured ({r['mark']}, answer key not validated)" if key in r["provisional_measured"] \
             else ""
-        print(f"{key}: {t['hits']}/{t['cases']} (prova {p['hits']}/{p['cases']}; false errado "
-              f"{t['wrong_false']}, ato certo {t['right_act']}, sem resultado {t['no_result']}){mark}")
+        print(f"{key}: {t['hits']}/{t['cases']} (holdout {p['hits']}/{p['cases']}; wrong false "
+              f"{t['wrong_false']}, right act {t['right_act']}, no result {t['no_result']}){mark}")
     rec = r["prefilter_recall"]
-    print(f"recall do pré-filtro: {rec.get('with_trigger', 0)}/{rec.get('cases', 0)}")
+    print(f"prefilter recall: {rec.get('with_trigger', 0)}/{rec.get('cases', 0)}")
     for key, g in r["spend"].items():
-        print(f"gasto {key}: {g['agents']} agentes, custo {g['cost']}, espera média {g['mean_wait']} s")
+        print(f"spend {key}: {g['agents']} agents, cost {g['cost']}, mean wait {g['mean_wait']} s")
     if set(mp.CONFIGS) <= set(roots):
         r["recommendation"] = mp.recommend(r)
         judges = r["recommendation"]["judges"]
-        print(f"recomendação (o dono do produto escolhe): {'nenhuma' if judges is None else f'{judges} juiz(es)'}; "
+        print(f"recommendation (the product owner chooses): {'none' if judges is None else f'{judges} judge(s)'}; "
               f"{r['recommendation']['reason']}")
     if result:
         result.parent.mkdir(parents=True, exist_ok=True)
@@ -362,58 +332,58 @@ def _now() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="A fase 1 do módulo de pessoas (só contagens na tela)")
+    ap = argparse.ArgumentParser(description="Phase 1 of the people module (counts on screen only)")
     sub = ap.add_subparsers(dest="command", required=True)
     p = sub.add_parser("prepare")
-    p.add_argument("--conversations", type=Path, required=True, help="a pasta das conversas mascaradas")
-    p.add_argument("--output", type=Path, required=True, help="a pasta da configuração (uma P por conversa)")
+    p.add_argument("--conversations", type=Path, required=True, help="the folder of masked conversations")
+    p.add_argument("--output", type=Path, required=True, help="the configuration folder (one P per conversation)")
     p.add_argument("--judges", type=int, choices=jp.JUDGES, required=True)
     c = sub.add_parser("consolidate")
     c.add_argument("--output", type=Path, required=True)
     c.add_argument("--close", action="store_true")
-    c.add_argument("--no-second-reading", metavar="MOTIVO",
-                   help="consolida sem pedir a segunda leitura; os escolhidos ficam com confirmada falso e o motivo")
+    c.add_argument("--no-second-reading", metavar="REASON",
+                   help="consolidates without asking for the second reading; the chosen ones get confirmed false and the reason")
     e = sub.add_parser("export")
     e.add_argument("--output", type=Path, required=True)
     e.add_argument("--salt", type=Path, required=True)
-    e.add_argument("--person", type=Path, required=True, help="um arquivo com o identificador da pessoa (uma linha)")
-    e.add_argument("--path", type=Path, required=True, help="onde gravar o person-consolidated/1")
+    e.add_argument("--person", type=Path, required=True, help="a file with the person's identifier (one line)")
+    e.add_argument("--path", type=Path, required=True, help="where to write the person-consolidated/1")
     e.add_argument("--judged-at")
     r = sub.add_parser("report")
     r.add_argument("--consolidated", type=Path, required=True)
-    r.add_argument("--folder", type=Path, required=True, help="onde gravar um relatório por conversa (fora de git)")
+    r.add_argument("--folder", type=Path, required=True, help="where to write one report per conversation (outside git)")
     m = sub.add_parser("measure")
-    m.add_argument("--estimate", action="store_true", help="só o previsto, antes de rodar (M4)")
-    m.add_argument("--first-only", action="store_true", help="com --estimate, a rodada sem a segunda leitura")
+    m.add_argument("--estimate", action="store_true", help="only the forecast, before running (M4)")
+    m.add_argument("--first-only", action="store_true", help="with --estimate, the run without the second reading")
     m.add_argument("--agent-type", choices=sorted(mp.FIXED_BY_TYPE), default=mp.DEFAULT_TYPE,
-                   help="com --estimate, o tipo de agente que vai rodar (o custo fixo de cada um)")
+                   help="with --estimate, the type of agent that will run (the fixed cost of each)")
     m.add_argument("--product-per-agent", type=int,
-                   help="com --estimate, o modo calibrado: o produto medido por agente numa rodada anterior")
-    m.add_argument("--output", type=Path, action="append", default=[], help="uma pasta de configuração (repetível)")
-    m.add_argument("--subagents", type=Path, help="a pasta subagents/ da sessão que rodou os juízes")
-    m.add_argument("--prices", type=Path, help="a tabela de preços (JSON com date e per_million)")
-    m.add_argument("--usage", type=Path, help="onde gravar o consumo, uma linha por agente (com --score, lê)")
+                   help="with --estimate, the calibrated mode: the product measured per agent in an earlier run")
+    m.add_argument("--output", type=Path, action="append", default=[], help="a configuration folder (repeatable)")
+    m.add_argument("--subagents", type=Path, help="the subagents/ folder of the session that ran the judges")
+    m.add_argument("--prices", type=Path, help="the price table (JSON with date and per_million)")
+    m.add_argument("--usage", type=Path, help="where to write the usage, one line per agent (with --score, reads it)")
     m.add_argument("--score", action="store_true",
-                   help="o placar contra o gabarito people-v1 nas --output (o nome da pasta é a configuração)")
-    m.add_argument("--map-file", type=Path, help="com --score, o mapa dos nomes neutros (o do comando answer-key)")
-    m.add_argument("--left-out-for-cost", help="com --score, os casos da prova cortados por custo (ids, por vírgula)")
-    g = sub.add_parser("answer-key", help="as conversas do people-v1 com nomes neutros, para a rodada (D1)")
+                   help="the score against the people-v1 answer key in the --output folders (the folder name is the configuration)")
+    m.add_argument("--map-file", type=Path, help="with --score, the map of neutral names (from the answer-key command)")
+    m.add_argument("--left-out-for-cost", help="with --score, the test cases cut for cost (ids, comma separated)")
+    g = sub.add_parser("answer-key", help="the people-v1 conversations with neutral names, for the run (D1)")
     g.add_argument("--conversations", type=Path, required=True)
     g.add_argument("--run-salt", type=Path, required=True)
-    g.add_argument("--map-file", type=Path, required=True, help="o mapa {nome: caso}, fora de git")
-    m.add_argument("--result", type=Path, help="com --score, onde gravar o placar inteiro (JSON)")
+    g.add_argument("--map-file", type=Path, required=True, help="the {name: case} map, outside git")
+    m.add_argument("--result", type=Path, help="with --score, where to write the whole score (JSON)")
     s = sub.add_parser("select")
-    s.add_argument("--root", type=Path, help="a pasta das transcrições do Code (uma subpasta por projeto)")
-    s.add_argument("--from-folder", type=Path, action="append", default=[], help="uma pasta de `.jsonl` a mais")
+    s.add_argument("--root", type=Path, help="the folder of Code transcripts (one subfolder per project)")
+    s.add_argument("--from-folder", type=Path, action="append", default=[], help="one more folder of `.jsonl`")
     s.add_argument("--exclude-folder", type=Path, action="append", default=[],
-                   help="as sessões cujos `.jsonl` estão nesta pasta ficam fora da --root (pelo nome)")
+                   help="the sessions whose `.jsonl` are in this folder are left out of --root (by name)")
     s.add_argument("--output", type=Path, required=True)
     s.add_argument("--forbidden", type=Path, required=True)
     s.add_argument("--salt", type=Path, required=True)
     a = ap.parse_args(argv)
     if a.command == "select":
         if not a.root and not a.from_folder:
-            raise SystemExit("dê a --root ou uma --from-folder")
+            raise SystemExit("give --root or a --from-folder")
         numbers: list = []
         stops: list = []
         count = select(a.root, a.output, read_forbidden(a.forbidden), read_salt(a.salt), a.exclude_folder,
@@ -421,13 +391,13 @@ def main(argv: list[str] | None = None) -> int:
         for reason in sorted(count):
             print(f"{reason}: {count[reason]}")
         for i, n in enumerate(numbers, 1):  # R5-2: numbers only, without the conversation name
-            print(f"conversa {i}: [person-N] {n['pessoa_n']} ({n['pessoa_n_distintos']} distintos); "
-                  f"nomes da lista achados {n['nomes_da_lista']}")
+            print(f"conversation {i}: [person-N] {n['person_n']} ({n['person_n_distinct']} distinct); "
+                  f"list names found {n['list_names']}")
         for i, p in enumerate(stops, 1):  # decision (c): counts only, with no value, position or conversation name
             parts = [f"{category} " + ", ".join(f"{g} {n}" for g, n in groups.items() if n)
-                      for category, groups in p["por_categoria"].items() if any(groups.values())]
-            print(f"parada {i}: {'; '.join(parts) or 'nenhuma categoria sozinha'}; no dossiê enxuto {p['no_enxuto']}")
-        return 1 if count["parada_pela_conferencia"] else 0
+                      for category, groups in p["by_category"].items() if any(groups.values())]
+            print(f"stop {i}: {'; '.join(parts) or 'no category alone'}; in the slim dossier {p['in_slim']}")
+        return 1 if count["stopped_by_check"] else 0
     if a.command in ("prepare", "consolidate"):
         count = prepare_all(a.conversations, a.output, a.judges) if a.command == "prepare" else \
             consolidate_all(a.output, a.close, a.no_second_reading)
@@ -438,31 +408,31 @@ def main(argv: list[str] | None = None) -> int:
         identity = Path(a.person).read_bytes().decode("utf-8").strip()
         rows = export(a.output, contract.person_id(identity, read_salt(a.salt)), a.judged_at or _now())
         contract.write_jsonl(rows, a.path)
-        print(f"conversas: {sum(l['type'] == 'conversation' for l in rows)}")
-        print(f"ocorrencias: {sum(l['type'] == 'occurrence' for l in rows)}")
+        print(f"conversations: {sum(l['type'] == 'conversation' for l in rows)}")
+        print(f"occurrences: {sum(l['type'] == 'occurrence' for l in rows)}")
         return 0
     if a.command == "answer-key":
-        print(f"casos: {neutral_answer_key(a.conversations, read_salt(a.run_salt), a.map_file)}")
+        print(f"cases: {neutral_answer_key(a.conversations, read_salt(a.run_salt), a.map_file)}")
         return 0
     if a.command == "report":
-        print(f"relatorios: {reports(a.consolidated, a.folder)}")
+        print(f"reports: {reports(a.consolidated, a.folder)}")
         return 0
     if a.estimate:
         r = mp.estimate(a.output, HERE / jp.PROMPT_FILE, a.first_only, a.agent_type, a.product_per_agent)
-        print(f"subagentes, {'só a primeira leitura' if a.first_only else 'no pior caso'}: {r['subagents']}")
-        print(f"tokens da rodada: {r['tokens']} (teto {mp.TOKEN_CAP})")
-        print(f"tokens em 3 rodadas: {r['tokens_3_runs']}")
-        print("teto: passou, não rode" if r["over_cap"] else "teto: ok")
+        print(f"subagents, {'first reading only' if a.first_only else 'worst case'}: {r['subagents']}")
+        print(f"tokens of the run: {r['tokens']} (cap {mp.TOKEN_CAP})")
+        print(f"tokens in 3 runs: {r['tokens_3_runs']}")
+        print("cap: over, do not run" if r["over_cap"] else "cap: ok")
         return 2 if r["over_cap"] else 0
     if a.score:
         return score_on_screen(a.output, a.usage, a.map_file, a.result,
                                [c for c in (a.left_out_for_cost or "").split(",") if c])
     if not (a.subagents and a.prices and a.usage):
-        raise SystemExit("medir: --subagents, --prices e --usage (ou --estimate com --output)")
+        raise SystemExit("measure: --subagents, --prices and --usage (or --estimate with --output)")
     prices = json.loads(a.prices.read_bytes().decode("utf-8"))
     rows = mp.consumption(a.subagents, prices)
     contract.write_jsonl(rows, a.usage)
-    print(f"agentes: {len(rows)}")
+    print(f"agents: {len(rows)}")
     return 0
 
 

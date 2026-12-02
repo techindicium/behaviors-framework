@@ -1,6 +1,6 @@
 {
   "format": "semantics/1",
-  "note": "A camada semântica do controle da carga das tabelas de pessoas (M26): até onde cada fonte foi lida e o que foi recusado. Nada de valor de linha: a recusada leva só o número da linha e um código.",
+  "note": "The semantic layer of the load control of the people tables (M26): how far each source was read and what was rejected. No row values: a rejected row carries only its line number and a code.",
   "languages": [
     "pt",
     "en"
@@ -10,11 +10,11 @@
       "type": "table",
       "description": {
         "pt": "Até onde a carga leu cada fonte: a marca da última entrada carregada e quantas linhas entraram e foram recusadas.",
-        "en": null
+        "en": "How far the load read each source: the mark of the last input loaded and how many rows went in and were rejected."
       },
       "grain": {
         "pt": "Uma fonte da carga.",
-        "en": null
+        "en": "One load source."
       },
       "key": [
         "source"
@@ -27,7 +27,7 @@
         "source": {
           "description": {
             "pt": "A fonte: catalog (o catálogo, em toda rodada), synthetic, input, manual (os consolidados do modo manual) ou collection:<adaptador> (até onde a coleta de uma fonte de conversas chegou; a que falha não avança).",
-            "en": null
+            "en": "The source: catalog (the catalog, on every run), synthetic, input, manual (the consolidated files of the manual mode) or collection:<adapter> (how far the collection from a conversation source got; one that fails does not move forward)."
           },
           "format": "text",
           "derived_from": "the load"
@@ -35,7 +35,7 @@
         "mark": {
           "description": {
             "pt": "A marca da última entrada carregada: o sha256 do conteúdo, ou a semente e o número de pessoas do sintético. A mesma marca não é carregada de novo.",
-            "en": null
+            "en": "The mark of the last input loaded: the sha256 of the content, or the seed and the number of people of the synthetic source. The same mark is not loaded again."
           },
           "format": "text",
           "derived_from": "the load"
@@ -43,7 +43,7 @@
         "rows_loaded": {
           "description": {
             "pt": "Quantas linhas do consolidado entraram.",
-            "en": null
+            "en": "How many rows of the consolidated file went in."
           },
           "format": "integer",
           "derived_from": "the load"
@@ -51,7 +51,7 @@
         "rows_rejected": {
           "description": {
             "pt": "Quantas linhas do consolidado foram recusadas.",
-            "en": null
+            "en": "How many rows of the consolidated file were rejected."
           },
           "format": "integer",
           "derived_from": "the load"
@@ -59,7 +59,7 @@
         "loaded_at": {
           "description": {
             "pt": "Quando a carga gravou o estado.",
-            "en": null
+            "en": "When the load wrote the state."
           },
           "format": "UTC timestamp",
           "derived_from": "the load"
@@ -70,11 +70,11 @@
       "type": "table",
       "description": {
         "pt": "As linhas do consolidado que não passaram na conferência do contrato, com um código fechado. Nunca o valor da linha nem a mensagem do validador. Guarda só a última rodada de cada fonte: a gravação de uma fonte troca as recusadas dela.",
-        "en": null
+        "en": "The rows of the consolidated file that did not pass the contract check, with a closed code. Never the row's value nor the validator's message. Keeps only the last run of each source: writing a source replaces its rejected rows."
       },
       "grain": {
         "pt": "Uma linha recusada de uma entrada.",
-        "en": null
+        "en": "One rejected row of an input."
       },
       "key": [
         "source",
@@ -101,7 +101,7 @@
         "source": {
           "description": {
             "pt": "A fonte da linha: synthetic, input, manual ou collection:<adaptador>.",
-            "en": null
+            "en": "The row's source: synthetic, input, manual or collection:<adapter>."
           },
           "format": "text",
           "derived_from": "the load"
@@ -109,7 +109,7 @@
         "mark": {
           "description": {
             "pt": "A marca da entrada de onde a linha veio.",
-            "en": null
+            "en": "The mark of the input the row came from."
           },
           "format": "text",
           "derived_from": "the load"
@@ -117,7 +117,7 @@
         "line": {
           "description": {
             "pt": "O número da linha no consolidado, de 1 em diante; no motivo no_identity, a posição da sessão na listagem da coleta.",
-            "en": null
+            "en": "The row's line number in the consolidated file, from 1 on; for the no_identity reason, the session's position in the collection listing."
           },
           "format": "integer",
           "derived_from": "the load"
@@ -125,7 +125,7 @@
         "reason": {
           "description": {
             "pt": "Por que a linha foi recusada, num código fechado. no_identity: a fonte listou uma sessão sem dono, que fica fora sem nenhum valor. different_identity: a conversa buscada diz no cabeçalho outro dono que não o da listagem, e fica fora sem ser mascarada nem gravada. before_start: com o início da observação no cadastro, o início da conversa buscada é de antes dele (os dois em UTC); ela fica fora sem ser mascarada nem gravada. unreadable_date: com o início da observação no cadastro, o início da sessão ou da conversa buscada falta ou não se lê como data e hora; ela fica fora, sem valor. not_in_roster: com o cadastro ligado, a conversa de quem não está nele (ou pediu para apagar); ela e as ocorrências dela ficam fora, sem valor.",
-            "en": null
+            "en": "Why the row was rejected, as a closed code. no_identity: the source listed a session with no owner, which stays out with no value. different_identity: the fetched conversation names in its header an owner other than the listing's, and stays out without being masked or written. before_start: with the start of observation in the roster, the fetched conversation starts before it (both in UTC); it stays out without being masked or written. unreadable_date: with the start of observation in the roster, the start of the session or of the fetched conversation is missing or does not read as a date and time; it stays out, with no value. not_in_roster: with the roster on, the conversation of someone who is not in it (or asked to be deleted); it and its occurrences stay out, with no value."
           },
           "format": "text",
           "values": [
@@ -156,7 +156,7 @@
         "loaded_at": {
           "description": {
             "pt": "Quando a carga gravou a linha.",
-            "en": null
+            "en": "When the load wrote the row."
           },
           "format": "UTC timestamp",
           "derived_from": "the load"
@@ -167,11 +167,11 @@
       "type": "table",
       "description": {
         "pt": "A prova de que um pedido de apagar foi feito, sem guardar de quem era: nenhum pseudônimo. A linha só existe quando o apagar tirou alguma coisa.",
-        "en": null
+        "en": "The proof that a deletion request was carried out, without keeping whose it was: no pseudonym. The row only exists when the deletion removed something."
       },
       "grain": {
         "pt": "Um pedido de apagar executado.",
-        "en": null
+        "en": "One deletion request carried out."
       },
       "key": [
         "request_id"
@@ -182,7 +182,7 @@
         "request_id": {
           "description": {
             "pt": "O identificador do pedido: o mesmo pedido dá sempre o mesmo id, para a retomada achar uma exclusão pela metade. É um HMAC com o sal do pseudônimo; sem o sal, não leva à pessoa.",
-            "en": null
+            "en": "The request's identifier: the same request always gives the same id, so the resumption finds a half-done deletion. It is an HMAC with the pseudonym's salt; without the salt, it does not lead to the person."
           },
           "format": "32 hexadecimal characters",
           "derived_from": "the load, when it runs"
@@ -190,7 +190,7 @@
         "requested_on": {
           "description": {
             "pt": "O dia do pedido de apagar, como veio do cadastro.",
-            "en": null
+            "en": "The day of the deletion request, as it came from the roster."
           },
           "format": "date",
           "derived_from": "the roster: erase"
@@ -198,7 +198,7 @@
         "executed_at": {
           "description": {
             "pt": "Quando a carga tirou as linhas.",
-            "en": null
+            "en": "When the load removed the rows."
           },
           "format": "UTC timestamp",
           "derived_from": "the load"
@@ -206,7 +206,7 @@
         "affected_tables": {
           "description": {
             "pt": "As tabelas de onde a pessoa saiu, separadas por vírgula: as individuais, de onde as linhas saíram, e individual_access_log, onde a linha fica como prova e só perde o pseudônimo.",
-            "en": null
+            "en": "The tables the person was removed from, comma-separated: the individual ones, where the rows were removed, and individual_access_log, where the row stays as proof and only loses the pseudonym."
           },
           "format": "text (list)",
           "derived_from": "the load"
@@ -214,7 +214,7 @@
         "rows_deleted_at": {
           "description": {
             "pt": "Quando todas as linhas do pedido saíram das tabelas (depois do último DELETE e da troca do pseudônimo no registro de acessos). Nulo enquanto o apagar não terminou: o registro sai antes de apagar, e uma rodada que cai no meio deixa o pedido assim até a seguinte, que refaz o apagar se o pedido seguir no cadastro. Sem ela, não há confirmação; se o pedido saiu do cadastro sem ela, o job conta incomplete_deletion e sai falho.",
-            "en": null
+            "en": "When all the rows of the request left the tables (after the last DELETE and the pseudonym swap in the access log). Null while the deletion has not finished: the log row is written before deleting, and a run that stops midway leaves the request like this until the next one, which redoes the deletion if the request is still in the roster. Without it there is no confirmation; if the request left the roster without it, the job counts incomplete_deletion and fails."
           },
           "format": "UTC timestamp or null",
           "derived_from": "the load"
@@ -222,7 +222,7 @@
         "purge_by": {
           "description": {
             "pt": "A estimativa de até quando as linhas apagadas, ou o pseudônimo nos metadados, ainda se leem na plataforma: o apagar mais a retenção (a maior entre a informada pela Instalação, a dos arquivos da tabela e a do log de transações dela, que guarda o mínimo e o máximo de cada coluna por arquivo; 30 dias no padrão) e um dia, se a carga rodar todo dia. É o prazo para o termo; a prova é purge_confirmed_at. Na plataforma sem histórico, é o próprio apagar.",
-            "en": null
+            "en": "The estimate of until when the deleted rows, or the pseudonym in the metadata, can still be read on the platform: the deletion plus the retention (the largest of the one the Installation states, the table's file retention and the retention of its transaction log, which keeps the minimum and maximum of each column per file; 30 days by default) plus one day, if the load runs daily. It is the deadline for the commitment; the proof is purge_confirmed_at. On a platform without history, it is the deletion itself."
           },
           "format": "UTC timestamp",
           "derived_from": "the load and the platform retention"
@@ -230,7 +230,7 @@
         "purge_confirmed_at": {
           "description": {
             "pt": "Quando a limpeza do histórico rodou depois de passada a retenção desde que as linhas saíram (rows_deleted_at): a partir daí, as linhas não se leem mais em nenhuma versão. Nulo enquanto falta; até lá, toda carga refaz a purga e a limpeza das tabelas afetadas, mesmo que a pessoa já tenha saído do cadastro. Com a carga parada, a confirmação atrasa. Na plataforma sem histórico, é o próprio apagar.",
-            "en": null
+            "en": "When the history cleanup ran after the retention had passed since the rows left (rows_deleted_at): from then on, the rows can no longer be read in any version. Null while pending; until then, every load redoes the purge and the cleanup of the affected tables, even if the person has already left the roster. With the load stopped, the confirmation is delayed. On a platform without history, it is the deletion itself."
           },
           "format": "UTC timestamp or null",
           "derived_from": "the load"
@@ -241,11 +241,11 @@
       "type": "table",
       "description": {
         "pt": "Cada leitura do individual de uma pessoa pelo time de enablement, gravada antes de ler; só no caso que a pessoa contesta e pede. A pessoa vê as dela no retrato, sem quem leu.",
-        "en": null
+        "en": "Each reading of a person's individual data by the enablement team, written before reading; only in the case the person disputes and asks for. The person sees their own in the portrait, without who read."
       },
       "grain": {
         "pt": "Uma leitura do individual de uma pessoa.",
-        "en": null
+        "en": "One reading of a person's individual data."
       },
       "key": [
         "access_id"
@@ -271,7 +271,7 @@
         "access_id": {
           "description": {
             "pt": "Um identificador aleatório da leitura.",
-            "en": null
+            "en": "A random identifier of the reading."
           },
           "format": "32 hexadecimal characters",
           "derived_from": "the individual query"
@@ -279,7 +279,7 @@
         "person_id": {
           "description": {
             "pt": "O pseudônimo de quem teve o individual lido. Nulo depois que a pessoa pediu para apagar: a linha fica como prova da leitura, sem de quem era.",
-            "en": null
+            "en": "The pseudonym of the person whose individual data was read. Null after the person asked to be deleted: the row stays as proof of the reading, without whose it was."
           },
           "format": "64 hexadecimal characters or null",
           "derived_from": "the individual query request"
@@ -287,7 +287,7 @@
         "reader_role": {
           "description": {
             "pt": "O papel de quem leu.",
-            "en": null
+            "en": "The role of who read."
           },
           "format": "text",
           "values": [
@@ -298,7 +298,7 @@
         "reader_ref": {
           "description": {
             "pt": "A referência de quem leu na Instalação (um pseudônimo). Não vai ao retrato da pessoa.",
-            "en": null
+            "en": "The reference of who read in the Installation (a pseudonym). It does not go to the person's portrait."
           },
           "format": "text",
           "derived_from": "the individual query request"
@@ -306,7 +306,7 @@
         "reason": {
           "description": {
             "pt": "Por que leu: só a contestação que a pessoa pediu.",
-            "en": null
+            "en": "Why it was read: only the dispute the person asked for."
           },
           "format": "text",
           "values": [
@@ -317,7 +317,7 @@
         "request_ref": {
           "description": {
             "pt": "A referência da contestação que abriu a leitura.",
-            "en": null
+            "en": "The reference of the dispute that opened the reading."
           },
           "format": "text",
           "derived_from": "the individual query request"
@@ -325,7 +325,7 @@
         "tables_read": {
           "description": {
             "pt": "As tabelas lidas, separadas por vírgula.",
-            "en": null
+            "en": "The tables read, comma-separated."
           },
           "format": "text (list)",
           "derived_from": "the individual query request"
@@ -333,7 +333,7 @@
         "accessed_at": {
           "description": {
             "pt": "Quando a leitura foi registrada; a leitura vem depois.",
-            "en": null
+            "en": "When the reading was logged; the reading comes after."
           },
           "format": "UTC timestamp",
           "derived_from": "the individual query"
@@ -343,12 +343,12 @@
     "load_cost": {
       "type": "table",
       "description": {
-        "pt": "O custo de modelo da carga de pessoas (D106), só por mês, sem pessoa e sem rodada: o total de todas as rodadas do mês, que sai depois de o mês fechar, com a folga, e daí não muda. Com menos de 5 pessoas julgadas no mês, tudo sai suprimido, também a contagem de conversas. Não há linha por rodada: ao lado do total, ela deixaria subtrair o uso de uma pessoa num dia. O valor é o do preço de API da tabela de preços da Instalação, não a fatura. Não serve para comparar pessoas nem times: não tem pessoa, time, conversa nem dimensão.",
-        "en": null
+        "pt": "O custo de modelo da carga de pessoas (D106), só por mês, sem pessoa e sem rodada: o total de todas as rodadas do mês, que sai depois de o mês fechar, com a folga, e daí não muda. Com menos pessoas julgadas no mês que o grupo mínimo (min_group_size, 3 por padrão), tudo sai suprimido, também a contagem de conversas. Não há linha por rodada: ao lado do total, ela deixaria subtrair o uso de uma pessoa num dia. O valor é o do preço de API da tabela de preços da Instalação, não a fatura. Não serve para comparar pessoas nem times: não tem pessoa, time, conversa nem dimensão.",
+        "en": "The model cost of the people load (D106), by month only, with no person and no run: the total of all the month's runs, which comes out after the month closes, with the grace period, and does not change afterwards. With fewer people judged in the month than the minimum group (min_group_size, 3 by default), everything comes out suppressed, including the conversation count. There is no row per run: next to the total, it would let one subtract a person's usage on a given day. The value is the API price from the Installation's price table, not the invoice. It is not for comparing people or teams: it has no person, team, conversation or dimension."
       },
       "grain": {
         "pt": "Uma etapa × modelo de um mês. Cada mês tem também a linha contagem, com as conversas.",
-        "en": null
+        "en": "One stage × model of a month. Each month also has the count row, with the conversations."
       },
       "key": [
         "month",
@@ -366,7 +366,7 @@
         "loaded_at": {
           "description": {
             "pt": "Quando o total do mês saiu.",
-            "en": null
+            "en": "When the month's total came out."
           },
           "format": "UTC timestamp",
           "derived_from": "the load"
@@ -374,7 +374,7 @@
         "month": {
           "description": {
             "pt": "O primeiro dia do mês do total.",
-            "en": null
+            "en": "The first day of the total's month."
           },
           "format": "date",
           "derived_from": "the load"
@@ -382,7 +382,7 @@
         "stage": {
           "description": {
             "pt": "A etapa que gastou (judge, second_reading, discovery), ou collection na linha count.",
-            "en": null
+            "en": "The stage that spent (judge, second_reading, discovery), or collection in the count row."
           },
           "format": "text",
           "values": [
@@ -396,7 +396,7 @@
         "usage_origin": {
           "description": {
             "pt": "model (o uso que o modelo informou), no_usage (o mês sem modelo ligado: tokens e custos vazios) ou count (a linha das conversas).",
-            "en": null
+            "en": "model (the usage the model reported), no_usage (the month with no model on: tokens and costs empty) or count (the conversations row)."
           },
           "format": "text",
           "values": [
@@ -408,8 +408,8 @@
         },
         "people": {
           "description": {
-            "pt": "Quantas pessoas foram ao juiz no mês, em faixa: <5, 5-9, 10-19 ou o número de 20 em diante. Nunca quem.",
-            "en": null
+            "pt": "Quantas pessoas foram ao juiz no mês, em faixa: <3, 3-9, 10-19 ou o número de 20 em diante (com um grupo mínimo k maior, <k e k-9). Nunca quem.",
+            "en": "How many people went to the judge in the month, as a band: <3, 3-9, 10-19 or the number from 20 on (with a larger minimum group k, <k and k-9). Never who."
           },
           "format": "text",
           "derived_from": "the load"
@@ -417,7 +417,7 @@
         "late": {
           "description": {
             "pt": "Verdadeiro quando o total tem uma rodada de um mês anterior, que rodou depois de esse mês sair.",
-            "en": null
+            "en": "True when the total includes a run of an earlier month, which ran after that month came out."
           },
           "format": "boolean",
           "derived_from": "the load"
@@ -425,7 +425,7 @@
         "conversations": {
           "description": {
             "pt": "Na linha count, quantas conversas foram ao juiz. Não mede a qualidade do julgamento.",
-            "en": null
+            "en": "In the count row, how many conversations went to the judge. It does not measure the quality of the judgment."
           },
           "format": "integer",
           "derived_from": "the load"
@@ -433,7 +433,7 @@
         "excluded_by_cap": {
           "description": {
             "pt": "Na linha count, quantas conversas ficaram de fora pelo teto por pessoa.",
-            "en": null
+            "en": "In the count row, how many conversations were left out by the per-person cap."
           },
           "format": "integer",
           "derived_from": "the load"
@@ -441,7 +441,7 @@
         "excluded_by_budget": {
           "description": {
             "pt": "Na linha count, quantas conversas ficaram de fora porque o orçamento da rodada acabou.",
-            "en": null
+            "en": "In the count row, how many conversations were left out because the run's budget ran out."
           },
           "format": "integer",
           "derived_from": "the load"
@@ -449,7 +449,7 @@
         "model": {
           "description": {
             "pt": "O modelo que respondeu; unknown no no_usage e none na linha count.",
-            "en": null
+            "en": "The model that answered; unknown in no_usage and none in the count row."
           },
           "format": "text",
           "derived_from": "the model"
@@ -457,7 +457,7 @@
         "input_tokens": {
           "description": {
             "pt": "Tokens de entrada sem cache.",
-            "en": null
+            "en": "Input tokens without cache."
           },
           "format": "integer",
           "derived_from": "the model"
@@ -465,7 +465,7 @@
         "output_tokens": {
           "description": {
             "pt": "Tokens de saída.",
-            "en": null
+            "en": "Output tokens."
           },
           "format": "integer",
           "derived_from": "the model"
@@ -473,7 +473,7 @@
         "cache_read_tokens": {
           "description": {
             "pt": "Tokens lidos do cache.",
-            "en": null
+            "en": "Tokens read from the cache."
           },
           "format": "integer",
           "derived_from": "the model"
@@ -481,7 +481,7 @@
         "cache_write_5m_tokens": {
           "description": {
             "pt": "Tokens gravados no cache de 5 minutos (todo o cache gravado, quando o modelo não o divide).",
-            "en": null
+            "en": "Tokens written to the 5-minute cache (all the cache written, when the model does not split it)."
           },
           "format": "integer",
           "derived_from": "the model"
@@ -489,7 +489,7 @@
         "cache_write_1h_tokens": {
           "description": {
             "pt": "Tokens gravados no cache de 1 hora.",
-            "en": null
+            "en": "Tokens written to the 1-hour cache."
           },
           "format": "integer",
           "derived_from": "the model"
@@ -497,7 +497,7 @@
         "cost_usd": {
           "description": {
             "pt": "O custo em dólar pelo preço de API da tabela de preços: a soma das cinco partes. Vazio quando o modelo não está na tabela, quando um preço está TO_CONFIRM, sem tabela ou na linha suprimida.",
-            "en": null
+            "en": "The cost in dollars at the API price of the price table: the sum of the five parts. Empty when the model is not in the table, when a price is TO_CONFIRM, without a table or in the suppressed row."
           },
           "format": "decimal, dollars",
           "derived_from": "tokens × base/precos.json"
@@ -505,7 +505,7 @@
         "input_cost_brl": {
           "description": {
             "pt": "A parte da entrada, em reais.",
-            "en": null
+            "en": "The input part, in reais."
           },
           "format": "decimal, reais",
           "derived_from": "cost × exchange rate"
@@ -513,7 +513,7 @@
         "output_cost_brl": {
           "description": {
             "pt": "A parte da saída, em reais.",
-            "en": null
+            "en": "The output part, in reais."
           },
           "format": "decimal, reais",
           "derived_from": "cost × exchange rate"
@@ -521,7 +521,7 @@
         "cache_read_cost_brl": {
           "description": {
             "pt": "A parte do cache lido, em reais.",
-            "en": null
+            "en": "The cache-read part, in reais."
           },
           "format": "decimal, reais",
           "derived_from": "cost × exchange rate"
@@ -529,7 +529,7 @@
         "cache_write_cost_brl": {
           "description": {
             "pt": "A parte do cache gravado, em reais.",
-            "en": null
+            "en": "The cache-write part, in reais."
           },
           "format": "decimal, reais",
           "derived_from": "cost × exchange rate"
@@ -537,7 +537,7 @@
         "cost_brl": {
           "description": {
             "pt": "O custo em reais: a soma das quatro partes. Vazio com o câmbio TO_CONFIRM.",
-            "en": null
+            "en": "The cost in reais: the sum of the four parts. Empty with the exchange rate TO_CONFIRM."
           },
           "format": "decimal, reais",
           "derived_from": "cost × exchange rate"
@@ -545,7 +545,7 @@
         "cache_savings_usd": {
           "description": {
             "pt": "A economia líquida do cache, em dólar: o que o cache lido poupou, já descontado o que a gravação custou a mais que a entrada. Pode ser negativa.",
-            "en": null
+            "en": "The net cache savings, in dollars: what the cache read saved, minus what writing it cost above the input. It can be negative."
           },
           "format": "decimal, dollars",
           "derived_from": "tokens × base/precos.json"
@@ -553,7 +553,7 @@
         "cache_savings_brl": {
           "description": {
             "pt": "A mesma economia líquida, em reais.",
-            "en": null
+            "en": "The same net savings, in reais."
           },
           "format": "decimal, reais",
           "derived_from": "savings × exchange rate"
@@ -561,7 +561,7 @@
         "price_version": {
           "description": {
             "pt": "A versão da tabela de preços usada.",
-            "en": null
+            "en": "The version of the price table used."
           },
           "format": "integer",
           "derived_from": "base/precos.json"
@@ -569,7 +569,7 @@
         "exchange_rate": {
           "description": {
             "pt": "O câmbio usado, em reais por dólar.",
-            "en": null
+            "en": "The exchange rate used, in reais per dollar."
           },
           "format": "decimal",
           "derived_from": "base/precos.json"
@@ -577,7 +577,7 @@
         "source_cost_usd": {
           "description": {
             "pt": "O custo que a fonte informou, em dólar; vazio quando ela não informa (o modelo do job não informa).",
-            "en": null
+            "en": "The cost the source reported, in dollars; empty when it does not report one (the job's model does not)."
           },
           "format": "decimal, dollars",
           "derived_from": "the source"
@@ -585,7 +585,7 @@
         "differs_from_source": {
           "description": {
             "pt": "Verdadeiro quando o custo da fonte difere do calculado acima do limiar (padrão 10%) e acima de US$ 0,01.",
-            "en": null
+            "en": "True when the source's cost differs from the computed one by more than the threshold (10% by default) and by more than US$ 0.01."
           },
           "format": "boolean",
           "derived_from": "the load"

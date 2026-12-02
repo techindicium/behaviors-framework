@@ -15,7 +15,7 @@ A behavior is the yardstick for a practice that can be observed in the person's 
 ## 1. Read before writing
 
 Read, in this order, and do not skip:
-1. `references/agent-behavior/especificacao/writing-agent-behavior/SKILL.md` and its three references (`agent-behavior-specification.md`, `deciding-what-to-save.md`, `calibrating-with-trajectories.md`);
+1. `references/agent-behavior/specification/writing-agent-behavior/SKILL.md` and its three references (`agent-behavior-specification.md`, `deciding-what-to-save.md`, `calibrating-with-trajectories.md`);
 2. `references/agent-behavior/entry-filters.md` (the seven filters and the states);
 3. the annotated example, `platform/people/catalog/person-checks-before-using/BEHAVIOR.md`, and `platform/people/catalog/CATALOG.md` (the closed values of the `metadata` and the dictionary of dimensions);
 4. the neighboring behaviors: those in the same dimension and those that can give `false` on the same act.
@@ -65,7 +65,7 @@ Run the tests of each file that changed, one at a time.
 
 ## 7. The calibration and the version
 
-- The new behavior is born `calibrating`: it enters the judgment, with the portrait marked, and decides nothing (it does not count in the observed level, in the promotion rule or in the dashboard).
+- The new behavior is born `calibrating`: it enters the judgment, with the portrait marked, and decides nothing (it does not count in the portrait or in the dashboards).
 - The `catalog_version` changes by itself (it is the hash of the catalog). Note the version before and the version after in `STATUS.md`. With the new version, the judge judges the conversations in the window again; the job does this when the admin runs it with the new version (and with `--rejudge yes`, when they want to redo what was already judged). You do not run the job.
 - It becomes `measured` only when the measurement against the answer key passes the threshold in `CATALOG.md`, with the mark `answer_key: not_validated` (provisional) or `validated`. The catalog owner is the one who changes it.
 - The candidate draft stays in the restricted storage, with the group `promoted`; it never goes into the catalog as it is.

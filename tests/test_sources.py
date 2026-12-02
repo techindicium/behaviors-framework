@@ -135,7 +135,7 @@ class Listing(NoNetwork):
                                                               "window": {"start": "2026-11-02T10:00:00Z",
                                                                          "end": "2026-11-02T11:00:00Z"}}}
                 (folder / name).write_bytes(json.dumps(header).encode("utf-8") + b"\n")
-            (folder / "mapa.json").write_bytes(json.dumps({"a.jsonl": IN_ROSTER, "b.jsonl": OUTSIDE_ROSTER}).encode("utf-8"))
+            (folder / "map.json").write_bytes(json.dumps({"a.jsonl": IN_ROSTER, "b.jsonl": OUTSIDE_ROSTER}).encode("utf-8"))
             listed = file_source.Adapter(folder).list_sessions(None, [IN_ROSTER])
         self.assertEqual([s["identity"] for s in listed], [IN_ROSTER])
 

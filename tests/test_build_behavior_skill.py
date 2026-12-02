@@ -33,10 +33,7 @@ TOOL_NAMES = re.compile(r"Databricks|Airflow|Jira|Atlassian|GitHub|GitLab|Snowfl
 # what step 4 of the skill does to the draft's metadata: everything filled in, without the candidate's fields
 FILLED_IN = {
     "  layer: TO_CONFIRM": "  layer: principle",
-    "  expected_level: TO_CONFIRM": "  expected_level: 2",
     "  dimension: TO_CONFIRM": "  dimension: verify",
-    "  guided_steps: TO_CONFIRM": "  guided_steps: none",
-    "  guided_rungs: TO_CONFIRM": "  guided_rungs: none",
     "  study_pillar: TO_CONFIRM": "  study_pillar: verificacao",
     "  evidence_grade: TO_CONFIRM": "  evidence_grade: emerging",
     "  evidence_source: TO_CONFIRM": "  evidence_source: none",
@@ -70,7 +67,7 @@ class SkillFile(unittest.TestCase):
             with self.subTest(c):
                 self.assertTrue((ROOT / c).exists(), c)
         for ref in ("agent-behavior-specification.md", "deciding-what-to-save.md", "calibrating-with-trajectories.md"):
-            self.assertTrue((ROOT / "references/agent-behavior/especificacao/writing-agent-behavior/references"
+            self.assertTrue((ROOT / "references/agent-behavior/specification/writing-agent-behavior/references"
                              / ref).is_file(), ref)
             self.assertIn(ref, self.text)
 

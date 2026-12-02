@@ -29,7 +29,7 @@ import contract
 import people_tables as tp
 
 FIELDS = ("identity", "other_identities", "team_id", "since", "erase")
-ORIGIN = "installation"  # the Installation's roster; `bep` is the roster that a consuming plugin (the BEP) delivers
+ORIGIN = "installation"  # the Installation's roster; `external` is the roster an outside system delivers
 SALT_VARIABLE = "BEHAVIORS_SALT"
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _TEAM = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
@@ -56,25 +56,25 @@ def check(roster_rows) -> list[dict]:
     """The people in the roster, checked. Outside the format, or with the same identity in two people,
     `RosterRejected`."""
     if not isinstance(roster_rows, list):
-        raise RosterRejected("o cadastro não devolveu uma lista de pessoas")
+        raise RosterRejected("the roster did not return a list of people")
     seen: set[str] = set()
     for i, a in enumerate(roster_rows, 1):
         where = f"pessoa {i}"
         if not isinstance(a, dict) or set(a) != set(FIELDS):
-            raise RosterRejected(f"{where}: os campos devem ser {', '.join(FIELDS)}")
+            raise RosterRejected(f"{where}: the fields must be {', '.join(FIELDS)}")
         ids = [a["identity"], *(a["other_identities"] if isinstance(a["other_identities"], list) else [None])]
         if not all(isinstance(x, str) and x.strip() for x in ids):
-            raise RosterRejected(f"{where}: identidade vazia, ou outras fora de uma lista de textos")
+            raise RosterRejected(f"{where}: empty identity, or others outside a list of texts")
         if a["team_id"] is not None and not (isinstance(a["team_id"], str) and _TEAM.fullmatch(a["team_id"])):
-            raise RosterRejected(f"{where}: time_id fora do formato")
+            raise RosterRejected(f"{where}: team_id out of format")
         if a["since"] is not None and (not isinstance(a["since"], str) or _DAY.fullmatch(a["since"])
                                        or contract.utc_instant(a["since"]) is None):
-            raise RosterRejected(f"{where}: desde é nulo ou uma data e hora (AAAA-MM-DDTHH:MM:SSZ)")
+            raise RosterRejected(f"{where}: since is null or a date and time (YYYY-MM-DDTHH:MM:SSZ)")
         if a["erase"] is not None and not (isinstance(a["erase"], str) and _DAY.fullmatch(a["erase"])):
-            raise RosterRejected(f"{where}: apagar é nulo ou o dia do pedido (AAAA-MM-DD)")
+            raise RosterRejected(f"{where}: erase is null or the day of the request (YYYY-MM-DD)")
         keys = {_key(x) for x in ids}
         if keys & seen:
-            raise RosterRejected(f"{where}: uma identidade dela já está noutra pessoa")
+            raise RosterRejected(f"{where}: one of their identities is already in another person")
         seen |= keys
     return roster_rows
 
@@ -117,7 +117,7 @@ def person_rows(roster_rows, salt, loaded_at: str, origin: str = ORIGIN) -> list
     No column with the identity. `observed_since` carries only the day, in UTC; the instant stays here, for the
     collection."""
     if origin not in tp.ROSTER_ORIGINS:
-        raise ValueError(f"origem do cadastro fora de {tp.ROSTER_ORIGINS}")
+        raise ValueError(f"roster origin outside {tp.ROSTER_ORIGINS}")
     lines = []
     for a in check(roster_rows):
         if a["erase"] is not None:
@@ -146,7 +146,7 @@ def read_salt(variable: str = SALT_VARIABLE) -> bytes:
     """The pseudonym salt, from the environment, at each call. Without it, nothing is pseudonymized."""
     value = os.environ.get(variable)
     if not value:
-        raise RosterRejected("o sal do pseudônimo não está no ambiente: sem ele, a carga não roda")
+        raise RosterRejected("the pseudonym salt is not in the environment: without it, the load does not run")
     return value.encode("utf-8")
 
 
@@ -183,7 +183,7 @@ class FileRoster(Roster):
         try:
             return json.loads(Path(self._path).read_bytes().decode("utf-8"))
         except (OSError, ValueError, UnicodeDecodeError):
-            raise RosterRejected("o arquivo do cadastro não se lê como uma lista JSON") from None
+            raise RosterRejected("the roster file does not read as a JSON list") from None
 
     def __repr__(self) -> str:
         return "FileRoster()"

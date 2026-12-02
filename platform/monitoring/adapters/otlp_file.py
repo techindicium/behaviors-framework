@@ -48,7 +48,7 @@ OTHER_SIGNALS = ("resourceSpans", "resourceMetrics", "resourceProfiles")
 def any_value(v):
     """The OTLP `AnyValue` in JSON to the Python value. Empty becomes None."""
     if not isinstance(v, dict):
-        raise MalformedResponse("valor de atributo fora do AnyValue do OTLP")
+        raise MalformedResponse("attribute value outside the OTLP AnyValue")
     if "stringValue" in v:
         return v["stringValue"]
     if "boolValue" in v:
@@ -57,7 +57,7 @@ def any_value(v):
         try:
             return int(v["intValue"])
         except (TypeError, ValueError):
-            raise MalformedResponse("intValue que não é inteiro") from None
+            raise MalformedResponse("intValue that is not an integer") from None
     if "doubleValue" in v:
         return v["doubleValue"]
     if "arrayValue" in v:
@@ -74,11 +74,11 @@ def attributes_of(items) -> dict:
     if items is None:
         return {}
     if not isinstance(items, list):
-        raise MalformedResponse("atributos do OTLP fora de uma lista")
+        raise MalformedResponse("OTLP attributes outside a list")
     output = {}
     for kv in items:
         if not isinstance(kv, dict) or not isinstance(kv.get("key"), str):
-            raise MalformedResponse("atributo do OTLP sem key")
+            raise MalformedResponse("OTLP attribute without key")
         output[kv["key"]] = any_value(kv.get("value") or {})
     return output
 
@@ -107,20 +107,20 @@ class Adapter(generic.Adapter):
     def __init__(self, folder, person_fields=DEFAULT_PERSON_FIELDS, files: str = "*.json*"):
         if isinstance(person_fields, str) or not person_fields \
                 or not all(isinstance(c, str) and c.strip() for c in person_fields):
-            raise generic.MappingRejected("person_fields: uma lista de nomes de atributo")
+            raise generic.MappingRejected("person_fields: a list of attribute names")
         super().__init__(mapping(tuple(person_fields), files), folder)
 
     def items(self, obj, ref: str):
         """Each log record of an `ExportLogsServiceRequest`, flattened: {event, time, attributes, session,
         sequence}."""
         if not isinstance(obj, dict):
-            raise MalformedResponse(f"{ref}: não é um objeto OTLP")
+            raise MalformedResponse(f"{ref}: not an OTLP object")
         if "resourceLogs" not in obj:
             if any(s in obj for s in OTHER_SIGNALS):
                 return  # traces and metrics: another signal
-            raise MalformedResponse(f"{ref}: não é um export de logs OTLP (falta resourceLogs)")
+            raise MalformedResponse(f"{ref}: not an OTLP logs export (missing resourceLogs)")
         if not isinstance(obj["resourceLogs"], list):
-            raise MalformedResponse(f"{ref}: resourceLogs não é uma lista")
+            raise MalformedResponse(f"{ref}: resourceLogs is not a list")
         n = 0
         for rl in obj["resourceLogs"]:
             resource = attributes_of(((rl or {}).get("resource") or {}).get("attributes"))
@@ -128,7 +128,7 @@ class Adapter(generic.Adapter):
                 for lr in (sl or {}).get("logRecords") or []:
                     n += 1
                     if not isinstance(lr, dict):
-                        raise MalformedResponse(f"{ref}:{n}: registro de log fora do formato")
+                        raise MalformedResponse(f"{ref}:{n}: log record out of format")
                     attrs = {**resource, **attributes_of(lr.get("attributes"))}
                     body = lr.get("body")
                     body = any_value(body) if isinstance(body, dict) else None

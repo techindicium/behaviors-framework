@@ -1,7 +1,7 @@
 """Adapter for the model call on Claude served by the Databricks data platform (`provider: databricks`; phase 4).
 Standard library only: the request goes out over raw HTTP (`urllib`), because the module does not install packages.
 
-- **The endpoint** is the workspace's serving one, `https://<workspace>/serving-endpoints/<nome>/invocations`, in chat
+- **The endpoint** is the workspace's serving one, `https://<workspace>/serving-endpoints/<name>/invocations`, in chat
   format (`messages`, with the `system` as the first message). It comes from the configuration (`endpoint`), never
   from the code;
 - **or the Unity Gateway**, `https://<workspace>/ai-gateway/mlflow/v1/chat/completions`, in the same chat format,
@@ -90,7 +90,7 @@ class Adapter:
         self.endpoint = config.get("endpoint")
         is_gateway = isinstance(self.endpoint, str) and bool(_GATEWAY.fullmatch(self.endpoint))
         if not is_gateway and (not isinstance(self.endpoint, str) or not _ENDPOINT.fullmatch(self.endpoint)):
-            raise ValueError("endpoint: https://<workspace>/serving-endpoints/<nome>/invocations or "
+            raise ValueError("endpoint: https://<workspace>/serving-endpoints/<name>/invocations or "
                              "https://<workspace>/ai-gateway/mlflow/v1/chat/completions")
         self.gateway_model = config.get("gateway_model")
         if is_gateway and (not isinstance(self.gateway_model, str) or not _GATEWAY_MODEL.fullmatch(self.gateway_model)):
@@ -99,14 +99,14 @@ class Adapter:
             raise ValueError("gateway_model: only with the gateway endpoint")
         self.model = config.get("model", DEFAULT_MODEL)
         if not isinstance(self.model, str) or not _MODEL.fullmatch(self.model):
-            raise ValueError("model: o identificador do modelo na tabela de preços, só minúsculas, dígitos, ponto e "
-                             "hífen")
+            raise ValueError("model: the model identifier in the price table, only lowercase letters, digits, dot and "
+                             "hyphen")
         self.max_tokens = config.get("max_tokens", MAX_TOKENS)
         if isinstance(self.max_tokens, bool) or not isinstance(self.max_tokens, int) or not 1 <= self.max_tokens:
-            raise ValueError("max_tokens: um inteiro de 1 em diante")
+            raise ValueError("max_tokens: an integer from 1 on")
         self.structured_output = config.get("structured_output", False)
         if not isinstance(self.structured_output, bool):
-            raise ValueError("structured_output: verdadeiro ou falso")
+            raise ValueError("structured_output: true or false")
         self.prompt_cache = config.get("prompt_cache", is_gateway)
         if not isinstance(self.prompt_cache, bool):
             raise ValueError("prompt_cache: true or false")
@@ -141,7 +141,7 @@ class Adapter:
                 break
             self._sleep(min(FIRST_WAIT_SECONDS * 2 ** attempt, MAX_WAIT_SECONDS))
         if status != 200:
-            raise ServiceError(f"o serviço respondeu HTTP {int(status)}")
+            raise ServiceError(f"the service answered HTTP {int(status)}")
         try:
             r = json.loads(raw.decode("utf-8"))
             choice = r["choices"][0]
@@ -150,7 +150,7 @@ class Adapter:
             usage_raw = r["usage"]
             input_tokens, out = usage_raw.get("prompt_tokens"), usage_raw.get("completion_tokens")
         except (ValueError, KeyError, TypeError, IndexError, AttributeError):
-            raise ServiceError("a resposta do serviço está fora do formato") from None
+            raise ServiceError("the service response is out of format") from None
         details = usage_raw.get("prompt_tokens_details")
         cache_read = _int(usage_raw.get("cache_read_input_tokens"))
         if cache_read is None:
@@ -167,13 +167,13 @@ class Adapter:
                  "cache_write_5m_tokens": cache_write - write_1h, "cache_write_1h_tokens": write_1h}
         # the cut and the filter come after the usage: the service charged, and the usage goes along in the exception (phase 7 critique)
         if finish == "length":
-            raise ServiceError("a resposta foi cortada no limite de tokens", usage, "truncated")
+            raise ServiceError("the response was cut at the token limit", usage, "truncated")
         if finish == "content_filter":
-            raise ServiceError("o modelo recusou o pedido", usage, "refused")
+            raise ServiceError("the model refused the request", usage, "refused")
         if isinstance(content, list):  # in blocks: only the text ones
             text = "".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
         elif isinstance(content, str):
             text = content
         else:
-            raise ServiceError("a resposta do serviço está fora do formato")
+            raise ServiceError("the service response is out of format")
         return {"text": text, **usage}

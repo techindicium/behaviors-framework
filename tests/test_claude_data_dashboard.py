@@ -85,8 +85,13 @@ def clean(sql: str) -> str:
     return re.sub(r"'[^']*'", "''", build.strip_comments(sql))
 
 
+# the numbers the behavior detail (`08_detalhe_behavior`) brings, all null in a suppressed cell
+PRACTICE_NUMBERS = ("practice_rate", "situation_rate", "conversations_with_situation", "conversations_practiced",
+                    "conversations_missed", "eligible_people", "practicing_people", "people_practice_rate")
+
+
 def bands() -> set:
-    """The columns the table publishes as a band (text: <5, 5-9, 10-19, ...): they never enter a calculation."""
+    """The columns the table publishes as a band (text: <3, 3-9, 10-19, ...): they never enter a calculation."""
     return {c for p in SEM.values() for c, d in p["columns"].items()
             if re.search(r"faixa|<5|\(R5\)", d.get("format", "") + " " + (d.get("description", {}).get("pt") or ""))}
 
@@ -358,7 +363,7 @@ def run(con, qid: str, values=None) -> tuple[list[str], list[tuple]]:
 def observation(num: int, person: str, **more) -> dict:
     base = {"conversation_id": f"{num:064x}", "behavior": "person-protects-sensitive-data", "n": 1, "person_id": person,
             "team_id_at_time": "fictitious-team-1", "day": "2026-11-10", "dimension": "delegate",
-            "verdict": "practiced", "guided": 0, "evidence": "Troquei o nome por [person-1] antes de colar.",
+            "verdict": "practiced", "evidence": "Troquei o nome por [person-1] antes de colar.",
             "rationale": "Tirou o dado sensível antes de mandar.", "loaded_at": "2026-11-30T00:00:00Z"}
     base.update(more)
     return base
@@ -377,15 +382,14 @@ class Run(unittest.TestCase):
         common = {"group_type": "team", "item_type": "behavior", "item": "person-protects-sensitive-data",
                   "month": "2026-11-30", "catalog_version": "693704dcc6e4", "measurement_status": "measured"}
         insert(con, "company_behavior_practice", dict(common, group_code="fictitious-team-1", practice_rate=70,
-                                                      eligible_people="5-9", suppressed=0))
+                                                      eligible_people="3-9", suppressed=0))
         insert(con, "company_behavior_practice", dict(common, group_code="other_teams", suppressed=1,
                                                       suppression_reason="protection"))
         names, rows = run(con, "08_detalhe_behavior")
         by_group = {l[names.index("group_code")]: dict(zip(names, l)) for l in rows}
         self.assertEqual(by_group["fictitious-team-1"]["practice_rate"], 70)
         hidden = by_group["other_teams"]
-        self.assertEqual([hidden[k] for k in ("practice_rate", "eligible_people", "practicing_people",
-                                              "capped_triggers", "capped_practiced", "guided")], [None] * 6)
+        self.assertEqual([hidden[k] for k in PRACTICE_NUMBERS], [None] * len(PRACTICE_NUMBERS))
         self.assertEqual((hidden["suppressed"], hidden["suppression_reason"]), (1, "protection"))
 
     def test_the_per_variation_count_reads_only_the_window_and_the_hidden_cell_without_a_number(self):
@@ -420,18 +424,17 @@ class Run(unittest.TestCase):
         self.assertEqual(len(rows), 6)
         self.assertEqual(set(names), {"behavior", "verdict", "clause_id", "evidence", "rationale"})
 
-    def test_excerpts_without_the_guided_the_expired_and_outside_the_window(self):
+    def test_excerpts_without_the_expired_and_outside_the_window(self):
         con = database()
         for i in range(5):
             insert(con, "person_behavior_observation", observation(i, f"{i:064x}"))
-        insert(con, "person_behavior_observation", observation(20, f"{20:064x}", guided=1, evidence="guided"))
         insert(con, "person_behavior_observation", observation(21, f"{21:064x}", evidence=None))
         insert(con, "person_behavior_observation", observation(22, f"{22:064x}", day="2026-05-01", evidence="antiga"))
         insert(con, "person_behavior_observation", observation(23, f"{23:064x}", verdict="na", evidence="na"))
         names, rows = run(con, "10_trechos_behavior")
         texts = {l[names.index("evidence")] for l in rows}
         self.assertEqual(len(rows), 5)
-        self.assertEqual(texts & {"guided", "antiga", "na", None}, set())
+        self.assertEqual(texts & {"antiga", "na", None}, set())
 
     def test_discovery_excerpts_only_with_5_people(self):
         con = database()
@@ -519,7 +522,8 @@ class Run(unittest.TestCase):
         self.assertIn("um dia depois", texts)
 
     def test_discovery_excerpts_count_only_the_people_with_an_excerpt(self):
-        # 4 people from the closing only (without both texts, by construction) and 1 from the sample with an excerpt
+        # 4 people from the signal only, without both texts (a critical risk pattern, or expired), and 1 from the
+        # sample with an excerpt
         con = database()
 
         def row(num: int, person: int, reason: str, with_text: bool) -> dict:
@@ -529,7 +533,7 @@ class Run(unittest.TestCase):
                     "rationale": "Opções." if with_text else None}
 
         for i in range(4):
-            insert(con, "new_behavior_observation", row(i, i, "closing", False))
+            insert(con, "new_behavior_observation", row(i, i, "signal", False))
         insert(con, "new_behavior_observation", row(9, 9, "sample", True))
         self.assertEqual(run(con, "11_trechos_shadow")[1], [])
         for i in range(20, 24):
@@ -611,9 +615,13 @@ class Html(unittest.TestCase):
         rows = [dict(zip(data["columns"], l)) for l in data["rows"]]
         hidden = [l for l in rows if l["suppressed"]]
         self.assertTrue(hidden)
-        numbers = ("practice_rate", "eligible_people", "practicing_people", "capped_triggers", "capped_practiced",
-                   "guided")
-        self.assertTrue(all(l[k] is None for l in hidden for k in numbers))
+        self.assertTrue(all(l[k] is None for l in hidden for k in PRACTICE_NUMBERS))
+        # the per-person columns have their own suppression: a visible row without them, and none with a number
+        without_people = [l for l in rows if l["people_rate_suppressed"] and not l["suppressed"]]
+        self.assertTrue(without_people)
+        self.assertTrue(all(l[k] is None for l in without_people
+                            for k in ("eligible_people", "practicing_people", "people_practice_rate")))
+        self.assertTrue(all(l["practice_rate"] is not None for l in without_people))
 
     def test_the_fictitious_variations_respect_the_suppression(self):
         """In the demo, the hidden variation has no number, and no new behavior has a single hidden one (the sum would

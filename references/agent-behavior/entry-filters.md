@@ -17,7 +17,7 @@ Every new behavior, including one that arrives from the blind discovery as a `st
 6. **Observable proof:** state which conversation events decide `true`, `false` and `na`. Without observable proof, the behavior does not enter.
 7. **Case in the answer key:** at least one positive and one negative reference case, constructed (never from a real conversation), in the `## Calibration` section.
 
-The criteria of the Agent Behavior framework (frequent, high impact, defines the agent, ambiguous unless stated, spread across the context, useful for debugging; see `especificacao/writing-agent-behavior/references/deciding-what-to-save.md`) also apply to keeping a behavior: what becomes a procedure, or is guaranteed by the tool, becomes a clause of another one or is removed.
+The criteria of the Agent Behavior framework (frequent, high impact, defines the agent, ambiguous unless stated, spread across the context, useful for debugging; see `specification/writing-agent-behavior/references/deciding-what-to-save.md`) also apply to keeping a behavior: what becomes a procedure, or is guaranteed by the tool, becomes a clause of another one or is removed.
 
 ## The states
 

@@ -54,8 +54,7 @@ class Names(unittest.TestCase):
         self.assertEqual(b, "[person-1] disse que o [person-2] manda amanhã.")
 
     def test_name_found_later_applies_earlier(self):
-        lines = contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"),
-                                        {"bep": "yes", "degrau": 2})
+        lines = contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"))
         lines[1]["text"] = "Ana mandou o pedido."  # start of a sentence: alone, the heuristic would not catch it
         out = mask.mask_conversation(lines)
         self.assertNotIn("Ana", out[1]["text"])
@@ -271,8 +270,7 @@ class Data(unittest.TestCase):
 
 class Conversation(unittest.TestCase):
     def setUp(self):
-        self.c2 = contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"),
-                                          {"bep": "yes", "degrau": 2})
+        self.c2 = contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"))
         self.out = mask.mask_conversation(self.c2, NAMES)
 
     def test_still_valid_and_marked(self):
@@ -290,7 +288,7 @@ class Conversation(unittest.TestCase):
         for raw in ("Ana Souza", "ana.souza", "exemplo.invalid"):
             self.assertNotIn(raw, dumped)
         for before, after in zip(self.c2[1:], self.out[1:]):
-            for field in ("id", "type", "agent", "agent_id", "step", "tool_use_id", "name", "source"):
+            for field in ("id", "type", "agent", "agent_id", "tool_use_id", "name", "source"):
                 self.assertEqual(before.get(field), after.get(field))
 
     def test_input_does_not_change(self):
@@ -340,7 +338,7 @@ class Check(unittest.TestCase):
 
     def test_clean_gives_zero(self):
         out = mask.mask_conversation(
-            contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"), {"bep": "yes", "degrau": 2}))
+            contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl")))
         self.assertEqual(mask.check(out, self.FORBIDDEN), 0)
 
     def test_what_is_left_counts(self):
@@ -397,8 +395,7 @@ class Check(unittest.TestCase):
                          "[person-1] e [person-2] conversaram. [person-1] mandou.")
 
     def test_catches_what_the_heuristic_left(self):
-        conv = contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"),
-                                       {"bep": "yes", "degrau": 2})
+        conv = contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"))
         conv[2]["text"] = "falei com teodora quintela sobre o fechamento"
         out = mask.mask_conversation(conv)
         self.assertGreaterEqual(mask.check(out, self.FORBIDDEN), 1)

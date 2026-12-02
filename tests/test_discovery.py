@@ -3,8 +3,7 @@
 What this proves: the blindness; the sample, with the signal only in what the person put in; the code's checks; the
 groups, the variations and `already_in_catalog`; the risk, which the Installation can only harden; the queue and the
 critical alert without a person; erasure; the draft in calibration; the individual occurrence; and the manual mode
-equal to the automatic one. The tables are in English; the test reads the rows in the internal names
-(`discovery.from_table`)."""
+equal to the automatic one. The test reads the rows with the table's columns (`discovery.from_table`)."""
 
 from __future__ import annotations
 
@@ -120,12 +119,12 @@ def teams_of(dest: Destination) -> dict:
 
 
 def new_rows(published: dict) -> list[dict]:
-    """The `new_behavior` table, in the internal names."""
+    """The `new_behavior` table, with its columns."""
     return [d.from_table(r, d.NEW_BEHAVIOR_COLUMNS) for r in published["new_behavior"]]
 
 
 def variation_rows(published: dict) -> list[dict]:
-    """The `new_behavior_variation` table, in the internal names."""
+    """The `new_behavior_variation` table, with its columns."""
     return [d.from_table(r, d.VARIATION_COLUMNS) for r in published["new_behavior_variation"]]
 
 
@@ -143,7 +142,7 @@ def group(title="envia-sem-revisar", risk="unchecked_irreversible_action", side=
 
 
 def occ(cand, conv, gid, who, reason="sample", day="2026-10-12"):
-    """An occurrence in the internal names (what `recount` reads)."""
+    """An occurrence row (what `recount` reads)."""
     return {"variation_id": cand, "conversation_id": hex_digest(conv), "new_behavior_id": gid, "person_id": person(who),
             "reason": reason, "event_refs": "E0001", "day": day, "loaded_at": AT}
 

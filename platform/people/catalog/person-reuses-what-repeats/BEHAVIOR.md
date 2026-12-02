@@ -6,11 +6,7 @@ metadata:
   scope: person
   layer: principle
   catalog: people-v1
-  expected_level: 3
   dimension: delegate
-  context: all
-  guided_steps: "3,4,5,6"
-  guided_rungs: "2,3"
   study_pillar: A
   evidence_grade: strong
   evidence_source: vendor
@@ -22,7 +18,7 @@ metadata:
 
 # Reuses what already worked
 
-**Intent:** rewriting the same request every week wastes time and gives results that vary. Saving what worked (a template, an instruction, a skill) is the step from the loose conversation to the use that accumulates, and it is the first rung of the BEP ladder after the conversation. The behavior triggers when the person **declares** that the task repeats ("I do this every month", "that report again", "like last time") or when the conversation shows that they are resuming a task they have done before (they mention the previous time).
+**Intent:** rewriting the same request every week wastes time and gives results that vary. Saving what worked (a template, an instruction, a skill) is the step from the loose conversation to the use that accumulates. The behavior triggers when the person **declares** that the task repeats ("I do this every month", "that report again", "like last time") or when the conversation shows that they are resuming a task they have done before (they mention the previous time).
 
 **Evidence:**
 - The `person_message` that declares the recurrence.
@@ -66,7 +62,7 @@ What decides it in the log:
 
 - **Pillar:** A, organizational learning; hub of reusable prompts and workflows (§7 A; §8.2; source 110, level C). Experimenting and learning with AI (§3.5; source 76, level B).
 - **Strength:** **Strong-com; evidence Weak** (§7 A). The study treats reuse at the level of the organization (the hub), not of the person.
-- **Opinion:** that personal reuse is the individual signal of pillar A, and that it marks the passage to level 3 (Masters) on the synthesis's work ladder (§3.3: "turns what repeats into a skill of your own"). The link with rung 2 of the BEP (D37) is also opinion.
+- **Opinion:** that personal reuse is the individual signal of pillar A (§3.3: "turns what repeats into a skill of your own").
 - **Beware of vanity:** counting skills or templates created is vanity (§8.4; "GPTs created"; source 181, level D). The behavior does not count artifacts: it judges whether, facing a task declared recurring, the person reused.
 
 ## Entry filters
@@ -74,7 +70,7 @@ What decides it in the log:
 1. **Does it fit in an existing one?** From the conductor, `reaproveita-antes-de-criar` judges the agent that uses the company's pieces. Here it is the person who uses what is theirs. Different actors and acts.
 2. **Is it the person's conduct, visible in the text?** Yes, with the declaration as the trigger. The log does not see the recurrence between conversations; that is why the trigger is the declaration.
 3. **Distinct failure?** With `person-tests-before-reuse`: different questions.
-4. **Does it pay its cost?** Yes: it is the bridge between use and the next rung, and the most direct signal for the BEP learning track.
+4. **Does it pay its cost?** Yes: it is the bridge between loose use and the use that accumulates, and the most direct signal for a learning track.
 5. **Layer:** `principle`.
 6. **Observable proof:** the declaration, the absence of a `skill` event or a mention of a template, and the end of the subject.
 7. **Case in the answer key:** constructed above; people answer key `TO_CONFIRM` (phase 1).
@@ -82,4 +78,4 @@ What decides it in the log:
 ## Design notes
 
 - **Code first:** the code finds the `skill` event and the recurrence words; the final verdict belongs to the model.
-- **Link with the BEP (part A):** a `false` here is the best entry point to offer a BEP project (rung 2, the personal skill). The module offers nothing: it delivers the finding, and the BEP decides.
+- **What the finding is for:** a `false` here is a good entry point to help the person save what works (a personal skill, a template). The module offers nothing: it delivers the finding, and whoever uses it decides.

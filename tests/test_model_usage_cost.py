@@ -131,7 +131,7 @@ class JudgeDossiers(unittest.TestCase):
 
     def test_judge_check_refuses_a_list_in_place_of_text(self):
         comp = {"name": "b-um", "failure_modes": [], "limits": []}
-        events = [{"id": "e1", "ref": "e1", "texto": "uma fala"}]
+        events = [{"id": "e1", "ref": "e1", "text": "uma fala"}]
         oc = {"responsible": "person", "verdict": ["na"], "ref": ["e1"], "act_ref": ["e1"], "clause": None,
               "na_reason": ["gap"], "quotes": [{"ref": ["e1"], "literal_excerpt": "uma fala"}]}
         errors = jp.validate_item({"behavior": "b-um", "finding": "a", "occurrences": [oc]}, comp, events)
@@ -335,7 +335,7 @@ class EntryPoint(unittest.TestCase):
                                           "--secret-store", "cofre", "--model-key", "chave-m", *extra])
 
     def test_reserved_variable_is_refused_in_the_configuration(self):
-        for name in ("PATH", "BEHAVIORS_PRACTICE_TOKEN", "PYTHONPATH", "LC_ALL", "HOME"):
+        for name in ("PATH", "TMPDIR", "PYTHONPATH", "LC_ALL", "HOME"):
             with self.subTest(name=name):
                 with self.assertRaises(ValueError) as e:
                     model_mod.check_config({"credential_variable": name})

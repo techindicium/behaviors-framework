@@ -1,6 +1,6 @@
 """M26, front 1c: the per-conversation report and the portrait (`report.py`). No conversation excerpt (no sequence of
 12 or more characters of an event), no name, no `person_id`, no `conversation_id`; "praticou" and "oportunidade",
-never the word for failure; the portrait without aggregates; the answer-key mark also on the level (E5); written only
+never the word for failure; the portrait without aggregates; the answer-key mark on the behavior (E5); written only
 outside git, with `.git` as a folder or a file (E3)."""
 
 from __future__ import annotations
@@ -39,19 +39,17 @@ def consolidated() -> list[dict]:
     cid = contract.conversation_id("sessao-ficticia-0001", SALT)
     base = {"schema": contract.CONSOLIDATED_SCHEMA, "conversation_id": cid, "person_id": pid}
     conversation = {**base, "type": "conversation", "surface": "code",
-                    "source_type": "ready_conversation", "adapter": "file", "bep_context": "yes", "rung": 2,
-                    "events": len(evs), "triggered_dimensions": ["describe", "verify"],
+                    "source_type": "ready_conversation", "adapter": "file", "events": len(evs), "triggered_dimensions": ["describe", "verify"],
                     "judged_at": "2026-10-05T18:00:00Z", "day": "2026-10-05", "catalog_version": "0" * 12,
                     "judge_version": "synthetic-1", "judges": 4, "status": "judged"}
 
     def oc(behavior, dimension, n, verdict, ref, **k):
         return {**base, "type": "occurrence", "behavior": behavior, "dimension": dimension, "n": n,
                 "verdict": verdict, "na_reason": k.get("na_reason"), "clause_id": k.get("clause_id"),
-                "ref": ref, "step": k.get("step"), "guided": k.get("guided", False),
-                "confirmed": k.get("confirmed", True)}
+                "ref": ref, "confirmed": k.get("confirmed", True)}
     return [conversation,
             oc(D, "describe", 1, "false", evs[0]["id"], clause_id="failure-modes:1"),
-            oc(D, "describe", 2, "true", evs[2]["id"], step=2, guided=True),
+            oc(D, "describe", 2, "na", evs[2]["id"], na_reason="out_of_scope"),
             oc(C, "verify", 1, "true", evs[4]["id"]),
             oc(C, "verify", 2, "na", evs[5]["id"], na_reason="no_trigger"),
             oc(P, "delegate", 1, "false", evs[1]["id"], clause_id="failure-modes:1", confirmed=False)]
@@ -67,10 +65,11 @@ def with_measured(not_validated: bool) -> list[dict]:
 
 
 def practice() -> list[dict]:
-    return [{"schema": "practice/1", "at": "2026-10-05T18:00:00Z", "conversation": "c-local-1", "project": "p-1",
-             "behavior": l["behavior"], "dimension": l["dimension"], "verdict": l["verdict"],
-             "clause_id": l["clause_id"], "ref": l["ref"], "guided": l["guided"],
-             "confirmed": l["confirmed"]} for l in consolidated() if l["type"] == "occurrence"]
+    """The occurrences in the `person_behavior_observation` format (only the confirmed ones reach the table)."""
+    return [{"conversation_id": "c-local-1", "day": "2026-10-05", "behavior": l["behavior"],
+             "verdict": {"true": "practiced", "false": "missed", "na": "na"}[l["verdict"]],
+             "clause_id": l["clause_id"], "event_ref": l["ref"]}
+            for l in consolidated() if l["type"] == "occurrence" and l["confirmed"]]
 
 
 class NoExcerpt(unittest.TestCase):
@@ -94,7 +93,6 @@ class NoExcerpt(unittest.TestCase):
         self.assertIn("## Conversa 3", text)
         self.assertIn("oportunidade", text)
         self.assertIn("praticou", text)
-        self.assertIn("conduzida pelo BEP", text)
         self.assertIn(report.CALIBRATING, text)
         self.assertIn(report.NOT_VALIDATED, text)
 
@@ -138,11 +136,11 @@ class NoExcerpt(unittest.TestCase):
 class Portrait(unittest.TestCase):
     def test_fields_and_no_aggregate(self):
         r = report.portrait(practice(), with_measured(False), AS_OF)
-        self.assertEqual(set(r), {"schema", "window", "catalog_version", "observed_level", "behaviors",
-                                  "dimensions", "coverage", "accesses"})
+        self.assertEqual(set(r), {"schema", "window", "catalog_version", "behaviors", "dimensions", "coverage",
+                                  "accesses"})
         self.assertEqual(r["schema"], "person-portrait/1")
         text = json.dumps(r)
-        for forbidden in ("media", "média", "time", "colega", "ranking", "percentil", "pessoa_id", "nivel_bep"):
+        for forbidden in ("media", "média", "time", "colega", "ranking", "percentil", "pessoa_id"):
             self.assertNotIn(forbidden, text)
         self.assertEqual(r["accesses"], [])
 
@@ -150,32 +148,23 @@ class Portrait(unittest.TestCase):
         r = report.portrait(practice(), with_measured(False), AS_OF)
         by = {b["behavior"]: b for b in r["behaviors"]}
         self.assertEqual((by[C]["practiced"], by[C]["missed"], by[C]["rate"]), (1, 0, 1.0))
-        self.assertEqual((by[D]["practiced"], by[D]["missed"], by[D]["guided"]), (0, 1, 1))
+        self.assertEqual((by[D]["practiced"], by[D]["missed"]), (0, 1))
         self.assertNotIn("rate", by[D])
         self.assertEqual(by[D]["misses"][0]["clause_id"], "failure-modes:1")
         self.assertEqual(by[P]["missed"], 0)  # the unconfirmed one does not count
         self.assertEqual(set(r["dimensions"]), {"verify"})
 
-    def test_answer_key_mark_on_the_level(self):
-        """E5 of 7a: the observed level value carries the mark when there is a provisional `measured`."""
+    def test_answer_key_mark_on_the_behavior(self):
+        """E5 of 7a: a provisional `measured` behavior carries the mark, in the JSON and in the Markdown."""
         cat = with_measured(True)
         r = report.portrait(practice(), cat, AS_OF)
-        self.assertTrue(r["observed_level"]["answer_key_not_validated"])
-        line = next(l for l in report.portrait_markdown(r, cat).splitlines() if l.startswith("**Nível observado:**"))
+        self.assertEqual(next(b for b in r["behaviors"] if b["behavior"] == C)["answer_key"], "not_validated")
+        title = next(c["title_pt"] for c in cat if c["name"] == C)
+        line = next(l for l in report.portrait_markdown(r, cat).splitlines() if l.startswith(f"- **{title}**"))
         self.assertIn(report.NOT_VALIDATED, line)
         r = report.portrait(practice(), with_measured(False), AS_OF)
-        self.assertFalse(r["observed_level"]["answer_key_not_validated"])
+        self.assertEqual(next(b for b in r["behaviors"] if b["behavior"] == C)["answer_key"], "validated")
         self.assertNotIn(report.NOT_VALIDATED, report.portrait_markdown(r, with_measured(False)))
-
-    def test_also_reads_the_table(self):
-        table = [{"conversation_id": "c-local-1", "day": "2026-10-05", "behavior": l["behavior"],
-                  "verdict": {"true": "practiced", "false": "missed", "na": "na"}[l["verdict"]],
-                  "guided": l["guided"], "clause_id": l["clause_id"], "event_ref": l["ref"]}
-                 for l in practice() if l["confirmed"]]
-        a = report.portrait(practice(), with_measured(False), AS_OF)
-        b = report.portrait(table, with_measured(False), AS_OF)
-        self.assertEqual(a["behaviors"], b["behaviors"])
-        self.assertEqual(a["observed_level"], b["observed_level"])
 
 
 class Write(unittest.TestCase):

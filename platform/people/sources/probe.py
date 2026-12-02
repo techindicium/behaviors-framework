@@ -7,7 +7,7 @@ turn on, and the configuration stops there.
 
 **An assistant's telemetry may not carry the text by default.** The option that brings it belongs to the assistant,
 not to the core: it comes from the assistant profile (`content_options`, per side and per surface; `FORMAT.md`,
-"Os perfis"), where the official sources also are. Without the option in the profile, the message only says the text
+"The profiles"), where the official sources also are. Without the option in the profile, the message only says the text
 still needs to be turned on in the telemetry.
 
 The output never carries conversation text or identity: only whether each side came, how many sessions were read, the

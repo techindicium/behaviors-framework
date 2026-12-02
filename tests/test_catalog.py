@@ -2,9 +2,8 @@
 (construcao-pmo/marcos/M26/1a-escopo.md; D76, D82, D84).
 
 The 10 pass the format validator (except for the folder location) and the catalog's own validator of the closed
-values; the distribution follows the yardstick; the citable text cuts at `## Calibration`; the `guided` flag reads the
-closed fields; the folder is found in both trees (the repository and the package of whoever consumes the module). D119:
-the separation between the conduct and the people catalogs is checked in the BEP, which has both.
+values; the distribution follows the yardstick; the citable text cuts at `## Calibration`; the folder is found in both
+trees (the repository and the package of whoever consumes the module).
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # the sibling modules, also when run alone with -I
@@ -72,22 +70,14 @@ class ClosedValues(unittest.TestCase):
         ("scope", "  scope: person\n", "  scope: all\n"),
         ("actor", "  actor: person\n", "  actor: condutor\n"),
         ("layer", "  layer: principle\n", "  layer: flow\n"),
-        ("catalog", "  catalog: people-v1\n", "  catalog: bep-v1\n"),
+        ("catalog", "  catalog: people-v1\n", "  catalog: conduct-v1\n"),
         ("dimension", "  dimension: describe\n", "  dimension: pedir\n"),
-        ("context", "  context: all\n", "  context: chat\n"),
         ("status", "  status: calibrating\n", "  status: proposta\n"),
-        ("expected_level", "  expected_level: 2\n", "  expected_level: 5\n"),
-        ("expected_level_text", "  expected_level: 2\n", "  expected_level: dois\n"),
         ("evidence_grade", "  evidence_grade: opinion\n", "  evidence_grade: forte-ind\n"),
         ("evidence_source", "  evidence_source: vendor\n", "  evidence_source: fornecedor\n"),
         ("evidence_type", "  evidence_type: vocabulary\n", "  evidence_type: efeito\n"),
         ("log_visibility", "  log_visibility: partial\n", "  log_visibility: direta-se-a-fonte-registra-a-acao\n"),
         ("min_source_level", "  min_source_level: N2\n", "  min_source_level: N1\n"),
-        ("step_out_of_range", '  guided_steps: "1,2"\n', '  guided_steps: "1,7"\n'),
-        ("repeated_step", '  guided_steps: "1,2"\n', '  guided_steps: "2,2"\n'),
-        ("steps_as_text", '  guided_steps: "1,2"\n', '  guided_steps: "bep: etapas 1 e 2"\n'),
-        ("rungs_out_of_range", "  guided_rungs: all\n", "  guided_rungs: alguns\n"),
-        ("rungs_none_alone", "  guided_rungs: all\n", "  guided_rungs: none\n"),
         ("missing_field", "  log_visibility: partial\n", ""),
         ("no_calibration", "## Calibration\n", "## Casos\n"),
         # the answer-key mark (7a feedback on 1a)
@@ -107,13 +97,6 @@ class ClosedValues(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     catalog.load(folder)
 
-    def test_steps_none_without_rungs_none_is_an_error(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = _copy(Path(tmp))
-            _replace(folder / "person-points-out-the-error" / "BEHAVIOR.md", "  guided_rungs: none\n",
-                     "  guided_rungs: all\n")
-            self.assertTrue(catalog.validate(folder))
-
     def test_measured_with_mark_passes_and_shows(self):
         for mark in catalog.ANSWER_KEY_VALUES:
             with self.subTest(mark), tempfile.TemporaryDirectory() as tmp:
@@ -132,16 +115,16 @@ class ClosedValues(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = _copy(Path(tmp))
             _replace(folder / "person-describes-the-request" / "BEHAVIOR.md", "  log_visibility: partial\n",
-                     "  log_visibility: partial\n  extra: valor-que-nao-sai\n")
+                     "  log_visibility: partial\n  extra: value-that-does-not-leak\n")
             errors = catalog.validate(folder)
             self.assertTrue(any("metadata.extra" in e for e in errors), errors)
-            self.assertFalse(any("valor-que-nao-sai" in e for e in errors))
+            self.assertFalse(any("value-that-does-not-leak" in e for e in errors))
 
     def test_name_without_prefix_is_an_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = _copy(Path(tmp))
-            (folder / "person-points-out-the-error").rename(folder / "aponta-o-erro")
-            _replace(folder / "aponta-o-erro" / "BEHAVIOR.md", "name: person-points-out-the-error\n", "name: aponta-o-erro\n")
+            (folder / "person-points-out-the-error").rename(folder / "points-out-the-error")
+            _replace(folder / "points-out-the-error" / "BEHAVIOR.md", "name: person-points-out-the-error\n", "name: points-out-the-error\n")
             self.assertTrue(any("person-" in e for e in catalog.validate(folder)))
 
     def test_without_the_catalog_file_is_an_error(self):
@@ -152,9 +135,6 @@ class ClosedValues(unittest.TestCase):
 
 
 class Distribution(unittest.TestCase):
-    def test_by_level_3_4_2_1(self):
-        self.assertEqual(Counter(c["expected_level"] for c in catalog.load()), {1: 3, 2: 4, 3: 2, 4: 1})
-
     def test_by_dimension_3_2_3_2(self):
         dims = catalog.dimension_map()
         self.assertEqual(list(dims), ["delegate", "describe", "verify", "own"])
@@ -163,12 +143,6 @@ class Distribution(unittest.TestCase):
         self.assertEqual(sorted(n for v in dims.values() for n in v), list(TEN))
         self.assertEqual(dims["delegate"], ["person-protects-sensitive-data", "person-reuses-what-repeats",
                                             "person-splits-and-tracks-delegated-work"])
-
-    def test_five_guided_at_some_point(self):
-        guided = {c["name"] for c in catalog.load() if c["guided_steps"]}
-        self.assertEqual(guided, {"person-describes-the-request", "person-reviews-before-ai-acts",
-                                  "person-tests-before-reuse", "person-reuses-what-repeats",
-                                  "person-splits-and-tracks-delegated-work"})
 
 
 class CitableText(unittest.TestCase):
@@ -180,50 +154,6 @@ class CitableText(unittest.TestCase):
                 self.assertNotIn("## Calibration", citable)
                 self.assertNotIn("Reference positive", citable)
                 self.assertNotIn("## Link to the study", citable)
-
-
-class Guided(unittest.TestCase):
-    def setUp(self):
-        self.comps = {c["name"]: c for c in catalog.load()}
-
-    def test_closed_fields_read(self):
-        describes = self.comps["person-describes-the-request"]
-        self.assertEqual(describes["guided_steps"], (1, 2))
-        self.assertEqual(describes["guided_rungs"], "all")
-        self.assertEqual(self.comps["person-points-out-the-error"]["guided_steps"], ())
-        self.assertEqual(self.comps["person-points-out-the-error"]["guided_rungs"], ())
-        with_list = [c for c in self.comps.values() if isinstance(c["guided_rungs"], tuple)
-                     and c["guided_rungs"]]
-        self.assertTrue(with_list, "some behavior has a list of rungs")
-
-    def test_rule(self):
-        describes = self.comps["person-describes-the-request"]
-        points_out = self.comps["person-points-out-the-error"]
-        listed = next(c for c in self.comps.values() if isinstance(c["guided_rungs"], tuple)
-                      and c["guided_rungs"])
-        step, rung = listed["guided_steps"][0], listed["guided_rungs"][0]
-        rung_outside = next(d for d in range(1, 7) if d not in listed["guided_rungs"])
-        step_outside = next((e for e in range(1, 7) if e not in describes["guided_steps"]))
-        cases = (
-            (points_out, "yes", 2, 3, False, "no guided step in the behavior"),
-            (points_out, "unknown", None, None, False, "no guided step, not even on the safe side"),
-            (describes, "no", 1, 3, False, "conversation without the BEP"),
-            (describes, "unknown", None, None, True, "safe side: BEP unknown"),
-            (describes, "yes", None, 3, True, "safe side: yes without a step"),
-            (describes, "yes", 1, None, True, "all rungs: the rung does not matter"),
-            (describes, "yes", step_outside, 3, False, "step outside the list"),
-            (listed, "yes", step, rung, True, "step and rung in the list"),
-            (listed, "yes", step, rung_outside, False, "rung outside the list"),
-            (listed, "yes", step, None, True, "safe side: no rung, with a list of rungs"),
-        )
-        for comp, bep, e, d, expected, why in cases:
-            with self.subTest(why):
-                self.assertIs(catalog.is_guided(comp, bep, e, d), expected)
-
-    def test_bep_outside_the_list_is_an_error(self):
-        for bep in ("talvez", None, True):
-            with self.subTest(bep), self.assertRaises(ValueError):
-                catalog.is_guided(self.comps["person-describes-the-request"], bep, 1, 1)
 
 
 class FindFolder(unittest.TestCase):
@@ -267,8 +197,8 @@ class FindFolder(unittest.TestCase):
 
 
 class TableRows(unittest.TestCase):
-    COLUMNS = {"behavior", "catalog_version", "title_pt", "title_en", "dimension", "expected_level",
-               "study_pillar", "origin", "context", "guided_steps", "guided_rungs", "evidence_grade",
+    COLUMNS = {"behavior", "catalog_version", "title_pt", "title_en", "dimension",
+               "study_pillar", "origin", "evidence_grade",
                "evidence_source", "evidence_type", "log_visibility", "measurement_status", "answer_key", "measured_on"}
 
     def test_columns_and_values(self):
@@ -281,14 +211,8 @@ class TableRows(unittest.TestCase):
             self.assertIsNone(l["measured_on"])
             self.assertIsNone(l["answer_key"])
             self.assertEqual(l["measurement_status"], "calibrating")
-            self.assertIsInstance(l["expected_level"], int)
-            self.assertIsInstance(l["guided_steps"], str)
-            self.assertIsInstance(l["guided_rungs"], str)
             self.assertTrue(l["title_pt"])
-        self.assertEqual(rows["person-describes-the-request"]["guided_steps"], "1,2")
-        self.assertEqual(rows["person-describes-the-request"]["guided_rungs"], "all")
         self.assertEqual(rows["person-describes-the-request"]["title_pt"], "Explica bem o que quer")
-        self.assertEqual(rows["person-points-out-the-error"]["guided_steps"], "")
         self.assertEqual(len({l["catalog_version"] for l in rows.values()}), 1)
         self.assertEqual(rows["person-describes-the-request"]["title_en"], "Explains clearly what they want")
 
@@ -306,13 +230,13 @@ class EnglishTitles(unittest.TestCase):
             path = folder / catalog.TITLES_FILE
             data = json.loads(path.read_text(encoding="utf-8"))
             data["titles"].pop("person-points-out-the-error")
-            data["titles"]["person-que-nao-existe"] = {"en": "Nope", "pt": "Não"}
+            data["titles"]["person-that-does-not-exist"] = {"en": "Nope", "pt": "Não"}
             path.write_bytes(json.dumps(data).encode("utf-8"))
             errors = catalog.validate(folder)
-            self.assertTrue(any("falta o título de person-points-out-the-error" in e for e in errors), errors)
-            self.assertTrue(any("person-que-nao-existe não é um behavior" in e for e in errors), errors)
+            self.assertTrue(any("missing the title of person-points-out-the-error" in e for e in errors), errors)
+            self.assertTrue(any("person-that-does-not-exist is not a catalog behavior" in e for e in errors), errors)
             path.unlink()
-            self.assertTrue(any("falta o arquivo" in e for e in catalog.validate(folder)))
+            self.assertTrue(any("the file is missing" in e for e in catalog.validate(folder)))
 
     def test_not_part_of_the_version(self):
         original = catalog.catalog_version()
@@ -338,7 +262,7 @@ class EnglishTitles(unittest.TestCase):
             data = json.loads(path.read_text(encoding="utf-8"))
             data["titles"]["person-points-out-the-error"] = "Flags when the AI gets it wrong"
             path.write_bytes(json.dumps(data).encode("utf-8"))
-            self.assertTrue(any("falta o título de person-points-out-the-error" in e for e in catalog.validate(folder)))
+            self.assertTrue(any("missing the title of person-points-out-the-error" in e for e in catalog.validate(folder)))
 
 
 class Version(unittest.TestCase):

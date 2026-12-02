@@ -2,16 +2,10 @@
 `installation/example-databricks/databricks.yml`). Runs `job.run` with the Databricks destination and the job's Spark
 session.
 
-- **No secret, outside the practice:** the credential is the job's own.
-- **D115, the practice:** with `--practice-repo`, the job reads the practice branch (`--practice-branch`) of the registry
-  repository through `origin_github.py`. From the vault (`--secret-store`), two keys only the admin writes: the read
-  token (`--token-key`), which stays in the environment only during the load and is removed in a `finally`, and
-  the pseudonym salt (`--salt-key`), passed directly to `job.run`. With no registry here, the project owner comes
-  in only through the closed list (`--practice-accounts`, a JSON account → identity in a volume, with the product owner's
-  OK). The module has no acceptance (2026-11-25): consent on the plugin side belongs to the plugin. If any is missing,
-  the practice does not turn on and the job fails before reading.
+- **Secrets from the vault only:** the platform credential is the job's own; the pseudonym salt and the model
+  credential come from the vault (`--secret-store`), under keys only the admin writes.
 - **Free text off:** `--free-text` only accepts `no` (the bundle fixes it); the adapter refuses any other value.
-- **`--as-of`:** the date for computing the observed level; without it, today in UTC.
+- **`--as-of`:** the load's reference date; without it, today in UTC.
 - **Phase 5:** `--individual-texts`, `--language` and `--forbidden-terms` (a `forbidden-terms/1` in a volume, outside
   git, that goes to the discovery; the `for-job` of the `configure` skill assembles it). In the phase 7 review,
   `--local-list` (the copy of the Installation local list in a volume, which the admin copies without going through
@@ -19,12 +13,14 @@ session.
   format, the job fails before reading.
 - **3b:** `--restricted` (the restricted storage volume; empty leaves retention and conversations out),
   `--history-retention-hours` (the Installation history retention; the larger of it and the table's applies),
-  `--cap-per-person`, `--conversation-budget` and `--rejudge`.
+  `--cap-per-person`, `--conversation-budget` and `--rejudge`; `--window-days`, the collection window in days before
+  the last closed day (empty leaves the job default); `--aggregate-window-days` and `--min-group-size`, the company
+  aggregates' window and minimum group (empty leaves the job defaults, 90 and 3).
 - **Phase 3, the collection:** `--roster` (the JSON of the people list in a volume, `roster.FileRoster`) and
   `--telemetry` (the JSON of the telemetry configuration in a volume: the adapter, the parameters and, for the generic
   one, the mapping; `sources/config.py`). With both, the job lists the sessions of those in the registry and
   fetches only those; telemetry without the registry does not turn on. The salt comes from the vault
-  (`--secret-store` and `--salt-key`) whenever there is someone to pseudonymize (the registry or the practice).
+  (`--secret-store` and `--salt-key`) whenever there is someone to pseudonymize (the registry).
   `--manual` remains outside here.
 - **3b-custo:** `--prices` (the copy of `base/precos.json` in a volume; empty leaves the cost empty), `--grace-days` and
   `--divergence-threshold`.
@@ -32,7 +28,7 @@ session.
   `model` key in a volume: `mode`, `provider`, `credential_variable`...; `model.check_config`) and
   `--model-key` (the key, in the `--secret-store` vault, of the model credential). In `api` mode, the
   credential comes from the vault and stays in the environment variable the configuration names only during the load
-  (removed in a `finally`, like the practice token); the judge and the discovery run in the load, and the usage goes
+  (removed in a `finally`); the judge and the discovery run in the load, and the usage goes
   to the cost. Empty, or in `session` mode, nothing changes: the run writes `no_usage`.
 - **Output:** the `job.run` summary, in JSON, with counts only. On failure, `LOAD: failed (<phase>: <type>)` and
   exit status 2: the job shows as failed. From `DestinationError` comes the message, which is ours (the operation label,
@@ -71,16 +67,14 @@ import job  # noqa: E402
 import model as model_mod  # noqa: E402
 import people_tables  # noqa: E402
 from adapters import databricks  # noqa: E402
-from adapters import origin_github  # noqa: E402
 from sources import config as config_mod  # noqa: E402
 
-TOKEN_VARIABLE = "BEHAVIORS_PRACTICE_TOKEN"
 # phase 7 review: the job environment variables on this platform, which the model credential must not take over
 PLATFORM_PREFIXES = ("DATABRICKS_", "SPARK_", "PYSPARK_", "JAVA_", "HADOOP_", "MLFLOW_", "DB_")
 
 
 def parse_args(argv=None):
-    p = argparse.ArgumentParser(description="Carga das tabelas de pessoas do BEP (M26, fase 1).")
+    p = argparse.ArgumentParser(description="Load of the people tables (M26, phase 1).")
     p.add_argument("--catalog", required=True)
     p.add_argument("--schema", required=True)
     p.add_argument("--synthetic")
@@ -104,13 +98,18 @@ def parse_args(argv=None):
     p.add_argument("--history-retention-hours", type=_integer)
     p.add_argument("--cap-per-person", type=_integer)
     p.add_argument("--conversation-budget", type=_integer)
+    # the collection window, in days before the last closed day; empty leaves the job default
+    p.add_argument("--window-days", type=_integer)
+    # the company aggregates: the window in days ending on each month, and the minimum group (3 or more); empty leaves
+    # the job default
+    p.add_argument("--aggregate-window-days", type=_integer)
+    p.add_argument("--min-group-size", type=_integer)
     # 3b-custo (D106): the copy of `base/precos.json` in a volume (empty leaves the cost empty), the month slack and the threshold
     p.add_argument("--prices")
     p.add_argument("--grace-days", type=_integer)
     p.add_argument("--divergence-threshold", type=_fraction)
-    # D115: the practice the plugin publishes in the registry (empty leaves the source out)
-    for name in ("--practice-repo", "--practice-branch", "--practice-accounts", "--secret-store", "--token-key",
-                 "--salt-key"):
+    # the vault (a Databricks secret scope) and the key of the pseudonym salt in it, which only the admin writes
+    for name in ("--secret-store", "--salt-key"):
         p.add_argument(name, default="")
     # phase 3: the registry (a JSON in a volume, a list of people) and the telemetry configuration (a JSON in a volume:
     # the adapter, the parameters and, for the generic one, the mapping). Empty leaves the collection out
@@ -124,6 +123,8 @@ def parse_args(argv=None):
     # Deployment variable; empty leaves the `discovery_token_budget` from the model file, or no cap
     p.add_argument("--discovery-budget", type=_integer)
     a = p.parse_args(argv)
+    if a.window_days == 0:
+        p.error("--window-days: an integer from 1")
     if a.history_retention_hours is None:
         a.history_retention_hours = databricks.DEFAULT_RETENTION_HOURS
     return a
@@ -160,6 +161,12 @@ def _config(a) -> dict:
         c["cap_per_person"] = a.cap_per_person
     if a.conversation_budget is not None:
         c["conversation_budget"] = a.conversation_budget
+    if getattr(a, "window_days", None) is not None:
+        c["window_days"] = a.window_days
+    if getattr(a, "aggregate_window_days", None) is not None:
+        c["aggregate_window_days"] = a.aggregate_window_days
+    if getattr(a, "min_group_size", None) is not None:
+        c["min_group_size"] = a.min_group_size
     if getattr(a, "grace_days", None) is not None:
         c["grace_days"] = a.grace_days
     if getattr(a, "divergence_threshold", None) is not None:
@@ -188,7 +195,7 @@ def read_terms(path) -> list[str]:
     data = json.loads(Path(path).read_bytes().decode("utf-8"))
     terms = data.get("terms") if isinstance(data, dict) and data.get("schema") == TERMS_SCHEMA else None
     if not isinstance(terms, list) or not all(isinstance(t, str) and t.strip() for t in terms):
-        raise ValueError(f"o arquivo dos termos não é {TERMS_SCHEMA}, com uma lista de textos")
+        raise ValueError(f"the terms file is not {TERMS_SCHEMA}, with a list of texts")
     return terms
 
 
@@ -196,27 +203,11 @@ def clean_secret(value) -> str:
     """The secret as it comes from the vault, without spaces or line breaks at the ends; empty or with a control
     character in the middle, refuses (the message never carries the value)."""
     if not isinstance(value, str):
-        raise ValueError("o segredo não veio como texto")
+        raise ValueError("the secret did not come as text")
     clean = value.strip(" \t\r\n\x00")
     if not clean or any(ord(ch) < 32 or ord(ch) == 127 for ch in clean):
-        raise ValueError("o segredo está vazio ou tem caractere de controle")
+        raise ValueError("the secret is empty or has a control character")
     return clean
-
-
-def connect_practice(a, read_secret) -> tuple[dict | None, str | None, bytes | None]:
-    """D115: (the practice request to `job.run`, the token, the salt), or (None, None, None) without `--practice-repo`.
-    With a parameter missing, `ValueError` with its name, before reading the repository."""
-    if not getattr(a, "practice_repo", ""):
-        return None, None, None
-    missing = [n for n in ("practice_branch", "practice_accounts", "secret_store", "token_key", "salt_key")
-              if not getattr(a, n, "")]
-    if missing or read_secret is None:
-        raise ValueError("a prática precisa de " + ", ".join(missing or ["o cofre de segredos"]))
-    accounts = json.loads(Path(a.practice_accounts).read_bytes().decode("utf-8"))
-    token = clean_secret(read_secret(a.secret_store, a.token_key))
-    salt = clean_secret(read_secret(a.secret_store, a.salt_key)).encode("utf-8")
-    origin = origin_github.Origin(a.practice_repo, a.practice_branch, TOKEN_VARIABLE)
-    return {"origin": origin, "accounts": accounts}, token, salt
 
 
 def connect_collection(a) -> tuple:
@@ -225,7 +216,7 @@ def connect_collection(a) -> tuple:
     roster = roster_mod.FileRoster(a.roster) if getattr(a, "roster", "") else None
     telemetry = config_mod.read(a.telemetry) if getattr(a, "telemetry", "") else None
     if telemetry is not None and roster is None:
-        raise ValueError("a telemetria precisa do cadastro: sem ele, ninguém está no escopo")
+        raise ValueError("telemetry needs the roster: without it, no one is in scope")
     return roster, telemetry
 
 
@@ -239,22 +230,22 @@ def connect_model(a, read_secret) -> tuple[dict | None, str | None, str | None]:
     if conf["mode"] != "api":
         return conf, None, None
     # phase 7 review: the credential is put in the environment during the load and deleted afterwards; a name that
-    # already exists (the practice token, a job or system variable) would be overwritten and then deleted. Refuses before the vault
-    if not model_mod.is_free_name(conf["credential_variable"], (TOKEN_VARIABLE,), PLATFORM_PREFIXES):
+    # already exists (a job or system variable) would be overwritten and then deleted. Refuses before the vault
+    if not model_mod.is_free_name(conf["credential_variable"], (), PLATFORM_PREFIXES):
         raise ValueError(model_mod.text("model.config.reserved_variable"))
     missing = [n for n in ("secret_store", "model_key") if not getattr(a, n, "")]
     if missing or read_secret is None:
-        raise ValueError("o modelo precisa de " + ", ".join(missing or ["o cofre de segredos"]))
+        raise ValueError("the model needs " + ", ".join(missing or ["the secret store"]))
     credential = clean_secret(read_secret(a.secret_store, a.model_key))
     return conf, credential, conf["credential_variable"]
 
 
 def read_salt(a, read_secret) -> bytes:
-    """The pseudonym salt, from the vault (salt pending item, phase 3): read whenever there is someone to pseudonymize,
-    with or without the practice. With the vault missing, `ValueError` with the parameter name, never the value."""
+    """The pseudonym salt, from the vault (salt pending item, phase 3): read whenever there is someone to pseudonymize.
+    With the vault missing, `ValueError` with the parameter name, never the value."""
     missing = [n for n in ("secret_store", "salt_key") if not getattr(a, n, "")]
     if missing or read_secret is None:
-        raise ValueError("o sal precisa de " + ", ".join(missing or ["o cofre de segredos"]))
+        raise ValueError("the salt needs " + ", ".join(missing or ["the secret store"]))
     return clean_secret(read_secret(a.secret_store, a.salt_key)).encode("utf-8")
 
 
@@ -283,13 +274,10 @@ def run(a, executor, read_secret=None) -> dict:
         config["discovery"] = {"forbidden_terms": terms}
     if listing is not None:
         config["names"], config["forbidden"] = listing["names"], listing
-    try:
-        practice, token, salt = connect_practice(a, read_secret)
-    except Exception as e:  # the text may carry the path or a vault value: only the type
-        return {"failure": f"connect practice: {type(e).__name__}"}
+    salt = None
     try:
         roster, telemetry = connect_collection(a)
-        if salt is None and job.needs_salt(roster, practice):
+        if job.needs_salt(roster):
             salt = read_salt(a, read_secret)
     except Exception as e:  # the text may carry the path or a vault value: only the type
         return {"failure": f"connect collection: {type(e).__name__}"}
@@ -302,19 +290,16 @@ def run(a, executor, read_secret=None) -> dict:
     if model_conf is not None:
         config["model"] = model_conf
     try:
-        if token is not None:
-            os.environ[TOKEN_VARIABLE] = token
-        if credential is not None:  # only during the load, like the practice token
+        if credential is not None:  # only during the load
             os.environ[model_variable] = credential
         return job.run(destination, synthetic_spec=a.synthetic, input_path=a.input, as_of=as_of, reread=a.reread == "yes",
                          rejudge=a.rejudge == "yes", restricted=a.restricted or None, config=config,
-                         prices=prices, practice=practice, salt=salt, roster=roster)
+                         prices=prices, salt=salt, roster=roster)
     except people_tables.DestinationError as e:  # the message is ours: the operation label and the error codes
         return {"failure": f"load: DestinationError: {e}"}
     except Exception as e:  # the text may carry a row value: only the type
         return {"failure": f"load: {type(e).__name__}"}
     finally:
-        os.environ.pop(TOKEN_VARIABLE, None)
         if model_variable is not None:
             os.environ.pop(model_variable, None)
         credential = None
@@ -325,8 +310,8 @@ def main(argv=None) -> int:
     from pyspark.sql import SparkSession  # only exists on Databricks
     spark = SparkSession.builder.getOrCreate()
     read_secret = None
-    # the vault only when there is someone to pseudonymize (the practice or the registry) or the model credential
-    if a.practice_repo or a.roster or a.model_key:
+    # the vault only when there is someone to pseudonymize (the registry) or the model credential
+    if a.roster or a.model_key:
         from pyspark.dbutils import DBUtils
         read_secret = DBUtils(spark).secrets.get
     summary = run(a, databricks.SparkExecutor(spark), read_secret)

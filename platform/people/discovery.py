@@ -1,17 +1,14 @@
 """The blind discovery (M26, front 3e; architecture §4, revised by D108 and by E1 to E8 of 7a).
 
 What people already do with AI that the catalog does not map yet. In this order, per round:
-1. **the sample** (`sample`): 1 in 5 of the judged conversations with 4 turns or more, by the hash of `conversa_id`;
+1. **the sample** (`sample`): 1 in 5 of the judged conversations with 4 turns or more, by the hash of `conversation_id`;
    and, always, the conversation with a mask signal **in what the person put in** (E4: their messages and the result
    of reading a file they asked for; never the assistant text nor a tool it called on its own). The conversation the
-   hash draws is `sample`, with priority; the other is `signal` (E3). D116 (2): the **closing** (`closing`) is the third
-   origin, that of the candidates the plugin session found at the closing of a project and sent up through the
-   practice bridge; they enter at step 4, with the debate already closed, and are counted apart
-   (`ocorrencias_fecho`), adding to the other origins only in the K people;
+   hash draws is `sample`, with priority; the other is `signal` (E3);
 2. **the observer** and **the skeptic**, blind: the request carries no catalog, no `name`, no judgment, nor the table
-   of risk levels, only the list of `risco_tipo` (D108) and the EMPTY template of `BEHAVIOR.md`. Since phase 5
+   of risk levels, only the list of `risk_type` (D108) and the EMPTY template of `BEHAVIOR.md`. Since phase 5
    (decision 7), each pattern is a draft `status: candidate` in the catalog format, and the skeptic checks it field by
-   field; a draft out of format counts in `recusado_por_formato` and does not enter;
+   field; a draft out of format counts in `rejected_by_format` and does not enter;
 3. **the logic closes the debate** (`close_debate`): only a `kept` or `rewritten` with the literal proof checked,
    the paraphrase without 5 consecutive words from an event, without anything the mask replaces and without a
    forbidden term (E2) becomes a candidate. Each refusal is counted by reason (E6). The forbidden term (3e-r1,
@@ -93,10 +90,7 @@ SKEPTIC_DECISIONS = ("kept", "rewritten", "discarded")
 CLASSES = ("duplicate_of", "variation_of", "already_in_catalog", "new")
 STATUSES = ("new", "in_review", "promoted", "discarded", "catalog_variation")
 TEAM_DECISIONS = ("in_review", "promoted", "discarded")
-# D116 (2): `closing` is the candidate that the plugin session found at the closing of a project and sent up through the
-# practice bridge. It is a biased slice (only BEP projects, closed): counted apart, and added to the draw only in the K
-# people
-REASONS = ("sample", "signal", "closing")
+REASONS = ("sample", "signal")
 STAGES = ("observer", "skeptic", "classifier", "merge")
 PUBLISHED_AS = ("visible", "alert", "catalog_variation")
 
@@ -113,7 +107,7 @@ PROTECTION = "protection"
 MAX_PATTERNS = 5
 # E6, revised in 3e-r1: copying is measured in words (lowercase, no accents, no punctuation). The 12-character rule
 # refused trivial excerpts ("um relatorio", " de cobranca") and knocked out the risk shadows of synthetic round r1
-COPY_WORDS = 5      # the summary counts `recusado_por_copia`
+COPY_WORDS = 5      # the summary counts `rejected_by_copy`
 MIN_EXCERPT = 3
 MAX_REASON = 300     # the fit reason is one sentence
 # 3e-r2 (orchestrator, after h1 and s1): the long reason goes back to the agent once; on the second time, the candidate
@@ -158,8 +152,8 @@ _EVENT_TEXT_FIELDS = ("text", "summary", "input", "questions")
 # `BEHAVIOR.md` draft with `status: candidate`, from the EMPTY template (never a catalog behavior: the blindness holds).
 # The skeptic checks it field by field; the classifier compares it with the catalog and keeps one consolidated draft per
 # group. A draft out of format (the validator's candidate mode, `catalog.candidate_errors`) does not join the group:
-# it counts in `recusado_por_formato`. An answer in the old format (the paraphrase fields) is still accepted, and the
-# logic writes it into the template (`draft_from_fields`); this is the closing path, which comes from the plugin
+# it counts in `rejected_by_format`. An answer in the old format (the paraphrase fields) is still accepted, and the
+# logic writes it into the template (`draft_from_fields`)
 DRAFT_TEMPLATE = AGENTS / "behavior-template.md"
 _TEMPLATE_MARK = re.compile(r"<[^<>\n]{3,}>")
 _REF_IN_TEXT = re.compile(r"\bE\d{4,6}\b")
@@ -227,7 +221,7 @@ def _read_json(path: Path):
 # ------------------------------------------------------------------------------------------------ 1. the sample
 
 def sampled(conversation_id: str) -> bool:
-    """1 in `SAMPLE_EVERY`, by the hash of `conversa_id` (which is already an HMAC): no real random draw, no clock."""
+    """1 in `SAMPLE_EVERY`, by the hash of `conversation_id` (which is already an HMAC): no real random draw, no clock."""
     return int(hashlib.sha256(f"discovery|sample|{conversation_id}".encode("utf-8")).hexdigest()[:8], 16) % SAMPLE_EVERY == 0
 
 
@@ -310,7 +304,7 @@ def day_of(c: dict) -> str:
     for ev in c["lines"][1:]:
         if isinstance(ev, dict) and isinstance(ev.get("at"), str):
             return ev["at"][:10]
-    raise ValueError("a conversa não tem dia")
+    raise ValueError("the conversation has no day")
 
 
 # ------------------------------------------------------------------------------------------------ the draft
@@ -439,8 +433,8 @@ def _no_quotes(t: str) -> str:
 
 
 def draft_from_fields(c: dict) -> str:
-    """The draft, in the template, of a pattern in the old format (the paraphrase fields): the closing one, which
-    comes from the plugin, and that of the groups from before decision 7. What the paraphrase does not say stays
+    """The draft, in the template, of a pattern in the old format (the paraphrase fields): the agent's answer in that
+    format, and that of the groups from before decision 7. What the paraphrase does not say stays
     `TO_CONFIRM`."""
     vb = catalog_mod.vb
     open_mark, good = vb.OPEN_MARK, c["side"] == "good"
@@ -624,7 +618,7 @@ def _quote_errors(p: dict, where: str) -> list[str]:
 def pattern_errors(p, where: str) -> list[str]:
     """The answer format of a pattern. The new one (decision 7) is {draft, quotes, why?}; the format of
     the draft itself is checked when the debate closes (`check_pattern`), and what fails it counts in
-    `recusado_por_formato`, without knocking out the other patterns of the conversation. The old one is the paraphrase
+    `rejected_by_format`, without knocking out the other patterns of the conversation. The old one is the paraphrase
     fields."""
     if not isinstance(p, dict):
         return [f"{where}: the pattern is not an object"]
@@ -905,64 +899,6 @@ def close_debate(conversation: dict, observer: dict, skeptic: dict, terms, salt)
 REJECTED_BY = {"evidence": "rejected_by_evidence", "format": "rejected_by_format", "data": "rejected_by_data",
                "term": "rejected_by_term", "copy": "rejected_by_copy"}
 
-# D116 (2): the counts the session sends up, those of `close_debate`, plus `held_by_risk` (S2 of 7a): the
-# critical-risk candidate stays only in this count, with no type and no paraphrase
-CLOSING_COUNTS = ("patterns", "discarded_by_skeptic", "rejected_by_evidence", "rejected_by_data",
-                  "rejected_by_term", "rejected_by_copy", "held_by_risk", "candidates")
-
-
-def hold_critical(entry: dict, criticals) -> dict:
-    """S2 of the D116 scope critique: the critical form exists only as an alert, with K_ALERTA people, never per
-    person or per conversation. The closing conversation loses the candidate with a `risk_type` among the `criticals`
-    (the Installation's, `critical_types`), which becomes a "1 held" in the count, with no type. Returns a copy."""
-    criticals = set(criticals)
-    held = [c for c in entry["candidates"] if c["risk_type"] in criticals]
-    if not held:
-        return entry
-    counts = dict(entry["count"])
-    counts["held_by_risk"] = int(counts.get("held_by_risk") or 0) + len(held)
-    counts["candidates"] = int(counts.get("candidates") or 0) - len(held)
-    return {**entry, "count": counts,
-            "candidates": [c for c in entry["candidates"] if c["risk_type"] not in criticals]}
-
-
-def closing_candidates(entries: list[dict], terms, salt, criticals=None) -> tuple[list[dict], dict]:
-    """D116 (2): (candidates, counts) of the closing conversations, {conversation_id, person_id, day, count,
-    candidates}, which the session already closed (the proof and the copy need the text, which is not sent up). Here,
-    again, what does not need it: the mask (`data`) and the real forbidden terms, with the roster teams (`term`),
-    which the session does not know. The candidate enters with the reason `closing`, without `event_refs`. S2: a
-    critical-risk one (`criticals`; without them, the Core ones) does not enter: it counts only in `held_by_risk` (the job already
-    drops it when storing, `job._store_closing`). That is why the critical alert is not born from the closing."""
-    criticals = critical_types() if criticals is None else criticals
-    tally = {"conversations": len(entries), **{f"session_{k}": 0 for k in CLOSING_COUNTS},
-             "rejected_by_data": 0, "rejected_by_term": 0, "held_by_risk": 0, "candidates": 0}
-    candidates = []
-    for e in entries:
-        for k in CLOSING_COUNTS:
-            tally[f"session_{k}"] += int(e["count"].get(k) or 0)
-        for c in e["candidates"]:
-            if c["risk_type"] in set(criticals):
-                tally["held_by_risk"] += 1
-                continue
-            fields = [c[k] for k in PARAPHRASE_FIELDS]
-            if any(mask.Mask().text(t) != unicodedata.normalize("NFC", t) for t in fields):
-                tally["rejected_by_data"] += 1
-                continue
-            if any(has_term(t, terms) for t in fields):
-                tally["rejected_by_term"] += 1
-                continue
-            tally["candidates"] += 1
-            candidates.append({
-                "candidate_id": "c-" + _id(salt, "closing", e["conversation_id"], str(c["order"])),
-                "conversation_id": e["conversation_id"], "person_id": e["person_id"], "day": e["day"], "reason": "closing",
-                "event_refs": [], **{k: c[k] for k in PARAPHRASE_FIELDS}, "side": c["side"],
-                "risk_type": c["risk_type"], "draft": draft_from_fields(c),
-                # D118: the closing does not send up the conversation text or the citation; its occurrence goes without
-                # both
-                "evidence": None, "rationale": None})
-    return candidates, tally
-
-
 # ------------------------------------------------------------------------------------------------ the risk
 
 def level_table(config: dict | None = None) -> tuple[dict[str, str], int]:
@@ -972,12 +908,12 @@ def level_table(config: dict | None = None) -> tuple[dict[str, str], int]:
     table, softened = dict(RISK_LEVEL), 0
     from_installation = (config or {}).get("risk") or {}
     if not isinstance(from_installation, dict):
-        raise ValueError("descoberta.risco: um objeto tipo → nível")
+        raise ValueError("discovery.risk: an object type → level")
     for kind, level in from_installation.items():
         if kind not in RISK_TYPES:
-            raise ValueError("descoberta.risco: tipo de risco fora da lista")
+            raise ValueError("discovery.risk: risk type outside the list")
         if level not in RISK_LEVELS:
-            raise ValueError("descoberta.risco: nível fora da lista")
+            raise ValueError("discovery.risk: level outside the list")
         if RISK_LEVELS.index(level) < RISK_LEVELS.index(table[kind]):
             table[kind] = level
         elif RISK_LEVELS.index(level) > RISK_LEVELS.index(table[kind]):
@@ -1009,7 +945,7 @@ def read_state(path: Path) -> dict:
         return new_state()
     state = _read_json(path)
     if state.get("schema") != STATE_SCHEMA:
-        raise ValueError(f"o estado da descoberta não é {STATE_SCHEMA}")
+        raise ValueError(f"the discovery state is not {STATE_SCHEMA}")
     fresh = new_state()
     for k, v in fresh["alerts"].items():
         state["alerts"].setdefault(k, v)
@@ -1245,22 +1181,15 @@ def recount(state: dict, observations: list[dict], teams: dict[str, str | None],
         occ = [o for fid in variations for o in by_variation.get(fid, [])]
         drawn = {o["conversation_id"] for o in occ if o["reason"] == "sample"}
         signal_only = {o["conversation_id"] for o in occ if o["reason"] == "signal"} - drawn
-        # D116 (2): the closing apart; a conversation that also came from the draw or the signal counts only there
-        closing_only = {o["conversation_id"] for o in occ if o["reason"] == "closing"} - drawn - signal_only
         people = {o["person_id"] for o in occ}  # K protects the person: it adds up the origins
         good = sum(1 for o in occ if o["reason"] == "sample" and variations[o["variation_id"]]["side"] == "good")
         risky = sum(1 for o in occ if o["reason"] == "sample" and variations[o["variation_id"]]["side"] == "risky")
-        from_closing = [o for o in occ if o["reason"] == "closing" and o["conversation_id"] in closing_only]
         kind, level = _worst([f["risk_type"] for f in variations.values() if f["risk_type"]], table)
         months = sorted(_month(o["day"]) for o in occ)
         counts[gid] = {
             "sampled_occurrences": len(drawn), "signal_occurrences": len(signal_only), "people": len(people),
             "teams": len({teams.get(p) for p in people if teams.get(p)}), "side": _side(good, risky),
-            "good": good, "risky": risky, "closing_occurrences": len(closing_only),
-            "closing_people": len({o["person_id"] for o in from_closing}),
-            "closing_good": sum(variations[o["variation_id"]]["side"] == "good" for o in from_closing),
-            "closing_risky": sum(variations[o["variation_id"]]["side"] == "risky" for o in from_closing),
-            "risk_type": kind, "risk_level": level,
+            "good": good, "risky": risky, "risk_type": kind, "risk_level": level,
             # phase 7: the distinct people of the draw on each side, for suppressing the good and bad occurrences
             "people_per_side": {side: len({o["person_id"] for o in occ if o["reason"] == "sample"
                                            and variations[o["variation_id"]]["side"] == side}) for side in SIDES},
@@ -1274,8 +1203,8 @@ def recount(state: dict, observations: list[dict], teams: dict[str, str | None],
 
 def frozen_since(today: str | None, freeze_days: int | None):
     """The 2026-11-25 merge (product owner decision): `frozen(month)` says whether the month (`AAAA-MM-01`)
-    closed more than `freeze_days` days before `today`, the same rule and the same key (`month_freeze_days`) as
-    `job.months_to_publish`. Without `today` or without `freeze_days`, no month freezes."""
+    closed more than `freeze_days` days before `today` (the job's `month_freeze_days` key). Without `today` or
+    without `freeze_days`, no month freezes."""
     if today is None or freeze_days is None:
         return lambda month: False
     h = dt.date.fromisoformat(str(today)[:10])
@@ -1334,15 +1263,7 @@ def publish(destination, state: dict, person_team: dict[str, str | None], config
     for gid in sorted(counts):
         g, c = state["new_behaviors"][gid], counts[gid]
         # 3e-r1: the good and the bad of the same group counted apart (only the draw, E3)
-        by_side = {"side": c["side"], "good_occurrences": c["good"], "risky_occurrences": c["risky"],
-                   # D116 (2): the closing published apart from the draw
-                   "closing_occurrences": c["closing_occurrences"], "closing_good_occurrences": c["closing_good"],
-                   "closing_risky_occurrences": c["closing_risky"]}
-        if c["closing_people"] < K_PEOPLE:
-            # N1 of the D116 critique: below K people in the closing, its counts go out null (the sum of the origins
-            # passes K, but the closing part, on its own, would point to few people)
-            by_side.update(dict.fromkeys(("closing_occurrences", "closing_good_occurrences",
-                                          "closing_risky_occurrences")))
+        by_side = {"side": c["side"], "good_occurrences": c["good"], "risky_occurrences": c["risky"]}
         if any(c[n] and c["people_per_side"][side] < k
                for side, n in (("good", "good"), ("risky", "risky"))):
             # phase 7 (the leak before D122): the side with fewer than `k_variations` distinct people from the draw
@@ -1392,7 +1313,7 @@ def publish(destination, state: dict, person_team: dict[str, str | None], config
         # strict text rule); the row id is its own, in the group format, and without the salt it cannot be traced back
         # to the form (S2)
         if salt is None:
-            raise ValueError("publicar: o alerta de uma forma crítica do catálogo pede o sal")
+            raise ValueError("publish: the alert of a critical form of the catalog needs the salt")
         v, month = critical_forms[vid], alerts["month"].get(vid) or {"first_month": None, "since_month": None}
         has_area = any(has_term(v[k] or "", strict) for k in ("title", "description"))
         no_paraphrase += has_area
@@ -1450,18 +1371,16 @@ def _variations(state: dict, gid: str, excluded=(), people: dict[str, int] | Non
 
 # ------------------------------------------------------------------------------------------------ the tables
 
-# The 2026-11-25 merge (product owner decision): the tables speak English, in the column names and in the values. Since
-# the translation (stage 3), the inner codes (the state, the agents' answers, the contract with the BEP) are the same as
-# the table values, so the boundary (`to_table` and `from_table`) only picks the columns, in table order.
-# Each column is (the column, the neutral type), in table order (`tabelas_pessoas` repeats the columns; there is a
+# The tables speak English, in the column names and in the values. The inner codes (the state and the agents' answers)
+# are the same as the table values, so the boundary (`to_table` and `from_table`) only picks the columns, in table order.
+# Each column is (the column, the neutral type), in table order (`people_tables` repeats the columns; there is a
 # test). `suppression_reason` has the same values as in the company tables
 NEW_BEHAVIOR_COLUMNS = (
     ("new_behavior_id", "text"), ("published_as", "text"), ("title", "text"), ("description", "text"),
     ("side", "text"), ("status", "text"), ("catalog_behavior", "text"), ("risk_type", "text"),
     ("risk_level", "text"), ("sampled_occurrences", "integer"), ("signal_occurrences", "integer"),
     ("good_occurrences", "integer"), ("risky_occurrences", "integer"), ("critical_variations", "integer"),
-    ("closing_occurrences", "integer"), ("closing_good_occurrences", "integer"),
-    ("closing_risky_occurrences", "integer"), ("distinct_people", "text"), ("distinct_teams", "text"),
+    ("distinct_people", "text"), ("distinct_teams", "text"),
     ("first_month", "date"), ("since_month", "date"), ("last_month", "date"), ("decision_reason", "text"),
     ("decided_on", "date"), ("in_review_since", "date"))
 VARIATION_COLUMNS = (
@@ -1477,12 +1396,12 @@ OBSERVATION_COLUMNS = (
 
 
 def to_table(line: dict, columns) -> dict:
-    """The inner row in the table's columns."""
+    """The row with only the table's columns, in table order."""
     return {c: line.get(c) for c, _ in columns}
 
 
 def from_table(line: dict, columns) -> dict:
-    """The table row in the inner columns (the values are the same)."""
+    """The table row with only the given columns."""
     return {c: line.get(c) for c, _ in columns}
 
 
@@ -1494,7 +1413,7 @@ def k_variations(config: dict | None = None) -> int:
     the wrong type, is refused: the Installation only hardens."""
     v = (config or {}).get("k_variations", K_VARIATIONS)
     if isinstance(v, bool) or not isinstance(v, int) or v < K_VARIATIONS:
-        raise ValueError(f"discovery.k_variations: um inteiro de {K_VARIATIONS} em diante (a Instalação só endurece)")
+        raise ValueError(f"discovery.k_variations: um inteiro de {K_VARIATIONS} em diante (the Installation only hardens it)")
     return v
 
 
@@ -1504,7 +1423,7 @@ def _points(num: int, den: int) -> int | None:
 
 
 def _cell(gid: str, fid: str, cut: str, month: str, occ: list[dict], side, k: int) -> dict:
-    """Phase 7 (the N1 of D116, the other way round): the published number is the draw's, and so k counts the
+    """Phase 7: the published number is the draw's, and so k counts the
     distinct people of the draw (`_quem`). The published people band is that of all origins, which is greater or
     equal."""
     who = frozenset(o["person_id"] for o in occ if o["reason"] == "sample")
@@ -1522,7 +1441,7 @@ def count_variations(state: dict, observations: list[dict], candidates: list[dic
                      critical_forms: dict[str, dict], k: int = K_VARIATIONS, internal_reasons: bool = False,
                      people_per_variation: dict[str, int] | None = None, frozen=lambda month: False,
                      frozen_rows: dict | None = None) -> list[dict]:
-    """D122 and the 2026-11-25 merge: the `new_behavior_variation` rows (in the inner names; `publish` passes
+    """D122 and the 2026-11-25 merge: the `new_behavior_variation` rows (`publish` passes
     them through `to_table`), already with suppression (it happens on write, never on screen). One row per variation
     and slice, with its description (the title, the description, the side, the risk, the first month, the fit reason
     and the version), which used to go in a separate table (the variant, before the merge).
@@ -1543,8 +1462,7 @@ def count_variations(state: dict, observations: list[dict], candidates: list[dic
     - **the count:** the draw conversations (E3); the people band is that of all origins. `pct_of_new_behavior`, only
       in the window, is the share of the group's `sampled_occurrences`;
     - **a cell** with fewer than `k` distinct people **from the draw** goes out without a number
-      (`fewer_than_k_people`; phase 7, the N1 of D116 the other way round: the published number is the draw's, and the
-      other origins do not protect it);
+      (`fewer_than_k_people`; phase 7: the published number is the draw's, and the other origins do not protect it);
     - **the complementary suppression** (`aggregates._complement`, the hidden ones with `k` **distinct** draw people
       in the union, phase 7, and being at least two), repeated until nothing changes: (1) among the windows of the
       variations of each `side`, because `new_behavior` publishes the group's good and risky occurrences, which are
@@ -1552,12 +1470,12 @@ def count_variations(state: dict, observations: list[dict], candidates: list[dic
       published group; (3) among the months of a variation, with the window as the total. A variation with a hidden
       window has no open month row: its window may already be public (the only variation of a side is the group's
       good or risky sum), and the months would split it;
-    - **the frozen months** (`frozen(month)`, the rule of `job.months_to_publish`): the row of a closed month goes out
+    - **the frozen months** (`frozen(month)`, from `frozen_since`): the row of a closed month goes out
       with the count the table already has (`frozen_rows`, {(group, form, month): the inner row}), and only the
       description is renewed. In the complementary step (3), a visible frozen one is not hidden (`parceiro`) and a
       hidden frozen one counts as hidden with the current people. The cell of a closed month the table does not have
-      yet (the first publication, or a variation that only now passed k) goes out calculated, like the never-published
-      month of `job.months_to_publish`: there is no earlier version to keep. Only a still-published variation carries
+      yet (the first publication, or a variation that only now passed k) goes out calculated: there is no earlier
+      version to keep. Only a still-published variation carries
       the frozen ones;
     - **the published reason** is `protection`, so as not to give a ceiling to the cell; `internal_reasons` only serves
       the tests."""
@@ -1671,9 +1589,9 @@ def count_variations(state: dict, observations: list[dict], candidates: list[dic
 # ------------------------------------------------------------------------------------------------ the queue (V7)
 
 def queue(tables: dict, as_of: str) -> dict:
-    """`queue-descoberta/1`, only from what enablement reads (`discovery_for_enablement`): the alerts, the open
+    """The queue, only from what enablement reads (`discovery_for_enablement`): the alerts, the open
     patterns (by level, then by draw occurrences), the `catalog_variation` ones and the V7 counts. The fields are a closed
-    list: nothing else passes. The tables come in English and go back to the inner codes (`from_table`); the variants
+    list: nothing else passes. The rows go through `from_table`; the variants
     are the window rows of `new_behavior_variation` that are not the original."""
     lines = [from_table(r, NEW_BEHAVIOR_COLUMNS) for r in tables["new_behavior"]]
     variant_rows = [v for v in (from_table(r, VARIATION_COLUMNS) for r in tables["new_behavior_variation"])
@@ -1686,8 +1604,7 @@ def queue(tables: dict, as_of: str) -> dict:
     open_rows = [r for r in lines if r["published_as"] == "visible" and r["status"] in ("new", "in_review")]
     patterns = [{k: r[k] for k in ("new_behavior_id", "title", "description", "side", "status", "risk_type",
                                   "risk_level", "sampled_occurrences", "signal_occurrences", "good_occurrences",
-                                  "risky_occurrences", "closing_occurrences", "closing_good_occurrences",
-                                  "closing_risky_occurrences", "distinct_people", "distinct_teams",
+                                  "risky_occurrences", "distinct_people", "distinct_teams",
                                   "first_month", "last_month")}
                | {"variations": [{"title": v["title"], "description": v["description"], "relation": v["relation"]}
                                 for v in variant_rows if v["new_behavior_id"] == r["new_behavior_id"]]}
@@ -1696,9 +1613,6 @@ def queue(tables: dict, as_of: str) -> dict:
                  "sampled_occurrences": r["sampled_occurrences"], "signal_occurrences": r["signal_occurrences"],
                  "side": r["side"], "good_occurrences": r["good_occurrences"],
                  "risky_occurrences": r["risky_occurrences"], "critical_variations": r["critical_variations"],
-                 "closing_occurrences": r["closing_occurrences"],
-                 "closing_good_occurrences": r["closing_good_occurrences"],
-                 "closing_risky_occurrences": r["closing_risky_occurrences"],
                      "fits": [{"title": v["title"], "side": v["side"], "reason": v["fit_reason"]}
                               for v in variant_rows if v["new_behavior_id"] == r["new_behavior_id"]]}
                     for r in sorted((r for r in lines if r["published_as"] == "catalog_variation"),
@@ -1713,7 +1627,7 @@ def queue(tables: dict, as_of: str) -> dict:
 
 
 def _days_before(day: str, n: int) -> str:
-    """Date arithmetic only: the day comes from `em`, never from the clock."""
+    """Date arithmetic only: the day comes from `as_of`, never from the clock."""
     return (dt.date.fromisoformat(day) - dt.timedelta(days=n)).isoformat()
 
 
@@ -1773,12 +1687,12 @@ def decide(state: dict, new_behavior_id: str, status: str, reason: str, as_of: s
     anything."""
     g = state["new_behaviors"].get(new_behavior_id)
     if g is None or g["status"] == "catalog_variation":
-        raise ValueError("decidir: grupo que não existe, ou do catálogo")
+        raise ValueError("decide: a group that does not exist, or of the catalog")
     if status not in TEAM_DECISIONS:
-        raise ValueError("decidir: situação fora da lista")
+        raise ValueError("decide: status outside the list")
     if not isinstance(reason, str) or not reason.strip() or mask.Mask().text(reason) != \
             unicodedata.normalize("NFC", reason):
-        raise ValueError("decidir: o motivo é texto sem dado de pessoa")
+        raise ValueError("decide: the reason is text without personal data")
     g.update(status=status, decision_reason=reason, decided_on=as_of[:10])
     if status == "in_review":
         g["in_review_since"] = as_of[:10]
@@ -1811,7 +1725,7 @@ def behavior_draft(state: dict, new_behavior_id: str) -> str:
     filters, built cases and the review request)."""
     g = state["new_behaviors"][new_behavior_id]
     if g["title"] is None:
-        raise ValueError("rascunho: o grupo do catálogo não tem rascunho")
+        raise ValueError("draft: the catalog group has no draft")
     variations = [v for _, v in sorted(state["variations"].items()) if v["new_behavior_id"] == new_behavior_id]
     lines = [draft_from_new_behavior(g).rstrip("\n"), "", catalog_mod.vb.DRAFT_ONLY_SECTION, ""]
     lines += [f"- **{v['title']}** ({v['relation']}): {v['description']}" for v in variations] or ["None."]
@@ -1923,20 +1837,6 @@ def prepare_skeptic(run: Path, conversations: list[dict], terms=(), strict=(), c
 
 VERSION_FILE = "versao_descoberta.txt"
 RUN_ID_FILE = "id.txt"
-# D116 (2): the closing conversations the round takes to the classifier, [{conversation_id, person_id, day, count,
-# candidates}], with the paraphrase only (the job puts them in the round when it opens, `job._discovery_part`)
-CLOSING_FILE = "fecho.json"
-
-
-def read_closing(run: Path) -> list[dict]:
-    file_path = Path(run) / CLOSING_FILE
-    return _read_json(file_path) if file_path.is_file() else []
-
-
-def write_closing(run: Path, entries: list[dict]) -> None:
-    run = Path(run)
-    run.mkdir(parents=True, exist_ok=True)
-    (run / CLOSING_FILE).write_bytes(_json_bytes(entries))
 
 
 def _run_id(run: Path) -> str | None:
@@ -1945,10 +1845,8 @@ def _run_id(run: Path) -> str | None:
 
 
 def prepare_classifier(run: Path, conversations: list[dict], catalog: list[dict], state: dict, terms,
-                       salt, criticals=None, language: str = model_mod.DEFAULT_LANGUAGE) -> dict:
-    """Step 5: closes the debate and writes the classifier request for each candidate. The `criticals` (the
-    Installation's; without them, the Core's) stay out of the closing here too (S2 of 7a): a closing stored before the
-    Installation hardened a type does not give birth to an alert."""
+                       salt, language: str = model_mod.DEFAULT_LANGUAGE) -> dict:
+    """Step 5: closes the debate and writes the classifier request for each candidate."""
     run = Path(run)
     tally = {"no_skeptic_answer": 0, "skeptic_out_of_format": 0}
     candidates, paths = [], []
@@ -1968,10 +1866,6 @@ def prepare_classifier(run: Path, conversations: list[dict], catalog: list[dict]
         for k, v in c_tally.items():
             tally[k] = tally.get(k, 0) + v
         candidates += new_ones
-    # D116 (2): the closing candidates enter here, with no observer or skeptic in the round (the session already did
-    # them)
-    from_closing, tally["closing"] = closing_candidates(read_closing(run), terms, salt, criticals)
-    candidates += from_closing
     for cand in candidates:
         listing = similar(cand, state)
         variations = similar_variations(cand, state, listing)
@@ -2224,7 +2118,6 @@ def consolidate(run: Path, destination, state_path: Path, salt, catalog_names, c
     if lines:
         destination.write_discovery_observations(lines)
     sampled_rows = _read_json(run / "amostra.json") if (run / "amostra.json").is_file() else []
-    sampled_rows += read_closing(run)  # D116 (2): whoever came through the closing counts in the alert people, as in K
     alerts = state["alerts"]
     alerts["people_since"] = sorted(set(alerts["people_since"]) | {a["person_id"] for a in sampled_rows})
     for a in sampled_rows:  # I1: per month, so the alert only carries the month that had `K_ALERT` people
@@ -2276,7 +2169,7 @@ def remove_people(restricted: Path, person_ids) -> int:
     base = Path(restricted) / "descoberta" / "rodadas"
     for run in (sorted(base.iterdir()) if base.is_dir() else ()):
         a = run / "amostra.json"
-        if any(x["person_id"] in excluded for x in (_read_json(a) if a.is_file() else []) + read_closing(run)):
+        if any(x["person_id"] in excluded for x in (_read_json(a) if a.is_file() else [])):
             shutil.rmtree(run)
             n += 1
     path = state_file(restricted)
