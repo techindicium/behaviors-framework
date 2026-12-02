@@ -27,7 +27,7 @@ What people already do with AI that the catalog does not map yet. In this order,
 
 **What lives where:**
 - the state (the groups, the variants and the held alerts) lives in the restricted storage
-  (`<restrito>/descoberta/estado.json`). Until it is published, the alert exists only there (E2);
+  (`<restricted>/discovery/estado.json`). Until it is published, the alert exists only there (E2);
 - `new_behavior_observation` is **individual** (E1): it has the person and the conversation, and is read only through
   the individual query;
 - `new_behavior` (the new behavior) and `new_behavior_variation` (its variations) are what the enablement team reads,
@@ -45,12 +45,13 @@ What people already do with AI that the catalog does not map yet. In this order,
   orchestrator decision). It carries only the month;
 - the ids are HMAC with the salt and a label of their own: without the salt, the id cannot be traced back to the
   conversation (E2);
-- the round folder (`<restrito>/descoberta/rodadas/<dia>/`), with the masked text in the requests, is removed at
+- the round folder (`<restricted>/discovery/runs/<day>/`), with the masked text in the requests, is removed at
   consolidation.
 
 **Manual and automatic mode:** the same files. `prepare_observer`, `prepare_skeptic`,
-`prepare_classifier` and `prepare_merge` write the requests and the lists `pedidos-<etapa>.txt` (the format of
-`dossies.txt`); the orchestrator session writes the answers to `respostas/<etapa>/<chave>.json`, or
+`prepare_classifier` and `prepare_merge` write the requests and the lists `pedidos-<stage>.txt` (the format of
+`dossies.txt`), with the requests in `requests/<stage>/`; the orchestrator session writes the answers to
+`responses/<stage>/<key>.json`, or
 `answer_with_model` writes them through `model.judge_dossiers`. The summary has counts only.
 """
 
@@ -71,6 +72,7 @@ import catalog as catalog_mod
 import contract
 import mask
 import model as model_mod
+import restricted_layout as layout
 
 STATE_SCHEMA = "discovery-state/1"
 QUEUE_SCHEMA = "discovery-queue/1"
@@ -1733,7 +1735,7 @@ def behavior_draft(state: dict, new_behavior_id: str) -> str:
 
 
 def write_draft(restricted: Path, state: dict, new_behavior_id: str) -> Path:
-    destination = Path(restricted) / "descoberta" / "candidatos" / new_behavior_id / "BEHAVIOR.md"
+    destination = Path(restricted) / layout.DISCOVERY / layout.CANDIDATES / new_behavior_id / "BEHAVIOR.md"
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(behavior_draft(state, new_behavior_id).encode("utf-8"))
     return destination
@@ -1743,7 +1745,7 @@ def tidy_drafts(restricted: Path, state: dict) -> dict:
     """I2: after recounting, deletes the draft folder of a group that left the state and rewrites a draft that
     changed (that of a promoted group that lost a variant through the erase, for example). Only touches drafts that
     already exist."""
-    base = Path(restricted) / "descoberta" / "candidatos"
+    base = Path(restricted) / layout.DISCOVERY / layout.CANDIDATES
     tally = {"drafts_deleted": 0, "drafts_rewritten": 0}
     for folder in (sorted(p for p in base.iterdir() if p.is_dir()) if base.is_dir() else ()):
         g = state["new_behaviors"].get(folder.name)
@@ -1761,15 +1763,15 @@ def tidy_drafts(restricted: Path, state: dict) -> dict:
 # ------------------------------------------------------------------------------------------------ the round
 
 def run_dir(restricted: Path, as_of: str) -> Path:
-    return Path(restricted) / "descoberta" / "rodadas" / as_of[:10]
+    return Path(restricted) / layout.DISCOVERY / layout.RUNS / as_of[:10]
 
 
 def state_file(restricted: Path) -> Path:
-    return Path(restricted) / "descoberta" / "estado.json"
+    return Path(restricted) / layout.DISCOVERY / "estado.json"
 
 
 def _write_request(run: Path, stage: str, key: str, text: str) -> str:
-    path = run / "pedidos" / stage / f"{key}.md"
+    path = run / layout.REQUESTS / stage / f"{key}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(text.encode("utf-8"))
     return str(path)
@@ -1780,12 +1782,12 @@ def _write_list(run: Path, stage: str, paths: list[str]) -> None:
 
 
 def _answer(run: Path, stage: str, key: str) -> str | None:
-    path = run / "respostas" / stage / f"{key}.json"
+    path = run / layout.RESPONSES / stage / f"{key}.json"
     return path.read_bytes().decode("utf-8") if path.is_file() else None
 
 
 def write_answer(run: Path, stage: str, key: str, text: str) -> None:
-    path = Path(run) / "respostas" / stage / f"{key}.json"
+    path = Path(run) / layout.RESPONSES / stage / f"{key}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(text.encode("utf-8"))
 
@@ -1939,7 +1941,7 @@ def ask_again(run: Path, stage: str, catalog_names=()) -> int:
             continue
         path.write_bytes((path.read_bytes().decode("utf-8") + "\n\n" + model_mod.SECOND_ROUND_NOTE
                              + "\n- " + LONG_REASON_ERROR).encode("utf-8"))
-        (run / "respostas" / stage / f"{key}.json").unlink()
+        (run / layout.RESPONSES / stage / f"{key}.json").unlink()
         _mark_asked_again(run, stage, key)
         n += 1
     return n
@@ -2005,7 +2007,7 @@ def answer_with_model(run: Path, stage: str, model, budget: int | None, catalog_
     usage: dict[str, dict] = {}
 
     def answered(path) -> bool:
-        return (run / "respostas" / stage / f"{Path(path).stem}.json").is_file()
+        return (run / layout.RESPONSES / stage / f"{Path(path).stem}.json").is_file()
     pending = []
     for _, path in requests:
         if answered(path):
@@ -2166,7 +2168,7 @@ def remove_people(restricted: Path, person_ids) -> int:
     many rounds were removed and counts them in the state, for the summary of the next consolidation (I4). The
     occurrences leave through `ERASABLE`; the next publication recounts and tidies the drafts (I2)."""
     excluded, n = set(person_ids), 0
-    base = Path(restricted) / "descoberta" / "rodadas"
+    base = Path(restricted) / layout.DISCOVERY / layout.RUNS
     for run in (sorted(base.iterdir()) if base.is_dir() else ()):
         a = run / "amostra.json"
         if any(x["person_id"] in excluded for x in (_read_json(a) if a.is_file() else [])):

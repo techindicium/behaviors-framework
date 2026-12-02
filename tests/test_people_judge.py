@@ -792,7 +792,7 @@ class Select(unittest.TestCase):
                               k.get("from_", []))
 
     def written(self) -> list[Path]:
-        return sorted((self.out / "conversas").glob("*.jsonl"))
+        return sorted((self.out / "conversations").glob("*.jsonl"))
 
     def test_is_interactive(self):
         p = self.root / "projeto-a"

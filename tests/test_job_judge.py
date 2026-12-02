@@ -109,7 +109,7 @@ class JudgeInTheJob(Base):
         self.assertEqual(len(self.judged()), 5)
 
     def marks(self) -> list:
-        return sorted((self.restricted / "julgamentos").rglob(model_judge.UNFINISHED_MARK))
+        return sorted((self.restricted / "judgments").rglob(model_judge.UNFINISHED_MARK))
 
     def test_mark_only_holds_with_the_same_pair_of_versions(self):
         """A refused conversation is marked with the pair of versions; with the same versions, it does not go back to
@@ -158,7 +158,7 @@ class JudgeInTheJob(Base):
             r = self.run_five({"model": API}, model=model_mod.Model(t, ENV_VAR))
         self.assertEqual(r["failures"], {"judge": "ModelMissingCredential"})
         self.assertEqual((t.calls, self.judged()), (0, []))
-        self.assertFalse(list((self.restricted / "julgamentos").rglob("*.json")), "no P is left over")
+        self.assertFalse(list((self.restricted / "judgments").rglob("*.json")), "no P is left over")
 
     def test_conversation_missing_what_conversation_2_needs_is_left_out_without_a_call(self):
         t = Transport()
@@ -168,7 +168,7 @@ class JudgeInTheJob(Base):
 
     def test_conversation_becomes_conversation_2_with_the_mask_and_the_source(self):
         self.run_five()
-        file = sorted((self.restricted / "conversas").glob("*/*/*.jsonl"))[0]
+        file = sorted((self.restricted / "conversations").glob("*/*/*.jsonl"))[0]
         import contract
         c = model_judge.to_conversation_2(contract.read_jsonl(file), file.parent.name)
         self.assertEqual(contract.validate_conversation(c), [])
@@ -258,7 +258,7 @@ class DiscoveryByConfiguration(DiscoveryBase):
                 self.assertEqual(request["output_config"]["format"],
                                  {"type": "json_schema", "schema": d.stage_schema(stage_of_kind[kind])})
                 self.assertNotIn("system", request)  # the instruction goes in the request; no empty block
-        total = json.loads((self.restricted / "custo" / "2026-11.json").read_bytes())
+        total = json.loads((self.restricted / "cost" / "2026-11.json").read_bytes())
         discovery = total["usage"][f"discovery|{MODEL}"]
         n = sum(1 for t, _, _ in seen if t in stage_of_kind)
         self.assertEqual((discovery["input_tokens"], discovery["output_tokens"]), (1000 * n, 100 * n))

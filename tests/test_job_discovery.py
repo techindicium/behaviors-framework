@@ -56,7 +56,7 @@ class Base(unittest.TestCase):
     def store(self, seed, pid, evs, day=DAY) -> str:
         """A masked conversation in the restricted storage, where collection keeps it for the judge."""
         cid = td.hex_digest(f"conversa-{seed}")
-        folder = self.restricted / "conversas" / day / pid
+        folder = self.restricted / "conversations" / day / pid
         folder.mkdir(parents=True, exist_ok=True)
         header = {"schema": "conversation/2", "type": "header", "person_id": pid,
                   "mask": {"version": "4", "applied": True, "types": [], "counts": {}}}
@@ -88,7 +88,7 @@ class TurnInTheSample(Base):
     the judge would change the table."""
 
     def seen(self) -> list[str]:
-        return sorted((self.restricted / "descoberta" / job.DISCOVERY_SEEN).read_bytes().decode("utf-8").split())
+        return sorted((self.restricted / "discovery" / job.DISCOVERY_SEEN).read_bytes().decode("utf-8").split())
 
     def test_conversation_not_yet_judged_comes_back_after_it_is_judged(self):
         self.judged.clear()  # day 1: none judged; only the signal one enters, and only it is marked seen
@@ -114,7 +114,7 @@ class TurnInTheSample(Base):
 
     def test_legacy_per_day_mark_becomes_a_list(self):
         """What the legacy mark covered is marked seen, and the mark is removed."""
-        base = self.restricted / "descoberta"
+        base = self.restricted / "discovery"
         base.mkdir(parents=True)
         (base / job.LEGACY_DISCOVERY_MARK).write_bytes(DAY.encode("utf-8"))
         self.assertEqual(self.run_job()["discovery"], {"step": "no_new_conversation"})
@@ -227,7 +227,7 @@ class Manual(Base):
         self.assertEqual(r["discovery"]["sample"], {"collected": 5, "sampled": 5, "by_draw": 4,
                                                     "by_signal": 1})
         self.assertEqual((r["discovery"]["step"], r["discovery"]["pending_requests"]), ("waiting observer", 5))
-        seen = (self.restricted / "descoberta" / job.DISCOVERY_SEEN).read_bytes().decode("utf-8").split()
+        seen = (self.restricted / "discovery" / job.DISCOVERY_SEEN).read_bytes().decode("utf-8").split()
         self.assertEqual(sorted(seen), sorted(self.conversations))
         steps = []
         for stage in d.STAGES:
@@ -263,7 +263,7 @@ class Manual(Base):
         def answer_long():
             for line in listing:
                 key = Path(line.split("\t")[1]).stem
-                if not (self.run_folder() / "respostas" / "classifier" / f"{key}.json").is_file():
+                if not (self.run_folder() / "responses" / "classifier" / f"{key}.json").is_file():
                     d.write_answer(self.run_folder(), "classifier", key, long)
         answer_long()
         r = self.run_job()
@@ -308,7 +308,7 @@ class Manual(Base):
                 r = job.apply_retention(self.restricted, AS_OF, {"conversations_days": 30, "queries_days": 7})
                 self.assertEqual(r["discovery_runs"], 1)
                 self.assertFalse(self.run_folder().exists())
-                (self.restricted / "descoberta" / job.DISCOVERY_SEEN).unlink()  # the next loop reopens it
+                (self.restricted / "discovery" / job.DISCOVERY_SEEN).unlink()  # the next loop reopens it
 
     def test_with_the_roster_closed_the_old_run_leaves_through_retention(self):
         """The discovery does not run with an unreadable roster, and the expired run is removed anyway."""
@@ -327,7 +327,7 @@ class Manual(Base):
     def test_run_opened_late_expires_with_its_oldest_conversation(self):
         """A run's masked text does not outlive its source conversation. A run opened on 11/25 over conversations
         collected on 11/01 expires with them (30 days), not 30 days after it opened."""
-        (self.restricted / "conversas" / DAY).rename(self.restricted / "conversas" / "2026-11-01")
+        (self.restricted / "conversations" / DAY).rename(self.restricted / "conversations" / "2026-11-01")
         opened = d.run_dir(self.restricted, "2026-11-25T09:00:00Z")
         self.assertEqual(self.run_job(loaded_at="2026-11-25T09:00:00Z")["discovery"]["step"],
                          "waiting observer")
@@ -344,7 +344,7 @@ class Manual(Base):
         r = job.run(self.destination(), as_of=AS_OF, salt=SALT, restricted=None, loaded_at=NOW,
                     roster=Roster(*(person(p) for p in PEOPLE)))
         self.assertNotIn("discovery", r)
-        self.assertFalse((self.restricted / "descoberta").exists())
+        self.assertFalse((self.restricted / "discovery").exists())
 
 
 class Automatic(Base):
@@ -368,7 +368,7 @@ class Automatic(Base):
             r = self.run_job(model=model.Model(transport))
         self.assertEqual(r["discovery"]["step"], "consolidated")
         self.assertNotIn("credencial-de-teste", json.dumps(r))
-        total = json.loads((self.restricted / "custo" / "2026-11.json").read_bytes())
+        total = json.loads((self.restricted / "cost" / "2026-11.json").read_bytes())
         self.assertEqual(list(total["usage"]), ["discovery|modelo-ficticio"])
         self.assertGreater(total["usage"]["discovery|modelo-ficticio"]["input_tokens"], 0)
         self.assertEqual(r["cost"]["accumulated_in"], "2026-11-01")

@@ -26,7 +26,7 @@
 #   aggregate_window_days (90 by default) ending on the last day of the month, with min_group_size (3 by default) as
 #   the minimum group. Both are deployment variables; empty leaves the job default.
 # - Discovery (discovery.py and the prompts in agents/, uploaded with the module): with restricted storage and a
-#   roster, each run moves the open discovery round (in <restricted>/descoberta/) as far as it can, or opens one with
+#   roster, each run moves the open discovery round (in <restricted>/discovery/) as far as it can, or opens one with
 #   the conversations that arrived since the last sample. With no model on in the job, it is the manual mode: the
 #   session writes the answers between one load and the next. Three more tables: new_behavior and
 #   new_behavior_variation (D122: the description and the count of each variation, with suppression on write and the

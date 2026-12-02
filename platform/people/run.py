@@ -3,7 +3,7 @@
 `select` picks, programmatically, the Code sessions of the given folders, and only the interactive ones (those from
 `claude -p` belong to a simulated person and stay out, counted). For each one, in this order: extracts
 (the meter's extractor, in strict mode), converts to `conversation/2`, masks (with the names from the local list) and
-checks (the whole local list). Only then does it save, in `<output>/conversas/<conversation_id>.jsonl`, and only the
+checks (the whole local list). Only then does it save, in `<output>/conversations/<conversation_id>.jsonl`, and only the
 masked version.
 
 Privacy (D85; 7a review, P1 and P2):
@@ -43,6 +43,7 @@ import mask  # noqa: E402
 import people_meter as mp  # noqa: E402
 import model_judge as mj  # noqa: E402
 import report  # noqa: E402
+import restricted_layout as layout  # noqa: E402
 
 INTERACTIVE = "cli"
 
@@ -181,7 +182,7 @@ def select(root: Path | None, output: Path, forbidden: dict, salt: bytes, exclud
         conversation, reason, session = prepare_one(file_path, forbidden, numbers, stops)
         count[reason] += 1
         if conversation is not None:
-            contract.write_jsonl(conversation, output / "conversas" / f"{contract.conversation_id(session, salt)}.jsonl")
+            contract.write_jsonl(conversation, output / layout.CONVERSATIONS / f"{contract.conversation_id(session, salt)}.jsonl")
     return count
 
 
@@ -192,7 +193,7 @@ ID_SUFFIX = re.compile(r"-[tfn][12]\b")  # the end of the case id, which states 
 
 
 def neutral_answer_key(conversations: Path, salt: bytes, map_file: Path) -> int:
-    """D1 of 7a: copies the 60 conversations from `people-v1` to `conversas/`, each with a neutral name (the first 12
+    """D1 of 7a: copies the 60 conversations from `people-v1` to `conversations/`, each with a neutral name (the first 12
     hex digits of the HMAC of the case id with the run salt), also in the header `claude_session`. The map
     {name: case}, which only the score reads, goes to the map file, outside git. Refuses a copy that still carries the case id."""
     if report.inside_git(map_file):

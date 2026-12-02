@@ -215,6 +215,26 @@ class PlatformEntryPoint(unittest.TestCase):
         self.assertEqual(r["failure"], "load: DestinationError: prepare: the columns of behavior_catalog: the "
                                      "platform refused (RuntimeError)")
 
+    def test_restricted_folder_under_an_earlier_name_shows_the_fixed_message(self):
+        from adapters import databricks_job
+        import restricted_layout as layout
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        (folder / "descoberta").mkdir()
+
+        class Untouched:
+            def sql(self, text, params=None):
+                raise AssertionError("the platform was called before the restricted storage check")
+
+            def temp_view(self, *a):
+                raise AssertionError("the platform was called before the restricted storage check")
+
+        a = databricks_job.parse_args(["--catalog", "c", "--schema", "s", "--synthetic", "1:1", "--as-of", AS_OF,
+                                       "--restricted", str(folder)])
+        r = databricks_job.run(a, Untouched())
+        self.assertEqual(r["failure"], "load: LayoutError: " + layout.MESSAGE + "descoberta -> discovery.")
+        self.assertEqual([p.name for p in folder.iterdir()], ["descoberta"])
+
     def test_free_text_only_no(self):
         from adapters import databricks_job
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

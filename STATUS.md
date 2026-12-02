@@ -31,7 +31,7 @@ For whoever arrives now: what the framework does today, the decisions that hold,
 - **The 10 behaviors are all `calibrating`.** A behavior in calibration decides nothing: it does not count in the portrait or in the dashboards. It becomes `measured` only when the meter passes the catalog threshold against the answer key; while the answer key is `not_validated`, that `measured` is provisional and carries the mark.
 - **The answer key** `people-v1` is constructed and not validated.
 - **The catalog version** is `209e84b627d6` (before it, `a8baab9c77be`). A change to the catalog notes here the version before and the version after (the `build-behavior` skill says when).
-- **A storage written by the earlier job** (the test Installation's) does not load until the admin drops `behavior_catalog` and `company_behavior_practice` (changed columns) and `person_level`, `company_level` and `company_training_focus` (no longer written); the job stops and names each one (`installation/GUIDE.md`, §2).
+- **A storage written by the earlier job** (the test Installation's) does not load until the admin drops `behavior_catalog` and `company_behavior_practice` (changed columns) and `person_level`, `company_level` and `company_training_focus` (no longer written); the job stops and names each one (`installation/GUIDE.md`, §2). Its restricted storage does not load either until the admin renames the folders the job names (`restricted_layout.py`; `installation/GUIDE.md`, §3).
 - **Not yet proven with real data:** the telemetry of a real Installation, the first `api` call to the model, the live connection of the c1 dashboard to the data assistant and the SQL dialect on the platform.
 - **Thresholds chosen without a decision:** the dashboard's (50%, 60%, 8 points), 2 excerpts per person, 5 people to show excerpts (and their fixed 90-day window), `month_freeze_days`.
 - **Still in Portuguese:** the semantic layer descriptions (the `en` side is mostly empty), `meter/FORMAT.md`, the help and error messages of the command lines, the comments of the deployment example and some keys of the judge's dossier and of the dashboard data.
@@ -44,7 +44,6 @@ For whoever arrives now: what the framework does today, the decisions that hold,
 
 ## What comes next
 
-1. The folders of the restricted storage (`conversas/`, `julgamentos/`, `respostas/`, `consultas/`, `descoberta/`) get English names.
-2. What was learned from the Command Centre comes into the framework.
-3. A telemetry guide: how to turn on, for each AI tool, the telemetry with the text that the framework reads.
-4. The first setup with real telemetry, at a test Installation, with the product owner.
+1. What was learned from the Command Centre comes into the framework.
+2. A telemetry guide: how to turn on, for each AI tool, the telemetry with the text that the framework reads.
+3. The first setup with real telemetry, at a test Installation, with the product owner.
