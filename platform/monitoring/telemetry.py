@@ -50,6 +50,9 @@ ATTRIBUTES = {
     "parent_agent": ("parent_agent_id", "parent_agent.id"),
     "agent_type": ("agent_type",),
     "service": ("service.name",),
+    # person-side text the adapter takes as not typed by the person (an instruction file, a reminder the client added):
+    # the adapter sends it without the text and with this mark; it is counted (`text_not_from_person`), never shown
+    "not_person": ("not_person_text",),
     # usage (D106, `usage.py`): the attributes of the `api_request` event. The cache write comes as a single
     # number; the two marked (?) are the split into 5 minutes and 1 hour, which the documentation read does not have:
     # without them, everything goes to 5 minutes, with the `cache_not_split` mark
@@ -85,7 +88,7 @@ MISSING_SUBAGENT = ("no_subagents", "ambiguous_subagents", "subagents_without_re
                     "subagent_without_request_or_return", "agent_without_parent")  # lower to N2
 MISSING_COUNT_ONLY = ("truncated_message", "no_tool_input", "unreadable_input", "no_tool_return",
                       "generic_name", "truncated_content", "subagent_input", "records_without_session",
-                      "records_from_other_session", "unknown_surface")
+                      "records_from_other_session", "unknown_surface", "text_not_from_person")
 MISSING_CODES = MISSING_MESSAGE + MISSING_SUBAGENT + MISSING_COUNT_ONLY
 # Outside the FORMATO, only for this front: a window with no record at all. It does not go into a `conversation/1` (a
 # conversation without events is not `conversation/1`, and `to_jsonl` refuses); it only appears in the fetch result.
@@ -295,6 +298,9 @@ def build(records: list, session: str, start, end, surface, adapter: str, vocab)
         truncated = _is_truncated(a)
         if truncated and name not in ("user_prompt", "assistant_response"):
             count("truncated")
+        if name == "user_prompt" and to_bool(get_attr(a, "not_person")):
+            count("not_person")  # not the person's words: never an event, whatever text it carries
+            continue
         if name == "user_prompt":
             text, red = _content(get_attr(a, "person_text"))
             if aid:  # the conductor's request to the subagent: `notification`, never the person's words (FORMATO, 0f08615)
@@ -574,4 +580,7 @@ def _missing(used, counts, subagents, requests, surf, vocab) -> list:
         f"{counts.get('other_session', 0)} records from another session, left out")
     add("unknown_surface", int(surf not in vocab.surfaces), None,
         "neither the request nor the records state the surface")
+    add("text_not_from_person", counts.get("not_person", 0), None,
+        f"{counts.get('not_person', 0)} pieces of person-side text the adapter takes as not typed by the person (an "
+        "instruction file, a reminder or context the client added), left out")
     return f

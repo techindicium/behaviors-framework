@@ -96,6 +96,7 @@ comes out of a conversation reader.
 | `records_without_session` | records without the session id, left out | counts only |
 | `records_from_other_session` | records from another session, left out | counts only |
 | `unknown_surface` | neither the request nor the records state the surface | counts only |
+| `text_not_from_person` | person-side text the reader takes as not typed by the person (an instruction file, a reminder or context the client added), left out: it never becomes the person's message | counts only |
 
 **Redaction mark** (the same in the extractor and in the monitoring module). It counts as hidden content **only when
 it is the whole text**, without the surrounding spaces, in any case. The forms:

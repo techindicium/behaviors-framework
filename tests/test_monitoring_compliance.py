@@ -411,11 +411,14 @@ class Transcript(unittest.TestCase):
         ]
         a, _, _ = adapter(chat_routes(messages))
         records = a.fetch_records(CHAT_ID, None, None, None)
-        words = [(r["event"], r["attributes"].get("prompt") or r["attributes"].get("response")) for r in records
-                 if r["event"] != "tool_result"]
+        typed = [r for r in records if r["event"] != "tool_result" and "not_person_text" not in r["attributes"]]
+        words = [(r["event"], r["attributes"].get("prompt") or r["attributes"].get("response")) for r in typed]
         self.assertEqual(words, [("user_prompt", "O que diz o anexo?"), ("assistant_response", None),
                                  ("assistant_response", "O prazo é sexta.")])
-        self.assertNotIn("prompt_truncated", records[0]["attributes"])  # the cut stand-in does not count as a cut text
+        self.assertNotIn("prompt_truncated", typed[0]["attributes"])  # the cut stand-in does not count as a cut text
+        marks = [r for r in records if "not_person_text" in r["attributes"]]
+        self.assertEqual([r["ref"] for r in marks], ["m1#0-1", "m3#1-1"])  # the added context; the reminder
+        self.assertTrue(all(set(r["attributes"]) == {"session.id", "service.name", "not_person_text"} for r in marks))
 
     def test_the_api_order_is_kept_when_times_invert(self):
         routes = base_routes()
@@ -564,6 +567,176 @@ class Transcript(unittest.TestCase):
         a, _, _ = adapter(chat_routes(messages))
         [r] = a.fetch_records(CHAT_ID, None, None, None)
         self.assertEqual((r["attributes"]["tool_name"], r["attributes"].get("tool_input")), ("Grep", None))
+
+
+REMINDER_EN = ("<system-reminder>\nContents of /repo/CLAUDE.md (project instructions):\n# Rules\nAlways answer in "
+               "English.\n</system-reminder>")
+REMINDER_PT = ("<system-reminder>\nConteúdo de /repo/CLAUDE.md (instruções do projeto):\n# Regras\nResponda sempre em "
+               "português.\n</system-reminder>")
+
+
+def local_routes(messages: list) -> dict:
+    routes = base_routes()
+    routes[(f"{P}/apps/sessions/local/{LOCAL_ID}/messages", None)] = ok({
+        "session": {"id": LOCAL_ID, "product_surface": "claude_code", "user": {"id": ANA_ID, "email_address": None}},
+        "data": messages, "next_page": None})
+    return routes
+
+
+@mock.patch.dict(os.environ, {VAR: KEY})
+class NotThePersonsWords(unittest.TestCase):
+    """Person-side text the person did not type never reaches the judge as their words; it is counted."""
+
+    def fetch(self, messages: list) -> dict:
+        a, _, _ = adapter(local_routes(messages))
+        return fetch_conversation(a, LOCAL_ID, START, END, profile=CLAUDE)
+
+    def answer(self, minute: int) -> dict:
+        return {"id": f"a{minute}", "role": "assistant", "created_at": at(minute), "provenance": None,
+                "content": [text("Feito.")]}
+
+    def test_a_wrapped_instruction_file_before_the_typed_prompt(self):
+        for reminder, typed in ((REMINDER_EN, "Fix the failing test."), (REMINDER_PT, "Corrija o teste que falha.")):
+            with self.subTest(typed=typed):
+                for content in ([text(reminder), text(typed)], [text(f"{reminder}\n{typed}")],
+                                [text(f"{typed}\n\n{reminder}")]):
+                    r = self.fetch([{"id": "u1", "role": "user", "created_at": at(11), "provenance": None,
+                                     "content": content}, self.answer(12)])
+                    persons = [e["text"] for e in r["events"] if e["type"] == "person_message"]
+                    self.assertEqual(persons, [typed])
+                    self.assertNotIn("CLAUDE.md", json.dumps(r["events"], ensure_ascii=False))
+                    missing = {m["code"]: m["count"] for m in r["missing"]}
+                    self.assertEqual(missing.get("text_not_from_person"), 1)
+                    self.assertEqual(r["level"], "N3")  # it only counts
+
+    def test_a_message_that_is_only_client_wrappers_is_not_a_person_message(self):
+        r = self.fetch([{"id": "u1", "role": "user", "created_at": at(11), "provenance": None,
+                         "content": [text("Gere o relatório.")]}, self.answer(12),
+                        {"id": "u3", "role": "user", "created_at": at(15), "provenance": None,
+                         "content": [text(REMINDER_EN), text(REMINDER_PT)]}, self.answer(16)])
+        self.assertEqual([e["text"] for e in r["events"] if e["type"] == "person_message"], ["Gere o relatório."])
+        missing = {m["code"]: m["count"] for m in r["missing"]}
+        self.assertEqual(missing.get("text_not_from_person"), 2)
+        self.assertNotIn("person_messages_without_text", missing)  # not the person's: never counted as their message
+        self.assertEqual(r["level"], "N3")
+
+    def test_the_command_the_person_typed_stays_theirs(self):
+        """The command and its arguments are the person's act; only the client's "is running" note goes."""
+        for args in ("check the auth module please", "do mês"):
+            with self.subTest(args=args):
+                typed = f"<command-name>/relatorio</command-name>\n<command-args>{args}</command-args>"
+                r = self.fetch([{"id": "u1", "role": "user", "created_at": at(11), "provenance": None,
+                                 "content": [text(f"<command-message>relatorio is running…</command-message>\n{typed}")]},
+                                self.answer(12),
+                                {"id": "u2", "role": "user", "created_at": at(13), "provenance": None,
+                                 "content": [text("<bash-input>git status</bash-input>")]}, self.answer(14)])
+                self.assertEqual([e["text"] for e in r["events"] if e["type"] == "person_message"],
+                                 [typed, "<bash-input>git status</bash-input>"])
+                self.assertEqual({m["code"]: m["count"] for m in r["missing"]}.get("text_not_from_person"), 1)
+
+    def test_documents_and_examples_the_person_tags_stay_theirs(self):
+        for typed in ("Summarize this for the board.\n<document>Q3 revenue grew</document>",
+                      '<div class="x">hello</div> why does this not center?', "Traduza: <p>Olá</p>"):
+            with self.subTest(typed=typed):
+                r = self.fetch([{"id": "u1", "role": "user", "created_at": at(11), "provenance": None,
+                                 "content": [text(typed)]}, self.answer(12)])
+                self.assertEqual([e["text"] for e in r["events"] if e["type"] == "person_message"], [typed])
+                self.assertNotIn("text_not_from_person", {m["code"] for m in r["missing"]})
+
+    def test_wrappers_are_not_read_in_a_chat(self):
+        a, _, _ = adapter(chat_routes([{"id": "m1", "role": "user", "created_at": at(1), "content": [text(REMINDER_EN)]},
+                                       {"id": "m2", "role": "assistant", "created_at": at(2),
+                                        "content": [text("Ok.")]}]))
+        r = fetch_conversation(a, CHAT_ID, START, END, profile=CLAUDE)
+        self.assertEqual([e["text"] for e in r["events"] if e["type"] == "person_message"], [REMINDER_EN])
+
+    def test_another_users_message_in_a_remote_session(self):
+        routes = base_routes()
+        routes[f"{P}/apps/sessions/remote/{REMOTE_ID}/messages"] = ok({
+            "session": {"id": REMOTE_ID, "product_surface": "cowork_remote", "user": {"id": ANA_ID}},
+            "data": [{"id": "r1", "role": "user", "created_at": at(31), "content": [text("Monte a planilha.")],
+                      "sent_by_user_id": ANA_ID},
+                     {"id": "r2", "role": "user", "created_at": at(32), "content": [text("Inclua março.")],
+                      "sent_by_user_id": BIA_ID},
+                     {"id": "r3", "role": "user", "created_at": at(33), "content": [text("E abril.")],
+                      "sent_by_user_id": None},
+                     {"id": "r4", "role": "assistant", "created_at": at(34), "content": [text("Pronto.")]}],
+            "next_page": None})
+        a, _, _ = adapter(routes)
+        r = fetch_conversation(a, REMOTE_ID, START, END, profile=CLAUDE)
+        self.assertEqual([e["text"] for e in r["events"] if e["type"] == "person_message"],
+                         ["Monte a planilha.", "E abril."])
+        self.assertEqual({m["code"]: m["count"] for m in r["missing"]}.get("text_not_from_person"), 1)
+
+    def test_a_wrapper_cut_by_the_api_takes_the_block(self):
+        r = self.fetch([{"id": "u1", "role": "user", "created_at": at(11), "provenance": None,
+                         "content": [text("<system-reminder>\nContents of /repo/CLAUDE.md…[truncated", truncated=True),
+                                     text("Typed after.")]}, self.answer(12)])
+        self.assertEqual([e["text"] for e in r["events"] if e["type"] == "person_message"], ["Typed after."])
+        self.assertNotIn("CLAUDE.md", json.dumps(r["events"]))
+
+    def test_a_stand_in_left_after_a_wrapper_is_not_the_persons(self):
+        r = self.fetch([{"id": "u1", "role": "user", "created_at": at(11), "provenance": None,
+                         "content": [text(f"{REMINDER_EN}\n[image content not shown]"), text("Veja a imagem.")]},
+                        self.answer(12)])
+        self.assertEqual([e["text"] for e in r["events"] if e["type"] == "person_message"], ["Veja a imagem."])
+
+    def test_pasted_markup_is_read_in_linear_time(self):
+        from monitoring.adapters.compliance_api import client_markup
+        pasted = "<row>a</row>" * 20000
+        self.assertEqual(client_markup(pasted), (pasted, 0))  # not a wrapper: untouched
+        many = "<system-reminder>r</system-reminder>" * 2000 + "typed"
+        kept, taken = client_markup(many)  # at most MAX_WRAPPERS per edge, the rest stays
+        self.assertEqual(taken, 8)
+        self.assertTrue(kept.endswith("typed"))
+
+    def test_text_beside_a_tool_result_is_not_the_persons(self):
+        r = self.fetch([{"id": "u1", "role": "user", "created_at": at(11), "provenance": None,
+                         "content": [text("Leia o arquivo.")]},
+                        {"id": "a1", "role": "assistant", "created_at": at(12), "provenance": None,
+                         "content": [tool_use("tu1", "Read", {"file_path": "a.txt"})]},
+                        {"id": "u2", "role": "user", "created_at": at(13), "provenance": None,
+                         "content": [tool_result("tu1", "Read", "linha"),
+                                     text("Base directory for this skill: /skills/x\n# Skill body")]},
+                        self.answer(14)])
+        self.assertEqual([e["text"] for e in r["events"] if e["type"] == "person_message"], ["Leia o arquivo."])
+        self.assertEqual({m["code"]: m["count"] for m in r["missing"]}.get("text_not_from_person"), 1)
+
+    def test_text_between_tags_and_tags_inside_a_sentence_stay(self):
+        typed = "Why does <b>bold</b> not render? E por que <i> sozinho quebra?"
+        r = self.fetch([{"id": "u1", "role": "user", "created_at": at(11), "provenance": None,
+                         "content": [text(typed)]}, self.answer(12)])
+        self.assertEqual([e["text"] for e in r["events"] if e["type"] == "person_message"], [typed])
+        self.assertNotIn("text_not_from_person", {m["code"] for m in r["missing"]})
+
+    def test_unbalanced_or_nested_markup(self):
+        from monitoring.adapters.compliance_api import client_markup
+        r, c = "system-reminder", "local-command-stdout"
+        self.assertEqual(client_markup(f"<{r}>open only, no close"), ("", 1))  # cut by the API: all the client's
+        self.assertEqual(client_markup(f"<{r}><{r}>in</{r}> out</{r}>\nTexto digitado"), ("Texto digitado", 1))
+        self.assertEqual(client_markup(f"Texto <{r}>meio</{r}> fim"), (f"Texto <{r}>meio</{r}> fim", 0))
+        self.assertEqual(client_markup(f"<{r}>1</{r}><{c}>2</{c}> typed <{r}>3</{r}>"), ("typed", 3))
+        self.assertEqual(client_markup(f"<{r}>1</{r}> <{r}>2</{r}>"), ("", 2))
+        self.assertEqual(client_markup(f'<{r} kind="x">1</{r}>Digitado'), ("Digitado", 1))
+        self.assertEqual(client_markup(f"Digitado</{r}>"), (f"Digitado</{r}>", 0))  # a close with no open stays
+
+    def test_the_assistants_markup_is_its_own(self):
+        r = self.fetch([{"id": "u1", "role": "user", "created_at": at(11), "provenance": None,
+                         "content": [text("Mostre um exemplo.")]},
+                        {"id": "a1", "role": "assistant", "created_at": at(12), "provenance": None,
+                         "content": [text("<example>x</example>")]}])
+        self.assertEqual([e["text"] for e in r["events"] if e["type"] == "assistant_message"], ["<example>x</example>"])
+
+    def test_the_core_never_shows_marked_text(self):
+        """A mark that still carries text (another adapter, say) does not become the person's words."""
+        a, _, _ = adapter(local_routes([{"id": "u1", "role": "user", "created_at": at(11), "provenance": None,
+                                         "content": [text("Typed.")]}, self.answer(12)]))
+        records = a.fetch_records(LOCAL_ID, None, None, None)
+        records.append({**records[0], "ref": "extra", "sequence": 99,
+                        "attributes": {**records[0]["attributes"], "prompt": "injected", "not_person_text": True}})
+        with mock.patch.object(a, "fetch_records", return_value=records):
+            r = fetch_conversation(a, LOCAL_ID, START, END, profile=CLAUDE)
+        self.assertNotIn("injected", json.dumps(r["events"]))
 
 
 class Configuration(unittest.TestCase):

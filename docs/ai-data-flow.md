@@ -18,6 +18,13 @@ load job calls **no model at all**.
   collected conversations also include the assistant's chats (surface `chat`) and the tool results the API returns,
   cut by the API when long; they pass through the same mask and the same judge input as any other
   (`platform/monitoring/adapters/compliance_api.py`).
+- With the `compliance_api` adapter, some text on the person's side that the person did not type is kept from the
+  judge: context the client added, a message another user sent in a shared remote session, text beside a tool's
+  result (a skill's text comes that way; text the person typed in the same turn goes too), and the reminders the
+  client wraps in its own tags, which carry the instruction files. It is left out before the mask, and only its count
+  stays, in the conversation's `missing` (`text_not_from_person`). An instruction file or a skill's text that the
+  client sends untagged, in a message of its own, cannot be told apart, and still reaches the judge as the person's
+  (`platform/monitoring/adapters/compliance_api.py`, `platform/monitoring/telemetry.py`).
 - The judge refuses a conversation that was not masked: `people_judge.prepare` stops with an error when the
   conversation's header does not say the mask was applied (`platform/people/people_judge.py`).
 - The discovery only reads the masked conversations kept in the restricted storage

@@ -34,7 +34,8 @@ The configuration is `{"adapter": "generic", "params": {...}, "mapping": "<file>
   - it turns each stored message into records: the person's text into `user_prompt`, the answer into `assistant_response`, and each tool call with its result into one `tool_result`;
   - it retries a 429 and the passing server errors, waiting the `retry-after` or a doubling backoff through an injectable `sleep`, with the same page or cursor;
   - when the API cannot filter by person, it reads the window once per adapter object and keeps each person's own;
-  - it leaves out text nobody wrote in the conversation (context the client added, the API's stand-ins for images), and it keeps the API's order even when the times invert;
+  - person-side text the person did not type never becomes their words. The API marks none in the sessions (instruction files and skill content come as ordinary user text), so the adapter leaves out only: context the client added (`added_as_context`); in a remote session, a message `sent_by_user_id` another user; text beside a tool result (a choice: typed text in the same turn would go too); and, in the sessions, whole elements of a closed list of the client's own wrappers at the edge of a block (`CLIENT_WRAPPERS`, such as `<system-reminder>`, which carries the instruction files). Any other tag, and the command and arguments the person typed, stay the person's. Each piece goes out as a `not_person_text` mark, which the core counts as `text_not_from_person`. An instruction file or a skill body the client sends untagged, in a message of its own, still cannot be told apart;
+  - it leaves out the API's stand-ins for images and other content it does not carry, and it keeps the API's order even when the times invert;
   - its `kinds` parameter picks chats, local sessions and remote sessions. Remote sessions are off by default, because the API returns a chat's continued work there too, and with both the same work would count twice;
   - what the API does not give (tokens, subagents, thinking) simply does not come, and the core counts it.
 
@@ -78,7 +79,8 @@ From `../interface.py` (the module docstring, rules 1 to 8, and `check_record`) 
   - the answer in `response`. Text equal to `<REDACTED>` counts as missing;
   - the tool in `tool_name` (a `tool_result` without it is `MalformedResponse`), with its input in `tool_input`;
   - the session in `session.id`;
-  - the subagent in `agent_id`, `parent_agent_id` and `agent_type`.
+  - the subagent in `agent_id`, `parent_agent_id` and `agent_type`;
+  - `not_person_text` (true) on a `user_prompt` the source shows the person did not type: the core never turns it into the person's message, whatever text it carries, and counts it in `text_not_from_person` (it does not lower the level).
 
   A tool with other attribute names declares the renames in its profile (`telemetry.attributes`).
 - **The tool names come from the assistant profile, never from the adapter.** The core knows only concepts (`vocabulary.CONCEPTS`): `skill_use`, `subagent`, `question_to_person`, `external_tool`, `file_access`, `file_search` and `shell`. The profile's `telemetry` section (section 4) maps each of the assistant's tool names to a concept, and says which input fields carry the skill name, the subagent type and request, the widget questions and answers, the file, the command. A tool in no concept is an ordinary call. The adapter delivers the names as the tool wrote them; the events keep them (`tool`), so the judge reads the assistant's own names.
