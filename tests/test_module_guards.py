@@ -176,7 +176,7 @@ class ToolAgnosticism(unittest.TestCase):
             self.assertFalse(TOOL_NAMES.search(good), good)
         looked_at = {a for folder in WHERE_TO_LOOK for a in files_in(folder, SUFFIXES)}
         for target in ("platform/people/sources/telemetry.py", "platform/monitoring/interface.py",
-                       "dashboard/c1-behaviors.html", "dashboard/queries/individual/10_trechos_behavior.sql",
+                       "dashboard/c1-behaviors.html", "dashboard/queries/individual/10_behavior_excerpts.sql",
                        "meter/people_meter.py"):
             self.assertIn(ROOT / target, looked_at, target)
 

@@ -138,7 +138,7 @@ class Consolidate(unittest.TestCase):
                 "mode": "Acerto: vê a conta. Prova: o pedido logo depois do total.", "side": "good",
                 "risk_type": "none", "evidence": "me mostra a conta", "rationale": "Pediu a conta.",
                 "similar": []}
-        (round_dir / "candidatos.json").write_bytes(json.dumps([cand]).encode("utf-8"))
+        (round_dir / "candidates.json").write_bytes(json.dumps([cand]).encode("utf-8"))
         (round_dir / "responses" / "classifier" / "c-1.json").write_bytes(json.dumps(
             {"class": "new", "target": None, "reason": "Pedir a conta aberta; nada da lista cobre."}).encode("utf-8"))
         return round_dir

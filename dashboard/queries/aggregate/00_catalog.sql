@@ -1,8 +1,8 @@
--- query: 00_catalogo
--- visual: os nomes e as dimensões dos behaviors em todos os visuais
+-- query: 00_catalog
+-- visual: the names and dimensions of the behaviors in every visual
 -- access: aggregate
--- Uma linha por behavior em cada versão do catálogo. O painel usa o título da versão de cada célula, ou o de
--- qualquer versão quando a célula é de uma janela mista.
+-- One row per behavior in each catalog version. The dashboard uses the title of each cell's version, or that of
+-- any version when the cell is from a mixed window.
 SELECT k.behavior,
        k.catalog_version,
        k.title_pt,

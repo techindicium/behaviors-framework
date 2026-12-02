@@ -1,8 +1,8 @@
--- query: 00_meses
--- visual: o seletor do mês de referência e a cobertura da empresa (quantas pessoas, quanto foi julgado)
+-- query: 00_months
+-- visual: the reference month selector and the company coverage (how many people, how much was judged)
 -- access: aggregate
--- Uma linha por mês de referência, só a da empresa inteira. As contagens já vêm em faixa, e a célula escondida vem
--- sem número: esta consulta só as lê, sem soma nem diferença.
+-- One row per reference month, only the whole company's. The counts already come in bands, and the hidden cell comes
+-- without a number: this query only reads them, with no sum or difference.
 SELECT c.month,
        c.window_start,
        c.people_in_roster,

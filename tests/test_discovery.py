@@ -965,7 +965,7 @@ class EndToEnd(unittest.TestCase):
                 d.prepare_merge(run_dir)
             if mode == "manual":  # like the job: answers what is missing, and a long reason comes back once
                 while True:
-                    for line in (run_dir / f"pedidos-{stage}.txt").read_bytes().decode("utf-8").splitlines():
+                    for line in (run_dir / f"requests-{stage}.txt").read_bytes().decode("utf-8").splitlines():
                         path = Path(line.split("\t")[1])
                         if not (run_dir / "responses" / stage / f"{path.stem}.json").is_file():
                             d.write_answer(run_dir, stage, path.stem,
@@ -1076,10 +1076,10 @@ class EndToEnd(unittest.TestCase):
         run_dir = self.tmp / "so-motivo"
         run_dir.mkdir()
         cand = {**pattern(), "candidate_id": "c-1", "similar": []}
-        (run_dir / "candidatos.json").write_bytes(json.dumps([cand]).encode("utf-8"))
+        (run_dir / "candidates.json").write_bytes(json.dumps([cand]).encode("utf-8"))
         (run_dir / "requests" / "classifier").mkdir(parents=True)
         (run_dir / "requests" / "classifier" / "c-1.md").write_bytes(b"pedido")
-        (run_dir / "pedidos-classifier.txt").write_bytes(
+        (run_dir / "requests-classifier.txt").write_bytes(
             f"classifier\t{run_dir / 'requests' / 'classifier' / 'c-1.md'}\n".encode("utf-8"))
         wrong = json.dumps({"class": "already_in_catalog", "target": "fora-do-catalogo", "reason": "longo " * 60})
         d.write_answer(run_dir, "classifier", "c-1", wrong)
@@ -1099,10 +1099,10 @@ class EndToEnd(unittest.TestCase):
         run_dir = self.tmp / "so-um"
         run_dir.mkdir()
         cand = {**pattern(), "candidate_id": "c-1", "similar": []}
-        (run_dir / "candidatos.json").write_bytes(json.dumps([cand]).encode("utf-8"))
+        (run_dir / "candidates.json").write_bytes(json.dumps([cand]).encode("utf-8"))
         d.write_answer(run_dir, "classifier", "c-1", json.dumps({"class": "new", "target": None, "reason": "m"}))
         self.assertEqual(d.prepare_merge(run_dir), {"new": 1, "requests": 0})
-        self.assertEqual((run_dir / "pedidos-merge.txt").read_bytes(), b"")
+        self.assertEqual((run_dir / "requests-merge.txt").read_bytes(), b"")
         request = d.merge_request({**pattern(), "candidate_id": "c-2"}, [{"new_behavior_id": "c-1", "title": "t",
                                                                           "description": "d"}])
         for name in NAMES:  # the second pass does not carry the catalog

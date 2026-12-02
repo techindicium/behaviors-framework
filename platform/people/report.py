@@ -3,11 +3,11 @@ saved outside git.
 
 - **Nothing from the conversation:** no excerpt, no name, no `person_id`, no `conversation_id`. The conversation appears by
   the number the caller gives; the evidence, by the event `ref`. The text that appears is the catalog's: the failure
-  mode clause, read from `BEHAVIOR.md` by `clausula_id`.
-- **The words:** "praticou" and "oportunidade"; never the word for failure, nor the name of the catalog section the
-  clause comes from (the report says "o ponto do catálogo").
-- **In calibration:** the behavior shows the counts with the label "em calibração: não decide nada", with no rate. A
-  `measured` with `answer_key: not_validated` carries "(gabarito não validado)" (E5 of 7a).
+  mode clause, read from `BEHAVIOR.md` by `clause_id`.
+- **The words:** "practiced" and "opportunity"; never the word for failure, nor the name of the catalog section the
+  clause comes from (the report says "the catalog point"). Every fixed word comes from texts/<language> (`report.*`).
+- **In calibration:** the behavior shows the counts with the label "in calibration: decides nothing", with no rate. A
+  `measured` with `answer_key: not_validated` carries "(answer key not validated)" (E5 of 7a).
 - **No aggregate:** the portrait is of one person, with no comparison with colleagues nor team average.
 - **Outside git:** `gravar` refuses a path inside a repository (a folder above with `.git`, folder or file,
   as in a worktree; E3 of 7a).
@@ -25,8 +25,8 @@ import texts
 
 PORTRAIT_SCHEMA = "person-portrait/1"
 WINDOW_DAYS = 90  # the portrait's window, in days up to `as_of`
-CALIBRATING = "em calibração: não decide nada"
-NOT_VALIDATED = "(gabarito não validado)"
+CALIBRATING = texts.text("report.calibrating")
+NOT_VALIDATED = texts.text("report.not_validated")
 VERDICT_WORD = {"true": texts.text("report.word.practiced"), "false": texts.text("report.word.missed"),
                 "na": texts.text("report.word.na")}
 _VERDICT = {"practiced": "true", "missed": "false", "na": "na"}  # the table's verdicts, in the report's terms
@@ -51,7 +51,7 @@ def _slug(text: str) -> str:
 
 
 def clause(comp: dict, clause_id: str | None) -> str | None:
-    """The text of item `n` of the `clausula_id` section (`failure-modes:1`, from the `**Failure modes:**` label) in the behavior's citable text, without
+    """The text of item `n` of the `clause_id` section (`failure-modes:1`, from the `**Failure modes:**` label) in the behavior's citable text, without
     the evidence part ("Proof: ..."). None when the section or the item does not exist."""
     if not clause_id or ":" not in clause_id:
         return None
@@ -77,9 +77,9 @@ def clause(comp: dict, clause_id: str | None) -> str | None:
 
 
 def point(clause_id: str | None) -> str:
-    """What the person reads when the clause is not found: "o ponto N do catálogo", never the raw `clausula_id` (C6)."""
+    """What the person reads when the clause is not found: "catalog point N", never the raw `clause_id` (C6)."""
     n = str(clause_id or "").rsplit(":", 1)[-1]
-    return f"o ponto {int(n)} do catálogo" if n.isdigit() else "um ponto do catálogo"
+    return texts.text("report.point_n", n=int(n)) if n.isdigit() else texts.text("report.point_any")
 
 
 def _by_name(catalog) -> dict[str, dict]:
@@ -97,24 +97,25 @@ def conversation_report(rows: list[dict], catalog: list[dict], number: int) -> s
     Only confirmed occurrences appear."""
     cat = _by_name(catalog)
     conversation = next((l for l in rows if l.get("type") == "conversation"), {})
-    out = [f"## Conversa {int(number)}", ""]
+    out = [texts.section("report_headings")["conversation"].format(number=int(number)), ""]
     if conversation:
-        out += [f"- Dia: {conversation.get('day')}; superfície: {conversation.get('surface')}; estado: "
-                  f"{conversation.get('status')}", ""]
+        out += [texts.text("report.conversation_line", day=conversation.get("day"),
+                           surface=conversation.get("surface"), status=conversation.get("status")), ""]
     obs = sorted((l for l in rows if l.get("type") == "occurrence" and l.get("confirmed")),
                  key=lambda l: (l["behavior"], l["n"]))
     if not obs:
-        out.append("Nenhuma ocorrência confirmada.")
+        out.append(texts.text("report.no_confirmed_occurrence"))
     for o in obs:
         comp = cat.get(o["behavior"])
         title = comp.get("title_pt", o["behavior"]) if comp else o["behavior"]
         line = f"- **{title}**{_mark(comp) if comp else ''}: {VERDICT_WORD[o['verdict']]}"
         if o["verdict"] == "false" and comp:
             text = clause(comp, o.get("clause_id"))
-            line += f" (o ponto do catálogo: {text.rstrip('.')})" if text else f" ({point(o.get('clause_id'))})"
+            line += (" (" + texts.text("report.catalog_point", text=text.rstrip(".")) + ")" if text
+                     else f" ({point(o.get('clause_id'))})")
         if o["verdict"] == "na" and o.get("na_reason"):
             line += f" ({o['na_reason']})"
-        out.append(line + f". Prova: evento {o['ref']}.")
+        out.append(line + ". " + texts.text("report.evidence", ref=o["ref"]))
     return "\n".join(out) + "\n"
 
 
@@ -164,25 +165,29 @@ def portrait(rows: list[dict], catalog: list[dict], as_of: str, unreliable: int 
 def portrait_markdown(r: dict, catalog: list[dict]) -> str:
     """The portrait in Markdown."""
     cat = _by_name(catalog)
-    out = ["# O seu retrato de prática", "",
-             f"Janela: de {r['window']['start']} a {r['window']['end']}.", "",
-             "## Comportamentos", ""]
+    out = [texts.text("report.portrait_heading"), "",
+           texts.text("report.window", start=r["window"]["start"], end=r["window"]["end"]), "",
+           texts.section("report_headings")["behaviors"], ""]
     for b in r["behaviors"]:
         comp = cat.get(b["behavior"], {})
-        line = (f"- **{comp.get('title_pt', b['behavior'])}**{_mark(comp) if comp else ''}: praticou "
-                 f"{b['practiced']}, oportunidade {b['missed']}, em {b['triggered_conversations']} conversas")
+        line = (f"- **{comp.get('title_pt', b['behavior'])}**{_mark(comp) if comp else ''}: "
+                + texts.text("report.behavior_counts", practiced=b["practiced"], missed=b["missed"],
+                             conversations=b["triggered_conversations"]))
         if b.get("rate") is not None:
-            line += f"; taxa {b['rate']:.0%}"
+            line += "; " + texts.text("report.rate", rate=f"{b['rate']:.0%}")
         out.append(line + ".")
         for o in b["misses"]:
             text = clause(comp, o["clause_id"]) if comp else None
-            out.append(f"  - {o['day']}, evento {o['ref']}: {text or point(o['clause_id'])}")
-    out += ["", "## Dimensões", ""]
+            out.append("  - " + texts.text("report.miss", day=o["day"], ref=o["ref"],
+                                           text=text or point(o["clause_id"])))
+    out += ["", texts.section("report_headings")["dimensions"], ""]
     for d, v in r["dimensions"].items():
-        out.append(f"- {_label('dimension', d)}: " +("sem ocorrência" if v["rate"] is None else f"taxa {v['rate']:.0%}"))
+        out.append(f"- {_label('dimension', d)}: " + (texts.text("report.no_occurrence") if v["rate"] is None
+                                                      else texts.text("report.rate", rate=f"{v['rate']:.0%}")))
     c = r["coverage"]
-    out += ["", f"Cobertura: {c['conversations']} conversas; fontes: {', '.join(c['sources']) or 'nenhuma'}; "
-                  f"{c['unreliable']} não confiáveis, fora."]
+    out += ["", texts.text("report.coverage", conversations=c["conversations"],
+                           sources=", ".join(c["sources"]) or texts.text("report.no_source"),
+                           unreliable=c["unreliable"])]
     return "\n".join(out) + "\n"
 
 

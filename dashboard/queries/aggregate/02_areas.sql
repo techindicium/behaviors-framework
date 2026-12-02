@@ -1,9 +1,9 @@
 -- query: 02_areas
--- visual: as áreas lado a lado (a taxa de cada dimensão por time, com o traço da empresa)
+-- visual: the areas side by side (the rate of each dimension per team, with the company line)
 -- access: aggregate
--- A taxa é por conversa: dos pares conversa × behavior da dimensão em que a situação apareceu, em quantos a pessoa
--- praticou. Os times pequenos já vêm juntos em other_teams, e a célula escondida vem sem número (suppressed, motivo
--- protection ou calibrating). Esta consulta só lê; nada de soma de faixas nem diferença entre células.
+-- The rate is per conversation: of the conversation × behavior pairs of the dimension in which the situation appeared, in how many the person
+-- practiced. Small teams already come together in other_teams, and the hidden cell comes without a number (suppressed, reason
+-- protection or calibrating). This query only reads; no sum of bands and no difference between cells.
 SELECT p.group_type,
        p.group_code,
        p.item AS dimension,

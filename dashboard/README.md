@@ -20,20 +20,20 @@ The SQL is standard. The catalog and the schema appear as `{catalog}.{schema}`, 
 
 | Id | Visual | Tables | Access |
 |---|---|---|---|
-| `00_meses` | the month selector and the company coverage | `company_coverage` | aggregate |
-| `00_catalogo` | the names and dimensions of the behaviors | `behavior_catalog` | aggregate |
-| `01_custo` | the top numbers: cost, tokens, dollars per million | `load_cost` | aggregate |
+| `00_months` | the month selector and the company coverage | `company_coverage` | aggregate |
+| `00_catalog` | the names and dimensions of the behaviors | `behavior_catalog` | aggregate |
+| `01_cost` | the top numbers: cost, tokens, dollars per million | `load_cost` | aggregate |
 | `02_areas` | the areas side by side | `company_behavior_practice`, `company_coverage` | aggregate |
 | `03_ranking` | the behaviors ranking | `company_behavior_practice` | aggregate |
-| `04_mapa` | the heat map and the month-by-month evolution | `company_behavior_practice` | aggregate |
+| `04_map` | the heat map and the month-by-month evolution | `company_behavior_practice` | aggregate |
 | `05_insights` | the insights and the detailed view of an area | `company_behavior_practice` | aggregate |
 | `06_shadow` | the new behaviors and the risk alert | `new_behavior` | aggregate |
-| `07_shadow_formas` | the variations of a new behavior | `new_behavior_variation` (slice `window`, excluding the original) | aggregate |
-| `07b_shadow_formas_contagem` | the count and % of each variation (the ranking arrow and the variations in the detail) | `new_behavior_variation` (slice `window`) | aggregate |
-| `08_detalhe_behavior` | the detailed view of a behavior | `company_behavior_practice` | aggregate |
-| `12_concordancia` | the human × AI agreement, per behavior, in the last audited month up to the chosen one | `judge_audit` | aggregate |
-| `10_trechos_behavior` | the examples of a behavior (the excerpt and the judge's reason) | `person_behavior_observation` | **individual** |
-| `11_trechos_shadow` | the example of a new behavior | `new_behavior_observation` | **individual** |
+| `07_shadow_variations` | the variations of a new behavior | `new_behavior_variation` (slice `window`, excluding the original) | aggregate |
+| `07b_shadow_variation_counts` | the count and % of each variation (the ranking arrow and the variations in the detail) | `new_behavior_variation` (slice `window`) | aggregate |
+| `08_behavior_detail` | the detailed view of a behavior | `company_behavior_practice` | aggregate |
+| `12_agreement` | the human × AI agreement, per behavior, in the last audited month up to the chosen one | `judge_audit` | aggregate |
+| `10_behavior_excerpts` | the examples of a behavior (the excerpt and the judge's reason) | `person_behavior_observation` | **individual** |
+| `11_shadow_excerpts` | the example of a new behavior | `new_behavior_observation` | **individual** |
 
 **The rules the tests check** (`tests/test_claude_data_dashboard.py`):
 - Each query only cites tables and columns that exist in the semantic layer (`platform/people/semantics/`).
@@ -92,18 +92,18 @@ python -I dashboard/build.py queries --catalog <catalog> --schema <schema> --out
 
 The folder receives:
 - one `.sql` per query, already with the Installation's names;
-- `consultas-para-certificar.json`, with each query's title, description, SQL, access and filter pattern.
+- `queries-to-certify.json`, with each query's title, description, SQL, access and filter pattern.
 
 ### 2. Connect
 
-Whoever administers the organization's Claude turns on the data platform connector in Claude Data. The account that will share the dashboard must read **only** what the enablement team may read: the company tables, the discovery tables without a person and the catalog. Check by running `00_meses` in a conversation with the connector.
+Whoever administers the organization's Claude turns on the data platform connector in Claude Data. The account that will share the dashboard must read **only** what the enablement team may read: the company tables, the discovery tables without a person and the catalog. Check by running `00_months` in a conversation with the connector.
 
 ### 3. Load the queries
 
-- **Certify the aggregate ones** (`00_meses` to `08_detalhe_behavior`, plus `07b_shadow_formas_contagem`), each with the title and description from `consultas-para-certificar.json`.
+- **Certify the aggregate ones** (`00_months` to `08_behavior_detail`, plus `07b_shadow_variation_counts`), each with the title and description from `queries-to-certify.json`.
   - Each `{{name}}` becomes a filter with the pattern's rule. The rule pins the value; without it, the filter would accept any text.
   - Certification applies to the whole organization: certify only what someone asked for, and only these.
-- **Do not certify the individual ones** (`10_trechos_behavior` and `11_trechos_shadow`). Those with individual read access run them in their own session, with their own access.
+- **Do not certify the individual ones** (`10_behavior_excerpts` and `11_shadow_excerpts`). Those with individual read access run them in their own session, with their own access.
   - This read does not go into the access log (`individual_access_log`): the log is of each read of a person's individual data, and these queries do not cite a person nor bring fewer than 5. Detail down to the excerpt stays in this framework by the product decision of 2026-11-25 (option c); the semantics of `person_behavior_observation` and `new_behavior_observation` describes both reads.
 
 ### 4. Build the dashboard
@@ -126,7 +126,7 @@ In a conversation with the connector, attach `c1-behaviors.html` and ask for a d
 
 ### 6. What never to share
 
-- **The individual queries** (`10_trechos_behavior`, `11_trechos_shadow`) as live results. They would run with the sharer's access, and the team would read the excerpts without individual read access.
+- **The individual queries** (`10_behavior_excerpts`, `11_shadow_excerpts`) as live results. They would run with the sharer's access, and the team would read the excerpts without individual read access.
 - **Any query over the individual tables** (`person`, `judged_conversation`, `person_behavior_observation`, `new_behavior_observation`) or over the control table with a person (`individual_access_log`).
 - **Reading a person's individual data.** That is the module's individual query, which logs the access before reading, only at the request of the person who disputes (`installation/GUIDE.md`); never a dashboard visual.
 - **A calculation that reopens what is hidden:**
@@ -151,7 +151,7 @@ The labels come from the texts file of the configuration's language (`"language"
   - whether the individual-read group is enough, or whether each run of 10 and 11 also goes into the access log. A SQL query does not write; logging requires a module component that writes first and then runs the query, and a new column in the log (without a person), with the semantic layer;
   - with the individual texts off (`individual_texts`), `evidence` comes back null and both queries return nothing.
 - **The *k* of the per-variation count** (`discovery.k_variations`, default 3, the same as the new behavior; D122): recommended by the orchestrator, to be confirmed by the product owner. With 5, almost every variation of a new behavior with 3 to 4 people comes out hidden.
-- **The filter of excerpts by variation** (D122 proposal, not built): it is cheap, because `new_behavior_observation` already stores the variation in `variation_id` (the `new_behavior_id` for the original, the variation's id for the others) and needs no new column. It would be only on the restricted path (`11_trechos_shadow`, with a `variation_id = '{{variation_id}}'` filter and the same 5 people with an excerpt, counted within the variation) and only for a published variation, with a number in `new_behavior_variation`. It awaits the product owner.
+- **The filter of excerpts by variation** (D122 proposal, not built): it is cheap, because `new_behavior_observation` already stores the variation in `variation_id` (the `new_behavior_id` for the original, the variation's id for the others) and needs no new column. It would be only on the restricted path (`11_shadow_excerpts`, with a `variation_id = '{{variation_id}}'` filter and the same 5 people with an excerpt, counted within the variation) and only for a published variation, with a number in `new_behavior_variation`. It awaits the product owner.
 - **"Agree" and "Disagree"** on the analysis of an excerpt: there is no destination table.
 - **The team names:** where they come from in the Installation (the company dashboard configuration uses `times`).
 - **The `language` configuration key:** `build.py` receives the language via `--language`; reading the key from the module's configuration waits until it exists in the core. `build.py html --language en` writes the page in English (`en.json`); the committed HTML is the Portuguese one.

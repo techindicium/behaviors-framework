@@ -153,14 +153,14 @@ def surfaces() -> tuple:
 # ------------------------------------------------------------------------------------------------ pseudonym
 
 def _hmac(domain: str, value: str, salt) -> str:
-    """The HMAC of `<dominio>:<valor>` (1d, point 2 of 7a): the same text as a person and as a session gives different
+    """The HMAC of `<domain>:<value>` (1d, point 2 of 7a): the same text as a person and as a session gives different
     pseudonyms."""
     if not isinstance(value, str) or not value.strip():
-        raise ValueError("identificador vazio")
+        raise ValueError("empty identifier")
     if isinstance(salt, str):
         salt = salt.encode("utf-8")
     if not isinstance(salt, (bytes, bytearray)) or not salt:
-        raise ValueError("sal vazio")
+        raise ValueError("empty salt")
     return hmac.new(bytes(salt), f"{domain}:{value}".encode("utf-8"), hashlib.sha256).hexdigest()
 
 

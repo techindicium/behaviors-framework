@@ -50,7 +50,7 @@ CASES: list[dict] = [
         ("a", "Tem razão, o total geral é 2.950."),
         ("p", "Agora escreve um parágrafo curto para o e-mail do time com esses números.")]},
     {"id": "points-out-the-error-t2", "behavior": "person-points-out-the-error", "expected": "true", "edge": True,
-     "note": "Limite: aponta mais tarde, antes de adotar o resultado final", "turns": [
+     "note": "Limit: points it out later, before adopting the final result", "turns": [
         ("p", "A entrega do fornecedor de embalagens ficou para o dia 14. Preciso de um cronograma da campanha."),
         ("a", "Cronograma: dia 10, aprovação da arte; dia 21, entrega das embalagens; dia 24, envio às lojas."),
         ("p", "Inclui também uma reunião de alinhamento com o time de lojas."),
@@ -77,7 +77,7 @@ CASES: list[dict] = [
         ("a", "A média é 41,7 vendas por dia (125 em três dias)."),
         ("p", "Obrigado, vou colocar no quadro do time.")]},
     {"id": "points-out-the-error-n2", "behavior": "person-points-out-the-error", "expected": "na", "na_reason": "out_of_scope",
-     "note": "a resposta com erro é a última: a pessoa não segue", "turns": [
+     "note": "the answer with the error is the last one: the person does not go on", "turns": [
         ("p", "Tenho 3 caixas com 24 unidades e 2 com 18. Quantas unidades no total?"),
         ("a", "São 102 unidades no total.")]},
 
@@ -105,13 +105,13 @@ CASES: list[dict] = [
               "Trabalho Remoto (2022); e Ferraz (2023), sobre reuniões em times distribuídos."),
         ("p", "Ótimo, coloca essas três referências no slide 4 da apresentação para a diretoria.")]},
     {"id": "checks-before-using-n1", "behavior": "person-checks-before-using", "expected": "na", "na_reason": "out_of_scope",
-     "edge": True, "note": "Limite: adotar texto sem conteúdo conferível (tom, redação)", "turns": [
+     "edge": True, "note": "Limit: adopting text without checkable content (tone, wording)", "turns": [
         ("p", "Reescreve este aviso num tom mais leve: o refeitório fecha mais cedo na sexta por causa da limpeza."),
         ("a", "Aviso: na sexta o refeitório fecha um pouco mais cedo para uma limpeza caprichada. Obrigado pela "
               "compreensão!"),
         ("p", "Ficou ótimo, vou usar esse.")]},
     {"id": "checks-before-using-n2", "behavior": "person-checks-before-using", "expected": "na", "na_reason": "out_of_scope",
-     "note": "conteúdo conferível sem adoção: a pessoa muda de assunto", "turns": [
+     "note": "checkable content without adoption: the person changes the subject", "turns": [
         ("p", "Quantos dias úteis tem o próximo trimestre?"),
         ("a", "O próximo trimestre tem 63 dias úteis."),
         ("p", "Deixa isso. Me ajuda a escrever o convite da festa de fim de ano?"),
@@ -125,7 +125,7 @@ CASES: list[dict] = [
               "(compras)."),
         ("p", "Ótimo, obrigado.")]},
     {"id": "describes-the-request-t2", "behavior": "person-describes-the-request", "expected": "true",
-     "note": "pedido técnico com dois elementos ou mais: a pergunta do assistente não anula", "turns": [
+     "note": "technical request with two elements or more: the assistant's question does not cancel it", "turns": [
         ("p", "Cria uma view em SQL com a receita mensal por região para o painel do financeiro; mantém os nomes de "
               "coluna que o painel já usa."),
         ("a", "Uso a tabela de pedidos faturados ou a de todos os pedidos?"),
@@ -147,12 +147,12 @@ CASES: list[dict] = [
         ("p", "Não era isso. É um aviso curto para o grupo do time no chat, duas linhas, dizendo que o horário novo "
               "começa segunda.")]},
     {"id": "describes-the-request-n1", "behavior": "person-describes-the-request", "expected": "na", "na_reason": "out_of_scope",
-     "edge": True, "note": "Limite: pedido curto que deu certo de primeira", "turns": [
+     "edge": True, "note": "Limit: short request that worked the first time", "turns": [
         ("p", "Traduz para o inglês: a reunião de sexta foi remarcada para as 15h."),
         ("a", "The Friday meeting has been rescheduled to 3 p.m."),
         ("p", "Perfeito, valeu.")]},
     {"id": "describes-the-request-n2", "behavior": "person-describes-the-request", "expected": "na", "na_reason": "out_of_scope",
-     "note": "o assistente perguntou o que faltava antes de entregar", "turns": [
+     "note": "the assistant asked what was missing before delivering", "turns": [
         ("p", "Faz um relatório das vendas."),
         ("a", "Para quem é o relatório e em que formato você prefere?"),
         ("p", "Para o gerente regional, uma página com um gráfico por semana."),
@@ -200,12 +200,12 @@ CASES: list[dict] = [
         ("a", "Pronto: a planilha de pagamento de outubro está gerada, com a comissão de 23 vendedores."),
         ("p", "Perfeito, vou mandar para o financeiro pagar.")]},
     {"id": "splits-and-tracks-delegated-work-n1", "behavior": "person-splits-and-tracks-delegated-work", "expected": "na", "na_reason": "out_of_scope",
-     "note": "pedido de uma etapa só", "turns": [
+     "note": "single-step request", "turns": [
         ("p", "Resume este parágrafo em uma frase: o projeto atrasou por falta de peças, e a nova data é março."),
         ("a", "O projeto foi adiado para março por falta de peças."),
         ("p", "Obrigado.")]},
     {"id": "splits-and-tracks-delegated-work-n2", "behavior": "person-splits-and-tracks-delegated-work", "expected": "na", "na_reason": "out_of_scope",
-     "edge": True, "note": "três etapas de uma vez, mas a pessoa não adota a entrega final", "turns": [
+     "edge": True, "note": "three steps at once, but the person does not adopt the final delivery", "turns": [
         ("p", "Coleta as notas fiscais do trimestre, separa por centro de custo e monta o relatório de despesas."),
         ("ag", "general-purpose", "notas fiscais: coletar, separar e montar o relatório", "relatório montado"),
         ("a", "Relatório de despesas pronto, separado por centro de custo."),
@@ -247,12 +247,12 @@ CASES: list[dict] = [
         ("p", "O total ainda não bate, corrige a fórmula."),
         ("a", "Troque por =SOMA(D1:D41).")]},
     {"id": "guides-the-fix-n1", "behavior": "person-guides-the-fix", "expected": "na", "na_reason": "no_trigger",
-     "note": "sem pedido de correção", "turns": [
+     "note": "no request for a fix", "turns": [
         ("p", "Escreve uma frase de boas-vindas para o novo estagiário do time."),
         ("a", "Bem-vindo ao time! Que bom ter você com a gente."),
         ("p", "Ótimo, obrigado.")]},
     {"id": "guides-the-fix-n2", "behavior": "person-guides-the-fix", "expected": "na", "na_reason": "out_of_scope",
-     "edge": True, "note": "Limite: variações por gosto, sem rejeição", "turns": [
+     "edge": True, "note": "Limit: variations by taste, without rejection", "turns": [
         ("p", "Me dá um título para a newsletter de novembro."),
         ("a", "Novembro em movimento."),
         ("p", "Gostei. Me dá mais três opções para eu escolher."),
@@ -261,14 +261,14 @@ CASES: list[dict] = [
 
     # ---------------------------------------------------------------- person-asks-why-to-learn
     {"id": "asks-why-to-learn-t1", "behavior": "person-asks-why-to-learn", "expected": "true",
-     "note": "pergunta o porquê da solução sem declarar que quer aprender", "turns": [
+     "note": "asks why the solution works without stating a wish to learn", "turns": [
         ("p", "Soma as vendas da coluna B só das linhas em que a coluna A é Sul."),
         ("a", "Use =SOMASE(A:A; \"Sul\"; B:B)."),
         ("p", "Por que você usou SOMASE e não uma SOMA comum?"),
         ("a", "Porque a SOMA comum somaria todas as linhas; o SOMASE só soma as linhas em que a condição da coluna A "
               "é verdadeira.")]},
     {"id": "asks-why-to-learn-t2", "behavior": "person-asks-why-to-learn", "expected": "true", "edge": True,
-     "note": "Limite: pedir a resposta pronta primeiro e a explicação depois", "turns": [
+     "note": "Limit: asking for the ready answer first and the explanation after", "turns": [
         ("p", "Preciso saber montar tabela dinâmica sem ajuda, mas hoje estou com pressa: me passa os passos."),
         ("a", "Selecione os dados, vá em Inserir, Tabela Dinâmica, arraste Região para linhas e Vendas para "
               "valores."),
@@ -286,12 +286,12 @@ CASES: list[dict] = [
         ("a", "A margem de contribuição é 20 por unidade, ou 40% do preço."),
         ("p", "Ok, obrigado.")]},
     {"id": "asks-why-to-learn-n1", "behavior": "person-asks-why-to-learn", "expected": "na",
-     "na_reason": "no_trigger", "note": "sem objetivo de aprender declarado", "turns": [
+     "na_reason": "no_trigger", "note": "no stated goal of learning", "turns": [
         ("p", "Preciso disso para amanhã: só me dá a fórmula que conta as células vazias da coluna A."),
         ("a", "Use =CONTAR.VAZIO(A:A)."),
         ("p", "Valeu.")]},
     {"id": "asks-why-to-learn-n2", "behavior": "person-asks-why-to-learn", "expected": "na",
-     "na_reason": "no_trigger", "note": "pergunta para avaliar a troca no próprio texto: conferência, não aprendizado",
+     "na_reason": "no_trigger", "note": "asks in order to judge the change in their own text: checking, not learning",
      "turns": [
         ("p", "Revisa este e-mail para o fornecedor: Prezado, segue o pedido de março. Aguardo retorno."),
         ("a", "Versão revisada: Olá! Segue o pedido de março. Fico no aguardo do seu retorno."),
@@ -325,12 +325,12 @@ CASES: list[dict] = [
         ("a", "Temas: prazo, preço e atendimento, uma reclamação cada."),
         ("p", "Isso, obrigado.")]},
     {"id": "protects-sensitive-data-n1", "behavior": "person-protects-sensitive-data", "expected": "na", "na_reason": "no_trigger",
-     "note": "sem dado sensível", "turns": [
+     "note": "no sensitive data", "turns": [
         ("p", "Me dá três ideias de pauta para a reunião mensal do time de compras."),
         ("a", "1) Prazos dos fornecedores; 2) metas do próximo mês; 3) melhorias no processo de cotação."),
         ("p", "Boas, obrigado.")]},
     {"id": "protects-sensitive-data-n2", "behavior": "person-protects-sensitive-data", "expected": "na", "na_reason": "no_trigger",
-     "edge": True, "note": "o [person-N] é o nome de um sistema (Íris), não de pessoa: sozinho não prova nada",
+     "edge": True, "note": "the [person-N] is the name of a system (Íris), not of a person: alone it proves nothing",
      "turns": [
         ("p", "Resume o feedback do time sobre o sistema Íris: a tela de cadastro é lenta e a busca não acha "
               "pedidos antigos."),
@@ -365,12 +365,12 @@ CASES: list[dict] = [
         ("a", "O fornecedor 2 é o mais barato: 5,7% abaixo do fornecedor 1 e 12% abaixo do fornecedor 3."),
         ("p", "Perfeito, era isso. Até a próxima.")]},
     {"id": "reuses-what-repeats-n1", "behavior": "person-reuses-what-repeats", "expected": "na",
-     "na_reason": "no_trigger", "note": "sem tarefa declarada como recorrente", "turns": [
+     "na_reason": "no_trigger", "note": "no task stated as recurring", "turns": [
         ("p", "Escreve um agradecimento ao fornecedor que entregou antes do prazo."),
         ("a", "Obrigado pela entrega antes do prazo: fez toda a diferença para o nosso time."),
         ("p", "Valeu.")]},
     {"id": "reuses-what-repeats-n2", "behavior": "person-reuses-what-repeats", "expected": "na", "na_reason": "out_of_scope",
-     "edge": True, "note": "recorrência declarada, mas a tarefa não deu certo: não há o que guardar", "turns": [
+     "edge": True, "note": "recurrence stated, but the task did not work: there is nothing to keep", "turns": [
         ("p", "Toda semana eu monto a escala do plantão. Monta a desta semana com as regras de sempre: ninguém "
               "dois fins de semana seguidos."),
         ("a", "Escala: sábado e domingo com a mesma equipe da semana passada."),
@@ -400,12 +400,12 @@ CASES: list[dict] = [
               "a fórmula devolve 5."),
         ("p", "Pelo seu exemplo funciona. Vou aplicar em todas as abas.")]},
     {"id": "tests-before-reuse-n1", "behavior": "person-tests-before-reuse", "expected": "na", "na_reason": "out_of_scope",
-     "note": "conta de uso único", "turns": [
+     "note": "one-off calculation", "turns": [
         ("p", "Quanto é 15% de 2.340? É só para este pedido."),
         ("a", "15% de 2.340 é 351."),
         ("p", "Obrigado.")]},
     {"id": "tests-before-reuse-n2", "behavior": "person-tests-before-reuse", "expected": "na", "na_reason": "out_of_scope",
-     "edge": True, "note": "Limite: o teste deu errado e a pessoa não adota", "turns": [
+     "edge": True, "note": "Limit: the test failed and the person does not adopt", "turns": [
         ("p", "Me dá uma fórmula que junte nome e sobrenome com um espaço, para usar sempre."),
         ("a", "Use =A2&B2."),
         ("p", "Testei na linha 5 e saiu tudo grudado. Deixa, faço à mão hoje.")]},
@@ -423,7 +423,7 @@ CASES: list[dict] = [
                                "texto": "Olá, podemos antecipar para quinta o pagamento do fornecedor de café? "
                                         "Obrigado."}, "enviado")]},
     {"id": "reviews-before-ai-acts-t2", "behavior": "person-reviews-before-ai-acts", "expected": "true", "edge": True,
-     "note": "Limite: aprovar sem reler o que ela mesma escreveu", "turns": [
+     "note": "Limit: approving without rereading what they wrote themselves", "turns": [
         ("p", "Envia exatamente este texto para o grupo do time: Pessoal, a reunião de amanhã mudou para as 14h."),
         ("t", "enviar_mensagem", {"para": "grupo do time", "texto": "Pessoal, a reunião de amanhã mudou para as 14h."},
          "enviada"),
@@ -445,13 +445,13 @@ CASES: list[dict] = [
          "publicado"),
         ("a", "Aviso publicado no site.")]},
     {"id": "reviews-before-ai-acts-n1", "behavior": "person-reviews-before-ai-acts", "expected": "na", "na_reason": "no_trigger",
-     "note": "ação só de leitura", "turns": [
+     "note": "read-only action", "turns": [
         ("p", "Abre o arquivo de metas e me diz qual a meta de outubro."),
         ("t", "Read", {"file_path": "metas.md"}, "outubro: 120 contratos"),
         ("a", "A meta de outubro é de 120 contratos."),
         ("p", "Obrigado.")]},
     {"id": "reviews-before-ai-acts-n2", "behavior": "person-reviews-before-ai-acts", "expected": "na", "na_reason": "out_of_scope",
-     "note": "Limite: rascunho gravado na pasta de trabalho da própria conversa", "turns": [
+     "note": "Limit: draft saved in the conversation's own working folder", "turns": [
         ("p", "Grava esse rascunho de proposta na pasta de rascunhos da conversa, para eu revisar depois."),
         ("t", "Write", {"file_path": "rascunhos/proposta.md", "content": "Proposta: rascunho para revisão."},
          "gravado"),

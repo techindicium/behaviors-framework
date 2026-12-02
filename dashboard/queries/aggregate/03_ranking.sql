@@ -1,9 +1,9 @@
 -- query: 03_ranking
--- visual: o ranking dos behaviors, os menos praticados primeiro (de behaviors, nunca de times)
+-- visual: the ranking of the behaviors, the least practiced first (of behaviors, never of teams)
 -- access: aggregate
--- A taxa é por conversa: das conversas em que a situação apareceu, em quantas a pessoa praticou; situation_rate diz
--- em quantas das conversas julgadas a situação apareceu. A célula escondida (protection) e a do behavior em
--- calibração vêm sem número e vão para o fim da lista.
+-- The rate is per conversation: of the conversations in which the situation appeared, in how many the person practiced; situation_rate says
+-- in how many of the judged conversations the situation appeared. The hidden cell (protection) and the cell of a behavior in
+-- calibration come without a number and go to the end of the list.
 SELECT p.item AS behavior,
        p.group_code,
        p.month,

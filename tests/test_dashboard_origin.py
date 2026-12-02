@@ -169,7 +169,7 @@ class C1Marks(unittest.TestCase):
     def test_the_agreement_block_shows_the_table_numbers(self):
         """The human × AI agreement: one row per behavior of the last audited month, with the table's numbers as
         they are; with few items, no rate and the reason in the title."""
-        data = json.loads(build.read_block(self.html, "data"))["queries"]["12_concordancia"]
+        data = json.loads(build.read_block(self.html, "data"))["queries"]["12_agreement"]
         rows = [dict(zip(data["columns"], r)) for r in data["rows"]]
         last = max(r["month"] for r in rows)
         rows = [r for r in rows if r["month"] == last]

@@ -482,7 +482,7 @@ class Run(unittest.TestCase):
                 mp.estimate([self.output], product_per_agent=bad)
 
     def test_estimate_reads_the_dossier_s_files(self):
-        """The dossier with excerpts reads eventos-trechos.jsonl: that is the one that goes into the count."""
+        """The dossier with excerpts reads events-excerpts.jsonl: that is the one that goes into the count."""
         self.cli("prepare", "--conversations", str(self.conversations), "--output", str(self.output), "--judges", "1")
         before = mp.estimate([self.output])["tokens"]
         P = self.output / self.cid

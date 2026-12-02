@@ -3,7 +3,7 @@
 A **Platform** piece: runs with no open session, with the company credential, through a destination (`adapters/`).
 In order, and each part fails without hiding the other (the failure goes to the summary with its type only):
 1. `prepare`: creates the tables that do not exist (and fails on one of another owner, or of a previous version,
-   without deleting). Before it, a restricted storage folder under an earlier name stops the load, without renaming
+   without deleting). Before it, a restricted storage folder or file under an earlier name stops the load, without renaming
    it (`restricted_layout.check`);
 2. the catalog: the `behavior_catalog` rows of this version, on every run, as the `catalog` source;
 3. **the roster** (part 2, with `roster`): the salt from the environment, the people in scope, the `person` rows
@@ -25,7 +25,7 @@ In order, and each part fails without hiding the other (the failure goes to the 
    (which is already an HMAC: deterministic and with no date bias), and at most `conversation_budget` in the run. Stops
    without error and counts what was left out. What remains goes, masked, to `<restricted>/conversations/<day>/`, for the
    judge; **the sessionless judge** (phase 4, only with `model.mode: api`): the restricted conversations not yet in
-   the table with the pair of versions go to `modelo_juiz` (the inline dossier, the JSON answer checked as in the
+   the table with the pair of versions go to `model_judge` (the inline dossier, the JSON answer checked as in the
    session, the second reading), up to `judge_token_budget`; the consolidated ones get in as the `judge` source,
    incremental, and the usage goes to cost, in the `judge` stage. In `session` mode (the default), nothing changes: the
    judge is the session's, and the load comes through `--manual`;
@@ -451,12 +451,12 @@ def _p_of_version(P: Path, catalog_version: str) -> bool:
 def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: str, catalog_version: str,
                 roster_scope: dict, rejudge: bool, catalog_dir=None,
                 usages: list | None = None) -> tuple[dict, list[dict], list[dict]]:
-    """Phase 4, the `api` mode: (summary, `person-consolidated/1` lines, usage). Judges, through `modelo_juiz`, the
+    """Phase 4, the `api` mode: (summary, `person-consolidated/1` lines, usage). Judges, through `model_judge`, the
     masked conversations in the restricted storage (`conversations/<day>/<person_id>/<conversation_id>.jsonl`) that are not yet
     in the table with the same pair of versions, in path order, up to the run's `judge_token_budget`. The P of each
     one stays in `judgments/<day>/<person_id>/<conversation_id>/`, with the conversations' deadline and on the deletion
     path: one that consolidated and did not reach the table comes back only through export; one marked
-    (`nao_terminou.txt`) with the same pair of versions does not go back to the judge, except in `rejudge` (a marker
+    (`unfinished.txt`) with the same pair of versions does not go back to the judge, except in `rejudge` (a marker
     from another pair does not count). Without a credential, it stops (`failure`), and what was already judged goes on
     to the load. Counts only in the summary. Phase 7 critique: a cut or refused answer marks the conversation
     (`no_end`), and so does one that does not fit in the run's whole budget (`larger_than_budget`): neither comes
@@ -554,8 +554,8 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
 # 0.12.2). Only a judged one (which may come up in the draw) and one that entered the sample by signal count as seen;
 # one not yet judged becomes a candidate again in the next load. The list only keeps those still in the restricted
 # storage.
-DISCOVERY_SEEN = "vistas.txt"
-LEGACY_DISCOVERY_MARK = "ultimo_dia.txt"  # the earlier per-day marker: only for migration (what it covered counts as seen)
+DISCOVERY_SEEN = layout.SEEN_FILE
+LEGACY_DISCOVERY_MARK = layout.LEGACY_LAST_DAY_FILE  # the earlier per-day marker: only for migration (what it covered counts as seen)
 
 
 def _seen(base: Path, restricted: Path) -> set[str]:
@@ -590,7 +590,7 @@ def restricted_conversations(restricted: Path, after: str | None = None) -> list
 
 def _pending(run_dir: Path, stage: str) -> int:
     """How many requests of the stage still have no answer in `responses/<stage>/`."""
-    listing = (run_dir / f"pedidos-{stage}.txt").read_bytes().decode("utf-8").splitlines()
+    listing = (run_dir / f"{layout.REQUEST_LIST_PREFIX}{stage}.txt").read_bytes().decode("utf-8").splitlines()
     return sum(not (run_dir / layout.RESPONSES / stage / f"{Path(l.split(chr(9), 1)[1]).stem}.json").is_file()
                for l in listing if l.strip())
 
@@ -602,7 +602,7 @@ def _oldest_day(run_dir: Path, restricted: Path) -> dt.date:
     folder_of = {a.stem: a.parent.parent.name for a in (restricted / layout.CONVERSATIONS).glob("*/*/*.jsonl")
                 if _DAY.fullmatch(a.parent.parent.name)}
     try:
-        read_data = json.loads((run_dir / "amostra.json").read_bytes().decode("utf-8"))
+        read_data = json.loads((run_dir / layout.SAMPLE_FILE).read_bytes().decode("utf-8"))
         ids = [a["conversation_id"] for a in read_data] if isinstance(read_data, list) else []
     except (OSError, ValueError, KeyError, TypeError):
         ids = []
@@ -640,7 +640,7 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
         run_dir = discovery.run_dir(restricted, loaded_at)
         julgadas = set(destination.judged([c["conversation_id"] for c in conversations]))
         summary["sample"] = discovery.prepare_observer(run_dir, conversations, julgadas, language)
-        sample = run_dir / "amostra.json"
+        sample = run_dir / layout.SAMPLE_FILE
         sampled = {a["conversation_id"] for a in json.loads(sample.read_bytes().decode("utf-8"))} \
             if sample.is_file() else set()
         existing = {a.stem for a in (restricted / layout.CONVERSATIONS).glob("*/*/*.jsonl")}
@@ -660,7 +660,7 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
         return model_mod.sum_usage(usages[start:], STAGE_DISCOVERY)
 
     for stage in discovery.STAGES:
-        if not (run_dir / f"pedidos-{stage}.txt").is_file():
+        if not (run_dir / f"{layout.REQUEST_LIST_PREFIX}{stage}.txt").is_file():
             if stage == "skeptic":
                 discovery.prepare_skeptic(  # 3e-r1: the skeptic rewrites without them; in the critical pattern, the strict rule
                     run_dir, conversations, terms, discovery.strict_terms(teams, config.get("discovery")),
@@ -862,7 +862,7 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
     if model is None:
         model = model_mod.connect(cfg["model"])
     restricted = Path(restricted) if restricted is not None else None
-    # a folder under an earlier name stops the load before any write: the admin renames it (`restricted_layout`)
+    # a folder or file under an earlier name stops the load before any write: the admin renames it (`restricted_layout`)
     layout.check(restricted)
     if spent is None:
         spent = {"judge": [], "discovery": [], "in_cost": False}
@@ -1134,7 +1134,7 @@ def main(argv=None) -> int:
         summary = run(local_destination(a.destination), synthetic_spec=a.synthetic, input_path=a.input_path,
                       manual_dir=a.manual_dir, restricted=a.restricted, as_of=a.as_of, catalog_dir=a.catalog_dir,
                       reread=a.reread)
-    except layout.LayoutError as e:  # fixed text with folder names only
+    except layout.LayoutError as e:  # fixed text with folder and file names only
         print(f"LOAD: failed ({e})", file=sys.stderr)
         return 2
     except (ValueError, OSError, people_tables.DestinationError) as e:

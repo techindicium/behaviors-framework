@@ -28,11 +28,11 @@ HAS_USAGE, NO_USAGE = "has_usage", "no_usage"
 HAS_DATA, NO_DATA = "has_data", "no_data"
 CACHE_NOT_SPLIT = "cache_not_split"
 LISTING_METHOD = "list_records_by_event"
-NO_LISTING = "o adaptador não lista os registros de todas as sessões (list_records_by_event)"
+NO_LISTING = "the adapter does not list the records of all sessions (list_records_by_event)"
 
 
 def _window(start, end):
-    start_utc, end_utc = parse_time(start, "início da janela"), parse_time(end, "fim da janela")
+    start_utc, end_utc = parse_time(start, "window start"), parse_time(end, "window end")
     if end_utc <= start_utc:
         raise ValueError("the window ends before it starts")
     return start_utc, end_utc

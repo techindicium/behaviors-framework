@@ -142,7 +142,7 @@ def api_mode(config) -> bool:
 def _secrets_in(value, field: str, language: str, errors: list, check_names: bool = True,
                 nested: bool = False) -> None:
     """Checks the whole value, at any level (phase 7 critique: before, only the first-level texts): text that looks
-    like a secret, a key that looks like a secret (reported as `<chave>`, without the value) and, with `check_names`,
+    like a secret, a key that looks like a secret (reported as `<key>`, without the value) and, with `check_names`,
     below the first level, a key with a secret's name and a text as its value (`cabecalhos.x-api-key`). The first level
     has the name check of its own piece."""
     flag = lambda c: errors.append(texts.text("configure.error.secret", language, field=c))  # noqa: E731
@@ -156,7 +156,7 @@ def _secrets_in(value, field: str, language: str, errors: list, check_names: boo
         for k in sorted(value, key=str):
             v, key = value[k], str(k)
             if _looks_secret(key):
-                flag(f"{field}.<chave>")
+                flag(f"{field}.{texts.text('configure.secret_key', language)}")
                 continue
             sub = f"{field}.{key}"
             if check_names and nested and isinstance(v, str) and v.strip() and SECRET_NAME.search(key) \

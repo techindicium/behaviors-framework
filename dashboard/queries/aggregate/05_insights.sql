@@ -1,8 +1,8 @@
 -- query: 05_insights
--- visual: os insights e a visão detalhada de uma área (pontos fortes, melhoria, riscos, atenção)
+-- visual: the insights and the detailed view of an area (strengths, improvement, risks, attention)
 -- access: aggregate
--- Os behaviors do grupo escolhido e da empresa, no mês de referência e três meses antes (com a janela padrão,
--- aggregate_window_days de 90, as duas janelas quase não se sobrepõem; com uma janela maior, se sobrepõem). A comparação é feita no painel, e só entre células com número e com a mesma versão do catálogo.
+-- The behaviors of the chosen group and of the company, in the reference month and three months earlier (with the default window,
+-- aggregate_window_days of 90, the two windows barely overlap; with a larger window, they overlap). The comparison is made in the dashboard, and only between cells with a number and with the same catalog version.
 SELECT p.item AS behavior,
        p.group_code,
        p.month,

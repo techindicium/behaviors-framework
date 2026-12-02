@@ -79,7 +79,7 @@ REDACTION = re.compile(r"\s*(<\s*redacted\s*>|\[\s*redacted\s*\]|<\s*redacted_[a
                        r"redacted)\s*", re.I)
 
 # The closed list of `missing` codes and the effect of each on the level: the table in F1's FORMAT.md (0f08615,
-# "Lista fechada dos códigos de `faltou`"). A new code goes in there first. The test ties this table to that one.
+# "The closed list of `missing` codes"). A new code goes in there first. The test ties this table to that one.
 MISSING_MESSAGE = ("no_content", "person_messages_without_text", "responses_without_text", "redacted_content",
                    "missing_widget_answer", "widget_without_questions", "no_person_messages",
                    "no_assistant_responses")  # lower to N1
@@ -207,9 +207,9 @@ def _surface(used: list, requested, warnings: list):
     observed = next(iter(seen), None)
     if requested and observed and observed != requested:
         # m4 of the review: the service name in Cowork is NOT CONFIRMED; the requested one applies, with a warning.
-        warnings.append(f"superfície pedida {requested}, mas o service.name dos registros sugere {observed}; vale a pedida")
+        warnings.append(f"requested surface {requested}, but the records' service.name suggests {observed}; the requested one applies")
     elif not requested and observed:
-        warnings.append(f"superfície deduzida do service.name ({observed}); NÃO CONFIRMADO no Cowork")
+        warnings.append(f"surface deduced from service.name ({observed}); NOT CONFIRMED in Cowork")
     return requested or observed
 
 
@@ -339,7 +339,7 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
                 count("assistant_redacted" if hidden else "assistant_no_text")
         elif name == "tool_decision":
             if str(get_attr(a, "decision") or "").lower() in REFUSALS:
-                extra_warnings.append(f"permissão recusada: {get_attr(a, 'tool')} em {iso_time(at)} ({ref})")
+                extra_warnings.append(f"permission refused: {get_attr(a, 'tool')} at {iso_time(at)} ({ref})")
         elif name == "tool_result":
             _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event, count)
 
@@ -378,11 +378,11 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
     level = level_from_missing(missing) if used else None
     warnings = list(extra_warnings)
     if any(e["type"] == "person_message" and e.get("via") == "widget" for e in events):
-        warnings.append("a nota da pessoa no widget não é lida desta fonte: `nota: null` quer dizer não lida")
+        warnings.append("the person's note in the widget is not read from this source: `note: null` means not read")
     if ignored:
-        warnings.append("registros deixados de fora: " + ", ".join(f"{k} ({v})" for k, v in sorted(ignored.items())))
+        warnings.append("records left out: " + ", ".join(f"{k} ({v})" for k, v in sorted(ignored.items())))
     if outside:
-        warnings.append(f"{outside} registros fora da janela pedida, deixados de fora")
+        warnings.append(f"{outside} records outside the requested window, left out")
     timed = [e["at"] for e in events if e["at"]]
     header = {"schema": "conversation/1", "type": "header",
               "key": {"claude_session": session, "surface": surf,
@@ -509,7 +509,7 @@ def _missing(used, counts, subagents, requests, surf) -> list:
     list. `of` is the total of what could be missing, or None when there is no total."""
     if not used:
         return [{"code": NOTHING_IN_WINDOW, "count": 1, "of": None,
-                 "detail": "nenhum registro desta sessão na janela pedida"}]
+                 "detail": "no record of this session in the requested window"}]
     f = []
 
     def add(code, how_many, of, detail):
@@ -522,52 +522,52 @@ def _missing(used, counts, subagents, requests, surf) -> list:
     wt, wr = counts.get("widget_total", 0), counts.get("widget_redacted", 0)
     ft = counts.get("tools_total", 0)
     if (pt or at) and ps + pr == pt and as_ + ar == at:
-        add("no_content", pt + at, pt + at, f"nenhuma fala com texto ({pt} da pessoa, {at} do condutor): a captura "
-                                              "de conteúdo está desligada ou a ferramenta não a guardou")
+        add("no_content", pt + at, pt + at, f"no message with text ({pt} from the person, {at} from the assistant): "
+                                              "content capture is off or the tool did not keep it")
     else:
-        add("person_messages_without_text", ps, pt, f"{ps} de {pt} falas da pessoa sem texto")
-        add("responses_without_text", as_, at, f"{as_} de {at} respostas do condutor sem texto")
-    add("no_person_messages", int(not pt), None, "nenhuma fala da pessoa na janela")
-    add("no_assistant_responses", int(not at), None, "nenhuma resposta do condutor na janela")
+        add("person_messages_without_text", ps, pt, f"{ps} of {pt} person messages without text")
+        add("responses_without_text", as_, at, f"{as_} of {at} assistant responses without text")
+    add("no_person_messages", int(not pt), None, "no person message in the window")
+    add("no_assistant_responses", int(not at), None, "no assistant response in the window")
     add("redacted_content", pr + ar + wr, pt + at + wt,
-        f"{pr + ar + wr} falas ou respostas de widget só com a marca de redação (<REDACTED>): não viram fala")
+        f"{pr + ar + wr} messages or widget answers with only the redaction mark (<REDACTED>): they do not become messages")
     add("missing_widget_answer", counts.get("widget_no_answer", 0), wt,
-        f"{counts.get('widget_no_answer', 0)} de {wt} perguntas pelo widget sem a resposta da pessoa")
+        f"{counts.get('widget_no_answer', 0)} of {wt} widget questions without the person's answer")
     add("widget_without_questions", counts.get("widget_no_questions", 0), wt,
-        f"{counts.get('widget_no_questions', 0)} de {wt} widgets sem o texto das perguntas")
+        f"{counts.get('widget_no_questions', 0)} of {wt} widgets without the text of the questions")
     without = [s for s in subagents if not s["transcript"]]
     add("no_subagents", len(without), len(subagents),
-        f"{len(without)} de {len(subagents)} subagentes pedidos sem os eventos deles ligados")
+        f"{len(without)} of {len(subagents)} requested subagents without their events linked")
     add("ambiguous_subagents", counts.get("ambiguous", 0), len(requests),
-        f"{counts.get('ambiguous', 0)} pedidos de subagente com outro do mesmo tipo: sem um id que os ligue, nenhum "
-        "foi ligado")
+        f"{counts.get('ambiguous', 0)} subagent requests with another of the same type: with no id to link them, none "
+        "was linked")
     add("subagents_without_request", counts.get("subs_without_request", 0), counts.get("subs_total", 0),
-        f"{counts.get('subs_without_request', 0)} subagentes com eventos e sem o pedido ligado")
+        f"{counts.get('subs_without_request', 0)} subagents with events and without the request linked")
     incomplete = [p for p in requests if not (p["has_request"] and p["has_return"])]
     add("subagent_without_request_or_return", len(incomplete), len(requests),
-        f"{len(incomplete)} de {len(requests)} pedidos de subagente sem o texto do pedido ou do retorno")
+        f"{len(incomplete)} of {len(requests)} subagent requests without the text of the request or of the return")
     add("agent_without_parent", counts.get("agent_without_parent", 0), None,
-        f"{counts.get('agent_without_parent', 0)} registros com agent_id e sem parent_agent_id, tratados como de "
-        "subagente e não mostrados (a documentação diz, por resumo, que o pai falta quando quem abriu foi a sessão "
-        "principal: NÃO CONFIRMADO)")
+        f"{counts.get('agent_without_parent', 0)} records with agent_id and without parent_agent_id, treated as a "
+        "subagent's and not shown (the documentation says, in summary, that the parent is missing when the main "
+        "session opened it: NOT CONFIRMED)")
     add("truncated_message", counts.get("truncated_message", 0), pt + at,
-        f"{counts.get('truncated_message', 0)} de {pt + at} falas com o texto cortado pela fonte (o evento leva cortado)")
+        f"{counts.get('truncated_message', 0)} of {pt + at} messages with the text cut by the source (the event carries it cut)")
     add("no_tool_input", counts.get("no_input", 0), ft,
-        f"{counts.get('no_input', 0)} de {ft} chamadas sem a entrada")
+        f"{counts.get('no_input', 0)} of {ft} calls without the input")
     add("unreadable_input", counts.get("unreadable_input", 0), ft,
-        f"{counts.get('unreadable_input', 0)} de {ft} entradas que não são um objeto (cortadas?)")
+        f"{counts.get('unreadable_input', 0)} of {ft} inputs that are not an object (cut?)")
     add("no_tool_return", counts.get("no_output", 0), ft,
-        f"{counts.get('no_output', 0)} de {ft} chamadas sem a saída")
+        f"{counts.get('no_output', 0)} of {ft} calls without the output")
     add("generic_name", counts.get("generic_name", 0), None,
-        f"{counts.get('generic_name', 0)} nomes genéricos (mcp_tool, custom, third-party ou skill sem nome)")
+        f"{counts.get('generic_name', 0)} generic names (mcp_tool, custom, third-party or skill without a name)")
     add("truncated_content", counts.get("truncated", 0), None,
-        f"{counts.get('truncated', 0)} registros de ferramenta que a fonte diz ter cortado")
+        f"{counts.get('truncated', 0)} tool records that the source says it cut")
     add("subagent_input", counts.get("subagent_input", 0), None,
-        f"{counts.get('subagent_input', 0)} pedidos recebidos por subagente sem texto, deixados de fora")
+        f"{counts.get('subagent_input', 0)} requests received by a subagent without text, left out")
     add("records_without_session", counts.get("no_session", 0), counts.get("read"),
-        f"{counts.get('no_session', 0)} registros sem o id da sessão, deixados de fora")
+        f"{counts.get('no_session', 0)} records without the session id, left out")
     add("records_from_other_session", counts.get("other_session", 0), counts.get("read"),
-        f"{counts.get('other_session', 0)} registros de outra sessão, deixados de fora")
+        f"{counts.get('other_session', 0)} records from another session, left out")
     add("unknown_surface", int(surf not in SURFACES), None,
-        "nem o pedido nem os registros dizem a superfície")
+        "neither the request nor the records state the surface")
     return f

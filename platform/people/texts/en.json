@@ -1,7 +1,7 @@
 {
   "schema": "texts/1",
   "language": "en",
-  "_about": "The output texts that the person, the company or whoever configures the module read, in English. In `texts`, one flat key per text, with the piece's prefix (configure., verify., telemetry., model., job., judge., report., meter., training_dashboard.); the names in braces ({name}) are the place of a value. The `dashboard` and `dashboard_queries` sections go whole to the dashboard. The keys are exactly those of pt.json; a key missing here falls back to pt.json.",
+  "_about": "The output texts that the person, the company or whoever configures the module read, in English. In `texts`, one flat key per text, with the piece's prefix (configure., verify., telemetry., model., job., judge., report., meter., training_dashboard.); the names in braces ({name}) are the place of a value. The `dashboard` and `dashboard_queries` sections go whole to the dashboard. The keys are exactly those of pt.json; a key missing here falls back to pt.json. The `report_headings` section holds the report's headings, which are a single word: outside `texts`, which goes whole through the mask, where a capitalized word alone looks like a name.",
   "texts": {
     "configure.config_ok": "Configuration: ok.",
     "configure.config_errors": "Configuration: {n} problem(s). Fix them before going on:",
@@ -24,6 +24,7 @@
     "configure.error.job_file": "{field}: with collection or the api mode on, the path in the place the job reads, outside git (or TO_CONFIRM)",
     "configure.for_job_mapping": "telemetry.mapping: the mapping file cannot be read ({type}). Check the path, from the configuration folder.",
     "configure.error.secret": "{field}: looks like a secret. The secret goes to the vault, saved by the admin in a separate terminal; here, only the key's name",
+    "configure.secret_key": "<key>",
     "configure.error.pause_status": "job.pause_status: PAUSED or UNPAUSED (it is deployed paused; only the admin turns it on)",
     "configure.error.min_group_size": "roster.min_group_size: an integer from {k} up. The job suppresses the company numbers of groups with fewer people than this minimum; the minimum may be raised, never lowered below {k}",
     "configure.for_job": "Job parameters (step 7), for the deployment:",
@@ -45,7 +46,7 @@
     "verify.conversation_outside": "3. Judge: the collected conversation is not in the format the judge reads. With the generic adapter, check the mapping's surface; otherwise, use another conversation of the person.",
     "verify.work_folder": "   Working folder: {folder}",
     "verify.synthetic_finding": "Synthetic verification: the path was checked, with no real judgment.",
-    "verify.close_failed": "3. Judge: the consolidation did not close ({status}). See volta.json in the working folder.",
+    "verify.close_failed": "3. Judge: the consolidation did not close ({status}). See retry.json in the working folder.",
     "verify.title": "Verification ({mode}).",
     "verify.synthetic_mode": "synthetic: the source, the person and the judge are demo ones",
     "verify.real_mode": "with the company's real source",
@@ -118,6 +119,22 @@
     "report.dimension.describe": "describe",
     "report.dimension.verify": "verify",
     "report.dimension.own": "own",
+    "report.calibrating": "in calibration: decides nothing",
+    "report.not_validated": "(answer key not validated)",
+    "report.point_n": "catalog point {n}",
+    "report.point_any": "a catalog point",
+    "report.catalog_point": "the catalog point: {text}",
+    "report.evidence": "Evidence: event {ref}.",
+    "report.conversation_line": "- Day: {day}; surface: {surface}; status: {status}",
+    "report.no_confirmed_occurrence": "No confirmed occurrence.",
+    "report.portrait_heading": "# Your practice portrait",
+    "report.window": "Window: from {start} to {end}.",
+    "report.behavior_counts": "practiced {practiced}, opportunity {missed}, in {conversations} conversations",
+    "report.rate": "rate {rate}",
+    "report.miss": "{day}, event {ref}: {text}",
+    "report.no_occurrence": "no occurrence",
+    "report.coverage": "Coverage: {conversations} conversations; sources: {sources}; {unreliable} unreliable, left out.",
+    "report.no_source": "none",
     "meter.single_run": "1 run",
     "meter.holdout_only": ", holdout only",
     "meter.no_second_reading": ", no second reading",
@@ -453,15 +470,15 @@
     "situation_share": "The situation showed up in {s}% of the conversations judged."
   },
   "dashboard_queries": {
-    "00_meses": {
+    "00_months": {
       "title": "Behaviors: the months and the coverage",
       "description": "The reference months that the behaviors tables have and, for the whole company, how many people were observed and how much of the conversations was judged. Counts in bands; nothing about a person."
     },
-    "00_catalogo": {
+    "00_catalog": {
       "title": "Behaviors: the catalog",
       "description": "The people behaviors of each catalog version, with the title, the dimension and whether they already decide something (measured) or are calibrating."
     },
-    "01_custo": {
+    "01_cost": {
       "title": "Behaviors: the analysis cost",
       "description": "The model cost of analyzing the conversations, by closed month, stage and model, at the API price of the price table. A month with fewer people than the minimum group (3 by default) is hidden."
     },
@@ -473,7 +490,7 @@
       "title": "Behaviors: the group's ranking",
       "description": "The practice rate of each behavior (per conversation) and how often the situation shows up, in a group and a month, from the least practiced to the most. A ranking of behaviors, never of teams."
     },
-    "04_mapa": {
+    "04_map": {
       "title": "Behaviors: the month-by-month trend",
       "description": "The rate of each behavior and each dimension of a group, month by month. Each month is the window ending in it; comparisons only within the same catalog version."
     },
@@ -485,29 +502,34 @@
       "title": "Behaviors: the new behaviors",
       "description": "The new behaviors that the blind discovery found and that can already be shown (3 people or more), the variation of a catalog behavior and the critical risk alert. No person, conversation, team nor day."
     },
-    "07_shadow_formas": {
+    "07_shadow_variations": {
       "title": "Behaviors: the variations of a new behavior",
       "description": "The variations that the classifier merged into a new behavior of the discovery, paraphrased."
     },
-    "07b_shadow_formas_contagem": {
+    "07b_shadow_variation_counts": {
       "title": "Behaviors: the count of each variation of the new behaviors",
       "description": "In how many sample conversations each variation of a new behavior appeared, in the window's total, its share of the new behavior and the people in bands. A variation with few people is hidden, with no number, and sometimes another one is hidden with it. No person, conversation, team nor day."
     },
-    "08_detalhe_behavior": {
+    "08_behavior_detail": {
       "title": "Behaviors: the detail of a behavior",
       "description": "One behavior in all groups, in the reference month and three months before: the per-conversation rate, the conversations with the situation and the per-person rate when there are enough eligible people."
     },
-    "12_concordancia": {
+    "12_agreement": {
       "title": "Behaviors: the human × AI agreement",
       "description": "Per month and behavior, how many items of the blind sample an authorized person re-judged, in how many they agreed with the judge, and each kind of disagreement. With fewer items than the minimum group, no rate. No person, conversation nor team."
     },
-    "10_trechos_behavior": {
+    "10_behavior_excerpts": {
       "title": "Behaviors: the excerpts of a behavior (individual reading)",
       "description": "The masked excerpts and the judge's reason of the occurrences of a behavior, with no person, conversation, team nor day, only with 5 people or more in the window. Requires the individual reading group; never share it live."
     },
-    "11_trechos_shadow": {
+    "11_shadow_excerpts": {
       "title": "Behaviors: the excerpts of a new behavior (individual reading)",
       "description": "The masked excerpts and the reason of the occurrences of a new behavior of the discovery, with no person, conversation, team nor day, only with 5 people or more. Requires the individual reading group; never share it live."
     }
+  },
+  "report_headings": {
+    "conversation": "## Conversation {number}",
+    "behaviors": "## Behaviors",
+    "dimensions": "## Dimensions"
   }
 }

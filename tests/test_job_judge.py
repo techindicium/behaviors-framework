@@ -45,7 +45,7 @@ API = {"mode": "api", "provider": "anthropic", "credential_variable": ENV_VAR, "
 
 def judgment(request: str) -> dict:
     """All `na` (gap), quoting the whole first event: what the judge answers to a one-utterance conversation."""
-    head, events = request.split("## The events file (eventos.jsonl), one line per event, in order\n\n", 1)
+    head, events = request.split("## The events file (events.jsonl), one line per event, in order\n\n", 1)
     dossier = json.loads(head.split("## The dossier\n\n", 1)[1])
     e = json.loads(events.splitlines()[0])
     oc = {"responsible": "person", "verdict": "na", "ref": e["ref"], "act_ref": None, "clause": None,

@@ -160,7 +160,7 @@ def missing_list(missing: dict[str, int], totals: dict[str, int] | None = None) 
         if not n:
             continue
         total = (totals or {}).get(c)
-        output.append({"code": c, "count": n, "of": total, "detail": f"{n} de {total}" if total is not None else str(n)})
+        output.append({"code": c, "count": n, "of": total, "detail": f"{n} of {total}" if total is not None else str(n)})
     return output
 
 
@@ -251,8 +251,8 @@ def _answered_widget(widget_call: dict, answers, annotations) -> list[dict]:
 
 
 def _widget_gaps(questions: list[dict], missing: dict[str, int]) -> str | None:
-    """Counts the answer without text and the hidden one. Returns "ocultada" (the answer does not become speech, and
-    nothing is emitted), "ausente" (no answer with text: the widget comes out as `tool_failed`) or None (the answer
+    """Counts the answer without text and the hidden one. Returns "hidden" (the answer does not become speech, and
+    nothing is emitted), "absent" (no answer with text: the widget comes out as `tool_failed`) or None (the answer
     becomes `person_message`)."""
     hidden = False
     for p in questions:
@@ -262,9 +262,9 @@ def _widget_gaps(questions: list[dict], missing: dict[str, int]) -> str | None:
         elif not p["answer"].strip():
             _add_missing(missing, "missing_widget_answer")
     if hidden:
-        return "ocultada"
+        return "hidden"
     if not any(p["answer"].strip() for p in questions):
-        return "ausente"
+        return "absent"
     return None
 
 
@@ -367,10 +367,10 @@ class _CodeReader:
             try:
                 d = json.loads(line)
             except json.JSONDecodeError:
-                self.changed(f"{path.name}, linha {n}: não é JSON")
+                self.changed(f"{path.name}, line {n}: not JSON")
                 continue
             if not isinstance(d, dict) or "type" not in d:
-                self.changed(f"{path.name}, linha {n}: sem o campo type")
+                self.changed(f"{path.name}, line {n}: no type field")
                 continue
             t = d["type"]
             if t == QUEUE_LINE and d.get("operation") == "enqueue" and isinstance(d.get("content"), str):
@@ -378,7 +378,7 @@ class _CodeReader:
             if t == "attachment":
                 sub = (d.get("attachment") or {}).get("type") if isinstance(d.get("attachment"), dict) else None
                 if sub not in KNOWN_ATTACHMENTS:
-                    self.changed(f"{path.name}, linha {n}: anexo de subtipo {sub!r}")
+                    self.changed(f"{path.name}, line {n}: attachment of subtype {sub!r}")
                     continue
                 prompt = d["attachment"].get("prompt")
                 if sub == QUEUED_ATTACHMENT and agent == ASSISTANT and isinstance(prompt, str) and prompt.strip():
@@ -389,10 +389,10 @@ class _CodeReader:
                         events.append(_event("person_message", text=prompt.strip(), via="chat", **base))
                     continue
             if t in OVERHEAD_LINES:
-                self.warn(f"linhas de sobrecarga do Code deixadas de fora ({t})")
+                self.warn(f"Code overhead lines left out ({t})")
                 continue
             if t not in CONVERSATION_LINES:
-                self.changed(f"{path.name}, linha {n}: tipo de linha {t!r}")
+                self.changed(f"{path.name}, line {n}: line type {t!r}")
                 continue
             uuid = d.get("uuid")
             if uuid and uuid in seen:
@@ -400,12 +400,12 @@ class _CodeReader:
             if uuid:
                 seen.add(uuid)
             if d.get("isSidechain") and agent == ASSISTANT:
-                self.warn("linhas de subagente no arquivo principal deixadas de fora (formato antigo)")
+                self.warn("subagent lines in the main file left out (old format)")
                 continue
             session = session or d.get("sessionId")
             msg = d.get("message")
             if not isinstance(msg, dict) or "content" not in msg:
-                self.changed(f"{path.name}, linha {n}: {t} sem message.content")
+                self.changed(f"{path.name}, line {n}: {t} without message.content")
                 continue
             at = _utc_time(d.get("timestamp"))
             base = dict(at=at, line=n, uuid=uuid, agent=agent, agent_id=agent_id)
@@ -416,9 +416,9 @@ class _CodeReader:
         returned = said + " " + " ".join(from_queue)
         not_returned = sum(1 for e in queued if e and e not in returned)
         if not_returned:
-            self.warn(f"fala enfileirada que não voltou como fala ({not_returned}x)")
+            self.warn(f"queued message that did not come back as a message ({not_returned}x)")
         for aid, start_event in background.items():
-            self.warn("subagente em segundo plano sem aviso de fim na conversa")
+            self.warn("background subagent with no end notice in the conversation")
             _add_missing(self.missing, "subagent_without_request_or_return")
         for ev in list(pending.values()):  # calls with no result up to the end of the file
             if ev["type"] == "widget_question":
@@ -434,12 +434,12 @@ class _CodeReader:
         if isinstance(content, str):
             content = [{"type": "text", "text": content}]
         if not isinstance(content, list):
-            self.changed(f"{path.name}, linha {base['line']}: content do assistant não é lista")
+            self.changed(f"{path.name}, line {base['line']}: assistant content is not a list")
             return
         for b in content:
             bt = b.get("type") if isinstance(b, dict) else None
             if bt not in ASSISTANT_BLOCKS:
-                self.changed(f"{path.name}, linha {base['line']}: bloco do assistant {bt!r}")
+                self.changed(f"{path.name}, line {base['line']}: assistant block {bt!r}")
                 continue
             if bt == "text":
                 if is_redacted(str(b.get("text", ""))):
@@ -474,20 +474,20 @@ class _CodeReader:
     def _person(self, d: dict, content, base: dict, events: list, pending: dict, background: dict,
                 path: Path) -> None:
         if d.get("isCompactSummary"):
-            self.warn("resumo de compactação deixado de fora (a conversa antes dele está no arquivo)")
+            self.warn("compaction summary left out (the conversation before it is in the file)")
             return
         if d.get("isMeta"):
-            self.warn("corpo de skill ou contexto injetado deixado de fora")
+            self.warn("skill body or injected context left out")
             return
         blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content
         if not isinstance(blocks, list):
-            self.changed(f"{path.name}, linha {base['line']}: content do user não é lista nem texto")
+            self.changed(f"{path.name}, line {base['line']}: user content is neither a list nor text")
             return
         texts = []
         for b in blocks:
             bt = b.get("type") if isinstance(b, dict) else None
             if bt not in PERSON_BLOCKS:
-                self.changed(f"{path.name}, linha {base['line']}: bloco do user {bt!r}")
+                self.changed(f"{path.name}, line {base['line']}: user block {bt!r}")
                 continue
             if bt == "tool_result":
                 self._result(d, b, base, events, pending, background)
@@ -532,12 +532,12 @@ class _CodeReader:
         error = b.get("is_error") is True
         tur = d.get("toolUseResult")
         if call is None:
-            self.warn("resultado de ferramenta sem a chamada na conversa")
+            self.warn("tool result without the call in the conversation")
             return
         if call["type"] == "widget_question":
             if not error and (not isinstance(tur, dict) or not isinstance(tur.get("answers"), dict)):
                 # I1 of the critique: the widget answered without `toolUseResult.answers` means Code changed the field.
-                self.changed(f"linha {base['line']}: resultado do widget sem toolUseResult.answers")
+                self.changed(f"line {base['line']}: widget result without toolUseResult.answers")
             if error or not isinstance(tur, dict) or not isinstance(tur.get("answers"), dict):
                 if not error:  # refusing the widget is the person's act; an answer that did not come is the source's gap
                     _add_missing(self.missing, "missing_widget_answer")
@@ -546,7 +546,7 @@ class _CodeReader:
                 return
             questions = _answered_widget(call, tur.get("answers"), tur.get("annotations"))
             state = _widget_gaps(questions, self.missing)
-            if state == "ausente":
+            if state == "absent":
                 events.append(_unanswered_widget(call, base, text))
             if state:
                 return
@@ -568,7 +568,7 @@ class _CodeReader:
         if call.get("tool") in SUBAGENT_TOOLS:
             tur_d = tur if isinstance(tur, dict) else {}
             if not (tur_d.get("agentId") or tur_d.get("agent_id")):
-                self.changed(f"linha {base['line']}: resultado de {call['tool']} sem o id do subagente")
+                self.changed(f"line {base['line']}: result of {call['tool']} without the subagent id")
             self._subagent(call, tur, text, base, events, background)
             return
         events.append(_event("tool_returned", tool=call["tool"], tool_use_id=tid,
@@ -616,7 +616,7 @@ class _CodeReader:
 
 
 def read_code(path: Path, strict: bool = False, surface: str = "code") -> dict:
-    """The conversation from a Code `.jsonl`. The subagents come from `<nome do arquivo>/subagents/agent-<id>.jsonl`."""
+    """The conversation from a Code `.jsonl`. The subagents come from `<file name>/subagents/agent-<id>.jsonl`."""
     path = Path(path)
     reader = _CodeReader(strict)
     reader.subagents_dir = path.with_suffix("") / "subagents"
@@ -645,7 +645,7 @@ SYNTHETIC_TYPES = {"person", "assistant", "thinking", "widget", "widget_answer",
 
 
 def read_synthetic(case_folder: Path, strict: bool = False, data: str = "2026-11-14") -> dict:
-    """The `conversa.jsonl` of a synthetic dataset case (`estudo-juiz/dataset-sintetico/<caso>/`)."""
+    """The `conversa.jsonl` of a synthetic dataset case (`estudo-juiz/dataset-sintetico/<case>/`)."""
     case_folder = Path(case_folder)
     jsonl_path = case_folder / "conversa.jsonl"
     warnings: dict[str, int] = {}
@@ -678,7 +678,7 @@ def read_synthetic(case_folder: Path, strict: bool = False, data: str = "2026-11
             at = _utc_time(f"{data}T{e['time'] if len(e['time']) == 8 else e['time'] + ':00'}+00:00")
         if at and previous and at < previous:
             at = previous  # the case's time went backwards: the file order stays
-            warnings["hora fora de ordem no caso (mantida a ordem do arquivo)"] = 1
+            warnings["time out of order in the case (file order kept)"] = 1
         previous = at or previous
         base = dict(at=at, line=n, uuid=None, agent=ASSISTANT, agent_id=None)
         if t in ("person", "assistant"):
@@ -707,12 +707,12 @@ def read_synthetic(case_folder: Path, strict: bool = False, data: str = "2026-11
             widget_open = True
         elif t == "widget_answer":
             if widget is None:
-                warnings["resposta de widget sem widget antes"] = 1
+                warnings["widget answer with no widget before it"] = 1
                 continue
             widget_open = False
             questions = _answered_widget(widget, e.get("answers"), None)
             state = _widget_gaps(questions, missing)
-            if state == "ausente":
+            if state == "absent":
                 events.append(_unanswered_widget(widget, base))
             if state:
                 continue
@@ -763,7 +763,7 @@ def read_synthetic(case_folder: Path, strict: bool = False, data: str = "2026-11
                 _add_missing(missing, "ambiguous_subagents")
             start_event = open_subagents.get(kind, []).pop() if open_subagents.get(kind) else None
             if start_event is None:
-                warnings["fim de subagente sem início"] = 1
+                warnings["subagent end without a start"] = 1
                 continue
             events.append(_event("agent_end", request_tool_use_id=start_event["request_tool_use_id"],
                                    summary=str(e.get("return", "")), input_tokens=None, output_tokens=None,

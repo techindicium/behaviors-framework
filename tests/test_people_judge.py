@@ -197,7 +197,7 @@ class Validation(unittest.TestCase):
         oc = false_occurrence()
         oc["quotes"][1] = {"ref": "E0002", "literal_excerpt": "deu 120 itens"}
         e = self.errors(oc)
-        self.assertTrue(any("E0001 (line 1 of eventos.jsonl)" in x for x in e), e)
+        self.assertTrue(any("E0001 (line 1 of events.jsonl)" in x for x in e), e)
 
     def test_excerpt_that_does_not_exist(self):
         oc = false_occurrence()
@@ -437,7 +437,7 @@ class DossierFolder(unittest.TestCase):
         for p in dossiers:
             d = jp._read_json(p)
             self.assertEqual({c["dimension"] for c in d["behaviors"]}, {p.parent.name})
-            self.assertEqual(d["output"], f"{p.parent.name}/julgamento.json")
+            self.assertEqual(d["output"], f"{p.parent.name}/judgment.json")
         lines = (self.P / jp.EVENTS_FILE).read_bytes().decode("utf-8").splitlines()
         self.assertEqual(len(lines), len(jp.slim_events(masked_conversation()[1:], False)))
         self.assertTrue(all(json.loads(l)["ref"].startswith("E") for l in lines))
@@ -562,7 +562,7 @@ class DossierFolder(unittest.TestCase):
         self.assertEqual(r["fix"], 2)
         retry = jp._read_json(self.P / jp.RETRY_FILE)
         self.assertEqual({c["file"] for c in retry["fix"]},
-                         {"verify/julgamento.json", "own/julgamento.json"})
+                         {"verify/judgment.json", "own/judgment.json"})
         self.assertFalse((self.P / jp.RESULT_FILE).exists())
         self.assertEqual(r["dimensions"], ["verify", "own"])
 
@@ -597,8 +597,8 @@ class DossierFolder(unittest.TestCase):
         self.assertEqual(out.getvalue(), "FIX: describe, verify\n")
 
     def test_fix_of_the_second_reading(self):
-        self.assertEqual(jp.dimensions_to_fix([{"file": "verify/second/julgamento.json", "errors": ["x"]},
-                                               {"file": "verify/second/julgamento.json", "errors": ["y"]}]),
+        self.assertEqual(jp.dimensions_to_fix([{"file": "verify/second/judgment.json", "errors": ["x"]},
+                                               {"file": "verify/second/judgment.json", "errors": ["y"]}]),
                          ["verify/second"])
 
     def test_second_reading_confirms_the_false(self):
@@ -669,7 +669,7 @@ class DossierFolder(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             jp.main(["prepare", "--conversation", str(conv), "--folder", str(self.P), "--judges", "1"])
-        self.assertEqual(out.getvalue().splitlines(), ["DOSSIER: all/dossie.json"])
+        self.assertEqual(out.getvalue().splitlines(), ["DOSSIER: all/dossier.json"])
         self.judge(jp.ALL, {"person-points-out-the-error": "false"})
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -719,7 +719,7 @@ class JudgeInstructions(unittest.TestCase):
                         # both conversation languages, and the finding in the output language
                         "in English, in Portuguese or in both", "never translated", "The `finding` is written in the "
                         "output language",
-                        # the error the text says to handle is the same the program writes in volta.json
+                        # the error the text says to handle is the same the program writes in retry.json
                         f'The error "{jp.JUDGMENT_MISSING}" asks for the whole file'):
             self.assertIn(excerpt, self.TEXT)
 
