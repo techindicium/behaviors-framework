@@ -166,9 +166,27 @@ def _secrets_in(value, field: str, language: str, errors: list, check_names: boo
             _secrets_in(v, sub, language, errors, check_names, True)
 
 
-def _check_telemetry(tel: dict, language: str, errors: list, open_fields: list) -> None:
+def _check_mapping(mapping: dict, language: str, errors: list) -> None:
+    """A whole `telemetry-mapping/1`, inline or read from its file: its values (its names are field names), its format
+    and its surface."""
+    _secrets_in(mapping, "telemetry.mapping", language, errors, check_names=False)
+    from monitoring.adapters import generic
+    try:
+        generic.check_mapping(mapping)
+    except generic.MappingRejected as e:  # the message names the key, never a value
+        errors.append(texts.text("configure.error.mapping", language, reason=str(e)))
+    else:
+        # merge finding: without the surface, the conversation is not in the judge's format and silently drops out of the load
+        if not mapping.get("surface"):
+            errors.append(texts.text("configure.error.mapping", language,
+                                     reason=texts.text("configure.error.mapping_without_surface", language)))
+
+
+def _check_telemetry(tel: dict, language: str, errors: list, open_fields: list, base=None) -> None:
     """The `telemetry` section in the format the job reads (`sources/config.check`); the generic adapter's
-    mapping by `telemetry-mapping/1` when it comes whole, or the path of its file (relative to the configuration)."""
+    mapping by `telemetry-mapping/1` when it comes whole, or the path of its file (relative to the configuration's
+    folder, `base`). The file is read and checked like a whole mapping when its place is known: an absolute path, or
+    a relative one with `base`."""
     if tel.get("adapter") == TO_CONFIRM:
         open_fields.append("telemetry.adapter")
         return
@@ -184,21 +202,21 @@ def _check_telemetry(tel: dict, language: str, errors: list, open_fields: list) 
     if mapping == TO_CONFIRM:
         open_fields.append("telemetry.mapping")
     elif isinstance(mapping, dict):
-        # the mapping goes whole into the telemetry file: the values are checked (its names are field names)
-        _secrets_in(mapping, "telemetry.mapping", language, errors, check_names=False)
-        from monitoring.adapters import generic
-        try:
-            generic.check_mapping(mapping)
-        except generic.MappingRejected as e:  # the message names the key, never a value
-            errors.append(texts.text("configure.error.mapping", language, reason=str(e)))
-        else:
-            # merge finding: without the surface, the conversation is not in the judge's format and silently drops out of the load
-            if not mapping.get("surface"):
-                errors.append(texts.text("configure.error.mapping", language,
-                                           reason=texts.text("configure.error.mapping_without_surface", language)))
+        _check_mapping(mapping, language, errors)
     elif not isinstance(mapping, str) or not mapping.strip():
         errors.append(texts.text("configure.error.mapping", language,
                                    reason=texts.text("configure.error.mapping_object_or_file", language)))
+    elif base is not None or Path(mapping).is_absolute():
+        try:
+            read_mapping = config_source._read_mapping(mapping, base)
+        except (OSError, ValueError) as e:  # only the error type, never the path's content
+            errors.append(texts.text("configure.for_job_mapping", language, type=type(e).__name__))
+            return
+        if not isinstance(read_mapping, dict):
+            errors.append(texts.text("configure.error.mapping", language,
+                                       reason=texts.text("configure.error.mapping_object_or_file", language)))
+            return
+        _check_mapping(read_mapping, language, errors)
 
 
 def _check_model(mod: dict, language: str, errors: list, open_fields: list) -> None:
@@ -241,8 +259,9 @@ def _check_job_files(config: dict, job: dict, language: str, errors: list, open_
             _check_text(files[name], field, language, errors, open_fields)
 
 
-def check_config(config) -> tuple[list[str], list[str]]:
-    """(errors, open). The errors already come in the configuration's language; the open fields are the names, in order."""
+def check_config(config, base=None) -> tuple[list[str], list[str]]:
+    """(errors, open). The errors already come in the configuration's language; the open fields are the names, in order.
+    `base` is the configuration file's folder, where a relative mapping path starts."""
     language = language_of(config)
     if not isinstance(config, dict) or config.get("schema") != SCHEMA:
         return [texts.text("configure.error.schema", language, schema=SCHEMA)], []
@@ -260,7 +279,7 @@ def check_config(config) -> tuple[list[str], list[str]]:
         for field in fields:
             _check_text(s.get(field), f"{section}.{field}", language, errors, open_fields)
     if "telemetry" in sections:
-        _check_telemetry(sections["telemetry"], language, errors, open_fields)
+        _check_telemetry(sections["telemetry"], language, errors, open_fields, base)
     if "model" in sections:
         _check_model(sections["model"], language, errors, open_fields)
         if api_mode(config) and "platform" in sections:  # the model's credential comes from the vault, by the key's name
@@ -730,7 +749,7 @@ def main(argv: list[str] | None = None) -> int:
     base = Path(a.config).resolve().parent if getattr(a, "config", None) else None
     language = language_of(config or {})
     if a.command in ("check", "for-job"):
-        errors, open_fields = check_config(config)
+        errors, open_fields = check_config(config, base)
         if errors:
             print(texts.text("configure.config_errors", language, n=len(errors)))
             for e in errors:

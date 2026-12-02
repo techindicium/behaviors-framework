@@ -150,6 +150,16 @@ class Refused(WithProfiles):
                         contract.profile(which)
                     contract.default_profiles()
 
+    def test_missing_keys_named_in_english(self):
+        cases = {"tools: the keys read, write, send, delegation": another_assistant(tools={"read": []}),
+                 "content_options: the keys person_text, assistant_text":
+                     another_assistant(content_options={"outro_lado": {}})}
+        for message, p in cases.items():
+            with self.subTest(message=message):
+                with self.assertRaises(contract.ProfileRejected) as e:
+                    contract.check_assistant_profile(p)
+                self.assertEqual(str(e.exception), message)
+
     def test_unreadable_file_without_the_path(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "segredo-de-nome.json"

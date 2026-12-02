@@ -71,7 +71,7 @@ TEXT_SIDES = ("person_text", "assistant_text")
 def _content_options(o, surfaces_: list) -> dict:
     """{side: {surface: [option]}}, optional (without it, the text probe cannot tell which option to turn on)."""
     if not isinstance(o, dict) or set(o) - set(TEXT_SIDES) - {"description"}:
-        raise ProfileRejected(f"content_options: as chaves {', '.join(TEXT_SIDES)}")
+        raise ProfileRejected(f"content_options: the keys {', '.join(TEXT_SIDES)}")
     out = {}
     for side in TEXT_SIDES:
         by_surface = o.get(side, {})
@@ -93,7 +93,7 @@ def check_assistant_profile(p) -> dict:
         raise ProfileRejected("surfaces: short names, outside the core's")
     f = p.get("tools")
     if not isinstance(f, dict) or set(f) != set(EFFECTS):
-        raise ProfileRejected(f"tools: as chaves {', '.join(EFFECTS)}")
+        raise ProfileRejected(f"tools: the keys {', '.join(EFFECTS)}")
     by_name = p.get("send_by_name", {"prefix": "", "contains": []})
     if not isinstance(by_name, dict) or not isinstance(by_name.get("prefix"), str):
         raise ProfileRejected("send_by_name: {prefix, contains}")
