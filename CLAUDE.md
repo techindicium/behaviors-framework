@@ -4,16 +4,7 @@ Guidance for Claude Code in this repository.
 
 ## What this is
 
-`behaviors-framework` (remote `techindicium/behaviors-framework`) measures how people in a company use AI, against a catalog of good-practice behaviors, from the AI tool's telemetry. It is its own product and runs alone; other products can consume it pinned to a commit. Start with `README.md`, then `STATUS.md` (state, decisions, what is next), then the top of `JOURNAL.md` (the latest changes).
-
-## Keeping the project up to date
-
-Every pull request, in the same pull request:
-1. **`JOURNAL.md`:** adds one entry at the top, under the day. The entry says what changed for someone using the framework, the decisions and why, and the PR number.
-2. **`STATUS.md`:** updates the current state. Remove what is done from "What comes next", and add what is now known to be missing.
-3. **`CLAUDE.md`:** updated whenever the change touches a rule, a command, the folder layout or the test count stated here.
-
-Before opening the pull request, read the three again against the diff. A change that leaves any of them out of date is not finished.
+`behaviors-framework` (remote `techindicium/behaviors-framework`) measures how people in a company use AI, against a catalog of good-practice behaviors, from the AI tool's telemetry. It is its own product and runs alone; other products can consume it pinned to a commit. Start with `README.md`, then `STATUS.md` (state, decisions, what is next).
 
 ## Rules that are never broken
 
