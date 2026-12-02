@@ -121,7 +121,7 @@ MISSING_SUBAGENT = ("no_subagents", "ambiguous_subagents", "subagents_without_re
                        "subagent_without_request_or_return", "agent_without_parent")
 MISSING_COUNT_ONLY = ("truncated_message", "no_tool_input", "unreadable_input", "no_tool_return",
                         "generic_name", "truncated_content", "subagent_input", "records_without_session",
-                        "records_from_other_session", "unknown_surface")
+                        "records_from_other_session", "unknown_surface", "text_not_from_person")
 MISSING_TOOL = ("no_tool_input", "no_tool_return")
 MISSING_CODES = MISSING_MESSAGE + MISSING_SUBAGENT + MISSING_COUNT_ONLY
 # The gaps in the annotator's log (D60; FORMAT.md, `gaps`): the closed list (a test checks it). The Code extractor yields no gap: the transcript does not lose pieces.

@@ -523,7 +523,7 @@ FORMAT_TABLE = {
     "truncated_message": "count", "no_tool_input": "count", "unreadable_input": "count",
     "no_tool_return": "count", "generic_name": "count", "truncated_content": "count",
     "subagent_input": "count", "records_without_session": "count", "records_from_other_session": "count",
-    "unknown_surface": "count"}
+    "unknown_surface": "count", "text_not_from_person": "count"}
 FORMAT_IN_THE_MERGE = METER / "FORMAT.md"  # D119: the conversation/1 contract came along
 
 

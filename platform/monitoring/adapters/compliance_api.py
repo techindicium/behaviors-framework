@@ -32,10 +32,26 @@ comes from those pages; the tests use made-up responses with the documented shap
   becomes one `user_prompt` (`prompt`), of the answer (`role: assistant`) one `assistant_response` (`response`), at its
   place between the tools. A message that only carries tools does not become words (it would count as words without
   text);
-- text nobody wrote in the conversation is left out: a block the client added as context (`added_as_context`), the
-  API's stand-ins for content it does not carry (`[image content not shown]`...), and the text of a person-side
-  message that carries a tool result (the client's reminders come that way). NOT left out, because the API does not
-  mark it: in the sessions, project instruction files and skill content come as ordinary person-side text;
+- person-side text the person did not type should not become their words. The API marks none of it in the sessions
+  ("Project instruction files such as `CLAUDE.md` appear as ordinary user-role content"; skill content "is not
+  distinguished from other user text"), so the adapter leaves out, and has the core count, only these:
+  1. a block the client added as context (`added_as_context: true`, documented for the chats);
+  2. in a remote session, a person-side message whose `sent_by_user_id` (documented) is another user than the
+     session's owner; a null one says nothing and the message stays;
+  3. the text of a person-side message that carries a tool result: taken as the tool's return (a reminder or a skill
+     body the client adds there). A choice, not a certainty: text typed in the same turn would go with it, counted;
+  4. in the sessions only (never the chats), a whole element of the client's own wrappers (`CLIENT_WRAPPERS`:
+     `<system-reminder>`, which carries the instruction files, a command's output and caveat, the command's "is
+     running" note) at the start or the end of a block; what is around stays, so a prompt typed after a wrapped
+     instruction file stays the person's. A wrapper opened and never closed (the API cut the block) takes the whole
+     block. These are the client's names, NOT CONFIRMED by the Compliance documentation. Any other tag (`<document>`,
+     `<div>`) is the person's, and so are the command they typed and its arguments (`command-name`, `command-args`)
+     and the shell input (`bash-input`), which stay as text.
+  Each piece left out becomes a `user_prompt` without the text and with `not_person_text`, which the core counts as
+  `text_not_from_person` (it does not lower the level) and never shows. What none of these catches stays the
+  person's: an instruction file or a skill body the client sends untagged, in a message of its own, cannot be told
+  apart. The API's stand-ins for content it does not carry (`[image content not shown]`...) are left out without a
+  count;
 - each `tool_use` with its `tool_result` (by `tool_use_id`) becomes one `tool_result` (`tool_name`, `tool_input`,
   `output`, `success`, `tool_use_id`) at the result's place; a call without a result comes without `output`, at the
   call's place;
@@ -56,7 +72,11 @@ thinking (never in the transcript), the tokens and the cost (`usage` comes out e
 (neither family returns them) and the listing of one event across all sessions (`skill_calls` comes out `no_data`).
 A chat created before the window and continued in it does not come: the per-user chat filter only takes `created_at`.
 A tool input cut by the API is not valid JSON, so its fields (a subagent's request, for example) are not read. A
-session the API cannot return (a page read limit, a transcript not ready) stops the fetch with `SourceError`.
+session the API cannot return (a page read limit, a transcript not ready) stops the fetch with `SourceError`. The job then
+fails that source's collection and does not move its marker, so the next run reads the window again; skipping the
+session and going on would move the marker past it, and it would never be read. The other side: a session that always
+fails (a transcript page the API will never serve, more than `MAX_PAGES` pages) stops that source's collection on
+every run, for everyone, until someone acts on it.
 
 **Credential and network.** The key is read from the environment on each call, by the variable name (`var_api_key`;
 the Installation puts the secret store's value there), never from a file, never stored in the object, never in an error
@@ -102,6 +122,63 @@ UNVERIFIED = "client_asserted"  # the authorship was not verified: the text does
 NOT_READY = ("pending", "failed")  # remote sessions whose transcript does not exist (yet)
 # the API's stand-in for content it does not carry ("[image content not shown]"...): not words anyone wrote
 PLACEHOLDER = re.compile(r"\[[^\[\]]{1,80} not shown\]")
+# The client's own wrappers, which carry text it adds to the person's turn: reminders (instruction files such as
+# CLAUDE.md come inside one), a command's output and its caveat, and the "is running" note of a command. A closed list,
+# only in the sessions: any other tag (`<document>`, `<div>`) is the person's, and so are the command they typed and
+# its arguments (`command-name`, `command-args`) and the shell input (`bash-input`), which stay as text. NOT
+# CONFIRMED by the Compliance documentation, which describes no wrapper: these are the client's names.
+CLIENT_WRAPPERS = ("system-reminder", "local-command-stdout", "local-command-stderr", "local-command-caveat",
+                   "command-message")
+MAX_WRAPPERS = 8  # per edge of a block: the walk stays linear, whatever the person pasted
+_WRAPPER_TAGS = re.compile(r"<(/?)(" + "|".join(map(re.escape, CLIENT_WRAPPERS)) + r")(?:\s[^<>]*)?>")
+_WRAPPER_OPEN_AT_START = re.compile(r"\s*<(" + "|".join(map(re.escape, CLIENT_WRAPPERS)) + r")(?:\s[^<>]*)?>")
+_WRAPPER_CLOSE_AT_END = re.compile(r"</(" + "|".join(map(re.escape, CLIENT_WRAPPERS)) + r")>\s*\Z")
+
+
+def _matching_close(text: str, start: int, name: str) -> int | None:
+    """The end of the element `name` whose opening tag is at `start` (same-name nesting counted), or None."""
+    depth = 0
+    for m in _WRAPPER_TAGS.finditer(text, start):
+        if m.group(2) != name:
+            continue
+        depth += -1 if m.group(1) else 1
+        if depth == 0:
+            return m.end()
+    return None
+
+
+def _matching_open(text: str, close: int, name: str) -> int | None:
+    """The start of the element `name` whose closing tag is at `close`, or None."""
+    depth = 0
+    for m in reversed([m for m in _WRAPPER_TAGS.finditer(text, 0, close + len(name) + 3) if m.group(2) == name]):
+        depth += 1 if m.group(1) else -1
+        if depth == 0:
+            return m.start()
+    return None
+
+
+def client_markup(text: str) -> tuple:
+    """(the text without the client's wrappers at its edges, how many were taken). A wrapper is a whole element of
+    `CLIENT_WRAPPERS` at the start or the end of the block; what is around or between stays. A block that opens with a
+    wrapper never closed (cut by the API's size limit) is all the client's."""
+    taken = 0
+    for _ in range(MAX_WRAPPERS):
+        m = _WRAPPER_OPEN_AT_START.match(text)
+        if not m:
+            break
+        end = _matching_close(text, m.start(1) - 1, m.group(1))
+        if end is None:
+            return "", taken + 1
+        text, taken = text[end:], taken + 1
+    for _ in range(MAX_WRAPPERS):
+        m = _WRAPPER_CLOSE_AT_END.search(text)
+        if not m:
+            break
+        start = _matching_open(text, m.start(), m.group(1))
+        if start is None:
+            break
+        text, taken = text[:start], taken + 1
+    return text.strip(), taken
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -370,7 +447,11 @@ class Adapter(MonitoringSource):
             messages = [m for p in pages for m in p["data"]]
         if not isinstance(session, str) or not session:
             raise MalformedResponse(f"{kind} {claude_session}: the response does not state its id")
-        return _Transcript(session, service).records(messages)
+        owner = None
+        if kind != CHAT and isinstance(pages[0].get("session"), dict):
+            user = pages[0]["session"].get("user")
+            owner = user.get("id") if isinstance(user, dict) and isinstance(user.get("id"), str) else None
+        return _Transcript(session, service, wrappers=kind != CHAT, owner=owner).records(messages)
 
 
 class _Transcript:
@@ -378,8 +459,10 @@ class _Transcript:
     own order, and a time that never goes back (the core orders by time first, and the API may return two messages
     with the times slightly inverted)."""
 
-    def __init__(self, session: str, service):
+    def __init__(self, session: str, service, wrappers: bool = False, owner: str | None = None):
         self.session, self.service = session, service
+        self.wrappers = wrappers  # the client's wrappers are read only in the sessions (`CLIENT_WRAPPERS`)
+        self.owner = owner  # the session owner's user id: a person-side message sent by another user is not theirs
         self.out, self.calls, self.position = [], {}, 1
         self.last, self.last_at = None, None
 
@@ -427,19 +510,35 @@ class _Transcript:
                 if role in ("user", "assistant"):  # a deleted chat comes this way
                     self._record(self._words(role), at, ref)
                 continue
-            # a person-side message that carries a tool result is the tool's return: its text (a reminder the client
-            # adds, for example) was not typed by the person
+            # a person-side message that carries a tool result is taken as the tool's return: its text (a reminder or
+            # a skill body the client adds) is left out and counted. A choice, not a certainty: text the person typed
+            # in the same turn would go with it, and it is preferred to lose that, counted, than to give the judge
+            # the client's text as the person's
             returns = role == "user" and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
+            # a person-side message another user sent (`sent_by_user_id`, documented for the remote sessions)
+            sender = m.get("sent_by_user_id")
+            foreign = (role == "user" and isinstance(sender, str) and sender and self.owner is not None
+                       and sender != self.owner)
             run, runs = [], 0
             for i, b in enumerate(content):
                 if not isinstance(b, dict):
                     continue
                 if b.get("type") == "text":
                     t = b.get("text")
-                    if (returns or b.get("added_as_context") is True or not isinstance(t, str)
-                            or PLACEHOLDER.fullmatch(t.strip())):
-                        continue  # not words anyone wrote in this conversation
-                    run.append((i, b))
+                    if not isinstance(t, str) or PLACEHOLDER.fullmatch(t.strip()):
+                        continue  # the API's stand-in for content it does not carry (an image the person sent...)
+                    if role != "user":
+                        run.append((i, b))
+                        continue
+                    if returns or foreign or b.get("added_as_context") is True:
+                        # the tool's return, another user's message, or context the client added
+                        self._not_person(at, f"{ref}#{i}-1")
+                        continue
+                    kept, taken = client_markup(t) if self.wrappers else (t, 0)
+                    for k in range(taken):
+                        self._not_person(at, f"{ref}#{i}-{k + 1}")
+                    if kept and not PLACEHOLDER.fullmatch(kept.strip()):
+                        run.append((i, {**b, "text": kept} if taken else b))
                     continue
                 runs += self._flush(run, role, at, ref, runs)
                 run = []
@@ -452,6 +551,11 @@ class _Transcript:
             self._unanswered(tool_use_id)
         self.out.sort(key=lambda r: r["sequence"])
         return self.out
+
+    def _not_person(self, at: str, ref: str) -> None:
+        """Person-side text the person did not type: a mark without the text, which the core counts
+        (`text_not_from_person`) and never shows."""
+        self._record("user_prompt", at, ref, not_person_text="true")
 
     def _flush(self, run: list, role, at: str, ref: str, runs: int) -> int:
         """One record for a run of consecutive text blocks `[(index, block)]`, at its place: the first run of the
