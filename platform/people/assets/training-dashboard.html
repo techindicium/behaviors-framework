@@ -41,6 +41,9 @@ td.i0 { background: var(--practice-0); } td.i1 { background: var(--practice-1); 
 td.i3 { background: var(--practice-3); color: var(--on-strong); } td.i4 { background: var(--practice-4); color: var(--on-strong); }
 ul.notes { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; }
 footer { color: var(--muted); font-size: 12px; }
+.origin { color: var(--muted); font-size: 11px; font-weight: 400; margin-left: 8px; white-space: nowrap; }
+.origins { color: var(--muted); font-size: 11px; margin: 4px 0 0; }
+.origins span { margin-right: 14px; }
 </style>
 </head>
 <body>
@@ -55,7 +58,7 @@ footer { color: var(--muted); font-size: 12px; }
   </div>
 </header>
 <main>
-  <div class="headlines"><ol id="headlines"></ol><div class="band" id="band"></div></div>
+  <div class="headlines"><ol id="headlines"></ol><div class="band" id="band"></div><div class="origins" id="origins"></div></div>
   <div class="views" id="views"></div>
 </main>
 <footer id="footer"></footer>
@@ -76,8 +79,11 @@ footer { color: var(--muted); font-size: 12px; }
   function clear(e) { while (e.firstChild) { e.removeChild(e.firstChild); } }
 
   function view(v) {
-    var s = el("section", "view");
-    s.appendChild(el("h2", null, t(v.title)));
+    var s = el("section", "view"), title = el("h2", null, t(v.title)), origin = data.origins[v.origin];
+    var tag = el("small", "origin", t(origin.symbol) + " " + t(origin.label));
+    tag.title = t(origin.help);
+    title.appendChild(tag);
+    s.appendChild(title);
     s.appendChild(el("p", "question", t(v.question)));
     var table = el("table"), head = el("tr");
     head.appendChild(el("th"));
@@ -118,6 +124,12 @@ footer { color: var(--muted); font-size: 12px; }
     clear(headlines);
     data.headlines.forEach(function (h) { headlines.appendChild(el("li", null, t(h))); });
     document.getElementById("band").textContent = t(data.band);
+    var origins = document.getElementById("origins");
+    clear(origins);
+    ["count", "ai"].forEach(function (k) {
+      var o = data.origins[k];
+      origins.appendChild(el("span", null, t(o.symbol) + " " + t(o.label) + ": " + t(o.help)));
+    });
     var views = document.getElementById("views");
     clear(views);
     data.views.forEach(function (v) { views.appendChild(view(v)); });

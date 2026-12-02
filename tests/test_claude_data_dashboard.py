@@ -653,13 +653,17 @@ class Html(unittest.TestCase):
                   "relation_": SEM["new_behavior_variation"]["columns"]["relation"]["values"],
                   "reason_": SEM["new_behavior_observation"]["columns"]["reason"]["values"],
                   # the tip of each catalog behavior, in the "What to do now" block and in the area detail
-                  "tip_": sorted(p.name for p in (PEOPLE / "catalog").iterdir() if (p / "BEHAVIOR.md").is_file())}
+                  "tip_": sorted(p.name for p in (PEOPLE / "catalog").iterdir() if (p / "BEHAVIOR.md").is_file()),
+                  # where a part comes from: the program's count or the AI's judgment (`srcTag`)
+                  "src_": ("count", "ai")}
         for prefix in re.findall(r'\bT\("([a-z_]+_)"\+', self.script):
             self.assertIn(prefix, values)
             for v in values[prefix]:
                 self.assertIn(prefix + v, tx)
         for d in values["dim_"]:
             self.assertIn(f"dim_{d}_desc", tx)
+        for k in values["src_"]:
+            self.assertIn(f"src_{k}_help", tx)
         self.assertEqual(json.loads(build.read_block(self.html, "texts")), tx)
 
     def test_what_to_do_now_keys(self):
