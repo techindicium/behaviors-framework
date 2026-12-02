@@ -60,10 +60,11 @@ From `../interface.py` (the module docstring, rules 1 to 8, and `check_record`) 
   - Every session a record states (its `session.id` attribute, its `session` value, or both) must equal the requested one. A record that states none, or states another session, is left out.
   - If records were left out for this reason and none was accepted, the fetch fails loudly.
   - An empty window is not an error: it comes out with level None and `nothing_in_window`.
-- **The event names are the ones the core understands.** `telemetry.HANDLED_EVENTS` lists them: `user_prompt`, `assistant_response`, `tool_result`, `tool_decision` and `subagent_completed`.
+- **The event names are the core events** (`vocabulary.EVENTS`). `telemetry.HANDLED_EVENTS` lists those that become conversation: `user_prompt`, `assistant_response`, `tool_result`, `tool_decision` and `subagent_completed`.
   - A dotted prefix is ignored: `telemetry.build` keeps only the part after the last `.`.
   - Any other event is counted as ignored.
   - `api_request` is read separately, by `usage.py`. It needs `model`, `input_tokens` and `output_tokens`, or the usage fails loudly.
+  - A tool whose telemetry names them differently does not rename them in the adapter: its profile declares the renames (`telemetry.events`), and the core applies them.
 - **The attribute names are the ones the core looks up.** `telemetry.ATTRIBUTES` lists them in order of preference:
   - the person's text in `prompt`;
   - the answer in `response`. Text equal to `<REDACTED>` counts as missing;
@@ -71,27 +72,23 @@ From `../interface.py` (the module docstring, rules 1 to 8, and `check_record`) 
   - the session in `session.id`;
   - the subagent in `agent_id`, `parent_agent_id` and `agent_type`.
 
-  Put the tool's values under these names.
-- **The monitoring core still speaks Claude's tool names.** `telemetry.py` gives special meaning to several of them:
-  - `Skill`, with `skill_name` or `skill` in the input. `usage.skill_calls` counts these too;
-  - `Agent` or `Task` for subagents;
-  - `AskUserQuestion` for the question widget;
-  - `mcp_tool`, with `mcp_server_name` and `mcp_tool_name`, for MCP calls;
-  - `Read`, `Write`, `Edit` and the other built-in tools, for the summaries.
-
-  An adapter for another tool must rename that tool's equivalents to these names, or those behaviors lose their signal. This is a known exception: `telemetry.py` and `interface.py` are listed in `tests/test_module_guards.py` (`EXCEPTIONS`) and `tests/test_profiles.py` (`Guard`). STATUS.md, "To confirm", says these names will move to the profiles.
-- **The surface.** The monitoring core accepts only the surfaces in `interface.SURFACES` (`code`, `cowork`):
+  A tool with other attribute names declares the renames in its profile (`telemetry.attributes`).
+- **The tool names come from the assistant profile, never from the adapter.** The core knows only concepts (`vocabulary.CONCEPTS`): `skill_use`, `subagent`, `question_to_person`, `external_tool`, `file_access`, `file_search` and `shell`. The profile's `telemetry` section (section 4) maps each of the assistant's tool names to a concept, and says which input fields carry the skill name, the subagent type and request, the widget questions and answers, the file, the command. A tool in no concept is an ordinary call. The adapter delivers the names as the tool wrote them; the events keep them (`tool`), so the judge reads the assistant's own names.
+  - `usage.skill_calls` counts the `skill_use` tool, with the skill name from the profile's input field.
+  - An external tool (a server's tool) gets its real name from the profile's `external_tool_name` template, with the server and the tool from the attributes or the input.
+  - `fetch_conversation`, `usage` and `skill_calls` take the profile (`profile=`) and have no default: without it, or with a profile without the `telemetry` section, they stop.
+- **The surface comes from the profile.** The monitoring core accepts only the profile's telemetry surfaces (`telemetry.surfaces`; Claude's are `code` and `cowork`):
   - `fetch_conversation` refuses any other;
   - `telemetry.build` marks a session without a known surface `unknown_surface`;
-  - `to_jsonl` refuses to write it.
+  - `to_jsonl` refuses to write a conversation without a surface.
 
-  `telemetry.build` reads the surface from Claude's `service.name` values and refuses a session whose records show two surfaces. A tool whose sessions are neither `code` nor `cowork` needs a change to the monitoring interface first.
+  `telemetry.build` reads the surface from `service.name`, by the profile's rules (`service_names`, exact; `service_contains`, a part), and refuses a session whose records show two surfaces.
 - **`list_user_sessions(identity, start, end)`** returns `[{session, identity, surface, start, end}]`: the sessions of one person with records in the window, without content (`platform/people/sources/telemetry.py` checks it). This listing is how the job applies the roster; the people source refuses an adapter without it (`interface.lists_by_user`).
   - `session` is text.
   - `identity` is the owner the tool states, never the requested identity copied. If it is not null, it must match the requested identity, ignoring case and spaces at the ends; otherwise the collection stops with `SourceRejected`.
   - A session with two owners comes out with `identity` null, and the core leaves it out.
   - `start` and `end` are ISO 8601 with a time zone, or null.
-  - `surface` is `code`, `cowork` or null.
+  - `surface` is a profile surface (text; one outside the profile stops the collection), the list of the session's service names as they came (the people source turns it into the surface by the profile's exact `service_names`, `Vocabulary.listing_surface`; two surfaces or none known give null), or null.
 - **Optional: `list_records_by_event(event, start, end)`** returns the records of one event across all sessions, for `usage.skill_calls`. Without it, that operation reports `no_data`.
 - **Errors.**
   - A credential problem raises `AuthenticationError`.
@@ -108,7 +105,7 @@ From `../interface.py` (the module docstring, rules 1 to 8, and `check_record`) 
 
 ## 4. The assistant profile
 
-The people core (`platform/people/`) takes the assistant's tool names, surfaces and content options from `platform/people/profiles/assistant.json`, in the `assistant-profile/1` format. The format is in `platform/people/FORMAT.md`, "The profiles", and `contract.check_assistant_profile` checks it. The monitoring core does not read the profile (section 3).
+The people core (`platform/people/`) takes the assistant's tool names, surfaces and content options from `platform/people/profiles/assistant.json`, in the `assistant-profile/1` format. The format is in `platform/people/FORMAT.md`, "The profiles", and `contract.check_assistant_profile` checks it. The monitoring core receives the same profile from its callers (the people source, the probe, `fetch.py --profile`) and reads its `telemetry` section (`monitoring/vocabulary.py`, which checks it); monitoring never imports the people module.
 
 | key | what |
 |---|---|
@@ -118,6 +115,22 @@ The people core (`platform/people/`) takes the assistant's tool names, surfaces 
 | `send_by_name` | optional. `{prefix, contains}`: tools that count as sending because of their name |
 | `fields` | optional. `{file, content}`: the input fields that hold a file path and written content |
 | `content_options` | optional. `{person_text, assistant_text}`, each `{surface: [option]}`: what to turn on in the tool's telemetry so the text arrives. A `description` with the sources is allowed |
+| `telemetry` | required to read telemetry. How the monitoring core reads the assistant (below) |
+
+The `telemetry` section (`monitoring/vocabulary.py`, `Vocabulary`):
+
+| key | what |
+|---|---|
+| `surfaces` | `{surface: {service_names, service_contains}}`: the surfaces telemetry can show (each also in `surfaces` above), and the `service.name` values of each, exact or as a part. Checked in this order |
+| `tools` | `{concept: [tool names]}`, concepts from `vocabulary.CONCEPTS`; a name in one concept only |
+| `inputs` | `{concept: {field: [input names]}}`, the fields of `vocabulary.INPUT_FIELDS` for each concept in `tools`. With more than one name, the first with a value wins |
+| `generic_names` | optional. Tool or agent names that say nothing (counted in `generic_name`) |
+| `external_tool_name` | required with `external_tool`: the real name's template, with `{server}` and `{tool}` |
+| `events` | optional. `{the tool's event name: core event}` |
+| `attributes` | optional. `{the tool's attribute name: core attribute name}` |
+| `description` | optional. The sources |
+
+Writing a second assistant's profile is enough for the core to read its telemetry; `tests/test_monitoring_vocabulary.py` reads the same conversation from Claude and from a fictitious assistant, through `otlp_file`, and gets the same events.
 
 The module reads a single profile, `profiles/assistant.json` (`contract._PROFILE_FILE_NAMES`). `contract.use_profiles` swaps its origin, and today only the tests call it. No configuration key picks a profile. A second tool's profile therefore replaces Claude's; it is not added next to it. A profile out of format is rejected with `ProfileRejected`, which names the field.
 

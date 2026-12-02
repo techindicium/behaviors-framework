@@ -79,6 +79,7 @@
     "telemetry.probe.no_option_in_profile": "the option that brings the text in the assistant's telemetry (the assistant profile does not say which; see its monitoring documentation)",
     "telemetry.config.no_adapter": "The telemetry configuration needs the adapter (one of: {adapters}).",
     "telemetry.config.unknown_adapter": "There is no telemetry adapter {adapter}.",
+    "telemetry.config.renamed_adapter": "The telemetry adapter {adapter} is now called {new}: change the name in the configuration.",
     "telemetry.config.unknown_key": "The telemetry configuration has a key out of format: {keys}.",
     "telemetry.config.secret_in_params": "The adapter's parameters carry no secret: the credential comes from the environment, by the variable's name (the parameters that start with var_). Remove: {keys}.",
     "telemetry.config.variable_rejected": "The parameters that start with var_ carry the name of an environment variable (letters, digits and _), never the secret. Check: {keys}.",

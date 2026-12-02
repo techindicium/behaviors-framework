@@ -79,6 +79,7 @@
     "telemetry.probe.no_option_in_profile": "a opção que traz o texto na telemetria do assistente (o perfil do assistente não diz qual; veja a documentação de monitoramento dele)",
     "telemetry.config.no_adapter": "A configuração da telemetria precisa do adaptador (um de: {adapters}).",
     "telemetry.config.unknown_adapter": "Não há o adaptador de telemetria {adapter}.",
+    "telemetry.config.renamed_adapter": "O adaptador de telemetria {adapter} agora se chama {new}: troque o nome na configuração.",
     "telemetry.config.unknown_key": "A configuração da telemetria tem uma chave fora do formato: {keys}.",
     "telemetry.config.secret_in_params": "Os parâmetros do adaptador não levam segredo: a credencial vem do ambiente, pelo nome da variável (os parâmetros que começam por var_). Tire: {keys}.",
     "telemetry.config.variable_rejected": "Os parâmetros que começam por var_ levam o nome de uma variável de ambiente (letras, números e _), nunca o segredo. Confira: {keys}.",

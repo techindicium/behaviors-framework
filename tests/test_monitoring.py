@@ -22,6 +22,7 @@ MODULE = MONITORING
 sys.path.insert(0, str(PLATFORM))
 from monitoring import interface, telemetry  # noqa: E402
 from monitoring.interface import MalformedResponse, fetch_conversation, to_jsonl  # noqa: E402
+CLAUDE = json.loads((PLATFORM / "people" / "profiles" / "assistant.json").read_text(encoding="utf-8"))  # the assistant profile (tool names)
 
 S = "3f1c0a52-9b7e-4d21-8c55-0e6a7b9d2f10"
 START, END = "2026-11-20T13:00:00Z", "2026-11-20T15:00:00Z"
@@ -98,7 +99,7 @@ class FakeSource(interface.MonitoringSource):
 
 
 def fetch(records, surface="code", start=START, end=END):
-    return fetch_conversation(FakeSource(records), S, start, end, surface)
+    return fetch_conversation(FakeSource(records), S, start, end, surface, profile=CLAUDE)
 
 
 class SessionFound(unittest.TestCase):
@@ -251,7 +252,7 @@ class WhatIsMissing(unittest.TestCase):
 
     def test_empty_window(self):
         source = FakeSource([])
-        r = fetch_conversation(source, S, START, END, "cowork")
+        r = fetch_conversation(source, S, START, END, "cowork", profile=CLAUDE)
         self.assertEqual(source.requests[0][1:], (datetime(2026, 11, 20, 13, tzinfo=timezone.utc),
                                                   datetime(2026, 11, 20, 15, tzinfo=timezone.utc), "cowork"))
         self.assertIsNone(r["level"])
@@ -321,7 +322,7 @@ class FailsLoudly(unittest.TestCase):
                 fetch([], **kw)
         for session in ("", "a b", "x" * 200, None):
             with self.subTest(session=session), self.assertRaises(ValueError):
-                fetch_conversation(FakeSource([]), session, START, END)
+                fetch_conversation(FakeSource([]), session, START, END, profile=CLAUDE)
 
     def test_iso_time_on_python_39(self):
         self.assertEqual(interface.iso_time(interface.parse_time("2026-11-20T11:00:00.123456789-03:00")),
@@ -619,6 +620,10 @@ class Placement(unittest.TestCase):
         for p in self.sources():
             text = p.read_text(encoding="utf-8")
             code = re.sub(r'"""[\s\S]*?"""', "", text)
+            if p.name == "fetch.py" and p.parent.name == "monitoring":
+                # the command line reads one file, the assistant profile it is given (`--profile`), in one place
+                self.assertEqual(len(re.findall(r"read_bytes", code)), 1)
+                code = code.replace("read_bytes", "")
             reading = () if p.name in read_files and p.parent.name == "adapters" else \
                 (r"(?<![.\w])open\(", r"read_text", r"read_bytes")
             for forbidden in reading + (r"write_text", r"write_bytes", r"\blogging\b", r"\bprint\(", r"dotenv",

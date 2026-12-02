@@ -51,11 +51,6 @@ EXCEPTIONS = {
     ("dashboard/README.md", "claude data"): "the destination of the c1 dashboard: the guide for whoever builds it in "
                                             "the data assistant of the test Installation",
     ("dashboard/c1-behaviors.html", "claude data"): "same, in the comment of the query() function",
-    ("platform/monitoring/telemetry.py", "otel"): "assistant and telemetry name in the monitoring core: left for "
-                                                  "later (noted)",
-    ("platform/monitoring/telemetry.py", "claude-code"): "same",
-    ("platform/monitoring/interface.py", "opentelemetry"): "same",
-    ("platform/monitoring/interface.py", "claude_code"): "same",
     ("platform/people/FORMAT.md", "opentelemetry"): "the input contract describes today's telemetry sources (the "
                                                     "otlp_file adapter) and the text options; goes with the "
                                                     "monitoring names",

@@ -1,14 +1,15 @@
-"""Model usage and skill calls, through the Claude telemetry (D106, D107): two operations of the monitoring module,
-over the same normalized adapter records (`interface.check_record`).
+"""Model usage and skill calls, through the assistant's telemetry (D106, D107): two operations of the monitoring
+module, over the same normalized adapter records (`interface.check_record`). Both take the assistant profile
+(`profile=`, as `interface.fetch_conversation`): its renames and its tool names come from it.
 
-- **`usage(source, claude_session, start, end)`:** the `api_request` events of a Claude session in the window, one per
+- **`usage(source, claude_session, start, end)`:** the `api_request` events of a session in the window, one per
   request to the model: `{at, received_at, model, the five tokens, source_cost_usd, agent}`, and the sum per model.
   It never returns conversation text. With no `api_request`, `status = no_usage`. When the telemetry carries the
   cache write without the split into 5 minutes and 1 hour, everything goes to 5 minutes, and the output says
   `cache_not_split`. `agent` is the type of the subagent that made the request, when the telemetry states it (the
   matching sends the review one to the `revisoes` bucket, X1 of 7a).
 - **`skill_calls(source, start, end, prefix)`:** how many sessions called each skill whose name starts with `prefix`
-  (a plugin's namespace, such as `team:`; required), per month, from the `tool_result` events of the `Skill` tool across **all** sessions. Counts only. The suppression is here (X4 of 7a): a
+  (a plugin's namespace, such as `team:`; required), per month, from the `tool_result` events of the profile's `skill_use` tool across **all** sessions. Counts only. The suppression is here (X4 of 7a): a
   cell with fewer than 3 distinct people (`cost.K_MIN`) (counted by the telemetry user, which never comes out) goes without a
   number; so does a cell with any record lacking the user, because k cannot be checked. It asks the adapter for the
   `list_records_by_event(event, start, end)` method; without it, `status = no_data`.
@@ -20,7 +21,8 @@ from __future__ import annotations
 
 from . import cost as cost_mod
 from .interface import VALID_SESSION, MalformedResponse, check_record, iso_time, parse_time
-from .telemetry import SKILL, get_attr, parse_json, to_bool
+from .telemetry import get_attr, parse_json, to_bool
+from .vocabulary import vocabulary
 
 USAGE_SCHEMA = "monitoring-usage/1"
 SKILL_CALLS_SCHEMA = "monitoring-skill-calls/1"
@@ -70,12 +72,14 @@ def _money(v, where: str):
     return x
 
 
-def usage(source, claude_session: str, start, end, surface: str | None = None) -> dict:
-    """A session's requests to the model, in the window, and the sum per model (`monitoring-usage/1`)."""
+def usage(source, claude_session: str, start, end, surface: str | None = None, *, profile) -> dict:
+    """A session's requests to the model, in the window, and the sum per model (`monitoring-usage/1`). The
+    assistant profile is required, as in `interface.fetch_conversation`."""
     if not isinstance(claude_session, str) or not VALID_SESSION.fullmatch(claude_session):
         raise ValueError("session id empty or out of format")
+    vocab = vocabulary(profile)
     start_utc, end_utc = _window(start, end)
-    records = _records(source.fetch_records(claude_session, start_utc, end_utc, surface))
+    records = vocab.translate(_records(source.fetch_records(claude_session, start_utc, end_utc, surface)))
     requests, flags = [], set()
     outside = no_session = other = accepted = 0
     for r in records:
@@ -130,27 +134,32 @@ def usage(source, claude_session: str, start, end, surface: str | None = None) -
                         "no_session": no_session, "other_session": other}}
 
 
-def _skill(a) -> str | None:
+def _skill(a, vocab) -> str | None:
     tool_input = parse_json(get_attr(a, "input"))
     if not isinstance(tool_input, dict):
         return None
-    name = tool_input.get("skill_name") or tool_input.get("skill")
+    name = vocab.field(tool_input, "skill_use", "name")
     return name if isinstance(name, str) else None
 
 
-def skill_calls(source, start, end, prefix: str) -> dict:
+def skill_calls(source, start, end, prefix: str, *, profile) -> dict:
     """The sessions per skill whose name starts with `prefix` and per month, with suppression by distinct people
     (`monitoring-skill-calls/1`). An empty prefix is refused: the count is always of one namespace. Without the
     listing in the adapter, `no_data`."""
     if not isinstance(prefix, str) or not prefix.strip():
         raise ValueError("the skills prefix is required")
+    vocab = vocabulary(profile)
+    if "skill_use" not in vocab.inputs:
+        raise ValueError("the assistant profile has no skill_use tool: there are no skill calls to count")
     start_utc, end_utc = _window(start, end)
     window = {"start": iso_time(start_utc), "end": iso_time(end_utc)}
     list_records = getattr(source, LISTING_METHOD, None)
     if not callable(list_records):
         return {"schema": SKILL_CALLS_SCHEMA, "status": NO_DATA, "reason": NO_LISTING, "requested_window": window,
                 "counts": []}
-    records = _records(list_records("tool_result", start_utc, end_utc))
+    # the adapter lists by the tool's own event name: the rename the profile declares, read backwards
+    listed = next((raw for raw, core in vocab.event_renames.items() if core == "tool_result"), "tool_result")
+    records = vocab.translate(_records(list_records(listed, start_utc, end_utc)))
     cells: dict[tuple[str, str], dict] = {}
     outside = no_session = 0
     for r in records:
@@ -159,11 +168,11 @@ def skill_calls(source, start, end, prefix: str) -> dict:
             outside += 1
             continue
         a = r["attributes"]
-        if r["event"].rsplit(".", 1)[-1] != "tool_result" or get_attr(a, "tool") != SKILL:
+        if r["event"].rsplit(".", 1)[-1] != "tool_result" or vocab.concept(get_attr(a, "tool")) != "skill_use":
             continue
         if to_bool(get_attr(a, "success")) is False:
             continue
-        name = _skill(a)
+        name = _skill(a, vocab)
         if not name or not name.startswith(prefix):
             continue
         session = get_attr(a, "session") or r.get("session")

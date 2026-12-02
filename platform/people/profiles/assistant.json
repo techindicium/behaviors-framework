@@ -14,6 +14,35 @@
     "file": ["file_path", "notebook_path", "path"],
     "content": ["content", "new_string", "new_source", "message", "body", "text", "command"]
   },
+  "telemetry": {
+    "description": "How the monitoring core reads this assistant's telemetry (platform/monitoring/vocabulary.py): the surfaces by service.name, each tool name by core concept, and the tool input fields. Sources, read on 2026-11-25: https://code.claude.com/docs/en/monitoring-usage (service.name claude-code, and claude-code-desktop in the app's Code tab) and https://claude.com/docs/cowork/monitoring.md (service.name cowork).",
+    "surfaces": {
+      "code": {"service_names": ["claude-code", "claude-code-desktop"]},
+      "cowork": {"service_names": ["cowork"], "service_contains": ["cowork"]}
+    },
+    "tools": {
+      "skill_use": ["Skill"],
+      "subagent": ["Agent", "Task"],
+      "question_to_person": ["AskUserQuestion"],
+      "external_tool": ["mcp_tool"],
+      "file_access": ["Read", "Write", "Edit", "MultiEdit"],
+      "file_search": ["Glob", "Grep"],
+      "shell": ["Bash", "PowerShell"]
+    },
+    "generic_names": ["mcp_tool", "custom", "third-party"],
+    "external_tool_name": "mcp__{server}__{tool}",
+    "inputs": {
+      "skill_use": {"name": ["skill_name", "skill"]},
+      "subagent": {"type": ["subagent_type"], "description": ["description"], "request": ["prompt"]},
+      "question_to_person": {"questions": ["questions"], "question": ["question"], "header": ["header"],
+                             "options": ["options"], "label": ["label"], "description": ["description"],
+                             "multiple": ["multiSelect"], "answers": ["answers"]},
+      "external_tool": {"server": ["mcp_server_name"], "tool": ["mcp_tool_name"]},
+      "file_access": {"file": ["file_path"]},
+      "file_search": {"pattern": ["pattern"], "path": ["path"]},
+      "shell": {"command": ["command"]}
+    }
+  },
   "content_options": {
     "description": "O que ligar na telemetria do assistente para o texto vir, por lado e por superfície (a sonda do texto lê daqui). Fontes, lidas em 2026-11-25: https://code.claude.com/docs/en/monitoring-usage (no Code, a fala só vem com OTEL_LOG_USER_PROMPTS=1, e a resposta vem como <REDACTED> sem OTEL_LOG_ASSISTANT_RESPONSES=1) e https://claude.com/docs/cowork/monitoring.md (no Cowork, a chave gerenciada otlpContentCapture do app, com userPrompts ou assistantResponses).",
     "person_text": {"code": ["OTEL_LOG_USER_PROMPTS=1"], "cowork": ["otlpContentCapture com userPrompts"]},

@@ -38,6 +38,18 @@ def _monitoring():
     return interface
 
 
+def _vocabulary():
+    """The assistant's telemetry names (the `telemetry` section of its profile, `contract.profile`), read by the
+    monitoring core (`monitoring/vocabulary.py`)."""
+    _monitoring()
+    people = str(_PLATFORM / "people")
+    if people not in sys.path:
+        sys.path.insert(0, people)
+    import contract
+    from monitoring.vocabulary import vocabulary
+    return vocabulary(contract.profile("assistant"))
+
+
 class Adapter(Source):
     NAME = "telemetry"
     TYPE = "telemetry"
@@ -57,7 +69,7 @@ class Adapter(Source):
         """The sessions of the given identities, one call per identity. The `{start, end}` window is required."""
         if not isinstance(window, dict) or not window.get("start") or not window.get("end"):
             raise SourceRejected("the telemetry source needs the window with start and end")
-        mon = _monitoring()
+        mon, vocab = _monitoring(), _vocabulary()
         start_dt, end_dt = (mon.parse_time(window["start"], "window start"),
                             mon.parse_time(window["end"], "window end"))
         out, seen = [], set()
@@ -68,6 +80,8 @@ class Adapter(Source):
             for s in sessions:
                 if not isinstance(s, dict) or not isinstance(s.get("session"), str):
                     raise mon.MalformedResponse("listed session out of format")
+                # the listing may carry the tool's service name: the surface comes from the assistant profile
+                s = dict(s, surface=vocab.listing_surface(s.get("surface")))
                 # F2 of 7a: the owner comes from the monitor, never from the requested identity. With no owner, the
                 # session comes out without identity (the core leaves it out and counts it) and cannot be fetched;
                 # with another owner, the filter failed
@@ -88,8 +102,8 @@ class Adapter(Source):
                     continue
                 seen.add(s["session"])
                 # the fetch covers the whole session, also the part outside the requested window
-                s_start = mon.parse_time(s["start"], "início da sessão") if s.get("start") else start_dt
-                s_end = mon.parse_time(s["end"], "fim da sessão") if s.get("end") else end_dt
+                s_start = mon.parse_time(s["start"], "session start") if s.get("start") else start_dt
+                s_end = mon.parse_time(s["end"], "session end") if s.get("end") else end_dt
                 self._sessions[s["session"]] = (min(start_dt, s_start), max(end_dt, s_end), s.get("surface"))
                 out.append({"session": s["session"], "identity": owner, "surface": s.get("surface"),
                             "start": s.get("start"), "end": s.get("end")})
@@ -100,5 +114,5 @@ class Adapter(Source):
         if session not in self._sessions:
             raise SourceRejected("session not listed: list the sessions of the roster identities before fetching")
         start_dt, end_dt, surface = self._sessions[session]
-        r = _monitoring().fetch_conversation(self._monitor, session, start_dt, end_dt, surface)
+        r = _monitoring().fetch_conversation(self._monitor, session, start_dt, end_dt, surface, profile=_vocabulary())
         return [r["header"], *r["events"]]

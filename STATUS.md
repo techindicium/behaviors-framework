@@ -4,7 +4,7 @@ For whoever arrives now: what the framework does today, the decisions that hold,
 
 ## What it does today
 
-- **Collection from telemetry.** The job reads the conversations of the people in the company roster from the AI tool's telemetry, through `platform/monitoring/` (one adapter per source: the OpenTelemetry file export, a generic adapter driven by a `telemetry-mapping/1`, and the model-tracing one). Without a roster, nothing is collected. The text only comes when the tool's content option is on; the probe (`sources/probe.py`) says which option is missing.
+- **Collection from telemetry.** The job reads the conversations of the people in the company roster from the AI tool's telemetry, through `platform/monitoring/` (one adapter per source: the OpenTelemetry file export, a generic adapter driven by a `telemetry-mapping/1`, and the model-tracing one). The monitoring core knows only neutral concepts (a skill, a subagent, a question to the person, an external tool, a file, a search, a command); the assistant profile says which of its tools is each one, its surfaces and its event and attribute names (`profiles/assistant.json`, section `telemetry`), so another assistant needs a profile, not a code change. Without a roster, nothing is collected. The text only comes when the tool's content option is on; the probe (`sources/probe.py`) says which option is missing.
 - **The mask.** Every conversation is masked before any reading (names, e-mails, documents, numbers, credentials), in English and in Portuguese, and checked against the Installation's local list; a conversation with a leftover stays out.
 - **The judge.** It judges the person, not the assistant, against the 10 behaviors of the catalog (`platform/people/catalog/`). The pre-filter, the clause check, the literal quote in the event and the second reading are code; the model only reads and answers. It runs in `session` mode (the operator's session answers) or `api` mode (the company's model account, inside the job, up to a token budget, with the cost per month in `load_cost`).
 - **The tables, each with its semantic layer** (`platform/people/semantics/`): the catalog, three individual tables by pseudonym only, two company tables, the human audit of the judge (`judge_audit`), the effect of the enablement actions (`enablement_action_effect`), five control tables and three discovery tables. The model never writes a number in a table.
@@ -21,7 +21,8 @@ For whoever arrives now: what the framework does today, the decisions that hold,
 
 - It is its own product and runs alone. Another product consumes it pinned to a commit, without an edited copy.
 - No consent acceptance in the module: who is in scope is whoever the company puts in the roster, with an optional `since` and an `erase` request.
-- No tool or vendor name in the core: names live in the adapters and in `profiles/assistant.json`; a guard in the tests checks it, with the known exceptions listed below under "To confirm".
+- No tool or vendor name in the core: names live in the adapters and in `profiles/assistant.json`; two guards in the tests check it (`test_module_guards.py` for vendor names, `test_profiles.py` for the profile's names, the monitoring core included), with the known exceptions listed below under "To confirm".
+- There is no default assistant profile in the monitoring core: every operation receives it, and the adapter names changed (`otlp_file`, `generic`); a configuration with an old name stops naming the new one.
 - Tables and columns in English, short, one name per concept. The output texts live in `texts/pt.json` and `texts/en.json`; the Installation chooses `pt` or `en`.
 - The catalog version looks only at the "Common rules" section of `CATALOG.md` and each `BEHAVIOR.md` without its title: changing a label does not trigger judging again.
 - The excerpt and the rationale of each occurrence go to the individual tables, masked again on load, with restricted access and a retention (180 days by default); the Installation can turn the individual texts off.
@@ -44,11 +45,11 @@ For whoever arrives now: what the framework does today, the decisions that hold,
 ## To confirm (TO_CONFIRM)
 
 - **The Code reader in `run.py`** (the reader of the Code transcripts and the session mode of the judge) still names the `code` surface and the transcripts folder in its own code instead of reading them from the profile. It is an exception of the guard in `tests/test_profiles.py`.
-- **The assistant names in the monitoring core** (`telemetry.py`, `interface.py`, `fetch.py`, `usage.py`: the tools and the surfaces) move to the profiles; that is a change to the monitoring interface. They are exceptions of the same guard.
+- **Another assistant's telemetry is proven only with a fictitious profile** (`tests/test_monitoring_vocabulary.py`). The monitoring core reads every assistant name from the profile's `telemetry` section, but a real second profile (with its tool names, its `service.name` values and its renames) still needs that tool's real telemetry. Two Claude formats stay in the core as formats, not names: the widget answers read from the tool output (`"question"="answer"`) and the `conversation/1` key `claude_session`.
 - **The discovery "window"** is every stored occurrence, not a fixed number of days.
 
 ## What comes next
 
 1. An adapter for the Compliance API (Enterprise plan): chats and local and remote sessions, with the AI's answers and the tool results.
-2. The telemetry options for AI tools other than Claude, in `installation/GUIDE.md`. How to add an adapter for another tool is in [`platform/monitoring/adapters/README.md`](platform/monitoring/adapters/README.md).
+2. The telemetry options and the profile for AI tools other than Claude, in `installation/GUIDE.md`. How to add an adapter and a profile for another tool is in [`platform/monitoring/adapters/README.md`](platform/monitoring/adapters/README.md).
 3. The first Installation with real telemetry beyond the test one, with the product owner.

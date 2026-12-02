@@ -16,6 +16,7 @@ import logging
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import traceback
 import unittest
@@ -31,6 +32,7 @@ sys.path.insert(0, str(PLATFORM))
 from monitoring import fetch_conversation, to_jsonl  # noqa: E402
 from monitoring.adapters import langfuse  # noqa: E402
 from monitoring.interface import AuthenticationError, MalformedResponse, SourceError  # noqa: E402
+CLAUDE = json.loads((PLATFORM / "people" / "profiles" / "assistant.json").read_text(encoding="utf-8"))  # the assistant profile (tool names)
 
 S = "7d2e9c41-5a3b-4f80-9e16-2b4c8d0a6e73"
 START, END = "2026-11-21T10:00:00Z", "2026-11-21T12:00:00Z"
@@ -144,7 +146,7 @@ class WithStandIn(unittest.TestCase):
         self.adapter = langfuse.Adapter(**VARS, timeout=5)
 
     def fetch(self, surface="code"):
-        return fetch_conversation(self.adapter, S, START, END, surface)
+        return fetch_conversation(self.adapter, S, START, END, surface, profile=CLAUDE)
 
 
 class SessionFound(WithStandIn):
@@ -190,7 +192,7 @@ class SessionFound(WithStandIn):
                         b'{"data": [], "meta": {"totalPages": 3}}'])
         a = langfuse.Adapter(**VARS, transport=lambda url, c, t: (200, next(answers)))
         with self.assertRaises(MalformedResponse):
-            fetch_conversation(a, S, START, END)
+            fetch_conversation(a, S, START, END, profile=CLAUDE)
 
 
 class Redirect(WithStandIn):
@@ -211,7 +213,7 @@ class Redirect(WithStandIn):
         for address in ("http://monitor.invalid", "http://10.0.0.5:3000", "ftp://127.0.0.1"):
             with self.subTest(address=address), mock.patch.dict(os.environ, {VARS["var_host"]: address}):
                 with self.assertRaises(SourceError):
-                    fetch_conversation(a, S, START, END)
+                    fetch_conversation(a, S, START, END, profile=CLAUDE)
         self.assertEqual(calls, [])
 
     def test_https_outside_the_machine_and_local_http_accepted(self):
@@ -220,7 +222,7 @@ class Redirect(WithStandIn):
         a = langfuse.Adapter(**VARS, transport=lambda url, c, t: calls.append(url) or (200, answer))
         for address in ("https://monitor.invalid", "http://localhost:3000"):
             with mock.patch.dict(os.environ, {VARS["var_host"]: address}):
-                self.assertIsNone(fetch_conversation(a, S, START, END)["level"])
+                self.assertIsNone(fetch_conversation(a, S, START, END, profile=CLAUDE)["level"])
         self.assertEqual([u.split("/api")[0] for u in calls], ["https://monitor.invalid", "http://localhost:3000"])
 
 
@@ -311,13 +313,13 @@ class OutOfFormat(WithStandIn):
 
         a = langfuse.Adapter(**VARS, transport=transport)
         with self.assertRaises(MalformedResponse):
-            fetch_conversation(a, S, START, END)
+            fetch_conversation(a, S, START, END, profile=CLAUDE)
         self.assertEqual(len(calls), 1)
 
     def test_server_error(self):
         a = langfuse.Adapter(**VARS, transport=lambda url, c, t: (500, b""))
         with self.assertRaises(SourceError) as ctx:
-            fetch_conversation(a, S, START, END)
+            fetch_conversation(a, S, START, END, profile=CLAUDE)
         self.assertNotIsInstance(ctx.exception, (AuthenticationError, MalformedResponse))
 
 
@@ -327,8 +329,30 @@ class CommandLine(WithStandIn):
     def run_cli(self, *args, **env_extra):
         env = {**os.environ, "LANGFUSE_PUBLIC_KEY": PUB, "LANGFUSE_SECRET_KEY": SEC,
                "LANGFUSE_HOST": self.stand_in.address, **env_extra}
-        return subprocess.run([sys.executable, "-I", str(self.SCRIPT), *args], capture_output=True, env=env,
+        profile = () if "--profile" in args else ("--profile", str(PLATFORM / "people" / "profiles" / "assistant.json"))
+        return subprocess.run([sys.executable, "-I", str(self.SCRIPT), *profile, *args], capture_output=True, env=env,
                               timeout=60)
+
+    def test_the_profile_is_required(self):
+        """No default profile: without `--profile`, argparse stops; with a profile without the telemetry section, the
+        core stops."""
+        p = subprocess.run([sys.executable, "-I", str(self.SCRIPT), "--adapter", "langfuse", "--session", S, "--start",
+                            START, "--end", END], capture_output=True, timeout=60)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn(b"--profile", p.stderr)
+        with tempfile.TemporaryDirectory() as d:
+            bare = Path(d) / "profile.json"
+            bare.write_text(json.dumps({"schema": "assistant-profile/1"}), encoding="utf-8")
+            p = self.run_cli("--profile", str(bare), "--adapter", "langfuse", "--session", S, "--start", START,
+                             "--end", END)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn(b"telemetry", p.stderr)
+
+    def test_old_adapter_name_stops_naming_the_new_one(self):
+        for old, new in (("otlp_arquivo", b"otlp_file"), ("generico", b"generic")):
+            p = self.run_cli("--adapter", old, "--session", S, "--start", START, "--end", END)
+            self.assertEqual(p.returncode, 2, old)
+            self.assertIn(new, p.stderr)
 
     def test_jsonl(self):
         p = self.run_cli("--adapter", "langfuse", "--session", S, "--start", START, "--end", END, "--surface",

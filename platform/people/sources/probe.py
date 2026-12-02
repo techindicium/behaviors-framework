@@ -91,7 +91,8 @@ def probe_records(records: list, session: str, start, end, surface=None,
         def fetch_records(self, *_a):
             return records
 
-    return probe_conversation(interface.fetch_conversation(_List(), session, start, end, surface), language)
+    return probe_conversation(interface.fetch_conversation(_List(), session, start, end, surface,
+                                                           profile=contract.profile("assistant")), language)
 
 
 def probe(monitor, identity, start, end, language: str = texts.DEFAULT,
@@ -104,7 +105,9 @@ def probe(monitor, identity, start, end, language: str = texts.DEFAULT,
     and the others in the registry; each session counts once), and with `since` (the start of the person's
     observation) a session that starts before it, or with no readable start, is not read."""
     from monitoring import interface
-    start_dt, end_dt = interface.parse_time(start, "início da janela"), interface.parse_time(end, "fim da janela")
+    from monitoring.vocabulary import vocabulary
+    vocab = vocabulary(contract.profile("assistant"))
+    start_dt, end_dt = interface.parse_time(start, "window start"), interface.parse_time(end, "window end")
     identities = [identity] if isinstance(identity, str) else list(identity or [])
     sessions, seen = [], set()
     for i in identities:
@@ -122,10 +125,10 @@ def probe(monitor, identity, start, end, language: str = texts.DEFAULT,
     person = ai = False
     read_count, surface_ = 0, None
     for s in sessions[:maximum]:
-        s_start = interface.parse_time(s["start"], "início da sessão") if s.get("start") else start_dt
-        s_end = interface.parse_time(s["end"], "fim da sessão") if s.get("end") else end_dt
+        s_start = interface.parse_time(s["start"], "session start") if s.get("start") else start_dt
+        s_end = interface.parse_time(s["end"], "session end") if s.get("end") else end_dt
         fetched = interface.fetch_conversation(monitor, s["session"], min(start_dt, s_start), max(end_dt, s_end),
-                                               s.get("surface"))
+                                               vocab.listing_surface(s.get("surface")), profile=vocab)
         read_count += 1
         p, i = _sides(fetched["events"])
         surface_ = surface_ or (fetched["header"]["key"] or {}).get("surface")

@@ -27,6 +27,8 @@ the event is the `event.name` attribute (or the body, if it is text), the time i
 `timeUnixNano`), the attributes are the resource ones plus the record ones (the record ones win), and `ref` is the
 file, the line and the position. The person is `user.email`, `user.account_uuid`, `user.account_id` or `enduser.id`
 (the list is changed in the `person_fields` parameter); `user.id` is an anonymous device id and does not count.
+The session listing carries the `service.name` as it came; the core turns it into the surface by the assistant
+profile (`telemetry.surfaces`), so another assistant's OTLP export is read with its own profile.
 
 The rest (the folder, the per-person listing, the fetch, the reading rules) is that of the generic adapter
 (`generic.py`).
@@ -41,7 +43,6 @@ from ..interface import MalformedResponse
 from . import generic
 
 DEFAULT_PERSON_FIELDS = ("user.email", "user.account_uuid", "user.account_id", "enduser.id")
-SURFACE_BY_SERVICE = {"claude-code": "code", "claude-code-desktop": "code", "cowork": "cowork"}
 OTHER_SIGNALS = ("resourceSpans", "resourceMetrics", "resourceProfiles")
 
 
@@ -98,11 +99,11 @@ def mapping(person_fields=DEFAULT_PERSON_FIELDS, files: str = "*.json*") -> dict
             "fields": {"session": "session", "person": [f"attributes/{c}" for c in person_fields], "time": "time",
                        "event": "event", "attributes": "attributes", "sequence": "sequence",
                        "surface": "attributes/service.name"},
-            "time": "iso", "surface": {"values": dict(SURFACE_BY_SERVICE)}}
+            "time": "iso"}
 
 
 class Adapter(generic.Adapter):
-    name = "otlp_arquivo"
+    name = "otlp_file"
 
     def __init__(self, folder, person_fields=DEFAULT_PERSON_FIELDS, files: str = "*.json*"):
         if isinstance(person_fields, str) or not person_fields \
