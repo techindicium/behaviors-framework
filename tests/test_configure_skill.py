@@ -196,8 +196,8 @@ class Check(NoNetwork):
         self.assertEqual(v.check_config(api(judge_token_budget=1000))[0], [])
 
     def test_for_job_does_not_print_the_secret_of_the_mapping_it_read(self):
-        """The mapping in the file does not go through `check`: the last guard of `for-job` catches it before
-        printing."""
+        """A secret in the mapping file stops `for-job` (the file is read and checked like a whole mapping), and the
+        output never carries it."""
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         token = "dapi" + "0a1b" * 8
@@ -236,6 +236,35 @@ class Check(NoNetwork):
                 errors, _ = v.check_config(c)
                 self.assertEqual(len(errors), 1, errors)
                 self.assertTrue(errors[0].startswith("telemetry.mapping:"), errors)
+
+    def test_mapping_file_checked_like_a_whole_mapping(self):
+        """A mapping given as a file path, relative to the configuration's folder, goes through the same checks: the
+        missing surface is refused, by `check_config` with the folder and by the `check` command."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        mapping = {"schema": "telemetry-mapping/1",
+                   "fields": {"session": "sessao_id", "person": "usuario", "time": "instante", "role": "quem",
+                              "text": "conteudo"},
+                   "roles": {"person": ["humano"], "ai": ["assistente"]}, "surface": {"fixed": "code"}}
+        no_surface = {k: x for k, x in mapping.items() if k != "surface"}
+        without = texts.text("configure.error.mapping",
+                             reason=texts.text("configure.error.mapping_without_surface"))
+        c = ready_config()
+        c["telemetry"].update(adapter="generic", mapping="map.json")
+        (tmp / "map.json").write_bytes(json.dumps(mapping).encode("utf-8"))
+        self.assertEqual(v.check_config(c, tmp), ([], []))
+        (tmp / "map.json").write_bytes(json.dumps(no_surface).encode("utf-8"))
+        self.assertEqual(v.check_config(c, tmp), ([without], []))
+        self.assertEqual(v.check_config(c), ([], []))  # without the folder, the file's place is unknown: not read
+        f = tmp / "configuracao.json"
+        f.write_bytes(json.dumps(c).encode("utf-8"))
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(v.main(["check", "--config", str(f)]), 1)
+        self.assertIn(without, out.getvalue())
+        (tmp / "map.json").unlink()
+        errors, _ = v.check_config(c, tmp)
+        self.assertEqual(errors, [texts.text("configure.for_job_mapping", type="FileNotFoundError")])
 
     def test_api_mode_leaves_the_provider_open(self):
         c = ready_config()
