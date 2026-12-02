@@ -82,6 +82,7 @@ function walk(e, out, where) {
   const heading = ["h2", "h3", "li"].includes(e.tagName) || ["eyebrow", "kl", "st", "srcleg"].includes(e.className);
   const here = heading ? own(e) : where;
   if (e.tagName === "li") out.push([here, "li", "", ""]);
+  if (e.tagName === "td") out.push([here, "td", text(e), e.attrs.title || ""]);
   if (e.className === "srcleg") out.push(["legend", "srcleg", text(e), ""]);
   e.children.forEach(c => walk(c, out, here));
 }
@@ -158,12 +159,31 @@ class C1Marks(unittest.TestCase):
 
     def test_the_numbers_are_marked_as_count(self):
         for key in ("kpi_cost", "kpi_tokens", "kpi_price", "kpi_practice", "teams_title", "ranking_title",
-                    "insights", "rec_title"):
+                    "insights", "rec_title", "agr_title"):
             with self.subTest(key=key):
                 self.assertEqual(self.kinds_where("mapped", key), {"count"})
         self.assertEqual(self.kinds_where("mapped", "map_title", n=10), {"count"})
         self.assertEqual(self.kinds_where("beh", "catalog_behavior", d=""), {"count"})
         self.assertEqual(self.kinds_where("area", "team_view"), {"count"})
+
+    def test_the_agreement_block_shows_the_table_numbers(self):
+        """The human × AI agreement: one row per behavior of the last audited month, with the table's numbers as
+        they are; with few items, no rate and the reason in the title."""
+        data = json.loads(build.read_block(self.html, "data"))["queries"]["12_concordancia"]
+        rows = [dict(zip(data["columns"], r)) for r in data["rows"]]
+        last = max(r["month"] for r in rows)
+        rows = [r for r in rows if r["month"] == last]
+        cells = [(t, title) for _, c, t, title in self.views["mapped"] if c == "td"]  # only this block has a table
+        self.assertEqual(len(cells), 4 * len(rows))
+        self.assertEqual(sorted(str(r["items_audited"]) for r in rows),
+                         sorted(cells[i + 1][0] for i in range(0, len(cells), 4)))
+        pcts = [cells[i + 2] for i in range(0, len(cells), 4)]
+        self.assertEqual(sorted(t for t, _ in pcts),
+                         sorted(self.tx["agr_few"] if r["agreement_pct"] is None else f"{r['agreement_pct']}%"
+                                for r in rows))
+        few = [title for t, title in pcts if t == self.tx["agr_few"]]
+        self.assertTrue(few)
+        self.assertTrue(all(title == self.tx["agr_few_help"] for title in few))
 
     def test_the_ai_judgment_is_marked_as_ai(self):
         self.assertEqual(self.kinds_where("beh", "examples"), {"ai"})  # the judge's verdict, excerpt and rationale

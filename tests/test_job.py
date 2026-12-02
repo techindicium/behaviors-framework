@@ -26,6 +26,7 @@ from paths import PEOPLE
 sys.path.insert(0, str(PEOPLE))
 
 import aggregates  # noqa: E402
+import audit  # noqa: E402
 import roster as roster_mod  # noqa: E402
 import catalog  # noqa: E402
 import contract  # noqa: E402
@@ -370,7 +371,22 @@ class Erasure(Base):
             for t in tp.INDIVIDUAL:
                 self.assertEqual(self.query(f"SELECT COUNT(*) FROM {t} WHERE person_id = ?", (PB,)), [(0,)], t)
             self.assertEqual(r["roster"]["erase_requests_done"], 1 - i)
-        left = sorted(p.relative_to(self.restricted).as_posix() for p in self.restricted.rglob("*") if p.is_file())
+        left = sorted(p.relative_to(self.restricted).as_posix() for p in self.restricted.rglob("*") if p.is_file()
+                      and not p.relative_to(self.restricted).as_posix().startswith("audit/"))
+        # the audit samples keep no item of the erased person: every item left is a row still in the tables (A's)
+        rows = self.destination().individual_tables()["person_behavior_observation"]
+        self.assertTrue(rows)
+        self.assertFalse([o for o in rows if o["person_id"] == PB])
+        samples = sorted(self.restricted.glob("audit/*/sample.json"))
+        self.assertTrue(samples)
+        removed = []
+        for s in samples:
+            month = s.parent.name
+            present = {audit.item_id(month, o) for o in rows}
+            doc = json.loads(s.read_bytes().decode("utf-8"))
+            removed += doc["removed"]
+            self.assertLessEqual({i["item"] for i in doc["items"]}, present)
+        self.assertTrue(removed)  # B's items were in a sample and went
         # the discovery list keeps only the conversations that already had their turn and are still in the restricted
         # storage, without a person; `c` was not judged and has no signal, so it stays a candidate (the list is empty)
         self.assertEqual(left, [f"conversations/2026-11-29/{PA}/c.jsonl", "discovery/vistas.txt",

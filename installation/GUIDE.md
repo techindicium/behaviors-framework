@@ -14,12 +14,13 @@ Only the admin writes these secrets, in a separate terminal, and no one reads th
 
 **The schedule is deployed paused** and stays that way until the admin turns it on.
 
-## 2. The 14 tables
+## 2. The 15 tables
 
 Table and column names are in English, short and identical for the same concept across all tables. The semantic layer descriptions are in Portuguese and in English. The job creates the ones that are missing, all with a semantic layer (`platform/people/semantics/`):
 - **the catalog:** `behavior_catalog`, the people behaviors;
 - **the three individual tables**, by pseudonym only: `person`, `judged_conversation` and `person_behavior_observation`;
 - **the two company tables**, with no person, with small groups suppressed: `company_behavior_practice` (how often each behavior is practiced when its situation appears, per conversation and per person) and `company_coverage`;
+- **the human audit of the judge:** `judge_audit`, with no person: per month and behavior, how often an authorized person agreed with the judge on a blind sample (§3, "The human audit of the judge");
 - **the five control tables:** the load (`load_state`), the rejected rows (`load_rejected`), the proof of deletion (`deletion_log`, §4), the log of each individual read (`individual_access_log`) and the cost of each month (`load_cost`);
 - **the three discovery tables:** `new_behavior` (the new behavior) and `new_behavior_variation` (its variations, with the description, the side, good or risky, and how many times each one appeared, per month and in the window, with suppression on write), which the enablement team reads, with no person or conversation, and `new_behavior_observation`, individual, which is included in the deletion.
 
@@ -51,7 +52,13 @@ Every load recomputes the company tables for every month that has a judged conve
   - **or a schema for the module only,** read only by the individual read group, with the company tables exposed to the team through views in another schema.
 - **No consent** (see the `README.md`): the scope is the company roster. Outside it, nothing is collected; with the person's `since`, nothing from before it. What the company owes its employees (notice, legal basis) is a matter of its own policy, outside the module.
 
-**The restricted storage** (the `restricted` parameter) keeps the masked conversations the judge reads, the judge's working folder and the result of each individual read, per day and per person. The load deletes what is past its deadline. If it is empty, the storage is left out, and so are the conversations. Its folders are `conversations/`, `judgments/`, `queries/`, `cost/` and `discovery/` (the layout is in `platform/people/FORMAT.md`).
+**The restricted storage** (the `restricted` parameter) keeps the masked conversations the judge reads, the judge's working folder and the result of each individual read, per day and per person. The load deletes what is past its deadline. If it is empty, the storage is left out, and so are the conversations. Its folders are `conversations/`, `judgments/`, `queries/`, `cost/`, `discovery/` and `audit/` (the layout is in `platform/people/FORMAT.md`).
+
+**The human audit of the judge** (`audit_sample_size` in the job configuration: the items of each month's sample, an integer from 0 up, 50 by default; 0 draws no new sample). Every month, a person the Installation authorizes re-judges a blind sample of the judge's verdicts, and `judge_audit` shows how often they agreed:
+- **how the person receives the sample:** after a month ends and `month_freeze_days` pass, the load writes `audit/<YYYY-MM>/sample.json` in the restricted storage. Each item has only an opaque id, the behavior, its title and definition, and the masked excerpt: never the judge's verdict or reason, the person's pseudonym, the team, the day or the conversation. The items are drawn by hash, the same share for every behavior and a few from each verdict inside it, and come in an order that does not reveal either. The admin hands **only `sample.json`** to the auditor; `key.json`, next to it, is the job's own check and stays in the storage. Whoever reads the individual tables can link an item id back to its row, so the auditor must not have them at hand while answering;
+- **how they answer:** the auditor writes `audit/<YYYY-MM>/answers.json` next to it, one JSON object, item id to `practiced`, `missed` or `na`; not every item needs an answer. The next load checks the whole file: an unknown item or another value refuses it, with a fixed message naming only the month (`failures.audit`), and the table is not written in that load. Fix the file and run again;
+- **who can see what:** only the auditor and whoever already reads the restricted storage see the sample, which carries excerpts. Choose an auditor allowed to read excerpts, and one who does not know the people (the excerpt is masked, not anonymous). `judge_audit` has no person and goes to the enablement team like the company tables; the c1 dashboard shows it in "Concordância humano × IA", marked as a code count. With fewer audited items than `min_group_size`, the agreement rate is null (`few_items`);
+- **privacy:** the audit only runs with `individual_texts` on; turning it off deletes the sample files, empties the table and the load reports a fixed warning. A month's folder goes with `retention.texts_days`, counted from the month's last day; an item whose excerpt expired keeps its answer but loses its text, and an item whose person asked for deletion leaves the sample and the count.
 
 **Updating an Installation whose restricted storage an earlier version of the job wrote.** The job never renames a folder by itself: when it finds a folder under an earlier name, it stops before writing anything, with a message listing each folder to rename and its new name, in the order to do it. Rename them in the storage, then run the job again. The message has folder names only, never a file or its content.
 
@@ -65,7 +72,8 @@ Every load recomputes the company tables for every month that has a judged conve
 
 The request goes into the roster in the person's `erase` field, with the date of the request (`YYYY-MM-DD`). Collection for the person stops, and they leave `person`. The next load:
 - removes the person's rows from the three individual tables and from `new_behavior_observation`, and their files in the restricted storage (the conversations, the queries, the judge's working folder);
-- clears the history of the individual tables and also of the derived ones, which do not have the person but counted them (the two discovery tables and the two company tables);
+- clears the history of the individual tables and also of the derived ones, which do not have the person but counted them (the two discovery tables, the two company tables and `judge_audit`);
+- takes the person's items out of the audit samples (their ids go to `removed`) and out of `judge_audit`;
 - leaves the row in the access log, but without the pseudonym;
 - writes the proof to `deletion_log`, without saying whose it was. The derived tables go into `affected_tables`.
 

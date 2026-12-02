@@ -102,6 +102,21 @@ It runs over a sample of the masked conversations (`discovery.sample`).
   the excerpt and the reason of each occurrence in `new_behavior_observation`, restricted, with the same retention and
   switch as the judge's texts.
 
+## 3. The human audit of the judge (no model)
+
+The audit checks the judge with a person, not with another model; no AI call is made in it (`platform/people/audit.py`).
+- **What the person receives:** after a month ends and `month_freeze_days` pass, the load writes a blind sample to the
+  restricted storage (`audit/<YYYY-MM>/sample.json`), drawn by hash, without clock or salt, a few items from each
+  behavior and verdict (`audit.draw`). Each item has an opaque id, the behavior, its title and definition, and the
+  masked excerpt the judge quoted; never the judge's verdict or reason, the pseudonym, the team, the day or the
+  conversation (`audit.sample_items`). The admin hands it to the authorized auditor.
+- **What comes back:** the auditor writes `answers.json` next to it, item id to `practiced`, `missed` or `na`. The next
+  load refuses the whole file with a fixed message if an item or a value is unknown (`audit.read_answers`), and
+  otherwise counts agreements and each kind of disagreement into `judge_audit`, with no person (`audit.rows`).
+- **Who sees it:** the sample only by the auditor and whoever reads the restricted storage; `judge_audit` like the
+  company tables. It only runs with `individual_texts` on, and the folder goes with `retention.texts_days`
+  (`installation/GUIDE.md` §3).
+
 ## What never goes to a model
 
 - The person's name, e-mail or any identity from the roster, and the person's pseudonym (`person_id`): the judge's
@@ -123,6 +138,7 @@ It runs over a sample of the masked conversations (`discovery.sample`).
 | Keep the discovery, no judge | There is no switch for this: in `api` mode both run. |
 | Limit how much is sent | `judge_token_budget` and `discovery_token_budget` in the `model` configuration: when spent, the rest waits for the next load (`platform/people/model.py`). |
 | Keep the AI's excerpts and rationales out of the tables | `individual_texts: false` (in the example, `--var individual_texts=no`): both come out empty, and what was stored is emptied on the next run. This does not stop the call; it only keeps the texts out of the tables (`installation/GUIDE.md` §3). |
+| No human audit sample | `audit_sample_size: 0` in the job configuration (answers already given keep being compared), or `individual_texts: false`, which also deletes the samples and empties `judge_audit` (`platform/people/job.py`, `_audit_part`). The audit itself calls no model. |
 | Session mode | The job sends nothing; the operator's session reads the files only when someone runs it. Not running it is the switch. |
 | The meter and the setup check | They reach a model only when someone runs them on purpose (`meter/table_meter.py`; `verify.py verify --judge api` or `--judge session`). |
 

@@ -466,6 +466,26 @@ def _discovery() -> tuple[list[dict], list[dict]]:
     return new_behaviors, variations
 
 
+def _agreement(cat: list[dict]) -> list[dict]:
+    """The demo's human audit (`judge_audit`): the month before the last, every measured behavior, by hash; one
+    behavior with fewer items than K, with no rate."""
+    month = MONTHS[-2].isoformat()
+    behaviors = sorted({l["behavior"] for l in cat})
+    rows = []
+    for b in behaviors:
+        items = 2 if b == "person-reuses-what-repeats" else 4 + int(_luck("audit-items", b) * 4)
+        wrong = 0 if items < K else int(_luck("audit-wrong", b) * 2)
+        cols = {c: 0 for c in ("judge_practiced_human_missed", "judge_practiced_human_na",
+                               "judge_missed_human_practiced", "judge_missed_human_na",
+                               "judge_na_human_practiced", "judge_na_human_missed")}
+        if wrong:
+            cols[sorted(cols)[int(_luck("audit-kind", b) * 6)]] = wrong
+        rows.append({"month": month, "behavior": b, "items_audited": items, "agreements": items - wrong,
+                     "agreement_pct": None if items < K else _pct(items - wrong, items), **cols,
+                     "suppression_reason": "few_items" if items < K else None})
+    return rows
+
+
 def _project(rows: list[dict], columns: list[str], renames: dict | None = None) -> dict:
     """{columns, rows}: each row as a list, in the order of the query's output columns."""
     renames = renames or {}
@@ -505,6 +525,7 @@ def demo_data() -> dict:
         "08_detalhe_behavior": (behavior_rows, {"behavior": "item"}),
         "10_trechos_behavior": (excerpts, {}),
         "11_trechos_shadow": (shadow_excerpts, {}),
+        "12_concordancia": (_agreement(cat), {}),
     }
     queries = {cid: _project(tables[cid][0], output[cid], tables[cid][1]) for cid in output}
     # so the block does not double in size: a query whose columns fit within another's, over the same rows, comes

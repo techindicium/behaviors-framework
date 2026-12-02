@@ -358,6 +358,10 @@ class Adapter(Destination):
                           f"aggregates: remove the month of {logical}")
             self._merge(logical, data[logical])
 
+    def write_judge_audit(self, rows: list[dict]) -> None:
+        self._sql(f"DELETE FROM {self._name('judge_audit')}", label="audit: remove judge_audit")
+        self._merge("judge_audit", rows)
+
     def aggregate_months(self) -> list[str]:
         union = " UNION ".join(f"SELECT DISTINCT month FROM {self._name(t)}" for t in WITH_MONTH)
         return sorted({v.isoformat() if isinstance(v, (dt.date, dt.datetime)) else str(v)[:10]

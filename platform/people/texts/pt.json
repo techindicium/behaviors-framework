@@ -208,6 +208,21 @@
     "src_ai": "✦ Julgamento da IA",
     "src_ai_help": "Vereditos, trechos e justificativas do juiz e os behaviors novos: lidos por um modelo de IA.",
     "src_legend": "De onde vem cada parte",
+    "agr_title": "Concordância humano × IA",
+    "agr_sub": "Mês auditado: {month}. Uma pessoa autorizada julgou de novo, às cegas, uma amostra dos veredictos do juiz.",
+    "agr_sub_none": "Uma pessoa autorizada julga de novo, às cegas, uma amostra mensal dos veredictos do juiz.",
+    "agr_none": "Ainda não há mês auditado até este mês.",
+    "agr_behavior": "Behavior",
+    "agr_items": "Itens auditados",
+    "agr_pct": "Concordância",
+    "agr_disagreements": "Discordâncias",
+    "agr_few": "poucos itens",
+    "agr_few_help": "Menos itens auditados que o grupo mínimo: a taxa não sai, só as contagens.",
+    "agr_dis": "juiz {j}, pessoa {h}: {n}",
+    "agr_v_practiced": "praticou",
+    "agr_v_missed": "deixou de praticar",
+    "agr_v_na": "não se aplica",
+    "agr_legend": "Concordância: itens em que a pessoa e o juiz deram o mesmo veredicto, sobre os itens auditados. A pessoa não vê o veredicto do juiz, nem quem é a pessoa da conversa. Mede o juiz, não as pessoas; ajuda a decidir quando um behavior sai de calibração.",
     "band": "Prática observada nas conversas com a IA, das pessoas no escopo da empresa. Não é proficiência testada, desempenho nem valor de negócio. Serve para capacitar, nunca para avaliar pessoas nem para ordenar times. Sem nomes; grupos pequenos não aparecem.",
     "no_months": "Ainda não há mês de referência nas tabelas: rode a carga do módulo e volte.",
     "reference_month": "Mês de referência",
@@ -481,6 +496,10 @@
     "08_detalhe_behavior": {
       "title": "Behaviors: o detalhe de um behavior",
       "description": "Um behavior em todos os grupos, no mês de referência e três meses antes: a taxa por conversa, as conversas com a situação e a taxa por pessoa quando há elegíveis suficientes."
+    },
+    "12_concordancia": {
+      "title": "Behaviors: a concordância humano × IA",
+      "description": "Por mês e behavior, quantos itens da amostra cega uma pessoa autorizada julgou de novo, em quantos concordou com o juiz e cada tipo de discordância. Com menos itens que o grupo mínimo, a taxa não sai. Sem pessoa, conversa nem time."
     },
     "10_trechos_behavior": {
       "title": "Behaviors: os trechos de um behavior (leitura individual)",

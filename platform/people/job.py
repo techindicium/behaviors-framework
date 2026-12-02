@@ -44,7 +44,9 @@ In order, and each part fails without hiding the other (the failure goes to the 
    every month that has a judged conversation and every month the company tables already have, and written by
    `write_aggregates`, which replaces those months' rows: no month stays frozen, and deletion is reflected in the
    panel. The window is `aggregate_window_days` (90 by default) and the minimum group `min_group_size` (3 by default,
-   which an Installation may raise, never lower);
+   which an Installation may raise, never lower). Before them, with the restricted storage, **the human audit of the
+   judge** (`audit.py`, `_audit_part`): the month's blind sample, the check of the auditor's answers and the
+   `judge_audit` table;
 9. the cost (`run_cost.py`, D106 and Y1 of 7a): the run adds to the month's total, in the restricted storage,
    and only the months that close now go to `load_cost`; and the semantics (`semantics/`), applied by the destination.
 
@@ -78,6 +80,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import aggregates  # noqa: E402
+import audit  # noqa: E402
 import roster as roster_mod  # noqa: E402
 import catalog  # noqa: E402
 import contract  # noqa: E402
@@ -134,6 +137,9 @@ DEFAULTS = {"cap_per_person": 20, "conversation_budget": None, "window_days": 30
            # the company aggregates: the window in days ending on the last day of each month (90 by default) and the
            # minimum group for a company number (`aggregates.K`, 3; an Installation may raise it, never lower it)
            "aggregate_window_days": aggregates.WINDOW_DAYS, "min_group_size": aggregates.K,
+           # the human audit of the judge (`audit.py`): the items of each month's blind sample; 0 draws no new sample
+           # (what was already answered keeps being compared, and retention and deletion keep applying)
+           "audit_sample_size": audit.DEFAULT_SIZE,
            # the output language (`texts.LANGUAGES`); a key missing in `en.json` falls back to `pt`
            "language": texts_mod.DEFAULT}
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -304,6 +310,7 @@ def _config(config: dict | None) -> dict:
     aggregates.check_k(c["min_group_size"])
     if not isinstance(c["individual_texts"], bool):
         raise ValueError("individual_texts: true (the excerpt and the reason of each occurrence) or false (numbers only)")
+    audit.check_size(c["audit_sample_size"])
     if not isinstance(c["discovery_enabled"], bool):
         raise ValueError("discovery_enabled: true or false")
     if c["language"] not in texts_mod.LANGUAGES:
@@ -731,6 +738,29 @@ def _aggregates_part(destination, cat: list[dict], loaded_at: str, window_days: 
     return {"months": months, "rows": {n: len(v) for n, v in sorted(data.items())}}
 
 
+def _audit_part(destination, restricted: Path, cat: list[dict], cfg: dict, loaded_at: str) -> dict:
+    """The human audit of the judge (`audit.py`). With `individual_texts` off: the sample files go, the table is
+    emptied and a fixed warning comes out. Otherwise: the expired month folders go, each sample follows the tables
+    (deletion, retention of the excerpts), the due months get their sample, and the table is replaced with the
+    comparison of the answers. An invalid answers file raises `audit.AnswersRefused` before the table is written.
+    Counts only."""
+    today = loaded_at[:10]
+    expired = audit.expire(restricted, today, cfg["retention"]["texts_days"])
+    if not cfg["individual_texts"]:
+        deleted = audit.drop_samples(restricted)
+        destination.write_judge_audit([])
+        return {"warning": audit.TEXTS_OFF, "samples_deleted": deleted, "months_expired": expired}
+    observations = destination.individual_tables()["person_behavior_observation"]
+    changed = audit.prune(restricted, observations)
+    built = []
+    if cfg["audit_sample_size"]:
+        built = audit.build_samples(restricted, observations, cat, today, cfg["audit_sample_size"],
+                                    cfg["month_freeze_days"], cfg["retention"]["texts_days"], cfg["language"])
+    rows = audit.rows(restricted, observations, cfg["min_group_size"], loaded_at)
+    destination.write_judge_audit(rows)
+    return {"samples_built": len(built), "items_changed": changed, "months_expired": expired, "rows": len(rows)}
+
+
 # ------------------------------------------------------------------------------------------------ part 11
 
 def apply_retention(restricted: Path, today: str, retention: dict) -> dict[str, int]:
@@ -984,6 +1014,15 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
         erased = destination.clear_texts(people_tables.ALL_TEXTS)
         if erased:
             summary["disabled_texts"] = erased
+    if restricted is not None:
+        try:
+            summary["audit"] = _audit_part(destination, restricted, cat, cfg, loaded_at)
+        except people_tables.DestinationError:
+            raise
+        except audit.AnswersRefused as e:  # fixed text with the month folder names only
+            failures["audit"] = str(e)
+        except Exception as e:
+            failures["audit"] = type(e).__name__
     try:
         summary["aggregates"] = _aggregates_part(destination, cat, loaded_at, cfg["aggregate_window_days"],
                                                  cfg["min_group_size"])

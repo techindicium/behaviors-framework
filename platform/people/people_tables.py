@@ -111,6 +111,15 @@ TABLES = {
          ("unreliable", "integer"), ("sources", "text"), ("suppressed", "boolean"),
          ("written_at", "timestamp")),
         ("group_type", "group_code", "month")),
+    # the human audit of the judge (`audit.py`): per month and behavior, the agreement between the auditor and the
+    # judge over the month's blind sample. No person; every number counted by the code
+    "judge_audit": (
+        (("month", "date"), ("behavior", "text"), ("items_audited", "integer"), ("agreements", "integer"),
+         ("agreement_pct", "integer"), ("judge_practiced_human_missed", "integer"),
+         ("judge_practiced_human_na", "integer"), ("judge_missed_human_practiced", "integer"),
+         ("judge_missed_human_na", "integer"), ("judge_na_human_practiced", "integer"),
+         ("judge_na_human_missed", "integer"), ("suppression_reason", "text"), ("written_at", "timestamp")),
+        ("month", "behavior")),
     "load_state": (
         (("source", "text"), ("mark", "text"), ("rows_loaded", "integer"), ("rows_rejected", "integer"),
          ("loaded_at", "timestamp")),
@@ -199,14 +208,16 @@ INDIVIDUAL = ("person", "judged_conversation", "person_behavior_observation")
 DISCOVERY_INDIVIDUAL = ("new_behavior_observation",)
 # what the enablement team reads from discovery (`discovery.json`)
 DISCOVERY = ("new_behavior", "new_behavior_variation")
-AGGREGATE = ("behavior_catalog", "company_behavior_practice", "company_coverage")
+AGGREGATE = ("behavior_catalog", "company_behavior_practice", "company_coverage", "judge_audit")
 # the company tables (3c): none has `person_id`
-COMPANY = AGGREGATE[1:]
+COMPANY = ("company_behavior_practice", "company_coverage")
+# the human audit of the judge, replaced whole on each load (`write_judge_audit`)
+AUDIT = ("judge_audit",)
 # phase 7 ("limpar e atrasar"): the tables without `person_id` whose count includes the person (discovery and the
 # aggregates with a month). Deletion purges their history right away and puts them in the log (`clear_pending`
 # keeps purging until confirmation); the job purges their history on every run, so the version before each
 # publication disappears with retention. The aggregates' count changes in the next load, which recomputes every month
-PERSON_DERIVED = DISCOVERY + ("company_behavior_practice", "company_coverage")
+PERSON_DERIVED = DISCOVERY + ("company_behavior_practice", "company_coverage") + AUDIT
 # the aggregates that have `month` (those that `aggregate_months` reads)
 WITH_MONTH = ("company_behavior_practice", "company_coverage")
 CONTROL = ("load_state", "load_rejected", "deletion_log", "individual_access_log", "load_cost")
@@ -522,6 +533,10 @@ class Destination:
 
     def write_aggregates(self, months: list[str], data: dict[str, list[dict]]) -> None:
         """Replaces, in the company tables, the rows of the `months` (`month`) with those of `data`."""
+        raise NotImplementedError
+
+    def write_judge_audit(self, rows: list[dict]) -> None:
+        """Replaces the `judge_audit` table whole with `rows`."""
         raise NotImplementedError
 
     def aggregate_months(self) -> list[str]:
