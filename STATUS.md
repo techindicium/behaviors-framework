@@ -44,6 +44,11 @@ For whoever arrives now: what the framework does today, the decisions that hold,
 
 ## What comes next
 
-1. What was learned from the Command Centre comes into the framework.
-2. A telemetry guide: how to turn on, for each AI tool, the telemetry with the text that the framework reads.
-3. The first setup with real telemetry, at a test Installation, with the product owner.
+1. Continuous human audit of the judge: each month, an authorized person re-judges a blind sample (for example 50 verdicts) and the agreement shows on the dashboard.
+2. Closing the loop on a recommendation: a team marks "action done", the baseline is kept, and after 30 days the team's change minus the company's change is shown; below the minimum group it says "too little to conclude".
+3. An adapter for the Compliance API (Enterprise plan): chats and local and remote sessions, with the AI's answers and the tool results.
+4. A stronger bilingual mask: national ids, card numbers checked by their digit, keys, tokens and connection strings, in pt and en.
+5. A document "what goes to the AI": each function, what it sends to the model, and how to turn it off.
+6. The dashboard marks which numbers are counted and which come from the AI's judgment; a test guards that the model never writes a number.
+7. The telemetry options for AI tools other than Claude, in `installation/GUIDE.md`.
+8. The first Installation with real telemetry beyond the test one, with the product owner.
