@@ -24,7 +24,9 @@ load job calls **no model at all**.
 - **Two modes** (`platform/people/model.py`, the `model` key of the job configuration):
   - `session`, the default: the job itself calls no model (`model.connect` returns nothing). The judging and the
     discovery answers are done by the operator's own AI session, which reads the same request files described below.
-    Whatever service that session uses receives the same content.
+    Whatever service that session uses receives the same content. The judge's files for the session are built by
+    `platform/people/run.py` (`prepare`, from masked conversations) and by the setup check with `--judge session`; the
+    discovery's requests wait in the round's folder.
   - `api`: the job calls the company's model account during the load, through one adapter per provider
     (`platform/people/adapters/model_<provider>.py`).
 - **What a call carries** (`model.Model.call` and the provider adapters): a system text, one message, the expected
@@ -50,12 +52,14 @@ or the situation did not come up, quoting the conversation.
   - **the whole masked conversation**, event by event, in order: the person's and the assistant's messages, the
     questions and permission decisions, whole; each tool use only with the tool's name, its kind of
     effect, the file name without its folder and whether it worked; for three behaviors, also the first or last 200
-    characters of what the tool wrote or returned, already masked (`people_judge.slim_events`). Internal reasoning,
-    notifications and what a sub-agent did inside are left out;
+    characters of what the tool wrote or returned, already masked; a skill only by its name; a sub-agent by its name
+    when it starts and a one-line summary of up to 200 characters when it ends; and the time of each event when it was
+    recorded (`people_judge.slim_events`). Internal reasoning, notifications and the steps a sub-agent took inside are
+    left out;
   - in the second reading, the same, only for the behaviors read again; on a format error, the same request again with
     the list of errors.
 - **What comes back:** the judgment, in JSON: for each behavior, the verdict, the cited event, a literal excerpt and a
-  one-sentence rationale (`finding`). The program checks it before keeping it: the excerpt must be literally in the cited
+  short rationale (`finding`, cut to 1,000 characters when stored). The program checks it before keeping it: the excerpt must be literally in the cited
   event, a miss needs the person's act and the rule it breaks; an answer outside the format gets one second try and is
   then dropped (`people_judge.validate_file`, `model_judge.make_validator`, `model.judge_dossiers`).
 - **Where it is kept:**
@@ -69,8 +73,9 @@ or the situation did not come up, quoting the conversation.
 - **Also uses this same judge:**
   - the meter, which measures the judge against the constructed answer key: only made-up conversations, and the
     discovery stays off (`meter/table_meter.py`, `meter/adapters/`);
-  - the setup check, only when asked with `--judge api` (`skills/configure/scripts/verify.py`): it judges one masked
-    conversation, made up by default, or a real person's with `--real`.
+  - the setup check (`skills/configure/scripts/verify.py`): by default its judge is made up and calls no model; with
+    `--judge api` it sends one masked conversation to the model, and with `--judge session` it prepares the same files
+    for the operator's AI session to judge. The conversation is made up, or a real person's masked one with `--real`.
 
 ## 2. The discovery
 
@@ -81,8 +86,8 @@ It runs over a sample of the masked conversations (`discovery.sample`).
 | Step | What goes to the model | What it does **not** get |
 |---|---|---|
 | **Observer** (`observer_request`) | its instructions, the output language, the empty behavior template, the list of risk types, and **the whole masked conversation**, each event with only its id, type, tool, summary and text (`CONVERSATION_KEYS`) | the catalog, the conversation's header (no person code, no conversation code) |
-| **Skeptic** (`skeptic_request`) | the same conversation, the observer's patterns with their quotes, and **the forbidden terms**: the team identifiers of the roster and the Installation's own list (`discovery.forbidden_terms`, `discovery.strict_terms`), so that no team name ends up in a description | the catalog, the header |
-| **Classifier** (`classifier_request`) | only the candidate's description (its draft), a summary of the catalog (name, intent, what belongs to another behavior) and the most similar new behaviors already found | the conversation, the quotes, any person |
+| **Skeptic** (`skeptic_request`) | the same conversation, the observer's patterns with their quotes, and **the forbidden terms**: the team identifiers of the roster and the Installation's own list (`discovery.forbidden_terms`, `discovery.strict_terms`), so that no team name ends up in a description; and the risk types that make a critical alert, for the stricter rule (`discovery.critical_types`) | the catalog, the header |
+| **Classifier** (`classifier_request`) | only the candidate's description (its draft), a summary of the catalog (name, intent, what belongs to another behavior) the most similar new behaviors already found, and their known variations | the conversation, the quotes, any person |
 | **Merge** (`merge_request`) | the candidate's draft and the other new candidates of the same round | the conversation, the catalog, any person |
 
 - **What comes back:** the patterns (a description in the behavior template and literal quotes), the skeptic's decision
@@ -102,7 +107,8 @@ It runs over a sample of the masked conversations (`discovery.sample`).
 - The person's name, e-mail or any identity from the roster, and the person's pseudonym (`person_id`): the judge's
   request has no conversation header, and the discovery sends events only (`model_judge.dossier_prompt`,
   `discovery._conversation_section`).
-- The pseudonym salt, the local list of names, the roster file and the Installation's configuration.
+- The pseudonym salt, the local list of names, the roster file and the Installation's configuration, except its list
+  of forbidden terms, which goes to the skeptic (see above).
 - The person's team. The only team words that go are the roster's team identifiers, as a list of terms the skeptic must
   **not** write (see above).
 - The model credential inside the text: it travels only in the request header, to the provider.
@@ -118,7 +124,7 @@ It runs over a sample of the masked conversations (`discovery.sample`).
 | Limit how much is sent | `judge_token_budget` and `discovery_token_budget` in the `model` configuration: when spent, the rest waits for the next load (`platform/people/model.py`). |
 | Keep the AI's excerpts and rationales out of the tables | `individual_texts: false` (in the example, `--var individual_texts=no`): both come out empty, and what was stored is emptied on the next run. This does not stop the call; it only keeps the texts out of the tables (`installation/GUIDE.md` §3). |
 | Session mode | The job sends nothing; the operator's session reads the files only when someone runs it. Not running it is the switch. |
-| The meter and the setup check | They call a model only when someone runs them on purpose (`meter/table_meter.py`; `verify.py verify --judge api`). |
+| The meter and the setup check | They reach a model only when someone runs them on purpose (`meter/table_meter.py`; `verify.py verify --judge api` or `--judge session`). |
 
 ## How the dashboards show it
 
