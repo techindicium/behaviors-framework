@@ -135,7 +135,7 @@ Write down where it stopped, what you expected and what happened, without pastin
 
 Each setup at a new company is a test of the framework. What is worth a PR:
 - a setup step that was unclear, or missing;
-- telemetry the adapter did not read (a new adapter, or an adjustment to the generic one);
+- telemetry the adapter did not read (a new adapter, or an adjustment to the generic one; see [`platform/monitoring/adapters/README.md`](platform/monitoring/adapters/README.md));
 - an error in the checker or in the verification;
 - a behavior rule that assessed wrongly (with a constructed example, never a real one).
 
@@ -146,7 +146,7 @@ The step-by-step, with what to run before the PR, is in [`CONTRIBUTING.md`](CONT
 | Folder | What |
 |---|---|
 | `platform/people/` | the core: the catalog (10 behaviors), the mask, the evaluator, the discovery of new behaviors, the tables with the semantic layer, suppression and the job. The table format is in `FORMAT.md` |
-| `platform/monitoring/` | reading the telemetry, with one adapter per source (the file export, the generic one driven by a mapping, the model-tracing one) |
+| `platform/monitoring/` | reading the telemetry, with one adapter per source (the file export, the generic one driven by a mapping, the model-tracing one); adding a tool: [`adapters/README.md`](platform/monitoring/adapters/README.md) |
 | `dashboard/` | the company dashboard and the ready-made queries |
 | `skills/` | `configure` and `build-behavior` |
 | `installation/` | the admin guide and an example deployment on a data platform |
