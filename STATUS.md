@@ -50,5 +50,5 @@ For whoever arrives now: what the framework does today, the decisions that hold,
 
 ## What comes next
 
-1. An adapter for the Compliance API (Enterprise plan): chats and local and remote sessions, with the AI's answers and the tool results.
+1. The Compliance API (Enterprise plan): the adapter exists (`platform/monitoring/adapters/compliance_api.py`) and reads chats and local and remote sessions, with the AI's answers and the tool results, but it is unproven against the real API: its tests use made-up responses with the documented shape. Next is a run with an Enterprise organization's key. It gives no tokens, no subagents and no per-event listing, and it does not see Claude Code cloud sessions.
 2. The first Installation with real telemetry beyond the test one, with the product owner.

@@ -604,7 +604,7 @@ class Placement(unittest.TestCase):
         self.assertTrue((MODULE / "adapters" / "langfuse.py").is_file(), "the example adapter exists")
 
     def test_standard_library_only(self):
-        allowed = {"__future__", "argparse", "base64", "datetime", "fnmatch", "importlib", "json", "os", "re", "sys",
+        allowed = {"__future__", "argparse", "base64", "datetime", "fnmatch", "importlib", "json", "os", "re", "sys", "time",
                    "urllib", "pathlib", "monitoring"}
         for p in self.sources():
             for node in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):

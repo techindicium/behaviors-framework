@@ -346,7 +346,7 @@ class BothOperations(unittest.TestCase):
             self.assertTrue(interface.lists_by_user(cls), p.stem)
             self.assertIsNot(cls.fetch_records, interface.MonitoringSource.fetch_records, p.stem)
             seen.append(p.stem)
-        self.assertEqual(set(seen), {"generic", "langfuse", "otlp_file"})
+        self.assertEqual(set(seen), {"compliance_api", "generic", "langfuse", "otlp_file"})
 
     def test_base_does_not_count_as_listing(self):
         class BaseOnly(interface.MonitoringSource):

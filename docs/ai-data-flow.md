@@ -14,6 +14,10 @@ load job calls **no model at all**.
   credentials are replaced by tags such as `[person-1]` or `[credential]`, in English and Portuguese, and checked
   against the Installation's local list; a conversation with a leftover is not stored (`platform/people/mask.py`,
   `installation/GUIDE.md` §3).
+- The mask applies the same way whatever adapter collected the conversation. With the `compliance_api` adapter, the
+  collected conversations also include the assistant's chats (surface `chat`) and the tool results the API returns,
+  cut by the API when long; they pass through the same mask and the same judge input as any other
+  (`platform/monitoring/adapters/compliance_api.py`).
 - The judge refuses a conversation that was not masked: `people_judge.prepare` stops with an error when the
   conversation's header does not say the mask was applied (`platform/people/people_judge.py`).
 - The discovery only reads the masked conversations kept in the restricted storage

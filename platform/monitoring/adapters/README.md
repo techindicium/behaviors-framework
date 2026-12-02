@@ -24,13 +24,21 @@ the tool's telemetry ──► adapter (this folder) ──► interface.fetch_c
 - the role, with a `roles` table that maps the tool's values to `person`, `ai` and `tool`. Instead of the role, the mapping can give the event name when the tool already uses the names of section 3;
 - optionally the text, the tool, the input, the output, the success flag, the sequence and the extra attributes;
 - the time format (`iso`, `unix_s`, `unix_ms` or `unix_ns`);
-- the surface, `{fixed}` or `{values}`, with only `code` or `cowork` as values (`generic.check_mapping`). The mapping format treats it as optional, but the `configure` skill refuses a mapping without it (`skills/configure/scripts/verify.py`). Without a surface, the conversation silently drops out of the load. See "The surface" in section 3.
+- the surface, `{fixed}` or `{values}`, with the assistant profile's telemetry surfaces as values (for Claude, `code`, `cowork` and `chat`). `generic.check_mapping` checks only that each is a short name; the core checks it against the profile and stops on one outside it. Without `{fixed}` or `{values}`, a `fields.surface` passes the field's value as it came (a service name), and the profile turns it into the surface. The mapping format treats the surface as optional, but the `configure` skill refuses a mapping without the `surface` key (`skills/configure/scripts/verify.py`). Without a surface, the conversation silently drops out of the load. See "The surface" in section 3.
 
 The configuration is `{"adapter": "generic", "params": {...}, "mapping": "<file>.json" | {...}}` (`platform/people/sources/config.py`). `generic` requires a mapping, and no other adapter accepts one (`config.check`).
 
 **A new file is needed** in two cases:
 
-- The telemetry is behind an API (network, credential, pagination). `langfuse.py` is the model for this case.
+- The telemetry is behind an API (network, credential, pagination). `langfuse.py` is the model for this case. `compliance_api.py` is the model for an API that keeps the conversations themselves rather than telemetry events, with rate limits:
+  - it turns each stored message into records: the person's text into `user_prompt`, the answer into `assistant_response`, and each tool call with its result into one `tool_result`;
+  - it retries a 429 and the passing server errors, waiting the `retry-after` or a doubling backoff through an injectable `sleep`, with the same page or cursor;
+  - when the API cannot filter by person, it reads the window once per adapter object and keeps each person's own;
+  - it leaves out text nobody wrote in the conversation (context the client added, the API's stand-ins for images), and it keeps the API's order even when the times invert;
+  - its `kinds` parameter picks chats, local sessions and remote sessions. Remote sessions are off by default, because the API returns a chat's continued work there too, and with both the same work would count twice;
+  - what the API does not give (tokens, subagents, thinking) simply does not come, and the core counts it.
+
+  Its docstring lists the endpoints, the fields and what is missing. It is NOT CONFIRMED against the real API: the tests (`tests/test_monitoring_compliance.py`) use made-up responses with the documented shape.
 - The file has its own structure that a path cannot reach, such as the OpenTelemetry `resourceLogs` → `scopeLogs` → `logRecords` nesting with `{key, value}` attributes. `otlp_file.py` handles this by subclassing `generic.Adapter`:
   - it builds its own mapping in `__init__` (`otlp_file.mapping`, with `person_fields` and `files` as parameters);
   - it replaces `items()`;
@@ -77,7 +85,7 @@ From `../interface.py` (the module docstring, rules 1 to 8, and `check_record`) 
   - `usage.skill_calls` counts the `skill_use` tool, with the skill name from the profile's input field.
   - An external tool (a server's tool) gets its real name from the profile's `external_tool_name` template, with the server and the tool from the attributes or the input.
   - `fetch_conversation`, `usage` and `skill_calls` take the profile (`profile=`) and have no default: without it, or with a profile without the `telemetry` section, they stop.
-- **The surface comes from the profile.** The monitoring core accepts only the profile's telemetry surfaces (`telemetry.surfaces`; Claude's are `code` and `cowork`):
+- **The surface comes from the profile.** The monitoring core accepts only the profile's telemetry surfaces (`telemetry.surfaces`; Claude's are `code`, `cowork` and `chat`, the last only through `compliance_api`):
   - `fetch_conversation` refuses any other;
   - `telemetry.build` marks a session without a known surface `unknown_surface`;
   - `to_jsonl` refuses to write a conversation without a surface.

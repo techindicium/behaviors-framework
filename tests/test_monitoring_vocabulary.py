@@ -202,7 +202,7 @@ class TheProfileIsRequiredAndChecked(unittest.TestCase):
     def test_the_claude_profile_maps_every_concept(self):
         v = vocabulary(CLAUDE)
         self.assertEqual(set(v.concept_of.values()), set(CONCEPTS))
-        self.assertEqual(v.surfaces, ("code", "cowork"))
+        self.assertEqual(v.surfaces, ("code", "cowork", "chat"))  # chat: through the Compliance API
 
 
 if __name__ == "__main__":
