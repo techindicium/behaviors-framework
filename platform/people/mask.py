@@ -13,7 +13,8 @@ letter, where each letter was in the original: the cut never moves, not even wit
 (feedback from 7a on 1b).
 
 What it replaces, in this order (the types in `TYPES`):
-  - `credential` (`[credential]`): private key block; user and password in a URL; `Bearer <token>`; the JWT; the
+  - `credential` (`[credential]`): private key block (PEM, also PGP, also cut before its END line); user and password
+    in a URL (a connection string); `Bearer <token>`; the JWT; the key with periods (`SG.<id>.<secret>`, `ya29.`); the
     secret environment variable (`PGPASSWORD=`, `DB_PASS=`, of any length); the value after a secret name, also inside
     an identifier (`senha:`, `token=`, `aws_secret_access_key =`, "a senha do banco é", "the password for the
     database is", "api key:"), also quoted with spaces; the numeric password and PIN ("a senha é 4821", "o PIN do
@@ -27,11 +28,16 @@ What it replaces, in this order (the types in `TYPES`):
   - `user_path` (`[user]`): the folder after `Users`, `Usuários` or `home` (also `home$`) in a path, the `~user/`,
     and the rest of the name of the Code project folder after `-Users-` (`C--Users-<user>-...`), where there is no way
     to know where the user name ends;
-  - `document` (`[document]`): CPF (with punctuation, or bare with valid check digits) and CNPJ with punctuation; the
-    RG, the SSN, the UK National Insurance number and the date of birth after their label (the NINO also alone, in
-    its compact uppercase form); the number after "passaporte"/"passport";
+  - `document` (`[document]`): CPF and CNPJ with full punctuation; with part of it, only with valid check digits (also
+    the alphanumeric CNPJ, fully punctuated; the bare 14 digits only after the word CNPJ); the payment card (in groups,
+    or together after a card word, with the issuer's prefix and length and a valid Luhn digit); the RG after its label
+    ("RG", "identidade", "registro geral"; also with the issuing state, "RG MG-12.345.678"), and without the label
+    only as `12.345.678-9` with the right São Paulo check digit; the
+    SSN, the UK National Insurance number and the date of birth after their label (the NINO also alone, in its compact
+    uppercase form); the number after "passaporte"/"passport";
   - `long_number` (`[number]`): the IBAN; the IPv4 address (not after "version", "seção" and the like); 8 digits or
-    more, together or with separators (phone, account, card, the unlabeled `123-45-6789`), outside date and time;
+    more, together or with separators (phone, account, the number that fails the card or document check, the
+    unlabeled `123-45-6789`), outside date and time;
   - `name`: the names on the Installation's list (in memory only) and those from the heuristic, replaced by
     `[person-N]`, stable within the conversation. The heuristic finds the sequence of capitalized words and only
     replaces it with one of these signals (feedback from 7a on the mask, rounds 3 and 4):
@@ -87,10 +93,11 @@ import unicodedata
 
 from first_names import FIRST_NAMES
 
-# 8: today's markers and types, and the mask bilingual (English and Portuguese; patterns ported from the Command
-# Centre); 7: `tool`, `name` and `agent` masked and the path `source.uuid` replaced (phase 7); 6: the `long_id`
-# (pessoas-2 from the 0.12.2 audit); 5: rule (B) of 3e-r1
-VERSION = "8"
+# 9: CPF and CNPJ by check digit in partial punctuation, the alphanumeric CNPJ, the RG forms, the Luhn-checked card as
+# a document, more key formats and the cut PEM block; 8: today's markers and types, and the mask bilingual (English
+# and Portuguese; patterns ported from the Command Centre); 7: `tool`, `name` and `agent` masked and the path
+# `source.uuid` replaced (phase 7); 6: the `long_id` (pessoas-2 from the 0.12.2 audit); 5: rule (B) of 3e-r1
+VERSION = "9"
 TYPES = ("credential", "long_id", "email", "user", "user_path", "document", "long_number", "name")
 
 _UPPER = "A-ZÀ-ÖØ-Þ"
@@ -161,9 +168,22 @@ PRODUCTS = {"excel", "word", "powerpoint", "outlook", "teams", "power", "sharepo
 _EMAIL = r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
 EMAIL = re.compile(_EMAIL)
 NAME_BEFORE_EMAIL = re.compile(_BEFORE + rf"({SEQUENCE})\s*[<(\[]?\s*(?={_EMAIL})")
-PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S)
-# the user may be empty (`redis://:<password>@host`)
-URL_WITH_PASSWORD = re.compile(r"(\b[a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/:@]*:[^\s/@]+@")
+_PEM_LABEL = r"(?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?"
+# the search for the END stops at the next BEGIN: many cut blocks in one text do not make it quadratic
+PRIVATE_KEY = re.compile(rf"-----BEGIN {_PEM_LABEL}-----(?:(?!-----BEGIN ).)*?-----END {_PEM_LABEL}-----", re.S)
+# the block cut before its END line (a pasted fragment): the BEGIN line and the base64 or header lines right after it
+# (also with the escaped `\n` or `\r\n` of a JSON string). Only with a body: a first base64 line of 16 characters or
+# more, so that the BEGIN line alone, quoted in prose, stays. The first line of ordinary text ends it, and the line
+# break before it stays
+_PEM_BREAK = r"[ \t]*(?:\r?\n|\\r\\n|\\n)[ \t]*"
+_PEM_HEADER = r"(?:Proc-Type|DEK-Info|Comment|Version):[^\n\\]*"
+_PEM_LINE_END = r"(?=[ \t]*(?:\r?\n|\\r\\n|\\n|[\"']|$))"
+PRIVATE_KEY_OPEN = re.compile(rf"-----BEGIN {_PEM_LABEL}-----(?:{_PEM_BREAK}{_PEM_HEADER})*"
+                              rf"{_PEM_BREAK}[A-Za-z0-9+/=]{{16,}}{_PEM_LINE_END}"
+                              rf"(?:{_PEM_BREAK}(?:{_PEM_HEADER}|[A-Za-z0-9+/=]+{_PEM_LINE_END}))*")
+# the user may be empty (`redis://:<password>@host`); the password may have an `@` (the last one before the host ends
+# it). The scheme has at most 32 characters: unbounded, a long run of letters and periods made the search quadratic
+URL_WITH_PASSWORD = re.compile(r"(\b[a-zA-Z][a-zA-Z0-9+.-]{0,31}://)[^\s/:@]*:[^\s/]+@")
 BEARER = re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]{8,}")
 # the secret environment variable, in uppercase: the value goes with any length (`DB_PASS=Xy7#pq`)
 SECRET_VARIABLE = re.compile(r"\b([A-Z][A-Z0-9_]*(?:PASS|PASSWD|PASSWORD|PWD|SECRET|TOKEN|KEY)[A-Z0-9_]*)"
@@ -209,8 +229,12 @@ LONG_TOKEN = re.compile(r"(?<![\w-])(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\
 # the long token is only `credencial` with a known key format prefix or with a secret word shortly
 # before, on the same line ("a chave é ..."); the rest (UUID, hash, file or table name with a year) goes out as
 # `id_longo`, which also disappears from the text, but is not a credential signal in discovery (pessoas-2 from the 0.12.2 audit)
-TOKEN_PREFIX = re.compile(r"(?:gh[pousr]_|glpat-|xox[abprs]-|sk-|sk_live_|rk_live_|AKIA|ASIA|AIza|"
-                              r"dapi|ya29\.|eyJ)")
+TOKEN_PREFIX = re.compile(r"(?:gh[pousr]_|glpat-|glsa_|xox[abprs]-|xapp-|sk-|sk_live_|sk_test_|rk_live_|"
+                          r"rk_test_|whsec_|AKIA|ASIA|AIza|dapi|ya29\.|eyJ|hf_|npm_|pypi-|shp(?:at|ss|ca|pa)_|"
+                          r"dop_v1_|lin_api_|sq0(?:atp|csp)-)")
+# the key whose format has periods, which the long token stops at: `SG.<id>.<secret>` and the
+# `ya29.` access token
+DOTTED_KEY = re.compile(r"(?<![\w.-])(?:SG\.[\w-]{16,}\.[\w-]{16,}|ya29\.[\w-][\w.-]{18,}[\w-])(?![\w-])")
 SECRET_WORD = re.compile(r"(?i)(?:chave|key|senha|password|passwd|token|secret|segredo|credencia)")
 BEFORE_TOKEN = 40  # characters
 
@@ -248,7 +272,42 @@ JWT = re.compile(r"(?<![\w-])eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za
 CPF_BARE = re.compile(r"(?<![\w.\-/])\d{11}(?![\w])")
 # the RG has no national format: only after its label ("RG 12.345.678-9", "RG nº 1234567", with or without the
 # check digit)
-RG = re.compile(r"(\b(?:RG|[Rr]g)\s*(?:n[º°o]?\.?\s*)?[:=\-]?\s*)\d{1,2}\.?\d{3}\.?\d{3}(?:-?[0-9Xx])?(?![\w])")
+_UF = r"(?:AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)"
+# the RG after its label, also with the issuing state before the number ("RG MG-12.345.678")
+RG = re.compile(r"(\b(?:RG|[Rr]g|(?i:registro geral|(?:carteira|c[eé]dula|documento) de identidade|identidade))"
+                rf"\s*(?:n[º°o]?\.?\s*)?[:=\-]?\s*(?:(?i:{_UF})[ -]?)?)"
+                r"\d{1,2}\.?\d{3}\.?\d{3}(?:-?[0-9Xx])?(?![\w])")
+# the RG without its label: only the punctuated form `12.345.678-9` whose check digit is right by the São Paulo rule
+# (`_valid_rg`), and not after a version or section word; a sum of money has a comma, not a hyphen and a digit
+RG_PUNCTUATED = re.compile(r"(?<![\w.,\-/+])\d{2}\.\d{3}\.\d{3}-[0-9Xx](?![\w]|[.,\-/]\w)")
+# the CPF with only part of its punctuation (`123456789-09`, `123.456.789` + `09` after a hyphen), only with valid
+# check digits; the last separator is only the hyphen (a dotted address `192.168.100.41` is not a CPF)
+CPF_LOOSE = re.compile(r"(?<![\w.\-/+])\d{3}(?:\.\d{3}\.\d{3}|\d{6})-\d{2}(?![\w]|[.\-/]\d)")
+# the CNPJ with part of its punctuation, only with valid check digits; also the alphanumeric CNPJ (letters in the
+# first 12 positions), which needs its full punctuation, so that a product code does not pass. The 14 bare digits
+# (also a timestamp) only with the word CNPJ shortly before, on the same line
+CNPJ_LOOSE = re.compile(r"(?<![\w.\-/+])[0-9A-Z]{2}\.?[0-9A-Z]{3}\.?[0-9A-Z]{3}/?[0-9A-Z]{4}-?\d{2}(?![\w]|[.\-/]\d)")
+CNPJ_PUNCTUATED = re.compile(r"..\....\..../....-..")
+CNPJ_WORD = re.compile(r"(?i)\bcnpj\b")
+# the payment card number: in groups (4-4-4-4, 4-4-4-4-3, Amex 4-6-5, Diners 4-6-4) with the same separator, or
+# together with a card word shortly before on the same line; always with the issuer's prefix and length and a valid
+# Luhn digit. The 16 random digits of an order id pass the Luhn one time in ten: the shape or the word, the prefix and
+# the length cut that down, and without the card the long number still goes as `[number]`
+CARD = re.compile(r"(?<![\w.\-/+])(?:\d{4}([ -])\d{4}\1\d{4}\1\d{4}(?:\1\d{3})?|\d{4}([ -])\d{6}\2\d{4,5}|(\d{13,19}))"
+                  r"(?![\w]|[ .,\-/]\d)")
+CARD_WORD = re.compile(r"(?i)\b(?:cart[aã]o|cartoes|cartões|card|cr[eé]dito|credit|d[eé]bito|debit|visa|"
+                       r"master ?card|amex|american express|elo|hipercard|diners|discover|jcb|pan)\b")
+# (issuer prefix, accepted lengths)
+CARD_ISSUERS = (
+    (re.compile(r"4"), (13, 16, 19)),
+    (re.compile(r"5[1-5]|2(?:22[1-9]|2[3-9]\d|[3-6]\d\d|7[01]\d|720)"), (16,)),
+    (re.compile(r"3[47]"), (15,)),
+    (re.compile(r"30[0-5]|36|38"), (14, 16)),
+    (re.compile(r"35(?:2[89]|[3-8]\d)"), (16, 17, 18, 19)),
+    (re.compile(r"6(?:011|4[4-9]|5)"), (16, 19)),
+    (re.compile(r"62|50|5[6-8]|6[0-9]"), (16, 17, 18, 19)),
+)
+BEFORE_CARD = 40  # characters
 # the US Social Security number: after its label, in any of its spellings, or as `123-45-6789` with the label shortly
 # before on the same line ("o SSN dele é 123-45-6789"; never inside a longer run with hyphens or periods). Without the
 # label, `123-45-6789` is only a long number (a SKU, a code): `[number]`, not a document signal
@@ -296,6 +355,58 @@ def _valid_cpf(value: str) -> bool:
             return False
     return True
 # --- end of the ported patterns -----------------------------------------------------------------------------------
+
+
+def _valid_cnpj(value: str) -> bool:
+    """The CNPJ check digits (mod 11 with the weights 2 to 9 from the right). Each of the first 12 positions is worth
+    its code minus 48, so that a digit is worth itself and a letter of the alphanumeric CNPJ has its value too. All
+    positions equal, refused; the alphanumeric one only with its full punctuation."""
+    chars = [c for c in value if c.isalnum()]
+    if len(chars) != 14 or len(set(chars)) == 1:
+        return False
+    if not all(c.isdigit() for c in chars) and not CNPJ_PUNCTUATED.fullmatch(value):
+        return False
+    v = [ord(c) - 48 for c in chars]
+    for size in (12, 13):
+        total = sum(v[i] * (2 + (size - 1 - i) % 8) for i in range(size))
+        rest = total % 11
+        if (0 if rest < 2 else 11 - rest) != v[size]:
+            return False
+    return True
+
+
+def _valid_rg(value: str) -> bool:
+    """The check digit of the São Paulo RG: the 8 digits weighted 2 to 9, mod 11; 10 is `X`."""
+    d = [int(c) for c in value[:-1] if c.isdigit()]
+    if len(d) != 8 or len(set(d)) == 1:
+        return False
+    rest = sum(x * w for x, w in zip(d, range(2, 10))) % 11
+    return value[-1].upper() == ("X" if rest == 10 else str(rest))
+
+
+def _card(m: re.Match) -> bool:
+    """The together form needs a card word shortly before on the same line; both forms, a valid card number."""
+    if m.group(3):
+        before = m.string[max(0, m.start() - BEFORE_CARD):m.start()].rsplit("\n", 1)[-1]
+        if not CARD_WORD.search(before):
+            return False
+    return _valid_card(m.group(0))
+
+
+def _valid_card(value: str) -> bool:
+    """The issuer's prefix and length, not all digits equal, and the Luhn digit."""
+    d = [int(c) for c in value if c.isdigit()]
+    digits = "".join(map(str, d))
+    if len(set(d)) == 1 or not any(p.match(digits) and len(d) in sizes for p, sizes in CARD_ISSUERS):
+        return False
+    total = 0
+    for i, x in enumerate(reversed(d)):
+        if i % 2:
+            x *= 2
+            if x > 9:
+                x -= 9
+        total += x
+    return total % 10 == 0
 DATETIME = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?\b"
                        r"|\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b")
 NUMBER = re.compile(r"(?<![\w])\+?(?:\(\d{1,4}\)\s?)?\d+(?:[ .\-/]\d+)*(?![\w])")
@@ -536,9 +647,11 @@ class Mask:
             return f
 
         t = PRIVATE_KEY.sub(replace("credential", "[credential]"), t)
+        t = PRIVATE_KEY_OPEN.sub(replace("credential", "[credential]"), t)
         t = URL_WITH_PASSWORD.sub(replace("credential", lambda m: m.group(1) + "[credential]@"), t)
         t = BEARER.sub(replace("credential", lambda m: m.group(1) + " [credential]"), t)
         t = JWT.sub(replace("credential", "[credential]"), t)
+        t = DOTTED_KEY.sub(replace("credential", "[credential]"), t)
         t = PASSWORD_IN_COMMAND.sub(replace("credential", lambda m: m.group(1) + "[credential]"), t)
         t = PASSWORD_GLUED.sub(replace("credential", lambda m: m.group(1) + "[credential]"), t)
         t = SECRET_VARIABLE.sub(replace("credential", lambda m: m.group(1) + m.group(2) + "[credential]"), t)
@@ -561,8 +674,16 @@ class Mask:
         t = CPF.sub(replace("document", "[document]"), t)
         t = CNPJ.sub(replace("document", "[document]"), t)
         t = CPF_BARE.sub(lambda m: replace("document", "[document]")(m) if _valid_cpf(m.group(0)) else m.group(0), t)
+        t = CPF_LOOSE.sub(lambda m: replace("document", "[document]")(m) if _valid_cpf(m.group(0)) else m.group(0), t)
+        t = CNPJ_LOOSE.sub(lambda m: replace("document", "[document]")(m) if _valid_cnpj(m.group(0)) and (
+            not m.group(0).isdigit() or CNPJ_WORD.search(
+                m.string[max(0, m.start() - BEFORE_CARD):m.start()].rsplit("\n", 1)[-1])) else m.group(0), t)
+        t = CARD.sub(lambda m: replace("document", "[document]")(m) if _card(m) else m.group(0), t)
         t = PASSPORT.sub(replace("document", lambda m: m.group(1) + "[document]"), t)
         t = RG.sub(replace("document", lambda m: m.group(1) + "[document]"), t)
+        t = RG_PUNCTUATED.sub(lambda m: replace("document", "[document]")(m) if _valid_rg(m.group(0)) and not
+                              VERSION_BEFORE.search(m.string[max(0, m.start() - BEFORE_VERSION):m.start()])
+                              else m.group(0), t)
         t = SSN_LABELED.sub(replace("document", lambda m: m.group(1) + "[document]"), t)
         t = SSN.sub(lambda m: replace("document", "[document]")(m) if SSN_WORD.search(
             m.string[max(0, m.start() - BEFORE_SSN):m.start()].rsplit("\n", 1)[-1]) else m.group(0), t)
