@@ -51,5 +51,4 @@ For whoever arrives now: what the framework does today, the decisions that hold,
 ## What comes next
 
 1. An adapter for the Compliance API (Enterprise plan): chats and local and remote sessions, with the AI's answers and the tool results.
-2. The telemetry options and the profile for AI tools other than Claude, in `installation/GUIDE.md`. How to add an adapter and a profile for another tool is in [`platform/monitoring/adapters/README.md`](platform/monitoring/adapters/README.md).
-3. The first Installation with real telemetry beyond the test one, with the product owner.
+2. The first Installation with real telemetry beyond the test one, with the product owner.
