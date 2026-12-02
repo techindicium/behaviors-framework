@@ -231,7 +231,7 @@ class Guard(unittest.TestCase):
     # change to the monitoring interface (noted in STATUS.md)
     _MONITORING = "assistant name in the monitoring core: left for later (noted)"
     for _c in ("Agent", "AskUserQuestion", "Edit", "Glob", "Grep", "MultiEdit", "Read", "Skill", "Task", "Write",
-               "code", "cowork", "file_path", "mcp__", "); NÃO CONFIRMADO no Cowork"):
+               "code", "cowork", "file_path", "mcp__", "); NOT CONFIRMED in Cowork"):
         EXCEPTIONS[("../monitoring/telemetry.py", _c)] = _MONITORING
     for _a in ("interface.py", "fetch.py"):
         for _c in ("code", "cowork"):

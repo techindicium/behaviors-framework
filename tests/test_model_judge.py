@@ -64,7 +64,7 @@ def clause_of(comp: dict) -> str:
 
 def read_prompt(prompt: str) -> tuple[dict, dict[str, dict]]:
     """(the dossier, {ref: event}) of the inline request, as the model would read it."""
-    head, events = prompt.split("## The events file (eventos.jsonl), one line per event, in order\n\n", 1)
+    head, events = prompt.split("## The events file (events.jsonl), one line per event, in order\n\n", 1)
     dossier = json.loads(head.split("## The dossier\n\n", 1)[1])
     by_ref = {}
     for l in events.split("\n\n" + model_mod.SECOND_ROUND_NOTE)[0].splitlines():
@@ -237,7 +237,7 @@ class JudgeConversation(Base):
         self.assertEqual(r["status"], "rejected")
         self.assertFalse(list(self.P.rglob(jp.JUDGMENT_FILE)))
         note = t.prompts[1].split(model_mod.SECOND_ROUND_NOTE, 1)[1]
-        self.assertIn("(line 1 of eventos.jsonl)", note, "the error says where")
+        self.assertIn("(line 1 of events.jsonl)", note, "the error says where")
         self.assertNotIn("frase que não existe", note, "the error never carries the excerpt")
 
     def test_quote_fixed_in_the_second_round_passes(self):

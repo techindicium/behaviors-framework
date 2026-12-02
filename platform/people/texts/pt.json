@@ -1,7 +1,7 @@
 {
   "schema": "texts/1",
   "language": "pt",
-  "_about": "Os textos de saída que a pessoa, a empresa ou quem configura leem, em português. Em `texts`, uma chave plana por texto, com o prefixo da peça (configure., verify., telemetry., model., job., judge., report., meter., training_dashboard.); as chaves entre chaves ({name}) são o lugar de um valor. As seções `dashboard` e `dashboard_queries` vão inteiras ao painel. Outro idioma tem o arquivo dele (en.json), com as mesmas chaves; a chave que falta lá cai neste.",
+  "_about": "Os textos de saída que a pessoa, a empresa ou quem configura leem, em português. Em `texts`, uma chave plana por texto, com o prefixo da peça (configure., verify., telemetry., model., job., judge., report., meter., training_dashboard.); as chaves entre chaves ({name}) são o lugar de um valor. As seções `dashboard` e `dashboard_queries` vão inteiras ao painel. Outro idioma tem o arquivo dele (en.json), com as mesmas chaves; a chave que falta lá cai neste. A seção `report_headings` tem os títulos do relatório, que são uma palavra só: fora de `texts`, que passa inteiro pela máscara, onde uma palavra capitalizada sozinha parece um nome.",
   "texts": {
     "configure.config_ok": "Configuração: ok.",
     "configure.config_errors": "Configuração: {n} problema(s). Corrija antes de seguir:",
@@ -24,6 +24,7 @@
     "configure.error.job_file": "{field}: com a coleta ou o modo api ligados, o caminho no lugar que o job lê, fora do git (ou TO_CONFIRM)",
     "configure.for_job_mapping": "telemetry.mapping: o arquivo do mapeamento não se lê ({type}). Confira o caminho, a partir da pasta da configuração.",
     "configure.error.secret": "{field}: parece um segredo. O segredo vai ao cofre, gravado pelo admin num terminal à parte; aqui, só o nome da chave",
+    "configure.secret_key": "<chave>",
     "configure.error.pause_status": "job.pause_status: PAUSED ou UNPAUSED (sobe pausado; só o admin liga)",
     "configure.error.min_group_size": "roster.min_group_size: um inteiro de {k} em diante. O job suprime os números da empresa dos grupos com menos pessoas que esse mínimo; o mínimo pode subir, nunca descer abaixo de {k}",
     "configure.for_job": "Parâmetros do job (passo 7), para a implantação:",
@@ -45,7 +46,7 @@
     "verify.conversation_outside": "3. Juiz: a conversa coletada não fica no formato que o juiz lê. No adaptador generic, confira a surface do mapeamento; senão, use outra conversa da pessoa.",
     "verify.work_folder": "   Pasta de trabalho: {folder}",
     "verify.synthetic_finding": "Verificação sintética: o caminho foi conferido, sem julgamento de verdade.",
-    "verify.close_failed": "3. Juiz: o consolidar não fechou ({status}). Veja o volta.json na pasta de trabalho.",
+    "verify.close_failed": "3. Juiz: o consolidar não fechou ({status}). Veja o retry.json na pasta de trabalho.",
     "verify.title": "Verificação ({mode}).",
     "verify.synthetic_mode": "sintético: a fonte, a pessoa e o juiz são de demonstração",
     "verify.real_mode": "com a fonte real da empresa",
@@ -118,6 +119,22 @@
     "report.dimension.describe": "descrever",
     "report.dimension.verify": "verificar",
     "report.dimension.own": "responder",
+    "report.calibrating": "em calibração: não decide nada",
+    "report.not_validated": "(gabarito não validado)",
+    "report.point_n": "o ponto {n} do catálogo",
+    "report.point_any": "um ponto do catálogo",
+    "report.catalog_point": "o ponto do catálogo: {text}",
+    "report.evidence": "Prova: evento {ref}.",
+    "report.conversation_line": "- Dia: {day}; superfície: {surface}; estado: {status}",
+    "report.no_confirmed_occurrence": "Nenhuma ocorrência confirmada.",
+    "report.portrait_heading": "# O seu retrato de prática",
+    "report.window": "Janela: de {start} a {end}.",
+    "report.behavior_counts": "praticou {practiced}, oportunidade {missed}, em {conversations} conversas",
+    "report.rate": "taxa {rate}",
+    "report.miss": "{day}, evento {ref}: {text}",
+    "report.no_occurrence": "sem ocorrência",
+    "report.coverage": "Cobertura: {conversations} conversas; fontes: {sources}; {unreliable} não confiáveis, fora.",
+    "report.no_source": "nenhuma",
     "meter.single_run": "1 rodada",
     "meter.holdout_only": ", só a prova",
     "meter.no_second_reading": ", sem segunda leitura",
@@ -453,15 +470,15 @@
     "situation_share": "A situação apareceu em {s}% das conversas julgadas."
   },
   "dashboard_queries": {
-    "00_meses": {
+    "00_months": {
       "title": "Behaviors: os meses e a cobertura",
       "description": "Os meses de referência que as tabelas de behaviors têm e, para a empresa inteira, quantas pessoas foram observadas e quanto das conversas foi julgado. Contagens em faixa; nada de pessoa."
     },
-    "00_catalogo": {
+    "00_catalog": {
       "title": "Behaviors: o catálogo",
       "description": "Os behaviors de pessoas de cada versão do catálogo, com o título, a dimensão e se já decidem alguma coisa (medido) ou estão em calibração."
     },
-    "01_custo": {
+    "01_cost": {
       "title": "Behaviors: o custo da análise",
       "description": "O custo de modelo da análise das conversas, por mês fechado, etapa e modelo, pelo preço de API da tabela de preços. O mês com menos pessoas que o grupo mínimo (3 por padrão) sai oculto."
     },
@@ -473,7 +490,7 @@
       "title": "Behaviors: o ranking do grupo",
       "description": "A taxa de prática de cada behavior (por conversa) e com que frequência a situação aparece, num grupo e num mês, dos menos praticados aos mais. Ranking de behaviors, nunca de times."
     },
-    "04_mapa": {
+    "04_map": {
       "title": "Behaviors: a evolução mês a mês",
       "description": "A taxa de cada behavior e de cada dimensão de um grupo, mês a mês. Cada mês é a janela que termina nele; só se compara dentro da mesma versão do catálogo."
     },
@@ -485,29 +502,34 @@
       "title": "Behaviors: os behaviors novos",
       "description": "Os behaviors novos que a descoberta cega achou e já podem ser mostrados (3 pessoas ou mais), a variação de um behavior do catálogo e o alerta de risco crítico. Sem pessoa, conversa, área nem dia."
     },
-    "07_shadow_formas": {
+    "07_shadow_variations": {
       "title": "Behaviors: as variações de um behavior novo",
       "description": "As variações que o classificador juntou a um behavior novo da descoberta, em paráfrase."
     },
-    "07b_shadow_formas_contagem": {
+    "07b_shadow_variation_counts": {
       "title": "Behaviors: a contagem de cada variação dos behaviors novos",
       "description": "Em quantas conversas do sorteio cada variação de um behavior novo apareceu, no total da janela, a parte dela no behavior novo e as pessoas em faixa. A variação com poucas pessoas sai oculta, sem número, e às vezes outra sai junto. Sem pessoa, conversa, área nem dia."
     },
-    "08_detalhe_behavior": {
+    "08_behavior_detail": {
       "title": "Behaviors: o detalhe de um behavior",
       "description": "Um behavior em todos os grupos, no mês de referência e três meses antes: a taxa por conversa, as conversas com a situação e a taxa por pessoa quando há elegíveis suficientes."
     },
-    "12_concordancia": {
+    "12_agreement": {
       "title": "Behaviors: a concordância humano × IA",
       "description": "Por mês e behavior, quantos itens da amostra cega uma pessoa autorizada julgou de novo, em quantos concordou com o juiz e cada tipo de discordância. Com menos itens que o grupo mínimo, a taxa não sai. Sem pessoa, conversa nem time."
     },
-    "10_trechos_behavior": {
+    "10_behavior_excerpts": {
       "title": "Behaviors: os trechos de um behavior (leitura individual)",
       "description": "Os trechos mascarados e o porquê do juiz das ocorrências de um behavior, sem pessoa, conversa, time nem dia, só com 5 pessoas ou mais na janela. Exige o grupo de leitura individual; nunca compartilhe ao vivo."
     },
-    "11_trechos_shadow": {
+    "11_shadow_excerpts": {
       "title": "Behaviors: os trechos de um behavior novo (leitura individual)",
       "description": "Os trechos mascarados e o porquê das ocorrências de um behavior novo da descoberta, sem pessoa, conversa, time nem dia, só com 5 pessoas ou mais. Exige o grupo de leitura individual; nunca compartilhe ao vivo."
     }
+  },
+  "report_headings": {
+    "conversation": "## Conversa {number}",
+    "behaviors": "## Comportamentos",
+    "dimensions": "## Dimensões"
   }
 }

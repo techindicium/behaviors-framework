@@ -1,7 +1,7 @@
 """M26, front 3b, step 3: the model call (`model.py`) and the service adapter, with stand-ins only.
 
 - the injected transport; the fake credential comes from the environment on each call and never appears in an error;
-- the two rounds, the dossiers of `dossies.txt` and the token budget that stops without error;
+- the two rounds, the dossiers of `dossiers.txt` and the token budget that stops without error;
 - the usage per dimension x model, with the cache written in both durations;
 - the adapter: the body with the prefix cache, the API version, the usage read from the answer and the fixed-text
   errors;
@@ -106,7 +106,7 @@ class Dossiers(Base):
         return model.judge_dossiers(dossiers, model.Model(transport), validate, budget, SYSTEM,
                                     read=TEXTS.__getitem__)
 
-    def test_one_per_line_of_dossies_txt(self):
+    def test_one_per_line_of_dossiers_txt(self):
         t = Transport()
         r = self.judge(t)
         self.assertEqual([c[2] for c in t.calls], ["dossiê A", "dossiê B"])

@@ -219,12 +219,12 @@ def neutral_answer_key(conversations: Path, salt: bytes, map_file: Path) -> int:
 
 # ------------------------------------------------------------------------------------------------ prepare and consolidate
 
-DOSSIERS_FILE, SECOND_READINGS_FILE = "dossies.txt", "segundas.txt"
+DOSSIERS_FILE, SECOND_READINGS_FILE = layout.DOSSIERS_LIST_FILE, layout.SECOND_READINGS_FILE
 NO_SECOND_READING_NO_LOAD = "run without the second reading: for measurement only, it does not load"
 
 
 def prepare_all(conversations: Path, output: Path, judges: int) -> Counter:
-    """One folder P per conversation (`<output>/<file name>/`) and the list of dossiers in `<output>/dossies.txt`,
+    """One folder P per conversation (`<output>/<file name>/`) and the list of dossiers in `<output>/dossiers.txt`,
     with the path of each P and the dimension: it is from this list that the orchestrator builds the requests. The
     conversation is already masked."""
     count, rows = Counter(), []

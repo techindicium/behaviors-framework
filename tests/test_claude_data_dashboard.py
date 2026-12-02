@@ -85,7 +85,7 @@ def clean(sql: str) -> str:
     return re.sub(r"'[^']*'", "''", build.strip_comments(sql))
 
 
-# the numbers the behavior detail (`08_detalhe_behavior`) brings, all null in a suppressed cell
+# the numbers the behavior detail (`08_behavior_detail`) brings, all null in a suppressed cell
 PRACTICE_NUMBERS = ("practice_rate", "situation_rate", "conversations_with_situation", "conversations_practiced",
                     "conversations_missed", "eligible_people", "practicing_people", "people_practice_rate")
 
@@ -288,20 +288,20 @@ class Individual(unittest.TestCase):
         return [c for c in QUERIES if c["access"] == "individual"]
 
     def test_they_exist_and_read_only_the_tables_with_excerpts(self):
-        self.assertEqual({c["id"] for c in self.individual_tables()}, {"10_trechos_behavior", "11_trechos_shadow"})
+        self.assertEqual({c["id"] for c in self.individual_tables()}, {"10_behavior_excerpts", "11_shadow_excerpts"})
         for c in self.individual_tables():
             self.assertTrue(analyze(c["sql"])["real"] <= INDIVIDUAL_MAY_READ, c["id"])
 
     def test_they_say_they_require_the_individual_read_group(self):
         for c in self.individual_tables():
-            self.assertIn("-- Exige o grupo de leitura individual", c["sql"], c["id"])
-            self.assertIn("Nunca compartilhe esta consulta ao vivo", c["sql"], c["id"])
+            self.assertIn("-- Requires the individual-read group", c["sql"], c["id"])
+            self.assertIn("Never share this query live", c["sql"], c["id"])
 
     def test_they_say_why_they_stay_out_of_the_access_log(self):
         # the semantics of the read table states both reads; the query says why this one does not enter the log
         for c in self.individual_tables():
-            self.assertIn("-- Fora do registro de acessos:", c["sql"], c["id"])
-            self.assertIn("opção c", c["sql"], c["id"])
+            self.assertIn("-- Out of the access log:", c["sql"], c["id"])
+            self.assertIn("option c", c["sql"], c["id"])
             for table in analyze(c["sql"])["real"]:
                 description = SEM[table]["description"]["pt"]
                 self.assertIn("registro de acessos", description, table)
@@ -385,7 +385,7 @@ class Run(unittest.TestCase):
                                                       eligible_people="3-9", suppressed=0))
         insert(con, "company_behavior_practice", dict(common, group_code="other_teams", suppressed=1,
                                                       suppression_reason="protection"))
-        names, rows = run(con, "08_detalhe_behavior")
+        names, rows = run(con, "08_behavior_detail")
         by_group = {l[names.index("group_code")]: dict(zip(names, l)) for l in rows}
         self.assertEqual(by_group["fictitious-team-1"]["practice_rate"], 70)
         hidden = by_group["other_teams"]
@@ -404,7 +404,7 @@ class Run(unittest.TestCase):
         for n in (1, 2):
             insert(con, "new_behavior_variation", dict(common, variation_id=f"v-000000000000000{n}", slice="window",
                                                        suppressed=1, suppression_reason="protection"))
-        names, rows = run(con, "07b_shadow_formas_contagem")
+        names, rows = run(con, "07b_shadow_variation_counts")
         per_variation = [dict(zip(names, l)) for l in rows]
         self.assertEqual(len(per_variation), 3)  # only the window
         self.assertEqual(per_variation[0]["sampled_occurrences"], 12)
@@ -418,9 +418,9 @@ class Run(unittest.TestCase):
         for i in range(4):
             insert(con, "person_behavior_observation", observation(i, f"{i:064x}"))
         insert(con, "person_behavior_observation", observation(9, f"{0:064x}", n=2))  # the same person again does not count
-        self.assertEqual(run(con, "10_trechos_behavior")[1], [])
+        self.assertEqual(run(con, "10_behavior_excerpts")[1], [])
         insert(con, "person_behavior_observation", observation(10, f"{10:064x}"))
-        names, rows = run(con, "10_trechos_behavior")
+        names, rows = run(con, "10_behavior_excerpts")
         self.assertEqual(len(rows), 6)
         self.assertEqual(set(names), {"behavior", "verdict", "clause_id", "evidence", "rationale"})
 
@@ -431,7 +431,7 @@ class Run(unittest.TestCase):
         insert(con, "person_behavior_observation", observation(21, f"{21:064x}", evidence=None))
         insert(con, "person_behavior_observation", observation(22, f"{22:064x}", day="2026-05-01", evidence="antiga"))
         insert(con, "person_behavior_observation", observation(23, f"{23:064x}", verdict="na", evidence="na"))
-        names, rows = run(con, "10_trechos_behavior")
+        names, rows = run(con, "10_behavior_excerpts")
         texts = {l[names.index("evidence")] for l in rows}
         self.assertEqual(len(rows), 5)
         self.assertEqual(texts & {"antiga", "na", None}, set())
@@ -443,12 +443,12 @@ class Run(unittest.TestCase):
                                                      "new_behavior_id": "g-0123456789abcdef", "person_id": f"{i % 4:064x}",
                                                      "reason": "sample", "day": "2026-11-01",
                                                      "evidence": "Me dá duas formas.", "rationale": "Opções."})
-        self.assertEqual(run(con, "11_trechos_shadow")[1], [])
+        self.assertEqual(run(con, "11_shadow_excerpts")[1], [])
         insert(con, "new_behavior_observation", {"variation_id": "v-0123456789abcdef", "conversation_id": f"{7:064x}",
                                                  "new_behavior_id": "g-0123456789abcdef", "person_id": f"{7:064x}",
                                                  "reason": "sample", "day": "2026-11-02",
                                                  "evidence": "Quais as alternativas?", "rationale": "Opções."})
-        self.assertEqual(len(run(con, "11_trechos_shadow")[1]), 6)
+        self.assertEqual(len(run(con, "11_shadow_excerpts")[1]), 6)
 
     def test_excerpts_count_only_the_people_with_an_excerpt(self):
         # 4 people with expired or voided text and 1 with two excerpts: the excerpts would be that person's alone
@@ -457,10 +457,10 @@ class Run(unittest.TestCase):
             insert(con, "person_behavior_observation", observation(i, f"{i:064x}", evidence=None, rationale=None))
         insert(con, "person_behavior_observation", observation(10, f"{10:064x}"))
         insert(con, "person_behavior_observation", observation(11, f"{10:064x}", n=2))
-        self.assertEqual(run(con, "10_trechos_behavior")[1], [])
+        self.assertEqual(run(con, "10_behavior_excerpts")[1], [])
         for i in range(20, 24):
             insert(con, "person_behavior_observation", observation(i, f"{i:064x}"))
-        self.assertEqual(len(run(con, "10_trechos_behavior")[1]), 6)
+        self.assertEqual(len(run(con, "10_behavior_excerpts")[1]), 6)
 
     def test_the_excerpts_that_come_out_are_from_5_people_or_more(self):
         """Phase 7 critique: four people with one old excerpt and one with 45 recent ones. Before, the 40 rows were all
@@ -475,7 +475,7 @@ class Run(unittest.TestCase):
         for k in range(45):
             insert(con, "person_behavior_observation", observation(100 + k, f"{99:064x}", n=k + 1,
                                                                    day=f"2026-11-{(k % 28) + 1:02d}", evidence=f"p99: {k}"))
-        names, rows = run(con, "10_trechos_behavior")
+        names, rows = run(con, "10_behavior_excerpts")
         people = whose(rows, names)
         self.assertGreaterEqual(len(set(people)), 5, people)
         self.assertLessEqual(max(people.count(p) for p in set(people)), 2)
@@ -492,7 +492,7 @@ class Run(unittest.TestCase):
                                                      "person_id": f"{99:064x}", "reason": "sample",
                                                      "day": f"2026-11-{k + 1:02d}", "evidence": f"p99: {k}",
                                                      "rationale": "Opções."})
-        names, rows = run(con, "11_trechos_shadow")
+        names, rows = run(con, "11_shadow_excerpts")
         people = whose(rows, names)
         self.assertGreaterEqual(len(set(people)), 5, people)
         self.assertLessEqual(max(people.count(p) for p in set(people)), 2)
@@ -504,7 +504,7 @@ class Run(unittest.TestCase):
             for k in range(5):
                 insert(con, "person_behavior_observation", observation(p * 10 + k, f"{p:064x}", n=k + 1,
                                                                        day=f"2026-11-{k + 1:02d}", evidence=f"p{p}: {k}"))
-        names, rows = run(con, "10_trechos_behavior")
+        names, rows = run(con, "10_behavior_excerpts")
         people = [l[names.index("evidence")].split(":")[0] for l in rows]
         self.assertEqual(len(rows), 40)
         self.assertGreaterEqual(len(set(people)), 20)
@@ -516,7 +516,7 @@ class Run(unittest.TestCase):
             insert(con, "person_behavior_observation", observation(i, f"{i:064x}", evidence=f"p{i}: dentro"))
         insert(con, "person_behavior_observation", observation(50, f"{50:064x}", day="2026-09-01", evidence="no limite"))
         insert(con, "person_behavior_observation", observation(51, f"{51:064x}", day="2026-09-02", evidence="um dia depois"))
-        names, rows = run(con, "10_trechos_behavior")
+        names, rows = run(con, "10_behavior_excerpts")
         texts = {l[names.index("evidence")] for l in rows}
         self.assertNotIn("no limite", texts)
         self.assertIn("um dia depois", texts)
@@ -535,10 +535,10 @@ class Run(unittest.TestCase):
         for i in range(4):
             insert(con, "new_behavior_observation", row(i, i, "signal", False))
         insert(con, "new_behavior_observation", row(9, 9, "sample", True))
-        self.assertEqual(run(con, "11_trechos_shadow")[1], [])
+        self.assertEqual(run(con, "11_shadow_excerpts")[1], [])
         for i in range(20, 24):
             insert(con, "new_behavior_observation", row(i, i, "sample", True))
-        self.assertEqual(len(run(con, "11_trechos_shadow")[1]), 5)
+        self.assertEqual(len(run(con, "11_shadow_excerpts")[1]), 5)
 
 
 class Build(unittest.TestCase):
@@ -557,7 +557,7 @@ class Build(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(build.main(["queries", "--catalog", "cat_x", "--schema", "sch_y", "--output", d,
                                          "--dialect", str(EXAMPLE_DIALECT)]), 0)
-            listing = json.loads((Path(d) / "consultas-para-certificar.json").read_bytes().decode("utf-8"))
+            listing = json.loads((Path(d) / "queries-to-certify.json").read_bytes().decode("utf-8"))
         self.assertEqual([c["id"] for c in listing], [c["id"] for c in QUERIES])
         for c in listing:
             self.assertNotIn("{catalog}", c["sql"])
@@ -611,7 +611,7 @@ class Html(unittest.TestCase):
 
     def test_the_fictitious_data_respects_the_suppression(self):
         """In the demo's suppressed cell, no number; and there is a suppressed cell to show."""
-        data = json.loads(build.read_block(self.html, "data"))["queries"]["08_detalhe_behavior"]
+        data = json.loads(build.read_block(self.html, "data"))["queries"]["08_behavior_detail"]
         rows = [dict(zip(data["columns"], l)) for l in data["rows"]]
         hidden = [l for l in rows if l["suppressed"]]
         self.assertTrue(hidden)
@@ -627,15 +627,15 @@ class Html(unittest.TestCase):
         """In the demo, the hidden variation has no number, and no new behavior has a single hidden one (the sum would
         reveal it)."""
         data = json.loads(build.read_block(self.html, "data"))["queries"]
-        variations = [dict(zip(data["07b_shadow_formas_contagem"]["columns"], l))
-                      for l in data["07b_shadow_formas_contagem"]["rows"]]
+        variations = [dict(zip(data["07b_shadow_variation_counts"]["columns"], l))
+                      for l in data["07b_shadow_variation_counts"]["rows"]]
         hidden = [f for f in variations if f["suppressed"]]
         self.assertTrue(hidden)
         self.assertTrue(all(f[k] is None for f in hidden for k in ("sampled_occurrences", "pct_of_new_behavior",
                                                                    "distinct_people")))
         for g in {f["new_behavior_id"] for f in variations}:
             self.assertNotEqual(sum(f["suppressed"] for f in variations if f["new_behavior_id"] == g), 1, g)
-        variation_ids = {l[0] for l in data["07_shadow_formas"]["rows"]}
+        variation_ids = {l[0] for l in data["07_shadow_variations"]["rows"]}
         groups = {l[0] for l in data["06_shadow"]["rows"]}
         self.assertTrue(all(f["variation_id"] in variation_ids | groups for f in variations))
         self.assertIn("variationCount(f.count,false)", self.script)  # the ranking arrow

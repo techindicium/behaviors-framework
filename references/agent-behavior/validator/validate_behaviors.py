@@ -1,8 +1,8 @@
-"""Validação estrutural de specs Agent Behavior (equivalente ao `agentbehavior validate`).
+"""Structural validation of Agent Behavior specs (equivalent to `agentbehavior validate`).
 
-A CLI oficial (referencias/agentbehavior/packages/agentbehavior) depende do pacote npm `yaml` e de
-compilação TypeScript; sem rede, não dá para instalá-la. Este validador reproduz a camada estrutural da
-especificação (docs/specification.mdx, "Structural validity") com os mesmos códigos de diagnóstico de
+The official CLI (`packages/agentbehavior` in the agentbehavior repository) depends on the npm package `yaml` and on
+a TypeScript build; without a network it cannot be installed. This validator reproduces the structural layer of the
+specification (docs/specification.mdx, "Structural validity") with the same diagnostic codes as
 `packages/agentbehavior/src/index.ts`:
 
   behavior-directory-location-invalid, behavior-file-missing, frontmatter-missing, frontmatter-unclosed,
@@ -10,39 +10,39 @@ especificação (docs/specification.mdx, "Structural validity") com os mesmos c�
   name-directory-mismatch, description-required, description-too-long, metadata-invalid,
   behaviors-directory-missing
 
-Mais dois do behaviors-framework, fora da especificação: layer-invalid (`metadata.layer` fora do formato
-`principle`, `flow` ou `secao=camada, ...`) e variations-outside-draft (a seção `## Variations found` fora do modo
-candidato).
+Two more from behaviors-framework, outside the specification: layer-invalid (`metadata.layer` outside the format
+`principle`, `flow` or `section=layer, ...`) and variations-outside-draft (the `## Variations found` section outside
+candidate mode).
 
-O **modo candidato** (`--candidate`; `validate_text(..., candidate=True)`), do behaviors-framework: o rascunho que a
-descoberta cega devolve, com `metadata.status: candidate`, fora de `.agents/behaviors/`. Aceita `TO_CONFIRM` nos campos
-que o observador não sabe preencher e cobra o esqueleto do catálogo, com mais oito códigos: candidate-state-required,
+**Candidate mode** (`--candidate`; `validate_text(..., candidate=True)`), from behaviors-framework: the draft that the
+blind discovery returns, with `metadata.status: candidate`, outside `.agents/behaviors/`. It accepts `TO_CONFIRM` in the
+fields the observer cannot fill in and enforces the catalog skeleton, with eight more codes: candidate-state-required,
 candidate-section-missing, candidate-section-order, candidate-decision-incomplete,
-candidate-failure-mode-without-proof, candidate-limits-empty, candidate-key-unknown (chave de topo fora de `name`,
-`description` e `metadata`) e candidate-heading-unknown (cabeçalho fora do título e do esqueleto).
+candidate-failure-mode-without-proof, candidate-limits-empty, candidate-key-unknown (a top-level key other than
+`name`, `description` and `metadata`) and candidate-heading-unknown (a heading outside the title and the skeleton).
 
-O leitor de YAML cobre o subconjunto usado aqui: chaves de primeiro nível `chave: valor` (com ou sem
-aspas) e um mapeamento aninhado de um nível (`metadata:` seguido de linhas recuadas `chave: valor`).
-Qualquer outra forma vira `frontmatter-parse-error`, para não aceitar o que não sabe ler.
+The YAML reader covers the subset used here: top-level `key: value` keys (with or without quotes) and a nested
+mapping one level deep (`metadata:` followed by indented `key: value` lines). Any other form becomes
+`frontmatter-parse-error`, so that nothing it cannot read is accepted.
 
-Como no YAML da referência:
-  - valor sem aspas `true`, `false`, `null`, `~` ou número não é texto (`name: 123` dá `name-required`);
-  - ` #` num valor sem aspas começa um comentário (`name: x-y # id` vale como `x-y`), e depois de um
-    valor entre aspas também (`name: "x-y" # id` vale como `x-y`);
-  - `chave:` sem filhos é nulo (`metadata:` vazio dá `metadata-invalid`);
-  - pasta inexistente dá `behaviors-directory-missing`.
+As in the reference YAML:
+  - an unquoted `true`, `false`, `null`, `~` or number is not text (`name: 123` gives `name-required`);
+  - ` #` in an unquoted value starts a comment (`name: x-y # id` counts as `x-y`), and so it does after a
+    quoted value (`name: "x-y" # id` counts as `x-y`);
+  - `key:` with no children is null (an empty `metadata:` gives `metadata-invalid`);
+  - a missing folder gives `behaviors-directory-missing`.
 
-Divergências conhecidas da referência, todas em formas que os BEHAVIOR.md do catálogo não usam:
-  - escalares multilinha (`|`, `>`), listas, âncoras e tags são recusados (`frontmatter-parse-error`);
-  - recuo com tab é aceito (o YAML recusa);
-  - frontmatter vazio (`---` seguido de `---`) dá `frontmatter-not-mapping` (a referência dá
+Known differences from the reference, all in forms the catalog's BEHAVIOR.md files do not use:
+  - multiline scalars (`|`, `>`), lists, anchors and tags are refused (`frontmatter-parse-error`);
+  - indentation with a tab is accepted (YAML refuses it);
+  - an empty frontmatter (`---` followed by `---`) gives `frontmatter-not-mapping` (the reference gives
     `frontmatter-unclosed`);
-  - arquivos soltos em `.agents/behaviors/` não geram o aviso `behavior-entry-not-directory`;
-  - chamado com uma pasta que não é `.agents/behaviors` nem um behavior, valida cada subpasta.
+  - loose files in `.agents/behaviors/` do not raise the `behavior-entry-not-directory` warning;
+  - called with a folder that is neither `.agents/behaviors` nor a behavior, it validates each subfolder.
 
-Uso (a partir da raiz do repositório):
-  python -I references/agent-behavior/validator/validate_behaviors.py <pasta .agents/behaviors ou de um behavior> [...]
-Sai com 1 se houver diagnóstico. O juiz de pessoas usa este validador pelo `judge_common.py`.
+Usage (from the repository root):
+  python -I references/agent-behavior/validator/validate_behaviors.py <.agents/behaviors folder or a behavior's> [...]
+Exits with 1 if there is any diagnostic. The people judge uses this validator through `judge_common.py`.
 """
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ def _scalar(v: str):
     v = v.strip()
     if v[:1] in ("\"", "'"):
         m = re.match(r"""^(["'])(.*?)\1\s*(?:#.*)?$""", v)
-        if m:  # valor entre aspas, com ou sem comentário depois
+        if m:  # quoted value, with or without a comment after it
             return m.group(2)
     v = _strip_comment(v)
     if v == "":
@@ -78,7 +78,7 @@ def _scalar(v: str):
     if v in ("{}",):
         return {}
     if v.startswith(("[", "{", "|", ">", "&", "*", "!")):
-        raise ValueError(f"forma de YAML não suportada por este validador: {v[:20]}")
+        raise ValueError(f"YAML form not supported by this validator: {v[:20]}")
     if v.lower() in NON_TEXT:
         return NON_TEXT[v.lower()]
     if NUMBER.match(v):
@@ -95,18 +95,18 @@ def read_yaml(text: str) -> dict:
             continue
         if line.startswith((" ", "\t")):
             if current is None or not isinstance(data.get(current), dict):
-                raise ValueError(f"linha {n}: recuo fora de um mapeamento")
+                raise ValueError(f"line {n}: indentation outside a mapping")
             m = re.match(r"^\s+([A-Za-z0-9_-]+):\s*(.*)$", line)
             if not m:
-                raise ValueError(f"linha {n}: esperado 'chave: valor'")
+                raise ValueError(f"line {n}: expected 'key: value'")
             data[current][m.group(1)] = _scalar(m.group(2))
             continue
         m = re.match(r"^([A-Za-z0-9_-]+):(?:\s+(.*))?$", line)
         if not m:
-            raise ValueError(f"linha {n}: esperado 'chave: valor'")
+            raise ValueError(f"line {n}: expected 'key: value'")
         key, value = m.group(1), (m.group(2) or "")
         if key in data:
-            raise ValueError(f"linha {n}: chave repetida '{key}'")
+            raise ValueError(f"line {n}: repeated key '{key}'")
         if _strip_comment(value) == "":
             data[key] = {}
             opened.add(key)
@@ -114,15 +114,15 @@ def read_yaml(text: str) -> dict:
         else:
             data[key] = _scalar(value)
             current = None
-    for key in opened:  # `chave:` sem filhos é nulo, como no YAML
+    for key in opened:  # `key:` with no children is null, as in YAML
         if data[key] == {}:
             data[key] = None
     return data
 
 
 def validate_directory(directory: Path, candidate: bool = False) -> list[tuple[str, str]]:
-    """Os diagnósticos de uma pasta de behavior. Com `candidate` (o rascunho da descoberta, fora do catálogo), o lugar
-    da pasta não é cobrado e valem as regras do modo candidato (`validate_text`)."""
+    """The diagnostics of a behavior folder. With `candidate` (the discovery draft, outside the catalog), the folder's
+    location is not checked and the candidate mode rules apply (`validate_text`)."""
     d = directory.resolve()
     diag: list[tuple[str, str]] = []
     if not candidate and (d.parent.name != "behaviors" or d.parent.parent.name != ".agents"):
@@ -136,40 +136,40 @@ def validate_directory(directory: Path, candidate: bool = False) -> list[tuple[s
     return diag + validate_text(path.read_text(encoding="utf-8"), d.name, candidate)
 
 
-# O modo candidato (fase 5 do behaviors-framework, decisão 7): o rascunho que a descoberta cega devolve, no esqueleto
-# do catálogo, com `metadata.status: candidate`. Os campos que o observador não sabe preencher ficam em aberto, com
-# `TO_CONFIRM` (no metadata ou no corpo); a skill `build-behavior` os completa. O esqueleto é cobrado: as seções na
-# ordem, as três linhas do que decide no log, cada modo de falha com a prova e ao menos um limite.
+# Candidate mode (behaviors-framework phase 5, decision 7): the draft that the blind discovery returns, in the catalog
+# skeleton, with `metadata.status: candidate`. The fields the observer cannot fill in stay open, with `TO_CONFIRM` (in
+# the metadata or in the body); the `build-behavior` skill completes them. The skeleton is enforced: the sections in
+# order, the three lines of what decides it in the log, each failure mode with its proof and at least one limit.
 OPEN_MARK = "TO_CONFIRM"
 CANDIDATE_STATUS = "candidate"
 SKELETON_SECTIONS = ("**Intent:**", "**Evidence:**", "**Decision:**", "**Failure modes:**", "## Limits",
                      "## Calibration")
 LOG_DECISION_LINES = ("- **yes (`true`):**", "- **no (`false`):**", "- **`na`:**")
 PROOF = "Proof:"
-# Crítica da fase 5: o candidato não traz texto fora do esqueleto. No topo do frontmatter, só estas chaves; no corpo,
-# só o título (`# `, um, antes das seções), os cabeçalhos do esqueleto e, depois da `## Calibration`, os do catálogo e
-# o das variações que a descoberta escreve. Nenhum outro cabeçalho (`#` a `######`), para nenhum texto escapar das
-# conferências da descoberta por estar num rótulo
+# Phase 5 review: the candidate carries no text outside the skeleton. At the top of the frontmatter, only these keys; in
+# the body, only the title (`# `, one, before the sections), the skeleton headings and, after `## Calibration`, the
+# catalog's and the variations one that the discovery writes. No other heading (`#` to `######`), so that no text
+# escapes the discovery's checks by sitting in a label
 CANDIDATE_KEYS = ("name", "description", "metadata")
 SECTIONS_AFTER_CALIBRATION = ("## Link to the study", "## Entry filters", "## Design notes",
                               "## Variations found")
-# a seção que a descoberta escreve e só o rascunho pode ter: fora do modo candidato, é recusada
+# the section that the discovery writes and only the draft may have: outside candidate mode, it is refused
 DRAFT_ONLY_SECTION = "## Variations found"
 HEADING = re.compile(r"(?m)^[ ]{0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$")
 
 
 def known_headings() -> tuple[str, ...]:
-    """Os cabeçalhos que o candidato pode ter, além do título: os do esqueleto e os de depois da `## Calibration`."""
+    """The headings the candidate may have besides the title: the skeleton's and those after `## Calibration`."""
     return tuple(s for s in SKELETON_SECTIONS if s.startswith("#")) + SECTIONS_AFTER_CALIBRATION
 
 
 def is_open(value) -> bool:
-    """O valor que o rascunho deixou para depois: `TO_CONFIRM` (ou vazio)."""
+    """The value the draft left for later: `TO_CONFIRM` (or empty)."""
     return value is None or (isinstance(value, str) and value.strip() in ("", OPEN_MARK))
 
 
 def list_items(block: str) -> list[str]:
-    """Os itens `- ` de um bloco, com as linhas de continuação (recuadas) juntas."""
+    """The `- ` items of a block, with the (indented) continuation lines joined."""
     items: list[str] = []
     for line in block.split("\n"):
         if line.startswith("- "):
@@ -180,9 +180,9 @@ def list_items(block: str) -> list[str]:
 
 
 def _heading_diagnostics(body: str, start: int, calibration: int) -> list[tuple[str, str]]:
-    """Os cabeçalhos fora do esqueleto: o título (`# `, com texto) só uma vez e antes das seções; os conhecidos
-    (`cabecalhos_conhecidos`) e, os de depois da `## Calibration`, só depois dela. O texto do cabeçalho desconhecido não
-    volta na mensagem."""
+    """The headings outside the skeleton: the title (`# `, with text) only once and before the sections; the known ones
+    (`known_headings`) and, those that come after `## Calibration`, only after it. The text of an unknown heading does
+    not come back in the message."""
     diag: list[tuple[str, str]] = []
     title_seen = False
     for m in HEADING.finditer(body):
@@ -201,7 +201,7 @@ def _heading_diagnostics(body: str, start: int, calibration: int) -> list[tuple[
 
 
 def candidate_diagnostics(meta, body: str) -> list[tuple[str, str]]:
-    """As regras do modo candidato sobre o `metadata` e o corpo (o frontmatter já passou na estrutura)."""
+    """The candidate mode rules on the `metadata` and the body (the frontmatter has already passed the structure)."""
     diag: list[tuple[str, str]] = []
     if not isinstance(meta, dict) or meta.get("status") != CANDIDATE_STATUS:
         diag.append(("candidate-state-required", "A draft must declare `metadata.status: candidate`."))
@@ -238,8 +238,8 @@ def candidate_diagnostics(meta, body: str) -> list[tuple[str, str]]:
 
 
 def validate_text(text: str, folder_name: str | None = None, candidate: bool = False) -> list[tuple[str, str]]:
-    """Os diagnósticos do texto de um BEHAVIOR.md. `folder_name`, quando dado, tem de ser o `name`. Com `candidate`,
-    os valores `TO_CONFIRM` do metadata passam, e valem as regras do esqueleto (`candidate_diagnostics`)."""
+    """The diagnostics of a BEHAVIOR.md text. `folder_name`, when given, must be the `name`. With `candidate`, the
+    `TO_CONFIRM` values in the metadata pass, and the skeleton rules apply (`candidate_diagnostics`)."""
     diag: list[tuple[str, str]] = []
     if not re.match(r"^---[ \t]*(?:\r?\n|$)", text):
         return diag + [("frontmatter-missing", "BEHAVIOR.md must start with YAML frontmatter delimited by ---.")]
@@ -267,22 +267,22 @@ def validate_text(text: str, folder_name: str | None = None, candidate: bool = F
         diag.append(("description-required", "Frontmatter field `description` is required and must be a non-empty string."))
     elif len(desc) > MAX_DESCRIPTION_LENGTH:
         diag.append(("description-too-long", f"`description` must be at most {MAX_DESCRIPTION_LENGTH} characters."))
-    if "metadata" in data and not isinstance(meta, dict):  # presente e nulo também é inválido (index.ts)
+    if "metadata" in data and not isinstance(meta, dict):  # present and null is invalid too (index.ts)
         diag.append(("metadata-invalid", "Frontmatter field `metadata` must be a mapping/object when present."))
     elif isinstance(meta, dict):
-        # fora da especificação: `metadata.layer`, onde aparecer, precisa estar no formato
+        # outside the specification: `metadata.layer`, wherever it appears, must be in the format
         if "layer" in meta and not (candidate and is_open(meta["layer"])):
             try:
                 read_layer(meta["layer"])
             except ValueError as e:
                 diag.append(("layer-invalid", str(e)))
     if not candidate and re.search(r"(?m)^[ ]{0,3}" + re.escape(DRAFT_ONLY_SECTION) + r"[ \t]*$", m.group(2)):
-        # crítica da fase 7: as variações são paráfrases de conversas reais; o behavior promovido não as leva
+        # phase 7 review: the variations are paraphrases of real conversations; the promoted behavior does not carry them
         diag.append(("variations-outside-draft", f"`{DRAFT_ONLY_SECTION}` belongs only to a discovery draft "
                                                  "(`--candidate`); remove it before the behavior enters the catalog."))
     if candidate:
         outside = set(data) - set(CANDIDATE_KEYS)
-        if outside:  # a chave desconhecida não volta na mensagem: pode trazer um dado
+        if outside:  # the unknown key does not come back in the message: it may carry data
             diag.append(("candidate-key-unknown", f"{len(outside)} top-level key(s) outside the draft's: "
                                                   + ", ".join(CANDIDATE_KEYS) + "."))
         diag += candidate_diagnostics(meta, m.group(2))
@@ -293,8 +293,8 @@ LAYERS = ("principle", "flow")
 
 
 def read_layer(value) -> dict[str, str]:
-    """`metadata.layer`: `principle`, `flow` ou, num spec com seções, `secao=camada, ...`. Devolve
-    {secao: camada}; sem seções, a chave é "" (o behavior inteiro)."""
+    """`metadata.layer`: `principle`, `flow` or, in a spec with sections, `section=layer, ...`. Returns
+    {section: layer}; without sections, the key is "" (the whole behavior)."""
     if not isinstance(value, str) or not value.strip():
         raise ValueError("`metadata.layer` must be a non-empty string.")
     parts = [p.strip() for p in value.split(",")]
@@ -312,14 +312,14 @@ def read_layer(value) -> dict[str, str]:
 
 
 def read_spec(directory: Path) -> tuple[dict, str]:
-    """Frontmatter e corpo de uma spec válida (usado pelos testes e, no M08, pelo juiz).
+    """Frontmatter and body of a valid spec (used by the tests and, in M08, by the judge).
 
-    Usa a mesma expressão do validador: um arquivo que termina em `---` sem quebra final é válido.
-    Frontmatter ausente ou sem fechamento levanta ValueError."""
+    Uses the same expression as the validator: a file that ends in `---` with no final line break is valid.
+    A missing or unclosed frontmatter raises ValueError."""
     text = (directory / BEHAVIOR_FILE).read_text(encoding="utf-8")
     m = FRONTMATTER.match(text)
     if not m:
-        raise ValueError(f"frontmatter inválido em {directory / BEHAVIOR_FILE}")
+        raise ValueError(f"invalid frontmatter in {directory / BEHAVIOR_FILE}")
     return read_yaml(m.group(1)), m.group(2)
 
 

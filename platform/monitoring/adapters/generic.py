@@ -351,7 +351,7 @@ class Adapter(MonitoringSource):
         target = identity_key(identity)
         if target is None:
             return []
-        start_utc, end_utc = parse_time(start, "início da janela"), parse_time(end, "fim da janela")
+        start_utc, end_utc = parse_time(start, "window start"), parse_time(end, "window end")
         by_session: dict = {}
         for r in self._all():
             by_session.setdefault(r["session"], []).append(r)
@@ -378,7 +378,7 @@ class Adapter(MonitoringSource):
 
     def list_records_by_event(self, event, start, end) -> list:
         """The records of one event, from all sessions, in the window (for `usage.skill_calls`)."""
-        start_utc, end_utc = parse_time(start, "início da janela"), parse_time(end, "fim da janela")
+        start_utc, end_utc = parse_time(start, "window start"), parse_time(end, "window end")
         name = str(event).rsplit(".", 1)[-1]
         return [dict(r["record"]) for r in self._all()
                 if r["record"]["event"].rsplit(".", 1)[-1] == name and start_utc <= r["at"] <= end_utc]

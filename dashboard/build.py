@@ -10,7 +10,7 @@ Three uses, with no network and only the standard library (Python 3.9 or newer):
     python -I dashboard/build.py queries --catalog C --schema S --output FOLDER [--dialect FILE] [--language pt]
         writes to FOLDER (outside git) each query with the Installation's catalog and schema and, if present, the
         platform dialect replacements (a file from the deployment example, in installation/), plus
-        consultas-para-certificar.json: title, description, SQL, access and the pattern of each filter. It neither
+        queries-to-certify.json: title, description, SQL, access and the pattern of each filter. It neither
         certifies nor shares anything: that belongs to whoever operates the data assistant (dashboard/README.md).
 
 The fictitious data is built here, by hash, with the behaviors from the module's catalog (only the names, titles and
@@ -512,27 +512,27 @@ def demo_data() -> dict:
     shadow_excerpts = [{"new_behavior_id": _gid(key), "reason": "sample", "evidence": ev, "rationale": ju}
                        for key, ts in sorted(SHADOW_EXCERPTS.items()) for ev, ju in ts]
     tables = {
-        "00_meses": ([l for l in cov if l["group_code"] == "company"], {}),
-        "00_catalogo": (cat, {}),
-        "01_custo": (cost, {}),
+        "00_months": ([l for l in cov if l["group_code"] == "company"], {}),
+        "00_catalog": (cat, {}),
+        "01_cost": (cost, {}),
         "02_areas": (areas, {"dimension": "item"}),
         "03_ranking": (behavior_rows, {"behavior": "item"}),
-        "04_mapa": (practice, {}),
+        "04_map": (practice, {}),
         "05_insights": (behavior_rows, {"behavior": "item"}),
         "06_shadow": (new_behaviors, {}),
-        "07_shadow_formas": ([v for v in variations if v["relation"] != "original"], {}),
-        "07b_shadow_formas_contagem": (variations, {}),
-        "08_detalhe_behavior": (behavior_rows, {"behavior": "item"}),
-        "10_trechos_behavior": (excerpts, {}),
-        "11_trechos_shadow": (shadow_excerpts, {}),
-        "12_concordancia": (_agreement(cat), {}),
+        "07_shadow_variations": ([v for v in variations if v["relation"] != "original"], {}),
+        "07b_shadow_variation_counts": (variations, {}),
+        "08_behavior_detail": (behavior_rows, {"behavior": "item"}),
+        "10_behavior_excerpts": (excerpts, {}),
+        "11_shadow_excerpts": (shadow_excerpts, {}),
+        "12_agreement": (_agreement(cat), {}),
     }
     queries = {cid: _project(tables[cid][0], output[cid], tables[cid][1]) for cid in output}
     # so the block does not double in size: a query whose columns fit within another's, over the same rows, comes
     # as {columns, from} and the dashboard projects it from the other one
     for cid in ("03_ranking", "05_insights"):
-        if set(output[cid]) <= set(output["08_detalhe_behavior"]):
-            queries[cid] = {"columns": output[cid], "from": "08_detalhe_behavior"}
+        if set(output[cid]) <= set(output["08_behavior_detail"]):
+            queries[cid] = {"columns": output[cid], "from": "08_behavior_detail"}
     return {"demo": True, "team_names": TEAM_NAMES, "queries": queries}
 
 
@@ -579,7 +579,7 @@ def _ready_queries(catalog: str, schema: str, output: Path, dialect: dict | None
                       "filters": {p: {"type": man["parameters"][p]["type"],
                                       "pattern": man["parameters"][p]["pattern"]}
                                   for p in c["parameters"]}})
-    (output / "consultas-para-certificar.json").write_bytes(
+    (output / "queries-to-certify.json").write_bytes(
         (json.dumps(items, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
     return len(items)
 

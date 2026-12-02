@@ -389,9 +389,9 @@ class Erasure(Base):
         self.assertTrue(removed)  # B's items were in a sample and went
         # the discovery list keeps only the conversations that already had their turn and are still in the restricted
         # storage, without a person; `c` was not judged and has no signal, so it stays a candidate (the list is empty)
-        self.assertEqual(left, [f"conversations/2026-11-29/{PA}/c.jsonl", "discovery/vistas.txt",
+        self.assertEqual(left, [f"conversations/2026-11-29/{PA}/c.jsonl", "discovery/seen.txt",
                                 f"queries/2026-11-29/{PA}/a.json"])
-        self.assertEqual((self.restricted / "discovery" / "vistas.txt").read_bytes(), b"")
+        self.assertEqual((self.restricted / "discovery" / "seen.txt").read_bytes(), b"")
         log = self.query("SELECT requested_on, executed_at, purge_by FROM deletion_log")
         self.assertEqual(log, [("2026-11-29", "2026-12-01T09:00:00Z", "2026-12-01T09:00:00Z")])
         self.assertNotEqual(self.query("SELECT COUNT(*) FROM judged_conversation WHERE person_id = ?", (PA,)), [(0,)])
@@ -645,12 +645,13 @@ class Retention(Base):
 
 
 class EarlierFolderNames(Base):
-    """A restricted storage with a folder under an earlier name: the job stops before any write, with a fixed message
-    naming each folder to rename, and renames nothing."""
+    """A restricted storage with a folder or file under an earlier name: the job stops before any write, with a fixed
+    message naming each one to rename, and renames nothing."""
 
-    EVERY = ("the restricted storage has folders under names this job does not read; nothing was written. Rename each "
-             "one, in this order, and run the job again: descoberta/rodadas/<day>/pedidos -> requests; "
-             "descoberta/rodadas/<day>/respostas -> responses; descoberta/rodadas -> runs; "
+    EVERY = ("the restricted storage has folders or files under names this job does not read; nothing was written. "
+             "Rename each one, in this order (in every folder the placeholder stands for), and run the job again: "
+             "descoberta/rodadas/<day>/pedidos -> requests; descoberta/rodadas/<day>/respostas -> responses; "
+             "descoberta/vistas.txt -> seen.txt; descoberta/rodadas -> runs; "
              "descoberta/candidatos -> candidates; conversas -> conversations; julgamentos -> judgments; "
              "consultas -> queries; custo -> cost; descoberta -> discovery.")
 
@@ -699,6 +700,81 @@ class EarlierFolderNames(Base):
                 self.assertEqual(str(e.exception), job.layout.MESSAGE + pair + ".")
                 self.assertEqual(self.tree(), before)
                 self.assertFalse(self.db_file.exists())
+
+    def test_each_earlier_file_alone_is_named(self):
+        P = f"judgments/2026-11-29/{PA}/{'c' * 64}"
+        p = "judgments/<day>/<person_id>/<conversation_id>"
+        cases = {
+            "discovery/estado.json": "discovery/estado.json -> state.json",
+            "discovery/vistas.txt": "discovery/vistas.txt -> seen.txt",
+            "discovery/ultimo_dia.txt": "discovery/ultimo_dia.txt -> last_day.txt",
+            "discovery/runs/2026-11-20/amostra.json": "discovery/runs/<day>/amostra.json -> sample.json",
+            "discovery/runs/2026-11-20/pedidos-observer.txt":
+                "discovery/runs/<day>/pedidos-observer.txt -> requests-observer.txt",
+            "discovery/runs/2026-11-20/pedidos-merge.txt": "discovery/runs/<day>/pedidos-merge.txt -> requests-merge.txt",
+            "discovery/runs/2026-11-20/candidatos.json": "discovery/runs/<day>/candidatos.json -> candidates.json",
+            "discovery/runs/2026-11-20/contagens.json": "discovery/runs/<day>/contagens.json -> counts.json",
+            "discovery/runs/2026-11-20/juntar.json": "discovery/runs/<day>/juntar.json -> merge.json",
+            "discovery/runs/2026-11-20/de-novo.json": "discovery/runs/<day>/de-novo.json -> asked_again.json",
+            "discovery/runs/2026-11-20/versao_descoberta.txt":
+                "discovery/runs/<day>/versao_descoberta.txt -> discovery_version.txt",
+            f"{P}/contexto.json": f"{p}/contexto.json -> context.json",
+            f"{P}/eventos.jsonl": f"{p}/eventos.jsonl -> events.jsonl",
+            f"{P}/eventos-resto.jsonl": f"{p}/eventos-resto.jsonl -> events-rest.jsonl",
+            f"{P}/eventos-trechos.jsonl": f"{p}/eventos-trechos.jsonl -> events-excerpts.jsonl",
+            f"{P}/eventos-trechos-resto.jsonl": f"{p}/eventos-trechos-resto.jsonl -> events-excerpts-rest.jsonl",
+            f"{P}/codigo-eventos.jsonl": f"{p}/codigo-eventos.jsonl -> code-events.jsonl",
+            f"{P}/volta.json": f"{p}/volta.json -> retry.json",
+            f"{P}/resultado.json": f"{p}/resultado.json -> result.json",
+            f"{P}/nao_terminou.txt": f"{p}/nao_terminou.txt -> unfinished.txt",
+            f"{P}/verify/dossie.json": f"{p}/<dimension>/dossie.json -> dossier.json",
+            f"{P}/all/julgamento.json": f"{p}/<dimension>/julgamento.json -> judgment.json",
+            f"{P}/own/second/dossie.json": f"{p}/<dimension>/second/dossie.json -> dossier.json",
+            f"{P}/own/second/julgamento.json": f"{p}/<dimension>/second/julgamento.json -> judgment.json",
+        }
+        for file, pair in cases.items():
+            with self.subTest(file=file):
+                shutil.rmtree(self.restricted, ignore_errors=True)
+                self.write(file, b"conteudo-mascarado\n")
+                before = self.tree()
+                with self.assertRaises(job.layout.LayoutError) as e:
+                    self.run_job(synthetic_spec="1:1")
+                self.assertEqual(str(e.exception), job.layout.MESSAGE + pair + ".")
+                self.assertEqual(self.tree(), before)
+                self.assertFalse(self.db_file.exists())
+                for value in (PA, "c" * 64, "2026-11-20", "2026-11-29", "conteudo-mascarado"):
+                    self.assertNotIn(value, str(e.exception))
+
+    def test_earlier_files_in_many_folders_are_named_once_the_deepest_first(self):
+        for day, person in (("2026-11-28", PA), ("2026-11-29", "b" * 64)):
+            for conversation in ("c" * 64, "d" * 64):
+                base = f"julgamentos/{day}/{person}/{conversation}"
+                self.write(f"{base}/eventos.jsonl")
+                self.write(f"{base}/verify/dossie.json")
+                self.write(f"{base}/verify/second/julgamento.json")
+        self.write("discovery/runs/2026-11-20/amostra.json")
+        self.write("discovery/runs/2026-11-21/amostra.json")
+        self.write("discovery/estado.json")
+        before = self.tree()
+        with self.assertRaises(job.layout.LayoutError) as e:
+            self.run_job(synthetic_spec="1:1")
+        p = "julgamentos/<day>/<person_id>/<conversation_id>"
+        self.assertEqual(str(e.exception), job.layout.MESSAGE + "; ".join([
+            "discovery/runs/<day>/amostra.json -> sample.json", "discovery/estado.json -> state.json",
+            f"{p}/<dimension>/second/julgamento.json -> judgment.json", f"{p}/<dimension>/dossie.json -> dossier.json",
+            f"{p}/eventos.jsonl -> events.jsonl", "julgamentos -> judgments"]) + ".")
+        self.assertEqual(self.tree(), before)
+
+    def test_the_current_file_beside_the_earlier_one_does_not_stop(self):
+        P = f"judgments/2026-11-29/{PA}/{'c' * 64}"
+        for old, new in (("discovery/estado.json", "discovery/state.json"),
+                         ("discovery/runs/2026-11-20/pedidos-observer.txt",
+                          "discovery/runs/2026-11-20/requests-observer.txt"),
+                         (f"{P}/volta.json", f"{P}/retry.json"),
+                         (f"{P}/verify/dossie.json", f"{P}/verify/dossier.json")):
+            self.write(old)
+            self.write(new)
+        self.assertEqual(job.layout.renames(self.restricted), [])
 
     def test_the_current_folder_beside_the_earlier_one_does_not_stop(self):
         (self.restricted / "conversas").mkdir(parents=True)

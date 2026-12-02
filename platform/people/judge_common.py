@@ -74,7 +74,7 @@ def event_text(ev: dict) -> str:
 
 
 # ------------------------------------------------------------------------- the dossier lines
-EVENTS_JSONL, EVENTS_REST, CODE_EVENTS = "eventos.jsonl", "eventos-resto.jsonl", "codigo-eventos.jsonl"
+EVENTS_JSONL, EVENTS_REST, CODE_EVENTS = "events.jsonl", "events-rest.jsonl", "code-events.jsonl"
 DOSSIER_FILES = (EVENTS_JSONL, EVENTS_REST, CODE_EVENTS)
 MAX_LINE = 1990  # the Read tool cuts a line at 2,000 characters
 MESSAGE_CAP, TOOL_CAP = 1800, 300

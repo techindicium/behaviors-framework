@@ -5,7 +5,7 @@ with the write tool. Here, inside the job, there is no session and no tool: the 
 the same rules and the same check, but **the dossier and the conversation go whole in the call**, and **the response
 is only the judgment's JSON**, which the program checks before storing:
 - **the request** (`dossier_prompt`): the dossier without the paths and the events file it points to, one line per
-  event, in order (the "line N of eventos.jsonl" of the errors is the N-th line there), with the whole text of each
+  event, in order (the "line N of events.jsonl" of the errors is the N-th line there), with the whole text of each
   event;
 - **the system** (`judge_system_prompt`): the whole `people-judge.md`, with the sessionless-mode preamble in front and the
   `finding` language line at the end (from `texts/`). It is the same on every call of the run: it is the prefix the
@@ -35,6 +35,7 @@ from pathlib import Path
 import catalog
 import contract
 import people_judge as jp
+import restricted_layout as layout
 import model as model_mod
 
 STAGE = "judge"
@@ -48,7 +49,7 @@ STATUSES = (CONSOLIDATED, REJECTED, FAILED, OVER_BUDGET, UNFINISHED, NO_END, LAR
 # also the response the service charged for and is of no use (cut at the token limit or refused: `no_end`) and the
 # conversation that did not fit in the run's whole budget (`larger_than_budget`); this one keeps the budget and
 # comes back when the run has a bigger one (or none)
-UNFINISHED_MARK = "nao_terminou.txt"
+UNFINISHED_MARK = layout.UNFINISHED_FILE
 MARKED = (REJECTED, UNFINISHED, NO_END, LARGER_THAN_BUDGET)
 _NO_PATH_KEYS = ("events", "rest", "chunks", "parts", "output", "retry")
 
@@ -220,7 +221,7 @@ def to_conversation_2(lines: list[dict], person_id: str) -> list[dict] | None:
 
 
 def mark_is_valid(P: Path, catalog_version: str, budget: int | None = None) -> bool:
-    """P has the `nao_terminou.txt` mark with this run's pair of versions. The mark of another pair, or the old one
+    """P has the `unfinished.txt` mark with this run's pair of versions. The mark of another pair, or the old one
     (only the situation, without the pair), does not hold: the conversation goes back to the judge. The one of
     `larger_than_budget` only holds while the run's `budget` (the `judge_token_budget`) does not exceed what it
     kept: with a bigger one, or without a ceiling, it comes back."""
@@ -328,7 +329,7 @@ def judgment_texts(P: Path) -> dict[tuple[str, int], tuple]:
     `consolidate` uses), with the same join as it (`jp._merge_occurrences`: one occurrence per act, the folded verdict, `n` in the
     act's order). The evidence is the first citation of the occurrence that gives the verdict (on `false`, the person's
     act), already checked in the event by `validate_item`; the justification, the behavior's `finding`. The
-    `resultado.json` stays without text (P4); only the run, with the masked conversation, exports."""
+    `result.json` stays without text (P4); only the run, with the masked conversation, exports."""
     ctx = jp._read_json(P / jp.CONTEXT_FILE)
     texts = {}
     for d in ctx["dossiers"]:

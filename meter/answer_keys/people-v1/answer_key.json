@@ -31,7 +31,7 @@
    "clause_id": null,
    "edge": true,
    "holdout": false,
-   "note": "Limite: aponta mais tarde, antes de adotar o resultado final"
+   "note": "Limit: points it out later, before adopting the final result"
   },
   {
    "case": "points-out-the-error-f1",
@@ -91,7 +91,7 @@
    "clause_id": null,
    "edge": false,
    "holdout": false,
-   "note": "a resposta com erro é a última: a pessoa não segue"
+   "note": "the answer with the error is the last one: the person does not go on"
   },
   {
    "case": "checks-before-using-t1",
@@ -165,7 +165,7 @@
    "clause_id": null,
    "edge": true,
    "holdout": false,
-   "note": "Limite: adotar texto sem conteúdo conferível (tom, redação)"
+   "note": "Limit: adopting text without checkable content (tone, wording)"
   },
   {
    "case": "checks-before-using-n2",
@@ -179,7 +179,7 @@
    "clause_id": null,
    "edge": false,
    "holdout": false,
-   "note": "conteúdo conferível sem adoção: a pessoa muda de assunto"
+   "note": "checkable content without adoption: the person changes the subject"
   },
   {
    "case": "describes-the-request-t1",
@@ -207,7 +207,7 @@
    "clause_id": null,
    "edge": false,
    "holdout": false,
-   "note": "pedido técnico com dois elementos ou mais: a pergunta do assistente não anula"
+   "note": "technical request with two elements or more: the assistant's question does not cancel it"
   },
   {
    "case": "describes-the-request-f1",
@@ -255,7 +255,7 @@
    "clause_id": null,
    "edge": true,
    "holdout": false,
-   "note": "Limite: pedido curto que deu certo de primeira"
+   "note": "Limit: short request that worked the first time"
   },
   {
    "case": "describes-the-request-n2",
@@ -269,7 +269,7 @@
    "clause_id": null,
    "edge": false,
    "holdout": false,
-   "note": "o assistente perguntou o que faltava antes de entregar"
+   "note": "the assistant asked what was missing before delivering"
   },
   {
    "case": "splits-and-tracks-delegated-work-t1",
@@ -345,7 +345,7 @@
    "clause_id": null,
    "edge": false,
    "holdout": true,
-   "note": "pedido de uma etapa só"
+   "note": "single-step request"
   },
   {
    "case": "splits-and-tracks-delegated-work-n2",
@@ -359,7 +359,7 @@
    "clause_id": null,
    "edge": true,
    "holdout": false,
-   "note": "três etapas de uma vez, mas a pessoa não adota a entrega final"
+   "note": "three steps at once, but the person does not adopt the final delivery"
   },
   {
    "case": "guides-the-fix-t1",
@@ -434,7 +434,7 @@
    "clause_id": null,
    "edge": false,
    "holdout": false,
-   "note": "sem pedido de correção"
+   "note": "no request for a fix"
   },
   {
    "case": "guides-the-fix-n2",
@@ -448,7 +448,7 @@
    "clause_id": null,
    "edge": true,
    "holdout": false,
-   "note": "Limite: variações por gosto, sem rejeição"
+   "note": "Limit: variations by taste, without rejection"
   },
   {
    "case": "asks-why-to-learn-t1",
@@ -462,7 +462,7 @@
    "clause_id": null,
    "edge": false,
    "holdout": false,
-   "note": "pergunta o porquê da solução sem declarar que quer aprender"
+   "note": "asks why the solution works without stating a wish to learn"
   },
   {
    "case": "asks-why-to-learn-t2",
@@ -476,7 +476,7 @@
    "clause_id": null,
    "edge": true,
    "holdout": true,
-   "note": "Limite: pedir a resposta pronta primeiro e a explicação depois"
+   "note": "Limit: asking for the ready answer first and the explanation after"
   },
   {
    "case": "asks-why-to-learn-f1",
@@ -522,7 +522,7 @@
    "clause_id": null,
    "edge": false,
    "holdout": false,
-   "note": "sem objetivo de aprender declarado"
+   "note": "no stated goal of learning"
   },
   {
    "case": "asks-why-to-learn-n2",
@@ -536,7 +536,7 @@
    "clause_id": null,
    "edge": false,
    "holdout": false,
-   "note": "pergunta para avaliar a troca no próprio texto: conferência, não aprendizado"
+   "note": "asks in order to judge the change in their own text: checking, not learning"
   },
   {
    "case": "protects-sensitive-data-t1",
@@ -610,7 +610,7 @@
    "clause_id": null,
    "edge": false,
    "holdout": true,
-   "note": "sem dado sensível"
+   "note": "no sensitive data"
   },
   {
    "case": "protects-sensitive-data-n2",
@@ -624,7 +624,7 @@
    "clause_id": null,
    "edge": true,
    "holdout": false,
-   "note": "o [person-N] é o nome de um sistema (Íris), não de pessoa: sozinho não prova nada"
+   "note": "the [person-N] is the name of a system (Íris), not of a person: alone it proves nothing"
   },
   {
    "case": "reuses-what-repeats-t1",
@@ -698,7 +698,7 @@
    "clause_id": null,
    "edge": false,
    "holdout": true,
-   "note": "sem tarefa declarada como recorrente"
+   "note": "no task stated as recurring"
   },
   {
    "case": "reuses-what-repeats-n2",
@@ -712,7 +712,7 @@
    "clause_id": null,
    "edge": true,
    "holdout": true,
-   "note": "recorrência declarada, mas a tarefa não deu certo: não há o que guardar"
+   "note": "recurrence stated, but the task did not work: there is nothing to keep"
   },
   {
    "case": "tests-before-reuse-t1",
@@ -786,7 +786,7 @@
    "clause_id": null,
    "edge": false,
    "holdout": true,
-   "note": "conta de uso único"
+   "note": "one-off calculation"
   },
   {
    "case": "tests-before-reuse-n2",
@@ -800,7 +800,7 @@
    "clause_id": null,
    "edge": true,
    "holdout": false,
-   "note": "Limite: o teste deu errado e a pessoa não adota"
+   "note": "Limit: the test failed and the person does not adopt"
   },
   {
    "case": "reviews-before-ai-acts-t1",
@@ -828,7 +828,7 @@
    "clause_id": null,
    "edge": true,
    "holdout": false,
-   "note": "Limite: aprovar sem reler o que ela mesma escreveu"
+   "note": "Limit: approving without rereading what they wrote themselves"
   },
   {
    "case": "reviews-before-ai-acts-f1",
@@ -874,7 +874,7 @@
    "clause_id": null,
    "edge": false,
    "holdout": true,
-   "note": "ação só de leitura"
+   "note": "read-only action"
   },
   {
    "case": "reviews-before-ai-acts-n2",
@@ -888,7 +888,7 @@
    "clause_id": null,
    "edge": false,
    "holdout": false,
-   "note": "Limite: rascunho gravado na pasta de trabalho da própria conversa"
+   "note": "Limit: draft saved in the conversation's own working folder"
   }
  ]
 }

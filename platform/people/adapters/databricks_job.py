@@ -298,7 +298,7 @@ def run(a, executor, read_secret=None) -> dict:
                          prices=prices, salt=salt, roster=roster)
     except people_tables.DestinationError as e:  # the message is ours: the operation label and the error codes
         return {"failure": f"load: DestinationError: {e}"}
-    except restricted_layout.LayoutError as e:  # the message is ours: fixed text with folder names only
+    except restricted_layout.LayoutError as e:  # the message is ours: fixed text with folder and file names only
         return {"failure": f"load: LayoutError: {e}"}
     except Exception as e:  # the text may carry a row value: only the type
         return {"failure": f"load: {type(e).__name__}"}

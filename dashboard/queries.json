@@ -1,29 +1,29 @@
 {
  "format": "dashboard-queries/1",
- "note": "As consultas do painel c1, uma por visual. O SQL de cada uma está em queries/<acesso>/<id>.sql, com o catálogo e o schema como {catalog}.{schema} (o build.py troca pelos da Instalação) e os filtros como {{nome}} (o assistente de dados os preenche). Cada filtro tem um padrão que prende o valor: nenhum aceita aspa, barra nem espaço. O título e a descrição de cada consulta ficam no arquivo de textos (platform/people/texts/<idioma>.json, seção dashboard_queries).",
+ "note": "The queries of the c1 dashboard, one per visual. The SQL of each one is in queries/<access>/<id>.sql, with the catalog and the schema as {catalog}.{schema} (build.py swaps them for the Installation's) and the filters as {{name}} (the data assistant fills them in). Each filter has a pattern that pins the value: none accepts a quote, a slash or a space. The title and description of each query live in the texts file (platform/people/texts/<language>.json, section dashboard_queries).",
  "parameters": {
-  "month": {"type": "date", "pattern": "^(?:[0-9]{4}-(?:01|03|05|07|08|10|12)-31|[0-9]{4}-(?:04|06|09|11)-30|[0-9]{2}(?:[02468][1235679]|[13579][01345789])-02-28|[0-9]{2}(?:[02468][048]|[13579][26])-02-29)$", "description": "o último dia do mês de referência, e só ele (a janela de cada número termina nele; o começo da janela dos trechos sai dele, na consulta): duas rodadas nunca diferem de um dia só. O ano bissexto é o divisível por 4 (vale até 2099)"},
-  "month_before": {"type": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "o último dia do mês três meses antes do month (janela que não se sobrepõe)"},
-  "month_start": {"type": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "o primeiro month do mapa (6 ou 12 meses até o month)"},
-  "cost_month_start": {"type": "date", "pattern": "^[0-9]{4}-[0-9]{2}-01$", "description": "o primeiro dia do mês dois meses antes do month (os três meses da janela)"},
-  "group_code": {"type": "text", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$", "description": "company, other_teams ou o código de um time (o formato do team_id do cadastro)"},
-  "behavior": {"type": "text", "pattern": "^person-[a-z0-9-]{1,80}$", "description": "o nome de um behavior do catálogo"},
-  "new_behavior_id": {"type": "text", "pattern": "^g-[0-9a-f]{16}$", "description": "o id de um behavior novo da descoberta"}
+  "month": {"type": "date", "pattern": "^(?:[0-9]{4}-(?:01|03|05|07|08|10|12)-31|[0-9]{4}-(?:04|06|09|11)-30|[0-9]{2}(?:[02468][1235679]|[13579][01345789])-02-28|[0-9]{2}(?:[02468][048]|[13579][26])-02-29)$", "description": "the last day of the reference month, and only that day (the window of each number ends on it; the start of the excerpts window is derived from it, in the query): two runs never differ by a single day. A leap year is one divisible by 4 (valid until 2099)"},
+  "month_before": {"type": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "the last day of the month three months before month (a window that does not overlap)"},
+  "month_start": {"type": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "the first month of the map (6 or 12 months up to month)"},
+  "cost_month_start": {"type": "date", "pattern": "^[0-9]{4}-[0-9]{2}-01$", "description": "the first day of the month two months before month (the three months of the window)"},
+  "group_code": {"type": "text", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$", "description": "company, other_teams or a team's code (the format of the roster's team_id)"},
+  "behavior": {"type": "text", "pattern": "^person-[a-z0-9-]{1,80}$", "description": "the name of a catalog behavior"},
+  "new_behavior_id": {"type": "text", "pattern": "^g-[0-9a-f]{16}$", "description": "the id of a new behavior from the discovery"}
  },
  "queries": [
-  {"id": "00_meses", "file": "queries/aggregate/00_meses.sql", "access": "aggregate", "parameters": []},
-  {"id": "00_catalogo", "file": "queries/aggregate/00_catalogo.sql", "access": "aggregate", "parameters": []},
-  {"id": "01_custo", "file": "queries/aggregate/01_custo.sql", "access": "aggregate", "parameters": ["cost_month_start", "month"]},
+  {"id": "00_months", "file": "queries/aggregate/00_months.sql", "access": "aggregate", "parameters": []},
+  {"id": "00_catalog", "file": "queries/aggregate/00_catalog.sql", "access": "aggregate", "parameters": []},
+  {"id": "01_cost", "file": "queries/aggregate/01_cost.sql", "access": "aggregate", "parameters": ["cost_month_start", "month"]},
   {"id": "02_areas", "file": "queries/aggregate/02_areas.sql", "access": "aggregate", "parameters": ["month"]},
   {"id": "03_ranking", "file": "queries/aggregate/03_ranking.sql", "access": "aggregate", "parameters": ["group_code", "month"]},
-  {"id": "04_mapa", "file": "queries/aggregate/04_mapa.sql", "access": "aggregate", "parameters": ["group_code", "month_start", "month"]},
+  {"id": "04_map", "file": "queries/aggregate/04_map.sql", "access": "aggregate", "parameters": ["group_code", "month_start", "month"]},
   {"id": "05_insights", "file": "queries/aggregate/05_insights.sql", "access": "aggregate", "parameters": ["group_code", "month", "month_before"]},
   {"id": "06_shadow", "file": "queries/aggregate/06_shadow.sql", "access": "aggregate", "parameters": []},
-  {"id": "07_shadow_formas", "file": "queries/aggregate/07_shadow_formas.sql", "access": "aggregate", "parameters": ["new_behavior_id"]},
-  {"id": "07b_shadow_formas_contagem", "file": "queries/aggregate/07b_shadow_formas_contagem.sql", "access": "aggregate", "parameters": []},
-  {"id": "08_detalhe_behavior", "file": "queries/aggregate/08_detalhe_behavior.sql", "access": "aggregate", "parameters": ["behavior", "month", "month_before"]},
-  {"id": "12_concordancia", "file": "queries/aggregate/12_concordancia.sql", "access": "aggregate", "parameters": []},
-  {"id": "10_trechos_behavior", "file": "queries/individual/10_trechos_behavior.sql", "access": "individual", "parameters": ["behavior", "month"]},
-  {"id": "11_trechos_shadow", "file": "queries/individual/11_trechos_shadow.sql", "access": "individual", "parameters": ["new_behavior_id"]}
+  {"id": "07_shadow_variations", "file": "queries/aggregate/07_shadow_variations.sql", "access": "aggregate", "parameters": ["new_behavior_id"]},
+  {"id": "07b_shadow_variation_counts", "file": "queries/aggregate/07b_shadow_variation_counts.sql", "access": "aggregate", "parameters": []},
+  {"id": "08_behavior_detail", "file": "queries/aggregate/08_behavior_detail.sql", "access": "aggregate", "parameters": ["behavior", "month", "month_before"]},
+  {"id": "12_agreement", "file": "queries/aggregate/12_agreement.sql", "access": "aggregate", "parameters": []},
+  {"id": "10_behavior_excerpts", "file": "queries/individual/10_behavior_excerpts.sql", "access": "individual", "parameters": ["behavior", "month"]},
+  {"id": "11_shadow_excerpts", "file": "queries/individual/11_shadow_excerpts.sql", "access": "individual", "parameters": ["new_behavior_id"]}
  ]
 }

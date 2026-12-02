@@ -184,11 +184,11 @@ class SessionFound(unittest.TestCase):
                                     "source_level": "N3", "judge_version": None, "catalog_version": None})
         self.assertEqual(c["origin"], {"reader": "monitoring:mentira", "file": None, "reader_version": "3"})
         self.assertEqual(c["missing"], [], "the missing list goes inside the header (FORMAT.md, 0f08615)")
-        self.assertIn("a nota da pessoa no widget não é lida desta fonte: `nota: null` quer dizer não lida",
+        self.assertIn("the person's note in the widget is not read from this source: `note: null` means not read",
                       c["warnings"])
         self.assertEqual(self.r["level"], "N3")
         self.assertEqual(self.r["missing"], [])
-        self.assertIn("registros deixados de fora: api_request (1)", c["warnings"])
+        self.assertIn("records left out: api_request (1)", c["warnings"])
 
     def test_to_jsonl_header_on_line_1_lf_and_utf8(self):
         b = to_jsonl(self.r)
@@ -282,7 +282,7 @@ class WhatIsMissing(unittest.TestCase):
 
     def test_rejected_permission_goes_to_the_warnings(self):
         r = fetch([rec(1, "tool_decision", 1, tool_name="Write", decision="reject")])
-        self.assertTrue(any(a.startswith("permissão recusada: Write") for a in r["header"]["warnings"]))
+        self.assertTrue(any(a.startswith("permission refused: Write") for a in r["header"]["warnings"]))
 
 
 class FailsLoudly(unittest.TestCase):
@@ -304,7 +304,7 @@ class FailsLoudly(unittest.TestCase):
         # m4: the service name in Cowork is NOT CONFIRMED; the requested one holds, with a warning, instead of refusing.
         r = fetch([rec(1, "user_prompt", 1, prompt="oi")], surface="cowork")
         self.assertEqual(r["header"]["key"]["surface"], "cowork")
-        self.assertTrue(any("sugere code" in a for a in r["header"]["warnings"]))
+        self.assertTrue(any("suggests code" in a for a in r["header"]["warnings"]))
 
     def test_surface_from_the_records_when_not_requested(self):
         self.assertEqual(fetch([rec(1, "user_prompt", 1, prompt="oi")], surface=None)["header"]["key"][
@@ -379,7 +379,7 @@ class Cycle1Subagent(unittest.TestCase):
         self.assertEqual((e["agent_id"], e["shown"]), ("A", False))
         self.assertNotEqual(e["agent"], "assistant")
         self.assertIn("agent_without_parent", codes(r))
-        self.assertIn("NÃO CONFIRMADO", detail(r, "agent_without_parent"))
+        self.assertIn("NOT CONFIRMED", detail(r, "agent_without_parent"))
         self.assertEqual(r["level"], "N2", "a subagent without a linked request prevents N3")
 
     def test_request_to_the_subagent_is_a_notification_never_a_person_message(self):
@@ -440,14 +440,14 @@ class Cycle1Level(unittest.TestCase):
         recs += [tool(400, 4, "Write"), tool(401, 5, "AskUserQuestion", {"questions": []})]
         r = fetch(recs)
         self.assertEqual(r["level"], "N1")
-        self.assertEqual(detail(r, "responses_without_text"), "9 de 10 respostas do condutor sem texto")
-        self.assertEqual(detail(r, "person_messages_without_text"), "4 de 5 falas da pessoa sem texto")
+        self.assertEqual(detail(r, "responses_without_text"), "9 of 10 assistant responses without text")
+        self.assertEqual(detail(r, "person_messages_without_text"), "4 of 5 person messages without text")
         self.assertIn("widget_without_questions", codes(r))
 
     def test_tool_without_input_or_output_does_not_bring_n2_down(self):
         r = fetch(messages(("oi", "olá")) + [tool(9, 50, "Write")])
         self.assertEqual(r["level"], "N3")
-        self.assertEqual(detail(r, "no_tool_input"), "1 de 1 chamadas sem a entrada")
+        self.assertEqual(detail(r, "no_tool_input"), "1 of 1 calls without the input")
         self.assertIn("no_tool_return", codes(r))
 
     def test_without_messages_on_one_side_is_n1(self):

@@ -1,6 +1,6 @@
 {
  "format": "dashboard-dialect/1",
- "note": "O dialeto SQL do painel nesta plataforma de dados (o exemplo de implantação). As consultas de dashboard/queries/ são SQL padrão; o build.py aplica aqui o que esta plataforma pede de diferente: o nome em três partes (catálogo, schema, tabela), que já é o padrão das consultas, e o LIMIT no lugar do FETCH FIRST. Os filtros {{nome}} ficam como estão: quem os preenche é o assistente de dados. Uso: python -I dashboard/build.py queries --catalog <catalogo> --schema <schema> --output <pasta fora do git> --dialect installation/example-databricks/dashboard-dialect.json",
+ "note": "The dashboard's SQL dialect on this data platform (the deployment example). The queries in dashboard/queries/ are standard SQL; build.py applies here what this platform requires differently: the three-part name (catalog, schema, table), which is already the queries' default, and LIMIT in place of FETCH FIRST. The {{name}} filters stay as they are: the data assistant fills them in. Usage: python -I dashboard/build.py queries --catalog <catalog> --schema <schema> --output <folder outside git> --dialect installation/example-databricks/dashboard-dialect.json",
  "platform": "Databricks SQL",
  "prefix": "{catalog}.{schema}",
  "replacements": [

@@ -59,7 +59,7 @@ def check(roster_rows) -> list[dict]:
         raise RosterRejected("the roster did not return a list of people")
     seen: set[str] = set()
     for i, a in enumerate(roster_rows, 1):
-        where = f"pessoa {i}"
+        where = f"person {i}"
         if not isinstance(a, dict) or set(a) != set(FIELDS):
             raise RosterRejected(f"{where}: the fields must be {', '.join(FIELDS)}")
         ids = [a["identity"], *(a["other_identities"] if isinstance(a["other_identities"], list) else [None])]

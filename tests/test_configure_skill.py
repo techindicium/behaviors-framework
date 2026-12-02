@@ -182,6 +182,16 @@ class Check(NoNetwork):
                 errors, _ = v.check_config(c)
                 self.assertIn(texts.text("configure.error.secret", field=field), errors)
                 self.assertFalse(any(token in e or "curto" in e or raw["hex40"] in e for e in errors))
+        # a key that looks like a secret is named by a placeholder in the configuration's language, never by itself
+        for language, placeholder in (("pt", "<chave>"), ("en", "<key>")):
+            with self.subTest(language=language):
+                c = ready_config()
+                c["language"] = language
+                c["telemetry"]["params"].update({token: "x"})
+                errors, _ = v.check_config(c)
+                self.assertIn(texts.text("configure.error.secret", language, field=f"telemetry.params.{placeholder}"),
+                              errors)
+                self.assertFalse(any(token in e for e in errors))
         # what is a name passes: the credential variable and the token budget at the first level
         self.assertEqual(v.check_config(api(judge_token_budget=1000))[0], [])
 
@@ -403,9 +413,9 @@ class Verification(NoNetwork):
         self.addCleanup(shutil.rmtree, folder, True)
         code, lines = v.verify(judge="session", folder=folder)
         self.assertEqual(code, 0, lines)
-        (dossier_file,) = sorted(folder.rglob("dossie.json"))
+        (dossier_file,) = sorted(folder.rglob("dossier.json"))
         dossier = json.loads(dossier_file.read_bytes().decode("utf-8"))
-        self.assertNotIn(v.DEMO_IDENTITY, (folder / "eventos.jsonl").read_bytes().decode("utf-8"))
+        self.assertNotIn(v.DEMO_IDENTITY, (folder / "events.jsonl").read_bytes().decode("utf-8"))
         # the session writes the judgment (here, the demo one) and closes
         out = folder / dossier["output"]
         out.write_bytes(json.dumps(v.synthetic_judgment(folder, dossier, "pt")).encode("utf-8"))

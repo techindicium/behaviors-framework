@@ -27,7 +27,7 @@ What people already do with AI that the catalog does not map yet. In this order,
 
 **What lives where:**
 - the state (the groups, the variants and the held alerts) lives in the restricted storage
-  (`<restricted>/discovery/estado.json`). Until it is published, the alert exists only there (E2);
+  (`<restricted>/discovery/state.json`). Until it is published, the alert exists only there (E2);
 - `new_behavior_observation` is **individual** (E1): it has the person and the conversation, and is read only through
   the individual query;
 - `new_behavior` (the new behavior) and `new_behavior_variation` (its variations) are what the enablement team reads,
@@ -49,8 +49,8 @@ What people already do with AI that the catalog does not map yet. In this order,
   consolidation.
 
 **Manual and automatic mode:** the same files. `prepare_observer`, `prepare_skeptic`,
-`prepare_classifier` and `prepare_merge` write the requests and the lists `pedidos-<stage>.txt` (the format of
-`dossies.txt`), with the requests in `requests/<stage>/`; the orchestrator session writes the answers to
+`prepare_classifier` and `prepare_merge` write the requests and the lists `requests-<stage>.txt` (the format of
+`dossiers.txt`), with the requests in `requests/<stage>/`; the orchestrator session writes the answers to
 `responses/<stage>/<key>.json`, or
 `answer_with_model` writes them through `model.judge_dossiers`. The summary has counts only.
 """
@@ -1767,7 +1767,7 @@ def run_dir(restricted: Path, as_of: str) -> Path:
 
 
 def state_file(restricted: Path) -> Path:
-    return Path(restricted) / layout.DISCOVERY / "estado.json"
+    return Path(restricted) / layout.DISCOVERY / layout.STATE_FILE
 
 
 def _write_request(run: Path, stage: str, key: str, text: str) -> str:
@@ -1778,7 +1778,7 @@ def _write_request(run: Path, stage: str, key: str, text: str) -> str:
 
 
 def _write_list(run: Path, stage: str, paths: list[str]) -> None:
-    (run / f"pedidos-{stage}.txt").write_bytes("".join(f"{stage}\t{c}\n" for c in paths).encode("utf-8"))
+    (run / f"{layout.REQUEST_LIST_PREFIX}{stage}.txt").write_bytes("".join(f"{stage}\t{c}\n" for c in paths).encode("utf-8"))
 
 
 def _answer(run: Path, stage: str, key: str) -> str | None:
@@ -1794,7 +1794,7 @@ def write_answer(run: Path, stage: str, key: str, text: str) -> None:
 
 def _from_sample(run: Path, conversations: list[dict]) -> list[dict]:
     by_id = {c["conversation_id"]: c for c in conversations}
-    return [{**by_id[a["conversation_id"]], **a} for a in _read_json(run / "amostra.json") if a["conversation_id"] in by_id]
+    return [{**by_id[a["conversation_id"]], **a} for a in _read_json(run / layout.SAMPLE_FILE) if a["conversation_id"] in by_id]
 
 
 def prepare_observer(run: Path, conversations: list[dict], judged=(),
@@ -1805,7 +1805,7 @@ def prepare_observer(run: Path, conversations: list[dict], judged=(),
     chosen, summary = sample(conversations, judged)
     run.mkdir(parents=True, exist_ok=True)
     (run / RUN_ID_FILE).write_bytes(secrets.token_hex(8).encode("utf-8"))  # A1 of 7a: the day is not unique
-    (run / "amostra.json").write_bytes(_json_bytes(chosen))
+    (run / layout.SAMPLE_FILE).write_bytes(_json_bytes(chosen))
     by_id = {c["conversation_id"]: c for c in conversations}
     _write_list(run, "observer", [_write_request(run, "observer", e["conversation_id"],
                                                         observer_request(by_id[e["conversation_id"]]["lines"],
@@ -1837,7 +1837,7 @@ def prepare_skeptic(run: Path, conversations: list[dict], terms=(), strict=(), c
     return tally
 
 
-VERSION_FILE = "versao_descoberta.txt"
+VERSION_FILE = layout.DISCOVERY_VERSION_FILE
 RUN_ID_FILE = "id.txt"
 
 
@@ -1876,8 +1876,8 @@ def prepare_classifier(run: Path, conversations: list[dict], catalog: list[dict]
         paths.append(_write_request(run, "classifier", cand["candidate_id"],
                                     classifier_request(cand, catalog, listing, variations=variations,
                                                        language=language)))
-    (run / "candidatos.json").write_bytes(_json_bytes(candidates))
-    (run / "contagens.json").write_bytes(_json_bytes(tally))
+    (run / layout.CANDIDATES_FILE).write_bytes(_json_bytes(candidates))
+    (run / layout.COUNTS_FILE).write_bytes(_json_bytes(tally))
     # N2 of 7a in 3e-r3: the version of what the classifier read in these requests, so each form takes it to the table
     (run / VERSION_FILE).write_bytes((catalog[0]["discovery_version"] if catalog else "").encode("utf-8"))
     _write_list(run, "classifier", paths)
@@ -1886,14 +1886,14 @@ def prepare_classifier(run: Path, conversations: list[dict], catalog: list[dict]
 
 def _asked_again(run: Path) -> dict[str, list[str]]:
     """The requests that already went back to the agent because of the long reason, per stage."""
-    file_path = Path(run) / "de-novo.json"
+    file_path = Path(run) / layout.ASKED_AGAIN_FILE
     return _read_json(file_path) if file_path.is_file() else {}
 
 
 def _mark_asked_again(run: Path, stage: str, key: str) -> None:
     marked = _asked_again(run)
     marked[stage] = sorted(set(marked.get(stage, [])) | {key})
-    (Path(run) / "de-novo.json").write_bytes(_json_bytes(marked))
+    (Path(run) / layout.ASKED_AGAIN_FILE).write_bytes(_json_bytes(marked))
 
 
 def _only_long_reason(text, targets, catalog_names) -> bool:
@@ -1917,8 +1917,8 @@ def _classification(run: Path, stage: str, key: str, targets, catalog_names=()) 
 def _targets(run: Path, stage: str, key: str, catalog_names=()) -> tuple[list, list]:
     """(groups, catalog names) against which the request's answer is checked."""
     if stage == "merge":
-        return _read_json(Path(run) / "juntar.json")[key], []
-    cand = next(c for c in _read_json(Path(run) / "candidatos.json") if c["candidate_id"] == key)
+        return _read_json(Path(run) / layout.MERGE_FILE)[key], []
+    cand = next(c for c in _read_json(Path(run) / layout.CANDIDATES_FILE) if c["candidate_id"] == key)
     return cand["similar"], list(catalog_names)
 
 
@@ -1927,11 +1927,11 @@ def ask_again(run: Path, stage: str, catalog_names=()) -> int:
     The request gets the second-try note with the error, the answer is removed and the request stays pending. Returns
     how many went back."""
     run = Path(run)
-    if stage not in STAGES_WITH_REASON or not (run / f"pedidos-{stage}.txt").is_file():
+    if stage not in STAGES_WITH_REASON or not (run / f"{layout.REQUEST_LIST_PREFIX}{stage}.txt").is_file():
         return 0
     already = set(_asked_again(run).get(stage, []))
     n = 0
-    for line in (run / f"pedidos-{stage}.txt").read_bytes().decode("utf-8").splitlines():
+    for line in (run / f"{layout.REQUEST_LIST_PREFIX}{stage}.txt").read_bytes().decode("utf-8").splitlines():
         if not line.strip():
             continue
         path = Path(line.split("\t", 1)[1])
@@ -1953,7 +1953,7 @@ def prepare_merge(run: Path, language: str = model_mod.DEFAULT_LANGUAGE) -> dict
     same pattern in the same round became two groups, because the 1st pass only sees the groups from before the
     round."""
     run = Path(run)
-    candidates = _read_json(run / "candidatos.json") if (run / "candidatos.json").is_file() else []
+    candidates = _read_json(run / layout.CANDIDATES_FILE) if (run / layout.CANDIDATES_FILE).is_file() else []
     new_ones = [c for c in candidates
                 if (_classification(run, "classifier", c["candidate_id"], c["similar"]) or {}).get("class") == "new"]
     siblings, paths = {}, []
@@ -1964,7 +1964,7 @@ def prepare_merge(run: Path, language: str = model_mod.DEFAULT_LANGUAGE) -> dict
             listing = _most_similar(cand, before, SIMILAR_COUNT)
             siblings[cand["candidate_id"]] = [g["new_behavior_id"] for g in listing]
             paths.append(_write_request(run, "merge", cand["candidate_id"], merge_request(cand, listing, language)))
-    (run / "juntar.json").write_bytes(_json_bytes(siblings))
+    (run / layout.MERGE_FILE).write_bytes(_json_bytes(siblings))
     _write_list(run, "merge", paths)
     return {"new": len(new_ones), "requests": len(paths)}
 
@@ -2001,7 +2001,7 @@ def answer_with_model(run: Path, stage: str, model, budget: int | None, catalog_
     import threading
     run = Path(run)
     schema = stage_schema(stage)
-    listing = (run / f"pedidos-{stage}.txt").read_bytes().decode("utf-8")
+    listing = (run / f"{layout.REQUEST_LIST_PREFIX}{stage}.txt").read_bytes().decode("utf-8")
     requests, _ = model_mod.read_dossiers(listing)
     summary = {"requests": len(requests), "answered": 0, "no_answer": 0, "over_budget": 0, "tokens": 0}
     usage: dict[str, dict] = {}
@@ -2074,9 +2074,9 @@ def consolidate(run: Path, destination, state_path: Path, salt, catalog_names, c
         state["consolidated_runs"].remove(rid)
         write_state(state_path, state)
         return {"already_consolidated": True}
-    candidates = _read_json(run / "candidatos.json") if (run / "candidatos.json").is_file() else []
-    tally = _read_json(run / "contagens.json") if (run / "contagens.json").is_file() else {}
-    siblings = _read_json(run / "juntar.json") if (run / "juntar.json").is_file() else {}
+    candidates = _read_json(run / layout.CANDIDATES_FILE) if (run / layout.CANDIDATES_FILE).is_file() else []
+    tally = _read_json(run / layout.COUNTS_FILE) if (run / layout.COUNTS_FILE).is_file() else {}
+    siblings = _read_json(run / layout.MERGE_FILE) if (run / layout.MERGE_FILE).is_file() else {}
     version = (run / VERSION_FILE).read_bytes().decode("utf-8").strip() if (run / VERSION_FILE).is_file() else ""
     classes = {k: 0 for k in CLASSES}
     lines, unclassified, merged_count, too_long, variation_of_new, risks = [], 0, 0, 0, {}, {}
@@ -2119,7 +2119,7 @@ def consolidate(run: Path, destination, state_path: Path, salt, catalog_names, c
             o["evidence"] = o["rationale"] = None
     if lines:
         destination.write_discovery_observations(lines)
-    sampled_rows = _read_json(run / "amostra.json") if (run / "amostra.json").is_file() else []
+    sampled_rows = _read_json(run / layout.SAMPLE_FILE) if (run / layout.SAMPLE_FILE).is_file() else []
     alerts = state["alerts"]
     alerts["people_since"] = sorted(set(alerts["people_since"]) | {a["person_id"] for a in sampled_rows})
     for a in sampled_rows:  # I1: per month, so the alert only carries the month that had `K_ALERT` people
@@ -2170,7 +2170,7 @@ def remove_people(restricted: Path, person_ids) -> int:
     excluded, n = set(person_ids), 0
     base = Path(restricted) / layout.DISCOVERY / layout.RUNS
     for run in (sorted(base.iterdir()) if base.is_dir() else ()):
-        a = run / "amostra.json"
+        a = run / layout.SAMPLE_FILE
         if any(x["person_id"] in excluded for x in (_read_json(a) if a.is_file() else [])):
             shutil.rmtree(run)
             n += 1

@@ -285,7 +285,7 @@ class EndToEnd(unittest.TestCase):
                 self.assertEqual((counts["candidates"], counts["rejected_by_format"]), (2, 2))
             elif stage == "merge":
                 d.prepare_merge(run_dir)
-            for line in (run_dir / f"pedidos-{stage}.txt").read_bytes().decode("utf-8").splitlines():
+            for line in (run_dir / f"requests-{stage}.txt").read_bytes().decode("utf-8").splitlines():
                 path = Path(line.split("\t")[1])
                 d.write_answer(run_dir, stage, path.stem, self.answer(stage, path.read_bytes().decode("utf-8")))
         destination = base.Destination([(c["person_id"], None) for c in self.conversations])

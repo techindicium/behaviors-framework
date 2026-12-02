@@ -14,7 +14,7 @@ appears in `adapters/model_<provider>.py`, one file per provider.
   adapter's name), `credential_variable`, `judges` and `judge_token_budget`; the rest (`model`, `endpoint`,
   `max_tokens`, ...) goes to the adapter, which checks its own. In `session` mode, `connect` returns None: the session
   judges, by hand;
-- **`judge_dossiers(dossier_lines, model, validate, budget, system)`**: one call per line of 1d's `dossies.txt`
+- **`judge_dossiers(dossier_lines, model, validate, budget, system)`**: one call per line of 1d's `dossiers.txt`
   (`<dimension>\\t<dossier path>`). With a validation error (the injected function), at most one more call, with
   the errors in the request (ceiling of two rounds). The budget is in tokens (all types added up): when it runs out,
   it stops without error, and the summary says how many dossiers were left out. Usage goes out by dimension × model,
@@ -267,7 +267,7 @@ def sum_usage(usages, stage: str) -> list[dict]:
 
 
 def read_dossiers(text: str) -> tuple[list[tuple[str, str]], int]:
-    """([(dimension, path)], lines out of format) from `dossies.txt`. A blank line does not count."""
+    """([(dimension, path)], lines out of format) from `dossiers.txt`. A blank line does not count."""
     good, bad = [], 0
     for line in text.splitlines():
         if not line.strip():
@@ -287,7 +287,7 @@ def _read(path: str) -> str:
 def judge_dossiers(dossier_lines, model: Model, validate, budget: int | None, system: str,
                    read=_read, schema: dict | None = None) -> dict:
     """{judged: [{dimension, path, text, rounds}], summary, usage: [{dimension, model, the five tokens, calls}]}.
-    `dossier_lines` is the text of `dossies.txt` or the list of (dimension, path). `validate(text)` returns the list
+    `dossier_lines` is the text of `dossiers.txt` or the list of (dimension, path). `validate(text)` returns the list
     of errors (empty when it passes). `schema`, the output's JSON Schema, goes with each call."""
     if isinstance(dossier_lines, str):
         dossiers, malformed = read_dossiers(dossier_lines)

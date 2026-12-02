@@ -302,7 +302,7 @@ JUDGMENT_MISSING = "judgment missing"
 
 
 def _where(events: list[dict], excerpt: str, except_id: str) -> tuple[str, int] | None:
-    """The event (id and line in eventos.jsonl) closest to `except_id` in which the excerpt is."""
+    """The event (id and line in events.jsonl) closest to `except_id` in which the excerpt is."""
     target = _loose(excerpt)
     order = {e["id"]: i for i, e in enumerate(events)}
     center = order.get(except_id, 0)
@@ -474,18 +474,20 @@ def conversation_in_sample(conversation: str) -> bool:
 
 # ------------------------------------------------------------------------------------------------ folder P
 #
-# P/contexto.json             what the program keeps for the consolidation (no text)
-# P/eventos.jsonl             one line per event, by the `chunks` (`common.event_lines`, with `ref` = `id`)
-# P/eventos-resto.jsonl       the parts of a long message
-# P/<dimension>/dossie.json    a judge's request (`all`, with a single judge); it writes P/<dimension>/julgamento.json
-# P/<dimension>/second/...     the second reading, with the same pair of files, only with the chosen behaviors
-# P/volta.json                what the consolidation returns to the judge: each file's errors and the second readings
-# P/resultado.json            the consolidated occurrences, without text (`export` and the report read from here)
+# P/context.json              what the program keeps for the consolidation (no text)
+# P/events.jsonl              one line per event, by the `chunks` (`common.event_lines`, with `ref` = `id`)
+# P/events-rest.jsonl         the parts of a long message
+# P/<dimension>/dossier.json  a judge's request (`all`, with a single judge); it writes P/<dimension>/judgment.json
+# P/<dimension>/second/...    the second reading, with the same pair of files, only with the chosen behaviors
+# P/retry.json                what the consolidation returns to the judge: each file's errors and the second readings
+# P/result.json               the consolidated occurrences, without text (`export` and the report read from here)
+# `restricted_layout` names these files for the restricted storage, from here: this piece only imports the
+# package and the standard library (D76).
 
-CONTEXT_FILE, EVENTS_FILE, REST_FILE = "contexto.json", "eventos.jsonl", "eventos-resto.jsonl"
-EXCERPT_EVENTS_FILE, EXCERPT_REST_FILE = "eventos-trechos.jsonl", "eventos-trechos-resto.jsonl"
-DOSSIER_FILE, JUDGMENT_FILE, RETRY_FILE = "dossie.json", "julgamento.json", "volta.json"
-RESULT_FILE = "resultado.json"
+CONTEXT_FILE, EVENTS_FILE, REST_FILE = "context.json", "events.jsonl", "events-rest.jsonl"
+EXCERPT_EVENTS_FILE, EXCERPT_REST_FILE = "events-excerpts.jsonl", "events-excerpts-rest.jsonl"
+DOSSIER_FILE, JUDGMENT_FILE, RETRY_FILE = "dossier.json", "judgment.json", "retry.json"
+RESULT_FILE = "result.json"
 # The judge's instruction goes inside P: the judging agent only has Read and Write and does not find anything outside
 # P. It sits next to this file.
 PROMPT_FILE = "people-judge.md"
@@ -665,8 +667,8 @@ def _merge_occurrences(item: dict, comp: dict) -> list[dict]:
 
 
 def dimensions_to_fix(to_fix: list[dict]) -> list[str]:
-    """L2 (c7): the dimensions that ask for the judge again, by the judgment path in volta.json: `<d>` in the first
-    reading, `<d>/second` in the second. Without repeats, in volta.json order."""
+    """L2 (c7): the dimensions that ask for the judge again, by the judgment path in retry.json: `<d>` in the first
+    reading, `<d>/second` in the second. Without repeats, in retry.json order."""
     out = []
     for c in to_fix:
         parts = c["file"].split("/")
@@ -676,14 +678,14 @@ def dimensions_to_fix(to_fix: list[dict]) -> list[str]:
     return out
 
 
-# 0.12.6 (point 5 of the 0.12.5 critique): the corrections ceiling lives in the program, per dimension, in volta.json.
+# 0.12.6 (point 5 of the 0.12.5 critique): the corrections ceiling lives in the program, per dimension, in retry.json.
 # After a dimension's second correction, the practice review does not finish: the output sends line 7.5, and not another judge.
 MAX_FIXES = 2
 FIX, CONSOLIDATED, UNFINISHED = "fix", "consolidated", "unfinished"
 
 
 def _ask_fix(folder: Path, to_fix: list[dict], pending: list[str]) -> dict:
-    """Writes volta.json with the count of corrections of each dimension (`voltas`) and returns the situation:
+    """Writes retry.json with the count of corrections of each dimension (`rounds`) and returns the situation:
     `fix`, or `unfinished` when some dimension went past the ceiling."""
     try:
         before = _read_json(folder / RETRY_FILE).get("rounds") or {}
@@ -700,10 +702,10 @@ def _ask_fix(folder: Path, to_fix: list[dict], pending: list[str]) -> dict:
 
 def consolidate(folder: Path, close: bool = False, catalog_dir=None, no_second_reading: str | None = None) -> dict:
     """Validates, asks for the second reading and consolidates P. Returns {status, fix, second}:
-    - `fix`: there is a judgment that is missing or does not pass; the errors go to volta.json (nothing
+    - `fix`: there is a judgment that is missing or does not pass; the errors go to retry.json (nothing
       consolidated);
     - `second`: the first reading passed and second readings are missing (their dossiers are already stored);
-    - `consolidated`: P/resultado.json stored.
+    - `consolidated`: P/result.json stored.
     With `close` (the round that stopped midway), it consolidates whatever there is: a dimension without a valid
     judgment stays out, and a behavior that asked for a second reading and did not get it keeps its occurrences
     unconfirmed.
@@ -798,7 +800,7 @@ def consolidate(folder: Path, close: bool = False, catalog_dir=None, no_second_r
 
 def main(argv: list[str] | None = None) -> int:
     """The outputs carry no conversation text (P4): the dossiers by path; FIX and SECOND only with counts and
-    dimensions; the errors go to volta.json."""
+    dimensions; the errors go to retry.json."""
     ap = argparse.ArgumentParser(prog="people_judge.py", description="The people judge's engine")
     sub = ap.add_subparsers(dest="command", required=True)
     p = sub.add_parser("prepare")

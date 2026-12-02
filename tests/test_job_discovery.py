@@ -76,7 +76,7 @@ class Base(unittest.TestCase):
 
     def answer(self, stage):
         """The session: reads the stage's requests and writes the answers."""
-        listing = (self.run_folder() / f"pedidos-{stage}.txt").read_bytes().decode("utf-8").splitlines()
+        listing = (self.run_folder() / f"requests-{stage}.txt").read_bytes().decode("utf-8").splitlines()
         for line in listing:
             path = Path(line.split("\t")[1])
             d.write_answer(self.run_folder(), stage, path.stem,
@@ -257,7 +257,7 @@ class Manual(Base):
             self.run_job()
             self.answer(stage)
         self.assertEqual(self.run_job()["discovery"]["step"], "waiting classifier")
-        listing = (self.run_folder() / "pedidos-classifier.txt").read_bytes().decode("utf-8").splitlines()
+        listing = (self.run_folder() / "requests-classifier.txt").read_bytes().decode("utf-8").splitlines()
         long = json.dumps({"class": "new", "target": None, "reason": "longo " * 60})
 
         def answer_long():
@@ -300,7 +300,7 @@ class Manual(Base):
         for content in (None, b"{nao e json", b'[{"dia": "2026-11-29"}]', b"{}", b"[]", b"[1]"):
             with self.subTest(content=content):
                 self.run_job()
-                sample = self.run_folder() / "amostra.json"
+                sample = self.run_folder() / "sample.json"
                 if content is None:
                     sample.unlink()
                 else:

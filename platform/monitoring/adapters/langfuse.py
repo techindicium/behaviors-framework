@@ -9,9 +9,9 @@ The two operations: `fetch_records` (a session's events) and `list_user_sessions
 through the traces with their `userId`).
 
 The path, NOT CONFIRMED against a real instance (session 2 checks it):
-1. `GET <endereço>/api/public/traces?sessionId=<sessão>&fromTimestamp=<início>&toTimestamp=<fim>&page=<n>&limit=<n>`
+1. `GET <address>/api/public/traces?sessionId=<session>&fromTimestamp=<start>&toTimestamp=<end>&page=<n>&limit=<n>`
    returns `{"data": [traces], "meta": {"page", "totalPages"}}`; each trace has `id` and `sessionId`;
-2. `GET <endereço>/api/public/observations?traceId=<id>&page=<n>&limit=<n>` returns the trace observations, each
+2. `GET <address>/api/public/observations?traceId=<id>&page=<n>&limit=<n>` returns the trace observations, each
    with `id`, `name`, `startTime`, `metadata` (the telemetry attributes, in `metadata.attributes` or directly in
    `metadata`), `input` and `output`;
 3. each observation becomes an interface record: the event is `event.name` or the observation `name`; the time is
