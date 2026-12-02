@@ -127,8 +127,201 @@ The `installation/example-databricks/` folder is an example for a specific data 
 **Collection through telemetry:** two JSON files in a restricted volume, never in git:
 - `roster`: the list of people in scope, each `{identity, other_identities, team_id, since, erase}`;
 - `telemetry`: `{adapter, params, mapping}` (the format is in `platform/people/FORMAT.md`, "The telemetry configuration"; it is the same `telemetry` section as in the skill configuration). The adapter is one from `platform/monitoring/adapters/`: `otlp_file` for the OpenTelemetry file export, `generic` with a mapping for any other JSON (with the `surface` stated). No secret goes in the parameters: only the name of the variable that holds it.
-  To integrate another AI tool's telemetry, see [`platform/monitoring/adapters/README.md`](../platform/monitoring/adapters/README.md).
+  For an AI tool other than Claude, see section 6.
 
 Both paths are deployment variables (`--var roster=… --var telemetry=…`) and become the defaults of the run parameters: the daily schedule collects without `--params`. With both, the job lists the sessions of whoever is in the roster and fetches only those; telemetry without the roster does not turn on. **Conversation text only comes with the telemetry option turned on** (in Code, `OTEL_LOG_USER_PROMPTS=1` and `OTEL_LOG_ASSISTANT_RESPONSES=1`; in Cowork, the managed key `otlpContentCapture` with `userPrompts` and `assistantResponses`; without these, only metadata arrives). Tool use, which several behaviors read, needs `OTEL_LOG_TOOL_DETAILS=1` in Code and `toolDetails` in Cowork; the tool output itself only comes with tracing turned on plus `OTEL_LOG_TOOL_CONTENT=1`. On an Enterprise plan, the Compliance API is a richer alternative source: it returns the chats and the local Code and Cowork sessions with the assistant's answers. The probe (`platform/people/sources/probe.py`) reads one session and says which option is missing; the `configure` skill runs it in the real verification.
 
 **The model through the company account:** `--var model=<JSON in a volume>` (the `model` section of the configuration: `mode`, `provider`, `credential_variable`...) and `--var model_key=<key in the secret store>`. In `api` mode, the job reads the credential from the secret store and puts it in the environment only during the load; if the key is missing, it fails before reading (`connect model: ValueError`). If empty, or in `session` mode, the run writes the `no_usage` row in the cost table. The first run in `api` mode calls the model and has a cost: only with the product owner's OK.
+
+## 6. Another AI tool: the telemetry options and the assistant profile
+
+The module comes ready for Claude. To read another AI tool, three things must be in place:
+
+1. **a source**: where the module reads that tool's telemetry (6.1);
+2. **the tool's options turned on**, so that the text and the tool use reach the telemetry (6.2);
+3. **an assistant profile** that tells the module what that tool calls each thing (6.3).
+
+**Who does what.** The admin writes three JSON files: the `telemetry` file, the profile and, for some sources, a mapping. Two steps need a developer or the data platform team: setting up the export of the tool's telemetry to files (6.1), and a new adapter when the tool has telemetry only behind its own API or in a file layout the sources below cannot read ([`platform/monitoring/adapters/README.md`](../platform/monitoring/adapters/README.md)). To check the files before deploying (6.4) you need Python 3.9 or newer and a copy of this repository; nothing else is installed.
+
+### 6.1 The sources and what each captures
+
+Each source is an `adapter` in the `telemetry` file of section 5. That file, like the roster, sits in the restricted volume: a storage folder that only the admins can read, never in git. Whatever the source, the module only gets what the tool sends: with no text, there is nothing to judge.
+
+| Source | Use it when | What it captures |
+|---|---|---|
+| OpenTelemetry file export (`otlp_file`) | the tool sends OpenTelemetry logs. The data platform team points them at an OpenTelemetry collector that writes them as JSON files to a folder (the collector's file exporter) | each event of a session: the person's message, the AI's answer, each tool call with its input and result, the permission decisions, the subagents that finish, and the token use. The tool must put `session.id` and `service.name` on each event under exactly these names. The person comes from `user.email`, `user.account_uuid`, `user.account_id` or `enduser.id` |
+| Any JSON or JSONL files (`generic`, with a mapping) | the tool, or an export of it, writes its events as JSON in a folder, with its own field names | what the mapping points at: the session, the time and the person (required), who speaks (the person, the AI or a tool), and optionally the text, the tool, its input and output, and whether it worked. The mapping must state the surface. Its format is in `platform/people/FORMAT.md`, "`telemetry-mapping/1`" |
+| A model-tracing service (`langfuse`) | the tool's telemetry goes to that tracing service | a person's sessions (the traces with their user id) and, for each, the observations with their input and output. Not yet checked against a real instance of the service |
+| The Compliance API (Claude Enterprise plans) | the company has a Claude Enterprise plan | the chats and the local and remote sessions, with the AI's answers and the tool results. Being added |
+
+The `telemetry` file for each source (the folders are examples):
+
+```json
+{"adapter": "otlp_file", "params": {"folder": "<the restricted volume>/telemetry"}}
+```
+
+`otlp_file` also accepts `person_fields`, the list of attributes that carry the person (by default the four above), and `files`, the file pattern (by default `*.json*`).
+
+```json
+{"adapter": "generic", "params": {"folder": "<the restricted volume>/telemetry"}, "mapping": "mapping.json"}
+```
+
+The mapping path is relative to the `telemetry` file's folder. A fictitious mapping, for a tool that writes one JSON object per line:
+
+```json
+{
+  "schema": "telemetry-mapping/1",
+  "origin": {"files": "*.jsonl"},
+  "fields": {"session": "conversation_id", "person": "user/email", "time": "ts", "role": "role",
+             "text": "content", "tool": "tool/name", "input": "tool/args", "surface": "app"},
+  "roles": {"person": ["user"], "ai": ["assistant"], "tool": ["tool"]},
+  "time": "iso",
+  "surface": {"values": {"editor": "ide", "desktop-app": "desktop"}}
+}
+```
+
+Each path names a field of the tool's records, with `/` between levels (`user/email` is the `email` inside `user`). The `surface.values` turn the tool's values into the profile's surfaces (6.3).
+
+```json
+{"adapter": "langfuse", "params": {"var_public_key": "LANGFUSE_PUBLIC_KEY", "var_secret_key": "LANGFUSE_SECRET_KEY", "var_host": "LANGFUSE_HOST"}}
+```
+
+The three `var_*` values are the names of the environment variables that hold the keys and the service address (these are the defaults); the keys themselves stay in the secret store.
+
+No credential goes in the `telemetry` file: only the name of the environment variable that holds it.
+
+### 6.2 What to turn on in the tool
+
+Most AI tools record only counts by default. Look in the tool's telemetry documentation for the options that send:
+
+- **the person's message** and **the AI's answer**, as text: without both, the conversation arrives without words and no behavior can be judged;
+- **the tool details**: which tool the AI used and with what input. Several behaviors read them;
+- the tool output, if available (optional; some behaviors read more with it);
+- on every event: the **session id**, the **person** (an e-mail or account id the roster knows) and the **service name**, which tells the surface.
+
+Write these options in the profile's `content_options` (6.3): the probe (`platform/people/sources/probe.py`), which the `configure` skill runs in the real verification, then names the missing one. Claude's options are in section 5.
+
+**Finding the tool's names.** The profile needs the names the tool itself uses. With the options on, use the tool for a few minutes (load a skill, run a command, read a file), then open one exported file in a text editor and look for:
+
+- the service name (`service.name`, or the field the mapping reads as the surface): one value per surface;
+- the event names (`event.name`, or the role field): the person's message, the AI's answer, a tool call;
+- the tool name of each call (`tool_name`) and the keys inside its input (`tool_input`): these are the names for `tools` and `inputs` in 6.3;
+- your own `session.id`, to check one session in 6.4.
+
+The tool's telemetry documentation usually lists the same names; write the pages you read in the profile's `description`.
+
+### 6.3 The assistant profile
+
+The profile is the file `platform/people/profiles/assistant.json`. The module reads only this one file, so **a profile for another tool replaces Claude's**: one Installation reads one tool. Edit it in your copy of this repository before deploying, because the deployment uploads the module with it. The full format is in `platform/people/FORMAT.md`, "The profiles"; the fictitious example at the end of this section passes the module's checks.
+
+Outside the `telemetry` section, the profile states:
+
+- `surfaces`: the short names of the places where the tool runs. Lowercase letters, digits and `-` only, starting with a letter (for example `ide` and `desktop`); not `other` or `synthetic`;
+- `tools`: the tool names by effect, with all four keys `read`, `write`, `send` (for example e-mail or chat) and `delegation` (handing work to a subagent), even when one has an empty list; a name in none of them counts as running something;
+- `send_by_name` (optional): a name prefix and words that make a tool count as sending;
+- `fields` (optional): which input fields hold a file path (`file`) and written content (`content`);
+- `content_options` (optional): for `person_text` and `assistant_text`, the option to turn on per surface (6.2).
+
+**The `telemetry` section** tells the monitoring part how to read the tool's telemetry. Write it in this order:
+
+1. **`surfaces`**: for each surface, the `service.name` values that the tool's telemetry carries: `service_names` for exact values, `service_contains` for a part of the value, written in lowercase. Prefer `service_names`: the list of a person's sessions recognizes only exact values. Each surface here must also be in `surfaces` above.
+2. **`tools`**: the tool's own name for each thing the module recognizes. Leave out what the tool does not have; a tool name may sit in one concept only; a tool not listed is read as an ordinary call.
+
+   | Concept | What it is |
+   |---|---|
+   | `skill_use` | the AI loads a skill (a stored set of instructions) |
+   | `subagent` | the AI hands a task to a subagent |
+   | `question_to_person` | the AI asks the person a question with options to pick |
+   | `external_tool` | a tool from an external server (for example an MCP server) |
+   | `file_access` | reads or writes one file |
+   | `file_search` | searches files by a pattern |
+   | `shell` | runs a command |
+
+3. **`inputs`**: for each concept listed in `tools`, which input field of the tool carries each piece. Every field below is required for a concept you listed. When the tool uses more than one name, list them all: the first that has a value wins.
+
+   | Concept | Fields |
+   |---|---|
+   | `skill_use` | `name` |
+   | `subagent` | `type`, `description`, `request` |
+   | `question_to_person` | `questions`, `question`, `header`, `options`, `label`, `description`, `multiple`, `answers` |
+   | `external_tool` | `server`, `tool` |
+   | `file_access` | `file` |
+   | `file_search` | `pattern`, `path` |
+   | `shell` | `command` |
+
+4. **`external_tool_name`** (required with `external_tool`): how to write an external tool's real name, with `{server}` and `{tool}` in it, for example `"ext__{server}__{tool}"`. **`generic_names`** (optional): tool or agent names that say nothing about the task, such as `custom`.
+5. **`events`** (optional): when the tool names its events differently, `{the tool's event name: the module's event}`. Write only the last part of the tool's name (after the last dot). The module's events are:
+
+   | Event | What it is |
+   |---|---|
+   | `user_prompt` | the person's message to the AI |
+   | `assistant_response` | the AI's answer |
+   | `tool_result` | a tool call and its result |
+   | `tool_decision` | the permission decision on a tool call |
+   | `subagent_completed` | a subagent finished |
+   | `api_request` | one request to the model, with tokens and cost (usage only) |
+
+6. **`attributes`** (optional): when the tool names its attributes differently, `{the tool's attribute name: the module's name}`. The module's names: `prompt` (the person's text); `response` (the AI's text); `tool_name`; `tool_input`; `tool_output`; `success`; `error`; `decision`; `agent_id`; `parent_agent_id`; `agent_type`; for usage, `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens` and `cost_usd`. The full list is `ATTRIBUTES` in `platform/monitoring/telemetry.py`. The session, the person and the service name are found before any rename, so they cannot be renamed here: with `otlp_file` the tool must send `session.id` and `service.name` itself (the person through `person_fields`); with another name, use `generic` and point its mapping at the tool's fields.
+7. **`description`** (optional): the pages of the tool's documentation you read, with the date.
+
+A fictitious example, for a tool that runs in an editor and on the desktop:
+
+```json
+{
+  "schema": "assistant-profile/1",
+  "description": "Example Assistant, a fictitious AI tool: where it runs and what each of its tools does.",
+  "surfaces": ["ide", "desktop"],
+  "tools": {
+    "read": ["read_file", "find_files", "load_skill", "delegate"],
+    "write": ["write_file"],
+    "send": ["send_email"],
+    "delegation": ["delegate"]
+  },
+  "fields": {"file": ["path"], "content": ["text", "cmd"]},
+  "content_options": {
+    "person_text": {"ide": ["log_prompts = true"], "desktop": ["Settings > Telemetry > Include prompts"]},
+    "assistant_text": {"ide": ["log_responses = true"], "desktop": ["Settings > Telemetry > Include responses"]}
+  },
+  "telemetry": {
+    "description": "Sources: <the tool's telemetry documentation page>, read on <date>.",
+    "surfaces": {
+      "ide": {"service_names": ["example-assistant-ide"]},
+      "desktop": {"service_names": ["example-assistant-desktop"]}
+    },
+    "tools": {
+      "skill_use": ["load_skill"],
+      "subagent": ["delegate"],
+      "file_access": ["read_file", "write_file"],
+      "file_search": ["find_files"],
+      "shell": ["run_command"]
+    },
+    "inputs": {
+      "skill_use": {"name": ["skill"]},
+      "subagent": {"type": ["agent"], "description": ["title"], "request": ["task"]},
+      "file_access": {"file": ["path"]},
+      "file_search": {"pattern": ["glob"], "path": ["folder"]},
+      "shell": {"command": ["cmd"]}
+    },
+    "events": {"prompt_submitted": "user_prompt", "model_reply": "assistant_response", "tool_finished": "tool_result"},
+    "attributes": {"user_text": "prompt", "reply_text": "response"}
+  }
+}
+```
+
+### 6.4 Check it before deploying
+
+A profile out of format stops the module with a message that names the wrong field, never a value. To see one real session read with the new profile, copy a few exported files to a folder on your machine and run, from the repository root, on a session of your own (6.2 says where to find its id; the output carries the conversation text, so use only your own):
+
+```
+python -I platform/monitoring/fetch.py --adapter otlp_file --profile platform/people/profiles/assistant.json --session <session id> --start 2026-12-01T00:00:00+00:00 --end 2026-12-02T00:00:00+00:00 --params '{"folder": "<the folder>"}'
+```
+
+For `generic`, the mapping goes inside `--params`: `--adapter generic --params '{"folder": "<the folder>", "mapping": {...the mapping...}}'`. The single quotes work in a macOS or Linux terminal; on Windows, run it in Git Bash or WSL, because PowerShell and cmd change the quotes.
+
+The command checks the `telemetry` section first and stops on a wrong field. In what it prints:
+
+- `level` `null` with `nothing_in_window` in `missing`: nothing was found. Check the session id and widen `--start` and `--end`;
+- `level` `N1` or `no_content` in `missing`: the text did not come; turn on the options of 6.2;
+- otherwise the session was read; the tool calls show the names you wrote in `tools`.
+
+Then run the `configure` skill's real verification, which checks the whole configuration and runs the probe.
