@@ -198,7 +198,7 @@ class Data(unittest.TestCase):
             ("CPF 123.456.789-09 e CNPJ 12.345.678/0001-90", "123.456.789-09", "document"),
             ("ligue 11 98765-4321", "98765-4321", "long_number"),
             ("conta 0012345678", "0012345678", "long_number"),
-            ("cartão 4111 1111 1111 1111", "4111", "long_number"),
+            ("cartão 4111 1111 1111 1111", "4111", "document"),  # issuer prefix and Luhn: a card
             (r"arquivo: C:\Users\usuario.ficticio\Desktop\x.md", "usuario.ficticio", "user_path"),
             ("/home/usuario-ficticio/projeto", "usuario-ficticio", "user_path"),
             # 7a feedback on 1b (M1, item 5)
@@ -424,7 +424,7 @@ class Bilingual(unittest.TestCase):
     def test_the_markers_and_types_in_english(self):
         self.assertEqual(mask.TYPES, ("credential", "long_id", "email", "user", "user_path", "document",
                                       "long_number", "name"))
-        self.assertEqual(mask.VERSION, "8")
+        self.assertEqual(mask.VERSION, "9")
         m = mask.Mask()
         out = m.text("Falei com a Fernanda Rocha; senha: Fict1cia#2026; @carla.mendes; CPF 123.456.789-09; "
                      "conta 0012345678; commit 9dcd57c0a1b2c3d4e5f60718293a4b5c6d7e8f90; contato.ficticio@exemplo.invalid")
@@ -476,7 +476,7 @@ class Bilingual(unittest.TestCase):
             ("call me at (555) 123-4567", "123-4567", "long_number"),
             ("UK mobile 07700 900123", "900123", "long_number"),
             ("me liga no (11) 98765-4321", "98765-4321", "long_number"),
-            ("card 4111 1111 1111 1111", "4111", "long_number"),
+            ("card 4111 1111 1111 1111", "4111", "document"),  # an issuer prefix and a valid Luhn digit: a card
             ("IBAN GB29 NWBK 6016 1331 9268 19", "NWBK", "long_number"),
             ("o IBAN é PT50 0002 0123 1234 5678 9015 4", "0123", "long_number"),
             ("the server is at 10.0.0.5.", "10.0.0.5", "long_number"),
@@ -684,6 +684,226 @@ class KnownFalseNegatives(unittest.TestCase):
         without_proof = mask.mask_conversation(conversation("Compare o Fornecedor A com o B.", "Qual é melhor?"))
         self.assertIn("Fornecedor A", with_proof[1]["text"])
         self.assertNotIn("Fornecedor", without_proof[1]["text"])
+
+
+def _cnpj(twelve: str) -> str:
+    """A made-up CNPJ (also the alphanumeric one) with the right check digits, calculated here only for the test."""
+    v = [ord(c) - 48 for c in twelve]
+    for size in (12, 13):
+        weights = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2][-size:]
+        rest = sum(a * b for a, b in zip(v, weights)) % 11
+        v.append(0 if rest < 2 else 11 - rest)
+    return twelve + "".join(str(x) for x in v[12:])
+
+
+def _luhn(body: str) -> str:
+    """A made-up card number: `body` plus the Luhn digit, calculated here only for the test."""
+    for last in "0123456789":
+        total = 0
+        for i, c in enumerate(reversed(body + last)):
+            x = int(c) * (2 if i % 2 else 1)
+            total += x - 9 if x > 9 else x
+        if total % 10 == 0:
+            return body + last
+    raise AssertionError("unreachable")
+
+
+def _rg(eight: str) -> str:
+    """A made-up RG in the São Paulo form with its check digit (weights 2 to 9, mod 11, 10 is X), here only for the
+    test."""
+    rest = sum(int(c) * w for c, w in zip(eight, range(2, 10))) % 11
+    return f"{eight[:2]}.{eight[2:5]}.{eight[5:]}-{'X' if rest == 10 else rest}"
+
+
+def _first_rg(ending: str) -> str:
+    """The first made-up RG, counting from 23.456.000, whose check digit is `ending` (a digit or X)."""
+    for n in range(23456000, 23457000):
+        rg = _rg(str(n))
+        if rg.endswith("-" + ending):
+            return rg
+    raise AssertionError("unreachable")
+
+
+def _wrong_last(value: str) -> str:
+    return value[:-1] + str((int(value[-1]) + 1) % 10)
+
+
+class DocumentsCardsAndKeys(unittest.TestCase):
+    """The Brazilian documents with their check digits (CPF, CNPJ, also alphanumeric), the RG in its common forms, the
+    card checked by Luhn, the key formats and the connection strings, in Portuguese and in English. Precision first:
+    the common numbers of a work conversation never become a document or a credential. Made-up values only."""
+
+    CPF = _valid_cpf("390533447")
+    CNPJ = _cnpj("472915830001")
+    CNPJ_ALPHA = _cnpj("7KQ2M9R40001")
+    VISA = _luhn("411111111111111")
+    MASTER = _luhn("545454545454545")
+    AMEX = _luhn("37828224631000")
+    RG = _first_rg("7")
+    RG_X = _first_rg("X")
+
+    @staticmethod
+    def _cnpj_punctuated(c: str) -> str:
+        return f"{c[:2]}.{c[2:5]}.{c[5:8]}/{c[8:12]}-{c[12:]}"
+
+    def test_positives_in_portuguese_and_in_english(self):
+        cpf, cnpj, alpha = self.CPF, self.CNPJ, self.CNPJ_ALPHA
+        visa, master, amex = self.VISA, self.MASTER, self.AMEX
+        cases = (
+            # CPF with part of its punctuation
+            (f"o CPF é {cpf[:9]}-{cpf[9:]}", cpf[:9], "document"),
+            (f"taxpayer id {cpf[:9]}-{cpf[9:]} on file", cpf[:9], "document"),
+            # CNPJ: punctuated, bare, half punctuated, alphanumeric
+            (f"CNPJ {self._cnpj_punctuated(cnpj)}", cnpj[2:5], "document"),
+            (f"o CNPJ do fornecedor é {cnpj}", cnpj, "document"),
+            (f"the supplier's CNPJ is {cnpj[:8]}/{cnpj[8:12]}-{cnpj[12:]}", cnpj[:8], "document"),
+            (f"novo CNPJ {self._cnpj_punctuated(alpha)}", alpha[2:5], "document"),
+            # RG: labeled, unlabeled punctuated with the check digit, after the issuing state
+            ("RG 12.345.678-9 emitido em SP", "345.678", "document"),
+            ("carteira de identidade 23.456.789-X", "456.789", "document"),
+            ("identity card: identidade nº 7654321", "7654321", "document"),
+            (f"segue o documento {self.RG} da cliente", self.RG[3:10], "document"),
+            (f"her ID is {self.RG_X}", self.RG_X[3:10], "document"),
+            ("RG MG-12.345.678 issued in 2010", "345.678", "document"),
+            ("rg: sp 12.345.678", "345.678", "document"),
+            # card: together, with spaces, with hyphens, Amex 4-6-5, inside a sentence in both languages
+            (f"o cartão {visa} venceu", visa, "document"),
+            (f"card {master[:4]} {master[4:8]} {master[8:12]} {master[12:]} expires", master[4:8], "document"),
+            (f"número do cartão: {visa[:4]}-{visa[4:8]}-{visa[8:12]}-{visa[12:]}", visa[8:12], "document"),
+            (f"amex {amex[:4]} {amex[4:10]} {amex[10:]}", amex[4:10], "document"),
+            # keys and tokens
+            ("use hf_Ab3dEf6hIj9kLm2nOp5qRs8tUv", "Ab3dEf6", "credential"),
+            ("o token é glpat-11ABCDEFG0123456789xyz", "11ABCDEFG", "credential"),
+            ("npm_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8 vazou", "a1B2c3D4", "credential"),
+            ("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 in the config",
+             "wX4yZ7aB0", "credential"),
+            ("header ya29.a0AfB_byC1d2E3f4G5h6I7j8K9l0M.", "a0AfB_byC1", "credential"),
+            ("-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQOYBGXfict1c1o\n-----END PGP PRIVATE KEY BLOCK-----",
+             "lQOYBGXfict1c1o", "credential"),
+            ("colei a chave:\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUfict\n"
+             "AAAAEbm9uZQ\nE depois rodei o teste", "b3BlbnNzaC1rZXkt", "credential"),
+            ('{"private_key": "-----BEGIN PRIVATE KEY-----\\nMIIEvQIBADANBgkqhkiG9w0BAQEFfict\\nAAEC"}',
+             "MIIEvQIBADANBgkq", "credential"),
+            # connection strings and the password in the text
+            ("postgres://admin:p@ss2026@db.exemplo.invalid:5432/app", "p@ss2026", "credential"),
+            ("jdbc:mysql://db.exemplo.invalid/app?user=app&password=Fict1cia9", "Fict1cia9", "credential"),
+            ("Server=db;Database=app;Password=Xy7#pq9z;", "Xy7#pq9z", "credential"),
+            ("a string de conexão tem senha=Fict1cia#2026 no fim", "Fict1cia#2026", "credential"),
+            # e-mail and phone, Brazilian and international
+            ("escreve para joana.ficticia@exemplo.invalid", "joana.ficticia", "email"),
+            ("me liga no +55 (11) 98765-4321", "98765-4321", "long_number"),
+            ("WhatsApp +55 11 9 8765-4321", "8765-4321", "long_number"),
+            ("call +1 (415) 555-0132 tomorrow", "555-0132", "long_number"),
+            ("London office +44 20 7946 0958", "7946 0958", "long_number"),
+        )
+        for text, raw, kind in cases:
+            with self.subTest(kind=kind, text=text[:40]):
+                m = mask.Mask()
+                out = m.text(text)
+                self.assertNotIn(raw, out)
+                self.assertGreaterEqual(m.counts[kind], 1)
+
+    def test_the_end_of_a_cut_key_block_stays(self):
+        """The cut block goes up to the first line of ordinary text, which stays."""
+        out = mask.Mask().text("colei a chave:\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAfict\n"
+                               "E depois rodei o teste")
+        self.assertTrue(out.endswith("E depois rodei o teste"), out)
+
+    def test_wrong_check_digit_is_not_a_document(self):
+        """With a wrong check digit, the same shape is not a document: it goes as `[number]`, as before, when it has
+        8 digits or more."""
+        cpf, cnpj, visa = _wrong_last(self.CPF), _wrong_last(self.CNPJ), _wrong_last(self.VISA)
+        for text in (f"pedido {cpf[:9]}-{cpf[9:]}", f"pedido {cnpj}", f"pedido {cnpj[:8]}/{cnpj[8:12]}-{cnpj[12:]}",
+                     f"order {visa}", f"order {visa[:4]} {visa[4:8]} {visa[8:12]} {visa[12:]}",
+                     "order 0000000000000000", "pedido 4444444444444444", "pedido 11111111111111"):
+            with self.subTest(text):
+                m = mask.Mask()
+                out = m.text(text)
+                self.assertEqual(m.counts["document"], 0)
+                self.assertEqual(m.counts["long_number"], 1)
+                self.assertIn("[number]", out)
+
+    def test_luhn_without_an_issuer_prefix_is_not_a_card(self):
+        """A valid Luhn digit alone does not make a card: an id that starts with 1, 7, 8, 9 or 0 stays a number."""
+        for body in ("100000000000000", "712345678901234", "812345678901234", "912345678901234", "012345678901234"):
+            with self.subTest(body):
+                m = mask.Mask()
+                m.text(f"id {_luhn(body)}")
+                self.assertEqual(m.counts["document"], 0)
+
+    def test_alphanumeric_without_punctuation_is_not_a_cnpj(self):
+        """A product code of 14 letters and digits does not become a CNPJ, even with the right digits."""
+        m = mask.Mask()
+        m.text(f"o código {self.CNPJ_ALPHA} saiu do estoque")
+        self.assertEqual(m.counts["document"], 0)
+
+    def test_common_numbers_stay(self):
+        """Values, dates, times, order ids, quantities and versions: nothing is replaced, in both languages."""
+        for text in ("o total foi R$ 1.234.567,89 em 03/12/2026 às 14:30",
+                     "total revenue was $1,234,567.89 on 2026-12-03 at 9:45",
+                     "o pedido 1234567 chegou; NF 004512; lote 12.345",
+                     "order #7654321 shipped, 3 boxes of 12 units",
+                     "faltam 1.234.567 unidades",
+                     "o processo levou 45 minutos e 12 segundos",
+                     "release 2.10.4 and build 4521",
+                     "o ticket 98765 e o chamado 123456",
+                     "the ratio is 1.234-5 in the table",
+                     "matrícula 1234567 do funcionário",
+                     "RG da empresa: nenhum",
+                     "identidade visual 2026",
+                     "MG 1 a 0 no jogo",
+                     "SP-2026 é o código do projeto",
+                     "pin the version to 3.11",
+                     "o password manager da empresa é o padrão",
+                     "the token count was 4096",
+                     "Bearer token: see the vault",
+                     "jdbc:postgresql://db.exemplo.invalid:5432/app",
+                     "-----BEGIN CERTIFICATE----- is public",
+                     # a state code or an uppercase word before a quantity is not an RG
+                     "UP TO 1.000.000 USERS",
+                     "SET TO 2.500.000",
+                     "DF 1.000.000 de habitantes",
+                     "PI 3.141.592",
+                     # the 7-digit form with a check digit and no label stays, as before
+                     "ref 1.234.567-X",
+                     # the BEGIN line alone, in prose, is a public header
+                     "the line -----BEGIN PRIVATE KEY----- starts a key",
+                     "o arquivo começa com -----BEGIN PRIVATE KEY-----\ne termina com a linha END"):
+            with self.subTest(text):
+                m = mask.Mask()
+                out = m.text(text)
+                self.assertEqual(out, text)
+                self.assertEqual(sum(m.counts.values()), 0)
+
+    def test_long_numbers_that_are_not_documents_keep_their_kind(self):
+        """The number with 8 digits or more and no document shape, or that fails its check, stays `[number]`, as
+        before: an amount written with periods, a CEP, a phone (also +55, whose digits may pass the Luhn), an order id
+        with 16 digits, a state table, a dotted address, a timestamp, an invoice access key in groups of 4."""
+        for text in ("a meta é R$ 12.345.678,90", "a meta é 12.345.678 de reais", "versão 12.345.678 do pacote",
+                     "CEP 01310-100", "pedido 2026120300001234", "o ticket 12345678 foi fechado",
+                     "Estado | População\nSP 46.024.937\nMG 21.411.923\nRJ 17.463.349",
+                     "me liga no +5511980000005", "WhatsApp 5511980000005",
+                     "id 4000000000000002", "order 5000000000000009", "the number 4012888888881881",
+                     "o servidor é 192.168.100.41", "gerado em 20261203140900",
+                     "o total foi 1.234.567-8", "seção 12.345.678-9 do manual", "build 12.345.678-9-rc1",
+                     "chave de acesso 3520 1212 3456 7807 5500 1000 0012 3410 0001 2345"):
+            with self.subTest(text):
+                m = mask.Mask()
+                m.text(text)
+                self.assertEqual(m.counts["document"], 0)
+                self.assertEqual(m.counts["credential"], 0)
+                self.assertGreaterEqual(m.counts["long_number"], 1)
+
+    def test_a_card_inside_a_longer_number_does_not_cut_it(self):
+        """A run longer than a card in the same groups goes whole as `[number]`: no digit is left after the mark."""
+        for text, out in (("conta 4111 1111 1111 1111 22", "conta [number]"),
+                          ("cartão 4111 1111 1111 1111 1111", "cartão [number]")):
+            with self.subTest(text):
+                self.assertEqual(mask.Mask().text(text), out)
+
+    def test_the_cut_key_block_keeps_the_line_break(self):
+        out = mask.Mask().text("-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIIFHzBJBgkqhkiG9w0BBQ0wPDAbfict\nVamos ver")
+        self.assertEqual(out, "[credential]\nVamos ver")
 
 
 if __name__ == "__main__":
