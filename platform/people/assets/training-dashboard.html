@@ -6,131 +6,131 @@
 <title>Painel de capacitação</title>
 <style>
 :root {
-  --fundo: #ffffff; --superficie: #f5f6f8; --texto: #1d2129; --suave: #5b6270; --borda: #d9dce2;
-  --destaque: #2f5d8a; --pratica-0: #eef3f8; --pratica-1: #d5e3f0; --pratica-2: #adc8e2; --pratica-3: #7da7cf;
-  --pratica-4: #4f84b8; --sobre-forte: #ffffff;
+  --background: #ffffff; --surface: #f5f6f8; --text: #1d2129; --muted: #5b6270; --border: #d9dce2;
+  --accent: #2f5d8a; --practice-0: #eef3f8; --practice-1: #d5e3f0; --practice-2: #adc8e2; --practice-3: #7da7cf;
+  --practice-4: #4f84b8; --on-strong: #ffffff;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --fundo: #15181d; --superficie: #1e2229; --texto: #e6e8ec; --suave: #a3a9b5; --borda: #343a44;
-    --destaque: #8db8e0; --pratica-0: #1f2a36; --pratica-1: #243a52; --pratica-2: #2c4f72; --pratica-3: #3a6795;
-    --pratica-4: #4f84b8; --sobre-forte: #ffffff;
+    --background: #15181d; --surface: #1e2229; --text: #e6e8ec; --muted: #a3a9b5; --border: #343a44;
+    --accent: #8db8e0; --practice-0: #1f2a36; --practice-1: #243a52; --practice-2: #2c4f72; --practice-3: #3a6795;
+    --practice-4: #4f84b8; --on-strong: #ffffff;
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--fundo); color: var(--texto); font: 14px/1.45 system-ui, sans-serif; }
+body { margin: 0; background: var(--background); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
 header, main, footer { max-width: 1180px; margin: 0 auto; padding: 12px 16px; }
 header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
 h1 { font-size: 20px; margin: 0; }
 h2 { font-size: 15px; margin: 0 0 4px; }
-.sub { color: var(--suave); font-size: 12px; }
-.idioma button { border: 1px solid var(--borda); background: var(--superficie); color: var(--texto);
+.sub { color: var(--muted); font-size: 12px; }
+.language button { border: 1px solid var(--border); background: var(--surface); color: var(--text);
   padding: 2px 10px; cursor: pointer; font: inherit; }
-.idioma button[aria-pressed="true"] { background: var(--destaque); color: var(--sobre-forte); }
-.topo ol { margin: 0 0 8px; padding-left: 20px; font-size: 15px; }
-.faixa { border-left: 3px solid var(--destaque); background: var(--superficie); padding: 6px 10px;
-  color: var(--suave); font-size: 12px; margin: 6px 0; }
-.vistas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 14px; }
-section.vista { border: 1px solid var(--borda); border-radius: 6px; padding: 10px; overflow-x: auto; }
-.pergunta { color: var(--suave); margin: 0 0 6px; }
+.language button[aria-pressed="true"] { background: var(--accent); color: var(--on-strong); }
+.headlines ol { margin: 0 0 8px; padding-left: 20px; font-size: 15px; }
+.band { border-left: 3px solid var(--accent); background: var(--surface); padding: 6px 10px;
+  color: var(--muted); font-size: 12px; margin: 6px 0; }
+.views { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 14px; }
+section.view { border: 1px solid var(--border); border-radius: 6px; padding: 10px; overflow-x: auto; }
+.question { color: var(--muted); margin: 0 0 6px; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
-th, td { border-bottom: 1px solid var(--borda); padding: 4px 6px; text-align: left; vertical-align: top; }
-th { color: var(--suave); font-weight: 600; }
-tr.destaque th { color: var(--destaque); }
-td.i0 { background: var(--pratica-0); } td.i1 { background: var(--pratica-1); } td.i2 { background: var(--pratica-2); }
-td.i3 { background: var(--pratica-3); color: var(--sobre-forte); } td.i4 { background: var(--pratica-4); color: var(--sobre-forte); }
-ul.notas { margin: 6px 0 0; padding-left: 18px; color: var(--suave); font-size: 12px; }
-footer { color: var(--suave); font-size: 12px; }
+th, td { border-bottom: 1px solid var(--border); padding: 4px 6px; text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+tr.highlight th { color: var(--accent); }
+td.i0 { background: var(--practice-0); } td.i1 { background: var(--practice-1); } td.i2 { background: var(--practice-2); }
+td.i3 { background: var(--practice-3); color: var(--on-strong); } td.i4 { background: var(--practice-4); color: var(--on-strong); }
+ul.notes { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; }
+footer { color: var(--muted); font-size: 12px; }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1 id="titulo"></h1>
+    <h1 id="title"></h1>
     <div class="sub" id="sub"></div>
   </div>
-  <div class="idioma" role="group" aria-label="Idioma / Language">
-    <button type="button" data-idioma="pt">PT</button>
-    <button type="button" data-idioma="en">EN</button>
+  <div class="language" role="group" aria-label="Idioma / Language">
+    <button type="button" data-language="pt">PT</button>
+    <button type="button" data-language="en">EN</button>
   </div>
 </header>
 <main>
-  <div class="topo"><ol id="topo"></ol><div class="faixa" id="faixa"></div></div>
-  <div class="vistas" id="vistas"></div>
+  <div class="headlines"><ol id="headlines"></ol><div class="band" id="band"></div></div>
+  <div class="views" id="views"></div>
 </main>
-<footer id="rodape"></footer>
-<script type="application/json" id="bep-painel">{}</script>
+<footer id="footer"></footer>
+<script type="application/json" id="training-dashboard-data">{}</script>
 <script>
 (function () {
   "use strict";
-  var dados = JSON.parse(document.getElementById("bep-painel").textContent);
-  var idioma = "pt";
+  var data = JSON.parse(document.getElementById("training-dashboard-data").textContent);
+  var language = "pt";
 
-  function t(par) { return par ? (par[idioma] || par.pt || "") : ""; }
-  function el(tag, classe, texto) {
+  function t(pair) { return pair ? (pair[language] || pair.pt || "") : ""; }
+  function el(tag, className, text) {
     var e = document.createElement(tag);
-    if (classe) { e.className = classe; }
-    if (texto !== undefined) { e.textContent = texto; }
+    if (className) { e.className = className; }
+    if (text !== undefined) { e.textContent = text; }
     return e;
   }
-  function limpar(e) { while (e.firstChild) { e.removeChild(e.firstChild); } }
+  function clear(e) { while (e.firstChild) { e.removeChild(e.firstChild); } }
 
-  function vista(v) {
-    var s = el("section", "vista");
-    s.appendChild(el("h2", null, t(v.titulo)));
-    s.appendChild(el("p", "pergunta", t(v.pergunta)));
-    var tabela = el("table"), cab = el("tr");
-    cab.appendChild(el("th"));
-    v.colunas.forEach(function (c) { cab.appendChild(el("th", null, t(c))); });
-    var thead = el("thead"); thead.appendChild(cab); tabela.appendChild(thead);
+  function view(v) {
+    var s = el("section", "view");
+    s.appendChild(el("h2", null, t(v.title)));
+    s.appendChild(el("p", "question", t(v.question)));
+    var table = el("table"), head = el("tr");
+    head.appendChild(el("th"));
+    v.columns.forEach(function (c) { head.appendChild(el("th", null, t(c))); });
+    var thead = el("thead"); thead.appendChild(head); table.appendChild(thead);
     var tbody = el("tbody");
-    v.linhas.forEach(function (l) {
-      var tr = el("tr", l.destaque ? "destaque" : null);
-      tr.appendChild(el("th", null, t(l.rotulo)));
-      l.celulas.forEach(function (c) {
-        tr.appendChild(el("td", c.intensidade === null || c.intensidade === undefined ? null : "i" + c.intensidade,
-                          t(c.texto)));
+    v.rows.forEach(function (r) {
+      var tr = el("tr", r.highlight ? "highlight" : null);
+      tr.appendChild(el("th", null, t(r.label)));
+      r.cells.forEach(function (c) {
+        tr.appendChild(el("td", c.intensity === null || c.intensity === undefined ? null : "i" + c.intensity,
+                          t(c.text)));
       });
       tbody.appendChild(tr);
     });
-    tabela.appendChild(tbody);
-    s.appendChild(tabela);
-    if (v.notas.length) {
-      var ul = el("ul", "notas");
-      v.notas.forEach(function (n) { ul.appendChild(el("li", null, t(n))); });
+    table.appendChild(tbody);
+    s.appendChild(table);
+    if (v.notes.length) {
+      var ul = el("ul", "notes");
+      v.notes.forEach(function (n) { ul.appendChild(el("li", null, t(n))); });
       s.appendChild(ul);
     }
-    s.appendChild(el("div", "faixa", t(v.faixa)));
+    s.appendChild(el("div", "band", t(v.band)));
     return s;
   }
 
-  function montar() {
-    document.documentElement.lang = idioma;
-    document.title = t(dados.titulo);
-    document.getElementById("titulo").textContent =
-      t(dados.titulo) + (dados.empresa ? " · " + dados.empresa : "") + " · " + (dados.mes_ref || "").slice(0, 7);
+  function render() {
+    document.documentElement.lang = language;
+    document.title = t(data.title);
+    document.getElementById("title").textContent =
+      t(data.title) + (data.company ? " · " + data.company : "") + " · " + (data.month_ref || "").slice(0, 7);
     document.getElementById("sub").textContent =
-      (idioma === "pt" ? "Janela de 90 dias, de " : "90-day window, from ") + dados.janela_inicio +
-      (idioma === "pt" ? " a " : " to ") + dados.mes_ref +
-      (dados.versao_catalogo ? (idioma === "pt" ? " · catálogo " : " · catalogue ") + dados.versao_catalogo : "") +
-      (dados.atualizado_em ? (idioma === "pt" ? " · atualizado em " : " · updated on ") + dados.atualizado_em : "");
-    var topo = document.getElementById("topo");
-    limpar(topo);
-    dados.topo.forEach(function (f) { topo.appendChild(el("li", null, t(f))); });
-    document.getElementById("faixa").textContent = t(dados.faixa);
-    var vistas = document.getElementById("vistas");
-    limpar(vistas);
-    dados.vistas.forEach(function (v) { vistas.appendChild(vista(v)); });
-    document.getElementById("rodape").textContent = t(dados.rodape);
-    Array.prototype.forEach.call(document.querySelectorAll("[data-idioma]"), function (b) {
-      b.setAttribute("aria-pressed", String(b.getAttribute("data-idioma") === idioma));
+      (language === "pt" ? "Janela de " : "Window from ") + data.window_start +
+      (language === "pt" ? " a " : " to ") + data.month_ref +
+      (data.catalog_version ? (language === "pt" ? " · catálogo " : " · catalogue ") + data.catalog_version : "") +
+      (data.updated_at ? (language === "pt" ? " · atualizado em " : " · updated on ") + data.updated_at : "");
+    var headlines = document.getElementById("headlines");
+    clear(headlines);
+    data.headlines.forEach(function (h) { headlines.appendChild(el("li", null, t(h))); });
+    document.getElementById("band").textContent = t(data.band);
+    var views = document.getElementById("views");
+    clear(views);
+    data.views.forEach(function (v) { views.appendChild(view(v)); });
+    document.getElementById("footer").textContent = t(data.footer);
+    Array.prototype.forEach.call(document.querySelectorAll("[data-language]"), function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-language") === language));
     });
   }
 
-  Array.prototype.forEach.call(document.querySelectorAll("[data-idioma]"), function (b) {
-    b.addEventListener("click", function () { idioma = b.getAttribute("data-idioma"); montar(); });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-language]"), function (b) {
+    b.addEventListener("click", function () { language = b.getAttribute("data-language"); render(); });
   });
-  montar();
+  render();
 }());
 </script>
 </body>

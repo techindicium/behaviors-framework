@@ -173,8 +173,8 @@ class JudgeInTheJob(Base):
         c = model_judge.to_conversation_2(contract.read_jsonl(file), file.parent.name)
         self.assertEqual(contract.validate_conversation(c), [])
         self.assertTrue(c[0]["mask"]["applied"])
-        self.assertEqual((c[0]["person_id"], c[0]["source"]["type"], c[0]["context"]["bep"]),
-                         (file.parent.name, "telemetry", "unknown"))
+        self.assertEqual((c[0]["person_id"], c[0]["source"]["type"]), (file.parent.name, "telemetry"))
+        self.assertNotIn("context", c[0])
 
     def test_in_session_mode_the_judge_does_not_run(self):
         t = Transport()

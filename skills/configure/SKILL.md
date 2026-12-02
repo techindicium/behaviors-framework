@@ -48,13 +48,14 @@ Read `references/telemetry.md` before this step.
 
 The `model` section is the one the job reads:
 - `mode`: `session` (the default: the session of whoever operates reads the dossiers and writes the judgments) or `api` (the job calls the model through the company account, and the cost of each run goes to the cost table).
-- In `api`: `provider` (the name of an adapter `platform/people/adapters/model_<provider>.py`), `credential_variable` (the **name** of the credential's environment variable), and the optional `judges`, `judge_token_budget`, `discovery_token_budget` (the discovery cap for the whole load; when it runs out, the round continues in the next load) and the adapter's own (`model`, `endpoint`...). The `credential_variable` cannot be a name that already exists in the job's environment (the practice token's, the system's, the platform's): the job refuses before reading the secret store. The credential stays in the secret store, stored by the admin in a separate terminal; the configuration keeps only the key name, in `platform.model_key`.
+- In `api`: `provider` (the name of an adapter `platform/people/adapters/model_<provider>.py`), `credential_variable` (the **name** of the credential's environment variable), and the optional `judges`, `judge_token_budget`, `discovery_token_budget` (the discovery cap for the whole load; when it runs out, the round continues in the next load) and the adapter's own (`model`, `endpoint`...). The `credential_variable` cannot be a name that already exists in the job's environment (the system's, the platform's): the job refuses before reading the secret store. The credential stays in the secret store, stored by the admin in a separate terminal; the configuration keeps only the key name, in `platform.model_key`.
 
 ### 5. The roster of who is in scope
 
 - `roster.origin`: where the list comes from (a file outside git, or the company's people system, through an adapter). Each person has `identity`, `other_identities` (their other accounts), `team_id`, `since` (optional, the start of observation) and `erase` (the date of the deletion request, or null).
 - `roster.file`: the path, outside git, of the copy of the list on the machine of whoever configures. The real verification picks the person from there; you never read or show its content.
-- `roster.min_group_size`: the smallest group for which the company sees a number, currently fixed at 5 (the `aggregates.K`, which the job applies). Any other value is an error: a smaller one never applies, and a larger one does not reach the job yet (`TO_CONFIRM`, phase 8). Do not promise employees a minimum above 5.
+- `roster.min_group_size`: the smallest group for which the company sees a number, in the company tables and in the cost table. An integer, 3 by default (`aggregates.K`); the Installation may raise it, never lower it, and the job applies the value it receives.
+- `aggregate_window_days` (optional, at the top of the configuration): the window of each month in the company tables, in days, ending on the month's last day. An integer from 1 up, 90 by default.
 
 ### 6. The mask and the individual texts
 
@@ -75,7 +76,7 @@ python -I skills/configure/scripts/verify.py for-job --config installation/local
 Before that, fill in `job.files`: the paths, in the place the job reads and outside git, of the `roster` and the `telemetry` (with collection on) and of the `model` (in `api` mode); null for what is not used.
 
 The output brings:
-- `variables`: the deployment's, fixed in it. They are the schema (with the top level, when the name is `<top level>.<schema>`), the secret store scope and the salt and model keys (`platform.secret_store`, `platform.salt_key` and `platform.model_key`), the paths of the files in the volume (the terms, the roster, the telemetry, the local list and the model), the individual texts, the language and the schedule. Empty leaves the piece out;
+- `variables`: the deployment's, fixed in it. They are the schema (with the top level, when the name is `<top level>.<schema>`), the secret store scope and the salt and model keys (`platform.secret_store`, `platform.salt_key` and `platform.model_key`), the paths of the files in the volume (the terms, the roster, the telemetry, the local list and the model), the individual texts, the language, the minimum group, the aggregate window and the schedule. Empty leaves the piece out;
 - `parameters`: the same values, as the job's entry point receives them;
 - `pause_status`: the job's schedule state;
 - `terms_file`, `telemetry_file` and `model_file`: the `path` and the `content` the admin stores in the place the job reads, outside git (the generic mapping already goes inside the telemetry). None carries a secret;

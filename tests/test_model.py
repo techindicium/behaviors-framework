@@ -83,7 +83,7 @@ class Call(Base):
 
         with self.assertRaises(model.ModelFailed) as e:
             model.Model(Leaks()).call(SYSTEM, "texto-do-dossie")
-        self.assertEqual(str(e.exception), "a chamada ao modelo falhou (RuntimeError)")
+        self.assertEqual(str(e.exception), "the model call failed (RuntimeError)")
         self.assertIsNone(e.exception.__cause__)
         self.assertTrue(e.exception.__suppress_context__)
 
@@ -216,7 +216,7 @@ class ServiceAdapter(Base):
         self.assertEqual(r["model"], "outro-modelo")
 
     def test_errors_with_fixed_text(self):
-        cases = ((Http(status=401, body=CREDENTIAL.encode()), "a chamada ao modelo falhou (ServiceError)"),
+        cases = ((Http(status=401, body=CREDENTIAL.encode()), "the model call failed (ServiceError)"),
                  (Http(body=answer({"input_tokens": 1, "output_tokens": 1}, stop="refusal")), None),
                  (Http(body=answer({"input_tokens": 1, "output_tokens": 1}, stop="max_tokens")), None),
                  (Http(body=b"nao-e-json " + CREDENTIAL.encode()), None))
@@ -229,7 +229,7 @@ class ServiceAdapter(Base):
         with self.assertRaises(model_anthropic.ServiceError) as e:
             model_anthropic.Adapter({}, send_http=Http(status=500, body=b"corpo-secreto")).send(
                 CREDENTIAL, SYSTEM, "x")
-        self.assertEqual(str(e.exception), "o serviço respondeu HTTP 500")
+        self.assertEqual(str(e.exception), "the service answered HTTP 500")
 
     def test_without_system_the_body_has_no_empty_block(self):
         """The discovery calls without a system prompt (the instruction goes in the request): the service refuses the
@@ -316,10 +316,10 @@ class DataPlatformAdapter(Base):
         for http in cases:
             with self.subTest(http.status), self.assertRaises(model.ModelFailed) as e:
                 model.Model(self.adapter(http)).call(SYSTEM, "x")
-            self.assertEqual(str(e.exception), "a chamada ao modelo falhou (ServiceError)")
+            self.assertEqual(str(e.exception), "the model call failed (ServiceError)")
         with self.assertRaises(model_databricks.ServiceError) as e:
             self.adapter(Http(status=401, body=CREDENTIAL.encode())).send(CREDENTIAL, SYSTEM, "x")
-        self.assertEqual(str(e.exception), "o serviço respondeu HTTP 401")
+        self.assertEqual(str(e.exception), "the service answered HTTP 401")
 
     def test_configuration(self):
         from adapters import model_databricks

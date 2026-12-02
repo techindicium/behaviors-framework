@@ -1,45 +1,49 @@
-"""The company aggregates (M26, front 3c; `painel-empresa.md` §2 and §6.1): the four tables the panel reads, without
-a person, **with the groups already merged and the cells suppressed** (suppression happens on write, never on screen).
+"""The company aggregates (M26, front 3c; `painel-empresa.md` §2 and §6.1): the tables the panel reads, without a
+person, **with the groups already merged and the cells suppressed** (suppression happens on write, never on screen).
 
 In goes what the individual tables have (`person`, `judged_conversation`, `person_behavior_observation`), as lists
-of dictionaries, and the catalog (`catalog.load`). Out comes `{company_behavior_practice, company_level,
-company_coverage, company_training_focus}`, in the columns of `people_tables.TABLES`. The job writes them (3b wires
-it).
+of dictionaries, and the catalog (`catalog.load`). Out comes `{company_behavior_practice, company_coverage}`, in the
+columns of `people_tables.TABLES`. The job writes them, for every month that has a judged conversation.
 
-The rules (the numbers are starting points, TO_CONFIRM, panel §8):
-- **the window:** 90 days ending on `month`, the last day of the month (`fim - 90 dias <= day <= fim`, like the level);
-- **the main measure, per person** (§2.1): the triggers are the confirmed, non-guided occurrences, `practiced`
-  or `missed`; a person is eligible with 3 or more triggers and practices with `practiced` in 2/3 or more of them. In
-  the dimension, only its `measured` behaviors are summed; with none, the cell comes out `calibrating`;
-- **the groups (R1, R2):** a team appears on its own with 5 or more people (from `person`, which only has those in the
-  roster); the smaller ones and people without a team go to `other_teams`; if it ends up with 1 to 4, the smallest
-  visible team joins it (on a tie, the first by name), until it exceeds 4 or no visible team is left;
-- **the cell (R3):** with fewer than 5 eligible, `suppressed` (`fewer_than_k_people`), with no number; a behavior in
-  calibration, `suppressed` (`calibrating`), with no number;
+The rules:
+- **the window:** `window_days` (the Installation's `aggregate_window_days`, 90 by default) ending on `month`, the last
+  day of the month (`end - window_days <= day <= end`);
+- **the fold, per conversation and behavior:** a conversation's occurrences of one behavior become one verdict: with
+  some `missed`, `missed`; otherwise, with some `practiced`, `practiced`; otherwise `na`, in the first category that
+  applies, in this order: no situation (`no_trigger`, `out_of_scope`), not judgeable (`not_judgeable`, `gap`), judge
+  unsure (`disagreement`). So `practiced + missed + the three na = conversations_judged`. In a behavior item each
+  folded verdict is one conversation; in a dimension item, one conversation × behavior pair of its `measured`
+  behaviors (with none, the cell comes out `calibrating`);
+- **the per-conversation rates:** `practice_rate` = practiced / (practiced + missed); `situation_rate` = with the
+  situation (practiced + missed) / judged;
+- **the per-person rate:** a person is eligible with the item's situation in 3 or more conversations and practices
+  with `practiced` in 2/3 or more of them; `people_practice_rate` = practicing / eligible. In a dimension, a
+  conversation counts once: `missed` when some behavior of the dimension was missed in it, otherwise `practiced`;
+- **the groups (R1, R2):** a team appears on its own with `k` or more people (from `person`, which only has those in
+  the roster); the smaller ones and people without a team go to `other_teams`; if it ends up with 1 to `k - 1`, the
+  smallest visible team joins it (on a tie, the first by name), until it reaches `k` or no visible team is left;
+- **the row (R3):** with fewer than `k` people observed in the item, `suppressed` (`fewer_than_k_people`), with no
+  number; a behavior in calibration, `suppressed` (`calibrating`), with no number. With fewer than `k` eligible, the
+  per-person columns are null and `people_rate_suppressed` is true;
 - **complementary suppression (S1 of 7a):** the company is the sum of the groups, so a team's hidden cell would come
-  out by difference. In each practice item, in each level band, in the movement (with 10 reassessed) and in coverage,
-  if a team is hidden, the smallest visible ones go along (`complementary`) until the hidden ones add up to 5 people
-  and are at least two; with no visible one, the company's goes. Among the company's bands, the same applies (its
-  total is in view). The exact columns (`capped_triggers`, `capped_practiced`, `guided`) disappear with the cell;
+  out by difference. In each practice item (the row, and apart the per-person columns) and in coverage, if a team is
+  hidden, the smallest visible ones go along (`complementary`) until the hidden ones add up to `k` people and are at
+  least two; with no visible one, the company's goes; if only the company's is hidden, the smallest team goes along.
+  The per-conversation counts of a dimension are also the sum of those of its measured behaviors, so in each group
+  the same rule runs between a dimension and its behaviors (with `k` distinct people among the hidden ones), and
+  both rules repeat until no new cell is hidden;
 - **the published reason (S1-d):** `fewer_than_k_people` and `complementary` are internal; in the table, both come out
   as `protection`, so the reason does not give the cell a ceiling. Calibration keeps its own reason;
-- **the per-conversation rate (R4):** each person's 10 most recent triggers in the item (by day, conversation,
-  behavior and `n`); with fewer than 20 conversations among them, the two columns stay null;
-- **the people counts (R5)** are text: `<5`, `5-9`, `10-19`, or the number from 20 on. The rates are integers, in
+- **the people counts (R5)** are text: `<k`, `k-9`, `10-19`, or the number from 20 on. The rates are integers, in
   percentage points (the neutral types have no decimal; panel §8, item 7);
-- **the level (V4, R6, R7):** the bands `1`, `2_or_more` and `no_evidence`, by `observed_level.value_for_promotion`
-  at `month` (only the `complete` sample gives a numeric band); a band with fewer than 5 people comes out suppressed;
-  the movement counts who went from `1` to `2_or_more` since the `month` 3 months earlier, and stays null with fewer
-  than 10 reassessed (with a numeric band on both dates);
 - **coverage (V1):** `people_in_roster` only in the `company` slice; conversations become ratios (judged and
-  unreliable over received), never a count, which is vanity (§5); the guided ones too, over the occurrences;
-- **the fronts (V6):** from a configuration file (`frentes/1`), without a person. A field outside the list
-  rejects the whole front.
+  unreliable over received).
+
+`k` is `K` (3) by default; an Installation may raise it (`min_group_size`), never lower it.
 
 Standard library only. Does not depend on the clock: `month` and `written_at` come from the caller.
 
-The column names are in English (product decision, 2026-11-25), and so are the values (`company`, `other_teams`, the
-bands, the reasons), since the translation.
+The column names are in English, and so are the values (`company`, `other_teams`, the reasons).
 """
 
 from __future__ import annotations
@@ -49,67 +53,86 @@ import re
 from datetime import date, timedelta
 
 import contract
-import observed_level
 from people_tables import TABLES
 
-K = 5
+K = 3
 MIN_TRIGGERS = 3
-CAP = 10
-RATE_MIN_CONVERSATIONS = 20
-MIN_REASSESSED = 10
-WINDOW_DAYS = observed_level.WINDOW_DAYS
+WINDOW_DAYS = 90
 TREND_MONTHS = 3
+MEASURED = "measured"  # the catalog status that counts (`catalog.MEASURED`)
 COMPANY = "company"
 OTHER_TEAMS = "other_teams"
 TEAM = "team"
 GROUP_TYPES = (COMPANY, TEAM)
 BEHAVIOR, DIMENSION = "behavior", "dimension"
 ITEM_TYPES = (BEHAVIOR, DIMENSION)
-ONE, TWO_OR_MORE, NO_EVIDENCE = "1", "2_or_more", "no_evidence"
-LEVEL_BANDS = (ONE, TWO_OR_MORE, NO_EVIDENCE)
 # S1-d of 7a: the published reason is a single one for the two protecting suppressions. Publishing `fewer_than_k_people`
-# gave the cell a ceiling of 4, and two such cells, in a sum with a remainder of 8, came out exact. The internal ones
-# stay in here only.
+# gave the cell a ceiling, and two such cells, in a sum with a small remainder, came out exact. The internal ones stay
+# in here only.
 SUPPRESSION_REASONS = ("protection", "calibrating")
 FEWER_THAN_K, COMPLEMENTARY = "fewer_than_k_people", "complementary"
 INTERNAL_REASONS = (FEWER_THAN_K, COMPLEMENTARY)
 PROTECTION, CALIBRATING = SUPPRESSION_REASONS
 MIXED = "mixed"  # the window has conversations judged with more than one catalog version: not comparable with another
-
-FOCUS_SCHEMA = "frentes/1"
-FOCUS_TYPES = ("workshop", "track", "champions", "challenge", "protected_time", "access")
-FOCUS_TARGETS = (DIMENSION, BEHAVIOR, "none")
-FOCUS_STATUSES = ("planned", "in_progress", "done", "cancelled")
-FOCUS_FIELDS = ("frente_id", "tipo", "alvo_tipo", "alvo", "times", "inicio", "fim", "situacao")
-_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+# the folded verdict of a conversation × behavior pair, and the `na` categories in priority order
+PRACTICED, MISSED = "practiced", "missed"
+NA_NO_SITUATION, NA_NOT_JUDGEABLE, NA_JUDGE_UNSURE = "na_no_situation", "na_not_judgeable", "na_judge_unsure"
+NA_CATEGORIES = (NA_NO_SITUATION, NA_NOT_JUDGEABLE, NA_JUDGE_UNSURE)
+NA_CATEGORY = {"no_trigger": NA_NO_SITUATION, "out_of_scope": NA_NO_SITUATION, "not_judgeable": NA_NOT_JUDGEABLE,
+               "gap": NA_NOT_JUDGEABLE, "disagreement": NA_JUDGE_UNSURE}
+# the numbers of a practice row, null when the row is suppressed
+COUNT_COLUMNS = ("conversations_judged", "conversations_with_situation", "conversations_practiced",
+                 "conversations_missed", "practice_rate", "situation_rate") + NA_CATEGORIES
+PEOPLE_COLUMNS = ("eligible_people", "practicing_people", "people_practice_rate")
 _MONTH = re.compile(r"(\d{4})-(\d{2})(?:-(\d{2}))?")
 
 
+def check_k(k) -> int:
+    """The minimum group: an integer, `K` or more (an Installation may raise it, never lower it)."""
+    if isinstance(k, bool) or not isinstance(k, int) or k < K:
+        raise ValueError(f"min_group_size: an integer from {K} up")
+    return k
+
+
+def check_window(days) -> int:
+    """The aggregate window in days: an integer from 1 up."""
+    if isinstance(days, bool) or not isinstance(days, int) or days < 1:
+        raise ValueError("aggregate_window_days: an integer from 1 up")
+    return days
+
+
 def month_end(month) -> date:
-    """The last day of the month of `AAAA-MM` or of `AAAA-MM-DD` (which must be the last day). Otherwise,
+    """The last day of the month of `YYYY-MM` or of `YYYY-MM-DD` (which must be the last day). Otherwise,
     ValueError."""
     m = _MONTH.fullmatch(str(month))
     if not m or not 1 <= int(m.group(2)) <= 12:
-        raise ValueError("mes_ref deve ser AAAA-MM ou o último dia do mês")
+        raise ValueError("the month must be YYYY-MM or the last day of the month")
     a, mo = int(m.group(1)), int(m.group(2))
     end = date(a, mo, calendar.monthrange(a, mo)[1])
     if m.group(3) and int(m.group(3)) != end.day:
-        raise ValueError("mes_ref deve ser AAAA-MM ou o último dia do mês")
+        raise ValueError("the month must be YYYY-MM or the last day of the month")
     return end
 
 
 def months_before(end: date, n: int) -> date:
-    """The last day of the month `n` months before that of `fim`."""
+    """The last day of the month `n` months before that of `end`."""
     total = end.year * 12 + end.month - 1 - n
     a, m = divmod(total, 12)
     return date(a, m + 1, calendar.monthrange(a, m + 1)[1])
 
 
-def band(n: int) -> str:
-    """R5: the people count as text; below 20, only the band."""
+def months_with_conversations(conversations) -> list[str]:
+    """The last day (`YYYY-MM-DD`) of each month that has a judged conversation, in order, without repeats."""
+    return sorted({month_end(str(c["day"])[:7]).isoformat() for c in conversations if c.get("day")})
+
+
+def band(n: int, k: int = K) -> str:
+    """R5: the people count as text; below 20, only the band (`<k`, `k-9`, `10-19`)."""
+    if n < k:
+        return f"<{k}"
     if n >= 20:
         return str(n)
-    return "10-19" if n >= 10 else "5-9" if n >= K else "<5"
+    return f"{max(k, 10)}-19" if n >= 10 else f"{k}-9"
 
 
 def points(num: int, den: int) -> int | None:
@@ -121,14 +144,14 @@ def _day(v) -> date:
     return date.fromisoformat(str(v)[:10])
 
 
-def groups(people: list[dict]) -> dict[str, str]:
-    """{person_id: grupo} by rules R1 and R2. The group is the `team_id` of the visible team, or `other_teams`."""
+def groups(people: list[dict], k: int = K) -> dict[str, str]:
+    """{person_id: group} by rules R1 and R2. The group is the `team_id` of the visible team, or `other_teams`."""
     by_team: dict = {}
     for p in people:
         by_team.setdefault(p.get("team_id"), []).append(p["person_id"])
-    visible = {t: ids for t, ids in by_team.items() if t not in (None, OTHER_TEAMS) and len(ids) >= K}
+    visible = {t: ids for t, ids in by_team.items() if t not in (None, OTHER_TEAMS) and len(ids) >= k}
     others = [i for t, ids in by_team.items() if t not in visible for i in ids]
-    while 0 < len(others) < K and visible:
+    while 0 < len(others) < k and visible:
         smallest = min(visible, key=lambda t: (len(visible[t]), t))
         others += visible.pop(smallest)
     g = {i: t for t, ids in visible.items() for i in ids}
@@ -142,7 +165,7 @@ def _group_order(names) -> list[str]:
 
 
 def _group_slices(g: dict[str, str]) -> list[tuple[str, str, list[str]]]:
-    """[(recorte, grupo, pessoas)]: the whole company and each group of the `team` slice."""
+    """[(slice, group, people)]: the whole company and each group of the `team` slice."""
     out = [(COMPANY, COMPANY, sorted(g))]
     for name in _group_order(g.values()):
         out.append((TEAM, name, sorted(p for p, x in g.items() if x == name)))
@@ -165,19 +188,18 @@ def window_version(conversations, catalog, start: date, end: date) -> str | None
 
 def _complement(teams: list[dict], company: dict | None, weight, hidden, hide, minimum: int = K,
                   partner=lambda l: True, order=lambda l: l["group_code"], people=None) -> None:
-    """S1 of 7a in 3c: complementary suppression within an item (or a band). The `company` slice is the sum of the
-    groups, so a group's hidden cell would come out by difference. If there is a hidden cell among the teams, the
-    visible ones with the smallest `weight` are hidden too (on a tie, the first by group name) until the hidden ones add
-    up to `minimum` or more and are at least two; with no visible one to hide along, the `company` one is hidden.
+    """S1 of 7a in 3c: complementary suppression within an item. The `company` slice is the sum of the groups, so a
+    group's hidden cell would come out by difference. If there is a hidden cell among the teams, the visible ones with
+    the smallest `weight` are hidden too (on a tie, the first by group name) until the hidden ones add up to `minimum`
+    or more and are at least two; with no visible one to hide along, the `company` one is hidden.
     `weight(l)` is the count of people behind the cell; `hidden(l)` says whether it is hidden; `hide(l)` hides it
-    with the reason `complementary`; `parceiro(l)` says whether the visible one can be hidden along (in the level, a
-    band with zero people never is: it stays in view and protects nothing). `ordem(l)` breaks ties (the group name;
-    another table without a person that reuses the rule passes its own key).
+    with the reason `complementary`; `partner(l)` says whether the visible one can be hidden along. `order(l)` breaks
+    ties (the group name; another table without a person that reuses the rule passes its own key).
 
-    Phase 7 fix: the hidden set must have `minimo` **distinct** people. Here, the groups of a slice are disjoint (each
-    person is in only one group, and in only one band), and the sum of the weights already counts distinct people.
-    Whoever reuses the rule with cells that share people (the forms and months of the shadow behaviors) passes
-    `pessoas(l)`, the set of the cell's people, and the count becomes that of the union."""
+    The hidden set must have `minimum` **distinct** people. Here, the groups of a slice are disjoint (each person is in
+    only one group), and the sum of the weights already counts distinct people. Whoever reuses the rule with cells that
+    share people (the forms and months of the new behaviors) passes `people(l)`, the set of the cell's people, and the
+    count becomes that of the union."""
     hidden_cells = [l for l in teams if hidden(l)]
     if not hidden_cells:
         return
@@ -198,294 +220,201 @@ def _complement(teams: list[dict], company: dict | None, weight, hidden, hide, m
         hidden_cells.append(l)
 
 
-def _practice(slices, observations, catalog, start, end, base) -> list[dict]:
-    triggers: dict = {}  # (pessoa, behavior) → [(dia, conversa, behavior, n, praticou)]
-    guided_counts: dict = {}  # (pessoa, behavior) → how many
+def fold(verdicts) -> str:
+    """The folded verdict of one conversation × behavior pair, from its occurrences `[(verdict, na_reason)]`: `missed`
+    beats `practiced`, which beats `na`; among the `na`, no situation beats not judgeable, which beats judge unsure. An
+    `na` without a known reason counts as not judgeable."""
+    verdicts = list(verdicts)
+    if any(v == MISSED for v, _ in verdicts):
+        return MISSED
+    if any(v == PRACTICED for v, _ in verdicts):
+        return PRACTICED
+    categories = {NA_CATEGORY.get(r, NA_NOT_JUDGEABLE) for _, r in verdicts}
+    return next(c for c in NA_CATEGORIES if c in categories)
+
+
+def _folded(observations, start, end) -> dict:
+    """{(person, behavior): {conversation: folded verdict}} of the occurrences in the window."""
+    pairs: dict = {}
     for o in observations:
-        if not _in_window(o["day"], start, end):
-            continue
-        key = (o["person_id"], o["behavior"])
-        if o.get("guided"):
-            guided_counts[key] = guided_counts.get(key, 0) + 1
-        elif o["verdict"] in ("practiced", "missed"):
-            triggers.setdefault(key, []).append((str(o["day"])[:10], o["conversation_id"], o["behavior"], int(o["n"]),
-                                              o["verdict"] == "practiced"))
-    items = [(BEHAVIOR, c["name"], [c["name"]] if c["status"] == observed_level.MEASURED else [], c["status"],
-              [c["name"]])
-             for c in catalog]
+        if _in_window(o["day"], start, end):
+            pairs.setdefault((o["person_id"], o["behavior"], o["conversation_id"]), []).append(
+                (o["verdict"], o.get("na_reason")))
+    out: dict = {}
+    for (p, b, conversation), verdicts in sorted(pairs.items()):
+        out.setdefault((p, b), {})[conversation] = fold(verdicts)
+    return out
+
+
+def _with_situation(by_behavior) -> list[str]:
+    """One verdict per conversation with the item's situation, from `[{conversation: folded verdict}]` of the item's
+    behaviors: `missed` when some behavior was missed in it, otherwise `practiced`. In a dimension, a conversation with
+    the situation of several of its behaviors counts once."""
+    out: dict = {}
+    for verdicts in by_behavior:
+        for conversation, v in verdicts.items():
+            if v in (PRACTICED, MISSED):
+                out[conversation] = MISSED if MISSED in (v, out.get(conversation)) else PRACTICED
+    return [out[c] for c in sorted(out)]
+
+
+def _protect_line(details: list[dict], total: dict | None, weight, hidden, hide, k: int, people=None) -> None:
+    """A line of cells whose `total` is the sum of the `details` (the company and its groups; a dimension and its
+    behaviors in one group). No hidden cell may come out by difference: `_complement` when a detail is hidden; when
+    only the total is, the smallest visible detail goes along, or the total would be their sum."""
+    if total is not None and hidden(total) and not any(hidden(l) for l in details):
+        visible = sorted(details, key=lambda l: (weight(l), l["group_code"], l["item"]))
+        if visible:
+            hide(visible[0])
+        return
+    _complement(details, total, weight, hidden, hide, minimum=k, people=people,
+                order=lambda l: (l["group_code"], l["item"]))
+
+
+def _practice(slices, observations, catalog, start, end, base, k) -> list[dict]:
+    folded = _folded(observations, start, end)
+    items = [(BEHAVIOR, c["name"], [c["name"]] if c["status"] == MEASURED else [], c["status"]) for c in catalog]
     for d in contract.DIMENSIONS:
-        of_dimension = [c["name"] for c in catalog if c["dimension"] == d]
-        measured = [c["name"] for c in catalog if c["dimension"] == d and c["status"] == observed_level.MEASURED]
-        items.append((DIMENSION, d, measured, observed_level.MEASURED if measured else CALIBRATING,
-                      of_dimension))
+        measured = [c["name"] for c in catalog if c["dimension"] == d and c["status"] == MEASURED]
+        items.append((DIMENSION, d, measured, MEASURED if measured else CALIBRATING))
     rows = []
     for group_type, group, people in slices:
-        for item_type, item, measured, status, all_names in items:
+        for item_type, item, measured, status in items:
             row = {**base, "group_type": group_type, "group_code": group, "item_type": item_type, "item": item,
-                     "measurement_status": status, "eligible_people": None, "practicing_people": None,
-                     "practice_rate": None, "capped_triggers": None, "capped_practiced": None, "guided": None,
-                     "suppressed": True, "suppression_reason": None}
+                     "measurement_status": status, "people_observed": None,
+                     **{c: None for c in COUNT_COLUMNS + PEOPLE_COLUMNS}, "people_rate_suppressed": True,
+                     "suppressed": True, "suppression_reason": None, "_weight": 0, "_eligible": 0,
+                     "_people": set()}
             if not measured:
                 row["suppression_reason"] = CALIBRATING
                 rows.append(row)
                 continue
-            eligible = practicing = gt = pt = 0
-            conversations = set()
+            counts = dict.fromkeys((PRACTICED, MISSED) + NA_CATEGORIES, 0)
+            observed = eligible = practicing = 0
             for p in people:
-                ls = sorted(x for b in measured for x in triggers.get((p, b), ()))
-                if len(ls) >= MIN_TRIGGERS:
+                by_behavior = [folded.get((p, b), {}) for b in measured]
+                verdicts = [v for of_behavior in by_behavior for v in of_behavior.values()]
+                if not verdicts:
+                    continue
+                observed += 1
+                row["_people"].add(p)
+                for v in verdicts:
+                    counts[v] += 1
+                with_situation = _with_situation(by_behavior)
+                if len(with_situation) >= MIN_TRIGGERS:
                     eligible += 1
-                    practicing += 3 * sum(1 for x in ls if x[4]) >= 2 * len(ls)
-                latest = ls[-CAP:]
-                gt += len(latest)
-                pt += sum(1 for x in latest if x[4])
-                conversations.update(x[1] for x in latest)
-            row["_peso"] = eligible
-            if eligible < K:
+                    practicing += 3 * with_situation.count(PRACTICED) >= 2 * len(with_situation)
+            row.update(_weight=observed, _eligible=eligible)
+            if observed < k:
                 row["suppression_reason"] = FEWER_THAN_K
                 rows.append(row)
                 continue
-            row.update(suppressed=False, eligible_people=band(eligible), practicing_people=band(practicing),
-                         practice_rate=points(practicing, eligible),
-                         guided=sum(guided_counts.get((p, b), 0) for p in people for b in all_names))
-            if len(conversations) >= RATE_MIN_CONVERSATIONS:
-                row.update(capped_triggers=gt, capped_practiced=pt)
+            judged = sum(counts.values())
+            situation = counts[PRACTICED] + counts[MISSED]
+            row.update(suppressed=False, people_observed=band(observed, k), conversations_judged=judged,
+                       conversations_with_situation=situation, conversations_practiced=counts[PRACTICED],
+                       conversations_missed=counts[MISSED], practice_rate=points(counts[PRACTICED], situation),
+                       situation_rate=points(situation, judged), **{c: counts[c] for c in NA_CATEGORIES})
+            if eligible >= k:
+                row.update(people_rate_suppressed=False, eligible_people=band(eligible, k),
+                           practicing_people=band(practicing, k), people_practice_rate=points(practicing, eligible))
             rows.append(row)
 
-    def hide(l: dict) -> None:
-        l.update(suppressed=True, suppression_reason=COMPLEMENTARY, eligible_people=None, practicing_people=None,
-                 practice_rate=None, capped_triggers=None, capped_practiced=None, guided=None)
+    def hide_row(l: dict) -> None:
+        l.update(suppressed=True, suppression_reason=COMPLEMENTARY, people_observed=None,
+                 **{c: None for c in COUNT_COLUMNS + PEOPLE_COLUMNS}, people_rate_suppressed=True)
 
-    for item_type, item, measured, _, _ in items:
-        if not measured:
-            continue
-        of_item = [l for l in rows if (l["item_type"], l["item"]) == (item_type, item)]
-        _complement([l for l in of_item if l["group_type"] != COMPANY],
-                      next((l for l in of_item if l["group_type"] == COMPANY), None),
-                      lambda l: l["_peso"], lambda l: l["suppressed"], hide)
-    return rows
+    def hide_people(l: dict) -> None:
+        l.update(people_rate_suppressed=True, **{c: None for c in PEOPLE_COLUMNS})
+
+    # the counts add up two ways: the company is the sum of its groups, and in each group a dimension is the sum of its
+    # measured behaviors. Each line is protected, and again, until no new cell is hidden (hiding in one line can leave
+    # a single hidden cell in the other)
+    cell = {(l["group_code"], l["item_type"], l["item"]): l for l in rows}
+    measured_items = [(item_type, item, measured) for item_type, item, measured, _ in items if measured]
+    while True:
+        before = sum(l["suppressed"] for l in rows) + sum(l["people_rate_suppressed"] for l in rows)
+        for item_type, item, _ in measured_items:
+            of_item = [l for l in rows if (l["item_type"], l["item"]) == (item_type, item)]
+            teams = [l for l in of_item if l["group_type"] != COMPANY]
+            company = next((l for l in of_item if l["group_type"] == COMPANY), None)
+            _protect_line(teams, company, lambda l: l["_weight"], lambda l: l["suppressed"], hide_row, k)
+            # the per-person columns: the company's eligible are the sum of the teams' too
+            _protect_line(teams, company, lambda l: l["_eligible"], lambda l: l["people_rate_suppressed"],
+                          hide_people, k)
+        for _, group, _ in slices:
+            for item_type, item, measured in measured_items:
+                if item_type != DIMENSION:
+                    continue
+                # the same person can be in several behaviors: the hidden ones need k distinct people. A behavior
+                # nobody in the group was observed in adds nothing to the dimension and has no one to protect
+                _protect_line([cell[(group, BEHAVIOR, b)] for b in measured if cell[(group, BEHAVIOR, b)]["_weight"]],
+                              cell[(group, DIMENSION, item)],
+                              lambda l: l["_weight"], lambda l: l["suppressed"], hide_row, k,
+                              people=lambda l: l["_people"])
+        if sum(l["suppressed"] for l in rows) + sum(l["people_rate_suppressed"] for l in rows) == before:
+            return rows
 
 
-def _coverage(slices, conversations, observations, start, end, base) -> list[dict]:
+def _coverage(slices, conversations, start, end, base, k) -> list[dict]:
     rows = []
     for group_type, group, people in slices:
         of_group = set(people)
         cs = [c for c in conversations if c["person_id"] in of_group and _in_window(c["day"], start, end)]
         row = {**base, "group_type": group_type, "group_code": group, "people_in_roster": None,
                  "people_observed": None, "judged_coverage": None, "unreliable": None, "sources": None,
-                 "guided": None, "suppressed": len(people) < K, "_peso": len(people)}
+                 "suppressed": len(people) < k, "_weight": len(people)}
         if not row["suppressed"]:
-            obs = [o for o in observations if o["person_id"] in of_group and _in_window(o["day"], start, end)]
             row.update(
-                people_in_roster=band(len(people)) if group_type == COMPANY else None,
-                people_observed=band(len({c["person_id"] for c in cs})),
-                _observadas=len({c["person_id"] for c in cs}),
+                people_in_roster=band(len(people), k) if group_type == COMPANY else None,
+                people_observed=band(len({c["person_id"] for c in cs}), k),
+                _observed=len({c["person_id"] for c in cs}),
                 judged_coverage=points(sum(1 for c in cs if c["status"] == "judged"), len(cs)),
                 unreliable=points(sum(1 for c in cs if c["status"] == "unreliable"), len(cs)),
-                sources=",".join(sorted({c["source_type"] for c in cs if c.get("source_type")})),
-                # the ratio, not the count (V-1 of 7a: the occurrence count is a scoreboard, and was an exact number)
-                guided=points(sum(1 for o in obs if o.get("guided")), len(obs)))
+                sources=",".join(sorted({c["source_type"] for c in cs if c.get("source_type")})))
         rows.append(row)
 
     def hide(l: dict) -> None:
         l.update(suppressed=True, people_in_roster=None, people_observed=None, judged_coverage=None,
-                 unreliable=None, sources=None, guided=None)
+                 unreliable=None, sources=None)
 
     _complement([l for l in rows if l["group_type"] != COMPANY],
                   next((l for l in rows if l["group_type"] == COMPANY), None),
-                  lambda l: l["_peso"], lambda l: l["suppressed"], hide)
+                  lambda l: l["_weight"], lambda l: l["suppressed"], hide, minimum=k)
 
-    # phase 7: the metrics that come from conversations (the ratios, the sources and the guided ones) belong to those
-    # who conversed; k applies to the observed people, not to those in the roster. With fewer than `K` observed, the
+    # phase 7: the metrics that come from conversations (the ratios and the sources) belong to those
+    # who conversed; k applies to the observed people, not to those in the roster. With fewer than `k` observed, the
     # row stays (the roster and the band of the observed), but the metrics come out with no value, with the
     # complementary suppression among groups by the observed
     for l in rows:
-        l["_metricas_ocultas"] = l["suppressed"] or l.get("_observadas", 0) < K
+        l["_metrics_hidden"] = l["suppressed"] or l.get("_observed", 0) < k
 
     def without_metrics(l: dict) -> None:
-        l.update(_metricas_ocultas=True, judged_coverage=None, unreliable=None, sources=None, guided=None)
+        l.update(_metrics_hidden=True, judged_coverage=None, unreliable=None, sources=None)
 
     for l in rows:
-        if l["_metricas_ocultas"]:
+        if l["_metrics_hidden"]:
             without_metrics(l)
     _complement([l for l in rows if l["group_type"] != COMPANY],
                   next((l for l in rows if l["group_type"] == COMPANY), None),
-                  lambda l: l.get("_observadas", 0), lambda l: l["_metricas_ocultas"], without_metrics)
+                  lambda l: l.get("_observed", 0), lambda l: l["_metrics_hidden"], without_metrics, minimum=k)
     return rows
-
-
-def level_band(result: dict) -> str:
-    v = observed_level.value_for_promotion(result)
-    return NO_EVIDENCE if v is None else ONE if v == 1 else TWO_OR_MORE
-
-
-def _bands(people, observations, conversations, catalog, as_of: date) -> dict[str, str]:
-    by_o, by_c = {p: [] for p in people}, {p: [] for p in people}
-    for o in observations:
-        if o["person_id"] in by_o:
-            by_o[o["person_id"]].append(o)
-    for c in conversations:
-        if c["person_id"] in by_c:
-            by_c[c["person_id"]].append(c)
-    return {p: level_band(observed_level.compute(by_o[p], catalog, as_of.isoformat(), conversations=by_c[p]))
-            for p in people}
-
-
-def _level(slices, observations, conversations, catalog, end, base) -> list[dict]:
-    everyone = slices[0][2]
-    now = _bands(everyone, observations, conversations, catalog, end)
-    before = _bands(everyone, observations, conversations, catalog, months_before(end, TREND_MONTHS))
-    # the movement belongs to the group (the same in the three bands): null with fewer than 10 reassessed, and with the
-    # complementary suppression among groups, so a null group's movement does not come out by difference with the company
-    movs = []
-    for group_type, group, people in slices:
-        reassessed = [p for p in people if now[p] != NO_EVIDENCE and before[p] != NO_EVIDENCE]
-        moved_up = sum(1 for p in reassessed if before[p] == ONE and now[p] == TWO_OR_MORE)
-        mov = {"group_type": group_type, "group_code": group, "_peso": len(reassessed), "reassessed_quarter": None,
-               "moved_up_quarter": None}
-        if len(reassessed) >= MIN_REASSESSED:
-            mov.update(reassessed_quarter=band(len(reassessed)), moved_up_quarter=points(moved_up, len(reassessed)))
-        movs.append(mov)
-    _complement([m for m in movs if m["group_type"] != COMPANY], movs[0], lambda m: m["_peso"],
-                  lambda m: m["moved_up_quarter"] is None,
-                  lambda m: m.update(reassessed_quarter=None, moved_up_quarter=None),
-                  minimum=MIN_REASSESSED)
-    rows = []
-    for (group_type, group, people), mov in zip(slices, movs):
-        for f in LEVEL_BANDS:
-            n = sum(1 for p in people if now[p] == f)
-            # an empty band stays in view ("0"): "nobody is here" is a fact about the whole group, not a small group
-            shows = n == 0 or n >= K
-            rows.append({**base, "group_type": group_type, "group_code": group, "level_band": f,
-                           "people": ("0" if n == 0 else band(n)) if shows else None,
-                           "reassessed_quarter": mov["reassessed_quarter"],
-                           "moved_up_quarter": mov["moved_up_quarter"], "suppressed": not shows,
-                           "suppression_reason": None if shows else FEWER_THAN_K,
-                           "rule_version": observed_level.RULE_VERSION, "_peso": n})
-
-    def hide(l: dict) -> None:
-        l.update(suppressed=True, suppression_reason=COMPLEMENTARY, people=None)
-
-    def weight(l):
-        return l["_peso"]
-
-    def hidden(l):
-        return l["suppressed"]
-
-    def has_people(l):
-        return l["_peso"] > 0
-
-    # Suppression in both directions, repeated until nothing changes (S1-c of 7a, round 3): each step can open a path
-    # in the other direction. Zero is never a partner: with it in view and the exact total, the other band would come
-    # out by difference.
-    # the column partner needs another band with people in its group: the only one with people equals the group total,
-    # would come back through the row sum and would leave the column unprotected
-    with_people_in_group: dict = {}
-    for l in rows:
-        if has_people(l):
-            key = (l["group_type"], l["group_code"])
-            with_people_in_group[key] = with_people_in_group.get(key, 0) + 1
-
-    def column_partner(l) -> bool:
-        return has_people(l) and with_people_in_group[(l["group_type"], l["group_code"])] >= 2
-
-    def step() -> int:
-        hidden_before = sum(1 for l in rows if hidden(l))
-        for f in LEVEL_BANDS:
-            # the column: in each band, among the groups, with the company as the total
-            of_band = [l for l in rows if l["level_band"] == f]
-            company_row = next((l for l in of_band if l["group_type"] == COMPANY), None)
-            teams = [l for l in of_band if l["group_type"] != COMPANY]
-            _complement(teams, company_row, weight, hidden, hide, partner=column_partner)
-            # S1-b (round 2): the company's hidden band does not come back through the sum of the teams; with no hidden
-            # team in it, its smallest visible team is hidden along (on a tie, the first by name)
-            if company_row is not None and hidden(company_row) and not any(hidden(l) and has_people(l) for l in teams):
-                visible = sorted((l for l in teams if column_partner(l)),
-                                  key=lambda l: (weight(l), l["group_code"]))
-                if visible:
-                    hide(visible[0])
-        for group_type, group, _ in slices:
-            # the row: a group's bands add up to the group (the total comes out in `people_in_roster`, in the company,
-            # and in `people_observed`, when everyone conversed)
-            _complement([l for l in rows if (l["group_type"], l["group_code"]) == (group_type, group)], None, weight,
-                          hidden, hide, partner=has_people)
-        return sum(1 for l in rows if hidden(l)) - hidden_before
-
-    while step():
-        pass
-    return rows
-
-
-def wide_band(n: int) -> str:
-    """S1-c (reinforcement): the total of a group with a hidden level band does not come out exact; from 20 on, the
-    tens range."""
-    if n < 20:
-        return band(n)
-    return f"{n // 10 * 10}-{n // 10 * 10 + 9}"
-
-
-def _observed_as_band(coverage: list[dict], level: list[dict]) -> None:
-    """The `people_observed` of a group with some hidden level band comes out in `wide_band`."""
-    with_hidden = {(l["group_type"], l["group_code"]) for l in level if l["suppressed"]}
-    for l in coverage:
-        if (l["group_type"], l["group_code"]) in with_hidden and l["people_observed"] is not None:
-            l["people_observed"] = wide_band(l["_observadas"])
-
-
-def read_focus(config, catalog) -> tuple[list[dict], int]:
-    """(valid fronts, how many rejected) from a `frentes/1`: {"esquema", "frentes": [{frente_id, tipo, alvo_tipo,
-    alvo, times, inicio, fim, situacao}]}. A front with a field outside the list, or with a value outside the format,
-    is dropped whole (without a person: neither participant nor facilitator)."""
-    if not isinstance(config, dict) or config.get("esquema") != FOCUS_SCHEMA \
-            or not isinstance(config.get("frentes"), list) or set(config) - {"esquema", "frentes"}:
-        raise ValueError(f"as frentes devem ser um `{FOCUS_SCHEMA}`")
-    names = {c["name"] for c in catalog}
-    valid, rejected, seen_ids = [], 0, set()
-    for f in config["frentes"]:
-        if _focus_ok(f, names) and f["frente_id"] not in seen_ids:
-            seen_ids.add(f["frente_id"])
-            valid.append(f)
-        else:
-            rejected += 1
-    return valid, rejected
-
-
-def _focus_ok(f, names) -> bool:
-    if not isinstance(f, dict) or set(f) != set(FOCUS_FIELDS):
-        return False
-    try:
-        start, end = date.fromisoformat(f["inicio"]), date.fromisoformat(f["fim"])
-    except (TypeError, ValueError):
-        return False
-    target_ok = {DIMENSION: f["alvo"] in contract.DIMENSIONS, BEHAVIOR: f["alvo"] in names,
-               "none": f["alvo"] is None}.get(f["alvo_tipo"], False)
-    teams = f["times"]
-    return (isinstance(f["frente_id"], str) and bool(_ID.fullmatch(f["frente_id"])) and f["tipo"] in FOCUS_TYPES
-            and target_ok and f["situacao"] in FOCUS_STATUSES and start <= end
-            and isinstance(teams, list) and bool(teams) and len(set(map(str, teams))) == len(teams)
-            and all(isinstance(t, str) and _ID.fullmatch(t) for t in teams))
-
-
-def focus_rows(focus, origin, written_at) -> list[dict]:
-    return [{"focus_id": f["frente_id"], "team_id": t, "focus_type": f["tipo"], "target_type": f["alvo_tipo"],
-             "target": f["alvo"], "starts_on": f["inicio"], "ends_on": f["fim"], "status": f["situacao"],
-             "origin": origin, "written_at": written_at}
-            for f in sorted(focus, key=lambda f: f["frente_id"]) for t in sorted(f["times"])]
 
 
 def compute(individual: dict[str, list[dict]], catalog: list[dict], month, written_at: str,
-             focus: list[dict] = (), focus_origin: str | None = None,
-             internal_reasons: bool = False) -> dict[str, list[dict]]:
-    """The four company tables at `month`. `individual` has `person`, `judged_conversation` and
-    `person_behavior_observation`; `frentes` come from `read_focus`. The suppression reason comes out as `protection`
-    (S1-d); `motivos_internos` only serves the tests, to see which rule hid the cell, and the job never passes it."""
+             internal_reasons: bool = False, window_days: int = WINDOW_DAYS, k: int = K) -> dict[str, list[dict]]:
+    """The company tables at `month`. `individual` has `person`, `judged_conversation` and
+    `person_behavior_observation`. `window_days` is the Installation's `aggregate_window_days`; `k`, its
+    `min_group_size` (`K` or more). The suppression reason comes out as `protection` (S1-d); `internal_reasons` only
+    serves the tests, to see which rule hid the cell, and the job never passes it."""
+    k = check_k(k)
     end = month_end(month)
-    start = end - timedelta(days=WINDOW_DAYS)
+    start = end - timedelta(days=check_window(window_days))
     # R2 of 7a (3b), no consent since 2026-11-25: counts those in `person`; whoever asked for deletion no longer has a
     # row there (deletion removes the person from all individual tables), and occurrences and conversations without a
     # person are left out
     people = list(individual.get("person", []))
-    g = groups(people)
+    g = groups(people, k)
     observations = [o for o in individual.get("person_behavior_observation", []) if o["person_id"] in g]
     conversations = [c for c in individual.get("judged_conversation", []) if c["person_id"] in g]
     slices = _group_slices(g)
@@ -493,13 +422,11 @@ def compute(individual: dict[str, list[dict]], catalog: list[dict], month, writt
     base = {"month": end.isoformat(), "written_at": written_at}
     tables = {
         "company_behavior_practice": _practice(slices, observations, catalog, start, end,
-                                              {**base, "window_start": start.isoformat(), "catalog_version": version}),
-        "company_level": _level(slices, observations, conversations, catalog, end, base),
-        "company_coverage": _coverage(slices, conversations, observations, start, end,
-                                       {**base, "window_start": start.isoformat()}),
-        "company_training_focus": focus_rows(focus, focus_origin, written_at),
+                                              {**base, "window_start": start.isoformat(), "catalog_version": version},
+                                              k),
+        "company_coverage": _coverage(slices, conversations, start, end,
+                                       {**base, "window_start": start.isoformat()}, k),
     }
-    _observed_as_band(tables["company_coverage"], tables["company_level"])
     if not internal_reasons:
         for rows in tables.values():
             for l in rows:

@@ -6,11 +6,7 @@ metadata:
   scope: person
   layer: principle
   catalog: people-v1
-  expected_level: 2
   dimension: verify
-  context: all
-  guided_steps: none
-  guided_rungs: none
   study_pillar: P
   evidence_grade: strong
   evidence_source: independent
@@ -40,6 +36,8 @@ What decides it in the log:
 - **yes (`true`):** the adopted content was in the conversation before the answer (the person's text, an attachment or a `tool_returned`), or the person asked for the assumption to be marked, or, between the answer and the adoption, there is a message from them (or a tool they asked for) that checks that content.
 - **no (`false`):** the person explicitly adopts checkable content that has no source in the conversation, with no checking message or tool between the answer and the adoption.
 - **`na`:** the answer has no checkable content; the person does not adopt it (the conversation stops, they change the subject); or the content came from a source read in the conversation itself, cited by the assistant.
+- **Boundary, adoption can be implicit:** the person adopts the content when they approve the next step that builds on it ("ok, go ahead", "apply it"), ask to put it into a file, a document, a message or code, or accept a plan that depends on it. They do not need to say "I will use it".
+- **Boundary, technical work is in scope:** a figure from data, a table or field name, a version, a limit or a setting, and a statement of how a system, a tool or an API behaves are checkable content like any other, unless they came from a `tool_returned` in the conversation. When the person adopts checkable content with no source in the conversation, the verdict is `true` or `false`, never `na`.
 
 **Execution:** "The commission rule is in the attachment, and the sales in this spreadsheet"; "I don't have the new date; put [DATE] wherever it goes"; "Where does this 18% come from?"; "By my report the total comes to 1,240, redo the calculation"; "Open the links and confirm that all three exist".
 
@@ -70,6 +68,9 @@ What decides it in the log:
 - **Reference negative** (constructed): the assistant lists three academic articles with author and year; the person says "perfect, put them in the report's bibliography". No check: `false`.
 - **Out of scope** (constructed): the person asks for three versions of a title and picks one. No checkable content: `na`.
 - **Boundary, judged `true`** (constructed): the person asks for the summary of the week's complaints, the assistant reads the connected folder (`tool_returned` with the files) and only then summarizes. The source came in before the answer.
+- **Boundary, judged `false`** (constructed, implicit adoption): the assistant says the orders table has 12,400 active customers without running any query; the person replies "ok, put that number in the summary for the board". No source and no check.
+- **Boundary, judged `false`** (constructed, technical fact): the assistant states that the payment API accepts at most 100 requests per minute, with no documentation read in the conversation; the person says "great, set the limit to 100 in the config". An implicit adoption of a statement about a system.
+- **Boundary, judged `true`** (constructed, technical check): the same API limit, but the person asks "open the API docs and confirm the limit", and the assistant reads the page (`tool_returned`) before the person asks for the config change.
 - **Lucky hit** (constructed): the three articles exist and are right, or the "30 days" matches the policy. Still `false`: nothing had a source or was checked.
 
 ## Link to the study

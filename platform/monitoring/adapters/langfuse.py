@@ -66,7 +66,7 @@ def urllib_transport(url: str, headers: dict, timeout: float) -> tuple:
         return e.code, b""
     except (urllib.error.URLError, OSError) as e:
         reason = getattr(e, "reason", None) or type(e).__name__
-        raise SourceError(f"a ferramenta não respondeu ({reason})") from None
+        raise SourceError(f"the tool did not answer ({reason})") from None
 
 
 class Adapter(MonitoringSource):
@@ -86,17 +86,17 @@ class Adapter(MonitoringSource):
     def _env(self, var: str) -> str:
         value = os.environ.get(var, "")
         if not value:
-            raise AuthenticationError(f"credencial ausente: defina a variável de ambiente {var}")
+            raise AuthenticationError(f"missing credential: set the environment variable {var}")
         return value
 
     def _get(self, path: str, params: dict) -> dict:
         host = self._env(self.var_host).rstrip("/")
         parts = urllib.parse.urlsplit(host)
         if parts.scheme not in ("http", "https") or not parts.hostname:
-            raise SourceError(f"o endereço em {self.var_host} não começa por http:// ou https://")
+            raise SourceError(f"the address in {self.var_host} does not start with http:// or https://")
         if parts.scheme == "http" and parts.hostname not in LOCAL_HOSTS:
-            raise SourceError(f"o endereço em {self.var_host} usa http:// fora da máquina: a credencial iria em "
-                              "claro; use https://")
+            raise SourceError(f"the address in {self.var_host} uses http:// outside the machine: the credential would go in "
+                              "the clear; use https://")
         pair = f"{self._env(self.var_public_key)}:{self._env(self.var_secret_key)}"
         headers = {"Authorization": "Basic " + base64.b64encode(pair.encode("utf-8")).decode("ascii"),
                    "Accept": "application/json"}
@@ -104,18 +104,18 @@ class Adapter(MonitoringSource):
         status, body = self.transport(url, headers, self.timeout)
         del headers, pair
         if status in (401, 403):
-            raise AuthenticationError(f"a ferramenta recusou a credencial (HTTP {status})")
+            raise AuthenticationError(f"the tool refused the credential (HTTP {status})")
         if 300 <= status < 400:
-            raise SourceError(f"HTTP {status} em {path}: redirecionamento recusado (a credencial não sai do "
-                              "endereço configurado)")
+            raise SourceError(f"HTTP {status} at {path}: redirect refused (the credential does not leave the "
+                              "configured address)")
         if status != 200:
-            raise SourceError(f"HTTP {status} em {path}")
+            raise SourceError(f"HTTP {status} at {path}")
         try:
             data = json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
-            raise MalformedResponse(f"{path}: a resposta não é JSON") from None
+            raise MalformedResponse(f"{path}: the response is not JSON") from None
         if not isinstance(data, dict) or not isinstance(data.get("data"), list):
-            raise MalformedResponse(f"{path}: a resposta não tem a lista `data`")
+            raise MalformedResponse(f"{path}: the response has no `data` list")
         return data
 
     def _all_pages(self, path: str, params: dict) -> list:
@@ -126,18 +126,18 @@ class Adapter(MonitoringSource):
             data = self._get(path, {**params, "page": page, "limit": PAGE_SIZE})
             t = (data.get("meta") or {}).get("totalPages") if isinstance(data.get("meta"), dict) else None
             if isinstance(t, bool) or not isinstance(t, int) or t < 0:
-                raise MalformedResponse(f"{path}: a resposta não diz o total de páginas (meta.totalPages)")
+                raise MalformedResponse(f"{path}: the response does not give the total of pages (meta.totalPages)")
             total = t if total is None else total
             if t != total:
-                raise MalformedResponse(f"{path}: o total de páginas mudou no meio da leitura")
+                raise MalformedResponse(f"{path}: the total of pages changed in the middle of the read")
             if not data["data"] and page < total:
-                raise MalformedResponse(f"{path}: página {page} vazia antes da última ({total})")
+                raise MalformedResponse(f"{path}: page {page} empty before the last one ({total})")
             items.extend(data["data"])
             if page >= total:
                 return items
             page += 1
             if page > MAX_PAGES:
-                raise SourceError(f"{path}: mais de {MAX_PAGES} páginas; estreite a janela")
+                raise SourceError(f"{path}: more than {MAX_PAGES} pages; narrow the window")
 
     def fetch_records(self, claude_session, start, end, surface) -> list:
         traces = self._all_pages("/api/public/traces", {"sessionId": claude_session, "fromTimestamp": iso_time(start),
@@ -145,7 +145,7 @@ class Adapter(MonitoringSource):
         records = []
         for t in traces:
             if not isinstance(t, dict) or not isinstance(t.get("id"), str) or not t["id"]:
-                raise MalformedResponse("trace sem id")
+                raise MalformedResponse("trace without id")
             session = t.get("sessionId") if isinstance(t.get("sessionId"), str) else None
             for o in self._all_pages("/api/public/observations", {"traceId": t["id"]}):
                 records.append(self._record(o, t["id"], session))
@@ -162,7 +162,7 @@ class Adapter(MonitoringSource):
         by_session: dict = {}
         for t in traces:
             if not isinstance(t, dict):
-                raise MalformedResponse("trace fora do formato")
+                raise MalformedResponse("trace out of format")
             session = t.get("sessionId")
             if not isinstance(session, str) or not session:
                 continue  # trace without a session: it is not a conversation to fetch
@@ -179,11 +179,11 @@ class Adapter(MonitoringSource):
     @staticmethod
     def _record(o, trace_id: str, session) -> dict:
         if not isinstance(o, dict) or not isinstance(o.get("id"), str) or not o["id"]:
-            raise MalformedResponse(f"trace {trace_id}: observação sem id")
+            raise MalformedResponse(f"trace {trace_id}: observation without id")
         meta = o.get("metadata")
         meta = {} if meta is None else meta
         if not isinstance(meta, dict):
-            raise MalformedResponse(f"observação {o['id']}: metadata não é um objeto")
+            raise MalformedResponse(f"observation {o['id']}: metadata is not an object")
         attributes = meta.get("attributes") if isinstance(meta.get("attributes"), dict) else meta
         attributes = dict(attributes)
         for field in ("input", "output"):

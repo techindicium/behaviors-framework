@@ -10,10 +10,9 @@ especificação (docs/specification.mdx, "Structural validity") com os mesmos c�
   name-directory-mismatch, description-required, description-too-long, metadata-invalid,
   behaviors-directory-missing
 
-Mais três do BEP, fora da especificação: layer-required (`metadata.layer` ausente num spec com
-`metadata.catalog: bep-v1`) e layer-invalid (`metadata.layer` fora do formato `principle`, `flow` ou
-`secao=camada, ...`), do M19; rungs-invalid (`metadata.untriggered_rungs` fora de `1`, `2`, `4`), do M22. E um do
-behaviors-framework: variations-outside-draft (a seção `## Variations found` fora do modo candidato).
+Mais dois do behaviors-framework, fora da especificação: layer-invalid (`metadata.layer` fora do formato
+`principle`, `flow` ou `secao=camada, ...`) e variations-outside-draft (a seção `## Variations found` fora do modo
+candidato).
 
 O **modo candidato** (`--candidate`; `validate_text(..., candidate=True)`), do behaviors-framework: o rascunho que a
 descoberta cega devolve, com `metadata.status: candidate`, fora de `.agents/behaviors/`. Aceita `TO_CONFIRM` nos campos
@@ -33,7 +32,7 @@ Como no YAML da referência:
   - `chave:` sem filhos é nulo (`metadata:` vazio dá `metadata-invalid`);
   - pasta inexistente dá `behaviors-directory-missing`.
 
-Divergências conhecidas da referência, todas em formas que os BEHAVIOR.md do BEP não usam:
+Divergências conhecidas da referência, todas em formas que os BEHAVIOR.md do catálogo não usam:
   - escalares multilinha (`|`, `>`), listas, âncoras e tags são recusados (`frontmatter-parse-error`);
   - recuo com tab é aceito (o YAML recusa);
   - frontmatter vazio (`---` seguido de `---`) dá `frontmatter-not-mapping` (a referência dá
@@ -41,10 +40,9 @@ Divergências conhecidas da referência, todas em formas que os BEHAVIOR.md do B
   - arquivos soltos em `.agents/behaviors/` não geram o aviso `behavior-entry-not-directory`;
   - chamado com uma pasta que não é `.agents/behaviors` nem um behavior, valida cada subpasta.
 
-Uso (a partir da pasta do plugin):
-  python -I skills/revisar-conduta/scripts/validar_behaviors.py <pasta .agents/behaviors ou de um behavior> [...]
-No repositório da V1, `python -I ferramentas/validar_behaviors.py` é um atalho para este arquivo.
-Sai com 1 se houver diagnóstico. O juiz (juiz.py) usa este validador para os comportamentos da Instalação.
+Uso (a partir da raiz do repositório):
+  python -I references/agent-behavior/validator/validate_behaviors.py <pasta .agents/behaviors ou de um behavior> [...]
+Sai com 1 se houver diagnóstico. O juiz de pessoas usa este validador pelo `judge_common.py`.
 """
 
 from __future__ import annotations
@@ -272,21 +270,12 @@ def validate_text(text: str, folder_name: str | None = None, candidate: bool = F
     if "metadata" in data and not isinstance(meta, dict):  # presente e nulo também é inválido (index.ts)
         diag.append(("metadata-invalid", "Frontmatter field `metadata` must be a mapping/object when present."))
     elif isinstance(meta, dict):
-        # Extensão do BEP (M19), fora da especificação: `metadata.layer` é obrigatória no catálogo do BEP e, onde
-        # aparecer, precisa estar no formato. Os comportamentos da Instalação podem não ter o campo.
+        # fora da especificação: `metadata.layer`, onde aparecer, precisa estar no formato
         if "layer" in meta and not (candidate and is_open(meta["layer"])):
             try:
                 read_layer(meta["layer"])
             except ValueError as e:
                 diag.append(("layer-invalid", str(e)))
-        elif "layer" not in meta and meta.get("catalog") == "bep-v1":
-            diag.append(("layer-required", "`metadata.layer` (principle | flow | section=layer, ...) is required in "
-                                           "the BEP catalog."))
-        if "untriggered_rungs" in meta and not (candidate and is_open(meta["untriggered_rungs"])):
-            try:
-                read_rungs(meta["untriggered_rungs"])
-            except ValueError as e:
-                diag.append(("rungs-invalid", str(e)))
     if not candidate and re.search(r"(?m)^[ ]{0,3}" + re.escape(DRAFT_ONLY_SECTION) + r"[ \t]*$", m.group(2)):
         # crítica da fase 7: as variações são paráfrases de conversas reais; o behavior promovido não as leva
         diag.append(("variations-outside-draft", f"`{DRAFT_ONLY_SECTION}` belongs only to a discovery draft "
@@ -301,22 +290,10 @@ def validate_text(text: str, folder_name: str | None = None, candidate: bool = F
 
 
 LAYERS = ("principle", "flow")
-# M22: degraus em que o código pode dar `na` sem modelo (juiz leve). Só os sem time (1, 2 e 4, conducao.md §12).
-LIGHT_RUNGS = (1, 2, 4)
-
-
-def read_rungs(value) -> list[int]:
-    """`metadata.untriggered_rungs` (M22): `1` ou `1, 2, 4`. Só degraus sem time; outro valor é inválido."""
-    parts = [str(value).strip()] if isinstance(value, int) and not isinstance(value, bool) else \
-        [p.strip() for p in value.split(",")] if isinstance(value, str) and value.strip() else None
-    if not parts or not all(p.isdigit() and int(p) in LIGHT_RUNGS for p in parts) or len(set(parts)) != len(parts):
-        raise ValueError(f"`metadata.untriggered_rungs` must list distinct steps among "
-                         f"{', '.join(map(str, LIGHT_RUNGS))}: {value!r}")
-    return sorted(int(p) for p in parts)
 
 
 def read_layer(value) -> dict[str, str]:
-    """`metadata.layer` (M19): `principle`, `flow` ou, num spec com seções, `secao=camada, ...`. Devolve
+    """`metadata.layer`: `principle`, `flow` ou, num spec com seções, `secao=camada, ...`. Devolve
     {secao: camada}; sem seções, a chave é "" (o behavior inteiro)."""
     if not isinstance(value, str) or not value.strip():
         raise ValueError("`metadata.layer` must be a non-empty string.")

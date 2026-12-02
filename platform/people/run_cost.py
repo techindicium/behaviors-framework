@@ -14,7 +14,8 @@ accumulated and suppressed.
   on does not change (the file keeps `published_at` and no `person_id`). One `count` row (the conversations that
   went to the judge and those left out by the cap and by the budget) and one per stage × model, from the summary of
   `model.judge_dossiers`. Without usage (model not turned on), the `no_usage` row, with `model = unknown`.
-  **With fewer than 5 people in the month, everything comes out suppressed, including the count.**
+  **With fewer than `k` people in the month (the minimum group, 3 by default), everything comes out suppressed,
+  including the count.**
 - No row carries cost per conversation, per day, per dimension or per person.
 - The table's columns are in English (product decision, 2026-11-25): the cost columns are those of
   `monitoring/cost.py`, with the same names; only the run's counts are renamed here (`COUNT_COLUMNS`).
@@ -102,16 +103,18 @@ def accumulate(restricted: Path, loaded_at: str, person_ids, counts: dict, model
 
 
 def publish(restricted: Path, loaded_at: str, prices, grace_days: int = pricing.GRACE_DAYS,
-             threshold: float = pricing.DIVERGENCE) -> list[dict]:
-    """The rows of the months that close now. Marks each one as published and removes its `person_id`."""
+             threshold: float = pricing.DIVERGENCE, k: int = pricing.K_MIN) -> list[dict]:
+    """The rows of the months that close now. Marks each one as published and removes its `person_id`. `k` is the
+    minimum group (`K_MIN` or more)."""
+    k = max(k, pricing.K_MIN)
     rows = []
     for p in sorted((restricted / DIR).glob("*.json")) if (restricted / DIR).is_dir() else ():
         a = _read(p)
         if a.get("published_at") or not pricing.publishable(a["month"], loaded_at, grace_days):
             continue
         n = len(a["people"])
-        suppressed = n < pricing.K_MIN
-        band = pricing.band(n)
+        suppressed = n < k
+        band = pricing.band(n, k)
         base = (loaded_at, a["month"])
         counts = {c: (None if suppressed else v) for c, v in a["counts"].items()}
         rows.append(_row(*base, STAGE_COLLECTION, COUNT, band, a["late"], counts,

@@ -6,8 +6,8 @@
 -- resultado compartilhado roda com o acesso de quem compartilhou.
 -- O que sai: só o motivo da amostra (reason), o trecho e o porquê. Nunca a pessoa, a conversa, o time, o dia, a
 -- variação nem os ids dos eventos, e nunca a conversa inteira. Só traz trechos quando o behavior novo tem 5 pessoas
--- distintas ou mais com trecho. A linha sem trecho sai antes da conta (no base), e não depois: o fecho e o padrão de
--- risco crítico não têm os dois textos (vêm nulos), e os textos vencem pela retenção. Uma pessoa sem trecho não ajuda
+-- distintas ou mais com trecho. A linha sem trecho sai antes da conta (no base), e não depois: o padrão de risco
+-- crítico não tem os dois textos (vêm nulos), e os textos vencem pela retenção. Uma pessoa sem trecho não ajuda
 -- a esconder outra.
 -- As linhas que saem também vêm de 5 pessoas ou mais (crítica da fase 7): cada pessoa dá no máximo 2 trechos (os mais
 -- recentes dela), e o corte é de 20 linhas, então a saída cheia tem 10 pessoas ou mais, e a que não enche tem todas

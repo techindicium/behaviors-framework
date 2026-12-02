@@ -6,11 +6,7 @@ metadata:
   scope: person
   layer: principle
   catalog: people-v1
-  expected_level: 1
   dimension: delegate
-  context: all
-  guided_steps: none
-  guided_rungs: none
   study_pillar: G
   evidence_grade: strong
   evidence_source: independent

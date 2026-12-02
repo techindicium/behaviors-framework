@@ -8,8 +8,8 @@
 -- o time, o dia nem o id do evento, e nunca a conversa inteira (ela não está em tabela nenhuma).
 -- Só traz trechos quando o behavior tem 5 pessoas distintas ou mais com trecho na janela, para um trecho não apontar
 -- alguém por exclusão. A linha sem trecho sai antes da conta (no base), e não depois: os textos vencem pela retenção
--- (180 dias no padrão) ou saem anulados pela máscara, e uma pessoa sem trecho não ajuda a esconder outra. A ocorrência
--- conduzida pelo BEP (guided) fica de fora. A leitura do individual de uma pessoa não é por aqui: é a consulta
+-- (180 dias no padrão) ou saem anulados pela máscara, e uma pessoa sem trecho não ajuda a esconder outra. A leitura
+-- do individual de uma pessoa não é por aqui: é a consulta
 -- individual do módulo, que registra o acesso antes de ler (installation/GUIDE.md).
 -- As linhas que saem também vêm de 5 pessoas ou mais (crítica da fase 7): cada pessoa dá no máximo 2 trechos (os mais
 -- recentes dela), e o corte é de 40 linhas, então a saída cheia tem 20 pessoas ou mais, e a que não enche tem todas
@@ -31,7 +31,6 @@ WITH base AS (
   WHERE o.behavior = '{{behavior}}'
     AND o.day > DATE '{{month}}' - INTERVAL '90' DAY
     AND o.day <= DATE '{{month}}'
-    AND o.guided = FALSE
     AND o.verdict IN ('practiced', 'missed')
     AND o.evidence IS NOT NULL
 ),

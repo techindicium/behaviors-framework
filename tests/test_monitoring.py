@@ -73,12 +73,12 @@ CONVERSATION = [
     rec(2, "assistant_response", 2, response="Entendi. Aqui está o que vou fazer: ..."),
     tool(3, 3, "Read", {"file_path": "spec.md"}, "conteúdo da spec"),
     tool(4, 4, "AskUserQuestion", WIDGET_INPUT),
-    tool(5, 5, "Skill", {"skill_name": "bep:sabatina"}, field="tool_parameters"),
+    tool(5, 5, "Skill", {"skill_name": "team:review"}, field="tool_parameters"),
     rec(6, "tool_decision", 6, tool_name="Agent", decision="accept", tool_use_id="tu8"),
     tool(7, 7, "Grep", {"pattern": "venda", "path": "dados"}, "3 achados", agent_id=SUB,
          parent_agent_id="principal"),
-    rec(9, "subagent_completed", 8, agent_id=SUB, agent_type="bep:leitor", total_tool_uses="1"),
-    tool(8, 8, "Agent", {"subagent_type": "bep:leitor", "description": "ler", "prompt": "Leia\nos dados"},
+    rec(9, "subagent_completed", 8, agent_id=SUB, agent_type="team:reader", total_tool_uses="1"),
+    tool(8, 8, "Agent", {"subagent_type": "team:reader", "description": "ler", "prompt": "Leia\nos dados"},
          "Achei 3 linhas."),
     rec(10, "assistant_response", 9, response="Pronto: o resumo está acima."),
     rec(11, "api_request", 9, model="x"),
@@ -157,20 +157,20 @@ class SessionFound(unittest.TestCase):
         calls = {e["tool"]: e for e in self.ev if e["type"] == "tool_call"}
         self.assertEqual(calls["Read"]["summary"], "file: spec.md")
         self.assertEqual(calls["Grep"]["summary"], "pattern: venda in dados")
-        self.assertEqual(calls["Agent"]["summary"], "subagent_type: bep:leitor; description: ler; prompt: Leia os dados")
+        self.assertEqual(calls["Agent"]["summary"], "subagent_type: team:reader; description: ler; prompt: Leia os dados")
         s = next(e for e in self.ev if e["type"] == "skill")
-        self.assertEqual((s["name"], s["summary"]), ("bep:sabatina", "skill: bep:sabatina"))
+        self.assertEqual((s["name"], s["summary"]), ("team:review", "skill: team:review"))
 
     def test_subagent_linked_and_its_events_between_start_and_end(self):
         types = self.types()
         i, f = types.index("agent_start"), types.index("agent_end")
         inside = self.ev[i + 1:f]
-        self.assertTrue(inside and all(e["agent_id"] == SUB and e["agent"] == "bep:leitor" for e in inside))
+        self.assertTrue(inside and all(e["agent_id"] == SUB and e["agent"] == "team:reader" for e in inside))
         self.assertEqual(self.ev[i]["agent_id"], SUB)
         self.assertEqual(self.ev[f]["summary"], "Achei 3 linhas.")
         self.assertEqual(self.ev[i]["request_tool_use_id"], "tu8")
         self.assertEqual(self.r["header"]["subagents"], [
-            {"agent_id": SUB, "agent": "bep:leitor", "request_tool_use_id": "tu8", "transcript": True}])
+            {"agent_id": SUB, "agent": "team:reader", "request_tool_use_id": "tu8", "transcript": True}])
 
     def test_end_of_turn_on_the_last_message_before_the_person(self):
         replies = [e for e in self.ev if e["type"] == "assistant_message"]
@@ -215,7 +215,7 @@ class WhatIsMissing(unittest.TestCase):
 
     def test_without_subagents_is_n2(self):
         recs = [rec(1, "user_prompt", 1, prompt="oi"), rec(2, "assistant_response", 2, response="olá"),
-                tool(3, 3, "Agent", {"subagent_type": "bep:executor", "prompt": "faça"}, "feito")]
+                tool(3, 3, "Agent", {"subagent_type": "team:executor", "prompt": "faça"}, "feito")]
         r = fetch(recs)
         self.assertEqual(r["level"], "N2")
         self.assertIn("no_subagents", [f["code"] for f in r["missing"]])
@@ -227,7 +227,7 @@ class WhatIsMissing(unittest.TestCase):
         recs = [rec(1, "user_prompt", 1, prompt="oi"), rec(2, "assistant_response", 2, response="olá"),
                 tool(3, 3, "Read", {"file_path": "a"}, "x", agent_id=SUB, parent_agent_id="p"),
                 rec(4, "subagent_completed", 4, agent_id=SUB, agent_type="custom"),
-                tool(5, 4, "Agent", {"subagent_type": "bep:leitor", "prompt": "leia"}, "ok")]
+                tool(5, 4, "Agent", {"subagent_type": "team:reader", "prompt": "leia"}, "ok")]
         r = fetch(recs)
         self.assertEqual(r["level"], "N2")
         self.assertIn("generic_name", [f["code"] for f in r["missing"]])
@@ -395,14 +395,14 @@ class Cycle1Subagent(unittest.TestCase):
         self.assertNotIn("notification", [e["type"] for e in r["events"]])
 
     def test_two_of_the_same_type_in_parallel_neither_link_nor_swap(self):
-        # A starts before and ends after B; both are bep:executor.
+        # A starts before and ends after B; both are team:executor.
         recs = messages(("oi", "olá")) + [
             tool(1, 1, "Read", {"file_path": "a"}, "x", agent_id="A", parent_agent_id="p"),
             tool(2, 2, "Read", {"file_path": "b"}, "y", agent_id="B", parent_agent_id="p"),
-            rec(3, "subagent_completed", 3, agent_id="B", agent_type="bep:executor"),
-            tool(4, 3, "Agent", {"subagent_type": "bep:executor", "prompt": "faça B"}, "RETORNO DO B"),
-            rec(5, "subagent_completed", 4, agent_id="A", agent_type="bep:executor"),
-            tool(6, 4, "Agent", {"subagent_type": "bep:executor", "prompt": "faça A"}, "RETORNO DO A")]
+            rec(3, "subagent_completed", 3, agent_id="B", agent_type="team:executor"),
+            tool(4, 3, "Agent", {"subagent_type": "team:executor", "prompt": "faça B"}, "RETORNO DO B"),
+            rec(5, "subagent_completed", 4, agent_id="A", agent_type="team:executor"),
+            tool(6, 4, "Agent", {"subagent_type": "team:executor", "prompt": "faça A"}, "RETORNO DO A")]
         r = fetch(recs)
         self.assertEqual(r["level"], "N2")
         self.assertIn("ambiguous_subagents", codes(r))
@@ -414,8 +414,8 @@ class Cycle1Subagent(unittest.TestCase):
     def test_one_of_each_type_links(self):
         recs = messages(("oi", "olá")) + [
             tool(1, 1, "Read", {"file_path": "a"}, "x", agent_id="A", parent_agent_id="p"),
-            rec(2, "subagent_completed", 2, agent_id="A", agent_type="bep:executor"),
-            tool(3, 2, "Agent", {"subagent_type": "bep:executor", "prompt": "faça"}, "feito")]
+            rec(2, "subagent_completed", 2, agent_id="A", agent_type="team:executor"),
+            tool(3, 2, "Agent", {"subagent_type": "team:executor", "prompt": "faça"}, "feito")]
         r = fetch(recs)
         self.assertEqual(r["level"], "N3")
         self.assertEqual(r["header"]["subagents"][0]["agent_id"], "A")
@@ -423,8 +423,8 @@ class Cycle1Subagent(unittest.TestCase):
     def test_subagent_without_return_is_not_n3(self):
         recs = messages(("oi", "olá")) + [
             tool(1, 1, "Read", {"file_path": "a"}, "x", agent_id="A", parent_agent_id="p"),
-            rec(2, "subagent_completed", 2, agent_id="A", agent_type="bep:executor"),
-            tool(3, 2, "Agent", {"subagent_type": "bep:executor", "prompt": "faça"})]
+            rec(2, "subagent_completed", 2, agent_id="A", agent_type="team:executor"),
+            tool(3, 2, "Agent", {"subagent_type": "team:executor", "prompt": "faça"})]
         r = fetch(recs)
         self.assertEqual(r["level"], "N2")
         self.assertIn("subagent_without_request_or_return", codes(r))
@@ -490,9 +490,9 @@ class Cycle1Minor(unittest.TestCase):
     def test_failures_as_the_format_says(self):
         # FORMAT.md (0f08615): a single event, `tool_failed`; the skill with "Skill" and "skill: <name>"; the Agent
         # without agent_start or agent_end; the only exception is the widget, which stays and gets the `tool_failed`.
-        cases = (("Skill", {"skill_name": "bep:x"}, [("tool_failed", False, "Skill", "skill: bep:x")]),
-                 ("Agent", {"subagent_type": "bep:leitor", "prompt": "p"},
-                  [("tool_failed", False, "Agent", "subagent_type: bep:leitor; description: ; prompt: p")]),
+        cases = (("Skill", {"skill_name": "team:x"}, [("tool_failed", False, "Skill", "skill: team:x")]),
+                 ("Agent", {"subagent_type": "team:reader", "prompt": "p"},
+                  [("tool_failed", False, "Agent", "subagent_type: team:reader; description: ; prompt: p")]),
                  ("AskUserQuestion", WIDGET_INPUT, [("widget_question", True, None, None),
                                                     ("tool_failed", False, "AskUserQuestion",
                                                      "widget without answer")]))
@@ -532,7 +532,7 @@ def table_from_code() -> dict:
 
 
 def table_from_format(text: str) -> dict:
-    effect = {"derruba para N1": "N1", "derruba para N2": "N2", "só conta": "count"}
+    effect = {"drops to N1": "N1", "drops to N2": "N2", "counts only": "count"}
     rows = re.findall(r"^\| `([a-z_]+)` \|.*\| ([^|]+?) \|\s*$", text, re.M)
     return {c: effect.get(e.strip(), e.strip()) for c, e in rows if e.strip() in effect}
 
@@ -550,7 +550,7 @@ class Cycle2Format(unittest.TestCase):
         # absent, the copy above holds.
         if FORMAT_IN_THE_MERGE.is_file():
             self.assertEqual(table_from_format(FORMAT_IN_THE_MERGE.read_text(encoding="utf-8")), table_from_code())
-        self.assertEqual(table_from_format("| `x_y` | quando | derruba para N2 |\n"), {"x_y": "N2"})
+        self.assertEqual(table_from_format("| `x_y` | when | drops to N2 |\n"), {"x_y": "N2"})
 
     def test_missing_inside_the_header_with_count_and_of(self):
         recs = messages(("oi", "olá")) + [rec(9, "user_prompt", 50, prompt_length="3"), tool(10, 51, "Write")]
@@ -624,9 +624,6 @@ class Placement(unittest.TestCase):
             for forbidden in reading + (r"write_text", r"write_bytes", r"\blogging\b", r"\bprint\(", r"dotenv",
                                         r"\.env\b", r"\bgetpass\b", r"(?<![.\w])open\("):
                 self.assertNotRegex(code, forbidden, f"{p.name}: {forbidden}")
-
-    # D119: `test_fora_do_plugin_e_do_pacote` (monitoring does not go in the plugin package) belongs to the BEP and
-    # stayed there.
 
     def test_attributes_in_one_place(self):
         self.assertEqual(set(telemetry.ATTRIBUTES["session"]), {"session.id"})

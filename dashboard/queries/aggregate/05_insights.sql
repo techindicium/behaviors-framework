@@ -1,8 +1,8 @@
 -- query: 05_insights
 -- visual: os insights e a visão detalhada de uma área (pontos fortes, melhoria, riscos, atenção)
 -- access: aggregate
--- Os behaviors do grupo escolhido e da empresa, no mês de referência e três meses antes (janelas que não se
--- sobrepõem). A comparação é feita no painel, e só entre células com número e com a mesma versão do catálogo.
+-- Os behaviors do grupo escolhido e da empresa, no mês de referência e três meses antes (com a janela padrão,
+-- aggregate_window_days de 90, as duas janelas quase não se sobrepõem; com uma janela maior, se sobrepõem). A comparação é feita no painel, e só entre células com número e com a mesma versão do catálogo.
 SELECT p.item AS behavior,
        p.group_code,
        p.month,

@@ -1,8 +1,8 @@
 """Command line of the monitoring module (Platform, D55). Only reads; writes nothing.
 
-  python -I platform/monitoring/fetch.py --adapter <nome> --session <id da sessão do Claude>
-         --start <ISO 8601 com fuso> --end <ISO 8601 com fuso> [--surface code|cowork] [--jsonl]
-         [--params '<JSON com os argumentos do adaptador>']
+  python -I platform/monitoring/fetch.py --adapter <name> --session <Claude session id>
+         --start <ISO 8601 with offset> --end <ISO 8601 with offset> [--surface code|cowork] [--jsonl]
+         [--params '<JSON with the adapter arguments>']
 
 Without `--jsonl`, prints the whole result in JSON (header, events, level, what was missing). With `--jsonl`, prints the
 `conversation/1` file (header on line 1, one event per line). The credential comes from the environment, through the
@@ -27,23 +27,23 @@ from monitoring.interface import AuthenticationError, SourceError, fetch_convers
 
 def load_adapter(name: str, params: dict | None = None):
     if not re.fullmatch(r"[a-z][a-z0-9_]*", name or ""):
-        raise ValueError("nome de adaptador inválido")
+        raise ValueError("invalid adapter name")
     try:
         module = importlib.import_module(f"monitoring.adapters.{name}")
     except ImportError:
-        raise ValueError(f"não há o adaptador {name}") from None
+        raise ValueError(f"there is no adapter {name}") from None
     if not hasattr(module, "Adapter"):
-        raise ValueError(f"não há o adaptador {name}")
+        raise ValueError(f"there is no adapter {name}")
     if params is not None and not isinstance(params, dict):
-        raise ValueError("os parâmetros do adaptador são um objeto JSON")
+        raise ValueError("the adapter parameters are a JSON object")
     try:
         return module.Adapter(**(params or {}))
     except TypeError:
-        raise ValueError(f"parâmetros que o adaptador {name} não aceita") from None
+        raise ValueError(f"parameters the adapter {name} does not accept") from None
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description="Busca uma conversa do Claude na ferramenta de monitoramento.")
+    p = argparse.ArgumentParser(description="Fetches a Claude conversation from the monitoring tool.")
     p.add_argument("--adapter", required=True)
     p.add_argument("--session", required=True)
     p.add_argument("--start", required=True)
@@ -58,10 +58,10 @@ def main(argv=None) -> int:
         output = to_jsonl(result) if a.jsonl else \
             json.dumps(result, ensure_ascii=False, indent=1).encode("utf-8") + b"\n"
     except AuthenticationError as e:
-        sys.stderr.buffer.write(f"Recusado: {e}\n".encode("utf-8"))
+        sys.stderr.buffer.write(f"Refused: {e}\n".encode("utf-8"))
         return 3
     except (SourceError, ValueError) as e:
-        sys.stderr.buffer.write(f"Falhou: {e}\n".encode("utf-8"))
+        sys.stderr.buffer.write(f"Failed: {e}\n".encode("utf-8"))
         return 2
     sys.stdout.buffer.write(output)
     return 0

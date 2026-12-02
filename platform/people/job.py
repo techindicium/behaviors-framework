@@ -6,7 +6,7 @@ In order, and each part fails without hiding the other (the failure goes to the 
    without deleting);
 2. the catalog: the `behavior_catalog` rows of this version, on every run, as the `catalog` source;
 3. **the roster** (part 2, with `roster`): the salt from the environment, the people in scope, the `person` rows
-   (§6.1) and the deletion requests (the module has no consent). Whoever asked for deletion leaves the four individual
+   (§6.1) and the deletion requests (the module has no consent). Whoever asked for deletion leaves the individual
    tables, including previous runs, and the request stays in `deletion_log`, without whom it was for. Without a readable
    roster, nothing is collected or loaded (the default is closed), and `--manual` without a roster fails before
    reading (B4). Purging the platform history follows the log, not the roster: every run redoes it until the purge is
@@ -32,22 +32,19 @@ In order, and each part fails without hiding the other (the failure goes to the 
    which replaces what it brought before, C1) and the **manual** (`--manual <pasta>`: the `person-consolidated/1` files
    that the orchestrator session exported, loaded through the same path as the input, but incremental: nothing goes).
    With a roster, only the conversation of someone in the roster gets in (the other goes to the rejected ones as
-   `not_in_roster`), and the team comes from it. D115: the **practice** (`practice`, `practice.py`), what the plugin
-   published on the registry's practice branch, also incremental, with the marker at the tip commit; the project
-   owner gets in through the roster or through the closed list of the test bridge, and without either nothing is
-   read. D116 (2): with the roster and the restricted storage, the closing discovery from the same tip
-   (`descoberta/`) waits in `<restrito>/fecho/` for the next discovery run, which takes it to the classifier;
-7. the observed level of each person who got in, computed **over what the table has**;
-8. **retention** (part 11), before discovery: deletes from the restricted storage the expired `<dia>` folders
+   `not_in_roster`), and the team comes from it;
+7. **retention** (part 11), before discovery: deletes from the restricted storage the expired `<dia>` folders
    (`retention`, defaults of 30 days for conversations and 7 for queries) and the discovery runs whose oldest
    conversation has passed the conversations' deadline (J1 of 7a). The date comes from the folder name, never from the
    file's clock; and, with the restricted storage and the roster, **discovery** (3e, `discovery.py`): the open run
    advances as far as it can, or opens one with the conversations that arrived since the last sample
    (`_discovery_part`);
-9. **the aggregates** (part 8): always recomputed from the individual tables (`destination.individual_tables()`), in the month
-   of `as_of` and the previous one, and written by `write_aggregates`, which replaces those months' rows: deletion is
-   reflected in the panel;
-10. the cost (`run_cost.py`, D106 and Y1 of 7a): the run adds to the month's total, in the restricted storage,
+8. **the aggregates** (part 8): always recomputed from the individual tables (`destination.individual_tables()`), in
+   every month that has a judged conversation and every month the company tables already have, and written by
+   `write_aggregates`, which replaces those months' rows: no month stays frozen, and deletion is reflected in the
+   panel. The window is `aggregate_window_days` (90 by default) and the minimum group `min_group_size` (3 by default,
+   which an Installation may raise, never lower);
+9. the cost (`run_cost.py`, D106 and Y1 of 7a): the run adds to the month's total, in the restricted storage,
    and only the months that close now go to `load_cost`; and the semantics (`semantics/`), applied by the destination.
 
 Outside the run, **`individual_query`**: only with the complete request, logs the access before reading, and fails
@@ -56,9 +53,9 @@ closed.
 The summary has counts only: no `person_id`, no conversation, no row value.
 
 Local command line (the test double, an adapter from `adapters/` that writes to a file; the load on the platform
-is `adapters/<plataforma>_job.py`):
-`python -I job.py --destination <adaptador>:<arquivo> [--synthetic 7:20] [--input <consolidado.jsonl>]
- [--manual <pasta>] --as-of AAAA-MM-DD [--reread]`
+is `adapters/<platform>_job.py`):
+`python -I job.py --destination <adapter>:<file> [--synthetic 7:20] [--input <consolidated.jsonl>]
+ [--manual <folder>] --as-of YYYY-MM-DD [--reread]`
 """
 
 from __future__ import annotations
@@ -90,8 +87,6 @@ import people_judge as jp  # noqa: E402
 import mask  # noqa: E402
 import model as model_mod  # noqa: E402
 import model_judge  # noqa: E402
-import observed_level  # noqa: E402
-import practice as practice_mod  # noqa: E402
 import semantics  # noqa: E402
 import people_tables  # noqa: E402
 import texts as texts_mod  # noqa: E402
@@ -103,7 +98,6 @@ SOURCE_CATALOG = "catalog"
 SOURCE_SYNTHETIC = "synthetic"
 SOURCE_INPUT = "input"
 SOURCE_MANUAL = "manual"
-SOURCE_PRACTICE = "practice"
 SOURCE_JUDGE = "judge"  # phase 4: what the sessionless judge judged in this load, incremental like the manual one
 COLLECTION_PREFIX = "collection:"
 STAGE_DISCOVERY = "discovery"  # the cost stage of discovery's model usage (`people_tables.COST_STAGES`)
@@ -129,13 +123,15 @@ DEFAULTS = {"cap_per_person": 20, "conversation_budget": None, "window_days": 30
            "model": None,
            # phase 5 (decision 4 of the repository prompt; D117, D118): the key for the individual texts, the excerpt
            # (`evidence`) and the why (`rationale`) of each occurrence, in the two `TABLES_WITH_TEXT`. On here;
-           # off (`False`) when the Installation promises only summed numbers, like the BEP: both come out null, and
+           # off (`False`) when the Installation promises only summed numbers: both come out null, and
            # what was already stored becomes null in the run
            "individual_texts": True,
-           # phase 7 ("limpar e atrasar"): the days, after a month ends, during which its aggregate is still
-           # republished with new data; after that, the closed month freezes (`months_to_publish`). 7 by default: covers
-           # the conversation that arrives late, and deletion never republishes on its own
+           # the days, after a month ends, during which the month rows of the new behaviors' variations are still
+           # recounted; after that, the closed month freezes (`discovery.frozen_since`). 7 by default
            "month_freeze_days": 7,
+           # the company aggregates: the window in days ending on the last day of each month (90 by default) and the
+           # minimum group for a company number (`aggregates.K`, 3; an Installation may raise it, never lower it)
+           "aggregate_window_days": aggregates.WINDOW_DAYS, "min_group_size": aggregates.K,
            # the output language (`texts.LANGUAGES`); a key missing in `en.json` falls back to `pt`
            "language": texts_mod.DEFAULT}
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -143,9 +139,8 @@ _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 ACCESS_LOG = people_tables.ACCESS_LOG
 # `julgamentos/<dia>/<pessoa_id>/`: the judge's working folder in manual mode (the dossier with the masked events and
-# the finding), with the conversations' deadline (pessoas-5 of audit 0.12.2). D116 (2): `fecho/<dia>/<pessoa_id>/`, the
-# closing discovery that arrived through the practice and waits for the next run, also with the conversations' deadline
-RESTRICTED_PARTS = ("conversas", "consultas", "julgamentos", "fecho")
+# the finding), with the conversations' deadline (pessoas-5 of audit 0.12.2)
+RESTRICTED_PARTS = ("conversas", "consultas", "julgamentos")
 # the key of the individual query request; in the log row, the column is `tables_read`
 TABLES_READ = "tables_read"
 SOURCE_FAILURE = "the source failed; the adapter's message is not shown, because it may carry an identifier"
@@ -164,9 +159,9 @@ def seed_and_people(text: str) -> tuple[int, int]:
     try:
         s, p = (int(x) for x in str(text).split(":"))
     except ValueError:
-        raise ValueError("--synthetic deve ser semente:pessoas, dois inteiros") from None
+        raise ValueError("--synthetic must be seed:people, two integers") from None
     if not 1 <= p <= 1000:
-        raise ValueError("--synthetic: pessoas de 1 a 1000")
+        raise ValueError("--synthetic: people from 1 to 1000")
     return s, p
 
 
@@ -180,9 +175,9 @@ def synthetic_parts(text: str) -> tuple[int, int, int | None]:
     try:
         m = int(parts[2])
     except ValueError:
-        raise ValueError("--synthetic deve ser semente:pessoas ou semente:pessoas:meses, inteiros") from None
+        raise ValueError("--synthetic must be seed:people or seed:people:months, integers") from None
     if not 1 <= m <= synthetic.MAX_MONTHS:
-        raise ValueError(f"--synthetic: meses de 1 a {synthetic.MAX_MONTHS}")
+        raise ValueError(f"--synthetic: months from 1 to {synthetic.MAX_MONTHS}")
     return s, p, m
 
 
@@ -191,11 +186,11 @@ def max_conversations_for_months(months: int | None) -> int:
     return 8 if months is None else max(8, -(-8 * months // 3))
 
 
-def needs_salt(roster, practice) -> bool:
+def needs_salt(roster) -> bool:
     """Whether the run has a person to pseudonymize: the roster (the people, the deletion requests and the source
-    collection, which only runs with it) or the practice. The synthetic one uses its fictitious salt; the input and the
-    manual one already arrive pseudonymized."""
-    return roster is not None or bool(practice)
+    collection, which only runs with it). The synthetic one uses its fictitious salt; the input and the manual one
+    already arrive pseudonymized."""
+    return roster is not None
 
 
 def _expire_texts(destination, cfg: dict, loaded_at: str) -> int:
@@ -250,7 +245,7 @@ def read_manual(folder) -> tuple[str, list]:
     of the content of all of them, in the same order: same folder, same marker."""
     files = sorted(Path(folder).glob("*.jsonl"))
     if not files:
-        raise ValueError("--manual: a pasta não tem nenhum consolidado (*.jsonl)")
+        raise ValueError("--manual: the folder has no consolidated file (*.jsonl)")
     contents = [a.read_bytes() for a in files]
     return people_tables.mark_of(b"\n".join(contents)), [l for c in contents for l in _jsonl_rows(c)]
 
@@ -283,54 +278,35 @@ def _config(config: dict | None) -> dict:
     for key in ("conversations_days", "queries_days", "texts_days"):
         if isinstance(c["retention"][key], bool) or not isinstance(c["retention"][key], int) \
                 or c["retention"][key] < 1:
-            raise ValueError(f"retention.{key}: um inteiro de 1 em diante")
+            raise ValueError(f"retention.{key}: an integer from 1 up")
     if not isinstance(c["cap_per_person"], int) or c["cap_per_person"] < 1:
-        raise ValueError("cap_per_person: um inteiro de 1 em diante")
+        raise ValueError("cap_per_person: an integer from 1 up")
     if c["conversation_budget"] is not None and (not isinstance(c["conversation_budget"], int)
                                                  or c["conversation_budget"] < 0):
-        raise ValueError("conversation_budget: um inteiro de 0 em diante, ou nulo")
+        raise ValueError("conversation_budget: an integer from 0 up, or null")
     if isinstance(c["grace_days"], bool) or not isinstance(c["grace_days"], int) or c["grace_days"] < 0:
-        raise ValueError("grace_days: um inteiro de 0 em diante")
+        raise ValueError("grace_days: an integer from 0 up")
     if (isinstance(c["divergence_threshold"], bool) or not isinstance(c["divergence_threshold"], (int, float))
             or c["divergence_threshold"] < 0):
-        raise ValueError("divergence_threshold: uma fração de 0 em diante (0.10 é 10%)")
+        raise ValueError("divergence_threshold: a fraction from 0 up (0.10 is 10%)")
     o = c["discovery_token_budget"]
     if o is not None and (isinstance(o, bool) or not isinstance(o, int) or o < 1):
-        raise ValueError("discovery_token_budget: um inteiro de 1 em diante, ou nulo")
+        raise ValueError("discovery_token_budget: an integer from 1 up, or null")
     c["model"] = model_mod.check_config(c["model"])
     if c["discovery_token_budget"] is None:  # phase 7 critique: the one from the model file, when the top-level one is missing
         c["discovery_token_budget"] = c["model"]["discovery_token_budget"]
     n = c["month_freeze_days"]
     if isinstance(n, bool) or not isinstance(n, int) or n < 0:
-        raise ValueError("month_freeze_days: um inteiro de 0 em diante")
+        raise ValueError("month_freeze_days: an integer from 0 up")
+    aggregates.check_window(c["aggregate_window_days"])
+    aggregates.check_k(c["min_group_size"])
     if not isinstance(c["individual_texts"], bool):
-        raise ValueError("individual_texts: true (o trecho e o porquê de cada ocorrência) ou false (só números)")
+        raise ValueError("individual_texts: true (the excerpt and the reason of each occurrence) or false (numbers only)")
     if not isinstance(c["discovery_enabled"], bool):
         raise ValueError("discovery_enabled: true or false")
     if c["language"] not in texts_mod.LANGUAGES:
         raise ValueError(texts_mod.text("job.config.language"))
     return c
-
-
-def _levels(destination, people: dict[str, str | None], cat: list[dict], version: str, as_of: str,
-           loaded_at: str) -> dict[str, int]:
-    """Stores the observed level of each person (`{person_id: team_id}`) and returns the count per status."""
-    per_person: dict[str, list] = {p: [] for p in people}
-    conversations: dict[str, list] = {p: [] for p in people}
-    for o in destination.observations(sorted(people)):
-        per_person.setdefault(o["person_id"], []).append(o)
-    for c in destination.conversations(sorted(people)):  # the window counts by judged_conversation, as in the session
-        conversations.setdefault(c["person_id"], []).append(c)
-    rows, count_by_status = [], {}
-    for p, obs in sorted(per_person.items()):
-        r = observed_level.compute(obs, cat, as_of, conversations=conversations.get(p))
-        count_by_status[r["sample_status"]] = count_by_status.get(r["sample_status"], 0) + 1
-        rows.append({"person_id": p, "computed_on": r["computed_on"], "observed_level": r["value"],
-                       "sample_status": r["sample_status"], "conversations_in_window": r["conversations_in_window"],
-                       "rule_version": r["rule_version"], "catalog_version": version,
-                       "team_id_at_time": people.get(p), "loaded_at": loaded_at})
-    destination.write_level(rows)
-    return count_by_status
 
 
 # ------------------------------------------------------------------------------------------------ part 2
@@ -563,81 +539,6 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
     return summary, rows, model_mod.sum_usage(usages[start:], model_judge.STAGE)
 
 
-# ----------------------------------------------------------------------------------------------- the practice (D115)
-
-def _practice_part(destination, practice: dict, link, salt, reread: bool, rejections: dict, restricted: Path | None = None,
-                   to_erase=(), loaded_at: str = "", closing: dict | None = None, critical=None) -> tuple:
-    """The practice load, (fonte, marca, consolidado, substituir), incremental. The same tip is not read again
-    (without `reread`). The project owner gets in through the roster (`link`) or, without it, through the closed list
-    `accounts`. The per-file rejections go to `recusas[pratica]`. D116 (2): with `restricted` (only with a roster: without
-    it, discovery does not run), the closing discovery from the same tip goes to
-    `<restrito>/fecho/<dia>/<pessoa_id>/`, and the counts, to `fecho`."""
-    origin = practice["origin"]
-    if hasattr(origin, "check_access"):  # T6c: a credential that cannot see the branch does not become "sem branch"
-        origin.check_access()
-    tip = origin.tip()
-    mark = practice_mod.mark(tip)
-    if not reread and destination.last_mark(SOURCE_PRACTICE) == mark:
-        return SOURCE_PRACTICE, mark, [], False
-    identity_of = link.canonical if link is not None else practice_mod.identities_from_list(practice["accounts"])
-    # C2 of 7a (D115): with the roster, a conversation from before the observation start is left out, as in collection
-    since_of = link.since if link is not None else None
-    salt = salt if salt is not None else roster_mod.read_salt()
-    rows, rejections[SOURCE_PRACTICE] = practice_mod.read(origin, identity_of, salt, tip, since_of)
-    if restricted is not None and closing is not None:
-        closing.update(_store_closing(restricted, *practice_mod.read_closing(origin, identity_of, salt, tip, since_of),
-                                    to_erase, loaded_at, critical))
-    return SOURCE_PRACTICE, mark, rows, False
-
-
-# D116 (2): in <restrito>/descoberta/, the closing `conversation_id` values already stored. A new tip rereads the whole
-# branch: without the list, the same conversation would enter the run again and count twice
-CLOSING_SEEN = "fecho-vistas.txt"
-
-
-def _closing_day(e: dict, loaded_at: str) -> str:
-    """S3 of the D116 scope critique: the day of a closing conversation is the file's `day` (the conversation's), like
-    that of the collection folder; never after the day it arrived (a `day` in the future does not stretch the
-    deadline)."""
-    day = e.get("day")
-    return min(day, loaded_at[:10]) if isinstance(day, str) and _DAY.fullmatch(day) else loaded_at[:10]
-
-
-def _store_closing(restricted: Path, entries: list[dict], rejections: list[str], to_erase, loaded_at: str,
-                   critical=None) -> dict:
-    """Stores the closing conversations not yet seen, per person (deletion removes their folder), and returns counts
-    only. Whoever asked for deletion does not get in. S2 of D116: a candidate of critical risk (`critical`, the
-    Installation's) does not reach the restricted storage; it stays only in `held_by_risk`. S3: the folder is that
-    of the conversation's day (`_closing_day`), and the conversations' deadline counts from there."""
-    critical = discovery.critical_types() if critical is None else critical
-    file_path = discovery.state_file(restricted).parent / CLOSING_SEEN
-    seen = set(file_path.read_bytes().decode("utf-8").split()) if file_path.is_file() else set()
-    new = [discovery.hold_critical(e, critical) for e in entries
-             if e["conversation_id"] not in seen and e["person_id"] not in set(to_erase)]
-    for e in new:
-        folder = restricted / "fecho" / _closing_day(e, loaded_at) / e["person_id"]
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / f"{e['conversation_id']}.json").write_bytes(json.dumps(e, ensure_ascii=False).encode("utf-8") + b"\n")
-    file_path.parent.mkdir(parents=True, exist_ok=True)
-    file_path.write_bytes("\n".join(sorted(seen | {e["conversation_id"] for e in new})).encode("utf-8"))
-    reasons: dict[str, int] = {}
-    for r in rejections:
-        reasons[r] = reasons.get(r, 0) + 1
-    return {"read": len(entries), "stored": len(new), "rejected": len(rejections), "reasons": reasons,
-            "held_by_risk": sum(int(e["count"].get("held_by_risk") or 0) for e in new)}
-
-
-def pending_closing(restricted: Path) -> tuple[list[dict], list[Path]]:
-    """D116 (2): (the closing conversations waiting for the run, their files). Each one carries `arrived`, the folder's
-    day (S3: the conversation's, `_closing_day`), which counts its deadline in the run (`_oldest_day`)."""
-    entries, files = [], []
-    for a in sorted((restricted / "fecho").glob("*/*/*.json")):
-        if _DAY.fullmatch(a.parent.parent.name):
-            entries.append({**json.loads(a.read_bytes().decode("utf-8")), "arrived": a.parent.parent.name})
-            files.append(a)
-    return entries, files
-
-
 # ------------------------------------------------------------------------------------------------ discovery
 
 # in <restrito>/descoberta/: the `conversation_id` values that already had their turn in the sample (pessoas-1 of audit
@@ -696,18 +597,11 @@ def _oldest_day(run_dir: Path, restricted: Path) -> dt.date:
         ids = [a["conversation_id"] for a in read_data] if isinstance(read_data, list) else []
     except (OSError, ValueError, KeyError, TypeError):
         ids = []
-    # D116 (2), S3 of 7a: the run's closing counts from the conversation's day (the file's `day`), never after the day
-    # of the `fecho/<dia>` folder where it waited, like the collection conversation; with no readable day, the run
-    # expires right away
-    arrivals = [dt.date.fromisoformat(_closing_day(e, e["arrived"])) if isinstance(e.get("arrived"), str)
-                and _DAY.fullmatch(e["arrived"]) else dt.date.min for e in discovery.read_closing(run_dir)]
-    if not ids and arrivals:
-        return min(arrivals + [dt.date.fromisoformat(run_dir.name)])
     if not ids:  # a run with an empty sample does not stay open: one with nothing sampled goes right away (`no_sample`)
         return dt.date.min
     if any(not isinstance(i, str) or i not in folder_of for i in ids):
         return dt.date.min
-    return min([dt.date.fromisoformat(d) for d in [folder_of[i] for i in ids] + [run_dir.name]] + arrivals)
+    return min(dt.date.fromisoformat(d) for d in [folder_of[i] for i in ids] + [run_dir.name])
 
 
 def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config: dict, loaded_at: str,
@@ -732,17 +626,11 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
     else:
         seen = _seen(base, restricted)
         conversations = [c for c in restricted_conversations(restricted) if c["conversation_id"] not in seen]
-        closing, closing_files = pending_closing(restricted)
-        if not conversations and not closing:
+        if not conversations:
             return {**summary, "step": "no_new_conversation"}, []
         run_dir = discovery.run_dir(restricted, loaded_at)
         julgadas = set(destination.judged([c["conversation_id"] for c in conversations]))
         summary["sample"] = discovery.prepare_observer(run_dir, conversations, julgadas, language)
-        if closing:  # D116 (2): the closing goes to the run that opens, without observer or skeptic (the session already did them)
-            discovery.write_closing(run_dir, closing)
-            for a in closing_files:
-                a.unlink()
-            summary["closing"] = len(closing)
         sample = run_dir / "amostra.json"
         sampled = {a["conversation_id"] for a in json.loads(sample.read_bytes().decode("utf-8"))} \
             if sample.is_file() else set()
@@ -751,7 +639,7 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
         (base / DISCOVERY_SEEN).write_bytes("\n".join(sorted((seen | julgadas | sampled) & existing))
                                                   .encode("utf-8"))
         (base / LEGACY_DISCOVERY_MARK).unlink(missing_ok=True)
-        if not summary["sample"]["sampled"] and not closing:
+        if not summary["sample"]["sampled"]:
             shutil.rmtree(run_dir)
             return {**summary, "step": "no_sample"}, []
     names = [c["name"] for c in cat]
@@ -771,8 +659,7 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
             elif stage == "classifier":
                 discovery.prepare_classifier(run_dir, conversations, cat,
                                               discovery.read_state(discovery.state_file(restricted)),
-                                              terms, salt, discovery.critical_types(config.get("discovery")),
-                                              language)
+                                              terms, salt, language)
             elif stage == "merge":
                 discovery.prepare_merge(run_dir, language)
         if model is not None:
@@ -810,7 +697,7 @@ def _cost_part(destination, cost, model_usage, prices, config: dict, loaded_at: 
     if spent is not None:
         spent["in_cost"] = True
     rows = run_cost.publish(restricted, loaded_at, prices, config["grace_days"],
-                                   config["divergence_threshold"])
+                                   config["divergence_threshold"], config["min_group_size"])
     if rows:
         destination.write_cost(rows)
     return {"rows": len(rows), "accumulated_in": month, "months_published": sorted({l["month"] for l in rows}),
@@ -819,50 +706,27 @@ def _cost_part(destination, cost, model_usage, prices, config: dict, loaded_at: 
 
 # ------------------------------------------------------------------------------------------------ part 8
 
-def months_to_publish(as_of: str, new_days, published_months, freeze_days: int) -> tuple[list, dict[str, str]]:
-    """Phase 7 ("limpar e atrasar", product owner's decision): which of the two months (the previous one and that of
-    `as_of`) are published in this run, and why the others stay. In order:
-    - a month never published (`published_months`, the `month` values the table already has) goes out: there is no earlier
-      version to compare;
-    - a month closed more than `freeze_days` days ago (from its end to `as_of`) is frozen: it is never republished,
-      neither with new data nor after a deletion;
-    - an open month is only republished together with new data: some conversation stored in this run (`new_days`)
-      within its window (the 90 days ending at the end of the month). Deletion, a team change and leaving the roster,
-      on their own, do not republish: the count changes in the next publication, mixed with what it brings.
-    Returns ([the end date of each month to publish], {month: reason for staying}). Discovery freezes the variations'
-    months by the same rule (`frozen`, in `discovery.publish`)."""
-    today = dt.date.fromisoformat(as_of[:10])
-    end = aggregates.month_end(as_of[:7])
-    days = sorted({dt.date.fromisoformat(str(d)[:10]) for d in new_days})
-    out_months, held = [], {}
-    for month in (aggregates.months_before(end, 1), end):
-        start = month - dt.timedelta(days=aggregates.WINDOW_DAYS)
-        if month.isoformat() not in published_months:
-            out_months.append(month)
-        elif (today - month).days > freeze_days:
-            held[month.isoformat()] = "frozen"
-        elif any(start <= d <= month for d in days):
-            out_months.append(month)
-        else:
-            held[month.isoformat()] = "no_new_data"
-    return out_months, held
+def months_to_publish(individual: dict, published_months) -> list[str]:
+    """Every month (its last day, `YYYY-MM-DD`) that has a judged conversation in the individual tables, plus every
+    month the company tables already have (`published_months`), in order. Each load recomputes all of them from what
+    the tables have: the same tables give the same rows, and no month stays frozen without a number (a published month
+    whose conversations left is recomputed too, and comes out without them)."""
+    return sorted(set(aggregates.months_with_conversations(individual.get("judged_conversation", [])))
+                  | {str(m)[:10] for m in published_months})
 
 
-def _aggregates_part(destination, cat: list[dict], as_of: str, loaded_at: str, focus=(),
-                     focus_origin: str | None = None, new_days=(), freeze_days: int = 0) -> dict:
-    """The months that `months_to_publish` releases; `company_training_focus`, with no month and no person, on every
-    run."""
-    months, held = months_to_publish(as_of, new_days, set(destination.aggregate_months()), freeze_days)
-    individual = destination.individual_tables() if months else None
-    data: dict[str, list] = {"company_training_focus": aggregates.focus_rows(focus, focus_origin, loaded_at)}
+def _aggregates_part(destination, cat: list[dict], loaded_at: str, window_days: int = aggregates.WINDOW_DAYS,
+                     k: int = aggregates.K) -> dict:
+    """The company tables of every month of `months_to_publish`, written by `write_aggregates`."""
+    individual = destination.individual_tables()
+    months = months_to_publish(individual, destination.aggregate_months())
+    data: dict[str, list] = {name: [] for name in people_tables.COMPANY}
     for month in months:
-        for name, rows in aggregates.compute(individual, cat, month.isoformat(), loaded_at, focus,
-                                               focus_origin).items():
-            if name != "company_training_focus":  # the front has no month: already above
-                data.setdefault(name, []).extend(rows)
-    destination.write_aggregates([m.isoformat() for m in months], data)
-    return {"months": [m.isoformat() for m in months], "months_held": held,
-            "rows": {n: len(v) for n, v in sorted(data.items())}}
+        for name, rows in aggregates.compute(individual, cat, month, loaded_at, window_days=window_days,
+                                             k=k).items():
+            data[name].extend(rows)
+    destination.write_aggregates(months, data)
+    return {"months": months, "rows": {n: len(v) for n, v in sorted(data.items())}}
 
 
 # ------------------------------------------------------------------------------------------------ part 11
@@ -873,7 +737,7 @@ def apply_retention(restricted: Path, today: str, retention: dict) -> dict[str, 
     has passed the conversations' deadline (J1 of 7a): the run's masked text does not outlast the source conversation,
     and goes here also when discovery does not run (closed roster, discovery turned off)."""
     limit_of = {"conversas": retention["conversations_days"], "consultas": retention["queries_days"],
-                 "julgamentos": retention["conversations_days"], "fecho": retention["conversations_days"]}
+                 "julgamentos": retention["conversations_days"]}
     today_d = dt.date.fromisoformat(today)
     runs = discovery.state_file(restricted).parent / "rodadas"
     expired_runs = [p for p in (sorted(runs.iterdir()) if runs.is_dir() else ())
@@ -933,34 +797,30 @@ def run(destination, **k) -> dict:
 
 def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as_of: str, catalog_dir=None,
            reread: bool = False, loaded_at: str | None = None, roster=None, sources=(), manual_dir=None,
-           restricted=None, config: dict | None = None, rejudge: bool = False, salt=None, focus=None,
-           prices=None, model_usage=None, model=None, practice=None, spent: dict | None = None) -> dict:
-    """The whole load. `practice` (D115): {origem, contas?}, the origin of the practice branch (in the format of the
-    conduct `Origin`) and, without a roster, the closed list {conta: identidade}. Returns {fontes: {fonte: {marca,
-    pulada, linhas, recusadas, motivos}}, pessoas, niveis: {situação: quantas}, custo, semantica: [tabelas]} and, when
-    they run, `roster`, `coleta`, `descoberta`, `agregados`, `retention` and `failures` ({parte: tipo}). `prices` is
+           restricted=None, config: dict | None = None, rejudge: bool = False, salt=None,
+           prices=None, model_usage=None, model=None, spent: dict | None = None) -> dict:
+    """The whole load. `as_of` is the load's reference day (`YYYY-MM-DD`). Returns {sources: {source: {mark, skipped,
+    rows, rejected, reasons}}, people, cost, semantics: [tables]} and, when they run, `roster`, `collection`,
+    `discovery`, `aggregates`, `retention` and `failures` ({part: type}). `prices` is
     the already checked `prices/1` (`monitoring.cost`), or None; `model_usage`, the `uso` from the run's
     `model.judge_dossiers`, or None with no model turned on; `modelo`, the `model.Model` of discovery's automatic
     mode (without it, the manual one). Phase 4: without `modelo`, the configuration's applies (`config.model`, in
     `api` mode); and only in `api` mode does the judge run in the load (`_judge_part`, the `judge` source)."""
     dt.date.fromisoformat(as_of)  # an invalid date fails before any write
     if manual_dir and roster is None:  # B4 of 7a: the manual one brings real conversations; without a roster, nothing gets in
-        raise ValueError("--manual exige o cadastro: sem ele, não há como saber quem está no escopo; nada foi lido")
-    if practice and roster is None and not (practice.get("accounts") or {}):  # D115: closes like the manual one
-        raise ValueError("a prática exige o cadastro ou a lista de contas da ponte de teste; nada foi lido")
+        raise ValueError("--manual requires the roster: without it, there is no way to know who is in scope; nothing was read")
     loaded_at = loaded_at or now_utc()
     if contract.utc_instant(loaded_at) is None:
-        raise ValueError("loaded_at deve ser uma data e hora")
+        raise ValueError("loaded_at must be a date and time")
     cfg = _config(config)
     language = config_source.texts.language_of(cfg)  # a language outside the list is rejected before writing
     # phase 3: the source from the configuration is built only in the collection part (after the roster and the purge):
     # a rejected telemetry stops collection and nothing else (phase 3 critique)
     telemetry = cfg.get("telemetry") if not sources else None
     # salt follow-up (phase 3): the salt is read whenever there is a person to pseudonymize (the roster, with
-    # collection, or the practice), once, before everything; the failure closes the roster (nothing collected) and the
-    # practice, without the error text
+    # collection), once, before everything; the failure closes the roster (nothing collected), without the error text
     salt_failure = None
-    if salt is None and needs_salt(roster, practice):
+    if salt is None and needs_salt(roster):
         try:
             salt = roster_mod.read_salt()
         except Exception as e:
@@ -979,7 +839,7 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
     # the catalog goes in on every run, as its own source: it changes version without the input changing
     destination.write(SOURCE_CATALOG, f"catalog:{version}", loaded_at,
                    {"behavior_catalog": catalog.behavior_catalog_rows(catalog_dir)}, [])
-    summary = {"sources": {}, "people": 0, "levels": {}, "semantics": []}
+    summary = {"sources": {}, "people": 0, "semantics": []}
     failures: dict[str, str] = {}
     roster_scope, link, closed, to_erase, requests = None, None, False, set(), set()
     if roster is not None and salt_failure:  # without the salt, nothing is pseudonymized: the roster closes
@@ -1021,19 +881,6 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
     if manual_dir:
         mark, rows = read_manual(manual_dir)
         loads.append((SOURCE_MANUAL, mark, rows, False))
-    source_rejections: dict[str, list[str]] = {}
-    if practice and not closed:
-        closing: dict = {}
-        try:
-            loads.append(_practice_part(destination, practice, link, salt, reread, source_rejections,
-                                         restricted if roster is not None else None, to_erase, loaded_at, closing,
-                                         discovery.critical_types(cfg.get("discovery"))))
-            if closing:
-                summary["closing"] = closing
-        except people_tables.DestinationError:
-            raise
-        except Exception as e:  # F3: the origin's message may carry a path or an account; the type only
-            failures[SOURCE_PRACTICE] = type(e).__name__
     judge_usage: list = []
     if cfg["model"]["mode"] == "api" and not closed:  # phase 4: the sessionless judge, over what collection stored
         if restricted is None or link is None:
@@ -1058,7 +905,6 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
                 loads.append((SOURCE_JUDGE, people_tables.mark_of(content), judge_rows, False))
     people: dict[str, str | None] = {}
     texts = {"masked": 0, "nulled_by_term": 0}
-    new_days: set = set()  # phase 7: the days of the conversations stored in this run (what releases an open month)
     for source, mark, consolidated, replace in loads:
         if closed and source != SOURCE_SYNTHETIC:
             continue
@@ -1074,9 +920,6 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
         for k, v in observation_texts(data["person_behavior_observation"],
                                          discovery.forbidden_terms(sorted(teams), cfg.get("discovery"))).items():
             texts[k] += v
-        # D115: the rejection of a whole practice file, after the lines (the rejected row's key is source, marker, line)
-        rejected += [{"line": len(consolidated) + i, "reason": m}
-                      for i, m in enumerate(source_rejections.get(source, []), 1)]
         # whoever asked for deletion does not come back through the input, in any run while the request is in the roster
         data = roster_mod.without_people(data, to_erase)
         if not replace and not rejudge:  # the manual one is incremental: a pair of versions already loaded does not come back
@@ -1087,7 +930,6 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
                      for t, v in data.items()}
         if not skipped:
             destination.write(source, mark, loaded_at, data, rejected, replace=replace)
-            new_days.update(c["day"] for c in data["judged_conversation"] if c.get("day"))
         reasons: dict[str, int] = {}
         for r in rejected:
             reasons[r["reason"]] = reasons.get(r["reason"], 0) + 1
@@ -1100,7 +942,6 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
     summary["people"] = len(people)
     if any(texts.values()):
         summary["texts"] = texts
-    summary["levels"] = _levels(destination, people, cat, version, as_of, loaded_at)
     discovery_usage: list = []
     if restricted is not None:  # before discovery: it neither advances an expired run nor samples an expired conversation
         summary["retention"] = apply_retention(restricted, loaded_at[:10], cfg["retention"])
@@ -1140,9 +981,8 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
         if erased:
             summary["disabled_texts"] = erased
     try:
-        focus_read, focus_origin = (aggregates.read_focus(focus, cat)[0], "installation") if focus else ((), None)
-        summary["aggregates"] = _aggregates_part(destination, cat, as_of, loaded_at, focus_read, focus_origin,
-                                               sorted(new_days), cfg["month_freeze_days"])
+        summary["aggregates"] = _aggregates_part(destination, cat, loaded_at, cfg["aggregate_window_days"],
+                                                 cfg["min_group_size"])
     except people_tables.DestinationError:
         raise
     except Exception as e:
@@ -1181,21 +1021,21 @@ def check_request(request) -> dict:
           and len(set(map(str, request[TABLES_READ]))) == len(request[TABLES_READ])
           and all(t in people_tables.QUERY_TABLES for t in request[TABLES_READ]))
     if not ok:
-        raise QueryRejected("a consulta individual precisa do pedido completo: person_id, reason "
-                               f"{people_tables.QUERY_REASON}, request_ref, tables_read da lista e reader_ref; "
-                               "nada foi lido")
+        raise QueryRejected("the individual query needs the complete request: person_id, reason "
+                               f"{people_tables.QUERY_REASON}, request_ref, tables_read from the list and reader_ref; "
+                               "nothing was read")
     return request
 
 
 def individual_query(destination, request, restricted, as_of: str | None = None) -> dict:
     """Logs the access in `individual_access_log` and only then reads; if logging fails, it does not read. The output
-    goes to `<restrito>/consultas/<dia>/<acesso_id>.json`. Returns {acesso_id, arquivo, linhas: {tabela: n}}."""
+    goes to `<restricted>/consultas/<day>/<person_id>/<access_id>.json`. Returns {access_id, file, rows: {table: n}}."""
     request = check_request(request)
     if restricted is None:
-        raise QueryRejected("a consulta individual precisa do armazenamento restrito; nada foi lido")
+        raise QueryRejected("the individual query needs the restricted storage; nothing was read")
     as_of = as_of or now_utc()
     if contract.utc_instant(as_of) is None:
-        raise QueryRejected("as_of deve ser uma data e hora; nada foi lido")
+        raise QueryRejected("as_of must be a date and time; nothing was read")
     access_id = secrets.token_hex(16)
     destination.log_access({"access_id": access_id, "person_id": request["person_id"], "reader_role": "enablement",
                               "reader_ref": request["reader_ref"], "reason": request["reason"],
@@ -1215,25 +1055,25 @@ _LOCAL_DESTINATION = re.compile(r"([a-z][a-z0-9_]{0,39}):(.+)", re.S)
 
 
 def local_destination(value: str):
-    """The command-line destination, `<adaptador>:<arquivo>`: the adapter from `adapters/` that writes to a local
+    """The command-line destination, `<adapter>:<file>`: the adapter from `adapters/` that writes to a local
     file (the test double). The destination's name stays in the adapter, not here."""
     m = _LOCAL_DESTINATION.fullmatch(value or "")
     if not m:
-        raise ValueError("o destino é <adaptador>:<arquivo>")
+        raise ValueError("the destination is <adapter>:<file>")
     import importlib
     try:
         module = importlib.import_module(f"adapters.{m.group(1)}")
     except ImportError:
-        raise ValueError("o destino não é um adaptador de adapters/") from None
+        raise ValueError("the destination is not an adapter from adapters/") from None
     if not isinstance(getattr(module, "Adapter", None), type) \
             or not issubclass(module.Adapter, people_tables.Destination):
-        raise ValueError("o destino não é um adaptador de adapters/")
+        raise ValueError("the destination is not an adapter from adapters/")
     return module.Adapter({"file": m.group(2), "free_text": "no"})
 
 
 def parse_args(argv=None):
-    p = argparse.ArgumentParser(description="Carga local das tabelas de pessoas, num destino local (o dublê).")
-    p.add_argument("--destination", required=True, help="<adaptador>:<arquivo>, um adaptador de adapters/")
+    p = argparse.ArgumentParser(description="Local load of the people tables, into a local destination (the test double).")
+    p.add_argument("--destination", required=True, help="<adapter>:<file>, an adapter from adapters/")
     p.add_argument("--synthetic")
     p.add_argument("--input", dest="input_path")
     p.add_argument("--manual", dest="manual_dir")

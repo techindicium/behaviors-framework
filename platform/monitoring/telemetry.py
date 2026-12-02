@@ -1,23 +1,23 @@
 """From the Claude telemetry to `conversation/1` events (the agnostic core of the monitoring module, D55).
 
 It reads records already normalized by the adapter (`interface.check_record`) and returns the header and the
-events of the F1 `conversation/1` format (`ferramentas/juiz_medidor/FORMATO.md`, branch `juiz-medidor`, commit ddc416d).
+events of the `conversation/1` format (`meter/FORMAT.md`).
 
 The event and attribute names are those of Claude's own telemetry (Code and Cowork), not those of a monitoring
 tool: any adapter delivers the same records. Sources: code.claude.com/docs/en/monitoring-usage and
-claude.com/docs/cowork/monitoring.md, read in the study on 2026-11-15 (`estudo-juiz/3-monitoramento-e-evals.md` A.1).
+claude.com/docs/cowork/monitoring.md.
 
 Rules:
 - it never invents an event: each one comes from a record and carries its `ref` in `fonte.uuid`; words with no text,
-  or only with the redaction mark (`<REDACTED>`), do not become an event: they become a `faltou` item;
+  or only with the redaction mark (`<REDACTED>`), do not become an event: they become a `missing` item;
 - a record without session confirmation (its `session.id`, or the session the tool gives it) stays out; if only
   that is left, the fetch fails loudly;
-- thinking only comes out if the source carries it, as `thinking`, always `mostrado: false`; it never becomes words;
+- thinking only comes out if the source carries it, as `thinking`, always `shown: false`; it never becomes words;
 - an event with `agent_id` belongs to a subagent: it is never the conductor's words nor shown;
-- the level is the **guaranteed minimum** and comes only from the `faltou` codes (`level_from_missing`, the same as
+- the level is the **guaranteed minimum** and comes only from the `missing` codes (`level_from_missing`, the same as
   the F1 extractor's): the closed list and the effect of each one are in FORMAT.md (0f08615) and in `MISSING_*` below;
-- `faltou` goes in the header, `[{codigo, quantos, de, detalhe}]`;
-- words cut by the source carry `cortado: true` and count in `truncated_message`, without lowering the level;
+- `missing` goes in the header, `[{code, count, of, detail}]`;
+- words cut by the source carry `truncated: true` and count in `truncated_message`, without lowering the level;
 - the conductor's request to the subagent comes out as `notification`, never as the person's words;
 - a failed call is a single event, `tool_failed`; the widget is the exception (`widget_question` stays).
 """
@@ -78,7 +78,7 @@ _ANSWER_IN_TEXT = re.compile(r'"([^"]*)"="([^"]*)"')
 REDACTION = re.compile(r"\s*(<\s*redacted\s*>|\[\s*redacted\s*\]|<\s*redacted_[a-z_]*\s*>|\[\s*conte[uú]do ocultado\s*\]|"
                        r"redacted)\s*", re.I)
 
-# The closed list of `faltou` codes and the effect of each on the level: the table in F1's FORMAT.md (0f08615,
+# The closed list of `missing` codes and the effect of each on the level: the table in F1's FORMAT.md (0f08615,
 # "Lista fechada dos códigos de `faltou`"). A new code goes in there first. The test ties this table to that one.
 MISSING_MESSAGE = ("no_content", "person_messages_without_text", "responses_without_text", "redacted_content",
                    "missing_widget_answer", "widget_without_questions", "no_person_messages",
@@ -171,7 +171,7 @@ def _blocks(v):
 
 
 def tool_summary(name: str, tool_input) -> str:
-    """The `resumo` in the V1 hook pattern (FORMAT.md, type `tool_call`)."""
+    """The `summary` in the V1 hook pattern (FORMAT.md, type `tool_call`)."""
     if not isinstance(tool_input, dict):
         return ""
     if name in ("Read", "Write", "Edit", "MultiEdit"):
@@ -203,7 +203,7 @@ def _surface(used: list, requested, warnings: list):
             elif "cowork" in s.lower():
                 seen.add("cowork")
     if len(seen) > 1:
-        raise MalformedResponse("registros de duas superfícies na mesma sessão")
+        raise MalformedResponse("records of two surfaces in the same session")
     observed = next(iter(seen), None)
     if requested and observed and observed != requested:
         # m4 of the review: the service name in Cowork is NOT CONFIRMED; the requested one applies, with a warning.
@@ -235,8 +235,8 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
             continue
         used.append((at, r.get("sequence") or 0, i, name, r))
     if not accepted and (no_session or other_session):
-        raise MalformedResponse(f"nenhum registro confirmado da sessão pedida ({no_session} sem o id da sessão, "
-                                f"{other_session} de outra sessão)")
+        raise MalformedResponse(f"no confirmed record of the requested session ({no_session} without the session id, "
+                                f"{other_session} of another session)")
     used.sort(key=lambda u: u[:3])
     extra_warnings = []
     surf = _surface(used, surface, extra_warnings)
@@ -373,7 +373,7 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
     counts["subs_without_request"], counts["subs_total"] = len(subs_without_request), len(sub_order)
     counts["no_session"], counts["other_session"], counts["read"] = no_session, other_session, read
 
-    # The level comes only from the `faltou` codes (the single FORMATO rule, the same as the F1 extractor's).
+    # The level comes only from the `missing` codes (the single FORMATO rule, the same as the F1 extractor's).
     missing = _missing(used, counts, subagents, requests, surf)
     level = level_from_missing(missing) if used else None
     warnings = list(extra_warnings)
@@ -399,7 +399,7 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
 def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event, count):
     name = get_attr(a, "tool")
     if not isinstance(name, str) or not name:
-        raise MalformedResponse(f"registro {ref}: resultado de ferramenta sem o nome da ferramenta")
+        raise MalformedResponse(f"record {ref}: tool result without the tool name")
     count("tools_total")
     raw = get_attr(a, "input")
     if is_redacted(raw):  # hidden input: counts as no input, which does not lower N2 (it is not words)
@@ -505,8 +505,8 @@ def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event,
 
 
 def _missing(used, counts, subagents, requests, surf) -> list:
-    """The header `faltou`: `[{codigo, quantos, de, detalhe}]`, only the codes that occurred, from the FORMATO closed
-    list. `de` is the total of what could be missing, or None when there is no total."""
+    """The header `missing`: `[{code, count, of, detail}]`, only the codes that occurred, from the FORMAT.md closed
+    list. `of` is the total of what could be missing, or None when there is no total."""
     if not used:
         return [{"code": NOTHING_IN_WINDOW, "count": 1, "of": None,
                  "detail": "nenhum registro desta sessão na janela pedida"}]

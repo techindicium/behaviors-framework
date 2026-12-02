@@ -19,9 +19,9 @@ import people_tables as tp  # noqa: E402
 SEM = semantics.load()
 GROUPS = {"individual.json": tp.INDIVIDUAL + tp.DISCOVERY_INDIVIDUAL, "aggregate.json": tp.AGGREGATE,
           "control.json": tp.CONTROL, "discovery.json": tp.DISCOVERY}
-# where there are measures: the company aggregates, the observed level and the discovery's count by variation (D122);
+# where there are measures: the company aggregates and the discovery's count by variation (D122);
 # the control tables count the load, not the person
-WITH_MEASURE = tp.COMPANY + ("person_level", "new_behavior_variation")
+WITH_MEASURE = tp.COMPANY + ("new_behavior_variation",)
 
 
 def texts(piece: dict):
@@ -98,8 +98,8 @@ class WhatItDoesNotMeasure(unittest.TestCase):
 
     def test_check_enforces_it(self):
         cases = {
-            "não diz o que não mede": lambda c: c.pop("does_not_measure"),
-            "medida só aceita true": lambda c: c.update(measure="sim"),
+            "does not say what it does not measure": lambda c: c.pop("does_not_measure"),
+            "measure only accepts true": lambda c: c.update(measure="yes"),
         }
         for piece, change in cases.items():
             with self.subTest(piece):
@@ -107,8 +107,8 @@ class WhatItDoesNotMeasure(unittest.TestCase):
                 change(sem["objects"]["company_behavior_practice"]["columns"]["practice_rate"])
                 self.assertTrue(any(piece in e for e in semantics.check(tp.TABLES, sem)), piece)
         sem = copy.deepcopy(SEM)
-        sem["objects"]["company_level"]["columns"]["moved_up_quarter"]["does_not_measure"]["pt"] = "não é desempenho."
-        self.assertTrue(any("não diz o que não mede" in e for e in semantics.check(tp.TABLES, sem)))
+        sem["objects"]["company_behavior_practice"]["columns"]["people_practice_rate"]["does_not_measure"]["pt"] = "não é desempenho."
+        self.assertTrue(any("does not say what it does not measure" in e for e in semantics.check(tp.TABLES, sem)))
 
 
 if __name__ == "__main__":

@@ -123,8 +123,10 @@ class TestPrices(unittest.TestCase):
         self.assertTrue(line["differs_from_source"])
 
     def test_band_suppression_and_sum(self):
-        self.assertEqual([cost.band(n) for n in (0, 4, 5, 9, 10, 19, 20)], ["<5", "<5", "5-9", "5-9", "10-19",
+        self.assertEqual([cost.band(n) for n in (0, 2, 3, 9, 10, 19, 20)], ["<3", "<3", "3-9", "3-9", "10-19",
                                                                           "10-19", "20"])
+        # an Installation with a larger minimum group
+        self.assertEqual([cost.band(n, 5) for n in (4, 5, 9, 10)], ["<5", "5-9", "5-9", "10-19"])
         line = cost.suppress(cost.cost(USAGE, cost.check_prices(TABLE)))
         self.assertEqual(line["model"], M)
         self.assertIsNone(line["cost_usd"])
@@ -166,11 +168,11 @@ class TestUsage(unittest.TestCase):
         self.assertEqual(usage_mod.usage(Source([]), S, START, END)["status"], "no_usage")
 
     def test_received_at_and_agent_when_the_source_says(self):
-        rec = request(1, 10, agent_type="bep:juiz")
+        rec = request(1, 10, agent_type="team:judge")
         rec["received_at"] = "2026-12-03T10:00:00Z"
         r = usage_mod.usage(Source([rec, request(2, 11)]), S, START, END)
         self.assertEqual(r["requests"][0]["received_at"], "2026-12-03T10:00:00Z")
-        self.assertEqual([p["agent"] for p in r["requests"]], ["bep:juiz", None])
+        self.assertEqual([p["agent"] for p in r["requests"]], ["team:judge", None])
         self.assertIsNone(r["requests"][1]["received_at"])
 
     def test_unconfirmed_session_fails_loudly_and_bad_tokens_too(self):
@@ -194,43 +196,47 @@ class TestSkillCalls(unittest.TestCase):
     WINDOW = ("2026-10-01T00:00:00Z", "2026-12-01T00:00:00Z")
 
     def test_without_the_listing_there_is_no_data(self):
-        r = usage_mod.skill_calls(Source([]), *self.WINDOW)
+        r = usage_mod.skill_calls(Source([]), *self.WINDOW, "team:")
         self.assertEqual(r["status"], "no_data")
         self.assertEqual(r["counts"], [])
         self.assertIn("list_records_by_event", r["reason"])
 
     def test_counts_sessions_per_skill_and_month_with_suppression_by_people(self):
-        recs = [skill(i, "bep:iniciar", f"sessao-{i}", f"pessoa-{i}") for i in range(6)]
-        recs += [skill(10 + i, "bep:entender", f"sessao-{i}", f"pessoa-{i}") for i in range(4)]
-        recs += [skill(20, "outra:coisa", "sessao-x", "pessoa-x"), skill(21, "bep:iniciar", "sessao-y", "pessoa-y",
+        recs = [skill(i, "team:reader", f"sessao-{i}", f"pessoa-{i}") for i in range(6)]
+        recs += [skill(10 + i, "team:writer", f"sessao-{i}", f"pessoa-{i}") for i in range(2)]
+        recs += [skill(20, "outra:coisa", "sessao-x", "pessoa-x"), skill(21, "team:reader", "sessao-y", "pessoa-y",
                                                                          success="false")]
-        recs += [skill(30, "bep:iniciar", "sessao-0", "pessoa-0")]  # the same session counts once
-        r = usage_mod.skill_calls(Listable(recs), *self.WINDOW)
+        recs += [skill(30, "team:reader", "sessao-0", "pessoa-0")]  # the same session counts once
+        r = usage_mod.skill_calls(Listable(recs), *self.WINDOW, "team:")
         by = {(c["skill"], c["month"]): c for c in r["counts"]}
-        self.assertEqual(set(by), {("bep:iniciar", "2026-11"), ("bep:entender", "2026-11")})
-        self.assertEqual((by[("bep:iniciar", "2026-11")]["sessions"],
-                          by[("bep:iniciar", "2026-11")]["distinct_users"]), (6, 6))
-        e = by[("bep:entender", "2026-11")]
+        self.assertEqual(set(by), {("team:reader", "2026-11"), ("team:writer", "2026-11")})
+        self.assertEqual((by[("team:reader", "2026-11")]["sessions"],
+                          by[("team:reader", "2026-11")]["distinct_users"]), (6, 6))
+        e = by[("team:writer", "2026-11")]
         self.assertTrue(e["suppressed"])
         self.assertIsNone(e["sessions"])
         self.assertNotIn("pessoa-", repr(r))
 
     def test_y3_suppressed_cell_does_not_become_zero(self):
-        """Y3 of 7a: the suppressed cell arrives as suppressed (None and the flag), never as 0 sessions. The conversion
-        to the funnel happens in the join."""
-        recs = [skill(i, "bep:iniciar", f"sessao-{i}", f"pessoa-{i}") for i in range(2)]
-        (c,) = usage_mod.skill_calls(Listable(recs), *self.WINDOW)["counts"]
+        """Y3 of 7a: the suppressed cell arrives as suppressed (None and the flag), never as 0 sessions."""
+        recs = [skill(i, "team:reader", f"sessao-{i}", f"pessoa-{i}") for i in range(2)]
+        (c,) = usage_mod.skill_calls(Listable(recs), *self.WINDOW, "team:")["counts"]
         self.assertTrue(c["suppressed"])
         self.assertIsNot(c["sessions"], 0)
         self.assertIsNone(c["sessions"])
         self.assertIsNone(c["distinct_users"])
 
     def test_cell_with_a_record_without_user_is_suppressed(self):
-        recs = [skill(i, "bep:iniciar", f"sessao-{i}", f"pessoa-{i}") for i in range(6)]
-        recs.append(skill(9, "bep:iniciar", "sessao-9", None))
-        c = usage_mod.skill_calls(Listable(recs), *self.WINDOW)["counts"][0]
+        recs = [skill(i, "team:reader", f"sessao-{i}", f"pessoa-{i}") for i in range(6)]
+        recs.append(skill(9, "team:reader", "sessao-9", None))
+        c = usage_mod.skill_calls(Listable(recs), *self.WINDOW, "team:")["counts"][0]
         self.assertTrue(c["suppressed"])
         self.assertIsNone(c["distinct_users"])
+
+    def test_the_prefix_is_required(self):
+        for prefix in ("", "  ", None):
+            with self.subTest(prefix=prefix), self.assertRaises(ValueError):
+                usage_mod.skill_calls(Listable([]), *self.WINDOW, prefix)
 
 
 class TestGuard(unittest.TestCase):

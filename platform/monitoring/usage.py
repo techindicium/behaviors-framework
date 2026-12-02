@@ -7,9 +7,9 @@ over the same normalized adapter records (`interface.check_record`).
   cache write without the split into 5 minutes and 1 hour, everything goes to 5 minutes, and the output says
   `cache_not_split`. `agent` is the type of the subagent that made the request, when the telemetry states it (the
   matching sends the review one to the `revisoes` bucket, X1 of 7a).
-- **`skill_calls(source, start, end)`:** how many sessions called each BEP skill (`bep:*`), per month, from the
-  `tool_result` events of the `Skill` tool across **all** sessions. Counts only. The suppression is here (X4 of 7a): a
-  cell with fewer than 5 distinct people (counted by the telemetry user, which never comes out) goes without a
+- **`skill_calls(source, start, end, prefix)`:** how many sessions called each skill whose name starts with `prefix`
+  (a plugin's namespace, such as `team:`; required), per month, from the `tool_result` events of the `Skill` tool across **all** sessions. Counts only. The suppression is here (X4 of 7a): a
+  cell with fewer than 3 distinct people (`cost.K_MIN`) (counted by the telemetry user, which never comes out) goes without a
   number; so does a cell with any record lacking the user, because k cannot be checked. It asks the adapter for the
   `list_records_by_event(event, start, end)` method; without it, `status = no_data`.
 
@@ -27,7 +27,6 @@ SKILL_CALLS_SCHEMA = "monitoring-skill-calls/1"
 HAS_USAGE, NO_USAGE = "has_usage", "no_usage"
 HAS_DATA, NO_DATA = "has_data", "no_data"
 CACHE_NOT_SPLIT = "cache_not_split"
-SKILL_PREFIX = "bep:"
 LISTING_METHOD = "list_records_by_event"
 NO_LISTING = "o adaptador não lista os registros de todas as sessões (list_records_by_event)"
 
@@ -35,13 +34,13 @@ NO_LISTING = "o adaptador não lista os registros de todas as sessões (list_rec
 def _window(start, end):
     start_utc, end_utc = parse_time(start, "início da janela"), parse_time(end, "fim da janela")
     if end_utc <= start_utc:
-        raise ValueError("a janela termina antes de começar")
+        raise ValueError("the window ends before it starts")
     return start_utc, end_utc
 
 
 def _records(items) -> list:
     if not isinstance(items, list):
-        raise MalformedResponse("o adaptador não devolveu uma lista de registros")
+        raise MalformedResponse("the adapter did not return a list of records")
     for i, r in enumerate(items, 1):
         check_record(r, i)
     return items
@@ -56,7 +55,7 @@ def _integer(v, where: str, required: bool) -> int:
         return int(v.strip())
     if isinstance(v, int) and not isinstance(v, bool) and v >= 0:
         return v
-    raise MalformedResponse(f"{where}: não é um número de tokens")
+    raise MalformedResponse(f"{where}: not a number of tokens")
 
 
 def _money(v, where: str):
@@ -65,16 +64,16 @@ def _money(v, where: str):
     try:
         x = float(v)
     except (TypeError, ValueError):
-        raise MalformedResponse(f"{where}: o custo não é número") from None
+        raise MalformedResponse(f"{where}: the cost is not a number") from None
     if x < 0 or isinstance(v, bool):
-        raise MalformedResponse(f"{where}: o custo não é número")
+        raise MalformedResponse(f"{where}: the cost is not a number")
     return x
 
 
 def usage(source, claude_session: str, start, end, surface: str | None = None) -> dict:
     """A session's requests to the model, in the window, and the sum per model (`monitoring-usage/1`)."""
     if not isinstance(claude_session, str) or not VALID_SESSION.fullmatch(claude_session):
-        raise ValueError("id da sessão do Claude vazio ou fora do formato")
+        raise ValueError("session id empty or out of format")
     start_utc, end_utc = _window(start, end)
     records = _records(source.fetch_records(claude_session, start_utc, end_utc, surface))
     requests, flags = [], set()
@@ -94,10 +93,10 @@ def usage(source, claude_session: str, start, end, surface: str | None = None) -
         accepted += 1
         if r["event"].rsplit(".", 1)[-1] != "api_request":
             continue
-        a, where = r["attributes"], f"registro {r['ref']}"
+        a, where = r["attributes"], f"record {r['ref']}"
         model = get_attr(a, "model")
         if not isinstance(model, str) or not model.strip():
-            raise MalformedResponse(f"{where}: pedido ao modelo sem o modelo")
+            raise MalformedResponse(f"{where}: model request without the model")
         w5, w1 = get_attr(a, "cache_write_5m_tokens"), get_attr(a, "cache_write_1h_tokens")
         if w5 is None and w1 is None:
             w5, w1 = _integer(get_attr(a, "cache_write_tokens"), where, False), 0
@@ -117,8 +116,8 @@ def usage(source, claude_session: str, start, end, surface: str | None = None) -
             "source_cost_usd": _money(get_attr(a, "cost_usd"), where),
             "agent": str(agent) if agent is not None else None})
     if not accepted and (no_session or other):
-        raise MalformedResponse(f"nenhum registro confirmado da sessão pedida ({no_session} sem o id da sessão, "
-                                f"{other} de outra sessão)")
+        raise MalformedResponse(f"no confirmed record of the requested session ({no_session} without the session id, "
+                                f"{other} of another session)")
     requests.sort(key=lambda p: p["at"])
     by_model = {}
     for m in sorted({p["model"] for p in requests}):
@@ -139,9 +138,12 @@ def _skill(a) -> str | None:
     return name if isinstance(name, str) else None
 
 
-def skill_calls(source, start, end, prefix: str = SKILL_PREFIX) -> dict:
-    """The sessions per BEP skill and per month, with suppression by distinct people
-    (`monitoring-skill-calls/1`). Without the listing in the adapter, `no_data`."""
+def skill_calls(source, start, end, prefix: str) -> dict:
+    """The sessions per skill whose name starts with `prefix` and per month, with suppression by distinct people
+    (`monitoring-skill-calls/1`). An empty prefix is refused: the count is always of one namespace. Without the
+    listing in the adapter, `no_data`."""
+    if not isinstance(prefix, str) or not prefix.strip():
+        raise ValueError("the skills prefix is required")
     start_utc, end_utc = _window(start, end)
     window = {"start": iso_time(start_utc), "end": iso_time(end_utc)}
     list_records = getattr(source, LISTING_METHOD, None)

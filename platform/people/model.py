@@ -15,12 +15,12 @@ appears in `adapters/model_<provider>.py`, one file per provider.
   `max_tokens`, ...) goes to the adapter, which checks its own. In `session` mode, `connect` returns None: the session
   judges, by hand;
 - **`judge_dossiers(dossier_lines, model, validate, budget, system)`**: one call per line of 1d's `dossies.txt`
-  (`<dimensão>\\t<caminho do dossiê>`). With a validation error (the injected function), at most one more call, with
+  (`<dimension>\\t<dossier path>`). With a validation error (the injected function), at most one more call, with
   the errors in the request (ceiling of two rounds). The budget is in tokens (all types added up): when it runs out,
   it stops without error, and the summary says how many dossiers were left out. Usage goes out by dimension × model,
   without the person (D97), for the run's cost;
-- **the output texts** (the configuration messages, the judge's language line) live in `texts/<idioma>.json`
-  (`texto`); a language that lacks the text falls back to Portuguese.
+- **the output texts** (the configuration messages, the judge's language line) live in `texts/<language>.json`
+  (`texts`); a language that lacks the text falls back to Portuguese.
 """
 
 from __future__ import annotations
@@ -65,10 +65,10 @@ MAX_CONCURRENCY = 64
 _PROVIDER = re.compile(r"[a-z][a-z0-9_]{0,31}")
 _VARIABLE = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
 # phase 7 critique: the names the model credential cannot take (written over during the load, and erased
-# afterwards): the system's and Python's, and the practice token's (which goes to another service). Each platform's
-# job entry point also refuses its own and those that already exist in the environment (`is_free_name`)
+# afterwards): the system's and Python's. Each platform's job entry point also refuses its own and those that already
+# exist in the environment (`is_free_name`)
 RESERVED = frozenset({"PATH", "HOME", "USER", "SHELL", "PWD", "TMP", "TEMP", "TMPDIR", "LANG", "TZ", "PYTHONPATH",
-                        "PYTHONHOME", "PYTHONSTARTUP", "PYTHONSAFEPATH", "BEHAVIORS_PRACTICE_TOKEN"})
+                        "PYTHONHOME", "PYTHONSTARTUP", "PYTHONSAFEPATH"})
 _RESERVED_PREFIXES = ("LC_", "PYTHON")
 
 
@@ -121,7 +121,7 @@ class Model:
                 r = self.transport.send(credential, system, prompt, schema)
         except Exception as e:
             usage, reason = _usage_of_failure(e)
-            raise ModelFailed(f"a chamada ao modelo falhou ({type(e).__name__})", usage, reason) from None
+            raise ModelFailed(f"the model call failed ({type(e).__name__})", usage, reason) from None
         finally:
             credential = None
         return normalize(r)
@@ -234,7 +234,7 @@ def connect(config, **k) -> Model | None:
 def normalize(r) -> dict:
     """The transport's return in the fixed keys: text, model and the five tokens (integers from 0 up)."""
     if not isinstance(r, dict) or not isinstance(r.get("text"), str) or not isinstance(r.get("model"), str):
-        raise ModelFailed("a chamada ao modelo falhou (resposta fora do formato)")
+        raise ModelFailed("the model call failed (response out of format)")
     out = {"text": r["text"], "model": r["model"]}
     for t in TOKENS:
         if t in r:
@@ -245,7 +245,7 @@ def normalize(r) -> dict:
             v = 0
         v = 0 if v is None else v
         if isinstance(v, bool) or not isinstance(v, int) or v < 0:
-            raise ModelFailed("a chamada ao modelo falhou (resposta fora do formato)")
+            raise ModelFailed("the model call failed (response out of format)")
         out[t] = v
     return out
 

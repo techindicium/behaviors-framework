@@ -1,7 +1,7 @@
 """Phase 5: the individual texts switch (decision 4 of the repository prompt; D117, D118) and the output language.
 
 On (this repository's default), `person_behavior_observation` and `new_behavior_observation` carry the excerpt
-(`evidence`) and the reason (`rationale`). Off (the Installation that promises only summed numbers, like the BEP), both
+(`evidence`) and the reason (`rationale`). Off (the Installation that promises only summed numbers), both
 come out null, and what was already stored becomes null in the run. Made-up data only; no network nor clock."""
 
 from __future__ import annotations
@@ -35,8 +35,7 @@ CID = "b" * 64
 
 def conversation():
     return {"schema": contract.CONSOLIDATED_SCHEMA, "type": "conversation", "conversation_id": CID, "person_id": PID,
-            "surface": "cowork", "source_type": "ready_conversation", "adapter": None, "bep_context": "yes",
-            "rung": 2, "events": 30, "triggered_dimensions": [CAT[0]["dimension"]],
+            "surface": "cowork", "source_type": "ready_conversation", "adapter": None, "events": 30, "triggered_dimensions": [CAT[0]["dimension"]],
             "judged_at": "2026-11-20T10:00:00Z", "day": "2026-11-20", "catalog_version": CAT[0]["catalog_version"],
             "judge_version": "people-2.0", "judges": 1, "status": "judged"}
 
@@ -44,7 +43,7 @@ def conversation():
 def occurrence(n, **override):
     l = {"schema": contract.CONSOLIDATED_SCHEMA, "type": "occurrence", "conversation_id": CID, "person_id": PID,
          "behavior": CAT[0]["name"], "dimension": CAT[0]["dimension"], "n": n, "verdict": "true", "na_reason": None,
-         "clause_id": None, "ref": "E0003", "step": 2, "guided": False, "confirmed": True,
+         "clause_id": None, "ref": "E0003", "confirmed": True,
          "judged_by": "model"}
     l.update(override)
     return l

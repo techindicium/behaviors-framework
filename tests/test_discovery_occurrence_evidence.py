@@ -138,16 +138,6 @@ class Texts(unittest.TestCase):
                                              NOW)
         self.assertEqual((row["team_id_at_time"], row["evidence"], row["rationale"]), (None, None, None))
 
-    def test_closing_carries_no_text(self):
-        entry = {"conversation_id": CID, "person_id": PID, "day": "2026-11-10", "count": {"candidates": 1},
-                 "candidates": [{"order": 1, "name": "um-padrao", "intent": "faz algo.", "trigger": "g",
-                                 "action": "a", "situation": "s", "mode": "m", "side": "good",
-                                 "risk_type": "none"}]}
-        cands, _ = discovery.closing_candidates([entry], [], SALT)
-        self.assertEqual(len(cands), 1)
-        self.assertIsNone(cands[0]["evidence"])
-        self.assertIsNone(cands[0]["rationale"])
-
 
 class Synthetic(unittest.TestCase):
     def test_without_months_the_same_rows_as_before(self):

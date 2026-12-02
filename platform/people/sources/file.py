@@ -1,10 +1,10 @@
 """The "folder of files" source (M26, front 1b): only for tests and phase 1 (architecture §2.2).
 
-The folder has ready conversations (`*.jsonl`, in `conversation/1` or `conversation/2`) and a `mapa.json` next to them:
+The folder has ready conversations (`*.jsonl`, in `conversation/1` or `conversation/2`) and a `map.json` next to them:
 `{"<file>.jsonl": "<identity>", ...}`. The map only lists who is in the registry, and so the source filters by user: a
 conversation outside the map, or with an identity outside the given list, is neither listed nor read.
 
-It is never the path for BEP conversations in phase 3: filling it would mean copying by hand the logs from people's computers.
+It is never the path for real conversations: filling it would mean copying by hand the logs from people's computers.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import Source, SourceRejected
 
-MAP = "mapa.json"
+MAP = "map.json"
 
 
 def _read_jsonl(path: Path) -> list[dict]:
@@ -30,10 +30,10 @@ class Adapter(Source):
         self.folder = Path(folder)
         map_file = self.folder / MAP
         if not map_file.is_file():
-            raise SourceRejected(f"a pasta não tem o {MAP}: sem ele, nenhuma conversa tem dono")
+            raise SourceRejected(f"the folder has no {MAP}: without it, no conversation has an owner")
         data = json.loads(map_file.read_bytes().decode("utf-8"))
         if not isinstance(data, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
-            raise SourceRejected(f"o {MAP} deve ser um objeto arquivo → identidade")
+            raise SourceRejected(f"{MAP} must be an object file -> identity")
         self._map = data
         self._sessions: dict[str, Path] = {}
 
@@ -64,5 +64,5 @@ class Adapter(Source):
     def fetch_conversation(self, session: str) -> list[dict]:
         """The conversation lines of an already listed session (only listed ones: the registry filter comes first)."""
         if session not in self._sessions:
-            raise SourceRejected("sessão não listada: liste as sessões das identidades do cadastro antes de buscar")
+            raise SourceRejected("session not listed: list the sessions of the roster identities before fetching")
         return _read_jsonl(self._sessions[session])

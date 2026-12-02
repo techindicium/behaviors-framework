@@ -129,7 +129,7 @@ class Gateway(unittest.TestCase):
             with self.subTest(statuses=statuses), self.assertRaises(model.ModelFailed) as e:
                 model.Model(adapter).call(SYSTEM, "x")
             self.assertEqual((len(http.requests), str(e.exception)),
-                             (calls, "a chamada ao modelo falhou (ServiceError)"))
+                             (calls, "the model call failed (ServiceError)"))
         self.assertEqual(model_databricks.Adapter({"endpoint": GATEWAY, "gateway_model": SERVICE}).retries, 4)
 
     def test_errors_keep_the_fixed_text(self):
@@ -138,7 +138,7 @@ class Gateway(unittest.TestCase):
                                                sleep=lambda _s: None)
             with self.subTest(http.status), self.assertRaises(model.ModelFailed) as e:
                 model.Model(adapter).call(SYSTEM, "x")
-            self.assertEqual(str(e.exception), "a chamada ao modelo falhou (ServiceError)")
+            self.assertEqual(str(e.exception), "the model call failed (ServiceError)")
 
     def test_configuration(self):
         for bad in ({"endpoint": GATEWAY},

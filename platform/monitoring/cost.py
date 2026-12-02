@@ -44,7 +44,7 @@ def _value(v, where: str):
     if v == TO_CONFIRM:
         return None
     if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
-        raise PriceTableRejected(f"{where}: não é número não negativo nem {TO_CONFIRM}")
+        raise PriceTableRejected(f"{where}: neither a non-negative number nor {TO_CONFIRM}")
     return float(v)
 
 
@@ -54,19 +54,19 @@ def check_prices(table) -> dict | None:
     if table is None:
         return None
     if not isinstance(table, dict) or table.get("schema") != SCHEMA:
-        raise PriceTableRejected(f"a tabela não é {SCHEMA}")
+        raise PriceTableRejected(f"the table is not {SCHEMA}")
     version = table.get("version")
     if isinstance(version, bool) or not isinstance(version, int) or version < 1:
-        raise PriceTableRejected("version: inteiro a partir de 1")
+        raise PriceTableRejected("version: an integer from 1 on")
     if table.get("currency") != "USD":
-        raise PriceTableRejected("currency: só USD")
+        raise PriceTableRejected("currency: only USD")
     models = table.get("models")
     if not isinstance(models, dict):
-        raise PriceTableRejected("models: não é um objeto")
+        raise PriceTableRejected("models: not an object")
     normalized = {}
     for m, p in models.items():
         if not isinstance(p, dict) or set(p) != set(PRICES):
-            raise PriceTableRejected(f"o modelo {m}: os preços são {', '.join(PRICES)}")
+            raise PriceTableRejected(f"the model {m}: the prices are {', '.join(PRICES)}")
         normalized[m] = {k: _value(p[k], f"{m}.{k}") for k in PRICES}
     return {"version": version, "valid_from": table.get("valid_from"),
             "exchange_rate": _value(table.get("exchange_rate_brl"), "exchange_rate_brl"), "models": normalized}
@@ -116,7 +116,7 @@ def cost(usage: dict, prices: dict | None, threshold: float = DIVERGENCE) -> dic
     return row
 
 
-K_MIN = 5  # 3c suppression (k = 5): a cell with fewer projects or people than this shows no value
+K_MIN = 3  # 3c suppression (k = 3): a cell with fewer projects or people than this shows no value
 GRACE_DAYS = 7  # X2 of 7a: the month total comes out only after the month closes, with this slack, and then does not change
 
 
@@ -140,15 +140,13 @@ def publishable(month: str, now, grace_days: int = GRACE_DAYS) -> bool:
     return _seconds(now) >= _seconds(next_month(month) + "T00:00:00+00:00") + grace_days * 86400
 
 
-def band(n: int) -> str:
-    """The published count, by R5 of 3c: `<5`, `5-9`, `10-19` or the number from 20 on."""
-    if n < K_MIN:
-        return "<5"
-    if n < 10:
-        return "5-9"
-    if n < 20:
-        return "10-19"
-    return str(n)
+def band(n: int, k: int = K_MIN) -> str:
+    """The published count, by R5 of 3c: `<k`, `k-9`, `10-19` or the number from 20 on (`k` is 3 by default)."""
+    if n < k:
+        return f"<{k}"
+    if n >= 20:
+        return str(n)
+    return f"{max(k, 10)}-19" if n >= 10 else f"{k}-9"
 
 
 def suppress(row: dict) -> dict:

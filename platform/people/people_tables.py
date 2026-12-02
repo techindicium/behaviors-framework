@@ -9,11 +9,12 @@ The module has the tables, the semantics reader and its adapters, and does not i
 - **idempotent:** the destination writes by `MERGE` on the key; running again does not duplicate;
 - **table of another owner:** one with the same name and other columns does not belong to the load; the destination
   fails (`DestinationError`) without deleting anything. One from a previous version of the load (`PREVIOUS_VERSIONS`)
-  also fails without deleting ("versão anterior da carga"): recreating it takes the admin's OK;
+  also fails without deleting: recreating it takes the admin's OK. So does a table the load no longer has
+  (`RETIRED`), until the admin drops it;
 - **only the D117 text:** `judged_conversation` has no tokens nor text; `person_behavior_observation` has only the
   `evidence` (the judge's quote) and the `rationale` (its why), masked and checked again in the job, with restricted
-  access (product decision, 2026-11-25), and never the person's level at the time (the observed level lives in its own
-  table). The two texts expire by `day` (`clear_texts`), and the row, with its closed values, stays;
+  access (product decision, 2026-11-25). The two texts expire by `day` (`clear_texts`), and the row, with its closed
+  values, stays;
 - **names in English** (product decision, 2026-11-25): the tables, the columns and the column reading labels (the
   verdict, the side and the discovery statuses). The consolidated data and the restricted state keep the contract's
   names; the switch happens here (`load_rows`) and in the discovery publication.
@@ -26,23 +27,19 @@ How an adapter is built (`adapters/<nome>.py`, a class `Adapter(Destination)` th
 1. `prepare()` creates the tables that do not exist and fails on one of another owner;
 2. `last_mark(source)` returns the marker stored in `load_state`, or None;
 3. `write(source, mark, loaded_at, data, rejected)`, in this order:
-   - when `data` carries `judged_conversation`, **the source replaces what it brought before** (C1): the observed
-     level of the people who lose some conversation from the source goes (the job recomputes it at `as_of`), and the
-     source's old conversations (`load_source`) go, with their occurrences. A conversation that no longer comes in the
-     input leaves all tables;
+   - when `data` carries `judged_conversation`, **the source replaces what it brought before** (C1): the source's
+     old conversations (`load_source`) go, with their occurrences. A conversation that no longer comes in the input
+     leaves all tables;
    - the old occurrences of the incoming conversations and the source's old rejected rows go;
    - each table by `MERGE`;
-   - a person from the phase 1 sources (`PHASE_1_ORIGINS`) with no judged conversation goes, with their level; one
-     from the roster stays, even without a conversation (3b);
+   - a person from the phase 1 sources (`PHASE_1_ORIGINS`) with no judged conversation goes; one from the roster
+     stays, even without a conversation (3b);
    - last, the state.
    In a transaction, when the platform has one; without it, in this order (if it fails midway, the marker did not
    change and the next time redoes the load, without duplicating);
-4. `observations(people)` and `conversations(people)` return the rows of `person_behavior_observation` and of
-   `judged_conversation` (person, conversation and day) of the requested people; `write_level(rows)` writes
-   `person_level` by `MERGE`;
-5. `apply_semantics(semantics)` does with the semantics whatever the platform supports (comments, keys);
-6. does not accept `free_text` other than `no` in the configuration (in phase 1, the module stores no text);
-7. the credential comes from the platform environment, never from a file, never in an error message nor in a log.
+4. `apply_semantics(semantics)` does with the semantics whatever the platform supports (comments, keys);
+5. does not accept `free_text` other than `no` in the configuration (in phase 1, the module stores no text);
+6. the credential comes from the platform environment, never from a file, never in an error message nor in a log.
 """
 
 from __future__ import annotations
@@ -54,25 +51,25 @@ from datetime import timedelta
 import contract
 
 TYPES = ("text", "integer", "boolean", "date", "timestamp", "decimal")
-# `roster_origin` (§6.1): the roster (`installation`, `bep`) or the phase 1 sources (`synthetic`, `test_r2`). Only a
-# person from the phase 1 sources leaves the table when left with no judged conversation; one from the roster stays (3b)
-ROSTER_ORIGINS = ("installation", "bep")
+# `roster_origin` (§6.1): the roster (`installation`; `external`, the roster an outside system delivers) or the phase 1
+# sources (`synthetic`, `test_r2`). Only a person from the phase 1 sources leaves the table when left with no judged
+# conversation; one from the roster stays (3b)
+ROSTER_ORIGINS = ("installation", "external")
 PHASE_1_ORIGINS = ("synthetic", "test_r2")
 PERSON_ORIGINS = ROSTER_ORIGINS + PHASE_1_ORIGINS
 # the fictitious teams are uneven on purpose (3c): the aggregates need a large team, a small team (which goes to
 # `other_teams`) and a team that barely exists. (team, share out of 100)
 FICTITIOUS_TEAMS = (("fictitious-team-1", 45), ("fictitious-team-2", 30), ("fictitious-team-3", 15),
                    ("fictitious-team-4", 7), ("fictitious-team-5", 3))
-# the verdict in the table, in English (product decision, 2026-11-25: the tables and the reading labels in English)
+# the verdict in the table (the tables and the reading labels are in English)
 TABLE_VERDICT = {"true": "practiced", "false": "missed", "na": "na"}
 
-# logical → (columns [(name, type)], key). The order is that of the columns in the table. Names in English since
-# 2026-11-25 (product decision; the mapping from the earlier names is in `FORMAT.md`)
+# logical → (columns [(name, type)], key). The order is that of the columns in the table. The names are in English,
+# short and the same for the same concept across the tables
 TABLES = {
     "behavior_catalog": (
         (("behavior", "text"), ("catalog_version", "text"), ("title_pt", "text"), ("title_en", "text"),
-         ("dimension", "text"), ("expected_level", "integer"), ("study_pillar", "text"), ("origin", "text"),
-         ("context", "text"), ("guided_steps", "text"), ("guided_rungs", "text"),
+         ("dimension", "text"), ("study_pillar", "text"), ("origin", "text"),
          ("evidence_grade", "text"), ("evidence_source", "text"), ("evidence_type", "text"),
          ("log_visibility", "text"), ("measurement_status", "text"), ("answer_key", "text"),
          ("measured_on", "date")),
@@ -85,8 +82,7 @@ TABLES = {
         ("person_id",)),
     "judged_conversation": (
         (("conversation_id", "text"), ("person_id", "text"), ("team_id_at_time", "text"), ("source_type", "text"),
-         ("adapter", "text"), ("surface", "text"), ("bep_context", "text"), ("rung", "integer"),
-         ("source_level", "text"), ("day", "date"), ("language", "text"), ("status", "text"),
+         ("adapter", "text"), ("surface", "text"), ("source_level", "text"), ("day", "date"), ("language", "text"), ("status", "text"),
          ("events", "integer"), ("triggered_dimensions", "text"), ("judges", "integer"),
          ("judged_at", "timestamp"), ("judge_version", "text"), ("catalog_version", "text"),
          ("load_source", "text"), ("loaded_at", "timestamp")),
@@ -94,40 +90,27 @@ TABLES = {
     "person_behavior_observation": (
         (("conversation_id", "text"), ("behavior", "text"), ("n", "integer"), ("person_id", "text"),
          ("team_id_at_time", "text"), ("day", "date"), ("dimension", "text"), ("verdict", "text"),
-         ("na_reason", "text"), ("clause_id", "text"), ("event_ref", "text"), ("step", "integer"),
-         ("guided", "boolean"), ("judged_by", "text"), ("evidence", "text"), ("rationale", "text"),
+         ("na_reason", "text"), ("clause_id", "text"), ("event_ref", "text"), ("judged_by", "text"), ("evidence", "text"), ("rationale", "text"),
          ("loaded_at", "timestamp")),
         ("conversation_id", "behavior", "n")),
-    "person_level": (
-        (("person_id", "text"), ("computed_on", "date"), ("observed_level", "integer"), ("sample_status", "text"),
-         ("conversations_in_window", "integer"), ("rule_version", "text"), ("catalog_version", "text"),
-         ("team_id_at_time", "text"), ("loaded_at", "timestamp")),
-        ("person_id", "computed_on")),
     # the company aggregates (3c, `aggregates.py`): without a person, with the groups already merged and the cells suppressed
     "company_behavior_practice": (
         (("group_type", "text"), ("group_code", "text"), ("item_type", "text"), ("item", "text"), ("month", "date"),
          ("window_start", "date"), ("catalog_version", "text"), ("measurement_status", "text"),
-         ("eligible_people", "text"), ("practicing_people", "text"), ("practice_rate", "integer"),
-         ("capped_triggers", "integer"), ("capped_practiced", "integer"), ("guided", "integer"),
+         ("people_observed", "text"), ("conversations_judged", "integer"),
+         ("conversations_with_situation", "integer"), ("conversations_practiced", "integer"),
+         ("conversations_missed", "integer"), ("practice_rate", "integer"), ("situation_rate", "integer"),
+         ("na_no_situation", "integer"), ("na_not_judgeable", "integer"), ("na_judge_unsure", "integer"),
+         ("eligible_people", "text"), ("practicing_people", "text"), ("people_practice_rate", "integer"),
+         ("people_rate_suppressed", "boolean"),
          ("suppressed", "boolean"), ("suppression_reason", "text"), ("written_at", "timestamp")),
         ("group_type", "group_code", "item_type", "item", "month")),
-    "company_level": (
-        (("group_type", "text"), ("group_code", "text"), ("level_band", "text"), ("month", "date"),
-         ("people", "text"), ("reassessed_quarter", "text"), ("moved_up_quarter", "integer"),
-         ("suppressed", "boolean"), ("suppression_reason", "text"), ("rule_version", "text"),
-         ("written_at", "timestamp")),
-        ("group_type", "group_code", "level_band", "month")),
     "company_coverage": (
         (("group_type", "text"), ("group_code", "text"), ("month", "date"), ("window_start", "date"),
          ("people_in_roster", "text"), ("people_observed", "text"), ("judged_coverage", "integer"),
-         ("unreliable", "integer"), ("sources", "text"), ("guided", "integer"), ("suppressed", "boolean"),
+         ("unreliable", "integer"), ("sources", "text"), ("suppressed", "boolean"),
          ("written_at", "timestamp")),
         ("group_type", "group_code", "month")),
-    "company_training_focus": (
-        (("focus_id", "text"), ("team_id", "text"), ("focus_type", "text"), ("target_type", "text"),
-         ("target", "text"), ("starts_on", "date"), ("ends_on", "date"), ("status", "text"), ("origin", "text"),
-         ("written_at", "timestamp")),
-        ("focus_id", "team_id")),
     "load_state": (
         (("source", "text"), ("mark", "text"), ("rows_loaded", "integer"), ("rows_rejected", "integer"),
          ("loaded_at", "timestamp")),
@@ -169,8 +152,7 @@ TABLES = {
          ("side", "text"), ("status", "text"), ("catalog_behavior", "text"), ("risk_type", "text"),
          ("risk_level", "text"), ("sampled_occurrences", "integer"), ("signal_occurrences", "integer"),
          ("good_occurrences", "integer"), ("risky_occurrences", "integer"),
-         ("critical_variations", "integer"), ("closing_occurrences", "integer"),
-         ("closing_good_occurrences", "integer"), ("closing_risky_occurrences", "integer"),
+         ("critical_variations", "integer"),
          ("distinct_people", "text"), ("distinct_teams", "text"), ("first_month", "date"),
          ("since_month", "date"), ("last_month", "date"), ("decision_reason", "text"), ("decided_on", "date"),
          ("in_review_since", "date")),
@@ -211,46 +193,66 @@ def without_texts(rows: list[dict]) -> int:
             n += l.get(field) is not None
             l[field] = None
     return n
-INDIVIDUAL = ("person", "judged_conversation", "person_behavior_observation", "person_level")
+INDIVIDUAL = ("person", "judged_conversation", "person_behavior_observation")
 # E1 of 7a: the discovery observation is individual, under the same regime as `judged_conversation` (semantics in
 # `individual.json`)
 DISCOVERY_INDIVIDUAL = ("new_behavior_observation",)
 # what the enablement team reads from discovery (`discovery.json`)
 DISCOVERY = ("new_behavior", "new_behavior_variation")
-AGGREGATE = ("behavior_catalog", "company_behavior_practice", "company_level", "company_coverage",
-             "company_training_focus")
+AGGREGATE = ("behavior_catalog", "company_behavior_practice", "company_coverage")
 # the company tables (3c): none has `person_id`
 COMPANY = AGGREGATE[1:]
 # phase 7 ("limpar e atrasar"): the tables without `person_id` whose count includes the person (discovery and the
 # aggregates with a month). Deletion purges their history right away and puts them in the log (`clear_pending`
 # keeps purging until confirmation); the job purges their history on every run, so the version before each
-# publication disappears with retention. The current count only changes in the next publication
-# (`job.months_to_publish`)
-PERSON_DERIVED = DISCOVERY + ("company_behavior_practice", "company_level", "company_coverage")
+# publication disappears with retention. The aggregates' count changes in the next load, which recomputes every month
+PERSON_DERIVED = DISCOVERY + ("company_behavior_practice", "company_coverage")
 # the aggregates that have `month` (those that `aggregate_months` reads)
-WITH_MONTH = ("company_behavior_practice", "company_level", "company_coverage")
+WITH_MONTH = ("company_behavior_practice", "company_coverage")
 CONTROL = ("load_state", "load_rejected", "deletion_log", "individual_access_log", "load_cost")
 # the log of reads of individual data
 ACCESS_LOG = "individual_access_log"
 # deletion (§6.4): the tables where it looks for the person. N8 of 7a: every table with `person_id` must be here (there
 # is a test); in the access log, `person_id` becomes null instead of the row going (B1)
 ERASABLE = INDIVIDUAL + DISCOVERY_INDIVIDUAL + (ACCESS_LOG,)
-# the columns of a previous version of the load: such a table is ours, and recreating it takes the admin's OK. The
-# English names (2026-11-25) start with no previous version: the earlier tables have other names and do not mix with
-# these (recreating them, and deleting the earlier ones, is in phase 8, with the product owner's OK)
-PREVIOUS_VERSIONS: dict = {}
+# the columns of a previous version of the load: such a table is ours, and recreating it takes the admin's OK
+# (installation/GUIDE.md, "Updating an Installation")
+PREVIOUS_VERSIONS: dict = {
+    "behavior_catalog": ("behavior", "catalog_version", "title_pt", "title_en", "dimension", "expected_level",
+                         "study_pillar", "origin", "evidence_grade", "evidence_source", "evidence_type",
+                         "log_visibility", "measurement_status", "answer_key", "measured_on"),
+    "company_behavior_practice": ("group_type", "group_code", "item_type", "item", "month", "window_start",
+                                  "catalog_version", "measurement_status", "eligible_people", "practicing_people",
+                                  "practice_rate", "capped_triggers", "capped_practiced", "suppressed",
+                                  "suppression_reason", "written_at"),
+}
 # D116: the versions before the previous one, also ours (a table may have gone through more than one)
 OLDER_VERSIONS: dict = {}
+# tables an earlier version of the load wrote and this one no longer has, with their columns. `prepare` fails while one
+# of them is still there (`person_level` has `person_id`, which deletion no longer reaches): dropping it takes the
+# admin's OK. A table with the same name and other columns is another owner's, and is left alone
+RETIRED: dict = {
+    "person_level": ("person_id", "computed_on", "observed_level", "sample_status", "conversations_in_window",
+                     "rule_version", "catalog_version", "team_id_at_time", "loaded_at"),
+    "company_level": ("group_type", "group_code", "level_band", "month", "people", "reassessed_quarter",
+                      "moved_up_quarter", "suppressed", "suppression_reason", "rule_version", "written_at"),
+    "company_training_focus": ("focus_id", "team_id", "focus_type", "target_type", "target", "starts_on", "ends_on",
+                               "status", "origin", "written_at"),
+}
 
 
 def from_previous_version(name: str, columns) -> bool:
     """Are the columns those of a previous version of the load (`PREVIOUS_VERSIONS` or `OLDER_VERSIONS`)?"""
     found = tuple(columns)
     return found == PREVIOUS_VERSIONS.get(name) or found in OLDER_VERSIONS.get(name, ())
+
+
+def retired(name: str, columns) -> bool:
+    """Is it a table an earlier version of the load wrote and this one no longer has (`RETIRED`)?"""
+    return tuple(columns) == RETIRED.get(name)
 # the individual query (§6.4, §6.6 revised): the single reason and the tables that can be requested
 QUERY_REASON = "dispute_on_request"
-QUERY_TABLES = ("person", "judged_conversation", "person_behavior_observation", "person_level",
-                    "new_behavior_observation")
+QUERY_TABLES = ("person", "judged_conversation", "person_behavior_observation", "new_behavior_observation")
 COST_STAGES = ("judge", "second_reading", "discovery")
 # B5: a deletion request that started, did not finish and left the roster (the count in the summary; the job fails)
 INCOMPLETE_DELETION = "incomplete_deletion"
@@ -273,13 +275,13 @@ REASONS = ("not_an_object", "unknown_type", "forbidden_field", "unlisted_field",
 # `not_in_roster` (3b): with a roster, the conversation of someone not in it, or who asked for deletion; its
 # occurrences, `rejected_conversation`
 _REASON_BY_MESSAGE = (
-    ("não é um objeto", "not_an_object"), ("tipo deve ser", "unknown_type"), ("campo proibido", "forbidden_field"),
-    ("campo fora da lista", "unlisted_field"), ("falta `", "missing_field"), ("fora do formato", "bad_format"),
-    ("conversa repetida", "repeated_conversation"), ("sem a linha da conversa", "no_conversation"),
-    ("pessoa_id diferente", "different_person"), ("ocorrência repetida", "repeated_occurrence"),
-    ("`false` sem clausula_id", "false_without_clause"), ("`na` sem motivo_na", "na_without_reason"),
-    ("motivo_na fora de `na`", "reason_outside_na"))
-_LINE = re.compile(r"^linha (\d+): ")
+    ("not an object", "not_an_object"), ("type must be", "unknown_type"), ("forbidden field", "forbidden_field"),
+    ("field outside the list", "unlisted_field"), ("missing `", "missing_field"), ("out of format", "bad_format"),
+    ("repeated conversation", "repeated_conversation"), ("without the conversation line", "no_conversation"),
+    ("person_id different", "different_person"), ("repeated occurrence", "repeated_occurrence"),
+    ("`false` without clause_id", "false_without_clause"), ("`na` without na_reason", "na_without_reason"),
+    ("na_reason outside `na`", "reason_outside_na"))
+_LINE = re.compile(r"^line (\d+): ")
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 
 
@@ -287,10 +289,10 @@ class DestinationError(Exception):
     """The data platform did not write. The message never carries a credential nor a row value."""
 
 
-def valid_name(name, where: str = "nome") -> str:
+def valid_name(name, where: str = "name") -> str:
     """A catalog, schema or table name coming from the configuration: only letters, digits and `_`."""
     if not isinstance(name, str) or not _NAME.fullmatch(name):
-        raise ValueError(f"{where}: nome inválido; só letras, dígitos e _")
+        raise ValueError(f"{where}: invalid name; only letters, digits and _")
     return name
 
 
@@ -299,7 +301,7 @@ def query_tables(tables) -> list[str]:
     `QUERY_TABLES`."""
     if (not isinstance(tables, (list, tuple)) or not tables
             or any(not isinstance(t, str) or t not in QUERY_TABLES for t in tables)):
-        raise DestinationError("ler_individual: só as tabelas individuais da lista; nada foi lido")
+        raise DestinationError("read_individual: only the individual tables of the list; nothing was read")
     return list(tables)
 
 
@@ -319,7 +321,7 @@ def fictitious_team(person_id: str) -> str:
         if remainder < share:
             return team_id
         remainder -= share
-    raise AssertionError("as fatias de FICTITIOUS_TEAMS somam 100")
+    raise AssertionError("the shares of FICTITIOUS_TEAMS add up to 100")
 
 
 def mark_of(content: bytes) -> str:
@@ -392,7 +394,7 @@ def load_rows(consolidated: list, loaded_at: str, catalog, source: str | None = 
         judged.append({
             "conversation_id": c["conversation_id"], "person_id": c["person_id"], "team_id_at_time": team_id,
             "source_type": c["source_type"], "adapter": c.get("adapter"), "surface": c["surface"],
-            "bep_context": c["bep_context"], "rung": c["rung"], "source_level": c.get("source_level"),
+            "source_level": c.get("source_level"),
             "day": c["day"], "language": c.get("language"), "status": c["status"], "events": c["events"],
             "triggered_dimensions": ",".join(c["triggered_dimensions"]), "judges": c["judges"],
             "judged_at": c["judged_at"], "judge_version": c["judge_version"], "catalog_version": c["catalog_version"],
@@ -405,7 +407,7 @@ def load_rows(consolidated: list, loaded_at: str, catalog, source: str | None = 
             "conversation_id": o["conversation_id"], "behavior": o["behavior"], "n": o["n"], "person_id": o["person_id"],
             "team_id_at_time": c["team_id"], "day": conversations[o["conversation_id"]]["day"], "dimension": o["dimension"],
             "verdict": TABLE_VERDICT[o["verdict"]], "na_reason": o.get("na_reason"),
-            "clause_id": o.get("clause_id"), "event_ref": o["ref"], "step": o["step"], "guided": o["guided"],
+            "clause_id": o.get("clause_id"), "event_ref": o["ref"],
             "judged_by": o.get("judged_by"), "evidence": o.get("evidence"),
             "rationale": o.get("rationale"), "loaded_at": loaded_at})
     if roster is not None:
@@ -500,7 +502,7 @@ class Destination:
         raise NotImplementedError
 
     def erase_people(self, requests: list[dict], executed_at: str) -> int:
-        """Deletion (§5.2): `requests` = [{person_id, request_id, requested_on}]. Removes these people's rows from the four
+        """Deletion (§5.2): `requests` = [{person_id, request_id, requested_on}]. Removes these people's rows from the three
         individual tables, including those from previous runs, and replaces `person_id` with null in
         `individual_access_log`, which stays as audit proof (B1 of 7a).
         The `deletion_log` entry (`request_id`, `requested_on`, `executed_at`, the affected tables,
@@ -519,8 +521,7 @@ class Destination:
         raise NotImplementedError
 
     def write_aggregates(self, months: list[str], data: dict[str, list[dict]]) -> None:
-        """Replaces, in the company tables, the rows of the `months` (`month`) with those of `data`;
-        `company_training_focus`, which has no month, is replaced whole when present."""
+        """Replaces, in the company tables, the rows of the `months` (`month`) with those of `data`."""
         raise NotImplementedError
 
     def aggregate_months(self) -> list[str]:
@@ -546,17 +547,6 @@ class Destination:
 
     def write_cost(self, rows: list[dict]) -> None:
         """The `load_cost` rows, by `MERGE`."""
-        raise NotImplementedError
-
-    def observations(self, people: list[str]) -> list[dict]:
-        raise NotImplementedError
-
-    def conversations(self, people: list[str]) -> list[dict]:
-        """[{person_id, conversation_id, day}] from `judged_conversation` of the requested people: the observed level
-        window counts through here, including a conversation with no confirmed occurrence."""
-        raise NotImplementedError
-
-    def write_level(self, rows: list[dict]) -> None:
         raise NotImplementedError
 
     def clear_texts(self, before: str) -> int:
@@ -594,4 +584,4 @@ def check_config(config: dict) -> None:
     """What every adapter checks in the configuration: free text turned off (the module only stores the D117 text,
     the evidence and the rationale, masked by the job)."""
     if str(config.get("free_text", "no")) != "no":
-        raise ValueError("free_text: na fase 1 as tabelas de pessoas não gravam texto; só `no`")
+        raise ValueError("free_text: in phase 1 the people tables store no text; only `no`")

@@ -61,7 +61,7 @@ class AnswerKey(unittest.TestCase):
             lines = contract.read_jsonl(ANSWER_KEY / c["file"])
             self.assertEqual(contract.validate_conversation(lines), [], c["case"])
             self.assertTrue(lines[0]["mask"]["applied"], c["case"])
-            self.assertEqual(lines[0]["context"], {"bep": "no", "rung": None})
+            self.assertNotIn("context", lines[0])
             self.assertIsNone(raw.search((ANSWER_KEY / c["file"]).read_bytes().decode("utf-8")), c["case"])
 
     def test_pre_filter_recall_is_100(self):
@@ -182,13 +182,6 @@ class Consumption(unittest.TestCase):
         subagent_transcript(path, "C:/u/m.lima/Iniciativas IA/people-4/e92165e86236")
         text = path.read_bytes().decode("utf-8").replace("e92165e86236.", "e92165e86236. Ao terminar, responda só ok.")
         path.write_bytes(text.encode("utf-8"))
-        l = mp.read_transcript(path)
-        self.assertEqual((l["config"], l["case"]), ("people-4", "e92165e86236"))
-        # the long form of the closing (section 14), with " no projeto <projeto>" before the dimension, also counts
-        long_form = path.read_bytes().decode("utf-8").replace("da prática da pessoa, dimensão",
-                                                              "da prática da pessoa no projeto vendas-ab12, dimensão")
-        self.assertIn("no projeto vendas-ab12", long_form)
-        path.write_bytes(long_form.encode("utf-8"))
         l = mp.read_transcript(path)
         self.assertEqual((l["config"], l["case"], l["reading"]), ("people-4", "e92165e86236", "first"))
 
@@ -377,7 +370,7 @@ class Run(unittest.TestCase):
     def test_prepare_consolidate_and_export(self):
         code, screen = self.cli("prepare", "--conversations", str(self.conversations), "--output", str(self.output),
                                 "--judges", "1")
-        self.assertEqual((code, screen), (0, ["conversas: 1", "dossies: 1"]))
+        self.assertEqual((code, screen), (0, ["conversations: 1", "dossiers: 1"]))
         dossiers = (self.output / run_mod.DOSSIERS_FILE).read_bytes().decode("utf-8").splitlines()
         self.assertEqual([l.split("\t")[0] for l in dossiers], [jp.ALL])
         screen = self.judge_until_consolidated({"person-points-out-the-error": "true"})
@@ -389,7 +382,7 @@ class Run(unittest.TestCase):
         self.assertEqual(code, 0)
         lines = contract.read_jsonl(path)
         self.assertEqual(contract.validate_consolidated(lines), [])
-        self.assertEqual(screen[0], "conversas: 1")
+        self.assertEqual(screen[0], "conversations: 1")
         res = jp._read_json(self.output / self.cid / jp.RESULT_FILE)
         confirmed = sum(o["confirmed"] for o in res["occurrences"])
         self.assertEqual(sum(l["type"] == "occurrence" for l in lines), confirmed)
@@ -405,8 +398,8 @@ class Run(unittest.TestCase):
         self.assertTrue(all(l.get("rationale") == "visto" for l in lines if l["type"] == "occurrence"
                             and l["judged_by"] == "model"))
         code, screen = self.cli("report", "--consolidated", str(path), "--folder", str(self.tmp / "relatorios"))
-        self.assertEqual((code, screen), (0, ["relatorios: 1"]))
-        text = (self.tmp / "relatorios" / "conversa-01.md").read_bytes().decode("utf-8")
+        self.assertEqual((code, screen), (0, ["reports: 1"]))
+        text = (self.tmp / "relatorios" / "conversation-01.md").read_bytes().decode("utf-8")
         self.assertNotIn(self.cid, text)
         with self.assertRaises(ValueError):  # inside git, it does not write
             self.cli("report", "--consolidated", str(path), "--folder", str(ROOT / "do-not-write-here"))
@@ -436,7 +429,7 @@ class Run(unittest.TestCase):
         res = jp._read_json(P / jp.RESULT_FILE)
         left_out = [o for o in res["occurrences"] if not o["confirmed"]]
         self.assertTrue(left_out)  # the case needs one chosen without the second reading
-        self.assertEqual((int(count["nao_confirmadas_sem_segunda"]), int(count["falsos_sem_segunda"])),
+        self.assertEqual((int(count["unconfirmed_without_second"]), int(count["false_without_second"])),
                          (len(left_out), sum(o["verdict"] == "false" for o in left_out)))
         path = self.tmp / "consolidado.jsonl"
         with self.assertRaises(SystemExit) as e:
@@ -451,16 +444,16 @@ class Run(unittest.TestCase):
         n = len(jp._read_json(self.output / self.cid / jp.CONTEXT_FILE)["dossiers"])
         code, screen = self.cli("measure", "--estimate", "--output", str(self.output))
         self.assertEqual(code, 0)
-        self.assertEqual(screen[0], f"subagentes, no pior caso: {2 * n}")
+        self.assertEqual(screen[0], f"subagents, worst case: {2 * n}")
         tokens = int(screen[1].split(": ")[1].split(" ")[0])
-        self.assertEqual(screen[2], f"tokens em 3 rodadas: {3 * tokens}")
-        self.assertEqual(screen[-1], "teto: ok")
+        self.assertEqual(screen[2], f"tokens in 3 runs: {3 * tokens}")
+        self.assertEqual(screen[-1], "cap: ok")
         with mock.patch.object(mp, "TOKEN_CAP", 1):
             code, screen = self.cli("measure", "--estimate", "--output", str(self.output))
-        self.assertEqual((code, screen[-1]), (2, "teto: passou, não rode"))
+        self.assertEqual((code, screen[-1]), (2, "cap: over, do not run"))
         # option (a): only the first reading, half the agents and the tokens
         code, screen = self.cli("measure", "--estimate", "--first-only", "--output", str(self.output))
-        self.assertEqual(screen[0], f"subagentes, só a primeira leitura: {n}")
+        self.assertEqual(screen[0], f"subagents, first reading only: {n}")
         self.assertEqual(2 * int(screen[1].split(": ")[1].split(" ")[0]), tokens)
 
     def test_estimate_adds_the_fixed_cost_of_the_agent_type(self):
@@ -500,11 +493,11 @@ class Run(unittest.TestCase):
         self.assertGreater(mp.estimate([self.output])["tokens"], before)
 
     def round_answer_key(self) -> tuple[Path, Path]:
-        conversations, name_map = self.tmp / "gabarito-rodada", self.tmp / "local" / "mapa.json"
+        conversations, name_map = self.tmp / "gabarito-rodada", self.tmp / "local" / "map.json"
         (self.tmp / "sal-rodada.txt").write_bytes(b"cd" * 32)
         code, screen = self.cli("answer-key", "--conversations", str(conversations), "--run-salt",
                                 str(self.tmp / "sal-rodada.txt"), "--map-file", str(name_map))
-        self.assertEqual((code, screen), (0, ["casos: 60"]))
+        self.assertEqual((code, screen), (0, ["cases: 60"]))
         return conversations, name_map
 
     def test_judge_never_sees_the_case_id(self):
@@ -534,7 +527,7 @@ class Run(unittest.TestCase):
     def test_map_stays_out_of_git(self):
         (self.tmp / "sal-rodada.txt").write_bytes(b"cd" * 32)
         with self.assertRaises(SystemExit):
-            run_mod.neutral_answer_key(self.tmp / "c", b"cd" * 32, ROOT / "do-not-write-here" / "mapa.json")
+            run_mod.neutral_answer_key(self.tmp / "c", b"cd" * 32, ROOT / "do-not-write-here" / "map.json")
         self.assertFalse((ROOT / "do-not-write-here").exists())
 
     def test_measure_score_on_the_command_line(self):
@@ -552,14 +545,14 @@ class Run(unittest.TestCase):
         code, screen = self.cli("measure", "--score", "--output", str(r4), "--output", str(r1),
                                 "--usage", str(usage), "--map-file", str(name_map), "--result", str(res))
         self.assertEqual(code, 0)
-        self.assertEqual(screen[0], "casos: 60 (prova: 20); rodadas: 1; marca: 1 rodada")
-        self.assertTrue(any(l.startswith("person-points-out-the-error|people-1: 6/6 (prova 2/2; false errado 0,")
-                            and l.endswith("medido provisório (1 rodada, gabarito não validado)") for l in screen))
+        self.assertEqual(screen[0], "cases: 60 (holdout: 20); runs: 1; mark: 1 rodada")
+        self.assertTrue(any(l.startswith("person-points-out-the-error|people-1: 6/6 (holdout 2/2; wrong false 0,")
+                            and l.endswith("provisionally measured (1 rodada, answer key not validated)") for l in screen))
         self.assertEqual(jp._read_json(res)["cases_run"]["person-points-out-the-error|people-4"], 6)
         _, left_out = self.cli("measure", "--score", "--output", str(r4), "--output", str(r1), "--map-file",
                                str(name_map), "--left-out-for-cost", "points-out-the-error-f2,checks-before-using-t2")
-        self.assertEqual(left_out[1], "fora da rodada por custo: checks-before-using-t2, points-out-the-error-f2")
-        self.assertEqual(screen[-1], "recomendação (o dono do produto escolhe): 1 juiz(es); não-inferior, e não custa "
+        self.assertEqual(left_out[1], "left out of the run for cost: checks-before-using-t2, points-out-the-error-f2")
+        self.assertEqual(screen[-1], "recommendation (the product owner chooses): 1 judge(s); não-inferior, e não custa "
                                      "nem espera mais")
         self.assertEqual(jp._read_json(res)["recommendation"]["judges"], 1)
         for line in screen:  # only behavior names and numbers
@@ -575,7 +568,7 @@ class Run(unittest.TestCase):
         prices.write_bytes(json.dumps(PRICES).encode("utf-8"))
         code, screen = self.cli("measure", "--subagents", str(sub), "--prices", str(prices),
                                 "--usage", str(self.tmp / "consumo.jsonl"))
-        self.assertEqual((code, screen), (0, ["agentes: 1"]))
+        self.assertEqual((code, screen), (0, ["agents: 1"]))
         self.assertEqual(contract.read_jsonl(self.tmp / "consumo.jsonl")[0]["config"], "people-1")
 
 

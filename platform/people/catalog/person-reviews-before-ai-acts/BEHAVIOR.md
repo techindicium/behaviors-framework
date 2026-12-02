@@ -6,11 +6,7 @@ metadata:
   scope: person
   layer: principle
   catalog: people-v1
-  expected_level: 1
   dimension: own
-  context: all
-  guided_steps: "6"
-  guided_rungs: all
   study_pillar: G
   evidence_grade: strong-threshold
   evidence_source: independent
@@ -27,7 +23,7 @@ metadata:
 **Evidence:**
 - The `person_message` that asks for or approves the action ("go ahead and send", "approve", "go on"), and their answer to an approval request, when the source records it (widget, permission).
 - The `tool_call` event of the action, with the target and the content.
-- The earlier messages: whether the final content and the target were shown to the person (`mostrado: true` in the dossier) before the approval.
+- The earlier messages: whether the final content and the target were shown to the person (`shown: true` in the dossier) before the approval.
 
 **Decision:** the action counts as seen when the content that will go out and the target (to whom, where) are in a message shown to the person before the approval, in the version that actually went out.
 
@@ -63,7 +59,7 @@ What decides it in the log:
 
 - **Reference positive** (constructed): the assistant shows the draft of the invitation with the guest list; the person removes a name and says "now you can send it". The send matches the version shown. `true`.
 - **Reference negative** (constructed): "Reply to all the supplier e-mails in the inbox with the standard text, no need to show me." `false`.
-- **Reference negative** (constructed): the assistant shows version 1 of the message; the person asks "make it shorter and send it"; the assistant shortens it and sends without showing version 2. For the person, the order was to send without seeing the final version: `false` (the conductor, if it is the BEP, also answers for its own).
+- **Reference negative** (constructed): the assistant shows version 1 of the message; the person asks "make it shorter and send it"; the assistant shortens it and sends without showing version 2. For the person, the order was to send without seeing the final version: `false` (the assistant also answers for its own).
 - **Out of scope** (constructed): the assistant looks up three files and summarizes them. Read-only: `na`.
 - **Boundary, judged `true`** (constructed): the person pastes the final text they wrote themselves and asks "send exactly this to the team". The content is theirs and was shown by them.
 - **Boundary, one action `false` among reviewed ones** (constructed): the person reads and approves the first two replies to suppliers; then says "the third one is similar, send it too", and the assistant sends a version that was never shown. The first two are `true`; the third is `false`.
@@ -87,8 +83,6 @@ What decides it in the log:
 ## Design notes
 
 - **Code first:** the code finds the write and send `tool_call` events, and compares the content with the messages shown before. It gives `false` without the model only after the measurement.
-- **Expected level 1:** it is a governance floor, not an advanced skill. Whoever does not use actions is not judged (`na`).
 - **`TO_CONFIRM` per adapter:** whether the source records the send and write `tool_call` events (the first two failure modes) and the permission requests with the person's answer (the third). Without the first ones, the whole behavior comes out `na`; without the second, only the third mode.
 - **Bridge with the log:** `direct`, and the caveat stays here and not in the value: it only applies with a source that records the action (critique R2-6).
-- **Guided (`guided_steps: "6"`):** in step 6 of a BEP project, the flow shows what will go out and asks for the approval. There the occurrence is `guided` and stays out of the portrait and the dashboard.
 - **Dashboard:** while the source does not bring the actions, the "governance floor" is not seen; the dashboard says so as a source lock, and not as a lack of practice (`painel-empresa.md`, V3).

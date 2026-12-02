@@ -5,8 +5,7 @@ deterministic by the seed and with no clock: the same seed gives the same rows. 
 `fictitious-<seed>-<n>`, the pseudonym uses the fixed test salt `SALT` (written here on purpose: it only protects from
 whoever does not have this file) and `source_type` is `synthetic`.
 
-The catalog comes from `catalog.py`, and the `guided` mark, from the catalog rule (D84): the synthetic source
-decides nothing that the rule decides.
+The catalog comes from `catalog.py`.
 """
 
 from __future__ import annotations
@@ -192,7 +191,7 @@ def window(months: int | None = None) -> tuple[date, int]:
     if months is None:
         return START, DAYS
     if isinstance(months, bool) or not isinstance(months, int) or not 1 <= months <= MAX_MONTHS:
-        raise ValueError(f"meses deve ser um inteiro de 1 a {MAX_MONTHS}")
+        raise ValueError(f"months must be an integer from 1 to {MAX_MONTHS}")
     year, month = MONTHS_END.year, MONTHS_END.month - months + 1
     while month < 1:
         year, month = year - 1, month + 12
@@ -207,9 +206,9 @@ def generate(seed: int, people: int, judges: int = 4, max_conversations: int = 8
     default (8) gives the same rows as before for the same seed; the aggregates (3c) use more, to have someone who
     talks a lot. `months` changes the window (`window`); without it, the rows are the earlier ones."""
     if judges not in (1, 4):
-        raise ValueError("juizes deve ser 1 ou 4")
+        raise ValueError("judges must be 1 or 4")
     if isinstance(max_conversations, bool) or not isinstance(max_conversations, int) or max_conversations < 1:
-        raise ValueError("conversas_max deve ser um inteiro de 1 em diante")
+        raise ValueError("max_conversations must be an integer from 1 on")
     start, days = window(months)
     rng = random.Random(seed)
     behaviors = catalog.load()
@@ -222,15 +221,17 @@ def generate(seed: int, people: int, judges: int = 4, max_conversations: int = 8
             cid = contract.conversation_id(f"fictitious-session-{seed}-{p}-{c}", SALT)
             day = start + timedelta(days=rng.randrange(days))
             surface = rng.choice(SURFACES)
-            bep = "no" if surface == "chat" else rng.choice(("yes", "yes", "unknown"))
-            rung = rng.choice((1, 2, 3)) if bep == "yes" else None
+            # keeps the synthetic stream stable: draws that decide no field, in their usual order
+            more_draws = surface != "chat" and rng.choice(("yes", "yes", "unknown")) == "yes"
+            if more_draws:
+                rng.choice((1, 2, 3))
             events = rng.randint(6, 60)
             dimensions = sorted(rng.sample(contract.DIMENSIONS, rng.randint(1, 4)), key=contract.DIMENSIONS.index)
             lines.append({
                 "schema": contract.CONSOLIDATED_SCHEMA, "type": "conversation", "conversation_id": cid, "person_id": pid,
                 "surface": surface if surface in accepted else "other",
                 "source_type": "synthetic", "adapter": "synthetic",
-                "bep_context": bep, "rung": rung, "events": events, "triggered_dimensions": dimensions,
+                "events": events, "triggered_dimensions": dimensions,
                 "judged_at": f"{day.isoformat()}T18:00:00Z", "day": day.isoformat(), "catalog_version": version,
                 "judge_version": JUDGE_VERSION, "judges": judges, "status": "judged", "source_level": "N2",
                 "language": rng.choice(("pt", "pt", "en")),
@@ -240,15 +241,15 @@ def generate(seed: int, people: int, judges: int = 4, max_conversations: int = 8
                     continue
                 for n in range(1, rng.choice((1, 1, 2)) + 1):
                     verdict = rng.choice(("true", "true", "false", "na"))
-                    step = rng.choice((None, 1, 2, 3, 4, 5, 6)) if bep == "yes" else None
+                    if more_draws:
+                        rng.choice((None, 1, 2, 3, 4, 5, 6))  # keeps the synthetic stream stable
                     line = {
                         "schema": contract.CONSOLIDATED_SCHEMA, "type": "occurrence", "conversation_id": cid,
                         "person_id": pid, "behavior": comp["name"], "dimension": comp["dimension"], "n": n,
                         "verdict": verdict,
                         "na_reason": rng.choice(NA_REASONS) if verdict == "na" else None,
                         "clause_id": f"failure-modes:{rng.randint(1, 3)}" if verdict == "false" else None,
-                        "ref": f"E{rng.randint(1, events):04d}", "step": step,
-                        "guided": catalog.is_guided(comp, bep, step, rung),
+                        "ref": f"E{rng.randint(1, events):04d}",
                         "confirmed": rng.random() < 0.9, "judged_by": "model",
                     }
                     line["evidence"], line["rationale"] = fictitious_texts(

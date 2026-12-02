@@ -1,6 +1,6 @@
 {
   "format": "semantics/1",
-  "note": "A camada semântica das tabelas de pessoas sem pessoa (M26): o catálogo de behaviors e os agregados da empresa (fase 3), já com os grupos juntos e as células suprimidas na escrita.",
+  "note": "The semantic layer of the people tables without a person (M26): the behavior catalog and the company aggregates (phase 3), with the groups already merged and the cells suppressed on write.",
   "languages": [
     "pt",
     "en"
@@ -9,12 +9,12 @@
     "behavior_catalog": {
       "type": "table",
       "description": {
-        "pt": "O catálogo de behaviors de pessoas (people-v1), uma linha por behavior em cada versão do catálogo. Diz o nível esperado, a dimensão, quando a prática é conduzida pelo BEP e se o behavior já decide alguma coisa (medido) ou ainda está em calibração.",
-        "en": null
+        "pt": "O catálogo de behaviors de pessoas (people-v1), uma linha por behavior em cada versão do catálogo. Diz a dimensão e se o behavior já tem número (medido) ou ainda está em calibração.",
+        "en": "The catalog of people behaviors (people-v1), one row per behavior in each catalog version. States the dimension and whether the behavior already has a number (measured) or is still calibrating."
       },
       "grain": {
         "pt": "Um behavior numa versão do catálogo.",
-        "en": null
+        "en": "One behavior in one catalog version."
       },
       "key": [
         "behavior",
@@ -23,10 +23,8 @@
       "relations": [],
       "dimensions": [
         "dimension",
-        "expected_level",
         "study_pillar",
         "origin",
-        "context",
         "measurement_status",
         "answer_key"
       ],
@@ -34,15 +32,15 @@
         "behavior": {
           "description": {
             "pt": "O nome do behavior.",
-            "en": null
+            "en": "The behavior's name."
           },
           "format": "text (person-...)",
           "derived_from": "BEHAVIOR.md: name"
         },
         "catalog_version": {
           "description": {
-            "pt": "A versão do catálogo: muda quando qualquer behavior ou o CATALOGO.md muda, menos nos itens \"Not covered\", que só o classificador da descoberta lê (eles mudam a discovery_version).",
-            "en": null
+            "pt": "A versão do catálogo: muda quando qualquer behavior ou o CATALOG.md muda, menos nos itens \"Not covered\", que só o classificador da descoberta lê (eles mudam a discovery_version).",
+            "en": "The catalog version: it changes when any behavior or CATALOG.md changes, except for the \"Not covered\" items, which only the discovery classifier reads (they change the discovery_version)."
           },
           "format": "12 hexadecimal characters",
           "derived_from": "catalog.catalog_version"
@@ -50,7 +48,7 @@
         "title_pt": {
           "description": {
             "pt": "O título do behavior em português.",
-            "en": null
+            "en": "The behavior's title in Portuguese."
           },
           "format": "text",
           "derived_from": "catalog/titles.json (pt)"
@@ -58,7 +56,7 @@
         "title_en": {
           "description": {
             "pt": "O título em inglês (o painel é PT | EN).",
-            "en": null
+            "en": "The title in English (the dashboard is PT | EN)."
           },
           "format": "text",
           "derived_from": "catalog/titles.json (en), the title of the BEHAVIOR.md"
@@ -66,7 +64,7 @@
         "dimension": {
           "description": {
             "pt": "A dimensão do behavior.",
-            "en": null
+            "en": "The behavior's dimension."
           },
           "format": "text",
           "values": [
@@ -77,24 +75,10 @@
           ],
           "derived_from": "BEHAVIOR.md: metadata.dimension"
         },
-        "expected_level": {
-          "description": {
-            "pt": "O nível de uso da IA em que se espera o behavior, de 1 a 4.",
-            "en": null
-          },
-          "format": "integer",
-          "values": [
-            "1",
-            "2",
-            "3",
-            "4"
-          ],
-          "derived_from": "BEHAVIOR.md: metadata.expected_level"
-        },
         "study_pillar": {
           "description": {
             "pt": "O pilar do estudo de mercado de onde vem o behavior.",
-            "en": null
+            "en": "The pillar of the market study the behavior comes from."
           },
           "format": "text",
           "derived_from": "BEHAVIOR.md: metadata.study_pillar"
@@ -102,7 +86,7 @@
         "origin": {
           "description": {
             "pt": "Quem escreveu o behavior: o core, ou a Instalação.",
-            "en": null
+            "en": "Who wrote the behavior: the core, or the Installation."
           },
           "format": "text",
           "values": [
@@ -110,34 +94,10 @@
           ],
           "derived_from": "the module's catalog"
         },
-        "context": {
-          "description": {
-            "pt": "Em que conversas o behavior vale.",
-            "en": null
-          },
-          "format": "text",
-          "derived_from": "BEHAVIOR.md: metadata.context"
-        },
-        "guided_steps": {
-          "description": {
-            "pt": "As etapas do BEP em que a prática é conduzida, separadas por vírgula; vazio quando nunca.",
-            "en": null
-          },
-          "format": "comma-separated text",
-          "derived_from": "BEHAVIOR.md: metadata.guided_steps"
-        },
-        "guided_rungs": {
-          "description": {
-            "pt": "Os degraus em que a condução vale, separados por vírgula, ou todos; vazio quando nunca.",
-            "en": null
-          },
-          "format": "comma-separated text",
-          "derived_from": "BEHAVIOR.md: metadata.guided_rungs"
-        },
         "evidence_grade": {
           "description": {
             "pt": "O grau da evidência que sustenta o behavior.",
-            "en": null
+            "en": "The grade of the evidence that supports the behavior."
           },
           "format": "text",
           "derived_from": "BEHAVIOR.md: metadata.evidence_grade"
@@ -145,7 +105,7 @@
         "evidence_source": {
           "description": {
             "pt": "De onde vem a evidência.",
-            "en": null
+            "en": "Where the evidence comes from."
           },
           "format": "text",
           "derived_from": "BEHAVIOR.md: metadata.evidence_source"
@@ -153,7 +113,7 @@
         "evidence_type": {
           "description": {
             "pt": "O tipo da evidência.",
-            "en": null
+            "en": "The type of the evidence."
           },
           "format": "text",
           "derived_from": "BEHAVIOR.md: metadata.evidence_type"
@@ -161,15 +121,15 @@
         "log_visibility": {
           "description": {
             "pt": "Quanto o log da conversa mostra do behavior.",
-            "en": null
+            "en": "How much of the behavior the conversation log shows."
           },
           "format": "text",
           "derived_from": "BEHAVIOR.md: metadata.log_visibility"
         },
         "measurement_status": {
           "description": {
-            "pt": "Se o behavior já decide o nível observado (measured) ou só se mostra (calibrating).",
-            "en": null
+            "pt": "Se o behavior já tem número nos agregados da empresa (measured) ou só se mostra (calibrating).",
+            "en": "Whether the behavior already has a number in the company aggregates (measured) or is only shown (calibrating)."
           },
           "format": "text",
           "values": [
@@ -181,7 +141,7 @@
         "answer_key": {
           "description": {
             "pt": "No behavior medido, se o gabarito que o mediu foi validado; o medido com gabarito não validado é provisório. Nulo em calibração.",
-            "en": null
+            "en": "For a measured behavior, whether the answer key that measured it was validated; a measured behavior with an unvalidated answer key is provisional. Null while calibrating."
           },
           "format": "text or null",
           "values": [
@@ -193,7 +153,7 @@
         "measured_on": {
           "description": {
             "pt": "Quando o behavior passou a medido; nulo na fase 1.",
-            "en": null
+            "en": "When the behavior became measured; null in phase 1."
           },
           "format": "date or null",
           "derived_from": "the measurement (phase 2)"
@@ -203,12 +163,12 @@
     "company_behavior_practice": {
       "type": "table",
       "description": {
-        "pt": "Quantas pessoas de um grupo praticam um behavior ou uma dimensão, numa janela de 90 dias: elegível com 3 gatilhos ou mais, pratica com praticou em 2/3 ou mais deles. Prática observada nas conversas com a IA, das pessoas no escopo da empresa. Não é proficiência testada, desempenho nem valor de negócio, e não serve para avaliar pessoas nem para ordenar times. Célula de grupo pequeno, a que sai junto para protegê-la, e a de behavior em calibração saem suprimidas, sem número. Quando item_type é behavior, item e catalog_version apontam para behavior_catalog.",
-        "en": null
+        "pt": "Com que frequência a situação de um behavior aparece nas conversas de um grupo e quanto a boa prática acontece quando ela aparece, por behavior ou dimensão e por mês, numa janela de aggregate_window_days dias (90 por padrão) que termina no fim do mês. Cada conversa julgada vira um só veredito por behavior: com algum deixou de praticar, conta como deixou; senão, com algum praticou, conta como praticou; senão, é na (sem situação, não julgável ou juiz em dúvida, nessa ordem). Na dimensão, conta-se cada par conversa × behavior dos behaviors medidos dela. Prática observada nas conversas com a IA, das pessoas no escopo da empresa. Não é proficiência testada, desempenho nem valor de negócio, e não serve para avaliar pessoas nem para ordenar times. Célula de grupo pequeno, a que sai junto para protegê-la, e a de behavior em calibração saem suprimidas, sem número. Quando item_type é behavior, item e catalog_version apontam para behavior_catalog.",
+        "en": "How often a behavior's situation shows up in a group's conversations and how often the good practice happens when it does, per behavior or dimension and per month, in a window of aggregate_window_days days (90 by default) ending on the last day of the month. Each judged conversation becomes a single verdict per behavior: with some missed, it counts as missed; otherwise, with some practiced, as practiced; otherwise it is na (no situation, not judgeable or judge unsure, in that order). In a dimension, each conversation × behavior pair of its measured behaviors counts once. Practice observed in the conversations with the AI, of the people in the company's scope. It is not tested proficiency, performance or business value, and it is not for assessing people or ranking teams. A small group's cell, the one suppressed alongside it to protect it, and a calibrating behavior's cell come out suppressed, with no number. When item_type is behavior, item and catalog_version point to behavior_catalog."
       },
       "grain": {
         "pt": "Um grupo, um behavior ou uma dimensão, num mês de referência.",
-        "en": null
+        "en": "One group, one behavior or dimension, in a reference month."
       },
       "key": [
         "group_type",
@@ -226,6 +186,7 @@
         "month",
         "catalog_version",
         "measurement_status",
+        "people_rate_suppressed",
         "suppressed",
         "suppression_reason"
       ],
@@ -233,7 +194,7 @@
         "group_type": {
           "description": {
             "pt": "O tipo do grupo: a empresa inteira ou um time.",
-            "en": null
+            "en": "The group type: the whole company or a team."
           },
           "format": "text",
           "values": [
@@ -245,7 +206,7 @@
         "group_code": {
           "description": {
             "pt": "O código do time, ou company, ou other_teams (os times pequenos, juntos; se juntos ainda são poucos, o menor time visível entra neles).",
-            "en": null
+            "en": "The team code, or company, or other_teams (the small teams together; if together they are still few, the smallest visible team joins them)."
           },
           "format": "text",
           "derived_from": "aggregates.groups"
@@ -253,7 +214,7 @@
         "item_type": {
           "description": {
             "pt": "Se a linha é de um behavior ou de uma dimensão.",
-            "en": null
+            "en": "Whether the row is for a behavior or a dimension."
           },
           "format": "text",
           "values": [
@@ -265,23 +226,23 @@
         "item": {
           "description": {
             "pt": "O nome do behavior (person-...) ou da dimensão.",
-            "en": null
+            "en": "The name of the behavior (person-...) or of the dimension."
           },
           "format": "text",
           "derived_from": "the catalog"
         },
         "month": {
           "description": {
-            "pt": "O último dia do mês de referência; a janela de 90 dias termina nele.",
-            "en": null
+            "pt": "O último dia do mês de referência; a janela de aggregate_window_days dias (90 por padrão) termina nele. Toda carga recalcula todos os meses que têm conversa julgada.",
+            "en": "The last day of the reference month; the window of aggregate_window_days days (90 by default) ends on it. Every load recomputes every month that has a judged conversation."
           },
           "format": "date",
           "derived_from": "the job"
         },
         "window_start": {
           "description": {
-            "pt": "O primeiro dia da janela (90 dias antes do month).",
-            "en": null
+            "pt": "O primeiro dia da janela (aggregate_window_days dias antes do month).",
+            "en": "The first day of the window (aggregate_window_days days before month)."
           },
           "format": "date",
           "derived_from": "aggregates.py"
@@ -289,7 +250,7 @@
         "catalog_version": {
           "description": {
             "pt": "A versão do catálogo com que as conversas da janela foram julgadas; \"mixed\" quando há mais de uma. Mês com versão diferente, ou mixed, não se compara em tendência.",
-            "en": null
+            "en": "The catalog version the window's conversations were judged with; \"mixed\" when there is more than one. A month with a different version, or mixed, is not compared in a trend."
           },
           "format": "12 hexadecimal characters, or \"mixed\"",
           "derived_from": "judged_conversation.catalog_version of the window's conversations (aggregates.window_version)"
@@ -297,7 +258,7 @@
         "measurement_status": {
           "description": {
             "pt": "Se o item já tem número (measured) ou está em calibração (calibrating). Na dimensão, measured quando algum behavior dela é medido; só os medidos entram na conta.",
-            "en": null
+            "en": "Whether the item already has a number (measured) or is calibrating (calibrating). For a dimension, measured when some behavior of it is measured; only the measured ones count."
           },
           "format": "text",
           "values": [
@@ -306,88 +267,187 @@
           ],
           "derived_from": "the catalog"
         },
-        "eligible_people": {
+        "people_observed": {
           "description": {
-            "pt": "Pessoas com 3 gatilhos ou mais no item. Nulo na célula suprimida.",
-            "en": null
+            "pt": "Pessoas do grupo com pelo menos uma conversa julgada no item, na janela. Nulo na célula suprimida.",
+            "en": "People in the group with at least one judged conversation in the item, in the window. Null in a suppressed cell."
           },
-          "format": "text: <5, 5-9, 10-19, or the number from 20 on (R5)",
+          "format": "text: <3, 3-9, 10-19, or the number from 20 on (R5); with a larger minimum group k, <k and k-9, or null",
           "derived_from": "aggregates.py",
           "measure": true,
           "does_not_measure": {
             "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
-            "en": null
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
           }
         },
-        "practicing_people": {
+        "conversations_judged": {
           "description": {
-            "pt": "Pessoas elegíveis que praticam (praticou em 2/3 ou mais dos gatilhos). Nulo na célula suprimida.",
-            "en": null
+            "pt": "Conversas julgadas no item (na dimensão, pares conversa × behavior). É a soma de conversations_practiced, conversations_missed e das três colunas na_. Nulo na célula suprimida.",
+            "en": "Conversations judged in the item (in a dimension, conversation × behavior pairs). It is the sum of conversations_practiced, conversations_missed and the three na_ columns. Null in a suppressed cell."
           },
-          "format": "text: <5, 5-9, 10-19, or the number from 20 on (R5)",
+          "format": "integer or null",
           "derived_from": "aggregates.py",
           "measure": true,
           "does_not_measure": {
             "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
-            "en": null
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
+          }
+        },
+        "conversations_with_situation": {
+          "description": {
+            "pt": "Conversas em que a situação do behavior apareceu: praticou mais deixou de praticar. Nulo na célula suprimida.",
+            "en": "Conversations in which the behavior's situation showed up: practiced plus missed. Null in a suppressed cell."
+          },
+          "format": "integer or null",
+          "derived_from": "aggregates.py",
+          "measure": true,
+          "does_not_measure": {
+            "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
+          }
+        },
+        "conversations_practiced": {
+          "description": {
+            "pt": "Conversas em que a pessoa praticou o behavior (e não deixou de praticar em nenhum momento). Nulo na célula suprimida.",
+            "en": "Conversations in which the person practiced the behavior (and did not miss it at any point). Null in a suppressed cell."
+          },
+          "format": "integer or null",
+          "derived_from": "aggregates.py",
+          "measure": true,
+          "does_not_measure": {
+            "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
+          }
+        },
+        "conversations_missed": {
+          "description": {
+            "pt": "Conversas em que a situação apareceu e a pessoa deixou de praticar pelo menos uma vez. Nulo na célula suprimida.",
+            "en": "Conversations in which the situation showed up and the person missed the practice at least once. Null in a suppressed cell."
+          },
+          "format": "integer or null",
+          "derived_from": "aggregates.py",
+          "measure": true,
+          "does_not_measure": {
+            "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
           }
         },
         "practice_rate": {
           "description": {
-            "pt": "A medida principal: pessoas que praticam sobre pessoas elegíveis, em pontos percentuais. Não é nota de time.",
-            "en": null
+            "pt": "A medida principal, por conversa: praticou sobre praticou mais deixou de praticar, em pontos percentuais. Quando a situação aparece, quantas vezes a boa prática acontece. Não é nota de time.",
+            "en": "The main measure, per conversation: practiced over practiced plus missed, in percentage points. When the situation shows up, how often the good practice happens. It is not a team score."
           },
           "format": "integer from 0 to 100, or null",
           "derived_from": "aggregates.py",
           "measure": true,
           "does_not_measure": {
             "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
-            "en": null
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
           }
         },
-        "capped_triggers": {
+        "situation_rate": {
           "description": {
-            "pt": "A base da taxa por conversa (medida secundária, do time de enablement): os gatilhos, com no máximo os 10 mais recentes de cada pessoa. Nulo com menos de 20 conversas (R4) ou na célula suprimida.",
-            "en": null
+            "pt": "Com que frequência a situação aparece: conversas com a situação sobre conversas julgadas, em pontos percentuais.",
+            "en": "How often the situation shows up: conversations with the situation over conversations judged, in percentage points."
+          },
+          "format": "integer from 0 to 100, or null",
+          "derived_from": "aggregates.py",
+          "measure": true,
+          "does_not_measure": {
+            "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
+          }
+        },
+        "na_no_situation": {
+          "description": {
+            "pt": "Conversas sem a situação do behavior (o juiz não viu o gatilho, ou a conversa estava fora do escopo do behavior). Nulo na célula suprimida.",
+            "en": "Conversations without the behavior's situation (the judge saw no trigger, or the conversation was out of the behavior's scope). Null in a suppressed cell."
           },
           "format": "integer or null",
           "derived_from": "aggregates.py",
           "measure": true,
           "does_not_measure": {
             "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
-            "en": null
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
           }
         },
-        "capped_practiced": {
+        "na_not_judgeable": {
           "description": {
-            "pt": "Os praticou entre os gatilhos com teto. Nulo como capped_triggers.",
-            "en": null
+            "pt": "Conversas que não deram para julgar (faltou informação no registro, ou houve lacuna). Nulo na célula suprimida.",
+            "en": "Conversations that could not be judged (the record lacked information, or there was a gap). Null in a suppressed cell."
           },
           "format": "integer or null",
           "derived_from": "aggregates.py",
           "measure": true,
           "does_not_measure": {
             "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
-            "en": null
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
           }
         },
-        "guided": {
+        "na_judge_unsure": {
           "description": {
-            "pt": "Ocorrências conduzidas pelo BEP, fora da conta e mostradas à parte. Nulo na célula suprimida.",
-            "en": null
+            "pt": "Conversas em que as leituras do juiz discordaram e ele ficou em dúvida. Nulo na célula suprimida.",
+            "en": "Conversations in which the judge's readings disagreed and it stayed unsure. Null in a suppressed cell."
           },
           "format": "integer or null",
-          "derived_from": "person_behavior_observation.guided",
+          "derived_from": "aggregates.py",
           "measure": true,
           "does_not_measure": {
             "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
-            "en": null
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
           }
+        },
+        "eligible_people": {
+          "description": {
+            "pt": "Pessoas com a situação do item em 3 conversas ou mais. Na dimensão, cada conversa conta uma vez, mesmo com a situação de vários behaviors dela. Nulo quando people_rate_suppressed é verdadeiro.",
+            "en": "People with the item's situation in 3 conversations or more. In a dimension, each conversation counts once, even with the situation of several of its behaviors. Null when people_rate_suppressed is true."
+          },
+          "format": "text: <3, 3-9, 10-19, or the number from 20 on (R5); with a larger minimum group k, <k and k-9, or null",
+          "derived_from": "aggregates.py",
+          "measure": true,
+          "does_not_measure": {
+            "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
+          }
+        },
+        "practicing_people": {
+          "description": {
+            "pt": "Pessoas elegíveis que praticam: praticou em 2/3 ou mais das conversas com a situação. Na dimensão, a conversa em que algum behavior deixou de ser praticado conta como deixou. Nulo como eligible_people.",
+            "en": "Eligible people who practice: practiced in 2/3 or more of the conversations with the situation. In a dimension, a conversation in which some behavior was missed counts as missed. Null like eligible_people."
+          },
+          "format": "text: <3, 3-9, 10-19, or the number from 20 on (R5); with a larger minimum group k, <k and k-9, or null",
+          "derived_from": "aggregates.py",
+          "measure": true,
+          "does_not_measure": {
+            "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
+          }
+        },
+        "people_practice_rate": {
+          "description": {
+            "pt": "A taxa por pessoa: pessoas que praticam sobre pessoas elegíveis, em pontos percentuais. Nulo como eligible_people.",
+            "en": "The per-person rate: people who practice over eligible people, in percentage points. Null like eligible_people."
+          },
+          "format": "integer from 0 to 100, or null",
+          "derived_from": "aggregates.py",
+          "measure": true,
+          "does_not_measure": {
+            "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
+          }
+        },
+        "people_rate_suppressed": {
+          "description": {
+            "pt": "Se as três colunas por pessoa (eligible_people, practicing_people, people_practice_rate) estão sem número: com menos elegíveis que o grupo mínimo, para proteger outro grupo, ou porque a célula toda está suprimida.",
+            "en": "Whether the three per-person columns (eligible_people, practicing_people, people_practice_rate) have no number: with fewer eligible than the minimum group, to protect another group, or because the whole cell is suppressed."
+          },
+          "format": "boolean",
+          "derived_from": "aggregates.py"
         },
         "suppressed": {
           "description": {
-            "pt": "Se a célula está suprimida: sem número nenhum.",
-            "en": null
+            "pt": "Se a célula está suprimida: sem número nenhum (menos pessoas observadas que o grupo mínimo, 3 por padrão; a que sai junto para proteger outra; ou behavior em calibração).",
+            "en": "Whether the cell is suppressed: no number at all (fewer people observed than the minimum group, 3 by default; the one suppressed alongside to protect another; or a calibrating behavior)."
           },
           "format": "boolean",
           "derived_from": "aggregates.py (R3, R6)"
@@ -395,7 +455,7 @@
         "suppression_reason": {
           "description": {
             "pt": "Por que a célula não tem número. `protection`: escondida para proteger grupos pequenos, seja a do grupo pequeno, seja a que sai junto para a dele não voltar pela diferença; o motivo não diz qual, de propósito. `calibrating`: o behavior ainda não decide nada.",
-            "en": null
+            "en": "Why the cell has no number. `protection`: hidden to protect small groups, either the small group's own cell or the one suppressed alongside it so it cannot be recovered by difference; the reason does not say which, on purpose. `calibrating`: the behavior does not decide anything yet."
           },
           "format": "text or null",
           "values": [
@@ -407,150 +467,7 @@
         "written_at": {
           "description": {
             "pt": "Quando o job gravou a linha.",
-            "en": null
-          },
-          "format": "UTC timestamp",
-          "derived_from": "the job"
-        }
-      }
-    },
-    "company_level": {
-      "type": "table",
-      "description": {
-        "pt": "Quantas pessoas de um grupo estão em cada faixa do nível observado (1, 2 ou mais, sem evidência), e quantas subiram em 3 meses. O catálogo de hoje não alcança os níveis 3 e 4. O nível é uma régua interna de capacitação, em teste: nunca vira meta. Prática observada nas conversas com a IA, das pessoas no escopo da empresa. Não é proficiência testada, desempenho nem valor de negócio, e não serve para avaliar pessoas nem para ordenar times.",
-        "en": null
-      },
-      "grain": {
-        "pt": "Um grupo, uma faixa de nível, num mês de referência.",
-        "en": null
-      },
-      "key": [
-        "group_type",
-        "group_code",
-        "level_band",
-        "month"
-      ],
-      "relations": [],
-      "dimensions": [
-        "group_type",
-        "group_code",
-        "level_band",
-        "month",
-        "suppressed",
-        "rule_version"
-      ],
-      "columns": {
-        "group_type": {
-          "description": {
-            "pt": "O tipo do grupo: a empresa inteira ou um time.",
-            "en": null
-          },
-          "format": "text",
-          "values": [
-            "company",
-            "team"
-          ],
-          "derived_from": "aggregates.py"
-        },
-        "group_code": {
-          "description": {
-            "pt": "O código do time, ou company, ou other_teams (os times pequenos, juntos; se juntos ainda são poucos, o menor time visível entra neles).",
-            "en": null
-          },
-          "format": "text",
-          "derived_from": "aggregates.groups"
-        },
-        "level_band": {
-          "description": {
-            "pt": "A faixa do nível observado: 1, 2 ou mais, ou sem evidência (poucos dados ou amostra parcial).",
-            "en": null
-          },
-          "format": "text",
-          "values": [
-            "1",
-            "2_or_more",
-            "no_evidence"
-          ],
-          "derived_from": "observed_level.value_for_promotion"
-        },
-        "month": {
-          "description": {
-            "pt": "O último dia do mês de referência; a janela de 90 dias termina nele.",
-            "en": null
-          },
-          "format": "date",
-          "derived_from": "the job"
-        },
-        "people": {
-          "description": {
-            "pt": "Pessoas do grupo na faixa. Nulo na célula escondida para proteger grupos pequenos (R6); 0 quando ninguém do grupo está na faixa.",
-            "en": null
-          },
-          "format": "text: 0, 5-9, 10-19, or the number from 20 on (R5)",
-          "derived_from": "aggregates.py",
-          "measure": true,
-          "does_not_measure": {
-            "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
-            "en": null
-          }
-        },
-        "reassessed_quarter": {
-          "description": {
-            "pt": "Pessoas com faixa de número no month e 3 meses antes. Nulo com menos de 10 (R7); o mesmo valor nas três faixas do grupo.",
-            "en": null
-          },
-          "format": "text: <5, 5-9, 10-19, or the number from 20 on (R5)",
-          "derived_from": "aggregates.py",
-          "measure": true,
-          "does_not_measure": {
-            "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
-            "en": null
-          }
-        },
-        "moved_up_quarter": {
-          "description": {
-            "pt": "Das reavaliadas, quantas passaram de 1 para 2 ou mais, em pontos percentuais. Contexto, nunca meta. Nulo com menos de 10 reavaliadas.",
-            "en": null
-          },
-          "format": "integer from 0 to 100, or null",
-          "derived_from": "aggregates.py",
-          "measure": true,
-          "does_not_measure": {
-            "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
-            "en": null
-          }
-        },
-        "suppressed": {
-          "description": {
-            "pt": "Se a célula está suprimida: sem número nenhum.",
-            "en": null
-          },
-          "format": "boolean",
-          "derived_from": "aggregates.py (R3, R6)"
-        },
-        "suppression_reason": {
-          "description": {
-            "pt": "Por que a faixa não tem número. `protection`: escondida para proteger grupos pequenos, seja a do grupo pequeno, seja a que sai junto para a dele não voltar pela diferença; o motivo não diz qual, de propósito.",
-            "en": null
-          },
-          "format": "text or null",
-          "values": [
-            "protection"
-          ],
-          "derived_from": "aggregates.py"
-        },
-        "rule_version": {
-          "description": {
-            "pt": "A versão da regra do nível observado.",
-            "en": null
-          },
-          "format": "text",
-          "derived_from": "observed_level.RULE_VERSION"
-        },
-        "written_at": {
-          "description": {
-            "pt": "Quando o job gravou a linha.",
-            "en": null
+            "en": "When the job wrote the row."
           },
           "format": "UTC timestamp",
           "derived_from": "the job"
@@ -561,11 +478,11 @@
       "type": "table",
       "description": {
         "pt": "O que o painel enxerga de um grupo: pessoas observadas, a parte das conversas que foi julgada e a parte não confiável, e as fontes. As conversas só aparecem como razão: contagem de conversas é volume, não prática. O total de pessoas no cadastro só aparece na empresa inteira, nunca por time.",
-        "en": null
+        "en": "What the dashboard sees of a group: people observed, the share of conversations judged and the unreliable share, and the sources. Conversations appear only as a ratio: a conversation count is volume, not practice. The total of people in the roster appears only for the whole company, never per team."
       },
       "grain": {
         "pt": "Um grupo num mês de referência.",
-        "en": null
+        "en": "One group in a reference month."
       },
       "key": [
         "group_type",
@@ -583,7 +500,7 @@
         "group_type": {
           "description": {
             "pt": "O tipo do grupo: a empresa inteira ou um time.",
-            "en": null
+            "en": "The group type: the whole company or a team."
           },
           "format": "text",
           "values": [
@@ -595,23 +512,23 @@
         "group_code": {
           "description": {
             "pt": "O código do time, ou company, ou other_teams (os times pequenos, juntos; se juntos ainda são poucos, o menor time visível entra neles).",
-            "en": null
+            "en": "The team code, or company, or other_teams (the small teams together; if together they are still few, the smallest visible team joins them)."
           },
           "format": "text",
           "derived_from": "aggregates.groups"
         },
         "month": {
           "description": {
-            "pt": "O último dia do mês de referência; a janela de 90 dias termina nele.",
-            "en": null
+            "pt": "O último dia do mês de referência; a janela de aggregate_window_days dias (90 por padrão) termina nele.",
+            "en": "The last day of the reference month; the window of aggregate_window_days days (90 by default) ends on it."
           },
           "format": "date",
           "derived_from": "the job"
         },
         "window_start": {
           "description": {
-            "pt": "O primeiro dia da janela (90 dias antes do month).",
-            "en": null
+            "pt": "O primeiro dia da janela (aggregate_window_days dias antes do month).",
+            "en": "The first day of the window (aggregate_window_days days before month)."
           },
           "format": "date",
           "derived_from": "aggregates.py"
@@ -619,80 +536,67 @@
         "people_in_roster": {
           "description": {
             "pt": "Pessoas no cadastro (no escopo, sem pedido de apagar), em faixa. Só no recorte empresa; nulo por time.",
-            "en": null
+            "en": "People in the roster (in scope, with no deletion request), as a band. Only for the company slice; null per team."
           },
-          "format": "text: <5, 5-9, 10-19, or the number from 20 on (R5)",
+          "format": "text: <3, 3-9, 10-19, or the number from 20 on (R5); with a larger minimum group k, <k and k-9",
           "derived_from": "person",
           "measure": true,
           "does_not_measure": {
             "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
-            "en": null
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
           }
         },
         "people_observed": {
           "description": {
-            "pt": "Pessoas com pelo menos uma conversa recebida na janela. No grupo com alguma faixa de nível escondida, sai na dezena (40-49), para a faixa escondida não voltar pela diferença.",
-            "en": null
+            "pt": "Pessoas com pelo menos uma conversa recebida na janela.",
+            "en": "People with at least one conversation received in the window."
           },
-          "format": "text: <5, 5-9, 10-19, the number from 20 on (R5), or the tens range (S1-c)",
+          "format": "text: <3, 3-9, 10-19, or the number from 20 on (R5); with a larger minimum group k, <k and k-9",
           "derived_from": "judged_conversation",
           "measure": true,
           "does_not_measure": {
             "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
-            "en": null
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
           }
         },
         "judged_coverage": {
           "description": {
             "pt": "Conversas julgadas sobre conversas recebidas, em pontos percentuais.",
-            "en": null
+            "en": "Conversations judged over conversations received, in percentage points."
           },
           "format": "integer from 0 to 100, or null",
           "derived_from": "judged_conversation.status",
           "measure": true,
           "does_not_measure": {
             "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
-            "en": null
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
           }
         },
         "unreliable": {
           "description": {
             "pt": "Conversas não confiáveis (abaixo de N2 ou com lacunas) sobre as recebidas, em pontos percentuais.",
-            "en": null
+            "en": "Unreliable conversations (below N2 or with gaps) over those received, in percentage points."
           },
           "format": "integer from 0 to 100, or null",
           "derived_from": "judged_conversation.status",
           "measure": true,
           "does_not_measure": {
             "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
-            "en": null
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
           }
         },
         "sources": {
           "description": {
             "pt": "Os tipos de fonte das conversas, separados por vírgula.",
-            "en": null
+            "en": "The source types of the conversations, comma-separated."
           },
           "format": "comma-separated text",
           "derived_from": "judged_conversation.source_type"
         },
-        "guided": {
-          "description": {
-            "pt": "Ocorrências conduzidas pelo BEP sobre todas as ocorrências do grupo na janela, em pontos percentuais. Fica fora da conta da prática; é contexto, não placar.",
-            "en": null
-          },
-          "format": "integer from 0 to 100, or null",
-          "derived_from": "person_behavior_observation.guided",
-          "measure": true,
-          "does_not_measure": {
-            "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
-            "en": null
-          }
-        },
         "suppressed": {
           "description": {
             "pt": "Se a célula está escondida para proteger grupos pequenos: sem número nenhum. Não diz se o grupo é pequeno ou se saiu junto com outro.",
-            "en": null
+            "en": "Whether the cell is hidden to protect small groups: no number at all. It does not say whether the group is small or was suppressed alongside another."
           },
           "format": "boolean",
           "derived_from": "aggregates.py"
@@ -700,130 +604,7 @@
         "written_at": {
           "description": {
             "pt": "Quando o job gravou a linha.",
-            "en": null
-          },
-          "format": "UTC timestamp",
-          "derived_from": "the job"
-        }
-      }
-    },
-    "company_training_focus": {
-      "type": "table",
-      "description": {
-        "pt": "Uma frente de capacitação registrada pelo time de enablement, por time-alvo: tipo, alvo, datas e situação. Sem pessoa: nem participante, nem facilitador. O efeito da frente é comparação, não prova.",
-        "en": null
-      },
-      "grain": {
-        "pt": "Uma frente num time-alvo.",
-        "en": null
-      },
-      "key": [
-        "focus_id",
-        "team_id"
-      ],
-      "relations": [],
-      "dimensions": [
-        "focus_type",
-        "target_type",
-        "target",
-        "status"
-      ],
-      "columns": {
-        "focus_id": {
-          "description": {
-            "pt": "O código da frente.",
-            "en": null
-          },
-          "format": "text",
-          "derived_from": "the configuration (frentes/1)"
-        },
-        "team_id": {
-          "description": {
-            "pt": "O código do time-alvo.",
-            "en": null
-          },
-          "format": "text",
-          "derived_from": "the configuration (frentes/1)"
-        },
-        "focus_type": {
-          "description": {
-            "pt": "O tipo da frente.",
-            "en": null
-          },
-          "format": "text",
-          "values": [
-            "workshop",
-            "track",
-            "champions",
-            "challenge",
-            "protected_time",
-            "access"
-          ],
-          "derived_from": "the configuration (frentes/1)"
-        },
-        "target_type": {
-          "description": {
-            "pt": "Se o alvo é uma dimensão, um behavior ou nenhum.",
-            "en": null
-          },
-          "format": "text",
-          "values": [
-            "dimension",
-            "behavior",
-            "none"
-          ],
-          "derived_from": "the configuration (frentes/1)"
-        },
-        "target": {
-          "description": {
-            "pt": "A dimensão ou o behavior-alvo; nulo sem alvo.",
-            "en": null
-          },
-          "format": "text or null",
-          "derived_from": "the configuration (frentes/1)"
-        },
-        "starts_on": {
-          "description": {
-            "pt": "O início da frente.",
-            "en": null
-          },
-          "format": "date",
-          "derived_from": "the configuration (frentes/1)"
-        },
-        "ends_on": {
-          "description": {
-            "pt": "O fim da frente.",
-            "en": null
-          },
-          "format": "date",
-          "derived_from": "the configuration (frentes/1)"
-        },
-        "status": {
-          "description": {
-            "pt": "A situação da frente.",
-            "en": null
-          },
-          "format": "text",
-          "values": [
-            "planned",
-            "in_progress",
-            "done",
-            "cancelled"
-          ],
-          "derived_from": "the configuration (frentes/1)"
-        },
-        "origin": {
-          "description": {
-            "pt": "De onde veio a frente: o arquivo e a versão da configuração.",
-            "en": null
-          },
-          "format": "text or null",
-          "derived_from": "the job"
-        },
-        "written_at": {
-          "description": {
-            "pt": "Quando o job gravou a linha.",
-            "en": null
+            "en": "When the job wrote the row."
           },
           "format": "UTC timestamp",
           "derived_from": "the job"

@@ -30,8 +30,8 @@ import re
 
 import semantics
 from people_tables import (ACCESS_LOG, WITH_MONTH, COMPANY, PERSON_DERIVED, DISCOVERY, ERASABLE, PHASE_1_ORIGINS,
-                             TABLES, TABLES_WITH_TEXT, Destination, DestinationError, check_config, from_previous_version,
-                             valid_name, query_tables)
+                             RETIRED, TABLES, TABLES_WITH_TEXT, Destination, DestinationError, check_config,
+                             from_previous_version, valid_name, query_tables, retired)
 
 TYPE = {"text": "STRING", "integer": "BIGINT", "boolean": "BOOLEAN", "date": "DATE", "timestamp": "TIMESTAMP",
         "decimal": "DOUBLE"}
@@ -121,7 +121,7 @@ class Adapter(Destination):
             raise ValueError("table_prefix: lowercase letters, digits and underscores, ending in an underscore")
         hours = config.get("history_retention_hours", DEFAULT_RETENTION_HOURS)
         if isinstance(hours, bool) or not isinstance(hours, int) or hours < 1:
-            raise ValueError("history_retention_hours: um inteiro de 1 em diante (a retenção da plataforma)")
+            raise ValueError("history_retention_hours: an integer from 1 on (the platform's retention)")
         self.history_retention_hours = hours
         self.executor = executor
 
@@ -207,6 +207,10 @@ class Adapter(Destination):
                                         "recreate it with the admin's OK; nothing was deleted")
                 raise DestinationError(f"the table {logical} already exists with other columns and is not from the load: "
                                     "nothing was deleted")
+        for logical in RETIRED:
+            if retired(logical, self._columns_of(logical)):
+                raise DestinationError(f"the table {logical} is from an earlier load version and the load no longer "
+                                    "has it: drop it with the admin's OK; nothing was deleted")
         sem = semantics.load()
         for logical, (columns, _) in TABLES.items():
             self._sql(f"CREATE TABLE IF NOT EXISTS {self._name(logical)} ({ddl(columns)}) USING DELTA "
@@ -234,8 +238,6 @@ class Adapter(Destination):
         if replacing:  # the source replaces what it brought before (C1)
             old = self._sql(f"SELECT conversation_id, person_id FROM {judged_table} WHERE load_source = :source",
                                 {"source": source}, "C1: the source's old conversations")
-            self._delete("person_level", "person_id", {p for c, p in old if c not in new},
-                         "C1: the level of whoever loses a conversation")
             self._delete("person_behavior_observation", "conversation_id", {c for c, _ in old},
                          "C1: the occurrences of the old conversations")
             self._sql(f"DELETE FROM {judged_table} WHERE load_source = :source", {"source": source},
@@ -248,44 +250,17 @@ class Adapter(Destination):
             self._merge(logical, data.get(logical, []))
         self._merge("load_rejected", [{**r, "source": source, "mark": mark, "loaded_at": loaded_at}
                                       for r in rejected])
-        if replacing:  # a person from phase 1 sources with no judged conversation is removed, with the level; one from the registry stays
+        if replacing:  # a person from phase 1 sources with no judged conversation is removed; one from the registry stays
             with_conversation = set(self._values(f"SELECT DISTINCT person_id FROM {judged_table}", None,
                                              "C1: the people with a conversation"))
             from_phase_1 = set(self._values(f"SELECT person_id FROM {self._name('person')} WHERE roster_origin IN "
                                           "(:o1, :o2)", {"o1": PHASE_1_ORIGINS[0], "o2": PHASE_1_ORIGINS[1]},
                                           "C1: the people from the phase 1 sources"))
-            for logical in ("person_level", "person"):
-                self._delete(logical, "person_id", from_phase_1 - with_conversation,
-                             f"C1: the person without a judged conversation, in {logical}")
+            self._delete("person", "person_id", from_phase_1 - with_conversation,
+                         "C1: the person without a judged conversation, in person")
         self._merge("load_state", [{
             "source": source, "mark": mark, "loaded_at": loaded_at, "rows_rejected": len(rejected),
             "rows_loaded": sum(len(data.get(n, [])) for n in ("judged_conversation", "person_behavior_observation"))}])
-
-    def observations(self, people: list[str]) -> list[dict]:
-        if not people:
-            return []
-        columns = [c for c, _ in TABLES["person_behavior_observation"][0]]
-        self._temp("people_load_people", (("person_id", "text"),), [{"person_id": p} for p in people],
-                         "level: the people (view)")
-        rows = self._sql(f"SELECT {', '.join(columns)} FROM {self._name('person_behavior_observation')} WHERE "
-                           "person_id IN (SELECT person_id FROM people_load_people) "
-                           "ORDER BY day, conversation_id, behavior, n",
-                           label="level: read the occurrences")
-        return [{c: (v.isoformat() if isinstance(v, dt.date) else v) for c, v in zip(columns, r)} for r in rows]
-
-    def conversations(self, people: list[str]) -> list[dict]:
-        if not people:
-            return []
-        self._temp("people_load_people", (("person_id", "text"),), [{"person_id": p} for p in people],
-                         "level: the people (view)")
-        rows = self._sql(f"SELECT person_id, conversation_id, day FROM {self._name('judged_conversation')} WHERE "
-                           "person_id IN (SELECT person_id FROM people_load_people) ORDER BY day, conversation_id",
-                           label="level: read the judged conversations")
-        return [{"person_id": r[0], "conversation_id": r[1],
-                 "day": r[2].isoformat() if isinstance(r[2], dt.date) else r[2]} for r in rows]
-
-    def write_level(self, rows: list[dict]) -> None:
-        self._merge("person_level", rows)
 
     def clear_texts(self, before: str) -> int:
         """D117 and D118: counts first, and only changes (and cleans the history of) a table that has something to change."""
@@ -378,12 +353,9 @@ class Adapter(Destination):
         for logical in COMPANY:
             if logical not in data:
                 continue
-            if "month" in [c for c, _ in TABLES[logical][0]]:
-                for m in months:
-                    self._sql(f"DELETE FROM {self._name(logical)} WHERE month = :month", {"month": m},
-                              f"aggregates: remove the month of {logical}")
-            else:
-                self._sql(f"DELETE FROM {self._name(logical)}", label=f"aggregates: remove {logical}")
+            for m in months:
+                self._sql(f"DELETE FROM {self._name(logical)} WHERE month = :month", {"month": m},
+                          f"aggregates: remove the month of {logical}")
             self._merge(logical, data[logical])
 
     def aggregate_months(self) -> list[str]:

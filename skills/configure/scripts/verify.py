@@ -268,10 +268,11 @@ def check_config(config) -> tuple[list[str], list[str]]:
                         open_fields)
     roster = sections.get("roster")
     if roster is not None:
-        # phase 5 critique: the job suppresses only below `aggregates.K`; a larger minimum would be a promise it does not
-        # keep. Until the job reads the value (phase 8), only K passes
-        k = roster.get("min_group_size")
-        if isinstance(k, bool) or not isinstance(k, int) or k != aggregates.K:
+        # the job suppresses the company numbers below this minimum (`--min-group-size`); an Installation may raise it
+        # above `aggregates.K`, never lower it
+        try:
+            aggregates.check_k(roster.get("min_group_size"))
+        except ValueError:
             errors.append(texts.text("configure.error.min_group_size", language, k=aggregates.K))
         if roster.get("file") is not None:  # the registry on the configurer's machine, for the real verification
             _check_text(roster["file"], "roster.file", language, errors, open_fields)
@@ -297,12 +298,34 @@ def check_config(config) -> tuple[list[str], list[str]]:
             _check_text(local_list, "mask.local_list_in_job", language, errors, open_fields)
     if not isinstance(config.get("individual_texts"), bool):
         errors.append(texts.text("configure.error.individual_texts", language))
+    try:
+        aggregate_window_days(config)
+    except ValueError:
+        errors.append(texts.text("configure.error.aggregate_window_days", language,
+                                 days=aggregates.WINDOW_DAYS))
     job = sections.get("job")
     if job is not None:
         if job.get("pause_status") not in PAUSE_STATUSES:
             errors.append(texts.text("configure.error.pause_status", language))
         _check_job_files(config, job, language, errors, open_fields)
     return errors, sorted(open_fields)
+
+
+def min_group_size(config) -> int:
+    """The Installation's minimum group (`roster.min_group_size`), or `aggregates.K` when it is missing or invalid."""
+    k = ((config or {}).get("roster") or {}).get("min_group_size") if isinstance(config, dict) else None
+    try:
+        return aggregates.check_k(k)
+    except ValueError:
+        return aggregates.K
+
+
+def aggregate_window_days(config) -> int:
+    """The company aggregates' window in days (`aggregate_window_days`, optional; `aggregates.WINDOW_DAYS` when it is
+    missing). Out of format, ValueError."""
+    if not isinstance(config, dict) or "aggregate_window_days" not in config:
+        return aggregates.WINDOW_DAYS
+    return aggregates.check_window(config["aggregate_window_days"])
 
 
 def open_job_fields(config) -> list[str]:
@@ -314,7 +337,7 @@ def open_job_fields(config) -> list[str]:
 
 
 def _schema_name(schema: str) -> tuple[str | None, str]:
-    """(the top level, the schema): the two-level platform has the name `<nível de cima>.<schema>`."""
+    """(the top level, the schema): the two-level platform has the name `<top level>.<schema>`."""
     top, dot, bottom = schema.partition(".")
     return (top, bottom) if dot else (None, schema)
 
@@ -338,10 +361,11 @@ def job_telemetry(config: dict, base=None) -> dict:
 
 def for_job(config, base=None) -> dict:
     """From a configuration that passed `check_config`, with no job field open (`open_job_fields`):
-    - `config`: the keys of `job._config` (the language, the individual texts and the discovery terms);
+    - `config`: the keys of `job._config` (the language, the individual texts, the minimum group, the aggregates'
+      window and the discovery terms);
     - `variables`: the deployment's ones, fixed in it (the schema, the names of the vault and of the salt and model
-      keys, the paths of the files in the volume, the individual texts, the language and the schedule). Empty leaves
-      the piece out;
+      keys, the paths of the files in the volume, the individual texts, the language, the minimum group, the
+      aggregates' window and the schedule). Empty leaves the piece out;
     - `parameters`: the same values, as the job's entry point receives them;
     - `pause_status`: the job's schedule state;
     - `terms_file`, `telemetry_file` and `model_file`: `{path, content}`, what the admin saves
@@ -354,7 +378,8 @@ def for_job(config, base=None) -> dict:
     `base` is the configuration folder (the mapping's relative path starts from it)."""
     plat, mask_cfg, files = config["platform"], config["mask"], config["job"]["files"]
     terms = list(mask_cfg["forbidden_terms"])
-    job = {"language": config.get("language", texts.DEFAULT), "individual_texts": config["individual_texts"]}
+    job = {"language": config.get("language", texts.DEFAULT), "individual_texts": config["individual_texts"],
+           "min_group_size": min_group_size(config), "aggregate_window_days": aggregate_window_days(config)}
     if terms:
         job["discovery"] = {"forbidden_terms": terms}
     collecting, api = telemetry_on(config), api_mode(config)
@@ -367,10 +392,13 @@ def for_job(config, base=None) -> dict:
                  "local_list": local_list or "",
                  "model": files["model"] if api else "", "model_key": plat["model_key"] if api else "",
                  "individual_texts": "yes" if config["individual_texts"] else "no", "language": job["language"],
+                 "min_group_size": str(job["min_group_size"]),
+                 "aggregate_window_days": str(job["aggregate_window_days"]),
                  "pause_status": config["job"]["pause_status"]}
     parameters = []
     for name in ("catalog", "schema", "secret_store", "salt_key", "forbidden_terms", "roster", "telemetry",
-                 "local_list", "model", "model_key", "individual_texts", "language"):
+                 "local_list", "model", "model_key", "individual_texts", "language", "min_group_size",
+                 "aggregate_window_days"):
         if name in variables and (variables[name] or name == "forbidden_terms"):
             parameters += ["--" + name.replace("_", "-"), variables[name]]
     return {"config": job, "variables": variables, "parameters": parameters,
@@ -405,7 +433,7 @@ def demo_conversation() -> list[dict]:
             ev["via"] = "chat"
         events.append(ev)
     return contract.convert_1_to_2([header] + events, {
-        "bep": "no", "rung": None, "surface": "code",
+        "surface": "code",
         "source": {"type": "synthetic", "adapter": "synthetic", "adapter_version": "1"}})
 
 
@@ -430,7 +458,7 @@ def synthetic_judgment(folder: Path, dossier: dict, language: str) -> dict:
     """The demo judgment of a dossier: every behavior `na` (`not_judgeable`), quoting the person's first speech in
     full. Passes the judge's validator; does not count as a measurement."""
     events = jp.read_events(folder)
-    ev = next(e for e in events if jp.is_person_message(jp.from_dossier(e)))
+    ev = next(e for e in events if jp.is_person_message(e))
     excerpt = jp.common.visible_text(ev)
     return {"schema": jp.JUDGMENT_SCHEMA, "conversation": dossier["conversation"], "dimension": dossier["dimension"],
             "reading": dossier["reading"], "catalog_version": dossier["catalog_version"],
@@ -587,7 +615,7 @@ def verify(config: dict | None = None, judge: str = "synthetic", folder: Path | 
     Without `folder`, nothing remains: the temporary working folder is removed at the end. With it, the folder remains,
     and, in the real run, the output says the masked conversation is there and that the operator deletes it when done."""
     if judge not in JUDGES:
-        raise ValueError(f"judge: um de {', '.join(JUDGES)}")
+        raise ValueError(f"judge: one of {', '.join(JUDGES)}")
     language = language_of(config or {})
     t = lambda key, **v: texts.text(key, language, **v)  # noqa: E731
     output = [t("verify.title", mode=t("verify.real_mode" if real else "verify.synthetic_mode"))]
@@ -659,7 +687,7 @@ def verify(config: dict | None = None, judge: str = "synthetic", folder: Path | 
                 shutil.rmtree(folder, ignore_errors=True)
     except _Stopped as p:
         return p.code, output + p.lines
-    output += [t("verify.min_group_size", people=n_people, k=aggregates.K), t("verify.ok")]
+    output += [t("verify.min_group_size", people=n_people, k=min_group_size(config)), t("verify.ok")]
     return 0, output
 
 
@@ -680,7 +708,7 @@ def close(folder: Path, config: dict | None = None) -> tuple[int, list[str]]:
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):  # the output is read by the session: UTF-8 in any terminal
         sys.stdout.reconfigure(encoding="utf-8")
-    p = argparse.ArgumentParser(description="A configuração e a verificação do módulo de pessoas.")
+    p = argparse.ArgumentParser(description="The configuration and the verification of the people module.")
     sub = p.add_subparsers(dest="command", required=True)
     c = sub.add_parser("check")
     c.add_argument("--config", required=True)

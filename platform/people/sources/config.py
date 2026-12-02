@@ -1,7 +1,7 @@
 """The conversation source assembled from the configuration (framework phase 3): the telemetry adapter and the mapping.
 
-The Installation configuration says where the telemetry is, in a `telemetry` key (the format is in `FORMAT.md`, "A
-configuração da telemetria"):
+The Installation configuration says where the telemetry is, in a `telemetry` key (the format is in `FORMAT.md`, "The
+telemetry configuration"):
 
     {"adapter": "otlp_file" | "generic" | <another from platform/monitoring/adapters/>,
      "params": {...},               # the adapter arguments (the `folder`, the NAMES of the credential variables)
@@ -131,13 +131,13 @@ def read_local_list(path_) -> dict:
     try:
         data = json.loads(Path(path_).read_bytes().decode("utf-8"))
     except (OSError, ValueError, UnicodeDecodeError):
-        raise ValueError("a lista local não se lê como JSON") from None
+        raise ValueError("the local list does not read as JSON") from None
     keys = mask.FORBIDDEN_KEYS
     if not isinstance(data, dict) or set(data) - set(keys) or any(
             not isinstance(data.get(k, []), list) or not all(isinstance(x, str) for x in data.get(k, []))
             for k in keys):
-        raise ValueError("lista local fora do formato: um objeto com names, users, emails e organizations, cada um "
-                         "uma lista de textos")
+        raise ValueError("local list out of format: an object with names, users, emails and organizations, each "
+                         "a list of texts")
     return {k: [x for x in data.get(k, []) if x.strip()] for k in keys}
 
 

@@ -6,11 +6,7 @@ metadata:
   scope: person
   layer: principle
   catalog: people-v1
-  expected_level: 4
   dimension: delegate
-  context: all
-  guided_steps: "3,4"
-  guided_rungs: "3"
   study_pillar: P
   evidence_grade: emerging
   evidence_source: none
@@ -71,14 +67,14 @@ What decides it in the log:
 
 - **Pillar:** P, in the enablement layer for agents: "specify, delegate, review and escalate" (§8.6; source 127, level C); "train whoever supervises in the agent's scope of action and failure modes" (§8.6; source 249, level N); agent adoption maturity model (source 83, level C).
 - **Strength:** **Emerging as a prescription, with no evaluated track and no evidence of effect** (§8.6). The state of agents measured by A sources: short reliable autonomy, minority and supervised production (§8.6.1).
-- **Opinion:** the three moves as the observable slice, and level 4 (Multiplies) as the place of the behavior. The state numbers age fast (§8.6.1): reread at each cycle.
+- **Opinion:** the three moves as the observable slice of supervising delegated work. The state numbers age fast (§8.6.1): reread at each cycle.
 
 ## Entry filters
 
 1. **Does it fit in an existing one?** Not among the person ones. From the conductor, `monta-time-proporcional` and `divide-sem-sobreposicao` judge the PM/PO who splits for agents; here it is the person who delegates to the assistant. Different actors.
 2. **Is it the person's conduct, visible in the text?** Yes, on the surfaces with agents; in a simple conversation, rare (`na`).
 3. **Distinct failure?** With `person-describes-the-request`: different questions about the same request (the structure versus the content of one product).
-4. **Does it pay its cost?** It triggers little today, but it defines the highest level and grows with agents. Yes, with a review at each cycle.
+4. **Does it pay its cost?** It triggers little today, but it grows with agents. Yes, with a review at each cycle.
 5. **Layer:** `principle`.
 6. **Observable proof:** the request with the steps, the absence of an intermediate move and the adoption.
 7. **Case in the answer key:** constructed above; people answer key `TO_CONFIRM` (phase 1).
@@ -86,4 +82,3 @@ What decides it in the log:
 ## Design notes
 
 - **Code first:** the code finds `agent_start` and long tasks (trigger) and the person's messages between the start and the final delivery.
-- **Link with the BEP (part A):** at rung 3, the BEP flow already splits and shows the plan. As in `person-tests-before-reuse`, the code marks the occurrence as `guided` (`guided_steps`), and it stays out of the portrait, the level-up rule and the dashboard (architecture §6.1). With a single behavior at level 4, the portrait does not decide the move up 3 → 4: it comes only from the person's acts in the project (`niveis-e-formulario.md` §3.3; critique C1). The "building for others" of level 4 comes from BEP projects, not from this behavior.

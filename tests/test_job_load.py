@@ -1,6 +1,7 @@
 """M26, front 1c: the load of the people tables (`job.py`) on the SQLite stand-in. The synthetic source only generates
 fictitious people; the fixture input (`consolidated-input.jsonl`, made up) goes in with the rejected lines as codes;
-the load is idempotent; the observed level is stored for each person; nothing uses the network nor the clock."""
+the load is idempotent; the company tables cover every month with a conversation; nothing uses the network nor the
+clock."""
 
 from __future__ import annotations
 
@@ -70,7 +71,7 @@ class Load(unittest.TestCase):
                          [(None, "synthetic")])
         teams = {t for (t,) in self.query("SELECT DISTINCT team_id FROM person")}
         self.assertTrue(teams <= {t for t, _ in tp.FICTITIOUS_TEAMS})
-        self.assertEqual(self.query("SELECT COUNT(*) FROM person_level")[0][0], 20)
+        self.assertEqual(self.query("SELECT COUNT(*) FROM person")[0][0], 20)
         self.assertEqual(self.query("SELECT COUNT(*) FROM behavior_catalog")[0][0], 10)
 
     def test_input_with_rejected_lines_as_codes(self):
@@ -99,17 +100,24 @@ class Load(unittest.TestCase):
         self.assertFalse(r["sources"]["input"]["skipped"])
         self.assertEqual(self.count(), before)
 
-    def test_level_computed_over_the_table(self):
+    def test_company_tables_for_every_month_with_a_conversation(self):
+        """Every load writes the company tables for each month that has a judged conversation, and a second load
+        writes the same rows."""
+        import aggregates
         self.run_job(synthetic_spec="7:20")
-        statuses = {s for (s,) in self.query("SELECT DISTINCT sample_status FROM person_level")}
-        # today's catalog is all calibrating: no behavior decides anything
-        self.assertEqual(statuses, {"none_measured"})
-        self.assertEqual(self.query("SELECT COUNT(*) FROM person_level WHERE observed_level IS NOT "
-                                    "NULL"), [(0,)])
+        days = [d for (d,) in self.query("SELECT day FROM judged_conversation")]
+        expected = aggregates.months_with_conversations([{"day": d} for d in days])
+        self.assertGreater(len(expected), 1)
+        for table in tp.COMPANY:
+            months = sorted({m for (m,) in self.query(f"SELECT DISTINCT month FROM {table}")})
+            self.assertEqual(months, expected, table)
+        before = {t: sorted(self.query(f"SELECT * FROM {t}"), key=repr) for t in tp.COMPANY}
+        self.run_job(synthetic_spec="7:20", reread=True)
+        self.assertEqual({t: sorted(self.query(f"SELECT * FROM {t}"), key=repr) for t in tp.COMPANY}, before)
 
     def test_window_counts_through_judged_conversation(self):
         """Orchestrator feedback in 1c: the conversation without a confirmed occurrence stays out of
-        `person_behavior_observation`, but counts in the level window, as in the session."""
+        `person_behavior_observation`, but stays a judged conversation, as in the session."""
         import contract
         from sources import synthetic
         lines = synthetic.generate(5, 1)
@@ -119,15 +127,14 @@ class Load(unittest.TestCase):
                 l["confirmed"] = False
         input_path = contract.write_jsonl(lines, self.folder / "uma.jsonl")
         self.run_job(input_path=input_path)
-        expected = len({l["conversation_id"] for l in lines if l["type"] == "conversation" and "2026-09-01" <= l["day"] <= AS_OF})
         self.assertEqual(self.query("SELECT COUNT(*) FROM person_behavior_observation WHERE conversation_id = '"
                                     + first + "'"), [(0,)])
-        self.assertEqual(self.query("SELECT conversations_in_window FROM person_level"), [(expected,)])
+        self.assertEqual(self.query("SELECT COUNT(*) FROM judged_conversation WHERE conversation_id = '"
+                                    + first + "'"), [(1,)])
 
     def test_new_input_removes_what_left(self):
         """C1 of 7a: removing a conversation or a person is sending the input without it. The conversation leaves
-        `judged_conversation`, `person_behavior_observation` and the level; the person who leaves entirely leaves no
-        line."""
+        `judged_conversation` and `person_behavior_observation`; the person who leaves entirely leaves no line."""
         import contract
         from sources import synthetic
         lines = synthetic.generate(5, 2)
@@ -136,15 +143,16 @@ class Load(unittest.TestCase):
         self.assertGreater(conversations.count(p1), 1)
         leaving = max((l["day"], l["conversation_id"]) for l in lines if l["type"] == "conversation" and l["person_id"] == p1)[1]
         self.run_job(input_path=contract.write_jsonl(lines, self.folder / "a.jsonl"))
-        (before,), = self.query(f"SELECT conversations_in_window FROM person_level WHERE person_id = '{p1}'")
+        (before,), = self.query(f"SELECT COUNT(*) FROM judged_conversation WHERE person_id = '{p1}'")
         new = [l for l in lines if l["conversation_id"] != leaving and l["person_id"] != p2]
         self.run_job(input_path=contract.write_jsonl(new, self.folder / "b.jsonl"))
         for table in ("judged_conversation", "person_behavior_observation"):
             self.assertEqual(self.query(f"SELECT COUNT(*) FROM {table} WHERE conversation_id = '{leaving}'"), [(0,)])
-        self.assertEqual(self.query(f"SELECT conversations_in_window FROM person_level WHERE person_id = "
-                                    f"'{p1}'"), [(before - 1,)])
-        for table in ("person", "judged_conversation", "person_behavior_observation", "person_level"):
+        self.assertEqual(self.query(f"SELECT COUNT(*) FROM judged_conversation WHERE person_id = '{p1}'"),
+                         [(before - 1,)])
+        for table in ("person", "judged_conversation", "person_behavior_observation"):
             self.assertEqual(self.query(f"SELECT COUNT(*) FROM {table} WHERE person_id = '{p2}'"), [(0,)], table)
+
 
     def test_invalid_date_fails_before_writing(self):
         with self.assertRaises(ValueError):
@@ -251,6 +259,12 @@ class PlatformEntryPoint(unittest.TestCase):
             databricks_job.read_prices(str(path))
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             databricks_job.parse_args(["--catalog", "c", "--schema", "s", "--divergence-threshold", "-0.1"])
+
+    def test_secret_with_control_characters_is_refused(self):
+        from adapters import databricks_job
+        for bad in ("", "  ", "a\x01b", None):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                databricks_job.clean_secret(bad)
 
 
 if __name__ == "__main__":

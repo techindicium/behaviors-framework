@@ -33,7 +33,7 @@ import model as model_mod  # noqa: E402
 from adapters import model_anthropic  # noqa: E402
 
 TABLES = ("judged_conversation", "person_behavior_observation", "person", "company_behavior_practice",
-          "company_level", "company_coverage", "load_rejected")
+          "company_coverage", "load_rejected")
 
 
 class ShuffledTransport:

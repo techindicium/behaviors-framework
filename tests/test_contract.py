@@ -15,7 +15,6 @@ from paths import FIXTURES, PEOPLE
 
 sys.path.insert(0, str(PEOPLE))
 
-import catalog  # noqa: E402
 import contract  # noqa: E402
 from sources import SourceRejected  # noqa: E402
 from sources import file as file_source  # noqa: E402
@@ -31,12 +30,12 @@ def conversation1() -> list[dict]:
 class Converter(unittest.TestCase):
     def setUp(self):
         self.c1 = conversation1()
-        self.c2 = contract.convert_1_to_2(self.c1, {"bep": "yes", "rung": 2})
+        self.c2 = contract.convert_1_to_2(self.c1)
 
     def test_valid(self):
         self.assertEqual(contract.validate_conversation(self.c2), [])
         self.assertEqual(self.c2[0]["schema"], "conversation/2")
-        self.assertEqual(self.c2[0]["context"], {"bep": "yes", "rung": 2})
+        self.assertNotIn("context", self.c2[0])
         self.assertFalse(self.c2[0]["mask"]["applied"])
         self.assertIn(self.c2[0]["language"], ("pt", "en", "other"))
         self.assertEqual(self.c2[0]["language"], "pt")
@@ -44,61 +43,20 @@ class Converter(unittest.TestCase):
     def test_loses_no_event(self):
         self.assertEqual(len(self.c2), len(self.c1))
         for e1, e2 in zip(self.c1[1:], self.c2[1:]):
-            without = {k: v for k, v in e2.items() if k != "step"}
-            self.assertEqual(without, e1)
+            self.assertEqual(e2, e1)
         self.assertEqual(self.c1, conversation1(), "the input does not change")
 
     def test_conductor_becomes_assistant(self):
         agents = {e["agent"] for e in self.c2[1:]}
         self.assertNotIn("condutor", agents)
-        self.assertEqual(agents, {"assistant", "bep:leitor"})
+        self.assertEqual(agents, {"assistant", "team:reader"})
 
-    def test_step_of_each_event(self):
-        steps = {e["id"]: e["step"] for e in self.c2[1:]}
-        expected = {
-            "E0001": None, "E0002": None,           # before the first step skill
-            "E0003": 1, "E0004": 1,                 # /bep:iniciar typed (no skill event)
-            "E0005": 2, "E0006": 2, "E0007": 2, "E0008": 2,
-            "E0009": 2,                             # the subagent's skill does not change the step
-            "E0010": 2,
-            "E0011": None, "E0012": None,           # retomar resets
-            "E0013": 3, "E0014": 3, "E0015": 3,     # `sabatina` without the prefix
-            "E0016": 3,                             # another prefix does not count
-            "E0017": 3,
-        }
-        self.assertEqual(steps, expected)
-
-    def test_without_bep_no_step(self):
-        for bep in ("no", "unknown"):
-            with self.subTest(bep):
-                c2 = contract.convert_1_to_2(self.c1, {"bep": bep, "rung": None})
-                self.assertEqual({e["step"] for e in c2[1:]}, {None})
-                self.assertEqual(contract.validate_conversation(c2), [])
-
-    def test_skill_step(self):
-        self.assertEqual(contract.skill_step("bep:iniciar"), 1)
-        self.assertEqual(contract.skill_step("planejar"), 3)
-        self.assertEqual(contract.skill_step("bep:sabatina"), 3)
-        self.assertEqual(contract.skill_step("bep:publicar"), 6)
-        self.assertEqual(contract.skill_step("bep:retomar"), "retomar")
-        self.assertIsNone(contract.skill_step("bep:configurar"))
-        self.assertIsNone(contract.skill_step("outro:entender"))
-        self.assertIsNone(contract.skill_step(None))
-
-    def test_context_refused(self):
+    def test_conversation_2_refused(self):
         with self.assertRaises(ValueError):
-            contract.convert_1_to_2(self.c1, {"bep": "talvez"})
-        with self.assertRaises(ValueError):
-            contract.convert_1_to_2(self.c1, {"bep": "yes", "rung": "2"})
-        with self.assertRaises(ValueError):
-            contract.convert_1_to_2(self.c2, {"bep": "yes"})  # already conversation/2
+            contract.convert_1_to_2(self.c2)  # already conversation/2
 
     def test_validate_flags(self):
         cases = {
-            "step out of range": lambda c: c[3].update(step=7),
-            "no step": lambda c: c[3].pop("step"),
-            "step in the header": lambda c: c[0]["context"].update(step=2),
-            "bep out of range": lambda c: c[0]["context"].update(bep="talvez"),
             "raw person_id": lambda c: c[0].update(person_id="pessoa.ficticia@exemplo.invalid"),
             "surface out of range": lambda c: c[0]["key"].update(surface="desconhecida"),
             "repeated id": lambda c: c[2].update(id="E0001"),
@@ -117,7 +75,7 @@ class Converter(unittest.TestCase):
         c[1]["attachments"] = [{"type": "spreadsheet", "count": 2}]
         c.append({"id": "E0018", "type": "permission_decision", "at": None, "agent": "assistant", "agent_id": None,
                   "shown": False, "source": {"line": None, "uuid": None}, "tool": "Write",
-                  "decision": "accepted", "tool_use_id": "tu-09", "step": 3})
+                  "decision": "accepted", "tool_use_id": "tu-09"})
         self.assertEqual(contract.validate_conversation(c), [])
 
     def test_error_message_without_raw_value(self):
@@ -156,15 +114,15 @@ def minimal_consolidated() -> list[dict]:
     pid = contract.person_id("conta-ficticia-a", SALT)
     conversation = {"schema": "person-consolidated/1", "type": "conversation", "conversation_id": cid,
                     "person_id": pid, "surface": "code", "source_type": "ready_conversation",
-                    "bep_context": "yes", "rung": 2, "events": 17, "triggered_dimensions": ["describe", "verify"],
+                    "events": 17, "triggered_dimensions": ["describe", "verify"],
                     "judged_at": "2026-10-05T18:00:00Z", "day": "2026-10-05", "catalog_version": "abc123def456",
                     "judge_version": "synthetic-1", "judges": 4, "status": "judged"}
     base = {"schema": "person-consolidated/1", "type": "occurrence", "conversation_id": cid, "person_id": pid,
-            "dimension": "describe", "step": 2, "guided": True, "confirmed": True}
+            "dimension": "describe", "confirmed": True}
     return [conversation,
             dict(base, behavior="person-describes-the-request", n=1, verdict="true", ref="E0006"),
             dict(base, behavior="person-guides-the-fix", n=1, verdict="false", ref="E0012",
-                 clause_id="failure-modes:1", guided=False),
+                 clause_id="failure-modes:1"),
             dict(base, behavior="person-checks-before-using", dimension="verify", n=1, verdict="na",
                  ref="E0015", na_reason="no_trigger")]
 
@@ -207,12 +165,12 @@ class Consolidated(unittest.TestCase):
                     errors = contract.validate_consolidated(lines)
                     self.assertTrue(errors)
                     self.assertNotIn(value, " ".join(errors))
-        c = contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"), {"bep": "yes", "rung": 2})
+        c = contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"))
         c[0]["consent_ref"] = intruders[0]
         self.assertTrue(contract.validate_conversation(c))
 
     def test_consent_ref_is_optional_and_only_checks_the_format(self):
-        """2026-11-25: the module has no acceptance. A `consent_ref` the consumer sends is ignored, but, like the other
+        """2026-11-25: the module has no acceptance. A `consent_ref` a caller sends is ignored, but, like the other
         code fields, it carries no text (above)."""
         lines = minimal_consolidated()
         self.assertNotIn("consent_ref", lines[0])
@@ -269,6 +227,35 @@ class Language(unittest.TestCase):
         self.assertEqual(contract.detect_language(["ok"]), "other")
         self.assertEqual(contract.detect_language([]), "other")
 
+    def test_conversation_without_language_gets_it_from_the_person_s_messages(self):
+        """A `conversation/2` that arrives with `language` null in the header (the telemetry's) gets pt or en from the
+        person's chat messages, in `with_language`, in the conversion for the judge and in the judge's preparation;
+        the assistant's text does not count, and a header that already has it is kept."""
+        import model_judge
+        base = contract.convert_1_to_2(conversation1())
+        events = [
+            {**base[1], "type": "person_message", "via": "chat",
+             "text": "Please make a summary of this for the team and the board"},
+            {**base[1], "type": "assistant_message", "agent": "assistant",
+             "text": "Preciso de um resumo para a reunião, com os números do mês e da semana"},
+        ]
+        for header_language, expected in ((None, "en"), ("pt", "pt")):
+            lines = [{**base[0], "language": header_language}] + events
+            filled = contract.with_language(lines)
+            self.assertEqual(filled[0]["language"], expected)
+            self.assertEqual(filled[1:], lines[1:])
+            self.assertEqual(lines[0]["language"], header_language, "the input does not change")
+        missing = [{k: v for k, v in base[0].items() if k != "language"}] + events
+        self.assertEqual(contract.with_language(missing)[0]["language"], "en")
+        pt = [{**base[0], "language": None}, {**base[1], "type": "person_message", "via": "chat",
+                                               "text": "Preciso de um resumo para a reunião, com os números do mês"}]
+        self.assertEqual(contract.with_language(pt)[0]["language"], "pt")
+        # the conversion for the judge fills it, and the conversation becomes valid
+        self.assertIsNotNone(contract.validate_conversation([{**base[0], "language": None}] + base[1:]) or None)
+        converted = model_judge.to_conversation_2([{**base[0], "language": None}] + base[1:], "f" * 64)
+        self.assertEqual(converted[0]["language"], "pt")
+        self.assertEqual(contract.validate_conversation(converted), [])
+
 
 class FolderSource(unittest.TestCase):
     FOLDER = FIXTURES / "file"
@@ -286,8 +273,7 @@ class FolderSource(unittest.TestCase):
         self.assertEqual(source.list_sessions(None, []), [])
         lines = source.fetch_conversation("sessao-ficticia-a")
         self.assertEqual(lines[0]["schema"], "conversation/1")
-        c2 = contract.convert_1_to_2(lines, {"bep": "unknown", "rung": None,
-                                             "person_id": contract.person_id("conta-ficticia-a", SALT)})
+        c2 = contract.convert_1_to_2(lines, {"person_id": contract.person_id("conta-ficticia-a", SALT)})
         self.assertEqual(contract.validate_conversation(c2), [])
 
     def test_does_not_fetch_who_was_not_listed(self):
@@ -327,19 +313,13 @@ class Synthetic(unittest.TestCase):
         with self.assertRaises(ValueError):
             synthetic.generate(3, 2, judges=2)
 
-    def test_guided_by_the_catalog_rule(self):
-        comps = {c["name"]: c for c in catalog.load()}
+    def test_occurrence_dimension_is_triggered(self):
         lines = synthetic.generate(11, 8)
         conversations = {l["conversation_id"]: l for l in lines if l["type"] == "conversation"}
         occurrences = [l for l in lines if l["type"] == "occurrence"]
         self.assertTrue(occurrences)
         for o in occurrences:
-            c = conversations[o["conversation_id"]]
-            self.assertIs(o["guided"], catalog.is_guided(comps[o["behavior"]], c["bep_context"], o["step"],
-                                                         c["rung"]))
-            self.assertIn(o["dimension"], c["triggered_dimensions"])
-        self.assertTrue(any(o["guided"] for o in occurrences))
-        self.assertTrue(any(not o["guided"] for o in occurrences))
+            self.assertIn(o["dimension"], conversations[o["conversation_id"]]["triggered_dimensions"])
 
 
 class Disagreement(unittest.TestCase):

@@ -84,12 +84,12 @@ def judge_system_prompt(language: str = model_mod.DEFAULT_LANGUAGE) -> str:
 
 def _dossier_events(P: Path, dossier: dict) -> list[dict]:
     """The events of the file the dossier points to, with the whole text (the parts of the rest joined), without the
-    `id` or the continuation marks: what the session judge would read through the bands."""
+    `id` or the continuation marks: what a session judge would read through the chunks."""
     parts: dict[str, list] = {}
     for l in (P / dossier["rest"]).read_bytes().decode("utf-8").splitlines():
         if l.strip():
             p = json.loads(l)
-            parts.setdefault(p["ref"], []).append((p["part"], p["texto"]))
+            parts.setdefault(p["ref"], []).append((p["part"], p["text"]))
     events = []
     for l in (P / dossier["events"]).read_bytes().decode("utf-8").splitlines():
         if not l.strip():
@@ -97,7 +97,7 @@ def _dossier_events(P: Path, dossier: dict) -> list[dict]:
         e = json.loads(l)
         for k in ("continues", "rest_at", "id"):
             e.pop(k, None)
-        e["texto"] = str(e.get("texto") or "") + "".join(t for _, t in sorted(parts.get(e["ref"], [])))
+        e["text"] = str(e.get("text") or "") + "".join(t for _, t in sorted(parts.get(e["ref"], [])))
         events.append(e)
     return events
 
@@ -198,22 +198,24 @@ def _source_of_header(header: dict) -> dict:
 
 def to_conversation_2(lines: list[dict], person_id: str) -> list[dict] | None:
     """The conversation the collection kept (masked, in `conversation/1` or `conversation/2`) in the `conversation/2` the judge
-    reads, with the folder's `pessoa_id`; None when it does not become valid (what is missing is not invented: the
-    conversation is left out). The job does not know whether the conversation was with the BEP: in `conversation/1`, the
-    context is `unknown`."""
+    reads, with the folder's `person_id` and the language detected in the person's messages when the header lacks it
+    (`contract.with_language`); None when it does not become valid (what is missing is not invented: the
+    conversation is left out)."""
     if not lines or not isinstance(lines[0], dict):
         return None
     if lines[0].get("schema") == contract.SCHEMA_1:
         mask = lines[0].get("mask")  # the mask the collection applied: the conversion does not undo it
         try:
-            lines = contract.convert_1_to_2(lines, {"bep": "unknown", "rung": None, "person_id": person_id,
-                                                     "source": _source_of_header(lines[0])})
+            lines = contract.convert_1_to_2(lines, {"person_id": person_id, "source": _source_of_header(lines[0])})
         except ValueError:
             return None
         if isinstance(mask, dict):
             lines = [{**lines[0], "mask": mask}] + lines[1:]
-    elif lines[0].get("person_id") is None:
-        lines = [{**lines[0], "person_id": person_id}] + lines[1:]
+    else:
+        if lines[0].get("person_id") is None:
+            lines = [{**lines[0], "person_id": person_id}] + lines[1:]
+        # a `conversation/2` that arrives without the language (the telemetry's) gets it from the person's messages
+        lines = contract.with_language(lines)
     return None if contract.validate_conversation(lines) else lines
 
 
@@ -326,8 +328,7 @@ def judgment_texts(P: Path) -> dict[tuple[str, int], tuple]:
     `consolidate` uses), with the same join as it (`jp._merge_occurrences`: one occurrence per act, the folded verdict, `n` in the
     act's order). The evidence is the first citation of the occurrence that gives the verdict (on `false`, the person's
     act), already checked in the event by `validate_item`; the justification, the behavior's `finding`. The
-    `resultado.json` stays without text (P4: in session mode, it lives in the project folder); only the run, with the
-    masked conversation, exports."""
+    `resultado.json` stays without text (P4); only the run, with the masked conversation, exports."""
     ctx = jp._read_json(P / jp.CONTEXT_FILE)
     texts = {}
     for d in ctx["dossiers"]:
@@ -366,19 +367,18 @@ def rows_from_folder(P: Path, person_id: str, judged_at: str,
     """The `person-consolidated/1` of a consolidated P: the conversation row and only the confirmed occurrences, with
     text only in the evidence and the justification (D117; the conversation already came masked; the code's fixed
     justification in the output `language`). P's name is the
-    `conversa_id` (the HMAC); one that is not an HMAC, or is not complete, gives []. A result with `no_second_reading` fails
+    `conversation_id` (the HMAC); one that is not an HMAC, or is not complete, gives []. A result with `no_second_reading` fails
     (`NoSecondReading`)."""
     if not contract.HEX64.match(P.name) or not (P / jp.RESULT_FILE).is_file():
         return []
     ctx, res = jp._read_json(P / jp.CONTEXT_FILE), jp._read_json(P / jp.RESULT_FILE)
     if res.get("no_second_reading"):
-        raise NoSecondReading("rodada sem segunda leitura: só para medição, não carrega")
+        raise NoSecondReading("run without the second reading: for measurement only, it does not load")
     if not res["complete"]:
         return []
     base = {"schema": contract.CONSOLIDATED_SCHEMA, "conversation_id": P.name, "person_id": person_id}
     conversation = {**base, "type": "conversation", "surface": ctx["surface"],
                 "source_type": ctx["source_type"], "adapter": ctx["adapter"],
-                "bep_context": ctx["context"]["bep"], "rung": ctx["context"]["rung"],
                 "events": ctx["events"], "triggered_dimensions": [d for d in jp.DIMENSIONS if ctx["triggers"][d]],
                 "judged_at": judged_at, "day": ctx["day"], "catalog_version": res["catalog_version"],
                 "judge_version": res["judge_version"], "judges": res["judges"], "status": "judged"}
@@ -388,8 +388,8 @@ def rows_from_folder(P: Path, person_id: str, judged_at: str,
     lines = [conversation]
     texts = judgment_texts(P)
     # the result's occurrence keys are already the `person-consolidated/1` ones
-    occurrence_keys = ("behavior", "dimension", "n", "verdict", "na_reason", "clause_id", "ref", "step", "guided",
-                       "confirmed", "judged_by")
+    occurrence_keys = ("behavior", "dimension", "n", "verdict", "na_reason", "clause_id", "ref", "confirmed",
+                       "judged_by")
     for o in res["occurrences"]:
         if o["confirmed"]:
             lines.append({**base, "type": "occurrence", **{k: o[k] for k in occurrence_keys},

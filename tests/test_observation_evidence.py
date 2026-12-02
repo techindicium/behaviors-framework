@@ -23,7 +23,7 @@ import contract  # noqa: E402
 import job  # noqa: E402
 import people_judge as jp  # noqa: E402
 import mask  # noqa: E402
-import run as run_mod  # noqa: E402
+import model_judge as mj  # noqa: E402
 import semantics  # noqa: E402
 import people_tables as tp  # noqa: E402
 from adapters import databricks, sqlite  # noqa: E402
@@ -39,7 +39,7 @@ CID = "b" * 64
 def conversation(day="2026-11-20", **override):
     l = {"schema": contract.CONSOLIDATED_SCHEMA, "type": "conversation", "conversation_id": CID, "person_id": PID,
          "consent_ref": "R117-2026-11-25", "surface": "cowork", "source_type": "ready_conversation", "adapter": None,
-         "bep_context": "yes", "rung": 2, "events": 30, "triggered_dimensions": [CAT[0]["dimension"]],
+         "events": 30, "triggered_dimensions": [CAT[0]["dimension"]],
          "judged_at": "2026-11-20T10:00:00Z", "day": day, "catalog_version": CAT[0]["catalog_version"],
          "judge_version": "people-2.0", "judges": 1, "status": "judged"}
     l.update(override)
@@ -50,8 +50,8 @@ def occurrence(n=1, verdict="true", **override):
     l = {"schema": contract.CONSOLIDATED_SCHEMA, "type": "occurrence", "conversation_id": CID, "person_id": PID,
          "behavior": CAT[0]["name"], "dimension": CAT[0]["dimension"], "n": n, "verdict": verdict,
          "na_reason": "gap" if verdict == "na" else None,
-         "clause_id": "failure-modes:1" if verdict == "false" else None, "ref": "E0003", "step": 2,
-         "guided": False, "confirmed": True, "judged_by": "model"}
+         "clause_id": "failure-modes:1" if verdict == "false" else None, "ref": "E0003",
+         "confirmed": True, "judged_by": "model"}
     l.update(override)
     return l
 
@@ -65,8 +65,8 @@ class Contract(unittest.TestCase):
             for bad in ("x" * (cap + 1), "", 3):
                 with self.subTest(field=field, bad=str(bad)[:5]):
                     self.assertTrue(contract.validate_consolidated([conversation(), occurrence(**{field: bad})]))
-        # the old names stay forbidden: text goes in only through these two
-        self.assertTrue(contract.validate_consolidated([conversation(), occurrence(trecho_literal="x")]))
+        # any other text key stays forbidden: text goes in only through these two
+        self.assertTrue(contract.validate_consolidated([conversation(), occurrence(literal_excerpt="x")]))
 
 
 class Synthetic(unittest.TestCase):
@@ -132,7 +132,7 @@ class Export(unittest.TestCase):
         (self.P / "all" / jp.JUDGMENT_FILE).write_bytes(json.dumps(judgment).encode("utf-8"))
 
     def test_same_merge_as_consolidate(self):
-        t = run_mod.judgment_texts(self.P)
+        t = mj.judgment_texts(self.P)
         b = CAT[0]["name"]
         self.assertEqual(t[(b, 1)], ("confere os totais", "Conferiu os totais antes de adotar."))
         # the same act (E0005) merges two: the folded verdict is false, and the evidence is its first quote (the
@@ -141,17 +141,17 @@ class Export(unittest.TestCase):
         self.assertNotIn((b, 3), t)
 
     def test_code_has_a_fixed_rationale_and_no_evidence(self):
-        t = run_mod.judgment_texts(self.P)
+        t = mj.judgment_texts(self.P)
         o = {"behavior": CAT[0]["name"], "n": 1, "judged_by": "rule", "na_reason": "no_trigger"}
-        self.assertEqual(run_mod._occurrence_texts(o, t),
-                         {"rationale": run_mod.CODE_RATIONALE["no_trigger"]})
+        self.assertEqual(mj._occurrence_texts(o, t),
+                         {"rationale": mj.CODE_RATIONALE["no_trigger"]})
         o = {"behavior": "pessoa-outra", "n": 1, "judged_by": "model", "na_reason": None}
-        self.assertEqual(run_mod._occurrence_texts(o, t), {})  # no judgment: no text, and not an invented text
+        self.assertEqual(mj._occurrence_texts(o, t), {})  # no judgment: no text, and not an invented text
 
     def test_truncation(self):
-        self.assertEqual(len(run_mod._truncate("x" * 300, 200)), 200)
-        self.assertTrue(run_mod._truncate("x" * 300, 200).endswith("…"))
-        self.assertIsNone(run_mod._truncate("   ", 200))
+        self.assertEqual(len(mj._truncate("x" * 300, 200)), 200)
+        self.assertTrue(mj._truncate("x" * 300, 200).endswith("…"))
+        self.assertIsNone(mj._truncate("   ", 200))
 
 
 class Load(unittest.TestCase):
@@ -214,8 +214,7 @@ class Load(unittest.TestCase):
 
 class Table(unittest.TestCase):
     def test_previous_version_fails_without_erasing(self):
-        """The tables have no previous version yet (`PREVIOUS_VERSIONS` empty): the fake one is the one from before
-        D117, without the two texts."""
+        """A made-up earlier version of the table: the one from before D117, without the two texts."""
         folder = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, folder, True)
         db = folder / "t.db"

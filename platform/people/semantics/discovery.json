@@ -1,6 +1,6 @@
 {
  "format": "semantics/1",
- "note": "A camada semântica do que o time de enablement lê da descoberta cega (M26, frente 3e; D108): o behavior novo (new_behavior) e as variações dele (new_behavior_variation). Só ele lê; o painel da empresa não tem nada daqui. Nenhuma das duas tabelas tem pessoa, conversa, área, dia nem texto literal: o título e a descrição são paráfrases, conferidas pelo código. Os nomes e os rótulos de leitura estão em inglês desde 2026-11-25; as descrições, em português. Cada texto tem 'pt' e 'en'; o 'en' está pronto, sem preencher, fora da new_behavior_variation, que já o traz.",
+ "note": "The semantic layer of what the enablement team reads from the blind discovery (M26; D108): the new behavior (new_behavior) and its variations (new_behavior_variation). Only that team reads it; the company dashboard has nothing from here. Neither table has a person, conversation, area, day or literal text: the title and the description are paraphrases, checked by the code. The names and the reading labels are in English. Each text has 'pt' and 'en'.",
  "languages": [
   "pt",
   "en"
@@ -10,11 +10,11 @@
    "type": "table",
    "description": {
     "pt": "Os behaviors novos que a descoberta cega achou nas conversas e que já podem ser mostrados ao time de enablement: o behavior novo com 3 pessoas distintas ou mais; o alerta de risco crítico, liberado em lote, só com a paráfrase, o tipo, o nível e o mês; e a contagem das variações de um behavior do catálogo, com 3 pessoas ou mais. O behavior novo abaixo disso fica só no armazenamento restrito. Não é avaliação de pessoa: é a fila de padrões para o time decidir se viram behavior. A tabela é trocada a cada rodada, e o histórico de versões da plataforma mostra em que rodada uma contagem subiu (a diferença entre versões, R5 da 3c, registrada para o dono do produto); por isso o alerta sai em lote, e quem lê o histórico não deve tirar daí quem teve a ocorrência.",
-    "en": null
+    "en": "The new behaviors that the blind discovery found in the conversations and that may already be shown to the enablement team: the new behavior with 3 distinct people or more; the critical-risk alert, released in batch, with only the paraphrase, the type, the level and the month; and the count of the variations of a catalog behavior, with 3 people or more. A new behavior below that stays only in the restricted storage. It is not an assessment of people: it is the queue of patterns for the team to decide whether they become behaviors. The table is replaced on every run, and the platform's version history shows in which run a count went up (the difference between versions, R5); that is why the alert comes out in batch, and whoever reads the history must not infer from it who had the occurrence."
    },
    "grain": {
     "pt": "Um behavior novo publicado.",
-    "en": null
+    "en": "One published new behavior."
    },
    "key": [
     "new_behavior_id"
@@ -31,7 +31,7 @@
     "new_behavior_id": {
      "description": {
       "pt": "O id do behavior novo: HMAC com o sal e um rótulo da descoberta. Não leva à conversa.",
-      "en": null
+      "en": "The new behavior's id: HMAC with the salt and a discovery label. It does not lead to the conversation."
      },
      "format": "g- and 16 hexadecimal characters",
      "derived_from": "discovery.apply_classification"
@@ -39,7 +39,7 @@
     "published_as": {
      "description": {
       "pt": "Por que o behavior novo está aqui: visível (3 pessoas ou mais, ou promovido), alerta de risco crítico (o behavior novo com menos pessoas, ou uma variação crítica encaixada num behavior do catálogo; só a paráfrase, o tipo, o nível e o mês) ou variação de um behavior do catálogo (catalog_variation).",
-      "en": null
+      "en": "Why the new behavior is here: visible (3 people or more, or promoted), critical-risk alert (the new behavior with fewer people, or a critical variation fitted into a catalog behavior; only the paraphrase, the type, the level and the month) or variation of a catalog behavior (catalog_variation)."
      },
      "format": "text",
      "values": [
@@ -52,7 +52,7 @@
     "title": {
      "description": {
       "pt": "O nome provisório do padrão, em paráfrase. Nulo na variação de um behavior do catálogo e no alerta cujo texto citaria um time ou termo da Instalação (a regra estrita do alerta).",
-      "en": null
+      "en": "The pattern's provisional name, paraphrased. Null in the variation of a catalog behavior and in an alert whose text would name a team or an Installation term (the alert's strict rule)."
      },
      "format": "text or null",
      "derived_from": "the observer or the skeptic, checked by the code"
@@ -60,7 +60,7 @@
     "description": {
      "description": {
       "pt": "A intenção do padrão, em paráfrase genérica, sem sistema, área, time, pessoa nem trecho da conversa. Nula na variação de um behavior do catálogo e no alerta cujo texto citaria um time ou termo da Instalação.",
-      "en": null
+      "en": "The pattern's intent, in a generic paraphrase, with no system, area, team, person or conversation excerpt. Null in the variation of a catalog behavior and in an alert whose text would name a team or an Installation term."
      },
      "format": "text or null",
      "derived_from": "the observer or the skeptic, checked by the code"
@@ -68,7 +68,7 @@
     "side": {
      "description": {
       "pt": "Se o padrão parece bom (good), arriscado (risky) ou misto (mixed), só pelas conversas do sorteio (E3). Nulo sem sorteio e no alerta.",
-      "en": null
+      "en": "Whether the pattern looks good (good), risky (risky) or mixed (mixed), from the draw's conversations only (E3). Null without a draw and in the alert."
      },
      "format": "text or null",
      "values": [
@@ -81,7 +81,7 @@
     "status": {
      "description": {
       "pt": "A situação do behavior novo na fila. Nula no alerta.",
-      "en": null
+      "en": "The new behavior's status in the queue. Null in the alert."
      },
      "format": "text or null",
      "values": [
@@ -96,7 +96,7 @@
     "catalog_behavior": {
      "description": {
       "pt": "O behavior do catálogo, na variação de um behavior do catálogo.",
-      "en": null
+      "en": "The catalog behavior, in the variation of a catalog behavior."
      },
      "format": "text or null",
      "derived_from": "the classifier"
@@ -104,7 +104,7 @@
     "risk_type": {
      "description": {
       "pt": "O tipo de risco que o ato cria, o pior do behavior novo.",
-      "en": null
+      "en": "The type of risk the act creates, the worst of the new behavior."
      },
      "format": "text or null",
      "values": [
@@ -120,7 +120,7 @@
     "risk_level": {
      "description": {
       "pt": "O nível do risco pela tabela do Core, que a Instalação só endurece; o pior do behavior novo.",
-      "en": null
+      "en": "The risk level by the Core's table, which the Installation can only tighten; the worst of the new behavior."
      },
      "format": "text or null",
      "values": [
@@ -134,7 +134,7 @@
     "sampled_occurrences": {
      "description": {
       "pt": "Em quantas conversas do sorteio de 1 em 5 o behavior novo apareceu. Vezes 5 é a estimativa do total. Nulo no alerta.",
-      "en": null
+      "en": "In how many conversations of the 1-in-5 draw the new behavior appeared. Times 5 is the estimate of the total. Null in the alert."
      },
      "format": "integer or null",
      "derived_from": "discovery.recount"
@@ -142,7 +142,7 @@
     "signal_occurrences": {
      "description": {
       "pt": "Em quantas conversas trazidas só pelo sinal da máscara o behavior novo apareceu. Não estima frequência. Nulo no alerta.",
-      "en": null
+      "en": "In how many conversations brought only by the mask's signal the new behavior appeared. It does not estimate frequency. Null in the alert."
      },
      "format": "integer or null",
      "derived_from": "discovery.recount"
@@ -150,7 +150,7 @@
     "good_occurrences": {
      "description": {
       "pt": "Das ocorrências do sorteio, quantas pareceram boas (good). Na variação de um behavior do catálogo, separa o bom do arriscado do mesmo behavior. Nulo no alerta.",
-      "en": null
+      "en": "Of the draw's occurrences, how many looked good (good). In the variation of a catalog behavior, it separates the good from the risky of the same behavior. Null in the alert."
      },
      "format": "integer or null",
      "derived_from": "discovery.recount"
@@ -158,7 +158,7 @@
     "risky_occurrences": {
      "description": {
       "pt": "Das ocorrências do sorteio, quantas pareceram arriscadas (risky). Nulo no alerta.",
-      "en": null
+      "en": "Of the draw's occurrences, how many looked risky (risky). Null in the alert."
      },
      "format": "integer or null",
      "derived_from": "discovery.recount"
@@ -166,39 +166,15 @@
     "critical_variations": {
      "description": {
       "pt": "Na variação de um behavior do catálogo, quantas variações encaixadas no behavior têm risco de nível crítico e já saíram como alerta, cada uma numa linha com id próprio. A variação crítica nunca aparece na new_behavior_variation, e enquanto o alerta dela está retido não é contada. Nulo fora da variação de um behavior do catálogo.",
-      "en": null
+      "en": "In the variation of a catalog behavior, how many variations fitted into the behavior have critical-level risk and already came out as an alert, each in a row with its own id. A critical variation never appears in new_behavior_variation, and while its alert is held back it is not counted. Null outside the variation of a catalog behavior."
      },
      "format": "integer or null",
      "derived_from": "discovery.publish"
     },
-    "closing_occurrences": {
-     "description": {
-      "pt": "Em quantas conversas do fecho de um projeto do BEP o behavior novo apareceu, fora as que vieram do sorteio ou do sinal. É um recorte com viés (só projetos do BEP, fechados): não estima frequência e não entra no side. Nulo no alerta e quando as pessoas distintas do fecho no behavior novo são menos de 3 (o K).",
-      "en": null
-     },
-     "format": "integer or null",
-     "derived_from": "discovery.recount and discovery.publish"
-    },
-    "closing_good_occurrences": {
-     "description": {
-      "pt": "Das ocorrências do fecho, quantas pareceram boas (good). Nulo no alerta e abaixo de 3 pessoas no fecho, como as closing_occurrences.",
-      "en": null
-     },
-     "format": "integer or null",
-     "derived_from": "discovery.recount and discovery.publish"
-    },
-    "closing_risky_occurrences": {
-     "description": {
-      "pt": "Das ocorrências do fecho, quantas pareceram arriscadas (risky). Nulo no alerta e abaixo de 3 pessoas no fecho, como as closing_occurrences.",
-      "en": null
-     },
-     "format": "integer or null",
-     "derived_from": "discovery.recount and discovery.publish"
-    },
     "distinct_people": {
      "description": {
       "pt": "Quantas pessoas distintas, em faixa. Nulo no alerta.",
-      "en": null
+      "en": "How many distinct people, as a band. Null in the alert."
      },
      "format": "band or null",
      "values": [
@@ -212,7 +188,7 @@
     "distinct_teams": {
      "description": {
       "pt": "Quantos times distintos, em faixa, só com 2 ou mais.",
-      "en": null
+      "en": "How many distinct teams, as a band, only with 2 or more."
      },
      "format": "band or null",
      "values": [
@@ -224,7 +200,7 @@
     "first_month": {
      "description": {
       "pt": "O mês da primeira ocorrência (o primeiro dia do mês). No alerta, só quando aquele mês teve 5 pessoas amostradas (I1); senão, nulo, e o alerta leva o since_month.",
-      "en": null
+      "en": "The month of the first occurrence (the first day of the month). In the alert, only when that month had 5 sampled people (I1); otherwise null, and the alert carries since_month."
      },
      "format": "date or null",
      "derived_from": "discovery.recount and discovery.publish"
@@ -232,7 +208,7 @@
     "since_month": {
      "description": {
       "pt": "Só no alerta, quando o mês da primeira ocorrência não teve 5 pessoas amostradas: o primeiro mês da janela do lote que liberou o alerta, que no todo tem 5 pessoas. Leia-se 'desde este mês'. Nulo fora do alerta.",
-      "en": null
+      "en": "Only in the alert, when the month of the first occurrence did not have 5 sampled people: the first month of the window of the batch that released the alert, which has 5 people in all. Read it as 'since this month'. Null outside the alert."
      },
      "format": "date or null",
      "derived_from": "discovery.publish"
@@ -240,7 +216,7 @@
     "last_month": {
      "description": {
       "pt": "O mês da última ocorrência. Nulo no alerta.",
-      "en": null
+      "en": "The month of the last occurrence. Null in the alert."
      },
      "format": "date or null",
      "derived_from": "discovery.recount"
@@ -248,7 +224,7 @@
     "decision_reason": {
      "description": {
       "pt": "O motivo da decisão do time, sem dado de pessoa.",
-      "en": null
+      "en": "The reason for the team's decision, with no personal data."
      },
      "format": "text or null",
      "derived_from": "discovery.decide"
@@ -256,7 +232,7 @@
     "decided_on": {
      "description": {
       "pt": "O dia da decisão do time.",
-      "en": null
+      "en": "The day of the team's decision."
      },
      "format": "date or null",
      "derived_from": "discovery.decide"
@@ -264,7 +240,7 @@
     "in_review_since": {
      "description": {
       "pt": "Desde quando o behavior novo está em revisão, para a V7 contar os que passam de 30 dias.",
-      "en": null
+      "en": "Since when the new behavior has been in review, so V7 can count those past 30 days."
      },
      "format": "date or null",
      "derived_from": "discovery.decide"
@@ -274,8 +250,8 @@
   "new_behavior_variation": {
    "type": "table",
    "description": {
-    "pt": "As variações de cada behavior novo publicado e quantas vezes cada uma apareceu (D122 e a junção de 2026-11-25, que pôs a descrição e a contagem numa tabela só): o original do behavior novo e cada variação que o classificador juntou a ele (duplicata, variação ou variação de um behavior do catálogo), com o título, a descrição, o lado (bom ou arriscado) e o risco, por mês e no total da janela. Só os behaviors novos visíveis ou variações de um behavior do catálogo, com 3 pessoas distintas ou mais; o alerta, o behavior novo retido e a variação crítica de um behavior do catálogo, que só sai como alerta, não têm linha. A supressão é na escrita: a célula com menos de k pessoas distintas do sorteio fica sem número (k vem da configuração da descoberta, 3 por padrão), e uma célula visível sai junto quando a soma deixaria ver a escondida, entre as variações do behavior novo (também dentro de cada lado) e entre os meses e o total da janela; a variação com o total escondido não tem linha de mês aberto. A descrição fica à vista também na linha suprimida, como antes (D108). O mês fechado há mais de congela_mes_dias dias congela: a linha dele não se recalcula, nem depois de um apagar. Não leva pessoa, área, time, conversa nem referência de evento.",
-    "en": "The variations of each published new behavior and how many times each appeared (D122 and the 2026-11-25 merge, which put the description and the count in one table): the new behavior's original and each variation the classifier joined to it (duplicate, variation or variation of a catalog behavior), with the title, the description, the side (good or risky) and the risk, per month and over the whole window. Only visible new behaviors or variations of a catalog behavior, with 3 or more distinct people; the alert, the withheld new behavior and the critical variation of a catalog behavior, which only goes out as an alert, have no row. Suppression happens on write: a cell with fewer than k distinct sampled people has no number (k comes from the discovery configuration, 3 by default), and a visible cell is hidden too when the sum would reveal the hidden one, among the new behavior's variations (also within each side) and between the months and the window total; a variation whose total is hidden has no open month rows. The description stays visible in a suppressed row too, as before (D108). A month closed more than congela_mes_dias days ago is frozen: its row is not recomputed, not even after an erasure. It carries no person, area, team, conversation or event reference."
+    "pt": "As variações de cada behavior novo publicado e quantas vezes cada uma apareceu (D122 e a junção de 2026-11-25, que pôs a descrição e a contagem numa tabela só): o original do behavior novo e cada variação que o classificador juntou a ele (duplicata, variação ou variação de um behavior do catálogo), com o título, a descrição, o lado (bom ou arriscado) e o risco, por mês e no total da janela. Só os behaviors novos visíveis ou variações de um behavior do catálogo, com 3 pessoas distintas ou mais; o alerta, o behavior novo retido e a variação crítica de um behavior do catálogo, que só sai como alerta, não têm linha. A supressão é na escrita: a célula com menos de k pessoas distintas do sorteio fica sem número (k vem da configuração da descoberta, 3 por padrão), e uma célula visível sai junto quando a soma deixaria ver a escondida, entre as variações do behavior novo (também dentro de cada lado) e entre os meses e o total da janela; a variação com o total escondido não tem linha de mês aberto. A descrição fica à vista também na linha suprimida, como antes (D108). O mês fechado há mais de month_freeze_days dias congela: a linha dele não se recalcula, nem depois de um apagar. Não leva pessoa, área, time, conversa nem referência de evento.",
+    "en": "The variations of each published new behavior and how many times each appeared (D122 and the 2026-11-25 merge, which put the description and the count in one table): the new behavior's original and each variation the classifier joined to it (duplicate, variation or variation of a catalog behavior), with the title, the description, the side (good or risky) and the risk, per month and over the whole window. Only visible new behaviors or variations of a catalog behavior, with 3 or more distinct people; the alert, the withheld new behavior and the critical variation of a catalog behavior, which only goes out as an alert, have no row. Suppression happens on write: a cell with fewer than k distinct sampled people has no number (k comes from the discovery configuration, 3 by default), and a visible cell is hidden too when the sum would reveal the hidden one, among the new behavior's variations (also within each side) and between the months and the window total; a variation whose total is hidden has no open month rows. The description stays visible in a suppressed row too, as before (D108). A month closed more than month_freeze_days days ago is frozen: its row is not recomputed, not even after an erasure. It carries no person, area, team, conversation or event reference."
    },
    "grain": {
     "pt": "Uma variação de um behavior novo publicado num recorte: um mês (slice month) ou o total da janela (slice window).",
@@ -454,8 +430,8 @@
     },
     "distinct_people": {
      "description": {
-      "pt": "Quantas pessoas distintas tiveram a variação no recorte, em faixa, de todas as origens (sorteio, sinal e fecho), como no behavior novo. Nulo na célula suprimida.",
-      "en": "How many distinct people had the variation in the slice, as a band, from every origin (sample, signal and project close), as in the new behavior. Null in a suppressed cell."
+      "pt": "Quantas pessoas distintas tiveram a variação no recorte, em faixa, de todas as origens (sorteio e sinal), como no behavior novo. Nulo na célula suprimida.",
+      "en": "How many distinct people had the variation in the slice, as a band, from every origin (sample and signal), as in the new behavior. Null in a suppressed cell."
      },
      "format": "band or null",
      "values": [

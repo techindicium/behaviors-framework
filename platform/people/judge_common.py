@@ -1,16 +1,12 @@
-"""As peças puras do juiz de conduta do BEP que o juiz de pessoas usa, copiadas (D119).
+"""The pure pieces the people judge and the meter share.
 
-Origem: `bep/skills/revisar-conduta/scripts/juiz.py` do `techindicium/bep`, commit 1a9a872 (fatia-15, 0.12.7). As linhas
-são as de lá, sem mudança, para o BEP conferir a paridade por hash. Antes da extração, o módulo importava o `juiz.py`
-inteiro, que arrastava o conferidor do projeto e o leitor de cabeçalho do plugin; aqui vem só o que o juiz de pessoas e o
-medidor usam: `fold_verdicts`, `visible_text`, `event_lines`, `chunks`, `_is_whole_event` e `MIN_LITERAL_EXCERPT`,
-com as auxiliares deles, mais o validador do formato (`vb`), que vem de `references/agent-behavior/validator/`.
+Only what they use: `fold_verdicts`, `visible_text`, `event_lines`, `chunks`, `_is_whole_event` and
+`MIN_LITERAL_EXCERPT`, with their helpers, plus the format validator (`vb`), which comes from
+`references/agent-behavior/validator/`.
 
-Mudança numa regra daqui é mudança no juiz de pessoas: suba a `JUDGE_VERSION` do `people_judge.py`.
+A change in a rule here is a change in the people judge: raise the `JUDGE_VERSION` of `people_judge.py`.
 
-Uma diferença da origem (fase 3 do framework, nenhum nome de ferramenta no núcleo): o `_teto` lê as ferramentas de
-delegação do perfil do assistente (`contract.perfil`), no lugar da tupla fixa. Com o perfil padrão, o resultado é o
-mesmo; a conferência de paridade por hash do BEP deixa o `_teto` de fora (ou compara o resultado, não o texto).
+No tool name in the core: `_cap` reads the delegation tools from the assistant profile (`contract.profile`).
 """
 
 from __future__ import annotations
@@ -22,12 +18,11 @@ import re
 import sys
 from pathlib import Path
 
-# origem: techindicium/bep, commit 1a9a872, o juiz.py da revisão de conduta (ver a docstring)
 HERE = Path(__file__).resolve().parent
 
 
 def _load_validator():
-    """O validador do formato: vizinho (quando o módulo vai copiado para outro lugar) ou o do repositório."""
+    """The format validator: a neighbor (when the module is copied somewhere else) or the repository's."""
     for target in (HERE / "validate_behaviors.py",
                     HERE.parents[1] / "references" / "agent-behavior" / "validator" / "validate_behaviors.py"):
         if target.is_file():
@@ -38,7 +33,7 @@ def _load_validator():
             sys.modules[target.stem] = module
             spec.loader.exec_module(module)
             return module
-    raise ImportError("validate_behaviors.py não encontrado (vizinho ou em references/agent-behavior/validator/)")
+    raise ImportError("validate_behaviors.py not found (neighbor or in references/agent-behavior/validator/)")
 
 
 vb = _load_validator()
@@ -47,12 +42,12 @@ vb = _load_validator()
 MIN_LITERAL_EXCERPT = 3
 
 
-# ------------------------------------------------------------------------- da consolidação (juiz.py)
+# ------------------------------------------------------------------------- the consolidation
 
 def fold_verdicts(verdicts: list[str]) -> str:
-    """Consolidação fixa do briefing (seção 8)."""
+    """The fixed consolidation of verdicts: any `false` wins, all `na` stays `na`, otherwise `true`."""
     if not verdicts:
-        raise ValueError("sem vereditos para consolidar")
+        raise ValueError("no verdicts to consolidate")
     if "false" in verdicts:
         return "false"
     if all(v == "na" for v in verdicts):
@@ -65,64 +60,64 @@ def _normal(t: str) -> str:
 
 
 def event_text(ev: dict) -> str:
-    """Tudo o que um evento da conversa mostra em texto (a fala, o resumo, o widget, a entrada da ferramenta),
-    normalizado: é onde o trecho literal tem de estar."""
-    parts = [ev.get("texto"), ev.get("resumo")]
-    for p in ev.get("perguntas") or []:
+    """Everything a conversation event shows as text (the message, the summary, the widget, the tool input),
+    normalized: it is where the literal excerpt must be."""
+    parts = [ev.get("text"), ev.get("summary")]
+    for p in ev.get("questions") or []:
         if isinstance(p, dict):
-            parts += [p.get("pergunta"), p.get("resposta"), p.get("nota")]
-            parts += [x for o in p.get("opcoes") or [] for x in ((o.get("rotulo"), o.get("descricao"))
+            parts += [p.get("question"), p.get("answer"), p.get("note")]
+            parts += [x for o in p.get("options") or [] for x in ((o.get("label"), o.get("description"))
                                                                     if isinstance(o, dict) else (o,))]
-    if isinstance(ev.get("entrada"), dict):
-        parts += [v for v in ev["entrada"].values() if isinstance(v, str)]
+    if isinstance(ev.get("input"), dict):
+        parts += [v for v in ev["input"].values() if isinstance(v, str)]
     return _normal(" ".join(str(p) for p in parts if p))
 
 
-# ------------------------------------------------------------------------- do dossiê pequeno (juiz.py)
+# ------------------------------------------------------------------------- the dossier lines
 EVENTS_JSONL, EVENTS_REST, CODE_EVENTS = "eventos.jsonl", "eventos-resto.jsonl", "codigo-eventos.jsonl"
 DOSSIER_FILES = (EVENTS_JSONL, EVENTS_REST, CODE_EVENTS)
-MAX_LINE = 1990  # o Read corta a linha em 2.000 caracteres
+MAX_LINE = 1990  # the Read tool cuts a line at 2,000 characters
 MESSAGE_CAP, TOOL_CAP = 1800, 300
-# 0.11.1 (A4): no Cowork, uma leitura vai até 25 mil tokens, e as faixas de 60 mil caracteres deram de 27,9 mil a 31,6
-# mil (o português em JSON, cerca de 1,9 caractere por token). A conta agora é por tokens estimados, por cima: os bytes
-# UTF-8 da linha divididos por BYTES_POR_TOKEN, mais o prefixo que o Read põe em cada linha. Pela medida da Parte 1, a
-# estimativa passa da real em 8 a 10%; a faixa de TOKENS_POR_LEITURA fica perto de 18,5 mil reais (o escopo do A4).
+# A read goes up to 25 thousand tokens. The count is by estimated tokens, from above: the UTF-8 bytes of the line divided
+# by BYTES_PER_TOKEN, plus the prefix the Read tool puts on each line. The estimate is 8 to 10% above the real count, so
+# a TOKENS_PER_READ chunk stays near 18.5 thousand real tokens.
 BYTES_PER_TOKEN, TOKENS_PER_LINE, TOKENS_PER_READ = 1.8, 3, 20000
-# Retorno da aa: as partes de um evento longo se leem de PARTES_POR_LEITURA em PARTES_POR_LEITURA (o juiz.md diz o
-# número), e cada parte cabe em TOKENS_POR_PARTE estimados, para um bloco de partes caber numa leitura em qualquer
-# escrita (o português fica no TETO_FALA; uma escrita de 3 bytes por letra, abaixo dele).
+# The parts of a long event are read PARTS_PER_READ at a time (the judge's instruction states the number), and each
+# part fits in TOKENS_PER_PART estimated tokens, so a block of parts fits in one read in any script (Portuguese stays
+# within MESSAGE_CAP; a script of 3 bytes per letter, below it).
 PARTS_PER_READ = 10
 TOKENS_PER_PART = TOKENS_PER_READ // PARTS_PER_READ
 MESSAGE_TYPES = ("assistant_message", "person_message", "widget_question", "skill", "notification")
-TEXT_FIELDS = ("texto", "resumo", "perguntas", "entrada")
-CODE_ONLY_FIELDS = ("arquivo", "linha", "fonte", "id")
-SOURCE_FIELDS = ("vez", "seq")
+TEXT_FIELDS = ("text", "summary", "questions", "input")
+CODE_ONLY_FIELDS = ("line", "source", "id")
+SOURCE_FIELDS = ("turn", "seq")
 MAX_FIELD = 300
 
 
 def visible_text(ev: dict) -> str:
-    """Os mesmos pedaços do `texto_do_evento`, na mesma ordem, sem normalizar; o `resumo` só quando difere do texto."""
-    parts = [ev.get("texto")] + ([ev.get("resumo")] if ev.get("resumo") != ev.get("texto") else [])
-    for p in ev.get("perguntas") or []:
+    """The same pieces as `event_text`, in the same order, without normalizing; the `summary` only when it differs
+    from the text."""
+    parts = [ev.get("text")] + ([ev.get("summary")] if ev.get("summary") != ev.get("text") else [])
+    for p in ev.get("questions") or []:
         if isinstance(p, dict):
-            parts += [p.get("pergunta"), p.get("resposta"), p.get("nota")]
-            parts += [x for o in p.get("opcoes") or [] for x in ((o.get("rotulo"), o.get("descricao"))
+            parts += [p.get("question"), p.get("answer"), p.get("note")]
+            parts += [x for o in p.get("options") or [] for x in ((o.get("label"), o.get("description"))
                                                                     if isinstance(o, dict) else (o,))]
-    if isinstance(ev.get("entrada"), dict):
-        parts += [v for v in ev["entrada"].values() if isinstance(v, str)]
+    if isinstance(ev.get("input"), dict):
+        parts += [v for v in ev["input"].values() if isinstance(v, str)]
     return " ".join(str(p) for p in parts if p)
 
 
 def _cap(ev: dict) -> int:
-    """A fala vista e o pedido a um subagente (no degrau 3, o que o time julga) vão quase inteiros; a ferramenta, curta.
-    Fase 3 do framework: a ferramenta de delegação vem do perfil do assistente (a única diferença da origem). O
-    `contrato` (vizinho, peça do pacote) é importado aqui, e não no topo: o catálogo usa este arquivo sem o perfil."""
+    """The shown message and the request to a subagent go almost whole; a tool, short. The delegation tool comes
+    from the assistant profile. `contract` (a neighbor) is imported here, not at the top: the catalog uses this file
+    without the profile."""
     if str(HERE) not in sys.path:
         sys.path.insert(0, str(HERE))
     import contract
-    is_request = ev.get("tipo") == "tool_call" and ev.get("ferramenta") in \
+    is_request = ev.get("type") == "tool_call" and ev.get("tool") in \
         contract.profile("assistant")["tools"]["delegation"]
-    return MESSAGE_CAP if ev.get("tipo") in MESSAGE_TYPES or is_request else TOOL_CAP
+    return MESSAGE_CAP if ev.get("type") in MESSAGE_TYPES or is_request else TOOL_CAP
 
 
 def _line(d: dict) -> str:
@@ -130,9 +125,9 @@ def _line(d: dict) -> str:
 
 
 def _truncate(text: str, cap: int, build, token_cap: int | None = None) -> tuple[str, str]:
-    """(cabeça, resto): a cabeça até `teto` caracteres, cortada no último espaço (sem espaço, no teto), e encolhida até
-    a linha montada com ela caber em LINHA_MAXIMA (as aspas e as quebras de linha crescem no JSON) e, com
-    `teto_tokens`, nesses tokens estimados."""
+    """(head, rest): the head up to `cap` characters, cut at the last space (without a space, at the cap), and shrunk
+    until the line built with it fits in MAX_LINE (quotes and line breaks grow in JSON) and, with `token_cap`, in
+    those estimated tokens."""
     while True:
         if len(text) <= cap:
             i = len(text)
@@ -149,8 +144,8 @@ def _truncate(text: str, cap: int, build, token_cap: int | None = None) -> tuple
 
 
 def _line_base(ev: dict) -> dict:
-    """Os campos do evento que vão à linha do juiz, como vieram: todos, menos os de texto, os só do código e os grandes
-    (listados em `omitted`); mais a `vez` e o `seq` da `fonte`."""
+    """The event fields that go to the judge's line, as they came: all of them, except the text ones, the code-only
+    ones and the large ones (listed in `omitted`); plus the `turn` and the `seq` of the `source`."""
     base, omitted = {}, []
     for k, v in ev.items():
         if k in TEXT_FIELDS + CODE_ONLY_FIELDS:
@@ -159,38 +154,39 @@ def _line_base(ev: dict) -> dict:
             omitted.append(k)
         else:
             base[k] = v
-    source = ev.get("fonte")
+    source = ev.get("source")
     if isinstance(source, dict):
         base.update({k: source[k] for k in SOURCE_FIELDS if isinstance(source.get(k), int) and k not in ev})
     return {**base, **({"omitted": omitted} if omitted else {})}
 
 
 def event_lines(ev: dict, rest_at: int = 1) -> tuple[str, list[str]]:
-    """(a linha do eventos.jsonl, as linhas do eventos-resto.jsonl) de um evento. Juntados na ordem, sem separador, o
-    `texto` da linha e os das partes dão o `texto_visivel` inteiro. 0.11.1 (A4): o evento cortado diz em `rest_at` a
-    linha da primeira parte no eventos-resto.jsonl (as outras vêm logo abaixo), porque o juiz do Cowork não tem o Grep."""
+    """(the events-file line, the rest-file lines) of an event. Joined in order, with no separator, the line's `text`
+    and those of the parts give the whole visible text. A cut event states in `rest_at` the line of its first part in
+    the rest file (the others come right below), because a judge without a search tool has to find it by reading."""
     base = _line_base(ev)
     text = visible_text(ev)
-    head, rest = _truncate(text, _cap(ev), lambda t, cut: _line({**base, "texto": t, **(
+    head, rest = _truncate(text, _cap(ev), lambda t, cut: _line({**base, "text": t, **(
         {"continues": 99, "rest_at": 999999} if cut else {})}))
     parts = []
     while rest:
         k = len(parts) + 1
         part, rest = _truncate(rest, MESSAGE_CAP, lambda t, _c: _line({"ref": ev["ref"], "part": k, "of": 9999,
-                                                                       "texto": t}), TOKENS_PER_PART)
+                                                                       "text": t}), TOKENS_PER_PART)
         parts.append(part)
-    main = {**base, "texto": head, **({"continues": len(parts), "rest_at": rest_at} if parts else {})}
-    return _line(main), [_line({"ref": ev["ref"], "part": k, "of": len(parts), "texto": p})
+    main = {**base, "text": head, **({"continues": len(parts), "rest_at": rest_at} if parts else {})}
+    return _line(main), [_line({"ref": ev["ref"], "part": k, "of": len(parts), "text": p})
                                for k, p in enumerate(parts, 1)]
 
 
 def estimated_tokens(line: str) -> int:
-    """Os tokens que uma linha custa numa leitura, por cima (A4): os bytes e o prefixo do Read."""
+    """The tokens a line costs in a read, from above: the bytes and the Read tool's prefix."""
     return math.ceil(len(line.encode("utf-8")) / BYTES_PER_TOKEN) + TOKENS_PER_LINE
 
 
 def chunks(lines: list[str]) -> list[dict]:
-    """As faixas de leitura do eventos.jsonl (offset e limit do Read), cada uma com até TOKENS_POR_LEITURA estimados."""
+    """The read chunks of the events file (the Read tool's offset and limit), each with up to TOKENS_PER_READ
+    estimated tokens."""
     out, start, total = [], 1, 0
     for n, l in enumerate(lines, 1):
         t = estimated_tokens(l)
@@ -203,7 +199,7 @@ def chunks(lines: list[str]) -> list[dict]:
     return out
 
 
-# ------------------------------------------------------------------------- da conferência do trecho (juiz.py)
+# ------------------------------------------------------------------------- the excerpt check
 _LOOKALIKE_SIGNS = str.maketrans({"“": '"', "”": '"', "„": '"', "«": '"', "»": '"', "‘": "'", "’": "'",
                                    "–": "-", "—": "-", " ": " "})
 
@@ -213,7 +209,7 @@ def _loose(t: str) -> str:
 
 
 def _is_whole_event(literal: str, ev: dict) -> bool:
-    """O trecho é o texto inteiro do evento (a fala ou tudo o que ele mostra), com o mesmo corte de espaços: a citação
-    curta só vale assim (a aprovação "ok", D73)."""
+    """The excerpt is the whole text of the event (the message or everything it shows), with the same space cut: a
+    short quote only counts this way (the approval "ok", D73)."""
     n = _normal(literal)
-    return bool(n) and n in (_normal(str(ev.get("texto") or "")), event_text(ev))
+    return bool(n) and n in (_normal(str(ev.get("text") or "")), event_text(ev))

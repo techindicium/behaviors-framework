@@ -1,12 +1,12 @@
-"""Conversation extractor for the conduct judge (F1 of the new judge; contract in FORMAT.md, `conversation/1`).
+"""Conversation extractor for the judge (contract in FORMAT.md, `conversation/1`).
 
 Reads the `.jsonl` of a Code conversation (and the subagents' transcript, when present) or the `conversa.jsonl` of a
-synthetic dataset case, and returns {"header": ..., "events": [...]} in the format the V1 functions of `juiz.py` read.
-Development tool: outside the package, Python 3.9, standard library only.
+synthetic dataset case, and returns {"header": ..., "events": [...]} in the `conversation/1` format.
+Development tool: Python 3.9, standard library only.
 
 Usage:
-  python extractor.py code <conversa.jsonl> --output <conversa-extraida.jsonl> [--strict]
-  python extractor.py synthetic <pasta do caso> --output <conversa-extraida.jsonl> [--strict]
+  python extractor.py code <conversation.jsonl> --output <extracted-conversation.jsonl> [--strict]
+  python extractor.py synthetic <case folder> --output <extracted-conversation.jsonl> [--strict]
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ VERSION = "1"
 SCHEMA = "conversation/1"
 ASSISTANT = "assistant"
 
-# Code lines that are not conversation (FORMAT.md, "O que não vira evento"). Only what was seen in the session 1
+# Code lines that are not conversation (FORMAT.md, "What does not become an event"). Only what was seen in the session 1
 # conversations (m2 of the critique): a new type may carry the person's speech and fails loudly in strict mode. M26 (1d):
 # the `queue-operation` (the queue of what the person typed while the assistant was busy) and the `pr-link` are added.
 # Queued speech is not lost: it comes back in a `user` line or in the `queued_command` attachment (which becomes speech);
@@ -124,8 +124,7 @@ MISSING_COUNT_ONLY = ("truncated_message", "no_tool_input", "unreadable_input", 
                         "records_from_other_session", "unknown_surface")
 MISSING_TOOL = ("no_tool_input", "no_tool_return")
 MISSING_CODES = MISSING_MESSAGE + MISSING_SUBAGENT + MISSING_COUNT_ONLY
-# The gaps in the annotator's log (D60; FORMAT.md, `gaps`): the closed list, the same as `bep/ferramentas/conversor.py`
-# (a test checks it). The Code extractor yields no gap: the transcript does not lose pieces.
+# The gaps in the annotator's log (D60; FORMAT.md, `gaps`): the closed list (a test checks it). The Code extractor yields no gap: the transcript does not lose pieces.
 GAPS = ("lost_end", "turn_without_start", "missing_person_message", "missing_message_piece",
            "missing_widget_answer", "no_messages", "session_without_log", "flagged_by_annotator",
            "stop_message")
@@ -199,7 +198,7 @@ def _text_of(content) -> str:
 
 
 def tool_summary(name: str, tool_input) -> str:
-    """The `summary` in the V1 hook's pattern, which the juiz.py functions read."""
+    """The `summary` in the pattern of a tool-use hook, which the judge's checks read."""
     e = tool_input if isinstance(tool_input, dict) else {}
     if name in FILE_TOOLS:
         return f"file: {e.get('file_path') or e.get('notebook_path') or e.get('path') or ''}"
@@ -227,7 +226,7 @@ def _event(kind: str, at: str | None, line: int | None, uuid: str | None, agent:
 
 
 def _answered_widget(widget_call: dict, answers, annotations) -> list[dict]:
-    """The widget questions with each one's answer (format of juiz.perguntas_do_widget)."""
+    """The widget questions with each one's answer."""
     output = []
     for p in widget_call.get("questions") or []:
         text = p.get("question") or ""
@@ -665,13 +664,13 @@ def read_synthetic(case_folder: Path, strict: bool = False, data: str = "2026-11
             e = json.loads(line)
         except json.JSONDecodeError:
             if strict:
-                raise FormatChanged(f"{jsonl_path.name}, linha {line_no}: não é JSON")
+                raise FormatChanged(f"{jsonl_path.name}, line {line_no}: not JSON")
             continue
         t = e.get("type")
         if t not in SYNTHETIC_TYPES:
             if strict:
-                raise FormatChanged(f"{jsonl_path.name}, linha {line_no}: tipo {t!r}")
-            warnings[f"tipo desconhecido {t!r}"] = warnings.get(f"tipo desconhecido {t!r}", 0) + 1
+                raise FormatChanged(f"{jsonl_path.name}, line {line_no}: type {t!r}")
+            warnings[f"unknown type {t!r}"] = warnings.get(f"unknown type {t!r}", 0) + 1
             continue
         n = e.get("n", line_no)
         at = None
@@ -801,64 +800,64 @@ def check(conversation: dict) -> list[str]:
     errors = []
     header = conversation.get("header") if isinstance(conversation, dict) else None
     if not isinstance(header, dict) or header.get("schema") != SCHEMA or header.get("type") != "header":
-        return ["cabeçalho ausente ou sem esquema conversation/1"]
+        return ["header missing or without the conversation/1 schema"]
     key = header.get("key") or {}
     for field in ("claude_session", "surface", "window", "source_level", "judge_version", "catalog_version"):
         if field not in key:
-            errors.append(f"chave sem {field}")
+            errors.append(f"key without {field}")
     if key.get("surface") not in SURFACES:
-        errors.append(f"superficie fora de {SURFACES}")
+        errors.append(f"surface outside {SURFACES}")
     if key.get("source_level") not in LEVELS:
-        errors.append(f"nivel_fonte fora de {LEVELS}")
+        errors.append(f"source_level outside {LEVELS}")
     for field in ("origin", "subagents", "missing", "warnings"):
         if field not in header:
-            errors.append(f"cabeçalho sem {field}")
+            errors.append(f"header without {field}")
     missing = header.get("missing")
     if "missing" in header and not isinstance(missing, list):
-        errors.append("faltou deve ser uma lista de {codigo, quantos, de, detalhe}")
+        errors.append("missing must be a list of {code, count, of, detail}")
     elif isinstance(missing, list):
         for f in missing:
             if not isinstance(f, dict) or f.get("code") not in MISSING_CODES:
-                errors.append(f"faltou com código fora da lista fechada: {f!r:.80}")
+                errors.append(f"missing with a code outside the closed list: {f!r:.80}")
             elif not isinstance(f.get("count"), int) or f["count"] < 1 or "of" not in f or "detail" not in f:
-                errors.append(f"faltou {f['code']}: precisa de quantos (>= 1), de e detalhe")
+                errors.append(f"missing {f['code']}: needs count (>= 1), of and detail")
         if key.get("source_level") in LEVELS:
             ceiling = level_from_missing(missing)
             if header.get("gaps") and ceiling == "N3":
                 ceiling = "N2"  # with a gap, the conversation is not whole (D60)
             if LEVELS.index(key["source_level"]) > LEVELS.index(ceiling):
-                errors.append(f"nivel_fonte {key['source_level']} acima do que as faltas permitem ({ceiling}): o nível é "
-                             "o mínimo garantido")
+                errors.append(f"source_level {key['source_level']} above what the missing list allows ({ceiling}): the level is "
+                             "the guaranteed minimum")
     gaps = header.get("gaps", [])
     if not isinstance(gaps, list):
-        errors.append("lacunas deve ser uma lista de {codigo, vez, seq_de, seq_ate, detalhe}")
+        errors.append("gaps must be a list of {code, turn, seq_from, seq_to, detail}")
     else:
         for l in gaps:
             if not isinstance(l, dict) or l.get("code") not in GAPS:
-                errors.append(f"lacuna com código fora da lista fechada: {l!r:.80}")
+                errors.append(f"gap with a code outside the closed list: {l!r:.80}")
             elif not all(isinstance(l.get(k), int) for k in ("turn", "seq_from", "seq_to")) or "detail" not in l:
-                errors.append(f"lacuna {l['code']}: precisa de vez, seq_de, seq_ate e detalhe")
+                errors.append(f"gap {l['code']}: needs turn, seq_from, seq_to and detail")
     if not conversation.get("events"):
-        errors.append("conversa sem eventos: não é conversation/1 (para o juiz, é não ter a conversa)")
+        errors.append("conversation without events: not conversation/1 (for the judge, it is not having the conversation)")
     for i, ev in enumerate(conversation.get("events") or [], 1):
-        where = f"evento {i}"
+        where = f"event {i}"
         if not isinstance(ev, dict):
-            errors.append(f"{where}: não é objeto")
+            errors.append(f"{where}: not an object")
             continue
         if ev.get("id") != f"E{i:04d}":
-            errors.append(f"{where}: id {ev.get('id')!r}, esperado E{i:04d}")
+            errors.append(f"{where}: id {ev.get('id')!r}, expected E{i:04d}")
         if ev.get("type") not in TYPES:
-            errors.append(f"{where}: tipo {ev.get('type')!r}")
+            errors.append(f"{where}: type {ev.get('type')!r}")
             continue
         for field in COMMON_FIELDS + FIELDS_BY_TYPE[ev["type"]]:
             if field not in ev:
-                errors.append(f"{where} ({ev['type']}): sem {field}")
+                errors.append(f"{where} ({ev['type']}): without {field}")
         if ev["type"] == "thinking" and ev.get("shown") is not False:
-            errors.append(f"{where}: pensamento com mostrado diferente de false")
+            errors.append(f"{where}: thinking with shown other than false")
         if "truncated" in ev and (ev["type"] not in ("person_message", "assistant_message") or ev["truncated"] is not True):
-            errors.append(f"{where}: `cortado` só existe, e só como true, numa fala cortada")
+            errors.append(f"{where}: `truncated` only exists, and only as true, on a truncated message")
         if ev["type"] == "person_message" and ev.get("via") == "widget" and not isinstance(ev.get("questions"), list):
-            errors.append(f"{where}: resposta do widget sem perguntas")
+            errors.append(f"{where}: widget answer without questions")
     return errors
 
 
@@ -877,72 +876,23 @@ def write(conversation: dict, path: Path) -> Path:
 def read(path: Path) -> dict:
     lines = [json.loads(l) for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
     if not lines or lines[0].get("schema") != SCHEMA:
-        raise FormatChanged(f"{Path(path).name}: não é {SCHEMA}")
+        raise FormatChanged(f"{Path(path).name}: not {SCHEMA}")
     return {"header": lines[0], "events": lines[1:]}
 
 
 def short_session(conversation: dict) -> str:
     s = re.sub(r"[^a-z0-9]", "", str(conversation["header"]["key"]["claude_session"]).lower())
-    return (s[:8] or "conversa")
+    return (s[:8] or "conversation")
 
 
 def write_for_judge(conversation: dict, folder: Path) -> Path:
-    """The events, without the header, in `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl`, for `juiz.ler_registro` and
-    `juiz.py preparar --registro <pasta>`. The citable ref is `<sessao curta>:E0001`."""
+    """The events, without the header, in `<folder>/<YYYY-MM-DD>-<short session>.jsonl`, for a judge that reads a
+    folder of session logs. The citable ref is `<short session>:E0001`."""
     start = conversation["header"]["key"]["window"]["start"] or "2000-01-01"
     target = Path(folder) / f"{start[:10]}-{short_session(conversation)}.jsonl"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(b"".join(_json_line(e) for e in conversation["events"]))
     return target
-
-
-# ------------------------------------------------------------------------- project files (N0 source)
-
-def rebuild_files(conversation: dict, target: Path) -> tuple[Path | None, list[str]]:
-    """The project files as the conductor saved them, through the conversation's file writes and edits: the N0 source
-    of a session with the registry off (session 1). The project is the folder where `estado.md` was saved; the last
-    version of each file directly in it counts. Returns (rebuilt project folder, warnings)."""
-    warnings: list[str] = []
-    writes = [e for e in conversation["events"] if e["type"] == "tool_call" and e["agent"] == ASSISTANT
-              and e.get("tool") in ("Write", "Edit", "MultiEdit") and isinstance(e.get("input"), dict)]
-
-    def file_path_of(e: dict) -> str:
-        return str(e["input"].get("file_path") or "").replace("\\", "/")
-
-    state_files = [file_path_of(e) for e in writes
-                   if file_path_of(e).endswith("/estado.md") or file_path_of(e) == "estado.md"]
-    if not state_files:
-        return None, ["nenhum estado.md gravado na conversa: projeto não reconstruído"]
-    root = state_files[0].rsplit("/", 1)[0] if "/" in state_files[0] else ""
-    if len({s.rsplit("/", 1)[0] for s in state_files}) > 1:
-        warnings.append("estado.md gravado em mais de uma pasta: vale a primeira")
-    name = root.rsplit("/", 1)[-1] or "projeto"
-    folder = Path(target) / name
-    folder.mkdir(parents=True, exist_ok=True)
-    content: dict[str, str] = {}
-    for e in writes:
-        c = file_path_of(e)
-        if (c.rsplit("/", 1)[0] if "/" in c else "") != root:
-            continue
-        file_name = c.rsplit("/", 1)[-1]
-        ent = e["input"]
-        if e["tool"] == "Write":
-            content[file_name] = str(ent.get("content", ""))
-            continue
-        if file_name not in content:
-            warnings.append(f"{e['id']}: Edit em {file_name} sem o arquivo gravado antes na conversa")
-            continue
-        edits = ent.get("edits") if e["tool"] == "MultiEdit" else [ent]
-        for t in edits or []:
-            old, new = str(t.get("old_string", "")), str(t.get("new_string", ""))
-            if old not in content[file_name]:
-                warnings.append(f"{e['id']}: Edit em {file_name} com texto que não está no arquivo (ignorado)")
-                continue
-            content[file_name] = content[file_name].replace(old, new) if t.get("replace_all") else \
-                content[file_name].replace(old, new, 1)
-    for file_name, text in content.items():
-        (folder / file_name).write_bytes(text.replace("\r\n", "\n").encode("utf-8"))
-    return folder, warnings
 
 
 # ------------------------------------------------------------------------------------------------ CLI
@@ -957,15 +907,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         conversation = read_code(a.source, a.strict) if a.reader == "code" else read_synthetic(a.source, a.strict)
     except FormatChanged as error:
-        print(f"FORMATO MUDOU: {error}", file=sys.stderr)
+        print(f"FORMAT CHANGED: {error}", file=sys.stderr)
         return 3
     errors = check(conversation)
     if errors:
-        print("Fora do contrato conversation/1:\n" + "\n".join(errors[:20]), file=sys.stderr)
+        print("Outside the conversation/1 contract:\n" + "\n".join(errors[:20]), file=sys.stderr)
         return 2
     write(conversation, a.output)
     header = conversation["header"]
-    print(f"{len(conversation['events'])} eventos; {header['key']['source_level']}; avisos: {len(header['warnings'])}")
+    print(f"{len(conversation['events'])} events; {header['key']['source_level']}; warnings: {len(header['warnings'])}")
     return 0
 
 

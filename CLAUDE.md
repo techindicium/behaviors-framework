@@ -4,7 +4,7 @@ Guidance for Claude Code in this repository.
 
 ## What this is
 
-`behaviors-framework` (remote `techindicium/behaviors-framework`) measures how people in a company use AI, against a catalog of good-practice behaviors, from the AI tool's telemetry. It is its own product: it runs alone, and can be plugged into other products (the BEP, the Command Centre) without depending on them. Start with `README.md`, then `STATUS.md` (state, decisions, what is next).
+`behaviors-framework` (remote `techindicium/behaviors-framework`) measures how people in a company use AI, against a catalog of good-practice behaviors, from the AI tool's telemetry. It is its own product and runs alone; other products can consume it pinned to a commit. Start with `README.md`, then `STATUS.md` (state, decisions, what is next).
 
 ## Rules that are never broken
 
@@ -22,14 +22,10 @@ Guidance for Claude Code in this repository.
 ## Commands (from the repo root, or with absolute paths)
 
 ```
-python -I -m unittest discover -s tests -t tests            # full suite (~1085 tests, ~6 min)
+python -I -m unittest discover -s tests -t tests            # full suite (~1060 tests, ~7 min)
 python -I -m unittest discover -s tests -t tests -p "test_x.py"   # one file
 python -I skills/configure/scripts/verify.py verify           # end-to-end demo on synthetic data
 python -I meter/answer_keys/people-v1/generate.py --check     # answer key unchanged
 python -I platform/people/catalog.py                          # catalog validator
 python -I dashboard/build.py verify                           # dashboard queries
 ```
-
-## The BEP
-
-The BEP (Business Enablement Plugin) consumes this repo pinned to a commit and adapts to it through a migration guide. Do not edit BEP files from here; tell the BEP orchestrator session what changed.

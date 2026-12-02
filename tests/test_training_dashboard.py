@@ -1,8 +1,7 @@
 """M26, front 3c: the training dashboard (`training_dashboard.py` and `assets/training-dashboard.html`), on the model
 of the progress dashboard (D47): the code computes, the page does not. The page without network and without
 `innerHTML`, with PT and EN; the band on every view; teams in alphabetical order, no ranking; the calibrating behavior
-without a number; no vanity metric (dashboard section 5); V4 in the three bands, with the sentence about levels 3 and 4;
-nothing about a person; the block replaced once; the monthly report with the footer. Made-up data; no network nor
+without a number; no vanity metric (dashboard section 5); the practice is the per-person rate; nothing about a person; the block replaced once; the monthly report with the footer. Made-up data; no network nor
 clock."""
 
 from __future__ import annotations
@@ -51,6 +50,14 @@ def tables(cat=CAT_MEASURED) -> dict:
     return aggregates.compute(individual(), cat, MONTH, NOW)
 
 
+def tables_with_other_teams() -> dict:
+    """The tables with three people without a team, so that `other_teams` exists."""
+    ind = individual()
+    for p in ind["person"][:3]:
+        p["team_id"] = None
+    return aggregates.compute(ind, CAT_MEASURED, MONTH, NOW)
+
+
 def keys(x, out=None) -> set:
     out = set() if out is None else out
     if isinstance(x, dict):
@@ -64,7 +71,7 @@ def keys(x, out=None) -> set:
 
 
 def view(d, id_):
-    return next(v for v in d["vistas"] if v["id"] == id_)
+    return next(v for v in d["views"] if v["id"] == id_)
 
 
 class ThePage(unittest.TestCase):
@@ -83,8 +90,8 @@ class ThePage(unittest.TestCase):
         self.assertIn("createElement", self.TEMPLATE)
 
     def test_pt_and_en(self):
-        self.assertIn('data-idioma="pt"', self.TEMPLATE)
-        self.assertIn('data-idioma="en"', self.TEMPLATE)
+        self.assertIn('data-language="pt"', self.TEMPLATE)
+        self.assertIn('data-language="en"', self.TEMPLATE)
 
     def test_a_single_block_and_tokens_with_dark_theme(self):
         self.assertEqual(len(dashboard.BLOCK.findall(self.TEMPLATE)), 1)
@@ -93,7 +100,7 @@ class ThePage(unittest.TestCase):
 
     def test_page_does_not_compute(self):
         """The page only reads the block and builds: no arithmetic, sorting or filtering over the data."""
-        script = self.TEMPLATE.split('id="bep-painel">{}</script>')[1]
+        script = self.TEMPLATE.split('id="training-dashboard-data">{}</script>')[1]
         for forbidden in (".sort(", ".filter(", ".reduce(", "Math.", "parseInt", "parseFloat", "toFixed"):
             self.assertNotIn(forbidden, script)
 
@@ -128,21 +135,21 @@ class TheTexts(unittest.TestCase):
 class TheData(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.agg = tables()
+        cls.agg = tables_with_other_teams()
         cls.d = dashboard.build(cls.agg, CAT_MEASURED, {}, MONTH)
 
-    def test_schema_and_six_views(self):
-        self.assertEqual(self.d["esquema"], "painel-capacitacao/1")
-        self.assertEqual([v["id"] for v in self.d["vistas"]], ["v1", "v2", "v3", "v4", "v5", "v6"])
-        self.assertEqual(len(self.d["topo"]), 3)
+    def test_schema_and_the_views(self):
+        self.assertEqual(self.d["schema"], "training-dashboard/1")
+        self.assertEqual([v["id"] for v in self.d["views"]], ["v1", "v2", "v3", "v5"])
+        self.assertEqual(len(self.d["headlines"]), 3)
 
     def test_band_on_every_view_in_both_languages(self):
-        for f in [self.d["faixa"]] + [v["faixa"] for v in self.d["vistas"]]:
+        for f in [self.d["band"]] + [v["band"] for v in self.d["views"]]:
             self.assertIn("Não é proficiência testada nem valor de negócio", f["pt"])
             self.assertIn("capacitar, nunca para avaliar", f["pt"])
             self.assertEqual(f["en"], texts.text("training_dashboard.band", "en"))  # the en comes from en.json
-        self.assertIn("vista(v)", ThePage.TEMPLATE)
-        self.assertIn("t(v.faixa)", ThePage.TEMPLATE)
+        self.assertIn("view(v)", ThePage.TEMPLATE)
+        self.assertIn("t(v.band)", ThePage.TEMPLATE)
 
     def test_everything_in_both_languages(self):
         def bilingual(x):
@@ -160,20 +167,20 @@ class TheData(unittest.TestCase):
             self.assertTrue(t["pt"] and t["en"], t)
 
     def test_teams_in_alphabetical_order_without_ranking(self):
-        for id_ in ("v1", "v2", "v4"):
-            labels = [l["rotulo"]["pt"] for l in view(self.d, id_)["linhas"]]
+        for id_ in ("v1", "v2"):
+            labels = [l["label"]["pt"] for l in view(self.d, id_)["rows"]]
             self.assertEqual(labels[0], "Empresa")
             self.assertEqual(labels[-1], "Outros times")
             self.assertEqual(labels[1:-1], sorted(labels[1:-1]))
-        self.assertEqual([l["rotulo"]["pt"] for l in view(self.d, "v5")["linhas"]][-1], "Outros times")
+        self.assertEqual([l["label"]["pt"] for l in view(self.d, "v5")["rows"]][-1], "Outros times")
 
     def test_color_goes_on_practice(self):
-        for l in view(self.d, "v2")["linhas"]:
-            for c in l["celulas"]:
-                self.assertIn(c["intensidade"], (None, 0, 1, 2, 3, 4))
-        for id_ in ("v1", "v4", "v5", "v6"):
-            for l in view(self.d, id_)["linhas"]:
-                self.assertTrue(all(c["intensidade"] is None for c in l["celulas"]), id_)
+        for l in view(self.d, "v2")["rows"]:
+            for c in l["cells"]:
+                self.assertIn(c["intensity"], (None, 0, 1, 2, 3, 4))
+        for id_ in ("v1", "v5"):
+            for l in view(self.d, id_)["rows"]:
+                self.assertTrue(all(c["intensity"] is None for c in l["cells"]), id_)
 
     def test_no_vanity(self):
         for k in keys(self.d):
@@ -186,58 +193,66 @@ class TheData(unittest.TestCase):
         self.assertEqual({"pessoa_id", "person_id"} & keys(self.d), set())
         self.assertNotRegex(text, r"fictitious-(\d|session-)")
 
-    def test_v4_three_bands_and_levels_3_and_4(self):
-        v4 = view(self.d, "v4")
-        self.assertEqual([c["pt"] for c in v4["colunas"][:3]], ["Nível 1", "2 ou mais", "Sem evidência"])
-        self.assertIn("O catálogo de hoje não alcança os níveis 3 e 4", " ".join(n["pt"] for n in v4["notas"]))
-        self.assertIn(dashboard.NO_3_AND_4, v4["notas"])
-        for l in v4["linhas"]:
-            self.assertEqual(len(l["celulas"]), 4)
+    def test_the_practice_is_the_per_person_rate(self):
+        """The dashboard reads `people_practice_rate`; a cell without the per-person columns says it is protected."""
+        company = {(l["item_type"], l["item"]): l for l in self.agg["company_behavior_practice"]
+                   if l["group_type"] == aggregates.COMPANY and l["month"] == "2026-11-30"}
+        cells = {c["text"]["pt"] for l in view(self.d, "v2")["rows"][:1] for c in l["cells"]}
+        expected = {dashboard._practice_cell(company[("dimension", d)])["text"]["pt"] for d in
+                    ("delegate", "describe", "verify", "own")}
+        self.assertEqual(cells, expected)
+        l = next(iter(company.values()))
+        self.assertEqual(dashboard._practice_cell({**l, "suppressed": False, "people_rate_suppressed": True,
+                                                   "suppression_reason": None})["text"], dashboard.PROTECTED)
+        rate = dashboard._practice_cell({**l, "suppressed": False, "people_rate_suppressed": False,
+                                         "suppression_reason": None, "people_practice_rate": 70,
+                                         "practice_rate": 10})
+        self.assertIn("7 de cada 10", rate["text"]["pt"])
 
     def test_top_strong_and_weak(self):
-        self.assertIn("A empresa é mais forte em", self.d["topo"][0]["pt"])
-        self.assertIn("de cada 10", self.d["topo"][0]["pt"])
+        self.assertIn("A empresa é mais forte em", self.d["headlines"][0]["pt"])
+        self.assertIn("de cada 10", self.d["headlines"][0]["pt"])
 
     def test_without_program_list_sees_no_blocker(self):
-        self.assertIn("não vê trava de acesso", self.d["topo"][1]["pt"])
+        self.assertIn("não vê trava de acesso", self.d["headlines"][1]["pt"])
 
     def test_blocker_and_suggestion_from_the_configuration(self):
-        config = {"pessoas_no_programa": {"fictitious-team-1": 500, "fictitious-team-2": 16},
-                  "frentes_sugeridas": {d: {"pt": f"a oficina de {d}", "en": f"the {d} workshop"}
+        config = {"people_in_program": {"fictitious-team-1": 500, "fictitious-team-2": 16},
+                  "suggested_focus": {d: {"pt": f"a oficina de {d}", "en": f"the {d} workshop"}
                                         for d in ("delegate", "describe", "verify", "own")},
-                  "times": {"fictitious-team-1": {"pt": "Time Um", "en": "Team One"}}}
+                  "teams": {"fictitious-team-1": {"pt": "Time Um", "en": "Team One"}}}
         d = dashboard.build(self.agg, CAT_MEASURED, config, MONTH)
-        self.assertIn("Em Time Um, a maior trava é acesso", d["topo"][1]["pt"])
-        self.assertIn("Team One", d["topo"][1]["en"])  # the team name comes in each side's language
-        self.assertNotIn("Time Um", d["topo"][1]["en"])
-        self.assertRegex(d["topo"][2]["pt"], r"^Sugestão: a oficina de \w+ para .+ \(a lacuna maior em .+\)\.$")
-        self.assertNotRegex(d["topo"][2]["pt"], r"pontos|%|de cada")  # no effect number at the top (review C17)
-        self.assertIn("acesso", [c["texto"]["pt"] for l in view(d, "v5")["linhas"] for c in l["celulas"]])
+        self.assertIn("Em Time Um, a maior trava é acesso", d["headlines"][1]["pt"])
+        self.assertIn("Team One", d["headlines"][1]["en"])  # the team name comes in each side's language
+        self.assertNotIn("Time Um", d["headlines"][1]["en"])
+        self.assertRegex(d["headlines"][2]["pt"], r"^Sugestão: a oficina de \w+ para .+ \(a lacuna maior em .+\)\.$")
+        self.assertNotRegex(d["headlines"][2]["pt"], r"pontos|%|de cada")  # no effect number at the top (review C17)
+        self.assertIn("acesso", [c["text"]["pt"] for l in view(d, "v5")["rows"] for c in l["cells"]])
 
     def test_gaps(self):
-        self.assertEqual(len(self.d["lacunas"]), 2)
-        for l in self.d["lacunas"]:
+        self.assertEqual(len(self.d["gaps"]), 2)
+        for l in self.d["gaps"]:
             self.assertIn("de cada 10 praticam", l["pt"])
 
 
 class Calibration(unittest.TestCase):
     def test_calibrating_behavior_without_a_number(self):
         d = dashboard.build(tables(CAT), CAT, {}, MONTH)
-        for l in view(d, "v3")["linhas"]:
-            cell_texts = [c["texto"]["pt"] for c in l["celulas"]]
+        for l in view(d, "v3")["rows"]:
+            cell_texts = [c["text"]["pt"] for c in l["cells"]]
             self.assertIn("em calibração", cell_texts)
             self.assertFalse(any("de cada 10" in t or re.search(r"\d+%", t) for t in cell_texts), cell_texts)
-        for l in view(d, "v2")["linhas"]:
-            self.assertTrue(all(c["intensidade"] is None for c in l["celulas"]))
-        self.assertIn("Ainda não há duas dimensões com número", d["topo"][0]["pt"])
-        self.assertIn("O piso de governança não está sendo visto", " ".join(n["pt"] for n in view(d, "v3")["notas"]))
+        for l in view(d, "v2")["rows"]:
+            self.assertTrue(all(c["intensity"] is None for c in l["cells"]))
+        self.assertIn("Ainda não há duas dimensões com número", d["headlines"][0]["pt"])
+        self.assertIn("O piso de governança não está sendo visto", " ".join(n["pt"] for n in view(d, "v3")["notes"]))
 
 
 def cell(cut, group, item, month, rate, version="v1", item_type="dimension"):
-    return {"recorte": cut, "grupo": group, "item_tipo": item_type, "item": item, "mes_ref": month,
-            "versao_catalogo": version, "pessoas_elegiveis": "10-19", "pessoas_praticam": "5-9",
-            "taxa_pessoas": rate, "suprimida": rate is None,
-            "motivo_supressao": None if rate is not None else "protection"}
+    return {"group_type": cut, "group_code": group, "item_type": item_type, "item": item, "month": month,
+            "catalog_version": version, "eligible_people": "10-19", "practicing_people": "3-9",
+            "practice_rate": rate, "people_practice_rate": rate, "suppressed": rate is None,
+            "people_rate_suppressed": rate is None, "suppression_reason": None if rate is not None else "protection"}
 
 
 class Trend(unittest.TestCase):
@@ -245,15 +260,16 @@ class Trend(unittest.TestCase):
         now, before = cell("company", "company", "x", "m", 60), cell("company", "company", "x", "m", 45)
         self.assertEqual(dashboard.trend(now, before), "up")
         self.assertEqual(dashboard.trend(before, now), "down")
-        self.assertEqual(dashboard.trend(now, {**before, "taxa_pessoas": 55}), "stable")
+        self.assertEqual(dashboard.trend(now, {**before, "people_practice_rate": 55}), "stable")
+        self.assertEqual(dashboard.trend(now, {**before, "people_rate_suppressed": True}), "few_data")
         self.assertEqual(dashboard.trend(now, None), "few_data")
         self.assertEqual(dashboard.trend(now, cell("company", "company", "x", "m", None)), "few_data")
-        self.assertEqual(dashboard.trend(now, {**before, "versao_catalogo": "v0"}), "catalog_changed")
+        self.assertEqual(dashboard.trend(now, {**before, "catalog_version": "v0"}), "catalog_changed")
 
     def test_mixed_month_has_no_trend_not_even_with_another_mixed(self):
         # audit 0.12.2, people-7
         now, before = cell("company", "company", "x", "m", 60), cell("company", "company", "x", "m", 45)
-        mixed = {"versao_catalogo": aggregates.MIXED}
+        mixed = {"catalog_version": aggregates.MIXED}
         self.assertEqual(dashboard.trend({**now, **mixed}, {**before, **mixed}), "catalog_changed")
         self.assertEqual(dashboard.trend({**now, **mixed}, before), "catalog_changed")
         self.assertEqual(dashboard.trend(now, before), "up")
@@ -281,50 +297,13 @@ class Trend(unittest.TestCase):
 
     def test_v3_reads_the_month_3_months_before(self):
         agg = tables()
-        before = [{**l, "month": "2026-08-31", "practice_rate": max(0, l["practice_rate"] - 20)}
-                  for l in agg["company_behavior_practice"] if not l["suppressed"]]
+        before = [{**l, "month": "2026-08-31", "people_practice_rate": max(0, l["people_practice_rate"] - 20)}
+                  for l in agg["company_behavior_practice"] if not l["suppressed"] and not l["people_rate_suppressed"]]
+        self.assertTrue(before)
         tabs = {**agg, "company_behavior_practice": agg["company_behavior_practice"] + before}
         d = dashboard.build(tabs, CAT_MEASURED, {}, MONTH)
-        trends = {l["celulas"][4]["texto"]["pt"] for l in view(d, "v3")["linhas"]}
+        trends = {l["cells"][3]["text"]["pt"] for l in view(d, "v3")["rows"]}
         self.assertIn("subiu", trends)
-
-
-class TrainingFocus(unittest.TestCase):
-    """The delta of the focus and that of the comparison teams, computed in the code (V6)."""
-
-    def tabs(self, foci):
-        """The tables as the dashboard reads them, with the table column names (`cell` gives the dashboard's internal
-        names)."""
-        outward = {v: k for k, v in dashboard.DE_VOLTA.items()}
-        practice = [cell("team", "time-a", "verify", "2026-07-31", 40),
-                    cell("team", "time-a", "verify", "2026-10-31", 60),
-                    cell("team", "time-b", "verify", "2026-07-31", 30),
-                    cell("team", "time-b", "verify", "2026-10-31", 35),
-                    cell("team", "time-c", "verify", "2026-07-31", None),
-                    cell("team", "time-c", "verify", "2026-10-31", 50)]
-        rows = [{"focus_id": f["frente_id"], "team_id": t, "focus_type": "workshop", "target_type": f["alvo_tipo"],
-                 "target": f["alvo"], "starts_on": f["inicio"], "ends_on": f["fim"], "status": "done",
-                 "origin": None, "written_at": NOW} for f in foci for t in f["times"]]
-        return {"company_behavior_practice": [{outward.get(k, k): v for k, v in l.items()} for l in practice],
-                "company_training_focus": rows}
-
-    def test_delta_with_comparison(self):
-        f = {"frente_id": "oficina", "alvo_tipo": "dimension", "alvo": "verify", "times": ["time-a"],
-             "inicio": "2026-08-15", "fim": "2026-08-31"}
-        d = dashboard.build(self.tabs([f]), CAT, {}, MONTH)
-        l = view(d, "v6")["linhas"][0]
-        self.assertEqual([c["texto"]["pt"] for c in l["celulas"][5:]], ["+20 pontos", "+5 pontos"])
-        self.assertIn("Comparação, não prova", view(d, "v6")["notas"][0]["pt"])
-
-    def test_open_window_and_without_target(self):
-        open_ = {"frente_id": "trilha", "alvo_tipo": "dimension", "alvo": "verify", "times": ["time-a"],
-                 "inicio": "2026-11-01", "fim": "2026-11-20"}
-        no_target = {"frente_id": "acesso", "alvo_tipo": "none", "alvo": None, "times": ["time-b"],
-                     "inicio": "2026-08-15", "fim": "2026-08-31"}
-        d = dashboard.build(self.tabs([open_, no_target]), CAT, {}, MONTH)
-        by_id = {l["rotulo"]["pt"]: [c["texto"]["pt"] for c in l["celulas"]] for l in view(d, "v6")["linhas"]}
-        self.assertEqual(by_id["trilha"][5], "a janela de depois ainda não fechou")
-        self.assertEqual(by_id["acesso"][5:], ["—", "—"])
 
 
 class Write(unittest.TestCase):
@@ -335,47 +314,48 @@ class Write(unittest.TestCase):
         shutil.rmtree(self.folder, ignore_errors=True)
 
     def test_block_replaced_once_and_escaped(self):
-        d = dashboard.build(tables(), CAT_MEASURED, {"empresa": "</script><b>x</b>"}, MONTH)
-        destination = dashboard.write(d, self.folder / "painel.html")
+        d = dashboard.build(tables(), CAT_MEASURED, {"company": "</script><b>x</b>"}, MONTH)
+        destination = dashboard.write(d, self.folder / "dashboard.html")
         html = destination.read_bytes().decode("utf-8")
         self.assertNotIn(b"\r\n", destination.read_bytes())
         self.assertEqual(len(dashboard.BLOCK.findall(html)), 1)
         self.assertNotIn("</script><b>", html)
         body = dashboard.BLOCK.search(html).group(2)
         read = json.loads(body)
-        self.assertEqual(read["empresa"], "</script><b>x</b>")
-        self.assertEqual(read["mes_ref"], "2026-11-30")
+        self.assertEqual(read["company"], "</script><b>x</b>")
+        self.assertEqual(read["month_ref"], "2026-11-30")
 
     def test_template_with_two_blocks_fails(self):
-        template = self.folder / "modelo.html"
-        block = '<script type="application/json" id="bep-painel">{}</script>'
+        template = self.folder / "template.html"
+        block = '<script type="application/json" id="training-dashboard-data">{}</script>'
         template.write_bytes(("<html>" + block + block + "</html>").encode("utf-8"))
         with self.assertRaises(ValueError):
             dashboard.page({}, template)
 
     def test_refuses_inside_git(self):
         with self.assertRaises(ValueError):
-            dashboard.write({}, ROOT / "painel-teste.html")
-        self.assertFalse((ROOT / "painel-teste.html").exists())
+            dashboard.write({}, ROOT / "dashboard-test.html")
+        self.assertFalse((ROOT / "dashboard-test.html").exists())
 
 
 class ReviewFeedback(unittest.TestCase):
     """The 7a feedback on 3c: the V1 label and the cell hidden together with another."""
 
-    def test_v1_label_and_guided_as_a_ratio(self):
+    def test_v1_label_and_judged_coverage_as_a_ratio(self):
         d = dashboard.build(tables(), CAT_MEASURED, {}, MONTH)
-        v1 = next(v for v in d["vistas"] if v["id"] == "v1")
-        labels = [c["pt"] for c in v1["colunas"]]
+        v1 = next(v for v in d["views"] if v["id"] == "v1")
+        labels = [c["pt"] for c in v1["columns"]]
         self.assertIn("Conversas julgadas (das recebidas)", labels)
-        for l in v1["linhas"]:
-            text = l["celulas"][-1]["texto"]["pt"]
+        judged = labels.index("Conversas julgadas (das recebidas)")
+        for l in v1["rows"]:
+            text = l["cells"][judged]["text"]["pt"]
             self.assertTrue(text == "—" or text.endswith("%"), text)
 
     def test_protected_cell_does_not_say_how_many(self):
         """S1-d: every cell hidden for protection only says it is protected, without "fewer than 5"."""
-        c = dashboard._practice_cell({"motivo_supressao": "protection", "suprimida": True})
-        self.assertEqual(c["texto"], dashboard.PROTECTED)
-        self.assertNotIn("5", c["texto"]["pt"] + c["texto"]["en"])
+        c = dashboard._practice_cell({"suppression_reason": "protection", "suppressed": True})
+        self.assertEqual(c["text"], dashboard.PROTECTED)
+        self.assertNotIn("5", c["text"]["pt"] + c["text"]["en"])
         self.assertEqual(dashboard._people(None), dashboard.PROTECTED)
 
 
@@ -383,7 +363,7 @@ class MonthlyReport(unittest.TestCase):
     def test_sentences_gaps_and_footer(self):
         d = dashboard.build(tables(), CAT_MEASURED, {}, MONTH)
         md = dashboard.monthly_report(d)
-        for sentence in d["topo"]:
+        for sentence in d["headlines"]:
             self.assertIn(sentence["pt"], md)
         self.assertIn("## As duas maiores lacunas", md)
         # V-2 of 7a on 3c: the list does not become a ranking of teams

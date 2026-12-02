@@ -130,7 +130,7 @@ class Check(NoNetwork):
             "model_provider": with_(model__mode="api", model__provider=None,
                                     platform__model_key="TO_CONFIRM", job__files__model="TO_CONFIRM"),
             "mapping": with_(telemetry__adapter="generic"),
-            "min_group_size": with_(roster__min_group_size=3),
+            "min_group_size": with_(roster__min_group_size=2),
             "terms": with_(mask__forbidden_terms="sistema"),
             "individual_texts": with_(individual_texts="yes"),
             "pause_status": with_(job__pause_status="ligado"),
@@ -195,9 +195,9 @@ class Check(NoNetwork):
                    "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t",
                               "extras": {"x": token}},
                    "roles": {"person": ["u"], "ai": ["a"]}, "surface": {"fixed": "code"}}
-        (tmp / "mapa.json").write_bytes(json.dumps(mapping).encode("utf-8"))
+        (tmp / "map.json").write_bytes(json.dumps(mapping).encode("utf-8"))
         c = ready_config()
-        c["telemetry"].update(adapter="generic", mapping="mapa.json")
+        c["telemetry"].update(adapter="generic", mapping="map.json")
         f = tmp / "configuracao.json"
         f.write_bytes(json.dumps(c).encode("utf-8"))
         out = io.StringIO()
@@ -213,7 +213,7 @@ class Check(NoNetwork):
                    "fields": {"session": "sessao_id", "person": "usuario", "time": "instante", "role": "quem",
                               "text": "conteudo"},
                    "roles": {"person": ["humano"], "ai": ["assistente"]}, "surface": {"fixed": "code"}}
-        for m in (mapping, "mapa-da-telemetria.json"):
+        for m in (mapping, "telemetry-map.json"):
             with self.subTest(m=m):
                 c = ready_config()
                 c["telemetry"].update(adapter="generic", mapping=m)
@@ -235,17 +235,42 @@ class Check(NoNetwork):
         self.assertEqual(v.check_config(c), (
             [], ["job.files.model", "model.provider", "platform.model_key"]))
 
-    def test_minimum_group_is_the_job_s(self):
-        """The job suppresses only below `aggregates.K`. A larger minimum would be a promise it does not keep: until
-        the job reads the value, it is an error, like a smaller one."""
-        for k in (aggregates.K - 1, aggregates.K + 1, 10, True, "5"):
+    def test_minimum_group_may_be_raised_never_lowered(self):
+        """The job suppresses below the Installation's minimum (`--min-group-size`): `aggregates.K` or more. A smaller
+        one, or one out of format, is an error; a larger one goes to the job."""
+        for k in (aggregates.K - 1, 0, True, "5", 3.0):
             with self.subTest(k=k):
                 c = ready_config()
                 c["roster"]["min_group_size"] = k
                 errors, _ = v.check_config(c)
                 self.assertEqual(errors, [texts.text("configure.error.min_group_size", k=aggregates.K)])
+        for k in (aggregates.K, aggregates.K + 1, 10):
+            with self.subTest(k=k):
+                c = ready_config()
+                c["roster"]["min_group_size"] = k
+                self.assertEqual(v.check_config(c), ([], []))
+                out = v.for_job(c)
+                self.assertEqual(job._config(out["config"])["min_group_size"], k)
+                self.assertEqual(out["variables"]["min_group_size"], str(k))
         self.assertEqual(v.check_config(ready_config()), ([], []))
         self.assertFalse(hasattr(v, "avisos"))
+
+    def test_aggregate_window_is_optional_and_reaches_the_job(self):
+        c = ready_config()
+        c.pop("aggregate_window_days", None)
+        self.assertEqual(v.check_config(c), ([], []))
+        self.assertEqual(v.for_job(c)["config"]["aggregate_window_days"], aggregates.WINDOW_DAYS)
+        c["aggregate_window_days"] = 30
+        self.assertEqual(v.check_config(c), ([], []))
+        out = v.for_job(c)
+        self.assertEqual(job._config(out["config"])["aggregate_window_days"], 30)
+        self.assertEqual(out["parameters"][-2:], ["--aggregate-window-days", "30"])
+        for days in (0, -1, "90", True, 1.5, None):
+            with self.subTest(days=days):
+                c["aggregate_window_days"] = days
+                errors, _ = v.check_config(c)
+                self.assertEqual(errors, [texts.text("configure.error.aggregate_window_days",
+                                                     days=aggregates.WINDOW_DAYS)])
 
     def test_job_accepts_what_comes_out_of_the_configuration(self):
         for on in (True, False):
@@ -260,13 +285,15 @@ class Check(NoNetwork):
                 "--catalog", "catalogo_ficticio", "--schema", "pessoas", "--secret-store", "cofre-ficticio",
                 "--salt-key", "sal-pessoas", "--forbidden-terms", "/volume-ficticio/termos.json",
                 "--roster", "/volume-ficticio/cadastro.json", "--telemetry", "/volume-ficticio/telemetria.json",
-                "--local-list", "/volume-ficticio/lista.json", "--individual-texts", yes_no, "--language", "pt"])
+                "--local-list", "/volume-ficticio/lista.json", "--individual-texts", yes_no, "--language", "pt",
+                "--min-group-size", "3", "--aggregate-window-days", "90"])
             self.assertEqual(out["variables"], {
                 "catalog": "catalogo_ficticio", "schema": "pessoas", "secret_store": "cofre-ficticio",
                 "salt_key": "sal-pessoas", "forbidden_terms": "/volume-ficticio/termos.json",
                 "roster": "/volume-ficticio/cadastro.json", "telemetry": "/volume-ficticio/telemetria.json",
                 "local_list": "/volume-ficticio/lista.json", "model": "", "model_key": "",
-                "individual_texts": yes_no, "language": "pt", "pause_status": "PAUSED"})
+                "individual_texts": yes_no, "language": "pt", "min_group_size": "3",
+                "aggregate_window_days": "90", "pause_status": "PAUSED"})
             # the local list goes like the roster: only the path in the volume and where to copy from, never the content
             self.assertEqual(out["local_list_file"], {"path": "/volume-ficticio/lista.json",
                                                       "copy_from": "instalacao/local/proibidos.json"})

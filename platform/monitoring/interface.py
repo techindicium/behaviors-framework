@@ -1,12 +1,11 @@
 """Monitoring connection module (D55, front F3 of the new judge): the agnostic interface.
 
-A **Platform** piece, outside the plugin: it runs with no open session, with the company credential (an accepted
-exception to D42). It does not go into `bep/` nor into the package. It only reads; it writes nothing to disk nor to
-the tool.
+A **Platform** piece: it runs with no open session, with the company credential (an accepted exception to D42). It
+is not part of the embeddable package. It only reads; it writes nothing to disk nor to the tool.
 
 What it does: it receives the Claude session id, the time window and, if known, the surface; it asks the monitoring
 tool, through an adapter, for the telemetry records of that conversation; and it returns the conversation events in
-the F1 `conversation/1` format (`ferramentas/juiz_medidor/FORMATO.md`, branch `juiz-medidor`), the source level (N1 to
+the F1 `conversation/1` format (`meter/FORMAT.md`, branch `juiz-medidor`), the source level (N1 to
 N3, as there) and what was missing. It never invents an event: each event carries in `fonte.uuid` the `ref` of the
 record it came from.
 
@@ -108,11 +107,11 @@ def parse_time(value, where: str = "hora") -> datetime:
     does not parse `Z`."""
     if isinstance(value, datetime):
         if value.tzinfo is None:
-            raise ValueError(f"{where}: hora sem fuso")
+            raise ValueError(f"{where}: time without a time zone")
         return value.astimezone(timezone.utc)
     m = _ISO.fullmatch(str(value).strip()) if isinstance(value, str) else None
     if not m or not m.group(8):
-        raise ValueError(f"{where}: hora fora do formato ISO 8601 com fuso ({value!r})")
+        raise ValueError(f"{where}: time outside the ISO 8601 format with a time zone ({value!r})")
     year, month, day, hour, minute, second = (int(m.group(i)) for i in range(1, 7))
     micro = int((m.group(7) or "0")[:6].ljust(6, "0"))
     offset = m.group(8)
@@ -132,20 +131,20 @@ def iso_time(d: datetime) -> str:
 
 def check_record(r, i: int) -> None:
     """The contract between the adapter and the core. Outside it, fails loudly."""
-    where = f"registro {i}"
+    where = f"record {i}"
     if not isinstance(r, dict):
-        raise MalformedResponse(f"{where}: não é um objeto")
+        raise MalformedResponse(f"{where}: not an object")
     missing = [c for c in ("event", "at", "attributes", "ref") if c not in r]
     if missing:
-        raise MalformedResponse(f"{where}: falta {', '.join(missing)}")
+        raise MalformedResponse(f"{where}: missing {', '.join(missing)}")
     if not isinstance(r["event"], str) or not r["event"].strip():
-        raise MalformedResponse(f"{where}: evento sem nome")
+        raise MalformedResponse(f"{where}: event without a name")
     if not isinstance(r["attributes"], dict):
-        raise MalformedResponse(f"{where}: atributos não são um objeto")
+        raise MalformedResponse(f"{where}: attributes are not an object")
     if not isinstance(r["ref"], str) or not r["ref"]:
-        raise MalformedResponse(f"{where}: sem ref")
+        raise MalformedResponse(f"{where}: no ref")
     if r.get("session") is not None and not isinstance(r["session"], str):
-        raise MalformedResponse(f"{where}: sessão não é texto")
+        raise MalformedResponse(f"{where}: session is not text")
     if r.get("received_at") is not None:
         try:
             parse_time(r["received_at"], f"{where}: received_at")
@@ -153,7 +152,7 @@ def check_record(r, i: int) -> None:
             raise MalformedResponse(str(e)) from None
     seq = r.get("sequence")
     if seq is not None and (isinstance(seq, bool) or not isinstance(seq, int)):
-        raise MalformedResponse(f"{where}: sequência não é inteira")
+        raise MalformedResponse(f"{where}: sequence is not an integer")
     try:
         parse_time(r["at"], where)
     except ValueError as e:
@@ -168,26 +167,26 @@ def fetch_conversation(source: MonitoringSource, claude_session: str, start, end
     `cowork`).
 
     Output (dict, schema `monitoring-conversation/1`):
-      - `header`: line 1 of the F1 `conversation/1` (`ferramentas/juiz_medidor/FORMATO.md`), with the D53 key;
+      - `header`: line 1 of the F1 `conversation/1` (`meter/FORMAT.md`), with the D53 key;
       - `events`: the `conversation/1` events, in conversation order;
-      - `level`: None (nothing found), "N1", "N2" or "N3" (the same as `header.chave.nivel_fonte`);
-      - `missing`: the same `header.faltou`, `[{codigo, quantos, de, detalhe}]`, with the codes from the closed list
-        of the FORMATO (`no_content`, `no_subagents`, `missing_widget_answer`, `truncated_message`...); the level
-        comes only from them (`telemetry.level_from_missing`). Outside the FORMATO, only here: `nothing_in_window`,
+      - `level`: None (nothing found), "N1", "N2" or "N3" (the same as `header.key.source_level`);
+      - `missing`: the same `header.missing`, `[{code, count, of, detail}]`, with the codes from the closed list
+        of FORMAT.md (`no_content`, `no_subagents`, `missing_widget_answer`, `truncated_message`...); the level
+        comes only from them (`telemetry.level_from_missing`). Outside FORMAT.md, only here: `nothing_in_window`,
         with level None;
       - `requested_window` {start, end}, `adapter` and `records` {read, used, outside_window, ignored}.
     `to_jsonl` writes this as the `conversation/1` file.
     """
     if not isinstance(claude_session, str) or not VALID_SESSION.fullmatch(claude_session):
-        raise ValueError("id da sessão do Claude vazio ou fora do formato")
+        raise ValueError("session id empty or out of format")
     if surface is not None and surface not in SURFACES:
-        raise ValueError(f"superfície {surface!r} fora de {SURFACES}")
-    start_utc, end_utc = parse_time(start, "início da janela"), parse_time(end, "fim da janela")
+        raise ValueError(f"surface {surface!r} outside {SURFACES}")
+    start_utc, end_utc = parse_time(start, "window start"), parse_time(end, "window end")
     if end_utc <= start_utc:
-        raise ValueError("a janela termina antes de começar")
+        raise ValueError("the window ends before it starts")
     records = source.fetch_records(claude_session, start_utc, end_utc, surface)
     if not isinstance(records, list):
-        raise MalformedResponse("o adaptador não devolveu uma lista de registros")
+        raise MalformedResponse("the adapter did not return a list of records")
     for i, r in enumerate(records, 1):
         check_record(r, i)
     from . import telemetry
@@ -205,9 +204,9 @@ def to_jsonl(result: dict) -> bytes:
     requires both in the key, and an empty file would pass for a conversation with nothing to judge."""
     key = result["header"]["key"]
     if key.get("source_level") is None or not result["events"]:
-        raise ValueError("nada achado na janela, ou nenhum evento: conversa sem eventos não é conversation/1")
+        raise ValueError("nothing found in the window, or no event: a conversation without events is not conversation/1")
     if key.get("surface") not in SURFACES:
-        raise ValueError("superfície desconhecida: diga a superfície na busca")
+        raise ValueError("unknown surface: give the surface in the fetch")
     import json
     lines = [result["header"], *result["events"]]
     return b"".join(json.dumps(x, ensure_ascii=False).encode("utf-8") + b"\n" for x in lines)

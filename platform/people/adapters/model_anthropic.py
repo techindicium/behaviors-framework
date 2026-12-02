@@ -70,22 +70,22 @@ class Adapter:
         config = dict(config or {})
         self.model = config.get("model", DEFAULT_MODEL)
         if not isinstance(self.model, str) or not _MODEL.fullmatch(self.model):
-            raise ValueError("model: o identificador do modelo, só minúsculas, dígitos, ponto e hífen")
+            raise ValueError("model: the model identifier, only lowercase letters, digits, dot and hyphen")
         self.cache_ttl = config.get("cache_ttl", "5m")
         if self.cache_ttl not in ("5m", "1h"):
-            raise ValueError("cache_ttl: 5m ou 1h")
+            raise ValueError("cache_ttl: 5m or 1h")
         self.max_tokens = config.get("max_tokens", MAX_TOKENS)
         if isinstance(self.max_tokens, bool) or not isinstance(self.max_tokens, int) or not 1 <= self.max_tokens:
-            raise ValueError("max_tokens: um inteiro de 1 em diante")
+            raise ValueError("max_tokens: an integer from 1 on")
         self.fallbacks = config.get("fallbacks", "default")
         if self.fallbacks not in ("default", None):
-            raise ValueError("fallbacks: default ou nulo")
+            raise ValueError("fallbacks: default or null")
         self.structured_output = config.get("structured_output", True)
         if not isinstance(self.structured_output, bool):
-            raise ValueError("structured_output: verdadeiro ou falso")
+            raise ValueError("structured_output: true or false")
         self.effort = config.get("effort")
         if self.effort is not None and self.effort not in EFFORTS:
-            raise ValueError("effort: low, medium, high, xhigh, max ou nulo")
+            raise ValueError("effort: low, medium, high, xhigh, max or null")
         self._send_http = send_http or _send_urllib
 
     def body(self, system: str, prompt: str, schema: dict | None = None) -> dict:
@@ -116,16 +116,16 @@ class Adapter:
                                           json.dumps(self.body(system, prompt, schema),
                                                      ensure_ascii=False).encode("utf-8"))
         if status != 200:
-            raise ServiceError(f"o serviço respondeu HTTP {int(status)}")
+            raise ServiceError(f"the service answered HTTP {int(status)}")
         try:
             r = json.loads(raw.decode("utf-8"))
             stop = r.get("stop_reason")
             usage_raw = r["usage"]
             blocks = r["content"]
         except (ValueError, KeyError, TypeError, AttributeError):
-            raise ServiceError("a resposta do serviço está fora do formato") from None
+            raise ServiceError("the service response is out of format") from None
         if not isinstance(usage_raw, dict):
-            raise ServiceError("a resposta do serviço está fora do formato")
+            raise ServiceError("the service response is out of format")
         out = {"model": r.get("model") or self.model,
                "input_tokens": usage_raw.get("input_tokens"), "output_tokens": usage_raw.get("output_tokens"),
                "cache_read_tokens": usage_raw.get("cache_read_input_tokens")}
@@ -138,9 +138,9 @@ class Adapter:
             out["cache_write_tokens"] = usage_raw.get("cache_creation_input_tokens")
         # the refusal and the cut come after the usage: the service charged, and the usage goes along in the exception (phase 7 critique)
         if stop == "refusal":
-            raise ServiceError("o modelo recusou o pedido", out, "refused")
+            raise ServiceError("the model refused the request", out, "refused")
         if stop == "max_tokens":
-            raise ServiceError("a resposta foi cortada no limite de tokens", out, "truncated")
+            raise ServiceError("the response was cut at the token limit", out, "truncated")
         out["text"] = "".join(b.get("text", "") for b in blocks
                                if isinstance(b, dict) and b.get("type") == "text")
         return out

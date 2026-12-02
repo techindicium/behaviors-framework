@@ -66,9 +66,9 @@ class Configuration(NoNetwork):
         mapping = {"schema": "telemetry-mapping/1",
                    "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t"},
                    "roles": {"person": ["u"], "ai": ["a"]}}
-        (self.folder / "mapa.json").write_bytes(json.dumps(mapping).encode("utf-8"))
+        (self.folder / "map.json").write_bytes(json.dumps(mapping).encode("utf-8"))
         m = config.monitor({"adapter": "generic", "params": {"folder": str(self.folder)},
-                            "mapping": "mapa.json"}, base=self.folder)
+                            "mapping": "map.json"}, base=self.folder)
         self.assertEqual(m.name, "generico")
 
     def test_refusals(self):

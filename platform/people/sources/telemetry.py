@@ -48,26 +48,26 @@ class Adapter(Source):
         if not callable(getattr(monitor, "list_user_sessions", None)) \
                 or not _monitoring().lists_by_user(monitor) \
                 or not callable(getattr(monitor, "fetch_records", None)):
-            raise SourceRejected("o adaptador de monitoramento não lista as sessões por usuário: sem isso, a fonte "
-                                "entregaria a conversa de todos")
+            raise SourceRejected("the monitoring adapter does not list the sessions by user: without that, the source "
+                                "would deliver everyone's conversation")
         self._monitor = monitor
         self._sessions: dict[str, tuple] = {}
 
     def list_sessions(self, window, identities) -> list[dict]:
         """The sessions of the given identities, one call per identity. The `{start, end}` window is required."""
         if not isinstance(window, dict) or not window.get("start") or not window.get("end"):
-            raise SourceRejected("a fonte telemetria precisa da janela com início e fim")
+            raise SourceRejected("the telemetry source needs the window with start and end")
         mon = _monitoring()
-        start_dt, end_dt = (mon.parse_time(window["start"], "início da janela"),
-                            mon.parse_time(window["end"], "fim da janela"))
+        start_dt, end_dt = (mon.parse_time(window["start"], "window start"),
+                            mon.parse_time(window["end"], "window end"))
         out, seen = [], set()
         for identity in identities or []:
             sessions = self._monitor.list_user_sessions(identity, start_dt, end_dt)
             if not isinstance(sessions, list):
-                raise mon.MalformedResponse("a listagem de sessões não é uma lista")
+                raise mon.MalformedResponse("the session listing is not a list")
             for s in sessions:
                 if not isinstance(s, dict) or not isinstance(s.get("session"), str):
-                    raise mon.MalformedResponse("sessão listada fora do formato")
+                    raise mon.MalformedResponse("listed session out of format")
                 # F2 of 7a: the owner comes from the monitor, never from the requested identity. With no owner, the
                 # session comes out without identity (the core leaves it out and counts it) and cannot be fetched;
                 # with another owner, the filter failed
@@ -80,8 +80,8 @@ class Adapter(Source):
                                 "start": s.get("start"), "end": s.get("end")})
                     continue
                 if _key(owner) != _key(identity):
-                    raise SourceRejected("o monitor devolveu, na listagem de uma pessoa, uma sessão de outra: a "
-                                        "coleta para")
+                    raise SourceRejected("the monitor returned, in one person's listing, a session of another: the "
+                                        "collection stops")
                 # phase 7 review: a person with other identities (the e-mail and the account) has the same session in
                 # both listings; it comes out only once (the core also removes the duplicate, for every source)
                 if s["session"] in seen:
@@ -98,7 +98,7 @@ class Adapter(Source):
     def fetch_conversation(self, session: str) -> list[dict]:
         """The `conversation/1` of an already listed session: the header on line 1 and the events."""
         if session not in self._sessions:
-            raise SourceRejected("sessão não listada: liste as sessões das identidades do cadastro antes de buscar")
+            raise SourceRejected("session not listed: list the sessions of the roster identities before fetching")
         start_dt, end_dt, surface = self._sessions[session]
         r = _monitoring().fetch_conversation(self._monitor, session, start_dt, end_dt, surface)
         return [r["header"], *r["events"]]

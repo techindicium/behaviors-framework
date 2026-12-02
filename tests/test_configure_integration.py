@@ -122,7 +122,7 @@ class VerifyReal(NoNetwork):
         self.assertEqual(lines[0], texts.text("verify.title", mode=texts.text("verify.real_mode")))
         self.assertIn(texts.text("verify.probe", message=texts.text("telemetry.probe.ok", sessions=1)), lines)
         self.assertIn(texts.text("verify.sessions", listed=1, collected=1), lines)
-        self.assertEqual(lines[-2:], [texts.text("verify.min_group_size", people=1, k=5),
+        self.assertEqual(lines[-2:], [texts.text("verify.min_group_size", people=1, k=3),
                                       texts.text("verify.ok")])
         self.assert_absent(lines, A, B, "pessoa-c@", UTTERANCES[2])
 
@@ -140,19 +140,19 @@ class VerifyReal(NoNetwork):
         mapping = {"schema": "telemetry-mapping/1",
                    "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t"},
                    "roles": {"person": ["u"], "ai": ["a"]}}
-        (self.tmp / "mapa.json").write_bytes(json.dumps(mapping).encode("utf-8"))
+        (self.tmp / "map.json").write_bytes(json.dumps(mapping).encode("utf-8"))
         roles = ("u", "a", "u")
         write_jsonl(self.events / "eventos.jsonl", [
             {"s": "sessao-g-1", "p": A, "h": f"2026-11-20T10:0{n}:00Z", "r": roles[n], "t": UTTERANCES[n]}
             for n in range(3)])
         c = self.config()
         c["telemetry"] = {"adapter": "generic", "params": {"folder": str(self.events)},
-                          "mapping": "mapa.json"}
+                          "mapping": "map.json"}
         self.assertEqual(v.check_config(c)[0], [])
         # without the surface in the mapping, the conversation is not in the judge's format
         code, lines = self.verify(c)
         self.assertEqual((code, lines[-2]), (1, texts.text("verify.conversation_outside")))
-        (self.tmp / "mapa.json").write_bytes(json.dumps({**mapping, "surface": {"fixed": "code"}}).encode("utf-8"))
+        (self.tmp / "map.json").write_bytes(json.dumps({**mapping, "surface": {"fixed": "code"}}).encode("utf-8"))
         code, lines = self.verify(c)
         self.assertEqual(code, 0, lines)
         self.assert_absent(lines, A)
@@ -370,10 +370,10 @@ class ForJob(NoNetwork):
         mapping = {"schema": "telemetry-mapping/1",
                    "fields": {"session": "s", "person": "p", "time": "h", "role": "r", "text": "t"},
                    "roles": {"person": ["u"], "ai": ["a"]}}
-        (self.tmp / "mapa.json").write_bytes(json.dumps(mapping).encode("utf-8"))
+        (self.tmp / "map.json").write_bytes(json.dumps(mapping).encode("utf-8"))
         c = self.with_model()
         c["telemetry"] = {"adapter": "generic", "params": {"folder": "/volume-ficticio/eventos"},
-                          "mapping": "mapa.json"}
+                          "mapping": "map.json"}
         self.assertEqual(v.check_config(c), ([], []))
         s = v.for_job(c, self.tmp)
         self.assertEqual(s["telemetry_file"], {

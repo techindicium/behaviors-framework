@@ -45,7 +45,7 @@ class Columns(unittest.TestCase):
                  "excerpt", "finding", "citations", "content", "name"}
 
     def parts(self, table) -> set[str]:
-        """The parts of the column names, split by `_` (`bep_context` is not `text`)."""
+        """The parts of the column names, split by `_` (`source_type` is not `type`)."""
         return {p for c, _ in tp.TABLES[table][0] for p in c.split("_")}
 
     def test_judged_conversation_without_tokens_or_text(self):
@@ -148,7 +148,7 @@ class Rejected(unittest.TestCase):
                 self.assertEqual(len(keys), len(set(keys)), name)
 
     def test_unknown_message_becomes_other(self):
-        self.assertEqual(tp.reason_code("linha 3: algo novo " + RAW), "other")
+        self.assertEqual(tp.reason_code("line 3: something new " + RAW), "other")
 
 
 class Sqlite(unittest.TestCase):
@@ -184,7 +184,7 @@ class Sqlite(unittest.TestCase):
         data["person_behavior_observation"] = [o for o in data["person_behavior_observation"]
                                                if o["conversation_id"] != target]
         self.d.write("synthetic", "m2", NOW, data, [])
-        self.assertEqual([o for o in self.d.observations([data["person"][0]["person_id"]])
+        self.assertEqual([o for o in self.observations(data["person"][0]["person_id"])
                           if o["conversation_id"] == target], [])
 
     def rows_of(self, table, person) -> list:
@@ -194,21 +194,23 @@ class Sqlite(unittest.TestCase):
         finally:
             c.close()
 
-    def level(self, person):
-        self.d.write_level([{"person_id": person, "computed_on": "2026-10-01", "observed_level": 1,
-                             "sample_status": "complete", "conversations_in_window": 6, "rule_version": "1",
-                             "catalog_version": "x", "team_id_at_time": None, "loaded_at": NOW}])
+    def observations(self, person) -> list[dict]:
+        c = sqlite3.connect(str(self.path))
+        c.row_factory = sqlite3.Row
+        try:
+            return [dict(r) for r in c.execute("SELECT * FROM person_behavior_observation WHERE person_id = ?",
+                                               (person,))]
+        finally:
+            c.close()
 
     def test_the_source_replaces_what_it_brought_before(self):
-        """C1: the conversation that no longer comes in the input leaves the judged conversation, the observations and
-        the level; the person with no conversation at all leaves entirely. The other source is not touched."""
+        """C1: the conversation that no longer comes in the input leaves the judged conversation and the
+        observations; the person with no conversation at all leaves entirely. The other source is not touched."""
         data, _ = tp.load_rows(consolidated(), NOW, CAT, "input")
         other, _ = tp.load_rows(synthetic.generate(9, 2), NOW, CAT, "synthetic")
         self.d.write("synthetic", "s1", NOW, other, [])
         self.d.write("input", "m1", NOW, data, [])
         p1, p2 = data["person"][0]["person_id"], data["person"][1]["person_id"]
-        for p in (p1, p2):
-            self.level(p)
         gone = next(l["conversation_id"] for l in data["judged_conversation"] if l["person_id"] == p1
                     and any(o["conversation_id"] == l["conversation_id"] for o in data["person_behavior_observation"]))
         new, _ = tp.load_rows([l for l in consolidated() if l["conversation_id"] != gone and l["person_id"] != p2],
@@ -216,9 +218,8 @@ class Sqlite(unittest.TestCase):
         other_before = self.count()["judged_conversation"] - len(data["judged_conversation"])
         self.d.write("input", "m2", NOW, new, [])
         self.assertNotIn(gone, {r[0] for r in self.rows_of("judged_conversation", p1)})
-        self.assertEqual([o for o in self.d.observations([p1]) if o["conversation_id"] == gone], [])
-        self.assertEqual(self.rows_of("person_level", p1), [])  # the job recomputes it at `as_of`
-        for table in ("person", "judged_conversation", "person_behavior_observation", "person_level"):
+        self.assertEqual([o for o in self.observations(p1) if o["conversation_id"] == gone], [])
+        for table in ("person", "judged_conversation", "person_behavior_observation"):
             self.assertEqual(self.rows_of(table, p2), [], table)
         self.assertEqual(self.count()["judged_conversation"] - len(new["judged_conversation"]), other_before)
 
@@ -263,8 +264,7 @@ class Sqlite3b(unittest.TestCase):
     """3b: the `person` of section 6.1, the earlier version, the erase, the aggregates, idempotence, accesses and
     cost."""
 
-    setUp, tearDown, count, rows_of, level = Sqlite.setUp, Sqlite.tearDown, Sqlite.count, Sqlite.rows_of, \
-        Sqlite.level
+    setUp, tearDown, count, rows_of = Sqlite.setUp, Sqlite.tearDown, Sqlite.count, Sqlite.rows_of
 
     def test_the_roster_person_stays_without_a_conversation(self):
         data, _ = tp.load_rows(consolidated(), NOW, CAT, "input")
@@ -280,7 +280,7 @@ class Sqlite3b(unittest.TestCase):
             self.assertIsNone(l["observed_since"])
 
     def test_earlier_load_version_fails_without_deleting(self):
-        """The English names have no earlier version yet (`PREVIOUS_VERSIONS` empty): a fake one proves the rule."""
+        """A made-up earlier version of `person` proves the rule."""
         path = self.folder / "velho.db"
         old = ("person_id", "aceite_ref", "team_id", "origem", "loaded_at")
         c = sqlite3.connect(str(path))
@@ -298,6 +298,55 @@ class Sqlite3b(unittest.TestCase):
         finally:
             c.close()
 
+    def test_the_tables_of_the_previous_load_are_recognized(self):
+        """A storage the previous load wrote: `behavior_catalog` and `company_behavior_practice` with the earlier
+        columns are the load's own (recreate with the admin's OK), not another owner's; nothing is deleted."""
+        for name in ("behavior_catalog", "company_behavior_practice"):
+            with self.subTest(table=name):
+                path = self.folder / f"{name}.db"
+                c = sqlite3.connect(str(path))
+                with c:
+                    c.execute(f"CREATE TABLE {name} ({', '.join(tp.PREVIOUS_VERSIONS[name])})")
+                    c.execute(f"INSERT INTO {name} ({tp.PREVIOUS_VERSIONS[name][0]}) VALUES ('x')")
+                c.close()
+                with self.assertRaises(tp.DestinationError) as e:
+                    sqlite.Adapter({"file": path}).prepare()
+                self.assertIn("earlier load version", str(e.exception))
+                c = sqlite3.connect(str(path))
+                try:
+                    self.assertEqual(c.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0], 1)
+                finally:
+                    c.close()
+
+    def test_a_table_the_load_no_longer_has_must_be_dropped(self):
+        """`person_level` (with `person_id`), `company_level` and `company_training_focus` left the load: while one is
+        there, `prepare` fails without deleting it, so no person's row stays out of the erasure's reach. One with the
+        same name and other columns is another owner's, and is left alone."""
+        self.assertIn("person_id", tp.RETIRED["person_level"])
+        for name, columns in tp.RETIRED.items():
+            self.assertNotIn(name, tp.TABLES)
+            with self.subTest(table=name):
+                path = self.folder / f"retired-{name}.db"
+                c = sqlite3.connect(str(path))
+                with c:
+                    c.execute(f"CREATE TABLE {name} ({', '.join(columns)})")
+                c.close()
+                with self.assertRaises(tp.DestinationError) as e:
+                    sqlite.Adapter({"file": path}).prepare()
+                self.assertIn("no longer has it", str(e.exception))
+                c = sqlite3.connect(str(path))
+                try:
+                    self.assertEqual(c.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall(),
+                                     [(name,)])
+                finally:
+                    c.close()
+        other = self.folder / "other-owner.db"
+        c = sqlite3.connect(str(other))
+        with c:
+            c.execute("CREATE TABLE person_level (something TEXT)")
+        c.close()
+        sqlite.Adapter({"file": other}).prepare()
+
     def test_erase_removes_the_rows_of_earlier_runs(self):
         """The 7a request: the person has rows from two old runs (two marks) and asks to be erased."""
         data, _ = tp.load_rows(consolidated(), NOW, CAT, "manual")
@@ -305,7 +354,6 @@ class Sqlite3b(unittest.TestCase):
         first = {t: [l for l in data[t] if l["person_id"] == p] for t in data}
         self.d.write("manual", "r1", NOW, first, [], replace=False)
         self.d.write("manual", "r2", "2026-11-19T12:00:00Z", data, [], replace=False)
-        self.level(p)
         other = data["person"][1]["person_id"]
         access = {"access_id": "d" * 32, "person_id": p, "reader_role": "enablement", "reader_ref": "leitor-1",
                   "reason": tp.QUERY_REASON, "request_ref": "pedido-1", "tables_read": "person",
@@ -330,7 +378,7 @@ class Sqlite3b(unittest.TestCase):
         self.assertFalse(self.d.keeps_history)
         # phase 7: the derived tables (discovery and the aggregates with a month) enter the log
         self.assertEqual(log, [("a" * 32, "2026-11-20", "2026-11-21T06:00:00Z",
-                                "person,judged_conversation,person_behavior_observation,person_level,"
+                                "person,judged_conversation,person_behavior_observation,"
                                 "individual_access_log," + ",".join(tp.PERSON_DERIVED),
                                 "2026-11-21T06:00:00Z",
                                 "2026-11-21T06:00:00Z", "2026-11-21T06:00:00Z")])
@@ -357,7 +405,6 @@ class Sqlite3b(unittest.TestCase):
         ind = self.d.individual_tables()
         self.assertEqual({t: len(v) for t, v in ind.items()},
                          {t: len(data[t]) for t in ("person", "judged_conversation", "person_behavior_observation")})
-        self.assertTrue(all(isinstance(o["guided"], bool) for o in ind["person_behavior_observation"]))
         c0 = data["judged_conversation"][0]
         self.assertEqual(self.d.judged([c0["conversation_id"], "nao-existe"]),
                          {c0["conversation_id"]: (c0["judge_version"], c0["catalog_version"])})
@@ -461,7 +508,7 @@ class Platform(unittest.TestCase):
         self.assertIn("MERGE INTO `cat_teste`.`sch_teste`.`person_behavior_observation`", text)
         self.assertEqual(len(self.ex.temp_views["people_load_person_behavior_observation"]), len(data["person_behavior_observation"]))
 
-    def with_old(self, old, with_conversation=(), in_level=(), in_person=()):
+    def with_old(self, old, with_conversation=(), in_person=()):
         """An executor that answers the C1 reads: the source's old conversations and the people of each table
         (`in_person` are those from the phase 1 sources; the roster one never leaves for lack of a conversation)."""
         class Answers(Recorder):
@@ -474,8 +521,7 @@ class Platform(unittest.TestCase):
                     return [(p,) for p in in_person]
                 if text.startswith("SELECT DISTINCT person_id FROM"):
                     target = text.split("`")[-2]
-                    return [(p,) for p in {"judged_conversation": with_conversation, "person_level": in_level,
-                                           "person": in_person}[target]]
+                    return [(p,) for p in {"judged_conversation": with_conversation, "person": in_person}[target]]
                 return []
         self.ex = Answers()
         self.d = databricks.Adapter({"catalog": "cat_teste", "schema": "sch_teste"}, self.ex)
@@ -485,16 +531,13 @@ class Platform(unittest.TestCase):
         data, _ = tp.load_rows(consolidated(), NOW, CAT, "synthetic")
         new = data["judged_conversation"][0]
         self.with_old([("c-velha", "p-velha"), (new["conversation_id"], new["person_id"])],
-                      with_conversation=[new["person_id"]], in_level=["p-velha", new["person_id"]],
-                      in_person=["p-velha"])
+                      with_conversation=[new["person_id"]], in_person=["p-velha"])
         self.d.write("synthetic", "m1", NOW, data, [])
         texts = [t for t, _ in self.ex.sql_done]
         self.assertFalse(any(t.startswith("DELETE") and "SELECT" in t for t in texts))
         erase = [t.split(" AS t")[0].split("`")[-2] for t in texts if t.endswith("WHEN MATCHED THEN DELETE")]
-        # the level of whoever loses a conversation, the old observations, those of the arriving ones, and whoever was
-        # left without a conversation
-        self.assertEqual(erase, ["person_level", "person_behavior_observation", "person_behavior_observation",
-                                 "person_level", "person"])
+        # the old observations, those of the arriving ones, and whoever was left without a conversation
+        self.assertEqual(erase, ["person_behavior_observation", "person_behavior_observation", "person"])
         self.assertEqual(self.ex.temp_views["people_erase_person"], [{"person_id": "p-velha"}])
         i = texts.index("DELETE FROM `cat_teste`.`sch_teste`.`judged_conversation` WHERE load_source = :source")
         self.assertEqual(self.ex.sql_done[i][1], {"source": "synthetic"})
@@ -530,7 +573,7 @@ class Platform(unittest.TestCase):
         self.assertTrue(self.d.keeps_history)
         self.assertEqual(self.ex.temp_views["people_load_deletion_log"],
                          [{"request_id": "f" * 32, "requested_on": "2026-11-20", "executed_at": NOW,
-                           "affected_tables": "person,judged_conversation,person_level,"
+                           "affected_tables": "person,judged_conversation,"
                                               "new_behavior_observation,individual_access_log,"
                                               + ",".join(tp.PERSON_DERIVED),
                            "rows_deleted_at": None,
@@ -553,7 +596,7 @@ class Platform(unittest.TestCase):
         # property; phase 7: also the derived ones, which have no `person_id` and counted the person
         vacuum = [t for t in texts if t.startswith("VACUUM")]
         self.assertEqual(vacuum, [f"VACUUM `cat_teste`.`sch_teste`.`{t}`" for t in sorted(
-            ["person", "judged_conversation", "person_level", "new_behavior_observation",
+            ["person", "judged_conversation", "new_behavior_observation",
              "individual_access_log", *tp.PERSON_DERIVED])])
         self.assertFalse(any(t.startswith("DELETE") and any(f"`{d}`" in t for d in tp.PERSON_DERIVED)
                              for t in texts))  # nothing is deleted in them: the count changes at the next publication
@@ -565,19 +608,18 @@ class Platform(unittest.TestCase):
         """B2-b.1: only in tables with `delta.enableDeletionVectors = true`, read from the property."""
         self.found({"person": {databricks.PROP_VECTORS: "true"},
                     "judged_conversation": {databricks.PROP_VECTORS: "TRUE", "delta.enableRowTracking": "true"},
-                    "person_level": {databricks.PROP_VECTORS: "false"}})
+                    "new_behavior_observation": {databricks.PROP_VECTORS: "false"}})
         self.d.erase_people([{"person_id": "e" * 64, "request_id": "f" * 32, "requested_on": "2026-11-20"}], NOW)
         texts = [t for t, _ in self.ex.sql_done]
         cleanup = [t for t in texts if t.startswith(("REORG", "VACUUM"))]
         n = "`cat_teste`.`sch_teste`"
         self.assertEqual(cleanup, [f"VACUUM {n}.`company_behavior_practice`", f"VACUUM {n}.`company_coverage`",
-                                   f"VACUUM {n}.`company_level`", f"VACUUM {n}.`individual_access_log`",
+                                   f"VACUUM {n}.`individual_access_log`",
                                    f"REORG TABLE {n}.`judged_conversation` APPLY (PURGE)",
                                    f"VACUUM {n}.`judged_conversation`", f"VACUUM {n}.`new_behavior`",
                                    f"VACUUM {n}.`new_behavior_observation`",
                                    f"VACUUM {n}.`new_behavior_variation`",
-                                   f"REORG TABLE {n}.`person` APPLY (PURGE)", f"VACUUM {n}.`person`",
-                                   f"VACUUM {n}.`person_level`"])
+                                   f"REORG TABLE {n}.`person` APPLY (PURGE)", f"VACUUM {n}.`person`"])
         self.assertFalse(any("SET TBLPROPERTIES" in t or "ALTER TABLE" in t for t in texts))
 
     def test_the_table_s_larger_retention_holds(self):
@@ -705,7 +747,7 @@ class Platform(unittest.TestCase):
         self.assertEqual(self.ex.sql_done, [])
 
     def test_person_with_the_old_columns_and_earlier_version(self):
-        """The English names have no earlier version yet: a fake one proves the rule."""
+        """A made-up earlier version of `person` proves the rule."""
         old = ("person_id", "aceite_ref", "team_id", "origem", "loaded_at")
 
         class Old(Recorder):
@@ -722,9 +764,23 @@ class Platform(unittest.TestCase):
         self.assertIn("earlier load version", str(e.exception))
         self.assertFalse(any(t.startswith(("CREATE", "DROP", "DELETE")) for t, _ in self.ex.sql_done))
 
+    def test_a_retired_table_fails_before_any_write(self):
+        class Retired(Recorder):
+            def sql(self, text, params=None):
+                super().sql(text, params)
+                if "information_schema.columns" in text and params["table"] == "person_level":
+                    return [(c,) for c in tp.RETIRED["person_level"]]
+                return []
+        self.ex = Retired()
+        self.d = databricks.Adapter({"catalog": "cat_teste", "schema": "sch_teste"}, self.ex)
+        with self.assertRaises(tp.DestinationError) as e:
+            self.d.prepare()
+        self.assertIn("no longer has it", str(e.exception))
+        self.assertFalse(any(t.startswith(("CREATE", "DROP", "DELETE")) for t, _ in self.ex.sql_done))
+
     def test_empty_input_still_replaces(self):
         """C1: the input without any valid conversation removes everything the source brought."""
-        self.with_old([("c-velha", "p-velha")], in_level=["p-velha"], in_person=["p-velha"])
+        self.with_old([("c-velha", "p-velha")], in_person=["p-velha"])
         self.d.write("input", "m1", NOW, {"person": [], "judged_conversation": [], "person_behavior_observation": []}, [])
         self.assertIn("DELETE FROM `cat_teste`.`sch_teste`.`judged_conversation` WHERE load_source = :source",
                       [t for t, _ in self.ex.sql_done])
@@ -856,17 +912,17 @@ class Semantics(unittest.TestCase):
 
     def test_requires_description_grain_key_relations_and_columns(self):
         cases = {
-            "falta description": lambda p: p["person"]["description"].update(pt=""),
-            "falta grain": lambda p: p["person"]["grain"].update(pt=""),
-            "a chave": lambda p: p["person"].update(key=["coluna_que_nao_existe"]),
-            "não existe na fase": lambda p: p["person_behavior_observation"]["relations"].append(
+            "missing description": lambda p: p["person"]["description"].update(pt=""),
+            "missing grain": lambda p: p["person"]["grain"].update(pt=""),
+            "the key": lambda p: p["person"].update(key=["column_that_does_not_exist"]),
+            "does not exist in the phase": lambda p: p["person_behavior_observation"]["relations"].append(
                 {"columns": ["person_id"], "object": "time", "object_columns": ["team_id"], "cardinality": "N:1"}),
-            "falta descrição, formato": lambda p: p["judged_conversation"]["columns"]["day"].pop("derived_from"),
-            "as colunas não são": lambda p: p["judged_conversation"]["columns"].pop("day"),
-            "tabela sem semântica": lambda p: p.pop("person_level"),
-            "não cita a chave de behavior_catalog": lambda p: p["person_behavior_observation"]["relations"][2].pop(
+            "missing the description, the format": lambda p: p["judged_conversation"]["columns"]["day"].pop("derived_from"),
+            "the columns are not": lambda p: p["judged_conversation"]["columns"].pop("day"),
+            "table without semantics": lambda p: p.pop("person"),
+            "does not cite the key of behavior_catalog": lambda p: p["person_behavior_observation"]["relations"][2].pop(
                 "descriptive_only"),
-            "descriptive_only da relação": lambda p: p["person_behavior_observation"]["relations"][2].update(descriptive_only="sim"),
+            "descriptive_only of the relation": lambda p: p["person_behavior_observation"]["relations"][2].update(descriptive_only="yes"),
         }
         for excerpt, tamper in cases.items():
             with self.subTest(excerpt):

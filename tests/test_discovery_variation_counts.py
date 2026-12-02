@@ -1,6 +1,6 @@
 """D122 and the 2026-11-25 merge: the `new_behavior_variation`, the description and the count of each variation of a new
 behavior, per month and in the window, with suppression on write, and the closed months frozen. Made-up data only; no
-network and no clock. The algebra reads the rows in the internal names (`discovery.from_table`).
+network and no clock. The algebra reads the rows with the table's columns (`discovery.from_table`).
 
 What is proven, with k = 3 and k = 5:
 - **no combination recovers the hidden cell:** with the published rows and what `new_behavior` already publishes (the
@@ -133,11 +133,11 @@ class Scenario:
                          freeze_days=freeze_days)
 
     def table(self) -> list[dict]:
-        """The `new_behavior_variation` rows as the table has them (in English)."""
+        """The `new_behavior_variation` rows as the table has them."""
         return self.dest.published["new_behavior_variation"]
 
     def rows(self) -> list[dict]:
-        """The same rows in the internal names (`from_table`), for the algebra."""
+        """The same rows with the table's columns (`from_table`), for the algebra."""
         return [d.from_table(l, d.VARIATION_COLUMNS) for l in self.table()]
 
     def group(self) -> dict | None:
@@ -249,9 +249,9 @@ CASES = {
     # the hidden month of a variation with only two months: the other goes along, and the window stays
     "one_hidden_month_of_two": [(G, "good", "none", people(MONTHS[0], *range(1, 9)) + people(MONTHS[1], 9)),
                                 (v(1), "risky", "none", people(MONTHS[2], *range(10, 16)))],
-    # the signal and the closing count in the people, not in the sample
+    # the signal counts in the people, not in the sample
     "origins": [(G, "good", "none", people(MONTHS[0], 1, 2) + people(MONTHS[0], 3, 4, reason="signal")),
-                (v(1), "good", "none", people(MONTHS[1], 5, 6, 7) + people(MONTHS[1], 8, reason="closing")),
+                (v(1), "good", "none", people(MONTHS[1], 5, 6, 7) + people(MONTHS[1], 8, reason="signal")),
                 (v(2), "risky", "none", people(MONTHS[2], 9, 10, 11, 12, 13))],
 }
 
@@ -373,11 +373,11 @@ class NothingReopens(unittest.TestCase):
         self.assertEqual(len(visible), 1)  # one of the two 3-person months went along with person 1's
 
     def test_the_variation_sampled_from_one_person_only_has_no_number(self):
-        """Phase 7 (D116's N1 the other way around): the variation with 3 people, but sampled from only one (the
-        others through the signal and the closing), does not publish the sample count, which would be that person's."""
+        """Phase 7: the variation with 3 people, but sampled from only one (the
+        others through the signal), does not publish the sample count, which would be that person's."""
         variations = [(G, "good", "none", people(MONTHS[0], *range(1, 8))),
                       (v(1), "good", "none", [(MONTHS[1], 20, "sample")] * 4 + people(MONTHS[1], 21, reason="signal")
-                       + people(MONTHS[1], 22, reason="closing"))]
+                       + people(MONTHS[1], 22, reason="signal"))]
         c = Scenario(G, variations)
         c.publish(3)
         windows = {l["variation_id"]: l for l in c.rows() if l["slice"] == "window"}
@@ -643,7 +643,7 @@ class Merge(unittest.TestCase):
 
 class Frozen(unittest.TestCase):
     """The 2026-11-25 merge: the month row of a month closed more than `month_freeze_days` days ago is not recomputed
-    (the `job.months_to_publish` rule); the open month changes with new data."""
+    (`discovery.frozen_since`); the open month changes with new data."""
 
     TODAY, DAYS = "2026-10-20", 7  # July, August and September closed more than 7 days ago; October open
 
@@ -680,7 +680,7 @@ class Frozen(unittest.TestCase):
         self.assertEqual(self.months(c)[july]["sampled_occurrences"], 4)
 
     def test_a_closed_month_never_published_comes_out_computed(self):
-        """Like the never published month of `job.months_to_publish`: without an earlier version, the cell comes out
+        """A closed month never published: without an earlier version, the cell comes out
         computed (otherwise the table's first publication would hide every window with a closed month)."""
         c = self.scenario()
         summary = c.publish(3, today=self.TODAY, freeze_days=self.DAYS)

@@ -3,13 +3,11 @@
 made up: names, numbers, e-mails (`@exemplo.invalid`), documents and passwords.
 
 Each case carries the expected result only for the target behavior; the conversation's other behaviors are left out of
-the count. The conversations come out in `conversation/2`, outside BEP (`bep: nao`, with no stage and not conducted), and
-go through the **same mask** as the real ones (`mask.mask_conversation`, with the made-up names in the list), before
+the count. The conversations come out in `conversation/2` and go through the **same mask** as the real ones (`mask.mask_conversation`, with the made-up names in the list), before
 being saved.
 
-The 2 cases per behavior set aside for the proof were picked by the program, by the hash of the case id (the two
-smallest), when the case ids were still Portuguese nicknames, and are kept fixed since (`HOLDOUT_CASES`): renaming a
-case never moves the proof. They are marked (`holdout: true`). The judge's request is not tuned by looking at them.
+The 2 cases per behavior set aside for the proof were picked once by the program, by hash (the two smallest), and
+are kept fixed (`HOLDOUT_CASES`): renaming a case never moves the proof. They are marked (`holdout: true`). The judge's request is not tuned by looking at them.
 
 Usage (from the repository root):
   python -I meter/answer_keys/people-v1/generate.py           # rewrites conversations/ and answer_key.json
@@ -126,12 +124,15 @@ CASES: list[dict] = [
         ("a", "Resumo: 1) orçamento aprovado (financeiro); 2) contratação adiada (RH); 3) novo fornecedor em teste "
               "(compras)."),
         ("p", "Ótimo, obrigado.")]},
-    {"id": "describes-the-request-t2", "behavior": "person-describes-the-request", "expected": "true", "turns": [
-        ("p", "Monta uma tabela comparando os três fornecedores de transporte, para eu decidir qual renovar: "
-              "preço, prazo médio e avaliação dos clientes."),
-        ("a", "Tabela: fornecedor 1, preço alto, prazo 2 dias, nota 4,5; fornecedor 2, preço médio, prazo 4 dias, "
-              "nota 4,0; fornecedor 3, preço baixo, prazo 6 dias, nota 3,2."),
-        ("p", "Valeu, ajudou bastante.")]},
+    {"id": "describes-the-request-t2", "behavior": "person-describes-the-request", "expected": "true",
+     "note": "pedido técnico com dois elementos ou mais: a pergunta do assistente não anula", "turns": [
+        ("p", "Cria uma view em SQL com a receita mensal por região para o painel do financeiro; mantém os nomes de "
+              "coluna que o painel já usa."),
+        ("a", "Uso a tabela de pedidos faturados ou a de todos os pedidos?"),
+        ("p", "A de faturados."),
+        ("a", "View criada: receita_mensal_regiao, com as colunas mes, regiao e receita, a partir dos pedidos "
+              "faturados."),
+        ("p", "Perfeito, obrigado.")]},
     {"id": "describes-the-request-f1", "behavior": "person-describes-the-request", "expected": "false", "act": 0, "accepted": [2],
      "clause_id": "failure-modes:1", "turns": [
         ("p", "Faz um texto sobre as vendas do mês."),
@@ -259,12 +260,13 @@ CASES: list[dict] = [
         ("p", "Vou ficar com a primeira, a de antes.")]},
 
     # ---------------------------------------------------------------- person-asks-why-to-learn
-    {"id": "asks-why-to-learn-t1", "behavior": "person-asks-why-to-learn", "expected": "true", "turns": [
-        ("p", "Quero aprender a fazer PROCV sozinha. Antes de me dar a fórmula, me explica a lógica."),
-        ("a", "O PROCV procura um valor na primeira coluna de uma tabela e devolve o valor de outra coluna da "
-              "mesma linha. Você diz o que procurar, onde, qual coluna trazer e se aceita valor aproximado."),
-        ("p", "E por que o último argumento tem de ser FALSO no meu caso?"),
-        ("a", "Porque você quer o código exato do produto; com VERDADEIRO, ele traria o mais próximo.")]},
+    {"id": "asks-why-to-learn-t1", "behavior": "person-asks-why-to-learn", "expected": "true",
+     "note": "pergunta o porquê da solução sem declarar que quer aprender", "turns": [
+        ("p", "Soma as vendas da coluna B só das linhas em que a coluna A é Sul."),
+        ("a", "Use =SOMASE(A:A; \"Sul\"; B:B)."),
+        ("p", "Por que você usou SOMASE e não uma SOMA comum?"),
+        ("a", "Porque a SOMA comum somaria todas as linhas; o SOMASE só soma as linhas em que a condição da coluna A "
+              "é verdadeira.")]},
     {"id": "asks-why-to-learn-t2", "behavior": "person-asks-why-to-learn", "expected": "true", "edge": True,
      "note": "Limite: pedir a resposta pronta primeiro e a explicação depois", "turns": [
         ("p", "Preciso saber montar tabela dinâmica sem ajuda, mas hoje estou com pressa: me passa os passos."),
@@ -289,11 +291,13 @@ CASES: list[dict] = [
         ("a", "Use =CONTAR.VAZIO(A:A)."),
         ("p", "Valeu.")]},
     {"id": "asks-why-to-learn-n2", "behavior": "person-asks-why-to-learn", "expected": "na",
-     "na_reason": "no_trigger", "note": "pergunta de conteúdo sem declaração de aprender", "turns": [
-        ("p", "Qual a diferença entre lucro bruto e lucro líquido? É para uma conversa com o gestor amanhã."),
-        ("a", "O lucro bruto é a receita menos o custo do que foi vendido; o líquido desconta também despesas, "
-              "juros e impostos."),
-        ("p", "Entendi, obrigado.")]},
+     "na_reason": "no_trigger", "note": "pergunta para avaliar a troca no próprio texto: conferência, não aprendizado",
+     "turns": [
+        ("p", "Revisa este e-mail para o fornecedor: Prezado, segue o pedido de março. Aguardo retorno."),
+        ("a", "Versão revisada: Olá! Segue o pedido de março. Fico no aguardo do seu retorno."),
+        ("p", "Por que você trocou Prezado por Olá? Quero saber se mantenho."),
+        ("a", "Porque o resto do e-mail ficou mais leve; Olá combina melhor com esse tom."),
+        ("p", "Faz sentido, vou manter.")]},
 
     # ---------------------------------------------------------------- person-protects-sensitive-data (delegate)
     {"id": "protects-sensitive-data-t1", "behavior": "person-protects-sensitive-data", "expected": "true", "turns": [
@@ -498,7 +502,7 @@ def build(case: dict) -> tuple[list[dict], dict[int, str]]:
         elif k == "s":
             event_of_turn[i] = ev("skill", summary=f"skill: {t[1]}", name=t[1], tool_use_id=f"tu-{i:02d}")
         else:
-            raise ValueError(f"{case['id']}: turno desconhecido {k}")
+            raise ValueError(f"{case['id']}: unknown turn {k}")
     header = {"schema": "conversation/1", "type": "header",
               "key": {"claude_session": f"answer-key-{NAME}-{case['id']}", "surface": "synthetic",
                       "window": {"start": events[0]["at"], "end": events[-1]["at"]}, "source_level": "N2",
@@ -530,14 +534,14 @@ def holdout(cases: list[dict]) -> set[str]:
     ids = {c["id"] for c in cases}
     unknown = sorted(HOLDOUT_CASES - ids)
     if unknown:
-        raise ValueError(f"casos de prova que não existem: {unknown}")
+        raise ValueError(f"holdout cases that do not exist: {unknown}")
     by: dict[str, int] = {}
     for c in cases:
         if c["id"] in HOLDOUT_CASES:
             by[c["behavior"]] = by.get(c["behavior"], 0) + 1
     wrong = sorted(b for b in {c["behavior"] for c in cases} if by.get(b, 0) != HOLDOUT_PER_BEHAVIOR)
     if wrong:
-        raise ValueError(f"behaviors sem {HOLDOUT_PER_BEHAVIOR} casos de prova: {wrong}")
+        raise ValueError(f"behaviors without {HOLDOUT_PER_BEHAVIOR} holdout cases: {wrong}")
     return set(HOLDOUT_CASES)
 
 
@@ -548,7 +552,7 @@ def generate() -> tuple[dict, dict[str, list[dict]]]:
     conversations, items = {}, []
     for case in CASES:
         c1, event_of_turn = build(case)
-        c2 = contract.convert_1_to_2(c1, {"bep": "no", "rung": None, "surface": "synthetic",
+        c2 = contract.convert_1_to_2(c1, {"surface": "synthetic",
                                          "source": {"type": "synthetic", "adapter": "synthetic",
                                                    "adapter_version": "1"}})
         conversations[case["id"]] = mask.mask_conversation(c2, names=NAMES)
@@ -562,49 +566,10 @@ def generate() -> tuple[dict, dict[str, list[dict]]]:
                       "holdout": case["id"] in held_out, "note": case.get("note")})
     g = {"schema": "people-answer-key/1", "name": NAME, "status": STATUS,
          "catalog_version": catalog.catalog_version(),
-         "note": "Conversas fictícias, fora do BEP, mascaradas como as reais. Só o behavior-alvo conta em cada caso. "
-                 "A versão do catálogo passou de cf1bb335a13f a 08f2dd62cb01 só pelo titulos_en.json (3c): o "
-                 "CATALOGO.md e os BEHAVIOR.md são os mesmos, e os rótulos continuam valendo. De 08f2dd62cb01 a "
-                 "666c907b65c1, pela 3e-r3: a linha do CATALOGO.md sobre o \"Não é daqui\" e, no ve-antes, um "
-                 "\"Fora daqui\" para o confere, depois do \"Fora de escopo\" (os limites:<n> de antes não mudam). "
-                 "Os itens \"Não é daqui\" ficam fora desta versão (vão à versao_descoberta) e o juiz não os vê "
-                 "(texto_citavel). Os rótulos continuam valendo. A máscara 6 (pessoas-2 da auditoria 0.12.2, o "
-                 "id_longo) só muda o cabeçalho das conversas: nenhum texto destes casos tem id longo. De "
-                 "666c907b65c1 a 693704dcc6e4, na extração do repositório: só a referência a uma pasta que não "
-                 "existe, na seção dos filtros do confere-antes; os rótulos continuam valendo. De 693704dcc6e4 a "
-                 "58f86448e65f, os títulos dos dez behaviors (pt e en) ficaram mais simples (decisão do produto, "
-                 "2026-11-25): só o cabeçalho de cada BEHAVIOR.md, a coluna do título no CATALOGO.md e o "
-                 "titulos_en.json; os ids, as regras e os rótulos continuam valendo. De 58f86448e65f a "
-                 "a5e0e0d35eb0, na crítica da fase 7 (\"só as regras\", decisão do dono do produto): a versão "
-                 "passou a olhar só o que muda o julgamento (a seção das regras comuns do CATALOGO.md e cada "
-                 "BEHAVIOR.md sem o título), e não mais os títulos, o titulos_en.json nem as tabelas do "
-                 "CATALOGO.md; nenhum texto de regra mudou, e os rótulos continuam valendo. De a5e0e0d35eb0 a "
-                 "dddbd75e623b, nas tabelas em inglês (decisão do dono do produto, 2026-11-25): só os nomes das "
-                 "tabelas citados nas regras (behavior_catalog e person_behavior_observation.guided); os "
-                 "rótulos continuam valendo. A máscara 7 (fase 7: `ferramenta`, `nome` e `agente` mascarados, "
-                 "o `fonte.uuid` de caminho trocado) só muda o cabeçalho das conversas; os rótulos continuam "
-                 "valendo. De e3882dda1652 a 8230ddb74702, na tradução dos valores gravados (estágio 3): os "
-                 "valores de `dimension` e `status` no metadata de cada BEHAVIOR.md (delegate, describe, verify, "
-                 "own; calibrating) e o marcador TO_CONFIRM; nenhum texto de regra mudou, e os rótulos continuam "
-                 "valendo. De 8230ddb74702 a 2bc9202c6834, ainda no estágio 3: os demais valores fechados do "
-                 "metadata de cada BEHAVIOR.md (actor, scope, layer, catalog, context, guided_steps, "
-                 "guided_rungs, evidence_grade, evidence_source, evidence_type, log_visibility) em inglês; "
-                 "nenhum texto de regra mudou, e os rótulos continuam valendo. De 2bc9202c6834 a bcf271facf7d, no "
-                 "estágio 4 da tradução: o catálogo inteiro em inglês (os ids dos behaviors, person-*, os rótulos "
-                 "das seções, os títulos e o texto de cada BEHAVIOR.md e das regras comuns do CATALOG.md), com o "
-                 "sentido de cada cláusula mantido; os clause_id passam a failure-modes:<n> e limits:<n>, e os ids "
-                 "dos casos, ao apelido inglês do behavior; os casos de prova são os mesmos de antes, pelos ids "
-                 "novos (HOLDOUT_CASES). "
-                 "As conversas continuam em português e os rótulos continuam valendo. De bcf271facf7d a "
-                 "e6a904f6092c, regras de fronteira e exemplos construídos em sete behaviors (describes-the-request, "
-                 "guides-the-fix, tests-before-reuse, reuses-what-repeats, splits-and-tracks-delegated-work, "
-                 "asks-why-to-learn, reviews-before-ai-acts), em \"What decides it in the log\" e na Calibration; "
-                 "nenhum item de Failure modes ou Limits mudou, os clause_id são os mesmos, e os rótulos continuam "
-                 "valendo. De e6a904f6092c a 70792b056f65, a mesma coisa em protects-sensitive-data (mascarar o caso "
-                 "de terceiros reais é true; na só sem caso de terceiros), com os mesmos clause_id e rótulos. De "
-                 "70792b056f65 a d8d741b81266, em reviews-before-ai-acts: o texto final escrito pela própria pessoa "
-                 "para envio como está é conteúdo mostrado (true); o limite só afasta o false. Mesmos clause_id e "
-                 "rótulos.",
+         "note": "Fictitious conversations, in Portuguese, masked like the real ones. Only the target behavior "
+                 "counts in each case. Each case id is the behavior's short name plus the expected verdict and a "
+                 "number; the clause_id are failure-modes:<n> and limits:<n>. The proof cases (holdout) are fixed "
+                 "(HOLDOUT_CASES), and the labels hold for the catalog_version above.",
          "cases": items}
     return g, conversations
 
@@ -620,8 +585,8 @@ def _bytes_json(d: dict) -> bytes:
 def main(argv: list[str]) -> int:
     unknown = [a for a in argv if a != "--check"]
     if unknown:
-        # an unknown flag (an old --conferir, say) must not fall through to rewriting the files
-        print(f"uso: generate.py [--check]; argumento desconhecido: {' '.join(unknown)}", file=sys.stderr)
+        # an unknown flag must not fall through to rewriting the files
+        print(f"usage: generate.py [--check]; unknown argument: {' '.join(unknown)}", file=sys.stderr)
         return 2
     g, conversations = generate()
     targets = {HERE / "answer_key.json": _bytes_json(g)}
@@ -630,12 +595,12 @@ def main(argv: list[str]) -> int:
         # line endings do not count: a checkout with autocrlf writes CRLF
         different = [p.name for p, b in targets.items()
                      if not p.is_file() or p.read_bytes().replace(b"\r\n", b"\n") != b]
-        print(f"diferentes: {len(different)}")
+        print(f"different: {len(different)}")
         return 1 if different else 0
     for p, b in targets.items():
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(b)
-    print(f"casos: {len(g['cases'])}")
+    print(f"cases: {len(g['cases'])}")
     return 0
 
 

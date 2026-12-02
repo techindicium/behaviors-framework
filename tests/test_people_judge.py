@@ -6,8 +6,8 @@
   carries the excerpt;
 - the second reading does not take a `na` with no trigger (F1);
 - the functions imported from `judge_common.py` exist and work with people data (F2);
-- `select`: only sessions with the BEP and interactive; a leftover in the check skips the session (P2); it writes only
-  the masked conversation, by the HMAC; on screen, only counts (P1).
+- `select`: only interactive sessions; a leftover in the check skips the session (P2); it writes only the masked
+  conversation, by the HMAC; on screen, only counts (P1).
 """
 
 from __future__ import annotations
@@ -34,7 +34,6 @@ import contract  # noqa: E402
 import judge_common as common  # noqa: E402
 import people_judge as jp  # noqa: E402
 import run as run_mod  # noqa: E402
-import texts  # noqa: E402
 import code_transcript as transcript  # noqa: E402  (the made-up Code conversation)
 
 COMPS = {c["name"]: c for c in catalog.load()}
@@ -43,21 +42,11 @@ VERSION = catalog.catalog_version()
 
 
 def ev(n: int, kind: str, text: str | None = None, **fields) -> dict:
-    e = {"id": f"E{n:04d}", "tipo": kind, "agente": "assistant", "agent_id": None}
+    e = {"id": f"E{n:04d}", "type": kind, "agent": "assistant", "agent_id": None}
     if text is not None:
-        e["texto"] = text
+        e["text"] = text
     e.update(fields)
     return e
-
-
-def as_conversation(e: dict) -> dict:
-    """The same event with the `conversation/1` keys (`ev` has the judge dossier's keys)."""
-    back = {v: k for k, v in jp.DOSSIER_KEYS.items()}
-    return {back.get(k, k): v for k, v in e.items()}
-
-
-def evc(n: int, kind: str, text: str | None = None, **fields) -> dict:
-    return as_conversation(ev(n, kind, text, **fields))
 
 
 def short_conversation() -> list[dict]:
@@ -90,49 +79,49 @@ def na_occurrence(reason: str | None = "gap", ref: str = "E0001") -> dict:
 
 class PreFilter(unittest.TestCase):
     def test_nothing_from_the_person_no_trigger(self):
-        self.assertEqual(jp.pre_filter([evc(1, "assistant_message", "Oi.")]),
+        self.assertEqual(jp.pre_filter([ev(1, "assistant_message", "Oi.")]),
                          {"describe": False, "delegate": False, "verify": False, "own": False})
         self.assertEqual(set(jp.pre_filter([])), set(jp.DIMENSIONS))
 
     def test_person_utterance_alone(self):
-        f = jp.pre_filter([evc(1, "person_message", "Quero juntar as planilhas.", via="chat")])
+        f = jp.pre_filter([ev(1, "person_message", "Quero juntar as planilhas.", via="chat")])
         self.assertEqual(f, {"describe": True, "delegate": True, "verify": False, "own": True})
 
     def test_verify_needs_a_delivery_and_then_an_act(self):
-        self.assertTrue(jp.pre_filter([as_conversation(x) for x in short_conversation()])["verify"])
-        only_before = [evc(1, "person_message", "Faça o total.", via="chat"), evc(2, "assistant_message", "Feito.")]
+        self.assertTrue(jp.pre_filter(short_conversation())["verify"])
+        only_before = [ev(1, "person_message", "Faça o total.", via="chat"), ev(2, "assistant_message", "Feito.")]
         self.assertFalse(jp.pre_filter(only_before)["verify"])
-        wrote = [evc(1, "tool_call", ferramenta="Write"), evc(2, "permission_decision", decisao="accepted")]
+        wrote = [ev(1, "tool_call", tool="Write"), ev(2, "permission_decision", decision="accepted")]
         self.assertTrue(jp.pre_filter(wrote)["verify"])
-        widget = [evc(1, "assistant_message", "Assim?"), evc(2, "person_message", "Confirmar", via="widget")]
+        widget = [ev(1, "assistant_message", "Assim?"), ev(2, "person_message", "Confirmar", via="widget")]
         self.assertTrue(jp.pre_filter(widget)["verify"], "the widget answer is an act of the person")
 
     def test_widget_answer_is_not_an_utterance(self):
-        f = jp.pre_filter([evc(1, "person_message", "Confirmar", via="widget")])
+        f = jp.pre_filter([ev(1, "person_message", "Confirmar", via="widget")])
         self.assertFalse(f["describe"])
 
     def test_delegate_through_attachment_or_subagent(self):
-        self.assertTrue(jp.pre_filter([evc(1, "person_message", "", via="chat", anexos=[{"tipo": "imagem"}])])
+        self.assertTrue(jp.pre_filter([ev(1, "person_message", "", via="chat", attachments=[{"type": "image"}])])
                         ["delegate"])
-        self.assertTrue(jp.pre_filter([evc(1, "agent_start", agente="bep:leitor", agent_id="ag-1")])["delegate"])
+        self.assertTrue(jp.pre_filter([ev(1, "agent_start", agent="team:reader", agent_id="ag-1")])["delegate"])
 
     def test_own_through_a_tool_with_effect_also_when_in_doubt(self):
-        self.assertTrue(jp.pre_filter([evc(1, "tool_call", ferramenta="Bash")])["own"])
-        self.assertTrue(jp.pre_filter([evc(1, "tool_call", ferramenta="FerramentaQueNinguemViu")])["own"])
-        self.assertTrue(jp.pre_filter([evc(1, "permission_decision", decisao="rejected")])["own"])
-        self.assertFalse(jp.pre_filter([evc(1, "tool_call", ferramenta="Read")])["own"])
+        self.assertTrue(jp.pre_filter([ev(1, "tool_call", tool="Bash")])["own"])
+        self.assertTrue(jp.pre_filter([ev(1, "tool_call", tool="FerramentaQueNinguemViu")])["own"])
+        self.assertTrue(jp.pre_filter([ev(1, "permission_decision", decision="rejected")])["own"])
+        self.assertFalse(jp.pre_filter([ev(1, "tool_call", tool="Read")])["own"])
 
     def test_utterance_inside_the_subagent_is_not_the_person_s(self):
-        f = jp.pre_filter([evc(1, "person_message", "leia as fontes", agente="bep:leitor", agent_id="ag-1")])
+        f = jp.pre_filter([ev(1, "person_message", "leia as fontes", agent="team:reader", agent_id="ag-1")])
         self.assertFalse(f["describe"])
         self.assertFalse(f["own"])
 
 
 class Warnings(unittest.TestCase):
     def test_approvals_in_a_row(self):
-        five = [evc(n, "permission_decision", decisao="accepted") for n in range(1, 6)]
+        five = [ev(n, "permission_decision", decision="accepted") for n in range(1, 6)]
         self.assertEqual(len(jp.code_warnings({}, five)), 1)
-        broken = five[:2] + [evc(9, "permission_decision", decisao="rejected")] + five[2:]
+        broken = five[:2] + [ev(9, "permission_decision", decision="rejected")] + five[2:]
         self.assertEqual(jp.code_warnings({}, broken), [])
 
     def test_mask_warns_only_the_count(self):
@@ -228,17 +217,17 @@ class Validation(unittest.TestCase):
     def test_short_excerpt_only_counts_when_it_is_the_whole_event(self):
         """Finding 1 of 0.12.1, the F2 rule of `judge_common.py`: an "a" is in almost every event; an excerpt with fewer
         than 3 letters only counts when it is the whole event."""
-        self.ev[1]["texto"] = "  ok "
+        self.ev[1]["text"] = "  ok "
         oc = false_occurrence(quotes=[{"ref": "E0002", "literal_excerpt": "ok"}])
         self.assertFalse(any("too short" in x for x in self.errors(oc)), self.errors(oc))
-        self.ev[1]["texto"] = "ok, pode seguir com esse total."
+        self.ev[1]["text"] = "ok, pode seguir com esse total."
         e = self.errors(oc)
         self.assertTrue(any("too short: quote the whole event" in x and "line 2" in x for x in e), e)
         oc = false_occurrence(quotes=[{"ref": "E0002", "literal_excerpt": "a"}])
         self.assertTrue(any("too short" in x for x in self.errors(oc)))
 
     def test_curly_quotes_in_the_excerpt_pass(self):
-        self.ev[1]["texto"] = 'Beleza, pode seguir com "esse" total.'
+        self.ev[1]["text"] = 'Beleza, pode seguir com "esse" total.'
         oc = false_occurrence(quotes=[{"ref": "E0002", "literal_excerpt": "pode seguir com “esse” total"}])
         self.assertEqual(self.errors(oc), [])
 
@@ -328,8 +317,7 @@ class SecondReading(unittest.TestCase):
 
 
 class ModuleAudit(unittest.TestCase):
-    """The 0.12.2 audit findings that belong to the module (the rest of that audit tests plugin texts and lives in the
-    BEP, D119)."""
+    """The 0.12.2 audit findings that belong to the module."""
 
     def test_after_the_start_without_a_time_does_not_judge(self):
         """plugin-3: with `--since`, a conversation with no time, or with an unreadable start, is not judged; one that
@@ -341,11 +329,6 @@ class ModuleAudit(unittest.TestCase):
                                              "2026-10-05T14:10:00Z"))
         self.assertFalse(jp.ended_after_start([{"key": {"window": {"end": "2026-10-05T14:10:00Z"}}}],
                                               "2026-10-06T00:00:00Z"))
-
-    def test_line_carries_the_name_even_with_the_folder(self):
-        """plugin-5: `consolidate --session` writes the project's name also when it receives the folder."""
-        source = (PEOPLE / "people_judge.py").read_text(encoding="utf-8")
-        self.assertIn("project = Path(a.project).name if a.project else a.project", source)
 
 
 class ImportedFromCommon(unittest.TestCase):
@@ -371,16 +354,16 @@ class ImportedFromCommon(unittest.TestCase):
 
     def test_visible_text_of_a_people_event(self):
         e = short_conversation()[1]
-        self.assertEqual(common.visible_text(e), e["texto"])
-        w = ev(4, "widget_question", perguntas=[{"pergunta": "Assim?", "opcoes": [{"rotulo": "Sim"}],
-                                                 "resposta": "Sim"}])
+        self.assertEqual(common.visible_text(e), e["text"])
+        w = ev(4, "widget_question", questions=[{"question": "Assim?", "options": [{"label": "Sim"}],
+                                                 "answer": "Sim"}])
         self.assertIn("Assim?", common.visible_text(w))
 
     def test_event_lines_and_chunks_with_the_id_ref(self):
-        long_event = ev(5, "person_message", "palavra " * 9000, via="chat", etapa=2)
+        long_event = ev(5, "person_message", "palavra " * 9000, via="chat")
         line, parts = common.event_lines(dict(long_event, ref=long_event["id"]))
         self.assertEqual(json.loads(line)["ref"], "E0005")
-        joined = json.loads(line)["texto"] + "".join(json.loads(p)["texto"] for p in parts)
+        joined = json.loads(line)["text"] + "".join(json.loads(p)["text"] for p in parts)
         self.assertEqual(joined, common.visible_text(long_event))
         lines = [common.event_lines(dict(e, ref=e["id"]))[0] for e in short_conversation()]
         fx = common.chunks(lines)
@@ -390,49 +373,13 @@ class ImportedFromCommon(unittest.TestCase):
 # ------------------------------------------------------------------------------------------------ prepare and consolidate
 
 import mask  # noqa: E402
-import observed_level  # noqa: E402
 
 
 def masked_conversation(without_person_utterance: bool = False) -> list[dict]:
-    c = contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"), {"bep": "yes", "rung": 2})
+    c = contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"))
     if without_person_utterance:
         c = [c[0]] + [e for e in c[1:] if e["type"] == "assistant_message"]
     return mask.mask_conversation(c, names=[])
-
-
-PRACTICE_SCHEMA = FIXTURES / "practice-1.schema.json"  # the practice/1 schema the practice lines follow
-DATE_TIME = __import__("re").compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
-
-
-def schema_errors(line: dict, schema: dict) -> list[str]:
-    """Only the keywords the `practice/1` schema uses (`jsonschema` is not installed)."""
-    import re
-    types = {"string": str, "integer": int, "boolean": bool, "object": dict, "null": type(None)}
-    errors = [f"falta {k}" for k in schema["required"] if k not in line]
-    if schema.get("additionalProperties") is False:
-        errors += [f"campo a mais {k}" for k in line if k not in schema["properties"]]
-    for k, v in line.items():
-        p = schema["properties"].get(k)
-        if p is None:
-            continue
-        if "const" in p and v != p["const"]:
-            errors.append(f"{k}: const")
-        if "enum" in p and v not in p["enum"]:
-            errors.append(f"{k}: enum")
-        if "type" in p:
-            ts = p["type"] if isinstance(p["type"], list) else [p["type"]]
-            if not any(isinstance(v, types[t]) and not (t == "integer" and isinstance(v, bool)) for t in ts):
-                errors.append(f"{k}: tipo")
-        if isinstance(v, str):
-            if "pattern" in p and not re.search(p["pattern"], v):
-                errors.append(f"{k}: pattern")
-            if "maxLength" in p and len(v) > p["maxLength"]:
-                errors.append(f"{k}: maxLength")
-            if p.get("format") == "date-time" and not DATE_TIME.match(v):
-                errors.append(f"{k}: date-time")
-        if isinstance(v, int) and "minimum" in p and v < p["minimum"]:
-            errors.append(f"{k}: minimum")
-    return errors
 
 
 class DossierFolder(unittest.TestCase):
@@ -516,8 +463,7 @@ class DossierFolder(unittest.TestCase):
                 self.assertEqual((o["verdict"], o["na_reason"], o["judged_by"]), ("na", "no_trigger", "rule"))
 
     def test_only_masked_conversation(self):
-        raw = contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"), {"bep": "yes",
-                                                                                                       "rung": 2})
+        raw = contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"))
         with self.assertRaises(ValueError):
             jp.prepare(raw, self.P, 4, "x")
 
@@ -528,14 +474,13 @@ class DossierFolder(unittest.TestCase):
         self.assertEqual(len(read), len(slim))
         for orig, got in zip(slim, read):
             self.assertEqual(got["id"], orig["id"])
-            self.assertEqual(common.visible_text(got), common.visible_text(jp.to_dossier(orig)))
+            self.assertEqual(common.visible_text(got), common.visible_text(orig))
 
     # -- the slim dossier (decision (c))
 
     def conversation_with_tools(self) -> list[dict]:
         c = masked_conversation()
-        base = {"agent": "assistant", "agent_id": None, "at": "2026-01-01T00:00:00Z", "shown": False,
-                "step": None}
+        base = {"agent": "assistant", "agent_id": None, "at": "2026-01-01T00:00:00Z", "shown": False}
         c += [
             {**base, "id": "E0901", "type": "tool_call", "tool": "Write", "tool_use_id": "t1",
              "summary": "arquivo: C:/pasta/funda/saida.md",
@@ -569,11 +514,11 @@ class DossierFolder(unittest.TestCase):
         self.assertNotIn("E0902", lines)  # the result is not a judge event
         self.assertNotIn("E0909", lines)  # what the subagent did inside is not either
         w = lines["E0901"]
-        self.assertEqual((w["ferramenta"], w["efeito"], w["nome_arquivo"], w["ok"], w["texto"]),
+        self.assertEqual((w["tool"], w["effect"], w["file_name"], w["ok"], w["text"]),
                          ("Write", "write", "saida.md", True, ""))
-        self.assertEqual((lines["E0903"]["efeito"], lines["E0903"]["nome_arquivo"]), ("read", "planilha.csv"))
-        self.assertEqual((lines["E0905"]["efeito"], lines["E0905"]["ok"]), ("execution", False))
-        end = lines["E0910"]["texto"]
+        self.assertEqual((lines["E0903"]["effect"], lines["E0903"]["file_name"]), ("read", "planilha.csv"))
+        self.assertEqual((lines["E0905"]["effect"], lines["E0905"]["ok"]), ("execution", False))
+        end = lines["E0910"]["text"]
         self.assertTrue(end.startswith("VOLTA-DO-SUBAGENTE linha um linha dois") and "\n" not in end)
         self.assertLessEqual(len(end), jp.MAX_SUBAGENT_LINE + 1)
 
@@ -586,11 +531,11 @@ class DossierFolder(unittest.TestCase):
             self.assertEqual(dossier["events"], jp.EXCERPT_EVENTS_FILE if asks else jp.EVENTS_FILE, d)
         lines = {e["id"]: e for e in jp.read_events(self.P)}
         written, read = lines["E0901"], lines["E0903"]
-        self.assertTrue(written["trecho_ferramenta"] and read["trecho_ferramenta"])
-        self.assertTrue(written["texto"].startswith("INICIO-GRAVADO"))  # the start of what was written
-        self.assertTrue(read["texto"].endswith("FIM-LIDO") and "COMECO-LIDO" not in read["texto"])  # the end of what was read
+        self.assertTrue(written["tool_excerpt"] and read["tool_excerpt"])
+        self.assertTrue(written["text"].startswith("INICIO-GRAVADO"))  # the start of what was written
+        self.assertTrue(read["text"].endswith("FIM-LIDO") and "COMECO-LIDO" not in read["text"])  # the end of what was read
         # people-9: the cut is 200 characters, no fewer (what was measured)
-        self.assertEqual([len(e["texto"]) for e in (written, read)], [200, 200])
+        self.assertEqual([len(e["text"]) for e in (written, read)], [200, 200])
         self.assertEqual(jp.MAX_TOOL_EXCERPT, 200)
         self.assertNotIn("PENSAMENTO-ESCONDIDO", (self.P / jp.EXCERPT_EVENTS_FILE).read_bytes().decode("utf-8"))
 
@@ -634,11 +579,10 @@ class DossierFolder(unittest.TestCase):
             self.assertEqual(jp._read_json(self.P / jp.RETRY_FILE)["rounds"], {"verify": n})
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            jp.main(["consolidate", "--folder", str(self.P), "--session", "--project", "projeto-teste"])
+            jp.main(["consolidate", "--folder", str(self.P)])
         s = out.getvalue()
         self.assertIn("UNFINISHED: verify", s)
-        self.assertNotIn("NEXT CALL: bep:juiz", s)
-        self.assertIn(f"\"{jp.PRACTICE_UNFINISHED}\"", s)
+        self.assertNotIn("NEXT CALL", s)
         self.assertFalse((self.P / jp.RESULT_FILE).exists())
 
     def test_fix_on_the_command_line_names_the_dimensions(self):
@@ -656,103 +600,6 @@ class DossierFolder(unittest.TestCase):
         self.assertEqual(jp.dimensions_to_fix([{"file": "verify/second/julgamento.json", "errors": ["x"]},
                                                {"file": "verify/second/julgamento.json", "errors": ["y"]}]),
                          ["verify/second"])
-
-    # -- session mode (L1 of c7)
-
-    def project(self, rung: str | None) -> Path:
-        proj = self.tmp / "projeto"
-        proj.mkdir()
-        if rung is not None:
-            (proj / "sabatina.md").write_bytes(
-                f'---\nprojeto: "x"\nspec_versao: 1\nsituacao: "fechada"\ndegrau: {rung}\n---\n\n# Sabatina\n'
-                .encode("utf-8"))
-        return proj
-
-    def test_session_converts_conversation_1_with_the_sabatina_rung(self):
-        proj = self.project('"3"')
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            jp.main(["prepare", "--project", str(proj), "--conversation", str(FIXTURES / "conversation-with-project.jsonl"),
-                     "--folder", str(self.P), "--judges", "1"])
-        self.assertEqual(out.getvalue(), "DOSSIER: all/dossie.json\n")
-        self.assertEqual(jp._read_json(self.P / jp.CONTEXT_FILE)["context"], {"bep": "yes", "rung": 3})
-        # point 2 of the C2 review: the window's end goes in the context, so `practice` cuts by the instant
-        ctx = jp._read_json(self.P / jp.CONTEXT_FILE)
-        self.assertRegex(str(ctx["end"]), r"^\d{4}-\d{2}-\d{2}T")
-        self.assertGreaterEqual(ctx["end"][:10], ctx["day"])
-
-    def test_session_accepts_the_unmasked_conversation_and_only_it(self):
-        """Without --project, the unmasked conversation is still refused (the module's path)."""
-        raw = jp.session_conversation(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"), self.project(None))
-        self.assertIsNone(raw[0]["context"]["rung"])
-        self.assertFalse(raw[0]["mask"]["applied"])
-        self.assertTrue(jp.prepare(raw, self.P, 4, "x", session=True))
-        with self.assertRaises(ValueError):
-            jp.prepare(raw, self.tmp / "outra", 4, "x")
-
-    def test_rung_outside_the_ladder_is_null(self):
-        for value, expected in (("null", None), ('"A_DEFINIR"', None), ("9", None), ("0", None), ('"7"', 7)):
-            proj = self.project(value)
-            self.assertEqual(jp.sabatina_rung(proj), expected, value)
-            shutil.rmtree(proj)
-
-    def test_session_end_to_end_practice_matches_the_P_folder(self):
-        """The `conversation` of `practice/1` is the Claude session, the name of `<P>`; that is how the profile's
-        judged list finds an already judged conversation. Another id would make the practice count twice."""
-        proj = self.project("2")
-        # C2: without `false`, only 1 in 3 conversations goes to the second reading; the session name is one from the
-        # sample, so the test goes through both readings
-        name = next(n for n in (f"0f3c9a2e-sessao-teste-{i}" for i in range(50)) if jp.conversation_in_sample(n))
-        P = self.tmp / "pessoas" / name
-        with contextlib.redirect_stdout(io.StringIO()):
-            jp.main(["prepare", "--project", str(proj), "--conversation", str(FIXTURES / "conversation-with-project.jsonl"),
-                     "--folder", str(P), "--judges", "1"])
-        self.assertEqual(jp._read_json(P / jp.CONTEXT_FILE)["conversation"], P.name)
-        first = next(e for e in jp.read_events(P) if e["id"] == "E0001")
-        for reading, expected in (("first", "SECOND: all"), ("second", "CONSOLIDATED: ok")):
-            base = P / jp.ALL / ("" if reading == "first" else "second")
-            dossier = jp._read_json(base / jp.DOSSIER_FILE)
-            self.assertEqual(dossier["conversation"], P.name)
-            items = [{"behavior": c["name"], "finding": "visto", "occurrences": [
-                {"responsible": "person", "verdict": "na", "ref": "E0001", "na_reason": "gap",
-                 "quotes": [{"ref": "E0001", "literal_excerpt": common.visible_text(first).strip()[:12]}]}]}
-                     for c in dossier["behaviors"]]
-            jp._write_json(base / jp.JUDGMENT_FILE, {
-                "schema": jp.JUDGMENT_SCHEMA, "conversation": P.name, "dimension": jp.ALL, "reading": reading,
-                "catalog_version": dossier["catalog_version"], "judge_version": jp.JUDGE_VERSION, "judgments": items})
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                jp.main(["consolidate", "--folder", str(P), "--session", "--at", "2026-11-18T12:00:00Z",
-                         "--project", "projeto-teste"])
-            # 0.12.5 (T15): in the session, the status line comes first, then the next step
-            self.assertEqual(out.getvalue().splitlines()[0], expected)
-        lines = contract.read_jsonl(P / jp.PRACTICE_FILE)
-        self.assertTrue(lines)
-        # the conversations of pratica.jsonl match the P folders, one by one
-        judged = {l["conversation"] for l in lines}
-        self.assertEqual(judged, {p.name for p in P.parent.iterdir() if p.is_dir()})
-        for l in lines:
-            self.assertEqual(schema_errors(l, jp._read_json(PRACTICE_SCHEMA)), [], l["behavior"])
-
-    def test_session_refuses_an_id_different_from_the_P_name(self):
-        proj = self.project("2")
-        with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
-            jp.main(["prepare", "--project", str(proj), "--conversation", str(FIXTURES / "conversation-with-project.jsonl"),
-                     "--folder", str(self.tmp / "abcdef12-sessao"), "--judges", "1", "--id", "outro-id-1"])
-
-    def test_session_writes_nothing_outside_P(self):
-        proj = self.project("2")
-        conversation = self.tmp / "conversa1.jsonl"
-        shutil.copyfile(FIXTURES / "conversation-with-project.jsonl", conversation)
-        before = {p: p.read_bytes() for p in self.tmp.rglob("*") if p.is_file()}
-        with contextlib.redirect_stdout(io.StringIO()):
-            jp.main(["prepare", "--project", str(proj), "--conversation", str(conversation), "--folder", str(self.P),
-                     "--judges", "4"])
-        after = {p: p.read_bytes() for p in self.tmp.rglob("*") if p.is_file()}
-        new = [p for p in after if p not in before]
-        self.assertTrue(new)
-        self.assertTrue(all(self.P in p.parents for p in new), "every new file stays in P")
-        self.assertEqual({p: after[p] for p in before}, before, "nothing outside P changes")
 
     def test_second_reading_confirms_the_false(self):
         self.prepare(4)
@@ -807,9 +654,6 @@ class DossierFolder(unittest.TestCase):
         self.assertFalse(self.result()["complete"])
         [o] = self.of_behavior("person-points-out-the-error")
         self.assertFalse(o["confirmed"])
-        lines = jp.practice_rows(self.result(), "2026-11-18T12:00:00Z")
-        n = observed_level.compute(lines, catalog.load(), "2026-11-18")
-        self.assertIn("sample_status", n)
 
     def test_merge_counts_one_act_once(self):
         self.prepare(4)
@@ -819,17 +663,7 @@ class DossierFolder(unittest.TestCase):
         jp.consolidate(self.P, close=True)
         self.assertEqual(len(self.of_behavior("person-points-out-the-error")), 1)
 
-    def test_guided_follows_the_catalog(self):
-        self.prepare(4)
-        self.judge_all({"person-describes-the-request": "true"})
-        jp.consolidate(self.P, close=True)
-        steps = {e["id"]: e.get("step") for e in masked_conversation()[1:]}
-        comp = COMPS["person-describes-the-request"]
-        for o in self.of_behavior("person-describes-the-request"):
-            self.assertEqual(o["step"], steps[o["ref"]])
-            self.assertEqual(o["guided"], catalog.is_guided(comp, "yes", steps[o["ref"]], 2))
-
-    def test_command_line_and_the_session_practice(self):
+    def test_command_line(self):
         conv = self.tmp / "conversa-teste.jsonl"
         contract.write_jsonl(masked_conversation(), conv)
         out = io.StringIO()
@@ -839,46 +673,15 @@ class DossierFolder(unittest.TestCase):
         self.judge(jp.ALL, {"person-points-out-the-error": "false"})
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            jp.main(["consolidate", "--folder", str(self.P), "--session"])
-        # 0.12.5 (T15): in the session, the output ends with the whole next step and the text that goes to the person
-        self.assertEqual(out.getvalue().splitlines(), [
-            "SECOND: all",
-            "NEXT CALL: bep:juiz, com a descrição \"Revendo a prática\" e o pedido exatamente \"Segunda "
-            "leitura da prática da pessoa no projeto "
-            f"<projeto>, dimensão all, na pasta {self.P}.\"",
-            "WAIT: se você já abriu esses juízes e o aviso deles ainda não chegou, não abra outros: termine a vez "
-            "sem texto.",
-            "TEXT TO PERSON: nenhum. A resposta é só as chamadas acima, todas na mesma mensagem, e a vez termina "
-            "nela; o aviso dos juízes abre a próxima vez, em que você roda este consolidar de novo."])
+            jp.main(["consolidate", "--folder", str(self.P)])
+        self.assertEqual(out.getvalue().splitlines(), ["SECOND: all"])
         self.judge(jp.ALL, {"person-points-out-the-error": "false"}, reading="second")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            # 0.12.5 (T25): `--session` with a value (the session, copied from the record's conduct) does not break the
-            # command
-            jp.main(["consolidate", "--folder", str(self.P), "--session", "20261120T154909Z-az2g", "--at",
-                     "2026-11-18T12:00:00Z", "--project", "projeto-teste"])
-        out_lines = out.getvalue().splitlines()
-        self.assertEqual(out_lines[0], "CONSOLIDATED: ok")
-        self.assertEqual(out_lines[1], "NEXT CALL: o `pratica` do perfil.py, com --entrada "
-                                       "\"<P>/pratica.jsonl\" (passo 7.4) e a descrição \"Guardando a revisão "
-                                       "da prática\"; com ele em ok e o registro confirmado, logo depois, o "
-                                       "`pratica` do registro.py, com --pasta \"<P>\" (D115).")
-        self.assertIn(f"\"{jp.PRACTICE_SAVED}\"", out_lines[2])
-        self.assertIn(f"\"{jp.PRACTICE_UNFINISHED}\"", out_lines[2])
-        lines = contract.read_jsonl(self.P / jp.PRACTICE_FILE)
-        self.assertEqual(len(lines), len(self.result()["occurrences"]))
-        for l in lines:
-            self.assertEqual(l["schema"], "practice/1")
-            self.assertEqual((l["project"], l["conversation"], l["judges"]), ("projeto-teste", self.P.name, 1))
-            self.assertEqual(l["trigger"], l["verdict"] in ("true", "false"))
-            self.assertFalse({"texto", "trecho", "literal_excerpt", "finding", "clause", "quotes"} & set(l))
-            self.assertEqual(schema_errors(l, jp._read_json(PRACTICE_SCHEMA)), [], l["behavior"])
-        schema = jp._read_json(PRACTICE_SCHEMA)  # the check catches what the schema refuses
-        self.assertEqual(schema_errors(dict(lines[0], project=None), schema), ["project: tipo"])
-        self.assertEqual(schema_errors(dict(lines[0], texto="x"), schema), ["campo a mais texto"])
-        raw = (self.P / jp.PRACTICE_FILE).read_bytes().decode("utf-8") + \
-            (self.P / jp.RESULT_FILE).read_bytes().decode("utf-8")
-        self.assertNotIn(self.excerpt(self.ACT), raw)
+            jp.main(["consolidate", "--folder", str(self.P)])
+        self.assertEqual(out.getvalue().splitlines(), ["CONSOLIDATED: ok"])
+        self.assertNotIn(self.excerpt(self.ACT), (self.P / jp.RESULT_FILE).read_bytes().decode("utf-8"))
+
 
 
 class JudgeInstructions(unittest.TestCase):
@@ -908,11 +711,10 @@ class JudgeInstructions(unittest.TestCase):
                         "Absence is `na`, never `false`", "A lucky hit is still `false`",
                         "Only Read and Write", "do not read** the first reading's judgment",
                         "Review of the person's practice", "Second reading of the person's practice",
-                        "`Review of the person's practice in the project <project>, dimension <dimension>, in the "
-                        "folder <P>.`",
-                        # the request may come in Portuguese (texts/pt.json): both forms are in the text
+                        "`Review of the person's practice, dimension <dimension>, in the folder <P>.`",
+                        # the request may come in Portuguese: both forms are in the text
                         "Revisão da prática da pessoa", "Segunda leitura da prática da pessoa",
-                        "`Revisão da prática da pessoa no projeto <projeto>, dimensão <dimensao>, na pasta <P>.`",
+                        "`Revisão da prática da pessoa, dimensão <dimensao>, na pasta <P>.`",
                         "the answer is **only** `review not done: <short reason>`",
                         # both conversation languages, and the finding in the output language
                         "in English, in Portuguese or in both", "never translated", "The `finding` is written in the "
@@ -920,16 +722,6 @@ class JudgeInstructions(unittest.TestCase):
                         # the error the text says to handle is the same the program writes in volta.json
                         f'The error "{jp.JUDGMENT_MISSING}" asks for the whole file'):
             self.assertIn(excerpt, self.TEXT)
-
-    def test_requests_from_the_texts_match_the_forms_in_the_text(self):
-        """The request the program builds (en or pt, `texts/`) is one of the forms the text describes."""
-        for language in ("en", "pt"):
-            for key in ("judge.first_reading_request", "judge.second_reading_request"):
-                template = texts.text(key, language).replace("{project}", "<project>").replace(
-                    "{dimension}", "<dimension>").replace("{folder}", "<P>")
-                if language == "pt":
-                    template = template.replace("<project>", "<projeto>").replace("<dimension>", "<dimensao>")
-                self.assertIn(f"`{template}`", self.TEXT, (language, key))
 
     def test_example_does_not_come_from_the_answer_key(self):
         """M3: the instructions are not written looking at the test cases; the example repeats no case."""
@@ -945,7 +737,7 @@ class JudgeInstructions(unittest.TestCase):
         P = Path(tempfile.mkdtemp(prefix="partes-"))
         self.addCleanup(shutil.rmtree, P, True)
         c = masked_conversation()
-        c[1]["texto"] = "palavra " * 9000
+        c[1]["text"] = "palavra " * 9000
         [d] = jp.prepare(c, P, 1, "x")
         dossier = jp._read_json(d)
         parts = dossier["parts"]
@@ -975,11 +767,6 @@ def code_transcript(session: str, entrypoint: str, extra_utterance: str | None =
     return lines
 
 
-def without_bep(session: str) -> list[dict]:
-    return [transcript._user(1, "me ajuda com um texto", sessionId=session, entrypoint="cli"),
-            transcript._assist(2, {"type": "text", "text": "Claro."}) | {"sessionId": session, "entrypoint": "cli"}]
-
-
 class Select(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="selecionar-"))
@@ -988,12 +775,11 @@ class Select(unittest.TestCase):
         self.out = self.tmp / "output"
         self.salt = b"sal-de-teste-do-selecionar"
         p = self.root / "projeto-a"
-        self.ids = {k: f"{k}000000-1111-2222-3333-444455556666" for k in ("a", "b", "c", "d", "e", "f")}
+        self.ids = {k: f"{k}000000-1111-2222-3333-444455556666" for k in ("a", "b", "d", "e", "f")}
         transcript.write_jsonl(p / f"{self.ids['a']}.jsonl",
                                code_transcript(self.ids["a"], "cli",
                                                extra_utterance="a Zuleica Quintanilha manda o arquivo"))
         transcript.write_jsonl(p / f"{self.ids['b']}.jsonl", code_transcript(self.ids["b"], "sdk-cli"))
-        transcript.write_jsonl(p / f"{self.ids['c']}.jsonl", without_bep(self.ids["c"]))
         transcript.write_jsonl(p / f"{self.ids['d']}.jsonl", code_transcript(self.ids["d"], "cli", new_line=True))
         transcript.write_jsonl(p / f"{self.ids['e']}.jsonl", code_transcript(self.ids["e"], "cli"))
         self.outside = self.tmp / "sessao-1"
@@ -1008,18 +794,16 @@ class Select(unittest.TestCase):
     def written(self) -> list[Path]:
         return sorted((self.out / "conversas").glob("*.jsonl"))
 
-    def test_session_profile(self):
+    def test_is_interactive(self):
         p = self.root / "projeto-a"
-        self.assertEqual(run_mod.session_profile(p / f"{self.ids['a']}.jsonl"), (True, True))
-        self.assertEqual(run_mod.session_profile(p / f"{self.ids['b']}.jsonl"), (True, False))
-        self.assertEqual(run_mod.session_profile(p / f"{self.ids['c']}.jsonl"), (False, True))
+        self.assertTrue(run_mod.is_interactive(p / f"{self.ids['a']}.jsonl"))
+        self.assertFalse(run_mod.is_interactive(p / f"{self.ids['b']}.jsonl"))
 
-    def test_only_interactive_with_the_bep_and_the_new_format_is_skipped(self):
+    def test_only_interactive_and_the_new_format_is_skipped(self):
         count = self.select()
-        self.assertEqual(count["com_o_bep"], 4)
-        self.assertEqual(count["simuladas_fora"], 1)
-        self.assertEqual(count["formato_mudou"], 1)
-        self.assertEqual(count["gravada"], 2)
+        self.assertEqual(count["simulated_left_out"], 1)
+        self.assertEqual(count["format_changed"], 1)
+        self.assertEqual(count["saved"], 2)
         self.assertEqual(len(self.written()), 2)
 
     def test_writes_only_the_masked_conversation_by_the_hmac(self):
@@ -1030,7 +814,6 @@ class Select(unittest.TestCase):
             conversation = contract.read_jsonl(p)
             self.assertEqual(contract.validate_conversation(conversation), [])
             self.assertTrue(conversation[0]["mask"]["applied"])
-            self.assertEqual(conversation[0]["context"]["bep"], "yes")
             self.assertNotIn("aceite_ref", conversation[0])  # the module has no acceptance step
             raw = p.read_bytes().decode("utf-8")
             self.assertNotIn("Zuleica", raw)
@@ -1043,8 +826,8 @@ class Select(unittest.TestCase):
     def test_check_leftover_skips_the_session_and_goes_on(self):
         forbidden = dict(FORBIDDEN, users=["semana"])
         count = self.select(forbidden)
-        self.assertEqual(count["parada_pela_conferencia"], 2)
-        self.assertEqual(count["gravada"], 0)
+        self.assertEqual(count["stopped_by_check"], 2)
+        self.assertEqual(count["saved"], 0)
         self.assertEqual(self.written(), [])
 
     def test_error_in_preparation_skips_and_counts_only_the_type(self):
@@ -1052,13 +835,13 @@ class Select(unittest.TestCase):
         from unittest import mock
         with mock.patch.object(run_mod.mask, "mask_conversation", side_effect=ValueError(self.ids["a"])):
             count = self.select()
-        self.assertEqual(count["erro_no_preparo:ValueError"], 2)
+        self.assertEqual(count["preparation_error:ValueError"], 2)
         self.assertEqual(self.written(), [])
         self.assertFalse(any(self.ids["a"] in k for k in count))
 
     def test_exclude_folder_and_from_folder(self):
         count = self.select(exclude=[self.outside], from_=[self.extra])
-        self.assertEqual(count["excluidas_pela_pasta"], 1)
+        self.assertEqual(count["excluded_by_folder"], 1)
         self.assertEqual({p.stem for p in self.written()},
                          {contract.conversation_id(self.ids[k], self.salt) for k in ("a", "f")})
 
@@ -1066,7 +849,7 @@ class Select(unittest.TestCase):
         """The run's use: session 1's folder in `--exclude-folder` and in `--from-folder` removes the root's copy and
         reads the folder's, only once."""
         count = self.select(exclude=[self.outside], from_=[self.outside])
-        self.assertEqual(count["excluidas_pela_pasta"], 1)
+        self.assertEqual(count["excluded_by_folder"], 1)
         self.assertEqual({p.stem for p in self.written()},
                          {contract.conversation_id(self.ids[k], self.salt) for k in ("a", "e")})
 
@@ -1083,11 +866,11 @@ class Select(unittest.TestCase):
         text = out.getvalue()
         word = "(?:" + "|".join(sorted(FORBIDDEN) + ["users"] + list(run_mod.STOP_GROUPS)) + ")"
         for l in text.splitlines():
-            self.assertRegex(l, r"^([a-z_:A-Za-z]+: \d+|conversa \d+: \[person-N\] \d+ \(\d+ distintos\); "
-                                r"nomes da lista achados \d+|"
-                                rf"parada \d+: (?:(?:{word}|\d+|, |; | )+|nenhuma categoria sozinha); "
-                                r"no dossiê enxuto \d+)$")
-        self.assertIn("parada 1: users ", text)
+            self.assertRegex(l, r"^([a-z_:A-Za-z]+: \d+|conversation \d+: \[person-N\] \d+ \(\d+ distinct\); "
+                                r"list names found \d+|"
+                                rf"stop \d+: (?:(?:{word}|\d+|, |; | )+|no category alone); "
+                                r"in the slim dossier \d+)$")
+        self.assertIn("stop 1: users ", text)
         for k, sid in self.ids.items():
             self.assertNotIn(sid, text)
             self.assertNotIn(sid[:8], text)
@@ -1097,8 +880,7 @@ class Select(unittest.TestCase):
     def test_stop_diagnosis_by_category_and_group(self):
         """Decision (c): where the leftover is, only as counts; the one in a tool result disappears in the slim
         dossier."""
-        base = {"agent": "assistant", "agent_id": None, "at": "2026-01-01T00:00:00Z", "shown": False,
-                "step": None}
+        base = {"agent": "assistant", "agent_id": None, "at": "2026-01-01T00:00:00Z", "shown": False}
         c = masked_conversation() + [
             {**base, "id": "E0901", "type": "tool_call", "tool": "Read", "tool_use_id": "t1",
              "summary": "arquivo: a.csv", "input": {"file_path": "a.csv"}},
@@ -1106,11 +888,11 @@ class Select(unittest.TestCase):
              "text": "zzquintanilhazz no começo " + "x" * 600},
             {**base, "id": "E0903", "type": "assistant_message", "text": "Falei com Quintanilha."}]
         p = run_mod.diagnose_stop(c, {"names": ["Zebedeu Quintanilha"], "emails": []})
-        self.assertEqual(p["por_categoria"]["names"]["tool"], 1)
-        self.assertEqual(p["por_categoria"]["names"]["assistant"], 1)
-        self.assertEqual(p["por_categoria"]["names"]["person"], 0)
-        self.assertEqual(sum(p["por_categoria"]["emails"].values()), 0)
-        self.assertEqual(p["no_enxuto"], 1, "the start of the result stays out of the excerpt; the assistant's utterance does not")
+        self.assertEqual(p["by_category"]["names"]["tool"], 1)
+        self.assertEqual(p["by_category"]["names"]["assistant"], 1)
+        self.assertEqual(p["by_category"]["names"]["person"], 0)
+        self.assertEqual(sum(p["by_category"]["emails"].values()), 0)
+        self.assertEqual(p["in_slim"], 1, "the start of the result stays out of the excerpt; the assistant's utterance does not")
         self.assertNotIn("Quintanilha", json.dumps(p))
 
     def test_mask_numbers_per_conversation(self):
@@ -1124,11 +906,11 @@ class Select(unittest.TestCase):
             code = run_mod.main(["select", "--root", str(self.root), "--output", str(self.out),
                                  "--forbidden", str(forbidden), "--salt", str(salt)])
         self.assertEqual(code, 0)
-        lines = [l for l in out.getvalue().splitlines() if l.startswith("conversa ")]
+        lines = [l for l in out.getvalue().splitlines() if l.startswith("conversation ")]
         self.assertEqual(len(lines), len(self.written()))
         for l in lines:
-            self.assertRegex(l, r"^conversa \d+: \[person-N\] \d+ \(\d+ distintos\); nomes da lista achados \d+$")
-        self.assertIn("nomes da lista achados 1", "\n".join(lines))  # the session with the list name
+            self.assertRegex(l, r"^conversation \d+: \[person-N\] \d+ \(\d+ distinct\); list names found \d+$")
+        self.assertIn("list names found 1", "\n".join(lines))  # the session with the list name
         self.assertNotIn("Zuleica", out.getvalue())
 
     def test_hmac_prefix_separates_person_and_conversation(self):

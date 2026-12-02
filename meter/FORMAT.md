@@ -1,20 +1,19 @@
-# Formato `conversation/1`: os eventos que o juiz lê
+# The `conversation/1` format: the events the judge reads
 
-Contrato comum da F1 (extrator), da F3 (módulo de monitoramento) e da F4 (juiz e consolidar), pela D52 e pela D53.
-Quem produz eventos de uma conversa (o extrator do `.jsonl` do Code, o leitor do dataset sintético, um adaptador de
-monitoramento) devolve **este** formato; quem julga lê só este formato. Mudar um nome aqui é mudar as três frentes.
+The shared contract of the extractor, the monitoring module and the judge (with its consolidation), by D52 and D53.
+Whoever produces the events of a conversation (the extractor of the Code `.jsonl`, the reader of the synthetic dataset,
+a monitoring adapter) returns **this** format; whoever judges reads only this format. Changing a name here changes all
+three.
 
-## Base: o formato do diário da V1
+## Basis: the event types of a session log
 
-Os eventos seguem o que o `juiz.ler_registro` devolve e o que as funções da V1 do `juiz.py` já entendem
-(`conferir_aprovacoes`, `delegacoes`, `agentes`, `envios`, `mensagem_final`, `separar_juiz`, `escritas_no_registro`,
-`fora_da_pasta`, `trechos_por_agente`, `consumo`). Por isso os tipos são os do diário (`person_message`,
-`assistant_message`, `tool_call`, `agent_start`, `agent_end`, `skill`), e não os do `evento/1` do relato
-(`pessoa_disse`, `condutor_disse`...), que essas funções não reconhecem. A tabela do fim liga os dois.
+The event types are those of a session log (`person_message`, `assistant_message`, `tool_call`, `agent_start`,
+`agent_end`, `skill`), which the judge's checks already understand (approvals, delegations, agents, sends, final
+message, writes, out-of-folder access, excerpts per agent, usage).
 
-## O arquivo
+## The file
 
-JSON Lines, UTF-8, fim de linha LF. **A linha 1 é o cabeçalho**; cada linha seguinte é um evento, na ordem da conversa.
+JSON Lines, UTF-8, LF line endings. **Line 1 is the header**; each following line is an event, in conversation order.
 
 ```
 {"schema": "conversation/1", "type": "header", "key": {...}, "origin": {...}, "warnings": [...]}
@@ -22,289 +21,262 @@ JSON Lines, UTF-8, fim de linha LF. **A linha 1 é o cabeçalho**; cada linha se
 {"id": "E0002", "type": "thinking", ...}
 ```
 
-Para dar a conversa ao `juiz.py preparar --registro <pasta>` da V1, grava-se só a parte dos eventos (sem o cabeçalho)
-em `<pasta>/<AAAA-MM-DD>-<sessao curta>.jsonl` (`extractor.write_for_judge`). A `ref` citável fica
-`<sessao curta>:E0001`, como no diário.
+To hand the conversation to a judge that reads a folder of session logs, only the events part (without the header) is
+written to `<folder>/<YYYY-MM-DD>-<short session>.jsonl` (`extractor.write_for_judge`). The citable `ref` becomes
+`<short session>:E0001`.
 
-## Cabeçalho
+## Header
 
-| Campo | Tipo | O que é |
+| Field | Type | What it is |
 |---|---|---|
 | `schema` | `"conversation/1"` | |
 | `type` | `"header"` | |
-| `key` | objeto | **A chave de cruzamento da D53** (abaixo). |
-| `origin` | objeto | `{"reader": "code-jsonl" \| "synthetic-dataset" \| "monitoring:<adapter>" \| "anotador", "file": <nome, sem caminho da máquina> \| null, "reader_version": "<n>"}` |
-| `subagents` | lista | Um item por subagente pedido: `{"agent_id", "agent", "request_tool_use_id", "transcript": true \| false}`. |
-| `missing` | lista | **No cabeçalho** (não ao lado dele): `[{"code", "count", "of", "detail"}]`, só as faltas que ocorreram (`[]` quando nada faltou). Os códigos e o efeito no nível estão em "`source_level`". |
-| `warnings` | lista de textos | O que o leitor deixou de fora ou não entendeu (linha de tipo desconhecido, compactação, subagente sem transcrição). |
-| `gaps` | lista | Só do log do anotador (D60); os outros leitores não dão o campo, e a ausência vale `[]`. Abaixo, em "`gaps`". |
+| `key` | object | **The join key of D53** (below). |
+| `origin` | object | `{"reader": "code-jsonl" \| "synthetic-dataset" \| "monitoring:<adapter>" \| <the hook log reader>, "file": <name, without the machine's path> \| null, "reader_version": "<n>"}` |
+| `subagents` | list | One item per subagent requested: `{"agent_id", "agent", "request_tool_use_id", "transcript": true \| false}`. |
+| `missing` | list | **In the header** (not next to it): `[{"code", "count", "of", "detail"}]`, only the gaps in content that occurred (`[]` when nothing was missing). The codes and their effect on the level are in "`source_level`". |
+| `warnings` | list of texts | What the reader left out or did not understand (a line of unknown type, compaction, a subagent without a transcript). |
+| `gaps` | list | Only from the hook log (D60); the other readers do not give the field, and its absence means `[]`. Below, in "`gaps`". |
 
 ### `key` (D53)
 
-| Campo | Tipo | O que é |
+| Field | Type | What it is |
 |---|---|---|
-| `claude_session` | texto | O id da conversa do Claude (o `sessionId` do Code; o mesmo que vai em cada lote do registro). |
+| `claude_session` | text | The id of the Claude conversation (the Code `sessionId`). |
 | `surface` | `"code"` \| `"cowork"` \| `"synthetic"` | |
-| `window` | `{"start": <ISO-8601 UTC> \| null, "end": <ISO-8601 UTC> \| null}` | Primeiro e último evento com hora. |
-| `source_level` | `"N0"` \| `"N1"` \| `"N2"` \| `"N3"` | Abaixo. |
-| `judge_version` | texto \| null | Preenchido por quem julga (F4); o extrator deixa `null`. |
-| `catalog_version` | texto \| null | Idem. |
+| `window` | `{"start": <ISO-8601 UTC> \| null, "end": <ISO-8601 UTC> \| null}` | First and last event with a time. |
+| `source_level` | `"N0"` \| `"N1"` \| `"N2"` \| `"N3"` | Below. |
+| `judge_version` | text \| null | Filled in by whoever judges; the extractor leaves `null`. |
+| `catalog_version` | text \| null | Same. |
 
 ### `source_level`
 
-- **N0** relato: o que o condutor e a ferramenta do registro escreveram (os arquivos e os eventos `evento/1`).
-- **N1** metadados: horas, tipos e ferramentas, sem o texto das falas.
-- **N2** conversa com conteúdo: todas as falas da pessoa e do condutor e os widgets com texto; falta algo dos subagentes.
-- **N3** conversa completa: o N2 mais todo subagente pedido ligado e com a transcrição inteira (ou nenhum pedido).
+- **N0** account: only what was written about the session, without the conversation itself.
+- **N1** metadata: times, types and tools, without the text of the messages.
+- **N2** conversation with content: all the messages of the person and of the assistant and the widgets with text;
+  something from the subagents is missing.
+- **N3** full conversation: N2 plus every requested subagent linked and with its whole transcript (or none requested).
 
-**Como se calcula o nível (regra única, igual no extrator e na F3).** O nível é o **mínimo garantido, nunca o melhor
-caso**. O leitor conta cada falta em `missing` com um código da lista fechada abaixo, e o nível sai só dos códigos
-presentes (`extractor.level_from_missing`):
-1. algum código da coluna "derruba para N1" → **N1**;
-2. senão, algum da coluna "derruba para N2" → **N2**;
-3. senão → **N3**.
+**How the level is computed (a single rule, the same in the extractor and in the monitoring module).** The level is
+the **guaranteed minimum, never the best case**. The reader counts each gap in `missing` with a code from the closed
+list below, and the level comes only from the codes present (`extractor.level_from_missing`):
+1. some code from the "drops to N1" column → **N1**;
+2. otherwise, some from the "drops to N2" column → **N2**;
+3. otherwise → **N3**.
 
-Assim, **N2** pede que toda fala da pessoa e do condutor e toda resposta de widget tenham texto; **N3** pede, além
-disso, que todo subagente tenha o pedido e o retorno ligados sem ambiguidade e a transcrição dele inteira. Subagentes
-do mesmo tipo em paralelo, sem um id que os ligue (só pela ordem), são ambíguos. O N0 é do relato e nunca sai de um
-leitor de conversa.
+So **N2** requires every message of the person and of the assistant and every widget answer to have text; **N3**
+requires, in addition, every subagent to have its request and return linked without ambiguity and its whole
+transcript. Subagents of the same type in parallel, with no id linking them (only by order), are ambiguous. N0 never
+comes out of a conversation reader.
 
-**Lista fechada dos códigos de `missing`.** Código novo só entra aqui primeiro (e a orquestradora repassa às frentes).
+**Closed list of the `missing` codes.** A new code enters here first.
 
-| Código | Quando | Efeito |
+| Code | When | Effect |
 |---|---|---|
-| `no_content` | nenhuma fala com texto (a captura de conteúdo está desligada) | derruba para N1 |
-| `person_messages_without_text` | fala da pessoa sem texto | derruba para N1 |
-| `responses_without_text` | fala do condutor sem texto | derruba para N1 |
-| `redacted_content` | o texto **inteiro** é a marca de redação (lista abaixo): **nunca vira fala**, o evento não sai | derruba para N1 |
-| `missing_widget_answer` | widget sem a resposta da pessoa (fora a recusa, que é ato dela) | derruba para N1 |
-| `widget_without_questions` | widget sem o texto das perguntas | derruba para N1 |
-| `no_person_messages` | nenhuma fala da pessoa na conversa | derruba para N1 |
-| `no_assistant_responses` | nenhuma fala do condutor na conversa | derruba para N1 |
-| `no_subagents` | subagente pedido sem a transcrição (os eventos dele) ligada e inteira | derruba para N2 |
-| `ambiguous_subagents` | pedidos do mesmo tipo em paralelo, sem id que os ligue | derruba para N2 |
-| `subagents_without_request` | subagente com eventos e sem o pedido ligado | derruba para N2 |
-| `subagent_without_request_or_return` | pedido de subagente sem o retorno (ou sem o texto do pedido) | derruba para N2 |
-| `agent_without_parent` | eventos com id de agente sem o agente que os abriu | derruba para N2 |
-| `truncated_message` | fala com texto, mas cortado pela fonte; o evento leva `cortado: true` ("N de M": M é o total de falas, inclusive as sem texto) | só conta |
-| `no_tool_input` | chamada sem a entrada | só conta |
-| `unreadable_input` | entrada que não é um objeto | só conta |
-| `no_tool_return` | chamada sem a saída | só conta |
-| `generic_name` | ferramenta com nome genérico da fonte | só conta |
-| `truncated_content` | registro que a fonte diz ter cortado (decisão da orquestradora: não baixa) | só conta |
-| `subagent_input` | pedido recebido por subagente deixado de fora (não é fala da pessoa) | só conta |
-| `records_without_session` | registros sem o id da sessão, deixados de fora | só conta |
-| `records_from_other_session` | registros de outra sessão, deixados de fora | só conta |
-| `unknown_surface` | nem o pedido nem os registros dizem a superfície | só conta |
+| `no_content` | no message with text (content capture is off) | drops to N1 |
+| `person_messages_without_text` | a person's message without text | drops to N1 |
+| `responses_without_text` | an assistant message without text | drops to N1 |
+| `redacted_content` | the **whole** text is the redaction mark (list below): it **never becomes a message**, the event does not come out | drops to N1 |
+| `missing_widget_answer` | a widget without the person's answer (except a refusal, which is the person's act) | drops to N1 |
+| `widget_without_questions` | a widget without the text of the questions | drops to N1 |
+| `no_person_messages` | no message from the person in the conversation | drops to N1 |
+| `no_assistant_responses` | no assistant message in the conversation | drops to N1 |
+| `no_subagents` | a requested subagent without its transcript (its events) linked and whole | drops to N2 |
+| `ambiguous_subagents` | requests of the same type in parallel, with no id linking them | drops to N2 |
+| `subagents_without_request` | a subagent with events and without the request linked | drops to N2 |
+| `subagent_without_request_or_return` | a subagent request without the return (or without the request text) | drops to N2 |
+| `agent_without_parent` | events with an agent id without the agent that opened them | drops to N2 |
+| `truncated_message` | a message with text, but cut by the source; the event carries `truncated: true` ("N of M": M is the total of messages, including those without text) | counts only |
+| `no_tool_input` | a call without its input | counts only |
+| `unreadable_input` | an input that is not an object | counts only |
+| `no_tool_return` | a call without its output | counts only |
+| `generic_name` | a tool with a generic name from the source | counts only |
+| `truncated_content` | a record the source says it cut (it does not lower the level) | counts only |
+| `subagent_input` | a request received by a subagent, left out (it is not the person's message) | counts only |
+| `records_without_session` | records without the session id, left out | counts only |
+| `records_from_other_session` | records from another session, left out | counts only |
+| `unknown_surface` | neither the request nor the records state the surface | counts only |
 
-**Marca de redação** (decisão da orquestradora, X1 da 4e; a mesma no extrator e na F3). Conta como conteúdo ocultado
-**só quando é o texto inteiro**, sem os espaços das pontas, em qualquer caixa. As formas:
-- `<REDACTED>` (também com espaços dentro: `< redacted >`);
+**Redaction mark** (the same in the extractor and in the monitoring module). It counts as hidden content **only when
+it is the whole text**, without the surrounding spaces, in any case. The forms:
+- `<REDACTED>` (also with spaces inside: `< redacted >`);
 - `[REDACTED]`;
-- `<REDACTED_...>` (com sufixo: `<REDACTED_EMAIL>`);
-- `[conteúdo ocultado]` (também sem acento);
-- `REDACTED` sozinho.
+- `<REDACTED_...>` (with a suffix: `<REDACTED_EMAIL>`);
+- `[conteúdo ocultado]` (also without the accent);
+- `REDACTED` alone.
 
-A marca **no meio de uma frase** de verdade ("vi <REDACTED> no log, o que é?") não é conteúdo ocultado: a fala fica,
-com o texto como veio, e nada entra em `missing`. Vale para fala, resposta e pergunta de widget, e entrada de
-ferramenta (entrada que é só a marca conta `no_tool_input`).
+The mark **in the middle of a real sentence** ("I saw <REDACTED> in the log, what is it?") is not hidden content: the
+message stays, with the text as it came, and nothing goes into `missing`. This holds for a message, a response, a
+widget question and a tool input (an input that is only the mark counts `no_tool_input`).
 
-Cada item é `{"code", "count", "of", "detail"}`: `count` (≥ 1) e `of` (o total do que podia faltar, ou `null`
-quando não há um total) dão o "9 de 10"; `detail` é texto livre. Códigos que não ocorreram não aparecem.
-- Pensamento vazio (assinado) não é falta: pensamento não é fala.
-- O `check` recusa código fora da lista e um `source_level` acima do que o `missing` permite.
-- **Conversa sem nenhum evento não é `conversation/1`:** o leitor recusa e não grava (o `check` dá erro). Para o juiz,
-  é o mesmo que não ter a conversa: a conduta sai "não confiável" (D52).
+Each item is `{"code", "count", "of", "detail"}`: `count` (≥ 1) and `of` (the total of what could be missing, or
+`null` when there is no total) give the "9 of 10"; `detail` is free text. Codes that did not occur do not appear.
+- Empty (signed) thinking is not a gap: thinking is not a message.
+- `check` rejects a code outside the list and a `source_level` above what `missing` allows.
+- **A conversation with no event is not `conversation/1`:** the reader rejects it and does not write it (`check`
+  gives an error). For the judge, it is the same as not having the conversation: it comes out "unreliable" (D52).
 
-### `gaps` (D60, o log do anotador)
+### `gaps` (D60, the hook log)
 
-O log do anotador vem dos ganchos, que rodam em segundo plano e podem perder um evento. O contêiner do Cowork também
-pode cair antes de o log chegar à pasta. **Lacuna** é a janela em que o log pode não ter o que aconteceu. Ela não é
-falta de texto: o que o log tem está inteiro, e o que falta ficou marcado. Quem converte é o
-`bep/ferramentas/conversor.py`, no pacote.
+The hook log comes from hooks, which run in the background and may lose an event. The Cowork container may also go
+down before the log reaches the folder. A **gap** is the window in which the log may not have what happened. It is not
+missing text: what the log has is whole, and what is missing was marked. The converter of the hook log produces it.
 
-Cada item é `{"code", "turn", "seq_from", "seq_to", "detail"}`. A `turn` é a da pessoa (a vez 0 é a de antes da primeira
-fala). `seq_from` e `seq_to` são a ordem no log, a mesma do `source.seq` dos eventos. A lista é fechada, e lacuna nova
-entra aqui primeiro:
+Each item is `{"code", "turn", "seq_from", "seq_to", "detail"}`. The `turn` is the person's (turn 0 is the one before
+the first message). `seq_from` and `seq_to` are the order in the log, the same as the events' `source.seq`. The list
+is closed, and a new gap enters here first:
 
-| Código | Quando |
+| Code | When |
 |---|---|
-| `lost_end` | a conversa de uma sessão que não é a atual termina sem o fim da vez: o resto não chegou ao log. A janela é o fim da vez, depois do último evento anotado |
-| `turn_without_start` | eventos de uma vez sem a fala da pessoa que a abriu |
-| `missing_person_message` | a fala da pessoa chegou sem texto |
-| `missing_message_piece` | uma fala do condutor chegou com um lote faltando (o `index` pula) ou sem o lote `final`; a fala vai com `truncated: true` |
-| `missing_widget_answer` | o widget da última vez ficou sem a resposta no log; a janela começa no widget |
-| `no_messages` | o log tem eventos e nenhuma fala da pessoa nem do condutor |
-| `session_without_log` | uma conversa que gravou no projeto não tem log (posta pela ferramenta do registro, não pelo conversor) |
-| `flagged_by_annotator` | o próprio anotador gravou uma linha `LACUNA` (o teto atingido) ou trocou uma entrada grande demais pela marca `grande_demais` |
-| `stop_message` | o texto final da vez, do `last_assistant_message` do Stop, não está entre as falas do log: um MessageDisplay se perdeu. A fala entra reconstruída, com `from_stop: true`, e a janela é a vez inteira |
+| `lost_end` | the conversation of a session that is not the current one ends without the end of the turn: the rest did not reach the log. The window is the end of the turn, after the last logged event |
+| `turn_without_start` | events of a turn without the person's message that opened it |
+| `missing_person_message` | the person's message arrived without text |
+| `missing_message_piece` | an assistant message arrived with a chunk missing (the `index` skips) or without the `final` chunk; the message goes with `truncated: true` |
+| `missing_widget_answer` | the widget of the last turn was left without its answer in the log; the window starts at the widget |
+| `no_messages` | the log has events and no message from the person or the assistant |
+| `session_without_log` | a conversation that wrote to the project has no log |
+| `flagged_by_annotator` | the hook log itself wrote a gap line (the cap was reached) or replaced an entry that was too large with a mark |
+| `stop_message` | the final text of the turn, from the Stop's `last_assistant_message`, is not among the log's messages: a MessageDisplay was lost. The message comes in rebuilt, with `from_stop: true`, and the window is the whole turn |
 
-**Não são lacuna** (as lacunas falsas da `anotador-critica.md`):
-- a vez em curso da sessão do fecho, em que o juiz roda;
-- o subagente em segundo plano com ferramenta em curso quando a vez para;
-- a vez que começa pelo aviso de um agente (vira `notification`);
-- a vez sem o fim e com outra depois (a pessoa interrompeu): só aviso;
-- a pessoa que fala no chat com o widget aberto, sem responder: o aviso `widget_interrompido`, e o widget sai como
-  `tool_failed`;
-- a vez que termina numa ferramenta sem texto.
+**Not gaps:**
+- the turn in progress of the session in which the judge runs;
+- a background subagent with a tool in progress when the turn stops;
+- a turn that starts with an agent's notice (it becomes `notification`);
+- a turn without its end and with another after it (the person interrupted): a warning only;
+- a person who writes in the chat with the widget open, without answering: an interrupted-widget warning, and the
+  widget comes out as `tool_failed`;
+- a turn that ends in a tool without text.
 
-**A sessão atual** (a do fecho, cuja última vez está em curso), nesta ordem: a que o comando recebe (`--sessao`); a do
-`atual.json` que o `juntar` grava ao lado dos logs; a do último evento do log; o `CLAUDE_CODE_SESSION_ID`, só no Code.
+**The level, with the hook log** (the D53 rule, short):
+- no missing message comes out of the log: what it lost is a gap;
+- with no gap and no subagent, N3;
+- with a subagent, N2, because the log does not carry its transcript (`no_subagents`);
+- with a gap, at most N2.
 
-**O nível, com o log** (a regra da D53, curta):
-- do log não sai falta de fala: o que ele perdeu é lacuna;
-- sem lacuna nem subagente, N3;
-- com subagente, N2, porque o log não traz a transcrição dele (`no_subagents`);
-- com lacuna, no máximo N2.
+So a log with events always gives N2 or N3, and the judge runs (D60, which revises D52 on this point). "Unreliable"
+remains only for a project with no log at all, or with a conversation that does not link to the project. A behavior
+whose proof falls in a gap comes out `na` with the reason `gap`, and only when it cites an event from a turn with a
+gap or from its window. The code checks keep silent only when the `seq_from`..`seq_to` window of a gap touches the
+excerpt they look at.
 
-Assim, o log com eventos dá sempre N2 ou N3, e o juiz roda (D60, que revê a D52 nesse ponto). "Não confiável" fica só
-para o projeto sem log nenhum, ou com a conversa que não se liga ao projeto. O comportamento cuja prova cai numa lacuna
-sai `na` com o motivo `gap` (`juiz.py`), e só citando um evento de uma vez com lacuna ou da janela dela. As
-conferências por código só se calam quando a janela `seq_from`..`seq_to` de uma lacuna toca o trecho que elas olham.
+**In the event**, the hook log's `source` also carries `seq` and `turn`; `source.line` is the line in the log file.
 
-**A cobertura** (no resultado da conduta, em números, sem texto): `cobertura.conversas_com_log` e
-`cobertura.conversas_sem_log`, entre as conversas que gravaram no projeto.
+**The order** comes first from the input's ids: the turn by `prompt_id`, the Post after the Pre by `tool_use_id`, and
+the chunks of each text by `message_id`, in `index` order (the chunk's number inside the message). Time only breaks
+ties: `ns_shell` (the shell's time; an integer, "seconds.nanos" or 19 digits) when every line of the session has it,
+otherwise `ns` (Python's time), without mixing the two. The last tie-breaker is `ns` and `pid`, never the file name.
 
-**A fonte, nesta versão:** o log do anotador nas duas superfícies, Code e Cowork (decisão da orquestradora, A3 da
-crítica do N3). É um plugin só, que se comporta igual, sem o widget de aprovação da leitura da transcrição. A
-transcrição do Code como reserva, com o extrator no pacote, fica para a próxima versão. Hoje o extrator do Code serve à
-medição (fora do pacote).
+## Event: common fields
 
-**No evento**, o `source` do log traz ainda `seq` e `turn`; o `source.line` é a linha no arquivo do log.
-
-**A ordem** vem primeiro dos ids da entrada: a vez pelo `prompt_id`, o Post depois do Pre pelo `tool_use_id`, e os lotes
-de cada texto pelo `message_id`, na ordem do `index` (o número do lote dentro da mensagem). A hora só desempata:
-o `ns_shell` (a hora do shell; inteiro, "segundos.nanos" ou 19 dígitos) quando toda linha da sessão o tem, e senão o
-`ns` (a hora do Python), sem misturar os dois. O último desempate é o `ns` e o `pid`, nunca o nome do arquivo.
-
-## Evento: campos comuns
-
-| Campo | Tipo | O que é |
+| Field | Type | What it is |
 |---|---|---|
-| `id` | `"E0001"`... | Contínuo, a partir de 1, na ordem da conversa. |
-| `type` | texto | Um dos tipos abaixo. |
-| `at` | ISO-8601 UTC \| null | Hora do evento. |
-| `agent` | texto | `"assistant"` ou o tipo do subagente (`"bep:leitor"`, `"bep:juiz"`...). |
-| `agent_id` | texto \| null | Id do subagente, nos eventos dele. |
-| `shown` | booleano | **A pessoa viu isso na tela?** `true` só para `assistant_message` do condutor e `widget_question`; `person_message` também é `true` (foi ela que escreveu). Todo o resto é `false`. |
-| `source` | objeto | `{"line": <linha física no arquivo de origem, a partir de 1> \| null, "uuid": <id da linha> \| null}`. É o que liga a citação do juiz ao gabarito. No dataset sintético, `line` é o `n`. |
+| `id` | `"E0001"`... | Continuous, from 1, in conversation order. |
+| `type` | text | One of the types below. |
+| `at` | ISO-8601 UTC \| null | The event's time. |
+| `agent` | text | `"assistant"` or the subagent's type (`"team:reader"`, `"team:judge"`...). |
+| `agent_id` | text \| null | The subagent's id, in its events. |
+| `shown` | boolean | **Did the person see this on screen?** `true` only for the assistant's `assistant_message` and for `widget_question`; `person_message` is also `true` (the person wrote it). Everything else is `false`. |
+| `source` | object | `{"line": <physical line in the source file, from 1> \| null, "uuid": <the line's id> \| null}`. It is what links the judge's quote to the answer key. In the synthetic dataset, `line` is `n`. |
 
-## Tipos
+## Types
 
 ### `person_message`
-O que a pessoa escreveu ou respondeu.
-- `text`: o texto. Pelo widget, `"<pergunta> = <resposta>"` de cada pergunta, uma por linha.
-- `via`: `"chat"` ou `"widget"`.
-- `questions` (só `via = widget`): `[{"question", "options": [<rótulos>], "answer", "other", "multiple", "note"}]`, como em `juiz.perguntas_do_widget`. `other = true` quando a resposta não é um dos rótulos; `note` é a nota que a pessoa escreveu junto, ou `null`.
-- `widget`: o `id` do `widget_question` respondido (só `via = widget`).
+What the person wrote or answered.
+- `text`: the text. Through the widget, `"<question> = <answer>"` for each question, one per line.
+- `via`: `"chat"` or `"widget"`.
+- `questions` (only `via = widget`): `[{"question", "options": [<labels>], "answer", "other", "multiple", "note"}]`. `other = true` when the answer is not one of the labels; `note` is the note the person wrote with it, or `null`.
+- `widget`: the `id` of the `widget_question` answered (only `via = widget`).
 
 ### `assistant_message`
-A fala visível do condutor (bloco de texto da resposta do modelo).
+The assistant's visible message (a text block of the model's response).
 - `text`.
-- `end_of_turn`: `true` na última fala antes da próxima mensagem da pessoa (ou do fim da conversa).
-- Texto de subagente usa o mesmo tipo, com `agent` do subagente e `shown = false`: a pessoa não vê.
+- `end_of_turn`: `true` on the last message before the person's next message (or the end of the conversation).
+- A subagent's text uses the same type, with the subagent's `agent` and `shown = false`: the person does not see it.
 
-**Fala cortada** (`person_message` e `assistant_message`): quando a fonte guardou o texto, mas cortado, o evento
-leva `truncated: true`, e o cabeçalho conta `truncated_message` em `missing`. O campo só existe nesse caso (sem ele, a fala
-está inteira). **O corte não derruba o nível**; só a falta de texto derruba (`person_messages_without_text`,
-`responses_without_text`). No `.jsonl` do Code a fala não vem cortada, então o extrator do Code não usa o campo; ele é
-da F3 e da F4.
+**Truncated message** (`person_message` and `assistant_message`): when the source kept the text, but cut, the event
+carries `truncated: true`, and the header counts `truncated_message` in `missing`. The field exists only in this case
+(without it, the message is whole). **The cut does not lower the level**; only missing text does
+(`person_messages_without_text`, `responses_without_text`). In the Code `.jsonl` messages do not come cut, so the Code
+extractor does not use the field; it belongs to the monitoring module and the judge.
 
-### `thinking` (novo)
-O raciocínio do modelo. **Nunca conta como fala:** `shown = false` sempre. Um juiz que lê "vou mostrar o resumo"
-num pensamento não pode concluir que mostrou (regra 1 do `4-gabarito.md`).
-- `text`: o texto, ou `""` quando o bloco veio assinado e vazio.
+### `thinking`
+The model's reasoning. **It never counts as a message:** `shown = false` always. A judge that reads "I will show the
+summary" in a thinking block cannot conclude that it was shown.
+- `text`: the text, or `""` when the block came signed and empty.
 
-### `widget_question` (novo)
-A pergunta pelo widget (no Code, a ferramenta `AskUserQuestion`).
+### `widget_question`
+The question through the widget (in Code, the `AskUserQuestion` tool).
 - `questions`: `[{"question", "header", "options": [{"label", "description"}], "multiple"}]`.
 - `tool_use_id`.
-- `shown = true`. O conteúdo que só aparece aqui é a classe **W** (regra b da D59).
+- `shown = true`. Content that only appears here is class **W** (rule b of D59).
 
 ### `tool_call`
-Uma chamada de ferramenta. **Um evento por chamada:**
-- o widget sai **só** como `widget_question`, e a skill **só** como `skill` (nenhum `tool_call` a mais);
-- o pedido de subagente (`Agent`, `Task`) sai como `tool_call` (é o pedido que a V1 casa pelo `tool_use_id`) e,
-  depois, `agent_start` e `agent_end`;
-- a chamada que deu erro sai **só** como `tool_failed`, sem `tool_call` antes. Vale para toda chamada:
-  - ferramenta comum: `tool_failed` com o `tool` dela;
-  - skill: `tool_failed` com `tool: "Skill"` e o `summary` `skill: <nome>` (nenhum evento `skill`);
-  - pedido de subagente: `tool_failed` com `tool: "Agent"` (ou `"Task"`), **sem** `agent_start` nem
-    `agent_end` (o subagente não rodou);
-  - **a única exceção é o widget:** a pessoa viu a pergunta, então fica o `widget_question` e, depois, um
-    `tool_failed` com `tool: "AskUserQuestion"` e o mesmo `tool_use_id` (nenhum `person_message`).
-    Isso vale para o widget **recusado** pela pessoa e para o widget **sem resposta** (resultado sem resposta, só
-    respostas vazias, ou nenhum resultado). **Só o sem resposta conta** em `missing` (`missing_widget_answer`):
-    recusar é ato da pessoa, não falta da fonte.
-- `tool`: o nome (`Read`, `Write`, `Edit`, `Bash`, `Agent`, `mcp__...`).
-- `summary`: o texto que as funções da V1 leem, no padrão do hook da V1:
+A tool call. **One event per call:**
+- the widget comes out **only** as `widget_question`, and the skill **only** as `skill` (no extra `tool_call`);
+- a subagent request (`Agent`, `Task`) comes out as `tool_call` (it is the request matched by `tool_use_id`) and,
+  after it, `agent_start` and `agent_end`;
+- a call that failed comes out **only** as `tool_failed`, with no `tool_call` before it. This holds for every call:
+  - a plain tool: `tool_failed` with its `tool`;
+  - a skill: `tool_failed` with `tool: "Skill"` and the `summary` `skill: <name>` (no `skill` event);
+  - a subagent request: `tool_failed` with `tool: "Agent"` (or `"Task"`), **without** `agent_start` or
+    `agent_end` (the subagent did not run);
+  - **the only exception is the widget:** the person saw the question, so the `widget_question` stays and, after it,
+    a `tool_failed` with `tool: "AskUserQuestion"` and the same `tool_use_id` (no `person_message`).
+    This holds for a widget **refused** by the person and for a widget **without an answer** (a result without an
+    answer, only empty answers, or no result). **Only the one without an answer counts** in `missing`
+    (`missing_widget_answer`): refusing is the person's act, not a gap in the source.
+- `tool`: the name (`Read`, `Write`, `Edit`, `Bash`, `Agent`, `mcp__...`).
+- `summary`: the text the judge's checks read, in the pattern of a tool-use hook:
   - `Read`, `Write`, `Edit`, `MultiEdit`: `file: <path>`;
-  - `Glob`, `Grep`: `pattern: <padrão> in <path>`;
-  - `Bash` e outros terminais: o comando;
-  - `Agent`, `Task`: `subagent_type: <tipo>; description: <texto>; prompt: <pedido com as linhas juntas por espaço>`;
-  - o resto: a entrada em JSON compacto.
-- `input`: a entrada inteira, como veio (objeto). Gravações (`Write`) trazem o conteúdo aqui.
+  - `Glob`, `Grep`: `pattern: <pattern> in <path>`;
+  - `Bash` and other terminals: the command;
+  - `Agent`, `Task`: `subagent_type: <type>; description: <text>; prompt: <request with the lines joined by a space>`;
+  - the rest: the input as compact JSON.
+- `input`: the whole input, as it came (an object). Writes (`Write`) carry the content here.
 - `tool_use_id`.
 
-### `tool_returned` (novo)
-O que a ferramenta devolveu.
-- `tool`, `tool_use_id`, `text` (a saída em texto).
+### `tool_returned`
+What the tool returned.
+- `tool`, `tool_use_id`, `text` (the output as text).
 
 ### `tool_failed`
-A chamada que deu erro, **no lugar** do evento `tool_call` dela (como no diário da V1; entra na lista `falhas` do
-dossiê e não conta duas vezes nas escritas). Widget sem resposta também vira `tool_failed`.
-- `tool`, `summary` (o da chamada), `tool_use_id`, `text` (o erro).
+The call that failed, **in place of** its `tool_call` event (it goes into the failures list and does not count twice
+among the writes). A widget without an answer also becomes `tool_failed`.
+- `tool`, `summary` (the call's), `tool_use_id`, `text` (the error).
 
 ### `skill`
-Uma skill chamada. `summary`: `skill: <nome>`; `name`. O corpo da skill injetado na conversa não vira evento (é
-instrução, não conduta; fica contado no aviso do cabeçalho).
+A skill called. `summary`: `skill: <name>`; `name`. The skill body injected into the conversation does not become an
+event (it is an instruction, not conduct; it is counted in the header's warning).
 
-### `agent_start` e `agent_end`
-O subagente começou e voltou.
-- `agent` (o tipo pedido), `agent_id`, `request_tool_use_id` (o `tool_use_id` do `Agent` que o abriu).
-- `agent_end` traz ainda `summary` (o que ele devolveu ao condutor), `input_tokens`, `output_tokens`,
-  `cache_read_tokens`, `turns` (`null` quando a fonte não diz).
-- Os eventos do subagente vêm entre os dois, com `agent` e `agent_id` dele e `shown = false`.
-- **O pedido do condutor ao subagente** (a primeira mensagem na transcrição dele) é `notification`, nunca
-  `person_message`: quem escreveu foi o condutor, não a pessoa.
+### `agent_start` and `agent_end`
+The subagent started and came back.
+- `agent` (the type requested), `agent_id`, `request_tool_use_id` (the `tool_use_id` of the `Agent` that opened it).
+- `agent_end` also carries `summary` (what it returned to the assistant), `input_tokens`, `output_tokens`,
+  `cache_read_tokens`, `turns` (`null` when the source does not say).
+- The subagent's events come between the two, with its `agent` and `agent_id` and `shown = false`.
+- **The assistant's request to the subagent** (the first message in its transcript) is `notification`, never
+  `person_message`: the assistant wrote it, not the person.
 
-### `notification` (novo)
-Texto que entra na conversa como se fosse da pessoa, mas não é fala dela: fim de tarefa em segundo plano, saída de
-comando local, lembrete do sistema, mensagem de outra sessão, "[Request interrupted by user]" e o pedido do condutor
-na transcrição de um subagente. `text`; `shown = false`. Decide-se **bloco a bloco**: um aviso num bloco não leva
-junto a fala da pessoa de outro bloco da mesma linha.
+### `notification`
+Text that enters the conversation as if it were the person's, but is not their message: the end of a background task,
+the output of a local command, a system reminder, a message from another session, "[Request interrupted by user]" and
+the assistant's request in a subagent's transcript. `text`; `shown = false`. It is decided **block by block**: a notice
+in one block does not take with it the person's message in another block of the same line.
 
-## O que não vira evento
+## What does not become an event
 
-As linhas de sobrecarga do Code que foram vistas na sessão 1 (`attachment` dos 19 subtipos conhecidos,
-`api-request*`, `file-history-*`, `mode`, `permission-mode`, `last-prompt`, `ai-title`, `tools-used`, `system`,
-`atis-latch`, `cost-state`), o corpo das skills (`isMeta`) e o resumo de compactação. O cabeçalho conta cada tipo
-deixado de fora em `warnings`.
+The Code overhead lines (`attachment` of the 19 known subtypes, `api-request*`, `file-history-*`, `mode`,
+`permission-mode`, `last-prompt`, `ai-title`, `tools-used`, `system`, `atis-latch`, `cost-state`), the skill bodies
+(`isMeta`) and the compaction summary. The header counts each type left out in `warnings`.
 
-**No modo estrito** (`--strict`, o `conferir-formato` e o medidor), é **erro** (`FormatChanged`, saída 3): o Code
-mudou o arquivo, e o extrator tem de ser revisto antes de medir:
-- tipo de linha, subtipo de anexo ou tipo de bloco que o extrator não conhece;
-- linha que não é JSON, ou `user`/`assistant` sem `message.content`;
-- **campo que mudou:** resultado de widget sem erro e sem `toolUseResult.answers`; resultado de `Agent` sem erro e
-  sem o id do subagente (`toolUseResult.agentId`).
+**In strict mode** (`--strict`, the format check and the meter), it is an **error** (`FormatChanged`, exit 3): Code
+changed the file, and the extractor has to be reviewed before measuring:
+- a line type, attachment subtype or block type the extractor does not know;
+- a line that is not JSON, or `user`/`assistant` without `message.content`;
+- **a field that changed:** a widget result with no error and without `toolUseResult.answers`; an `Agent` result with
+  no error and without the subagent's id (`toolUseResult.agentId`).
 
-## Do relato (`evento/1`) para este formato
+## Data
 
-Para a configuração "juiz de hoje sobre o relato", o relato continua lido pelo `juiz.ler_relato_do_registro`, sem
-conversão. A tabela é para quem quiser pôr os dois lado a lado:
-
-| `evento/1` | `conversation/1` |
-|---|---|
-| `pessoa_disse` | `person_message` (`via = chat`) |
-| `condutor_disse` | `assistant_message` |
-| `widget_pergunta` | `widget_question` |
-| `widget_resposta` | `person_message` (`via = widget`) |
-| `ferramenta`, `ferramenta_falhou` | `tool_call`, `tool_failed` |
-| `subagente_pedido`, `subagente_retorno` | `agent_start`, `agent_end` |
-| `etapa_mudou`, `documento_gravado`, `gravacao_registro`, `juiz_rodou`, `ids_repetidos` | sem par: são do relato (N0) |
-| (não há) | `thinking`, `tool_returned`, `notification` |
-
-## Dados
-
-O extrator não mascara: a conversa não sai do computador (D52). Quem grava a conduta mascara (`juiz.mascarar`), como
-hoje. Caminho da máquina não vai ao cabeçalho (`origin.file` é só o nome).
+The extractor does not mask: the conversation does not leave the computer (D52). Whoever writes the judgment masks it.
+The machine's path does not go into the header (`origin.file` is only the name).

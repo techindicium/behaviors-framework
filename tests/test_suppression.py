@@ -1,8 +1,9 @@
 """M26, front 3c: the privacy guard of the company aggregates (`aggregates.py`; dashboard section 2.4). No cell with a
-number has fewer than 5 eligible people; `other_teams` closes the sum; the counts go in bands; `people_in_roster` only
-for the company; no company table has `person_id` or a 64-hex value; the behavior in calibration has no number; the
-measure is per person (whoever talks a lot does not change the number); the cap of 10; the training focus entries refuse
-a field outside the list. Everything on made-up data; no network and no clock."""
+number has fewer than k observed people (3 by default; an Installation may raise it, never lower it); the per-person
+columns need k eligible people; `other_teams` closes the sum; the counts go in bands; `people_in_roster` only for the
+company; no company table has `person_id` or a 64-hex value; the behavior in calibration has no number; the fold per
+conversation × behavior; the per-person rate (whoever talks a lot does not change it). Everything on made-up data; no
+network and no clock."""
 
 from __future__ import annotations
 
@@ -16,7 +17,6 @@ import tempfile
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # the sibling modules, also when run alone with -I
 from paths import PEOPLE
@@ -74,16 +74,22 @@ class Assembly:
                             "updated_at": NOW})
         return pid
 
-    def triggers(self, pid: str, practiced: int, missed: int, behavior: str = B, guided: bool = False):
+    def triggers(self, pid: str, practiced: int, missed: int, behavior: str = B):
         for verdict in ["practiced"] * practiced + ["missed"] * missed:
-            self.n += 1
-            cid = contract.conversation_id(f"conversa-{self.n}", SALT)
-            day = (date(2026, 9, 5) + timedelta(days=self.n % 80)).isoformat()
-            self.conversations.append({"conversation_id": cid, "person_id": pid, "day": day, "status": "judged",
-                                       "source_type": "synthetic"})
-            dim = next(c["dimension"] for c in CAT if c["name"] == behavior)
-            self.observations.append({"conversation_id": cid, "behavior": behavior, "n": 1, "person_id": pid,
-                                      "day": day, "dimension": dim, "verdict": verdict, "guided": guided})
+            self.conversation(pid, [(verdict, None)], behavior)
+
+    def conversation(self, pid: str, occurrences: list, behavior: str = B) -> str:
+        """One conversation with the given occurrences of `behavior`, `[(verdict, na_reason)]`."""
+        self.n += 1
+        cid = contract.conversation_id(f"conversa-{self.n}", SALT)
+        day = (date(2026, 9, 5) + timedelta(days=self.n % 80)).isoformat()
+        self.conversations.append({"conversation_id": cid, "person_id": pid, "day": day, "status": "judged",
+                                   "source_type": "synthetic"})
+        dim = next(c["dimension"] for c in CAT if c["name"] == behavior)
+        for i, (verdict, reason) in enumerate(occurrences, 1):
+            self.observations.append({"conversation_id": cid, "behavior": behavior, "n": i, "person_id": pid,
+                                      "day": day, "dimension": dim, "verdict": verdict, "na_reason": reason})
+        return cid
 
     def tables(self) -> dict:
         return {"person": self.people, "judged_conversation": self.conversations,
@@ -140,39 +146,48 @@ class Cells(unittest.TestCase):
         cls.agg = compute(synthetic_rows(), CAT_MEASURED, MONTH, NOW)
 
     def test_no_cell_with_a_number_below_k(self):
+        below = f"<{aggregates.K}"
+        numbers = aggregates.COUNT_COLUMNS + aggregates.PEOPLE_COLUMNS + ("people_observed",)
         for l in self.agg["company_behavior_practice"]:
             if l["suppressed"]:
-                self.assertTrue(all(l[c] is None for c in ("eligible_people", "practicing_people", "practice_rate",
-                                                           "capped_triggers", "capped_practiced", "guided")))
+                self.assertTrue(all(l[c] is None for c in numbers))
+                self.assertTrue(l["people_rate_suppressed"])
                 # with `internal_reasons`, also the internal ones; what is published is `PublishedReason`
                 self.assertIn(l["suppression_reason"], aggregates.SUPPRESSION_REASONS + aggregates.INTERNAL_REASONS)
             else:
-                self.assertNotIn(l["eligible_people"], (None, "<5"))
-        for l in self.agg["company_level"]:
-            self.assertEqual(l["people"] is None, l["suppressed"])
-            self.assertNotEqual(l["people"], "<5")
+                self.assertNotIn(l["people_observed"], (None, below))
+            if l["people_rate_suppressed"]:
+                self.assertTrue(all(l[c] is None for c in aggregates.PEOPLE_COLUMNS))
+            else:
+                self.assertNotIn(l["eligible_people"], (None, below))
         self.assertTrue(any(not l["suppressed"] for l in self.agg["company_behavior_practice"]))
+        self.assertTrue(any(not l["people_rate_suppressed"] for l in self.agg["company_behavior_practice"]))
 
-    def test_three_eligible_people_suppress(self):
+    def test_two_observed_people_suppress(self):
         m, ids = team_of_six()
-        for p in ids[3:]:
+        for p in ids[2:]:
             m.observations = [o for o in m.observations if o["person_id"] != p]
         c = cell(compute(m.tables(), CAT_MEASURED, MONTH, NOW), "time-a")
         self.assertEqual((c["suppressed"], c["suppression_reason"], c["practice_rate"]), (True, "fewer_than_k_people", None))
 
     def test_count_bands(self):
-        cases = {0: "<5", 4: "<5", 5: "5-9", 9: "5-9", 10: "10-19", 19: "10-19", 20: "20", 137: "137"}
+        cases = {0: "<3", 2: "<3", 3: "3-9", 9: "3-9", 10: "10-19", 19: "10-19", 20: "20", 137: "137"}
         self.assertEqual({n: aggregates.band(n) for n in cases}, cases)
-        for l in self.agg["company_behavior_practice"] + self.agg["company_coverage"] + self.agg["company_level"]:
-            for col in ("eligible_people", "practicing_people", "people_in_roster", "people_observed",
-                        "people", "reassessed_quarter"):
+        larger = {4: "<5", 5: "5-9", 9: "5-9", 10: "10-19"}
+        self.assertEqual({n: aggregates.band(n, 5) for n in larger}, larger)
+        for l in self.agg["company_behavior_practice"] + self.agg["company_coverage"]:
+            for col in ("eligible_people", "practicing_people", "people_in_roster", "people_observed"):
                 v = l.get(col)
-                # the "0" only in the level (the empty band stays visible; the orchestrator's decision in round 2)
-                zero = v == "0" and col == "people"
-                # the ten-band (S1-c): only the observed people of a group with a hidden level band
-                tens = col == "people_observed" and bool(re.fullmatch(r"([2-9]|\d{2,})0-(?:\1)9", v or ""))
-                self.assertTrue(v is None or zero or tens or v in ("<5", "5-9", "10-19")
-                                or (v.isdigit() and int(v) >= 20), (col, v))
+                self.assertTrue(v is None or v in ("<3", "3-9", "10-19") or (v.isdigit() and int(v) >= 20), (col, v))
+
+    def test_the_minimum_group_may_be_raised_never_lowered(self):
+        m, _ = team_of_six()
+        for k in (2, 0, "3", 3.0, True):
+            with self.subTest(k=k), self.assertRaises(ValueError):
+                compute(m.tables(), CAT_MEASURED, MONTH, NOW, k=k)
+        self.assertFalse(cell(compute(m.tables(), CAT_MEASURED, MONTH, NOW, k=6), "time-a")["suppressed"])
+        c = cell(compute(m.tables(), CAT_MEASURED, MONTH, NOW, k=7), aggregates.COMPANY)
+        self.assertEqual((c["suppressed"], c["suppression_reason"]), (True, "fewer_than_k_people"))
 
     def test_people_in_roster_only_for_the_company(self):
         for l in self.agg["company_coverage"]:
@@ -183,24 +198,24 @@ class Cells(unittest.TestCase):
 
     def test_coverage_counts_k_on_the_observed_people(self):
         """Phase 7: a team with 6 in the roster and only 1 who talks published the ratios of that person's
-        conversations. The k of the metrics taken from the conversations is on the observed people: without 5, they
+        conversations. The k of the metrics taken from the conversations is on the observed people: without k, they
         come out without a value, and a partner goes along (the company is the sum)."""
         m = Assembly()
         a = [m.person(f"a-{i}", "time-a") for i in range(6)]
         b = [m.person(f"b-{i}", "time-b") for i in range(8)]
         c = [m.person(f"c-{i}", "time-c") for i in range(9)]
         m.triggers(a[0], 2, 1)
-        m.triggers(a[0], 1, 0, guided=True)
+        m.triggers(a[0], 1, 0)
         for p in b + c:
             m.triggers(p, 3, 0)
         t = m.tables()
         t["judged_conversation"][0]["status"] = "unreliable"
         cov = {l["group_code"]: l for l in compute(t, CAT_MEASURED, MONTH, NOW)["company_coverage"]}
-        metrics = ("judged_coverage", "unreliable", "sources", "guided")
-        self.assertEqual([cov["time-a"][x] for x in metrics], [None] * 4)
-        self.assertEqual(cov["time-a"]["people_observed"], "<5")
+        metrics = ("judged_coverage", "unreliable", "sources")
+        self.assertEqual([cov["time-a"][x] for x in metrics], [None] * 3)
+        self.assertEqual(cov["time-a"]["people_observed"], "<3")
         # the smallest visible one (time-b, 8 observed) goes along; time-c and the company stay
-        self.assertEqual([cov["time-b"][x] for x in metrics], [None] * 4)
+        self.assertEqual([cov["time-b"][x] for x in metrics], [None] * 3)
         self.assertIsNotNone(cov["time-c"]["judged_coverage"])
         self.assertIsNotNone(cov[aggregates.COMPANY]["judged_coverage"])
 
@@ -214,18 +229,18 @@ class Cells(unittest.TestCase):
                 self.assertNotIn("person_id", l)
 
     def test_columns_are_those_of_the_tables(self):
-        focus, _ = aggregates.read_focus({"esquema": "frentes/1", "frentes": [FOCUS]}, CAT)
-        agg = compute(synthetic_rows(3, 20), CAT_MEASURED, MONTH, NOW, focus, "frentes.json@teste")
+        agg = compute(synthetic_rows(3, 20), CAT_MEASURED, MONTH, NOW)
+        self.assertEqual(sorted(agg), sorted(tp.COMPANY))
         for name, rows in agg.items():
             self.assertTrue(rows, name)
             for l in rows:
                 self.assertEqual(list(l), [c for c, _ in tp.TABLES[name][0]], name)
 
     def test_conversations_only_as_a_ratio(self):
-        """V1: the conversation count is vanity (section 5); the coverage only has ratios."""
-        for name in tp.COMPANY:
-            for c, _ in tp.TABLES[name][0]:
-                self.assertFalse(c.startswith("conversations"), (name, c))
+        """V1: the conversation count is vanity (section 5); the coverage only has ratios. The practice table counts
+        the conversations in which a behavior's situation appeared, which are the base of its rate, never the volume."""
+        for c, _ in tp.TABLES["company_coverage"][0]:
+            self.assertFalse(c.startswith("conversations"), c)
 
     def test_calibration_without_a_number(self):
         agg = compute(synthetic_rows(), CAT, MONTH, NOW)
@@ -247,16 +262,16 @@ class Cells(unittest.TestCase):
 
 class Subtraction(unittest.TestCase):
     """S1 of 7a on 3c: a team's hidden cell does not come out by the difference between the company and the visible
-    teams. In each item (and in each level band, and in the movement), if the company shows a number and some team is
-    hidden, there are at least two hidden, and they sum to 5 people or more (10 reassessed, in the movement)."""
+    teams. In each item, if the company shows a number and some team is hidden, there are at least two hidden, and
+    they sum to k people or more; the same for the per-person columns, with the eligible people."""
 
     def probe(self) -> Assembly:
-        """The 7a probe: time-a with 6 people, 3 eligible who do not practice; time-b with 22 and time-c with 21, all
+        """The 7a probe: time-a with 6 people, 2 observed who do not practice; time-b with 22 and time-c with 21, all
         practicing."""
         m = Assembly()
         for i in range(6):
             p = m.person(f"a-{i}", "time-a")
-            if i < 3:
+            if i < 2:
                 m.triggers(p, 0, 3)
         for t, n in (("time-b", 22), ("time-c", 21)):
             for i in range(n):
@@ -266,27 +281,51 @@ class Subtraction(unittest.TestCase):
     def check_practice(self, individual: dict, agg: dict) -> int:
         """Checks the rule in each item; returns how many items had a hidden team with the company visible."""
         g = aggregates.groups(individual["person"])
-        trig: dict = {}
+        end = aggregates.month_end(MONTH)
+        start = end - timedelta(days=aggregates.WINDOW_DAYS)
+        folded: dict = {}
         for o in individual["person_behavior_observation"]:
-            if not o.get("guided") and o["verdict"] in ("practiced", "missed"):
-                trig[(o["person_id"], o["behavior"])] = trig.get((o["person_id"], o["behavior"]), 0) + 1
+            if start <= date.fromisoformat(o["day"]) <= end:
+                folded.setdefault((o["person_id"], o["behavior"], o["conversation_id"]), []).append(
+                    (o["verdict"], o.get("na_reason")))
+        verdicts: dict = {}
+        situations: dict = {}  # {(person, behavior): {conversation: folded verdict with the situation}}
+        for (p, b, cid), occ in folded.items():
+            verdicts.setdefault((p, b), []).append(aggregates.fold(occ))
+            if aggregates.fold(occ) in ("practiced", "missed"):
+                situations.setdefault((p, b), {})[cid] = aggregates.fold(occ)
         seen = 0
         for (item_type, item), rows in self.by_item(agg["company_behavior_practice"]).items():
             company = next(l for l in rows if l["group_type"] == aggregates.COMPANY)
-            hidden = [l for l in rows if l["group_type"] == "team" and l["suppressed"]]
-            if company["suppressed"] or not hidden or company["suppression_reason"] == "calibrating":
+            if company["suppression_reason"] == "calibrating":
                 continue
-            seen += 1
             bs = [item] if item_type == "behavior" else [c["name"] for c in CAT_MEASURED if c["dimension"] == item]
-            elig = sum(1 for p, x in g.items() if x in {l["group_code"] for l in hidden}
-                       and sum(trig.get((p, b), 0) for b in bs) >= aggregates.MIN_TRIGGERS)
-            with self.subTest(item=item):
-                self.assertGreaterEqual(len(hidden), 2)
-                self.assertGreaterEqual(elig, aggregates.K)
-                for l in hidden:
-                    self.assertTrue(all(l[c] is None for c in ("eligible_people", "practicing_people",
-                                                                "practice_rate", "capped_triggers",
-                                                                "capped_practiced", "guided")))
+
+            def of_person(p):
+                return [v for b in bs for v in verdicts.get((p, b), ())]
+
+            def conversations_with_situation(p):
+                return {cid for b in bs for cid in situations.get((p, b), {})}
+
+            hidden = [l for l in rows if l["group_type"] == "team" and l["suppressed"]]
+            if not company["suppressed"] and hidden:
+                seen += 1
+                observed = sum(1 for p, x in g.items() if x in {l["group_code"] for l in hidden} and of_person(p))
+                with self.subTest(item=item):
+                    self.assertGreaterEqual(len(hidden), 2)
+                    self.assertGreaterEqual(observed, aggregates.K)
+                    for l in hidden:
+                        self.assertTrue(all(l[c] is None for c in aggregates.COUNT_COLUMNS
+                                            + aggregates.PEOPLE_COLUMNS))
+            no_rate = [l for l in rows if l["group_type"] == "team" and l["people_rate_suppressed"]]
+            if not company["people_rate_suppressed"] and no_rate:
+                eligible = sum(1 for p, x in g.items() if x in {l["group_code"] for l in no_rate}
+                               and len(conversations_with_situation(p)) >= aggregates.MIN_TRIGGERS)
+                with self.subTest(item=item, per_person=True):
+                    self.assertGreaterEqual(len(no_rate), 2)
+                    self.assertGreaterEqual(eligible, aggregates.K)
+                    for l in no_rate:
+                        self.assertTrue(all(l[c] is None for c in aggregates.PEOPLE_COLUMNS))
         return seen
 
     @staticmethod
@@ -311,23 +350,43 @@ class Subtraction(unittest.TestCase):
         m = Assembly()
         for i in range(6):
             p = m.person(f"a-{i}", "time-a")
-            if i < 3:
+            if i < 2:
                 m.triggers(p, 3, 0)
         for i in range(8):
             m.triggers(m.person(f"b-{i}", "time-b"), 3, 0)
         agg = compute(m.tables(), CAT_MEASURED, MONTH, NOW)
-        # time-a hidden (3), time-b goes along (8): the two sum to 11, and the company may stay
+        # time-a hidden (2), time-b goes along (8): the two sum to 10, and the company may stay
         self.assertEqual(cell(agg, "time-b")["suppression_reason"], "complementary")
         self.assertFalse(cell(agg, aggregates.COMPANY)["suppressed"])
         one = Assembly()
         for i in range(6):
             p = one.person(f"a-{i}", "time-a")
-            if i < 3:
+            if i < 2:
                 one.triggers(p, 3, 0)
         agg = compute(one.tables(), CAT_MEASURED, MONTH, NOW)
         # a single team, hidden: the company would be that team itself
         self.assertEqual(sorted({l["group_code"] for l in agg["company_behavior_practice"]}), ["company", "time-a"])
         self.assertTrue(cell(agg, aggregates.COMPANY)["suppressed"])
+
+    def test_the_per_person_columns_have_their_own_complement(self):
+        """time-a: 6 observed, only 2 eligible (the others with the situation in 2 conversations); time-b, 8 eligible;
+        time-c, 21. The rows show, but time-a's per-person columns are hidden, and time-b's go along: otherwise the
+        company's eligible minus the visible teams would give time-a's."""
+        m = Assembly()
+        for i in range(6):
+            p = m.person(f"a-{i}", "time-a")
+            m.triggers(p, 3, 0) if i < 2 else m.triggers(p, 2, 0)
+        for t, n in (("time-b", 8), ("time-c", 21)):
+            for i in range(n):
+                m.triggers(m.person(f"{t}-{i}", t), 3, 0)
+        agg = compute(m.tables(), CAT_MEASURED, MONTH, NOW)
+        a, b, c, e = (cell(agg, t) for t in ("time-a", "time-b", "time-c", aggregates.COMPANY))
+        self.assertFalse(any(l["suppressed"] for l in (a, b, c, e)))
+        self.assertEqual((a["people_rate_suppressed"], b["people_rate_suppressed"]), (True, True))
+        self.assertTrue(all(x[col] is None for x in (a, b) for col in aggregates.PEOPLE_COLUMNS))
+        self.assertEqual((c["people_rate_suppressed"], e["people_rate_suppressed"]), (False, False))
+        self.assertEqual(a["practice_rate"], 100)  # the per-conversation numbers of the row stay
+        self.assertGreaterEqual(self.check_practice(m.tables(), agg), 0)
 
     def test_on_the_synthetic_data(self):
         seen = 0
@@ -338,309 +397,144 @@ class Subtraction(unittest.TestCase):
             seen += self.check_practice(data, agg)
         self.assertGreater(seen, 0)
 
-    def test_level_and_movement(self):
-        for seed in range(8):
-            data = tp.load_rows(synthetic.generate(seed, 30 + 9 * seed, max_conversations=12), NOW,
-                                CAT_MEASURED, "synthetic")[0]
-            agg = compute(data, CAT_MEASURED, MONTH, NOW)
-            g = aggregates.groups(data["person"])
-            end = aggregates.month_end(MONTH)
-            now = aggregates._bands(list(g), data["person_behavior_observation"], data["judged_conversation"], CAT_MEASURED,
-                                    end)
-            before = aggregates._bands(list(g), data["person_behavior_observation"], data["judged_conversation"], CAT_MEASURED,
-                                       aggregates.months_before(end, aggregates.TREND_MONTHS))
-            level = agg["company_level"]
-            for f in aggregates.LEVEL_BANDS:
-                of_band = [l for l in level if l["level_band"] == f]
-                company = next(l for l in of_band if l["group_type"] == aggregates.COMPANY)
-                hidden = {l["group_code"] for l in of_band if l["group_type"] == "team" and l["suppressed"]}
-                if company["suppressed"] or not hidden:
-                    continue
-                with self.subTest(seed=seed, band=f):
-                    self.assertGreaterEqual(len(hidden), 2)
-                    self.assertGreaterEqual(sum(1 for p, x in g.items() if x in hidden and now[p] == f),
-                                            aggregates.K)
-            by_group = {(l["group_type"], l["group_code"]): l for l in level}
-            company = by_group[(aggregates.COMPANY, aggregates.COMPANY)]
-            nulls = {gr for (r, gr), l in by_group.items() if r == "team" and l["moved_up_quarter"] is None}
-            if company["moved_up_quarter"] is not None and nulls:
-                reassessed = sum(1 for p, x in g.items() if x in nulls
-                                 and now[p] != "no_evidence" and before[p] != "no_evidence")
-                with self.subTest(seed=seed, movement=True):
-                    self.assertGreaterEqual(len(nulls), 2)
-                    self.assertGreaterEqual(reassessed, aggregates.MIN_REASSESSED)
-            # among the company's bands: never a single hidden one
-            hid = [l for l in level if l["group_type"] == aggregates.COMPANY and l["suppressed"]]
-            self.assertNotEqual(len(hid), 1)
-            def n(gr, f):
-                return sum(1 for p, x in g.items() if (gr == aggregates.COMPANY or x == gr) and now[p] == f)
+    COUNTS = ("conversations_judged", "conversations_practiced", "conversations_missed", "na_no_situation",
+              "na_not_judgeable", "na_judge_unsure")
 
-            def size(gr):
-                return sum(1 for x in g.values() if gr == aggregates.COMPANY or x == gr)
-
-            with self.subTest(seed=seed, chain=True):
-                self.check_chain({(l["group_code"], l["level_band"]): l for l in level}, n)
-                self.audit({(l["group_code"], l["level_band"]): l for l in level}, n, size)
-
-    def test_level_and_movement_assembled(self):
-        """The 7a case on the level, with the bands fixed: time-a (6) with 3 in `2_or_more`, time-b (22) with 10 and
-        time-c (21) with 8; before, everyone in `1`."""
-        m = Assembly()
-        how_many = {"time-a": (6, 3), "time-b": (22, 10), "time-c": (21, 8)}
-        two = set()
-        for t, (n, d) in how_many.items():
-            for i in range(n):
-                p = m.person(f"{t}-{i}", t)
-                if i < d:
-                    two.add(p)
-        end = aggregates.month_end(MONTH)
-
-        def bands(people, _o, _c, _cat, as_of):
-            return {p: ("2_or_more" if p in two else "1") if as_of == end else "1" for p in people}
-
-        with mock.patch.object(aggregates, "_bands", bands):
-            agg = compute(m.tables(), CAT_MEASURED, MONTH, NOW)
-        level = {(l["group_code"], l["level_band"]): l for l in agg["company_level"]}
-        self.assertEqual(level[("time-a", "2_or_more")]["suppression_reason"], "fewer_than_k_people")
-        # S1-c (round 3): time-a's 1 (3) takes time-b's (12) in the column, and time-a's 2 takes time-c's (8); then
-        # each one's row takes the other band with people. The three teams end up with 1 and 2 hidden
-        for t in ("time-b", "time-c"):
-            for f in ("1", "2_or_more"):
-                self.assertEqual(level[(t, f)]["suppression_reason"], "complementary", (t, f))
-        self.assertEqual(level[("time-b", "no_evidence")]["people"], "0")
-        # time-a's movement (6 reassessed) is null; the smallest visible one's (time-c, 21) goes along
-        self.assertIsNone(level[("time-a", "1")]["moved_up_quarter"])
-        self.assertIsNone(level[("time-c", "1")]["moved_up_quarter"])
-        self.assertIsNotNone(level[("time-b", "1")]["moved_up_quarter"])
-        self.assertIsNotNone(level[("company", "1")]["moved_up_quarter"])
-        # the company's `no_evidence` band has 0 people: it stays visible and does not take another band along
-        self.assertEqual((level[("company", "no_evidence")]["people"],
-                          level[("company", "no_evidence")]["suppressed"]), ("0", False))
-        self.assertFalse(any(level[("company", f)]["suppressed"] for f in aggregates.LEVEL_BANDS))
-
-    @staticmethod
-    def counter(how_many: dict):
-        def n(g, f):
-            return sum(q.get(f, 0) for t, q in how_many.items() if g in (t, aggregates.COMPANY))
-        return n
-
-    @staticmethod
-    def compute_assembled(how_many: dict, published: bool = False) -> dict:
-        """The tables with the bands fixed: {team: {band: people}}; before and now equal; one conversation per person
-        in the window (everyone observed: the coverage gives the group total). `published`: with the reason that is
-        published (S1-d)."""
-        m, band_of = Assembly(), {}
-        for t, per_band in how_many.items():
-            i = 0
-            for f, n in per_band.items():
-                for _ in range(n):
-                    p = m.person(f"{t}-{i}", t)
-                    band_of[p] = f
-                    m.conversations.append({"conversation_id": contract.conversation_id(f"c-{t}-{i}", SALT),
-                                            "person_id": p, "day": "2026-10-10", "status": "judged",
-                                            "source_type": "synthetic"})
-                    i += 1
-
-        def bands(people, _o, _c, _cat, _as_of):
-            return {p: band_of[p] for p in people}
-
-        with mock.patch.object(aggregates, "_bands", bands):
-            if published:
-                return aggregates.compute(m.tables(), CAT_MEASURED, MONTH, NOW)
-            return compute(m.tables(), CAT_MEASURED, MONTH, NOW)
-
-    def assembled_level(self, how_many: dict) -> dict:
-        agg = self.compute_assembled(how_many)
-        return {(l["group_code"], l["level_band"]): l for l in agg["company_level"]}
-
-    def audit(self, level: dict, n, size) -> None:
-        """S1-c, the generic check. Known: the visible cells and each group's total (`size(group)`: the company's is
-        published in `people_in_roster`, the team's in `people_observed` when everyone talked). The sums are the rows
-        (a group's bands sum to the group) and the columns (a band's teams sum to the company).
-        1. in each row and each column, "published total minus the visible ones" gives 0 or 5 or more, and there is
-           never a single hidden cell with people;
-        2. solving, until nothing changes, every sum with a single unknown, no cell of 1 to 4 becomes known."""
-        groups = sorted({g for g, _ in level})
-        teams = [g for g in groups if g != aggregates.COMPANY]
-        sums = [([(g, f) for f in aggregates.LEVEL_BANDS], [], size(g)) for g in groups]
-        sums += [([(t, f) for t in teams], [(aggregates.COMPANY, f)], 0) for f in aggregates.LEVEL_BANDS]
-        known = {k: n(*k) for k, l in level.items() if not l["suppressed"]}
-        for plus, minus, total in sums:
-            if any(k not in known for k in minus):
-                continue  # the column total (the company) is hidden
-            hidden = [k for k in plus if k not in known and n(*k) > 0]
-            rest = total + sum(known[k] for k in minus) - sum(known[k] for k in plus if k in known)
-            with self.subTest(sum=plus[0]):
-                self.assertTrue(rest == 0 or rest >= aggregates.K, (plus, rest))
-                self.assertNotEqual(len(hidden), 1, plus)
+    def reopened(self, rows: list[dict]) -> list[tuple]:
+        """The hidden measured cells that come out of the published rows alone: every line (the company is the sum of
+        its groups, per item; in each group, a dimension is the sum of its measured behaviors) with a single unknown
+        cell gives it away, and what comes out feeds the other lines, until nothing new comes out."""
+        cells = {(l["group_code"], l["item"]): l for l in rows if l["measurement_status"] == "measured"}
+        known = {k: tuple(l[c] for c in self.COUNTS) for k, l in cells.items() if not l["suppressed"]}
+        teams = sorted({g for g, _ in cells if g != aggregates.COMPANY})
+        dims = {c["dimension"] for c in CAT_MEASURED}
+        lines = [((aggregates.COMPANY, it), [(t, it) for t in teams]) for it in {i for _, i in cells}]
+        for g in [aggregates.COMPANY] + teams:
+            for d in dims:
+                if (g, d) in cells:
+                    lines.append(((g, d), [(g, c["name"]) for c in CAT_MEASURED if c["dimension"] == d]))
         changed = True
         while changed:
             changed = False
-            for plus, minus, total in sums:
-                missing = [k for k in plus + minus if k not in known]
-                if len(missing) != 1:
+            for total, parts in lines:
+                unknown = [x for x in [total] + parts if x not in known]
+                if len(unknown) != 1:
                     continue
-                k = missing[0]
-                value = total + sum(known[x] for x in minus if x in known) - sum(known[x] for x in plus
-                                                                                 if x in known)
-                known[k] = value if k in plus else -value
+                sums = [sum(known[p][i] for p in parts if p in known) for i in range(len(self.COUNTS))]
+                known[unknown[0]] = (tuple(sums) if unknown[0] == total
+                                     else tuple(known[total][i] - sums[i] for i in range(len(self.COUNTS))))
                 changed = True
-        exposed = [k for k in known if 0 < n(*k) < aggregates.K]
-        self.assertEqual(exposed, [])
+        # a cell that comes out empty (nobody observed) gives away no one
+        return sorted(k for k, l in cells.items() if l["suppressed"] and k in known and known[k][0])
 
-    def test_s1c_the_chain_inside_the_team(self):
-        """Case D of round 3: time-c with 45 observed, 21 in 1 and 22 with no evidence; before, 45 - 21 - 22 = 2 in
-        2 or more. One conversation per person."""
-        how_many = {"time-b": {"1": 20, "2_or_more": 1, "no_evidence": 20},
-                    "time-c": {"1": 21, "2_or_more": 2, "no_evidence": 22}}
-        agg = self.compute_assembled(how_many)
-        level = {(l["group_code"], l["level_band"]): l for l in agg["company_level"]}
-        n = self.counter(how_many)
-        self.audit(level, n, lambda g: sum(n(g, f) for f in aggregates.LEVEL_BANDS))
-        for g in ("time-b", "time-c", aggregates.COMPANY):
-            with_people = [f for f in aggregates.LEVEL_BANDS if n(g, f) > 0]
-            self.assertGreaterEqual(sum(1 for f in with_people if level[(g, f)]["suppressed"]), 2, g)
-        cov = {l["group_code"]: l for l in agg["company_coverage"]}
-        # the reinforcement: the total of a group with a hidden band comes out in the ten-band
-        self.assertEqual(cov["time-c"]["people_observed"], "40-49")
-        self.assertEqual(cov[aggregates.COMPANY]["people_observed"], "80-89")
-        self.assertEqual(aggregates.wide_band(19), "10-19")
+    def test_a_dimension_minus_its_visible_behaviors_does_not_reopen_a_hidden_one(self):
+        """The per-conversation counts of a dimension are the sum of its behaviors'. time-a: 5 people in B and a
+        single one in another behavior of the same dimension; time-b: 3 people in both. Without the rule between a
+        dimension and its behaviors, time-a's dimension minus its B gives that one person's numbers, and the company
+        minus time-b gives them again."""
+        m = Assembly()
+        dim = next(c["dimension"] for c in CAT if c["name"] == B)
+        other = next(c["name"] for c in CAT if c["dimension"] == dim and c["name"] != B)
+        for i in range(5):
+            m.triggers(m.person(f"a-{i}", "time-a"), 1, 1)
+        m.triggers(m.person("a-alone", "time-a"), 3, 1, other)
+        for i in range(3):
+            p = m.person(f"b-{i}", "time-b")
+            m.triggers(p, 1, 0)
+            m.triggers(p, 0, 1, other)
+        agg = compute(m.tables(), CAT_MEASURED, MONTH, NOW)
+        self.assertEqual(cell(agg, "time-a", other)["suppression_reason"], "fewer_than_k_people")
+        self.assertEqual(self.reopened(agg["company_behavior_practice"]), [])
+        # in each group, of the behaviors someone was observed in (B and the other one), a hidden one beside a
+        # dimension with a number is never alone
+        for g in ("company", "time-a", "time-b"):
+            if not cell(agg, g, dim)["suppressed"]:
+                self.assertNotEqual(sum(cell(agg, g, b)["suppressed"] for b in (B, other)), 1, g)
 
-    def check_chain(self, level: dict, n) -> None:
-        """S1-b: every hidden band of the company has a hidden team in it, with people; zero is never hidden.
-        `n(group, band)` is the true count of people in the cell."""
-        groups = {g for g, _ in level} - {aggregates.COMPANY}
-        for f in aggregates.LEVEL_BANDS:
-            if level[(aggregates.COMPANY, f)]["suppressed"]:
-                self.assertTrue(any(level[(g, f)]["suppressed"] and n(g, f) > 0 for g in groups), f)
-        for (g, f), l in level.items():
-            if n(g, f) == 0:
-                self.assertEqual((l["people"], l["suppressed"]), ("0", False), (g, f))
+    def test_no_hidden_cell_comes_out_of_the_published_rows(self):
+        hidden = 0
+        for seed in range(8):
+            data = tp.load_rows(synthetic.generate(seed, 25 + 7 * seed, max_conversations=12), NOW,
+                                CAT_MEASURED, "synthetic")[0]
+            rows = aggregates.compute(data, CAT_MEASURED, MONTH, NOW)["company_behavior_practice"]
+            hidden += sum(l["suppressed"] for l in rows)
+            with self.subTest(seed=seed):
+                self.assertEqual(self.reopened(rows), [])
+        self.assertGreater(hidden, 0)
 
-    def test_s1b_the_7a_chain(self):
-        """The round 2 probe: company 86; time-b 20, 1 and 20; time-c 21, 2 and 22 (in 1, in 2 or more and with no
-        evidence). Before, the company's 1 (41) came back through the sum of the teams, and 86 - 41 - 42 = 3."""
-        how_many = {"time-b": {"1": 20, "2_or_more": 1, "no_evidence": 20},
-                    "time-c": {"1": 21, "2_or_more": 2, "no_evidence": 22}}
-        level = self.assembled_level(how_many)
-        e = aggregates.COMPANY
-        self.assertEqual(level[(e, "2_or_more")]["suppression_reason"], "fewer_than_k_people")
-        self.assertEqual(level[(e, "1")]["suppression_reason"], "complementary")
-        self.assertFalse(level[(e, "no_evidence")]["suppressed"])
-        # the company's 1 does not come back through the sum: its smallest visible team (time-b, 20) goes along. Since
-        # S1-c, time-c's 1 also goes, through the row: its 2 or more (2) was alone among the team's hidden cells
-        self.assertEqual(level[("time-b", "1")]["suppression_reason"], "complementary")
-        self.assertEqual(level[("time-c", "1")]["suppression_reason"], "complementary")
-        self.assertFalse(level[("time-c", "no_evidence")]["suppressed"])
-        self.check_chain(level, self.counter(how_many))
 
-    def test_zero_shows_and_is_not_a_partner(self):
-        """The orchestrator's decision: the band with 0 people shows ("no people") and never counts as the second
-        hidden one. Company: 3 in 1, 0 in 2 or more, 22 with no evidence."""
-        how_many = {"time-a": {"1": 3, "no_evidence": 10}, "time-b": {"no_evidence": 12}}
-        level = self.assembled_level(how_many)
-        e = aggregates.COMPANY
-        self.assertEqual(level[(e, "1")]["suppression_reason"], "fewer_than_k_people")
-        # with the 0 visible and the exact total, the 1 would come out by the difference: the other band with people
-        # goes along
-        self.assertEqual((level[(e, "2_or_more")]["people"], level[(e, "2_or_more")]["suppressed"]), ("0", False))
-        self.assertEqual(level[(e, "no_evidence")]["suppression_reason"], "complementary")
-        # time-b's zero in 1 stays visible and is not time-a's partner
-        self.assertEqual(level[("time-b", "1")]["people"], "0")
-        self.assertEqual(level[("time-a", "no_evidence")]["suppression_reason"], "complementary")
-        self.assertFalse(level[("time-b", "no_evidence")]["suppressed"])
-        self.check_chain(level, self.counter(how_many))
-        import training_dashboard
-        self.assertEqual(training_dashboard._people("0"), training_dashboard.T("people.none"))
-        self.assertEqual(training_dashboard._people("0")["pt"], "nenhuma pessoa")
+class Fold(unittest.TestCase):
+    """The fold per conversation × behavior, the per-conversation rates and the `na` split."""
 
-    @staticmethod
-    def attack(agg: dict) -> dict:
-        """The attacker of the 7a r4 probe, with only what is published: each cell becomes an interval (the hidden one,
-        (0, infinity); the one that says "fewer than K" by its reason, (0, K - 1)), propagated through the row and
-        column sums until it stops. Returns {(group, band): (lo, hi)} of the hidden ones."""
-        inf = 10 ** 6
+    def test_the_priority(self):
+        f = aggregates.fold
+        self.assertEqual(f([("practiced", None), ("missed", None), ("na", "no_trigger")]), "missed")
+        self.assertEqual(f([("na", "disagreement"), ("practiced", None)]), "practiced")
+        self.assertEqual(f([("na", "disagreement"), ("na", "gap"), ("na", "out_of_scope")]), "na_no_situation")
+        self.assertEqual(f([("na", "disagreement"), ("na", "not_judgeable")]), "na_not_judgeable")
+        self.assertEqual(f([("na", "gap")]), "na_not_judgeable")
+        self.assertEqual(f([("na", "disagreement")]), "na_judge_unsure")
+        self.assertEqual(f([("na", None)]), "na_not_judgeable")
 
-        def interval(txt):
-            t = str(txt)
-            if t == "<5":
-                return (0, aggregates.K - 1)
-            if "-" in t:
-                a, b = t.split("-")
-                return (int(a), int(b))
-            return (int(t), int(t))
+    def test_the_counts_and_the_rates(self):
+        """Three people, one conversation each per kind: the counts are conversations, never occurrences."""
+        m = Assembly()
+        for i in range(3):
+            p = m.person(f"p-{i}", "time-a")
+            m.conversation(p, [("practiced", None), ("practiced", None)])   # practiced, once
+            m.conversation(p, [("practiced", None), ("missed", None)])      # missed
+            m.conversation(p, [("na", "no_trigger"), ("na", "disagreement")])  # no situation
+            m.conversation(p, [("na", "gap")])                              # not judgeable
+            m.conversation(p, [("na", "disagreement")])                     # judge unsure
+        c = cell(compute(m.tables(), CAT_MEASURED, MONTH, NOW), aggregates.COMPANY)
+        self.assertEqual({k: c[k] for k in ("conversations_judged", "conversations_with_situation",
+                                            "conversations_practiced", "conversations_missed", "na_no_situation",
+                                            "na_not_judgeable", "na_judge_unsure", "practice_rate",
+                                            "situation_rate", "people_observed")},
+                         {"conversations_judged": 15, "conversations_with_situation": 6,
+                          "conversations_practiced": 3, "conversations_missed": 3, "na_no_situation": 3,
+                          "na_not_judgeable": 3, "na_judge_unsure": 3, "practice_rate": 50, "situation_rate": 40,
+                          "people_observed": "3-9"})
+        # 2 conversations with the situation each: nobody is eligible, so the per-person columns are hidden
+        self.assertEqual((c["eligible_people"], c["people_practice_rate"], c["people_rate_suppressed"]),
+                         (None, None, True))
 
-        lev, cov = agg["company_level"], agg["company_coverage"]
-        e = aggregates.COMPANY
-        teams = sorted({l["group_code"] for l in lev if l["group_code"] != e})
-        cells = {}
-        for l in lev:
-            k = (l["group_code"], l["level_band"])
-            cells[k] = (0, inf) if l["suppressed"] else interval(l["people"])
-            if l["suppressed"] and l["suppression_reason"] == "fewer_than_k_people":
-                cells[k] = (0, aggregates.K - 1)
-        tot = {}
-        for l in cov:
-            v = l["people_in_roster"] if l["group_code"] == e else l["people_observed"]
-            tot[l["group_code"]] = (0, inf) if v is None else interval(v)
-        sums = [(("tot", g), [(g, f) for f in aggregates.LEVEL_BANDS]) for g in [e] + teams]
-        sums += [(("cel", (e, f)), [(t, f) for t in teams]) for f in aggregates.LEVEL_BANDS]
-        changed = True
-        while changed:
-            changed = False
-            for (kind, key), parts in sums:
-                total = tot[key] if kind == "tot" else cells[key]
-                for x in parts:
-                    others = [cells[y] for y in parts if y != x]
-                    new = (max(cells[x][0], total[0] - sum(o[1] for o in others)),
-                           min(cells[x][1], total[1] - sum(o[0] for o in others)))
-                    if new != cells[x] and new[0] <= new[1]:
-                        cells[x], changed = new, True
-                new = (max(total[0], sum(cells[y][0] for y in parts)), min(total[1], sum(cells[y][1] for y in parts)))
-                if new != total and new[0] <= new[1]:
-                    if kind == "tot":
-                        tot[key] = new
-                    else:
-                        cells[key] = new
-                    changed = True
-        return {(l["group_code"], l["level_band"]): cells[(l["group_code"], l["level_band"])] for l in lev if l["suppressed"]}
-
-    def test_s1d_case_e(self):
-        """Case E of round 4: in the no-evidence column, company 29, time-a 21 visible and time-d 0; time-b and
-        time-c (4 each) hidden. With "fewer than 5" on screen, 29 - 21 = 8 = 4 + 4 gave both exactly."""
-        how_many = {"time-a": {"no_evidence": 21, "1": 10}, "time-b": {"no_evidence": 4, "1": 6},
-                    "time-c": {"no_evidence": 4, "1": 7}, "time-d": {"1": 8}}
-        n = self.counter(how_many)
-        internal = self.compute_assembled(how_many)
-        level = {(l["group_code"], l["level_band"]): l for l in internal["company_level"]}
-        self.assertEqual(level[("time-b", "no_evidence")]["suppression_reason"], "fewer_than_k_people")
-        self.audit(level, n, lambda g: sum(n(g, f) for f in aggregates.LEVEL_BANDS))
-        # the internal reason leaks: the attacker finds both 4s
-        self.assertEqual(self.attack(internal)[("time-b", "no_evidence")], (4, 4))
-        published = self.compute_assembled(how_many, published=True)
-        for k, (lo, hi) in self.attack(published).items():
-            with self.subTest(cell=k):
-                self.assertFalse(lo == hi and 0 < n(*k) < aggregates.K, (k, lo, hi))
+    def test_the_dimension_counts_conversation_behavior_pairs(self):
+        m = Assembly()
+        other = next(c["name"] for c in CAT if c["dimension"] == next(x["dimension"] for x in CAT if x["name"] == B)
+                     and c["name"] != B)
+        for i in range(3):
+            p = m.person(f"p-{i}", "time-a")
+            cid = m.conversation(p, [("practiced", None)])
+            dim = next(c["dimension"] for c in CAT if c["name"] == other)
+            m.observations.append({"conversation_id": cid, "behavior": other, "n": 1, "person_id": p,
+                                   "day": m.conversations[-1]["day"], "dimension": dim, "verdict": "missed",
+                                   "na_reason": None})
+        dim = next(c["dimension"] for c in CAT if c["name"] == B)
+        d = cell(compute(m.tables(), CAT_MEASURED, MONTH, NOW), aggregates.COMPANY, dim)
+        self.assertEqual((d["conversations_judged"], d["conversations_practiced"], d["conversations_missed"],
+                          d["practice_rate"]), (6, 3, 3, 50))
 
 
 class PublishedReason(unittest.TestCase):
     """S1-d: what is published has a single reason for what is hidden for protection, and nothing says "fewer than
-    5"."""
+    k"."""
 
     def test_only_the_published_reasons(self):
         for seed in range(1, 9):
             agg = aggregates.compute(synthetic_rows(seed=seed, people=30), CAT_MEASURED, MONTH, NOW)
             text = json.dumps(agg, ensure_ascii=False)
-            for forbidden in ("fewer_than_k", "complementary", "menos de 5", "menos de K"):
+            for forbidden in ("fewer_than_k", "complementary", "menos de 5", "menos de 3", "menos de K"):
                 self.assertNotIn(forbidden, text, (seed, forbidden))
             reasons = {l.get("suppression_reason") for ls in agg.values() for l in ls} - {None}
             self.assertLessEqual(reasons, set(aggregates.SUPPRESSION_REASONS), seed)
 
-    def test_the_semantics_and_the_dashboard_do_not_say_fewer_than_5(self):
+    def test_the_semantics_and_the_dashboard_do_not_say_fewer_than_k(self):
         root = Path(aggregates.__file__).resolve().parent
         for path in (root / "semantics" / "aggregate.json", root / "training_dashboard.py"):
             text = path.read_text(encoding="utf-8")
-            for forbidden in ("menos de 5", "fewer than 5", "fewer_than_k", "complementary"):
+            for forbidden in ("menos de 5", "fewer than 5", "menos de 3", "fewer than 3", "fewer_than_k",
+                              "complementary"):
                 self.assertNotIn(forbidden, text, (path.name, forbidden))
         sem = json.loads((root / "semantics" / "aggregate.json").read_text(encoding="utf-8"))
         self.assertIn(aggregates.PROTECTION, json.dumps(sem, ensure_ascii=False))
@@ -648,29 +542,55 @@ class PublishedReason(unittest.TestCase):
 
 class PerPerson(unittest.TestCase):
     def test_whoever_talks_a_lot_does_not_change_the_number(self):
+        """The per-person rate: each eligible person counts once, however many conversations they have."""
         m, ids = team_of_six()
         base = cell(compute(m.tables(), CAT_MEASURED, MONTH, NOW), "time-a")
-        self.assertEqual((base["eligible_people"], base["practice_rate"]), ("5-9", 50))
+        self.assertEqual((base["eligible_people"], base["people_practice_rate"]), ("3-9", 50))
         m.triggers(ids[0], 100, 0)  # someone who already practices, talking a lot
         m.triggers(ids[5], 0, 100)  # someone who does not practice, talking a lot
         after = cell(compute(m.tables(), CAT_MEASURED, MONTH, NOW), "time-a")
-        self.assertEqual(after["practice_rate"], 50)
+        self.assertEqual(after["people_practice_rate"], 50)
         self.assertEqual(after["practicing_people"], base["practicing_people"])
 
-    def test_cap_of_10_and_r4(self):
-        m, ids = team_of_six()
-        base = cell(compute(m.tables(), CAT_MEASURED, MONTH, NOW), "time-a")
-        self.assertIsNone(base["capped_triggers"])  # 18 conversations: fewer than 20 (R4)
-        m.triggers(ids[0], 100, 0)
+    def test_two_thirds_of_the_situations_make_a_practicing_person(self):
+        m = Assembly()
+        ids = [m.person(f"p-{i}", "time-a") for i in range(3)]
+        m.triggers(ids[0], 2, 1)  # 2 of 3: practices
+        m.triggers(ids[1], 1, 2)  # 1 of 3: does not
+        m.triggers(ids[2], 4, 2)  # 4 of 6: practices
         c = cell(compute(m.tables(), CAT_MEASURED, MONTH, NOW), "time-a")
-        # 10 (cap) from the one who talks a lot + 3 from each of the other 5
-        self.assertEqual((c["capped_triggers"], c["capped_practiced"]), (25, 16))
+        self.assertEqual((c["eligible_people"], c["practicing_people"], c["people_practice_rate"],
+                          c["people_rate_suppressed"]), ("3-9", "<3", 67, False))
 
-    def test_guided_stays_out_and_counts_apart(self):
-        m, ids = team_of_six()
-        m.triggers(ids[5], 50, 0, guided=True)
-        c = cell(compute(m.tables(), CAT_MEASURED, MONTH, NOW), "time-a")
-        self.assertEqual((c["practice_rate"], c["guided"]), (50, 50))
+    def test_in_a_dimension_eligibility_counts_conversations(self):
+        """One conversation with the situation of three behaviors of a dimension is one conversation, not three: three
+        people like that are not eligible. With three such conversations each, they are; a conversation with some
+        behavior missed counts as missed."""
+        dim = next(c["dimension"] for c in CAT if c["name"] == B)
+        behaviors = [c["name"] for c in CAT if c["dimension"] == dim]
+        self.assertGreaterEqual(len(behaviors), 3)
+
+        def assembly(conversations: int) -> Assembly:
+            m = Assembly()
+            for i in range(3):
+                p = m.person(f"p-{i}", "time-a")
+                for n in range(conversations):
+                    cid = m.conversation(p, [("practiced", None)], behaviors[0])
+                    for b in behaviors[1:]:
+                        verdict = "missed" if (i, n, b) == (0, 0, behaviors[1]) else "practiced"
+                        m.observations.append({"conversation_id": cid, "behavior": b, "n": 1, "person_id": p,
+                                               "day": m.conversations[-1]["day"], "dimension": dim,
+                                               "verdict": verdict, "na_reason": None})
+            return m
+
+        one = cell(compute(assembly(1).tables(), CAT_MEASURED, MONTH, NOW), aggregates.COMPANY, dim)
+        self.assertEqual((one["eligible_people"], one["people_practice_rate"], one["people_rate_suppressed"]),
+                         (None, None, True))
+        self.assertEqual(one["conversations_with_situation"], 3 * len(behaviors))  # the counts stay per pair
+        three = cell(compute(assembly(3).tables(), CAT_MEASURED, MONTH, NOW), aggregates.COMPANY, dim)
+        # p-0: 2 of 3 conversations practiced (the first has a missed behavior), still practices
+        self.assertEqual((three["eligible_people"], three["practicing_people"], three["people_practice_rate"]),
+                         ("3-9", "3-9", 100))
 
     def test_outside_the_window_does_not_count(self):
         m, ids = team_of_six()
@@ -678,43 +598,22 @@ class PerPerson(unittest.TestCase):
             if o["person_id"] == ids[0]:
                 o["day"] = "2026-06-01"
         c = cell(compute(m.tables(), CAT_MEASURED, MONTH, NOW), "time-a")
-        self.assertEqual((c["eligible_people"], c["practice_rate"]), ("5-9", 40))
+        self.assertEqual((c["eligible_people"], c["practice_rate"]), ("3-9", 40))
 
-
-FOCUS = {"frente_id": "oficina-conferencia", "tipo": "workshop", "alvo_tipo": "dimension", "alvo": "verify",
-         "times": ["fictitious-team-1"], "inicio": "2026-08-01", "fim": "2026-08-31", "situacao": "done"}
-
-
-class TrainingFocus(unittest.TestCase):
-    def read(self, *entries):
-        return aggregates.read_focus({"esquema": "frentes/1", "frentes": list(entries)}, CAT)
-
-    def test_valid_entry(self):
-        valid, rejected = self.read(FOCUS)
-        self.assertEqual((len(valid), rejected), (1, 0))
-
-    def test_field_outside_the_list_refuses_the_whole_entry(self):
-        for extra in ({"participantes": ["alguem"]}, {"facilitador": "alguem"}, {"nota": ""}):
-            with self.subTest(extra=list(extra)):
-                valid, rejected = self.read(FOCUS, {**FOCUS, "frente_id": "outra", **extra})
-                self.assertEqual(([f["frente_id"] for f in valid], rejected), (["oficina-conferencia"], 1))
-
-    def test_values_out_of_format(self):
-        bad = [{**FOCUS, "tipo": "palestra"}, {**FOCUS, "alvo": "pessoa-nao-existe", "alvo_tipo": "behavior"},
-               {**FOCUS, "inicio": "2026-09-01"}, {**FOCUS, "times": []}, {**FOCUS, "times": ["Time A"]},
-               {**FOCUS, "alvo_tipo": "none"}, {k: v for k, v in FOCUS.items() if k != "situacao"}]
-        self.assertEqual(self.read(*bad), ([], len(bad)))
-
-    def test_file_outside_the_schema(self):
-        with self.assertRaises(ValueError):
-            aggregates.read_focus({"frentes": [FOCUS]}, CAT)
-        with self.assertRaises(ValueError):
-            aggregates.read_focus({"esquema": "frentes/1", "frentes": [], "pessoas": []}, CAT)
-
-    def test_one_row_per_team_without_a_person(self):
-        valid, _ = self.read({**FOCUS, "times": ["fictitious-team-2", "fictitious-team-1"]})
-        rows = compute({"person": []}, CAT, MONTH, NOW, valid, None)["company_training_focus"]
-        self.assertEqual([l["team_id"] for l in rows], ["fictitious-team-1", "fictitious-team-2"])
+    def test_the_window_is_the_installation_s(self):
+        """`aggregate_window_days`: the same conversations, a shorter window, fewer of them."""
+        m, ids = team_of_six()
+        for o in m.observations:
+            if o["person_id"] == ids[0]:
+                o["day"] = "2026-10-15"
+            else:
+                o["day"] = "2026-11-20"
+        c = cell(compute(m.tables(), CAT_MEASURED, MONTH, NOW, window_days=20), "time-a")
+        self.assertEqual((c["conversations_judged"], c["eligible_people"]), (15, "3-9"))
+        self.assertEqual(c["window_start"], "2026-11-10")
+        for bad in (0, -1, "90", 1.5, True):
+            with self.subTest(days=bad), self.assertRaises(ValueError):
+                compute(m.tables(), CAT_MEASURED, MONTH, NOW, window_days=bad)
 
 
 class ReferenceMonth(unittest.TestCase):

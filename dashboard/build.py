@@ -101,7 +101,7 @@ def output_columns(sql: str) -> list[str]:
     s = strip_comments(sql)
     selects = _at_level_zero(s, "SELECT")
     if not selects:
-        raise ValueError("consulta sem SELECT")
+        raise ValueError("query without SELECT")
     start = selects[-1] + len("SELECT")
     froms = [f for f in _at_level_zero(s, "FROM") if f > start]
     items = s[start:froms[0]] if froms else s[start:]
@@ -119,7 +119,7 @@ def render(sql: str, catalog: str, schema: str, dialect: dict | None = None) -> 
     naming rule (no free text in the SQL); the {{name}} filters are left for the data assistant."""
     for value, where in ((catalog, "catalog"), (schema, "schema")):
         if not _NAME.fullmatch(value or ""):
-            raise ValueError(f"{where} fora do formato (letras, números e _)")
+            raise ValueError(f"{where} outside the format (letters, digits and _)")
     prefix = (dialect or {}).get("prefix", PREFIX)
     output = sql.replace(PREFIX, prefix).replace("{catalog}", catalog).replace("{schema}", schema)
     for replacement in (dialect or {}).get("replacements", []):
@@ -152,7 +152,7 @@ def _luck(*parts) -> float:
     return int(h[:12], 16) / float(16 ** 12)
 
 
-# the seed of each group in `_luck`: the stored code was translated, the seed stays, so the fictitious numbers do not move
+# the seed of each group in `_luck`: fixed strings, so the fictitious numbers stay the same from one build to the next
 SEED = {"company": "empresa", "other_teams": "outros_times", "fictitious-team-1": "time-ficticio-1",
         "fictitious-team-2": "time-ficticio-2", "fictitious-team-3": "time-ficticio-3"}
 
@@ -184,8 +184,18 @@ def _version(i: int, current: str) -> str:
     return OLD_VERSION if i <= 2 else "mixed" if i == 3 else current
 
 
+K = 3  # the minimum group of the demo (the module's default)
+# in the demo, a team whose per-person rate of one behavior has fewer eligible people than K
+FEW_ELIGIBLE = (("fictitious-team-3", "person-tests-before-reuse"),)
+# the numbers of a `company_behavior_practice` row, null in a suppressed cell
+PRACTICE_NUMBERS = ("people_observed", "conversations_judged", "conversations_with_situation",
+                    "conversations_practiced", "conversations_missed", "practice_rate", "situation_rate",
+                    "na_no_situation", "na_not_judgeable", "na_judge_unsure", "eligible_people", "practicing_people",
+                    "people_practice_rate")
+
+
 def _band(n: int) -> str:
-    return str(n) if n >= 20 else "10-19" if n >= 10 else "5-9" if n >= 5 else "<5"
+    return str(n) if n >= 20 else "10-19" if n >= 10 else f"{K}-9" if n >= K else f"<{K}"
 
 
 def _catalog() -> list[dict]:
@@ -248,19 +258,26 @@ def _practice(cat: list[dict]) -> list[dict]:
                 row = {"group_type": group_type, "group_code": group, "item_type": item_type, "item": item,
                        "month": end.isoformat(), "window_start": (end - timedelta(days=90)).isoformat(),
                        "catalog_version": version, "measurement_status": "calibrating" if calibrating else "measured",
-                       "eligible_people": None, "practicing_people": None, "practice_rate": None,
-                       "capped_triggers": None, "capped_practiced": None, "guided": None,
+                       **{c: None for c in PRACTICE_NUMBERS}, "people_rate_suppressed": True,
                        "suppressed": calibrating or prot,
                        "suppression_reason": "calibrating" if calibrating else "protection" if prot else None}
                 if not row["suppressed"]:
-                    row["eligible_people"] = _band(n)
-                    row["practicing_people"] = _band(round(n * rate / 100))
-                    row["practice_rate"] = rate
-                    row["guided"] = int(10 * _luck("conduzidas", _seed(group), item, i))
-                    if group in ("company", "fictitious-team-1") and item_type == "behavior":
-                        triggers = int(n * 4 + 40 * _luck("gatilhos", _seed(group), item, i))
-                        row["capped_triggers"] = triggers
-                        row["capped_practiced"] = int(triggers * (rate + 6 * _luck("p", _seed(group), item, i) - 3) / 100)
+                    judged = int(n * 6 + 30 * _luck("conversas", _seed(group), item, i))
+                    situation = round(judged * (30 + 40 * _luck("situacao", _seed(group), item, i)) / 100)
+                    practiced = round(situation * rate / 100)
+                    rest = judged - situation
+                    unsure = rest // 20
+                    not_judgeable = rest // 8
+                    row.update(people_observed=_band(n + 3), conversations_judged=judged,
+                               conversations_with_situation=situation, conversations_practiced=practiced,
+                               conversations_missed=situation - practiced, practice_rate=_pct(practiced, situation),
+                               situation_rate=_pct(situation, judged),
+                               na_no_situation=rest - unsure - not_judgeable, na_not_judgeable=not_judgeable,
+                               na_judge_unsure=unsure)
+                    if (group, item) not in FEW_ELIGIBLE:
+                        practicing = round(n * rate / 100)
+                        row.update(eligible_people=_band(n), practicing_people=_band(practicing),
+                                   people_practice_rate=_pct(practicing, n), people_rate_suppressed=False)
                 rows.append(row)
     return rows
 
@@ -287,7 +304,7 @@ def _cost() -> list[dict]:
         suppressed = i == 0
         conversations = None if suppressed else 120 + 9 * i + int(30 * _luck("conv", i))
         rows.append({"month": month, "stage": "collection", "usage_origin": "count", "model": "none",
-                     "people": "<5" if suppressed else "48", "conversations": conversations,
+                     "people": f"<{K}" if suppressed else "48", "conversations": conversations,
                      "input_tokens": None if suppressed else 0, "output_tokens": None if suppressed else 0,
                      "cache_read_tokens": None if suppressed else 0,
                      "cache_write_5m_tokens": None if suppressed else 0,
@@ -300,7 +317,7 @@ def _cost() -> list[dict]:
             cost = None if suppressed else round(
                 (input_tokens * 3 + output * 15 + cache_read * 0.3 + cache_write * 3.75) / 1e6, 2)
             rows.append({"month": month, "stage": stage, "usage_origin": "model", "model": "modelo-ficticio",
-                         "people": "<5" if suppressed else "48", "conversations": None,
+                         "people": f"<{K}" if suppressed else "48", "conversations": None,
                          "input_tokens": input_tokens, "output_tokens": output, "cache_read_tokens": cache_read,
                          "cache_write_5m_tokens": cache_write, "cache_write_1h_tokens": None if suppressed else 0,
                          "cost_usd": cost, "late": False})
@@ -434,7 +451,7 @@ def _discovery() -> tuple[list[dict], list[dict]]:
                               "description": desc, "side": side, "status": status, "catalog_behavior": related,
                               "risk_type": "none", "risk_level": "low", "sampled_occurrences": sampled,
                               "signal_occurrences": signal, "good_occurrences": good,
-                              "risky_occurrences": sampled - good, "closing_occurrences": None,
+                              "risky_occurrences": sampled - good,
                               "distinct_people": people, "distinct_teams": teams,
                               "first_month": MONTHS[start].replace(day=1).isoformat(),
                               "since_month": None, "last_month": last_month})
@@ -443,7 +460,7 @@ def _discovery() -> tuple[list[dict], list[dict]]:
                           "description": "Põe a chave de acesso no texto do pedido.", "side": None, "status": None,
                           "catalog_behavior": None, "risk_type": "credential", "risk_level": "critical",
                           "sampled_occurrences": None, "signal_occurrences": None, "good_occurrences": None,
-                          "risky_occurrences": None, "closing_occurrences": None, "distinct_people": None,
+                          "risky_occurrences": None, "distinct_people": None,
                           "distinct_teams": None, "first_month": None,
                           "since_month": MONTHS[8].replace(day=1).isoformat(), "last_month": None})
     return new_behaviors, variations
@@ -518,7 +535,7 @@ def embed(html: str, new_blocks: dict) -> str:
     for name, content in new_blocks.items():
         opening = _BLOCK.format(name)
         if html.count(opening) != 1:
-            raise ValueError(f"o HTML tem de ter um bloco {name}, e um só")
+            raise ValueError(f"the HTML must have one {name} block, and only one")
         start = html.index(opening) + len(opening)
         end = html.index("</script>", start)
         html = html[:start] + content + html[end:]
@@ -547,7 +564,7 @@ def _ready_queries(catalog: str, schema: str, output: Path, dialect: dict | None
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description="Monta o painel c1 e as consultas do assistente de dados.")
+    p = argparse.ArgumentParser(description="Builds the c1 dashboard and the data assistant's queries.")
     p.add_argument("command", choices=("html", "verify", "queries"))
     p.add_argument("--language", default="pt")
     p.add_argument("--catalog")
@@ -557,7 +574,7 @@ def main(argv=None) -> int:
     a = p.parse_args(argv)
     if a.command == "queries":
         if not (a.catalog and a.schema and a.output):
-            print("queries: faltam --catalog, --schema e --output", file=sys.stderr)
+            print("queries: --catalog, --schema and --output are missing", file=sys.stderr)
             return 2
         dialect = json.loads(Path(a.dialect).read_bytes().decode("utf-8")) if a.dialect else None
         try:
@@ -565,17 +582,17 @@ def main(argv=None) -> int:
         except ValueError as e:
             print(f"queries: {e}", file=sys.stderr)
             return 2
-        print(f"{n} consultas gravadas")
+        print(f"{n} queries written")
         return 0
     html = _read_html()
     new_html = embed(html, blocks(a.language))
     if a.command == "verify":
         if new_html != html:
-            print("o HTML não está em dia: rode `python -I dashboard/build.py html`", file=sys.stderr)
+            print("the HTML is out of date: run `python -I dashboard/build.py html`", file=sys.stderr)
             return 1
         return 0
     HTML.write_bytes(new_html.encode("utf-8"))
-    print("dashboard/c1-behaviors.html atualizado")
+    print("dashboard/c1-behaviors.html updated")
     return 0
 
 
