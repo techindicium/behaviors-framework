@@ -655,7 +655,9 @@ class Html(unittest.TestCase):
                   # the tip of each catalog behavior, in the "What to do now" block and in the area detail
                   "tip_": sorted(p.name for p in (PEOPLE / "catalog").iterdir() if (p / "BEHAVIOR.md").is_file()),
                   # where a part comes from: the program's count or the AI's judgment (`srcTag`)
-                  "src_": ("count", "ai")}
+                  "src_": ("count", "ai"),
+                  # the verdicts in the human × AI agreement block (`judge_audit`'s disagreement columns)
+                  "agr_v_": ("practiced", "missed", "na")}
         for prefix in re.findall(r'\bT\("([a-z_]+_)"\+', self.script):
             self.assertIn(prefix, values)
             for v in values[prefix]:

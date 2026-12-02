@@ -31,6 +31,7 @@ The SQL is standard. The catalog and the schema appear as `{catalog}.{schema}`, 
 | `07_shadow_formas` | the variations of a new behavior | `new_behavior_variation` (slice `window`, excluding the original) | aggregate |
 | `07b_shadow_formas_contagem` | the count and % of each variation (the ranking arrow and the variations in the detail) | `new_behavior_variation` (slice `window`) | aggregate |
 | `08_detalhe_behavior` | the detailed view of a behavior | `company_behavior_practice` | aggregate |
+| `12_concordancia` | the human × AI agreement, per behavior, in the last audited month up to the chosen one | `judge_audit` | aggregate |
 | `10_trechos_behavior` | the examples of a behavior (the excerpt and the judge's reason) | `person_behavior_observation` | **individual** |
 | `11_trechos_shadow` | the example of a new behavior | `new_behavior_observation` | **individual** |
 

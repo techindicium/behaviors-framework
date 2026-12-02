@@ -3,7 +3,8 @@
 
 - `individual.json`: the tables with one row per person or per act of theirs (`person`, `judged_conversation`,
   `person_behavior_observation`);
-- `aggregate.json`: the tables without a person: `behavior_catalog` and the two company aggregates;
+- `aggregate.json`: the tables without a person: `behavior_catalog`, the two company aggregates and the human audit
+  of the judge (`judge_audit`, whose numbers are about the judge, not people: no measure);
 - `control.json`: the five control tables (the load, the rejected ones, the deletion log, the individual-access log
   and the cost);
 - `discovery.json`: what the enablement team reads from discovery (`new_behavior` and `new_behavior_variation`, which

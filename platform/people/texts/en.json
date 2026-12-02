@@ -208,6 +208,21 @@
     "src_ai": "✦ AI judgment",
     "src_ai_help": "Verdicts, the judge's excerpts and rationales, and the new behaviors: read by an AI model.",
     "src_legend": "Where each part comes from",
+    "agr_title": "Human × AI agreement",
+    "agr_sub": "Audited month: {month}. An authorized person re-judged, blind, a sample of the judge's verdicts.",
+    "agr_sub_none": "An authorized person re-judges, blind, a monthly sample of the judge's verdicts.",
+    "agr_none": "No audited month up to this month yet.",
+    "agr_behavior": "Behavior",
+    "agr_items": "Items audited",
+    "agr_pct": "Agreement",
+    "agr_disagreements": "Disagreements",
+    "agr_few": "few items",
+    "agr_few_help": "Fewer items audited than the minimum group: no rate, only the counts.",
+    "agr_dis": "judge {j}, person {h}: {n}",
+    "agr_v_practiced": "practiced",
+    "agr_v_missed": "missed",
+    "agr_v_na": "not applicable",
+    "agr_legend": "Agreement: items where the person and the judge gave the same verdict, over the items audited. The person sees neither the judge's verdict nor who the person in the conversation is. It measures the judge, not people; it helps decide when a behavior leaves calibration.",
     "band": "Practice observed in the conversations with the AI, of the people in the company's scope. It is not tested proficiency, performance nor business value. It is for training, never for assessing people or ranking teams. No names; small groups do not appear.",
     "no_months": "There is no reference month in the tables yet: run the module's load and come back.",
     "reference_month": "Reference month",
@@ -481,6 +496,10 @@
     "08_detalhe_behavior": {
       "title": "Behaviors: the detail of a behavior",
       "description": "One behavior in all groups, in the reference month and three months before: the per-conversation rate, the conversations with the situation and the per-person rate when there are enough eligible people."
+    },
+    "12_concordancia": {
+      "title": "Behaviors: the human × AI agreement",
+      "description": "Per month and behavior, how many items of the blind sample an authorized person re-judged, in how many they agreed with the judge, and each kind of disagreement. With fewer items than the minimum group, no rate. No person, conversation nor team."
     },
     "10_trechos_behavior": {
       "title": "Behaviors: the excerpts of a behavior (individual reading)",

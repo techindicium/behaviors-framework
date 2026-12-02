@@ -22,6 +22,7 @@
   {"id": "07_shadow_formas", "file": "queries/aggregate/07_shadow_formas.sql", "access": "aggregate", "parameters": ["new_behavior_id"]},
   {"id": "07b_shadow_formas_contagem", "file": "queries/aggregate/07b_shadow_formas_contagem.sql", "access": "aggregate", "parameters": []},
   {"id": "08_detalhe_behavior", "file": "queries/aggregate/08_detalhe_behavior.sql", "access": "aggregate", "parameters": ["behavior", "month", "month_before"]},
+  {"id": "12_concordancia", "file": "queries/aggregate/12_concordancia.sql", "access": "aggregate", "parameters": []},
   {"id": "10_trechos_behavior", "file": "queries/individual/10_trechos_behavior.sql", "access": "individual", "parameters": ["behavior", "month"]},
   {"id": "11_trechos_shadow", "file": "queries/individual/11_trechos_shadow.sql", "access": "individual", "parameters": ["new_behavior_id"]}
  ]

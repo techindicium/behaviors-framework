@@ -11,6 +11,9 @@ module that reads or writes there.
     runs/<day>/requests/<stage>/                            a round's requests to the agents
     runs/<day>/responses/<stage>/                           the agents' answers
     candidates/<new_behavior_id>/BEHAVIOR.md                the draft of a promoted new behavior
+  audit/<YYYY-MM>/sample.json                               the month's blind sample for the human audit (audit.py)
+  audit/<YYYY-MM>/answers.json                              the auditor's answers to that sample
+  audit/<YYYY-MM>/key.json                                  the job's check of each item, never handed out
 ```
 
 A storage that an earlier version of the job wrote has some of these folders under other names (`EARLIER_*`). The job
@@ -30,6 +33,7 @@ RUNS = "runs"
 CANDIDATES = "candidates"
 REQUESTS = "requests"
 RESPONSES = "responses"
+AUDIT = "audit"
 
 # the earlier name of each folder, per level: at the root, inside `discovery/` and inside each round
 EARLIER_ROOT = {"conversas": CONVERSATIONS, "julgamentos": JUDGMENTS, "consultas": QUERIES, "custo": COST,

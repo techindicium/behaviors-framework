@@ -236,6 +236,35 @@ Two Installation keys, in the job configuration (and in the `configure` skill's 
 
 **Suppression:** with fewer than `k` people observed, the row has no number (`suppressed`, reason `protection`); a behavior in calibration has no number either (reason `calibrating`). The complementary suppression hides the smallest visible teams along with a hidden one, so that no hidden cell comes out of the company total by difference. The counts of a dimension are also the sum of those of its measured behaviors, so in each group the same rule runs between a dimension and its behaviors (the hidden ones add up to `k` distinct people and are at least two; a behavior nobody in the group was observed in is left out, as it adds nothing). Both rules repeat until nothing changes, so no hidden cell comes out of a sum or a difference of the published rows, in either direction.
 
+## The human audit of the judge (`judge_audit`, `audit.py`)
+
+Every month, an authorized person re-judges a blind sample of the judge's verdicts; the agreement goes to `judge_audit`. It runs in each load that has the restricted storage, and only with `individual_texts` on.
+
+One Installation key: **`audit_sample_size`**, the items of each month's sample. An integer from 0 up; 50 by default. With 0, no new sample is drawn; answers already given keep being compared, and retention and deletion keep applying.
+
+**The sample**, `<restricted>/audit/<YYYY-MM>/sample.json` (`judge-audit-sample/1`), is written once per month, after the month ended and `month_freeze_days` passed, from the month's `person_behavior_observation` rows (by the conversation's `day`) that still have their excerpt. The draw is deterministic, with no clock and no random generator: each row's `item` is the first 16 hex digits of the SHA-256 of `judge-audit|<YYYY-MM>|<conversation_id>|<behavior>|<n>` (never the salt), and the draw gives every behavior the same share (one behavior in turn) and, inside each behavior, takes one verdict in turn, the lowest `item` first, until `audit_sample_size`; the turns follow a hash of the month and the names, not the alphabet. So how many items a behavior gets does not tell how many verdicts it has. Next to the sample, `key.json` keeps, per item, a hash of the verdict at the draw (`audit.fingerprint`); the job reads it, the auditor never receives it. The file has `format`, `month` (the month's last day), `language`, `removed` and `items`, in `item` order; each item has only:
+
+| Field | What it is |
+|---|---|
+| `item` | the opaque id |
+| `behavior`, `title`, `definition` | the behavior's name, its title in the Installation's language and its description, from the catalog |
+| `excerpt` | the masked excerpt (`evidence`) |
+
+Never the judge's verdict, its reason, the `na` reason, the person, the team, the day or the conversation. On each load the sample follows the tables: an item whose row left them (deletion) or whose verdict changed under the same key (re-judgment, checked against `key.json`) leaves the file and its id goes to `removed`; an item whose row lost its excerpt (`retention.texts_days`) loses it too.
+
+**The answers**, `<restricted>/audit/<YYYY-MM>/answers.json`: one JSON object in UTF-8 (with or without the byte-order mark), `{"<item>": "practiced" | "missed" | "na"}`; not every item needs an answer, and a repeated key makes the file invalid. On each load, every answers file is checked whole: a key that is not an item of that month's sample (nor in its `removed`), or a value outside the three, refuses it with a fixed message that names only the month folder (`failures.audit`), and the table is not written in that load. An answer to an item in `removed` is ignored.
+
+**`judge_audit`**, replaced whole on each load, one row per month and behavior with at least one answered item still in the tables:
+
+| Column | What it is |
+|---|---|
+| `items_audited` | answered items whose row is still in the tables |
+| `agreements` | items where the answer equals the judge's verdict |
+| `agreement_pct` | agreements / items audited, in whole percentage points; null with fewer items than `min_group_size` (`suppression_reason` = `few_items`) |
+| `judge_<j>_human_<h>` | the six kinds of disagreement: the judge said `<j>`, the person said `<h>` |
+
+`items_audited = agreements + the six disagreements`. The numbers are about the judge, not people, and come from the closed verdict of the table and the closed values of the answers file. With `individual_texts` off, the sample files are deleted, the table is emptied and the summary carries a fixed warning (`audit.warning`). A month folder is deleted when its last day is more than `retention.texts_days` days old, and its rows leave the table in the same load.
+
 ## The restricted storage
 
 The job's `restricted` folder keeps what never goes to a table, per day and per person where it can. One name per folder, all of them in `restricted_layout.py`:
@@ -247,6 +276,7 @@ The job's `restricted` folder keeps what never goes to a table, per day and per 
 | `queries/<day>/<person_id>/<access_id>.json` | the result of each individual read |
 | `cost/<YYYY-MM>.json` | the month's accumulated cost, until it is published |
 | `discovery/` | the discovery state; `runs/<day>/` holds a round (`requests/<stage>/`, `responses/<stage>/`) and `candidates/<new_behavior_id>/BEHAVIOR.md` the draft of a promoted new behavior |
+| `audit/<YYYY-MM>/sample.json`, `answers.json`, `key.json` | the month's blind sample for the human audit of the judge, the auditor's answers, and the job's own check of each item, never handed out (see the audit section above) |
 
 Before writing anything, the job checks these names: a folder that a storage from an earlier version of the job has under another name stops the load, with a fixed message saying which folder to rename to which (`installation/GUIDE.md`, §3). The job never renames it.
 

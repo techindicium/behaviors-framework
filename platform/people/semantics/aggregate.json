@@ -610,6 +610,136 @@
           "derived_from": "the job"
         }
       }
+    },
+    "judge_audit": {
+      "type": "table",
+      "description": {
+        "pt": "A auditoria humana do juiz: todo mês, uma pessoa autorizada julga de novo, às cegas, uma amostra dos veredictos do juiz, e a tabela conta, por behavior, em quantos itens a pessoa e o juiz concordaram e em quais discordaram. Sem pessoa. Ajuda a decidir quando um behavior sai de calibração; não muda a regra de saída.",
+        "en": "The human audit of the judge: every month, an authorized person re-judges, blind, a sample of the judge's verdicts, and the table counts, per behavior, in how many items the person and the judge agreed and in which they disagreed. No person. It helps decide when a behavior leaves calibration; it does not change the exit rule."
+      },
+      "grain": {
+        "pt": "Um behavior num mês de amostra, com ao menos um item respondido.",
+        "en": "One behavior in one sample month, with at least one answered item."
+      },
+      "key": [
+        "month",
+        "behavior"
+      ],
+      "relations": [],
+      "dimensions": [
+        "month",
+        "behavior",
+        "suppression_reason"
+      ],
+      "columns": {
+        "month": {
+          "description": {
+            "pt": "O último dia do mês das conversas da amostra (o mês do dia de cada conversa, não uma janela).",
+            "en": "The last day of the month of the sample's conversations (the month of each conversation's day, not a window)."
+          },
+          "format": "date",
+          "derived_from": "audit.py"
+        },
+        "behavior": {
+          "description": {
+            "pt": "O nome do behavior; o mesmo de behavior_catalog.behavior.",
+            "en": "The behavior's name; the same as behavior_catalog.behavior."
+          },
+          "format": "text (person-...)",
+          "derived_from": "person_behavior_observation.behavior"
+        },
+        "items_audited": {
+          "description": {
+            "pt": "Itens da amostra deste behavior que a pessoa respondeu e que ainda estão nas tabelas.",
+            "en": "Sample items of this behavior that the person answered and that are still in the tables."
+          },
+          "format": "integer",
+          "derived_from": "audit.py"
+        },
+        "agreements": {
+          "description": {
+            "pt": "Itens em que a resposta da pessoa é igual ao veredicto do juiz.",
+            "en": "Items where the person's answer equals the judge's verdict."
+          },
+          "format": "integer",
+          "derived_from": "audit.py"
+        },
+        "agreement_pct": {
+          "description": {
+            "pt": "Concordâncias sobre itens auditados, em pontos percentuais, arredondado. Nulo quando há menos itens que o grupo mínimo (suppression_reason = few_items).",
+            "en": "Agreements over items audited, in percentage points, rounded. Null when there are fewer items than the minimum group (suppression_reason = few_items)."
+          },
+          "format": "integer from 0 to 100, or null",
+          "derived_from": "audit.py"
+        },
+        "judge_practiced_human_missed": {
+          "description": {
+            "pt": "Itens em que o juiz disse praticou e a pessoa disse deixou de praticar.",
+            "en": "Items where the judge said practiced and the person said missed."
+          },
+          "format": "integer",
+          "derived_from": "audit.py"
+        },
+        "judge_practiced_human_na": {
+          "description": {
+            "pt": "Itens em que o juiz disse praticou e a pessoa disse não se aplica.",
+            "en": "Items where the judge said practiced and the person said not applicable."
+          },
+          "format": "integer",
+          "derived_from": "audit.py"
+        },
+        "judge_missed_human_practiced": {
+          "description": {
+            "pt": "Itens em que o juiz disse deixou de praticar e a pessoa disse praticou.",
+            "en": "Items where the judge said missed and the person said practiced."
+          },
+          "format": "integer",
+          "derived_from": "audit.py"
+        },
+        "judge_missed_human_na": {
+          "description": {
+            "pt": "Itens em que o juiz disse deixou de praticar e a pessoa disse não se aplica.",
+            "en": "Items where the judge said missed and the person said not applicable."
+          },
+          "format": "integer",
+          "derived_from": "audit.py"
+        },
+        "judge_na_human_practiced": {
+          "description": {
+            "pt": "Itens em que o juiz disse não se aplica e a pessoa disse praticou.",
+            "en": "Items where the judge said not applicable and the person said practiced."
+          },
+          "format": "integer",
+          "derived_from": "audit.py"
+        },
+        "judge_na_human_missed": {
+          "description": {
+            "pt": "Itens em que o juiz disse não se aplica e a pessoa disse deixou de praticar.",
+            "en": "Items where the judge said not applicable and the person said missed."
+          },
+          "format": "integer",
+          "derived_from": "audit.py"
+        },
+        "suppression_reason": {
+          "description": {
+            "pt": "Por que a concordância não tem número. `few_items`: menos itens auditados que o grupo mínimo (min_group_size); as contagens continuam, porque são itens, não pessoas.",
+            "en": "Why the agreement has no number. `few_items`: fewer items audited than the minimum group (min_group_size); the counts stay, because they are items, not people."
+          },
+          "format": "text or null",
+          "values": [
+            "few_items"
+          ],
+          "derived_from": "audit.py"
+        },
+        "written_at": {
+          "description": {
+            "pt": "Quando o job gravou a linha.",
+            "en": "When the job wrote the row."
+          },
+          "format": "UTC timestamp",
+          "derived_from": "the job"
+        }
+      }
     }
   }
 }
