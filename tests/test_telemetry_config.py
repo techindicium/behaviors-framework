@@ -69,7 +69,16 @@ class Configuration(NoNetwork):
         (self.folder / "map.json").write_bytes(json.dumps(mapping).encode("utf-8"))
         m = config.monitor({"adapter": "generic", "params": {"folder": str(self.folder)},
                             "mapping": "map.json"}, base=self.folder)
-        self.assertEqual(m.name, "generico")
+        self.assertEqual(m.name, "generic")
+
+    def test_an_old_adapter_name_stops_naming_the_new_one(self):
+        """The renamed adapters: the old name is never accepted silently, in either language."""
+        for old, new in (("otlp_arquivo", "otlp_file"), ("generico", "generic")):
+            for language in ("pt", "en"):
+                with self.subTest(old=old, language=language), self.assertRaises(config.ConfigRejected) as e:
+                    config.check({"adapter": old, "params": {"folder": "x"}}, language)
+                self.assertIn(new, str(e.exception))
+                self.assertIn(old, str(e.exception))
 
     def test_refusals(self):
         bad_ones = [

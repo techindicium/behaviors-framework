@@ -226,22 +226,19 @@ class Guard(unittest.TestCase):
         ("run.py", "code"): "the Code reader (STATUS.md, TO_CONFIRM)",
         ("run.py", "the folder of Code transcripts (one subfolder per project)"): "same (the Code reader's help)",
     }
-    # the guard also looks at the monitoring core. The assistant names it carries in the code (the tools and the
-    # surfaces, in telemetry.py, interface.py and fetch.py) are left for later: moving them to the profiles is a
-    # change to the monitoring interface (noted in STATUS.md)
-    _MONITORING = "assistant name in the monitoring core: left for later (noted)"
-    for _c in ("Agent", "AskUserQuestion", "Edit", "Glob", "Grep", "MultiEdit", "Read", "Skill", "Task", "Write",
-               "code", "cowork", "file_path", "mcp__", "); NOT CONFIRMED in Cowork"):
-        EXCEPTIONS[("../monitoring/telemetry.py", _c)] = _MONITORING
-    for _a in ("interface.py", "fetch.py"):
-        for _c in ("code", "cowork"):
-            EXCEPTIONS[(f"../monitoring/{_a}", _c)] = _MONITORING
-    del _a, _c
+    # the guard also looks at the monitoring core: its tool names, surfaces and service names come from the profile's
+    # `telemetry` section (`monitoring/vocabulary.py`). The only hit there is a homonym
+    EXCEPTIONS[("../monitoring/telemetry.py", "code")] = "the key of a `missing` item ({code, count, of, detail}), " \
+                                                         "not the surface"
 
     def names(self) -> set[str]:
         f = ASSISTANT["tools"]
         names = {n for k in f for n in f[k]} | set(ASSISTANT["fields"]["file"])
         names |= {ASSISTANT["send_by_name"]["prefix"]}
+        t = ASSISTANT["telemetry"]  # the monitoring names: tools by concept, generic names, service names
+        names |= {n for k in t["tools"] for n in t["tools"][k]} | set(t["generic_names"])
+        names |= {n for rule in t["surfaces"].values() for k in rule for n in rule[k]}
+        names |= {t["external_tool_name"].split("{")[0]}
         names |= {s for s in ASSISTANT["surfaces"] if s not in ("chat", "api")}
         names |= self.options()
         # "path" and "text" are too common; what matters are the proper names
@@ -314,7 +311,14 @@ class Guard(unittest.TestCase):
         sentences = ("no Cowork", "chamou pelo Skill", "rodou no cowork ontem", "abriu o Agent", "veio do code")
         self.assertEqual(self._found_in("x.py", sentences), {("x.py", f) for f in sentences})
         # whole word: inside another word or a hyphenated name, no
-        self.assertEqual(self._found_in("x.py", ("coworking", "Skills", "barcode", "claude-code-desktop")), set())
+        self.assertEqual(self._found_in("x.py", ("coworking", "Skills", "barcode", "a-cowork-b")), set())
+
+    def test_the_guard_catches_the_monitoring_names(self):
+        """The telemetry section's names count too: the tools by concept, the generic names and the service names."""
+        for n in ("AskUserQuestion", "Skill", "Task", "Bash", "mcp_tool", "third-party", "claude-code-desktop"):
+            self.assertIn(n, self.names(), n)
+        self.assertEqual(self._found_in("x.py", ('mcp_tool', 'claude-code', 'PowerShell')),
+                         {("x.py", "mcp_tool"), ("x.py", "claude-code"), ("x.py", "PowerShell")})
 
 
 if __name__ == "__main__":

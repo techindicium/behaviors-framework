@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ast
 import importlib
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -15,6 +16,7 @@ from paths import MONITORING, PLATFORM
 sys.path.insert(0, str(PLATFORM))
 from monitoring import cost  # noqa: E402
 from monitoring.interface import MalformedResponse  # noqa: E402
+CLAUDE = json.loads((PLATFORM / "people" / "profiles" / "assistant.json").read_text(encoding="utf-8"))  # the assistant profile (tool names)
 
 usage_mod = importlib.import_module("monitoring.usage")  # the package exports the `usage` function under the module's name
 
@@ -143,7 +145,7 @@ class TestUsage(unittest.TestCase):
                 request(2, 11, model="modelo-b"),
                 {"event": "claude_code.user_prompt", "at": "2026-11-20T14:09:00Z",
                  "attributes": {"session.id": S, "prompt": "texto da pessoa"}, "ref": "u1", "sequence": 0}]
-        r = usage_mod.usage(Source(recs), S, START, END)
+        r = usage_mod.usage(Source(recs), S, START, END, profile=CLAUDE)
         self.assertEqual(r["status"], "has_usage")
         self.assertEqual(len(r["requests"]), 2)
         p = r["requests"][0]
@@ -155,7 +157,7 @@ class TestUsage(unittest.TestCase):
         self.assertNotIn("texto da pessoa", repr(r))
 
     def test_cache_without_split_goes_to_5_minutes_with_the_flag(self):
-        r = usage_mod.usage(Source([request(1, 10, cache_creation_tokens="40")]), S, START, END)
+        r = usage_mod.usage(Source([request(1, 10, cache_creation_tokens="40")]), S, START, END, profile=CLAUDE)
         self.assertEqual((r["requests"][0]["cache_write_5m_tokens"], r["requests"][0]["cache_write_1h_tokens"]),
                          (40, 0))
         self.assertEqual(r["flags"], ["cache_not_split"])
@@ -163,14 +165,14 @@ class TestUsage(unittest.TestCase):
     def test_without_api_request_there_is_no_usage(self):
         rec = {"event": "claude_code.user_prompt", "at": "2026-11-20T14:09:00Z", "attributes": {"session.id": S},
                "ref": "u1", "sequence": 0}
-        r = usage_mod.usage(Source([rec]), S, START, END)
+        r = usage_mod.usage(Source([rec]), S, START, END, profile=CLAUDE)
         self.assertEqual(r["status"], "no_usage")
-        self.assertEqual(usage_mod.usage(Source([]), S, START, END)["status"], "no_usage")
+        self.assertEqual(usage_mod.usage(Source([]), S, START, END, profile=CLAUDE)["status"], "no_usage")
 
     def test_received_at_and_agent_when_the_source_says(self):
         rec = request(1, 10, agent_type="team:judge")
         rec["received_at"] = "2026-12-03T10:00:00Z"
-        r = usage_mod.usage(Source([rec, request(2, 11)]), S, START, END)
+        r = usage_mod.usage(Source([rec, request(2, 11)]), S, START, END, profile=CLAUDE)
         self.assertEqual(r["requests"][0]["received_at"], "2026-12-03T10:00:00Z")
         self.assertEqual([p["agent"] for p in r["requests"]], ["team:judge", None])
         self.assertIsNone(r["requests"][1]["received_at"])
@@ -178,16 +180,16 @@ class TestUsage(unittest.TestCase):
     def test_unconfirmed_session_fails_loudly_and_bad_tokens_too(self):
         other = request(1, 10, **{"session.id": "outra-sessao"})
         with self.assertRaises(MalformedResponse):
-            usage_mod.usage(Source([other]), S, START, END)
+            usage_mod.usage(Source([other]), S, START, END, profile=CLAUDE)
         no_output = request(1, 10)
         del no_output["attributes"]["output_tokens"]
         with self.assertRaises(MalformedResponse):
-            usage_mod.usage(Source([no_output]), S, START, END)
+            usage_mod.usage(Source([no_output]), S, START, END, profile=CLAUDE)
         with self.assertRaises(MalformedResponse):
-            usage_mod.usage(Source([request(1, 10, input_tokens="-3")]), S, START, END)
+            usage_mod.usage(Source([request(1, 10, input_tokens="-3")]), S, START, END, profile=CLAUDE)
 
     def test_outside_the_window_does_not_count(self):
-        r = usage_mod.usage(Source([request(1, 10)]), S, START, "2026-11-20T14:05:00Z")
+        r = usage_mod.usage(Source([request(1, 10)]), S, START, "2026-11-20T14:05:00Z", profile=CLAUDE)
         self.assertEqual(r["status"], "no_usage")
         self.assertEqual(r["records"]["outside_window"], 1)
 
@@ -196,7 +198,7 @@ class TestSkillCalls(unittest.TestCase):
     WINDOW = ("2026-10-01T00:00:00Z", "2026-12-01T00:00:00Z")
 
     def test_without_the_listing_there_is_no_data(self):
-        r = usage_mod.skill_calls(Source([]), *self.WINDOW, "team:")
+        r = usage_mod.skill_calls(Source([]), *self.WINDOW, "team:", profile=CLAUDE)
         self.assertEqual(r["status"], "no_data")
         self.assertEqual(r["counts"], [])
         self.assertIn("list_records_by_event", r["reason"])
@@ -207,7 +209,7 @@ class TestSkillCalls(unittest.TestCase):
         recs += [skill(20, "outra:coisa", "sessao-x", "pessoa-x"), skill(21, "team:reader", "sessao-y", "pessoa-y",
                                                                          success="false")]
         recs += [skill(30, "team:reader", "sessao-0", "pessoa-0")]  # the same session counts once
-        r = usage_mod.skill_calls(Listable(recs), *self.WINDOW, "team:")
+        r = usage_mod.skill_calls(Listable(recs), *self.WINDOW, "team:", profile=CLAUDE)
         by = {(c["skill"], c["month"]): c for c in r["counts"]}
         self.assertEqual(set(by), {("team:reader", "2026-11"), ("team:writer", "2026-11")})
         self.assertEqual((by[("team:reader", "2026-11")]["sessions"],
@@ -220,7 +222,7 @@ class TestSkillCalls(unittest.TestCase):
     def test_y3_suppressed_cell_does_not_become_zero(self):
         """Y3 of 7a: the suppressed cell arrives as suppressed (None and the flag), never as 0 sessions."""
         recs = [skill(i, "team:reader", f"sessao-{i}", f"pessoa-{i}") for i in range(2)]
-        (c,) = usage_mod.skill_calls(Listable(recs), *self.WINDOW, "team:")["counts"]
+        (c,) = usage_mod.skill_calls(Listable(recs), *self.WINDOW, "team:", profile=CLAUDE)["counts"]
         self.assertTrue(c["suppressed"])
         self.assertIsNot(c["sessions"], 0)
         self.assertIsNone(c["sessions"])
@@ -229,14 +231,14 @@ class TestSkillCalls(unittest.TestCase):
     def test_cell_with_a_record_without_user_is_suppressed(self):
         recs = [skill(i, "team:reader", f"sessao-{i}", f"pessoa-{i}") for i in range(6)]
         recs.append(skill(9, "team:reader", "sessao-9", None))
-        c = usage_mod.skill_calls(Listable(recs), *self.WINDOW, "team:")["counts"][0]
+        c = usage_mod.skill_calls(Listable(recs), *self.WINDOW, "team:", profile=CLAUDE)["counts"][0]
         self.assertTrue(c["suppressed"])
         self.assertIsNone(c["distinct_users"])
 
     def test_the_prefix_is_required(self):
         for prefix in ("", "  ", None):
             with self.subTest(prefix=prefix), self.assertRaises(ValueError):
-                usage_mod.skill_calls(Listable([]), *self.WINDOW, prefix)
+                usage_mod.skill_calls(Listable([]), *self.WINDOW, prefix, profile=CLAUDE)
 
 
 class TestGuard(unittest.TestCase):

@@ -3,17 +3,19 @@
 A **Platform** piece: it runs with no open session, with the company credential (an accepted exception to D42). It
 is not part of the embeddable package. It only reads; it writes nothing to disk nor to the tool.
 
-What it does: it receives the Claude session id, the time window and, if known, the surface; it asks the monitoring
-tool, through an adapter, for the telemetry records of that conversation; and it returns the conversation events in
+What it does: it receives the assistant's session id, the time window, if known the surface, and the assistant
+profile (the tool's names, `vocabulary.py`); it asks the monitoring tool, through an adapter, for the telemetry records of that conversation; and it returns the conversation events in
 the F1 `conversation/1` format (`meter/FORMAT.md`, branch `juiz-medidor`), the source level (N1 to
 N3, as there) and what was missing. It never invents an event: each event carries in `fonte.uuid` the `ref` of the
 record it came from.
 
-How to write a new adapter (D4: the tool name only appears in the adapter and in the examples):
+How to write a new adapter (D4: the tool name only appears in the adapter, in the assistant profile and in the
+examples):
 1. a file in `adapters/<name>.py`, with an `Adapter(MonitoringSource)` class;
 2. `fetch_records(claude_session, start, end, surface)` returns a list of records, each a dict
    `{"event", "at", "attributes", "ref", "sequence", "session"}` (see `check_record`):
-   - `event`: the event name in the Claude telemetry (`user_prompt`, `claude_code.tool_result` etc.);
+   - `event`: the event name, one of the core events (`vocabulary.EVENTS`: `user_prompt`, `tool_result`...), with
+     or without a prefix before a dot; a tool that names them differently declares the renames in its profile;
    - `at`: the event time, ISO 8601 with time zone;
    - `attributes`: the event attributes as the tool stored them (dict);
    - `ref`: the record id in the tool, so the citation leads back to the place;
@@ -42,7 +44,7 @@ How to write a new adapter (D4: the tool name only appears in the adapter and in
    the registry filter: the people source (`platform/people/sources/telemetry.py`) only asks for the sessions of
    those in the registry.
 
-Today's adapters: one for an LLM tracing tool (through the API), `otlp_file` (the OpenTelemetry export in JSON, in
+Today's adapters: one for an LLM tracing tool (through the API), `otlp_file` (the standard telemetry log export in JSON, in
 files) and `generic` (JSON or JSONL files guided by a mapping; a new destination is solved with configuration).
 The file ones read only the folder the configuration gives them, and no credential; the core still reads no file.
 
@@ -55,7 +57,6 @@ import re
 from datetime import datetime, timedelta, timezone
 
 SCHEMA = "monitoring-conversation/1"
-SURFACES = ("code", "cowork")
 VALID_SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
 _ISO = re.compile(r"(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:?\d{2})?")
 
@@ -101,7 +102,7 @@ def identity_key(value) -> str | None:
     return value.strip().lower()
 
 
-def parse_time(value, where: str = "hora") -> datetime:
+def parse_time(value, where: str = "time") -> datetime:
     """ISO 8601 (with `Z`, with a time zone or with a fraction of up to 9 digits) to datetime in UTC. Without a time
     zone, refuses: a time without a zone cannot be placed in the window. Works on Python 3.9, whose `fromisoformat`
     does not parse `Z`."""
@@ -159,12 +160,14 @@ def check_record(r, i: int) -> None:
         raise MalformedResponse(str(e)) from None
 
 
-def fetch_conversation(source: MonitoringSource, claude_session: str, start, end, surface: str | None = None) -> dict:
-    """The interface: the events of a Claude conversation, through the monitoring tool.
+def fetch_conversation(source: MonitoringSource, claude_session: str, start, end, surface: str | None = None, *,
+                       profile) -> dict:
+    """The interface: the events of an assistant conversation, through the monitoring tool.
 
-    Input: the adapter (`MonitoringSource`), the Claude session id (the telemetry `session.id`), the start and the end
-    of the window (ISO 8601 with time zone, or datetime with time zone) and, optionally, the surface (`code` or
-    `cowork`).
+    Input: the adapter (`MonitoringSource`), the session id (the telemetry `session.id`), the start and the end
+    of the window (ISO 8601 with time zone, or datetime with time zone), optionally the surface (one of the
+    profile's telemetry surfaces) and, required, the assistant profile (`vocabulary.vocabulary`): the tool's names
+    come from it. There is no default profile.
 
     Output (dict, schema `monitoring-conversation/1`):
       - `header`: line 1 of the F1 `conversation/1` (`meter/FORMAT.md`), with the D53 key;
@@ -179,8 +182,10 @@ def fetch_conversation(source: MonitoringSource, claude_session: str, start, end
     """
     if not isinstance(claude_session, str) or not VALID_SESSION.fullmatch(claude_session):
         raise ValueError("session id empty or out of format")
-    if surface is not None and surface not in SURFACES:
-        raise ValueError(f"surface {surface!r} outside {SURFACES}")
+    from .vocabulary import vocabulary
+    vocab = vocabulary(profile)
+    if surface is not None and surface not in vocab.surfaces:
+        raise ValueError(f"surface {surface!r} outside {vocab.surfaces}")
     start_utc, end_utc = parse_time(start, "window start"), parse_time(end, "window end")
     if end_utc <= start_utc:
         raise ValueError("the window ends before it starts")
@@ -191,7 +196,7 @@ def fetch_conversation(source: MonitoringSource, claude_session: str, start, end
         check_record(r, i)
     from . import telemetry
     name = str(source.name or "")
-    body = telemetry.build(records, claude_session, start_utc, end_utc, surface, name)
+    body = telemetry.build(vocab.translate(records), claude_session, start_utc, end_utc, surface, name, vocab)
     return {"schema": SCHEMA, "header": body["header"], "events": body["events"],
             "level": body["header"]["key"]["source_level"], "missing": body["missing"],
             "requested_window": {"start": iso_time(start_utc), "end": iso_time(end_utc)}, "adapter": name,
@@ -205,7 +210,7 @@ def to_jsonl(result: dict) -> bytes:
     key = result["header"]["key"]
     if key.get("source_level") is None or not result["events"]:
         raise ValueError("nothing found in the window, or no event: a conversation without events is not conversation/1")
-    if key.get("surface") not in SURFACES:
+    if not isinstance(key.get("surface"), str) or not key["surface"]:
         raise ValueError("unknown surface: give the surface in the fetch")
     import json
     lines = [result["header"], *result["events"]]

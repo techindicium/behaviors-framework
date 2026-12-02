@@ -65,6 +65,10 @@ def check(conf, language: str = texts.DEFAULT) -> dict:
     if outside:
         raise ConfigRejected(texts.text("telemetry.config.unknown_key", language, keys=", ".join(outside)))
     name = conf["adapter"]
+    from monitoring.adapters import RENAMED
+    if isinstance(name, str) and name in RENAMED:  # an old name stops, naming the new one; never accepted silently
+        raise ConfigRejected(texts.text("telemetry.config.renamed_adapter", language, adapter=name,
+                                         new=RENAMED[name]))
     if not isinstance(name, str) or name not in monitoring_adapters():
         raise ConfigRejected(texts.text("telemetry.config.unknown_adapter", language,
                                          adapter=str(name)[:40]))

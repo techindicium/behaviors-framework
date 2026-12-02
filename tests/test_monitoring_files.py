@@ -30,6 +30,8 @@ sys.path.insert(0, str(PLATFORM))
 from monitoring import interface  # noqa: E402
 from monitoring.adapters import generic, langfuse, otlp_file  # noqa: E402
 from monitoring.interface import MalformedResponse, fetch_conversation  # noqa: E402
+from monitoring.vocabulary import vocabulary  # noqa: E402
+CLAUDE = json.loads((PLATFORM / "people" / "profiles" / "assistant.json").read_text(encoding="utf-8"))  # the assistant profile (tool names)
 
 A, B = "pessoa-a@exemplo.invalid", "pessoa-b@exemplo.invalid"
 S1, S2, S3 = "5b1d2c3e-0000-4000-8000-0000000000a1", "5b1d2c3e-0000-4000-8000-0000000000a2", \
@@ -97,10 +99,24 @@ class OtlpFile(TempFolder):
         sessions = self.ad.list_user_sessions(A.upper(), interface.parse_time(START), interface.parse_time(END))
         self.assertEqual([s["session"] for s in sessions], sorted([S1, S2]))
         self.assertEqual({s["identity"] for s in sessions}, {A})
-        self.assertEqual({s["surface"] for s in sessions}, {"code"})
+        # the listing carries the service names as they came; the assistant profile turns them into the surface
+        self.assertEqual([s["surface"] for s in sessions], [["claude-code"], ["claude-code"]])
+        self.assertEqual({vocabulary(CLAUDE).listing_surface(s["surface"]) for s in sessions}, {"code"})
         self.assertNotIn(B_UTTERANCE, json.dumps(sessions))
         self.assertEqual(self.ad.list_user_sessions("ninguem@exemplo.invalid", interface.parse_time(START),
                                                     interface.parse_time(END)), [])
+
+    def test_the_listing_surface_is_the_same_as_before_for_the_claude_profile(self):
+        """By exact service name, as the adapter's fixed map did: both Code names are one surface; a name only
+        resembling one (by case or by a part) gives none; two surfaces give none."""
+        v = vocabulary(CLAUDE)
+        for names, surface in ((["claude-code", "claude-code-desktop"], "code"), (["cowork"], "cowork"),
+                               (["Cowork"], None), (["cowork-desktop"], None), (["claude-code", "cowork"], None),
+                               (["claude-code", "outro-servico"], "code"), ([], None)):
+            self.assertEqual(v.listing_surface(names), surface, names)
+        self.assertEqual(v.listing_surface("cowork"), "cowork")
+        with self.assertRaises(ValueError):  # a surface the mapping states must be the profile's
+            v.listing_surface("cowrk")
 
     def test_window_cuts_the_listing(self):
         outside = self.ad.list_user_sessions(A, interface.parse_time("2026-11-22T00:00:00Z"),
@@ -117,16 +133,16 @@ class OtlpFile(TempFolder):
                                                     interface.parse_time(END)), [])
 
     def test_fetches_the_conversation_with_the_utterance_and_the_answer(self):
-        r = fetch_conversation(self.ad, S1, START, END, "code")
+        r = fetch_conversation(self.ad, S1, START, END, "code", profile=CLAUDE)
         kinds = [(e["type"], e["text"]) for e in r["events"]]
         self.assertEqual(kinds, [("person_message", "Quero um resumo semanal das vendas."),
                                  ("assistant_message", "Entendi. Vou montar o resumo.")])
         self.assertEqual(r["level"], "N3")
-        self.assertEqual(r["adapter"], "otlp_arquivo")
+        self.assertEqual(r["adapter"], "otlp_file")
         self.assertTrue(all(e["source"]["uuid"].startswith("logs.json:") for e in r["events"]))
 
     def test_without_the_content_options_it_is_n1(self):
-        r = fetch_conversation(self.ad, S2, START, END, "code")
+        r = fetch_conversation(self.ad, S2, START, END, "code", profile=CLAUDE)
         self.assertEqual(r["events"], [])
         self.assertEqual(r["level"], "N1")
         self.assertIn("no_content", {f["code"] for f in r["missing"]})
@@ -138,7 +154,8 @@ class OtlpFile(TempFolder):
         self.write("logs.json", [record])
         ad = otlp_file.Adapter(str(self.folder))
         s, = ad.list_user_sessions(A, interface.parse_time(START), interface.parse_time(END))
-        self.assertEqual((s["surface"], s["start"]), ("cowork", "2026-11-20T10:00:00Z"))
+        self.assertEqual((s["surface"], s["start"]), (["cowork"], "2026-11-20T10:00:00Z"))
+        self.assertEqual(vocabulary(CLAUDE).listing_surface(s["surface"]), "cowork")
 
     def test_session_with_two_owners_has_no_owner(self):
         self.write("logs.json", conversation_with_text(S1, A) + [log("user_prompt", S1, B, 9, prompt="x")])
@@ -235,7 +252,7 @@ class Generic(TempFolder):
     def test_lists_and_fetches(self):
         s, = self.ad.list_user_sessions(A, interface.parse_time(START), interface.parse_time(END))
         self.assertEqual((s["session"], s["identity"], s["surface"]), ("c1", A, "code"))
-        r = fetch_conversation(self.ad, "c1", START, END, s["surface"])
+        r = fetch_conversation(self.ad, "c1", START, END, s["surface"], profile=CLAUDE)
         self.assertEqual([e["type"] for e in r["events"]], ["person_message", "assistant_message", "tool_call"])
         self.assertEqual(r["events"][2]["summary"], "file: dados.csv")
         self.assertEqual(r["records"]["ignored"], {"other": 1})
@@ -252,7 +269,7 @@ class Generic(TempFolder):
              "atributos": {"session.id": "s9", "user.email": A, "response": "claro"}}]}).encode("utf-8"))
         mapping["origin"] = {"files": "*.json"}
         ad = generic.Adapter(mapping, folder=str(self.folder))
-        r = fetch_conversation(ad, "s9", START, END, "code")
+        r = fetch_conversation(ad, "s9", START, END, "code", profile=CLAUDE)
         self.assertEqual([e["type"] for e in r["events"]], ["person_message", "assistant_message"])
 
     def test_unreadable_time_fails_loudly_without_the_value(self):
@@ -271,12 +288,19 @@ class Generic(TempFolder):
             {**MAPPING, "roles": {"chefe": ["user"]}},
             {**MAPPING, "origin": {"files": "../*.jsonl"}},
             {**MAPPING, "time": "relativa"},
-            {**MAPPING, "surface": {"fixed": "other"}},
+            {**MAPPING, "surface": {"fixed": "Outra Superficie"}},
+            {**MAPPING, "surface": {"values": {"x": 3}}},
             {**MAPPING, "chave_nova": 1},
         ]
         for m in bad_ones:
             with self.subTest(m=m), self.assertRaises(generic.MappingRejected):
                 generic.Adapter(m, folder=str(self.folder))
+
+    def test_surface_outside_the_profile_stops_in_the_core(self):
+        """The mapping takes short surface names; which ones exist is the assistant profile's, checked by the core."""
+        ad = generic.Adapter({**MAPPING, "surface": {"fixed": "other"}}, folder=str(self.folder))
+        with self.assertRaisesRegex(ValueError, "surface"):
+            fetch_conversation(ad, "c1", START, END, "other", profile=CLAUDE)
 
     def test_without_folder_is_refused(self):
         with self.assertRaises(generic.MappingRejected):
@@ -334,7 +358,10 @@ class BothOperations(unittest.TestCase):
         from monitoring import fetch
         with tempfile.TemporaryDirectory() as d:
             ad = fetch.load_adapter("otlp_file", {"folder": d})
-            self.assertEqual(ad.name, "otlp_arquivo")
+            self.assertEqual(ad.name, "otlp_file")
+        for old, new in (("otlp_arquivo", "otlp_file"), ("generico", "generic")):
+            with self.subTest(old=old), self.assertRaisesRegex(ValueError, new):
+                fetch.load_adapter(old, {"folder": "x"})
         for bad in ("_privado", "Maiuscula", "../x"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 fetch.load_adapter(bad)

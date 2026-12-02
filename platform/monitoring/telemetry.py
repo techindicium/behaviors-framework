@@ -1,11 +1,12 @@
-"""From the Claude telemetry to `conversation/1` events (the agnostic core of the monitoring module, D55).
+"""From an AI assistant's telemetry to `conversation/1` events (the agnostic core of the monitoring module, D55).
 
 It reads records already normalized by the adapter (`interface.check_record`) and returns the header and the
 events of the `conversation/1` format (`meter/FORMAT.md`).
 
-The event and attribute names are those of Claude's own telemetry (Code and Cowork), not those of a monitoring
-tool: any adapter delivers the same records. Sources: code.claude.com/docs/en/monitoring-usage and
-claude.com/docs/cowork/monitoring.md.
+The events and attribute keys are those of the record contract (`vocabulary.EVENTS` and `ATTRIBUTES` below), not
+those of a monitoring tool: any adapter delivers the same records. The assistant's own names (its tools, its
+surfaces, its tool input fields) come from its profile, through `vocabulary.Vocabulary`; the core only knows the
+concepts (`vocabulary.CONCEPTS`). The events keep the tool's own names (`tool`), as the assistant called them.
 
 Rules:
 - it never invents an event: each one comes from a record and carries its `ref` in `fonte.uuid`; words with no text,
@@ -27,7 +28,7 @@ from __future__ import annotations
 import json
 import re
 
-from .interface import SURFACES, MalformedResponse, iso_time, parse_time
+from .interface import MalformedResponse, iso_time, parse_time
 
 READER_VERSION = "3"
 
@@ -39,10 +40,8 @@ ATTRIBUTES = {
     "person_text": ("prompt", "input"),
     "assistant_text": ("response", "assistant_response", "text", "content", "output"),  # (?) besides `response`
     "tool": ("tool_name",),
-    "mcp_server": ("mcp_server_name",),
-    "mcp_tool": ("mcp_tool_name",),
     "input": ("tool_input", "tool_parameters", "input"),
-    "output": ("tool.output", "output", "tool_output", "tool_result"),  # only in the span, with OTEL_LOG_TOOL_CONTENT
+    "output": ("tool.output", "output", "tool_output", "tool_result"),  # only in the span, with the tool content option on
     "success": ("success",),
     "error": ("error",),
     "decision": ("decision",),
@@ -51,7 +50,7 @@ ATTRIBUTES = {
     "parent_agent": ("parent_agent_id", "parent_agent.id"),
     "agent_type": ("agent_type",),
     "service": ("service.name",),
-    # usage (D106, `usage.py`): the attributes of the Claude telemetry `api_request`. The cache write comes as a single
+    # usage (D106, `usage.py`): the attributes of the `api_request` event. The cache write comes as a single
     # number; the two marked (?) are the split into 5 minutes and 1 hour, which the documentation read does not have:
     # without them, everything goes to 5 minutes, with the `cache_not_split` mark
     "model": ("model",),
@@ -62,18 +61,17 @@ ATTRIBUTES = {
     "cache_write_5m_tokens": ("cache_creation_5m_tokens",),  # (?)
     "cache_write_1h_tokens": ("cache_creation_1h_tokens",),  # (?)
     "cost_usd": ("cost_usd",),
-    # who uses Claude, only to count distinct people in `skill_calls` (X4); it never leaves the operation
+    # who uses the assistant, only to count distinct people in `skill_calls` (X4); it never leaves the operation
     "user": ("user.account_uuid", "user.id", "user.email"),
 }
 
 # The telemetry events that become conversation. The rest (api_request, api_error, plugin_loaded...) is counted and
 # left out, like the overhead lines in the F1 extractor. `api_request` is read separately, by `usage.py` (D106).
 HANDLED_EVENTS = ("user_prompt", "assistant_response", "tool_result", "tool_decision", "subagent_completed")
-GENERIC_NAMES = ("mcp_tool", "custom", "third-party")
 REFUSALS = ("reject", "rejected", "deny", "denied")
-WIDGET, SKILL, AGENT_REQUEST = "AskUserQuestion", "Skill", ("Agent", "Task")
+# The widget answers inside the tool output, `"question"="answer"`, when the input does not carry them.
 _ANSWER_IN_TEXT = re.compile(r'"([^"]*)"="([^"]*)"')
-# The mark the telemetry puts in place of disabled content (`<REDACTED>` in Code's `response`) and variants; the
+# The mark the telemetry puts in place of disabled content (`<REDACTED>` in the `response`) and variants; the
 # same as the F1 extractor's `OCULTADO`, plus the bare word.
 REDACTION = re.compile(r"\s*(<\s*redacted\s*>|\[\s*redacted\s*\]|<\s*redacted_[a-z_]*\s*>|\[\s*conte[uú]do ocultado\s*\]|"
                        r"redacted)\s*", re.I)
@@ -170,20 +168,21 @@ def _blocks(v):
     return None
 
 
-def tool_summary(name: str, tool_input) -> str:
-    """The `summary` in the V1 hook pattern (FORMAT.md, type `tool_call`)."""
+def tool_summary(name: str, tool_input, vocab) -> str:
+    """The `summary` in the V1 hook pattern (FORMAT.md, type `tool_call`), by the tool's concept."""
     if not isinstance(tool_input, dict):
         return ""
-    if name in ("Read", "Write", "Edit", "MultiEdit"):
-        return f"file: {tool_input.get('file_path', '')}"
-    if name in ("Glob", "Grep"):
-        return f"pattern: {tool_input.get('pattern', '')} in {tool_input.get('path', '')}"
-    if name in ("Bash", "PowerShell") and "command" in tool_input:
-        return str(tool_input["command"])
-    if name in AGENT_REQUEST:
-        request = " ".join(str(tool_input.get("prompt", "")).splitlines())
-        return (f"subagent_type: {tool_input.get('subagent_type', '')}; description: {tool_input.get('description', '')}; "
-                f"prompt: {request}")
+    concept, field = vocab.concept(name), vocab.field
+    if concept == "file_access":
+        return f"file: {field(tool_input, concept, 'file', '')}"
+    if concept == "file_search":
+        return f"pattern: {field(tool_input, concept, 'pattern', '')} in {field(tool_input, concept, 'path', '')}"
+    if concept == "shell" and vocab.has_field(tool_input, concept, "command"):
+        return str(field(tool_input, concept, "command"))
+    if concept == "subagent":
+        request = " ".join(str(field(tool_input, concept, "request", "")).splitlines())
+        return (f"subagent_type: {field(tool_input, concept, 'type', '')}; "
+                f"description: {field(tool_input, concept, 'description', '')}; prompt: {request}")
     return json.dumps(tool_input, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -191,29 +190,27 @@ def _norm_type(t) -> str:
     return str(t).split(":")[-1] if t else ""
 
 
-def _surface(used: list, requested, warnings: list):
+def _surface(used: list, requested, warnings: list, vocab):
+    """The session surface: the requested one or, without it, the one the `service.name` shows by the profile rules."""
     seen = set()
     for *_, r in used:
-        s = get_attr(r["attributes"], "service")
-        if isinstance(s, str):
-            # code.claude.com/docs/en/monitoring-usage ("Service information", read on 2026-11-25): `claude-code` in
-            # the terminal and `claude-code-desktop` in the app's Code tab; claude.com/docs/cowork/monitoring.md: `cowork`
-            if s in ("claude-code", "claude-code-desktop"):
-                seen.add("code")
-            elif "cowork" in s.lower():
-                seen.add("cowork")
+        s = vocab.surface_of_service(get_attr(r["attributes"], "service"))
+        if s is not None:
+            seen.add(s)
     if len(seen) > 1:
         raise MalformedResponse("records of two surfaces in the same session")
     observed = next(iter(seen), None)
     if requested and observed and observed != requested:
-        # m4 of the review: the service name in Cowork is NOT CONFIRMED; the requested one applies, with a warning.
+        # m4 of the review: a service name may not be confirmed; the requested one applies, with a warning.
         warnings.append(f"requested surface {requested}, but the records' service.name suggests {observed}; the requested one applies")
     elif not requested and observed:
-        warnings.append(f"surface deduced from service.name ({observed}); NOT CONFIRMED in Cowork")
+        warnings.append(f"surface deduced from service.name ({observed}); NOT CONFIRMED by the request")
     return requested or observed
 
 
-def build(records: list, session: str, start, end, surface, adapter: str) -> dict:
+def build(records: list, session: str, start, end, surface, adapter: str, vocab) -> dict:
+    """The `conversation/1` header and events of the records, read with the assistant's vocabulary
+    (`vocabulary.Vocabulary`)."""
     read, outside, ignored, used = len(records), 0, {}, []
     no_session = other_session = accepted = 0
     for i, r in enumerate(records):
@@ -239,7 +236,8 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
                                 f"{other_session} of another session)")
     used.sort(key=lambda u: u[:3])
     extra_warnings = []
-    surf = _surface(used, surface, extra_warnings)
+    surf = _surface(used, surface, extra_warnings, vocab)
+    generic = (None, *vocab.generic_names)
 
     # 1st pass: who is a subagent, of which type, and the subagent requests.
     types, sub_order, first_of_sub, decisions, requests = {}, [], {}, {}, []
@@ -254,19 +252,19 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
         tuid = _to_text(get_attr(a, "tool_use_id"))
         if name == "tool_decision" and tuid:
             decisions[tuid] = (at, 1, seq, i)
-        if (name == "tool_result" and not aid and get_attr(a, "tool") in AGENT_REQUEST
+        if (name == "tool_result" and not aid and vocab.concept(get_attr(a, "tool")) == "subagent"
                 and to_bool(get_attr(a, "success")) is not False):
             tool_input = parse_json(get_attr(a, "input"))
             tool_input = tool_input if isinstance(tool_input, dict) else {}
-            requests.append({"ref": r["ref"], "type": tool_input.get("subagent_type"), "agent_id": None,
-                             "has_request": bool(_content(tool_input.get("prompt"))[0]),
+            requests.append({"ref": r["ref"], "type": vocab.field(tool_input, "subagent", "type"), "agent_id": None,
+                             "has_request": bool(_content(vocab.field(tool_input, "subagent", "request"))[0]),
                              "has_return": _content(get_attr(a, "output"))[0] is not None})
     # I7: links the request to the subagent only without ambiguity: one request and one subagent of that type in the
     # session. With more than one of the same type (in parallel, in the team), the order is not enough, and nothing is linked.
     ambiguous = 0
     for t in {_norm_type(p["type"]) for p in requests if p["type"]}:
         ps = [p for p in requests if _norm_type(p["type"]) == t]
-        subs = [a for a in sub_order if types.get(a) not in (None, *GENERIC_NAMES) and _norm_type(types[a]) == t]
+        subs = [a for a in sub_order if types.get(a) not in generic and _norm_type(types[a]) == t]
         if len(ps) == 1 and len(subs) == 1:
             ps[0]["agent_id"] = subs[0]
         elif subs:
@@ -341,7 +339,7 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
             if str(get_attr(a, "decision") or "").lower() in REFUSALS:
                 extra_warnings.append(f"permission refused: {get_attr(a, 'tool')} at {iso_time(at)} ({ref})")
         elif name == "tool_result":
-            _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event, count)
+            _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event, count, vocab)
 
     items.sort(key=lambda x: (x[0], x[1]))
     events = [ev for _, _, ev in items]
@@ -363,7 +361,7 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
         if "_widget" in ev:
             ev["widget"] = ev.pop("_widget")["id"]
     for t in types.values():
-        if t in GENERIC_NAMES:
+        if t in vocab.generic_names:
             count("generic_name")
 
     subagents = [{"agent_id": p["agent_id"], "agent": p["type"], "request_tool_use_id": p.get("tool_use_id"),
@@ -374,7 +372,7 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
     counts["no_session"], counts["other_session"], counts["read"] = no_session, other_session, read
 
     # The level comes only from the `missing` codes (the single FORMATO rule, the same as the F1 extractor's).
-    missing = _missing(used, counts, subagents, requests, surf)
+    missing = _missing(used, counts, subagents, requests, surf, vocab)
     level = level_from_missing(missing) if used else None
     warnings = list(extra_warnings)
     if any(e["type"] == "person_message" and e.get("via") == "widget" for e in events):
@@ -396,7 +394,7 @@ def build(records: list, session: str, start, end, surface, adapter: str) -> dic
                         "no_session": no_session, "other_session": other_session}}
 
 
-def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event, count):
+def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event, count, vocab):
     name = get_attr(a, "tool")
     if not isinstance(name, str) or not name:
         raise MalformedResponse(f"record {ref}: tool result without the tool name")
@@ -410,11 +408,15 @@ def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event,
         count("no_input")
     elif tool_input is None:
         count("unreadable_input")
-    if name == "mcp_tool":
-        server = get_attr(a, "mcp_server") or (tool_input or {}).get("mcp_server_name")
-        tool = get_attr(a, "mcp_tool") or (tool_input or {}).get("mcp_tool_name")
+    concept = vocab.concept(name)
+    field = vocab.field
+    if concept == "external_tool":
+        # the real name: the server and the tool, in the attributes or in the input, by the profile's names
+        server = vocab.field(a, concept, "server") or vocab.field(tool_input or {}, concept, "server")
+        tool = vocab.field(a, concept, "tool") or vocab.field(tool_input or {}, concept, "tool")
         if server and tool:
-            name = f"mcp__{server}__{tool}"
+            name = vocab.external_name(server, tool)
+            concept = vocab.concept(name)
         else:
             count("generic_name")
     output, _ = _content(get_attr(a, "output"))  # hidden output: counts as no output, which does not lower N2
@@ -422,22 +424,23 @@ def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event,
     tuid = _to_text(get_attr(a, "tool_use_id"))
     sub = aid is not None
 
-    skill_name = (tool_input or {}).get("skill_name") or (tool_input or {}).get("skill") if name == SKILL else None
-    summary = f"skill: {skill_name or ''}" if name == SKILL else tool_summary(name, tool_input)
-    if success is False and name != WIDGET:
+    skill_name = field(tool_input or {}, concept, "name") if concept == "skill_use" else None
+    summary = f"skill: {skill_name or ''}" if concept == "skill_use" else tool_summary(name, tool_input, vocab)
+    if success is False and concept != "question_to_person":
         # FORMATO (0f08615): a failed call is a single event, `tool_failed`, in place of its type; the skill
-        # with `ferramenta: "Skill"` and `resumo: "skill: <nome>"`; `Agent` without `agent_start` or `agent_end`.
+        # with the tool's name and `summary: "skill: <name>"`; a subagent request without `agent_start` or `agent_end`.
         new_event(k, "tool_failed", at, ref, aid, False, tool=name, summary=summary, tool_use_id=tuid,
                   text=error)
         return
-    if name == WIDGET:
+    if concept == "question_to_person":
         questions = []
-        for q in (tool_input or {}).get("questions") or []:
+        for q in field(tool_input or {}, concept, "questions") or []:
             if isinstance(q, dict):
-                questions.append({"question": q.get("question"), "header": q.get("header"),
-                                  "options": [{"label": o.get("label"), "description": o.get("description")}
-                                             for o in q.get("options") or [] if isinstance(o, dict)],
-                                  "multiple": bool(q.get("multiSelect", False))})
+                questions.append({"question": field(q, concept, "question"), "header": field(q, concept, "header"),
+                                  "options": [{"label": field(o, concept, "label"),
+                                               "description": field(o, concept, "description")}
+                                             for o in field(q, concept, "options") or [] if isinstance(o, dict)],
+                                  "multiple": bool(field(q, concept, "multiple", False))})
         if not sub:
             count("widget_total")
             if not questions:
@@ -446,10 +449,10 @@ def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event,
         if success is False:
             # The only FORMATO exception: the person saw the question; `widget_question` stays and `tool_failed`
             # comes with the same `tool_use_id`, without `person_message`. Declining is the person's act, not a source gap.
-            new_event(k, "tool_failed", at, ref, aid, False, tool=WIDGET, summary="widget without answer",
+            new_event(k, "tool_failed", at, ref, aid, False, tool=name, summary="widget without answer",
                       tool_use_id=tuid, text=error)
             return
-        answers = (tool_input or {}).get("answers")
+        answers = field(tool_input or {}, concept, "answers")
         if not isinstance(answers, dict) or not answers:
             answers = dict(_ANSWER_IN_TEXT.findall(output or ""))
         answered, unanswered = [], 0
@@ -470,15 +473,15 @@ def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event,
         if unanswered and not sub:  # a hidden answer counts in `redacted_content`, not here
             count("widget_no_answer")
         if not answered:  # like the F1 extractor: a widget with no answer also becomes `tool_failed`
-            new_event(k, "tool_failed", at, ref, aid, False, tool=WIDGET, summary="widget without answer",
+            new_event(k, "tool_failed", at, ref, aid, False, tool=name, summary="widget without answer",
                       tool_use_id=tuid, text=output)
         return
-    if name == SKILL:
+    if concept == "skill_use":
         if not skill_name:
             count("generic_name")
-        new_event(k, "skill", at, ref, aid, False, tool=SKILL, name=skill_name, summary=summary, tool_use_id=tuid)
+        new_event(k, "skill", at, ref, aid, False, tool=name, name=skill_name, summary=summary, tool_use_id=tuid)
         return
-    if name in AGENT_REQUEST and not sub:
+    if concept == "subagent" and not sub:
         p = by_ref[ref]
         p["tool_use_id"] = tuid
         begin = decisions.get(tuid) if tuid else None
@@ -487,7 +490,7 @@ def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event,
         begin = begin or k
         agent_type = p["type"] or "unknown"
         new_event(begin, "tool_call", begin[0], ref, None, False, tool=name,
-                  summary=tool_summary(name, tool_input), input=tool_input, tool_use_id=tuid)
+                  summary=tool_summary(name, tool_input, vocab), input=tool_input, tool_use_id=tuid)
         start_ev = new_event(begin, "agent_start", begin[0], ref, None, False, request_tool_use_id=tuid)
         start_ev.update(agent=agent_type, agent_id=p["agent_id"])
         end_ev = new_event(k, "agent_end", at, ref, None, False, request_tool_use_id=tuid, summary=output,
@@ -496,7 +499,7 @@ def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event,
         if output is None:
             count("no_output")
         return
-    new_event(k, "tool_call", at, ref, aid, False, tool=name, summary=tool_summary(name, tool_input),
+    new_event(k, "tool_call", at, ref, aid, False, tool=name, summary=tool_summary(name, tool_input, vocab),
               input=tool_input, tool_use_id=tuid)
     if output is not None:
         new_event(k, "tool_returned", at, ref, aid, False, tool=name, tool_use_id=tuid, text=output)
@@ -504,7 +507,7 @@ def _tool_events(a, ref, at, k, aid, by_ref, decisions, first_of_sub, new_event,
         count("no_output")
 
 
-def _missing(used, counts, subagents, requests, surf) -> list:
+def _missing(used, counts, subagents, requests, surf, vocab) -> list:
     """The header `missing`: `[{code, count, of, detail}]`, only the codes that occurred, from the FORMAT.md closed
     list. `of` is the total of what could be missing, or None when there is no total."""
     if not used:
@@ -559,7 +562,8 @@ def _missing(used, counts, subagents, requests, surf) -> list:
     add("no_tool_return", counts.get("no_output", 0), ft,
         f"{counts.get('no_output', 0)} of {ft} calls without the output")
     add("generic_name", counts.get("generic_name", 0), None,
-        f"{counts.get('generic_name', 0)} generic names (mcp_tool, custom, third-party or skill without a name)")
+        f"{counts.get('generic_name', 0)} generic names (the profile's generic names, an external tool without its server or a skill "
+        "without a name)")
     add("truncated_content", counts.get("truncated", 0), None,
         f"{counts.get('truncated', 0)} tool records that the source says it cut")
     add("subagent_input", counts.get("subagent_input", 0), None,
@@ -568,6 +572,6 @@ def _missing(used, counts, subagents, requests, surf) -> list:
         f"{counts.get('no_session', 0)} records without the session id, left out")
     add("records_from_other_session", counts.get("other_session", 0), counts.get("read"),
         f"{counts.get('other_session', 0)} records from another session, left out")
-    add("unknown_surface", int(surf not in SURFACES), None,
+    add("unknown_surface", int(surf not in vocab.surfaces), None,
         "neither the request nor the records state the surface")
     return f

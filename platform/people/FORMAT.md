@@ -342,7 +342,7 @@ Collection reads the conversations from telemetry, through the `platform/monitor
 - `fetch_records(claude_session, start, end, surface)`: the events of a session, which `telemetry.build` decodes into `conversation/1` (levels N1 to N3 and the `missing` codes).
 
 Today's adapters, in `platform/monitoring/adapters/` (each one cites at the top the official documentation of the format it reads):
-- `otlp_file`: the OpenTelemetry file export (OTLP logs in JSON, as Claude Code and Cowork telemetry emits; `resourceLogs → scopeLogs → logRecords`). The person comes, in order, from `user.email`, `user.account_uuid`, `user.account_id` and `enduser.id`; the surface, from `service.name`;
+- `otlp_file`: the OpenTelemetry file export (OTLP logs in JSON, as Claude Code and Cowork telemetry emits; `resourceLogs → scopeLogs → logRecords`). The person comes, in order, from `user.email`, `user.account_uuid`, `user.account_id` and `enduser.id`; the surface, from `service.name`, by the assistant profile (`telemetry.surfaces`);
 - `generic`: any JSON or JSONL in a folder, guided by the mapping below;
 - the model tracing one (the one that already existed), which lists sessions by the trace's `userId` (TO_CONFIRM in the test Installation).
 
@@ -358,10 +358,10 @@ A JSON; a new destination is a new mapping, with no code. Paths are strings with
 | `description` | optional, free text |
 | `origin` | `{folder, files}`: the folder (or the adapter's `folder` parameter) and the file pattern, relative to it (default `*.jsonl`, without `..`). `.jsonl` and `.ndjson` are one object per line; `.json`, a single value or one object per line |
 | `list` | optional: the path of the event list inside each object |
-| `fields` | `session`, `person` (a path or a list; the first one present applies) and `time`, required; **one** of `role` (with `roles`) or `event` (the event name as Claude's telemetry states it); optional `text`, `tool`, `input`, `output`, `success`, `sequence`, `surface`, `attributes` (an object passed through whole) and `extras` (`{attribute: path}`) |
+| `fields` | `session`, `person` (a path or a list; the first one present applies) and `time`, required; **one** of `role` (with `roles`) or `event` (a core event name, or the tool's own, which the assistant profile renames); optional `text`, `tool`, `input`, `output`, `success`, `sequence`, `surface`, `attributes` (an object passed through whole) and `extras` (`{attribute: path}`) |
 | `roles` | with `fields.role`: `{person: [...], ai: [...], tool: [...]}`, the field values in each role. The same value in two roles is rejected; a value outside becomes `other`, which the core counts and leaves out |
 | `time` | `iso` (default), `unix_s`, `unix_ms` or `unix_ns` |
-| `surface` | `{fixed: <surface>}` or `{values: {<field value>: <surface>}}` (the latter requires `fields.surface`) |
+| `surface` | `{fixed: <surface>}` or `{values: {<field value>: <surface>}}` (the latter requires `fields.surface`), with short surface names; the core accepts only the assistant profile's. With `fields.surface` and neither, the field value goes as it came (a service name), and the profile turns it into the surface |
 
 A record without a session belongs to another signal and is left out; with a session and without a readable time, the read fails loudly. No error message carries a field value: only the key, the file and the line. A session that does not belong to a single person comes out without an identity, and collection leaves it out. The person fields are looked at together: two people in the same field, two in different fields without a record linking them (A in one field and B only in the other), or the person's message without any person field. A record without a person field that is not the person's message (the AI's response, the tool) stays in the owner's session.
 
@@ -371,7 +371,7 @@ In the job configuration, the `telemetry` key (or a JSON file with it, the job's
 
 | Key | What it is |
 |---|---|
-| `adapter` | the name of a file from `platform/monitoring/adapters/` |
+| `adapter` | the name of a file from `platform/monitoring/adapters/`. An old name (`otlp_arquivo`, `generico`) stops the configuration, naming the new one (`otlp_file`, `generic`) |
 | `params` | the adapter's arguments (the folder, the **names** of the credential variables, `var_*`). A parameter that looks like a secret (token, password, key, credential, auth, pwd, pass, dsn, salt, cookie, pat...) and does not start with `var_` rejects the configuration, without stating the value; the value of a `var_*` must be a variable name (letters, numbers and `_`), never the secret |
 | `mapping` | only for `generic`, and required there: the `telemetry-mapping/1`, inline or in a file (a relative path starts from the configuration file's folder) |
 
@@ -396,8 +396,9 @@ The core has no tool name or product surface name. They come from a file in `pro
 | `send_by_name` | `{prefix, contains}`: a tool with the prefix and one of the words in its name is a send |
 | `fields` | `{file, content}`: the fields of the tool input with the file name and with what it writes or sends |
 | `content_options` | optional: `{person_text, assistant_text}`, each `{profile surface: [option]}`, what to turn on in the assistant's telemetry for the text to come (the text probe reads from here), plus a `description` with the sources |
+| `telemetry` | optional here, required to read telemetry: how the monitoring core reads the assistant. `surfaces` (`{surface: {service_names, service_contains}}`, each a profile surface), `tools` (`{concept: [tool names]}`, the concepts of `monitoring/vocabulary.py`: `skill_use`, `subagent`, `question_to_person`, `external_tool`, `file_access`, `file_search`, `shell`), `inputs` (`{concept: {field: [input names]}}`), `generic_names`, `external_tool_name` (`{server}` and `{tool}`), and optional `events` and `attributes` renames. `contract` checks only its surfaces; `monitoring/vocabulary.py` checks the rest (the format is in `platform/monitoring/adapters/README.md`, section 4) |
 
-Who reads the assistant profile, besides `contract` and `people_judge`: `judge_common._cap` (the `delegation`: the request to the subagent goes with the message cap), `discovery` (the tools that only read, `read` minus the write, delegation and send ones, and the `fields.file`: the result of reading a file the person named counts as theirs), the text probe (`content_options`) and the synthetic source (a surface outside the profile comes out `other`). A guard (`test_profiles.Guard`) rejects profile names in every `.py` of the module outside `adapters/`, with the listed exceptions and the reason for each.
+Who reads the assistant profile, besides `contract` and `people_judge`: the monitoring core (the `telemetry` section, which the people source and the probe pass to it; monitoring has no default profile), `judge_common._cap` (the `delegation`: the request to the subagent goes with the message cap), `discovery` (the tools that only read, `read` minus the write, delegation and send ones, and the `fields.file`: the result of reading a file the person named counts as theirs), the text probe (`content_options`) and the synthetic source (a surface outside the profile comes out `other`). A guard (`test_profiles.Guard`) rejects profile names in every `.py` of the module outside `adapters/`, with the listed exceptions and the reason for each.
 
 A profile out of format is rejected (`ProfileRejected`) stating the field, never the value.
 

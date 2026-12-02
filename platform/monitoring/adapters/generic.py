@@ -10,11 +10,15 @@ the generic adapter mapping") states:
 - **which field is what** (`fields`), each a path with `/` between the keys (`attributes/session.id`):
   - `session`, `time` and `person` (a path or a list; the first one present is the record's) are required;
   - either `role` (with `roles`: `{person: [...], ai: [...], tool: [...]}`, the field values for each role)
-    or `event` (the event name already as the Claude telemetry states it: `user_prompt`, `assistant_response`...);
+    or `event` (the event name: a core event, `user_prompt`, `assistant_response`..., or the tool's own, which the
+    assistant profile renames);
   - optional: `text`, `tool`, `input`, `output`, `success`, `sequence`, `surface`, `attributes` (an object
     passed whole to the record attributes) and `extras` (`{attribute: path}`, for example `tool_use_id`);
 - **the time** (`time`): `iso` (ISO 8601 with time zone; the default), `unix_s`, `unix_ms` or `unix_ns`;
-- **the surface** (`surface`): `{fixed: code}` or `{values: {<field value>: code|cowork}}`.
+- **the surface** (`surface`): `{fixed: <surface>}` or `{values: {<field value>: <surface>}}`, with the surfaces of
+  the assistant profile (the core checks them, and stops on one outside it); with `fields.surface` and neither, the
+  listing carries the list of the session's field values as they came (service names), and the core turns them into
+  the surface by the profile (`Vocabulary.listing_surface`).
 
 The role becomes the event the core (`telemetry.build`) understands: the person is `user_prompt` (the text in
 `prompt`), the AI is `assistant_response` (in `response`), the tool is `tool_result` (the name in `tool_name`, the
@@ -39,8 +43,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ..interface import (SURFACES, MalformedResponse, MonitoringSource, SourceError, identity_key, iso_time,
-                         parse_time)
+from ..interface import MalformedResponse, MonitoringSource, SourceError, identity_key, iso_time, parse_time
 
 SCHEMA = "telemetry-mapping/1"
 EXTENSIONS = (".jsonl", ".ndjson", ".json")
@@ -55,6 +58,7 @@ EVENT_BY_ROLE = {"person": ("user_prompt", "prompt"), "ai": ("assistant_response
                  "tool": ("tool_result", "output")}
 OTHER = "other"
 _ATTRIBUTE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]{0,63}")
+_SURFACE = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 _DIVISOR = {"unix_s": 1, "unix_ms": 1_000, "unix_ns": 1_000_000_000}
 
 
@@ -134,11 +138,12 @@ def check_mapping(m) -> dict:
         raise MappingRejected(f"time: one of {', '.join(TIME_FORMATS)}")
     surf = m.get("surface") or {}
     if not isinstance(surf, dict) or set(surf) - {"fixed", "values"} or (surf.get("fixed") is not None
-                                                                       and surf["fixed"] not in SURFACES):
-        raise MappingRejected(f"surface: {{fixed}} or {{values}}, with values from {SURFACES}")
+                                                                       and not _SURFACE.fullmatch(str(surf["fixed"]))):
+        raise MappingRejected("surface: {fixed} or {values}, with short surface names (those of the assistant profile)")
     values = surf.get("values") or {}
-    if not isinstance(values, dict) or any(v not in SURFACES for v in values.values()):
-        raise MappingRejected(f"surface.values: each value one of {SURFACES}")
+    if not isinstance(values, dict) or any(not isinstance(v, str) or not _SURFACE.fullmatch(v)
+                                           for v in values.values()):
+        raise MappingRejected("surface.values: each value a short surface name (one of the assistant profile)")
     if values and "surface" not in norm:
         raise MappingRejected("surface.values needs fields.surface")
     list_path = _path(m["list"], "list") if m.get("list") is not None else None
@@ -183,7 +188,7 @@ def _text_of(v):
 
 
 class Adapter(MonitoringSource):
-    name = "generico"
+    name = "generic"
 
     def __init__(self, mapping, folder=None):
         self.mapping = check_mapping(mapping)
@@ -309,7 +314,10 @@ class Adapter(MonitoringSource):
             seq = None
         surf = self.mapping["fixed_surface"]
         if surf is None and "surface" in c:
-            surf = self.mapping["surface_values"].get(_text_of(get_path(item, c["surface"])) or "")
+            raw = _text_of(get_path(item, c["surface"])) or ""
+            # with `values`, the mapped surface (None outside it); without them, the field value as it came (a service
+            # name, which the core turns into the surface by the assistant profile, `Vocabulary.listing_surface`)
+            surf = (raw or None) if self._raw_surface() else self.mapping["surface_values"].get(raw)
         record = {"event": event, "at": iso_time_ms(at), "attributes": attributes, "ref": ref, "session": session,
                   "sequence": seq}
         return {"session": session, "at": at, "identities": identities, "surface": surf, "record": record}
@@ -344,6 +352,11 @@ class Adapter(MonitoringSource):
             groups.append(nodes)
         return all(len(v) <= 1 for v in by_field.values()) and len(groups) <= 1
 
+    def _raw_surface(self) -> bool:
+        """Whether the surface field goes as it came (`fields.surface` with neither `fixed` nor `values`)."""
+        m = self.mapping
+        return "surface" in m["fields"] and m["fixed_surface"] is None and not m["surface_values"]
+
     def list_user_sessions(self, identity, start, end) -> list:
         """The sessions of the identity with records in the window. The owner is the record value; a session that does
         not belong to a single person (`_single_owner`: two values in a field, two people in different fields with no
@@ -367,9 +380,13 @@ class Adapter(MonitoringSource):
                 continue
             owner = owners[matched[0]][target] if self._single_owner(rs) else None
             surfaces = {r["surface"] for r in rs if r["surface"]}
+            if self._raw_surface():  # the service names as they came, all of them: the profile picks the surface
+                surface = sorted(surfaces) or None
+            else:
+                surface = next(iter(surfaces)) if len(surfaces) == 1 else None
             times = [r["at"] for r in rs]
-            output.append({"session": session, "identity": owner, "surface": next(iter(surfaces))
-                           if len(surfaces) == 1 else None, "start": iso_time(min(times)), "end": iso_time(max(times))})
+            output.append({"session": session, "identity": owner, "surface": surface,
+                           "start": iso_time(min(times)), "end": iso_time(max(times))})
         return output
 
     def fetch_records(self, claude_session, start, end, surface) -> list:

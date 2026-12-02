@@ -11,7 +11,7 @@ Guidance for Claude Code in this repository.
 - **No real data in git:** no names, e-mails, business values or conversations. Examples are synthetic.
 - **Never print the salt or any secret.** Never read `.env`, `*.pem`, `*.key` or other secret files.
 - **Python standard library only, 3.9 or newer.** Every `open`/`read_text`/`write_text` takes `encoding`. Tests never depend on the clock.
-- **No tool or vendor name in the core.** It appears only in the adapter file for that tool (`platform/monitoring/adapters/`, `platform/people/adapters/`).
+- **No tool or vendor name in the core.** It appears only in the adapter file for that tool (`platform/monitoring/adapters/`, `platform/people/adapters/`) and in the assistant profile (`platform/people/profiles/`), whose `telemetry` section gives the monitoring core the assistant's tool names, surfaces and service names; the core knows only neutral concepts (`platform/monitoring/vocabulary.py`).
 - **Every table is born with a semantic layer** (grain, key, relations, description of each column), in `platform/people/semantics/`.
 - **The model never writes a number** in a table; numbers come from code.
 - **Minimum group for company-level numbers: 3** (an Installation may raise it, never lower it).
@@ -22,7 +22,7 @@ Guidance for Claude Code in this repository.
 ## Commands (from the repo root, or with absolute paths)
 
 ```
-python -I -m unittest discover -s tests -t tests            # full suite (~1140 tests, ~9 min)
+python -I -m unittest discover -s tests -t tests            # full suite (~1160 tests, ~9 min)
 python -I -m unittest discover -s tests -t tests -p "test_x.py"   # one file
 python -I skills/configure/scripts/verify.py verify           # end-to-end demo on synthetic data
 python -I meter/answer_keys/people-v1/generate.py --check     # answer key unchanged

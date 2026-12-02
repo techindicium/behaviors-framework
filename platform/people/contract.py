@@ -83,7 +83,9 @@ def _content_options(o, surfaces_: list) -> dict:
 
 def check_assistant_profile(p) -> dict:
     """The checked assistant profile: {surfaces, tools{read, write, send, delegation},
-    send_by_name{prefix, contains}, fields{file, content}, content_options{person_text, assistant_text}}."""
+    send_by_name{prefix, contains}, fields{file, content}, content_options{person_text, assistant_text}, telemetry}.
+    `telemetry` (optional; None without it) is how the monitoring core reads the assistant's telemetry; the core checks
+    it (`monitoring/vocabulary.py`), here only its surfaces against the profile's."""
     if not isinstance(p, dict) or p.get("schema") != ASSISTANT_PROFILE_SCHEMA:
         raise ProfileRejected(f"schema: {ASSISTANT_PROFILE_SCHEMA}")
     surfs = _texts(p.get("surfaces"), "surfaces")
@@ -98,7 +100,13 @@ def check_assistant_profile(p) -> dict:
     fields_ = p.get("fields", {})
     if not isinstance(fields_, dict):
         raise ProfileRejected("fields: {file, content}")
+    telemetry_ = p.get("telemetry")
+    if telemetry_ is not None and (not isinstance(telemetry_, dict) or not isinstance(telemetry_.get("surfaces"), dict)
+                                   or any(s not in surfs for s in telemetry_["surfaces"])):
+        raise ProfileRejected("telemetry: {surfaces: {profile surface: rule}, ...} (checked in detail by the "
+                              "monitoring core)")
     return {"content_options": _content_options(p.get("content_options", {}), surfs),
+            "telemetry": telemetry_,
             "surfaces": tuple(surfs),
             "tools": {k: tuple(_texts(f[k], f"tools.{k}", True)) for k in EFFECTS},
             "send_by_name": {"prefix": by_name["prefix"],
