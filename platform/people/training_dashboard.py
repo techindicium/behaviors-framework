@@ -6,7 +6,8 @@ the PT | EN button and neutral tokens.
   (three sentences assembled here, in PT and EN, from the `training_dashboard.*` texts of `texts/<language>.json`; a
   key missing in `en.json` falls back to PT), the fixed band, views V1, V2, V3 and V5, the footer and the two largest
   gaps. Each view is a ready table: labels, cells with the text and the color intensity (on the practice, never on
-  the team), notes. The rate it shows is the per-person one (`people_practice_rate`: of the eligible people, how many
+  the team), notes, and its `origin` (`count`: every view is counted by the program, never written by the model; the
+  `origins` legend says what `count` and `ai` mean, in both dashboards' words). The rate it shows is the per-person one (`people_practice_rate`: of the eligible people, how many
   practice); a cell whose per-person columns are hidden (`people_rate_suppressed`) shows as protected;
 - `write(d, destination)` replaces the single `<script type="application/json" id="training-dashboard-data">`
   block of the template (`assets/training-dashboard.html`) and saves outside git;
@@ -83,6 +84,12 @@ PROTECTED = T("protected")
 CALIBRATING = T("calibrating")
 NO_DATA = T("no_data")
 DASH = T("dash")
+# where what a view shows comes from: `count` (the program counts, from the verdicts) or `ai` (a model's judgment).
+# Every view of this dashboard is a count; the legend names both, the same as the c1 dashboard
+ORIGINS = ("count", "ai")
+ORIGIN = {o: {"symbol": T(f"origin.{o}_symbol"), "label": T(f"origin.{o}"), "help": T(f"origin.{o}_help")}
+          for o in ORIGINS}
+VIEW_ORIGIN = "count"
 
 
 def _text(v) -> dict:
@@ -240,8 +247,8 @@ def _headline_suggestion(gaps: list[dict], config: dict) -> dict:
 
 def _view(id_: str, title: dict, question: dict, columns: list[dict], rows: list[dict],
            notes: list[dict] = ()) -> dict:
-    return {"id": id_, "title": title, "question": question, "band": BAND, "columns": columns,
-            "rows": rows, "notes": list(notes)}
+    return {"id": id_, "title": title, "question": question, "band": BAND, "origin": VIEW_ORIGIN,
+            "columns": columns, "rows": rows, "notes": list(notes)}
 
 
 def _row(label: dict, cells: list[dict], highlight: bool = False) -> dict:
@@ -356,6 +363,7 @@ def build(tables: dict[str, list[dict]], catalog: list[dict], config: dict | Non
         "headlines": [_headline_strong_weak(practice_month), _headline_lock(coverage_month, config),
                  _headline_suggestion(gaps, config)],
         "band": BAND,
+        "origins": ORIGIN,
         "gaps": [T("gap", team=_group_name(l["group_code"], config), dim=DIMENSION[l["item"]],
                       x=_out_of_10(_rate(l)), ten=TEN) for l in gaps[:2]],
         "gaps_note": GAPS_NOTE,
