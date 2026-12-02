@@ -1,0 +1,195 @@
+# Adding a telemetry integration
+
+This guide is for someone who wants the module to read the telemetry of another AI tool (Copilot, Gemini, ChatGPT Enterprise or another). It says what an adapter must do, when configuration is enough, and what else changes around it. Each point names the file it comes from; when the guide and the code disagree, the code wins.
+
+## 1. The path in one picture
+
+```
+the tool's telemetry ──► adapter (this folder) ──► interface.fetch_conversation ──► telemetry.build ──► conversation/1
+                            records, in the                checks each record             events the judge reads
+                            interface contract             (check_record)
+```
+
+- The adapter only translates the tool's records into the interface contract. It does not judge, mask, count or write anything.
+- The core (`../interface.py`, `../telemetry.py`) checks the records and builds the conversation.
+- The job finds the adapter by its file name: `adapters/<name>.py`. The configuration says which one to use (`platform/people/sources/config.py`), and so does the command line (`../fetch.py --adapter <name>`).
+- The configuration's `params` (and, for `generic`, the `mapping`) become keyword arguments of `Adapter(...)`. An argument the class does not accept is refused (`config.monitor`, `fetch.load_adapter`).
+
+## 2. First question: configuration or a new file?
+
+**Configuration is enough** when the tool already writes its events as JSON or JSONL files in a folder. That covers a collector's file exporter or an export to storage. Use the `generic` adapter (`generic.py`) with a `telemetry-mapping/1`. The format is in `platform/people/FORMAT.md`, "`telemetry-mapping/1`: the generic adapter mapping". The mapping states:
+
+- where the events are (`origin.folder`, `origin.files`, and `list` when the events sit inside each object);
+- which field is the session, the time and the person (all required);
+- the role, with a `roles` table that maps the tool's values to `person`, `ai` and `tool`. Instead of the role, the mapping can give the event name when the tool already uses the names of section 3;
+- optionally the text, the tool, the input, the output, the success flag, the sequence and the extra attributes;
+- the time format (`iso`, `unix_s`, `unix_ms` or `unix_ns`);
+- the surface, `{fixed}` or `{values}`, with only `code` or `cowork` as values (`generic.check_mapping`). The mapping format treats it as optional, but the `configure` skill refuses a mapping without it (`skills/configure/scripts/verify.py`). Without a surface, the conversation silently drops out of the load. See "The surface" in section 3.
+
+The configuration is `{"adapter": "generic", "params": {...}, "mapping": "<file>.json" | {...}}` (`platform/people/sources/config.py`). `generic` requires a mapping, and no other adapter accepts one (`config.check`).
+
+**A new file is needed** in two cases:
+
+- The telemetry is behind an API (network, credential, pagination). `langfuse.py` is the model for this case.
+- The file has its own structure that a path cannot reach, such as the OpenTelemetry `resourceLogs` → `scopeLogs` → `logRecords` nesting with `{key, value}` attributes. `otlp_file.py` handles this by subclassing `generic.Adapter`:
+  - it builds its own mapping in `__init__` (`otlp_file.mapping`, with `person_fields` and `files` as parameters);
+  - it replaces `items()`;
+  - everything else (the listing, the fetch, the reading rules) comes from `generic`.
+
+  Start there for any file format of your own.
+
+## 3. The contract an adapter meets
+
+From `../interface.py` (the module docstring, rules 1 to 8, and `check_record`) and `../telemetry.py`:
+
+- **The file and the class.** `adapters/<name>.py` with a class `Adapter(MonitoringSource)`. The file name matches `[a-z][a-z0-9_]{0,39}` (`platform/people/sources/config.py`, `_NAME`) and is what the configuration's `adapter` key uses. The class attribute `name` goes into the output; the core does not interpret it. Every `.py` in this folder is treated as an adapter, so helpers go elsewhere or inside the adapter file.
+- **The session id** must match `[A-Za-z0-9][A-Za-z0-9._:-]{0,127}`, or `fetch_conversation` raises `ValueError` (`interface.VALID_SESSION`).
+- **`fetch_records(claude_session, start, end, surface)`** receives UTC datetimes. It must return a list of dicts; the core refuses anything else with `MalformedResponse`. The adapter may return more than asked, because the core filters by window and by session again. Each dict:
+
+  | key | required | what |
+  |---|---|---|
+  | `event` | yes | event name, non-empty text |
+  | `at` | yes | ISO 8601 with a time zone |
+  | `attributes` | yes | dict, as the tool stored it |
+  | `ref` | yes | non-empty text, the record's id in the tool; citations lead back to it |
+  | `sequence` | no | integer or None (not a bool) |
+  | `session` | no | the session the tool gives the record, as text. Never copy the requested id |
+  | `received_at` | no | when the tool received it, ISO 8601 with a time zone; `usage.py` uses it |
+
+- **The session must be confirmed** (`telemetry.build`).
+  - Every session a record states (its `session.id` attribute, its `session` value, or both) must equal the requested one. A record that states none, or states another session, is left out.
+  - If records were left out for this reason and none was accepted, the fetch fails loudly.
+  - An empty window is not an error: it comes out with level None and `nothing_in_window`.
+- **The event names are the ones the core understands.** `telemetry.HANDLED_EVENTS` lists them: `user_prompt`, `assistant_response`, `tool_result`, `tool_decision` and `subagent_completed`.
+  - A dotted prefix is ignored: `telemetry.build` keeps only the part after the last `.`.
+  - Any other event is counted as ignored.
+  - `api_request` is read separately, by `usage.py`. It needs `model`, `input_tokens` and `output_tokens`, or the usage fails loudly.
+- **The attribute names are the ones the core looks up.** `telemetry.ATTRIBUTES` lists them in order of preference:
+  - the person's text in `prompt`;
+  - the answer in `response`. Text equal to `<REDACTED>` counts as missing;
+  - the tool in `tool_name` (a `tool_result` without it is `MalformedResponse`), with its input in `tool_input`;
+  - the session in `session.id`;
+  - the subagent in `agent_id`, `parent_agent_id` and `agent_type`.
+
+  Put the tool's values under these names.
+- **The monitoring core still speaks Claude's tool names.** `telemetry.py` gives special meaning to several of them:
+  - `Skill`, with `skill_name` or `skill` in the input. `usage.skill_calls` counts these too;
+  - `Agent` or `Task` for subagents;
+  - `AskUserQuestion` for the question widget;
+  - `mcp_tool`, with `mcp_server_name` and `mcp_tool_name`, for MCP calls;
+  - `Read`, `Write`, `Edit` and the other built-in tools, for the summaries.
+
+  An adapter for another tool must rename that tool's equivalents to these names, or those behaviors lose their signal. This is a known exception: `telemetry.py` and `interface.py` are listed in `tests/test_module_guards.py` (`EXCEPTIONS`) and `tests/test_profiles.py` (`Guard`). STATUS.md, "To confirm", says these names will move to the profiles.
+- **The surface.** The monitoring core accepts only the surfaces in `interface.SURFACES` (`code`, `cowork`):
+  - `fetch_conversation` refuses any other;
+  - `telemetry.build` marks a session without a known surface `unknown_surface`;
+  - `to_jsonl` refuses to write it.
+
+  `telemetry.build` reads the surface from Claude's `service.name` values and refuses a session whose records show two surfaces. A tool whose sessions are neither `code` nor `cowork` needs a change to the monitoring interface first.
+- **`list_user_sessions(identity, start, end)`** returns `[{session, identity, surface, start, end}]`: the sessions of one person with records in the window, without content (`platform/people/sources/telemetry.py` checks it). This listing is how the job applies the roster; the people source refuses an adapter without it (`interface.lists_by_user`).
+  - `session` is text.
+  - `identity` is the owner the tool states, never the requested identity copied. If it is not null, it must match the requested identity, ignoring case and spaces at the ends; otherwise the collection stops with `SourceRejected`.
+  - A session with two owners comes out with `identity` null, and the core leaves it out.
+  - `start` and `end` are ISO 8601 with a time zone, or null.
+  - `surface` is `code`, `cowork` or null.
+- **Optional: `list_records_by_event(event, start, end)`** returns the records of one event across all sessions, for `usage.skill_calls`. Without it, that operation reports `no_data`.
+- **Errors.**
+  - A credential problem raises `AuthenticationError`.
+  - A response out of format raises `MalformedResponse`, and nothing partial is returned.
+  - Anything else raises `SourceError`.
+  - No message carries a credential or a field value.
+- **Credential and network** (API adapters):
+  - The credential is read from the environment on each call, by variable name. It is never stored in the object.
+  - Network goes only through `urllib`, with an injectable transport for tests.
+  - Redirects are not followed, and `http://` is allowed only for a local address.
+  - Pagination runs to the end. The adapter fails loudly when the page metadata is missing.
+  - In the configuration, a credential goes in `params` only as a `var_*` key whose value is the variable name. Other parameters, such as `folder` or `timeout`, are ordinary arguments.
+  - `config.check` refuses secret-looking keys and bad `var_*` values. The `configure` skill also scans the values (`verify.py`, `_secrets_in`).
+
+## 4. The assistant profile
+
+The people core (`platform/people/`) takes the assistant's tool names, surfaces and content options from `platform/people/profiles/assistant.json`, in the `assistant-profile/1` format. The format is in `platform/people/FORMAT.md`, "The profiles", and `contract.check_assistant_profile` checks it. The monitoring core does not read the profile (section 3).
+
+| key | what |
+|---|---|
+| `schema` | `assistant-profile/1` |
+| `surfaces` | the assistant's surfaces: short names, not `other` or `synthetic` |
+| `tools` | exactly `read`, `write`, `send`, `delegation`: the assistant's tool names, by effect |
+| `send_by_name` | optional. `{prefix, contains}`: tools that count as sending because of their name |
+| `fields` | optional. `{file, content}`: the input fields that hold a file path and written content |
+| `content_options` | optional. `{person_text, assistant_text}`, each `{surface: [option]}`: what to turn on in the tool's telemetry so the text arrives. A `description` with the sources is allowed |
+
+The module reads a single profile, `profiles/assistant.json` (`contract._PROFILE_FILE_NAMES`). `contract.use_profiles` swaps its origin, and today only the tests call it. No configuration key picks a profile. A second tool's profile therefore replaces Claude's; it is not added next to it. A profile out of format is rejected with `ProfileRejected`, which names the field.
+
+## 5. The text probe
+
+`platform/people/sources/probe.py` checks that the telemetry carries **both** the person's words and the AI's answer. It runs through the same `fetch_conversation`, so it exercises your adapter.
+
+- `probe(monitor, identity, start, end)`:
+  - `identity` may be one identity or a list of them;
+  - it lists the person's sessions with `list_user_sessions`;
+  - it reads up to 5 sessions, newest first. It stops at a session that has both sides; the sides found also add up across the sessions read;
+  - an optional `since` skips the sessions that start before the person's observation.
+- `probe_records(records, session, start, end)` runs the same check over records already in the contract, pasted or exported.
+- When a side is missing, `enable` lists the options from the profile's `content_options` for that surface:
+  - a surface outside the profile gets the options of all surfaces;
+  - with no options in the profile, the message only says that the text must be turned on.
+
+The `configure` skill runs the probe in the real verification (`skills/configure/scripts/verify.py --real`) and stops there when a side is missing. The output never carries text or identity.
+
+## 6. The tests a new adapter needs
+
+Model them on the current ones.
+
+**File adapters** (`tests/test_monitoring_files.py`). The tests write fictitious files to a temporary folder (`TempFolder`).
+
+- Class `OtlpFile`, for an adapter with its own format, covers:
+  - only the person's sessions are listed;
+  - the window cuts the listing;
+  - another identity of the person lists too;
+  - a device id is not a person;
+  - a fetch brings both texts;
+  - without the content options the conversation is N1;
+  - a session with two owners has no owner;
+  - a line that is not JSON fails loudly without the content;
+  - a missing folder.
+- Class `Generic`, for a mapping, covers:
+  - listing and fetching;
+  - an event already named as in the telemetry;
+  - an unreadable time fails loudly without the value;
+  - a mapping out of format;
+  - no folder.
+
+**API adapters** (`tests/test_monitoring_adapter.py`). The tests run against `StandIn`, a local HTTP server that stands in for the tool, and against an injected transport. They cover:
+
+- pagination;
+- the request carries the session, the window and the credential;
+- a record of another session fails loudly;
+- pagination without metadata;
+- no redirect, and `http://` refused outside the machine;
+- the credential refused, missing (the network is not even called), and not kept in the object;
+- a response out of format;
+- a server error;
+- the command line (`fetch.py`).
+
+The per-person listing of the API adapter is tested in `tests/test_monitoring_files.py`, class `LlmTracing`.
+
+**Every adapter** (`tests/test_monitoring_files.py`, `BothOperations.test_every_adapter_lists_by_person_and_fetches`). It imports every `*.py` in this folder and checks that each `Adapter` overrides both operations. It asserts the exact set of adapters, so add yours to it.
+
+**Configuration and probe** (`tests/test_telemetry_config.py`). It covers the `{adapter, params, mapping}` checks (secrets in `params`, variable names) and the probe, including with another profile.
+
+Test data is fictitious: identities in `exemplo.invalid`, no real conversation (`tests/test_module_guards.py`, `Privacy`).
+
+## 7. Where to document the tool's telemetry options
+
+In `installation/GUIDE.md`, "Collection through telemetry" (section 5): the adapter to use, and the options that make the text and the tool details arrive. Claude's options are written there today. Put the same options in the profile's `content_options`, so the probe can name them.
+
+## 8. Tool names stay in this folder
+
+A tool or vendor name should appear only in its adapter file, in `profiles/` and in `installation/`. Two guards check this:
+
+- `tests/test_module_guards.py`, `ToolAgnosticism`, scans `platform/people/`, `platform/monitoring/`, `dashboard/`, `skills/` and `meter/`.
+  - It skips any path with an `adapters` or `profiles` part.
+  - Today's exceptions are in its `EXCEPTIONS` table, each with a reason. Among them are the Claude names in the monitoring core (section 3).
+  - When you add a tool, add its name to the `TOOL_NAMES` pattern in the same file, so the guard catches it outside the adapter.
+- `tests/test_profiles.py`, `Guard`, rejects the profile's tool names in the core's `.py` files.
