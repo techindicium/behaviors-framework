@@ -15,10 +15,11 @@
     "content": ["content", "new_string", "new_source", "message", "body", "text", "command"]
   },
   "telemetry": {
-    "description": "How the monitoring core reads this assistant's telemetry (platform/monitoring/vocabulary.py): the surfaces by service.name, each tool name by core concept, and the tool input fields. Sources, read on 2026-11-25: https://code.claude.com/docs/en/monitoring-usage (service.name claude-code, and claude-code-desktop in the app's Code tab) and https://claude.com/docs/cowork/monitoring.md (service.name cowork).",
+    "description": "How the monitoring core reads this assistant's telemetry (platform/monitoring/vocabulary.py): the surfaces by service.name, each tool name by core concept, and the tool input fields. Sources, read on 2026-11-25: https://code.claude.com/docs/en/monitoring-usage (service.name claude-code, and claude-code-desktop in the app's Code tab) and https://claude.com/docs/cowork/monitoring.md (service.name cowork). The Compliance API adapter gives its product_surface as the service name (claude_code, cowork, cowork_remote; read on 2026-12-02 at https://platform.claude.com/docs/en/manage-claude/compliance-sessions) and claude_chat for a chat.",
     "surfaces": {
-      "code": {"service_names": ["claude-code", "claude-code-desktop"]},
-      "cowork": {"service_names": ["cowork"], "service_contains": ["cowork"]}
+      "code": {"service_names": ["claude-code", "claude-code-desktop", "claude_code"]},
+      "cowork": {"service_names": ["cowork", "cowork_remote"], "service_contains": ["cowork"]},
+      "chat": {"service_names": ["claude_chat"]}
     },
     "tools": {
       "skill_use": ["Skill"],

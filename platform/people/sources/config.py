@@ -112,7 +112,7 @@ def monitor(conf, base=None, language: str = texts.DEFAULT):
         kwargs["mapping"] = _read_mapping(c["mapping"], base)
     try:
         return module.Adapter(**kwargs)
-    except TypeError:
+    except (TypeError, ValueError):  # a missing, unknown or invalid argument; the message never carries the value
         raise ConfigRejected(texts.text("telemetry.config.params_rejected", language,
                                          adapter=c["adapter"])) from None
 

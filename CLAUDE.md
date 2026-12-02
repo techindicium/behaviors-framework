@@ -22,7 +22,7 @@ Guidance for Claude Code in this repository.
 ## Commands (from the repo root, or with absolute paths)
 
 ```
-python -I -m unittest discover -s tests -t tests            # full suite (~1160 tests, ~9 min)
+python -I -m unittest discover -s tests -t tests            # full suite (~1200 tests, ~9 min)
 python -I -m unittest discover -s tests -t tests -p "test_x.py"   # one file
 python -I skills/configure/scripts/verify.py verify           # end-to-end demo on synthetic data
 python -I meter/answer_keys/people-v1/generate.py --check     # answer key unchanged
