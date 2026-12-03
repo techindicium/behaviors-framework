@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import sqlite3
 import sys
 import unittest
 from pathlib import Path
@@ -24,9 +26,11 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # the sibling modules, also when run alone with -I
 import test_discovery as td  # the blind discovery agents' answers
-from test_job import FIVE_PEOPLE, NOW, PRICES, Base, Roster, Source, person, session
+from test_job import FIVE_PEOPLE, NOW, PRICES, SALT, Base, Roster, Source, person, session
 from test_job_discovery import Base as DiscoveryBase
 
+import contract  # noqa: E402
+import restricted_layout as layout  # noqa: E402
 import run_cost  # noqa: E402
 import discovery as d  # noqa: E402
 import judge_common  # noqa: E402
@@ -214,6 +218,147 @@ class JudgeInTheJob(Base):
                 with self.assertRaises(ValueError):
                     self.run_five(config)
                 self.assertFalse(self.db_file.exists())
+
+
+class Failing(Transport):
+    def send(self, credential, system, request, schema=None):
+        self.calls += 1
+        raise RuntimeError("o serviço caiu")
+
+
+class EarlierJudgmentKept(Base):
+    """A failed judgment never erases the judgment already stored in the restricted storage: the new one is swapped in
+    only when complete. The tables keep what they had (the judge source is incremental)."""
+
+    run_five, judged, marks = JudgeInTheJob.run_five, JudgeInTheJob.judged, JudgeInTheJob.marks
+
+    def setUp(self):
+        super().setUp()
+        env = mock.patch.dict(os.environ, {ENV_VAR: TOKEN})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def next_load(self) -> str:
+        self.loads = getattr(self, "loads", 0) + 1
+        return f"2026-11-30T{10 + self.loads}:00:00Z"
+
+    def again(self, transport=None, **k):
+        k.setdefault("loaded_at", self.next_load())
+        return self.run_five({"model": API}, model=model_mod.Model(transport or Transport(), ENV_VAR), **k)
+
+    def tree(self) -> dict:
+        root = self.restricted / "judgments"
+        return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+    def leftovers(self) -> list:
+        return [p for p in (self.restricted / "judgments").rglob("*")
+                if p.name.endswith((layout.STAGING_SUFFIX, layout.SWAP_SUFFIX))]
+
+    def test_no_model_call_and_failed_calls_keep_every_judgment(self):
+        """The failure of the reload: no credential (zero calls), then the service failing on every call."""
+        self.again()
+        before = self.tree()
+        self.assertEqual(len([k for k in before if k.endswith(jp.RESULT_FILE)]), 5)
+        with mock.patch.dict(os.environ, {ENV_VAR: ""}):
+            r = self.again(rejudge=True)
+        self.assertEqual(r["failures"], {"judge": "ModelMissingCredential"})
+        self.assertEqual(self.tree(), before)
+        r = self.again(Failing(), rejudge=True)
+        self.assertEqual(r["judge"]["failed"], 5)
+        self.assertEqual(self.tree(), before)
+        self.assertEqual((self.leftovers(), self.judged()), ([], [("judge", jp.JUDGE_VERSION)] * 5))
+
+    def test_a_stale_version_stays_shown_until_the_new_judgment_is_complete(self):
+        """With a new catalog version, the conversation goes back to the judge. Meanwhile the tables keep its earlier
+        rows, so the aggregates count it under the earlier version, and its P stays; a complete judgment replaces
+        both."""
+        self.again()
+        with sqlite3.connect(str(self.db_file)) as c:
+            c.execute("UPDATE judged_conversation SET catalog_version = 'catalogo-antigo'")
+        c.close()
+        for f in (self.restricted / "judgments").rglob(jp.RESULT_FILE):
+            r = json.loads(f.read_bytes())
+            f.write_bytes(json.dumps({**r, "catalog_version": "catalogo-antigo"}).encode("utf-8"))
+        before = self.tree()
+        with mock.patch.dict(os.environ, {ENV_VAR: ""}):
+            r = self.again()
+        self.assertEqual((r["judge"]["already_judged"], r["judge"]["reexported"]), (0, 0))
+        self.assertEqual(self.tree(), before)
+        self.assertEqual(self.query("SELECT DISTINCT catalog_version FROM judged_conversation"),
+                         [("catalogo-antigo",)])
+        self.assertIn(("catalogo-antigo",), self.query(
+            "SELECT DISTINCT catalog_version FROM company_behavior_practice WHERE month = '2026-11-30'"))
+        r = self.again()
+        self.assertEqual(r["judge"]["consolidated"], 5)
+        self.assertNotIn(("catalogo-antigo",), self.query("SELECT DISTINCT catalog_version FROM judged_conversation"))
+        self.assertNotEqual(self.tree(), before)
+        self.assertEqual(self.leftovers(), [])
+
+    def test_a_marked_attempt_keeps_the_judgment_and_the_mark_holds(self):
+        self.again()
+        before = self.tree()
+        r = self.again(Transport(malformed=True), rejudge=True)
+        self.assertEqual(r["judge"]["rejected"], 5)
+        after = self.tree()
+        self.assertEqual(len(self.marks()), 5)
+        self.assertEqual({k: v for k, v in after.items() if not k.endswith(model_judge.UNFINISHED_MARK)}, before)
+        t = Transport()
+        r = self.again(t)  # the table has the conversations: nothing goes back to the judge
+        self.assertEqual((r["judge"]["already_judged"], t.calls), (5, 0))
+        self.assertEqual(self.judged(), [("judge", jp.JUDGE_VERSION)] * 5)
+        # with the table lost, the judgment kept under the mark still goes to the table, without a call
+        with sqlite3.connect(str(self.db_file)) as c:
+            c.execute("DELETE FROM judged_conversation")
+        c.close()
+        r = self.again(t)
+        self.assertEqual((r["judge"]["reexported"], r["judge"]["marked"], t.calls), (5, 0, 0))
+        self.assertEqual(self.judged(), [("judge", jp.JUDGE_VERSION)] * 5)
+
+    def test_a_stopped_run_is_put_back_before_the_load_reads_it(self):
+        """Left by stopped runs, even for conversations already in the table: an unfinished attempt (no swap mark) goes
+        and the earlier judgment stays; a complete one (with the mark) finishes going in."""
+        self.again()
+        before = self.tree()
+        first, second = sorted((self.restricted / "judgments").glob("*/*/*"))[:2]
+        model_judge.staging_of(first).mkdir()
+        (model_judge.staging_of(first) / "metade.txt").write_bytes(b"x")
+        shutil.copytree(second, model_judge.staging_of(second))
+        (model_judge.staging_of(second) / "novo.txt").write_bytes(b"y")
+        model_judge.swap_mark_of(second).write_bytes(b"")
+        r = self.again()
+        self.assertEqual(r["judge"]["already_judged"], 5)
+        after = self.tree()
+        new = f"{second.relative_to(self.restricted / 'judgments').as_posix()}/novo.txt"
+        self.assertEqual(after.pop(new), b"y")
+        self.assertEqual((after, self.leftovers()), (before, []))
+
+    def test_a_swap_the_storage_cannot_finish_holds_only_its_conversation(self):
+        self.again()
+        stuck = sorted((self.restricted / "judgments").glob("*/*/*"))[0]
+        recover = model_judge.recover
+
+        def failing(P):
+            if P == stuck:
+                raise OSError("volume full")
+            return recover(P)
+        with mock.patch.object(model_judge, "recover", failing):
+            r = self.again(rejudge=True)
+        self.assertEqual((r["judge"]["errors"], r["judge"]["consolidated"]), (1, 4))
+        self.assertNotIn("failures", r)
+
+    def test_deletion_reaches_the_staging_and_the_swap_mark(self):
+        self.again()
+        P = sorted((self.restricted / "judgments").glob("*/*/*"))[0]
+        pid = P.parent.name
+        shutil.copytree(P, model_judge.staging_of(P))
+        model_judge.swap_mark_of(P).write_bytes(b"")
+        who = next(p for p in FIVE_PEOPLE if contract.person_id(p, SALT) == pid)
+        roster = Roster(*(person(p, erase="2026-11-29" if p == who else None) for p in FIVE_PEOPLE))
+        f = FullSource([session(i, p) for i, p in enumerate(FIVE_PEOPLE)])
+        r = self.run_job(roster=roster, sources=[f], loaded_at=self.next_load())
+        self.assertEqual(r["roster"]["erase_requests_done"], 1)
+        self.assertEqual([p for p in self.restricted.rglob("*") if pid in p.as_posix()], [])
+        self.assertEqual(len(list((self.restricted / "judgments").glob("*/*/*"))), 4)
 
 
 class DiscoveryByConfiguration(DiscoveryBase):

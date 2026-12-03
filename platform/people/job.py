@@ -465,8 +465,10 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
     one stays in `judgments/<day>/<person_id>/<conversation_id>/`, with the conversations' deadline and on the deletion
     path: one that consolidated and did not reach the table comes back only through export; one marked
     (`unfinished.txt`) with the same pair of versions does not go back to the judge, except in `rejudge` (a marker
-    from another pair does not count). Without a credential, it stops (`failure`), and what was already judged goes on
-    to the load. Counts only in the summary. Phase 7 critique: a cut or refused answer marks the conversation
+    from another pair does not count). A judgment that fails (the service, the budget, an exception, no credential)
+    never removes the earlier P: the new one is swapped in only when complete (`model_judge.judge_conversation`).
+    Without a credential, it stops (`failure`), and what was already judged goes on to the load. Counts only in the
+    summary. Phase 7 critique: a cut or refused answer marks the conversation
     (`no_end`), and so does one that does not fit in the run's whole budget (`larger_than_budget`): neither comes
     back paid on every load nor blocks the queue. `usages` (the caller's list) receives each call's usage as soon as it
     returns: the spending is not lost if the load stops afterwards."""
@@ -485,17 +487,24 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
     # first, in path order, what each conversation needs without the model; the model ones become a queue
     plan, queue = [], []
     for day, pid, cid, path in pairs:
+        P = restricted / layout.JUDGMENTS / day / pid / cid
+        try:
+            model_judge.recover(P)  # a swap a stopped run left halfway: P whole again before anything reads it
+        except OSError:  # a swap the storage cannot finish now: this conversation waits, the others go on
+            summary["errors"] += 1
+            continue
         if already.get(cid) == (jp.JUDGE_VERSION, catalog_version):
             summary["already_judged"] += 1
             continue
-        P = restricted / layout.JUDGMENTS / day / pid / cid
-        # the marker only counts with this run's pair of versions, and not in `rejudge` (`judge_conversation` redoes the P)
-        if not rejudge and model_judge.mark_is_valid(P, catalog_version, budget):
-            summary["marked"] += 1
-            continue
+        # a P consolidated with this run's pair of versions goes to the table first, even with the mark a later marked
+        # attempt added to it (`judge_conversation` keeps a judgment and only adds the mark)
         if not rejudge and _p_of_version(P, catalog_version):
             summary["reexported"] += 1
             plan.append((P, pid, True))
+            continue
+        # the marker only counts with this run's pair of versions, and not in `rejudge` (`judge_conversation` redoes the P)
+        if not rejudge and model_judge.mark_is_valid(P, catalog_version, budget):
+            summary["marked"] += 1
             continue
         plan.append((P, pid, False))
         queue.append((P, pid, cid, path))
@@ -523,11 +532,10 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
                 raise
         stop = False
         for (P, pid, cid, _), (ok, value) in zip(batch, model_mod.run_batch(work, batch, concurrency)):
-            if stop:  # without a credential, the rest of the batch failed the same way
-                shutil.rmtree(P, ignore_errors=True)
-                continue
+            # a failed judgment leaves the earlier P as it was (`judge_conversation` only swaps in a complete one)
+            if stop:  # without a credential, the rest of the batch failed the same way; one that consolidated is
+                continue  # exported on the next load from its P (`_p_of_version`)
             if not ok:
-                shutil.rmtree(P, ignore_errors=True)
                 if isinstance(value, model_mod.ModelMissingCredential):
                     summary["failure"] = type(value).__name__
                     stop = True
