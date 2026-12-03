@@ -132,7 +132,7 @@ The audit checks the judge with a person, not with another model; no AI call is 
 
 The effect is plain arithmetic over the company computation; no AI call is made in it (`platform/people/enablement.py`).
 The enablement team's actions file (a team, a behavior or dimension, a day and a short description, no person) is
-read by the load and never goes to a model. The rates come from the same counting as `company_behavior_practice`, and
+read by the load and never goes to a model. The frequencies come from the same counting as `company_behavior_practice`, and
 the effect is the team's change minus the company's (`installation/GUIDE.md` §3).
 
 ## What never goes to a model

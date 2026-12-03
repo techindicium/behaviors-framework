@@ -123,13 +123,14 @@ TABLES = {
          ("judge_na_human_missed", "integer"), ("suppression_reason", "text"), ("written_at", "timestamp")),
         ("month", "behavior")),
     # the effect of the enablement team's actions (`enablement.py`): per action, the team's and the company's practice
-    # rate in the month before and in the month after, and the difference of the changes. No person; every number
+    # frequency in the month before and in the month after, and the difference of the changes. No person; every number
     # counted by the code, from the company computation's cells (suppressed ones give no number)
     "enablement_action_effect": (
         (("group_code", "text"), ("item_type", "text"), ("item", "text"), ("action_date", "date"),
          ("description", "text"), ("month_before", "date"), ("month_after", "date"),
-         ("team_rate_before", "integer"), ("team_rate_after", "integer"), ("company_rate_before", "integer"),
-         ("company_rate_after", "integer"), ("team_change", "integer"), ("company_change", "integer"),
+         ("team_frequency_before", "integer"), ("team_frequency_after", "integer"),
+         ("company_frequency_before", "integer"), ("company_frequency_after", "integer"),
+         ("team_change", "integer"), ("company_change", "integer"),
          ("effect", "integer"), ("status", "text"), ("written_at", "timestamp")),
         ("group_code", "item_type", "item", "action_date")),
     "load_state": (
@@ -268,6 +269,11 @@ PREVIOUS_VERSIONS: dict = {
                                   "practice_rate", "situation_rate", "na_no_situation", "na_not_judgeable",
                                   "na_judge_unsure", "eligible_people", "practicing_people", "people_practice_rate",
                                   "people_rate_suppressed", "suppressed", "suppression_reason", "written_at"),
+    # before the effect compared `practice_frequency` instead of `practice_rate`
+    "enablement_action_effect": ("group_code", "item_type", "item", "action_date", "description", "month_before",
+                                 "month_after", "team_rate_before", "team_rate_after", "company_rate_before",
+                                 "company_rate_after", "team_change", "company_change", "effect", "status",
+                                 "written_at"),
 }
 # D116: the versions before the previous one, also ours (a table may have gone through more than one)
 OLDER_VERSIONS: dict = {
