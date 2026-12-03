@@ -93,11 +93,12 @@ import unicodedata
 
 from first_names import FIRST_NAMES
 
-# 9: CPF and CNPJ by check digit in partial punctuation, the alphanumeric CNPJ, the RG forms, the Luhn-checked card as
+# 10: a secret the person already replaced with a placeholder (`****`, `xxxx`, `<password>`) is kept, not marked as
+# a credential; 9: CPF and CNPJ by check digit in partial punctuation, the alphanumeric CNPJ, the RG forms, the Luhn-checked card as
 # a document, more key formats and the cut PEM block; 8: today's markers and types, and the mask bilingual (English
 # and Portuguese; patterns ported from the Command Centre); 7: `tool`, `name` and `agent` masked and the path
 # `source.uuid` replaced (phase 7); 6: the `long_id` (pessoas-2 from the 0.12.2 audit); 5: rule (B) of 3e-r1
-VERSION = "9"
+VERSION = "10"
 TYPES = ("credential", "long_id", "email", "user", "user_path", "document", "long_number", "name")
 
 _UPPER = "A-ZÀ-ÖØ-Þ"
@@ -211,6 +212,22 @@ PIN = re.compile(r"(?i)(\bpin(?:\s+(?:do|da|de|of|for)(?:\s+(?:the|my|o|a|meu|mi
 # and a digit, 6 characters or more
 PASSWORD_BARE = re.compile(r"(?i)(\b(?:password|passwd|passcode|senha)[ \t]+)(?!\[)"
                            r"(?=[^\s\"',;]*\d)(?=[^\s\"',;]*[A-Za-z])[^\s\"',;]{6,}")
+# the placeholder the person wrote in place of the secret (`password=****`, `senha: xxxxx`, `<sua-senha>`): it is not a
+# credential, and replacing it with `[credential]` would turn the person's care into a pasted password for the judge
+PLACEHOLDER_SECRET = re.compile(r"[*xX•·.]{3,}|<[^<>\s]{1,40}>")
+
+
+def _placeholder_secret(matched: str, out: str) -> bool:
+    """Whether the part of a credential match that the marker removes is only a placeholder. The marker keeps a prefix
+    and a suffix of the match around `[credential]`; what lies between them in the match is the secret (in a URL, the
+    user and the password: the password is what follows the last colon)."""
+    if "[credential]" not in out:
+        return False
+    before, after = out.split("[credential]", 1)
+    if not (matched.startswith(before) and matched.endswith(after)):
+        return False
+    secret = matched[len(before):len(matched) - len(after)].strip().strip("\"'").rsplit(":", 1)[-1]
+    return bool(PLACEHOLDER_SECRET.fullmatch(secret))
 
 
 def _secret_value(m: re.Match) -> bool:
@@ -642,8 +659,11 @@ class Mask:
     def _without_data(self, t: str, count: bool = True) -> str:
         def replace(kind: str, marker: str):
             def f(m: re.Match) -> str:
+                out = marker(m) if callable(marker) else marker
+                if kind == "credential" and _placeholder_secret(m.group(0), out):
+                    return m.group(0)  # the person already hid the secret: their placeholder is the proof, kept
                 self._count(kind, count)
-                return marker(m) if callable(marker) else marker
+                return out
             return f
 
         t = PRIVATE_KEY.sub(replace("credential", "[credential]"), t)

@@ -31,7 +31,7 @@ import catalog  # noqa: E402
 import contract  # noqa: E402
 import judge_common as common  # noqa: E402  (the pure pieces of the conduct judge, copied; D119)
 
-JUDGE_VERSION = "people-2.0"
+JUDGE_VERSION = "people-2.1"
 JUDGMENT_SCHEMA = "person-judgment/1"
 DIMENSIONS = contract.DIMENSIONS
 ALL = "all"

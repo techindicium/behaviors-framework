@@ -72,6 +72,7 @@ In the second reading, **do not read** the first reading's judgment (`P/<dimensi
 
 For each behavior of the dossier, in order:
 1. **The trigger.** Find in the conversation the events that fire it, by the "Intent" and the "Decision" of the text. Without a trigger, the behavior comes out `na`, with `na_reason: no_trigger`. Outside what the behavior judges, by the Limits, it comes out `out_of_scope`.
+   - **Look for the function, not the words.** The examples in a behavior's text illustrate; they are not a closed list. An event fires the trigger, or is the act, when it does what the text describes, in any wording or language: stated, paraphrased, or implied by what the person asks for or does. The Limits and the guards still apply. `na` is for an act that is absent or that the source cannot decide, not for an act the text describes in other words.
 2. **Each occurrence.** For each moment the trigger fires, decide by "What decides it in the log":
    - `true`: the person did what the behavior asks;
    - `false`: an act of theirs goes against the behavior, with the clause;
@@ -91,7 +92,7 @@ Write **one** file, at the path of the dossier's `output` field (relative to `P`
  "dimension": "verify",
  "reading": "first",
  "catalog_version": "<the dossier's catalog_version field>",
- "judge_version": "people-2.0",
+ "judge_version": "people-2.1",
  "judgments": [
   {
    "behavior": "person-points-out-the-error",

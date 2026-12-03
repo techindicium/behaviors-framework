@@ -189,7 +189,7 @@ def select(root: Path | None, output: Path, forbidden: dict, salt: bytes, exclud
 # ------------------------------------------------------------------------------------------------ the run answer key
 
 CASE_DOMAIN = "case"
-ID_SUFFIX = re.compile(r"-[tfn][12]\b")  # the end of the case id, which states the expected verdict
+ID_SUFFIX = re.compile(r"-[tfn]\d+\b")  # the end of the case id, which states the expected verdict
 
 
 def neutral_answer_key(conversations: Path, salt: bytes, map_file: Path) -> int:
