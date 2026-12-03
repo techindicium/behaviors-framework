@@ -34,7 +34,8 @@ How an adapter is built (`adapters/<nome>.py`, a class `Adapter(Destination)` th
    - each table by `MERGE`;
    - a person from the phase 1 sources (`PHASE_1_ORIGINS`) with no judged conversation goes; one from the roster
      stays, even without a conversation (3b);
-   - last, the state.
+   - with `retry`, the source's `session_retry` rows are replaced by it;
+   - last, the state (without a transaction, the rows that left `session_retry` go only after it).
    In a transaction, when the platform has one; without it, in this order (if it fails midway, the marker did not
    change and the next time redoes the load, without duplicating);
 4. `apply_semantics(semantics)` does with the semantics whatever the platform supports (comments, keys);
@@ -138,6 +139,15 @@ TABLES = {
         (("source", "text"), ("mark", "text"), ("line", "integer"), ("reason", "text"),
          ("loaded_at", "timestamp")),
         ("source", "mark", "line")),
+    # a session the source could not deliver (`sources.interface.SessionUnavailable`): `waiting`, tried again on each
+    # run, until it comes or reaches the Installation's `session_retry_runs`; then `rejected`, with a
+    # `session_unavailable` row in that run's `load_rejected`, until the admin asks for it again. The error is a type
+    # name or `not_listed`, never a message; `person_id` is here so that deletion reaches it (`ERASABLE`)
+    "session_retry": (
+        (("source", "text"), ("conversation_id", "text"), ("person_id", "text"), ("status", "text"),
+         ("failed_runs", "integer"), ("error_type", "text"), ("window_start", "timestamp"),
+         ("window_end", "timestamp"), ("first_failed_at", "timestamp"), ("last_failed_at", "timestamp")),
+        ("source", "conversation_id")),
     # the 3b control (§6.4). Proof of deletion, without whom it was for; `purge_by` is the estimate of when the platform
     # history stops having the rows, and `purge_confirmed_at`, the proof (B2 and B2-b of 7a); `rows_deleted_at`
     # is only set after all the request's DELETEs, and without it there is no confirmation (B5)
@@ -233,12 +243,17 @@ ACTION_EFFECT = ("enablement_action_effect",)
 PERSON_DERIVED = DISCOVERY + ("company_behavior_practice", "company_coverage") + AUDIT + ACTION_EFFECT
 # the aggregates that have `month` (those that `aggregate_months` reads)
 WITH_MONTH = ("company_behavior_practice", "company_coverage")
-CONTROL = ("load_state", "load_rejected", "deletion_log", "individual_access_log", "load_cost")
+CONTROL = ("load_state", "load_rejected", "session_retry", "deletion_log", "individual_access_log", "load_cost")
 # the log of reads of individual data
 ACCESS_LOG = "individual_access_log"
+# the retry state of the sessions a source could not deliver (`write(..., retry=)`, `retry_state`)
+SESSION_RETRY = "session_retry"
+RETRY_STATUSES = ("waiting", "rejected")
+# the `error_type` of a waiting session the retry listing no longer returned (otherwise, the exception's type name)
+NOT_LISTED = "not_listed"
 # deletion (§6.4): the tables where it looks for the person. N8 of 7a: every table with `person_id` must be here (there
 # is a test); in the access log, `person_id` becomes null instead of the row going (B1)
-ERASABLE = INDIVIDUAL + DISCOVERY_INDIVIDUAL + (ACCESS_LOG,)
+ERASABLE = INDIVIDUAL + DISCOVERY_INDIVIDUAL + (SESSION_RETRY, ACCESS_LOG)
 # the columns of a previous version of the load: such a table is ours, and recreating it takes the admin's OK
 # (installation/GUIDE.md, "Updating an Installation")
 PREVIOUS_VERSIONS: dict = {
@@ -287,7 +302,7 @@ REASONS = ("not_an_object", "unknown_type", "forbidden_field", "unlisted_field",
            "bad_format", "repeated_conversation", "no_conversation", "different_person", "repeated_occurrence",
            "false_without_clause", "na_without_reason", "reason_outside_na", "rejected_conversation",
            "behavior_not_in_catalog", "no_identity", "different_identity", "before_start", "unreadable_date",
-           "not_in_roster", "other")
+           "not_in_roster", "session_unavailable", "other")
 # `no_identity` (3a): a session listed by the source without an identity; `linha` is its position in the collection
 # listing.
 # `different_identity` (F2 of 7a in 3a): the header of the fetched conversation names another owner; the conversation
@@ -297,7 +312,9 @@ REASONS = ("not_an_object", "unknown_type", "forbidden_field", "unlisted_field",
 # `unreadable_date` (3b): the start of the session or of the header is missing or does not read as an instant, with
 # `since` given; the conversation is left out.
 # `not_in_roster` (3b): with a roster, the conversation of someone not in it, or who asked for deletion; its
-# occurrences, `rejected_conversation`
+# occurrences, `rejected_conversation`.
+# `session_unavailable`: the source could not deliver the session in `session_retry_runs` runs (`session_retry`); the
+# conversation stays out until the admin asks for it again
 _REASON_BY_MESSAGE = (
     ("not an object", "not_an_object"), ("type must be", "unknown_type"), ("forbidden field", "forbidden_field"),
     ("field outside the list", "unlisted_field"), ("missing `", "missing_field"), ("out of format", "bad_format"),
@@ -514,9 +531,15 @@ class Destination:
         raise NotImplementedError
 
     def write(self, source: str, mark: str, loaded_at: str, data: dict[str, list[dict]],
-               rejected: list[dict], replace: bool = True) -> None:
+               rejected: list[dict], replace: bool = True, retry: list[dict] | None = None) -> None:
         """With `replace` (the default, C1), the source replaces what it brought before. Without it (the manual,
-        incremental mode), rows only get in by `MERGE`, and nothing goes."""
+        incremental mode), rows only get in by `MERGE`, and nothing goes. With `retry` (a list, even empty), the
+        source's `session_retry` rows become these: the retry state and the marker go in together (without a
+        transaction, the new rows before the state and the removal of the others after it)."""
+        raise NotImplementedError
+
+    def retry_state(self, source: str) -> list[dict]:
+        """The source's `session_retry` rows, in `conversation_id` order."""
         raise NotImplementedError
 
     # ---- 3b: the roster, deletion, the aggregates, idempotence, the individual query and the cost

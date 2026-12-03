@@ -574,7 +574,7 @@ class Platform(unittest.TestCase):
         self.assertEqual(self.ex.temp_views["people_load_deletion_log"],
                          [{"request_id": "f" * 32, "requested_on": "2026-11-20", "executed_at": NOW,
                            "affected_tables": "person,judged_conversation,"
-                                              "new_behavior_observation,individual_access_log,"
+                                              "new_behavior_observation,session_retry,individual_access_log,"
                                               + ",".join(tp.PERSON_DERIVED),
                            "rows_deleted_at": None,
                            "purge_by": "2026-12-19T12:00:00Z", "purge_confirmed_at": None}])
@@ -596,7 +596,7 @@ class Platform(unittest.TestCase):
         # property; phase 7: also the derived ones, which have no `person_id` and counted the person
         vacuum = [t for t in texts if t.startswith("VACUUM")]
         self.assertEqual(vacuum, [f"VACUUM `cat_teste`.`sch_teste`.`{t}`" for t in sorted(
-            ["person", "judged_conversation", "new_behavior_observation",
+            ["person", "judged_conversation", "new_behavior_observation", "session_retry",
              "individual_access_log", *tp.PERSON_DERIVED])])
         self.assertFalse(any(t.startswith("DELETE") and any(f"`{d}`" in t for d in tp.PERSON_DERIVED)
                              for t in texts))  # nothing is deleted in them: the count changes at the next publication
@@ -620,7 +620,8 @@ class Platform(unittest.TestCase):
                                    f"VACUUM {n}.`judged_conversation`", f"VACUUM {n}.`new_behavior`",
                                    f"VACUUM {n}.`new_behavior_observation`",
                                    f"VACUUM {n}.`new_behavior_variation`",
-                                   f"REORG TABLE {n}.`person` APPLY (PURGE)", f"VACUUM {n}.`person`"])
+                                   f"REORG TABLE {n}.`person` APPLY (PURGE)", f"VACUUM {n}.`person`",
+                                   f"VACUUM {n}.`session_retry`"])
         self.assertFalse(any("SET TBLPROPERTIES" in t or "ALTER TABLE" in t for t in texts))
 
     def test_the_table_s_larger_retention_holds(self):

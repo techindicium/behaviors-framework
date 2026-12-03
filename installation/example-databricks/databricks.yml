@@ -17,10 +17,10 @@
 #   judge's evidence and rationale, masked and checked again on load, with restricted access; both texts expire with
 #   the texts_days retention (180 by default) and leave with the deletion. A table from the previous version (without
 #   the two columns) makes the job fail without deleting: recreating it needs the product owner's OK.
-# - The schema holds 14 people tables: the three of discovery (below), the catalog (behavior_catalog), the three
+# - The schema holds 15 people tables: the three of discovery (below), the catalog (behavior_catalog), the three
 #   individual ones (person, judged_conversation, person_behavior_observation), the two company ones
-#   (company_behavior_practice, company_coverage) and the five control ones (load_state, load_rejected, deletion_log,
-#   individual_access_log, load_cost). The job creates those that do not exist, fails without deleting on a table with
+#   (company_behavior_practice, company_coverage) and the six control ones (load_state, load_rejected, session_retry,
+#   deletion_log, individual_access_log, load_cost). The job creates those that do not exist, fails without deleting on a table with
 #   the same name that is not its own, and applies the semantics (semantics/).
 # - The company aggregates: every load recomputes every month that has a judged conversation, over the window of
 #   aggregate_window_days (90 by default) ending on the last day of the month, with min_group_size (3 by default) as
@@ -44,6 +44,10 @@
 #   changes the table's properties. rejudge=yes judges the already judged conversations again and rolls the
 #   collection back to the whole window (window_days): what the source no longer keeps stays with the old version,
 #   and a month with mixed versions comes out "mixed" in the aggregates, with no trend.
+# - A session the source cannot deliver (a page the tool will not serve, a read limit) does not hold the others: it
+#   waits in session_retry and is tried again on each run; after session_retry_runs failed runs (3 by default) it is
+#   rejected, with session_unavailable in that run's load_rejected. retry_rejected_sessions=yes asks for the rejected
+#   ones again, in that run.
 # - Cost (D106): prices=<file in a volume>, the copy of the price table (empty leaves the cost empty, and the token
 #   counts stay); grace_days is the grace period after the end of the month for the month's total to come out (7 by
 #   default); divergence_threshold, the fraction above which the source's cost diverges from the computed one (0.10
@@ -154,6 +158,10 @@ resources:
           default: "no"
         - name: rejudge
           default: "no"
+        - name: session_retry_runs
+          default: "3"
+        - name: retry_rejected_sessions
+          default: "no"
         - name: window_days
           default: "30"
         - name: restricted
@@ -189,6 +197,10 @@ resources:
               - "{{job.parameters.reread}}"
               - --rejudge
               - "{{job.parameters.rejudge}}"
+              - --session-retry-runs
+              - "{{job.parameters.session_retry_runs}}"
+              - --retry-rejected-sessions
+              - "{{job.parameters.retry_rejected_sessions}}"
               - --window-days
               - "{{job.parameters.window_days}}"
               - --restricted

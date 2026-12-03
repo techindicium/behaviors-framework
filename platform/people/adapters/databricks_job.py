@@ -19,7 +19,9 @@ session.
 - **Phase 3, the collection:** `--roster` (the JSON of the people list in a volume, `roster.FileRoster`) and
   `--telemetry` (the JSON of the telemetry configuration in a volume: the adapter, the parameters and, for the generic
   one, the mapping; `sources/config.py`). With both, the job lists the sessions of those in the registry and
-  fetches only those; telemetry without the registry does not turn on. The salt comes from the vault
+  fetches only those; telemetry without the registry does not turn on. `--session-retry-runs` (the runs a session the
+  source could not deliver is tried in before it is rejected; empty leaves 3) and `--retry-rejected-sessions yes` (the
+  admin asks again for the rejected ones, in this run). The salt comes from the vault
   (`--secret-store` and `--salt-key`) whenever there is someone to pseudonymize (the registry).
   `--manual` remains outside here.
 - **3b-custo:** `--prices` (the copy of `base/precos.json` in a volume; empty leaves the cost empty), `--grace-days` and
@@ -83,6 +85,10 @@ def parse_args(argv=None):
     p.add_argument("--as-of")
     p.add_argument("--reread", choices=("yes", "no"), default="no")
     p.add_argument("--rejudge", choices=("yes", "no"), default="no")
+    # a session the source could not deliver: the runs it is tried in before it is rejected (empty leaves the job
+    # default, 3), and the admin's request to try the rejected ones again (`yes` for one run)
+    p.add_argument("--session-retry-runs", type=_integer)
+    p.add_argument("--retry-rejected-sessions", choices=("yes", "no"), default="no")
     p.add_argument("--free-text", choices=("no",), default="no")
     # phase 5: the individual texts key (the excerpt and the why; `no` when the Installation promises numbers only) and
     # the output language; both are deployment variables, not run variables
@@ -126,6 +132,8 @@ def parse_args(argv=None):
     a = p.parse_args(argv)
     if a.window_days == 0:
         p.error("--window-days: an integer from 1")
+    if a.session_retry_runs == 0:
+        p.error("--session-retry-runs: an integer from 1")
     if a.history_retention_hours is None:
         a.history_retention_hours = databricks.DEFAULT_RETENTION_HOURS
     return a
@@ -174,6 +182,8 @@ def _config(a) -> dict:
         c["divergence_threshold"] = a.divergence_threshold
     if getattr(a, "discovery_budget", None) is not None:
         c["discovery_token_budget"] = a.discovery_budget
+    if getattr(a, "session_retry_runs", None) is not None:
+        c["session_retry_runs"] = a.session_retry_runs
     return c
 
 
@@ -295,7 +305,8 @@ def run(a, executor, read_secret=None) -> dict:
             os.environ[model_variable] = credential
         return job.run(destination, synthetic_spec=a.synthetic, input_path=a.input, as_of=as_of, reread=a.reread == "yes",
                          rejudge=a.rejudge == "yes", restricted=a.restricted or None, config=config,
-                         prices=prices, salt=salt, roster=roster)
+                         prices=prices, salt=salt, roster=roster,
+                         retry_rejected=getattr(a, "retry_rejected_sessions", "no") == "yes")
     except people_tables.DestinationError as e:  # the message is ours: the operation label and the error codes
         return {"failure": f"load: DestinationError: {e}"}
     except restricted_layout.LayoutError as e:  # the message is ours: fixed text with folder and file names only

@@ -11,7 +11,8 @@ from __future__ import annotations
 import sqlite3
 
 from people_tables import (ACCESS_LOG, WITH_MONTH, COMPANY, PERSON_DERIVED, DISCOVERY, ERASABLE, PHASE_1_ORIGINS,
-                             RETIRED, TABLES, TABLES_WITH_TEXT, Destination, DestinationError, check_config,
+                             RETIRED, SESSION_RETRY, TABLES, TABLES_WITH_TEXT, Destination, DestinationError,
+                             check_config,
                              from_previous_version, query_tables, retired)
 
 TYPE = {"text": "TEXT", "integer": "INTEGER", "boolean": "INTEGER", "date": "TEXT", "timestamp": "TEXT",
@@ -101,7 +102,7 @@ class Adapter(Destination):
         return r[0] if r else None
 
     def write(self, source: str, mark: str, loaded_at: str, data: dict[str, list[dict]],
-               rejected: list[dict], replace: bool = True) -> None:
+               rejected: list[dict], replace: bool = True, retry: list[dict] | None = None) -> None:
         conversations = [(l["conversation_id"],) for l in data.get("judged_conversation", [])]
         replacing = replace and "judged_conversation" in data
 
@@ -123,6 +124,11 @@ class Adapter(Destination):
                 placeholders = ", ".join("?" for _ in PHASE_1_ORIGINS)
                 c.execute(f"DELETE FROM person WHERE roster_origin IN ({placeholders}) AND person_id NOT IN "
                           "(SELECT person_id FROM judged_conversation)", PHASE_1_ORIGINS)
+            if retry is not None:  # the retry state goes in with the marker, in the same transaction
+                c.execute(f"DELETE FROM {SESSION_RETRY} WHERE source = ?", (source,))
+                columns, key = TABLES[SESSION_RETRY]
+                c.executemany(_merge(SESSION_RETRY, columns, key),
+                              _rows(columns, [{**r, "source": source} for r in retry]))
             columns, key = TABLES["load_state"]
             c.execute(_merge("load_state", columns, key),
                       (source, mark, sum(len(data.get(n, [])) for n in ("judged_conversation",
@@ -130,6 +136,9 @@ class Adapter(Destination):
                        len(rejected), loaded_at))
 
         self._transaction("the write did not go in", steps)
+
+    def retry_state(self, source: str) -> list[dict]:
+        return self._read(SESSION_RETRY, "WHERE source = ? ORDER BY conversation_id", (source,))
 
     def clear_texts(self, before: str) -> int:
         changed = []

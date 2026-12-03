@@ -26,6 +26,14 @@ in the adapter file (D4). Each adapter declares three constants, checked by `che
    `different_identity`. Then it masks and, with the list of forbidden values, checks; with leftovers, it stays out.
 
 No error message and no summary carries an identity, a session or text. The adapter error propagates as it came.
+
+**A session that does not come** (`retry`, used by the job): with the `retry` dict, a `SessionUnavailable` from
+`fetch_conversation` leaves only that session out, in `retry["failed"]` (its line, `conversation_id`, `person_id` and
+the error type), and the collection goes on. With `retry["only"]` (a set of `conversation_id`), only those sessions
+are looked at: the others in the listing are skipped before any count, and the lines start after
+`retry["first_line"] - 1`. The dict also gets `seen` (the `conversation_id` of each session looked at), `open` (those
+still open), `fetched` (how many fetches were tried) and `positions` (the listing size). Without `retry`,
+`SessionUnavailable` propagates like any other error.
 """
 
 from __future__ import annotations
@@ -48,6 +56,7 @@ ADMIN_STEP = texts.text("sources.admin_step")
 ADMIN_STEPS = tuple(texts.text("sources.admin_step", language) for language in texts.LANGUAGES)
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 IDENTITY_IN_HEADER = ("identity", "user", "email")  # the owner, if the fetched header carries it
+_ERROR_TYPE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")  # a type name; anything else is not stored
 
 
 class SourceRejected(Exception):
@@ -55,9 +64,22 @@ class SourceRejected(Exception):
     carries an identifier or text."""
 
 
+class SessionUnavailable(Exception):
+    """The adapter could not deliver this one session (a page the tool will not serve, a read limit, a busy server
+    after the retries), and the others may still come. `error_type` is a type name, never a message: no identifier
+    and no text; what does not read as a name (`_ERROR_TYPE`) becomes `other`. A failure that reaches the whole
+    source (the credential, the listing) is not this one."""
+
+    def __init__(self, error_type: str):
+        error_type = error_type if isinstance(error_type, str) and _ERROR_TYPE.fullmatch(error_type) else "other"
+        super().__init__(error_type)
+        self.error_type = error_type
+
+
 class Source:
     """The interface of a source. `list_sessions` returns `[{session, identity, surface, start, end}]`, without
-    content and only for the given identities; `fetch_conversation` returns the lines of a `conversation/1` or `conversation/2`."""
+    content and only for the given identities; `fetch_conversation` returns the lines of a `conversation/1` or
+    `conversation/2`, or raises `SessionUnavailable` when only that session cannot come."""
 
     NAME = ""
     TYPE = ""
@@ -154,7 +176,7 @@ def _one_per_session(sessions: list[dict], identity_link) -> list[tuple[int, dic
 
 
 def collect(source, window: dict | None, identity_link, salt, config: dict | None, closed_until: str, names=None,
-            forbidden: dict | None = None) -> tuple[list[dict], dict]:
+            forbidden: dict | None = None, retry: dict | None = None) -> tuple[list[dict], dict]:
     """(conversations, summary) from a source, in the order that protects whoever is out of scope.
 
     `identity_link` is the current `roster.IdentityLink`; `closed_until` (ISO, UTC) separates a closed conversation from an open
@@ -181,7 +203,17 @@ def collect(source, window: dict | None, identity_link, salt, config: dict | Non
                                 "list: the collection stops")
     summary = {"listed": 0, "no_identity": 0, "open": 0, "mask_leftovers": 0, "collected": 0, "rejected": []}
     conversations = []
+    only, shift = None, 0
+    if retry is not None:
+        only, shift = retry.get("only"), int(retry.get("first_line") or 1) - 1
+        retry.update(failed=[], seen=set(), open=set(), fetched=0, positions=len(sessions))
     for position, s in _one_per_session(sessions, identity_link):
+        position += shift
+        if retry is not None:
+            cid = contract.conversation_id(s["session"], salt)
+            if only is not None and cid not in only:
+                continue  # the retry pass looks only at the waiting sessions; the rest was settled before
+            retry["seen"].add(cid)
         identity = s.get("identity")
         if not isinstance(identity, str) or not identity.strip():
             summary["no_identity"] += 1
@@ -200,10 +232,21 @@ def collect(source, window: dict | None, identity_link, salt, config: dict | Non
         summary["listed"] += 1
         if _is_open(s.get("end"), closed_until):
             summary["open"] += 1
+            if retry is not None:
+                retry["open"].add(cid)
             continue
         pid = contract.person_id(canonical, salt)
         cid = contract.conversation_id(s["session"], salt)
-        raw = source.fetch_conversation(s["session"])
+        if retry is None:
+            raw = source.fetch_conversation(s["session"])
+        else:
+            retry["fetched"] += 1
+            try:
+                raw = source.fetch_conversation(s["session"])
+            except SessionUnavailable as e:  # only this session stays out; the job keeps it to try again
+                retry["failed"].append({"line": position, "conversation_id": cid, "person_id": pid,
+                                        "error_type": e.error_type})
+                continue
         # F1-b: the list and the header may diverge; the start that counts is also that of the fetched conversation
         reason = _before_start(_header_start(raw), since)
         if reason:

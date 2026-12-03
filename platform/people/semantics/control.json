@@ -116,16 +116,16 @@
         },
         "line": {
           "description": {
-            "pt": "O número da linha no consolidado, de 1 em diante; no motivo no_identity, a posição da sessão na listagem da coleta.",
-            "en": "The row's line number in the consolidated file, from 1 on; for the no_identity reason, the session's position in the collection listing."
+            "pt": "O número da linha no consolidado, de 1 em diante; no motivo no_identity, a posição da sessão na listagem da coleta; no motivo session_unavailable, a posição na listagem da rodada (as da listagem de nova tentativa vêm depois das da janela, e a sessão que nenhuma listagem trouxe, depois de todas).",
+            "en": "The row's line number in the consolidated file, from 1 on; for the no_identity reason, the session's position in the collection listing; for session_unavailable, the position in the run's listing (those of the retry listing come after the window's, and a session no listing returned, after all of them)."
           },
           "format": "integer",
           "derived_from": "the load"
         },
         "reason": {
           "description": {
-            "pt": "Por que a linha foi recusada, num código fechado. no_identity: a fonte listou uma sessão sem dono, que fica fora sem nenhum valor. different_identity: a conversa buscada diz no cabeçalho outro dono que não o da listagem, e fica fora sem ser mascarada nem gravada. before_start: com o início da observação no cadastro, o início da conversa buscada é de antes dele (os dois em UTC); ela fica fora sem ser mascarada nem gravada. unreadable_date: com o início da observação no cadastro, o início da sessão ou da conversa buscada falta ou não se lê como data e hora; ela fica fora, sem valor. not_in_roster: com o cadastro ligado, a conversa de quem não está nele (ou pediu para apagar); ela e as ocorrências dela ficam fora, sem valor.",
-            "en": "Why the row was rejected, as a closed code. no_identity: the source listed a session with no owner, which stays out with no value. different_identity: the fetched conversation names in its header an owner other than the listing's, and stays out without being masked or written. before_start: with the start of observation in the roster, the fetched conversation starts before it (both in UTC); it stays out without being masked or written. unreadable_date: with the start of observation in the roster, the start of the session or of the fetched conversation is missing or does not read as a date and time; it stays out, with no value. not_in_roster: with the roster on, the conversation of someone who is not in it (or asked to be deleted); it and its occurrences stay out, with no value."
+            "pt": "Por que a linha foi recusada, num código fechado. no_identity: a fonte listou uma sessão sem dono, que fica fora sem nenhum valor. different_identity: a conversa buscada diz no cabeçalho outro dono que não o da listagem, e fica fora sem ser mascarada nem gravada. before_start: com o início da observação no cadastro, o início da conversa buscada é de antes dele (os dois em UTC); ela fica fora sem ser mascarada nem gravada. unreadable_date: com o início da observação no cadastro, o início da sessão ou da conversa buscada falta ou não se lê como data e hora; ela fica fora, sem valor. not_in_roster: com o cadastro ligado, a conversa de quem não está nele (ou pediu para apagar); ela e as ocorrências dela ficam fora, sem valor. session_unavailable: a fonte não conseguiu entregar a sessão em session_retry_runs rodadas seguidas de tentativa (session_retry); ela fica fora até o admin pedir de novo.",
+            "en": "Why the row was rejected, as a closed code. no_identity: the source listed a session with no owner, which stays out with no value. different_identity: the fetched conversation names in its header an owner other than the listing's, and stays out without being masked or written. before_start: with the start of observation in the roster, the fetched conversation starts before it (both in UTC); it stays out without being masked or written. unreadable_date: with the start of observation in the roster, the start of the session or of the fetched conversation is missing or does not read as a date and time; it stays out, with no value. not_in_roster: with the roster on, the conversation of someone who is not in it (or asked to be deleted); it and its occurrences stay out, with no value. session_unavailable: the source could not deliver the session in session_retry_runs runs of trying (session_retry); it stays out until the admin asks for it again."
           },
           "format": "text",
           "values": [
@@ -149,6 +149,7 @@
             "before_start",
             "unreadable_date",
             "not_in_roster",
+            "session_unavailable",
             "other"
           ],
           "derived_from": "people_tables.reason_code and sources.interface.collect"
@@ -157,6 +158,135 @@
           "description": {
             "pt": "Quando a carga gravou a linha.",
             "en": "When the load wrote the row."
+          },
+          "format": "UTC timestamp",
+          "derived_from": "the load"
+        }
+      }
+    },
+    "session_retry": {
+      "type": "table",
+      "description": {
+        "pt": "As sessões que uma fonte de conversas não conseguiu entregar (uma página que a ferramenta não serve, um limite de leitura, um servidor ocupado depois das tentativas). Uma sessão assim não segura as outras: a marca da fonte anda, e ela espera aqui, tentada de novo a cada rodada; depois de session_retry_runs rodadas com falha, fica recusada, com session_unavailable em load_rejected, até o admin pedir de novo. Só contagens e códigos: nunca a mensagem do erro nem texto da conversa.",
+        "en": "The sessions a conversation source could not deliver (a page the tool will not serve, a read limit, a busy server after the retries). Such a session does not hold the others: the source's marker moves, and it waits here, tried again on each run; after session_retry_runs failed runs, it is rejected, with session_unavailable in load_rejected, until the admin asks for it again. Counts and codes only: never the error message nor conversation text."
+      },
+      "grain": {
+        "pt": "Uma sessão de uma fonte de coleta que ainda não chegou.",
+        "en": "One session of a collection source that has not arrived yet."
+      },
+      "key": [
+        "source",
+        "conversation_id"
+      ],
+      "relations": [
+        {
+          "columns": [
+            "source"
+          ],
+          "object": "load_state",
+          "object_columns": [
+            "source"
+          ],
+          "cardinality": "N:1"
+        },
+        {
+          "columns": [
+            "person_id"
+          ],
+          "object": "person",
+          "object_columns": [
+            "person_id"
+          ],
+          "cardinality": "N:1",
+          "descriptive_only": true
+        }
+      ],
+      "dimensions": [
+        "source",
+        "status",
+        "error_type"
+      ],
+      "columns": {
+        "source": {
+          "description": {
+            "pt": "A fonte de coleta: collection:<adaptador>.",
+            "en": "The collection source: collection:<adapter>."
+          },
+          "format": "text",
+          "derived_from": "the load"
+        },
+        "conversation_id": {
+          "description": {
+            "pt": "O pseudônimo da sessão, o mesmo que ela terá em judged_conversation quando chegar.",
+            "en": "The session's pseudonym, the same it will have in judged_conversation when it arrives."
+          },
+          "format": "64 hexadecimal characters",
+          "derived_from": "contract.conversation_id"
+        },
+        "person_id": {
+          "description": {
+            "pt": "O pseudônimo da dona da sessão. Pedido de apagar a pessoa tira a linha.",
+            "en": "The pseudonym of the session's owner. A request to delete the person removes the row."
+          },
+          "format": "64 hexadecimal characters",
+          "derived_from": "contract.person_id"
+        },
+        "status": {
+          "description": {
+            "pt": "waiting: tentada de novo a cada rodada. rejected: passou de session_retry_runs rodadas com falha e fica fora até o admin pedir de novo (retry_rejected_sessions).",
+            "en": "waiting: tried again on each run. rejected: reached session_retry_runs failed runs and stays out until the admin asks for it again (retry_rejected_sessions)."
+          },
+          "format": "text",
+          "values": [
+            "waiting",
+            "rejected"
+          ],
+          "derived_from": "the load"
+        },
+        "failed_runs": {
+          "description": {
+            "pt": "Quantas rodadas falharam para esta sessão desde a primeira (ou desde o último pedido do admin). Uma rodada em que todas as buscas falharam (duas ou mais) conta como a fonte fora do ar e não soma; pode ser 0.",
+            "en": "How many runs failed for this session since the first one (or since the admin's last request). A run where every fetch failed (two or more) counts as the source being down and adds nothing; it may be 0."
+          },
+          "format": "integer",
+          "derived_from": "the load"
+        },
+        "error_type": {
+          "description": {
+            "pt": "O nome do tipo do último erro (por exemplo SourceError), ou not_listed quando a listagem de nova tentativa não trouxe mais a sessão (com o nome do tipo do erro quando essa listagem falhou), ou other quando o adaptador não deu um nome. Nunca a mensagem.",
+            "en": "The type name of the last error (for example SourceError), or not_listed when the retry listing no longer returned the session (the error's type name when that listing failed), or other when the adapter gave no name. Never the message."
+          },
+          "format": "text",
+          "derived_from": "the load"
+        },
+        "window_start": {
+          "description": {
+            "pt": "O início da janela da coleta em que a sessão falhou pela primeira vez; a nova tentativa lista essa janela de novo.",
+            "en": "The start of the collection window in which the session first failed; the retry lists that window again."
+          },
+          "format": "UTC timestamp",
+          "derived_from": "the load"
+        },
+        "window_end": {
+          "description": {
+            "pt": "O fim dessa janela.",
+            "en": "The end of that window."
+          },
+          "format": "UTC timestamp",
+          "derived_from": "the load"
+        },
+        "first_failed_at": {
+          "description": {
+            "pt": "Quando a carga viu a primeira falha.",
+            "en": "When the load saw the first failure."
+          },
+          "format": "UTC timestamp",
+          "derived_from": "the load"
+        },
+        "last_failed_at": {
+          "description": {
+            "pt": "Quando a carga viu a última falha.",
+            "en": "When the load saw the last failure."
           },
           "format": "UTC timestamp",
           "derived_from": "the load"

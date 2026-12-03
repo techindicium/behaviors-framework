@@ -20,7 +20,14 @@ In order, and each part fails without hiding the other (the failure goes to the 
    `rejudge` does not skip and moves collection back to `window_days`, without the marker: what the source still
    keeps goes back to the judge, and a month with mixed versions comes out `mixed` in the aggregates. Any adapter
    exception becomes the source's failure, with the type and a fixed text (F3 of 7a: never the message, which may
-   carry the identity), and the marker does not move;
+   carry the identity), and the marker does not move. Except one: a single session the source cannot deliver
+   (`sources.interface.SessionUnavailable`) does not hold the others back. It goes to `session_retry` as `waiting`, in
+   the same write as the marker, which moves; each run lists that session's window again and fetches only the waiting
+   ones; after `session_retry_runs` runs that failed (3 by default), it is `rejected`, with a `session_unavailable`
+   row in that run's `load_rejected`, until the admin asks for it again (`retry_rejected`). A failed retry listing
+   counts as a failed run for the waiting ones, not as the source's failure. A run where every fetch failed (two or
+   more) reads as the source being down: it shows as the source's failure, but the failed sessions wait without a run
+   counted against them, and the marker moves;
 5. **the cap and the budget** (part 5): at most `cap_per_person` conversations per person, in `conversation_id` order
    (which is already an HMAC: deterministic and with no date bias), and at most `conversation_budget` in the run. Stops
    without error and counts what was left out. What remains goes, masked, to `<restricted>/conversations/<day>/`, for the
@@ -147,7 +154,9 @@ DEFAULTS = {"cap_per_person": 20, "conversation_budget": None, "window_days": 30
            # actions), and the days after an action before its after month (30 by default)
            "enablement_actions": None, "action_wait_days": enablement.DEFAULT_WAIT_DAYS,
            # the output language (`texts.LANGUAGES`); a key missing in `en.json` falls back to `pt`
-           "language": texts_mod.DEFAULT}
+           "language": texts_mod.DEFAULT,
+           # the runs a session the source could not deliver is tried in before it is rejected (`session_retry`)
+           "session_retry_runs": 3}
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -158,6 +167,10 @@ RESTRICTED_PARTS = (layout.CONVERSATIONS, layout.QUERIES, layout.JUDGMENTS)
 # the key of the individual query request; in the log row, the column is `tables_read`
 TABLES_READ = "tables_read"
 SOURCE_FAILURE = "the source failed; the adapter's message is not shown, because it may carry an identifier"
+# a run where every fetch failed (two or more): the source is down, not one session
+SOURCE_DOWN = ("every session fetch failed: read as the source being down; the sessions wait to be tried again "
+               "without a failed run counted against them")
+SESSION_UNAVAILABLE = "session_unavailable"
 
 
 class QueryRejected(Exception):
@@ -323,6 +336,9 @@ def _config(config: dict | None) -> dict:
         raise ValueError("discovery_enabled: true or false")
     if c["language"] not in texts_mod.LANGUAGES:
         raise ValueError(texts_mod.text("job.config.language"))
+    n = c["session_retry_runs"]
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+        raise ValueError("session_retry_runs: an integer from 1 up")
     return c
 
 
@@ -406,9 +422,67 @@ def _store_conversation(restricted: Path, day: str, conversation: dict) -> None:
         b"".join(json.dumps(l, ensure_ascii=False).encode("utf-8") + b"\n" for l in conversation["lines"]))
 
 
+def _retry_window(rows, fallback: dict) -> dict:
+    """The window that covers the waiting sessions' windows (the retry pass lists it again)."""
+    starts = [contract.utc_instant(r.get("window_start")) for r in rows]
+    ends = [contract.utc_instant(r.get("window_end")) for r in rows]
+    starts, ends = [s for s in starts if s], [e for e in ends if e]
+    return {"start": contract.utc_text(min(starts)) if starts else fallback["start"],
+            "end": contract.utc_text(max(ends)) if ends else fallback["end"]}
+
+
+def _next_retry_state(previous: dict, passes: list, waiting: dict, window: dict, loaded_at: str,
+                      runs: int, down: bool = False) -> tuple[list[dict], list[dict], dict]:
+    """(the source's new `session_retry` rows, this run's `session_unavailable` rejections, counts). A session the
+    run looked at that neither failed nor is still open was settled (delivered, or left out with a reason) and leaves
+    the state; one that failed adds a run, and so does a waiting one the retry listing no longer returned
+    (`not_listed`, or the listing error's type name when the retry listing failed). At `runs`, `rejected`. A rejected
+    one stays as it is until the admin asks for it again. With `down` (every fetch of the run failed), a failure is
+    kept but adds no run. Counts only."""
+    state = {cid: dict(r) for cid, r in previous.items()}
+    seen = set().union(*(p["seen"] for p in passes))
+    still_open = set().union(*(p["open"] for p in passes))
+    failed = {f["conversation_id"]: f for p in passes for f in p["failed"]}
+    settled = [cid for cid in state if cid in seen and cid not in failed and cid not in still_open]
+    for cid in settled:
+        del state[cid]
+    rejected, line = [], sum(p["positions"] for p in passes)
+
+    def fail(row: dict, error_type: str) -> bool:
+        row.update(failed_runs=int(row.get("failed_runs") or 0) + (0 if down else 1), error_type=error_type,
+                   last_failed_at=loaded_at)
+        if not down and row["failed_runs"] >= runs:
+            row["status"] = "rejected"
+            return True
+        return False
+
+    for cid, f in failed.items():
+        row = state.get(cid) or {"conversation_id": cid, "status": "waiting", "failed_runs": 0,
+                                 "window_start": window["start"], "window_end": window["end"],
+                                 "first_failed_at": loaded_at}
+        if row["status"] == "rejected":
+            continue  # stays rejected (the main window met it again): only the admin opens it
+        row["person_id"] = f["person_id"]
+        state[cid] = row
+        if fail(row, f["error_type"]):
+            rejected.append({"line": f["line"], "reason": SESSION_UNAVAILABLE})
+    unlisted = next((p["listing_error"] for p in passes if p.get("listing_error")), people_tables.NOT_LISTED)
+    for cid in sorted(waiting):
+        if cid not in seen and cid in state:
+            if fail(state[cid], unlisted):
+                line += 1  # it is in no listing of this run: a line after them
+                rejected.append({"line": line, "reason": SESSION_UNAVAILABLE})
+    rows = [state[cid] for cid in sorted(state)]
+    counts = {"unavailable": len(failed) + sum(1 for cid in waiting if cid not in seen),
+              "recovered": len(settled), "waiting": sum(1 for r in rows if r["status"] == "waiting"),
+              "rejected_unavailable": len(rejected)}
+    return rows, rejected, counts
+
+
 def _collection_part(destination, sources, link, salt, config: dict, loaded_at: str, catalog_version: str,
-                  restricted: Path | None, rejudge: bool) -> tuple[dict, dict]:
-    """({fonte: resumo}, custo). A source that fails does not advance the marker and does not stop the others."""
+                  restricted: Path | None, rejudge: bool, retry_rejected: bool = False) -> tuple[dict, dict]:
+    """({fonte: resumo}, custo). A source that fails does not advance the marker and does not stop the others; a
+    session that does not come does not stop its source (`session_retry`)."""
     now = contract.utc_instant(loaded_at)
     closed_until = contract.utc_text(now - CLOSED_AFTER)
     summary, to_store = {}, []
@@ -419,18 +493,59 @@ def _collection_part(destination, sources, link, salt, config: dict, loaded_at: 
         # aggregate comes out `mixed`
         start = (None if rejudge else destination.last_mark(name)) \
             or contract.utc_text(now - CLOSED_AFTER - dt.timedelta(days=config["window_days"]))
+        window = {"start": start, "end": closed_until}
+        previous = {r["conversation_id"]: r for r in destination.retry_state(name)}
+        reopened = 0
+        if retry_rejected:  # the admin asks again: the rejected sessions go back to waiting, from zero runs
+            for r in previous.values():
+                if r["status"] == "rejected":
+                    r.update(status="waiting", failed_runs=0)
+                    reopened += 1
         try:
-            conversations, r = sources_interface.collect(source, {"start": start, "end": closed_until}, link, salt,
-                                                    config, closed_until, config.get("names"),
-                                                    config.get("forbidden"))
+            passes = [{}]
+            conversations, r = sources_interface.collect(source, window, link, salt, config, closed_until,
+                                                         config.get("names"), config.get("forbidden"),
+                                                         retry=passes[0])
         except Exception as e:  # F3: the type and a fixed text; the marker does not move
-            summary[name] = {"failure": type(e).__name__, "detail": SOURCE_FAILURE}
+            summary[name] = {"failure": type(e).__name__, "detail": SOURCE_FAILURE,
+                             **({"retry_rejected": "not_applied"} if reopened else {})}
             continue
+        # the waiting sessions the main window did not meet: their window is listed again, and only they are fetched
+        waiting = {cid: row for cid, row in previous.items()
+                   if row["status"] == "waiting" and cid not in passes[0]["seen"]}
+        if waiting:
+            passes.append({"only": set(waiting), "first_line": passes[0]["positions"] + 1})
+            try:
+                more, r2 = sources_interface.collect(source, _retry_window(waiting.values(), window), link, salt,
+                                                     config, closed_until, config.get("names"),
+                                                     config.get("forbidden"), retry=passes[1])
+            except Exception as e:  # the retry listing failed: a run against the waiting ones, not the source
+                passes[1] = {"failed": [], "seen": set(), "open": set(), "fetched": 0, "positions": 0,
+                             "listing_error": type(e).__name__}
+            else:
+                got = {c["conversation_id"] for c in conversations}
+                conversations += [c for c in more if c["conversation_id"] not in got]
+                r["rejected"] = r["rejected"] + r2["rejected"]
+                for k in ("listed", "no_identity", "open", "mask_leftovers", "collected"):
+                    r[k] += r2[k]
+        fetched = sum(p["fetched"] for p in passes)
+        # every fetch failed (two or more): the source is down, not one session. The failed ones wait without a run
+        # counted against them, and the marker moves (nothing is skipped: each one is in the state)
+        down = fetched >= 2 and sum(len(p["failed"]) for p in passes) == fetched
+        rows, rejected_now, counts = _next_retry_state(previous, passes, waiting, window, loaded_at,
+                                                       config["session_retry_runs"], down)
         already = {} if rejudge else destination.judged([c["conversation_id"] for c in conversations])
         new = [c for c in conversations if already.get(c["conversation_id"]) != (JUDGE_VERSION, catalog_version)]
-        destination.write(name, closed_until, loaded_at, {}, r["rejected"])
-        summary[name] = {**{k: v for k, v in r.items() if k != "rejected"}, "rejected": len(r["rejected"]),
+        rejected = r["rejected"] + rejected_now
+        # the retry state goes in with the marker; with none before and none now, the write is today's
+        extra = {"retry": rows} if previous or rows else {}
+        destination.write(name, closed_until, loaded_at, {}, rejected, **extra)
+        summary[name] = {**{k: v for k, v in r.items() if k != "rejected"}, "rejected": len(rejected),
                         "already_judged": len(conversations) - len(new)}
+        if previous or rows:
+            summary[name]["retry"] = {**counts, **({"reopened": reopened} if reopened else {})}
+        if down:
+            summary[name].update(failure=sources_interface.SessionUnavailable.__name__, detail=SOURCE_DOWN)
         to_store += new
     kept, over_cap, over_budget = apply_cap(to_store, config["cap_per_person"],
                                                     config["conversation_budget"])
@@ -867,14 +982,15 @@ def run(destination, **k) -> dict:
 def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as_of: str, catalog_dir=None,
            reread: bool = False, loaded_at: str | None = None, roster=None, sources=(), manual_dir=None,
            restricted=None, config: dict | None = None, rejudge: bool = False, salt=None,
-           prices=None, model_usage=None, model=None, spent: dict | None = None) -> dict:
+           prices=None, model_usage=None, model=None, spent: dict | None = None, retry_rejected: bool = False) -> dict:
     """The whole load. `as_of` is the load's reference day (`YYYY-MM-DD`). Returns {sources: {source: {mark, skipped,
     rows, rejected, reasons}}, people, cost, semantics: [tables]} and, when they run, `roster`, `collection`,
     `discovery`, `aggregates`, `retention` and `failures` ({part: type}). `prices` is
     the already checked `prices/1` (`monitoring.cost`), or None; `model_usage`, the `uso` from the run's
     `model.judge_dossiers`, or None with no model turned on; `modelo`, the `model.Model` of discovery's automatic
     mode (without it, the manual one). Phase 4: without `modelo`, the configuration's applies (`config.model`, in
-    `api` mode); and only in `api` mode does the judge run in the load (`_judge_part`, the `judge` source)."""
+    `api` mode); and only in `api` mode does the judge run in the load (`_judge_part`, the `judge` source).
+    `retry_rejected`: the admin asks again for the sessions `session_retry` rejected (they go back to waiting)."""
     dt.date.fromisoformat(as_of)  # an invalid date fails before any write
     if manual_dir and roster is None:  # B4 of 7a: the manual one brings real conversations; without a roster, nothing gets in
         raise ValueError("--manual requires the roster: without it, there is no way to know who is in scope; nothing was read")
@@ -937,7 +1053,7 @@ def _load(destination, *, synthetic_spec: str | None = None, input_path=None, as
             failures["collection"] = "no roster: collection does not run"
         else:
             summary["collection"], cost = _collection_part(destination, list(sources), link, salt, cfg, loaded_at, version,
-                                                    restricted, rejudge)
+                                                    restricted, rejudge, retry_rejected)
             summary["source_failures"] = sorted(n for n, r in summary["collection"]["sources"].items() if "failure" in r)
     loads = []
     synthetic_rows: list[dict] = []

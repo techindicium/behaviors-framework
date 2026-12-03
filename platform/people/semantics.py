@@ -5,8 +5,8 @@
   `person_behavior_observation`);
 - `aggregate.json`: the tables without a person: `behavior_catalog`, the two company aggregates and the human audit
   of the judge (`judge_audit`, whose numbers are about the judge, not people: no measure);
-- `control.json`: the five control tables (the load, the rejected ones, the deletion log, the individual-access log
-  and the cost);
+- `control.json`: the six control tables (the load, the rejected ones, the sessions waiting to be tried again, the
+  deletion log, the individual-access log and the cost);
 - `discovery.json`: what the enablement team reads from discovery (`new_behavior` and `new_behavior_variation`, which
   has the description and the count of each variation, the only one here with a measure). The
   `new_behavior_observation`, individual, stays in `individual.json`.
