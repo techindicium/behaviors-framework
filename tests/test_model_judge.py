@@ -55,6 +55,12 @@ PRICES = {"schema": "prices/1", "version": 1, "valid_from": "2026-11-01", "orige
                                                      "cache_write_5m": 2.5, "cache_write_1h": 4}}}
 
 
+def one_token_estimate():
+    """Each call's estimate becomes one token (the stub has no output cap), so a budget counts the calls by their fixed
+    usage: the test is about what happens when the budget has no room, not about the estimate."""
+    return mock.patch.object(model_mod, "CHARS_PER_TOKEN", 10 ** 12)
+
+
 def masked_conversation() -> list[dict]:
     c = contract.convert_1_to_2(contract.read_jsonl(FIXTURES / "conversation-with-project.jsonl"), {
         "source": {"type": "telemetry", "adapter": "synthetic", "adapter_version": "1"}})
@@ -265,7 +271,8 @@ class JudgeConversation(Base):
 
     def test_budget_stops_before_the_second_reading(self):
         spent = sum(USAGE_PER_CALL.values())
-        r = self.judge(Transport(), budget=spent)
+        with one_token_estimate():  # the first call fits the budget, and after its usage, the second does not
+            r = self.judge(Transport(), budget=spent)
         self.assertEqual(r["status"], "over_budget")
         self.assertEqual(r["calls"], 1)
         self.assertFalse(self.P.exists())
@@ -306,7 +313,8 @@ class EarlierJudgmentKept(Base):
         self.assertIn(jp.RESULT_FILE, before)
         self.assertEqual(self.judge(Transport("failure"))["status"], "failed")
         self.assertEqual(self.tree(), before)
-        self.assertEqual(self.judge(Transport(), budget=sum(USAGE_PER_CALL.values()))["status"], "over_budget")
+        with one_token_estimate():
+            self.assertEqual(self.judge(Transport(), budget=sum(USAGE_PER_CALL.values()))["status"], "over_budget")
         self.assertEqual(self.tree(), before)
         with mock.patch.dict(os.environ, {ENV_VAR: ""}), self.assertRaises(model_mod.ModelMissingCredential):
             self.judge(Transport())

@@ -33,7 +33,7 @@ In order, and each part fails without hiding the other (the failure goes to the 
    without error and counts what was left out. What remains goes, masked, to `<restricted>/conversations/<day>/`, for the
    judge; **the sessionless judge** (phase 4, only with `model.mode: api`): the restricted conversations not yet in
    the table with the pair of versions go to `model_judge` (the inline dossier, the JSON answer checked as in the
-   session, the second reading), up to `judge_token_budget`; the consolidated ones get in as the `judge` source,
+   session, the second reading), up to `judge_token_budget`, a ceiling (`model.TokenBudget`); the consolidated ones get in as the `judge` source,
    incremental, and the usage goes to cost, in the `judge` stage. In `session` mode (the default), nothing changes: the
    judge is the session's, and the load comes through `--manual`;
 6. the consolidated sources, each with a marker: the **synthetic** (`--synthetic S:P`), the **input** (`--input`,
@@ -54,7 +54,7 @@ In order, and each part fails without hiding the other (the failure goes to the 
    which an Installation may raise, never lower). Before them, with the restricted storage, **the human audit of the
    judge** (`audit.py`, `_audit_part`): the month's blind sample, the check of the auditor's answers and the
    `judge_audit` table; after them, **the effect of the enablement actions** (`enablement.py`, `_action_effect_part`):
-   with the Installation's `enablement_actions` file, each action's team and company rates in the month before and
+   with the Installation's `enablement_actions` file, each action's team and company practice frequencies in the month before and
    the month after, in `enablement_action_effect`; a refused file leaves the table empty, with a fixed warning;
 9. the cost (`run_cost.py`, D106 and Y1 of 7a): the run adds to the month's total, in the restricted storage,
    and only the months that close now go to `load_cost`; and the semantics (`semantics/`), applied by the destination.
@@ -576,7 +576,10 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
                 usages: list | None = None) -> tuple[dict, list[dict], list[dict]]:
     """Phase 4, the `api` mode: (summary, `person-consolidated/1` lines, usage). Judges, through `model_judge`, the
     masked conversations in the restricted storage (`conversations/<day>/<person_id>/<conversation_id>.jsonl`) that are not yet
-    in the table with the same pair of versions, in path order, up to the run's `judge_token_budget`. The P of each
+    in the table with the same pair of versions, in path order, up to the run's `judge_token_budget`. The budget is
+    one ceiling shared by the threads (`model.TokenBudget`): each call reserves its estimate before it goes, and once a
+    conversation finds no room for its next call, the ones not started are counted `over_budget` and come back on the
+    next load. The P of each
     one stays in `judgments/<day>/<person_id>/<conversation_id>/`, with the conversations' deadline and on the deletion
     path: one that consolidated and did not reach the table comes back only through export; one marked
     (`unfinished.txt`) with the same pair of versions does not go back to the judge, except in `rejudge` (a marker
@@ -625,27 +628,26 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
         queue.append((P, pid, cid, path))
     consolidated = set()
     lock = threading.Lock()
+    # one ceiling for the whole run, shared by the threads: each call reserves its estimate before it goes
+    shared_budget = model_mod.TokenBudget(budget)
     pending = list(queue)
     while pending:
-        remaining = None if budget is None else budget - summary["tokens"]
-        if remaining is not None and remaining <= 0:
-            summary[model_judge.OVER_BUDGET] += len(pending)
-            break
         batch, pending = pending[:concurrency], pending[concurrency:]
 
-        def work(item, remaining=remaining):
+        def work(item):
             P, pid, cid, path = item
             own = model_mod.SharedUsage(usages, lock)
             conversation = model_judge.to_conversation_2(contract.read_jsonl(path), pid)
             if conversation is None:  # what is missing is not invented: it stays out, without calling the model
                 return None, own
             try:
-                return model_judge.judge_conversation(conversation, P, cid, model, remaining, cm["judges"], system,
-                                                      catalog_dir, whole_budget=remaining == budget, usages=own), own
+                return model_judge.judge_conversation(conversation, P, cid, model, shared_budget, cm["judges"],
+                                                      system, catalog_dir, usages=own), own
             except Exception as e:
                 e.own_usage = own  # what was already spent on it still counts
                 raise
         stop = False
+        ran_out = False
         for (P, pid, cid, _), (ok, value) in zip(batch, model_mod.run_batch(work, batch, concurrency)):
             # a failed judgment leaves the earlier P as it was (`judge_conversation` only swaps in a complete one)
             if stop:  # without a credential, the rest of the batch failed the same way; one that consolidated is
@@ -670,7 +672,11 @@ def _judge_part(destination, restricted: Path, model, config: dict, loaded_at: s
                 summary[k] += r[k]
             if r["status"] == model_judge.CONSOLIDATED:
                 consolidated.add(P)
+            ran_out = ran_out or r["status"] == model_judge.OVER_BUDGET
         if stop:
+            break
+        if ran_out and pending:  # the budget had no room for a call: the rest come back on the next load
+            summary[model_judge.OVER_BUDGET] += len(pending)
             break
     rows = []
     for P, pid, reexported in plan:  # the rows in path order, whatever the timing of the calls
@@ -751,7 +757,8 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
     until the session stores the answers; the next load continues from there. With `modelo`, all steps run in the
     load, and the usage goes to cost, in the `discovery` stage. Consolidation deletes the run (masked text) and tidies
     the drafts. An expired run already went in `apply_retention`, which runs first. Counts only. Phase 7 critique:
-    `discovery_token_budget` applies to the whole load (the four steps summed); when it runs out, the run stops and
+    `discovery_token_budget` applies to the whole load (the four steps summed) as one ceiling shared by the threads
+    (`model.TokenBudget`: each request reserves its estimate before it goes); when it runs out, the run stops and
     continues in the next load, without paying again for what already has an answer. `usages` (the caller's list)
     receives each request's usage as soon as it returns."""
     usages = [] if usages is None else usages
@@ -785,7 +792,8 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
     names = [c["name"] for c in cat]
     teams = sorted({p.get("team_id") for p in destination.individual_tables()["person"] if p.get("team_id")})
     terms = discovery.forbidden_terms(teams, config.get("discovery"))
-    budget = config["discovery_token_budget"]
+    # one ceiling for the whole load (the steps summed), shared by the threads of each step
+    budget = model_mod.TokenBudget(config["discovery_token_budget"])
 
     def usage() -> list:
         return model_mod.sum_usage(usages[start:], STAGE_DISCOVERY)
@@ -803,8 +811,7 @@ def _discovery_part(destination, restricted: Path, salt, cat: list[dict], config
             elif stage == "merge":
                 discovery.prepare_merge(run_dir, language)
         if model is not None:
-            remaining = None if budget is None else budget - sum(model_mod._spend(u) for u in usages[start:])
-            r = discovery.answer_with_model(run_dir, stage, model, remaining, names, usages=usages,
+            r = discovery.answer_with_model(run_dir, stage, model, budget, names, usages=usages,
                                             concurrency=(config.get("model") or {}).get("concurrency", 1))
             if r["summary"]["over_budget"]:  # the load's budget ran out: the run continues in the next one
                 return {**summary, "step": f"budget {stage}",

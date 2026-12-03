@@ -170,10 +170,10 @@ def make_validator(P: Path, dossier: dict, comps: list[dict], events: list[dict]
     return validate
 
 
-def judge_dossier(P: Path, dossier_file: Path, model, budget: int | None, system: str,
+def judge_dossier(P: Path, dossier_file: Path, model, budget, system: str,
                   catalog_dir=None) -> dict:
     """One dossier of P, through the model: stores the judgment only when it passes. Returns the result of
-    `model.judge_dossiers` (summary and usage)."""
+    `model.judge_dossiers` (summary and usage). `budget` as there (an integer, None, a `TokenBudget` or an account)."""
     dossier = _read_json(dossier_file)
     by_name = {c["name"]: c for c in catalog.load(catalog_dir)}
     comps = [by_name[c["name"]] for c in dossier["behaviors"]]
@@ -298,7 +298,7 @@ def _roll_forward(staging: Path, P: Path, mark: Path) -> None:
         mark.unlink()
 
 
-def judge_conversation(lines: list[dict], P: Path, conversation_id: str, model, budget: int | None = None,
+def judge_conversation(lines: list[dict], P: Path, conversation_id: str, model, budget=None,
                     judges: int = 1, system: str | None = None, catalog_dir=None,
                     whole_budget: bool = False, usages: list | None = None) -> dict:
     """Prepares P, judges the first reading, the second one the consolidation asks for, and consolidates. Returns
@@ -307,19 +307,29 @@ def judge_conversation(lines: list[dict], P: Path, conversation_id: str, model, 
     mark into the earlier P, whose judgment stays (without an earlier P, the marked attempt becomes P, as before); on a
     service failure, over budget or an exception, the staging folder goes and the earlier P stays as it was. A run
     that stopped in the middle is redone from the start. `ModelMissingCredential` propagates: without a credential,
-    nothing runs. `whole_budget`: the `budget` is that of the whole run (nothing was spent before); if it still runs out, the conversation does not fit
-    in it and gets marked (`larger_than_budget`). `usages`, when given, receives the usage of each call as soon as it
-    returns (the caller's is not lost in an exception)."""
+    nothing runs. `budget`: the run's `model.TokenBudget`, shared with the conversations judged at the same time, an
+    integer, or None; it is a ceiling (each call reserves its estimate before it goes, `model.judge_dossiers`). When a
+    call does not fit, the conversation ends `over_budget`; when what the conversation itself already spent plus that
+    call's estimate passes the whole run's budget, it does not fit in it even alone and gets marked
+    (`larger_than_budget`). The whole budget is the shared one's limit; an integer is the whole one only with
+    `whole_budget`. `usages`, when given, receives the usage of each call as soon as it returns (the caller's is not
+    lost in an exception)."""
     recover(P)
     final, P = P, staging_of(P)  # from here on, P is the staging folder
     system = system if system is not None else judge_system_prompt()
     tally = {"tokens": 0, "calls": 0, "second_round": 0}
     usages = [] if usages is None else usages
     start = len(usages)
+    # the whole run's budget, against which `larger_than_budget` is measured: the shared one's limit; an integer only
+    # when the caller says it is the whole one
+    if isinstance(budget, model_mod.TokenBudget):
+        whole = budget.limit
+    else:
+        whole = budget if whole_budget else None
+    account = model_mod.as_account(budget)
 
     def judge_one(path: Path) -> str | None:
-        remaining = None if budget is None else max(budget - tally["tokens"], 0)
-        r = judge_dossier(P, path, model, remaining, system, catalog_dir)
+        r = judge_dossier(P, path, model, account, system, catalog_dir)
         tally["tokens"] += r["summary"]["tokens"]
         tally["calls"] += sum(u["calls"] for u in r["usage"])
         tally["second_round"] += r["summary"]["second_round"]
@@ -329,7 +339,7 @@ def judge_conversation(lines: list[dict], P: Path, conversation_id: str, model, 
         for key, status in (("over_budget", OVER_BUDGET), ("no_end", NO_END),
                             ("failures", FAILED), ("rejected", REJECTED)):
             if r["summary"].get(key):
-                if status == OVER_BUDGET and whole_budget and budget is not None:
+                if status == OVER_BUDGET and whole is not None and account.alone_too_big:
                     return LARGER_THAN_BUDGET  # not even the run's whole budget is enough: it does not come back on every load
                 return status
         return UNFINISHED
@@ -339,7 +349,7 @@ def judge_conversation(lines: list[dict], P: Path, conversation_id: str, model, 
             mark = {"status": status, "judge_version": jp.JUDGE_VERSION,
                      "catalog_version": catalog.catalog_version(catalog_dir)}
             if status == LARGER_THAN_BUDGET:
-                mark["budget"] = budget
+                mark["budget"] = whole
             # the mark holds for this pair of versions; an earlier P keeps its judgment and gets only the mark (a
             # marked attempt is not a judgment and never replaces one); without an earlier P, the marked attempt is P
             target = final if final.is_dir() else P

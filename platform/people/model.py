@@ -16,9 +16,10 @@ appears in `adapters/model_<provider>.py`, one file per provider.
   judges, by hand;
 - **`judge_dossiers(dossier_lines, model, validate, budget, system)`**: one call per line of 1d's `dossiers.txt`
   (`<dimension>\\t<dossier path>`). With a validation error (the injected function), at most one more call, with
-  the errors in the request (ceiling of two rounds). The budget is in tokens (all types added up): when it runs out,
-  it stops without error, and the summary says how many dossiers were left out. Usage goes out by dimension × model,
-  without the person (D97), for the run's cost;
+  the errors in the request (ceiling of two rounds). The budget is in tokens (all types added up) and is a ceiling: a
+  call only goes when its estimate fits in what is left (`TokenBudget`, `estimate_tokens`); when the next call does
+  not fit, it stops without error, and the summary says how many dossiers were left out. Usage goes out by
+  dimension × model, without the person (D97), for the run's cost;
 - **the output texts** (the configuration messages, the judge's language line) live in `texts/<language>.json`
   (`texts`); a language that lacks the text falls back to Portuguese.
 """
@@ -26,8 +27,11 @@ appears in `adapters/model_<provider>.py`, one file per provider.
 from __future__ import annotations
 
 import importlib
+import json
+import math
 import os
 import re
+import threading
 from pathlib import Path
 
 import texts as texts_mod  # noqa: E402
@@ -55,8 +59,9 @@ JUDGES = (1, 4)
 # (phase 7 critique: `discovery_token_budget` lives here too, next to the judge's, to reach the job through the
 # model file; it holds for the whole discovery load, and the one in the job's top-level configuration, when present, wins)
 # `concurrency`: how many model calls run at the same time (conversations in the judge, requests in discovery). The
-# work goes in batches of this size, in order; the budget is checked between batches, and the results are applied in
-# order, so what is written does not depend on the timing. With 1 (the default), it is the sequential run
+# work goes in batches of this size, in order, and the results are applied in order. The budget is one ceiling shared
+# by the calls of all threads (`TokenBudget`): each call reserves its estimate before it goes. With 1 (the default), it
+# is the sequential run
 CORE_KEYS = ("mode", "provider", "credential_variable", "judges", "judge_token_budget", "discovery_token_budget",
              "concurrency")
 DEFAULT_CONFIG = {"mode": DEFAULT_MODE, "provider": None, "credential_variable": CREDENTIAL_VARIABLE, "judges": 1,
@@ -109,6 +114,12 @@ def _usage_of_failure(e: Exception) -> tuple[dict | None, str | None]:
 class Model:
     def __init__(self, transport, variable: str = CREDENTIAL_VARIABLE):
         self.transport, self.variable = transport, variable
+
+    @property
+    def max_output(self) -> int | None:
+        """The output cap of each call, as the provider's adapter declares it (`max_tokens`); None without one."""
+        m = getattr(self.transport, "max_tokens", None)
+        return m if isinstance(m, int) and not isinstance(m, bool) and m > 0 else None
 
     def call(self, system: str, prompt: str, schema: dict | None = None) -> dict:
         credential = os.environ.get(self.variable)
@@ -210,6 +221,97 @@ class SharedUsage(list):
         self.extend([item])
 
 
+# ------------------------------------------------------------------------------------------------ the budget
+
+# the token budget is a ceiling: before each call, its estimate is reserved, and the call only goes if what was already
+# spent, plus what the calls in flight reserved, plus this estimate, fits in the budget. When the call comes back, the
+# reservation goes and the real usage (also that of a failure the service charged) is debited. The estimate is the
+# request's characters (system, request and output schema) divided by `CHARS_PER_TOKEN`, rounded up, plus the output
+# cap the provider's adapter declares (`max_tokens`). Two characters per token is about half the usual for text, code
+# and JSON in English and Portuguese, so the estimate is above the real count; the ceiling only gives way when a
+# call's real usage goes past its estimate (text with more than one token every two characters, such as emoji or
+# Asian scripts, or an adapter without an output cap), and then by at most that difference, once per call in flight
+CHARS_PER_TOKEN = 2
+
+
+def estimate_tokens(system: str | None, prompt: str | None, schema: dict | None = None,
+                    max_output: int | None = None) -> int:
+    """The tokens a call may spend, on the safe side: the request's characters (system, request and output schema)
+    divided by `CHARS_PER_TOKEN`, rounded up, plus the output cap (`max_output`), when there is one."""
+    chars = len(system or "") + len(prompt or "")
+    if schema is not None:
+        chars += len(json.dumps(schema, ensure_ascii=False, sort_keys=True))
+    return math.ceil(chars / CHARS_PER_TOKEN) + (max_output or 0)
+
+
+class TokenBudget:
+    """The token ceiling of a run, shared by its threads. `limit` None: no ceiling (every reservation passes).
+
+    `reserve(estimate)` passes when spent + reserved + estimate fits in `limit`. When only the reservations of the
+    calls in flight are in the way, it waits for them to come back (they free room or spend it), and it refuses when
+    what was spent already leaves no room for the estimate. `settle(estimate, charged)` swaps the reservation for the
+    real usage. A waiting thread holds no reservation, and every reservation is settled when its call returns, so the
+    wait always ends."""
+
+    def __init__(self, limit: int | None):
+        if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int) or limit < 0):
+            raise ValueError("budget: an integer of tokens, from 0 up, or null")
+        self.limit, self.spent, self.reserved = limit, 0, 0
+        self._cond = threading.Condition()
+
+    def reserve(self, estimate: int) -> bool:
+        with self._cond:
+            if self.limit is None:
+                self.reserved += estimate
+                return True
+            while True:
+                if self.spent + estimate > self.limit:
+                    return False
+                if self.spent + self.reserved + estimate <= self.limit:
+                    self.reserved += estimate
+                    return True
+                self._cond.wait()
+
+    def settle(self, estimate: int, charged: int) -> None:
+        with self._cond:
+            self.reserved -= estimate
+            self.spent += charged
+            self._cond.notify_all()
+
+    def account(self) -> "BudgetAccount":
+        return BudgetAccount(self)
+
+
+class BudgetAccount:
+    """One piece of work's view of a run's `TokenBudget` (a conversation, a request), used by one thread at a time.
+    `spent` is the piece's own spending; `alone_too_big` turns on when a call was refused and the piece's own spending
+    plus that call's estimate passes the whole budget: the piece does not fit in it even with nothing else spent."""
+
+    def __init__(self, budget: TokenBudget):
+        self.budget, self.spent, self.alone_too_big = budget, 0, False
+
+    def reserve(self, estimate: int) -> bool:
+        if self.budget.reserve(estimate):
+            return True
+        if self.budget.limit is not None and self.spent + estimate > self.budget.limit:
+            self.alone_too_big = True
+        return False
+
+    def settle(self, estimate: int, charged: int) -> None:
+        self.spent += charged
+        self.budget.settle(estimate, charged)
+
+
+def as_account(budget) -> BudgetAccount:
+    """The account a call is made through: of the run's `TokenBudget`, or a new one for an integer (or None, no
+    ceiling). An account passes through as it is."""
+    if isinstance(budget, BudgetAccount):
+        return budget
+    if isinstance(budget, TokenBudget):
+        return budget.account()
+    return TokenBudget(budget).account()
+
+
 def load_adapter(provider: str, config: dict, **k):
     """The `adapters/model_<provider>.py` adapter, with the part of the configuration that is its own."""
     if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
@@ -284,25 +386,26 @@ def _read(path: str) -> str:
     return Path(path).read_bytes().decode("utf-8")
 
 
-def judge_dossiers(dossier_lines, model: Model, validate, budget: int | None, system: str,
+def judge_dossiers(dossier_lines, model: Model, validate, budget, system: str,
                    read=_read, schema: dict | None = None) -> dict:
     """{judged: [{dimension, path, text, rounds}], summary, usage: [{dimension, model, the five tokens, calls}]}.
     `dossier_lines` is the text of `dossiers.txt` or the list of (dimension, path). `validate(text)` returns the list
-    of errors (empty when it passes). `schema`, the output's JSON Schema, goes with each call."""
+    of errors (empty when it passes). `schema`, the output's JSON Schema, goes with each call. `budget`: an integer of
+    tokens, None (no ceiling), the run's `TokenBudget` shared with other threads, or one piece's `BudgetAccount`. Each
+    call reserves its estimate first (`estimate_tokens`, with the model's `max_output`) and does not go when it does not
+    fit; a call that fails but was charged still counts."""
     if isinstance(dossier_lines, str):
         dossiers, malformed = read_dossiers(dossier_lines)
     else:
         dossiers, malformed = list(dossier_lines), 0
-    if budget is not None and (isinstance(budget, bool) or not isinstance(budget, int) or budget < 0):
-        raise ValueError("orcamento: um inteiro de tokens, de 0 em diante, ou nulo")
+    account = as_account(budget)
+    max_output = getattr(model, "max_output", None)
+    max_output = max_output if isinstance(max_output, int) and not isinstance(max_output, bool) else None
     judged, usage = [], {}
     # `no_end`: the dossier whose call the service charged for and is of no use (cut or refused; `NO_END_REASONS`), which
     # comes back the same on every load: the caller marks it so as not to pay again (phase 7 critique). `failures` are the others
     summary = {"dossiers": len(dossiers), "malformed": malformed, "judged": 0, "second_round": 0,
                "rejected": 0, "failures": 0, "no_end": 0, "over_budget": 0, "tokens": 0}
-
-    def exhausted() -> bool:
-        return budget is not None and summary["tokens"] >= budget
 
     def add_usage(dimension: str, r: dict) -> None:
         summary["tokens"] += _spend(r)
@@ -312,17 +415,33 @@ def judge_dossiers(dossier_lines, model: Model, validate, budget: int | None, sy
         for t in TOKENS:
             u[t] += r[t]
 
+    def call(round_prompt: str) -> dict | None:
+        """The call, inside the budget: the estimate is reserved before it goes and swapped for the real usage when it
+        comes back (also the usage of a failure the service charged). None when it does not fit: nothing is sent."""
+        estimate = estimate_tokens(system, round_prompt, schema, max_output)
+        if not account.reserve(estimate):
+            return None
+        charged = 0
+        try:
+            r = model.call(system, round_prompt, schema)
+            charged = _spend(r)
+            return r
+        except ModelFailed as e:
+            charged = _spend(e.usage) if e.usage is not None else 0
+            raise
+        finally:
+            account.settle(estimate, charged)
+
     for i, (dimension, path) in enumerate(dossiers):
-        if exhausted():
-            summary["over_budget"] = len(dossiers) - i
-            break
         prompt = read(path)
         text, rounds, errors = None, 0, []
         try:
-            while rounds < ROUNDS and not exhausted():
+            while rounds < ROUNDS:
                 round_prompt = prompt if not errors else (
                     prompt + "\n\n" + SECOND_ROUND_NOTE + "\n" + "\n".join(f"- {e}" for e in errors))
-                r = model.call(system, round_prompt, schema)
+                r = call(round_prompt)
+                if r is None:  # the budget has no room for this call: it does not go
+                    break
                 rounds += 1
                 add_usage(dimension, r)
                 try:
@@ -345,7 +464,7 @@ def judge_dossiers(dossier_lines, model: Model, validate, budget: int | None, sy
             summary["second_round"] += rounds > 1
         elif rounds == ROUNDS:
             summary["rejected"] += 1
-        else:  # the budget ran out between rounds: the dossier is left out, and the count goes on in the next loop
+        else:  # the budget had no room for the next call: this dossier and the ones after it are left out
             summary["over_budget"] += len(dossiers) - i
             break
     return {"judged": judged, "summary": summary,

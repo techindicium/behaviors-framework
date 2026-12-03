@@ -42,6 +42,12 @@ from paths import ROOT
 ENDPOINT = "https://exemplo.invalid/serving-endpoints/juiz/invocations"
 
 
+def one_token_estimate():
+    """Each call's estimate becomes one token plus the output cap, if any, so a budget counts the calls by their fixed
+    usage: these tests are about what the budget does when it has no room, not about the estimate."""
+    return mock.patch.object(model_mod, "CHARS_PER_TOKEN", 10 ** 12)
+
+
 def anthropic_answer(stop: str, text: str = "{\"esquema\": ") -> bytes:
     return json.dumps({"model": tj.MODEL, "stop_reason": stop, "content": [{"type": "text", "text": text}],
                        "usage": {"input_tokens": 1000, "output_tokens": 16000}}).encode("utf-8")
@@ -112,8 +118,9 @@ class JudgeDossiers(unittest.TestCase):
     def test_truncated_adds_the_usage_counts_against_the_budget_and_counts_as_no_end(self):
         usage = {"model": tj.MODEL, "input_tokens": 1000, "output_tokens": 16000}
         t = Transport(error=model_anthropic.ServiceError("truncated", usage, "truncated"))
-        r = model_mod.judge_dossiers([("a", "x"), ("b", "y")], model_mod.Model(t, tj.ENV_VAR), lambda _t: [],
-                                     1, "s", read=lambda _c: "pedido")
+        with one_token_estimate():  # the first call fits a budget of 1; its charged usage leaves no room
+            r = model_mod.judge_dossiers([("a", "x"), ("b", "y")], model_mod.Model(t, tj.ENV_VAR), lambda _t: [],
+                                         1, "s", read=lambda _c: "pedido")
         self.assertEqual(t.calls, 1)  # the second was left out: the budget was already spent
         self.assertEqual({k: r["summary"][k] for k in ("no_end", "failures", "over_budget", "tokens")},
                          {"no_end": 1, "failures": 0, "over_budget": 1, "tokens": 17000})
@@ -190,8 +197,10 @@ class JudgeInTheJob(Base):
         def http(url, headers, body):
             calls.append(1)
             return 200, anthropic_answer("refusal")
-        with mock.patch.object(model_anthropic, "_send_urllib", http):
-            r = self.run_five({"model": {**tj.API, "judge_token_budget": 1}})
+        # the estimate is the adapter's output cap plus one token: a budget of that fits the first call only
+        budget = model_anthropic.MAX_TOKENS + 1
+        with mock.patch.object(model_anthropic, "_send_urllib", http), one_token_estimate():
+            r = self.run_five({"model": {**tj.API, "judge_token_budget": budget}})
         self.assertEqual(len(calls), 1)
         self.assertEqual((r["judge"]["no_end"], r["judge"]["over_budget"]), (1, 4))
 
@@ -238,12 +247,13 @@ class JudgeInTheJob(Base):
         self.assertEqual(self.month_usage()["input_tokens"], 1000 * t.calls)
 
     def test_conversation_larger_than_the_budget_does_not_block_the_queue(self):
-        api = {**tj.API, "judge_token_budget": 1100}  # one call per load
+        api = {**tj.API, "judge_token_budget": 1100}  # one call per load (each costs 1100; the estimate is one token)
         moved = []
         for i in range(6):
             t = tj.Transport()
-            r = self.run_five({"model": api}, model=model_mod.Model(t, tj.ENV_VAR),
-                              loaded_at=f"2026-11-29T1{i}:00:00Z")
+            with one_token_estimate():
+                r = self.run_five({"model": api}, model=model_mod.Model(t, tj.ENV_VAR),
+                                  loaded_at=f"2026-11-29T1{i}:00:00Z")
             moved.append(r["judge"]["consolidated"] + r["judge"]["larger_than_budget"])
             self.assertLessEqual(t.calls, 1)
         self.assertEqual(moved[:5], [1] * 5, "each load judges or marks one new conversation; none comes back paid")
@@ -278,6 +288,7 @@ class DiscoveryInTheJob(DiscoveryBase):
 
     def model(self):
         transport = mock.Mock()
+        transport.max_tokens = 110  # with the one-token estimate, each call reserves 111, above its usage of 110
 
         def send(_c, _s, request, schema=None):
             for stage in d.STAGES:
@@ -301,10 +312,12 @@ class DiscoveryInTheJob(DiscoveryBase):
         self.assertEqual(self.total()["input_tokens"], 100 * len(self.sent))
 
     def test_budget_holds_for_the_load_and_the_run_continues_without_paying_again(self):
-        r = self.run_job(model=self.model(), config={"discovery_token_budget": 150})
+        with one_token_estimate():
+            r = self.run_job(model=self.model(), config={"discovery_token_budget": 250})
         self.assertTrue(r["discovery"]["step"].startswith("budget "), r["discovery"])
         first = list(self.sent)
-        self.assertLessEqual(110 * len(first), 150 + 110)
+        self.assertEqual(len(first), 2)  # 2 × 111 reserved fit in 250; a third does not
+        self.assertLessEqual(110 * len(first), 250)  # the budget is a ceiling
         self.assertEqual(self.total()["input_tokens"], 100 * len(first))
         self.sent.clear()
         r = self.run_job(model=self.model(), loaded_at="2026-11-30T10:00:00Z")
