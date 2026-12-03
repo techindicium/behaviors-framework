@@ -417,6 +417,32 @@ def _valid_cpf(nine: str) -> str:
     return "".join(map(str, d))
 
 
+class PlaceholderSecret(unittest.TestCase):
+    """Mask v10: the placeholder the person wrote in place of a secret is kept, so the judge sees the care, not a
+    pasted credential; a real value next to it is still masked. Made-up values only."""
+
+    def test_the_placeholder_is_kept_and_not_counted(self):
+        for text, placeholder in (("conn = connect(\"host=db.exemplo.invalid user=report_ro password=****\")", "****"),
+                                  ("postgresql://report_ro:****@db.exemplo.invalid:5432/sales", ":****"),
+                                  ("DB_PASSWORD=xxxxxx", "xxxxxx"), ("mysql -u app --password=<sua-senha>", "<sua-senha>"),
+                                  ("senha: ••••••", "••••••")):
+            with self.subTest(text=text):
+                m = mask.Mask()
+                out = m.text(text)
+                self.assertIn(placeholder, out)
+                self.assertNotIn("[credential]", out)
+                self.assertEqual(m.counts["credential"], 0)
+
+    def test_a_real_secret_is_still_masked(self):
+        for text in ("conn = connect(\"host=db.exemplo.invalid user=report_ro password=Fict1cia#2026\")",
+                     "postgresql://report_ro:Fict1cia2026@db.exemplo.invalid:5432/sales", "DB_PASSWORD=x7Kq9pZ2",
+                     "mysql -u app --password=Fict1cia#2026"):
+            with self.subTest(text=text):
+                m = mask.Mask()
+                self.assertIn("[credential]", m.text(text))
+                self.assertEqual(m.counts["credential"], 1)
+
+
 class Bilingual(unittest.TestCase):
     """Mask v8: the markers in English, the patterns ported from the Command Centre (lib/pii/detect.ts, Apache 2.0)
     and the introduction and sign-off forms in English and in Portuguese. Made-up values only."""
@@ -424,7 +450,7 @@ class Bilingual(unittest.TestCase):
     def test_the_markers_and_types_in_english(self):
         self.assertEqual(mask.TYPES, ("credential", "long_id", "email", "user", "user_path", "document",
                                       "long_number", "name"))
-        self.assertEqual(mask.VERSION, "9")
+        self.assertEqual(mask.VERSION, "10")
         m = mask.Mask()
         out = m.text("Falei com a Fernanda Rocha; senha: Fict1cia#2026; @carla.mendes; CPF 123.456.789-09; "
                      "conta 0012345678; commit 9dcd57c0a1b2c3d4e5f60718293a4b5c6d7e8f90; contato.ficticio@exemplo.invalid")

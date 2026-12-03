@@ -1,7 +1,9 @@
 """M26, front 1d: the `people-v1` answer key and the measurement of the people judges (1d scope, sections 6 and 9).
 Made-up data only.
 
-- the answer key: 60 cases, 6 per behavior (2 of each verdict, one edge case), 2 set apart for the holdout by the hash;
+- the answer key: 100 cases, 10 per behavior: 6 canonical (2 of each verdict, one edge case) and 4 in the forms a
+  literal reading misses (a paraphrased and an implicit `true`, an implicit `false`, a near-miss `na`), 2 set apart for
+  the holdout by the hash;
   what is stored is what the generator produces; the conversations are valid `conversation/2` and only leave masked;
 - the pre-filter recall on the answer key is 100% (D-P30): every dimension of a `true` or `false` case has a trigger;
 - the act of every `false` is the person's, and the expected clause exists in the behavior.
@@ -38,7 +40,7 @@ class AnswerKey(unittest.TestCase):
     def test_stored_is_what_is_generated(self):
         self.assertEqual(generate.main(["--check"]), 0)
 
-    def test_six_per_behavior_two_of_each_one_edge_two_in_holdout(self):
+    def test_ten_per_behavior_six_canonical_four_forms_one_edge_two_in_holdout(self):
         g = answer_key()
         self.assertEqual((g["name"], g["status"]), ("people-v1", "not_validated"))
         self.assertEqual(g["catalog_version"], catalog.catalog_version())
@@ -47,7 +49,13 @@ class AnswerKey(unittest.TestCase):
             by[c["behavior"]].append(c)
         self.assertEqual(set(by), set(COMPS))
         for name, cs in by.items():
-            self.assertEqual(collections.Counter(c["expected"] for c in cs), {"true": 2, "false": 2, "na": 2}, name)
+            canonical = [c for c in cs if c["form"] == "canonical"]
+            self.assertEqual(collections.Counter(c["expected"] for c in canonical), {"true": 2, "false": 2, "na": 2},
+                             name)
+            self.assertEqual(sorted((c["form"], c["expected"]) for c in cs if c["form"] != "canonical"),
+                             [("implicit_en", "true"), ("implicit_false", "false"), ("near_miss_na", "na"),
+                              ("paraphrase_pt", "true")], name)
+            self.assertFalse(any(c["holdout"] for c in cs if c["form"] != "canonical"), name)
             self.assertEqual(sum(c["edge"] for c in cs), 1, name)
             self.assertEqual(sum(c["holdout"] for c in cs), 2, name)
             self.assertTrue(all(c["dimension"] == COMPS[name]["dimension"] for c in cs))
@@ -497,7 +505,7 @@ class Run(unittest.TestCase):
         (self.tmp / "sal-rodada.txt").write_bytes(b"cd" * 32)
         code, screen = self.cli("answer-key", "--conversations", str(conversations), "--run-salt",
                                 str(self.tmp / "sal-rodada.txt"), "--map-file", str(name_map))
-        self.assertEqual((code, screen), (0, ["cases: 60"]))
+        self.assertEqual((code, screen), (0, ["cases: 100"]))
         return conversations, name_map
 
     def test_judge_never_sees_the_case_id(self):
@@ -545,10 +553,10 @@ class Run(unittest.TestCase):
         code, screen = self.cli("measure", "--score", "--output", str(r4), "--output", str(r1),
                                 "--usage", str(usage), "--map-file", str(name_map), "--result", str(res))
         self.assertEqual(code, 0)
-        self.assertEqual(screen[0], "cases: 60 (holdout: 20); runs: 1; mark: 1 rodada")
-        self.assertTrue(any(l.startswith("person-points-out-the-error|people-1: 6/6 (holdout 2/2; wrong false 0,")
+        self.assertEqual(screen[0], "cases: 100 (holdout: 20); runs: 1; mark: 1 rodada")
+        self.assertTrue(any(l.startswith("person-points-out-the-error|people-1: 10/10 (holdout 2/2; wrong false 0,")
                             and l.endswith("provisionally measured (1 rodada, answer key not validated)") for l in screen))
-        self.assertEqual(jp._read_json(res)["cases_run"]["person-points-out-the-error|people-4"], 6)
+        self.assertEqual(jp._read_json(res)["cases_run"]["person-points-out-the-error|people-4"], 10)
         _, left_out = self.cli("measure", "--score", "--output", str(r4), "--output", str(r1), "--map-file",
                                str(name_map), "--left-out-for-cost", "points-out-the-error-f2,checks-before-using-t2")
         self.assertEqual(left_out[1], "left out of the run for cost: checks-before-using-t2, points-out-the-error-f2")

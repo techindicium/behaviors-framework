@@ -116,7 +116,7 @@ SOURCE_MANUAL = "manual"
 SOURCE_JUDGE = "judge"  # phase 4: what the sessionless judge judged in this load, incremental like the manual one
 COLLECTION_PREFIX = "collection:"
 STAGE_DISCOVERY = "discovery"  # the cost stage of discovery's model usage (`people_tables.COST_STAGES`)
-JUDGE_VERSION = "people-2.0"  # that of the 1d engine (`people_judge.JUDGE_VERSION`)
+JUDGE_VERSION = "people-2.1"  # that of the 1d engine (`people_judge.JUDGE_VERSION`)
 CLOSED_AFTER = dt.timedelta(hours=24)
 DEFAULTS = {"cap_per_person": 20, "conversation_budget": None, "window_days": 30,
            # D117: `texts_days`, the retention of the evidence and the rationale in `person_behavior_observation`, by

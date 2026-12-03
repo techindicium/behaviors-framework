@@ -18,7 +18,7 @@ The superset of `conversation/1` (the conduct judge's contract, in `meter/FORMAT
 | `person_id` | the pseudonym, with 64 hexadecimal characters (`contract.person_id`), or null when the caller does not compute a pseudonym |
 | `consent_ref` | optional and ignored: the module has no consent acceptance. A caller may send its own; when it comes, only the format is checked (`R<n>-YYYY-MM-DD`, `T<n>-YYYY-MM-DD` or `sintetico`), and nothing goes to the tables |
 | `source` | `{type, adapter, adapter_version}`. The `type` is `telemetry`, `ready_conversation`, `ready_verdicts` or `synthetic`. The tool name only appears in `adapter` |
-| `mask` | `{version, applied, types, counts}`. `applied: false` until it goes through `mask.py`. `counts` only has numbers per type (`credential`, `long_id`, `email`, `user`, `user_path`, `document`, `long_number`, `name`; version `8`, with the markers `[person-N]`, `[credential]`, `[long-id]`, `[email]`, `[user]`, `[document]`, `[number]`; the mask reads conversations in English and in Portuguese) |
+| `mask` | `{version, applied, types, counts}`. `applied: false` until it goes through `mask.py`. `counts` only has numbers per type (`credential`, `long_id`, `email`, `user`, `user_path`, `document`, `long_number`, `name`; version `10`, with the markers `[person-N]`, `[credential]`, `[long-id]`, `[email]`, `[user]`, `[document]`, `[number]`; the mask reads conversations in English and in Portuguese, and keeps a placeholder the person wrote in place of a secret, such as `****`) |
 | `language` | `pt`, `en` or `other`, detected by code in the person's messages (`contract.detect_language`). A header that arrives without it (null or missing) gets it the same way before the judge reads the conversation (`contract.with_language`) |
 | `subagents`, `missing`, `gaps`, `warnings` | the same as in `conversation/1` |
 
@@ -104,7 +104,7 @@ JSON Lines, one line per item, with two types. It comes out of `run.py export` (
 | `judged_at` | UTC date and time, `YYYY-MM-DDTHH:MM:SSZ` |
 | `day` | `YYYY-MM-DD`, the day of the conversation (the windows of the portrait and of the company aggregates come from here) |
 | `catalog_version` | 12 hexadecimal characters (`catalog.catalog_version`) |
-| `judge_version` | `<prefix>-<version>`, with the prefix from `contract.JUDGE_VERSION_PREFIXES` (`synthetic`, `people`) and the numeric version (`people-2.0`). 1d sets the engine's |
+| `judge_version` | `<prefix>-<version>`, with the prefix from `contract.JUDGE_VERSION_PREFIXES` (`synthetic`, `people`) and the numeric version (`people-2.1`). 1d sets the engine's |
 | `judges` | `1` or `4` |
 | `status` | `judged`, `unreliable`, `error` |
 | `source_level` | `N0` to `N3` (optional) |

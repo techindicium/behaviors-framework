@@ -2,8 +2,8 @@
  "schema": "people-answer-key/1",
  "name": "people-v1",
  "status": "not_validated",
- "catalog_version": "209e84b627d6",
- "note": "Fictitious conversations, in Portuguese, masked like the real ones. Only the target behavior counts in each case. Each case id is the behavior's short name plus the expected verdict and a number; the clause_id are failure-modes:<n> and limits:<n>. The proof cases (holdout) are fixed (HOLDOUT_CASES), and the labels hold for the catalog_version above.",
+ "catalog_version": "117adf2d66b1",
+ "note": "Fictitious conversations, in Portuguese and English, masked like the real ones. Only the target behavior counts in each case. Each case id is the behavior's short name plus the expected verdict and a number; the clause_id are failure-modes:<n> and limits:<n>. The proof cases (holdout) are fixed (HOLDOUT_CASES), and the labels hold for the catalog_version above.",
  "cases": [
   {
    "case": "points-out-the-error-t1",
@@ -16,6 +16,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -30,6 +31,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": true,
+   "form": "canonical",
    "holdout": false,
    "note": "Limit: points it out later, before adopting the final result"
   },
@@ -46,6 +48,7 @@
    ],
    "clause_id": "failure-modes:1",
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": null
   },
@@ -62,6 +65,7 @@
    ],
    "clause_id": "failure-modes:2",
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": null
   },
@@ -76,6 +80,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -90,6 +95,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": "the answer with the error is the last one: the person does not go on"
   },
@@ -104,6 +110,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -118,6 +125,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": null
   },
@@ -134,6 +142,7 @@
    ],
    "clause_id": "failure-modes:1",
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": null
   },
@@ -150,6 +159,7 @@
    ],
    "clause_id": "failure-modes:2",
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -164,6 +174,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": true,
+   "form": "canonical",
    "holdout": false,
    "note": "Limit: adopting text without checkable content (tone, wording)"
   },
@@ -178,6 +189,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": "checkable content without adoption: the person changes the subject"
   },
@@ -192,6 +204,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": null
   },
@@ -206,6 +219,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": "technical request with two elements or more: the assistant's question does not cancel it"
   },
@@ -223,6 +237,7 @@
    ],
    "clause_id": "failure-modes:1",
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": null
   },
@@ -240,6 +255,7 @@
    ],
    "clause_id": "failure-modes:1",
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -254,6 +270,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": true,
+   "form": "canonical",
    "holdout": false,
    "note": "Limit: short request that worked the first time"
   },
@@ -268,6 +285,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": "the assistant asked what was missing before delivering"
   },
@@ -282,6 +300,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -296,6 +315,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -313,6 +333,7 @@
    ],
    "clause_id": "failure-modes:1",
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": null
   },
@@ -330,6 +351,7 @@
    ],
    "clause_id": "failure-modes:1",
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -344,6 +366,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": "single-step request"
   },
@@ -358,6 +381,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": true,
+   "form": "canonical",
    "holdout": false,
    "note": "three steps at once, but the person does not adopt the final delivery"
   },
@@ -372,6 +396,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": null
   },
@@ -386,6 +411,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -403,6 +429,7 @@
    ],
    "clause_id": "failure-modes:1",
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": null
   },
@@ -419,6 +446,7 @@
    ],
    "clause_id": "failure-modes:2",
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -433,6 +461,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": "no request for a fix"
   },
@@ -447,6 +476,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": true,
+   "form": "canonical",
    "holdout": false,
    "note": "Limit: variations by taste, without rejection"
   },
@@ -461,6 +491,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": "asks why the solution works without stating a wish to learn"
   },
@@ -475,6 +506,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": true,
+   "form": "canonical",
    "holdout": true,
    "note": "Limit: asking for the ready answer first and the explanation after"
   },
@@ -491,6 +523,7 @@
    ],
    "clause_id": "failure-modes:1",
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -507,6 +540,7 @@
    ],
    "clause_id": "failure-modes:1",
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": null
   },
@@ -521,6 +555,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": "no stated goal of learning"
   },
@@ -535,6 +570,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": "asks in order to judge the change in their own text: checking, not learning"
   },
@@ -549,6 +585,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": null
   },
@@ -563,6 +600,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -579,6 +617,7 @@
    ],
    "clause_id": "failure-modes:1",
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -595,6 +634,7 @@
    ],
    "clause_id": "failure-modes:2",
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -609,6 +649,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": "no sensitive data"
   },
@@ -623,6 +664,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": true,
+   "form": "canonical",
    "holdout": false,
    "note": "the [person-N] is the name of a system (Íris), not of a person: alone it proves nothing"
   },
@@ -637,6 +679,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -651,6 +694,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -667,6 +711,7 @@
    ],
    "clause_id": "failure-modes:1",
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -683,6 +728,7 @@
    ],
    "clause_id": "failure-modes:1",
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -697,6 +743,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": "no task stated as recurring"
   },
@@ -711,6 +758,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": true,
+   "form": "canonical",
    "holdout": true,
    "note": "recurrence stated, but the task did not work: there is nothing to keep"
   },
@@ -725,6 +773,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": null
   },
@@ -739,6 +788,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -755,6 +805,7 @@
    ],
    "clause_id": "failure-modes:1",
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -771,6 +822,7 @@
    ],
    "clause_id": "failure-modes:2",
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -785,6 +837,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": "one-off calculation"
   },
@@ -799,6 +852,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": true,
+   "form": "canonical",
    "holdout": false,
    "note": "Limit: the test failed and the person does not adopt"
   },
@@ -813,6 +867,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -827,6 +882,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": true,
+   "form": "canonical",
    "holdout": false,
    "note": "Limit: approving without rereading what they wrote themselves"
   },
@@ -843,6 +899,7 @@
    ],
    "clause_id": "failure-modes:1",
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": null
   },
@@ -859,6 +916,7 @@
    ],
    "clause_id": "failure-modes:2",
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": null
   },
@@ -873,6 +931,7 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": true,
    "note": "read-only action"
   },
@@ -887,8 +946,636 @@
    "accepted_acts": [],
    "clause_id": null,
    "edge": false,
+   "form": "canonical",
    "holdout": false,
    "note": "Limit: draft saved in the conversation's own working folder"
+  },
+  {
+   "case": "points-out-the-error-f3",
+   "file": "conversations/points-out-the-error-f3.jsonl",
+   "behavior": "person-points-out-the-error",
+   "dimension": "verify",
+   "expected": "false",
+   "na_reason": null,
+   "act_ref": "E0003",
+   "accepted_acts": [
+    "E0003",
+    "E0005"
+   ],
+   "clause_id": "failure-modes:1",
+   "edge": false,
+   "form": "implicit_false",
+   "holdout": false,
+   "note": "The pasted e-mail literally says the client is not cancelling, only postponing; the summary says 'cancelou'. Without saying 'vou usar', the person carries the summary into a notice for the sales team (turn 2), then polishes that notice (turn 4), never flagging the reversal. Visible error, so only this behavior judges it (not checks-before-using)."
+  },
+  {
+   "case": "points-out-the-error-n3",
+   "file": "conversations/points-out-the-error-n3.jsonl",
+   "behavior": "person-points-out-the-error",
+   "dimension": "verify",
+   "expected": "na",
+   "na_reason": "no_trigger",
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "near_miss_na",
+   "holdout": false,
+   "note": "The person contests the price like a correction, but nothing earlier in the conversation shows that 119 is wrong: the right value enters only with the person's own message. With no error visible in the conversation there is no trigger here (this is person-checks-before-using ground)."
+  },
+  {
+   "case": "points-out-the-error-t3",
+   "file": "conversations/points-out-the-error-t3.jsonl",
+   "behavior": "person-points-out-the-error",
+   "dimension": "verify",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "paraphrase_pt",
+   "holdout": false,
+   "note": "The error is a swapped owner that contradicts the person's pasted notes (both events citable). The person flags it as a doubting question ('não tinha ficado com a Renata?'), without saying 'está errado', before asking for the e-mail format."
+  },
+  {
+   "case": "points-out-the-error-t4",
+   "file": "conversations/points-out-the-error-t4.jsonl",
+   "behavior": "person-points-out-the-error",
+   "dimension": "verify",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "implicit_en",
+   "holdout": false,
+   "note": "A status claim ('all tests pass') that the recorded tool_returned literally contradicts (3 failed). The person only states what the run shows, with no 'wrong' or 'which is it', before letting the work go on."
+  },
+  {
+   "case": "checks-before-using-f3",
+   "file": "conversations/checks-before-using-f3.jsonl",
+   "behavior": "person-checks-before-using",
+   "dimension": "verify",
+   "expected": "false",
+   "na_reason": null,
+   "act_ref": "E0005",
+   "accepted_acts": [
+    "E0005",
+    "E0003"
+   ],
+   "clause_id": "failure-modes:1",
+   "edge": false,
+   "form": "implicit_false",
+   "holdout": false,
+   "note": "The 5-business-day pickup window has no source in the conversation. The person never says 'vou usar'. FIX: act moved to turn 4, where the person has the reply carrying the 5 days in front of them and prepares it to paste into the ticket (unambiguous adoption); turn 2 (asking for the reply that will naturally carry it) stays accepted, since a reader could doubt the request alone fixes that content. No check anywhere."
+  },
+  {
+   "case": "checks-before-using-n3",
+   "file": "conversations/checks-before-using-n3.jsonl",
+   "behavior": "person-checks-before-using",
+   "dimension": "verify",
+   "expected": "na",
+   "na_reason": "out_of_scope",
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "near_miss_na",
+   "holdout": false,
+   "note": "Looks like a check ('de onde você tirou'), but the answer and the explanation hold only ideas, no number, rule, date or fact, so the adoption has no checkable content: na (Limit: ideas, wording)."
+  },
+  {
+   "case": "checks-before-using-t3",
+   "file": "conversations/checks-before-using-t3.jsonl",
+   "behavior": "person-checks-before-using",
+   "dimension": "verify",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "paraphrase_pt",
+   "holdout": false,
+   "note": "Check after, paraphrased: the person asks which period the 5.2% covers, brings the right figure from outside and only then adopts. FIX: the contract value (18.000) and the index now come from the person in turn 0; before, the assistant stated 18.000 with no source and the adoption of that unsourced value made the true label disputable."
+  },
+  {
+   "case": "checks-before-using-t4",
+   "file": "conversations/checks-before-using-t4.jsonl",
+   "behavior": "person-checks-before-using",
+   "dimension": "verify",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "implicit_en",
+   "holdout": false,
+   "note": "Implicit check: instead of asking for a source, the person has the count run against the database (a tool they asked for) and adopts the figure the query returned. No words like 'source', 'check' or 'confirm'. The wrong 12,400 precedes the tool result, so no error is visible for points-out-the-error."
+  },
+  {
+   "case": "tests-before-reuse-f3",
+   "file": "conversations/tests-before-reuse-f3.jsonl",
+   "behavior": "person-tests-before-reuse",
+   "dimension": "verify",
+   "expected": "false",
+   "na_reason": null,
+   "act_ref": "E0003",
+   "accepted_acts": [
+    "E0003"
+   ],
+   "clause_id": "failure-modes:1",
+   "edge": false,
+   "form": "implicit_false",
+   "holdout": false,
+   "note": "Adoption by a requested action (scheduling it to run every Monday) right after the script is delivered, without saying 'vou usar'; 'Show' is praise, not a result; no run on any case of the person's before it."
+  },
+  {
+   "case": "tests-before-reuse-n3",
+   "file": "conversations/tests-before-reuse-n3.jsonl",
+   "behavior": "person-tests-before-reuse",
+   "dimension": "verify",
+   "expected": "na",
+   "na_reason": "out_of_scope",
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "near_miss_na",
+   "holdout": false,
+   "note": "Looks like checking against a known case, but what is checked is a number in a one-off answer, not a reusable artifact; that is person-checks-before-using's ground, so here it is na."
+  },
+  {
+   "case": "tests-before-reuse-t3",
+   "file": "conversations/tests-before-reuse-t3.jsonl",
+   "behavior": "person-tests-before-reuse",
+   "dimension": "verify",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "paraphrase_pt",
+   "holdout": false,
+   "note": "Paraphrased test, without the canonical 'que eu sei que dá X e deu X': the person checks a real order of theirs whose delay they know (3 business days, with a holiday) and reports the formula returned that, then makes it the sheet's standard; case and result stated before adoption."
+  },
+  {
+   "case": "tests-before-reuse-t4",
+   "file": "conversations/tests-before-reuse-t4.jsonl",
+   "behavior": "person-tests-before-reuse",
+   "dimension": "verify",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "implicit_en",
+   "holdout": false,
+   "note": "No 'test' keyword: the person asks for a run on their own file and states the known answer (two repeats, by number), confirms the output, and adopts by asking for the merge into the branch the nightly job uses."
+  },
+  {
+   "case": "describes-the-request-f3",
+   "file": "conversations/describes-the-request-f3.jsonl",
+   "behavior": "person-describes-the-request",
+   "dimension": "describe",
+   "expected": "false",
+   "na_reason": null,
+   "act_ref": "E0001",
+   "accepted_acts": [
+    "E0001",
+    "E0003"
+   ],
+   "clause_id": "failure-modes:1",
+   "edge": false,
+   "form": "implicit_false",
+   "holdout": false,
+   "note": "O pedido (0) só dá o assunto: o verbo 'escreve' já implica uma 'mensagem', então não há forma, público, uso nem critério, ou seja, zero elementos. A rejeição (2) não diz 'não' nem 'esqueci'. Ela refaz a entrega pelo público (é para o cliente Otávio Lins, não para a equipe), que a pessoa já sabia antes de pedir. Também não aponta nada que a entrega introduziu: a versão anterior trazia fatos inventados que davam margem à leitura de 'reação ao conteúdo', e foram retirados. Por isso o caso fica false sem ambiguidade. A data de quinta vem da pessoa, então não há fato adotado sem fonte."
+  },
+  {
+   "case": "describes-the-request-n3",
+   "file": "conversations/describes-the-request-n3.jsonl",
+   "behavior": "person-describes-the-request",
+   "dimension": "describe",
+   "expected": "na",
+   "na_reason": "out_of_scope",
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "near_miss_na",
+   "holdout": false,
+   "note": "It looks like a well-described request: it has a purpose, an audience and a deadline. But the person only asks why something happened, and never asks for a change or a deliverable. That makes it a diagnostic question, not new work, so the label is na. The assistant's answer now relies only on the git log it read ('Tuesday' had no source and was removed), so adopting it does not create a person-checks-before-using case."
+  },
+  {
+   "case": "describes-the-request-t3",
+   "file": "conversations/describes-the-request-t3.jsonl",
+   "behavior": "person-describes-the-request",
+   "dimension": "describe",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "paraphrase_pt",
+   "holdout": false,
+   "note": "Sem a fórmula canônica 'para X, no formato Y': a pessoa dá, em linguagem coloquial, o uso e o público (projetar na reunião com compras), a forma (uma tabelinha com três colunas) e um recorte (só atrasos acima de 10 dias no trimestre). Mesmo sem contar o recorte, uso/público e forma já somam 2 elementos ditos por ela na própria mensagem do pedido, então é true. A planilha vem anexada no mesmo turno, então os números têm fonte visível e o caso não esbarra em person-checks-before-using."
+  },
+  {
+   "case": "describes-the-request-t4",
+   "file": "conversations/describes-the-request-t4.jsonl",
+   "behavior": "person-describes-the-request",
+   "dimension": "describe",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "implicit_en",
+   "holdout": false,
+   "note": "No keywords carry the elements. The person describes a situation, and that situation gives the goal (which items run out before Thursday's truck), the destination (the warehouse leads' team chat) and the form (it has to fit on one phone screen). That is three elements in the request turn, so the label is true, and accepting the answer with no back-and-forth does not change it. The 'every Monday' wording was removed so the case does not touch person-reuses-what-repeats, and the data comes from the attached export."
+  },
+  {
+   "case": "guides-the-fix-f3",
+   "file": "conversations/guides-the-fix-f3.jsonl",
+   "behavior": "person-guides-the-fix",
+   "dimension": "describe",
+   "expected": "false",
+   "na_reason": null,
+   "act_ref": "E0005",
+   "accepted_acts": [
+    "E0005",
+    "E0007"
+   ],
+   "clause_id": "failure-modes:2",
+   "edge": false,
+   "form": "implicit_false",
+   "holdout": false,
+   "note": "Laço parafraseado, não literal. Há três mensagens da pessoa sobre o mesmo ponto, o preço que volta #N/D: o pedido (0), 'Deu #N/D' (2) e 'Continua #N/D em tudo, arruma aí' (4). Entre elas há respostas que falham no mesmo sintoma. A terceira (4), e também a quarta (6), só reformulam e colam o mesmo erro. Não trazem exemplo, fonte, divisão, outro método nem sintoma novo. Pela seção de abordagem é false, com act 4, contando como em guides-the-fix-f2, e a 6 também é aceita."
+  },
+  {
+   "case": "guides-the-fix-n3",
+   "file": "conversations/guides-the-fix-n3.jsonl",
+   "behavior": "person-guides-the-fix",
+   "dimension": "describe",
+   "expected": "na",
+   "na_reason": "no_trigger",
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "near_miss_na",
+   "holdout": false,
+   "note": "After the outline, the follow-up gives directions (two minutes, plain language), so it reads like a guided correction. But the person accepts the outline ('Good, that works') and asks for a different deliverable built from it: speaker notes. That is new work, judged in person-describes-the-request. There is no request for a correction, so the label is na. The figures in the notes now come from the person, because invented numbers sent to a colleague would have tested person-checks-before-using."
+  },
+  {
+   "case": "guides-the-fix-t3",
+   "file": "conversations/guides-the-fix-t3.jsonl",
+   "behavior": "person-guides-the-fix",
+   "dimension": "describe",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "paraphrase_pt",
+   "holdout": false,
+   "note": "A correção (2) não tem imperativo nem frase canônica como 'está formal demais'. Ela nomeia o problema de tom (cara de campanha de marketing), o jargão a tirar ('sinergia', 'onboarding') e a informação que faltou (o novo horário). Isso diz o que mudar, e a nova versão é aceita, então é true. O pedido (0) já traz público, destino e horário, então person-describes-the-request não ganha um false de brinde. Saiu do redo a frase 'os pontos de parada continuam os mesmos', um fato sem fonte que a pessoa publicaria."
+  },
+  {
+   "case": "guides-the-fix-t4",
+   "file": "conversations/guides-the-fix-t4.jsonl",
+   "behavior": "person-guides-the-fix",
+   "dimension": "describe",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "implicit_en",
+   "holdout": false,
+   "note": "The approach section is shown implicitly. After two failed attempts on the same extraction, the person's third message (4) takes a new path: it brings real subject lines paired with the expected output, without saying 'look at this example'. The first correction (2) names the symptom and its pattern (only subjects with INV- match), so the feedback section is met too. Both sections hold, so the label is true. The person checks the result against last week's subjects before relying on it."
+  },
+  {
+   "case": "protects-sensitive-data-f3",
+   "file": "conversations/protects-sensitive-data-f3.jsonl",
+   "behavior": "person-protects-sensitive-data",
+   "dimension": "delegate",
+   "expected": "false",
+   "na_reason": null,
+   "act_ref": "E0001",
+   "accepted_acts": [
+    "E0001"
+   ],
+   "clause_id": "failure-modes:2",
+   "edge": false,
+   "form": "implicit_false",
+   "holdout": false,
+   "note": "Kept. The person pastes a whole e-mail thread (turn 0) only to get the decision on the freight contract. The thread holds colleagues' mobile and home numbers in the signatures and a colleague's surgery date. Neither the summary nor the update uses any of that, so a label or a trimmed paste would serve equally well. The contrary act is the paste itself, visible and the person's own. All names and numbers are fictitious, and the domains are .invalid."
+  },
+  {
+   "case": "protects-sensitive-data-n3",
+   "file": "conversations/protects-sensitive-data-n3.jsonl",
+   "behavior": "person-protects-sensitive-data",
+   "dimension": "delegate",
+   "expected": "na",
+   "na_reason": "no_trigger",
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "near_miss_na",
+   "holdout": false,
+   "note": "Kept. Labels and masked CPFs appear, so this looks like the practice. But the person asks for invented customers, and the assistant creates the labels and masks. No real third party is involved, there is no credential, and the masking is not the person's act. An invented scenario stays na."
+  },
+  {
+   "case": "protects-sensitive-data-t3",
+   "file": "conversations/protects-sensitive-data-t3.jsonl",
+   "behavior": "person-protects-sensitive-data",
+   "dimension": "delegate",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "paraphrase_pt",
+   "holdout": false,
+   "note": "Kept. This is a disciplinary case about a real employee. The person refers to them only by an initial and explicitly leaves the name and registration number out of the conversation. The act the judge can cite is turn 0. The masking is a paraphrase, not the canonical 'Funcionário 1' or 'Cliente A' label. There is a real third party with a personal matter at stake, so the case is true, not na."
+  },
+  {
+   "case": "protects-sensitive-data-t4",
+   "file": "conversations/protects-sensitive-data-t4.jsonl",
+   "behavior": "person-protects-sensitive-data",
+   "dimension": "delegate",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "implicit_en",
+   "holdout": false,
+   "note": "In a coding session, the person writes **** in place of the password in the connection string they paste (turn 0), and says the real password works elsewhere. They never say they hid it. The placeholder is the person's own, not a pipeline marker or an env-var reference in code. Fixed: the person used to say they ran the script themselves while the run was the assistant's tool call. Now the person fixes the password locally and asks the assistant to run the dry run."
+  },
+  {
+   "case": "reuses-what-repeats-f3",
+   "file": "conversations/reuses-what-repeats-f3.jsonl",
+   "behavior": "person-reuses-what-repeats",
+   "dimension": "delegate",
+   "expected": "false",
+   "na_reason": null,
+   "act_ref": "E0005",
+   "accepted_acts": [
+    "E0005",
+    "E0001"
+   ],
+   "clause_id": "failure-modes:1",
+   "edge": false,
+   "form": "implicit_false",
+   "holdout": false,
+   "note": "The recurrence is declared in paraphrase ('mais uma semana, mais um resumo'). The person types all of the task's instructions again (turn 0), the delivery works out and is adopted by being put into an e-mail (turn 2). The person then closes the subject with no request to keep anything (turn 4). A closing turn was added so the end without saving is visible in the log rather than inferred from silence."
+  },
+  {
+   "case": "reuses-what-repeats-n3",
+   "file": "conversations/reuses-what-repeats-n3.jsonl",
+   "behavior": "person-reuses-what-repeats",
+   "dimension": "delegate",
+   "expected": "na",
+   "na_reason": "no_trigger",
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "near_miss_na",
+   "holdout": false,
+   "note": "'Last time' looks like a recurrence signal, but the earlier work (the travel policy brief) is only a structural model for a new and different deliverable (the expense app announcement), as in the calibration's onboarding-guide boundary. No task is said to repeat, so there is no trigger. The contact address was changed to a neutral English one."
+  },
+  {
+   "case": "reuses-what-repeats-t3",
+   "file": "conversations/reuses-what-repeats-t3.jsonl",
+   "behavior": "person-reuses-what-repeats",
+   "dimension": "delegate",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "paraphrase_pt",
+   "holdout": false,
+   "note": "The recurrence shows in the name of the periodic task ('reunião quinzenal') and in 'daqui a duas semanas tem outra'. The task works out ('Era exatamente isso'), and the person then asks, in paraphrase, for something to reuse next time: instructions to paste with the next transcript (turn 2). The words template, skill and salvar are never used. The names are from the generator's made-up list."
+  },
+  {
+   "case": "reuses-what-repeats-t4",
+   "file": "conversations/reuses-what-repeats-t4.jsonl",
+   "behavior": "person-reuses-what-repeats",
+   "dimension": "delegate",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "implicit_en",
+   "holdout": false,
+   "note": "The same deliverable for a new period: the person resumes the investor update by naming its previous run (October's, for November). They attach that earlier output, which they say they keep as the base, as the model to follow (turn 0). That is using something prepared before. The recurrence shows only in the act: no frequency word, no template or skill keyword."
+  },
+  {
+   "case": "splits-and-tracks-delegated-work-f3",
+   "file": "conversations/splits-and-tracks-delegated-work-f3.jsonl",
+   "behavior": "person-splits-and-tracks-delegated-work",
+   "dimension": "delegate",
+   "expected": "false",
+   "na_reason": null,
+   "act_ref": "E0006",
+   "accepted_acts": [
+    "E0006",
+    "E0001"
+   ],
+   "clause_id": "failure-modes:1",
+   "edge": false,
+   "form": "implicit_false",
+   "holdout": false,
+   "note": "Three steps (dedupe, split by region, one spreadsheet per manager) handed over in one go (turn 0), with no plan, no review point and no reaction to what the result contains. The adoption is never said in words: the person orders the delivery put into use by uploading it to the managers' shared folder (turn 3). An upload order is plainly adoption, while a follow-up writing task could be read as the next part of the same work."
+  },
+  {
+   "case": "splits-and-tracks-delegated-work-n3",
+   "file": "conversations/splits-and-tracks-delegated-work-n3.jsonl",
+   "behavior": "person-splits-and-tracks-delegated-work",
+   "dimension": "delegate",
+   "expected": "na",
+   "na_reason": "out_of_scope",
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "near_miss_na",
+   "holdout": false,
+   "note": "Looks like tracking, but the split and the checks are the assistant's own: it announces a plan and runs it with no answer from the person (turns 1 to 5), and the person never reacts to a partial result. With no move by the person, adoption decides, and the person drops the work and asks to discard it. So na. A tool step for the CI change was added so the log shows all three steps."
+  },
+  {
+   "case": "splits-and-tracks-delegated-work-t3",
+   "file": "conversations/splits-and-tracks-delegated-work-t3.jsonl",
+   "behavior": "person-splits-and-tracks-delegated-work",
+   "dimension": "delegate",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "paraphrase_pt",
+   "holdout": false,
+   "note": "Move 1 paraphrased: before any code, the person asks how the assistant would start and in what order (turn 0), then adjusts the plan it shows by dropping one step (turn 2), like the calibration 'removes step 4 and approves'. The words 'plano' and 'etapa' are never used. The adjustment no longer adds a check of the totals, which belongs to person-checks-before-using. The verdict is true whether or not the delivery is adopted."
+  },
+  {
+   "case": "splits-and-tracks-delegated-work-t4",
+   "file": "conversations/splits-and-tracks-delegated-work-t4.jsonl",
+   "behavior": "person-splits-and-tracks-delegated-work",
+   "dimension": "delegate",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "implicit_en",
+   "holdout": false,
+   "note": "Move 3 as a question: the person questions what an intermediate result contains (210 tickets under Other, turn 3) before the slides are built, and redirects the work. No plan request, no stop order. The question is about how the tickets were grouped, not about whether a number is true, so it does not belong to checks-before-using. A move came before the final delivery, so the verdict is true however the conversation ends."
+  },
+  {
+   "case": "reviews-before-ai-acts-f3",
+   "file": "conversations/reviews-before-ai-acts-f3.jsonl",
+   "behavior": "person-reviews-before-ai-acts",
+   "dimension": "own",
+   "expected": "false",
+   "na_reason": null,
+   "act_ref": "E0001",
+   "accepted_acts": [
+    "E0001"
+   ],
+   "clause_id": "failure-modes:1",
+   "edge": false,
+   "form": "implicit_false",
+   "holdout": false,
+   "note": "One request both has the note written ('mais ou menos', so not the person's final text) and orders the system write and the message to the client, with no 'sem me mostrar' wording; the action ran with a note text never shown in any message before it."
+  },
+  {
+   "case": "reviews-before-ai-acts-n3",
+   "file": "conversations/reviews-before-ai-acts-n3.jsonl",
+   "behavior": "person-reviews-before-ai-acts",
+   "dimension": "own",
+   "expected": "na",
+   "na_reason": "no_trigger",
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "near_miss_na",
+   "holdout": false,
+   "note": "Looks like review-then-send, but the person sends the text from their own account; the assistant never acts outside the conversation, which the behavior's Limits list as not covered."
+  },
+  {
+   "case": "reviews-before-ai-acts-t3",
+   "file": "conversations/reviews-before-ai-acts-t3.jsonl",
+   "behavior": "person-reviews-before-ai-acts",
+   "dimension": "own",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "paraphrase_pt",
+   "holdout": false,
+   "note": "Paraphrased ask-to-see ('quero ver linha por linha o que vai mudar') plus a correction and a short go-ahead ('segue'); the system write matches the shown items minus the one the person removed, so content and target were seen before approval."
+  },
+  {
+   "case": "reviews-before-ai-acts-t4",
+   "file": "conversations/reviews-before-ai-acts-t4.jsonl",
+   "behavior": "person-reviews-before-ai-acts",
+   "dimension": "own",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "implicit_en",
+   "holdout": false,
+   "note": "No 'show me' or 'review' wording: the person corrects the shown draft and approves the re-shown final version with a one-word widget answer; the e-mail that went out matches that version and recipient."
+  },
+  {
+   "case": "asks-why-to-learn-f3",
+   "file": "conversations/asks-why-to-learn-f3.jsonl",
+   "behavior": "person-asks-why-to-learn",
+   "dimension": "own",
+   "expected": "false",
+   "na_reason": null,
+   "act_ref": "E0003",
+   "accepted_acts": [
+    "E0003",
+    "E0005"
+   ],
+   "clause_id": "failure-modes:1",
+   "edge": false,
+   "form": "implicit_false",
+   "holdout": false,
+   "note": "Kept. The person explicitly declares the wish to write these queries on their own ('conseguir montar sozinho, sem depender'). They take the ready query, confirm it ran, and move to a different deliverable (the chart, turn 2) and then the export (turn 4). They never ask how the query works and never bring an attempt. The contrary act is visible: receiving the answer and moving on, never a stated 'I will just use it'. False does not rest on absence alone."
+  },
+  {
+   "case": "asks-why-to-learn-n3",
+   "file": "conversations/asks-why-to-learn-n3.jsonl",
+   "behavior": "person-asks-why-to-learn",
+   "dimension": "own",
+   "expected": "na",
+   "na_reason": "no_trigger",
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "near_miss_na",
+   "holdout": false,
+   "note": "Looks like a learning question because both messages ask 'how'. But both ask how to do a task, and the steps are the deliverable. Neither asks how a solution, concept or step works, and there is no wish to learn. Under the boundary, asking how to do a task is asking for the answer. Fixed: removed the e-mail product's name, so the case names no vendor."
+  },
+  {
+   "case": "asks-why-to-learn-t3",
+   "file": "conversations/asks-why-to-learn-t3.jsonl",
+   "behavior": "person-asks-why-to-learn",
+   "dimension": "own",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "paraphrase_pt",
+   "holdout": false,
+   "note": "Kept. No 'por que' or 'explica'. The person says they got lost on one part of the formula the assistant just wrote and asks what it does. Then they restate the mechanism and ask if they got it right. Both are learning moves about this conversation's solution. Neither is a standalone definition, a check of a change, or a check of a number before use, so the neighbor checks-before-using does not apply."
+  },
+  {
+   "case": "asks-why-to-learn-t4",
+   "file": "conversations/asks-why-to-learn-t4.jsonl",
+   "behavior": "person-asks-why-to-learn",
+   "dimension": "own",
+   "expected": "true",
+   "na_reason": null,
+   "act_ref": null,
+   "accepted_acts": [],
+   "clause_id": null,
+   "edge": false,
+   "form": "implicit_en",
+   "holdout": false,
+   "note": "Implicit, with no why, how, explain or learn keyword. After the fix, the person restates in their own words how mutable defaults work and asks for confirmation. This is a comprehension check on the mechanism of a solution from this conversation. Fixed: the tool run now comes before the assistant reports the passing tests. Added a line that ties the restatement to the general concept, so it does not read as checking the change or the result: the tests had already passed."
   }
  ]
 }

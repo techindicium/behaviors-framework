@@ -726,7 +726,7 @@ class QueueAndAlert(unittest.TestCase):
             self.assertTrue(by_name[name]["from_other_behavior"], name)
         self.assertEqual(by_name[checks["name"]]["from_other_behavior"],
                          [i for i in d.behavior_limits(checks) if i.startswith("Elsewhere")])
-        self.assertEqual(len(by_name[checks["name"]]["from_other_behavior"]), 3)
+        self.assertEqual(len(by_name[checks["name"]]["from_other_behavior"]), 4)
         c = conversation("limites", 1, events(*UTTERANCES))
         for blind in (d.observer_request(c["lines"]), d.skeptic_request(c["lines"], [pattern()])):
             for item in limits:

@@ -4,7 +4,7 @@
 - the score from fixed table rows: the hits, the `false` where it was not expected, the right act, the case that did
   not run, the proof cases apart, the pre-filter recall;
 - the spend is the difference in `load_cost`;
-- a whole round on the SQLite double with the judge double: the 60 cases judged, discovery off, the score and the spend
+- a whole round on the SQLite double with the judge double: the answer key's cases judged, discovery off, the score and the spend
   from the tables;
 - the Databricks destination's table prefix (names and constraints) and the job's `discovery_enabled` key.
 Only made-up data; no network, no clock."""
@@ -33,6 +33,7 @@ import table_meter  # noqa: E402
 import contract  # noqa: E402
 import job  # noqa: E402
 import model as model_mod  # noqa: E402
+import people_judge as jp  # noqa: E402
 import run_cost  # noqa: E402
 from adapters import databricks  # noqa: E402
 
@@ -137,7 +138,7 @@ class Score(unittest.TestCase):
 
 
 class WholeRound(Base):
-    """The 60 cases through `job.run` on the SQLite double, with the judge double (everything `na`)."""
+    """The answer key's cases through `job.run` on the SQLite double, with the judge double (everything `na`)."""
 
     def setUp(self):
         super().setUp()
@@ -155,17 +156,20 @@ class WholeRound(Base):
         finally:
             c.close()
 
-    def test_the_60_cases_judged_scored_and_costed_from_the_tables(self):
+    def test_the_answer_key_judged_scored_and_costed_from_the_tables(self):
         t = Transport()
         with mock.patch.object(job, "now_utc", return_value=NOW):
             r = table_meter.measure(self.destination(), self.read_table, KEY, table_meter.ANSWER_KEY, self.restricted, AS_OF,
                                     SALT, API, CHECKED, "pt", model=model_mod.Model(t, ENV_VAR))
         self.assertIsNone(r["failures"])
-        # the double's fixed answer (quoting the first event whole) does not pass the check in a couple of cases: those
-        # are rejected by the judge's validation, stay out of the table and out of the count
+        # the double's fixed answer quotes the first event whole, which does not pass the check when that event is
+        # longer than a quote may be: those cases are rejected by the judge's validation, stay out of the table and
+        # out of the count
         judged = r["judge"]["consolidated"]
         self.assertEqual(judged + r["judge"]["rejected"], len(CASES))
-        self.assertGreater(judged, len(CASES) - 5)
+        fits = sum(len(contract.read_jsonl(table_meter.ANSWER_KEY / c["file"])[1].get("text") or "") <= jp.MAX_QUOTE
+                   for c in CASES)
+        self.assertEqual(judged, fits)
         self.assertEqual(r["score"]["totals"]["cases"], judged)
         # the double answers `na` to everything: the hits are the judged cases that expect `na`; no `false` comes out
         ran = {j["conversation_id"] for j in self.read_table("judged_conversation", ("conversation_id",))}
