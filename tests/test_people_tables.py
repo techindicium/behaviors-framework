@@ -318,6 +318,18 @@ class Sqlite3b(unittest.TestCase):
                 finally:
                     c.close()
 
+    def test_company_practice_without_practice_frequency_is_an_earlier_version(self):
+        """The company table written before `practice_frequency` is the load's own (drop it with the admin's OK; the
+        next load refills it for every month), and so is the one before it."""
+        current = [c for c, _ in tp.TABLES["company_behavior_practice"][0]]
+        self.assertIn("practice_frequency", current)
+        before = tuple(c for c in current if c != "practice_frequency")
+        self.assertEqual(tp.PREVIOUS_VERSIONS["company_behavior_practice"], before)
+        self.assertTrue(tp.from_previous_version("company_behavior_practice", before))
+        for older in tp.OLDER_VERSIONS["company_behavior_practice"]:
+            self.assertTrue(tp.from_previous_version("company_behavior_practice", older))
+        self.assertFalse(tp.from_previous_version("company_behavior_practice", ("x", "y")))
+
     def test_a_table_the_load_no_longer_has_must_be_dropped(self):
         """`person_level` (with `person_id`), `company_level` and `company_training_focus` left the load: while one is
         there, `prepare` fails without deleting it, so no person's row stays out of the erasure's reach. One with the

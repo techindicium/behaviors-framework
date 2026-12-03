@@ -224,6 +224,7 @@ Two Installation keys, in the job configuration (and in the `configure` skill's 
 | `conversations_practiced`, `conversations_missed` | the pairs whose folded verdict is practiced, or missed |
 | `practice_rate` | practiced / (practiced + missed), per conversation, in whole percentage points |
 | `situation_rate` | with the situation / judged, in whole percentage points |
+| `practice_frequency` | practiced / judged, in whole percentage points: how often the practice shows up. The main measure: `practice_rate` sits near 100% for most behaviors, because a miss needs a visible contrary act. Null like the other rates: in a suppressed or calibrating cell, and with a zero denominator. With no conversation with the situation it is 0, where `practice_rate` is null |
 | `na_no_situation` | pairs with no situation (`no_trigger`, `out_of_scope`) |
 | `na_not_judgeable` | pairs the judge could not read (`not_judgeable`, `gap`) |
 | `na_judge_unsure` | pairs where the two readings disagreed (`disagreement`) |

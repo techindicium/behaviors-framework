@@ -35,6 +35,7 @@ Every load recomputes the company tables for every month that has a judged conve
 
 **Updating an Installation whose storage an earlier version of the job wrote.** The job never deletes or recreates a table by itself: before writing anything, it stops with a message naming the table, and the admin acts in the schema, then runs the job again.
 - `behavior_catalog` and `company_behavior_practice` changed columns ("is from an earlier load version"): drop both; the next load creates them again and refills them, the catalog from the catalog and the company table from the individual tables, for every month;
+- `company_behavior_practice` gained the `practice_frequency` column (practiced over judged, the c1 dashboard's main measure): a table written before it stops the job the same way ("is from an earlier load version"). Drop it; the next load creates it again and refills every month from the individual tables, so nothing is lost. Views or data assistant instructions that read the table by column keep working; one that selects `*` in a fixed order should be checked;
 - `person_level`, `company_level` and `company_training_focus` are no longer written ("the load no longer has it"): drop all three. `person_level` holds rows by pseudonym that a deletion request no longer reaches, so it must not stay.
 
 **Every measure states what it does not measure:** it is not tested proficiency, performance or business value. This goes into the column comment, which the data assistant reads.

@@ -32,7 +32,7 @@ from adapters import sqlite  # noqa: E402
 LOAD_CATALOG = catalog.load
 
 POISON = " 987654321 pessoas, 99,9% praticam, 0.42, -17, 1e9, 3/3 people, 100% rate"
-NUMBER_FIELDS = {"practice_rate": 99.9, "count": 987654321, "people": 42, "n": 7}
+NUMBER_FIELDS = {"practice_rate": 99.9, "practice_frequency": 88.8, "count": 987654321, "people": 42, "n": 7}
 OBSERVER_TEXT = ("intent", "trigger", "action", "situation", "why", "mode")
 
 
@@ -144,8 +144,10 @@ class TheJudge(Credential, Base):
     def test_numbers_in_the_judge_s_text_do_not_reach_a_table(self):
         plain_numbers, plain_texts = self.load("plain")
         self.assertEqual(self.r["judge"]["consolidated"], 5)
-        practice = self.query("SELECT COUNT(*) FROM company_behavior_practice WHERE practice_rate IS NOT NULL")[0][0]
-        self.assertGreater(practice, 0, "the plain load must publish a rate, or the comparison proves nothing")
+        practice = self.query("SELECT COUNT(*) FROM company_behavior_practice WHERE practice_rate IS NOT NULL "
+                              "AND practice_frequency IS NOT NULL")[0][0]
+        self.assertGreater(practice, 0, "the plain load must publish the rate and the frequency, or the comparison "
+                                        "proves nothing")
         poisoned_numbers, poisoned_texts = self.load("poisoned", poison_text)
         self.assertEqual(self.r["judge"]["consolidated"], 5)
         self.assertEqual(poisoned_numbers, plain_numbers)
