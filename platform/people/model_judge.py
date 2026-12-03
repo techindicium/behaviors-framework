@@ -242,17 +242,76 @@ def mark_is_valid(P: Path, catalog_version: str, budget: int | None = None) -> b
     return True
 
 
+def staging_of(P: Path) -> Path:
+    """Where a new judgment of P is written until it is complete (next to P, in the same person's folder)."""
+    return P.with_name(P.name + layout.STAGING_SUFFIX)
+
+
+def swap_mark_of(P: Path) -> Path:
+    """The file that says the staging folder holds a complete judgment that is replacing P (the swap's commit point)."""
+    return P.with_name(P.name + layout.SWAP_SUFFIX)
+
+
+def recover(P: Path) -> None:
+    """P back to one complete state after a run that stopped in the middle. With the swap mark, the staging folder is
+    a complete judgment: the swap is finished (it replaces P). Without it, a staging folder is an unfinished
+    judgment: it goes, and P stays as it was."""
+    staging, mark = staging_of(P), swap_mark_of(P)
+    if mark.exists():
+        _roll_forward(staging, P, mark)
+    elif staging.exists():
+        shutil.rmtree(staging)
+
+
+def _swap_in(staging: Path, P: Path) -> None:
+    """The complete new judgment replaces P. The swap mark goes first: from then on, a stop at any step is finished by
+    `recover`, never undone, and the earlier P is never moved."""
+    mark = swap_mark_of(P)
+    mark.write_bytes(b"")
+    _roll_forward(staging, P, mark)
+
+
+_MOVING = b"moving"  # the swap mark's second phase: the earlier P is gone, and P now only receives the new one
+
+
+def _roll_forward(staging: Path, P: Path, mark: Path) -> None:
+    """Replaces P by the complete staging folder, then removes the mark, in two phases the mark records:
+    1. the earlier P goes (only in this phase: after it, a P is part of the new judgment);
+    2. the staging folder moves in. A storage that cannot rename a folder (a mounted volume), or whose rename stops
+       after moving some files, gets the rest copied on top of what already moved: each file is in one of the two,
+       so P ends whole. The mark goes only then; the staging folder left after it is only a leftover."""
+    if staging.exists():
+        if mark.read_bytes() != _MOVING:
+            if P.exists():
+                shutil.rmtree(P)
+            mark.write_bytes(_MOVING)
+        if not P.exists():
+            try:
+                staging.rename(P)
+            except OSError:
+                pass
+        if staging.exists():
+            shutil.copytree(staging, P, dirs_exist_ok=True)
+            mark.unlink()
+            shutil.rmtree(staging)
+    if mark.exists():
+        mark.unlink()
+
+
 def judge_conversation(lines: list[dict], P: Path, conversation_id: str, model, budget: int | None = None,
                     judges: int = 1, system: str | None = None, catalog_dir=None,
                     whole_budget: bool = False, usages: list | None = None) -> dict:
     """Prepares P, judges the first reading, the second one the consolidation asks for, and consolidates. Returns
-    {status, tokens, calls, second_round, usage}, without text. The earlier P (a run that stopped in the middle) is
-    removed and redone. `ModelMissingCredential` propagates: without a credential, nothing runs. `whole_budget`: the
-    `budget` is that of the whole run (nothing was spent before); if it still runs out, the conversation does not fit
+    {status, tokens, calls, second_round, usage}, without text. The judgment is written in the staging folder
+    (`staging_of`) and replaces the earlier P only when it ends consolidated. A marked end (`MARKED`) writes only the
+    mark into the earlier P, whose judgment stays (without an earlier P, the marked attempt becomes P, as before); on a
+    service failure, over budget or an exception, the staging folder goes and the earlier P stays as it was. A run
+    that stopped in the middle is redone from the start. `ModelMissingCredential` propagates: without a credential,
+    nothing runs. `whole_budget`: the `budget` is that of the whole run (nothing was spent before); if it still runs out, the conversation does not fit
     in it and gets marked (`larger_than_budget`). `usages`, when given, receives the usage of each call as soon as it
     returns (the caller's is not lost in an exception)."""
-    if P.exists():
-        shutil.rmtree(P)
+    recover(P)
+    final, P = P, staging_of(P)  # from here on, P is the staging folder
     system = system if system is not None else judge_system_prompt()
     tally = {"tokens": 0, "calls": 0, "second_round": 0}
     usages = [] if usages is None else usages
@@ -281,24 +340,37 @@ def judge_conversation(lines: list[dict], P: Path, conversation_id: str, model, 
                      "catalog_version": catalog.catalog_version(catalog_dir)}
             if status == LARGER_THAN_BUDGET:
                 mark["budget"] = budget
-            P.mkdir(parents=True, exist_ok=True)
-            (P / UNFINISHED_MARK).write_bytes(json.dumps(mark, sort_keys=True).encode("utf-8"))
-        elif status != CONSOLIDATED:  # the service failure and the budget try again on the next load
+            # the mark holds for this pair of versions; an earlier P keeps its judgment and gets only the mark (a
+            # marked attempt is not a judgment and never replaces one); without an earlier P, the marked attempt is P
+            target = final if final.is_dir() else P
+            target.mkdir(parents=True, exist_ok=True)
+            (target / UNFINISHED_MARK).write_bytes(json.dumps(mark, sort_keys=True).encode("utf-8"))
+            if target == P:
+                _swap_in(P, final)
+            else:
+                shutil.rmtree(P, ignore_errors=True)
+        elif status == CONSOLIDATED:  # the complete new judgment replaces the earlier P
+            _swap_in(P, final)
+        else:  # the service failure and the budget try again on the next load; the earlier P stays
             shutil.rmtree(P, ignore_errors=True)
         return {"status": status, **tally, "usage": model_mod.sum_usage(usages[start:], STAGE)}
 
-    for path in jp.prepare(lines, P, judges, conversation_id, catalog_dir):
-        stopped = judge_one(path)
-        if stopped:
-            return finish(stopped)
-    c = jp.consolidate(P, catalog_dir=catalog_dir)
-    if c["status"] == jp.SECOND:
-        for d in c["second"]:
-            stopped = judge_one(P / d / jp.SECOND / jp.DOSSIER_FILE)
+    try:
+        for path in jp.prepare(lines, P, judges, conversation_id, catalog_dir):
+            stopped = judge_one(path)
             if stopped:
                 return finish(stopped)
         c = jp.consolidate(P, catalog_dir=catalog_dir)
-    return finish(CONSOLIDATED if c["status"] == jp.CONSOLIDATED else UNFINISHED)
+        if c["status"] == jp.SECOND:
+            for d in c["second"]:
+                stopped = judge_one(P / d / jp.SECOND / jp.DOSSIER_FILE)
+                if stopped:
+                    return finish(stopped)
+            c = jp.consolidate(P, catalog_dir=catalog_dir)
+        return finish(CONSOLIDATED if c["status"] == jp.CONSOLIDATED else UNFINISHED)
+    except BaseException:  # an unfinished judgment never replaces the earlier P (also when the swap itself failed)
+        recover(final)
+        raise
 
 
 # ------------------------------------------------------------------------------------------------ the consolidated result

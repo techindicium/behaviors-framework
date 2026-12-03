@@ -5,6 +5,8 @@ module that reads or writes there.
 <restricted>/
   conversations/<day>/<person_id>/<conversation_id>.jsonl   the masked conversations collection stored (job.py)
   judgments/<day>/<person_id>/<conversation_id>/            the judge's working folder (job.py, model_judge.py)
+  judgments/<day>/<person_id>/<conversation_id>.staging/    a new judgment in progress, swapped in only when complete
+  judgments/<day>/<person_id>/<conversation_id>.swap        the staging folder is complete and replacing it (a file)
   queries/<day>/<person_id>/<access_id>.json                the result of each individual read (job.py)
   cost/<YYYY-MM>.json                                       the month's accumulated cost (run_cost.py)
   discovery/                                                the discovery state and its drafts (discovery.py)
@@ -44,6 +46,11 @@ CANDIDATES = "candidates"
 REQUESTS = "requests"
 RESPONSES = "responses"
 AUDIT = "audit"
+# next to each working folder P, in the same person's folder (so deletion and retention reach them with P): the new
+# judgment is written in the folder P + STAGING_SUFFIX and replaces P only when complete; the file P + SWAP_SUFFIX says
+# the staging folder is complete and the swap is under way, and in which phase (model_judge.py)
+STAGING_SUFFIX = ".staging"
+SWAP_SUFFIX = ".swap"
 
 # the files, per folder
 # in `discovery/` (discovery.py, job.py)

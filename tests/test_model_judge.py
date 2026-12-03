@@ -6,6 +6,8 @@
 - an answer outside the schema is refused (nothing written, the P folder marked with the pair of versions);
 - a quote that is not in the event is refused and comes back once with the error, without the excerpt;
 - the token never shows up in the result, the error or the output;
+- a new judgment replaces P only when complete: a failure, the budget, an interruption or a marked attempt keeps the
+  earlier judgment, the staging folder never reaches the request, and a stopped swap comes back whole;
 - each call's usage is added up per model, and the cost comes out right through `prices/1`.
 Made-up data only.
 """
@@ -37,6 +39,7 @@ import people_judge as jp  # noqa: E402
 import mask  # noqa: E402
 import model as model_mod  # noqa: E402
 import model_judge as mj  # noqa: E402
+import restricted_layout as layout  # noqa: E402
 
 COMPS = {c["name"]: c for c in catalog.load()}
 ENV_VAR = "BEHAVIORS_TEST_JUDGE_CREDENTIAL"
@@ -272,6 +275,193 @@ class JudgeConversation(Base):
         (self.P / "sobra.txt").write_bytes(b"x")
         self.assertEqual(self.judge(Transport())["status"], "consolidated")
         self.assertFalse((self.P / "sobra.txt").exists())
+
+
+class Stopping(Transport):
+    """Answers right, then the run is stopped (an interruption that is not a call failure) on call `at`."""
+
+    def __init__(self, at: int):
+        super().__init__()
+        self.at = at
+
+    def send(self, credential, system, prompt, schema=None):
+        if len(self.prompts) + 1 == self.at:
+            raise KeyboardInterrupt
+        return super().send(credential, system, prompt, schema)
+
+
+class EarlierJudgmentKept(Base):
+    """A new judgment is written next to P and replaces it only when complete: a failure, the budget, an interruption
+    or a marked attempt never erases the judgment P already holds. A stopped swap comes back whole."""
+
+    def tree(self) -> dict:
+        return {p.relative_to(self.P).as_posix(): p.read_bytes() for p in sorted(self.P.rglob("*")) if p.is_file()}
+
+    def assert_no_leftover(self):
+        self.assertEqual([p.name for p in (self.tmp / "judgments").iterdir()], [CID])
+
+    def test_failure_budget_and_interruption_keep_the_earlier_judgment(self):
+        self.assertEqual(self.judge(Transport())["status"], "consolidated")
+        before = self.tree()
+        self.assertIn(jp.RESULT_FILE, before)
+        self.assertEqual(self.judge(Transport("failure"))["status"], "failed")
+        self.assertEqual(self.tree(), before)
+        self.assertEqual(self.judge(Transport(), budget=sum(USAGE_PER_CALL.values()))["status"], "over_budget")
+        self.assertEqual(self.tree(), before)
+        with mock.patch.dict(os.environ, {ENV_VAR: ""}), self.assertRaises(model_mod.ModelMissingCredential):
+            self.judge(Transport())
+        self.assertEqual(self.tree(), before)
+        for at in (1, 2):  # before the first reading is stored, and in the second reading
+            with self.subTest(at=at), self.assertRaises(KeyboardInterrupt):
+                self.judge(Stopping(at))
+            self.assertEqual(self.tree(), before)
+        self.assert_no_leftover()
+
+    def test_a_complete_new_judgment_replaces_the_earlier_one(self):
+        self.judge(Transport(false_behavior=None))
+        self.P.joinpath("sobra.txt").write_bytes(b"x")
+        self.assertEqual(self.judge(Transport())["status"], "consolidated")
+        self.assertFalse((self.P / "sobra.txt").exists())
+        [o] = [o for o in jp._read_json(self.P / jp.RESULT_FILE)["occurrences"]
+               if o["behavior"] == "person-points-out-the-error"]
+        self.assertEqual(o["verdict"], "false")
+        self.assert_no_leftover()
+
+    def test_a_marked_attempt_only_adds_the_mark_to_the_earlier_judgment(self):
+        self.judge(Transport())
+        before = self.tree()
+        self.assertEqual(self.judge(Transport("out_of_schema"))["status"], "rejected")
+        after = self.tree()
+        self.assertEqual({k: v for k, v in after.items() if k != mj.UNFINISHED_MARK}, before)
+        self.assertTrue(mj.mark_is_valid(self.P, catalog.catalog_version()))
+        self.assert_no_leftover()
+
+    def test_the_request_does_not_change_with_the_working_folder(self):
+        """The staging folder's name never reaches the model: the request is the same as in a first judgment."""
+        first, again = Transport(), Transport()
+        self.judge(first)
+        self.judge(again)
+        self.assertEqual(again.prompts, first.prompts)
+        for prompt in again.prompts:
+            self.assertNotIn(layout.STAGING_SUFFIX, prompt)
+            self.assertNotIn(str(self.tmp), prompt)
+            self.assertNotIn(self.tmp.name, prompt)
+
+    def staged(self, *parts):
+        """The states a stopped run can leave: `P` (the earlier judgment), `staging` (the new one, half a folder when
+        `half`) and `mark` (the swap mark: the staging folder is complete)."""
+        for part in parts:
+            if part == "mark":
+                mj.swap_mark_of(self.P).write_bytes(b"")
+                continue
+            folder = self.P if part == "P" else mj.staging_of(self.P)
+            folder.mkdir(parents=True)
+            (folder / "quem.txt").write_bytes(part.encode("utf-8"))
+
+    def who(self):
+        self.assert_no_leftover()
+        return (self.P / "quem.txt").read_bytes().decode("utf-8")
+
+    def test_recover_after_each_stop(self):
+        cases = [  # the states, and what P holds afterwards
+            (("P", "staging"), "P"),              # stopped while judging (no mark): the attempt goes
+            (("P", "staging", "mark"), "staging"),  # stopped after the mark: the complete new one goes in
+            (("staging", "mark"), "staging"),      # same, with the earlier P already removed or never there
+            (("P", "mark"), "P"),                  # stopped after moving it in: only the mark was left
+        ]
+        for parts, expected in cases:
+            with self.subTest(parts=parts):
+                (self.tmp / "judgments").mkdir(exist_ok=True)
+                self.staged(*parts)
+                mj.recover(self.P)
+                self.assertEqual(self.who(), expected)
+                shutil.rmtree(self.P)
+        self.staged("staging")  # only an attempt, no earlier judgment
+        mj.recover(self.P)
+        self.assertEqual(list((self.tmp / "judgments").iterdir()), [])
+
+    @staticmethod
+    def no_folder_rename():
+        """A storage that cannot rename a folder (a mounted volume): every folder rename fails."""
+        rename = Path.rename
+
+        def no_rename(self_, target):
+            if self_.is_dir():
+                raise OSError("rename not supported")
+            return rename(self_, target)
+        return mock.patch.object(Path, "rename", no_rename)
+
+    def test_swap_by_copy_when_the_storage_cannot_rename_a_folder(self):
+        self.judge(Transport(false_behavior=None))
+        with self.no_folder_rename():
+            self.assertEqual(self.judge(Transport())["status"], "consolidated")
+            self.assertEqual(self.judge(Transport("out_of_schema"))["status"], "rejected")
+        self.assertTrue(jp._read_json(self.P / jp.RESULT_FILE)["complete"])
+        self.assertTrue(mj.mark_is_valid(self.P, catalog.catalog_version()))
+        self.assert_no_leftover()
+
+    def test_a_rename_that_stops_after_some_files_ends_whole(self):
+        """A mounted volume that renames a folder file by file and fails midway: the rest is copied on top of what
+        moved, also when the run stops right after the failed rename and the next load finishes it."""
+        rename = Path.rename
+        for stop in (False, True):
+            with self.subTest(stop=stop):
+                self.judge(Transport(false_behavior=None))
+                new = {}
+
+                def half_rename(self_, target):
+                    if not self_.is_dir():
+                        return rename(self_, target)
+                    files = sorted(p for p in self_.rglob("*") if p.is_file())
+                    new.update({p.relative_to(self_).as_posix(): p.read_bytes() for p in files})
+                    first = Path(target) / files[0].relative_to(self_)
+                    first.parent.mkdir(parents=True, exist_ok=True)
+                    rename(files[0], first)
+                    raise OSError("rename stopped midway")
+                copytree = shutil.copytree
+
+                def stopped_copy(*a, **k):
+                    raise KeyboardInterrupt
+                with mock.patch.object(Path, "rename", half_rename):
+                    if stop:
+                        with mock.patch.object(mj.shutil, "copytree", stopped_copy), \
+                                self.assertRaises(KeyboardInterrupt):
+                            self.judge(Transport())
+                        self.assertEqual(mj.swap_mark_of(self.P).read_bytes(), mj._MOVING)
+                        mj.recover(self.P)
+                    else:
+                        self.assertEqual(self.judge(Transport())["status"], "consolidated")
+                self.assertEqual(self.tree(), new)
+                self.assert_no_leftover()
+                self.assertIs(mj.shutil.copytree, copytree)
+
+    def test_a_copy_stopped_halfway_is_finished_never_trusted(self):
+        """With and without an earlier judgment: the copy stops after one file; the next load copies again from the
+        complete staging folder, and P ends whole (the same files as the new judgment)."""
+        copytree = shutil.copytree
+        for earlier in (True, False):
+            with self.subTest(earlier=earlier):
+                if self.P.exists():
+                    shutil.rmtree(self.P)
+                if earlier:
+                    self.judge(Transport(false_behavior=None))
+                new = {}
+
+                def half_copy(src, dst, **k):
+                    new.update({p.relative_to(src).as_posix(): p.read_bytes()
+                                for p in Path(src).rglob("*") if p.is_file()})
+                    Path(dst).mkdir(exist_ok=True)
+                    (Path(dst) / jp.RESULT_FILE).write_bytes((Path(src) / jp.RESULT_FILE).read_bytes())
+                    raise KeyboardInterrupt
+                with self.no_folder_rename(), mock.patch.object(mj.shutil, "copytree", half_copy), \
+                        self.assertRaises(KeyboardInterrupt):
+                    self.judge(Transport())
+                self.assertTrue(mj.swap_mark_of(self.P).exists(), "the staging folder is complete and kept")
+                with self.no_folder_rename(), mock.patch.object(mj.shutil, "copytree", copytree):
+                    mj.recover(self.P)
+                self.assertEqual(self.tree(), new)
+                self.assertTrue(mj.rows_from_folder(self.P, PERSON, "2026-11-30T09:00:00Z"))
+                self.assert_no_leftover()
 
 
 class Cost(Base):
