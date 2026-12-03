@@ -30,7 +30,8 @@ import re
 
 import semantics
 from people_tables import (ACCESS_LOG, WITH_MONTH, COMPANY, PERSON_DERIVED, DISCOVERY, ERASABLE, PHASE_1_ORIGINS,
-                             RETIRED, TABLES, TABLES_WITH_TEXT, Destination, DestinationError, check_config,
+                             RETIRED, SESSION_RETRY, TABLES, TABLES_WITH_TEXT, Destination, DestinationError,
+                             check_config,
                              from_previous_version, valid_name, query_tables, retired)
 
 TYPE = {"text": "STRING", "integer": "BIGINT", "boolean": "BOOLEAN", "date": "DATE", "timestamp": "TIMESTAMP",
@@ -229,9 +230,10 @@ class Adapter(Destination):
             self._sql(merge(self._name(logical), temp, columns, key), label=f"MERGE of {logical}")
 
     def write(self, source: str, mark: str, loaded_at: str, data: dict[str, list[dict]],
-               rejected: list[dict], replace: bool = True) -> None:
+               rejected: list[dict], replace: bool = True, retry: list[dict] | None = None) -> None:
         """The interface order. The C1 removals are computed here, from simple reads (identifiers only, which do not
-        leave this process), and applied via `MERGE ... DELETE`: no `DELETE` with a subquery."""
+        leave this process), and applied via `MERGE ... DELETE`: no `DELETE` with a subquery. Without a transaction,
+        the retry rows go in before the marker, and the removal of those that left after it (`_drop_departed_retry`)."""
         judged_table = self._name("judged_conversation")
         new = {l["conversation_id"] for l in data.get("judged_conversation", [])}
         replacing = replace and "judged_conversation" in data
@@ -258,9 +260,34 @@ class Adapter(Destination):
                                           "C1: the people from the phase 1 sources"))
             self._delete("person", "person_id", from_phase_1 - with_conversation,
                          "C1: the person without a judged conversation, in person")
+        if retry is not None:  # the new and changed rows before the marker
+            self._merge(SESSION_RETRY, [{**r, "source": source} for r in retry])
         self._merge("load_state", [{
             "source": source, "mark": mark, "loaded_at": loaded_at, "rows_rejected": len(rejected),
             "rows_loaded": sum(len(data.get(n, [])) for n in ("judged_conversation", "person_behavior_observation"))}])
+        if retry is not None:  # the rows that left, only after the marker
+            self._drop_departed_retry(source, retry)
+
+    def _drop_departed_retry(self, source: str, rows: list[dict]) -> None:
+        """Removes the source's `session_retry` rows that are not in `rows`. Without a transaction, `write` merges the
+        new rows before the marker and calls this after it: a failure midway leaves a row too many (tried again, or
+        removed on the next write), never one too few, so a session that left the state because it came is only
+        dropped once the marker that goes with it is in."""
+        keep = {r["conversation_id"] for r in rows}
+        table = self._name(SESSION_RETRY)
+        if not keep:
+            self._sql(f"DELETE FROM {table} WHERE source = :source", {"source": source},
+                      "the source's old retry state")
+            return
+        present = self._values(f"SELECT conversation_id FROM {table} WHERE source = :source", {"source": source},
+                               "the source's retry state")
+        for cid in sorted(set(present) - keep):
+            self._sql(f"DELETE FROM {table} WHERE source = :source AND conversation_id = :c",
+                      {"source": source, "c": cid}, "a session that left the retry state")
+
+    def retry_state(self, source: str) -> list[dict]:
+        return self._read(SESSION_RETRY, "the source's retry state",
+                          "WHERE source = :source ORDER BY conversation_id", {"source": source})
 
     def clear_texts(self, before: str) -> int:
         """D117 and D118: counts first, and only changes (and cleans the history of) a table that has something to change."""

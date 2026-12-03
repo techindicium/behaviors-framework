@@ -19,7 +19,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from . import Source, SourceRejected
+from . import SessionUnavailable, Source, SourceRejected
 
 _PLATFORM = Path(__file__).resolve().parents[2]
 
@@ -114,5 +114,13 @@ class Adapter(Source):
         if session not in self._sessions:
             raise SourceRejected("session not listed: list the sessions of the roster identities before fetching")
         start_dt, end_dt, surface = self._sessions[session]
-        r = _monitoring().fetch_conversation(self._monitor, session, start_dt, end_dt, surface, profile=_vocabulary())
+        mon = _monitoring()
+        try:
+            r = mon.fetch_conversation(self._monitor, session, start_dt, end_dt, surface, profile=_vocabulary())
+        except mon.AuthenticationError:
+            raise  # the credential reaches every session: the whole source stops
+        except (mon.SourceError, ValueError) as e:
+            # only this session did not come (a page the tool will not serve, a read limit, a busy server after the
+            # retries, a response out of format): the job keeps it to try again. The type name only, never the message
+            raise SessionUnavailable(type(e).__name__) from None
         return [r["header"], *r["events"]]

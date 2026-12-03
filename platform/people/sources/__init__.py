@@ -6,4 +6,4 @@ re-exported, so the adapters keep using `from . import Fonte`.
 
 from __future__ import annotations
 
-from .interface import FILTERS, ADMIN_STEP, TYPES, Source, SourceRejected  # noqa: F401
+from .interface import FILTERS, ADMIN_STEP, TYPES, SessionUnavailable, Source, SourceRejected  # noqa: F401

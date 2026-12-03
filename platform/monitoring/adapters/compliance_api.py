@@ -72,11 +72,11 @@ thinking (never in the transcript), the tokens and the cost (`usage` comes out e
 (neither family returns them) and the listing of one event across all sessions (`skill_calls` comes out `no_data`).
 A chat created before the window and continued in it does not come: the per-user chat filter only takes `created_at`.
 A tool input cut by the API is not valid JSON, so its fields (a subagent's request, for example) are not read. A
-session the API cannot return (a page read limit, a transcript not ready) stops the fetch with `SourceError`. The job then
-fails that source's collection and does not move its marker, so the next run reads the window again; skipping the
-session and going on would move the marker past it, and it would never be read. The other side: a session that always
-fails (a transcript page the API will never serve, more than `MAX_PAGES` pages) stops that source's collection on
-every run, for everyone, until someone acts on it.
+session the API cannot return (a page read limit, a transcript not ready, a busy server after the retries) stops that
+fetch with `SourceError`. The people core then leaves only that session out and keeps it to try again on the next
+runs (its retry state), while the rest of the source comes and the marker moves; one that keeps failing is rejected
+with a reason after a few runs, until the admin asks for it again. A refused key (`AuthenticationError`) still stops
+the whole source.
 
 **Credential and network.** The key is read from the environment on each call, by the variable name (`var_api_key`;
 the Installation puts the secret store's value there), never from a file, never stored in the object, never in an error
