@@ -14,10 +14,14 @@ letter, where each letter was in the original: the cut never moves, not even wit
 
 What it replaces, in this order (the types in `TYPES`):
   - `credential` (`[credential]`): private key block (PEM, also PGP, also cut before its END line); user and password
-    in a URL (a connection string); `Bearer <token>`; the JWT; the key with periods (`SG.<id>.<secret>`, `ya29.`); the
-    secret environment variable (`PGPASSWORD=`, `DB_PASS=`, of any length); the value after a secret name, also inside
-    an identifier (`senha:`, `token=`, `aws_secret_access_key =`, "a senha do banco é", "the password for the
-    database is", "api key:"), also quoted with spaces; the numeric password and PIN ("a senha é 4821", "o PIN do
+    in a URL (a connection string, also with a placeholder password: the user never stays); the well-known key shapes
+    (`AKIA`/`ASIA` access key ids, `ghp_`, `xoxb-`, `AIza`, `sk_live_`); `Bearer <token>`; the JWT; the key with periods
+    (`SG.<id>.<secret>`, `ya29.`); the secret environment variable (`PGPASSWORD=`, `DB_PASS=`, of any length); the
+    value after a secret name, also inside an identifier (`senha:`, `token=`, `aws_secret_access_key =`, "a senha do
+    banco é", "the password for the database is", "api key:"), also quoted with spaces, and never a second label
+    ("a senha é senha: X" takes the value after it); after the bare "key" or "chave", only a value with a letter and
+    a digit, 8 characters or more; the placeholder the person wrote in place of the value (`****`, `<sua-senha>`) is
+    kept; the numeric password and PIN ("a senha é 4821", "o PIN do
     cartão é 4821"); the password with no separator when it mixes letters and digits ("usa a senha Xy7#pq9z"); the
     long token mixing letters and digits (20 characters or more) with a known key prefix (`TOKEN_PREFIX`) and the
     base64 with `/` or `+` (cloud keys);
@@ -93,12 +97,15 @@ import unicodedata
 
 from first_names import FIRST_NAMES
 
+# 11: the URL with a user and a placeholder password is masked whole again (the user never stays), the value after a
+# second secret label ("a senha é senha: X") goes, the bare "key"/"chave" label takes a value with letters and digits,
+# and the known key shapes (`AKIA`, `ghp_`, `xoxb-`, `AIza`, `sk_live_`) go even without a digit;
 # 10: a secret the person already replaced with a placeholder (`****`, `xxxx`, `<password>`) is kept, not marked as
 # a credential; 9: CPF and CNPJ by check digit in partial punctuation, the alphanumeric CNPJ, the RG forms, the Luhn-checked card as
 # a document, more key formats and the cut PEM block; 8: today's markers and types, and the mask bilingual (English
 # and Portuguese; patterns ported from the Command Centre); 7: `tool`, `name` and `agent` masked and the path
 # `source.uuid` replaced (phase 7); 6: the `long_id` (pessoas-2 from the 0.12.2 audit); 5: rule (B) of 3e-r1
-VERSION = "10"
+VERSION = "11"
 TYPES = ("credential", "long_id", "email", "user", "user_path", "document", "long_number", "name")
 
 _UPPER = "A-ZÀ-ÖØ-Þ"
@@ -195,11 +202,19 @@ SECRET_VARIABLE = re.compile(r"\b([A-Z][A-Z0-9_]*(?:PASS|PASSWD|PASSWORD|PWD|SEC
 # name, "the API key is missing", only with a digit or a symbol)
 _SECRET_WORDS = (r"password|passwd|passphrase|passcode|pwd|pass(?![a-z])|senha|palavra-passe|token|secret|segredo|"
                  r"api[_ -]?key|chave[_ -]?(?:de[_ -]?)?api|access[_ -]?key|private[_ -]?key|secret[_ -]?key")
+_STRONG_NAME = re.compile(rf"(?i){_SECRET_WORDS}")
+# the bare "key" and "chave" are a secret label too, but they also name ordinary things (`partition key: event_date`):
+# after them only a value with a letter and a digit, 8 characters or more, goes (`_secret_value`)
+_LABEL_WORDS = rf"{_SECRET_WORDS}|(?<![a-z])(?:key|chave)(?![a-z])"
+# the value is never itself a second secret label ("a senha do banco é senha: X", "the password is password X"):
+# the search goes on and takes the value after that label
+_NOT_A_LABEL = rf"(?![\w.-]*?(?:{_LABEL_WORDS})[\w.-]*\s*[:=])(?!(?:{_LABEL_WORDS})[ \t]+\S)"
 SECRET_NAME = re.compile(
-    rf"(?i)(?<![\w.-])([\w.-]*?(?:{_SECRET_WORDS})[\w.-]*"
+    rf"(?i)(?<![\w.-])([\w.-]*?(?:{_LABEL_WORDS})[\w.-]*"
     r"(?:\s+(?:do|da|de|dos|das|of|for|to)(?:\s+(?:the|my|our|o|a|os|as|meu|minha|nosso|nossa))?\s+[\w-]+)?)"
-    r"(\s*[:=]\s*|\s+(?:é|e|is|was|era)\s+)([\"']?)(?!\[)([^\s\"',;]{3,})\3")
+    r"(\s*[:=]\s*|\s+(?:é|e|is|was|era)(?:[ \t]*:)?\s+)([\"']?)(?!\[)" + _NOT_A_LABEL + r"([^\s\"',;]{3,})\3")
 _PASSWORD_NAME = re.compile(r"(?i)password|passwd|passcode|pwd|senha")
+_LETTER_AND_DIGIT = re.compile(r"(?=.*[A-Za-z])(?=.*\d).{8,}")
 _SPACED_KEY = re.compile(r"(?i)\b(?:api|access|private|secret)\s+key\b")
 # the quoted value with spaces after a secret name (`password: "correct horse battery"`; the Command Centre's
 # generic secret)
@@ -219,14 +234,14 @@ PLACEHOLDER_SECRET = re.compile(r"[*xX•·.]{3,}|<[^<>\s]{1,40}>")
 
 def _placeholder_secret(matched: str, out: str) -> bool:
     """Whether the part of a credential match that the marker removes is only a placeholder. The marker keeps a prefix
-    and a suffix of the match around `[credential]`; what lies between them in the match is the secret (in a URL, the
-    user and the password: the password is what follows the last colon)."""
+    and a suffix of the match around `[credential]`; what lies between them in the match is the secret, whole: a
+    value with anything besides the placeholder (a user before a colon, `joao:****`) is masked."""
     if "[credential]" not in out:
         return False
     before, after = out.split("[credential]", 1)
     if not (matched.startswith(before) and matched.endswith(after)):
         return False
-    secret = matched[len(before):len(matched) - len(after)].strip().strip("\"'").rsplit(":", 1)[-1]
+    secret = matched[len(before):len(matched) - len(after)].strip().strip("\"'")
     return bool(PLACEHOLDER_SECRET.fullmatch(secret))
 
 
@@ -237,7 +252,9 @@ def _secret_value(m: re.Match) -> bool:
         return False
     if value.isdigit() and not _PASSWORD_NAME.search(name):  # `max_tokens: 4096`
         return False
-    verb = link.strip().lower()
+    if not _STRONG_NAME.search(name) and not _LETTER_AND_DIGIT.fullmatch(value):  # `partition key: event_date`
+        return False
+    verb = link.strip().rstrip(":").strip().lower()  # "the password is: X" links like "is"
     weak_link = verb in ("was", "era") or (verb not in ("", ":", "=") and bool(_SPACED_KEY.search(name)))
     if weak_link and value.isalpha():  # "the token was expired", "the API key is missing"
         return False
@@ -249,6 +266,13 @@ LONG_TOKEN = re.compile(r"(?<![\w-])(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\
 TOKEN_PREFIX = re.compile(r"(?:gh[pousr]_|glpat-|glsa_|xox[abprs]-|xapp-|sk-|sk_live_|sk_test_|rk_live_|"
                           r"rk_test_|whsec_|AKIA|ASIA|AIza|dapi|ya29\.|eyJ|hf_|npm_|pypi-|shp(?:at|ss|ca|pa)_|"
                           r"dop_v1_|lin_api_|sq0(?:atp|csp)-)")
+# the well-known key shapes, by their own format: they go even without a digit or a secret word before them, which
+# the long token needs (an access key id of only letters, `AKIA` + 16). Fake shapes: `AKIA` + 16 uppercase letters
+# or digits, `ghp_` + 30 or more, `xoxb-...`, `AIza` + 35, `sk_live_` + 16 or more. A fine-grained repository token
+# is left to the long token (it comes out as `[long-id]`, still hidden): its prefix names a vendor, which the core does not
+KNOWN_KEY = re.compile(r"(?<![\w-])(?:(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])|gh[pousr]_[A-Za-z0-9]{30,}|"
+                       r"xox[abprs]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{35}|"
+                       r"(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,})(?![\w-])")
 # the key whose format has periods, which the long token stops at: `SG.<id>.<secret>` and the
 # `ya29.` access token
 DOTTED_KEY = re.compile(r"(?<![\w.-])(?:SG\.[\w-]{16,}\.[\w-]{16,}|ya29\.[\w-][\w.-]{18,}[\w-])(?![\w-])")
@@ -657,10 +681,10 @@ class Mask:
             self.counts[kind] += n
 
     def _without_data(self, t: str, count: bool = True) -> str:
-        def replace(kind: str, marker: str):
+        def replace(kind: str, marker: str, keep_placeholder: bool = True):
             def f(m: re.Match) -> str:
                 out = marker(m) if callable(marker) else marker
-                if kind == "credential" and _placeholder_secret(m.group(0), out):
+                if kind == "credential" and keep_placeholder and _placeholder_secret(m.group(0), out):
                     return m.group(0)  # the person already hid the secret: their placeholder is the proof, kept
                 self._count(kind, count)
                 return out
@@ -668,7 +692,10 @@ class Mask:
 
         t = PRIVATE_KEY.sub(replace("credential", "[credential]"), t)
         t = PRIVATE_KEY_OPEN.sub(replace("credential", "[credential]"), t)
-        t = URL_WITH_PASSWORD.sub(replace("credential", lambda m: m.group(1) + "[credential]@"), t)
+        # the user info of a URL goes whole, also with a placeholder password: the login is not the person's care
+        t = URL_WITH_PASSWORD.sub(replace("credential", lambda m: m.group(1) + "[credential]@",
+                                          keep_placeholder=False), t)
+        t = KNOWN_KEY.sub(replace("credential", "[credential]"), t)
         t = BEARER.sub(replace("credential", lambda m: m.group(1) + " [credential]"), t)
         t = JWT.sub(replace("credential", "[credential]"), t)
         t = DOTTED_KEY.sub(replace("credential", "[credential]"), t)

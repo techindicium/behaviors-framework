@@ -423,9 +423,9 @@ class PlaceholderSecret(unittest.TestCase):
 
     def test_the_placeholder_is_kept_and_not_counted(self):
         for text, placeholder in (("conn = connect(\"host=db.exemplo.invalid user=report_ro password=****\")", "****"),
-                                  ("postgresql://report_ro:****@db.exemplo.invalid:5432/sales", ":****"),
                                   ("DB_PASSWORD=xxxxxx", "xxxxxx"), ("mysql -u app --password=<sua-senha>", "<sua-senha>"),
-                                  ("senha: ••••••", "••••••")):
+                                  ("senha: ••••••", "••••••"), ("password=****", "****"), ("senha: xxxx", "xxxx"),
+                                  ("token=<seu-token>", "<seu-token>"), ("the password is ****", "****")):
             with self.subTest(text=text):
                 m = mask.Mask()
                 out = m.text(text)
@@ -442,6 +442,84 @@ class PlaceholderSecret(unittest.TestCase):
                 self.assertIn("[credential]", m.text(text))
                 self.assertEqual(m.counts["credential"], 1)
 
+    def test_the_user_of_a_url_never_stays(self):
+        """Mask v11: a connection URL with a placeholder password still goes whole, as in v9; the login is not the
+        person's care, and it must not reach the judge."""
+        for text, user in (("postgres://joao.silva:****@host", "joao.silva"),
+                           ("postgresql://report_ro:****@db.exemplo.invalid:5432/sales", "report_ro"),
+                           ("mongodb+srv://fulano.ficticio:<senha>@cluster-ficticio/db", "fulano.ficticio"),
+                           ("redis://:xxxx@cache:6379", "xxxx")):
+            with self.subTest(text=text):
+                m = mask.Mask()
+                out = m.text(text)
+                self.assertNotIn(user, out)
+                self.assertIn("[credential]", out)
+                self.assertEqual(m.counts["credential"], 1)
+
+    def test_a_value_with_a_user_before_the_placeholder_is_not_a_placeholder(self):
+        m = mask.Mask()
+        self.assertNotIn("joao.silva", m.text("password=joao.silva:****"))
+        self.assertEqual(m.counts["credential"], 1)
+
+
+class SecondLabelAndKnownKeys(unittest.TestCase):
+    """Mask v11: the value after a second secret label ("a senha é senha: X") goes, the bare "key"/"chave" takes a
+    value with a letter and a digit, and the well-known key shapes go by their own format. Made-up values only."""
+
+    def test_the_value_after_a_second_label_goes(self):
+        for text in ("A senha do banco é senha: Abc12345xyz", "The database password is password: Abc12345xyz",
+                     "the password is: Abc12345xyz", "a senha é: Abc12345xyz", "a senha é senha=Abc12345xyz",
+                     "the token is token: Abc12345xyz", "o segredo é segredo: Abc12345xyz",
+                     "the secret is secret: Abc12345xyz", "a chave é chave: Abc12345xyz",
+                     "the key is key: Abc12345xyz", "a api key é api key: Abc12345xyz",
+                     "the password is password Abc12345xyz", "senha do wifi: senha: Abc12345xyz",
+                     "pwd: Abc12345xyz", "pass: Abc12345xyz", "chave: Abc12345xyz", "key: Abc12345xyz",
+                     "chave do cofre: Xy7pq9zA"):
+            with self.subTest(text=text):
+                m = mask.Mask()
+                out = m.text(text)
+                self.assertNotIn("Abc12345xyz", out)
+                self.assertNotIn("Xy7pq9zA", out)
+                self.assertIn("[credential]", out)
+                self.assertGreaterEqual(m.counts["credential"], 1)
+
+    def test_prose_without_a_value_stays(self):
+        for text in ("Esqueci a senha do portal, pode me ajudar?", "The password policy requires 12 characters.",
+                     "A senha deve ter 8 caracteres.", "Digite sua senha: e clique em entrar.",
+                     "Type your password and press enter.","the key: value pairs in the config",
+                     "the partition key: event_date", "sort key = created_at", "a chave primária é id_cliente",
+                     "the primary key is order_id", "the key is missing", "monkey: Abc12345xyz",
+                     "keyboard: Abc12345xyz", "keys: Abc12345xyz", "max_tokens: 4096 e tokens_entrada: 12",
+                     "the API key is in the vault", "O token era inválido e pedi outro."):
+            with self.subTest(text=text):
+                m = mask.Mask()
+                self.assertEqual(m.text(text), text)
+                self.assertEqual(sum(m.counts.values()), 0)
+
+    def test_known_key_shapes(self):
+        """The shapes the long token missed: no digit (AWS, Google, Stripe)."""
+        for text, raw in (("a chave AKIAQWERTYUIOPASDFGH vazou", "QWERTYUIOP"),
+                          ("the id is ASIAQWERTYUIOPASDFGH now", "QWERTYUIOP"),
+                          ("AKIAFAKE1234FAKE5678", "FAKE1234"),
+                          ("use ghp_FakeFakeFakeFakeFakeFakeFakeFakeFake", "FakeFake"),
+                          ("o bot usa xoxb-0000000000-FAKEfakeFAKE", "FAKEfakeFAKE"),
+                          ("maps: AIzaFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAK", "FAKEFAKE"),
+                          ("stripe sk_live_FAKEFAKEFAKEFAKEFAKEFAKE ok", "FAKEFAKE"),
+                          ("rk_test_FAKEFAKEFAKEFAKE", "FAKEFAKE")):
+            with self.subTest(text=text):
+                m = mask.Mask()
+                out = m.text(text)
+                self.assertNotIn(raw, out)
+                self.assertEqual((m.counts["credential"], m.counts["long_id"]), (1, 0))
+
+    def test_short_or_glued_shapes_stay(self):
+        for text in ("AKIA is the prefix of an AWS key", "the AKIAQWERTY id is short", "sk_live_ is the prefix",
+                     "o prefixo xoxb- é do Slack"):
+            with self.subTest(text=text):
+                m = mask.Mask()
+                self.assertEqual(m.text(text), text)
+                self.assertEqual(m.counts["credential"], 0)
+
 
 class Bilingual(unittest.TestCase):
     """Mask v8: the markers in English, the patterns ported from the Command Centre (lib/pii/detect.ts, Apache 2.0)
@@ -450,7 +528,7 @@ class Bilingual(unittest.TestCase):
     def test_the_markers_and_types_in_english(self):
         self.assertEqual(mask.TYPES, ("credential", "long_id", "email", "user", "user_path", "document",
                                       "long_number", "name"))
-        self.assertEqual(mask.VERSION, "10")
+        self.assertEqual(mask.VERSION, "11")
         m = mask.Mask()
         out = m.text("Falei com a Fernanda Rocha; senha: Fict1cia#2026; @carla.mendes; CPF 123.456.789-09; "
                      "conta 0012345678; commit 9dcd57c0a1b2c3d4e5f60718293a4b5c6d7e8f90; contato.ficticio@exemplo.invalid")
