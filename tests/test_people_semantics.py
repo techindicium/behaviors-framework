@@ -96,6 +96,20 @@ class WhatItDoesNotMeasure(unittest.TestCase):
                    for c, d in p["columns"].items() if d.get("measure")]
         self.assertEqual(outside, [])
 
+    def test_practice_frequency_is_the_main_measure(self):
+        """`practice_frequency` (practiced over judged) is described in both languages, comes from code and is the main
+        measure; `practice_rate` no longer says it is."""
+        cols = SEM["objects"]["company_behavior_practice"]["columns"]
+        f = cols["practice_frequency"]
+        self.assertTrue(f["measure"])
+        self.assertEqual(f["derived_from"], "aggregates.py")
+        for language in ("pt", "en"):
+            with self.subTest(language):
+                self.assertIn("conversations_judged", semantics.text(f["description"], language))
+                self.assertIn("conversations_practiced", semantics.text(f["description"], language))
+        self.assertIn("main measure", semantics.text(f["description"], "en"))
+        self.assertIn("main measure is practice_frequency", semantics.text(cols["practice_rate"]["description"], "en"))
+
     def test_check_enforces_it(self):
         cases = {
             "does not say what it does not measure": lambda c: c.pop("does_not_measure"),

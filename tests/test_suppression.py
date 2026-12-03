@@ -168,7 +168,8 @@ class Cells(unittest.TestCase):
         for p in ids[2:]:
             m.observations = [o for o in m.observations if o["person_id"] != p]
         c = cell(compute(m.tables(), CAT_MEASURED, MONTH, NOW), "time-a")
-        self.assertEqual((c["suppressed"], c["suppression_reason"], c["practice_rate"]), (True, "fewer_than_k_people", None))
+        self.assertEqual((c["suppressed"], c["suppression_reason"], c["practice_rate"], c["practice_frequency"]),
+                         (True, "fewer_than_k_people", None, None))
 
     def test_count_bands(self):
         cases = {0: "<3", 2: "<3", 3: "3-9", 9: "3-9", 10: "10-19", 19: "10-19", 20: "20", 137: "137"}
@@ -245,7 +246,8 @@ class Cells(unittest.TestCase):
     def test_calibration_without_a_number(self):
         agg = compute(synthetic_rows(), CAT, MONTH, NOW)
         for l in agg["company_behavior_practice"]:
-            self.assertEqual((l["suppressed"], l["suppression_reason"], l["practice_rate"]), (True, "calibrating", None))
+            self.assertEqual((l["suppressed"], l["suppression_reason"], l["practice_rate"], l["practice_frequency"]),
+                             (True, "calibrating", None, None))
             self.assertEqual(l["measurement_status"], "calibrating")
 
     def test_dimension_sums_only_the_measured(self):
@@ -490,11 +492,11 @@ class Fold(unittest.TestCase):
         self.assertEqual({k: c[k] for k in ("conversations_judged", "conversations_with_situation",
                                             "conversations_practiced", "conversations_missed", "na_no_situation",
                                             "na_not_judgeable", "na_judge_unsure", "practice_rate",
-                                            "situation_rate", "people_observed")},
+                                            "situation_rate", "practice_frequency", "people_observed")},
                          {"conversations_judged": 15, "conversations_with_situation": 6,
                           "conversations_practiced": 3, "conversations_missed": 3, "na_no_situation": 3,
                           "na_not_judgeable": 3, "na_judge_unsure": 3, "practice_rate": 50, "situation_rate": 40,
-                          "people_observed": "3-9"})
+                          "practice_frequency": 20, "people_observed": "3-9"})
         # 2 conversations with the situation each: nobody is eligible, so the per-person columns are hidden
         self.assertEqual((c["eligible_people"], c["people_practice_rate"], c["people_rate_suppressed"]),
                          (None, None, True))
@@ -513,7 +515,35 @@ class Fold(unittest.TestCase):
         dim = next(c["dimension"] for c in CAT if c["name"] == B)
         d = cell(compute(m.tables(), CAT_MEASURED, MONTH, NOW), aggregates.COMPANY, dim)
         self.assertEqual((d["conversations_judged"], d["conversations_practiced"], d["conversations_missed"],
-                          d["practice_rate"]), (6, 3, 3, 50))
+                          d["practice_rate"], d["practice_frequency"]), (6, 3, 3, 50, 50))
+
+    def test_practice_frequency_is_practiced_over_judged(self):
+        """The main measure: of the conversations judged, in how many the practice showed up. It separates what the
+        rate when the situation appears does not: with no miss, the rate is 100 in both groups, the frequency is not.
+        Rounded half up, like the other rates; with no conversation with the situation, the rate is null and the
+        frequency is 0."""
+        m = Assembly()
+        for i in range(3):
+            p = m.person(f"p-{i}", "time-a")
+            m.conversation(p, [("practiced", None)])
+            m.conversation(p, [("na", "no_trigger")])
+            m.conversation(p, [("na", "no_trigger")])
+        for i in range(3):
+            p = m.person(f"q-{i}", "time-b")
+            m.conversation(p, [("practiced", None)])
+            m.conversation(p, [("practiced", None)])
+            m.conversation(p, [("na", "no_trigger")])
+        agg = compute(m.tables(), CAT_MEASURED, MONTH, NOW)
+        a, b = cell(agg, "time-a"), cell(agg, "time-b")
+        self.assertEqual((a["practice_rate"], a["practice_frequency"]), (100, 33))
+        self.assertEqual((b["practice_rate"], b["practice_frequency"]), (100, 67))
+        self.assertEqual(cell(agg, aggregates.COMPANY)["practice_frequency"], 50)
+        self.assertEqual(aggregates.points(1, 8), 13)  # 12.5 goes up, as in practice_rate and situation_rate
+        m = Assembly()
+        for i in range(3):
+            m.conversation(m.person(f"p-{i}", "time-a"), [("na", "no_trigger")])
+        c = cell(compute(m.tables(), CAT_MEASURED, MONTH, NOW), "time-a")
+        self.assertEqual((c["suppressed"], c["practice_rate"], c["practice_frequency"]), (False, None, 0))
 
 
 class PublishedReason(unittest.TestCase):

@@ -101,6 +101,7 @@ TABLES = {
          ("people_observed", "text"), ("conversations_judged", "integer"),
          ("conversations_with_situation", "integer"), ("conversations_practiced", "integer"),
          ("conversations_missed", "integer"), ("practice_rate", "integer"), ("situation_rate", "integer"),
+         ("practice_frequency", "integer"),
          ("na_no_situation", "integer"), ("na_not_judgeable", "integer"), ("na_judge_unsure", "integer"),
          ("eligible_people", "text"), ("practicing_people", "text"), ("people_practice_rate", "integer"),
          ("people_rate_suppressed", "boolean"),
@@ -260,13 +261,22 @@ PREVIOUS_VERSIONS: dict = {
     "behavior_catalog": ("behavior", "catalog_version", "title_pt", "title_en", "dimension", "expected_level",
                          "study_pillar", "origin", "evidence_grade", "evidence_source", "evidence_type",
                          "log_visibility", "measurement_status", "answer_key", "measured_on"),
+    # before `practice_frequency` (practiced / judged, the dashboard's main measure)
     "company_behavior_practice": ("group_type", "group_code", "item_type", "item", "month", "window_start",
-                                  "catalog_version", "measurement_status", "eligible_people", "practicing_people",
-                                  "practice_rate", "capped_triggers", "capped_practiced", "suppressed",
-                                  "suppression_reason", "written_at"),
+                                  "catalog_version", "measurement_status", "people_observed", "conversations_judged",
+                                  "conversations_with_situation", "conversations_practiced", "conversations_missed",
+                                  "practice_rate", "situation_rate", "na_no_situation", "na_not_judgeable",
+                                  "na_judge_unsure", "eligible_people", "practicing_people", "people_practice_rate",
+                                  "people_rate_suppressed", "suppressed", "suppression_reason", "written_at"),
 }
 # D116: the versions before the previous one, also ours (a table may have gone through more than one)
-OLDER_VERSIONS: dict = {}
+OLDER_VERSIONS: dict = {
+    "company_behavior_practice": (
+        ("group_type", "group_code", "item_type", "item", "month", "window_start", "catalog_version",
+         "measurement_status", "eligible_people", "practicing_people", "practice_rate", "capped_triggers",
+         "capped_practiced", "suppressed", "suppression_reason", "written_at"),
+    ),
+}
 # tables an earlier version of the load wrote and this one no longer has, with their columns. `prepare` fails while one
 # of them is still there (`person_level` has `person_id`, which deletion no longer reaches): dropping it takes the
 # admin's OK. A table with the same name and other columns is another owner's, and is left alone

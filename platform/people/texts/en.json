@@ -293,17 +293,16 @@
     "per_million": "per million",
     "kpi_price_sub": "at the API price of the price table, not the invoice",
     "kpi_practice": "Observed practice · average of the dimensions",
-    "kpi_practice_help": "The simple average of the rates of the dimensions with a number: in each one, of the conversations in which the situation showed up, in how many the person practiced. It is not a team score.",
+    "kpi_practice_help": "The simple average of the frequencies of the dimensions with a number: in each one, in how many of the conversations judged the good practice showed up. It is not a team score.",
     "kpi_practice_no_number": "no dimension with a number (calibrating or hidden)",
     "kpi_coverage": "{p} people observed",
     "no_comparison": "no comparison with 3 months before",
     "vs_3_months": "vs. 3 months before",
     "insights": "Insights",
     "insights_sub": "{g} · window ending in {month} · they change with the team and the month",
-    "ins_most_practiced": " is the most practiced behavior: {t}% of the conversations in which the situation showed up.",
-    "ins_strongest_team": " is the strongest point: {t}%, {d} vs. the company.",
+    "ins_most_practiced": " is the most frequent behavior: the good practice shows up in {t}% of the conversations judged.",
+    "ins_strongest_team": " is the team's strongest point: {t}%, {d} vs. the company.",
     "ins_rose": " advanced the most: {d} vs. 3 months before.",
-    "ins_low": " can improve (practiced in {t}% of the conversations in which the situation showed up).",
     "attention": "Attention: ",
     "ins_dropped": " dropped {d} p.p. vs. 3 months before.",
     "ins_no_number_title": "No numbers yet",
@@ -312,7 +311,7 @@
     "ins_alert_title": "Risk alert",
     "ins_alert": " {n} critical risk alert(s) in the discovery: see the new behaviors.",
     "teams_title": "Teams side by side",
-    "teams_sub": "Rate of each dimension · window ending in {month} · same scale in all · click a team to filter; the magnifier opens the detail",
+    "teams_sub": "Frequency of each dimension · window ending in {month} · same scale in all · click a team to filter; the magnifier opens the detail",
     "the_team": "the team",
     "the_company": "the company",
     "dim_describe": "Ask well",
@@ -330,8 +329,8 @@
     "mapped": "Mapped",
     "shadow_behaviors": "New behaviors",
     "mapped_or_shadow": "Mapped in the catalog or found in the conversations",
-    "ranking_title": "Behaviors · least practiced first",
-    "ranking_sub": "From the catalog · {g} · window ending in {month} · the dashed line marks 50% · those without a number go last",
+    "ranking_title": "Behaviors · least frequent first",
+    "ranking_sub": "From the catalog · {g} · window ending in {month} · % of the conversations judged with the good practice · those without a number go last",
     "ranking_shadow_title": "New behaviors · most seen first",
     "ranking_shadow_sub": "Outside the catalog or a variation of one of its behaviors · conversations in the 1-in-5 sample · no team",
     "open_the_detail": "open the detail",
@@ -355,7 +354,7 @@
     "risk_type_company_rule": "company rule",
     "risk_type_none": "no risk",
     "map_title": "Behavior practice · {n} behaviors × month",
-    "map_sub": "% of the conversations in which the situation showed up and the person practiced, in the window ending in each month · 50% threshold · click the name to see the detail",
+    "map_sub": "% of the conversations judged in which the good practice showed up, in the window ending in each month · darker, more frequent · click the name to see the detail",
     "map_shadow_title": "New behaviors found in the conversations · {n} behaviors",
     "map_shadow_sub": "The months between the first and the last time the new behavior was seen · the table has no count by month nor by team",
     "practice": "Practice",
@@ -366,7 +365,6 @@
     "practices_n": "{n} behaviors",
     "trend_not_comparable": "not comparable",
     "trend_not_comparable_help": "No number in one of the two months, or the catalog changed between them.",
-    "below_50": "below 50%",
     "dimension_legend": "dimension",
     "seen_in_period": "seen",
     "not_seen": "not seen",
@@ -383,7 +381,7 @@
     "close_esc": "Close (Esc)",
     "catalog_behavior": "Catalog behavior · {d}",
     "detail_sub": "Window ending in {month}",
-    "rate_in_month": "Practice rate",
+    "rate_in_month": "Practice frequency",
     "company_diff": "Company: {t}% · {d}",
     "people_practice_of": "Per person: {a} practice, of {b} eligible ({r}%)",
     "base_per_conversation": "When the situation showed up",
@@ -393,7 +391,7 @@
     "base_none": "No number: the cell is hidden.",
     "trend": "Month-by-month trend",
     "trend_note": "Each bar is the window ending in the month.",
-    "by_team": "By team · the dashed line marks 50%",
+    "by_team": "By team · the mark is the company",
     "examples": "Examples",
     "example": "Example",
     "restricted_access": "restricted access",
@@ -445,7 +443,6 @@
     "attention_points": "Points of attention",
     "nothing_in_month": "Nothing this month.",
     "dropped_3m": "Dropped {d} p.p. vs. 3 months before.",
-    "below_50_caution": "Below 50% in a care practice.",
     "slight_drop": "Slightly dropping: {d} vs. 3 months before.",
     "note_team": "It compares the team with the company, never with another team. What is hidden goes into no calculation.",
     "relation_original": "original",
@@ -464,12 +461,12 @@
     "rec_sub": "Recommendations drawn from the numbers above, in order of priority",
     "rec_alert": "Review the {n} critical risk alert(s) with the enablement team, in the new behaviors tab, before the rest.",
     "rec_drop": "Revisit “{b}” with people, which dropped {d} p.p. in 3 months: a short reminder, with an example. {tip}",
-    "rec_low": "To improve “{b}”: {tip}",
+    "rec_low": "“{b}” is {d} p.p. below the company in this team. To improve: {tip}",
     "rec_alert_company": "Across the whole company, there are {n} critical risk alert(s) in the discovery: review them with the enablement team, in the new behaviors tab, before the rest.",
     "rec_shadow": "Assess whether {b} joins the catalog, with the build-behavior skill: it is the most seen new behavior in the conversation sample.",
     "rec_shadow_company": "Across the whole company, {b} is the most seen new behavior in the conversation sample: assess whether it joins the catalog, with the build-behavior skill.",
-    "rec_no_action": "No behavior below {threshold}% nor dropping this month: keep following.",
-    "rec_strong": "Learn from those who already practice “{b}”: ask them to show how they do it.",
+    "rec_no_action": "No behavior {gap} p.p. or more below the company nor dropping this month: keep following.",
+    "rec_strong": "“{b}” is {d} p.p. above the company in this team: ask those who already practice it to show how they do it.",
     "rec_nothing": "There are no numbers to recommend from yet: the behaviors are calibrating or hidden to protect small groups.",
     "tip_person-describes-the-request": "in the next request, say what it is for, who it is for and how you want the result.",
     "tip_person-guides-the-fix": "when the answer does not work, say what to change and why; if two attempts do not solve it, change the approach (an example, splitting the problem, another source).",
@@ -483,7 +480,13 @@
     "tip_person-asks-why-to-learn": "when you want to learn, ask for the why and the steps, try first and ask for feedback on your attempt.",
     "up_to": "up to {n}",
     "people_few_eligible": "Per person: few eligible people, no number.",
-    "situation_share": "The situation showed up in {s}% of the conversations judged."
+    "situation_share": "The situation showed up in {s}% of the conversations judged.",
+    "ins_least_practiced": " is the least frequent: it shows up in {t}% of the conversations judged.",
+    "ins_below_company": " is below the company in this team: {t}%, {d} vs. the company.",
+    "practice_rate_line": "When the situation showed up, practiced in {r}%.",
+    "below_company_caution": "{d} vs. the company in a care practice.",
+    "rec_no_action_company": "No behavior dropping this month. The whole company has nothing to compare with: open a team to see where it is above or below the company.",
+    "below_company_key": "{gap} p.p. or more below the company"
   },
   "dashboard_queries": {
     "00_months": {
@@ -500,19 +503,19 @@
     },
     "02_areas": {
       "title": "Behaviors: the teams by dimension",
-      "description": "The practice rate of each dimension (of the conversations in which the situation showed up, in how many the person practiced), per team and for the company, in the reference month. Small teams come together in other_teams; a hidden cell has no number."
+      "description": "The frequency of each dimension (of the conversations judged, in how many the good practice showed up), per team and for the company, in the reference month. Small teams come together in other_teams; a hidden cell has no number."
     },
     "03_ranking": {
       "title": "Behaviors: the group's ranking",
-      "description": "The practice rate of each behavior (per conversation) and how often the situation shows up, in a group and a month, from the least practiced to the most. A ranking of behaviors, never of teams."
+      "description": "The frequency of each behavior (of the conversations judged, in how many the good practice showed up) and how often the situation shows up, in a group and a month, from the least frequent to the most. A ranking of behaviors, never of teams."
     },
     "04_map": {
       "title": "Behaviors: the month-by-month trend",
-      "description": "The rate of each behavior and each dimension of a group, month by month. Each month is the window ending in it; comparisons only within the same catalog version."
+      "description": "The frequency of each behavior and each dimension of a group, month by month. Each month is the window ending in it; comparisons only within the same catalog version."
     },
     "05_insights": {
       "title": "Behaviors: the group vs. the company and vs. 3 months before",
-      "description": "The rate of each behavior of the group and of the company in the reference month and three months before, for the insights and the view of a team."
+      "description": "The frequency of each behavior of the group and of the company in the reference month and three months before, for the insights and the view of a team."
     },
     "06_shadow": {
       "title": "Behaviors: the new behaviors",
@@ -528,7 +531,7 @@
     },
     "08_behavior_detail": {
       "title": "Behaviors: the detail of a behavior",
-      "description": "One behavior in all groups, in the reference month and three months before: the per-conversation rate, the conversations with the situation and the per-person rate when there are enough eligible people."
+      "description": "One behavior in all groups, in the reference month and three months before: the per-conversation frequency, the rate when the situation shows up, the conversations with the situation and those missed, and the per-person rate when there are enough eligible people."
     },
     "12_agreement": {
       "title": "Behaviors: the human × AI agreement",

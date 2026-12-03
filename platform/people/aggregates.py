@@ -15,7 +15,8 @@ The rules:
   folded verdict is one conversation; in a dimension item, one conversation × behavior pair of its `measured`
   behaviors (with none, the cell comes out `calibrating`);
 - **the per-conversation rates:** `practice_rate` = practiced / (practiced + missed); `situation_rate` = with the
-  situation (practiced + missed) / judged;
+  situation (practiced + missed) / judged; `practice_frequency` = practiced / judged (how often the practice shows
+  up; `practice_rate` sits near 100% because a `missed` needs a visible contrary act);
 - **the per-person rate:** a person is eligible with the item's situation in 3 or more conversations and practices
   with `practiced` in 2/3 or more of them; `people_practice_rate` = practicing / eligible. In a dimension, a
   conversation counts once: `missed` when some behavior of the dimension was missed in it, otherwise `practiced`;
@@ -82,7 +83,7 @@ NA_CATEGORY = {"no_trigger": NA_NO_SITUATION, "out_of_scope": NA_NO_SITUATION, "
                "gap": NA_NOT_JUDGEABLE, "disagreement": NA_JUDGE_UNSURE}
 # the numbers of a practice row, null when the row is suppressed
 COUNT_COLUMNS = ("conversations_judged", "conversations_with_situation", "conversations_practiced",
-                 "conversations_missed", "practice_rate", "situation_rate") + NA_CATEGORIES
+                 "conversations_missed", "practice_rate", "situation_rate", "practice_frequency") + NA_CATEGORIES
 PEOPLE_COLUMNS = ("eligible_people", "practicing_people", "people_practice_rate")
 _MONTH = re.compile(r"(\d{4})-(\d{2})(?:-(\d{2}))?")
 
@@ -314,7 +315,8 @@ def _practice(slices, observations, catalog, start, end, base, k) -> list[dict]:
             row.update(suppressed=False, people_observed=band(observed, k), conversations_judged=judged,
                        conversations_with_situation=situation, conversations_practiced=counts[PRACTICED],
                        conversations_missed=counts[MISSED], practice_rate=points(counts[PRACTICED], situation),
-                       situation_rate=points(situation, judged), **{c: counts[c] for c in NA_CATEGORIES})
+                       situation_rate=points(situation, judged),
+                       practice_frequency=points(counts[PRACTICED], judged), **{c: counts[c] for c in NA_CATEGORIES})
             if eligible >= k:
                 row.update(people_rate_suppressed=False, eligible_people=band(eligible, k),
                            practicing_people=band(practicing, k), people_practice_rate=points(practicing, eligible))

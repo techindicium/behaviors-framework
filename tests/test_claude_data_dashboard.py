@@ -86,8 +86,9 @@ def clean(sql: str) -> str:
 
 
 # the numbers the behavior detail (`08_behavior_detail`) brings, all null in a suppressed cell
-PRACTICE_NUMBERS = ("practice_rate", "situation_rate", "conversations_with_situation", "conversations_practiced",
-                    "conversations_missed", "eligible_people", "practicing_people", "people_practice_rate")
+PRACTICE_NUMBERS = ("practice_frequency", "practice_rate", "situation_rate", "conversations_judged",
+                    "conversations_with_situation", "conversations_practiced", "conversations_missed",
+                    "eligible_people", "practicing_people", "people_practice_rate")
 
 
 def bands() -> set:
@@ -279,7 +280,7 @@ class Suppression(unittest.TestCase):
         zero."""
         for c in self.aggregate():
             output = build.output_columns(c["sql"])
-            if "practice_rate" in output:
+            if {"practice_rate", "practice_frequency"} & set(output):
                 self.assertTrue({"suppressed", "suppression_reason", "catalog_version"} <= set(output), c["id"])
 
 
@@ -382,12 +383,13 @@ class Run(unittest.TestCase):
         common = {"group_type": "team", "item_type": "behavior", "item": "person-protects-sensitive-data",
                   "month": "2026-11-30", "catalog_version": "693704dcc6e4", "measurement_status": "measured"}
         insert(con, "company_behavior_practice", dict(common, group_code="fictitious-team-1", practice_rate=70,
-                                                      eligible_people="3-9", suppressed=0))
+                                                      practice_frequency=35, eligible_people="3-9", suppressed=0))
         insert(con, "company_behavior_practice", dict(common, group_code="other_teams", suppressed=1,
                                                       suppression_reason="protection"))
         names, rows = run(con, "08_behavior_detail")
         by_group = {l[names.index("group_code")]: dict(zip(names, l)) for l in rows}
-        self.assertEqual(by_group["fictitious-team-1"]["practice_rate"], 70)
+        self.assertEqual((by_group["fictitious-team-1"]["practice_rate"],
+                          by_group["fictitious-team-1"]["practice_frequency"]), (70, 35))
         hidden = by_group["other_teams"]
         self.assertEqual([hidden[k] for k in PRACTICE_NUMBERS], [None] * len(PRACTICE_NUMBERS))
         self.assertEqual((hidden["suppressed"], hidden["suppression_reason"]), (1, "protection"))
@@ -623,6 +625,25 @@ class Html(unittest.TestCase):
                             for k in ("eligible_people", "practicing_people", "people_practice_rate")))
         self.assertTrue(all(l["practice_rate"] is not None for l in without_people))
 
+    def test_the_fictitious_frequency_is_practiced_over_judged(self):
+        """In the demo, `practice_frequency` is practiced over judged and `practice_rate` practiced over the
+        conversations with the situation, rounded like the module (`aggregates.points`); the misses are few, as in real
+        data, so the frequency varies more than the rate."""
+        import aggregates  # PEOPLE is already on the path (above)
+        data = json.loads(build.read_block(self.html, "data"))["queries"]["08_behavior_detail"]
+        rows = [dict(zip(data["columns"], l)) for l in data["rows"] if not dict(zip(data["columns"], l))["suppressed"]]
+        self.assertTrue(rows)
+        for l in rows:
+            self.assertEqual(l["practice_frequency"],
+                             aggregates.points(l["conversations_practiced"], l["conversations_judged"]))
+            self.assertEqual(l["practice_rate"],
+                             aggregates.points(l["conversations_practiced"], l["conversations_with_situation"]))
+            self.assertEqual(l["conversations_with_situation"],
+                             l["conversations_practiced"] + l["conversations_missed"])
+        self.assertGreater(min(l["practice_rate"] for l in rows), 85)
+        frequencies = [l["practice_frequency"] for l in rows]
+        self.assertGreater(max(frequencies) - min(frequencies), 30)
+
     def test_the_fictitious_variations_respect_the_suppression(self):
         """In the demo, the hidden variation has no number, and no new behavior has a single hidden one (the sum would
         reveal it)."""
@@ -695,7 +716,7 @@ class Html(unittest.TestCase):
         node = shutil.which("node")
         if not node:
             self.skipTest("no node on the machine: the dashboard's pure logic only runs with it")
-        thresholds = re.search(r"var STRONG_THRESHOLD=[^;]+;", self.script).group(0)
+        thresholds = re.search(r"var GAP_PP=[^;]+;", self.script).group(0)
         start = self.script.index(f"function {function}(")
         depth, end = 0, None
         for i in range(self.script.index("{", start), len(self.script)):
@@ -718,62 +739,88 @@ class Html(unittest.TestCase):
                               "recommendations(c[0],c[1],c[2],c[3]).map(function(r){return r[0]})")
 
     def test_area_highlights_logic(self):
-        """What stands out in an area:
-        - a behavior at 100%, level with the company, is a strength and never a point to improve;
-        - to improve only below 50%;
-        - a strength needs 60% or more and at least the company's rate;
-        - a protection or checking behavior below 50% is a risk, not a point to improve;
+        """What stands out in an area, only against the company (GAP_PP, 8 points), never by an absolute level:
+        - a behavior level with the company is neither a strength nor a point to improve, at 100% or at 20%;
+        - a strength is 8 points or more above the company; a point to improve, 8 or more below;
+        - without the company's number (not comparable), neither;
+        - a protection or checking behavior 8 points or more below the company is a risk, not a point to improve;
         - a drop of 5 points that is nothing else is a point of attention."""
         def r(b, s, e=None, q=None):
             return {"b": b, "s": s, "e": e, "q": q}
 
         cases = [
-            [r("a", 100, 100), r("b", 100, 100), r("c", 53, 78)],   # the armada case: all high, one middling
-            [r("a", 30, 50), r("b", 45, 40), r("c", 90, 80)],        # two below 50, one above the company
-            [r("risk", 30, 50), r("a", 70, 80, -6)],                  # a risk item below 50; a drop below the company
+            [r("a", 100, 100), r("b", 100, 100), r("c", 53, 78)],   # all level with the company but one, far below
+            [r("a", 20, 22), r("b", 30, 40), r("c", 90, 80)],        # low but level; 10 below; 10 above
+            [r("risk", 30, 50), r("a", 70, 74, -6)],                  # a risk item below the company; a slight drop
+            [r("risk", 10, 12), r("a", 15, 15), r("x", 95)],          # low and level; no company number
+            [r("a", 50, 42), r("b", 60, 45), r("c", 49, 42)],        # two strengths, the larger gap first; 7 is none
         ]
         out = self._run_pure(
             "areaHighlights", cases,
             "(function(h){var k=function(l){return l.map(function(r){return r.b})};"
             "return [k(h.risks),k(h.strengths),k(h.improve),k(h.attention)]})"
             "(areaHighlights(c,function(b){return b==='risk'}))")
-        self.assertEqual(out[0], [[], ["a", "b"], [], []])
-        self.assertEqual(out[1], [[], ["c"], ["a", "b"], []])
+        self.assertEqual(out[0], [[], [], ["c"], []])
+        self.assertEqual(out[1], [[], ["c"], ["b"], []])
         self.assertEqual(out[2], [["risk"], [], [], ["a"]])
+        self.assertEqual(out[3], [[], [], [], []])
+        self.assertEqual(out[4], [[], ["b", "a"], [], []])
 
     def test_what_to_do_now_logic(self):
-        """Phase 7 critique: the choice respects the thresholds and says whose each recommendation is.
-        - the example (rec_strong) only with the behavior at 60% or more and different from the weakest: a single row
-          at 20% does not become an example;
-        - the "to improve" (rec_low) only below 50%: with everything above 80%, none;
+        """Phase 7 critique, with the company as the reference: the choice says whose each recommendation is and calls
+        nothing good or bad by its absolute value.
+        - the "to improve" (rec_low) only 8 points or more below the company, in an area view; the example
+          (rec_strong) only 8 or more above. A single row at 20% is neither;
+        - in the company view there is no area to compare: no rec_low nor rec_strong, and with nothing else to do,
+          rec_no_action_company;
         - in an area view, the alert and the shadow say they are the company's;
         - the shadow does not vanish when there is no behavior row with a number;
-        - no number, no alert and no shadow: rec_nothing; with a number and nothing to do: rec_no_action;
+        - no number, no alert and no shadow: rec_nothing; an area with a number and nothing to do: rec_no_action;
         - a drop of 8 p.p. or more comes first, and the same behavior does not come back as "to improve"."""
-        def r(b, s, d=None):
-            return {"b": b, "s": s, "d": d}
+        def r(b, s, d=None, e=None):
+            return {"b": b, "s": s, "d": d, "e": e}
 
         shadow = {"new_behavior_id": "g-0000000000000001"}
         cases = [
-            [[r("a", 20)], None, 0, False],                               # a single row, at 20%
-            [[r("a", 85), r("b", 90), r("c", 95)], None, 0, False],       # everything above 80%
-            [[r("a", 30), r("b", 70)], None, 0, False],                   # weak below 50, strong above 60
-            [[r("a", 55), r("b", 58)], None, 0, False],                   # neither weak nor strong
-            [[], shadow, 0, False],                                       # no number, with shadow
-            [[], None, 0, False],                                         # nothing
-            [[r("a", 30), r("b", 70)], shadow, 2, True],                  # an area view
-            [[r("a", 40, -12), r("b", 70)], None, 0, False],              # the weakest's drop
+            [[r("a", 20)], None, 0, False],                                       # the company, a single row at 20%
+            [[r("a", 15), r("b", 90), r("c", 95)], None, 0, False],               # the company, low and high
+            [[r("a", 30, None, -10), r("b", 70, None, 12)], None, 0, True],       # an area: below and above
+            [[r("a", 55, None, -7), r("b", 58, None, 7)], None, 0, True],         # an area, within 8 of the company
+            [[], shadow, 0, False],                                               # no number, with shadow
+            [[], None, 0, False],                                                 # nothing
+            [[r("a", 30, None, -10), r("b", 70, None, 12)], shadow, 2, True],     # an area, with alert and shadow
+            [[r("a", 40, -12, -10), r("b", 70, None, 12)], None, 0, True],        # the one below also dropped
+            [[r("a", 40, -12), r("b", 70)], None, 0, False],                      # the company, with a drop
+            [[r("a", 20, None, None), r("b", 90, None, None)], None, 0, True],    # an area, nothing comparable
         ]
         out = self._recommendations(cases)
-        self.assertEqual(out[0], ["rec_low"])
-        self.assertEqual(out[1], ["rec_strong"])
+        self.assertEqual(out[0], ["rec_no_action_company"])
+        self.assertEqual(out[1], ["rec_no_action_company"])
         self.assertEqual(out[2], ["rec_low", "rec_strong"])
         self.assertEqual(out[3], ["rec_no_action"])
         self.assertEqual(out[4], ["rec_shadow"])
         self.assertEqual(out[5], ["rec_nothing"])
         self.assertEqual(out[6], ["rec_alert_company", "rec_low", "rec_shadow_company"])
         self.assertEqual(out[7], ["rec_drop", "rec_strong"])
+        self.assertEqual(out[8], ["rec_drop"])
+        self.assertEqual(out[9], ["rec_no_action"])
         self.assertTrue(all(len(x) <= 3 for x in out))
+        # the gap goes with the text, as a positive number of points
+        values = self._run_pure("recommendations", [cases[2]],
+                                "recommendations(c[0],c[1],c[2],c[3]).map(function(r){return r[1]})")
+        self.assertEqual(values[0], [{"b": "a", "d": 10}, {"b": "b", "d": 12}])
+
+    def test_no_absolute_threshold_in_the_dashboard(self):
+        """The dashboard compares with the company: no absolute cut-off, no "below 50%" text, and one accessor for the
+        main measure (practice_frequency), never the column name repeated."""
+        self.assertNotIn("THRESHOLD", self.script)
+        self.assertNotRegex(self.script, r"<\s*50\b")
+        self.assertIn("function measure(l){return l?l.practice_frequency:null}", self.script)
+        self.assertEqual(re.sub(r"/\*.*?\*/", "", self.script, flags=re.S).count("practice_frequency"), 1)
+        for language in ("pt", "en"):
+            tx = json.loads((PEOPLE / "texts" / f"{language}.json").read_bytes().decode("utf-8"))
+            for section in ("dashboard", "dashboard_queries"):
+                self.assertNotIn("50%", json.dumps(tx[section], ensure_ascii=False), (language, section))
 
     def test_no_label_text_written_in_the_script(self):
         """The texts the person reads come from the texts file: the script has no loose Portuguese sentence."""

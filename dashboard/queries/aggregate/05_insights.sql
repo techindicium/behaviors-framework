@@ -8,7 +8,7 @@ SELECT p.item AS behavior,
        p.month,
        p.catalog_version,
        p.measurement_status,
-       p.practice_rate,
+       p.practice_frequency,
        p.suppressed,
        p.suppression_reason
 FROM {catalog}.{schema}.company_behavior_practice AS p

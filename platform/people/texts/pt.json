@@ -293,17 +293,16 @@
     "per_million": "por milhão",
     "kpi_price_sub": "pelo preço de API da tabela de preços, não a fatura",
     "kpi_practice": "Prática observada · média das dimensões",
-    "kpi_practice_help": "A média simples das taxas das dimensões com número: em cada uma, das conversas em que a situação apareceu, em quantas a pessoa praticou. Não é nota de time.",
+    "kpi_practice_help": "A média simples das frequências das dimensões com número: em cada uma, em quantas das conversas julgadas a boa prática apareceu. Não é nota de time.",
     "kpi_practice_no_number": "nenhuma dimensão com número (em calibração ou oculta)",
     "kpi_coverage": "{p} pessoas observadas",
     "no_comparison": "sem comparação com 3 meses antes",
     "vs_3_months": "contra 3 meses antes",
     "insights": "Insights",
     "insights_sub": "{g} · janela que termina em {month} · mudam com a área e o mês",
-    "ins_most_practiced": " é o behavior mais praticado: {t}% das conversas em que a situação apareceu.",
-    "ins_strongest_team": " é o ponto mais forte: {t}%, {d} contra a empresa.",
+    "ins_most_practiced": " é o behavior mais frequente: a boa prática aparece em {t}% das conversas julgadas.",
+    "ins_strongest_team": " é o ponto mais forte da área: {t}%, {d} contra a empresa.",
     "ins_rose": " foi o que mais avançou: {d} contra 3 meses antes.",
-    "ins_low": " pode melhorar (praticado em {t}% das conversas em que a situação apareceu).",
     "attention": "Atenção: ",
     "ins_dropped": " caiu {d} p.p. contra 3 meses antes.",
     "ins_no_number_title": "Sem números ainda",
@@ -312,7 +311,7 @@
     "ins_alert_title": "Alerta de risco",
     "ins_alert": " {n} alerta(s) de risco crítico na descoberta: veja os behaviors novos.",
     "teams_title": "Áreas lado a lado",
-    "teams_sub": "Taxa de cada dimensão · janela que termina em {month} · mesma escala em todas · clique numa área para filtrar; a lupa abre o detalhe",
+    "teams_sub": "Frequência de cada dimensão · janela que termina em {month} · mesma escala em todas · clique numa área para filtrar; a lupa abre o detalhe",
     "the_team": "a área",
     "the_company": "a empresa",
     "dim_describe": "Pedir bem",
@@ -330,8 +329,8 @@
     "mapped": "Mapeados",
     "shadow_behaviors": "Behaviors novos",
     "mapped_or_shadow": "Mapeados no catálogo ou encontrados nas conversas",
-    "ranking_title": "Behaviors · os menos praticados primeiro",
-    "ranking_sub": "Do catálogo · {g} · janela que termina em {month} · o tracejado marca 50% · os sem número vão para o fim",
+    "ranking_title": "Behaviors · os menos frequentes primeiro",
+    "ranking_sub": "Do catálogo · {g} · janela que termina em {month} · % das conversas julgadas com a boa prática · os sem número vão para o fim",
     "ranking_shadow_title": "Behaviors novos · os mais vistos primeiro",
     "ranking_shadow_sub": "Fora do catálogo ou variação de um behavior dele · conversas no sorteio de 1 em 5 · sem área",
     "open_the_detail": "abrir o detalhe",
@@ -355,7 +354,7 @@
     "risk_type_company_rule": "regra da empresa",
     "risk_type_none": "sem risco",
     "map_title": "Prática dos behaviors · {n} behaviors × mês",
-    "map_sub": "% das conversas em que a situação apareceu e a pessoa praticou, na janela que termina em cada mês · limiar de 50% · clique no nome para ver o detalhe",
+    "map_sub": "% das conversas julgadas em que a boa prática apareceu, na janela que termina em cada mês · mais escuro, mais frequente · clique no nome para ver o detalhe",
     "map_shadow_title": "Behaviors novos encontrados nas conversas · {n} behaviors",
     "map_shadow_sub": "Os meses entre a primeira e a última vez em que o behavior novo foi visto · a tabela não tem a contagem por mês nem por área",
     "practice": "Prática",
@@ -366,7 +365,6 @@
     "practices_n": "{n} behaviors",
     "trend_not_comparable": "não compara",
     "trend_not_comparable_help": "Sem número num dos dois meses, ou o catálogo mudou entre eles.",
-    "below_50": "abaixo de 50%",
     "dimension_legend": "dimensão",
     "seen_in_period": "visto",
     "not_seen": "não visto",
@@ -383,7 +381,7 @@
     "close_esc": "Fechar (Esc)",
     "catalog_behavior": "Behavior do catálogo · {d}",
     "detail_sub": "Janela que termina em {month}",
-    "rate_in_month": "Taxa de prática",
+    "rate_in_month": "Frequência da prática",
     "company_diff": "Empresa: {t}% · {d}",
     "people_practice_of": "Por pessoa: {a} praticam, de {b} elegíveis ({r}%)",
     "base_per_conversation": "Quando a situação apareceu",
@@ -393,7 +391,7 @@
     "base_none": "Sem número: a célula está oculta.",
     "trend": "Evolução mês a mês",
     "trend_note": "Cada barra é a janela que termina no mês.",
-    "by_team": "Por área · o tracejado marca 50%",
+    "by_team": "Por área · o traço é a empresa",
     "examples": "Exemplos",
     "example": "Exemplo",
     "restricted_access": "acesso restrito",
@@ -445,7 +443,6 @@
     "attention_points": "Pontos de atenção",
     "nothing_in_month": "Nada neste mês.",
     "dropped_3m": "Caiu {d} p.p. contra 3 meses antes.",
-    "below_50_caution": "Abaixo de 50% numa prática de cuidado.",
     "slight_drop": "Em queda leve: {d} contra 3 meses antes.",
     "note_team": "Compara a área com a empresa, nunca com outra área. O que está oculto não entra em nenhuma conta.",
     "relation_original": "original",
@@ -464,12 +461,12 @@
     "rec_sub": "Recomendações tiradas dos números acima, em ordem de prioridade",
     "rec_alert": "Revise com o time de enablement os {n} alerta(s) de risco crítico, na aba dos behaviors novos, antes do resto.",
     "rec_drop": "Retome “{b}” com as pessoas, que caiu {d} p.p. em 3 meses: um lembrete curto, com um exemplo. {tip}",
-    "rec_low": "Para melhorar “{b}”: {tip}",
+    "rec_low": "“{b}” está {d} p.p. abaixo da empresa nesta área. Para melhorar: {tip}",
     "rec_alert_company": "Na empresa inteira, há {n} alerta(s) de risco crítico na descoberta: revise-os com o time de enablement, na aba dos behaviors novos, antes do resto.",
     "rec_shadow": "Avalie se {b} entra no catálogo, com a skill build-behavior: é o behavior novo mais visto no sorteio das conversas.",
     "rec_shadow_company": "Na empresa inteira, {b} é o behavior novo mais visto no sorteio das conversas: avalie se ele entra no catálogo, com a skill build-behavior.",
-    "rec_no_action": "Nenhum behavior abaixo de {threshold}% nem em queda neste mês: siga acompanhando.",
-    "rec_strong": "Aprenda com quem já pratica “{b}”: peça que mostre como faz.",
+    "rec_no_action": "Nenhum behavior {gap} p.p. ou mais abaixo da empresa nem em queda neste mês: siga acompanhando.",
+    "rec_strong": "“{b}” está {d} p.p. acima da empresa nesta área: peça a quem já pratica que mostre como faz.",
     "rec_nothing": "Ainda não há números para recomendar: os behaviors estão em calibração ou ocultos para proteger grupos pequenos.",
     "tip_person-describes-the-request": "no próximo pedido, diga para que serve, para quem é e como quer o resultado.",
     "tip_person-guides-the-fix": "quando a resposta não servir, diga o que mudar e por quê; se duas tentativas não resolverem, mude de abordagem (um exemplo, dividir o problema, outra fonte).",
@@ -483,7 +480,13 @@
     "tip_person-asks-why-to-learn": "quando quiser aprender, peça o porquê e os passos, tente antes e peça retorno sobre a sua tentativa.",
     "up_to": "até {n}",
     "people_few_eligible": "Por pessoa: poucas pessoas elegíveis, sem número.",
-    "situation_share": "A situação apareceu em {s}% das conversas julgadas."
+    "situation_share": "A situação apareceu em {s}% das conversas julgadas.",
+    "ins_least_practiced": " é o menos frequente: aparece em {t}% das conversas julgadas.",
+    "ins_below_company": " está abaixo da empresa nesta área: {t}%, {d} contra a empresa.",
+    "practice_rate_line": "Quando a situação apareceu, praticou em {r}%.",
+    "below_company_caution": "{d} contra a empresa numa prática de cuidado.",
+    "rec_no_action_company": "Nenhum behavior em queda neste mês. A empresa inteira não tem com quem se comparar: abra uma área para ver onde ela fica acima ou abaixo da empresa.",
+    "below_company_key": "{gap} p.p. ou mais abaixo da empresa"
   },
   "dashboard_queries": {
     "00_months": {
@@ -500,19 +503,19 @@
     },
     "02_areas": {
       "title": "Behaviors: as áreas por dimensão",
-      "description": "A taxa de prática de cada dimensão (das conversas em que a situação apareceu, em quantas a pessoa praticou), por time e na empresa, no mês de referência. Times pequenos vêm juntos em other_teams; a célula oculta não tem número."
+      "description": "A frequência de cada dimensão (das conversas julgadas, em quantas a boa prática apareceu), por time e na empresa, no mês de referência. Times pequenos vêm juntos em other_teams; a célula oculta não tem número."
     },
     "03_ranking": {
       "title": "Behaviors: o ranking do grupo",
-      "description": "A taxa de prática de cada behavior (por conversa) e com que frequência a situação aparece, num grupo e num mês, dos menos praticados aos mais. Ranking de behaviors, nunca de times."
+      "description": "A frequência de cada behavior (das conversas julgadas, em quantas a boa prática apareceu) e com que frequência a situação aparece, num grupo e num mês, dos menos frequentes aos mais. Ranking de behaviors, nunca de times."
     },
     "04_map": {
       "title": "Behaviors: a evolução mês a mês",
-      "description": "A taxa de cada behavior e de cada dimensão de um grupo, mês a mês. Cada mês é a janela que termina nele; só se compara dentro da mesma versão do catálogo."
+      "description": "A frequência de cada behavior e de cada dimensão de um grupo, mês a mês. Cada mês é a janela que termina nele; só se compara dentro da mesma versão do catálogo."
     },
     "05_insights": {
       "title": "Behaviors: o grupo contra a empresa e contra 3 meses antes",
-      "description": "A taxa de cada behavior do grupo e da empresa no mês de referência e três meses antes, para os insights e a visão de uma área."
+      "description": "A frequência de cada behavior do grupo e da empresa no mês de referência e três meses antes, para os insights e a visão de uma área."
     },
     "06_shadow": {
       "title": "Behaviors: os behaviors novos",
@@ -528,7 +531,7 @@
     },
     "08_behavior_detail": {
       "title": "Behaviors: o detalhe de um behavior",
-      "description": "Um behavior em todos os grupos, no mês de referência e três meses antes: a taxa por conversa, as conversas com a situação e a taxa por pessoa quando há elegíveis suficientes."
+      "description": "Um behavior em todos os grupos, no mês de referência e três meses antes: a frequência por conversa, a taxa quando a situação aparece, as conversas com a situação e as que deixaram de praticar, e a taxa por pessoa quando há elegíveis suficientes."
     },
     "12_agreement": {
       "title": "Behaviors: a concordância humano × IA",

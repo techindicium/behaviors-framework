@@ -173,10 +173,12 @@ TEAM_NAMES = {"fictitious-team-1": "Time A (fictício)", "fictitious-team-2": "T
               "fictitious-team-3": "Time C (fictício)"}
 ELIGIBLE = {"company": 48, "fictitious-team-1": 21, "fictitious-team-2": 12, "fictitious-team-3": 6, "other_teams": 9}
 OFFSET = {"company": 0, "fictitious-team-1": 4, "fictitious-team-2": -5, "fictitious-team-3": 7, "other_teams": -2}
-BASE = {"person-describes-the-request": 60, "person-guides-the-fix": 38, "person-splits-and-tracks-delegated-work": 50,
-        "person-protects-sensitive-data": 66, "person-reuses-what-repeats": 40, "person-points-out-the-error": 52,
-        "person-checks-before-using": 47, "person-tests-before-reuse": 44,
-        "person-asks-why-to-learn": 49, "person-reviews-before-ai-acts": 46}
+# the company's frequency each behavior aims at (practiced over judged), shaped like real data: from near 0 (the person
+# rarely has sensitive data to protect, or rarely shows it) to about 55, varying a lot between behaviors
+BASE = {"person-describes-the-request": 50, "person-guides-the-fix": 30, "person-splits-and-tracks-delegated-work": 14,
+        "person-protects-sensitive-data": 2, "person-reuses-what-repeats": 10, "person-points-out-the-error": 24,
+        "person-checks-before-using": 18, "person-tests-before-reuse": 8,
+        "person-asks-why-to-learn": 20, "person-reviews-before-ai-acts": 36}
 IN_CALIBRATION = ("person-reuses-what-repeats",)  # in the demo; the others pretend to be measured
 
 
@@ -190,8 +192,8 @@ FEW_ELIGIBLE = (("fictitious-team-3", "person-tests-before-reuse"),)
 # the numbers of a `company_behavior_practice` row, null in a suppressed cell
 PRACTICE_NUMBERS = ("people_observed", "conversations_judged", "conversations_with_situation",
                     "conversations_practiced", "conversations_missed", "practice_rate", "situation_rate",
-                    "na_no_situation", "na_not_judgeable", "na_judge_unsure", "eligible_people", "practicing_people",
-                    "people_practice_rate")
+                    "practice_frequency", "na_no_situation", "na_not_judgeable", "na_judge_unsure", "eligible_people",
+                    "practicing_people", "people_practice_rate")
 
 
 def _band(n: int) -> str:
@@ -218,14 +220,14 @@ def _catalog() -> list[dict]:
 
 
 def _history(group: str, b: str, i: int) -> int:
-    if group == "fictitious-team-2" and b == "person-protects-sensitive-data" and i >= 7:
-        return -(i - 6) * 5
+    if group == "fictitious-team-2" and b == "person-points-out-the-error" and i >= 7:
+        return -(i - 6) * 3
     if group == "fictitious-team-1" and b == "person-checks-before-using":
         return 18
     if group == "fictitious-team-1" and b == "person-tests-before-reuse":
         return 10
     if group == "company" and b == "person-guides-the-fix":
-        return i
+        return i // 2
     return 0
 
 
@@ -245,8 +247,10 @@ def _practice(cat: list[dict]) -> list[dict]:
         for group_type, group in GROUPS:
             rates = {}
             for b in sorted(BASE):
-                rates[b] = max(5, min(97, int(BASE[b] + OFFSET[group] + 1.2 * i + _history(group, b, i)
-                                              + 8 * _luck(_seed(group), b, i) - 4)))
+                # the team's offset and the noise grow with the behavior's level, so a rare behavior stays rare
+                scale = min(1.0, BASE[b] / 20)
+                rates[b] = max(0, min(97, int(BASE[b] + OFFSET[group] * BASE[b] / 35 + 0.4 * i * scale
+                                              + _history(group, b, i) + (8 * _luck(_seed(group), b, i) - 4) * scale)))
             items = [("behavior", b, rates[b], b in IN_CALIBRATION) for b in sorted(BASE)]
             for d in ("delegate", "describe", "verify", "own"):
                 measured_rates = [rates[b] for b in BASE if dimension.get(b) == d and b not in IN_CALIBRATION]
@@ -262,20 +266,27 @@ def _practice(cat: list[dict]) -> list[dict]:
                        "suppressed": calibrating or prot,
                        "suppression_reason": "calibrating" if calibrating else "protection" if prot else None}
                 if not row["suppressed"]:
+                    # `rate` is the frequency the cell aims at (practiced over judged); the misses are few, as in real
+                    # data, where a miss needs a visible contrary act, so practice_rate stays near 100%
                     judged = int(n * 6 + 30 * _luck("conversas", _seed(group), item, i))
-                    situation = round(judged * (30 + 40 * _luck("situacao", _seed(group), item, i)) / 100)
-                    practiced = round(situation * rate / 100)
+                    practiced = round(judged * rate / 100)
+                    share = 2 + 8 * _luck("falta", _seed(group), item, i)  # misses per 100 practiced
+                    missed = min(judged - practiced, round(practiced * share / 100))
+                    situation = practiced + missed
                     rest = judged - situation
                     unsure = rest // 20
                     not_judgeable = rest // 8
                     row.update(people_observed=_band(n + 3), conversations_judged=judged,
                                conversations_with_situation=situation, conversations_practiced=practiced,
-                               conversations_missed=situation - practiced, practice_rate=_pct(practiced, situation),
-                               situation_rate=_pct(situation, judged),
+                               conversations_missed=missed,
+                               practice_rate=_pct(practiced, situation) if situation else None,
+                               situation_rate=_pct(situation, judged), practice_frequency=_pct(practiced, judged),
                                na_no_situation=rest - unsure - not_judgeable, na_not_judgeable=not_judgeable,
                                na_judge_unsure=unsure)
-                    if (group, item) not in FEW_ELIGIBLE:
-                        practicing = round(n * rate / 100)
+                    # the per-person rate counts who practices in 2/3 or more of their situations: it follows the
+                    # rate when the situation appears (high, since misses are few), not the frequency
+                    if (group, item) not in FEW_ELIGIBLE and row["practice_rate"] is not None:
+                        practicing = round(n * row["practice_rate"] / 100)
                         row.update(eligible_people=_band(n), practicing_people=_band(practicing),
                                    people_practice_rate=_pct(practicing, n), people_rate_suppressed=False)
                 rows.append(row)

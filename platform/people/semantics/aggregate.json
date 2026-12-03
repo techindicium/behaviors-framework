@@ -334,8 +334,8 @@
         },
         "practice_rate": {
           "description": {
-            "pt": "A medida principal, por conversa: praticou sobre praticou mais deixou de praticar, em pontos percentuais. Quando a situação aparece, quantas vezes a boa prática acontece. Não é nota de time.",
-            "en": "The main measure, per conversation: practiced over practiced plus missed, in percentage points. When the situation shows up, how often the good practice happens. It is not a team score."
+            "pt": "Por conversa: praticou sobre praticou mais deixou de praticar, em pontos percentuais. Quando a situação aparece, quantas vezes a boa prática acontece. Fica perto de 100% na maioria dos behaviors, porque deixar de praticar só conta com um ato contrário visível; a medida principal é practice_frequency. Não é nota de time.",
+            "en": "Per conversation: practiced over practiced plus missed, in percentage points. When the situation shows up, how often the good practice happens. It sits near 100% for most behaviors, because a miss only counts with a visible contrary act; the main measure is practice_frequency. It is not a team score."
           },
           "format": "integer from 0 to 100, or null",
           "derived_from": "aggregates.py",
@@ -349,6 +349,19 @@
           "description": {
             "pt": "Com que frequência a situação aparece: conversas com a situação sobre conversas julgadas, em pontos percentuais.",
             "en": "How often the situation shows up: conversations with the situation over conversations judged, in percentage points."
+          },
+          "format": "integer from 0 to 100, or null",
+          "derived_from": "aggregates.py",
+          "measure": true,
+          "does_not_measure": {
+            "pt": "não é proficiência testada, desempenho nem valor de negócio; é o que o log mostra das práticas, por amostra.",
+            "en": "it is not tested proficiency, performance or business value; it is what the log shows of the practices, by sample."
+          }
+        },
+        "practice_frequency": {
+          "description": {
+            "pt": "A medida principal, por conversa: conversas em que a boa prática apareceu (conversations_practiced) sobre conversas julgadas (conversations_judged), em pontos percentuais. Com que frequência a prática aparece no uso. Nulo como as outras taxas: na célula suprimida, no behavior em calibração e com denominador zero; sem conversa com a situação, é 0, onde practice_rate é nulo. Não é nota de time.",
+            "en": "The main measure, per conversation: conversations in which the good practice showed up (conversations_practiced) over conversations judged (conversations_judged), in percentage points. How often the practice shows up in use. Null like the other rates: in a suppressed cell, for a behavior calibrating and with a zero denominator; with no conversation with the situation it is 0, where practice_rate is null. It is not a team score."
           },
           "format": "integer from 0 to 100, or null",
           "derived_from": "aggregates.py",
