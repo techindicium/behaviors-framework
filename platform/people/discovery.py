@@ -1989,15 +1989,17 @@ def validator(run: Path, stage: str, key: str, catalog_names=()):
     return validate
 
 
-def answer_with_model(run: Path, stage: str, model, budget: int | None, catalog_names=(),
+def answer_with_model(run: Path, stage: str, model, budget, catalog_names=(),
                          system: str = "", usages: list | None = None, concurrency: int = 1) -> dict:
-    """The automatic mode of a step: one `model.judge_dossiers` per request, with its validator, and the token
-    budget deducted on each one. Each call carries the stage schema (`stage_schema`), and the answer goes through
-    the validator anyway. Writes the valid answers. {summary, usage}; the usage goes to the cost in the `discovery`
-    stage. Phase 7 critique: a request that already has an answer (a round that stopped at the budget and continues in
-    another load) is not paid for again; and `usages`, when given, receives the usage of each request as soon as it
-    comes back (it is not lost in an exception). `concurrency`: the requests go in batches of this size, in order,
-    with the budget checked between batches and the answers written in order (1, the default, is the sequential run)."""
+    """The automatic mode of a step: one `model.judge_dossiers` per request, with its validator. Each call carries the
+    stage schema (`stage_schema`), and the answer goes through the validator anyway. Writes the valid answers.
+    {summary, usage}; the usage goes to the cost in the `discovery` stage. `budget` (an integer of tokens, None, or
+    the load's `model.TokenBudget`, shared by the steps) is a ceiling shared by the threads: each call reserves its
+    estimate before it goes and does not go when it does not fit; that request and the ones not yet sent count
+    `over_budget` and wait for the next load. Phase 7 critique: a request that already has an answer (a round that
+    stopped at the budget and continues in another load) is not paid for again; and `usages`, when given, receives the
+    usage of each request as soon as it comes back (it is not lost in an exception). `concurrency`: the requests go in
+    batches of this size, in order, with the answers written in order (1, the default, is the sequential run)."""
     import threading
     run = Path(run)
     schema = stage_schema(stage)
@@ -2015,21 +2017,19 @@ def answer_with_model(run: Path, stage: str, model, budget: int | None, catalog_
         else:
             pending.append(path)
     lock = threading.Lock()
+    shared_budget = budget if isinstance(budget, model_mod.TokenBudget) else model_mod.TokenBudget(budget)
     while pending:
-        remaining = None if budget is None else budget - summary["tokens"]
-        if remaining is not None and remaining <= 0:
-            summary["over_budget"] = len(pending)
-            break
         batch, pending = pending[:concurrency], pending[concurrency:]
 
-        def work(path, remaining=remaining):
+        def work(path):
             key = Path(path).stem
             r = model_mod.judge_dossiers([(stage, path)], model, validator(run, stage, key, catalog_names),
-                                          remaining, system, schema=schema)
+                                          shared_budget, system, schema=schema)
             if usages is not None:
                 with lock:
                     usages.extend(r["usage"])
             return r
+        ran_out = False
         for path, (ok, r) in zip(batch, model_mod.run_batch(work, batch, concurrency)):
             if not ok:
                 raise r
@@ -2041,13 +2041,20 @@ def answer_with_model(run: Path, stage: str, model, budget: int | None, catalog_
                 if stage in STAGES_WITH_REASON and j["rounds"] > 1 and _only_long_reason(
                         j["text"], *_targets(run, stage, key, catalog_names)):
                     _mark_asked_again(run, stage, key)
-            summary["no_answer"] += not r["judged"]
+            if r["summary"]["over_budget"]:  # no room for its (next) call: it waits for the next load
+                summary["over_budget"] += 1
+                ran_out = True
+            else:
+                summary["no_answer"] += not r["judged"]
             for u in r["usage"]:
                 acc = usage.setdefault(u["model"], {**{k: 0 for k in u if k not in ("dimension", "model")},
                                                    "stage": "discovery", "model": u["model"]})
                 for k, v in u.items():
                     if k not in ("dimension", "model"):
                         acc[k] += v
+        if ran_out:  # the budget had no room for a call: the requests not sent wait for the next load
+            summary["over_budget"] += len(pending)
+            break
     return {"summary": summary, "usage": [usage[m] for m in sorted(usage)]}
 
 

@@ -10,7 +10,7 @@ It is a data platform job, with the code from `platform/people/` and the interfa
 
 Only the admin writes these secrets, in a separate terminal, and no one reads the value. The secret store names are deployment variables, not run parameters: whoever runs the job does not change the secret store.
 
-**The model:** in `session` mode (the default), the session of whoever operates judges and answers the discovery between one load and the next. In `api` mode, the job judges the conversations that the collection kept and runs the discovery during the load, up to the budget, and the usage of each run goes to `load_cost`.
+**The model:** in `session` mode (the default), the session of whoever operates judges and answers the discovery between one load and the next. In `api` mode, the job judges the conversations that the collection kept and runs the discovery during the load, up to the budget, and the usage of each run goes to `load_cost`. The budgets (`judge_token_budget`, `discovery_token_budget`) are ceilings, also with calls in parallel: each call reserves a safe estimate of its size before it goes (the request's characters divided by 2, plus the model's output cap, `max_tokens`) and does not go when it does not fit, so a load ends a little under the budget; what was left waits for the next load. Only a call that spends more than its estimate (text with more than one token every two characters, such as emoji or Asian scripts) can pass the ceiling, by that difference.
 
 **The schedule is deployed paused** and stays that way until the admin turns it on.
 
