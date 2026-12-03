@@ -2,7 +2,7 @@
 not depend on the timing.
 
 - the same rows in every table with 1 call at a time and with 8, with the calls finishing out of order;
-- with the budget, the same summary on every run with the same concurrency (the budget is checked between batches);
+- with the budget, every run stays under it and accounts for every conversation (the ceiling is shared by the threads);
 - `run_batch` keeps the order and returns each failure in its place;
 - `SharedUsage` copies each entry to the shared list;
 - the configuration accepts 1 to 64.
@@ -97,14 +97,17 @@ class SameRowsWithAnyConcurrency(Base):
         self.assertGreater(t8.most_at_once, 1, "with 8, calls ran at the same time")
         self.assertNotIn(TOKEN, json.dumps(r8, ensure_ascii=False))
 
-    def test_with_the_budget_the_same_result_on_every_run(self):
+    def test_with_the_budget_every_run_stays_under_it_and_accounts_for_every_conversation(self):
+        """Which conversations of a batch finish before the budget runs out may depend on the timing; that the run
+        stays under the budget and every conversation is judged or left for the next load does not."""
         whole, _, _ = self.run_with(1, seed=3)
         budget = whole["judge"]["tokens"] // 2  # runs out in the middle of the queue
-        first = self.run_with(2, seed=4, budget=budget)
-        second = self.run_with(2, seed=5, budget=budget)
-        self.assertGreater(first[0]["judge"]["over_budget"], 0)
-        self.assertEqual(second[0]["judge"], first[0]["judge"])
-        self.assertEqual(second[1], first[1])
+        for seed in (4, 5):
+            with self.subTest(seed=seed):
+                r = self.run_with(2, seed=seed, budget=budget)[0]["judge"]
+                self.assertGreater(r["over_budget"], 0)
+                self.assertLessEqual(r["tokens"], budget)
+                self.assertEqual(r["consolidated"] + r["over_budget"], 5)
 
 
 class DiscoveryWithAnyConcurrency(DiscoveryBase):
