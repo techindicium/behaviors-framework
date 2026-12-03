@@ -1,8 +1,8 @@
 """The effect of an enablement action (`enablement.py`, `job._action_effect_part`): the actions file is checked whole
 and refused with a fixed message that carries no value; the months are calendar months, never the action's own;
-the four rates come from the company computation, so a suppressed cell (fewer than k, complementary, calibrating, a
-team merged into other_teams) gives `too_little_to_conclude` with no number; the effect is the team's change minus the
-company's; and nothing depends on the clock."""
+the four frequencies (`practice_frequency`, practiced over judged) come from the company computation, so a suppressed
+cell (fewer than k, complementary, calibrating, a team merged into other_teams) gives `too_little_to_conclude` with no
+number; the effect is the team's change minus the company's; and nothing depends on the clock."""
 
 from __future__ import annotations
 
@@ -41,6 +41,12 @@ def verdicts(pid, month, practiced, missed, behavior=B):
                     "day": f"{month}-1{i % 9}", "verdict": "practiced" if i < practiced else "missed",
                     "na_reason": None})
     return out
+
+
+def without_situation(pid, month, n, behavior=B):
+    """`n` judged conversations of one person in one month where the behavior's situation did not appear."""
+    return [{"person_id": pid, "behavior": behavior, "conversation_id": f"{pid}-{month}-na{i}",
+             "day": f"{month}-2{i % 9}", "verdict": "na", "na_reason": "no_trigger"} for i in range(n)]
 
 
 def individual(people, observations):
@@ -158,20 +164,42 @@ class Effect(unittest.TestCase):
         self.assertEqual(r["status"], en.MEASURED)
         self.assertEqual((r["month_before"], r["month_after"]), ("2026-02-28", "2026-04-30"))
         # team a: 50% → 100%; company: 9/18 = 50% → 12/18 = 67%
-        self.assertEqual((r["team_rate_before"], r["team_rate_after"]), (50, 100))
-        self.assertEqual((r["company_rate_before"], r["company_rate_after"]), (50, 67))
+        self.assertEqual((r["team_frequency_before"], r["team_frequency_after"]), (50, 100))
+        self.assertEqual((r["company_frequency_before"], r["company_frequency_after"]), (50, 67))
         self.assertEqual((r["team_change"], r["company_change"], r["effect"]), (50, 17, 33))
-        self.assertTrue(all(isinstance(r[c], int) for c in ("team_rate_before", "effect")))
+        self.assertTrue(all(isinstance(r[c], int) for c in ("team_frequency_before", "effect")))
 
-    def test_the_rates_are_those_of_the_company_computation(self):
+    def test_the_frequencies_are_those_of_the_company_computation(self):
         obs = self.obs({"a": (1, 1), "b": (2, 1), "c": (0, 1)}, {"a": (2, 1), "b": (1, 0), "c": (1, 1)})
+        for p in self.people:
+            obs += without_situation(p["person_id"], "2026-02", 1) + without_situation(p["person_id"], "2026-04", 2)
         [r] = self.rows(obs, self.checked(action("team-b")))
-        for month, team_rate, company_rate in (("2026-02-28", r["team_rate_before"], r["company_rate_before"]),
-                                              ("2026-04-30", r["team_rate_after"], r["company_rate_after"])):
+        for month, team, company in (("2026-02-28", r["team_frequency_before"], r["company_frequency_before"]),
+                                     ("2026-04-30", r["team_frequency_after"], r["company_frequency_after"])):
             got = aggregates.compute(individual(self.people, obs), CAT, month, NOW, window_days=int(month[-2:]) - 1,
                                      k=3)["company_behavior_practice"]
-            cell = {(l["group_code"], l["item"]): l["practice_rate"] for l in got}
-            self.assertEqual((cell[("team-b", B)], cell[("company", B)]), (team_rate, company_rate))
+            cell = {(l["group_code"], l["item"]): l["practice_frequency"] for l in got}
+            self.assertEqual((cell[("team-b", B)], cell[("company", B)]), (team, company))
+
+    def test_the_effect_shows_when_the_per_situation_rate_does_not_move(self):
+        """Each person practices whenever the situation appears (`practice_rate` 100% in both months, for every team);
+        team a meets it in 3 of 4 conversations in April instead of 1 of 4. The frequency moves, and the effect shows."""
+        obs = []
+        for p in self.people:
+            pid, team_a = p["person_id"], p["team_id"] == "team-a"
+            obs += verdicts(pid, "2026-02", 1, 0) + without_situation(pid, "2026-02", 3)
+            met = 3 if team_a else 1
+            obs += verdicts(pid, "2026-04", met, 0) + without_situation(pid, "2026-04", 4 - met)
+        for m, w in (("2026-02-28", 27), ("2026-04-30", 29)):
+            got = aggregates.compute(individual(self.people, obs), CAT, m, NOW, window_days=w,
+                                     k=3)["company_behavior_practice"]
+            self.assertEqual({l["practice_rate"] for l in got if l["item"] == B and not l["suppressed"]}, {100})
+        [r] = self.rows(obs, self.checked(action()))
+        self.assertEqual(r["status"], en.MEASURED)
+        # team a: 3/12 = 25% → 9/12 = 75%; company: 9/36 = 25% → 15/36 = 42%
+        self.assertEqual((r["team_frequency_before"], r["team_frequency_after"], r["company_frequency_before"],
+                          r["company_frequency_after"]), (25, 75, 25, 42))
+        self.assertEqual((r["team_change"], r["company_change"], r["effect"]), (50, 17, 33))
 
     def test_the_windows_are_exactly_the_two_calendar_months(self):
         # team a: on Feb 1 missed, on Feb 28, Apr 1 and Apr 30 practiced (a day dropped at either end changes the rate); everything on the
@@ -189,28 +217,30 @@ class Effect(unittest.TestCase):
                     obs.append(one(pid, day, "missed", 10 + n))
         [r] = self.rows(obs, self.checked(action()))
         self.assertEqual(r["status"], en.MEASURED)
-        self.assertEqual((r["team_rate_before"], r["team_rate_after"], r["company_rate_before"],
-                          r["company_rate_after"], r["effect"]), (50, 100, 83, 100, 33))
+        self.assertEqual((r["team_frequency_before"], r["team_frequency_after"], r["company_frequency_before"],
+                          r["company_frequency_after"], r["effect"]), (50, 100, 83, 100, 33))
 
-    def test_no_conversation_with_the_situation_is_too_little(self):
+    def test_no_conversation_with_the_situation_is_a_frequency_of_zero(self):
+        """Conversations judged, none with the situation: the frequency is 0 (where `practice_rate` would be null),
+        so the effect is measured."""
         obs = []
         for p in self.people:
             for month in ("2026-02", "2026-04"):
-                obs.append({"person_id": p["person_id"], "behavior": B, "conversation_id": f"{p['person_id']}-{month}",
-                            "day": f"{month}-10", "verdict": "na", "na_reason": "no_trigger"})
+                obs += without_situation(p["person_id"], month, 1)
         [r] = self.rows(obs, self.checked(action()))
-        self.assertEqual(r["status"], en.TOO_LITTLE)
-        self.assertIsNone(r["effect"])
+        self.assertEqual(r["status"], en.MEASURED)
+        self.assertEqual((r["team_frequency_before"], r["team_frequency_after"], r["company_frequency_before"],
+                          r["company_frequency_after"], r["effect"]), (0, 0, 0, 0, 0))
 
     def test_waiting_until_the_month_after_ends(self):
         feb = apr = {"a": (1, 1), "b": (1, 1), "c": (1, 1)}
         [r] = self.rows(self.obs(feb, apr), self.checked(action()), as_of="2026-04-29")
         self.assertEqual(r["status"], en.WAITING)
-        self.assertTrue(all(r[c] is None for c in ("team_rate_before", "company_rate_after", "effect")))
+        self.assertTrue(all(r[c] is None for c in ("team_frequency_before", "company_frequency_after", "effect")))
 
     def test_a_cell_hidden_by_complementary_suppression_gives_no_number(self):
         # in April only 2 people of team b converse: b is hidden (fewer than k), and team a goes with it
-        # (complementary). An action on team a must not bring a's rate back, nor b's by difference
+        # (complementary). An action on team a must not bring a's frequency back, nor b's by difference
         feb = {"a": (1, 1), "b": (1, 1), "c": (1, 1)}
         apr = {"a": (2, 0), "b": (0, 2), "c": (1, 1)}
         obs = self.obs(feb, apr, team_absent_in_april=("b",))
@@ -224,10 +254,10 @@ class Effect(unittest.TestCase):
         for t in ("team-a", "team-b"):
             self.assertEqual(by_team[t]["status"], en.TOO_LITTLE, t)
             self.assertTrue(all(by_team[t][c] is None for c in
-                                ("team_rate_before", "team_rate_after", "company_rate_before", "company_rate_after",
-                                 "team_change", "company_change", "effect")), t)
+                                ("team_frequency_before", "team_frequency_after", "company_frequency_before",
+                                 "company_frequency_after", "team_change", "company_change", "effect")), t)
 
-    def test_every_measured_rate_is_a_visible_cell(self):
+    def test_every_measured_frequency_is_a_visible_cell(self):
         feb = {"a": (1, 1), "b": (1, 1), "c": (1, 1)}
         apr = {"a": (2, 0), "b": (0, 2), "c": (1, 1)}
         obs = self.obs(feb, apr, team_absent_in_april=("b",))
@@ -292,7 +322,7 @@ class JobPart(unittest.TestCase):
         self.assertNotIn("person_id", columns)
         self.assertIn("enablement_action_effect", tp.PERSON_DERIVED)
         self.assertIn("enablement_action_effect", tp.AGGREGATE)
-        # rates only: no count nor people band, so no subtraction gives back a hidden count
+        # frequencies only: no count nor people band, so no subtraction gives back a hidden count
         self.assertFalse([c for c in columns if any(w in c for w in ("conversations", "people", "count", "observed"))])
         import semantics
         layer = semantics.load()["objects"]["enablement_action_effect"]

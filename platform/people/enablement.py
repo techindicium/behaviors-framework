@@ -11,21 +11,24 @@ The comparison, with no clock (everything from `as_of`):
   the month before is entirely before it;
 - **after:** the calendar month that holds the day `wait_days` after the action (`action_wait_days`, 30 by default),
   and never the action's own month. Until that month has ended on `as_of`, the action is `waiting`;
-- in each of the two months, the per-conversation practice rate of the team and of the company, as the company tables
-  compute it (`aggregates.compute` with the calendar month as the window): the same groups, the same `k` and the same
-  suppression, complementary included;
+- in each of the two months, the practice frequency of the team and of the company (`practice_frequency`: the
+  conversations where the practice showed up over the conversations judged, the company tables' main measure; the
+  per-situation `practice_rate` sits near 100% for most behaviors, because a miss needs a visible contrary act, so a
+  change would rarely show in it), as the company tables compute it (`aggregates.compute` with the calendar month as
+  the window): the same groups, the same `k` and the same suppression, complementary included;
 - **effect** = the team's change minus the company's change, in percentage points.
 
 Calendar months, not windows ending on the action day: the enablement team writes the dates, and windows it could
 move day by day would let two actions a day apart isolate one day of one team.
 
-The status: `waiting` (the after month has not ended), `too_little_to_conclude` (any of the four rates is missing:
-suppressed, for fewer than `k` people, a complementary cell, a behavior in calibration or a team below `k` that joined
-`other_teams`; or with no conversation that had the situation), or `measured`. Only `measured` has numbers; the other
+The status: `waiting` (the after month has not ended), `too_little_to_conclude` (any of the four frequencies is
+missing: suppressed, for fewer than `k` people, a complementary cell, a behavior in calibration or a team below `k` that
+joined `other_teams`; or with no conversation judged in the month), or `measured`. A month with conversations judged
+but none with the situation has a frequency of 0, and counts. Only `measured` has numbers; the other
 two have none, so a hidden cell never comes back through the effect. Every number comes from the code. The effect is a
 comparison, not a proof that the action caused the change.
 
-The table carries rates only, never a count or a people band: with no denominator, no subtraction across actions,
+The table carries frequencies only, never a count or a people band: with no denominator, no subtraction across actions,
 across teams or against the 90-day company table gives back a hidden count. Keep it that way.
 
 Standard library only. Does not depend on the clock.
@@ -146,12 +149,12 @@ def months(action_day: date, wait_days: int) -> tuple[date, date]:
     return before, after
 
 
-def _month_rates(individual, catalog, end: date, k: int) -> dict:
-    """{(group_code, item_type, item): practice_rate or None} of the calendar month that ends on `end`, from the company
-    computation (its groups and its suppression, complementary included). A suppressed cell is None."""
+def _month_frequencies(individual, catalog, end: date, k: int) -> dict:
+    """{(group_code, item_type, item): practice_frequency or None} of the calendar month that ends on `end`, from the
+    company computation (its groups and its suppression, complementary included). A suppressed cell is None."""
     rows = aggregates.compute(individual, catalog, end.isoformat(), "", window_days=end.day - 1,
                               k=k)["company_behavior_practice"]
-    return {(r["group_code"], r["item_type"], r["item"]): None if r["suppressed"] else r["practice_rate"]
+    return {(r["group_code"], r["item_type"], r["item"]): None if r["suppressed"] else r["practice_frequency"]
             for r in rows}
 
 
@@ -161,9 +164,9 @@ def rows(actions: list[dict], individual: dict, catalog: list[dict], as_of: str,
     limit = date.fromisoformat(as_of)
     cache: dict = {}
 
-    def rates(end: date) -> dict:
+    def frequencies(end: date) -> dict:
         if end not in cache:
-            cache[end] = _month_rates(individual, catalog, end, k)
+            cache[end] = _month_frequencies(individual, catalog, end, k)
         return cache[end]
 
     out = []
@@ -171,18 +174,18 @@ def rows(actions: list[dict], individual: dict, catalog: list[dict], as_of: str,
         before, after = months(date.fromisoformat(a["date"]), wait_days)
         row = {"group_code": a["team"], "item_type": a["item_type"], "item": a["item"], "action_date": a["date"],
                "description": a["description"], "month_before": before.isoformat(),
-               "month_after": after.isoformat(), "team_rate_before": None, "team_rate_after": None,
-               "company_rate_before": None, "company_rate_after": None, "team_change": None,
+               "month_after": after.isoformat(), "team_frequency_before": None, "team_frequency_after": None,
+               "company_frequency_before": None, "company_frequency_after": None, "team_change": None,
                "company_change": None, "effect": None, "status": WAITING, "written_at": written_at}
         if after <= limit:
-            four = [rates(m).get((g, a["item_type"], a["item"]))
+            four = [frequencies(m).get((g, a["item_type"], a["item"]))
                     for m in (before, after) for g in (a["team"], aggregates.COMPANY)]
             if any(v is None for v in four):
                 row["status"] = TOO_LITTLE
             else:
                 tb, cb, ta, ca = four
-                row.update(team_rate_before=tb, team_rate_after=ta, company_rate_before=cb, company_rate_after=ca,
-                           team_change=ta - tb, company_change=ca - cb, effect=(ta - tb) - (ca - cb),
+                row.update(team_frequency_before=tb, team_frequency_after=ta, company_frequency_before=cb,
+                           company_frequency_after=ca, team_change=ta - tb, company_change=ca - cb, effect=(ta - tb) - (ca - cb),
                            status=MEASURED)
         out.append(row)
     return out

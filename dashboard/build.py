@@ -507,26 +507,26 @@ ACTIONS = (("fictitious-team-1", "behavior", "person-checks-before-using", 6, 12
 
 def _action_effect(practice: list[dict]) -> list[dict]:
     """The demo's `enablement_action_effect`: one measured action, one with a protected cell (too little to conclude)
-    and one whose month after has not ended (waiting). The rates are those of the demo's practice rows."""
-    rate = {(l["group_code"], l["item_type"], l["item"], l["month"]): None if l["suppressed"] else l["practice_rate"]
-            for l in practice}
+    and one whose month after has not ended (waiting). The frequencies are those of the demo's practice rows."""
+    frequency = {(l["group_code"], l["item_type"], l["item"], l["month"]):
+                 None if l["suppressed"] else l["practice_frequency"] for l in practice}
     rows = []
     for team, item_type, item, i, day, desc in ACTIONS:
         before, after = MONTHS[i - 1].isoformat(), MONTHS[i + 1].isoformat() if i + 1 < len(MONTHS) else None
         row = {"group_code": team, "item_type": item_type, "item": item,
                "action_date": MONTHS[i].replace(day=day).isoformat(), "description": desc, "month_before": before,
                "month_after": after or _month_end(MONTHS[i].year, MONTHS[i].month + 1).isoformat(),
-               **{c: None for c in ("team_rate_before", "team_rate_after", "company_rate_before",
-                                    "company_rate_after", "team_change", "company_change", "effect")},
+               **{c: None for c in ("team_frequency_before", "team_frequency_after", "company_frequency_before",
+                                    "company_frequency_after", "team_change", "company_change", "effect")},
                "status": "waiting"}
         if after:
-            four = [rate[(g, item_type, item, m)] for m in (before, after) for g in (team, "company")]
+            four = [frequency[(g, item_type, item, m)] for m in (before, after) for g in (team, "company")]
             if None in four:
                 row["status"] = "too_little_to_conclude"
             else:
                 tb, cb, ta, ca = four
-                row.update(team_rate_before=tb, team_rate_after=ta, company_rate_before=cb, company_rate_after=ca,
-                           team_change=ta - tb, company_change=ca - cb, effect=(ta - tb) - (ca - cb),
+                row.update(team_frequency_before=tb, team_frequency_after=ta, company_frequency_before=cb,
+                           company_frequency_after=ca, team_change=ta - tb, company_change=ca - cb, effect=(ta - tb) - (ca - cb),
                            status="measured")
         rows.append(row)
     return rows

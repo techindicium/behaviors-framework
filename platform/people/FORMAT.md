@@ -289,7 +289,7 @@ A refused file gets a fixed message with the entry number and the rule, never a 
 **The comparison**, with no clock:
 - **The month before:** the calendar month before the action's month. The action's own month mixes days before and after the action.
 - **The month after:** the calendar month that holds the day `action_wait_days` after the action. It is never the action's own month.
-- **The rates:** in each of the two months, the team's and the company's per-conversation practice rate, as `company_behavior_practice` computes it (`aggregates.compute`, with the calendar month as the window). The groups, `min_group_size` and the suppression are the same, complementary suppression included.
+- **The frequencies:** in each of the two months, the team's and the company's `practice_frequency` (practiced / judged), as `company_behavior_practice` computes it. Not `practice_rate`: it sits near 100% for most behaviors, because a miss needs a visible contrary act, so an action would hardly move it. The frequency is computed (`aggregates.compute`, with the calendar month as the window). The groups, `min_group_size` and the suppression are the same, complementary suppression included.
 
 The windows are calendar months, never windows that end on the action day. The enablement team writes the dates, and windows it could shift day by day would let two actions one day apart single out one day of one team.
 
@@ -299,17 +299,17 @@ The windows are calendar months, never windows that end on the action day. The e
 |---|---|
 | `group_code`, `item_type`, `item`, `action_date`, `description` | the action, as in the file |
 | `month_before`, `month_after` | the last day of each month |
-| `team_rate_before`, `team_rate_after`, `company_rate_before`, `company_rate_after` | the four rates, in whole percentage points |
+| `team_frequency_before`, `team_frequency_after`, `company_frequency_before`, `company_frequency_after` | the four frequencies, in whole percentage points |
 | `team_change`, `company_change` | after minus before |
 | `effect` | `team_change - company_change` |
 | `status` | `waiting`, `too_little_to_conclude` or `measured` |
 
 The three statuses:
 - **`waiting`:** the month after has not ended on `as_of`.
-- **`too_little_to_conclude`:** at least one of the four cells has no rate. It is suppressed (fewer than `min_group_size` people, complementary suppression, a behavior in calibration, or a team below `min_group_size` that joined `other_teams`), or no conversation in it had the behavior's situation.
+- **`too_little_to_conclude`:** at least one of the four cells has no frequency. It is suppressed (fewer than `min_group_size` people, complementary suppression, a behavior in calibration, or a team below `min_group_size` that joined `other_teams`), or no conversation in it was judged. A cell with conversations judged and none with the behavior's situation has a frequency of 0, and counts.
 - **`measured`:** all four cells have a number.
 
-Only `measured` rows have numbers, so the effect only uses cells that the company computation shows. A hidden cell never comes back through it. The table carries rates only, never a count or a people band: with no denominator, no subtraction across actions, teams or the 90-day company table gives back a hidden count (a test holds this).
+Only `measured` rows have numbers, so the effect only uses cells that the company computation shows. A hidden cell never comes back through it. The table carries frequencies only, never a count or a people band: with no denominator, no subtraction across actions, teams or the 90-day company table gives back a hidden count (a test holds this).
 
 ## The restricted storage
 
