@@ -686,17 +686,17 @@ class Html(unittest.TestCase):
         self.assertNotIn("sugestao_trilha", self.html)
         self.assertNotIn("cada vez mais", tx["rec_shadow"])  # the shadow is chosen by volume, not by trend
 
-    def _recommendations(self, cases: list) -> list:
-        """Runs the HTML's pure `recommendations` function in node, with the script's own thresholds, for each case
-        [rows, top, al, ofArea]; returns the list of keys of each case."""
+    def _run_pure(self, function: str, cases: list, per_case: str) -> list:
+        """Runs one of the HTML's pure functions in node, with the script's own thresholds; `per_case` is the JS
+        expression over `c` (one case) whose value comes back for each case."""
         import shutil
         import subprocess
         import tempfile
         node = shutil.which("node")
         if not node:
-            self.skipTest("no node on the machine: the 'What to do now' logic only runs with it")
+            self.skipTest("no node on the machine: the dashboard's pure logic only runs with it")
         thresholds = re.search(r"var STRONG_THRESHOLD=[^;]+;", self.script).group(0)
-        start = self.script.index("function recommendations(")
+        start = self.script.index(f"function {function}(")
         depth, end = 0, None
         for i in range(self.script.index("{", start), len(self.script)):
             depth += {"{": 1, "}": -1}.get(self.script[i], 0)
@@ -704,14 +704,42 @@ class Html(unittest.TestCase):
                 end = i + 1
                 break
         js = (thresholds + "\n" + self.script[start:end] + "\nvar casos=" + json.dumps(cases) + ";\n"
-              "process.stdout.write(JSON.stringify(casos.map(function(c){return recommendations(c[0],c[1],c[2],c[3])"
-              ".map(function(r){return r[0]})})));\n")
+              "process.stdout.write(JSON.stringify(casos.map(function(c){return " + per_case + "})));\n")
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "rec.js"
             path.write_bytes(js.encode("utf-8"))
             r = subprocess.run([node, str(path)], capture_output=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
         return json.loads(r.stdout.decode("utf-8"))
+
+    def _recommendations(self, cases: list) -> list:
+        """`recommendations` for each case [rows, top, al, ofArea]: the list of keys of each case."""
+        return self._run_pure("recommendations", cases,
+                              "recommendations(c[0],c[1],c[2],c[3]).map(function(r){return r[0]})")
+
+    def test_area_highlights_logic(self):
+        """What stands out in an area:
+        - a behavior at 100%, level with the company, is a strength and never a point to improve;
+        - to improve only below 50%;
+        - a strength needs 60% or more and at least the company's rate;
+        - a protection or checking behavior below 50% is a risk, not a point to improve;
+        - a drop of 5 points that is nothing else is a point of attention."""
+        def r(b, s, e=None, q=None):
+            return {"b": b, "s": s, "e": e, "q": q}
+
+        cases = [
+            [r("a", 100, 100), r("b", 100, 100), r("c", 53, 78)],   # the armada case: all high, one middling
+            [r("a", 30, 50), r("b", 45, 40), r("c", 90, 80)],        # two below 50, one above the company
+            [r("risk", 30, 50), r("a", 70, 80, -6)],                  # a risk item below 50; a drop below the company
+        ]
+        out = self._run_pure(
+            "areaHighlights", cases,
+            "(function(h){var k=function(l){return l.map(function(r){return r.b})};"
+            "return [k(h.risks),k(h.strengths),k(h.improve),k(h.attention)]})"
+            "(areaHighlights(c,function(b){return b==='risk'}))")
+        self.assertEqual(out[0], [[], ["a", "b"], [], []])
+        self.assertEqual(out[1], [[], ["c"], ["a", "b"], []])
+        self.assertEqual(out[2], [["risk"], [], [], ["a"]])
 
     def test_what_to_do_now_logic(self):
         """Phase 7 critique: the choice respects the thresholds and says whose each recommendation is.
