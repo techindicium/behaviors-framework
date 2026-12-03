@@ -757,8 +757,8 @@
     "enablement_action_effect": {
       "type": "table",
       "description": {
-        "pt": "O efeito das ações do time de enablement: para cada ação registrada, a taxa de prática por conversa do time e da empresa no mês anterior e no mês depois da ação, e a variação do time menos a da empresa. É uma comparação, não uma prova de que a ação causou a mudança. Sem pessoa; os números vêm do código, das mesmas células da prática da empresa, e uma célula suprimida não dá número.",
-        "en": "The effect of the enablement team's actions: for each recorded action, the per-conversation practice rate of the team and of the company in the month before and in the month after the action, and the team's change minus the company's. It is a comparison, not a proof that the action caused the change. No person; the numbers come from the code, from the same cells as the company practice, and a suppressed cell gives no number."
+        "pt": "O efeito das ações do time de enablement: para cada ação registrada, a frequência da prática (company_behavior_practice.practice_frequency: conversas em que a prática apareceu sobre conversas julgadas) do time e da empresa no mês anterior e no mês depois da ação, e a variação do time menos a da empresa. Compara a frequência, não practice_rate, porque practice_rate fica perto de 100% na maioria dos behaviors e quase não mudaria. É uma comparação, não uma prova de que a ação causou a mudança. Sem pessoa; os números vêm do código, das mesmas células da prática da empresa, e uma célula suprimida não dá número.",
+        "en": "The effect of the enablement team's actions: for each recorded action, the practice frequency (company_behavior_practice.practice_frequency: conversations where the practice showed up over conversations judged) of the team and of the company in the month before and in the month after the action, and the team's change minus the company's. It compares the frequency, not practice_rate, because practice_rate sits near 100% for most behaviors and would hardly move. It is a comparison, not a proof that the action caused the change. No person; the numbers come from the code, from the same cells as the company practice, and a suppressed cell gives no number."
       },
       "grain": {
         "pt": "Uma ação do arquivo enablement-actions/1: um time, um behavior ou dimensão e um dia.",
@@ -839,50 +839,50 @@
           "format": "date",
           "derived_from": "enablement.py"
         },
-        "team_rate_before": {
+        "team_frequency_before": {
           "description": {
-            "pt": "A taxa de prática por conversa do time no mês anterior (praticou / (praticou + deixou de praticar)), em pontos percentuais. Nula fora de measured.",
-            "en": "The team's per-conversation practice rate in the month before (practiced / (practiced + missed)), in percentage points. Null outside measured."
+            "pt": "A frequência da prática do time no mês anterior (company_behavior_practice.practice_frequency: praticou / conversas julgadas), em pontos percentuais. Nula fora de measured.",
+            "en": "The team's practice frequency in the month before (company_behavior_practice.practice_frequency: practiced / conversations judged), in percentage points. Null outside measured."
           },
           "format": "integer from 0 to 100, or null",
           "derived_from": "aggregates.py"
         },
-        "team_rate_after": {
+        "team_frequency_after": {
           "description": {
-            "pt": "A mesma taxa do time no mês depois. Nula fora de measured.",
-            "en": "The same rate of the team in the month after. Null outside measured."
+            "pt": "A mesma frequência do time no mês depois. Nula fora de measured.",
+            "en": "The same frequency of the team in the month after. Null outside measured."
           },
           "format": "integer from 0 to 100, or null",
           "derived_from": "aggregates.py"
         },
-        "company_rate_before": {
+        "company_frequency_before": {
           "description": {
-            "pt": "A mesma taxa da empresa inteira no mês anterior. Nula fora de measured.",
-            "en": "The same rate of the whole company in the month before. Null outside measured."
+            "pt": "A mesma frequência da empresa inteira no mês anterior. Nula fora de measured.",
+            "en": "The same frequency of the whole company in the month before. Null outside measured."
           },
           "format": "integer from 0 to 100, or null",
           "derived_from": "aggregates.py"
         },
-        "company_rate_after": {
+        "company_frequency_after": {
           "description": {
-            "pt": "A mesma taxa da empresa inteira no mês depois. Nula fora de measured.",
-            "en": "The same rate of the whole company in the month after. Null outside measured."
+            "pt": "A mesma frequência da empresa inteira no mês depois. Nula fora de measured.",
+            "en": "The same frequency of the whole company in the month after. Null outside measured."
           },
           "format": "integer from 0 to 100, or null",
           "derived_from": "aggregates.py"
         },
         "team_change": {
           "description": {
-            "pt": "team_rate_after menos team_rate_before, em pontos percentuais. Nula fora de measured.",
-            "en": "team_rate_after minus team_rate_before, in percentage points. Null outside measured."
+            "pt": "team_frequency_after menos team_frequency_before, em pontos percentuais. Nula fora de measured.",
+            "en": "team_frequency_after minus team_frequency_before, in percentage points. Null outside measured."
           },
           "format": "integer from -100 to 100, or null",
           "derived_from": "enablement.py"
         },
         "company_change": {
           "description": {
-            "pt": "company_rate_after menos company_rate_before, em pontos percentuais. Nula fora de measured.",
-            "en": "company_rate_after minus company_rate_before, in percentage points. Null outside measured."
+            "pt": "company_frequency_after menos company_frequency_before, em pontos percentuais. Nula fora de measured.",
+            "en": "company_frequency_after minus company_frequency_before, in percentage points. Null outside measured."
           },
           "format": "integer from -100 to 100, or null",
           "derived_from": "enablement.py"
@@ -897,8 +897,8 @@
         },
         "status": {
           "description": {
-            "pt": "waiting: o mês depois ainda não terminou no as_of. too_little_to_conclude: alguma das quatro taxas não existe, por estar protegida (grupo pequeno, proteção de outra célula, behavior em calibração, ou time pequeno que foi para other_teams) ou por nenhuma conversa ter tido a situação. measured: as quatro taxas existem.",
-            "en": "waiting: the month after has not ended on as_of. too_little_to_conclude: one of the four rates is missing, because it is protected (a small group, the protection of another cell, a behavior in calibration, or a small team that went to other_teams) or because no conversation had the situation. measured: the four rates exist."
+            "pt": "waiting: o mês depois ainda não terminou no as_of. too_little_to_conclude: alguma das quatro frequências não existe, por estar protegida (grupo pequeno, proteção de outra célula, behavior em calibração, ou time pequeno que foi para other_teams) ou por nenhuma conversa ter sido julgada no mês. measured: as quatro frequências existem (um mês com conversas julgadas e nenhuma com a situação tem frequência 0).",
+            "en": "waiting: the month after has not ended on as_of. too_little_to_conclude: one of the four frequencies is missing, because it is protected (a small group, the protection of another cell, a behavior in calibration, or a small team that went to other_teams) or because no conversation was judged in the month. measured: the four frequencies exist (a month with conversations judged and none with the situation has a frequency of 0)."
           },
           "format": "text",
           "values": [

@@ -300,8 +300,9 @@ class Sqlite3b(unittest.TestCase):
 
     def test_the_tables_of_the_previous_load_are_recognized(self):
         """A storage the previous load wrote: `behavior_catalog` and `company_behavior_practice` with the earlier
-        columns are the load's own (recreate with the admin's OK), not another owner's; nothing is deleted."""
-        for name in ("behavior_catalog", "company_behavior_practice"):
+        columns are the load's own (recreate with the admin's OK), not another owner's; nothing is deleted. The same
+        for `enablement_action_effect` with the columns of the per-situation rate."""
+        for name in ("behavior_catalog", "company_behavior_practice", "enablement_action_effect"):
             with self.subTest(table=name):
                 path = self.folder / f"{name}.db"
                 c = sqlite3.connect(str(path))
@@ -329,6 +330,16 @@ class Sqlite3b(unittest.TestCase):
         for older in tp.OLDER_VERSIONS["company_behavior_practice"]:
             self.assertTrue(tp.from_previous_version("company_behavior_practice", older))
         self.assertFalse(tp.from_previous_version("company_behavior_practice", ("x", "y")))
+
+    def test_action_effect_with_rate_columns_is_an_earlier_version(self):
+        """The action effect written when it compared `practice_rate` (`*_rate_before`, `*_rate_after`) is the load's
+        own; the current one names the four frequencies instead, in the same places."""
+        current = [c for c, _ in tp.TABLES["enablement_action_effect"][0]]
+        before = tuple(c.replace("_frequency_", "_rate_") for c in current)
+        self.assertNotEqual(tuple(current), before)
+        self.assertEqual(tp.PREVIOUS_VERSIONS["enablement_action_effect"], before)
+        self.assertTrue(tp.from_previous_version("enablement_action_effect", before))
+        self.assertFalse(tp.from_previous_version("enablement_action_effect", tuple(current)))
 
     def test_a_table_the_load_no_longer_has_must_be_dropped(self):
         """`person_level` (with `person_id`), `company_level` and `company_training_focus` left the load: while one is

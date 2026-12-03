@@ -242,7 +242,7 @@
     "agr_v_na": "não se aplica",
     "agr_legend": "Concordância: itens em que a pessoa e o juiz deram o mesmo veredicto, sobre os itens auditados. A pessoa não vê o veredicto do juiz, nem quem é a pessoa da conversa. Mede o juiz, não as pessoas; ajuda a decidir quando um behavior sai de calibração.",
     "act_title": "Ações e efeito",
-    "act_sub": "As ações que o time de enablement registrou até este mês, a mais recente primeiro: a taxa de prática por conversa do time e da empresa no mês antes e no mês depois.",
+    "act_sub": "As ações que o time de enablement registrou até este mês, a mais recente primeiro: a frequência da prática (em quantas das conversas julgadas a boa prática apareceu) do time e da empresa no mês antes e no mês depois.",
     "act_none": "Ainda não há ação registrada até este mês.",
     "act_action": "Ação",
     "act_team": "Time",
@@ -254,8 +254,8 @@
     "act_status_waiting": "aguardando",
     "act_status_waiting_help": "O mês depois da ação ainda não terminou.",
     "act_status_too_little_to_conclude": "pouco para concluir",
-    "act_status_too_little_to_conclude_help": "Alguma das quatro taxas não tem número: está protegida (grupo pequeno, proteção de outra célula ou behavior em calibração) ou nenhuma conversa teve a situação.",
-    "act_legend": "Efeito: quanto a taxa do time mudou, menos quanto a da empresa mudou, em pontos percentuais. Antes é o mês inteiro anterior ao da ação; depois é o mês que contém o dia 30 depois dela (prazo configurável). É uma comparação, não uma prova de que a ação causou a mudança.",
+    "act_status_too_little_to_conclude_help": "Alguma das quatro frequências não tem número: está protegida (grupo pequeno, proteção de outra célula ou behavior em calibração) ou nenhuma conversa foi julgada no mês.",
+    "act_legend": "Efeito: quanto a frequência do time mudou, menos quanto a da empresa mudou, em pontos percentuais. Antes é o mês inteiro anterior ao da ação; depois é o mês que contém o dia 30 depois dela (prazo configurável). É uma comparação, não uma prova de que a ação causou a mudança.",
     "band": "Prática observada nas conversas com a IA, das pessoas no escopo da empresa. Não é proficiência testada, desempenho nem valor de negócio. Serve para capacitar, nunca para avaliar pessoas nem para ordenar times. Sem nomes; grupos pequenos não aparecem.",
     "no_months": "Ainda não há mês de referência nas tabelas: rode a carga do módulo e volte.",
     "reference_month": "Mês de referência",
@@ -539,7 +539,7 @@
     },
     "13_action_effect": {
       "title": "Behaviors: as ações de enablement e o efeito",
-      "description": "Por ação registrada pelo time de enablement, a taxa de prática por conversa do time e da empresa no mês antes e no mês depois, e a variação do time menos a da empresa. Sem número fora de measured. Uma comparação, não uma prova de causa. Sem pessoa."
+      "description": "Por ação registrada pelo time de enablement, a frequência da prática (das conversas julgadas, em quantas a boa prática apareceu) do time e da empresa no mês antes e no mês depois, e a variação do time menos a da empresa. Sem número fora de measured. Uma comparação, não uma prova de causa. Sem pessoa."
     },
     "10_behavior_excerpts": {
       "title": "Behaviors: os trechos de um behavior (leitura individual)",
