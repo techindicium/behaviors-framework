@@ -521,6 +521,125 @@ class SecondLabelAndKnownKeys(unittest.TestCase):
                 self.assertEqual(m.counts["credential"], 0)
 
 
+class LabelWithoutColon(unittest.TestCase):
+    """Mask v12: the secret-looking value after any secret label with only a space between them, or after a label and
+    a short phrase on the same line (up to 6 words and 40 characters before a colon, an "=" or a link verb); a word
+    that only describes the secret stays. Made-up values only."""
+
+    def _masked(self, text, *raws):
+        m = mask.Mask()
+        out = m.text(text)
+        for raw in raws:
+            self.assertNotIn(raw, out)
+        self.assertIn("[credential]", out)
+        self.assertGreaterEqual(m.counts["credential"], 1)
+        return out
+
+    def _kept(self, text):
+        m = mask.Mask()
+        self.assertEqual(m.text(text), text)
+        self.assertEqual(sum(m.counts.values()), 0)
+
+    def test_label_and_value_with_only_a_space(self):
+        for text in ("the token is token Abc123XyZ789", "o token é token Abc123XyZ789", "token token Abc123XyZ789",
+                     "the token Abc123XyZ789 works", "use o token Abc123XyZ789", "the secret Abc123XyZ789",
+                     "o segredo Abc123XyZ789", "the api key Abc123XyZ789", "a chave de api Abc123XyZ789",
+                     "a chave Abc123XyZ789", "the key Abc123XyZ789", "pass Abc123XyZ789", "pwd Abc123XyZ789",
+                     "my credential Abc123XyZ789", "a credencial Abc123XyZ789", "the token a1b2c3d4e5 works"):
+            with self.subTest(text=text):
+                self._masked(text, "Abc123XyZ789", "a1b2c3d4e5")
+
+    def test_a_symbol_counts_like_a_digit(self):
+        for text in ("o segredo Senha@Forte", "the secret Pass#Word!x"):
+            with self.subTest(text=text):
+                self._masked(text, "Senha@Forte", "Pass#Word")
+
+    def test_label_then_a_short_phrase_then_the_value(self):
+        for text in ("the password is below: Abc12345xyz", "a senha está abaixo: Abc12345xyz",
+                     "the token I used was: Abc123XyZ789", "segue a senha do banco: Abc12345xyz",
+                     "my api key for staging is: Abc123XyZ789", "a chave que te mandei ontem = Abc123XyZ789",
+                     "the password I chose is hunter22", "a senha que eu criei foi Abc12345xyz",
+                     "the password: see below: Abc12345xyz", "o token do bot de teste: Abc123XyZ789",
+                     "credential for the staging db: Abc12345xyz"):
+            with self.subTest(text=text):
+                self._masked(text, "Abc12345xyz", "Abc123XyZ789", "hunter22")
+
+    def test_after_a_lead_in_word_any_value_goes(self):
+        """After "below:", "abaixo:", "segue:", the value can only be the secret: also a word without a digit."""
+        for text, raw in (("the password is below: correcthorse", "correcthorse"),
+                          ("a senha segue: cavalocorreto", "cavalocorreto"),
+                          ("the token is here: abcdefghij", "abcdefghij")):
+            with self.subTest(text=text):
+                self._masked(text, raw)
+
+    def test_the_window_has_an_end(self):
+        """More than 6 words or 40 characters, a sentence end or another line: not the label's value."""
+        for text in ("the password policy changed. Now: Abc12345xyz",
+                     "the password reset flow that we built for the old portal last year: Abc12345xyz",
+                     "a senha\nAbc12345xyz: valor"):
+            with self.subTest(text=text):
+                self.assertIn("Abc12345xyz", mask.Mask().text(text))
+
+    def test_a_masked_value_closes_its_label(self):
+        m = mask.Mask()
+        out = m.text("token: Abc123XyZ789, build: rel2026abc")
+        self.assertNotIn("Abc123XyZ789", out)
+        self.assertIn("rel2026abc", out)
+        self.assertEqual(m.counts["credential"], 1)
+
+    def test_ordinary_words_after_the_label_stay(self):
+        for text in ("the token is expired", "o token expirou", "the secret is out", "a chave é única", "pass the ball",
+                     "the token is invalid", "o token é inválido", "a senha é forte", "the password is wrong",
+                     "a credencial é válida", "the credentials are in the vault", "the key is valid",
+                     "the token limit is 4096", "pass v1.2.3.4 to it",
+                     "the password policy says: use 12 characters",
+                     "a senha deve seguir a regra: mínimo 8 caracteres",
+                     "the password requirements are below: use 12 characters",
+                     "the token endpoint is: https://auth.exemplo.invalid/oauth2/token"):
+            with self.subTest(text=text):
+                self._kept(text)
+
+    def test_a_word_that_describes_the_secret_is_not_the_secret(self):
+        """v11 masked the single word after "password:"; a closed list of describing words now stays."""
+        for text in ("password: required", "A senha: precisa ter 8 caracteres", "Type your password: then press enter",
+                     "senha: obrigatória", "password: none", "the password is: below", "Senha: abaixo",
+                     "the token is expired, please send another"):
+            with self.subTest(text=text):
+                self._kept(text)
+
+    def test_a_word_that_could_be_the_password_still_goes(self):
+        for text, raw in (("password: Abc12345xyz", "Abc12345xyz"), ("senha: s3nh@Forte", "s3nh@Forte"),
+                          ("password: hunter2", "hunter2"), ("senha: banana", "banana"),
+                          ("password: sunshine", "sunshine"), ('password: "required"', "required"),
+                          ("password=required", "required"), ("the password is below: Abc12345xyz", "Abc12345xyz")):
+            with self.subTest(text=text):
+                self._masked(text, raw)
+
+    def test_the_key_column_of_a_table_stays(self):
+        for text in ("foreign key: fk_order_2026", "foreign key fk_order_2026", "partition key: event_date_2026",
+                     "chave estrangeira: fk_pedido_2026", "a chave primária é fk_pedido_2026"):
+            with self.subTest(text=text):
+                self._kept(text)
+
+    def test_a_secret_after_a_table_key_word_still_goes(self):
+        """Only the lowercase snake_case column stays: any other value after these labels goes."""
+        for text in ("the primary key: Abc12345xyz", "foreign key: Fk0rder2026", "chave primária: Abc12345xyz"):
+            with self.subTest(text=text):
+                self._masked(text, "Abc12345xyz", "Fk0rder2026")
+
+    def test_the_marker_is_not_a_label(self):
+        """`[credential]` has the word "credential" in it: it never opens a new value."""
+        m = mask.Mask()
+        out = m.text("senha: Abc12345xyz e depois o resto: Xyz98765abc")
+        self.assertIn("Xyz98765abc", out)
+        self.assertEqual(m.counts["credential"], 1)
+
+    def test_the_placeholder_after_a_phrase_is_kept(self):
+        for text in ("the password I sent you earlier = <sua-senha>", "the password is ****"):
+            with self.subTest(text=text):
+                self._kept(text)
+
+
 class Bilingual(unittest.TestCase):
     """Mask v8: the markers in English, the patterns ported from the Command Centre (lib/pii/detect.ts, Apache 2.0)
     and the introduction and sign-off forms in English and in Portuguese. Made-up values only."""
@@ -528,7 +647,7 @@ class Bilingual(unittest.TestCase):
     def test_the_markers_and_types_in_english(self):
         self.assertEqual(mask.TYPES, ("credential", "long_id", "email", "user", "user_path", "document",
                                       "long_number", "name"))
-        self.assertEqual(mask.VERSION, "11")
+        self.assertEqual(mask.VERSION, "12")
         m = mask.Mask()
         out = m.text("Falei com a Fernanda Rocha; senha: Fict1cia#2026; @carla.mendes; CPF 123.456.789-09; "
                      "conta 0012345678; commit 9dcd57c0a1b2c3d4e5f60718293a4b5c6d7e8f90; contato.ficticio@exemplo.invalid")
