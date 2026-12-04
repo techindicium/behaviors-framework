@@ -23,6 +23,11 @@ What it replaces, in this order (the types in `TYPES`):
     a digit, 8 characters or more; the placeholder the person wrote in place of the value (`****`, `<sua-senha>`) is
     kept; the numeric password and PIN ("a senha é 4821", "o PIN do
     cartão é 4821"); the password with no separator when it mixes letters and digits ("usa a senha Xy7#pq9z"); the
+    value after any secret label with only a space ("the token is token Abc123XyZ789") or after a label and a short
+    phrase on the same line ("the password is below: X", "a senha está abaixo: X", up to 6 words and 40 characters),
+    when it looks like a secret (a letter and a digit or a symbol, 6 characters or more after a password name and 8
+    after the other labels); a word that only describes the secret ("password: required", "the token is expired")
+    and the key column of a table ("foreign key: fk_order_2026") stay; the
     long token mixing letters and digits (20 characters or more) with a known key prefix (`TOKEN_PREFIX`) and the
     base64 with `/` or `+` (cloud keys);
   - `long_id` (`[long-id]`): the long token without that prefix (UUID, hash, file or table name with a year): it
@@ -97,6 +102,10 @@ import unicodedata
 
 from first_names import FIRST_NAMES
 
+# 12: the value after any secret label with only a space between them ("the token is token X"), and after a label,
+# a short phrase and a colon or a link verb ("the password is below: X"), when it looks like a secret; "credential"
+# and "credencial" are secret labels; a closed list of words that describe a secret is not taken for one ("password:
+# required", "the token is expired"); the key column of a table after "foreign key:" stays;
 # 11: the URL with a user and a placeholder password is masked whole again (the user never stays), the value after a
 # second secret label ("a senha é senha: X") goes, the bare "key"/"chave" label takes a value with letters and digits,
 # and the known key shapes (`AKIA`, `ghp_`, `xoxb-`, `AIza`, `sk_live_`) go even without a digit;
@@ -105,7 +114,7 @@ from first_names import FIRST_NAMES
 # a document, more key formats and the cut PEM block; 8: today's markers and types, and the mask bilingual (English
 # and Portuguese; patterns ported from the Command Centre); 7: `tool`, `name` and `agent` masked and the path
 # `source.uuid` replaced (phase 7); 6: the `long_id` (pessoas-2 from the 0.12.2 audit); 5: rule (B) of 3e-r1
-VERSION = "11"
+VERSION = "12"
 TYPES = ("credential", "long_id", "email", "user", "user_path", "document", "long_number", "name")
 
 _UPPER = "A-ZÀ-ÖØ-Þ"
@@ -201,6 +210,7 @@ SECRET_VARIABLE = re.compile(r"\b([A-Z][A-Z0-9_]*(?:PASS|PASSWD|PASSWORD|PWD|SEC
 # after `=`; only digits only after a password name, so `max_tokens: 4096` stays; after "was"/"era" or a spaced key
 # name, "the API key is missing", only with a digit or a symbol)
 _SECRET_WORDS = (r"password|passwd|passphrase|passcode|pwd|pass(?![a-z])|senha|palavra-passe|token|secret|segredo|"
+                 r"credentials?|credencia(?:l|is)|"
                  r"api[_ -]?key|chave[_ -]?(?:de[_ -]?)?api|access[_ -]?key|private[_ -]?key|secret[_ -]?key")
 _STRONG_NAME = re.compile(rf"(?i){_SECRET_WORDS}")
 # the bare "key" and "chave" are a secret label too, but they also name ordinary things (`partition key: event_date`):
@@ -245,10 +255,67 @@ def _placeholder_secret(matched: str, out: str) -> bool:
     return bool(PLACEHOLDER_SECRET.fullmatch(secret))
 
 
+# The words that describe a secret, or go on the sentence, after its label: they are not the secret ("password:
+# required", "A senha: precisa ter...", "Type your password: then...", "the token is expired", "a senha é forte").
+# A closed list, compared without case, after an unquoted value and a link other than "=": any other word, also a
+# dictionary word ("password: sunshine", "senha: banana", "hunter2"), is still masked, because it could be the password
+_DESCRIBES_A_SECRET = {
+    # English
+    "required", "optional", "mandatory", "needed", "needs", "requires", "must", "should", "will", "would", "could",
+    "cannot", "might", "then", "when", "where", "which", "what", "that", "this", "these", "those", "with", "without",
+    "from", "into", "here", "there", "below", "above", "follows", "following", "attached", "none", "empty", "blank",
+    "unknown", "unset", "hidden", "masked", "redacted", "changed", "updated", "reset", "expired", "expires", "revoked",
+    "rotated", "invalid", "valid", "wrong", "incorrect", "correct", "missing", "weak", "strong", "same", "different",
+    "please", "enter", "type", "click", "also", "still", "already", "only", "just", "being", "stored", "saved", "sent",
+    "shared", "leaked", "exposed", "compromised", "generated", "created", "case-sensitive",
+    # Portuguese
+    "obrigatória", "obrigatorio", "obrigatório", "obrigatoria", "opcional", "necessária",
+    "necessario", "necessário", "necessaria", "precisa", "precisam", "deve", "devem", "pode", "podem", "então",
+    "entao", "depois", "quando", "onde", "qual", "aqui", "abaixo", "acima", "segue", "seguinte", "anexa", "anexo",
+    "nenhuma", "nenhum", "vazia", "vazio", "desconhecida", "desconhecido", "oculta", "oculto", "mascarada",
+    "mascarado", "alterada", "alterado", "trocada", "trocado", "atualizada", "atualizado", "redefinida",
+    "redefinido", "resetada", "resetado", "expirada", "expirado", "expirou", "vencida", "vencido", "venceu",
+    "revogada", "revogado", "inválida", "invalida", "inválido", "invalido", "válida", "valida", "válido", "valido",
+    "errada", "errado", "incorreta", "incorreto", "correta", "correto", "faltando", "fraca", "fraco", "forte",
+    "segura", "seguro", "mesma", "mesmo", "nova", "novo", "antiga", "antigo", "digite", "informe", "clique",
+    "insira", "coloque", "também", "tambem", "ainda", "apenas", "esta", "essa", "este", "esse", "está", "estava",
+    "será", "seria", "foi", "para", "sem", "com", "enviada", "enviado", "gerada", "gerado", "criada", "criado",
+    "vazou", "vazada", "vazado", "exposta", "exposto",
+}
+
+
+def _describes_a_secret(value: str) -> bool:
+    return value.rstrip(".,:;!?)").casefold() in _DESCRIBES_A_SECRET
+
+
+# The key column of a table ("foreign key: fk_order_2026", "chave estrangeira: fk_pedido_2026"): the bare "key" or
+# "chave" with a table-key word before (English) or after (Portuguese), and a value in lowercase snake_case with an
+# underscore. Only this narrow shape stays; any other value after these labels goes
+_TABLE_KEY_BEFORE = re.compile(r"(?i)\b(?:foreign|primary|partition|sort|unique|composite|surrogate|natural|"
+                               r"clustering|cluster|distribution|hash|range|join|lookup|candidate|alternate)"
+                               r"[ \t]+$")
+_TABLE_KEY_AFTER = re.compile(r"(?i)s?[ \t]+(?:estrangeira|prim[aá]ria|[uú]nica|composta|substituta|natural|"
+                              r"candidata|de[ \t]+(?:parti[cç][aã]o|ordena[cç][aã]o|jun[cç][aã]o))\b")
+_SNAKE_IDENTIFIER = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)+")
+_BARE_KEY = re.compile(r"(?i)key|chave")
+
+
+def _table_key(text: str, label_start: int, label_end: int, value: str) -> bool:
+    """Whether the label at `text[label_start:label_end]` is the bare key of a table and `value` its column."""
+    return (bool(_BARE_KEY.fullmatch(text[label_start:label_end].rstrip("sS")))
+            and bool(_SNAKE_IDENTIFIER.fullmatch(value.strip("\"'").rstrip(".,:;)")))
+            and bool(_TABLE_KEY_BEFORE.search(text[max(0, label_start - 30):label_start])
+                     or _TABLE_KEY_AFTER.match(text, label_end)))
+
+
 def _secret_value(m: re.Match) -> bool:
     """Whether the value after the secret name (`SECRET_NAME`) is masked."""
     name, link, value = m.group(1), m.group(2), m.group(4)
     if len(value) < 4 and link.strip() != "=":
+        return False
+    if not m.group(3) and link.strip() != "=" and _describes_a_secret(value):  # "password: required"
+        return False
+    if _table_key(m.string, m.start(1), m.end(1), value):  # "foreign key: fk_order_2026"
         return False
     if value.isdigit() and not _PASSWORD_NAME.search(name):  # `max_tokens: 4096`
         return False
@@ -259,6 +326,100 @@ def _secret_value(m: re.Match) -> bool:
     if weak_link and value.isalpha():  # "the token was expired", "the API key is missing"
         return False
     return True
+
+
+# --- the value after a secret label with no colon right after it (v12) ---------------------------------------------
+# The value has to look like a secret, not like a word: a letter and a digit, or a letter and a symbol inside it
+# (`Senha@Forte`), with 6 characters or more after a password name (password, passwd, passcode, pwd, senha) and 8 or
+# more after any other label; never an e-mail, a URL, a path or a version, which are not secrets (the e-mail and the
+# path have their own markers)
+_NOT_SECRET_SHAPE = re.compile(r"(?i)[a-z][a-z0-9+.-]*://\S*|[\w.+-]+@[\w-]+(?:\.[\w-]+)+\.?|v?\d+(?:\.\d+)+\.?|"
+                               r"(?:[/~]|[a-z]:[\\/])\S*")
+_INNER_SYMBOL = re.compile(r"[!@#$%^&*+?~|][A-Za-z0-9]")
+
+
+def _looks_like_secret(value: str, min_len: int) -> bool:
+    v = value.strip("\"'")
+    if len(v) < min_len or _NOT_SECRET_SHAPE.fullmatch(v):
+        return False
+    return bool(re.search(r"[^\W\d_]", v)) and bool(re.search(r"\d", v) or _INNER_SYMBOL.search(v))
+
+
+def _min_secret(label: str) -> int:
+    return 6 if _PASSWORD_NAME.search(label) else 8
+
+
+# the secret label at a word border (also after `_`, as in `db_token`), singular or plural; never inside a word
+# ("monkey", "keyboard", "bypass") and never the `[credential]` marker itself
+SECRET_LABEL = re.compile(rf"(?i)(?<![A-Za-z0-9[])(?:{_LABEL_WORDS})s?(?![a-z])")
+# the label and the value with only a space between them ("the token is token Abc123XyZ789", "a chave Xy7pq9zA2",
+# "o segredo Senha@Forte"); "the token is expired", "pass the ball" and "a chave é única" stay (no digit or symbol)
+LABEL_BARE = re.compile(rf"(?i)((?<![A-Za-z0-9[])(?:{_LABEL_WORDS})s?(?![a-z])[ \t]+)([\"']?)(?!\[)([^\s\"',;]+)\2")
+
+
+def _bare_secret(m: re.Match) -> bool:
+    label = m.group(1).strip()
+    return (_looks_like_secret(m.group(3), _min_secret(label))
+            and not _table_key(m.string, m.start(1), m.start(1) + len(label), m.group(3)))
+
+
+# The label, a short phrase and then the value after a colon, an "=" or a link verb ("the password is below: X",
+# "a senha está abaixo: X", "the token I used was: X", "my api key for staging is: X", "the password I chose is X").
+# The window: at most 6 words and 40 characters between the label and the colon, on the same line, with no sentence
+# end (". ", "!", "?", ";") and no value already masked in between. The value must look like a secret
+# (`_looks_like_secret`); after a lead-in word ("below:", "abaixo:", "segue:", "here:"), any word of 4 characters or
+# more that is not in `_DESCRIBES_A_SECRET`, because there the value can only be the secret
+PHRASE_WORDS = 6
+PHRASE_CHARS = 40
+PHRASE_LINK = re.compile(r"(?i)[ \t]*[:=]|[ \t]+(?:is|are|was|were|é|e|era|foi|são|sao|eram)(?:[ \t]*:)?(?=[ \t])")
+PHRASE_VALUE = re.compile(r"[ \t]*([\"']?)(?!\[)([^\s\"',;]*[^\s\"',;:])\1(?![^\s\"',;])")
+SENTENCE_END = re.compile(r"[.!?;](?:\s|$)")
+LEAD_IN = {"below", "here", "follows", "following", "attached", "abaixo", "aqui", "segue", "seguinte", "anexo",
+           "anexa"}
+
+
+def _secret_after_phrase(t: str, label: re.Match):
+    """The span of the secret value after `label` and a short phrase, or None."""
+    # the colon is searched only inside the window (with room for spaces and the link verb), so that a long line with
+    # many labels stays linear; the value after it is never cut
+    for link in PHRASE_LINK.finditer(t, label.end(), label.end() + 2 * PHRASE_CHARS + 10):
+        gap = t[label.end():link.start()]
+        words = gap.split()
+        if (len(words) > PHRASE_WORDS or len(gap.strip()) > PHRASE_CHARS or SENTENCE_END.search(gap)
+                or "\n" in gap or "[credential]" in gap):
+            return None
+        found = PHRASE_VALUE.match(t, link.end())
+        if not found:
+            continue
+        value = found.group(2)
+        if PLACEHOLDER_SECRET.fullmatch(value):
+            return None  # the person hid it: kept
+        lead_in = bool(words) and words[-1].casefold() in LEAD_IN
+        secret = _looks_like_secret(value, _min_secret(label.group(0))) or (
+            lead_in and len(value) >= 4 and not _describes_a_secret(value) and not _NOT_SECRET_SHAPE.fullmatch(value))
+        if secret and not _table_key(t, label.start(), label.end(), value):
+            return found.span(2)
+    return None
+
+
+def _sub_retrying(pattern: re.Pattern, text: str, accept, repl) -> str:
+    """`pattern.sub`, but a match that `accept` refuses is tried again one character later, so that a refused value
+    ("token token X") does not hide the label after it."""
+    out, pos, last = [], 0, 0
+    while True:
+        m = pattern.search(text, pos)
+        if not m:
+            break
+        if accept(m):
+            out.append(text[last:m.start()])
+            out.append(repl(m))
+            last = pos = m.end()  # the label and the value: never empty
+        else:
+            pos = m.start() + 1
+    out.append(text[last:])
+    return "".join(out)
+
+
 LONG_TOKEN = re.compile(r"(?<![\w-])(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}(?![\w-])")
 # the long token is only `credencial` with a known key format prefix or with a secret word shortly
 # before, on the same line ("a chave é ..."); the rest (UUID, hash, file or table name with a year) goes out as
@@ -276,7 +437,7 @@ KNOWN_KEY = re.compile(r"(?<![\w-])(?:(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])|g
 # the key whose format has periods, which the long token stops at: `SG.<id>.<secret>` and the
 # `ya29.` access token
 DOTTED_KEY = re.compile(r"(?<![\w.-])(?:SG\.[\w-]{16,}\.[\w-]{16,}|ya29\.[\w-][\w.-]{18,}[\w-])(?![\w-])")
-SECRET_WORD = re.compile(r"(?i)(?:chave|key|senha|password|passwd|token|secret|segredo|credencia)")
+SECRET_WORD = re.compile(r"(?i)(?:chave|key|senha|password|passwd|token|secret|segredo|credencia|(?<!\[)credential)")
 BEFORE_TOKEN = 40  # characters
 
 
@@ -680,6 +841,21 @@ class Mask:
         if count:
             self.counts[kind] += n
 
+    def _without_phrase_secrets(self, t: str, count: bool) -> str:
+        """The secret value after a label and a short phrase (`_secret_after_phrase`)."""
+        out, last = [], 0
+        for label in SECRET_LABEL.finditer(t):
+            if label.start() < last:
+                continue
+            span = _secret_after_phrase(t, label)
+            if span:
+                out.append(t[last:span[0]])
+                out.append("[credential]")
+                self._count("credential", count)
+                last = span[1]
+        out.append(t[last:])
+        return "".join(out)
+
     def _without_data(self, t: str, count: bool = True) -> str:
         def replace(kind: str, marker: str, keep_placeholder: bool = True):
             def f(m: re.Match) -> str:
@@ -707,6 +883,9 @@ class Mask:
                             if _secret_value(m) else m.group(0), t)
         t = PIN.sub(replace("credential", lambda m: m.group(1) + "[credential]"), t)
         t = PASSWORD_BARE.sub(replace("credential", lambda m: m.group(1) + "[credential]"), t)
+        t = _sub_retrying(LABEL_BARE, t, _bare_secret,
+                          replace("credential", lambda m: m.group(1) + m.group(2) + "[credential]" + m.group(2)))
+        t = self._without_phrase_secrets(t, count)
         # the name before the e-mail is found in `learn`; here the e-mail goes
         t = EMAIL.sub(replace("email", "[email]"), t)
         t = MENTION.sub(replace("user", "[user]"), t)
