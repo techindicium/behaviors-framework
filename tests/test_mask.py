@@ -544,7 +544,7 @@ class LabelWithoutColon(unittest.TestCase):
         for text in ("the token is token Abc123XyZ789", "o token é token Abc123XyZ789", "token token Abc123XyZ789",
                      "the token Abc123XyZ789 works", "use o token Abc123XyZ789", "the secret Abc123XyZ789",
                      "o segredo Abc123XyZ789", "the api key Abc123XyZ789", "a chave de api Abc123XyZ789",
-                     "a chave Abc123XyZ789", "the key Abc123XyZ789", "pass Abc123XyZ789", "pwd Abc123XyZ789",
+                     "a chave Abc123XyZ789", "the key Abc123XyZ789", "passwd Abc123XyZ789", "pwd Abc123XyZ789",
                      "my credential Abc123XyZ789", "a credencial Abc123XyZ789", "the token a1b2c3d4e5 works"):
             with self.subTest(text=text):
                 self._masked(text, "Abc123XyZ789", "a1b2c3d4e5")
@@ -640,6 +640,117 @@ class LabelWithoutColon(unittest.TestCase):
                 self._kept(text)
 
 
+class LabelOutsideProse(unittest.TestCase):
+    """Mask v13: the v12 rules (the value after a label with only a space, or after a short phrase) took URLs, code,
+    test output and prose about credentials for secrets. A label inside a placeholder or an identifier is not a label,
+    the phrase does not cross URL or code characters, "PASS" is a test result, "credential" asks for a secret-looking
+    value, a marker never becomes `[credential]`, and the bare "key"/"chave" takes a value only after ":" or "=" (or a
+    key-like value right after it). Made-up shapes only, already masked where the telemetry masks them."""
+
+    def _kept(self, text, names=None):
+        m = mask.Mask(names)
+        self.assertEqual(m.text(text), text)
+        self.assertEqual(m.counts["credential"], 0)
+
+    def _masked(self, text, raw):
+        m = mask.Mask()
+        out = m.text(text)
+        self.assertNotIn(raw, out)
+        self.assertIn("[credential]", out)
+        self.assertGreaterEqual(m.counts["credential"], 1)
+
+    def test_a_label_inside_a_placeholder_or_an_identifier(self):
+        for text in ("https://docs.exemplo.invalid/document/d/<SECRET>/edit?usp=sharing_ab12cd",
+                     "https://docs.exemplo.invalid/sheets/d/<SECRET>/edit?gid=123#gid=123",
+                     "https://docs.exemplo.invalid/document/d/<SECRET>/edit?tab=t.abc12xyz",
+                     "https://docs.exemplo.invalid/sheets/d/<SECRET>/gviz/tq?tqx=out:csv&sheet=Aba1",
+                     "https://docs.exemplo.invalid/sheets/d/<SECRET>/export?format=csv&id=ab12cd34",
+                     "git show origin/feature/<SECRET>:models/stg_x2.sql",
+                     "veja o arquivo em origin/feature/<SECRET>:models/stg_pedidos_v2",
+                     'curl -H "x-key: <SECRET> $APP_MASTER_KEY" "http://localhost:4000/spend/logs?user_id=abc123"',
+                     'git -c "credential.helper=!helper auth git-credential" push'):
+            with self.subTest(text=text):
+                self._kept(text)
+
+    def test_test_results_in_capitals_are_not_a_password(self):
+        for text, out in (("10:22:38  1 of 203 PASS not_null_stg_orders_id2 ........ [PASS in 0.83s]",
+                           "10:22:38  1 of 203 PASS [long-id] ........ [PASS in 0.83s]"),
+                          ("14 of 14 PASS=14 WARN=0 ERROR=0 SKIP=0 TOTAL=14",
+                           "14 of 14 PASS=14 WARN=0 ERROR=0 SKIP=0 TOTAL=14"),
+                          ("1 de 3 PASS unique_pedidos_id2026 [PASS in 0.8s]",
+                           "1 de 3 PASS [long-id] [PASS in 0.8s]")):
+            with self.subTest(text=text):
+                m = mask.Mask()
+                self.assertEqual(m.text(text), out)
+                self.assertEqual(m.counts["credential"], 0)
+
+    def test_prose_about_a_credential(self):
+        for text in ("If a credential is pasted, warn and use a placeholder", "the credential was revoked.",
+                     "If the user pastes a credential: warn with a placeholder",
+                     "The credential is provided through the vault",
+                     "inherits the parent's credential string…[1234 chars]",
+                     "credencial: peça ao usuário e pare", "a credencial é fornecida pelo cofre",
+                     "as credenciais são: [person-3] e [person-4]", 'credential: "use the vault"'):
+            with self.subTest(text=text):
+                self._kept(text)
+
+    def test_commands_and_configs(self):
+        for text in ('grep -E "pass|fail|l:[0-9]+" out.log', "grep '\"token\": \"N1-\\(12\\|13\\)\"' f.json",
+                     "jq '{key: .id, body: .body[0:80]}'",
+                     "the secrets in `scratchpad/`: `leg1_show.py`, `leg2_show.py`",
+                     "os segredos em `rascunho/`: `etapa1_show.py`, `etapa2_show.py`"):
+            with self.subTest(text=text):
+                self._kept(text)
+
+    def test_a_document_id_after_chave(self):
+        for text in ('{"chave": "12_345678A", "nome": "x"}', '{"key": "98_765432B"}', "chave: 12_345678A"):
+            with self.subTest(text=text):
+                self._kept(text)
+
+    def test_names_and_fingerprints_of_a_key(self):
+        for text in ("a chave id_ed25519 no Mac", "the key deploy_2026.pem is on the server",
+                     "ED25519 key fingerprint is: SHA256:abc123XYZ789def456",
+                     "a impressão da chave é: SHA256:abc123XYZ789def456", "só a chave **pública**",
+                     "keep the key **public**", "a chave X ao bloco: int_lojas_v2"):
+            with self.subTest(text=text):
+                self._kept(text)
+
+    def test_a_marker_never_becomes_a_credential(self):
+        """The long id is left to its own rule; an earlier marker and a known name stay what they are."""
+        for text, out in (("o token gerado pelo job de deploy noturno é: 3f2b8c1e-9a4d-4c7b-8e2f-1a2b3c4d5e6f",
+                           "o token gerado pelo job de deploy noturno é: [long-id]"),
+                          ("PASS 3f2b8c1e-9a4d-4c7b-8e2f-1a2b3c4d5e6f", "PASS [long-id]"),
+                          ("the token is **[person-12]**", "the token is **[person-12]**"),
+                          ("a senha é **[person-12]**", "a senha é **[person-12]**"),
+                          ("the password is below: Quitéria", "the password is below: [person-1]"),
+                          ("a senha segue: Quitéria", "a senha segue: [person-1]")):
+            with self.subTest(text=text):
+                m = mask.Mask(["Quitéria Bastos"])
+                self.assertEqual(m.text(text), out)
+                self.assertEqual(m.counts["credential"], 0)
+
+    def test_the_v12_true_cases_still_go(self):
+        for text, raw in (("the token is token Abc123XyZ789", "Abc123XyZ789"), ("a chave Xy7pq9zA2", "Xy7pq9zA2"),
+                          ("o segredo Senha@Forte", "Senha@Forte"),
+                          ("the password is below: Abc12345xyz", "Abc12345xyz"),
+                          ("a senha está abaixo: Qw3rty!x", "Qw3rty!x"),
+                          ("the password I chose is hunter22", "hunter22"),
+                          ("credential: Abc12345xyz", "Abc12345xyz"), ("a credencial é Abc12345xyz", "Abc12345xyz"),
+                          ("the credential Abc123XyZ789", "Abc123XyZ789"), ("pass: Abc12345xyz", "Abc12345xyz"),
+                          ("the password: 3f2b8c1e-9a4d-4c7b-8e2f-1a2b3c4d5e6f", "3f2b8c1e"),
+                          ("DB_PASS=Xy7#pq", "Xy7#pq"), ("aws_secret_access_key = Abc12345xyz", "Abc12345xyz")):
+            with self.subTest(text=text):
+                self._masked(text, raw)
+
+    def test_a_url_nearby_does_not_save_the_secret(self):
+        for text, raw in (("see https://docs.exemplo.invalid/a?b=c#d, then password: Abc12345xyz", "Abc12345xyz"),
+                          ("leia https://docs.exemplo.invalid/guia e a senha está abaixo: Qw3rty!x", "Qw3rty!x"),
+                          ("https://user:Abc12345@host/db", "Abc12345"),
+                          ("postgresql://report_ro:Fict1cia2026@db.exemplo.invalid:5432/sales", "Fict1cia2026")):
+            with self.subTest(text=text):
+                self._masked(text, raw)
+
+
 class Bilingual(unittest.TestCase):
     """Mask v8: the markers in English, the patterns ported from the Command Centre (lib/pii/detect.ts, Apache 2.0)
     and the introduction and sign-off forms in English and in Portuguese. Made-up values only."""
@@ -647,7 +758,7 @@ class Bilingual(unittest.TestCase):
     def test_the_markers_and_types_in_english(self):
         self.assertEqual(mask.TYPES, ("credential", "long_id", "email", "user", "user_path", "document",
                                       "long_number", "name"))
-        self.assertEqual(mask.VERSION, "12")
+        self.assertEqual(mask.VERSION, "13")
         m = mask.Mask()
         out = m.text("Falei com a Fernanda Rocha; senha: Fict1cia#2026; @carla.mendes; CPF 123.456.789-09; "
                      "conta 0012345678; commit 9dcd57c0a1b2c3d4e5f60718293a4b5c6d7e8f90; contato.ficticio@exemplo.invalid")
