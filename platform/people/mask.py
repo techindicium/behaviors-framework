@@ -108,6 +108,9 @@ import unicodedata
 
 from first_names import FIRST_NAMES
 
+# 14: a command-line flag after a label ("os tokens `--saida1/--saida2`") is not a secret, a document id of capital
+# words and numbers joined by underscores (`"chave": "ABCD_12345678_1234"`) is not a key, and the phrase after a
+# label ends where a new clause starts ("a credencial é de UAT e o destino é `x-2`");
 # 13: a label inside a placeholder or an identifier (`<SECRET>`, `$APP_MASTER_KEY`, `credential.helper`) does not
 # open the v12 rules, whose phrase never crosses a URL, a path or code; "PASS" in capitals is a test result and the
 # bare lowercase "pass" a verb; after "credential"/"credencial", in every rule, only a secret-looking value goes; a
@@ -125,7 +128,7 @@ from first_names import FIRST_NAMES
 # a document, more key formats and the cut PEM block; 8: today's markers and types, and the mask bilingual (English
 # and Portuguese; patterns ported from the Command Centre); 7: `tool`, `name` and `agent` masked and the path
 # `source.uuid` replaced (phase 7); 6: the `long_id` (pessoas-2 from the 0.12.2 audit); 5: rule (B) of 3e-r1
-VERSION = "13"
+VERSION = "14"
 TYPES = ("credential", "long_id", "email", "user", "user_path", "document", "long_number", "name")
 
 _UPPER = "A-ZÀ-ÖØ-Þ"
@@ -350,11 +353,12 @@ def _secret_value(m: re.Match) -> bool:
 # (`Senha@Forte`), with 6 characters or more after a password name (password, passwd, passcode, pwd, senha) and 8 or
 # more after any other label; never an e-mail, a URL, a path or a version, which are not secrets (the e-mail and the
 # path have their own markers), and (v13) never a key file name (`id_ed25519`, `deploy.pem`) or a key fingerprint
-# (`SHA256:...`), which name a key without being it
+# (`SHA256:...`), which name a key without being it, and (v14) never a command-line flag (`--saida1`, also several
+# joined by a slash)
 _KEY_FILE = r"id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?|[\w.-]+\.(?:pem|pub|key|ppk|crt|cer|p12|pfx|der|asc|gpg)"
 _FINGERPRINT = r"(?:sha1|sha256|sha384|sha512|md5):\S+"
 _NOT_SECRET_SHAPE = re.compile(r"(?i)[a-z][a-z0-9+.-]*://\S*|[\w.+-]+@[\w-]+(?:\.[\w-]+)+\.?|v?\d+(?:\.\d+)+\.?|"
-                               rf"(?:[/~]|[a-z]:[\\/])\S*|{_KEY_FILE}|{_FINGERPRINT}")
+                               rf"(?:[/~]|[a-z]:[\\/])\S*|{_KEY_FILE}|{_FINGERPRINT}|--\S*")
 _INNER_SYMBOL = re.compile(r"[!@#$%^&*+?~|][A-Za-z0-9]")
 # (v13) a value with brackets, braces, parentheses, angle brackets, a backtick, a backslash or an ellipsis is code, a
 # marker (`[person-12]`, `<SECRET>`) or cut text (`string…[1234 chars]`), not a secret; the bold or quoted ordinary
@@ -387,8 +391,12 @@ def _credential_only(label: str) -> bool:
 
 
 # (v13) after the bare "key"/"chave", a value with only digits, underscores and one capital letter is a document id
-# (`"chave": "12_345678A"`), and the key file name and the fingerprint name the key without being it
-_NOT_A_KEY = re.compile(rf"[\d_]*[A-Z][\d_]*|(?i:{_KEY_FILE}|{_FINGERPRINT})")
+# (`"chave": "12_345678A"`), and so is (v14) a value of capital words and numbers joined by underscores, with a word
+# and a number (`ABCD_12345678_1234`, `DOC_2026_0042`); the key file name and the fingerprint name the key without
+# being it
+_ID_PART = r"(?:[A-Z]+|\d+)"
+_NOT_A_KEY = re.compile(rf"[\d_]*[A-Z][\d_]*|(?=[A-Z_]*\d)(?=[\d_]*[A-Z]){_ID_PART}(?:_{_ID_PART})+|"
+                        rf"(?i:{_KEY_FILE}|{_FINGERPRINT})")
 
 
 def _bare_key(label: str) -> bool:
@@ -445,6 +453,11 @@ LEAD_IN = {"below", "here", "follows", "following", "attached", "abaixo", "aqui"
 # (v13) the window never crosses a URL, a path or code: a `/ ? & = # | \`, a backtick, a bracket, a parenthesis or a
 # brace between the label and the link (`?tqx=out:csv`, `origin/feature/x:models`, `{key: .id, body: .body[0:80]}`)
 PHRASE_CODE = re.compile(r"[/?&=#|\\`()\[\]{}]")
+# (v14) nor a new clause: once the label has its own verb, a conjunction starts another subject, and the value after
+# it belongs to that one ("a credencial é de UAT e o destino é `x-2`", "the token is new and the bucket is y-2026");
+# "the password and the pin are: X" has no verb before the conjunction and still goes
+NEW_CLAUSE = re.compile(r"(?i)(?:^|[ \t])(?:is|are|was|were|é|era|foi|são|sao|eram)[ \t][^\n]*?[ \t,]"
+                        r"(?:e|and|mas|but|ou|or)[ \t]")
 
 
 def _secret_after_phrase(t: str, label: re.Match):
@@ -462,7 +475,7 @@ def _secret_after_phrase(t: str, label: re.Match):
         gap = t[label.end():link.start()]
         words = gap.split()
         if (len(words) > PHRASE_WORDS or len(gap.strip()) > PHRASE_CHARS or SENTENCE_END.search(gap)
-                or "\n" in gap or "[credential]" in gap or PHRASE_CODE.search(gap)):
+                or "\n" in gap or "[credential]" in gap or PHRASE_CODE.search(gap) or NEW_CLAUSE.search(gap + " ")):
             return None
         found = PHRASE_VALUE.match(t, link.end())
         if not found:

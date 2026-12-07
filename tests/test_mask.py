@@ -742,6 +742,34 @@ class LabelOutsideProse(unittest.TestCase):
             with self.subTest(text=text):
                 self._masked(text, raw)
 
+    def test_a_command_line_flag_is_not_a_secret(self):
+        for text in ("Estrutura PASS. Os tokens `--saida1/--saida2/--saida3/--saida4` aparecem como usados",
+                     "the tokens `--opt1/--opt2/--opt3/--opt4` show up as used",
+                     "os tokens --saida1 e --saida2 mudam o formato"):
+            with self.subTest(text=text):
+                self._kept(text)
+
+    def test_a_document_id_of_capital_words_and_numbers(self):
+        for text in ('[{"chave": "ABCD_12345678_1234", "name": "x"}]', '{"key": "DOC_2026_0042"}',
+                     "chave: ABCD_12345678_1234"):
+            with self.subTest(text=text):
+                self._kept(text)
+        for text, raw in (("chave: AB12CD34EF56", "AB12CD34EF56"), ("the key: AB12_CD34_EF56", "AB12_CD34_EF56")):
+            with self.subTest(text=text):
+                self._masked(text, raw)
+
+    def test_the_phrase_ends_at_a_new_clause(self):
+        for text in ("a credencial é de **UAT** e o destino é `stg-app-carga-ambiente.2-prd`, mas ele não disse qual",
+                     "the credential is for **UAT** and the target is `stg-app-load-cluster.2-prd`, but he did not say",
+                     "a senha é de teste e o usuário é admin2026x", "the token is new and the bucket is data-lake-2026"):
+            with self.subTest(text=text):
+                self._kept(text)
+        for text, raw in (("the password and the pin are: Abc12345xyz", "Abc12345xyz"),
+                          ("a senha do banco e do app é: Abc12345xyz", "Abc12345xyz"),
+                          ("the token I used was: Abc123XyZ789", "Abc123XyZ789")):
+            with self.subTest(text=text):
+                self._masked(text, raw)
+
     def test_a_url_nearby_does_not_save_the_secret(self):
         for text, raw in (("see https://docs.exemplo.invalid/a?b=c#d, then password: Abc12345xyz", "Abc12345xyz"),
                           ("leia https://docs.exemplo.invalid/guia e a senha está abaixo: Qw3rty!x", "Qw3rty!x"),
@@ -758,7 +786,7 @@ class Bilingual(unittest.TestCase):
     def test_the_markers_and_types_in_english(self):
         self.assertEqual(mask.TYPES, ("credential", "long_id", "email", "user", "user_path", "document",
                                       "long_number", "name"))
-        self.assertEqual(mask.VERSION, "13")
+        self.assertEqual(mask.VERSION, "14")
         m = mask.Mask()
         out = m.text("Falei com a Fernanda Rocha; senha: Fict1cia#2026; @carla.mendes; CPF 123.456.789-09; "
                      "conta 0012345678; commit 9dcd57c0a1b2c3d4e5f60718293a4b5c6d7e8f90; contato.ficticio@exemplo.invalid")
